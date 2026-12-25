@@ -4,7 +4,7 @@ use crate::transport_limits::{http_get, transport_config};
 use kxed::axum::http::HeaderMap;
 use kxed::axum::response::IntoResponse;
 use kxed::http::seo::{
-    llms_response, LlmsLink, LlmsTxt, RobotsTxt, XRobotsTag, AI_SEARCH_BOTS, AI_TRAINING_BOTS,
+    AI_SEARCH_BOTS, AI_TRAINING_BOTS, LlmsLink, LlmsTxt, RobotsTxt, XRobotsTag, llms_response,
 };
 use kxed::http::{accepts_markdown, get};
 use kxed::prelude::*;
@@ -132,10 +132,10 @@ async fn seo_endpoints_negotiation_etag_and_x_robots_tag_work_end_to_end() {
 #[cfg(feature = "static-files")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn spa_head_injector_plugin_injects_per_route_head_state_and_revalidates_304() {
-    use kxed::http::seo::{
-        SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER,
-    };
     use kxed::http::PageHead;
+    use kxed::http::seo::{
+        SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER, SpaHeadInjector, SpaInjection,
+    };
     use kxed::serde_json::json;
 
     let dir = tempfile::tempdir().expect("tempdir");

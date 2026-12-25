@@ -1,5 +1,5 @@
 use super::service_support::{
-    settings, settled, until, until_async, Host, Probe, EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_LEASE,
+    EVENT_LIMIT, Host, Probe, STORAGE_SETTLE, UNTESTED_LEASE, settings, settled, until, until_async,
 };
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use jiff::{Timestamp, ZonedDateTime};
@@ -8,8 +8,8 @@ use kxed_runtime::task::{
     CronCancelOutcome, CronControlError, CronHandle, CronOccurrence, CronOccurrenceCursor,
     CronReadError, CronSchedule, CronScheduleError, TaskOrigin, TaskOutcome, TaskService, TaskSpec,
 };
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 mod retry;
@@ -159,12 +159,14 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
             .unwrap()
             .unwrap();
         assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((2, 0)));
-        assert!(restarted
-            .state
-            .origins
-            .lock()
-            .unwrap()
-            .contains(&TaskOrigin::Cron(occurrence.occurrence_id())));
+        assert!(
+            restarted
+                .state
+                .origins
+                .lock()
+                .unwrap()
+                .contains(&TaskOrigin::Cron(occurrence.occurrence_id()))
+        );
     }
     restarted.service.shutdown().await.unwrap();
 }

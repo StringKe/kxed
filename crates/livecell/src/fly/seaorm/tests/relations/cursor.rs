@@ -32,10 +32,12 @@ pub(in crate::fly::seaorm::tests) async fn cursor_pagination(db: &DatabaseConnec
         .unwrap();
     let second = relation.list(&member, parent, &query).await.unwrap();
     assert_eq!(keys(&second), [ids[2].to_string()]);
-    assert!(relation
-        .list(&viewer("other-tenant"), parent, &query)
-        .await
-        .is_err());
+    assert!(
+        relation
+            .list(&viewer("other-tenant"), parent, &query)
+            .await
+            .is_err()
+    );
     allowed.store(false, Ordering::SeqCst);
     assert!(relation.list(&member, parent, &query).await.is_err());
     allowed.store(true, Ordering::SeqCst);

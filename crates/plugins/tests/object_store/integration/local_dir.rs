@@ -27,9 +27,11 @@ async fn the_local_root_alone_selects_a_directory_store_and_creates_it() {
 
     let small = Path::from("exports/report.csv");
     stores.put(&small, "0123456789").await.unwrap();
-    assert!(std::path::Path::new(&root)
-        .join("exports/report.csv")
-        .is_file());
+    assert!(
+        std::path::Path::new(&root)
+            .join("exports/report.csv")
+            .is_file()
+    );
     let mut reader = stores.reader(&small).await.unwrap().with_chunk_size(4);
     let mut read = Vec::new();
     while let Some(chunk) = reader.next_chunk().await.unwrap() {

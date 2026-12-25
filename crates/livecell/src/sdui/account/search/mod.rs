@@ -5,11 +5,11 @@ mod panel;
 mod source;
 mod state;
 
-pub use component::{GlobalSearch, DEFAULT_SEARCH_DEBOUNCE};
+pub use component::{DEFAULT_SEARCH_DEBOUNCE, GlobalSearch};
 pub use source::{
-    search_loader, GlobalSearchError, GlobalSearchSource, SearchLoader, SearchQuery, SearchResult,
-    DEFAULT_SEARCH_LIMIT,
+    DEFAULT_SEARCH_LIMIT, GlobalSearchError, GlobalSearchSource, SearchLoader, SearchQuery,
+    SearchResult, search_loader,
 };
 pub use state::{
-    GlobalSearchState, SearchEvent, SearchStatus, DEFAULT_MIN_LENGTH, KEY_TERM, SEARCH_FIELD_ROOT,
+    DEFAULT_MIN_LENGTH, GlobalSearchState, KEY_TERM, SEARCH_FIELD_ROOT, SearchEvent, SearchStatus,
 };

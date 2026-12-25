@@ -16,7 +16,9 @@ pub(super) fn validate(topology: &str, name: &str, env: &Map<String, Value>) -> 
     };
     contract(
         env.get(TRUSTED_PROXY_KEY).and_then(Value::as_str) == Some(expected),
-        format!("{topology}/{name} must set {TRUSTED_PROXY_KEY}={expected}: forwarded_headers exactly when a reverse proxy overwrites X-Forwarded-For, peer otherwise"),
+        format!(
+            "{topology}/{name} must set {TRUSTED_PROXY_KEY}={expected}: forwarded_headers exactly when a reverse proxy overwrites X-Forwarded-For, peer otherwise"
+        ),
     )?;
     if !behind_proxy {
         return Ok(());
@@ -32,10 +34,14 @@ fn validate_exempt_sources(topology: &str, name: &str, env: &Map<String, Value>)
         .unwrap_or_default();
     contract(
         !sources.trim().is_empty(),
-        format!("{topology}/{name} must set {EXEMPT_KEY} to the proxy network; otherwise every client behind the proxy shares one per-source connection quota"),
+        format!(
+            "{topology}/{name} must set {EXEMPT_KEY} to the proxy network; otherwise every client behind the proxy shares one per-source connection quota"
+        ),
     )?;
     contract(
         !env.contains_key(SOURCE_QUOTA_KEY),
-        format!("{topology}/{name} must keep the default {SOURCE_QUOTA_KEY} behind a proxy; the proxy network is exempt and the proxy caps each client"),
+        format!(
+            "{topology}/{name} must keep the default {SOURCE_QUOTA_KEY} behind a proxy; the proxy network is exempt and the proxy caps each client"
+        ),
     )
 }

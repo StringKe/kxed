@@ -3,9 +3,9 @@
 
 use crate::http::{self, Outcome};
 use crate::ledger::Ledger;
-use crate::phases::{call_until_ok, ROOM};
-use crate::process::{self, signal, spawn, wait_clean_exit, Node, Ports, Settings, TempWorkspace};
-use crate::{identify, probe, wait_converged, NODES};
+use crate::phases::{ROOM, call_until_ok};
+use crate::process::{self, Node, Ports, Settings, TempWorkspace, signal, spawn, wait_clean_exit};
+use crate::{NODES, identify, probe, wait_converged};
 use kxed_bench::launch::Launcher;
 use std::time::{Duration, Instant};
 
@@ -89,12 +89,12 @@ async fn isolated(node: &Node) -> Result<u32, String> {
                 return Err(format!(
                     "R0b: pid {} executed a call without reaching quorum (value {})",
                     reply.pid, reply.value
-                ))
+                ));
             }
             other => {
                 return Err(format!(
                     "R0b: the isolated node answered {other:?} instead of 503"
-                ))
+                ));
             }
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

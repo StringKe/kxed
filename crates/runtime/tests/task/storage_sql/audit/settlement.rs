@@ -1,7 +1,7 @@
 use super::*;
 use bytes::Bytes;
-use kxed_runtime::task::storage::{TaskCheckpoint, TaskStoreError};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{TaskCheckpoint, TaskStoreError};
 
 #[tokio::test]
 async fn checkpoint_and_settlement_record_the_submitter_as_updater() {
@@ -32,16 +32,18 @@ async fn checkpoint_and_settlement_record_the_submitter_as_updater() {
     assert_eq!(written.updated_by, by(42, "user"));
 
     probe(&fixture, RECORDS, "id", key.clone()).await;
-    assert!(fixture
-        .store
-        .finish(
-            lease,
-            TaskStatus::Succeeded,
-            "done".into(),
-            Duration::from_secs(60)
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(
+                lease,
+                TaskStatus::Succeeded,
+                "done".into(),
+                Duration::from_secs(60)
+            )
+            .await
+            .unwrap()
+    );
     let finished = audit_row(&fixture.database, &fixture.namespace, RECORDS, "id", key).await;
     assert_eq!(finished.updated_by, by(42, "user"));
     assert_eq!(finished.created_by, by(42, "user"));

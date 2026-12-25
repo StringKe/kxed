@@ -1,7 +1,7 @@
 use crate::mesh::config::MeshE2eMode;
 use crate::mesh::error::MeshError;
 use crate::mesh::protocol::{
-    HelloFrame, HelloRejectCode, CAP_E2E_REQUIRED, CAP_E2E_SUPPORTED, MESH_PROTOCOL_VERSION,
+    CAP_E2E_REQUIRED, CAP_E2E_SUPPORTED, HelloFrame, HelloRejectCode, MESH_PROTOCOL_VERSION,
 };
 use kxed_core::{ExposeSecret, SecretString};
 use subtle::ConstantTimeEq;

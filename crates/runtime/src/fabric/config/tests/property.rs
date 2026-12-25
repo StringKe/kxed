@@ -1,6 +1,6 @@
 //! 属性测试：覆盖 Fabric 组网发现模式校验与集群配置判定不变量（对应 fix 534493d95）。
 
-use super::super::discovery::{parse_discovery_mode, FabricDiscoveryMode};
+use super::super::discovery::{FabricDiscoveryMode, parse_discovery_mode};
 use super::super::process_local::configures_cluster;
 use kxed_core::ConfigLoader;
 use proptest::prelude::*;

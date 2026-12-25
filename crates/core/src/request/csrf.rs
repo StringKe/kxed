@@ -226,8 +226,8 @@ mod tests {
     }
 
     #[test]
-    fn lan_plain_http_same_origin_without_fetch_metadata_is_allowed_while_null_or_cross_site_is_refused(
-    ) {
+    fn lan_plain_http_same_origin_without_fetch_metadata_is_allowed_while_null_or_cross_site_is_refused()
+     {
         let same_origin = headers(&[
             (COOKIE, "kxed_session=abc"),
             (HOST, "192.168.22.206:18000"),

@@ -2,8 +2,8 @@
 
 use super::super::try_login;
 use super::{process, redis_url, unique};
-use crate::redis::fred::prelude::{Expiration, KeysInterface, ListInterface};
 use crate::redis::RedisPool;
+use crate::redis::fred::prelude::{Expiration, KeysInterface, ListInterface};
 use crate::security::{RateLimiter, RateQuota, SecurityMetrics, SecurityRejectReason};
 use axum::http::StatusCode;
 use std::net::Ipv4Addr;

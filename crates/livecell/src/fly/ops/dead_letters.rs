@@ -6,8 +6,8 @@ use crate::fly::{
     ActionScope, ResourceAction, ResourceContract, ResourceError, ResourceProcedures,
 };
 use crate::sdui::{
-    cell_text, Action, BadgeColumn, Color, DateColumn, PageLanguage, PreEscaped, Schema, Table,
-    TableQuery, TableSort, TableState, Text, TextColumn, Variant, Viewer,
+    Action, BadgeColumn, Color, DateColumn, PageLanguage, PreEscaped, Schema, Table, TableQuery,
+    TableSort, TableState, Text, TextColumn, Variant, Viewer, cell_text,
 };
 use serde_json::Value;
 use std::sync::Arc;

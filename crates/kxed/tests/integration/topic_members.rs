@@ -6,8 +6,8 @@ use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
 use kxed::presence::TopicMembersError;
 use kxed_runtime::fabric::{
-    AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
-    ProcessCapabilities, KIND_PRESENCE_SYNC,
+    AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, KIND_PRESENCE_SYNC,
+    MailboxHandler, NodeId, ProcessCapabilities,
 };
 use std::future::Future;
 use std::pin::Pin;

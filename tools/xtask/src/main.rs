@@ -47,7 +47,7 @@ mod verify_all;
 mod vm;
 mod ws_blackhole;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 
 fn main() {
     if let Err(error) = dispatch(std::env::args().skip(1).collect()) {

@@ -2,9 +2,9 @@
 
 use std::backtrace::Backtrace;
 use std::panic::PanicHookInfo;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender, TrySendError};
-use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -263,7 +263,7 @@ fn truncate_utf8(mut text: String, max_bytes: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{truncate_utf8, PanicDispatcher, PanicHookOptions, PanicReport, RawPanic};
+    use super::{PanicDispatcher, PanicHookOptions, PanicReport, RawPanic, truncate_utf8};
     use kxed_core::testing::EVENT_LIMIT;
     use std::backtrace::Backtrace;
     use std::sync::{Arc, Mutex};

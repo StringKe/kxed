@@ -1,6 +1,6 @@
 //! garde 的错误只带一段文案。校验期间装上 [`RuleCodes`]，内置规则的文案改成「规则 code、参数、英文原文」的编码，校验结束再解回 [`FieldViolation`]；`#[garde(custom)]` 不经过 `I18n`，没有编码前缀的文案按 `custom` 规则原样保留。
 
-use crate::handler::{FieldViolation, CUSTOM_RULE};
+use crate::handler::{CUSTOM_RULE, FieldViolation};
 use garde::i18n::{
     DefaultI18n, I18n, InvalidCreditCard, InvalidEmail, InvalidPhoneNumber, InvalidUrl, IpKind,
 };

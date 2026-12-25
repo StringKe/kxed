@@ -2,9 +2,9 @@ use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::task::{
-    task, AppCtxTasks, ChildOutcomeOf, CronScheduleError, MapCtx, MapReduceTask, MapReport,
-    MapTask, NormalTask, ReduceCtx, TaskCtx, TaskOutcome, TaskPlugin, TaskService, TaskSettings,
-    TaskSpec, TaskSubmitError,
+    AppCtxTasks, ChildOutcomeOf, CronScheduleError, MapCtx, MapReduceTask, MapReport, MapTask,
+    NormalTask, ReduceCtx, TaskCtx, TaskOutcome, TaskPlugin, TaskService, TaskSettings, TaskSpec,
+    TaskSubmitError, task,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

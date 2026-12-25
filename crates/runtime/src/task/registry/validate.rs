@@ -1,6 +1,6 @@
 use super::TaskRegisterError;
 use crate::task::{
-    TaskMode, TaskSpec, MAX_TASK_INPUT_BYTES, MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES,
+    MAX_TASK_INPUT_BYTES, MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES, TaskMode, TaskSpec,
 };
 
 fn valid_name(name: &str) -> bool {

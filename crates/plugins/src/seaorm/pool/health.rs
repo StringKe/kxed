@@ -1,5 +1,5 @@
-use crate::seaorm::connection::cause;
 use crate::seaorm::ErrorCause;
+use crate::seaorm::connection::cause;
 use kxed_core::plugin::PluginError;
 use sea_orm::{ConnAcquireErr, ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement};
 use std::time::Duration;

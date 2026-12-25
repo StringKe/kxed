@@ -1,13 +1,13 @@
 use kxed_utils::id::{
-    init_node_id, next_id, next_id_i64, serde_opt_string, serde_string, IdError, SnowflakeConfig,
-    SnowflakeGenerator, SnowflakeId, DEFAULT_EPOCH_MS, MAX_NODE_ID, MAX_SEQUENCE,
-    MAX_TIMESTAMP_OFFSET_MS,
+    DEFAULT_EPOCH_MS, IdError, MAX_NODE_ID, MAX_SEQUENCE, MAX_TIMESTAMP_OFFSET_MS, SnowflakeConfig,
+    SnowflakeGenerator, SnowflakeId, init_node_id, next_id, next_id_i64, serde_opt_string,
+    serde_string,
 };
 use proptest::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 proptest! {

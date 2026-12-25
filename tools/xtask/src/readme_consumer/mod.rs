@@ -10,7 +10,7 @@ pub(crate) use needs::{pulls_crate, pulls_patched_crate};
 pub use verify::recorded;
 
 use crate::{package, support};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 use std::path::Path;
 
@@ -174,7 +174,9 @@ pub(crate) fn quick_start(readme: &str) -> Result<(String, String)> {
     };
     match (first("toml"), first("rust")) {
         (Some(manifest), Some(main)) => Ok((manifest, main)),
-        _ => bail!("README section {SECTION} must hold a toml block for Cargo.toml and a rust block for src/main.rs"),
+        _ => bail!(
+            "README section {SECTION} must hold a toml block for Cargo.toml and a rust block for src/main.rs"
+        ),
     }
 }
 

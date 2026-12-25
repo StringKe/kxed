@@ -1,6 +1,6 @@
 use kxed_runtime::resident::{
-    validate_residents, Resident, ResidentCtx, ResidentId, ResidentIdError, ResidentRegistration,
-    ResidentRegistrationError, MAX_RESIDENT_ID_BYTES,
+    MAX_RESIDENT_ID_BYTES, Resident, ResidentCtx, ResidentId, ResidentIdError,
+    ResidentRegistration, ResidentRegistrationError, validate_residents,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

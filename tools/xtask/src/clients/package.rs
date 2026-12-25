@@ -2,7 +2,7 @@
 
 use crate::clients::{hardened, preflight};
 use crate::support;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::Command;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

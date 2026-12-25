@@ -116,8 +116,8 @@ async fn localized_root_redirect_negotiates_accept_language_with_vary_header() {
 async fn localized_routes_enforce_path_locale_in_request_language_end_to_end() {
     use crate::plugins::i18n::{Catalog, I18n, LanguageSetup, Locale, MessageArg, RequestLanguage};
     use axum::http::header::COOKIE;
-    use kxed_core::plugin::AppState;
     use kxed_core::RequestContext;
+    use kxed_core::plugin::AppState;
 
     let catalog = Catalog::builder()
         .add_ftl("en", "welcome = Welcome { $brand }")
@@ -293,12 +293,11 @@ async fn localized_root_redirect_honors_i18n_config_cookie_name_and_negotiation(
     )
     .with_cookie_name("site_lang")
     .with_negotiation(LocaleNegotiation::AcceptLanguage)
-    .with_route_locale_rules(vec![RouteLocaleRule::new(
-        "/docs",
-        SiteLocalePolicy::default(),
-    )
-    .with_cookie_name("docs_lang")
-    .with_negotiation(LocaleNegotiation::ExplicitOnly)]);
+    .with_route_locale_rules(vec![
+        RouteLocaleRule::new("/docs", SiteLocalePolicy::default())
+            .with_cookie_name("docs_lang")
+            .with_negotiation(LocaleNegotiation::ExplicitOnly),
+    ]);
     let setup_state = AppState::with_framework_state(setup).expect("setup state");
 
     let mut docs_no_cookie = Request::builder()

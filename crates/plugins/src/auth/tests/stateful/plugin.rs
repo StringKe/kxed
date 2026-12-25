@@ -2,10 +2,10 @@ use crate::auth::{
     AuthConfig, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore,
 };
 use axum::{
+    Router,
     body::Body,
     http::{Request, StatusCode},
     routing::get,
-    Router,
 };
 use kxed_core::{ConfigLoader, ExposeSecret, RequestContext};
 use serde_json::json;

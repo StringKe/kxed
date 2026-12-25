@@ -1,8 +1,8 @@
 //! 铃铛与 Drawer 的 HTML。铃铛是 Drawer 的触发按钮，未读数写在按钮的徽标里，可访问名带上未读条数；
 //! Drawer 区分取数中、没有通知、读取失败与列表四种状态，失败给出重试。
 
-use super::inbox::{Inbox, List, ACTION_MORE, ACTION_READ, ACTION_READ_ALL, ACTION_RETRY, DRAWER};
 use super::PanelNotification;
+use super::inbox::{ACTION_MORE, ACTION_READ, ACTION_READ_ALL, ACTION_RETRY, DRAWER, Inbox, List};
 use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::widgets::iso_utc;
 use crate::sdui::{

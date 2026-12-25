@@ -19,8 +19,8 @@ pub(crate) use cedar_codec::{
 pub(crate) use defaults::validate_template_link_mutation;
 pub use memory::MemoryEntityStore;
 pub(crate) use sync_state::{
-    classify_delta_apply, generate_authority_id, is_authority_switched, normalize_authority_id,
-    DeltaApplyAction,
+    DeltaApplyAction, classify_delta_apply, generate_authority_id, is_authority_switched,
+    normalize_authority_id,
 };
 pub use types::{
     EntityStatus, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,

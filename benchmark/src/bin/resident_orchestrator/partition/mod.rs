@@ -213,7 +213,7 @@ async fn calls(
                         return Err(format!(
                             "{label}: node {} answered HTTP {other}",
                             node.index
-                        ))
+                        ));
                     }
                 }
             }

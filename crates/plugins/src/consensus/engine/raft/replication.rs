@@ -1,5 +1,5 @@
-use super::actor::RaftActor;
 use super::ActorCommand;
+use super::actor::RaftActor;
 use crate::consensus::error::ConsensusError;
 use crate::consensus::log_store::LogStore;
 use crate::consensus::state_machine::StateMachine;

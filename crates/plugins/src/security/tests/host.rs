@@ -1,12 +1,12 @@
-use super::support::{body_text, repository, secured, TestApp};
+use super::support::{TestApp, body_text, repository, secured};
 use crate::security::{SecurityConfig, SecurityMetrics, SecurityPlugin, SecurityRejectReason};
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::HOST;
 use axum::http::{Request, StatusCode, Version};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 async fn hosts_app(hosts: Value) -> TestApp {

@@ -1,6 +1,6 @@
 use crate::auth::oauth::{
-    can_auto_link_by_email, resolve_email_match, MemoryOAuthIdentityStore, OAuthEmailMatch,
-    OAuthError, OAuthIdentityLink, OAuthIdentityProfile, OAuthIdentityStore, OAuthTables,
+    MemoryOAuthIdentityStore, OAuthEmailMatch, OAuthError, OAuthIdentityLink, OAuthIdentityProfile,
+    OAuthIdentityStore, OAuthTables, can_auto_link_by_email, resolve_email_match,
 };
 use serde_json::json;
 
@@ -75,11 +75,13 @@ async fn verify_identity_store_contract(store: &impl OAuthIdentityStore) {
         store.unlink("user-1", "google", "g-100", false).await,
         Err(OAuthError::LastLoginFactor)
     ));
-    assert!(store
-        .find_by_external("google", "g-100")
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        store
+            .find_by_external("google", "g-100")
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     // 当主体拥有其他登录因子（如已设密码）时，允许解绑最后一条外部身份。
     store
@@ -87,11 +89,13 @@ async fn verify_identity_store_contract(store: &impl OAuthIdentityStore) {
         .await
         .unwrap();
     assert!(store.list_by_subject("user-1").await.unwrap().is_empty());
-    assert!(store
-        .find_by_external("google", "g-100")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store
+            .find_by_external("google", "g-100")
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -163,7 +167,7 @@ async fn memory_oauth_identity_store_enforces_conflict_and_anti_lockout_guards()
 #[cfg(feature = "auth-sqlite")]
 #[tokio::test]
 async fn sql_oauth_identity_store_enforces_conflict_and_anti_lockout_guards() {
-    use crate::auth::oauth::{SqlOAuthIdentityStore, OAUTH_IDENTITIES_TABLE};
+    use crate::auth::oauth::{OAUTH_IDENTITIES_TABLE, SqlOAuthIdentityStore};
 
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     // 连续执行两次迁移确认幂等且第二次走只读探测。
@@ -265,14 +269,16 @@ async fn sql_oauth_identity_store_works_with_custom_table_prefix() {
         .unwrap();
 
     // 默认表未创建，仅创建自定义表。
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
-        .await
-        .is_err());
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM custom_app_oauth_identities LIMIT 1")
-        .await
-        .is_ok());
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
+            .await
+            .is_err()
+    );
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM custom_app_oauth_identities LIMIT 1")
+            .await
+            .is_ok()
+    );
 
     let store = SqlOAuthIdentityStore::new_with_tables(db, tables.clone())
         .await
@@ -320,10 +326,11 @@ async fn auth_plugin_prefers_custom_oauth_store_and_honors_custom_oauth_tables()
         Some(link)
     );
     // 跳过默认 SQL 建表。
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
-        .await
-        .is_err());
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
+            .await
+            .is_err()
+    );
     manager.shutdown().await.unwrap();
 
     // 2) 配置 with_oauth_tables 时启动自动按自定义表名建表并装配 SqlOAuthIdentityStore。
@@ -351,13 +358,15 @@ async fn auth_plugin_prefers_custom_oauth_store_and_honors_custom_oauth_tables()
         resolved2.find_by_external("github", "gh-42").await.unwrap(),
         Some(link2)
     );
-    assert!(db2
-        .execute_unprepared("SELECT 1 FROM tenant_x_oauth_identities LIMIT 1")
-        .await
-        .is_ok());
-    assert!(db2
-        .execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
-        .await
-        .is_err());
+    assert!(
+        db2.execute_unprepared("SELECT 1 FROM tenant_x_oauth_identities LIMIT 1")
+            .await
+            .is_ok()
+    );
+    assert!(
+        db2.execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
+            .await
+            .is_err()
+    );
     manager2.shutdown().await.unwrap();
 }

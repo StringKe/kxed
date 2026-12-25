@@ -3,9 +3,9 @@ use crate::session::cookie_keys::{self, CookieKeys, CookieSessionKeys};
 use crate::session::layer::InstalledStore;
 use crate::session::overrides::SessionOverrides;
 use crate::session::{SessionConfig, SessionStoreScope};
+use kxed_core::SecretString;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginError, PluginResult, ProcessLocalProbe};
-use kxed_core::SecretString;
 
 pub(super) type StoreInstaller = Box<
     dyn FnOnce(&SessionConfig, CookieSpec, Option<CookieKeys>) -> PluginResult<InstalledStore>

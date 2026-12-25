@@ -75,8 +75,8 @@ fn sec_throttle_admits_once_per_window() {
 #[cfg(kxed_loom)]
 mod loom_model {
     use super::{SecThrottle, WarnWindow};
-    use loom::sync::atomic::Ordering;
     use loom::sync::Arc;
+    use loom::sync::atomic::Ordering;
     use loom::thread;
 
     /// 同一秒里的并发调用只放行一条：拿到同一先前读数的线程不能都认为窗口已过。

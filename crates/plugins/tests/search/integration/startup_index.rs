@@ -1,11 +1,11 @@
 //! `SearchPlugin` 启动建索引的两条失败路径：引擎不可达时照常启动并在首次写入前补建（并发首次写入只补建一次），mapping 冲突时启动失败。
 //! 用本地 Elasticsearch stub 回包，不需要真实集群。
 
-use crate::sync::support::{item, Item};
+use crate::sync::support::{Item, item};
+use axum::Router;
 use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::search::sync::SyncRegistry;

@@ -47,15 +47,19 @@ async fn only_operators_see_the_dead_letter_actions() {
             "{action}"
         );
     }
-    assert!(!page
-        .authorize_action(&operator, "unknown", None)
-        .await
-        .unwrap());
-    for outsider in [viewer("2", "ops"), viewer("1", "acme")] {
-        assert!(!page
-            .authorize_action(&outsider, "replay", None)
+    assert!(
+        !page
+            .authorize_action(&operator, "unknown", None)
             .await
-            .unwrap());
+            .unwrap()
+    );
+    for outsider in [viewer("2", "ops"), viewer("1", "acme")] {
+        assert!(
+            !page
+                .authorize_action(&outsider, "replay", None)
+                .await
+                .unwrap()
+        );
     }
     let unknown = viewer("3", "ops");
     let failed = page.authorize_action(&unknown, "replay", None).await;
@@ -94,7 +98,7 @@ async fn dead_letters_table_renders_refresh_record_popconfirm_and_bulk_modal() {
         ComponentFuture, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind,
         ProcedureRunner, Viewer,
     };
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use std::any::Any;
     use std::sync::Arc;
 

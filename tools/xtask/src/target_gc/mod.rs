@@ -5,7 +5,7 @@ mod sweep;
 mod tests;
 
 use crate::support;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -43,7 +43,9 @@ impl Options {
                 }
                 "--keep-bins" => {
                     let Some(value) = iter.next() else {
-                        bail!("--keep-bins requires a non-negative integer; usage: cargo xtask {USAGE}");
+                        bail!(
+                            "--keep-bins requires a non-negative integer; usage: cargo xtask {USAGE}"
+                        );
                     };
                     keep_bins = value.parse::<usize>().map_err(|_| {
                         anyhow::anyhow!(

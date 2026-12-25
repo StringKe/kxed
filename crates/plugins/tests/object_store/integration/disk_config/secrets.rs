@@ -1,4 +1,4 @@
-use super::{repository, SECRET};
+use super::{SECRET, repository};
 use kxed_plugins::object_store::ObjectStoreConfig;
 use serde_json::json;
 

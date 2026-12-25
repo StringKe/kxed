@@ -1,9 +1,9 @@
 use crate::auth::{
-    hash_recovery_code, matches_recovery_code, recovery_codes, AuthError, AuthPrincipal,
-    StoredTotp, TotpSecret, TwoFactorAccounts, TwoFactorLogin, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
+    AuthError, AuthPrincipal, StoredTotp, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA, TotpSecret,
+    TwoFactorAccounts, TwoFactorLogin, hash_recovery_code, matches_recovery_code, recovery_codes,
 };
 use crate::security::RateLimiter;
-use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
+use kxed_core::crypto::{AppKey, MIN_APP_KEY_BYTES, Signer};
 use kxed_core::{AppErr, StatusCode};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;

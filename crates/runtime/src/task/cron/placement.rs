@@ -1,6 +1,6 @@
 use crate::fabric::{
-    placement, AskError, Dest, FabricHandle, NodeId, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
-    KIND_TASK_CRON_SEEN_HANDOFF,
+    AskError, Dest, FabricHandle, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
+    KIND_TASK_CRON_SEEN_HANDOFF, NodeId, placement,
 };
 use crate::task::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,

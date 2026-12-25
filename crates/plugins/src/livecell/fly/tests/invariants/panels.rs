@@ -1,7 +1,7 @@
 use super::super::sso::MiniWork;
 use crate::livecell::{FlyAccounts, LivecellPlugin};
 use crate::proptest_support::run_cases;
-use kxed_livecell::fly::{collect_shells, Panel};
+use kxed_livecell::fly::{Panel, collect_shells};
 use std::sync::Arc;
 
 #[test]

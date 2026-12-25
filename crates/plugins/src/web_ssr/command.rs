@@ -1,7 +1,7 @@
 //! `./app web-ssr check <ssr.js>`：构建期离线 QuickJS 冒烟自检命令。
 
-use crate::web_ssr::smoke::{verify_ssr_bundle_file, SmokeOptions};
-use kxed_core::command::{usage_error, Command, Output};
+use crate::web_ssr::smoke::{SmokeOptions, verify_ssr_bundle_file};
+use kxed_core::command::{Command, Output, usage_error};
 use kxed_core::{AppCtx, AppErr};
 use std::path::PathBuf;
 

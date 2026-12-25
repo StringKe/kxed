@@ -1,4 +1,4 @@
-use super::{refresh, SettingsPlugin};
+use super::{SettingsPlugin, refresh};
 use crate::settings::flags::handle::DeclaredFeature;
 use crate::settings::flags::store::{
     FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture, SqlFeatureFlagStore,
@@ -11,7 +11,7 @@ use crate::settings::groups::store::{
 use crate::settings::groups::{SettingsError, SettingsGroup};
 use crate::settings::tables::SettingsTables;
 use kxed_core::plugin::PluginStopSignal;
-use kxed_core::testing::{pin_callsite_interest, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, pin_callsite_interest};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -60,7 +60,7 @@ impl Subscriber for Recording {
     fn event(&self, event: &Event<'_>) {
         let mut collect = Collect(Vec::new());
         event.record(&mut collect);
-        self.0 .0.lock().unwrap().extend(collect.0);
+        self.0.0.lock().unwrap().extend(collect.0);
     }
 
     fn enter(&self, _: &Id) {}
@@ -293,7 +293,7 @@ async fn custom_settings_and_feature_stores_work_end_to_end() {
 #[cfg(feature = "seaorm-sqlite")]
 #[tokio::test]
 async fn sql_stores_and_single_migration_work_with_custom_table_prefix() {
-    use crate::seaorm::audit::history::{history_migrations_with, records_with, AuditTables};
+    use crate::seaorm::audit::history::{AuditTables, history_migrations_with, records_with};
     use crate::seaorm::sea_orm::Database;
     use crate::seaorm::sea_orm_migration::SchemaManager;
 
@@ -386,9 +386,9 @@ impl kxed_core::plugin::Plugin for SettingsConsumerPlugin {
 #[tokio::test]
 async fn plugin_provides_capability_registers_trace_and_broadcasts_redacted_events() {
     use crate::settings::{FeatureFlagChangeAction, SettingsChangeEvent};
+    use kxed_core::ConfigLoader;
     use kxed_core::debug_trace::TraceRegistry;
     use kxed_core::plugin::PluginManager;
-    use kxed_core::ConfigLoader;
 
     let settings_store = Arc::new(MemorySettingsStore::default());
     let feature_store = Arc::new(MemoryFeatureStore::default());
@@ -448,10 +448,12 @@ async fn plugin_provides_capability_registers_trace_and_broadcasts_redacted_even
         .await
         .unwrap();
     features.disable("fast-checkout", None).await.unwrap();
-    assert!(features
-        .reset("fast-checkout", Some("tenant:acme"))
-        .await
-        .unwrap());
+    assert!(
+        features
+            .reset("fast-checkout", Some("tenant:acme"))
+            .await
+            .unwrap()
+    );
 
     for expected in [
         (Some("tenant:acme"), FeatureFlagChangeAction::Enabled),

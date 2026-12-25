@@ -12,11 +12,11 @@ pub use advanced_types::{BoxplotGroup, SankeyLink, SankeyNode, ScatterPoint, Sca
 pub use gauge::{GaugeChart, GaugeIndicator, GaugeSweep};
 pub use types::{ChartRenderer, ChartSeries, ChartTheme};
 
+use super::Widget;
 use super::chrome::WidgetChrome;
 use super::length::css_length;
-use super::Widget;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::RenderSink;
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use serde_json::Value;
 
 /// ECharts 浏览器构建版本号，与 `assets/vendor/README.md` 同步。

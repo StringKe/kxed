@@ -1,12 +1,12 @@
-use super::handshake::{load_client_verifier, provider, TlsHandshake};
+use super::handshake::{TlsHandshake, load_client_verifier, provider};
 use super::redirect::AcmeChallengeStore;
 #[cfg(feature = "tls-acme")]
 use super::reloader::update_min_expiry;
 use super::reloader::{
-    parse_disk_snapshot, read_disk_snapshot, Reloader, WatchedAcmeCache, WatchedCert,
+    Reloader, WatchedAcmeCache, WatchedCert, parse_disk_snapshot, read_disk_snapshot,
 };
 use super::sni::SniReloadingResolver;
-use super::{record_not_after, TlsAcceptors};
+use super::{TlsAcceptors, record_not_after};
 use crate::server::TlsSettings;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;

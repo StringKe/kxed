@@ -76,9 +76,11 @@ async fn preempted_udp_binding_is_released_by_next_datagram_instead_of_renewed()
     runtime.touch_udp(0, src);
     assert!(runtime.udp_bindings.is_empty());
     assert_eq!(runtime.fabric.connection_count(), 1);
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_connection_registry_entries 1"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_connection_registry_entries 1")
+    );
 
     runtime
         .bind_udp(0, src, uid.clone())
@@ -173,9 +175,11 @@ async fn udp_binding_capacity_follows_server_udp_max_bindings() {
         runtime.bind_udp(0, udp_source(2), udp_uid(2)),
         Err(Reject::Busy)
     );
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_udp_binding_limit 2\n"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_udp_binding_limit 2\n")
+    );
     runtime.clear_udp_bindings();
     runtime.shutdown().await.expect("shutdown");
 }

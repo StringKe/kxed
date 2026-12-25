@@ -1,6 +1,6 @@
 //! 流式 procedure 的 `text/event-stream` 响应：帧名是 `item`、`error`、`done`，元素与错误的载荷由 [`crate::procedure::Frame`] 编码，与 Tauri `Channel` 同一份定义。
 
-use crate::procedure::{encode_frame, frames, Frame, ProcedureKind, WireItem, WireOutput};
+use crate::procedure::{Frame, ProcedureKind, WireItem, WireOutput, encode_frame, frames};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use futures_util::stream::{BoxStream, StreamExt};

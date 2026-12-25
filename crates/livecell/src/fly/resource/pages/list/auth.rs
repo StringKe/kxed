@@ -7,7 +7,7 @@ use crate::fly::resource::{
     ActionKind, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
 };
 use crate::sdui::table::MemoryRecords;
-use crate::sdui::{cell_text, ProcedureRunner, Table, Viewer};
+use crate::sdui::{ProcedureRunner, Table, Viewer, cell_text};
 use futures_util::FutureExt;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

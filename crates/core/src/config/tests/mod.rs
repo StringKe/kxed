@@ -115,11 +115,13 @@ fn typed_sections_are_validated_and_cached() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(invalid
-        .config::<ServerConfig>()
-        .unwrap_err()
-        .to_string()
-        .contains("port must be nonzero"));
+    assert!(
+        invalid
+            .config::<ServerConfig>()
+            .unwrap_err()
+            .to_string()
+            .contains("port must be nonzero")
+    );
 }
 
 #[test]

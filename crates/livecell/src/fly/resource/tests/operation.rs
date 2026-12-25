@@ -1,15 +1,15 @@
 use crate::fly::audit::{AuditActorId, AuditStamp, RecordAudit};
 use crate::fly::resource::{
-    field_errors_to_resource_error, ActionScope, ActionTarget, OperationAction,
-    OperationAuditEvent, OperationOutcome, OperationPreview, OperationRequest, ResourceError,
-    ResourceErrorKind,
+    ActionScope, ActionTarget, OperationAction, OperationAuditEvent, OperationOutcome,
+    OperationPreview, OperationRequest, ResourceError, ResourceErrorKind,
+    field_errors_to_resource_error,
 };
 use crate::live::EventCtx;
-use crate::sdui::{modal_field, FieldErrors, Viewer};
+use crate::sdui::{FieldErrors, Viewer, modal_field};
 use serde_json::json;
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
 };
 
 struct TestAudit;
@@ -257,9 +257,11 @@ async fn operation_preview_writes_confirm_state_and_completes_on_second_call() {
     let first_out = first_ctx.into_output();
     assert_eq!(first_out.notifications.len(), 1);
     assert_eq!(first_out.notifications[0].level, "info");
-    assert!(first_out.notifications[0]
-        .message
-        .contains("将作废 1 张发票"));
+    assert!(
+        first_out.notifications[0]
+            .message
+            .contains("将作废 1 张发票")
+    );
     assert_eq!(first_out.dispatches.len(), 1);
     assert_eq!(first_out.dispatches[0].name, "$operation.confirm");
 

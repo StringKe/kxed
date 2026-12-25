@@ -1,9 +1,9 @@
 use super::PendingTotpDisplay;
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::actions::qr;
 use crate::livecell::fly::http::forms::FieldIssue;
 use crate::livecell::fly::http::status::{self, RenderedFragment};
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use kxed_livecell::sdui::Code;
 
@@ -128,13 +128,13 @@ pub(in crate::livecell::fly::http) fn confirmation_form(
 
 #[cfg(test)]
 mod tests {
-    use super::{enrollment_page, PendingTotpDisplay};
-    use crate::livecell::fly::http::words::Words;
+    use super::{PendingTotpDisplay, enrollment_page};
     use crate::livecell::fly::FlyAccounts;
+    use crate::livecell::fly::http::words::Words;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::{
         AccountError, AccountProfile, AccountService, AccountTenant,
     };
-    use kxed_livecell::Viewer;
     use std::sync::Arc;
 
     struct DummyService;

@@ -3,7 +3,7 @@ use crate::server::Runtime;
 use bytes::Bytes;
 use futures_util::FutureExt;
 use kxed_runtime::fabric::AskHandlerError;
-use std::future::{poll_fn, Future};
+use std::future::{Future, poll_fn};
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::Weak;

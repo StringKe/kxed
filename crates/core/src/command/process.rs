@@ -1,5 +1,5 @@
-use crate::plugin::{AppState, PluginResult};
 use crate::ConfigRepository;
+use crate::plugin::{AppState, PluginResult};
 
 /// 命令进程的框架 state：facade 在启动档命令进程里经 `provide_framework_state` 注入，离线档由 [`offline_state`] 放入。
 /// 带后台工作的 plugin 在 `start` 里用 [`CommandProcess::is_active`] 判断，跳过会改动共享状态的工作，例如自动迁移与同步 relay。

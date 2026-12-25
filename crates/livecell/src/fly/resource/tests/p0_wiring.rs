@@ -1,14 +1,14 @@
 use crate::fly::panel::{Panel, PanelAccess, PanelDefaults};
 use crate::fly::resource::{
-    ActionScope, ActionTarget, EmbeddedRelation, ResourceAccess, ResourceAction, ResourceContract,
-    ResourceError, ACTION_SAVE,
+    ACTION_SAVE, ActionScope, ActionTarget, EmbeddedRelation, ResourceAccess, ResourceAction,
+    ResourceContract, ResourceError,
 };
 use crate::sdui::table::{SortDirection, TableDensity, TableQuery, TableSort, TableState};
 use crate::sdui::{
-    modal_field, Action, LivecellRuntime, Modal, Record, RecordPage, Schema, Table, TextColumn,
-    TextInput, Viewer,
+    Action, LivecellRuntime, Modal, Record, RecordPage, Schema, Table, TextColumn, TextInput,
+    Viewer, modal_field,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 struct AllowAll;

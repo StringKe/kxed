@@ -1,9 +1,9 @@
 use super::support::{from_peer, repository, secured};
 use crate::security::{SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
+use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::ConfigLoader;
 use serde_json::json;
 use tower::ServiceExt;
@@ -70,9 +70,11 @@ async fn peer_keyed_policies_count_requests_that_carry_forwarded_headers() {
             .require::<SecurityMetrics>()
             .unwrap();
         assert_eq!(metrics.forwarded_header_ignore_total(), 3, "{policy}");
-        assert!(metrics
-            .render_metrics()
-            .contains(&format!("{FORWARDED_HEADER_IGNORE} 3\n")));
+        assert!(
+            metrics
+                .render_metrics()
+                .contains(&format!("{FORWARDED_HEADER_IGNORE} 3\n"))
+        );
         app.manager.shutdown().await.unwrap();
     }
 }

@@ -3,8 +3,8 @@
 
 use super::hook_runtime::wrap_error_page;
 use super::{Entry, Factory, Shared};
-use crate::fly::i18n::{msg, text};
 use crate::fly::ResourceRoutes;
+use crate::fly::i18n::{msg, text};
 use crate::sdui::{
     Closure, Color, ComponentBox, Link, LiveComponent, LiveError, MountCtx, RenderCtx, RenderSsr,
     ResolvedItem, ResultView, RouteSkeleton, Schema, SchemaRender,

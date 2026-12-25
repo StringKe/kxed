@@ -2,8 +2,8 @@
 //! 使业务面板可直接 `ctx.db()?`、`ctx.state::<T>()`，无需用 `Arc<OnceLock<AppState>>` 偷渡状态。
 
 use super::{FlyAccountPlugin, FlyAccounts};
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::AppCtx;
+use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use std::sync::Arc;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;

@@ -8,10 +8,10 @@ mod tests;
 
 pub use syntax::CodeSyntax;
 
-use crate::sdui::schema::{
-    field::Field, field_api::field_builders, Closure, ElementKind, IntoClosure,
-};
 use crate::sdui::Assets;
+use crate::sdui::schema::{
+    Closure, ElementKind, IntoClosure, field::Field, field_api::field_builders,
+};
 
 /// 缩进默认两个空格，与 codeeditor.css 的 `tab-size: 2` 对齐：从空格缩进切到 tab 缩进时，同一份代码的视觉宽度不变。
 const DEFAULT_INDENT: u16 = 2;

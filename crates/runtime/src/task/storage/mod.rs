@@ -21,8 +21,8 @@ pub use group_metrics::GroupCommitMetrics;
 
 mod control;
 pub use control::{
-    expiry_ms, ControlKind, ControlRow, MAINTENANCE_ROW, MAX_CONTROL_EXPIRY,
-    MAX_CONTROL_NAME_BYTES, MAX_CONTROL_PAYLOAD_BYTES,
+    ControlKind, ControlRow, MAINTENANCE_ROW, MAX_CONTROL_EXPIRY, MAX_CONTROL_NAME_BYTES,
+    MAX_CONTROL_PAYLOAD_BYTES, expiry_ms,
 };
 
 mod exclusive;
@@ -32,13 +32,13 @@ mod foreign;
 pub use foreign::{ForeignFormatRecord, MAX_FOREIGN_FORMAT_PAGE};
 
 mod claim;
-pub use claim::{lease_ms, ClaimedTasks, TaskClaim};
+pub use claim::{ClaimedTasks, TaskClaim, lease_ms};
 mod limits;
-pub use limits::{ClaimLimit, TaskRate, MAX_GLOBAL_CONCURRENCY};
+pub use limits::{ClaimLimit, MAX_GLOBAL_CONCURRENCY, TaskRate};
 mod unique;
 pub use unique::cancelled_result;
 pub use unique::{
-    Unique, UniqueConflict, UniqueKey, UniquePolicy, MAX_UNIQUE_KEY_BYTES, MAX_UNIQUE_PERIOD,
+    MAX_UNIQUE_KEY_BYTES, MAX_UNIQUE_PERIOD, Unique, UniqueConflict, UniqueKey, UniquePolicy,
 };
 mod progress;
 pub use progress::BatchProgress;
@@ -56,20 +56,20 @@ pub use scope::{TaskStoreLocality, TaskStoreScope};
 
 mod cron;
 pub use cron::{
-    retention_ms, CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery,
-    CronScan, CronStore, StoredCronOccurrence, StoredCronSchedule, MAX_CRON_SCAN_EXCLUDED,
+    CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan,
+    CronStore, MAX_CRON_SCAN_EXCLUDED, StoredCronOccurrence, StoredCronSchedule, retention_ms,
 };
 
 mod dead;
 pub use dead::{
-    DeadLetterPosition, DeadLetterScan, DeadLetterStore, StoredDeadLetter, MAX_DEAD_LETTER_PAGE,
+    DeadLetterPosition, DeadLetterScan, DeadLetterStore, MAX_DEAD_LETTER_PAGE, StoredDeadLetter,
 };
 
 mod graph;
 pub use graph::{
-    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildEntry, GraphChildrenQuery,
-    GraphDefinition, GraphMapCheckpoint, GraphPhase, GraphProgress, GraphStore, StoredGraph,
-    StoredGraphChild, GRAPH_APPEND_BATCH, GRAPH_APPEND_BATCH_BYTES,
+    GRAPH_APPEND_BATCH, GRAPH_APPEND_BATCH_BYTES, GraphAppendOutcome, GraphChildAdmission,
+    GraphChildBatch, GraphChildEntry, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint,
+    GraphPhase, GraphProgress, GraphStore, StoredGraph, StoredGraphChild,
 };
 
 #[cfg(any(feature = "task-sql", feature = "task-redis"))]

@@ -5,11 +5,11 @@ pub(super) mod docker;
 
 use super::browser::Browser;
 use super::livecell::{self, failed, has_remount, remount_reason};
-use super::recovery::{await_gone, remount, saved, SAVE};
+use super::recovery::{SAVE, await_gone, remount, saved};
 use super::tenant::{list, occurrences, order_fields};
 use crate::protocol::http::{self, Response};
 use crate::support::{self, evidence::Evidence};
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use docker::Placement;
 use std::time::{Duration, Instant};
 
@@ -164,7 +164,9 @@ fn cut_off(response: &Response, event_id: &str) -> Result<String> {
                 remount_reason(&reply).unwrap_or("none")
             ))
         }
-        status => bail!("save through a partitioned owner returned {status} (retry-after={retry_after}): {body}"),
+        status => bail!(
+            "save through a partitioned owner returned {status} (retry-after={retry_after}): {body}"
+        ),
     }
 }
 

@@ -1,10 +1,10 @@
 //! 视图构造项：树形与展开行、列设置、密度、固定表头与横向滚动、加载骨架与无权限态。
 
 use super::Table;
+use crate::sdui::RenderSink;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::records::Record;
-use crate::sdui::RenderSink;
 use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 

@@ -4,7 +4,7 @@ use super::contract::{
     PublishRequest, RollbackOutcome, RollbackRequest, VersionActor, VersionDiffPayload, VersionId,
     VersionPage, VersionSnapshot, VersionSummary,
 };
-use super::memory_record::{build_snapshot_fields, current_id, InMemoryVersionRecord};
+use super::memory_record::{InMemoryVersionRecord, build_snapshot_fields, current_id};
 use super::source::{VersionActionPermission, VersionHistorySource};
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::versioning::{FieldDiffRow, VersionStatus};

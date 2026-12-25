@@ -67,7 +67,9 @@ fn unattributed_snippets_and_superseded_fragments_are_skipped() {
 
 #[test]
 fn a_reason_comment_above_the_fence_keeps_the_heading_marker() {
-    let markdown = format!("{CARGO}\n### 1.3 src/main.rs\n\n<!-- 不编译：guide-check 重建工程 -->\n```rust,ignore\nfn main() {{}}\n```\n");
+    let markdown = format!(
+        "{CARGO}\n### 1.3 src/main.rs\n\n<!-- 不编译：guide-check 重建工程 -->\n```rust,ignore\nfn main() {{}}\n```\n"
+    );
     let files = parse(&markdown).unwrap();
     assert_eq!(files["src/main.rs"], "fn main() {}\n");
 }
@@ -243,7 +245,9 @@ fn the_kxed_dependency_becomes_a_path_dependency_that_keeps_its_features() {
 
 #[test]
 fn a_test_module_with_testing_dev_dependency_joins_the_project() {
-    let markdown = guide("在 `Cargo.toml` 末尾追加：\n\n```toml\n[dev-dependencies]\nkxed = { version = \"0.1\", features = [\"testing\"] }\n```\n\n新建 `src/tests.rs`：\n\n```rust\nuse kxed::testing::TestApp;\n```\n\n在 `src/main.rs` 末尾追加：\n\n```rust\n#[cfg(test)]\nmod tests;\n```\n");
+    let markdown = guide(
+        "在 `Cargo.toml` 末尾追加：\n\n```toml\n[dev-dependencies]\nkxed = { version = \"0.1\", features = [\"testing\"] }\n```\n\n新建 `src/tests.rs`：\n\n```rust\nuse kxed::testing::TestApp;\n```\n\n在 `src/main.rs` 末尾追加：\n\n```rust\n#[cfg(test)]\nmod tests;\n```\n",
+    );
     let files = parse(&markdown).unwrap();
     assert_eq!(files["src/tests.rs"], "use kxed::testing::TestApp;\n");
     let root = Path::new("/repo");

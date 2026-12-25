@@ -1,5 +1,5 @@
 use super::auto_diff::{count_auto_slots, diff_auto_slots};
-use super::{encode_json_script, PatchHistoryRing};
+use super::{PatchHistoryRing, encode_json_script};
 use crate::{JsonPatchFrame, PatchOp};
 use proptest::prelude::*;
 use serde_json::json;

@@ -1,9 +1,9 @@
+#[cfg(feature = "domain-events-mesh")]
+use crate::domain_events::MESH_TOPIC_EVENT;
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::types::DomainEventEnvelope;
 #[cfg(feature = "domain-events-mesh")]
 use crate::domain_events::types::DomainEventRoute;
-#[cfg(feature = "domain-events-mesh")]
-use crate::domain_events::MESH_TOPIC_EVENT;
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::{AppCtxMesh, MeshClient};
 use futures_util::future::BoxFuture;
@@ -204,8 +204,8 @@ pub(crate) fn install_mesh_handlers(
     ctx: &kxed_core::plugin::PluginRun,
     service: &crate::domain_events::DomainEvents,
 ) {
-    use crate::domain_events::types::ReplayRequest;
     use crate::domain_events::MESH_RPC_REPLAY;
+    use crate::domain_events::types::ReplayRequest;
     use crate::mesh::plugin::MeshHandlerRegistrar;
     use kxed_core::AppErr;
 

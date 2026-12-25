@@ -17,17 +17,17 @@ pub use batch::{
     find_deleted, find_visible, force_delete, insert_many_stamped, prune_deleted, restore,
     soft_delete, update_many_recorded, update_many_stamped,
 };
+pub use history::{
+    AuditLogActor, AuditLogCursor, AuditLogEntry, AuditLogOrder, AuditLogQuery, AuditLogStore,
+    AuditPayloadFilter, AuditStoreFuture, AuditTables, AuditTablesError, DEFAULT_AUDIT_LOG_TABLE,
+    SqlAuditLogStore, history, history_in, history_in_with, history_with, record, record_with,
+    record_with_subject, record_with_subject_to, records, records_with,
+};
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use history::{
     append_only_migrations, append_only_migrations_with, history_migrations,
     history_migrations_with,
-};
-pub use history::{
-    history, history_in, history_in_with, history_with, record, record_with, record_with_subject,
-    record_with_subject_to, records, records_with, AuditLogActor, AuditLogCursor, AuditLogEntry,
-    AuditLogOrder, AuditLogQuery, AuditLogStore, AuditPayloadFilter, AuditStoreFuture, AuditTables,
-    AuditTablesError, SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
 };
 pub use kxed_core::audit::*;
 pub use pipeline::AuditPipeline;
@@ -37,9 +37,9 @@ pub use pipeline_types::{
 };
 pub(crate) use registry::check_entities;
 pub use schema::{
-    add_columns, columns, columns_with_comments, columns_with_comments_and_options,
-    columns_with_default_comments, columns_with_default_comments_and_options, columns_with_options,
-    default_audit_column_comment, AuditSchemaOptions,
+    AuditSchemaOptions, add_columns, columns, columns_with_comments,
+    columns_with_comments_and_options, columns_with_default_comments,
+    columns_with_default_comments_and_options, columns_with_options, default_audit_column_comment,
 };
 pub use sea_orm::prelude::{DateTimeUtc, Uuid};
 pub use stamp::{before_delete, before_save, now};
@@ -135,8 +135,8 @@ inventory::collect!(AuditedEntity);
 #[doc(hidden)]
 pub mod __private {
     pub use super::history::{
-        recorded_save, save_recorded, update_recorded, write_log, EncryptedProbe, IsEncrypted,
-        LogLine, NotEncrypted, Recorded, TenantRecorded, KIND_AUTH, KIND_ENTITY, KIND_RECORD,
+        EncryptedProbe, IsEncrypted, KIND_AUTH, KIND_ENTITY, KIND_RECORD, LogLine, NotEncrypted,
+        Recorded, TenantRecorded, recorded_save, save_recorded, update_recorded, write_log,
     };
     pub use crate::seaorm::AsConnection;
     pub use inventory;

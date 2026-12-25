@@ -1,4 +1,4 @@
-use super::{compare, compare_files, tolerance, HostProfile, Metric, Report};
+use super::{HostProfile, Metric, Report, compare, compare_files, tolerance};
 
 fn host(product: &str, cpus: usize) -> HostProfile {
     HostProfile {
@@ -41,11 +41,13 @@ fn higher_is_better_fails_below_the_tolerance_and_passes_at_its_edge() {
 #[test]
 fn lower_is_better_fails_above_the_tolerance() {
     let previous = vec![Metric::lower("S5 N1 axum/kxed", "ratio", 1.0)];
-    assert!(failures(
-        previous.clone(),
-        vec![Metric::lower("S5 N1 axum/kxed", "ratio", 1.10)]
-    )
-    .is_empty());
+    assert!(
+        failures(
+            previous.clone(),
+            vec![Metric::lower("S5 N1 axum/kxed", "ratio", 1.10)]
+        )
+        .is_empty()
+    );
     assert_eq!(
         failures(
             previous,
@@ -71,9 +73,11 @@ fn a_different_tool_or_scope_is_an_error_not_a_comparison() {
     assert!(compare(&other_tool, &current, 0.10).is_err());
     let other_backend =
         Report::new("kxed-gates", reference, Vec::new()).scope("backend", "postgres");
-    assert!(compare(&other_backend, &current, 0.10)
-        .unwrap_err()
-        .contains("scope"));
+    assert!(
+        compare(&other_backend, &current, 0.10)
+            .unwrap_err()
+            .contains("scope")
+    );
 }
 
 #[test]
@@ -118,11 +122,13 @@ fn a_ratio_vs_kxed_regression_is_caught_on_any_host() {
         .len(),
         1
     );
-    assert!(failures(
-        previous,
-        vec![Metric::lower("S5 N1 axum/kxed", "ratio", 1.30).host_independent()]
-    )
-    .is_empty());
+    assert!(
+        failures(
+            previous,
+            vec![Metric::lower("S5 N1 axum/kxed", "ratio", 1.30).host_independent()]
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -196,17 +202,23 @@ fn saved_records_compare_offline_with_the_same_verdicts() {
         "{:?}",
         comparison.lines
     );
-    assert!(compare_files(old.path(), new.path(), 0.20)
-        .unwrap()
-        .failures
-        .is_empty());
+    assert!(
+        compare_files(old.path(), new.path(), 0.20)
+            .unwrap()
+            .failures
+            .is_empty()
+    );
 
     let missing = old.path().with_extension("missing");
-    assert!(compare_files(&missing, new.path(), 0.10)
-        .unwrap_err()
-        .contains("could not read"));
+    assert!(
+        compare_files(&missing, new.path(), 0.10)
+            .unwrap_err()
+            .contains("could not read")
+    );
     std::fs::write(new.path(), "{}").unwrap();
-    assert!(compare_files(old.path(), new.path(), 0.10)
-        .unwrap_err()
-        .contains("is not a baseline record"));
+    assert!(
+        compare_files(old.path(), new.path(), 0.10)
+            .unwrap_err()
+            .contains("is not a baseline record")
+    );
 }

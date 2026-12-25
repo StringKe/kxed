@@ -72,12 +72,14 @@ async fn imaps_login_list_select_incremental_fetch_chinese_and_attachments() {
         batch1.messages[0].mail.subject.as_deref(),
         Some("月度对账单")
     );
-    assert!(batch1.messages[0]
-        .mail
-        .text_body
-        .as_deref()
-        .unwrap()
-        .contains("请查收本月对账单附件"));
+    assert!(
+        batch1.messages[0]
+            .mail
+            .text_body
+            .as_deref()
+            .unwrap()
+            .contains("请查收本月对账单附件")
+    );
     assert_eq!(batch1.messages[0].mail.attachments.len(), 1);
     assert_eq!(
         batch1.messages[0].mail.attachments[0].filename.as_deref(),

@@ -1,11 +1,11 @@
-use futures_util::{stream, StreamExt, TryStreamExt};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use kxed::prelude::*;
 use kxed::task::{ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskOutcome};
 use std::collections::BTreeMap;
 use std::time::Instant;
 
 pub const PARTITIONS: u64 = 512;
-pub use kxed_bench::cpu::{expected_checksum, ROUNDS as CPU_ROUNDS};
+pub use kxed_bench::cpu::{ROUNDS as CPU_ROUNDS, expected_checksum};
 pub const ROOTS: u64 = 16;
 pub const CHILDREN: u64 = PARTITIONS / ROOTS;
 pub const IN_FLIGHT: usize = 128;

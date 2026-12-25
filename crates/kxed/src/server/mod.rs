@@ -28,17 +28,16 @@ pub(crate) use admission::{
 };
 #[cfg(test)]
 pub(crate) use boot::{boot_runtime, boot_runtime_with};
-pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
+pub(crate) use compose::{RuntimeComponents, RuntimeSettings, compose_runtime};
 #[cfg(feature = "compression")]
 pub(crate) use config::CompressionLevel;
 #[cfg(feature = "static-files")]
 pub(crate) use config::IMMUTABLE_MATCH;
 pub(crate) use config::{
-    is_grpc, validate_listener_name, validate_task_concurrency, validate_task_settings,
-    validate_udp_idle_timeout, wait_for_watch, CompressionSettings, H2Settings, HttpListenerConfig,
-    HttpServeConfig, ListenerBinds, ShutdownSignal, ShutdownSignals, StaticMount, StaticSpa,
-    TlsKeyExchangePolicy, TlsSettings, TransportLimits, HTTP_BODY_BUDGET_UNIT,
-    MAX_HTTP_TIMEOUT_LIMIT,
+    CompressionSettings, H2Settings, HTTP_BODY_BUDGET_UNIT, HttpListenerConfig, HttpServeConfig,
+    ListenerBinds, MAX_HTTP_TIMEOUT_LIMIT, ShutdownSignal, ShutdownSignals, StaticMount, StaticSpa,
+    TlsKeyExchangePolicy, TlsSettings, TransportLimits, is_grpc, validate_listener_name,
+    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, wait_for_watch,
 };
 pub use config::{
     MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT,
@@ -47,12 +46,12 @@ pub use config::{
     MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_BINDING_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
     MIN_TASK_CRON_RESUME_FENCE,
 };
-#[cfg(test)]
-pub(crate) use http_connections::{HttpConnectionDrain, HTTP_HEADER_READ_TIMEOUT};
 pub(crate) use http_connections::{
-    HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpTimeouts,
-    HTTP_CONNECTION_BUFFER_BYTES,
+    HTTP_CONNECTION_BUFFER_BYTES, HttpConnectionLimit, HttpConnectionPermit, HttpListener,
+    HttpTimeouts,
 };
+#[cfg(test)]
+pub(crate) use http_connections::{HTTP_HEADER_READ_TIMEOUT, HttpConnectionDrain};
 #[cfg(test)]
 pub(crate) use kernel::FABRIC_SHUTDOWN_DEADLINE;
 pub(crate) use kernel::{FabricKernel, FabricKernelOptions, FabricState, RuntimeOwner};
@@ -62,8 +61,8 @@ pub(crate) use public_config::{RuntimeConfig, RuntimeConfigParts};
 #[cfg(test)]
 pub(crate) use types::TrackedChildTask;
 pub(crate) use types::{
-    ReceiverRejectMetrics, Runtime, RuntimeTask, TcpFn, UdpFn, WsRoute, APP_SLOT,
-    UDP_HANDLER_CAPACITY,
+    APP_SLOT, ReceiverRejectMetrics, Runtime, RuntimeTask, TcpFn, UDP_HANDLER_CAPACITY, UdpFn,
+    WsRoute,
 };
 pub(crate) use udp::bindings::{UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH};
 pub(crate) use udp::drops::{UdpDropReason, UdpInboundStats};

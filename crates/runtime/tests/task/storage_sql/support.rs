@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use kxed_core::audit::{Actor, ActorIdKind};
-use kxed_runtime::task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_runtime::task::TaskId;
+use kxed_runtime::task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskClaim};
 use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend};
 use std::time::Duration;
@@ -154,7 +154,9 @@ fn drop_statements(name: &str, schema: bool, backend: DbBackend) -> Vec<String> 
     match (schema, backend) {
         (true, _) => vec![format!("DROP SCHEMA IF EXISTS {name} CASCADE")],
         (false, DbBackend::Postgres) => vec![
-            format!("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{name}' AND pid <> pg_backend_pid()"),
+            format!(
+                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{name}' AND pid <> pg_backend_pid()"
+            ),
             format!("DROP DATABASE IF EXISTS {name}"),
         ],
         (false, _) => vec![format!("DROP DATABASE IF EXISTS {name}")],
@@ -296,8 +298,8 @@ pub async fn submit_idempotently<T: kxed_runtime::task::TaskSpec + Clone>(
     task: T,
     key: &str,
 ) -> kxed_runtime::task::TaskHandle<T> {
-    use kxed_runtime::task::storage::TaskStoreError;
     use kxed_runtime::task::TaskSubmitError;
+    use kxed_runtime::task::storage::TaskStoreError;
     let submit = async {
         loop {
             let submitted = service.submit(task.clone()).max_result(128).key(key);

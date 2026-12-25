@@ -2,9 +2,9 @@
 
 use super::*;
 use crate::fly::{ResourceAccess, ResourceContract, ResourceErrorKind};
+use crate::sdui::TextInput;
 use crate::sdui::schema::Schema;
 use crate::sdui::table::{SharedRecordSource, TableQuery};
-use crate::sdui::TextInput;
 use serde_json::Value;
 
 #[derive(Clone)]

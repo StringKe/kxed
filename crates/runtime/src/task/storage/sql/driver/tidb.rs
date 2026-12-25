@@ -1,10 +1,10 @@
-use super::mysql::{lock_by_keys, MySql};
+use super::mysql::{MySql, lock_by_keys};
 use super::{Dialect, Driver, Index};
+use crate::task::TaskFuture;
+use crate::task::storage::TaskStoreError;
+use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::sql::claim::{ClaimCandidate, WindowKey};
 use crate::task::storage::sql::group::{GroupCommit, GroupMode};
-use crate::task::storage::sql::SqlTaskStore;
-use crate::task::storage::TaskStoreError;
-use crate::task::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, LockBehavior, LockType, SelectStatement};
 use sea_orm::{
@@ -170,9 +170,9 @@ impl Driver for TiDb {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Driver;
     use super::super::mysql::MySql;
     use super::super::pgsql::Postgres;
-    use super::super::Driver;
     use sea_orm::IsolationLevel;
 
     #[test]

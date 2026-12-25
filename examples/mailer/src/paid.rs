@@ -1,7 +1,7 @@
 //! 首选写法：付款后发布 durable Event，`#[on(OrderPaid, durable)]` 订阅发回执。订阅自带指数退避重试与死信，失败分类与 `send_receipt` 的状态码一致；`Message-ID` 取本次投递的稳定键，重试与带 key 的重发都相同。
 
 use crate::access;
-use crate::mail::{send_receipt, Mailer};
+use crate::mail::{Mailer, send_receipt};
 use kxed::prelude::*;
 
 #[event]

@@ -1,6 +1,6 @@
 use super::{
-    statement, store_err, SqlWebhookOutboxStore, WebhookAttemptRecord, WebhookDeliveryStatus,
-    WebhookOutboxError,
+    SqlWebhookOutboxStore, WebhookAttemptRecord, WebhookDeliveryStatus, WebhookOutboxError,
+    statement, store_err,
 };
 use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, Value};

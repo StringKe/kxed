@@ -50,9 +50,11 @@ async fn a_peer_cannot_push_the_presence_clock_beyond_the_admitted_lead() {
         );
     }
     assert!(b_fabric.presence().get(&forged).is_none());
-    assert!(b_presence
-        .render_metrics()
-        .contains("kxed_presence_sequence_ahead_reject_total 2\n"));
+    assert!(
+        b_presence
+            .render_metrics()
+            .contains("kxed_presence_sequence_ahead_reject_total 2\n")
+    );
 
     let uid = Uid(Bytes::from_static(b"after-the-forged-clock"));
     let connection = b_presence.conns.alloc();

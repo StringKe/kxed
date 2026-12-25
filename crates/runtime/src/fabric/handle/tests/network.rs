@@ -29,9 +29,10 @@ async fn inbound_desync_drop_is_counted() {
     })
     .await
     .expect("reader never observed the over-credit inbound frames");
-    assert!(b
-        .render_metrics()
-        .contains("kxed_fabric_inbound_drop_total{reason=\"drop_oldest\"} "));
+    assert!(
+        b.render_metrics()
+            .contains("kxed_fabric_inbound_drop_total{reason=\"drop_oldest\"} ")
+    );
 
     b.pause_all_peers(false);
     a.shutdown().await;
@@ -60,9 +61,11 @@ async fn a_failed_inbound_handshake_is_counted() {
     })
     .await
     .expect("an inbound handshake cut off by the peer was not counted");
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_auth_reject_total 0"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_auth_reject_total 0")
+    );
     handle.shutdown().await;
 }
 

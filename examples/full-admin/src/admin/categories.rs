@@ -4,8 +4,8 @@
 use super::icons;
 use super::page::{PageCtx, READ};
 use crate::seed::catalog::CATEGORIES;
-use crate::shop::entity::product;
 use crate::shop::Shop;
+use crate::shop::entity::product;
 use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
@@ -15,7 +15,7 @@ use kxed::plugins::livecell::sdui::{
     SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Viewer,
 };
 use kxed::plugins::seaorm::sea_orm::EntityTrait;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 二级类目按一级分组，商品只能挂在二级类目上。

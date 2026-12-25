@@ -2,7 +2,7 @@ use crate::auth::{
     AuthAudit, AuthError, AuthPlugin, AuthPrincipal, AuthSessions, AuthStore, LoginOptions,
     LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::command::{command_registrations, Output, ParsedArgs, MAX_RUN_ROWS};
+use kxed_core::command::{MAX_RUN_ROWS, Output, ParsedArgs, command_registrations};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde_json::json;
 use std::sync::{Arc, Mutex};

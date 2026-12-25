@@ -4,14 +4,14 @@
 pub mod image;
 mod relay;
 
-use super::cluster::{Cluster, Env, DATA, NODES};
+use super::cluster::{Cluster, DATA, Env, NODES};
 use crate::fly_cluster::browser::Browser;
 use crate::fly_cluster::livecell::{self, Page};
-use crate::fly_cluster::recovery::{await_gone, remount, save_twice_over_http, REMOUNT_WINDOW};
+use crate::fly_cluster::recovery::{REMOUNT_WINDOW, await_gone, remount, save_twice_over_http};
 use crate::fly_cluster::tenant::{create, list, occurrences, order_fields};
 use crate::protocol::http;
 use crate::support;
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use image::Variant;
 use std::time::Duration;
 
@@ -116,7 +116,9 @@ fn drive(cluster: &mut Cluster, images: &Images, password: &str) -> Result<()> {
     let statuses = forwarding(cluster, &mut alice, |statuses| {
         split_by_version(statuses).is_ok()
     })?;
-    println!("upgrade-mix fly next-lc node=2: first screens {statuses:?}, cross-version forwards refused with 503");
+    println!(
+        "upgrade-mix fly next-lc node=2: first screens {statuses:?}, cross-version forwards refused with 503"
+    );
     relay::both_directions(cluster, password)?;
 
     for index in 0..2 {

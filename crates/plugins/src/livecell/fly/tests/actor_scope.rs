@@ -1,11 +1,11 @@
 //! token 的 abilities 是账户权限的上限：abilities 不含 `*` 的 token 不带租户角色，`actor_of` 是 403 `fly_account_denied`，`member_role_of` 为 `None`，代登录者写入因此什么都不写；缺省 abilities 的 token 与没有认证记录的身份照常取得调用者。
 
-use super::commands::{booted_with, scratch, PASSWORD};
+use super::commands::{PASSWORD, booted_with, scratch};
 use crate::auth::{AuthPrincipal, AuthSessions, LoginOptions, LoginStep, RevokeScope};
 use crate::livecell::{AppCtxLivecell, FlyAccounts};
 use kxed_core::{ExposeSecret, SecretString, StatusCode};
-use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::NewAccount;
 
 async fn token_viewer(
     sessions: &AuthSessions,
@@ -67,10 +67,12 @@ async fn a_narrowed_token_is_no_actor_and_holds_no_tenant_role() {
     let actor = accounts.actor_of(&full).await.unwrap();
     assert_eq!(actor.id(), ids[0]);
     let as_alice = accounts.admin_for(actor).unwrap();
-    assert!(as_alice
-        .add_member_in_tenant(ids[1], "acme", "member")
-        .await
-        .unwrap());
+    assert!(
+        as_alice
+            .add_member_in_tenant(ids[1], "acme", "member")
+            .await
+            .unwrap()
+    );
 
     // 认证记录已撤销的 viewer 是 401，不按没有记录的身份放行。
     let revoked = token_viewer(&sessions, alice.clone(), &["*"]).await;

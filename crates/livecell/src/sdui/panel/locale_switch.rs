@@ -3,7 +3,7 @@
 use crate::i18n::LOCALE_COOKIE;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
 
 /// 语言切换下拉菜单中的一个候选项。
 #[derive(Clone, Debug, PartialEq, Eq)]

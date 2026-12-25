@@ -1,4 +1,4 @@
-use kxed_core::command::{command_registrations, Output, ParsedArgs};
+use kxed_core::command::{Output, ParsedArgs, command_registrations};
 pub use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::settings::{FeatureRollout, SettingsPlugin};

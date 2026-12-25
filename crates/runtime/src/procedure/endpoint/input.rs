@@ -1,4 +1,4 @@
-use crate::procedure::{description, schema, ProcedureDescriptor};
+use crate::procedure::{ProcedureDescriptor, description, schema};
 use serde_json::Value;
 
 pub(super) fn expects_object(descriptor: &ProcedureDescriptor) -> bool {

@@ -1,7 +1,7 @@
 //! 比较并交换：值 key 携带代次，脚本跳过 9 字节头比较现存值；`expected` 为 `None` 时要求键不存在或为计数器。
 
 use super::script::COMPARE_AND_SWAP;
-use super::{now_ms, px, RedisCache};
+use super::{RedisCache, now_ms, px};
 use crate::cache::{CacheError, CacheValue};
 use crate::redis::fred::types::Value;
 use std::time::Duration;

@@ -1,11 +1,11 @@
 //! RFC 3986 全协议 URL 解析实现。
 
+use crate::url::UrlError;
 use crate::url::builder::UrlBuilder;
 use crate::url::encode::{
     contains_control_chars, decode_percent, is_valid_host, is_valid_scheme, normalize_host,
     normalize_scheme,
 };
-use crate::url::UrlError;
 use std::net::Ipv6Addr;
 use std::str::FromStr;
 

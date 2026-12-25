@@ -1,7 +1,7 @@
 use super::service_support::{EVENT_LIMIT, UNTESTED_LEASE};
-use super::support::{admission, claim, connect, DatabaseFixture};
-use kxed_runtime::task::storage::{StoredTask, TaskStore};
+use super::support::{DatabaseFixture, admission, claim, connect};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{StoredTask, TaskStore};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DbBackend, IsolationLevel, TransactionTrait};
 use std::collections::HashSet;

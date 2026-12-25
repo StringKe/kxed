@@ -1,5 +1,5 @@
-use super::support::{boot_with_cache, boot_with_config, otp_service, AuditMemoryStore};
-use crate::auth::otp::{OtpError, OtpFormat, OtpIssueOptions, OtpPlugin, MAX_METADATA_BYTES};
+use super::support::{AuditMemoryStore, boot_with_cache, boot_with_config, otp_service};
+use crate::auth::otp::{MAX_METADATA_BYTES, OtpError, OtpFormat, OtpIssueOptions, OtpPlugin};
 use crate::cache::CachePlugin;
 use kxed_core::testing::{PluginHarness, STORAGE_SETTLE};
 use kxed_core::{AppErr, CallFailure, StatusCode};
@@ -81,10 +81,11 @@ async fn custom_store_works_without_cache_plugin_and_never_stores_plaintext() {
     assert!(!record.code_hash.contains(&issued.code));
     assert!(!format!("{record:?}").contains(&record.code_hash));
 
-    assert!(otp
-        .verify("audit_login", "secret-phone-13800138000", &issued.code)
-        .await
-        .is_ok());
+    assert!(
+        otp.verify("audit_login", "secret-phone-13800138000", &issued.code)
+            .await
+            .is_ok()
+    );
     assert!(store.snapshot_records().is_empty());
     assert!(!store.recorded_operations().is_empty());
     running.shutdown().await.unwrap();
@@ -191,10 +192,11 @@ async fn verify_treats_empty_and_malformed_codes_as_business_failure_not_invalid
         otp.verify("login", "user:empty", &"9".repeat(300)).await,
         Err(OtpError::Locked)
     ));
-    assert!(otp
-        .verify("login", "user:empty", &issued.code)
-        .await
-        .is_err());
+    assert!(
+        otp.verify("login", "user:empty", &issued.code)
+            .await
+            .is_err()
+    );
 
     // 非法 purpose/target 仍属调用方参数错，返回 InvalidInput
     assert!(matches!(

@@ -59,10 +59,12 @@ fn skeleton_blocks_clamp_widths_and_loaded_skeleton_renders_its_content() {
         .render_to_string();
     assert!(!loaded.contains("kxed-skeleton"));
     assert!(loaded.contains("name=\"name\""), "{loaded}");
-    assert!(Skeleton::make()
-        .loading(false)
-        .render_to_string()
-        .is_empty());
+    assert!(
+        Skeleton::make()
+            .loading(false)
+            .render_to_string()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -72,7 +74,9 @@ fn empty_state_renders_title_description_and_actions_or_a_compact_form() {
         .description("Orders appear here after checkout")
         .actions(Schema::new().component(Button::make("Create order").action("create")))
         .render_to_string();
-    assert!(html.contains("<p class=\"kxed-empty-title\"><!--kx:t-->No orders yet<!--/kx:t--></p>"));
+    assert!(
+        html.contains("<p class=\"kxed-empty-title\"><!--kx:t-->No orders yet<!--/kx:t--></p>")
+    );
     assert!(html.contains(
         "<p class=\"kxed-empty-description\"><!--kx:t-->Orders appear here after checkout<!--/kx:t--></p>"
     ));
@@ -91,7 +95,9 @@ fn empty_state_renders_title_description_and_actions_or_a_compact_form() {
 fn spin_follows_server_state_or_the_runtime_in_flight_state() {
     let spinning = Spin::make().tip("Saving").render_to_string();
     assert_eq!(attribute(&spinning, "role"), Some("status"));
-    assert!(spinning.contains("<span class=\"kxed-spin-tip\"><!--kx:t-->Saving<!--/kx:t--></span>"));
+    assert!(
+        spinning.contains("<span class=\"kxed-spin-tip\"><!--kx:t-->Saving<!--/kx:t--></span>")
+    );
     assert!(Spin::make().spinning(false).render_to_string().is_empty());
     let bare = Spin::make().render_to_string();
     assert!(
@@ -120,7 +126,9 @@ fn spin_follows_server_state_or_the_runtime_in_flight_state() {
         .render_to_string();
     assert!(wrapped.contains("aria-busy=\"true\""));
     assert!(wrapped.contains("data-spinning"));
-    assert!(wrapped.contains("<div class=\"kxed-spin-content\"><!--kx:t-->table<!--/kx:t--></div>"));
+    assert!(
+        wrapped.contains("<div class=\"kxed-spin-content\"><!--kx:t-->table<!--/kx:t--></div>")
+    );
     let idle = Spin::make()
         .spinning(false)
         .content(Schema::new().raw_html("table"))
@@ -151,10 +159,12 @@ fn loading_overlay_covers_its_content_and_can_follow_in_flight_commands() {
         "{runtime}"
     );
     assert_eq!(attribute(&runtime, "data-livecell-target"), Some("reload"));
-    assert!(LoadingOverlay::make()
-        .visible(false)
-        .render_to_string()
-        .is_empty());
+    assert!(
+        LoadingOverlay::make()
+            .visible(false)
+            .render_to_string()
+            .is_empty()
+    );
 }
 
 #[test]

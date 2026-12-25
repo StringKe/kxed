@@ -16,7 +16,7 @@ use crate::identity::middleware::IdentitySessionMiddleware;
 use crate::identity::service::IdentityHandle;
 use crate::identity::tenancy::TenancyService;
 use axum::http::Method;
-use axum::routing::{delete, get, patch, post, MethodRouter};
+use axum::routing::{MethodRouter, delete, get, patch, post};
 use axum::{Extension, Router};
 use http::{join_prefix, normalize_prefix};
 use std::collections::HashMap;

@@ -1,12 +1,12 @@
 use crate::entities::{
-    anonymous, invoice, ledger, order, refusal, request, tenant, TENANT_REQUIRED,
+    TENANT_REQUIRED, anonymous, invoice, ledger, order, refusal, request, tenant,
 };
 use kxed_core::StatusCode;
 use kxed_plugins::seaorm::audit;
 use kxed_plugins::seaorm::sea_orm::{
     ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
 };
-use kxed_plugins::seaorm::tenant::{insert_in, TenantScoped, TenantSource};
+use kxed_plugins::seaorm::tenant::{TenantScoped, TenantSource, insert_in};
 
 async fn seed(db: &DatabaseConnection) {
     for (id, owner) in [(1, "acme"), (2, "acme"), (3, "globex")] {

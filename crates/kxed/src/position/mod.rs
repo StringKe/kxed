@@ -9,7 +9,7 @@ use kxed_runtime::resident::{AppCtxResidents, Resident, ResidentMessage};
 use kxed_runtime::task::{AppCtxTasks, TaskHandle, TaskOutputError, TaskSpec, TaskStatus};
 use std::fmt::Display;
 
-pub use builtins::{task_cancel, task_status, TaskRefInput, TaskView, TaskViewFailure};
+pub use builtins::{TaskRefInput, TaskView, TaskViewFailure, task_cancel, task_status};
 
 type View = fn(AppCtx, String) -> BoxFuture<'static, Result<TaskView, AppErr>>;
 

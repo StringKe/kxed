@@ -1,8 +1,8 @@
 use crate::sdui::table::{MemoryRecords, Table, TableState, TextColumn};
 use crate::sdui::{Button, ClosureCtx, RenderCtx, Schema, SchemaRender};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn frame_precomputes_header_and_row_labels_once_across_many_rows() {

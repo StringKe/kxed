@@ -1,9 +1,9 @@
 //! `SqlIdentityStore` 认证安全流水表（`<p>_user_auth_events`）与账号合并裁决表（`<p>_user_merges`）实现。
 
+use super::SqlIdentityStore;
 use super::codec::ts_val;
 use super::codec_extra::{decode_auth_event, decode_merge};
 use super::error::{map_db_err, map_unavailable};
-use super::SqlIdentityStore;
 use crate::identity::error::IdentityError;
 use crate::identity::model::{AuthEventRecord, UserMergeRecord};
 use crate::seaorm::sql::{placeholders, statement};

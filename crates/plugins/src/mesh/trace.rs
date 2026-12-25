@@ -1,9 +1,9 @@
 //! `MeshPlugin` 向 `business` trace 面板上报 Mesh 同步 RPC 与异步通知调用。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceThresholds,
+    record_with,
 };
 use std::time::Instant;
 

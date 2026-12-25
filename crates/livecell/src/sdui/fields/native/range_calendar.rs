@@ -2,11 +2,11 @@
 
 use super::calendar::icons;
 use super::civil::{self, CivilDate, CivilMonth};
-use super::picker_input::{tab_stop, tabindex, DATE_INPUT_PLACEHOLDER, DATE_INPUT_TEXT};
+use super::picker_input::{DATE_INPUT_PLACEHOLDER, DATE_INPUT_TEXT, tab_stop, tabindex};
 use super::range_value::DateRange;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
 const RANGE_CALENDAR: ElementKind = ElementKind::new("kxed-calendar kxed-range-calendar");
 

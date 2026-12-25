@@ -1,5 +1,5 @@
-use crate::task::storage::{Inspection, TaskStore, TaskStoreError};
 use crate::task::TaskStatus;
+use crate::task::storage::{Inspection, TaskStore, TaskStoreError};
 use bytes::Bytes;
 use std::time::Duration;
 use tokio::time::error::Elapsed;

@@ -1,4 +1,4 @@
-use super::event::{emit_event_id_for_path, EventPathSegment, EventRegistry};
+use super::event::{EventPathSegment, EventRegistry, emit_event_id_for_path};
 use super::event_scope::EventScope;
 use super::key::{RenderKey, SinkPathKey};
 use super::ssr::RenderSsr;

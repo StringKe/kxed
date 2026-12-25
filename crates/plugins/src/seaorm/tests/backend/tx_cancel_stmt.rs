@@ -3,8 +3,8 @@
 
 use super::proxy::Proxy;
 use super::tx_cancel::{
-    drop_lock_table, is_tidb, lock_a_is_free, lock_row_b, lock_row_is_free, mysql_stmt,
-    session_is_alive, setup_lock_table, PROMPT_RETURN_BOUND, SHORT_CLEANUP, TX_BUDGET,
+    PROMPT_RETURN_BOUND, SHORT_CLEANUP, TX_BUDGET, drop_lock_table, is_tidb, lock_a_is_free,
+    lock_row_b, lock_row_is_free, mysql_stmt, session_is_alive, setup_lock_table,
 };
 use super::{config, scalar, server_with, session, unique_table};
 use crate::seaorm::tests::metrics_support::Counters;

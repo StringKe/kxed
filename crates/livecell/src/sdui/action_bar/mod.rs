@@ -5,8 +5,8 @@ mod render;
 
 use crate::sdui::i18n::{msg, number_arg};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
-    SchemaSource,
+    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, SchemaSource,
+    field_api::component_asset_builders,
 };
 use crate::sdui::{Assets, RenderSink};
 use serde_json::Value;

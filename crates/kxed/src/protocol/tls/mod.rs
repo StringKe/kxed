@@ -34,9 +34,9 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
-pub(crate) use handshake::{negotiated_h2, TlsHandshake};
+pub(crate) use handshake::{TlsHandshake, negotiated_h2};
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
-pub(crate) use redirect::{router as redirect_router, AcmeChallengeStore, RedirectHostAllowlist};
+pub(crate) use redirect::{AcmeChallengeStore, RedirectHostAllowlist, router as redirect_router};
 
 /// feature 关闭时配置层已拒绝 `server.tls.enabled = true`，这里不可能有值。
 #[cfg(not(any(feature = "tls", feature = "tls-ring")))]
@@ -167,7 +167,10 @@ pub(crate) fn render_tls_metrics(output: &mut String) {
     if !cfg!(any(feature = "tls", feature = "tls-ring")) {
         return;
     }
-    let _ = writeln!(output, "# HELP kxed_tls_certificate_expiry_timestamp_seconds Unix time when the served certificate expires; 0 before one is loaded.");
+    let _ = writeln!(
+        output,
+        "# HELP kxed_tls_certificate_expiry_timestamp_seconds Unix time when the served certificate expires; 0 before one is loaded."
+    );
     let _ = writeln!(
         output,
         "# TYPE kxed_tls_certificate_expiry_timestamp_seconds gauge"
@@ -203,7 +206,10 @@ pub(crate) fn render_tls_metrics(output: &mut String) {
             );
         }
     }
-    let _ = writeln!(output, "# HELP kxed_tls_handshake_failure_total TLS handshakes that failed or timed out, by listener protocol.");
+    let _ = writeln!(
+        output,
+        "# HELP kxed_tls_handshake_failure_total TLS handshakes that failed or timed out, by listener protocol."
+    );
     let _ = writeln!(output, "# TYPE kxed_tls_handshake_failure_total counter");
     for (protocol, value) in LISTENERS.iter().zip(&HANDSHAKE_FAILURES) {
         let _ = writeln!(

@@ -9,17 +9,17 @@ mod periods;
 pub(super) use options::CalendarOptions;
 
 use super::civil::{self, CivilDate, CivilMonth};
-use super::level::{parse_bound, CalendarLevel, PanelView};
+use super::level::{CalendarLevel, PanelView, parse_bound};
 use super::temporal::{Temporal, TemporalKind};
 use super::time_panel;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{
-    nested::register_rendered, Closure, ClosureCtx, ElementKind, PreparedField, SchemaComponent,
+    Closure, ClosureCtx, ElementKind, PreparedField, SchemaComponent, nested::register_rendered,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, Tooltip};
-use options::{labels, MONTHS, WEEKDAYS};
-use serde_json::{json, Value};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, Tooltip, view};
+use options::{MONTHS, WEEKDAYS, labels};
+use serde_json::{Value, json};
 
 const CALENDAR_TITLE_TOOLTIP: ElementKind = ElementKind::new("kxed-calendar-title-tooltip");
 

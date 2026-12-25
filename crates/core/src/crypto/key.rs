@@ -1,5 +1,5 @@
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_utils::crypto::fill_random_bytes;
 use secrecy::zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 use std::fmt;

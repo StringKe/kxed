@@ -5,7 +5,7 @@ use crate::hooks::ShellHook;
 use crate::sdui::panel::hook_slots::wrap_shell;
 use crate::sdui::panel::scroll_edges;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
 
 /// 关闭按钮的可访问名由这段文字与标签链接拼成（`aria-labelledby`），读屏读出「关闭 订单」。
 const CLOSE_LABEL_ID: &str = "kxed-panel-tabs-close";

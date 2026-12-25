@@ -1,4 +1,4 @@
-use crate::lake::stub::{schema, serve, Stub, FINAL, SEARCH_FIRST, SEARCH_PAGE1};
+use crate::lake::stub::{FINAL, SEARCH_FIRST, SEARCH_PAGE1, Stub, schema, serve};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Database, EntityTrait, Select};
 use kxed_plugins::search::{IndexSchema, Scope, Search, SearchRequest, Searchable};
 use serde_json::Value;

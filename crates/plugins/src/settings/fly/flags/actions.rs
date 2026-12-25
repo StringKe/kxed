@@ -1,7 +1,7 @@
 //! 功能开关管理页的写入事件处理：全局强制开启/关闭/恢复默认，以及范围覆写保存与清除，全部绑定当前 viewer 审计操作者。
 
 use super::render::{messages, parse_bool, text, viewer_actor};
-use super::scopes::{scope_form_schema, ScopeInput};
+use super::scopes::{ScopeInput, scope_form_schema};
 use super::{FeaturesPage, GlobalAction};
 use crate::settings::{AppCtxFeatures, FeatureScopeConfig, FeaturesError, MAX_SCOPE_BYTES};
 use kxed_core::audit::within_actor;

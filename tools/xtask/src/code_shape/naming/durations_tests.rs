@@ -34,8 +34,10 @@ fn millis_and_seconds_fields_and_functions_are_rejected() {
             "boot_unix_seconds",
         ]
     );
-    assert!(failures("capabilities/x/src/storage.rs", &source)[0]
-        .contains("name it `next_due_unix_ms`"));
+    assert!(
+        failures("capabilities/x/src/storage.rs", &source)[0]
+            .contains("name it `next_due_unix_ms`")
+    );
 }
 
 #[test]

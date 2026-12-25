@@ -1,9 +1,9 @@
 use super::DnsError;
-use hickory_resolver::config::{NameServerConfig, ResolverConfig, ResolverOpts};
-use hickory_resolver::net::runtime::TokioRuntimeProvider;
-use hickory_resolver::net::NetError;
-use hickory_resolver::proto::rr::{Name, RData, RecordType};
 use hickory_resolver::Resolver;
+use hickory_resolver::config::{NameServerConfig, ResolverConfig, ResolverOpts};
+use hickory_resolver::net::NetError;
+use hickory_resolver::net::runtime::TokioRuntimeProvider;
+use hickory_resolver::proto::rr::{Name, RData, RecordType};
 use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
@@ -166,7 +166,7 @@ impl DnsVerifier {
         let wanted_cname = match target {
             DnsVerifyTarget::Cname(name) => Some(super::record::validate_name(name)?),
             DnsVerifyTarget::Addresses(addresses) if addresses.is_empty() => {
-                return Err(DnsError::Invalid("expected address set is empty".into()))
+                return Err(DnsError::Invalid("expected address set is empty".into()));
             }
             DnsVerifyTarget::Addresses(_) => None,
         };

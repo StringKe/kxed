@@ -2,7 +2,7 @@
 //! `text input` 是上一条 `websocat` 命令逐行发送的帧，`text output` 是上一条命令的预期输出。
 //! 标记集合是封闭的：未知标记、没有标记的预期输出块和不成对的输入输出块都报错并给出行号。
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 const FENCE: &str = "```";
 const DIRECTIVE: &str = "<!-- guide-check:";
@@ -133,7 +133,9 @@ fn close(scripts: &mut [Script], open: Open, marker: &str) -> Result<()> {
             Some(Step::Exec { expected, .. }) if expected.is_none() => {
                 *expected = Some(open.body);
             }
-            _ => bail!("line {line}: ```text output must follow a ```bash exec block that has no output yet"),
+            _ => bail!(
+                "line {line}: ```text output must follow a ```bash exec block that has no output yet"
+            ),
         },
         (_, Some(tag)) if tracked => bail!("line {line}: unknown guide-check tag `{tag}`"),
         ("text", None) if marker.starts_with("预期") => {

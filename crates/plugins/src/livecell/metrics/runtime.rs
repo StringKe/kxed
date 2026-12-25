@@ -84,13 +84,41 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         stats.session_push_lag_total,
     );
     for (family, help, value) in [
-        ("kxed_livecell_retiring_overflow_total", "Retired Livecell components dropped without drop_component because the retiring queue was full.", stats.retiring_overflow_total),
-        ("kxed_livecell_drop_timeout_total", "Livecell drop_component calls abandoned after drop_timeout.", stats.drop_timeout_total),
-        ("kxed_livecell_command_timeout_total", "Livecell commands and read-only queries that exceeded command_timeout and retired their page.", stats.command_timeout_total),
-        ("kxed_livecell_command_lock_timeout_total", "Livecell waits for a page lock that exceeded command_timeout.", stats.command_lock_timeout_total),
-        ("kxed_livecell_mount_timeout_total", "Livecell component mounts that exceeded command_timeout.", stats.mount_timeout_total),
-        ("kxed_livecell_navigation_unavailable_total", "Livecell navigations rejected as busy because the authorization backend was unavailable.", stats.navigation_unavailable_total),
-        ("kxed_livecell_async_load_drop_total", "Livecell load_async results that never reached info: serialization failure, panic or a failed page authorization check.", stats.async_load_drop_total),
+        (
+            "kxed_livecell_retiring_overflow_total",
+            "Retired Livecell components dropped without drop_component because the retiring queue was full.",
+            stats.retiring_overflow_total,
+        ),
+        (
+            "kxed_livecell_drop_timeout_total",
+            "Livecell drop_component calls abandoned after drop_timeout.",
+            stats.drop_timeout_total,
+        ),
+        (
+            "kxed_livecell_command_timeout_total",
+            "Livecell commands and read-only queries that exceeded command_timeout and retired their page.",
+            stats.command_timeout_total,
+        ),
+        (
+            "kxed_livecell_command_lock_timeout_total",
+            "Livecell waits for a page lock that exceeded command_timeout.",
+            stats.command_lock_timeout_total,
+        ),
+        (
+            "kxed_livecell_mount_timeout_total",
+            "Livecell component mounts that exceeded command_timeout.",
+            stats.mount_timeout_total,
+        ),
+        (
+            "kxed_livecell_navigation_unavailable_total",
+            "Livecell navigations rejected as busy because the authorization backend was unavailable.",
+            stats.navigation_unavailable_total,
+        ),
+        (
+            "kxed_livecell_async_load_drop_total",
+            "Livecell load_async results that never reached info: serialization failure, panic or a failed page authorization check.",
+            stats.async_load_drop_total,
+        ),
     ] {
         counter(&mut out, family, help, value);
     }

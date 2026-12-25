@@ -2,7 +2,7 @@
 
 use crate::sdui::schema::{ClosureCtx, Rule};
 use crate::sdui::{RenderOperation, SchemaComponentExt, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 带 field store 快照的渲染：store 有值时优先于 `value` 声明的 default。

@@ -43,7 +43,9 @@ impl LiveComponent for SecretPage {
 
     fn render(&self, _ctx: crate::RenderCtx<'_>) -> impl crate::RenderSsr {
         crate::store::sensitive::mark("password");
-        crate::PreEscaped("<input name=\"name\" aria-label=\"Name\"><input name=\"password\" aria-label=\"Password\">")
+        crate::PreEscaped(
+            "<input name=\"name\" aria-label=\"Name\"><input name=\"password\" aria-label=\"Password\">",
+        )
     }
 }
 

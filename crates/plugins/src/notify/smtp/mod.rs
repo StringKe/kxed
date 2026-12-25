@@ -4,8 +4,8 @@ pub use payload::{SmtpChannelAttachment, SmtpChannelMessage};
 
 use crate::mail::{AppCtxMail, MailAddress, MailCapability, MailError, MailMessage};
 use crate::notify::{ChannelDelivery, NotifyChannel};
-use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;
+use kxed_core::plugin::PluginDeclaration;
 use serde_json::Value;
 
 const DEFAULT_MESSAGE_ID_DOMAIN: &str = "kxed.local";

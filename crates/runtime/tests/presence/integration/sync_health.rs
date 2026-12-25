@@ -1,13 +1,13 @@
 use bytes::Bytes;
 use kxed_runtime::fabric::{
     AskHandlerError, CountingHandler, Envelope, FabricHandle, FabricSettings, InboundMode,
-    MailboxHandler, Reject, KIND_PRESENCE_SYNC,
+    KIND_PRESENCE_SYNC, MailboxHandler, Reject,
 };
 use kxed_runtime::presence::PresenceRuntime;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[derive(Default)]

@@ -1,8 +1,8 @@
+use crate::mail::Mailer;
 #[cfg(feature = "mail-imap")]
 use crate::mail::imap::ImapClient;
 #[cfg(feature = "mail-pop3")]
 use crate::mail::pop3::Pop3Client;
-use crate::mail::Mailer;
 use kxed_core::{AppCtx, AppErr};
 
 /// 从任何带 `AppCtx` 的上下文取绑定当前作用域的 [`Mailer`]（以及按 feature 启用的 IMAP/POP3 客户端）；未注册 `MailPlugin` 时返回 500、code `state_not_registered`。

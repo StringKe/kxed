@@ -3,13 +3,13 @@
 use super::diff_render::render_stats_badges;
 use super::line_diff::DiffSummary;
 use super::status::VersionStatus;
-use super::{versioning_style, VERSION_COMPARE_BAR};
+use super::{VERSION_COMPARE_BAR, versioning_style};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, Size,
+    Closure, ClosureCtx, IntoClosure, Size, field_api::component_asset_builders,
 };
 use crate::sdui::{
-    icons, push_assets, push_style, view, ActionIcon, Assets, Button, Lazy, RenderSink, RenderSsr,
-    Variant,
+    ActionIcon, Assets, Button, Lazy, RenderSink, RenderSsr, Variant, icons, push_assets,
+    push_style, view,
 };
 
 /// 对比选择器中的单个版本候选项。

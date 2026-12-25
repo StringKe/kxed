@@ -1,21 +1,21 @@
 //! 分析页：按近 7、30、90 天统计销售额、订单、客单价与新客户，和紧挨着的前一个同长窗口对比；销售趋势、订单状态分布、分类销售额与热销商品均由订单明细聚合，切换范围时重新查询。
 
-use super::page::{query_param, PageCtx};
+use super::page::{PageCtx, query_param};
 use super::workbench::Block;
 use crate::shop::orders::status_label;
-use crate::shop::stats::{range_label, Analysis as Reading, Period, RANGES};
-use crate::shop::{yuan, CURRENCY};
+use crate::shop::stats::{Analysis as Reading, Period, RANGES, range_label};
+use crate::shop::{CURRENCY, yuan};
 use kxed::plugins::livecell::sdui::{
-    render_widget, ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid,
-    NumberColumn, PreEscaped, Record, RecordPage, RenderSink, RenderSsr, ResourcePage,
-    RingProgress, RingSection, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
-    SchemaRender, SegmentedControl, SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget,
-    Table, TableState, TextColumn, Widget, WidgetChrome, Widgets,
+    ChartKind, ChartSeries, ChartWidget, ClosureCtx, Color, GaugeChart, Grid, NumberColumn,
+    PreEscaped, Record, RecordPage, RenderSink, RenderSsr, ResourcePage, RingProgress, RingSection,
+    Schema, SchemaComponent, SchemaComponentExt, SchemaNode, SchemaRender, SegmentedControl,
+    SegmentedOption, SliceLabels, Stat, StatTrend, StatWidget, Table, TableState, TextColumn,
+    Widget, WidgetChrome, Widgets, render_widget,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 
 pub const PATH: &str = "/analysis";

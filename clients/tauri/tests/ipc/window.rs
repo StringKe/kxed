@@ -1,9 +1,9 @@
 //! 来源核对：只有主窗口里的打包前端能调用；其他窗口、sd loopback 页面与远程页面一律 403，ACL 不完整时启动自检失败。
 
-use crate::support::{code, desktop, keychain, Local};
-use kxed_tauri::{check_acl, Source};
-use serde_json::{json, Value};
-use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
+use crate::support::{Local, code, desktop, keychain};
+use kxed_tauri::{Source, check_acl};
+use serde_json::{Value, json};
+use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
 use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 

@@ -1,4 +1,4 @@
-use super::{RelayReport, MAX_RETRY_AFTER};
+use super::{MAX_RETRY_AFTER, RelayReport};
 use crate::notify::channel::ChannelRegistry;
 use crate::notify::relay::NotifyRelay;
 use crate::notify::store::schema::create_statements;
@@ -7,16 +7,16 @@ use crate::notify::store::{NotifyStore, NotifyTables, OUTBOX_TABLE};
 use crate::notify::{
     ChannelDelivery, ChannelOutcome, Channels, Notification, NotifyChannel, NotifyConfig, Recipient,
 };
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, Statement,
 };
-use crate::seaorm::SqlDialect;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{
     InboxRefreshFuture, InstalledUserPush, UserNotice, UserPush, UserPushFuture,
 };
 use kxed_core::{AppCtx, AppErr, GuardName, Uid};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

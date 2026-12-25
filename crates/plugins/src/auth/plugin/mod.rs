@@ -17,7 +17,7 @@ pub(crate) use login_pages::LoginPage;
 pub use login_pages::LoginPageRegistration;
 
 use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore};
-use crate::auth::layer::{transform, AuthRuntime};
+use crate::auth::layer::{AuthRuntime, transform};
 use crate::auth::{
     AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessions, AuthStore,
     PasswordVerifier,

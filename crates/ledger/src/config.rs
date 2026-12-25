@@ -5,7 +5,7 @@ use std::time::Duration;
 use kxed_core::database::prefixed_table_name;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::runtime::LedgerRuntimeConfig;
 

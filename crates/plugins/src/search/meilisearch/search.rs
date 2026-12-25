@@ -1,7 +1,7 @@
-use super::{filter, value_key, MeilisearchEngine};
+use super::{MeilisearchEngine, filter, value_key};
 use crate::search::http::HttpClient;
 use crate::search::{
-    IndexSchema, SearchEngine, SearchError, SearchHits, SearchRequest, Total, MAX_LIMIT, MAX_WINDOW,
+    IndexSchema, MAX_LIMIT, MAX_WINDOW, SearchEngine, SearchError, SearchHits, SearchRequest, Total,
 };
 use reqwest::Method;
 use serde::{Deserialize, Serialize};

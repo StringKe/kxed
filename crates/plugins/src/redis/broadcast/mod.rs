@@ -17,7 +17,7 @@ mod tests;
 mod types;
 
 pub use bus::BroadcastBus;
-pub use channel::{broadcast_channel_name, BroadcastChannelName};
+pub use channel::{BroadcastChannelName, broadcast_channel_name};
 pub use ctx::AppCtxBroadcast;
 pub use subscription::{BroadcastSubscription, RawBroadcastSubscription};
 pub use types::{

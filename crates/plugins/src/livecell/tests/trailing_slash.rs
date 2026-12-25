@@ -1,9 +1,9 @@
 //! 页面地址带尾斜杠时永久重定向到无斜杠的规范地址，查询串原样保留。
 
 use crate::livecell::LivecellPlugin;
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr};
 use tower::ServiceExt;

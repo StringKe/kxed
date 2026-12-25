@@ -6,8 +6,8 @@ use kxed_runtime::resident::{
     ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::support::wait_until;

@@ -1,4 +1,4 @@
-use super::redis_topology::{docker, env, password, Partition, Sentinel};
+use super::redis_topology::{Partition, Sentinel, docker, env, password};
 use super::{
     prefix, process, rides_out_failover, rides_out_partition, shares_values_and_invalidations,
 };

@@ -5,15 +5,15 @@
 mod pool;
 mod ws;
 
-use crate::process::{self, signal, wait_clean_exit, wait_exit, Settings, TempWorkspace};
+use crate::process::{self, Settings, TempWorkspace, signal, wait_clean_exit, wait_exit};
 use crate::{http, identify, launch, wait_converged};
 use kxed_bench::launch::Launcher;
 use pool::{Member, Pool};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ws::WsCounts;
 
@@ -98,7 +98,9 @@ pub(super) async fn run(launcher: &Launcher, temp: &TempWorkspace) -> Result<(),
         tokio::time::sleep(SETTLE).await;
         println!(
             "R14 roll={slot} retired_pid={retired} exit=0 exit_ms={exit_ms} unready_ms={} {} joined_pid={}",
-            watched.unready_ms.map_or("never".into(), |ms| ms.to_string()),
+            watched
+                .unready_ms
+                .map_or("never".into(), |ms| ms.to_string()),
             watched.counters_line(),
             nodes[slot].pid().unwrap_or_default(),
         );

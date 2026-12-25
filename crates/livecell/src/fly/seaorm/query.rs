@@ -1,15 +1,15 @@
 use super::{
-    paginate::count_rows, record_key, ColumnRule, EntityKey, QueryFunnel, SeaOrmStore, StoreResult,
+    ColumnRule, EntityKey, QueryFunnel, SeaOrmStore, StoreResult, paginate::count_rows, record_key,
 };
 use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::{Denied, Invalid};
-use crate::sdui::{cell_text, Record, RecordGroup, RecordPage, SortDirection, TableQuery, Viewer};
+use crate::sdui::{Record, RecordGroup, RecordPage, SortDirection, TableQuery, Viewer, cell_text};
 use sea_orm::{
-    sea_query::sea_value_to_json_value, ActiveModelTrait, ActiveValue, ColumnTrait, Condition,
-    ConnectionTrait, EntityTrait, IdenStatic, IntoActiveModel, Iterable, ModelTrait, Order,
-    PrimaryKeyToColumn, QueryFilter, QueryOrder, QuerySelect, QueryTrait, Select, TryIntoModel,
+    ActiveModelTrait, ActiveValue, ColumnTrait, Condition, ConnectionTrait, EntityTrait,
+    IdenStatic, IntoActiveModel, Iterable, ModelTrait, Order, PrimaryKeyToColumn, QueryFilter,
+    QueryOrder, QuerySelect, QueryTrait, Select, TryIntoModel, sea_query::sea_value_to_json_value,
 };
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 impl<E: EntityTrait> SeaOrmStore<E>

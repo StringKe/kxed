@@ -1,7 +1,7 @@
 //! 用户菜单与租户切换器的开合接线。两者都声明 `role="menu"`，所以开合、Escape 归还焦点、Tab 收起与方向键漫游交给 SDUI Menu 同一份 `kxedMenu` 状态与 `data-livecell-menu` 扩展，读屏与键盘用户在同一页上只遇到一种菜单。
 
 use crate::sdui::menu::{PANEL_REF, STATE, TRIGGER_REF};
-use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
+use crate::sdui::overlay::{DROPDOWN_TRANSITION, state_key};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink};
 
 pub(crate) struct DropdownIds {

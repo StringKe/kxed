@@ -7,12 +7,12 @@ mod reply;
 mod spawn;
 mod ws;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use assert::{
     assert_cluster_push_fanout, assert_forward_metrics, assert_forwarded_event,
     assert_forwarded_upload, assert_fresh_mount_after_kill, wait_for_convergence, wait_for_mount,
 };
-use spawn::{http_a, http_b, ClusterNodes};
+use spawn::{ClusterNodes, http_a, http_b};
 use std::path::Path;
 use std::time::Duration;
 

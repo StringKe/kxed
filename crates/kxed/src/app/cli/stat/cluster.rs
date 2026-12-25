@@ -1,8 +1,8 @@
 use super::super::builtin::BuiltinOutcome;
 use super::aggregate;
-use super::remote::{fetch, Target, NODE_BODY_LIMIT};
-use crate::protocol::http::stat::ClusterStat;
+use super::remote::{NODE_BODY_LIMIT, Target, fetch};
 use crate::AppErr;
+use crate::protocol::http::stat::ClusterStat;
 
 /// 每个成员一份快照，成员数至多 `MAX_NODES`：上限按两者的乘积推导，单节点上限调大时这里跟着变。
 const CLUSTER_BODY_LIMIT: usize = kxed_runtime::fabric::MAX_NODES * NODE_BODY_LIMIT;

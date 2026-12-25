@@ -4,8 +4,8 @@ use super::access::{AccessOutcome, SseAccess};
 use super::rebind::{RebindRequest, RebindResult, StreamRegistration};
 use super::writer::SseWriter;
 use crate::livecell::forward::{
-    expired_response_body, gone_response_body, lagged_push_body, leave_hold,
-    unavailable_response_body, ForwardFailure, LcOp, LcReply, LivecellForward,
+    ForwardFailure, LcOp, LcReply, LivecellForward, expired_response_body, gone_response_body,
+    lagged_push_body, leave_hold, unavailable_response_body,
 };
 use crate::livecell::mesh::OwnerId;
 use crate::livecell::socket::absence::OwnerAbsence;

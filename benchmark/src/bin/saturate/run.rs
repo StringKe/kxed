@@ -1,9 +1,9 @@
 use kxed_bench::histogram::Histogram;
-use kxed_bench::process::{usage, Usage};
+use kxed_bench::process::{Usage, usage};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 pub(crate) type LoadFuture = Pin<Box<dyn Future<Output = Result<Outcome, String>> + Send>>;
@@ -72,9 +72,19 @@ impl Report {
         let [q1, q2, q3, q4] = report.quarter_medians;
         println!(
             "SAT {name} accepted={} rejected={} p50_us={} p99_us={} p999_us={} mem_base={} mem_early_max={} mem_late_max={} mem_quarter_medians={q1}/{q2}/{q3}/{q4} mem_after={} fd_base={} fd_early_max={} fd_late_max={} fd_after={} result={verdict}",
-            report.accepted, report.rejected, report.p50.as_micros(), report.p99.as_micros(), report.p999.as_micros(),
-            report.baseline.memory_bytes, report.early.memory_bytes, report.late.memory_bytes, report.after.memory_bytes,
-            report.baseline.fds, report.early.fds, report.late.fds, report.after.fds,
+            report.accepted,
+            report.rejected,
+            report.p50.as_micros(),
+            report.p99.as_micros(),
+            report.p999.as_micros(),
+            report.baseline.memory_bytes,
+            report.early.memory_bytes,
+            report.late.memory_bytes,
+            report.after.memory_bytes,
+            report.baseline.fds,
+            report.early.fds,
+            report.late.fds,
+            report.after.fds,
         );
         for failure in &report.failures {
             println!("SAT {name} FAIL {failure}");
@@ -278,7 +288,7 @@ fn peak(samples: &[Usage]) -> Usage {
 
 #[cfg(test)]
 mod tests {
-    use super::{quarter_medians, still_growing, Usage};
+    use super::{Usage, quarter_medians, still_growing};
 
     const MIB: u64 = 1024 * 1024;
 

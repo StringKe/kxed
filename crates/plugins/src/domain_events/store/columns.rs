@@ -1,5 +1,5 @@
-use crate::seaorm::sql::comments::column_comment;
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::column_comment;
 
 pub(super) const OUTBOX_TABLE_COMMENT: &str =
     "领域事件事务 Outbox：每行是一条待投递或已投递的领域事件，兼作事件历史";

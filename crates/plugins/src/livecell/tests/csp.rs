@@ -2,13 +2,13 @@
 
 use crate::livecell::LivecellPlugin;
 use crate::security::SecurityPlugin;
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
-use axum::routing::get;
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::get;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr, REQUIRED_CSP,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, REQUIRED_CSP, RenderCtx, RenderSsr,
 };
 use serde_json::json;
 use tower::ServiceExt;

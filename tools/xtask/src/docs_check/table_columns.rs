@@ -1,6 +1,6 @@
 //! 按原始文本逐行统计表格单元格数并与表头列数比对，拦截 GFM 渲染静默吞并的多余列、缺列与粘连行；行内代码与 `\|` 内的竖线不计为分隔。
 
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::path::Path;
 

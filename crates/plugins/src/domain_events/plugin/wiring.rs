@@ -13,9 +13,9 @@ use crate::mesh::{AppCtxMesh, MeshPlugin};
 use crate::outbox::OutboxWakeup;
 #[cfg(feature = "domain-events-sql")]
 use crate::seaorm::SeaOrmPlugin;
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 #[cfg(feature = "domain-events-mesh")]
 use kxed_core::AppCtx;
+use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 #[cfg(feature = "domain-events-sql")]
 use sea_orm::DatabaseConnection;
 use std::sync::Arc;

@@ -1,13 +1,13 @@
-use super::dialect::{classify_mysql_dialect, MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB};
+use super::dialect::{MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB, classify_mysql_dialect};
 use super::mysql_release::{
-    opened_before, plan_mysql_release, MysqlReleaseInput, MysqlReleasePlan, MysqlReleaseState,
+    MysqlReleaseInput, MysqlReleasePlan, MysqlReleaseState, opened_before, plan_mysql_release,
 };
 use super::quarantine::ReleaseQuarantine;
 use super::release::{
-    bounded_release, Released, MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL,
+    MYSQL_SESSION_TIME_ZONE_SQL, Released, TIDB_RESET_SNAPSHOT_SQL, bounded_release,
 };
-use crate::seaorm::tests::metrics_support::Counters;
 use crate::seaorm::DatabaseConfig;
+use crate::seaorm::tests::metrics_support::Counters;
 use kxed_core::ConfigLoader;
 use std::sync::Arc;
 use std::time::Duration;
@@ -67,9 +67,11 @@ async fn closed_releases_are_counted_by_reason() {
     let _guard = metrics::set_default_local_recorder(&counters);
     let limit = Duration::from_secs(1);
 
-    assert!(bounded_release(limit, async { Ok(Released::Clean) })
-        .await
-        .unwrap());
+    assert!(
+        bounded_release(limit, async { Ok(Released::Clean) })
+            .await
+            .unwrap()
+    );
     bounded_release(Duration::from_millis(20), std::future::pending())
         .await
         .unwrap_err();
@@ -190,11 +192,13 @@ fn mysql_release_plan_fast_path_and_dirty_triggers() {
     };
     let clean_tidb = plan_mysql_release(base);
     assert!(clean_tidb.is_fast_clean());
-    assert!(plan_mysql_release(MysqlReleaseInput {
-        is_tidb: false,
-        ..base
-    })
-    .is_fast_clean());
+    assert!(
+        plan_mysql_release(MysqlReleaseInput {
+            is_tidb: false,
+            ..base
+        })
+        .is_fast_clean()
+    );
 
     assert_eq!(
         plan_mysql_release(MysqlReleaseInput {

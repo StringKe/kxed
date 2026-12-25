@@ -3,23 +3,23 @@ mod defaults;
 pub(crate) mod diagnose;
 mod projection;
 use super::{
-    procedures::{self as slots, slot_write, ResourceProcedures},
     ActionTarget, EmbeddedRelation, OperationPreview as Preview, RecordHeading, ResourceAccess,
     ResourceAction, ResourceFeedbackStore, ResourceRoutes, SecretRevealStore, ViewContent,
+    procedures::{self as slots, ResourceProcedures, slot_write},
 };
 use crate::{
+    SubmitRejection as Rejection,
     fly::parts::form::FormConfirm as Confirm,
     hooks::{RenderHookCtx, ResourceHook},
     sdui::{
-        table::{FilterTabs, PaginationMode},
         Dehydrator, FieldChange, FormChangeCtx as ChangeCtx, Infolist, Link, MountReason,
         PageLanguage, PreEscaped, RecordPage, RenderSink, Schema, SearchQuery, SharedRecordSource,
         Table, TableQuery, TableState, Validator, Viewer,
+        table::{FilterTabs, PaginationMode},
     },
-    SubmitRejection as Rejection,
 };
 pub use defaults::ResourceReply;
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{fmt::Display, future::Future, str::FromStr};
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。实现方把数据操作写成 `async fn`；声明成 `impl ResourceReply` 是为了页面的 mount 与 event future 可跨线程。

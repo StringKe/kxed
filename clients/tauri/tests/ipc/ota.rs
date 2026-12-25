@@ -1,11 +1,11 @@
 //! `kxed-tauri` 热更新与子应用容器集成测试：`kxed-app://` A/B 槽热更与回滚、切槽仅清 Origin HTTP 缓存、底座投影与子应用 ACL 容器。
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use http::StatusCode;
 use kxed_client_core::ota::{
-    sha256_hex, BundleFetcher, BundleManifest, BundlePackage, OtaConfig, OtaError, OtaManager,
-    SignedRevocations, Slot, UpdateOutcome,
+    BundleFetcher, BundleManifest, BundlePackage, OtaConfig, OtaError, OtaManager,
+    SignedRevocations, Slot, UpdateOutcome, sha256_hex,
 };
 use kxed_client_core::subapp::{
     HostConfirmation, PackAcl, SafeAreaInsets, SubAppHandler, SubAppRouter,
@@ -14,17 +14,17 @@ use kxed_core::AppErr;
 use kxed_tauri::ota::{serve_ota_request, serve_ota_uri};
 use kxed_tauri::subapp::prepare_subapp_launch;
 use kxed_tauri::{
-    check_subapp_acl, consume_runtime_update_projection, TauriOriginCacheClearer, TauriSubAppState,
+    TauriOriginCacheClearer, TauriSubAppState, check_subapp_acl, consume_runtime_update_projection,
 };
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io::Write;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use tauri::test::{mock_context, noop_assets, MockRuntime};
+use tauri::test::{MockRuntime, mock_context, noop_assets};
 use tempfile::TempDir;
 
 struct StaticFetcher(HashMap<String, Vec<u8>>);

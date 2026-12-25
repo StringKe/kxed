@@ -1,12 +1,12 @@
-use super::{build_service, MockTransport, OrderCreated};
+use super::{MockTransport, OrderCreated, build_service};
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::SubscriptionRegistry;
 use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};
 use crate::domain_events::types::{DomainEventEnvelope, InboxOutcome, VersionedKey};
 use kxed_core::AppErr;
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 async fn assert_inbox_idempotency_and_out_of_order(store: Arc<dyn DomainEventStore>) {
     let applied = Arc::new(Mutex::new(Vec::<(String, i64, bool)>::new()));
@@ -283,11 +283,12 @@ async fn dispatch_explicit_missing_consumer_group_returns_error_unless_already_i
     let mut broadcast_unknown = env.clone();
     broadcast_unknown.event_name = "unknown.event".to_owned();
     broadcast_unknown.target_consumer_group = None;
-    assert!(svc
-        .dispatch_inbound(broadcast_unknown)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        svc.dispatch_inbound(broadcast_unknown)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // 已有 Inbox 消费记录时，即使消费组已下线仍返回幂等跳过确认。
     store

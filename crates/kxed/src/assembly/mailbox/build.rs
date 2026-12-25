@@ -1,8 +1,8 @@
 use super::{MailboxRouter, RuntimeViewState};
 use crate::plugin::PluginResult;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use super::resident_routes::register_resident_routes;
 use super::routes::{
@@ -40,7 +40,7 @@ pub(crate) fn build_mailbox_router(view: &RuntimeViewState) -> PluginResult<Arc<
 fn register_livecell_routes(router: &mut MailboxRouter, view: &RuntimeViewState) -> PluginResult {
     #[cfg(feature = "livecell")]
     {
-        use super::super::livecell_mesh::{mesh_inbound, reply_parts, SESSION_KIND};
+        use super::super::livecell_mesh::{SESSION_KIND, mesh_inbound, reply_parts};
 
         let Some(inbound) = view
             .runtime

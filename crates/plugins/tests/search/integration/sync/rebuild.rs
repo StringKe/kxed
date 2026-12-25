@@ -1,5 +1,5 @@
 use crate::sync::engine::BatchFault;
-use crate::sync::support::{settings, Fixture, Item, TABLE};
+use crate::sync::support::{Fixture, Item, TABLE, settings};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use kxed_plugins::search::sync::{
     ImportOptions, ImportState, ReindexOptions, SyncRelay, SyncSettings,

@@ -3,8 +3,8 @@ use super::super::slot::HandlerSlot;
 use bytes::Bytes;
 use kxed_runtime::fabric::Reject;
 use kxed_runtime::fabric::{
-    AskHandlerError, Dest, Envelope, EnvelopeParts, InboundMode, MailboxHandler, ReplyParts,
-    KIND_PLUGIN_SESSION,
+    AskHandlerError, Dest, Envelope, EnvelopeParts, InboundMode, KIND_PLUGIN_SESSION,
+    MailboxHandler, ReplyParts,
 };
 use std::future::Future;
 use std::pin::Pin;

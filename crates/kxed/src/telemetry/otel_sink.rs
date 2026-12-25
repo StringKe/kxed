@@ -3,8 +3,8 @@
 
 use crate::server::metrics::MetricSink;
 use axum::http::{Method, StatusCode};
-use opentelemetry::metrics::{Histogram, Meter, UpDownCounter};
 use opentelemetry::KeyValue;
+use opentelemetry::metrics::{Histogram, Meter, UpDownCounter};
 use std::time::Duration;
 
 const DURATION_BUCKETS: [f64; 14] = [

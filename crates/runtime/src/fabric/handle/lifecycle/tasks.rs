@@ -1,14 +1,14 @@
+use crate::fabric::TaskAdmissionGates;
 use crate::fabric::config::FabricConfigError;
 use crate::fabric::handle::{FabricHandle, Inner, OwnedTask, TaskKind};
 use crate::fabric::session::{CloseReason, PeerHello, PeerSession, SessionFailureHook};
-use crate::fabric::types::{FABRIC_TASK_SLOTS, TASK_FAILURE_MESSAGES, TASK_FAILURE_MESSAGE_BYTES};
-use crate::fabric::TaskAdmissionGates;
+use crate::fabric::types::{FABRIC_TASK_SLOTS, TASK_FAILURE_MESSAGE_BYTES, TASK_FAILURE_MESSAGES};
 use futures_util::stream::FuturesUnordered;
 use futures_util::{FutureExt, StreamExt};
 use std::future::Future;
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 pub(in crate::fabric::handle) fn register_task<F>(

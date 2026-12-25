@@ -9,7 +9,7 @@ use std::future::IntoFuture;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 use support::{
-    settle, wait_for, CountingTask, FlakyTask, GateTask, COUNTING_RUNS, SERIALIZATIONS, SERIAL_TEST,
+    COUNTING_RUNS, CountingTask, FlakyTask, GateTask, SERIAL_TEST, SERIALIZATIONS, settle, wait_for,
 };
 
 fn settings() -> TaskSettings {

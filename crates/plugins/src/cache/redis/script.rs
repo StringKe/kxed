@@ -1,7 +1,7 @@
 //! 缓存后端 Lua 脚本定义：复用 `crate::redis::script` 的统一 `LuaScript`、`EVALSHA` + `NOSCRIPT` 回退执行器与分布式锁脚本。
 
 pub(crate) use crate::redis::script::{
-    LuaScript as Script, EXTEND_LOCK_SCRIPT as RENEW, RELEASE_LOCK_SCRIPT as UNLOCK,
+    EXTEND_LOCK_SCRIPT as RENEW, LuaScript as Script, RELEASE_LOCK_SCRIPT as UNLOCK,
 };
 
 /// 值 key：跳过值前的 9 字节头再比较；不看头里的期限，已到期的值删掉也不改变结论。

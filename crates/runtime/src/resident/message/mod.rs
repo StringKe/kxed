@@ -15,8 +15,8 @@ use std::future::Future;
 use std::sync::{Mutex, PoisonError};
 
 pub use registry::{
-    accepts_message, decodes, dispatch_message, erased_handle, resident_wire_shape,
-    validate_handlers, MessageHandlerRegistration,
+    MessageHandlerRegistration, accepts_message, decodes, dispatch_message, erased_handle,
+    resident_wire_shape, validate_handlers,
 };
 
 /// Resident 处理一种消息 `M`。实现块必须标 `#[kxed::handles]`：它登记消息键、做自描述类型检查并实现 `HandlesAttribute`。

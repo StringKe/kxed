@@ -22,18 +22,18 @@ mod tests;
 mod utc;
 
 pub use chart::{
-    BoxplotGroup, ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget, GaugeChart,
-    GaugeIndicator, GaugeSweep, SankeyLink, SankeyNode, ScatterPoint, ScatterSeries, SliceLabels,
-    ECHARTS_VERSION,
+    BoxplotGroup, ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget, ECHARTS_VERSION,
+    GaugeChart, GaugeIndicator, GaugeSweep, SankeyLink, SankeyNode, ScatterPoint, ScatterSeries,
+    SliceLabels,
 };
-pub use chrome::{widget_chrome_builders, WidgetChrome};
+pub use chrome::{WidgetChrome, widget_chrome_builders};
 pub use container::Widgets;
 pub use countdown::format_remaining;
 pub use geometry::{Bounds, Plot};
 pub use heatmap_overlay::{
     HeatmapBackdrop, HeatmapOverlay, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, ReachSegment,
 };
-pub use inline::{highlight, Highlight, Kbd};
+pub use inline::{Highlight, Kbd, highlight};
 pub use island::JsIsland;
 pub use length::css_length;
 pub use spoiler::Spoiler;

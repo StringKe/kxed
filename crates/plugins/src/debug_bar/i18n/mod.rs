@@ -3,7 +3,7 @@
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::{Extensions, HeaderMap};
 use kxed_core::plugin::AppState;
-use kxed_i18n::{cookie_locale, negotiate, Catalog, I18n, Locale, LocaleInputs};
+use kxed_i18n::{Catalog, I18n, Locale, LocaleInputs, cookie_locale, negotiate};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 

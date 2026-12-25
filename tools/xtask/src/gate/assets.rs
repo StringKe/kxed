@@ -1,5 +1,5 @@
 use crate::support;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::path::Path;
 use std::process::Command;
 

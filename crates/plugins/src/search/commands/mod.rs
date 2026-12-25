@@ -4,10 +4,10 @@ mod dry_run;
 mod outbox;
 
 use crate::seaorm::DatabaseCapability;
-use crate::search::sync::{DeadLetterReplay, RelayReport, SyncRelay, SyncStatus, MAX_REPLAY_ROWS};
 use crate::search::SearchPlugin;
+use crate::search::sync::{DeadLetterReplay, MAX_REPLAY_ROWS, RelayReport, SyncRelay, SyncStatus};
 use kxed_core::command::{
-    assert_page_limits, empty_page, page_of, usage_error, Cell, Command, Output, Record, Table,
+    Cell, Command, Output, Record, Table, assert_page_limits, empty_page, page_of, usage_error,
 };
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;
@@ -244,7 +244,7 @@ fn known(relay: &SyncRelay, index: String) -> Result<String, AppErr> {
 
 #[cfg(test)]
 mod tests {
-    use super::{retry_outcome, DeadLetterReplay};
+    use super::{DeadLetterReplay, retry_outcome};
     use crate::search::SearchError;
     use serde_json::json;
 

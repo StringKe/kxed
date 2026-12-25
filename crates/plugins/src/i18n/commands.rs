@@ -3,8 +3,8 @@
 use crate::i18n::{I18nConfig, I18nPlugin};
 use kxed_core::command::{Command, Output};
 use kxed_core::{AppCtx, AppErr};
-use kxed_i18n::{check_catalog_integrity, I18nIntegrityReport};
-use serde_json::{json, Value};
+use kxed_i18n::{I18nIntegrityReport, check_catalog_integrity};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 kxed_core::command_group!("i18n", "Inspect and validate Fluent translation catalogs");
@@ -81,8 +81,8 @@ pub(crate) fn report_to_json(report: &I18nIntegrityReport) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed_core::command::offline_state;
     use kxed_core::ConfigLoader;
+    use kxed_core::command::offline_state;
     use std::fs;
 
     fn ctx_with_i18n(dir: &std::path::Path, supported: &[&str]) -> AppCtx {
@@ -163,7 +163,7 @@ mod tests {
 
     #[tokio::test]
     async fn i18n_check_is_registered_offline_and_dispatches_via_command_registration() {
-        use kxed_core::command::{command_registrations, CommandTier, ParsedArgs};
+        use kxed_core::command::{CommandTier, ParsedArgs, command_registrations};
 
         let registration = command_registrations()
             .into_iter()

@@ -4,7 +4,7 @@
 
 use super::glossary_coverage::GLOSSARY;
 use super::markdown::{line_of, options};
-use super::{patch_retirement, patches, read, Tracked};
+use super::{Tracked, patch_retirement, patches, read};
 use anyhow::Result;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use std::path::Path;

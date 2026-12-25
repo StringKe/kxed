@@ -1,13 +1,13 @@
+use crate::cache::Cache;
 use crate::cache::http::config::ResponseCacheConfig;
 use crate::cache::http::controller::ResponseCache;
 use crate::cache::http::policy::{
-    inspect_request, is_response_cacheable, CacheableRequest, RequestDecision,
+    CacheableRequest, RequestDecision, inspect_request, is_response_cacheable,
 };
-use crate::cache::http::singleflight::{wait_for_leader, FlightGuard, FlightResult, FlightRole};
+use crate::cache::http::singleflight::{FlightGuard, FlightResult, FlightRole, wait_for_leader};
 use crate::cache::http::store::{
-    attach_status_header, declared_content_length, now_epoch_ms, CachedResponse,
+    CachedResponse, attach_status_header, declared_content_length, now_epoch_ms,
 };
-use crate::cache::Cache;
 use axum::body::{Body, HttpBody};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;

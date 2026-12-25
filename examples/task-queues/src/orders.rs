@@ -2,15 +2,15 @@
 //! 没写 `tasks.storage.url`，Task 存储沿用 `database.url` 指向的业务库，`.within(&txn)` 因此能加入这个事务。
 
 use crate::jobs::ChargeCard;
+use kxed::plugins::seaorm::MigrationLock;
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::sea_query::Table;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DbErr, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::MigrationLock;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub(crate) mod entity {
     use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};

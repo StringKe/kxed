@@ -6,8 +6,8 @@ use crate::sdui::{
     LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, MountError, RenderCtx,
     RenderSsr, Viewer,
 };
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 fn counter() -> Counter {
     Counter {

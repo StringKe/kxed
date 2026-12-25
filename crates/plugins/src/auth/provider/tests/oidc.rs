@@ -1,22 +1,22 @@
 use super::support::{
-    basic_auth, build_harness, extract_hidden_input, generate_p256_pkcs8_pem, send_form, send_get,
-    TEST_RSA_PEM,
+    TEST_RSA_PEM, basic_auth, build_harness, extract_hidden_input, generate_p256_pkcs8_pem,
+    send_form, send_get,
 };
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::{
-    LogoutDeliveryStatus, OAuthProviderService, SigningKey, SigningKeySet, BACKCHANNEL_LOGOUT_EVENT,
+    BACKCHANNEL_LOGOUT_EVENT, LogoutDeliveryStatus, OAuthProviderService, SigningKey, SigningKeySet,
 };
 use crate::http_client::{HttpClient, HttpClientConfig};
+use axum::Router;
 use axum::extract::Form;
 use axum::http::header::{LOCATION, SET_COOKIE, USER_AGENT};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
-use axum::Router;
 use parking_lot::Mutex;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::net::TcpListener;
 use url::Url;
 
@@ -140,12 +140,14 @@ async fn prompt_none_login_and_max_age_enforce_reauthentication() {
     )
     .await;
     assert_eq!(st, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .starts_with("/account/login?force=1"));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("/account/login?force=1")
+    );
 
     // max_age=0 且 auth_time 较旧 + prompt=none 必须返 login_required
     if let Some(sess) = h.subjects.active_session.lock().as_mut() {
@@ -158,12 +160,14 @@ async fn prompt_none_login_and_max_age_enforce_reauthentication() {
     )
     .await;
     assert_eq!(st, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("error=login_required"));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("error=login_required")
+    );
 
     // 未登录 + prompt=none 返 login_required
     *h.subjects.active_session.lock() = None;
@@ -174,12 +178,14 @@ async fn prompt_none_login_and_max_age_enforce_reauthentication() {
     )
     .await;
     assert_eq!(st, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("error=login_required"));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("error=login_required")
+    );
 }
 
 #[tokio::test]
@@ -305,18 +311,20 @@ async fn rp_initiated_and_backchannel_logout_with_retry_succeed() {
         .unwrap();
     assert_eq!(due_later.len(), 1);
     assert_eq!(due_later[0].attempts, 1);
-    assert!(service
-        .store()
-        .update_logout_delivery(
-            &due_later[0].jti,
-            "test-requeue",
-            LogoutDeliveryStatus::Pending,
-            1,
-            0,
-            None,
-        )
-        .await
-        .unwrap());
+    assert!(
+        service
+            .store()
+            .update_logout_delivery(
+                &due_later[0].jti,
+                "test-requeue",
+                LogoutDeliveryStatus::Pending,
+                1,
+                0,
+                None,
+            )
+            .await
+            .unwrap()
+    );
     assert_eq!(service.process_due_logout_deliveries(10).await.unwrap(), 1);
 
     // 验证收到的 logout_token 符合 Back-Channel Logout 1.0 规范（无 nonce、带 events、非空 User-Agent）

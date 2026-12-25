@@ -26,7 +26,9 @@ async fn a_connection_joins_exactly_its_topic_capacity_and_reuses_a_left_slot() 
     context
         .join("room-0")
         .expect("rejoining an existing topic takes no new slot");
-    assert!(metrics(&runtime).contains("kxed_topic_admission_reject_total{scope=\"connection\"} 1"));
+    assert!(
+        metrics(&runtime).contains("kxed_topic_admission_reject_total{scope=\"connection\"} 1")
+    );
 
     context.leave("room-0").expect("leave");
     context

@@ -39,7 +39,10 @@ impl Display for PluginError {
                 match composite {
                     Some(composite) => {
                         let other = if composite == first { second } else { first };
-                        write!(formatter, "; {composite} already includes {other}: remove the separately registered {other}, or register {composite} through an entry that does not include {other}")
+                        write!(
+                            formatter,
+                            "; {composite} already includes {other}: remove the separately registered {other}, or register {composite} through an entry that does not include {other}"
+                        )
                     }
                     None => Ok(()),
                 }

@@ -1,8 +1,8 @@
-use super::{config_error, load, ready, separate_ws, short_type_name, Builtin, BuiltinOutcome};
+use super::{Builtin, BuiltinOutcome, config_error, load, ready, separate_ws, short_type_name};
 use crate::app::App;
 use crate::assembly::DefaultAssembly;
 use crate::server::metrics::build_info::{
-    kxed_revision, resolve_app_revision, KXED_VERSION, PANIC_STRATEGY, UNKNOWN_VERSION,
+    KXED_VERSION, PANIC_STRATEGY, UNKNOWN_VERSION, kxed_revision, resolve_app_revision,
 };
 use crate::server::{ListenerBinds, RuntimeConfig};
 use futures_util::future::BoxFuture;

@@ -3,11 +3,11 @@ use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Response, StatusCode};
 use axum::response::IntoResponse;
-use kxed_core::debug_trace::TraceSeverity;
 use kxed_core::AppErr;
+use kxed_core::debug_trace::TraceSeverity;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tower_governor::GovernorError;
 
@@ -20,8 +20,7 @@ const CLUSTERED_HELP: &str =
 const FORWARDED_HEADER_IGNORE_METRIC: &str = "kxed_security_forwarded_header_ignore_total";
 const FORWARDED_HEADER_IGNORE_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
 const RATE_BACKEND_FALLBACK_METRIC: &str = "kxed_security_rate_backend_fallback_total";
-const RATE_BACKEND_FALLBACK_HELP: &str =
-    "Requests whose Redis rate-limit check failed or timed out and fell back to the process-local limiter.";
+const RATE_BACKEND_FALLBACK_HELP: &str = "Requests whose Redis rate-limit check failed or timed out and fell back to the process-local limiter.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 const REASONS: usize = 8;
 

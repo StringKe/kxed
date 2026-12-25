@@ -12,10 +12,10 @@ use crate::fabric::{FabricHandle, NodeId, PLACEMENT_PROBE_TTL};
 use crate::resident::fence::FenceSource;
 use crate::resident::settings::ResidentSettings;
 use crate::resident::table::{ClaimStamp, ResidentKey, ResidentTable};
-use ask::{ask_release, ReleaseAskOutcome};
+use ask::{ReleaseAskOutcome, ask_release};
 use backoff::{
-    back_off, backoff_ceiling, backoff_entropy, handshake_backoff, last_probe_at, sleep_bounded,
-    RETRY_BACKOFF,
+    RETRY_BACKOFF, back_off, backoff_ceiling, backoff_entropy, handshake_backoff, last_probe_at,
+    sleep_bounded,
 };
 use futures_util::StreamExt;
 use safety::wait_quiet;

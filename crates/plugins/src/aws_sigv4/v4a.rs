@@ -1,9 +1,9 @@
 //! SigV4A：多区域签名，ECDSA P-256 私钥由访问密钥按 NIST SP 800-108 计数器模式派生，区域集放在 `x-amz-region-set`。
 
-use super::sign::{canonicalize, Canonical};
+use super::sign::{Canonical, canonicalize};
 use super::{AwsCredentials, AwsSigV4Error, AwsSigV4Headers, AwsSigV4Options, AwsSigV4Request};
 use aws_lc_rs::rand::SystemRandom;
-use aws_lc_rs::signature::{EcdsaKeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair};
 use kxed_utils::crypto::{hmac_sha256, sha256_hex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;

@@ -1,5 +1,5 @@
 use super::super::*;
-use super::support::{record_action, MockContract, MockRunner};
+use super::support::{MockContract, MockRunner, record_action};
 use crate::fly::resource::actions::header::PageHeader;
 use crate::sdui::table::{
     ActionSelectColumn, ActionToggleColumn, BoundRowAction, MemoryRecords, Table, TableState,
@@ -218,9 +218,11 @@ async fn table_with_claimed_omits_row_action_column_when_all_actions_claimed() {
 #[tokio::test]
 async fn a_toggle_without_its_own_confirm_keeps_the_action_popconfirm() {
     let contract = MockContract::default();
-    let mut state = ActionState::for_list(vec![ResourceAction::new("enable", ActionScope::Record)
-        .toggle("enabled")
-        .popconfirm("切换？")])
+    let mut state = ActionState::for_list(vec![
+        ResourceAction::new("enable", ActionScope::Record)
+            .toggle("enabled")
+            .popconfirm("切换？"),
+    ])
     .with_namespace("rules");
     state
         .refresh_rows(&contract, &Viewer::anonymous(), None, ["1".to_owned()])
@@ -261,8 +263,8 @@ fn the_confirm_button_follows_warning_colors_and_falls_back_to_primary() {
 #[tokio::test]
 async fn toggle_confirm_passes_placement_labels_and_resource_action_shortcuts() {
     let contract = MockContract::default();
-    let mut state =
-        ActionState::for_list(vec![ResourceAction::new("publish", ActionScope::Record)
+    let mut state = ActionState::for_list(vec![
+        ResourceAction::new("publish", ActionScope::Record)
             .toggle("published")
             .confirm_turn_on("确认发布？")
             .confirm_turn_on_description("发布后全站可见")
@@ -276,7 +278,8 @@ async fn toggle_confirm_passes_placement_labels_and_resource_action_shortcuts() 
                     .cancel_turn_on_label("先不发")
                     .confirm_turn_off_label("立即下线")
                     .cancel_turn_off_label("保留")
-            })]);
+            }),
+    ]);
     state
         .refresh_rows(
             &contract,

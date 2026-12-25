@@ -1,7 +1,7 @@
 //! Spoke 退出时结束 Hub 会话：Spoke 只清自己的 Cookie 时，Hub 会话还在，Hub 登录页会把用户静默签回。
 
-use super::claims::extract_cookie;
 use super::StatelessSsoRuntime;
+use super::claims::extract_cookie;
 use axum::http::HeaderMap;
 use kxed_core::auth::BoxFuture;
 use std::sync::Arc;

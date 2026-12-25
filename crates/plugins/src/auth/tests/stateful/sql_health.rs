@@ -11,8 +11,8 @@ use sea_orm::{
     ConnAcquireErr, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr,
     RuntimeErr, SqlxError,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// 清理总是失败、其余调用交给 SQL 存储，让健康探测走真实的 `SqlAuthStore::health`。

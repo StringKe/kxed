@@ -2,9 +2,9 @@ use crate::auth::{
     AuthAudit, AuthConfig, AuthError, AuthPlugin, AuthStore, LoginPolicy, MemoryAuthStore,
     RevokeScope, StoredAuthSession,
 };
-use kxed_core::plugin::PluginReadiness;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::PluginReadiness;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;

@@ -211,16 +211,20 @@ fn lua_long_comments_include_delimited_body_lines() {
         "three",
         "four ]=] return value",
     ];
-    assert!(comments::failures(Path::new("claim.lua"), &lines, 3)
-        .iter()
-        .any(|failure| failure.contains("4 lines")));
+    assert!(
+        comments::failures(Path::new("claim.lua"), &lines, 3)
+            .iter()
+            .any(|failure| failure.contains("4 lines"))
+    );
     assert!(!comments::failures(Path::new("claim.lua"), &["--[[ unclosed"], 3).is_empty());
-    assert!(comments::failures(
-        Path::new("claim.lua"),
-        &["local text = '--[[ ignored'", "return text"],
-        3
-    )
-    .is_empty());
+    assert!(
+        comments::failures(
+            Path::new("claim.lua"),
+            &["local text = '--[[ ignored'", "return text"],
+            3
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -317,8 +321,10 @@ fn literal_wait_durations_are_rejected_in_test_directories() {
             ["1", "2", "3", "4", "5", "7", "8"],
             "{path}: {failures:?}"
         );
-        assert!(failures[0]
-            .contains("waits under a literal duration; use kxed_core::testing::EVENT_LIMIT"));
+        assert!(
+            failures[0]
+                .contains("waits under a literal duration; use kxed_core::testing::EVENT_LIMIT")
+        );
     }
     for path in [
         "crates/x/src/runtime.rs",

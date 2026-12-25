@@ -9,8 +9,8 @@ pub use response::FakeResponse;
 use crate::http_client::{HttpClientError, HttpResponse};
 use parking_lot::Mutex;
 use reqwest::Method;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 type Respond = dyn Fn(&RecordedRequest) -> FakeResponse + Send + Sync;
 

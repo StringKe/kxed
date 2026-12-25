@@ -7,8 +7,8 @@ use crate::fly::resource::{
 };
 use crate::sdui::schema::{ClosureCtx, Schema};
 use crate::sdui::table::{MemoryRecords, RecordPage, RecordSource, TableQuery};
-use crate::sdui::{cell_text, Modal, PageLanguage, Select, SelectOption, TextInput, Viewer};
-use serde_json::{json, Value};
+use crate::sdui::{Modal, PageLanguage, Select, SelectOption, TextInput, Viewer, cell_text};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]

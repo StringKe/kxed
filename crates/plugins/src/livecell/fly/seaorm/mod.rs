@@ -5,10 +5,10 @@
 pub(super) mod boot;
 mod membership_hook;
 
+use super::TotpVault;
 use super::audit_log::SeaOrmAuditLog;
 use super::config::TOTP_KEY_RULE;
-use super::identity_service::{fly_identity_config, identity_tables_from, FlyIdentityService};
-use super::TotpVault;
+use super::identity_service::{FlyIdentityService, fly_identity_config, identity_tables_from};
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use crate::auth::{AuthGuards, CedarAuthorizer};
 use crate::identity::store::sql::IdentitySchemaOptions;
@@ -18,10 +18,10 @@ use kxed_core::command::CommandProcess;
 use kxed_core::crypto::{AppConfig, AppKey, AppKeyRing, MIN_APP_KEY_BYTES};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
+use kxed_livecell::fly::PanelNotificationSource;
 use kxed_livecell::fly::account::AccountError;
 use kxed_livecell::fly::ops::{AuditLogSource, QueueAdmin, RequestLog};
 use kxed_livecell::fly::seaorm::AccountTables;
-use kxed_livecell::fly::PanelNotificationSource;
 use membership_hook::EntityStoreMembershipHook;
 use std::sync::Arc;
 

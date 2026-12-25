@@ -192,8 +192,8 @@ impl FilterTabs {
 #[cfg(test)]
 mod tests {
     use super::FilterTabs;
-    use crate::sdui::schema::ClosureCtx;
     use crate::Locale;
+    use crate::sdui::schema::ClosureCtx;
 
     #[test]
     fn default_aria_label_follows_locale() {

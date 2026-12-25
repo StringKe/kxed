@@ -1,6 +1,6 @@
 use super::{guard, state};
 use crate::procedure::{
-    admit_delegated, delegate, execute, idempotency_key, mutation, CallMeta, Caller, Procedure,
+    CallMeta, Caller, Procedure, admit_delegated, delegate, execute, idempotency_key, mutation,
 };
 use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass, Identity, RequestContext, StatusCode};
 use std::sync::Arc;

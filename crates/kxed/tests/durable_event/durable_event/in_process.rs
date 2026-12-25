@@ -1,4 +1,4 @@
-use super::{app, count, fail_mailer, sqlite_url, use_log, wait_for, Audited};
+use super::{Audited, app, count, fail_mailer, sqlite_url, use_log, wait_for};
 use kxed::prelude::*;
 use std::sync::Arc;
 

@@ -4,8 +4,8 @@ use kxed_runtime::task::{
     TaskSpec,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum ChildBehavior {

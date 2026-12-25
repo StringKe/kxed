@@ -1,10 +1,10 @@
 //! MCP `tools/list` 描述生成与 `inputSchema` `$defs` 规范化重写。
 
-use super::governance::{EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME};
 use super::McpGovernanceConfig;
+use super::governance::{EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME};
 use kxed_runtime::procedure::public_list;
 use kxed_runtime::procedure::schema::{self, SchemaSet};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// 平铺模式：每个对外的值调用 procedure 一个 tool；subscription 不导出，`internal` 不进名单。
 pub(crate) fn flat_tools() -> Value {

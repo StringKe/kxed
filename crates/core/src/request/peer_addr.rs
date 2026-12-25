@@ -1,8 +1,8 @@
 //! 直接连到本进程的对端 socket 地址。反向代理之后它是代理的地址；要客户端地址读 [`ClientIp`](crate::ClientIp)。
 
 use axum::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
-use axum::http::request::Parts;
 use axum::http::Extensions;
+use axum::http::request::Parts;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 

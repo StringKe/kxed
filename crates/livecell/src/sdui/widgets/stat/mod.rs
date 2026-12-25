@@ -8,7 +8,7 @@ use super::sparkline::{self, Visual};
 use super::stat_value::{NumberFormat, StatNumber, StatTrend, StatValue};
 use crate::sdui::display::CURRENCY_PRECISION;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::sdui::{push_style, PreEscaped, RenderSink};
+use crate::sdui::{PreEscaped, RenderSink, push_style};
 use std::time::SystemTime;
 
 /// 一块统计数字。迷你图的取值是已经算好的数，非有限点在绘制时被跳过。

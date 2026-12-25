@@ -1,6 +1,6 @@
 //! 后台侧栏导航线性图标，统一委托框架内置 `sdui::icons`（Lucide 24×24）。
 
-use kxed::plugins::livecell::sdui::{icons, PreEscaped};
+use kxed::plugins::livecell::sdui::{PreEscaped, icons};
 
 pub fn svg(name: &str) -> PreEscaped<String> {
     match name {

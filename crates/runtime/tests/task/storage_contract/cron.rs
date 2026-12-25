@@ -1,4 +1,4 @@
-use super::{advance, declaration, occurrences, schedule, template, Store, RETENTION};
+use super::{RETENTION, Store, advance, declaration, occurrences, schedule, template};
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{
     CronAdmission, CronOccurrenceQuery, CronScan, StoredCronSchedule, TaskStoreError,
@@ -21,10 +21,12 @@ pub async fn registration_is_idempotent_and_keeps_the_cursor(store: Store, other
     let (left, right) = (left.unwrap(), right.unwrap());
     assert_eq!(left.incarnation, right.incarnation);
     assert_eq!(left.admission.input, input.input);
-    assert!(store
-        .advance_cron(advance(&left, Some(1_000)))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .advance_cron(advance(&left, Some(1_000)))
+            .await
+            .unwrap()
+    );
     let repeated = CronAdmission {
         first_due_unix_ms: 50_000,
         ..input.clone()
@@ -69,12 +71,14 @@ pub async fn advance_commits_exactly_one_occurrence_and_task(store: Store, other
     assert!(!store.advance_cron(first).await.unwrap());
     let current = other.get_cron(record.admission.id).await.unwrap().unwrap();
     assert_eq!(current.next_due_unix_ms, next);
-    assert!(store
-        .scan_cron(scan(Vec::new()))
-        .await
-        .unwrap()
-        .schedules
-        .is_empty());
+    assert!(
+        store
+            .scan_cron(scan(Vec::new()))
+            .await
+            .unwrap()
+            .schedules
+            .is_empty()
+    );
 }
 
 /// 未到期的游标不能被推进：到期判断属于存储时钟，调用方传入的计划时刻不能提前触发。
@@ -83,17 +87,21 @@ pub async fn advance_waits_for_the_store_clock(store: Store, other: Store) {
     assert!(now > 0);
     let record = store.register_cron(schedule(now + 600_000)).await.unwrap();
     assert!(!other.advance_cron(advance(&record, None)).await.unwrap());
-    assert!(other
-        .scan_cron(scan(Vec::new()))
-        .await
-        .unwrap()
-        .schedules
-        .is_empty());
-    assert!(other
-        .cron_occurrences(occurrences(&record))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        other
+            .scan_cron(scan(Vec::new()))
+            .await
+            .unwrap()
+            .schedules
+            .is_empty()
+    );
+    assert!(
+        other
+            .cron_occurrences(occurrences(&record))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let kept = store.get_cron(record.admission.id).await.unwrap().unwrap();
     assert_eq!(kept.next_due_unix_ms, Some(now + 600_000));
 }
@@ -113,11 +121,13 @@ pub async fn advance_rejects_an_occupied_task_id_without_writing(store: Store, o
     let kept = store.get_cron(record.admission.id).await.unwrap().unwrap();
     assert_eq!(kept.incarnation, record.incarnation);
     assert_eq!(kept.next_due_unix_ms, Some(0));
-    assert!(other
-        .cron_occurrences(occurrences(&record))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        other
+            .cron_occurrences(occurrences(&record))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let stored = other.get(occupant.id).await.unwrap().unwrap();
     assert_eq!(stored.admission.input, occupant.input);
     assert!(!stored.admission.scheduled);
@@ -131,26 +141,34 @@ pub async fn advance_rejects_an_occupied_task_id_without_writing(store: Store, o
 pub async fn cancel_fences_the_old_incarnation_and_keeps_its_history(store: Store, other: Store) {
     let input = schedule(0);
     let old = store.register_cron(input.clone()).await.unwrap();
-    assert!(store
-        .advance_cron(advance(&old, Some(1_000)))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .advance_cron(advance(&old, Some(1_000)))
+            .await
+            .unwrap()
+    );
     let advanced = store.get_cron(input.id).await.unwrap().unwrap();
-    assert!(store
-        .cancel_cron(input.id, old.incarnation, RETENTION, Actor::system())
-        .await
-        .unwrap());
+    assert!(
+        store
+            .cancel_cron(input.id, old.incarnation, RETENTION, Actor::system())
+            .await
+            .unwrap()
+    );
     let rebuilt = other.register_cron(input.clone()).await.unwrap();
     assert_ne!(rebuilt.incarnation, old.incarnation);
     assert!(!rebuilt.cancelled);
-    assert!(!store
-        .advance_cron(advance(&advanced, Some(2_000)))
-        .await
-        .unwrap());
-    assert!(!store
-        .cancel_cron(input.id, old.incarnation, RETENTION, Actor::system())
-        .await
-        .unwrap());
+    assert!(
+        !store
+            .advance_cron(advance(&advanced, Some(2_000)))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .cancel_cron(input.id, old.incarnation, RETENTION, Actor::system())
+            .await
+            .unwrap()
+    );
     assert_eq!(
         other
             .cron_occurrences(occurrences(&old))
@@ -159,10 +177,12 @@ pub async fn cancel_fences_the_old_incarnation_and_keeps_its_history(store: Stor
             .len(),
         1
     );
-    assert!(store
-        .advance_cron(advance(&rebuilt, Some(1_000)))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .advance_cron(advance(&rebuilt, Some(1_000)))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         other
             .cron_occurrences(occurrences(&rebuilt))
@@ -177,19 +197,23 @@ pub async fn cancel_fences_the_old_incarnation_and_keeps_its_history(store: Stor
 pub async fn replace_is_conditioned_on_the_cursor(store: Store, other: Store) {
     let record = store.register_cron(schedule(0)).await.unwrap();
     let (id, incarnation) = (record.admission.id, record.incarnation);
-    assert!(store
-        .advance_cron(advance(&record, Some(1_000)))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .advance_cron(advance(&record, Some(1_000)))
+            .await
+            .unwrap()
+    );
     let replacement = CronAdmission {
         first_due_unix_ms: 1_000,
         ..template(&record.admission, b"replacement template")
     };
-    assert!(store
-        .replace_cron(replacement.clone(), incarnation, Some(0))
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store
+            .replace_cron(replacement.clone(), incarnation, Some(0))
+            .await
+            .unwrap()
+            .is_none()
+    );
     let kept = store.get_cron(id).await.unwrap().unwrap();
     assert_eq!(kept.incarnation, incarnation);
     assert_eq!(kept.admission.input, record.admission.input);
@@ -204,25 +228,31 @@ pub async fn replace_is_conditioned_on_the_cursor(store: Store, other: Store) {
     let stored = other.get_cron(id).await.unwrap().unwrap();
     assert_eq!(stored.incarnation, current.incarnation);
     assert_eq!(stored.admission.input, replacement.input);
-    assert!(store
-        .replace_cron(replacement, incarnation, Some(1_000))
-        .await
-        .unwrap()
-        .is_none());
-    assert!(!store
-        .advance_cron(advance(&kept, Some(2_000)))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .replace_cron(replacement, incarnation, Some(1_000))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        !store
+            .advance_cron(advance(&kept, Some(2_000)))
+            .await
+            .unwrap()
+    );
 }
 
 /// 已取消记录的重建开启新代次并允许写入新模板；活动记录的模板不可替换。
 pub async fn rebuilding_a_cancelled_schedule_replaces_its_template(store: Store, other: Store) {
     let input = schedule(0);
     let old = store.register_cron(input.clone()).await.unwrap();
-    assert!(store
-        .cancel_cron(input.id, old.incarnation, RETENTION, Actor::system())
-        .await
-        .unwrap());
+    assert!(
+        store
+            .cancel_cron(input.id, old.incarnation, RETENTION, Actor::system())
+            .await
+            .unwrap()
+    );
     let replaced = template(&input, b"replacement template");
     let rebuilt = store.register_cron(replaced.clone()).await.unwrap();
     assert_ne!(rebuilt.incarnation, old.incarnation);

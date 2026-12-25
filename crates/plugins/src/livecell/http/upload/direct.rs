@@ -3,14 +3,14 @@
 
 use super::cleanup::{Ticket, UploadCleanup};
 use super::headers::upload_credentials;
-use super::{decode_ticket, owner_verdict, upload_gone_response, UploadTasks};
+use super::{UploadTasks, decode_ticket, owner_verdict, upload_gone_response};
 use crate::livecell::forward::{LcOp, LcReply, LcUploadAuth, LcUploadCredentials, LivecellForward};
 use crate::livecell::http::{
-    admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after, Caller,
+    Caller, admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
 };
 use crate::livecell::object_upload::direct::DirectRequest;
 use crate::livecell::placement::Locality;
-use crate::livecell::{as_viewer, runtime_error_response, ObjectStoreUploads};
+use crate::livecell::{ObjectStoreUploads, as_viewer, runtime_error_response};
 use axum::extract::Request;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -112,7 +112,7 @@ pub(crate) async fn grant(
             return runtime_error_response(RuntimeError::ResourceLimit {
                 resource: "upload_bytes",
                 limit: usize::try_from(limit).unwrap_or(usize::MAX),
-            })
+            });
         }
         None => return runtime_error_response(RuntimeError::InvalidUpload),
     };
@@ -198,7 +198,7 @@ async fn authorized(
         }
         Some(Locality::Gone) => return Err(Box::new(upload_gone_response(runtime, credentials))),
         Some(Locality::Unsettled) => {
-            return Err(Box::new(retry_after(StatusCode::SERVICE_UNAVAILABLE)))
+            return Err(Box::new(retry_after(StatusCode::SERVICE_UNAVAILABLE)));
         }
         Some(Locality::Foreign(node)) => node,
     };

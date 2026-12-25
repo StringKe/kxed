@@ -1,4 +1,4 @@
-use super::super::credentials::{hash_str, CredentialPool};
+use super::super::credentials::{CredentialPool, hash_str};
 use super::{WebPushConfig, WebPushError};
 use kxed_core::{AppCtx, ExposeSecret};
 use ring::digest::{Context, SHA256};

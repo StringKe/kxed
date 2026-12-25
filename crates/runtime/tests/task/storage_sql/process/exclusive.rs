@@ -1,4 +1,4 @@
-use super::worker::{ProcessTask, Worker, HOLD};
+use super::worker::{HOLD, ProcessTask, Worker};
 use crate::service_support::{settings, settled};
 use crate::support::DatabaseFixture;
 use kxed_core::testing::EVENT_LIMIT;

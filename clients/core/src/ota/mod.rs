@@ -10,7 +10,7 @@ pub mod updater;
 
 pub use cas::{CasPool, GcReport};
 pub use crypto::{
-    compare_semver, normalize_rel_path, sha256_hex, verify_ed25519_signature, OtaError,
+    OtaError, compare_semver, normalize_rel_path, sha256_hex, verify_ed25519_signature,
 };
 pub use manifest::{
     AppliedRevocations, AssetEntry, AssetManifest, BundleManifest, BundlePackage, PackManifest,

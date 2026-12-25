@@ -207,11 +207,11 @@ impl TaskStore for MeteredStore {
 #[cfg(not(feature = "testing"))]
 mod plain_cron {
     use super::*;
+    use crate::task::CronScheduleId;
     use crate::task::storage::{
         CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan,
         CronStore, StoredCronOccurrence, StoredCronSchedule,
     };
-    use crate::task::CronScheduleId;
 
     impl CronStore for MeteredStore {
         metered!(Cron, clock_unix_ms() -> i64);

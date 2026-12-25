@@ -4,7 +4,7 @@ mod collections;
 mod single;
 
 use kxed_livecell::sdui::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 type Render = fn(RenderCtx<'_>, &mut RenderSink<'_>);
 

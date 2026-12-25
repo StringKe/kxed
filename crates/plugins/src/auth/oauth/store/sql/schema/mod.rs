@@ -1,12 +1,12 @@
 use super::unavailable;
-use crate::auth::oauth::store::{
-    OAuthTables, MAX_EMAIL_BYTES, MAX_EXTERNAL_SUB_BYTES, MAX_PROVIDER_BYTES, MAX_SCOPE_BYTES,
-    MAX_SUBJECT_BYTES,
-};
 use crate::auth::oauth::OAuthError;
+use crate::auth::oauth::store::{
+    MAX_EMAIL_BYTES, MAX_EXTERNAL_SUB_BYTES, MAX_PROVIDER_BYTES, MAX_SCOPE_BYTES,
+    MAX_SUBJECT_BYTES, OAuthTables,
+};
 use crate::auth::stateful::store::begin_detached;
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect, lock_for_ddl_named};
 #[cfg(feature = "seaorm-migration")]
 use sea_orm::TransactionTrait;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionOptions};
@@ -14,9 +14,9 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionOptions};
 mod comments;
 #[cfg(feature = "seaorm-migration")]
 use comments::OAuthIdentitiesComments;
-use comments::{ensure_comments, IDENTITIES_TABLE_COMMENT};
+use comments::{IDENTITIES_TABLE_COMMENT, ensure_comments};
 mod scope;
-use scope::{scope_indexes, ScopeIndex};
+use scope::{ScopeIndex, scope_indexes};
 
 /// 结构完整时只读探测目录跳过 DDL；PostgreSQL 下使用 advisory lock 串行建表或升级旧表 `scope` 列避免争锁。
 pub(super) async fn migrate(
@@ -213,7 +213,8 @@ fn probe(tables: &OAuthTables, dialect: SqlDialect) -> String {
     };
     format!(
         "SELECT id, scope, provider, external_sub, subject, email, email_verified, profile, linked_at \
-         FROM {prefix}{} WHERE 1 = 0", tables.identities
+         FROM {prefix}{} WHERE 1 = 0",
+        tables.identities
     )
 }
 

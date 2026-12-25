@@ -1,15 +1,15 @@
 //! 认证入口标准路由：注册、登录、单端/全端登出、游客与转正、MFA、必做动作完成与 30s 跨源换票。
 
+use super::IdentityRoutesState;
 use super::dto::{
-    issued_session_response, no_store_json, CompleteRequiredActionDto, GuestCreateDto,
-    GuestUpgradeDto, LoginChallengeResponse, LoginDto, MfaVerifyDto, RegisterDto,
+    CompleteRequiredActionDto, GuestCreateDto, GuestUpgradeDto, LoginChallengeResponse, LoginDto,
+    MfaVerifyDto, RegisterDto, issued_session_response, no_store_json,
 };
 use super::http::{header_str, risk_from_headers};
-use super::IdentityRoutesState;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
 use crate::identity::middleware::{
-    format_clear_session_cookie, identity_error_response, CurrentIdentity,
+    CurrentIdentity, format_clear_session_cookie, identity_error_response,
 };
 use crate::identity::model::{RequiredAction, UserKind};
 use crate::identity::types::{

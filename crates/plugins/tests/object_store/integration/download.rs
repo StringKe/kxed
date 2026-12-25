@@ -1,11 +1,11 @@
 //! `download` 与 `inline` 经 handler 下发：分块流式、整段、单段 `Range`、`If-Range`、越界 416、内联白名单与 CSP `sandbox`，内存存储与本机目录同一结论。
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Path as Key;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};

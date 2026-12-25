@@ -2,18 +2,18 @@ pub(super) mod fly;
 mod page;
 mod ws;
 
-use super::support::{config, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config, text};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
-use kxed::plugins::livecell::{
-    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
-    RenderSsr, PROTOCOL_VERSION,
-};
-use kxed::serde_json::{self, json, Value};
 use kxed::App;
+use kxed::plugins::livecell::{
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin,
+    PROTOCOL_VERSION, RenderCtx, RenderSsr,
+};
+use kxed::serde_json::{self, Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const PAGE_PATH: &str = "/counter";
 const ENDPOINT: &str = "/_livecell";

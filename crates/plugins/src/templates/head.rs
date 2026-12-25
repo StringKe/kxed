@@ -1,4 +1,4 @@
-use kxed_utils::head::{serialize_json_ld, PageHead};
+use kxed_utils::head::{PageHead, serialize_json_ld};
 use minijinja::{Environment, ErrorKind, Value};
 
 /// 在模板环境预装安全 JSON-LD 过滤器与 `PageHead` 渲染入口。

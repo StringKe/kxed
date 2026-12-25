@@ -1,4 +1,4 @@
-use super::service_support::{settings, STORAGE_SETTLE};
+use super::service_support::{STORAGE_SETTLE, settings};
 use super::support::DatabaseFixture;
 use kxed_core::{CallFailure, FailureClass};
 use kxed_runtime::task::{

@@ -2,9 +2,9 @@
 
 use crate::resident::wire::WireError;
 use bytes::Bytes;
-use kxed_core::__private::{decode_cbor, encode_cbor_into, EncodeFailure};
-use serde::de::DeserializeOwned;
+use kxed_core::__private::{EncodeFailure, decode_cbor, encode_cbor_into};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::cell::Cell;
 
 /// 超过 `limit` 立即失败，不先编码完整载荷再比长度。

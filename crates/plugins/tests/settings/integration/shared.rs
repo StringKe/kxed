@@ -1,7 +1,7 @@
 //! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、各方言的插入冲突与条件更新、两个服务进程收敛。
 //! `KXED_TEST_SETTINGS_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建设置表。
 
-use crate::support::{audited, reset, serving, until_async, Billing};
+use crate::support::{Billing, audited, reset, serving, until_async};
 use kxed_plugins::seaorm::audit;
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed_plugins::settings::AppCtxSettings;

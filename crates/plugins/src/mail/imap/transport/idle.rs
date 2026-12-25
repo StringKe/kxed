@@ -1,11 +1,11 @@
+use crate::mail::MailError;
 use crate::mail::imap::error::map_imap_error;
 use crate::mail::imap::transport::ops::select_mailbox;
 use crate::mail::imap::types::{ImapIdleCancel, ImapIdleEvent};
 use crate::mail::tls::MailStream;
-use crate::mail::MailError;
+use async_imap::Session;
 use async_imap::extensions::idle::IdleResponse;
 use async_imap::imap_proto::{MailboxDatum, Response};
-use async_imap::Session;
 use std::time::Duration;
 
 pub(crate) async fn idle_once(

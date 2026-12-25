@@ -207,7 +207,7 @@ impl AsRef<AppCtx> for Tcp {
     }
 }
 
-use super::read_timeout::{record_read_timeout, ReadTimeout};
+use super::read_timeout::{ReadTimeout, record_read_timeout};
 use crate::connection::ConnCtx;
 use crate::server::wait_for_watch;
 use crate::{AppCtx, AppErr};

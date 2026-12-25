@@ -4,7 +4,7 @@ use super::render::Side;
 use super::source::Resolved;
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
 
 const LIST: ElementKind = ElementKind::new("kxed-transfer-list");
 const REMOVE: ElementKind = ElementKind::new("kxed-transfer-remove");

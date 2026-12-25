@@ -4,9 +4,9 @@ use super::panel;
 use super::state::GlobalSearchState;
 use crate::sdui::account::assets::search_assets;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, field_api::component_asset_builders,
 };
-use crate::sdui::{push_assets, view, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, view};
 use std::time::Duration;
 
 /// 输入静默期。全局搜索每次回车都要跨进程取数，比表内搜索更值得多等一会儿。

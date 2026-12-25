@@ -1,7 +1,7 @@
-use super::{admission, claim, Store};
+use super::{Store, admission, claim};
 use bytes::Bytes;
-use kxed_runtime::task::storage::TaskCheckpoint;
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::TaskCheckpoint;
 
 fn progress(
     attempt: u32,

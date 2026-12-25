@@ -7,10 +7,10 @@ pub(in crate::drivers) use outbox::outbox_batches;
 pub(in crate::drivers) use query::query_limits;
 
 use crate::run::Outcome;
+use kxed::plugins::seaorm::ErrorCause;
 use kxed::plugins::seaorm::sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbErr,
 };
-use kxed::plugins::seaorm::ErrorCause;
 use kxed::plugins::search::SearchError;
 use std::sync::Arc;
 use tempfile::TempDir;

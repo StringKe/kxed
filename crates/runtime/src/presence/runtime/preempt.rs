@@ -1,9 +1,9 @@
 use super::PresenceRuntime;
-use crate::fabric::{ConnId, NodeId, Uid, KIND_PRESENCE_PUT};
+use crate::fabric::{ConnId, KIND_PRESENCE_PUT, NodeId, Uid};
 use crate::presence::frame::FrameSink;
 use bytes::Bytes;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// 被抢占连接的 sink。`FrameSink::close` 是第三方实现，可能阻塞或回调 Presence，所以只在 mutation 与 apply 锁都释放之后关闭。
 #[must_use]

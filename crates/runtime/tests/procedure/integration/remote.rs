@@ -1,14 +1,14 @@
 //! `client` feature 的放置：配置了 `rpc.remote` 时，`rpc.local` 前缀下的名字在本机执行，其余带本机保管的 token 转发远程，`/_rpc` 与 `ctx.call` 结论相同，页面 cookie 里的身份不被采信。
 
 use crate::support::{as_user, guard, post, sse_frames};
+use axum::Router;
 use axum::extract::Request;
 use axum::middleware::Next;
-use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, Identity, RequestContext, SecretString};
 use kxed_runtime::procedure::{
-    query, subscription, AppCtxProcedures, Placement, ProcedurePlugin, RpcConfig, RpcRouter,
-    Streamed,
+    AppCtxProcedures, Placement, ProcedurePlugin, RpcConfig, RpcRouter, Streamed, query,
+    subscription,
 };
 use std::sync::Arc;
 

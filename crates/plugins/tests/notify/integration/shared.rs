@@ -2,9 +2,9 @@
 //! `KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建通知的三张表。
 
 use crate::processes::relays_survive_kill_and_stop_on;
-use crate::support::{manual, outbox_rows, serving, until_async, user, FakePush, Paid, Reply};
+use crate::support::{FakePush, Paid, Reply, manual, outbox_rows, serving, until_async, user};
 use kxed_core::{CursorQuery, Reject};
-use kxed_plugins::notify::{AppCtxNotify, NotifyRelay, NotifyStore, MAX_REPLAY_ROWS};
+use kxed_plugins::notify::{AppCtxNotify, MAX_REPLAY_ROWS, NotifyRelay, NotifyStore};
 use kxed_plugins::seaorm::SeaOrmMigrations;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};

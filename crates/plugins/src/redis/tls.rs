@@ -1,16 +1,16 @@
+use crate::redis::RedisConfig;
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 use crate::redis::config::fred_error;
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 use crate::redis::config::redis_error;
-use crate::redis::RedisConfig;
 use fred::error::Error;
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 use fred::error::ErrorKind;
 use fred::prelude::Config;
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 use fred::types::config::TlsConnector;
-use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::ExposeSecret;
+use kxed_core::plugin::{PluginError, PluginResult};
 use std::borrow::Cow;
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 use std::sync::Arc;
@@ -83,13 +83,13 @@ where
             return Err(fred_error(
                 "redis TLS configuration could not be loaded",
                 &error,
-            ))
+            ));
         }
         Ok(Err(_)) => return Err(redis_error("redis TLS root certificate loading panicked")),
         Err(_) => {
             return Err(redis_error(
                 "redis TLS root certificates were not loaded within startup_timeout",
-            ))
+            ));
         }
     };
     config.tls = Some(connector.into());
@@ -98,12 +98,12 @@ where
 
 #[cfg(all(test, any(feature = "redis-tls", feature = "redis-tls-ring")))]
 mod tests {
-    use super::{parse, rustls_connector, with_roots, TlsConnector};
+    use super::{TlsConnector, parse, rustls_connector, with_roots};
     use crate::redis::RedisConfig;
     use fred::prelude::ClientLike;
     use kxed_core::ConfigLoader;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     #[test]
@@ -163,10 +163,11 @@ mod tests {
         let probe = settings.build_probe(client).unwrap();
         assert_eq!(loads.load(Ordering::SeqCst), 1);
         assert!(probe.client_config().uses_rustls());
-        assert!(pool
-            .clients()
-            .iter()
-            .all(|client| client.client_config().uses_rustls()));
+        assert!(
+            pool.clients()
+                .iter()
+                .all(|client| client.client_config().uses_rustls())
+        );
     }
 
     #[tokio::test]

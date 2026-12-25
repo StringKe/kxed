@@ -2,8 +2,8 @@
 
 use super::claim::{claim_span, departed_hold, quiet_until};
 use super::{PlacementState, PlacementView};
-use crate::fabric::placement::hrw_winner;
 use crate::fabric::FabricHandle;
+use crate::fabric::placement::hrw_winner;
 use crate::resident::settings::ResidentSettings;
 use crate::resident::table::ResidentTable;
 use kxed_core::plugin::PluginStopToken;

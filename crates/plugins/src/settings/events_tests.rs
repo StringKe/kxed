@@ -4,7 +4,7 @@ use crate::settings::{
     AppCtxFeatures, AppCtxSettings, FeatureFlagChangeAction, FeatureFlagChangedEvent,
     FeatureRollout, SettingChangedEvent, SettingsError, SettingsGroup, SettingsPlugin,
 };
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_runtime::event::{EventPlugin, EventService};
 use kxed_runtime::fabric::{CountingHandler, FabricHandle};
 use serde::{Deserialize, Serialize};

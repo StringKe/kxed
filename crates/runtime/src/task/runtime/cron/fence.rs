@@ -1,10 +1,10 @@
 use super::epoch::EpochCache;
 use super::{CronAdmitReply, CronAdmitRequest, CronRecord, CronRuntime, CronTemplateSnapshot};
+use crate::task::TaskFuture;
 use crate::task::metrics::CronFenceOutcome;
 use crate::task::runtime::RuntimeShared;
-use crate::task::sync::atomic::{AtomicBool, Ordering};
 use crate::task::sync::Arc as SyncArc;
-use crate::task::TaskFuture;
+use crate::task::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -208,8 +208,8 @@ fn settle_probe(
 mod loom_model {
     use super::Suspect;
     use crate::task::runtime::cron::epoch::EpochCache;
-    use loom::sync::atomic::{AtomicBool, Ordering};
     use loom::sync::Arc;
+    use loom::sync::atomic::{AtomicBool, Ordering};
     use loom::thread;
     use std::time::Duration;
     use tokio::time::Instant;

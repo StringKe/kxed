@@ -1,5 +1,5 @@
 use super::{SeaOrmImportCtx, SeaOrmImportStrategy, SeaOrmRowBinder};
-use crate::import::{issues_to_error, ImportedRow};
+use crate::import::{ImportedRow, issues_to_error};
 use crate::{
     ImportMode, ImportOptions, ImportReport, ImportRowError, MappedRow, RowMapper,
     SpreadsheetError, TabularReader, TabularSchema,

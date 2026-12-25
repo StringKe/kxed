@@ -1,8 +1,8 @@
-use super::delta_sql::{
-    dedup_last, next_ph, row_placeholders, soft_delete_header, DELTA_DELETE_CHUNK,
-    DELTA_EDGE_CHUNK, DELTA_POLICY_CHUNK,
-};
 use super::SqlEntityStore;
+use super::delta_sql::{
+    DELTA_DELETE_CHUNK, DELTA_EDGE_CHUNK, DELTA_POLICY_CHUNK, dedup_last, next_ph,
+    row_placeholders, soft_delete_header,
+};
 use crate::auth::engine::store::{StoreDelta, StoredPolicyTemplate, StoredTemplateLink};
 use kxed_core::auth::AuthzError;
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value as SeaValue};

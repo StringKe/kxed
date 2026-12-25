@@ -1,18 +1,18 @@
 //! `WriteGuard` 写入护栏（未刷游标、未打标修改落桶列/硬删除、`untracked`、迁移期豁免、白名单列）与 `ReportCutoff` 水位线及缓存集成测试。
 
 use crate::support::{
-    insert_event, open_sqlite_db, EventRollupSlice, EventRollupSpec, ManualClock, Migrator,
+    EventRollupSlice, EventRollupSpec, ManualClock, Migrator, insert_event, open_sqlite_db,
 };
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::cache::CachePlugin;
 use kxed_plugins::rollups::{
-    add_duration, untracked, within_marked_tx, within_migration, AppCtxRollups, RollupEngine,
-    RollupError, RollupStore, Rollups, RollupsConfig, RollupsGuardMode, RollupsPlugin,
-    SnapshotBackend, UnmarkedSourceWriteError, UtcDay, DEFAULT_TABLE_PREFIX,
+    AppCtxRollups, DEFAULT_TABLE_PREFIX, RollupEngine, RollupError, RollupStore, Rollups,
+    RollupsConfig, RollupsGuardMode, RollupsPlugin, SnapshotBackend, UnmarkedSourceWriteError,
+    UtcDay, add_duration, untracked, within_marked_tx, within_migration,
 };
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[tokio::test]

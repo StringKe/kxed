@@ -1,7 +1,7 @@
 //! 外部引擎配置段的来源优先级、fail-closed、脱敏，以及 plugin 按 `search.engine` 装配引擎。
 
-use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::analytics::{LakeEngine, TextMatchSetting};
 use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::search::{

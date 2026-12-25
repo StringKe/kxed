@@ -1,7 +1,7 @@
 use super::super::super::{SqlTaskStore, SqlTaskStoreConfig};
 use super::{admission, database_url};
-use crate::task::storage::{TaskClaim, TaskStore};
 use crate::task::TaskStatus;
+use crate::task::storage::{TaskClaim, TaskStore};
 use sea_orm::sea_query::Query;
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;

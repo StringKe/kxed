@@ -5,8 +5,8 @@
 use kxed::prelude::*;
 use kxed::resident::{ResidentCallError, ResidentService};
 use kxed_runtime::resident::{
-    decode_bounded, dispatch_call, encode_bounded, ResidentCallFrame, ResidentCallReply,
-    ResidentId, ResidentMessage, WIRE_MAX_PAYLOAD,
+    ResidentCallFrame, ResidentCallReply, ResidentId, ResidentMessage, WIRE_MAX_PAYLOAD,
+    decode_bounded, dispatch_call, encode_bounded,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};

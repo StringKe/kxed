@@ -9,7 +9,7 @@ use kxed_plugins::cloudfront::{
     CloudFrontClient, CloudFrontErrorKind, ManagedCertificateRequest, TenantSpec, TenantUpdate,
     ValidationTokenHost,
 };
-use mock::{between, MockState, Shared};
+use mock::{MockState, Shared, between};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -175,11 +175,13 @@ async fn deleting_requires_a_disabled_tenant_and_the_helper_disables_waits_and_d
         .await
         .unwrap();
     assert!(state.lock().unwrap().tenants.is_empty());
-    assert!(client
-        .get_tenant_by_domain("lp.example.com")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        client
+            .get_tenant_by_domain("lp.example.com")
+            .await
+            .unwrap()
+            .is_none()
+    );
     client
         .disable_and_delete_tenant(&tenant.id, Duration::from_secs(5))
         .await

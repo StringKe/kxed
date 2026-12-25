@@ -4,7 +4,7 @@ use crate::fly::i18n::{msg, text};
 use crate::fly::ops::AuditActorBatchResolver;
 use crate::fly::panel::PanelDefaults;
 use crate::sdui::{
-    cell_text, DateEntry, Infolist, PageLanguage, Schema, Section, Surface, TextEntry,
+    DateEntry, Infolist, PageLanguage, Schema, Section, Surface, TextEntry, cell_text,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap};

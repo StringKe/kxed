@@ -9,7 +9,7 @@ mod resolver;
 mod tests;
 mod wire;
 
-pub use config::{FcmConfig, DEFAULT_FCM_ENDPOINT_BASE, DEFAULT_FCM_TOKEN_URI};
+pub use config::{DEFAULT_FCM_ENDPOINT_BASE, DEFAULT_FCM_TOKEN_URI, FcmConfig};
 pub use error::FcmError;
 pub use message::{FcmMessage, FcmTarget};
 pub use resolver::{FcmCredentialFuture, FcmCredentialResolver};

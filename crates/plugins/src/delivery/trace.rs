@@ -1,9 +1,9 @@
 //! `DeliveryPlugin` 自报 `delivery` trace 面板：记录热更新/底座/分包发布、吊销与资产上传耗时（脱敏）。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, record_with,
 };
 use std::time::Instant;
 

@@ -2,15 +2,15 @@
 //! 手风琴模式由三层保证互斥：浏览器的 `<details name>`、切换脚本收起同组其他面板、服务端只认第一个展开项。
 
 use super::builders::layout_visibility_builders;
-use super::span::{layouts_style, span_declarations, state_segment, style_attribute, GridColumns};
+use super::span::{GridColumns, layouts_style, span_declarations, state_segment, style_attribute};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, IntoClosure,
-    IntoSchema, Schema, SchemaSource, Size, Surface,
+    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaSource, Size, Surface,
+    field_api::component_asset_builders, shape,
 };
 use crate::sdui::{
-    push_assets, push_style, Assets, AttrBag, AttrBagExt, ComponentEvent, ComponentOperation, Lazy,
-    PreEscaped, RenderSink, RenderSsr,
+    Assets, AttrBag, AttrBagExt, ComponentEvent, ComponentOperation, Lazy, PreEscaped, RenderSink,
+    RenderSsr, push_assets, push_style,
 };
 use serde_json::Value;
 

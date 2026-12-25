@@ -3,10 +3,10 @@ use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
-use axum::routing::get;
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::get;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, FilterPlan, FilterRequest,
 };

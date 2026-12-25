@@ -13,8 +13,8 @@ mod tests;
 pub use contributor::{TraceContributor, TraceRegistry};
 pub use injection::{DebugBarInjection, DebugBarSummary};
 pub use session::{
-    current_injection, current_session, is_recording, propagate, record, record_log, record_span,
-    record_with, scope, DebugTraceLimits, DebugTraceSession, DebugTraceSnapshot,
+    DebugTraceLimits, DebugTraceSession, DebugTraceSnapshot, current_injection, current_session,
+    is_recording, propagate, record, record_log, record_span, record_with, scope,
 };
 pub use types::{
     TraceColumnFormat, TraceColumnSpec, TraceEntry, TraceGroupSummary, TraceLogRecord,

@@ -2,7 +2,7 @@
 
 use super::plan::CombinedMigrator;
 use super::registry::query_all_models;
-use super::{MigrationLock, SerializedMigration, MAX_LOCK_NAME};
+use super::{MAX_LOCK_NAME, MigrationLock, SerializedMigration};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, Statement,
 };
@@ -182,7 +182,7 @@ pub(crate) async fn mysql_release(
 
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests {
-    use super::{has_no_pending_combined, has_no_pending_static, lock_kind_for, MigrationLockKind};
+    use super::{MigrationLockKind, has_no_pending_combined, has_no_pending_static, lock_kind_for};
     use crate::seaorm::migration::plan::CombinedMigrator;
     use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement};
     use sea_orm_migration::async_trait::async_trait;
@@ -305,14 +305,18 @@ mod tests {
             combined_dir.path().join("c.sqlite").display()
         );
         let combined_db = Database::connect(combined_url).await.unwrap();
-        assert!(!has_no_pending_combined(&combined_db, &combined)
-            .await
-            .unwrap());
+        assert!(
+            !has_no_pending_combined(&combined_db, &combined)
+                .await
+                .unwrap()
+        );
         sea_orm_migration::MigratorTraitSelf::up(&combined, &combined_db, None)
             .await
             .unwrap();
-        assert!(has_no_pending_combined(&combined_db, &combined)
-            .await
-            .unwrap());
+        assert!(
+            has_no_pending_combined(&combined_db, &combined)
+                .await
+                .unwrap()
+        );
     }
 }

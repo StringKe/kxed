@@ -1,6 +1,6 @@
 use super::{Reply, Write};
-use crate::task::storage::{StoredTask, TaskStoreError};
 use crate::task::TaskId;
+use crate::task::storage::{StoredTask, TaskStoreError};
 
 /// 单项写入在批次事务里的结果，批次提交结局确定后才交给调用方。
 pub(super) enum Outcome {

@@ -1,8 +1,8 @@
 //! `resident list` 是离线命令：只读编进 binary 的声明，不启动 plugin。
 
-use kxed_core::command::{command_registrations, offline_state, CommandTier, ParsedArgs};
+use kxed_core::command::{CommandTier, ParsedArgs, command_registrations, offline_state};
 use kxed_core::{AppCtx, ConfigLoader};
-use kxed_runtime::resident::{Resident, ResidentCtx, ResidentRegistration, IDLE_TIMEOUT_UNSET};
+use kxed_runtime::resident::{IDLE_TIMEOUT_UNSET, Resident, ResidentCtx, ResidentRegistration};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Duration;

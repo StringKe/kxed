@@ -1,6 +1,6 @@
 use super::aggregate::outcome;
 use super::cluster::nodes_of;
-use super::local::{bounded, cron_run_name, report, section, SectionError};
+use super::local::{SectionError, bounded, cron_run_name, report, section};
 use crate::protocol::http::stat::{
     ClusterNode, ClusterStat, ConnectionsStat, FabricStat, HttpStat, LogStat, NodeStat,
     PresenceStat, ProcessStat, TaskStat,

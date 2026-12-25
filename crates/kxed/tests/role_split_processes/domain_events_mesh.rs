@@ -1,13 +1,13 @@
 //! 场景 C：真实三进程 `web`（HTTP+Mesh）+ `worker`（SQL Outbox Relay + `/drain/tasks`）+ `peer` 双向投递与幂等消费。
 
 use crate::support::{
-    append_event, http_request, read_events, spawn_service_process, sqlite_url, wait_until,
-    ADDR_FILE_ENV, EVENT_LIMIT, POLL_INTERVAL, SHORT_QUIET_WINDOW,
+    ADDR_FILE_ENV, EVENT_LIMIT, POLL_INTERVAL, SHORT_QUIET_WINDOW, append_event, http_request,
+    read_events, spawn_service_process, sqlite_url, wait_until,
 };
 use kxed::event::Event;
 use kxed::plugins::domain_events::{
-    AppCtxDomainEvents, DomainEventEnvelope, DomainEventsConfig, DomainEventsPlugin, OutboxMeta,
-    MESH_TOPIC_EVENT,
+    AppCtxDomainEvents, DomainEventEnvelope, DomainEventsConfig, DomainEventsPlugin,
+    MESH_TOPIC_EVENT, OutboxMeta,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshConfig, MeshPeerConfig, MeshPlugin};
 use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};

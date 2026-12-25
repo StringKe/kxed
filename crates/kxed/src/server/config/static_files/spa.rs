@@ -1,5 +1,5 @@
 use super::immutable::{default_spa_immutable, spa_immutable};
-use super::{error, is_literal_prefix, parse_precompressed, ConfigError};
+use super::{ConfigError, error, is_literal_prefix, parse_precompressed};
 use axum::http::HeaderValue;
 use glob::Pattern;
 use std::path::{Component, Path, PathBuf};
@@ -288,7 +288,7 @@ fn spa_index(field: &str, value: &str) -> Result<PathBuf, ConfigError> {
             _ => {
                 return Err(error(format!(
                     "{field} must be a relative file path without parent segments"
-                )))
+                )));
             }
         }
     }

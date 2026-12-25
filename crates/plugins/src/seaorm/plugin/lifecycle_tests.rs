@@ -1,9 +1,9 @@
 use super::run_primary_health_loop;
 use crate::seaorm::pool::health::ProbeError;
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun};
-use kxed_core::testing::{geometric_midpoint, PluginHarness};
-use std::sync::atomic::{AtomicBool, Ordering};
+use kxed_core::testing::{PluginHarness, geometric_midpoint};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
@@ -216,8 +216,8 @@ mod auto_migrate_role_tests {
     use crate::seaorm::{
         AppCtxDatabase, MigrationLock, NamedMigrations, SeaOrmMigrations, SeaOrmPlugin,
     };
-    use kxed_core::testing::PluginHarness;
     use kxed_core::ProcessRole;
+    use kxed_core::testing::PluginHarness;
     use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Statement};
     use sea_orm_migration::async_trait::async_trait;
     use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};

@@ -1,6 +1,6 @@
 use super::source::LoginSource;
 use super::words::Words;
-use super::{forms, pages, session, Failure};
+use super::{Failure, forms, pages, session};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::{extract::State, http::HeaderMap, response::Response};
@@ -27,8 +27,8 @@ pub(in crate::livecell::fly::http) use totp::render::{
     append_enrollment_material, confirmation_form,
 };
 pub(in crate::livecell::fly::http) use totp::{
-    load_pending_display, refresh_current_session, revoke as revoke_with_notice,
-    PendingTotpDisplay, PENDING_TOTP_DISPLAY_TTL_SECS,
+    PENDING_TOTP_DISPLAY_TTL_SECS, PendingTotpDisplay, load_pending_display,
+    refresh_current_session, revoke as revoke_with_notice,
 };
 
 /// 校验待完成挑战仍然有效，并返回代码是否已通过。
@@ -118,7 +118,7 @@ pub(super) async fn login(
                 remember,
                 Some(error),
             )
-            .await
+            .await;
         }
     };
     match login {
@@ -239,7 +239,7 @@ pub(super) async fn challenge(
                     false,
                     Some(feedback),
                 )
-                .await
+                .await;
             }
         }
     };

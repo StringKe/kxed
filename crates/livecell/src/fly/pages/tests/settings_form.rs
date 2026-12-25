@@ -6,10 +6,10 @@ use crate::fly::pages::{PageBody, PageContract, PageState};
 use crate::fly::parts::{FlyForm, FlyFormOutcome, FlyFormRender};
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
-    icons, Infolist, LivecellRuntime, MountCtx, PageLanguage, PreEscaped, RouteSkeleton, Schema,
-    Section, Select, SelectOption, TextEntry, TextInput, Toggle, Viewer,
+    Infolist, LivecellRuntime, MountCtx, PageLanguage, PreEscaped, RouteSkeleton, Schema, Section,
+    Select, SelectOption, TextEntry, TextInput, Toggle, Viewer, icons,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]

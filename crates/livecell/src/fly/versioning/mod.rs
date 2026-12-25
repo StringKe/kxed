@@ -23,12 +23,12 @@ pub use contract::{
 pub use memory::InMemoryVersionHistory;
 pub use memory_record::InMemoryVersionRecord;
 pub use panel::{
-    RollbackConfirmState, VersionHistoryPanel, VersionPanelMode, VersionPanelView,
     ACTION_VERSION_CANCEL_ROLLBACK, ACTION_VERSION_COMPARE_CURRENT,
     ACTION_VERSION_CONFIRM_ROLLBACK, ACTION_VERSION_LOAD_MORE, ACTION_VERSION_OPEN_ROLLBACK,
     ACTION_VERSION_PREVIEW, ACTION_VERSION_PUBLISH, ACTION_VERSION_REFRESH,
     ACTION_VERSION_RETURN_CURRENT, ACTION_VERSION_SELECT_COMPARE, ACTION_VERSION_SET_DIFF_MODE,
-    ACTION_VERSION_SWAP_COMPARE, ACTION_VERSION_TOGGLE_ONLY_CHANGES,
+    ACTION_VERSION_SWAP_COMPARE, ACTION_VERSION_TOGGLE_ONLY_CHANGES, RollbackConfirmState,
+    VersionHistoryPanel, VersionPanelMode, VersionPanelView,
 };
 pub use source::{VersionActionPermission, VersionHistorySource};
 

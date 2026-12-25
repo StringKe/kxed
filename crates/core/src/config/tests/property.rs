@@ -3,7 +3,7 @@
 use super::super::{ConfigLoader, ConfigSection, SectionCheck};
 use proptest::prelude::*;
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Deserialize)]

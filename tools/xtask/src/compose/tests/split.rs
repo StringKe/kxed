@@ -1,6 +1,6 @@
 use super::super::validate_model;
 use super::hardened;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn split_member(public: bool) -> Value {
     let mut service = hardened("application:test");

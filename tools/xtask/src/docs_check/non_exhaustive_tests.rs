@@ -1,4 +1,4 @@
-use super::non_exhaustive::{check, listed, Marked, EXEMPT};
+use super::non_exhaustive::{EXEMPT, Marked, check, listed};
 
 const PATH: &str = "plugins/demo/src/lib.rs";
 const SOURCE: &str = r#"
@@ -36,7 +36,9 @@ fn marked_with_exemptions(source: &str) -> Marked {
 }
 
 fn design(listed: &str, exempt: &str) -> String {
-    format!("# Design\n\n公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：\n\n- {listed}\n\n{exempt}不加属性，见 `LIVECELL.md`。\n")
+    format!(
+        "# Design\n\n公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：\n\n- {listed}\n\n{exempt}不加属性，见 `LIVECELL.md`。\n"
+    )
 }
 
 #[test]

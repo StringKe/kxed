@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 /// 字符串租户列。
 pub mod order {
-    use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+    use kxed_plugins::seaorm::sea_orm::{self, ActiveValue::Set, entity::prelude::*};
 
     #[kxed_plugins::seaorm::tenant(column = "tenant_id")]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -36,7 +36,7 @@ pub mod order {
 
 /// 整数租户列：身份里的租户字符串按规范写法转成 `i64`。
 pub mod invoice {
-    use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+    use kxed_plugins::seaorm::sea_orm::{self, ActiveValue::Set, entity::prelude::*};
 
     #[kxed_plugins::seaorm::tenant(column = "tenant_id")]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -64,7 +64,7 @@ pub mod invoice {
 
 /// `#[tenant]` 与 `#[audit]` 叠加：写入同时盖租户与审计章，删除走软删除，`Found` 取 `{ledger}` 参数。
 pub mod ledger {
-    use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+    use kxed_plugins::seaorm::sea_orm::{self, ActiveValue::Set, entity::prelude::*};
 
     #[kxed_plugins::seaorm::tenant(column = "tenant_id", param = "ledger")]
     #[kxed_plugins::seaorm::audit]
@@ -91,7 +91,7 @@ pub mod ledger {
 
 /// `#[tenant]` 与 `#[lock_version]` 叠加：版本冲突与跨租户都不写入。
 pub mod document {
-    use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+    use kxed_plugins::seaorm::sea_orm::{self, ActiveValue::Set, entity::prelude::*};
 
     #[kxed_plugins::seaorm::tenant(column = "tenant_id")]
     #[kxed_plugins::seaorm::lock_version]

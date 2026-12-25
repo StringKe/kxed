@@ -3,16 +3,16 @@
 mod http;
 mod wire;
 
+use super::CloudFrontETag;
 use super::api::escape_path;
 use super::error::{CloudFrontError, CloudFrontErrorKind as Kind};
-use super::CloudFrontETag;
 use crate::aws_sigv4::{AwsCredentials, AwsSigV4aSigner};
 use http::stale_etag_delay;
-use kxed_runtime::http_client::{build_client, OutboundHttpOptions};
+use kxed_runtime::http_client::{OutboundHttpOptions, build_client};
 use reqwest::Method;
 use std::time::Duration;
 use wire::{
-    missing, parse_json, DeleteItem, DescribeBody, GetKeyBody, ListBody, PutItem, UpdateKeysBody,
+    DeleteItem, DescribeBody, GetKeyBody, ListBody, PutItem, UpdateKeysBody, missing, parse_json,
 };
 
 const SERVICE: &str = "cloudfront-keyvaluestore";

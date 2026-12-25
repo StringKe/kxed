@@ -1,4 +1,4 @@
-use super::{runtime, Shop};
+use super::{Shop, runtime};
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind};
 
 /// 0 与负数不是哪张订单的 ID：详情与编辑页的权限检查以 `Invalid` 结束，页面出「请求无效」结果页；本租户里没有的 ID 才是不存在。

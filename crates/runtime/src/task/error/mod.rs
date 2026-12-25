@@ -34,7 +34,9 @@ pub enum TriggerError {
     CronSyntax(String),
     #[error("Cron schedule has no future occurrence")]
     CronNoFuture,
-    #[error("Cron misfire and overlap policies require Task storage; explicit in-memory mode accepts only the defaults CronMisfire::Latest and CronOverlap::Allow")]
+    #[error(
+        "Cron misfire and overlap policies require Task storage; explicit in-memory mode accepts only the defaults CronMisfire::Latest and CronOverlap::Allow"
+    )]
     CronPolicyNeedsStorage,
 }
 
@@ -44,7 +46,9 @@ pub enum TriggerError {
 pub enum TaskSubmitError {
     #[error("Task admission is closed")]
     Closed,
-    #[error("Tasks cannot be submitted inside an #[on(E, every_process)] subscriber or a subscriber triggered by an emit from one; submit from #[on(E)], #[on(E, durable)] or from the code that emits the Event")]
+    #[error(
+        "Tasks cannot be submitted inside an #[on(E, every_process)] subscriber or a subscriber triggered by an emit from one; submit from #[on(E)], #[on(E, durable)] or from the code that emits the Event"
+    )]
     ForbiddenOrigin,
     #[error("Task linked cancellation was already requested")]
     CancelledBeforeAdmission,
@@ -61,9 +65,13 @@ pub enum TaskSubmitError {
     #[error("Task admission timed out waiting for queue capacity")]
     AdmissionTimeout,
     /// 结果保留区仅随 TTL 到期释放，满额时直接拒绝而非阻塞排队。
-    #[error("Task result retention is full; raise tasks.results.items or tasks.results.bytes, or shorten tasks.results.ttl")]
+    #[error(
+        "Task result retention is full; raise tasks.results.items or tasks.results.bytes, or shorten tasks.results.ttl"
+    )]
     ResultsFull,
-    #[error("submit(..).within(..) needs SQL Task storage on the same database as the transaction; Redis storage and the explicit in-memory mode cannot join it, so drop .within(..) or set tasks.storage.url to that database")]
+    #[error(
+        "submit(..).within(..) needs SQL Task storage on the same database as the transaction; Redis storage and the explicit in-memory mode cannot join it, so drop .within(..) or set tasks.storage.url to that database"
+    )]
     TransactionUnsupported,
     #[error("Task payload serialization failed")]
     Serialization,
@@ -139,7 +147,9 @@ pub enum TaskControlError {
     #[error("Task instance was not found")]
     NotFound,
     /// 死信分页大小或清理条数越界，或 `cancel_pending` 的 `limit` 为 0。
-    #[error("limit out of range: a dead letter page holds 1..=256 entries and a pending cancel takes a limit of at least 1")]
+    #[error(
+        "limit out of range: a dead letter page holds 1..=256 entries and a pending cancel takes a limit of at least 1"
+    )]
     InvalidLimit,
     /// 死信重投或清理传入的任务 ID 文本格式非法。
     #[error("{0}")]
@@ -151,7 +161,9 @@ pub enum TaskControlError {
     #[error("Task attempt lost its storage lease")]
     LeaseLost,
     /// 检查点与 `snooze_for` 仅面向 NormalTask 执行尝试，Map 子任务、mapper 与 reducer 调用时拒绝。
-    #[error("checkpoint and snooze_for are only available to a Normal Task attempt: this one is a Map child, mapper or reducer")]
+    #[error(
+        "checkpoint and snooze_for are only available to a Normal Task attempt: this one is a Map child, mapper or reducer"
+    )]
     Unsupported,
     /// 已保存的检查点字节无法解码为目标类型。
     #[error("Task checkpoint could not be decoded")]
@@ -201,7 +213,9 @@ pub enum TaskLookupError {
         actual_kind: u64,
     },
     /// 声明名称或存储记录信封格式版本与当前任务声明不兼容。
-    #[error("Task record format mismatch: declaration {expected_name} cannot read the stored record of {actual_name} (different declaration name or record format version)")]
+    #[error(
+        "Task record format mismatch: declaration {expected_name} cannot read the stored record of {actual_name} (different declaration name or record format version)"
+    )]
     SchemaMismatch {
         expected_name: &'static str,
         actual_name: String,

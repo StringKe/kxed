@@ -7,8 +7,8 @@ use proc_macro::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{
-    parse_macro_input, GenericArgument, ImplItem, Item, ItemImpl, LitStr, PathArguments,
-    ReturnType, Type,
+    GenericArgument, ImplItem, Item, ItemImpl, LitStr, PathArguments, ReturnType, Type,
+    parse_macro_input,
 };
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -38,7 +38,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                 "#[handles] must be applied to `impl Handles<Message> for Type { .. }`",
             )
             .to_compile_error()
-            .into()
+            .into();
         }
     };
     let parts = match inspect(&input) {

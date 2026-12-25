@@ -1,6 +1,6 @@
 //! OTA 清单、资产指纹清单、`packs/<pack-id>` 清单、吊销列表与底座更新投影模型。
 
-use crate::ota::crypto::{normalize_rel_path, verify_ed25519_signature, OtaError};
+use crate::ota::crypto::{OtaError, normalize_rel_path, verify_ed25519_signature};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

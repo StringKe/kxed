@@ -231,7 +231,7 @@ fn parse_set_columns(clause: &str) -> BTreeSet<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_mutation_sql, starts_with_keyword_ci, MutationKind};
+    use super::{MutationKind, parse_mutation_sql, starts_with_keyword_ci};
 
     #[test]
     fn multibyte_utf8_sql_does_not_panic() {

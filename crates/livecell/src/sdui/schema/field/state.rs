@@ -1,9 +1,9 @@
 //! 字段取值的水合与提交面转换。三条路径共用同一份 store 语义：渲染用 `bind`/`bind_bool`，校验用 `validate`，提交用 `dehydrated`。
 
 use super::Field;
-use crate::sdui::schema::prepared::PreparedField;
-use crate::sdui::schema::validation::{is_empty_value, Rule};
 use crate::sdui::schema::ClosureCtx;
+use crate::sdui::schema::prepared::PreparedField;
+use crate::sdui::schema::validation::{Rule, is_empty_value};
 use crate::sdui::value::{cell_text, is_truthy, text_state};
 use serde_json::Value;
 

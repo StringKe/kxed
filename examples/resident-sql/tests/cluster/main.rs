@@ -5,7 +5,7 @@
 mod node;
 mod overflow;
 
-use node::{until, Cluster, Node};
+use node::{Cluster, Node, until};
 
 const COUNTER: &str = "/counters/visits";
 

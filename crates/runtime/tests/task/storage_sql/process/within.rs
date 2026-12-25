@@ -1,12 +1,12 @@
 //! 调用方事务内接纳（`.within`）的进程在提交前后被 SIGKILL：提交前不留下 Task，提交后由另一个进程恰好执行一次。
 //! 子进程是同一个用例按 `KXED_TEST_TASK_CHILD_WITHIN` 重跑自己，接纳后写下标记文件等父进程杀掉；它不领取 default 队列，只接纳不执行。
 
-use super::super::service_support::{settings, until, EVENT_LIMIT};
-use super::super::support::{connect, DatabaseFixture};
+use super::super::service_support::{EVENT_LIMIT, settings, until};
+use super::super::support::{DatabaseFixture, connect};
 use super::worker::{HostState, ProcessTask, Worker};
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::{BeginWrite, SqlTaskStore, TaskStore};
-use kxed_runtime::task::{QueueSettings, TaskId, TaskService, TaskStatus, DEFAULT_TASK_QUEUE};
+use kxed_runtime::task::{DEFAULT_TASK_QUEUE, QueueSettings, TaskId, TaskService, TaskStatus};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;

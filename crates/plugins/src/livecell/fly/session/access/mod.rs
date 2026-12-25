@@ -6,8 +6,8 @@ use mesh::spoke_fallback_profile;
 use super::FlyAccounts;
 use kxed_core::auth::{ActionMeta, ActionSchema, SchemaFragment};
 use kxed_livecell::fly::{
-    account::SharedApiTokenService, authorize_bounded, panel::MENU_TENANT_LIMIT, AccountLinks,
-    AppLink, PanelAccess,
+    AccountLinks, AppLink, PanelAccess, account::SharedApiTokenService, authorize_bounded,
+    panel::MENU_TENANT_LIMIT,
 };
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 

@@ -30,10 +30,10 @@ pub use health::{
     HealthGate, HealthVerdict, PluginActivation, PluginHealth, PluginReadiness, PluginStatus,
 };
 pub use heartbeat::{
-    emit_app_heartbeat, emit_heartbeat, resolve_heartbeat_service, HeartbeatLoop, HeartbeatOutcome,
-    HEARTBEAT_LOG_TARGET,
+    HEARTBEAT_LOG_TARGET, HeartbeatLoop, HeartbeatOutcome, emit_app_heartbeat, emit_heartbeat,
+    resolve_heartbeat_service,
 };
-pub use lifecycle::{PluginManager, PLUGIN_SHUTDOWN_DEADLINE};
+pub use lifecycle::{PLUGIN_SHUTDOWN_DEADLINE, PluginManager};
 pub(crate) use probe::RegisteredPlugins;
 pub use probe::{ProcessLocalProbe, Published};
 pub use state::AppState;

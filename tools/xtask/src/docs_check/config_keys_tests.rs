@@ -1,4 +1,4 @@
-use super::config_keys::{check, documented, is_reference, namespaces_in, Keys};
+use super::config_keys::{Keys, check, documented, is_reference, namespaces_in};
 
 const REFERENCE: &str = "# 配置参考\n\n| Config key | Environment key | 默认值 |\n|---|---|---|\n| `audit.actor_id_type` | `KXED__AUDIT__ACTOR_ID_TYPE` | `bigint` |\n| `server.tcp.listeners.<name>.bind` | 无 | 缺省取 `server.tcp.bind` |\n| `static_files.mounts[].dir` | 无 | 必填 |\n| `auth.stateful.*` | 无 | 见认证合同 |\n| `redis.reconnect_min_delay` | 无 | `100ms` |\n| `cache.backend`、`fabric.psk`、`object_store.region_hint` | 无 | 无 |\n\n| 拓扑 | 必须给出的键 |\n|---|---|\n| `cache.not_a_definition` | 教程表格 |\n";
 
@@ -56,7 +56,9 @@ fn file_names_api_names_and_other_roots_are_not_checked() {
 
 #[test]
 fn a_key_missing_from_every_table_fails_with_its_line() {
-    let found = failures("审计列\n\n类型由 `audit.actor_id_kind` 配置，`server.tcp.listeners.main.port` 同样不存在。\n");
+    let found = failures(
+        "审计列\n\n类型由 `audit.actor_id_kind` 配置，`server.tcp.listeners.main.port` 同样不存在。\n",
+    );
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(
         found[0]

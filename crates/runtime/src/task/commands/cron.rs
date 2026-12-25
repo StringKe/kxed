@@ -1,11 +1,11 @@
 use super::command_service as service;
 use crate::task::{
-    CronReadError, CronScheduleId, CronSchedulePage, CronScheduleRow, TaskPlugin, TaskRegistration,
-    TaskService, MAX_CRON_SCHEDULE_PAGE,
+    CronReadError, CronScheduleId, CronSchedulePage, CronScheduleRow, MAX_CRON_SCHEDULE_PAGE,
+    TaskPlugin, TaskRegistration, TaskService,
 };
 use kxed_core::command::{
-    assert_page_limits, empty_page, usage_error, Cell, Command, Output, Record, Table,
-    MAX_PAGE_LIMIT,
+    Cell, Command, MAX_PAGE_LIMIT, Output, Record, Table, assert_page_limits, empty_page,
+    usage_error,
 };
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::future::Future;
@@ -220,7 +220,9 @@ async fn read_bounded<T>(
         Ok(read) => read,
         Err(_) => Err(AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
-            format!("reading Cron schedules from Task storage did not finish within {deadline:?} (tasks.storage.startup_timeout); `cron run <schedule id>` reads one schedule and `cron list --task <name>` reads one declaration"),
+            format!(
+                "reading Cron schedules from Task storage did not finish within {deadline:?} (tasks.storage.startup_timeout); `cron run <schedule id>` reads one schedule and `cron list --task <name>` reads one declaration"
+            ),
         )),
     }
 }

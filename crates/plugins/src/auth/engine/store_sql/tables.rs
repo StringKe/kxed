@@ -1,4 +1,4 @@
-use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
+use crate::sql_identifier::{MAX_SQL_IDENTIFIER_LEN, is_valid_sql_identifier};
 use std::collections::HashSet;
 
 pub const AUTH_ENTITIES_TABLE: &str = "kxed_auth_entities";
@@ -15,11 +15,11 @@ pub const AUTH_TEMPLATE_LINKS_TABLE: &str = "kxed_auth_template_links";
 pub enum AuthzTablesError {
     #[error("authz table prefix must not be empty")]
     EmptyPrefix,
-    #[error("invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)")]
-    InvalidIdentifier { field: &'static str, value: String },
     #[error(
-        "duplicate authz table name: {name:?} (entities, edges and policies must be distinct)"
+        "invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)"
     )]
+    InvalidIdentifier { field: &'static str, value: String },
+    #[error("duplicate authz table name: {name:?} (entities, edges and policies must be distinct)")]
     DuplicateTableName { name: String },
 }
 

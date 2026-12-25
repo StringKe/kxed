@@ -1,9 +1,9 @@
-use super::{group_dns01_challenges, Dns01Client, Dns01Config, DnsProvider};
+use super::{Dns01Client, Dns01Config, DnsProvider, group_dns01_challenges};
 use crate::server::RuntimeConfig;
+use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::ConfigLoader;
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -80,7 +80,9 @@ async fn r53_list_zones(
     }
     (
         StatusCode::OK,
-        format!("<ListHostedZonesByNameResponse><HostedZones>{items}</HostedZones></ListHostedZonesByNameResponse>"),
+        format!(
+            "<ListHostedZonesByNameResponse><HostedZones>{items}</HostedZones></ListHostedZonesByNameResponse>"
+        ),
     )
 }
 
@@ -129,7 +131,9 @@ async fn r53_list_rrsets(
     }
     (
         StatusCode::OK,
-        format!("<ListResourceRecordSetsResponse><ResourceRecordSets>{sets}</ResourceRecordSets></ListResourceRecordSetsResponse>"),
+        format!(
+            "<ListResourceRecordSetsResponse><ResourceRecordSets>{sets}</ResourceRecordSets></ListResourceRecordSetsResponse>"
+        ),
     )
 }
 
@@ -295,9 +299,11 @@ async fn route53_aggregates_apex_and_wildcard_txt_polls_insync_and_cleans_precis
     client.cleanup(&record).await.expect("cleanup");
     let remaining = txt_set(&state, "_acme-challenge.example.com").unwrap();
     assert!(remaining.iter().any(|v| v.contains("existing-unrelated")));
-    assert!(!remaining
-        .iter()
-        .any(|v| v.contains("val-apex") || v.contains("val-wild")));
+    assert!(
+        !remaining
+            .iter()
+            .any(|v| v.contains("val-apex") || v.contains("val-wild"))
+    );
     assert!(txt_set(&state, "_owner-txt._acme-challenge.example.com").is_none());
 }
 

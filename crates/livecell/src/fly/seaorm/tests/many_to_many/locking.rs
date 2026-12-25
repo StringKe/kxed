@@ -1,8 +1,8 @@
 use super::super::lock_waits::LockWaiters;
 use super::*;
 use sea_orm::{
-    sea_query::{LockBehavior, LockType},
     ConnectOptions, DatabaseBackend, QuerySelect, TransactionTrait,
+    sea_query::{LockBehavior, LockType},
 };
 use std::time::Duration;
 

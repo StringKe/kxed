@@ -1,8 +1,8 @@
 use super::CHALLENGE_TTL;
-use crate::identity::compat::{is_constant_time_str_eq, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, is_constant_time_str_eq};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{ChallengeTokenPayload, User};
-use crate::identity::service::{IdentityService, CHALLENGE_TOKEN_PURPOSE};
+use crate::identity::service::{CHALLENGE_TOKEN_PURPOSE, IdentityService};
 use crate::identity::types::{IssueSessionOptions, IssuedSession};
 
 impl IdentityService {

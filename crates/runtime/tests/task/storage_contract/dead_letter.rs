@@ -1,5 +1,5 @@
-use super::{admission, claim, declaration, Store};
-use crate::service_support::{until_async, UNTESTED_LEASE};
+use super::{Store, admission, claim, declaration};
+use crate::service_support::{UNTESTED_LEASE, until_async};
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{
     DeadLetterScan, Inspection, StoredTaskType, TaskAdmission, TaskClaim,
@@ -85,11 +85,13 @@ pub async fn dead_letters_page_by_death_time_and_filter_by_name(store: Store, ot
         filtered.iter().map(|letter| letter.id).collect::<Vec<_>>(),
         [ids[0], ids[2]]
     );
-    assert!(other
-        .list_dead(scan(Some("store_contract_unknown"), 64))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        other
+            .list_dead(scan(Some("store_contract_unknown"), 64))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(other.list_dead(scan(None, 0)).await.is_err());
 }
 
@@ -142,10 +144,12 @@ pub async fn requeue_replaces_the_dead_letter_atomically_and_inherits_its_key(
             .collect::<Vec<_>>(),
         [winner]
     );
-    assert!(!store
-        .requeue_dead(winner, replacement(first))
-        .await
-        .unwrap());
+    assert!(
+        !store
+            .requeue_dead(winner, replacement(first))
+            .await
+            .unwrap()
+    );
 }
 
 /// 清理使死信立即过期并移出列表，查询返回 `Expired`，随后由终态回收删除；保留期到期的死信同样移出列表。

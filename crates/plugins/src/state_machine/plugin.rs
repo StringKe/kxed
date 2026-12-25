@@ -1,15 +1,16 @@
+use crate::state_machine::StateMachineTables;
 use crate::state_machine::config::StateMachineConfig;
 use crate::state_machine::events::{StateMachineEventEmitter, StateMachineEventListener};
 use crate::state_machine::runtime::StateMachineHandle;
-use crate::state_machine::select::{choose, install_configured, Choice};
+use crate::state_machine::select::{Choice, choose, install_configured};
 use crate::state_machine::store::StateMachineStore;
-use crate::state_machine::StateMachineTables;
 use kxed_core::database::TableNameError;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
+use std::sync::Arc;
 #[cfg(all(
     any(
         feature = "state-machine-sql",
@@ -18,7 +19,6 @@ use kxed_core::{ProcessLocalSurface, ProcessLocalUse};
     feature = "seaorm-migration"
 ))]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
 const PROCESS_LOCAL_MEMORY: &str = "state_machine.backend = \"memory\" stores instances in process memory and loses transitions across restarts or peers; use state_machine.backend = \"database\" with SeaOrmPlugin or \"redis\" with RedisPlugin (facade feature state-machine-redis or cluster-backends), or set fabric.allow_process_local = [\"state_machine\"]";
 #[cfg(any(

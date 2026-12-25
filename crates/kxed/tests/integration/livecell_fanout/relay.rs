@@ -4,11 +4,11 @@
 
 use super::plugin;
 use super::support::{
-    app_node, boot_peer, config_with, connect_ws, http, metric_value, mount_page, next_push,
-    start_app, wait_convergence, Mounted, ScriptedPeer,
+    Mounted, ScriptedPeer, app_node, boot_peer, config_with, connect_ws, http, metric_value,
+    mount_page, next_push, start_app, wait_convergence,
 };
 use kxed::app::AppCtxAccess as _;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::time::Duration;
 

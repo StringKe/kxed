@@ -8,8 +8,8 @@ use kxed_core::{ConfigSection, GuardName, Identity};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, SystemTime};
 
 const VERDICT_VALID: u8 = 0;

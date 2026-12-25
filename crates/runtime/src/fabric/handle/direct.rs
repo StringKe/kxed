@@ -1,13 +1,13 @@
 use super::{
-    local_hello, retire_session, session_departure_hook, start_session, FabricHandle, Inner,
+    FabricHandle, Inner, local_hello, retire_session, session_departure_hook, start_session,
 };
 use crate::fabric::auth::HandshakeRole;
-use crate::fabric::session::{exchange_hello, PeerSession};
+use crate::fabric::session::{PeerSession, exchange_hello};
 use crate::fabric::types::{AskHandlerError, Envelope, MailboxHandler, NodeId};
 use bytes::Bytes;
 use std::future::Future;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 

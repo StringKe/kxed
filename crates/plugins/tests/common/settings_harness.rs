@@ -1,6 +1,6 @@
-use super::{declared, SUITE};
+use super::{SUITE, declared};
 use kxed_core::command::CommandProcess;
-use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_plugins::seaorm::sea_orm::sea_query::{Alias, DynIden, IntoIden};
 use kxed_plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};

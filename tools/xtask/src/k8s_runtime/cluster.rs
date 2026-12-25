@@ -1,6 +1,6 @@
 use crate::kustomize::prepare;
 use crate::support;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::Command;
 
 pub const IMAGE: &str = "kxed-full-backend:local";

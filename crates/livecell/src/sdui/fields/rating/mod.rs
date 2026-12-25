@@ -2,11 +2,11 @@
 //! `allow_clear` 额外渲染取值为 "0" 的清零项，因为原生 radio 无法靠再次点击取消选中。
 
 use crate::sdui::schema::{
+    Closure, ClosureCtx, Color, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, Color, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, Style};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, Style, view};
 
 #[cfg(test)]
 mod tests;

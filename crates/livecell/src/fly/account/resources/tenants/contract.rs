@@ -1,5 +1,5 @@
 use super::super::{admin_log, denied, page_with_cursor};
-use super::{presentation, TenantsResource, SOURCE};
+use super::{SOURCE, TenantsResource, presentation};
 use crate::fly::account::{AccountError, AccountTenant, TenantListSort, TenantSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
@@ -7,8 +7,8 @@ use crate::fly::{
     ResourceRoutes,
 };
 use crate::sdui::{
-    cell_text, Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery,
-    TableSort, TableState, Viewer,
+    Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery, TableSort,
+    TableState, Viewer, cell_text,
 };
 use serde_json::Value;
 

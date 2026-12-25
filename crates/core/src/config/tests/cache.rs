@@ -1,6 +1,6 @@
 use super::super::{ConfigError, ConfigLoader, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 
@@ -45,8 +45,10 @@ fn concurrent_section_reads_share_one_validated_instance() {
         .collect::<Vec<_>>();
 
     assert!(sections.iter().all(|section| section.value == 17));
-    assert!(sections
-        .iter()
-        .all(|section| Arc::ptr_eq(section, &sections[0])));
+    assert!(
+        sections
+            .iter()
+            .all(|section| Arc::ptr_eq(section, &sections[0]))
+    );
     assert_eq!(VALIDATIONS.load(Ordering::Acquire), 1);
 }

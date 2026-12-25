@@ -1,10 +1,10 @@
 //! 一张 Panel 页面上的角标状态：哪些条目要取数、各自订阅的 topic 与最近一次的计数。取数在 mount、合并窗口结束与定时流里完成，render 只把计数挂到导航副本上。
 //! topic 信号不直接取数：同一页同一 topic 在窗口内的多条信号只在窗口结束时取一次，业务每秒多次 publish 不会被放大成每页每条一次查询。
 
-use super::count::{count_all, count_jobs};
 use super::PanelBadge;
-use crate::fly::panel::Shared;
+use super::count::{count_all, count_jobs};
 use crate::fly::ResourceRoutes;
+use crate::fly::panel::Shared;
 use crate::sdui::{
     Color, EventCtx, Language, Link, MessageArg, MountCtx, MountReason, NavigationBadge,
     Notification, ResolvedNavigation, StreamSpec, TopicMessage, Viewer,

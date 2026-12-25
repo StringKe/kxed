@@ -10,7 +10,7 @@ pub(super) use totp::{page as totp_page, submit as totp_submit};
 use super::actions::landing::resolve_sso_next;
 use super::actions::{attach_cookie, post_login_redirect, redirect_to};
 use super::words::Words;
-use super::{session, Failure};
+use super::{Failure, session};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::http::{HeaderMap, HeaderValue};

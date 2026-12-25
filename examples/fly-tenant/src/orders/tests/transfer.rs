@@ -1,6 +1,6 @@
 //! 导出与导入是 host 挂的 HTTP 路由，不在页面回调里：它们读写订单时槽位里的 procedure 仍按请求者的身份调用，列表页的汇总行也来自同一个 `orders.list`。
 
-use super::{order, runtime, Shop, PASSWORD};
+use super::{PASSWORD, Shop, order, runtime};
 use kxed::testing::TestClient;
 
 /// Panel 只认 session：走登录页的表单，带同源 `Origin` 过 CSRF 检查。

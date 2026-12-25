@@ -1,6 +1,6 @@
 use super::cluster::Kind;
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -15,7 +15,9 @@ pub fn wait_configured(kind: &Kind) -> Result<()> {
     loop {
         match check(kind) {
             Ok(()) => {
-                println!("PASS: Traefik enabled {CLIENT_LIMIT} on every kxed router and {UPSTREAM} on the kxed-http service");
+                println!(
+                    "PASS: Traefik enabled {CLIENT_LIMIT} on every kxed router and {UPSTREAM} on the kxed-http service"
+                );
                 return Ok(());
             }
             Err(error) if Instant::now() >= deadline => {

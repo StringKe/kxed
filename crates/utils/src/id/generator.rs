@@ -1,11 +1,11 @@
-use super::snowflake::{
-    SnowflakeId, DEFAULT_EPOCH_MS, MAX_NODE_ID, MAX_SEQUENCE, MAX_TIMESTAMP_OFFSET_MS,
-    SEQUENCE_BITS,
-};
 use super::IdError;
+use super::snowflake::{
+    DEFAULT_EPOCH_MS, MAX_NODE_ID, MAX_SEQUENCE, MAX_TIMESTAMP_OFFSET_MS, SEQUENCE_BITS,
+    SnowflakeId,
+};
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 默认允许自动平滑吸收的最大时钟回拨阈值（毫秒）。

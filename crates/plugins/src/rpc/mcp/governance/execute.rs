@@ -1,7 +1,7 @@
 //! `execute_tools` 实现：支持单条与批量调用、`dry_run` 演练拦截、幂等键与乐观锁版本透传。
 
 use super::{
-    format_app_error, invalid_arguments, GovernanceOutcome, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+    EXECUTE_TOOLS_NAME, GovernanceOutcome, SEARCH_TOOLS_NAME, format_app_error, invalid_arguments,
 };
 
 const MCP_BATCH_DOMAIN: &[u8] = b"kxed.mcp.batch.v1\0";
@@ -11,11 +11,11 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kxed_core::IdempotencyKeyHeader;
 use kxed_runtime::procedure::{
-    find, CallMeta, CallRequest, Capabilities, ProcedureDescriptor, ProcedureKind, ProcedureRisk,
-    Session, WireOutput, CONFIRMATION_HEADER, TRANSPORT_UNSUPPORTED,
+    CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, ProcedureDescriptor, ProcedureKind,
+    ProcedureRisk, Session, TRANSPORT_UNSUPPORTED, WireOutput, find,
 };
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -206,7 +206,7 @@ async fn run_single_call(
         Some(raw) => match IdempotencyKeyHeader::check_client_key(raw) {
             Ok(valid) => Some(Arc::<str>::from(valid)),
             Err(error) => {
-                return SingleOutcome::Err(format_app_error(&error, call.expected_version))
+                return SingleOutcome::Err(format_app_error(&error, call.expected_version));
             }
         },
         None => header_idempotency,

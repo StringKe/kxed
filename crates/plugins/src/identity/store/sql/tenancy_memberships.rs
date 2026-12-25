@@ -1,9 +1,9 @@
 //! `SqlIdentityStore` 租户成员关系表（`<p>_memberships`）显式列投影操作。
 
+use super::SqlIdentityStore;
 use super::codec::{opt_ts_val, row_count, ts_val};
 use super::codec_extra::decode_membership;
 use super::error::{is_unique_violation, map_db_err, map_unavailable};
-use super::SqlIdentityStore;
 use crate::identity::error::IdentityError;
 use crate::identity::model::{MembershipRecord, MembershipStatus};
 use crate::identity::store::PageResult;

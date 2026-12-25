@@ -3,7 +3,7 @@ mod runner;
 mod subscriber;
 
 use crate::event::metrics::EventMetrics;
-use crate::event::{current_event_propagation, Bytes, EventOn, EventPropagation, OnDelivery};
+use crate::event::{Bytes, EventOn, EventPropagation, OnDelivery, current_event_propagation};
 use kxed_core::{AppCtx, ExecutionOrigin, TraceContext};
 use parking_lot::Mutex;
 pub(crate) use report::report_failure;
@@ -11,10 +11,10 @@ pub(crate) use runner::SubscriberRunner;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 use std::sync::Arc;
-use subscriber::{reserve_bytes, EventByteLease, EventSendResult, Publisher};
-pub(crate) use subscriber::{EventDelivery, EventSubscriber};
 #[cfg(test)]
 use subscriber::{EVENT_QUEUE_CAPACITY, EVENT_SUBSCRIBER_BYTE_CAPACITY};
+use subscriber::{EventByteLease, EventSendResult, Publisher, reserve_bytes};
+pub(crate) use subscriber::{EventDelivery, EventSubscriber};
 #[cfg(test)]
 use tokio::sync::mpsc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};

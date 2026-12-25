@@ -1,5 +1,5 @@
 use super::{future_once, schedule_idempotently, wait_occurrences};
-use crate::service_support::{settled, Host, ProbeState, EVENT_LIMIT};
+use crate::service_support::{EVENT_LIMIT, Host, ProbeState, settled};
 use crate::support::DatabaseFixture;
 use kxed_core::AppCtxAccess as _;
 use kxed_runtime::task::storage::{CronOccurrenceQuery, CronStore, TaskStore};
@@ -83,13 +83,15 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
             .len(),
         1
     );
-    assert!(fixture
-        .store
-        .get(occurrences[0].task_id())
-        .await
-        .unwrap()
-        .unwrap()
-        .status
-        .is_terminal());
+    assert!(
+        fixture
+            .store
+            .get(occurrences[0].task_id())
+            .await
+            .unwrap()
+            .unwrap()
+            .status
+            .is_terminal()
+    );
     host.service.shutdown().await.unwrap();
 }

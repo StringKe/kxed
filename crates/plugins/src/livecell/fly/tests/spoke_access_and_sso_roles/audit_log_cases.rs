@@ -1,9 +1,9 @@
 use super::test_spoke_sso;
 use crate::livecell::fly::tests::sso::b64_key;
 use crate::livecell::{FlyAccountPlugin, Tenancy};
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_livecell::fly::ops::AuditLogSource;
 use std::sync::Arc;
 
@@ -48,11 +48,11 @@ async fn stateless_spoke_without_seaorm_boots_with_zero_process_local_surfaces()
 #[tokio::test]
 async fn stateless_spoke_with_seaorm_auto_installs_audit_log_source_and_serves_ops_list() {
     use crate::livecell::procedures::ops::audit_log;
+    use crate::seaorm::SeaOrmPlugin;
     use crate::seaorm::audit::history::AuditLogStore;
-    use crate::seaorm::audit::{self, within_actor, Actor};
+    use crate::seaorm::audit::{self, Actor, within_actor};
     use crate::seaorm::sea_orm::DatabaseConnection;
     use crate::seaorm::sea_orm_migration::SchemaManager;
-    use crate::seaorm::SeaOrmPlugin;
     use kxed_core::auth::{
         Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, FilterPlan, FilterRequest,
     };

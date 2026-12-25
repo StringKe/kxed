@@ -6,8 +6,8 @@ use kxed_core::plugin::{
 };
 use kxed_core::push_spi::{InstalledUserPush, UserNotice};
 use kxed_core::{
-    call_failure_error_of, AppCtx, AppErr, CallFailure, CloseReason, FailureClass,
-    SharedConnectionControl, StatusCode, Uid,
+    AppCtx, AppErr, CallFailure, CloseReason, FailureClass, SharedConnectionControl, StatusCode,
+    Uid, call_failure_error_of,
 };
 use std::sync::Arc;
 use std::time::Duration;

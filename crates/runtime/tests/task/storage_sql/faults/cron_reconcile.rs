@@ -1,5 +1,5 @@
-use super::{untimed_host, FaultStore};
-use crate::service_support::{until_async, Host, Probe};
+use super::{FaultStore, untimed_host};
+use crate::service_support::{Host, Probe, until_async};
 use crate::support::DatabaseFixture;
 use kxed_runtime::task::storage::TaskStoreError;
 use kxed_runtime::task::{CronControlError, CronSchedule, CronScheduleId};

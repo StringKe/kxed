@@ -3,8 +3,8 @@
 use kxed::net::codec::LengthDelimitedCodec;
 use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 async fn handler_panics(addr: std::net::SocketAddr) -> u64 {

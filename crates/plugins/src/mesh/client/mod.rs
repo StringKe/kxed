@@ -2,7 +2,7 @@ mod peer;
 #[cfg(test)]
 mod tests;
 
-pub use peer::{MeshPeerClient, DEFAULT_BROADCAST_CONCURRENCY};
+pub use peer::{DEFAULT_BROADCAST_CONCURRENCY, MeshPeerClient};
 
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::types::{MeshInstanceInfo, MeshPeerInfo};

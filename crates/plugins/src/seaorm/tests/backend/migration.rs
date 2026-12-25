@@ -1,13 +1,13 @@
 //! 多个连接池在真实 PostgreSQL、MySQL 或 TiDB 上同时迁移，每个迁移只执行一次，MySQL 系的锁随后释放。
 
 use super::{scalar, server, unique_table};
-use crate::seaorm::{migrate_serialized, MigrationLock};
+use crate::seaorm::{MigrationLock, migrate_serialized};
 use sea_orm::{ConnectionTrait, Database, DbBackend, DbErr, Statement};
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::prelude::{Alias, DynIden, IntoIden};
 use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 static APPLIED: AtomicU32 = AtomicU32::new(0);
 /// 迁移记录表与业务表都取本进程唯一的名字，共享测试库里的其他用例不受影响。

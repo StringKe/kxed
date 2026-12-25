@@ -1,9 +1,9 @@
 use super::graph::blocked::BlockedChildren;
 use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
-use crate::task::storage::{lease_ms, ClaimedTasks, RESUME_BUDGET};
+use crate::task::storage::{ClaimedTasks, RESUME_BUDGET, lease_ms};
 use candidate::{task_key, window_task};
-use sea_orm::sea_query::Cond;
 use sea_orm::DatabaseTransaction;
+use sea_orm::sea_query::Cond;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ mod window;
 
 pub(in crate::task::storage::sql) use candidate::{decode_all, decode_rows};
 pub(in crate::task::storage::sql) use quarantine::Quarantine;
-pub(in crate::task::storage::sql) use window::{window_keys, WindowKey, WINDOW};
+pub(in crate::task::storage::sql) use window::{WINDOW, WindowKey, window_keys};
 
 /// 图行锁仅在其他领取者或写图行的 emit、seal、阶段推进短事务内持有；被跳过的图在本次调用内短退避重领，仍被锁住时以 `ClaimedTasks::contended` 交由 dispatcher 按存储退避重领。
 const CONTENDED_RETRIES: u32 = 3;

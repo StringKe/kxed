@@ -16,7 +16,9 @@ fn constants_defined_in_another_file_are_resolved() {
     assert_eq!(produced, expected);
     assert_eq!(
         check(&produced),
-        ["error code `fly_tenant_gone_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/maintainers/NAMING.md section 6)"]
+        [
+            "error code `fly_tenant_gone_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/maintainers/NAMING.md section 6)"
+        ]
     );
 }
 

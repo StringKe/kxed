@@ -11,7 +11,7 @@ use kxed::plugins::livecell::sdui::{
     Tabs, Tag, TextEntry, Tooltip, UrlEntry, ViewState,
 };
 use kxed::plugins::livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 
 pub const PATH: &str = "/components/display";

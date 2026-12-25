@@ -69,11 +69,13 @@ fn quick_builders_support_popconfirm_toggle_quick_edit_and_visibility() {
     let ok_rec = json!({"status": "pending", "kind": "vip", "locked": false});
     let bad_rec = json!({"status": "pending", "kind": "vip", "locked": true});
     assert!(pred.is_visible_in(&ClosureCtx::empty().for_record(&ok_rec).with_record(&ok_rec)));
-    assert!(!pred.is_visible_in(
-        &ClosureCtx::empty()
-            .for_record(&bad_rec)
-            .with_record(&bad_rec)
-    ));
+    assert!(
+        !pred.is_visible_in(
+            &ClosureCtx::empty()
+                .for_record(&bad_rec)
+                .with_record(&bad_rec)
+        )
+    );
 }
 
 #[tokio::test]

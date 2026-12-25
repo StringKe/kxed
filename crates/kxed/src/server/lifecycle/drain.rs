@@ -1,6 +1,6 @@
 use super::super::types::{Runtime, RuntimeTask, ShutdownTaskSet, TrackedChildTask};
-use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use std::future::Future;
 use std::time::Instant;
 use tokio::task::JoinHandle;

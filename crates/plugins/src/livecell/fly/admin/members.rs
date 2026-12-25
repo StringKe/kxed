@@ -1,7 +1,7 @@
 use super::FlyAdmin;
 use kxed_core::AppErr;
 use kxed_livecell::fly::account::{
-    AccountLifecycleEvent, AccountTenant, MemberRecord, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
+    AccountLifecycleEvent, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME, MemberRecord,
 };
 
 impl FlyAdmin<'_> {

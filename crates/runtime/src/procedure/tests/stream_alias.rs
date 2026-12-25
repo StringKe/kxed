@@ -1,10 +1,10 @@
 //! 设计稿 3.6：返回类型按 `ProcedureReturn` 判定，类型别名与 `impl Stream` 包进 `Streamed` 的写法照常是流。
 
 use super::{as_user, state};
-use crate::procedure::{find, query, Caller, Streamed, WireOutput};
+use crate::procedure::{Caller, Streamed, WireOutput, find, query};
 use futures_util::stream::{self, Stream, StreamExt};
 use kxed_core::{AppCtx, AppErr};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 struct Tick {

@@ -1,17 +1,17 @@
+use super::PageView;
 use super::abilities::render_abilities_block;
 use super::list::token_list;
 use super::select::render_expiry_select;
-use super::PageView;
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::status::{self, RenderedFragment};
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{
-    expiry_choices, render_mcp_guide, AccountPage, AccountProfile, ApiTokenError, ApiTokenService,
-    ApiTokenSummary, IssuedApiToken, MAX_API_TOKEN_NAME_CHARS,
+    AccountPage, AccountProfile, ApiTokenError, ApiTokenService, ApiTokenSummary, IssuedApiToken,
+    MAX_API_TOKEN_NAME_CHARS, expiry_choices, render_mcp_guide,
 };
 use kxed_livecell::sdui::{Alert, Code};
 use kxed_livecell::{MessageArg, Viewer};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 pub(super) fn tokens_url(accounts: &FlyAccounts, return_to: Option<&str>) -> String {
     let base = accounts.path("tokens");
@@ -217,14 +217,14 @@ fn issue_form(
 #[cfg(test)]
 mod tests {
     use super::{issue_form, reveal_block};
+    use crate::livecell::fly::FlyAccounts;
     use crate::livecell::fly::http::tokens::{FormDraft, PageView};
     use crate::livecell::fly::http::words::Words;
-    use crate::livecell::fly::FlyAccounts;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::{
         AbilityOption, AccountError, AccountProfile, AccountService, AccountTenant,
         ApiTokenSummary, IssuedApiToken,
     };
-    use kxed_livecell::Viewer;
     use std::collections::BTreeSet;
     use std::sync::Arc;
 

@@ -1,12 +1,12 @@
-use crate::state_machine::tests::core::{order_definition, OrderData, OrderEvent, OrderState};
+use crate::state_machine::tests::core::{OrderData, OrderEvent, OrderState, order_definition};
 use crate::state_machine::{
     FireOptions, MemoryStateMachineStore, StateMachineHandle, StateMachinePlugin,
 };
 use kxed_core::plugin::{LifecyclePhase, Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
-use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 
 #[tokio::test]
 async fn plugin_default_memory_lifecycle_and_shutdown() {

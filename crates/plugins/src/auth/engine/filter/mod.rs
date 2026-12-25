@@ -6,11 +6,11 @@ mod sea_query;
 mod translate;
 
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"), test))]
-pub use sea_query::{filter_plan_to_sea_query, SqlFilterPlan};
+pub use sea_query::{SqlFilterPlan, filter_plan_to_sea_query};
 
 use crate::auth::engine::schema::EntitySchemaProjection;
 use crate::auth::engine::store::{
-    build_cedar_context, build_cedar_entities, parse_action_uid, to_cedar_uid, StoredEntity,
+    StoredEntity, build_cedar_context, build_cedar_entities, parse_action_uid, to_cedar_uid,
 };
 use cedar_policy::{
     Decision, EntityTypeName, PartialEntities, PartialEntityUid, PartialRequest, PolicyId,

@@ -306,9 +306,11 @@ async fn an_idle_caller_runs_dispatch_locally_and_a_busy_one_routes_to_the_idle_
     let second = crate::mailbox::dispatch_route(&ctx).expect("second route");
     assert_eq!(second.target, peer.fabric.local_id());
     drop((first, second));
-    assert!(crate::mailbox::dispatch_route(&ctx)
-        .expect("third route")
-        .is_local());
+    assert!(
+        crate::mailbox::dispatch_route(&ctx)
+            .expect("third route")
+            .is_local()
+    );
 
     drop(ctx);
     caller.shutdown().await.expect("caller shutdown");

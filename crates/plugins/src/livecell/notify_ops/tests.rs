@@ -17,7 +17,7 @@ use kxed_core::push_spi::{
 use kxed_core::{AppCtx, AppErr, GuardName, StatusCode, Uid};
 use kxed_livecell::fly::sdui::{Language, Locale, TableQuery, TableSort, Viewer};
 use kxed_livecell::fly::{ActionTarget, ResourceContract, ResourceErrorKind};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct NoopPush;
@@ -173,14 +173,18 @@ async fn notify_ops_resources_list_filter_replay_purge_and_enforce_authz() {
     let top = rows[0].clone().into_value();
     assert_eq!(top["channel"], "sms");
     assert_eq!(top["dead_letters"], 2);
-    assert!(channels_res
-        .authorize_action(&alice, "replay_channel", Some(&"sms".to_owned()))
-        .await
-        .unwrap());
-    assert!(!channels_res
-        .authorize_action(&alice, "replay_channel", Some(&"push".to_owned()))
-        .await
-        .unwrap());
+    assert!(
+        channels_res
+            .authorize_action(&alice, "replay_channel", Some(&"sms".to_owned()))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !channels_res
+            .authorize_action(&alice, "replay_channel", Some(&"push".to_owned()))
+            .await
+            .unwrap()
+    );
 
     let sms_dead = dead_res
         .list(
@@ -218,11 +222,13 @@ async fn notify_ops_resources_list_filter_replay_purge_and_enforce_authz() {
         )
         .await
         .unwrap();
-    assert!(store
-        .dead_letters(Some("sms"), None, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .dead_letters(Some("sms"), None, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     let fcm_dead = dead_res
         .list(
@@ -241,11 +247,13 @@ async fn notify_ops_resources_list_filter_replay_purge_and_enforce_authz() {
         )
         .await
         .unwrap();
-    assert!(store
-        .dead_letters(Some("fcm"), None, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .dead_letters(Some("fcm"), None, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

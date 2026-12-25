@@ -4,7 +4,7 @@
 use super::derived::{field_errors, morphed, runtime_for};
 use super::pages::runtime_for as notes_runtime;
 use super::support::{Drafts, Notes};
-use crate::fly::resource::{ResourceError, ACTION_SAVE};
+use crate::fly::resource::{ACTION_SAVE, ResourceError};
 use crate::sdui::{Effect, ServerMessage, Viewer};
 use serde_json::json;
 

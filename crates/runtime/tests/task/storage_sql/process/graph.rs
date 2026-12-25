@@ -1,7 +1,7 @@
 use super::super::service_support::{settled, until};
 use super::super::support::DatabaseFixture;
 use super::graph_task::{Pause, ProcessFold, STAGE_PAUSE, WAIT_FOR_JOINER};
-use super::worker::{ProcessTask, Worker, HOLD};
+use super::worker::{HOLD, ProcessTask, Worker};
 use kxed_runtime::task::{TaskHandle, TaskOutcome, TaskService, TaskSettings};
 use std::collections::HashSet;
 use std::sync::Arc;

@@ -1,6 +1,6 @@
 use super::{
-    ForwardWireError, LcHeader, LcOp, LcRelay, LcRelayBody, LcRelayDelivery, LcRelayTarget,
-    LC_VERSION, LC_VIEWER_FIELD_BYTES,
+    ForwardWireError, LC_VERSION, LC_VIEWER_FIELD_BYTES, LcHeader, LcOp, LcRelay, LcRelayBody,
+    LcRelayDelivery, LcRelayTarget,
 };
 use kxed_livecell::Viewer;
 

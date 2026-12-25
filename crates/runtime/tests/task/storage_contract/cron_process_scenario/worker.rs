@@ -1,4 +1,4 @@
-use super::{settings, Backend, CronProcessTask};
+use super::{Backend, CronProcessTask, settings};
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::storage::TaskStore;
@@ -121,12 +121,14 @@ impl CronWorker {
 
     pub fn signal(&mut self, signal: &str) {
         assert!(self.child.try_wait().unwrap().is_none());
-        assert!(Command::new("kill")
-            .arg(signal)
-            .arg(self.child.id().to_string())
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("kill")
+                .arg(signal)
+                .arg(self.child.id().to_string())
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 
     pub fn log(&self) -> String {

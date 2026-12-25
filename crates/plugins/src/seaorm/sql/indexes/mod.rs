@@ -52,11 +52,7 @@ impl<'a> Index<'a> {
     }
 
     fn kind(&self) -> &'static str {
-        if self.unique {
-            "UNIQUE INDEX"
-        } else {
-            "INDEX"
-        }
+        if self.unique { "UNIQUE INDEX" } else { "INDEX" }
     }
 
     fn mysql_comment(&self) -> String {

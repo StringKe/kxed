@@ -2,9 +2,9 @@
 
 use super::service_support::{settings, settled};
 use super::support::DatabaseFixture;
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::ConfigLoader;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{
     NormalTask, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpec, TaskStatus,

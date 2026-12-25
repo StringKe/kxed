@@ -1,11 +1,11 @@
 use super::dispatch::update_event;
 use super::mount::MountTurn;
 use super::{
-    navigation_target, LivecellRuntime, MountError, MountedPage, PageState, RuntimeError,
-    DETACHED_PAGE,
+    DETACHED_PAGE, LivecellRuntime, MountError, MountedPage, PageState, RuntimeError,
+    navigation_target,
 };
 use crate::{
-    ClientKind, ClientMessage, Effect, RenderOperation, ServerMessage, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, Effect, PROTOCOL_VERSION, RenderOperation, ServerMessage, Viewer,
 };
 use std::time::Instant;
 use tokio::sync::OwnedMutexGuard;

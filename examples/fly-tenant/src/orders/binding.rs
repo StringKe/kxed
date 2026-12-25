@@ -5,8 +5,8 @@ use super::entity::{Column, Entity};
 use super::store::row_rule;
 use crate::i18n::MESSAGES;
 use kxed::plugins::livecell::sdui::Language;
-use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select};
 use kxed::plugins::seaorm::RouteBinding;
+use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, Select};
 use kxed::prelude::*;
 use std::future::Future;
 

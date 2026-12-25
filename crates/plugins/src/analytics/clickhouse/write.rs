@@ -1,6 +1,6 @@
-use super::client::{text_cell, Failure, Params, UNKNOWN_TABLE};
+use super::client::{Failure, Params, UNKNOWN_TABLE, text_cell};
 use super::columns::{self, KEY, VERSION};
-use super::{no_index, ClickHouseEngine};
+use super::{ClickHouseEngine, no_index};
 use crate::search::{IndexOperation, OperationOutcome, SearchError};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -97,7 +97,7 @@ impl ClickHouseEngine {
             Ok(_) => return Ok(outcomes),
             Err(Failure::Unreachable | Failure::Retryable) => return Err(SearchError::Unavailable),
             Err(Failure::Rejected(Some(UNKNOWN_TABLE), _)) => {
-                return Err(self.absent(index, no_index(index)))
+                return Err(self.absent(index, no_index(index)));
             }
             Err(Failure::Rejected(_, error)) => OperationOutcome::Failed(error.to_string()),
         };

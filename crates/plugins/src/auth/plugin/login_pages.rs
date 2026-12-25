@@ -1,6 +1,6 @@
 use crate::auth::AuthConfig;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::{is_path_rule, GuardName};
+use kxed_core::{GuardName, is_path_rule};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 

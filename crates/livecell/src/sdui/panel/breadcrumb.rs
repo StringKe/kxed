@@ -4,7 +4,7 @@
 use super::navigation::ResolvedNavigation;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::{
-    push_style, render_to_string, view, Lazy, OverlayPlacement, RenderSink, RenderSsr, Tooltip,
+    Lazy, OverlayPlacement, RenderSink, RenderSsr, Tooltip, push_style, render_to_string, view,
 };
 
 /// 层级之间的分隔符。它是纯装饰，`aria-hidden` 让读屏跳过，列表结构本身已经表达了层级。

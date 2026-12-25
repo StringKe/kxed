@@ -1,9 +1,9 @@
 //! 远端 `#[dispatch]` 的调用方：只接入 Fabric，不 hosting Resident、不执行 Task。它的 ask 期限远长于停机窗口，停机期间不会发出 CancelAsk，对接收侧与 cancel 帧丢失、调用方静默是同一局面。
 
-use super::{enter, Phase};
+use super::{Phase, enter};
 use bytes::Bytes;
-use kxed::app::{AppCtxAccess as _, Running};
 use kxed::AppErr;
+use kxed::app::{AppCtxAccess as _, Running};
 use kxed_runtime::fabric::{
     AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };

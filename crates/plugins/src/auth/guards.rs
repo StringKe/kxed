@@ -1,13 +1,13 @@
+use crate::auth::layer::StatelessCookieFallback;
 use crate::auth::layer::anonymous::Registered;
 use crate::auth::layer::path_policy::{PathAuthMode, PathPolicy};
-use crate::auth::layer::StatelessCookieFallback;
 use crate::auth::pat::{AlwaysValidSession, PersonalAccessTokens};
-use crate::auth::plugin::store_select::GuardStore;
 use crate::auth::plugin::LoginPage;
+use crate::auth::plugin::store_select::GuardStore;
 use crate::auth::stateful::SharedValidator;
 use crate::auth::{AuthConfig, AuthSessionValidator, AuthSessions, AuthStore, SharedAuthStore};
 use kxed_core::auth::{IdentityRevalidation, Initiator};
-use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
+use kxed_core::{GuardName, GuardNameError, PathPrefixTable, canonical_path};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 

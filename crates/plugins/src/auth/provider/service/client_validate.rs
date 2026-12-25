@@ -1,7 +1,7 @@
 use crate::auth::provider::config::validate_endpoint_uri;
 use crate::auth::provider::{
-    AccessTokenFormat, OAuthClientType, OAuthErrorCode, OAuthProviderError, StoredClient,
-    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    AccessTokenFormat, GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE,
+    GRANT_REFRESH_TOKEN, OAuthClientType, OAuthErrorCode, OAuthProviderError, StoredClient,
 };
 use serde::{Deserialize, Serialize};
 

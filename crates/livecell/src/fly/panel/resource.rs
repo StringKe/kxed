@@ -1,5 +1,5 @@
 use super::access::record_decision_timeout;
-use super::{routes, Entry, Panel, Shared, Visibility};
+use super::{Entry, Panel, Shared, Visibility, routes};
 use crate::fly::resource::transfer::{self, PanelGate, ResourceTransfer, TransferRoute};
 use crate::fly::resource::{ActionKind, PageSkeletons};
 use crate::fly::{
@@ -12,7 +12,7 @@ use crate::sdui::{
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::time::{timeout_at, Instant};
+use tokio::time::{Instant, timeout_at};
 
 #[derive(Clone, Copy)]
 enum PageKind {

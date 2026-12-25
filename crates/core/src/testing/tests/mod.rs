@@ -1,8 +1,8 @@
 use super::*;
 use crate::plugin::{LifecyclePhase, Plugin, PluginBuild, PluginHealth, PluginRun, PluginStop};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use serde_json::{Value, json};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -219,9 +219,9 @@ async fn harness_context(context: crate::RequestContext) -> String {
 
 #[tokio::test]
 async fn http_harness_applies_plugin_hooks_and_shared_request_context() {
+    use axum::Router;
     use axum::body::Body;
     use axum::routing::get;
-    use axum::Router;
     use tower::ServiceExt;
 
     let routes = || Router::new().route("/", get(harness_context));
@@ -299,11 +299,13 @@ async fn harness_injects_the_process_topology_a_plugin_needs_to_diagnose_n_great
         .boot()
         .await
         .unwrap();
-    assert!(!single
-        .require_state::<ObservedTopology>()
-        .unwrap()
-        .0
-        .is_clustered());
+    assert!(
+        !single
+            .require_state::<ObservedTopology>()
+            .unwrap()
+            .0
+            .is_clustered()
+    );
     single.shutdown().await.unwrap();
 
     let mut clustered = PluginHarness::new()
@@ -312,11 +314,13 @@ async fn harness_injects_the_process_topology_a_plugin_needs_to_diagnose_n_great
         .boot()
         .await
         .unwrap();
-    assert!(clustered
-        .require_state::<ObservedTopology>()
-        .unwrap()
-        .0
-        .is_clustered());
+    assert!(
+        clustered
+            .require_state::<ObservedTopology>()
+            .unwrap()
+            .0
+            .is_clustered()
+    );
     clustered.shutdown().await.unwrap();
 }
 

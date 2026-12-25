@@ -1,13 +1,13 @@
 use crate::livecell::LivecellPlugin;
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_TYPE, COOKIE, ETAG, IF_NONE_MATCH, SET_COOKIE, VARY,
 };
 use axum::http::{Request, StatusCode};
-use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, MountCtx, RenderCtx, RenderSsr};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 struct Doc {

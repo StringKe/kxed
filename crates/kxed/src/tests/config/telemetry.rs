@@ -15,10 +15,12 @@ fn rejection(overrides: &[(&str, serde_json::Value)]) -> String {
 fn telemetry_is_claimed_and_off_by_default() {
     let repository = ConfigLoader::testing().load().unwrap();
     let runtime = RuntimeConfig::from_repository(repository).unwrap();
-    assert!(!runtime
-        .repository()
-        .unclaimed_namespaces()
-        .contains(&"telemetry".to_owned()));
+    assert!(
+        !runtime
+            .repository()
+            .unclaimed_namespaces()
+            .contains(&"telemetry".to_owned())
+    );
     let settings = runtime
         .repository()
         .config::<crate::telemetry::TelemetryConfig>()

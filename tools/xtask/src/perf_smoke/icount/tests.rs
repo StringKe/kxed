@@ -1,5 +1,5 @@
 use super::cachegrind::Counts;
-use super::measure::{difference, Run};
+use super::measure::{Run, difference};
 use super::*;
 
 fn strings(values: &[&str]) -> Vec<String> {

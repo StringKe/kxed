@@ -4,7 +4,7 @@ mod credential;
 #[cfg(test)]
 mod tests;
 
-pub use credential::{idle_ticks, Credential, REVALIDATE_INTERVAL, UNAVAILABLE_GRACE_CHECKS};
+pub use credential::{Credential, REVALIDATE_INTERVAL, UNAVAILABLE_GRACE_CHECKS, idle_ticks};
 
 use crate::{AppCtx, AppErr, HttpDrainSignal, Identity, StatusCode};
 use futures_util::stream::{BoxStream, Stream, StreamExt};

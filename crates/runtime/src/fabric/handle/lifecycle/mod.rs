@@ -5,10 +5,11 @@ pub(super) mod tasks;
 pub(super) mod warnings;
 
 use super::{
-    accept_loop, gossip_ticks, mesh_loop, AcceptingCheck, DialBackoff, FabricHandle, FabricOwner,
-    InboundWarnings, Inner, LocalMsg, MembershipProjection, PeakLiveNodes, PlacementProbeHandler,
-    PlacementProbes,
+    AcceptingCheck, DialBackoff, FabricHandle, FabricOwner, InboundWarnings, Inner, LocalMsg,
+    MembershipProjection, PeakLiveNodes, PlacementProbeHandler, PlacementProbes, accept_loop,
+    gossip_ticks, mesh_loop,
 };
+use crate::fabric::TaskAdmissionGates;
 use crate::fabric::ask_table::{AckTable, AskTable};
 use crate::fabric::auth::FabricKeyring;
 use crate::fabric::budget::{Budgeted, LeaseBudget};
@@ -20,9 +21,8 @@ use crate::fabric::inbound::InboundTracker;
 use crate::fabric::membership::{MembershipBackend, MembershipTermination, StaticMembership};
 use crate::fabric::metrics::Metrics;
 use crate::fabric::session::PresenceTable;
-use crate::fabric::types::{MailboxHandler, ASK_SLOTS, HANDSHAKE_SLOTS, LOCAL_MAILBOX_BYTES};
+use crate::fabric::types::{ASK_SLOTS, HANDSHAKE_SLOTS, LOCAL_MAILBOX_BYTES, MailboxHandler};
 use crate::fabric::wire_shape::WireShapes;
-use crate::fabric::TaskAdmissionGates;
 use arc_swap::ArcSwap;
 use flume::bounded;
 use local::local_worker;
@@ -32,14 +32,14 @@ use std::collections::{HashMap, HashSet};
 #[cfg(test)]
 use std::future::Future;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tasks::{
     advertised_with_actual_port, busy_ratio_monitor, deadline_wheel, register_required_task,
 };
 use tokio::net::TcpListener;
-use tokio::sync::{watch, Mutex as TokioMutex, Notify, Semaphore};
+use tokio::sync::{Mutex as TokioMutex, Notify, Semaphore, watch};
 
 pub(in crate::fabric::handle) struct BootOptions {
     pub(in crate::fabric::handle) allow_network: bool,

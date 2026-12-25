@@ -1,5 +1,5 @@
-use crate::search::http::Auth;
 use crate::search::SearchError;
+use crate::search::http::Auth;
 use std::time::Duration;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);

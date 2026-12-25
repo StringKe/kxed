@@ -4,8 +4,8 @@ use crate::fabric::handle::{FabricHandle, Inner, MembershipProjection};
 use crate::fabric::metrics::WARN_INTERVAL;
 use kxed_utils::log_gate::WindowState;
 use parking_lot::Mutex;
-use std::sync::atomic::Ordering;
 use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 #[derive(Default)]

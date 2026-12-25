@@ -1,21 +1,22 @@
 use crate::auth::provider::crypto::now_unix_secs;
 use crate::auth::provider::{
-    oauth_provider_router, AccessTokenFormat, AuthenticatedSubject, DynamicRegistrationConfig,
-    LogoutOutcome, MemoryOAuthProviderStore, OAuthAuditEvent, OAuthAuditSink, OAuthProviderConfig,
+    AccessTokenFormat, AuthenticatedSubject, DynamicRegistrationConfig, GRANT_AUTHORIZATION_CODE,
+    GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN, LogoutOutcome,
+    MemoryOAuthProviderStore, OAuthAuditEvent, OAuthAuditSink, OAuthProviderConfig,
     OAuthProviderService, OAuthProviderStore, OAuthSubjectSource, ProtectedResourceConfig,
     SigningKey, SigningKeySet, StaticClientConfig, SubjectClaims, SubjectFuture,
-    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    oauth_provider_router,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, SET_COOKIE};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, Request, StatusCode};
-use axum::Router;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use http_body_util::BodyExt;
 use kxed_core::SecretString;
 use parking_lot::Mutex;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tower::ServiceExt;

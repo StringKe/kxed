@@ -4,8 +4,8 @@ mod visibility;
 pub use routes::{check_app_route_conflicts, rest_route_infos};
 use routes::{check_http_input_alignment, check_http_routes};
 pub(crate) use visibility::{
-    is_hidden_plugin_builtin, is_plugin_builtin, is_visible, plugin_builtins_active,
-    PluginBuiltinsGuard,
+    PluginBuiltinsGuard, is_hidden_plugin_builtin, is_plugin_builtin, is_visible,
+    plugin_builtins_active,
 };
 
 use super::{Caller, HttpMethod, ProcedureDescriptor, WireOutput};

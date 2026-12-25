@@ -3,13 +3,13 @@
 
 use super::http_listeners::planned_app_http_listeners;
 use super::sockets::listener_setting;
-use super::{public_enabled, TransportPlugin};
-use crate::app::cli::builtin::separate_ws;
+use super::{TransportPlugin, public_enabled};
+use crate::App;
 use crate::app::Listeners;
+use crate::app::cli::builtin::separate_ws;
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::{TcpService, UdpService};
 use crate::server::{ListenerBinds, RuntimeConfigParts};
-use crate::App;
 use std::net::SocketAddr;
 
 impl TransportPlugin {
@@ -175,10 +175,10 @@ impl ListenerPlan<'_> {
 #[cfg(test)]
 mod tests {
     use super::ListenerPlan;
+    use crate::AppErr;
     use crate::app::Listeners;
     use crate::protocol::{Tcp, TcpService, Udp, UdpService};
     use crate::server::ListenerBinds;
-    use crate::AppErr;
     use std::collections::BTreeMap;
     use std::net::SocketAddr;
     use std::panic::Location;
@@ -239,12 +239,16 @@ mod tests {
                 .contains("server.http.bind and server.management.bind both bind TCP 0.0.0.0:8080"),
             "{error}"
         );
-        assert!(plan("0.0.0.0:8080", Some("0.0.0.0:9090"))
-            .check_distinct()
-            .is_ok());
-        assert!(plan("127.0.0.1:0", Some("127.0.0.1:0"))
-            .check_distinct()
-            .is_ok());
+        assert!(
+            plan("0.0.0.0:8080", Some("0.0.0.0:9090"))
+                .check_distinct()
+                .is_ok()
+        );
+        assert!(
+            plan("127.0.0.1:0", Some("127.0.0.1:0"))
+                .check_distinct()
+                .is_ok()
+        );
     }
 
     #[test]

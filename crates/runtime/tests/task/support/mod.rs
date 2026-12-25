@@ -11,7 +11,7 @@ pub mod logs;
 pub mod metrics;
 pub mod outcomes;
 
-pub use outcomes::{BadOutputTask, FlakyTask, PanicTask, TimeoutTask, TIMEOUT_STARTS};
+pub use outcomes::{BadOutputTask, FlakyTask, PanicTask, TIMEOUT_STARTS, TimeoutTask};
 
 use kxed_core::AppCtxAccess as _;
 use kxed_runtime::task::{NormalTask, TaskCtx, TaskMode, TaskSpec, TaskStatus};

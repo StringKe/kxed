@@ -1,7 +1,7 @@
 use super::*;
 use crate::web_ssr::{
-    scan_ssr_bundle_blacklisted_imports, smoke_check_ssr_bundle, verify_ssr_bundle_file,
-    SmokeOptions, WebSsrError, WebSsrPlugin,
+    SmokeOptions, WebSsrError, WebSsrPlugin, scan_ssr_bundle_blacklisted_imports,
+    smoke_check_ssr_bundle, verify_ssr_bundle_file,
 };
 use axum::body::Body;
 use axum::http::StatusCode;

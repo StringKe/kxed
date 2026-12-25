@@ -1,6 +1,6 @@
 //! 流的取消、刷新与未确认窗口。`test.local.slow` 每 20ms 产出一个元素。
 
-use crate::support::{call, code, desktop, keychain, kinds, stream, until, Frames, Local};
+use crate::support::{Frames, Local, call, code, desktop, keychain, kinds, stream, until};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_tauri::{Desktop, DesktopOptions, WINDOW};
 use serde_json::Value;

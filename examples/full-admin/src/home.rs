@@ -4,10 +4,10 @@ use crate::admin::VARIANTS;
 use crate::brand;
 use crate::shop::{DEMO_PASSWORD, DEMO_USERNAME, TENANT_NAME};
 use kxed::plugins::livecell::sdui::{
-    stylesheet, Alert, AlertKind, Card, Code, Grid, Link, Schema, SchemaNode, SchemaRender,
-    Section, SimplePage, Surface,
+    Alert, AlertKind, Card, Code, Grid, Link, Schema, SchemaNode, SchemaRender, Section,
+    SimplePage, Surface, stylesheet,
 };
-use kxed::plugins::livecell::{style, LiveComponent, RenderCtx, RenderSsr};
+use kxed::plugins::livecell::{LiveComponent, RenderCtx, RenderSsr, style};
 
 pub const PATH: &str = "/";
 

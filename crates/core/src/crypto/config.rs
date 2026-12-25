@@ -1,11 +1,11 @@
 use super::key::{AppKey, AppKeyRing};
 use super::slug::{
-    format_cookie_name, format_prefixed_name, is_valid_app_slug, slugify_app_name,
-    MAX_APP_NAME_BYTES, MAX_APP_SLUG_BYTES,
+    MAX_APP_NAME_BYTES, MAX_APP_SLUG_BYTES, format_cookie_name, format_prefixed_name,
+    is_valid_app_slug, slugify_app_name,
 };
-use crate::{config_schema_error, ConfigError, ConfigSection, ExposeSecret, SecretString};
+use crate::{ConfigError, ConfigSection, ExposeSecret, SecretString, config_schema_error};
 use serde::{Deserialize, Deserializer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// `app` namespace：应用标识（`name`/`slug`）、主密钥、轮换前密钥与对外绝对地址。
 /// 集群内每个进程必须取同一组值，否则不同节点签发的 cookie 名称或 token 无法互通。

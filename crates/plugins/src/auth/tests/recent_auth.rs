@@ -1,10 +1,10 @@
 use crate::auth::{
-    AppCtxAuth, AuthPlugin, PasswordVerifier, RecentAuth, PASSWORD_CONFIRMATION_QUOTA,
+    AppCtxAuth, AuthPlugin, PASSWORD_CONFIRMATION_QUOTA, PasswordVerifier, RecentAuth,
 };
 use crate::security::RateLimiter;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
+use base64::engine::general_purpose::STANDARD;
+use kxed_core::crypto::{AppKey, MIN_APP_KEY_BYTES, Signer};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{
     AppCtx, AppErr, CallFailure, ConfigLoader, FailureClass, GuardName, Identity, SecretString,

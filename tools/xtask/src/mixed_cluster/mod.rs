@@ -12,12 +12,12 @@ use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::ledger::Tally;
 use crate::rooms_cluster::spawn::Cluster;
 use crate::rooms_cluster::window::{
-    rooms, score_all, settle, wait_converged, wait_stable, Books, Settled,
+    Books, Settled, rooms, score_all, settle, wait_converged, wait_stable,
 };
 use crate::rooms_cluster::{session_key, shutdown, signal};
 use crate::support::freeze::stop_outside_write_lock;
 use crate::support::{self, jwt::Signer};
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use load::{Load, Serving};
 use std::process::Command;
 use std::time::Instant;
@@ -254,7 +254,23 @@ impl Run<'_> {
         let (tasks, audit, push) = (load.tasks.counts(), load.audit.counts(), load.push.counts());
         println!(
             "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} unconfirmed={} slowest={}ms ledger once={} resent={} rejected_empty={} every_process={every}/process; push ok={} unavailable={} offline={} unconfirmed={} slowest={}ms; cron 6s={ticks}; rooms settled unknown={}",
-            tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.unconfirmed, audit.slowest_ms, ledger.delivered, ledger.resent, ledger.rejected, push.ok, push.unavailable, push.offline, push.unconfirmed, push.slowest_ms, std::mem::take(&mut self.unknown),
+            tasks.ok,
+            tasks.unavailable,
+            tasks.slowest_ms,
+            accepted.len(),
+            audit.ok,
+            audit.unavailable,
+            audit.unconfirmed,
+            audit.slowest_ms,
+            ledger.delivered,
+            ledger.resent,
+            ledger.rejected,
+            push.ok,
+            push.unavailable,
+            push.offline,
+            push.unconfirmed,
+            push.slowest_ms,
+            std::mem::take(&mut self.unknown),
         );
         Ok(ledger)
     }

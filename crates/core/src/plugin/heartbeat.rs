@@ -2,8 +2,8 @@
 //! 统一输出带 `service`（默认取 `app.slug`）、`heartbeat`、`status = "info"` 与消息 `"heartbeat"` 的日志。
 
 use super::{BackgroundDrain, PluginStopToken};
-use crate::crypto::AppConfig;
 use crate::AppCtx;
+use crate::crypto::AppConfig;
 use std::future::Future;
 use std::time::Duration;
 
@@ -132,8 +132,8 @@ impl HeartbeatLoop {
 #[cfg(test)]
 mod tests {
     use super::{
-        resolve_heartbeat_service, BackgroundDrain, HeartbeatLoop, HeartbeatOutcome,
-        HEARTBEAT_LOG_TARGET,
+        BackgroundDrain, HEARTBEAT_LOG_TARGET, HeartbeatLoop, HeartbeatOutcome,
+        resolve_heartbeat_service,
     };
     use crate::plugin::{AppState, PluginStopSignal};
     use crate::{AppCtx, ConfigLoader};

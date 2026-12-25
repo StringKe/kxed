@@ -1,4 +1,4 @@
-use super::args::{full_backend_env, run_args, SECRETS};
+use super::args::{SECRETS, full_backend_env, run_args};
 
 #[test]
 fn every_node_gets_a_fixed_address_and_the_others_as_seeds() {

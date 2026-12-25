@@ -1,12 +1,12 @@
+use super::TusError;
 use super::session::TusStorageState;
 use super::storage::{
-    delete_ignore_not_found, delete_or_ignore_not_found, load_tail, PendingCommit,
+    PendingCommit, delete_ignore_not_found, delete_or_ignore_not_found, load_tail,
 };
-use super::TusError;
 use crate::object_store::{ObjectPath, ObjectStoreClient};
 use bytes::{Bytes, BytesMut};
-use object_store::multipart::PartId;
 use object_store::PutResult;
+use object_store::multipart::PartId;
 
 pub(crate) struct MultipartStage<'a> {
     pub(crate) store: &'a ObjectStoreClient,

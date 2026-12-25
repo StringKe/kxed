@@ -19,7 +19,7 @@ pub use backlog::MAX_COUNTED_PENDING_ROWS;
 pub use dead_letter::{DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 pub use dead_prune::MAX_PURGE_IDS;
 pub use outbox::OutboxDelivery;
-pub use tables::{NotifyTables, DEAD_LETTER_TABLE, NOTIFICATIONS_TABLE, OUTBOX_TABLE};
+pub use tables::{DEAD_LETTER_TABLE, NOTIFICATIONS_TABLE, NotifyTables, OUTBOX_TABLE};
 
 use crate::notify::channel::ChannelRegistry;
 use crate::notify::inbox::Notifications;
@@ -28,9 +28,9 @@ use crate::notify::send_many::NotifyMany;
 use crate::notify::{Notification, NotifyError, Recipient};
 use crate::outbox::OutboxWakeup;
 use crate::seaorm::sea_orm::DatabaseConnection;
+use kxed_core::Uid;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
-use kxed_core::Uid;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 

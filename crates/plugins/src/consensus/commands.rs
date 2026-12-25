@@ -101,7 +101,7 @@ mod tests {
     use crate::consensus::plugin::{ConsensusCapability, ConsensusPlugin};
     use crate::consensus::state_machine::KvStateMachine;
     use crate::consensus::types::{ClusterStatus, NodeRole};
-    use kxed_core::command::{command_groups, command_registrations, Output};
+    use kxed_core::command::{Output, command_groups, command_registrations};
     use kxed_core::plugin::Plugin;
     use serde_json::json;
 
@@ -116,9 +116,11 @@ mod tests {
             .expect("consensus status command is registered");
         let readers = ConsensusPlugin::<KvStateMachine>::embedded_plugins();
         assert!(registration.is_visible_to(&readers));
-        assert!(readers
-            .iter()
-            .any(|id| *id == kxed_core::plugin::PluginId::of::<ConsensusCapability>()));
+        assert!(
+            readers
+                .iter()
+                .any(|id| *id == kxed_core::plugin::PluginId::of::<ConsensusCapability>())
+        );
     }
 
     #[test]

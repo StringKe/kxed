@@ -1,9 +1,9 @@
 //! 执行位置的展开：复用 `#[dispatch]`、`#[task]` 与 `#[handles]`，所以 `./app task`、死信与改名规则只有一套。
 //! 接收进程在 `invoke` 里做完入口检查与记录预检后发送，执行进程经 `admit_delegated` 重跑授权再进函数体。
 
+use super::Kind;
 use super::attrs::Position;
 use super::signature::Parts;
-use super::Kind;
 use crate::support::facade_path;
 use proc_macro2::{Span, TokenStream as Tokens};
 use quote::{quote, quote_spanned};

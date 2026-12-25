@@ -1,6 +1,6 @@
 //! TOTP 停用流程的页面 Schema：当前密码与验证码二选一。两个都空才算不通过，因此判定写在密码字段上，错误只出现一次。
 
-use super::{code_field, FIELD_CURRENT_PASSWORD, FIELD_TOTP_CODE};
+use super::{FIELD_CURRENT_PASSWORD, FIELD_TOTP_CODE, code_field};
 use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Rule, Schema, Validator};
 use crate::sdui::{Action, RenderSink, TextInput};

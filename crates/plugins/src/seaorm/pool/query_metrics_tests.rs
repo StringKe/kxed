@@ -1,5 +1,5 @@
-use super::health::{probe, POOL_CONNECTIONS, POOL_CONNECTION_LIMIT};
-use super::query_metrics::{kind, QUERY_DURATION};
+use super::health::{POOL_CONNECTION_LIMIT, POOL_CONNECTIONS, probe};
+use super::query_metrics::{QUERY_DURATION, kind};
 use crate::seaorm::{DatabaseConfig, SeaOrmPlugin};
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE};

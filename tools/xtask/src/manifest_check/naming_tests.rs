@@ -32,13 +32,34 @@ fn package_names_follow_their_directory() {
 fn misnamed_packages_binaries_and_features_fail() {
     let manifests = [
         manifest("Cargo.toml", "[workspace]\nmembers = []\n"),
-        manifest("crates/macros/tests/fixtures/renamed-event/Cargo.toml", "[package]\nname = \"renamed-event-consumer\"\n"),
-        manifest("examples/grpc/Cargo.toml", "[package]\nname = \"kxed-example-grpc\"\n\n[[bin]]\nname = \"kxed-grpc\"\npath = \"src/main.rs\"\n"),
-        manifest("benchmark/Cargo.toml", "[package]\nname = \"kxed-bench\"\n\n[[bin]]\nname = \"kxed-bench-compare\"\npath = \"src/bin/compare/main.rs\"\n\n[[bin]]\nname = \"kxed-fabric-node\"\npath = \"src/bin/fabric_node/main.rs\"\n"),
-        manifest("fuzz/Cargo.toml", "[package]\nname = \"kxed-fuzz\"\n\n[[bin]]\nname = \"task_payload\"\npath = \"fuzz_targets/task_payload.rs\"\n\n[[bin]]\nname = \"totp_input\"\npath = \"src/bin/totp_input/main.rs\"\n"),
-        manifest("crates/plugins/Cargo.toml", "[package]\nname = \"kxed-plugins\"\n\n[features]\nrust_decimal = []\ndecimal = []\nseaorm-postgres = []\n"),
-        manifest("crates/core/Cargo.toml", "[package]\nname = \"kxed-core\"\n\n[features]\nredis = []\nstorage-sql = []\n"),
-        manifest("crates/smoke/Cargo.toml", "[package]\nname = \"kxed-smoke\"\n\n[features]\ntask-postgres = [\"kxed/task-postgres\"]\n"),
+        manifest(
+            "crates/macros/tests/fixtures/renamed-event/Cargo.toml",
+            "[package]\nname = \"renamed-event-consumer\"\n",
+        ),
+        manifest(
+            "examples/grpc/Cargo.toml",
+            "[package]\nname = \"kxed-example-grpc\"\n\n[[bin]]\nname = \"kxed-grpc\"\npath = \"src/main.rs\"\n",
+        ),
+        manifest(
+            "benchmark/Cargo.toml",
+            "[package]\nname = \"kxed-bench\"\n\n[[bin]]\nname = \"kxed-bench-compare\"\npath = \"src/bin/compare/main.rs\"\n\n[[bin]]\nname = \"kxed-fabric-node\"\npath = \"src/bin/fabric_node/main.rs\"\n",
+        ),
+        manifest(
+            "fuzz/Cargo.toml",
+            "[package]\nname = \"kxed-fuzz\"\n\n[[bin]]\nname = \"task_payload\"\npath = \"fuzz_targets/task_payload.rs\"\n\n[[bin]]\nname = \"totp_input\"\npath = \"src/bin/totp_input/main.rs\"\n",
+        ),
+        manifest(
+            "crates/plugins/Cargo.toml",
+            "[package]\nname = \"kxed-plugins\"\n\n[features]\nrust_decimal = []\ndecimal = []\nseaorm-postgres = []\n",
+        ),
+        manifest(
+            "crates/core/Cargo.toml",
+            "[package]\nname = \"kxed-core\"\n\n[features]\nredis = []\nstorage-sql = []\n",
+        ),
+        manifest(
+            "crates/smoke/Cargo.toml",
+            "[package]\nname = \"kxed-smoke\"\n\n[features]\ntask-postgres = [\"kxed/task-postgres\"]\n",
+        ),
     ];
     assert_eq!(
         violations(&manifests).unwrap(),
@@ -69,6 +90,8 @@ fn facade_features_name_the_inner_feature_they_forward() {
         .unwrap();
     assert_eq!(
         facade_features(&renamed),
-        ["crates/kxed/Cargo.toml: feature `livecell-fly-seaorm` forwards `kxed-livecell/fly-database`; name it `livecell-fly-database`"]
+        [
+            "crates/kxed/Cargo.toml: feature `livecell-fly-seaorm` forwards `kxed-livecell/fly-database`; name it `livecell-fly-database`"
+        ]
     );
 }

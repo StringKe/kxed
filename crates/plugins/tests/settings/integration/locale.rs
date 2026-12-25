@@ -24,8 +24,14 @@ struct Mail {
 }
 
 const MESSAGES: &[(&str, &str)] = &[
-    ("en", "mail-settings = Mail settings\nmail-sender = Sender address\nmail-sender-help = Shown in the From line"),
-    ("zh-CN", "mail-settings = 邮件设置\nmail-sender = 发件地址\nmail-sender-help = 显示在发件人一栏"),
+    (
+        "en",
+        "mail-settings = Mail settings\nmail-sender = Sender address\nmail-sender-help = Shown in the From line",
+    ),
+    (
+        "zh-CN",
+        "mail-settings = 邮件设置\nmail-sender = 发件地址\nmail-sender-help = 显示在发件人一栏",
+    ),
 ];
 
 struct OpsTenantAuthorizer;

@@ -1,13 +1,13 @@
 use crate::support::{
-    mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP,
-    PSK_PRIMARY,
+    POLL_STEP, PSK_PRIMARY, mesh_addr_of, mesh_config, mesh_url, start_node, start_peer,
+    wait_for_peers,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshDirection, MeshError, MeshPlugin};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{CallFailure, FailureClass};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 

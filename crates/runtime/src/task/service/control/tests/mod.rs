@@ -6,8 +6,8 @@ use crate::task::{
 };
 use bytes::Bytes;
 use futures_util::stream;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[cfg(feature = "task-sqlite")]

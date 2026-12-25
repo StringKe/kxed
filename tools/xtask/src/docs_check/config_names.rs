@@ -2,7 +2,7 @@
 //! `in_flight` 拆开写，旧值键以 `previous_` 开头，开关不写否定式，同一层不同时有 `<x>_id` 与子表 `<x>`。
 
 use super::config_keys::{documented, is_reference, normalized};
-use super::{read, Tracked};
+use super::{Tracked, read};
 use crate::code_shape::naming::exceptions::CONFIG_KEYS;
 use anyhow::Result;
 use std::collections::BTreeSet;

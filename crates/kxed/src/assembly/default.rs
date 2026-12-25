@@ -1,8 +1,8 @@
 use super::{EventPlugin, MailboxPlugin, PresencePlugin, RuntimeViewPlugin, TransportPlugin};
+use crate::App;
 use crate::jobs::check_kind_collision;
 use crate::plugin::{CleanupBarrier, PluginId, PluginManager, PluginRegistry, PluginResult};
-use crate::server::{TransportLimits, MAX_APP_VERSION_BYTES};
-use crate::App;
+use crate::server::{MAX_APP_VERSION_BYTES, TransportLimits};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -204,14 +204,18 @@ impl DefaultAssembly {
             && matches!(task_storage, crate::server::TaskStorageBackend::Memory)
             && Self::opens_task_storage(&task_storage)
         {
-            tracing::warn!("tasks: this binary declares #[task] handlers but no Task storage is configured, so Tasks run in memory and are lost on restart; enable the task-sqlite, task-postgres, task-mysql or task-redis feature and set tasks.storage.url, or inject a store with App::task_store");
+            tracing::warn!(
+                "tasks: this binary declares #[task] handlers but no Task storage is configured, so Tasks run in memory and are lost on restart; enable the task-sqlite, task-postgres, task-mysql or task-redis feature and set tasks.storage.url, or inject a store with App::task_store"
+            );
         }
         #[cfg(feature = "task-sql")]
         if app.task_store.is_none()
             && matches!(task_storage, crate::server::TaskStorageBackend::Business(_))
             && !Self::opens_task_storage(&task_storage)
         {
-            tracing::info!("tasks: database.url holds only the shared maintenance table kxed_task_control and is not opened as Task storage because this binary has no #[task] and no #[on(E, durable)] subscriber; emit(..).within(..) returns event_transaction_unsupported until one exists or tasks.storage.url is set to that database");
+            tracing::info!(
+                "tasks: database.url holds only the shared maintenance table kxed_task_control and is not opened as Task storage because this binary has no #[task] and no #[on(E, durable)] subscriber; emit(..).within(..) returns event_transaction_unsupported until one exists or tasks.storage.url is set to that database"
+            );
         }
         let task = Self::task_plugin(task, task_storage, app.task_store.take())
             .with_drain_timeout(transport.shutdown.task_drain)
@@ -266,7 +270,9 @@ impl DefaultAssembly {
         if documented
             && !mailbox_after.contains(&PluginId::of::<crate::plugins::openapi::OpenApiPlugin>())
         {
-            tracing::warn!("routes are registered with Router::api but OpenApiPlugin is not registered, so no OpenAPI document is served; add .plugin(OpenApiPlugin::new()) or register the routes with Router::route");
+            tracing::warn!(
+                "routes are registered with Router::api but OpenApiPlugin is not registered, so no OpenAPI document is served; add .plugin(OpenApiPlugin::new()) or register the routes with Router::route"
+            );
         }
         plugins.register(MailboxPlugin::new(mailbox_after))?;
         let transport_after = plugins.registered_ids()?;

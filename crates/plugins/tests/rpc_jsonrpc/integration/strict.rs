@@ -1,19 +1,19 @@
 //! 覆盖 `JsonRpcPlugin` 严格单请求选项：非空字符串 `id`、长度上限、拒绝未知/重复字段、先鉴权后解析与自定义协议错误返回格式。
 
 use super::support::{boot, post_json, post_raw, post_raw_exact_headers, with_test_context};
+use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use axum::Json;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::rpc::jsonrpc::{
-    JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCaller, JsonRpcFuture, JsonRpcPlugin,
-    JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorKind, JsonRpcResponse, JsonRpcStrictSingleOptions,
-    INVALID_PARAMS, INVALID_REQUEST, PARSE_ERROR,
+    INVALID_PARAMS, INVALID_REQUEST, JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCaller,
+    JsonRpcFuture, JsonRpcPlugin, JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorKind,
+    JsonRpcResponse, JsonRpcStrictSingleOptions, PARSE_ERROR,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct CountingBearerAuth {
     expected: String,
@@ -138,10 +138,12 @@ async fn strict_single_rejects_invalid_ids_unknown_fields_and_duplicate_fields()
     let body = body.unwrap();
     assert_eq!(body["id"], "req-unknown");
     assert_eq!(body["error"]["code"], INVALID_REQUEST);
-    assert!(body["error"]["message"]
-        .as_str()
-        .unwrap()
-        .contains("unknown field `extra`"));
+    assert!(
+        body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("unknown field `extra`")
+    );
 
     // 顶层重复字段被拒
     let (status, raw) = post_raw(
@@ -154,10 +156,12 @@ async fn strict_single_rejects_invalid_ids_unknown_fields_and_duplicate_fields()
     assert_eq!(status, StatusCode::OK);
     let parsed: Value = serde_json::from_slice(&raw).unwrap();
     assert_eq!(parsed["error"]["code"], INVALID_REQUEST);
-    assert!(parsed["error"]["message"]
-        .as_str()
-        .unwrap()
-        .contains("duplicate field `id`"));
+    assert!(
+        parsed["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("duplicate field `id`")
+    );
 
     // 嵌套 params 重复字段同样被拒
     let (status, raw) = post_raw(
@@ -170,10 +174,12 @@ async fn strict_single_rejects_invalid_ids_unknown_fields_and_duplicate_fields()
     assert_eq!(status, StatusCode::OK);
     let parsed: Value = serde_json::from_slice(&raw).unwrap();
     assert_eq!(parsed["error"]["code"], INVALID_REQUEST);
-    assert!(parsed["error"]["message"]
-        .as_str()
-        .unwrap()
-        .contains("duplicate field `amount`"));
+    assert!(
+        parsed["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("duplicate field `amount`")
+    );
 
     running.shutdown().await.unwrap();
 }

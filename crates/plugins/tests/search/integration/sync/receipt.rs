@@ -1,11 +1,11 @@
 //! 进度更新已提交而回执丢失。SQLite 的 `AFTER UPDATE` 触发器以 `RAISE(FAIL)` 报错时不回退这一行的更新，语句返回错误而改动照常提交，只在 SQLite 上运行。
 
 use crate::sync::metrics::sample;
-use crate::sync::rebuild::{start_rebuild, TARGET};
-use crate::sync::support::{sqlite, Item};
+use crate::sync::rebuild::{TARGET, start_rebuild};
+use crate::sync::support::{Item, sqlite};
 use kxed_plugins::seaorm::sea_orm::ConnectionTrait;
-use kxed_plugins::search::sync::{ImportState, ReindexOptions, PROGRESS_TABLE};
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync::{ImportState, PROGRESS_TABLE, ReindexOptions};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use std::time::Duration;
 

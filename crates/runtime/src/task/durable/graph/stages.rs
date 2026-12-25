@@ -1,5 +1,5 @@
 use super::GraphExecution;
-use crate::task::codec::{encode_bounded, encode_payload, PayloadError};
+use crate::task::codec::{PayloadError, encode_bounded, encode_payload};
 use crate::task::entry::{StoredOutcome, StoredResult};
 use crate::task::graph::MapperExecution;
 use crate::task::metrics::{GraphPhase as MetricPhase, PanicStage};
@@ -9,7 +9,7 @@ use crate::task::storage::{
     GraphDefinition, GraphMapCheckpoint, GraphPhase, StoredGraph, TaskStoreError,
 };
 use crate::task::{TaskMode, TaskStatus};
-use kxed_core::{catch_handler_panic, catch_handler_panic_sync, CaughtPanic};
+use kxed_core::{CaughtPanic, catch_handler_panic, catch_handler_panic_sync};
 use std::sync::Arc;
 
 pub(super) type Outcome = (TaskStatus, StoredOutcome);
@@ -153,19 +153,19 @@ impl GraphExecution {
                             StoredOutcome::FailedMapperStateTooLarge {
                                 limit: self.target.max_input_bytes,
                             },
-                        )))
+                        )));
                     }
                     Ok(Err(_)) => return Ok(Some(self.failed(StoredOutcome::FailedCodec))),
                     Err(panic) => return Ok(Some(self.panicked(PanicStage::Map, &panic))),
                 }
             }
             MapperExecution::MapError(error) => {
-                return Ok(Some(self.failed(StoredOutcome::FailedMap(error))))
+                return Ok(Some(self.failed(StoredOutcome::FailedMap(error))));
             }
             MapperExecution::ResultTooLarge => {
                 return Ok(Some(self.failed(StoredOutcome::FailedResultTooLarge {
                     limit: self.envelope.result_limit,
-                })))
+                })));
             }
             MapperExecution::Codec => return Ok(Some(self.failed(StoredOutcome::FailedCodec))),
         };

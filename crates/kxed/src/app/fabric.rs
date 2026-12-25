@@ -1,5 +1,5 @@
-use super::builder::set_once;
 use super::App;
+use super::builder::set_once;
 use std::sync::Arc;
 
 const FABRIC_MEMBERSHIP_SLOT: &str = "fabric_membership";

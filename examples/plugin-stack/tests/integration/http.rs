@@ -1,5 +1,5 @@
 use crate::support;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::{TestApp, TestClient};
 use kxed_plugins::seaorm::audit::DateTimeUtc;
 

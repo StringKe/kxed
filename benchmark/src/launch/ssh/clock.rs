@@ -1,6 +1,6 @@
 //! 各主机墙钟相对控制器的偏差：按墙钟时间戳跨实例比较先后的场景（T-DS）只在偏差可忽略时才有意义，所以由控制器实测，而不是假定主机已经对时。
 
-use super::{SshConfig, Target, SSH_OPTIONS};
+use super::{SSH_OPTIONS, SshConfig, Target};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

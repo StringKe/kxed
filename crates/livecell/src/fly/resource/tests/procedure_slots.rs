@@ -1,12 +1,12 @@
 //! `ResourceContract::procedures`：不手写数据方法时，列表、取数、写入与放行都按槽位调用 procedure，身份是本页 viewer。
 
 use super::derived::field_errors;
-use crate::fly::{EditPage, ListPage, ResourceContract, ResourceProcedures, ACTION_SAVE};
+use crate::fly::{ACTION_SAVE, EditPage, ListPage, ResourceContract, ResourceProcedures};
 use crate::sdui::{
     ComponentFuture, LiveError, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind,
     ProcedureRunner, Schema, TextInput, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 
@@ -124,7 +124,7 @@ fn runtime() -> (LivecellRuntime, Arc<Slots>) {
 
 #[tokio::test]
 async fn panel_shell_resolves_navigation_as_the_visitor_and_releases_the_scope() {
-    use crate::fly::{collect_shells, FrameVisit, Panel, PanelAccess};
+    use crate::fly::{FrameVisit, Panel, PanelAccess, collect_shells};
 
     struct Navigation;
     impl PanelAccess for Navigation {

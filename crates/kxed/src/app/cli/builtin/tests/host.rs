@@ -5,10 +5,10 @@ use super::super::routes::ROUTES;
 use super::{call, json_of};
 use crate::app::cli::exit::CONFIG_CODE;
 use crate::app::config_check_tests::runtime_with;
-use crate::protocol::{get, post, Ws};
+use crate::protocol::{Ws, get, post};
 use crate::{App, AppErr};
 use kxed_core::command::{Output, ParsedArgs};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn routes_lists_host_column_in_table_and_json_when_host_routes_exist() {
@@ -37,7 +37,9 @@ async fn routes_lists_host_column_in_table_and_json_when_host_routes_exist() {
     };
     assert_eq!(
         table.columns(),
-        ["method", "path", "name", "kind", "source", "listener", "host"]
+        [
+            "method", "path", "name", "kind", "source", "listener", "host"
+        ]
     );
     let health_rows: Vec<(String, String)> = table
         .rows()

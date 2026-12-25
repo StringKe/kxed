@@ -1,11 +1,11 @@
-use super::support::{admission, claim, until_async, Fixture};
+use super::support::{Fixture, admission, claim, until_async};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_core::testing::UNTESTED_LEASE;
+use kxed_runtime::task::TaskStatus;
 use kxed_runtime::task::storage::{
     CronStore, RedisTaskStore, TaskCheckpoint, TaskStore, TaskStoreError,
 };
-use kxed_runtime::task::TaskStatus;
 use std::time::Duration;
 
 #[tokio::test]
@@ -69,19 +69,23 @@ async fn lease_takeover_fences_every_write_and_preserves_checkpoint() {
         attempt: 0,
         sequence: 1,
     };
-    assert!(fixture
-        .store
-        .checkpoint(prior, checkpoint.clone())
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .checkpoint(prior, checkpoint.clone())
+            .await
+            .unwrap()
+    );
     let observed = fixture.store.observe_lease(prior).await.unwrap().unwrap();
     assert_eq!(observed.checkpoint.input, checkpoint.input);
     assert!(observed.remaining <= UNTESTED_LEASE);
-    assert!(fixture
-        .store
-        .renew(prior, Duration::from_millis(1))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(prior, Duration::from_millis(1))
+            .await
+            .unwrap()
+    );
     let mut taken = None;
     until_async(async || {
         taken = fixture.store.claim(claim(2)).await.unwrap().pop();
@@ -92,39 +96,47 @@ async fn lease_takeover_fences_every_write_and_preserves_checkpoint() {
     assert_eq!(current.admission.input, checkpoint.input);
     let current = current.lease.unwrap();
     assert_eq!(current.generation, prior.generation + 1);
-    assert!(!fixture
-        .store
-        .renew(prior, Duration::from_secs(1))
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .renew(prior, Duration::from_secs(1))
+            .await
+            .unwrap()
+    );
     assert!(!fixture.store.checkpoint(prior, checkpoint).await.unwrap());
     assert!(!fixture.store.release(prior).await.unwrap());
-    assert!(!fixture
-        .store
-        .finish(
-            prior,
-            TaskStatus::Succeeded,
-            "stale".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .finish(
+                prior,
+                TaskStatus::Succeeded,
+                "stale".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     assert!(fixture.store.observe_lease(prior).await.unwrap().is_none());
-    assert!(fixture
-        .store
-        .renew(current, Duration::from_secs(1))
-        .await
-        .unwrap());
-    assert!(fixture
-        .store
-        .finish(
-            current,
-            TaskStatus::Succeeded,
-            "done".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(current, Duration::from_secs(1))
+            .await
+            .unwrap()
+    );
+    assert!(
+        fixture
+            .store
+            .finish(
+                current,
+                TaskStatus::Succeeded,
+                "done".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     assert_eq!(
         fixture
             .store
@@ -212,16 +224,18 @@ async fn release_retention_reuse_and_script_cache_reload_preserve_fencing() {
         .lease
         .unwrap();
     assert!(second.generation > first.generation);
-    assert!(fixture
-        .store
-        .finish(
-            second,
-            TaskStatus::Failed,
-            "failure".into(),
-            Duration::from_millis(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(
+                second,
+                TaskStatus::Failed,
+                "failure".into(),
+                Duration::from_millis(1)
+            )
+            .await
+            .unwrap()
+    );
     until_async(async || fixture.store.get(task.id).await.unwrap().is_none()).await;
     fixture.client.script_flush(false).await.unwrap();
     assert_eq!(fixture.store.admit(task.clone()).await.unwrap(), task.id);
@@ -235,16 +249,18 @@ async fn release_retention_reuse_and_script_cache_reload_preserve_fencing() {
         .lease
         .unwrap();
     assert_ne!(fresh.incarnation, second.incarnation);
-    assert!(!fixture
-        .store
-        .finish(
-            second,
-            TaskStatus::Succeeded,
-            "stale".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .finish(
+                second,
+                TaskStatus::Succeeded,
+                "stale".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     fixture
         .store
         .cancel(

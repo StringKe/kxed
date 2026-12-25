@@ -3,8 +3,8 @@
 use super::compute::tolerate;
 use crate::cache::{Cache, CacheError, CacheKey, CacheValue};
 use kxed_core::catch_handler_panic;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::fmt::Display;
 use std::future::Future;
 use std::time::Duration;

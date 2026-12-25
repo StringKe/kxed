@@ -1,7 +1,7 @@
 use super::binding::{MountBatch, MountOp};
 use super::handles::{flush_dirty_effects, recompute_memo, remove_subscriber, run_effect};
 use super::runtime::ScopedRuntime;
-use super::scope::{check_runtime_id, try_with_rt_mut, with_rt_mut, ACTIVE_RT};
+use super::scope::{ACTIVE_RT, check_runtime_id, try_with_rt_mut, with_rt_mut};
 use super::types::{
     EffectId, EffectSlot, Memo, MemoComputeFn, MemoSlot, OwnerId, OwnerSlot, RuntimeError, Signal,
     SignalSlot, SlotId, Subscriber,

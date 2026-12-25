@@ -4,10 +4,10 @@ use bytes::Bytes;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::storage::{TaskAdmission, TaskClaim, TaskLease, TaskStore};
 use kxed_runtime::task::{TaskId, TaskStatus};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use storm::{cancelling, verify, Tally, RETENTION};
+use storm::{RETENTION, Tally, cancelling, verify};
 
 const TASKS: usize = 50;
 const CYCLES: usize = 3;
@@ -170,10 +170,12 @@ pub async fn finished(
         while leases.len() < TASKS {
             for task in store.claim(claim.clone()).await.unwrap() {
                 let lease = task.lease.unwrap();
-                assert!(store
-                    .finish(lease, TaskStatus::Succeeded, result(lease.id), RETENTION)
-                    .await
-                    .unwrap());
+                assert!(
+                    store
+                        .finish(lease, TaskStatus::Succeeded, result(lease.id), RETENTION)
+                        .await
+                        .unwrap()
+                );
                 leases.push(lease);
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

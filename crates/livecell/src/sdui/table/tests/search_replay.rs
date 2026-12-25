@@ -1,9 +1,9 @@
-use super::support::{update, Render};
+use super::support::{Render, update};
+use crate::sdui::SchemaComponentExt;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{FiltersLayout, Table, TextColumn};
-use crate::sdui::SchemaComponentExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn build(state: &TableState) -> Table {

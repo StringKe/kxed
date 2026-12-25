@@ -1,4 +1,4 @@
-use super::{wildcard, Outcome, Outcomes};
+use super::{Outcome, Outcomes, wildcard};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{DeriveInput, Fields, Ident, LitStr};

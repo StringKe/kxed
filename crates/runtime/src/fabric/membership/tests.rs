@@ -1,7 +1,7 @@
 use super::*;
 use crate::fabric::config::FabricSettings;
 use chitchat::{
-    spawn_chitchat, ChitchatConfig, ChitchatId, FailureDetectorConfig, NodeState, ProtocolVersion,
+    ChitchatConfig, ChitchatId, FailureDetectorConfig, NodeState, ProtocolVersion, spawn_chitchat,
 };
 use std::net::{Ipv4Addr, SocketAddrV4};
 
@@ -22,13 +22,15 @@ async fn configured_deletion_grace_controls_running_gossip_collection() {
         state.self_node_state().set("retained", "value");
     }
     tokio::time::advance(Duration::from_secs(59)).await;
-    assert!(membership
-        .state
-        .lock()
-        .await
-        .self_node_state()
-        .get_versioned("deleted")
-        .is_some());
+    assert!(
+        membership
+            .state
+            .lock()
+            .await
+            .self_node_state()
+            .get_versioned("deleted")
+            .is_some()
+    );
     tokio::time::advance(Duration::from_secs(2)).await;
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
@@ -193,8 +195,8 @@ async fn crowded_digest_leaving_tiny_or_zero_delta_mtu_replies_without_panic() {
 #[test]
 fn chitchat_wire_decoder_rejects_zstd_bombs_and_oversized_identifiers() {
     use chitchat::{
-        ChitchatEnvelope, Deserializable, Serializable, MAX_CLUSTER_ID_BYTES,
-        MAX_DECOMPRESSED_BYTES, MAX_NODE_ID_BYTES,
+        ChitchatEnvelope, Deserializable, MAX_CLUSTER_ID_BYTES, MAX_DECOMPRESSED_BYTES,
+        MAX_NODE_ID_BYTES, Serializable,
     };
 
     fn zstd_zero_frame(mut remaining: usize) -> Vec<u8> {

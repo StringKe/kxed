@@ -41,15 +41,17 @@ pub(in super::super) async fn composite_keys(db: &DatabaseConnection) {
             |record| json!({"label":record.label}),
         )
         .unwrap();
-    assert!(links
-        .clone()
-        .many_to_many::<entry::Entity, _, _, _>(
-            [(entry::Column::Sequence, entry_link::Column::RelatedSequence)],
-            [],
-            |_| async { Ok(DataScope::global()) },
-            |_| json!({}),
-        )
-        .is_err());
+    assert!(
+        links
+            .clone()
+            .many_to_many::<entry::Entity, _, _, _>(
+                [(entry::Column::Sequence, entry_link::Column::RelatedSequence)],
+                [],
+                |_| async { Ok(DataScope::global()) },
+                |_| json!({}),
+            )
+            .is_err()
+    );
     let relation = links
         .many_to_many::<entry::Entity, _, _, _>(
             [
@@ -114,10 +116,12 @@ pub(in super::super) async fn composite_keys(db: &DatabaseConnection) {
         .detach(&viewer, owner.0.clone(), target.0.clone())
         .await
         .unwrap();
-    assert!(store
-        .find(&viewer, target.0)
-        .await
-        .is_ok_and(|found| found.is_some()));
+    assert!(
+        store
+            .find(&viewer, target.0)
+            .await
+            .is_ok_and(|found| found.is_some())
+    );
     let created = relation
         .create(
             &viewer,
@@ -131,10 +135,12 @@ pub(in super::super) async fn composite_keys(db: &DatabaseConnection) {
         .delete(&viewer, owner.0, created.0.clone())
         .await
         .unwrap();
-    assert!(store
-        .find(&viewer, created.0)
-        .await
-        .ok()
-        .flatten()
-        .is_none());
+    assert!(
+        store
+            .find(&viewer, created.0)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
 }

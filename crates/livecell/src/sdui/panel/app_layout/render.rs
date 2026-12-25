@@ -3,11 +3,11 @@
 use super::AppLayout;
 use crate::hooks::ShellHook;
 use crate::sdui::panel::hook_slots::{render_shell_hook, wrap_brand_in_topbar, wrap_shell};
-use crate::sdui::panel::page_layout::{render_slots_with_assets, PageLayout};
+use crate::sdui::panel::page_layout::{PageLayout, render_slots_with_assets};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaNode};
 use crate::sdui::{
-    push_assets, render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
-    RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets, render_with_assets,
+    view,
 };
 
 impl AppLayout {

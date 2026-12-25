@@ -1,5 +1,5 @@
 use super::actor::RaftActor;
-use super::{ActorCommand, IncomingSnapshot, INITIAL_SNAPSHOT_CAP_BYTES, MAX_SNAPSHOT_BYTES};
+use super::{ActorCommand, INITIAL_SNAPSHOT_CAP_BYTES, IncomingSnapshot, MAX_SNAPSHOT_BYTES};
 use crate::consensus::engine::{decode_engine_snapshot, encode_engine_snapshot};
 use crate::consensus::error::ConsensusError;
 use crate::consensus::log_store::LogStore;

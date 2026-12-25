@@ -3,7 +3,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::fabric::placement::{hrw_winner, key_digest};
 use kxed_runtime::fabric::{
-    FabricHandle, FabricSettings, NodeId, ProcessCapabilities, PLACEMENT_PROBE_TTL,
+    FabricHandle, FabricSettings, NodeId, PLACEMENT_PROBE_TTL, ProcessCapabilities,
 };
 use kxed_runtime::resident::{
     Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
@@ -12,8 +12,8 @@ use kxed_runtime::resident::{
 use predecessor::ScriptedPredecessor;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use support::wait_until;
 
@@ -136,10 +136,9 @@ impl Cluster {
             .expect("boot predecessor fabric");
         predecessor_fabric.set_resident_hosting(true);
         let owner_fabric = FabricHandle::boot(
-            node_config(vec![predecessor_fabric
-                .gossip_advertise()
-                .unwrap()
-                .to_string()]),
+            node_config(vec![
+                predecessor_fabric.gossip_advertise().unwrap().to_string(),
+            ]),
             Arc::new(kxed_runtime::fabric::EchoHandler),
         )
         .await
@@ -202,11 +201,13 @@ async fn claim_gate_hands_off_from_an_absent_predecessor_over_a_real_wire_path()
     cluster
         .predecessor
         .script(&absent_id, vec![ResidentReleaseOutcome::Absent]);
-    assert!(owner
-        .resident::<Room>(absent_id.clone())
-        .call(Unit)
-        .await
-        .is_err());
+    assert!(
+        owner
+            .resident::<Room>(absent_id.clone())
+            .call(Unit)
+            .await
+            .is_err()
+    );
     assert_eq!(owner.placement_metrics_snapshot().claim_skipped, 0);
     activate_with_retries(&owner, absent_id, claim_span(&cluster.settings)).await;
     assert!(owner.placement_metrics_snapshot().claim_absent >= 1);

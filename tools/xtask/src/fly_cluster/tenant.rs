@@ -3,7 +3,7 @@
 use super::browser::Browser;
 use super::livecell::{self, failed, has_remount};
 use super::totp::dave_code;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 
 pub struct Accounts {
     pub alice: Browser,

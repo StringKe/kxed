@@ -1,4 +1,4 @@
-use super::{build_service, MockTransport, OrderCreated};
+use super::{MockTransport, OrderCreated, build_service};
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::SubscriptionRegistry;
 use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};

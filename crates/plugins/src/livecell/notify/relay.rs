@@ -2,7 +2,7 @@
 
 use super::remote::{failure_from_reply, not_found_from_reply};
 use crate::livecell::forward::{
-    effect_from_value, LcNotificationAction, LcOp, LcReply, LivecellForward,
+    LcNotificationAction, LcOp, LcReply, LivecellForward, effect_from_value,
 };
 use crate::livecell::mesh::OwnerId;
 use crate::livecell::placement::Locality;

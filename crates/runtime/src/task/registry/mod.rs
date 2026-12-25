@@ -21,8 +21,8 @@ mod tests;
 mod validate;
 pub use error::TaskRegisterError;
 use graph::{MapReduceRunner, MapRunner};
-pub(crate) use normal::encode_result;
 use normal::NormalRunner;
+pub(crate) use normal::encode_result;
 pub(crate) use scope::{ChildSpec, GraphScope};
 use validate::validate_spec;
 

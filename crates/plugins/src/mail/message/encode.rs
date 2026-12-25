@@ -2,7 +2,7 @@ use super::{AddressInput, MailMessage};
 use crate::mail::address::{
     validate_custom_header_name, validate_header_text, validate_message_id,
 };
-use crate::mail::attachment::{resolve_attachments, ResolvedAttachment};
+use crate::mail::attachment::{ResolvedAttachment, resolve_attachments};
 use crate::mail::{MailAddress, MailError};
 
 #[cfg(feature = "templates")]

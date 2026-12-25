@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub(crate) use compiler::{
-    compile_static_regex, expand_template, CompiledAppRule, CompiledBotRule, CompiledBrowserRule,
-    CompiledDeviceRule, CompiledOsRule, CompiledRuleSet,
+    CompiledAppRule, CompiledBotRule, CompiledBrowserRule, CompiledDeviceRule, CompiledOsRule,
+    CompiledRuleSet, compile_static_regex, expand_template,
 };
 pub use compiler::{MAX_REGEX_PATTERN_BYTES, MAX_TOTAL_RULES};
 

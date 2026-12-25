@@ -1,7 +1,7 @@
 //! 库存流水：每次入库或出库写一条，结存由规格库存在同一事务里算出；流水只增不改，出库数量超过当前库存时整笔拒绝。
 
 use super::icons;
-use super::page::{field, int, memory_list, text, PageCtx};
+use super::page::{PageCtx, field, int, memory_list, text};
 use crate::shop::stock::{Movement, REASONS_IN, REASONS_OUT};
 use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourceRoutes,
@@ -12,7 +12,7 @@ use kxed::plugins::livecell::sdui::{
     RadioOption, RecordPage, Schema, Select, SelectFilter, SelectOption, Table, TableQuery,
     TableState, TextColumn, TextEntry, TextInput, Viewer,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 const OPERATIONS: &[ResourceOperation] = &[
     ResourceOperation::List,

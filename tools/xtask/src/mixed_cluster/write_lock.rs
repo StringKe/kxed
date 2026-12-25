@@ -2,7 +2,7 @@
 //! 领取每 50ms 轮询一次，第一批常常只有领取，所以持锁前后另开几条不停发射的线程，让第一批里有发射的接纳，C6 的「按原键重发恰好一行」与「503 没有行」两条判据因此都有运行证据。
 
 use super::audit::Emissions;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};

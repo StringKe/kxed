@@ -132,7 +132,7 @@ async fn calls(
                         return Err(format!(
                             "{PHASE}: node {} answered HTTP {other}",
                             node.index
-                        ))
+                        ));
                     }
                 }
             }

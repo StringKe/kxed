@@ -1,10 +1,10 @@
 //! `Panel::frontend_page` 的 HTTP 合同：页面走 Fly 外壳与登录跳转，`{page}/__frontend/` 下的静态产物、上下文与 Procedure 调用桥按同一份准入裁决，调用桥要求会话 CSRF。
 
-use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use crate::livecell::LivecellPlugin;
-use axum::body::Body;
-use axum::http::{header, HeaderMap, Request, StatusCode};
 use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Request, StatusCode, header};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::fly::account::NewAccount;
@@ -13,7 +13,7 @@ use kxed_livecell::fly::{
 };
 use kxed_livecell::sdui::{PageLanguage, Viewer};
 use kxed_runtime::procedure::query;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const INDEX: &[u8] = b"<!doctype html><script src=\"app.js\"></script>";
@@ -242,10 +242,12 @@ async fn frontend_page_serves_assets_context_and_procedures_under_panel_access()
     .await;
     assert_eq!(script.status, StatusCode::OK);
     assert_eq!(script.body.as_bytes(), APP);
-    assert!(script.headers[header::CONTENT_TYPE]
-        .to_str()
-        .unwrap()
-        .starts_with("text/javascript"));
+    assert!(
+        script.headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/javascript")
+    );
     let deep = send(
         &router,
         "GET",

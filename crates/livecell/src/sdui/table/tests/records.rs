@@ -1,8 +1,8 @@
 use crate::sdui::table::query::{TableGroup, TableQuery, TableSort};
 use crate::sdui::table::records::{
-    record_loader, MemoryRecords, Record, RecordError, RecordPage, RecordSource,
+    MemoryRecords, Record, RecordError, RecordPage, RecordSource, record_loader,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

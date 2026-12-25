@@ -6,7 +6,7 @@ use kxed::maintenance::Maintenance;
 use kxed::net::{Ws, WsFrame};
 use kxed::prelude::*;
 use kxed::task::TaskService;
-use kxed::testing::{TestApp, EVENT_LIMIT};
+use kxed::testing::{EVENT_LIMIT, TestApp};
 use kxed_core::ConfigLoader;
 use std::path::Path;
 use std::time::Duration;

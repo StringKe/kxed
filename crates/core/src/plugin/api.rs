@@ -5,7 +5,7 @@ use super::{
 };
 use crate::command::RouteInfo;
 use crate::{ConfigRepository, ProcessLocalUse};
-use std::any::{type_name, Any, TypeId};
+use std::any::{Any, TypeId, type_name};
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
 use std::pin::Pin;

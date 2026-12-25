@@ -35,24 +35,24 @@ mod tests;
 
 pub use crate::error_code;
 pub use auth::{
-    admit_delegated, delegate, idempotency_key, precheck_bound, retry_idempotent,
-    verify_recent_auth, BearerResolution, CallMeta, Caller, Credential, DelegatedCaller,
+    BearerResolution, CONFIRMATION_HEADER, CallMeta, Caller, Credential, DelegatedCaller,
     DelegatedScope, DelegationLifetimes, IdentityResolution, ProcedureAuthRegistry,
-    ProcedureAuthorizer, RecentAuthVerifier, CONFIRMATION_HEADER,
+    ProcedureAuthorizer, RecentAuthVerifier, admit_delegated, delegate, idempotency_key,
+    precheck_bound, retry_idempotent, verify_recent_auth,
 };
-pub use bind::{authorize_bound, authorize_bound_resource, BoundResourceAdapters, ProcedureBind};
+pub use bind::{BoundResourceAdapters, ProcedureBind, authorize_bound, authorize_bound_resource};
 pub use call::{AppCtxProcedures, SystemCall};
 pub use descriptor::{
-    component, event_name_of, name_root, schema_of, with_generics, Access, Delivery, EventName,
-    EventRegistration, HttpMethod, HttpRoute, LayerUse, Position, ProcedureDescriptor,
-    ProcedureKind, SnapshotRead,
+    Access, Delivery, EventName, EventRegistration, HttpMethod, HttpRoute, LayerUse, Position,
+    ProcedureDescriptor, ProcedureKind, SnapshotRead, component, event_name_of, name_root,
+    schema_of, with_generics,
 };
 pub use endpoint::{CallRequest, Capabilities, Connection, Session};
 pub use error_code::{
-    error_codes, validate_error_codes, ErrorCode, RegisteredErrorCode, APP_ERROR,
-    AUTHENTICATION_EXPIRED, AUTHENTICATION_UNAVAILABLE, AUTH_PASSWORD_CONFIRMATION_REQUIRED,
-    FORBIDDEN, INVALID_JSON, NOT_FOUND, RATE_LIMITED, TRANSPORT_UNSUPPORTED, UNAUTHORIZED,
-    VALIDATION_FAILED,
+    APP_ERROR, AUTH_PASSWORD_CONFIRMATION_REQUIRED, AUTHENTICATION_EXPIRED,
+    AUTHENTICATION_UNAVAILABLE, ErrorCode, FORBIDDEN, INVALID_JSON, NOT_FOUND, RATE_LIMITED,
+    RegisteredErrorCode, TRANSPORT_UNSUPPORTED, UNAUTHORIZED, VALIDATION_FAILED, error_codes,
+    validate_error_codes,
 };
 pub use execute::{execute, json_call};
 
@@ -61,45 +61,45 @@ pub fn describe_metrics() {
     metrics::describe();
 }
 pub use auth::Origin;
-pub use frame::{encode as encode_frame, frames, Frame};
-pub use governance::{expected_version, is_dry_run, ProcedureGovernance, ProcedureRisk};
+pub use frame::{Frame, encode as encode_frame, frames};
+pub use governance::{ProcedureGovernance, ProcedureRisk, expected_version, is_dry_run};
 pub use input::{Id, WithId};
 pub use kxed_macros::{mutation, query, subscription};
 pub use layer::{LayerKey, ProcedureLayer, ProcedureLayers};
 pub use list::{
-    FilterMatch, FilterOp, FilterRule, FilterValue, ListInput, OptionsInput, SortDirection,
-    SortKey, MAX_FILTER_IN_VALUES, MAX_FILTER_RULES, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+    FilterMatch, FilterOp, FilterRule, FilterValue, ListInput, MAX_FILTER_IN_VALUES,
+    MAX_FILTER_RULES, MAX_PER_PAGE, MAX_SEARCH_CHARS, OptionsInput, SortDirection, SortKey,
 };
 pub use output::{
-    encode_snapshot, OutputShape, PositionedOutput, ProcedureReturn, StreamElement, Streamed,
-    SubscriptionOutput, WireItem, WireOutput, STREAM_BUFFER,
+    OutputShape, PositionedOutput, ProcedureReturn, STREAM_BUFFER, StreamElement, Streamed,
+    SubscriptionOutput, WireItem, WireOutput, encode_snapshot,
 };
 pub use placement::{ProcedurePlacement, RemoteProcedures};
 pub use probe::{
-    admit_bound, admit_many, admit_unbound, json_validate, validate, JsonAdmit, JsonValidate,
+    JsonAdmit, JsonValidate, admit_bound, admit_many, admit_unbound, json_validate, validate,
 };
 pub use recheck::AUTHZ_RECHECK_EVERY;
 pub use registry::{
-    check_app_route_conflicts, find, has_user_external_procedures, matches_public_http,
-    matches_public_http_request, matches_public_rpc_or_asset, procedures, public_list,
-    public_rpc_paths, rest_route_infos, validate_registry, JsonCall, ProcedureRegistration,
-    ProcedureTransportEndpoint, RpcEndpoint, BUILTIN_PREFIXES, RPC_CLIENT_PATH, RPC_PREFIX,
-    RPC_WS_PATH,
+    BUILTIN_PREFIXES, JsonCall, ProcedureRegistration, ProcedureTransportEndpoint, RPC_CLIENT_PATH,
+    RPC_PREFIX, RPC_WS_PATH, RpcEndpoint, check_app_route_conflicts, find,
+    has_user_external_procedures, matches_public_http, matches_public_http_request,
+    matches_public_rpc_or_asset, procedures, public_list, public_rpc_paths, rest_route_infos,
+    validate_registry,
 };
-pub use task_ref::{verify_task_ref, TaskRef};
+pub use task_ref::{TaskRef, verify_task_ref};
 pub use topic::{
-    AppCtxPublish, EventStream, ReliablePush, Replay, SharedReliablePush, SharedTopicBus, TopicBus,
-    TopicEvent, REPLAY_LIMIT, TOPIC_LAGGED,
+    AppCtxPublish, EventStream, REPLAY_LIMIT, ReliablePush, Replay, SharedReliablePush,
+    SharedTopicBus, TOPIC_LAGGED, TopicBus, TopicEvent,
 };
 pub use transport::{
+    CLIENT_SCRIPT, ProcedureCapability, ProcedurePlugin, RpcConfig, RpcDescribeMeta, RpcState,
     document, has_external_transport, placement_conflict, placement_remediation, route_table,
-    ProcedureCapability, ProcedurePlugin, RpcConfig, RpcDescribeMeta, RpcState, CLIENT_SCRIPT,
 };
 #[cfg(feature = "procedure-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "procedure-client")))]
 pub use transport::{Placement, RpcRouter};
 pub use upload::{
-    Begin, UploadRef, UploadService, UploadTicket, UPLOAD_INVALID, UPLOAD_VERIFIER_NOT_REGISTERED,
+    Begin, UPLOAD_INVALID, UPLOAD_VERIFIER_NOT_REGISTERED, UploadRef, UploadService, UploadTicket,
 };
 
 #[doc(hidden)]
@@ -110,8 +110,8 @@ pub use futures_util::future::BoxFuture as __BoxFuture;
 pub use inventory as __inventory;
 #[doc(hidden)]
 pub use kxed_core::{
-    command, config_section, AppCtx, AppErr, CallFailure, ConfigCheckOutcome, ConfigError,
-    ConfigSection, SectionCheck, SideEffectFailure,
+    AppCtx, AppErr, CallFailure, ConfigCheckOutcome, ConfigError, ConfigSection, SectionCheck,
+    SideEffectFailure, command, config_section,
 };
 #[doc(hidden)]
 pub use serde as __serde;
@@ -123,8 +123,8 @@ pub use serde_json::Value as __Value;
 pub use utoipa;
 
 use futures_util::future::BoxFuture;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 /// 宏把函数换成同名单元结构并为它实现本 trait；`invoke` 只做记录绑定、`can` 与函数体，入口检查在 `execute`。
 #[diagnostic::on_unimplemented(

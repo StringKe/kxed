@@ -1,4 +1,4 @@
-use super::{until, untimed_host, DatabaseFixture, FaultStore, Host, Probe};
+use super::{DatabaseFixture, FaultStore, Host, Probe, until, untimed_host};
 use crate::service_support::settings;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{CancellationToken, TaskStatus, TaskSubmitError};
@@ -22,11 +22,12 @@ async fn an_aborted_dispatcher_releases_its_leases_before_shutdown_returns() {
         .unwrap();
     until(|| !host.state.attempts.lock().unwrap().is_empty()).await;
     store.slow_release_ms.store(200, Ordering::Release);
-    assert!(host
-        .service
-        .shutdown_for(Duration::from_millis(50))
-        .await
-        .is_err());
+    assert!(
+        host.service
+            .shutdown_for(Duration::from_millis(50))
+            .await
+            .is_err()
+    );
     let record = fixture
         .store
         .inspect(task.id())

@@ -1,6 +1,6 @@
 use super::derived::{field_errors, runtime_for};
 use super::support::Drafts;
-use crate::sdui::{modal_field, Viewer};
+use crate::sdui::{Viewer, modal_field};
 use serde_json::json;
 
 /// 弹窗下拉带初始值，用户没动它就提交：必填校验通过，提交数据包含页面显示的初始值。
@@ -261,13 +261,13 @@ fn null_record_values_fall_back_to_declared_defaults_on_render_and_submit() {
 /// 未触碰时提交声明初始值，用户改写或主动清空时以用户值为准，disabled 字段仍排除出提交面。
 #[test]
 fn declared_field_defaults_validate_and_dehydrate_across_field_kinds() {
+    use crate::sdui::TextInput;
     use crate::sdui::fields::{
         Cascader, CascaderOption, Checkbox, CheckboxList, CheckboxOption, ChipGroup, ChipOption,
         Hidden, NumberInput, Radio, RadioOption, Select, SelectOption, Toggle, ToggleButtonOption,
         ToggleButtons,
     };
     use crate::sdui::schema::{Dehydrator, Schema, Validator};
-    use crate::sdui::TextInput;
 
     let schema = Schema::new()
         .component(TextInput::make("note").value("hello").required())

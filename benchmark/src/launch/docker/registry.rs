@@ -1,8 +1,8 @@
 use super::{RUN_LABEL, RUN_PREFIX};
 use std::collections::HashMap;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const NAME_RELEASE: Duration = Duration::from_secs(10);

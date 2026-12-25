@@ -1,9 +1,9 @@
 //! 长字段：取值装不进一条客户端消息、由浏览器分片送达的字段。分片在这里拼接与限长；
 //! 它们的字节在 field store 预算之外另计：单个字段不超过声明的长度，整页合计不超过 `max_long_field_bytes`，其他字段的预算不变。
 
-use super::budget::{charged_len, index};
-use super::rendered::{RenderedCollection, RenderedCollections, LONG_VALUES_KEY};
 use super::ITEM_SEGMENT;
+use super::budget::{charged_len, index};
+use super::rendered::{LONG_VALUES_KEY, RenderedCollection, RenderedCollections};
 use crate::UpdatePart;
 use serde_json::Value;
 use std::collections::BTreeMap;

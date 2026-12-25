@@ -1,5 +1,5 @@
 use super::command_names::{
-    builtin_paths, constant, declared, destructive, invocations, table, Catalog,
+    Catalog, builtin_paths, constant, declared, destructive, invocations, table,
 };
 use super::command_reserved::check as reserved_check;
 use super::markdown::outline;
@@ -113,11 +113,14 @@ fn the_command_tables_list_exactly_the_shipped_commands() {
         .replace("| `about` | 版本 |\n", "")
         .replace("`task show <id>`", "`task inspect <id>`");
     let found = table("docs/guide/04-commands.md", &outline(&drifted), &shipped);
-    assert_eq!(found, [
-        "docs/guide/04-commands.md:8: `task inspect <id>` in the command table is not a command the binary has",
-        "docs/guide/04-commands.md:5: command `about` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
-        "docs/guide/04-commands.md:5: command `task show` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
-    ]);
+    assert_eq!(
+        found,
+        [
+            "docs/guide/04-commands.md:8: `task inspect <id>` in the command table is not a command the binary has",
+            "docs/guide/04-commands.md:5: command `about` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
+            "docs/guide/04-commands.md:5: command `task show` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
+        ]
+    );
 }
 
 #[test]
@@ -131,10 +134,13 @@ fn the_destructive_list_matches_the_destructive_markers() {
     assert_eq!(destructive(spec, &shipped), Vec::<String>::new());
 
     let drifted = spec.replace("`auth revoke`", "`task list`");
-    assert_eq!(destructive(&drifted, &shipped), [
-        "docs/reference/SPEC.md:3: `auth revoke` is declared #[command(destructive)] but missing from the destructive command list",
-        "docs/reference/SPEC.md:3: `task list` is in the destructive command list but no declaration of that name is #[command(destructive)]",
-    ]);
+    assert_eq!(
+        destructive(&drifted, &shipped),
+        [
+            "docs/reference/SPEC.md:3: `auth revoke` is declared #[command(destructive)] but missing from the destructive command list",
+            "docs/reference/SPEC.md:3: `task list` is in the destructive command list but no declaration of that name is #[command(destructive)]",
+        ]
+    );
     let missing = destructive("没有清单。\n", &shipped);
     assert_eq!(missing.len(), 1, "{missing:#?}");
 }
@@ -158,12 +164,16 @@ fn a_reserved_name_copy_that_drifts_from_core_fails() {
     let roots = roots.replace("[&str; 2] = [\"serve\"", "[&str; 3] = [\"serve\"");
     assert_eq!(
         reserved_check(CORE_NAMES, &roots, TREE, DISPATCH),
-        ["crates/macros/src/expand/command/rules.rs: `const RESERVED_ROOTS` is [\"serve\", \"help\", \"stat\"] but crates/core/src/command/registration.rs has [\"serve\", \"help\"]; keep the copy in kxed-macros identical to kxed-core"]
+        [
+            "crates/macros/src/expand/command/rules.rs: `const RESERVED_ROOTS` is [\"serve\", \"help\", \"stat\"] but crates/core/src/command/registration.rs has [\"serve\", \"help\"]; keep the copy in kxed-macros identical to kxed-core"
+        ]
     );
     let shorts = MACRO_NAMES.replace("['v', 'h']", "['v', 'x']");
     assert_eq!(
         reserved_check(CORE_NAMES, &shorts, TREE, DISPATCH),
-        ["crates/macros/src/expand/command/rules.rs: `const RESERVED_SHORTS` is [\"v\", \"x\"] but crates/core/src/command/registration.rs has [\"v\", \"h\"]; keep the copy in kxed-macros identical to kxed-core"]
+        [
+            "crates/macros/src/expand/command/rules.rs: `const RESERVED_SHORTS` is [\"v\", \"x\"] but crates/core/src/command/registration.rs has [\"v\", \"h\"]; keep the copy in kxed-macros identical to kxed-core"
+        ]
     );
     let options = MACRO_NAMES.replace("\"verbose\", ", "");
     let options = options.replace("[&str; 3]", "[&str; 2]");
@@ -174,7 +184,9 @@ fn a_reserved_name_copy_that_drifts_from_core_fails() {
     let force = MACRO_NAMES.replace("\"force\"", "\"yes\"");
     assert_eq!(
         reserved_check(CORE_NAMES, &force, TREE, DISPATCH),
-        ["crates/macros/src/expand/command/rules.rs: `const FORCE_OPTION` is `yes` but crates/core/src/command/registration.rs has `force`; keep the copy in kxed-macros identical to kxed-core"]
+        [
+            "crates/macros/src/expand/command/rules.rs: `const FORCE_OPTION` is `yes` but crates/core/src/command/registration.rs has `force`; keep the copy in kxed-macros identical to kxed-core"
+        ]
     );
 }
 
@@ -190,11 +202,15 @@ fn a_missing_list_or_a_facade_reserved_literal_fails() {
     let dispatch = "let runs = word != SERVE && word != \"help\";\n";
     assert_eq!(
         reserved_check(CORE_NAMES, MACRO_NAMES, TREE, dispatch),
-        ["crates/kxed/src/app/cli/dispatch.rs: spells the reserved command word \"help\"; read it from `RESERVED_ROOTS` of crates/core/src/command/registration.rs"]
+        [
+            "crates/kxed/src/app/cli/dispatch.rs: spells the reserved command word \"help\"; read it from `RESERVED_ROOTS` of crates/core/src/command/registration.rs"
+        ]
     );
     let tree = TREE.replace("\"serve\";", "\"start\";");
     assert_eq!(
         reserved_check(CORE_NAMES, MACRO_NAMES, &tree, DISPATCH),
-        ["crates/kxed/src/app/cli/tree.rs: `const SERVE` is `start`, which is not in `RESERVED_ROOTS` of crates/core/src/command/registration.rs"]
+        [
+            "crates/kxed/src/app/cli/tree.rs: `const SERVE` is `start`, which is not in `RESERVED_ROOTS` of crates/core/src/command/registration.rs"
+        ]
     );
 }

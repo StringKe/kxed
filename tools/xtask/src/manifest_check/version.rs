@@ -2,7 +2,7 @@
 //! 代码模型完整支持 Alpha / Beta / Stable 三档演进，当前阶段门禁（Release Stage Gate）默认锁定仅放行 `0.0.x-alpha`。
 
 use super::metadata::{check_package_readme_on_disk, check_published_package};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value as Json;
 use std::path::Path;
 use toml::{Table, Value};

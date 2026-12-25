@@ -4,7 +4,7 @@
 use super::cluster::Cluster;
 use crate::rooms_cluster::client::Client;
 use crate::support::idempotent::Keys;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};

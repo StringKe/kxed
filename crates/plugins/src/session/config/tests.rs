@@ -1,6 +1,6 @@
 use crate::session::SessionConfig;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::ConfigLoader;
 
 fn section_with_key(mode: &str, key: &str) -> Result<(), String> {

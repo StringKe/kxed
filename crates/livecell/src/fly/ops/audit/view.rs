@@ -1,13 +1,13 @@
 use super::labels::{
-    action_colors, action_display, actor_display, entity_display, subject_display, tenant_display,
-    ACTIONS, KIND_COLORS,
+    ACTIONS, KIND_COLORS, action_colors, action_display, actor_display, entity_display,
+    subject_display, tenant_display,
 };
 use crate::fly::i18n::msg;
 use crate::fly::ops::{AuditExtraColumnKind, AuditLogExtraColumn};
 use crate::sdui::display::empty_text;
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, DateColumn, DateRangeFilter, FilterOption, SelectFilter,
-    Table, TableState, TextColumn, TextFilter,
+    BadgeColumn, ClosureCtx, DateColumn, DateRangeFilter, FilterOption, SelectFilter, Table,
+    TableState, TextColumn, TextFilter, cell_text,
 };
 
 pub(super) fn build_table(state: &TableState, extra_columns: &[AuditLogExtraColumn]) -> Table {

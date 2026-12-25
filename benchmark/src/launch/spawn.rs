@@ -1,4 +1,4 @@
-use super::{instance, DockerConfig, Instance, Launcher, Mode};
+use super::{DockerConfig, Instance, Launcher, Mode, instance};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

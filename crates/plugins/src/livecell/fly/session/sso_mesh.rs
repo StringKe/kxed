@@ -18,7 +18,7 @@ pub(super) fn wire_mesh_sso_revocation(
     #[cfg(feature = "mesh")]
     {
         use crate::livecell::fly::sso_stateless::mesh_revocation::wire::{
-            build_spoke_hook, build_spoke_session_ender, register_hub_rpc, HubRevocationBroadcaster,
+            HubRevocationBroadcaster, build_spoke_hook, build_spoke_session_ender, register_hub_rpc,
         };
         use crate::mesh::client::MeshRuntime;
         use crate::mesh::plugin::MeshHandlerRegistrar;

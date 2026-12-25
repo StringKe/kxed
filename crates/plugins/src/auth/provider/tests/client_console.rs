@@ -1,15 +1,15 @@
 use super::support::{basic_auth, build_harness, extract_hidden_input, send_form, send_get};
 use crate::auth::provider::crypto::hash_secret;
 use crate::auth::provider::{
-    AccessTokenFormat, ConsentRenderCtx, CreateClientInput, LogoutConfirmRenderCtx,
-    OAuthClientType, OAuthPageRenderer, OAuthPageResponse, OAuthResourceConfig,
-    OAuthResourceVerifier, UpdateClientInput, GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS,
-    GRANT_REFRESH_TOKEN,
+    AccessTokenFormat, ConsentRenderCtx, CreateClientInput, GRANT_AUTHORIZATION_CODE,
+    GRANT_CLIENT_CREDENTIALS, GRANT_REFRESH_TOKEN, LogoutConfirmRenderCtx, OAuthClientType,
+    OAuthPageRenderer, OAuthPageResponse, OAuthResourceConfig, OAuthResourceVerifier,
+    UpdateClientInput,
 };
 use axum::http::header::{LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;

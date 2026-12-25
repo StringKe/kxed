@@ -1,7 +1,7 @@
 //! 由表单 schema 派生的只读详情：叫法、选项文字、前后缀与可见条件只在表单声明一次，详情页不再抄一份。
 
 use super::{BooleanEntry, DateEntry, Infolist, InfolistEntry, TextEntry};
-use crate::sdui::schema::derived::{plain_fields, FieldSet};
+use crate::sdui::schema::derived::{FieldSet, plain_fields};
 use crate::sdui::schema::field::{DerivedEntryKind, Field};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoSchema, SchemaSource};
 use crate::sdui::value::cell_text;

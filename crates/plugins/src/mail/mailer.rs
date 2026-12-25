@@ -2,10 +2,10 @@ use crate::mail::events::{MailEvent, MailEventBus};
 use crate::mail::metrics::SendMetricGuard;
 use crate::mail::smtp::build_smtp_transport;
 use crate::mail::{MailAccountConfig, MailAddress, MailConfig, MailError, MailFake, MailMessage};
+use kxed_core::AppCtx;
 #[cfg(any(feature = "object-store", feature = "templates"))]
 use kxed_core::plugin::AppState;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::AppCtx;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

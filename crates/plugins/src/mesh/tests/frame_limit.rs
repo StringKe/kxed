@@ -1,4 +1,4 @@
-use crate::mesh::codec::{build_frame_codec, FrameEncoder};
+use crate::mesh::codec::{FrameEncoder, build_frame_codec};
 use crate::mesh::config::DEFAULT_MAX_FRAME_BYTES;
 use crate::mesh::error::MeshError;
 use crate::mesh::protocol::MeshFrame;

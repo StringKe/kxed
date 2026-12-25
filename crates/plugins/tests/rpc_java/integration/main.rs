@@ -5,7 +5,7 @@ mod rpc_fixture;
 
 use kxed_plugins::rpc::codegen::java::generate;
 use rpc_fixture::description;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn source() -> String {
     generate(&description(), Some("dev.kxed.sample"), "KxedRpc").unwrap()
@@ -103,8 +103,10 @@ fn list_input_keeps_its_columns_and_reads_the_untagged_filter_value_as_json() {
     ] {
         assert!(list.contains(expected), "missing `{expected}` in {list}");
     }
-    assert!(record(&source, "public record SortKey(")
-        .contains("@JsonProperty(\"column\") String column"));
+    assert!(
+        record(&source, "public record SortKey(")
+            .contains("@JsonProperty(\"column\") String column")
+    );
     assert!(source.contains("public enum SortDirection {"));
     assert!(source.contains("public OrdersSearchOutput ordersSearch(ListInput input)"));
 }
@@ -159,12 +161,16 @@ fn an_all_of_merges_referenced_object_parts_and_other_parts_stay_json() {
 
 #[test]
 fn names_that_java_cannot_hold_are_refused() {
-    assert!(generate(&description(), None, "kxed-rpc")
-        .unwrap_err()
-        .contains("class name"));
-    assert!(generate(&description(), Some("dev.1x"), "KxedRpc")
-        .unwrap_err()
-        .contains("package"));
+    assert!(
+        generate(&description(), None, "kxed-rpc")
+            .unwrap_err()
+            .contains("class name")
+    );
+    assert!(
+        generate(&description(), Some("dev.1x"), "KxedRpc")
+            .unwrap_err()
+            .contains("package")
+    );
     let document = json!({
         "api_version": 1,
         "procedures": [
@@ -172,18 +178,22 @@ fn names_that_java_cannot_hold_are_refused() {
             { "name": "orders_create", "kind": "mutation", "stream": false, "input": { "root": { "type": "null" }, "types": {} }, "output": { "root": { "type": "null" }, "types": {} } },
         ],
     });
-    assert!(generate(&document, None, "KxedRpc")
-        .unwrap_err()
-        .contains("both become the Java method"));
+    assert!(
+        generate(&document, None, "KxedRpc")
+            .unwrap_err()
+            .contains("both become the Java method")
+    );
     let clash = json!({
         "api_version": 1,
         "procedures": [{ "name": "probe", "kind": "query", "stream": false,
             "input": { "root": { "type": "null" }, "types": {} },
             "output": { "root": { "$ref": "#/components/schemas/HttpTransport" }, "types": { "HttpTransport": { "type": "object", "properties": { "a": { "type": "string" } } } } } }],
     });
-    assert!(generate(&clash, None, "KxedRpc")
-        .unwrap_err()
-        .contains("clashes"));
+    assert!(
+        generate(&clash, None, "KxedRpc")
+            .unwrap_err()
+            .contains("clashes")
+    );
 }
 
 #[test]

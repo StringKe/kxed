@@ -1,8 +1,8 @@
 //! 审计日志表的行模型与列标识（无硬编码表名，配合 [`super::AuditTables`] 动态定位表）。
 
 use crate::seaorm::audit::DateTimeUtc;
-use sea_orm::sea_query::Iden;
 use sea_orm::FromQueryResult;
+use sea_orm::sea_query::Iden;
 
 #[derive(Copy, Clone, Debug)]
 pub(crate) enum Col {

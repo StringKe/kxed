@@ -3,7 +3,7 @@
 use kxed::crypto::Webhook;
 use kxed::plugins::cache::{AppCtxCache, CachePlugin, WEBHOOK_PROCESSING_TTL};
 use kxed::prelude::*;
-use kxed::testing::{config, TestApp, EVENT_LIMIT};
+use kxed::testing::{EVENT_LIMIT, TestApp, config};
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::time::Duration;

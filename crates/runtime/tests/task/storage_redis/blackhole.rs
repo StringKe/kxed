@@ -1,4 +1,4 @@
-use super::support::{admission, Fixture};
+use super::support::{Fixture, admission};
 use kxed_core::testing::STORAGE_SETTLE;
 use kxed_runtime::task::storage::TaskStore;
 use std::process::Command;

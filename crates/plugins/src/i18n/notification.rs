@@ -1,5 +1,5 @@
 use crate::i18n::SiteI18n;
-use kxed_i18n::{negotiate, I18n, Locale, LocaleInputs, TextDirection};
+use kxed_i18n::{I18n, Locale, LocaleInputs, TextDirection, negotiate};
 
 /// 异步通知（短信/邮件/推送）的目标语言解析结果，同时透传 RTL/LTR 排版方向。
 #[derive(Clone, Debug, PartialEq, Eq)]

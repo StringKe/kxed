@@ -2,11 +2,11 @@
 //! 用命令进程的 harness 手动推进，每一轮的结果都可断言。
 
 use crate::support::{
-    manual, manual_with, outbox_rows, serving, sqlite, until_async, FakePush, Paid, Reply,
+    FakePush, Paid, Reply, manual, manual_with, outbox_rows, serving, sqlite, until_async,
 };
 use kxed_core::Reject;
 use kxed_plugins::notify::{
-    NotifyRelay, NotifyStore, Recipient, RelayReport, MAX_REPLAY_ROWS, OUTBOX_TABLE,
+    MAX_REPLAY_ROWS, NotifyRelay, NotifyStore, OUTBOX_TABLE, Recipient, RelayReport,
 };
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::collections::HashSet;

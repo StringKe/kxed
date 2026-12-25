@@ -1,6 +1,6 @@
 use crate::i18n::config::LocaleNegotiation;
 use crate::i18n::request::negotiation_inputs;
-use kxed_core::{validation_message_key, FieldViolation, ValidationMessages, CUSTOM_RULE};
+use kxed_core::{CUSTOM_RULE, FieldViolation, ValidationMessages, validation_message_key};
 use kxed_i18n::{Catalog, I18n, Locale, LocaleInputs, MessageArg};
 use std::sync::{Arc, OnceLock};
 

@@ -1,9 +1,9 @@
 //! 发往浏览器或经代理转发的帧不是 UTF-8 时，帧之前的命令已经执行，重发也得到同一份字节：结局是 `Settled`，且可能已执行。
 //! 本机连接上的导航、推送与事件中途追加片段的先后。
 
-use super::{chunks, frames, websocket, ForwardSlot};
+use super::{ForwardSlot, chunks, frames, websocket};
 use crate::livecell::mesh::scripted::{
-    browser_socket, connect_message, navigate_message, NavigationWindow, LOADED_MARKER,
+    LOADED_MARKER, NavigationWindow, browser_socket, connect_message, navigate_message,
 };
 use axum::extract::ws::{Message, Utf8Bytes};
 use bytes::Bytes;

@@ -1,7 +1,7 @@
 //! 有界背压策略集成测试：`Reject` 立即返 503 `batch_ingest_busy`，`Wait` 受请求剩余期限与取消信号约束并能在水位释放后恢复。
 
 use crate::support::{GatedSink, TrackEvent};
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppCtx, AppErr, RequestContext, StatusCode};
 use kxed_plugins::batch_ingest::{
     AppCtxBatchIngest, BackpressurePolicy, BatchIngestError, BatchIngestPlugin,

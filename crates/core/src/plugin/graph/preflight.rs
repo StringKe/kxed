@@ -1,4 +1,4 @@
-use super::{resolve_graph, resolve_partial_graph, PluginRegistry, RegisteredPlugin};
+use super::{PluginRegistry, RegisteredPlugin, resolve_graph, resolve_partial_graph};
 use crate::command::RouteInfo;
 use crate::plugin::probe::Published;
 use crate::plugin::{PluginCapabilityId, PluginError, PluginId, PluginResult, ProcessLocalProbe};

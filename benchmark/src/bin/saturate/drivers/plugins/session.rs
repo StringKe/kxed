@@ -1,14 +1,14 @@
 use super::config;
 use super::http::{Client, Reply};
-use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate_then};
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::axum::http::StatusCode;
 use kxed::http::Router;
-use kxed::plugins::session::{mark_authenticated, Session, SessionMetrics, SessionPlugin};
+use kxed::plugins::session::{Session, SessionMetrics, SessionPlugin, mark_authenticated};
 use kxed::serde_json::json;
-use kxed::App;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const RECORD_LIMIT: usize = 1_048_576;

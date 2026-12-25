@@ -1,10 +1,10 @@
 use super::{finish_deadline, finish_failed};
+use crate::task::TaskStatus;
 use crate::task::entry::{Entry, StoredOutcome, WorkItem};
 use crate::task::runtime::RuntimeShared;
-use crate::task::TaskStatus;
 use kxed_core::FailureClass;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
 pub(super) fn finish_retryable(

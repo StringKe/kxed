@@ -112,9 +112,11 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
 
         fs::create_dir(&target).unwrap();
-        assert!(atomic_write(&target, b"collision", Durability::Flush)
-            .await
-            .is_err());
+        assert!(
+            atomic_write(&target, b"collision", Durability::Flush)
+                .await
+                .is_err()
+        );
         assert!(target.is_dir());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }

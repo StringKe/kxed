@@ -1,12 +1,12 @@
 use super::pages::runtime_for;
 use super::support::Notes;
-use crate::fly::{ResourceAccess, ResourceOperation, ACTION_DELETE};
+use crate::fly::{ACTION_DELETE, ResourceAccess, ResourceOperation};
 use crate::live::{
     ComponentFuture, DeniedSubmit, LiveError, LiveResult, ProcedureInfo, ProcedureRunner,
     SubmitRejection, SubmitRejectionKind,
 };
 use crate::sdui::{LivecellRuntime, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 

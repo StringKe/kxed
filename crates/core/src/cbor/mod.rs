@@ -8,8 +8,8 @@ mod ser;
 mod tests;
 
 pub use prescan::has_indefinite_bignum;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 /// 编码失败：超出上限是调用方可预期的容量结果，`Invalid` 是类型本身无法编码，带编码器原文供日志使用。
 #[derive(Debug, PartialEq, Eq)]

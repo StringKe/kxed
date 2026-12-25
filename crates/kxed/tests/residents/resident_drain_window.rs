@@ -1,18 +1,18 @@
 //! Mailbox drain 之后、Resident drain 之前的窗口：已激活实体继续回答远端调用与接管方的 release 询问，且 Mailbox drain 不等待在途 Resident 调用（`RESIDENT.md` 第 3 节 drain 合同）。
 
 use bytes::Bytes;
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::resident::{Resident, ResidentCtx, ResidentId};
-use kxed::App;
 use kxed_runtime::fabric::{
-    AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler,
-    NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
+    AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, KIND_RESIDENT_CALL,
+    KIND_RESIDENT_RELEASE, MailboxHandler, NodeId,
 };
 use kxed_runtime::resident::{
-    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentMessage,
-    ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, WIRE_MAX_PAYLOAD,
+    ResidentCallFrame, ResidentCallReply, ResidentMessage, ResidentReleaseFrame,
+    ResidentReleaseOutcome, ResidentReleaseReply, WIRE_MAX_PAYLOAD, decode_bounded, encode_bounded,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;

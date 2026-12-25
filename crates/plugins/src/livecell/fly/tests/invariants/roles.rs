@@ -1,7 +1,7 @@
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::proptest_support::run_cases;
-use kxed_livecell::fly::PanelAccess;
 use kxed_livecell::Text;
+use kxed_livecell::fly::PanelAccess;
 use std::sync::Arc;
 
 #[test]

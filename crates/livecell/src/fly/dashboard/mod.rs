@@ -12,9 +12,9 @@ mod table_widget_column;
 pub(crate) mod tests;
 
 pub use context::DashboardLoadCtx;
-pub use filters::{DashboardFilters, ACTION_FILTER_APPLY, ACTION_FILTER_RESET, FILTER_FIELD_ROOT};
+pub use filters::{ACTION_FILTER_APPLY, ACTION_FILTER_RESET, DashboardFilters, FILTER_FIELD_ROOT};
 pub use page::{
-    DashboardPage, ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
+    ACTION_REFRESH, ACTION_RETRY, DashboardPage, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
     WIDGET_ROUND_TIMEOUT,
 };
 pub use table_widget::{TableCard, TableWidget};

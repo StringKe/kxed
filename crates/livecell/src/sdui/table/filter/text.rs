@@ -1,10 +1,10 @@
 //! 文本筛选器：支持精确、前缀与包含三种匹配方式，底层复用 `TextInput`。
 
 use super::{FilterTier, PreparedFilter, TableFilter};
+use crate::sdui::RenderSink;
 use crate::sdui::fields::TextInput;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Rule, Schema};
 use crate::sdui::table::query::FilterKey;
-use crate::sdui::RenderSink;
 
 /// 文本筛选器的匹配模式，决定写入 URL 与查询的键后缀。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

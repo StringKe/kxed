@@ -1,23 +1,21 @@
 use super::super::*;
-use super::support::{action_event, MockContract, MockRunner};
+use super::support::{MockContract, MockRunner, action_event};
 use crate::fly::{ResourceError, ResourceErrorKind};
-use crate::sdui::{modal_field, modal_scope, EventCtx, LiveError, TextInput, ToggleAction, Viewer};
-use serde_json::{json, Value};
+use crate::sdui::{EventCtx, LiveError, TextInput, ToggleAction, Viewer, modal_field, modal_scope};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 #[tokio::test]
 async fn execute_enforces_visibility_predicates_and_namespace_isolation() {
     let contract = MockContract::default();
-    let mut state_a =
-        ActionState::for_list(vec![
-            ResourceAction::new("approve", ActionScope::Record).when_field_eq("status", "pending")
-        ])
-        .with_namespace("alpha");
-    let mut state_b =
-        ActionState::for_list(vec![
-            ResourceAction::new("approve", ActionScope::Record).when_field_eq("status", "pending")
-        ])
-        .with_namespace("beta");
+    let mut state_a = ActionState::for_list(vec![
+        ResourceAction::new("approve", ActionScope::Record).when_field_eq("status", "pending"),
+    ])
+    .with_namespace("alpha");
+    let mut state_b = ActionState::for_list(vec![
+        ResourceAction::new("approve", ActionScope::Record).when_field_eq("status", "pending"),
+    ])
+    .with_namespace("beta");
 
     let viewer = Viewer::anonymous();
     state_a
@@ -37,10 +35,12 @@ async fn execute_enforces_visibility_predicates_and_namespace_isolation() {
     // 1. alpha 收到 beta 的事件不响应（命名空间隔离）。
     let mut ctx = EventCtx::new(&viewer);
     let beta_event = action_event(state_b.method_for("approve"), vec![json!("1")]);
-    assert!(state_a
-        .dispatch(&contract, &beta_event, &mut ctx, None)
-        .await
-        .is_none());
+    assert!(
+        state_a
+            .dispatch(&contract, &beta_event, &mut ctx, None)
+            .await
+            .is_none()
+    );
 
     // 2. alpha 对已审批记录 1 伪造调用被服务端拒绝，不调用 run_action。
     let mut ctx = EventCtx::new(&viewer);
@@ -142,13 +142,13 @@ async fn execute_recomputes_toggle_from_record_snapshot_and_supports_select_valu
 #[tokio::test]
 async fn quick_edit_prefills_from_record_and_binds_field_errors_with_namespace() {
     let contract = MockContract::default();
-    let mut state =
-        ActionState::for_list(vec![ResourceAction::new("quick_edit", ActionScope::Record)
-            .quick_edit((
-                TextInput::make("title").required(),
-                TextInput::make("note").required(),
-            ))])
-        .with_namespace("tasks");
+    let mut state = ActionState::for_list(vec![
+        ResourceAction::new("quick_edit", ActionScope::Record).quick_edit((
+            TextInput::make("title").required(),
+            TextInput::make("note").required(),
+        )),
+    ])
+    .with_namespace("tasks");
 
     let viewer = Viewer::anonymous();
     state

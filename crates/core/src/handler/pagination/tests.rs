@@ -1,8 +1,8 @@
 use super::*;
-use axum::body::{to_bytes, Body};
-use axum::routing::get;
 use axum::Router;
-use serde_json::{json, Value};
+use axum::body::{Body, to_bytes};
+use axum::routing::get;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 fn page(uri: &str) -> Result<PageQuery, AppErr> {

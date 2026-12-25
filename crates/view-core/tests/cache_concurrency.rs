@@ -1,8 +1,8 @@
-use kxed_view_core::{encode_comment_key_into, CacheKey, ComponentCache, DepStore};
+use kxed_view_core::{CacheKey, ComponentCache, DepStore, encode_comment_key_into};
 use proptest::prelude::*;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, Barrier,
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 fn decode_percent_key(encoded: &str) -> String {

@@ -1,9 +1,9 @@
 //! `DiffViewer` 的文本行级差异渲染：输出 Unified 单栏或 Split 并排两栏代码差异表格，支持行号与折叠上下文提示。
 
 use super::diff_viewer::{DiffViewer, LineDiff};
-use super::line_diff::{split_diff_rows, DiffHunk, DiffLine, DiffViewMode, LineDiffKind};
+use super::line_diff::{DiffHunk, DiffLine, DiffViewMode, LineDiffKind, split_diff_rows};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::{view, EmptyState, Lazy, MessageArg, RenderSink, RenderSsr};
+use crate::sdui::{EmptyState, Lazy, MessageArg, RenderSink, RenderSsr, view};
 
 pub(super) fn render_line_diff(
     viewer: &DiffViewer,

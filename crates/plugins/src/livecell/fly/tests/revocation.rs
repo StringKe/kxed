@@ -5,8 +5,8 @@ use crate::auth::{
     AuthAudit, AuthError, AuthStore, LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use axum::http::StatusCode;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct FailingRevoke {
     inner: MemoryAuthStore,

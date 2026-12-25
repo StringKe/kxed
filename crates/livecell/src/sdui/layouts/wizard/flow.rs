@@ -1,10 +1,10 @@
 //! FlowSteps：只读的流转步骤条，例如订单的待付款、已付款、已发货、已完成。外观与 Wizard 的步骤条同一套，但没有面板、翻页与点击，每一步的状态由调用方按记录当前走到哪一步给出。
 
-use super::status::{finish_icon, StatusLabels, StepStatus};
+use super::status::{StatusLabels, StepStatus, finish_icon};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, field_api::component_asset_builders,
 };
-use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr, TimeDisplay};
+use crate::sdui::{Assets, Lazy, RenderSink, RenderSsr, TimeDisplay, push_assets, push_style};
 
 const FLOW_STEPS: ElementKind = ElementKind::new("kxed-flow-steps");
 

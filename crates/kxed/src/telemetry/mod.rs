@@ -20,9 +20,9 @@ pub(crate) use config::TelemetryConfig;
 #[cfg(feature = "otel")]
 pub(crate) use config::TelemetrySettings;
 #[cfg(feature = "otel")]
-use export::build;
-#[cfg(feature = "otel")]
 pub(crate) use export::Providers;
+#[cfg(feature = "otel")]
+use export::build;
 #[cfg(feature = "otel")]
 use span::install_hooks;
 #[cfg(feature = "otel")]

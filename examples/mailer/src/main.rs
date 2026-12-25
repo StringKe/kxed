@@ -13,7 +13,7 @@ use kxed::plugins::notify::NotifyPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::prelude::*;
 use mail::SmtpConfig;
-use notice::{MailChannel, MAIL};
+use notice::{MAIL, MailChannel};
 
 const DEFAULT_DATABASE: &str = "sqlite://mailer.sqlite?mode=rwc";
 

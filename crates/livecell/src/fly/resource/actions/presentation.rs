@@ -1,9 +1,9 @@
-use super::row_control::{build_row_control, more, row_delete, RowControl, RowDelete, RowLink};
+use super::row_control::{RowControl, RowDelete, RowLink, build_row_control, more, row_delete};
 use super::state::{action_key_for_namespace, method_for_namespace};
 use super::{ActionScope, ActionState, ResourceAction};
 use crate::sdui::{
-    cell_text, ClosureCtx, Color, Link, MenuItem, OverlayPlacement, RenderSink, SchemaComponent,
-    Table,
+    ClosureCtx, Color, Link, MenuItem, OverlayPlacement, RenderSink, SchemaComponent, Table,
+    cell_text,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;

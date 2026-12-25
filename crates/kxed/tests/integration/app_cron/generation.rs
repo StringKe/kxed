@@ -1,4 +1,4 @@
-use super::{every_second, hourly, names, Digest};
+use super::{Digest, every_second, hourly, names};
 use kxed::app::Running;
 use kxed::prelude::*;
 use kxed::task::TaskSpec;

@@ -1,6 +1,6 @@
 use crate::settings::events::SettingsEventBus;
 use crate::settings::groups::store::{SettingsRow, SettingsStore};
-use crate::settings::groups::{SettingsError, SettingsGroup, MAX_SETTINGS_BYTES};
+use crate::settings::groups::{MAX_SETTINGS_BYTES, SettingsError, SettingsGroup};
 use crate::settings::trace::record_op;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -228,7 +228,11 @@ pub(crate) fn decode<T: SettingsGroup>(stored: &Value) -> T {
         if serde_json::from_value::<T>(Value::Object(candidate.clone())).is_ok() {
             readable = candidate;
         } else {
-            tracing::warn!(group = T::NAME, field = key.as_str(), "a stored setting no longer matches its field; reading the default for it until the next save");
+            tracing::warn!(
+                group = T::NAME,
+                field = key.as_str(),
+                "a stored setting no longer matches its field; reading the default for it until the next save"
+            );
         }
     }
     serde_json::from_value(Value::Object(readable)).unwrap_or_default()

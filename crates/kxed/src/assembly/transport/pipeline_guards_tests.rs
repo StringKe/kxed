@@ -1,22 +1,22 @@
 //! HTTP 管线反代顺序、`SitePolicyLayer`/`HostDispatch`、自定义 `ErrorPages` 接管 400/503 与 `ProcedurePlugin` 排序端到端回归测试。
 
-use crate::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
 use crate::App;
+use crate::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
 use axum::extract::Request;
 use axum::http::header::{ACCEPT, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::procedure::{ProcedurePlugin, RpcEndpoint, RpcState};
 use kxed_runtime::task::{Maintenance, TaskService};
 #[cfg(feature = "security")]
 use kxed_web_site::SitePolicy;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn test_config(overrides: &[(&str, Value)]) -> ConfigLoader {

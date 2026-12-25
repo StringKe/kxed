@@ -1,8 +1,8 @@
 use super::lock::{compat_class, drift};
-use super::run::{select, Options};
-use super::stats::{verdict, Stats};
-use super::{parse_targets, Target};
-use serde_json::{json, Value};
+use super::run::{Options, select};
+use super::stats::{Stats, verdict};
+use super::{Target, parse_targets};
+use serde_json::{Value, json};
 
 #[test]
 fn output_handles_broken_pipe_without_hiding_other_errors() {
@@ -197,16 +197,22 @@ fn findings_failures_missing_stats_and_slow_targets_fail() {
         corpus: Some(3),
     };
     assert!(verdict(true, &[], &healthy, 60).is_ok());
-    assert!(verdict(true, &strings(&["crash-abc"]), &healthy, 60)
-        .unwrap_err()
-        .contains("crash-abc"));
+    assert!(
+        verdict(true, &strings(&["crash-abc"]), &healthy, 60)
+            .unwrap_err()
+            .contains("crash-abc")
+    );
     assert!(verdict(false, &[], &healthy, 60).is_err());
-    assert!(verdict(true, &[], &Stats::default(), 60)
-        .unwrap_err()
-        .contains("no final stats"));
-    assert!(verdict(true, &[], &healthy, 600)
-        .unwrap_err()
-        .contains("below the floor"));
+    assert!(
+        verdict(true, &[], &Stats::default(), 60)
+            .unwrap_err()
+            .contains("no final stats")
+    );
+    assert!(
+        verdict(true, &[], &healthy, 600)
+            .unwrap_err()
+            .contains("below the floor")
+    );
 }
 
 /// gate 的 fuzz-check 要在 fuzz 自己的 nightly 与 `fuzz/target` 上编译 harness 与种子、回归测试。
@@ -249,7 +255,7 @@ fn fuzz_check_rejects_unformatted_fuzz_sources() {
     std::fs::create_dir_all(fuzz.join("src")).unwrap();
     std::fs::write(
         fuzz.join("Cargo.toml"),
-        "[package]\nname = \"fmt-probe\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n",
+        "[package]\nname = \"fmt-probe\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[workspace]\n",
     )
     .unwrap();
     let source = fuzz.join("src/lib.rs");
@@ -305,7 +311,9 @@ fn a_normal_dependency_that_builds_a_cdylib_is_reported() {
         node("plain", &[]),
         node("built-tool", &[]),
     ]));
-    assert!(super::cdylib::cdylib_dependencies(&clean)
-        .unwrap()
-        .is_empty());
+    assert!(
+        super::cdylib::cdylib_dependencies(&clean)
+            .unwrap()
+            .is_empty()
+    );
 }

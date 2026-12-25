@@ -1,12 +1,12 @@
 use crate::i18n::{
-    build_locale_prefix_redirect, extract_path_locale, I18nPlugin, LocaleNegotiation,
-    RequestLanguage, RouteLocaleRule,
+    I18nPlugin, LocaleNegotiation, RequestLanguage, RouteLocaleRule, build_locale_prefix_redirect,
+    extract_path_locale,
 };
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, LOCATION, VARY};
 use axum::http::{Request, StatusCode};
-use kxed_core::testing::PluginHarness;
 use kxed_core::RequestContext;
+use kxed_core::testing::PluginHarness;
 use kxed_i18n::{Locale, TextDirection};
 use kxed_web_site::SitePolicy;
 use std::sync::Arc;
@@ -84,11 +84,13 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
     assert_eq!(ur_lang.locale().as_str(), "ur");
     assert_eq!(ur_lang.direction(), TextDirection::Rtl);
     let cookie = ur_lang.switch_cookie("hi", true).expect("switch to hi");
-    assert!(cookie
-        .header_value()
-        .to_str()
-        .unwrap()
-        .starts_with("store_locale=hi;"));
+    assert!(
+        cookie
+            .header_value()
+            .to_str()
+            .unwrap()
+            .starts_with("store_locale=hi;")
+    );
 
     // 4. C 端无前缀路径走独立 cookie 与 Accept-Language 协商，且不读后台 cookie。
     let mut c_cookie_req = Request::builder()

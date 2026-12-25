@@ -1,7 +1,7 @@
 use super::AppErr;
 use crate::Reject;
-use axum::http::header::RETRY_AFTER;
 use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
 use axum::response::IntoResponse;
 use std::io::ErrorKind;
 
@@ -46,8 +46,8 @@ fn string_conversions_and_internal_hide_the_text_from_the_response() {
 /// 限频按调用位置分组：同一函数里两处 `?` 各自记一条，不会互相压制。
 #[test]
 fn each_conversion_site_logs_its_own_internal_error() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct Count(Arc<AtomicUsize>);
 
@@ -137,7 +137,7 @@ impl crate::CallFailure for Outcome {
 
 #[test]
 fn converted_failures_keep_their_class_and_execution_on_a_500() {
-    use crate::{call_failure_error_of, CallFailure, FailureClass};
+    use crate::{CallFailure, FailureClass, call_failure_error_of};
     let cases = [
         (
             Outcome(FailureClass::Indeterminate, true),
@@ -208,7 +208,7 @@ fn a_failure_that_contradicts_the_status_is_rejected_on_decode() {
 
 #[tokio::test(start_paused = true)]
 async fn an_indeterminate_500_is_resent_only_when_the_call_is_idempotent() {
-    use crate::{call_failure_error_of, CallRetry, FailureClass};
+    use crate::{CallRetry, FailureClass, call_failure_error_of};
     use std::cell::Cell;
     let run = |idempotent: bool| async move {
         let calls = Cell::new(0);

@@ -1,8 +1,8 @@
 use super::TusError;
-use axum::http::header::{HeaderName, CONTENT_TYPE};
 use axum::http::HeaderMap;
-use base64::engine::general_purpose::STANDARD;
+use axum::http::header::{CONTENT_TYPE, HeaderName};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 

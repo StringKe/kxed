@@ -1,6 +1,6 @@
+use ::jsonwebtoken::Algorithm;
 use ::jsonwebtoken::crypto::{JwtSigner, JwtVerifier};
 use ::jsonwebtoken::signature::{Error, Signer, Verifier};
-use ::jsonwebtoken::Algorithm;
 use ring::hmac;
 
 fn key(algorithm: Algorithm, secret: &[u8]) -> hmac::Key {

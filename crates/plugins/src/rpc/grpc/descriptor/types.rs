@@ -1,7 +1,7 @@
 //! JSON Schema 到 protobuf 的映射：对象变 message，数组变 repeated，标量与 `$ref` 直译。
 //! 根是标量时包成单字段的 `value`，gRPC 的 request 与 response 必须是 message。
 
-use crate::rpc::grpc::descriptor::{field, PACKAGE};
+use crate::rpc::grpc::descriptor::{PACKAGE, field};
 use kxed_runtime::procedure::description::{merge_all_of, split_nullable};
 use kxed_runtime::procedure::schema::{self, SchemaSet};
 use prost_types::field_descriptor_proto::{Label, Type};

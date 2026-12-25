@@ -3,7 +3,7 @@
 use super::request_log::{get, logging_runtime};
 use super::shutdown::serve_http_as;
 use super::*;
-use crate::logging::{filtered_layers, LogFormat};
+use crate::logging::{LogFormat, filtered_layers};
 use crate::protocol::HostDispatch;
 use crate::server::HttpListener;
 use parking_lot::Mutex;
@@ -145,7 +145,9 @@ async fn access_log_writes_one_info_line_per_business_request() {
 #[tokio::test]
 async fn access_log_is_silenced_by_config_or_by_its_target_filter() {
     assert!(requests_logged("info", false).await.is_empty());
-    assert!(requests_logged("info,kxed::access=off", true)
-        .await
-        .is_empty());
+    assert!(
+        requests_logged("info,kxed::access=off", true)
+            .await
+            .is_empty()
+    );
 }

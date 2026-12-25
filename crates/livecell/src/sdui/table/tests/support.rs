@@ -3,7 +3,7 @@ use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
 use crate::sdui::{ClosureCtx, ComponentEvent, ComponentOperation, RenderOperation, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

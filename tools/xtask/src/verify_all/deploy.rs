@@ -3,7 +3,7 @@
 
 use crate::support::{self, evidence::Evidence, evidence::StepRecord};
 use crate::{doctor, gate};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::Command;
 use std::time::Instant;
 
@@ -163,7 +163,9 @@ pub(super) fn build_args(revision: &str, dockerfile: &str, registry: Option<&str
 /// smoke 的结论只对 LABEL 指向的提交成立，过期 image 会把别的 revision 的结果记到 HEAD 名下。
 pub(super) fn check_revision(image: &str, label: &str, revision: &str) -> Result<()> {
     if label != revision {
-        bail!("{image} carries {REVISION_LABEL}={label:?}, not HEAD {revision}; rebuild it or unset {IMAGE_VARIABLE}");
+        bail!(
+            "{image} carries {REVISION_LABEL}={label:?}, not HEAD {revision}; rebuild it or unset {IMAGE_VARIABLE}"
+        );
     }
     Ok(())
 }

@@ -2,17 +2,17 @@ use crate::http_client::{HttpClient, HttpFake};
 use crate::notify::channel::ChannelRegistry;
 use crate::notify::fcm::{FcmChannel, FcmConfig, FcmMessage};
 use crate::notify::relay::NotifyRelay;
-use crate::notify::store::schema::create_statements;
 use crate::notify::store::NotifyStore;
+use crate::notify::store::schema::create_statements;
 use crate::notify::{Channels, Notification, NotifyConfig, Recipient};
-use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{
     InboxRefreshFuture, InstalledUserPush, UserNotice, UserPush, UserPushFuture,
 };
 use kxed_core::{GuardName, Uid};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) const TEST_RSA_PEM: &str = include_str!("../../../auth/tests/keys/rsa-test-private.pem");

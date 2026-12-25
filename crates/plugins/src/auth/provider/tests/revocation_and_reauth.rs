@@ -1,23 +1,23 @@
-use super::support::{basic_auth, build_harness, send_get, DemoSubjectSource, TEST_RSA_PEM};
+use super::support::{DemoSubjectSource, TEST_RSA_PEM, basic_auth, build_harness, send_get};
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::crypto::now_unix_secs;
 use crate::auth::provider::http::router_with_revocation_path;
 use crate::auth::provider::{
-    AccessTokenFormat, AuthenticatedSubject, BackchannelLogoutFailure, LogoutDeliveryStatus,
-    MemoryOAuthProviderStore, OAuthProviderConfig, OAuthProviderService, OAuthProviderStore,
-    OAuthSubjectSource, SigningKey, SigningKeySet, StaticClientConfig, SubjectClaims,
-    SubjectFuture, SubjectRevocationStatus, GRANT_AUTHORIZATION_CODE,
+    AccessTokenFormat, AuthenticatedSubject, BackchannelLogoutFailure, GRANT_AUTHORIZATION_CODE,
+    LogoutDeliveryStatus, MemoryOAuthProviderStore, OAuthProviderConfig, OAuthProviderService,
+    OAuthProviderStore, OAuthSubjectSource, SigningKey, SigningKeySet, StaticClientConfig,
+    SubjectClaims, SubjectFuture, SubjectRevocationStatus,
 };
 use crate::http_client::{HttpClient, HttpClientConfig};
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, LOCATION};
 use axum::http::{Extensions, HeaderMap, Method, Request, StatusCode};
 use axum::routing::post;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::SecretString;
 use parking_lot::Mutex;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::net::TcpListener;
@@ -300,12 +300,14 @@ async fn prompt_login_and_max_age_enforce_reauth_and_close_loop_once_reauthentic
     )
     .await;
     assert_eq!(st, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .starts_with("/account/login?force=1&return_to="));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("/account/login?force=1&return_to=")
+    );
 
     *h.subjects.active_session.lock() = Some(
         AuthenticatedSubject::new("emp_1001", now - 1)
@@ -390,17 +392,19 @@ async fn backchannel_logout_exhaustion_fires_failure_hook_and_targeted_dispatch(
                 .await
                 .unwrap();
             assert_eq!(claimed.len(), 1);
-            assert!(store
-                .update_logout_delivery(
-                    &due[0].jti,
-                    "test-requeue",
-                    LogoutDeliveryStatus::Pending,
-                    attempt,
-                    0,
-                    due[0].last_error.as_deref(),
-                )
-                .await
-                .unwrap());
+            assert!(
+                store
+                    .update_logout_delivery(
+                        &due[0].jti,
+                        "test-requeue",
+                        LogoutDeliveryStatus::Pending,
+                        attempt,
+                        0,
+                        due[0].last_error.as_deref(),
+                    )
+                    .await
+                    .unwrap()
+            );
         } else {
             assert!(due.is_empty());
         }

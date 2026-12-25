@@ -2,7 +2,7 @@
 #![cfg(feature = "seaorm-sqlite")]
 
 use crate::seaorm::{AppCtxDatabase, Encrypted, SeaOrmPlugin};
-use kxed_core::command::{command_registrations, CommandProcess, Output, ParsedArgs};
+use kxed_core::command::{CommandProcess, Output, ParsedArgs, command_registrations};
 use kxed_core::crypto::{AppCtxCrypto, AppKey, Crypto};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, CallFailure, ConfigLoader, StatusCode};

@@ -4,13 +4,13 @@ use futures_util::future::BoxFuture;
 use kxed::config::ConfigLoader;
 use kxed::plugins::domain_events::{
     AppCtxDomainEvents, DomainEventEnvelope, DomainEventError, DomainEventTransport,
-    DomainEventsConfig, DomainEventsPlugin, OutboxMeta, ReplayReport, ReplayRequest,
-    MESH_RPC_REPLAY, MESH_TOPIC_EVENT,
+    DomainEventsConfig, DomainEventsPlugin, MESH_RPC_REPLAY, MESH_TOPIC_EVENT, OutboxMeta,
+    ReplayReport, ReplayRequest,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshConfig, MeshPeerConfig, MeshPlugin};
 use kxed::prelude::*;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::SecretString;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_runtime::task::TaskDrainStatus;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

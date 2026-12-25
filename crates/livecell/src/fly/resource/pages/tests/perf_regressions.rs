@@ -1,6 +1,6 @@
 use crate::fly::resource::{
-    ActionScope, ActionTarget, CreatePage, EditPage, EmbeddedRelation, ListPage, ResourceAccess,
-    ResourceAction, ResourceContract, ResourceError, ResourceRoutes, ViewPage, ACTION_SAVE,
+    ACTION_SAVE, ActionScope, ActionTarget, CreatePage, EditPage, EmbeddedRelation, ListPage,
+    ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceRoutes, ViewPage,
 };
 use crate::sdui::table::{
     FilterOption, Record, RecordPage, SelectFilter, Table, TableQuery, TableState, TextColumn,
@@ -9,9 +9,9 @@ use crate::sdui::{
     Infolist, LivecellRuntime, MountReason, Schema, Select, SelectOption, Stat, TextEntry,
     TextInput, Viewer,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Barrier;
 
 #[derive(Clone, Default)]

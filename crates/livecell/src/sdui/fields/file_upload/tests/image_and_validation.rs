@@ -3,10 +3,10 @@
 use super::{render, upload};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    FileUpload, ImageUpload, RenderOperation, SchemaComponentExt, Validator, Viewer,
-    DEFAULT_IMAGE_MIME_TYPES,
+    DEFAULT_IMAGE_MIME_TYPES, FileUpload, ImageUpload, RenderOperation, SchemaComponentExt,
+    Validator, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render_image(state: Value, field: ImageUpload) -> String {

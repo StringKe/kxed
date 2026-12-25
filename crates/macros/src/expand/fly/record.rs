@@ -1,6 +1,6 @@
 use super::attrs::{
-    named_fields, parse_record_field, parse_struct_attrs, to_screaming_snake, to_snake_case,
-    RecordField,
+    RecordField, named_fields, parse_record_field, parse_struct_attrs, to_screaming_snake,
+    to_snake_case,
 };
 use crate::support::FlyPaths;
 use proc_macro2::TokenStream;

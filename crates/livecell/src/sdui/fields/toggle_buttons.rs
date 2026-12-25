@@ -1,15 +1,15 @@
 use super::choice::{
-    apply_grid, boolean_value, choice_style, GridDirection, OptionGrid, FALSE_VALUE, TRUE_VALUE,
+    FALSE_VALUE, GridDirection, OptionGrid, TRUE_VALUE, apply_grid, boolean_value, choice_style,
 };
 use crate::sdui::overlay::tooltip_id;
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent,
 };
 use crate::sdui::{
-    render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsrExt,
-    Tooltip,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsrExt, Tooltip, render_with_assets,
+    view,
 };
 use std::collections::BTreeMap;
 

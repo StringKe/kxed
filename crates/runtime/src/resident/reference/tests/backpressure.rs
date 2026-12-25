@@ -1,8 +1,8 @@
 //! 传输层背压测试：对端流控饱和时 `handle` 未执行，本机视图未变期间按 `Busy` 退避重试而不消耗重定向预算。
 
 use super::*;
-use crate::fabric::{AckError, AskError, InboundMode, Reject, KIND_RESIDENT_CALL};
-use crate::resident::reference::remote::{map_ack_err, outcome_of, RemoteCallOutcome};
+use crate::fabric::{AckError, AskError, InboundMode, KIND_RESIDENT_CALL, Reject};
+use crate::resident::reference::remote::{RemoteCallOutcome, map_ack_err, outcome_of};
 
 /// 对端在准入阶段按 peer credit 已满拒绝前 `busy` 次 call，调用方收到的是真实 wire 上的 `Reject::Busy`。
 struct BusyThenOk {

@@ -31,8 +31,8 @@ use crate::sdui::{
     RenderCtx, RenderSsr, TopicMessage, Viewer,
 };
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[derive(Default)]
 struct Access(AtomicBool);

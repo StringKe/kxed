@@ -2,11 +2,11 @@
 //! 彻底去除浏览器原生 `<input type="number">` 微调箭头与滚轮误触，十进制加减由 `custom-slider-number.ts` 精确执行。
 
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, view};
 
 const NUMBER_CONTROLS: ElementKind = ElementKind::new("kxed-number-controls");
 const NUMBER_STEP_UP: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-up");
@@ -241,9 +241,9 @@ field_builders!(NumberInput);
 #[cfg(test)]
 mod tests {
     use super::NumberInput;
-    use crate::sdui::schema::ClosureCtx;
-    use crate::sdui::SchemaComponentExt;
     use crate::Locale;
+    use crate::sdui::SchemaComponentExt;
+    use crate::sdui::schema::ClosureCtx;
 
     #[test]
     fn suffix_precedes_the_stepper_column_which_stays_out_of_tab_order() {

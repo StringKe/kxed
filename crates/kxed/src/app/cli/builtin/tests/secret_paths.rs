@@ -1,4 +1,4 @@
-use super::super::redact::{is_sensitive_name, looks_secret, Leaf};
+use super::super::redact::{Leaf, is_sensitive_name, looks_secret};
 use serde_json::json;
 
 const ROTATED_KEYS: [&str; 6] = [

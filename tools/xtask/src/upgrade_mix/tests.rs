@@ -1,4 +1,4 @@
-use super::{combined, parse, Action, Evidence};
+use super::{Action, Evidence, combined, parse};
 
 fn args(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()

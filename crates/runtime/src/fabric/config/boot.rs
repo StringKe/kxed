@@ -1,12 +1,12 @@
 //! 启动期复核。`FabricSettings` 全部字段 pub，direct assembly 直接填字段就能绕过 `from_var_results` / `from_settings` 里的全部 fail-closed 判据，于是 quorum、PSK 与 advertise 这三条安全相关的规则必须在 `boot` 再跑一次。
 
-use super::detector::{validate_detector, FabricDetector};
-use super::discovery::{check_multicast_addr, FabricDiscoveryMode};
-use super::endpoint::{check_advertise, Endpoint};
+use super::detector::{FabricDetector, validate_detector};
+use super::discovery::{FabricDiscoveryMode, check_multicast_addr};
+use super::endpoint::{Endpoint, check_advertise};
 use super::membership::FabricMembershipBackend;
 use super::placement::{reject_isolated_quorum, reject_unreachable_quorum};
 use super::session::validate_retire_timeout;
-use super::{psk, FabricConfigError, FabricSettings};
+use super::{FabricConfigError, FabricSettings, psk};
 use crate::fabric::types::{NodeId, ProcessCapabilities};
 use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;

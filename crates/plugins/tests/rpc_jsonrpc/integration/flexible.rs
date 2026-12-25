@@ -4,10 +4,11 @@ use super::support::{boot, post_json, with_test_context};
 use axum::http::{HeaderMap, StatusCode};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::rpc::jsonrpc::{
-    JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller, JsonRpcDispatchResult,
-    JsonRpcDispatcher, JsonRpcError, JsonRpcFuture, JsonRpcPlugin, INVALID_PARAMS, INVALID_REQUEST,
+    INVALID_PARAMS, INVALID_REQUEST, JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx,
+    JsonRpcCaller, JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcError, JsonRpcFuture,
+    JsonRpcPlugin,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct StaticTokenAuth {

@@ -1,9 +1,9 @@
 //! 控件约束下发到浏览器 `data-livecell-rules` 的映射，文案与服务端判定逐字一致。
 
-use super::{parse_finite, parse_step, FieldConstraint};
-use crate::sdui::schema::field::Field;
-use crate::sdui::schema::ClosureCtx;
+use super::{FieldConstraint, parse_finite, parse_step};
 use crate::sdui::MessageArg;
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::schema::field::Field;
 use serde_json::{Number, Value};
 
 impl Field {

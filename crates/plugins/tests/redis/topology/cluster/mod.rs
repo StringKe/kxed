@@ -9,7 +9,7 @@ use kxed_plugins::redis::fred::prelude::{
 };
 use kxed_plugins::redis::fred::util::redis_keyslot;
 use kxed_plugins::redis::{
-    del_keys, is_same_slot, mget_values, tagged_key, RedisPool, SlotLeaseOptions, SlotLeasePool,
+    RedisPool, SlotLeaseOptions, SlotLeasePool, del_keys, is_same_slot, mget_values, tagged_key,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -152,7 +152,10 @@ async fn a_primary_failover_recovers_pool_reads_and_writes() {
     })
     .await;
     let recovered = recover_writes(&pool, &key, started).await;
-    println!("redis-cluster primary {}:{} killed; pool read the replicated key after {read_back:?}, writes recovered after {recovered:?}", primary.host, primary.port);
+    println!(
+        "redis-cluster primary {}:{} killed; pool read the replicated key after {read_back:?}, writes recovered after {recovered:?}",
+        primary.host, primary.port
+    );
     // 恢复后每个 pool client 的首条命令都要直接成功，并把 slot 缓存换到被提升的从节点。
     let expected: Option<String> = pool.get(key.as_str()).await.unwrap();
     let slot = redis_keyslot(key.as_bytes());
@@ -178,11 +181,7 @@ async fn a_primary_failover_recovers_pool_reads_and_writes() {
         let joined = info.contains("role:slave")
             && info.contains("master_link_status:up")
             && state.contains("cluster_state:ok");
-        if joined {
-            Ok(())
-        } else {
-            Err(info)
-        }
+        if joined { Ok(()) } else { Err(info) }
     })
     .await;
     restarted.quit().await.unwrap();

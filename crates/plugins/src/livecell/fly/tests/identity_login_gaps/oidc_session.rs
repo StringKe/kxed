@@ -1,26 +1,26 @@
 //! 缺口 1 回归：Fly 登录会话走到 OIDC 授权码签发、ID Token 声明核对、安全不变量与存储故障 503。
 
-use super::{enroll_totp, seed_staff, staff_config, test_keyring, NEW_PASSWORD, PASSWORD};
+use super::{NEW_PASSWORD, PASSWORD, enroll_totp, seed_staff, staff_config, test_keyring};
 use crate::auth::provider::{
     OAuthProviderError, OAuthProviderPlugin, OAuthSubjectSource, SigningKey, SigningKeySet,
 };
 use crate::auth::{AuthPlugin, MemoryAuthStore};
+use crate::identity::IdentityOidcSubjects;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::model::{TenantStatus, UserStatus};
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::{IdentityStore, MemoryIdentityStore, TenancyStore};
 use crate::identity::tenancy::TenancyService;
-use crate::identity::IdentityOidcSubjects;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, LivecellPlugin, Tenancy};
 use crate::session::SessionPlugin;
-use axum::http::StatusCode;
 use axum::Router;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use axum::http::StatusCode;
 use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{GuardName, IdentitySet, RequestContext};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn ephemeral_keys(kid: &str) -> SigningKeySet {
@@ -213,10 +213,12 @@ async fn gap1_oidc_framework_session_checks_claims_stamp_watermark_tenant_and_ou
         "/oauth2/authorize?response_type=code&client_id=sec-app&redirect_uri=http%3A%2F%2F127.0.0.1%3A8080%2Fcb&scope=openid%20profile&state=s1&code_challenge={challenge}&code_challenge_method=S256"
     );
     let pre_rot = browser.get(&authz_url).await;
-    assert!(pre_rot
-        .location
-        .as_deref()
-        .is_some_and(|l| l.starts_with("/account/login")));
+    assert!(
+        pre_rot
+            .location
+            .as_deref()
+            .is_some_and(|l| l.starts_with("/account/login"))
+    );
 
     // 改密后进入唯一租户 hq，且保留 ["pwd", "otp"]；OIDC 签发 code 并换出 ID Token。
     let sp = browser.get("/account/password/setup").await;
@@ -278,12 +280,14 @@ async fn gap1_oidc_framework_session_checks_claims_stamp_watermark_tenant_and_ou
         UtcTimestamp::now().as_unix_secs() + 60,
     ));
     let mut loaded = store.update_user(loaded).await.unwrap();
-    assert!(browser
-        .get(&authz_url)
-        .await
-        .location
-        .as_deref()
-        .is_some_and(|l| l.starts_with("/account/login")));
+    assert!(
+        browser
+            .get(&authz_url)
+            .await
+            .location
+            .as_deref()
+            .is_some_and(|l| l.starts_with("/account/login"))
+    );
 
     // 恢复水位后停用租户：OIDC 必须拒绝该租户会话。
     loaded.revoked_before_at = None;
@@ -291,12 +295,14 @@ async fn gap1_oidc_framework_session_checks_claims_stamp_watermark_tenant_and_ou
     let mut tenant = store.find_tenant("hq").await.unwrap().unwrap();
     tenant.status = TenantStatus::Suspended;
     store.update_tenant(tenant).await.unwrap();
-    assert!(browser
-        .get(&authz_url)
-        .await
-        .location
-        .as_deref()
-        .is_some_and(|l| l.starts_with("/account/login")));
+    assert!(
+        browser
+            .get(&authz_url)
+            .await
+            .location
+            .as_deref()
+            .is_some_and(|l| l.starts_with("/account/login"))
+    );
 
     // 认证存储故障：resolve_session 必须返回 StorageUnavailable，绝不当未登录。
     let mut unavailable_set = IdentitySet::new(Some(GuardName::new("user").unwrap()));
@@ -316,11 +322,13 @@ async fn gap1_oidc_framework_session_checks_claims_stamp_watermark_tenant_and_ou
         .set_user_status(user.id, UserStatus::Suspended, None, &actor)
         .await
         .unwrap();
-    assert!(browser
-        .get(&authz_url)
-        .await
-        .location
-        .as_deref()
-        .is_some_and(|l| l.starts_with("/account/login")));
+    assert!(
+        browser
+            .get(&authz_url)
+            .await
+            .location
+            .as_deref()
+            .is_some_and(|l| l.starts_with("/account/login"))
+    );
     running.shutdown().await.unwrap();
 }

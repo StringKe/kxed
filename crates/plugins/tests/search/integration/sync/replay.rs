@@ -1,11 +1,11 @@
 //! `search dead retry` 的续接合同：跨批、截断后续接、中途存储错误保留已重放条数、只处理调用开始时已有的死信。
 
 use crate::sync::support::{
-    drop_outbox_trigger, install_outbox_trigger, Fixture, Item, OutboxFault,
+    Fixture, Item, OutboxFault, drop_outbox_trigger, install_outbox_trigger,
 };
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Statement};
-use kxed_plugins::search::sync::{DEAD_LETTER_TABLE, MAX_REPLAY_ROWS, OUTBOX_TABLE};
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync::{DEAD_LETTER_TABLE, MAX_REPLAY_ROWS, OUTBOX_TABLE};
 
 /// 与 `dead_letter.rs` 的 `REPLAY_CHUNK` 相同：一次重放按这个条数分批提交。
 const REPLAY_CHUNK: u64 = 500;

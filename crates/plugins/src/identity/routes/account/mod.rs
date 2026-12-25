@@ -4,16 +4,16 @@ pub(super) use identities::{
     bind_identity, set_primary_identity, unbind_identity, verify_bind_otp,
 };
 
-use super::dto::{
-    issued_session_response, no_store_json, ChangePasswordDto, DeleteAccountDto, ExchangeTicketDto,
-    IssueTicketDto, IssuedTicketResponse, MeResponse, ResetPasswordDto, UpdateProfileDto,
-};
 use super::IdentityRoutesState;
+use super::dto::{
+    ChangePasswordDto, DeleteAccountDto, ExchangeTicketDto, IssueTicketDto, IssuedTicketResponse,
+    MeResponse, ResetPasswordDto, UpdateProfileDto, issued_session_response, no_store_json,
+};
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
 use crate::identity::factors::OtpPurpose;
 use crate::identity::middleware::{
-    format_clear_session_cookie, identity_error_response, CurrentIdentity,
+    CurrentIdentity, format_clear_session_cookie, identity_error_response,
 };
 use crate::identity::model::{IdentityStatus, SessionKind};
 use crate::identity::normalize::normalize_identifier;

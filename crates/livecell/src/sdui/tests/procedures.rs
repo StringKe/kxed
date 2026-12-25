@@ -1,11 +1,11 @@
 use crate::sdui::{
-    list_input, record_failure, record_page, ComponentEvent, ComponentFuture, Effect, EventCtx,
-    FormState, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, ProcedureInfo,
-    ProcedureKind, ProcedureRecordsExt, ProcedureRunner, RenderCtx, Schema, SchemaRender, Select,
-    SortDirection, Table, TableDensity, TableQuery, TableSort, TableState, TextColumn, TextInput,
-    Viewer,
+    ComponentEvent, ComponentFuture, Effect, EventCtx, FormState, LiveComponent, LiveError,
+    LiveResult, LivecellRuntime, MountCtx, ProcedureInfo, ProcedureKind, ProcedureRecordsExt,
+    ProcedureRunner, RenderCtx, Schema, SchemaRender, Select, SortDirection, Table, TableDensity,
+    TableQuery, TableSort, TableState, TextColumn, TextInput, Viewer, list_input, record_failure,
+    record_page,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 
@@ -295,23 +295,31 @@ fn collections_and_failures_become_record_pages_and_the_four_load_states() {
     .unwrap();
     assert!(cursor.has_more());
     assert!(record_page(json!([1]), "id").is_err());
-    assert!(record_failure(LiveError::forbidden("x"))
-        .unwrap_err()
-        .is_forbidden());
-    assert!(record_failure(LiveError::not_found("x"))
-        .unwrap()
-        .is_empty());
-    assert!(!record_failure(LiveError::invalid("x"))
-        .unwrap_err()
-        .is_retryable());
-    assert!(record_failure(LiveError::unavailable("x"))
-        .unwrap_err()
-        .is_retryable());
+    assert!(
+        record_failure(LiveError::forbidden("x"))
+            .unwrap_err()
+            .is_forbidden()
+    );
+    assert!(
+        record_failure(LiveError::not_found("x"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !record_failure(LiveError::invalid("x"))
+            .unwrap_err()
+            .is_retryable()
+    );
+    assert!(
+        record_failure(LiveError::unavailable("x"))
+            .unwrap_err()
+            .is_retryable()
+    );
 }
 
 #[test]
 fn record_failure_localizes_default_errors_and_honors_app_ftl_overrides() {
-    use crate::sdui::i18n::{catalog_builder, Language, Locale};
+    use crate::sdui::i18n::{Language, Locale, catalog_builder};
 
     let zh = Language::from(Locale::parse("zh-CN").unwrap());
     let en = Language::from(Locale::en());

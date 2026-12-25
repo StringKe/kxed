@@ -1,6 +1,6 @@
 //! `<p>_user_sessions` 在线会话与设备令牌模型、一次性跨源换票与半认证挑战载荷。
 
-use super::{opt_snowflake_str, snowflake_str, User};
+use super::{User, opt_snowflake_str, snowflake_str};
 use crate::identity::compat::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use std::fmt;

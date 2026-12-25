@@ -1,6 +1,6 @@
 //! 租户与成员命令：输出写回读到的结果，写错的租户 id 与非成员都以 404 结束（退出码 1），不报成功。
 
-use super::{app, json, migrated, refused, seeded, text, PASSWORD};
+use super::{PASSWORD, app, json, migrated, refused, seeded, text};
 
 #[test]
 fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {

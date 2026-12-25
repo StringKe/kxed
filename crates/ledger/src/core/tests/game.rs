@@ -5,8 +5,8 @@ use super::super::{
     SessionLedger, Transfer, TransferFlags,
 };
 use super::{
-    assert_balanced, fund_account, must_create_accounts, user_account, CODE_BONUS, CODE_ESCROW,
-    CODE_JACKPOT, CODE_TREASURY, LEDGER_GOLD, TX_BET, TX_SETTLE, TX_VOID, TX_WIN,
+    CODE_BONUS, CODE_ESCROW, CODE_JACKPOT, CODE_TREASURY, LEDGER_GOLD, TX_BET, TX_SETTLE, TX_VOID,
+    TX_WIN, assert_balanced, fund_account, must_create_accounts, user_account,
 };
 
 #[test]

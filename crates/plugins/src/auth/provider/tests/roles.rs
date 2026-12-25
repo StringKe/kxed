@@ -1,11 +1,11 @@
-use super::support::{generate_p256_pkcs8_pem, DemoSubjectSource};
+use super::support::{DemoSubjectSource, generate_p256_pkcs8_pem};
 use crate::auth::provider::crypto::{hash_secret, now_unix_secs};
 use crate::auth::provider::{
     LogoutDeliveryJob, LogoutDeliveryStatus, MemoryOAuthProviderStore, OAuthProviderPlugin,
     OAuthProviderStore, SigningKey, SigningKeySet, StoredToken, StoredTokenKind,
 };
 use kxed_core::plugin::BackgroundDrain;
-use kxed_core::testing::{CapturedLogs, PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{CapturedLogs, EVENT_LIMIT, PluginHarness};
 use kxed_core::{ProcessLocalSurface, ProcessRole, ProcessTopology};
 use serde_json::json;
 use std::sync::Arc;
@@ -365,8 +365,8 @@ async fn memory_logout_update_rejects_stale_lease_owner_after_takeover() {
             .len(),
         1
     );
-    assert!(!mem
-        .update_logout_delivery(
+    assert!(
+        !mem.update_logout_delivery(
             "jti-mem-fence",
             "node-a",
             LogoutDeliveryStatus::Pending,
@@ -375,9 +375,10 @@ async fn memory_logout_update_rejects_stale_lease_owner_after_takeover() {
             Some("stale"),
         )
         .await
-        .unwrap());
-    assert!(mem
-        .update_logout_delivery(
+        .unwrap()
+    );
+    assert!(
+        mem.update_logout_delivery(
             "jti-mem-fence",
             "node-b",
             LogoutDeliveryStatus::Delivered,
@@ -386,9 +387,10 @@ async fn memory_logout_update_rejects_stale_lease_owner_after_takeover() {
             None,
         )
         .await
-        .unwrap());
-    assert!(!mem
-        .update_logout_delivery(
+        .unwrap()
+    );
+    assert!(
+        !mem.update_logout_delivery(
             "jti-mem-fence",
             "node-a",
             LogoutDeliveryStatus::Pending,
@@ -397,10 +399,12 @@ async fn memory_logout_update_rejects_stale_lease_owner_after_takeover() {
             Some("late"),
         )
         .await
-        .unwrap());
-    assert!(mem
-        .claim_due_logout_deliveries("node-c", now + 200, now + 260, 10)
-        .await
         .unwrap()
-        .is_empty());
+    );
+    assert!(
+        mem.claim_due_logout_deliveries("node-c", now + 200, now + 260, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

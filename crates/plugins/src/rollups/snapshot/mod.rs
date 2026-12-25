@@ -9,7 +9,7 @@ pub use session::{
 };
 
 use crate::rollups::clock::{
-    format_sql_timestamp, RollupClock, SharedRollupClock, SystemRollupClock,
+    RollupClock, SharedRollupClock, SystemRollupClock, format_sql_timestamp,
 };
 use crate::rollups::error::RollupError;
 use crate::seaorm::SqlDialect;

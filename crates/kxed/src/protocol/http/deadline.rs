@@ -1,7 +1,7 @@
 use super::body_budget::BodyBudget;
 use super::handler_deadline::HandlerClock;
-use crate::server::{HttpTimeouts, HTTP_BODY_BUDGET_UNIT};
-use crate::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use crate::server::{HTTP_BODY_BUDGET_UNIT, HttpTimeouts};
+use crate::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use axum::body::{Body, HttpBody};
 use bytes::Bytes;
 use http_body::{Frame, SizeHint};
@@ -236,9 +236,11 @@ mod tests {
         assert_eq!(budget.in_use(), 2);
 
         let second = Arc::new(BodyFaultCell::default());
-        assert!(axum::body::to_bytes(body(&second), usize::MAX)
-            .await
-            .is_err());
+        assert!(
+            axum::body::to_bytes(body(&second), usize::MAX)
+                .await
+                .is_err()
+        );
         assert_eq!(second.get(), Some(BodyFault::BudgetExhausted));
 
         drop((first, second));

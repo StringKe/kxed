@@ -1,7 +1,7 @@
 //! 互斥锁键为 `kxed:cache:<prefix>:lock:<key>`，与普通缓存值隔离，不受 `invalidate`、`invalidate_all` 与 `time_to_idle` 影响。
 
 use super::script::{RENEW, UNLOCK};
-use super::{millis, px, RedisCache};
+use super::{RedisCache, millis, px};
 use crate::cache::CacheError;
 use crate::redis::fred::prelude::{Expiration, KeysInterface, SetOptions};
 use std::time::Duration;

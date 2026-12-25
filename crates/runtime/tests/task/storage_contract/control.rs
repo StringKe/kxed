@@ -1,6 +1,6 @@
 use super::Store;
-use crate::service_support::{until_async, UNTESTED_LEASE};
-use kxed_runtime::task::storage::{ControlKind, ControlRow, TaskStoreError, MAINTENANCE_ROW};
+use crate::service_support::{UNTESTED_LEASE, until_async};
+use kxed_runtime::task::storage::{ControlKind, ControlRow, MAINTENANCE_ROW, TaskStoreError};
 use std::time::Duration;
 
 fn pause(queue: &str) -> ControlRow {

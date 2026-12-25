@@ -6,7 +6,7 @@ use cedar_policy::Schema;
 use kxed_core::auth::{
     ActionSchema, AttrSchema, AttrType, AuthzError, EntityTypeSchema, SchemaRegistry,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 构造 Cedar JSON Schema 所需的命名空间与标准上下文定义。

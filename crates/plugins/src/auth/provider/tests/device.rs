@@ -1,7 +1,7 @@
 use super::support::{basic_auth, build_harness, extract_hidden_input, send_form, send_get};
 use crate::auth::provider::GRANT_DEVICE_CODE;
-use axum::http::header::{CONTENT_SECURITY_POLICY, X_FRAME_OPTIONS};
 use axum::http::StatusCode;
+use axum::http::header::{CONTENT_SECURITY_POLICY, X_FRAME_OPTIONS};
 use serde_json::Value;
 
 #[tokio::test]
@@ -20,10 +20,12 @@ async fn device_code_flow_handles_pending_slow_down_approve_and_single_use() {
     let device_code = resp["device_code"].as_str().unwrap();
     let user_code = resp["user_code"].as_str().unwrap();
     assert_eq!(user_code.len(), 9);
-    assert!(resp["verification_uri_complete"]
-        .as_str()
-        .unwrap()
-        .contains(user_code));
+    assert!(
+        resp["verification_uri_complete"]
+            .as_str()
+            .unwrap()
+            .contains(user_code)
+    );
 
     // 2. 首次轮询返回 authorization_pending
     let (st, _, body) = send_form(
@@ -68,12 +70,14 @@ async fn device_code_flow_handles_pending_slow_down_approve_and_single_use() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(headers.get(X_FRAME_OPTIONS).unwrap(), "DENY");
-    assert!(headers
-        .get(CONTENT_SECURITY_POLICY)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("frame-ancestors 'none'"));
+    assert!(
+        headers
+            .get(CONTENT_SECURITY_POLICY)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors 'none'")
+    );
     let csrf = extract_hidden_input(&html, "csrf_token");
     let compact_lower = user_code.replace('-', "").to_ascii_lowercase();
     let (st, _, body) = send_form(

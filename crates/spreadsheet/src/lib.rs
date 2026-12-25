@@ -28,36 +28,36 @@ pub mod xlsx;
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub use async_job::AsyncSpreadsheetRunner;
 pub use async_job::{
-    classify_transfer_size, AsyncExportOutcome, AsyncExportRequest, AsyncImportOutcome,
-    AsyncImportRequest, SpreadsheetJobProgress, TransferDispatchMode,
+    AsyncExportOutcome, AsyncExportRequest, AsyncImportOutcome, AsyncImportRequest,
+    SpreadsheetJobProgress, TransferDispatchMode, classify_transfer_size,
 };
 #[cfg(feature = "notify")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify")))]
-pub use async_job::{notify_job_completed, SpreadsheetJobNotification};
+pub use async_job::{SpreadsheetJobNotification, notify_job_completed};
 pub use config::{
-    SpreadsheetCapability, SpreadsheetConfig, SpreadsheetPlugin, DEFAULT_BATCH_SIZE,
-    DEFAULT_DOWNLOAD_URL_LIFETIME, DEFAULT_EXPORT_PAGE_SIZE, DEFAULT_MAX_COLUMNS,
-    DEFAULT_MAX_COMPRESSION_RATIO, DEFAULT_MAX_DECOMPRESSED_BYTES, DEFAULT_MAX_EXPORT_ROWS,
-    DEFAULT_MAX_IMPORT_ROWS, DEFAULT_MAX_SYNC_BYTES, DEFAULT_MAX_SYNC_ROWS,
+    DEFAULT_BATCH_SIZE, DEFAULT_DOWNLOAD_URL_LIFETIME, DEFAULT_EXPORT_PAGE_SIZE,
+    DEFAULT_MAX_COLUMNS, DEFAULT_MAX_COMPRESSION_RATIO, DEFAULT_MAX_DECOMPRESSED_BYTES,
+    DEFAULT_MAX_EXPORT_ROWS, DEFAULT_MAX_IMPORT_ROWS, DEFAULT_MAX_SYNC_BYTES,
+    DEFAULT_MAX_SYNC_ROWS, SpreadsheetCapability, SpreadsheetConfig, SpreadsheetPlugin,
 };
 pub use csv::{CsvOptions, CsvReader, CsvWriter};
 pub use ctx::AppCtxSpreadsheet;
-pub use error::{spreadsheet_error_of, SpreadsheetError};
+pub use error::{SpreadsheetError, spreadsheet_error_of};
 pub use export::{CursorPage, ExportAuditEvent, ExportOptions, ExportSheet, StreamingExport};
 #[cfg(all(feature = "xlsx", feature = "fly"))]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "xlsx", feature = "fly"))))]
 pub use fly::XlsxImportFormat;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
-pub use fly::{fly_transfer_formats, MultiSheetExport, XlsxExportFormat};
+pub use fly::{MultiSheetExport, XlsxExportFormat, fly_transfer_formats};
 pub use format::{CellValue, RawRow, TabularFormat};
 pub use import::{
-    run_import, BatchApplyOutcome, ImportMode, ImportOptions, ImportReport, ImportRowError,
-    ImportedRow, ReceiptColumns,
+    BatchApplyOutcome, ImportMode, ImportOptions, ImportReport, ImportRowError, ImportedRow,
+    ReceiptColumns, run_import,
 };
 pub use mapper::{FieldIssue, MappedRow, RowMapper};
 pub use schema::{
-    normalize_header_token, ColumnFormat, ColumnSpec, HeaderResolution, TabularSchema,
+    ColumnFormat, ColumnSpec, HeaderResolution, TabularSchema, normalize_header_token,
 };
 #[cfg(feature = "seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm")))]
@@ -70,4 +70,4 @@ pub use tabular::{
 pub use template::TemplateOptions;
 #[cfg(feature = "xlsx")]
 #[cfg_attr(docsrs, doc(cfg(feature = "xlsx")))]
-pub use xlsx::{inspect_zip_bytes, XlsxOptions, XlsxReader, XlsxWriter, ZipInspection};
+pub use xlsx::{XlsxOptions, XlsxReader, XlsxWriter, ZipInspection, inspect_zip_bytes};

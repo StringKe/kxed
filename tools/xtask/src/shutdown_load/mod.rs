@@ -10,7 +10,7 @@ use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::session_key;
 use crate::rooms_cluster::spawn::Cluster;
 use crate::support::{self, jwt::Signer, process};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 

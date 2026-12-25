@@ -1,4 +1,4 @@
-use super::{remember_processed, Handled};
+use super::{Handled, remember_processed};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
 use crate::{ComponentEvent, ComponentOperation, DecodedMessage, QueryCtx, ServerMessage, Viewer};
 

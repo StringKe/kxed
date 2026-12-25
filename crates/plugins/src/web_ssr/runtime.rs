@@ -1,9 +1,9 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
-use crate::web_ssr::bytecode::{compile_bundle, CompiledBundle};
+use crate::web_ssr::bytecode::{CompiledBundle, compile_bundle};
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::runtime_worker::{
-    create_configured_runtime, drain_idle, execute_in_worker, Worker,
+    Worker, create_configured_runtime, drain_idle, execute_in_worker,
 };
 use crate::web_ssr::stack_exec::LargeStackExecutor;
 use futures_util::future::BoxFuture;

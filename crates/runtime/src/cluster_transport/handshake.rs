@@ -1,6 +1,6 @@
+use super::SecureStream;
 use super::cipher::{HandshakeRole, RecordKeys};
 use super::resolver::noise_builder;
-use super::SecureStream;
 use kxed_core::{ExposeSecret, SecretString};
 use snow::HandshakeState;
 use std::fmt;

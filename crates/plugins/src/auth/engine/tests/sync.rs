@@ -175,11 +175,13 @@ async fn auth_sync_sql_full_and_incremental_delta_and_manifest_persistence() {
     spoke.apply_delta(&inc).await.unwrap();
 
     // Spoke 本地 SQL EntityStore 边已删除，求值立即拒绝
-    assert!(spoke_store
-        .list_edges_by_child(&alice, now_utc_us())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        spoke_store
+            .list_edges_by_child(&alice, now_utc_us())
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(!spoke_authz.inspect(&req).await.unwrap().is_allowed());
 }
 
@@ -391,7 +393,7 @@ async fn auth_sync_register_manifest_rejects_mismatched_mesh_peer() {
 async fn mesh_duplicate_call_handler_does_not_silently_overwrite_existing() {
     use crate::auth::engine::store::MemoryEntityStore;
     use crate::auth::sync::{
-        AuthSyncHub, ManifestStatusRequest, ManifestStatusResponse, MESH_METHOD_MANIFEST_STATUS,
+        AuthSyncHub, MESH_METHOD_MANIFEST_STATUS, ManifestStatusRequest, ManifestStatusResponse,
     };
     use crate::mesh::plugin::test_mesh_loopback_pair;
 

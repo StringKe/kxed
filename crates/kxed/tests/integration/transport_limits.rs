@@ -4,7 +4,7 @@ use kxed::app::Running;
 use kxed::error::Reject;
 use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid, Ws};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::time::Duration;

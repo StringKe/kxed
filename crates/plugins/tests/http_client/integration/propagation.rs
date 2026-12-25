@@ -1,8 +1,8 @@
 //! 出站请求带上当前请求的 `x-request-id`、当前 trace 的 `traceparent` 与配置的 User-Agent，调用方显式设置的同名 header 优先。
 
 use crate::serve;
-use axum::http::HeaderMap;
 use axum::Router;
+use axum::http::HeaderMap;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, RequestContext, TraceContext};
 use kxed_plugins::http_client::{AppCtxHttp, FakeResponse, HttpClientPlugin, HttpFake, Method};

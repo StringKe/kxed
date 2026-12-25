@@ -1,4 +1,4 @@
-use crate::auth::config::{section_error, whole_seconds, AuthConfig};
+use crate::auth::config::{AuthConfig, section_error, whole_seconds};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::time::Duration;

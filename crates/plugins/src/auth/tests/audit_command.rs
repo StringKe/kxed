@@ -5,9 +5,9 @@ use crate::auth::{
 };
 use crate::proptest_support::Rng;
 use crate::seaorm::SeaOrmPlugin;
+use kxed_core::AppErr;
 use kxed_core::command::CommandProcess;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::AppErr;
 use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
 use tokio::sync::Notify;
 

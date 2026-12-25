@@ -1,5 +1,5 @@
-use super::{record, scripts, RedisTaskStore};
-use crate::task::storage::{ClaimLimit, ClaimedTasks, StoredTask, TaskStoreError, RESUME_BUDGET};
+use super::{RedisTaskStore, record, scripts};
+use crate::task::storage::{ClaimLimit, ClaimedTasks, RESUME_BUDGET, StoredTask, TaskStoreError};
 use fred::types::Value;
 
 /// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
@@ -165,8 +165,8 @@ impl RedisTaskStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::task::storage::{StoredTaskType, TaskAdmission};
     use crate::task::TaskId;
+    use crate::task::storage::{StoredTaskType, TaskAdmission};
     use bytes::Bytes;
     use kxed_core::audit::{Actor, ActorIdKind};
 

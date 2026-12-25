@@ -1,14 +1,14 @@
 use super::limits::{parse_global_concurrency, parse_rate, parse_slow};
 use super::unique::{
-    parse_unique_on_conflict, parse_unique_period, parse_unique_until, UniqueOnConflict,
-    UniqueUntil,
+    UniqueOnConflict, UniqueUntil, parse_unique_on_conflict, parse_unique_period,
+    parse_unique_until,
 };
 use crate::support::wire::{is_removed_argument, parse_aliases, parse_name, removed_argument};
 use crate::support::{parse_integer, set_flag_once, set_once};
 use proc_macro::TokenStream;
 use proc_macro2::Span;
-use syn::spanned::Spanned;
 use syn::LitStr;
+use syn::spanned::Spanned;
 
 #[derive(Default)]
 pub(super) struct Arguments {

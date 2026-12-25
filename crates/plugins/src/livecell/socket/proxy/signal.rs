@@ -1,7 +1,7 @@
 //! 接入节点主动推给浏览器的重挂信号：owner 离开视图回 gone，owner 摘除 attachment 回 unavailable。
 
 use super::TrackedPage;
-use crate::livecell::forward::{gone_response_body, unavailable_response_body, LivecellForward};
+use crate::livecell::forward::{LivecellForward, gone_response_body, unavailable_response_body};
 use crate::livecell::socket::access::Access;
 use crate::livecell::socket::chunks::send_body;
 use bytes::Bytes;

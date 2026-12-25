@@ -3,8 +3,8 @@ use super::{
     StubAuthenticator,
 };
 use crate::rpc::mcp::{McpPlugin, RestrictedMcpConfig};
-use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use std::time::Duration;
 
 fn check(plugin: &McpPlugin) -> Result<(), String> {
@@ -35,9 +35,11 @@ fn rejects_duplicate_empty_and_wildcard_mappings() {
 
     let wildcard_scope = McpPlugin::restricted(StubAuthenticator)
         .with_query::<HubListApps>("*", "Hub::Action::\"AppsRead\"");
-    assert!(check(&wildcard_scope)
-        .unwrap_err()
-        .contains("product_scope"));
+    assert!(
+        check(&wildcard_scope)
+            .unwrap_err()
+            .contains("product_scope")
+    );
 
     let empty_action =
         McpPlugin::restricted(StubAuthenticator).with_query::<HubListApps>("hub:mcp.read", "");
@@ -76,16 +78,20 @@ fn rejects_invalid_budgets_and_mode_mixing() {
     assert!(check(&zero_timeout).unwrap_err().contains("timeout"));
 
     let zero_bytes = McpPlugin::restricted(StubAuthenticator).with_max_response_bytes(0);
-    assert!(check(&zero_bytes)
-        .unwrap_err()
-        .contains("max_response_bytes"));
+    assert!(
+        check(&zero_bytes)
+            .unwrap_err()
+            .contains("max_response_bytes")
+    );
 
     let flat_query =
         McpPlugin::new().with_query::<HubListApps>("hub:mcp.read", "Hub::Action::\"AppsRead\"");
     assert!(check(&flat_query).unwrap_err().contains("restricted mode"));
 
     let mixed_governance = McpPlugin::restricted(StubAuthenticator).with_governance_mode();
-    assert!(check(&mixed_governance)
-        .unwrap_err()
-        .contains("cannot be combined"));
+    assert!(
+        check(&mixed_governance)
+            .unwrap_err()
+            .contains("cannot be combined")
+    );
 }

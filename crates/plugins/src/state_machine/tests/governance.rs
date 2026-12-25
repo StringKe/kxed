@@ -1,7 +1,7 @@
-use crate::state_machine::tests::core::{order_definition, OrderData, OrderEvent};
+use crate::state_machine::tests::core::{OrderData, OrderEvent, order_definition};
 use crate::state_machine::{
-    redact_identifier, FireOptions, StateMachineEventKind, StateMachineHandle, StateMachinePlugin,
-    StateMachineTransitionEvent,
+    FireOptions, StateMachineEventKind, StateMachineHandle, StateMachinePlugin,
+    StateMachineTransitionEvent, redact_identifier,
 };
 use kxed_core::debug_trace::TraceRegistry;
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
@@ -103,12 +103,16 @@ fn database_backend_preflight_and_process_local_surfaces_stay_consistent() {
         Vec::new(),
     );
     assert!(StateMachinePlugin::check_type_config(&missing_seaorm).is_err());
-    assert!(StateMachinePlugin::new()
-        .check_config(&missing_seaorm)
-        .is_err());
-    assert!(StateMachinePlugin::new()
-        .process_local_surfaces(&missing_seaorm)
-        .is_err());
+    assert!(
+        StateMachinePlugin::new()
+            .check_config(&missing_seaorm)
+            .is_err()
+    );
+    assert!(
+        StateMachinePlugin::new()
+            .process_local_surfaces(&missing_seaorm)
+            .is_err()
+    );
 
     let registered = vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()];
     let sqlite_mem = ProcessLocalProbe::new(
@@ -137,10 +141,12 @@ fn database_backend_preflight_and_process_local_surfaces_stay_consistent() {
             .unwrap(),
         registered,
     );
-    assert!(StateMachinePlugin::new()
-        .process_local_surfaces(&sqlite_file)
-        .unwrap()
-        .is_empty());
+    assert!(
+        StateMachinePlugin::new()
+            .process_local_surfaces(&sqlite_file)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[cfg(all(
@@ -154,9 +160,9 @@ fn database_backend_preflight_and_process_local_surfaces_stay_consistent() {
 #[tokio::test]
 async fn state_machine_skips_command_ddl_and_publishes_migrations_only_for_sql_backend() {
     use crate::seaorm::{MigrationLock, SeaOrmMigrations, SeaOrmPlugin};
+    use kxed_core::ProcessTopology;
     use kxed_core::command::CommandProcess;
     use kxed_core::plugin::PluginManager;
-    use kxed_core::ProcessTopology;
     use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 
     async fn has_table(db: &DatabaseConnection, table: &str) -> bool {
@@ -228,10 +234,12 @@ async fn state_machine_skips_command_ddl_and_publishes_migrations_only_for_sql_b
         .await
         .unwrap();
     let migrations = sql.require_state::<SeaOrmMigrations>().unwrap();
-    assert!(migrations
-        .plugin_migration_names()
-        .iter()
-        .any(|name| name.contains("kxed_state_machine_tables")));
+    assert!(
+        migrations
+            .plugin_migration_names()
+            .iter()
+            .any(|name| name.contains("kxed_state_machine_tables"))
+    );
     let db = sql.require_state::<DatabaseConnection>().unwrap();
     assert!(has_table(&db, "kxed_sm_instances").await);
     sql.shutdown().await.unwrap();

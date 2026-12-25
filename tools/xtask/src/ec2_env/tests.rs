@@ -1,4 +1,4 @@
-use super::{parse, validate, Listener, Network, Preset, Workload};
+use super::{Listener, Network, Preset, Workload, parse, validate};
 
 #[test]
 fn parses_the_supported_environment_subset() {

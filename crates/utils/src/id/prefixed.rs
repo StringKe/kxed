@@ -1,9 +1,9 @@
 use super::radix::{
-    obfuscated_base36_codec, obfuscated_base58_codec, obfuscated_base62_codec,
+    RadixCodec, obfuscated_base36_codec, obfuscated_base58_codec, obfuscated_base62_codec,
     obfuscated_crockford32_codec, plain_base36_codec, plain_base58_codec, plain_base62_codec,
-    plain_crockford32_codec, RadixCodec,
+    plain_crockford32_codec,
 };
-use super::sqid::{default_sqid_codec, SqidCodec};
+use super::sqid::{SqidCodec, default_sqid_codec};
 use super::{IdError, SnowflakeId};
 use serde::de;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

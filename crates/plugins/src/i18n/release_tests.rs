@@ -1,9 +1,9 @@
 use super::release::{
-    publish_messages, restore_messages, MessageRelease, MessageReleaseError, MessageTarget,
+    MessageRelease, MessageReleaseError, MessageTarget, publish_messages, restore_messages,
 };
 use crate::delivery::{
-    sha256_hex, verify_ed25519_signature, DeliveryError, DeliveryHandle, DeliverySigningKey,
-    MemoryDeliveryStore,
+    DeliveryError, DeliveryHandle, DeliverySigningKey, MemoryDeliveryStore, sha256_hex,
+    verify_ed25519_signature,
 };
 use serde_json::Value;
 use std::sync::Arc;

@@ -1,8 +1,8 @@
 //! 慢 poll 日志要能直接定位：受管任务与生命周期 hook 都带上所属 plugin 和自己的名字，两者各记各的。
 
-use kxed_core::plugin::{Plugin, PluginResult, PluginRun};
-use kxed_core::testing::{CapturedLogs, PluginHarness, EVENT_LIMIT};
 use kxed_core::DEFAULT_SLOW_POLL_THRESHOLD;
+use kxed_core::plugin::{Plugin, PluginResult, PluginRun};
+use kxed_core::testing::{CapturedLogs, EVENT_LIMIT, PluginHarness};
 use std::time::Duration;
 
 struct Blocking;

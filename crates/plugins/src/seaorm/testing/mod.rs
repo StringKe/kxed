@@ -11,4 +11,4 @@ mod factory;
 mod tests;
 
 pub use database::TestDatabase;
-pub use factory::{factory, Factory, FactoryBuilder};
+pub use factory::{Factory, FactoryBuilder, factory};

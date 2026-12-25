@@ -3,11 +3,11 @@
 use super::support::from_peer;
 use crate::redis::RedisPlugin;
 use crate::security::{SecurityMetrics, SecurityPlugin, SecurityRejectReason};
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};

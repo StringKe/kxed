@@ -1,4 +1,4 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 /// 冻结 `pid`，直到它不持有 `database` 及其 `-wal`、`-shm` 上的写锁；判定见 `kxed_utils::freeze`。

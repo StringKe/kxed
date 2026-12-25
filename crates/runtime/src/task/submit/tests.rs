@@ -1,8 +1,8 @@
 //! 没有 `.await` 就丢弃的提交不会悄悄消失：写一条带 Task 名的 warn；轮询过的提交被丢弃时不写。
 
 use crate::task::{AppCtxTasks as _, NormalTask, TaskCtx, TaskMode, TaskSpec, TaskSubmitError};
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
+use kxed_core::plugin::AppState;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use tracing::field::{Field, Visit};
@@ -278,7 +278,7 @@ async fn declared_unique_and_exclusive_keys_are_refused_at_registration() {
 #[cfg(feature = "testing")]
 #[tokio::test]
 async fn the_recorder_sees_the_options_of_each_admitted_submission() {
-    use crate::task::testing::{record_submissions, SubmissionRecorder, Submitted};
+    use crate::task::testing::{SubmissionRecorder, Submitted, record_submissions};
     use crate::task::{TaskPriority, TaskService, TaskSettings};
     use kxed_core::testing::UNTESTED_LEASE;
 
@@ -324,9 +324,11 @@ async fn the_recorder_sees_the_options_of_each_admitted_submission() {
     let (later, now) = (&seen[0], &seen[1]);
     assert_eq!(later.priority, TaskPriority::High);
     assert_eq!(later.key.as_deref(), Some("order-9"));
-    assert!(later
-        .run_at
-        .is_some_and(|at| at > std::time::SystemTime::now()));
+    assert!(
+        later
+            .run_at
+            .is_some_and(|at| at > std::time::SystemTime::now())
+    );
     assert!(later.deadline.is_none() && later.exclusive.is_none());
     assert!(later.decode::<Recorded>().is_some());
     assert_eq!(now.priority, TaskPriority::Normal);

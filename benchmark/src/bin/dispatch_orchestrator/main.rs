@@ -6,7 +6,7 @@ mod protocol;
 mod worker;
 mod workload;
 
-use kxed_bench::launch::{ports, Launcher};
+use kxed_bench::launch::{Launcher, ports};
 use process::Node;
 use protocol::{Command, Mode, Reply};
 use std::time::Duration;

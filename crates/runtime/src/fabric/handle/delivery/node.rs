@@ -1,18 +1,18 @@
 use crate::fabric::budget::Budgeted;
 use crate::fabric::codec::{
-    encode_wire, encoded_envelope_len, encoded_envelope_parts_len, validate_envelope, Frame,
+    Frame, encode_wire, encoded_envelope_len, encoded_envelope_parts_len, validate_envelope,
 };
 use crate::fabric::handle::{
-    capabilities_allow_kind, kind_is_accepted, required_capability, FabricHandle, LocalMsg,
-    NodeTargets, SessionTarget, SessionTargets,
+    FabricHandle, LocalMsg, NodeTargets, SessionTarget, SessionTargets, capabilities_allow_kind,
+    kind_is_accepted, required_capability,
 };
 use crate::fabric::session::PeerSession;
 use crate::fabric::types::{
-    AckError, Dest, Envelope, EnvelopeParts, InboundMode, NodeId, Reject, MAX_PAYLOAD,
+    AckError, Dest, Envelope, EnvelopeParts, InboundMode, MAX_PAYLOAD, NodeId, Reject,
 };
 use flume::TrySendError;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 impl FabricHandle {

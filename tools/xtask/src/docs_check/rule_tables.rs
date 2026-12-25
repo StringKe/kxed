@@ -1,8 +1,8 @@
 //! 维护手册与检查命令的输出都要能定位每个规则模块。
 
 use super::markdown::outline;
-use super::registry::{Rule, RULES};
-use super::{read, Tracked};
+use super::registry::{RULES, Rule};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -47,7 +47,9 @@ pub fn check(
         Some((table, index))
     });
     let Some((table, index)) = found else {
-        return vec![format!("{document} has no table with a `{column}` column listing the docs-check rule modules under {DIRECTORY}")];
+        return vec![format!(
+            "{document} has no table with a `{column}` column listing the docs-check rule modules under {DIRECTORY}"
+        )];
     };
     let line = table.rows.first().map_or(0, |row| row.line);
     let listed: BTreeSet<String> = table

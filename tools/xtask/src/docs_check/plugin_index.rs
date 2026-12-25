@@ -1,7 +1,7 @@
 //! `crates/plugins/docs/README.md` 的 Integration Plugin 与 Livecell 分层两张表是官方插件与界面层的索引：
 //! Integration Plugin 表列出的插件模块集合要等于 `crates/plugins/src/` 下的模块目录集合，Livecell 分层表须覆盖 `engine`、`sdui`、`fly`。
 
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;

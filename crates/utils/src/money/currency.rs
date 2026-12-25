@@ -1,7 +1,7 @@
 //! 币种定义：完整内置 ISO 4217 活跃标准币种与常见稳定币，同时支持合法自定义币种码（`[A-Z0-9]{2,8}`）。
 
-use super::currency_table::{lookup_meta, BUILTIN_CURRENCIES};
 use super::MoneyError;
+use super::currency_table::{BUILTIN_CURRENCIES, lookup_meta};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::str::FromStr;

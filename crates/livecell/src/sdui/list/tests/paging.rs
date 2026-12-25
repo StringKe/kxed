@@ -80,9 +80,11 @@ async fn load_more_appends_pages_recorded_in_the_address() {
     let all = loaded(paged().load_more(), Some("people_more=4")).await;
     assert_eq!(all.records().len(), 35);
     assert!(all.more_url().is_none());
-    assert!(!people_list(&all)
-        .render_to_string()
-        .contains("kxed-list-more"));
+    assert!(
+        !people_list(&all)
+            .render_to_string()
+            .contains("kxed-list-more")
+    );
 }
 
 #[tokio::test]

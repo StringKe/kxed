@@ -1,8 +1,8 @@
 use super::{CronPending, CronRecord, CronRuntime, HandoffIntent};
 use crate::task::metrics::{CronOccurrenceOutcome, TaskMetrics};
 use crate::task::{CronOwnership, CronPlacement, TaskSettings};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
 /// `last_ownership` 取值：0 表示未观测，1 与 2 分别对应 `Owned` 与 `Foreign`，`Unavailable` 不更新该字段。

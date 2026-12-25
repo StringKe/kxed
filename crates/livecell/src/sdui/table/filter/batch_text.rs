@@ -4,7 +4,7 @@
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::fields::Textarea;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, LiveBinding, Schema};
-use crate::sdui::table::query::{parse_batch_items, BatchKey};
+use crate::sdui::table::query::{BatchKey, parse_batch_items};
 use crate::sdui::{MessageArg, RenderSink};
 
 const DEFAULT_BATCH_ROWS: u16 = 3;

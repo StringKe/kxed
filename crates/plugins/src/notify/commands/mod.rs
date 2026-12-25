@@ -3,12 +3,12 @@
 mod dry_run;
 
 use crate::notify::store::{
-    ChannelStatus, DeadLetterReplay, NotifyStore, MAX_PURGE_IDS, MAX_REPLAY_ROWS,
+    ChannelStatus, DeadLetterReplay, MAX_PURGE_IDS, MAX_REPLAY_ROWS, NotifyStore,
 };
 use crate::notify::{NotifyError, NotifyPlugin};
 use crate::seaorm::DatabaseCapability;
 use kxed_core::command::{
-    assert_page_limits, empty_page, page_of, Cell, Command, Output, Record, Table, MAX_RUN_ROWS,
+    Cell, Command, MAX_RUN_ROWS, Output, Record, Table, assert_page_limits, empty_page, page_of,
 };
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;
@@ -296,7 +296,7 @@ fn store(ctx: &AppCtx) -> Result<Arc<NotifyStore>, AppErr> {
 
 #[cfg(test)]
 mod tests {
-    use super::{retry_outcome, DeadLetterReplay};
+    use super::{DeadLetterReplay, retry_outcome};
     use crate::notify::NotifyError;
     use serde_json::json;
 

@@ -1,9 +1,9 @@
+#[cfg(feature = "delivery-sql")]
+use crate::delivery::DeliveryTablesError;
 use crate::delivery::crypto::DeliverySigningKey;
 use crate::delivery::events::{DeliveryEventEmitter, DeliveryEventListener};
 use crate::delivery::store::{DeliveryStore, DeliveryTables, MemoryDeliveryStore};
-#[cfg(feature = "delivery-sql")]
-use crate::delivery::DeliveryTablesError;
-use crate::delivery::{http, DeliveryConfig, DeliveryHandle};
+use crate::delivery::{DeliveryConfig, DeliveryHandle, http};
 use axum::http::Method;
 #[cfg(feature = "delivery-sql")]
 use kxed_core::command::CommandProcess;
@@ -13,8 +13,8 @@ use kxed_core::plugin::{
     ProcessLocalProbe,
 };
 use kxed_core::{
-    is_path_rule, ConfigRepository, ExposeSecret, ProcessLocalSurface, ProcessLocalUse,
-    ProcessTopology,
+    ConfigRepository, ExposeSecret, ProcessLocalSurface, ProcessLocalUse, ProcessTopology,
+    is_path_rule,
 };
 use std::sync::Arc;
 

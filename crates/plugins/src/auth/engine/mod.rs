@@ -49,20 +49,20 @@ pub use audit_sql::authz_audit_migrations;
     docsrs,
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
-pub use audit_sql::{AuthzAuditRow, SqlAuthzAuditSink, AUTHZ_AUDIT_LOG_TABLE};
-pub(crate) use authorizer::offload;
+pub use audit_sql::{AUTHZ_AUDIT_LOG_TABLE, AuthzAuditRow, SqlAuthzAuditSink};
 pub use authorizer::CedarAuthorizer;
+pub(crate) use authorizer::offload;
 pub use builtin_policies::{
-    builtin_guardrail_policies, AUTH_ACTION_CHANGE_PASSWORD, AUTH_ACTION_DELETE_ACCOUNT,
-    AUTH_ACTION_MANAGE_TWO_FACTOR, BUILTIN_FORBID_IMPERSONATOR_SENSITIVE_ID,
-    BUILTIN_FORBID_RESTRICTED_TOKEN_ID,
+    AUTH_ACTION_CHANGE_PASSWORD, AUTH_ACTION_DELETE_ACCOUNT, AUTH_ACTION_MANAGE_TWO_FACTOR,
+    BUILTIN_FORBID_IMPERSONATOR_SENSITIVE_ID, BUILTIN_FORBID_RESTRICTED_TOKEN_ID,
+    builtin_guardrail_policies,
 };
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"), test))]
-pub use filter::{filter_plan_to_sea_query, SqlFilterPlan};
+pub use filter::{SqlFilterPlan, filter_plan_to_sea_query};
 pub use schema::{build_cedar_schema, build_cedar_schema_json};
 pub use store::{
-    now_utc_us, EntityStatus, EntityStore, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity,
-    StoredManifest, StoredPolicy, StoredPolicyTemplate, StoredTemplateLink,
+    EntityStatus, EntityStore, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity,
+    StoredManifest, StoredPolicy, StoredPolicyTemplate, StoredTemplateLink, now_utc_us,
 };
 #[cfg(feature = "auth-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
@@ -73,8 +73,8 @@ pub use store_redis::RedisEntityStore;
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use store_sql::{
-    AuthzTables, SqlEntityStore, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_MANIFESTS_TABLE,
-    AUTH_POLICIES_TABLE, AUTH_POLICY_TEMPLATES_TABLE, AUTH_TEMPLATE_LINKS_TABLE,
+    AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, AUTH_MANIFESTS_TABLE, AUTH_POLICIES_TABLE,
+    AUTH_POLICY_TEMPLATES_TABLE, AUTH_TEMPLATE_LINKS_TABLE, AuthzTables, SqlEntityStore,
 };
 
 pub use cedar_policy;

@@ -1,7 +1,7 @@
 //! 表级预计算的列静态属性与行级静态 HTML 模板，行渲染热循环直接借用。
 
-use super::fixed;
 use super::Frame;
+use super::fixed;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::Column;
 use crate::sdui::table::query::SortDirection;

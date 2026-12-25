@@ -1,6 +1,6 @@
+use super::AccountError;
 use super::names::decode_totp_secret;
 use super::primitives::random_bytes;
-use super::AccountError;
 use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
 use sha2::Sha256;

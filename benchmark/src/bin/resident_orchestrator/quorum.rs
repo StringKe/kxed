@@ -4,7 +4,7 @@ use super::http::{self, Outcome};
 use super::ledger::Ledger;
 use super::phases::{self, ROOM};
 use super::probe;
-use super::process::{lease_duration, signal, Node};
+use super::process::{Node, lease_duration, signal};
 use std::time::{Duration, Instant};
 
 /// 冷 key：从未被激活过，用来证明 degraded 下的冷激活同样被拒，而不是只有已激活实体因为租约过期才失败。
@@ -101,7 +101,7 @@ async fn reject_round(node: &Node, phase: &str) -> Result<u32, String> {
                 return Err(format!(
                     "{phase}: node {} answered {other:?} for {key} while the placement view was degraded",
                     node.index
-                ))
+                ));
             }
         }
     }
@@ -123,7 +123,7 @@ async fn readiness(node: &Node, degraded_since: Instant) -> Result<(), String> {
             return Err(format!(
                 "R6: node {} answered /readyz {other:?} after {READINESS_GRACE:?} of degraded placement",
                 node.index
-            ))
+            ));
         }
     }
     let settle = Duration::from_secs(5);

@@ -1,13 +1,13 @@
 use crate::auth::{
     AlwaysValidSession, AuthConfig, AuthError, AuthGuard, AuthGuards, AuthPlugin, TokenScope,
 };
+use axum::Router;
 use axum::body::Body;
-use axum::http::header::AUTHORIZATION;
 #[cfg(feature = "auth-session")]
 use axum::http::Method;
+use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::{
     AppState, Plugin, PluginDeclaration, PluginResult, PluginRun, PublicHttpGraphs,

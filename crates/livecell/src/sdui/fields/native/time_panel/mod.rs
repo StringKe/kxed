@@ -8,7 +8,7 @@ pub(crate) use columns::render_presets;
 use super::temporal::Temporal;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PreparedField};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, view};
 use columns::{render_columns, render_footer};
 
 const TIME_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-time-picker");

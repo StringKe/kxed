@@ -1,7 +1,7 @@
 //! `db seed` 与 `migrate refresh|fresh --seed`：seeder 按登记顺序在一个写事务里执行，失败不留数据，服务进程启动不执行。
 
 use super::reset::{count, execute};
-use super::{boot, call, database_url, migrating, registration, rows, tables, up, NOTES, TAGS};
+use super::{NOTES, TAGS, boot, call, database_url, migrating, registration, rows, tables, up};
 use kxed_core::command::{Output, ParsedArgs};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, StatusCode};

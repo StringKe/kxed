@@ -5,11 +5,11 @@ mod sql;
 #[cfg(test)]
 mod tests;
 
-pub(super) use adapter::wrap_delivery_store;
 pub(crate) use adapter::NshToDeliveryStoreAdapter;
+pub(super) use adapter::wrap_delivery_store;
 pub use memory::MemoryNshStore;
 #[cfg(feature = "nsh-sql")]
-pub use sql::{nsh_migrations, nsh_migrations_with_tables, SqlNshStore};
+pub use sql::{SqlNshStore, nsh_migrations, nsh_migrations_with_tables};
 
 #[cfg(feature = "nsh-sql")]
 use crate::delivery::DeliveryTables;

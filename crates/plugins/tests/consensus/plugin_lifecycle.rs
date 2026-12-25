@@ -1,7 +1,7 @@
-use kxed_core::command::{command_registrations, ParsedArgs};
+use kxed_core::SecretString;
+use kxed_core::command::{ParsedArgs, command_registrations};
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
-use kxed_core::SecretString;
 use kxed_plugins::consensus::testing::{FaultNetwork, MemoryLogStore};
 use kxed_plugins::consensus::{
     ClientRequestId, ConsensusConfig, ConsensusHandle, ConsensusPlugin, KvCommand, KvQuery,

@@ -1,6 +1,6 @@
 use super::*;
-use crate::presence::runtime::{decode_evict, decode_put, decode_sync};
 use crate::presence::MAX_UID_BYTES;
+use crate::presence::runtime::{decode_evict, decode_put, decode_sync};
 
 fn put(uid: Uid) -> Put {
     Put {

@@ -7,7 +7,7 @@ use std::time::Duration;
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
 async fn concurrent_startups_restore_missing_indexes_under_each_prefix() {
-    use crate::support::{connect, TemporaryDatabase};
+    use crate::support::{TemporaryDatabase, connect};
 
     let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap();
     let admin = connect(&url).await;
@@ -41,11 +41,15 @@ async fn concurrent_startups_restore_missing_indexes_under_each_prefix() {
             let (drop_index, lookup) = match backend {
                 DbBackend::Postgres => (
                     format!("DROP INDEX {name}"),
-                    format!("SELECT 1 FROM pg_indexes WHERE tablename = '{table}' AND indexname = '{name}'"),
+                    format!(
+                        "SELECT 1 FROM pg_indexes WHERE tablename = '{table}' AND indexname = '{name}'"
+                    ),
                 ),
                 DbBackend::MySql => (
                     format!("DROP INDEX {name} ON {table}"),
-                    format!("SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = '{table}' AND index_name = '{name}'"),
+                    format!(
+                        "SELECT 1 FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = '{table}' AND index_name = '{name}'"
+                    ),
                 ),
                 _ => panic!("requires a SQL server"),
             };
@@ -82,7 +86,7 @@ async fn sqlite_does_not_count_another_tables_index_or_remove_it() {
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL for PostgreSQL, MySQL or TiDB"]
 async fn a_same_named_index_on_another_task_table_cannot_mask_a_missing_index() {
-    use crate::support::{connect, TemporaryDatabase};
+    use crate::support::{TemporaryDatabase, connect};
 
     let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap();
     let admin = connect(&url).await;
@@ -205,13 +209,17 @@ async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_ind
     ] {
         database.execute_unprepared(statement).await.unwrap();
     }
-    assert!(index(&database, "kxed_task_records_other_format")
-        .await
-        .is_none());
+    assert!(
+        index(&database, "kxed_task_records_other_format")
+            .await
+            .is_none()
+    );
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    assert!(index(&database, "kxed_task_records_other_format")
-        .await
-        .is_some());
+    assert!(
+        index(&database, "kxed_task_records_other_format")
+            .await
+            .is_some()
+    );
     assert!(lease_index(&database).await.is_some());
     store.close().await.unwrap();
 
@@ -220,9 +228,11 @@ async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_ind
         .await
         .unwrap();
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    assert!(index(&database, "kxed_task_records_other_format")
-        .await
-        .is_some());
+    assert!(
+        index(&database, "kxed_task_records_other_format")
+            .await
+            .is_some()
+    );
     store.close().await.unwrap();
     database.close().await.unwrap();
 }

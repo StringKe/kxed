@@ -4,7 +4,7 @@
 mod duration;
 mod timestamp;
 
-pub use duration::{format_duration, parse_duration, Error};
+pub use duration::{Error, format_duration, parse_duration};
 pub use timestamp::format_rfc3339_seconds;
 
 /// FNV-1a 64：宏展开期与运行期共用的 wire 形状指纹哈希，保证两端完全一致。
@@ -20,7 +20,7 @@ pub const fn fnv1a64(bytes: &[u8]) -> u64 {
     hash
 }
 
-use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 use std::time::{Duration, SystemTime};
@@ -168,7 +168,7 @@ pub fn format_timestamp(at: SystemTime) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_timestamp, Serde};
+    use super::{Serde, format_timestamp};
     use serde::{Deserialize, Serialize};
     use std::time::{Duration, UNIX_EPOCH};
 

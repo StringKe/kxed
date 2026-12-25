@@ -1,7 +1,7 @@
 use crate::auth::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
 use crate::session::tower_sessions::session::Id;
 use crate::session::{
-    is_authenticated, MemorySessionStore, Session, SessionPlugin, SessionRecords, SessionStore,
+    MemorySessionStore, Session, SessionPlugin, SessionRecords, SessionStore, is_authenticated,
 };
 use std::sync::Arc;
 
@@ -53,10 +53,12 @@ async fn login_survives_an_anonymous_session_flood() {
     assert!(auth.is_identity_valid(&identity).await.unwrap());
 
     auth.logout(&request).await.unwrap();
-    assert!(records
-        .load(&session.id().unwrap())
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        records
+            .load(&session.id().unwrap())
+            .await
+            .unwrap()
+            .is_none()
+    );
     running.shutdown().await.unwrap();
 }

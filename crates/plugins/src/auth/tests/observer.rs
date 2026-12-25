@@ -8,10 +8,10 @@ use crate::auth::{
 };
 use crate::session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
 use kxed_core::audit::Actor;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, ExposeSecret};
 use std::sync::Arc;
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::{Semaphore, mpsc};
 
 /// 把收到的事件转给测试；`release` 没有许可时观察者停在里面不返回。
 struct Recorder {

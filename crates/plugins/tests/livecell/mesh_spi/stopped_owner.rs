@@ -1,13 +1,13 @@
 //! 转发遇到已停止收发的 owner：Closed 证明请求没有执行，命令在 recovery 开启时与 Draining 同样迁往存活节点重挂，首屏回落本机渲染；Busy 可能只是 owner 暂时过载，仍回可重试的 503。
 //! Timeout 时重挂可能已在 owner 完成，回可重试的 503，不在本机分叉 session。
 
-use crate::scripted::{plugin, ScriptedMesh, PEER_TAG};
+use crate::scripted::{PEER_TAG, ScriptedMesh, plugin};
 use axum::body::Body;
-use axum::http::{header, Request, Response, StatusCode};
+use axum::http::{Request, Response, StatusCode, header};
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::livecell::mesh::MeshAskError;
 use kxed_plugins::livecell::LivecellForward;
-use serde_json::{json, Value};
+use kxed_plugins::livecell::mesh::MeshAskError;
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 async fn forward_event(error: MeshAskError) -> (Response<Body>, String) {

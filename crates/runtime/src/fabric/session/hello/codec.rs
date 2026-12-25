@@ -1,7 +1,7 @@
-use crate::fabric::session::{PeerHello, HELLO_LEN};
-use crate::fabric::types::{NodeId, ProcessCapabilities};
-use crate::fabric::wire_shape::{FabricWireShape, WireShapes, MAX_WIRE_SHAPES};
 use crate::fabric::TaskAdmissionGates;
+use crate::fabric::session::{HELLO_LEN, PeerHello};
+use crate::fabric::types::{NodeId, ProcessCapabilities};
+use crate::fabric::wire_shape::{FabricWireShape, MAX_WIRE_SHAPES, WireShapes};
 
 pub(super) const SHAPE_COUNT: usize = 2;
 pub(super) const SHAPE_ENTRY: usize = 16;

@@ -1,6 +1,6 @@
 //! 日期字段的取值粒度与月历面板视图。视图与展示位置共用 `{name}:month` 一条 store 路径，一次 `$field.select` 就同时完成切换视图与定位，因此面板切换不需要浏览器插件。
 
-use super::civil::{days_in_month, CivilDate, CivilMonth};
+use super::civil::{CivilDate, CivilMonth, days_in_month};
 use serde_json::Value;
 
 const MONTHS_VIEW: &str = "month:";

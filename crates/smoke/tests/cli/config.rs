@@ -1,7 +1,7 @@
 //! `config check`、`config show` 与离线应用命令：不监听、不打开 Task 存储；配置错误在预检与 serve 下都退出 78。
 
 use crate::support::{
-    cli, cli_with, json_error, row_where, Running, Workdir, SECURITY_ENV, STALL_ENV,
+    Running, SECURITY_ENV, STALL_ENV, Workdir, cli, cli_with, json_error, row_where,
 };
 
 const BAD_SURFACE: (&str, &str) = ("KXED__FABRIC__ALLOW_PROCESS_LOCAL", "caches");

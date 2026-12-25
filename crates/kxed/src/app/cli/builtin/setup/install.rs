@@ -2,16 +2,16 @@
 
 use super::dry_run;
 use super::service::{
-    resolve_name, DRY_RUN, ENV_FILE, FORCE, MEMORY_MAX, NAME, PRIVILEGED_PORTS, USER, WORKDIR,
+    DRY_RUN, ENV_FILE, FORCE, MEMORY_MAX, NAME, PRIVILEGED_PORTS, USER, WORKDIR, resolve_name,
 };
 use super::service_ops;
 use super::service_spec::{ServiceOptions, ServiceSpec};
-use super::systemd::{file_identity, home_dir, io_failure, unlink, Scope};
+use super::systemd::{Scope, file_identity, home_dir, io_failure, unlink};
 use super::{create_layout, display};
-use crate::app::cli::builtin::{flag, optional, ready, Builtin, BuiltinOutcome};
+use crate::app::cli::builtin::{Builtin, BuiltinOutcome, flag, optional, ready};
 use crate::{App, AppErr};
 use kxed_core::command::{
-    usage_error, ArgKind, ArgSpec, CommandTier, Output, ParsedArgs, Record, Table,
+    ArgKind, ArgSpec, CommandTier, Output, ParsedArgs, Record, Table, usage_error,
 };
 use std::io::Read;
 use std::path::{Path, PathBuf};

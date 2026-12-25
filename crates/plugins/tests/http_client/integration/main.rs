@@ -12,11 +12,11 @@ mod response_limit;
 mod retry;
 mod targets;
 
-use axum::http::StatusCode;
 use axum::Router;
+use axum::http::StatusCode;
 use kxed_plugins::http_client::{HttpClient, HttpClientConfig};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// 本机上游：每次请求先计数，第 n 次（从 1 起）回 `reply(n)`。

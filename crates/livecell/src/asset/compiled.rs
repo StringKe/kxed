@@ -1,6 +1,6 @@
 //! 编译期资产表。`style!` 与 `script!` 展开时经 inventory 登记，每个节点启动即可按 `<hash>/<public path>` 解析链接进 binary 的任意 crate 的 file 资产、按 URL 认出 remote 资产，与哪个节点先渲染出它无关。
 
-use super::{content_hash, AssetSource};
+use super::{AssetSource, content_hash};
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 

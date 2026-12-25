@@ -1,8 +1,8 @@
 use super::super::{Inspection, TaskStoreError};
-use super::{record, schema, SqlTaskStore, FORMAT};
+use super::{FORMAT, SqlTaskStore, record, schema};
 use crate::task::TaskId;
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 
 impl SqlTaskStore {
     pub(super) async fn check_health(&self) -> Result<(), TaskStoreError> {

@@ -51,7 +51,9 @@ fn duration_series_carry_the_task_name() {
     metrics.record_terminal("orders.refund", TaskMode::Normal, TaskStatus::Dead, elapsed);
     let text = metrics.render(Default::default());
     let count = |state: &str, name: &str| {
-        let prefix = format!("kxed_task_duration_seconds_count{{mode=\"normal\",state=\"{state}\",name=\"{name}\"}} ");
+        let prefix = format!(
+            "kxed_task_duration_seconds_count{{mode=\"normal\",state=\"{state}\",name=\"{name}\"}} "
+        );
         line(&text, &prefix).map(str::to_owned)
     };
     assert_eq!(count("succeeded", "orders.charge").as_deref(), Some("1"));

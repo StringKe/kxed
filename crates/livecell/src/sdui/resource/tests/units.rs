@@ -2,11 +2,11 @@
 
 use crate::sdui::resource::{Dashboard, FormState};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::store::rendered::{RenderedCollection, RenderedCollections};
 use crate::sdui::store::FieldView;
+use crate::sdui::store::rendered::{RenderedCollection, RenderedCollections};
 use crate::sdui::widgets::{Stat, StatWidget};
-use crate::sdui::{render_to_string, ComponentEvent, ComponentOperation, EmptyState, ViewState};
-use serde_json::{json, Value};
+use crate::sdui::{ComponentEvent, ComponentOperation, EmptyState, ViewState, render_to_string};
+use serde_json::{Value, json};
 
 fn update_event(target: &str, value: Value) -> ComponentEvent {
     ComponentEvent {

@@ -1,5 +1,5 @@
-use super::super::record::{candidate_zones, normalize_name};
 use super::super::DnsError;
+use super::super::record::{candidate_zones, normalize_name};
 use super::CloudflareDns;
 use kxed_core::ExposeSecret;
 use reqwest::{Method, StatusCode};

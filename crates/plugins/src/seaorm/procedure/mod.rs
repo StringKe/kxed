@@ -6,8 +6,8 @@ mod tests;
 
 pub use list::{AppCtxList, FilterColumnSpec, FilterSpecKind, ListSpec};
 
-use crate::seaorm::found::{DatabaseConnectionName, Found, FoundOf, Key, RouteBinding};
 use crate::seaorm::AppCtxDatabase;
+use crate::seaorm::found::{DatabaseConnectionName, Found, FoundOf, Key, RouteBinding};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_runtime::procedure::ProcedureBind;
 use sea_orm::sea_query::{IntoValueTuple, ValueTuple};
@@ -15,8 +15,8 @@ use sea_orm::{
     ColumnTrait, DatabaseConnection, EntityTrait, Iterable, ModelTrait, PrimaryKeyToColumn,
     QueryFilter,
 };
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::sync::Arc;
 
 impl<E> ProcedureBind for Found<E>

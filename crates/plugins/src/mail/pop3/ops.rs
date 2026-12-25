@@ -1,3 +1,4 @@
+use crate::mail::MailError;
 use crate::mail::pop3::client::Backend;
 use crate::mail::pop3::codec::{
     convert_list_response, convert_uidl_response, ensure_message_size, ensure_msg_num,
@@ -5,7 +6,6 @@ use crate::mail::pop3::codec::{
 };
 use crate::mail::pop3::metrics::Pop3MetricGuard;
 use crate::mail::pop3::{Pop3Client, Pop3MessageInfo, Pop3Stat, Pop3UidlEntry};
-use crate::mail::MailError;
 use bytes::Bytes;
 use std::time::Instant;
 use tracing::Instrument;

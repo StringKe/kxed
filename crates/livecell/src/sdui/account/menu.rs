@@ -4,11 +4,11 @@ use crate::hooks::{HookPayload, ShellHook};
 use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::actions::{
-    action_chrome_builders, action_hidden_label_builders, ActionChrome, ActionGroupAlignment,
+    ActionChrome, ActionGroupAlignment, action_chrome_builders, action_hidden_label_builders,
 };
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
 use crate::sdui::{
-    push_assets, view, Action, AttrBag, AttrBagExt, Lazy, Link, PostForm, RenderSink, RenderSsr,
+    Action, AttrBag, AttrBagExt, Lazy, Link, PostForm, RenderSink, RenderSsr, push_assets, view,
 };
 
 /// 变体载荷远大于分隔线，装箱后枚举本身只有一个指针宽，`Vec` 不必按最大变体对齐。

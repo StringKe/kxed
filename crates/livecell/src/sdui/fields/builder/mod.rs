@@ -9,8 +9,8 @@ mod tests;
 pub use block::{BuilderBlock, BuilderType};
 
 use crate::sdui::schema::{
-    field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
-    ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, field::Field, field_api::field_builders,
+    nested::collecting, validation::Rule,
 };
 use serde_json::Value;
 use std::sync::Arc;

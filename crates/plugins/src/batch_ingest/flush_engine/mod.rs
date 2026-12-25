@@ -13,8 +13,8 @@ use crate::batch_ingest::{
 use kxed_core::AppCtx;
 use kxed_utils::retry::{BackoffPolicy, JitterMode, Retryable};
 use partial::{record_accepted, split_partial_outcomes};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// 携带批次序号与可选持久化记录标识（如 Redis Stream ID）的待刷盘条目。

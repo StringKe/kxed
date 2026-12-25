@@ -3,9 +3,9 @@
 use super::catalog::map_err;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sql::comments::escape;
 use crate::seaorm::sql::{placeholders, statement};
-use crate::seaorm::SqlDialect;
 use kxed_core::database::validate_table_name;
 use sea_orm::{ConnectionTrait, DbBackend, Value};
 use time::{OffsetDateTime, PrimitiveDateTime};

@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use super::supervisor::{run_with_shutdown, SupervisorOptions, SupervisorOutcome};
+use super::supervisor::{SupervisorOptions, SupervisorOutcome, run_with_shutdown};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 

@@ -3,7 +3,7 @@
 
 use crate::hooks::{HookPayload, PageHook, ShellHook};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{render_with_assets, view, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr};
+use crate::sdui::{Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr, render_with_assets, view};
 
 pub(crate) fn render_shell_hook(
     ctx: &ClosureCtx<'_>,

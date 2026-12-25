@@ -1,15 +1,15 @@
 use super::Ran;
+use crate::task::TaskStatus;
 use crate::task::durable::failure::{record_error, release};
-use crate::task::durable::finish::{persisted, FinishAttempts};
+use crate::task::durable::finish::{FinishAttempts, persisted};
 use crate::task::durable::followers::Successors;
 use crate::task::durable::{ExecutionLease, Renewal};
 use crate::task::entry::{Entry, ResultSnapshot};
 use crate::task::metrics::StorageOperation;
 use crate::task::runtime::RuntimeShared;
 use crate::task::storage::{Inspection, TaskStoreError};
-use crate::task::TaskStatus;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
 pub(super) struct OwnedEntry {

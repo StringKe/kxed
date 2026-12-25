@@ -1,15 +1,15 @@
 mod poisoning;
 
-use crate::cache::{response_cache, Cache, CachePlugin, ResponseCache, ResponseCacheConfig};
+use crate::cache::{Cache, CachePlugin, ResponseCache, ResponseCacheConfig, response_cache};
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{ETAG, HOST, IF_NONE_MATCH};
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::{get, post};
-use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 use tower::ServiceExt;

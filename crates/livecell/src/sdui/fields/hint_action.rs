@@ -1,9 +1,9 @@
 //! 字段标签右侧的辅助动作槽位：把 `Action` 挂进 `FieldSlots::after_label`，支持绑定服务端动作与弹窗。
 
 use crate::sdui::actions::Action;
-use crate::sdui::schema::{field::Field, Closure};
+use crate::sdui::schema::{Closure, field::Field};
 use crate::sdui::{
-    view, ClosureCtx, HtmlBuffer, PreEscaped, RenderSink, SchemaComponent, SchemaNode,
+    ClosureCtx, HtmlBuffer, PreEscaped, RenderSink, SchemaComponent, SchemaNode, view,
 };
 
 struct HintActions {

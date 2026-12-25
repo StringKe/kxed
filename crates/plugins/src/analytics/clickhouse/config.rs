@@ -3,7 +3,7 @@ use super::{ClickHouseEngine, ClickHouseOptions, DEFAULT_MAX_BATCH_BYTES, DEFAUL
 use crate::search::SearchError;
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 const MAX_BATCH_DOCS: u64 = 100_000;

@@ -1,6 +1,6 @@
 use super::{
-    ChangeFreq, SitemapAlternate, SitemapError, SitemapImage, SitemapIndexWriter, SitemapUrl,
-    SitemapWriter, MAX_SITEMAP_BYTES,
+    ChangeFreq, MAX_SITEMAP_BYTES, SitemapAlternate, SitemapError, SitemapImage,
+    SitemapIndexWriter, SitemapUrl, SitemapWriter,
 };
 
 #[test]

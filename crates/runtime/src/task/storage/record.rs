@@ -1,4 +1,4 @@
-use super::{Exclusive, TaskStoreError, UniqueKey, MAX_STORED_TASK_BYTES};
+use super::{Exclusive, MAX_STORED_TASK_BYTES, TaskStoreError, UniqueKey};
 use crate::task::{TaskId, TaskStatus};
 use bytes::Bytes;
 use kxed_core::audit::Actor;

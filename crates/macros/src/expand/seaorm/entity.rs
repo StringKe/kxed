@@ -2,7 +2,7 @@ use super::audit::IdType;
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::punctuated::Punctuated;
-use syn::{parse_quote, Attribute, Expr, ExprLit, Fields, FieldsNamed, Ident, ItemStruct, Lit};
+use syn::{Attribute, Expr, ExprLit, Fields, FieldsNamed, Ident, ItemStruct, Lit, parse_quote};
 use syn::{LitStr, Meta, Path, Token};
 
 /// 字段名与 `DeriveEntityModel` 生成的 `Column` 变体名，顺序与 `kxed_core::audit::AUDIT_COLUMNS` 一致。

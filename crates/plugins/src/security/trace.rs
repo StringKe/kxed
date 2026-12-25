@@ -1,9 +1,9 @@
 //! `SecurityPlugin` 自报 `security` trace 面板：向 DebugBar/Inspect 暴露限流、CSRF、WebSocket Origin 与边界守卫决策。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds, TraceWarning,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, TraceWarning, record_with,
 };
 
 pub(crate) const SECURITY_PANEL_ID: &str = "security";
@@ -130,7 +130,7 @@ pub(crate) fn record_decision(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed_core::debug_trace::{scope, DebugTraceLimits, DebugTraceSession};
+    use kxed_core::debug_trace::{DebugTraceLimits, DebugTraceSession, scope};
     use std::sync::Arc;
 
     #[tokio::test]
@@ -185,13 +185,17 @@ mod tests {
         assert_eq!(panel.count, 3);
         assert_eq!(panel.severity, TraceSeverity::Warn);
         assert_eq!(panel.warnings.len(), 2);
-        assert!(panel
-            .warnings
-            .iter()
-            .any(|warning| warning.code == "security_rate_limit"));
-        assert!(panel
-            .warnings
-            .iter()
-            .any(|warning| warning.code == "security_websocket_origin"));
+        assert!(
+            panel
+                .warnings
+                .iter()
+                .any(|warning| warning.code == "security_rate_limit")
+        );
+        assert!(
+            panel
+                .warnings
+                .iter()
+                .any(|warning| warning.code == "security_websocket_origin")
+        );
     }
 }

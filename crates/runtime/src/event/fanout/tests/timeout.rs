@@ -1,8 +1,8 @@
-use super::{app, dispatch, EventFanout};
+use super::{EventFanout, app, dispatch};
 use crate::event::metrics::EventMetrics;
 use crate::event::{Bytes, EventOn, EventOnOutcome, OnDelivery, OnFuture};
 use kxed_core::AppCtx;
-use std::future::{poll_fn, Future};
+use std::future::{Future, poll_fn};
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::{Duration, Instant};

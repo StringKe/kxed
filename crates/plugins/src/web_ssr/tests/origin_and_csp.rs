@@ -4,8 +4,8 @@ use crate::web_ssr::{
     SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput, WebSsrPlugin,
 };
 use axum::body::Body;
-use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, HOST, LOCATION};
 use axum::http::StatusCode;
+use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, HOST, LOCATION};
 use futures_util::future::BoxFuture;
 use kxed_core::{AppErr, RequestScheme, TrustedForwardedHost};
 use std::time::Duration;
@@ -141,9 +141,11 @@ async fn dynamic_request_origin_applies_to_render_url_and_same_origin_redirect()
     let fallback_resp =
         get_response(&router, Request::get("/home").body(Body::empty()).unwrap()).await;
     assert_eq!(fallback_resp.status(), StatusCode::OK);
-    assert!(read_body_string(fallback_resp)
-        .await
-        .contains("data-url=\"https://fallback.test/home\""));
+    assert!(
+        read_body_string(fallback_resp)
+            .await
+            .contains("data-url=\"https://fallback.test/home\"")
+    );
 
     let mut host_req = Request::get("/home")
         .header(HOST, "brand-b.example")
@@ -152,9 +154,11 @@ async fn dynamic_request_origin_applies_to_render_url_and_same_origin_redirect()
     host_req.extensions_mut().insert(RequestScheme::Https);
     let host_resp = get_response(&router, host_req).await;
     assert_eq!(host_resp.status(), StatusCode::OK);
-    assert!(read_body_string(host_resp)
-        .await
-        .contains("data-url=\"https://brand-b.example/home\""));
+    assert!(
+        read_body_string(host_resp)
+            .await
+            .contains("data-url=\"https://brand-b.example/home\"")
+    );
 
     let mut fwd_req = Request::get("/redir-same")
         .header(HOST, "internal.local")

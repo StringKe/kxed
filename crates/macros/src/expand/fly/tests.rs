@@ -1,7 +1,7 @@
 use super::{form, record, resource};
 use crate::support::FlyPaths;
 use quote::quote;
-use syn::{parse_quote, DeriveInput};
+use syn::{DeriveInput, parse_quote};
 
 fn test_paths() -> FlyPaths {
     FlyPaths {
@@ -175,8 +175,11 @@ fn fly_resource_expands_seaorm_bridge_with_permissions_and_soft_delete() {
     assert!(
         rendered.contains("fn label () -> :: std :: string :: String { \"Post\" . to_owned () }")
     );
-    assert!(rendered
-        .contains("fn plural_label () -> :: std :: string :: String { \"Posts\" . to_owned () }"));
+    assert!(
+        rendered.contains(
+            "fn plural_label () -> :: std :: string :: String { \"Posts\" . to_owned () }"
+        )
+    );
     assert!(rendered.contains("viewer . can (\"cms:posts:list\")"));
     assert!(rendered.contains("viewer . can (\"cms:posts:restore\")"));
     assert!(rendered.contains("list_deleted"));

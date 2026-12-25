@@ -1,4 +1,4 @@
-use super::{json, started, Client, Value};
+use super::{Client, Value, json, started};
 use kxed::prelude::*;
 
 fn default_ws_page() -> u32 {

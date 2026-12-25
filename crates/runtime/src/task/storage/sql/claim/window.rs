@@ -1,10 +1,10 @@
 use super::super::record::PRIORITY_CODES;
 use super::super::schema::{LEASED, PENDING};
 use super::super::{SqlTaskStore, TaskStoreError};
+use sea_orm::ConnectionTrait;
 use sea_orm::sea_query::{
     Alias, Asterisk, Cond, Expr, ExprTrait, Order, Query, SelectStatement, UnionType,
 };
-use sea_orm::ConnectionTrait;
 
 /// 窗口大小是领取上限的倍数，也是 MySQL 逐批加锁的最多轮数。
 pub(in crate::task::storage::sql) const WINDOW: usize = 4;

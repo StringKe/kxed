@@ -1,7 +1,7 @@
 //! relay 事件的参数：`Msg<E>` 按事件类型解码事件体，`Topic` 给出已订阅的 topic；失败直接成为这次事件的回复。
 
-use super::dispatch::Inbound;
 use super::Conn;
+use super::dispatch::Inbound;
 use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use kxed_runtime::event::Event;

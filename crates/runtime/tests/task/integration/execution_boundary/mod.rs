@@ -6,9 +6,9 @@ use kxed_runtime::task::{
     InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest, TaskId, TaskOrigin, TaskOutcome,
     TaskService, TaskSettings, TaskSpec,
 };
-use probe::{observed, GraphProbe, Probe, Stage};
-use std::sync::atomic::Ordering;
+use probe::{GraphProbe, Probe, Stage, observed};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {

@@ -1,5 +1,5 @@
 use super::acme_dns::{
-    candidate_zones, challenge_fqdn, group_dns01_challenges, Dns01Client, Dns01Config, DnsProvider,
+    Dns01Client, Dns01Config, DnsProvider, candidate_zones, challenge_fqdn, group_dns01_challenges,
 };
 use crate::server::RuntimeConfig;
 use axum::extract::{Path, Query, State};
@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use kxed_core::ConfigLoader;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -214,12 +214,14 @@ async fn cloudflare_dns01_auto_zone_present_and_cleanup() {
     assert_eq!(created[0]["name"], "_acme-challenge.sub.example.com");
     assert_eq!(created[0]["content"], "digest-val-1");
     assert_eq!(created[0]["comment"], "kxed-acme");
-    assert!(state
-        .records
-        .lock()
-        .unwrap()
-        .iter()
-        .all(|r| r["id"] != "rec-2"));
+    assert!(
+        state
+            .records
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|r| r["id"] != "rec-2")
+    );
 
     client.cleanup(&record).await.expect("cleanup");
     let writes = state.writes.lock().unwrap().clone();

@@ -2,9 +2,9 @@ use super::pages::runtime_for;
 use super::support::Notes;
 use crate::fly::resource::access::AUTHORIZE_CONCURRENCY;
 use crate::fly::{
-    EditPage, ListPage, ResourceAccess, ResourceOperation, ViewPage, ACTION_DELETE, ACTION_SAVE,
+    ACTION_DELETE, ACTION_SAVE, EditPage, ListPage, ResourceAccess, ResourceOperation, ViewPage,
 };
-use crate::sdui::{modal_field, Effect, LivecellRuntime, ServerMessage, Viewer};
+use crate::sdui::{Effect, LivecellRuntime, ServerMessage, Viewer, modal_field};
 use serde_json::json;
 
 fn rendered(response: &ServerMessage) -> String {

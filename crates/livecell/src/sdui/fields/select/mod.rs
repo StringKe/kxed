@@ -12,11 +12,11 @@ pub use option::SelectOption;
 
 use super::choice::choice_style;
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{render_with_assets, AttrBag, Lazy, RenderSink};
+use crate::sdui::{AttrBag, Lazy, RenderSink, render_with_assets};
 
 pub struct Select {
     pub(super) field: Field,
@@ -276,11 +276,7 @@ impl Select {
             return resolver.get(ctx);
         }
         let values: Vec<_> = self.values.iter().map(|value| value.get(ctx)).collect();
-        if values.is_empty() {
-            single()
-        } else {
-            values
-        }
+        if values.is_empty() { single() } else { values }
     }
 
     fn search_text(&self, name: &str, ctx: &ClosureCtx<'_>) -> String {

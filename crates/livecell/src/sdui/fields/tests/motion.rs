@@ -1,7 +1,7 @@
 use super::size::boxed;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    render_to_string, Autocomplete, Cascader, DatePicker, TreeNode, TreeSelect, TreeState,
+    Autocomplete, Cascader, DatePicker, TreeNode, TreeSelect, TreeState, render_to_string,
 };
 
 fn panel_tag<'a>(html: &'a str, class: &str) -> &'a str {

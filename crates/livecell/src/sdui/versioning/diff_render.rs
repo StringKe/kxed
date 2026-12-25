@@ -4,12 +4,12 @@ use super::diff_line_render::render_line_diff;
 use super::diff_viewer::DiffViewer;
 use super::field_diff::{FieldDiff, FieldDiffKind, FieldDiffRow};
 use super::line_diff::{DiffSummary, DiffViewMode};
-use super::{diff_style, versioning_style, DIFF_VIEWER};
+use super::{DIFF_VIEWER, diff_style, versioning_style};
 use crate::sdui::display::empty_text;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::{
-    icons, push_assets, push_style, view, Alert, Badge, BadgeVariant, Button, Color, EmptyState,
-    Lazy, RenderSink, RenderSsr, Size, Variant,
+    Alert, Badge, BadgeVariant, Button, Color, EmptyState, Lazy, RenderSink, RenderSsr, Size,
+    Variant, icons, push_assets, push_style, view,
 };
 
 pub(super) fn render_diff_viewer(

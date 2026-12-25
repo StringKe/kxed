@@ -72,7 +72,10 @@ impl SessionStoreScope {
 
 fn render(degraded: bool) -> String {
     let mut output = String::new();
-    let _ = writeln!(output, "# HELP {DEGRADED_GAUGE} 1 when this process joined a cluster after start while the session store is process-local and unacknowledged.");
+    let _ = writeln!(
+        output,
+        "# HELP {DEGRADED_GAUGE} 1 when this process joined a cluster after start while the session store is process-local and unacknowledged."
+    );
     let _ = writeln!(output, "# TYPE {DEGRADED_GAUGE} gauge");
     let _ = writeln!(output, "{DEGRADED_GAUGE} {}", u8::from(degraded));
     output
@@ -91,7 +94,7 @@ pub(crate) fn process_local_use(locality: SessionStoreLocality) -> Vec<ProcessLo
     )]
 }
 
-const REMEDY: &str ="Set session.backend = \"redis\" with RedisPlugin and redis.url (kxed feature `session-redis`), \
+const REMEDY: &str = "Set session.backend = \"redis\" with RedisPlugin and redis.url (kxed feature `session-redis`), \
      set session.backend = \"database\" with SeaOrmPlugin on a shared database, or set \
      `fabric.allow_process_local = [\"session\"]` to record that per-process sessions are intended.";
 

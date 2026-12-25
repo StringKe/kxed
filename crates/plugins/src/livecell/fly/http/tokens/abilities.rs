@@ -1,6 +1,6 @@
 use crate::livecell::fly::http::words::Words;
-use kxed_livecell::fly::account::AbilityOption;
 use kxed_livecell::View;
+use kxed_livecell::fly::account::AbilityOption;
 use std::collections::BTreeSet;
 
 pub(super) fn render_abilities_block<'a>(

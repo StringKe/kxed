@@ -1,7 +1,7 @@
 //! `resident list`：离线列出编进 binary 的 Resident 声明与各自处理的消息。
 
 use crate::resident::{
-    MessageHandlerRegistration, ResidentPlugin, ResidentRegistration, IDLE_TIMEOUT_UNSET,
+    IDLE_TIMEOUT_UNSET, MessageHandlerRegistration, ResidentPlugin, ResidentRegistration,
 };
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};

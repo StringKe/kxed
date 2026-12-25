@@ -2,10 +2,10 @@
 
 use super::{AuthEvent, AuthObserver};
 use crate::seaorm::audit::history::{
-    AuditLogStore, AuditTables, LogLine, SqlAuditLogStore, KIND_AUTH,
+    AuditLogStore, AuditTables, KIND_AUTH, LogLine, SqlAuditLogStore,
 };
-use kxed_core::plugin::PluginError;
 use kxed_core::AppErr;
+use kxed_core::plugin::PluginError;
 use sea_orm::DatabaseConnection;
 use serde_json::json;
 use std::sync::Arc;

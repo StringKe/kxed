@@ -5,19 +5,19 @@ mod sku_lookup;
 
 use super::categories;
 use super::icons;
-use super::page::{field, memory_list, memory_search, PageCtx, ALL};
-use crate::shop::catalog::STATUSES;
+use super::page::{ALL, PageCtx, field, memory_list, memory_search};
 use crate::shop::CURRENCY;
+use crate::shop::catalog::STATUSES;
 use kxed::plugins::livecell::fly::{
     ActionScope, ActionTarget, ExportAction, ResourceAccess, ResourceAction, ResourceContract,
     ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, DateColumn, FieldChange, FilterBar, FilterOption,
+    BadgeColumn, ClosureCtx, Color, DateColumn, FieldChange, FilterBar, FilterOption,
     FormChangeCtx, IconColumn, IconEntry, ImageColumn, ImageEntry, Infolist, KeyValuesEntry,
     ListEntry, MountReason, NumberColumn, NumberEntry, NumberRangeFilter, PageLanguage, PreEscaped,
     RecordPage, RepeatableEntry, Schema, SearchQuery, Section, SelectFilter, Split, Surface, Table,
-    TableQuery, TableState, TernaryFilter, TextColumn, TextEntry, Viewer,
+    TableQuery, TableState, TernaryFilter, TextColumn, TextEntry, Viewer, cell_text,
 };
 use kxed::serde_json::Value;
 

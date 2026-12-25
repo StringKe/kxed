@@ -10,6 +10,6 @@ mod udp;
 
 pub(super) use conn_slots::owned_connections;
 pub(super) use listener::listener_connections;
-pub(super) use outbound::{destination, process_outbound, Destination};
-pub(super) use topics::{topic_memberships, TopicScope};
+pub(super) use outbound::{Destination, destination, process_outbound};
+pub(super) use topics::{TopicScope, topic_memberships};
 pub(super) use udp::udp_bindings;

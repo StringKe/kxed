@@ -1,4 +1,4 @@
-use super::{fair, GroupCommit, State, Write};
+use super::{GroupCommit, State, Write, fair};
 use crate::task::storage::sql::SqlTaskStore;
 use std::sync::{Arc, PoisonError};
 

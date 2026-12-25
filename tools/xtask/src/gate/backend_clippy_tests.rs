@@ -1,4 +1,4 @@
-use super::backend_clippy::{args, select_backends, BACKENDS};
+use super::backend_clippy::{BACKENDS, args, select_backends};
 use super::steps;
 use crate::support;
 
@@ -98,7 +98,9 @@ fn every_member_with_two_or_more_sql_backends_is_linted_per_backend() {
         }
         let listed = BACKENDS.iter().find(|(dir, _, _)| dir == member);
         let Some((_, package, linted)) = listed else {
-            panic!("{member} declares the backends {backends:?}; add it to BACKENDS in gate/backend_clippy.rs");
+            panic!(
+                "{member} declares the backends {backends:?}; add it to BACKENDS in gate/backend_clippy.rs"
+            );
         };
         for backend in backends {
             assert!(

@@ -1,8 +1,8 @@
-use super::support::{rows, update, users, Render};
+use super::support::{Render, rows, update, users};
 use crate::sdui::table::records::{MemoryRecords, Record};
 use crate::sdui::table::{Table, TextColumn};
 use crate::sdui::{ComponentEvent, ComponentOperation, SchemaComponentExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn call(target: &str, params: Vec<Value>) -> ComponentEvent {
@@ -47,9 +47,11 @@ async fn reorder_targets_outside_the_page_are_refused() {
     ] {
         assert!(table.reorder(&call(&target, params)).is_none());
     }
-    assert!(table
-        .reorder(&call("$table.orders.$reorder", vec![json!(0), json!(1)]))
-        .is_none());
+    assert!(
+        table
+            .reorder(&call("$table.orders.$reorder", vec![json!(0), json!(1)]))
+            .is_none()
+    );
 }
 
 /// 同一次渲染上先后点两个重排按钮：第一次重排落地后这一页的顺序变了，第二个按钮按它渲染时的 key 找回自己的行，而不是挪动现在占着那个下标的行；key 已不在这一页时整条拒绝。
@@ -74,9 +76,11 @@ async fn a_second_reorder_on_one_render_moves_the_row_it_was_rendered_for() {
         .expect("the rendered row is still on the page");
     assert_eq!((second.from(), second.to(), second.key()), (0, 1, "2"));
     assert_eq!(second.keys(), ["1", "2", "3", "4"]);
-    assert!(rendered
-        .reorder(&call(&target, vec![json!(1), json!(2), json!("99")]))
-        .is_none());
+    assert!(
+        rendered
+            .reorder(&call(&target, vec![json!(1), json!(2), json!("99")]))
+            .is_none()
+    );
 }
 
 /// 全选在应用时取这一页：同一次渲染上先翻页再点全选，选中的是翻到的那一页。

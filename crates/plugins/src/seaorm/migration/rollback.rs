@@ -1,6 +1,6 @@
 //! 回滚逐个迁移执行：失败时要说出是哪一个迁移，以及数据库里哪些已经回滚。
 
-use super::{take, SerializedMigration};
+use super::{SerializedMigration, take};
 use sea_orm::DbErr;
 use sea_orm_migration::{MigrationStatus, MigratorTrait, MigratorTraitSelf};
 use std::fmt::{Display, Formatter};

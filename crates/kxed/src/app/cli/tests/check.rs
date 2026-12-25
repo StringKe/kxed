@@ -1,7 +1,7 @@
 //! `Command::check` 在分发里的次序：先于破坏性命令的确认提示，失败时不提示也不执行命令体；没有终端又缺 `--force` 时连它也不执行。
 //! `Command::target` 解析到的目标写进提示，写回参数的结果带到 `run`。离线档与启动档（经 `App::run_booted` 启动全部 plugin）是同一次序。
 
-use super::super::dispatch::{run, Invocation};
+use super::super::dispatch::{Invocation, run};
 use super::super::exit;
 use super::super::globals::Globals;
 use super::super::render::Console;
@@ -9,8 +9,8 @@ use super::super::tree::Entry;
 use crate::app::config_check_tests::runtime_with;
 use crate::{App, AppCtx, AppErr};
 use kxed_core::command::{
-    erased_entry, ArgError, Command, CommandExit, CommandRegistration, CommandTier, ErasedCommand,
-    Output, ParsedArgs, ParsedCommand,
+    ArgError, Command, CommandExit, CommandRegistration, CommandTier, ErasedCommand, Output,
+    ParsedArgs, ParsedCommand, erased_entry,
 };
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 

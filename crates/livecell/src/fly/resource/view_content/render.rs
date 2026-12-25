@@ -1,10 +1,10 @@
 //! 详情页 `view_content` 渲染：按声明顺序输出主题页签与激活主题下的 `Detail` / `Schema` / 多张 `EmbeddedRelation` 区块。
 
-use super::{with_view_tab_query, ViewBlock, ViewContentState};
+use super::{ViewBlock, ViewContentState, with_view_tab_query};
 use crate::fly::i18n;
 use crate::fly::resource::hook_bridge;
-use crate::sdui::{push_style, RenderCtx, RenderSink, Schema, SchemaRender};
-use kxed_view::{view, Lazy};
+use crate::sdui::{RenderCtx, RenderSink, Schema, SchemaRender, push_style};
+use kxed_view::{Lazy, view};
 
 impl<O: Clone + Send + Sync + 'static> ViewContentState<O> {
     pub(crate) fn render(

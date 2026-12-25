@@ -12,7 +12,7 @@ mod manifest_reregister;
 use super::support::build_record_registry;
 use crate::auth::engine::authorizer::CedarAuthorizer;
 use crate::auth::engine::store::{
-    now_utc_us, EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy,
+    EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy, now_utc_us,
 };
 use crate::auth::sync::{AppAuthzManifest, AuthSyncSpoke, AuthzDeltaSnapshot};
 use kxed_core::audit::Actor;
@@ -187,11 +187,13 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
     );
     assert_eq!(authz.authority_id().as_deref(), Some("hub-old"));
     assert_eq!(authz.revision(), 17);
-    assert!(authz
-        .inspect(&make_view_req(&old_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        authz
+            .inspect(&make_view_req(&old_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
 
     // 2. 同实例低 revision (10) 与同 revision (17) 均被拒绝，不回退、不清空。
     let snap_a_10 = make_full_snapshot(Some("hub-old"), 10, "low-emp", "low-role", "p-low");
@@ -204,11 +206,13 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
         (Some("hub-old".to_owned()), 17)
     );
     assert_eq!(authz.revision(), 17);
-    assert!(authz
-        .inspect(&make_view_req(&old_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        authz
+            .inspect(&make_view_req(&old_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(!is_allowed(&authz, &make_view_req(&low_emp)).await);
 
     // 3. 不同实例却误传增量（is_full = false）必须报错，且不污染旧镜像。
@@ -228,11 +232,13 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
         store.authoritative_state().await.unwrap(),
         (Some("hub-old".to_owned()), 17)
     );
-    assert!(authz
-        .inspect(&make_view_req(&old_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        authz
+            .inspect(&make_view_req(&old_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
 
     // 4. 同 revision (17) 不同实例 B 全量快照：原子重建，旧员工撤销，新员工放行。
     let snap_b_17 = make_full_snapshot(Some("hub-new"), 17, "new-emp", "new-role", "p-new");
@@ -243,17 +249,21 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
     );
     assert_eq!(authz.authority_id().as_deref(), Some("hub-new"));
     assert_eq!(authz.revision(), 17);
-    assert!(authz
-        .inspect(&make_view_req(&new_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        authz
+            .inspect(&make_view_req(&new_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(!is_allowed(&authz, &make_view_req(&old_emp)).await);
-    assert!(store
-        .list_edges_by_child(&old_emp, now_utc_us())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .list_edges_by_child(&old_emp, now_utc_us())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // 5. 低 revision (3) 不同实例 C 全量快照：允许将水位切换至新实例的 3 并重建。
     let snap_c_3 = make_full_snapshot(Some("hub-third"), 3, "low-emp", "low-role", "p-third");
@@ -264,11 +274,13 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
     );
     assert_eq!(authz.authority_id().as_deref(), Some("hub-third"));
     assert_eq!(authz.revision(), 3);
-    assert!(authz
-        .inspect(&make_view_req(&low_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        authz
+            .inspect(&make_view_req(&low_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(!is_allowed(&authz, &make_view_req(&new_emp)).await);
 
     // 6. 切换到全新空 Hub 实例 D（revision = 0）：彻底清除旧实例残留授权。
@@ -286,11 +298,13 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
     assert_eq!(authz.authority_id().as_deref(), Some("hub-empty"));
     assert_eq!(authz.revision(), 0);
     assert!(!is_allowed(&authz, &make_view_req(&low_emp)).await);
-    assert!(store
-        .list_entities_by_type("AdminUser")
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .list_entities_by_type("AdminUser")
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]

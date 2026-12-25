@@ -1,8 +1,8 @@
 //! SQL 后端行编解码与方言占位符适配工具（兼容 SQLite / PostgreSQL / MySQL / TiDB）。
 
 use kxed_plugins::seaorm::sea_orm::DbErr;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 use crate::core::{PendingState, TransferStatus};
 

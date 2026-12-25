@@ -1,7 +1,7 @@
 //! 低基数 Prometheus 指标记录器：仅按 `realm` / `method` / `outcome` / `reason` 分桶，严禁高基数标签。
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 进程内低基数身份指标计数器（同时写入 `metrics` 门面与原子快照供测试和诊断读取）。
 #[derive(Clone, Default)]

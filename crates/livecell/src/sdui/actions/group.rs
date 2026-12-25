@@ -1,13 +1,13 @@
 //! action 分组：一组 action 收进以分组 chrome 为触发按钮的 `Menu`，页头与表格行的「更多」因此是同一个组件。分组本身也是 action，可见性与授权不成立时整组不渲染，组内每个 action 再各自判定。
 
+use super::Action;
 use super::builders::{
     action_chrome_builders, action_control_builders, action_hidden_label_builders,
 };
 use super::chrome::ActionChrome;
-use super::Action;
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_assets, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, push_assets};
 
 /// 菜单面板相对触发按钮的对齐方向。分组按它选 `MenuPlacement`；账户菜单与租户切换的面板仍用 `style` 给出的 inline 定位，`End` 是它们的默认定位，因此不写样式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

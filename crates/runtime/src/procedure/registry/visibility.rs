@@ -56,7 +56,7 @@ impl Drop for PluginBuiltinsGuard {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_plugin_builtin, is_visible, PluginBuiltinsGuard, PLUGIN_BUILTINS_ACTIVE};
+    use super::{PLUGIN_BUILTINS_ACTIVE, PluginBuiltinsGuard, is_plugin_builtin, is_visible};
     use crate::procedure::{
         Access, Delivery, Position, ProcedureDescriptor, ProcedureGovernance, ProcedureKind,
     };

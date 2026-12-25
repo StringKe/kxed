@@ -1,6 +1,6 @@
-use kxed_core::{is_path_rule, ConfigError, ConfigSection, SecretString};
+use kxed_core::{ConfigError, ConfigSection, SecretString, is_path_rule};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 默认通用交付与吊销控制面路由前缀。
 pub const DEFAULT_DELIVERY_PREFIX: &str = "/_delivery";

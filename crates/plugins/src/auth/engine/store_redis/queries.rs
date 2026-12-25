@@ -1,6 +1,6 @@
-use super::{redis_err, validate_reason, RedisEntityStore};
+use super::{RedisEntityStore, redis_err, validate_reason};
 use crate::auth::engine::store::{
-    generate_authority_id, normalize_authority_id, StoredEdge, StoredEntity, StoredPolicy,
+    StoredEdge, StoredEntity, StoredPolicy, generate_authority_id, normalize_authority_id,
 };
 use crate::redis::cluster::mget_values;
 use fred::prelude::KeysInterface;

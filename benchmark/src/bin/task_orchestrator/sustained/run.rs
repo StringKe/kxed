@@ -1,10 +1,10 @@
 use super::{Completed, Sustained, Window};
 use crate::{resources, workload};
 use futures_util::stream::{FuturesUnordered, StreamExt};
+use kxed::AppCtx;
 use kxed::prelude::{Deserialize, Serialize};
 use kxed::task::TaskService;
-use kxed::AppCtx;
-use kxed_bench::resources::{capture, Sample};
+use kxed_bench::resources::{Sample, capture};
 use std::future::Future;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::JoinHandle;

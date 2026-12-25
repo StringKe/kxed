@@ -1,4 +1,4 @@
-use super::conflict::{unavailable, unsupported, Clause, SINGLE_READ_BACK};
+use super::conflict::{Clause, SINGLE_READ_BACK, unavailable, unsupported};
 use super::{TenantInsert, TenantInsertMany, TenantKey, TenantScoped};
 use kxed_core::StatusCode;
 use sea_orm::entity::prelude::*;

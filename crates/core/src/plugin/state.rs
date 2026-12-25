@@ -1,7 +1,7 @@
 use super::{PluginError, PluginResult};
-use crate::sync::atomic::{AtomicBool, Ordering};
 use crate::sync::RwLock;
-use std::any::{type_name, Any, TypeId};
+use crate::sync::atomic::{AtomicBool, Ordering};
+use std::any::{Any, TypeId, type_name};
 use std::collections::HashMap;
 use std::sync::Arc;
 

@@ -3,7 +3,7 @@
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::{
-    view, Action, AttrBag, Link, Popconfirm, PostForm, PreEscaped, RenderSink, RenderSsr,
+    Action, AttrBag, Link, Popconfirm, PostForm, PreEscaped, RenderSink, RenderSsr, view,
 };
 
 const ITEM_CLASS: &str = "kxed-menu-item";

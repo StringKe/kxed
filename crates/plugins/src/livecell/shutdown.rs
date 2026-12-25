@@ -24,7 +24,7 @@ mod tests {
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::{
         ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, LiveComponent,
-        LiveResult, LivecellLimits, MountedPage, RenderCtx, RenderSsr, Viewer, PROTOCOL_VERSION,
+        LiveResult, LivecellLimits, MountedPage, PROTOCOL_VERSION, RenderCtx, RenderSsr, Viewer,
     };
     use std::sync::{Arc, Mutex};
     use tokio::time::Instant;

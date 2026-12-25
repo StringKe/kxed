@@ -1,8 +1,8 @@
 //! 拼出 kxed-rpc.ts：运行时源码原样在前，随后是 `API_VERSION`、命名类型、按名字分段的 `Rpc` 接口、kind 表与 `createRpc`。
 
-use crate::rpc::codegen::ts::types::{jsdoc, type_of, RpcInt64Mode};
+use crate::rpc::codegen::ts::types::{RpcInt64Mode, jsdoc, type_of};
 use kxed_runtime::procedure::description::{
-    is_unit, DescribedProcedure as Procedure, ProcedureDescription as Model,
+    DescribedProcedure as Procedure, ProcedureDescription as Model, is_unit,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -77,7 +77,9 @@ impl RpcTarget {
 
     fn default_transport_expr(self) -> &'static str {
         match self {
-            Self::Web => "(typeof (globalThis as { __kxed_ssr_call?: unknown }).__kxed_ssr_call === 'function' ? ssrTransport() : fetchTransport())",
+            Self::Web => {
+                "(typeof (globalThis as { __kxed_ssr_call?: unknown }).__kxed_ssr_call === 'function' ? ssrTransport() : fetchTransport())"
+            }
             Self::Desktop | Self::Tauri => "tauriTransport()",
             Self::Capacitor => "capacitorTransport()",
             Self::Webview => "webviewTransport()",
@@ -109,7 +111,7 @@ pub fn generate_with(
     let documents: Vec<&Value> = match (target.supports_local_describe(), local) {
         (false, None) => vec![server],
         (false, Some(_)) => {
-            return Err("a local/desktop description does not apply to --target web".to_owned())
+            return Err("a local/desktop description does not apply to --target web".to_owned());
         }
         (true, local) => std::iter::once(server).chain(local).collect(),
     };
@@ -125,7 +127,11 @@ pub fn generate_with(
     } else {
         ""
     };
-    let mut out = format!("// 由 `./app rpc ts` 生成（api_version {}，target {}{int64_banner}{nsh_banner}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n", model.api_version, target.as_str());
+    let mut out = format!(
+        "// 由 `./app rpc ts` 生成（api_version {}，target {}{int64_banner}{nsh_banner}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n",
+        model.api_version,
+        target.as_str()
+    );
     if options.nsh_signals {
         out.push_str("import { signal } from 'nsh'\n\n");
     }
@@ -141,7 +147,9 @@ pub fn generate_with(
                 "Rpc" | "API_VERSION" | "PROCEDURES" | "CreateRpcOptions" | "NshRpcQueryState"
             )
         {
-            return Err(format!("type `{name}` clashes with a name of the generated client; rename it with #[schema(as = ..)]"));
+            return Err(format!(
+                "type `{name}` clashes with a name of the generated client; rename it with #[schema(as = ..)]"
+            ));
         }
         out.push('\n');
         if let Some(doc) = schema
@@ -271,7 +279,9 @@ fn camel(segment: &str, name: &str) -> Result<String, String> {
         })
         .collect();
     if back != segment || out.is_empty() {
-        return Err(format!("procedure `{name}`: segment `{segment}` does not survive the camelCase round trip; use lowercase words joined by single underscores"));
+        return Err(format!(
+            "procedure `{name}`: segment `{segment}` does not survive the camelCase round trip; use lowercase words joined by single underscores"
+        ));
     }
     Ok(out)
 }

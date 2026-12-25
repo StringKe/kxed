@@ -1,10 +1,10 @@
 //! 复合前置条件格：切换筛选维度（如「会员账号 / 会员ID / 手机号」），即时渲染对应控件并自动清理兄弟维度草稿。
 //! 支持下拉模式（默认，适合单行筛选栏）与单选行模式（`.radio()`，适合业务高级搜索弹窗搭配批量多行文本框）。
 
-use super::{filter_advanced_style, FilterTier, PreparedFilter, TableFilter};
+use super::{FilterTier, PreparedFilter, TableFilter, filter_advanced_style};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum CompositeSelector {

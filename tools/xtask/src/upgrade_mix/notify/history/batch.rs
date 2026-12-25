@@ -1,13 +1,13 @@
 //! 裸 subject 的基线集群整批换成 HEAD：基线进程写下的站内信与 outbox 行必须经 `notify recipient update` 与 `notify dead retry` 无损、不重复地交给 HEAD。
 
-use super::support::{backlog, dead_letters, Sent, SUBJECTS};
+use super::support::{SUBJECTS, Sent, backlog, dead_letters};
 use crate::protocol::ws_client::WsClient;
 use crate::rooms_cluster::client::Client;
 use crate::support::jwt::Signer;
 use crate::upgrade_mix::cluster::{Cluster, DATA, NODES};
 use crate::upgrade_mix::notify::{guard, inbox};
 use crate::upgrade_mix::probes;
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -49,7 +49,9 @@ pub fn run(
         }
     }
     let delivered = sent.rows.len();
-    println!("upgrade-mix notify batch: base wrote {delivered} acknowledged notifications on three bare-subject nodes");
+    println!(
+        "upgrade-mix notify batch: base wrote {delivered} acknowledged notifications on three bare-subject nodes"
+    );
     let token = signer.user(SUBJECTS[0])?;
     kill_with_backlog(cluster, client, &token, &mut sent)?;
     let (pending, dead) = backlog(cluster, base)?;
@@ -95,7 +97,10 @@ pub fn run(
         "recipient update rerun was not zero"
     );
     let total = sent.expect_inbox(client, port, None)?;
-    println!("upgrade-mix notify batch: recipient update rewrote {updated} rows (inbox {total}, dead letters {}), rerun=0, HEAD inbox equals the {total} acknowledged ids and bodies", quarantined.len());
+    println!(
+        "upgrade-mix notify batch: recipient update rewrote {updated} rows (inbox {total}, dead letters {}), rerun=0, HEAD inbox equals the {total} acknowledged ids and bodies",
+        quarantined.len()
+    );
     retry_once(cluster, client, signer, head, &quarantined)
 }
 
@@ -197,7 +202,10 @@ fn retry_once(
         );
         std::thread::sleep(Duration::from_millis(500));
     }
-    println!("upgrade-mix notify batch: PASS, {} retried notifications pushed exactly once, pending=0 dead letters=0", counts.len());
+    println!(
+        "upgrade-mix notify batch: PASS, {} retried notifications pushed exactly once, pending=0 dead letters=0",
+        counts.len()
+    );
     Ok(())
 }
 

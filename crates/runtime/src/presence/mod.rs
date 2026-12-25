@@ -26,17 +26,17 @@ pub use handler::PresenceHandler;
 #[doc(hidden)]
 pub use members::fuzz_topic_members_wire;
 pub use members::{
-    TopicMemberSource, TopicMembers, TopicMembersError, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES,
-    MAX_TOPIC_MEMBERS, MAX_TOPIC_NAME_BYTES, TOPIC_MEMBERS_DEADLINE, TOPIC_MEMBERS_KIND,
+    MAX_CONCURRENT_TOPIC_MEMBER_QUERIES, MAX_TOPIC_MEMBERS, MAX_TOPIC_NAME_BYTES,
+    TOPIC_MEMBERS_DEADLINE, TOPIC_MEMBERS_KIND, TopicMemberSource, TopicMembers, TopicMembersError,
 };
 pub use plugin::{PresencePlugin, PresenceService};
 pub use runtime::PresenceRuntime;
 pub use tracking::{
-    PresenceDiff, PresenceMember, TopicPresence, TopicPresenceListener, MAX_PRESENCE_META_BYTES,
-    MAX_TRACKED_PRESENCES, MAX_TRACKED_UID_BYTES,
+    MAX_PRESENCE_META_BYTES, MAX_TRACKED_PRESENCES, MAX_TRACKED_UID_BYTES, PresenceDiff,
+    PresenceMember, TopicPresence, TopicPresenceListener,
 };
 pub use types::{
-    PresenceShutdownError, PresenceStartError, CONNECTION_OUTBOUND_CAPACITY, MAX_UID_BYTES,
+    CONNECTION_OUTBOUND_CAPACITY, MAX_UID_BYTES, PresenceShutdownError, PresenceStartError,
 };
 
 /// 将底层 [`crate::fabric::UserPushError`] 映射为内核层的 [`kxed_core::PushError`]；无法确认投递结局的错误统一归为 `Unconfirmed`。

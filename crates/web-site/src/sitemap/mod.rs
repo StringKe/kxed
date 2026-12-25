@@ -9,8 +9,8 @@ mod tests;
 pub use types::{ChangeFreq, SitemapAlternate, SitemapError, SitemapImage, SitemapUrl};
 
 use xml::{
-    escape_xml, format_stylesheet_pi, format_url_entry, urlset_open, validate_hreflang,
-    validate_url, validate_xml_text, FOOTER_INDEX, FOOTER_URLSET, INDEX_OPEN, XML_DECL,
+    FOOTER_INDEX, FOOTER_URLSET, INDEX_OPEN, XML_DECL, escape_xml, format_stylesheet_pi,
+    format_url_entry, urlset_open, validate_hreflang, validate_url, validate_xml_text,
 };
 
 /// Google Sitemap 规范规定的单分片最大 URL 条目数。

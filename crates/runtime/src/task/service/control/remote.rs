@@ -1,6 +1,6 @@
 use super::decode_typed;
 use super::wire::{
-    encode_request, TaskCancelReply, TaskControlMismatch, TaskResultReply, TaskStatusReply,
+    TaskCancelReply, TaskControlMismatch, TaskResultReply, TaskStatusReply, encode_request,
 };
 use crate::task::handle::{TaskControl, TaskResult};
 use crate::task::metrics::ResultReadOutcome;

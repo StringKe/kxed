@@ -1,8 +1,8 @@
 //! 公开审计日志存储抽象 [`AuditLogStore`] 与默认 SeaORM 实现 [`SqlAuditLogStore`]。
 
-use super::read::{find_by_id_on, query_on, AuditLogEntry, AuditLogQuery};
+use super::read::{AuditLogEntry, AuditLogQuery, find_by_id_on, query_on};
 use super::tables::{AuditTables, AuditTablesError};
-use super::write::{probe_table, write_log_to, write_logs_to, LogLine};
+use super::write::{LogLine, probe_table, write_log_to, write_logs_to};
 use sea_orm::{DatabaseConnection, DbErr};
 use std::future::Future;
 use std::pin::Pin;
@@ -137,7 +137,7 @@ impl AuditLogStore for SqlAuditLogStore {
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests {
     use super::*;
-    use crate::seaorm::audit::history::{append_only, table, KIND_RECORD};
+    use crate::seaorm::audit::history::{KIND_RECORD, append_only, table};
     use crate::seaorm::audit::now;
     use kxed_core::audit::{Actor, SqlDialect};
     use sea_orm::{ConnectionTrait, Database};

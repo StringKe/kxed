@@ -1,11 +1,13 @@
+#[cfg(feature = "domain-events-mesh")]
+use crate::domain_events::MESH_RPC_REPLAY;
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::DomainEventDispatcher;
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::history::{OutboxHistoryPage, OutboxHistoryQuery};
 use crate::domain_events::relay::OutboxRelay;
+use crate::domain_events::store::DomainEventStore;
 #[cfg(feature = "domain-events-sql")]
 use crate::domain_events::store::insert_outbox_in_tx_with_table;
-use crate::domain_events::store::DomainEventStore;
 #[cfg(feature = "domain-events-sql")]
 use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::transport::DomainEventTransport;
@@ -13,8 +15,6 @@ use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxMeta, OutboxRecord, RelayTickReport,
     ReplayReport, ReplayRequest,
 };
-#[cfg(feature = "domain-events-mesh")]
-use crate::domain_events::MESH_RPC_REPLAY;
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::MeshClient;
 use crate::outbox::OutboxWakeup;

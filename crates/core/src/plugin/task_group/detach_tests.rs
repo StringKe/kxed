@@ -2,8 +2,8 @@ use super::PluginTaskAborted;
 use crate::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginRun, PluginTasks};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 struct Scope;

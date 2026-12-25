@@ -1,9 +1,9 @@
-use super::support::{admission, claim, DatabaseFixture};
+use super::support::{DatabaseFixture, admission, claim};
 use bytes::Bytes;
-use kxed_runtime::task::storage::{
-    TaskCheckpoint, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
-};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{
+    MAX_STORED_TASK_BYTES, TaskCheckpoint, TaskStore, TaskStoreError,
+};
 
 #[tokio::test]
 async fn checkpoints_preserve_fencing_and_snapshot_reads_match_durable_progress() {
@@ -19,16 +19,20 @@ async fn checkpoints_preserve_fencing_and_snapshot_reads_match_durable_progress(
         attempt: 1,
         sequence: 1,
     };
-    assert!(fixture
-        .store
-        .checkpoint(lease, progress.clone())
-        .await
-        .unwrap());
-    assert!(fixture
-        .store
-        .checkpoint(lease, progress.clone())
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .checkpoint(lease, progress.clone())
+            .await
+            .unwrap()
+    );
+    assert!(
+        fixture
+            .store
+            .checkpoint(lease, progress.clone())
+            .await
+            .unwrap()
+    );
     let snapshot = fixture
         .store
         .inspect(input.id)
@@ -94,20 +98,22 @@ async fn invalid_and_cancelled_checkpoints_cannot_change_saved_input() {
         )
         .await
         .unwrap();
-    assert!(!fixture
-        .store
-        .checkpoint(
-            lease,
-            TaskCheckpoint {
-                input: Bytes::new(),
-                due_unix_ms: 0,
-                status: TaskStatus::Running,
-                attempt: 0,
-                sequence: 0,
-            }
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .checkpoint(
+                lease,
+                TaskCheckpoint {
+                    input: Bytes::new(),
+                    due_unix_ms: 0,
+                    status: TaskStatus::Running,
+                    attempt: 0,
+                    sequence: 0,
+                }
+            )
+            .await
+            .unwrap()
+    );
     let saved = fixture.store.get(input.id).await.unwrap().unwrap();
     assert_eq!(saved.admission.input, input.input);
     assert_eq!(saved.status, TaskStatus::Cancelled);

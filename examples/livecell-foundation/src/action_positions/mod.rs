@@ -9,11 +9,11 @@ use kxed::plugins::livecell::fly::{
     ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, icons, record_loader, Color, Infolist, MemoryRecords, PageLanguage, RecordSource,
-    Schema, SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, Variant,
-    Viewer,
+    Color, Infolist, MemoryRecords, PageLanguage, RecordSource, Schema, SharedRecordSource, Table,
+    TableQuery, TableState, TextColumn, TextEntry, Variant, Viewer, cell_text, icons,
+    record_loader,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 /// 只放行删除的那一行：行里只有「查看」，删除平铺在行内，是 Fly 行内删除（subtle 红色）的样本。
 const DELETABLE: u64 = 4;

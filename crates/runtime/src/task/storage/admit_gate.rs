@@ -1,5 +1,5 @@
-use crate::task::sync::atomic::{AtomicU8, Ordering};
 use crate::task::sync::Arc as SyncArc;
+use crate::task::sync::atomic::{AtomicU8, Ordering};
 
 const QUEUED: u8 = 0;
 const STARTED: u8 = 1;

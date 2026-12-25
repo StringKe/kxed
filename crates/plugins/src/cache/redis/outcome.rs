@@ -1,6 +1,6 @@
 use super::Inner;
-use crate::cache::lock::lock_ignoring_poison;
 use crate::cache::CacheError;
+use crate::cache::lock::lock_ignoring_poison;
 use crate::redis::fred::prelude::{Error, ErrorKind};
 use std::time::{Duration, Instant};
 

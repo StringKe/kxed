@@ -44,13 +44,18 @@ pub(super) fn command_path(name: &LitStr) -> syn::Result<Vec<String>> {
     if let Some(segment) = path.iter().find(|segment| !is_path_segment(segment)) {
         return Err(syn::Error::new_spanned(
             name,
-            format!("command path segment `{segment}` must be lowercase kebab-case starting with a letter, for example name = \"orders retry\""),
+            format!(
+                "command path segment `{segment}` must be lowercase kebab-case starting with a letter, for example name = \"orders retry\""
+            ),
         ));
     }
     if RESERVED_ROOTS.contains(&path[0].as_str()) {
         return Err(syn::Error::new_spanned(
             name,
-            format!("command path cannot start with `{}`: `serve` starts the server and `help` prints usage; pick another first segment", path[0]),
+            format!(
+                "command path cannot start with `{}`: `serve` starts the server and `help` prints usage; pick another first segment",
+                path[0]
+            ),
         ));
     }
     Ok(path)
@@ -63,12 +68,24 @@ pub(super) fn check_args(args: &[Arg<'_>], destructive: bool) -> syn::Result<()>
         check_names(arg, destructive)?;
         if let Some(long) = &arg.long {
             if let Some(other) = longs.insert(long, &arg.name) {
-                return Err(error(arg.span, format!("fields `{other}` and `{}` both use --{long}; give one of them #[arg(long = \"..\")]", arg.name)));
+                return Err(error(
+                    arg.span,
+                    format!(
+                        "fields `{other}` and `{}` both use --{long}; give one of them #[arg(long = \"..\")]",
+                        arg.name
+                    ),
+                ));
             }
         }
         if let Some(short) = arg.short {
             if let Some(other) = shorts.insert(short, &arg.name) {
-                return Err(error(arg.span, format!("fields `{other}` and `{}` both use -{short}; give one of them #[arg(short = '..')]", arg.name)));
+                return Err(error(
+                    arg.span,
+                    format!(
+                        "fields `{other}` and `{}` both use -{short}; give one of them #[arg(short = '..')]",
+                        arg.name
+                    ),
+                ));
             }
         }
     }
@@ -84,7 +101,9 @@ pub(super) fn check_args(args: &[Arg<'_>], destructive: bool) -> syn::Result<()>
                 if name == arg.name || !args.iter().any(|other| other.name == name) {
                     return Err(syn::Error::new_spanned(
                         target,
-                        format!("`{name}` is not another field of this command; {attribute} takes the name of another field"),
+                        format!(
+                            "`{name}` is not another field of this command; {attribute} takes the name of another field"
+                        ),
                     ));
                 }
             }
@@ -96,13 +115,23 @@ pub(super) fn check_args(args: &[Arg<'_>], destructive: bool) -> syn::Result<()>
 fn check_names(arg: &Arg<'_>, destructive: bool) -> syn::Result<()> {
     if let Some(long) = &arg.long {
         if !is_path_segment(long) {
-            return Err(error(arg.span, format!("--{long} must be lowercase kebab-case starting with a letter; write #[arg(long = \"dry-run\")]")));
+            return Err(error(
+                arg.span,
+                format!(
+                    "--{long} must be lowercase kebab-case starting with a letter; write #[arg(long = \"dry-run\")]"
+                ),
+            ));
         }
     }
     // 只有长名会与全局选项撞：位置参数没有长名，clap 里的参数 id 是字段名，全局选项的 id 另带前缀。
     let long = arg.long.as_deref();
     if let Some(global) = long.filter(|long| GLOBAL_OPTIONS.contains(long)) {
-        return Err(error(arg.span, format!("`{global}` is a global option of every command (--json, --color, --env, --verbose, --help, --version); give the field and its long name another word")));
+        return Err(error(
+            arg.span,
+            format!(
+                "`{global}` is a global option of every command (--json, --color, --env, --verbose, --help, --version); give the field and its long name another word"
+            ),
+        ));
     }
     if let Some(short) = arg.short {
         if !short.is_ascii_alphanumeric() {
@@ -112,7 +141,12 @@ fn check_names(arg: &Arg<'_>, destructive: bool) -> syn::Result<()> {
             ));
         }
         if RESERVED_SHORTS.contains(&short) {
-            return Err(error(arg.span, format!("-{short} is reserved for the global -v, -h and -V; write #[arg(short = '..')] with another letter")));
+            return Err(error(
+                arg.span,
+                format!(
+                    "-{short} is reserved for the global -v, -h and -V; write #[arg(short = '..')] with another letter"
+                ),
+            ));
         }
     }
     if destructive && long == Some(FORCE_OPTION) {
@@ -130,10 +164,22 @@ fn check_positionals(args: &[Arg<'_>]) -> syn::Result<()> {
     let mut many: Option<&str> = None;
     for arg in args.iter().filter(|arg| arg.kind == ArgKind::Positional) {
         if let Some(previous) = many {
-            return Err(error(arg.span, format!("positional `{}` follows the repeated positional `{previous}`; move the Vec field last", arg.name)));
+            return Err(error(
+                arg.span,
+                format!(
+                    "positional `{}` follows the repeated positional `{previous}`; move the Vec field last",
+                    arg.name
+                ),
+            ));
         }
         if let (true, Some(previous)) = (arg.required, optional) {
-            return Err(error(arg.span, format!("required positional `{}` follows the optional positional `{previous}`; move the required field first", arg.name)));
+            return Err(error(
+                arg.span,
+                format!(
+                    "required positional `{}` follows the optional positional `{previous}`; move the required field first",
+                    arg.name
+                ),
+            ));
         }
         if !arg.required {
             optional = Some(arg.name.as_str());

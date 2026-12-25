@@ -7,8 +7,8 @@ use kxed_runtime::task::{
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 use support::graph::{
-    ChildBehavior, CountingChild, DuplicateMap, GraphChild, MapPlan, ReducePlan, ReduceSummary,
-    CHILD_SERIALIZATIONS, DUPLICATE_RESULT, REDUCE_CALLS, REDUCE_TEST,
+    CHILD_SERIALIZATIONS, ChildBehavior, CountingChild, DUPLICATE_RESULT, DuplicateMap, GraphChild,
+    MapPlan, REDUCE_CALLS, REDUCE_TEST, ReducePlan, ReduceSummary,
 };
 use support::{gate, settle, wait_for};
 

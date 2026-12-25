@@ -5,7 +5,7 @@ use super::http::{self, Outcome};
 use super::ledger::Ledger;
 use super::phases::{self, ROOM};
 use super::probe;
-use super::process::{signal, Node};
+use super::process::{Node, signal};
 use std::time::{Duration, Instant};
 
 /// 慢调用的硬上限：正常路径由 orchestrator 经 `/release` 放行结束，走到上限说明放行没生效，此时让进程自己解开而不是把整条门禁挂死。
@@ -130,7 +130,7 @@ async fn takeover(
                 return Err(format!(
                     "R7: two executors after freeze: {} and {}",
                     first.pid, reply.pid
-                ))
+                ));
             }
             Some(_) => {}
         }
@@ -148,7 +148,7 @@ async fn read_until_ok(node: &Node, deadline: Instant) -> Result<http::CounterRe
                 return Err(format!(
                     "R7: node {} answered a read with HTTP {other}",
                     node.index
-                ))
+                ));
             }
         }
         if Instant::now() >= deadline {

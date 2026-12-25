@@ -1,9 +1,9 @@
 use super::definition::{StepCtx, StepDef, StepDone, StepFailure, StepKind};
 use super::error::FlowError;
 use super::model::{FlowData, FlowEvent, FlowSnapshot, RunStatus, StepStatus};
-use super::runner::{Flow, CAS_RETRIES};
-use crate::state_machine::store::now_unix_ms;
+use super::runner::{CAS_RETRIES, Flow};
 use crate::state_machine::TypedRecord;
+use crate::state_machine::store::now_unix_ms;
 use serde_json::json;
 use std::time::Duration;
 

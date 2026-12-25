@@ -11,7 +11,7 @@ use quote::{format_ident, quote};
 use reply::reply_guard;
 use signature::classify;
 use syn::ext::IdentExt;
-use syn::{parse_macro_input, FnArg, ItemFn, Pat};
+use syn::{FnArg, ItemFn, Pat, parse_macro_input};
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let args = match parse_attr(attr) {

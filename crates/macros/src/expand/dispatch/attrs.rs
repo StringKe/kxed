@@ -77,7 +77,7 @@ fn names_span(tokens: &proc_macro2::TokenStream) -> bool {
     for token in tokens.clone() {
         match &token {
             proc_macro2::TokenTree::Punct(punct) if previous_is_name && punct.as_char() == '=' => {
-                return true
+                return true;
             }
             proc_macro2::TokenTree::Ident(ident) => previous_is_name = ident == "name",
             _ => previous_is_name = false,

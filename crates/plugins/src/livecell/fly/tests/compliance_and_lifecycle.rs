@@ -40,7 +40,7 @@ fn fly_account_config_parses_compliance_policies_and_validates() {
 async fn role_scoped_require_totp_redirects_on_login_and_panel_get_without_clearing_cookie() {
     use super::support::Fixture;
     use axum::body::Body;
-    use axum::http::{header, Request, StatusCode};
+    use axum::http::{Request, StatusCode, header};
     use tower::ServiceExt;
 
     let mut fixture = Fixture::single_tenant_with_require_totp(serde_json::json!(true)).await;
@@ -103,8 +103,8 @@ async fn role_scoped_require_totp_redirects_on_login_and_panel_get_without_clear
 }
 
 #[tokio::test]
-async fn first_login_flow_changes_password_keeps_current_session_revokes_others_then_binds_totp_and_returns_to_target(
-) {
+async fn first_login_flow_changes_password_keeps_current_session_revokes_others_then_binds_totp_and_returns_to_target()
+ {
     use super::support::{Browser, Fixture};
     use axum::http::StatusCode;
 

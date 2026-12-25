@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdui::i18n::{message_keys, Builtin};
+use crate::sdui::i18n::{Builtin, message_keys};
 use crate::sdui::{Catalog, Language, Locale, RenderCtx};
 
 /// 不带应用目录的页面语言：只取内置目录。

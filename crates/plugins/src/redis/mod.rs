@@ -13,19 +13,19 @@ mod trace;
 mod url;
 
 pub use broadcast::{
-    broadcast_channel_name, AppCtxBroadcast, BroadcastBus, BroadcastChannelName, BroadcastError,
-    BroadcastEvent, BroadcastSubscribeOptions, BroadcastSubscription, RawBroadcastSubscription,
-    DEFAULT_BROADCAST_CAPACITY,
+    AppCtxBroadcast, BroadcastBus, BroadcastChannelName, BroadcastError, BroadcastEvent,
+    BroadcastSubscribeOptions, BroadcastSubscription, DEFAULT_BROADCAST_CAPACITY,
+    RawBroadcastSubscription, broadcast_channel_name,
 };
 pub use cluster::{
-    del_keys, escape_hash_tag, group_keys_by_slot, hash_tag, is_same_slot, key_slot,
-    key_slot_bytes, mget_values, strip_or_escape_prefix, tagged_key, HASH_SLOT_COUNT,
+    HASH_SLOT_COUNT, del_keys, escape_hash_tag, group_keys_by_slot, hash_tag, is_same_slot,
+    key_slot, key_slot_bytes, mget_values, strip_or_escape_prefix, tagged_key,
 };
 pub use config::RedisConfig;
 #[cfg(feature = "redis-replicas")]
 pub use config::RedisReplicaConfig;
 pub use ctx::AppCtxRedis;
-pub use error::{redis_error_of, RedisError};
+pub use error::{RedisError, redis_error_of};
 pub use fred;
 pub use fred::clients::Pool as RedisPool;
 pub use plugin::{RedisCapability, RedisPlugin};

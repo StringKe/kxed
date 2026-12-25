@@ -1,7 +1,7 @@
-use super::super::secret_files::{load_process_env, MAX_SECRET_FILE_BYTES};
+use super::super::secret_files::{MAX_SECRET_FILE_BYTES, load_process_env};
 use super::{ConfigError, ConfigLoader, ConfigSection};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use proptest::prelude::*;
 use serde::Deserialize;
 use std::ffi::OsString;
@@ -106,9 +106,11 @@ fn env_file_loads_secret_strips_single_trailing_newline_and_rejects_conflict() {
             .map(String::as_str),
         Some("line1\nline2")
     );
-    assert!(!loaded
-        .env_map
-        .contains_key("KXED__SECRET_TARGET__TOKEN_FILE"));
+    assert!(
+        !loaded
+            .env_map
+            .contains_key("KXED__SECRET_TARGET__TOKEN_FILE")
+    );
     assert_eq!(loaded.keys, vec!["secret_target.token"]);
 
     let conflict_vars = vec![

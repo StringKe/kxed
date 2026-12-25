@@ -2,7 +2,7 @@ use super::GraphExecution;
 use crate::task::capacity::ByteLease;
 use crate::task::durable::envelope::MAX_ENVELOPE_OVERHEAD;
 use crate::task::storage::{
-    GraphChildrenQuery, StoredGraphChild, TaskStoreError, MAX_STORE_CLAIM_BATCH,
+    GraphChildrenQuery, MAX_STORE_CLAIM_BATCH, StoredGraphChild, TaskStoreError,
 };
 
 #[derive(Default)]

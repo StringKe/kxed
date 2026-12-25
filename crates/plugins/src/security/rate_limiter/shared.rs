@@ -1,8 +1,8 @@
-use super::status::{emission_micros, status, status_raw, RateStatus};
+use super::status::{RateStatus, emission_micros, status, status_raw};
 use super::{RateBudget, RateLimitError, RateQuota};
+use crate::redis::RedisPool;
 use crate::redis::escape_hash_tag;
 use crate::redis::script::LuaScript;
-use crate::redis::RedisPool;
 use fred::error::Error;
 use fred::interfaces::KeysInterface;
 use kxed_utils::log_gate::WarnWindow;
@@ -191,8 +191,8 @@ fn counter_key(key_prefix: &str, quota: &RateQuota, key: &str) -> String {
 mod tests {
     use super::*;
     use crate::security::shared_rate::rate_key_prefix;
-    use kxed_core::crypto::AppConfig;
     use kxed_core::ConfigLoader;
+    use kxed_core::crypto::AppConfig;
 
     /// 没有连上 Redis 的连接池：命令一直排队，等到期限。
     #[tokio::test]

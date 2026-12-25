@@ -1,9 +1,9 @@
 //! 通用按需分包（`packs/<pack-id>`）加载、ACL 清单校验、`min_shell_build` 门控与 LRU 配额 GC。
 
-use super::crypto::{sha256_hex, validate_segment, verify_ed25519_signature, OtaError};
+use super::crypto::{OtaError, sha256_hex, validate_segment, verify_ed25519_signature};
 use super::manifest::{PackManifest, SignedRevocations};
 use super::{
-    content_type_for_path, now_ms, unpack_zip_entries, OtaManager, PackRecord, ResolvedAsset,
+    OtaManager, PackRecord, ResolvedAsset, content_type_for_path, now_ms, unpack_zip_entries,
 };
 use std::collections::BTreeMap;
 

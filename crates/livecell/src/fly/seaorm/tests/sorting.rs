@@ -212,9 +212,11 @@ pub(super) async fn multi_sort_dedup_and_sql_perf(db: &DatabaseConnection) {
         .unwrap();
     assert_eq!(keys(&def_simple), &expected_score_desc[..2]);
     assert!(def_simple.has_more());
-    assert!(!statements.lock().unwrap()[0]
-        .to_uppercase()
-        .contains("COUNT("));
+    assert!(
+        !statements.lock().unwrap()[0]
+            .to_uppercase()
+            .contains("COUNT(")
+    );
 
     let mut def_cursor = TableQuery::new().cursor_pagination().with_per_page(2);
     let mut def_walked = Vec::new();

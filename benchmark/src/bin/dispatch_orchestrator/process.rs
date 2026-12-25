@@ -1,5 +1,5 @@
 use super::protocol::{Command, Reply};
-use kxed_bench::launch::{Instance, Launcher, HOST_ENV};
+use kxed_bench::launch::{HOST_ENV, Instance, Launcher};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};

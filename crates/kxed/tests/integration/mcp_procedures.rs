@@ -3,7 +3,7 @@
 use kxed::plugins::rpc::mcp::McpPlugin;
 use kxed::prelude::*;
 use kxed::testing::TestApp;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
 pub struct Greet {

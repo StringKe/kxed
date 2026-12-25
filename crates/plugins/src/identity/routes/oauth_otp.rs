@@ -1,17 +1,17 @@
 //! Passkey、OTP 与 OAuth（含 HttpOnly Login CSRF Cookie 严格双向绑定）标准路由。
 
+use super::IdentityRoutesState;
 use super::account::parse_snowflake_id;
 use super::dto::{
-    issued_session_response, no_store_json, OAuthCallbackDto, OAuthStartQuery, OtpSendDto,
-    OtpVerifyDto, PasskeyLoginDto, PasskeyRegisterDto,
+    OAuthCallbackDto, OAuthStartQuery, OtpSendDto, OtpVerifyDto, PasskeyLoginDto,
+    PasskeyRegisterDto, issued_session_response, no_store_json,
 };
 use super::http::risk_from_headers;
-use super::IdentityRoutesState;
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::factors::{OAuthCallbackInput, OtpPurpose};
 use crate::identity::middleware::{
-    extract_cookie_value, format_clear_login_csrf_cookie, format_login_csrf_cookie,
-    identity_error_response, CurrentIdentity,
+    CurrentIdentity, extract_cookie_value, format_clear_login_csrf_cookie,
+    format_login_csrf_cookie, identity_error_response,
 };
 use crate::identity::types::IssueSessionOptions;
 use axum::extract::{Path, Query};

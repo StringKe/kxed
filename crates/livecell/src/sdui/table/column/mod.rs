@@ -39,7 +39,7 @@ pub use builders::{
 };
 pub(crate) use chrome::css_length;
 pub use chrome::{
-    escape_segment, unescape_segment, Column, ColumnAlign, ColumnFixed, EDIT_SEGMENT,
+    Column, ColumnAlign, ColumnFixed, EDIT_SEGMENT, escape_segment, unescape_segment,
 };
 pub use date::DateColumn;
 pub use decorate::column_style;

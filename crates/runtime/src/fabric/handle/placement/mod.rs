@@ -6,10 +6,10 @@ pub(super) mod probe;
 mod silence;
 
 use super::{FabricHandle, MembershipProjection};
-use crate::fabric::membership::LivePeer;
-use crate::fabric::placement::{projection_digest, MemberFacts};
-use crate::fabric::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::fabric::TaskAdmissionGates;
+use crate::fabric::membership::LivePeer;
+use crate::fabric::placement::{MemberFacts, projection_digest};
+use crate::fabric::types::{MAX_NODES, NodeId, ProcessCapabilities};
 use silence::PlacementExclusion;
 use std::sync::atomic::Ordering;
 

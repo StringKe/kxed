@@ -6,10 +6,10 @@ use crate::fly::resource::{
 };
 use crate::sdui::table::{Record, RecordPage, TableState};
 use crate::sdui::{
-    modal_field, ActionSelectColumn, ActionToggleColumn, Color, Effect, LivecellRuntime, Modal,
-    Schema, SelectOption, Table, TableQuery, TextInput, Viewer,
+    ActionSelectColumn, ActionToggleColumn, Color, Effect, LivecellRuntime, Modal, Schema,
+    SelectOption, Table, TableQuery, TextInput, Viewer, modal_field,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 

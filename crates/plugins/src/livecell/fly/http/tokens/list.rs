@@ -1,8 +1,8 @@
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::ApiTokenSummary;
-use kxed_livecell::sdui::{render_timestamp_in_tz, Badge, Color, EmptyState, Link, Schema, Size};
+use kxed_livecell::sdui::{Badge, Color, EmptyState, Link, Schema, Size, render_timestamp_in_tz};
 
 pub(super) fn token_list(
     accounts: &FlyAccounts,
@@ -169,12 +169,12 @@ fn empty_tokens(words: &Words, is_paused: bool) -> EmptyState {
 #[cfg(test)]
 mod tests {
     use super::token_list;
-    use crate::livecell::fly::http::words::Words;
     use crate::livecell::fly::FlyAccounts;
+    use crate::livecell::fly::http::words::Words;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::{
         AccountError, AccountProfile, AccountService, AccountTenant, ApiTokenSummary,
     };
-    use kxed_livecell::Viewer;
     use std::sync::Arc;
 
     struct DummyService;

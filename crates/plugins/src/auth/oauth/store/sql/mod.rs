@@ -1,10 +1,10 @@
 mod ops;
 mod schema;
 
-use super::{validate_scope, OAuthIdentityStore, OAuthTables};
+use super::{OAuthIdentityStore, OAuthTables, validate_scope};
 use crate::auth::oauth::{OAuthError, OAuthIdentityLink};
 use crate::auth::stateful::store::{begin_detached, db_error_cause};
-use crate::seaorm::{dialect, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect};
 use kxed_core::auth::BoxFuture;
 use sea_orm::sea_query::Alias;
 use sea_orm::{

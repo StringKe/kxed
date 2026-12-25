@@ -1,8 +1,8 @@
-use super::super::page::{ApiTokensPage, ACTION_ISSUE};
-use super::super::{expiry_choices, AbilityOption, MAX_API_TOKEN_NAME_CHARS};
+use super::super::page::{ACTION_ISSUE, ApiTokensPage};
+use super::super::{AbilityOption, MAX_API_TOKEN_NAME_CHARS, expiry_choices};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::{MessageArg, RenderCtx, RenderSink};
-use kxed_view::{view, Lazy, View};
+use kxed_view::{Lazy, View, view};
 
 pub(super) fn issue_card<'a>(page: &'a ApiTokensPage, ctx: &'a RenderCtx<'a>) -> impl View + 'a {
     let t = |key: &str| crate::fly::i18n::text(ctx, key, &[]);

@@ -13,7 +13,7 @@ pub use semi_circle::{SemiCircleLabelPosition, SemiCircleOrientation, SemiCircle
 use super::{clamp_percent, progress_style};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{stylesheet, AttrBag, AttrBagExt, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSsr, stylesheet};
 
 /// 分段条最多段数，再多就退化成看不清的细线。
 const MAX_STEPS: u8 = 50;

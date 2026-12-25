@@ -8,9 +8,9 @@ mod value;
 
 use crate::sdui::fields::autocomplete::listbox::picker_style;
 use crate::sdui::schema::{
-    field::Field, field_api::field_builders, Closure, ElementKind, IntoClosure,
+    Closure, ElementKind, IntoClosure, field::Field, field_api::field_builders,
 };
-use crate::sdui::tree::{tree_style, ShowChecked, TreeState};
+use crate::sdui::tree::{ShowChecked, TreeState, tree_style};
 
 pub struct TreeSelect {
     pub(super) field: Field,

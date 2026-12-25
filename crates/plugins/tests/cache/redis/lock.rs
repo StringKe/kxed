@@ -73,12 +73,13 @@ async fn a_lock_is_restored_and_released_in_another_process() {
     let stranger = b.restore_lock("job", "not-the-owner").unwrap();
     assert!(!stranger.release().await.unwrap());
     assert!(a.try_lock("job", UNTESTED_LEASE).await.unwrap().is_none());
-    assert!(b
-        .restore_lock("job", owner)
-        .unwrap()
-        .release()
-        .await
-        .unwrap());
+    assert!(
+        b.restore_lock("job", owner)
+            .unwrap()
+            .release()
+            .await
+            .unwrap()
+    );
     let again = a
         .try_lock("job", UNTESTED_LEASE)
         .await

@@ -1,12 +1,12 @@
-use super::service_support::{until, UNTESTED_LEASE};
+use super::service_support::{UNTESTED_LEASE, until};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::{CancelOutcome, RetryPolicy, TaskFailure, TaskOutcome, TaskSettings};
 use settle::settle_while_progressing;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
-use support::{result, single_slot, Batch, Fold, Host, Pause, Summary};
+use support::{Batch, Fold, Host, Pause, Summary, result, single_slot};
 
 pub(super) mod batch;
 mod capacity;

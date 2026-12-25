@@ -3,7 +3,7 @@
 use super::ledger::Ledger;
 use super::phases;
 use super::probe;
-use super::process::{respawn, Node, Settings};
+use super::process::{Node, Settings, respawn};
 use std::time::{Duration, Instant};
 
 pub(super) async fn same_identity(

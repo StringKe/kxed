@@ -1,23 +1,23 @@
 //! `FileUpload` 与 `ImageUpload` 共用的 DOM 渲染实现。入口有三种：图片字段是图片墙，普通文件字段默认是按钮加文件行，声明 `dropzone()` 后是整块拖放区。
 
 use super::{
+    ImageHints, UploadCore,
     descriptor::{self, FilePolicy},
     dropzone,
     status::{self, StatusConfig},
     wall::Wall,
-    ImageHints, UploadCore,
 };
 use crate::sdui::actions::Button;
 use crate::sdui::fields::local_button_html;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, PreparedField, Size,
     field::{Field, FieldChrome},
     nested::{register_direct_upload, register_rendered, register_upload_context},
     shape::Leaf,
-    Closure, ClosureCtx, ElementKind, PreparedField, Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{
-    icons, push_style, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, icons, push_style, view,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]

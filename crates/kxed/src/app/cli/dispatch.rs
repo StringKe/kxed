@@ -1,6 +1,6 @@
 use super::builtin::{BuiltinOutcome, CONFIG_CHECK};
 use super::confirm::{confirm, require_terminal};
-use super::globals::{refused_by_serve, Globals, Scanned, FORCE};
+use super::globals::{FORCE, Globals, Scanned, refused_by_serve};
 use super::render::Console;
 use super::tree::{self, Entry, Resolved, Tree};
 use super::{args, exit};
@@ -8,7 +8,7 @@ use crate::server::metrics::build_info::{KXED_VERSION, UNKNOWN_VERSION};
 use crate::{App, AppCtx, AppErr};
 use clap::error::ErrorKind;
 use kxed_core::command::{
-    offline_state, usage_error, CommandTier, ParsedArgs, JSON_OPTION, RESERVED_ROOTS,
+    CommandTier, JSON_OPTION, ParsedArgs, RESERVED_ROOTS, offline_state, usage_error,
 };
 use std::cell::Cell;
 use std::ffi::OsString;

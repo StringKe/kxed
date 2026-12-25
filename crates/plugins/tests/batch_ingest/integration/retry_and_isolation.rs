@@ -2,8 +2,8 @@
 
 use crate::support::{FlakySink, RecordingDeadLetter, TrackEvent};
 use async_trait::async_trait;
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::batch_ingest::{
     AppCtxBatchIngest, BatchFlushError, BatchIngestPlugin, BatchPipelineOptions, BatchPipelineSpec,
     BatchSink, DeadLetterKind, DeadLetterPolicy,
@@ -209,9 +209,10 @@ async fn fatal_flush_error_routes_batch_directly_to_dead_letter() {
     assert!(sink.flushed_ids().is_empty());
     let dlq = dead_letter.records();
     assert_eq!(dlq.len(), 2);
-    assert!(dlq
-        .iter()
-        .all(|(_, reason)| reason.kind == DeadLetterKind::Fatal));
+    assert!(
+        dlq.iter()
+            .all(|(_, reason)| reason.kind == DeadLetterKind::Fatal)
+    );
     assert!(dlq.iter().all(|(_, reason)| reason.attempts == 1));
 
     running.shutdown().await.unwrap();

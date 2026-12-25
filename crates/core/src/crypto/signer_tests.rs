@@ -47,9 +47,11 @@ fn signer_tokens_round_trip_and_reject_purpose_tampering_and_expiry() {
     );
 
     let expires = unix_now() + DAY.as_secs();
-    assert!(signer
-        .verify_token_at::<(u64, String)>("invite", &token, expires - 10)
-        .is_ok());
+    assert!(
+        signer
+            .verify_token_at::<(u64, String)>("invite", &token, expires - 10)
+            .is_ok()
+    );
     assert_eq!(
         signer.verify_token_at::<(u64, String)>("invite", &token, expires + 10),
         Err(SignatureError::Expired)

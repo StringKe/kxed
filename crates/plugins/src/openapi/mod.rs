@@ -25,7 +25,7 @@ mod plugin_tests;
 mod procedures;
 
 pub use config::OpenApiConfig;
-pub use document::{methods, RouteDocs};
+pub use document::{RouteDocs, methods};
 pub use plugin::OpenApiPlugin;
 pub use utoipa;
 

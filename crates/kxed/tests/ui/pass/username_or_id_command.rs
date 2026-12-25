@@ -1,7 +1,7 @@
 use kxed::config::ConfigLoader;
 use kxed::{AppCtx, AppErr};
 use kxed_core::command::{
-    command_registrations, offline_state, ArgKind, Command, CommandRegistration, Output, ParsedArgs,
+    ArgKind, Command, CommandRegistration, Output, ParsedArgs, command_registrations, offline_state,
 };
 
 kxed::username_or_id_command! {

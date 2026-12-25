@@ -2,7 +2,7 @@
 //! 树里找不到的路径（懒加载尚未取回的层级）原样保留在末尾。
 
 use super::tree::{Node, Path};
-use crate::sdui::tree::{conduct_index, strategy_values, toggle_check, TreeCheckState, TreeIndex};
+use crate::sdui::tree::{TreeCheckState, TreeIndex, conduct_index, strategy_values, toggle_check};
 use crate::sdui::{ShowChecked, TreeNode};
 use std::collections::{BTreeMap, BTreeSet};
 

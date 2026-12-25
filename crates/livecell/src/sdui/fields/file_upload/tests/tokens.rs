@@ -15,9 +15,11 @@ fn a_field_without_a_token_check_rejects_every_entry() {
     let field = FileUpload::make("docs").multiple();
     let validator = Validator::new().field(&field);
     let tenant = Viewer::authenticated("a").with_tenant("7");
-    assert!(!validator
-        .run_as(&state, &tenant, RenderOperation::Event)
-        .is_empty());
+    assert!(
+        !validator
+            .run_as(&state, &tenant, RenderOperation::Event)
+            .is_empty()
+    );
 }
 
 #[test]
@@ -43,9 +45,11 @@ fn verify_token_sees_the_viewer_the_validator_runs_as() {
     let validator = Validator::new().field(&field);
     let state = json!({"docs": [file("tenants/7/a.png", "a.png", "image/png", 1)]});
     let tenant = Viewer::authenticated("a").with_tenant("7");
-    assert!(validator
-        .run_as(&state, &tenant, RenderOperation::Event)
-        .is_empty());
+    assert!(
+        validator
+            .run_as(&state, &tenant, RenderOperation::Event)
+            .is_empty()
+    );
     assert!(!validator.run(&state).is_empty());
 }
 
@@ -68,14 +72,18 @@ fn sealed_upload_tokens_reject_client_tampered_size_or_mime() {
     let validator = Validator::new().field(&field);
 
     let genuine = json!({"avatar": file(&png_token, "avatar.png", "image/png", 512)});
-    assert!(validator
-        .run_as(&genuine, &viewer, RenderOperation::Event)
-        .is_empty());
+    assert!(
+        validator
+            .run_as(&genuine, &viewer, RenderOperation::Event)
+            .is_empty()
+    );
 
     let forged_meta = json!({"avatar": file(&pdf_token, "avatar.png", "image/png", 100)});
-    assert!(!validator
-        .run_as(&forged_meta, &viewer, RenderOperation::Event)
-        .is_empty());
+    assert!(
+        !validator
+            .run_as(&forged_meta, &viewer, RenderOperation::Event)
+            .is_empty()
+    );
 
     let forged_seal = pdf_token.replacen("/m.5242880.", "/m.100.", 1).replacen(
         "6170706c69636174696f6e2f706466",
@@ -83,14 +91,18 @@ fn sealed_upload_tokens_reject_client_tampered_size_or_mime() {
         1,
     );
     let forged_both = json!({"avatar": file(&forged_seal, "avatar.png", "image/png", 100)});
-    assert!(!validator
-        .run_as(&forged_both, &viewer, RenderOperation::Event)
-        .is_empty());
+    assert!(
+        !validator
+            .run_as(&forged_both, &viewer, RenderOperation::Event)
+            .is_empty()
+    );
 
     let staff = Viewer::authenticated("alice")
         .with_guard("staff")
         .with_tenant("7");
-    assert!(!validator
-        .run_as(&genuine, &staff, RenderOperation::Event)
-        .is_empty());
+    assert!(
+        !validator
+            .run_as(&genuine, &staff, RenderOperation::Event)
+            .is_empty()
+    );
 }

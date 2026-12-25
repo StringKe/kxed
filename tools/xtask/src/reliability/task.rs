@@ -1,6 +1,6 @@
 use super::resident::{build, run_release};
 use crate::support::evidence::Evidence;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 
 const DATABASE: &str = "KXED_BENCH_TASK_DATABASE_URL";
 /// Fabric 分区与数据源分区共用同一 binary 与数据源，依次运行；任一 SKIP 记 UNKNOWN，任一失败即失败。

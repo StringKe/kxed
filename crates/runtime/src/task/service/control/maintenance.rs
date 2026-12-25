@@ -4,7 +4,7 @@ use super::super::TaskService;
 use super::maintenance_file;
 use super::rows::ControlFault;
 use crate::task::storage::{
-    ControlKind, ControlRow, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
+    ControlKind, ControlRow, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES, TaskStoreError,
 };
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::path::PathBuf;
@@ -80,9 +80,7 @@ impl Maintenance {
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum MaintenanceError {
-    #[error(
-        "the maintenance bypass secret must be 32 to 128 characters of A-Z, a-z, 0-9, - and _"
-    )]
+    #[error("the maintenance bypass secret must be 32 to 128 characters of A-Z, a-z, 0-9, - and _")]
     InvalidBypassSecret,
     #[error("the maintenance message does not fit the control row; shorten it")]
     MessageTooLarge,

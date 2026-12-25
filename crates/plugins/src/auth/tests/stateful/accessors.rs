@@ -17,12 +17,13 @@ async fn ctx_accessors_reach_the_installed_auth_services() {
         .hash(SecretString::from("correct horse"))
         .await
         .unwrap();
-    assert!(ctx
-        .password_verifier()
-        .unwrap()
-        .verify(SecretString::from("correct horse"), hash)
-        .await
-        .unwrap());
+    assert!(
+        ctx.password_verifier()
+            .unwrap()
+            .verify(SecretString::from("correct horse"), hash)
+            .await
+            .unwrap()
+    );
     let issued = ctx
         .auth_sessions()
         .unwrap()

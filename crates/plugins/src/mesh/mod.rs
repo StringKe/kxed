@@ -22,13 +22,13 @@ mod trace;
 mod transport;
 pub mod types;
 
-pub use client::{MeshClient, MeshPeerClient, DEFAULT_BROADCAST_CONCURRENCY};
+pub use client::{DEFAULT_BROADCAST_CONCURRENCY, MeshClient, MeshPeerClient};
 pub use config::{
-    MeshConfig, MeshDialMode, MeshE2eMode, MeshPeerConfig, MeshTlsConfig,
     DEFAULT_COMPRESSION_THRESHOLD_BYTES, DEFAULT_DNS_REFRESH_INTERVAL_SECS,
     DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_FRAME_BYTES, DEFAULT_MAX_IN_FLIGHT, DEFAULT_MESH_PATH,
     DEFAULT_PEER_CONNECTIONS, DEFAULT_STREAM_INITIAL_CREDITS, MAX_INSTANCE_ID_BYTES,
-    MAX_PEER_CONNECTIONS, MAX_PEER_TOTAL_CONNECTIONS, MIN_FRAME_BYTES, MIN_PSK_BYTES,
+    MAX_PEER_CONNECTIONS, MAX_PEER_TOTAL_CONNECTIONS, MIN_FRAME_BYTES, MIN_PSK_BYTES, MeshConfig,
+    MeshDialMode, MeshE2eMode, MeshPeerConfig, MeshTlsConfig,
 };
 pub use ctx::AppCtxMesh;
 pub use error::MeshError;

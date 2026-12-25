@@ -1,6 +1,6 @@
+use axum::Router;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::{
     HttpStage, LifecyclePhase, Plugin, PluginBuild, PluginDeclaration, PluginManager,
     PluginRegistry, PluginResult, PluginRun, PublicHttpGraphs, SealedHttpPipeline,

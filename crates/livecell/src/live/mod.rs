@@ -1,6 +1,6 @@
 use crate::runtime::TopicMessage;
-use crate::store::rendered::RenderedCollections;
 use crate::store::FieldView;
+use crate::store::rendered::RenderedCollections;
 use crate::{
     AssetCollector, Assets, Dispatch, Effect, HtmlBuffer, JsonPatchFrame, RenderSink, RenderSsr,
 };
@@ -36,8 +36,8 @@ pub(crate) use mount::AsyncLoad;
 pub use mount::{MountCtx, MountReason};
 pub(crate) use procedure::within;
 pub use procedure::{
-    current_procedures, OwnedProcedures, ProcedureInfo, ProcedureKind, ProcedureRunner, Procedures,
-    ResourceMutation,
+    OwnedProcedures, ProcedureInfo, ProcedureKind, ProcedureRunner, Procedures, ResourceMutation,
+    current_procedures,
 };
 pub use query::QueryCtx;
 pub(crate) use streams::StreamSource;

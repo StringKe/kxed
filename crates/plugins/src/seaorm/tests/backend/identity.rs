@@ -1,9 +1,9 @@
 use super::{server, unique_table};
-use crate::seaorm::pool::identity::MISMATCH;
 use crate::seaorm::SeaOrmPlugin;
+use crate::seaorm::pool::identity::MISMATCH;
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::STORAGE_SETTLE;
-use kxed_core::ConfigLoader;
 use sea_orm::{ConnectionTrait, Database, DbBackend};
 
 /// 同一服务器上的临时库；用例中途 panic 也删掉它。

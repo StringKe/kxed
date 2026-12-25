@@ -95,9 +95,11 @@ mod tests {
     #[test]
     fn limits_are_bounded() {
         let minute = Duration::from_secs(60);
-        assert!(limit(Some(TaskRate::new(60, minute)), None)
-            .validate()
-            .is_ok());
+        assert!(
+            limit(Some(TaskRate::new(60, minute)), None)
+                .validate()
+                .is_ok()
+        );
         assert!(limit(None, Some(MAX_GLOBAL_CONCURRENCY)).validate().is_ok());
         assert_eq!(
             limit(Some(TaskRate::new(60, minute)), None).name(),

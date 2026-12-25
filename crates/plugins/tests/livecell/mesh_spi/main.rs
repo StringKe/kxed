@@ -14,11 +14,11 @@ mod upload_release;
 #[cfg(feature = "livecell-auth")]
 mod viewer_check;
 
-use kxed_core::testing::PluginHarness;
 use kxed_core::ProcessTopology;
+use kxed_core::testing::PluginHarness;
 use kxed_livecell::LivecellRuntime;
 use kxed_plugins::livecell::{LivecellForward, LivecellPlugin, MountError, Viewer};
-use scripted::{plugin, FailAfterLivecell, Neighbour, ScriptedMesh, Timeline, PINNED_TAG};
+use scripted::{FailAfterLivecell, Neighbour, PINNED_TAG, ScriptedMesh, Timeline, plugin};
 use std::sync::{Arc, Mutex};
 
 async fn mint_token(runtime: &LivecellRuntime) -> String {

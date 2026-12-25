@@ -1,13 +1,13 @@
 //! 租户切换确认页，Panel 顶栏的租户切换器链到这里：Livecell 页面拿不到账户表单的 CSRF 令牌，GET 只给确认表单，切换仍由 POST `{base}/tenant` 重新验证成员关系、变更可信身份并轮换 session。
 
 use super::words::Words;
-use super::{pages, protected, status, Failure};
+use super::{Failure, pages, protected, status};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
-use kxed_livecell::fly::account::{AccountError, AccountForm};
 use kxed_livecell::MessageArg;
+use kxed_livecell::fly::account::{AccountError, AccountForm};
 use serde::Deserialize;
 use std::sync::Arc;
 

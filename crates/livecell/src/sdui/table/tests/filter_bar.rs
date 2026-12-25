@@ -1,6 +1,6 @@
-use super::support::{strip_kx_anchors, update, Render};
+use super::support::{Render, strip_kx_anchors, update};
 use crate::sdui::table::records::MemoryRecords;
-use crate::sdui::table::state::{TableEvent, TableState, FILTER_SUBMIT};
+use crate::sdui::table::state::{FILTER_SUBMIT, TableEvent, TableState};
 use crate::sdui::table::{
     AdvancedSearch, AdvancedSearchPanel, BarFilter, BatchTextFilter, CompositeFilter, CustomFilter,
     DateFilter, DateRangeFilter, FilterBar, FilterOption, FilterState, FilterTier, FiltersLayout,
@@ -8,7 +8,7 @@ use crate::sdui::table::{
     TextFilter,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation, Schema, SchemaComponentExt, TextInput};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn call_params(target: &str, params: Vec<Value>) -> ComponentEvent {
@@ -104,13 +104,15 @@ fn builtin_filters_expose_keys_tiers_and_summaries() {
     assert!(SelectFilter::make("role").advanced().is_advanced());
     assert!(TernaryFilter::make("active").advanced().is_advanced());
     assert!(DateRangeFilter::make("created").advanced().is_advanced());
-    assert!(CustomFilter::make(
-        "custom",
-        ["x"],
-        Schema::new().component(TextInput::make("x"))
-    )
-    .advanced()
-    .is_advanced());
+    assert!(
+        CustomFilter::make(
+            "custom",
+            ["x"],
+            Schema::new().component(TextInput::make("x"))
+        )
+        .advanced()
+        .is_advanced()
+    );
 
     let mut state = TableState::new("items", Arc::new(MemoryRecords::new([]))).declare(
         crate::sdui::table::TableCapabilities::new()

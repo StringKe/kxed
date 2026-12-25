@@ -2,7 +2,7 @@
 
 use super::budget::json_len;
 use super::identity::is_key;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 

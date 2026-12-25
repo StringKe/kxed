@@ -1,9 +1,9 @@
 use super::SchedulerDone;
 use crate::task::entry::{Entry, StoredOutcome, WorkItem};
 use crate::task::graph::{ChildWork, GraphRoot};
-use crate::task::runtime::execution::graph::{run_child, run_mapper, run_reducer};
-use crate::task::runtime::execution::worker::{run_worker, WorkerHost};
 use crate::task::runtime::execution::ExecutionPermit;
+use crate::task::runtime::execution::graph::{run_child, run_mapper, run_reducer};
+use crate::task::runtime::execution::worker::{WorkerHost, run_worker};
 use crate::task::runtime::{QueueSlot, RuntimeShared};
 use crate::task::{TaskFuture, TaskMode, TaskStatus};
 use std::future::Future;

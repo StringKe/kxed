@@ -5,7 +5,7 @@ use super::{EntityKey, SeaOrmStore, StoreError, StoreResult};
 use crate::fly::{BulkReport, ResourceError, ResourceErrorKind};
 use crate::sdui::Viewer;
 use sea_orm::{EntityTrait, IntoActiveModel, TryIntoModel};
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::fmt;
 

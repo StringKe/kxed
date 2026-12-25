@@ -1,7 +1,7 @@
 use crate::cache::local::{Entry, LocalBackend, LocalCache, LocalExpiry};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -106,7 +106,9 @@ impl CacheRedisConfig {
         {
             return Err(ConfigError::Section {
                 namespace: CacheConfig::NAMESPACE,
-                message: format!("redis.prefix must be 1 to {MAX_PREFIX_BYTES} printable ASCII bytes without ':' or whitespace"),
+                message: format!(
+                    "redis.prefix must be 1 to {MAX_PREFIX_BYTES} printable ASCII bytes without ':' or whitespace"
+                ),
             });
         }
         ConfigError::ensure_range(

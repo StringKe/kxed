@@ -4,9 +4,9 @@
 use crate::rpc::codegen::php::names::{
     case_name, class_problem, doc_block, literal, member, one_line, pascal,
 };
-use crate::rpc::codegen::php::shape::{field_read, Shape};
+use crate::rpc::codegen::php::shape::{Shape, field_read};
 use kxed_runtime::procedure::description::{
-    merge_all_of, ref_name, split_nullable, string_enum, tagged_union, Variant,
+    Variant, merge_all_of, ref_name, split_nullable, string_enum, tagged_union,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -100,7 +100,9 @@ impl<'a> Types<'a> {
             .keys()
             .find(|other| other.eq_ignore_ascii_case(name))
         {
-            return Err(format!("types `{other}` and `{name}` differ only in case, which PHP class names ignore; rename one with #[schema(as = ..)]"));
+            return Err(format!(
+                "types `{other}` and `{name}` differ only in case, which PHP class names ignore; rename one with #[schema(as = ..)]"
+            ));
         }
         self.declarations.insert(name.to_owned(), String::new());
         Ok(true)

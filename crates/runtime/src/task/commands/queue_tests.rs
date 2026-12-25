@@ -1,7 +1,7 @@
 use super::*;
-use crate::task::{TaskSettings, DEFAULT_TASK_QUEUE};
-use kxed_core::command::{CommandExit, USAGE_CODE};
+use crate::task::{DEFAULT_TASK_QUEUE, TaskSettings};
 use kxed_core::StatusCode;
+use kxed_core::command::{CommandExit, USAGE_CODE};
 use serde_json::json;
 
 #[test]

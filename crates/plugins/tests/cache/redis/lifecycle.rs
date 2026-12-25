@@ -33,11 +33,13 @@ impl Plugin for FailAfterCache {
 async fn rollback_and_shutdown_leave_shared_entries_in_place() {
     let prefix = prefix("rollback");
     let observed = Arc::new(Mutex::new(None));
-    assert!(harness(&prefix)
-        .plugin(FailAfterCache(observed.clone()))
-        .boot()
-        .await
-        .is_err());
+    assert!(
+        harness(&prefix)
+            .plugin(FailAfterCache(observed.clone()))
+            .boot()
+            .await
+            .is_err()
+    );
     assert!(observed.lock().unwrap().is_some());
 
     for _ in 0..2 {

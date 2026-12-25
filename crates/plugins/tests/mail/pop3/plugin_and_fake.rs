@@ -1,6 +1,6 @@
 use crate::mock_server::{MockMessage, MockPop3Config, MockPop3Server, MockTlsMode};
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::mail::pop3::Pop3Fake;
 use kxed_plugins::mail::{AppCtxMail, MailError, MailPlugin};
 use metrics_exporter_prometheus::PrometheusBuilder;

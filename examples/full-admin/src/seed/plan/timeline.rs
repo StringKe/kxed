@@ -1,6 +1,6 @@
 //! 演示数据的订单、明细与时间线：按目标状态逐步推进，晚于 `now` 的节点不生成。
 
-use super::{Dice, Plan, CUSTOMERS, DAYS, ORDERS};
+use super::{CUSTOMERS, DAYS, Dice, ORDERS, Plan};
 use crate::seed::catalog::STREETS;
 use crate::shop::clock::{compact, days, hours, minutes, shift};
 use crate::shop::entity::{order, order_event, order_line, sku};

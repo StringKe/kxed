@@ -1,6 +1,6 @@
 use super::render_ctx;
 use crate::sdui::layouts::{
-    observe_wizard, FlowStep, FlowSteps, Step, StepStatus, StepsVariant, Wizard, WizardPosition,
+    FlowStep, FlowSteps, Step, StepStatus, StepsVariant, Wizard, WizardPosition, observe_wizard,
 };
 use crate::sdui::schema::{SchemaComponentExt, Size};
 use crate::sdui::{Schema, TextInput, Viewer};
@@ -176,7 +176,9 @@ fn step_status_follows_progress_and_marks_a_blocked_step_as_error() {
     let html = three().render_schema_to_string(&render_ctx(&errors, &passed, &viewer));
     assert_eq!(step_classes(&html), vec!["finish", "process", "wait"]);
     assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Completed<!--/kx:t--></span>"));
-    assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->In progress<!--/kx:t--></span>"));
+    assert!(
+        html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->In progress<!--/kx:t--></span>")
+    );
     assert!(html.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Waiting<!--/kx:t--></span>"));
 
     let blocked = json!({"onboarding": 2});

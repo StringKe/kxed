@@ -4,14 +4,13 @@ mod plan;
 use super::load_secrets;
 use super::rounds::environment;
 use crate::support::{self, evidence::Verdict};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use backend::Backend;
 use std::fs;
 use std::process::Command;
 use std::time::Instant;
 
-pub(super) const USAGE: &str =
-    "services floor --backend <pg|mysql|tidb|redis|valkey|meili|typesense|clickhouse|es|opensearch> --version <tag> [--only <round>]";
+pub(super) const USAGE: &str = "services floor --backend <pg|mysql|tidb|redis|valkey|meili|typesense|clickhouse|es|opensearch> --version <tag> [--only <round>]";
 /// 与共享的 `kxed-test` 项目隔离：容器、网络与数据卷都在这个项目名下，`down --volumes` 只清自己。
 const PROJECT: &str = "kxed-floor";
 

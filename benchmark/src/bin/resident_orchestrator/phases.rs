@@ -4,7 +4,7 @@
 use super::http::{self, Outcome};
 use super::ledger::Ledger;
 use super::probe;
-use super::process::{signal, takeover_window, Node};
+use super::process::{Node, signal, takeover_window};
 use std::time::{Duration, Instant};
 
 pub(super) const ROOM: &str = "room-1";
@@ -28,7 +28,7 @@ pub(super) async fn call_until_ok(
                 return Err(format!(
                     "{phase}: node {} answered HTTP {other}",
                     node.index
-                ))
+                ));
             }
         }
         if Instant::now() >= deadline {
@@ -55,7 +55,7 @@ pub(super) async fn steady_state(nodes: &[Node], ledger: &mut Ledger) -> Result<
                     return Err(format!(
                         "R1: two executors observed: {pid} and {}",
                         reply.pid
-                    ))
+                    ));
                 }
                 Some(_) => {}
             }
@@ -104,7 +104,7 @@ pub(super) async fn freeze_and_resume(
                 return Err(format!(
                     "R2: two executors after freeze: {pid} and {}",
                     reply.pid
-                ))
+                ));
             }
             Some(_) => {}
         }
@@ -171,7 +171,7 @@ pub(super) async fn crash(
                 return Err(format!(
                     "R4: two executors after crash: {pid} and {}",
                     reply.pid
-                ))
+                ));
             }
             Some(_) => {}
         }

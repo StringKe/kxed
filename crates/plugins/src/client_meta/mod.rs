@@ -22,15 +22,15 @@ pub use config::{IpConfig, IpUpdateConfig};
 
 #[cfg(feature = "client-meta-device")]
 pub use device::{
-    classify_traffic, classify_traffic_headers, AppCtxDevice, AppRuleSpec, BotRuleSpec,
-    BrandGroupSpec, BrandModelSpec, BrandVersion, BrowserRuleSpec, ClientHints, DeviceDetector,
-    DeviceError, DeviceInfo, DeviceKind, DeviceRuleSpec, DeviceTrafficClass, OsRuleSpec,
-    RuleReloadSummary, RuleSnapshot, MAX_REGEX_PATTERN_BYTES, MAX_TOTAL_RULES,
+    AppCtxDevice, AppRuleSpec, BotRuleSpec, BrandGroupSpec, BrandModelSpec, BrandVersion,
+    BrowserRuleSpec, ClientHints, DeviceDetector, DeviceError, DeviceInfo, DeviceKind,
+    DeviceRuleSpec, DeviceTrafficClass, MAX_REGEX_PATTERN_BYTES, MAX_TOTAL_RULES, OsRuleSpec,
+    RuleReloadSummary, RuleSnapshot, classify_traffic, classify_traffic_headers,
 };
 #[cfg(feature = "client-meta-ip")]
 pub use ip::{
-    parse_edge_geo_headers, require_country, resolve_ip_info_with_edge_headers, AppCtxIp,
-    EdgeGeoOrigin, IpDatabase, IpError, IpInfo, RequireCountry, RequireCountryService,
+    AppCtxIp, EdgeGeoOrigin, IpDatabase, IpError, IpInfo, RequireCountry, RequireCountryService,
+    parse_edge_geo_headers, require_country, resolve_ip_info_with_edge_headers,
 };
 pub use plugin::{ClientMetaCapability, ClientMetaPlugin};
 

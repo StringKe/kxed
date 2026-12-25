@@ -124,7 +124,7 @@ fn slashes(path: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_path_rule, PathPrefixTable, MAX_PATH_RULE_BYTES};
+    use super::{MAX_PATH_RULE_BYTES, PathPrefixTable, is_path_rule};
 
     #[test]
     fn only_bounded_paths_equal_to_their_decoded_form_are_valid_rules() {

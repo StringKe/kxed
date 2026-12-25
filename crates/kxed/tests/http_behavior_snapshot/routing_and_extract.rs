@@ -1,11 +1,11 @@
 //! 提取器正常/失败路径、415/413/404/405、HEAD 自动响应、尾斜杠 308 与路径百分号编码快照。
 
 use crate::{
-    assert_json_error, no_redirect_client, raw_exchange, start_snapshot_app, EchoPayload,
-    SearchParams,
+    EchoPayload, SearchParams, assert_json_error, no_redirect_client, raw_exchange,
+    start_snapshot_app,
 };
 use kxed::http::TrailingSlashPolicy;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use reqwest::header;
 
 const TWO_MIB: usize = 2 * 1024 * 1024;
@@ -26,10 +26,12 @@ async fn extractors_and_rejections_match_golden_contract() {
         .await
         .expect("json ok");
     assert_eq!(json_ok.status(), 200);
-    assert!(json_ok.headers()[header::CONTENT_TYPE]
-        .to_str()
-        .unwrap()
-        .starts_with("application/json"));
+    assert!(
+        json_ok.headers()[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("application/json")
+    );
     let body: Value = json_ok.json().await.expect("echo json");
     assert_eq!(body, json!({ "name": "kxed", "count": 7 }));
 

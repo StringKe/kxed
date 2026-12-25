@@ -4,14 +4,14 @@
 
 use kxed_core::database::{same_table, table_identity};
 use kxed_core::testing::PluginHarness;
+use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::seaorm::sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction,
     TransactionTrait,
 };
-use kxed_plugins::seaorm::SeaOrmPlugin;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 

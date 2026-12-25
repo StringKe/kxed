@@ -1,6 +1,6 @@
 use super::{EmitOptions, RuntimeDeliveryMode, RuntimeEmitError, RuntimeEventEmitter};
 use crate::event::codec::payload_bytes_capped;
-use crate::event::{declared_event, Reject};
+use crate::event::{Reject, declared_event};
 use kxed_core::event_bus::{
     EventDeliveryMode, EventEmitError, EventEmitFuture, EventEmitter, EventEnvelope,
 };

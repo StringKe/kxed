@@ -1,7 +1,7 @@
 //! 表格的三个下拉：分组与密度在工具条上，每页条数在分页条上。
 
-use super::super::pagination::SIZE;
 use super::super::Frame;
+use super::super::pagination::SIZE;
 use super::{labelled_select, wired_select};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::pagination::markup;

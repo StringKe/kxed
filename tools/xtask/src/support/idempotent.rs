@@ -1,7 +1,7 @@
 //! 带 `Idempotency-Key` 的 Task 提交与对账。504 `task_commit_unknown` 里的 TaskId 只是这次提交的候选 id：用同一个键重提得到 R 后，候选要么就是 R（原写入已落盘），要么永远查不到，否则同一个键产生了两个 Task。
 
 use crate::support;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};

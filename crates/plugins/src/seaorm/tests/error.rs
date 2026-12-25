@@ -1,7 +1,7 @@
 #![cfg(feature = "seaorm-sqlite")]
 
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
-use sea_orm::{sqlx, ConnAcquireErr, ConnectOptions, ConnectionTrait, Database, DbErr, RuntimeErr};
+use sea_orm::{ConnAcquireErr, ConnectOptions, ConnectionTrait, Database, DbErr, RuntimeErr, sqlx};
 use std::sync::Arc;
 
 fn sqlx_query(error: sqlx::Error) -> DbErr {

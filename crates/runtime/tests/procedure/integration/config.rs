@@ -1,10 +1,10 @@
 //! `rpc.*` 的校验：四个拒绝分支在 `config check` 预检与启动时给出同一结论、同一类别。
 
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_runtime::procedure::ProcedurePlugin;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn cases() -> [(&'static str, Vec<(&'static str, Value)>); 4] {
     [

@@ -1,6 +1,6 @@
 //! 自助注册只开户：新账户在 acme 没有角色，列表、详情与首页汇总都读不到 acme 的订单。
 
-use super::{order, runtime, Shop, GUARD};
+use super::{GUARD, Shop, order, runtime};
 use crate::signup;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind};
 use kxed::plugins::livecell::sdui::{TableQuery, Viewer};

@@ -8,7 +8,7 @@ use kxed_runtime::task::{
     CancelOutcome, ResultReadError, TaskOutcome, TaskService, TaskSettings, TaskStatus,
 };
 use std::time::Duration;
-use support::{gate, settle, wait_for, EchoTask, GateTask};
+use support::{EchoTask, GateTask, gate, settle, wait_for};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();

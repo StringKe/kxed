@@ -156,11 +156,13 @@ fn replays_moves_removals_and_logical_order_across_batches() {
     assert!(html.find("开头").unwrap() < html.find("后文").unwrap());
     let (first, second) = html.split_once("开头").unwrap();
     assert!(first.contains(r#"data-nsh-order="1""#));
-    assert!(second
-        .split_once("后文")
-        .unwrap()
-        .0
-        .contains(r#"data-nsh-order="0""#));
+    assert!(
+        second
+            .split_once("后文")
+            .unwrap()
+            .0
+            .contains(r#"data-nsh-order="0""#)
+    );
     page.apply(MountBatch {
         items: vec![
             MountItem::Remove { id: 4 },

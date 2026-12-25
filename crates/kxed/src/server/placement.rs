@@ -1,8 +1,8 @@
 use crate::plugin::AppState;
 use crate::server::wait_for_watch;
 use kxed_runtime::fabric::{DegradedReason, FabricHandle};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -185,10 +185,12 @@ mod tests {
 
         runtime.placement_readiness.set_grace(Duration::ZERO);
         assert!(!runtime.is_ready());
-        assert!(runtime
-            .render_metrics()
-            .lines()
-            .any(|line| line == "kxed_placement_readiness 0"));
+        assert!(
+            runtime
+                .render_metrics()
+                .lines()
+                .any(|line| line == "kxed_placement_readiness 0")
+        );
 
         runtime.fabric.set_resident_hosting(false);
         assert!(runtime.is_ready());

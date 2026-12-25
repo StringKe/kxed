@@ -1,7 +1,7 @@
-use super::{retain_peer, LivePeer, LivePeerSnapshot, MembershipBackend};
-use crate::fabric::config::FabricSettings;
-use crate::fabric::types::{NodeId, ProcessCapabilities, MAX_NODES};
+use super::{LivePeer, LivePeerSnapshot, MembershipBackend, retain_peer};
 use crate::fabric::TaskAdmissionGates;
+use crate::fabric::config::FabricSettings;
+use crate::fabric::types::{MAX_NODES, NodeId, ProcessCapabilities};
 use async_trait::async_trait;
 use parking_lot::RwLock;
 use std::collections::{BTreeMap, BTreeSet};

@@ -1,12 +1,12 @@
 use super::DateRangeFilter;
 use crate::sdui::fields::native::{
-    calendar_slide_motion, initial_month, month_key, month_names, render_calendar_core,
-    render_range_text, render_trigger, trigger_base, DateRange, RangePart,
+    DateRange, RangePart, calendar_slide_motion, initial_month, month_key, month_names,
+    render_calendar_core, render_range_text, render_trigger, trigger_base,
 };
 use crate::sdui::icons;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{PreparedFilter, TableFilter};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
 
 impl DateRangeFilter {
     pub(super) fn render_control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {

@@ -154,10 +154,12 @@ fn only_an_overlay_loaded_for_the_default_environment_is_implicit() {
     assert!(implicit.sources().environment_overlay);
     assert!(implicit.sources().has_implicit_environment_overlay());
     let selected = loader(root.path()).environment("local").unwrap().load();
-    assert!(!selected
-        .unwrap()
-        .sources()
-        .has_implicit_environment_overlay());
+    assert!(
+        !selected
+            .unwrap()
+            .sources()
+            .has_implicit_environment_overlay()
+    );
 }
 
 #[test]

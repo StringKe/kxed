@@ -25,10 +25,10 @@ mod wakeup_tests;
 pub(crate) use bridge::run_redis_wakeup_bridge;
 pub use subscriber::RedisWakeupSubscriber;
 
-use crate::redis::{escape_hash_tag, RedisPool};
+use crate::redis::{RedisPool, escape_hash_tag};
 use fred::interfaces::{ClientLike, PubsubInterface};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 

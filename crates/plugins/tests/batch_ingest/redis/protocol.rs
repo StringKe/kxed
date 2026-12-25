@@ -1,12 +1,12 @@
 //! Redis Streams 协议编解码、RESP2/RESP3 解析与插件 Redis 前置配置校验测试。
 
 use async_trait::async_trait;
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::batch_ingest::{
-    is_busygroup_error, parse_xautoclaim_value, parse_xreadgroup_value, stream_key_for_pipeline,
     BatchFlushError, BatchIngestBackendKind, BatchIngestPlugin, BatchPipelineOptions,
     BatchPipelineSpec, BatchRecordCodec, BatchSink, JsonRecordCodec, RedisStreamEnvelope,
+    is_busygroup_error, parse_xautoclaim_value, parse_xreadgroup_value, stream_key_for_pipeline,
 };
 use kxed_plugins::redis::fred::types::{Key, Map, Value as RedisValue};
 use serde::{Deserialize, Serialize};

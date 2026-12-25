@@ -2,8 +2,8 @@
 
 use crate::sdui::schema::{ClosureCtx, Schema};
 use crate::sdui::{
-    stylesheet, Action, Color, ComponentEvent, ComponentOperation, EventCtx, RenderCtx, RenderSsr,
-    SchemaComponentExt, SchemaRender,
+    Action, Color, ComponentEvent, ComponentOperation, EventCtx, RenderCtx, RenderSsr,
+    SchemaComponentExt, SchemaRender, stylesheet,
 };
 use kxed_view::view;
 use serde_json::{Map, Value};

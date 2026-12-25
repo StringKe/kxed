@@ -1,17 +1,17 @@
 use crate::rollups::clock::SharedRollupClock;
 use crate::rollups::config::{RollupsConfig, RollupsGuardMode};
-use crate::rollups::engine::{wrap_registered, RegisteredRollup, RollupEngine};
+use crate::rollups::engine::{RegisteredRollup, RollupEngine, wrap_registered};
 use crate::rollups::error::RollupError;
 use crate::rollups::handle::Rollups;
 use crate::rollups::model::RollupSpec;
 use crate::rollups::scheduler::{
-    enforce_cluster_lock_backend, has_shared_cache_in_probe, run_scheduler_round,
-    scheduler_poll_interval, PROCESS_LOCAL_SCHEDULER,
+    PROCESS_LOCAL_SCHEDULER, enforce_cluster_lock_backend, has_shared_cache_in_probe,
+    run_scheduler_round, scheduler_poll_interval,
 };
 use crate::rollups::snapshot::{SnapshotBackend, SnapshotUsageCollector};
 use crate::rollups::store::{RollupLedgerStore, RollupStore, RollupTables};
-use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::SeaOrmPlugin;
+use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     BatchLoopOptions, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError,

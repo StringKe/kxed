@@ -4,8 +4,8 @@ use crate::batch_ingest::flush_engine::{FlushEngine, TrackedItem};
 use crate::batch_ingest::redis_buffer::RedisPipelineInner;
 use crate::batch_ingest::redis_protocol::{RedisStreamEntry, RedisStreamEnvelope};
 use crate::batch_ingest::{BatchIngestError, DeadLetterKind, DeadLetterPolicy};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 struct PendingRecord<T> {

@@ -1,15 +1,15 @@
 //! Cascader 与 TreeSelect 的跨组件合同：同一棵树、同一组勾选，在三档 `ShowChecked` 下给出同样的展示值，切换同一个节点后给出同样的提交值。
 
+use super::CascaderOption;
 use super::checked::Checked;
 use super::tree::Node;
-use super::CascaderOption;
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::tree::{toggle_check, TreeIndex};
+use crate::sdui::tree::{TreeIndex, toggle_check};
 use crate::sdui::{
-    conduct, RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState,
-    Viewer,
+    RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer,
+    conduct,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn continents() -> Vec<Node> {

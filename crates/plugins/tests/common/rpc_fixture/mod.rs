@@ -4,7 +4,7 @@ mod procedures {
 }
 
 use kxed_runtime::procedure::description::write_or_check;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -103,12 +103,16 @@ pub fn assert_golden(source: &str, relative: &str, bless: &str) {
 pub fn assert_drift_detected(source: &str, file: &str, command: &str) {
     let directory = tempfile::tempdir().unwrap();
     let out = directory.path().join(file);
-    assert!(!write_or_check(&out, source, false, command)
-        .unwrap()
-        .is_failed());
-    assert!(!write_or_check(&out, source, true, command)
-        .unwrap()
-        .is_failed());
+    assert!(
+        !write_or_check(&out, source, false, command)
+            .unwrap()
+            .is_failed()
+    );
+    assert!(
+        !write_or_check(&out, source, true, command)
+            .unwrap()
+            .is_failed()
+    );
     let drifted = source.replace("API_VERSION = 4", "API_VERSION = 3");
     assert_ne!(drifted, source);
     std::fs::write(&out, &drifted).unwrap();

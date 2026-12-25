@@ -1,7 +1,7 @@
 //! Fly 后台统一至四表身份内核与 `PluginBundle` 后的回归测试：
 //! 覆盖 `with_identity` 多 Realm 隔离、`with_identity_realm` 延迟绑定以及与 Security/OAuthProvider/独立 Auth 的共存与冲突检测。
 
-use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::identity::compat::AuditActorStamp;
@@ -11,13 +11,13 @@ use crate::identity::{
 };
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::SessionPlugin;
-use axum::http::StatusCode;
 use axum::Router;
+use axum::http::StatusCode;
+use kxed_core::SecretString;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::testing::PluginHarness;
-use kxed_core::SecretString;
-use kxed_livecell::fly::account::{AccountLogin, NewAccount};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::{AccountLogin, NewAccount};
 use std::sync::Arc;
 
 fn test_keyring() -> AppKeyRing {
@@ -90,10 +90,12 @@ async fn with_identity_mounts_fly_on_dedicated_realm_isolated_from_other_realms(
     // customer 域账号不能登录到 staff 域后台，也不能通过 staff 域会话核验。
     assert!(service.login("buyer01", PASSWORD, None).await.is_err());
     let customer_viewer = Viewer::authenticated(customer.id.to_string()).with_guard("user");
-    assert!(!service
-        .is_session_valid(&customer_viewer, &customer.security_stamp)
-        .await
-        .unwrap());
+    assert!(
+        !service
+            .is_session_valid(&customer_viewer, &customer.security_stamp)
+            .await
+            .unwrap()
+    );
 
     running.shutdown().await.unwrap();
 }
@@ -169,7 +171,7 @@ async fn with_identity_realm_attaches_to_identity_plugin_handle_from_app_state()
 #[tokio::test]
 async fn seaorm_bundle_coexists_with_security_plugin_csrf_without_403_conflict() {
     use axum::body::Body;
-    use axum::http::{header, Request};
+    use axum::http::{Request, header};
     use tower::ServiceExt;
 
     let mut running = database()

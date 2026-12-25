@@ -42,7 +42,9 @@ fn a_bare_and_a_with_setter_for_the_same_option_fail() {
     ];
     assert_eq!(
         check(&source),
-        ["plugins/x/src/lib.rs:3: `with_prefix` and `prefix` (line 2) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values"]
+        [
+            "plugins/x/src/lib.rs:3: `with_prefix` and `prefix` (line 2) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values"
+        ]
     );
 }
 
@@ -151,7 +153,9 @@ fn guard_setters_use_with() {
     ];
     assert_eq!(
         check(&source),
-        ["plugins/x/src/lib.rs:4: `ManagerGuard::by_actor` configures a plugin, service, store, options value or guard; name it `with_by_actor`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS"]
+        [
+            "plugins/x/src/lib.rs:4: `ManagerGuard::by_actor` configures a plugin, service, store, options value or guard; name it `with_by_actor`, or register a component-declaring verb in exceptions::PLUGIN_REGISTRATIONS"
+        ]
     );
 }
 
@@ -281,10 +285,14 @@ fn condition_switches_without_if_and_wrapper_prefixed_setters_fail() {
         "}",
     ];
     let condition = |line: usize, setter: &str| {
-        format!("plugins/x/src/lib.rs:{line}: `{setter}` takes an `IntoClosure<bool>` condition; write the switch as `{setter}()` plus `{setter}_if(..)`, or `without_x()` plus `without_x_if(..)` when it turns off a default, or register a computed state word in setters::STATES")
+        format!(
+            "plugins/x/src/lib.rs:{line}: `{setter}` takes an `IntoClosure<bool>` condition; write the switch as `{setter}()` plus `{setter}_if(..)`, or `without_x()` plus `without_x_if(..)` when it turns off a default, or register a computed state word in setters::STATES"
+        )
     };
     let wrapper = |line: usize, setter: &str| {
-        format!("plugins/x/src/lib.rs:{line}: `{setter}` consumes self and returns Self, so it is a setter; `wrap_` and `append_` name wrappers and conversions on `&self`, name the setter after the state it sets")
+        format!(
+            "plugins/x/src/lib.rs:{line}: `{setter}` consumes self and returns Self, so it is a setter; `wrap_` and `append_` name wrappers and conversions on `&self`, name the setter after the state it sets"
+        )
     };
     assert_eq!(
         check(&source),

@@ -8,7 +8,7 @@ use crate::fly::resource::{
 use crate::sdui::{
     LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema, TableQuery, TextInput, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 const CLOSE: &str = "$resource.action.close";
@@ -48,9 +48,11 @@ impl ResourceContract for Tickets {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        vec![ResourceAction::new("close", ActionScope::Record)
-            .configure(|action| action.label("Close"))
-            .also_bulk()]
+        vec![
+            ResourceAction::new("close", ActionScope::Record)
+                .configure(|action| action.label("Close"))
+                .also_bulk(),
+        ]
     }
 
     async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {

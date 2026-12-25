@@ -6,8 +6,8 @@ use crate::batch_ingest::{BatchIngestError, BatchIngester};
 use kxed_core::AppCtx;
 use std::any::type_name;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 

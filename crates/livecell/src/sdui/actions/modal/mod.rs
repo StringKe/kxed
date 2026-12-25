@@ -10,8 +10,8 @@ pub(crate) mod testing;
 
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, Color, IntoClosure, IntoSchema,
-    Schema, SchemaSource,
+    Closure, ClosureCtx, Color, IntoClosure, IntoSchema, Schema, SchemaSource,
+    field_api::component_asset_builders,
 };
 use crate::sdui::{Assets, DrawerPlacement, OverlaySize, PreEscaped, RenderSink};
 

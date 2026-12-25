@@ -3,8 +3,8 @@
 use super::{FlyAccountPlugin, FlyAccounts};
 use crate::auth::RevokeScope;
 use kxed_core::plugin::AppState;
-use kxed_livecell::fly::account::{AccountLifecycleEvent, AccountLifecycleSink};
 use kxed_livecell::ComponentFuture;
+use kxed_livecell::fly::account::{AccountLifecycleEvent, AccountLifecycleSink};
 use std::future::Future;
 use std::sync::Arc;
 

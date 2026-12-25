@@ -1,7 +1,7 @@
 //! 路由前缀级独立多语言策略（前后台分离多语言）与 `/{locale}/...` 路径前缀提取/重定向原语。
 
-use crate::i18n::config::LocaleNegotiation;
 use crate::i18n::I18nPlugin;
+use crate::i18n::config::LocaleNegotiation;
 use axum::body::Body;
 use axum::http::header::{LOCATION, VARY};
 use axum::http::{HeaderValue, StatusCode};

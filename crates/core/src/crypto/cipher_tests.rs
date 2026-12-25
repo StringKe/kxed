@@ -1,7 +1,7 @@
 use super::*;
 use crate::{CallFailure, FailureClass, StatusCode};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
 fn key(byte: u8) -> AppKey {
     AppKey::from_bytes(&[byte; MIN_APP_KEY_BYTES]).unwrap()

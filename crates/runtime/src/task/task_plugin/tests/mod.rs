@@ -1,8 +1,8 @@
 use crate::task::storage::SqlTaskStoreConfig;
 use crate::task::{TaskPlugin, TaskSettings};
+use kxed_core::ConfigLoader;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::PluginManager;
-use kxed_core::ConfigLoader;
 
 mod cancellation;
 mod drain_budget;

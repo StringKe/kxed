@@ -1,13 +1,13 @@
 //! 运维端口上的 `POST /inspect/mcp`：无会话 Streamable HTTP JSON-RPC 2.0 MCP 服务，供本地编码 AI 代理直接查询最近业务请求、4xx/5xx 报错日志与疑似 N+1 / 慢 SQL 语句形状。
 
-use crate::inspect::http::{entry, entry_with_panels, milliseconds, InspectHttpState};
+use crate::inspect::http::{InspectHttpState, entry, entry_with_panels, milliseconds};
 use crate::inspect::store::{InspectedRequest, InspectedRequests};
+use axum::Json;
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub(crate) const MCP_PATH: &str = "/inspect/mcp";

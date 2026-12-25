@@ -1,11 +1,11 @@
 //! 高级分析图谱（桑基图、箱线图、二维散点/气泡图、自定义 ECharts 选项与深合并补丁）单元测试。
 
 use super::{attribute, island_payload};
+use crate::sdui::Color;
 use crate::sdui::widgets::{
     BoxplotGroup, ChartKind, ChartSeries, ChartWidget, SankeyLink, SankeyNode, ScatterPoint,
     ScatterSeries,
 };
-use crate::sdui::Color;
 use serde_json::json;
 
 #[test]

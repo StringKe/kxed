@@ -1,16 +1,16 @@
 //! 命令进程不运行后台 relay：outbox 留到 `search relay run` 手动推进，`search status` 看到的积压不会被后台消费。
 
 use super::poison::Poison;
-use crate::sync::support::{item, Item, POISON_TABLE, TABLE};
-use kxed_core::command::{command_registrations, CommandProcess, Output, ParsedArgs, USAGE_CODE};
+use crate::sync::support::{Item, POISON_TABLE, TABLE, item};
+use kxed_core::command::{CommandProcess, Output, ParsedArgs, USAGE_CODE, command_registrations};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, TransactionTrait,
 };
-use kxed_plugins::seaorm::SeaOrmPlugin;
-use kxed_plugins::search::sync::{migrate as migrate_search_sync, SyncRegistry};
+use kxed_plugins::search::sync::{SyncRegistry, migrate as migrate_search_sync};
 use kxed_plugins::search::{Scope, Search, SearchPlugin, SearchRequest, Searchable};
 use serde_json::json;
 

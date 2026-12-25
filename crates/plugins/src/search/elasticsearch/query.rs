@@ -1,14 +1,14 @@
 use super::mapping::field_path;
-use super::{missing_index, Cluster};
+use super::{Cluster, missing_index};
 use crate::search::http::Reply;
 use crate::search::{
-    Filter, FilterValue, IndexSchema, SearchError, SearchHits, SearchRequest, SortOrder, Total,
-    MAX_LIMIT,
+    Filter, FilterValue, IndexSchema, MAX_LIMIT, SearchError, SearchHits, SearchRequest, SortOrder,
+    Total,
 };
 use kxed_utils::log_gate::LogWindow;
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::ops::Bound;
 use std::time::Instant;
 

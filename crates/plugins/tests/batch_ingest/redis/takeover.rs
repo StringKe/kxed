@@ -1,9 +1,9 @@
 //! 多实例 Redis Streams 接管与背压测试：XADD MAXLEN ~、XGROUP CREATE、XREADGROUP、XAUTOCLAIM 崩溃接管与 XACK。
 
 use crate::support::{OrderDeadLetter, OrderEvent, OrderSink, SimulatedRedisStream};
+use kxed_core::AppCtx;
 use kxed_core::plugin::AppState;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::AppCtx;
 use kxed_plugins::batch_ingest::{
     BackpressurePolicy, BatchIngestConfig, BatchIngestError, BatchPipelineSpec, DeadLetterKind,
     RedisStreamPipeline,

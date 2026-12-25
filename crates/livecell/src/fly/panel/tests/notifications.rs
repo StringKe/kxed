@@ -1,8 +1,8 @@
 //! 顶栏通知中心：未读数在首次进入与重挂时一致，全部已读后角标消失，只读得到自己的通知，订阅的 topic 到达即刷新。
 
 use super::{Access, Counter};
-use crate::fly::panel::{Panel, PanelNotification, PanelNotificationPage, PanelNotificationSource};
 use crate::fly::ResourceError;
+use crate::fly::panel::{Panel, PanelNotification, PanelNotificationPage, PanelNotificationSource};
 use crate::sdui::i18n::Builtin;
 use crate::sdui::{
     ComponentFuture, LiveTest, LivecellRuntime, Locale, ServerMessage, Text, Viewer,

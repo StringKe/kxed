@@ -1,8 +1,8 @@
-use crate::templates::request_ctx::{
-    extract_request_data_sync, merge_kxed_context, with_render_runtime, with_request_data_sync,
-    RequestTemplateData,
-};
 use crate::templates::Templates;
+use crate::templates::request_ctx::{
+    RequestTemplateData, extract_request_data_sync, merge_kxed_context, with_render_runtime,
+    with_request_data_sync,
+};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;

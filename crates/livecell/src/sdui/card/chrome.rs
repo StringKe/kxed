@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
     SchemaSource, Size, Surface,
 };
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_style};
 
 const CARD: ElementKind = ElementKind::new("kxed-card");
 const CARD_HOVERABLE: ElementKind = ElementKind::new("kxed-card-hoverable");

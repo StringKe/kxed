@@ -2,7 +2,7 @@
 
 use crate::sdui::schema::validation::{Rule, Validator};
 use crate::sdui::{ClosureCtx, DatePicker, NumberInput, Schema, Slider, TextInput};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn published_rules(html: &str) -> Vec<Value> {
     let marker = "data-livecell-rules=\"";
@@ -20,12 +20,16 @@ fn number_input_constraints_run_in_validator_and_client_rules() {
     let validator = Validator::from_schema(schema.clone());
 
     assert!(validator.run(&json!({})).is_empty());
-    assert!(validator
-        .run(&json!({"qty": "1", "price": "0.5"}))
-        .is_empty());
-    assert!(validator
-        .run(&json!({"qty": "10", "price": "2.0"}))
-        .is_empty());
+    assert!(
+        validator
+            .run(&json!({"qty": "1", "price": "0.5"}))
+            .is_empty()
+    );
+    assert!(
+        validator
+            .run(&json!({"qty": "10", "price": "2.0"}))
+            .is_empty()
+    );
 
     let neg = validator.run(&json!({"qty": "-5", "price": "1"}));
     assert!(neg.contains_key("qty"), "{neg:?}");
@@ -67,21 +71,31 @@ fn text_input_length_and_value_constraints_run_in_validator_and_client_rules() {
     let validator = Validator::from_schema(schema);
 
     assert!(validator.run(&json!({})).is_empty());
-    assert!(validator
-        .run(&json!({"code": "abc", "score": "15"}))
-        .is_empty());
-    assert!(validator
-        .run(&json!({"code": "ab", "score": "15"}))
-        .contains_key("code"));
-    assert!(validator
-        .run(&json!({"code": "abcdef", "score": "15"}))
-        .contains_key("code"));
-    assert!(validator
-        .run(&json!({"code": "abc", "score": "5"}))
-        .contains_key("score"));
-    assert!(validator
-        .run(&json!({"code": "abc", "score": "25"}))
-        .contains_key("score"));
+    assert!(
+        validator
+            .run(&json!({"code": "abc", "score": "15"}))
+            .is_empty()
+    );
+    assert!(
+        validator
+            .run(&json!({"code": "ab", "score": "15"}))
+            .contains_key("code")
+    );
+    assert!(
+        validator
+            .run(&json!({"code": "abcdef", "score": "15"}))
+            .contains_key("code")
+    );
+    assert!(
+        validator
+            .run(&json!({"code": "abc", "score": "5"}))
+            .contains_key("score")
+    );
+    assert!(
+        validator
+            .run(&json!({"code": "abc", "score": "25"}))
+            .contains_key("score")
+    );
 
     let code_rules = published_rules(
         &TextInput::make("code")
@@ -110,9 +124,11 @@ fn slider_validates_bounds_and_step_relative_to_min() {
     assert!(validator.run(&json!({"level": "2"})).contains_key("level"));
     assert!(validator.run(&json!({"level": "0"})).contains_key("level"));
     assert!(validator.run(&json!({"level": "11"})).contains_key("level"));
-    assert!(validator
-        .run(&json!({"level": "1.5"}))
-        .contains_key("level"));
+    assert!(
+        validator
+            .run(&json!({"level": "1.5"}))
+            .contains_key("level")
+    );
 
     let rules = published_rules(&html);
     let step = rules
@@ -137,26 +153,38 @@ fn date_picker_constraints_reject_out_of_range_and_disabled_dates() {
     assert!(validator.run(&json!({})).is_empty());
     assert!(validator.run(&json!({"due": "2025-03-01"})).is_empty());
     assert!(validator.run(&json!({"due": "2025-03-31"})).is_empty());
-    assert!(validator
-        .run(&json!({"due": "2025-02-28"}))
-        .contains_key("due"));
-    assert!(validator
-        .run(&json!({"due": "2025-04-01"}))
-        .contains_key("due"));
-    assert!(validator
-        .run(&json!({"due": "2025-03-15"}))
-        .contains_key("due"));
+    assert!(
+        validator
+            .run(&json!({"due": "2025-02-28"}))
+            .contains_key("due")
+    );
+    assert!(
+        validator
+            .run(&json!({"due": "2025-04-01"}))
+            .contains_key("due")
+    );
+    assert!(
+        validator
+            .run(&json!({"due": "2025-03-15"}))
+            .contains_key("due")
+    );
 
     let rules = published_rules(&html);
-    assert!(rules
-        .iter()
-        .any(|r| r["rule"] == json!("date_min") && r["value"] == json!("2025-03-01")));
-    assert!(rules
-        .iter()
-        .any(|r| r["rule"] == json!("date_max") && r["value"] == json!("2025-03-31")));
-    assert!(rules
-        .iter()
-        .any(|r| r["rule"] == json!("disabled_dates") && r["value"] == json!(["2025-03-15"])));
+    assert!(
+        rules
+            .iter()
+            .any(|r| r["rule"] == json!("date_min") && r["value"] == json!("2025-03-01"))
+    );
+    assert!(
+        rules
+            .iter()
+            .any(|r| r["rule"] == json!("date_max") && r["value"] == json!("2025-03-31"))
+    );
+    assert!(
+        rules
+            .iter()
+            .any(|r| r["rule"] == json!("disabled_dates") && r["value"] == json!(["2025-03-15"]))
+    );
 }
 
 #[test]

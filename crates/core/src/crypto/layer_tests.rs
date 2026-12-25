@@ -1,12 +1,12 @@
 use super::*;
 use crate::plugin::AppState;
 use crate::{AppErrCode, ConfigLoader, RequestContext, StatusCode};
+use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use axum::routing::get;
-use axum::Router;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use std::time::Duration;
 use tower::ServiceExt;
 

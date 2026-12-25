@@ -26,7 +26,7 @@ pub trait WebhookOutboxStore: Send + Sync {
     }
 
     fn enqueue(&self, record: WebhookOutboxRecord)
-        -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
+    -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
 
     fn claim_due(
         &self,

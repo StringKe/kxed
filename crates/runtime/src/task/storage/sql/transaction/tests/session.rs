@@ -1,7 +1,7 @@
 use super::super::super::SqlTaskStore;
 use super::{admission, database_url};
-use crate::task::storage::TaskStore;
 use crate::task::TaskStatus;
+use crate::task::storage::TaskStore;
 use bytes::Bytes;
 use kxed_core::audit::{Actor, ActorIdKind};
 use sea_orm::sea_query::Query;

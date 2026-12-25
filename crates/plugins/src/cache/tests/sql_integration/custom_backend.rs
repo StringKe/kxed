@@ -309,15 +309,17 @@ async fn cache_plugin_with_custom_backend_runs_without_database_or_redis() {
         cache.get("greeting").await.unwrap().as_deref(),
         Some(&b"hello"[..])
     );
-    assert!(cache
-        .compare_and_swap(
-            "greeting",
-            Some(&b"hello"[..]),
-            &b"world"[..],
-            Duration::from_secs(10)
-        )
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .compare_and_swap(
+                "greeting",
+                Some(&b"hello"[..]),
+                &b"world"[..],
+                Duration::from_secs(10)
+            )
+            .await
+            .unwrap()
+    );
     assert_eq!(
         cache
             .increment("hits", 2, Duration::from_secs(10))

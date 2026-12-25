@@ -5,14 +5,14 @@ mod tests;
 use crate::mesh::client::META_TENANT_ID;
 use crate::mesh::error::RemoteError;
 use crate::mesh::protocol::MeshFrame;
-use crate::mesh::session::{PeerSession, SessionContext, SessionShared, PROBE_PING_BIT};
+use crate::mesh::session::{PROBE_PING_BIT, PeerSession, SessionContext, SessionShared};
 use crate::mesh::stream::StreamEvent;
 use crate::mesh::types::MeshCaller;
 use handlers::{handle_call, handle_cancel, handle_notify, handle_stream_open};
 use kxed_core::{AppCtx, RequestContext, TenantId, TraceContext};
 use std::future::Future;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tracing::Instrument as _;
 

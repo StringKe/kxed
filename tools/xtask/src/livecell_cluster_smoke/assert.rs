@@ -1,8 +1,8 @@
 use super::reply::{self, EventReply};
-use super::spawn::{http_a, http_b, GATE};
+use super::spawn::{GATE, http_a, http_b};
 use super::ws;
 use crate::protocol::http;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::path::Path;
 use std::time::{Duration, Instant};
 

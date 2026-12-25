@@ -1,19 +1,19 @@
-use super::{close_budget, close_connection_for_shutdown, database_error, SeaOrmPlugin};
+use super::{SeaOrmPlugin, close_budget, close_connection_for_shutdown, database_error};
 use crate::seaorm::audit::check_entities;
 use crate::seaorm::connection::{cause, dialect::dialect, replica};
 use crate::seaorm::pool::{
-    health::{probe, ProbeError},
+    health::{ProbeError, probe},
     identity::require_same_database,
     memory, relative,
 };
 use crate::seaorm::{DatabaseCapability, DatabaseConfig};
+use kxed_core::ExposeSecret as _;
 use kxed_core::audit::AuditConfig;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     HealthGate, HealthVerdict, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginHealth,
     PluginResult, PluginRun, PluginStop, PluginStopToken, ProcessLocalProbe,
 };
-use kxed_core::ExposeSecret as _;
 use sea_orm::{Database, DatabaseConnection};
 use std::future::Future;
 use std::sync::Arc;

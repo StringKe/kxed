@@ -1,7 +1,7 @@
 use crate::domain_events::{DomainEventsConfig, DomainEventsPlugin};
 use crate::proptest_support::run_cases;
 use kxed_core::plugin::PluginId;
-use kxed_core::{check_registered_sections, unregistered_owner_sections, ConfigLoader};
+use kxed_core::{ConfigLoader, check_registered_sections, unregistered_owner_sections};
 
 #[test]
 fn strict_config_claims_domain_events_only_for_registered_readers() {
@@ -27,9 +27,11 @@ fn strict_config_claims_domain_events_only_for_registered_readers() {
                 .any(|s| s == "domain_events (DomainEventsPlugin)"),
             "seed={seed} {missing:?}"
         );
-        assert!(unregistered_owner_sections(&repo, &owner)
-            .unwrap()
-            .is_empty());
+        assert!(
+            unregistered_owner_sections(&repo, &owner)
+                .unwrap()
+                .is_empty()
+        );
         assert!(check_registered_sections(&repo, &owner).is_empty());
         let cfg = repo.config::<DomainEventsConfig>().unwrap();
         assert_eq!((cfg.batch_size, cfg.max_attempts), (size, attempts));
@@ -103,11 +105,13 @@ async fn bridge_event_forwards_registered_event_and_reports_process_local_surfac
         .unwrap();
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::DomainEvents);
-    assert!(DomainEventsPlugin::new("billing")
-        .with_store(Arc::new(MemoryDomainEventStore::new()))
-        .process_local_surfaces(&probe_mem)
-        .unwrap()
-        .is_empty());
+    assert!(
+        DomainEventsPlugin::new("billing")
+            .with_store(Arc::new(MemoryDomainEventStore::new()))
+            .process_local_surfaces(&probe_mem)
+            .unwrap()
+            .is_empty()
+    );
     <DomainEventsPlugin as Plugin>::check_type_config(&probe_mem).unwrap();
 
     // 声明式桥接：已登记事件写入 Outbox 并映射为目标事件名，未登记事件忽略。
@@ -147,10 +151,11 @@ async fn bridge_event_forwards_registered_event_and_reports_process_local_surfac
     assert_eq!(bridged.event_name, "billing.order.paid.v1");
     assert!(bridged.payload_json.contains("ord-9"));
 
-    assert!(svc
-        .forward_bridged(&UnbridgedEvent { id: 1 })
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        svc.forward_bridged(&UnbridgedEvent { id: 1 })
+            .await
+            .unwrap()
+            .is_none()
+    );
     manager.shutdown().await.unwrap();
 }

@@ -1,11 +1,11 @@
 //! ring 后端对每个 JWT 算法族签名、验签，并拒绝改动过的签名与错配的密钥族。
 
 use crate::auth::jsonwebtoken::{
-    decode, encode, get_current_timestamp, Algorithm, DecodingKey, EncodingKey, Header, Validation,
+    Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode, get_current_timestamp,
 };
 use ring::rand::SystemRandom;
 use ring::signature::{self, EcdsaKeyPair, Ed25519KeyPair, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const RSA_PRIVATE: &[u8] = include_bytes!("keys/rsa-test-private.pem");
 const RSA_PUBLIC: &[u8] = include_bytes!("keys/rsa-test-public.pem");

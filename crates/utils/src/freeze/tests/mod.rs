@@ -6,7 +6,7 @@ use super::stat_stopped;
 #[test]
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn failed_inspection_resumes_the_child_and_preserves_the_error() {
-    use super::{resume_on_error, stopped, wait_stopped, STOP_LIMIT};
+    use super::{STOP_LIMIT, resume_on_error, stopped, wait_stopped};
     use std::io;
     use std::process::{Child, Command};
     use std::time::Instant;

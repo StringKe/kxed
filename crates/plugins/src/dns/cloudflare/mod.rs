@@ -1,8 +1,8 @@
 mod api;
 
 use super::record::{
-    strip_txt_quotes, validate_name, validate_spec, DnsConflictPolicy, DnsRecordKey, DnsRecordType,
-    DnsTtl,
+    DnsConflictPolicy, DnsRecordKey, DnsRecordType, DnsTtl, strip_txt_quotes, validate_name,
+    validate_spec,
 };
 use super::{DnsDeleteOutcome, DnsError, DnsRecordSpec, DnsWriteOutcome};
 use api::{CfRecord, CfWrite};

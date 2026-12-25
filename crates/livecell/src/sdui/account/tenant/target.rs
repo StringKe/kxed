@@ -2,7 +2,7 @@
 
 use super::TenantChoice;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, Link, RenderSink, RenderSsr};
+use crate::sdui::{Link, RenderSink, RenderSsr, view};
 use std::sync::Arc;
 
 /// 路径模板里被租户标识替换的占位符。

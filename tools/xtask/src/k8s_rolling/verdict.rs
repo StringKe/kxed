@@ -1,7 +1,7 @@
-use super::watch::{epoch_seconds, name, terminated, Event};
 use super::Submission;
-use crate::shutdown_load::load::{longest_gap, tally, Outcome, Sample};
-use anyhow::{bail, ensure, Context, Result};
+use super::watch::{Event, epoch_seconds, name, terminated};
+use crate::shutdown_load::load::{Outcome, Sample, longest_gap, tally};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -110,7 +110,9 @@ pub fn endpoints(
             .map(|(seen, _)| *seen)
             .with_context(|| format!("old Pod {pod} never left the ready endpoints"))?;
         let lag = removed.saturating_duration_since(deleted);
-        println!("k8s-rolling: old Pod {pod} left the ready endpoints {lag:?} after its deletion was observed");
+        println!(
+            "k8s-rolling: old Pod {pod} left the ready endpoints {lag:?} after its deletion was observed"
+        );
         ensure!(
             lag < drain_delay,
             "endpoint removal of {pod} took {lag:?}, not inside the {drain_delay:?} drain delay"

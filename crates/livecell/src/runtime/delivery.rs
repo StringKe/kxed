@@ -4,7 +4,7 @@ use crate::{
 };
 use std::collections::HashSet;
 
-use super::{outbound, RuntimeError, RuntimeInner};
+use super::{RuntimeError, RuntimeInner, outbound};
 
 pub(super) fn merged_descriptors(
     assets: &Assets,

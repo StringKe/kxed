@@ -2,9 +2,9 @@ use super::dead_letter_round::{self, doom, host, replay_round};
 use super::faults::FaultStore;
 use super::support::DatabaseFixture;
 use kxed_runtime::task::storage::TaskStoreError;
-use kxed_runtime::task::{DeadLetterQuery, TaskControlError, TaskId, MAX_DEAD_LETTER_PAGE};
-use std::sync::atomic::Ordering;
+use kxed_runtime::task::{DeadLetterQuery, MAX_DEAD_LETTER_PAGE, TaskControlError, TaskId};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 #[tokio::test]
 async fn an_exactly_full_page_ends_the_round_without_an_empty_page() {
@@ -99,12 +99,14 @@ async fn out_of_range_pages_are_caller_errors() {
         limit: MAX_DEAD_LETTER_PAGE,
         ..DeadLetterQuery::default()
     };
-    assert!(service
-        .dead_letters(widest)
-        .await
-        .unwrap()
-        .letters
-        .is_empty());
+    assert!(
+        service
+            .dead_letters(widest)
+            .await
+            .unwrap()
+            .letters
+            .is_empty()
+    );
     let ids = (0..=MAX_DEAD_LETTER_PAGE)
         .map(|_| TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()))
         .collect::<Vec<_>>();

@@ -1,8 +1,8 @@
 use super::super::ai::{CREATE, DESCRIBE, DOCS_SHOW, PAGE_PLAN};
 use super::super::routes::ROUTES;
 use super::{call, json_of};
-use crate::app::config_check_tests::runtime_with;
 use crate::App;
+use crate::app::config_check_tests::runtime_with;
 use kxed_core::command::{Output, ParsedArgs};
 use serde_json::json;
 
@@ -112,18 +112,22 @@ async fn ai_create_removes_retired_links_and_preserves_manual_sections() {
     refused_args.push("out", &manual_str);
     let refused = call(&CREATE, App::new().config(runtime_with(&[])), refused_args).await;
     assert_eq!(refused.code, 1);
-    assert!(std::fs::read_to_string(&manual_only)
-        .expect("read preserved")
-        .contains("Do not lose this."));
+    assert!(
+        std::fs::read_to_string(&manual_only)
+            .expect("read preserved")
+            .contains("Do not lose this.")
+    );
 
     let mut forced_args = ParsedArgs::new();
     forced_args.push("out", &manual_str);
     forced_args.set_flag("force");
     let forced = call(&CREATE, App::new().config(runtime_with(&[])), forced_args).await;
     assert_eq!(forced.code, 0);
-    assert!(std::fs::read_to_string(&manual_only)
-        .expect("read forced")
-        .contains("<!-- kxed:ai-create:begin -->"));
+    assert!(
+        std::fs::read_to_string(&manual_only)
+            .expect("read forced")
+            .contains("<!-- kxed:ai-create:begin -->")
+    );
 }
 
 #[tokio::test]
@@ -174,9 +178,11 @@ async fn ai_page_plan_outputs_template_and_ux_principles() {
         plan["plan"]["role_and_outcome"],
         "运营在同一主题核对会员资金记录"
     );
-    assert!(plan["plan"]["existing_position"]
-        .as_str()
-        .is_some_and(|s| s.contains("MemberResource")));
+    assert!(
+        plan["plan"]["existing_position"]
+            .as_str()
+            .is_some_and(|s| s.contains("MemberResource"))
+    );
     assert_eq!(
         plan["ux_principles"].as_array().map(Vec::len),
         Some(4),

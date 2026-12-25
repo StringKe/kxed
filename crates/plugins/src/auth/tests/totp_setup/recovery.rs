@@ -1,11 +1,11 @@
 use super::super::stateful::accepting;
-use super::{code_of, conflict, current_code, setup, user, Account};
+use super::{Account, code_of, conflict, current_code, setup, user};
 use crate::auth::{
-    AppCtxAuth, AuthGuard, AuthPlugin, AuthPrincipal, MemoryAuthStore, TwoFactorAccounts,
-    RECOVERY_CODE_COUNT,
+    AppCtxAuth, AuthGuard, AuthPlugin, AuthPrincipal, MemoryAuthStore, RECOVERY_CODE_COUNT,
+    TwoFactorAccounts,
 };
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::crypto::MIN_APP_KEY_BYTES;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{CallFailure, FailureClass, GuardName, Identity, StatusCode};
@@ -13,10 +13,10 @@ use kxed_core::{CallFailure, FailureClass, GuardName, Identity, StatusCode};
 /// 内部恢复码生成格式异常属于 500 `Settled` 不变式错误。
 #[test]
 fn a_malformed_generated_recovery_code_is_a_settled_invariant() {
-    assert!(crate::auth::two_factor::setup::generated_hash(
-        &crate::auth::recovery_codes(1).unwrap()[0]
-    )
-    .is_ok());
+    assert!(
+        crate::auth::two_factor::setup::generated_hash(&crate::auth::recovery_codes(1).unwrap()[0])
+            .is_ok()
+    );
     let error = crate::auth::two_factor::setup::generated_hash("not-a-recovery-code").unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.class(), FailureClass::Settled);
@@ -45,17 +45,21 @@ async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
             .unwrap(),
         "old codes are void"
     );
-    assert!(accounts
-        .consume_recovery_code("7", &second[0])
-        .await
-        .unwrap());
+    assert!(
+        accounts
+            .consume_recovery_code("7", &second[0])
+            .await
+            .unwrap()
+    );
 
     totp.disable(&alice).await.unwrap();
     assert!(accounts.totp("7").await.unwrap().is_none());
-    assert!(!accounts
-        .consume_recovery_code("7", &second[1])
-        .await
-        .unwrap());
+    assert!(
+        !accounts
+            .consume_recovery_code("7", &second[1])
+            .await
+            .unwrap()
+    );
     totp.begin(&alice, "Acme", "alice").await.unwrap();
 }
 

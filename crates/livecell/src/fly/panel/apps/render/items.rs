@@ -1,9 +1,9 @@
-use super::super::tree::{AppFolder, CategoryEntry, CategorySection};
 use super::super::AppLink;
+use super::super::tree::{AppFolder, CategoryEntry, CategorySection};
 use crate::fly::i18n;
 use crate::sdui::icons;
 use crate::sdui::{PreEscaped, RenderCtx, RenderSink, RenderSsr};
-use kxed_view::{view, Lazy, View};
+use kxed_view::{Lazy, View, view};
 
 pub(super) fn render_category<'a>(
     ctx: &RenderCtx<'_>,

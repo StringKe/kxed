@@ -5,7 +5,7 @@ use crate::support::{
     process::{self, ChildGuard},
     smoke_ports::SmokePorts,
 };
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -105,7 +105,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
 
 /// full-backend 只在 local overlay 带演示 cookie 密钥，testing 环境必须像部署一样注入。
 pub(crate) fn random_session_key() -> Result<String> {
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
     let mut key = vec![0; 64];
     getrandom::fill(&mut key).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
     Ok(STANDARD.encode(key))

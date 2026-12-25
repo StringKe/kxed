@@ -1,12 +1,12 @@
-use super::list::session_list;
 use super::PageView;
+use super::list::session_list;
 use crate::auth::AuthSessionInfo;
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::status;
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{AccountPage, AccountProfile};
 use kxed_livecell::sdui::Alert;
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 pub(super) fn sessions_url(accounts: &FlyAccounts, return_to: Option<&str>) -> String {
     let base = accounts.path("sessions");

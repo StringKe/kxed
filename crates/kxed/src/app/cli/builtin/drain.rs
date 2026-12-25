@@ -1,11 +1,11 @@
 //! 内建运维命令 `./<app> drain`：触发或查询本机管理端口的 `/drain/tasks`，可选 `--wait` 轮询至在途任务归零。
 
-use super::{flag, optional, parse_duration_arg, Builtin, BuiltinFuture, BuiltinOutcome};
-use crate::app::cli::local_http;
-use crate::app::App;
+use super::{Builtin, BuiltinFuture, BuiltinOutcome, flag, optional, parse_duration_arg};
 use crate::AppErr;
+use crate::app::App;
+use crate::app::cli::local_http;
 use axum::http::{Method, StatusCode};
-use kxed_core::command::{usage_error, ArgKind, CommandTier, Output, ParsedArgs, Record};
+use kxed_core::command::{ArgKind, CommandTier, Output, ParsedArgs, Record, usage_error};
 use kxed_runtime::task::TaskDrainStatus;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};

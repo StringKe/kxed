@@ -4,8 +4,8 @@ use super::control::is_mysql_error;
 use super::session::{SessionHandle, SessionRestore};
 use crate::seaorm::connection::cause::ErrorCause;
 use crate::seaorm::pool::dialect::{
-    lookup_mysql, record_mysql, should_combine_tidb_session_read, MYSQL_DIALECT_MYSQL,
-    MYSQL_DIALECT_TIDB, MYSQL_DIALECT_TIDB_NO_FAIR_LOCKING,
+    MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB, MYSQL_DIALECT_TIDB_NO_FAIR_LOCKING, lookup_mysql,
+    record_mysql, should_combine_tidb_session_read,
 };
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr};
 use std::time::Duration;
@@ -15,8 +15,7 @@ const MAX_INNODB_LOCK_WAIT_SECS: u64 = 3600;
 const MYSQL_UNKNOWN_SYSTEM_VARIABLE: u16 = 1193;
 const MYSQL_SESSION_BASE_SQL: &str =
     "SELECT CAST(CONNECTION_ID() AS UNSIGNED) AS session_id, CAST(@@version AS CHAR) AS version";
-const TIDB_SESSION_COMBINED_SQL: &str =
-    "SELECT CAST(CONNECTION_ID() AS UNSIGNED) AS session_id, CAST(@@version AS CHAR) AS version, CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking";
+const TIDB_SESSION_COMBINED_SQL: &str = "SELECT CAST(CONNECTION_ID() AS UNSIGNED) AS session_id, CAST(@@version AS CHAR) AS version, CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking";
 const TIDB_FAIR_LOCKING_SQL: &str =
     "SELECT CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking";
 

@@ -1,5 +1,5 @@
-use super::control::{cancel_in_flight, close_control, CancelError, ControlConn};
-use super::drain::{drain_and_verify, DrainError};
+use super::control::{CancelError, ControlConn, cancel_in_flight, close_control};
+use super::drain::{DrainError, drain_and_verify};
 use super::session::{RestoreError, SessionHandle, SessionRestore};
 use super::terminate::terminate_with_control;
 use super::timeout::RollbackConfirmation;

@@ -1,7 +1,7 @@
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::prelude::*;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 

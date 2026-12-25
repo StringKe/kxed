@@ -1,6 +1,6 @@
 use super::{NotificationLane, PushChannel, SessionState};
-use crate::sync::atomic::AtomicUsize;
 use crate::Viewer;
+use crate::sync::atomic::AtomicUsize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;

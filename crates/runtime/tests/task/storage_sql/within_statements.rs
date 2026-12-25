@@ -1,12 +1,12 @@
 //! 调用方事务内接纳的语句数：`emit(..).within(..)` 不带 key 时派生键在库里不存在，跳过同键预读。
 //! 按 `DatabaseFixture` 选到的后端运行，task-sql 轮次因此在 PostgreSQL 与 MySQL 上各核对一次。
 
-use super::support::{admission, connect, row_lock_fixture, DatabaseFixture};
+use super::support::{DatabaseFixture, admission, connect, row_lock_fixture};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::storage::{
-    within_one_transaction, BeginWrite as _, SqlTaskStore, TaskAdmission, TaskStore as _,
-    TaskStoreError,
+    BeginWrite as _, SqlTaskStore, TaskAdmission, TaskStore as _, TaskStoreError,
+    within_one_transaction,
 };
 use std::sync::{Arc, Mutex};
 

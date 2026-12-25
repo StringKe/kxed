@@ -1,7 +1,7 @@
 //! 带 cookie jar 的阻塞 HTTP 客户端，按浏览器的方式走 Fly 账户表单：先 GET 取 CSRF，再提交。
 
 use crate::protocol::http::{self, Response};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;

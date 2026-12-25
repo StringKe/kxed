@@ -1,5 +1,5 @@
 use crate::auth::{AuthError, AuthSessionInfo, StoredAuthSession, UnavailableCause};
-use kxed_core::audit::{SqlDialect, MYSQL_VERSION_QUERY};
+use kxed_core::audit::{MYSQL_VERSION_QUERY, SqlDialect};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, QueryResult, Statement,

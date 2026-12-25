@@ -1,4 +1,4 @@
-use super::support::{update, users, Render};
+use super::support::{Render, update, users};
 use crate::sdui::table::column::cell_text;
 use crate::sdui::table::records::{MemoryRecords, Record};
 use crate::sdui::table::state::TableState;
@@ -253,9 +253,11 @@ async fn edit_paths_survive_dots_and_never_grow_an_array() {
 
     let mut state = state;
     assert_eq!(state.apply_event(&event), TableEvent::Ignored);
-    assert!(state
-        .parse_edit(&update("field:$table.orders.$edit.qty:1", json!(2)))
-        .is_none());
+    assert!(
+        state
+            .parse_edit(&update("field:$table.orders.$edit.qty:1", json!(2)))
+            .is_none()
+    );
 
     let mut store = json!({});
     let numeric = update(&state.edit_target("qty", "300"), json!(7));

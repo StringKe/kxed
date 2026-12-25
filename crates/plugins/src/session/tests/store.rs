@@ -3,16 +3,16 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin,
     SessionReader, SessionRecords, StoredRecord,
 };
+use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::sync::Arc;
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use tower_sessions::session::Id;
-use tower_sessions::{session_store, SessionStore};
+use tower_sessions::{SessionStore, session_store};
 
 /// 满载后新 session 必须留下：cookie 已经下发，淘汰的只能是最久未访问的存量 session。
 #[tokio::test]

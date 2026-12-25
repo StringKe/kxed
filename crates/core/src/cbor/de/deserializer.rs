@@ -1,5 +1,5 @@
 use super::access::{BytesAccess, VariantAccess};
-use super::{Bail, Head, Reader, FALSE, NULL, SCRATCH, TRUE, UNDEFINED};
+use super::{Bail, FALSE, Head, NULL, Reader, SCRATCH, TRUE, UNDEFINED};
 use serde::de::{self, Visitor};
 
 macro_rules! signed {

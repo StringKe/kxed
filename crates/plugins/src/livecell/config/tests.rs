@@ -155,18 +155,26 @@ fn session_cookie_is_secure_unless_a_higher_source_turns_it_off() {
 
 #[test]
 fn forward_fails_closed_only_when_forced_on_without_public_connections() {
-    assert!(LivecellSwitchMode::Auto
-        .should_build_forward(true)
-        .expect("auto public"));
-    assert!(!LivecellSwitchMode::Auto
-        .should_build_forward(false)
-        .expect("auto background"));
-    assert!(LivecellSwitchMode::On
-        .should_build_forward(true)
-        .expect("on public"));
-    assert!(!LivecellSwitchMode::Off
-        .should_build_forward(false)
-        .expect("off background"));
+    assert!(
+        LivecellSwitchMode::Auto
+            .should_build_forward(true)
+            .expect("auto public")
+    );
+    assert!(
+        !LivecellSwitchMode::Auto
+            .should_build_forward(false)
+            .expect("auto background")
+    );
+    assert!(
+        LivecellSwitchMode::On
+            .should_build_forward(true)
+            .expect("on public")
+    );
+    assert!(
+        !LivecellSwitchMode::Off
+            .should_build_forward(false)
+            .expect("off background")
+    );
     let error = LivecellSwitchMode::On
         .should_build_forward(false)
         .expect_err("forced forward without public connections")

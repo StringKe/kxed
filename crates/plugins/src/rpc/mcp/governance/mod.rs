@@ -5,7 +5,7 @@ mod execute;
 mod search;
 
 pub use config::{
-    McpGovernanceConfig, DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT,
+    DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT, McpGovernanceConfig,
 };
 pub(crate) use execute::execute_tools;
 pub(crate) use search::search_tools;
@@ -13,7 +13,7 @@ pub(crate) use search::search_tools;
 use axum::http::StatusCode;
 use axum::response::Response;
 use kxed_core::AppErr;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// 治理模式工具发现元工具名。
 pub const SEARCH_TOOLS_NAME: &str = "search_tools";

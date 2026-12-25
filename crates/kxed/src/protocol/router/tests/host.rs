@@ -1,13 +1,13 @@
 //! 域名隔离路由树核心行为单测：严格隔离、中间件互不干扰、大小写/端口/尾点/IPv6 与 `:authority` 规范化、多 Host 头 400。
 
 use crate::protocol::Router;
+use axum::Router as AxumRouter;
 use axum::body::Body;
 use axum::extract::{Path, Request};
 use axum::http::header::HOST;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{Next, from_fn};
 use axum::response::Response;
-use axum::Router as AxumRouter;
 
 pub(super) async fn send(
     service: &mut AxumRouter,

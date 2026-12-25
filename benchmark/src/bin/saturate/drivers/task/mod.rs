@@ -8,7 +8,7 @@ mod results;
 mod scheduled;
 
 pub(super) use cron::cron_capacity;
-pub(super) use grace::{terminal_grace, Backend};
+pub(super) use grace::{Backend, terminal_grace};
 pub(super) use graph::graph_children;
 pub(super) use ready::ready_queue;
 pub(super) use results::result_ownership;

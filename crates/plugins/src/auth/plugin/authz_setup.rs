@@ -1,11 +1,11 @@
 use super::AuthPlugin;
+use crate::auth::AuthConfig;
 use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore, MemoryEntityStore};
 use crate::auth::sync::{AppAuthzManifest, AuthSyncHub, AuthSyncMode, AuthSyncSpoke};
-use crate::auth::AuthConfig;
 use kxed_core::auth::{Authorizer, EntityTypeSchema, SchemaFragment, SchemaRegistry};
 use kxed_core::plugin::{PluginError, PluginHealth, PluginResult, PluginRun};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 协调会话存储健康与 Spoke 清单注册就绪状态，避免两个后台任务互相覆盖 `PluginHealth`。
 pub(super) struct AuthReadinessGate {

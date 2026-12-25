@@ -1,6 +1,6 @@
 //! 编译出的 binary 自带 `routes` 命令：gRPC service 与业务 HTTP 路由在同一张表里，每个 service 一行。
 
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::process::Command;
 
 #[test]

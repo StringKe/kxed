@@ -1,5 +1,5 @@
 use super::*;
-use crate::service_support::{until_async, UNTESTED_LEASE};
+use crate::service_support::{UNTESTED_LEASE, until_async};
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
@@ -35,21 +35,25 @@ async fn cancellation_fences_children_and_cleanup_is_bounded_across_root_reuse()
         .await
         .unwrap();
     assert!(fixture.store.claim(request).await.unwrap().is_empty());
-    assert!(!fixture
-        .store
-        .renew(lease, Duration::from_secs(1))
-        .await
-        .unwrap());
-    assert!(!fixture
-        .store
-        .finish(
-            lease,
-            TaskStatus::Succeeded,
-            "stale".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .renew(lease, Duration::from_secs(1))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !fixture
+            .store
+            .finish(
+                lease,
+                TaskStatus::Succeeded,
+                "stale".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     for id in &ids {
         let task = fixture.store.get(*id).await.unwrap().unwrap();
         assert_eq!(task.status, TaskStatus::Cancelled);

@@ -1,6 +1,6 @@
 use super::spawn::{http_a, http_b};
 use super::{app_counter, body_text, delete, json_string, post};
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use std::time::{Duration, Instant};
 
 const TICKS: &str = "full_backend_cron_ticks_total";

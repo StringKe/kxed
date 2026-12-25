@@ -10,13 +10,13 @@ use kxed_livecell::fly::ops::{
 };
 use kxed_livecell::fly::{UtcRange, ViewerTimezone};
 use kxed_livecell::{Language, LivecellRuntime};
-use kxed_runtime::procedure::{query, FilterValue, ListInput, SortKey};
+use kxed_runtime::procedure::{FilterValue, ListInput, SortKey, query};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 #[cfg(all(test, feature = "livecell-fly-seaorm"))]
 pub(crate) use view::view;
-pub(crate) use view::{view_with_names, AuditLogView, ResolvedActors};
+pub(crate) use view::{AuditLogView, ResolvedActors, view_with_names};
 
 const DEFAULT_AUDIT_LOG_PER_PAGE: u32 = 25;
 const MAX_AUDIT_LOG_PER_PAGE: u32 = 100;

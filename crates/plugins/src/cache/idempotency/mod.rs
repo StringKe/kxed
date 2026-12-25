@@ -16,9 +16,9 @@ mod tests_enhancements;
 mod tests_property;
 
 pub use config::{
-    IdempotencyConfig, IdempotencyConflict, IdempotencyConflictFormatter, IdempotencyFingerprinter,
-    IdempotencyKeyScopeExtractor, DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL,
-    DEFAULT_MAX_IDEMPOTENCY_REQUEST_BYTES, DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES,
+    DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL, DEFAULT_MAX_IDEMPOTENCY_REQUEST_BYTES,
+    DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES, IdempotencyConfig, IdempotencyConflict,
+    IdempotencyConflictFormatter, IdempotencyFingerprinter, IdempotencyKeyScopeExtractor,
 };
 pub use key::IdempotencyKey;
 pub use service::{IdempotencyLayer, IdempotencyService};

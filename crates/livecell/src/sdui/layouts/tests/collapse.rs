@@ -3,9 +3,9 @@
 use super::render_ctx;
 use crate::sdui::layouts::{Collapse, CollapseChange, CollapsePanel};
 use crate::sdui::schema::SchemaComponentExt;
-use crate::sdui::store::{apply_field_operation, FieldApply};
+use crate::sdui::store::{FieldApply, apply_field_operation};
 use crate::sdui::{ComponentEvent, ComponentOperation, PreEscaped, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn faq() -> Collapse {

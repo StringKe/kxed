@@ -2,14 +2,14 @@
 
 mod procedures;
 
-use super::procedures::list_orders;
 use super::CURRENCY;
+use super::procedures::list_orders;
 use crate::i18n::MESSAGES;
 use kxed::plugins::livecell::sdui::{
-    escape_text_into, Action, ActionOutcome, ActionSet, ClosureCtx, Color, ComponentEvent,
-    EventCtx, IconColumn, Language, LiveComponent, LiveError, LiveResult, MountCtx, NumberColumn,
-    PreEscaped, ProcedureRecordsExt, RecordPage, RenderCtx, RenderSsr, ResourcePage, SchemaRender,
-    StreamItem, StreamSpec, Style, Table, TableEvent, TableState, TextColumn,
+    Action, ActionOutcome, ActionSet, ClosureCtx, Color, ComponentEvent, EventCtx, IconColumn,
+    Language, LiveComponent, LiveError, LiveResult, MountCtx, NumberColumn, PreEscaped,
+    ProcedureRecordsExt, RecordPage, RenderCtx, RenderSsr, ResourcePage, SchemaRender, StreamItem,
+    StreamSpec, Style, Table, TableEvent, TableState, TextColumn, escape_text_into,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;

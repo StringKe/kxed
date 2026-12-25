@@ -1,9 +1,9 @@
 use super::super::PluginHarness;
 use crate::plugin::{HttpStage, Plugin, PluginResult, PluginRun, PluginStop};
-use axum::routing::get;
 use axum::Router;
-use std::sync::atomic::{AtomicBool, Ordering};
+use axum::routing::get;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct MetricsThief(Arc<AtomicBool>);
 

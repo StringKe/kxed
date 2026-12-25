@@ -1,7 +1,7 @@
 //! OfflineNotice：已建立的连接断开后由 runtime 显示的断线提示条（`data-livecell-offline`），首屏隐藏，重连握手完成后收起；内容是一条通栏 warning Alert，固定在视口底部。
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponentExt, StateAttrs};
-use crate::sdui::{stylesheet, Alert, AttrBag, AttrBagExt, RenderSsr};
+use crate::sdui::{Alert, AttrBag, AttrBagExt, RenderSsr, stylesheet};
 
 pub struct OfflineNotice {
     title: Closure<String>,

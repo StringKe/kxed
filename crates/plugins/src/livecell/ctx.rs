@@ -1,4 +1,4 @@
-use crate::livecell::{runtime_error_of, LivecellRuntime};
+use crate::livecell::{LivecellRuntime, runtime_error_of};
 use kxed_core::{AppCtx, AppErr, Uid};
 use kxed_livecell::{Effect, Language, LiveNotice, Locale, Viewer};
 use serde::Serialize;

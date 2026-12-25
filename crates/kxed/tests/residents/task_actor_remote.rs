@@ -4,16 +4,16 @@
 
 use bytes::Bytes;
 use kxed::app::AppCtxAccess as _;
-use kxed::audit::{current_actor, within_actor, Actor};
+use kxed::audit::{Actor, current_actor, within_actor};
 use kxed::config::ConfigLoader;
 use kxed::plugin::PluginManager;
 use kxed::resident::{Handles, Resident, ResidentCtx};
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskOutputError, TaskService};
-use kxed::{resident, task, App, AppCtx};
+use kxed::{App, AppCtx, resident, task};
 use kxed_runtime::fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
-    ProcessCapabilities, KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, KIND_TASK_EXECUTE, MailboxHandler,
+    NodeId, ProcessCapabilities,
 };
 use kxed_runtime::task::{
     RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter,
@@ -21,8 +21,8 @@ use kxed_runtime::task::{
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const NAMESPACE: &str = "kxed.tests.actor_room";

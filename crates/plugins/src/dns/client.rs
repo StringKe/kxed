@@ -2,7 +2,7 @@ use super::alidns::{AliDns, AliDnsConfig};
 use super::cloudflare::{CloudflareConfig, CloudflareDns};
 use super::route53::{Route53Config, Route53Dns};
 use super::{DnsDeleteOutcome, DnsError, DnsOwner, DnsRecordKey, DnsRecordSpec, DnsWriteOutcome};
-use kxed_runtime::http_client::{build_client, OutboundHttpOptions};
+use kxed_runtime::http_client::{OutboundHttpOptions, build_client};
 use std::time::Duration;
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);

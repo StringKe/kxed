@@ -1,4 +1,4 @@
-use super::{report_error, ErrorEvent, ErrorOrigin};
+use super::{ErrorEvent, ErrorOrigin, report_error};
 use crate::{AppCtx, CallFailure, RequestContext};
 
 impl AppCtx {

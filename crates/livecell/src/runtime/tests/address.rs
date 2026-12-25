@@ -1,7 +1,7 @@
 use super::*;
 use crate::{AssetDescriptor, AssetDescriptorSource, Effect, Viewer};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 struct PlainPage;
 

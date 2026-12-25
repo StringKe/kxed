@@ -1,9 +1,9 @@
 //! facade 的 `Serialize`/`Deserialize` derive：应用只依赖 `kxed`，serde derive 生成的 `extern crate serde` 找不到 crate。derive 不能给原类型补 `#[serde(crate)]`，所以生成一个字段相同的影子类型交给 serde 的 `remote` derive，再把原类型的 trait 实现转发过去。
 
-use crate::support::{facade_path, has_serde_crate_attr, CratePath};
+use crate::support::{CratePath, facade_path, has_serde_crate_attr};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use syn::{parse_macro_input, Attribute, Data, DeriveInput, Fields, Generics, Ident};
+use syn::{Attribute, Data, DeriveInput, Fields, Generics, Ident, parse_macro_input};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Direction {
@@ -134,7 +134,7 @@ fn shadow_body(
             return Err(syn::Error::new_spanned(
                 data.union_token,
                 "kxed Serialize/Deserialize derive supports structs and enums only",
-            ))
+            ));
         }
     })
 }

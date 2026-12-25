@@ -4,8 +4,8 @@ use crate::sdui::panel::SubNavigationPosition;
 use crate::sdui::{
     LiveComponent, LiveErrorKind, LivecellRuntime, MountError, RenderCtx, RenderSsr, Viewer,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct StaticPage(&'static str);
 

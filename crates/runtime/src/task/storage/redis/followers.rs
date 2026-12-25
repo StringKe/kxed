@@ -1,7 +1,7 @@
 use super::claim::quarantined;
-use super::{lease, record, retention, RedisTaskStore};
-use crate::task::storage::{TaskAdmission, TaskLease, TaskStoreError, MAX_STORED_TASK_BYTES};
+use super::{RedisTaskStore, lease, record, retention};
 use crate::task::TaskStatus;
+use crate::task::storage::{MAX_STORED_TASK_BYTES, TaskAdmission, TaskLease, TaskStoreError};
 use bytes::Bytes;
 use serde_json::json;
 use std::time::Duration;

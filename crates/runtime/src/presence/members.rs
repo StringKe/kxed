@@ -1,8 +1,8 @@
 //! 集群级 topic 成员查询：各进程只知道本机连接加入了哪些 topic，查询时向每个 live 成员 ask 一次本机成员再合并。语义与上限见 README「topic 成员查询」。
 
-use crate::fabric::{Uid, KIND_PRESENCE_SYNC, MAX_PAYLOAD};
+use crate::fabric::{KIND_PRESENCE_SYNC, MAX_PAYLOAD, Uid};
 use bytes::Bytes;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -60,7 +60,9 @@ pub enum TopicMembersError {
     InvalidTopic,
     #[error("limit must be between 1 and {MAX_TOPIC_MEMBERS}")]
     InvalidLimit,
-    #[error("topic member queries already hold the budget of {MAX_CONCURRENT_TOPIC_MEMBER_QUERIES} in-flight peer asks")]
+    #[error(
+        "topic member queries already hold the budget of {MAX_CONCURRENT_TOPIC_MEMBER_QUERIES} in-flight peer asks"
+    )]
     Busy,
 }
 

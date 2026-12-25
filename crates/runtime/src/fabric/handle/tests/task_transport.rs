@@ -202,29 +202,33 @@ async fn peer_task_gates_change_without_replacing_the_session() {
         Err(AskError::Busy)
     );
     assert_eq!(sender.outbound_credit(peer), credit);
-    assert!(sender
-        .ask_segmented(
-            Dest::Node(peer),
-            KIND_TASK_EXECUTE,
-            Bytes::new(),
-            Bytes::new(),
-            Duration::from_secs(1),
-        )
-        .await
-        .is_ok());
+    assert!(
+        sender
+            .ask_segmented(
+                Dest::Node(peer),
+                KIND_TASK_EXECUTE,
+                Bytes::new(),
+                Bytes::new(),
+                Duration::from_secs(1),
+            )
+            .await
+            .is_ok()
+    );
 
     receiver.set_task_admission_gates(TaskAdmissionGates::CLOSED);
     session.set_peer_task_gates(TaskAdmissionGates::CLOSED);
-    assert!(sender
-        .ask_segmented(
-            Dest::Node(peer),
-            crate::fabric::types::KIND_TASK_STATUS,
-            Bytes::new(),
-            Bytes::new(),
-            Duration::from_secs(1),
-        )
-        .await
-        .is_ok());
+    assert!(
+        sender
+            .ask_segmented(
+                Dest::Node(peer),
+                crate::fabric::types::KIND_TASK_STATUS,
+                Bytes::new(),
+                Bytes::new(),
+                Duration::from_secs(1),
+            )
+            .await
+            .is_ok()
+    );
     assert_eq!(session.peer_task_gates(), TaskAdmissionGates::CLOSED);
     sender.shutdown().await;
     receiver.shutdown().await;
@@ -308,15 +312,17 @@ async fn a_process_without_task_execution_rejects_local_execute_ask_like_tell() 
             Err(AskError::Busy)
         );
     }
-    assert!(handle
-        .ask_segmented(
-            Dest::Local,
-            KIND_TASK_ROOT_ADMIT,
-            Bytes::new(),
-            Bytes::new(),
-            Duration::from_secs(1)
-        )
-        .await
-        .is_ok());
+    assert!(
+        handle
+            .ask_segmented(
+                Dest::Local,
+                KIND_TASK_ROOT_ADMIT,
+                Bytes::new(),
+                Bytes::new(),
+                Duration::from_secs(1)
+            )
+            .await
+            .is_ok()
+    );
     handle.shutdown().await;
 }

@@ -1,13 +1,13 @@
 //! 迁移失败、取锁超时与 abort 之后锁都被释放：下一个进程不必等到连接关闭或 `lock.wait` 到期才能迁移。
 
 use super::{scalar, server, unique_table};
-use crate::seaorm::{migrate_serialized, MigrationLock, SerializedMigration};
+use crate::seaorm::{MigrationLock, SerializedMigration, migrate_serialized};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr, Statement};
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::prelude::{Alias, DynIden, IntoIden};
 use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 static FAIL: AtomicBool = AtomicBool::new(true);
@@ -66,8 +66,12 @@ async fn lock_is_free(db: &DatabaseConnection, name: &str) -> bool {
 
 async fn table_exists(db: &DatabaseConnection, table: &str) -> bool {
     let sql = match db.get_database_backend() {
-        DbBackend::Postgres => format!("SELECT COUNT(*) FROM information_schema.tables WHERE table_name = '{table}'"),
-        _ => format!("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '{table}'"),
+        DbBackend::Postgres => {
+            format!("SELECT COUNT(*) FROM information_schema.tables WHERE table_name = '{table}'")
+        }
+        _ => format!(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '{table}'"
+        ),
     };
     scalar(db, sql).await == 1
 }

@@ -139,5 +139,7 @@ fn executable() -> PathBuf {
             }
         }
     }
-    panic!("LiveBrowser needs Google Chrome: install it at {MAC_CHROME:?}, put google-chrome or chromium on PATH, or set {CHROME_OVERRIDE}");
+    panic!(
+        "LiveBrowser needs Google Chrome: install it at {MAC_CHROME:?}, put google-chrome or chromium on PATH, or set {CHROME_OVERRIDE}"
+    );
 }

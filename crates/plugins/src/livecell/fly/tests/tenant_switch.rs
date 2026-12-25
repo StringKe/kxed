@@ -2,8 +2,8 @@
 
 use super::support::{Fixture, Reply};
 use axum::http::StatusCode;
-use kxed_livecell::fly::{AccountLinks, PanelAccess};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::{AccountLinks, PanelAccess};
 
 #[tokio::test]
 async fn fly_accounts_point_the_panel_account_menu_at_their_own_routes() {

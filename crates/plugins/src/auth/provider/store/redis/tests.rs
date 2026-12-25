@@ -1,5 +1,5 @@
-use super::keys::*;
 use super::RedisOAuthProviderStore;
+use super::keys::*;
 use crate::auth::provider::{
     AuthCodeConsumeResult, DeviceCodeStatus, DevicePollResult, LogoutDeliveryJob,
     LogoutDeliveryStatus, OAuthClientType, OAuthProviderStore, RefreshConsumeResult,
@@ -268,11 +268,13 @@ async fn redis_oauth_provider_store_cluster_and_standalone_contract() {
             .unwrap(),
         RefreshConsumeResult::Replayed { .. }
     ));
-    assert!(store
-        .list_client_tokens("cli-0", now + 22)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .list_client_tokens("cli-0", now + 22)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     for sub in ["alice", "bob", "carol"] {
         store
@@ -294,11 +296,13 @@ async fn redis_oauth_provider_store_cluster_and_standalone_contract() {
             .unwrap(),
         3
     );
-    assert!(store
-        .list_client_consents("cli-1")
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .list_client_consents("cli-1")
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     store
         .save_device_code(StoredDeviceCode {
@@ -320,10 +324,12 @@ async fn redis_oauth_provider_store_cluster_and_standalone_contract() {
         })
         .await
         .unwrap();
-    assert!(store
-        .approve_device_code("usr-1", "alice", None, now, None, Vec::new(), None, now + 5)
-        .await
-        .unwrap());
+    assert!(
+        store
+            .approve_device_code("usr-1", "alice", None, now, None, Vec::new(), None, now + 5)
+            .await
+            .unwrap()
+    );
     assert!(matches!(
         store
             .poll_device_code("dev-1", "cli-2", now + 6)
@@ -356,22 +362,26 @@ async fn redis_oauth_provider_store_cluster_and_standalone_contract() {
         1
     );
     // 租约过期前 node-b 无法抢占，且非持有者无法回写
-    assert!(store
-        .claim_due_logout_deliveries("node-b", now + 1, now + 30, 10)
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(!store
-        .update_logout_delivery(
-            "jti-1",
-            "node-b",
-            LogoutDeliveryStatus::Delivered,
-            1,
-            now + 1,
-            None,
-        )
-        .await
-        .unwrap());
+    assert!(
+        store
+            .claim_due_logout_deliveries("node-b", now + 1, now + 30, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !store
+            .update_logout_delivery(
+                "jti-1",
+                "node-b",
+                LogoutDeliveryStatus::Delivered,
+                1,
+                now + 1,
+                None,
+            )
+            .await
+            .unwrap()
+    );
     // 等 1s 租约过期后 node-b 接管并完成投递，node-a 迟到回写 Pending 不生效
     tokio::time::sleep(std::time::Duration::from_millis(1_150)).await;
     assert_eq!(
@@ -382,44 +392,52 @@ async fn redis_oauth_provider_store_cluster_and_standalone_contract() {
             .len(),
         1
     );
-    assert!(!store
-        .update_logout_delivery(
-            "jti-1",
-            "node-a",
-            LogoutDeliveryStatus::Pending,
-            1,
-            now + 5,
-            Some("stale"),
-        )
-        .await
-        .unwrap());
-    assert!(store
-        .update_logout_delivery(
-            "jti-1",
-            "node-b",
-            LogoutDeliveryStatus::Delivered,
-            1,
-            now + 2,
-            None,
-        )
-        .await
-        .unwrap());
-    assert!(!store
-        .update_logout_delivery(
-            "jti-1",
-            "node-a",
-            LogoutDeliveryStatus::Pending,
-            1,
-            now + 5,
-            Some("late stale"),
-        )
-        .await
-        .unwrap());
-    assert!(store
-        .due_logout_deliveries(now + 10, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        !store
+            .update_logout_delivery(
+                "jti-1",
+                "node-a",
+                LogoutDeliveryStatus::Pending,
+                1,
+                now + 5,
+                Some("stale"),
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .update_logout_delivery(
+                "jti-1",
+                "node-b",
+                LogoutDeliveryStatus::Delivered,
+                1,
+                now + 2,
+                None,
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .update_logout_delivery(
+                "jti-1",
+                "node-a",
+                LogoutDeliveryStatus::Pending,
+                1,
+                now + 5,
+                Some("late stale"),
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .due_logout_deliveries(now + 10, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     running.shutdown().await.unwrap();
 }

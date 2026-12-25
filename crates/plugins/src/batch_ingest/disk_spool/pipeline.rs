@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use kxed_core::AppCtx;
@@ -13,9 +13,9 @@ use crate::batch_ingest::{
     BatchIngestConfig, BatchIngestError, BatchPipelineSpec, BatchRecordCodec,
 };
 
-use super::consumer::{run_consumer, ConsumerArgs, SpoolBackend};
 #[cfg(feature = "seaorm-sqlite")]
 use super::SqliteDiskSpool;
+use super::consumer::{ConsumerArgs, SpoolBackend, run_consumer};
 use super::{
     BatchDeliveryMode, DiskSpoolMetricsSnapshot, DiskSpoolMode, DiskSpoolOptions, JsonlDiskSpool,
 };

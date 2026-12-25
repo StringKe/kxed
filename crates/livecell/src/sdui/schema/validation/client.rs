@@ -1,6 +1,6 @@
 //! 规则里能在浏览器先判定的部分。只有与服务端判定逐字等价的规则才下发：条件必填依赖其他字段的当前值，浏览器不会重算，留给服务端；`regex` 只在 pattern 能原样当 JS RegExp 用时下发。
 
-use super::{pattern, Rule, RuleKind, ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN};
+use super::{ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN, Rule, RuleKind, pattern};
 use serde_json::{Number, Value};
 
 /// 一条下发给浏览器的判定：规则名与参数，规则名取自 `data-livecell-rules` 的固定集合。

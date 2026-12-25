@@ -1,12 +1,12 @@
 use super::support::*;
 use crate::auth::{AuthConfig, AuthGuard, AuthPlugin, AuthPolicy, MemoryAuthStore};
 use axum::http::StatusCode;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use jsonwebtoken::Algorithm;
-use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
-use serde_json::{json, Value};
+use kxed_core::plugin::PluginManager;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 

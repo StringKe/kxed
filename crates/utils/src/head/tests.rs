@@ -55,8 +55,11 @@ fn renders_seo_tags_and_escapes_script_injection() {
     assert!(html.contains("<meta property=\"og:image:alt\" content=\"Hero &quot;card&quot;\">"));
     assert!(html.contains("<meta property=\"og:image:width\" content=\"1200\">"));
     assert!(html.contains("<meta property=\"og:image:height\" content=\"630\">"));
-    assert!(html
-        .contains("<meta property=\"article:published_time\" content=\"2026-01-01T00:00:00Z\">"));
+    assert!(
+        html.contains(
+            "<meta property=\"article:published_time\" content=\"2026-01-01T00:00:00Z\">"
+        )
+    );
     assert!(
         html.contains("<meta property=\"article:modified_time\" content=\"2026-01-02T00:00:00Z\">")
     );

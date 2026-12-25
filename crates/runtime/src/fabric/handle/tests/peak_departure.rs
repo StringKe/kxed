@@ -25,9 +25,11 @@ async fn a_graceful_departure_lowers_the_peak() {
     let members = peers(&[20, 30, 40, 50]);
     update_test_members(&handle, &members);
     assert!(handle.is_placement_quorum_undersized());
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_peak_live_nodes 5\n"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_peak_live_nodes 5\n")
+    );
 
     let departed = session_departure_hook(&handle.inner);
     departed(NodeId(40), 1);

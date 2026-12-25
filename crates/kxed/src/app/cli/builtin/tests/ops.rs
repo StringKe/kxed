@@ -1,16 +1,16 @@
 use super::super::drain::DRAIN;
 use super::super::probe::{LIVE, READY};
 use super::call;
-use crate::app::cli::exit::{code_of, UNAVAILABLE, USAGE};
 use crate::App;
+use crate::app::cli::exit::{UNAVAILABLE, USAGE, code_of};
+use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
-use axum::Router;
-use kxed_core::command::ParsedArgs;
 use kxed_core::ConfigLoader;
+use kxed_core::command::ParsedArgs;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::net::TcpListener;
 use tokio_util::task::AbortOnDropHandle;
 

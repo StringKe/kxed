@@ -1,20 +1,21 @@
 use super::replay::ReplayWindow;
 use super::seal::{GossipSealer, HEADER_LEN, OVERHEAD};
-use super::sealed::{SealedSocket, MAX_DATAGRAM};
+use super::sealed::{MAX_DATAGRAM, SealedSocket};
 use super::{GossipAuthCounters, GossipKeys, GossipTransport};
-use crate::fabric::auth::FabricKeyring;
 use crate::fabric::FabricPsk;
+use crate::fabric::auth::FabricKeyring;
 use chitchat::transport::{ChannelTransport, RecvOutcome, SendOutcome, Socket, Transport};
 use chitchat::{
-    spawn_chitchat, ChitchatConfig, ChitchatEnvelope, ChitchatHandle, ChitchatId, ChitchatMessage,
-    FailureDetectorConfig, ProtocolVersion, MAX_DECOMPRESSED_BYTES, MAX_UDP_DATAGRAM_PAYLOAD_SIZE,
+    ChitchatConfig, ChitchatEnvelope, ChitchatHandle, ChitchatId, ChitchatMessage,
+    FailureDetectorConfig, MAX_DECOMPRESSED_BYTES, MAX_UDP_DATAGRAM_PAYLOAD_SIZE, ProtocolVersion,
+    spawn_chitchat,
 };
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::SecretString;
+use kxed_core::testing::EVENT_LIMIT;
 use std::collections::HashSet;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const ALPHA: &str = "gossip-secret-alpha-0123456789abcdef";
@@ -219,9 +220,11 @@ async fn sealed_socket_drops_zstd_decompression_bombs_and_stays_healthy() {
             .await
             .unwrap();
     }
-    assert!(tokio::time::timeout(DROP_WINDOW, receiver.recv())
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(DROP_WINDOW, receiver.recv())
+            .await
+            .is_err()
+    );
 
     let healthy = bad_envelope();
     raw.send_to(

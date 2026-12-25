@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::fabric::{CountingHandler, FabricHandle};
-use crate::resident::settings::ResidentSettings;
 use crate::resident::ResidentId;
+use crate::resident::settings::ResidentSettings;
 use kxed_core::plugin::AppState;
 use std::time::Duration;
 

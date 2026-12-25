@@ -3,15 +3,15 @@ use crate::mesh::client::{MeshClient, MeshRuntime};
 use crate::mesh::config::MeshConfig;
 use crate::mesh::protocol::MeshFrame;
 use crate::mesh::registry::MeshRegistry;
-use crate::mesh::session::{dispatch_frame, PeerSession, SessionContext, SessionShared};
+use crate::mesh::session::{PeerSession, SessionContext, SessionShared, dispatch_frame};
 use crate::mesh::types::MeshDirection;
 use kxed_core::AppCtx;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::time::Duration;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 /// 进程内的一对对等会话：一侧写出的帧直接交给另一侧的真实入站分发，调用、通知与流都走生产路径，只省掉握手与编解码。

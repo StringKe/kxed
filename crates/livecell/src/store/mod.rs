@@ -24,18 +24,18 @@ mod view;
 
 use crate::{ComponentEvent, ComponentOperation, MAX_FIELD_PATH_SEGMENTS};
 pub use address::item_path;
-use budget::{index, Meter};
-pub(crate) use budget::{json_len, try_json_len, FieldLimit, EMPTY_STORE_BYTES};
+pub(crate) use budget::{EMPTY_STORE_BYTES, FieldLimit, json_len, try_json_len};
+use budget::{Meter, index};
 use collection::apply_collection;
-pub use identity::{item_identities, item_keys, ITEM_SEGMENT};
+pub use identity::{ITEM_SEGMENT, item_identities, item_keys};
 pub use item_paths::ItemPaths;
 pub(crate) use long::{LongFields, PartError};
-pub use merge::merge_schema;
 pub(crate) use merge::CollectionBase;
+pub use merge::merge_schema;
 pub use path::get_path;
 use path::{get_path_mut, path_fits_limits, write_path};
 pub(crate) use reference::snapshot;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::borrow::Cow;
 pub use view::FieldView;
 
@@ -191,7 +191,7 @@ enum Write {
 fn write_target(event: &ComponentEvent) -> Option<(Cow<'_, str>, Write)> {
     let params = match &event.operation {
         ComponentOperation::Update { .. } => {
-            return field_path(&event.target).map(|path| (Cow::Borrowed(path), Write::Value))
+            return field_path(&event.target).map(|path| (Cow::Borrowed(path), Write::Value));
         }
         ComponentOperation::Call { params, .. } => params,
     };
@@ -286,7 +286,7 @@ fn apply_call(
 ) -> Result<FieldApply, FieldLimit> {
     match target {
         FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER => {
-            return apply_collection(store, target, path, params, base, meter)
+            return apply_collection(store, target, path, params, base, meter);
         }
         FIELD_TOGGLE => return collection::toggle(store, path, params, base, meter),
         FIELD_DUPLICATE => return duplicate::apply(store, path, params, base, meter),

@@ -1,5 +1,5 @@
-use super::group::{Admissions, ADMIT_ALL_ROWS};
-use super::{outbox::On, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError};
+use super::group::{ADMIT_ALL_ROWS, Admissions};
+use super::{SqlTaskStore, TaskAdmission, TaskId, TaskStoreError, outbox::On};
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{ConnectionTrait, DbErr, SqlErr};

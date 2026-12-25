@@ -1,8 +1,8 @@
 //! `SqlIdentityStore` 会话吊销、切租户与分批清理实现。
 
+use super::SqlIdentityStore;
 use super::codec::ts_val;
 use super::error::map_unavailable;
-use super::SqlIdentityStore;
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::error::IdentityError;
 use crate::identity::model::SessionKind;

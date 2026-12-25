@@ -54,7 +54,11 @@ fn unhex(text: &str) -> Vec<u8> {
 #[test]
 fn fenced_frame_bytes_are_pinned() {
     let encoded = encode(&request(), Some(lease())).unwrap();
-    assert_eq!(hex(&encoded), FENCED_V6, "fenced Task frame bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md");
+    assert_eq!(
+        hex(&encoded),
+        FENCED_V6,
+        "fenced Task frame bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md"
+    );
     let unfenced = encode(&request(), None).unwrap();
     assert_eq!(
         &encoded[2..encoded.len() - 49],
@@ -83,7 +87,11 @@ fn restricted_identity() -> kxed_core::TaskIdentity {
 #[test]
 fn task_identity_payload_bytes_are_pinned() {
     let encoded = crate::task::codec::encode_payload(&restricted_identity(), 1024).unwrap();
-    assert_eq!(hex(&encoded), IDENTITY_PAYLOAD_V18, "TaskIdentity payload bytes changed: mixed-version nodes can no longer decode each other's Task input; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md");
+    assert_eq!(
+        hex(&encoded),
+        IDENTITY_PAYLOAD_V18,
+        "TaskIdentity payload bytes changed: mixed-version nodes can no longer decode each other's Task input; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md"
+    );
     let decoded: kxed_core::TaskIdentity =
         crate::task::codec::decode_payload(&unhex(IDENTITY_PAYLOAD_V18)).unwrap();
     assert_eq!(decoded, restricted_identity());

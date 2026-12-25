@@ -1,9 +1,9 @@
 use super::clock::{due_after, due_now};
 use super::envelope::{Envelope, MAX_HANDOFFS};
 use super::failure::interrupt_failed;
+use crate::task::TaskStatus;
 use crate::task::metrics::{StorageOperation, TaskMetrics};
 use crate::task::storage::{TaskCheckpoint, TaskLease, TaskStore, TaskStoreError};
-use crate::task::TaskStatus;
 use bytes::Bytes;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

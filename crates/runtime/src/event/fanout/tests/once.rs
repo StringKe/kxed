@@ -100,9 +100,11 @@ fn pruning_a_closed_each_subscriber_keeps_once_out_of_remote_delivery() {
     let pruned = fanout.route("event::mixed").expect("route survives");
     assert_eq!(pruned.local().len(), 2);
     assert_eq!(pruned.remote().len(), 1);
-    assert!(pruned
-        .remote()
-        .iter()
-        .all(|subscriber| subscriber.delivery == OnDelivery::EveryProcess));
+    assert!(
+        pruned
+            .remote()
+            .iter()
+            .all(|subscriber| subscriber.delivery == OnDelivery::EveryProcess)
+    );
     assert_eq!(received(&mut receivers, OnDelivery::Once), 1);
 }

@@ -1,7 +1,7 @@
 use super::secure::RecordWriter;
-use super::{CloseReason, PeerSession, QueuedAck, QueuedReply, CREDIT_FLUSH};
+use super::{CREDIT_FLUSH, CloseReason, PeerSession, QueuedAck, QueuedReply};
 use crate::fabric::budget::Budgeted;
-use crate::fabric::codec::{encode, Frame, WireFrame};
+use crate::fabric::codec::{Frame, WireFrame, encode};
 use crate::fabric::types::{ACK_BATCH_IDS, BATCH_BYTES, BATCH_FRAMES, CTRL_Q};
 use bytes::Bytes;
 use flume::{Receiver, TryRecvError};

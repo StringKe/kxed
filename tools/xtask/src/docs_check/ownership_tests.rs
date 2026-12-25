@@ -52,7 +52,10 @@ fn the_registry_resolves_owners_relative_to_manual() {
 fn a_registered_text_outside_its_owner_fails_except_inside_code_blocks() {
     let page = "# 任务\n\n上限是 63,001。\n\n```text\n63,001\n```\n\n| 键 | 值 |\n|---|---|\n| 帧 | 65024 |\n";
     assert_eq!(
-        owned(&[("docs/guide/01-start.md", page), ("CHANGELOG.md", "63,001\n")]),
+        owned(&[
+            ("docs/guide/01-start.md", page),
+            ("CHANGELOG.md", "63,001\n")
+        ]),
         [
             "docs/guide/01-start.md:3: `63,001` is owned by docs/maintainers/SPEC.md#71-封闭类型和声明; replace the detail with a link to docs/maintainers/SPEC.md#71-封闭类型和声明",
             "docs/guide/01-start.md:11: `65024` is owned by docs/maintainers/RESIDENT.md; replace the detail with a link to docs/maintainers/RESIDENT.md",

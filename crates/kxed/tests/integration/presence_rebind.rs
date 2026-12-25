@@ -7,10 +7,10 @@ use kxed::net::{Uid, Ws, WsFrame};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, ProcessCapabilities,
-    KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, KIND_PRESENCE_EVICT,
+    KIND_PRESENCE_PUT, MailboxHandler, ProcessCapabilities,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;

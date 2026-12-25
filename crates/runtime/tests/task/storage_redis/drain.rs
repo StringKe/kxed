@@ -1,6 +1,6 @@
 //! Redis 存储上重试等待与运行中任务在 drain 窗口内的结算与交还。
 
-use super::service_support::{settings, until, Host, Probe, ProbeState, EVENT_LIMIT};
+use super::service_support::{EVENT_LIMIT, Host, Probe, ProbeState, settings, until};
 use super::support::Fixture;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::{UNTESTED_DEADLINE as RETRY_AFTER, UNTESTED_LEASE};

@@ -65,11 +65,7 @@ fn char_width(character: char) -> usize {
     {
         return 0;
     }
-    if is_wide_east_asian(code) {
-        2
-    } else {
-        1
-    }
+    if is_wide_east_asian(code) { 2 } else { 1 }
 }
 
 fn is_wide_east_asian(code: u32) -> bool {

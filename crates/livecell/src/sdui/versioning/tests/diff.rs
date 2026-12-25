@@ -1,11 +1,11 @@
 //! 结构化字段 Diff（含脱敏防泄漏）与行级 Unified/Split Diff 算法及渲染测试。
 
 use super::super::{
-    compute_line_diff, split_diff_rows, DiffViewMode, DiffViewer, FieldDiff, FieldDiffKind,
-    FieldDiffRow, LineDiff, LineDiffKind, LineDiffOptions,
+    DiffViewMode, DiffViewer, FieldDiff, FieldDiffKind, FieldDiffRow, LineDiff, LineDiffKind,
+    LineDiffOptions, compute_line_diff, split_diff_rows,
 };
 use crate::sdui::{Locale, RenderCtx, RenderSsrExt, SchemaRender};
-use serde_json::{json, Map};
+use serde_json::{Map, json};
 use std::collections::BTreeMap;
 
 #[test]

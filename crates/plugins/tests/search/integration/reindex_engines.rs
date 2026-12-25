@@ -13,9 +13,9 @@ use kxed_plugins::search::{
     IndexWriter, MeilisearchEngine, OpenSearchEngine, Refresh, Scope, Search, SearchRequest,
     Searchable, TypesenseEngine,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicU64, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod item {

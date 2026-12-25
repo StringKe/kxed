@@ -5,7 +5,7 @@ use crate::fabric::handle::NoRouteConfirmations;
 use crate::fabric::types::{NodeId, Reject};
 use bytes::Bytes;
 use parking_lot::{Mutex, RwLock};
-use std::collections::{hash_map::RandomState, HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::RandomState};
 use std::hash::BuildHasher;
 use std::sync::atomic::{AtomicU64, Ordering};
 use sweep::OwnerSweep;

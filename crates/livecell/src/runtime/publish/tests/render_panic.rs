@@ -1,6 +1,6 @@
 //! 命令之外的整页渲染（info 之后、push 送达时重做）panic：只摘除那一个 page，同进程其它 page 照常服务。
 
-use super::{command, feed_runtime, morph_html, next_push, open, until, TOPIC};
+use super::{TOPIC, command, feed_runtime, morph_html, next_push, open, until};
 use crate::{
     ClientKind, ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits,
     LivecellRuntime, MountCtx, RenderCtx, RuntimeError, TopicMessage, Viewer,

@@ -1,9 +1,9 @@
 use crate::reliable_push::tables::ReliablePushTables;
 use crate::seaorm::sql::comments::{
-    self, column_comment, table_comment, CommentedColumn, CommentedIndex, TableComments,
+    self, CommentedColumn, CommentedIndex, TableComments, column_comment, table_comment,
 };
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect, lock_for_ddl_named};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 

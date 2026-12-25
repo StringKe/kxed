@@ -6,13 +6,13 @@ mod rounds;
 mod variables;
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
 use std::fs;
-use variables::{variables, Secrets};
+use variables::{Secrets, variables};
 
 pub(crate) use commands::documented as documented_commands;
-pub(crate) use rounds::{run_recorded, Target, IMAGE_BUILD};
+pub(crate) use rounds::{IMAGE_BUILD, Target, run_recorded};
 
 const USAGE: &str = "services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--bench pg|mysql|redis|valkey]";
 const NETFILTER_IMAGE: &str = "kxed-test-netfilter:local";

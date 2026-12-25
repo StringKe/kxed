@@ -21,9 +21,9 @@ pub use ota::{
     PatchAsset, PlatformAsset, RevocationList, RuntimeUpdateProjection, SignedRevocations, Slot,
     UpdateOutcome,
 };
-pub use page::{PageSessions, PAGE_COOKIE};
-pub use snapshot::{Session, SnapshotPlugin, AUTHORIZATION_GUARD_NOT_REGISTERED};
-pub use stream::{rejection, LAG_LIMIT};
+pub use page::{PAGE_COOKIE, PageSessions};
+pub use snapshot::{AUTHORIZATION_GUARD_NOT_REGISTERED, Session, SnapshotPlugin};
+pub use stream::{LAG_LIMIT, rejection};
 pub use subapp::{
     HostConfirmation, PackAcl, SubAppBridgeScript, SubAppCallOutcome, SubAppMetadata, SubAppRouter,
 };

@@ -1,8 +1,8 @@
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::{ConfigLoader, ConfigSection};
 use kxed::plugin::{Plugin, PluginBuild, PluginResult};
 use kxed::serde::Deserialize;
-use kxed::App;
 
 #[derive(Deserialize, ConfigSection)]
 #[config(namespace = "plugins.mail", owners = [MailPlugin], check = check_mail)]

@@ -1,12 +1,12 @@
 use super::{account_command, account_target, accounts, require_user};
 use crate::auth::RevokeScope;
-use crate::livecell::fly::{account_error_of, FlyAccountPlugin};
+use crate::livecell::fly::{FlyAccountPlugin, account_error_of};
 use kxed_core::command::{
-    assert_page_limits, empty_page, page_of, prompt_password, usage_error, Command, Output, Record,
-    Table,
+    Command, Output, Record, Table, assert_page_limits, empty_page, page_of, prompt_password,
+    usage_error,
 };
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
-use kxed_livecell::fly::account::{is_valid_account_name, AccountError, AccountRecord, NewAccount};
+use kxed_livecell::fly::account::{AccountError, AccountRecord, NewAccount, is_valid_account_name};
 
 #[derive(Command)]
 #[command(

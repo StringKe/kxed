@@ -1,6 +1,6 @@
 //! 场景 D：无 Fabric 集群双 `web` 进程 Livecell 故障切换恢复（验证 `livecell.recovery = auto` 自动启用并原地恢复表单态）。
 
-use crate::support::{http_request, spawn_service_process, sqlite_url, ADDR_FILE_ENV, EVENT_LIMIT};
+use crate::support::{ADDR_FILE_ENV, EVENT_LIMIT, http_request, spawn_service_process, sqlite_url};
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::sdui::{SchemaRender, TextInput};
 use kxed::plugins::livecell::{
@@ -9,7 +9,7 @@ use kxed::plugins::livecell::{
 };
 use kxed::prelude::*;
 use kxed::view::view;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 const CHILD_ENTRY: &str = "livecell_failover::child_livecell_web";

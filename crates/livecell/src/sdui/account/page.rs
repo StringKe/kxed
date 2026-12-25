@@ -3,10 +3,10 @@
 use crate::hooks::{HookPayload, PageHook};
 use crate::sdui::account::assets::page_assets;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
-    Schema, SchemaComponent, SchemaNode, SchemaSource,
+    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
+    SchemaSource, field_api::component_asset_builders,
 };
-use crate::sdui::{push_assets, view, Assets, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Assets, Lazy, RenderSink, RenderSsr, push_assets, view};
 
 pub struct SimplePage {
     wide: bool,

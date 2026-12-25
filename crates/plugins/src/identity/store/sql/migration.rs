@@ -1,12 +1,12 @@
 //! 统一身份底座跨方言建表执行器与 SeaORM 迁移条目导出。
 
 use super::comments::ensure_comments;
-use super::ddl::{create_statements, IdentitySchemaOptions};
+use super::ddl::{IdentitySchemaOptions, create_statements};
 use super::error::map_unavailable;
 use crate::identity::error::IdentityError;
 use crate::identity::store::IdentityTables;
 use crate::seaorm::sql::execute_statements;
-use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect, lock_for_ddl_named};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DbErr, SqliteTransactionMode, TransactionOptions,
     TransactionTrait,

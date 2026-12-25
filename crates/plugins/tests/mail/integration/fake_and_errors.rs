@@ -3,8 +3,8 @@ use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_plugins::mail::{
     AppCtxMail, MailAttachment, MailError, MailFake, MailMessage, MailPlugin,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 

@@ -3,9 +3,9 @@
 
 use super::dispatch::Route;
 use super::extract::{EventCx, FromConn as _, Msg, Topic};
+use crate::AppErr;
 use crate::ctx::AppCtxPush as _;
 use crate::topic::{path_of, route_of};
-use crate::AppErr;
 use axum::http::StatusCode;
 use futures_util::future::BoxFuture;
 use kxed_runtime::event::Event;

@@ -1,8 +1,8 @@
 //! 上传途中 SIGKILL page owner：非 owner 节点已向 owner 取得票据、还在收 body 时 owner 死掉，上传必须有界失败，共享目录里不留这次写下的文件。
 
-use super::assert::{metric_value, MountedPage};
+use super::assert::{MountedPage, metric_value};
 use crate::protocol::{self, http};
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;

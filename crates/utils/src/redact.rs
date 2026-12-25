@@ -57,7 +57,7 @@ pub fn mask_header_map(headers: &BTreeMap<String, String>) -> BTreeMap<String, S
 
 #[cfg(test)]
 mod header_tests {
-    use super::{is_sensitive_header, mask_header_value, DEFAULT_REDACTED_PLACEHOLDER};
+    use super::{DEFAULT_REDACTED_PLACEHOLDER, is_sensitive_header, mask_header_value};
     use std::borrow::Cow;
 
     #[test]

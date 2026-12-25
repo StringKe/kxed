@@ -1,5 +1,5 @@
-use super::{enqueue_relay, fan_out, RelayEnqueue};
-use crate::livecell::forward::{LcRelayBody, RelaySequencer, StreamStage, LC_INLINE_BYTES};
+use super::{RelayEnqueue, enqueue_relay, fan_out};
+use crate::livecell::forward::{LC_INLINE_BYTES, LcRelayBody, RelaySequencer, StreamStage};
 use crate::livecell::mesh::{LivecellMesh, MeshAskError, MeshAskFuture, OwnerId, PinnedTag};
 use crate::livecell::metrics::LivecellMetrics;
 use bytes::Bytes;
@@ -186,7 +186,7 @@ fn a_full_relay_queue_drops_frames_before_parsing_them() {
 #[tokio::test]
 async fn first_realtime_form_carries_the_same_compiled_assets_to_both_subscribers() {
     use crate::livecell::mesh::scripted::connect_message;
-    use kxed_livecell::sdui::{bundles::FORM_WIDGETS_SCRIPT, NumberInput, SchemaRender};
+    use kxed_livecell::sdui::{NumberInput, SchemaRender, bundles::FORM_WIDGETS_SCRIPT};
     use kxed_livecell::{
         AssetDescriptor, AssetDescriptorSource, ClusterRelay, ComponentEvent, ConnectOutcome,
         ConnectedPage, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,

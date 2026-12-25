@@ -13,7 +13,7 @@ mod totp;
 
 use crate::protocol::http;
 use crate::support::{self, evidence::Evidence};
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use spawn::Cluster;
 use std::process::Command;
 use std::time::Duration;

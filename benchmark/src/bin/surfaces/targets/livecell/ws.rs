@@ -27,7 +27,9 @@ impl Socket {
         let cookie = cookie
             .map(|cookie| format!("Cookie: {cookie}\r\n"))
             .unwrap_or_default();
-        let request = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n{cookie}\r\n");
+        let request = format!(
+            "GET {path} HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n{cookie}\r\n"
+        );
         stream
             .get_mut()
             .write_all(request.as_bytes())
@@ -128,7 +130,7 @@ impl Socket {
                     return Err(format!(
                         "server closed WebSocket: {}",
                         String::from_utf8_lossy(payload.get(2..).unwrap_or_default())
-                    ))
+                    ));
                 }
                 OP_PING => self.send(OP_PONG, &payload).await?,
                 OP_PONG => {}

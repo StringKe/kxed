@@ -1,4 +1,4 @@
-use super::{start_service, FacadeChild};
+use super::{FacadeChild, start_service};
 use kxed::prelude::*;
 use kxed::task::{ChildKey, MapCtx, MapTask};
 use std::sync::atomic::{AtomicU32, Ordering};

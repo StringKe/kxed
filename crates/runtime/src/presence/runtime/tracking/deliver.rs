@@ -1,7 +1,7 @@
 //! 成员变化的投递：调用方在跟踪锁内入队并唤醒投递任务，订阅请求与对端帧接纳不替别人做扇出。
 //! 积压超过上限时丢掉增量，涉及的 topic 改由宿主按当时的全量重同步。
 
-use super::{diff, Tracking};
+use super::{Tracking, diff};
 use crate::presence::runtime::PresenceRuntime;
 use crate::presence::tracking::MAX_PENDING_CHANGES;
 use std::sync::{Arc, Weak};

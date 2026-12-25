@@ -1,10 +1,10 @@
-use super::api::{backoff, escape_path, missing, Call};
+use super::CloudFrontClient;
+use super::api::{Call, backoff, escape_path, missing};
 use super::error::{CloudFrontError, CloudFrontErrorKind as Kind};
 use super::model::{
-    invalidation_xml, CloudFrontETag, ConnectionGroup, Invalidation, ManagedCertificateDetails,
-    Tenant, TenantSpec, TenantUpdate,
+    CloudFrontETag, ConnectionGroup, Invalidation, ManagedCertificateDetails, Tenant, TenantSpec,
+    TenantUpdate, invalidation_xml,
 };
-use super::CloudFrontClient;
 use reqwest::Method;
 use std::time::{Duration, Instant};
 

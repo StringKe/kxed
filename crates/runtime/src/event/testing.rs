@@ -1,10 +1,10 @@
+use crate::event::EventService;
 use crate::event::fanout::EventFanout;
 use crate::event::metrics::EventMetrics;
-use crate::event::EventService;
 use crate::event::{Bytes, Reject};
 use crate::fabric::FabricHandle;
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
+use kxed_core::plugin::AppState;
 use std::sync::{Arc, PoisonError, RwLock};
 
 /// 收到发布成功的 Event 名（`Event::NAME`）与 CBOR 编码的 payload，`kxed::testing::TestApp` 据此断言本进程发了什么。

@@ -4,7 +4,7 @@ use super::{DiscoveryCtx, PeerDiscovery, PeerSink};
 use crate::fabric::auth::{FabricKey, FabricKeyring, KEY_ID_LEN};
 use crate::fabric::types::NodeId;
 use async_trait::async_trait;
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
+use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};

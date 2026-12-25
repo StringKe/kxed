@@ -8,7 +8,7 @@
 mod tests;
 
 use crate::auth::{AuthConfig, AuthGuards, AuthPlugin, AuthSessionInfo, AuthSessions, RevokeScope};
-use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table, MAX_RUN_ROWS};
+use kxed_core::command::{Cell, Command, MAX_RUN_ROWS, Output, Record, Table, usage_error};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -235,7 +235,9 @@ fn guard_sessions(ctx: &AppCtx, guard: Option<&str>) -> Result<Arc<AuthSessions>
     if sessions.is_process_local() {
         return Err(AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
-            format!("authentication guard {name} keeps its records in process memory; a command process cannot see the serving process's records, use a shared AuthStore such as with_database(..)"),
+            format!(
+                "authentication guard {name} keeps its records in process memory; a command process cannot see the serving process's records, use a shared AuthStore such as with_database(..)"
+            ),
         ));
     }
     Ok(sessions.clone())

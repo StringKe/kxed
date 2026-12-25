@@ -1,8 +1,8 @@
 use super::audit::UpdatedBy;
-use super::{record, SqlTaskStore, TaskCheckpoint, TaskLease, TaskStoreError};
+use super::{SqlTaskStore, TaskCheckpoint, TaskLease, TaskStoreError, record};
 use crate::task::storage::MAX_STORED_TASK_BYTES;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 
 impl SqlTaskStore {
     pub(super) async fn checkpoint_record(

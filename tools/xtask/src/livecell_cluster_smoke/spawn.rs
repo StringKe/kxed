@@ -4,7 +4,7 @@ use crate::support::{
     process::{self, ChildGuard},
     smoke_ports::SmokePorts,
 };
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

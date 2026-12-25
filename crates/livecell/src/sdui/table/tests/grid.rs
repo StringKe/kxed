@@ -1,11 +1,11 @@
-use super::support::{update, Render};
+use super::support::{Render, update};
 use crate::sdui::table::column::ColumnFixed;
 use crate::sdui::table::query::{SortDirection, TableCapabilities, TableQuery, TableSort};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{NumberColumn, Table, TextColumn};
 use crate::sdui::{Button, ComponentEvent, ComponentOperation, SchemaComponentExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn sample_rows() -> Vec<Value> {

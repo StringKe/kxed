@@ -27,23 +27,31 @@ pub(super) async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
 async fn compare_and_swap_writes_only_when_the_value_matches() {
     let cache = cache_with(&[]);
     let ttl = Duration::from_secs(30);
-    assert!(cache
-        .compare_and_swap("lease", None, &b"a"[..], ttl)
-        .await
-        .unwrap());
-    assert!(!cache
-        .compare_and_swap("lease", None, &b"b"[..], ttl)
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .compare_and_swap("lease", None, &b"a"[..], ttl)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !cache
+            .compare_and_swap("lease", None, &b"b"[..], ttl)
+            .await
+            .unwrap()
+    );
     assert_eq!(&*cache.get("lease").await.unwrap().unwrap(), b"a");
-    assert!(!cache
-        .compare_and_swap("lease", Some(b"b"), &b"c"[..], ttl)
-        .await
-        .unwrap());
-    assert!(cache
-        .compare_and_swap("lease", Some(b"a"), &b"b"[..], ttl)
-        .await
-        .unwrap());
+    assert!(
+        !cache
+            .compare_and_swap("lease", Some(b"b"), &b"c"[..], ttl)
+            .await
+            .unwrap()
+    );
+    assert!(
+        cache
+            .compare_and_swap("lease", Some(b"a"), &b"b"[..], ttl)
+            .await
+            .unwrap()
+    );
     assert_eq!(&*cache.get("lease").await.unwrap().unwrap(), b"b");
 }
 
@@ -55,10 +63,12 @@ async fn compare_and_swap_treats_a_counter_as_absent() {
         .increment("count", 3, Duration::from_secs(30))
         .await
         .unwrap();
-    assert!(cache
-        .compare_and_swap("count", None, &b"v"[..], Duration::from_secs(30))
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .compare_and_swap("count", None, &b"v"[..], Duration::from_secs(30))
+            .await
+            .unwrap()
+    );
     assert_eq!(&*cache.get("count").await.unwrap().unwrap(), b"v");
 }
 
@@ -107,14 +117,18 @@ async fn idle_renewal_never_extends_past_a_per_key_ttl() {
 async fn insert_if_absent_admits_exactly_one_writer_until_the_lease_ends() {
     let cache = cache_with(&[]);
     let lease = Duration::from_millis(100);
-    assert!(cache
-        .insert_if_absent("lock", &b"a"[..], lease)
-        .await
-        .unwrap());
-    assert!(!cache
-        .insert_if_absent("lock", &b"b"[..], lease)
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .insert_if_absent("lock", &b"a"[..], lease)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !cache
+            .insert_if_absent("lock", &b"b"[..], lease)
+            .await
+            .unwrap()
+    );
     assert_eq!(cache.get("lock").await.unwrap().as_deref(), Some(&b"a"[..]));
     until("the lease to expire", async || {
         cache
@@ -147,21 +161,27 @@ async fn remove_if_equal_leaves_a_value_that_was_replaced() {
     let cache = cache_with(&[]);
     cache.insert("marker", &b"processing:1"[..]).await.unwrap();
     cache.insert("marker", &b"processing:2"[..]).await.unwrap();
-    assert!(!cache
-        .remove_if_equal("marker", "processing:1")
-        .await
-        .unwrap());
+    assert!(
+        !cache
+            .remove_if_equal("marker", "processing:1")
+            .await
+            .unwrap()
+    );
     let kept = cache.get("marker").await.unwrap();
     assert_eq!(kept.as_deref(), Some(&b"processing:2"[..]));
-    assert!(cache
-        .remove_if_equal("marker", "processing:2")
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .remove_if_equal("marker", "processing:2")
+            .await
+            .unwrap()
+    );
     assert!(cache.get("marker").await.unwrap().is_none());
-    assert!(!cache
-        .remove_if_equal("marker", "processing:2")
-        .await
-        .unwrap());
+    assert!(
+        !cache
+            .remove_if_equal("marker", "processing:2")
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]

@@ -1,11 +1,11 @@
 use crate::delivery::crypto::sha256_hex;
 use crate::delivery::{DeliveryHandle, SparkleAppcastOptions};
+use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 use bytes::Bytes;
 use kxed_core::AppErr;
 use std::sync::Arc;

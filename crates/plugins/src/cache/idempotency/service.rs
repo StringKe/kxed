@@ -2,8 +2,8 @@ use super::config::{IdempotencyConfig, MAX_CLIENT_KEY_BYTES};
 use super::key::IdempotencyKey;
 use super::outcome::{conflict_in_flight, record_outcome, resolve_existing, store_failure};
 use super::store::{
-    attach_operation_id_header, attach_replay_header, encode_in_flight, hash_custom_fingerprint,
-    request_fingerprint, storage_key, CompletedRecord, InFlightGuard,
+    CompletedRecord, InFlightGuard, attach_operation_id_header, attach_replay_header,
+    encode_in_flight, hash_custom_fingerprint, request_fingerprint, storage_key,
 };
 use crate::cache::Cache;
 use axum::body::Body;

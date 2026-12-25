@@ -1,10 +1,10 @@
-use super::super::service_support::{settings, settled, until, Host, Probe, STORAGE_SETTLE};
-use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
-use super::{untimed_host, FaultStore};
+use super::super::service_support::{Host, Probe, STORAGE_SETTLE, settings, settled, until};
+use super::super::support::{DatabaseFixture, retry_checkpoint, retrying};
+use super::{FaultStore, untimed_host};
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{TaskId, TaskOutcome, TaskSettings, TaskStatus};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 fn probe() -> Probe {

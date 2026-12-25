@@ -16,12 +16,12 @@ pub use handle::{
     FeatureScopeOverride, FeatureSnapshot, FeatureSummary, Features, MAX_FEATURE_NAME_BYTES,
     MAX_SCOPE_BYTES,
 };
-pub use layer::{require_feature, RequireFeature, RequireFeatureService};
+pub use layer::{RequireFeature, RequireFeatureService, require_feature};
 pub use meta::{
     FeatureMeta, FeatureScopeConfig, FeatureScopeLoader, ScopeOption, ScopeOptionsFuture,
 };
 pub use rollout::FeatureRollout;
 pub use store::{
-    FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture, SqlFeatureFlagStore, FEATURES_TABLE,
-    MAX_OVERRIDES,
+    FEATURES_TABLE, FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture, MAX_OVERRIDES,
+    SqlFeatureFlagStore,
 };

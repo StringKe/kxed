@@ -190,7 +190,9 @@ pub(super) async fn close_pool(
             return abort_on_shutdown(std::mem::take(&mut pending.0)).await;
         }
         Err(_) => {
-            tracing::warn!("redis quit did not finish within the shutdown budget; closing the connections without it");
+            tracing::warn!(
+                "redis quit did not finish within the shutdown budget; closing the connections without it"
+            );
             return abort_on_shutdown(std::mem::take(&mut pending.0)).await;
         }
     }

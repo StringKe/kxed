@@ -1,6 +1,6 @@
 //! 跨时区自然周/自然月 UTC 半开区间与 30 分钟/小时 UTC 桶按目标时区重聚合自然日原语。
 
-use super::calc::{parse_civil_date, start_of_day_utc, UtcRange};
+use super::calc::{UtcRange, parse_civil_date, start_of_day_utc};
 use super::{TimezoneError, ViewerTimezone};
 use jiff::civil::Date;
 use jiff::{Span, Timestamp};

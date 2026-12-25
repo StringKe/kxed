@@ -19,18 +19,22 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
     let record = relation.find(&alpha, first, id.0).await.unwrap().unwrap();
     assert_eq!(record.note_id, Some(first));
     assert_eq!(record.tenant_id, alpha.tenant().unwrap());
-    assert!(relation
-        .find(&alpha, second, id.0)
-        .await
-        .ok()
-        .flatten()
-        .is_none());
-    assert!(relation
-        .find(&beta, first, id.0)
-        .await
-        .ok()
-        .flatten()
-        .is_none());
+    assert!(
+        relation
+            .find(&alpha, second, id.0)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
+    assert!(
+        relation
+            .find(&beta, first, id.0)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
     relation
         .update(
             &alpha,
@@ -40,10 +44,12 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
         )
         .await
         .unwrap();
-    assert!(relation
-        .update(&alpha, second, id.0, &json!({"title":"Stolen"}))
-        .await
-        .is_err());
+    assert!(
+        relation
+            .update(&alpha, second, id.0, &json!({"title":"Stolen"}))
+            .await
+            .is_err()
+    );
     assert!(relation.delete(&alpha, second, id.0).await.is_err());
     let list = relation
         .list(&alpha, first, &TableQuery::new())
@@ -62,16 +68,20 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
             .total(),
         Some(0)
     );
-    assert!(relation
-        .list(&alpha, foreign, &TableQuery::new())
-        .await
-        .is_err());
+    assert!(
+        relation
+            .list(&alpha, foreign, &TableQuery::new())
+            .await
+            .is_err()
+    );
     let free = free_item(db, alpha.tenant().unwrap(), "Available").await;
     let foreign_item = free_item(db, beta.tenant().unwrap(), "Private").await;
-    assert!(relation
-        .associate(&alpha, first, foreign_item.id)
-        .await
-        .is_err());
+    assert!(
+        relation
+            .associate(&alpha, first, foreign_item.id)
+            .await
+            .is_err()
+    );
     assert!(relation.associate(&alpha, foreign, free.id).await.is_err());
     relation.associate(&alpha, first, free.id).await.unwrap();
     relation.associate(&alpha, first, free.id).await.unwrap();
@@ -97,12 +107,14 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
         None
     );
     relation.associate(&alpha, second, free.id).await.unwrap();
-    assert!(relation
-        .find(&alpha, first, free.id)
-        .await
-        .ok()
-        .flatten()
-        .is_none());
+    assert!(
+        relation
+            .find(&alpha, first, free.id)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
     assert_eq!(
         relation
             .find(&alpha, second, free.id)
@@ -113,15 +125,19 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
         "Available"
     );
     relation.delete(&alpha, first, id.0).await.unwrap();
-    assert!(item::Entity::find_by_id(id.0)
-        .one(db)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(store
-        .find(&alpha, first)
-        .await
-        .is_ok_and(|found| found.is_some()));
+    assert!(
+        item::Entity::find_by_id(id.0)
+            .one(db)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .find(&alpha, first)
+            .await
+            .is_ok_and(|found| found.is_some())
+    );
     let required = store
         .has_many::<required_item::Entity, _, _, _>(
             [(note::Column::Id, required_item::Column::NoteId)],
@@ -171,14 +187,18 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
             |record| json!({"title":record.title}),
         )
         .unwrap();
-    assert!(filtered
-        .create(&alpha, first, &json!({"title":"Forbidden"}))
-        .await
-        .is_err());
-    assert!(item::Entity::find()
-        .filter(item::Column::Title.eq("Forbidden"))
-        .one(db)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        filtered
+            .create(&alpha, first, &json!({"title":"Forbidden"}))
+            .await
+            .is_err()
+    );
+    assert!(
+        item::Entity::find()
+            .filter(item::Column::Title.eq("Forbidden"))
+            .one(db)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

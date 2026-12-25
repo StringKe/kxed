@@ -1,10 +1,10 @@
 mod triggers;
-pub use triggers::{drop_outbox_trigger, install_outbox_trigger, OutboxFault};
+pub use triggers::{OutboxFault, drop_outbox_trigger, install_outbox_trigger};
 
 use crate::sync::engine::FaultEngine;
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::sqlx::{
-    self, sqlite::SqliteConnectOptions, Connection, SqliteConnection,
+    self, Connection, SqliteConnection, sqlite::SqliteConnectOptions,
 };
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
@@ -12,7 +12,7 @@ use kxed_plugins::seaorm::sea_orm::{
 };
 use kxed_plugins::search::sync::{self, SyncRegistry, SyncRelay, SyncSettings};
 use kxed_plugins::search::{IndexSchema, Search, Searchable};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;

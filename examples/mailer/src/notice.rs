@@ -2,14 +2,14 @@
 //! 邮件通道与在线推送共用 outbox：SMTP 临时故障退避重试，永久拒收进 `notify dead` 死信，`Message-ID` 取 outbox 行号。
 
 use crate::access;
-use crate::mail::{rejected, send_mail, Mailer};
+use crate::mail::{Mailer, rejected, send_mail};
 use kxed::plugins::notify::{
     ChannelDelivery, Channels, Notification, NotifyChannel, NotifyStore, Recipient,
 };
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
-use kxed::plugins::seaorm::{async_trait, MigrationLock};
+use kxed::plugins::seaorm::{MigrationLock, async_trait};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 /// 通道名，`NotifyPlugin::with_channel` 登记与 `Channels::custom` 选用写同一个名字。
 pub(crate) const MAIL: &str = "mail";

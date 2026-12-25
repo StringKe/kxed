@@ -1,7 +1,7 @@
 //! 单条记录「修改记录」子表的条目格式化与变更摘要：复用 `AuditLogPresenter` 解析操作者、动作文案与字段变更。
 
 use crate::fly::ops::{AuditLogPresenter, AuditLogRecord};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(super) async fn resolve_actor_names(

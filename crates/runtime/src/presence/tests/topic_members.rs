@@ -253,7 +253,7 @@ async fn queries_beyond_the_in_flight_limit_are_busy_and_retryable() {
 
 #[test]
 fn a_query_takes_one_ask_permit_per_peer_up_to_the_process_budget() {
-    use crate::presence::members::{ask_window, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES as BUDGET};
+    use crate::presence::members::{MAX_CONCURRENT_TOPIC_MEMBER_QUERIES as BUDGET, ask_window};
     // (对端数, 剩余名额) -> 窗口；31 个对端是 32 个成员上限下的最大值。
     for (peers, available, window) in [
         (0, BUDGET, Some(0)),

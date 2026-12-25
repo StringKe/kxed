@@ -251,7 +251,7 @@ async fn reload_features_on_change(ctx: &kxed_core::AppCtx, event: FeatureFlagCh
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed_core::audit::{within_actor, Actor};
+    use kxed_core::audit::{Actor, within_actor};
 
     #[tokio::test]
     async fn bus_broadcasts_redacted_setting_and_flag_events_without_event_plugin() {

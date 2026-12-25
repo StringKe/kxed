@@ -1,6 +1,6 @@
 //! release 防呆预检：严禁 devUrl / server.url / cleartext: true / dev_origin / csp: null / sw.js 泄漏到原生壳发布产物。
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
@@ -123,26 +123,34 @@ mod tests {
 
     #[test]
     fn release_preflight_rejects_dev_leaks_null_csp_and_sw_js() {
-        assert!(validate_release_json(&json!({
-            "build": { "devUrl": "http://127.0.0.1:5173" },
-            "app": { "security": { "csp": "default-src 'self'" } }
-        }))
-        .is_err());
+        assert!(
+            validate_release_json(&json!({
+                "build": { "devUrl": "http://127.0.0.1:5173" },
+                "app": { "security": { "csp": "default-src 'self'" } }
+            }))
+            .is_err()
+        );
 
-        assert!(validate_release_json(&json!({
-            "server": { "url": "http://192.168.1.10:5173", "cleartext": true }
-        }))
-        .is_err());
+        assert!(
+            validate_release_json(&json!({
+                "server": { "url": "http://192.168.1.10:5173", "cleartext": true }
+            }))
+            .is_err()
+        );
 
-        assert!(validate_release_json(&json!({
-            "dev_origin": "http://localhost:5173"
-        }))
-        .is_err());
+        assert!(
+            validate_release_json(&json!({
+                "dev_origin": "http://localhost:5173"
+            }))
+            .is_err()
+        );
 
-        assert!(validate_release_json(&json!({
-            "app": { "security": { "csp": null } }
-        }))
-        .is_err());
+        assert!(
+            validate_release_json(&json!({
+                "app": { "security": { "csp": null } }
+            }))
+            .is_err()
+        );
 
         assert!(validate_release_json(&json!({
             "app": { "security": { "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost" } },

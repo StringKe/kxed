@@ -2,10 +2,10 @@ use crate::protocol::http::{self, Response};
 use crate::support::{
     jwt::Signer,
     ports::Ports,
-    process::{ensure_running, ChildGuard},
+    process::{ChildGuard, ensure_running},
 };
 use crate::task_cluster_smoke::spawn::random_session_key;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::fs::File;
 use std::path::{Path, PathBuf};

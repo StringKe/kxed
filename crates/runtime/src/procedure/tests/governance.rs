@@ -1,10 +1,10 @@
 use super::{as_user, state};
 use crate::procedure::{
-    mutation, query, AppCtxProcedures, CallRequest, Capabilities, Origin, Procedure,
-    ProcedureGovernance, ProcedureLayers, ProcedureRisk, Session, WireOutput,
+    AppCtxProcedures, CallRequest, Capabilities, Origin, Procedure, ProcedureGovernance,
+    ProcedureLayers, ProcedureRisk, Session, WireOutput, mutation, query,
 };
 use kxed_core::{AppCtx, AppErr};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[query(name = "gov.inspect", public, group = "billing", risk = "low")]
 async fn inspect_billing(ctx: &AppCtx) -> Result<Value, AppErr> {

@@ -1,6 +1,6 @@
 //! 不经 `#[kxed::main]` 的 binary 带本 App 的命令词启动：命令没有被分发，服务也没有启动，进程以 64 结束并在 stderr 指向 `#[kxed::main]`。
 
-use crate::support::{run_bin, Workdir};
+use crate::support::{Workdir, run_bin};
 
 const EXE: &str = env!("CARGO_BIN_EXE_without_main");
 

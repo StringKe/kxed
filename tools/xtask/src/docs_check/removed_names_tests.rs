@@ -1,5 +1,5 @@
 use super::removed_names::{chained, check, is_production_rust, is_scanned, legacy_prose};
-use super::renames::{renames, INTERNAL, REMOVED};
+use super::renames::{INTERNAL, REMOVED, renames};
 use super::rust_text::comments_and_strings;
 
 fn found(path: &str, source: &str) -> Vec<String> {

@@ -2,7 +2,7 @@ use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ExposeSecret};
 use kxed_plugins::mail::{
-    MailConfig, MailPlugin, MailTlsMode, DEFAULT_MAX_ATTACHMENT_BYTES, DEFAULT_MAX_RECIPIENTS,
+    DEFAULT_MAX_ATTACHMENT_BYTES, DEFAULT_MAX_RECIPIENTS, MailConfig, MailPlugin, MailTlsMode,
 };
 use serde_json::json;
 use std::time::Duration;

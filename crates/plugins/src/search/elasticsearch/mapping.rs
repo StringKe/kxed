@@ -1,9 +1,9 @@
-use super::{error_type, Cluster, Flavor};
+use super::{Cluster, Flavor, error_type};
 use crate::search::http::Reply;
 use crate::search::{IndexSchema, SearchError};
 use kxed_core::server_version::Server;
 use reqwest::{Method, StatusCode};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// Lucene 单个 term 上限 32766 字节，8191 个字符在 UTF-8 下不会超过它。
 const KEYWORD_IGNORE_ABOVE: u32 = 8_191;

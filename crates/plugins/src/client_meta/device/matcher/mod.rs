@@ -4,7 +4,7 @@ mod hints;
 
 use crate::client_meta::device::client_hints::ClientHints;
 use crate::client_meta::device::model::{DeviceInfo, DeviceKind};
-use crate::client_meta::device::rules::{expand_template, CompiledRuleSet};
+use crate::client_meta::device::rules::{CompiledRuleSet, expand_template};
 use kxed_utils::text::truncate_bytes;
 
 /// 按最大字节上限安全截断 UA 后，结合预编译规则集与 Client Hints 产出完整设备画像。

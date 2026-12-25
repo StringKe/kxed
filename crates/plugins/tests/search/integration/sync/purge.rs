@@ -5,10 +5,10 @@ use super::metrics::sample;
 use crate::sync::support::Item;
 use kxed_core::command::{CommandProcess, ParsedArgs, USAGE_CODE};
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::seaorm::SeaOrmPlugin;
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::search::sync::{
-    migrate as migrate_search_sync, SyncRegistry, SyncRelay, DEAD_LETTER_TABLE,
+    DEAD_LETTER_TABLE, SyncRegistry, SyncRelay, migrate as migrate_search_sync,
 };
 use kxed_plugins::search::{Search, SearchPlugin, Searchable};
 use metrics_exporter_prometheus::PrometheusBuilder;

@@ -181,7 +181,7 @@ impl TaskOptions {
                 return Err(TaskOptionsError::ResultLimitExceedsSpec {
                     declared,
                     limit: T::MAX_ENCODED_RESULT_BYTES,
-                })
+                });
             }
             Some(declared) => declared,
         };

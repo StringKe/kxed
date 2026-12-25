@@ -93,7 +93,7 @@ pub(crate) fn host_bound(checks: &mut [Check], mismatch: Option<&str>) {
 mod tests {
     use super::super::report::budget_checks;
     use super::super::unknown_items;
-    use super::super::verdict::{judge, Ratio, CEILINGS};
+    use super::super::verdict::{CEILINGS, Ratio, judge};
     use super::*;
 
     const HOST: &str = r#"SURFACES_CONFIG ns=[1] repetitions=3 warmup_ms=300 window_ms=2000 launcher=local launcher_settings=null
@@ -130,7 +130,10 @@ SURFACES_HOST {"arch":"aarch64","cpus":18,"launcher":"local","os":"macos","produ
             verdicts(&checks)
         );
         let row = check(Some(&profile), CALIBRATED);
-        assert_eq!(row.line(), "INFO machine profile SURFACES_HOST: Mac17,6/aarch64/18 vCPU/macos (calibrated on Mac17,6/aarch64/18 vCPU/macos)");
+        assert_eq!(
+            row.line(),
+            "INFO machine profile SURFACES_HOST: Mac17,6/aarch64/18 vCPU/macos (calibrated on Mac17,6/aarch64/18 vCPU/macos)"
+        );
     }
 
     #[test]

@@ -3,9 +3,9 @@
 //! 含服务端局部 morph 目标、自定义锚点 class 或内部控件预写 `aria-describedby` 的 Tooltip 保留内联隐藏面板路径。
 
 use super::tooltip_inline::{attach_inline_tooltip, describe};
-use super::{overlay_style, state_key, OverlayPlacement};
+use super::{OverlayPlacement, overlay_style, state_key};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, HtmlBuffer, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, HtmlBuffer, Lazy, RenderSink, RenderSsr, push_style};
 use std::time::Duration;
 
 pub struct Tooltip {

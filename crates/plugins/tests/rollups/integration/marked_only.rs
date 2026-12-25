@@ -1,17 +1,17 @@
 //! 只靠打标的来源：来源表没有游标列时，引擎不扫表，只重算同事务登记的切片；写入护栏对未打标的 UPDATE 与硬删除报 `MissingRollupMark`。
 
 use crate::support::{
-    insert_event, open_sqlite_db, read_cells, EventRollupSlice, EventRollupSpec, ManualClock,
+    EventRollupSlice, EventRollupSpec, ManualClock, insert_event, open_sqlite_db, read_cells,
 };
 use kxed_plugins::rollups::{
-    add_duration, sub_duration, within_marked_tx, RollupEngine, RollupError, RollupStore, Rollups,
-    RollupsConfig, RollupsGuardMode, SnapshotBackend, UnmarkedSourceWriteError, UtcDay,
-    DEFAULT_TABLE_PREFIX,
+    DEFAULT_TABLE_PREFIX, RollupEngine, RollupError, RollupStore, Rollups, RollupsConfig,
+    RollupsGuardMode, SnapshotBackend, UnmarkedSourceWriteError, UtcDay, add_duration,
+    sub_duration, within_marked_tx,
 };
 use kxed_plugins::seaorm::sea_orm::prelude::DateTimeUtc;
 use kxed_plugins::seaorm::sea_orm::{DatabaseConnection, TransactionTrait};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 fn marked_only_rollups(db: Arc<DatabaseConnection>, clock: ManualClock, day: UtcDay) -> Rollups {
@@ -100,8 +100,8 @@ async fn a_marked_only_source_recomputes_only_the_slices_marked_in_the_write_tra
 }
 
 #[tokio::test]
-async fn a_mark_created_before_the_cutoff_and_committed_after_the_snapshot_is_seen_by_the_next_tick(
-) {
+async fn a_mark_created_before_the_cutoff_and_committed_after_the_snapshot_is_seen_by_the_next_tick()
+ {
     let db = open_sqlite_db().await;
     let day = UtcDay::from_ymd(2026, 11, 29).unwrap();
     let base = add_duration(day.start_datetime(), Duration::from_secs(3_600));

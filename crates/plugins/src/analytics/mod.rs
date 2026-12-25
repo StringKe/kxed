@@ -16,11 +16,11 @@ pub use engine::AnalyticsEngine;
 #[cfg(feature = "analytics-lake")]
 #[cfg_attr(docsrs, doc(cfg(feature = "analytics-lake")))]
 pub use lake::{
-    LakeConfig, LakeEngine, LakeTable, TextMatch, TextMatchSetting, DEFAULT_LAKE_QUERY_TIMEOUT,
-    MAX_LAKE_QUERY_TIMEOUT,
+    DEFAULT_LAKE_QUERY_TIMEOUT, LakeConfig, LakeEngine, LakeTable, MAX_LAKE_QUERY_TIMEOUT,
+    TextMatch, TextMatchSetting,
 };
 pub use query::{
-    AnalyticsOrder, AnalyticsQuery, Comparison, Dimension, Having, Interval, Metric,
-    DEFAULT_ANALYTICS_ROWS, MAX_ANALYTICS_ROWS,
+    AnalyticsOrder, AnalyticsQuery, Comparison, DEFAULT_ANALYTICS_ROWS, Dimension, Having,
+    Interval, MAX_ANALYTICS_ROWS, Metric,
 };
 pub use rows::{AnalyticsRows, ColumnMeta, ColumnRole, RawQuery};

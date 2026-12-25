@@ -10,16 +10,16 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use check::{conduct, ShowChecked, TreeCheckState};
-pub use loader::{tree_loader, TreeError, TreeLoader};
+pub use check::{ShowChecked, TreeCheckState, conduct};
+pub use loader::{TreeError, TreeLoader, tree_loader};
 pub use node::TreeNode;
 pub use render::Tree;
 pub use state::{DropPosition, TreeEvent, TreeMove, TreeState};
 
 pub(crate) use check::{conduct_index, strategy_values, toggle_check};
 pub(crate) use index::TreeIndex;
-pub(crate) use render::{render_tree, search_input, TreeMarkup};
-pub(crate) use state::{value_ids, TreeView, ValueBinding, ValueMode};
+pub(crate) use render::{TreeMarkup, render_tree, search_input};
+pub(crate) use state::{TreeView, ValueBinding, ValueMode, value_ids};
 
 use crate::sdui::{ElementKind, Style};
 

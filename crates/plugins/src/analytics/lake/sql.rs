@@ -1,5 +1,5 @@
-use super::literal::{ident, is_plain_ident, match_terms, string, value};
 use super::TextMatch;
+use super::literal::{ident, is_plain_ident, match_terms, string, value};
 use crate::search::{Filter, IndexSchema, SearchError, SearchRequest, SortOrder};
 use std::ops::Bound;
 

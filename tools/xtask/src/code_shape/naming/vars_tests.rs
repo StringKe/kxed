@@ -13,9 +13,15 @@ fn variables_lead_with_test_or_bench_before_the_domain() {
     assert_eq!(
         env_failures("deploy/x.sh", &[line.as_str()]),
         [
-            format!("deploy/x.sh:1: `{REORDERED}` puts the domain before TEST; write `KXED_TEST_SEAORM_DATABASE_URL`"),
-            format!("deploy/x.sh:1: `{BENCH_FIRST}` puts the domain before BENCH; write `KXED_BENCH_TASK_NODES`"),
-            format!("deploy/x.sh:1: `{MILLIS}` ends with _MILLIS; integer durations end with _MS or _SECS"),
+            format!(
+                "deploy/x.sh:1: `{REORDERED}` puts the domain before TEST; write `KXED_TEST_SEAORM_DATABASE_URL`"
+            ),
+            format!(
+                "deploy/x.sh:1: `{BENCH_FIRST}` puts the domain before BENCH; write `KXED_BENCH_TASK_NODES`"
+            ),
+            format!(
+                "deploy/x.sh:1: `{MILLIS}` ends with _MILLIS; integer durations end with _MS or _SECS"
+            ),
         ]
     );
     let registry = "tools/xtask/src/docs_check/renames/variables.rs";
@@ -34,14 +40,22 @@ fn integer_durations_use_secs_or_ms_and_benchmark_variables_lead_with_bench() {
     assert_eq!(
         env_failures("benchmark/aws/env.sh", &[line.as_str()]),
         [
-            format!("benchmark/aws/env.sh:1: `{SECONDS}` ends with _SECONDS; integer durations end with _MS or _SECS"),
-            format!("benchmark/aws/env.sh:1: `{SURFACES}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`"),
-            format!("benchmark/aws/env.sh:1: `{AWS}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`"),
+            format!(
+                "benchmark/aws/env.sh:1: `{SECONDS}` ends with _SECONDS; integer durations end with _MS or _SECS"
+            ),
+            format!(
+                "benchmark/aws/env.sh:1: `{SURFACES}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`"
+            ),
+            format!(
+                "benchmark/aws/env.sh:1: `{AWS}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`"
+            ),
         ]
     );
     assert_eq!(
         env_failures("deploy/x.sh", &[line.as_str()]),
-        [format!("deploy/x.sh:1: `{SECONDS}` ends with _SECONDS; integer durations end with _MS or _SECS")]
+        [format!(
+            "deploy/x.sh:1: `{SECONDS}` ends with _SECONDS; integer durations end with _MS or _SECS"
+        )]
     );
 }
 
@@ -79,7 +93,9 @@ fn shell_scripts_and_browser_suites_read_only_test_tool_or_host_variables() {
     ];
     assert_eq!(
         env_failures("tests/deploy/dry-run.sh", &script),
-        ["tests/deploy/dry-run.sh:4: `KXED_SCHEMA_CONTEXT` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
+        [
+            "tests/deploy/dry-run.sh:4: `KXED_SCHEMA_CONTEXT` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"
+        ]
     );
     assert!(env_failures("deploy/compose/smoke.sh", &script).is_empty());
     let suite = [
@@ -89,7 +105,9 @@ fn shell_scripts_and_browser_suites_read_only_test_tool_or_host_variables() {
     ];
     assert_eq!(
         env_failures("crates/livecell/e2e/support.mjs", &suite),
-        ["crates/livecell/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
+        [
+            "crates/livecell/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"
+        ]
     );
 }
 

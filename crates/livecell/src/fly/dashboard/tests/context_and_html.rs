@@ -1,6 +1,6 @@
 use super::*;
 use crate::fly::dashboard::{
-    DashboardFilters, DashboardLoadCtx, TableWidget, TableWidgetColumn, ACTION_REFRESH,
+    ACTION_REFRESH, DashboardFilters, DashboardLoadCtx, TableWidget, TableWidgetColumn,
 };
 use serde_json::json;
 
@@ -157,8 +157,8 @@ async fn dashboard_load_ctx_runs_once_per_round_and_renders_safe_html_cells() {
 #[tokio::test]
 async fn dashboard_default_refresh_label_and_closure_widget_builders() {
     use super::{open, opened, runtime_with};
-    use crate::fly::dashboard::{DashboardContract, DashboardWidgets, WidgetData, ACTION_REFRESH};
     use crate::fly::ResourceError;
+    use crate::fly::dashboard::{ACTION_REFRESH, DashboardContract, DashboardWidgets, WidgetData};
     use crate::sdui::{Language, Locale, PageLanguage, Stat, StatWidget, Viewer};
 
     struct QuickBoard;

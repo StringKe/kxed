@@ -1,5 +1,5 @@
 use super::relay::ClusterRelay;
-use super::{routes::RouteRegistry, upload, LivecellRuntime, MountError, RuntimeInner};
+use super::{LivecellRuntime, MountError, RuntimeInner, routes::RouteRegistry, upload};
 use crate::address::{AddressError, LocalAddressing, PageAddressing};
 use crate::{ComponentBox, LiveComponent, NotificationRenderer};
 use std::collections::HashMap;

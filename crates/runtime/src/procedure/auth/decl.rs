@@ -1,4 +1,4 @@
-use crate::procedure::{procedures, ProcedureDescriptor};
+use crate::procedure::{ProcedureDescriptor, procedures};
 use kxed_core::auth::{ActionSet, AuthzError, RouteAuthDecl};
 use std::collections::BTreeMap;
 

@@ -8,9 +8,9 @@ mod remote;
 mod tests;
 
 use super::builtin::{Builtin, BuiltinFuture, BuiltinOutcome};
-use crate::app::App;
 use crate::AppErr;
-use kxed_core::command::{usage_error, ArgKind, ArgSpec, CommandTier, ParsedArgs};
+use crate::app::App;
+use kxed_core::command::{ArgKind, ArgSpec, CommandTier, ParsedArgs, usage_error};
 
 const REMOTE: &str = "remote";
 const CLUSTER: &str = "cluster";

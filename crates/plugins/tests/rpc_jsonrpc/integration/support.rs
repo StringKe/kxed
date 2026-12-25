@@ -1,8 +1,8 @@
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
-use axum::Router;
 use futures_util::future::BoxFuture;
 use http_body_util::BodyExt;
 use kxed_core::auth::{
@@ -16,8 +16,8 @@ use kxed_plugins::rpc::jsonrpc::JsonRpcPlugin;
 use kxed_runtime::procedure::{LayerKey, ProcedureDescriptor, ProcedureLayer, ProcedureLayers};
 use serde_json::Value;
 use std::any::Any;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use tower::ServiceExt;
 

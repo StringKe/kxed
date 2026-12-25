@@ -177,10 +177,12 @@ mod custom_prefix_tests {
             .with_table_prefix("wallet")
             .unwrap();
         assert_eq!(store.tables(), &tables);
-        assert!(SqlLedgerStore::new(db.clone())
-            .unwrap()
-            .with_table_prefix("1bad")
-            .is_err());
+        assert!(
+            SqlLedgerStore::new(db.clone())
+                .unwrap()
+                .with_table_prefix("1bad")
+                .is_err()
+        );
         store.ensure_schema().await.unwrap();
         store.ensure_schema().await.unwrap();
 

@@ -1,6 +1,6 @@
 use super::super::{
-    StoredTask, StoredTaskType, TaskAdmission, TaskLease, TaskSnapshot, TaskStoreError,
-    MAX_STORED_TASK_BYTES,
+    MAX_STORED_TASK_BYTES, StoredTask, StoredTaskType, TaskAdmission, TaskLease, TaskSnapshot,
+    TaskStoreError,
 };
 use super::audit::{self, ActorPair};
 use crate::task::storage::{Exclusive, ExclusivePolicy};

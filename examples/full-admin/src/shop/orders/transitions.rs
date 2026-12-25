@@ -1,9 +1,9 @@
 //! 订单状态流转：发货、确认完成与取消，条件写在 UPDATE 里防并发重复流转。
 
-use super::{record, CARRIERS};
+use super::{CARRIERS, record};
 use crate::shop::entity::{order, order_line};
 use crate::shop::stock::Movement;
-use crate::shop::{now, Shop};
+use crate::shop::{Shop, now};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, TransactionTrait,

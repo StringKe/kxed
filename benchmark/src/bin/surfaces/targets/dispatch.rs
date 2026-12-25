@@ -1,7 +1,7 @@
-use super::support::{config, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config, text};
 use crate::load::{CallFuture, Client, Outcome, Target};
 use kxed::axum::http::StatusCode;
-use kxed::prelude::{dispatch, Deserialize, Serialize};
+use kxed::prelude::{Deserialize, Serialize, dispatch};
 use kxed::{App, AppCtx, AppErr};
 
 #[derive(Serialize, Deserialize)]
@@ -58,7 +58,7 @@ impl Client for Call {
                 {
                     Ok(reply) => reply,
                     Err(error) if error.status() == StatusCode::SERVICE_UNAVAILABLE => {
-                        return Ok(Outcome::Rejected)
+                        return Ok(Outcome::Rejected);
                     }
                     Err(error) => return Err(format!("dispatch {sequence}: {error}")),
                 }

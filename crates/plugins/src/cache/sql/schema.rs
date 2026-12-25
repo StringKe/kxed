@@ -1,14 +1,15 @@
 use super::comments::{
-    ensure_comments, CacheCommentsMigration, ENTRIES_EXPIRY_INDEX_COMMENT, ENTRIES_TABLE_COMMENT,
+    CacheCommentsMigration, ENTRIES_EXPIRY_INDEX_COMMENT, ENTRIES_TABLE_COMMENT,
     LOCKS_EXPIRY_INDEX_COMMENT, LOCKS_TABLE_COMMENT, META_TABLE_COMMENT,
     SORTED_EXPIRY_INDEX_COMMENT, SORTED_RANK_INDEX_COMMENT, SORTED_SETS_TABLE_COMMENT,
+    ensure_comments,
 };
-use super::sorted_indexes::{ensure_sorted_sets_indexes, CacheSortedSetsIndexesMigration};
+use super::sorted_indexes::{CacheSortedSetsIndexesMigration, ensure_sorted_sets_indexes};
 use super::unavailable;
 use crate::cache::{CacheError, CacheTables};
 use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect, lock_for_ddl_named};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
@@ -28,7 +29,9 @@ pub(super) async fn migrate(
         r#""key""#
     };
     let probes = [
-        format!("SELECT {key}, kind, value, counter, expires_at, deadline_at, generation FROM {entries} WHERE 1 = 0"),
+        format!(
+            "SELECT {key}, kind, value, counter, expires_at, deadline_at, generation FROM {entries} WHERE 1 = 0"
+        ),
         format!("SELECT {key}, owner, expires_at FROM {locks} WHERE 1 = 0"),
         format!("SELECT namespace, generation FROM {meta} WHERE 1 = 0"),
         format!("SELECT set_key, member, score, expires_at FROM {sorted} WHERE 1 = 0"),

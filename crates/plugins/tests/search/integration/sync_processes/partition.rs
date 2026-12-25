@@ -2,7 +2,7 @@
 
 use super::proxy::Link;
 use super::{
-    assert_index_matches, drained, setup, teardown, wall_seconds, Churn, Endpoints, Relays, LEASE,
+    Churn, Endpoints, LEASE, Relays, assert_index_matches, drained, setup, teardown, wall_seconds,
 };
 use crate::support::until;
 

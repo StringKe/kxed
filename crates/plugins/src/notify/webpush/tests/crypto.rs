@@ -1,18 +1,18 @@
 use crate::notify::webpush::crypto::{derive_content_keys, encrypt_with_materials};
 use crate::notify::webpush::{
-    encrypt_web_push_payload, sign_vapid_jwt, WebPushConfig, WebPushError, WebPushMessage,
-    WebPushSubscription, MAX_WEBPUSH_PAYLOAD_BYTES,
+    MAX_WEBPUSH_PAYLOAD_BYTES, WebPushConfig, WebPushError, WebPushMessage, WebPushSubscription,
+    encrypt_web_push_payload, sign_vapid_jwt,
 };
 use crate::p256_key::derive_public_key;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use kxed_core::{CallFailure, FailureClass};
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
-use ring::agreement::{agree_ephemeral, EphemeralPrivateKey, UnparsedPublicKey, ECDH_P256};
+use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+use ring::agreement::{ECDH_P256, EphemeralPrivateKey, UnparsedPublicKey, agree_ephemeral};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{
-    EcdsaKeyPair, KeyPair, UnparsedPublicKey as VerifyPublicKey, ECDSA_P256_SHA256_FIXED,
-    ECDSA_P256_SHA256_FIXED_SIGNING,
+    ECDSA_P256_SHA256_FIXED, ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair,
+    UnparsedPublicKey as VerifyPublicKey,
 };
 use serde_json::Value;
 use std::time::Duration;
@@ -150,7 +150,7 @@ fn rfc_8291_appendix_a_test_vector_matches_byte_for_byte() {
 
     assert_eq!(derive_public_key(&ua_private).unwrap(), ua_public);
     assert_eq!(derive_public_key(&as_private).unwrap(), as_public);
-    use aws_lc_rs::agreement::{self, PrivateKey, ECDH_P256};
+    use aws_lc_rs::agreement::{self, ECDH_P256, PrivateKey};
     let private = PrivateKey::from_private_key(&ECDH_P256, &as_private).unwrap();
     let peer = agreement::UnparsedPublicKey::new(&ECDH_P256, &ua_public);
     let secret = agreement::agree(&private, peer, (), |bytes| Ok(bytes.to_vec())).unwrap();

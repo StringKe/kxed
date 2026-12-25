@@ -1,7 +1,7 @@
 //! 业务库整体中断：relay 子进程与父进程共用一个专用数据库容器，依次 `docker stop` 后 `docker start`、`docker pause` 后 `docker unpause`。容器取轮次库容器的镜像，固定发布到本机一个端口，重启后地址不变；轮次共享的库容器不受影响。
 
 use super::{
-    assert_index_matches, drained, setup, teardown, wall_seconds, Churn, Endpoints, Relays, LEASE,
+    Churn, Endpoints, LEASE, Relays, assert_index_matches, drained, setup, teardown, wall_seconds,
 };
 use crate::support::{until, until_async};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Database};

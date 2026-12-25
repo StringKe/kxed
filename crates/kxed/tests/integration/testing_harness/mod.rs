@@ -10,7 +10,7 @@ mod sso;
 use kxed::app::AppCtxAccess as _;
 use kxed::plugin::{Plugin, PluginBuild, PluginResult};
 use kxed::testing::PluginHarness;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// 断言 panic 时取出它的消息，用来核对失败消息里带了什么。
 pub(crate) fn panic_message(assertion: impl FnOnce()) -> String {

@@ -2,7 +2,7 @@ use crate::resident::error::ResidentCallError;
 use crate::resident::metrics::{HandleOutcome, HandleSource, OwnerLog, ResidentMetrics};
 use crate::resident::wire::WireError;
 use crate::resident::{Resident, ResidentCtx};
-use kxed_core::{catch_handler_panic, CaughtPanic};
+use kxed_core::{CaughtPanic, catch_handler_panic};
 use std::time::Duration;
 use tokio::time::timeout_at;
 

@@ -1,6 +1,6 @@
-use super::connections::{connect_single, ConnectionTasks, PROBE};
-use crate::redis::config::{fred_error, redis_error};
+use super::connections::{ConnectionTasks, PROBE, connect_single};
 use crate::redis::RedisConfig;
+use crate::redis::config::{fred_error, redis_error};
 use fred::clients::Client;
 use fred::error::Error;
 use fred::prelude::{ClientLike, Config};
@@ -8,8 +8,8 @@ use fred::types::config::Server;
 use fred::types::{ClusterHash, ConnectHandle, CustomCommand, InfoKind};
 use kxed_core::plugin::{HealthGate, HealthVerdict, PluginHealth, PluginResult, PluginStopToken};
 use std::time::Duration;
-use tokio::sync::broadcast::error::TryRecvError;
 use tokio::sync::broadcast::Receiver;
+use tokio::sync::broadcast::error::TryRecvError;
 use tokio::time::{sleep, timeout};
 
 /// 探测独占的连接。业务命令排满 pool 的队列时，共用 pool 的探测会先超时，把繁忙误报为不可用。

@@ -1,7 +1,7 @@
 //! UTC 日期、微秒时间戳、刻度对齐与可注入时钟；时间分桶与日边界计算直接复用 `kxed_utils::time`。
 
 use crate::rollups::RollupError;
-use kxed_utils::time::{floor_bucket_secs, start_of_utc_day_secs, SECONDS_PER_DAY};
+use kxed_utils::time::{SECONDS_PER_DAY, floor_bucket_secs, start_of_utc_day_secs};
 use sea_orm::prelude::DateTimeUtc;
 use serde::{Deserialize, Serialize};
 use std::fmt;

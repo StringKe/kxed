@@ -1,4 +1,4 @@
-use super::spans::{failures_in, name_failures, FACADE_SPANS};
+use super::spans::{FACADE_SPANS, failures_in, name_failures};
 
 #[test]
 fn span_names_are_dotted_domain_actions() {
@@ -64,8 +64,12 @@ fn a_name_without_an_arm_and_an_arm_without_a_caller_both_fail() {
     assert_eq!(
         failures_in(&sources),
         [
-            format!("plugins/search/src/sync.rs:1: `trace::instrument` names `search.sync` but {FACADE_SPANS} has no `\"search.sync\" => tracing::info_span!(\"search.sync\")` arm, so no span is created"),
-            format!("{FACADE_SPANS}:4: arm `task.run` has no `trace::instrument(.., \"task.run\")` caller; remove the arm"),
+            format!(
+                "plugins/search/src/sync.rs:1: `trace::instrument` names `search.sync` but {FACADE_SPANS} has no `\"search.sync\" => tracing::info_span!(\"search.sync\")` arm, so no span is created"
+            ),
+            format!(
+                "{FACADE_SPANS}:4: arm `task.run` has no `trace::instrument(.., \"task.run\")` caller; remove the arm"
+            ),
         ]
     );
 }
@@ -79,6 +83,8 @@ fn an_arm_whose_span_literal_differs_from_its_key_fails() {
     ];
     assert_eq!(
         failures_in(&sources),
-        [format!("{FACADE_SPANS}:1: arm `event.handle` creates span `event.handel`; the arm and its span literal are the same name")]
+        [format!(
+            "{FACADE_SPANS}:1: arm `event.handle` creates span `event.handel`; the arm and its span literal are the same name"
+        )]
     );
 }

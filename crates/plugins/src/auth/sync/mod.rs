@@ -20,8 +20,8 @@ pub use materialize::{
 #[cfg(feature = "mesh")]
 pub use pat::map_mesh_pat_error;
 pub use pat::{
-    parse_bearer_header, AuthSessionsPatVerifier, HubPatVerifier, SubjectActiveCheck,
-    VerifyPatRequest, VerifyPatResponse, MESH_METHOD_VERIFY_PAT,
+    AuthSessionsPatVerifier, HubPatVerifier, MESH_METHOD_VERIFY_PAT, SubjectActiveCheck,
+    VerifyPatRequest, VerifyPatResponse, parse_bearer_header,
 };
 pub use spoke::AuthSyncSpoke;
 

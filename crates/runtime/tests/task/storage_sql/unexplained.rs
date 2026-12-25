@@ -1,8 +1,8 @@
-use super::service_support::{settings, Host, Probe};
+use super::service_support::{Host, Probe, settings};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
-use kxed_runtime::task::storage::{StoredTaskType, TaskAdmission, TaskStore, ENVELOPE_FORMAT};
+use kxed_runtime::task::storage::{ENVELOPE_FORMAT, StoredTaskType, TaskAdmission, TaskStore};
 use kxed_runtime::task::{CancelOutcome, TaskFailure, TaskId, TaskOutcome, TaskSpec, TaskStatus};
 use std::sync::Arc;
 use std::time::Duration;
@@ -116,9 +116,11 @@ async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_
         .collect();
     formats.sort_by_key(|(_, format)| *format);
     assert_eq!(formats, [(oldest, oldest_format), (newer, newer_format)]);
-    assert!(listed
-        .iter()
-        .all(|record| record.task_type.name == Probe::NAME));
+    assert!(
+        listed
+            .iter()
+            .all(|record| record.task_type.name == Probe::NAME)
+    );
     let outcome = host.service.cancel_any(oldest).await.unwrap();
     assert_eq!(outcome, CancelOutcome::Cancelled);
     // 仍未取消的那一条再被领取两次，说明之后的领取轮次已经跑过；取消的那一条在这期间保持原样。

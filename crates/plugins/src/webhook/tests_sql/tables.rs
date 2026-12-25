@@ -29,16 +29,22 @@ fn webhook_tables_validation_and_dialect_ddl() {
         SqlDialect::TiDb,
     ] {
         let statements = sql_schema::create_statements(dialect, &custom);
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains("acme_webhook_outbox")));
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains("acme_webhook_outbox_due")
-                && sql.contains("status, next_attempt_at_ms, created_at_ms, lease_until_ms")));
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains("acme_webhook_outbox_owner")));
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains("acme_webhook_outbox"))
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains("acme_webhook_outbox_due")
+                    && sql.contains("status, next_attempt_at_ms, created_at_ms, lease_until_ms"))
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains("acme_webhook_outbox_owner"))
+        );
     }
     let custom_migs = webhook_outbox_migrations_with_tables(custom);
     assert_eq!(custom_migs.len(), 2);
@@ -65,14 +71,16 @@ async fn sql_webhook_outbox_store_works_with_custom_table_prefix() {
         .await
         .unwrap();
 
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM kxed_webhook_outbox LIMIT 1")
-        .await
-        .is_err());
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM custom_app_webhook_outbox LIMIT 1")
-        .await
-        .is_ok());
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM kxed_webhook_outbox LIMIT 1")
+            .await
+            .is_err()
+    );
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM custom_app_webhook_outbox LIMIT 1")
+            .await
+            .is_ok()
+    );
 
     let store = SqlWebhookOutboxStore::new(db)
         .with_tables(tables.clone())
@@ -136,10 +144,11 @@ async fn webhook_plugin_prefers_custom_store_and_honors_custom_table_prefix() {
         .get::<Arc<dyn WebhookOutboxStore>>()
         .expect("WebhookPlugin must provide WebhookOutboxStore");
     assert!(resolved.get("wh_mem_1").await.unwrap().is_some());
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM kxed_webhook_outbox LIMIT 1")
-        .await
-        .is_err());
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM kxed_webhook_outbox LIMIT 1")
+            .await
+            .is_err()
+    );
     manager.shutdown().await.unwrap();
 
     // 2) 配置 with_table_prefix 时启动按自定义表名建表并装配 SqlWebhookOutboxStore。
@@ -165,14 +174,16 @@ async fn webhook_plugin_prefers_custom_store_and_honors_custom_table_prefix() {
         .await
         .unwrap();
     assert!(resolved2.get("wh_tenant_1").await.unwrap().is_some());
-    assert!(db2
-        .execute_unprepared("SELECT 1 FROM tenant_y_webhook_outbox LIMIT 1")
-        .await
-        .is_ok());
-    assert!(db2
-        .execute_unprepared("SELECT 1 FROM kxed_webhook_outbox LIMIT 1")
-        .await
-        .is_err());
+    assert!(
+        db2.execute_unprepared("SELECT 1 FROM tenant_y_webhook_outbox LIMIT 1")
+            .await
+            .is_ok()
+    );
+    assert!(
+        db2.execute_unprepared("SELECT 1 FROM kxed_webhook_outbox LIMIT 1")
+            .await
+            .is_err()
+    );
     manager2.shutdown().await.unwrap();
 
     // 3) 非法前缀在 check_config 阶段拒绝。
@@ -207,14 +218,16 @@ async fn webhook_plugin_skips_ddl_in_command_process_and_reports_process_local_s
         .register(WebhookPlugin::new().with_table_prefix("cmd_only"))
         .unwrap();
     manager.boot().await.unwrap();
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM cmd_only_webhook_outbox LIMIT 1")
-        .await
-        .is_err());
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM cmd_only_webhook_inbound_dedupe LIMIT 1")
-        .await
-        .is_err());
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM cmd_only_webhook_outbox LIMIT 1")
+            .await
+            .is_err()
+    );
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM cmd_only_webhook_inbound_dedupe LIMIT 1")
+            .await
+            .is_err()
+    );
     manager.shutdown().await.unwrap();
 
     // 未注册 SeaOrmPlugin 时上报进程内面；注册 SeaOrmPlugin 后上报空列表。
@@ -229,9 +242,11 @@ async fn webhook_plugin_skips_ddl_in_command_process_and_reports_process_local_s
         ConfigLoader::testing().load().unwrap(),
         vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
     );
-    assert!(WebhookPlugin::new()
-        .process_local_surfaces(&probe_sql)
-        .unwrap()
-        .is_empty());
+    assert!(
+        WebhookPlugin::new()
+            .process_local_surfaces(&probe_sql)
+            .unwrap()
+            .is_empty()
+    );
     <WebhookPlugin as Plugin>::check_type_config(&probe_mem).unwrap();
 }

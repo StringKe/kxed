@@ -1,4 +1,4 @@
-use crate::{client, Upstream};
+use crate::{Upstream, client};
 use axum::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugins::http_client::{FakeResponse, HttpClient, HttpClientError, HttpFake, Method};
@@ -73,14 +73,15 @@ async fn only_a_complete_oversized_success_is_too_large() {
         }
     }
     let empty = raw_reply(CHUNKED, b"0\r\n\r\n").await;
-    assert!(http
-        .get(&empty)
-        .max_response_bytes(0)
-        .send()
-        .await
-        .unwrap()
-        .bytes()
-        .is_empty());
+    assert!(
+        http.get(&empty)
+            .max_response_bytes(0)
+            .send()
+            .await
+            .unwrap()
+            .bytes()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -173,13 +174,15 @@ async fn fake_and_network_apply_the_same_request_limit() {
                 );
             } else {
                 assert_eq!(reply.unwrap().text(), "det");
-                assert!(request()
-                    .skip_error_body()
-                    .send()
-                    .await
-                    .unwrap()
-                    .bytes()
-                    .is_empty());
+                assert!(
+                    request()
+                        .skip_error_body()
+                        .send()
+                        .await
+                        .unwrap()
+                        .bytes()
+                        .is_empty()
+                );
             }
         }
     }

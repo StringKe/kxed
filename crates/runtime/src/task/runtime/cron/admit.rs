@@ -2,13 +2,13 @@ use super::{CronRecord, CronRuntime};
 use crate::task::cron::CronScheduleId;
 use crate::task::runtime::RuntimeShared;
 use crate::task::{
-    CronOwnership, IdempotencyKey, RetryPolicy, TaskAffinity, TaskFuture, TaskOptions,
-    MAX_REMOTE_ENCODED_BYTES,
+    CronOwnership, IdempotencyKey, MAX_REMOTE_ENCODED_BYTES, RetryPolicy, TaskAffinity, TaskFuture,
+    TaskOptions,
 };
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// 用于跨节点重宣告的模板快照，在释放 `CronRecord` 内部状态锁后独立编码发送。

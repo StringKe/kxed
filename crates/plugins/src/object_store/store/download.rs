@@ -1,10 +1,10 @@
-use super::range::{requested, Requested};
+use super::range::{Requested, requested};
 use super::{ObjectReader, ObjectStoreClient, ObjectStoreError};
 use axum::body::Body;
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use object_store::path::Path;
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 /// 浏览器内联显示也不会执行脚本的类型；HTML、SVG、`text/xml` 与 `text/plain` 不在其中，SVG 按内容判定为后两者之一。
 const INLINE_TYPES: &[&str] = &[

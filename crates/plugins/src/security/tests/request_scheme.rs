@@ -1,11 +1,11 @@
 use super::support::{body_text, from_peer, repository, secured};
-use axum::body::Body;
-use axum::http::uri::Scheme;
-use axum::http::Request;
-use axum::routing::get;
 use axum::Router;
+use axum::body::Body;
+use axum::http::Request;
+use axum::http::uri::Scheme;
+use axum::routing::get;
 use kxed_core::{ClientIp, PeerAddr, RequestOrigin, RequestScheme};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::IpAddr;
 use tower::ServiceExt;
 

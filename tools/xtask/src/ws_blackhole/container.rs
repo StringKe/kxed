@@ -1,7 +1,7 @@
 use crate::support::{self, ports::Ports, registry};
 use anyhow::{Context, Result};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 

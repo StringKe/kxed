@@ -1,6 +1,6 @@
 use super::super::sso_sliding_expiry::shared_key;
-use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime};
 use crate::livecell::FlySsoConfig;
+use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime};
 use crate::proptest_support::run_cases;
 use kxed_core::GuardName;
 use std::time::Duration;

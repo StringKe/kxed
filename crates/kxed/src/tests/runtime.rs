@@ -46,9 +46,11 @@ async fn child_shutdown_timeout_is_shared_across_all_tasks() {
         .shutdown()
         .await
         .expect_err("pending child tasks must time out");
-    assert!(error
-        .to_string()
-        .contains("child task drain exceeded the shutdown deadline"));
+    assert!(
+        error
+            .to_string()
+            .contains("child task drain exceeded the shutdown deadline")
+    );
     // paused 时钟下耗时确定：共享一个 shutdown deadline 时远低于它，32 个子任务逐个套用期限时远高于它。
     const SHARED_DEADLINE_BOUND: Duration = Duration::from_secs(2);
     assert!(
@@ -160,17 +162,21 @@ async fn ready_metric_uses_the_same_live_predicate_as_readyz() {
         .expect("runtime");
     runtime.ready.store(true, Ordering::SeqCst);
     assert!(runtime.is_ready());
-    assert!(runtime
-        .render_metrics()
-        .lines()
-        .any(|line| line == "kxed_ready 1"));
+    assert!(
+        runtime
+            .render_metrics()
+            .lines()
+            .any(|line| line == "kxed_ready 1")
+    );
 
     runtime.begin_shutdown();
     assert!(!runtime.is_ready());
-    assert!(runtime
-        .render_metrics()
-        .lines()
-        .any(|line| line == "kxed_ready 0"));
+    assert!(
+        runtime
+            .render_metrics()
+            .lines()
+            .any(|line| line == "kxed_ready 0")
+    );
     runtime.shutdown().await.expect("shutdown");
 }
 
@@ -197,10 +203,12 @@ async fn runtime_failure_lowers_readiness_and_is_returned_by_shutdown() {
     .expect("panicking runtime task did not finish");
 
     assert!(!runtime.is_ready());
-    assert!(runtime
-        .render_metrics()
-        .lines()
-        .any(|line| line == "kxed_ready 0"));
+    assert!(
+        runtime
+            .render_metrics()
+            .lines()
+            .any(|line| line == "kxed_ready 0")
+    );
     let error = runtime
         .shutdown()
         .await
@@ -313,7 +321,9 @@ async fn fabric_kernel_stops_after_plugin_shutdown() {
     assert!(dropped.load(Ordering::Acquire));
     assert!(shutdown_polled.load(Ordering::Acquire));
     assert!(!fabric.is_running());
-    assert!(error
-        .to_string()
-        .contains("Fabric shutdown exceeded the application deadline"));
+    assert!(
+        error
+            .to_string()
+            .contains("Fabric shutdown exceeded the application deadline")
+    );
 }

@@ -1,8 +1,8 @@
 //! 站内信到 Fly 显示内容的投影、游标校验，以及在线推送经过时只刷新收件人自己打开着的页面。
 
 use super::{cursor_query, refresh, shown};
-use kxed_core::plugin::AppState;
 use kxed_core::Uid;
+use kxed_core::plugin::AppState;
 use kxed_livecell::fly::ResourceErrorKind;
 use kxed_livecell::{
     LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Text, Viewer,
@@ -60,10 +60,12 @@ fn title_key_and_body_key_become_catalog_messages() {
 fn only_a_base64url_cursor_reaches_the_inbox_query() {
     let first = cursor_query(None, 20).expect("first page");
     assert_eq!((first.limit(), first.after().is_none()), (20, true));
-    assert!(cursor_query(Some("WyIwMTk5Il0"), 20)
-        .expect("next page")
-        .after()
-        .is_some());
+    assert!(
+        cursor_query(Some("WyIwMTk5Il0"), 20)
+            .expect("next page")
+            .after()
+            .is_some()
+    );
     for forged in ["", "a b", "a&limit=100", "../x"] {
         let error = cursor_query(Some(forged), 20).unwrap_err();
         assert_eq!(error.kind(), ResourceErrorKind::Invalid, "{forged:?}");

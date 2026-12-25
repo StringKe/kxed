@@ -1,9 +1,9 @@
 use super::bounds;
 use super::wire::post_json_for;
-use crate::protocol::http::{request_for, Response};
+use crate::protocol::http::{Response, request_for};
 use crate::rooms_cluster::client::series;
 use crate::support::rate_limit::retry_rate_limited;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 

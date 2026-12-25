@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::delivery::{
-    rollout_bucket, DeliveryManifest, DeliveryRollout, RuntimePlatformAsset, SparkleAppcastOptions,
+    DeliveryManifest, DeliveryRollout, RuntimePlatformAsset, SparkleAppcastOptions, rollout_bucket,
 };
 
 #[test]

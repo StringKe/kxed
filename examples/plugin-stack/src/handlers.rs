@@ -1,7 +1,7 @@
 use crate::StackConfig;
 use kxed::prelude::*;
-use kxed_plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugins::auth::AuthConfig;
+use kxed_plugins::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use kxed_plugins::cache::AppCtxCache;
 use kxed_plugins::seaorm::AppCtxDatabase;
 use kxed_plugins::session::{AppCtxSession, Session, SessionStoreLocality};

@@ -1,15 +1,15 @@
 use crate::openapi::config::validate_route_path;
-use crate::openapi::document::{build, RouteDocs};
+use crate::openapi::document::{RouteDocs, build};
 use crate::openapi::page::{init_script_path, router, scalar_script_path};
-use crate::openapi::{procedures, OpenApiConfig};
+use crate::openapi::{OpenApiConfig, procedures};
 use axum::body::Bytes;
 use axum::http::Method;
+use kxed_core::ConfigRepository;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
-use kxed_core::ConfigRepository;
 use kxed_runtime::procedure::RpcEndpoint;
 use std::sync::{Arc, PoisonError, RwLock};
 use utoipa::openapi::OpenApi;

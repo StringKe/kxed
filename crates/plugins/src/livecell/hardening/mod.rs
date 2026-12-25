@@ -5,8 +5,8 @@ mod csp;
 
 pub(super) use csp::validate_policy;
 
-use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::HeaderValue;
+use axum::http::header::CONTENT_SECURITY_POLICY;
 use kxed_core::plugin::{AppState, PluginResult, ProcessLocalProbe};
 use kxed_livecell::LivecellLimits;
 use tower_http::set_header::SetResponseHeaderLayer;

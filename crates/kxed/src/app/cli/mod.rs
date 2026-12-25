@@ -15,8 +15,8 @@ mod tests;
 mod text;
 mod tree;
 
-pub(crate) use dispatch::{dispatch, note_presence_query, Dispatched};
-pub use exit::{exit_code, Exit};
+pub(crate) use dispatch::{Dispatched, dispatch, note_presence_query};
+pub use exit::{Exit, exit_code};
 pub(crate) use render::Console;
 pub(crate) use tree::command_conflicts;
 

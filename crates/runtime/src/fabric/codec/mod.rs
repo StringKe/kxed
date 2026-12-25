@@ -1,5 +1,5 @@
 use crate::fabric::types::{
-    EnvelopeParts, Reject, ReplyParts, MAX_METADATA, MAX_PAYLOAD, TRACE_LEN,
+    EnvelopeParts, MAX_METADATA, MAX_PAYLOAD, Reject, ReplyParts, TRACE_LEN,
 };
 use bytes::Bytes;
 

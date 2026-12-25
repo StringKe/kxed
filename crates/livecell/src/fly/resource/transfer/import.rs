@@ -4,7 +4,7 @@
 use super::document::{self, Exit};
 use super::format::TransferFormats;
 use super::receipt;
-use super::sheet::{Sheet, SheetError, SheetRow, MAX_IMPORT_ROWS};
+use super::sheet::{MAX_IMPORT_ROWS, Sheet, SheetError, SheetRow};
 use super::{Head, TransferFailure, TransferRequest};
 use crate::fly::i18n;
 use crate::fly::panel::PanelFrame;

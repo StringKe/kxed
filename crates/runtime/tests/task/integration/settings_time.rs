@@ -6,7 +6,7 @@ use kxed_runtime::task::{
 };
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
-use support::{wait_for, EchoTask, GateTask};
+use support::{EchoTask, GateTask, wait_for};
 
 async fn reject_unrepresentable_setting(field: &'static str) {
     let mut settings = TaskSettings::default();

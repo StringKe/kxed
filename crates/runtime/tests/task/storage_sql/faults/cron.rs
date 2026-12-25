@@ -1,11 +1,11 @@
-use super::{untimed_host, FaultStore};
+use super::{FaultStore, untimed_host};
 use crate::cron_service::{future_once, wait_occurrences};
-use crate::service_support::{settings, settled, Host, Probe};
+use crate::service_support::{Host, Probe, settings, settled};
 use crate::support::DatabaseFixture;
 use kxed_runtime::task::storage::{CronStore, TaskStoreError};
 use kxed_runtime::task::{CronOccurrenceCursor, CronScheduleError, TaskOutcome};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[tokio::test]
@@ -200,10 +200,11 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
         &TaskOutcome::Succeeded((1, 0))
     );
     assert!(!store.lose_cron_advance_reply.load(Ordering::Acquire));
-    assert!(host
-        .service
-        .render_metrics()
-        .contains("kxed_task_storage_error_total{operation=\"cron\"} 1"));
+    assert!(
+        host.service
+            .render_metrics()
+            .contains("kxed_task_storage_error_total{operation=\"cron\"} 1")
+    );
     host.service.shutdown().await.unwrap();
     let recovered = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let queried = recovered

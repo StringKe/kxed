@@ -5,7 +5,7 @@ use crate::i18n::MESSAGES;
 use kxed::plugins::livecell::fly::{FrontendAssets, FrontendCtx, FrontendPage, ResourceError};
 use kxed::plugins::livecell::sdui::{PageLanguage, PreEscaped, Viewer};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 const INDEX: &[u8] = include_bytes!("index.html");
 const APP: &[u8] = include_bytes!("app.js");

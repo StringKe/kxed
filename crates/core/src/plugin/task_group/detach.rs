@@ -1,7 +1,7 @@
-use super::{finish_task, OwnedTask, PluginTasks, TaskGroup, TaskKind, TaskState};
+use super::{OwnedTask, PluginTasks, TaskGroup, TaskKind, TaskState, finish_task};
+use crate::plugin::PluginResult;
 use crate::plugin::health::PluginHealth;
 use crate::plugin::tasks::{bounded_failure, panicked, task_site};
-use crate::plugin::PluginResult;
 use crate::transport::catch_handler_panic;
 use futures_util::task::AtomicWaker;
 use parking_lot::Mutex;
@@ -10,7 +10,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
-use std::task::{ready, Context, Poll};
+use std::task::{Context, Poll, ready};
 use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 

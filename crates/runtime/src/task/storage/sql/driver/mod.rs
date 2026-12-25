@@ -299,7 +299,7 @@ impl SqlTaskStore {
 
 #[cfg(test)]
 mod floor_tests {
-    use super::{server_floor, Server, TaskStoreError};
+    use super::{Server, TaskStoreError, server_floor};
 
     #[test]
     fn a_version_below_the_floor_is_refused_and_an_unrecognized_one_passes() {

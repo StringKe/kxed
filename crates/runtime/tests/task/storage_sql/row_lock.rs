@@ -28,15 +28,21 @@ impl RowLock {
         let backend = fixture.database.get_database_backend();
         let (holder, waiters): (&str, fn(&str) -> String) = match backend {
             DbBackend::Postgres => ("SELECT pg_backend_pid()::text AS holder", |pid| {
-                format!("SELECT COUNT(*) AS waiters FROM pg_stat_activity WHERE {pid} = ANY(pg_blocking_pids(pid))")
+                format!(
+                    "SELECT COUNT(*) AS waiters FROM pg_stat_activity WHERE {pid} = ANY(pg_blocking_pids(pid))"
+                )
             }),
             _ if tidb(&fixture.database).await => {
                 ("SELECT CAST(@@tidb_current_ts AS CHAR) AS holder", |ts| {
-                    format!("SELECT COUNT(*) AS waiters FROM information_schema.DATA_LOCK_WAITS WHERE CURRENT_HOLDING_TRX_ID = {ts}")
+                    format!(
+                        "SELECT COUNT(*) AS waiters FROM information_schema.DATA_LOCK_WAITS WHERE CURRENT_HOLDING_TRX_ID = {ts}"
+                    )
                 })
             }
             DbBackend::MySql => ("SELECT CAST(CONNECTION_ID() AS CHAR) AS holder", |id| {
-                format!("SELECT COUNT(*) AS waiters FROM performance_schema.data_lock_waits w JOIN performance_schema.threads t ON t.THREAD_ID = w.BLOCKING_THREAD_ID WHERE t.PROCESSLIST_ID = {id}")
+                format!(
+                    "SELECT COUNT(*) AS waiters FROM performance_schema.data_lock_waits w JOIN performance_schema.threads t ON t.THREAD_ID = w.BLOCKING_THREAD_ID WHERE t.PROCESSLIST_ID = {id}"
+                )
             }),
             other => panic!("{other:?} has no row locks"),
         };

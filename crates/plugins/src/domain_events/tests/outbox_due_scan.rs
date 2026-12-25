@@ -1,6 +1,6 @@
 use super::sqlite_db;
 use crate::domain_events::store::{
-    insert_outbox_batch_in_tx, DomainEventStore, SqlDomainEventStore,
+    DomainEventStore, SqlDomainEventStore, insert_outbox_batch_in_tx,
 };
 use crate::domain_events::types::NewOutboxRecord;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, Statement};
@@ -139,9 +139,11 @@ async fn an_old_exhausted_lease_behind_the_bound_is_dead_lettered_within_the_pro
     let survivor = settled_store(&db).await;
     assert!(claim(&survivor, NOW_MS + LEASE_MS, 10).await.is_empty());
     assert_eq!(status_of(&db, "exhausted").await, "pending");
-    assert!(claim(&survivor, NOW_MS + WORST_DELAY_MS, 10)
-        .await
-        .is_empty());
+    assert!(
+        claim(&survivor, NOW_MS + WORST_DELAY_MS, 10)
+            .await
+            .is_empty()
+    );
     assert_eq!(status_of(&db, "exhausted").await, "dead_letter");
 }
 

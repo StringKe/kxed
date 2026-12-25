@@ -1,12 +1,12 @@
 //! 键值对 entry：对象取值展开成一组 label 与值。数组或标量不是键值对，直接走空值占位。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
+use crate::sdui::RenderSink;
 use crate::sdui::display::empty_text;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::value::cell_text;
-use crate::sdui::RenderSink;
 use serde_json::Value;
 
 /// 键值条目：对象的每个键渲染成一组 dt/dd，整体嵌在值所在的 `<dd>` 里；键的顺序跟随取值本身，schema 层不重排，键与值都经 `Html::text` 转义。
@@ -82,10 +82,10 @@ entry_builders!(KeyValuesEntry);
 #[cfg(test)]
 mod tests {
     use super::KeyValuesEntry;
+    use crate::Locale;
+    use crate::sdui::SchemaComponentExt;
     use crate::sdui::infolist::Infolist;
     use crate::sdui::schema::ClosureCtx;
-    use crate::sdui::SchemaComponentExt;
-    use crate::Locale;
     use serde_json::json;
 
     #[test]

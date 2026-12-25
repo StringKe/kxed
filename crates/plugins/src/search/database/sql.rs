@@ -1,7 +1,7 @@
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::sea_query::{
     Alias, Condition, Expr, ExprTrait, Func, LikeExpr, Order, Query, SelectStatement,
 };
-use crate::seaorm::SqlDialect;
 use crate::search::condition::{column, filters_condition};
 use crate::search::{IndexSchema, SearchError, SearchRequest, SortOrder};
 

@@ -1,6 +1,6 @@
 //! `AccountService::set_guard` 与 `clear_guard` 的现成实现：同名再绑成立，别的名字被拒；绑定后只认这个 guard 的 viewer，每次绑定都解绑后才撤回。撤回后 fail-closed，停机或回滚之后仍被别处持有的 service 拒绝按 viewer 读写。
 
-use super::{account_id, AccountError};
+use super::{AccountError, account_id};
 use crate::sdui::Viewer;
 use std::sync::{Mutex, PoisonError};
 
@@ -77,7 +77,7 @@ impl GuardBinding {
         match &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
             Binding::Released => return Err(AccountError::Unavailable),
             Binding::Bound(name, _) if viewer.guard() != Some(name.as_str()) => {
-                return Err(AccountError::Denied)
+                return Err(AccountError::Denied);
             }
             Binding::Never | Binding::Bound(..) => {}
         }

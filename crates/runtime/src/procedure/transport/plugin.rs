@@ -1,9 +1,9 @@
-use super::{document, http, rest, summary, RpcConfig};
-use crate::procedure::registry::{public_list_with, PluginBuiltinsGuard};
+use super::{RpcConfig, document, http, rest, summary};
+use crate::procedure::registry::{PluginBuiltinsGuard, public_list_with};
 use crate::procedure::{
-    has_user_external_procedures, procedures, rest_route_infos, validate_error_codes,
-    verify_recent_auth, Delivery, ProcedureLayers, RecentAuthVerifier, RpcEndpoint,
-    SharedReliablePush, RPC_CLIENT_PATH, RPC_WS_PATH,
+    Delivery, ProcedureLayers, RPC_CLIENT_PATH, RPC_WS_PATH, RecentAuthVerifier, RpcEndpoint,
+    SharedReliablePush, has_user_external_procedures, procedures, rest_route_infos,
+    validate_error_codes, verify_recent_auth,
 };
 use axum::http::Method;
 use kxed_core::command::RouteInfo;

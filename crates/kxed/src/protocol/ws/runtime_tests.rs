@@ -144,10 +144,12 @@ async fn ws_writer_flushes_ack_immediately_before_150ms_handler_work() {
 
     let response = client.next().await.unwrap().unwrap();
     let resp_ms = started.elapsed().as_millis();
-    assert!(response
-        .to_text()
-        .unwrap()
-        .contains(r#""event_id":"evt-150""#));
+    assert!(
+        response
+            .to_text()
+            .unwrap()
+            .contains(r#""event_id":"evt-150""#)
+    );
     assert!(resp_ms >= 140, "response arrived too early: {resp_ms}ms");
     assert!(
         ack_ms < 100 && resp_ms.saturating_sub(ack_ms) >= 80,

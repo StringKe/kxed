@@ -7,8 +7,8 @@ mod chip;
 mod choice;
 mod collection_button;
 use collection_button::{
-    button_html, icon_size, local_button_html, render_button, render_collection_action_button,
-    render_collection_toggle_button, text_button, wire, CollectionIcon,
+    CollectionIcon, button_html, icon_size, local_button_html, render_button,
+    render_collection_action_button, render_collection_toggle_button, text_button, wire,
 };
 mod code_editor;
 mod file_upload;
@@ -55,7 +55,7 @@ pub use chip::{Chip, ChipGroup, ChipOption};
 pub use choice::GridDirection;
 pub use code_editor::{CodeEditor, CodeSyntax};
 pub use file_upload::{
-    FilePanelLayout, FileUpload, ImageUpload, IntoAccept, DEFAULT_IMAGE_MIME_TYPES,
+    DEFAULT_IMAGE_MIME_TYPES, FilePanelLayout, FileUpload, ImageUpload, IntoAccept,
 };
 pub use form_effect::FormEffect;
 pub use hidden::Hidden;
@@ -75,7 +75,7 @@ pub use radio::{Radio, RadioOption};
 pub use rating::Rating;
 pub use repeater::{Repeater, RepeaterColumn, RepeaterItem};
 pub use rich_text::{RichText, RichTextTool};
-pub use secret::{SecretInput, SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER};
+pub use secret::{SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER, SecretInput};
 pub use segmented::{SegmentedControl, SegmentedOption};
 pub use select::{Select, SelectOption};
 pub use slider::Slider;
@@ -120,7 +120,7 @@ fn render_collapsible_collection_body(
     sink: &mut crate::sdui::RenderSink<'_>,
     content: impl crate::sdui::RenderSsr,
 ) {
-    use crate::sdui::{view, AttrBag, AttrBagExt};
+    use crate::sdui::{AttrBag, AttrBagExt, view};
     if !collapsible {
         content.render_to(sink);
         return;

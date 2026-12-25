@@ -298,9 +298,11 @@ async fn redacted_audit_trail_never_persists_plaintext_secrets_or_authorization(
         record.headers_masked.get("x-trace-id").map(String::as_str),
         Some("trace_abc123")
     );
-    assert!(record.attempt_history[0]
-        .request_headers_masked
-        .contains_key("kxed-signature"));
+    assert!(
+        record.attempt_history[0]
+            .request_headers_masked
+            .contains_key("kxed-signature")
+    );
 }
 
 #[tokio::test]

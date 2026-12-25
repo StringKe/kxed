@@ -1,6 +1,6 @@
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::plugin::{Plugin, PluginBuild, PluginRegistry, PluginResult};
-use kxed::App;
 
 struct Marker(&'static str);
 

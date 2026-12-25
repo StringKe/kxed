@@ -18,7 +18,7 @@ use crate::search::{
     SearchEngine, SearchError, SearchHits, SearchRequest,
 };
 use client::{Failure, Params, Rows};
-use columns::{ident, Column};
+use columns::{Column, ident};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};

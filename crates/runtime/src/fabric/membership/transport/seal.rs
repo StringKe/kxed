@@ -2,9 +2,9 @@
 //! 发送 key 由组密钥与每个 socket 实例随机的 salt 派生，计数器单调，nonce 不会复用。
 
 use super::replay::{ReplayWindow, SenderId};
-use crate::fabric::auth::{generate_salt, FabricKeyring, KeySlot, KEY_ID_LEN, SALT_LEN};
 use crate::fabric::HELLO_VERSION;
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
+use crate::fabric::auth::{FabricKeyring, KEY_ID_LEN, KeySlot, SALT_LEN, generate_salt};
+use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 
 const MAGIC: [u8; 3] = *b"KXG";
 const CLUSTER_TAG_CONTEXT: &str = "kxed-fabric-gossip-cluster-v8";

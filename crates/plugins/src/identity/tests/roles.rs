@@ -3,10 +3,10 @@ use crate::identity::config::IdentityConfig;
 use crate::identity::model::{SessionKind, UserSession};
 use crate::identity::plugin::IdentityPlugin;
 use crate::identity::store::{IdentityStore, MemoryIdentityStore};
+use kxed_core::ProcessRole;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::BackgroundDrain;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
-use kxed_core::ProcessRole;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use std::sync::Arc;
 use std::time::Duration;
 

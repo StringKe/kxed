@@ -1,6 +1,6 @@
 //! `migrate status/up/down/reset/refresh/fresh`：注册了 `SeaOrmPlugin` 就出现，执行时使用 `SeaOrmPlugin::migrate` 登记的迁移。
 
-use crate::seaorm::{dry_run, DatabaseCapability, RollbackError, SeaOrmMigrations, SeaOrmPlugin};
+use crate::seaorm::{DatabaseCapability, RollbackError, SeaOrmMigrations, SeaOrmPlugin, dry_run};
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::DbErr;

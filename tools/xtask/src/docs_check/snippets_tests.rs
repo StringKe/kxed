@@ -1,5 +1,5 @@
-use super::snippets::{check, documents, included};
 use super::Tracked;
+use super::snippets::{check, documents, included};
 use std::collections::BTreeSet;
 
 const DOCUMENT: &str = "plugins/demo/README.md";

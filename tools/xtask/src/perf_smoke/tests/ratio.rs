@@ -1,4 +1,4 @@
-use super::super::verdict::{channel, CEILINGS};
+use super::super::verdict::{CEILINGS, channel};
 
 const CHANNEL: &str = r#"CHANNEL_CONFIG pid=1 runtime_threads=1 payload_bytes=64,1024,16384 windows=1,32,256 duration_ms=500 repetitions=3 tcp_nodelay=true
 CHANNEL_SAMPLE {"mode":"tcp","payload_bytes":16384,"window":32,"repetition":1,"round_trips_per_second":88000.0}
@@ -49,7 +49,9 @@ fn every_ceiling_covers_a_metric_the_smoke_measures() {
     ];
     let names: Vec<_> = CEILINGS.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, measured);
-    assert!(CEILINGS
-        .iter()
-        .all(|(_, ceiling)| ceiling.is_finite() && *ceiling > 0.0));
+    assert!(
+        CEILINGS
+            .iter()
+            .all(|(_, ceiling)| ceiling.is_finite() && *ceiling > 0.0)
+    );
 }

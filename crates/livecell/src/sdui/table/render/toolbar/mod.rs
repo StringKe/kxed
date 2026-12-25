@@ -6,13 +6,13 @@ mod controls;
 mod filters;
 mod settings;
 
-use super::{hooks, Frame};
+use super::{Frame, hooks};
 use crate::hooks::TableHook;
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
 use crate::sdui::schema::{ElementKind, PositionDefault, Size};
 use crate::sdui::table::filter::FiltersLayout;
 use crate::sdui::table::url::KEY_SEARCH;
-use crate::sdui::{render_with_assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, render_with_assets};
 
 pub(super) use controls::per_page_select;
 

@@ -2,16 +2,16 @@
 
 use super::contract::{VersionDiffPayload, VersionFieldValue, VersionSnapshot};
 use super::panel::{
-    RollbackConfirmState, VersionHistoryPanel, ACTION_VERSION_CANCEL_ROLLBACK,
-    ACTION_VERSION_CONFIRM_ROLLBACK, ACTION_VERSION_REFRESH, ACTION_VERSION_SET_DIFF_MODE,
-    ACTION_VERSION_SWAP_COMPARE, ACTION_VERSION_TOGGLE_ONLY_CHANGES,
+    ACTION_VERSION_CANCEL_ROLLBACK, ACTION_VERSION_CONFIRM_ROLLBACK, ACTION_VERSION_REFRESH,
+    ACTION_VERSION_SET_DIFF_MODE, ACTION_VERSION_SWAP_COMPARE, ACTION_VERSION_TOGGLE_ONLY_CHANGES,
+    RollbackConfirmState, VersionHistoryPanel,
 };
 use super::source::VersionHistorySource;
 use crate::fly::i18n;
 use crate::sdui::versioning::{DiffViewer, FieldDiff, LineDiff, VersionCompareBar, VersionOption};
 use crate::sdui::{
-    icons, view, Alert, Button, Card, Code, Color, Lazy, MessageArg, PreEscaped, RenderCtx,
-    RenderSink, RenderSsr, RenderSsrExt, SchemaNode, SchemaRender, Size, Variant,
+    Alert, Button, Card, Code, Color, Lazy, MessageArg, PreEscaped, RenderCtx, RenderSink,
+    RenderSsr, RenderSsrExt, SchemaNode, SchemaRender, Size, Variant, icons, view,
 };
 
 pub(super) fn render_compare_pane<S: VersionHistorySource>(

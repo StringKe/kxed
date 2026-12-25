@@ -1,10 +1,10 @@
-use super::super::service_support::{until, Probe};
+use super::super::service_support::{Probe, until};
 use super::super::support::DatabaseFixture;
-use super::support::{result, single_slot, Fold, Host, Pause};
+use super::support::{Fold, Host, Pause, result, single_slot};
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{CronSchedule, CronScheduleError, TaskOutcome, TaskSubmitError};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 fn bounded(bytes: usize) -> kxed_runtime::task::TaskSettings {
@@ -55,15 +55,17 @@ async fn coordinator_memory_is_reserved_before_claiming_another_graph() {
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(fixture
-        .store
-        .inspect(second.id())
-        .await
-        .unwrap()
-        .found()
-        .unwrap()
-        .lease
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .inspect(second.id())
+            .await
+            .unwrap()
+            .found()
+            .unwrap()
+            .lease
+            .is_none()
+    );
     assert_eq!(host.stages.maps.load(Ordering::Acquire), 1);
     first.cancel().await.unwrap();
     assert!(matches!(
@@ -87,15 +89,17 @@ async fn a_process_without_scheduling_admits_graphs_for_another_process_to_coord
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(producer.stages.maps.load(Ordering::Acquire), 0);
-    assert!(fixture
-        .store
-        .inspect(task.id())
-        .await
-        .unwrap()
-        .found()
-        .unwrap()
-        .lease
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .inspect(task.id())
+            .await
+            .unwrap()
+            .found()
+            .unwrap()
+            .lease
+            .is_none()
+    );
     producer.service.shutdown().await.unwrap();
     let executor = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
     assert!(matches!(
@@ -169,15 +173,17 @@ async fn a_draining_process_hands_back_a_root_it_cannot_hold_without_waiting_a_l
         .drain_for(Duration::from_secs(3))
         .await
         .expect("the root is handed back when the drain starts");
-    assert!(fixture
-        .store
-        .inspect(id)
-        .await
-        .unwrap()
-        .found()
-        .unwrap()
-        .lease
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .inspect(id)
+            .await
+            .unwrap()
+            .found()
+            .unwrap()
+            .lease
+            .is_none()
+    );
     assert_eq!(small.stages.reducers.load(Ordering::Acquire), 0);
     small.service.shutdown().await.unwrap();
 }

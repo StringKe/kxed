@@ -1,9 +1,9 @@
 //! 破坏性 `fly` 命令的 `target` 把解析到的账户 id 写回 `--id`：确认提示停留期间那一行被删掉、同名账户被新建，`run` 仍按提示里的 id 执行，以 404 结束且不碰新账户。改密与迁入 TOTP 在读 stdin 之前就按这个 id 解析，同样在这里结束。
 
-use super::commands::{booted, registration, scratch, PASSWORD};
+use super::commands::{PASSWORD, booted, registration, scratch};
 use crate::livecell::FlyAccounts;
-use kxed_core::command::ParsedArgs;
 use kxed_core::StatusCode;
+use kxed_core::command::ParsedArgs;
 use kxed_livecell::fly::account::NewAccount;
 
 fn account(username: &str) -> NewAccount<'_> {

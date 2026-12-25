@@ -2,7 +2,7 @@
 
 use super::{ObjectStoreClient, ObjectStoreError};
 use crate::object_store::events::{
-    error_outcome, redact_path_summary, ObjectStoreEvent, ObjectStoreEventBus, ObjectStoreOperation,
+    ObjectStoreEvent, ObjectStoreEventBus, ObjectStoreOperation, error_outcome, redact_path_summary,
 };
 use crate::object_store::trace::record_op;
 use object_store::path::Path;

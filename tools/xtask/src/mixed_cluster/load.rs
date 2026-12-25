@@ -1,7 +1,7 @@
 use super::audit::{self, Emissions};
 use super::reconcile::Accepted;
 use crate::rooms_cluster::client::Client;
-use crate::support::idempotent::{classify, Keys, Submitted, Unconfirmed};
+use crate::support::idempotent::{Keys, Submitted, Unconfirmed, classify};
 use anyhow::Result;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -303,7 +303,7 @@ pub(super) fn has_code(body: &[u8], code: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_no_route, Stats};
+    use super::{Stats, is_no_route};
     use std::time::Instant;
 
     #[test]

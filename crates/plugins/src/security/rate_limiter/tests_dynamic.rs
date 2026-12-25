@@ -46,14 +46,18 @@ async fn dynamic_budget_supports_over_64_distinct_rpm_values_and_runtime_shrink(
     for rpm in 61_u32..=160 {
         let budget = RateBudget::try_per_minute(rpm, 2).unwrap();
         let caller = format!("caller-{rpm}");
-        assert!(limiter
-            .check_dynamic("ig_rpm", &caller, budget)
-            .await
-            .is_ok());
-        assert!(limiter
-            .check_dynamic("ig_rpm", &caller, budget)
-            .await
-            .is_ok());
+        assert!(
+            limiter
+                .check_dynamic("ig_rpm", &caller, budget)
+                .await
+                .is_ok()
+        );
+        assert!(
+            limiter
+                .check_dynamic("ig_rpm", &caller, budget)
+                .await
+                .is_ok()
+        );
         assert!(matches!(
             limiter.check_dynamic("ig_rpm", &caller, budget).await,
             Err(RateLimitError::Limited { .. })
@@ -132,14 +136,18 @@ async fn redis_live_dynamic_budget_and_ipv6_prefix() {
     let v6_b = IpAddr::V6("2001:db8:99:1::2".parse::<Ipv6Addr>().unwrap());
     let budget = RateBudget::try_per_minute(120, 2).unwrap();
 
-    assert!(limiter
-        .check_dynamic_ip("api_ip", v6_a, budget)
-        .await
-        .is_ok());
-    assert!(limiter
-        .check_dynamic_ip("api_ip", v6_b, budget)
-        .await
-        .is_ok());
+    assert!(
+        limiter
+            .check_dynamic_ip("api_ip", v6_a, budget)
+            .await
+            .is_ok()
+    );
+    assert!(
+        limiter
+            .check_dynamic_ip("api_ip", v6_b, budget)
+            .await
+            .is_ok()
+    );
     assert!(matches!(
         limiter.check_dynamic_ip("api_ip", v6_a, budget).await,
         Err(RateLimitError::Limited { .. })

@@ -169,7 +169,7 @@ pub fn tally<'a>(samples: impl Iterator<Item = &'a Sample>) -> Counts {
 
 #[cfg(test)]
 mod tests {
-    use super::{exchange, Outcome};
+    use super::{Outcome, exchange};
     use std::io::{Read, Write};
     use std::net::TcpListener;
 

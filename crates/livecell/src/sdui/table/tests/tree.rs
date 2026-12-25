@@ -1,11 +1,11 @@
-use super::support::{expanded_tags, update, Render};
+use super::support::{Render, expanded_tags, update};
 use crate::sdui::overlay::Popconfirm;
 use crate::sdui::table::query::TableQuery;
-use crate::sdui::table::records::{tree_records, MemoryRecords};
+use crate::sdui::table::records::{MemoryRecords, tree_records};
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{RowCheckState, Table, TextColumn};
 use crate::sdui::{Closure, SchemaComponentExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn nodes() -> Vec<Value> {
@@ -121,10 +121,12 @@ async fn tree_pagination_counts_and_pages_root_rows_only() {
     let first = tree(2, false).await;
     assert_eq!(first.snapshot().total(), Some(3));
     assert_eq!(keys(&first), ["1", "2"]);
-    assert!(first
-        .records()
-        .iter()
-        .all(|record| record.awaits_children()));
+    assert!(
+        first
+            .records()
+            .iter()
+            .all(|record| record.awaits_children())
+    );
     assert_eq!(first.total_pages(), Some(2));
 
     let mut second = tree(2, false).await;

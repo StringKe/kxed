@@ -1,6 +1,6 @@
-use crate::seaorm::sea_orm::DbErr;
 use crate::seaorm::ErrorCause;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use crate::seaorm::sea_orm::DbErr;
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use std::fmt;
 
 /// 来源表写入护栏拦截到的违规详情。

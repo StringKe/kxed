@@ -2,11 +2,11 @@
 
 mod resolve;
 
+use super::ProcedureCall;
 use super::builders::{
     action_chrome_builders, action_control_builders, action_hidden_label_builders,
 };
 use super::chrome::ActionChrome;
-use super::ProcedureCall;
 use crate::sdui::i18n::msg;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::{OverlayPlacement, PreEscaped};

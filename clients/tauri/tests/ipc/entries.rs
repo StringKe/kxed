@@ -9,11 +9,11 @@ use kxed::plugins::livecell::{
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
-use kxed_runtime::procedure::{query, ProcedurePlugin};
+use kxed_runtime::procedure::{ProcedurePlugin, query};
 use kxed_tauri::{Desktop, DesktopOptions};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
+use serde_json::{Value, json};
+use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
 use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tower::ServiceExt;

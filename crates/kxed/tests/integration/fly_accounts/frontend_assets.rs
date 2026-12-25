@@ -1,11 +1,11 @@
 use super::browser::Browser;
 use super::service::Directory;
+use kxed::App;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::fly::{FrontendAssets, FrontendPage, Panel};
 use kxed::plugins::livecell::sdui::PageLanguage;
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
 use std::path::PathBuf;
 use std::sync::Arc;
 

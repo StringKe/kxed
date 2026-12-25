@@ -1,13 +1,13 @@
 //! OTA 吊销表与分包清单的信任边界：只认对响应体原始字节验过签的 `revocations.json` 与 `pack.json`。
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use kxed_client_core::ota::{
-    sha256_hex, BundleFetcher, OtaConfig, OtaError, OtaManager, SignedRevocations, UpdateOutcome,
+    BundleFetcher, OtaConfig, OtaError, OtaManager, SignedRevocations, UpdateOutcome, sha256_hex,
 };
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::future::Future;
 use std::io::Write;
 use std::path::Path;

@@ -1,7 +1,7 @@
 //! 改密/重置密码、语言/时区偏好更新与一键全 Realm 应急撤权/批量强制改密。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::model::{CredentialStatus, CredentialType, User, UserCredential};

@@ -2,12 +2,12 @@
 //! 入口返回输入是否解码成功，种子测试据此确认 target 有合法样本。
 
 use crate::livecell::forward::{
-    effect_from_value, effect_to_value, LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp,
-    LcRelayBody, LcRender, LcReply, LcUploadAuth, LcUploadCommit, LcUploadRelease,
+    LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp, LcRelayBody, LcRender, LcReply,
+    LcUploadAuth, LcUploadCommit, LcUploadRelease, effect_from_value, effect_to_value,
 };
 use crate::livecell::mesh::MAX_MESH_HEADER;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 fn json<T: Serialize + DeserializeOwned>(bytes: &[u8]) -> Option<T> {
     let value: T = serde_json::from_slice(bytes).ok()?;

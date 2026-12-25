@@ -1,4 +1,4 @@
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use std::fmt;
 use tower_sessions::session::Error;
 use tower_sessions::session_store::Error as StoreError;

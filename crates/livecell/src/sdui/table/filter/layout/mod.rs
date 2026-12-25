@@ -19,7 +19,7 @@ pub(crate) use query_drawer::{
 
 use super::{AdvancedSearch, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, Variant};
-use crate::sdui::table::state::{TableState, FILTER_SUBMIT};
+use crate::sdui::table::state::{FILTER_SUBMIT, TableState};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style};
 
 /// 筛选区排布。

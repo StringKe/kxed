@@ -1,6 +1,6 @@
 use super::RuntimeShared;
-use crate::task::entry::{Entry, StoredOutcome};
 use crate::task::TaskStatus;
+use crate::task::entry::{Entry, StoredOutcome};
 use std::sync::Arc;
 
 impl RuntimeShared {

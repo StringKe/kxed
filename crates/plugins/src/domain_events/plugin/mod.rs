@@ -5,9 +5,9 @@ use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::{DomainEventDispatcher, SubscriptionRegistry};
 use crate::domain_events::relay::OutboxRelay;
 use crate::domain_events::service::{DomainEvents, DomainEventsInner};
+use crate::domain_events::store::DomainEventStore;
 #[cfg(feature = "domain-events-sql")]
 use crate::domain_events::store::domain_events_migrations_with_tables;
-use crate::domain_events::store::DomainEventStore;
 use crate::domain_events::tables::DomainEventTables;
 #[cfg(feature = "domain-events-mesh")]
 use crate::domain_events::transport::install_mesh_handlers;
@@ -16,7 +16,7 @@ use crate::domain_events::types::DomainEventRoute;
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::MeshPlugin;
 #[cfg(feature = "domain-events-sql")]
-use crate::seaorm::{PluginMigrations, SeaOrmPlugin, PRIORITY_PLUGIN};
+use crate::seaorm::{PRIORITY_PLUGIN, PluginMigrations, SeaOrmPlugin};
 use kxed_core::command::CommandProcess;
 use kxed_core::database::TableNameError;
 use kxed_core::plugin::{

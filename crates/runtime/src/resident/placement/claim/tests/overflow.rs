@@ -1,7 +1,7 @@
 //! `left_at` 环形缓冲溢出后的门控测试：免握手、新握手的 `Cleared` 与先前的 `Cleared` 缓存均须等待被挤出前任的持有期结束，且降级视图下的溢出不提前计时。
 
 use super::super::*;
-use super::{node, room_key, room_round, skip_settings, ScriptedRelease};
+use super::{ScriptedRelease, node, room_key, room_round, skip_settings};
 use crate::resident::table::{ClaimAdmission, ResidentTable};
 use crate::resident::wire::ResidentReleaseOutcome;
 use std::sync::atomic::AtomicUsize;

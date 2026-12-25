@@ -1,7 +1,7 @@
 //! 已生效筛选胶囊条：汇总基础/折叠筛选器与业务高级搜索表单中已生效的筛选，提供单项导航清除与一键清空。
 
-use super::{filter_advanced_style, FilterArea};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use super::{FilterArea, filter_advanced_style};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 use std::collections::BTreeSet;
 
 struct Chip {

@@ -1,13 +1,13 @@
 //! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
 
 use super::launcher::resolve_app_launcher_url;
-use super::{context, PanelPage, ACCESS_DENIED};
+use super::{ACCESS_DENIED, PanelPage, context};
 use crate::fly::panel::hook_runtime::{
-    attach_panel_hooks, panel_ambient, wrap_error_page, RenderedFragment,
+    RenderedFragment, attach_panel_hooks, panel_ambient, wrap_error_page,
 };
-use crate::fly::panel::{search, AppLink, Shared, TopbarCtx, ViewerTimezone};
-use crate::sdui::panel::SubNavigation;
+use crate::fly::panel::{AppLink, Shared, TopbarCtx, ViewerTimezone, search};
 use crate::sdui::LiveComponent;
+use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
     Breadcrumb, OfflineNotice, PanelLayout, RenderCtx, RenderSink, RenderSsr, ResolvedNavigation,
     ResultView, SchemaNode, SchemaRender, Viewer, ViewerProfile, WarnWindow,

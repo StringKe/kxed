@@ -5,9 +5,9 @@ mod release;
 
 pub use due_scan::DueScanWindow;
 
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr, QueryResult, Value};
 use crate::seaorm::sql::{bounded_text, placeholders, statement};
-use crate::seaorm::SqlDialect;
 
 /// MySQL / TiDB 建表默认表选项。
 #[allow(unused_imports)]

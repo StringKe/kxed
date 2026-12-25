@@ -1,8 +1,8 @@
 #![cfg(feature = "seaorm-sqlite")]
 
 use super::super::*;
-use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::PluginManager;
 use sea_orm::{DbErr, TransactionTrait};
 
 fn loader(url: &str) -> ConfigLoader {

@@ -1,17 +1,17 @@
 //! 测试装配：装上 `ProcedurePlugin` 的 harness、登录态注入与请求工具。
 
+use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::Next;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_runtime::procedure::ProcedurePlugin;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tower::ServiceExt;
 
 pub(crate) fn guard() -> GuardName {

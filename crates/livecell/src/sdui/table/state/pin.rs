@@ -1,6 +1,6 @@
 //! 运行时列固定（Pin/Unpin）：支持 `$table.<表>.pin_column` 动作与 `field:$table.<表>.pin` 更新，并同步进 URL 查询参数。
 
-use super::{TableState, TABLE_FIELD_ROOT};
+use super::{TABLE_FIELD_ROOT, TableState};
 use crate::sdui::table::column::ColumnFixed;
 use crate::sdui::table::url::KEY_PIN;
 use serde_json::Value;

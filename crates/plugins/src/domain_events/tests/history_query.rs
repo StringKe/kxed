@@ -1,14 +1,14 @@
-use super::{build_service, MockTransport, OrderCreated, PaymentSettled};
+use super::{MockTransport, OrderCreated, PaymentSettled, build_service};
+use crate::domain_events::AppCtxDomainEvents;
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::SubscriptionRegistry;
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::history::{OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT};
+use crate::domain_events::history::{MAX_HISTORY_QUERY_LIMIT, OutboxHistoryQuery};
 use crate::domain_events::plugin::DomainEventsPlugin;
 use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};
 use crate::domain_events::types::{OutboxMeta, OutboxStatus};
-use crate::domain_events::AppCtxDomainEvents;
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
+use kxed_core::testing::PluginHarness;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -259,7 +259,7 @@ async fn plugin_retry_policy_overrides_preserve_other_config_fields_and_validate
 #[tokio::test]
 #[ignore = "需要设置 KXED_TEST_SEAORM_DATABASE_URL 指向真实 TiDB/MySQL 实例"]
 async fn tidb_online_history_index_migration_and_cursor_feed() {
-    use crate::domain_events::store::{domain_events_migrations_with_tables, SqlDomainEventStore};
+    use crate::domain_events::store::{SqlDomainEventStore, domain_events_migrations_with_tables};
     use crate::domain_events::tables::DomainEventTables;
     use sea_orm::{ConnectionTrait, Database, Statement};
     use sea_orm_migration::SchemaManager;

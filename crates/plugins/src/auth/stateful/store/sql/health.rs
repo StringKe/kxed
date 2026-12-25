@@ -1,4 +1,4 @@
-use super::{unavailable, SqlAuthStore};
+use super::{SqlAuthStore, unavailable};
 use crate::auth::AuthError;
 use kxed_core::audit::AUDIT_COLUMNS;
 use sea_orm::sea_query::Query;

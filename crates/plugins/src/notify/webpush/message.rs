@@ -1,8 +1,8 @@
-use super::notification::{
-    DeclarativeWebPushNotification, WebPushNotification, DECLARATIVE_WEBPUSH_CONTENT_TYPE,
-    DEFAULT_WEBPUSH_CONTENT_TYPE,
-};
 use super::WebPushError;
+use super::notification::{
+    DECLARATIVE_WEBPUSH_CONTENT_TYPE, DEFAULT_WEBPUSH_CONTENT_TYPE, DeclarativeWebPushNotification,
+    WebPushNotification,
+};
 use kxed_utils::codec::{decode_base64_flexible, decode_base64_url, encode_base64_url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

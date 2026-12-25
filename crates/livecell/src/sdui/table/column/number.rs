@@ -1,11 +1,11 @@
 //! 数值列：数量与金额。默认右对齐并用等宽数字，千分位与小数位在服务端由 `format_number` 写成文本，不依赖浏览器 locale；货币符号或代码作为前缀，计量单位放进表头。
 
+use super::TableColumn;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
-use crate::sdui::display::{number_format_builders, NumberFormat};
+use crate::sdui::display::{NumberFormat, number_format_builders};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::value::cell_text;
 use crate::sdui::{Assets, RenderSink};
@@ -151,8 +151,8 @@ column_link_builders!(NumberColumn);
 #[cfg(test)]
 mod tests {
     use super::NumberColumn;
-    use crate::sdui::table::column::TableColumn;
     use crate::sdui::ClosureCtx;
+    use crate::sdui::table::column::TableColumn;
     use serde_json::json;
 
     #[test]

@@ -2,7 +2,7 @@ use super::GraphExecution;
 use crate::task::context::ReduceSource;
 use crate::task::durable::envelope::Envelope;
 use crate::task::entry::{StoredOutcome, StoredResult};
-use crate::task::graph::{tally, ChildFailureClass};
+use crate::task::graph::{ChildFailureClass, tally};
 use crate::task::storage::{StoredGraphChild, TaskStoreError};
 use crate::task::{ChildOutcomeOf, MapReport, NormalTask, TaskControlError, TaskFuture, TaskMode};
 use std::marker::PhantomData;

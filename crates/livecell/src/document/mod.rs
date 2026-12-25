@@ -1,4 +1,4 @@
-use crate::{is_safe_attr_name, HtmlBuffer, RenderSsr, RenderSsrExt};
+use crate::{HtmlBuffer, RenderSsr, RenderSsrExt, is_safe_attr_name};
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 

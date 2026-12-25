@@ -1,8 +1,8 @@
 //! 分区场景的容器放置：每个 fly-tenant 进程独占一个容器（独立网络命名空间与固定 IP），共用一个具名卷里的 SQLite 文件；每条 docker 命令都点名本轮创建、带 `kxed-fly-partition-<id>` 前缀的资源，不按镜像或前缀批量操作。
 
-use super::command::{environment, filter_table, node_environment, run_args, Node, GOSSIP_PORT};
+use super::command::{GOSSIP_PORT, Node, environment, filter_table, node_environment, run_args};
 use crate::support::{self, ports::Ports, registry};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::io::Write;
 use std::net::Ipv4Addr;
 use std::process::{Command, Output, Stdio};

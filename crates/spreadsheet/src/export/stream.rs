@@ -3,7 +3,7 @@ use super::xlsx_stream::{export_xlsx_bytes, export_xlsx_response};
 use super::{CursorPage, ExportAuditEvent, ExportOptions};
 use crate::{CellValue, SpreadsheetError, TabularFormat, TabularSchema};
 use axum::body::Body;
-use axum::http::{header, HeaderValue};
+use axum::http::{HeaderValue, header};
 use axum::response::Response;
 use futures_util::stream::BoxStream;
 use std::future::Future;

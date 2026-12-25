@@ -1,14 +1,14 @@
-use super::envelope::{unix_ms, Envelope};
+use super::envelope::{Envelope, unix_ms};
 use super::signals::Signals;
 use crate::task::codec::encode_payload;
 use crate::task::storage::{
-    Exclusive, ExclusivePolicy, StoredTaskType, TaskAdmission, TaskStoreError,
-    MAX_STORED_TASK_BYTES,
+    Exclusive, ExclusivePolicy, MAX_STORED_TASK_BYTES, StoredTaskType, TaskAdmission,
+    TaskStoreError,
 };
 use crate::task::{TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPriority, TaskStatus};
 use bytes::Bytes;
-use kxed_core::audit::Actor;
 use kxed_core::TraceContext;
+use kxed_core::audit::Actor;
 
 /// 一条后继在信封里除接纳记录本身之外的编码开销上限：声明名之外的定长字段与互斥键。
 const FOLLOWER_OVERHEAD: usize = 256;

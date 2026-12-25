@@ -27,30 +27,30 @@ pub mod __private {
 }
 
 pub use clock::{
-    add_duration, datetime_to_micros, elapsed_secs, floor_tick, format_sql_timestamp,
-    micros_to_datetime, next_tick_after, sub_duration, RollupClock, RollupDayValue,
-    SharedRollupClock, SystemRollupClock, UtcDay,
+    RollupClock, RollupDayValue, SharedRollupClock, SystemRollupClock, UtcDay, add_duration,
+    datetime_to_micros, elapsed_secs, floor_tick, format_sql_timestamp, micros_to_datetime,
+    next_tick_after, sub_duration,
 };
 pub use config::{
-    validate_table_prefix, RollupsConfig, RollupsGuardMode, DEFAULT_MAX_RECOMPUTE_BYTES,
-    DEFAULT_MAX_ROWS_PER_TX, DEFAULT_TABLE_PREFIX, MAX_TABLE_PREFIX_BYTES,
+    DEFAULT_MAX_RECOMPUTE_BYTES, DEFAULT_MAX_ROWS_PER_TX, DEFAULT_TABLE_PREFIX,
+    MAX_TABLE_PREFIX_BYTES, RollupsConfig, RollupsGuardMode, validate_table_prefix,
 };
 pub use ctx::AppCtxRollups;
 pub use cutoff::ReportCutoff;
 pub use engine::{
-    build_insert_statement, compute_cell_diff, load_existing_rows, refresh_rollup,
-    refresh_rollup_day, refresh_rollup_slices, upsert_typed_rows_within, CheckReport, RollupEngine,
-    RollupStatusEntry, RollupWorkKind, RollupsStatusSnapshot, TickReport, WorkReport,
+    CheckReport, RollupEngine, RollupStatusEntry, RollupWorkKind, RollupsStatusSnapshot,
+    TickReport, WorkReport, build_insert_statement, compute_cell_diff, load_existing_rows,
+    refresh_rollup, refresh_rollup_day, refresh_rollup_slices, upsert_typed_rows_within,
 };
 pub use error::{RollupError, UnmarkedSourceWriteError};
 pub use facts::{
+    DEFAULT_FACT_PAGE_LIMIT, FACT_RETRY_AFTER_SECS, FactCountEntry, FactFeed, FactPage,
+    FactPageOptions, FactRecord, FactSourceSpec, MAX_FACT_PAGE_LIMIT, SinceCursor, SourceFacts,
     cutoff_not_published_response, into_fact_http_response, require_published_cutoff,
-    FactCountEntry, FactFeed, FactPage, FactPageOptions, FactRecord, FactSourceSpec, SinceCursor,
-    SourceFacts, DEFAULT_FACT_PAGE_LIMIT, FACT_RETRY_AFTER_SECS, MAX_FACT_PAGE_LIMIT,
 };
 pub use guard::{
-    is_untracked, is_within_migration, untracked, within_marked_tx, within_migration,
-    GuardedConnection, GuardedTransaction, WriteGuard,
+    GuardedConnection, GuardedTransaction, WriteGuard, is_untracked, is_within_migration,
+    untracked, within_marked_tx, within_migration,
 };
 pub use handle::Rollups;
 pub use kxed_macros::{RollupKey, RollupMeasures, RollupSlice};
@@ -59,16 +59,16 @@ pub use metrics::{
     METRIC_WRITTEN_ROWS_TOTAL,
 };
 pub use model::{
-    RollupKey, RollupMeasures, RollupRow, RollupSlice, RollupSource, RollupSourceSpec, RollupSpec,
-    WatchedTableRule, DEFAULT_SLICES_PER_CALL, DEFAULT_SLICE_CHUNK_SIZE,
+    DEFAULT_SLICE_CHUNK_SIZE, DEFAULT_SLICES_PER_CALL, RollupKey, RollupMeasures, RollupRow,
+    RollupSlice, RollupSource, RollupSourceSpec, RollupSpec, WatchedTableRule,
 };
 pub use plugin::{RollupsCapability, RollupsPlugin};
 pub use snapshot::{
-    mysql_physical_clock_sql, postgres_physical_clock_sql, tidb_as_of_sql, tidb_physical_clock_sql,
-    tidb_session_snapshot_sql, transaction_options_for, NoopSnapshotUsageCollector,
-    SnapshotBackend, SnapshotCtx, SnapshotSession, SnapshotUsage, SnapshotUsageCollector,
+    NoopSnapshotUsageCollector, SnapshotBackend, SnapshotCtx, SnapshotSession, SnapshotUsage,
+    SnapshotUsageCollector, mysql_physical_clock_sql, postgres_physical_clock_sql, tidb_as_of_sql,
+    tidb_physical_clock_sql, tidb_session_snapshot_sql, transaction_options_for,
 };
 pub use store::{
-    DoneDays, MarkRow, RollupLedgerStore, RollupStore, RollupTables, RollupWriteLock, WindowRow,
-    WriteLockGuard, APP_WINDOW_KEY, MARKS_TABLE_SUFFIX, WINDOWS_TABLE_SUFFIX,
+    APP_WINDOW_KEY, DoneDays, MARKS_TABLE_SUFFIX, MarkRow, RollupLedgerStore, RollupStore,
+    RollupTables, RollupWriteLock, WINDOWS_TABLE_SUFFIX, WindowRow, WriteLockGuard,
 };

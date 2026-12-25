@@ -1,9 +1,9 @@
-use super::{until, DatabaseFixture, FaultStore, Host, Probe, TaskOutcome};
-use crate::service_support::{settings, settled, EVENT_LIMIT};
+use super::{DatabaseFixture, FaultStore, Host, Probe, TaskOutcome, until};
+use crate::service_support::{EVENT_LIMIT, settings, settled};
 use crate::support::wake_driven;
 use kxed_core::testing::geometric_midpoint;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 #[tokio::test]

@@ -8,12 +8,12 @@ use crate::resident::table::{
     MailboxPermit, ResidentEnvelope, ResidentKey, ResidentTable, ShutdownSignal,
 };
 use crate::resident::{DeactivateReason, Resident, ResidentCtx, ResidentId};
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_core::plugin::AppState;
-use kxed_core::{catch_handler_panic, CaughtPanic};
+use kxed_core::{CaughtPanic, catch_handler_panic};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
@@ -25,7 +25,7 @@ mod run_loop;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use pending::{mailbox_charge, PendingCall};
+pub(crate) use pending::{PendingCall, mailbox_charge};
 
 /// 按实体类型 `R` 装箱的邮箱信封。
 pub(crate) enum Envelope<R: Resident> {
@@ -235,7 +235,12 @@ fn report_activate_failure<R: Resident>(
         ActivateFailure::Unencodable(error) => {
             if let Some(suppressed) = logged {
                 let too_large = matches!(error, ResidentCallError::TooLarge);
-                tracing::warn!(resident, too_large, suppressed, "resident activate returned an error that cannot be encoded within MAX_ENCODED_REPLY_BYTES");
+                tracing::warn!(
+                    resident,
+                    too_large,
+                    suppressed,
+                    "resident activate returned an error that cannot be encoded within MAX_ENCODED_REPLY_BYTES"
+                );
             }
             ActivateOutcome::Business
         }

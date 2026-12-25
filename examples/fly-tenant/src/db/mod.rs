@@ -4,7 +4,7 @@
 pub mod accounts;
 mod migration;
 
-pub use migration::{account_tables, lock, Migrator};
+pub use migration::{Migrator, account_tables, lock};
 
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
 

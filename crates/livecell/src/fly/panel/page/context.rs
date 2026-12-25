@@ -1,9 +1,9 @@
 //! Panel 页面上下文辅助：向子页面下发 `PanelDefaults` 与 `ViewerTimezone`，并处理 Cluster 权限门禁与子导航解析。
 
-use super::{PanelPage, ACCESS_DENIED};
+use super::{ACCESS_DENIED, PanelPage};
 use crate::fly::panel::badges::Badges;
 use crate::fly::panel::{
-    cluster, defaults, not_found, timezone, PanelDefaults, Shared, ViewerTimezone,
+    PanelDefaults, Shared, ViewerTimezone, cluster, defaults, not_found, timezone,
 };
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::{

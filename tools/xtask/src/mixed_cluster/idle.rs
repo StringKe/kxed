@@ -6,7 +6,7 @@ use crate::protocol::ws_client::WsClient;
 use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::spawn::Node;
 use crate::support::jwt::Signer;
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::time::{Duration, Instant};
 
 pub const READ_IDLE: Duration = Duration::from_secs(5);
@@ -130,7 +130,7 @@ fn read_idle_timeouts(client: &Client, port: u16) -> Result<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{attributed_to_silent, remaining, READ_IDLE, SILENT_CLOSE_LIMIT};
+    use super::{READ_IDLE, SILENT_CLOSE_LIMIT, attributed_to_silent, remaining};
     use std::time::Duration;
 
     #[test]

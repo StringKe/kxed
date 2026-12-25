@@ -1,7 +1,7 @@
 mod ops;
 
-use crate::mail::imap::types::{ImapIdleEvent, MailboxStatus};
 use crate::mail::MailError;
+use crate::mail::imap::types::{ImapIdleEvent, MailboxStatus};
 use parking_lot::Mutex;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;

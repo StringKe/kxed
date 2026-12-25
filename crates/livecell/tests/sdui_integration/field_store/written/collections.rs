@@ -1,6 +1,6 @@
 //! 集合条目与日期时间：按钮发相对操作和条目身份，同一次渲染上的第二次点击仍落在它渲染时的那一条上，复制与选日取应用那一刻的权威值。
 
-use super::{clicked, clicked_in, model_of, Act, Page, Row};
+use super::{Act, Page, Row, clicked, clicked_in, model_of};
 use kxed_livecell::sdui::*;
 use serde_json::json;
 
@@ -62,8 +62,12 @@ pub(super) fn rows() -> Vec<Row> {
             page: Page {
                 state: members(),
                 render: |ctx, sink| {
-                    sink.render(ctx.render(Repeater::make("members")
-                            .schema(Schema::new().component(TextInput::make("email").live()))));
+                    sink.render(
+                        ctx.render(
+                            Repeater::make("members")
+                                .schema(Schema::new().component(TextInput::make("email").live())),
+                        ),
+                    );
                 },
             },
             actions: |html| {
@@ -85,11 +89,15 @@ pub(super) fn rows() -> Vec<Row> {
                 render: |ctx, sink| {
                     let phones = Repeater::make("phones")
                         .schema(Schema::new().component(TextInput::make("number")));
-                    sink.render(ctx.render(Repeater::make("members").schema(
-                            Schema::new()
-                                .component(TextInput::make("email"))
-                                .component(phones),
-                        )));
+                    sink.render(
+                        ctx.render(
+                            Repeater::make("members").schema(
+                                Schema::new()
+                                    .component(TextInput::make("email"))
+                                    .component(phones),
+                            ),
+                        ),
+                    );
                 },
             },
             actions: |html| {

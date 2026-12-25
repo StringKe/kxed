@@ -1,9 +1,9 @@
-use super::replica::{Replica, Update, REQUEST_RETRY};
+use super::replica::{REQUEST_RETRY, Replica, Update};
 use super::send::snapshot_frames;
 use super::table::{Changes, Table};
-use crate::fabric::{NodeId, Uid, MAX_PAYLOAD};
+use crate::fabric::{MAX_PAYLOAD, NodeId, Uid};
 use crate::presence::tracking::{
-    PresenceChange, PresenceMember, TopicFrame, TopicPresence, Tracked, ENTRIES_BYTE_BUDGET,
+    ENTRIES_BYTE_BUDGET, PresenceChange, PresenceMember, TopicFrame, TopicPresence, Tracked,
 };
 use crate::presence::types::SyncFrame;
 use bytes::Bytes;

@@ -1,9 +1,9 @@
 //! `CachePlugin` 自报 `cache` trace 面板：统计 get 命中/未命中率、写入/失效与操作耗时。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, record_with,
 };
 use std::time::Instant;
 

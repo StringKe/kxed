@@ -2,11 +2,11 @@
 
 use super::super::*;
 use crate::seaorm::plugin::abandon_start;
-use crate::seaorm::pool::health::{probe, PoolState, ProbeError};
-use crate::seaorm::pool::release::{bounded_release, release_sqlite, Released};
+use crate::seaorm::pool::health::{PoolState, ProbeError, probe};
+use crate::seaorm::pool::release::{Released, bounded_release, release_sqlite};
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{PluginError, PluginManager};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::ConfigLoader;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
 

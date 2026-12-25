@@ -8,9 +8,9 @@ use kxed::plugins::auth::{
     MemoryAuthStore, StoredAuthSession,
 };
 use kxed::prelude::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
-use tokio_tungstenite::tungstenite::{client::IntoClientRequest, http::HeaderValue, Message};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest, http::HeaderValue};
 
 struct Active;
 

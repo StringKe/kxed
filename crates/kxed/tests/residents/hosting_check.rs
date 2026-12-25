@@ -1,7 +1,7 @@
 //! 本 binary 声明了 `#[resident]`：关掉 Task 执行面却保留 Resident hosting 的配置，预检与 `start` 必须给出同一条错误，构建期与启动前的预检才拦得住它；同时关掉 hosting 时两边都放行。
 
-use kxed::config::ConfigLoader;
 use kxed::App;
+use kxed::config::ConfigLoader;
 
 const HOSTING_ERROR: &str = "residents.hosting.enabled requires tasks.execution.enabled";
 

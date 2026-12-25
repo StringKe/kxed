@@ -2,14 +2,14 @@
 //! 默认值照 Mantine：间距 md，Group 换行、竖向居中、靠起始端，Stack 横向拉伸、靠顶端。只有偏离默认的取值写进 inline 变量，默认外观全由 CSS 给出。
 
 use super::builders::layout_visibility_builders;
-use super::span::{layouts_style, span_declarations, style_attribute, GridColumns};
+use super::span::{GridColumns, layouts_style, span_declarations, style_attribute};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
-    IntoClosure, IntoSchema, Schema, SchemaSource, Size,
+    Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, IntoSchema, Schema, SchemaSource,
+    Size, field_api::component_asset_builders, shape,
 };
 use crate::sdui::widgets::css_length;
-use crate::sdui::{push_assets, push_style, Assets, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Assets, Lazy, RenderSink, RenderSsr, push_assets, push_style};
 
 /// 主轴上的排布，对应 CSS `justify-content`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

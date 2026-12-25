@@ -1,8 +1,8 @@
 //! 存量旧 Fly 5 表、旧 OAuth 表与旧 Passkey 表无损迁移单测（SQLite）。
 
 use super::{
-    detect_legacy_fly, migrate_legacy_fly, migrate_legacy_oauth_identities,
-    migrate_legacy_passkeys, LegacyFlyMigrateOptions, LegacyFlyTables,
+    LegacyFlyMigrateOptions, LegacyFlyTables, detect_legacy_fly, migrate_legacy_fly,
+    migrate_legacy_oauth_identities, migrate_legacy_passkeys,
 };
 use crate::identity::model::{
     CredentialStatus, CredentialType, IdentityType, PasskeyMeta, TotpMeta, UserStatus,

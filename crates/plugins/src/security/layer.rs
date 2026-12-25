@@ -1,4 +1,5 @@
 use crate::security::exempt::PluginPathExemptions;
+use crate::security::guards::GuardLayer;
 use crate::security::guards::body_limit::BodyLimits;
 use crate::security::guards::client_ip::{AttachClient, AttachForwardedProxy, ForwardedClient};
 use crate::security::guards::csrf::Csrf;
@@ -9,7 +10,6 @@ use crate::security::guards::https_redirect::HttpsRedirect;
 use crate::security::guards::origin::WebsocketOrigin;
 use crate::security::guards::origin_secret::OriginSecretGuard;
 use crate::security::guards::preflight::PreflightLayer;
-use crate::security::guards::GuardLayer;
 use crate::security::rate::ClientKey;
 use crate::security::route_rate::{RouteLimits, RouteRate};
 use crate::security::{
@@ -23,8 +23,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceBuilder;
-use tower_governor::governor::GovernorConfigBuilder;
 use tower_governor::GovernorLayer;
+use tower_governor::governor::GovernorConfigBuilder;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 pub(crate) struct PreparedSecurity {
@@ -189,8 +189,7 @@ fn rate_layers(
     metrics: &SecurityMetrics,
 ) -> PluginResult<(Option<Arc<RouteLimits>>, Option<Governed>)> {
     #[cfg(feature = "security-redis")]
-    let RateStage::Process(key) = rate
-    else {
+    let RateStage::Process(key) = rate else {
         return Ok((None, None));
     };
     #[cfg(not(feature = "security-redis"))]

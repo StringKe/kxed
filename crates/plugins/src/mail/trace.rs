@@ -1,9 +1,9 @@
 //! `MailPlugin` 自报 `mail` trace 面板：记录发信通道、耗时、收件人数与成功/失败状态，严格脱敏。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, record_with,
 };
 use std::time::Instant;
 
@@ -127,7 +127,7 @@ pub(crate) fn record_send(
 mod tests {
     use super::*;
     use crate::mail::{MailError, MailFake, MailMessage, Mailer};
-    use kxed_core::debug_trace::{scope, DebugTraceLimits, DebugTraceSession, TraceRegistry};
+    use kxed_core::debug_trace::{DebugTraceLimits, DebugTraceSession, TraceRegistry, scope};
     use std::sync::Arc;
 
     #[tokio::test]
@@ -200,9 +200,9 @@ mod tests {
     #[tokio::test]
     async fn mail_plugin_registers_trace_contributor_in_build_and_publishes_events() {
         use crate::mail::{MailEvent, MailPlugin};
+        use kxed_core::ConfigLoader;
         use kxed_core::plugin::PluginManager;
         use kxed_core::testing::EVENT_LIMIT;
-        use kxed_core::ConfigLoader;
 
         let fake = MailFake::new();
         let plugin = MailPlugin::fake(fake).with_default_from("noreply@example.com");

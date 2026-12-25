@@ -1,7 +1,7 @@
+use super::super::SqlTaskStore;
 use super::super::condition::excluded_rows;
 use super::super::graph::blocked::BlockedChildren;
 use super::super::graph::links::{GraphKey, TaskKey};
-use super::super::SqlTaskStore;
 use sea_orm::sea_query::Cond;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};

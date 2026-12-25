@@ -5,7 +5,7 @@ use super::RequestContext;
 use axum::extract::{FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap};
-use kxed_utils::time::{normalize_iana_timezone, BusinessDay};
+use kxed_utils::time::{BusinessDay, normalize_iana_timezone};
 use std::convert::Infallible;
 use std::fmt;
 use std::sync::Arc;

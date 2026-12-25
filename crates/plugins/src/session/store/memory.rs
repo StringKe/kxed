@@ -1,9 +1,9 @@
 use crate::session::metrics::EvictionCounters;
 use crate::session::{LoadedRecord, SessionBackend, SessionClass, SessionKey, StoredRecord};
+use moka::Expiry;
 use moka::notification::RemovalCause;
 use moka::policy::EvictionPolicy;
 use moka::sync::Cache;
-use moka::Expiry;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

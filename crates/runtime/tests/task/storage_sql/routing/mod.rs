@@ -1,7 +1,7 @@
 mod fencing;
 mod handoff;
 
-use super::service_support::{settings, settled, until, Probe, ProbeState};
+use super::service_support::{Probe, ProbeState, settings, settled, until};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
@@ -112,13 +112,15 @@ async fn sql_claims_execute_locally_without_a_second_dispatch() {
         &TaskOutcome::Succeeded((1, 0))
     );
     assert!(forward.wire.lock().unwrap().is_none());
-    assert!(destination
-        .require_state::<ProbeState>()
-        .unwrap()
-        .attempts
-        .lock()
-        .unwrap()
-        .is_empty());
+    assert!(
+        destination
+            .require_state::<ProbeState>()
+            .unwrap()
+            .attempts
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
     source.shutdown().await.unwrap();
     destination.shutdown().await.unwrap();
 }
@@ -157,13 +159,15 @@ async fn affine_execution_uses_the_remote_host_and_cannot_replay_a_terminal_leas
         kxed_runtime::task::decode_remote_reply(&reply),
         Some(kxed_runtime::task::RemoteExecuteReply::Aborted)
     ));
-    assert!(source
-        .require_state::<ProbeState>()
-        .unwrap()
-        .attempts
-        .lock()
-        .unwrap()
-        .is_empty());
+    assert!(
+        source
+            .require_state::<ProbeState>()
+            .unwrap()
+            .attempts
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         *destination
             .require_state::<ProbeState>()

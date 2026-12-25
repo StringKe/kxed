@@ -1,24 +1,24 @@
 //! Round 2 热路径微基准：SDUI 树形构造/表体渲染/勾选联动，以及内存会话存储与进程内限流器的多线程争用。
 
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
-use kxed::plugins::livecell::sdui::table::query::{TableQuery, MAX_PER_PAGE};
+use kxed::plugins::livecell::RenderCtx;
+use kxed::plugins::livecell::sdui::table::query::{MAX_PER_PAGE, TableQuery};
 use kxed::plugins::livecell::sdui::table::records::{
-    tree_records, Record, RecordError, RecordPage, RecordSource,
+    Record, RecordError, RecordPage, RecordSource, tree_records,
 };
-use kxed::plugins::livecell::sdui::table::state::{TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
+use kxed::plugins::livecell::sdui::table::state::{KEY_SELECTED, TABLE_FIELD_ROOT, TableState};
 use kxed::plugins::livecell::sdui::table::{Table, TextColumn};
-use kxed::plugins::livecell::sdui::tree::{conduct, TreeNode};
+use kxed::plugins::livecell::sdui::tree::{TreeNode, conduct};
 use kxed::plugins::livecell::sdui::{
     ComponentEvent, ComponentOperation, RenderOperation, Schema, SchemaRender as _, Viewer,
 };
-use kxed::plugins::livecell::RenderCtx;
 use kxed::plugins::security::{RateLimiter, RateQuota, SecurityPlugin};
 use kxed::plugins::session::{
     MemorySessionStore, SessionBackend, SessionClass, SessionKey, StoredRecord,
 };
-use kxed::serde_json::{json, Value};
-use kxed::App;
+use kxed::serde_json::{Value, json};
 use std::hint::black_box;
 use std::str::FromStr;
 use std::sync::Arc;

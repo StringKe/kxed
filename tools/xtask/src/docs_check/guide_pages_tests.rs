@@ -24,8 +24,10 @@ fn a_long_opening_paragraph_fails() {
     let long = PAGE.replace("本篇做一个后台任务。", &"字".repeat(121));
     assert!(page_shape(PAGE_PATH, &long)[0].contains("1 sentences and 121 characters"));
     let missing = PAGE.replace("本篇做一个后台任务。\n\n", "");
-    assert!(page_shape(PAGE_PATH, &missing)[0]
-        .contains("start with a `# ` title followed by one short paragraph"));
+    assert!(
+        page_shape(PAGE_PATH, &missing)[0]
+            .contains("start with a `# ` title followed by one short paragraph")
+    );
 }
 
 #[test]
@@ -85,7 +87,12 @@ fn exactly_one_verify_section_with_an_exec_block_is_required() {
         ["docs/guide/04-tasks.md has 2 `## 验证` sections; write exactly one"]
     );
     let plain = page_shape(PAGE_PATH, &PAGE.replace("```bash exec", "```bash"));
-    assert_eq!(plain, ["docs/guide/04-tasks.md:14: `## 验证` needs at least one ```bash exec block so guide-check runs it"]);
+    assert_eq!(
+        plain,
+        [
+            "docs/guide/04-tasks.md:14: `## 验证` needs at least one ```bash exec block so guide-check runs it"
+        ]
+    );
     let long = format!("{PAGE}{}", "x\n".repeat(400));
     assert!(page_shape(PAGE_PATH, &long)[0].contains("lines; split it"));
 }
@@ -128,7 +135,9 @@ fn the_index_must_list_every_page_with_troubleshooting_last() {
         "1. [排查](troubleshooting.md)\n2. [起点](01-start.md)\n3. [HTTP](02-http.md)\n";
     assert_eq!(
         index_order("docs/guide/README.md", early_troubleshooting, &expected),
-        ["docs/guide/README.md lists [troubleshooting.md, 01-start.md, 02-http.md] but the guide pages are [01-start.md, 02-http.md, troubleshooting.md]; list every guide page once and keep troubleshooting.md last"]
+        [
+            "docs/guide/README.md lists [troubleshooting.md, 01-start.md, 02-http.md] but the guide pages are [01-start.md, 02-http.md, troubleshooting.md]; list every guide page once and keep troubleshooting.md last"
+        ]
     );
     let missing = "1. [起点](01-start.md)\n2. [排查](troubleshooting.md)\n";
     assert_eq!(
@@ -157,7 +166,9 @@ fn the_repository_rule_reports_gaps_and_a_missing_index() {
     let renamed = ("docs/guide/README.md", "1. [起点](01-start.md)\n");
     assert_eq!(
         repository(&[pages[0], renamed]),
-        ["docs/guide/README.md:1: the listed link to 01-start.md reads `起点` but the page title is `后台任务`; write the title or the part before its colon"]
+        [
+            "docs/guide/README.md:1: the listed link to 01-start.md reads `起点` but the page title is `后台任务`; write the title or the part before its colon"
+        ]
     );
 }
 

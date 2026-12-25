@@ -1,5 +1,5 @@
 use crate::notify::{Channels, NotifyError};
-use kxed_core::{Identity, Uid, MAX_GUARD_NAME_BYTES};
+use kxed_core::{Identity, MAX_GUARD_NAME_BYTES, Uid};
 use serde_json::Value;
 
 /// 通知名的字节上限，同时是存储列宽。
@@ -190,8 +190,8 @@ pub(crate) fn encode_body(channel: &str, body: &Value) -> Result<String, NotifyE
 
 #[cfg(test)]
 mod tests {
-    use super::{encode_body, validate_name, Recipient, MAX_BODY_BYTES, MAX_RECIPIENT_ID_BYTES};
-    use kxed_core::{GuardName, Identity, Uid, MAX_GUARD_NAME_BYTES};
+    use super::{MAX_BODY_BYTES, MAX_RECIPIENT_ID_BYTES, Recipient, encode_body, validate_name};
+    use kxed_core::{GuardName, Identity, MAX_GUARD_NAME_BYTES, Uid};
     use serde_json::json;
 
     #[test]

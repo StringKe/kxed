@@ -5,10 +5,10 @@ use crate::fly::panel::Panel;
 use crate::fly::resource::transfer::{self, TransferRequest, TransferRoute};
 use crate::fly::{ImportAction, ResourceAccess, ResourceAction, ResourceContract, ResourceError};
 use crate::sdui::{
-    cell_text, Language, Layout, LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema,
-    TableQuery, TextInput, Viewer,
+    Language, Layout, LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema, TableQuery,
+    TextInput, Viewer, cell_text,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -170,11 +170,13 @@ async fn the_shell_loads_the_layout_scripts_in_order() {
     assert!(!page.contains(crate::sdui::STYLE_CSS), "{page}");
     assert!(page.contains("<style"), "{page}");
     assert_in_shell(&route.import_too_large(request()).await.document);
-    assert!(route
-        .import_too_large(request())
-        .await
-        .document
-        .contains("runtime.js"));
+    assert!(
+        route
+            .import_too_large(request())
+            .await
+            .document
+            .contains("runtime.js")
+    );
 }
 
 #[tokio::test]

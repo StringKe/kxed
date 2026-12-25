@@ -1,4 +1,4 @@
-use super::{child, child_claim, definition, root, DatabaseFixture};
+use super::{DatabaseFixture, child, child_claim, definition, root};
 use kxed_runtime::task::storage::{GraphStore, TaskStore};
 use kxed_runtime::task::{TaskMode, TaskStatus};
 use std::time::Duration;
@@ -85,13 +85,15 @@ async fn a_slow_first_child_bounds_how_far_later_children_can_run() {
         )
         .await
         .unwrap();
-    assert!(fixture
-        .reconnect()
-        .await
-        .claim(child_claim(3))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        fixture
+            .reconnect()
+            .await
+            .claim(child_claim(3))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     fixture
         .store
         .finish(

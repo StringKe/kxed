@@ -5,8 +5,8 @@ mod unhandled_action;
 
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::Viewer;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) struct OpenPanel(pub(super) AtomicBool);
 

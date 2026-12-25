@@ -1,6 +1,6 @@
 use crate::i18n::{I18nConfig, LanguageSetup, NotificationLocale, RenderedNotification};
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_i18n::{load_dir, Catalog, I18n, Locale, MessageArg, TextDirection};
+use kxed_i18n::{Catalog, I18n, Locale, MessageArg, TextDirection, load_dir};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;

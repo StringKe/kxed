@@ -3,8 +3,8 @@ mod wire;
 
 use super::tidb_preset::{TIDB_PRESET_SET_SQL, TIDB_PRESET_VERIFY_SQL};
 use crate::seaorm::{
-    begin_transaction_with_options, transaction_for, CancellableTransaction,
-    TransactionTimeoutOptions,
+    CancellableTransaction, TransactionTimeoutOptions, begin_transaction_with_options,
+    transaction_for,
 };
 use mock_server::PresetMockServer;
 use sea_orm::{IsolationLevel, TransactionOptions};
@@ -30,9 +30,11 @@ async fn preset_named_pool_elides_three_round_trips_and_leaves_plain_pool_unchan
     let connect_sqls = server.sqls_since(connect_mark);
     assert!(connect_sqls.iter().any(|s| s == TIDB_PRESET_SET_SQL));
     assert!(connect_sqls.iter().any(|s| s == TIDB_PRESET_VERIFY_SQL));
-    assert!(connect_sqls
-        .iter()
-        .all(|s| !s.to_ascii_uppercase().contains("SET GLOBAL")));
+    assert!(
+        connect_sqls
+            .iter()
+            .all(|s| !s.to_ascii_uppercase().contains("SET GLOBAL"))
+    );
 
     let mark = server.mark();
     let raw = begin_transaction_with_options(&preset_db, rc_options())
@@ -87,10 +89,12 @@ async fn preset_named_pool_elides_three_round_trips_and_leaves_plain_pool_unchan
     .await
     .unwrap();
     rr.rollback().await.unwrap();
-    assert!(server
-        .sqls_since(mark_rr)
-        .iter()
-        .any(|s| s.to_ascii_uppercase().contains("REPEATABLE READ")));
+    assert!(
+        server
+            .sqls_since(mark_rr)
+            .iter()
+            .any(|s| s.to_ascii_uppercase().contains("REPEATABLE READ"))
+    );
 
     let mark_tf = server.mark();
     transaction_for(
@@ -102,12 +106,16 @@ async fn preset_named_pool_elides_three_round_trips_and_leaves_plain_pool_unchan
     .await
     .unwrap();
     let tf_sqls = server.sqls_since(mark_tf);
-    assert!(tf_sqls
-        .iter()
-        .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION")));
-    assert!(tf_sqls
-        .iter()
-        .all(|s| !s.to_ascii_uppercase().contains("FAIR_LOCKING =")));
+    assert!(
+        tf_sqls
+            .iter()
+            .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION"))
+    );
+    assert!(
+        tf_sqls
+            .iter()
+            .all(|s| !s.to_ascii_uppercase().contains("FAIR_LOCKING ="))
+    );
 
     let plain_connect_mark = server.mark();
     let plain_db = server
@@ -115,9 +123,11 @@ async fn preset_named_pool_elides_three_round_trips_and_leaves_plain_pool_unchan
         .await
         .unwrap();
     let plain_connect_sqls = server.sqls_since(plain_connect_mark);
-    assert!(plain_connect_sqls
-        .iter()
-        .all(|s| !s.contains("transaction_isolation") && !s.contains("fair_locking")));
+    assert!(
+        plain_connect_sqls
+            .iter()
+            .all(|s| !s.contains("transaction_isolation") && !s.contains("fair_locking"))
+    );
 
     let plain_tx_mark = server.mark();
     let plain_tx = CancellableTransaction::begin_with_options(&plain_db, rc_options())
@@ -125,15 +135,20 @@ async fn preset_named_pool_elides_three_round_trips_and_leaves_plain_pool_unchan
         .unwrap();
     plain_tx.commit().await.unwrap();
     let plain_sqls = server.sqls_since(plain_tx_mark);
-    assert!(plain_sqls.iter().any(|s| s
-        .to_ascii_uppercase()
-        .contains("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")));
-    assert!(plain_sqls
-        .iter()
-        .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")));
-    assert!(plain_sqls
-        .iter()
-        .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON")));
+    assert!(plain_sqls.iter().any(|s| {
+        s.to_ascii_uppercase()
+            .contains("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+    }));
+    assert!(
+        plain_sqls
+            .iter()
+            .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF"))
+    );
+    assert!(
+        plain_sqls
+            .iter()
+            .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON"))
+    );
 
     preset_db.close().await.unwrap();
     plain_db.close().await.unwrap();
@@ -178,12 +193,16 @@ async fn preset_reapplies_and_verifies_after_reconnect() {
         .collect();
     assert!(new_conn_sqls.contains(&TIDB_PRESET_SET_SQL));
     assert!(new_conn_sqls.contains(&TIDB_PRESET_VERIFY_SQL));
-    assert!(new_conn_sqls
-        .iter()
-        .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION")));
-    assert!(new_conn_sqls
-        .iter()
-        .all(|s| !s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")));
+    assert!(
+        new_conn_sqls
+            .iter()
+            .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION"))
+    );
+    assert!(
+        new_conn_sqls
+            .iter()
+            .all(|s| !s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF"))
+    );
     db.close().await.unwrap();
 }
 
@@ -283,12 +302,14 @@ async fn fallback_policy_reverts_to_per_tx_on_initial_and_reconnect_failure() {
             .contains("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")),
         "fallback pool must send per-tx RC: {sqls:?}"
     );
-    assert!(sqls
-        .iter()
-        .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")));
-    assert!(sqls
-        .iter()
-        .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON")));
+    assert!(
+        sqls.iter()
+            .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF"))
+    );
+    assert!(
+        sqls.iter()
+            .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON"))
+    );
     db.close().await.unwrap();
 
     server.state.reject_set_code.store(0, Ordering::Release);
@@ -301,10 +322,12 @@ async fn fallback_policy_reverts_to_per_tx_on_initial_and_reconnect_failure() {
         .await
         .unwrap();
     ok_tx.rollback().await.unwrap();
-    assert!(server
-        .sqls_since(ok_mark)
-        .iter()
-        .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION")));
+    assert!(
+        server
+            .sqls_since(ok_mark)
+            .iter()
+            .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION"))
+    );
 
     server
         .state
@@ -332,11 +355,15 @@ async fn fallback_policy_reverts_to_per_tx_on_initial_and_reconnect_failure() {
             .contains("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")),
         "reconnect fallback must automatically retry with per-tx RC: {fallback_sqls:?}"
     );
-    assert!(fallback_sqls
-        .iter()
-        .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")));
-    assert!(fallback_sqls
-        .iter()
-        .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON")));
+    assert!(
+        fallback_sqls
+            .iter()
+            .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF"))
+    );
+    assert!(
+        fallback_sqls
+            .iter()
+            .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON"))
+    );
     db2.close().await.unwrap();
 }

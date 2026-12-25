@@ -1,4 +1,4 @@
-use super::{admission, claim, Store};
+use super::{Store, admission, claim};
 use kxed_runtime::task::storage::{StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_runtime::task::{TaskId, TaskPriority};
 

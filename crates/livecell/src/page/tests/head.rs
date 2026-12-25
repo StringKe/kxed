@@ -300,11 +300,13 @@ fn client_sdk_tracks_the_effective_mode_and_can_be_requested_explicitly() {
     let layout = Layout::new();
     let clients_hash =
         crate::asset::static_content_hash(crate::asset::CLIENTS_SCRIPT.source.content());
-    assert!(layout
-        .document("page", &page)
-        .to_html()
-        .unwrap()
-        .contains(&format!("clients:{clients_hash:016x}")));
+    assert!(
+        layout
+            .document("page", &page)
+            .to_html()
+            .unwrap()
+            .contains(&format!("clients:{clients_hash:016x}"))
+    );
     assert_eq!(count(layout.clone(), &page), 0);
     page.chrome.push_transport = Some(crate::PushTransport::WebTransport);
     assert_eq!(count(layout.clone(), &page), 1);

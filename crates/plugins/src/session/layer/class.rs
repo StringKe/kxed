@@ -1,8 +1,8 @@
 use crate::session::{Session, SessionClass, SessionError};
 use serde_json::Value;
 use time::OffsetDateTime;
-use tower_sessions::session::Record;
 use tower_sessions::Expiry;
+use tower_sessions::session::Record;
 
 /// 标记会话处于已登录状态的保留字段名；业务数据请勿使用 `kxed.session.` 前缀。
 pub const AUTHENTICATED_KEY: &str = "kxed.session.authenticated";

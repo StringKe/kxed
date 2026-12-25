@@ -1,7 +1,7 @@
 //! 注册新主体（含 `Settings` 热策略覆盖、3 档删后再注册检查、并发唯一冲突兜底与 `public_id` 碰撞重试）。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_security_stamp, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, generate_security_stamp};
 use crate::identity::config::ReRegistrationPolicy;
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;

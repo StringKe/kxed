@@ -1,6 +1,6 @@
 use crate::support::{
-    mesh_addr_of, mesh_config, mesh_config_with_bind, mesh_url, start_node, start_peer,
-    wait_for_draining, wait_for_peers, PSK_PRIMARY,
+    PSK_PRIMARY, mesh_addr_of, mesh_config, mesh_config_with_bind, mesh_url, start_node,
+    start_peer, wait_for_draining, wait_for_peers,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
 use std::sync::Arc;

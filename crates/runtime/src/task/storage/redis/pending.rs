@@ -1,8 +1,8 @@
 use super::census::{PRIORITIES, STATUS_PAGE};
 use super::claim::quarantined;
-use super::{commit, record, retention, scripts, RedisTaskStore};
+use super::{RedisTaskStore, commit, record, retention, scripts};
 use crate::task::storage::{
-    StoredTaskType, TaskStoreError, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH,
+    MAX_STORE_CLAIM_BATCH, MAX_STORED_TASK_BYTES, StoredTaskType, TaskStoreError,
 };
 use crate::task::{TaskId, TaskStatus};
 use bytes::Bytes;

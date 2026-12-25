@@ -1,7 +1,7 @@
 //! `kxed::http::sse::Sse`：事件流按 `text/event-stream` 发出，停机时先发 drain 帧再正常结束，停机不记退出错误。
 
-use futures_util::{stream, StreamExt};
-use kxed::http::sse::{Event as SseEvent, KeepAlive, Sse, DRAIN_EVENT};
+use futures_util::{StreamExt, stream};
+use kxed::http::sse::{DRAIN_EVENT, Event as SseEvent, KeepAlive, Sse};
 use kxed::prelude::*;
 use std::convert::Infallible;
 use std::time::Duration;

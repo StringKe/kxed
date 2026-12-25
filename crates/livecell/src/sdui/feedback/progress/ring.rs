@@ -1,10 +1,10 @@
 //! RingProgress：多段环形进度，环心可放任意内容。整张图以 `role="img"` 加一句汇总文字暴露给读屏，各段的名字与夹过的百分比都在里面，不需要读者去看颜色。
 
-use super::svg::{root_attrs, Ring};
+use super::svg::{Ring, root_attrs};
 use crate::sdui::feedback::{clamp_percent, progress_style};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{stylesheet, AttrBag, AttrBagExt, PreEscaped, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSsr, stylesheet};
 
 /// 线宽上限（viewBox 单位）。超过半径的一半，环心就没有地方放标签了。
 const MAX_THICKNESS: u8 = 25;

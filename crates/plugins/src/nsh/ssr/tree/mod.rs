@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use nsh_core::{
     AttributedText, Bounds, EventKind, ImageSource, InputConfig, MountBatch, MountItem, NodeId,
-    Points, ResizeMode, ViewKind, ViewProps, ViewStyle, ROOT_ID,
+    Points, ROOT_ID, ResizeMode, ViewKind, ViewProps, ViewStyle,
 };
 
 mod html;

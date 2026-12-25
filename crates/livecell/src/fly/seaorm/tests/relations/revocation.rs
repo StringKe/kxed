@@ -32,20 +32,26 @@ pub(in super::super) async fn revoke_and_race(db: &DatabaseConnection) {
     for allowed in [owner_allowed, related_allowed] {
         allowed.store(false, Ordering::SeqCst);
         assert!(source.load(&TableQuery::new()).await.is_err());
-        assert!(relation
-            .find(&alpha, winning, free.id)
-            .await
-            .ok()
-            .flatten()
-            .is_none());
-        assert!(relation
-            .create(&alpha, winning, &json!({"title":"Denied"}))
-            .await
-            .is_err());
-        assert!(relation
-            .update(&alpha, winning, free.id, &json!({"title":"Denied"}))
-            .await
-            .is_err());
+        assert!(
+            relation
+                .find(&alpha, winning, free.id)
+                .await
+                .ok()
+                .flatten()
+                .is_none()
+        );
+        assert!(
+            relation
+                .create(&alpha, winning, &json!({"title":"Denied"}))
+                .await
+                .is_err()
+        );
+        assert!(
+            relation
+                .update(&alpha, winning, free.id, &json!({"title":"Denied"}))
+                .await
+                .is_err()
+        );
         assert!(relation.delete(&alpha, winning, free.id).await.is_err());
         assert!(relation.associate(&alpha, winning, free.id).await.is_err());
         assert!(relation.dissociate(&alpha, winning, free.id).await.is_err());
@@ -61,10 +67,12 @@ pub(in super::super) async fn revoke_and_race(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert!(source.load(&TableQuery::new()).await.is_err());
-    assert!(relation
-        .update(&alpha, winning, free.id, &json!({"title":"Stale owner"}))
-        .await
-        .is_err());
+    assert!(
+        relation
+            .update(&alpha, winning, free.id, &json!({"title":"Stale owner"}))
+            .await
+            .is_err()
+    );
     assert!(relation.dissociate(&alpha, winning, free.id).await.is_err());
     let unchanged = item::Entity::find_by_id(free.id)
         .one(db)
@@ -88,10 +96,12 @@ pub(in super::super) async fn revoke_and_race(db: &DatabaseConnection) {
         )
         .unwrap();
     let unchanged_owner = if winning == first { second } else { first };
-    assert!(restricted
-        .associate(&alpha, unchanged_owner, unassigned.id)
-        .await
-        .is_err());
+    assert!(
+        restricted
+            .associate(&alpha, unchanged_owner, unassigned.id)
+            .await
+            .is_err()
+    );
     assert_eq!(
         item::Entity::find_by_id(unassigned.id)
             .one(db)

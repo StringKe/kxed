@@ -1,7 +1,7 @@
-use super::service_support::{settings, until_async, STORAGE_SETTLE};
+use super::service_support::{STORAGE_SETTLE, settings, until_async};
 use super::support::DatabaseFixture;
-use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
+use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{
     NormalTask, RetryPolicy, TaskCtx, TaskFailure, TaskHandle, TaskMode, TaskOrigin, TaskOutcome,

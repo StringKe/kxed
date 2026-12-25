@@ -16,9 +16,9 @@ mod supervisor_tests;
 #[cfg(test)]
 mod tests;
 
-use super::{config_error, flag, optional, ready, Builtin, BuiltinFuture, BuiltinOutcome};
-use crate::app::App;
+use super::{Builtin, BuiltinFuture, BuiltinOutcome, config_error, flag, optional, ready};
 use crate::AppErr;
+use crate::app::App;
 use axum::http::StatusCode;
 use kxed_core::command::{ArgKind, CommandTier, Output, ParsedArgs, Table};
 use std::io::{ErrorKind, Write};

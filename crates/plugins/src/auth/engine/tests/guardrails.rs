@@ -219,9 +219,11 @@ async fn pat_recent_auth_impersonator_and_delegation_guardrails() {
         d_del_pat.deny_reason,
         Some(DenyReason::RestrictedTokenOutOfScope)
     );
-    assert!(d_del_pat
-        .matched_policies
-        .contains(&BUILTIN_FORBID_RESTRICTED_TOKEN_ID.to_owned()));
+    assert!(
+        d_del_pat
+            .matched_policies
+            .contains(&BUILTIN_FORBID_RESTRICTED_TOKEN_ID.to_owned())
+    );
 
     // 2. recent_auth 过期（400s > 300s）拒绝，新鲜（60s <= 300s）放行
     let stale_req = AuthzRequest::new(admin_uid.clone(), "Record::Action::\"Delete\"")
@@ -242,9 +244,11 @@ async fn pat_recent_auth_impersonator_and_delegation_guardrails() {
     let d_imp = authorizer.inspect(&chg_pwd_req).await.unwrap();
     assert!(!d_imp.is_allowed());
     assert_eq!(d_imp.deny_reason, Some(DenyReason::ImpersonatorRestricted));
-    assert!(d_imp
-        .matched_policies
-        .contains(&BUILTIN_FORBID_IMPERSONATOR_SENSITIVE_ID.to_owned()));
+    assert!(
+        d_imp
+            .matched_policies
+            .contains(&BUILTIN_FORBID_IMPERSONATOR_SENSITIVE_ID.to_owned())
+    );
 
     // 4. 服务间委托调用（on_behalf_of）
     let del_svc_req = AuthzRequest::new(service_uid, "Record::Action::\"Delete\"")

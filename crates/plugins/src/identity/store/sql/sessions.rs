@@ -1,10 +1,10 @@
 //! `SqlIdentityStore` 在线会话表（`<p>_user_sessions`）：签发、单次 `JOIN` 热路径查询与原子续期。
 
+use super::SqlIdentityStore;
 use super::codec::{decode_err, decode_user_prefixed, opt_ts_val, ts_val};
 use super::codec_extra::{decode_session, decode_session_prefixed};
 use super::error::{map_db_err, map_unavailable};
 use super::users::USERS_COLS;
-use super::SqlIdentityStore;
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::error::IdentityError;
 use crate::identity::model::{SessionWithUser, UserSession};

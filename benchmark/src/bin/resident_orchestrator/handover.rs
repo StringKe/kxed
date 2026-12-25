@@ -4,7 +4,7 @@ use super::http::{self, Outcome};
 use super::ledger::Ledger;
 use super::phases::{self, ROOM};
 use super::probe;
-use super::process::{signal, wait_exit, Node};
+use super::process::{Node, signal, wait_exit};
 use std::time::{Duration, Instant};
 
 /// 优雅停机不应制造 Timeout / Interrupted；留 4 次余量给一次 mesh session 拆除与一次重路由，超过这个数说明交接过程里有调用真的悬在半路。
@@ -94,7 +94,7 @@ async fn drive(
                         return Err(format!(
                             "R9: two executors during the handover: {pid} and {}",
                             reply.pid
-                        ))
+                        ));
                     }
                     None if reply.pid != owner => {
                         successor = Some(reply.pid);

@@ -1,6 +1,6 @@
-use super::{store_err, SqlDeliveryStore};
+use super::{SqlDeliveryStore, store_err};
 use crate::delivery::crypto::sha256_hex;
-use crate::delivery::store::{pack_blob_key, DeliveryStore};
+use crate::delivery::store::{DeliveryStore, pack_blob_key};
 use crate::delivery::{DeliveryError, RevocationList};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbBackend, Value};
 use crate::seaorm::sql::statement;

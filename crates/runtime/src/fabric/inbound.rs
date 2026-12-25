@@ -1,5 +1,5 @@
 use crate::fabric::sync::atomic::{AtomicU64, Ordering};
-use crate::fabric::types::{is_resident_kind, Reject};
+use crate::fabric::types::{Reject, is_resident_kind};
 use std::sync::Arc;
 use tokio::sync::Notify;
 

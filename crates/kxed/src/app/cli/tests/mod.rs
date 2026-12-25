@@ -96,9 +96,11 @@ fn record_notes_go_to_stderr_in_text_mode_only() {
 fn control_characters_never_reach_the_terminal() {
     let hostile = "v1\u{1b}[2J\u{1b}]0;title\u{7}\u{9b}31m\r\nnext\tcell\u{7f}";
     let shown = printable(hostile);
-    assert!(shown
-        .chars()
-        .all(|c| !c.is_control() || c == '\n' || c == '\t'));
+    assert!(
+        shown
+            .chars()
+            .all(|c| !c.is_control() || c == '\n' || c == '\t')
+    );
     assert_eq!(
         shown,
         "v1\u{fffd}[2J\u{fffd}]0;title\u{fffd}\u{fffd}31m\u{fffd}\nnext\tcell\u{fffd}"

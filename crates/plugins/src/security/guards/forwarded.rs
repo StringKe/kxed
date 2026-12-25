@@ -1,6 +1,6 @@
+use super::Guard;
 #[cfg(not(kxed_loom))]
 use super::warn_rate::WarnRate;
-use super::Guard;
 use crate::security::SecurityMetrics;
 use axum::extract::Request;
 use axum::http::header::FORWARDED;

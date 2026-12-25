@@ -1,8 +1,8 @@
 //! facade 的扩展 trait：推送、在线查询与事件发布依赖 facade 的连接 runtime 与 Task 存储，进不了 kernel 的 `AppCtx`。
 
-use crate::context::{delivering_runtime, presence_runtime, Broadcast};
-use crate::topic::{push_with_runtime, TopicSubscription};
 use crate::AppCtx;
+use crate::context::{Broadcast, delivering_runtime, presence_runtime};
+use crate::topic::{TopicSubscription, push_with_runtime};
 use kxed_core::{CloseReason, PushError};
 use kxed_runtime::event::Event;
 use kxed_runtime::fabric::{Reject, Uid};
@@ -79,7 +79,7 @@ pub trait AppCtxPresence {
 
     /// 被跟踪的成员及其元数据（`Ws::join_with` 或 presence channel 登记），读本进程持有的全集群副本，不发网络请求；`limit` 取 1..=1024。
     fn topic_presence(&self, topic: &str, limit: usize)
-        -> Result<TopicPresence, TopicMembersError>;
+    -> Result<TopicPresence, TopicMembersError>;
 
     /// 零跨进程请求判断本机同步的全集群 `topic_presence` 副本中 `topic` 是否有已登记成员，适合「有人看才查库发广播」短路优化。
     fn has_topic_presence(&self, topic: &str) -> Result<bool, TopicMembersError>;
@@ -90,7 +90,7 @@ pub trait AppCtxPresence {
     /// 关闭全集群绑定到 `uid` 的连接，客户端收到 `reason` 对应的终局 close code（4001、4002 或 1008）后停止重连；返回本进程关闭的条数。
     /// 投递面已停止 `Rejected(Closed)`（运维命令进程同样如此）；有存活进程没收到通知 `Rejected(Busy)`，本进程的连接已关闭，重试是幂等的；guard 段不合规则是 `InvalidGuard`，没有关闭任何连接。
     fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason)
-        -> Result<usize, PushError>;
+    -> Result<usize, PushError>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
@@ -186,7 +186,9 @@ fn guarded(uid: Uid) -> Option<Uid> {
         return Some(uid);
     }
     if !WARNED.swap(true, Ordering::Relaxed) {
-        tracing::warn!("is_online received a uid whose guard name is invalid, so it reports offline; check the guard passed to Uid::of");
+        tracing::warn!(
+            "is_online received a uid whose guard name is invalid, so it reports offline; check the guard passed to Uid::of"
+        );
     }
     None
 }

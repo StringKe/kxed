@@ -1,8 +1,8 @@
 use super::super::commands::{planned_images, steps, teardown};
-use super::super::{images, load_secrets, variables, Kv, Round, Secrets, Sql};
-use super::{Selection, Spec, Target, ROUNDS};
+use super::super::{Kv, Round, Secrets, Sql, images, load_secrets, variables};
+use super::{ROUNDS, Selection, Spec, Target};
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::Command;
 use std::time::Instant;
 

@@ -1,9 +1,9 @@
-use super::client_ip::ForwardedClient;
 use super::Guard;
-use crate::security::{trace, SecurityMetrics, SecurityRejectReason};
+use super::client_ip::ForwardedClient;
+use crate::security::{SecurityMetrics, SecurityRejectReason, trace};
 use axum::extract::Request;
-use axum::http::header::ORIGIN;
 use axum::http::StatusCode;
+use axum::http::header::ORIGIN;
 use axum::response::{IntoResponse, Response};
 use kxed_core::debug_trace::TraceSeverity;
 use kxed_core::{AppErr, RequestScheme, TrustedForwardedHost};
@@ -169,8 +169,8 @@ impl Guard for Csrf {
 mod tests {
     use super::*;
     use axum::body::Body;
-    use axum::http::header::{COOKIE, HOST};
     use axum::http::Method;
+    use axum::http::header::{COOKIE, HOST};
 
     const TARGET_HOST: &str = "app.example:8443";
 

@@ -263,8 +263,8 @@ fn spawn_activation(
 
 #[cfg(test)]
 mod tests {
-    use crate::livecell::warn_count::WarnCount;
     use crate::livecell::LivecellPlugin;
+    use crate::livecell::warn_count::WarnCount;
     use kxed_core::crypto::AppKey;
     use kxed_core::testing::PluginHarness;
     use kxed_core::{ProcessRole, ProcessTopology};
@@ -296,10 +296,12 @@ mod tests {
             .await
             .unwrap();
         drop(guard);
-        assert!(without_key
-            .state::<LivecellRuntime>()
-            .unwrap()
-            .is_recovery_enabled());
+        assert!(
+            without_key
+                .state::<LivecellRuntime>()
+                .unwrap()
+                .is_recovery_enabled()
+        );
         assert!(
             warnings.joined().contains("app.key"),
             "{}",
@@ -320,10 +322,11 @@ mod tests {
             .boot()
             .await
             .unwrap();
-        assert!(auto
-            .state::<LivecellRuntime>()
-            .unwrap()
-            .is_recovery_enabled());
+        assert!(
+            auto.state::<LivecellRuntime>()
+                .unwrap()
+                .is_recovery_enabled()
+        );
         auto.shutdown().await.unwrap();
 
         let mut off = PluginHarness::new()
@@ -335,10 +338,11 @@ mod tests {
             .boot()
             .await
             .unwrap();
-        assert!(!off
-            .state::<LivecellRuntime>()
-            .unwrap()
-            .is_recovery_enabled());
+        assert!(
+            !off.state::<LivecellRuntime>()
+                .unwrap()
+                .is_recovery_enabled()
+        );
         off.shutdown().await.unwrap();
     }
 }

@@ -1,9 +1,9 @@
 //! 站内信：游标分页新的在前，未读计数、已读与删除都只作用于本人。
 
-use crate::support::{serving, sqlite, FakePush, Paid};
+use crate::support::{FakePush, Paid, serving, sqlite};
 use kxed_core::{AppCtx, AppErr, Collection, CursorQuery, PageMeta};
 use kxed_plugins::notify::{AppCtxNotify, DatabaseNotification, NotifyError, Recipient};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn query(uri: &str) -> CursorQuery {
     CursorQuery::from_uri(&uri.parse().unwrap()).unwrap()
@@ -108,9 +108,11 @@ async fn reading_and_deleting_only_touch_the_recipients_own_notifications() {
     assert_eq!(invoices(&page), [json!(3), json!(2)]);
     let all = hers_inbox.page(&query("/inbox")).await.unwrap();
     assert_eq!(all.data.len(), 3);
-    assert!(all.data[2]
-        .read_at
-        .is_some_and(|at| at >= all.data[2].created_at));
+    assert!(
+        all.data[2]
+            .read_at
+            .is_some_and(|at| at >= all.data[2].created_at)
+    );
 
     assert_eq!(hers_inbox.mark_all_read().await.unwrap(), 2);
     assert_eq!(hers_inbox.unread_count().await.unwrap(), 0);

@@ -1,7 +1,7 @@
 //! 核验标注「摘自 <path>」的不编译块：每行非注释代码去掉空白后须为目标源文件去掉空白后的子串（路径先按文档目录解析，再按仓库根解析）。
 //! 与源文件不逐行一致的示意块不得标注「摘自」。
 
-use super::{join, markdown, read, Tracked};
+use super::{Tracked, join, markdown, read};
 use anyhow::Result;
 use std::path::Path;
 

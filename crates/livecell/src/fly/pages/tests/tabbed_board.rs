@@ -9,10 +9,10 @@ use crate::fly::{ResourceAction, ResourceError};
 use crate::hooks::{PageHook, RenderHookSlot};
 use crate::sdui::table::{MemoryRecords, Table, TableQuery, TextColumn};
 use crate::sdui::{
-    icons, Color, ComponentEvent, EventCtx, LivecellRuntime, Modal, MountCtx, NumberInput,
-    PageLanguage, PreEscaped, RouteSkeleton, Schema, Section, TextInput, Viewer,
+    Color, ComponentEvent, EventCtx, LivecellRuntime, Modal, MountCtx, NumberInput, PageLanguage,
+    PreEscaped, RouteSkeleton, Schema, Section, TextInput, Viewer, icons,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

@@ -1,11 +1,11 @@
 use super::ask_lanes::LanePermit;
 use super::{CloseReason, CreditLease, PeerSession, RemoteInbound, ReplyPermit};
 use crate::fabric::budget::Budgeted;
-use crate::fabric::codec::{encode_wire, Frame};
-use crate::fabric::executor::{route_tell_contained, AbandonableAsk};
+use crate::fabric::codec::{Frame, encode_wire};
+use crate::fabric::executor::{AbandonableAsk, route_tell_contained};
 use crate::fabric::metrics::InboundDrop;
 use crate::fabric::types::{
-    AskHandlerError, Envelope, MailboxHandler, Reject, ReplyParts, HANDLER_PANIC_PAYLOAD,
+    AskHandlerError, Envelope, HANDLER_PANIC_PAYLOAD, MailboxHandler, Reject, ReplyParts,
 };
 use bytes::Bytes;
 use futures_util::FutureExt;
@@ -98,7 +98,7 @@ pub(super) fn spawn_control_ask(
         .and_then(|local| Ok((local, ask_handlers.clone().try_acquire_owned()?)));
     let reason = match permits {
         Ok(permits) => {
-            return spawn_remote_ask(session.clone(), handler.clone(), permits, received)
+            return spawn_remote_ask(session.clone(), handler.clone(), permits, received);
         }
         Err(tokio::sync::TryAcquireError::NoPermits) => Reject::Busy,
         Err(tokio::sync::TryAcquireError::Closed) => Reject::Closed,

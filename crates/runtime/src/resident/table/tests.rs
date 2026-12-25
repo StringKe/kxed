@@ -1,11 +1,11 @@
 //! 差分扫描的轮转收敛性测试：有界采样必须在有限轮内覆盖全部槽位，防止超出单轮上限的槽位漏掉主动回收。
 
 use super::*;
-use crate::resident::ownership::OwnershipGuard;
 use crate::resident::ResidentId;
+use crate::resident::ownership::OwnershipGuard;
 use std::collections::HashSet;
 use std::sync::OnceLock;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 struct Installed {
     key: ResidentKey,
@@ -249,9 +249,11 @@ fn a_rejecting_guard_neither_installs_a_slot_nor_moves_the_counter() {
         )
     };
 
-    assert!(table
-        .insert_if_absent(key.clone(), &digest, || false, make)
-        .is_none());
+    assert!(
+        table
+            .insert_if_absent(key.clone(), &digest, || false, make)
+            .is_none()
+    );
     assert_eq!(table.active(), 0);
     assert!(table.get(&key, &digest).is_none());
 }

@@ -4,7 +4,7 @@ mod echo;
 
 use kxed::prelude::{Deserialize, Serialize};
 use kxed_bench::epoch_ms;
-use kxed_bench::launch::{ports, Instance, Launcher, HOST_ENV};
+use kxed_bench::launch::{HOST_ENV, Instance, Launcher, ports};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::process::Stdio;

@@ -1,13 +1,13 @@
 use super::{
-    config_error, load, optional, ready, separate_ws, short_type_name, Builtin, BuiltinOutcome,
+    Builtin, BuiltinOutcome, config_error, load, optional, ready, separate_ws, short_type_name,
 };
 use crate::app::App;
 use crate::server::RuntimeConfig;
 use axum::http::Method;
 use futures_util::future::BoxFuture;
 use kxed_core::command::{
-    usage_error, ArgKind, Cell, CommandTier, Output, ParsedArgs, RouteInfo, RouteKind, Table,
-    JSON_OPTION,
+    ArgKind, Cell, CommandTier, JSON_OPTION, Output, ParsedArgs, RouteInfo, RouteKind, Table,
+    usage_error,
 };
 use kxed_core::{AppErr, ProcessCapabilities, RESERVED_HTTP_PATHS};
 

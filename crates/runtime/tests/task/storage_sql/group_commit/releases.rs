@@ -1,4 +1,4 @@
-use super::{claim, leases, row_lock_fixture, store, TaskStore};
+use super::{TaskStore, claim, leases, row_lock_fixture, store};
 use futures_util::future::join_all;
 use std::collections::HashSet;
 
@@ -44,10 +44,12 @@ async fn a_partial_release_reports_only_valid_fences_and_keeps_the_rest() {
         let valid = current
             .iter()
             .map(|task| store.release(task.lease.unwrap()));
-        assert!(join_all(valid)
-            .await
-            .iter()
-            .all(|result| *result == Ok(true)));
+        assert!(
+            join_all(valid)
+                .await
+                .iter()
+                .all(|result| *result == Ok(true))
+        );
         store.close().await.unwrap();
     }
 }

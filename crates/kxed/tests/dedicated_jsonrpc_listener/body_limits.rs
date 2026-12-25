@@ -4,7 +4,7 @@ use crate::support::post_raw;
 use kxed::http::HttpListenerService;
 use kxed::plugins::rpc::jsonrpc::{JsonRpcPlugin, JsonRpcRouter, JsonRpcStrictSingleOptions};
 use kxed::prelude::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::{Ipv4Addr, SocketAddr};
 
 const KIB_512: usize = 512 * 1024;

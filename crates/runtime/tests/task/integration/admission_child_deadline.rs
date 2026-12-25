@@ -1,12 +1,12 @@
 use crate::support;
 
 use kxed_runtime::task::{
-    task, ChildKey, MapCtx, MapEmitError, MapTask, NormalTask, TaskCtx, TaskService, TaskSettings,
+    ChildKey, MapCtx, MapEmitError, MapTask, NormalTask, TaskCtx, TaskService, TaskSettings, task,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::task::{Context, Waker};
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -64,10 +64,12 @@ async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() 
     CHILD_STARTED.notified().await;
     let mut candidate =
         Box::pin(context.emit_child(ChildKey::new("expired").unwrap(), BoundaryChild(1)));
-    assert!(candidate
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-        .is_pending());
+    assert!(
+        candidate
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending()
+    );
     tokio::time::advance(Duration::from_secs(2)).await;
     RELEASE.notify_one();
     CHILD_COMPLETED.notified().await;

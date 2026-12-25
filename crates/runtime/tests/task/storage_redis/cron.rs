@@ -1,4 +1,4 @@
-use super::support::{admission, declaration, Fixture};
+use super::support::{Fixture, admission, declaration};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{
@@ -41,41 +41,49 @@ async fn cron_cancel_reregister_fences_prior_generation_and_retains_occurrences(
         .advance_cron(advance(&first, None))
         .await
         .unwrap();
-    assert!(fixture
-        .store
-        .get_cron(input.id)
-        .await
-        .unwrap()
-        .unwrap()
-        .next_due_unix_ms
-        .is_none());
-    assert!(fixture
-        .store
-        .cancel_cron(
-            input.id,
-            first.incarnation,
-            Duration::from_secs(1),
-            Actor::system()
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .get_cron(input.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .next_due_unix_ms
+            .is_none()
+    );
+    assert!(
+        fixture
+            .store
+            .cancel_cron(
+                input.id,
+                first.incarnation,
+                Duration::from_secs(1),
+                Actor::system()
+            )
+            .await
+            .unwrap()
+    );
     let second = fixture.store.register_cron(input.clone()).await.unwrap();
     assert_ne!(first.incarnation, second.incarnation);
-    assert!(!fixture
-        .store
-        .advance_cron(advance(&first, None))
-        .await
-        .unwrap());
-    assert!(!fixture
-        .store
-        .cancel_cron(
-            input.id,
-            first.incarnation,
-            Duration::from_secs(1),
-            Actor::system()
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .advance_cron(advance(&first, None))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !fixture
+            .store
+            .cancel_cron(
+                input.id,
+                first.incarnation,
+                Duration::from_secs(1),
+                Actor::system()
+            )
+            .await
+            .unwrap()
+    );
     let history = fixture
         .store
         .cron_occurrences(CronOccurrenceQuery {
@@ -87,11 +95,13 @@ async fn cron_cancel_reregister_fences_prior_generation_and_retains_occurrences(
         .await
         .unwrap();
     assert_eq!(history.len(), 1);
-    assert!(fixture
-        .store
-        .advance_cron(advance(&second, None))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .advance_cron(advance(&second, None))
+            .await
+            .unwrap()
+    );
     let mut conflict = input;
     conflict.input = "different".into();
     assert!(matches!(
@@ -110,16 +120,18 @@ async fn cron_list_pages_active_schedules_of_one_declaration_by_id() {
         active.push(fixture.store.register_cron(schedule()).await.unwrap());
     }
     let cancelled = fixture.store.register_cron(schedule()).await.unwrap();
-    assert!(fixture
-        .store
-        .cancel_cron(
-            cancelled.admission.id,
-            cancelled.incarnation,
-            Duration::from_secs(1),
-            Actor::system()
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .cancel_cron(
+                cancelled.admission.id,
+                cancelled.incarnation,
+                Duration::from_secs(1),
+                Actor::system()
+            )
+            .await
+            .unwrap()
+    );
     let mut expected: Vec<_> = active.iter().map(|record| record.admission.id).collect();
     expected.sort();
     let list = |after, limit| CronList {

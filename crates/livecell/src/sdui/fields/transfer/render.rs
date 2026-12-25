@@ -1,11 +1,11 @@
 //! Transfer 的 HTML。勾选状态只在浏览器里：插件据 `data-kxed-transfer-*` 标记维护全选半选、计数与移动按钮的可用性，点击移动时读根节点上的 `data-kxed-value` 算出新数组。
 
+use super::Transfer;
 use super::items::render_list;
 use super::source::Resolved;
-use super::Transfer;
 use crate::sdui::fields::pin_input::carrier::without_attrs;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr, view};
 use serde_json::Value;
 
 const PANEL: ElementKind = ElementKind::new("kxed-transfer-panel");

@@ -2,17 +2,17 @@
 
 use super::{RichText, RichTextTool};
 use crate::sdui::layouts::LocalizedTabs;
-use crate::sdui::rich_text::{enter_page, RichTextDefaults, RichTextPreset, Settings};
+use crate::sdui::rich_text::{RichTextDefaults, RichTextPreset, Settings, enter_page};
 use crate::sdui::schema::SchemaComponent;
 use crate::sdui::{
     AsField, ClosureCtx, ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx,
     RenderOperation, RenderSsr, SchemaComponentExt, SchemaRender, ViewAsset, Viewer,
 };
 use crate::{
-    ClientKind, ClientMessage, ComponentCall, LivecellRuntime, RuntimeError, UploadCredentials,
-    PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, LivecellRuntime, PROTOCOL_VERSION, RuntimeError,
+    UploadCredentials,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

@@ -1,8 +1,8 @@
-use super::load::{longest_gap, tally, Load, Outcome};
-use super::{expect_result, presence, sigterm_and_wait, submit_sleep, Fixture};
+use super::load::{Load, Outcome, longest_gap, tally};
+use super::{Fixture, expect_result, presence, sigterm_and_wait, submit_sleep};
 use crate::rooms_cluster::spawn::Cluster;
 use crate::rooms_cluster::window::wait_converged;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::time::Duration;
 
 /// `deploy/k8s/app` 的 Deployment：3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`。

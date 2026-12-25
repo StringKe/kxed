@@ -1,10 +1,10 @@
 use super::super::config::SHOW;
-use super::super::redact::{is_secret, is_sensitive_name, looks_secret, strip_credentials, Leaf};
+use super::super::redact::{Leaf, is_secret, is_sensitive_name, looks_secret, strip_credentials};
 use super::json_of;
-use crate::app::config_check_tests::runtime_with;
 use crate::App;
+use crate::app::config_check_tests::runtime_with;
 use kxed_core::command::{ParsedArgs, USAGE_CODE};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[test]
 fn credentials_inside_values_are_removed_and_everything_else_is_kept() {

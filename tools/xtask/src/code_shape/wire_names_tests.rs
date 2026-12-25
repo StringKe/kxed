@@ -17,15 +17,29 @@ const MANIFEST: (&str, &str) = ("crates/app/Cargo.toml", "[package]\n");
 fn two_events_with_one_type_name_in_one_test_binary_fail_with_both_locations() {
     let found = check(&[
         MANIFEST,
-        ("crates/app/tests/integration/main.rs", "mod durable;\nmod orders;\n"),
-        ("crates/app/tests/integration/durable/mod.rs", "pub mod after_commit;\n"),
-        ("crates/app/tests/integration/durable/after_commit.rs", "#[event]\npub struct Shipped {\n    n: u32,\n}\n"),
-        ("crates/app/tests/integration/orders.rs", "use kxed::prelude::*;\n\n/// 发货。\n#[kxed::event]\n#[derive(Debug)]\npub struct Shipped;\n"),
+        (
+            "crates/app/tests/integration/main.rs",
+            "mod durable;\nmod orders;\n",
+        ),
+        (
+            "crates/app/tests/integration/durable/mod.rs",
+            "pub mod after_commit;\n",
+        ),
+        (
+            "crates/app/tests/integration/durable/after_commit.rs",
+            "#[event]\npub struct Shipped {\n    n: u32,\n}\n",
+        ),
+        (
+            "crates/app/tests/integration/orders.rs",
+            "use kxed::prelude::*;\n\n/// 发货。\n#[kxed::event]\n#[derive(Debug)]\npub struct Shipped;\n",
+        ),
         ("crates/app/tests/other.rs", "#[event]\nstruct Shipped;\n"),
     ]);
     assert_eq!(
         found,
-        vec!["crates/app/tests/integration/orders.rs:4: Event name `Shipped` is already declared at crates/app/tests/integration/durable/after_commit.rs:1 in the binary built from crates/app/tests/integration/main.rs, so every App::start in it fails; rename one type or give it #[event(name = \"..\")]"]
+        vec![
+            "crates/app/tests/integration/orders.rs:4: Event name `Shipped` is already declared at crates/app/tests/integration/durable/after_commit.rs:1 in the binary built from crates/app/tests/integration/main.rs, so every App::start in it fails; rename one type or give it #[event(name = \"..\")]"
+        ]
     );
 }
 
@@ -33,9 +47,18 @@ fn two_events_with_one_type_name_in_one_test_binary_fail_with_both_locations() {
 fn task_names_and_aliases_share_one_namespace_per_binary() {
     let found = check(&[
         MANIFEST,
-        ("crates/app/tests/tasks.rs", "#[path = \"shared/bill.rs\"]\nmod bill;\n\n#[task]\nimpl NormalTask for Invoice {\n}\n\n#[task(\n    max_input = 64,\n    aliases = [\"Legacy\", \"Old\"],\n)]\nimpl NormalTask for Receipt {\n}\n"),
-        ("crates/app/tests/shared/bill.rs", "#[task(name = \"Invoice\", queue = \"name\")]\nimpl kxed::task::NormalTask for Bill {}\n\n#[task(aliases = [\"Old\"])]\nimpl NormalTask for Note {}\n"),
-        ("crates/app/tests/alone.rs", "#[path = \"shared/bill.rs\"]\nmod bill;\n"),
+        (
+            "crates/app/tests/tasks.rs",
+            "#[path = \"shared/bill.rs\"]\nmod bill;\n\n#[task]\nimpl NormalTask for Invoice {\n}\n\n#[task(\n    max_input = 64,\n    aliases = [\"Legacy\", \"Old\"],\n)]\nimpl NormalTask for Receipt {\n}\n",
+        ),
+        (
+            "crates/app/tests/shared/bill.rs",
+            "#[task(name = \"Invoice\", queue = \"name\")]\nimpl kxed::task::NormalTask for Bill {}\n\n#[task(aliases = [\"Old\"])]\nimpl NormalTask for Note {}\n",
+        ),
+        (
+            "crates/app/tests/alone.rs",
+            "#[path = \"shared/bill.rs\"]\nmod bill;\n",
+        ),
     ]);
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found[0].starts_with("crates/app/tests/shared/bill.rs:1: Task name `Invoice` is already declared at crates/app/tests/tasks.rs:4 in the binary built from crates/app/tests/tasks.rs"));
@@ -46,7 +69,10 @@ fn task_names_and_aliases_share_one_namespace_per_binary() {
 fn an_explicit_name_or_another_kind_does_not_collide() {
     let found = check(&[
         MANIFEST,
-        ("crates/app/tests/fine.rs", "#[event(name = \"orders.shipped\")]\npub struct Shipped;\n\n#[event]\npub struct ShippedAgain;\n\n#[task]\nimpl NormalTask for Shipped {}\n\n#[tokio::test]\nasync fn task() {}\n"),
+        (
+            "crates/app/tests/fine.rs",
+            "#[event(name = \"orders.shipped\")]\npub struct Shipped;\n\n#[event]\npub struct ShippedAgain;\n\n#[task]\nimpl NormalTask for Shipped {}\n\n#[tokio::test]\nasync fn task() {}\n",
+        ),
     ]);
     assert_eq!(found, Vec::<String>::new());
 }

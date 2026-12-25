@@ -1,9 +1,9 @@
 //! 热更新发布表在 MySQL / TiDB 上的中文表、列与索引注释。
 
 use super::super::DeliveryTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
-use crate::seaorm::SqlDialect;
 use kxed_core::database::derived_index_name;
 
 const BUNDLES_TABLE_COMMENT: &str = "热更新包发布：按应用与通道登记热更新包版本元数据";

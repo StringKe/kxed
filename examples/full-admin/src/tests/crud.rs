@@ -1,15 +1,15 @@
 //! 商品的增删改查：经店铺 service 写入，再从登录后的列表与详情页读回；有库存流水的商品只能下架。
 
-use super::{runtime, Demo};
+use super::{Demo, runtime};
 use crate::admin::page::PageCtx;
 use crate::admin::products::Products;
 use crate::shop::catalog::{ProductDraft, SkuDraft};
 use crate::shop::{Members, Shop};
+use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind};
 use kxed::plugins::livecell::sdui::{MountReason, Viewer};
-use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::seaorm::AppCtxDatabase;
-use kxed::serde_json::{json, Map};
+use kxed::serde_json::{Map, json};
 
 fn draft(name: &str, price: i64) -> ProductDraft {
     ProductDraft {

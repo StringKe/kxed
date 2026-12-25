@@ -3,12 +3,12 @@ use crate::mesh::config::{MeshConfig, MeshE2eMode};
 use crate::mesh::handlers::MeshHandlers;
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::types::MeshDirection;
-use kxed_core::plugin::AppState;
 use kxed_core::TenantSource;
+use kxed_core::plugin::AppState;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 fn make_test_session(

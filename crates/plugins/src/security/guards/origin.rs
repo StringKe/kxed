@@ -1,12 +1,12 @@
-use super::client_ip::ForwardedClient;
 use super::Guard;
-use crate::security::{trace, SecurityMetrics, SecurityRejectReason};
+use super::client_ip::ForwardedClient;
+use crate::security::{SecurityMetrics, SecurityRejectReason, trace};
 use axum::extract::Request;
 use axum::http::header::{CONNECTION, ORIGIN, UPGRADE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kxed_core::debug_trace::TraceSeverity;
 use kxed_core::AppErr;
+use kxed_core::debug_trace::TraceSeverity;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -140,7 +140,7 @@ fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_websocket_upgrade, Guard, WebsocketOrigin};
+    use super::{Guard, WebsocketOrigin, is_websocket_upgrade};
     use crate::security::SecurityMetrics;
     use axum::body::Body;
     use axum::http::header::{CONNECTION, HOST, ORIGIN, UPGRADE};

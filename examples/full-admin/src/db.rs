@@ -3,12 +3,12 @@
 use crate::shop::entity::{
     category, coupon, customer, order, order_event, order_line, product, setting, sku, stock_move,
 };
-use kxed::plugins::livecell::fly::seaorm::AccountTables;
 use kxed::plugins::livecell::FlyAccountPlugin;
+use kxed::plugins::livecell::fly::seaorm::AccountTables;
+use kxed::plugins::seaorm::MigrationLock;
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{EntityTrait, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
-use kxed::plugins::seaorm::MigrationLock;
 
 pub fn account_tables() -> AccountTables {
     AccountTables::with_prefix("shop_account").expect("valid account table prefix")

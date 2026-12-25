@@ -1,6 +1,6 @@
-use super::support::{admission, DatabaseFixture};
+use super::support::{DatabaseFixture, admission};
 use kxed_core::audit::{Actor, ActorIdKind};
-use kxed_runtime::task::storage::{SqlTaskStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES};
+use kxed_runtime::task::storage::{MAX_STORED_TASK_BYTES, SqlTaskStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, TransactionTrait};
@@ -99,12 +99,14 @@ async fn unsupported_format_fails_closed() {
         fixture.store.get(task.id).await,
         Err(TaskStoreError::CorruptRecord)
     ));
-    assert!(fixture
-        .store
-        .claim(super::support::claim(1))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        fixture
+            .store
+            .claim(super::support::claim(1))
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// 领取读到无法解码的行时只跳过这一行；limit 为 1 时同一次领取也要越过它领到后面的记录。
@@ -148,13 +150,15 @@ async fn invalid_input_is_rejected_before_writing() {
         Err(TaskStoreError::InvalidRecord)
     );
     assert!(fixture.store.get(task.id).await.unwrap().is_none());
-    assert!(SqlTaskStore::new(
-        fixture.database.clone(),
-        "untrusted' namespace",
-        ActorIdKind::BigInt
-    )
-    .await
-    .is_err());
+    assert!(
+        SqlTaskStore::new(
+            fixture.database.clone(),
+            "untrusted' namespace",
+            ActorIdKind::BigInt
+        )
+        .await
+        .is_err()
+    );
 }
 
 #[tokio::test]

@@ -36,7 +36,7 @@ trait ErasedLiveComponent: Send + 'static {
     ) -> ComponentFuture<'a>;
     fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a>;
     fn query<'a>(&'a self, event: ComponentEvent, ctx: &'a mut QueryCtx<'_>)
-        -> ComponentFuture<'a>;
+    -> ComponentFuture<'a>;
     fn render(&self, ctx: RenderCtx<'_>, sink: &mut RenderSink<'_>);
     fn snapshot(&self, ctx: RenderCtx<'_>) -> Option<BlockSnapshot>;
     fn schema_state(&self) -> Value;

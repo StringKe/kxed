@@ -1,6 +1,6 @@
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_plugins::openapi::{OpenApiConfig, OpenApiPlugin};
 
 fn section_error(path: &str, value: impl serde::Serialize) -> String {

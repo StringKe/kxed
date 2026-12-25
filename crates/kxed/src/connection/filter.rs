@@ -3,7 +3,7 @@
 use arc_swap::ArcSwapOption;
 use axum::extract::ws::Utf8Bytes;
 use kxed_core::WsFrame;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 pub(crate) type FilterFn = Arc<dyn Fn(&str, WsFrame) -> Option<WsFrame> + Send + Sync>;

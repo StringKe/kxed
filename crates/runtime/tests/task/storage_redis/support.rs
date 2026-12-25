@@ -2,10 +2,10 @@ use bytes::Bytes;
 use fred::interfaces::{ClientLike, LuaInterface};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
 use kxed_core::audit::Actor;
+use kxed_runtime::task::TaskId;
 use kxed_runtime::task::storage::{
     RedisTaskStore, RedisTaskStoreConfig, StoredTaskType, TaskAdmission, TaskClaim,
 };
-use kxed_runtime::task::TaskId;
 use std::time::Duration;
 
 pub struct Fixture {

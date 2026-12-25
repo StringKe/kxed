@@ -1,6 +1,6 @@
+use super::CloudFrontClient;
 use super::error::{CloudFrontError, CloudFrontErrorKind as Kind};
 use super::xml::{self, Node};
-use super::CloudFrontClient;
 use reqwest::Method;
 use std::time::Duration;
 

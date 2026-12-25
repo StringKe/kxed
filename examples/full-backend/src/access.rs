@@ -2,10 +2,10 @@
 //! 其余校验规则写成最高优先级 override：只挂载部分文件的配置目录也无法关闭保护。
 
 use kxed::config::{ConfigError, ConfigRepository};
-use kxed::plugins::auth::jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::auth::jsonwebtoken::{Algorithm, DecodingKey, Validation, decode};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 

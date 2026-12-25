@@ -1,6 +1,6 @@
 //! 桌面端 `wry + tao` 宿主壳与同窗多 WebView 子应用容器（完全不引入 Tauri 上层框架）。
 
-use crate::ipc::{bridge_init_script, IpcDispatcher, IpcOutbound};
+use crate::ipc::{IpcDispatcher, IpcOutbound, bridge_init_script};
 use crate::linux_probe::LinuxWebKitProbe;
 use crate::protocol::{serve_subapp_request, serve_webview_request};
 use crate::subapp::{SubAppBounds, WebviewSubAppManager};

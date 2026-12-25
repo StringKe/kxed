@@ -5,13 +5,13 @@ mod storage;
 mod worker;
 
 use crate::seaorm::audit::history::{
-    table, AuditLogStore, AuditTables, AuditTablesError, SqlAuditLogStore, DEFAULT_AUDIT_LOG_TABLE,
+    AuditLogStore, AuditTables, AuditTablesError, DEFAULT_AUDIT_LOG_TABLE, SqlAuditLogStore, table,
 };
 use kxed_core::auth::AuthzError;
 use parking_lot::Mutex;
 use sea_orm::DatabaseConnection;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use worker::AuditWorker;
 
@@ -179,7 +179,7 @@ pub fn authz_audit_migrations_with(
 mod tests {
     use super::*;
     use crate::auth::engine::audit::AuthzAuditSink;
-    use kxed_core::audit::{AuthzDecisionEvent, AuthzDecisionOutcome, AUDIT_KIND_AUTHZ_DECISION};
+    use kxed_core::audit::{AUDIT_KIND_AUTHZ_DECISION, AuthzDecisionEvent, AuthzDecisionOutcome};
     use kxed_core::auth::EntityUid;
     use sea_orm::Database;
 

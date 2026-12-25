@@ -2,7 +2,7 @@ mod sql;
 
 use super::outbox::OutboxDelivery;
 use super::{
-    notifications, outbox, schema, ChannelStatus, DeadLetter, DeadLetterReplay, NotifyTables,
+    ChannelStatus, DeadLetter, DeadLetterReplay, NotifyTables, notifications, outbox, schema,
 };
 use crate::notify::{DatabaseNotification, NotifyError, Recipient};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};

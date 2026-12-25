@@ -1,7 +1,7 @@
 use super::{faketime_image, jump_to};
 use crate::server::Server;
 use crate::service_support::{
-    settings, settled, until_async, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
+    EVENT_LIMIT, Host, Probe, UNTESTED_LEASE, settings, settled, until_async,
 };
 use crate::support::Fixture;
 use kxed_runtime::task::storage::{CronStore, RedisTaskStore, TaskStore, TaskStoreError};

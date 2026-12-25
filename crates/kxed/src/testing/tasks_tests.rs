@@ -1,7 +1,7 @@
 use crate::prelude::*;
 use crate::task::{TaskOutcome, TaskPriority, TaskStatus, Unique, UniqueConflict, UniquePolicy};
-use crate::testing::{config, TestApp, EVENT_LIMIT};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use crate::testing::{EVENT_LIMIT, TestApp, config};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, SystemTime};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]

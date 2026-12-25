@@ -1,10 +1,10 @@
 //! 页面打开之后列表权限暂时没能确认：那个 Resource 整组不出现，结果末尾有一条不点名的「部分结果可能缺失」说明。
 
-use super::{group, panel, panel_with, search, viewer, Shelf};
+use super::{Shelf, group, panel, panel_with, search, viewer};
 use crate::fly::panel::PanelAccess;
 use crate::sdui::{LiveTest, Viewer};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const INCOMPLETE: &str = "Some results may be missing";
 

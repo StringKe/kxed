@@ -1,8 +1,8 @@
 use super::audit::UpdatedBy;
 use super::schema::RETAINED;
 use super::transaction::SqlTransaction;
-use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT};
-use crate::task::storage::{retention_ms, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
+use super::{FORMAT, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, record};
+use crate::task::storage::{MAX_STORE_CLAIM_BATCH, MAX_STORED_TASK_BYTES, retention_ms};
 use bytes::Bytes;
 use kxed_core::audit::{Actor, Stamp};
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};

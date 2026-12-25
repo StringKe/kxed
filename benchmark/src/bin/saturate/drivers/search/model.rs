@@ -1,6 +1,6 @@
 use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, EntityTrait, Select};
 use kxed::plugins::search::{IndexSchema, Searchable};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub(super) const TABLE: &str = "saturate_search_items";
 

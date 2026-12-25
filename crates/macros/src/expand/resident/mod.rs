@@ -5,13 +5,13 @@ mod duration;
 mod error;
 
 use crate::support::shape::{fingerprint, type_text};
-use crate::support::{resident_path, CratePath};
+use crate::support::{CratePath, resident_path};
 use args::{default_name, parse_arguments};
-use error::{activate_error, is_app_err, replace_self, serializable_error, ActivateError};
+use error::{ActivateError, activate_error, is_app_err, replace_self, serializable_error};
 use proc_macro::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
-use syn::{parse_macro_input, ImplItem, Item, ItemImpl, LitStr, Type};
+use syn::{ImplItem, Item, ItemImpl, LitStr, Type, parse_macro_input};
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let resident = match resident_path() {
@@ -30,7 +30,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             other => {
                 return syn::Error::new_spanned(other, IMPL_USAGE)
                     .to_compile_error()
-                    .into()
+                    .into();
             }
         };
     let self_ty: Type = (*input.self_ty).clone();

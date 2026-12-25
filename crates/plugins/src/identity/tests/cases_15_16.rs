@@ -1,6 +1,6 @@
 //! 安全与并发回归矩阵（用例 15~16）：Passkey/TOTP/PAT 防护、多租户、模拟登录双向失效与合并防环。
 
-use super::{default_test_config, rotated_keyring, TestIdentityHarness};
+use super::{TestIdentityHarness, default_test_config, rotated_keyring};
 use crate::auth::TotpSecret;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::config::DeleteMode;
@@ -238,30 +238,32 @@ pub async fn case_16_tenancy_impersonation_and_merge_cycle(store: SharedIdentity
         .await
         .expect("admin");
 
-    assert!(h
-        .tenancy
-        .provision_tenant(
-            "t_alpha",
-            "member",
-            "Alpha",
-            owner.id,
-            "owner",
-            &AuditActorStamp::system(),
-        )
-        .await
-        .expect("provision t1"));
-    assert!(h
-        .tenancy
-        .provision_tenant(
-            "t_beta",
-            "member",
-            "Beta",
-            owner.id,
-            "owner",
-            &AuditActorStamp::system(),
-        )
-        .await
-        .expect("provision t2"));
+    assert!(
+        h.tenancy
+            .provision_tenant(
+                "t_alpha",
+                "member",
+                "Alpha",
+                owner.id,
+                "owner",
+                &AuditActorStamp::system(),
+            )
+            .await
+            .expect("provision t1")
+    );
+    assert!(
+        h.tenancy
+            .provision_tenant(
+                "t_beta",
+                "member",
+                "Beta",
+                owner.id,
+                "owner",
+                &AuditActorStamp::system(),
+            )
+            .await
+            .expect("provision t2")
+    );
     let last_mgr = h
         .tenancy
         .remove_member("t_alpha", owner.id, &AuditActorStamp::system())
@@ -378,16 +380,17 @@ pub async fn case_16_tenancy_impersonation_and_merge_cycle(store: SharedIdentity
         )
         .await
         .expect("impersonation session");
-    assert!(h
-        .service
-        .authenticate_session(
-            imp_sess.raw_token.expose_secret(),
-            Some("member"),
-            None,
-            None
-        )
-        .await
-        .is_ok());
+    assert!(
+        h.service
+            .authenticate_session(
+                imp_sess.raw_token.expose_secret(),
+                Some("member"),
+                None,
+                None
+            )
+            .await
+            .is_ok()
+    );
     h.service
         .set_user_status(
             admin.id,

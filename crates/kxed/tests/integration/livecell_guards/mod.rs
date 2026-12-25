@@ -2,18 +2,18 @@ mod cross_site;
 mod required_paths;
 mod support;
 
-use axum::{routing::get, Router};
+use axum::{Router, routing::get};
+use kxed::App;
 use kxed::audit::Actor;
 use kxed::plugins::auth::{
     AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, MemoryAuthStore, StoredAuthSession,
 };
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use support::{config, login, next, send, Browser, Probe};
+use support::{Browser, Probe, config, login, next, send};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn websocket_pages_act_as_the_identity_of_their_guard() {

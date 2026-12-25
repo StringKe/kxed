@@ -1,6 +1,6 @@
 //! 近期重认证路由守卫层：从请求头或 session 读取确认令牌并核对当前登录凭据与时效。
 
-use super::{check, RECENT_AUTH_HEADER};
+use super::{RECENT_AUTH_HEADER, check};
 use axum::extract::Request;
 use axum::response::{IntoResponse, Response};
 use kxed_core::crypto::AppCtxCrypto;

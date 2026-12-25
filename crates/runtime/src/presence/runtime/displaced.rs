@@ -1,6 +1,6 @@
 use crate::fabric::Uid;
-use crate::presence::sync::atomic::{AtomicBool, Ordering};
 use crate::presence::sync::Mutex;
+use crate::presence::sync::atomic::{AtomicBool, Ordering};
 use std::collections::HashSet;
 
 /// 被远端顶替、但本机仍有活连接的 uid 候选集合。集合以本进程 route 上限为界，溢出时丢弃新候选并置溢出位，下一轮复查退回一次全量活 uid 扫描。

@@ -53,7 +53,10 @@ fn compression_and_static_mounts_are_off_by_default() {
 #[test]
 fn compression_settings_layer_file_and_env() {
     let (_root, load) = layered(
-        ("server.toml", "[http.compression]\nenabled = true\nmin_bytes = 2048\nencodings = [\"gzip\"]\n"),
+        (
+            "server.toml",
+            "[http.compression]\nenabled = true\nmin_bytes = 2048\nencodings = [\"gzip\"]\n",
+        ),
         "KXED__SERVER__HTTP__COMPRESSION__MIN_BYTES=4096\nKXED__SERVER__HTTP__COMPRESSION__LEVEL=fastest\n",
     );
     let file = serve(load(false))
@@ -91,7 +94,10 @@ fn compression_without_the_feature_fails_closed() {
 #[test]
 fn static_mounts_layer_file_and_env() {
     let (_root, load) = layered(
-        ("static_files.toml", "[[mounts]]\nroute = \"/assets\"\ndir = \"/srv/file\"\nprecompressed = [\"br\"]\n"),
+        (
+            "static_files.toml",
+            "[[mounts]]\nroute = \"/assets\"\ndir = \"/srv/file\"\nprecompressed = [\"br\"]\n",
+        ),
         "KXED__STATIC_FILES__MOUNTS__0__ROUTE=/static\nKXED__STATIC_FILES__MOUNTS__0__DIR=/srv/env\nKXED__STATIC_FILES__MOUNTS__0__CACHE_CONTROL=\n",
     );
     let file = serve(load(false)).static_mounts;
@@ -188,11 +194,12 @@ fn static_spa_layers_defaults_file_and_env() {
     assert!(file.precompressed_br && !file.precompressed_gzip);
     assert!(file.clean_urls);
     assert_eq!(file.fallback_extensions, vec![".html", ".htm"]);
-    assert!(file
-        .csp
-        .to_str()
-        .unwrap()
-        .contains("frame-ancestors 'none'"));
+    assert!(
+        file.csp
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors 'none'")
+    );
 
     let env_spas = serve(load(true)).static_spas;
     assert_eq!(env_spas.len(), 1);

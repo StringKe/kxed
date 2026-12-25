@@ -15,15 +15,15 @@ mod unclaimed;
 #[doc(hidden)]
 pub use check::ConfigCheckOutcome;
 pub use check::{
-    check_registered_sections, check_sections, section_checks, unregistered_owner_sections,
-    SectionCheck,
+    SectionCheck, check_registered_sections, check_sections, section_checks,
+    unregistered_owner_sections,
 };
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub use credentials::fuzz_entry as credentials_fuzz_entry;
 #[doc(hidden)]
 pub use credentials::{CredentialsFile, MAX_CREDENTIALS_BYTES};
-pub use error::{config_schema_error, ConfigError};
+pub use error::{ConfigError, config_schema_error};
 pub use loader::ConfigLoader;
 pub use repository::{ConfigRepository, ConfigSection};
 pub use secrecy::{ExposeSecret, SecretBox as Secret, SecretString};

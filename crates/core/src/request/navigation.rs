@@ -1,7 +1,7 @@
 //! 浏览器页面导航的两项判定：请求是否要 HTML 页面，登录后要回到的地址是否留在本站。
 
-use axum::http::header::ACCEPT;
 use axum::http::HeaderMap;
+use axum::http::header::ACCEPT;
 
 /// 回跳地址的长度上限，与浏览器和代理普遍接受的请求行长度同一量级。
 pub const MAX_RETURN_PATH_BYTES: usize = 2048;
@@ -102,10 +102,10 @@ fn is_zero_qvalue(val: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{accepts_html, accepts_markdown, local_return_path, MAX_RETURN_PATH_BYTES};
+    use super::{MAX_RETURN_PATH_BYTES, accepts_html, accepts_markdown, local_return_path};
     use crate::testing::HOSTILE_RETURN_PATHS;
-    use axum::http::header::ACCEPT;
     use axum::http::HeaderMap;
+    use axum::http::header::ACCEPT;
     use percent_encoding::percent_decode_str;
 
     #[test]

@@ -6,8 +6,8 @@ use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use tokio::io::AsyncReadExt;
 
 #[derive(Clone, Copy)]

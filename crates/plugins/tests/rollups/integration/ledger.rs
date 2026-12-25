@@ -1,6 +1,6 @@
 use super::support::open_sqlite_db;
 use kxed_plugins::rollups::{
-    RollupLedgerStore, RollupStore, UtcDay, APP_WINDOW_KEY, DEFAULT_TABLE_PREFIX,
+    APP_WINDOW_KEY, DEFAULT_TABLE_PREFIX, RollupLedgerStore, RollupStore, UtcDay,
 };
 use std::time::Duration;
 
@@ -28,10 +28,12 @@ async fn ledger_rebuilds_merge_across_callers_and_reset_only_the_matching_day() 
         let midway = day.sub_days(1);
         let later = day.next_day_start_datetime();
         assert!(!store.reset_crash(&table, None, now).await.unwrap());
-        assert!(ledger
-            .schedule_rebuild(&table, 1, day, first, later, now)
-            .await
-            .is_err());
+        assert!(
+            ledger
+                .schedule_rebuild(&table, 1, day, first, later, now)
+                .await
+                .is_err()
+        );
         assert!(store.window_row(&table).await.unwrap().is_none());
         let mut expected = store
             .schedule_rebuild(&table, 1, midway, day, later, now)

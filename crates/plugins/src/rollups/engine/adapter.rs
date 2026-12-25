@@ -1,15 +1,15 @@
 //! 类型擦除的汇总表适配器：严格分离「快照只读重算」与「快照释放后的现值 Diff」，防止单连接池下双连接死锁。
 
-use super::diff::{compute_cell_diff, load_existing_rows, stage_rows, StagedRow};
+use super::diff::{StagedRow, compute_cell_diff, load_existing_rows, stage_rows};
 use super::recompute::recompute_slices_bounded;
-use crate::rollups::clock::{sub_duration, UtcDay};
+use crate::rollups::clock::{UtcDay, sub_duration};
 use crate::rollups::error::RollupError;
 use crate::rollups::model::{RollupMeasures, RollupSlice, RollupSpec, WatchedTableRule};
 use crate::rollups::snapshot::SnapshotCtx;
 use crate::rollups::store::{RollupLedgerStore, WindowRow};
 use async_trait::async_trait;
-use sea_orm::prelude::DateTimeUtc;
 use sea_orm::DatabaseConnection;
+use sea_orm::prelude::DateTimeUtc;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;

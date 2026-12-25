@@ -1,4 +1,4 @@
-use super::{admission, claim, Store, RETENTION};
+use super::{RETENTION, Store, admission, claim};
 use kxed_runtime::task::storage::{Inspection, TaskAdmission, TaskLease};
 use kxed_runtime::task::{TaskId, TaskStatus};
 

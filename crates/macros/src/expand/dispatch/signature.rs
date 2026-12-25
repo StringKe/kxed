@@ -1,4 +1,4 @@
-use crate::support::context::{context_mistake, rendered, ContextMistake};
+use crate::support::context::{ContextMistake, context_mistake, rendered};
 use crate::support::is_app_ctx;
 use syn::{FnArg, Ident, Pat, ReturnType, Signature, Type};
 
@@ -58,18 +58,20 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
                 return Err(syn::Error::new_spanned(
                     receiver,
                     "#[dispatch] is only supported on free functions without self; move the function out of the impl block",
-                ))
+                ));
             }
             FnArg::Typed(typed) => typed,
         };
         let ident = match &*typed.pat {
             Pat::Ident(binding) if binding.subpat.is_none() => binding.ident.clone(),
-            Pat::Wild(_) if arguments.is_empty() => syn::Ident::new(CONTEXT_BINDING, proc_macro2::Span::call_site()),
+            Pat::Wild(_) if arguments.is_empty() => {
+                syn::Ident::new(CONTEXT_BINDING, proc_macro2::Span::call_site())
+            }
             _ => {
                 return Err(syn::Error::new_spanned(
                     &typed.pat,
                     "#[dispatch] arguments must use simple identifier patterns; bind the value to a name and destructure it in the body",
-                ))
+                ));
             }
         };
         arguments.push((ident, &*typed.ty));

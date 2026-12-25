@@ -5,7 +5,7 @@ use kxed_runtime::fabric::{
     AskHandlerError, EnvelopeParts, FabricHandle, FabricSettings, InboundMode, MailboxHandler,
     NodeId, ProcessCapabilities, ReplyParts,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};

@@ -1,12 +1,12 @@
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::{
         field_alpine_builders, field_asset_builders, field_class_builders,
         field_visibility_builders,
     },
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{escape_text_into, view, PreEscaped, RenderSink};
+use crate::sdui::{PreEscaped, RenderSink, escape_text_into, view};
 
 pub struct Placeholder {
     pub(super) field: Field,

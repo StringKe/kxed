@@ -1,13 +1,13 @@
 pub(super) use super::comments::ensure_comments;
-use super::comments::{self, create_statements, DomainEventsCommentsMigration};
+use super::comments::{self, DomainEventsCommentsMigration, create_statements};
 pub use crate::domain_events::tables::{
-    DomainEventTables, DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE,
+    DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE, DomainEventTables,
 };
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::SqlDialect;
 
 /// 返回领域事件插件使用默认表名的托管 SeaORM 迁移集合。
 pub fn domain_events_migrations() -> Vec<Box<dyn MigrationTrait>> {
@@ -148,7 +148,7 @@ pub(crate) fn probes(tables: &DomainEventTables) -> [String; 3] {
 #[cfg(test)]
 mod tests {
     use super::comments::create_statements;
-    use super::{domain_events_migrations, DomainEventTables};
+    use super::{DomainEventTables, domain_events_migrations};
     use crate::seaorm::SqlDialect;
 
     #[test]
@@ -169,9 +169,11 @@ mod tests {
             let stmts = create_statements(dialect, &defaults);
             assert_eq!(stmts.len(), 8, "{dialect:?}");
             assert!(!stmts.iter().any(|s| s.contains("COMMENT")));
-            assert!(stmts[3..]
-                .iter()
-                .all(|s| s.starts_with("CREATE INDEX IF NOT EXISTS")));
+            assert!(
+                stmts[3..]
+                    .iter()
+                    .all(|s| s.starts_with("CREATE INDEX IF NOT EXISTS"))
+            );
         }
         assert_eq!(domain_events_migrations().len(), 3);
     }

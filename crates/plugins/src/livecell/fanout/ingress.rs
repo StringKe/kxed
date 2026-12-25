@@ -1,14 +1,14 @@
 //! 入站 Relay 的受管泵：帧从 tell 入口进有界队列，泵在 TaskGroup 里以 max_in_flight 为并发上限消费，进程 shutdown 能把它一并收走。
 
-use super::admit::{admit_relay, admit_source, Refusal};
+use super::admit::{Refusal, admit_relay, admit_source};
 use super::{seq_key, target_label};
 use crate::livecell::forward::{
-    assets_from_descriptors, LcRelay, LcRelayBody, LcRelayTarget, LcReply, LivecellForward,
-    SeqVerdict,
+    LcRelay, LcRelayBody, LcRelayTarget, LcReply, LivecellForward, SeqVerdict,
+    assets_from_descriptors,
 };
 use crate::livecell::mesh::OwnerId;
-use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use kxed_core::plugin::{PluginResult, PluginRun};
 use kxed_livecell::{RelayTarget, Viewer};
 use std::sync::Arc;

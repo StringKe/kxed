@@ -1,4 +1,4 @@
-use super::support::{admission, claim, DatabaseFixture};
+use super::support::{DatabaseFixture, admission, claim};
 use futures_util::future::join_all;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{TaskStore, TaskStoreError};
@@ -29,11 +29,13 @@ async fn cancellation_revokes_the_lease_and_is_terminal() {
             .unwrap(),
         Some(TaskStatus::Cancelled)
     );
-    assert!(!fixture
-        .store
-        .finish(lease, TaskStatus::Succeeded, "late".into(), ttl)
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .finish(lease, TaskStatus::Succeeded, "late".into(), ttl)
+            .await
+            .unwrap()
+    );
     assert!(!fixture.store.renew(lease, ttl).await.unwrap());
     assert_eq!(
         fixture
@@ -196,14 +198,16 @@ async fn only_terminal_results_can_be_committed() {
             .await,
         Err(TaskStoreError::InvalidRecord)
     );
-    assert!(fixture
-        .store
-        .get(lease.id)
-        .await
-        .unwrap()
-        .unwrap()
-        .result
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .get(lease.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .result
+            .is_none()
+    );
     assert_eq!(
         fixture
             .store
@@ -271,9 +275,11 @@ async fn a_finish_past_its_caller_deadline_still_commits() {
     let finish = fixture
         .store
         .finish(lease, TaskStatus::Succeeded, "done".into(), ttl);
-    assert!(tokio::time::timeout(Duration::from_millis(300), finish)
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), finish)
+            .await
+            .is_err()
+    );
     blocker.rollback().await.unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !fixture
@@ -291,9 +297,11 @@ async fn a_finish_past_its_caller_deadline_still_commits() {
     })
     .await
     .expect("the abandoned finish was rolled back");
-    assert!(!fixture
-        .store
-        .finish(lease, TaskStatus::Succeeded, "done".into(), ttl)
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .finish(lease, TaskStatus::Succeeded, "done".into(), ttl)
+            .await
+            .unwrap()
+    );
 }

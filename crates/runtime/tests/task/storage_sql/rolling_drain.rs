@@ -1,4 +1,4 @@
-use super::service_support::{settings, settled, until, EVENT_LIMIT};
+use super::service_support::{EVENT_LIMIT, settings, settled, until};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtxAccess as _, AppErr};

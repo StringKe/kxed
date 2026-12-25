@@ -1,7 +1,7 @@
 //! 轻量通用 SSE 响应辅助：统一设置防缓冲响应头与 15s `: ping` 心跳，供 Livecell 推送与业务流式接口（如 AI token streaming）复用。
 
 use axum::body::Body;
-use axum::http::{header, HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use bytes::Bytes;
 use futures_util::stream;
@@ -247,8 +247,8 @@ fn build_sse_response(
 mod tests {
     use super::*;
     use http_body_util::BodyExt;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     struct DropFlag(Arc<AtomicBool>);
 

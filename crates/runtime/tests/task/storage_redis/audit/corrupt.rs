@@ -1,4 +1,4 @@
-use super::super::support::{admission, claim, Fixture};
+use super::super::support::{Fixture, admission, claim};
 use super::{definition, graph_key, schedule, task_key};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
@@ -208,11 +208,13 @@ async fn corrupt_cron_audit_fails_reads_and_writes_and_keeps_the_schedule() {
     assert_eq!(raw(&fixture, &key).await, before);
 
     damage(&fixture, &key, &intact).await;
-    assert!(fixture
-        .store
-        .cancel_cron(input.id, first.incarnation, retention, Actor::system())
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .cancel_cron(input.id, first.incarnation, retention, Actor::system())
+            .await
+            .unwrap()
+    );
     damage(&fixture, &key, "7").await;
     let before = raw(&fixture, &key).await;
     let restored = fixture.store.register_cron(input).await;

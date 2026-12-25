@@ -4,7 +4,7 @@ use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Database, DatabaseConnectio
 
 /// `rename_all` 不能改动审计列名，否则按 `AUDIT_COLUMNS` 建的表查不到这些列。
 pub mod post {
-    use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+    use kxed_plugins::seaorm::sea_orm::{self, ActiveValue::Set, entity::prelude::*};
 
     #[kxed_plugins::seaorm::audit]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -28,7 +28,7 @@ pub mod post {
 }
 
 pub mod ticket {
-    use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+    use kxed_plugins::seaorm::sea_orm::{self, ActiveValue::Set, entity::prelude::*};
 
     #[kxed_plugins::seaorm::audit(id = Uuid)]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
@@ -53,7 +53,7 @@ pub mod ticket {
 
 /// `behavior = false` 时由应用自己的 `ActiveModelBehavior` 调用同一组盖章函数。
 pub mod note {
-    use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+    use kxed_plugins::seaorm::sea_orm::{self, ActiveValue::Set, entity::prelude::*};
 
     #[kxed_plugins::seaorm::audit(id = String, behavior = false)]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]

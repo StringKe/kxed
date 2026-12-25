@@ -1,4 +1,4 @@
-use crate::task::storage::{TaskCheckpoint, TaskStoreError, MAX_STORED_TASK_BYTES};
+use crate::task::storage::{MAX_STORED_TASK_BYTES, TaskCheckpoint, TaskStoreError};
 use crate::task::{
     IdempotencyKey, RetryPolicy, TaskAffinity, TaskMode, TaskOptions, TaskOrigin, TaskStatus,
 };

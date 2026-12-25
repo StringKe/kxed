@@ -1,9 +1,9 @@
-use super::{Shop, GUARD, PASSWORD};
+use super::{GUARD, PASSWORD, Shop};
 use crate::seed::DAVE_TOTP_SECRET;
 use kxed::config::SecretString;
-use kxed::plugins::auth::{LoginOptions, LoginStep, TotpSecret, TOTP_STEP_SECONDS};
-use kxed::plugins::livecell::sdui::Viewer;
+use kxed::plugins::auth::{LoginOptions, LoginStep, TOTP_STEP_SECONDS, TotpSecret};
 use kxed::plugins::livecell::AppCtxLivecell;
+use kxed::plugins::livecell::sdui::Viewer;
 
 impl Shop {
     /// 与登录后的页面一样带一个真实签发的会话；不是该租户成员时签发被拒，viewer 没有会话，procedure 调用按 401 拒绝。

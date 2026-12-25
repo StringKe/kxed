@@ -16,13 +16,17 @@ pub enum HttpClientError {
     #[error("outbound request {target} was not sent: the target address is not public")]
     PrivateTarget { target: String },
     /// 只由 `http_client.only_public_targets` 打开过滤，目标地址不是公网地址，请求没有发出；多半是配置的上游解析到了内网。
-    #[error("outbound request {target} was not sent: http_client.only_public_targets is on and the target address is not public")]
+    #[error(
+        "outbound request {target} was not sent: http_client.only_public_targets is on and the target address is not public"
+    )]
     PrivateUpstream { target: String },
     /// 调用方的剩余期限在发出前已经用完。
     #[error("outbound request {target} was not sent: the caller's deadline has passed")]
     DeadlineExceeded { target: String },
     /// 本进程在途的出站请求已达 `http_client.max_in_flight`，这次尝试的期限内没等到名额，请求没有发出。
-    #[error("outbound request {target} was not sent: http_client.max_in_flight requests are already in flight")]
+    #[error(
+        "outbound request {target} was not sent: http_client.max_in_flight requests are already in flight"
+    )]
     Busy { target: String },
     /// 请求已发出、在期限内没有收完回包，对方可能已经执行。
     #[error("outbound request {target} timed out")]

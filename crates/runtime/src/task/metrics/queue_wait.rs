@@ -1,4 +1,4 @@
-use super::histogram::{escape, LabeledHistogram};
+use super::histogram::{LabeledHistogram, escape};
 use std::time::Duration;
 
 const FAMILY: (&str, &str) = (

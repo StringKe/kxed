@@ -1,6 +1,6 @@
 use super::acme_cache::{
-    acquire_cache_lock, atomic_write, load_cached_cert, now_unix, resolve_directory_url,
-    CachedCert, ACCOUNT_FILE, CERT_FILE, KEY_FILE,
+    ACCOUNT_FILE, CERT_FILE, CachedCert, KEY_FILE, acquire_cache_lock, atomic_write,
+    load_cached_cert, now_unix, resolve_directory_url,
 };
 use super::acme_challenge::{complete_dns01_authorizations, complete_http01_authorizations};
 use super::acme_dns::Dns01Config;

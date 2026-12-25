@@ -1,9 +1,9 @@
 use super::begin_with_isolation;
 use super::cancel::{
-    cleanup_leaked_handle, cleanup_transaction, cleanup_uncertain_commit, GuardedTxnOp,
+    GuardedTxnOp, cleanup_leaked_handle, cleanup_transaction, cleanup_uncertain_commit,
 };
 use super::failure::{self, Step};
-use super::session::{prepare_session, RestoreError, SessionHandle, SessionRestore};
+use super::session::{RestoreError, SessionHandle, SessionRestore, prepare_session};
 use super::timeout::{
     RollbackConfirmation, RollbackHandle, TimedTransactionError, TimeoutPhase,
     TransactionTimeoutOptions,

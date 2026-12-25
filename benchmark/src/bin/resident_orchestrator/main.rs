@@ -21,7 +21,7 @@ mod vm_suspend;
 
 use kxed_bench::launch::Launcher;
 use ledger::Ledger;
-use process::{signal, spawn, wait_clean_exit, Node, Ports, Settings};
+use process::{Node, Ports, Settings, signal, spawn, wait_clean_exit};
 use std::time::{Duration, Instant};
 
 const NODES: usize = 3;

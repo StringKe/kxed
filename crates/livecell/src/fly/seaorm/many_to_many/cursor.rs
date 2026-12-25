@@ -1,16 +1,16 @@
-use super::{selection::RelationColumn, ManyToMany};
-use crate::fly::seaorm::{
-    cursor::{CursorColumn, CursorPlan, CursorRows},
-    query::json_value,
-    EntityKey, StoreResult,
-};
+use super::{ManyToMany, selection::RelationColumn};
 use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::Invalid;
+use crate::fly::seaorm::{
+    EntityKey, StoreResult,
+    cursor::{CursorColumn, CursorPlan, CursorRows},
+    query::json_value,
+};
 use crate::sdui::TableQuery;
 use sea_orm::{
     ConnectionTrait, EntityTrait, IntoActiveModel, ModelTrait, QueryTrait, Select, TryIntoModel,
 };
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 
 impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J>

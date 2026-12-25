@@ -1,12 +1,12 @@
 use crate::fly::resource::{
-    CreatePage, EditPage, FormData, ListPage, ResourceAccess, ResourceContract, ResourceError,
-    ResourceRoutes, ACTION_SAVE,
+    ACTION_SAVE, CreatePage, EditPage, FormData, ListPage, ResourceAccess, ResourceContract,
+    ResourceError, ResourceRoutes,
 };
 use crate::sdui::table::{
     FilterOption, Record, RecordPage, SelectFilter, Table, TableQuery, TableState, TextColumn,
 };
 use crate::sdui::{LivecellRuntime, Schema, SecretInput, Select, SelectOption, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Barrier;
 

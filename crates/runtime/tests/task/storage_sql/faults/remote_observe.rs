@@ -1,4 +1,4 @@
-use super::super::service_support::{settings, settled, until, Probe, ProbeState};
+use super::super::service_support::{Probe, ProbeState, settings, settled, until};
 use super::{DatabaseFixture, FaultStore};
 use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};

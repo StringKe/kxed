@@ -1,11 +1,11 @@
+use super::OAuthProviderService;
 use super::authorize::resolve_requested_scopes;
 use super::manage::ClientCredentials;
-use super::OAuthProviderService;
 use crate::auth::provider::crypto::{hash_secret, now_unix_secs, parse_scopes, validate_pkce_s256};
 use crate::auth::provider::{
-    AuthCodeConsumeResult, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredClient,
-    TokenIssueResponse, GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE,
-    GRANT_REFRESH_TOKEN,
+    AuthCodeConsumeResult, GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE,
+    GRANT_REFRESH_TOKEN, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredClient,
+    TokenIssueResponse,
 };
 use serde::{Deserialize, Serialize};
 

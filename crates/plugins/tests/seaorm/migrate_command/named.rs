@@ -1,6 +1,6 @@
 //! `migrate_of`、`seed_of` 与 `--connection <name>`：命令只作用于选中的具名库，主库与其他具名库不受影响，服务进程启动时迁移具名库但不播种。
 
-use super::{database_url, registration, rows, state, Migrator, NOTES, TAGS};
+use super::{Migrator, NOTES, TAGS, database_url, registration, rows, state};
 use kxed_core::command::{CommandProcess, Output, ParsedArgs};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, ConfigLoader};
@@ -255,9 +255,11 @@ async fn a_failing_named_seeder_rolls_back_its_database() {
     let error = run(&manager, &["db", "seed"], &ON, false)
         .await
         .unwrap_err();
-    assert!(error
-        .to_string()
-        .contains("scripted analytics seeder failure"));
+    assert!(
+        error
+            .to_string()
+            .contains("scripted analytics seeder failure")
+    );
     let analytics = AppCtx::new(manager.app_state()).db_of("analytics").unwrap();
     assert_eq!(scalar(&analytics, "SELECT COUNT(*) FROM tags").await, 0);
 

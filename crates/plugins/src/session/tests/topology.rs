@@ -48,9 +48,11 @@ async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
     .await;
     assert_eq!(single.locality(), SessionStoreLocality::ProcessLocal);
     assert!(!single.is_degraded());
-    assert!(single
-        .render_metrics()
-        .contains("kxed_session_store_degraded 0\n"));
+    assert!(
+        single
+            .render_metrics()
+            .contains("kxed_session_store_degraded 0\n")
+    );
 
     let error = try_boot_scope(SessionPlugin::new(), ProcessTopology::cluster(), false)
         .await
@@ -85,9 +87,11 @@ fn the_reported_surface_follows_the_session_backend() {
     let caller = SessionPlugin::backend(MemorySessionStore::new(16, 16));
     assert!(caller.process_local_surfaces(&probe).unwrap().is_empty());
     let missing = ProcessLocalProbe::new(config("redis"), Vec::new());
-    assert!(SessionPlugin::new()
-        .process_local_surfaces(&missing)
-        .is_err());
+    assert!(
+        SessionPlugin::new()
+            .process_local_surfaces(&missing)
+            .is_err()
+    );
     #[cfg(feature = "session-redis")]
     {
         let registered = vec![kxed_core::plugin::PluginId::of::<crate::redis::RedisPlugin>()];
@@ -100,10 +104,12 @@ fn the_reported_surface_follows_the_session_backend() {
             1
         );
         let shared = ProcessLocalProbe::new(config("redis"), registered);
-        assert!(SessionPlugin::new()
-            .process_local_surfaces(&shared)
-            .unwrap()
-            .is_empty());
+        assert!(
+            SessionPlugin::new()
+                .process_local_surfaces(&shared)
+                .unwrap()
+                .is_empty()
+        );
     }
 }
 
@@ -116,9 +122,11 @@ async fn a_member_joining_after_start_degrades_without_failing() {
     topology.mark_clustered();
     assert!(scope.is_clustered());
     assert!(scope.is_degraded());
-    assert!(scope
-        .render_metrics()
-        .contains("kxed_session_store_degraded 1\n"));
+    assert!(
+        scope
+            .render_metrics()
+            .contains("kxed_session_store_degraded 1\n")
+    );
     assert!(SessionStoreScope::idle_metrics().contains("kxed_session_store_degraded 0\n"));
 }
 

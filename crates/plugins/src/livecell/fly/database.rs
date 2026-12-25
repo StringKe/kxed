@@ -77,8 +77,8 @@ impl FlyDatabaseAccountPlugin {
     pub fn with_panels(
         mut self,
         register: impl FnOnce(FlyPanels) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
-            + Send
-            + 'static,
+        + Send
+        + 'static,
     ) -> Self {
         self.panels = Some(Box::new(move |panels, _ctx| register(panels)));
         self
@@ -88,11 +88,11 @@ impl FlyDatabaseAccountPlugin {
     pub fn with_panels_ctx(
         mut self,
         register: impl FnOnce(
-                FlyPanels,
-                kxed_core::AppCtx,
-            ) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
-            + Send
-            + 'static,
+            FlyPanels,
+            kxed_core::AppCtx,
+        ) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+        + Send
+        + 'static,
     ) -> Self {
         self.panels = Some(Box::new(register));
         self

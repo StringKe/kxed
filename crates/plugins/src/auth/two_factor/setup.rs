@@ -1,8 +1,8 @@
 //! TOTP 自助绑定管理：发起绑定、用首个验证码确认启用、停用两步验证以及重置恢复码。
 //! 待确认的密钥保存在 `app.key` 签名的短期设置令牌中，确认通过前不写入账户表。
 
-use super::totp::{hash_recovery_code, recovery_codes, TotpSecret};
-use super::{admit_two_factor, unix_secs, TwoFactorAccounts, TWO_FACTOR_QUOTA};
+use super::totp::{TotpSecret, hash_recovery_code, recovery_codes};
+use super::{TWO_FACTOR_QUOTA, TwoFactorAccounts, admit_two_factor, unix_secs};
 use crate::auth::AuthError;
 use crate::security::RateLimiter;
 use kxed_core::crypto::Signer;

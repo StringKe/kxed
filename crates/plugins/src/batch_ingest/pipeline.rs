@@ -1,13 +1,13 @@
 //! 强类型攒批提交句柄 [`BatchIngester<T>`] 与面向全局运行时的类型擦除管道抽象。
 
+use crate::batch_ingest::BatchIngestError;
 use crate::batch_ingest::disk_spool::DiskSpoolPipeline;
 use crate::batch_ingest::memory_pipeline::MemoryPipeline;
 use crate::batch_ingest::metrics::BatchIngestMetricsSnapshot;
 #[cfg(feature = "batch-ingest-redis")]
 use crate::batch_ingest::redis_buffer::RedisStreamPipeline;
-use crate::batch_ingest::BatchIngestError;
 use async_trait::async_trait;
-use std::any::{type_name, Any};
+use std::any::{Any, type_name};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;

@@ -2,13 +2,13 @@ use super::backoff::WarnCause;
 use super::{enable_liveness_bounds, has_current_session, install_session, session_admissible};
 use crate::fabric::auth::HandshakeRole;
 use crate::fabric::handle::{
-    local_hello, peer_is_current_and_allowed, register_task, start_session, FabricHandle,
-    MembershipProjection, TaskKind,
+    FabricHandle, MembershipProjection, TaskKind, local_hello, peer_is_current_and_allowed,
+    register_task, start_session,
 };
 use crate::fabric::membership::LivePeer;
 use crate::fabric::session::{
-    admission_refused_error, confirm_admission, exchange_hello, hello_version_mismatch,
-    is_admission_refused, PeerHello,
+    PeerHello, admission_refused_error, confirm_admission, exchange_hello, hello_version_mismatch,
+    is_admission_refused,
 };
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};

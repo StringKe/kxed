@@ -1,5 +1,5 @@
 use super::record::{corrupt, key_text};
-use super::{scripts, RedisTaskStore};
+use super::{RedisTaskStore, scripts};
 use crate::task::storage::{
     DeadCount, ForeignFormatRecord, NameCount, StatusCount, StoredTask, StoredTaskType, TaskStore,
     TaskStoreError,
@@ -220,7 +220,10 @@ impl RedisTaskStore {
             }
         }
         if skipped > 0 {
-            tracing::warn!(skipped, "unfinished Task records this binary cannot read were skipped while listing them by name");
+            tracing::warn!(
+                skipped,
+                "unfinished Task records this binary cannot read were skipped while listing them by name"
+            );
         }
         Ok(records)
     }

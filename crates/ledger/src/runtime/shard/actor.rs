@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::sync::mpsc;
 
@@ -10,10 +10,10 @@ use crate::store::{GroupSnapshot, LedgerStore};
 use super::super::committer::GroupCommitter;
 use super::super::error::LedgerError;
 use super::super::events::{
-    dispatch_event, LedgerDomainEvent, LedgerEventSink, LedgerSnapshotSavedEvent,
+    LedgerDomainEvent, LedgerEventSink, LedgerSnapshotSavedEvent, dispatch_event,
 };
 use super::super::recovery::{
-    map_store_err, now_epoch_ms, preload_cold_dependencies, retry_cold_transfers, CommitWait,
+    CommitWait, map_store_err, now_epoch_ms, preload_cold_dependencies, retry_cold_transfers,
 };
 use super::ShardCommand;
 

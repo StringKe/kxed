@@ -1,7 +1,7 @@
 //! 在 PostgreSQL 容器里持有 Task 记录表的排他锁：提交语句已在服务端排队时接纳期限到期，得到确定的 `task_commit_unknown`。
 
 use super::{Container, Kind};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 

@@ -1,7 +1,7 @@
 //! `ai create` 受管区安全写入与漂移检查：保留应用在受管区之外的手工规则，默认拒绝静默覆盖无标记文件。
 
-use kxed_core::command::{usage_error, Output};
 use kxed_core::AppErr;
+use kxed_core::command::{Output, usage_error};
 use std::path::Path;
 
 pub(super) const MANAGED_BEGIN: &str = "<!-- kxed:ai-create:begin -->";

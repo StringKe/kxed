@@ -9,20 +9,20 @@ mod resolver;
 
 use bytes::Bytes;
 use std::io;
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
 pub use cipher::{HandshakeRole, RecordKey, RecordKeys, TAG_LEN};
 pub use handshake::{
-    handshake, HandshakeProfile, KeySlot, PskKey, PskKeyring, VersionMismatchError,
-    MAX_HANDSHAKE_MESSAGE, NOISE_PARAMS, PREAMBLE_LEN,
+    HandshakeProfile, KeySlot, MAX_HANDSHAKE_MESSAGE, NOISE_PARAMS, PREAMBLE_LEN, PskKey,
+    PskKeyring, VersionMismatchError, handshake,
 };
 #[cfg(feature = "fuzz")]
 pub use handshake::{negotiate, respond_to};
 pub use pool::PeerStreamPool;
 #[cfg(any(test, feature = "fuzz"))]
 pub use record::seal_records;
-pub use record::{RecordBatchWriter, RecordReader, RecordWriter, MAX_RECORD_PLAIN};
+pub use record::{MAX_RECORD_PLAIN, RecordBatchWriter, RecordReader, RecordWriter};
 
 /// 已完成 Noise NNpsk0 认证握手的加密 TCP 双向通道。
 pub struct SecureStream {

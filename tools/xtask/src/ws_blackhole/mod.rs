@@ -3,7 +3,7 @@ mod container;
 use crate::protocol::http;
 use crate::protocol::ws_client::WsClient;
 use crate::support::jwt::Signer;
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use container::Placement;
 use std::time::{Duration, Instant};
 
@@ -107,7 +107,11 @@ fn scenario(placement: &Placement, signer: &Signer, writing: bool) -> Result<()>
         if timeout > if writing { write_before } else { idle_before } {
             break;
         }
-        ensure!(started.elapsed() < window, "{} timeout counter did not increase within {window:?}; accepted={accepted}, busy={busy}", if writing { "write" } else { "read" });
+        ensure!(
+            started.elapsed() < window,
+            "{} timeout counter did not increase within {window:?}; accepted={accepted}, busy={busy}",
+            if writing { "write" } else { "read" }
+        );
         std::thread::sleep(POLL);
     }
     let counter_elapsed = started.elapsed();
@@ -169,7 +173,13 @@ fn scenario(placement: &Placement, signer: &Signer, writing: bool) -> Result<()>
         "fresh WebSocket failed round-trip"
     );
     fresh.close_normally()?;
-    println!("PASS ws-blackhole {}: counter at {:.3}s, reclaimed within {:.3}s < {}s; accepted={accepted}, busy={busy}, dropped={dropped}; fresh round-trip PASS", if writing { "write" } else { "read" }, counter_elapsed.as_secs_f64(), reclaimed_elapsed.as_secs_f64(), window.as_secs());
+    println!(
+        "PASS ws-blackhole {}: counter at {:.3}s, reclaimed within {:.3}s < {}s; accepted={accepted}, busy={busy}, dropped={dropped}; fresh round-trip PASS",
+        if writing { "write" } else { "read" },
+        counter_elapsed.as_secs_f64(),
+        reclaimed_elapsed.as_secs_f64(),
+        window.as_secs()
+    );
     Ok(())
 }
 

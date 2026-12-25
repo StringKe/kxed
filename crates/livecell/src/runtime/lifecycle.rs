@@ -1,9 +1,9 @@
-use super::{retiring, LivecellRuntime, PageCell, RuntimeError, RuntimeInner};
-use futures_util::future::{join, select, BoxFuture, Either, FutureExt};
+use super::{LivecellRuntime, PageCell, RuntimeError, RuntimeInner, retiring};
+use futures_util::future::{BoxFuture, Either, FutureExt, join, select};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::future::Future;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 impl LivecellRuntime {
     pub fn begin_drain(&self) {

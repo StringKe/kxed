@@ -67,11 +67,13 @@ async fn cancelled_cleanup_keeps_tasks_owned_until_a_resumed_shutdown_joins_them
         "joining a task the cancelled shutdown aborted is not a task failure: {resumed:?}"
     );
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
-    assert!(manager
-        .readiness()
-        .statuses()
-        .iter()
-        .all(|status| status.failure_count == 0));
+    assert!(
+        manager
+            .readiness()
+            .statuses()
+            .iter()
+            .all(|status| status.failure_count == 0)
+    );
     assert!(
         stopped.load(Ordering::Acquire),
         "the service remained detached after shutdown"

@@ -2,11 +2,11 @@
 //! 渲染与 Checkbox 同构，一个原生 checkbox 加字段自带的 label；药丸画在 label 上，说明与错误留在药丸外，选中态由 CSS 在 label 文字前插入对勾字形，不需要额外的浏览器脚本。
 
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, RenderSink, Style};
+use crate::sdui::{AttrBagExt, RenderSink, Style, view};
 
 mod group;
 

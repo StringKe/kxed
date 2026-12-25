@@ -1,6 +1,6 @@
 use super::{ResidentCallError, ResidentError};
 use crate::resident::ResidentIdError;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 
 /// `Business` 与 `Activate` 的失败分类委托给业务错误自身的 `CallFailure` 实现，与 `?` 转换后的 `AppErr` 状态码一致（业务 `503` 即 `NotExecuted`）。
 impl<E: CallFailure> CallFailure for ResidentCallError<E> {
@@ -93,7 +93,7 @@ impl<E: Into<AppErr>> From<ResidentCallError<E>> for AppErr {
 fn framework_fault<E>(error: ResidentCallError<E>) -> Result<ResidentCallError<AppErr>, E> {
     Ok(match error {
         ResidentCallError::Business(error) | ResidentCallError::Activate(error) => {
-            return Err(error)
+            return Err(error);
         }
         ResidentCallError::Unavailable => ResidentCallError::Unavailable,
         ResidentCallError::Busy => ResidentCallError::Busy,

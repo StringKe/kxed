@@ -7,7 +7,7 @@ use kxed_plugins::dns::{
     CloudflareConfig, DnsAlias, DnsConflictPolicy, DnsDeleteOutcome, DnsError, DnsRecordClient,
     DnsRecordData, DnsRecordKey, DnsRecordSpec, DnsRecordType, DnsTtl, DnsWriteOutcome,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};

@@ -1,7 +1,7 @@
 //! `loom`：在 `cfg(kxed_loom)` 下运行各 crate 的 `loom_model` 用例，检查自写同步结构的线程交错；包清单取自 manifest 里 `[target.'cfg(kxed_loom)'.dependencies]` 声明了 loom 的成员，每个成员按 `BASELINE` 的用例数逐个核对，少跑、漏跑与被 `#[ignore]` 屏蔽都判 FAIL。
 
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Stdio};

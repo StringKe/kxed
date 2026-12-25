@@ -1,6 +1,6 @@
 //! `static_files.spa.immutable` / `spas[].immutable`：哪些产物文件可以发一年期不可变缓存头。
 
-use super::{error, ConfigError};
+use super::{ConfigError, error};
 use glob::{MatchOptions, Pattern};
 use std::path::Path;
 

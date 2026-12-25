@@ -1,6 +1,6 @@
-use super::{public_list, RPC_PREFIX};
+use super::{RPC_PREFIX, public_list};
 use crate::procedure::description::{merge_all_of, ref_name, split_nullable};
-use crate::procedure::{schema, HttpMethod, ProcedureDescriptor};
+use crate::procedure::{HttpMethod, ProcedureDescriptor, schema};
 use axum::http::Method;
 use kxed_core::command::{RouteInfo, RouteKind};
 use kxed_core::is_reserved_http_path;

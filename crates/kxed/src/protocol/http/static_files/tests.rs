@@ -1,9 +1,9 @@
 use super::spa;
 use crate::server::StaticSpa;
-use axum::body::{to_bytes, Body};
+use axum::Router as AxumRouter;
+use axum::body::{Body, to_bytes};
 use axum::http::header::{ACCEPT, HOST, LOCATION};
 use axum::http::{HeaderValue, Request, StatusCode};
-use axum::Router as AxumRouter;
 use std::path::Path;
 use tower_service::Service;
 
@@ -134,7 +134,7 @@ async fn spa_accepts_html_matches_exact_media_type_and_rejects_substring_spoofs(
 
 #[test]
 fn inject_spa_html_replaces_placeholders_falls_back_to_closing_head_and_escapes_script() {
-    use super::{inject_spa_html, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER};
+    use super::{SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER, inject_spa_html};
     use kxed_web_site::PageHead;
 
     let head = PageHead::new()
@@ -146,8 +146,9 @@ fn inject_spa_html_replaces_placeholders_falls_back_to_closing_head_and_escapes_
     });
 
     // 占位符替换路径。
-    let with_placeholders =
-        format!("<!doctype html><html><head>{SPA_HEAD_PLACEHOLDER}{SPA_STATE_PLACEHOLDER}</head><body></body></html>");
+    let with_placeholders = format!(
+        "<!doctype html><html><head>{SPA_HEAD_PLACEHOLDER}{SPA_STATE_PLACEHOLDER}</head><body></body></html>"
+    );
     let rendered = inject_spa_html(&with_placeholders, Some(&head), Some(&state));
     assert!(!rendered.contains(SPA_HEAD_PLACEHOLDER));
     assert!(!rendered.contains(SPA_STATE_PLACEHOLDER));
@@ -168,7 +169,7 @@ fn inject_spa_html_replaces_placeholders_falls_back_to_closing_head_and_escapes_
 
 #[tokio::test]
 async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() {
-    use super::{SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER};
+    use super::{SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER, SpaHeadInjector, SpaInjection};
     use axum::http::header::{ETAG, IF_NONE_MATCH};
     use kxed_web_site::PageHead;
 

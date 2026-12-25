@@ -1,5 +1,5 @@
 use super::SqlEntityStore;
-use crate::auth::engine::store::{now_utc_us, validate_edge_mutation, StoredEdge, StoredPolicy};
+use crate::auth::engine::store::{StoredEdge, StoredPolicy, now_utc_us, validate_edge_mutation};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, Statement, TransactionTrait, Value as SeaValue};

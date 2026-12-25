@@ -1,10 +1,10 @@
-use super::{Guarded, GuardedStream, StreamEnd, REVALIDATE_INTERVAL, UNAVAILABLE_GRACE_CHECKS};
+use super::{Guarded, GuardedStream, REVALIDATE_INTERVAL, StreamEnd, UNAVAILABLE_GRACE_CHECKS};
 use crate::auth::IdentityRevalidation;
 use crate::plugin::AppState;
 use crate::{AppCtx, GuardName, HttpDrainSignal, Identity, RequestContext};
 use futures_util::StreamExt;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use tokio_util::sync::CancellationToken;
 
 const VALID: u8 = 0;

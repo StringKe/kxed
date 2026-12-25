@@ -1,7 +1,7 @@
 //! 教程的 `Cargo.toml` 写的是指向 GitHub 的 git 依赖与补丁表，这里改成指向本仓库源码的 path 依赖与本地补丁。
 //! 改写按行进行以保留原文排版，只认教程实际使用的单行写法，其余形状报错。
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::path::Path;
 
 const PATCH_TABLE: &str = "[patch.crates-io]";
@@ -47,7 +47,9 @@ pub(super) fn rewrite(
         output.push('\n');
     }
     if replaced != 1 {
-        bail!("the guide manifest must declare `kxed` exactly once under [dependencies], found {replaced}");
+        bail!(
+            "the guide manifest must declare `kxed` exactly once under [dependencies], found {replaced}"
+        );
     }
     if dev_replaced > 1 {
         bail!("the guide manifest declares `kxed` {dev_replaced} times under [dev-dependencies]");

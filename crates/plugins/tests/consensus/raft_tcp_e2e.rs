@@ -99,14 +99,16 @@ async fn three_node_tcp_wal_e2e_and_node_restart_recovery() {
     let follower_id = [1, 2, 3].into_iter().find(|&id| id != leader_id).unwrap();
 
     // 验证空 PSK 在构造期被拒绝
-    assert!(TcpConsensusTransport::new(
-        99,
-        reserve_local_addr(),
-        HashMap::from([(leader_id, addrs[&leader_id])]),
-        &SecretString::from(""),
-        Duration::from_millis(500),
-    )
-    .is_err());
+    assert!(
+        TcpConsensusTransport::new(
+            99,
+            reserve_local_addr(),
+            HashMap::from([(leader_id, addrs[&leader_id])]),
+            &SecretString::from(""),
+            Duration::from_millis(500),
+        )
+        .is_err()
+    );
 
     // 验证错误 PSK 被拒绝
     let rogue_transport = TcpConsensusTransport::new(

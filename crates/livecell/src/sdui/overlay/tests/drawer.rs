@@ -1,11 +1,11 @@
 use super::{attribute, render_ctx};
 use crate::sdui::overlay::{
-    drawer_field, Drawer, DrawerPlacement, DrawerToggle, OverlaySize, DRAWER_FIELD_ROOT,
+    DRAWER_FIELD_ROOT, Drawer, DrawerPlacement, DrawerToggle, OverlaySize, drawer_field,
 };
 use crate::sdui::schema::SchemaComponentExt;
-use crate::sdui::store::{apply_field_operation, FieldApply};
+use crate::sdui::store::{FieldApply, apply_field_operation};
 use crate::sdui::{Button, ComponentEvent, ComponentOperation, Schema, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn edit_drawer(key: &str) -> Drawer {
@@ -78,8 +78,11 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     assert!(html.contains("x-on:keydown.escape=\"kxedEscape($event)\""));
     assert!(html.contains("x-effect=\"kxedSync()\""));
     assert!(html.contains("class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\""));
-    assert!(!html
-        .contains("class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\" x-on:click"));
+    assert!(
+        !html.contains(
+            "class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\" x-on:click"
+        )
+    );
     assert!(html.contains("aria-label=\"Close\""));
     assert!(
         html.contains("class=\"kxed-close-button kxed-drawer-close\""),
@@ -129,8 +132,10 @@ fn open_state_round_trips_through_the_field_store() {
 fn stored_state_wins_over_the_declared_default() {
     let opened = edit_drawer("edit").open(true);
     assert!(render_with(&json!({}), &opened).contains("&quot;open&quot;:true"));
-    assert!(render_with(&json!({"$drawer": {"edit": false}}), &opened)
-        .contains("&quot;open&quot;:false"));
+    assert!(
+        render_with(&json!({"$drawer": {"edit": false}}), &opened)
+            .contains("&quot;open&quot;:false")
+    );
     assert!(
         render_with(&json!({"$drawer": {"edit": "true"}}), &edit_drawer("edit"))
             .contains("&quot;open&quot;:true")

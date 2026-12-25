@@ -1,5 +1,5 @@
-use kxed_plugins::seaorm::audit::{DateTimeUtc, Uuid};
 use kxed_plugins::seaorm::RouteBinding;
+use kxed_plugins::seaorm::audit::{DateTimeUtc, Uuid};
 
 mod account {
     use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};

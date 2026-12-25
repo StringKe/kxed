@@ -1,7 +1,7 @@
 //! 独立摆放的业务高级搜索组件：可渲染在页面顶部、统计指标卡上方、侧栏或任意自定义布局中，
 //! 与同表名的 `Table`、`BarFilter`、`QueryFilter` 或 `LightFilter` 共享同一份筛选状态与 URL（含 `<表>_fref` 句柄）。
 
-use super::layout::{render_advanced_search, render_chips, FilterArea, FilterTexts};
+use super::layout::{FilterArea, FilterTexts, render_advanced_search, render_chips};
 use super::{AdvancedSearch, FilterState};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::query::TableCapabilities;

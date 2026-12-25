@@ -7,13 +7,13 @@ mod sentinel;
 pub use sentinel::Sentinel;
 
 use kxed_core::testing::EVENT_LIMIT;
+use kxed_plugins::redis::RedisPool;
 use kxed_plugins::redis::fred::prelude::{
     Builder, Client, ClientLike, ClusterInterface, Config, Error, FromValue, ReconnectPolicy,
     Server, ServerConfig,
 };
 use kxed_plugins::redis::fred::types::{ClusterHash, CustomCommand, InfoKind};
 use kxed_plugins::redis::fred::util::redis_keyslot;
-use kxed_plugins::redis::RedisPool;
 use std::future::Future;
 use std::process::{Command, Stdio};
 use std::time::Duration;

@@ -3,24 +3,24 @@ use super::gossip_values::{
 };
 use super::transport::{GossipAuthCounters, GossipKeys, GossipTransport};
 use super::{
-    retain_peer, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot, MembershipBackend,
-    MembershipTermination, REPLAY_RETENTION_MARGIN,
+    GossipMetricsSnapshot, LivePeer, LivePeerSnapshot, MembershipBackend, MembershipTermination,
+    REPLAY_RETENTION_MARGIN, retain_peer,
 };
+use crate::fabric::TaskAdmissionGates;
 use crate::fabric::auth::FabricKeyring;
 use crate::fabric::config::FabricSettings;
-use crate::fabric::types::{NodeId, MAX_NODES};
-use crate::fabric::TaskAdmissionGates;
+use crate::fabric::types::{MAX_NODES, NodeId};
 use async_trait::async_trait;
 use chitchat::{
-    spawn_chitchat, Chitchat, ChitchatConfig, ChitchatHandle, ChitchatId, FailureDetectorConfig,
-    NodeState, ProtocolVersion,
+    Chitchat, ChitchatConfig, ChitchatHandle, ChitchatId, FailureDetectorConfig, NodeState,
+    ProtocolVersion, spawn_chitchat,
 };
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tokio::sync::{watch, Mutex as TokioMutex};
+use std::sync::atomic::Ordering;
+use tokio::sync::{Mutex as TokioMutex, watch};
 
 /// 基于 Chitchat 加密 UDP gossip 的内置成员面后端。
 pub struct ChitchatMembership {

@@ -1,6 +1,6 @@
 use kxed_core::database::validate_table_name;
 #[cfg(feature = "cache-sql")]
-use kxed_core::database::{derived_index_name, MAX_TABLE_NAME_LEN};
+use kxed_core::database::{MAX_TABLE_NAME_LEN, derived_index_name};
 use std::collections::BTreeSet;
 
 pub const DEFAULT_ENTRIES_TABLE: &str = "kxed_cache_entries";

@@ -4,7 +4,7 @@ use super::layout::filter_advanced_style;
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::table::query::NumberRangeKey;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 pub struct NumberRangeFilter {
     key: String,

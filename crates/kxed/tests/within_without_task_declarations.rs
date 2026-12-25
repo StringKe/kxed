@@ -5,10 +5,10 @@
 
 use kxed::config::ConfigLoader;
 use kxed::event::EmitError;
-use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, Statement};
 use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, Statement};
 use kxed::prelude::*;
-use kxed::serde_json::{self, json, Value};
+use kxed::serde_json::{self, Value, json};
 
 #[event]
 pub struct Noted {

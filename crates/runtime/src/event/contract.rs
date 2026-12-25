@@ -1,4 +1,4 @@
-use crate::event::{codec::encode_event, registry::event_codec_registration, Bytes, Reject};
+use crate::event::{Bytes, Reject, codec::encode_event, registry::event_codec_registration};
 use serde::Serialize;
 use std::sync::{Arc, OnceLock};
 

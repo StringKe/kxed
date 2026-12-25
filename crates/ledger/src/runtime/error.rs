@@ -12,7 +12,9 @@ pub enum LedgerError {
     ForeignGroup { group_id: String },
     #[error("ledger placement unavailable for group '{group_id}'")]
     PlacementUnavailable { group_id: String },
-    #[error("ledger group '{group_id}' evicted due to stale fence: expected >= {expected}, actual {actual}")]
+    #[error(
+        "ledger group '{group_id}' evicted due to stale fence: expected >= {expected}, actual {actual}"
+    )]
     FenceStale {
         group_id: String,
         expected: u64,

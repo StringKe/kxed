@@ -3,7 +3,7 @@
 use crate::fly_cluster::browser::Browser;
 use crate::fly_cluster::livecell::{self, Socket};
 use crate::protocol::{self, http};
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::time::{Duration, Instant};
 
 pub(crate) const COUNTER_WINDOW: Duration = Duration::from_secs(5);

@@ -1,11 +1,11 @@
 //! 内建运维命令 `./<app> probe ready` 与 `./<app> probe live`：免 `curl` 原生探测 `/readyz` 与 `/healthz`。
 
-use super::{flag, optional, parse_duration_arg, Builtin, BuiltinFuture, BuiltinOutcome};
-use crate::app::cli::local_http;
-use crate::app::App;
+use super::{Builtin, BuiltinFuture, BuiltinOutcome, flag, optional, parse_duration_arg};
 use crate::AppErr;
+use crate::app::App;
+use crate::app::cli::local_http;
 use axum::http::{Method, StatusCode};
-use kxed_core::command::{usage_error, ArgKind, CommandTier, Output, ParsedArgs, Record};
+use kxed_core::command::{ArgKind, CommandTier, Output, ParsedArgs, Record, usage_error};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
@@ -44,7 +44,10 @@ const PROBE_ARGS: &[kxed_core::command::ArgSpec] = &[
         "Target address HOST:PORT; defaults to server.addr_file, server.management.bind or server.http.bind",
         "HOST:PORT",
     ),
-    flag(WAIT, "Keep polling until the probe returns HTTP 200 or --timeout elapses"),
+    flag(
+        WAIT,
+        "Keep polling until the probe returns HTTP 200 or --timeout elapses",
+    ),
     optional(
         TIMEOUT,
         ArgKind::Value,

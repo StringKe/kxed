@@ -1,4 +1,4 @@
-use super::{runtime, Done, Lookup};
+use super::{Done, Lookup, runtime};
 use crate::{LivecellRuntime, RuntimeError, Viewer};
 use serde_json::json;
 

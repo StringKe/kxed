@@ -2,18 +2,18 @@ use crate::templates::error_pages::ErrorPages;
 use crate::templates::render::EnvSetup;
 use crate::templates::request_ctx::ContextExtender;
 use crate::templates::sites::{
-    build_site_entries, check_site_dirs, BaseOrigin, SiteTemplateOverride,
+    BaseOrigin, SiteTemplateOverride, build_site_entries, check_site_dirs,
 };
 use crate::templates::{EmbeddedTemplates, Templates, TemplatesConfig};
 use axum::extract::Request;
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{Next, from_fn};
+use kxed_core::AppCtx;
 #[cfg(feature = "templates-autoreload")]
 use kxed_core::plugin::PluginStop;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,
 };
-use kxed_core::AppCtx;
 use minijinja::Environment;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

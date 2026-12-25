@@ -1,4 +1,4 @@
-use super::{audit_history_relation, RecordAuditHistoryResource};
+use super::{RecordAuditHistoryResource, audit_history_relation};
 use crate::fly::ops::{
     AuditLogExtraColumn, AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSource,
 };
@@ -146,9 +146,11 @@ async fn filters_by_subject_id_excludes_authz_decision_and_applies_presenter_lab
         assert_eq!(filters.len(), 1);
         assert_eq!(filters[0].subject_id.as_deref(), Some("100"));
         assert_eq!(filters[0].entities, vec!["sites".to_owned()]);
-        assert!(filters[0]
-            .exclude_kinds
-            .contains(&"authz_decision".to_owned()));
+        assert!(
+            filters[0]
+                .exclude_kinds
+                .contains(&"authz_decision".to_owned())
+        );
     }
 
     // 另一条记录的审计条目不允许通过当前子表 find 越权读取

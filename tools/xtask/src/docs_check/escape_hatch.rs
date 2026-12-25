@@ -2,7 +2,7 @@
 //! 文档代码块与示例函数体同时出现原生协议适配与绕开 procedure 的直接业务动作时报错。
 
 use super::markdown::outline;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::path::Path;
 

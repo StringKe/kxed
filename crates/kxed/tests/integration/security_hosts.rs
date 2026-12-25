@@ -83,7 +83,7 @@ async fn https_redirect_moves_business_routes_and_leaves_operations_alone() {
 #[cfg(feature = "tls")]
 #[tokio::test]
 async fn https_redirect_serves_requests_that_arrive_over_in_process_tls() {
-    use super::tls_support::{https_client, identity, tls_config, CertFiles};
+    use super::tls_support::{CertFiles, https_client, identity, tls_config};
     let id = identity();
     let files = CertFiles::new(&id);
     let running = App::new()

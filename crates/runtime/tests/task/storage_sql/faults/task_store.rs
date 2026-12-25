@@ -1,5 +1,5 @@
-use super::counters::{take, ClaimInFlight};
 use super::FaultStore;
+use super::counters::{ClaimInFlight, take};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{

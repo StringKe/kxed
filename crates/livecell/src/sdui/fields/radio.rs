@@ -1,13 +1,13 @@
 use super::choice::{
-    apply_grid, boolean_value, choice_style, define_choice_option, GridDirection, OptionGrid,
-    OptionText, FALSE_VALUE, TRUE_VALUE,
+    FALSE_VALUE, GridDirection, OptionGrid, OptionText, TRUE_VALUE, apply_grid, boolean_value,
+    choice_style, define_choice_option,
 };
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
 
 define_choice_option!(RadioOption);
 

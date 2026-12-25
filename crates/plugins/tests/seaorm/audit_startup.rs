@@ -3,8 +3,8 @@
 
 use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, ProcessLocalProbe};
 use kxed_core::{ConfigLoader, ConfigRepository};
-use kxed_plugins::seaorm::sea_orm::EntityName;
 use kxed_plugins::seaorm::SeaOrmPlugin;
+use kxed_plugins::seaorm::sea_orm::EntityName;
 
 mod invoice {
     use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};

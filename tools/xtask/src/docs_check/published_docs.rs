@@ -2,7 +2,7 @@
 //! 图用 mermaid，不手画 ASCII 连线，因为 GitHub 能直接渲染 mermaid，等宽字体下的字符画换字体就错位。
 
 use super::markdown::outline;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::path::Path;
 

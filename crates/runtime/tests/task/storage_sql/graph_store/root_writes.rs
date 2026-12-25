@@ -1,8 +1,8 @@
 use super::claim_locking::lock_graph;
 use super::{child, child_claim, definition, root};
 use bytes::Bytes;
-use kxed_runtime::task::storage::{GraphAppendOutcome, GraphStore, TaskCheckpoint, TaskStore};
 use kxed_runtime::task::TaskMode;
+use kxed_runtime::task::storage::{GraphAppendOutcome, GraphStore, TaskCheckpoint, TaskStore};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
@@ -123,11 +123,13 @@ async fn emit_across_change(change: RootChange, expected: GraphAppendOutcome) {
             .to_owned()
     };
     let blocker = fixture.database.begin().await.unwrap();
-    assert!(blocker
-        .query_one(&by_root().lock_exclusive().to_owned())
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        blocker
+            .query_one(&by_root().lock_exclusive().to_owned())
+            .await
+            .unwrap()
+            .is_some()
+    );
     let emitter = fixture.reconnect().await;
     let emit = tokio::spawn(async move { emitter.append_graph_child(child(root, 0, "0")).await });
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -193,9 +195,11 @@ async fn an_emit_past_its_caller_deadline_still_commits() {
     assert!(blocker.query_one(&lock).await.unwrap().is_some());
     let emitted = child(root, 0, "0");
     let emit = fixture.store.append_graph_child(emitted.clone());
-    assert!(tokio::time::timeout(Duration::from_millis(300), emit)
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), emit)
+            .await
+            .is_err()
+    );
     blocker.rollback().await.unwrap();
     let linked = Query::select()
         .expr(Expr::col("root_id").count())

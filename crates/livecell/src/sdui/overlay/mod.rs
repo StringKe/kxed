@@ -12,7 +12,7 @@ mod tooltip_inline;
 
 pub use affix::{Affix, AffixPosition};
 pub(crate) use drawer::write_state_input;
-pub use drawer::{drawer_field, Drawer, DrawerPlacement, DrawerToggle, DRAWER_FIELD_ROOT};
+pub use drawer::{DRAWER_FIELD_ROOT, Drawer, DrawerPlacement, DrawerToggle, drawer_field};
 pub use hover_card::HoverCard;
 pub use popconfirm::Popconfirm;
 pub use popover::Popover;

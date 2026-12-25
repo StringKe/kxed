@@ -14,7 +14,7 @@ pub mod types;
 
 /// 共识测试与故障注入工具（内存传输、故障网络、内存日志与存储契约测试套件）。
 pub mod testing {
-    pub use crate::consensus::log_store::{log_store_contract_tests, MemoryLogStore};
+    pub use crate::consensus::log_store::{MemoryLogStore, log_store_contract_tests};
     pub use crate::consensus::transport::{FaultNetwork, InMemoryTransport};
 }
 

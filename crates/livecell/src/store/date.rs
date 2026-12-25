@@ -3,9 +3,9 @@
 //! 当前值没有成形的时刻时才用 `fallback`（页面展示的时刻），两者都没有时是 `00:00`。
 
 use super::budget::{FieldLimit, Meter};
-use super::merge::{base_at, CollectionBase};
+use super::merge::{CollectionBase, base_at};
 use super::{get_path, write_path};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const MIDNIGHT: &str = "00:00";
 

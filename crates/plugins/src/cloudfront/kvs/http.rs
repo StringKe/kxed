@@ -1,5 +1,5 @@
-use super::wire::{account_of, classify, header};
 use super::CloudFrontKvsClient;
+use super::wire::{account_of, classify, header};
 use crate::cloudfront::api::{backoff, escape_path};
 use crate::cloudfront::error::{CloudFrontError, CloudFrontErrorKind as Kind};
 use reqwest::Method;

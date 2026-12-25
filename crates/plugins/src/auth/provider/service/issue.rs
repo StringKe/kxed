@@ -1,5 +1,5 @@
-use super::token::{IssueBundleParams, JwtAccessTokenClaims};
 use super::OAuthProviderService;
+use super::token::{IssueBundleParams, JwtAccessTokenClaims};
 use crate::auth::provider::crypto::{generate_token, hash_secret};
 use crate::auth::provider::{
     AccessTokenFormat, OAuthProviderError, StoredToken, StoredTokenKind, TokenIssueResponse,

@@ -1,4 +1,4 @@
-use super::support::{config_values, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config_values, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::prelude::*;
 use kxed::serde_json::json;

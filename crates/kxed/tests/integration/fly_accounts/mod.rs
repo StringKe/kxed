@@ -9,17 +9,17 @@ mod queue_admin;
 mod rejected;
 mod service;
 
-use browser::{attribute, Browser};
+use browser::{Browser, attribute};
 use futures_util::{SinkExt, StreamExt};
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{
-    fly::Panel, ComponentEvent, Effect, EventCtx, FlyAccountPlugin, FlyAccounts, LiveComponent,
-    LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSsr,
+    ComponentEvent, Effect, EventCtx, FlyAccountPlugin, FlyAccounts, LiveComponent, LiveResult,
+    LivecellPlugin, MountCtx, RenderCtx, RenderSsr, fly::Panel,
 };
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 账户路由前缀由 `FlyAccountPlugin` 自动登记为匿名路径，无需在静态配置中额外声明。
 fn fly_config() -> ConfigLoader {
@@ -28,11 +28,11 @@ fn fly_config() -> ConfigLoader {
 use std::{
     net::SocketAddr,
     sync::{
-        atomic::{AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicUsize, Ordering},
     },
 };
-use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 
 struct Page(Arc<AtomicUsize>);
 

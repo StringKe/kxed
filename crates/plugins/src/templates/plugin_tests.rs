@@ -1,7 +1,7 @@
-use crate::templates::plugin::AUTORELOAD_FEATURE;
 use crate::templates::TemplatesPlugin;
-use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+use crate::templates::plugin::AUTORELOAD_FEATURE;
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 
 fn check(dir: &std::path::Path, autoreload: bool) -> Result<(), String> {
     let config = ConfigLoader::testing()
@@ -42,7 +42,7 @@ async fn a_missing_template_directory_fails_startup_as_a_configuration_error() {
 mod watch_thread {
     use crate::templates::{Templates, TemplatesCapability, TemplatesPlugin};
     use kxed_core::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
-    use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+    use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
     use std::sync::{Arc, Mutex};
 
     type Kept = Arc<Mutex<Option<Arc<Templates>>>>;
@@ -207,7 +207,7 @@ async fn embedded_templates_prefer_embedded_when_autoreload_is_off_or_dir_is_abs
 async fn templates_registers_trace_contributor_and_records_renders() {
     use crate::templates::AppCtxTemplates;
     use kxed_core::debug_trace::{
-        scope, DebugTraceLimits, DebugTraceSession, TraceRegistry, TraceThresholds,
+        DebugTraceLimits, DebugTraceSession, TraceRegistry, TraceThresholds, scope,
     };
     use std::sync::Arc;
 
@@ -256,12 +256,12 @@ async fn error_pages_preserve_path_and_i18n_context_for_outer_4xx_rejections() {
     use axum::extract::Request as AxumRequest;
     use axum::http::header::{ACCEPT, ACCEPT_LANGUAGE};
     use axum::http::{Request, StatusCode};
-    use axum::middleware::{from_fn, Next};
+    use axum::middleware::{Next, from_fn};
     use axum::response::IntoResponse;
     use axum::routing::get;
     use http_body_util::BodyExt as _;
-    use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
     use kxed_core::AppErr;
+    use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
     use tower::ServiceExt as _;
 
     struct OuterAuthReject;

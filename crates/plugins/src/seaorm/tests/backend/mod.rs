@@ -36,16 +36,16 @@ mod tx_cancel_rollback;
 #[cfg(feature = "seaorm-mysql")]
 mod tx_cancel_stmt;
 
-use crate::seaorm::pool::health::{probe, PoolState};
-use crate::seaorm::tests::metrics_support::Counters;
 use crate::seaorm::DatabaseConfig;
+use crate::seaorm::pool::health::{PoolState, probe};
+use crate::seaorm::tests::metrics_support::Counters;
 use kxed_core::ConfigLoader;
 use proxy::Proxy;
 use sea_orm::{
     ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait,
 };
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const URL: &str = "KXED_TEST_SEAORM_DATABASE_URL";

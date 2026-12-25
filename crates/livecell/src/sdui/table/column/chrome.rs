@@ -4,7 +4,7 @@ use crate::sdui::infolist::EntryWeight;
 use crate::sdui::schema::field::humanize;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition, Size};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, PreEscaped};
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
+use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_encode};
 use serde_json::Value;
 use std::sync::LazyLock;
 

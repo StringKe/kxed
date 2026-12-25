@@ -1,7 +1,7 @@
 use super::cachegrind::{self, Counts};
-use super::{Probe, Tree, CLIENTS, JOB_VARIABLES, QUIET_ENV};
+use super::{CLIENTS, JOB_VARIABLES, Probe, QUIET_ENV, Tree};
 use crate::perf_smoke::launcher::docker_args;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::process::Command;
 
 const WARMUP_MS: u64 = 500;

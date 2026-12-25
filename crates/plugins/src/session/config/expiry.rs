@@ -1,4 +1,4 @@
-use super::{lifetime, section_error, MAX_SESSION_LIFETIME};
+use super::{MAX_SESSION_LIFETIME, lifetime, section_error};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};

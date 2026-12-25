@@ -1,13 +1,13 @@
-use super::secure::{handshake, SecureStream};
-use super::{PeerHello, HELLO_LEN, HELLO_VERSION};
+use super::secure::{SecureStream, handshake};
+use super::{HELLO_LEN, HELLO_VERSION, PeerHello};
 use crate::fabric::auth::{FabricKeyring, HandshakeRole};
 use crate::fabric::wire_shape::WireShapes;
 use tokio::net::TcpStream;
 
 mod codec;
 
+use codec::{SHAPE_COUNT, SHAPE_ENTRY, shape_count};
 pub(crate) use codec::{decode_hello, encode_hello};
-use codec::{shape_count, SHAPE_COUNT, SHAPE_ENTRY};
 
 /// 完成加密握手后在 record 层交换 Hello，返回加密通道、对端身份与它声明的 wire 形状表。
 pub(crate) async fn exchange_hello(

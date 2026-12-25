@@ -1,9 +1,9 @@
 //! 表格控件的 wire 契约：行内编辑路径、行选择读取、拖拽重排，以及把当前查询写回浏览器地址。
 
-use super::column::{escape_segment, unescape_segment, EDIT_SEGMENT};
+use super::column::{EDIT_SEGMENT, escape_segment, unescape_segment};
 use super::query::MAX_PER_PAGE;
 use super::records::Record;
-use super::state::{TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT};
+use super::state::{KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT, TableState};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx};
 use fnv::FnvHashSet;

@@ -1,11 +1,11 @@
-use super::{boot_restricted, post_mcp, HubListApps, StubAuthenticator, StubAuthorizer};
+use super::{HubListApps, StubAuthenticator, StubAuthorizer, boot_restricted, post_mcp};
 use crate::rpc::mcp::{McpAuditOutcome, McpEvent, McpPlugin};
 use axum::body::Body;
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use kxed_core::auth::Authorizer;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
@@ -125,13 +125,14 @@ async fn restricted_mcp_registers_passthrough_so_outer_auth_layer_does_not_rejec
         .unwrap();
     let resp = http.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
-    assert!(resp
-        .headers()
-        .get(WWW_AUTHENTICATE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.contains(
-            "resource_metadata=\"https://api.example.com/.well-known/oauth-protected-resource\""
-        )));
+    assert!(
+        resp.headers()
+            .get(WWW_AUTHENTICATE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains(
+                "resource_metadata=\"https://api.example.com/.well-known/oauth-protected-resource\""
+            ))
+    );
 
     running.shutdown().await.unwrap();
 }

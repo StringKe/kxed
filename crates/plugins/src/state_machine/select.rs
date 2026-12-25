@@ -1,9 +1,9 @@
 //! `StateMachinePlugin` 后端选择、预检诊断与存储装配辅助。
 
+use crate::state_machine::StateMachineTables;
 use crate::state_machine::config::{StateMachineBackendKind, StateMachineConfig};
 use crate::state_machine::runtime::StateMachineHandle;
 use crate::state_machine::store::MemoryStateMachineStore;
-use crate::state_machine::StateMachineTables;
 #[cfg(any(
     feature = "state-machine-sql",
     all(feature = "state-machine", feature = "seaorm")

@@ -1,9 +1,9 @@
+use super::TusError;
 use super::hooks::TusCompletedUpload;
 use super::protocol::{is_valid_upload_id, now_unix_ms};
-use super::service::{release_lock, PatchOutcome, TusService};
-use super::session::{storage_retention, TusSession};
-use super::storage::{commit_final, stage_chunk, PendingCommit, StageInput};
-use super::TusError;
+use super::service::{PatchOutcome, TusService, release_lock};
+use super::session::{TusSession, storage_retention};
+use super::storage::{PendingCommit, StageInput, commit_final, stage_chunk};
 use crate::object_store::ObjectPath;
 use bytes::Bytes;
 

@@ -1,4 +1,4 @@
-use futures_util::{stream, StreamExt, TryStreamExt};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use kxed::prelude::*;
 use kxed::task::{CancelOutcome, TaskHandle, TaskOutcome, TaskService, TaskSpec, TaskSubmitError};
 use kxed_runtime::task::TaskSettings;

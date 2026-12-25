@@ -3,7 +3,7 @@ use crate::support;
 use kxed_runtime::task::{RetryPolicy, TaskControlError, TaskOutcome, TaskService, TaskSettings};
 use std::sync::Arc;
 use std::time::Duration;
-use support::{gate, settle, FlakyTask, GateTask};
+use support::{FlakyTask, GateTask, gate, settle};
 
 /// 收紧 `control_timeout`：该配置仅约束无参 `drain` 与 `shutdown`，不截断调用方显式传入的退出窗口。
 fn settings() -> TaskSettings {

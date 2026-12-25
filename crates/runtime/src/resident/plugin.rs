@@ -2,13 +2,13 @@
 
 use crate::fabric::FabricHandle;
 use crate::resident::placement::{handover, watch};
-use crate::resident::registration::{validate_residents, ResidentRegistration};
+use crate::resident::registration::{ResidentRegistration, validate_residents};
 use crate::resident::{ResidentService, ResidentSettings};
+use kxed_core::ProcessCapabilities;
 use kxed_core::plugin::{
     CleanupBarrier, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError,
     PluginResult, PluginRun, PluginStop,
 };
-use kxed_core::ProcessCapabilities;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -176,7 +176,9 @@ impl Plugin for ResidentPlugin {
             let tail = ctx.slice(DRAIN_GRACE_FRACTION, DRAIN_GRACE_FLOOR);
             let budget = ctx.remaining().saturating_sub(reserve).saturating_sub(tail);
             if !handover::await_successors(fabric, &self.settings, budget).await {
-                tracing::warn!("resident drain: the handover wait ended before every successor adopted a view without this process and finished its release handshake; successors fall back to lease_wait");
+                tracing::warn!(
+                    "resident drain: the handover wait ended before every successor adopted a view without this process and finished its release handshake; successors fall back to lease_wait"
+                );
             }
         }
         let unfinished = service.metrics().deactivate_unfinished() - unfinished_before;

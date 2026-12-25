@@ -84,10 +84,12 @@ async fn explicit_patch_skips_full_render_but_validation_forces_authoritative_pa
     assert!(
         matches!(&invalid.effects[0], Effect::Morph { target, html } if target == &mounted.page && html.contains("full"))
     );
-    assert!(!invalid
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Morph { target, .. } if target == "region")));
+    assert!(
+        !invalid
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Morph { target, .. } if target == "region"))
+    );
 }
 
 #[tokio::test]
@@ -195,7 +197,7 @@ fn connect_command(mounted: &MountedPage, event_id: &str) -> ClientMessage {
 
 #[tokio::test]
 async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_replay() {
-    use crate::{view, BlockSnapshot, ConnectOutcome, PatchOp, View};
+    use crate::{BlockSnapshot, ConnectOutcome, PatchOp, View, view};
 
     struct ViewCounter {
         count: u64,
@@ -323,9 +325,9 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
 }
 
 #[tokio::test]
-async fn view_component_without_snapshot_auto_patches_single_field_and_falls_back_on_structural_change(
-) {
-    use crate::{view, PatchOp};
+async fn view_component_without_snapshot_auto_patches_single_field_and_falls_back_on_structural_change()
+ {
+    use crate::{PatchOp, view};
 
     struct AutoNoteForm {
         title: String,

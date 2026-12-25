@@ -1,8 +1,8 @@
 //! 设置组与特性开关表在 MySQL / TiDB 上的中文表、列与索引注释。
 
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sql::comments::{self, CommentedColumn, TableComments};
-use crate::seaorm::SqlDialect;
 use crate::settings::flags::{MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES};
 use crate::settings::groups::store::NAME_BYTES;
 use crate::settings::tables::SettingsTables;
@@ -103,7 +103,7 @@ pub(crate) async fn ensure_comments(
 
 #[cfg(feature = "seaorm-migration")]
 mod migration {
-    use super::{ensure_comments, SettingsTables};
+    use super::{SettingsTables, ensure_comments};
     use crate::seaorm::sea_orm::DbErr;
     use crate::seaorm::sea_orm_migration::async_trait::async_trait;
     use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};

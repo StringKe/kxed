@@ -1,6 +1,6 @@
-use crate::shutdown_load::load::{exchange, Outcome, Sample};
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::shutdown_load::load::{Outcome, Sample, exchange};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 

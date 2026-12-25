@@ -3,9 +3,9 @@
 use super::FlyAccounts;
 use crate::auth::AuthKind;
 use crate::livecell::fly::account_error::DENIED_CODE;
-use crate::livecell::fly::{account_error_of, FlyAdmin};
+use crate::livecell::fly::{FlyAdmin, account_error_of};
 use kxed_core::{AppErr, StatusCode};
-use kxed_livecell::fly::account::{account_id, AccountError, FlyActor};
+use kxed_livecell::fly::account::{AccountError, FlyActor, account_id};
 use kxed_livecell::{Text, Viewer};
 
 fn denied(message: &'static str) -> AppErr {
@@ -115,8 +115,8 @@ impl FlyAccounts {
 mod tests {
     use super::FlyAccounts;
     use crate::livecell::fly::FlyAccountPlugin;
-    use kxed_livecell::fly::PanelAccess;
     use kxed_livecell::Text;
+    use kxed_livecell::fly::PanelAccess;
     use std::sync::Arc;
 
     #[test]

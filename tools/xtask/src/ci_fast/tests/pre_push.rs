@@ -2,7 +2,7 @@ use super::repo::Repo;
 use crate::support;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::process::{Command, Stdio};
 
 const DOCS: &str = "xtask docs-check --strict-prose";

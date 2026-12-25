@@ -1,8 +1,8 @@
 //! JSON 查看器合同：路径写法、截断预算、转义与复用入口。
 
-use super::{json_path_child, render_json, JsonColumn, JsonEntry, JsonSegment, JsonView};
+use super::{JsonColumn, JsonEntry, JsonSegment, JsonView, json_path_child, render_json};
 use crate::sdui::{Infolist, MemoryRecords, RenderSsrExt, Table, TableState};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn markup(value: &Value, view: &JsonView) -> String {

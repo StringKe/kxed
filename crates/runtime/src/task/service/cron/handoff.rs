@@ -1,7 +1,7 @@
-use crate::task::metrics::SeenTransferOutcome;
-use crate::task::runtime::{deliver_handoff, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT};
-use crate::task::service::TaskService;
 use crate::task::TaskSubmitError;
+use crate::task::metrics::SeenTransferOutcome;
+use crate::task::runtime::{SEEN_LIMIT, SeenHandoffReply, SeenHandoffRequest, deliver_handoff};
+use crate::task::service::TaskService;
 use bytes::Bytes;
 use tokio::time::Instant;
 
@@ -54,7 +54,7 @@ impl TaskService {
 #[cfg(test)]
 mod tests {
     use super::{
-        Bytes, SeenHandoffReply, SeenHandoffRequest, TaskService, TaskSubmitError, SEEN_LIMIT,
+        Bytes, SEEN_LIMIT, SeenHandoffReply, SeenHandoffRequest, TaskService, TaskSubmitError,
     };
     use crate::task::cron::{CronOccurrenceId, CronScheduleId};
     use crate::task::{InstalledTaskAdapter, LocalCronPlacement, TaskSettings};

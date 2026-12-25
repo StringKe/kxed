@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// W3C / Safari 18.4+ Declarative Web Push 规范标识值。
 pub const DECLARATIVE_WEBPUSH_VERSION: u16 = 8030;

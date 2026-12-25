@@ -73,7 +73,7 @@ impl<K: Eq + Hash + Clone, V: Clone> Recent<K, V> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Recent, CAPACITY};
+    use super::{CAPACITY, Recent};
 
     /// 表满时淘汰最早写入的条目，最新写入的总能读回；同一个键反复重写不会把队列撑大。
     #[test]

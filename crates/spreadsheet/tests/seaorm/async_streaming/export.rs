@@ -150,10 +150,12 @@ async fn async_csv_export_streams_to_object_store_and_matches_to_bytes() {
         err,
         SpreadsheetError::ExportLimitExceeded { max_rows: 10 }
     ));
-    assert!(!store
-        .exists(&ObjectPath::from(limited_req.output_key.as_str()))
-        .await
-        .unwrap());
+    assert!(
+        !store
+            .exists(&ObjectPath::from(limited_req.output_key.as_str()))
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -273,8 +275,10 @@ async fn async_xlsx_export_streams_tempfile_chunks_and_aborts_on_error() {
         err,
         SpreadsheetError::ExportLimitExceeded { max_rows: 5 }
     ));
-    assert!(!store
-        .exists(&ObjectPath::from(fail_req.output_key.as_str()))
-        .await
-        .unwrap());
+    assert!(
+        !store
+            .exists(&ObjectPath::from(fail_req.output_key.as_str()))
+            .await
+            .unwrap()
+    );
 }

@@ -1,5 +1,5 @@
 use super::blocked::BlockedChildren;
-use super::claim::{graph_key, ChildPlacement};
+use super::claim::{ChildPlacement, graph_key};
 use super::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, TaskStoreError};
 use crate::task::storage::sql::claim::WindowKey;

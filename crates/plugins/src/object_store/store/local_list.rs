@@ -2,13 +2,13 @@
 //! 目录名按「名字加 `/`」参与排序，`a/x` 因此排在 `a.txt` 与 `a-b` 之后、`a0` 之前，与整串 key 的字典序一致。
 
 use super::{ObjectPage, ObjectStoreClient, ObjectStoreError};
-use object_store::path::Path;
 use object_store::ObjectMeta;
+use object_store::path::Path;
 use std::cmp::Ordering;
 use std::io::ErrorKind;
 use std::path::PathBuf;
-use std::sync::atomic::{self, AtomicBool};
 use std::sync::Arc;
+use std::sync::atomic::{self, AtomicBool};
 use walkdir::{DirEntry, WalkDir};
 
 /// 本页的调用方放弃等待结果（超时或被取消）时置位，blocking 线程上的遍历据此提前退出，释放 blocking 池线程。
@@ -81,7 +81,7 @@ fn first_objects(
             Err(error)
                 if error.io_error().map(std::io::Error::kind) == Some(ErrorKind::NotFound) =>
             {
-                continue
+                continue;
             }
             Err(error) => return Err(generic(error)),
         };
@@ -112,7 +112,7 @@ fn object_meta(entry: &DirEntry, key: &Path) -> object_store::Result<Option<Obje
     let metadata = match entry.metadata() {
         Ok(metadata) => metadata,
         Err(error) if error.io_error().map(std::io::Error::kind) == Some(ErrorKind::NotFound) => {
-            return Ok(None)
+            return Ok(None);
         }
         Err(error) => return Err(generic(error)),
     };

@@ -13,8 +13,8 @@ mod processes;
 mod stale;
 mod tags;
 
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT, STORAGE_SETTLE};
 use kxed_core::ProcessTopology;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness, STORAGE_SETTLE};
 use kxed_plugins::cache::{Cache, CacheError, CacheLocality, CachePlugin, CacheScope};
 use kxed_plugins::redis::fred::prelude::{ClientLike, KeysInterface};
 use kxed_plugins::redis::{RedisPlugin, RedisPool};

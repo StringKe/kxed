@@ -4,14 +4,14 @@ use super::super::{
     id_column, id_entry, status_column, status_entry, username_column, username_entry,
 };
 use super::MemberRoleOptions;
-use crate::fly::account::{MemberRecord, MAX_ACCOUNT_NAME_CHARS};
+use crate::fly::account::{MAX_ACCOUNT_NAME_CHARS, MemberRecord};
 use crate::fly::i18n::msg;
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
-    cell_text, ActionSelectColumn, BadgeColumn, ClosureCtx, Color, Infolist, Modal, Rule, Schema,
-    Select, SelectOption, Table, TableState, Text, TextColumn, TextEntry, TextInput, Variant,
+    ActionSelectColumn, BadgeColumn, ClosureCtx, Color, Infolist, Modal, Rule, Schema, Select,
+    SelectOption, Table, TableState, Text, TextColumn, TextEntry, TextInput, Variant, cell_text,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) const CHANGE_ROLE: &str = "change_role";
 pub(super) const SET_ROLE: &str = "set_role";

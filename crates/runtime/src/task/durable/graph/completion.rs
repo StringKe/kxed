@@ -1,6 +1,6 @@
 use super::GraphExecution;
-use crate::task::capacity::ByteLease;
 use crate::task::TaskFuture;
+use crate::task::capacity::ByteLease;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::time::Duration;
 

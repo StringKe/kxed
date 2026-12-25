@@ -2,8 +2,8 @@ use super::result;
 use kxed_core::testing::UNTESTED_DEADLINE;
 use kxed_runtime::task::storage::{Inspection, TaskLease, TaskStore, TaskStoreError};
 use kxed_runtime::task::{TaskId, TaskStatus};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 const VERIFY_WORKERS: u64 = 8;

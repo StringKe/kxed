@@ -4,9 +4,9 @@ use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::SessionPlugin;
+use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
-use axum::Router;
 use kxed_core::testing::PluginHarness;
 use std::sync::Arc;
 
@@ -50,11 +50,13 @@ async fn begin_principal_login_and_external_login_path_validation() {
         "{}",
         direct.html
     );
-    assert!(direct_browser
-        .get("/who")
-        .await
-        .html
-        .contains("\"subject\":\"alice-sso\""));
+    assert!(
+        direct_browser
+            .get("/who")
+            .await
+            .html
+            .contains("\"subject\":\"alice-sso\"")
+    );
 
     let mut challenge_browser = Browser {
         router: running.http().unwrap(),
@@ -67,11 +69,13 @@ async fn begin_principal_login_and_external_login_path_validation() {
         "{}",
         begun.html
     );
-    assert!(challenge_browser
-        .get("/who")
-        .await
-        .html
-        .contains("\"subject\":null"));
+    assert!(
+        challenge_browser
+            .get("/who")
+            .await
+            .html
+            .contains("\"subject\":null")
+    );
 
     let challenge_page = challenge_browser.get("/admin/challenge").await;
     assert_eq!(
@@ -88,11 +92,13 @@ async fn begin_principal_login_and_external_login_path_validation() {
         )
         .await;
     assert_eq!(verified.status, StatusCode::SEE_OTHER);
-    assert!(challenge_browser
-        .get("/who")
-        .await
-        .html
-        .contains("\"subject\":\"alice-sso\""));
+    assert!(
+        challenge_browser
+            .get("/who")
+            .await
+            .html
+            .contains("\"subject\":\"alice-sso\"")
+    );
     running.shutdown().await.unwrap();
 
     for invalid in [

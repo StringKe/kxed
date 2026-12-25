@@ -1,4 +1,4 @@
-use super::{evict_oldest_ids, replaced, AuthStore};
+use super::{AuthStore, evict_oldest_ids, replaced};
 use crate::auth::{
     AuthAudit, AuthError, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
 };

@@ -1,5 +1,5 @@
 use super::memory::MemoryState;
-use super::{validate_edge_mutation, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy};
+use super::{MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy, validate_edge_mutation};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 

@@ -1,6 +1,6 @@
 //! `KXED_TEST_SEAORM_DATABASE_URL` 所在服务器上的真实库：`TestDatabase` 的隔离与删除，以及在这样一个独立库上的 keyset 翻页与 `fresh`。
 
-use super::{factory, Factory, TestDatabase};
+use super::{Factory, TestDatabase, factory};
 use crate::seaorm::migration::MigrationOps;
 use crate::seaorm::{MigrationLock, PaginateJson, SeaOrmMigrations};
 use kxed_core::CursorQuery;

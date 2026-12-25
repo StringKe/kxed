@@ -4,8 +4,8 @@ use super::comments_core_more::{ensure_credentials_comments, ensure_sessions_com
 use super::comments_optional::ensure_optional_comments;
 use super::ddl::IdentitySchemaOptions;
 use crate::identity::store::IdentityTables;
-use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
 use sea_orm::{ConnectionTrait, DbErr};
 
 pub(super) fn col(name: &'static str, def: &str, comment: &'static str) -> CommentedColumn {
@@ -253,8 +253,7 @@ async fn ensure_identities_comments(
     columns.extend(audit_commented_columns());
     let spec = TableComments {
         table: &tables.user_identities,
-        comment:
-            "用户识别标识表：记录手机号、邮箱、用户名、工号与外部 OAuth 绑定关系，不含凭据机密",
+        comment: "用户识别标识表：记录手机号、邮箱、用户名、工号与外部 OAuth 绑定关系，不含凭据机密",
         columns,
         indexes: vec![
             idx(

@@ -10,15 +10,15 @@ mod query_tests;
 mod tests;
 
 use kxed_livecell::fly::sdui::{
-    cell_text, Infolist, PageLanguage, PreEscaped, RecordPage, Schema, Table, TableQuery,
-    TableSort, TableState, Viewer,
+    Infolist, PageLanguage, PreEscaped, RecordPage, Schema, Table, TableQuery, TableSort,
+    TableState, Viewer, cell_text,
 };
 use kxed_livecell::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceOperation, ResourceRoutes,
 };
-use presentation::{text, ACTION_PAUSE, ACTION_RESUME, ACTION_TRIGGER};
-use serde_json::{json, Value};
+use presentation::{ACTION_PAUSE, ACTION_RESUME, ACTION_TRIGGER, text};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};

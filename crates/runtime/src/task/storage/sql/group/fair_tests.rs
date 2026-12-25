@@ -2,8 +2,8 @@ use super::fair::GAP;
 use super::tests::{admission, store};
 use crate::task::storage::TaskStore as _;
 use kxed_core::testing::EVENT_LIMIT;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// 洪流站稳之后才开始观察。

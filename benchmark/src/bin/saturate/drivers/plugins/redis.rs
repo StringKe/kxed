@@ -1,6 +1,6 @@
 use super::proxy::PausableProxy;
 use super::repository;
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::plugin::PluginManager;
 use kxed::plugins::redis::fred::prelude::{Client, Error, ErrorKind, KeysInterface, Value};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
@@ -118,7 +118,9 @@ pub(crate) async fn command_buffer(window: Duration) -> Result<Report, String> {
     eprintln!("SAT L37 estimated full-buffer drain {drain:?}");
     if drain > COMMAND_TIMEOUT / 2 {
         let _ = manager.shutdown().await;
-        return Ok(Report::Unknown(format!("draining a {BUFFER}-deep buffer through the paused proxy takes about {drain:?}, over half of the {COMMAND_TIMEOUT:?} command timeout")));
+        return Ok(Report::Unknown(format!(
+            "draining a {BUFFER}-deep buffer through the paused proxy takes about {drain:?}, over half of the {COMMAND_TIMEOUT:?} command timeout"
+        )));
     }
     proxy.cycle(PAUSE);
     let load = {

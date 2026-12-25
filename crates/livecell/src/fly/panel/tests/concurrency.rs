@@ -1,16 +1,16 @@
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::resource::tests::support::Notes;
 use crate::fly::{
-    authorize_bounded, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
-    AUTHORIZE_CONCURRENCY,
+    AUTHORIZE_CONCURRENCY, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
+    authorize_bounded,
 };
 use crate::sdui::infolist::Infolist;
 use crate::sdui::schema::Schema;
 use crate::sdui::table::{SharedRecordSource, Table, TableState};
 use crate::sdui::{LivecellRuntime, Viewer};
 use serde_json::Value;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// 只实现单路径 `allows`，页面因此走 `allows_paths` 默认实现；让出一次调度使同批裁决重叠。

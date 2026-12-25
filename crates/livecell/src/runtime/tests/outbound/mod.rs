@@ -1,6 +1,6 @@
 use super::*;
 use crate::{AssetDescriptor, AssetDescriptorSource, ComponentCall, Dispatch};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 mod support;
@@ -277,10 +277,12 @@ async fn invalid_patch_output_is_terminal_replayable_and_keeps_the_region_morph(
         .effects
         .iter()
         .any(|effect| matches!(effect, Effect::Morph { target, html } if target == "region" && html.contains("patched"))));
-    assert!(!terminal
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Custom { .. })));
+    assert!(
+        !terminal
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Custom { .. }))
+    );
     assert_eq!(runtime.handle(request, &viewer).await.unwrap(), terminal);
 }
 

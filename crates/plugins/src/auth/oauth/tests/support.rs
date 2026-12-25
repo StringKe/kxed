@@ -1,10 +1,10 @@
-use crate::auth::jwt::crypto::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use crate::auth::jwt::crypto::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use crate::auth::oauth::OAuthProviderConfig;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
 use ring::signature::{self, EcdsaKeyPair, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::UNIX_EPOCH;
 
 pub(super) const TEST_ISSUER: &str = "https://idp.example.com";

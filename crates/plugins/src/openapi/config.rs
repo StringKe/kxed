@@ -1,6 +1,6 @@
-use kxed_core::{is_reserved_http_path, ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection, is_reserved_http_path};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const DEFAULT_ASYNCAPI_PATH: &str = "/asyncapi.json";
 

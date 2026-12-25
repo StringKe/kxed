@@ -2,7 +2,7 @@
 
 use super::fly_factors::map_totp_err;
 use super::fly_tokens::{extract_profile_fields, map_identity_to_account_err};
-use crate::identity::compat::{is_constant_time_str_eq, AuditActorStamp};
+use crate::identity::compat::{AuditActorStamp, is_constant_time_str_eq};
 use crate::identity::model::User;
 use crate::identity::service::IdentityHandle;
 use crate::identity::tenancy::TenancyService;

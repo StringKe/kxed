@@ -1,15 +1,15 @@
 //! 覆盖 JSON-RPC 2.0 `params` 存在性约束与自定义分发上下文 `params_present` / `raw_params()` 区分语义。
 
 use super::support::{boot, post_json, with_test_context};
+use axum::Json;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::Json;
 use kxed_plugins::rpc::jsonrpc::{
-    JsonRpcCallCtx, JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcFuture, JsonRpcPlugin,
-    JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorKind, JsonRpcResponse, JsonRpcRouter,
-    JsonRpcStrictSingleOptions, INVALID_PARAMS, INVALID_REQUEST,
+    INVALID_PARAMS, INVALID_REQUEST, JsonRpcCallCtx, JsonRpcDispatchResult, JsonRpcDispatcher,
+    JsonRpcFuture, JsonRpcPlugin, JsonRpcProtocolErrorCtx, JsonRpcProtocolErrorKind,
+    JsonRpcResponse, JsonRpcRouter, JsonRpcStrictSingleOptions,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct InspectParamsDispatcher;

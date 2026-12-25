@@ -1,7 +1,7 @@
 //! 满冷静期恢复原账号、受控账号合并防环与 GDPR 只读隐私快照导出。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::config::ReRegistrationPolicy;
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;

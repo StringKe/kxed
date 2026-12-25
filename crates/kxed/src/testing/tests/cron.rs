@@ -1,7 +1,7 @@
 use crate::prelude::*;
 use crate::task::TaskSpec;
 use crate::testing::tasks::DRAIN_POLL;
-use crate::testing::{config, geometric_midpoint, DrainReport, TestApp, EVENT_LIMIT};
+use crate::testing::{DrainReport, EVENT_LIMIT, TestApp, config, geometric_midpoint};
 use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]

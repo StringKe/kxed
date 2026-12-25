@@ -1,8 +1,8 @@
 use super::{
     ArgError, ArgSpec, CommandCheck, CommandFuture, CommandTarget, ParsedArgs, ParsedCommand,
 };
-use crate::plugin::PluginId;
 use crate::AppCtx;
+use crate::plugin::PluginId;
 use std::any::Any;
 
 /// 命令的执行档位。

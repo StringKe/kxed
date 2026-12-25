@@ -2,13 +2,13 @@
 
 mod undecided;
 
-use super::{counters, Access, Counter};
+use super::{Access, Counter, counters};
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
 use crate::sdui::{
-    cell_text, LiveTest, LivecellRuntime, PageLanguage, Schema, SearchQuery, Viewer,
+    LiveTest, LivecellRuntime, PageLanguage, Schema, SearchQuery, Viewer, cell_text,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};

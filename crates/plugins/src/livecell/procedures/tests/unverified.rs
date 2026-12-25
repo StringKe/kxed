@@ -3,12 +3,12 @@
 use super::{edited, fixture, viewer};
 use crate::livecell::app_ctx::LivecellAppCtx;
 use crate::livecell::procedures::HostProcedures;
-use kxed_core::audit::{current_actor, Actor};
+use kxed_core::audit::{Actor, current_actor};
 use kxed_core::{AppCtx, StatusCode};
 use kxed_livecell::{LiveError, LiveErrorKind, LivecellRuntime, ProcedureRunner, Viewer};
 use serde_json::json;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 #[tokio::test]
 async fn a_viewer_without_a_session_is_refused_without_reading_the_store() {

@@ -4,17 +4,17 @@ use super::config::RpcConfig;
 use super::stream::sse;
 use crate::procedure::registry::find_visible;
 use crate::procedure::{
-    CallMeta, CallRequest, Capabilities, Delivery, Origin, ProcedureDescriptor, ProcedureLayers,
-    ProcedureRegistration, Session, WireOutput, CONFIRMATION_HEADER,
+    CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, Delivery, Origin,
+    ProcedureDescriptor, ProcedureLayers, ProcedureRegistration, Session, WireOutput,
 };
 use axum::extract::{Extension, Path, State};
-use axum::http::{header::CONTENT_TYPE, HeaderMap, Method, StatusCode, Uri};
+use axum::http::{HeaderMap, Method, StatusCode, Uri, header::CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
 use kxed_core::{
-    accepts_with_trusted_host, is_safe, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader,
-    RequestScheme, TrustedForwardedHost,
+    AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme, TrustedForwardedHost,
+    accepts_with_trusted_host, is_safe,
 };
 use serde_json::Value;
 use std::sync::Arc;

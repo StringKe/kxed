@@ -1,7 +1,7 @@
 use crate::delivery::{BundleFormat, DeliveryHandle, MemoryDeliveryStore, NewBundleRelease};
 use crate::nsh::{
-    http, verify_ed25519_signature, web, NewNshAppRelease, NshHandle, NshPlugin, NshRevocationList,
-    NshSigningKey, NshWebConfig,
+    NewNshAppRelease, NshHandle, NshPlugin, NshRevocationList, NshSigningKey, NshWebConfig, http,
+    verify_ed25519_signature, web,
 };
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
@@ -201,11 +201,12 @@ async fn nsh_facade_shares_delivery_handle_and_serves_nsh_prefix() {
     })
     .await
     .unwrap();
-    assert!(nsh
-        .latest_active_package("com.shared.nsh", "stable")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        nsh.latest_active_package("com.shared.nsh", "stable")
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     let mut rel_notes = BTreeMap::new();
     rel_notes.insert("ja".to_owned(), "# リリース".to_owned());
@@ -237,12 +238,16 @@ fn nsh_plugin_with_shared_delivery_declares_dependency_and_routes() {
 
     let repo: ConfigRepository = ConfigLoader::testing().load().unwrap();
     let routes = plugin.routes(&repo).unwrap();
-    assert!(routes
-        .iter()
-        .any(|r| r.path == "/_nsh/updates/{app_id}/{channel}/{file}"));
-    assert!(routes
-        .iter()
-        .any(|r| r.path == "/_nsh/updates/{app_id}/{channel}/packs/{pack_id}/{file}"));
+    assert!(
+        routes
+            .iter()
+            .any(|r| r.path == "/_nsh/updates/{app_id}/{channel}/{file}")
+    );
+    assert!(
+        routes
+            .iter()
+            .any(|r| r.path == "/_nsh/updates/{app_id}/{channel}/packs/{pack_id}/{file}")
+    );
 }
 
 #[tokio::test]

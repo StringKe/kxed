@@ -8,11 +8,11 @@ mod trigger;
 use self::options::{no_match_expression, render_options};
 use self::search_trigger::{inline_search, render_search_trigger};
 use self::trigger::render_trigger;
-use super::autocomplete::listbox::{list_id, picker_style, slide_motion, ROOT};
+use super::autocomplete::listbox::{ROOT, list_id, picker_style, slide_motion};
 use super::select::{Select, SelectOption};
-use crate::sdui::schema::{nested::register_rendered, ClosureCtx, ElementKind, SchemaComponent};
+use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, nested::register_rendered};
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, EmptyState, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, EmptyState, Lazy, RenderSink, push_style, view};
 use serde_json::Value;
 
 /// combobox 渲染所需的已求值状态，从 `Select::render_with_context` 里对 closure 求值后传入，与 `field`（静态配置）和 `ctx`（求值上下文）职责分开。

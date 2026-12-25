@@ -8,15 +8,15 @@ mod transport_boundaries;
 
 use kxed::app::Running;
 use kxed::config::ConfigLoader;
-use kxed::http::extract::Form;
 use kxed::http::TrailingSlashPolicy;
+use kxed::http::extract::Form;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed_core::testing::EVENT_LIMIT;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;

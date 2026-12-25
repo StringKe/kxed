@@ -19,14 +19,18 @@ async fn argon2_verification_is_correct_and_bounded() {
         .unwrap()
         .to_string();
 
-    assert!(verifier
-        .verify(SecretString::from("correct horse"), hash.clone())
-        .await
-        .unwrap());
-    assert!(!verifier
-        .verify(SecretString::from("wrong password"), hash.clone())
-        .await
-        .unwrap());
+    assert!(
+        verifier
+            .verify(SecretString::from("correct horse"), hash.clone())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !verifier
+            .verify(SecretString::from("wrong password"), hash.clone())
+            .await
+            .unwrap()
+    );
 
     let excessive_work = hash.replacen("m=19456", "m=999999", 1);
     assert_eq!(
@@ -83,14 +87,18 @@ async fn generated_hashes_use_the_configured_parameters_and_verify() {
             .unwrap(),
         "every hash carries its own salt"
     );
-    assert!(passwords
-        .verify(SecretString::from("correct horse"), hash.clone())
-        .await
-        .unwrap());
-    assert!(!passwords
-        .verify(SecretString::from("wrong horse"), hash)
-        .await
-        .unwrap());
+    assert!(
+        passwords
+            .verify(SecretString::from("correct horse"), hash.clone())
+            .await
+            .unwrap()
+    );
+    assert!(
+        !passwords
+            .verify(SecretString::from("wrong horse"), hash)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         passwords.hash(SecretString::from("p".repeat(1_025))).await,
         Err(PasswordVerifyError::InputTooLong)
@@ -129,25 +137,31 @@ async fn a_missing_account_runs_a_placeholder_with_the_stored_hash_parameters() 
     manager.boot().await.unwrap();
     let verifier = manager.app_state().require::<PasswordVerifier>().unwrap();
     assert_eq!(verifier.placeholder_params(), Params::default());
-    assert!(!verifier
-        .verify_or_placeholder(SecretString::from("correct horse"), None)
-        .await
-        .unwrap());
+    assert!(
+        !verifier
+            .verify_or_placeholder(SecretString::from("correct horse"), None)
+            .await
+            .unwrap()
+    );
 
     let params = Params::new(8, 1, 1, Some(Params::DEFAULT_OUTPUT_LEN)).unwrap();
     let hash = Argon2::new(Algorithm::Argon2id, Version::V0x13, params.clone())
         .hash_password(b"correct horse")
         .unwrap()
         .to_string();
-    assert!(verifier
-        .verify_or_placeholder(SecretString::from("correct horse"), Some(hash))
-        .await
-        .unwrap());
+    assert!(
+        verifier
+            .verify_or_placeholder(SecretString::from("correct horse"), Some(hash))
+            .await
+            .unwrap()
+    );
     assert_eq!(verifier.placeholder_params(), params);
-    assert!(!verifier
-        .verify_or_placeholder(SecretString::from("correct horse"), None)
-        .await
-        .unwrap());
+    assert!(
+        !verifier
+            .verify_or_placeholder(SecretString::from("correct horse"), None)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         verifier
             .verify_or_placeholder(SecretString::from("p".repeat(1_025)), None)

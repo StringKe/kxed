@@ -1,17 +1,17 @@
 //! `HttpChannel::post_json`：经 `HttpClientPlugin` 把通道正文 POST 到固定 URL，2xx 不看回包即送达，上游 5xx 退避重试、4xx 进死信。
 
-use crate::support::{manual_with, seaorm, sqlite, until_async, user, FakePush};
+use crate::support::{FakePush, manual_with, seaorm, sqlite, until_async, user};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::http_client::{
-    FakeResponse, HttpClientPlugin, HttpFake, Method, MAX_RESPONSE_BYTES,
+    FakeResponse, HttpClientPlugin, HttpFake, MAX_RESPONSE_BYTES, Method,
 };
 use kxed_plugins::notify::{
     Channels, HttpChannel, Notification, NotifyPlugin, NotifyRelay, NotifyStore, Recipient,
     RelayReport,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 

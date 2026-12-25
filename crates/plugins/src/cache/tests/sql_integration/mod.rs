@@ -205,8 +205,8 @@ async fn shared_database_cache_long_index_names() {
 }
 
 async fn verify_long_index_names(url: &str) {
-    use crate::cache::{cache_migrations_for, CacheTables, SqlCacheStore};
-    use crate::seaorm::{dialect, index_exists, SqlDialect};
+    use crate::cache::{CacheTables, SqlCacheStore, cache_migrations_for};
+    use crate::seaorm::{SqlDialect, dialect, index_exists};
     use sea_orm::{ConnectOptions, ConnectionTrait, Database, SqlErr};
     use sea_orm_migration::SchemaManager;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -297,16 +297,20 @@ async fn verify_long_index_names(url: &str) {
         }
         let migrations = cache_migrations_for(tables.clone()).unwrap();
         migrations[1].down(&manager).await.unwrap();
-        assert!(!index_exists(&db, &tables.sorted_sets, &names[3])
-            .await
-            .unwrap());
+        assert!(
+            !index_exists(&db, &tables.sorted_sets, &names[3])
+                .await
+                .unwrap()
+        );
         migrations[1].up(&manager).await.unwrap();
         SqlCacheStore::migrate_with_tables(&db, &tables)
             .await
             .unwrap();
-        assert!(index_exists(&db, &tables.sorted_sets, &names[3])
-            .await
-            .unwrap());
+        assert!(
+            index_exists(&db, &tables.sorted_sets, &names[3])
+                .await
+                .unwrap()
+        );
         if !dialect.is_mysql_family() {
             let insert = format!("INSERT INTO {shadow} VALUES (1)");
             db.execute_unprepared(&insert).await.unwrap();

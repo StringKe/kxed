@@ -1,9 +1,9 @@
-use super::support::{body_text, from_peer, repository, secured, TestApp};
+use super::support::{TestApp, body_text, from_peer, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
+use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::ClientIp;
 use serde_json::json;
 use std::net::IpAddr;
@@ -280,9 +280,10 @@ async fn origin_secret_allows_matching_header_and_rejects_missing_or_wrong_witho
 
     let m = metrics(&app);
     assert_eq!(m.reject_total(SecurityRejectReason::OriginSecret), 4);
-    assert!(m
-        .render_metrics()
-        .contains("kxed_security_reject_total{reason=\"origin_secret\"} 4\n"));
+    assert!(
+        m.render_metrics()
+            .contains("kxed_security_reject_total{reason=\"origin_secret\"} 4\n")
+    );
     app.manager.shutdown().await.unwrap();
 }
 

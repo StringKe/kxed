@@ -9,12 +9,11 @@ mod tests;
 
 pub use item::{RepeaterColumn, RepeaterItem};
 
-use actions::{item_count, ItemPlan};
+use actions::{ItemPlan, item_count};
 
 use crate::sdui::schema::{
-    field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
-    ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
-    SchemaSource,
+    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
+    SchemaSource, field::Field, field_api::field_builders, nested::collecting, validation::Rule,
 };
 use std::sync::Arc;
 

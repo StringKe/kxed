@@ -1,11 +1,11 @@
 use super::client::{open_tcp, open_ws, slow_reader, slow_ws_reader};
-use super::support::{config, raise_fd_limit, registry_app, reject_outcome, text, Conn, Registry};
-use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
+use super::support::{Conn, Registry, config, raise_fd_limit, registry_app, reject_outcome, text};
+use crate::run::{LoadFuture, Overflow, Plan, Report, saturate};
 use bytes::Bytes;
 use kxed::error::Reject;
 use std::future::ready;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 const READ_CHUNK: usize = 64 * 1024;

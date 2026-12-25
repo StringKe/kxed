@@ -1,5 +1,5 @@
 use super::{
-    validate_external_key, validate_link, validate_scope, validate_subject, OAuthIdentityStore,
+    OAuthIdentityStore, validate_external_key, validate_link, validate_scope, validate_subject,
 };
 use crate::auth::oauth::{OAuthError, OAuthIdentityLink};
 use kxed_core::auth::BoxFuture;

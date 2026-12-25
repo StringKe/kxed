@@ -1,4 +1,4 @@
-use super::super::{holds_write_lock, send, wait_stopped, watch, STOP_LIMIT};
+use super::super::{STOP_LIMIT, holds_write_lock, send, wait_stopped, watch};
 use std::fs::File;
 use std::os::fd::AsRawFd;
 use std::process::{self, Child, Command, Stdio};

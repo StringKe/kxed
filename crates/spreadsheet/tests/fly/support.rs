@@ -1,6 +1,6 @@
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::{
@@ -8,13 +8,13 @@ use kxed_livecell::fly::{
     ResourceError, ResourceOperation,
 };
 use kxed_livecell::sdui::{
-    cell_text, MemoryRecords, RecordPage, RecordSource, Rule, Schema, TableQuery, TextInput, Viewer,
+    MemoryRecords, RecordPage, RecordSource, Rule, Schema, TableQuery, TextInput, Viewer, cell_text,
 };
 use kxed_plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed_spreadsheet::SpreadsheetPlugin;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 

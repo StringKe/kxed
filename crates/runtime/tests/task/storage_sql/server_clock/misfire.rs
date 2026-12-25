@@ -1,7 +1,7 @@
 use super::container::Engine;
 use super::{jump, start};
 use crate::service_support::{
-    settings, settled, until_async, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
+    EVENT_LIMIT, Host, Probe, UNTESTED_LEASE, settings, settled, until_async,
 };
 use kxed_runtime::task::storage::{CronStore, SqlTaskStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::{

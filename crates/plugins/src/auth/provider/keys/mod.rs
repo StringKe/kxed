@@ -6,14 +6,14 @@ pub use verify::{VerifyingKey, VerifyingKeySet};
 
 use super::{OAuthProviderError, SigningKeyConfig};
 use crate::auth::jwt::crypto::{install_crypto_provider, jsonwebtoken as jwt};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header};
 use jwk::{
     decode_pem_der, ec_p256_thumbprint, parse_rsa_public_key_der, resolve_kid, rsa_thumbprint,
 };
 use ring::rand::SystemRandom;
-use ring::signature::{EcdsaKeyPair, KeyPair, RsaKeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
+use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair, RsaKeyPair};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fmt;

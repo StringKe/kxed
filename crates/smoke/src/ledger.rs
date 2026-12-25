@@ -3,7 +3,7 @@
 use kxed::http::Router;
 use kxed::net::Ws;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 

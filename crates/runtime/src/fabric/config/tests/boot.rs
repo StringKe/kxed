@@ -30,10 +30,12 @@ fn a_psk_source_below_32_bytes_is_refused_without_echoing_it() {
     let weak = "q".repeat(MIN_PSK_BYTES);
     let err = with_psk(&weak).unwrap_err().to_string();
     assert!(err.contains("openssl rand -hex 32"), "{err}");
-    assert!(with_psk("   ")
-        .unwrap_err()
-        .to_string()
-        .contains("cannot be empty"));
+    assert!(
+        with_psk("   ")
+            .unwrap_err()
+            .to_string()
+            .contains("cannot be empty")
+    );
 }
 
 /// 回环默认 key 是公开常量：任一端点离开回环（含通配 bind）而没有 PSK 时 fail-closed，错误不回显地址。

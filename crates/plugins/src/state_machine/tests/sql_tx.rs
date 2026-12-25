@@ -1,11 +1,11 @@
 #[cfg(feature = "state-machine-sqlite")]
 #[tokio::test]
 async fn sql_external_transaction_rolls_back_and_commits_atomically() {
-    use crate::state_machine::tests::core::{order_definition, OrderData, OrderEvent, OrderState};
+    use crate::state_machine::tests::core::{OrderData, OrderEvent, OrderState, order_definition};
     use crate::state_machine::{FireOptions, SqlStateMachineStore, StateMachineHandle};
     use sea_orm::{ConnectionTrait, TransactionTrait};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
@@ -63,14 +63,14 @@ async fn sql_external_transaction_rolls_back_and_commits_atomically() {
 #[tokio::test]
 async fn custom_table_prefix_and_override_tables_work_with_plugin_and_tx() {
     use crate::seaorm::SeaOrmPlugin;
-    use crate::state_machine::tests::core::{order_definition, OrderData, OrderEvent, OrderState};
+    use crate::state_machine::tests::core::{OrderData, OrderEvent, OrderState, order_definition};
     use crate::state_machine::{
         FireOptions, StateMachineHandle, StateMachinePlugin, StateMachineTables,
     };
     use kxed_core::testing::PluginHarness;
     use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     let mut running = PluginHarness::new()
         .config_override("state_machine.backend", "database")

@@ -16,9 +16,9 @@ mod style;
 #[cfg(test)]
 mod tests;
 
-pub use builder::{Notification, LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING};
+pub use builder::{LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING, Notification};
 pub use duration::NotificationDuration;
 #[doc(hidden)]
 pub use payload::{reseal_peer_html, strip_unsealed_html};
 pub use position::NotificationPosition;
-pub use render::{notification_renderer, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};
+pub use render::{DEFAULT_NOTIFICATION_LIMIT, NotificationTheme, notification_renderer};

@@ -4,11 +4,11 @@
 
 use super::text_input::reveal_button;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBagExt, RenderSink, view};
 use serde_json::Value;
 
 /// 标记编辑态「该记录已配置密钥」的标准哨兵字符串。

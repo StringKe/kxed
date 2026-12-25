@@ -6,8 +6,8 @@ use crate::task::{
 };
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// `#[kxed::main]` 展开时记录的构建时刻（Unix 秒）；新构建代次高于先前构建，使回退部署的低代次节点无法撤销高代次声明的计划。
 static BUILD_GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -23,11 +23,7 @@ pub fn effective_cron_generation(configured: u64) -> u64 {
 }
 
 fn effective_generation(configured: u64, built: u64) -> u64 {
-    if configured == 0 {
-        built
-    } else {
-        configured
-    }
+    if configured == 0 { built } else { configured }
 }
 
 type CronApplyFn = Box<

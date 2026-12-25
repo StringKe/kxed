@@ -1,13 +1,13 @@
 //! 客户。消费总额与订单数由订单表聚合，已取消的订单不计入。
 
 use super::entity::{customer, order};
-use super::{iso, now, split_list, yuan, Shop};
+use super::{Shop, iso, now, split_list, yuan};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter,
     QueryOrder,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub const LEVELS: [(&str, &str); 4] = [

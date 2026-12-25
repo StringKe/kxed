@@ -1,5 +1,5 @@
-use crate::mailbox::{initialize_dispatch_registry, DispatchRegistration};
 use crate::Result;
+use crate::mailbox::{DispatchRegistration, initialize_dispatch_registry};
 use std::collections::HashMap;
 
 /// Task、Resident 与 dispatch 各有自己的 64 位键空间：前两者由各自的注册表校验，这里校验 dispatch，碰撞诊断给出两处声明的位置。

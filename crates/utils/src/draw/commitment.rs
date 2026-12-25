@@ -1,5 +1,5 @@
-use crate::draw::stream::{prefix, shuffle_in_place, EntropySource, OsEntropy, SeedStream};
 use crate::draw::DrawError;
+use crate::draw::stream::{EntropySource, OsEntropy, SeedStream, prefix, shuffle_in_place};
 use std::fmt;
 use std::str::FromStr;
 
@@ -51,7 +51,7 @@ impl Commitment {
         pool: &[T],
         result: &[T],
     ) -> Result<(), DrawError> {
-        if Self::of(&reveal.0 .0) != *self {
+        if Self::of(&reveal.0.0) != *self {
             return Err(DrawError::RevealMismatch);
         }
         match reveal.pick_without_replacement(pool, result.len()) {
@@ -92,7 +92,7 @@ pub struct Reveal(Seed);
 impl Reveal {
     /// 用种子确定的随机流洗牌，等价于 [`Reveal::pick_without_replacement`] 抽出全部。
     pub fn shuffle<T>(&self, items: &mut [T]) {
-        shuffle_in_place(&mut SeedStream::new(&self.0 .0), items)
+        shuffle_in_place(&mut SeedStream::new(&self.0.0), items)
             .expect("the seed stream is infallible");
     }
 
@@ -102,12 +102,12 @@ impl Reveal {
         pool: &[T],
         wanted: usize,
     ) -> Result<Vec<T>, DrawError> {
-        prefix(&mut SeedStream::new(&self.0 .0), pool, wanted)
+        prefix(&mut SeedStream::new(&self.0.0), pool, wanted)
     }
 
     /// 结束后公开的 64 位小写十六进制文本。
     pub fn to_hex(&self) -> String {
-        const_hex::encode(self.0 .0)
+        const_hex::encode(self.0.0)
     }
 
     pub fn from_hex(text: &str) -> Result<Self, DrawError> {

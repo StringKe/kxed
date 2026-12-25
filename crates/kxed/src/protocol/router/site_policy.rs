@@ -1,11 +1,11 @@
 //! 多站点策略收集、域名重定向规则与前置策略查找表，供 `SitePolicyLayer` 无锁解析站点与路径前缀策略。
 
+use super::Router;
 use super::host::HostBinding;
 use super::host_dispatch::normalize_host_binding;
 use super::host_pattern::HostPatternMatcher;
-use super::Router;
 use axum::http::StatusCode;
-use kxed_core::{canonical_path, matches_path_prefix, PathPrefixTable};
+use kxed_core::{PathPrefixTable, canonical_path, matches_path_prefix};
 use kxed_web_site::{HostCaptures, SitePolicy};
 use std::cmp::Reverse;
 use std::collections::HashMap;

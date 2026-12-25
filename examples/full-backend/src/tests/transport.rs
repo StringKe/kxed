@@ -3,7 +3,7 @@
 use super::frame::{read_frame, write_frame};
 use super::{message, run, token};
 use kxed::testing::EVENT_LIMIT;
-use kxed::tokio::time::{sleep, Instant};
+use kxed::tokio::time::{Instant, sleep};
 use std::time::Duration;
 
 #[test]

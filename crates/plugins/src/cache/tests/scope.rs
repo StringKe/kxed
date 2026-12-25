@@ -1,8 +1,8 @@
 use crate::cache::{CacheLocality, CachePlugin, CacheScope};
 use kxed_core::plugin::{PluginManager, PluginResult};
 use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 
@@ -113,10 +113,12 @@ fn the_reported_surface_follows_the_cache_backend() {
             1
         );
         let shared = ProcessLocalProbe::new(config("redis"), registered());
-        assert!(CachePlugin::new()
-            .process_local_surfaces(&shared)
-            .unwrap()
-            .is_empty());
+        assert!(
+            CachePlugin::new()
+                .process_local_surfaces(&shared)
+                .unwrap()
+                .is_empty()
+        );
     }
 }
 

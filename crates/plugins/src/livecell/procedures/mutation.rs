@@ -1,8 +1,8 @@
 //! Fly Resource 写操作自动审计的宿主落库：复用 `denied::actor_of` 与 `AuditLogStore`，以 `kind = record` 写入；写失败仅记 warn 不影响已成功业务。
 
-use super::denied::{actor_of, clip, MAX_ACTION_BYTES, MAX_SUBJECT_BYTES};
-use kxed_core::audit::Actor;
+use super::denied::{MAX_ACTION_BYTES, MAX_SUBJECT_BYTES, actor_of, clip};
 use kxed_core::AppCtx;
+use kxed_core::audit::Actor;
 use kxed_livecell::{ResourceMutation, Viewer};
 
 pub(super) async fn record(app: &AppCtx, viewer: &Viewer, mutation: ResourceMutation) {
@@ -55,7 +55,7 @@ async fn write_to_store(
     mutation: &ResourceMutation,
     request_id: Option<String>,
 ) {
-    use crate::seaorm::audit::history::{LogLine, KIND_RECORD};
+    use crate::seaorm::audit::history::{KIND_RECORD, LogLine};
 
     let changes = build_changes(mutation, request_id);
     let outcome = if mutation.subject_ids.len() > 1 {
@@ -143,7 +143,7 @@ fn build_changes(mutation: &ResourceMutation, request_id: Option<String>) -> ser
 #[cfg(all(test, feature = "livecell-fly-seaorm"))]
 mod tests {
     use super::*;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     #[test]
     fn build_changes_preserves_object_fields_and_attaches_request_id_and_bulk_ids() {

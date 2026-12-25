@@ -1,11 +1,11 @@
-use super::service_support::{settings, until, Probe};
+use super::service_support::{Probe, settings, until};
 use super::support::Fixture;
 use kxed_runtime::task::{RetryPolicy, TaskOutcome};
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{Arc, atomic::Ordering};
 use std::time::Duration;
 
 pub(super) use crate::storage_contract::graph_service_support as support;
-use support::{result, single_slot, Batch, Fold, Host, Pause};
+use support::{Batch, Fold, Host, Pause, result, single_slot};
 
 /// `shutdown` 停止在途执行，业务已完成而结果未提交的 child 按合同由接管进程重跑。
 /// 停机前等 host 执行完 `emitted` 个 child 并确认结果已提交，两个 host 的执行数之和才能证明重放复用已提交的 child。

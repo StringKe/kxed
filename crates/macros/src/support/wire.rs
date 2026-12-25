@@ -1,5 +1,5 @@
 use proc_macro2::TokenStream;
-use quote::{quote, ToTokens};
+use quote::{ToTokens, quote};
 use syn::meta::ParseNestedMeta;
 use syn::{Expr, ExprArray, Lit, LitStr};
 
@@ -92,7 +92,9 @@ pub(crate) fn validate_wire_name(
     };
     Err(syn::Error::new_spanned(
         literal,
-        format!("#[{attribute}] {field} must be 1..={MAX_WIRE_NAME_BYTES} visible ASCII characters without spaces, for example {example}"),
+        format!(
+            "#[{attribute}] {field} must be 1..={MAX_WIRE_NAME_BYTES} visible ASCII characters without spaces, for example {example}"
+        ),
     ))
 }
 

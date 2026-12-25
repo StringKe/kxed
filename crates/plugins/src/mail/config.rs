@@ -1,6 +1,6 @@
+use crate::mail::MailPlugin;
 use crate::mail::address::{validate_display_name, validate_email_address, validate_header_text};
 use crate::mail::auth::{MailAuth, MailAuthMechanism};
-use crate::mail::MailPlugin;
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

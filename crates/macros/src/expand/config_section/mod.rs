@@ -1,7 +1,7 @@
 mod parse;
 
-use crate::support::{core_path, CratePath};
-use parse::{container, default_field, default_namespace, secret_keys, DefaultField};
+use crate::support::{CratePath, core_path};
+use parse::{DefaultField, container, default_field, default_namespace, secret_keys};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{quote, quote_spanned};

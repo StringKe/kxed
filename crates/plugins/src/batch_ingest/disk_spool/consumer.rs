@@ -1,11 +1,11 @@
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use tokio::sync::Notify;
 
+use crate::batch_ingest::BatchRecordCodec;
 use crate::batch_ingest::flush_engine::{FlushEngine, TrackedItem};
 use crate::batch_ingest::metrics::PipelineCounters;
-use crate::batch_ingest::BatchRecordCodec;
 
 #[cfg(feature = "seaorm-sqlite")]
 use super::SqliteDiskSpool;

@@ -51,7 +51,9 @@ pub fn unsupported(launcher: &Launcher) -> Option<String> {
             println!("{LABEL} clock_error_bound_micros={}", bound.as_micros());
             None
         }
-        Ok(bound) => Some(format!("host clocks differ from the controller by up to {bound:?}, more than {MAX_CLOCK_ERROR:?}; synchronize them with NTP")),
+        Ok(bound) => Some(format!(
+            "host clocks differ from the controller by up to {bound:?}, more than {MAX_CLOCK_ERROR:?}; synchronize them with NTP"
+        )),
         Err(error) => Some(format!("could not measure the host clock offsets: {error}")),
     }
 }
@@ -116,7 +118,9 @@ impl Scenario<'_> {
             .iter()
             .any(|(operation, count)| operation == "renew" && *count > 0)
         {
-            return Err(format!("isolated instance recorded no renew failure; the cut did not reach its Task store: {errors:?}"));
+            return Err(format!(
+                "isolated instance recorded no renew failure; the cut did not reach its Task store: {errors:?}"
+            ));
         }
         // 同一进程不重启再次提交并读回结果，证明它的 Task 存储连接已恢复。
         let warmup = nodes[ISOLATED].measure("warmup").await?;
@@ -284,7 +288,9 @@ fn precondition(
         .flat_map(|(_, events)| events)
         .find(|event| event.kind == Kind::SideEffect && event.at_micros < cut_applied);
     match early {
-        Some(event) => Err(format!("harness: the cut took effect after an isolated handler reached its side effect ({event:?}); HOLD_MS leaves too little room")),
+        Some(event) => Err(format!(
+            "harness: the cut took effect after an isolated handler reached its side effect ({event:?}); HOLD_MS leaves too little room"
+        )),
         None => Ok(()),
     }
 }

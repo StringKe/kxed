@@ -1,5 +1,5 @@
-use axum::extract::{MatchedPath, Request};
 use axum::Router;
+use axum::extract::{MatchedPath, Request};
 use std::sync::{Arc, OnceLock};
 
 /// 准入层放进请求扩展的槽位：按 Host 分发的内层路由树在 `fallback_service` 里才匹配，外层读不到它的 `MatchedPath`，由内层回填。

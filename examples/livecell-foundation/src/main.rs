@@ -10,14 +10,14 @@ mod upload;
 
 use kxed::axum::body::Bytes;
 use kxed::axum::extract::Path as RoutePath;
-use kxed::axum::http::{header, HeaderMap};
+use kxed::axum::http::{HeaderMap, header};
 use kxed::plugins::http_client::{HttpClient, HttpClientConfig};
 use kxed::plugins::livecell::{AssetSource, Layout, LivecellPlugin, Style};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use pages::{
-    components, detail, editors, events, overlays, panel, plan, sizes, theme, users, widgets,
-    PageA, PageB, PagePrivate,
+    PageA, PageB, PagePrivate, components, detail, editors, events, overlays, panel, plan, sizes,
+    theme, users, widgets,
 };
 
 const SAMPLE_CONTRACT: &[u8] = include_bytes!("../assets/contract.pdf");

@@ -1,14 +1,14 @@
 mod surrender;
 pub use surrender::*;
 
-use crate::support::{until, until_async, EVENT_LIMIT};
+use crate::support::{EVENT_LIMIT, until, until_async};
 use crate::sync::engine::{BatchFault, FaultEngine};
-use crate::sync::support::{item, settings, Fixture, Item};
+use crate::sync::support::{Fixture, Item, item, settings};
 use kxed_core::plugin::PluginStopSignal;
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, TransactionTrait};
-use kxed_plugins::search::sync::{RelayReport, SyncRelay, SyncSettings};
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync::{RelayReport, SyncRelay, SyncSettings};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

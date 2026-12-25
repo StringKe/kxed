@@ -19,8 +19,8 @@ pub use authorizer::{
 pub use batch::{BatchAuthzRequest, BatchResource};
 pub use context::{AuthContext, RecentAuth};
 pub use entity::{
-    is_valid_entity_type, AccessPrincipal, AccessResource, ActionMeta, ActionSet, AttrValue,
-    ColumnMapping, EntityUid, PrincipalUid, MAX_ENTITY_ID_BYTES, MAX_ENTITY_TYPE_BYTES,
+    AccessPrincipal, AccessResource, ActionMeta, ActionSet, AttrValue, ColumnMapping, EntityUid,
+    MAX_ENTITY_ID_BYTES, MAX_ENTITY_TYPE_BYTES, PrincipalUid, is_valid_entity_type,
 };
 pub use filter::{CompiledFilter, FilterExpr, FilterOp, FilterPlan};
 pub use handle::AuthHandle;
@@ -29,4 +29,4 @@ pub use schema::{
     ActionSchema, AttrSchema, AttrType, EntityTypeSchema, RouteAuthDecl, SchemaFragment,
     SchemaRegistry,
 };
-pub use system_call::{SystemCall, MAX_SYSTEM_CALL_NAME_BYTES, MAX_SYSTEM_CALL_REASON_BYTES};
+pub use system_call::{MAX_SYSTEM_CALL_NAME_BYTES, MAX_SYSTEM_CALL_REASON_BYTES, SystemCall};

@@ -1,4 +1,4 @@
-use super::{checkpoint, child, child_claim, children, claim, definition, root, Store, RETENTION};
+use super::{RETENTION, Store, checkpoint, child, child_claim, children, claim, definition, root};
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{GraphAppendOutcome, GraphPhase, TaskStoreError};
 use kxed_runtime::task::{TaskMode, TaskStatus};
@@ -79,10 +79,12 @@ pub async fn map_reduce_phases_survive_reconnection(store: Store, other: Store) 
             .phase,
         GraphPhase::Mapping
     );
-    assert!(store
-        .checkpoint_graph_map(checkpoint(root, 1))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .checkpoint_graph_map(checkpoint(root, 1))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         other.get(root.id).await.unwrap().unwrap().status,
         TaskStatus::WaitingChildren
@@ -105,15 +107,17 @@ pub async fn map_reduce_phases_survive_reconnection(store: Store, other: Store) 
         .unwrap()
         .lease
         .unwrap();
-    assert!(other
-        .finish(
-            lease,
-            TaskStatus::Succeeded,
-            "child-result".into(),
-            RETENTION
-        )
-        .await
-        .unwrap());
+    assert!(
+        other
+            .finish(
+                lease,
+                TaskStatus::Succeeded,
+                "child-result".into(),
+                RETENTION
+            )
+            .await
+            .unwrap()
+    );
     assert_eq!(
         store
             .graph_progress(root)
@@ -130,10 +134,12 @@ pub async fn map_reduce_phases_survive_reconnection(store: Store, other: Store) 
         Err(TaskStoreError::InvalidRecord)
     );
     assert!(other.begin_graph_reduce(root).await.unwrap());
-    assert!(store
-        .checkpoint_graph_map(checkpoint(root, 1))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .checkpoint_graph_map(checkpoint(root, 1))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         store
             .graph_progress(root)
@@ -157,10 +163,12 @@ pub async fn map_reduce_phases_survive_reconnection(store: Store, other: Store) 
         assert_eq!(listed[0].task.admission.id, request.task.id);
         assert_eq!(listed[0].task.result.as_deref(), Some(&b"child-result"[..]));
     }
-    assert!(store
-        .finish(root, TaskStatus::Succeeded, "root-result".into(), RETENTION)
-        .await
-        .unwrap());
+    assert!(
+        store
+            .finish(root, TaskStatus::Succeeded, "root-result".into(), RETENTION)
+            .await
+            .unwrap()
+    );
     let finished = other.get(root.id).await.unwrap().unwrap();
     assert_eq!(finished.status, TaskStatus::Succeeded);
     assert_eq!(finished.result.as_deref(), Some(&b"root-result"[..]));
@@ -180,26 +188,32 @@ pub async fn a_replaced_root_owner_is_fenced(store: Store, other: Store) {
     assert_eq!(next.id, root.id);
     assert!(next.generation > root.generation);
     assert!(!store.seal_graph(root, 0).await.unwrap());
-    assert!(!store
-        .checkpoint_graph_map(checkpoint(root, 0))
-        .await
-        .unwrap());
+    assert!(
+        !store
+            .checkpoint_graph_map(checkpoint(root, 0))
+            .await
+            .unwrap()
+    );
     assert!(!store.begin_graph_reduce(root).await.unwrap());
     assert!(store.graph_progress(root).await.unwrap().is_none());
-    assert!(store
-        .graph_children(children(root, None, 64))
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store
+            .graph_children(children(root, None, 64))
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         store.append_graph_child(child(root, 0)).await.unwrap(),
         GraphAppendOutcome::Fenced
     );
-    assert!(store
-        .open_graph(root, definition(TaskMode::MapReduce))
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store
+            .open_graph(root, definition(TaskMode::MapReduce))
+            .await
+            .unwrap()
+            .is_none()
+    );
     other
         .open_graph(next, definition(TaskMode::MapReduce))
         .await
@@ -225,10 +239,12 @@ pub async fn a_released_root_is_queued_and_reopens_in_its_phase(store: Store, ot
     let root = root(&*store, TaskMode::MapReduce).await;
     store.append_graph_child(child(root, 0)).await.unwrap();
     assert!(store.seal_graph(root, 1).await.unwrap());
-    assert!(store
-        .checkpoint_graph_map(checkpoint(root, 1))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .checkpoint_graph_map(checkpoint(root, 1))
+            .await
+            .unwrap()
+    );
     assert!(store.release(root).await.unwrap());
     assert_eq!(
         other.get(root.id).await.unwrap().unwrap().status,
@@ -311,10 +327,12 @@ pub async fn cancelling_the_root_revokes_unfinished_children(store: Store, other
     assert_eq!(revoked.status, TaskStatus::Cancelled);
     assert_eq!(revoked.result.as_deref(), Some(&b"child-cancelled"[..]));
     assert!(!other.renew(lease, RETENTION).await.unwrap());
-    assert!(!other
-        .finish(lease, TaskStatus::Succeeded, "late".into(), RETENTION)
-        .await
-        .unwrap());
+    assert!(
+        !other
+            .finish(lease, TaskStatus::Succeeded, "late".into(), RETENTION)
+            .await
+            .unwrap()
+    );
     assert!(other.claim(child_claim(3)).await.unwrap().is_empty());
     assert!(store.graph_progress(root).await.unwrap().is_none());
 }

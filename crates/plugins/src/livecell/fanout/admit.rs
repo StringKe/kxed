@@ -2,7 +2,7 @@
 //! 资产重建在准入之后，帧在占用投递顺序锁与序号之前被拒绝。
 
 use super::markup::check_markup;
-use crate::livecell::forward::{effect_from_value, LcRelay};
+use crate::livecell::forward::{LcRelay, effect_from_value};
 use crate::livecell::mesh::{LivecellMesh, OwnerId};
 use kxed_livecell::{Effect, LivecellRuntime};
 

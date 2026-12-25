@@ -1,6 +1,6 @@
 //! 上传、向导、日历翻月与多选：写回的是字段整值，新值接在应用时的合并值上。
 
-use super::{clicked, file, upload_appends, Act, Page, Row};
+use super::{Act, Page, Row, clicked, file, upload_appends};
 use kxed_livecell::sdui::*;
 use serde_json::json;
 

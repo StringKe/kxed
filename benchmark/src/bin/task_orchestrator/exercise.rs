@@ -1,9 +1,9 @@
 use super::fixture::Fixture;
 use super::process::{Node, Spec};
 use super::scale::{Rates, Summary};
-use super::sustained::{self, check::Expected, Window};
+use super::sustained::{self, Window, check::Expected};
 use super::{report, resources, worker, workload};
-use kxed_bench::launch::{ports, Launcher};
+use kxed_bench::launch::{Launcher, ports};
 use std::collections::BTreeSet;
 use std::time::Duration;
 

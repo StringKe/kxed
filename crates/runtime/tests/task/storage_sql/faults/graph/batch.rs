@@ -1,9 +1,9 @@
 use super::super::FaultStore;
-use crate::graph_service::batch::{keys, Spread};
-use crate::graph_service::support::{result, single_slot, Host};
+use crate::graph_service::batch::{Spread, keys};
+use crate::graph_service::support::{Host, result, single_slot};
 use crate::support::DatabaseFixture;
-use kxed_runtime::task::storage::GRAPH_APPEND_BATCH;
 use kxed_runtime::task::TaskOutcome;
+use kxed_runtime::task::storage::GRAPH_APPEND_BATCH;
 use std::sync::atomic::Ordering;
 
 #[tokio::test]

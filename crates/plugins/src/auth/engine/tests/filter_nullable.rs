@@ -1,4 +1,4 @@
-use crate::auth::engine::filter::{filter_plan_to_sea_query, SqlFilterPlan};
+use crate::auth::engine::filter::{SqlFilterPlan, filter_plan_to_sea_query};
 use crate::proptest_support::Rng;
 use kxed_core::auth::{AttrType, AttrValue, ColumnMapping, FilterExpr, FilterOp, FilterPlan};
 use sea_orm::sea_query::{Alias, Query, SqliteQueryBuilder};

@@ -5,7 +5,7 @@ use crate::sdui::layouts::{
 };
 use crate::sdui::schema::{Schema, Validator};
 use crate::sdui::{Repeater, TextInput};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn keys(errors: &BTreeMap<String, Vec<String>>) -> Vec<&str> {

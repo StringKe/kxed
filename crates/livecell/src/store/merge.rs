@@ -1,10 +1,10 @@
 //! field store 与组件 schema state 的合并视图，以及集合写入前在 store 里建立数组。
 //! 对象逐层合并、数组与标量整值覆盖：store 只记客户端写过的路径，顶层覆盖会让 `profile.name` 的一次编辑抹掉 `profile` 下的其余字段。
 
-use super::budget::{self, index, FieldLimit, Meter};
+use super::budget::{self, FieldLimit, Meter, index};
 use super::reference::{self, ITEM_REF};
 use super::rendered::{
-    shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX, LOCKED_KEY, OPTIONS_SUFFIX,
+    COPIES_SUFFIX, LOCKED_KEY, OPTIONS_SUFFIX, RenderedCollection, RenderedCollections, shape,
 };
 use super::{get_path, get_path_mut, path_fits_limits, write_path};
 use serde_json::{Map, Value};

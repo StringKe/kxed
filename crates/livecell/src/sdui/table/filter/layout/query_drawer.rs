@@ -1,10 +1,10 @@
 //! 顶部查询卡片窄屏底部抽屉的开合作用域、标题栏、触发入口与遮罩。
 
-use super::{filter_layout_style, FilterArea};
+use super::{FilterArea, filter_layout_style};
 use crate::sdui::overlay::{drawer_field, write_state_input};
 use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::value::boolean_state;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 pub(super) const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";

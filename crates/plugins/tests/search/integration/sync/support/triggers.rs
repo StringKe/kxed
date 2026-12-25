@@ -1,5 +1,5 @@
-use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::seaorm::SqlDialect;
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::search::sync;
 
 const SQLITE_TRIGGER: &str = "CREATE TRIGGER {trigger} AFTER INSERT ON {outbox} WHEN NEW.item_key = '{on}' BEGIN {action}; END";

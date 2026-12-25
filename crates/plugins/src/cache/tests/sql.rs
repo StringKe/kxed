@@ -1,5 +1,5 @@
 use crate::cache::handle::Backend;
-use crate::cache::{cache_migrations, Cache, CacheError, SqlCacheStore};
+use crate::cache::{Cache, CacheError, SqlCacheStore, cache_migrations};
 use crate::seaorm::sea_orm::{Database, DatabaseConnection};
 use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use std::sync::Arc;
@@ -53,14 +53,18 @@ async fn basic_kv_ttl_touch_cas_and_value_limit() {
         Some(&b"hello"[..])
     );
 
-    assert!(cache
-        .compare_and_swap("k1", Some(b"hello"), &b"world"[..], Duration::from_secs(30))
-        .await
-        .unwrap());
-    assert!(!cache
-        .compare_and_swap("k1", Some(b"hello"), &b"bad"[..], Duration::from_secs(30))
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .compare_and_swap("k1", Some(b"hello"), &b"world"[..], Duration::from_secs(30))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !cache
+            .compare_and_swap("k1", Some(b"hello"), &b"bad"[..], Duration::from_secs(30))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         cache.get("k1").await.unwrap().as_deref(),
         Some(&b"world"[..])
@@ -70,15 +74,19 @@ async fn basic_kv_ttl_touch_cas_and_value_limit() {
     assert!(cache.remove_if_equal("k1", "world").await.unwrap());
     assert!(cache.get("k1").await.unwrap().is_none());
 
-    assert!(cache
-        .compare_and_swap("k2", None, &b"created"[..], Duration::from_secs(30))
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .compare_and_swap("k2", None, &b"created"[..], Duration::from_secs(30))
+            .await
+            .unwrap()
+    );
     assert!(cache.touch("k2", Duration::from_secs(120)).await.unwrap());
-    assert!(!cache
-        .touch("missing", Duration::from_secs(10))
-        .await
-        .unwrap());
+    assert!(
+        !cache
+            .touch("missing", Duration::from_secs(10))
+            .await
+            .unwrap()
+    );
 
     assert_eq!(
         cache.insert("k2", vec![b'x'; 32]).await,
@@ -125,10 +133,12 @@ async fn concurrent_insert_if_absent_and_expiry_reclaim() {
     assert_eq!(wins, 1);
 
     tokio::time::sleep(Duration::from_millis(60)).await;
-    assert!(cache
-        .insert_if_absent("once", &b"second"[..], Duration::from_secs(5))
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .insert_if_absent("once", &b"second"[..], Duration::from_secs(5))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         cache.get("once").await.unwrap().as_deref(),
         Some(&b"second"[..])
@@ -196,11 +206,13 @@ async fn distributed_lock_exclusion_renew_release_and_expiry() {
         .await
         .unwrap()
         .expect("initial lock must succeed");
-    assert!(cache
-        .try_lock("job:1", Duration::from_secs(5))
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        cache
+            .try_lock("job:1", Duration::from_secs(5))
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(lock.renew(Duration::from_secs(5)).await.unwrap());
     assert!(lock.release().await.unwrap());
 

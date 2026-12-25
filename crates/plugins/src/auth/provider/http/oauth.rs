@@ -1,6 +1,6 @@
 use super::{
-    check_rate_limit, extract_bearer, json_no_store, json_public_cache, MANAGE_QUOTA,
-    REVOCATION_STATUS_QUOTA, TOKEN_QUOTA,
+    MANAGE_QUOTA, REVOCATION_STATUS_QUOTA, TOKEN_QUOTA, check_rate_limit, extract_bearer,
+    json_no_store, json_public_cache,
 };
 use crate::auth::provider::service::{
     ClientCredentials, IntrospectRequest, RevocationStatusRequest, RevokeRequest, TokenRequest,

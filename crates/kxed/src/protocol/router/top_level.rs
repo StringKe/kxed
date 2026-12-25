@@ -1,6 +1,6 @@
 use super::Router;
-use axum::handler::Handler;
 use axum::Router as AxumRouter;
+use axum::handler::Handler;
 use kxed_core::command::RouteInfo;
 
 /// 作用于整张路由表的入口只在顶层：axum graph 不认组的前缀，组内没有这些方法。

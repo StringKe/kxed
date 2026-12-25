@@ -39,11 +39,13 @@ async fn accounts_require_a_session_provider_and_http_only_root_cookie() {
             .plugin(FlyAccountPlugin::new(accounts))
             .boot()
             .await;
-        assert!(result
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("authentication requires"));
+        assert!(
+            result
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("authentication requires")
+        );
     }
     let accounts = accounts();
     let without_session_guard = PluginHarness::new()
@@ -53,11 +55,13 @@ async fn accounts_require_a_session_provider_and_http_only_root_cookie() {
         .plugin(FlyAccountPlugin::new(accounts))
         .boot()
         .await;
-    assert!(without_session_guard
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("authentication requires"));
+    assert!(
+        without_session_guard
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("authentication requires")
+    );
 }
 
 #[tokio::test]
@@ -88,11 +92,13 @@ async fn account_configuration_has_defaults_precedence_and_bounded_credentials()
         .plugin(FlyAccountPlugin::new(second))
         .boot()
         .await;
-    assert!(result
-        .err()
-        .unwrap()
-        .to_string()
-        .contains("max_credential_bytes"));
+    assert!(
+        result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("max_credential_bytes")
+    );
     for (key, value) in [
         ("fly.accounts.challenge_seconds", serde_json::json!(300)),
         ("fly.accounts.challenge_lifetime", serde_json::json!("29s")),
@@ -150,12 +156,14 @@ async fn rollback_and_shutdown_release_account_state_for_a_new_application() {
             .unwrap();
         assert!(running.state::<FlyAccounts>().is_some());
         running.shutdown().await.unwrap();
-        assert!(accounts
-            .is_session_valid(
-                &kxed_livecell::Viewer::authenticated("alice").with_auth_session("invalid")
-            )
-            .await
-            .is_err());
+        assert!(
+            accounts
+                .is_session_valid(
+                    &kxed_livecell::Viewer::authenticated("alice").with_auth_session("invalid")
+                )
+                .await
+                .is_err()
+        );
     }
 }
 
@@ -172,12 +180,14 @@ fn account_routes_cannot_escape_the_application_origin() {
     ] {
         assert!(FlyAccounts::new(base, "/admin", Arc::new(Directory::default())).is_err());
     }
-    assert!(FlyAccounts::new(
-        "/account",
-        "https://evil.test",
-        Arc::new(Directory::default())
-    )
-    .is_err());
+    assert!(
+        FlyAccounts::new(
+            "/account",
+            "https://evil.test",
+            Arc::new(Directory::default())
+        )
+        .is_err()
+    );
     for home in [
         "/t/prefix{tenant}",
         "/t/{tenant}/{tenant}",
@@ -185,12 +195,14 @@ fn account_routes_cannot_escape_the_application_origin() {
     ] {
         assert!(FlyAccounts::new("/account", home, Arc::new(Directory::default())).is_err());
     }
-    assert!(FlyAccounts::new(
-        "/account",
-        "/t/{tenant}/admin",
-        Arc::new(Directory::default())
-    )
-    .is_ok());
+    assert!(
+        FlyAccounts::new(
+            "/account",
+            "/t/{tenant}/admin",
+            Arc::new(Directory::default())
+        )
+        .is_ok()
+    );
 }
 
 #[test]

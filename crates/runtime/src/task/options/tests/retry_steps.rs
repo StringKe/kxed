@@ -1,6 +1,6 @@
-use super::super::{RetryPolicy, TaskOptions, TaskOptionsError, MAX_RETRY_BACKOFF};
-use crate::task::codec::{decode_bounded, encode_bounded};
+use super::super::{MAX_RETRY_BACKOFF, RetryPolicy, TaskOptions, TaskOptionsError};
 use crate::task::TaskId;
+use crate::task::codec::{decode_bounded, encode_bounded};
 use std::time::Duration;
 
 fn id(seed: u8) -> TaskId {

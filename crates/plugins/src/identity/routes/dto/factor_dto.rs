@@ -4,7 +4,7 @@ use crate::identity::compat::UtcTimestamp;
 use crate::identity::factors::{
     OAuthProviderProfile, PasskeyFinishLoginInput, PasskeyFinishRegisterInput,
 };
-use crate::identity::model::{snowflake_str, IdentityType, SessionKind, UserCredentialView};
+use crate::identity::model::{IdentityType, SessionKind, UserCredentialView, snowflake_str};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]

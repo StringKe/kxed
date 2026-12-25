@@ -2,7 +2,7 @@
 
 use super::{PageA, SAVES};
 use kxed::plugins::livecell::{Effect, LiveTest, LivecellPlugin, LivecellRuntime, Viewer};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::{PluginHarness, RunningPluginHarness};
 use std::sync::atomic::Ordering;
 

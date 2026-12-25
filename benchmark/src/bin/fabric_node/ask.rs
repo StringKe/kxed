@@ -1,5 +1,5 @@
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use kxed_bench::{percentile_us, BenchCommand, CommandResult};
+use kxed_bench::{BenchCommand, CommandResult, percentile_us};
 use kxed_runtime::fabric::{AskError, Dest, FabricHandle};
 use std::future::Future;
 use std::time::{Duration, Instant};
@@ -123,8 +123,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::Semaphore;
 
     #[tokio::test]

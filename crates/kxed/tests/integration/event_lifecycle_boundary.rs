@@ -1,9 +1,9 @@
 use kxed::error::Reject;
 use kxed::event::AppCtxEvent as _;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
-use kxed::{event, on, App, AppCtx};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use kxed::{App, AppCtx, event, on};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::{Mutex, Notify};
 
 static SERIAL: Mutex<()> = Mutex::const_new(());

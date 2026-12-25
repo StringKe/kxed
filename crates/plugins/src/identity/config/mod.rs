@@ -22,7 +22,7 @@ use crate::identity::error::IdentityError;
 use crate::identity::model::IdentityType;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 身份内核存储后端选择（支持 `memory` 与 `sql` / `database` 别名）。

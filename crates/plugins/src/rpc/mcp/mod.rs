@@ -10,24 +10,24 @@ mod schema;
 
 pub use events::{McpAuditOutcome, McpEvent, McpEventHook};
 pub use governance::{
-    McpGovernanceConfig, DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT,
-    EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+    DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT, EXECUTE_TOOLS_NAME,
+    McpGovernanceConfig, SEARCH_TOOLS_NAME,
 };
 pub use kxed_runtime::procedure::{ProcedureGovernance, ProcedureRisk};
 pub use restricted::{
-    RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpConfig, RestrictedMcpIdentity,
-    RestrictedMcpRequest, DEFAULT_RESTRICTED_MAX_RESPONSE_BYTES, DEFAULT_RESTRICTED_TIMEOUT,
+    DEFAULT_RESTRICTED_MAX_RESPONSE_BYTES, DEFAULT_RESTRICTED_TIMEOUT, RestrictedMcpAuthError,
+    RestrictedMcpAuthenticator, RestrictedMcpConfig, RestrictedMcpIdentity, RestrictedMcpRequest,
 };
 
+use axum::Router;
 use axum::http::Method;
 use axum::routing::post;
-use axum::Router;
-use events::{validate_resource_metadata_url, SharedMcpEventHook};
+use events::{SharedMcpEventHook, validate_resource_metadata_url};
+use kxed_core::ConfigRepository;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
-use kxed_core::ConfigRepository;
 use kxed_runtime::procedure::{Procedure, ProcedureTransportEndpoint};
 use restricted::{RestrictedMcpBuilder, RestrictedMcpRuntime};
 use serde::Serialize;

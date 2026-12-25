@@ -4,11 +4,11 @@ mod publish;
 mod tests;
 
 use crate::event::fanout::EventFanout;
-use crate::event::{EventMetricsSnapshot, Reject, DEFAULT_MAX_EVENT_HOPS};
+use crate::event::{DEFAULT_MAX_EVENT_HOPS, EventMetricsSnapshot, Reject};
 use crate::fabric::FabricHandle;
 use kxed_core::plugin::{PluginActivation, PluginHealth};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 事件扇出运行时服务：管理准入生命周期、本机有界队列投递、跨节点广播与指标读取。
 pub struct EventService {

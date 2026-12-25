@@ -1,4 +1,4 @@
-use crate::server::{validate_listener_name, ListenerBinds};
+use crate::server::{ListenerBinds, validate_listener_name};
 use std::panic::Location;
 
 /// `App::tcp` / `App::udp` 登记的一个具名监听，记下注册位置供同名冲突报错。

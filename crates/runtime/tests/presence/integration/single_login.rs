@@ -2,8 +2,8 @@ use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, 
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_runtime::fabric::{CountingHandler, FabricHandle};
 use kxed_runtime::presence::{PresencePlugin, PresenceService};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 
@@ -91,12 +91,16 @@ async fn boot(
 
 #[tokio::test]
 async fn single_login_is_off_by_default_and_the_config_key_turns_it_on() {
-    assert!(!boot(ProcessTopology::single_process(), None, false)
-        .await
-        .unwrap());
-    assert!(boot(ProcessTopology::cluster(), Some(true), false)
-        .await
-        .unwrap());
+    assert!(
+        !boot(ProcessTopology::single_process(), None, false)
+            .await
+            .unwrap()
+    );
+    assert!(
+        boot(ProcessTopology::cluster(), Some(true), false)
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -126,14 +130,18 @@ async fn code_only_single_login_warns_once_in_a_cluster() {
     let _guard = tracing::subscriber::set_default(warnings.clone());
     kxed_core::testing::pin_callsite_interest();
 
-    assert!(boot(ProcessTopology::single_process(), None, true)
-        .await
-        .unwrap());
+    assert!(
+        boot(ProcessTopology::single_process(), None, true)
+            .await
+            .unwrap()
+    );
     assert_eq!(warnings.count(), 0);
 
-    assert!(boot(ProcessTopology::cluster(), Some(true), true)
-        .await
-        .unwrap());
+    assert!(
+        boot(ProcessTopology::cluster(), Some(true), true)
+            .await
+            .unwrap()
+    );
     assert_eq!(warnings.count(), 0);
 
     assert!(boot(ProcessTopology::cluster(), None, true).await.unwrap());

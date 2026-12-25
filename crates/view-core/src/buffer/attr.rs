@@ -1,4 +1,4 @@
-use super::{is_safe_attr_name, is_safe_url, is_url_attr, HtmlBuffer};
+use super::{HtmlBuffer, is_safe_attr_name, is_safe_url, is_url_attr};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smallvec::SmallVec;
 use std::borrow::Cow;

@@ -315,7 +315,7 @@ impl SeaOrmMigrations {
 
 #[cfg(test)]
 mod tests {
-    use super::{left_rolled_back, MigrationState};
+    use super::{MigrationState, left_rolled_back};
 
     fn state(name: &str, applied: bool) -> MigrationState {
         MigrationState {

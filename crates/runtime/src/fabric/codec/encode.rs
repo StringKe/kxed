@@ -1,10 +1,10 @@
 use super::{
-    Frame, WireFrame, DEST_NODE, DEST_TOPIC, DEST_USER, FIXED_HEADER_REST, FLAG_ACK_BATCH,
-    FLAG_ASK, FLAG_CANCEL_ASK, FLAG_CREDIT, FLAG_DEPARTING, FLAG_HAS_TRACE, FLAG_REJECT,
-    FLAG_REPLY, FLAG_TELL, FLAG_WANT_ACK, MAX_DEST_LEN, MAX_FRAME_REST,
+    DEST_NODE, DEST_TOPIC, DEST_USER, FIXED_HEADER_REST, FLAG_ACK_BATCH, FLAG_ASK, FLAG_CANCEL_ASK,
+    FLAG_CREDIT, FLAG_DEPARTING, FLAG_HAS_TRACE, FLAG_REJECT, FLAG_REPLY, FLAG_TELL, FLAG_WANT_ACK,
+    Frame, MAX_DEST_LEN, MAX_FRAME_REST, WireFrame,
 };
 use crate::fabric::types::{
-    Dest, EnvelopeParts, Reject, ACK_BATCH_IDS, MAX_METADATA, MAX_PAYLOAD, TRACE_LEN,
+    ACK_BATCH_IDS, Dest, EnvelopeParts, MAX_METADATA, MAX_PAYLOAD, Reject, TRACE_LEN,
 };
 use bytes::{BufMut, Bytes, BytesMut};
 
@@ -77,11 +77,7 @@ impl Head {
     }
 
     fn trace_len(&self) -> usize {
-        if self.trace.is_some() {
-            TRACE_LEN
-        } else {
-            0
-        }
+        if self.trace.is_some() { TRACE_LEN } else { 0 }
     }
 }
 

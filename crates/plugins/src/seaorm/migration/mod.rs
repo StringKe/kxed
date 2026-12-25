@@ -16,7 +16,7 @@ pub(crate) use lock::{up_combined, up_static};
 pub(crate) use ops::MigrationOps;
 pub use ops::{MigrationState, SeaOrmMigrations};
 pub(crate) use plan::{AppMigrationsFn, CombinedMigrator};
-pub use plan::{PluginMigrations, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN};
+pub use plan::{PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN, PluginMigrations};
 pub use registry::{
     app_pending_migrations, is_registered_plugin_migration, load_app_migration_models,
     registered_plugin_migrations,

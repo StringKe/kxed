@@ -1,8 +1,8 @@
 //! livecell plugin 的跨进程接线。plugin 只认识 `LivecellMesh` SPI，真实投递由 facade 在这里用 Fabric 实现并反向注入；没有它 N>1 会静默退化成单进程路径。
 
 use crate::plugins::livecell::mesh::{
-    InstalledLivecellMesh, LivecellMesh, MeshAskError, MeshAskFuture, MeshHandlerError,
-    MeshInbound, MeshReply, OwnerId, PinnedTag, MAX_MESH_HEADER, MAX_MESH_PAYLOAD, MESH_WIRE_KIND,
+    InstalledLivecellMesh, LivecellMesh, MAX_MESH_HEADER, MAX_MESH_PAYLOAD, MESH_WIRE_KIND,
+    MeshAskError, MeshAskFuture, MeshHandlerError, MeshInbound, MeshReply, OwnerId, PinnedTag,
 };
 use bytes::Bytes;
 use kxed_core::Reject;

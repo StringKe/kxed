@@ -5,7 +5,7 @@ mod tasks;
 
 use crate::protocol::http::{self, Response};
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::path::Path;
 use std::time::{Duration, Instant};

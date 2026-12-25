@@ -1,7 +1,7 @@
 //! 教程清单：`docs/guide/NN-<主题>.md` 每篇是一个独立工程，按文件名编号排序；
 //! 单文件教程登记在 `SINGLE`。guide-check 传目录列表，docs-check 传 git 跟踪的文件集合。
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

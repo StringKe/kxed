@@ -1,8 +1,8 @@
 use kxed::config::ConfigLoader;
 use kxed::{AppCtx, AppErr};
 use kxed_core::command::{
-    command_registrations, offline_state, ArgKind, Command, CommandRegistration, CommandTier,
-    Output, ParsedArgs,
+    ArgKind, Command, CommandRegistration, CommandTier, Output, ParsedArgs, command_registrations,
+    offline_state,
 };
 use kxed_core::plugin::PluginId;
 

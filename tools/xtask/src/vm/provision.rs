@@ -1,6 +1,6 @@
-use super::layout::{self, Guest, CONTROLLER, NODES, SHARED_DIR};
+use super::layout::{self, CONTROLLER, Guest, NODES, SHARED_DIR};
 use super::ssh;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// 节点以与控制机相同的路径挂载 NFS 共享目录，和 AWS 参考环境一致；控制机直接用本地目录。
@@ -42,10 +42,14 @@ pub fn key_value_stores() -> Result<()> {
         "sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q redis-server && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q -t bookworm-backports valkey-server",
     )?;
     for (_, service, config, port) in KEY_VALUE {
-        let settings = format!("bind 0.0.0.0\\nport {port}\\nprotected-mode no\\nappendonly yes\\nappendfsync always\\nmaxmemory-policy noeviction\\n");
+        let settings = format!(
+            "bind 0.0.0.0\\nport {port}\\nprotected-mode no\\nappendonly yes\\nappendfsync always\\nmaxmemory-policy noeviction\\n"
+        );
         ssh::run(
             CONTROLLER,
-            &format!("sudo grep -q '^maxmemory-policy noeviction$' {config} || printf '{settings}' | sudo tee -a {config} >/dev/null; sudo systemctl restart {service}"),
+            &format!(
+                "sudo grep -q '^maxmemory-policy noeviction$' {config} || printf '{settings}' | sudo tee -a {config} >/dev/null; sudo systemctl restart {service}"
+            ),
         )?;
     }
     Ok(())
@@ -83,7 +87,9 @@ pub fn check_clocks(limit: Duration) -> Result<Vec<(Guest, i128)>> {
     let values = offsets.iter().map(|(_, offset)| *offset);
     let spread = values.clone().max().unwrap_or(0) - values.min().unwrap_or(0);
     if spread > limit {
-        bail!("guest clocks spread {spread}us, more than {limit}us: {offsets:?}; run `cargo xtask vm clock`");
+        bail!(
+            "guest clocks spread {spread}us, more than {limit}us: {offsets:?}; run `cargo xtask vm clock`"
+        );
     }
     Ok(offsets)
 }

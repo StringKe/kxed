@@ -1,15 +1,15 @@
 #![cfg(feature = "fly-sqlite")]
 
 use super::*;
-use crate::fly::seaorm::{
-    FilterStage, FunnelCtx, FunnelOutcome, QueryFunnel, DEFAULT_IN_CHUNK_SIZE,
-};
 use crate::fly::ResourceErrorKind;
+use crate::fly::seaorm::{
+    DEFAULT_IN_CHUNK_SIZE, FilterStage, FunnelCtx, FunnelOutcome, QueryFunnel,
+};
 use crate::sdui::{DateRangeKey, FilterKey, Language, TableQuery};
 use sea_orm::{ColumnTrait, Condition, DatabaseBackend, EntityTrait, Statement};
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Mutex,
+    atomic::{AtomicUsize, Ordering},
 };
 
 const BOUGHT_SKU: FilterKey = FilterKey::new("bought_sku");

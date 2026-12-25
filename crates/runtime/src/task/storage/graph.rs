@@ -1,8 +1,8 @@
 use super::{
-    StoredTask, StoredTaskType, TaskAdmission, TaskLease, TaskStoreError, MAX_STORED_TASK_BYTES,
-    MAX_STORE_CLAIM_BATCH,
+    MAX_STORE_CLAIM_BATCH, MAX_STORED_TASK_BYTES, StoredTask, StoredTaskType, TaskAdmission,
+    TaskLease, TaskStoreError,
 };
-use crate::task::{ChildKey, TaskFuture, TaskMode, MIN_ENCODED_RESULT_BYTES};
+use crate::task::{ChildKey, MIN_ENCODED_RESULT_BYTES, TaskFuture, TaskMode};
 use bytes::Bytes;
 use std::collections::HashSet;
 

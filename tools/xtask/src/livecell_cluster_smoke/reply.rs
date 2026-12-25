@@ -1,4 +1,4 @@
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub(super) fn has_remount_effect(message: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{event_reply, EventReply};
+    use super::{EventReply, event_reply};
 
     const APPLIED: &str = r#"{"version":1,"page":"p","event_id":"e1","revision":1,"assets":[],"effects":[{"kind":"morph","target":"root","html":"<div></div>"}]}"#;
 

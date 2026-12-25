@@ -1,8 +1,8 @@
 mod render;
 
-use super::choice::{choice_style, define_choice_option, GridDirection, OptionGrid};
+use super::choice::{GridDirection, OptionGrid, choice_style, define_choice_option};
 use crate::sdui::schema::{
-    field::Field, field_api::field_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, field::Field, field_api::field_builders,
 };
 
 define_choice_option!(CheckboxOption);

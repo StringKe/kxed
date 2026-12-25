@@ -1,4 +1,4 @@
-use super::topic_members::{bind, uid, Rooms};
+use super::topic_members::{Rooms, bind, uid};
 use super::*;
 use crate::presence::members::{decode_query, decode_reply, encode_query, encode_reply};
 

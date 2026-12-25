@@ -1,12 +1,12 @@
 //! 只装 AuthPlugin 时，`auth.required_paths` 同样约束 Livecell 的导航与重挂：
 //! 匿名 viewer 拿不到要求登录的页面内容。
 
-use super::support::{config, login, next, send, Browser, Probe};
-use axum::{routing::get, Router};
+use super::support::{Browser, Probe, config, login, next, send};
+use axum::{Router, routing::get};
+use kxed::App;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 

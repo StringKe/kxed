@@ -6,12 +6,12 @@ mod fallback;
 mod fallback_tests;
 
 use self::fallback::{
-    BackendAttempt, BackendCircuit, LocalFallback, DEFAULT_FAILURE_THRESHOLD,
-    DEFAULT_PROBE_INTERVAL,
+    BackendAttempt, BackendCircuit, DEFAULT_FAILURE_THRESHOLD, DEFAULT_PROBE_INTERVAL,
+    LocalFallback,
 };
+use crate::redis::RedisPool;
 use crate::redis::escape_hash_tag;
 use crate::redis::script::LuaScript;
-use crate::redis::RedisPool;
 use crate::security::rate::{Client, ClientKey};
 use crate::security::rate_limiter::emission_micros;
 use crate::security::reject::{

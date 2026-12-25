@@ -7,16 +7,16 @@ mod labels_tests;
 #[cfg(test)]
 mod tests;
 
-use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
 use super::TransferRequest;
+use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
 use crate::fly::panel::{PanelDefaults, ViewerTimezone};
 use crate::fly::resource::access::{authorize, authorize_batch_checked};
 use crate::fly::resource::{
     ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ResourceRoutes,
 };
-use crate::sdui::table::{MemoryRecords, RecordPage, TableQuery, TableState, MAX_PER_PAGE};
+use crate::sdui::table::{MAX_PER_PAGE, MemoryRecords, RecordPage, TableQuery, TableState};
 use crate::sdui::temporal::TemporalColumnKind;
-use crate::sdui::{cell_text, Viewer};
+use crate::sdui::{Viewer, cell_text};
 use futures_util::stream::{self, BoxStream, StreamExt};
 use serde_json::Value;
 use std::collections::HashMap;

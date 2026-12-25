@@ -1,7 +1,7 @@
 //! 旧表单清理：页面卸载、导航离页、同页替换 `FormState` 与 `clear_watchers` 后，旧回调立即释放且不再触发。
 
 use kxed_livecell::sdui::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 

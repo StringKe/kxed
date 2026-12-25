@@ -88,7 +88,7 @@ pub fn format_uncertain_reason(reason: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{format_uncertain_reason, DeliveryDisposition};
+    use super::{DeliveryDisposition, format_uncertain_reason};
     use std::time::Duration;
 
     #[test]

@@ -2,8 +2,8 @@
 
 #![cfg(feature = "livecell")]
 
-use super::support::{config_with, connect_ws, mount_page, next_push, start_app};
 use super::FanoutPage;
+use super::support::{config_with, connect_ws, mount_page, next_push, start_app};
 use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin, PreEscaped};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

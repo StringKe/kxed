@@ -1,6 +1,6 @@
 use crate::support;
 
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_runtime::task::storage::TaskStoreError;
 use kxed_runtime::task::{
     CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, TaskOutcome, TaskSpec,
@@ -9,7 +9,7 @@ use kxed_runtime::task::{
 use std::future::IntoFuture;
 use std::time::Duration;
 use support::actor::{
-    admin, mapped_as, view, ActorTree, ActorView, MapScope, WhoRuns, ACTOR_TREE_VIEWS,
+    ACTOR_TREE_VIEWS, ActorTree, ActorView, MapScope, WhoRuns, admin, mapped_as, view,
 };
 use support::durable::{durable, settled};
 

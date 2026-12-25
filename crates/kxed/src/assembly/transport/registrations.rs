@@ -1,5 +1,5 @@
-use super::http_listeners::validate_service_constraints;
 use super::MAX_TCP_FRAME_LEN;
+use super::http_listeners::validate_service_constraints;
 use crate::app::Listeners;
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::{Router, TcpService, UdpService};

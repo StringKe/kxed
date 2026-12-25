@@ -1,8 +1,8 @@
-use super::support::{admission, claim, until_async, Fixture};
+use super::support::{Fixture, admission, claim, until_async};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
-use kxed_runtime::task::storage::{RedisTaskStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{RedisTaskStore, TaskStore, TaskStoreError};
 use std::time::Duration;
 
 async fn quarantined(fixture: &Fixture) -> Vec<String> {
@@ -169,16 +169,20 @@ async fn integer_fencing_above_lua_float_precision_remains_exact() {
         .lease
         .unwrap();
     assert_eq!(next.generation, lease.generation + 1);
-    assert!(!fixture
-        .store
-        .renew(lease, Duration::from_secs(1))
-        .await
-        .unwrap());
-    assert!(fixture
-        .store
-        .renew(next, Duration::from_secs(1))
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .renew(lease, Duration::from_secs(1))
+            .await
+            .unwrap()
+    );
+    assert!(
+        fixture
+            .store
+            .renew(next, Duration::from_secs(1))
+            .await
+            .unwrap()
+    );
     fixture.close().await;
 }
 

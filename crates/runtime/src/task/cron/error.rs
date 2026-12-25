@@ -7,7 +7,9 @@ pub enum CronScheduleError {
     Storage(#[source] crate::task::storage::TaskStoreError),
     #[error("Cron schedule admission is closed")]
     Closed,
-    #[error("a Cron schedule cannot be created inside an #[on(E, every_process)] subscriber or a subscriber triggered by an emit from one; create it from #[on(E)], #[on(E, durable)] or from the code that emits the Event")]
+    #[error(
+        "a Cron schedule cannot be created inside an #[on(E, every_process)] subscriber or a subscriber triggered by an emit from one; create it from #[on(E)], #[on(E, durable)] or from the code that emits the Event"
+    )]
     ForbiddenOrigin,
     #[error("no Task executor is registered")]
     NoExecutor,
@@ -48,7 +50,9 @@ pub enum CronLookupError {
         expected_kind: u64,
         actual_kind: u64,
     },
-    #[error("Cron schedule record does not match this Task declaration (different declaration name or record format version)")]
+    #[error(
+        "Cron schedule record does not match this Task declaration (different declaration name or record format version)"
+    )]
     SchemaMismatch,
     /// 从 `AppCtx` 查询而应用没有安装 `TaskPlugin`。
     #[error("Cron control service is closed")]
@@ -93,7 +97,9 @@ pub enum CronTriggerError {
     #[error("{0}")]
     Submit(#[source] crate::task::TaskSubmitError),
     /// 本进程没有共享的 Task 存储（显式内存模式，或缺省存储没有打开）：计划各进程一份，触发不到服务进程的计划。
-    #[error("Cron schedules live in this process's memory because Task storage is in-memory or not opened; a command cannot trigger the schedules of serving processes")]
+    #[error(
+        "Cron schedules live in this process's memory because Task storage is in-memory or not opened; a command cannot trigger the schedules of serving processes"
+    )]
     ProcessLocal,
 }
 

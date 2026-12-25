@@ -5,7 +5,7 @@ pub use peer::{MeshDialMode, MeshE2eMode, MeshPeerConfig, MeshTlsConfig};
 
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::time::Duration;

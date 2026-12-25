@@ -1,7 +1,7 @@
 //! 监听地址的缺省推导：cluster bind 按是否组网取缺省，gossip 与 cluster 同 IP、端口加 1，部署只需写一个 bind。
 
-use super::discovery::{resolve_cidr_advertise, CidrSelector};
-use super::{is_unspecified, parse_addr, socket_addr, FabricConfigError};
+use super::discovery::{CidrSelector, resolve_cidr_advertise};
+use super::{FabricConfigError, is_unspecified, parse_addr, socket_addr};
 use std::net::SocketAddr;
 
 /// cluster 与 gossip 各有一组 bind/advertise 键，报错按端点写出键名与对应环境变量，运维照着设就能生效。
@@ -22,7 +22,9 @@ impl Endpoint {
     fn remedy(self) -> String {
         let key = self.key();
         let env = key.to_ascii_uppercase();
-        format!("set fabric.{key}.advertise (KXED__FABRIC__{env}__ADVERTISE), fabric.pod_ip (KXED__FABRIC__POD_IP), or fabric.advertise_cidr (KXED__FABRIC__ADVERTISE_CIDR) to the unicast address peers dial")
+        format!(
+            "set fabric.{key}.advertise (KXED__FABRIC__{env}__ADVERTISE), fabric.pod_ip (KXED__FABRIC__POD_IP), or fabric.advertise_cidr (KXED__FABRIC__ADVERTISE_CIDR) to the unicast address peers dial"
+        )
     }
 }
 

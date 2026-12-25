@@ -1,7 +1,7 @@
 //! `assets.publish_dir` 的导出：把当前生效的资产写成 `<hash>/<public path>`，让 nginx 或 CDN 直接服务，请求不经过应用进程。
 
-use super::dir::{ensure_directory, io_error, relative_target, AssetDirError};
-use super::{content_hash, AssetSource, Script, Style};
+use super::dir::{AssetDirError, ensure_directory, io_error, relative_target};
+use super::{AssetSource, Script, Style, content_hash};
 use std::collections::HashSet;
 use std::path::Path;
 

@@ -2,10 +2,10 @@
 
 use crate::sdui::panel::declare_skeleton;
 use crate::sdui::panel::navigation::badge::NavigationBadge;
-use crate::sdui::panel::navigation::render::{marking, Marking};
+use crate::sdui::panel::navigation::render::{Marking, marking};
 use crate::sdui::panel::navigation::resolved::ResolvedItem;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, view};
 
 pub(super) fn render_panel_rows(
     items: &[ResolvedItem],

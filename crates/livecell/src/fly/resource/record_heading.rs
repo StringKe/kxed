@@ -1,8 +1,8 @@
 //! 详情页页头里随记录变化的两处：标题旁的状态徽标、标题下的副标题。
 
 use super::ResourcePage;
-use crate::sdui::schema::{Schema, SchemaNode};
 use crate::sdui::Badge;
+use crate::sdui::schema::{Schema, SchemaNode};
 
 /// [`ResourceContract::record_heading`](super::ResourceContract::record_heading) 的返回值；两处都留空时页头只有记录名。
 #[derive(Default)]

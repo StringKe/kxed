@@ -4,7 +4,7 @@ use super::super::Frame;
 use super::settings::setting_icon;
 use crate::sdui::schema::Color;
 use crate::sdui::table::column::{Column, ColumnFixed};
-use crate::sdui::{icons, RenderSink, SchemaComponent};
+use crate::sdui::{RenderSink, SchemaComponent, icons};
 use serde_json::json;
 
 /// 渲染单列的「固定左侧 / 固定右侧 / 取消固定」按钮组。

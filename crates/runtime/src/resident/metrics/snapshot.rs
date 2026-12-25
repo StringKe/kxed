@@ -1,8 +1,8 @@
 //! Resident 运行期的类型化指标快照。
 
 use super::{
-    render, ActivateOutcome, ActivateRejectReason, CallOutcome, HandleOutcome, HandleSource,
-    MailboxRejectReason, NotifyDropReason, ReleaseOutcome, ResidentMetrics,
+    ActivateOutcome, ActivateRejectReason, CallOutcome, HandleOutcome, HandleSource,
+    MailboxRejectReason, NotifyDropReason, ReleaseOutcome, ResidentMetrics, render,
 };
 use crate::resident::DeactivateReason;
 use std::sync::atomic::Ordering;

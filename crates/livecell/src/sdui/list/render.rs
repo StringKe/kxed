@@ -1,13 +1,13 @@
 //! 列表的 DOM：外壳、选择工具条、列表项与卡片。项的顺序与 key 都来自已取回的记录，`data-livecell-key` 让 morph 按记录身份复用 DOM。
 
 use super::status::{self, ListView};
-use super::{list_style, List};
+use super::{List, list_style};
 use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, SchemaComponent, SchemaComponentExt, Variant,
 };
 use crate::sdui::table::{LoadStatus, Record};
-use crate::sdui::{push_assets, push_style, view, Color, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Color, Lazy, RenderSink, RenderSsr, push_assets, push_style, view};
 use serde_json::json;
 
 pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

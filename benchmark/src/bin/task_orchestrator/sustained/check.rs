@@ -1,5 +1,5 @@
 use super::run::WindowSample;
-use super::{partitions, Completed, Sustained};
+use super::{Completed, Sustained, partitions};
 use crate::report::mode_delta;
 use crate::resources::Sample;
 use std::collections::{BTreeMap, BTreeSet};

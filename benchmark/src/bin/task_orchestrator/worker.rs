@@ -1,6 +1,6 @@
 use super::datasource::events::{self, Event};
 use super::datasource::handler::{self, Settled};
-use super::datasource::{ledger, CONNECT_TIMEOUT_ENV, LEASE_MS, LEDGER_ENV};
+use super::datasource::{CONNECT_TIMEOUT_ENV, LEASE_MS, LEDGER_ENV, ledger};
 use super::sustained::run::WindowSample;
 use super::sustained::{self, Sustained, Window};
 use super::{resources, workload};

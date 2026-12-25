@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    ClientKind, ClientMessage, LiveComponent, MountCtx, MountReason, RenderCtx, DETACHED_PAGE,
+    ClientKind, ClientMessage, DETACHED_PAGE, LiveComponent, MountCtx, MountReason, RenderCtx,
 };
 use std::sync::Mutex;
 
@@ -169,12 +169,14 @@ async fn the_first_interaction_mounts_a_real_page_without_recovery() {
         &response.effects[..],
         [Effect::Morph { target, .. }] if target == DETACHED_PAGE
     ));
-    assert!(runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&response.page));
+    assert!(
+        runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&response.page)
+    );
     assert_eq!(*reasons.lock().unwrap(), vec![MountReason::Initial]);
 }
 

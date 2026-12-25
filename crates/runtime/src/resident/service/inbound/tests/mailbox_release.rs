@@ -1,6 +1,6 @@
 //! 邮箱字节许可证在每条失败路径上都要归还，否则预算会随失败调用单调泄漏，直到进程对所有投递回 `Busy`。
 
-use super::mailbox_bytes::{owner, settle, Probe};
+use super::mailbox_bytes::{Probe, owner, settle};
 use super::*;
 use crate::resident::actor::mailbox_charge;
 use kxed_core::AppCtxAccess as _;

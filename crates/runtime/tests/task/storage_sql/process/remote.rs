@@ -1,13 +1,13 @@
 use super::super::routing::ReceiverOnly;
 use super::worker::{HostState, ProcessTask, Worker};
-use super::{settings, settled, until, DatabaseFixture};
+use super::{DatabaseFixture, settings, settled, until};
 use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::PluginHarness;
 use kxed_runtime::task::storage::SqlTaskStore;
 use kxed_runtime::task::{
-    RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskOutcome, TaskPlugin, TaskRoute,
-    TaskRouteAdapter, TaskService, MAX_REMOTE_ENCODED_BYTES,
+    MAX_REMOTE_ENCODED_BYTES, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskOutcome,
+    TaskPlugin, TaskRoute, TaskRouteAdapter, TaskService,
 };
 use std::net::SocketAddr;
 use std::path::Path;

@@ -9,14 +9,14 @@ mod unique;
 use crate::support::shape::{fingerprint, type_text};
 use crate::support::task_path;
 use crate::support::wire::{declaration_source, default_name};
-use args::{parse_arguments, Arguments};
+use args::{Arguments, parse_arguments};
 use error::{call_failure_probe, classified_error, serializable_error};
 use limits::validate_arguments;
 use proc_macro::TokenStream;
 use quote::{quote, quote_spanned};
-use signature::{inspect, Mode, TaskImpl};
+use signature::{Mode, TaskImpl, inspect};
 use syn::spanned::Spanned;
-use syn::{parse_macro_input, Item};
+use syn::{Item, parse_macro_input};
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let task = match task_path() {

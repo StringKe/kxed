@@ -1,4 +1,4 @@
-use super::{config_error, ConfigError, ConfigSection, ServerConfig};
+use super::{ConfigError, ConfigSection, ServerConfig, config_error};
 use std::sync::Arc;
 
 const MIN_BYTES_FLOOR: u64 = 32;
@@ -76,7 +76,7 @@ impl CompressionSection {
                 _ => {
                     return Err(error(format!(
                         "http.compression.encodings[{index}] must be one of gzip, br, zstd"
-                    )))
+                    )));
                 }
             };
             if std::mem::replace(slot, true) {

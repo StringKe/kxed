@@ -1,4 +1,4 @@
-use super::parse::{parse, DeriveKind};
+use super::parse::{DeriveKind, parse};
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::DeriveInput;

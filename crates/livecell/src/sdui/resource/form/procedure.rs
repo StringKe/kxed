@@ -2,7 +2,7 @@
 
 use super::FormState;
 use crate::sdui::fields::remote_options;
-use crate::sdui::schema::derived::{covers, FieldSet};
+use crate::sdui::schema::derived::{FieldSet, covers};
 use crate::sdui::schema::{ClosureCtx, Dehydrator, IntoSchema, OptionsTrigger, Schema};
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, FieldErrors, LiveError, LiveResult,

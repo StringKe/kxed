@@ -4,7 +4,7 @@ use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{FilterOption, SelectFilter, Table, TernaryFilter, TextColumn};
 use crate::sdui::{PreEscaped, SchemaComponentExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -162,8 +162,11 @@ async fn an_empty_table_can_carry_a_heading_description_and_action() {
 
     assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">"));
     assert!(html.contains("<p class=\"kxed-label\">Nothing yet</p>"));
-    assert!(html
-        .contains("<p class=\"kxed-table-description\">Add the first record to get started</p>"));
+    assert!(
+        html.contains(
+            "<p class=\"kxed-table-description\">Add the first record to get started</p>"
+        )
+    );
     assert!(html.contains("aria-hidden=\"true\""));
 }
 

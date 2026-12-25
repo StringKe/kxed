@@ -1,4 +1,4 @@
-use super::{transaction_for, CancellableTransaction, TransactionTimeoutOptions};
+use super::{CancellableTransaction, TransactionTimeoutOptions, transaction_for};
 use crate::seaorm::DatabaseConfig;
 use kxed_core::ConfigLoader;
 use sea_orm::{Database, DatabaseConnection};
@@ -345,9 +345,11 @@ async fn tidb_pool_via_config_combines_session_reads_from_first_registration() {
         "expected 1 merged SELECT, got {selects:?}"
     );
     assert!(selects[0].contains("CONNECTION_ID()") && selects[0].contains("fair_locking"));
-    assert!(reg_queries
-        .iter()
-        .any(|q| q.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF")));
+    assert!(
+        reg_queries
+            .iter()
+            .any(|q| q.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF"))
+    );
     assert_eq!(server.state.fair_locking.load(Ordering::Acquire), 0);
 
     tx.commit().await.unwrap();

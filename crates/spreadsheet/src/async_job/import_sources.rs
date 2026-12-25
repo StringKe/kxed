@@ -2,7 +2,7 @@ use super::channel_reader::ChannelBufReader;
 use super::storage_error;
 use crate::csv::{CsvOptions, CsvReader};
 #[cfg(feature = "xlsx")]
-use crate::xlsx::{stream_first_sheet_from_tempfile, XlsxOptions};
+use crate::xlsx::{XlsxOptions, stream_first_sheet_from_tempfile};
 use crate::{CellValue, ImportOptions, RawRow, SpreadsheetError, TabularFormat};
 use bytes::Bytes;
 use kxed_plugins::object_store::ObjectReader;

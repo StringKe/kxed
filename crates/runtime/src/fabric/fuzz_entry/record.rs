@@ -1,6 +1,6 @@
-use crate::fabric::codec::{decode_rest, MAX_FRAME_REST};
+use crate::fabric::codec::{MAX_FRAME_REST, decode_rest};
 use crate::fabric::session::{
-    record_key_pair, seal_records, RecordKey, RecordReader, MAX_RECORD_PLAIN,
+    MAX_RECORD_PLAIN, RecordKey, RecordReader, record_key_pair, seal_records,
 };
 use bytes::Bytes;
 use std::future::Future;

@@ -6,9 +6,9 @@ use kxed::net::Uid;
 use kxed::plugins::notify::{AppCtxNotify, Channels, Notification, NotifyStore, Recipient};
 use kxed::plugins::openapi::utoipa;
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
-use kxed::plugins::seaorm::{async_trait, MigrationLock};
+use kxed::plugins::seaorm::{MigrationLock, async_trait};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub(super) struct Migrator;
 

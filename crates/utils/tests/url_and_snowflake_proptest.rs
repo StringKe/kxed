@@ -102,8 +102,8 @@ fn url_builder_ipv6_loopback_variants_are_same_origin() {
 
 mod snowflake_proptest {
     use kxed_utils::id::{
-        IdError, SnowflakeConfig, SnowflakeGenerator, SnowflakeId, DEFAULT_EPOCH_MS, MAX_SEQUENCE,
-        MAX_TIMESTAMP_OFFSET_MS,
+        DEFAULT_EPOCH_MS, IdError, MAX_SEQUENCE, MAX_TIMESTAMP_OFFSET_MS, SnowflakeConfig,
+        SnowflakeGenerator, SnowflakeId,
     };
     use proptest::prelude::*;
     use std::collections::{HashSet, VecDeque};

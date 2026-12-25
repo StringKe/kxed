@@ -1,10 +1,10 @@
 use super::FlyAccounts;
 use crate::auth::{AuthError, AuthKind, AuthSessionValidator, StoredAuthSession, UnavailableCause};
-use crate::livecell::fly::{account_error_of, FlySsoConfig};
+use crate::livecell::fly::{FlySsoConfig, account_error_of};
 use crate::session::Session;
 use kxed_core::AppErr;
-use kxed_livecell::fly::account::AccountError;
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::AccountError;
 use std::sync::Arc;
 
 impl FlyAccounts {

@@ -1,5 +1,5 @@
-use super::client_validate::secret_prefix;
 use super::OAuthProviderService;
+use super::client_validate::secret_prefix;
 use crate::auth::provider::crypto::{generate_token, hash_secret, now_unix_secs};
 use crate::auth::provider::{
     OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredClient, StoredClientSecret,

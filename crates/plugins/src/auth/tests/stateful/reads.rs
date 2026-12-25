@@ -3,8 +3,8 @@ use crate::auth::{
     RevokeScope, StatefulAuthConfig, StoredAuthSession,
 };
 use kxed_core::ExposeSecret;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 统计 load 次数；`fresh` 时把返回记录的 last_seen_at 推到未来，模拟本秒已续期。
 struct CountingStore {
@@ -88,9 +88,10 @@ async fn validator_keeps_the_post_validation_reread() {
         .await
         .unwrap();
     store.loads.store(0, Ordering::SeqCst);
-    assert!(auth
-        .authenticate_token(token.token.expose_secret())
-        .await
-        .is_ok());
+    assert!(
+        auth.authenticate_token(token.token.expose_secret())
+            .await
+            .is_ok()
+    );
     assert_eq!(store.loads.load(Ordering::SeqCst), 2);
 }

@@ -9,7 +9,7 @@ mod static_files;
 mod tasks;
 
 pub(crate) use dispatch::DispatchConfig;
-pub(crate) use limits::{TransportLimits, HTTP_BODY_BUDGET_UNIT, MAX_HTTP_TIMEOUT_LIMIT};
+pub(crate) use limits::{HTTP_BODY_BUDGET_UNIT, MAX_HTTP_TIMEOUT_LIMIT, TransportLimits};
 pub use limits::{
     MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
     MAX_UDP_IDLE_TIMEOUT_LIMIT,
@@ -18,20 +18,20 @@ pub(crate) use residents::ResidentsConfig;
 #[cfg(feature = "compression")]
 pub(crate) use server::CompressionLevel;
 pub(crate) use server::{
-    is_grpc, process_capabilities, validate_listener_name, validate_udp_idle_timeout,
     CompressionSettings, H2Settings, HttpListenerConfig, HttpServeConfig, ListenerBinds,
-    ServerBindings, ServerConfig, TlsKeyExchangePolicy, TlsSettings,
+    ServerBindings, ServerConfig, TlsKeyExchangePolicy, TlsSettings, is_grpc, process_capabilities,
+    validate_listener_name, validate_udp_idle_timeout,
 };
 #[cfg(feature = "static-files")]
 pub(crate) use static_files::IMMUTABLE_MATCH;
 pub(crate) use static_files::{StaticFilesConfig, StaticMount, StaticSpa};
-pub(crate) use tasks::{
-    validate_task_concurrency, validate_task_settings, TaskStorageBackend, TasksConfig,
-};
 pub use tasks::{
     MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,
     MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
     MAX_TASK_SCHEDULED_HORIZON_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
+};
+pub(crate) use tasks::{
+    TaskStorageBackend, TasksConfig, validate_task_concurrency, validate_task_settings,
 };
 
 pub(crate) async fn wait_for_watch(shutdown: &mut watch::Receiver<bool>) {
@@ -50,7 +50,7 @@ impl ShutdownSignals {
     pub(crate) fn register() -> std::io::Result<Self> {
         #[cfg(unix)]
         {
-            use tokio::signal::unix::{signal, SignalKind};
+            use tokio::signal::unix::{SignalKind, signal};
             Ok(Self {
                 terminate: signal(SignalKind::terminate())?,
                 interrupt: signal(SignalKind::interrupt())?,

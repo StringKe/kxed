@@ -2,9 +2,9 @@
 //! 外壳声明离开前确认，浏览器 runtime 据此在离开未保存的表单前提示一次；提示文案来自 page root，只有提交超限的说明换成提到明细行的后台版本。
 
 use crate::fly::parts::form::confirm::{
-    FormConfirm, FormConfirmView, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM,
+    ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FormConfirm, FormConfirmView,
 };
-use crate::fly::parts::form::shell::{render_form_shell, FormShell};
+use crate::fly::parts::form::shell::{FormShell, render_form_shell};
 use crate::fly::resource::{ResourceContract, ResourceError};
 use crate::sdui::{
     Button, ComponentEvent, EventCtx, FormState, Link, MountReason, PageLanguage, RenderCtx,
@@ -116,7 +116,7 @@ pub(super) fn render_with_validation<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{render, FormView};
+    use super::{FormView, render};
     use crate::hooks::{
         FormHook, HookAmbient, HookPayload, HookResourcePageKind, HookScope,
         RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,

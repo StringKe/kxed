@@ -1,9 +1,9 @@
 use super::retry::{finish_attempt_timeout, finish_business, finish_retryable, snooze};
 use super::slow;
 use super::{WorkerDone, WorkerResult};
+use crate::task::TaskStatus;
 use crate::task::entry::{Entry, StoredOutcome};
 use crate::task::runtime::{Execution, RuntimeShared};
-use crate::task::TaskStatus;
 use kxed_core::FailureClass;
 use std::sync::Arc;
 

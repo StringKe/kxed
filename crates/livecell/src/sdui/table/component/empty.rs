@@ -1,9 +1,9 @@
 //! 空态与分页构造项。空态可以只有一句话，也可以是图标、标题、说明加一组动作。
 
 use super::Table;
+use crate::sdui::PreEscaped;
 use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
 use crate::sdui::table::query::PaginationMode;
-use crate::sdui::PreEscaped;
 use std::sync::LazyLock;
 
 pub(crate) struct TableEmpty {

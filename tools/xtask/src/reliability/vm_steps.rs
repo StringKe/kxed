@@ -4,7 +4,7 @@
 use super::task::task_evidence;
 use crate::support::evidence::Evidence;
 use crate::vm;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::process::Command;
 
 const SUSPEND_PASS: &str = "VM_SUSPEND PASS";

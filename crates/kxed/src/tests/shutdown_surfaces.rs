@@ -3,9 +3,9 @@
 use crate::net::{Tcp, TcpService, Udp, UdpService, Ws, WsFrame};
 use crate::prelude::*;
 use futures_util::{SinkExt, StreamExt};
-use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use kxed_core::testing::{EVENT_LIMIT, geometric_midpoint};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::Message;

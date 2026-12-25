@@ -1,7 +1,7 @@
 use kxed_core::auth::{AccessResource, ActionSet, AttrValue, AuthzError, AuthzRequest, EntityUid};
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
@@ -53,7 +53,7 @@ pub trait ProcedureBind: Sized + Send + 'static {
     type Resource: Send + Sync + 'static;
 
     fn bind(ctx: &AppCtx, key: Self::Key)
-        -> impl Future<Output = Result<Self, AppErr>> + Send + '_;
+    -> impl Future<Output = Result<Self, AppErr>> + Send + '_;
 
     fn resource(&self) -> &Self::Resource;
 

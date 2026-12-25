@@ -1,7 +1,7 @@
 //! 缺省 name 取类型名，同时是跨进程声明名与 WebSocket 信封的 `kind`，在整个二进制内必须唯一。
 //! 本 binary 刻意放入两个同名 Event，所以不启动 EventPlugin；能启动的用例在 integration binary。
 
-use kxed_runtime::event::{event, EncodedEvent, Event, EventPlugin};
+use kxed_runtime::event::{EncodedEvent, Event, EventPlugin, event};
 
 mod billing {
     #[kxed_runtime::event::event]

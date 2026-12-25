@@ -1,7 +1,7 @@
+use super::TaskService;
 use super::control::cancel_local;
 use super::control::stored::{cancel_snapshot, control_error, inspect_snapshot, lookup_outcome};
 use super::dead::describe;
-use super::TaskService;
 use crate::task::entry::ResultSnapshot;
 use crate::task::{
     CancelOutcome, DeadLetterFailure, IntoTaskId, TaskControlError, TaskId, TaskLookupError,

@@ -2,7 +2,7 @@ use kxed::plugins::livecell::sdui::{
     ComponentEvent, EventCtx, LiveBinding, LiveComponent, LiveError, LiveResult, RenderCtx,
     RenderSsr, Schema, SchemaRender, Select, SelectOption, TextInput,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 use std::collections::BTreeMap;
 use std::time::Duration;

@@ -1,8 +1,8 @@
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::history::{
-    build_history_page, NormalizedHistoryQuery, OutboxHistoryPage,
+    NormalizedHistoryQuery, OutboxHistoryPage, build_history_page,
 };
-use crate::domain_events::store::sql_query::{decode_outbox_row, OUTBOX_SELECT_COLS};
+use crate::domain_events::store::sql_query::{OUTBOX_SELECT_COLS, decode_outbox_row};
 use crate::seaorm::sql::statement;
 use sea_orm::{ConnectionTrait, DatabaseConnection, Value};
 

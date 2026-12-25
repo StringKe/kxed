@@ -1,17 +1,17 @@
 //! 统一业务操作契约组合器：权限校验、可选 R2 干跑影响摘要二次确认、幂等键传递、字段错误回填、Actor 审计回调与 Toast 反馈。
 
-use super::operation_types::{format_preview_message, resolve_confirmed_request};
 pub use super::operation_types::{
     OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview, OperationRequest,
 };
+use super::operation_types::{format_preview_message, resolve_confirmed_request};
 use crate::fly::audit::RecordAudit;
 use crate::fly::resource::feedback::{add_field_errors, notify_error};
 use crate::fly::resource::{
     ActionScope, ActionTarget, ResourceAction, ResourceError, ResourceErrorKind,
 };
 use crate::sdui::{
-    modal_field, modal_scope, Action, ComponentFuture, Dehydrator, EventCtx, FieldErrors, Text,
-    Validator,
+    Action, ComponentFuture, Dehydrator, EventCtx, FieldErrors, Text, Validator, modal_field,
+    modal_scope,
 };
 use serde_json::Value;
 use std::future::Future;

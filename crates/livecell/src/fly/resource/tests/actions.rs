@@ -1,7 +1,7 @@
 use super::pages::runtime_for;
 use super::support::Notes;
 use crate::fly::{ActionScope, ResourceAction, ResourceError};
-use crate::sdui::{modal_field, Effect, Viewer};
+use crate::sdui::{Effect, Viewer, modal_field};
 use serde_json::json;
 
 fn rename_field(id: &str) -> String {
@@ -97,10 +97,12 @@ async fn failed_modal_permission_check_keeps_the_draft_and_can_retry() {
         .call("$resource.action.rename", [json!("1")])
         .await
         .unwrap();
-    assert!(rejected
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Validation { .. })));
+    assert!(
+        rejected
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Validation { .. }))
+    );
     page.assert_has_errors().assert_see("Retry once");
     assert_eq!(notes.titles(), ["First note", "Second note"]);
     page.call("$resource.action.rename", [json!("1")])

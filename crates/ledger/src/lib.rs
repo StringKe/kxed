@@ -24,12 +24,12 @@ pub use crate::runtime::{
     LedgerService, LedgerSnapshotSavedEvent, LocalLedgerPlacement, NoopLedgerEventSink,
 };
 #[cfg(feature = "storage-sql")]
-pub use crate::store::sql::{
-    ledger_migrations, ledger_migrations_with_tables, LedgerTables, LedgerTablesError,
-};
-#[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use crate::store::SqlLedgerStore;
+#[cfg(feature = "storage-sql")]
+pub use crate::store::sql::{
+    LedgerTables, LedgerTablesError, ledger_migrations, ledger_migrations_with_tables,
+};
 pub use crate::store::{
     ColdTransferLookup, CommitReceipt, GroupSnapshot, GroupState, LedgerCommitEvent, LedgerStore,
     LocalWalStore, MemoryLedgerStore, StoreError, StoreFuture,

@@ -1,6 +1,6 @@
 use super::{
-    access, routes, AppLink, AppSwitcherMode, Entry, IntoLabel, Panel, PanelNotificationSource,
-    PanelTheme, TopbarCtx, Visibility,
+    AppLink, AppSwitcherMode, Entry, IntoLabel, Panel, PanelNotificationSource, PanelTheme,
+    TopbarCtx, Visibility, access, routes,
 };
 use crate::hooks::{RenderHookCtx, RenderHookRegistration, RenderHookRegistry, RenderHookSlot};
 use crate::sdui::{

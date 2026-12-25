@@ -1,9 +1,9 @@
 //! ClickHouse 的请求设置、URL 参数个数与过载分类，用本地 stub 回包与记录请求，不需要真实服务器。
 
+use axum::Router;
 use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_plugins::analytics::{AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, RawQuery};
 use kxed_plugins::search::{
     FieldType, Filter, IndexOperation, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError,
@@ -305,12 +305,14 @@ async fn queries_carry_a_server_side_time_limit_and_cancel_on_disconnect() {
     let (engine, log) = engine().await;
     let schema = IndexSchema::new("docs", "unused", "id").searchable(["title"]);
     let request = SearchRequest::new(Scope::global()).text("a");
-    assert!(engine
-        .search(&schema, &request)
-        .await
-        .unwrap()
-        .keys
-        .is_empty());
+    assert!(
+        engine
+            .search(&schema, &request)
+            .await
+            .unwrap()
+            .keys
+            .is_empty()
+    );
     engine.raw(&RawQuery::new("SELECT 1")).await.unwrap();
 
     let queries = log.lock().unwrap().clone();

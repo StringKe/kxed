@@ -4,10 +4,10 @@ use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::{IdentityConfig, RuntimePolicyOverrides};
 use crate::identity::service::IdentityHandle;
 #[cfg(feature = "seaorm")]
-use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore};
-#[cfg(feature = "seaorm")]
 use crate::identity::store::IdentityTables;
 use crate::identity::store::SharedIdentityStore;
+#[cfg(feature = "seaorm")]
+use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore};
 #[cfg(feature = "settings")]
 use kxed_core::command::CommandProcess;
 use kxed_core::crypto::{AppConfig, AppKey, AppKeyRing};

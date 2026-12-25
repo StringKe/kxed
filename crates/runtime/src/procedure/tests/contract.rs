@@ -1,8 +1,8 @@
 use super::{anonymous, as_user, state};
 use crate::procedure::{
-    error_code, error_codes, execute, find, mutation, query, validate_error_codes,
-    verify_recent_auth, AppCtxProcedures, CallMeta, CallRequest, Caller, Capabilities, Origin,
-    ProcedureLayers, RecentAuthVerifier, Session, AUTH_PASSWORD_CONFIRMATION_REQUIRED,
+    AUTH_PASSWORD_CONFIRMATION_REQUIRED, AppCtxProcedures, CallMeta, CallRequest, Caller,
+    Capabilities, Origin, ProcedureLayers, RecentAuthVerifier, Session, error_code, error_codes,
+    execute, find, mutation, query, validate_error_codes, verify_recent_auth,
 };
 use kxed_core::{AppCtx, AppErr, Identity, StatusCode};
 use std::sync::Arc;
@@ -85,9 +85,11 @@ async fn recent_auth_without_a_verifier_is_a_wiring_error() {
         .await
         .unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert!(verify_recent_auth(false)
-        .unwrap_err()
-        .contains("close_account"));
+    assert!(
+        verify_recent_auth(false)
+            .unwrap_err()
+            .contains("close_account")
+    );
     assert_eq!(verify_recent_auth(true), Ok(()));
 }
 
@@ -105,9 +107,11 @@ fn the_public_view_carries_idempotency_recent_auth_and_declared_errors() {
     assert_eq!(close["idempotent"], false);
     assert_eq!(view("set_nickname")["idempotent"], true);
     assert_eq!(view("nickname")["idempotent"], true);
-    assert!(error_codes()
-        .iter()
-        .any(|code| code.code == "seat_taken" && code.status == 409));
+    assert!(
+        error_codes()
+            .iter()
+            .any(|code| code.code == "seat_taken" && code.status == 409)
+    );
     assert_eq!(validate_error_codes(), Ok(()));
 }
 

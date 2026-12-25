@@ -8,7 +8,7 @@ use super::tx_cancel_stmt::begin_rc_registered;
 use super::{config, scalar, server_with, session, unique_table};
 use crate::seaorm::tests::metrics_support::Counters;
 use crate::seaorm::{
-    transaction_for, CancellableTransaction, RollbackConfirmation, TransactionTimeoutOptions,
+    CancellableTransaction, RollbackConfirmation, TransactionTimeoutOptions, transaction_for,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::sqlx::{Connection, MySqlConnection};

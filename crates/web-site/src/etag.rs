@@ -37,7 +37,7 @@ impl<T: Serialize> IntoResponse for Etagged<T> {
                     "Etagged body could not be serialized: {error}"
                 ))
                 .with_code("encode_failed")
-                .into_response()
+                .into_response();
             }
         };
         let tag = weak_tag(&body);

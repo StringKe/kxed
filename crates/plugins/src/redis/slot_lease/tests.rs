@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
+use kxed_core::testing::EVENT_LIMIT;
 use tokio::sync::watch;
 
-use crate::redis::{is_same_slot, key_slot, RedisConfig};
+use crate::redis::{RedisConfig, is_same_slot, key_slot};
 
 use super::*;
 

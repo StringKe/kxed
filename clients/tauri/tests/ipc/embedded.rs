@@ -1,12 +1,12 @@
 //! `start_embedded` 带起周期复查循环：嵌入进程启动后，快照跨过一个 `idle_timeout` 本机调用仍放行。
 
-use crate::support::{guard, keychain, remote_probed, until, whoami, Probe};
+use crate::support::{Probe, guard, keychain, remote_probed, until, whoami};
 use kxed::App;
-use kxed_tauri::{start_embedded, DesktopOptions, SnapshotPlugin};
+use kxed_tauri::{DesktopOptions, SnapshotPlugin, start_embedded};
 use serde_json::json;
 use std::time::{Duration, Instant};
-use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 use tauri::Manager;
+use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 
 /// 循环每 `IDLE / 2` 复查一次，三次复查跨过 1.5 个 `IDLE`。
 const IDLE: Duration = Duration::from_secs(1);

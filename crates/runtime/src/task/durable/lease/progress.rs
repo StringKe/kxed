@@ -1,8 +1,8 @@
-use super::{lock_ignoring_poison, ExecutionLease};
+use super::{ExecutionLease, lock_ignoring_poison};
+use crate::task::TaskStatus;
 use crate::task::durable::clock::due_now;
 use crate::task::durable::envelope::MAX_HANDOFFS;
 use crate::task::storage::TaskStoreError;
-use crate::task::TaskStatus;
 use bytes::Bytes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

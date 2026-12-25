@@ -11,15 +11,21 @@ fn missing_manuals_and_unlisted_chapters_are_reported_separately() {
     ]);
     let failures = doc_index::run(root.path(), &files).unwrap();
     assert_eq!(failures.len(), 3, "{failures:?}");
-    assert!(failures
-        .iter()
-        .any(|line| line.contains("docs/reference/AUDIT.md")));
-    assert!(failures
-        .iter()
-        .any(|line| line.contains("docs/reference/README.md is not linked")));
-    assert!(failures
-        .iter()
-        .any(|line| line == "docs/how-to/README.md is missing"));
+    assert!(
+        failures
+            .iter()
+            .any(|line| line.contains("docs/reference/AUDIT.md"))
+    );
+    assert!(
+        failures
+            .iter()
+            .any(|line| line.contains("docs/reference/README.md is not linked"))
+    );
+    assert!(
+        failures
+            .iter()
+            .any(|line| line == "docs/how-to/README.md is missing")
+    );
 }
 
 #[test]
@@ -47,6 +53,8 @@ fn every_document_directly_under_docs_is_linked_from_the_index() {
     let index = "| 目的 | 文档 |\n| --- | --- |\n| 合同 | [产品规格](SPEC.md#11-能力边界) |\n| 验收 | [验收](./BENCH.md) |\n| 教程 | [教程](guide/OPERATIONS.md) |\n";
     assert_eq!(
         doc_index::check(&documents, index),
-        ["docs/README.md: docs/OPERATIONS.md is not linked from the index; add a row for it to the table that matches its purpose"]
+        [
+            "docs/README.md: docs/OPERATIONS.md is not linked from the index; add a row for it to the table that matches its purpose"
+        ]
     );
 }

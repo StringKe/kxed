@@ -1,6 +1,6 @@
 //! 回收站：删除的订单只在本租户的回收站里，能改删这行的人才能恢复；汇总与列表不计回收站里的行。
 
-use super::{order, runtime, Shop};
+use super::{Shop, order, runtime};
 use crate::orders::Summary;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 use kxed::plugins::livecell::sdui::Viewer;

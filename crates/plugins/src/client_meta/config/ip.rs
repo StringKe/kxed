@@ -1,5 +1,5 @@
 use super::{
-    default_update_interval, DEFAULT_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL,
+    DEFAULT_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL, MIN_UPDATE_INTERVAL, default_update_interval,
 };
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;

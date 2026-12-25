@@ -5,7 +5,7 @@ mod error;
 mod queues;
 mod validate;
 pub use error::{TaskSettingRule, TaskSettingsError};
-pub use queues::{QueueSettings, DEFAULT_TASK_QUEUE, MAX_TASK_QUEUES, MAX_TASK_QUEUE_NAME_BYTES};
+pub use queues::{DEFAULT_TASK_QUEUE, MAX_TASK_QUEUE_NAME_BYTES, MAX_TASK_QUEUES, QueueSettings};
 
 /// 后台任务队列、容量配额、Cron 调度、Map 子图与持久化存储的运行期参数集合。
 #[derive(Clone, Debug, PartialEq, Eq)]

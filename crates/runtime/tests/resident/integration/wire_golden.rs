@@ -5,8 +5,8 @@ use kxed_core::{
     AppErr, FieldViolation, GuardName, Identity, Reject, StatusCode, TaskIdentity, Uid,
 };
 use kxed_runtime::resident::{
-    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentId,
-    ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, WIRE_MAX_PAYLOAD,
+    ResidentCallFrame, ResidentCallReply, ResidentId, ResidentReleaseFrame, ResidentReleaseOutcome,
+    ResidentReleaseReply, WIRE_MAX_PAYLOAD, decode_bounded, encode_bounded,
 };
 use serde::Serialize;
 use std::time::Duration;
@@ -251,6 +251,9 @@ fn framework_wire_bytes_are_pinned_to_hello_version() {
         "every sample needs a pinned encoding"
     );
     for ((name, bytes), (_, pinned)) in actual.iter().zip(&expected) {
-        assert_eq!(bytes, pinned, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump kxed_runtime::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md");
+        assert_eq!(
+            bytes, pinned,
+            "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump kxed_runtime::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md"
+        );
     }
 }

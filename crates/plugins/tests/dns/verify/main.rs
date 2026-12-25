@@ -216,11 +216,12 @@ async fn loops_long_chains_and_missing_names_are_reported() {
     assert_eq!(missing.verdict, DnsVerdict::NxDomain);
     assert_eq!(missing.hops[0].result, DnsHopResult::NxDomain);
     let addr_target = DnsVerifyTarget::Addresses(vec!["203.0.113.2".parse().unwrap()]);
-    assert!(v
-        .verify("bare.example.com", &addr_target)
-        .await
-        .unwrap()
-        .is_match());
+    assert!(
+        v.verify("bare.example.com", &addr_target)
+            .await
+            .unwrap()
+            .is_match()
+    );
 }
 
 #[tokio::test]
@@ -239,11 +240,12 @@ async fn answers_are_never_cached_between_verifications() {
         .unwrap()
         .cnames
         .insert("www.customer.com".into(), "new.vendor.net".into());
-    assert!(v
-        .verify("www.customer.com", &target)
-        .await
-        .unwrap()
-        .is_match());
+    assert!(
+        v.verify("www.customer.com", &target)
+            .await
+            .unwrap()
+            .is_match()
+    );
 }
 
 #[tokio::test]

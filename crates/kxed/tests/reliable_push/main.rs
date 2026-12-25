@@ -12,8 +12,8 @@ use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::reliable_push::ReliablePushPlugin;
 use kxed::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use support::{config, next_sse, next_sse_with_id, open_sse, say_room, Client};
+use serde_json::{Value, json};
+use support::{Client, config, next_sse, next_sse_with_id, open_sse, say_room};
 use tokio_tungstenite::tungstenite::Message;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]

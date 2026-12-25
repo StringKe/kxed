@@ -1,8 +1,8 @@
 use crate::capped_bytes::CappedBytes;
 use crate::event::{Bytes, Event, EventJsonError, Reject};
 use kxed_utils::codec::BoundedBuffer;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 /// 框架信封用的 postcard 编码；业务载荷走 [`payload_bytes`]。
 pub fn postcard_bytes<T>(value: &T) -> Result<Bytes, Reject>
@@ -40,7 +40,7 @@ pub fn payload_bytes_capped<T>(value: &T, limit: usize) -> Result<Bytes, (Reject
 where
     T: Serialize + ?Sized,
 {
-    use kxed_core::__private::{encode_cbor_into, EncodeFailure};
+    use kxed_core::__private::{EncodeFailure, encode_cbor_into};
     match encode_cbor_into(value, Vec::with_capacity(limit.min(256)), limit) {
         Ok(bytes) => Ok(Bytes::from(bytes)),
         Err(EncodeFailure::TooLarge) => Err((

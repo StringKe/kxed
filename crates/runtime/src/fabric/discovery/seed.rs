@@ -2,8 +2,8 @@
 
 use super::{DiscoveryCtx, PeerDiscovery, PeerSink};
 use async_trait::async_trait;
-use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::net::SocketAddr;

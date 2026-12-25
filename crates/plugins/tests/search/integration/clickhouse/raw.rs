@@ -1,4 +1,4 @@
-use super::{document, isolated, op, prepared, schema, write, DOCS};
+use super::{DOCS, document, isolated, op, prepared, schema, write};
 use kxed_plugins::analytics::{
     AnalyticsEngine, AnalyticsQuery, Dimension, Interval, Metric, RawQuery,
 };

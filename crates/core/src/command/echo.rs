@@ -1,7 +1,7 @@
 //! 终端回显的开关，直接操作进程继承来的 fd。命令经 `systemd-run --pipe` 这类包装执行时进程没有控制终端，`/dev/tty` 打不开，重新打开 `/dev/stdin` 又要求对调用者的终端设备有权限；继承来的 fd 在这两种情况下都可用。
 //! 不用 rpassword：它只对自己按路径打开的终端设 termios，读调用方给的 reader 时不关回显。
 
-use nix::sys::termios::{tcgetattr, tcsetattr, LocalFlags, SetArg, Termios};
+use nix::sys::termios::{LocalFlags, SetArg, Termios, tcgetattr, tcsetattr};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
@@ -38,7 +38,7 @@ impl Drop for EchoOff {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nix::fcntl::{fcntl, FcntlArg, OFlag};
+    use nix::fcntl::{FcntlArg, OFlag, fcntl};
     use nix::pty::openpty;
     use std::fs::File;
     use std::io::{BufRead, BufReader, Read, Write};

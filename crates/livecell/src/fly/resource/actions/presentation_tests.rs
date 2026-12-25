@@ -1,11 +1,11 @@
 use super::super::PageHeader;
 use super::*;
 use crate::sdui::{
-    modal_open_field, modal_scope, Closure, Schema, SchemaComponentExt, TextInput, ToggleAction,
+    Closure, Schema, SchemaComponentExt, TextInput, ToggleAction, modal_open_field, modal_scope,
 };
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn folded_row_action_modal_renders_only_once() {

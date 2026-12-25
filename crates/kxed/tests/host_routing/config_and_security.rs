@@ -3,7 +3,7 @@
 use crate::{raw_http, test_config};
 use kxed::config::ConfigSection;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 #[derive(serde::Deserialize)]
 struct IngestSectionConfig {

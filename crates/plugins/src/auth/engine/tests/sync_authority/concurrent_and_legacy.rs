@@ -3,17 +3,17 @@ use super::{
 };
 use crate::auth::engine::authorizer::CedarAuthorizer;
 use crate::auth::engine::store::{
-    now_utc_us, EntityStore, MemoryEntityStore, StoredEdge, StoredEntity,
+    EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, now_utc_us,
 };
-use crate::auth::engine::store_sql::{SqlEntityStore, AUTH_SYNC_STATE_TABLE};
+use crate::auth::engine::store_sql::{AUTH_SYNC_STATE_TABLE, SqlEntityStore};
 use crate::auth::engine::tests::support::build_record_registry;
 use crate::auth::sync::{AuthSyncHub, AuthSyncSpoke, AuthzDeltaSnapshot};
 use crate::mesh::plugin::test_mesh_loopback_pair;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{Authorizer, EntityUid};
 use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 async fn seed_hub_to_revision(
     store: &SqlEntityStore,
@@ -123,11 +123,13 @@ async fn mesh_same_revision_different_hub_instances_rebuilds_and_persists_author
     assert!(!spoke.sync_once_via_mesh().await.unwrap());
     let old_emp = EntityUid::new("AdminUser", "old-emp").unwrap();
     let new_emp = EntityUid::new("AdminUser", "new-emp").unwrap();
-    assert!(spoke_authz
-        .inspect(&make_view_req(&old_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        spoke_authz
+            .inspect(&make_view_req(&old_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(!is_allowed(&spoke_authz, &make_view_req(&new_emp)).await);
     assert_eq!(
         spoke_store.authoritative_state().await.unwrap(),
@@ -148,11 +150,13 @@ async fn mesh_same_revision_different_hub_instances_rebuilds_and_persists_author
         (Some(auth_b.clone()), 17)
     );
     assert_eq!(spoke_authz.authority_id().as_deref(), Some(auth_b.as_str()));
-    assert!(spoke_authz
-        .inspect(&make_view_req(&new_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        spoke_authz
+            .inspect(&make_view_req(&new_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(!is_allowed(&spoke_authz, &make_view_req(&old_emp)).await);
 
     // 再切到低版本 Hub C（revision = 5），通过失效广播立即触发跨实例重建。
@@ -186,11 +190,13 @@ async fn mesh_same_revision_different_hub_instances_rebuilds_and_persists_author
         }
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     }
-    assert!(spoke_authz
-        .inspect(&make_view_req(&c_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        spoke_authz
+            .inspect(&make_view_req(&c_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(!is_allowed(&spoke_authz, &make_view_req(&new_emp)).await);
     assert_eq!(
         spoke_store.authoritative_state().await.unwrap(),
@@ -357,11 +363,13 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
     let authz = Arc::new(CedarAuthorizer::build(&reg, "", store.clone()).unwrap());
     authz.reload_policies(&legacy_policy.source, 17).unwrap();
     let spoke = AuthSyncSpoke::new(make_manifest("gw-game"), authz.clone());
-    assert!(authz
-        .inspect(&make_view_req(&legacy_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        authz
+            .inspect(&make_view_req(&legacy_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
 
     // 2. 存量镜像首次见到 hub-legacy（同 rev=17，甚至空全量/空增量）：记录标识但不清空旧数据。
     let first_seen_noop = AuthzDeltaSnapshot {
@@ -376,16 +384,20 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
         (Some("hub-legacy".to_owned()), 17)
     );
     assert_eq!(authz.authority_id().as_deref(), Some("hub-legacy"));
-    assert!(authz
-        .inspect(&make_view_req(&legacy_emp))
-        .await
-        .unwrap()
-        .is_allowed());
-    assert!(!store
-        .list_edges_by_child(&legacy_emp, now_utc_us())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        authz
+            .inspect(&make_view_req(&legacy_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
+    assert!(
+        !store
+            .list_edges_by_child(&legacy_emp, now_utc_us())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // 3. 记住 hub-legacy 后，再切换到新实例 hub-fresh（同 rev=17）即触发安全重建。
     let fresh_snap =
@@ -396,11 +408,13 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
         store.authoritative_state().await.unwrap(),
         (Some("hub-fresh".to_owned()), 17)
     );
-    assert!(authz
-        .inspect(&make_view_req(&fresh_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        authz
+            .inspect(&make_view_req(&fresh_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(!is_allowed(&authz, &make_view_req(&legacy_emp)).await);
 
     // 4. MemoryEntityStore 同样验证存量无标识（authority_id = None）升级不清空。
@@ -415,9 +429,11 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
         mem_store.authoritative_state().await.unwrap(),
         (Some("hub-legacy".to_owned()), 17)
     );
-    assert!(mem_authz
-        .inspect(&make_view_req(&legacy_emp))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        mem_authz
+            .inspect(&make_view_req(&legacy_emp))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
 }

@@ -2,7 +2,7 @@ mod worker;
 
 use futures_util::future::try_join_all;
 use kxed::prelude::{Deserialize, Serialize};
-use kxed_bench::launch::{Launcher, HOST_ENV};
+use kxed_bench::launch::{HOST_ENV, Launcher};
 use std::process::Stdio;
 use std::time::Duration;
 

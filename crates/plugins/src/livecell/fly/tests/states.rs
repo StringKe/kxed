@@ -285,8 +285,8 @@ async fn the_sign_out_page_only_confirms_and_the_post_signs_out() {
 /// 登录中的会话不再成立后，下一次账户表单提交是 401 的登录已结束结论，链接到登录页，不报这次没输入过的凭据错误。
 /// 夹具换安全戳（改密、停用与删除账户都让会话校验这样失败）与撤销认证记录两条路径结论相同；真实 service 的停用与删除见 `seaorm` 用例。
 #[tokio::test]
-async fn a_changed_stamp_or_revoked_record_ends_the_sign_in_instead_of_reporting_invalid_credentials(
-) {
+async fn a_changed_stamp_or_revoked_record_ends_the_sign_in_instead_of_reporting_invalid_credentials()
+ {
     let mut fixture = Fixture::boot().await;
     for revoke_records in [false, true] {
         fixture.browser.login().await;

@@ -2,8 +2,8 @@
 //! `#[command(name = "..")]`、内建命令的 `path: &[..]` 与两个路径常量。教程的命令表与清单逐条相同，
 //! SPEC 的破坏性命令清单与 `destructive` 标记逐条相同，漏改任一处都失败。
 
-use super::markdown::{line_of, outline, Outline};
-use super::{command_reserved, command_verbs, patch_retirement, read, sources, Tracked};
+use super::markdown::{Outline, line_of, outline};
+use super::{Tracked, command_reserved, command_verbs, patch_retirement, read, sources};
 use crate::code_shape::naming::exceptions::COMMAND_FIXTURES;
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,7 +91,9 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
 }
 
 fn missing_constant(path: &str, name: &str) -> String {
-    format!("{path}: has no `const {name}` with a string list; the command names rule reads built-in command paths from it")
+    format!(
+        "{path}: has no `const {name}` with a string list; the command names rule reads built-in command paths from it"
+    )
 }
 
 /// 非注释行；字符串里转义的引号换成空格，后面按 `"` 切分时字符串内外才不会错位。
@@ -268,7 +270,9 @@ pub fn table(document: &str, outline: &Outline, shipped: &BTreeMap<String, bool>
 /// SPEC「破坏性命令（..）」括号里的清单与带 `destructive` 标记的命令逐条相同。
 pub fn destructive(source: &str, shipped: &BTreeMap<String, bool>) -> Vec<String> {
     let Some(at) = source.find(DESTRUCTIVE_LIST) else {
-        return vec![format!("{SPEC}: has no `{DESTRUCTIVE_LIST}..）` list of the commands that ask for confirmation")];
+        return vec![format!(
+            "{SPEC}: has no `{DESTRUCTIVE_LIST}..）` list of the commands that ask for confirmation"
+        )];
     };
     let line = line_of(source, at);
     let list = &source[at + DESTRUCTIVE_LIST.len()..];

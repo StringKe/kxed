@@ -1,5 +1,5 @@
-use super::{http, TestApp, TestResponse};
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, ORIGIN};
+use super::{TestApp, TestResponse, http};
+use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderName, HeaderValue, ORIGIN};
 use reqwest::{Method, RequestBuilder};
 use serde::Serialize;
 use std::future::{Future, IntoFuture};

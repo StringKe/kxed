@@ -1,6 +1,6 @@
 use super::{
-    Compound, Done, Failure, Serializer, MAJOR_ARRAY, MAJOR_BYTES, MAJOR_MAP, MAJOR_NEGATIVE,
-    MAJOR_UNSIGNED, NULL, TAG_BIGNEG, TAG_BIGPOS, TAG_NAME,
+    Compound, Done, Failure, MAJOR_ARRAY, MAJOR_BYTES, MAJOR_MAP, MAJOR_NEGATIVE, MAJOR_UNSIGNED,
+    NULL, Serializer, TAG_BIGNEG, TAG_BIGPOS, TAG_NAME,
 };
 use serde::ser::{self, Serialize};
 

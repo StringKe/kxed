@@ -1,5 +1,5 @@
 use super::config::{IdempotencyConfig, IdempotencyConflict};
-use super::store::{attach_operation_id_header, decode_entry, StoredEntry};
+use super::store::{StoredEntry, attach_operation_id_header, decode_entry};
 use axum::body::Body;
 use axum::http::header::{HeaderValue, RETRY_AFTER};
 use axum::http::{Request, StatusCode};

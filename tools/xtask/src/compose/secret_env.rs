@@ -29,16 +29,22 @@ pub(super) fn validate(
             };
             contract(
                 value.is_empty() || interpolated_without_default(value),
-                format!("{label}/{name} must leave {key} empty or interpolate it with ${{...}}, a literal key would be committed"),
+                format!(
+                    "{label}/{name} must leave {key} empty or interpolate it with ${{...}}, a literal key would be committed"
+                ),
             )?;
             contract(
                 !value.is_empty() || rendered.get(key).is_none_or(|value| value.is_empty()),
-                format!("{label}/{name} passes {key} through without a value, yet the rendered model sets it; the key would come from a .env or env_file next to the compose project, not the runtime environment"),
+                format!(
+                    "{label}/{name} passes {key} through without a value, yet the rendered model sets it; the key would come from a .env or env_file next to the compose project, not the runtime environment"
+                ),
             )?;
             if let Some((variable, _)) = interpolation(value) {
                 contract(
                     !tracked_dotenv.contains(variable),
-                    format!("{label}/{name} interpolates {key} from a committed .env that sets {variable}; the key must come from the runtime environment"),
+                    format!(
+                        "{label}/{name} interpolates {key} from a committed .env that sets {variable}; the key must come from the runtime environment"
+                    ),
                 )?;
             }
         }
@@ -49,7 +55,9 @@ pub(super) fn validate(
         for key in keys().filter(|key| rendered.contains_key(key)) {
             contract(
                 written.contains_key(key),
-                format!("{label}/{name} receives {key} from an env_file; the key must come from the runtime environment, not a file next to the compose project"),
+                format!(
+                    "{label}/{name} receives {key} from an env_file; the key must come from the runtime environment, not a file next to the compose project"
+                ),
             )?;
         }
     }

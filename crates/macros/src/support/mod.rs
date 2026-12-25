@@ -9,7 +9,7 @@ pub(crate) mod wire;
 pub(crate) use paths::*;
 
 use syn::parse::Parser;
-use syn::{parse_quote, punctuated::Punctuated, Attribute, ItemStruct, Meta, Token};
+use syn::{Attribute, ItemStruct, Meta, Token, parse_quote, punctuated::Punctuated};
 
 pub(crate) fn parse_integer<T>(
     attribute: &str,

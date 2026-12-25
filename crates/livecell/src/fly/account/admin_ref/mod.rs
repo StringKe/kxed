@@ -1,8 +1,8 @@
 mod erased;
 
 use super::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberListSort, MemberRecord,
-    NewAccount, TenantListSort, TotpRekey, UserListSort, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
+    MemberListSort, MemberRecord, NewAccount, TenantListSort, TotpRekey, UserListSort,
 };
 use erased::ErasedAccountAdmin;
 

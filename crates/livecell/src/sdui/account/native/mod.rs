@@ -8,7 +8,7 @@ pub use page::{AccountNavItem, AccountPage};
 
 use crate::hooks::{AccountHook, HookPayload, RenderHookCtx};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 /// 认证使用原生 POST，密码不会写入 Livecell 可恢复字段快照。
 pub struct AccountForm {

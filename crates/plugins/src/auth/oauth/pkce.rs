@@ -1,6 +1,6 @@
 use super::{OAuthError, OAuthPendingState};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 use std::time::UNIX_EPOCH;
 

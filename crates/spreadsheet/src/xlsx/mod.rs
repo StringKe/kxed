@@ -4,17 +4,17 @@ mod zip_guard;
 #[cfg(test)]
 mod zip_guard_tests;
 
+pub use reader::XlsxReader;
 #[cfg(feature = "object-store")]
 pub(crate) use reader::stream_first_sheet_from_tempfile;
-pub use reader::XlsxReader;
 pub use writer::XlsxWriter;
-pub use zip_guard::{inspect_zip_bytes, ZipInspection};
+pub use zip_guard::{ZipInspection, inspect_zip_bytes};
 
+use crate::SpreadsheetConfig;
 use crate::config::{
     DEFAULT_MAX_COLUMNS, DEFAULT_MAX_COMPRESSION_RATIO, DEFAULT_MAX_DECOMPRESSED_BYTES,
     DEFAULT_MAX_IMPORT_ROWS, DEFAULT_MAX_SYNC_BYTES,
 };
-use crate::SpreadsheetConfig;
 
 /// XLSX / XLS / ODS 读写与安全预检选项。
 #[derive(Clone, Debug, PartialEq, Eq)]

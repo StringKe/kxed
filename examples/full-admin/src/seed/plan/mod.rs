@@ -3,7 +3,7 @@
 mod ledger;
 mod timeline;
 
-use super::catalog::{ProductSeed, CATEGORIES, GIVEN, PRODUCTS, REGIONS, SURNAMES};
+use super::catalog::{CATEGORIES, GIVEN, PRODUCTS, ProductSeed, REGIONS, SURNAMES};
 use crate::shop::cents;
 use crate::shop::clock::{days, hours, shift};
 use crate::shop::entity::{

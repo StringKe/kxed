@@ -1,7 +1,7 @@
 //! 每个 revision 一个 full-backend image：在临时 git worktree 里检出该提交，照它自己的 `examples/full-backend/Dockerfile` 构建。
 //! 编译产物在 BuildKit 的 cache mount 里，两个 revision 共用，不另建 `CARGO_TARGET_DIR`。
 
-use super::verdict::{parse_const, Versions};
+use super::verdict::{Versions, parse_const};
 use crate::gate::deploy_template::mirror_args;
 use crate::support;
 use anyhow::{Context, Result};

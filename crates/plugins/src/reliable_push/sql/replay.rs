@@ -1,4 +1,4 @@
-use super::{bind_statement, storage_error, SqlPush};
+use super::{SqlPush, bind_statement, storage_error};
 use kxed_core::AppErr;
 use kxed_runtime::procedure::{Replay, TopicEvent};
 use sea_orm::ConnectionTrait;

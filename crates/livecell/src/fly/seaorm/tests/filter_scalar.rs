@@ -3,7 +3,7 @@
 use super::*;
 use crate::fly::ResourceErrorKind;
 use crate::sdui::TableQuery;
-use sea_orm::{entity::prelude::*, DatabaseBackend, QueryTrait, Schema};
+use sea_orm::{DatabaseBackend, QueryTrait, Schema, entity::prelude::*};
 use serde::{Deserialize, Serialize};
 
 mod item {

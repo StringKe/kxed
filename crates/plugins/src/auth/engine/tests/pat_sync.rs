@@ -1,4 +1,4 @@
-use crate::auth::sync::{parse_bearer_header, VerifyPatRequest, VerifyPatResponse};
+use crate::auth::sync::{VerifyPatRequest, VerifyPatResponse, parse_bearer_header};
 use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 
@@ -200,10 +200,12 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
     assert_eq!(verified.tenant.as_deref(), Some("t1"));
     assert_eq!(verified.abilities, vec!["tg:overview.read".to_owned()]);
 
-    assert!(spoke
-        .verify_pat_with_ability(&pat_secret, "tg:overview.read")
-        .await
-        .is_ok());
+    assert!(
+        spoke
+            .verify_pat_with_ability(&pat_secret, "tg:overview.read")
+            .await
+            .is_ok()
+    );
     let forbidden = spoke
         .verify_pat_with_ability(&pat_secret, "tg:broadcast.send")
         .await

@@ -19,7 +19,7 @@ pub(crate) use cookie_fallback::{
     StatelessCookieOutcome, StatelessCookieVerifier, VerifiedStatelessCookie,
 };
 #[cfg(feature = "fuzz")]
-pub(crate) use resolve::{bearer_token, Rejection};
+pub(crate) use resolve::{Rejection, bearer_token};
 
 use crate::auth::jwt::JwtVerifier;
 use crate::auth::login_page::is_navigation;
@@ -31,13 +31,13 @@ use axum::response::Response;
 use cookie_fallback::redirect_unauthenticated;
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::{canonical_path, AppErr, Identity, RequestContext};
+use kxed_core::{AppErr, Identity, RequestContext, canonical_path};
 use kxed_web_site::{SiteAuthPolicy, SitePolicy};
 #[cfg(feature = "auth-session")]
 use resolve::SessionCredential;
 use resolve::{
-    bearer_token as extract_bearer, resolve as resolve_identities, Credentials,
-    Rejection as LayerRejection,
+    Credentials, Rejection as LayerRejection, bearer_token as extract_bearer,
+    resolve as resolve_identities,
 };
 use std::convert::Infallible;
 use std::future::Future;

@@ -1,8 +1,8 @@
 //! 接管握手的并发扇出上限与传输层失败分类测试，防止再平衡期间大量冷 key 同时发起询问耗尽对端流控信用。
 
-use super::super::ask::{ask_failure, ReleaseAskOutcome};
+use super::super::ask::{ReleaseAskOutcome, ask_failure};
 use super::super::*;
-use super::{digest, node, room_key, room_round, settings, AskFuture};
+use super::{AskFuture, digest, node, room_key, room_round, settings};
 use crate::fabric::{AskError, AskHandlerError, Envelope, MailboxHandler};
 use crate::resident::table::{ClaimAdmission, ResidentTable};
 use std::sync::atomic::{AtomicUsize, Ordering};

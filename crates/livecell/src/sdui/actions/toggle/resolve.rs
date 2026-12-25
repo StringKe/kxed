@@ -1,6 +1,6 @@
 use super::ToggleAction;
 use crate::sdui::actions::{Action, Modal};
-use crate::sdui::schema::{lookup, Closure, ClosureCtx, Color, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, lookup};
 use crate::sdui::value::is_truthy;
 use crate::sdui::{OverlayPlacement, Popconfirm, PreEscaped, RenderSink};
 use serde_json::Value;

@@ -16,13 +16,13 @@ mod top;
 mod tree;
 
 pub use access::{
-    navigation_access, AllowAllNavigation, NavigationAccess, NavigationAccessFn,
-    NAVIGATION_CONCURRENCY,
+    AllowAllNavigation, NAVIGATION_CONCURRENCY, NavigationAccess, NavigationAccessFn,
+    navigation_access,
 };
-pub use active::{normalize_path, NavigationActive};
+pub use active::{NavigationActive, normalize_path};
 pub use badge::{
-    navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
-    navigation_badge_target, NavigationBadge,
+    NavigationBadge, navigation_badge_html, navigation_badge_name_html,
+    navigation_badge_name_target, navigation_badge_target,
 };
 pub use group::NavigationGroup;
 pub use item::NavigationItem;

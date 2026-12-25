@@ -1,11 +1,11 @@
-use super::support::{repository, secured, TestApp};
+use super::support::{TestApp, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::HOST;
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::post;
-use axum::Router;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const HOST_NAME: &str = "app.example:8080";
@@ -53,9 +53,11 @@ async fn cross_site_writes_are_rejected_and_counted() {
         .unwrap();
     assert!(response.headers().contains_key("x-content-type-options"));
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    assert!(metrics
-        .render_metrics()
-        .contains("kxed_security_reject_total{reason=\"csrf\"} 3\n"));
+    assert!(
+        metrics
+            .render_metrics()
+            .contains("kxed_security_reject_total{reason=\"csrf\"} 3\n")
+    );
     assert!(
         SecurityMetrics::idle_metrics().contains("kxed_security_reject_total{reason=\"csrf\"} 0\n")
     );

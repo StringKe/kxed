@@ -1,12 +1,12 @@
+use kxed::axum::Router as AxumRouter;
 use kxed::axum::response::IntoResponse;
 use kxed::axum::routing::get;
-use kxed::axum::Router as AxumRouter;
-use kxed::http::pwa::{service_worker_response, ManifestIcon, WebManifest};
+use kxed::http::pwa::{ManifestIcon, WebManifest, service_worker_response};
 use kxed::plugins::web_ssr::{
-    escape_html, push_response_cookie, SsrContributeCtx, SsrContribution, SsrContributor,
-    SsrCookiePolicy, SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput,
-    SsrSetCookie, WebSsrPlugin, DEFAULT_MAX_SSR_CALLS, DEFAULT_MEMORY_LIMIT_BYTES,
-    DEFAULT_STACK_LIMIT_BYTES,
+    DEFAULT_MAX_SSR_CALLS, DEFAULT_MEMORY_LIMIT_BYTES, DEFAULT_STACK_LIMIT_BYTES, SsrContributeCtx,
+    SsrContribution, SsrContributor, SsrCookiePolicy, SsrDocumentHook, SsrDocumentHookCtx,
+    SsrDocumentHookSlot, SsrHookOutput, SsrSetCookie, WebSsrPlugin, escape_html,
+    push_response_cookie,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;

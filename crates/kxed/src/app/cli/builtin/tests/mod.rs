@@ -4,14 +4,14 @@ use super::routes::ROUTES;
 use super::{Builtin, BuiltinOutcome};
 use crate::app::cli::exit::{CONFIG as EX_CONFIG, CONFIG_CODE};
 use crate::app::config_check_tests::runtime_with;
-use crate::protocol::{get, post, Ws};
+use crate::protocol::{Ws, get, post};
 use crate::{App, AppErr};
 use axum::extract::Request;
 use axum::http::Method;
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{Next, from_fn};
 use axum::response::Response;
 use kxed_core::command::{Output, ParsedArgs};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
 
 mod ai;
@@ -258,7 +258,7 @@ async fn status_of(router: &crate::http::Router, method: Method, path: &str) -> 
 /// `any`、`on` 与包进来的 axum `MethodRouter` 都按路径登记：方法表已知时列出方法，否则是 `*`。
 #[tokio::test]
 async fn any_on_and_wrapped_axum_routes_serve_and_are_listed() {
-    use crate::protocol::{any, on, MethodRoute};
+    use crate::protocol::{MethodRoute, any, on};
     use axum::routing::MethodFilter;
 
     let search = MethodFilter::GET.or(MethodFilter::POST);

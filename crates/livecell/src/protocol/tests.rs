@@ -19,9 +19,11 @@ fn guard_is_optional_bounded_and_omitted_when_absent() {
     assert!(!serde_json::to_string(&absent).unwrap().contains("guard"));
     let admin = ClientMessage::decode(message(r#""guard":"admin","#).as_bytes()).unwrap();
     assert_eq!(admin.guard.as_deref(), Some("admin"));
-    assert!(serde_json::to_string(&admin)
-        .unwrap()
-        .contains(r#""guard":"admin""#));
+    assert!(
+        serde_json::to_string(&admin)
+            .unwrap()
+            .contains(r#""guard":"admin""#)
+    );
     let longest = "g".repeat(limits::MAX_GUARD_BYTES);
     assert!(ClientMessage::decode(message(&format!(r#""guard":"{longest}","#)).as_bytes()).is_ok());
 

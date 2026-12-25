@@ -1,8 +1,8 @@
-use super::pattern::Mask;
 use super::MaskInput;
+use super::pattern::Mask;
 use crate::sdui::schema::{ClosureCtx, Dehydrator, Validator};
 use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const PHONE: &str = "(999) 999-9999";

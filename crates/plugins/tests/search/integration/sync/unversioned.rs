@@ -1,8 +1,8 @@
 use crate::sync::engine::{BatchFault, KeyFault};
 use crate::sync::import::seed;
-use crate::sync::support::{settings, Fixture, Item};
+use crate::sync::support::{Fixture, Item, settings};
 use kxed_plugins::seaorm::sea_orm::ConnectionTrait;
-use kxed_plugins::search::sync::{ImportOptions, SyncSettings, DEAD_LETTER_TABLE};
+use kxed_plugins::search::sync::{DEAD_LETTER_TABLE, ImportOptions, SyncSettings};
 use kxed_plugins::search::{Scope, SearchError, SearchRequest, Searchable};
 use std::time::{Duration, Instant};
 

@@ -1,7 +1,7 @@
 use super::manifest::Package;
 use super::sync::{sync_directory, write_if_changed};
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use flate2::read::GzDecoder;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

@@ -1,4 +1,4 @@
-use super::render::{messages, SOURCES};
+use super::render::{SOURCES, messages};
 
 #[test]
 fn all_locales_parse_and_share_english_keys() {

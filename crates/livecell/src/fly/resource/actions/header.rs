@@ -1,7 +1,7 @@
 //! 页头操作按「主入口、回收站切换、已授权的页面与记录动作、删除」排成一组，风险操作总在最后。
 //! 删除在「More」菜单末尾，用分隔线隔开，菜单里只会有它一项时直接平铺；总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的也收进「More」。
 
-use super::header_control::{build_header_control, HeaderControl, WithRecord};
+use super::header_control::{HeaderControl, WithRecord, build_header_control};
 use super::{ActionScope, ActionState};
 use crate::sdui::{
     Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, RenderOperation, ResourcePage,

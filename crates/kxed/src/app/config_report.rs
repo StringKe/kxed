@@ -1,5 +1,5 @@
-use crate::plugin::PluginId;
 use crate::Result;
+use crate::plugin::PluginId;
 use kxed_core::{ConfigError, ConfigRepository, ConfigSection};
 use std::path::Path;
 

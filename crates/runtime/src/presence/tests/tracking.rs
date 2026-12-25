@@ -1,10 +1,10 @@
 //! 单进程的成员跟踪：uid 级的加入与离开、元数据、上限与关闭后的结论。
 
 use super::*;
-use crate::presence::tracking::{PresenceChange, MAX_PENDING_CHANGES};
+use crate::presence::tracking::{MAX_PENDING_CHANGES, PresenceChange};
 use crate::presence::{
-    PresenceDiff, PresenceMember, TopicMembersError, TopicPresence, TopicPresenceListener,
     MAX_PRESENCE_META_BYTES, MAX_TOPIC_NAME_BYTES, MAX_TRACKED_PRESENCES, MAX_TRACKED_UID_BYTES,
+    PresenceDiff, PresenceMember, TopicMembersError, TopicPresence, TopicPresenceListener,
 };
 use parking_lot::Mutex;
 

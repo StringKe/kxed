@@ -1,7 +1,7 @@
 use super::progress::{self, ImportProgress};
 use super::sql::{failed, int, now_ms, statement, text};
 use super::tables::SearchSyncTables;
-use super::{dead_letter, SyncRegistry};
+use super::{SyncRegistry, dead_letter};
 use crate::seaorm::sea_orm::{ConnectionTrait, QueryResult};
 use crate::search::SearchError;
 use std::collections::{HashMap, HashSet};

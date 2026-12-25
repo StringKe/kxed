@@ -4,7 +4,7 @@ use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::Database;
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait, SchemaManager};
 use kxed::plugins::search::sync::search_sync_migrations;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
 use std::net::SocketAddr;
@@ -19,7 +19,10 @@ async fn request(
 ) -> (u16, Value) {
     let body = body.map(|value| value.to_string()).unwrap_or_default();
     let mut stream = TcpStream::connect(address).await.unwrap();
-    let head = format!("{method} {path} HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+    let head = format!(
+        "{method} {path} HTTP/1.1\r\nhost: localhost\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
     stream.write_all(head.as_bytes()).await.unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).await.unwrap();
@@ -185,10 +188,12 @@ async fn the_migration_rolls_back_and_applies_again() {
     );
     FullMigrator::up(&db, None).await.unwrap();
     assert!(manager.has_table("articles").await.unwrap());
-    assert!(FullMigrator::get_pending_migrations(&db)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        FullMigrator::get_pending_migrations(&db)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     db.close().await.unwrap();
 
     let restarted = start(directory.path(), "database").await;

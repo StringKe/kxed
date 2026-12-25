@@ -1,7 +1,7 @@
 //! OTP / 魔法链接与 OAuth / OIDC / Telegram 服务编排（含防抢号未验证邮箱清旧密码踢全会话与 Login CSRF）。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
 use crate::identity::factors::{
     OAuthCallbackInput, OAuthProviderProfile, OtpChallengeResult, OtpPurpose, TelegramVerifyInput,

@@ -1,6 +1,6 @@
 use kxed::prelude::{Deserialize, Serialize};
 use kxed::task::TaskService;
-use kxed_bench::resources::{capture, Sample as ProcessSample};
+use kxed_bench::resources::{Sample as ProcessSample, capture};
 use std::collections::BTreeMap;
 use std::time::Duration;
 

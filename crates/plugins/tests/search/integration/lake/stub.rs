@@ -1,6 +1,6 @@
+use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
-use axum::Router;
 use kxed_plugins::analytics::LakeEngine;
 use kxed_plugins::search::IndexSchema;
 use serde_json::Value;

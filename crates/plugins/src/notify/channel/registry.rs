@@ -1,8 +1,8 @@
 use super::custom::ErasedChannel;
-use super::{NotifyChannel, DATABASE, PUSH};
+use super::{DATABASE, NotifyChannel, PUSH};
 use kxed_core::plugin::PluginDeclaration;
-use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::sync::Arc;
 
 /// 通道名的字节上限，同时是 outbox 与死信 `channel` 列的宽度。

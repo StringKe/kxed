@@ -7,7 +7,7 @@ mod tests;
 
 use crate::support::rollups_path;
 use proc_macro::TokenStream;
-use syn::{parse_macro_input, DeriveInput};
+use syn::{DeriveInput, parse_macro_input};
 
 pub(crate) fn expand_key(item: TokenStream) -> TokenStream {
     let input = parse_macro_input!(item as DeriveInput);

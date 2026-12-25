@@ -1,28 +1,28 @@
-use super::inject::{is_html_file, serve_injected_html, SpaHeadInjector, SpaInjection};
+use super::ConfinedBackend;
+use super::inject::{SpaHeadInjector, SpaInjection, is_html_file, serve_injected_html};
 use super::spa_etag::{
-    append_vary_accept, matches_if_none_match, resolve_file, EtagCache, ResolvedPath,
+    EtagCache, ResolvedPath, append_vary_accept, matches_if_none_match, resolve_file,
 };
 use super::spa_match::{
-    is_api_path, is_immutable, is_page_navigation, last_segment_has_dot, rewrite_uri_path,
-    should_fallback, trailing_slash_redirect, SpaIndex,
+    SpaIndex, is_api_path, is_immutable, is_page_navigation, last_segment_has_dot,
+    rewrite_uri_path, should_fallback, trailing_slash_redirect,
 };
-use super::ConfinedBackend;
 use crate::server::StaticSpa;
+use axum::Router as AxumRouter;
 use axum::extract::Request;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH,
 };
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Router as AxumRouter;
 use std::convert::Infallible;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
-use tower_http::services::fs::DefaultServeDirFallback;
 use tower_http::services::ServeDir;
+use tower_http::services::fs::DefaultServeDirFallback;
 use tower_service::Service;
 
 type ConfinedServeDir = ServeDir<DefaultServeDirFallback, ConfinedBackend>;

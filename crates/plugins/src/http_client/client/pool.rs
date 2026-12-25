@@ -5,7 +5,7 @@ use super::redirect::RedirectPolicy;
 use super::targets::PublicOnly;
 use crate::http_client::HttpClientError;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_runtime::http_client::{client_builder, OutboundHttpOptions, ProtocolRetryPolicy};
+use kxed_runtime::http_client::{OutboundHttpOptions, ProtocolRetryPolicy, client_builder};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;

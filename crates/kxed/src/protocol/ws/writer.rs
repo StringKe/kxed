@@ -1,4 +1,4 @@
-use crate::connection::{validate_binary_frame, ConnectionTermination};
+use crate::connection::{ConnectionTermination, validate_binary_frame};
 use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
 use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::log_writer_reject;

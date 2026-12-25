@@ -1,4 +1,4 @@
-use super::{routes, Panel};
+use super::{Panel, routes};
 use crate::fly::{ResourceContract, ResourcePageKind, ResourceRoutes};
 use crate::sdui::{ComponentBox, LiveComponent, LiveResult, MountCtx};
 use std::sync::Arc;

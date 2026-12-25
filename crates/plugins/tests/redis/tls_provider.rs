@@ -1,7 +1,7 @@
 #![cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 
-use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
 use kxed_plugins::redis::RedisPlugin;
 
 // 独立 test binary：进程里从未安装 rustls 默认 provider，all-features 下 aws-lc-rs 与 ring 同时编入。

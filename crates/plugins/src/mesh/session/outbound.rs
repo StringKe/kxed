@@ -1,9 +1,9 @@
 use crate::mesh::error::MeshError;
-use crate::mesh::protocol::{ensure_frame_fits, MeshFrame};
+use crate::mesh::protocol::{MeshFrame, ensure_frame_fits};
 use crate::mesh::session::{PeerSession, SessionShared};
 use crate::mesh::stream::MeshStream;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::oneshot;
 

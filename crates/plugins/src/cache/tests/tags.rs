@@ -38,12 +38,14 @@ async fn tag_order_and_duplicates_do_not_change_the_scope() {
         .insert("k", &b"v"[..])
         .await
         .unwrap();
-    assert!(cache
-        .tags(&["b", "a", "b"])
-        .get("k")
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        cache
+            .tags(&["b", "a", "b"])
+            .get("k")
+            .await
+            .unwrap()
+            .is_some()
+    );
     assert!(cache.tags(&["a"]).get("k").await.unwrap().is_none());
     assert!(cache.get("k").await.unwrap().is_none());
     cache.tags(&["b"]).invalidate().await.unwrap();

@@ -1,10 +1,10 @@
-use super::navigation::{navigation_badge_target, NavigationAccess, NavigationBadge};
+use super::navigation::{NavigationAccess, NavigationBadge, navigation_badge_target};
 use super::{
     Brand, Breadcrumb, ContentWidth, Navigation, NavigationGroup, NavigationItem, PanelLayout,
     SubNavigation,
 };
 use crate::sdui::schema::Color;
-use crate::sdui::{render_to_string, SchemaNode, Viewer};
+use crate::sdui::{SchemaNode, Viewer, render_to_string};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod breadcrumb;

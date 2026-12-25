@@ -14,8 +14,8 @@ mod timeout;
 pub use cancellable::CancellableTransaction;
 pub use timed::transaction_for;
 pub use timeout::{
-    RollbackConfirmation, RollbackHandle, TimedTransactionError, TimeoutPhase,
-    TransactionTimeoutOptions, DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
+    DEFAULT_TRANSACTION_CLEANUP_TIMEOUT, RollbackConfirmation, RollbackHandle,
+    TimedTransactionError, TimeoutPhase, TransactionTimeoutOptions,
 };
 
 use failure::Step;

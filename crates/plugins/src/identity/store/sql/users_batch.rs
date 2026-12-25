@@ -1,10 +1,10 @@
 //! `SqlIdentityStore` 主体表（`<p>_users`）分页查询、全 Realm 应急撤权与分批游客清理。
 
+use super::SqlIdentityStore;
 use super::codec::{bool_val, decode_user, like_prefix_pattern, row_count, ts_val};
 use super::error::map_unavailable;
 use super::users::USERS_COLS;
-use super::SqlIdentityStore;
-use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{User, UserKind};
 use crate::identity::store::{PageResult, UserSortBy};

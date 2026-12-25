@@ -1,23 +1,23 @@
 //! `session_block` 的串行、等待与租约到期，以及不支持租约的 backend 按 App 路由图判定启动失败。
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{COOKIE, RETRY_AFTER, SET_COOKIE};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_plugins::session::tower_sessions::session_store;
 use kxed_plugins::session::{
-    session_block, LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey,
-    SessionPlugin, StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
+    StoredRecord, session_block,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 use tower::ServiceExt;
 
 const LEASE: Duration = Duration::from_secs(600);

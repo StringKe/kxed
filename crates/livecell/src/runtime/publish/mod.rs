@@ -11,7 +11,7 @@ mod tests;
 mod turn;
 
 pub(super) use load::PageLoads;
-pub use message::{TopicMessage, MAX_TOPIC_MESSAGE_BYTES};
+pub use message::{MAX_TOPIC_MESSAGE_BYTES, TopicMessage};
 #[cfg(test)]
 pub(crate) use streams::STREAM_INBOX;
 

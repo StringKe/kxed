@@ -1,6 +1,6 @@
+use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectStorePlugin};

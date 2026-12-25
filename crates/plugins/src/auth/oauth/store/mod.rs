@@ -8,17 +8,17 @@ use kxed_core::auth::BoxFuture;
 use std::sync::Arc;
 
 pub use memory::MemoryOAuthIdentityStore;
-#[cfg(all(
-    test,
-    any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))
-))]
-pub(crate) use sql::sql_create_statements;
 #[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
 #[cfg_attr(
     docsrs,
     doc(cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))))
 )]
 pub use sql::SqlOAuthIdentityStore;
+#[cfg(all(
+    test,
+    any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))
+))]
+pub(crate) use sql::sql_create_statements;
 #[cfg(all(
     any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")),
     feature = "seaorm-migration"
@@ -31,7 +31,7 @@ pub use sql::SqlOAuthIdentityStore;
     )))
 )]
 pub use sql::{oauth_migrations, oauth_migrations_with_tables};
-pub use tables::{OAuthTables, OAUTH_IDENTITIES_TABLE};
+pub use tables::{OAUTH_IDENTITIES_TABLE, OAuthTables};
 
 pub(super) const MAX_SCOPE_BYTES: usize = 128;
 pub(super) const MAX_SUBJECT_BYTES: usize = 128;

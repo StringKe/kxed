@@ -1,6 +1,6 @@
 use kxed_view_core::block::{
-    diff_blocks, BlockSnapshot, DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey,
-    SnapshotRenderOp, WireTemplateId,
+    BlockSnapshot, DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey, SnapshotRenderOp,
+    WireTemplateId, diff_blocks,
 };
 use kxed_view_core::cache::{CacheKey, ComponentCache, DepStore};
 use kxed_view_core::render::{EventPath, EventPathSegment, EventRegistry};

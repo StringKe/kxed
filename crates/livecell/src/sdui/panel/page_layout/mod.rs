@@ -9,11 +9,11 @@ pub(super) use render::render_slots_with_assets;
 use super::brand::Brand;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
-use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, IntoClosure, IntoSchema, Schema, SchemaComponent,
-    SchemaNode, SchemaSource,
-};
 use crate::sdui::Assets;
+use crate::sdui::schema::{
+    Closure, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
+    field_api::component_asset_builders,
+};
 
 pub struct PageLayout {
     pub(super) brand: Option<Brand>,

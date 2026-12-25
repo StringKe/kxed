@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::collections::BTreeSet;
 use std::net::{TcpListener, UdpSocket};
 use std::sync::{Mutex, PoisonError};

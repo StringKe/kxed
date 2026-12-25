@@ -1,5 +1,5 @@
 use super::protocol::now_unix_ms;
-use super::service::{release_lock, TusService};
+use super::service::{TusService, release_lock};
 use super::storage::abort_storage;
 use crate::object_store::ObjectPath;
 use std::collections::BTreeSet;

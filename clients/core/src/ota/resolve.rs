@@ -1,8 +1,8 @@
 //! 静态资产解析与底座更新文件/zstd 补丁校验消费。
 
-use super::crypto::{normalize_rel_path, sha256_hex, OtaError};
+use super::crypto::{OtaError, normalize_rel_path, sha256_hex};
 use super::manifest::{PatchAsset, PlatformAsset};
-use super::{content_type_for_path, is_entry_or_manifest, OtaManager, ResolvedAsset};
+use super::{OtaManager, ResolvedAsset, content_type_for_path, is_entry_or_manifest};
 use std::io::Cursor;
 
 impl OtaManager {

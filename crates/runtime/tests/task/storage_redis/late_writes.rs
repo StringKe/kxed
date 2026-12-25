@@ -1,4 +1,4 @@
-use super::support::{admission, until, Fixture};
+use super::support::{Fixture, admission, until};
 use fred::interfaces::ClientLike;
 use kxed_runtime::task::storage::{Inspection, TaskAdmission, TaskStore, TaskStoreError};
 use std::time::Duration;

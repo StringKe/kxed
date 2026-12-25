@@ -1,15 +1,15 @@
 //! 日期时间字段的共享实现：输入框是打开浮层的按钮，浮层是自定义月历或时间面板，不产出浏览器原生日期/时间控件。
 
-use super::calendar::{self, icons, CalendarOptions};
+use super::calendar::{self, CalendarOptions, icons};
 use super::level::CalendarLevel;
 use super::picker_input;
 use super::time_panel;
 use super::tz::{self, TemporalTimezoneSource};
 use crate::sdui::schema::{
-    field::{Field, FieldChrome},
     Closure, ClosureCtx,
+    field::{Field, FieldChrome},
 };
-use crate::sdui::{push_style, render_with_assets, RenderSink};
+use crate::sdui::{RenderSink, push_style, render_with_assets};
 
 /// 三个时间字段共享的声明面。默认走自定义月历或时间面板，不再退化为浏览器原生控件。
 pub(super) struct Temporal {

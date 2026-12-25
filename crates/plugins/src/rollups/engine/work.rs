@@ -1,13 +1,13 @@
 //! 按天重算、升版本全量回填与每晚重扫纠偏 `run_work`：支持 `rebuild_after`、`DoneDays` 协调、单日 3 次连崩 24h 熔断与漂移指标上报。
 
-use super::diff::{execute_staged_batch_within, StagedRow};
+use super::diff::{StagedRow, execute_staged_batch_within};
 use super::round::{begin_write_tx, ensure_lock_held};
 use super::work_cursor::advance_cursor_past_day;
 use super::{RegisteredRollup, RollupEngine, RollupWorkKind, WorkReport};
-use crate::rollups::clock::{sub_duration, UtcDay};
+use crate::rollups::clock::{UtcDay, sub_duration};
 use crate::rollups::error::RollupError;
 use crate::rollups::metrics;
-use crate::rollups::store::{WindowRow, WriteLockGuard, APP_WINDOW_KEY};
+use crate::rollups::store::{APP_WINDOW_KEY, WindowRow, WriteLockGuard};
 use kxed_utils::algo::chunk_by_count;
 use sea_orm::prelude::DateTimeUtc;
 use std::sync::Arc;

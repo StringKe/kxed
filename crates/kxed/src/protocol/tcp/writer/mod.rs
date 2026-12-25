@@ -4,10 +4,10 @@ mod default;
 mod tests;
 
 use super::TcpEncoder;
-use crate::outbound::{ClientFrameReceiver, QueuedClientFrame};
-use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
-use crate::protocol::tls::tcp_io::TcpWriteHalf;
 use crate::AppErr;
+use crate::outbound::{ClientFrameReceiver, QueuedClientFrame};
+use crate::protocol::accept::{IDLE_LIVENESS_CHECK, write_before_deadline};
+use crate::protocol::tls::tcp_io::TcpWriteHalf;
 use kxed_runtime::fabric::Reject;
 use std::future::Future;
 use tokio::sync::watch;

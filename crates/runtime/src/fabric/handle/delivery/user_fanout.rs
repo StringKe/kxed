@@ -1,7 +1,7 @@
 use crate::fabric::budget::{LeaseBudget, LeasePermit};
-use crate::fabric::sync::atomic::{AtomicUsize, Ordering};
 use crate::fabric::sync::Mutex;
-use crate::fabric::types::{Uid, INITIAL_CREDIT};
+use crate::fabric::sync::atomic::{AtomicUsize, Ordering};
+use crate::fabric::types::{INITIAL_CREDIT, Uid};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 

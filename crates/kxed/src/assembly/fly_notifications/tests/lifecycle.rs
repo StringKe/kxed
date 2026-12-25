@@ -108,9 +108,11 @@ async fn the_source_needs_no_other_plugin_and_stays_published_through_both_drain
     running.shutdown().await.unwrap();
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
     assert_eq!(*seen.lock().unwrap(), ROUNDS);
-    assert!(running
-        .state::<Arc<dyn PanelNotificationSource>>()
-        .is_none());
+    assert!(
+        running
+            .state::<Arc<dyn PanelNotificationSource>>()
+            .is_none()
+    );
 }
 
 #[tokio::test]

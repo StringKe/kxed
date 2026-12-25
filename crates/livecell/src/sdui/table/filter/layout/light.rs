@@ -2,12 +2,12 @@
 //! 浮层开合与焦点是 Alpine 局部状态，与 Popover 一致，服务端只预先渲染内容。
 
 use super::{
-    filter_advanced_style, filter_light_style, modal, write_field, write_submit_button, FilterArea,
+    FilterArea, filter_advanced_style, filter_light_style, modal, write_field, write_submit_button,
 };
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::TableFilter;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 const PANEL_REF: &str = "kxedLightPanel";
 const TRIGGER_REF: &str = "kxedLightTrigger";

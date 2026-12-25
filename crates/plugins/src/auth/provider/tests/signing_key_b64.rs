@@ -1,13 +1,13 @@
-use super::support::{generate_p256_pkcs8_pem, DemoSubjectSource, TEST_RSA_PEM};
+use super::support::{DemoSubjectSource, TEST_RSA_PEM, generate_p256_pkcs8_pem};
 use crate::auth::provider::{
     AppCtxOAuthProvider, OAuthProviderConfig, OAuthProviderPlugin, SigningKey,
 };
-use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn signing_key_pem_b64_and_previous_keys_boot_and_rotate() {

@@ -1,8 +1,8 @@
 use super::{PasskeyStoreError, PasskeyTables};
 use crate::seaorm::sql::comments::{
-    self, column_comment, table_comment, CommentedColumn, CommentedIndex, TableComments,
+    self, CommentedColumn, CommentedIndex, TableComments, column_comment, table_comment,
 };
-use crate::seaorm::{dialect, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect};
 use sea_orm::sea_query::{Alias, ColumnDef, Index, Table};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 

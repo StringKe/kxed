@@ -2,7 +2,7 @@
 //! 全部成员都是对象的 `allOf`（`WithId`）合并成一个 record，字段是 `id` 加表单字段。
 
 use crate::rpc::codegen::java::names::{
-    constant, javadoc, member, one_line, pascal, with_params, RESERVED,
+    RESERVED, constant, javadoc, member, one_line, pascal, with_params,
 };
 use kxed_runtime::procedure::description::{
     merge_all_of, ref_name, split_nullable, string_enum, tagged_union,
@@ -92,7 +92,9 @@ impl<'a> Types<'a> {
 
     fn declare(&mut self, name: &str, schema: &Value) -> Result<(), String> {
         if RESERVED.contains(&name) {
-            return Err(format!("type `{name}` clashes with a name of the generated client; rename it with #[schema(as = ..)]"));
+            return Err(format!(
+                "type `{name}` clashes with a name of the generated client; rename it with #[schema(as = ..)]"
+            ));
         }
         if self.declarations.contains_key(name) {
             return if self.named.contains_key(name) {
@@ -125,7 +127,10 @@ impl<'a> Types<'a> {
         } else {
             let entries = schema.as_object().cloned().unwrap_or_default();
             let (components, params) = self.components(name, &entries, None, "        ")?;
-            format!("{}    @JsonInclude(JsonInclude.Include.NON_NULL)\n    public record {name}({components}) {{}}\n", javadoc(&with_params(&description, &params), "    "))
+            format!(
+                "{}    @JsonInclude(JsonInclude.Include.NON_NULL)\n    public record {name}({components}) {{}}\n",
+                javadoc(&with_params(&description, &params), "    ")
+            )
         };
         self.declarations.insert(name.to_owned(), text);
         Ok(())

@@ -4,12 +4,12 @@ use crate::web_ssr::hook::{
     SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput,
 };
 use futures_util::future::BoxFuture;
-use kxed_core::debug_trace::{
-    current_injection, record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor,
-    TraceEntry, TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView,
-    TraceSeverity, TraceSummaryCard, TraceThresholds, TraceWarning,
-};
 use kxed_core::AppErr;
+use kxed_core::debug_trace::{
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, TraceWarning, current_injection, record_with,
+};
 use std::time::Instant;
 
 pub(crate) const WEB_SSR_PANEL_ID: &str = "web_ssr";
@@ -202,10 +202,11 @@ mod tests {
         ];
         let snap = contributor.summarize(WEB_SSR_PANEL_ID, &entries, &TraceThresholds::default());
         assert_eq!(snap.severity, TraceSeverity::Warn);
-        assert!(snap
-            .warnings
-            .iter()
-            .any(|w| w.code == "web_ssr_fallback_shell"));
+        assert!(
+            snap.warnings
+                .iter()
+                .any(|w| w.code == "web_ssr_fallback_shell")
+        );
         assert!(snap.warnings.iter().any(|w| w.code == "web_ssr_large_html"));
     }
 }

@@ -1,9 +1,9 @@
 //! `ObjectStorePlugin` 自报 `object_store` trace 面板：记录对象存储操作耗时、后端、脱敏路径摘要与状态。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, record_with,
 };
 use std::time::Instant;
 
@@ -14,30 +14,32 @@ pub(crate) struct ObjectStoreTraceContributor;
 
 impl TraceContributor for ObjectStoreTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(
-            OBJECT_STORE_PANEL_ID,
-            "debug-panel-object-store",
-            "Object Store",
-        )
-        .with_category(TracePanelCategory::Data)
-        .with_order(48)
-        .with_view(TracePanelView::Table)
-        .with_columns(vec![
-            TraceColumnSpec::new("op", "debug-col-op", "Operation")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("backend", "debug-col-backend", "Backend")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("bucket", "debug-col-type", "Bucket")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("path", "debug-col-key", "Path")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("bytes", "debug-col-size", "Bytes")
-                .with_format(TraceColumnFormat::Bytes),
-            TraceColumnSpec::new("status", "debug-col-status", "Status")
-                .with_format(TraceColumnFormat::Status),
-            TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                .with_format(TraceColumnFormat::Duration),
-        ])]
+        vec![
+            TracePanelDescriptor::new(
+                OBJECT_STORE_PANEL_ID,
+                "debug-panel-object-store",
+                "Object Store",
+            )
+            .with_category(TracePanelCategory::Data)
+            .with_order(48)
+            .with_view(TracePanelView::Table)
+            .with_columns(vec![
+                TraceColumnSpec::new("op", "debug-col-op", "Operation")
+                    .with_format(TraceColumnFormat::Badge),
+                TraceColumnSpec::new("backend", "debug-col-backend", "Backend")
+                    .with_format(TraceColumnFormat::Badge),
+                TraceColumnSpec::new("bucket", "debug-col-type", "Bucket")
+                    .with_format(TraceColumnFormat::Badge),
+                TraceColumnSpec::new("path", "debug-col-key", "Path")
+                    .with_format(TraceColumnFormat::Code),
+                TraceColumnSpec::new("bytes", "debug-col-size", "Bytes")
+                    .with_format(TraceColumnFormat::Bytes),
+                TraceColumnSpec::new("status", "debug-col-status", "Status")
+                    .with_format(TraceColumnFormat::Status),
+                TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                    .with_format(TraceColumnFormat::Duration),
+            ]),
+        ]
     }
 
     fn summarize(
@@ -139,17 +141,19 @@ mod tests {
     use super::*;
     use crate::object_store::{ObjectPath, ObjectStoreClient};
     use bytes::Bytes;
-    use kxed_core::debug_trace::{scope, DebugTraceLimits, DebugTraceSession, TraceRegistry};
+    use kxed_core::debug_trace::{DebugTraceLimits, DebugTraceSession, TraceRegistry, scope};
     use std::sync::Arc;
 
     #[tokio::test]
     async fn object_store_contributor_records_and_summarizes_redacted_ops() {
         let registry = TraceRegistry::new();
         registry.register(Arc::new(ObjectStoreTraceContributor));
-        assert!(registry
-            .panels()
-            .iter()
-            .any(|p| p.id == OBJECT_STORE_PANEL_ID));
+        assert!(
+            registry
+                .panels()
+                .iter()
+                .any(|p| p.id == OBJECT_STORE_PANEL_ID)
+        );
 
         let client = ObjectStoreClient::memory();
         let session = Arc::new(DebugTraceSession::new(
@@ -192,9 +196,9 @@ mod tests {
     #[tokio::test]
     async fn object_store_plugin_registers_trace_in_build_and_publishes_events() {
         use crate::object_store::{ObjectStoreOperation, ObjectStorePlugin};
+        use kxed_core::ConfigLoader;
         use kxed_core::plugin::PluginManager;
         use kxed_core::testing::EVENT_LIMIT;
-        use kxed_core::ConfigLoader;
 
         let plugin = ObjectStorePlugin::memory();
         let mut rx = plugin.subscribe();
@@ -209,10 +213,12 @@ mod tests {
         manager.build().unwrap();
 
         let registry = TraceRegistry::for_state(&manager.app_state()).unwrap();
-        assert!(registry
-            .panels()
-            .iter()
-            .any(|p| p.id == OBJECT_STORE_PANEL_ID));
+        assert!(
+            registry
+                .panels()
+                .iter()
+                .any(|p| p.id == OBJECT_STORE_PANEL_ID)
+        );
 
         manager.start().await.unwrap();
         let store = manager.app_state().require::<ObjectStoreClient>().unwrap();

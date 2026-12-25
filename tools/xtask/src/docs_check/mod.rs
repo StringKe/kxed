@@ -132,12 +132,12 @@ mod tracked;
 mod tracked_tests;
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use registry::RULES;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Instant;
-pub use tracked::{join, Tracked};
+pub use tracked::{Tracked, join};
 
 pub fn run(args: Vec<String>) -> Result<()> {
     let mut strict_prose = false;

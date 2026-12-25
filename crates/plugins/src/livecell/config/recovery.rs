@@ -2,7 +2,7 @@
 
 use super::DEFAULT_STORE_BYTES;
 use kxed_core::ConfigError;
-use serde::de::{self, value::MapAccessDeserializer, MapAccess, Visitor};
+use serde::de::{self, MapAccess, Visitor, value::MapAccessDeserializer};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 

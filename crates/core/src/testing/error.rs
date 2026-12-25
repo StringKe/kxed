@@ -1,4 +1,4 @@
-use crate::{plugin::PluginError, ConfigError};
+use crate::{ConfigError, plugin::PluginError};
 use thiserror::Error;
 
 #[derive(Debug, Error)]

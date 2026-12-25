@@ -1,9 +1,9 @@
 //! Task 与 Cron 能力：`ctx.submit(task)` 返回 `Submit`，`.await` 失败为 `TaskSubmitError`；`TaskHandle::output` 失败为 `TaskOutputError`，`TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`。
 
-pub use crate::position::{task_cancel, task_status, TaskRefInput, TaskView, TaskViewFailure};
-pub use kxed_runtime::task::storage;
+pub use crate::position::{TaskRefInput, TaskView, TaskViewFailure, task_cancel, task_status};
 #[cfg(feature = "task-sql")]
 pub use kxed_runtime::task::TaskTables;
+pub use kxed_runtime::task::storage;
 pub use kxed_runtime::task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
 pub use kxed_runtime::task::{
     AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, IntoCronScheduleId, IntoTaskId,

@@ -1,6 +1,6 @@
 use crate::sdui::{
-    render_with_assets, CopyButton, Currency, EmptyValue, MoneyValue, RenderSink, SchemaComponent,
-    Size,
+    CopyButton, Currency, EmptyValue, MoneyValue, RenderSink, SchemaComponent, Size,
+    render_with_assets,
 };
 
 /// 渲染一个组件并返回 HTML 与上浮资产的调试串，断言只看登记了哪些文件。

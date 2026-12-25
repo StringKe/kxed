@@ -1,12 +1,12 @@
 use super::super::FaultStore;
 use super::{first_rejection, probe};
-use crate::service_support::{settings, until, Host, Probe, ProbeState};
+use crate::service_support::{Host, Probe, ProbeState, settings, until};
 use crate::support::DatabaseFixture;
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::{TaskPlugin, TaskService, TaskSubmitError};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
@@ -126,7 +126,9 @@ async fn plugin_health_names_the_storage_error_that_stopped_the_dispatcher() {
     let store = FaultStore::new(fixture.store.clone());
     assert_eq!(
         plugin_failures(store.clone(), &store.corrupt_claim).await,
-        ["task scheduler-supervisor: Task storage dispatcher stopped on a non-transient storage error: task storage record format is unsupported or corrupt"]
+        [
+            "task scheduler-supervisor: Task storage dispatcher stopped on a non-transient storage error: task storage record format is unsupported or corrupt"
+        ]
     );
 }
 

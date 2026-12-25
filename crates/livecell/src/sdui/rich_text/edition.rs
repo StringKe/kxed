@@ -3,7 +3,7 @@
 use super::Settings;
 use crate::sdui::render::asset_source_url;
 use crate::{AssetSource, Script, Style};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 const SCRIPT: Script = crate::script!(file: "assets/vendor/jodit.min.js");

@@ -1,7 +1,7 @@
 use super::TaskStoreError;
-use kxed_core::audit::{now_expr, Actor, ActorIdKind, ActorIdValue, SqlDialect, Stamp};
-use sea_orm::sea_query::{Expr, ExprTrait, InsertStatement, IntoTableRef, Query};
+use kxed_core::audit::{Actor, ActorIdKind, ActorIdValue, SqlDialect, Stamp, now_expr};
 use sea_orm::QueryResult;
+use sea_orm::sea_query::{Expr, ExprTrait, InsertStatement, IntoTableRef, Query};
 use std::sync::Arc;
 
 /// INSERT 同时写入的 created_* 与 updated_* 列，顺序与 `Audit::created` 的值一致。

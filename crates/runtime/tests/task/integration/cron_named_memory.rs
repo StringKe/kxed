@@ -8,7 +8,7 @@ use kxed_runtime::task::{
 };
 use std::sync::Arc;
 use std::time::Duration;
-use support::cron::{every_minute, every_second, service_with, PeerPlacement};
+use support::cron::{PeerPlacement, every_minute, every_second, service_with};
 use support::{EchoTask, OriginTask};
 
 fn settings() -> TaskSettings {

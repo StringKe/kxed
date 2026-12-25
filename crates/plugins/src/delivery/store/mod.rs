@@ -4,7 +4,7 @@ mod sql;
 
 pub use memory::MemoryDeliveryStore;
 #[cfg(feature = "delivery-sql")]
-pub use sql::{delivery_migrations, delivery_migrations_with_tables, SqlDeliveryStore};
+pub use sql::{SqlDeliveryStore, delivery_migrations, delivery_migrations_with_tables};
 
 use crate::delivery::crypto::sha256_hex;
 use crate::delivery::{

@@ -1,6 +1,6 @@
 //! 共享句柄 [`IdentityHandle`]、账号概况查询与内部安全流水辅助。
 
-use super::{IdentityService, BLIND_INDEX_DOMAIN_ERASED};
+use super::{BLIND_INDEX_DOMAIN_ERASED, IdentityService};
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::SessionPolicy;
 use crate::identity::error::IdentityError;

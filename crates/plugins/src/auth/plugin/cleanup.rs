@@ -1,6 +1,6 @@
 use super::authz_setup::AuthReadinessGate;
 use crate::auth::{AuthConfig, AuthGuards, AuthSessions};
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_core::plugin::{HealthGate, HealthVerdict, PluginResult, PluginRun};
 use std::sync::Arc;
 use std::time::Duration;

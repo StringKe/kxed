@@ -5,9 +5,9 @@ use kxed::plugins::state_machine::{
     FlowDefinition, FlowError, FlowSnapshot, RunStatus, SqlStateMachineStore, StateMachineHandle,
     StepCtx, StepDone, StepEffect, StepFailure, StepStatus,
 };
-use kxed::serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use kxed::serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[kxed::tokio::main]

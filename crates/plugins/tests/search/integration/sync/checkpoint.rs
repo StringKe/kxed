@@ -2,8 +2,8 @@ use crate::sync::engine::{BatchFault, KeyFault};
 use crate::sync::import::seed;
 use crate::sync::support::{Fixture, Item};
 use kxed_plugins::seaorm::sea_orm::ConnectionTrait;
-use kxed_plugins::search::sync::{ImportOptions, ImportState, PROGRESS_TABLE};
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync::{ImportOptions, ImportState, PROGRESS_TABLE};
 
 async fn dead_letter_keys(fixture: &Fixture) -> Vec<String> {
     let letters = fixture

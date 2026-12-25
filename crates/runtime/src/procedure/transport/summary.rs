@@ -1,12 +1,12 @@
 //! 对外 procedure 的授权摘要：启动日志、`rpc list` 与 `rpc plan` 读同一份判定。
 
 use super::config::RpcConfig;
-use crate::procedure::{procedures, ProcedureDescriptor, BUILTIN_PREFIXES};
+use crate::procedure::{BUILTIN_PREFIXES, ProcedureDescriptor, procedures};
 use axum::http::StatusCode;
+use kxed_core::AppErr;
 use kxed_core::command::CommandExit;
 #[cfg(feature = "procedure-client")]
 use kxed_core::plugin::PluginError;
-use kxed_core::AppErr;
 
 pub(crate) fn exposure(descriptor: &ProcedureDescriptor) -> &'static str {
     if descriptor.internal {

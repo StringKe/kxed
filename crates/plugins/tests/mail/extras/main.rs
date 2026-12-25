@@ -20,7 +20,7 @@ use kxed_plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmMigrations, SeaOrmPlugin};
 use kxed_plugins::templates::TemplatesPlugin;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct Migrator;

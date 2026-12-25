@@ -4,7 +4,7 @@ use crate::ipc::IpcInbound;
 use kxed_client_core::rejection;
 use kxed_client_core::subapp::{SafeAreaInsets, SubAppBridgeScript, SubAppRouter};
 use kxed_core::AppErr;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;

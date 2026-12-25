@@ -1,6 +1,6 @@
-use super::comments::POLICY_TEMPLATES_REVISION_INDEX_COMMENT;
 use super::SqlEntityStore;
-use crate::auth::engine::store::{now_utc_us, StoredPolicyTemplate};
+use super::comments::POLICY_TEMPLATES_REVISION_INDEX_COMMENT;
+use crate::auth::engine::store::{StoredPolicyTemplate, now_utc_us};
 use crate::seaorm::sql::comments::escape as escape_comment;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};

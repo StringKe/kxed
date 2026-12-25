@@ -1,10 +1,10 @@
 //! JSON 表格列：单元格里放一棵默认收起的只读树。它是普通 `TableColumn` 实现，与内置列混排，取值与转义规则和 `render_json` 完全相同。
 
-use super::render::render_json_in;
 use super::JsonView;
+use super::render::render_json_in;
+use crate::sdui::RenderSink;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::{Column, PreparedColumn, TableColumn};
-use crate::sdui::RenderSink;
 
 pub struct JsonColumn {
     column: Column,

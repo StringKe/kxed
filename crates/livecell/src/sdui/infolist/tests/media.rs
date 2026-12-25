@@ -1,8 +1,8 @@
 //! 图标、图片与色块 entry：记录内容永远不能直接进 inline style 或 src。
 
 use super::render;
-use crate::sdui::infolist::{ColorEntry, IconEntry, ImageEntry};
 use crate::sdui::PreEscaped;
+use crate::sdui::infolist::{ColorEntry, IconEntry, ImageEntry};
 use serde_json::json;
 
 #[test]

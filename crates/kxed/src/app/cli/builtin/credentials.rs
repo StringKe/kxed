@@ -1,10 +1,10 @@
 //! 加密配置文件的两条命令：明文只经 stdout 与 stdin 进出，命令不在磁盘上写明文临时文件。
 
-use super::{config_error, flag, ready, Builtin, BuiltinOutcome};
+use super::{Builtin, BuiltinOutcome, config_error, flag, ready};
 use crate::app::App;
 use futures_util::future::BoxFuture;
-use kxed_core::command::{usage_error, CommandTier, Output, ParsedArgs, Record};
-use kxed_core::{AppErr, ConfigError, ExposeSecret, SecretString, MAX_CREDENTIALS_BYTES};
+use kxed_core::command::{CommandTier, Output, ParsedArgs, Record, usage_error};
+use kxed_core::{AppErr, ConfigError, ExposeSecret, MAX_CREDENTIALS_BYTES, SecretString};
 use std::io::{IsTerminal, Read, Write};
 
 pub(super) const SHOW: Builtin = Builtin {
@@ -28,8 +28,7 @@ pub(super) const UPDATE: Builtin = Builtin {
     run: run_update,
 };
 
-const REKEY_HINT: &str =
-    "nothing was written; to replace the file with one encrypted with this KXED_CREDENTIALS_KEY, pass --rekey";
+const REKEY_HINT: &str = "nothing was written; to replace the file with one encrypted with this KXED_CREDENTIALS_KEY, pass --rekey";
 
 fn run_show(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
     ready(show(&app, &args).map(BuiltinOutcome::ok))

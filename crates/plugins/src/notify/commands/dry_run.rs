@@ -1,10 +1,10 @@
 //! `notify dead retry` / `notify dead purge` 的 `--dry-run` 只读预览：零写库，统计将重投或将删除的死信数量。
 
 use super::MAX_ROWS;
-use crate::notify::store::{NotifyStore, MAX_PURGE_IDS, MAX_REPLAY_ROWS};
 use crate::notify::NotifyError;
-use kxed_core::command::{Cell, Output, Record};
+use crate::notify::store::{MAX_PURGE_IDS, MAX_REPLAY_ROWS, NotifyStore};
 use kxed_core::AppErr;
+use kxed_core::command::{Cell, Output, Record};
 use std::collections::BTreeSet;
 
 pub(super) async fn preview_retry(
@@ -111,9 +111,9 @@ async fn count_ids(store: &NotifyStore, ids: &[u64]) -> Result<u64, NotifyError>
 mod tests {
     use super::{preview_purge, preview_retry};
     use crate::notify::store::schema::create_statements;
-    use crate::notify::store::{NotifyStore, NotifyTables, DEAD_LETTER_TABLE};
-    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
+    use crate::notify::store::{DEAD_LETTER_TABLE, NotifyStore, NotifyTables};
     use crate::seaorm::SqlDialect;
+    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
     use kxed_core::command::Output;
     use serde_json::json;
     use std::sync::Arc;

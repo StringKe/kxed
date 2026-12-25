@@ -1,6 +1,6 @@
 use super::super::discovery::{
-    parse_advertise_cidr, parse_discovery_mode, parse_multicast_addr, select_interface_ip,
-    FabricDiscoveryMode,
+    FabricDiscoveryMode, parse_advertise_cidr, parse_discovery_mode, parse_multicast_addr,
+    select_interface_ip,
 };
 use super::*;
 use std::net::IpAddr;

@@ -10,12 +10,12 @@ pub use toolbar::MarkdownButton;
 
 use crate::sdui::markdown::markdown_body;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, PreparedField,
     field::{Field, FieldChrome},
     field_api::field_builders,
     shape::Leaf,
-    Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, PreparedField,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 use alpine::{EDITOR_REF, TOOLBAR_SCOPE};
 use std::time::Duration;
 

@@ -1,8 +1,8 @@
 //! `SqlIdentityStore` 主体表（`<p>_users`）显式列投影基础 CRUD 与乐观锁更新。
 
+use super::SqlIdentityStore;
 use super::codec::{decode_user, opt_ts_val, row_count, ts_val};
 use super::error::{map_db_err, map_unavailable};
-use super::SqlIdentityStore;
 use crate::identity::error::IdentityError;
 use crate::identity::model::{User, UserStatus};
 use crate::seaorm::sql::{placeholders, statement};

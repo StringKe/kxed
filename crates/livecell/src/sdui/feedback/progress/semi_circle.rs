@@ -3,7 +3,7 @@
 use crate::sdui::feedback::{clamp_percent, progress_style};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::widgets::svg_number;
-use crate::sdui::{stylesheet, RenderSsr};
+use crate::sdui::{RenderSsr, stylesheet};
 use std::f64::consts::PI;
 
 const WIDTH: f64 = 100.0;
@@ -104,11 +104,7 @@ impl SemiCircleProgress {
     }
 
     fn center_y(&self) -> f64 {
-        if self.up() {
-            HEIGHT
-        } else {
-            0.0
-        }
+        if self.up() { HEIGHT } else { 0.0 }
     }
 
     /// 填充比例 `fraction` 处的弧上坐标。0 在起点端，1 在另一端。

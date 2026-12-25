@@ -1,8 +1,8 @@
 //! 详情页 Infolist 金额条目：与 `MoneyColumn` 保持一致的零 `f64` 解析、千分位、静态/动态币种、正负号与盈亏语义色。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
 use crate::sdui::display::MoneyDisplay;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::table::column_style;

@@ -1,5 +1,5 @@
-use super::control::LocalControl;
 use super::TaskService;
+use super::control::LocalControl;
 use crate::task::entry::Entry;
 use crate::task::handle::TaskControl;
 use crate::task::{TaskHandle, TaskLookupError, TaskSpec};

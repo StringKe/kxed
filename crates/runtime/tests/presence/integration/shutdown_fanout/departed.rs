@@ -1,7 +1,7 @@
 use super::peer::{Fault, Peer};
 use super::{owns, wait_for};
 use bytes::Bytes;
-use kxed_core::testing::{geometric_midpoint, UNTESTED_DEADLINE};
+use kxed_core::testing::{UNTESTED_DEADLINE, geometric_midpoint};
 use kxed_runtime::fabric::{FabricSettings, NodeId, Uid};
 use kxed_runtime::presence::ClientFrame;
 use std::sync::atomic::Ordering;
@@ -186,11 +186,13 @@ async fn a_restarted_peer_settles_the_old_generation_without_abandonment() {
     })
     .await;
     draining.await.unwrap().unwrap();
-    assert!(source
-        .presence
-        .render_metrics()
-        .lines()
-        .any(|line| line == "kxed_presence_final_snapshot_abandon_total 0"));
+    assert!(
+        source
+            .presence
+            .render_metrics()
+            .lines()
+            .any(|line| line == "kxed_presence_final_snapshot_abandon_total 0")
+    );
     source.presence.shutdown().await.unwrap();
     replacement.presence.shutdown().await.unwrap();
     source.fabric.shutdown().await;

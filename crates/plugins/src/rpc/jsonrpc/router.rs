@@ -1,18 +1,18 @@
 //! `JsonRpcRouter`：可独立构建的 JSON-RPC 2.0 Axum Router，支持严格单请求解码、先鉴权后解析、
 //! 自定义协议错误格式与方法分发；既可交给 `JsonRpcPlugin` 挂主路由，也可直接挂到独立 HTTP 监听。
 
-use super::events::{validate_resource_metadata_url, JsonRpcEventHook, SharedJsonRpcEventHook};
+use super::events::{JsonRpcEventHook, SharedJsonRpcEventHook, validate_resource_metadata_url};
 use super::flexible::{
     JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcDispatcher, JsonRpcFuture, SharedMethodHandler,
 };
 use super::plugin::JsonRpcState;
 use super::protocol;
 use super::strict::{JsonRpcProtocolErrorFormatter, JsonRpcStrictSingleOptions};
-use super::types::{JsonRpcError, DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH};
-use axum::routing::post;
+use super::types::{DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, JsonRpcError};
 use axum::Router;
-use kxed_core::plugin::{PluginError, PluginResult};
+use axum::routing::post;
 use kxed_core::HttpListenerService;
+use kxed_core::plugin::{PluginError, PluginResult};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;

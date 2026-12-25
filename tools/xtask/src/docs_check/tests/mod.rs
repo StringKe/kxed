@@ -1,5 +1,5 @@
-use super::slug::{slug, Slugger};
-use super::{check, features, links, patches, Tracked};
+use super::slug::{Slugger, slug};
+use super::{Tracked, check, features, links, patches};
 use std::collections::BTreeSet;
 use tempfile::TempDir;
 
@@ -35,7 +35,9 @@ fn notes(rows: &[&str]) -> String {
         .iter()
         .map(|name| format!("| `{name}` | 0.9 | fix |\n"))
         .collect();
-    format!("# third_party\n\n## 补丁表\n\n| crate | 版本 | 修复 |\n|---|---|---|\n{table}\n## 其他\n\n| `extra` | x | y |\n|---|---|---|\n")
+    format!(
+        "# third_party\n\n## 补丁表\n\n| crate | 版本 | 修复 |\n|---|---|---|\n{table}\n## 其他\n\n| `extra` | x | y |\n|---|---|---|\n"
+    )
 }
 
 #[test]

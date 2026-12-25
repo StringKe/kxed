@@ -1,5 +1,5 @@
 use super::enum_tables::{
-    check_density, check_errors, check_session, error_table, session_values, Enums,
+    Enums, check_density, check_errors, check_session, error_table, session_values,
 };
 
 const SOURCE: &str = r#"

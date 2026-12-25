@@ -2,7 +2,7 @@
 //! 都是基准变量，整数时长的单位后缀只用 `_SECS`、`_MS`；`.env` 与 Caddyfile 里的单下划线变量只有 NAMING 第 5 节列出的几类。
 
 use super::exceptions::{HISTORY_REGISTRIES, HOST_VARIABLES};
-use crate::docs_check::env_names::{is_allowed_in_documents, is_tool_or_host, BOOTSTRAP};
+use crate::docs_check::env_names::{BOOTSTRAP, is_allowed_in_documents, is_tool_or_host};
 
 const PREFIX: &str = "KXED_";
 const ORDERED: &[&str] = &["TEST", "BENCH"];

@@ -1,6 +1,6 @@
 use super::I18nPlugin;
-use crate::i18n::db::{refresh_loop, DynamicTranslations};
 use crate::i18n::I18nConfig;
+use crate::i18n::db::{DynamicTranslations, refresh_loop};
 use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};

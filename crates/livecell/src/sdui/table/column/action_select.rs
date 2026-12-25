@@ -1,15 +1,15 @@
 //! 动作驱动行内选择列：以紧凑着色徽章触发器展开行动作菜单，过滤当前值与无权选项，无可用项或禁用时降级为只读徽章。
 
+use super::TableColumn;
 use super::action_binding::{
-    popconfirm_menu_item, push_unique_action, resolve_cell_action, BoundRowAction, ConfirmConfig,
-    PopconfirmMenuSpec,
+    BoundRowAction, ConfirmConfig, PopconfirmMenuSpec, popconfirm_menu_item, push_unique_action,
+    resolve_cell_action,
 };
 use super::badge::render_readonly_badge;
 use super::builders::column_builders;
 use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
 use crate::sdui::display::display_style;
 use crate::sdui::fields::SelectOption;
 use crate::sdui::menu::{Menu, MenuItem, MenuPlacement};

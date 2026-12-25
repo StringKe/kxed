@@ -1,13 +1,13 @@
 use super::PluginHarness;
-use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginStop};
 use crate::WsRoutes;
+use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginStop};
+use axum::Router;
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::get;
-use axum::Router;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tower::ServiceExt;
 
 struct Routes(Arc<AtomicBool>);

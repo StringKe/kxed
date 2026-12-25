@@ -1,12 +1,12 @@
 use super::raw_http_request;
 use crate::support::{
-    app_config, mesh_addr_of, mesh_config, mesh_config_with_bind, mesh_url, start_node, start_peer,
-    wait_for_peers, PSK_PRIMARY,
+    PSK_PRIMARY, app_config, mesh_addr_of, mesh_config, mesh_config_with_bind, mesh_url,
+    start_node, start_peer, wait_for_peers,
 };
-use kxed::plugins::mesh::{AppCtxMesh, MeshPeerConfig, MeshPlugin, MESH_SUBPROTOCOL};
+use kxed::plugins::mesh::{AppCtxMesh, MESH_SUBPROTOCOL, MeshPeerConfig, MeshPlugin};
 use kxed::prelude::*;
-use kxed_core::testing::PluginHarness;
 use kxed_core::ProcessRole;
+use kxed_core::testing::PluginHarness;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 #[kxed::tokio::test(flavor = "multi_thread")]

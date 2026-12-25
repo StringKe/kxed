@@ -1,8 +1,8 @@
+use super::SqlDialect;
 use super::pool::release::{MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL};
 use super::session_whitelist::{
-    session_statements_for, SessionDialect, MYSQL_TIDB_SESSION_STATEMENTS,
+    MYSQL_TIDB_SESSION_STATEMENTS, SessionDialect, session_statements_for,
 };
-use super::SqlDialect;
 
 #[test]
 fn whitelist_covers_core_statements_and_excludes_forbidden_transaction_set() {
@@ -13,9 +13,10 @@ fn whitelist_covers_core_statements_and_excludes_forbidden_transaction_set() {
     assert!(sqls.contains(&MYSQL_SESSION_TIME_ZONE_SQL));
     assert!(sqls.contains(&TIDB_RESET_SNAPSHOT_SQL));
     assert!(sqls.iter().any(|sql| sql.contains("max_execution_time")));
-    assert!(sqls
-        .iter()
-        .any(|sql| sql.contains("tidb_idle_transaction_timeout")));
+    assert!(
+        sqls.iter()
+            .any(|sql| sql.contains("tidb_idle_transaction_timeout"))
+    );
     assert!(sqls.iter().any(|sql| sql.contains("lock_wait_timeout")));
     for sql in &sqls {
         let upper = sql.to_ascii_uppercase();
@@ -44,12 +45,14 @@ fn statements_filter_accurately_by_sql_dialect() {
         stmt.dialect,
         SessionDialect::MysqlAndTidb | SessionDialect::TidbOnly
     )));
-    assert!(tidb
-        .iter()
-        .any(|stmt| stmt.probe_sql == TIDB_RESET_SNAPSHOT_SQL));
-    assert!(tidb
-        .iter()
-        .all(|stmt| !stmt.probe_sql.contains("lock_wait_timeout = 31536000")));
+    assert!(
+        tidb.iter()
+            .any(|stmt| stmt.probe_sql == TIDB_RESET_SNAPSHOT_SQL)
+    );
+    assert!(
+        tidb.iter()
+            .all(|stmt| !stmt.probe_sql.contains("lock_wait_timeout = 31536000"))
+    );
 
     assert!(session_statements_for(SqlDialect::Postgres).is_empty());
     assert!(session_statements_for(SqlDialect::Sqlite).is_empty());
@@ -57,10 +60,10 @@ fn statements_filter_accurately_by_sql_dialect() {
 
 #[cfg(feature = "seaorm-sqlite")]
 mod preflight_tests {
+    use super::super::SqlDialect;
     use super::super::session_whitelist::{
         preflight_session_statements_with, session_statements_for,
     };
-    use super::super::SqlDialect;
     use sea_orm::{
         ConnectionTrait, Database, DbBackend, DbErr, ExecResult, QueryResult, Statement,
     };
@@ -144,9 +147,11 @@ mod preflight_tests {
             failed,
             vec!["seaorm.max_execution_time", "task_sql.tidb_session_limits"]
         );
-        assert!(report.results[1]
-            .error
-            .as_deref()
-            .is_some_and(|msg| msg.contains("1227")));
+        assert!(
+            report.results[1]
+                .error
+                .as_deref()
+                .is_some_and(|msg| msg.contains("1227"))
+        );
     }
 }

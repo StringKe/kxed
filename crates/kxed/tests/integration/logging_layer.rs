@@ -2,11 +2,11 @@
 //! 全局 subscriber 每个进程只能装一次，nextest 让每个用例独占进程。
 
 use crate::transport_limits::{http_get, split_response};
-use kxed::logging::tracing_subscriber::layer::{Context, Layer};
 use kxed::logging::Logging;
+use kxed::logging::tracing_subscriber::layer::{Context, Layer};
 use kxed::prelude::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone, Default)]
 struct ServerErrorWarnings(Arc<AtomicUsize>);

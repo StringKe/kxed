@@ -1,11 +1,11 @@
 use super::*;
 use crate::redis::fred::prelude::{ClientLike, Config as FredConfig, Pool as FredPool};
 use crate::security::config::SecurityConfig;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::ConfigLoader;
 use serde_json::json;
 use std::collections::HashMap;

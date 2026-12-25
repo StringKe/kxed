@@ -1,8 +1,8 @@
 use super::Sample;
 use futures_util::future::try_join_all;
-use kxed::axum::{routing::get, Router};
-use kxed::config::ConfigLoader;
 use kxed::App;
+use kxed::axum::{Router, routing::get};
+use kxed::config::ConfigLoader;
 use kxed_bench::{authz, http, resources};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};

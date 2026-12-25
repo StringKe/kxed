@@ -1,10 +1,10 @@
+use super::OAuthProviderService;
 use super::manage::ClientCredentials;
 use super::token::{IssueBundleParams, TokenRequest};
-use super::OAuthProviderService;
 use crate::auth::provider::crypto::{hash_secret, now_unix_secs, parse_scopes};
 use crate::auth::provider::{
-    OAuthAuditKind, OAuthErrorCode, OAuthProviderError, RefreshConsumeResult, TokenIssueResponse,
-    GRANT_REFRESH_TOKEN,
+    GRANT_REFRESH_TOKEN, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, RefreshConsumeResult,
+    TokenIssueResponse,
 };
 
 impl OAuthProviderService {

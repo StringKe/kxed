@@ -1,11 +1,11 @@
 use super::super::form::{self, FormView};
-use super::{submit, EditPage};
+use super::{EditPage, submit};
 use crate::fly::i18n;
 use crate::fly::parts::form::PendingSaveConfirm;
 use crate::fly::resource::actions::PageHeader;
 use crate::fly::resource::feedback::header_delete;
 use crate::fly::resource::{
-    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ACTION_SAVE,
+    ACTION_SAVE, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
 };
 use crate::sdui::{Button, Color, Link, MessageArg, PageLanguage, RenderCtx, RenderSsr};
 

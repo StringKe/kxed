@@ -3,7 +3,7 @@
 mod sections;
 
 use super::status_color;
-use crate::admin::page::{text, PageCtx};
+use crate::admin::page::{PageCtx, text};
 use crate::shop::CURRENCY;
 use kxed::plugins::livecell::sdui::{
     Badge, Drawer, DrawerToggle, FormState, Grid, NumberColumn, Record, RecordPage, ResourcePage,

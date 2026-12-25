@@ -2,7 +2,7 @@
 
 use super::PageActions;
 use crate::fly::resource::actions::{
-    build_header_control, pack_header_controls, HeaderControl, PageHeader,
+    HeaderControl, PageHeader, build_header_control, pack_header_controls,
 };
 use crate::sdui::{
     Closure, ClosureCtx, Link, RenderOperation, ResourcePage, Schema, SchemaNode, Viewer,

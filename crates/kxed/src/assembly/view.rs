@@ -5,10 +5,10 @@ use crate::plugin::{
 };
 use crate::protocol::http::MetricsRenderer;
 use crate::server::{
-    compose_runtime, FabricState, ReceiverRejectMetrics, RuntimeComponents, RuntimeSettings,
-    TransportLimits,
+    FabricState, ReceiverRejectMetrics, RuntimeComponents, RuntimeSettings, TransportLimits,
+    compose_runtime,
 };
-use crate::topic::{TopicFanout, TOPIC_MEMBERSHIPS_PER_CONNECTION};
+use crate::topic::{TOPIC_MEMBERSHIPS_PER_CONNECTION, TopicFanout};
 use kxed_runtime::event::EventService;
 use kxed_runtime::fabric::FabricHandle;
 use kxed_runtime::presence::PresenceService;

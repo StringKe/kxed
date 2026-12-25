@@ -5,12 +5,12 @@
 mod node;
 
 use crate::support::{
-    http_request, metric_sum, read_events, spawn_service_process, sqlite_url, wait_until,
-    ProcessGuard, EVENT_LIMIT, POLL_INTERVAL,
+    EVENT_LIMIT, POLL_INTERVAL, ProcessGuard, http_request, metric_sum, read_events,
+    spawn_service_process, sqlite_url, wait_until,
 };
 use futures_util::{SinkExt, StreamExt};
 use node::{CHILD_ENTRY, DB_ENV, LOG_ENV, PARK_MARKER_ENV, ROLE_ENV};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::Path as FsPath;
@@ -348,9 +348,11 @@ async fn scenario_f_two_web_two_worker_survives_web_sigterm_and_worker_sigkill()
         2,
         "both normal jobs must execute strictly once: {completed_jobs:?}"
     );
-    assert!(completed_jobs
-        .iter()
-        .any(|(label, pid)| label == "after-failover" && *pid == survivor_pid));
+    assert!(
+        completed_jobs
+            .iter()
+            .any(|(label, pid)| label == "after-failover" && *pid == survivor_pid)
+    );
 
     // 5. 验证 (d)：`web-2` 全程零 `claim` / `cron` / `prune`。
     assert_web_zero_background_ops(&web2, "web-2").await;

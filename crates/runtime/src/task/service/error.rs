@@ -12,10 +12,14 @@ pub enum TaskServiceError {
     #[error("{0}")]
     Storage(#[source] crate::task::storage::TaskStoreError),
     /// 配置了却没有任何 `#[task(queue = ..)]` 用到的队列，多半是拼错了名字。
-    #[error("tasks.queues configures queue `{0}`, but no #[task(queue = \"{0}\")] declares it; fix the name or remove the entry")]
+    #[error(
+        "tasks.queues configures queue `{0}`, but no #[task(queue = \"{0}\")] declares it; fix the name or remove the entry"
+    )]
     UndeclaredQueue(String),
     /// `tasks.routes` 的声明名不是本 binary 的 Normal `#[task]`，或目标队列没有任何声明用到。
-    #[error("tasks.routes routes `{task}` to queue `{queue}`, but `{task}` must name a Normal #[task] in this binary and `{queue}` must be `default` or a queue some #[task(queue = \"..\")] declares; fix the entry or remove it")]
+    #[error(
+        "tasks.routes routes `{task}` to queue `{queue}`, but `{task}` must name a Normal #[task] in this binary and `{queue}` must be `default` or a queue some #[task(queue = \"..\")] declares; fix the entry or remove it"
+    )]
     UndeclaredRoute { task: String, queue: String },
 }
 

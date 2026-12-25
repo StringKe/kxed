@@ -5,13 +5,13 @@ use crate::redis::{RedisPlugin, RedisPool};
 use crate::session::{
     Session, SessionBackendOperation, SessionKey, SessionMetrics, SessionPlugin, SessionReader,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::StatusCode;
+use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;

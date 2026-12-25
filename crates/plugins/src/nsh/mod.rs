@@ -19,10 +19,10 @@ mod trace;
 mod web;
 
 pub use crate::delivery::{
-    sha256_hex, validate_app_id, validate_asset_file_name, validate_channel,
-    verify_ed25519_signature, DeliverySigningKey as NshSigningKey,
+    DeliverySigningKey as NshSigningKey, sha256_hex, validate_app_id, validate_asset_file_name,
+    validate_channel, verify_ed25519_signature,
 };
-pub use config::{NshConfig, NshWebConfig, DEFAULT_NSH_CHANNEL, DEFAULT_NSH_PREFIX};
+pub use config::{DEFAULT_NSH_CHANNEL, DEFAULT_NSH_PREFIX, NshConfig, NshWebConfig};
 pub use error::{NshError, NshTablesError};
 pub use events::{NshEvent, NshEventEmitter, NshEventKind, NshEventListener};
 pub use handle::{AppCtxNsh, NshHandle};
@@ -34,10 +34,10 @@ pub use model::{
 pub use plugin::{NshCapability, NshPlugin};
 #[cfg(feature = "nsh-ssr")]
 pub use ssr::{NshPage, NshSsr};
+pub use store::{
+    DEFAULT_NSH_APP_RELEASES_TABLE, DEFAULT_NSH_BLOBS_TABLE, DEFAULT_NSH_PACKAGES_TABLE,
+    DEFAULT_NSH_REVOCATIONS_TABLE, MemoryNshStore, NshStore, NshStoreFuture, NshTables,
+};
 #[cfg(feature = "nsh-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "nsh-sql")))]
-pub use store::{nsh_migrations, nsh_migrations_with_tables, SqlNshStore};
-pub use store::{
-    MemoryNshStore, NshStore, NshStoreFuture, NshTables, DEFAULT_NSH_APP_RELEASES_TABLE,
-    DEFAULT_NSH_BLOBS_TABLE, DEFAULT_NSH_PACKAGES_TABLE, DEFAULT_NSH_REVOCATIONS_TABLE,
-};
+pub use store::{SqlNshStore, nsh_migrations, nsh_migrations_with_tables};

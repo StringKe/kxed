@@ -4,7 +4,7 @@
 
 use super::markdown::outline;
 use super::sources::{self, identifier};
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;

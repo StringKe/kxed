@@ -3,7 +3,7 @@
 use super::{DateRange, RangePicker, RangePreset};
 use crate::sdui::schema::{ClosureCtx, Validator};
 use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render_with(field: &RangePicker, state: Value, restore: bool) -> String {

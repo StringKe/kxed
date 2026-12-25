@@ -18,7 +18,7 @@ mod waits;
 mod wire_names;
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};

@@ -6,9 +6,9 @@ use super::types::{Runtime, ShutdownTaskSet, TrackedChildTask};
 use crate::plugin::PluginReadiness;
 use drain::{drain_child_tasks, drain_runtime_tasks, drain_udp_receivers};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 #[cfg(test)]
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 /// 在途请求交回 permit 是事件驱动的，但 Semaphore 没有「回到满额」的通知；

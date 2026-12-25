@@ -14,9 +14,11 @@ fn registered_keys_carry_the_section_namespace() {
     let plain = "kxed_core::config_section!(Plain);\nconst NAMESPACE: &'static str = \"plain\";\n";
     assert!(registered("b.rs", plain).unwrap().is_empty());
     let unpaired = "kxed_core::config_section!(Far, cluster_consistent = [\"key\"]);\n";
-    assert!(registered("c.rs", unpaired)
-        .unwrap_err()
-        .contains("0 `const NAMESPACE`"));
+    assert!(
+        registered("c.rs", unpaired)
+            .unwrap_err()
+            .contains("0 `const NAMESPACE`")
+    );
 }
 
 #[test]
@@ -66,6 +68,8 @@ fn the_key_table_and_consistent_rows_must_match_the_registrations() {
             "docs/reference/CONFIGURATION.md:7: `audit.actor_id_length` is in the 集群一致键 table but no config_section! registers it as cluster_consistent",
         ]
     );
-    assert!(check("没有表。\n", &BTreeSet::new())[0]
-        .contains("has no table under a `集群一致键` heading"));
+    assert!(
+        check("没有表。\n", &BTreeSet::new())[0]
+            .contains("has no table under a `集群一致键` heading")
+    );
 }

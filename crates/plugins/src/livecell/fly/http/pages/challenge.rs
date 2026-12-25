@@ -1,7 +1,7 @@
-use super::{render_customized, Feedback};
-use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::http::{actions, forms, status, Failure};
+use super::{Feedback, render_customized};
 use crate::livecell::fly::FlyAccounts;
+use crate::livecell::fly::http::words::Words;
+use crate::livecell::fly::http::{Failure, actions, forms, status};
 use crate::session::Session;
 use axum::{extract::State, response::Response};
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
@@ -87,13 +87,13 @@ fn build_challenge_page(
 #[cfg(test)]
 mod tests {
     use super::build_challenge_page;
+    use crate::livecell::fly::FlyAccounts;
     use crate::livecell::fly::http::forms::FieldIssue;
     use crate::livecell::fly::http::words::Words;
-    use crate::livecell::fly::FlyAccounts;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::{
         AccountError, AccountProfile, AccountService, AccountTenant,
     };
-    use kxed_livecell::Viewer;
     use std::sync::Arc;
 
     struct DummyService;

@@ -3,7 +3,7 @@ use super::{
     TIDB_FAKETIME_IMAGE,
 };
 use crate::support;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::{Command, Stdio};
 
 const HOLD_PREFIX: &str = "kxed-test-image-hold-";

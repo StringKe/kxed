@@ -1,4 +1,4 @@
-use crate::sdui::layouts::{tab_url_key, Tab, TabPlacement, Tabs};
+use crate::sdui::layouts::{Tab, TabPlacement, Tabs, tab_url_key};
 use crate::sdui::{PreEscaped, Schema, Size, TextInput};
 
 fn account_tabs() -> Tabs {
@@ -105,10 +105,12 @@ fn tab_lists_navigate_by_arrow_keys_along_their_orientation() {
         .render_to_string();
     assert!(bottom.contains("kxed-tabs-bottom"));
     assert!(!bottom.contains("aria-orientation="));
-    assert!(account_tabs()
-        .placement(TabPlacement::End)
-        .render_to_string()
-        .contains("kxed-tabs-end"));
+    assert!(
+        account_tabs()
+            .placement(TabPlacement::End)
+            .render_to_string()
+            .contains("kxed-tabs-end")
+    );
 }
 
 #[test]
@@ -126,10 +128,12 @@ fn line_tabs_end_the_tablist_with_a_hidden_ink_and_card_tabs_do_not() {
         .placement(TabPlacement::Start)
         .render_to_string();
     assert_eq!(persisted.matches("kxed-tab-ink").count(), 1);
-    assert!(!account_tabs()
-        .card()
-        .render_to_string()
-        .contains("kxed-tab-ink"));
+    assert!(
+        !account_tabs()
+            .card()
+            .render_to_string()
+            .contains("kxed-tab-ink")
+    );
 }
 
 #[test]
@@ -232,7 +236,7 @@ fn localized_tabs_builds_locale_tabs_and_round_trips_nested_json_objects() {
     use crate::sdui::{
         ClosureCtx, Dehydrator, LocalizedTabs, RenderOperation, Schema, TextInput, Viewer,
     };
-    use serde_json::{json, Map};
+    use serde_json::{Map, json};
     use std::collections::BTreeMap;
 
     let tabs = LocalizedTabs::field(

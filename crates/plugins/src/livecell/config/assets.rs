@@ -100,7 +100,7 @@ fn validate_base_url_origin(field: &str, value: &str) -> Result<(), ConfigError>
         Some(_) => {
             return Err(super::config_error(format!(
                 "{field} must use the http or https scheme"
-            )))
+            )));
         }
         None => {
             return if value.starts_with('/') && !value.starts_with("//") {
@@ -109,7 +109,7 @@ fn validate_base_url_origin(field: &str, value: &str) -> Result<(), ConfigError>
                 Err(super::config_error(format!(
                     "{field} must be an absolute path starting with `/` or an http(s) URL"
                 )))
-            }
+            };
         }
     };
     let host = authority.split('/').next().unwrap_or_default();

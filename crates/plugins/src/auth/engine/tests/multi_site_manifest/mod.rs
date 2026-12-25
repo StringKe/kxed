@@ -3,17 +3,17 @@
 mod rolling_compat;
 mod template_links;
 
-use crate::auth::engine::store::MemoryEntityStore;
-use crate::auth::engine::{CedarAuthorizer, EntityStore, SqlEntityStore, AUTH_MANIFESTS_TABLE};
-use crate::auth::sync::{
-    AppAuthzManifest, AuthSyncHub, AuthSyncSpoke, RoleTemplateManifest, MANIFEST_ENTITY_TYPE,
-};
 use crate::auth::AuthPlugin;
+use crate::auth::engine::store::MemoryEntityStore;
+use crate::auth::engine::{AUTH_MANIFESTS_TABLE, CedarAuthorizer, EntityStore, SqlEntityStore};
+use crate::auth::sync::{
+    AppAuthzManifest, AuthSyncHub, AuthSyncSpoke, MANIFEST_ENTITY_TYPE, RoleTemplateManifest,
+};
 use crate::mesh::plugin::test_mesh_loopback_pair;
 use kxed_core::auth::{
     ActionSchema, AttrSchema, AttrType, EntityTypeSchema, SchemaFragment, SchemaRegistry,
 };
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use sea_orm::{Database, DbBackend};
 use std::sync::Arc;
 

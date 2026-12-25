@@ -201,7 +201,9 @@ pub(crate) fn check_batch_ingest_config(config: &BatchIngestConfig) -> Result<()
         );
     }
     if !(MIN_BUFFERED_BYTES_LIMIT..=MAX_BUFFERED_BYTES_LIMIT).contains(&config.max_buffered_bytes) {
-        return Err(format!("max_buffered_bytes must be between {MIN_BUFFERED_BYTES_LIMIT} and {MAX_BUFFERED_BYTES_LIMIT}"));
+        return Err(format!(
+            "max_buffered_bytes must be between {MIN_BUFFERED_BYTES_LIMIT} and {MAX_BUFFERED_BYTES_LIMIT}"
+        ));
     }
     if config.max_buffered_bytes < config.max_batch_bytes {
         return Err(

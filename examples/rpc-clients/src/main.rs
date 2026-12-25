@@ -1,11 +1,11 @@
 //! 四个对外 procedure：只读查询、创建写入、带业务错误码的取消与流式订阅。每个函数同时暴露标准 REST 路由与 `/_rpc`，`OpenApiPlugin` 自动把两套路径投影进 `/openapi.json` 与 `/asyncapi.json`。
 //! `clients/` 下的样例用生成的客户端调用它们。
 
+use kxed::plugins::openapi::OpenApiPlugin;
 use kxed::plugins::openapi::utoipa::openapi::{
     self,
     security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
 };
-use kxed::plugins::openapi::OpenApiPlugin;
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]

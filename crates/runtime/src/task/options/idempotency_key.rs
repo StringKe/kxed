@@ -1,4 +1,4 @@
-use super::{TaskOptionsError, MAX_IDEMPOTENCY_KEY_BYTES};
+use super::{MAX_IDEMPOTENCY_KEY_BYTES, TaskOptionsError};
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;
 

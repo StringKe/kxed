@@ -1,6 +1,6 @@
 use super::{locale, sample};
 use crate::{
-    validate_message_ftl, Catalog, CatalogLookup, I18nError, Locale, MessageArg, OverlayCatalog,
+    Catalog, CatalogLookup, I18nError, Locale, MessageArg, OverlayCatalog, validate_message_ftl,
 };
 use std::sync::Arc;
 

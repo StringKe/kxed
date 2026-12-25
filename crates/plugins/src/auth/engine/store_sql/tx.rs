@@ -1,6 +1,6 @@
 use super::SqlEntityStore;
 use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
-use crate::auth::engine::store::{now_utc_us, EntityStatus, StoredEntity};
+use crate::auth::engine::store::{EntityStatus, StoredEntity, now_utc_us};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AttrValue, AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value as SeaValue};

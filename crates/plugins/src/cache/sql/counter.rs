@@ -1,6 +1,6 @@
 use super::{
-    active_condition, duration_ms, now_unix_ms, stale_condition, unavailable, SqlCacheStore,
-    KIND_COUNTER,
+    KIND_COUNTER, SqlCacheStore, active_condition, duration_ms, now_unix_ms, stale_condition,
+    unavailable,
 };
 use crate::cache::CacheError;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};

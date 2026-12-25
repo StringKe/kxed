@@ -3,7 +3,7 @@
 use super::display_style;
 use crate::sdui::actions::CopyButton;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{stylesheet, view, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{PreEscaped, RenderSink, RenderSsr, stylesheet, view};
 
 pub struct Code {
     text: Closure<String>,

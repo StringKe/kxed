@@ -1,7 +1,7 @@
 use crate::server::FakeRedis;
-use crate::{eventually, manager, POOL_SIZE};
-use kxed_plugins::redis::fred::interfaces::KeysInterface;
+use crate::{POOL_SIZE, eventually, manager};
 use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::fred::interfaces::KeysInterface;
 
 /// 网络黑洞后立即停机：连接仍显示已连接，QUIT 排在收不到回复的在途命令之后发不出去。
 /// shutdown 在自己的切片内强制关闭连接即算完成，不报超时；在途命令的调用方拿到错误，不会一直挂起。

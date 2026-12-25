@@ -1,6 +1,6 @@
 use super::super::rounds::Target;
 use super::super::{Kv, Sql};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::services) enum Backend {
@@ -48,9 +48,14 @@ impl Backend {
     ];
 
     pub(in crate::services) fn parse(value: &str) -> Result<Self> {
-        match Self::ALL.into_iter().find(|backend| backend.label() == value) {
+        match Self::ALL
+            .into_iter()
+            .find(|backend| backend.label() == value)
+        {
             Some(backend) => Ok(backend),
-            None => bail!("--backend accepts pg, mysql, tidb, redis, valkey, meili, typesense, clickhouse, es or opensearch, not {value}"),
+            None => bail!(
+                "--backend accepts pg, mysql, tidb, redis, valkey, meili, typesense, clickhouse, es or opensearch, not {value}"
+            ),
         }
     }
 

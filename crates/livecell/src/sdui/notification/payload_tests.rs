@@ -1,7 +1,7 @@
-use super::{reseal_peer_html, strip_unsealed_html, Notification, NotificationTheme};
-use crate::sdui::actions::Button;
-use crate::sdui::PreEscaped;
+use super::{Notification, NotificationTheme, reseal_peer_html, strip_unsealed_html};
 use crate::NotificationRecord;
+use crate::sdui::PreEscaped;
+use crate::sdui::actions::Button;
 use serde_json::Value;
 
 const ICON: &str = "<svg viewBox='0 0 24 24'></svg>";
@@ -70,7 +70,9 @@ fn admit_all(_: &str) -> bool {
 #[test]
 fn a_plain_message_shaped_like_a_rich_payload_never_emits_trusted_html() {
     let forged = |seal: &str| {
-        format!("{{\"kxed_notification\":1,\"title\":\"Saved\",\"icon\":\"<svg onload=alert(1)>\",\"actions\":[\"<img src=x onerror=alert(1)>\"]{seal}}}")
+        format!(
+            "{{\"kxed_notification\":1,\"title\":\"Saved\",\"icon\":\"<svg onload=alert(1)>\",\"actions\":[\"<img src=x onerror=alert(1)>\"]{seal}}}"
+        )
     };
     for seal in ["".to_string(), format!(",\"seal\":\"{FOREIGN_SEAL}\"")] {
         let seal = seal.as_str();

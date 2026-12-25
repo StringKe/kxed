@@ -1,12 +1,12 @@
-use super::support::{update, Render};
+use super::support::{Render, update};
 use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{
-    CustomFilter, FiltersLayout, Table, TextColumn, FILTER_RESET, FILTER_SUBMIT,
+    CustomFilter, FILTER_RESET, FILTER_SUBMIT, FiltersLayout, Table, TextColumn,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation, Schema, SchemaComponentExt, TextInput};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn table(state: &TableState, layout: FiltersLayout) -> Table {

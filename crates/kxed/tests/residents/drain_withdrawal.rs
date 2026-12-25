@@ -8,14 +8,14 @@ use kxed::plugin::{PluginManager, PluginReadiness};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
 use kxed::{App, AppCtx, AppErr};
 use kxed_runtime::fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, MailboxHandler, NodeId,
-    ProcessCapabilities, Reject, KIND_RESERVED, KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, KIND_RESERVED,
+    KIND_TASK_EXECUTE, MailboxHandler, NodeId, ProcessCapabilities, Reject,
 };
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const NAMESPACE: &str = "kxed.tests.drain_withdrawal";

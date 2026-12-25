@@ -1,6 +1,6 @@
 //! 带元数据的 topic 成员跟踪：每个进程持有全集群被跟踪条目的副本，uid 在 topic 里第一次出现与最后一次消失时通知宿主。语义与上限见 README「成员跟踪」。
 
-use crate::fabric::{Reject, Uid, MAX_PAYLOAD};
+use crate::fabric::{MAX_PAYLOAD, Reject, Uid};
 use crate::presence::members::MAX_TOPIC_NAME_BYTES;
 use bytes::Bytes;
 use serde::de::DeserializeOwned;

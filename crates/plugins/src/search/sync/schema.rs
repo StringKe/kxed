@@ -1,14 +1,14 @@
 use super::comments::{
-    ensure_comments, DEAD_LETTER_INDEX_COMMENT, DEAD_LETTER_TABLE_COMMENT,
-    OUTBOX_CLAIM_INDEX_COMMENT, OUTBOX_KEY_INDEX_COMMENT, OUTBOX_OWNER_INDEX_COMMENT,
-    OUTBOX_TABLE_COMMENT, PROGRESS_TABLE_COMMENT,
+    DEAD_LETTER_INDEX_COMMENT, DEAD_LETTER_TABLE_COMMENT, OUTBOX_CLAIM_INDEX_COMMENT,
+    OUTBOX_KEY_INDEX_COMMENT, OUTBOX_OWNER_INDEX_COMMENT, OUTBOX_TABLE_COMMENT,
+    PROGRESS_TABLE_COMMENT, ensure_comments,
 };
 use super::sql::{begin, failed};
 use super::tables::SearchSyncTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::SqlDialect;
 use crate::search::SearchError;
 
 /// 建立默认表名的 outbox、dead letter 与导入进度三张表，可重复执行。
@@ -274,11 +274,15 @@ mod tests {
                 "{:?}",
                 statements[0]
             );
-            assert!(statements[0]
-                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '同步任务 ID（雪花编号）'"));
+            assert!(
+                statements[0]
+                    .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '同步任务 ID（雪花编号）'")
+            );
             assert!(statements[0].contains("INDEX kxed_search_outbox_claim"));
-            assert!(statements[1]
-                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '死信记录 ID（雪花编号）'"));
+            assert!(
+                statements[1]
+                    .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '死信记录 ID（雪花编号）'")
+            );
             assert!(statements[1].contains("INDEX kxed_search_dead_letter_index"));
             assert!(statements[2].contains("previous_index VARCHAR(160) NULL"));
         }

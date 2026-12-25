@@ -1,7 +1,7 @@
 use super::{
-    classify_delta_apply, generate_authority_id, normalize_authority_id, now_utc_us,
     DeltaApplyAction, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
-    StoredPolicyTemplate, StoredTemplateLink,
+    StoredPolicyTemplate, StoredTemplateLink, classify_delta_apply, generate_authority_id,
+    normalize_authority_id, now_utc_us,
 };
 use kxed_core::auth::{AuthzError, EntityUid};
 

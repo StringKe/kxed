@@ -1,5 +1,5 @@
 use crate::support::serve_router;
-use axum::http::{header, Method, StatusCode};
+use axum::http::{Method, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::post;
 use axum::{Json, Router};
@@ -9,9 +9,9 @@ use kxed_plugins::http_client::{
 use kxed_plugins::rpc::jsonrpc::{
     JsonRpcClient, JsonRpcClientError, JsonRpcId, JsonRpcStrictResponseOptions,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 fn raw_json_response(status: u16, body: &str) -> FakeResponse {

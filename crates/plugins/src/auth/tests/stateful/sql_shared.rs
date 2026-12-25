@@ -4,12 +4,12 @@ use crate::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore,
     StatefulAuthConfig, TokenScope, UnavailableCause,
 };
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ExposeSecret;
+use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, TransactionTrait};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) async fn connect() -> DatabaseConnection {

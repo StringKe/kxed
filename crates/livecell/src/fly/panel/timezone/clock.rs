@@ -1,7 +1,7 @@
 //! 顶栏时区时钟偏移换算：委托 `jiff` 内置 IANA tzdb 输出精确 `HH:MM` 与 `YYYY-MM-DD HH:MM:SS`。
 
 use crate::fly::panel::timezone::alias;
-use jiff::{tz::TimeZone, Timestamp};
+use jiff::{Timestamp, tz::TimeZone};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 按 IANA 时区标识计算 `HH:MM` 顶栏时钟文本（含完整夏令时、`Etc/GMT±N` 与 `UTC±HH[:MM]`）。

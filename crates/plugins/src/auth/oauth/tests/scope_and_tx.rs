@@ -201,11 +201,13 @@ async fn sql_oauth_identity_store_supports_scopes_external_tx_and_legacy_upgrade
         .await
         .unwrap();
     tx_unlink_rollback.rollback().await.unwrap();
-    assert!(scoped_tx
-        .find_by_external("google", "tx-sub-1")
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        scoped_tx
+            .find_by_external("google", "tx-sub-1")
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     let tx_unlink_commit = db.begin().await.unwrap();
     scoped_tx

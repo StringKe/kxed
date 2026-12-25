@@ -19,18 +19,18 @@ pub use badge::{Badge, BadgeVariant};
 pub use burger::Burger;
 pub use code::Code;
 pub use divider::{Divider, DividerLabelPosition, DividerOrientation};
-pub use empty::EmptyValue;
 #[cfg(any(feature = "fly", test))]
 pub(crate) use empty::EMPTY_TEXT;
+pub use empty::EmptyValue;
 pub(crate) use empty::{empty_text, render_empty};
 pub use indicator::{Indicator, IndicatorPosition};
 pub(crate) use money::MoneyDisplay;
 pub use money_value::MoneyValue;
 pub(crate) use number::{
-    currency_text, number_format_builders, viewer_locale_text, NumberFormat, CURRENCY_PRECISION,
+    CURRENCY_PRECISION, NumberFormat, currency_text, number_format_builders, viewer_locale_text,
 };
-pub use number::{format_number, NumberFormatter};
-pub(crate) use state::{state_builders, StateDisplay};
+pub use number::{NumberFormatter, format_number};
+pub(crate) use state::{StateDisplay, state_builders};
 pub use tag::Tag;
 pub use text::{TextBlock, TextWeight};
 

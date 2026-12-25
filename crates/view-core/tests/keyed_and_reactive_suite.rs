@@ -1,18 +1,18 @@
 use kxed_view_core::assets::AssetCollector;
 use kxed_view_core::block::{
-    diff_blocks, diff_keyed_list, longest_increasing_subsequence, BlockSnapshot, DiffScratch,
-    DynamicSlot, KeyedItemSnapshot, ListKey, WireTemplateId,
+    BlockSnapshot, DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey, WireTemplateId,
+    diff_blocks, diff_keyed_list, longest_increasing_subsequence,
 };
 use kxed_view_core::buffer::{AttrBag, HtmlBuffer};
-use kxed_view_core::reactive::{effect, is_tls_empty, memo, signal, with_runtime, ScopedRuntime};
+use kxed_view_core::reactive::{ScopedRuntime, effect, is_tls_empty, memo, signal, with_runtime};
 use kxed_view_core::render::RenderSink;
 use kxed_view_core::wire::{BinaryPatchFrame, KeyedPatchOp, PatchOp};
 use proptest::prelude::*;
 use std::collections::HashSet;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 fn lis_dp_len(arr: &[usize]) -> usize {

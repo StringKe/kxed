@@ -1,6 +1,6 @@
 //! 自定义协议直读 CAS 共享池（主壳 `kxed-app://localhost/...` 与子应用 `kxed-app://subapp-<id>/...`）及 Origin 级 HTTP 缓存清理。
 
-use http::{header, Response, StatusCode};
+use http::{Response, StatusCode, header};
 use kxed_client_core::ota::{OriginCacheClearer, OriginCachePolicy, OtaError, OtaManager};
 use std::sync::Mutex;
 

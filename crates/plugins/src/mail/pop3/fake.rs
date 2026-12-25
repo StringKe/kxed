@@ -1,5 +1,5 @@
-use crate::mail::pop3::{Pop3MessageInfo, Pop3Stat, Pop3UidlEntry};
 use crate::mail::MailError;
+use crate::mail::pop3::{Pop3MessageInfo, Pop3Stat, Pop3UidlEntry};
 use bytes::Bytes;
 use parking_lot::Mutex;
 use std::collections::VecDeque;

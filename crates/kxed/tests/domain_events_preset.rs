@@ -1,11 +1,11 @@
 #![cfg(all(feature = "testing", feature = "domain-events-mesh"))]
 
+use kxed::App;
 use kxed::plugins::domain_events::{
     AppCtxDomainEvents, DomainEventsPlugin, OutboxHistoryQuery, OutboxStatus,
 };
 use kxed::plugins::mesh::MeshPlugin;
-use kxed::testing::{config, TestApp, TestConfigExt};
-use kxed::App;
+use kxed::testing::{TestApp, TestConfigExt, config};
 
 async fn assert_rejected(app: App, reason: &str) {
     let report = app.check_config();

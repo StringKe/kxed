@@ -1,4 +1,4 @@
-use axum::{body::Body, extract::Request, http::StatusCode, middleware::Next, Router};
+use axum::{Router, body::Body, extract::Request, http::StatusCode, middleware::Next};
 use http_body_util::BodyExt;
 use kxed_core::audit::Actor;
 use kxed_core::auth::*;
@@ -11,7 +11,7 @@ use kxed_plugins::rpc::mcp::*;
 use kxed_runtime::{event::Event, procedure::*};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -204,10 +204,12 @@ async fn domain_events_explicit_target_group_and_out_of_order_version_convergenc
             matches!(err, DomainEventError::ConsumerGroupNotFound { ref consumer_group, .. } if consumer_group == &mg),
             "seed={SEED:#x} case={case} err={err:?}"
         );
-        assert!(!store
-            .has_inbox_event(&mg, "orders-svc", &mid)
-            .await
-            .unwrap());
+        assert!(
+            !store
+                .has_inbox_event(&mg, "orders-svc", &mid)
+                .await
+                .unwrap()
+        );
 
         let count = 3 + rng.idx(7);
         let mut evts: Vec<(String, i64)> = (1..=count as i64)

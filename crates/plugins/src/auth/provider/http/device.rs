@@ -1,11 +1,11 @@
 use super::{
-    check_rate_limit, json_no_store, redirect_no_store, secure_html_response, DEVICE_QUOTA,
+    DEVICE_QUOTA, check_rate_limit, json_no_store, redirect_no_store, secure_html_response,
 };
+use crate::auth::provider::OAuthProviderService;
 use crate::auth::provider::crypto::escape_html;
 use crate::auth::provider::service::{
     ClientCredentials, DeviceAuthorizeRequest, DeviceVerifyOutcome,
 };
-use crate::auth::provider::OAuthProviderService;
 use axum::extract::{Form, OriginalUri, Query, State};
 use axum::http::header::AUTHORIZATION;
 use axum::http::{Extensions, HeaderMap, StatusCode};

@@ -1,16 +1,16 @@
 //! 每个 gossip datagram 都经 AEAD 封装（见 seal）：chitchat delta 的版本号、删除标记与 reset 不持 PSK 就无法伪造或读取。chitchat 报文直接在进程内存编解码，不绑定任何回环辅助端口。
 
-use super::replay::ReplayWindow;
-use super::seal::{open, Dropped, GossipSealer, HEADER_LEN, OVERHEAD};
 use super::GossipAuthCounters;
+use super::replay::ReplayWindow;
+use super::seal::{Dropped, GossipSealer, HEADER_LEN, OVERHEAD, open};
 use anyhow::Context;
 use async_trait::async_trait;
-use chitchat::transport::{RecvOutcome, SendOutcome, Socket};
 use chitchat::ChitchatEnvelope;
+use chitchat::transport::{RecvOutcome, SendOutcome, Socket};
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// IPv4 UDP 载荷上限；chitchat 按扣除封装开销后的同一上限切 delta。
 pub(super) const MAX_DATAGRAM: usize = 65_507;

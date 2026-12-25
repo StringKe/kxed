@@ -2,7 +2,7 @@
 //! 仅 `Redirect` 与视图变更后的 `Unreachable` 立即重选路由，背压走退避重试，`Timeout` 与 `Interrupted` 均为终局结果。
 
 use crate::fabric::{
-    AckError, AskError, Dest, FabricHandle, NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY,
+    AckError, AskError, Dest, FabricHandle, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, NodeId,
 };
 use crate::resident::error::ResidentCallError;
 use crate::resident::payload;

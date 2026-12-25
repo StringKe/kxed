@@ -1,7 +1,7 @@
 use super::EventDelivery;
+use crate::event::EventOn;
 use crate::event::handler::invoke_event_on;
 use crate::event::metrics::EventMetrics;
-use crate::event::EventOn;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, TraceContext};
 use std::sync::Arc;

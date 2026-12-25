@@ -1,10 +1,10 @@
 use super::{
-    service_worker_response, ManifestIcon, ManifestRelatedApplication, ManifestScreenshot,
-    ManifestShortcut, WebManifest,
+    ManifestIcon, ManifestRelatedApplication, ManifestScreenshot, ManifestShortcut, WebManifest,
+    service_worker_response,
 };
 use axum::body::to_bytes;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
 use axum::http::StatusCode;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG};
 use axum::response::IntoResponse;
 
 #[tokio::test]
@@ -121,8 +121,10 @@ async fn service_worker_response_sets_js_content_type_no_cache_and_optional_scop
 
     let without_scope = service_worker_response("/* sw */", None);
     assert_eq!(without_scope.status(), StatusCode::OK);
-    assert!(without_scope
-        .headers()
-        .get("service-worker-allowed")
-        .is_none());
+    assert!(
+        without_scope
+            .headers()
+            .get("service-worker-allowed")
+            .is_none()
+    );
 }

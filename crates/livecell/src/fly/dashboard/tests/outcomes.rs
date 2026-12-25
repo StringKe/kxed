@@ -1,6 +1,6 @@
 use super::{at, card, morphed, open, opened, reading, runtime, settled};
-use crate::fly::dashboard::{WidgetData, ACTION_REFRESH, ACTION_RETRY};
 use crate::fly::ResourceError;
+use crate::fly::dashboard::{ACTION_REFRESH, ACTION_RETRY, WidgetData};
 use crate::sdui::Viewer;
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 //! 复式账本关键领域事件定义与无反向依赖事件发射预留点（供接入 `EventEmitter` 或业务审计监听）。
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

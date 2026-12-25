@@ -4,13 +4,13 @@ mod user;
 use ask::run_ask;
 use bytes::Bytes;
 use kxed_bench::{
-    epoch_ms, read_control_file, wait_until_epoch, BenchCommand, CommandResult, NodeStatus,
+    BenchCommand, CommandResult, NodeStatus, epoch_ms, read_control_file, wait_until_epoch,
 };
 use kxed_runtime::fabric::{CountingHandler, Dest, FabricHandle, FabricSettings, Reject};
 use kxed_runtime::presence::PresenceRuntime;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
 use user::{HandlerSlot, UserHarness};

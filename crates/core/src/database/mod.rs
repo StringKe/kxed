@@ -5,8 +5,8 @@ mod table_name;
 
 pub use storage_defaults::AppStorageDefaults;
 pub use table_name::{
-    derived_index_name, prefixed_table_name, validate_distinct_table_names, validate_table_name,
-    validate_table_prefix, TableNameError, MAX_TABLE_NAME_LEN,
+    MAX_TABLE_NAME_LEN, TableNameError, derived_index_name, prefixed_table_name,
+    validate_distinct_table_names, validate_table_name, validate_table_prefix,
 };
 
 #[cfg(feature = "sea-orm")]

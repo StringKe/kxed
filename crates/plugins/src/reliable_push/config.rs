@@ -2,7 +2,7 @@
 
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// 单 topic 保留条数上限，防配置过大耗尽进程、数据库或 Redis 内存。
@@ -94,7 +94,7 @@ impl ConfigSection for ReliablePushConfig {
 
 #[cfg(test)]
 mod tests {
-    use super::{ReliablePushBackendKind, ReliablePushConfig, MAX_RETENTION};
+    use super::{MAX_RETENTION, ReliablePushBackendKind, ReliablePushConfig};
     use kxed_core::ConfigLoader;
     use std::time::Duration;
 
@@ -152,11 +152,13 @@ mod tests {
         #[cfg(feature = "reliable-push-redis")]
         assert_eq!(valkey.unwrap().backend, ReliablePushBackendKind::Redis);
         #[cfg(not(feature = "reliable-push-redis"))]
-        assert!(valkey
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("reliable-push-redis"));
+        assert!(
+            valkey
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("reliable-push-redis")
+        );
 
         for alias in ["database", "sql"] {
             let db = ConfigLoader::testing()

@@ -2,14 +2,14 @@
 //! 从已启用的 `FlySsoConfig` 提取合法的 `login_url` origin 与 `allowed_redirect_hosts`，
 //! 仅扩展 `form-action` 指令并拒绝任意通配域，避免业务手写底层中间件替换 CSP 头。
 
-use super::sso::{valid_allowed_host, FlySsoConfig};
+use super::sso::{FlySsoConfig, valid_allowed_host};
 use crate::livecell::http::AdminHosts;
+use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::{HeaderValue, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::sync::Arc;
 use tower_http::set_header::SetResponseHeaderLayer;

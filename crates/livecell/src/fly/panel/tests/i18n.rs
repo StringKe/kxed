@@ -1,13 +1,13 @@
 //! Panel 的目录：与 `LivecellPlugin::with_messages` 同一种装法，装下内置与应用 FTL 的全部语言，页面按 mount 协商出的 locale 渲染。
 
-use super::{counters, Access};
+use super::{Access, counters};
 use crate::fly::panel::{LocaleSwitcher, Panel};
 use crate::fly::resource::tests::support::Notes;
-use crate::fly::{ResourceAccess, ACTION_DELETE, ACTION_SAVE};
+use crate::fly::{ACTION_DELETE, ACTION_SAVE, ResourceAccess};
 use crate::sdui::i18n::Builtin;
 use crate::sdui::{Catalog, I18nError, LiveErrorKind, LivecellRuntime, Locale, MountError, Viewer};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 fn panel() -> Panel {
     Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
@@ -252,9 +252,11 @@ async fn built_in_access_denials_render_in_the_negotiated_locale() {
         .mount_localized("/admin/notes/1", None, viewer, None, Locale::en())
         .await
         .unwrap();
-    assert!(english
-        .html
-        .contains("permission to view or change these records"));
+    assert!(
+        english
+            .html
+            .contains("permission to view or change these records")
+    );
 }
 
 #[tokio::test]

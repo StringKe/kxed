@@ -1,9 +1,9 @@
 use super::dispatch::Dispatch;
 use crate::task::entry::{Entry, WorkItem};
 use crate::task::metrics::PanicStage;
-use crate::task::runtime::{run_before_deadline, Execution};
+use crate::task::runtime::{Execution, run_before_deadline};
 use crate::task::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter};
-use kxed_core::{catch_handler_panic, CaughtPanic, FailureClass};
+use kxed_core::{CaughtPanic, FailureClass, catch_handler_panic};
 use outcome::{attempt_class, attempt_control, attempt_outcome, effective_timeout};
 use std::sync::Arc;
 use std::time::Duration;

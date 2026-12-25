@@ -1,6 +1,6 @@
 //! `with_audit_log()`：每次保存在同一事务里写一条 `kxed_settings` 业务记录，只记字段名；冲突不留记录，缺审计表时服务进程启动失败。
 
-use crate::support::{audited, serving, sqlite, Billing};
+use crate::support::{Billing, audited, serving, sqlite};
 use kxed_plugins::seaorm::audit;
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed_plugins::settings::AppCtxSettings;

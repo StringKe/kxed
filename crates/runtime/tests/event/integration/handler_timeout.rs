@@ -2,11 +2,11 @@ use super::log_capture::Logs;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{AppCtx, ConfigLoader};
-use kxed_runtime::event::{event, on, Event, EventPlugin, EventService};
+use kxed_runtime::event::{Event, EventPlugin, EventService, event, on};
 use kxed_runtime::fabric::{CountingHandler, FabricHandle};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use tokio::sync::{mpsc, Notify};
+use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::sync::{Notify, mpsc};
 
 #[event]
 struct TimeoutProbe {

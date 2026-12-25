@@ -59,7 +59,7 @@ fn plain_schemes_preserve_standalone_cluster_and_sentinel_topology() {
         assert_eq!(username.as_deref(), Some("suser"));
         assert_eq!(password.as_deref(), Some("spass"));
         assert!(hosts.contains(&Server::new("127.0.0.1", 26379)));
-    assert!(hosts.contains(&Server::new("127.0.0.1", 26380)));
+        assert!(hosts.contains(&Server::new("127.0.0.1", 26380)));
     }
 }
 
@@ -208,9 +208,11 @@ async fn pool_detects_black_holed_connections_within_the_command_timeout() {
         );
         assert_eq!(connection.unresponsive.interval, Duration::from_millis(300));
         assert_eq!(connection.max_command_attempts, 1);
-        assert!(connection
-            .reconnect_errors
-            .contains(&fred::types::config::ReconnectError::ReadOnly));
+        assert!(
+            connection
+                .reconnect_errors
+                .contains(&fred::types::config::ReconnectError::ReadOnly)
+        );
         assert!(connection.tcp.keepalive.is_some());
         #[cfg(target_os = "linux")]
         assert_eq!(

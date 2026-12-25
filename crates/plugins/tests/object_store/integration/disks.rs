@@ -1,9 +1,9 @@
 use axum::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
+use kxed_plugins::object_store::object_store::ObjectStoreExt;
 use kxed_plugins::object_store::object_store::path::Path;
 use kxed_plugins::object_store::object_store::signer::Method;
-use kxed_plugins::object_store::object_store::ObjectStoreExt;
 use kxed_plugins::object_store::{AppCtxObjectStore, ObjectStoreError, ObjectStorePlugin};
 use std::time::Duration;
 

@@ -24,11 +24,13 @@ fn public_task_limits_are_enforced_and_inclusive() {
         value["scheduled"]["items"] = serde_json::json!(MAX_TASK_SCHEDULED_CAPACITY_LIMIT + 1);
     }));
     assert!(over_items.contains("scheduled.items"), "{over_items}");
-    assert!(section(|value| {
-        value["scheduled"]["items"] = serde_json::json!(MAX_TASK_SCHEDULED_CAPACITY_LIMIT);
-    })
-    .validate()
-    .is_ok());
+    assert!(
+        section(|value| {
+            value["scheduled"]["items"] = serde_json::json!(MAX_TASK_SCHEDULED_CAPACITY_LIMIT);
+        })
+        .validate()
+        .is_ok()
+    );
 
     let over_horizon = rejection(section(|value| {
         value["scheduled"]["horizon"] = serde_json::json!("366d");
@@ -60,11 +62,13 @@ fn cron_resume_fence_below_one_second_is_rejected_by_public_key() {
     }));
     assert!(under.contains("cron.resume_fence"), "{under}");
     assert!(!under.contains("cron_resume_fence"), "{under}");
-    assert!(section(|value| {
-        value["cron"]["resume_fence"] = serde_json::json!("1s");
-    })
-    .validate()
-    .is_ok());
+    assert!(
+        section(|value| {
+            value["cron"]["resume_fence"] = serde_json::json!("1s");
+        })
+        .validate()
+        .is_ok()
+    );
 }
 
 #[test]
@@ -188,9 +192,11 @@ fn control_timeout_and_poll_interval_default_to_a_third_of_the_lease() {
     assert_eq!(short.storage_poll_interval(), Duration::from_millis(80));
     let explicit = settings(&[("tasks.control_timeout", "200ms")]).unwrap();
     assert_eq!(explicit.control_timeout(), Duration::from_millis(200));
-    assert!(settings(&[
-        ("tasks.storage.lease_duration", "3s"),
-        ("tasks.control_timeout", "2s")
-    ])
-    .is_err());
+    assert!(
+        settings(&[
+            ("tasks.storage.lease_duration", "3s"),
+            ("tasks.control_timeout", "2s")
+        ])
+        .is_err()
+    );
 }

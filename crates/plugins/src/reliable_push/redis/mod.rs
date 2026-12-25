@@ -1,7 +1,7 @@
 //! Redis 后端：序号用 `INCR`，日志项以 `<seq>:<json>` 经 `RPUSH` + `LTRIM` + `EXPIRE` 在单个 Lua 脚本内原子写入，因此跨进程、进程重启后仍按真实单调序号补发，无活跃写入的孤儿 topic 到期自动回收。
 
 use crate::redis::script::LuaScript;
-use crate::redis::{redis_error_of, RedisPool};
+use crate::redis::{RedisPool, redis_error_of};
 use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{ReliablePush, Replay, TopicEvent};

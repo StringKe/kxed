@@ -1,6 +1,6 @@
 //! 安全与并发回归矩阵（用例 9~12）：绝对过期硬上限与单设备互斥、停用/软删恢复清权、3 档删号再注册与多 Realm 应急处置。
 
-use super::{default_test_config, rotated_blind_ring, SerialClock, TestIdentityHarness};
+use super::{SerialClock, TestIdentityHarness, default_test_config, rotated_blind_ring};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::config::{DeleteMode, ReRegistrationPolicy};
 use crate::identity::error::IdentityError;
@@ -134,16 +134,17 @@ pub async fn case_09_absolute_ttl_single_device_and_device_id(store: SharedIdent
             .is_err(),
         "single_device_exclusive must revoke dev-A"
     );
-    assert!(h
-        .service
-        .authenticate_session(
-            s2.raw_token.expose_secret(),
-            Some("member"),
-            Some("dev-B"),
-            None,
-        )
-        .await
-        .is_ok());
+    assert!(
+        h.service
+            .authenticate_session(
+                s2.raw_token.expose_secret(),
+                Some("member"),
+                Some("dev-B"),
+                None,
+            )
+            .await
+            .is_ok()
+    );
 
     clock.advance(Duration::from_secs(1200));
     let expired = h
@@ -201,16 +202,18 @@ pub async fn case_10_disable_revoke_and_soft_delete_reopen_clears_permissions(
         )
         .await
         .expect("suspend user");
-    assert!(h
-        .service
-        .authenticate_session(sess.raw_token.expose_secret(), Some("member"), None, None)
-        .await
-        .is_err());
-    assert!(h
-        .service
-        .verify_api_key(pat.raw_token.expose_secret(), None)
-        .await
-        .is_err());
+    assert!(
+        h.service
+            .authenticate_session(sess.raw_token.expose_secret(), Some("member"), None, None)
+            .await
+            .is_err()
+    );
+    assert!(
+        h.service
+            .verify_api_key(pat.raw_token.expose_secret(), None)
+            .await
+            .is_err()
+    );
 
     h.service
         .delete_or_erase_account(DeleteAccountRequest {
@@ -432,11 +435,12 @@ pub async fn case_12_multi_realm_isolation_and_emergency_ops(store: SharedIdenti
         .await
         .expect("emergency revoke member realm");
     assert_eq!(revoked, 1);
-    assert!(h
-        .service
-        .authenticate_session(m_sess.raw_token.expose_secret(), Some("member"), None, None)
-        .await
-        .is_err());
+    assert!(
+        h.service
+            .authenticate_session(m_sess.raw_token.expose_secret(), Some("member"), None, None)
+            .await
+            .is_err()
+    );
     assert!(
         h.service
             .authenticate_session(a_sess.raw_token.expose_secret(), Some("admin"), None, None)

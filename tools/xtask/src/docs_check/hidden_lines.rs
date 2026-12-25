@@ -2,7 +2,7 @@
 //! 原样显示，读者看到的是一段带井号的代码。示例要写成正常代码，rustdoc 照常编译。
 
 use super::markdown::outline;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::path::Path;
 

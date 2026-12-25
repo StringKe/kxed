@@ -192,11 +192,7 @@ fn absorb_bytes(initial: u64, bytes: &[u8]) -> u64 {
         block[..chunk.len()].copy_from_slice(chunk);
         state = splitmix64(state ^ u64::from_le_bytes(block));
     }
-    if state == 0 {
-        DEFAULT_SEED
-    } else {
-        state
-    }
+    if state == 0 { DEFAULT_SEED } else { state }
 }
 
 fn derive_round_keys(seed: u64, bits: u8) -> [u64; ROUND_COUNT] {

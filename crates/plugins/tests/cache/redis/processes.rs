@@ -1,7 +1,7 @@
 use super::{boot, harness, lock_key, prefix, until_async};
 use kxed_core::testing::UNTESTED_LEASE;
-use kxed_plugins::redis::fred::interfaces::KeysInterface;
 use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::fred::interfaces::KeysInterface;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 
@@ -110,17 +110,21 @@ async fn a_stopped_holder_cannot_release_the_next_process_lock() {
     let (mut running, cache) = boot(harness(&prefix)).await;
     let pool = running.state::<RedisPool>().unwrap();
     let mut holder = Holder::spawn(&prefix).await;
-    assert!(cache
-        .try_lock("job", UNTESTED_LEASE)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        cache
+            .try_lock("job", UNTESTED_LEASE)
+            .await
+            .unwrap()
+            .is_none()
+    );
     holder.stop().await;
-    assert!(cache
-        .try_lock("job", UNTESTED_LEASE)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        cache
+            .try_lock("job", UNTESTED_LEASE)
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     // 在确认 SIGSTOP 后缩短服务端期限，接管成功即证明冻结已跨过 TTL。
     let expired: i64 = pool

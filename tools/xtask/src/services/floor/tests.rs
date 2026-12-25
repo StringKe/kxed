@@ -1,6 +1,6 @@
+use super::Floor;
 use super::backend::Backend;
 use super::plan::{environment, override_yaml};
-use super::Floor;
 
 fn parse(args: &[&str]) -> anyhow::Result<Floor> {
     Floor::parse(args.iter().map(|value| (*value).to_owned()))
@@ -25,15 +25,17 @@ fn parse_requires_backend_and_version_and_rejects_unknown_rounds() {
     assert!(parse(&["--backend", "pg"]).is_err());
     assert!(parse(&["--version", "12-alpine"]).is_err());
     assert!(parse(&["--backend", "oracle", "--version", "1"]).is_err());
-    assert!(parse(&[
-        "--backend",
-        "pg",
-        "--version",
-        "12-alpine",
-        "--only",
-        "task-kv"
-    ])
-    .is_err());
+    assert!(
+        parse(&[
+            "--backend",
+            "pg",
+            "--version",
+            "12-alpine",
+            "--only",
+            "task-kv"
+        ])
+        .is_err()
+    );
     let floor = parse(&[
         "--backend",
         "pg",
@@ -95,17 +97,21 @@ fn sql_floor_drops_container_steps_and_the_cross_cluster_cases_on_pg() {
     let floor = parse(&["--backend", "pg", "--version", "12-alpine"]).unwrap();
     let steps = floor.steps().unwrap();
     assert!(steps.iter().all(|step| step.program == "cargo"));
-    assert!(steps[0]
-        .args
-        .last()
-        .unwrap()
-        .ends_with("& !test(/^cross_cluster::/)"));
+    assert!(
+        steps[0]
+            .args
+            .last()
+            .unwrap()
+            .ends_with("& !test(/^cross_cluster::/)")
+    );
     let mysql = parse(&["--backend", "mysql", "--version", "8.0.40"]).unwrap();
-    assert!(!mysql.steps().unwrap()[0]
-        .args
-        .last()
-        .unwrap()
-        .contains("cross_cluster"));
+    assert!(
+        !mysql.steps().unwrap()[0]
+            .args
+            .last()
+            .unwrap()
+            .contains("cross_cluster")
+    );
 }
 
 #[test]
@@ -122,8 +128,10 @@ fn engine_floor_selects_only_its_own_engine_cases() {
     let floor = parse(&["--backend", "es", "--version", "8.0.0"]).unwrap();
     let steps = floor.steps().unwrap();
     assert_eq!(steps.len(), 1);
-    assert!(steps[0]
-        .args
-        .join(" ")
-        .contains("--test search_integration elasticsearch -- --include-ignored"));
+    assert!(
+        steps[0]
+            .args
+            .join(" ")
+            .contains("--test search_integration elasticsearch -- --include-ignored")
+    );
 }

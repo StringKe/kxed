@@ -2,11 +2,11 @@
 
 use super::normalize_host;
 use crate::livecell::LivecellPlugin;
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{ACCEPT, CONTENT_SECURITY_POLICY, HOST, LOCATION};
 use axum::http::{Request, StatusCode};
 use axum::routing::{get, post};
-use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr};
 use serde_json::json;

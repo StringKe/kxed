@@ -1,8 +1,8 @@
 //! 由调用方给出的值构造失败（幂等键、亲和 key、截止时刻、trigger、id 与游标文本）直接经 `?` 映射为 400 与稳定错误码；代码内固定配置违规映射为 500 `task_internal`。
 
+use super::TriggerError;
 use super::class::INTERNAL;
 use super::http::respond;
-use super::TriggerError;
 use crate::task::{
     ParseCronOccurrenceIdError, ParseCronScheduleIdError, ParseDeadLetterCursorError,
     ParseTaskIdError, TaskKeyError, TaskOptionsError,

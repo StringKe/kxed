@@ -13,7 +13,7 @@ pub fn parse(url: &str) -> Result<SocketAddr, String> {
         other => {
             return Err(format!(
                 "datasource partition does not support scheme {other:?}"
-            ))
+            ));
         }
     };
     let authority = rest.split(['/', '?']).next().unwrap_or_default();

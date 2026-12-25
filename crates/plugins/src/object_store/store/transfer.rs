@@ -1,6 +1,6 @@
 //! 大对象的分段读写。S3 客户端的 `timeout` 覆盖一次请求从连接到读完 body，整对象读写的大小因此受它限制；拆成多次请求后每段单独计时，突破单次请求大小上限。读至多 2 段在内存（当前段与预取段），约 16 MiB，两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB，第一次写入时按这个峰值占句柄的写缓冲额度。
 
-use super::shared_upload::{abort_in_background, Committing, Remote, Shared};
+use super::shared_upload::{Committing, Remote, Shared, abort_in_background};
 use super::{ObjectStoreClient, ObjectStoreError};
 use crate::object_store::events::ObjectStoreOperation;
 use bytes::Bytes;

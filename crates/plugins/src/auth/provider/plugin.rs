@@ -1,7 +1,7 @@
 use super::{
-    http, plugin_store, OAuthAuditSink, OAuthBackchannelFailureHook, OAuthPageRenderer,
-    OAuthProviderBackendKind, OAuthProviderConfig, OAuthProviderError, OAuthProviderService,
-    OAuthProviderStore, OAuthProviderTables, OAuthSubjectSource, SigningKey, SigningKeySet,
+    OAuthAuditSink, OAuthBackchannelFailureHook, OAuthPageRenderer, OAuthProviderBackendKind,
+    OAuthProviderConfig, OAuthProviderError, OAuthProviderService, OAuthProviderStore,
+    OAuthProviderTables, OAuthSubjectSource, SigningKey, SigningKeySet, http, plugin_store,
 };
 use crate::auth::{AnonymousPaths, AuthCapability};
 use crate::http_client::HttpClient;

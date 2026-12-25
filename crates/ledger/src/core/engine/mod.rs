@@ -20,7 +20,7 @@ pub use state::{PendingState, StoredTransfer};
 
 use apply::{apply_direct_or_pending, apply_post_pending, apply_void_pending};
 use reversal::{apply_refund, apply_void_or_tombstone};
-use state::{merge_delta, ChainOverlay};
+use state::{ChainOverlay, merge_delta};
 use validate::{split_linked_chains, validate_account_create, validate_transfer_static};
 
 /// 核心账本状态机配置。

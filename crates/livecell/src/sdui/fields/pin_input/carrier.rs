@@ -1,7 +1,7 @@
 //! PinInput 与 MaskInput 共用的属性拆分：可见输入框只是编辑面，wire 契约挂在承载整值的隐藏载体上，由 browser runtime 的 pin-mask 插件改写载体后派发 input。
 
 use crate::sdui::schema::PreparedField;
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink, Style};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style, view};
 
 const WIRE: [&str; 7] = [
     "data-livecell-rules",

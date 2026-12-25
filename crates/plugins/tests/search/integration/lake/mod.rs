@@ -10,7 +10,7 @@ use kxed_plugins::analytics::{
 use kxed_plugins::search::{
     Engine, Filter, FilterValue, Scope, SearchEngine, SearchError, SearchRequest, SortOrder, Total,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::ops::Bound;
 use std::sync::Arc;
 use std::time::Duration;
@@ -129,10 +129,11 @@ async fn raw_binds_literals_and_stays_read_only() {
         .map(|column| column.name.as_str())
         .collect();
     assert_eq!(names, ["id", "name", "ok"]);
-    assert!(rows
-        .columns
-        .iter()
-        .all(|column| column.role == ColumnRole::Raw));
+    assert!(
+        rows.columns
+            .iter()
+            .all(|column| column.role == ColumnRole::Raw)
+    );
     assert_eq!(
         rows.rows,
         [vec![json!(1), json!("O'Re\\illy"), json!(true)]]

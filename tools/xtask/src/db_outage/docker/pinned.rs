@@ -1,11 +1,11 @@
 //! 发布端口模式下每个容器也固定自己的 IP：默认 bridge 会把刚释放的地址分给下一个 `docker start` 的容器，宿主端口转发仍指向停机前地址，已停掉的数据源的连接就落到别的格子刚重启的数据源上，故障期间出现假的写入成功。
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use ipnet::Ipv4Net;
 use std::net::Ipv4Addr;
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const NETWORK: &str = "kxed-c4-pinned";

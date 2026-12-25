@@ -1,7 +1,7 @@
 use super::SeaOrmStore;
 use sea_orm::{
-    sea_query::LockType, ConnectionTrait, DatabaseConnection, DbBackend, DbErr, EntityTrait,
-    Statement,
+    ConnectionTrait, DatabaseConnection, DbBackend, DbErr, EntityTrait, Statement,
+    sea_query::LockType,
 };
 
 /// 与 `kxed_core::audit::MYSQL_VERSION_QUERY` 相同。Fly 不依赖 kxed-core，而 SeaORM 把 TiDB 报告为 `DbBackend::MySql`，只能查询版本串区分。

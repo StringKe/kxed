@@ -1,7 +1,7 @@
 //! 内置高覆盖率默认规则集：Bot、国内外主流 App WebView、OS、浏览器与排版引擎。
 
 use super::{
-    compile_static_regex, CompiledAppRule, CompiledBotRule, CompiledBrowserRule, CompiledOsRule,
+    CompiledAppRule, CompiledBotRule, CompiledBrowserRule, CompiledOsRule, compile_static_regex,
 };
 
 pub(super) fn compile_bots() -> Vec<CompiledBotRule> {

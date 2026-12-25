@@ -1,13 +1,13 @@
-use super::client::{metric, IO_LIMIT};
+use super::client::{IO_LIMIT, metric};
 use super::support::{config, raise_fd_limit, text};
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use bytes::Bytes;
 use kxed::error::Reject;
 use kxed::net::{Udp, UdpService, Uid};
 use kxed::{App, AppErr};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::net::UdpSocket;
 use tokio::sync::Mutex;

@@ -1,11 +1,11 @@
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::forms::FieldIssue;
 use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::http::{session as fly_session, Failure};
-use crate::livecell::fly::FlyAccounts;
+use crate::livecell::fly::http::{Failure, session as fly_session};
 use crate::session::Session;
-use kxed_livecell::fly::account::{AccountForm, AccountInput};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::{AccountForm, AccountInput};
 use serde::{Deserialize, Serialize};
 
 /// 绑定 TOTP 确认或重新生成恢复码后写入当前会话的一次性明文恢复码槽，读取一次即销毁。

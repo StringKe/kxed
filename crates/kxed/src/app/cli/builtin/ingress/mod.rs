@@ -10,12 +10,12 @@ pub(crate) use classify::evaluate_proxy_headers;
 pub(crate) use sse::evaluate_sse_stream;
 
 use super::BuiltinOutcome;
-use crate::app::cli::exit::{SUCCESS, UNAVAILABLE};
 use crate::AppErr;
+use crate::app::cli::exit::{SUCCESS, UNAVAILABLE};
 use classify::{evaluate_http, evaluate_origin_host, evaluate_ws_upgrade};
-use client::{send_request, ProbeTarget};
-use kxed_core::command::{usage_error, Cell, Output, Table};
-use serde_json::{json, Value};
+use client::{ProbeTarget, send_request};
+use kxed_core::command::{Cell, Output, Table, usage_error};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub(crate) const DEFAULT_WS_PATH: &str = "/_livecell";

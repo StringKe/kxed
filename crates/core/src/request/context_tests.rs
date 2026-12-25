@@ -48,9 +48,11 @@ fn a_cancellable_context_hands_out_one_token_that_follows_cancel_in_either_order
     assert!(token.is_cancelled());
     assert!(late.cancellation().unwrap().is_cancelled());
 
-    assert!(RequestContext::new("plain", AppState::default())
-        .cancellation()
-        .is_none());
+    assert!(
+        RequestContext::new("plain", AppState::default())
+            .cancellation()
+            .is_none()
+    );
 }
 
 #[test]

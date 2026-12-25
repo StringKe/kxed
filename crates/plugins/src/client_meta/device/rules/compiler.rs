@@ -1,8 +1,8 @@
 //! 有界安全正则编译、外部规则快照加载与捕获组模板展开。
 
 use super::{
-    brands, builtin, AppRuleSpec, BotRuleSpec, BrandGroupSpec, BrowserRuleSpec, DeviceRuleSpec,
-    OsRuleSpec, RuleSnapshot,
+    AppRuleSpec, BotRuleSpec, BrandGroupSpec, BrowserRuleSpec, DeviceRuleSpec, OsRuleSpec,
+    RuleSnapshot, brands, builtin,
 };
 use crate::client_meta::device::{DeviceError, DeviceKind};
 use regex::{Captures, Regex, RegexBuilder};

@@ -6,16 +6,16 @@ use super::admit::admit_command;
 use super::cache;
 use super::exits::exits;
 use super::{
-    failure_response, peer_addr, proxied_client, rejection_response, retry_after, Caller, LocalGate,
+    Caller, LocalGate, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
 };
 use crate::livecell::error_response::{Exits, FirstScreen};
 use crate::livecell::mesh::OwnerId;
+use axum::Router;
 use axum::extract::OriginalUri;
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::{Layout, LivecellRuntime, MountError, Viewer};
 use std::net::{IpAddr, SocketAddr};
@@ -336,7 +336,7 @@ async fn local_render(
                     mounted.chrome.status_or_ok(),
                     html,
                     Some(&mounted.session),
-                )
+                );
             }
             Err(error) => screen.runtime_failure(error),
         },

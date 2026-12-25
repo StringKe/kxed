@@ -1,21 +1,21 @@
 use super::*;
-use crate::debug_bar::access::{build_cookie_header, DEBUG_HEADER};
+use crate::debug_bar::access::{DEBUG_HEADER, build_cookie_header};
 use crate::debug_bar::gate::{DebugGateLayer, DebugGateState};
 use crate::debug_bar::http::router;
 use crate::debug_bar::panels::CorePanelsContributor;
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use axum::response::Html;
 use axum::routing::get;
 use axum::{Json, Router};
 use http_body_util::BodyExt;
+use kxed_core::ConfigLoader;
 use kxed_core::debug_trace::{
-    record, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
-    TracePanelDescriptor, TraceRegistry,
+    TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory, TracePanelDescriptor,
+    TraceRegistry, record,
 };
 use kxed_core::plugin::{AppState, Plugin};
 use kxed_core::request::RequestContext;
-use kxed_core::ConfigLoader;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
@@ -390,10 +390,12 @@ fn check_config_and_process_local_surfaces_validate_production_auth_and_cluster_
         .unwrap()
         .load()
         .unwrap();
-    assert!(plugin
-        .process_local_surfaces(&ProcessLocalProbe::new(prod_disabled, Vec::new()))
-        .unwrap()
-        .is_empty());
+    assert!(
+        plugin
+            .process_local_surfaces(&ProcessLocalProbe::new(prod_disabled, Vec::new()))
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[cfg(feature = "auth")]

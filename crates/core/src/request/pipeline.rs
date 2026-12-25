@@ -1,10 +1,10 @@
 use crate::plugin::{PluginError, PluginResult};
+use axum::Router;
 use axum::response::IntoResponse;
 use axum::routing::Route;
-use axum::Router;
 use parking_lot::Mutex;
 use std::convert::Infallible;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use tower::{Layer, Service};
 

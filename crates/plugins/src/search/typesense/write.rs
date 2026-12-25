@@ -1,10 +1,10 @@
-use super::{filter, missing_index, TypesenseEngine, ID_FIELD};
+use super::{ID_FIELD, TypesenseEngine, filter, missing_index};
 use crate::search::http::Reply;
 use crate::search::{
     FieldType, FilterValue, IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError,
 };
 use kxed_core::server_version::Server;
-use reqwest::{header, Method, StatusCode};
+use reqwest::{Method, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -281,7 +281,7 @@ fn fields_of<'a>(
             None if sort => {
                 return Err(SearchError::invalid(format!(
                     "field {name} needs a type for Typesense sorting; declare it with IndexSchema::types"
-                )))
+                )));
             }
             None => "auto",
         };
@@ -311,7 +311,7 @@ fn fields_of<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::{settle_imports, ImportResult};
+    use super::{ImportResult, settle_imports};
     use crate::search::{OperationOutcome, SearchError};
 
     #[test]

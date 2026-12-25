@@ -220,7 +220,9 @@ async fn put(url: &str, content_type: &str, body: &[u8]) -> u16 {
         None => host.clone(),
     };
     let length = body.len();
-    let head = format!("PUT {target} HTTP/1.1\r\nHost: {authority}\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
+    let head = format!(
+        "PUT {target} HTTP/1.1\r\nHost: {authority}\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+    );
     let body = body.to_vec();
     tokio::task::spawn_blocking(move || {
         use std::io::{Read, Write};

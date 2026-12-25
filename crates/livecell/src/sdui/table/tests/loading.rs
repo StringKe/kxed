@@ -1,14 +1,14 @@
-use super::support::{update, Render};
+use super::support::{Render, update};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableEvent;
 use crate::sdui::{
-    record_loader, ComponentEvent, ComponentOperation, Record, RecordError, RecordGroup,
-    RecordPage, SchemaComponentExt, Table, TableState, TextColumn,
+    ComponentEvent, ComponentOperation, Record, RecordError, RecordGroup, RecordPage,
+    SchemaComponentExt, Table, TableState, TextColumn, record_loader,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 #[tokio::test]
@@ -25,7 +25,7 @@ async fn permanent_failure_discards_private_records_and_selection_until_reauthor
                 RecordPage::new(vec![Record::new("42", json!({"name":"confidential row"}))])
                     .with_total(17)
                     .with_groups(vec![
-                        RecordGroup::new("private", 0, 1).with_label("confidential group")
+                        RecordGroup::new("private", 0, 1).with_label("confidential group"),
                     ]),
             )
         }
@@ -45,10 +45,12 @@ async fn permanent_failure_discards_private_records_and_selection_until_reauthor
     assert!(state.snapshot().groups().is_empty());
     assert!(!state.has_next_page());
     assert!(state.selected(&render.ctx()).is_empty());
-    assert!(state
-        .status()
-        .error()
-        .is_some_and(|error| !error.is_retryable()));
+    assert!(
+        state
+            .status()
+            .error()
+            .is_some_and(|error| !error.is_retryable())
+    );
     let denied = html(&state, &render);
     assert!(denied.contains("Membership revoked"));
     assert!(!denied.contains("confidential row"));

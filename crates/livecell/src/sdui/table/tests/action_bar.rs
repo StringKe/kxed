@@ -1,9 +1,9 @@
 //! Table 的批量操作条：只在选中非空时出现，全选发整页意图，清除选择经 `handle_event` 后集合为空，批量动作按选中数禁用或先弹确认。
 
-use super::support::{update, users, Render};
+use super::support::{Render, update, users};
 use crate::sdui::table::{Table, TextColumn};
 use crate::sdui::{Action, ActionBarPosition, ClosureCtx, Color, SchemaComponentExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn tag_around<'a>(html: &'a str, needle: &str) -> &'a str {
     let at = html.find(needle).expect("needle is rendered");

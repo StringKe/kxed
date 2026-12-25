@@ -2,7 +2,7 @@
 
 use crate::mesh::config::MeshConfig;
 use crate::mesh::guard::IpAllowlist;
-use crate::proptest_support::{run_cases, Rng};
+use crate::proptest_support::{Rng, run_cases};
 use kxed_core::{ConfigSection, SecretString};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 

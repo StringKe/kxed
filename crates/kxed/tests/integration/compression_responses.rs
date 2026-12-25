@@ -5,7 +5,7 @@ use kxed::axum::body::Body;
 use kxed::axum::http::header;
 use kxed::net::{Ws, WsFrame};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 const LARGE: usize = 8 * 1024;
 
@@ -50,8 +50,8 @@ fn app(overrides: &[(&str, Value)]) -> App {
 /// WebSocket 与压缩共用公网端口：带 `Accept-Encoding` 的 upgrade 仍拿到 101 并能收发。
 async fn websocket_echo(addr: std::net::SocketAddr) -> String {
     use futures_util::{SinkExt, StreamExt};
-    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
     let mut request = format!("ws://{addr}/echo").into_client_request().unwrap();
     request

@@ -1,8 +1,8 @@
 //! `TestRequest` 的请求选项与出站 `HttpRequest` 同名同参：查询串、表单与 basic auth 原样到达 handler。
 
-use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
+use kxed::axum::http::{HeaderMap, header::AUTHORIZATION};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
 use std::collections::BTreeMap;
 

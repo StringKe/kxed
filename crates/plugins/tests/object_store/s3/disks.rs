@@ -1,9 +1,9 @@
-use super::{fetch, harness, required, SERIAL};
-use kxed_core::testing::PluginHarness;
+use super::{SERIAL, fetch, harness, required};
 use kxed_core::AppCtx;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::object_store::object_store::signer::Method;
 use kxed_plugins::object_store::{
-    AppCtxObjectStore, ObjectPath as Path, ObjectStoreError, MAX_LIST_PAGE,
+    AppCtxObjectStore, MAX_LIST_PAGE, ObjectPath as Path, ObjectStoreError,
 };
 use std::time::Duration;
 

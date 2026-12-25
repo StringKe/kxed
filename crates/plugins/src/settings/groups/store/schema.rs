@@ -1,6 +1,6 @@
 use super::NAME_BYTES;
-use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::settings::comments::SETTINGS_TABLE_COMMENT;
 
 pub(crate) fn create_settings_statement(dialect: SqlDialect, table: &str) -> String {

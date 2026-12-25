@@ -1,4 +1,4 @@
-use super::{check_name, check_scope, FeatureSnapshot, Overrides};
+use super::{FeatureSnapshot, Overrides, check_name, check_scope};
 use crate::settings::flags::store::OverrideRow;
 use crate::settings::{FeatureRollout, SettingsPlugin};
 use std::collections::HashMap;
@@ -62,8 +62,8 @@ fn feature_snapshot_reads_declared_defaults_updates_and_unknown_flags() {
 #[test]
 fn features_is_empty_and_declared_len_reflect_declared_flags() {
     use super::{DeclaredFeature, Features};
-    use crate::settings::flags::store::{FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture};
     use crate::settings::FeatureMeta;
+    use crate::settings::flags::store::{FeatureFlagStore, FeatureOverrideRow, FeatureStoreFuture};
     use std::sync::Arc;
 
     struct NoopStore;

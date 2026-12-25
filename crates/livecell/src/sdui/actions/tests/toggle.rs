@@ -1,5 +1,5 @@
 use crate::sdui::actions::{
-    modal_field, modal_open_field, Action, ActionOutcome, ActionSet, Modal, ToggleAction,
+    Action, ActionOutcome, ActionSet, Modal, ToggleAction, modal_field, modal_open_field,
 };
 use crate::sdui::i18n::Locale;
 use crate::sdui::schema::ClosureCtx;
@@ -10,7 +10,7 @@ use crate::sdui::{
     ProcedureInfo, ProcedureKind, ProcedureRunner, Record, RecordPage, RenderCtx, RenderOperation,
     Schema, SchemaComponentExt, SchemaRender, Table, TableState, TextColumn, TextInput, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -126,20 +126,26 @@ fn toggle_presets_localize_and_confirm_directionally() {
         crate::sdui::csp_subset::assert_csp_subset(&on_html);
 
         let publish = ToggleAction::publish_unpublish("pub", "published");
-        assert!(publish
-            .render_schema_to_string(&base.for_record(&off))
-            .contains(pub_lbl));
-        assert!(publish
-            .render_schema_to_string(&base.for_record(&on))
-            .contains(unpub_lbl));
+        assert!(
+            publish
+                .render_schema_to_string(&base.for_record(&off))
+                .contains(pub_lbl)
+        );
+        assert!(
+            publish
+                .render_schema_to_string(&base.for_record(&on))
+                .contains(unpub_lbl)
+        );
 
         let pin = ToggleAction::pin_unpin("pin", "pinned");
-        assert!(pin
-            .render_schema_to_string(&base.for_record(&off))
-            .contains(pin_lbl));
-        assert!(pin
-            .render_schema_to_string(&base.for_record(&on))
-            .contains(unpin_lbl));
+        assert!(
+            pin.render_schema_to_string(&base.for_record(&off))
+                .contains(pin_lbl)
+        );
+        assert!(
+            pin.render_schema_to_string(&base.for_record(&on))
+                .contains(unpin_lbl)
+        );
     }
 }
 

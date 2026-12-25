@@ -1,15 +1,15 @@
 //! 远程 kxed、本机嵌入 kxed 与 `Desktop` 的装配。远程把 `Authorization: Bearer <subject>` 当登录身份，真实部署由认证 plugin 完成同一件事；`hide_local` 让远程描述里没有 `test.local.` 的名字，模拟只在桌面存在的 procedure。
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
-use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_runtime::procedure::ProcedurePlugin;
 use kxed_tauri::{Desktop, DesktopOptions, Keychain, SnapshotPlugin, Source};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

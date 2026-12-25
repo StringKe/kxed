@@ -110,7 +110,11 @@ impl Pool {
             counts.other.load(Ordering::Acquire),
             counts.unreachable.load(Ordering::Acquire),
             counts.lost.load(Ordering::Acquire),
-            if total == 0 { 0.0 } else { failed as f64 / total as f64 },
+            if total == 0 {
+                0.0
+            } else {
+                failed as f64 / total as f64
+            },
         )
     }
 

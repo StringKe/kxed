@@ -6,7 +6,7 @@ use kxed::app::Running;
 use kxed::net::{Tcp, TcpService, Ws};
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, geometric_midpoint};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 

@@ -1,7 +1,7 @@
 //! PSK 与轮换用接受钥的解析和校验。两条配置路径与 boot 复核都只调这里，错误只报字段路径，不回显密钥。
 
-use super::boot::is_loopback;
 use super::FabricConfigError;
+use super::boot::is_loopback;
 use crate::fabric::auth::FabricKey;
 use kxed_core::{ExposeSecret, SecretString};
 use std::net::SocketAddr;
@@ -34,7 +34,7 @@ pub(super) fn resolve(
         (None, Some(_)) => {
             return Err(FabricConfigError::Invalid(
                 "fabric.psk_accept requires fabric.psk".into(),
-            ))
+            ));
         }
         (Some(primary), accept) => FabricPsk { primary, accept },
     };

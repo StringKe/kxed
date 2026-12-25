@@ -1,10 +1,10 @@
 //! `#[dispatch]` 本机调用的探针：`kxed-dispatch-orchestrator --worker` 在 cachegrind 下经 stdin 收命令，短长两批 `Run` 的 Ir 之差除以调用数之差，worker 启动与关停的成本相减抵消。
 
 use super::cachegrind;
-use super::measure::{difference, PerRequest, Run};
+use super::measure::{PerRequest, Run, difference};
 use super::{Probe, Tree};
 use crate::perf_smoke::launcher::docker_args;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::process::Command;
 
 const BINARY: &str = "/target/release/kxed-dispatch-orchestrator";

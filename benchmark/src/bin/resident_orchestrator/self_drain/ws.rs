@@ -164,7 +164,7 @@ async fn next_text(
         match socket.next().await {
             Some(Ok(Message::Text(text))) => return Ok(text.to_string()),
             Some(Ok(Message::Close(frame))) => {
-                return Err(frame.map_or("none".into(), |frame| u16::from(frame.code).to_string()))
+                return Err(frame.map_or("none".into(), |frame| u16::from(frame.code).to_string()));
             }
             Some(Ok(_)) => {}
             Some(Err(_)) | None => return Err("none".into()),

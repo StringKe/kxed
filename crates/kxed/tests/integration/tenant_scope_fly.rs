@@ -1,8 +1,8 @@
 //! 同一张表、同一个可信租户：`#[kxed::tenant]` 的 `Entity::find(&tenant)` 与 Fly `DataScope::tenant` 读到同一批行。
 //! Fly 不依赖 kxed-core，`DataScope` 是它自己的实现，这里对照两边的隔离结论。
 
-use kxed::plugins::livecell::fly::seaorm::{DataScope, SeaOrmStore};
 use kxed::plugins::livecell::Viewer;
+use kxed::plugins::livecell::fly::seaorm::{DataScope, SeaOrmStore};
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Database, QueryOrder, Schema,
 };

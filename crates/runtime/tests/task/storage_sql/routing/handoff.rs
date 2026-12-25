@@ -1,6 +1,6 @@
 use super::*;
-use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::TaskHandle;
+use kxed_runtime::task::storage::TaskStore;
 use std::sync::atomic::Ordering;
 
 /// 目标停机不是任务自己的失败：记录不写终态、不计 attempt，协调端停下后由另一个进程以原 attempt 执行。

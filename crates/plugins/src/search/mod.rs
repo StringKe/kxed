@@ -45,7 +45,7 @@ pub use condition::scope_condition;
 pub use config::{AnalyticsConfig, SearchConfig, SearchEngineKind};
 pub use configured_search_engine::ConfiguredSearchEngine;
 pub use ctx::AppCtxSearch;
-pub use database::{DatabaseEngine, DEFAULT_TEXT_SEARCH_CONFIG};
+pub use database::{DEFAULT_TEXT_SEARCH_CONFIG, DatabaseEngine};
 #[cfg(feature = "search-elasticsearch")]
 #[cfg_attr(docsrs, doc(cfg(feature = "search-elasticsearch")))]
 pub use elasticsearch::ElasticsearchEngine;
@@ -65,15 +65,15 @@ pub use engine::{
 };
 pub use error::SearchError;
 pub use handle::{Search, SearchLimits, SearchPage};
-pub use hydrate::{hydrate, Hydrated};
+pub use hydrate::{Hydrated, hydrate};
 #[cfg(feature = "search-meilisearch")]
 #[cfg_attr(docsrs, doc(cfg(feature = "search-meilisearch")))]
 pub use meilisearch::{MeilisearchConfig, MeilisearchEngine};
 pub use memory::MemoryEngine;
 pub use plugin::{SearchCapability, SearchPlugin};
 pub use request::{
-    Filter, FilterValue, Scope, SearchHits, SearchRequest, Sort, SortOrder, Total, DEFAULT_LIMIT,
-    MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
+    DEFAULT_LIMIT, Filter, FilterValue, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
+    Scope, SearchHits, SearchRequest, Sort, SortOrder, Total,
 };
 pub use schema::{FieldType, IndexSchema};
 pub use searchable::Searchable;

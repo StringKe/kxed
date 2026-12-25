@@ -1,10 +1,10 @@
 use kxed_core::testing::{
-    PluginHarness, RunningPluginHarness, EVENT_LIMIT, UNTESTED_DEADLINE, UNTESTED_LEASE,
+    EVENT_LIMIT, PluginHarness, RunningPluginHarness, UNTESTED_DEADLINE, UNTESTED_LEASE,
 };
 use kxed_core::{AppErr, StatusCode};
 use kxed_runtime::task::{
-    task, AppCtxTasks, CancelOutcome, NormalTask, TaskCtx, TaskOutcome, TaskOutputError,
-    TaskPlugin, TaskSettings,
+    AppCtxTasks, CancelOutcome, NormalTask, TaskCtx, TaskOutcome, TaskOutputError, TaskPlugin,
+    TaskSettings, task,
 };
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime};

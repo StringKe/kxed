@@ -71,9 +71,11 @@ async fn a_silent_scheduler_leaves_the_cron_candidates_once_a_quorum_reports_it(
     );
     assert!(handle.resident_hosts().excluded().is_empty());
     handle.observe_placement_silence(&handle.inner.members.load());
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_placement_excluded_peers 1\n"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_placement_excluded_peers 1\n")
+    );
     handle.shutdown().await;
 }
 

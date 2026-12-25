@@ -1,9 +1,9 @@
 //! 指标卡的局部渲染：标签链接、对比行、加载骨架与底部迷你图加页脚。
 
-use super::{sparkline, Stat, StatTrend};
+use super::{Stat, StatTrend, sparkline};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::widgets::display_style;
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{RenderSink, push_style};
 
 impl Stat {
     /// 标签文字是下钻链接的可访问名，CSS 再把链接的点击区铺满卡片；箭头放在链接外，链接的伪元素留给整卡热区。

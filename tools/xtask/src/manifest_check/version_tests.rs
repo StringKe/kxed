@@ -1,7 +1,7 @@
 use super::metadata::check_package_readme;
 use super::version::{
-    check_manifests, check_version_against_gate, parse_release_version, ReleaseStage,
-    ACTIVE_RELEASE_STAGE,
+    ACTIVE_RELEASE_STAGE, ReleaseStage, check_manifests, check_version_against_gate,
+    parse_release_version,
 };
 use serde_json::json;
 use toml::Table;

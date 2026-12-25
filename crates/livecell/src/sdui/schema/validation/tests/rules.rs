@@ -3,7 +3,7 @@
 use crate::sdui::schema::validation::Rule;
 use crate::sdui::schema::{ClosureCtx, ElementKind, Field};
 use crate::sdui::{RenderOperation, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 用一条规则判定 state 里名为 `name` 的字段，返回按声明顺序排列的失败文案。

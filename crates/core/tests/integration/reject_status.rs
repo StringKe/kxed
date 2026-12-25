@@ -1,6 +1,6 @@
 use axum::body::to_bytes;
-use axum::http::header::CONTENT_TYPE;
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::IntoResponse;
 use kxed_core::{AppErr, CallFailure, FailureClass, Reject};
 

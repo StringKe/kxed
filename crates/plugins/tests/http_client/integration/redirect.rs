@@ -1,9 +1,9 @@
 //! 重定向只在同一 origin 内跟随：跨 origin 的 3xx 原样交给调用方，上游不能把请求转到内网地址。
 
-use crate::{client, serve, Upstream};
-use axum::http::{header, StatusCode};
-use axum::routing::get;
+use crate::{Upstream, client, serve};
 use axum::Router;
+use axum::http::{StatusCode, header};
+use axum::routing::get;
 use kxed_core::CallFailure;
 use kxed_plugins::http_client::RedirectPolicy;
 use std::time::Duration;

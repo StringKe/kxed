@@ -1,6 +1,6 @@
 use crate::sdui::fields::choice::OptionText;
-use crate::sdui::schema::{prepared::PreparedField, ChoiceControlKind, ElementKind, Size, Variant};
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::schema::{ChoiceControlKind, ElementKind, Size, Variant, prepared::PreparedField};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_option(

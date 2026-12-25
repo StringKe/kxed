@@ -1,13 +1,13 @@
 use crate::fabric::handle::{
-    drain_tasks, emergency_stop_inner, FabricHandle, FabricShutdownGuard, Inner,
-    MembershipProjection, OwnedSessions,
+    FabricHandle, FabricShutdownGuard, Inner, MembershipProjection, OwnedSessions, drain_tasks,
+    emergency_stop_inner,
 };
 use crate::fabric::session::{CloseReason, PeerSession, SessionDepartureHook};
 use crate::fabric::types::{AckError, AskError, NodeId};
-use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
-use std::sync::atomic::Ordering;
+use futures_util::stream::FuturesUnordered;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 /// Departing 只是一次 socket 写，给它一个与 shutdown deadline 无关的小预算：

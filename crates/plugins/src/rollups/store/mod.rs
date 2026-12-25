@@ -15,7 +15,7 @@ pub use tables::RollupTables;
 pub use windows::WindowRow;
 
 use crate::rollups::clock::UtcDay;
-use crate::rollups::config::{validate_table_prefix, DEFAULT_TABLE_PREFIX};
+use crate::rollups::config::{DEFAULT_TABLE_PREFIX, validate_table_prefix};
 use crate::rollups::error::RollupError;
 use crate::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, Statement,

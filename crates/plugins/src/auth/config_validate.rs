@@ -1,8 +1,8 @@
 use super::config::{
-    section_error, GuardPathConfig, PasswordConfig, MAX_ARGON2_CONCURRENCY, MAX_ARGON2_MEMORY_KIB,
-    MAX_ARGON2_TOTAL_MEMORY_KIB, MAX_ARGON2_TOTAL_WORK_KIB_PASSES, MAX_PATH_RULES,
+    GuardPathConfig, MAX_ARGON2_CONCURRENCY, MAX_ARGON2_MEMORY_KIB, MAX_ARGON2_TOTAL_MEMORY_KIB,
+    MAX_ARGON2_TOTAL_WORK_KIB_PASSES, MAX_PATH_RULES, PasswordConfig, section_error,
 };
-use kxed_core::{is_path_rule, ConfigError};
+use kxed_core::{ConfigError, is_path_rule};
 use std::collections::HashSet;
 
 pub(super) fn validate_guard_paths(rules: &[GuardPathConfig]) -> Result<(), ConfigError> {

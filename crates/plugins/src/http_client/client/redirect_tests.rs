@@ -1,14 +1,14 @@
 //! 仅限公网目标时 `RedirectPolicy` 的逐跳判定。本机只有回环地址，首跳用按名覆盖解析的 `public.test` 代替公网上游，连接池走正式构造步骤。
 
-use super::pool::{variant_builder, ClientPoolKey};
+use super::pool::{ClientPoolKey, variant_builder};
 use super::{HttpClient, ProtocolRetryPolicy, RedirectPolicy, TargetFilter};
 use crate::http_client::{HttpClientConfig, HttpClientError, HttpResponse};
-use axum::http::{header, StatusCode};
-use axum::routing::get;
 use axum::Router;
+use axum::http::{StatusCode, header};
+use axum::routing::get;
 use kxed_core::{CallFailure, FailureClass};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const QUICK: Duration = Duration::from_millis(500);

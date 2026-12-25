@@ -4,11 +4,11 @@ use super::service::Directory;
 use crate::auth::{AuthGuards, AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::SessionPlugin;
-use axum::{body::Body, http::Request, http::StatusCode, routing::get, Router};
+use axum::{Router, body::Body, http::Request, http::StatusCode, routing::get};
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{PluginId, PluginRegistry, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 

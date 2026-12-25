@@ -7,7 +7,7 @@ pub use factor_dto::*;
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::DeleteMode;
 use crate::identity::model::{
-    snowflake_str, IdentityType, SessionKind, UserIdentityView, UserSessionView, UserView,
+    IdentityType, SessionKind, UserIdentityView, UserSessionView, UserView, snowflake_str,
 };
 use serde::{Deserialize, Serialize};
 

@@ -1,19 +1,19 @@
 use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
 use super::sso::{b64_key, cookie_pair, csrf_of, send};
 use crate::auth::{AuthGuards, MemoryAuthStore, RevokeScope};
-use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, FlySsoConfig, LivecellPlugin};
+use crate::livecell::{FlyAccountPlugin, FlySsoConfig, LivecellPlugin, fly_access_schema_fragment};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-use axum::http::{header, StatusCode};
 use axum::Router;
+use axum::http::{StatusCode, header};
+use kxed_core::SecretString;
 use kxed_core::auth::{EntityTypeSchema, SchemaFragment};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::SecretString;
-use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::Panel;
+use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
-use std::sync::atomic::{AtomicBool, Ordering};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tempfile::NamedTempFile;
 
 struct SpokePage;
@@ -142,7 +142,9 @@ async fn stateless_aead_cookie_sso_across_independent_seaorm_databases() {
     assert_eq!(status, StatusCode::FOUND);
     assert_eq!(
         loc.as_deref(),
-        Some("https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork")
+        Some(
+            "https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork"
+        )
     );
 
     let login_uri = "/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork";

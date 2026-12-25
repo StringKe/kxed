@@ -1,7 +1,7 @@
 //! 主动登出、30 秒一次性跨源换票（`SessionTicket`）与近期安全复验（`RecentAuth`）。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_opaque_token, hash_token, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, generate_opaque_token, hash_token};
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::model::{SessionTicket, UserSession};

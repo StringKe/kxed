@@ -143,10 +143,6 @@ scalar_attrs! {
 impl IntoOptionalAttr for bool {
     #[inline]
     fn into_optional_attr(&self) -> Option<String> {
-        if *self {
-            Some(String::new())
-        } else {
-            None
-        }
+        if *self { Some(String::new()) } else { None }
     }
 }

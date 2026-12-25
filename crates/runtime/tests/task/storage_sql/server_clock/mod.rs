@@ -1,6 +1,6 @@
-use super::service_support::{settings, settled, until_async, Host, Probe, EVENT_LIMIT};
+use super::service_support::{EVENT_LIMIT, Host, Probe, settings, settled, until_async};
 use super::storage_contract::{advance, occurrences, schedule};
-use super::support::{admission, claim, DatabaseFixture};
+use super::support::{DatabaseFixture, admission, claim};
 use bytes::Bytes;
 use container::{Engine, FakeClockDatabase};
 use kxed_core::AppErr;
@@ -102,11 +102,13 @@ async fn a_backward_jump_neither_takes_over_early_nor_repeats_cron(engine: Engin
     let now = fixture.store.clock_unix_ms().await.unwrap();
     let record = fixture.store.register_cron(schedule(now)).await.unwrap();
     let next = Some(now + LEASE.as_millis() as i64);
-    assert!(fixture
-        .store
-        .advance_cron(advance(&record, next))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .advance_cron(advance(&record, next))
+            .await
+            .unwrap()
+    );
     fixture.store.admit(admission()).await.unwrap();
     let held = fixture.store.claim(leased(1)).await.unwrap();
     let held = held[0].lease.unwrap();

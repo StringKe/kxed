@@ -3,7 +3,7 @@
 
 use super::script::Step;
 use crate::support::ports::Ports;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 
 const HOST: &str = "127.0.0.1:";

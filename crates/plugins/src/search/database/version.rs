@@ -1,5 +1,5 @@
-use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use crate::search::SearchError;
 use kxed_core::audit::MYSQL_VERSION_QUERY;
 use kxed_core::server_version::Server;

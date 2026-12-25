@@ -62,8 +62,8 @@ pub(crate) async fn commit(
 
 #[cfg(test)]
 pub(crate) async fn read(db: &DatabaseConnection, id: &str) -> Result<Option<(i64, u64)>, DbErr> {
-    use kxed::plugins::seaorm::sea_orm::sea_query::{ExprTrait, Query};
     use kxed::plugins::seaorm::sea_orm::ConnectionTrait;
+    use kxed::plugins::seaorm::sea_orm::sea_query::{ExprTrait, Query};
     let select = Query::select()
         .columns([VALUE, COUNTERS.fence])
         .from(COUNTERS.table)

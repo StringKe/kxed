@@ -1,9 +1,9 @@
 use super::{Pending, RelayReport};
+use crate::search::SearchError;
+use crate::search::sync::SyncSettings;
 use crate::search::sync::dead_letter::DeadLetterEntry;
 use crate::search::sync::sql::{millis, now_ms};
 use crate::search::sync::store::SearchSyncStore;
-use crate::search::sync::SyncSettings;
-use crate::search::SearchError;
 use kxed_utils::log_gate::LogWindow;
 use std::collections::BTreeMap;
 use std::time::Duration;

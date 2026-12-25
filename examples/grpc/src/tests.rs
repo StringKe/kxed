@@ -4,8 +4,8 @@ use crate::proto::{ArchiveRequest, CountdownRequest, HelloRequest};
 use kxed::app::Running;
 use kxed::prelude::*;
 use kxed::testing::EVENT_LIMIT;
-use tonic::transport::{Channel, Endpoint};
 use tonic::Code;
+use tonic::transport::{Channel, Endpoint};
 
 async fn start() -> (Running, GreeterClient<Channel>) {
     let running = super::app(kxed::testing::config())

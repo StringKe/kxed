@@ -1,5 +1,5 @@
 use super::{Container, Kind};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::io::Read;
 use std::net::TcpStream;
 use std::time::{Duration, Instant};

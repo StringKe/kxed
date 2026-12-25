@@ -1,11 +1,11 @@
-use super::support::{config, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config, text};
 use crate::load::{CallFuture, Client, Outcome, Target};
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::prelude::{Deserialize, Serialize};
 use kxed::resident::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};
-use kxed::App;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Bump;

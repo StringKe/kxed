@@ -1,6 +1,6 @@
 //! `#[tenant]` 实体上与 SeaORM 同名的默认写法都带租户：不带租户的调用编译失败（见 README 的 compile_fail 示例），这里证明带租户的同名写法只碰当前租户的行。
 
-use crate::entities::{document, order, refusal, tenant, NOT_FOUND};
+use crate::entities::{NOT_FOUND, document, order, refusal, tenant};
 use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugins::seaorm::lock_version::VERSION_CONFLICT;
 use kxed_plugins::seaorm::sea_orm::{

@@ -5,7 +5,7 @@ use crate::sdui::schema::Schema;
 use crate::sdui::table::{MemoryRecords, SharedRecordSource, TableCapabilities, TableState};
 use crate::sdui::{TextInput, Viewer};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Serialize, serde::Deserialize)]
 struct Account {
@@ -160,8 +160,8 @@ fn record_value_preserves_infolist_fields_without_leaking_unreferenced_columns()
 
 #[tokio::test]
 async fn view_page_uses_async_view_record_value_hook() {
-    use crate::fly::resource::ViewPage;
     use crate::LivecellRuntime;
+    use crate::fly::resource::ViewPage;
 
     let runtime = LivecellRuntime::default();
     runtime
@@ -261,8 +261,8 @@ fn supports_create_and_delete_follow_procedures_or_default_true() {
 
 #[tokio::test]
 async fn supports_create_and_delete_gate_buttons_and_events_across_pages() {
-    use crate::fly::resource::{CreatePage, EditPage, ListPage, ViewPage, ACTION_DELETE};
     use crate::LivecellRuntime;
+    use crate::fly::resource::{ACTION_DELETE, CreatePage, EditPage, ListPage, ViewPage};
 
     let runtime = LivecellRuntime::default();
     runtime

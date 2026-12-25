@@ -1,16 +1,16 @@
 mod spec;
 
-pub use spec::{event_rollup, raw_event, EventRollupSlice, EventRollupSpec};
+pub use spec::{EventRollupSlice, EventRollupSpec, event_rollup, raw_event};
 
-use kxed_plugins::rollups::{RollupClock, RollupStore, UtcDay, DEFAULT_TABLE_PREFIX};
+use kxed_plugins::rollups::{DEFAULT_TABLE_PREFIX, RollupClock, RollupStore, UtcDay};
 use kxed_plugins::seaorm::sea_orm::prelude::DateTimeUtc;
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, Database, DatabaseConnection, DbErr,
     EntityTrait, QueryFilter, Set,
 };
 use kxed_plugins::seaorm::sea_orm_migration::{
-    async_trait as migration_async_trait, MigrationName, MigrationTrait, MigratorTrait,
-    SchemaManager,
+    MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
+    async_trait as migration_async_trait,
 };
 use parking_lot::Mutex;
 use std::collections::BTreeMap;

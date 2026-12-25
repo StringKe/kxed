@@ -1,14 +1,14 @@
 //! 发货台的写入与推送：批量取消逐张判权限、发货并发只成一次、`orders.feed` 把变化推给发货台、发货经 `/_rpc` 只给带凭据的成员。
 
-use super::{order, runtime, Shop};
-use crate::orders::board::{announce, Board};
+use super::{Shop, order, runtime};
+use crate::orders::board::{Board, announce};
 use futures_util::StreamExt;
 use kxed::config::SecretString;
 use kxed::plugins::auth::{LoginOptions, LoginStep};
-use kxed::plugins::livecell::fly::ResourceContract as _;
-use kxed::plugins::livecell::sdui::{current_procedures, LiveErrorKind, LiveStream, Viewer};
 use kxed::plugins::livecell::AppCtxLivecell;
-use kxed::serde_json::{json, Value};
+use kxed::plugins::livecell::fly::ResourceContract as _;
+use kxed::plugins::livecell::sdui::{LiveErrorKind, LiveStream, Viewer, current_procedures};
+use kxed::serde_json::{Value, json};
 use kxed::testing::EVENT_LIMIT;
 use kxed::tokio;
 use std::time::Duration;

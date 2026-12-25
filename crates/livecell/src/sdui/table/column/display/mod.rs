@@ -4,14 +4,14 @@ mod media;
 
 pub use media::{ColorColumn, ImageColumn};
 
+use super::TableColumn;
 use super::badge::BADGE;
 use super::builders::{column_builders, column_common_builders, column_link_builders};
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
 use crate::sdui::display::{display_style, render_empty};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, push_style};
 use std::sync::Arc;
 
 type CellRenderFn = Arc<dyn Fn(&ClosureCtx<'_>, &mut RenderSink<'_>) + Send + Sync>;

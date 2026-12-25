@@ -105,9 +105,9 @@ fn invalid(item: &str) -> TriggerError {
 #[cfg(test)]
 mod tests {
     use crate::task::{CronSchedule, TriggerError};
+    use jiff::Timestamp;
     use jiff::civil::Weekday;
     use jiff::tz::TimeZone;
-    use jiff::Timestamp;
     use std::str::FromStr;
 
     fn next(expression: &str, count: usize) -> Vec<Timestamp> {

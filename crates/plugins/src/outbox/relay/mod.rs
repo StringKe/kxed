@@ -11,7 +11,7 @@ use std::fmt::Display;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{watch, Notify};
+use tokio::sync::{Notify, watch};
 
 /// stop 之后的两段期限：进行中的一轮最多运行到 `round`，交还租约最多等到 `release`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

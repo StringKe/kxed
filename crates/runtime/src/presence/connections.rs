@@ -2,12 +2,12 @@ use crate::fabric::{ConnId, Reject, Uid};
 use crate::presence::frame::{
     ClientFrame, FrameDeliveryError, FrameSendError, FrameSink, FrameValidator, FrameWire,
 };
-use crate::presence::types::{ConnEntry, ConnList, CONNECTION_SHARDS};
+use crate::presence::types::{CONNECTION_SHARDS, ConnEntry, ConnList};
 use parking_lot::Mutex;
-use std::collections::{hash_map::RandomState, HashMap};
+use std::collections::{HashMap, hash_map::RandomState};
 use std::hash::BuildHasher;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub struct ConnMap {
     shards: Box<[Mutex<HashMap<Uid, ConnList>>]>,

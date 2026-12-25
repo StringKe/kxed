@@ -1,14 +1,14 @@
-use super::super::service_support::{until, Probe, ProbeState};
+use super::super::service_support::{Probe, ProbeState, until};
 use super::super::support::DatabaseFixture;
-use super::support::{result, single_slot, Host, Stages};
+use super::support::{Host, Stages, result, single_slot};
 use kxed_core::AppCtxAccess as _;
 use kxed_runtime::task::{
     ChildKey, ChildOutcomeOf, MapCtx, MapEmitError, MapReduceTask, ReduceCtx, TaskMode,
     TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// mapper 先 `emit_children` 前 `split` 个 child，再 `emit_children` 其余 child；`pause` 让 host 1 停在两批之间。
 #[derive(Clone, Serialize, Deserialize)]

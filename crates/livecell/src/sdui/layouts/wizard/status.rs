@@ -1,8 +1,8 @@
 //! 步骤状态与步骤条外观。状态默认从步进进度推出，也可以逐步覆盖，例如异步流程在服务端判定某一步失败后把它标成 `Error`。
 
 use super::Progress;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::PreEscaped;
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepStatus {

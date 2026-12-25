@@ -1,7 +1,7 @@
 //! 表单字段的服务端值变化回调：将 `field:<path>` 与提升后的 `$field.*` 写入统一为结构化 `FieldChange`，
 //! 仅在取值按提交语义真正变化时按注册顺序触发，且全部回调随 `FormState` 实例释放。
 
-use super::{is_display_path, merged_current, same, FormState};
+use super::{FormState, is_display_path, merged_current, same};
 use crate::sdui::{ComponentEvent, EventCtx};
 use crate::store::get_path;
 use serde_json::Value;

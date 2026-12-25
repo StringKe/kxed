@@ -1,18 +1,18 @@
 //! 纯进程内 RPC 模式测试（独立二进制，避免与 `ipc/embedded` 争抢进程级 `APP_SLOT` 与环境变量）。
 
+use axum::Router;
 use axum::extract::Request;
 use axum::middleware::Next;
-use axum::Router;
 use kxed::App;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
-use kxed_runtime::procedure::{mutation, query, ProcedurePlugin};
-use kxed_tauri::{start_in_process, DesktopOptions, Keychain, SnapshotPlugin, Source};
+use kxed_runtime::procedure::{ProcedurePlugin, mutation, query};
+use kxed_tauri::{DesktopOptions, Keychain, SnapshotPlugin, Source, start_in_process};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
-use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 use tauri::Manager;
+use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
 
 #[derive(Debug, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
 struct Login {
@@ -122,10 +122,12 @@ async fn pure_rpc_in_process_does_not_require_loopback_or_open_page() {
     )
     .await
     .unwrap();
-    assert!(handle
-        .state::<kxed_tauri::Embedded>()
-        .loopback_url()
-        .is_none());
+    assert!(
+        handle
+            .state::<kxed_tauri::Embedded>()
+            .loopback_url()
+            .is_none()
+    );
 
     let main = Source {
         label: "main",

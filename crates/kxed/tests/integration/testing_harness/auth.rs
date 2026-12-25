@@ -6,7 +6,7 @@ use kxed::plugins::auth::{
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::testing::{config, TestApp};
+use kxed::testing::{TestApp, config};
 
 struct Active;
 

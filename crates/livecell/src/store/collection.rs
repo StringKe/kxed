@@ -1,16 +1,16 @@
 //! `$field.add`、`$field.append`、`$field.remove`、`$field.reorder`、`$field.toggle`：集合字段名与 `field:` 路径同构，嵌套 Repeater、TagsInput 的名字带作用域前缀，按 `.` 分段定位。
 
-use super::budget::{self, index, FieldLimit, Meter};
+use super::budget::{self, FieldLimit, Meter, index};
 use super::identity;
-use super::merge::{base_at, indices_exist, merged_array, CollectionBase};
+use super::merge::{CollectionBase, base_at, indices_exist, merged_array};
 use super::merged_ids::merged_ids;
 use super::reference::detach;
 use super::{
-    get_path, get_path_mut, path_fits_limits, write_path, FieldApply, FIELD_ADD, FIELD_APPEND,
-    FIELD_DATE, FIELD_DUPLICATE, FIELD_REMOVE, FIELD_REORDER, FIELD_TOGGLE,
+    FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_REMOVE, FIELD_REORDER,
+    FIELD_TOGGLE, FieldApply, get_path, get_path_mut, path_fits_limits, write_path,
 };
 use crate::MAX_FIELD_INDEX;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 
 /// 参数不成立的调用在建立数组之前整条丢弃。

@@ -1,9 +1,9 @@
 //! 嵌入 kxed 与 Tauri 共用 tokio runtime：支持纯进程内 RPC（无 127.0.0.1 loopback HTTP 依赖）与按需 Livecell sd loopback（`#[cfg(desktop)]`）。
 
 use crate::{Desktop, DesktopOptions, Keychain};
+use kxed::App;
 use kxed::app::Running;
 use kxed::config::ConfigLoader;
-use kxed::App;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::Mutex;

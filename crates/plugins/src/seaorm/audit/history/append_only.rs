@@ -79,10 +79,14 @@ fn statements(dialect: SqlDialect, tables: &AuditTables) -> Result<Vec<String>, 
         SqlDialect::Postgres => {
             let execute = format!("EXECUTE FUNCTION {reject_fn}()");
             vec![
-                format!("CREATE FUNCTION {reject_fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '{message}'; END $$"),
+                format!(
+                    "CREATE FUNCTION {reject_fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION '{message}'; END $$"
+                ),
                 row(&no_update, "UPDATE", &execute),
                 row(&no_delete, "DELETE", &execute),
-                format!("CREATE TRIGGER {no_truncate} BEFORE TRUNCATE ON {table} FOR EACH STATEMENT {execute}"),
+                format!(
+                    "CREATE TRIGGER {no_truncate} BEFORE TRUNCATE ON {table} FOR EACH STATEMENT {execute}"
+                ),
             ]
         }
         SqlDialect::MySql => {

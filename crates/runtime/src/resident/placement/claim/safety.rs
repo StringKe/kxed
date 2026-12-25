@@ -1,6 +1,6 @@
 //! 握手拿不到应答也能成立的那部分安全性：只靠等待覆盖握手目标集之外的前任。
 
-use super::{stamp_of, ClaimStamp, PlacementState};
+use super::{ClaimStamp, PlacementState, stamp_of};
 use std::time::Duration;
 use tokio::time::Instant;
 

@@ -2,10 +2,10 @@
 
 use crate::capability::HostCapabilityRegistry;
 use kxed_client_core::ota::OtaManager;
-use kxed_client_core::{rejection, ClientHost, Source};
+use kxed_client_core::{ClientHost, Source, rejection};
 use kxed_core::AppErr;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

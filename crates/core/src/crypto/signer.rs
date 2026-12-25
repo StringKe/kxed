@@ -1,9 +1,9 @@
-use super::key::{mac_matches, AppKey, AppKeyRing, MacInput};
+use super::key::{AppKey, AppKeyRing, MacInput, mac_matches};
 use crate::{AppErr, CallFailure, FailureClass};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use serde::de::DeserializeOwned;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};

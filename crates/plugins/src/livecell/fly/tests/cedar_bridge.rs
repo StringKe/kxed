@@ -4,9 +4,9 @@ use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
 use super::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, Tenancy};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
+use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::auth::{
     ActionMeta, ActionSchema, ActionSet, Authorizer, AuthzRequest, EntityTypeSchema, PrincipalUid,
     SchemaFragment,

@@ -1,5 +1,5 @@
-use super::super::issuance::Issuance;
 use super::super::AuthStore;
+use super::super::issuance::Issuance;
 use super::cookie_store_failed;
 use crate::auth::{AuthError, AuthKind, AuthSessionInfo, AuthSessions, LoginOptions};
 use crate::session::Session;

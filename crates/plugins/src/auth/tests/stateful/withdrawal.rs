@@ -3,11 +3,11 @@ use crate::auth::{
     LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use crate::session::{
-    is_authenticated, MemorySessionStore, Session, SessionPlugin, SessionRecords,
+    MemorySessionStore, Session, SessionPlugin, SessionRecords, is_authenticated,
 };
 use kxed_core::testing::RunningPluginHarness;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 
@@ -148,9 +148,11 @@ async fn a_login_dropped_after_binding_the_cookie_leaves_no_authenticated_sessio
         }
     });
     store.entered.notified().await;
-    assert!(is_authenticated(&reopened(&session, &cookies))
-        .await
-        .unwrap());
+    assert!(
+        is_authenticated(&reopened(&session, &cookies))
+            .await
+            .unwrap()
+    );
     login.abort();
     let _ = login.await;
 
@@ -194,9 +196,11 @@ async fn an_issue_that_commits_but_reports_failure_does_not_keep_the_record() {
         .await;
     assert!(matches!(login, Err(AuthError::Unavailable)));
     assert_eq!(live_records(&store, "alice").await, 0);
-    assert!(!is_authenticated(&reopened(&session, &cookies))
-        .await
-        .unwrap());
+    assert!(
+        !is_authenticated(&reopened(&session, &cookies))
+            .await
+            .unwrap()
+    );
     running.shutdown().await.unwrap();
 }
 

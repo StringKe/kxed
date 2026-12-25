@@ -1,9 +1,9 @@
 //! 用户管理页的「以此用户身份」与页头横幅的「退出模拟」：Livecell 页面拿不到账户表单的 CSRF 令牌，GET 只给确认表单，POST 才经 `AuthSessions::impersonate` 与 `stop_impersonating` 换 cookie 上的登录。
 
 use super::words::Words;
-use super::{forms, pages, protected, status, Failure};
+use super::{Failure, forms, pages, protected, status};
 use crate::auth::{AuthError, AuthPrincipal};
-use crate::livecell::fly::{account_error_of, FlyAccounts};
+use crate::livecell::fly::{FlyAccounts, account_error_of};
 use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};

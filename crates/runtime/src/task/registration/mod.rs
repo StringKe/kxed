@@ -1,4 +1,4 @@
-use crate::task::task_id::{key_of, RESERVED_TASK_KEY_MAX};
+use crate::task::task_id::{RESERVED_TASK_KEY_MAX, key_of};
 use crate::task::{TaskMode, TaskRegisterError, TaskService, TaskServiceError};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -144,7 +144,10 @@ impl Tasks {
         if encrypted.is_empty() || has_app_key {
             return Ok(());
         }
-        Err(format!("Tasks {} are declared #[task(encrypted)] and need app.key to encrypt their input; set app.key (KXED__APP__KEY) to the output of `openssl rand 64 | base64 | tr -d '\\n'`", encrypted.join(", ")))
+        Err(format!(
+            "Tasks {} are declared #[task(encrypted)] and need app.key to encrypt their input; set app.key (KXED__APP__KEY) to the output of `openssl rand 64 | base64 | tr -d '\\n'`",
+            encrypted.join(", ")
+        ))
     }
 
     /// 声明了重试的 Normal Task 里失败后留不住或重试不到的那些；`durable` 为 false 时死信本就不可用，不算缺失。
@@ -265,19 +268,25 @@ pub enum TaskRegistryError {
         "Task key {key} for `{name}` is reserved; give the #[task] another #[task(name = \"..\")]"
     )]
     ReservedKey { key: u64, name: &'static str },
-    #[error("Task key {key} is derived by both `{first}` and `{second}`; give one of them #[task(name = \"..\")]")]
+    #[error(
+        "Task key {key} is derived by both `{first}` and `{second}`; give one of them #[task(name = \"..\")]"
+    )]
     DuplicateKey {
         key: u64,
         first: &'static str,
         second: &'static str,
     },
-    #[error("Task name `{name}` is declared twice: {first_source} and {second_source}; give one of them #[task(name = \"..\")]")]
+    #[error(
+        "Task name `{name}` is declared twice: {first_source} and {second_source}; give one of them #[task(name = \"..\")]"
+    )]
     DuplicateName {
         name: &'static str,
         first_source: &'static str,
         second_source: &'static str,
     },
-    #[error("Task key {key} has invalid name `{name}`: it must be 1 to 256 ASCII bytes without whitespace")]
+    #[error(
+        "Task key {key} has invalid name `{name}`: it must be 1 to 256 ASCII bytes without whitespace"
+    )]
     InvalidName { key: u64, name: &'static str },
     #[error("Task key {key} for `{name}` has version zero")]
     InvalidVersion { key: u64, name: &'static str },

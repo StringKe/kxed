@@ -1,7 +1,7 @@
 //! `ResidentRef::call` 的跨节点重定向与重试单测：基于两节点 `tcp_pair` 与最小 `MailboxHandler` 确定性驱动 `NotOwner` 与超时分支。
 
 use super::*;
-use crate::fabric::{tcp_pair, AskHandlerError, Envelope, MailboxHandler, NodeId};
+use crate::fabric::{AskHandlerError, Envelope, MailboxHandler, NodeId, tcp_pair};
 use crate::resident::wire::{self, ResidentCallReply};
 use crate::resident::{ResidentCallRetry, ResidentCtx, ResidentSettings};
 use bytes::Bytes;

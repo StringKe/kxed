@@ -9,7 +9,7 @@ use super::store::SearchSyncStore;
 use crate::seaorm::sea_orm::{ColumnTrait, QueryFilter, QueryOrder, QuerySelect};
 use crate::search::hydrate::key_value;
 use crate::search::{IndexSchema, IndexWriter, Search, SearchError, Searchable};
-use page::{commit_page, Page};
+use page::{Page, commit_page};
 use std::sync::Arc;
 
 const MAX_TARGET_BYTES: usize = 160;
@@ -85,7 +85,7 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
             _ => {
                 return Err(SearchError::Engine(format!(
                     "rebuild {target} was abandoned or restarted before its import resumed; run reindex again"
-                )))
+                )));
             }
         }
     }

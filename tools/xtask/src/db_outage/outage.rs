@@ -1,10 +1,10 @@
 use super::bounds;
-use super::client::{sleep_path, Probe};
+use super::client::{Probe, sleep_path};
 use super::docker::Container;
 use super::observe::Observed;
 use super::run::Run;
-use crate::support::idempotent::{classify, Submitted, Tally, Unconfirmed};
-use anyhow::{anyhow, ensure, Result};
+use crate::support::idempotent::{Submitted, Tally, Unconfirmed, classify};
+use anyhow::{Result, anyhow, ensure};
 use std::time::{Duration, Instant};
 
 /// 故障期间与恢复后探测用的短任务；它们与故障前的批次一起等待终态。

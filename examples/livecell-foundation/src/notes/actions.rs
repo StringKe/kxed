@@ -1,7 +1,7 @@
 use super::procedures::{add_sample, append_suffix, export_notes, rename_note};
-use super::{title_input, Notes, MAX_TITLE_CHARS};
+use super::{MAX_TITLE_CHARS, Notes, title_input};
 use kxed::plugins::livecell::fly::{ActionScope, ResourceAction};
-use kxed::plugins::livecell::sdui::{cell_text, Modal, TextInput};
+use kxed::plugins::livecell::sdui::{Modal, TextInput, cell_text};
 use kxed::prelude::{AppErr, StatusCode};
 use kxed::serde_json::json;
 

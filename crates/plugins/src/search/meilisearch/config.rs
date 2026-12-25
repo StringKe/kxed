@@ -2,7 +2,7 @@ use super::MeilisearchEngine;
 use crate::search::SearchError;
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// `search.meilisearch` 配置段，由 `search.engine = "meilisearch"` 选用；`url` 与 `api_key` 是 secret。

@@ -1,8 +1,8 @@
 use super::*;
 use crate::ComponentCall;
 use serde_json::json;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 struct RedirectPage(Arc<AtomicU64>);
 
@@ -60,10 +60,12 @@ async fn successful_action_can_return_a_browser_redirect() {
         response.effects.first(),
         Some(Effect::Morph { .. })
     ));
-    assert!(response
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/done")));
+    assert!(
+        response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/done"))
+    );
 }
 
 #[tokio::test]
@@ -101,8 +103,10 @@ async fn redirect_event_id_replays_after_drop_without_saving_twice() {
     let replay = runtime.handle(message, &viewer).await.unwrap();
     assert_eq!(saves.load(Ordering::Acquire), 1);
     assert_eq!(first.event_id, replay.event_id);
-    assert!(replay
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/done")));
+    assert!(
+        replay
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/done"))
+    );
 }

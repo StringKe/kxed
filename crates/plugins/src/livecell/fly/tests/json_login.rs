@@ -1,8 +1,8 @@
 //! Fly 账户的 JSON 两步登录：`ctx.fly_two_factor()?` 的 `login`、`verify` 与 `auth_sessions` 在 `seaorm` 与 `database` 两种接线上都可用，读写的是 `FlyAccounts` 那一份账户 service（SeaORM 参考实现或应用自己的实现），guard 只在 `FlyAccounts::with_guard` 写一次。
 
 use super::commands::scratch;
-use super::seaorm::{database, plugin, Migrator, PASSWORD};
-use crate::auth::{AppCtxAuth, AuthError, LoginOptions, LoginStep, TotpSecret, TOTP_STEP_SECONDS};
+use super::seaorm::{Migrator, PASSWORD, database, plugin};
+use crate::auth::{AppCtxAuth, AuthError, LoginOptions, LoginStep, TOTP_STEP_SECONDS, TotpSecret};
 use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyIdentityService};
 use crate::seaorm::sea_orm::Database;
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};

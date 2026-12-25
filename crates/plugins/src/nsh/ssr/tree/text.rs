@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use kxed_utils::text::escape_html_text;
-use nsh_core::{css_font_families, AttributedText, ResolvedTextStyle, ATTACHMENT_CHAR};
+use nsh_core::{ATTACHMENT_CHAR, AttributedText, ResolvedTextStyle, css_font_families};
 
 use super::html::{address, attr};
 

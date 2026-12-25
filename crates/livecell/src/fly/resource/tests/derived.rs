@@ -3,9 +3,9 @@
 use super::procedure_actions::ShipRunner;
 use super::support::Drafts;
 use crate::fly::resource::{
-    CreatePage, EditPage, ListPage, ResourceContract, ResourceError, ACTION_SAVE,
+    ACTION_SAVE, CreatePage, EditPage, ListPage, ResourceContract, ResourceError,
 };
-use crate::sdui::{modal_field, Effect, LivecellRuntime, ServerMessage, Viewer};
+use crate::sdui::{Effect, LivecellRuntime, ServerMessage, Viewer, modal_field};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -99,10 +99,12 @@ async fn an_invalid_service_error_lands_on_its_field_and_keeps_the_form() {
     // 字段错误只落在字段下方：不再发通知，提交区上方也没有服务错误提示。
     assert!(!morphed(reply, "data-notification-id="));
     assert!(!morphed(reply, "class=\"kxed-alert"));
-    assert!(!reply
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Navigate { .. })));
+    assert!(
+        !reply
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Navigate { .. }))
+    );
     assert!(drafts.data().created.is_empty());
 }
 

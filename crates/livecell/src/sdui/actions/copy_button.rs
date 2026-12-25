@@ -2,7 +2,7 @@
 //! 两枚图标同时写出，客户端复制成功后给按钮写 `data-kxed-copied`，由 CSS 换图标与颜色，说明文字换成 `copied`。
 
 use super::Button;
-use crate::sdui::{icons, ActionIcon, ClosureCtx, Color, PreEscaped, RenderSink, Size};
+use crate::sdui::{ActionIcon, ClosureCtx, Color, PreEscaped, RenderSink, Size, icons};
 
 /// 点一下把 `text` 写进剪贴板的图标键，可直接 `ctx.render(CopyButton::make("..."))`。
 pub struct CopyButton {

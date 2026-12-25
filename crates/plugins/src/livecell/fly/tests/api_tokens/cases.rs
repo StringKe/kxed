@@ -1,9 +1,9 @@
 use super::{boot, extract_hidden, extract_token, recv_event};
 use crate::auth::AuthSessions;
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
-use kxed_livecell::fly::account::{ApiTokenError, ApiTokenService};
+use axum::http::{Request, StatusCode, header};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::{ApiTokenError, ApiTokenService};
 use tower::ServiceExt;
 
 #[tokio::test]

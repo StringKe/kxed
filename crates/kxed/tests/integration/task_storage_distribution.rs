@@ -13,8 +13,8 @@ use kxed_runtime::task::TaskSettings;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]
@@ -151,7 +151,9 @@ async fn wait_for_eligible_remotes(fabric: &FabricHandle, min_remote: usize, tim
             return;
         }
         if tokio::time::Instant::now() >= deadline {
-            panic!("Fabric cluster did not converge on {min_remote} eligible remote executor(s) in time");
+            panic!(
+                "Fabric cluster did not converge on {min_remote} eligible remote executor(s) in time"
+            );
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }

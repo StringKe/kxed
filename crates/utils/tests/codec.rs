@@ -1,7 +1,8 @@
 use kxed_utils::codec::{
-    decode_base64, decode_base64_flexible, decode_base64_url, decode_hex, decode_url_bytes,
-    decode_url_component, encode_base64, encode_base64_url, encode_base64_url_padded, encode_hex,
-    encode_hex_upper, encode_url_component, is_constant_time_eq, EncodingError,
+    EncodingError, decode_base64, decode_base64_flexible, decode_base64_url, decode_hex,
+    decode_url_bytes, decode_url_component, encode_base64, encode_base64_url,
+    encode_base64_url_padded, encode_hex, encode_hex_upper, encode_url_component,
+    is_constant_time_eq,
 };
 use proptest::prelude::*;
 

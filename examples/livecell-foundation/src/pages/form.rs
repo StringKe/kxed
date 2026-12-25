@@ -6,7 +6,7 @@ use kxed::plugins::livecell::sdui::{
     ViewAction, Wizard,
 };
 use kxed::prelude::*;
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 
 const COUNTRIES: &[(&str, &str)] = &[
     ("ae", "United Arab Emirates"),

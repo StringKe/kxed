@@ -123,10 +123,12 @@ fn leap_day_future_year_and_impossible_dates_match_exact_calendar() {
         next("0 0 0 1 1 * 2099", "2026-06-01T00:00:00"),
         ["2099-01-01T00:00:00"]
     );
-    assert!(Schedule::parse("0 0 0 31 2 * *")
-        .unwrap()
-        .next_after(at("2026-06-01T00:00:00"))
-        .is_none());
+    assert!(
+        Schedule::parse("0 0 0 31 2 * *")
+            .unwrap()
+            .next_after(at("2026-06-01T00:00:00"))
+            .is_none()
+    );
     assert_eq!(
         Schedule::parse("0 0 0 29 2 * *")
             .unwrap()

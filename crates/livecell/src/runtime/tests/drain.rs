@@ -52,10 +52,12 @@ async fn a_committed_event_navigates_by_full_page_load_while_draining() {
     assert_eq!(response.error, None);
     assert_eq!(response.page, mounted.page);
     assert_eq!(response.revision, mounted.revision + 1);
-    assert!(response
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/done?id=1")));
+    assert!(
+        response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/done?id=1"))
+    );
     let replay = runtime.handle(save, &Viewer::anonymous()).await.unwrap();
     assert_eq!(replay, response);
     assert_eq!(saves.load(Ordering::Acquire), 1);

@@ -1,16 +1,16 @@
 use super::{finish, start_app};
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::__private::{
     __event_codec, __inventory, EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome,
     OnDelivery, OnFuture,
 };
 use kxed::app::AppCtxAccess as _;
 use kxed::error::Reject;
-use kxed::{bytes::Bytes, AppCtx};
+use kxed::{AppCtx, bytes::Bytes};
 use kxed_runtime::event::EventService;
 use std::any::Any;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 const ITEMS: &str = "kxed-saturate::event::items";

@@ -7,10 +7,10 @@ mod tests;
 pub use item::{TimelineItem, TimelineSide};
 
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
-    SchemaComponent, SchemaNode, Size,
+    Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode, Size,
+    field_api::component_asset_builders,
 };
-use crate::sdui::{push_assets, push_style, view, Assets, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Assets, Lazy, RenderSink, RenderSsr, push_assets, push_style, view};
 
 pub const TIMELINE: ElementKind = ElementKind::new("kxed-timeline");
 pub const TIMELINE_ITEM: ElementKind = ElementKind::new("kxed-timeline-item");

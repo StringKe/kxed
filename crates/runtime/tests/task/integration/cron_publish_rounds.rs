@@ -6,8 +6,8 @@ use kxed_runtime::task::{
 use std::sync::Arc;
 use std::time::Duration;
 use support::cron::scripted::RoundRobinPlacement;
-use support::cron::{service_with, FixedPlacement, PeerPlacement};
-use support::{settle, EchoTask};
+use support::cron::{FixedPlacement, PeerPlacement, service_with};
+use support::{EchoTask, settle};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();

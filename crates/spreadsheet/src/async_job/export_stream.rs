@@ -1,7 +1,7 @@
 use super::storage_error;
-use crate::export::{encode_csv_header, encode_csv_rows};
 #[cfg(feature = "xlsx")]
-use crate::export::{export_xlsx_tempfile, TempFileChunkReader};
+use crate::export::{TempFileChunkReader, export_xlsx_tempfile};
+use crate::export::{encode_csv_header, encode_csv_rows};
 use crate::{CellValue, CursorPage, ExportOptions, SpreadsheetError, TabularFormat, TabularSchema};
 use bytes::Bytes;
 use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectWriter};

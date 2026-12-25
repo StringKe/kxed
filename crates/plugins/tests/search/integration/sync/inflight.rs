@@ -1,10 +1,10 @@
 use crate::support::{until, until_async};
 use crate::sync::engine::{BatchFault, FaultEngine};
-use crate::sync::support::{settings, Fixture, Item};
+use crate::sync::support::{Fixture, Item, settings};
 use kxed_core::plugin::PluginStopSignal;
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Statement};
-use kxed_plugins::search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync::{OUTBOX_TABLE, SyncRelay, SyncSettings};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

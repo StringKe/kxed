@@ -1,6 +1,6 @@
 use super::{
-    now_utc_us, validate_template_link_mutation, MemoryEntityStore, StoredManifest,
-    StoredPolicyTemplate, StoredTemplateLink,
+    MemoryEntityStore, StoredManifest, StoredPolicyTemplate, StoredTemplateLink, now_utc_us,
+    validate_template_link_mutation,
 };
 use kxed_core::audit::{Actor, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};

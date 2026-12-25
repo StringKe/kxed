@@ -1,7 +1,7 @@
+use super::TransportPlugin;
 use super::conflicts::ListenerPlan;
 use super::http_listeners::{bind_http_listeners, plan_http_listeners};
-use super::sockets::{bind_failed, listener_setting, BoundSockets, BoundTcp, BoundUdp};
-use super::TransportPlugin;
+use super::sockets::{BoundSockets, BoundTcp, BoundUdp, bind_failed, listener_setting};
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::bind as http_bind;
 use crate::protocol::http::static_files;

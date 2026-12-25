@@ -1,14 +1,14 @@
 //! 建索引前核对引擎版本：确认低于下限的集群被拒绝且不建索引，回包里认不出版本时照常建索引。
 
+use axum::Router;
 use axum::extract::State;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_plugins::search::{
     ElasticsearchEngine, ElasticsearchOptions, IndexSchema, IndexWriter, SearchError,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct Cluster {
     root: &'static str,

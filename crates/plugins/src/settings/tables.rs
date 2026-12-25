@@ -6,7 +6,7 @@ use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaMana
 use crate::settings::flags::store::{create_features_statement, create_write_lock_statements};
 use crate::settings::groups::store::create_settings_statement;
 use kxed_core::database::{
-    derived_index_name, validate_distinct_table_names, validate_table_name, TableNameError,
+    TableNameError, derived_index_name, validate_distinct_table_names, validate_table_name,
 };
 use std::fmt;
 

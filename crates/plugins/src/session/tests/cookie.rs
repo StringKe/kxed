@@ -1,10 +1,10 @@
 use super::support::{body, counter_with_id, request};
 use crate::session::SessionPlugin;
+use axum::Router;
 use axum::http::header::SET_COOKIE;
 use axum::routing::get;
-use axum::Router;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use tower::ServiceExt;
 

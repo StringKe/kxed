@@ -6,6 +6,7 @@ mod round2;
 mod states;
 mod view;
 
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::plugins::cache::{Cache, CachePlugin};
@@ -13,7 +14,6 @@ use kxed::plugins::search::{
     Filter, IndexSchema, IndexWriter, MemoryEngine, Scope, SearchEngine, SearchRequest, SortOrder,
 };
 use kxed::serde_json::json;
-use kxed::App;
 use std::hint::black_box;
 use std::time::Instant;
 

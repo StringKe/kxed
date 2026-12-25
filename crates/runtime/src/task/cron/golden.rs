@@ -7,10 +7,10 @@ use crate::task::codec::{decode_bounded, encode_bounded};
 use crate::task::runtime::{
     CronAdmitReply, CronAdmitRequest, CronLabel, SeenHandoffReply, SeenHandoffRequest,
 };
-use crate::task::{IdempotencyKey, RetryPolicy, TaskAffinity, MAX_REMOTE_ENCODED_BYTES};
+use crate::task::{IdempotencyKey, MAX_REMOTE_ENCODED_BYTES, RetryPolicy, TaskAffinity};
 use bytes::Bytes;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::time::Duration;
 
 const PINNED: &[(&str, &str)] = &[
@@ -165,7 +165,11 @@ fn cron_wire_bytes_are_pinned() {
         "every sample needs a pinned encoding"
     );
     for ((name, bytes), (_, pinned)) in actual.iter().zip(PINNED) {
-        assert_eq!(bytes.as_str(), *pinned, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md");
+        assert_eq!(
+            bytes.as_str(),
+            *pinned,
+            "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md"
+        );
     }
 }
 

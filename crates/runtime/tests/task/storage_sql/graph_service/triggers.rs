@@ -1,6 +1,6 @@
 use super::super::cron_service::{future_once, wait_occurrences};
 use super::super::support::DatabaseFixture;
-use super::support::{result, single_slot, Fold, Host, Pause};
+use super::support::{Fold, Host, Pause, result, single_slot};
 use kxed_runtime::task::{TaskOrigin, TaskOutcome};
 use std::sync::Arc;
 use std::time::Duration;

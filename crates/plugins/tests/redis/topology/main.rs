@@ -4,8 +4,8 @@ mod cluster;
 #[cfg(feature = "redis-sentinel")]
 mod sentinel;
 
-use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::PluginManager;
 use kxed_plugins::redis::fred::prelude::{
     Builder, Client, ClientLike, Config, Error, FromValue, KeysInterface, ReconnectPolicy,
     ServerConfig,

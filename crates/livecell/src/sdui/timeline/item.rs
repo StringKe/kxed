@@ -2,7 +2,7 @@
 
 use super::{TIMELINE_CONTENT, TIMELINE_DOT, TIMELINE_ITEM, TIMELINE_LABEL, TIMELINE_RAIL};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{view, Lazy, RenderSink, RenderSsr, TimeDisplay};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, TimeDisplay, view};
 
 /// 内容落在时间轴的哪一侧。`End` 是内容在轴右侧（书写方向的结束侧）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

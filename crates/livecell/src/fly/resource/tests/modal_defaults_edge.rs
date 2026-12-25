@@ -4,8 +4,8 @@ use crate::sdui::actions::Action;
 use crate::sdui::fields::{Radio, RadioOption, Select, SelectOption};
 use crate::sdui::layouts::Section;
 use crate::sdui::schema::{ClosureCtx, Dehydrator, Schema, Validator};
-use crate::sdui::{modal_field, Modal, RenderOperation, TextInput, Viewer};
-use serde_json::{json, Value};
+use crate::sdui::{Modal, RenderOperation, TextInput, Viewer, modal_field};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 审阅项 1：`fill_from_record` 弹窗里取值顺序必须是 store -> record -> 初始值。
@@ -222,8 +222,8 @@ fn explicit_field_override_preserves_derived_default() {
 /// 第三轮审阅项 2：`for_record` 换根后重置 `defaults_merged`，嵌套在已有外层补值的 Schema 中的按记录子表单仍能补齐初始值并驱动联动。
 #[test]
 fn for_record_resets_defaults_merged_for_nested_record_form() {
-    use crate::sdui::schema::SchemaComponent;
     use crate::sdui::RenderSink;
+    use crate::sdui::schema::SchemaComponent;
 
     struct RecordFormBlock {
         record: Value,

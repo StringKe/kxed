@@ -1,7 +1,7 @@
 use super::{Chip, ChipGroup, ChipOption};
 use crate::sdui::schema::{ClosureCtx, Validator};
 use crate::sdui::{RenderOperation, Rule, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render_chip(field: &Chip, state: Value) -> String {
@@ -73,12 +73,16 @@ fn chip_disabled_carries_the_attribute() {
 fn chip_accepted_rule_fails_when_unchecked_and_passes_when_checked() {
     let field = Chip::make("agree").rule(Rule::accepted());
     assert!(!Validator::new().field(&field).is_valid(&json!({})));
-    assert!(!Validator::new()
-        .field(&field)
-        .is_valid(&json!({"agree": false})));
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"agree": true})));
+    assert!(
+        !Validator::new()
+            .field(&field)
+            .is_valid(&json!({"agree": false}))
+    );
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"agree": true}))
+    );
 }
 
 fn colors() -> ChipGroup {
@@ -122,9 +126,11 @@ fn group_disabled_option_only_disables_its_own_input() {
 fn group_required_without_a_submitted_value_fails_validation() {
     let field = colors().required();
     assert!(!Validator::new().field(&field).is_valid(&json!({})));
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"colors": "red"})));
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"colors": "red"}))
+    );
 }
 
 #[test]

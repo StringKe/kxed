@@ -1,11 +1,11 @@
-use super::support::{tenant, Article, Fixture, Kind, TABLE};
+use super::support::{Article, Fixture, Kind, TABLE, tenant};
 use kxed_plugins::analytics::{
     AnalyticsQuery, AnalyticsRows, ColumnRole, Comparison, Dimension, Interval, Metric, RawQuery,
 };
-use kxed_plugins::seaorm::sea_orm::ConnectionTrait;
 use kxed_plugins::seaorm::SqlDialect;
+use kxed_plugins::seaorm::sea_orm::ConnectionTrait;
 use kxed_plugins::search::{Filter, Scope, SearchError, SearchLimits, Searchable, SortOrder};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 const WRITER: &str = "kxed_search_bump_views";

@@ -1,4 +1,4 @@
-use super::{doc, editor, plain, seed, DOCS};
+use super::{DOCS, doc, editor, plain, seed};
 use crate::seaorm::audit::{self, within_actor};
 use sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait,
@@ -13,10 +13,12 @@ pub(super) fn sealed(token: &str) -> crate::seaorm::Encrypted<String> {
 
 pub(super) async fn update_records_changed_columns_only(db: &DatabaseConnection) {
     let created = seed(db, 1).await;
-    assert!(audit::history::<doc::Entity>(db, 1)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        audit::history::<doc::Entity>(db, 1)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     let mut renamed = created.into_active_model();
     renamed.title = Set("final".to_owned());
@@ -72,10 +74,12 @@ pub(super) async fn rolled_back_updates_leave_no_history(db: &DatabaseConnection
     renamed.update(&transaction).await.unwrap();
     transaction.rollback().await.unwrap();
 
-    assert!(audit::history::<doc::Entity>(db, 2)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        audit::history::<doc::Entity>(db, 2)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let stored = doc::Entity::find_by_id(2).one(db).await.unwrap().unwrap();
     assert_eq!(stored.title, "draft");
 }

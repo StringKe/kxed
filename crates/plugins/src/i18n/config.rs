@@ -1,7 +1,7 @@
 use kxed_core::{ConfigError, ConfigSection};
 use kxed_i18n::{Locale, LocaleInputs};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 #[cfg(feature = "i18n-db")]

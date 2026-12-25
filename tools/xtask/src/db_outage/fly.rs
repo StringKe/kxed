@@ -11,7 +11,7 @@ use crate::fly_cluster::tenant::{create, list, occurrences, order_fields};
 use crate::fly_cluster::wait_ready;
 use crate::protocol::http::Response;
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};

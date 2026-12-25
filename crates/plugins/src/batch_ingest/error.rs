@@ -1,6 +1,6 @@
 //! 攒批刷盘与入队错误分类：区分可重试、需拆条隔离的毒丸错误与永久错误，并映射稳定 HTTP 错误码。
 
-use kxed_core::{call_failure_status, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_status};
 use kxed_utils::retry::Retryable;
 use std::time::Duration;
 
@@ -89,7 +89,9 @@ pub enum BatchIngestError {
         actual: &'static str,
     },
     /// 缓冲队列已达条数或字节上限，按 `BackpressurePolicy::Reject` 拒绝入队。
-    #[error("batch ingest pipeline `{pipeline}` is overloaded (items={buffered_items}, bytes={buffered_bytes})")]
+    #[error(
+        "batch ingest pipeline `{pipeline}` is overloaded (items={buffered_items}, bytes={buffered_bytes})"
+    )]
     Overloaded {
         pipeline: String,
         buffered_items: usize,
@@ -102,7 +104,9 @@ pub enum BatchIngestError {
     #[error("batch ingest pipeline `{pipeline}` wait deadline exceeded")]
     DeadlineExceeded { pipeline: String },
     /// 单次提交的数据条数或估算字节数超过缓冲区最大容量上限，永远无法入队。
-    #[error("batch ingest payload for `{pipeline}` ({item_bytes} bytes, {item_count} items) exceeds buffer capacity ({max_buffered_bytes} bytes, {max_buffered_items} items)")]
+    #[error(
+        "batch ingest payload for `{pipeline}` ({item_bytes} bytes, {item_count} items) exceeds buffer capacity ({max_buffered_bytes} bytes, {max_buffered_items} items)"
+    )]
     PayloadTooLarge {
         pipeline: String,
         item_count: usize,

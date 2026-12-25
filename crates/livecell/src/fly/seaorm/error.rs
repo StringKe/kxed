@@ -115,7 +115,7 @@ fn runtime_cause(error: &sea_orm::RuntimeErr) -> (&'static str, Option<String>) 
     };
     let kind = match error.as_ref() {
         SqlxError::Database(database) => {
-            return ("database", database.code().map(|code| code.into_owned()))
+            return ("database", database.code().map(|code| code.into_owned()));
         }
         SqlxError::Io(error) => return ("io", Some(format!("{:?}", error.kind()))),
         SqlxError::Tls(_) => "tls",

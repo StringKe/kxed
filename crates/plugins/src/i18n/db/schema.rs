@@ -1,11 +1,11 @@
 use super::tables::I18nTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::sql::comments::{
-    self, column_comment, table_comment, CommentedColumn, TableComments,
+    self, CommentedColumn, TableComments, column_comment, table_comment,
 };
-use crate::seaorm::SqlDialect;
 use kxed_i18n::I18nError;
 
 /// 默认数据库动态翻译覆盖表名。

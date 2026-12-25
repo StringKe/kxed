@@ -1,9 +1,9 @@
-use super::descriptor::{schema_of, ProcedureKind};
+use super::descriptor::{ProcedureKind, schema_of};
 use super::placement::shape_mismatch;
 use futures_util::stream::{BoxStream, Stream, StreamExt};
 use kxed_core::AppErr;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::pin::Pin;
 use std::task::{Context, Poll};

@@ -38,11 +38,7 @@ pub fn normalize_path(path: &str) -> &str {
         None => path,
     };
     let trimmed = path.trim_end_matches('/');
-    if trimmed.is_empty() {
-        "/"
-    } else {
-        trimmed
-    }
+    if trimmed.is_empty() { "/" } else { trimmed }
 }
 
 /// 前缀匹配按路径段比较，不按字符串比较：字符串前缀会让 `/order` 命中 `/orders`。
@@ -60,7 +56,7 @@ fn path_starts_with(path: &str, prefix: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{normalize_path, NavigationActive};
+    use super::{NavigationActive, normalize_path};
 
     #[test]
     fn prefix_matching_compares_path_segments_not_characters() {

@@ -9,21 +9,21 @@ pub use options::{EmitOptions, PendingRuntimeEvent, PendingRuntimeEvents, Runtim
 
 use crate::event::codec::encode_event;
 use crate::event::context::{
-    current_event_hop_depth, current_event_propagation, sync_within_event_propagation,
-    DEFAULT_MAX_EVENT_HOPS, MAX_ALLOWED_EVENT_HOPS,
+    DEFAULT_MAX_EVENT_HOPS, MAX_ALLOWED_EVENT_HOPS, current_event_hop_depth,
+    current_event_propagation, sync_within_event_propagation,
 };
 #[cfg(not(feature = "task"))]
 use crate::event::durable_subscribers;
-use crate::event::{declared_event, Bytes, Event, EventService, Reject};
+use crate::event::{Bytes, Event, EventService, Reject, declared_event};
 #[cfg(feature = "task")]
 use crate::event::{
-    durable::publication::{emit_plain, publication_encoded, submit_batch, Publication},
     EmitError,
+    durable::publication::{Publication, emit_plain, publication_encoded, submit_batch},
 };
 #[cfg(feature = "task")]
 use crate::task::{IdempotencyKey, TaskSubmitError};
 use kxed_core::plugin::AppState;
-use kxed_core::{execution_origin, AppCtx, ExecutionOrigin};
+use kxed_core::{AppCtx, ExecutionOrigin, execution_origin};
 use std::sync::Arc;
 
 /// 统一事件发射桥接器：由 `EventPlugin` 自动注入 `AppState`，动态对接 `EventService` 与可选 `TaskService`。

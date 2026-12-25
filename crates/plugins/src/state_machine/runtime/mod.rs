@@ -14,6 +14,11 @@ mod tx;
 ))]
 pub use tx::PendingTxTransition;
 
+#[cfg(any(
+    feature = "state-machine-sql",
+    all(feature = "state-machine", feature = "seaorm")
+))]
+use crate::state_machine::StateMachineTables;
 use crate::state_machine::core::{EventKey, MachineDefinition, StateKey};
 use crate::state_machine::events::{
     StateMachineEventEmitter, StateMachineEventListener, StateMachineTransitionEvent,
@@ -24,13 +29,8 @@ use crate::state_machine::events::{
 ))]
 use crate::state_machine::store::SqlStateMachineStore;
 use crate::state_machine::store::StateMachineStore;
-#[cfg(any(
-    feature = "state-machine-sql",
-    all(feature = "state-machine", feature = "seaorm")
-))]
-use crate::state_machine::StateMachineTables;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::sync::Arc;
 use std::time::Duration;
 

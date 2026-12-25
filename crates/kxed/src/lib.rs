@@ -17,7 +17,7 @@ pub mod fuzz_entry;
 pub mod grpc {
     //! tonic service 的接入：`GrpcRoutes` 挂进应用路由表，`ctx` 取 `AppCtx`，`status` 把 `AppErr` 与能力错误转成 `tonic::Status`。
     //! 底层实现与 `kxed-plugins::rpc::grpc` 统一共用。
-    pub use kxed_plugins::rpc::grpc::{ctx, grpc_code_of, status, GrpcRoutes};
+    pub use kxed_plugins::rpc::grpc::{GrpcRoutes, ctx, grpc_code_of, status};
 }
 mod jobs;
 pub mod limits;
@@ -72,7 +72,7 @@ pub use app::builder::App;
     feature = "seaorm-sqlite"
 )))]
 pub use kxed_core::audit;
-pub use kxed_core::{auth, crypto, debug_trace, report, trace, AppCtx, CallFailure, TraceContext};
+pub use kxed_core::{AppCtx, CallFailure, TraceContext, auth, crypto, debug_trace, report, trace};
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -88,8 +88,8 @@ pub use kxed_plugins::seaorm::{audit, lock_version, tenant};
 )))]
 pub mod tenant {
     pub use kxed_core::{
-        tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
-        TENANT_MISMATCH, TENANT_REQUIRED,
+        CurrentTenant, TENANT_MISMATCH, TENANT_REQUIRED, TenantId, TenantRoute, TenantRouteService,
+        TenantSource, tenant_route,
     };
 }
 
@@ -97,8 +97,8 @@ pub mod tenant {
 pub mod config {
     pub use crate::app::config_check::{ConfigReport, DeclaredName, NameKind};
     pub use kxed_core::{
-        config_schema_error, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
-        ConfigSources, EnvironmentOrigin, ExposeSecret, Secret, SecretString,
+        ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ConfigSources,
+        EnvironmentOrigin, ExposeSecret, Secret, SecretString, config_schema_error,
     };
 }
 
@@ -106,9 +106,9 @@ pub mod config {
 /// [`usage_error`](command::usage_error) 让命令以 64 退出，[`command_group!`] 给命令组写 `--help` 里的说明。prelude 只带 `Command`、`Output` 与 `usage_error`，表格与键值结果从这里引入。
 pub mod command {
     pub use kxed_core::command::{
-        assert_page_limits, empty_page, page_of, prompt_password, prompt_secret, usage_error, Cell,
-        Command, CommandArg, CommandProcess, IntoRow, Output, Record, Table, MAX_PAGE_LIMIT,
-        MAX_RUN_ROWS, PAGE_LIMIT, USAGE_CODE,
+        Cell, Command, CommandArg, CommandProcess, IntoRow, MAX_PAGE_LIMIT, MAX_RUN_ROWS, Output,
+        PAGE_LIMIT, Record, Table, USAGE_CODE, assert_page_limits, empty_page, page_of,
+        prompt_password, prompt_secret, usage_error,
     };
 }
 pub use kxed_core::{command_group, username_or_id_command};
@@ -116,38 +116,38 @@ pub use kxed_core::{command_group, username_or_id_command};
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {
     pub use crate::protocol::http::{
-        pwa, seo, sitemap, sse, AssetManifest, EmbeddedAsset, EmbeddedAssets, Etagged,
-        TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashService,
-    };
-    pub use crate::protocol::{
-        any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
-        ResourceRoutes, RouteGroup, Router,
+        AssetManifest, EmbeddedAsset, EmbeddedAssets, Etagged, TrailingSlashLayer,
+        TrailingSlashPolicy, TrailingSlashService, pwa, seo, sitemap, sse,
     };
     /// [`Router`] 的作用域标记，只出现在类型里：应用写 `Router` 与 `RouteGroup` 两个名字即可。
     pub use crate::protocol::{Grouped, TopLevel};
+    pub use crate::protocol::{
+        IntoMethodRoute, MethodRoute, ResourceRoutes, RouteGroup, Router, any, delete, get, head,
+        on, options, patch, post, put,
+    };
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
     pub use kxed_core::{
-        accepts_html, accepts_markdown, local_return_path, source_prefix, Collection, Cursor,
-        HttpDrainSignal, HttpListenerBindPolicy, HttpListenerService, PageLinks, PageMeta,
-        RequestContext, RequestOrigin, MAX_RETURN_PATH_BYTES,
+        Collection, Cursor, HttpDrainSignal, HttpListenerBindPolicy, HttpListenerService,
+        MAX_RETURN_PATH_BYTES, PageLinks, PageMeta, RequestContext, RequestOrigin, accepts_html,
+        accepts_markdown, local_return_path, source_prefix,
     };
     pub use kxed_web_site::{
-        escape_json_ld_raw, serialize_json_ld, AppCtxSite, ArticleJsonLd, HeadAlternate,
-        HeadPreload, OpenGraph, PageHead, SiteAuthPolicy, SiteCsrfPolicy, SiteLocalePolicy,
-        SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
-        SiteTemplatePolicy, SoftwareJsonLd, TwitterCard,
+        AppCtxSite, ArticleJsonLd, HeadAlternate, HeadPreload, OpenGraph, PageHead, SiteAuthPolicy,
+        SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
+        SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy, SoftwareJsonLd,
+        TwitterCard, escape_json_ld_raw, serialize_json_ld,
     };
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
     pub mod extract {
         #[cfg(feature = "multipart")]
         pub use axum::extract::multipart::MultipartError;
-        pub use kxed_core::{validation_error, FieldViolation, Valid, ValidationRejection};
         pub use kxed_core::{
             Accepts, ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path,
             PeerAddr, Query, RawRequestUri, RequestOrigin, RequestScheme,
         };
+        pub use kxed_core::{FieldViolation, Valid, ValidationRejection, validation_error};
         #[cfg(feature = "multipart")]
         pub use kxed_core::{FilePart, FileRule, FormPart, Multipart};
         pub use kxed_web_site::HostCaptures;
@@ -186,10 +186,10 @@ pub mod identity {
 /// 失败分类与重试：[`CallFailure`](trait@crate::CallFailure) 的实现者按 [`FailureClass`](crate::error::FailureClass) 决定能否重试。
 pub mod error {
     pub use kxed_core::{
+        AfterSideEffect, CallRetry, ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface,
+        FailureClass, OperationId, Retried, SharedErrorFormatter, SideEffectFailure,
         apply_http_error_formatter, apply_scoped_http_error_formatter, call_failure_error_of,
-        resolve_operation_id, AfterSideEffect, CallRetry, ErrorBody, ErrorFormatCtx,
-        ErrorFormatter, ErrorSurface, FailureClass, OperationId, Retried, SharedErrorFormatter,
-        SideEffectFailure,
+        resolve_operation_id,
     };
     pub use kxed_runtime::fabric::Reject;
 }
@@ -214,7 +214,7 @@ pub mod fabric {
 pub mod presence {
     pub use crate::context::Broadcast;
     pub use crate::ctx::{AppCtxPresence, AppCtxPush};
-    pub use crate::topic::{TopicEvents, TopicMessage, TopicSubscription, TOPIC_LAGGED};
+    pub use crate::topic::{TOPIC_LAGGED, TopicEvents, TopicMessage, TopicSubscription};
     pub use kxed_core::PushError;
     pub use kxed_runtime::presence::{
         BroadcastError, PresenceMember, TopicMembers, TopicMembersError, TopicPresence,
@@ -240,24 +240,24 @@ pub mod resident {
 /// Procedure 能力：`#[query]`、`#[mutation]`、`#[subscription]` 声明的类型化契约、8 步流水线、REST 路由与 `/_rpc` 传输。
 pub mod procedure {
     pub use kxed_runtime::procedure::{
-        describe_metrics, document, error_code, error_codes, find, matches_public_http,
-        matches_public_rpc_or_asset, placement_conflict, procedures, public_list, public_rpc_paths,
-        Access, AppCtxProcedures, AppCtxPublish, BearerResolution, CallMeta, CallRequest, Caller,
+        APP_ERROR, AUTH_PASSWORD_CONFIRMATION_REQUIRED, AUTHENTICATION_EXPIRED,
+        AUTHENTICATION_UNAVAILABLE, AUTHZ_RECHECK_EVERY, Access, AppCtxProcedures, AppCtxPublish,
+        BearerResolution, CLIENT_SCRIPT, CONFIRMATION_HEADER, CallMeta, CallRequest, Caller,
         Capabilities, Connection, Credential, Delivery, ErrorCode, EventName, EventRegistration,
-        EventStream, FilterMatch, FilterOp, FilterRule, FilterValue, Frame, HttpMethod, HttpRoute,
-        Id, IdentityResolution, LayerKey, LayerUse, ListInput, OptionsInput, Origin, OutputShape,
-        Position, Procedure, ProcedureBind, ProcedureDescriptor, ProcedureKind, ProcedureLayer,
-        ProcedureLayers, ProcedurePlacement, ProcedurePlugin, ProcedureRegistration,
-        ProcedureReturn, ProcedureTransportEndpoint, RecentAuthVerifier, ReliablePush,
-        RemoteProcedures, Replay, RpcConfig, RpcEndpoint, RpcState, Session, SharedReliablePush,
-        SharedTopicBus, SnapshotRead, SortDirection, SortKey, StreamElement, Streamed, SystemCall,
-        TaskRef, TopicBus, TopicEvent, UploadRef, UploadService, UploadTicket, WireItem,
-        WireOutput, WithId, APP_ERROR, AUTHENTICATION_EXPIRED, AUTHENTICATION_UNAVAILABLE,
-        AUTHZ_RECHECK_EVERY, AUTH_PASSWORD_CONFIRMATION_REQUIRED, CLIENT_SCRIPT,
-        CONFIRMATION_HEADER, FORBIDDEN, INVALID_JSON, MAX_FILTER_IN_VALUES, MAX_FILTER_RULES,
-        MAX_PER_PAGE, MAX_SEARCH_CHARS, NOT_FOUND, RATE_LIMITED, REPLAY_LIMIT, RPC_CLIENT_PATH,
-        RPC_PREFIX, RPC_WS_PATH, STREAM_BUFFER, TOPIC_LAGGED, TRANSPORT_UNSUPPORTED, UNAUTHORIZED,
-        UPLOAD_INVALID, UPLOAD_VERIFIER_NOT_REGISTERED, VALIDATION_FAILED,
+        EventStream, FORBIDDEN, FilterMatch, FilterOp, FilterRule, FilterValue, Frame, HttpMethod,
+        HttpRoute, INVALID_JSON, Id, IdentityResolution, LayerKey, LayerUse, ListInput,
+        MAX_FILTER_IN_VALUES, MAX_FILTER_RULES, MAX_PER_PAGE, MAX_SEARCH_CHARS, NOT_FOUND,
+        OptionsInput, Origin, OutputShape, Position, Procedure, ProcedureBind, ProcedureDescriptor,
+        ProcedureKind, ProcedureLayer, ProcedureLayers, ProcedurePlacement, ProcedurePlugin,
+        ProcedureRegistration, ProcedureReturn, ProcedureTransportEndpoint, RATE_LIMITED,
+        REPLAY_LIMIT, RPC_CLIENT_PATH, RPC_PREFIX, RPC_WS_PATH, RecentAuthVerifier, ReliablePush,
+        RemoteProcedures, Replay, RpcConfig, RpcEndpoint, RpcState, STREAM_BUFFER, Session,
+        SharedReliablePush, SharedTopicBus, SnapshotRead, SortDirection, SortKey, StreamElement,
+        Streamed, SystemCall, TOPIC_LAGGED, TRANSPORT_UNSUPPORTED, TaskRef, TopicBus, TopicEvent,
+        UNAUTHORIZED, UPLOAD_INVALID, UPLOAD_VERIFIER_NOT_REGISTERED, UploadRef, UploadService,
+        UploadTicket, VALIDATION_FAILED, WireItem, WireOutput, WithId, describe_metrics, document,
+        error_code, error_codes, find, matches_public_http, matches_public_rpc_or_asset,
+        placement_conflict, procedures, public_list, public_rpc_paths,
     };
     #[cfg(feature = "procedure-client")]
     pub use kxed_runtime::procedure::{Placement, RpcRouter};
@@ -276,6 +276,8 @@ pub mod task;
 /// ```
 pub use kxed_macros::main;
 
+/// 与 [`CallFailure`](trait@CallFailure) trait 同名的 derive：业务错误枚举按变体声明 code 与分类，见 `#[call_failure(..)]`。
+pub use kxed_macros::CallFailure;
 /// 被标注的 `async fn` 首参是 `&AppCtx`，调用它就是一次 dispatch：调用方传自己的上下文选路，`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行；函数体内首参是执行进程的上下文，不带调用方身份。
 /// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败产生 [`dispatch::DispatchError`]，再经 `From<DispatchError>` 转成 `E`。
 /// ```no_run
@@ -303,8 +305,6 @@ pub use kxed_macros::main;
 /// # fn main() {}
 /// ```
 pub use kxed_macros::dispatch;
-/// 与 [`CallFailure`](trait@CallFailure) trait 同名的 derive：业务错误枚举按变体声明 code 与分类，见 `#[call_failure(..)]`。
-pub use kxed_macros::CallFailure;
 pub use kxed_macros::{event, handles, mutation, on, query, resident, subscription, task};
 
 /// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。与 capability crate 根路径同名的项让同一份宏展开既能落在 `kxed::__private`，也能落在直接依赖的 capability crate 上。

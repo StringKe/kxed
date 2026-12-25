@@ -1,7 +1,7 @@
 use super::{OwnedTask, OwnedTaskKind, PluginTasks, TaskGroup};
-use crate::plugin::context::budget_slice;
-use crate::plugin::tasks::{bounded_failure, PLUGIN_FAILURE_CAPACITY};
 use crate::plugin::PluginError;
+use crate::plugin::context::budget_slice;
+use crate::plugin::tasks::{PLUGIN_FAILURE_CAPACITY, bounded_failure};
 use futures_util::stream::FuturesUnordered;
 use futures_util::{FutureExt, StreamExt};
 use std::collections::HashMap;

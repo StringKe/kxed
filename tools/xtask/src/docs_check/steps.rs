@@ -2,13 +2,13 @@
 //! 只在某个文件或目录存在时运行的规则写成 `Present`，用例里的临时仓库因此不必铺齐全部文档。
 
 use super::{
-    alerts, cluster_keys, code_identifiers, code_names, codes, command_names, config_defaults,
-    config_keys, config_names, doc_index, doc_names, documents, enum_tables, env_names,
-    escape_hatch, excerpts, fixtures, glossary_coverage, guide_pages, hidden_lines, layout,
-    licenses, metric_names, metrics, naming_exceptions, non_exhaustive, ownership,
+    Tracked, alerts, cluster_keys, code_identifiers, code_names, codes, command_names,
+    config_defaults, config_keys, config_names, doc_index, doc_names, documents, enum_tables,
+    env_names, escape_hatch, excerpts, fixtures, glossary_coverage, guide_pages, hidden_lines,
+    layout, licenses, metric_names, metrics, naming_exceptions, non_exhaustive, ownership,
     paragraph_length, patch_retirement, patches, plugin_index, prelude, process_local,
     published_docs, read, releasing, removed_names, repetition, rule_globs, rule_tables,
-    site_links, snippets, spec_modules, table_columns, tools, Tracked,
+    site_links, snippets, spec_modules, table_columns, tools,
 };
 use crate::guide_check::catalog;
 use anyhow::Result;

@@ -208,8 +208,8 @@ impl InstalledTaskAdapter {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_remote_reply, LocalTaskAdapter, RemoteExecuteReply, RemoteRejection, TaskRoute,
-        TaskRouteAdapter,
+        LocalTaskAdapter, RemoteExecuteReply, RemoteRejection, TaskRoute, TaskRouteAdapter,
+        decode_remote_reply,
     };
     use crate::task::TaskAffinity;
     use bytes::Bytes;

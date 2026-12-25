@@ -1,8 +1,8 @@
 use super::AuthPlugin;
-use crate::auth::engine::{now_utc_us, CedarAuthorizer, StoredEntity};
+use crate::auth::engine::{CedarAuthorizer, StoredEntity, now_utc_us};
 use crate::auth::sync::{AuthSyncHub, AuthzInvalidationEvent};
 use crate::auth::{AuthGuards, RevokeScope};
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_core::auth::{AttrValue, AuthzError, EntityUid};
 use std::sync::Arc;
 

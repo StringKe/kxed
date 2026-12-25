@@ -2,17 +2,17 @@ pub(in crate::task::service) mod remote;
 pub(super) mod timing;
 
 use super::TaskService;
-use crate::task::codec::{encode_payload, PayloadError};
+use crate::task::codec::{PayloadError, encode_payload};
 use crate::task::registry::ErasedRunner;
-use crate::task::runtime::{admit_encoded_root, EncodedRoot};
+use crate::task::runtime::{EncodedRoot, admit_encoded_root};
 use crate::task::{
     InstanceTrigger, TaskHandle, TaskOptions, TaskOrigin, TaskSpec, TaskSubmitError,
 };
 use bytes::Bytes;
 use std::any::TypeId;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use timing::Timing;
 

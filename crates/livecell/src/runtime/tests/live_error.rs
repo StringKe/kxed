@@ -141,9 +141,11 @@ async fn public_and_private_event_failures_reach_the_wire_by_kind() {
     assert_eq!(error.code, "component_internal");
     assert_eq!(error.message, "livecell component failed");
     assert!(error.detail.as_deref().unwrap().contains("hunter2"));
-    assert!(!serde_json::to_string(&response)
-        .unwrap()
-        .contains("hunter2"));
+    assert!(
+        !serde_json::to_string(&response)
+            .unwrap()
+            .contains("hunter2")
+    );
 }
 
 #[tokio::test]

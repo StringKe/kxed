@@ -77,9 +77,11 @@ async fn queued_tells_still_route_after_the_peer_departs() {
     .await;
     assert_eq!(receiver.metrics().inbound_drop_total(), 1);
     assert!(ask.await.expect("Ask task").is_err());
-    assert!(receiver
-        .render_metrics()
-        .contains("kxed_fabric_inbound_drop_total{reason=\"session_closed\"} 1"));
+    assert!(
+        receiver
+            .render_metrics()
+            .contains("kxed_fabric_inbound_drop_total{reason=\"session_closed\"} 1")
+    );
     receiver.shutdown().await;
 }
 

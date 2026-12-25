@@ -1,8 +1,8 @@
 use crate::support;
 use crate::support::freeze::stop_outside_write_lock;
 use crate::support::ports::Ports;
-use crate::support::process::{force_cleanup, stop_cleanly, ChildGuard};
-use anyhow::{ensure, Context, Result};
+use crate::support::process::{ChildGuard, force_cleanup, stop_cleanly};
+use anyhow::{Context, Result, ensure};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

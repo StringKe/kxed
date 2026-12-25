@@ -263,9 +263,11 @@ async fn managed_task_names_accept_exactly_256_bytes_and_reject_longer() {
     );
     assert!(!error.contains("secret-"), "{error}");
     let blocking_ran = ran.clone();
-    assert!(tasks
-        .spawn_blocking(long, move || blocking_ran.store(true, Ordering::Release))
-        .is_err());
+    assert!(
+        tasks
+            .spawn_blocking(long, move || blocking_ran.store(true, Ordering::Release))
+            .is_err()
+    );
     tokio::task::yield_now().await;
     assert!(!ran.load(Ordering::Acquire));
 }

@@ -1,5 +1,5 @@
 use axum::http::StatusCode;
-use kxed_core::{call_failure_status, AppErr, CallFailure, FailureClass};
+use kxed_core::{AppErr, CallFailure, FailureClass, call_failure_status};
 
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error)]

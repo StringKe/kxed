@@ -1,10 +1,10 @@
 //! JSON 详情 entry：把记录里的一个对象或数组渲染成只读树，与其他 entry 共用 `<dl>` 外壳，与代码块同一张带「JSON」语言标签与复制键的纸面。
 
-use super::render::render_json_in;
 use super::JsonView;
-use crate::sdui::infolist::{entry_builders, write_language, Entry, InfolistEntry, PreparedEntry};
-use crate::sdui::schema::{Closure, ElementKind};
+use super::render::render_json_in;
 use crate::sdui::RenderSink;
+use crate::sdui::infolist::{Entry, InfolistEntry, PreparedEntry, entry_builders, write_language};
+use crate::sdui::schema::{Closure, ElementKind};
 
 /// 缺省带整块复制键，复制紧凑 JSON 原文；不要时写 `copyable_if(false)`。
 pub struct JsonEntry {

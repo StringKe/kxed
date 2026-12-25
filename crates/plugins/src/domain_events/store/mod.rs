@@ -19,13 +19,13 @@ mod sql_query;
 pub use memory::MemoryDomainEventStore;
 #[cfg(feature = "domain-events-sql")]
 pub use schema::{
-    domain_events_migrations, domain_events_migrations_with_tables, DOMAIN_INBOX_TABLE,
-    DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE,
+    DOMAIN_INBOX_TABLE, DOMAIN_OUTBOX_TABLE, DOMAIN_WATERMARK_TABLE, domain_events_migrations,
+    domain_events_migrations_with_tables,
 };
 #[cfg(feature = "domain-events-sql")]
 pub use sql::{
-    insert_outbox_batch_in_tx, insert_outbox_batch_in_tx_with_table, insert_outbox_in_tx,
-    insert_outbox_in_tx_with_table, SqlDomainEventStore,
+    SqlDomainEventStore, insert_outbox_batch_in_tx, insert_outbox_batch_in_tx_with_table,
+    insert_outbox_in_tx, insert_outbox_in_tx_with_table,
 };
 
 use crate::domain_events::error::DomainEventError;

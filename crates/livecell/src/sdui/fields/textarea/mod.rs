@@ -1,12 +1,12 @@
 //! Textarea 字段。自适应高度用 CSS `field-sizing: content`，不引入测量脚本，因此 morph 之后高度不需要重新计算。
 
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
     shape::Leaf,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBagExt, RenderSink, view};
 
 pub struct Textarea {
     pub(super) field: Field,

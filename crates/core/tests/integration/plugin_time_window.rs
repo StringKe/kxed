@@ -1,8 +1,8 @@
 use futures_util::FutureExt;
 use kxed_core::plugin::{Plugin, PluginManager, PluginResult, PluginRun, PluginStop};
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -97,7 +97,9 @@ async fn a_large_rollback_window_preserves_the_startup_error_and_releases_resour
         manager.shutdown().await.unwrap();
     }
     let Ok(Err(error)) = result else {
-        panic!("rollback did not return its startup error; resource_released={released}, state_cleared={state_cleared}");
+        panic!(
+            "rollback did not return its startup error; resource_released={released}, state_cleared={state_cleared}"
+        );
     };
     assert!(error.to_string().contains("injected readiness failure"));
     assert!(released && state_cleared);

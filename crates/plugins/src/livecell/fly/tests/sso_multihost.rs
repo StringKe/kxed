@@ -2,7 +2,7 @@ use super::service::Directory;
 use super::sso::{b64_key, boot_cookie_app, cookie_pair, csrf_of, login_form, send};
 use crate::auth::MemoryAuthStore;
 use crate::livecell::FlySsoConfig;
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use kxed_core::SecretString;
 use std::sync::Arc;
 
@@ -60,15 +60,18 @@ fn placeholder_expansion_supports_ipv4_domain_ipv6_and_blocks_unauthorized_host(
     );
 
     // 未授权 Host 与缺失/畸形 Host 绝不展开。
-    assert!(sso
-        .resolve_login_url(&make_headers(Some("evil.com:18100"), None), None)
-        .is_none());
-    assert!(sso
-        .resolve_login_url(&make_headers(None, None), None)
-        .is_none());
-    assert!(sso
-        .resolve_login_url(&make_headers(Some("127.0.0.1@evil.com"), None), None)
-        .is_none());
+    assert!(
+        sso.resolve_login_url(&make_headers(Some("evil.com:18100"), None), None)
+            .is_none()
+    );
+    assert!(
+        sso.resolve_login_url(&make_headers(None, None), None)
+            .is_none()
+    );
+    assert!(
+        sso.resolve_login_url(&make_headers(Some("127.0.0.1@evil.com"), None), None)
+            .is_none()
+    );
 }
 
 #[tokio::test]

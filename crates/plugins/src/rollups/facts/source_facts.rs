@@ -2,7 +2,7 @@
 
 use super::source_spec::FactSourceSpec;
 use super::{FactCountEntry, FactFeed, FactPage, FactPageOptions, FactRecord, SinceCursor};
-use crate::rollups::clock::{datetime_to_micros, micros_to_datetime, UtcDay};
+use crate::rollups::clock::{UtcDay, datetime_to_micros, micros_to_datetime};
 use crate::rollups::error::RollupError;
 use crate::seaorm::SqlDialect;
 use async_trait::async_trait;

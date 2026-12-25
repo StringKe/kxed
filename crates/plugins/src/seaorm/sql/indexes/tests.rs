@@ -1,5 +1,5 @@
 use crate::auth::{AuthTables, SqlAuthStore};
-use crate::cache::{cache_migrations_for, CacheTables, SqlCacheStore};
+use crate::cache::{CacheTables, SqlCacheStore, cache_migrations_for};
 use crate::reliable_push::{ReliablePushTables, SqlPush};
 use crate::seaorm::index_exists;
 use crate::session::{SessionTables, SqlSessionStore};
@@ -53,9 +53,11 @@ async fn cache_migration_rechecks_ownership_after_a_concurrent_writer() {
     assert!(index_exists(&worker, "other", &rank).await.unwrap());
     drop_index(&db, "other", &rank).await;
     migrations[1].up(&manager).await.unwrap();
-    assert!(index_exists(&worker, &tables.sorted_sets, &rank)
-        .await
-        .unwrap());
+    assert!(
+        index_exists(&worker, &tables.sorted_sets, &rank)
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -84,9 +86,11 @@ async fn cache_rollback_keeps_temporary_indexes_and_the_outer_transaction() {
         .down(&SchemaManager::new(&transaction))
         .await
         .unwrap();
-    assert!(!index_exists(&transaction, &tables.sorted_sets, &expiry)
-        .await
-        .unwrap());
+    assert!(
+        !index_exists(&transaction, &tables.sorted_sets, &expiry)
+            .await
+            .unwrap()
+    );
     for values in ["1, 2", "2, 1"] {
         let error = transaction
             .execute_unprepared(&format!("INSERT INTO history VALUES ({values})"))
@@ -98,9 +102,11 @@ async fn cache_rollback_keeps_temporary_indexes_and_the_outer_transaction() {
         ));
     }
     transaction.rollback().await.unwrap();
-    assert!(index_exists(&db, &tables.sorted_sets, &expiry)
-        .await
-        .unwrap());
+    assert!(
+        index_exists(&db, &tables.sorted_sets, &expiry)
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -214,9 +220,11 @@ async fn verify(db: DatabaseConnection) {
             .unwrap();
         assert!(migrations[1].down(&manager).await.is_err(), "{kind}");
         assert!(index_exists(&db, table, &rank).await.unwrap());
-        assert!(index_exists(&db, table, &format!("{table}_expiry"))
-            .await
-            .unwrap());
+        assert!(
+            index_exists(&db, table, &format!("{table}_expiry"))
+                .await
+                .unwrap()
+        );
     }
     for table in [
         other,
@@ -306,9 +314,11 @@ async fn verify_sorted_migration(db: &DatabaseConnection, tables: &CacheTables, 
     assert!(migrations[1].up(&manager).await.is_err());
     assert!(migrations[1].down(&manager).await.is_err());
     assert!(index_exists(db, other, &rank).await.unwrap());
-    assert!(index_exists(db, &tables.sorted_sets, &expiry)
-        .await
-        .unwrap());
+    assert!(
+        index_exists(db, &tables.sorted_sets, &expiry)
+            .await
+            .unwrap()
+    );
     drop_index(db, other, &rank).await;
     migrations[1].up(&manager).await.unwrap();
     drop_index(db, &tables.sorted_sets, &expiry).await;
@@ -321,7 +331,9 @@ async fn verify_sorted_migration(db: &DatabaseConnection, tables: &CacheTables, 
     drop_index(db, other, &expiry).await;
     migrations[1].up(&manager).await.unwrap();
     assert!(index_exists(db, &tables.sorted_sets, &rank).await.unwrap());
-    assert!(index_exists(db, &tables.sorted_sets, &expiry)
-        .await
-        .unwrap());
+    assert!(
+        index_exists(db, &tables.sorted_sets, &expiry)
+            .await
+            .unwrap()
+    );
 }

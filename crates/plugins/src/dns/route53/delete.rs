@@ -1,7 +1,7 @@
 use super::super::record::{normalize_name, validate_name};
 use super::super::{DnsDeleteOutcome, DnsError, DnsOwner, DnsRecordKey};
-use super::xml::{unquote_txt, Change, Rrset};
-use super::{marker_name, marker_rrset, Route53Dns};
+use super::xml::{Change, Rrset, unquote_txt};
+use super::{Route53Dns, marker_name, marker_rrset};
 
 impl Route53Dns {
     pub(crate) async fn delete(

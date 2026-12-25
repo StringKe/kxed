@@ -2,7 +2,7 @@
 #![cfg(all(feature = "seaorm-migration", feature = "seaorm-sqlite"))]
 
 use crate::seaorm::{AppCtxDatabase, MigrationLock, SeaOrmMigrations, SeaOrmPlugin, Seed, Seeder};
-use kxed_core::command::{command_registrations, CommandProcess, Output, ParsedArgs, Table};
+use kxed_core::command::{CommandProcess, Output, ParsedArgs, Table, command_registrations};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, ConfigLoader};
 use sea_orm::{ConnectionTrait, DbErr, Statement};

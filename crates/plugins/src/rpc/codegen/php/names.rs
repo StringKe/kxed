@@ -111,7 +111,9 @@ pub fn class_problem(name: &str, client: &str) -> Option<String> {
             "type `{name}` is a reserved word in PHP; rename it with #[schema(as = ..)]"
         ))
     } else if TAKEN.contains(&lower.as_str()) || lower == client.to_ascii_lowercase() {
-        Some(format!("type `{name}` clashes with a class of the generated client; rename it with #[schema(as = ..)]"))
+        Some(format!(
+            "type `{name}` clashes with a class of the generated client; rename it with #[schema(as = ..)]"
+        ))
     } else {
         None
     }

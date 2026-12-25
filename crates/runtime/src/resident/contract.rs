@@ -1,16 +1,16 @@
 //! 有状态常驻实体的 `Resident` 契约与运行期上下文 `ResidentCtx`。
 
+use crate::resident::ResidentId;
 use crate::resident::metrics::ResidentMetrics;
 use crate::resident::ownership::OwnershipToken;
-use crate::resident::ResidentId;
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
-use serde::de::DeserializeOwned;
+use kxed_core::plugin::AppState;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 

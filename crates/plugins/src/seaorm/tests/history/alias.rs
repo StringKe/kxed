@@ -1,6 +1,6 @@
 //! 经类型别名声明的加密列：字段上看不到 `Encrypted`，变更记录照样只记列名。
 
-use super::{editor, sealed, seed, DOCS};
+use super::{DOCS, editor, sealed, seed};
 use crate::seaorm::audit::{self, within_actor};
 use sea_orm::{ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel};
 use serde_json::json;

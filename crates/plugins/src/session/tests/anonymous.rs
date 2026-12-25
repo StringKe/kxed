@@ -1,13 +1,13 @@
 use super::support::{body, counter, record, request};
 use crate::session::{
-    clear_authenticated, is_authenticated, mark_authenticated, MemorySessionStore, Session,
-    SessionMetrics, SessionPlugin, SessionRecords,
+    MemorySessionStore, Session, SessionMetrics, SessionPlugin, SessionRecords,
+    clear_authenticated, is_authenticated, mark_authenticated,
 };
+use axum::Router;
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use std::sync::Arc;
 use time::OffsetDateTime;
 use tower::ServiceExt;
@@ -72,9 +72,11 @@ async fn an_anonymous_flood_does_not_evict_authenticated_sessions() {
     assert_eq!(metrics.evict_total(), 0);
     let response = http.oneshot(at("/whoami", Some(&alice))).await.unwrap();
     assert_eq!(body(response.into_body()).await, "alice");
-    assert!(metrics
-        .render_metrics()
-        .contains("kxed_session_anonymous_evict_total 60\n"));
+    assert!(
+        metrics
+            .render_metrics()
+            .contains("kxed_session_anonymous_evict_total 60\n")
+    );
     running.shutdown().await.unwrap();
 }
 
@@ -140,9 +142,11 @@ async fn the_mark_moves_a_record_between_pools() {
     }
     assert_eq!(backend.anonymous_evict_total(), 17);
     let id = session.id().unwrap();
-    assert!(SessionStore::load(store.as_ref(), &id)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        SessionStore::load(store.as_ref(), &id)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(backend.evict_total(), 0);
 }

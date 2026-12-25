@@ -1,6 +1,6 @@
 use super::super::config_check_tests::{runtime_with, start_outcome};
-use crate::plugin::{Plugin, PluginResult, ProcessLocalProbe};
 use crate::App;
+use crate::plugin::{Plugin, PluginResult, ProcessLocalProbe};
 use serde_json::json;
 
 #[derive(serde::Deserialize)]
@@ -144,8 +144,8 @@ fn a_declared_fly_account_plugin_checks_the_session_cookie() {
 #[tokio::test]
 async fn a_livecell_plugin_registered_beside_deferred_plugins_is_checked_by_the_config_check() {
     use crate::plugins::livecell::LivecellPlugin;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     let expected = "server.http.max_body_bytes is below the Livecell max_upload_bytes";
     let built = Arc::new(AtomicBool::new(false));
     let app = |built: Arc<AtomicBool>| {

@@ -1,4 +1,4 @@
-use crate::support::{gate, wait_for, GateTask};
+use crate::support::{GateTask, gate, wait_for};
 use kxed_runtime::task::{
     NormalTask, TaskCtx, TaskMode, TaskPriority, TaskService, TaskSettings, TaskSpec, TaskStatus,
 };

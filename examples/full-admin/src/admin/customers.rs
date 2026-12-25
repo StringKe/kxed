@@ -2,10 +2,10 @@
 //! 有订单的客户不能删除，避免订单失去归属。
 
 use super::icons;
-use super::page::{field, list, memory_list, memory_search, text, PageCtx, ALL};
+use super::page::{ALL, PageCtx, field, list, memory_list, memory_search, text};
 use crate::seed::catalog::REGIONS;
-use crate::shop::customers::{CustomerDraft, LEVELS, TAGS};
 use crate::shop::CURRENCY;
+use crate::shop::customers::{CustomerDraft, LEVELS, TAGS};
 use kxed::plugins::livecell::fly::{
     ListPage, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };

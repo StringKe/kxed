@@ -1,6 +1,6 @@
 use crate::session::{SessionKey, SessionRecords};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 请求持有的会话租约，随响应扩展传递至会话层外侧并在记录落库后释放；若请求中途取消或响应被替换，由 `Drop` 异步释放租约。
 #[derive(Clone)]

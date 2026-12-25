@@ -1,7 +1,7 @@
 use super::schema::specs;
 use crate::cache::CacheTables;
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::{dialect, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, DbErr, Statement, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 

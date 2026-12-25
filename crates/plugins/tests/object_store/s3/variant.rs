@@ -1,4 +1,4 @@
-use super::{harness, required, SERIAL};
+use super::{SERIAL, harness, required};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use kxed_plugins::object_store::{ObjectPath as Path, ObjectStoreClient, VariantSpec};
 use std::io::Cursor;

@@ -3,8 +3,8 @@
 use super::format_day_range;
 use crate::rollups::clock::UtcDay;
 use crate::rollups::{RollupError, Rollups};
-use kxed_core::command::{Cell, Output, Record};
 use kxed_core::AppErr;
+use kxed_core::command::{Cell, Output, Record};
 
 pub(super) async fn preview_run(rollups: &Rollups) -> Result<Output, AppErr> {
     let snap = rollups.status().await?;
@@ -147,15 +147,21 @@ mod tests {
 
         let from = "2026-01-05".parse().unwrap();
         let to = "2026-01-01".parse().unwrap();
-        assert!(preview_refresh(&rollups, "missing", from, to)
-            .await
-            .is_err());
-        assert!(preview_refresh(&rollups, "missing", to, from)
-            .await
-            .is_err());
-        assert!(preview_crash_reset(&rollups, "missing", None)
-            .await
-            .is_err());
+        assert!(
+            preview_refresh(&rollups, "missing", from, to)
+                .await
+                .is_err()
+        );
+        assert!(
+            preview_refresh(&rollups, "missing", to, from)
+                .await
+                .is_err()
+        );
+        assert!(
+            preview_crash_reset(&rollups, "missing", None)
+                .await
+                .is_err()
+        );
 
         // Ledger remains untouched.
         assert_eq!(store.published_cutoff().await.unwrap(), None);

@@ -17,8 +17,8 @@ pub(crate) use ingress::spawn_relay_ingress;
 pub(crate) use markup::check_markup;
 
 use super::forward::{
-    LcHeader, LcOp, LcRelay, LcRelayBody, LcRelayDelivery, LcRelayTarget, LivecellForward,
-    RelayInbound, RelaySequencer, StreamStage, LC_INLINE_BYTES,
+    LC_INLINE_BYTES, LcHeader, LcOp, LcRelay, LcRelayBody, LcRelayDelivery, LcRelayTarget,
+    LivecellForward, RelayInbound, RelaySequencer, StreamStage,
 };
 use crate::livecell::mesh::{LivecellMesh, MeshInbound, OwnerId};
 use crate::livecell::metrics::LivecellMetrics;

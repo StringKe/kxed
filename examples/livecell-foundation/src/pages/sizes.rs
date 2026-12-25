@@ -1,18 +1,18 @@
 //! 尺寸页：展示类组件（Badge、Burger、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline）与控件类组件（Button 及其图标 section 与加载态、ActionIcon 及其加载态、关闭键、TextInput、Pagination、Wizard、Skeleton、SegmentedControl、Rating、Select 的下拉箭头）各按 xs 到 xl 五档渲染 `data-size-sample`，弹窗、抽屉与通知的关闭键各有一份常驻样本，另有按钮 compact 五档、ActionIcon input 五档与同档按钮、输入并排的 `pair-*` 行，供浏览器回归校验阶梯尺寸单调递增与同档等高。
 
 use super::sizes_values::{action_icon_variants, values};
-use kxed::plugins::livecell::sdui::{close_button, AttrBag, AttrBagExt, CloseVariant};
 use kxed::plugins::livecell::sdui::{
-    icons, ActionIcon, Avatar, Badge, Burger, Button, Card, Collapse, CollapsePanel, Color,
-    CopyButton, Infolist, Link, LiveComponent, Menu, MenuItem, NotificationRecord,
-    NotificationTheme, Pagination, PaginationState, PreEscaped, Progress, ProgressKind, Rating,
-    RenderCtx, RenderSsr, RingProgress, RingSection, Schema, SchemaComponent, SchemaRender,
-    SegmentedControl, SegmentedOption, Select, SelectOption, Size, Skeleton, Spin, Step, Tab, Tabs,
-    Tag, TextEntry, TextInput, Timeline, TimelineItem, Wizard,
+    ActionIcon, Avatar, Badge, Burger, Button, Card, Collapse, CollapsePanel, Color, CopyButton,
+    Infolist, Link, LiveComponent, Menu, MenuItem, NotificationRecord, NotificationTheme,
+    Pagination, PaginationState, PreEscaped, Progress, ProgressKind, Rating, RenderCtx, RenderSsr,
+    RingProgress, RingSection, Schema, SchemaComponent, SchemaRender, SegmentedControl,
+    SegmentedOption, Select, SelectOption, Size, Skeleton, Spin, Step, Tab, Tabs, Tag, TextEntry,
+    TextInput, Timeline, TimelineItem, Wizard, icons,
 };
+use kxed::plugins::livecell::sdui::{AttrBag, AttrBagExt, CloseVariant, close_button};
 use kxed::plugins::livecell::sdui::{ComponentEvent, EventCtx, LiveError, LiveResult};
 use kxed::serde_json::json;
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 use std::time::Duration;
 
 const TIERS: [(Size, &str); 5] = [

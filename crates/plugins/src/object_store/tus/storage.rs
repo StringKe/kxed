@@ -1,12 +1,12 @@
+use super::TusError;
 use super::local_staging::{
     create_local_staging_file, remove_local_file, rename_local_file, resolve_local_staging,
     resolve_local_target, write_local_chunk,
 };
 use super::multipart_staging::{
-    abort_multipart, complete_multipart, stage_multipart, MultipartStage,
+    MultipartStage, abort_multipart, complete_multipart, stage_multipart,
 };
 use super::session::TusStorageState;
-use super::TusError;
 use crate::object_store::{ObjectPath, ObjectStoreClient};
 use bytes::{Bytes, BytesMut};
 use object_store::PutResult;

@@ -4,7 +4,7 @@ use super::I18nRenderRuntime;
 use super::RequestTemplateData;
 #[cfg(feature = "auth")]
 use super::TemplateUserView;
-use super::{current_request_data, ContextExtender};
+use super::{ContextExtender, current_request_data};
 use kxed_core::{AppCtx, AppErr};
 use serde::Serialize;
 use serde_json::{Map, Value};

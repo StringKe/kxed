@@ -8,14 +8,14 @@ mod tests;
 mod tiflash;
 
 pub use ddl_guard::{
-    build_mysql_add_index_ddl, drop_index_if_exists, ensure_index, ensure_index_with_comment,
-    index_exists, reject_duplicates, DEFAULT_DUPLICATE_SAMPLE_LIMIT,
+    DEFAULT_DUPLICATE_SAMPLE_LIMIT, build_mysql_add_index_ddl, drop_index_if_exists, ensure_index,
+    ensure_index_with_comment, index_exists, reject_duplicates,
 };
 pub use options::{
-    render_create_index, render_create_table, ColumnCommentExt, RangeBound, RangePartition,
-    TiDbTableOptions, TiDbTtl,
+    ColumnCommentExt, RangeBound, RangePartition, TiDbTableOptions, TiDbTtl, render_create_index,
+    render_create_table,
 };
-pub use tiflash::{ensure_tiflash_replica, TiFlashOutcome};
+pub use tiflash::{TiFlashOutcome, ensure_tiflash_replica};
 
 use crate::seaorm::connection::dialect::detect;
 use sea_orm::sea_query::TableCreateStatement;

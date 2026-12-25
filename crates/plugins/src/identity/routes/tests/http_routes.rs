@@ -11,13 +11,13 @@ use crate::identity::routes::{IdentityRoutes, RouteSlot};
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::identity::tenancy::TenancyService;
+use axum::Json;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use axum::routing::get;
-use axum::Json;
 use kxed_core::crypto::{AppKey, AppKeyRing};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -135,9 +135,11 @@ async fn register_login_me_profile_identities_and_password_change_flow() {
         .with_tenancy(tenancy);
     let anon = routes.public_anonymous_paths();
     assert!(anon.iter().any(|(_, p)| p == "/api/auth/login"));
-    assert!(!anon
-        .iter()
-        .any(|(_, p)| p.contains("/me") || p.contains("/sessions")));
+    assert!(
+        !anon
+            .iter()
+            .any(|(_, p)| p.contains("/me") || p.contains("/sessions"))
+    );
     let app = routes.build();
 
     let (_, token, login_headers) = register_and_login(&app, "alice_dev").await;
@@ -321,11 +323,12 @@ async fn guest_upgrade_session_ticket_and_oauth_login_csrf_cookie() {
     .await;
     assert_eq!(st_ok, StatusCode::OK);
     assert!(cb_body["access_token"].is_string());
-    assert!(h_cb
-        .get_all(SET_COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .any(|s| s.contains("kxed_oauth_csrf_default=") && s.contains("Max-Age=0")));
+    assert!(
+        h_cb.get_all(SET_COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .any(|s| s.contains("kxed_oauth_csrf_default=") && s.contains("Max-Age=0"))
+    );
 }
 
 #[tokio::test]

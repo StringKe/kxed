@@ -1,9 +1,9 @@
 use super::evolve::evolved_column_specs;
 use super::schema::specs;
-use super::{dialect, unavailable, AuthTables};
+use super::{AuthTables, dialect, unavailable};
 use crate::auth::AuthError;
 use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
-use kxed_core::audit::{audit_column_parts, ActorIdKind};
+use kxed_core::audit::{ActorIdKind, audit_column_parts};
 use sea_orm::DatabaseConnection;
 
 pub(super) const SUBJECTS_TABLE_COMMENT: &str = "账户主体：每个命名空间下的登录账户一行";

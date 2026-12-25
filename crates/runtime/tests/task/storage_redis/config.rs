@@ -1,4 +1,4 @@
-use super::support::{admission, Fixture};
+use super::support::{Fixture, admission};
 use fred::interfaces::{ClientLike, LuaInterface};
 use kxed_runtime::task::storage::{
     RedisTaskStore, RedisTaskStoreConfig, TaskStore, TaskStoreError,

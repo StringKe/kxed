@@ -1,8 +1,8 @@
 //! 命令进程的日志只进 stderr，stdout 保持一份可解析的结果；执行中收到停机信号时停机并退出 130。
 
 use crate::support::{
-    cli, cli_with, Running, Workdir, DRAIN_STALLED, HOLD_MARKER, INFO_LINE, STALL_ENV,
-    START_STALLED,
+    DRAIN_STALLED, HOLD_MARKER, INFO_LINE, Running, STALL_ENV, START_STALLED, Workdir, cli,
+    cli_with,
 };
 
 #[test]

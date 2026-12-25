@@ -1,5 +1,5 @@
-use crate::mail::address::validate_header_text;
 use crate::mail::MailError;
+use crate::mail::address::validate_header_text;
 use kxed_core::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -183,9 +183,11 @@ mod tests {
     #[test]
     fn validates_credentials_without_leaking_secrets() {
         assert!(MailAuth::none().validate().is_ok());
-        assert!(MailAuth::password("user", SecretString::from("pass"))
-            .validate()
-            .is_ok());
+        assert!(
+            MailAuth::password("user", SecretString::from("pass"))
+                .validate()
+                .is_ok()
+        );
         assert!(
             MailAuth::oauth2("user@example.com", SecretString::from("tok-123"))
                 .validate()
@@ -202,12 +204,16 @@ mod tests {
             .unwrap_err();
         assert!(!bad_tok.to_string().contains("leak-tok"));
 
-        assert!(MailAuth::password("", SecretString::from("pass"))
-            .validate()
-            .is_err());
-        assert!(MailAuth::oauth2("user", SecretString::from(""))
-            .validate()
-            .is_err());
+        assert!(
+            MailAuth::password("", SecretString::from("pass"))
+                .validate()
+                .is_err()
+        );
+        assert!(
+            MailAuth::oauth2("user", SecretString::from(""))
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]

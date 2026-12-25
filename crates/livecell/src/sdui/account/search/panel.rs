@@ -4,7 +4,7 @@ use super::component::GlobalSearch;
 use super::source::SearchResult;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 /// 面板是否有内容决定初始展开。
 pub(super) fn has_content(search: &GlobalSearch) -> bool {

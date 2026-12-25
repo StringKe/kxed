@@ -4,10 +4,10 @@ use crate::fabric::handle::FabricHandle;
 use crate::fabric::types::NodeId;
 use async_trait::async_trait;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 pub mod multicast;
 pub mod seed;
@@ -16,7 +16,7 @@ pub mod storage;
 mod tests;
 
 pub use multicast::MulticastDiscovery;
-pub use seed::{system_seed_lookup, SeedDiscovery};
+pub use seed::{SeedDiscovery, system_seed_lookup};
 pub use storage::{StorageDiscovery, StorageDiscoveryClient};
 
 /// 第 1 层：对端地址发现抽象。

@@ -1,7 +1,7 @@
 use super::query::{single_device_key, ts_val};
 use super::{
-    active, begin_detached, inactive_at, live, unavailable, AuthError, LoginPolicy, RevokeScope,
-    SqlAuthStore, StoredAuthSession,
+    AuthError, LoginPolicy, RevokeScope, SqlAuthStore, StoredAuthSession, active, begin_detached,
+    inactive_at, live, unavailable,
 };
 use crate::auth::stateful::store::evict_oldest_ids;
 use crate::auth::{AuthAudit, UnavailableCause};

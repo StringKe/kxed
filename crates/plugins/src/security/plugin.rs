@@ -1,5 +1,5 @@
 use crate::security::exempt::PluginPathExemptions;
-use crate::security::layer::{build_transform, RateStage};
+use crate::security::layer::{RateStage, build_transform};
 use crate::security::rate::{ClientKey, RateKeyFn};
 use crate::security::trace::SecurityTraceContributor;
 use crate::security::{

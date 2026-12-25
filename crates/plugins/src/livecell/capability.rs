@@ -1,7 +1,7 @@
 //! `GET /_livecell` 的能力发现体：协议版本、可用传输与浏览器必须遵守的限额。
 
-use kxed_core::plugin::PluginResult;
 use kxed_core::ConfigRepository;
+use kxed_core::plugin::PluginResult;
 use kxed_livecell::{LivecellLimits, PROTOCOL_VERSION};
 use std::time::Duration;
 

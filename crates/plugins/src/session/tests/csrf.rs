@@ -1,19 +1,19 @@
 use super::support::body;
 use super::unavailable::FlakyBackend;
 use crate::session::{
-    verify_csrf, CsrfToken, RequireCsrfHeader, Session, SessionPlugin, CSRF_HEADER,
+    CSRF_HEADER, CsrfToken, RequireCsrfHeader, Session, SessionPlugin, verify_csrf,
 };
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::StatusCode;
+use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::routing::{get, post};
 use axum::{Form, Router};
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppErr;
+use kxed_core::testing::PluginHarness;
 use serde::Deserialize;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tower::ServiceExt;
 
 #[derive(Deserialize)]

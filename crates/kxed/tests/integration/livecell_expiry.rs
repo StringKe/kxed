@@ -1,4 +1,5 @@
 use futures_util::{SinkExt, StreamExt};
+use kxed::App;
 use kxed::axum::extract::Request;
 use kxed::axum::middleware::Next;
 use kxed::http::RequestContext;
@@ -8,10 +9,9 @@ use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellLimits, LivecellPlugin, RenderCtx,
     RenderSsr, Viewer,
 };
-use kxed::App;
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 struct ExpiringPage(Arc<AtomicUsize>);

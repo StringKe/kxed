@@ -48,9 +48,10 @@ async fn topic_tell_keeps_dest_on_peer() {
     .expect("topic dest");
     {
         let g = cap.got.lock().unwrap();
-        assert!(g
-            .iter()
-            .any(|env| matches!(&env.dest, Dest::Topic(t) if t.0.as_ref() == b"Ping")));
+        assert!(
+            g.iter()
+                .any(|env| matches!(&env.dest, Dest::Topic(t) if t.0.as_ref() == b"Ping"))
+        );
     }
     a.shutdown().await;
     b.shutdown().await;

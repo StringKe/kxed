@@ -2,15 +2,15 @@ use super::delivery::EffectDelivery;
 use super::mount::MountTurn;
 use super::retiring::{Requeue, Tombstone};
 use super::{
-    navigation_target, AuthorizeReason, LivecellRuntime, MountError, MountReason, MountedPage,
-    NavigationDecision, PageState,
+    AuthorizeReason, LivecellRuntime, MountError, MountReason, MountedPage, NavigationDecision,
+    PageState, navigation_target,
 };
 use crate::{
-    Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
+    Assets, CommandError, Dispatch, Effect, PROTOCOL_VERSION, RuntimeError, ServerMessage, Viewer,
 };
 use serde_json::Value;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::Instant;
 

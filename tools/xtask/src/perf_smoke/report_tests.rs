@@ -1,4 +1,4 @@
-use super::report::{gate_check, gate_run, rate_failure, GateRun};
+use super::report::{GateRun, gate_check, gate_run, rate_failure};
 
 const SLOW: &str = "B1 1e5 tell/s\nFAIL_RATE delayed Task admit 640/s < 1000\n";
 const BROKEN: &str =

@@ -3,7 +3,7 @@
 use super::source::{
     ErasedGlobalSearchSource, GlobalSearchError, GlobalSearchSource, SearchQuery, SearchResult,
 };
-use crate::sdui::{ComponentEvent, ComponentOperation, Viewer, MAX_SEARCH_CHARS};
+use crate::sdui::{ComponentEvent, ComponentOperation, MAX_SEARCH_CHARS, Viewer};
 use serde_json::Value;
 use std::sync::Arc;
 

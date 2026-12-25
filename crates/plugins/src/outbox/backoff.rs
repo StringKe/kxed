@@ -3,8 +3,8 @@
 use kxed_utils::retry::{BackoffPolicy, JitterMode};
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static JITTER_SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);

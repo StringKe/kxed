@@ -93,7 +93,7 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
     fn delete_user(&self, user: i64) -> AdminFuture<'_, ()>;
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str)
-        -> AdminFuture<'a, bool>;
+    -> AdminFuture<'a, bool>;
     fn update_member<'a>(
         &'a self,
         user: i64,

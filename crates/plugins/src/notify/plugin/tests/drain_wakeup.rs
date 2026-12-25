@@ -4,7 +4,7 @@ use crate::notify::store::NotifyStore;
 use crate::notify::{ChannelDelivery, NotifyChannel, Recipient};
 use kxed_core::plugin::BackgroundDrain;
 use kxed_core::push_spi::InstalledUserPush;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppCtx, AppErr, GuardName};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

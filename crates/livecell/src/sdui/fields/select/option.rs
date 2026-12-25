@@ -2,7 +2,7 @@
 
 use crate::sdui::icons::IntoIcon;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
-use crate::sdui::{view, PreEscaped, RenderSsrExt};
+use crate::sdui::{PreEscaped, RenderSsrExt, view};
 
 #[derive(Clone)]
 enum Lead {

@@ -1,11 +1,11 @@
 //! 日期、时间与颜色字段的合同：全自定义月历/时间/取色器结构、wire 参数、边界禁用与公历算术。
 //! 断言全部基于渲染出的 HTML 与公开 API，确保彻底不产出浏览器原生日期/时间/颜色输入控件。
 
-use super::civil::{days_in_month, CivilDate};
+use super::civil::{CivilDate, days_in_month};
 use super::{CalendarLevel, ColorPicker, DatePicker, DateTimePicker, TimePicker};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{strip_kx_anchors, RenderOperation, SchemaComponent, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use crate::sdui::{RenderOperation, SchemaComponent, SchemaComponentExt, Viewer, strip_kx_anchors};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 mod optimistic;

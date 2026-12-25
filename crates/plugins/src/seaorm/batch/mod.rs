@@ -6,14 +6,14 @@ mod tests;
 
 pub use guard::{
     BackfillGuard, BackfillGuardConfig, BackfillGuardDecision, BackfillGuardMetrics,
-    SharedBackfillGuard, DEFAULT_MAX_SINGLE_BATCH_DURATION, DEFAULT_SLOW_BATCH_DURATION,
-    DEFAULT_SLOW_BATCH_THRESHOLD, DEFAULT_SLOW_BATCH_WINDOW, DEFAULT_SOFT_BACKOFF,
+    DEFAULT_MAX_SINGLE_BATCH_DURATION, DEFAULT_SLOW_BATCH_DURATION, DEFAULT_SLOW_BATCH_THRESHOLD,
+    DEFAULT_SLOW_BATCH_WINDOW, DEFAULT_SOFT_BACKOFF, SharedBackfillGuard,
 };
 
 use sea_orm::{ActiveModelTrait, ConnectionTrait, DbErr, EntityTrait};
 use std::future::Future;
 use std::time::Duration;
-use tokio::time::{sleep, Instant};
+use tokio::time::{Instant, sleep};
 
 /// 保守默认分批插入大小：每条 multi-row INSERT 至多 200 行，避免 TiDB 单事务过大或参数超限。
 pub const DEFAULT_INSERT_CHUNK_SIZE: usize = 200;

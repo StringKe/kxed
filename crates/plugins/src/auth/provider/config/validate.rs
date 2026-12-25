@@ -1,7 +1,7 @@
 use super::{OAuthProviderConfig, SigningKeyConfig, StaticClientConfig};
 use crate::auth::provider::{OAuthErrorCode, OAuthProviderError, SigningKey};
-use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
 use std::time::Duration;
 use url::Url;

@@ -1,8 +1,8 @@
 //! 按身份寻址的条目路径与整组选项写入：渲染侧生成的名字、应用时的解析、交给组件的名字与快照里不出现未渲染的取值。
 
 use super::*;
-use crate::store::rendered::{RenderedCollection, RenderedCollections};
 use crate::store::ItemPaths;
+use crate::store::rendered::{RenderedCollection, RenderedCollections};
 
 fn view() -> Value {
     json!({

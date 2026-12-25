@@ -2,9 +2,9 @@
 
 use super::schema::specs;
 use crate::cache::CacheTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
-use crate::seaorm::SqlDialect;
 
 pub(super) const ENTRIES_TABLE_COMMENT: &str = "SQL 缓存条目：普通值、计数器与过期时间";
 pub(super) const LOCKS_TABLE_COMMENT: &str = "SQL 缓存分布式锁：带持有者与过期时间的互斥锁";

@@ -5,12 +5,12 @@ mod gate;
 mod process;
 mod spec;
 
-use crate::service_support::{settings, Host, Probe};
-use gate::{run_as, Event, GateStore, Lane};
+use crate::service_support::{Host, Probe, settings};
+use gate::{Event, GateStore, Lane, run_as};
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{CronAdmission, StoredCronSchedule, TaskStore};
 use kxed_runtime::task::{CronCancelOutcome, CronSchedule};
-use process::{view, Performed, Process, BACKLOG_MS, SEVEN};
+use process::{BACKLOG_MS, Performed, Process, SEVEN, view};
 use spec::{Call, Cursor, Record, Seen, Sem, View};
 use std::sync::Arc;
 use std::time::Duration;

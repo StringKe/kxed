@@ -195,8 +195,8 @@ mod tests {
     use super::candidate_sql;
     use crate::notify::store::schema::create_statements;
     use crate::notify::store::{NotifyTables, OUTBOX_TABLE};
-    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database, Statement};
     use crate::seaorm::SqlDialect;
+    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database, Statement};
 
     /// 统计显示只有少数行到期时，领取仍沿 id 序在 LIMIT 处停下，查询计划里没有为 ORDER BY 建的临时 B 树。
     /// 没有统计时 SQLite 本来就按 rowid 扫描，所以先写入租约各不相同的行再 ANALYZE。

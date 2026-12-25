@@ -1,7 +1,7 @@
 //! 店铺设置：只有一行，保存后代客下单的运费、待办与新商品预警线立即按新值计算。
 
 use super::entity::setting;
-use super::{now, Shop};
+use super::{Shop, now};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
 

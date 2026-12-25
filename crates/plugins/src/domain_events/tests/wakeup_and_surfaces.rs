@@ -1,7 +1,7 @@
 use super::{MockTransport, OrderCreated};
 use crate::domain_events::{DomainEvents, DomainEventsPlugin, MemoryDomainEventStore};
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{ConfigLoader, ProcessLocalSurface};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,20 +22,24 @@ fn domain_events_uses_memory_store_detection() {
     let custom_plugin =
         DomainEventsPlugin::new("billing").with_store(Arc::new(MemoryDomainEventStore::new()));
     assert!(!custom_plugin.uses_memory_store(&bare_probe));
-    assert!(custom_plugin
-        .process_local_surfaces(&bare_probe)
-        .unwrap()
-        .is_empty());
+    assert!(
+        custom_plugin
+            .process_local_surfaces(&bare_probe)
+            .unwrap()
+            .is_empty()
+    );
 
     #[cfg(feature = "domain-events-sql")]
     {
         let sql_probe =
             ProcessLocalProbe::new(repo, vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()]);
         assert!(!default_plugin.uses_memory_store(&sql_probe));
-        assert!(default_plugin
-            .process_local_surfaces(&sql_probe)
-            .unwrap()
-            .is_empty());
+        assert!(
+            default_plugin
+                .process_local_surfaces(&sql_probe)
+                .unwrap()
+                .is_empty()
+        );
     }
     #[cfg(not(feature = "domain-events-sql"))]
     let _ = PluginId::of::<DomainEventsPlugin>();
@@ -109,14 +113,18 @@ async fn outbound_routes_without_delivery_transport_fail_closed() {
     );
 
     // 无出站路由（纯消费者）或显式关闭或提供 transport 时仍允许正常通过。
-    assert!(DomainEventsPlugin::new("orders")
-        .check_config(&probe)
-        .is_ok());
-    assert!(DomainEventsPlugin::new("orders")
-        .with_route("orders.created", "billing", "gw-billing")
-        .with_transport(Arc::new(MockTransport::new(0)))
-        .check_config(&probe)
-        .is_ok());
+    assert!(
+        DomainEventsPlugin::new("orders")
+            .check_config(&probe)
+            .is_ok()
+    );
+    assert!(
+        DomainEventsPlugin::new("orders")
+            .with_route("orders.created", "billing", "gw-billing")
+            .with_transport(Arc::new(MockTransport::new(0)))
+            .check_config(&probe)
+            .is_ok()
+    );
 
     #[cfg(feature = "domain-events-mesh")]
     {

@@ -79,8 +79,8 @@ impl<Scope> Router<Scope> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::{to_bytes, Body};
-    use axum::http::{header::ETAG, Request};
+    use axum::body::{Body, to_bytes};
+    use axum::http::{Request, header::ETAG};
     use tower_service::Service;
 
     async fn call_router(mut app: axum::Router, uri: &str) -> axum::response::Response {

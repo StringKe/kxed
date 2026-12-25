@@ -2,15 +2,15 @@
 
 use crate::support::{OrderDeadLetter, OrderEvent, OrderSink, SimulatedRedisStream};
 use async_trait::async_trait;
+use kxed_core::AppCtx;
 use kxed_core::plugin::AppState;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::AppCtx;
 use kxed_plugins::batch_ingest::{
     BatchFlushError, BatchIngestConfig, BatchPipelineSpec, BatchSink, DeadLetterKind,
     DeadLetterPolicy, RedisStreamPipeline,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 fn ack_redis_config() -> BatchIngestConfig {

@@ -1,6 +1,6 @@
 //! Prometheus 文本渲染：固定低基数序列，只有 credit 带 peer 标签。
 
-use super::{CloseReason, Metrics, ASK_REASONS, DESTS, DROP_REASONS, REASONS};
+use super::{ASK_REASONS, CloseReason, DESTS, DROP_REASONS, Metrics, REASONS};
 use crate::fabric::sync::atomic::{AtomicU64, Ordering};
 use crate::fabric::types::NodeId;
 use std::fmt::Write;

@@ -84,20 +84,24 @@ async fn affine_execution_without_the_shared_lease_never_runs_a_handler() {
                 .as_ref(),
             &TaskOutcome::Failed(expected)
         );
-        assert!(source
-            .require_state::<ProbeState>()
-            .unwrap()
-            .attempts
-            .lock()
-            .unwrap()
-            .is_empty());
-        assert!(destination
-            .require_state::<ProbeState>()
-            .unwrap()
-            .attempts
-            .lock()
-            .unwrap()
-            .is_empty());
+        assert!(
+            source
+                .require_state::<ProbeState>()
+                .unwrap()
+                .attempts
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            destination
+                .require_state::<ProbeState>()
+                .unwrap()
+                .attempts
+                .lock()
+                .unwrap()
+                .is_empty()
+        );
         source.shutdown().await.unwrap();
         destination.shutdown().await.unwrap();
     }

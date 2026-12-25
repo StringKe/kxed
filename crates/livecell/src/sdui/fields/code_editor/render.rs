@@ -1,10 +1,10 @@
 //! CodeEditor 的渲染。行号列、Prism 高亮层与 textarea 三者进同一个网格，高亮层在下只做显示，textarea 在上接收输入，文字透明只留光标。
 //! 上色、行号、滚动跟随与 Tab 缩进由 runtime 的 `kxedCodeEditor` 组件完成，它只写 `<code>` 的 textContent。
 
-use super::syntax::CodeSyntax;
 use super::CodeEditor;
-use crate::sdui::schema::{field::FieldChrome, shape::Leaf, ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr};
+use super::syntax::CodeSyntax;
+use crate::sdui::schema::{ClosureCtx, ElementKind, field::FieldChrome, shape::Leaf};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, RenderSsr, view};
 
 impl CodeEditor {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

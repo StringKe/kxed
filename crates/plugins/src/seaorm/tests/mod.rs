@@ -1,7 +1,7 @@
 use super::*;
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::PluginManager;
 use kxed_core::plugin::PluginPhase;
-use kxed_core::ConfigLoader;
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",

@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use crate::testing::{config, TestApp};
+use crate::testing::{TestApp, config};
 use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]

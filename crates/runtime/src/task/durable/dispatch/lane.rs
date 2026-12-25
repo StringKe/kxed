@@ -1,8 +1,8 @@
 use super::{Completed, Dispatcher};
+use crate::task::DEFAULT_TASK_QUEUE;
 use crate::task::durable::claim;
 use crate::task::runtime::{InflightGuard, RuntimeShared};
-use crate::task::storage::{TaskClaim, MAX_STORE_CLAIM_BATCH};
-use crate::task::DEFAULT_TASK_QUEUE;
+use crate::task::storage::{MAX_STORE_CLAIM_BATCH, TaskClaim};
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 

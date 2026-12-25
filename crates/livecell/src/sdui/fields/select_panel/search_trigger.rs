@@ -2,11 +2,11 @@
 //! 已选项的标签写在输入框的 placeholder 上，失焦时搜索词随浮层收起清空，输入框自然回到已选项的标签。
 
 use super::trigger::render_clear_button;
-use super::{search_attrs, ComboboxState, SELECT_TRIGGER};
+use super::{ComboboxState, SELECT_TRIGGER, search_attrs};
 use crate::sdui::fields::autocomplete::listbox::{list_id, render_combobox_chevron};
 use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
 /// 外框点击展开，落在清除键上的点击除外：清除键的 click 要冒泡到 document 由 runtime 派发。
 const OPEN_UNLESS_CLEAR: &str =

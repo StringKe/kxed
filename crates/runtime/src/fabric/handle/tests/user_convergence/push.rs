@@ -1,6 +1,6 @@
 use super::*;
-use crate::fabric::handle::delivery::user_fanout::ACKED_IN_FLIGHT;
 use crate::fabric::UserPushError;
+use crate::fabric::handle::delivery::user_fanout::ACKED_IN_FLIGHT;
 
 async fn push(source: &FabricHandle, uid: &'static str) -> Result<(), UserPushError> {
     source

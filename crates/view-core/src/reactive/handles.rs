@@ -1,7 +1,7 @@
 use super::runtime::ScopedRuntime;
 use super::scope::{
-    check_runtime_id, try_with_rt_mut, with_rt_mut, EffectRunGuard, MemoRunGuard,
-    RestoreSignalGuard,
+    EffectRunGuard, MemoRunGuard, RestoreSignalGuard, check_runtime_id, try_with_rt_mut,
+    with_rt_mut,
 };
 use super::types::{Dep, Memo, RuntimeError, Signal, SlotId, Subscriber};
 use smallvec::SmallVec;

@@ -1,11 +1,11 @@
 //! 详情页扩展能力：主标题一键复制按钮与内嵌关联子表渲染组装。
 
-use super::{record_trail, ViewPage};
+use super::{ViewPage, record_trail};
 use crate::fly::i18n;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
-    hook_bridge, EmbeddedRelation, ResourceContract, ResourceOperation, ResourcePage,
-    ACTION_DISMISS_FEEDBACK,
+    ACTION_DISMISS_FEEDBACK, EmbeddedRelation, ResourceContract, ResourceOperation, ResourcePage,
+    hook_bridge,
 };
 use crate::sdui::actions::CopyButton;
 use crate::sdui::{

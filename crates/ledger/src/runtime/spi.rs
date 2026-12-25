@@ -1,8 +1,8 @@
 //! 账本分片归属放置 SPI：与底层集群传输解耦，只暴露业务归属语义与单调 Fencing 令牌。
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 

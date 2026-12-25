@@ -1,8 +1,8 @@
 //! 树的 wire 事件：`$tree.<名>.$toggle|$expand|$collapse|$select|$check|$move` 结构化调用，以及 `field:$tree.<名>.search` 等字段更新。目标不属于本树一律 Ignored。
 
-use super::sync::{id_text, ids, ValueBinding, ValueMode, MAX_SEARCH_CHARS};
+use super::sync::{MAX_SEARCH_CHARS, ValueBinding, ValueMode, id_text, ids};
 use super::{
-    DropPosition, TreeMove, TreeState, KEY_CHECKED, KEY_EXPANDED, KEY_SEARCH, KEY_SELECTED,
+    DropPosition, KEY_CHECKED, KEY_EXPANDED, KEY_SEARCH, KEY_SELECTED, TreeMove, TreeState,
 };
 use crate::sdui::tree::check::toggle_check;
 use crate::sdui::tree::index::TreeIndex;

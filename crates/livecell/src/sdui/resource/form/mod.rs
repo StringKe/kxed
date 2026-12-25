@@ -11,7 +11,7 @@ pub use render::render_form;
 use self::change::FieldWatcher;
 use crate::sdui::schema::{ClosureCtx, Dehydrator, Validator};
 use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx, RenderOperation};
-use crate::store::{get_path, FieldView};
+use crate::store::{FieldView, get_path};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 

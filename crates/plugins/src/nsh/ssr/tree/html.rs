@@ -2,16 +2,16 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use kxed_utils::text::{escape_html_attr, escape_html_text};
 use nsh_core::{
-    element::PropEnum, AccessibilityRole, AutoFill, InputConfig, KeyboardType, NodeId, ResizeMode,
-    ViewKind, MAX_TREE_DEPTH, ROOT_ID,
+    AccessibilityRole, AutoFill, InputConfig, KeyboardType, MAX_TREE_DEPTH, NodeId, ROOT_ID,
+    ResizeMode, ViewKind, element::PropEnum,
 };
 use serde_json::Value;
 
-use super::{layout, text, Document, Node};
+use super::{Document, Node, layout, text};
 
 enum Visit {
     Open(NodeId, bool, Option<usize>),

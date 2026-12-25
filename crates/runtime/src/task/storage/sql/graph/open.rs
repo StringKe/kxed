@@ -1,5 +1,5 @@
 use super::{
-    record, transaction, GraphDefinition, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError,
+    GraphDefinition, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, record, transaction,
 };
 use crate::task::TaskMode;
 use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Query};

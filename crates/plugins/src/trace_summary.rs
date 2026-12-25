@@ -76,11 +76,13 @@ pub(super) fn verify(contributor: &dyn kxed_core::debug_trace::TraceContributor,
                     && result.sections.is_empty()
             );
             assert!(result.payload.is_none());
-            assert!(result
-                .entries
-                .iter()
-                .map(|e| &e.summary)
-                .eq(entries.iter().map(|e| &e.summary)));
+            assert!(
+                result
+                    .entries
+                    .iter()
+                    .map(|e| &e.summary)
+                    .eq(entries.iter().map(|e| &e.summary))
+            );
             let expected = [
                 ("debug-col-op", label, len.to_string(), Normal),
                 (

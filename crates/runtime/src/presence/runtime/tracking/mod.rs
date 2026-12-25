@@ -11,12 +11,12 @@ mod tests;
 pub(super) use deliver::delivery_loop;
 
 use super::PresenceRuntime;
-use crate::fabric::{ConnId, NodeId, Reject, TopicId, Uid, KIND_PRESENCE_SYNC};
-use crate::presence::members::{validate, validate_topic, TopicMembersError};
+use crate::fabric::{ConnId, KIND_PRESENCE_SYNC, NodeId, Reject, TopicId, Uid};
+use crate::presence::members::{TopicMembersError, validate, validate_topic};
 use crate::presence::tracking::{
-    validate_item, TopicFrame, TopicPresence, TopicPresenceListener, Tracked, MAX_TRACKED_PRESENCES,
+    MAX_TRACKED_PRESENCES, TopicFrame, TopicPresence, TopicPresenceListener, Tracked, validate_item,
 };
-use crate::presence::types::{SyncFrame, PRESENCE_TOPIC};
+use crate::presence::types::{PRESENCE_TOPIC, SyncFrame};
 use bytes::Bytes;
 use replica::{Replica, Update};
 use std::collections::{HashMap, HashSet};

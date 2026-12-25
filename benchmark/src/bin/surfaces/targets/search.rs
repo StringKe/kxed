@@ -1,4 +1,4 @@
-use super::support::{text, IO_LIMIT};
+use super::support::{IO_LIMIT, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::plugins::analytics::{
     AnalyticsEngine, AnalyticsQuery, ClickHouseEngine, ClickHouseOptions, Dimension, Metric,
@@ -9,10 +9,10 @@ use kxed::plugins::search::{
     IndexWriter, MeilisearchEngine, OperationOutcome, Scope, SearchEngine, SearchError,
     SearchRequest, SortOrder, TypesenseEngine,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -121,7 +121,9 @@ async fn postgres(tag: &str) -> Result<Backend, String> {
     let db = Arc::new(Database::connect(options).await.map_err(text)?);
     let drop_sql = format!("DROP TABLE IF EXISTS {table}");
     db.execute_unprepared(&drop_sql).await.map_err(text)?;
-    let create = format!("CREATE TABLE {table} (id BIGINT PRIMARY KEY, tenant_id BIGINT NOT NULL, category BIGINT NOT NULL, title VARCHAR(128) NOT NULL, views BIGINT NOT NULL)");
+    let create = format!(
+        "CREATE TABLE {table} (id BIGINT PRIMARY KEY, tenant_id BIGINT NOT NULL, category BIGINT NOT NULL, title VARCHAR(128) NOT NULL, views BIGINT NOT NULL)"
+    );
     db.execute_unprepared(&create).await.map_err(text)?;
     for start in (0..ROWS).step_by(LOAD_BATCH) {
         let end = (start + LOAD_BATCH as u64).min(ROWS);

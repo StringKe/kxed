@@ -1,8 +1,8 @@
 //! 整行点击行为：标题列承接的链接或 wire 动作。
 
-use crate::sdui::panel::{declare_skeleton, RouteSkeleton};
+use crate::sdui::panel::{RouteSkeleton, declare_skeleton};
 use crate::sdui::schema::ElementKind;
-use crate::sdui::table::inline::{inline_button_attrs, EMPTY_LINK};
+use crate::sdui::table::inline::{EMPTY_LINK, inline_button_attrs};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::Value;
 

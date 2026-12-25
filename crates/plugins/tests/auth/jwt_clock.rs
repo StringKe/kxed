@@ -1,25 +1,25 @@
 //! `TestClock` 是进程级的：前移时钟的用例单独成一个测试二进制，`cargo test` 下不改动同进程其他用例读到的时间。
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::AUTHORIZATION;
 use axum::http::StatusCode;
+use axum::http::header::AUTHORIZATION;
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::plugin::{
     AppState, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
 };
 use kxed_core::testing::TestClock;
 use kxed_core::{ConfigLoader, ProcessTopology, RequestContext};
-use kxed_plugins::auth::jsonwebtoken::{
-    encode, get_current_timestamp, Algorithm, EncodingKey, Header,
-};
 use kxed_plugins::auth::AuthPlugin;
+use kxed_plugins::auth::jsonwebtoken::{
+    Algorithm, EncodingKey, Header, encode, get_current_timestamp,
+};
 use serde::Serialize;
 use serde_json::json;
 use std::sync::{Arc, Mutex};

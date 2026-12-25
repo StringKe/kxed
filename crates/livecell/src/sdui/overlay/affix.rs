@@ -2,7 +2,7 @@
 
 use super::overlay_style;
 use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema, SchemaSource};
-use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, push_style};
 
 /// 钉住的方式。偏移量以 px 计，写进 `--kxed-affix-offset`，只含数字，不会把外部内容带进 style。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

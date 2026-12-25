@@ -47,11 +47,15 @@ pub(crate) const PROCESS_SHUTDOWN_WINDOW_SECS: i64 = 30;
 pub(crate) fn validate_shutdown_window(pod: &Value, container: &Value, name: &str) -> Result<()> {
     contract(
         at(container, &["lifecycle", "preStop"]).is_none(),
-        format!("Deployment/{name} must not set a preStop hook: the process withdraws readiness itself after SIGTERM"),
+        format!(
+            "Deployment/{name} must not set a preStop hook: the process withdraws readiness itself after SIGTERM"
+        ),
     )?;
     contract(
         integer(pod, &["terminationGracePeriodSeconds"]) == Some(PROCESS_SHUTDOWN_WINDOW_SECS),
-        format!("Deployment/{name} terminationGracePeriodSeconds must equal the {PROCESS_SHUTDOWN_WINDOW_SECS} second process shutdown window"),
+        format!(
+            "Deployment/{name} terminationGracePeriodSeconds must equal the {PROCESS_SHUTDOWN_WINDOW_SECS} second process shutdown window"
+        ),
     )
 }
 

@@ -2,7 +2,7 @@
 
 use super::PanelBadge;
 use crate::sdui::{Viewer, WarnWindow};
-use futures_util::{stream, StreamExt};
+use futures_util::{StreamExt, stream};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tokio::time::timeout;

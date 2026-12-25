@@ -1,5 +1,5 @@
-use super::{admin, audit_row, by, held, probe, user, RECORDS};
-use crate::support::{admission, declaration, DatabaseFixture};
+use super::{RECORDS, admin, audit_row, by, held, probe, user};
+use crate::support::{DatabaseFixture, admission, declaration};
 use kxed_runtime::task::storage::{
     GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildEntry, GraphDefinition,
     GraphMapCheckpoint, GraphStore, TaskClaim, TaskLease, TaskStore,
@@ -126,11 +126,13 @@ async fn graph_phases_record_the_root_submitter_and_children_keep_their_own() {
         emitted: 1,
         mapper_state: Some("post-map-state".into()),
     };
-    assert!(fixture
-        .store
-        .checkpoint_graph_map(checkpoint)
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .checkpoint_graph_map(checkpoint)
+            .await
+            .unwrap()
+    );
     let mapped = audit_row(database, &fixture.namespace, GRAPHS, "root_id", key.clone()).await;
     assert_eq!(mapped.updated_by, by(42, "user"));
     let root_row = audit_row(database, &fixture.namespace, RECORDS, "id", key.clone()).await;
@@ -139,16 +141,18 @@ async fn graph_phases_record_the_root_submitter_and_children_keep_their_own() {
     let lease = fixture.store.claim(child_claim(2)).await.unwrap()[0]
         .lease
         .unwrap();
-    assert!(fixture
-        .store
-        .finish(
-            lease,
-            TaskStatus::Succeeded,
-            "result".into(),
-            Duration::from_secs(60)
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(
+                lease,
+                TaskStatus::Succeeded,
+                "result".into(),
+                Duration::from_secs(60)
+            )
+            .await
+            .unwrap()
+    );
     let child_row = audit_row(database, &fixture.namespace, RECORDS, "id", child_id).await;
     assert_eq!(child_row.updated_by, by(43, "user"));
 
@@ -258,16 +262,18 @@ async fn closing_children_records_the_caller_on_cancel_and_each_submitter_on_fai
         .unwrap();
     let child_id = request.task.id.to_string();
     probe(&fixture, RECORDS, "id", child_id.clone()).await;
-    assert!(fixture
-        .store
-        .finish(
-            failed,
-            TaskStatus::Failed,
-            "root-failed".into(),
-            Duration::from_secs(60)
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(
+                failed,
+                TaskStatus::Failed,
+                "root-failed".into(),
+                Duration::from_secs(60)
+            )
+            .await
+            .unwrap()
+    );
     let closed = audit_row(database, &fixture.namespace, RECORDS, "id", child_id).await;
     assert_eq!(closed.updated_by, by(43, "user"));
     let stored = fixture.store.get(request.task.id).await.unwrap().unwrap();

@@ -1,6 +1,6 @@
 use super::support::{
-    basic_auth, build_harness, generate_p256_pkcs8_pem, send_form, send_get, DemoSubjectSource,
-    TEST_RSA_PEM,
+    DemoSubjectSource, TEST_RSA_PEM, basic_auth, build_harness, generate_p256_pkcs8_pem, send_form,
+    send_get,
 };
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::crypto::{hash_secret, now_unix_secs};
@@ -10,14 +10,14 @@ use crate::auth::provider::{
     OAuthResourceVerifier, OAuthSubjectSource, SigningKey, SigningKeySet, StoredAuthCode,
     StoredToken, StoredTokenKind,
 };
-use axum::http::header::LOCATION;
-use axum::http::StatusCode;
-use axum::routing::get;
 use axum::Router;
+use axum::http::StatusCode;
+use axum::http::header::LOCATION;
+use axum::routing::get;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessLocalSurface};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use url::Url;
 

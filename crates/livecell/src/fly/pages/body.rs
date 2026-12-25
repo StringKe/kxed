@@ -3,10 +3,10 @@
 
 use super::PageGrid;
 use crate::fly::parts::{
-    merge_schema_states, FlyForm, FlyFormRender, FlyTable, PageActions, PageTabs,
+    FlyForm, FlyFormRender, FlyTable, PageActions, PageTabs, merge_schema_states,
 };
 use crate::sdui::schema::{ClosureCtx, IntoSchema, SchemaComponent, SchemaSource};
-use crate::sdui::widgets::{render_widget, Widget};
+use crate::sdui::widgets::{Widget, render_widget};
 use crate::sdui::{
     Alert, AssetCollector, HtmlBuffer, Infolist, RenderCtx, RenderSink, RenderSsr, Schema,
     SchemaRender,

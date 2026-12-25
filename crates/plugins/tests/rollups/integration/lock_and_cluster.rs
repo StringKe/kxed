@@ -1,11 +1,11 @@
 //! `RollupWriteLock` 自动续租与 `RollupsPlugin` 集群共享缓存校验集成测试。
 
-use crate::support::{open_sqlite_db, EventRollupSpec, Migrator};
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT, UNTESTED_LEASE};
+use crate::support::{EventRollupSpec, Migrator, open_sqlite_db};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, UNTESTED_LEASE};
 use kxed_core::{ProcessLocalSurface, ProcessTopology};
 use kxed_plugins::cache::{Cache, CachePlugin};
 use kxed_plugins::rollups::{
-    RollupError, RollupWriteLock, RollupsPlugin, UtcDay, DEFAULT_TABLE_PREFIX,
+    DEFAULT_TABLE_PREFIX, RollupError, RollupWriteLock, RollupsPlugin, UtcDay,
 };
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use std::time::Duration;
@@ -26,11 +26,13 @@ async fn rollup_write_lock_auto_renews_short_lease_until_released() {
     let guard = first.acquire_for(EVENT_LIMIT, lease).await.unwrap();
     tokio::time::sleep(Duration::from_millis(160)).await;
     assert!(!guard.is_lost());
-    assert!(cache
-        .try_lock("rollups:kxed_write_lock", UNTESTED_LEASE)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        cache
+            .try_lock("rollups:kxed_write_lock", UNTESTED_LEASE)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let contested = second.acquire_for(Duration::from_millis(30), lease).await;
     assert!(matches!(contested, Err(RollupError::Busy(_))));
 

@@ -1,6 +1,6 @@
 use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 use crate::sdui::{RenderOperation, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render(input: &TextInput, errors: &BTreeMap<String, Vec<String>>, state: &Value) -> String {
@@ -40,9 +40,8 @@ fn the_error_slot_is_always_rendered_and_hidden_until_there_is_an_error() {
 fn hidden_controls_keep_write_locks_and_only_emit_assets_when_present_in_the_dom() {
     use crate::sdui::bundles::{FORM_WIDGETS_SCRIPT as FORM, SDUI_COMPONENTS_SCRIPT as COMPONENTS};
     use crate::sdui::{
-        push_script, render_with_assets, CodeEditor, ColorPicker, Condition, DatePicker,
-        DateTimePicker, RangePicker, Slider, TagsInput, TimePicker, TreeNode, TreeSelect,
-        TreeState,
+        CodeEditor, ColorPicker, Condition, DatePicker, DateTimePicker, RangePicker, Slider,
+        TagsInput, TimePicker, TreeNode, TreeSelect, TreeState, push_script, render_with_assets,
     };
     use crate::store::rendered::{self, RenderedCollection};
 

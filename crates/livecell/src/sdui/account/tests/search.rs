@@ -3,7 +3,7 @@ use crate::sdui::account::{
     GlobalSearch, GlobalSearchError, GlobalSearchSource, GlobalSearchState, SearchEvent,
     SearchQuery, SearchResult,
 };
-use crate::sdui::{Viewer, MAX_SEARCH_CHARS};
+use crate::sdui::{MAX_SEARCH_CHARS, Viewer};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -235,18 +235,22 @@ async fn an_empty_result_set_says_so_and_a_short_term_asks_for_more() {
     let mut state = GlobalSearchState::new("global", Recorded::new(Vec::new()));
     state.set_term("ada");
     state.load(&Viewer::anonymous()).await;
-    assert!(GlobalSearch::make(&state)
-        .empty_message("Nothing here")
-        .render_to_string()
-        .contains("Nothing here"));
+    assert!(
+        GlobalSearch::make(&state)
+            .empty_message("Nothing here")
+            .render_to_string()
+            .contains("Nothing here")
+    );
 
     let mut short = GlobalSearchState::new("global", Recorded::new(hits()));
     short.set_term("a");
     short.load(&Viewer::anonymous()).await;
-    assert!(GlobalSearch::make(&short)
-        .hint_message("Keep going")
-        .render_to_string()
-        .contains("Keep going"));
+    assert!(
+        GlobalSearch::make(&short)
+            .hint_message("Keep going")
+            .render_to_string()
+            .contains("Keep going")
+    );
 }
 
 /// 取数只发生在 event 里。反复渲染同一份状态，数据源一次都不该被碰到；一旦把 load 挪进 render，这个计数就会跟着渲染次数一起涨。
@@ -256,9 +260,11 @@ async fn rendering_never_reaches_the_search_source() {
     let mut state = GlobalSearchState::new("global", source.clone());
 
     for _ in 0..3 {
-        assert!(GlobalSearch::make(&state)
-            .render_to_string()
-            .contains("role=\"combobox\""));
+        assert!(
+            GlobalSearch::make(&state)
+                .render_to_string()
+                .contains("role=\"combobox\"")
+        );
     }
     assert_eq!(source.calls.load(Ordering::SeqCst), 0);
 
@@ -270,9 +276,11 @@ async fn rendering_never_reaches_the_search_source() {
     assert_eq!(source.calls.load(Ordering::SeqCst), 1);
 
     for _ in 0..3 {
-        assert!(GlobalSearch::make(&state)
-            .render_to_string()
-            .contains("/people/ada"));
+        assert!(
+            GlobalSearch::make(&state)
+                .render_to_string()
+                .contains("/people/ada")
+        );
     }
     assert_eq!(source.calls.load(Ordering::SeqCst), 1);
 }

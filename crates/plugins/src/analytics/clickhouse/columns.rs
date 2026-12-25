@@ -1,8 +1,8 @@
 use crate::search::{FieldType, IndexSchema, SearchError};
 use serde_json::{Map, Value};
+use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
-use time::OffsetDateTime;
 
 pub(super) const KEY: &str = "_key";
 pub(super) const VERSION: &str = "_version";
@@ -59,7 +59,7 @@ pub(super) fn declared(schema: &IndexSchema) -> Result<Vec<Column>, SearchError>
             None => {
                 return Err(SearchError::invalid(format!(
                     "field {field} needs a type for ClickHouse; declare it with IndexSchema::types"
-                )))
+                )));
             }
         };
         columns.push(Column {

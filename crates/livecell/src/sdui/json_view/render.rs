@@ -1,15 +1,15 @@
 //! 按预算遍历 `Value`：先到先写，节点预算用尽或单层超量时在原位写截断说明；键、字符串与路径一律经 `HtmlBuffer` 转义，记录里的 `<script>` 只会是文本。
 
-use super::path::{json_path_child, JsonSegment};
+use super::path::{JsonSegment, json_path_child};
 use super::{
-    json_style, JsonView, JSON_COPY, JSON_KEY, JSON_META, JSON_NODE, JSON_NOTE, JSON_TREE,
-    JSON_VIEW,
+    JSON_COPY, JSON_KEY, JSON_META, JSON_NODE, JSON_NOTE, JSON_TREE, JSON_VIEW, JsonView,
+    json_style,
 };
 use crate::sdui::actions::CopyButton;
 use crate::sdui::i18n::count;
 use crate::sdui::value::truncate;
 use crate::sdui::{
-    push_style, view, ClosureCtx, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Size,
+    ClosureCtx, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Size, push_style, view,
 };
 use serde_json::Value;
 

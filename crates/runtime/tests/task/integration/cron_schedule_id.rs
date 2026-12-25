@@ -4,7 +4,7 @@ use kxed_runtime::task::{
     CronCancelOutcome, CronOccurrenceCursor, CronSchedule, TaskOutcome, TaskService, TaskSettings,
 };
 use std::time::Duration;
-use support::{settle, EchoTask};
+use support::{EchoTask, settle};
 
 /// Cron occurrence 的结果上限取声明值（`EchoTask` 为 4096），结果区按它留足 8 条。
 fn settings() -> TaskSettings {

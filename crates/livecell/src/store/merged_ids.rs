@@ -2,7 +2,7 @@
 //! 锁定比对每次浏览器写入都要按位置找身份，物化整份数组会深拷贝全部条目。
 
 use super::budget::index;
-use super::identity::{raw_id, RawId};
+use super::identity::{RawId, raw_id};
 use super::merge::{child, overlay};
 use super::reference::bind;
 use serde_json::{Map, Value};

@@ -3,7 +3,7 @@
 
 use super::resident::{build, forward, run_release};
 use crate::support::{self, evidence::Evidence};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::{Command, Stdio};
 
 const PASS_LINE: &str = "OVER_LIMIT PASS";
@@ -126,8 +126,10 @@ mod tests {
         );
         let build = build_args("linux:local", "/repo");
         assert!(build.contains(&"/repo:/src".to_owned()));
-        assert!(build
-            .windows(2)
-            .any(|pair| pair == ["--bin", "kxed-resident-node"]));
+        assert!(
+            build
+                .windows(2)
+                .any(|pair| pair == ["--bin", "kxed-resident-node"])
+        );
     }
 }

@@ -3,10 +3,10 @@
 
 use crate::app::command::ClusteredDeployment;
 use crate::protocol::http::maintenance::{BYPASS_PREFIX, DEFAULT_RETRY_SECS};
-use kxed_core::command::{prompt_secret, usage_error, Cell, Command, Output, Record};
+use kxed_core::command::{Cell, Command, Output, Record, prompt_secret, usage_error};
 use kxed_core::{AppCtx, AppErr, ExposeSecret, StatusCode};
 use kxed_runtime::task::{
-    maintenance_service, Maintenance, MaintenanceError, TaskPlugin, TaskService,
+    Maintenance, MaintenanceError, TaskPlugin, TaskService, maintenance_service,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -169,7 +169,9 @@ fn scoped(record: Record, file: Option<PathBuf>) -> Record {
             .field("file", Cell::opt(None::<String>)),
         Some(file) => {
             let file = file.display().to_string();
-            let note = format!("maintenance is written to {file} and applies only to serving processes on this machine that run in the same working directory");
+            let note = format!(
+                "maintenance is written to {file} and applies only to serving processes on this machine that run in the same working directory"
+            );
             record
                 .field("scope", "local")
                 .field("file", file)
@@ -264,8 +266,8 @@ mod tests {
 
     #[tokio::test]
     async fn down_and_up_dry_run_preview_without_mutating_state() {
-        use kxed_core::plugin::PluginManager;
         use kxed_core::ConfigLoader;
+        use kxed_core::plugin::PluginManager;
         use kxed_runtime::task::TaskSettings;
 
         let repository = ConfigLoader::testing().load().unwrap();

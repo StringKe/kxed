@@ -1,7 +1,7 @@
 //! 带 `.within(&txn)` 时全部订阅者在事务提交后才执行：没有 durable 订阅者的事件也一样，回滚则一个都不执行，缺省与 `every_process` 订阅者读得到同一事务写入的行；派发之后、确认之前丢了租约的记录会再派发一次。
 
 use super::lossy_store::LossyStore;
-use super::{app, count, record, sqlite_url, use_log, wait_for, EVENT_LIMIT};
+use super::{EVENT_LIMIT, app, count, record, sqlite_url, use_log, wait_for};
 use kxed::prelude::*;
 use sea_orm::{ConnectionTrait, Statement};
 use std::path::Path as FsPath;

@@ -1,18 +1,18 @@
 use super::{
-    refresh_loop, translations_migrations, DynamicTranslations, TranslationUpdated,
-    TRANSLATIONS_TABLE,
+    DynamicTranslations, TRANSLATIONS_TABLE, TranslationUpdated, refresh_loop,
+    translations_migrations,
 };
 use crate::i18n::{AppCtxI18n, I18nPlugin, RequestLanguage};
 use crate::seaorm::sea_orm::{ConnectionTrait, Database, DatabaseConnection};
 use crate::seaorm::sea_orm_migration::{MigratorTrait, SchemaManager};
 use crate::seaorm::{AppCtxDatabase, MigrationLock, SeaOrmPlugin};
-use axum::body::Body;
-use axum::http::header::ACCEPT_LANGUAGE;
-use axum::http::Request;
-use axum::routing::get;
 use axum::Router;
+use axum::body::Body;
+use axum::http::Request;
+use axum::http::header::ACCEPT_LANGUAGE;
+use axum::routing::get;
 use kxed_core::plugin::PluginStopSignal;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_i18n::{Catalog, I18n, I18nError, Locale, MessageArg};
 use kxed_runtime::event::{EventPlugin, EventService};
 use kxed_runtime::fabric::{CountingHandler, FabricHandle};
@@ -79,10 +79,12 @@ async fn upsert_overrides_immediately_and_remove_restores_static_ftl() {
     assert_eq!(store.list(None).await.expect("list all").len(), 2);
 
     assert!(store.remove("zh-CN", "greeting").await.expect("remove"));
-    assert!(!store
-        .remove("zh-CN", "greeting")
-        .await
-        .expect("remove missing"));
+    assert!(
+        !store
+            .remove("zh-CN", "greeting")
+            .await
+            .expect("remove missing")
+    );
     assert_eq!(i18n.t_with(&zh, "greeting", &args), "你好，Ada！");
     assert_eq!(i18n.t(&zh, "farewell"), "See you soon");
 }
@@ -216,10 +218,12 @@ async fn refresh_loop_stops_promptly_when_cancelled() {
 
     let db = sqlite_with_table().await;
     let manager = SchemaManager::new(&*db);
-    assert!(manager
-        .has_table(TRANSLATIONS_TABLE)
-        .await
-        .expect("has table"));
+    assert!(
+        manager
+            .has_table(TRANSLATIONS_TABLE)
+            .await
+            .expect("has table")
+    );
 }
 
 #[derive(Default)]

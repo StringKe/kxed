@@ -1,11 +1,11 @@
 use super::config;
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::plugins::cache::{Cache, CacheError, CachePlugin, CacheUsage, CacheValue};
 use kxed::serde_json::json;
-use kxed::App;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const CAPACITY_BYTES: u64 = 64 * 1024 * 1024;

@@ -3,7 +3,7 @@
 
 use kxed::config::ConfigLoader;
 use kxed::prelude::*;
-use kxed::serde_json::{self, json, Value};
+use kxed::serde_json::{self, Value, json};
 use kxed::testing::CommandOutcome;
 
 async fn call(loader: ConfigLoader, argv: &[&str]) -> CommandOutcome {

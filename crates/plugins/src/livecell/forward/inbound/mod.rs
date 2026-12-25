@@ -4,8 +4,8 @@ mod upload;
 mod viewer;
 
 use super::attach::LivecellAttachments;
-use super::failure::{error_body, owner_outcome, InboundFailure};
-use super::stream::stage::{inline_or_stream, StreamStage};
+use super::failure::{InboundFailure, error_body, owner_outcome};
+use super::stream::stage::{StreamStage, inline_or_stream};
 use super::wire::{LcHeader, LcMessage, LcOp, LcRender, LcReply};
 use crate::livecell::mesh::{MeshHandlerError, MeshInbound, MeshReply, OwnerId};
 use crate::livecell::metrics::{ForwardOp, LivecellMetrics, RemountOutcome};
@@ -157,7 +157,7 @@ impl LivecellInbound {
             Err(MountError::SessionUnauthorized | MountError::SessionUnavailable)
                 if request.session.is_some() =>
             {
-                return Ok((LcReply::Missing, Bytes::new()))
+                return Ok((LcReply::Missing, Bytes::new()));
             }
             Err(error) => return Err(InboundFailure::Mount(error)),
         };

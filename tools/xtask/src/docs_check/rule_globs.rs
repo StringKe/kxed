@@ -1,6 +1,6 @@
 //! 校验 `.claude/rules/*.md` frontmatter 的 `paths:` glob 至少命中一个现有文件，防止目录重构后规则静默失效。
 
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::path::Path;
 

@@ -20,7 +20,7 @@ pub use model::{
 };
 
 use crate::aws_sigv4::{AwsCredentials, AwsSigner};
-use kxed_runtime::http_client::{build_client, OutboundHttpOptions};
+use kxed_runtime::http_client::{OutboundHttpOptions, build_client};
 use std::time::Duration;
 
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);

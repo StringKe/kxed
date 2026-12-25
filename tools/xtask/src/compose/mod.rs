@@ -11,7 +11,7 @@ mod tests;
 use crate::docs_check::env_names::BOOTSTRAP;
 use crate::support::config_layer::SECRET_DIR;
 use crate::{support, support::output};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use hardening::{validate_hardening, validate_pinned_image};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;

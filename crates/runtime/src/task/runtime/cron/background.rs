@@ -1,9 +1,9 @@
 use super::cancel::retry_pending_cancels;
 use super::fence::revalidate_suspects;
-use crate::task::runtime::{announce_owned_templates, RuntimeShared};
-use crate::task::sync::atomic::{AtomicBool, Ordering};
-use crate::task::sync::Arc as SyncArc;
 use crate::task::TaskFuture;
+use crate::task::runtime::{RuntimeShared, announce_owned_templates};
+use crate::task::sync::Arc as SyncArc;
+use crate::task::sync::atomic::{AtomicBool, Ordering};
 use futures_util::stream::FuturesUnordered;
 use std::sync::Arc;
 

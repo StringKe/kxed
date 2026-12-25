@@ -82,11 +82,12 @@ async fn cli_bootstrap_import_revoke_and_dry_run() {
         .await
         .expect("revoke");
     assert_eq!(revoked, 1);
-    assert!(h
-        .service
-        .authenticate_session(sess.raw_token.expose_secret(), Some("member"), None, None)
-        .await
-        .is_err());
+    assert!(
+        h.service
+            .authenticate_session(sess.raw_token.expose_secret(), Some("member"), None, None)
+            .await
+            .is_err()
+    );
 
     let report = cli.dry_run_check("member").await.expect("dry run");
     assert!(report.policy_valid);
@@ -118,26 +119,30 @@ async fn withdrawal_pin_and_recent_auth_window() {
         )
         .await
         .expect("set pin");
-    assert!(h
-        .service
-        .verify_withdrawal_pin(user.id, &SecretString::from("654321".to_owned()))
-        .await
-        .expect("verify correct pin"));
-    assert!(!h
-        .service
-        .verify_withdrawal_pin(user.id, &SecretString::from("000000".to_owned()))
-        .await
-        .expect("verify wrong pin returns false"));
+    assert!(
+        h.service
+            .verify_withdrawal_pin(user.id, &SecretString::from("654321".to_owned()))
+            .await
+            .expect("verify correct pin")
+    );
+    assert!(
+        !h.service
+            .verify_withdrawal_pin(user.id, &SecretString::from("000000".to_owned()))
+            .await
+            .expect("verify wrong pin returns false")
+    );
 
-    assert!(h
-        .service
-        .require_recent_auth(sess.session.id, "member")
-        .is_err());
+    assert!(
+        h.service
+            .require_recent_auth(sess.session.id, "member")
+            .is_err()
+    );
     h.service.mark_recent_auth(sess.session.id);
-    assert!(h
-        .service
-        .require_recent_auth(sess.session.id, "member")
-        .is_ok());
+    assert!(
+        h.service
+            .require_recent_auth(sess.session.id, "member")
+            .is_ok()
+    );
 }
 
 #[test]

@@ -1,10 +1,10 @@
-use super::service_support::{settings, settled, until, Host, Probe};
-use super::support::{retry_checkpoint, retrying, DatabaseFixture};
+use super::service_support::{Host, Probe, settings, settled, until};
+use super::support::{DatabaseFixture, retry_checkpoint, retrying};
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{CancelOutcome, RetryPolicy, TaskOutcome, TaskStatus, TaskSubmitError};
 use std::future::IntoFuture;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[tokio::test]
@@ -77,15 +77,17 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
     .await
     .unwrap();
     first.service.shutdown().await.unwrap();
-    assert!(!fixture
-        .store
-        .inspect(task.id())
-        .await
-        .unwrap()
-        .found()
-        .unwrap()
-        .status
-        .is_terminal());
+    assert!(
+        !fixture
+            .store
+            .inspect(task.id())
+            .await
+            .unwrap()
+            .found()
+            .unwrap()
+            .status
+            .is_terminal()
+    );
     let second = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(second.state.attempts.lock().unwrap().is_empty());

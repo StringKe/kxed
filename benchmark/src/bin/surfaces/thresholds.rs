@@ -98,7 +98,7 @@ pub(crate) fn check(id: &str, medians: &[(usize, &str, f64)], host: &HostProfile
 
 #[cfg(test)]
 mod tests {
-    use super::{check, Verdict};
+    use super::{Verdict, check};
     use kxed_bench::baseline::HostProfile;
 
     fn host(product: &str, cpus: usize) -> HostProfile {

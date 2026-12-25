@@ -4,8 +4,8 @@ use kxed_runtime::task::{
     TaskMode, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 static LOCAL_RUNS: AtomicUsize = AtomicUsize::new(0);

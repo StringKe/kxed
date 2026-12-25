@@ -1,8 +1,8 @@
 use super::Inner;
 use crate::fabric::session::PeerSession;
-use crate::fabric::types::{AckError, AskError, NodeId, Reject, MAX_NODES};
-use std::sync::atomic::Ordering;
+use crate::fabric::types::{AckError, AskError, MAX_NODES, NodeId, Reject};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 pub(super) struct NodeTargets {
     nodes: [NodeId; MAX_NODES - 1],

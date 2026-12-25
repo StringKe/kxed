@@ -1,6 +1,6 @@
 use super::path_policy::{PathAuthMode, PathPolicy};
-use crate::auth::layer::anonymous::Registered;
 use crate::auth::layer::AnonymousRule;
+use crate::auth::layer::anonymous::Registered;
 use crate::auth::{AuthConfig, AuthGuards};
 use axum::http::Method;
 use kxed_core::{ConfigSection, GuardName};

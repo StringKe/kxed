@@ -113,8 +113,8 @@ fn is_html_content_type(headers: &HeaderMap) -> bool {
 #[cfg(test)]
 mod tests {
     use super::prefers_html;
-    use axum::http::header::ACCEPT;
     use axum::http::HeaderMap;
+    use axum::http::header::ACCEPT;
 
     fn prefers(values: &[&str]) -> bool {
         let mut headers = HeaderMap::new();

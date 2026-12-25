@@ -1,23 +1,23 @@
 //! 服务端代码订阅 topic：订阅在本进程 topic 表里登记一个 binary 成员，本机与 N>1 时 Fabric 转来的广播走同一扇出。
 //! 转发任务及时读空成员的出站队列，背压只落在订阅自己的有界队列上，广播方不会因读得慢的订阅者拿到 `Busy`。
 
-use super::events::lagged;
 use super::TopicFanout;
-use crate::connection::{create_connection, ConnCtx, ConnectionWire};
+use super::events::lagged;
+use crate::AppErr;
+use crate::connection::{ConnCtx, ConnectionWire, create_connection};
 use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
 use crate::server::Runtime;
 use crate::topic::event_json_bytes;
-use crate::AppErr;
-use futures_util::task::AtomicWaker;
 use futures_util::Stream;
+use futures_util::task::AtomicWaker;
 use kxed_runtime::fabric::Reject;
 use kxed_runtime::presence::ClientFrame;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use tokio::sync::{mpsc, watch};
 

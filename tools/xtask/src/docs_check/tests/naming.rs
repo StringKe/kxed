@@ -12,7 +12,9 @@ fn every_rule_exception_is_explained_in_the_naming_exception_table() {
     assert!(naming_exceptions::check(naming, &["AppErr", "kxed-bench", "kxed-fuzz"]).is_empty());
     assert_eq!(
         naming_exceptions::check(naming, &["AppErr", "Watchdog"]),
-        ["docs/maintainers/NAMING.md: the exception `Watchdog` in tools/xtask/src/code_shape/naming/exceptions.rs has no row in the 例外表; write why it is exempt"]
+        [
+            "docs/maintainers/NAMING.md: the exception `Watchdog` in tools/xtask/src/code_shape/naming/exceptions.rs has no row in the 例外表; write why it is exempt"
+        ]
     );
     assert_eq!(
         naming_exceptions::check("# 命名规范\n", &["AppErr"]).len(),
@@ -45,7 +47,9 @@ fn compose_host_variables_carry_the_config_key_name() {
     let compose = "    environment:\n      KXED__APP__KEY: ${KXED__APP__KEY:-}\n      KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7900\n      - KXED__AUTH__JWT__SECRET=${KXED_AUTH_JWT_SECRET}\n";
     assert_eq!(
         env_names::compose_failures("deploy/compose/n1/compose.yaml", compose),
-        ["deploy/compose/n1/compose.yaml:4: `KXED__AUTH__JWT__SECRET` is filled from host variable `KXED_AUTH_JWT_SECRET`; name the host variable `KXED__AUTH__JWT__SECRET` too"]
+        [
+            "deploy/compose/n1/compose.yaml:4: `KXED__AUTH__JWT__SECRET` is filled from host variable `KXED_AUTH_JWT_SECRET`; name the host variable `KXED__AUTH__JWT__SECRET` too"
+        ]
     );
 }
 
@@ -54,7 +58,9 @@ fn production_code_reads_only_bootstrap_single_underscore_variables() {
     let source = "const FORMAT_VARIABLE: &str = \"KXED_LOG_FORMAT\";\nlet url = std::env::var(\"KXED_REDIS_URL\");\nconst KEEP: &str = \"KXED_TEST_SEAORM_KEEP_DATABASE\";\nconst CHROME: &str = \"KXED_BROWSER_CHROME\";\n// std::env::var(\"KXED_OLD\")\nif details.contains(\"KXED_CONFLICT\") {}\n#[cfg(test)]\nmod tests {\n    fn read() { std::env::var(\"KXED_TEST_SEARCH_DATABASE_URL\"); }\n}\n";
     assert_eq!(
         env_names::reader_failures("plugins/x/src/lib.rs", source),
-        ["plugins/x/src/lib.rs:2: reads `KXED_REDIS_URL`; set config keys through `KXED__<NS>__<PATH>`, single-underscore names are only KXED_ENV, KXED_CONFIG_DIR, KXED_ENV_FILE, KXED_LOG_FORMAT, KXED_BUILD_REVISION, KXED_CREDENTIALS_KEY, KXED_CREDENTIALS_KEY_FILE"]
+        [
+            "plugins/x/src/lib.rs:2: reads `KXED_REDIS_URL`; set config keys through `KXED__<NS>__<PATH>`, single-underscore names are only KXED_ENV, KXED_CONFIG_DIR, KXED_ENV_FILE, KXED_LOG_FORMAT, KXED_BUILD_REVISION, KXED_CREDENTIALS_KEY, KXED_CREDENTIALS_KEY_FILE"
+        ]
     );
 }
 
@@ -208,7 +214,16 @@ fn metric_names_use_singular_outcomes_and_in_flight() {
     ]);
     assert!(metric_names::check(&good).is_empty());
     assert_eq!(
-        metric_names::check(&set(&["kxed_fabric_ask_inflight", "kxed_http_requests_in_flight", "kxed_i18n_missing_total", "kxed_livecell_navigation_unavailability_total", "kxed_livecell_push_dropped_total", "kxed_session_evicted_total", "kxed_task_pending_total", "kxed_task_unexplained_total"])),
+        metric_names::check(&set(&[
+            "kxed_fabric_ask_inflight",
+            "kxed_http_requests_in_flight",
+            "kxed_i18n_missing_total",
+            "kxed_livecell_navigation_unavailability_total",
+            "kxed_livecell_push_dropped_total",
+            "kxed_session_evicted_total",
+            "kxed_task_pending_total",
+            "kxed_task_unexplained_total"
+        ])),
         [
             "metric `kxed_fabric_ask_inflight` writes `inflight`; write `in_flight` (docs/maintainers/NAMING.md section 7)",
             "metric `kxed_http_requests_in_flight` puts the plural `requests` before `_in_flight`; the subject is singular (docs/maintainers/NAMING.md section 7)",
@@ -250,9 +265,15 @@ fn object_count_gauges_end_with_a_plural_noun() {
             "kxed_udp_bindings_open"
         ])),
         [
-            format!("metric `kxed_connection_registered` ends with the state word `registered`; {state}"),
-            format!("metric `kxed_placement_quorum_agreeing` ends with the state word `agreeing`; {state}"),
-            format!("metric `kxed_placement_quorum_required` ends with the state word `required`; {state}"),
+            format!(
+                "metric `kxed_connection_registered` ends with the state word `registered`; {state}"
+            ),
+            format!(
+                "metric `kxed_placement_quorum_agreeing` ends with the state word `agreeing`; {state}"
+            ),
+            format!(
+                "metric `kxed_placement_quorum_required` ends with the state word `required`; {state}"
+            ),
             format!("metric `kxed_resident_active` ends with the state word `active`; {state}"),
             format!("metric `kxed_udp_bindings_open` ends with the state word `open`; {state}"),
         ]
@@ -263,7 +284,9 @@ fn object_count_gauges_end_with_a_plural_noun() {
 fn a_limit_gauge_ends_with_limit_rather_than_max() {
     assert_eq!(
         metric_names::check(&set(&["kxed_database_pool_max_connections"])),
-        ["metric `kxed_database_pool_max_connections` writes a limit as `_max_connections`; write `_<singular subject>_limit` (docs/maintainers/NAMING.md section 7)"]
+        [
+            "metric `kxed_database_pool_max_connections` writes a limit as `_max_connections`; write `_<singular subject>_limit` (docs/maintainers/NAMING.md section 7)"
+        ]
     );
 }
 
@@ -291,9 +314,14 @@ fn command_paths_end_with_an_action_and_destructive_actions_are_marked() {
     .collect();
     let failures = command_verbs::check(&bad, &set(&["token"]));
     assert_eq!(failures.len(), 4, "{failures:?}");
-    assert!(failures[0]
-        .starts_with("command `auth sessions` ends with `sessions`, which is not an action"));
-    assert_eq!(failures[1], "command `notify dead purge` ends with `purge` but is not marked destructive; add `destructive` to its #[command(..)]");
+    assert!(
+        failures[0]
+            .starts_with("command `auth sessions` ends with `sessions`, which is not an action")
+    );
+    assert_eq!(
+        failures[1],
+        "command `notify dead purge` ends with `purge` but is not marked destructive; add `destructive` to its #[command(..)]"
+    );
     assert!(
         failures[2].starts_with("command `orders ts` ends with `ts`"),
         "a language target only ends an rpc command"
@@ -307,15 +335,36 @@ fn alert_names_are_kxed_domain_subject_state() {
     let rules = BTreeMap::from([(
         "prometheus-rules.yaml".to_owned(),
         vec![
-            rule("KxedFabricInboundDropped", "increase(kxed_fabric_inbound_drop_total[5m]) > 0"),
-            rule("KxedRuntimePanicked", "sum without (phase) (increase(kxed_task_panic_total[5m])) > 0"),
-            rule("KxedResidentTickStuck", "(kxed_resident_tick_in_flight > 0) and (increase(kxed_resident_tick_total[10m]) == 0)"),
-            rule("KxedHttp5xxRatioCritical", "rate(kxed_http_responses_total[5m]) > 0.25"),
-            rule("KxedHttp5xxRatioHigh", "increase(kxed_http_responses_total[5m]) > 0.05"),
+            rule(
+                "KxedFabricInboundDropped",
+                "increase(kxed_fabric_inbound_drop_total[5m]) > 0",
+            ),
+            rule(
+                "KxedRuntimePanicked",
+                "sum without (phase) (increase(kxed_task_panic_total[5m])) > 0",
+            ),
+            rule(
+                "KxedResidentTickStuck",
+                "(kxed_resident_tick_in_flight > 0) and (increase(kxed_resident_tick_total[10m]) == 0)",
+            ),
+            rule(
+                "KxedHttp5xxRatioCritical",
+                "rate(kxed_http_responses_total[5m]) > 0.25",
+            ),
+            rule(
+                "KxedHttp5xxRatioHigh",
+                "increase(kxed_http_responses_total[5m]) > 0.05",
+            ),
             rule("Watchdog", "vector(1)"),
-            rule("KxedFabricInboundDrop", "rate(kxed_fabric_inbound_drop_total[5m]) > 0"),
+            rule(
+                "KxedFabricInboundDrop",
+                "rate(kxed_fabric_inbound_drop_total[5m]) > 0",
+            ),
             rule("KxedBuildSkew", "count(kxed_build_info) > 1"),
-            rule("KxedSearchSyncStatusStale", "(increase(kxed_search_sync_status_failure_total[5m]) > 0)"),
+            rule(
+                "KxedSearchSyncStatusStale",
+                "(increase(kxed_search_sync_status_failure_total[5m]) > 0)",
+            ),
             rule("livecell_down", "up == 0"),
         ],
     )]);
@@ -338,6 +387,8 @@ fn alert_names_are_kxed_domain_subject_state() {
     )]);
     assert_eq!(
         alerts::names(&silent),
-        ["deploy/observability/prometheus-rules.yaml: alert KxedPlacementPeerSilent fires on increase(..) > 0, so it ends with a past participle such as Failed or Dropped"]
+        [
+            "deploy/observability/prometheus-rules.yaml: alert KxedPlacementPeerSilent fires on increase(..) > 0, so it ends with a past participle such as Failed or Dropped"
+        ]
     );
 }

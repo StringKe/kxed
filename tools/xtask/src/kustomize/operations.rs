@@ -58,7 +58,9 @@ pub(crate) fn validate_shared_backends(
     for key in SHARED_BACKENDS {
         contract(
             env.get(key).and_then(|entry| text(entry, &["value"])) == expected,
-            format!("Deployment/{name} must set {key} to {expected:?}; seeded full-backend replicas share session, cache and rate limit through redis.toml, and the template has no Redis"),
+            format!(
+                "Deployment/{name} must set {key} to {expected:?}; seeded full-backend replicas share session, cache and rate limit through redis.toml, and the template has no Redis"
+            ),
         )?;
     }
     Ok(())
@@ -71,8 +73,12 @@ fn validate_task_storage(env: &HashMap<&str, &Value>, name: &str) -> Result<()> 
         entry.get("value").is_none()
             && text(entry, &["valueFrom", "secretKeyRef", "name"]) == Some("kxed-task-storage")
             && text(entry, &["valueFrom", "secretKeyRef", "key"]) == Some("url")
-            && super::json_path::at(entry, &["valueFrom", "secretKeyRef", "optional"]).and_then(Value::as_bool) != Some(true),
-        format!("Deployment/{name} must read the shared Task database URL from the required kxed-task-storage Secret"),
+            && super::json_path::at(entry, &["valueFrom", "secretKeyRef", "optional"])
+                .and_then(Value::as_bool)
+                != Some(true),
+        format!(
+            "Deployment/{name} must read the shared Task database URL from the required kxed-task-storage Secret"
+        ),
     )?;
     contract(
         env.get("KXED__TASKS__STORAGE__NAMESPACE")
@@ -116,7 +122,9 @@ fn validate_probes(container: &Value, port: &str, name: &str) -> Result<()> {
     let budget = startup("failureThreshold").unwrap_or(3) * startup("periodSeconds").unwrap_or(10);
     contract(
         budget >= STARTUP_PROBE_BUDGET_SECS,
-        format!("Deployment/{name} startupProbe failureThreshold * periodSeconds must be at least {STARTUP_PROBE_BUDGET_SECS} seconds"),
+        format!(
+            "Deployment/{name} startupProbe failureThreshold * periodSeconds must be at least {STARTUP_PROBE_BUDGET_SECS} seconds"
+        ),
     )
 }
 
@@ -148,7 +156,7 @@ pub(crate) fn require_cluster_authentication(
 #[cfg(test)]
 mod tests {
     use super::validate_probes;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     fn probes(mut startup: Value) -> anyhow::Result<()> {
         startup["httpGet"] = json!({ "path": "/healthz", "port": "http" });

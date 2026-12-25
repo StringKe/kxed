@@ -1,4 +1,4 @@
-use super::{lock, BatchFault, FaultEngine, KeyFault, Write};
+use super::{BatchFault, FaultEngine, KeyFault, Write, lock};
 use kxed_plugins::search::{
     IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError,
 };

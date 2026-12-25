@@ -1,6 +1,6 @@
-use super::{child, children, definition, root, DatabaseFixture};
-use kxed_runtime::task::storage::{GraphAppendOutcome, GraphStore, TaskStore, TaskStoreError};
+use super::{DatabaseFixture, child, children, definition, root};
 use kxed_runtime::task::TaskMode;
+use kxed_runtime::task::storage::{GraphAppendOutcome, GraphStore, TaskStore, TaskStoreError};
 
 #[tokio::test]
 async fn accepted_children_replay_without_duplicate_records_after_seal() {
@@ -122,12 +122,14 @@ async fn capacity_rejection_does_not_admit_a_child_or_consume_an_ordinal() {
             .unwrap(),
         GraphAppendOutcome::Capacity
     );
-    assert!(fixture
-        .store
-        .get(oversized.task.id)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .get(oversized.task.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         fixture
             .store

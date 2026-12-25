@@ -1,11 +1,11 @@
+use super::ClickHouseEngine;
 use super::client::{self, Params};
 use super::columns::ident;
 use super::filter::conditions;
-use super::ClickHouseEngine;
 use crate::analytics::guard::read_only_statement;
 use crate::analytics::{
-    AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension, Interval, Metric,
-    RawQuery, MAX_ANALYTICS_ROWS,
+    AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension, Interval,
+    MAX_ANALYTICS_ROWS, Metric, RawQuery,
 };
 use crate::seaorm::SqlDialect;
 use crate::search::{FilterValue, SearchError, SortOrder};

@@ -1,6 +1,6 @@
 //! 组件流的对账与推进：`streams()` 声明的流按 key 对账，`start_stream` 的流只跑一次。每条流在收件箱里至多 [`STREAM_INBOX`] 个未消费元素，满时丢弃该流、把本页标记为落后，随后按声明重开。
 
-use super::super::{unwind, LivecellRuntime, PageState};
+use super::super::{LivecellRuntime, PageState, unwind};
 use super::load::{Arrival, Mailbox};
 use crate::live::StreamSource;
 use crate::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

@@ -5,9 +5,9 @@ pub mod detail;
 mod filters;
 
 use super::icons;
-use super::page::{field, memory_list, memory_search, text, PageCtx};
-use crate::shop::orders::{CARRIERS, STATUSES};
+use super::page::{PageCtx, field, memory_list, memory_search, text};
 use crate::shop::CURRENCY;
+use crate::shop::orders::{CARRIERS, STATUSES};
 use kxed::plugins::livecell::fly::{
     ActionScope, ActionTarget, ExportAction, ResourceAccess, ResourceAction, ResourceContract,
     ResourceError, ResourceOperation, ResourceRoutes,
@@ -19,7 +19,7 @@ use kxed::plugins::livecell::sdui::{
 };
 use kxed::serde_json::Value;
 
-pub use detail::{detail_path, DETAIL};
+pub use detail::{DETAIL, detail_path};
 
 const OPERATIONS: &[ResourceOperation] = &[ResourceOperation::List, ResourceOperation::View];
 

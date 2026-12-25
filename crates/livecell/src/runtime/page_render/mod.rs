@@ -16,8 +16,8 @@ pub(in crate::runtime) use auto_diff::{auto_hydrate_manifest, diff_auto_slots};
 
 use crate::store::rendered::RenderedCollections;
 use crate::{
-    with_runtime, AssetCollector, BlockSnapshot, ComponentBox, HtmlBuffer, JsonPatchFrame,
-    RenderCtx, RenderOperation, RenderSink, ScopedRuntime, Viewer,
+    AssetCollector, BlockSnapshot, ComponentBox, HtmlBuffer, JsonPatchFrame, RenderCtx,
+    RenderOperation, RenderSink, ScopedRuntime, Viewer, with_runtime,
 };
 use std::collections::{BTreeSet, VecDeque};
 

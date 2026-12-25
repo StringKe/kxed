@@ -181,11 +181,13 @@ mod tests {
             (key.key(), key.policy()),
             ("订单:42", UniquePolicy::UntilStarted)
         );
-        assert!(Unique::new(
-            "a".repeat(MAX_UNIQUE_KEY_BYTES),
-            UniquePolicy::UntilFinished
-        )
-        .is_ok());
+        assert!(
+            Unique::new(
+                "a".repeat(MAX_UNIQUE_KEY_BYTES),
+                UniquePolicy::UntilFinished
+            )
+            .is_ok()
+        );
         for invalid in [String::new(), "a".repeat(MAX_UNIQUE_KEY_BYTES + 1)] {
             assert_eq!(
                 Unique::new(invalid, UniquePolicy::UntilFinished),

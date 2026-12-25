@@ -1,10 +1,10 @@
 use super::{
-    biz_router, seal_sso_cookie, spoke_biz_schema, test_spoke_sso, ErroringAuthorizer,
-    EvalErrorDecisionAuthorizer, SPOKE_BIZ_POLICY,
+    ErroringAuthorizer, EvalErrorDecisionAuthorizer, SPOKE_BIZ_POLICY, biz_router, seal_sso_cookie,
+    spoke_biz_schema, test_spoke_sso,
 };
-use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims};
+use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, now_unix};
 use crate::livecell::fly::tests::sso::{b64_key, send};
-use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, FlyAccounts, Tenancy};
+use crate::livecell::{FlyAccountPlugin, FlyAccounts, Tenancy, fly_access_schema_fragment};
 use axum::http::StatusCode;
 use kxed_core::auth::Authorizer;
 use kxed_core::testing::PluginHarness;
@@ -187,14 +187,18 @@ async fn spoke_panel_access_allow_deny_and_accessible_apps_filter_via_cedar() {
         .with_request_host("console.example.com");
 
     // 放行路径：/admin/work Allow；拒绝路径：/admin/secret Deny。
-    assert!(accounts
-        .allows("admin", &viewer, "/admin/work")
-        .await
-        .unwrap());
-    assert!(!accounts
-        .allows("admin", &viewer, "/admin/secret")
-        .await
-        .unwrap());
+    assert!(
+        accounts
+            .allows("admin", &viewer, "/admin/work")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !accounts
+            .allows("admin", &viewer, "/admin/secret")
+            .await
+            .unwrap()
+    );
     let paths_result = accounts
         .allows_paths(
             "admin",
@@ -232,10 +236,12 @@ async fn spoke_panel_access_allow_deny_and_accessible_apps_filter_via_cedar() {
             .with_tenant("default")
             .with_roles(["admin"])
             .to_viewer("user");
-    assert!(accounts
-        .allows("admin", &admin_viewer, "/admin/secret")
-        .await
-        .unwrap());
+    assert!(
+        accounts
+            .allows("admin", &admin_viewer, "/admin/secret")
+            .await
+            .unwrap()
+    );
 
     // 3. 无角色用户：面板与跨应用列表均拒绝/为空。
     let guest_cookie = seal_sso_cookie(&sso, "303", "default", &[]);
@@ -253,10 +259,12 @@ async fn spoke_panel_access_allow_deny_and_accessible_apps_filter_via_cedar() {
         StatelessSsoClaims::new("303", now_unix().unwrap(), now_unix().unwrap() + 3600)
             .with_tenant("default")
             .to_viewer("user");
-    assert!(!accounts
-        .allows("admin", &guest_viewer, "/admin/work")
-        .await
-        .unwrap());
+    assert!(
+        !accounts
+            .allows("admin", &guest_viewer, "/admin/work")
+            .await
+            .unwrap()
+    );
     assert!(accounts.accessible_apps(&guest_viewer).await.is_empty());
 
     running.shutdown().await.unwrap();

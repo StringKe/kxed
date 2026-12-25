@@ -6,7 +6,7 @@ mod p0_02_dual_spoke {
     use super::super::support::build_record_registry;
     use crate::auth::engine::authorizer::CedarAuthorizer;
     use crate::auth::engine::store::{
-        now_utc_us, EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy,
+        EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy, now_utc_us,
     };
     use crate::auth::engine::store_sql::SqlEntityStore;
     use crate::auth::sync::{AppAuthzManifest, AuthSyncHub, AuthSyncSpoke};
@@ -247,11 +247,13 @@ mod p0_02_dual_spoke {
                 "deleted bob must not be allowed"
             );
         }
-        assert!(spoke_a_store
-            .list_edges_by_child(&alice, now_utc_us())
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            spoke_a_store
+                .list_edges_by_child(&alice, now_utc_us())
+                .await
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(
             spoke_a_store.authoritative_revision().await.unwrap(),
             hub_rev3
@@ -281,11 +283,13 @@ mod p0_02_dual_spoke {
         let restart_full = hub.export_delta(0).await.unwrap();
         reopened_spoke.apply_delta(&restart_full).await.unwrap();
         assert_eq!(reopened_authz.revision(), hub_rev3);
-        assert!(!reopened_authz
-            .inspect(&alice_t1)
-            .await
-            .unwrap()
-            .is_allowed());
+        assert!(
+            !reopened_authz
+                .inspect(&alice_t1)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
         assert!(
             !matches!(reopened_authz.inspect(&bob_t2).await, Ok(d) if d.is_allowed()),
             "deleted bob must stay denied after restart"
@@ -316,20 +320,26 @@ mod p0_02_dual_spoke {
             .apply_delta(&inc_after_restart)
             .await
             .unwrap();
-        assert!(reopened_authz
-            .inspect(&make_record_req(&carol, "9", "t1", false))
-            .await
-            .unwrap()
-            .is_allowed());
-        assert!(!reopened_authz
-            .inspect(&make_record_req(&carol, "10", "t2", false))
-            .await
-            .unwrap()
-            .is_allowed());
-        assert!(!reopened_authz
-            .inspect(&make_record_req(&carol, "11", "t1", true))
-            .await
-            .unwrap()
-            .is_allowed());
+        assert!(
+            reopened_authz
+                .inspect(&make_record_req(&carol, "9", "t1", false))
+                .await
+                .unwrap()
+                .is_allowed()
+        );
+        assert!(
+            !reopened_authz
+                .inspect(&make_record_req(&carol, "10", "t2", false))
+                .await
+                .unwrap()
+                .is_allowed()
+        );
+        assert!(
+            !reopened_authz
+                .inspect(&make_record_req(&carol, "11", "t1", true))
+                .await
+                .unwrap()
+                .is_allowed()
+        );
     }
 }

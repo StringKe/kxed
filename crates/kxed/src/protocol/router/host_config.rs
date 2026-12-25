@@ -1,7 +1,7 @@
 //! `Router::host_from_config` 的配置键合法性校验与配置值解析，支持空串/`null` 禁用与 `ConfigSection::defaults` 回退。
 
 use super::host_dispatch::normalize_host_binding;
-use kxed_core::{section_checks, ConfigRepository};
+use kxed_core::{ConfigRepository, section_checks};
 use serde_json::Value;
 
 pub(super) fn validate_config_key(key: &str) -> Result<(), String> {

@@ -1,6 +1,6 @@
 use super::cli::builtin::BuiltinOutcome;
 use super::cli::exit;
-use super::start::{aborted_startup, spawn_startup, Startup};
+use super::start::{Startup, aborted_startup, spawn_startup};
 use super::supervised::or_force_exit;
 use super::{App, Running};
 use crate::plugin::PluginManager;

@@ -7,7 +7,7 @@ use crate::identity::model::{
     CredentialStatus, CredentialType, IdentityStatus, IdentityType, SessionKind, User,
     UserCredential, UserIdentity, UserKind, UserSession, UserStatus,
 };
-use crate::identity::store::sql::{create_statements, IdentitySchemaOptions, SqlIdentityStore};
+use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore, create_statements};
 use crate::identity::store::{IdentityStore, IdentityTables, UserSortBy};
 use crate::seaorm::SqlDialect;
 use sea_orm::{ConnectionTrait, Database};
@@ -113,8 +113,10 @@ fn ddl_satisfies_cross_dialect_and_mysql_tidb_hard_requirements() {
     let opts = IdentitySchemaOptions::all().with_auth_events_tidb_ttl_days(180);
 
     let tidb_sql = create_statements(SqlDialect::TiDb, &tables, &opts).join("\n");
-    assert!(tidb_sql
-        .contains("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='"));
+    assert!(
+        tidb_sql
+            .contains("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='")
+    );
     assert!(tidb_sql.contains("/*T![ttl] TTL = `occurred_at` + INTERVAL 180 DAY */"));
     assert!(tidb_sql.contains("DATETIME(6)"));
     for snippet in [
@@ -337,10 +339,12 @@ async fn sqlite_core_crud_unique_locks_join_renew_and_purge() {
         (101, 102)
     );
 
-    assert!(store
-        .touch_and_renew_session(401, ts(1_760_099_999), ts(1_760_001_000), Some("10.0.0.2"))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .touch_and_renew_session(401, ts(1_760_099_999), ts(1_760_001_000), Some("10.0.0.2"))
+            .await
+            .unwrap()
+    );
     let renewed = store.find_session_by_id(401).await.unwrap().unwrap();
     assert_eq!(renewed.expires_at, abs_exp);
     assert_eq!(renewed.last_seen_ip.as_deref(), Some("10.0.0.2"));
@@ -352,14 +356,18 @@ async fn sqlite_core_crud_unique_locks_join_renew_and_purge() {
         (Some("t-new"), abs_exp)
     );
 
-    assert!(store
-        .revoke_session(401, "logout", ts(1_760_003_000))
-        .await
-        .unwrap());
-    assert!(!store
-        .touch_and_renew_session(401, abs_exp, ts(1_760_004_000), None)
-        .await
-        .unwrap());
+    assert!(
+        store
+            .revoke_session(401, "logout", ts(1_760_003_000))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !store
+            .touch_and_renew_session(401, abs_exp, ts(1_760_004_000), None)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         store
             .purge_expired_sessions(ts(1_760_000_000), ts(1_760_005_000), 10)

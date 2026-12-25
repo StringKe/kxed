@@ -4,8 +4,8 @@ use super::option::{self, BuiltOption};
 use super::{ChartRenderer, ChartTheme, ChartWidget};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::widgets::{JsIsland, Widget};
-use crate::sdui::{push_style, RenderSink};
-use serde_json::{json, Map, Value};
+use crate::sdui::{RenderSink, push_style};
+use serde_json::{Map, Value, json};
 
 pub(super) const ECHARTS_ISLAND_KIND: &str = "kxed.echarts";
 const DEFAULT_CHART_HEIGHT: &str = "280px";

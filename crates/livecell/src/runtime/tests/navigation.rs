@@ -1,4 +1,4 @@
-use super::support::{message, Counter};
+use super::support::{Counter, message};
 use super::*;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -133,10 +133,12 @@ async fn navigation_mounts_new_page_and_drops_old_page() {
     );
     let assets = serde_json::to_value(&response.assets).unwrap();
     assert_eq!(assets[0]["kind"], "style");
-    assert!(assets[0]["source"]["url"]
-        .as_str()
-        .unwrap()
-        .starts_with("assets/"));
+    assert!(
+        assets[0]["source"]["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("assets/")
+    );
     assert_eq!(assets[1]["kind"], "script");
     assert_eq!(
         assets[1]["source"]["url"],
@@ -288,17 +290,21 @@ async fn validation_or_component_failure_cancels_deferred_navigation() {
         assert_eq!(response.page, mounted.page);
         assert!(response.connection.is_none() && response.csrf.is_none());
         assert!(response.assets.is_empty());
-        assert!(!response
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Navigate { .. })));
+        assert!(
+            !response
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::Navigate { .. }))
+        );
         assert_eq!(mounts.load(Ordering::Acquire), 0);
         if target == "invalid" {
             assert!(response.error.is_none());
-            assert!(response
-                .effects
-                .iter()
-                .any(|effect| matches!(effect, Effect::Validation { .. })));
+            assert!(
+                response
+                    .effects
+                    .iter()
+                    .any(|effect| matches!(effect, Effect::Validation { .. }))
+            );
         } else {
             let error = response.error.as_ref().unwrap();
             assert_eq!(error.code, "component_conflict");

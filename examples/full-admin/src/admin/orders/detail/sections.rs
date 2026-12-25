@@ -1,7 +1,7 @@
-use super::{OrderDetail, CANCEL, SHIP};
+use super::{CANCEL, OrderDetail, SHIP};
 use crate::admin::page::text;
-use crate::shop::orders::CARRIERS;
 use crate::shop::CURRENCY;
+use crate::shop::orders::CARRIERS;
 use kxed::plugins::livecell::sdui::{
     Action, Button, Color, Drawer, EmptyState, FlowStep, FlowSteps, Infolist, Menu, MenuItem,
     NumberEntry, Popconfirm, Schema, SchemaNode, Select, SelectOption, StepStatus, Surface,

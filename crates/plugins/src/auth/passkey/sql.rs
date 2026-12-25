@@ -1,11 +1,11 @@
 use super::sql_schema::ensure_passkey_schema;
 use super::{
-    credential_id_hash, validate_credential, PasskeyCredential, PasskeyStore, PasskeyStoreError,
-    PasskeyTables,
+    PasskeyCredential, PasskeyStore, PasskeyStoreError, PasskeyTables, credential_id_hash,
+    validate_credential,
 };
 use crate::seaorm::ErrorCause;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kxed_core::auth::BoxFuture;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, Order, Query};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbErr, QueryResult};

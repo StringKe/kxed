@@ -4,8 +4,8 @@ use super::super::{
     Account, AccountFlags, CreateTransferResult, LedgerEngine, Transfer, TransferFlags,
 };
 use super::{
-    assert_balanced, fund_account, must_create_accounts, user_account, CODE_FEE, CODE_MERCHANT,
-    CODE_TREASURY, LEDGER_USD, TX_AUTH, TX_CAPTURE, TX_FEE, TX_PAY, TX_REFUND, TX_VOID,
+    CODE_FEE, CODE_MERCHANT, CODE_TREASURY, LEDGER_USD, TX_AUTH, TX_CAPTURE, TX_FEE, TX_PAY,
+    TX_REFUND, TX_VOID, assert_balanced, fund_account, must_create_accounts, user_account,
 };
 
 #[test]

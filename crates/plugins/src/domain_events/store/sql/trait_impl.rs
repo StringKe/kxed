@@ -1,9 +1,9 @@
 use super::{
-    claim_outbox_sql, insert_outbox_in_tx_with_table, surrender_leases_sql, SqlDomainEventStore,
+    SqlDomainEventStore, claim_outbox_sql, insert_outbox_in_tx_with_table, surrender_leases_sql,
 };
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::history::{
-    OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT,
+    MAX_HISTORY_QUERY_LIMIT, OutboxHistoryPage, OutboxHistoryQuery,
 };
 use crate::domain_events::store::sql_history::query_outbox_history_sql;
 use crate::domain_events::store::sql_inbox::{

@@ -2,7 +2,7 @@
 
 use crate::auth::{AlwaysValidSession, AppCtxAuth, AuthPlugin, AuthPrincipal, LoginOptions};
 use crate::seaorm::SeaOrmPlugin;
-use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
+use kxed_core::command::{CommandRegistration, Output, ParsedArgs, command_registrations};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
 use std::path::PathBuf;

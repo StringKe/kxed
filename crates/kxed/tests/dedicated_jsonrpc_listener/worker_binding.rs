@@ -1,11 +1,11 @@
 //! 覆盖 `public_enabled = false` 与 `server.role = worker` 下的显式内部回环监听绑定、隔离与停机排空顺序。
 
-use crate::support::{build_rtp_service, get_raw, post_raw, OrderRecorder, SharedStateTag};
+use crate::support::{OrderRecorder, SharedStateTag, build_rtp_service, get_raw, post_raw};
 use kxed::http::HttpListenerService;
 use kxed::plugins::rpc::jsonrpc::{JsonRpcPlugin, JsonRpcRouter};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};

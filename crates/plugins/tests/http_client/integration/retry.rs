@@ -1,6 +1,6 @@
 //! 重发只看结局与幂等性：503、429、408 总是重发，其余 5xx 只在幂等时重发，其余 4xx 不重发，缺省只发一次。
 
-use crate::{client, Upstream};
+use crate::{Upstream, client};
 use axum::http::StatusCode;
 use kxed_plugins::http_client::{
     FakeResponse, HttpClient, HttpClientError, HttpFake, HttpRequest, Method,

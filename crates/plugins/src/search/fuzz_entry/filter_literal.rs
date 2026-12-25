@@ -2,9 +2,9 @@
 //! 过滤值经 Meilisearch、Typesense 与 Lake 的转义后必须原样还原，不能逃出引号；原始 SQL 能否绑定只取决于占位符，不取决于参数值。
 
 use crate::analytics::lake::literal;
+use crate::search::FilterValue;
 use crate::search::meilisearch::filter as meilisearch;
 use crate::search::typesense::filter as typesense;
-use crate::search::FilterValue;
 
 /// 三种后端都接受这个值时返回 true；含反引号的值只验 Typesense 拒绝它。
 pub fn filter_literal(data: &[u8]) -> bool {

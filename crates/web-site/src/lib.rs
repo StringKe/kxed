@@ -9,10 +9,10 @@ pub mod site;
 pub mod sitemap;
 
 pub use asset_manifest::AssetManifest;
-pub use etag::{attach_weak_etag, Etagged, IfNoneMatch};
+pub use etag::{Etagged, IfNoneMatch, attach_weak_etag};
 pub use kxed_utils::head::{
-    escape_json_ld_raw, serialize_json_ld, ArticleJsonLd, HeadAlternate, HeadPreload, HeadTag,
-    HeadTagError, OpenGraph, PageHead, SoftwareJsonLd, TwitterCard,
+    ArticleJsonLd, HeadAlternate, HeadPreload, HeadTag, HeadTagError, OpenGraph, PageHead,
+    SoftwareJsonLd, TwitterCard, escape_json_ld_raw, serialize_json_ld,
 };
 pub use site::{
     AppCtxSite, HostCaptures, SiteAuthPolicy, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,

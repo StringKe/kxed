@@ -3,12 +3,12 @@ use crate::support;
 use kxed_runtime::task::{
     InstanceTrigger, RemoteExecuteError, TaskLookupError, TaskOutcome, TaskService, TaskSettings,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+use support::EchoTask;
 use support::adapters::{DeadAdapter, ForwardAdapter};
 use support::graph::{ChildBehavior, GraphChild, MapPlan};
-use support::EchoTask;
 
 #[tokio::test]
 async fn remote_adapter_keeps_coordinator_on_the_admitter() {

@@ -1,5 +1,5 @@
-use crate::site_mount::host::normalize_binding_host;
 use crate::site_mount::SiteMountError;
+use crate::site_mount::host::normalize_binding_host;
 use parking_lot::RwLock;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -153,7 +153,7 @@ impl SiteMountRegistry {
         let hosts = self.inner.hosts.read();
         match hosts.get(host) {
             Some(Binding::Live(artifact)) => {
-                return Some(Resolved::Live(host.to_owned(), artifact.clone()))
+                return Some(Resolved::Live(host.to_owned(), artifact.clone()));
             }
             Some(Binding::Gone) => return Some(Resolved::Gone),
             None => {}

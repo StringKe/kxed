@@ -1,25 +1,25 @@
 //! SeaORM + SQLite 端到端集成测试：验证 `FlyAccountPlugin::seaorm` 开启 `.with_api_tokens(..)` 与 `.with_audit_log()` 后，`kxed_audit_log` 审计联动、跨用户越权吊销拦截、模拟登录禁签发以及 `Panel::with_api_tokens` Livecell 面板页全链路。
 
-use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::support::Browser;
 use crate::auth::AuthSessions;
 use crate::livecell::{FlyAccounts, LivecellPlugin};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Extension;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest,
 };
 use kxed_core::{AppCtx, AppErr, RequestContext};
-use kxed_livecell::fly::account::{
-    AbilityOption, ApiTokenError, ApiTokenService, IssueApiTokenRequest, NewAccount,
-    ACTION_ASK_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_ISSUE,
-};
 use kxed_livecell::fly::Panel;
+use kxed_livecell::fly::account::{
+    ACTION_ASK_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_ISSUE, AbilityOption, ApiTokenError,
+    ApiTokenService, IssueApiTokenRequest, NewAccount,
+};
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -264,9 +264,11 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
 
     let imp_page = root.get("/account/tokens").await;
     assert_eq!(imp_page.status, StatusCode::OK);
-    assert!(imp_page
-        .html
-        .contains("Personal API tokens cannot be issued while acting as another user"));
+    assert!(
+        imp_page
+            .html
+            .contains("Personal API tokens cannot be issued while acting as another user")
+    );
     let blocked = root
         .post(
             "/account/tokens",

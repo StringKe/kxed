@@ -1,15 +1,15 @@
 //! 侧栏导航条目的渲染：图标或首字徽记、提示框、链接与嵌套子条目。
 
-use super::{collapsed_tooltip, marking, Marking};
+use super::{Marking, collapsed_tooltip, marking};
 use crate::sdui::panel::declare_skeleton;
 use crate::sdui::panel::navigation::badge::{
-    badge_name, navigation_badge_name_target, NavigationBadge,
+    NavigationBadge, badge_name, navigation_badge_name_target,
 };
 use crate::sdui::panel::navigation::initials::Initials;
 use crate::sdui::panel::navigation::resolved::ResolvedItem;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
-    render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, render_with_assets, view,
 };
 
 /// 图标优先；没有图标时给 `Initials` 算出的首字徽记，折叠后每一项仍看得出是哪一项。徽记只在折叠态显示，读屏读的是标签。

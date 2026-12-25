@@ -1,6 +1,6 @@
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

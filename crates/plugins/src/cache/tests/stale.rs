@@ -24,7 +24,7 @@ fn load(
 ) -> impl FnOnce() -> std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<Rates, CacheError>> + Send>,
 > + Send
-       + 'static {
++ 'static {
     let calls = calls.clone();
     move || {
         Box::pin(async move {
@@ -181,10 +181,12 @@ async fn touch_extends_a_live_value_and_ignores_missing_keys_and_counters() {
         .insert_with_ttl("shortened", &b"v"[..], HOUR)
         .await
         .unwrap();
-    assert!(cache
-        .touch("shortened", Duration::from_millis(50))
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .touch("shortened", Duration::from_millis(50))
+            .await
+            .unwrap()
+    );
     until("the shortened entry to expire", async || {
         cache.get("shortened").await.unwrap().is_none()
     })

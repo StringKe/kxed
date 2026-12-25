@@ -1,7 +1,7 @@
-use super::{title_field, Notes};
+use super::{Notes, title_field};
 use crate::fly::{ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError};
-use crate::sdui::{cell_text, ClosureCtx, Link, Modal, Select, SelectOption, Viewer};
-use serde_json::{json, Value};
+use crate::sdui::{ClosureCtx, Link, Modal, Select, SelectOption, Viewer, cell_text};
+use serde_json::{Value, json};
 
 pub(super) fn definitions() -> Vec<ResourceAction> {
     [

@@ -1,6 +1,6 @@
 use super::super::commands::{steps, teardown};
-use super::super::rounds::{recorded_plan, Target};
-use super::super::{Kv, Sql, S3};
+use super::super::rounds::{Target, recorded_plan};
+use super::super::{Kv, S3, Sql};
 use super::rounds::planned;
 
 #[test]
@@ -174,13 +174,17 @@ fn the_replica_round_rebuilds_the_pair_and_runs_only_the_read_connection_cases()
         planned(&["--only", "seaorm-replica"]).unwrap(),
         [("seaorm-replica", "pg")]
     );
-    assert!(planned(&["--sql", "pg"])
-        .unwrap()
-        .contains(&("seaorm-replica", "pg")));
-    assert!(!planned(&["--sql", "mysql"])
-        .unwrap()
-        .iter()
-        .any(|(name, _)| *name == "seaorm-replica"));
+    assert!(
+        planned(&["--sql", "pg"])
+            .unwrap()
+            .contains(&("seaorm-replica", "pg"))
+    );
+    assert!(
+        !planned(&["--sql", "mysql"])
+            .unwrap()
+            .iter()
+            .any(|(name, _)| *name == "seaorm-replica")
+    );
     let steps = steps("seaorm-replica", pg);
     let started: Vec<_> = steps[0]
         .args

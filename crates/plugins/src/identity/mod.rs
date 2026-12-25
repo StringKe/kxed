@@ -42,7 +42,7 @@ pub use middleware::{
 };
 #[cfg(feature = "settings")]
 pub use plugin::sync_runtime_overrides_from_settings;
-pub use plugin::{apply_runtime_overrides, IdentityBackend, IdentityCapability, IdentityPlugin};
+pub use plugin::{IdentityBackend, IdentityCapability, IdentityPlugin, apply_runtime_overrides};
 pub use routes::{IdentityRoutes, RouteSlot};
 
 pub use cli::{BootstrapAdminOutput, IdentityCliOps, IdentityDryRunReport};
@@ -70,8 +70,8 @@ pub use model::{
     UserStatus, UserView,
 };
 pub use normalize::{
-    mask_identifier, normalize_display_name, normalize_identifier, validate_iana_timezone,
-    validate_locale_tag, NormalizedIdentifier,
+    NormalizedIdentifier, mask_identifier, normalize_display_name, normalize_identifier,
+    validate_iana_timezone, validate_locale_tag,
 };
 pub use public_id::{
     PrefixedRandomGenerator, PublicIdGenerator, RandomDigitsGenerator, SequentialGenerator,
@@ -80,8 +80,8 @@ pub use service::{IdentityHandle, IdentityRateLimiter, IdentityService, SessionR
 #[cfg(feature = "seaorm")]
 pub use store::SqlIdentityStore;
 pub use store::{
-    is_tenant_active, IdentityStore, IdentityTables, MemoryIdentityStore, PageResult,
-    SharedIdentityStore, TenancyStore, TenantSortBy, UserSortBy,
+    IdentityStore, IdentityTables, MemoryIdentityStore, PageResult, SharedIdentityStore,
+    TenancyStore, TenantSortBy, UserSortBy, is_tenant_active,
 };
 pub use tenancy::{IssuedTenantInvitation, TenancyService};
 pub use types::{

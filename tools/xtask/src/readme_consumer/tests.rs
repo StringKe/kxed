@@ -12,11 +12,13 @@ fn quick_start_extracts_crates_io_manifest_and_main_source() {
 
 #[test]
 fn quick_start_rejects_git_dependencies_patch_tables_or_mismatched_versions() {
-    assert!(validate_quick_start(
-        "[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n",
-        "0.0.1-alpha"
-    )
-    .is_err());
+    assert!(
+        validate_quick_start(
+            "[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n",
+            "0.0.1-alpha"
+        )
+        .is_err()
+    );
     assert!(validate_quick_start(
         "[dependencies]\nkxed = \"0.0.1-alpha\"\n[patch.crates-io]\nsqlx-core = { path = \"x\" }\n",
         "0.0.1-alpha"

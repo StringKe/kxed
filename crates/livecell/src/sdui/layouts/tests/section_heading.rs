@@ -4,7 +4,7 @@ use super::render_ctx;
 use crate::sdui::layouts::Section;
 use crate::sdui::schema::{Dehydrator, SchemaComponentExt, Validator};
 use crate::sdui::{Condition, Schema, TextInput, Toggle, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn enabled() -> Condition {
@@ -60,7 +60,9 @@ fn the_heading_suffix_follows_the_heading_and_help_mark_inside_the_title_row() {
         &json!({}),
     );
     assert!(
-        bare.contains("<div class=\"kxed-section-title\"><h2>SMS code</h2><div class=\"kxed-section-suffix\">"),
+        bare.contains(
+            "<div class=\"kxed-section-title\"><h2>SMS code</h2><div class=\"kxed-section-suffix\">"
+        ),
         "{bare}"
     );
 }

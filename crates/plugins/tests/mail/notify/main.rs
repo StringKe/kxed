@@ -2,17 +2,17 @@
 
 mod support;
 
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::mail::{MailError, MailFake, MailPlugin};
 use kxed_plugins::notify::{
     AppCtxNotify, Channels, Notification, NotifyPlugin, NotifyRelay, NotifyStore, Recipient,
     SmtpChannel, SmtpChannelMessage,
 };
-use kxed_plugins::seaorm::sea_orm::TransactionTrait;
 use kxed_plugins::seaorm::AppCtxDatabase;
-use serde_json::{json, Value};
-use support::{manual_with, seaorm, sqlite, until_async, user, FakePush};
+use kxed_plugins::seaorm::sea_orm::TransactionTrait;
+use serde_json::{Value, json};
+use support::{FakePush, manual_with, seaorm, sqlite, until_async, user};
 
 struct OrderNotice {
     email: String,
@@ -176,11 +176,13 @@ async fn transient_smtp_errors_retry_with_stable_message_id_until_delivered() {
     assert_eq!(attempts.len(), 3);
     assert_eq!(attempts[0].message_id(), attempts[1].message_id());
     assert_eq!(attempts[1].message_id(), attempts[2].message_id());
-    assert!(store
-        .dead_letters(Some("email"), None, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .dead_letters(Some("email"), None, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     running.shutdown().await.unwrap();
 }
 

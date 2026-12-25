@@ -1,7 +1,7 @@
 //! 在首屏、WebSocket 复验与跨节点转发入口为 `Viewer` 注入请求来源与统一 `core::auth` 句柄。
 
-use axum::http::header::HOST;
 use axum::http::HeaderMap;
+use axum::http::header::HOST;
 use kxed_core::auth::{AuthContext, Authorizer, PrincipalUid};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, Identity};

@@ -1,11 +1,11 @@
 //! 地址 entry：取值本身就是外发地址，渲染成链接。地址过 `is_safe_href` 白名单，被拒时退回纯文本，记录里的 `javascript:` 因此不会变成一次点击即执行。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
+use crate::sdui::RenderSink;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::value::truncate;
-use crate::sdui::RenderSink;
 
 /// 地址条目。链接文字默认就是地址本身，`link_text` 覆盖这条规则；是否新开标签页复用 chrome 的 `open_in_new_tab`。
 pub struct UrlEntry {

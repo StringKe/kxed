@@ -1,13 +1,13 @@
 //! 下拉列，支持静态与按行动态选项，以及按当前选中值附带语义色。
 
+use super::super::TableColumn;
 use super::super::builders::{column_builders, column_edit_builders};
 use super::super::chrome::Column;
 use super::super::prepared::PreparedColumn;
-use super::super::TableColumn;
 use super::ColumnEdit;
+use crate::sdui::RenderSink;
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
-use crate::sdui::RenderSink;
 use serde_json::Value;
 use std::time::Duration;
 

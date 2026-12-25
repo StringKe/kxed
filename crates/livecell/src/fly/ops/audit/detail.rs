@@ -1,6 +1,6 @@
 use super::labels::{
-    action_colors, action_display, actor_display, entity_display, kind_display, subject_display,
-    tenant_display, KIND_COLORS,
+    KIND_COLORS, action_colors, action_display, actor_display, entity_display, kind_display,
+    subject_display, tenant_display,
 };
 use crate::fly::i18n::msg;
 use crate::sdui::{CodeEntry, DateEntry, Infolist, TextEntry};

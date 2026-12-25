@@ -4,8 +4,8 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, MemoryRecords, PageLanguage, RecordSource, Schema,
-    SharedRecordSource, Table, TableQuery, TableState, TextColumn, Viewer,
+    MemoryRecords, PageLanguage, RecordSource, Schema, SharedRecordSource, Table, TableQuery,
+    TableState, TextColumn, Viewer, cell_text, record_loader,
 };
 use kxed::serde_json::Value;
 use std::sync::Arc;

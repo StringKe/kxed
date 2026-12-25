@@ -2,7 +2,7 @@ use crate::cron_catalog_scenario::{self as scenario, Second};
 use crate::service_support::Probe;
 use crate::support::Fixture;
 use kxed_runtime::task::storage::TaskStore;
-use kxed_runtime::task::{TaskSpec, MAX_CRON_SCHEDULE_PAGE};
+use kxed_runtime::task::{MAX_CRON_SCHEDULE_PAGE, TaskSpec};
 use std::sync::Arc;
 
 #[tokio::test]
@@ -52,9 +52,11 @@ async fn a_name_filter_reads_past_one_script_batch() {
         scenario::catalog_ids(&store, only(Second::NAME)).await,
         seconds
     );
-    assert!(scenario::catalog_ids(&store, only("nobody"))
-        .await
-        .is_empty());
+    assert!(
+        scenario::catalog_ids(&store, only("nobody"))
+            .await
+            .is_empty()
+    );
     let first = scenario::catalog_ids(&store, only(Probe::NAME)).await;
     assert_eq!(first, probes[..MAX_CRON_SCHEDULE_PAGE]);
     host.service.shutdown().await.unwrap();

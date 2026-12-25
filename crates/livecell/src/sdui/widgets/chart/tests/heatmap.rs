@@ -1,7 +1,7 @@
 use super::{attribute, has_asset, island_payload};
+use crate::RenderSsrExt;
 use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget};
 use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponentExt};
-use crate::RenderSsrExt;
 use serde_json::json;
 
 fn render(chart: ChartWidget) -> String {

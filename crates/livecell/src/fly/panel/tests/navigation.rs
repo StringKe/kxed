@@ -3,12 +3,12 @@ use crate::fly::panel::Panel;
 use crate::fly::resource::tests::support::Notes;
 use crate::fly::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
 use crate::sdui::table::{
-    record_loader, MemoryRecords, RecordSource, SharedRecordSource, TableQuery,
+    MemoryRecords, RecordSource, SharedRecordSource, TableQuery, record_loader,
 };
 use crate::sdui::{LiveErrorKind, LivecellRuntime, MountError, PreEscaped, Schema, Viewer};
 use serde_json::Value;
-use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 
 fn workbench_with_notes(notes: &Notes) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();

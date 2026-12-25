@@ -1,13 +1,13 @@
 use super::client;
 use super::owner::{self, Owner};
-use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate_then};
 use futures_util::{SinkExt, StreamExt};
+use kxed::App;
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::LivecellPlugin;
-use kxed::serde_json::{json, Value};
-use kxed::App;
-use kxed_runtime::fabric::{Dest, FabricHandle, NodeId, Reject, KIND_PLUGIN_SESSION};
+use kxed::serde_json::{Value, json};
+use kxed_runtime::fabric::{Dest, FabricHandle, KIND_PLUGIN_SESSION, NodeId, Reject};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

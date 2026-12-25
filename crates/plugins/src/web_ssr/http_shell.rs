@@ -10,8 +10,8 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, RequestOrigin};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use url::Url;
 
 /// 优先从请求提取权威 `RequestOrigin`（复用 `SecurityPlugin` 注入的 `RequestScheme` 与 `TrustedForwardedHost`），

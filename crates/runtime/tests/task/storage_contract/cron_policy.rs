@@ -1,4 +1,4 @@
-use super::{advance, occurrences, schedule, Store};
+use super::{Store, advance, occurrences, schedule};
 
 /// 跳过积压只移动游标：不接纳任务、不写 occurrence，持先前游标的推进随后按条件比较落空；无后续触发点时计划耗尽而非取消。
 pub async fn a_skipping_advance_moves_only_the_cursor(store: Store, other: Store) {
@@ -8,11 +8,13 @@ pub async fn a_skipping_advance_moves_only_the_cursor(store: Store, other: Store
     skip.admit = false;
     assert!(other.advance_cron(skip.clone()).await.unwrap());
     assert!(store.get(skip.task.id).await.unwrap().is_none());
-    assert!(other
-        .cron_occurrences(occurrences(&record))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        other
+            .cron_occurrences(occurrences(&record))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         store
             .latest_cron_occurrence(id, record.incarnation)

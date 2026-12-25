@@ -1,4 +1,4 @@
-use super::support::{users, Render};
+use super::support::{Render, users};
 use crate::sdui::table::{Table, TextColumn, TextInputColumn};
 use crate::sdui::{RouteSkeleton, SchemaComponentExt};
 

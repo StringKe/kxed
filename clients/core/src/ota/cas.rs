@@ -1,6 +1,6 @@
 //! 内容寻址共享资产池（`assets-cas/<sha256>`）：增量差量计算、SHA-256 原子落盘与孤儿 GC。
 
-use crate::ota::crypto::{sha256_hex, validate_segment, OtaError};
+use crate::ota::crypto::{OtaError, sha256_hex, validate_segment};
 use crate::ota::manifest::AssetEntry;
 use std::collections::BTreeSet;
 use std::fs;

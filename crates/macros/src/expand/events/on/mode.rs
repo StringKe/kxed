@@ -20,8 +20,7 @@ pub(super) struct OnArgs {
 }
 
 const ON_EVENT_TYPE: &str = "#[on] takes the event type, for example #[on(Notice)]";
-const ON_ARGUMENTS: &str =
-    "unsupported #[on] argument; expected `every_process`, `durable`, `name = \"..\"` or `aliases = [\"..\"]`";
+const ON_ARGUMENTS: &str = "unsupported #[on] argument; expected `every_process`, `durable`, `name = \"..\"` or `aliases = [\"..\"]`";
 
 /// `#[on(E)]`、`#[on(E, every_process)]` 或 `#[on(E, durable, name = "..", aliases = [".."])]`；
 /// 字符串字面量或缺参数时给出写法，而不是 syn 的 `expected identifier`。
@@ -82,13 +81,13 @@ pub(super) fn parse_on_args(attr: TokenStream) -> syn::Result<OnArgs> {
                     return Err(syn::Error::new(
                         argument.span(),
                         "#[on] runs once in the emitting process by default; remove `once`",
-                    ))
+                    ));
                 }
                 "identity" => {
                     return Err(syn::Error::new(
                         argument.span(),
                         "#[on] no longer accepts identity; `identity` is renamed to `name`, write name = \"..\"",
-                    ))
+                    ));
                 }
                 _ => return Err(syn::Error::new(argument.span(), ON_ARGUMENTS)),
             }

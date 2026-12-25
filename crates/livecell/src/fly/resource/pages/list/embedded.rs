@@ -1,8 +1,8 @@
 use super::ListPage;
 use crate::fly::resource::actions::ActionState;
 use crate::fly::resource::{
-    with_relation_query, with_view_tab_query, ResourceContract, ACTION_DELETE,
-    ACTION_DISMISS_FEEDBACK,
+    ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ResourceContract, with_relation_query,
+    with_view_tab_query,
 };
 use crate::sdui::EventCtx;
 
@@ -131,7 +131,7 @@ pub(super) fn back_link(
     top_level: bool,
 ) -> Option<crate::sdui::actions::Link> {
     use crate::fly::i18n::msg;
-    use crate::sdui::{actions::Link, RouteSkeleton};
+    use crate::sdui::{RouteSkeleton, actions::Link};
     match (parent, account_url) {
         (Some(parent), _) => {
             let url = match embedded {

@@ -1,4 +1,4 @@
-use super::worker::{append, HostState, Worker};
+use super::worker::{HostState, Worker, append};
 use crate::service_support::{settings, settled};
 use crate::support::DatabaseFixture;
 use kxed_core::AppCtxAccess as _;

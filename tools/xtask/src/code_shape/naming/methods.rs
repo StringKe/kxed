@@ -84,7 +84,9 @@ fn error_mapping_failure(name: &str, lines: &[&str], index: usize, line: &str) -
         let free = !parameters(header, function)
             .is_some_and(|mut all| all.any(|parameter| RECEIVERS.contains(&parameter)));
         if free && (!inputs.contains("AppErr") || output.contains("AppErr")) {
-            return Some(format!("{name}:{line_number}: `{function}` reads as mapping out of `AppErr`, so it takes an `AppErr` side and returns the target error; {DIRECTIONS}"));
+            return Some(format!(
+                "{name}:{line_number}: `{function}` reads as mapping out of `AppErr`, so it takes an `AppErr` side and returns the target error; {DIRECTIONS}"
+            ));
         }
         return None;
     }
@@ -95,7 +97,9 @@ fn error_mapping_failure(name: &str, lines: &[&str], index: usize, line: &str) -
         .trim_end_matches("_error")
         .trim_end_matches("_err");
     if matches!(side, "app" | "app_err") || !output.contains("AppErr") {
-        return Some(format!("{name}:{line_number}: `{function}` reads as mapping the `{side}` error into `AppErr`, so it returns `AppErr`; {DIRECTIONS}"));
+        return Some(format!(
+            "{name}:{line_number}: `{function}` reads as mapping the `{side}` error into `AppErr`, so it returns `AppErr`; {DIRECTIONS}"
+        ));
     }
     None
 }

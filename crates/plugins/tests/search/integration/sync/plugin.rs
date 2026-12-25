@@ -1,14 +1,14 @@
 //! `search.sync` 配置 fail-closed，以及 plugin 托管 relay 的启动、送达与关闭。
 
-use crate::sync::support::{item, Item, TABLE};
+use crate::sync::support::{Item, TABLE, item};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigError, ConfigLoader};
+use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, TransactionTrait,
 };
-use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::search::sync::{SyncRegistry, SyncRelay};
 use kxed_plugins::search::{Scope, Search, SearchConfig, SearchPlugin, SearchRequest, Searchable};
 use std::sync::Arc;

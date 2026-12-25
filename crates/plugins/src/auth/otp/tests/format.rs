@@ -1,9 +1,9 @@
 use crate::auth::otp::format::{hash_code, storage_key, verify_code_hash};
 use crate::auth::otp::{
-    OtpError, OtpFormat, ALPHANUMERIC_UPPER_ALPHABET, MAX_CODE_LEN, MAX_TOKEN_BYTES, MIN_CODE_LEN,
-    MIN_TOKEN_BYTES,
+    ALPHANUMERIC_UPPER_ALPHABET, MAX_CODE_LEN, MAX_TOKEN_BYTES, MIN_CODE_LEN, MIN_TOKEN_BYTES,
+    OtpError, OtpFormat,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 
 #[test]
 fn numeric_format_generates_digits_with_requested_length() {
@@ -24,9 +24,10 @@ fn alphanumeric_upper_excludes_ambiguous_characters() {
     for _ in 0..64 {
         let code = OtpFormat::alphanumeric_upper(24).generate().unwrap();
         assert_eq!(code.len(), 24);
-        assert!(code
-            .chars()
-            .all(|ch| ALPHANUMERIC_UPPER_ALPHABET.contains(ch)));
+        assert!(
+            code.chars()
+                .all(|ch| ALPHANUMERIC_UPPER_ALPHABET.contains(ch))
+        );
         for bad in forbidden {
             assert!(!code.contains(bad), "ambiguous char {bad} appeared");
         }

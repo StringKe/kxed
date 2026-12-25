@@ -1,12 +1,12 @@
+use crate::mail::MailError;
 use crate::mail::imap::client::{ImapBackend, ImapClient};
 use crate::mail::imap::error::map_imap_error;
-use crate::mail::imap::metrics::{record_fetched_messages, ImapOpMetricGuard};
+use crate::mail::imap::metrics::{ImapOpMetricGuard, record_fetched_messages};
 use crate::mail::imap::transport::{self, idle, ops};
 use crate::mail::imap::types::{
     ImapFetchBatch, ImapFetchedMessage, ImapIdleCancel, ImapIdleEvent, ImapUidCursor, MailboxInfo,
     MailboxStatus,
 };
-use crate::mail::MailError;
 use std::time::Duration;
 
 impl ImapClient {

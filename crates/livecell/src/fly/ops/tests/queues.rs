@@ -1,7 +1,7 @@
-use super::{operator, viewer, FakeAdmin, Store};
+use super::{FakeAdmin, Store, operator, viewer};
 use crate::fly::ops::{QueueStatus, QueuesResource};
 use crate::fly::{ResourceContract, ResourceErrorKind};
-use crate::sdui::{cell_text, Language};
+use crate::sdui::{Language, cell_text};
 
 fn queue(name: &str, paused: bool) -> QueueStatus {
     QueueStatus {
@@ -58,27 +58,35 @@ async fn only_operators_see_the_action_a_queue_allows() {
     let operator = operator();
     let default = "default".to_owned();
     let mail = "mail".to_owned();
-    assert!(page
-        .authorize_action(&operator, "pause", Some(&default))
-        .await
-        .unwrap());
-    assert!(!page
-        .authorize_action(&operator, "resume", Some(&default))
-        .await
-        .unwrap());
-    assert!(page
-        .authorize_action(&operator, "resume", Some(&mail))
-        .await
-        .unwrap());
-    assert!(!page
-        .authorize_action(&operator, "pause", Some(&mail))
-        .await
-        .unwrap());
-    for outsider in [viewer("2", "ops"), viewer("1", "acme")] {
-        assert!(!page
-            .authorize_action(&outsider, "pause", Some(&default))
+    assert!(
+        page.authorize_action(&operator, "pause", Some(&default))
             .await
-            .unwrap());
+            .unwrap()
+    );
+    assert!(
+        !page
+            .authorize_action(&operator, "resume", Some(&default))
+            .await
+            .unwrap()
+    );
+    assert!(
+        page.authorize_action(&operator, "resume", Some(&mail))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !page
+            .authorize_action(&operator, "pause", Some(&mail))
+            .await
+            .unwrap()
+    );
+    for outsider in [viewer("2", "ops"), viewer("1", "acme")] {
+        assert!(
+            !page
+                .authorize_action(&outsider, "pause", Some(&default))
+                .await
+                .unwrap()
+        );
     }
     let unknown = viewer("3", "ops");
     let unknown = page.authorize_action(&unknown, "pause", Some(&default));
@@ -100,10 +108,11 @@ async fn a_storage_failure_reaches_the_action_check() {
 async fn a_write_drops_the_displayed_queue_state() {
     let (admin, page) = seeded();
     let default = "default".to_owned();
-    assert!(page
-        .authorize_action(&operator(), "pause", Some(&default))
-        .await
-        .unwrap());
+    assert!(
+        page.authorize_action(&operator(), "pause", Some(&default))
+            .await
+            .unwrap()
+    );
     admin
         .0
         .lock()
@@ -113,15 +122,18 @@ async fn a_write_drops_the_displayed_queue_state() {
         .find(|queue| queue.name == default)
         .expect("the seeded queue")
         .paused = true;
-    assert!(page
-        .authorize_action(&operator(), "pause", Some(&default))
-        .await
-        .unwrap());
+    assert!(
+        page.authorize_action(&operator(), "pause", Some(&default))
+            .await
+            .unwrap()
+    );
     page.invalidate();
-    assert!(!page
-        .authorize_action(&operator(), "pause", Some(&default))
-        .await
-        .unwrap());
+    assert!(
+        !page
+            .authorize_action(&operator(), "pause", Some(&default))
+            .await
+            .unwrap()
+    );
 }
 
 /// 每个动作的成功通知写出对象与结果，三种内置语言都有文案。
@@ -176,7 +188,7 @@ async fn queues_table_renders_action_toggle_refresh_and_popconfirm_header() {
         ComponentFuture, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind,
         ProcedureRunner, Viewer,
     };
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use std::any::Any;
     use std::sync::Arc;
 

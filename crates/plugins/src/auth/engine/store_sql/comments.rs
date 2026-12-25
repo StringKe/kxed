@@ -112,7 +112,12 @@ pub(super) fn all_indexes(
 }
 
 fn specs<'a>(tables: &'a super::AuthzTables, derived: &'a [String; 4]) -> Vec<TableComments<'a>> {
-    let [sync_state_table, manifests_table, policy_templates_table, template_links_table] = derived;
+    let [
+        sync_state_table,
+        manifests_table,
+        policy_templates_table,
+        template_links_table,
+    ] = derived;
     let mut entities = vec![
         col("entity_type", "VARCHAR(128) NOT NULL", "实体类型"),
         col("entity_id", "VARCHAR(256) NOT NULL", "实体标识"),

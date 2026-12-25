@@ -4,7 +4,7 @@ use crate::task::{CancellationToken, IdempotencyKey, TaskSubmitError};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
-use tokio::sync::{watch, Notify};
+use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 mod fingerprint;

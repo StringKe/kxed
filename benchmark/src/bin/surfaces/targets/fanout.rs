@@ -1,9 +1,9 @@
-use super::support::{config, text, WsMessage, WsSocket, IO_LIMIT};
+use super::support::{IO_LIMIT, WsMessage, WsSocket, config, text};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, StopFuture, Target};
 use bytes::Bytes;
 use kxed::axum;
-use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::extract::State;
+use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
 use kxed::error::Reject;

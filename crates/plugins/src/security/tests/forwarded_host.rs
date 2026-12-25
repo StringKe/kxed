@@ -1,10 +1,10 @@
 use super::support::{body_text, from_peer, repository, secured};
 use crate::security::SecurityMetrics;
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{CONNECTION, COOKIE, HOST, LOCATION, ORIGIN, UPGRADE};
 use axum::http::{Request, StatusCode};
 use axum::routing::{get, post};
-use axum::Router;
 use kxed_core::RequestOrigin;
 use serde_json::json;
 use std::net::IpAddr;
@@ -325,9 +325,11 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
     );
     let resp = app.http.clone().oneshot(dup_req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
-    assert!(body_text(resp.into_body())
-        .await
-        .contains("http_invalid_host"));
+    assert!(
+        body_text(resp.into_body())
+            .await
+            .contains("http_invalid_host")
+    );
 
     for bad_host in [
         "app.example.com, other.example.com",

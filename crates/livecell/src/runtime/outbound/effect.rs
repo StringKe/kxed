@@ -1,5 +1,5 @@
-use super::json::{check_len, check_text, invalid, JsonBudget};
-use super::{navigation_target, validate_http_url, LivecellLimits, RuntimeError};
+use super::json::{JsonBudget, check_len, check_text, invalid};
+use super::{LivecellLimits, RuntimeError, navigation_target, validate_http_url};
 use crate::{
     Effect, MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS,
     MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES,

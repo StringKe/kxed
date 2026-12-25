@@ -4,11 +4,11 @@ mod payload;
 #[cfg(test)]
 mod tests;
 
+use super::Widget;
 use super::chrome::WidgetChrome;
 use super::length::css_length;
-use super::Widget;
-use crate::sdui::schema::{field_api::component_asset_builders, ClosureCtx, ElementKind};
-use crate::sdui::{push_assets, push_style, Assets, RenderSink};
+use crate::sdui::schema::{ClosureCtx, ElementKind, field_api::component_asset_builders};
+use crate::sdui::{Assets, RenderSink, push_assets, push_style};
 use serde::Serialize;
 
 const ISLAND: ElementKind = ElementKind::new("kxed-island");

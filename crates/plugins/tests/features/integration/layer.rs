@@ -1,13 +1,13 @@
 //! `require_feature`：登录请求按 `<guard>:<subject>` 判定，匿名请求只看全局覆盖与 `all`、`none`，关闭时 404 `feature_denied`，认证存储不可用时 503，没有注册 plugin 时 500。
 
 use crate::support::{serving, sqlite};
+use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, GuardName, Identity, IdentitySet, RequestContext, StatusCode};
-use kxed_plugins::settings::{require_feature, Features};
+use kxed_plugins::settings::{Features, require_feature};
 use std::sync::Arc;
 use tower::ServiceExt;
 

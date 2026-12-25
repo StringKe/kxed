@@ -1,7 +1,7 @@
 use super::support::Fixture;
 use axum::http::StatusCode;
-use kxed_livecell::fly::{PanelAccess, AUTHORIZE_CONCURRENCY};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::{AUTHORIZE_CONCURRENCY, PanelAccess};
 
 #[tokio::test]
 async fn batched_panel_decisions_validate_the_session_once_with_bounded_concurrency() {

@@ -1,8 +1,8 @@
 //! 未在当前 relay 实例登记的索引：领取到的变更按不可达退避、不递增 attempts、不进 dead letter，由已登记该索引的 relay 实例完成写入。
 
-use crate::sync::support::{settings, Fixture, Item};
-use kxed_plugins::search::sync::{SyncRegistry, SyncRelay};
+use crate::sync::support::{Fixture, Item, settings};
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync::{SyncRegistry, SyncRelay};
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -1,7 +1,7 @@
 //! 重建期间对进行中的重建目标双写。目标的错误只影响重建本身，不决定主索引的结算。
 
-use super::apply::Round;
 use super::SyncRelay;
+use super::apply::Round;
 use crate::search::sync::progress::{self, ImportState};
 use crate::search::{IndexOperation, IndexWriter, OperationOutcome, SearchError};
 

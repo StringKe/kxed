@@ -1,6 +1,6 @@
 use super::driver::{Driver, Index};
 use super::{TaskStoreError, TaskTables};
-use kxed_core::audit::{audit_column_definitions, ActorIdKind};
+use kxed_core::audit::{ActorIdKind, audit_column_definitions};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
 
 pub(super) mod catalog;

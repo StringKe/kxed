@@ -1,8 +1,8 @@
 use crate::object_store::{ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
+use object_store::PutMultipartOptions;
 use object_store::multipart::PartId;
 use object_store::path::Path;
-use object_store::PutMultipartOptions;
 use std::sync::Arc;
 
 #[tokio::test]
@@ -102,7 +102,7 @@ async fn a_read_only_disk_refuses_all_multipart_operations() {
 #[tokio::test]
 async fn a_read_only_s3_disk_signs_reads_and_opts_but_refuses_writes() {
     use crate::object_store::{S3Config, SignedUrlOptions};
-    use axum::http::header::{HeaderValue, CONTENT_TYPE};
+    use axum::http::header::{CONTENT_TYPE, HeaderValue};
     use kxed_core::ConfigSection;
     use object_store::signer::Method;
     use std::time::Duration;

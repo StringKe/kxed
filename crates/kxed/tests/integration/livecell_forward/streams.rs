@@ -4,8 +4,8 @@
 
 use super::plugin;
 use super::support::{
-    ask_until_ready, attribute, config_with, event_body, get_metrics, metric_value, peer_fabric,
-    peer_fabric_with, peer_tag, post_message, request, start_app, wait_convergence, ScriptedOwner,
+    ScriptedOwner, ask_until_ready, attribute, config_with, event_body, get_metrics, metric_value,
+    peer_fabric, peer_fabric_with, peer_tag, post_message, request, start_app, wait_convergence,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSsr,

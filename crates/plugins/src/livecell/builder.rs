@@ -210,7 +210,9 @@ pub(crate) fn default_catalog() -> Result<Catalog, I18nError> {
 /// 预检与 build 共用同一份报错，缺目录时写出补齐的接线。
 pub(crate) fn i18n_setup_error(error: I18nError) -> String {
     if matches!(error, I18nError::MissingCatalog(_)) {
-        return format!("livecell: i18n.supported: {error}; add its FTL with LivecellPlugin::with_messages, or put it in the catalog given to with_catalog");
+        return format!(
+            "livecell: i18n.supported: {error}; add its FTL with LivecellPlugin::with_messages, or put it in the catalog given to with_catalog"
+        );
     }
     format!("livecell: i18n: {error}")
 }

@@ -1,6 +1,6 @@
 use super::{CodecError, DEST_NODE, DEST_TOPIC, DEST_USER, FIXED_HEADER_REST, MAX_DEST_LEN};
 use crate::fabric::types::{
-    Dest, Envelope, EnvelopeParts, NodeId, TopicId, Uid, MAX_METADATA, MAX_PAYLOAD, TRACE_LEN,
+    Dest, Envelope, EnvelopeParts, MAX_METADATA, MAX_PAYLOAD, NodeId, TRACE_LEN, TopicId, Uid,
 };
 use bytes::Bytes;
 

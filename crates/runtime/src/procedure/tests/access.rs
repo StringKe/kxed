@@ -1,7 +1,7 @@
 //! 入口属性的组合规则：列表任一满足、同一属性写两次都要满足、Policy 的 `NotFound` 一律 404。
 
-use super::{as_user, state, Found, NoteTable};
-use crate::procedure::{mutation, query, AppCtxProcedures, Id};
+use super::{Found, NoteTable, as_user, state};
+use crate::procedure::{AppCtxProcedures, Id, mutation, query};
 use axum::response::IntoResponse;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 
@@ -161,7 +161,7 @@ async fn a_denied_action_yields_to_an_allowed_one_in_the_same_list() {
 
 #[test]
 fn procedure_auth_registry_strictly_validates_missing_and_conflicting_decls() {
-    use crate::procedure::{find, ProcedureAuthRegistry};
+    use crate::procedure::{ProcedureAuthRegistry, find};
     use kxed_core::auth::RouteAuthDecl;
 
     let desc = find("access_either_permission")

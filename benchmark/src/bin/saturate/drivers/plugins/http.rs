@@ -202,7 +202,7 @@ async fn read_reply(
         None if reply.header("transfer-encoding").is_some() => {
             return Err(Failure::AfterReply(
                 "chunked HTTP responses are not supported".into(),
-            ))
+            ));
         }
         None => 0,
     };

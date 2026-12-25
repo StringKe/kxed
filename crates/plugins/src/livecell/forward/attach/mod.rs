@@ -14,17 +14,17 @@ pub(crate) use page::CurrentPage;
 use self::gate::Gate;
 use super::failure::InboundFailure;
 use super::socket::push_pump;
-use super::stream::stage::{inline_or_stream, StreamStage};
+use super::stream::stage::{StreamStage, inline_or_stream};
 use super::wire::{LcHeader, LcReply};
+use crate::livecell::CommandTasks;
 use crate::livecell::mesh::{LivecellMesh, OwnerId};
 use crate::livecell::metrics::LivecellMetrics;
 use crate::livecell::socket::Echoed;
-use crate::livecell::CommandTasks;
 use bytes::Bytes;
 use kxed_livecell::{ClientMessage, ConnectOutcome, LivecellRuntime, RuntimeError, Viewer};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{broadcast, Semaphore};
+use tokio::sync::{Semaphore, broadcast};
 use tokio::task::AbortHandle;
 
 /// attachment 的身份：接入节点进程 epoch 与它的本地 WS 通道号共同保证接入节点重启后重启前的记录不会被新连接误命中，epoch 不匹配等同查无此连接。

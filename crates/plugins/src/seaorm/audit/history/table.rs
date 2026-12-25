@@ -1,7 +1,7 @@
 //! 审计日志表的建表语句，迁移、测试与授权审计建表共用，支持自定义 [`AuditTables`]。
 
 use super::AuditTables;
-use kxed_core::audit::{timestamp_type, SqlDialect, MAX_ACTOR_TYPE_BYTES};
+use kxed_core::audit::{MAX_ACTOR_TYPE_BYTES, SqlDialect, timestamp_type};
 use sea_orm::sea_query::{ColumnDef, Index, IndexCreateStatement, Table};
 use sea_orm::{ConnectionTrait, DbErr, Statement};
 

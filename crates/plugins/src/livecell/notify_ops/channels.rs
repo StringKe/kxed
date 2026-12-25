@@ -1,17 +1,17 @@
 use super::{
-    msg, text, NotifyAdmin, NotifyChannelView, StoreNotifyAdmin, DEFAULT_NOTIFY_OPS_ACTION,
+    DEFAULT_NOTIFY_OPS_ACTION, NotifyAdmin, NotifyChannelView, StoreNotifyAdmin, msg, text,
 };
-use crate::notify::{NotifyStore, MAX_REPLAY_ROWS};
+use crate::notify::{MAX_REPLAY_ROWS, NotifyStore};
 use kxed_livecell::fly::sdui::{
-    cell_text, Color, Infolist, NumberColumn, NumberEntry, PageLanguage, PreEscaped, Record,
-    RecordPage, Schema, SortDirection, Table, TableQuery, TableSort, TableState, Text, TextColumn,
-    TextEntry, Viewer,
+    Color, Infolist, NumberColumn, NumberEntry, PageLanguage, PreEscaped, Record, RecordPage,
+    Schema, SortDirection, Table, TableQuery, TableSort, TableState, Text, TextColumn, TextEntry,
+    Viewer, cell_text,
 };
 use kxed_livecell::fly::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceOperation, ResourceRoutes,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cmp::Ordering;
 use std::sync::Arc;
 

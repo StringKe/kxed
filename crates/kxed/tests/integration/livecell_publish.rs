@@ -3,14 +3,14 @@
 
 use crate::support::{http, ws_send};
 use futures_util::StreamExt;
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
     EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSsr,
     TopicMessage,
 };
-use kxed::App;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;

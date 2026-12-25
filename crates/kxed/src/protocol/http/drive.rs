@@ -3,8 +3,8 @@ use super::signals::{Signal, Signals};
 use super::trailing_slash::TrailingSlashService;
 use super::write_deadline::WriteDeadline;
 use crate::server::{H2Settings, HTTP_CONNECTION_BUFFER_BYTES};
-use axum::extract::ConnectInfo;
 use axum::Router as AxumRouter;
+use axum::extract::ConnectInfo;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use std::future::Future;
@@ -80,7 +80,7 @@ async fn drive_h2<IO>(
 ) where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    use super::executor::{idle_expired, TrackedExecutor};
+    use super::executor::{TrackedExecutor, idle_expired};
     let (executor, active) = TrackedExecutor::new(scope.connections.clone(), scope.cancel.clone());
     let connection =
         super::negotiate::http2_builder(executor, settings).serve_connection(io, service);

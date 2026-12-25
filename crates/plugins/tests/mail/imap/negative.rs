@@ -2,7 +2,7 @@ use crate::mock_server::{MockImapServer, MockTlsMode};
 use crate::tls_fixture::client_tls_config;
 use kxed_core::{CallFailure, FailureClass, SecretString};
 use kxed_plugins::mail::imap::{
-    is_uid_validity_changed, ImapAccountConfig, ImapClient, ImapUidCursor,
+    ImapAccountConfig, ImapClient, ImapUidCursor, is_uid_validity_changed,
 };
 use kxed_plugins::mail::{MailAuth, MailError, MailTlsMode};
 

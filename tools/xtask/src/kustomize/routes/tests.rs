@@ -2,7 +2,7 @@ use super::{
     validate, validate_backend_idle, validate_client_keepalive, validate_http_route,
     validate_ingress,
 };
-use serde_json::{json, Value as JsonValue};
+use serde_json::{Value as JsonValue, json};
 use serde_norway::Value;
 
 fn document(value: JsonValue) -> Value {

@@ -1,7 +1,7 @@
-use super::support::{admission, claim, Fixture};
+use super::support::{Fixture, admission, claim};
 use fred::interfaces::LuaInterface;
-use kxed_runtime::task::storage::{Inspection, TaskStore};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{Inspection, TaskStore};
 use std::time::Duration;
 
 /// 将记录的 `expires` 设到服务器时钟之前，等价于服务器墙钟前跳越过保留期：读取返回 `Expired` 与到期时刻，宽限期内的回收不删除记录。

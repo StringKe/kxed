@@ -1,5 +1,5 @@
-use super::{until, DatabaseFixture, FaultStore, Host, Probe};
-use crate::service_support::{settings, settled, EVENT_LIMIT};
+use super::{DatabaseFixture, FaultStore, Host, Probe, until};
+use crate::service_support::{EVENT_LIMIT, settings, settled};
 use kxed_runtime::task::storage::TaskStoreError;
 use kxed_runtime::task::{CancellationToken, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
@@ -77,7 +77,7 @@ async fn an_unknown_admission_that_never_committed_releases_its_watch_after_a_le
         loop {
             match submit(CancellationToken::new()).await {
                 Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(witness))) => {
-                    return witness
+                    return witness;
                 }
                 Err(TaskSubmitError::AdmissionTimeout) => {}
                 Err(error) => panic!("{error}"),

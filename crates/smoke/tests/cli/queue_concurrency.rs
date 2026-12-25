@@ -1,7 +1,7 @@
 //! `task queue update --concurrency` 由命令进程写下，运行中的服务进程跟上：同队列同时执行数收紧到覆盖值，撤销覆盖后放开。
 
 use crate::service::Service;
-use crate::support::{cli, until, Workdir};
+use crate::support::{Workdir, cli, until};
 use kxed::serde_json::Value;
 
 const QUEUE: &str = "narrow";

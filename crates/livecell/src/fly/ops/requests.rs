@@ -3,9 +3,9 @@
 use crate::fly::i18n::{msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, Infolist, NumberColumn,
-    NumberEntry, PageLanguage, PreEscaped, RepeatableEntry, Schema, Section, Surface, Table,
-    TableQuery, TableSort, TableState, TextColumn, TextEntry,
+    BadgeColumn, ClosureCtx, CodeEntry, Color, DateColumn, Infolist, NumberColumn, NumberEntry,
+    PageLanguage, PreEscaped, RepeatableEntry, Schema, Section, Surface, Table, TableQuery,
+    TableSort, TableState, TextColumn, TextEntry, cell_text,
 };
 use serde_json::Value;
 

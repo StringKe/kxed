@@ -1,4 +1,4 @@
-use crate::clickhouse::{document, isolated, prepared, schema, write, DOCS};
+use crate::clickhouse::{DOCS, document, isolated, prepared, schema, write};
 use kxed_plugins::analytics::{AnalyticsEngine, AnalyticsQuery, Metric};
 use kxed_plugins::search::{
     Filter, IndexOperation, OperationOutcome, Scope, SearchEngine, SearchRequest, Total,
@@ -23,14 +23,18 @@ async fn large_batches_look_up_every_stored_version() {
     isolated(|prefix| async move {
         let engine = prepared(&prefix, &[DOCS]).await;
         let applied = write(&engine, DOCS, ops(2)).await;
-        assert!(applied
-            .iter()
-            .all(|outcome| *outcome == OperationOutcome::Applied));
+        assert!(
+            applied
+                .iter()
+                .all(|outcome| *outcome == OperationOutcome::Applied)
+        );
         let stale = write(&engine, DOCS, ops(1)).await;
         assert_eq!(stale.len(), 2_501);
-        assert!(stale
-            .iter()
-            .all(|outcome| *outcome == OperationOutcome::Ignored));
+        assert!(
+            stale
+                .iter()
+                .all(|outcome| *outcome == OperationOutcome::Ignored)
+        );
 
         let count = AnalyticsQuery::new(schema(DOCS), Scope::global()).metric(Metric::Count);
         assert_eq!(engine.analyze(&count).await.unwrap().rows, [[json!(2_501)]]);

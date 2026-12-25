@@ -1,5 +1,5 @@
 use super::{
-    credential_id_hash, validate_credential, PasskeyCredential, PasskeyStore, PasskeyStoreError,
+    PasskeyCredential, PasskeyStore, PasskeyStoreError, credential_id_hash, validate_credential,
 };
 use kxed_core::auth::BoxFuture;
 use parking_lot::RwLock;

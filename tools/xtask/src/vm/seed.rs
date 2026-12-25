@@ -1,4 +1,4 @@
-use super::layout::{self, Guest, CONTROLLER_BINARY_DIR, NODE_BINARY_DIR, SHARED_DIR, SSH_USER};
+use super::layout::{self, CONTROLLER_BINARY_DIR, Guest, NODE_BINARY_DIR, SHARED_DIR, SSH_USER};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::process::Command;

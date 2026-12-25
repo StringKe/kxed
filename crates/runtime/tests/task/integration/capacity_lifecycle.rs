@@ -5,7 +5,7 @@ use kxed_runtime::task::{
     TaskStatus, TaskSubmitError,
 };
 use std::time::Duration;
-use support::{gate, payload, settle, wait_for, EchoTask, GateTask};
+use support::{EchoTask, GateTask, gate, payload, settle, wait_for};
 
 const LATER: Duration = Duration::from_secs(100);
 

@@ -1,7 +1,7 @@
 //! 三个 relay 子进程，父进程持续提交变更期间 SIGKILL 一个、SIGSTOP 另一个超过三倍租约再恢复。
 
 use super::{
-    assert_index_matches, drained, setup, teardown, write, Churn, Endpoints, Relays, LEASE,
+    Churn, Endpoints, LEASE, Relays, assert_index_matches, drained, setup, teardown, write,
 };
 use std::time::{Duration, Instant};
 

@@ -1,11 +1,11 @@
 use crate::mesh::client::MeshRuntime;
 use crate::mesh::config::MeshConfig;
+pub(crate) use crate::mesh::handlers::MeshHandlerRegistrar;
+use crate::mesh::handlers::MeshHandlers;
 #[cfg(test)]
 #[allow(unused_imports)]
 pub(crate) use crate::mesh::handlers::test_mesh_loopback_pair;
-pub(crate) use crate::mesh::handlers::MeshHandlerRegistrar;
-use crate::mesh::handlers::MeshHandlers;
-use crate::mesh::listener::{bind_and_spawn_listener, MeshListenerHandle};
+use crate::mesh::listener::{MeshListenerHandle, bind_and_spawn_listener};
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::session::spawn_peer_dialers;
 use crate::mesh::stream::MeshStream;
@@ -18,8 +18,8 @@ use kxed_core::plugin::{
     PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{AppCtx, AppErr, ConfigRepository, ProcessRole};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::AtomicU32;

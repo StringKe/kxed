@@ -1,14 +1,14 @@
 //! TagsInput 字段：一个文本框加一排标签。store 里是字符串数组，浏览器按 `data-livecell-separator` 切分输入框文本，因此服务端只认数组。
 
+use crate::sdui::CloseVariant;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, Size,
     field::{Field, FieldChrome},
     field_api::field_builders,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure, Size,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::CloseVariant;
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
 use serde_json::Value;
 
 const TAGS_CLEAR: ElementKind = ElementKind::new("kxed-tags-clear");

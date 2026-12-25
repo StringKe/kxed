@@ -2,7 +2,7 @@
 
 use super::list::{letters_table, listed, read_letters};
 use super::purge::{purge_all, purge_outcome};
-use super::retry::{replay_all, retry_outcome, Replayed};
+use super::retry::{Replayed, replay_all, retry_outcome};
 use crate::task::{
     DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
     DeadLetterReplay, TaskControlError, TaskId,

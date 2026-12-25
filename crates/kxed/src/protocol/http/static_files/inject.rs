@@ -1,6 +1,6 @@
 use axum::extract::Request;
 use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
-use kxed_web_site::{escape_json_ld_raw, PageHead};
+use kxed_web_site::{PageHead, escape_json_ld_raw};
 use std::future::Future;
 use std::sync::Arc;
 

@@ -1,4 +1,4 @@
-use super::{specs, OAuthTables};
+use super::{OAuthTables, specs};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr};
 
 #[derive(Clone, Copy, PartialEq)]

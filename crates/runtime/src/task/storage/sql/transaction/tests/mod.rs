@@ -1,6 +1,6 @@
 use super::super::SqlTaskStore;
-use crate::task::storage::{StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};
 use crate::task::TaskId;
+use crate::task::storage::{StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use sea_orm::TransactionTrait;
@@ -111,9 +111,11 @@ async fn an_abandoned_lease_write_keeps_the_writer_until_sqlite_finishes_it() {
         generation: 1,
     };
     let renew = store.renew(lease, Duration::from_secs(1));
-    assert!(tokio::time::timeout(Duration::from_millis(100), renew)
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), renew)
+            .await
+            .is_err()
+    );
     let group = store.driver.group().unwrap();
     assert!(
         tokio::time::timeout(Duration::from_millis(100), group.serial_writer())
@@ -163,9 +165,11 @@ async fn an_abandoned_cron_advance_keeps_the_writer_until_sqlite_rolls_it_back()
         admit: true,
     };
     let advanced = store.advance_cron(advance);
-    assert!(tokio::time::timeout(Duration::from_millis(100), advanced)
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), advanced)
+            .await
+            .is_err()
+    );
     let group = store.driver.group().unwrap();
     assert!(
         tokio::time::timeout(Duration::from_millis(100), group.serial_writer())

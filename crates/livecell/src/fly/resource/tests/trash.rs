@@ -6,7 +6,7 @@ use crate::fly::{ListPage, ResourceAccess, ResourceContract, ResourceError, Reso
 use crate::sdui::schema::Schema;
 use crate::sdui::table::{MemoryRecords, RecordPage, RecordSource, Table, TableQuery, TableState};
 use crate::sdui::{LivecellRuntime, MountedPage, TextColumn, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 

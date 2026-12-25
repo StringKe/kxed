@@ -2,8 +2,8 @@ use super::{
     SmsCapabilities, SmsDeliveryReceipt, SmsDeliveryReport, SmsError, SmsMessage, SmsOutcome,
     SmsProvider, SmsReceiptResolver, SmsSendFuture,
 };
-use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;
+use kxed_core::plugin::PluginDeclaration;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

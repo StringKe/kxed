@@ -3,8 +3,8 @@ use super::super::{
     NavigationItem, PageHeader, PanelLayout, SubNavigation, SubNavigationPosition, TimezoneChoice,
     TimezoneSwitch,
 };
-use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 use crate::sdui::Locale;
+use crate::sdui::schema::{ClosureCtx, SchemaComponentExt};
 
 #[test]
 fn page_header_help_action_renders_callout_and_safe_video_modal() {

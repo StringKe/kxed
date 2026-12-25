@@ -1,10 +1,10 @@
 //! 进程故障下的页面恢复：SIGKILL 之后 session 仍有效、重挂带回表单快照且重放幂等，SIGSTOP 期间在存活节点重提同一订单，恢复后同一 reference 只落一行。
 
 use super::browser::Browser;
-use super::livecell::{self, failed, has_remount, Page, Socket};
+use super::livecell::{self, Page, Socket, failed, has_remount};
 use super::spawn::Cluster;
-use super::tenant::{create, list, occurrences, order_fields, Accounts};
-use anyhow::{bail, ensure, Context, Result};
+use super::tenant::{Accounts, create, list, occurrences, order_fields};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
@@ -138,7 +138,9 @@ pub fn restart_single(cluster: &mut Cluster, accounts: &mut Accounts, label: &st
     );
     save_twice_over_http(&mut accounts.alice, &next, &fields, reference)?;
     accounts.acme.push(reference.to_owned());
-    println!("{label} PASS sigkill restart session=kept signal={signal} remount=restored replay=idempotent");
+    println!(
+        "{label} PASS sigkill restart session=kept signal={signal} remount=restored replay=idempotent"
+    );
     Ok(())
 }
 

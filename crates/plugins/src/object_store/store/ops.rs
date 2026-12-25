@@ -1,5 +1,5 @@
 use super::{
-    ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectWriter, MAX_LIST_PAGE,
+    MAX_LIST_PAGE, ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectWriter,
 };
 use crate::object_store::events::ObjectStoreOperation;
 use futures_util::TryStreamExt;

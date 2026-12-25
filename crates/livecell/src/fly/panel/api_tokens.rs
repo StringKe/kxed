@@ -1,12 +1,12 @@
 //! Panel 可选的个人 API Token（PAT）自助管理页：调用 `Panel::with_api_tokens` 才挂载 `{base}/account/tokens` 路由、侧栏导航与用户菜单入口，默认完全关闭。
 
-use super::{routes, Entry, Label, Panel, Visibility};
-use crate::fly::account::{
-    validate_ability_catalog, validate_issue_request, AbilityOption, ApiTokenError,
-    ApiTokenService, ApiTokenSummary, ApiTokensPage, IssueApiTokenRequest, IssuedApiToken,
-    SharedApiTokenService,
-};
+use super::{Entry, Label, Panel, Visibility, routes};
 use crate::fly::ResourceRoutes;
+use crate::fly::account::{
+    AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, ApiTokensPage,
+    IssueApiTokenRequest, IssuedApiToken, SharedApiTokenService, validate_ability_catalog,
+    validate_issue_request,
+};
 use crate::sdui::{ComponentBox, MountError, RouteSkeleton, Viewer};
 use std::sync::Arc;
 
@@ -159,7 +159,7 @@ fn api_tokens_pattern(base: &str, account_links: Option<&super::AccountLinks>) -
 
 #[cfg(test)]
 mod tests {
-    use super::{api_tokens_pattern, CatalogCheckedService};
+    use super::{CatalogCheckedService, api_tokens_pattern};
     use crate::fly::account::{
         ApiTokenError, ApiTokenService, ApiTokenSummary, IssueApiTokenRequest, IssuedApiToken,
         SharedApiTokenService,

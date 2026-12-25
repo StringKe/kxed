@@ -1,8 +1,8 @@
 use super::RelayReport;
 use crate::notify::channel::Outcome;
+use crate::notify::store::NotifyStoreBackend;
 use crate::notify::store::outbox::Delivery;
 use crate::notify::store::sql::{millis, now_ms};
-use crate::notify::store::NotifyStoreBackend;
 use crate::notify::{NotifyConfig, NotifyError};
 use std::collections::BTreeMap;
 use std::time::Duration;

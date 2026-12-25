@@ -1,11 +1,11 @@
-use super::redis_topology::{docker, env, owner, password, rejoin_cluster, Partition};
+use super::redis_topology::{Partition, docker, env, owner, password, rejoin_cluster};
 use super::{
-    generation_key, prefix, process, rides_out_failover, rides_out_partition,
-    shares_values_and_invalidations, value_key, WINDOW,
+    WINDOW, generation_key, prefix, process, rides_out_failover, rides_out_partition,
+    shares_values_and_invalidations, value_key,
 };
 use kxed_plugins::cache::CacheError;
-use kxed_plugins::redis::fred::prelude::KeysInterface;
 use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::fred::prelude::KeysInterface;
 use std::time::Duration;
 
 const URL: &str = "KXED_TEST_REDIS_CLUSTER_URL";
@@ -141,11 +141,12 @@ async fn cluster_supports_increment_cas_touch_lock_and_sorted_across_primaries()
         .await
         .unwrap()
         .expect("cluster lock acquired");
-    assert!(b
-        .try_lock(lock_name.as_str(), Duration::from_secs(30))
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        b.try_lock(lock_name.as_str(), Duration::from_secs(30))
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(held.renew(Duration::from_secs(60)).await, Ok(true));
     assert_eq!(held.release().await, Ok(true));
     let taken = b

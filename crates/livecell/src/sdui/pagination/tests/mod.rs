@@ -6,7 +6,7 @@ mod render;
 
 use crate::sdui::pagination::PaginationState;
 use crate::sdui::{ComponentEvent, ComponentOperation};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 95 条记录、每页 10 条，可切到 10、20、50。
 fn orders() -> PaginationState {

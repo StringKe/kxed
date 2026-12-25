@@ -3,7 +3,7 @@
 use super::Site;
 use crate::protocol::http;
 use crate::support;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::path::Path;
 use std::process::Command;
 
@@ -47,7 +47,7 @@ fn lint(config: &Path, document: &Path, work: &Path) -> Command {
 
 #[cfg(test)]
 mod tests {
-    use super::{lint, CONFIG, REDOCLY};
+    use super::{CONFIG, REDOCLY, lint};
     use std::ffi::OsStr;
     use std::path::Path;
 

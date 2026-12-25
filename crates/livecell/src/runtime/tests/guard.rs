@@ -116,10 +116,12 @@ async fn only_the_same_guard_and_subject_operate_a_page() {
             Err(RuntimeError::Unauthorized)
         );
     }
-    assert!(runtime
-        .handle(go(&anonymous, 0, ""), &visitor)
-        .await
-        .is_ok());
+    assert!(
+        runtime
+            .handle(go(&anonymous, 0, ""), &visitor)
+            .await
+            .is_ok()
+    );
 }
 
 #[tokio::test]
@@ -163,10 +165,11 @@ async fn navigating_into_another_guard_reloads_and_keeps_the_current_page() {
     same.revision = 1;
     let same = runtime.handle(same, &user).await.unwrap();
     assert_ne!(same.page, mounted.page);
-    assert!(same
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Navigate { url } if url == "/user/other")));
+    assert!(
+        same.effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Navigate { url } if url == "/user/other"))
+    );
     assert_eq!(mounts.load(Ordering::Acquire), 2);
 }
 
@@ -182,14 +185,18 @@ async fn an_event_that_navigates_into_another_guard_returns_a_redirect_effect() 
     assert_eq!(response.page, mounted.page);
     assert_eq!(response.revision, 1);
     assert_eq!(response.error, None);
-    assert!(response
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/admin")));
-    assert!(!response
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Navigate { .. })));
+    assert!(
+        response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/admin"))
+    );
+    assert!(
+        !response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Navigate { .. }))
+    );
     assert_eq!(mounts.load(Ordering::Acquire), 1);
     assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }

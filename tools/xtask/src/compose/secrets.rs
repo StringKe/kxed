@@ -1,7 +1,7 @@
 //! compose 演示拓扑的 secret 由 `deploy/compose/prepare-secrets.sh` 生成，部署机只需 POSIX sh 与 openssl；k8s 运行时夹具在临时目录里调用同一脚本生成相同文件。
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

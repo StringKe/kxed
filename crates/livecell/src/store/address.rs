@@ -2,10 +2,10 @@
 //! 渲染到应用之间条目被删或移位时，按位置的名字会落到另一个条目上；身份找不到或不唯一时整条丢弃。
 //! 渲染侧用 `item_path` 生成这种名字，规则见 plugins/livecell/engine/docs/LIVECELL.md 7.2。
 
-use super::budget::{index, FieldLimit, Meter};
+use super::budget::{FieldLimit, Meter, index};
 use super::collection::pin;
 use super::identity::{self, ITEM_SEGMENT};
-use super::merge::{self, merged_array, CollectionBase};
+use super::merge::{self, CollectionBase, merged_array};
 use super::{field_path, rendered, write_target};
 use crate::{ComponentEvent, ComponentOperation, MAX_FIELD_PATH_SEGMENTS};
 use serde_json::Value;

@@ -1,15 +1,15 @@
 //! Infolist 组件：把一条记录写成 `<dl>` 只读详情。它不取数、不写状态、不发事件，记录由调用方在 mount 或 event 里取回后交进来，render 因此保持同步。
 
-use super::derived::FormFields;
-use super::descriptions::{descriptions_style, Descriptions};
-use super::render::render_entry;
 use super::InfolistEntry;
+use super::derived::FormFields;
+use super::descriptions::{Descriptions, descriptions_style};
+use super::render::render_entry;
 use crate::hooks::{FormHook, HookPayload};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
-    IntoClosure,
+    Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, field_api::component_asset_builders,
+    shape,
 };
-use crate::sdui::{push_assets, push_style, Assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, RenderSink, push_assets, push_style};
 use serde_json::Value;
 
 /// 声明顺序里的一项：手写条目，或渲染时才展开的一组表单字段。

@@ -5,10 +5,10 @@ pub use crate::auth::{
     AccessPrincipal, AccessResource, ActionSet, AuthContext, Authorizer, AuthzDecision, AuthzError,
     FilterPlan, PrincipalUid, RouteAuthDecl,
 };
-pub use crate::command::{usage_error, Command, Output};
+pub use crate::command::{Command, Output, usage_error};
 pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::crypto::{
-    require_signature, Cookie, Cookies, VerifiedWebhook, WebhookScheme, WebhookSource,
+    Cookie, Cookies, VerifiedWebhook, WebhookScheme, WebhookSource, require_signature,
 };
 pub use crate::dispatch::DispatchError;
 pub use crate::error::SideEffectFailure;
@@ -90,8 +90,8 @@ pub use crate::plugins::state_machine::AppCtxStateMachine as _;
 #[cfg(feature = "templates")]
 pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::procedure::{
-    error_code, FilterMatch, FilterOp, FilterRule, Id, ListInput, OptionsInput, Streamed, TaskRef,
-    UploadRef, WithId,
+    FilterMatch, FilterOp, FilterRule, Id, ListInput, OptionsInput, Streamed, TaskRef, UploadRef,
+    WithId, error_code,
 };
 pub use crate::report::{ErrorEvent, ErrorReporter};
 pub use crate::resident::{Handles, Resident, ResidentCtx};
@@ -104,16 +104,15 @@ pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCt
     feature = "seaorm-sqlite"
 ))]
 pub use crate::tenant::TenantScoped as _;
-pub use crate::tenant::{tenant_route, CurrentTenant};
+pub use crate::tenant::{CurrentTenant, tenant_route};
+pub use crate::{App, AppCtx, AppErr};
 /// 扩展 trait 只引入方法：任何上下文直接调用 `state`、`config`、`submit`、`emit`、`resident`、`push`、`crypto`、`signer`，连接上 `begin_write`，错误上 `class()`，`Result` 上 `after_side_effect()`，secret 上 `expose_secret()`，trait 名不进入用户命名空间。
 pub use crate::{
-    app::AppCtxAccess as _, config::ExposeSecret as _, crypto::AppCtxCrypto as _,
+    CallFailure as _, app::AppCtxAccess as _, config::ExposeSecret as _, crypto::AppCtxCrypto as _,
     error::AfterSideEffect as _, event::AppCtxEvent as _, net::WsExt as _,
     presence::AppCtxPresence as _, presence::AppCtxPush as _, procedure::AppCtxProcedures as _,
     procedure::AppCtxPublish as _, resident::AppCtxResidents as _, task::AppCtxTasks as _,
-    CallFailure as _,
 };
-pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;
 pub use axum::http::StatusCode;
 pub use bytes::Bytes;
@@ -127,10 +126,10 @@ pub use kxed_web_site::{
     SiteTemplatePolicy,
 };
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
+pub use kxed_macros::{CallFailure, Deserialize, Serialize, Validate};
 pub use kxed_macros::{
     dispatch, event, handles, mutation, on, query, resident, subscription, task,
 };
-pub use kxed_macros::{CallFailure, Deserialize, Serialize, Validate};
 // 输入与输出类型写 `derive(ToSchema)`：utoipa 的展开写死 `utoipa::` 路径，只 `use kxed::prelude::*` 时也要能解析。
 pub use kxed_core::utoipa;
 pub use kxed_core::utoipa::ToSchema;

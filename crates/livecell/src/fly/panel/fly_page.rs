@@ -2,12 +2,12 @@
 //! 权限可见性（含 `navigation_timeout`）、`has_inner_page = true`、骨架屏与 procedure 声明校验。
 
 use super::access::record_decision_timeout;
-use super::{routes, Entry, Label, Panel, Visibility};
+use super::{Entry, Label, Panel, Visibility, routes};
 use crate::fly::pages::{FlyPage, PageContract};
 use crate::sdui::{ComponentBox, Viewer};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::time::{timeout_at, Instant};
+use tokio::time::{Instant, timeout_at};
 
 impl Panel {
     /// 按 [`PageContract::route`] 注册一等公民自定义 Fly 页面，自动同步侧栏导航、图标、骨架屏与权限可见性。

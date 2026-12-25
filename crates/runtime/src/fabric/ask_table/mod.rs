@@ -5,12 +5,12 @@ mod shards;
 
 use crate::fabric::budget::LeasePermit;
 use crate::fabric::metrics::Metrics;
-use crate::fabric::types::{AskError, NodeId, ReplyParts, ASK_SLOTS, PEER_ASK_SLOTS};
-use deadline::{deadline_after, HasDeadline};
+use crate::fabric::types::{ASK_SLOTS, AskError, NodeId, PEER_ASK_SLOTS, ReplyParts};
+use deadline::{HasDeadline, deadline_after};
 use quota::PeerQuota;
 use shards::ShardedSlots;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;

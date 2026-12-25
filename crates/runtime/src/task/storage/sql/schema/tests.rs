@@ -1,7 +1,7 @@
 use super::catalog;
-use crate::task::storage::sql::driver;
-use crate::task::storage::sql::TaskTables;
 use crate::task::storage::TaskStoreError;
+use crate::task::storage::sql::TaskTables;
+use crate::task::storage::sql::driver;
 use kxed_core::audit::ActorIdKind;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement};
 
@@ -83,14 +83,25 @@ async fn idempotency_index_must_enforce_the_complete_key_without_narrowing() {
         "CREATE UNIQUE INDEX {name} ON kxed_task_records (idempotency)",
         "CREATE UNIQUE INDEX {name} ON kxed_task_records (namespace, idempotency) WHERE idempotency IS NOT NULL AND state = 0",
     ] {
-        database.execute_unprepared(&format!("DROP INDEX {name}")).await.unwrap();
-        database.execute_unprepared(&definition.replace("{name}", &name)).await.unwrap();
+        database
+            .execute_unprepared(&format!("DROP INDEX {name}"))
+            .await
+            .unwrap();
+        database
+            .execute_unprepared(&definition.replace("{name}", &name))
+            .await
+            .unwrap();
         let result = super::initialize(&database, driver.as_ref(), KIND, &tables).await;
         assert_eq!(result, Err(TaskStoreError::SchemaMismatch), "{definition}");
-        let found = database.query_one_raw(Statement::from_string(
-            DbBackend::Sqlite,
-            format!("SELECT sql FROM main.sqlite_schema WHERE type = 'index' AND name = '{name}'")
-        )).await.unwrap();
+        let found = database
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                format!(
+                    "SELECT sql FROM main.sqlite_schema WHERE type = 'index' AND name = '{name}'"
+                ),
+            ))
+            .await
+            .unwrap();
         assert!(found.is_some(), "{definition}");
     }
     database
@@ -160,8 +171,10 @@ fn mysql_and_tidb_ddls_include_chinese_comments_for_all_six_tables_columns_and_i
         let control_ddl =
             crate::task::storage::sql::control::schema::create_table_ddl(drv, &tables.control);
         assert!(control_ddl.contains("COMMENT='任务队列共享控制与互斥状态表'"));
-        assert!(control_ddl
-            .contains("payload VARCHAR(2048) NOT NULL COMMENT '控制项附加配置或序列化载荷'"));
+        assert!(
+            control_ddl
+                .contains("payload VARCHAR(2048) NOT NULL COMMENT '控制项附加配置或序列化载荷'")
+        );
     }
 
     // PostgreSQL 与 SQLite 不输出内联 COMMENT，保持跨方言 DDL 语法兼容。

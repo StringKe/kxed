@@ -3,10 +3,10 @@ use crate::sdui::list::ListState;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableEvent;
 use crate::sdui::table::{
-    FilterOption, FilterState, LightFilter, QueryFilter, SelectFilter, FILTER_SUBMIT,
+    FILTER_SUBMIT, FilterOption, FilterState, LightFilter, QueryFilter, SelectFilter,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn status() -> SelectFilter {
@@ -116,5 +116,7 @@ fn a_standalone_light_filter_shows_the_applied_value() {
 
     assert!(html.contains("data-livecell-key=\"light-filter:feed\""));
     assert!(html.contains("<span class=\"kxed-light-filter-value\">Closed</span>"));
-    assert!(html.contains("aria-label=\"Clear Status\" data-livecell-navigate=\"\" href=\"/feed\""));
+    assert!(
+        html.contains("aria-label=\"Clear Status\" data-livecell-navigate=\"\" href=\"/feed\"")
+    );
 }

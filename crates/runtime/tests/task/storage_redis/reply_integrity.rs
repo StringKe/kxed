@@ -1,9 +1,9 @@
-use super::support::{admission, claim, Fixture};
+use super::support::{Fixture, admission, claim};
 use kxed_core::ExposeSecret;
-use kxed_runtime::task::storage::{RedisTaskStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::TaskStatus;
-use std::sync::atomic::{AtomicBool, Ordering};
+use kxed_runtime::task::storage::{RedisTaskStore, TaskStore, TaskStoreError};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};

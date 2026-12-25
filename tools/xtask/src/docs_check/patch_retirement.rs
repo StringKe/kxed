@@ -1,6 +1,6 @@
 //! 补丁与退场标记扫描：非历史文档不得出现退场的编译期标记常量或已删除的 `third_party/<名>` 目录；根 `Cargo.toml` 无补丁表时不得提及补丁表。
 
-use super::{patches, read, Tracked};
+use super::{Tracked, patches, read};
 use anyhow::Result;
 use std::path::Path;
 

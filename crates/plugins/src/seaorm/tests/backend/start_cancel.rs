@@ -1,10 +1,10 @@
 use super::proxy::Proxy;
 use super::server_with;
 use crate::seaorm::SeaOrmPlugin;
+use kxed_core::ConfigLoader;
 use kxed_core::audit::MYSQL_VERSION_QUERY;
 use kxed_core::plugin::PluginManager;
-use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT};
-use kxed_core::ConfigLoader;
+use kxed_core::testing::{EVENT_LIMIT, geometric_midpoint};
 use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;

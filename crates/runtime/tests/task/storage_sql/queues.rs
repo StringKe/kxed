@@ -1,13 +1,13 @@
-use super::service_support::{settings, settled, STORAGE_SETTLE};
+use super::service_support::{STORAGE_SETTLE, settings, settled};
 use super::support::DatabaseFixture;
-use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
+use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::{
     NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Semaphore;
 
 struct Counters {

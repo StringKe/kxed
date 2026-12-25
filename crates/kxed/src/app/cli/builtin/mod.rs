@@ -21,10 +21,10 @@ pub(crate) use super::exit::config_failure as config_error;
 
 use crate::{App, AppErr};
 use futures_util::future::BoxFuture;
-use kxed_core::command::{
-    usage_error, ArgKind, ArgSpec, CommandTier, Output, ParsedArgs, RouteKind,
-};
 use kxed_core::ConfigRepository;
+use kxed_core::command::{
+    ArgKind, ArgSpec, CommandTier, Output, ParsedArgs, RouteKind, usage_error,
+};
 use std::net::SocketAddr;
 use std::time::Duration;
 

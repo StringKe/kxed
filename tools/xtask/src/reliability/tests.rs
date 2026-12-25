@@ -114,11 +114,13 @@ fn unknown_steps_make_the_aggregate_incomplete_and_failures_fail_it() {
     ])
     .unwrap_err();
     assert_eq!(failed.to_string(), "reliability failed: b");
-    assert!(summarize(&[
-        outcome("a", Ok(Evidence::Pass)),
-        outcome("b", Ok(Evidence::Pass))
-    ])
-    .is_ok());
+    assert!(
+        summarize(&[
+            outcome("a", Ok(Evidence::Pass)),
+            outcome("b", Ok(Evidence::Pass))
+        ])
+        .is_ok()
+    );
 }
 
 #[test]

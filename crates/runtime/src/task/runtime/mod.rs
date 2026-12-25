@@ -30,13 +30,13 @@ mod scheduler;
 mod settlement;
 mod shared_pools;
 mod trace;
-pub(crate) use admission::{admit_encoded_root, EncodedRoot};
+pub(crate) use admission::{EncodedRoot, admit_encoded_root};
 pub(crate) use cron::{
-    admit_occurrence, announce_new_schedule, announce_owned_templates, deliver_handoff,
-    initial_occurrence, send_handoff, CronAdmissionDone, CronAdmitReply, CronAdmitRequest,
-    CronLabel, CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
+    CronAdmissionDone, CronAdmitReply, CronAdmitRequest, CronLabel, CronRecord, NewCronRecord,
+    SEEN_LIMIT, SeenHandoffReply, SeenHandoffRequest, admit_occurrence, announce_new_schedule,
+    announce_owned_templates, deliver_handoff, initial_occurrence, send_handoff,
 };
-pub(crate) use deadline::{deadline_after, run_before_deadline, RESULT_POLL_LIMIT};
+pub(crate) use deadline::{RESULT_POLL_LIMIT, deadline_after, run_before_deadline};
 pub(crate) use execution::ForwardedAttempts;
 use execution::RemoteTasks;
 pub(crate) use inflight::{Inflight, InflightGuard, RemoteAdmission};

@@ -56,10 +56,12 @@ async fn viewer_delegates_authorization_and_filter_plan_to_authorizer() {
     let allow_viewer = Viewer::from_principal(PrincipalUid::new("AdminUser", "7").unwrap())
         .with_tenant("acme")
         .with_authorizer(Arc::new(StaticAuthorizer(true)));
-    assert!(allow_viewer
-        .can_action("Record::Action::View")
-        .await
-        .unwrap());
+    assert!(
+        allow_viewer
+            .can_action("Record::Action::View")
+            .await
+            .unwrap()
+    );
     assert_eq!(
         allow_viewer
             .plan_filter("Record::Action::List", "Record", Vec::new())

@@ -1,5 +1,5 @@
 use resident_runtime::resident::{
-    self as res, handles, resident, Handles, Resident, ResidentCtx, ResidentRegistration,
+    self as res, Handles, Resident, ResidentCtx, ResidentRegistration, handles, resident,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,12 +71,14 @@ async fn main() {
         registered,
         "ResidentRegistration must be submitted to the inventory registry"
     );
-    assert!(res::__inventory::iter::<res::__WireShape>
-        .into_iter()
-        .any(|shape| shape.surface == res::__WireSurface::Resident
-            && shape.identity == "chat.room"
-            && shape.version == 1
-            && shape.shape == Room::__KXED_RESIDENT_SHAPE));
+    assert!(
+        res::__inventory::iter::<res::__WireShape>
+            .into_iter()
+            .any(|shape| shape.surface == res::__WireSurface::Resident
+                && shape.identity == "chat.room"
+                && shape.version == 1
+                && shape.shape == Room::__KXED_RESIDENT_SHAPE)
+    );
 }
 
 #[test]

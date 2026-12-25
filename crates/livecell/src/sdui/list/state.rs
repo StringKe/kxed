@@ -1,12 +1,12 @@
 //! List 的运行时状态：查询、已取回的记录、加载状态与访问裁决。查询与「加载更多」的进度都在 URL 里，首次 mount、Navigate 与 Remount 走同一条 `read_location` 加 `load`，列表因此不依赖进程内残留。
 //! 取数复用表格的 `RecordSource`、`TableQuery` 与 URL 编码，同一个数据源可以同时喂表格与列表。
 
+use crate::sdui::EventCtx;
 use crate::sdui::layouts::{query, token};
 use crate::sdui::table::{
     LoadStatus, PageCursors, Record, RecordError, RecordPage, SharedRecordSource,
     TableCapabilities, TableQuery, TableUrl,
 };
-use crate::sdui::EventCtx;
 use serde_json::Value;
 use std::collections::BTreeSet;
 

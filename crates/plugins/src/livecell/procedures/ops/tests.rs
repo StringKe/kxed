@@ -4,11 +4,11 @@ use kxed_core::auth::{
 };
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, GuardName, Identity, PageMeta, RequestContext};
+use kxed_livecell::fly::ResourceError;
 use kxed_livecell::fly::ops::{
     DeadLetter, DeadLetterPage, InspectedRequest, QueueAdmin, QueueStatus, RequestLog,
 };
 use kxed_livecell::fly::sdui::ComponentFuture;
-use kxed_livecell::fly::ResourceError;
 use kxed_runtime::procedure::{AppCtxProcedures, ListInput, SortDirection, SortKey};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -319,8 +319,8 @@ async fn ops_dead_letters_list_defaults_to_failed_at_desc_and_supports_asc_and_n
         ["alpha", "beta", "zeta"]
     );
 
-    assert!(ctx
-        .call(
+    assert!(
+        ctx.call(
             dead_letters::list,
             ListInput {
                 sort: vec![sort_key("failure", SortDirection::Ascending)],
@@ -328,7 +328,8 @@ async fn ops_dead_letters_list_defaults_to_failed_at_desc_and_supports_asc_and_n
             },
         )
         .await
-        .is_err());
+        .is_err()
+    );
 }
 
 #[tokio::test]
@@ -433,8 +434,8 @@ async fn ops_requests_list_sorts_by_time_latency_and_statements_with_id_tie_brea
         ["3"]
     );
 
-    assert!(ctx
-        .call(
+    assert!(
+        ctx.call(
             requests::list,
             ListInput {
                 sort: vec![sort_key("route", SortDirection::Ascending)],
@@ -442,7 +443,8 @@ async fn ops_requests_list_sorts_by_time_latency_and_statements_with_id_tie_brea
             },
         )
         .await
-        .is_err());
+        .is_err()
+    );
 }
 
 #[test]

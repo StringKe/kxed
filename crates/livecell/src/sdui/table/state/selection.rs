@@ -2,9 +2,9 @@
 //! 勾选父行带上全部后代，子行全部勾中时父行随之勾中，取消任一节点同时取消它的全部祖先。
 //! `check_strictly` 关闭联动，每个节点独立勾选。
 
-use super::expansion::{key_text, SET_TOGGLE};
 use super::TableState;
-use crate::sdui::table::records::{tree, Record};
+use super::expansion::{SET_TOGGLE, key_text};
+use crate::sdui::table::records::{Record, tree};
 use fnv::{FnvHashMap, FnvHashSet};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashSet};

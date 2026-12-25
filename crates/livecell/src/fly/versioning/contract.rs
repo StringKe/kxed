@@ -1,6 +1,6 @@
 //! Fly 资源级版本管理契约数据结构：定义版本标识、操作者、版本摘要、只读快照字段（含不可泄漏明文的 `Redacted` 变体）、差异载荷、分页结构与乐观锁回滚/发布请求。
 
-use crate::sdui::versioning::{format_json_value, FieldDiffRow, VersionStatus};
+use crate::sdui::versioning::{FieldDiffRow, VersionStatus, format_json_value};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;

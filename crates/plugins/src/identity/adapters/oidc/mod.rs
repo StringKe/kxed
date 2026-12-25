@@ -8,7 +8,7 @@ use crate::auth::provider::{
 };
 use crate::identity::error::IdentityError;
 use crate::identity::middleware::{
-    authenticate_headers, format_clear_session_cookie, CurrentIdentity,
+    CurrentIdentity, authenticate_headers, format_clear_session_cookie,
 };
 use crate::identity::service::IdentityHandle;
 use crate::identity::tenancy::TenancyService;

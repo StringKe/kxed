@@ -1,10 +1,10 @@
 use super::super::definition::{FlowDefinition, StepDone, StepFailure};
 use super::super::error::FlowError;
 use super::super::model::{RunStatus, StepEffect, StepStatus};
-use super::{flow, ok, TestClock, LEASE, RETRY_DELAY};
+use super::{LEASE, RETRY_DELAY, TestClock, flow, ok};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn run_persists_every_step_and_does_not_repeat_finished_runs() {
@@ -39,10 +39,12 @@ async fn run_persists_every_step_and_does_not_repeat_finished_runs() {
         .unwrap();
     assert_eq!(created.status, RunStatus::Pending);
     assert_eq!(created.steps.len(), 2);
-    assert!(created
-        .steps
-        .iter()
-        .all(|step| step.status == StepStatus::Pending));
+    assert!(
+        created
+            .steps
+            .iter()
+            .all(|step| step.status == StepStatus::Pending)
+    );
     assert_eq!(created.steps[1].effect, StepEffect::ExternalWrite);
 
     let done = flow.run("rel-1").await.unwrap();
@@ -51,10 +53,11 @@ async fn run_persists_every_step_and_does_not_repeat_finished_runs() {
     assert_eq!(done.steps[0].input, json!({ "commit": "abc" }));
     assert_eq!(done.steps[0].output, json!({ "sha": "ABC" }));
     assert_eq!(done.steps[1].output, json!({ "artifact": "build-ABC" }));
-    assert!(done
-        .steps
-        .iter()
-        .all(|step| step.attempts == 1 && step.finished_at_unix_ms.is_some()));
+    assert!(
+        done.steps
+            .iter()
+            .all(|step| step.attempts == 1 && step.finished_at_unix_ms.is_some())
+    );
     assert!(done.lease_owner.is_none());
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 

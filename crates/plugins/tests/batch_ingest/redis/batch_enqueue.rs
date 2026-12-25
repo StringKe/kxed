@@ -2,16 +2,16 @@
 
 use crate::support::{OrderEvent, OrderSink, SimulatedRedisStream};
 use async_trait::async_trait;
+use kxed_core::AppCtx;
 use kxed_core::plugin::AppState;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::AppCtx;
 use kxed_plugins::batch_ingest::{
     BackpressurePolicy, BatchFlushError, BatchIngestConfig, BatchIngestError, BatchPipelineSpec,
     BatchSink, RedisStreamPipeline,
 };
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 

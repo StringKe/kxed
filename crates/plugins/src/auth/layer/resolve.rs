@@ -1,11 +1,11 @@
-use super::cookie_fallback::StatelessCookieOutcome;
 use super::AuthRuntime;
+use super::cookie_fallback::StatelessCookieOutcome;
 #[cfg(feature = "auth-session")]
 use crate::auth::UnavailableCause;
 use crate::auth::{AuthError, AuthMetrics, AuthOutcome};
 use axum::extract::Request;
-use axum::http::header::AUTHORIZATION;
 use axum::http::StatusCode;
+use axum::http::header::AUTHORIZATION;
 use axum::response::{IntoResponse, Response};
 use kxed_core::{AppErr, GuardName, IdentitySet, RequestContext};
 use std::sync::Arc;

@@ -1,12 +1,12 @@
 use super::super::config::{CHECK, SHOW as CONFIG_SHOW};
-use super::super::credentials::{update, SHOW};
+use super::super::credentials::{SHOW, update};
 use super::show::the_row;
 use super::{call, json_of};
+use crate::App;
 use crate::app::cli::exit::{CONFIG as EX_CONFIG, CONFIG_CODE};
 use crate::app::config_check_tests::runtime_with;
-use crate::App;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::command::{Output, ParsedArgs};
 use kxed_core::{ConfigLoader, SecretString};
 use std::path::Path;
@@ -102,10 +102,12 @@ async fn show_and_update_fail_with_the_config_code() {
     let refused = update(&app(root.path(), &secret), &invalid, false).expect_err("invalid TOML");
     assert_eq!(refused.code(), Some(CONFIG_CODE));
     assert!(!refused.to_string().contains("sentinel-value"), "{refused}");
-    assert!(!root
-        .path()
-        .join("config/credentials/test.toml.enc")
-        .exists());
+    assert!(
+        !root
+            .path()
+            .join("config/credentials/test.toml.enc")
+            .exists()
+    );
 
     written(root.path(), &secret);
     let wrong = (SHOW.run)(app(root.path(), &key(3)), ParsedArgs::new())

@@ -1,8 +1,8 @@
-use super::{tree::Document, NshPage};
+use super::{NshPage, tree::Document};
 use nsh_core::platform::{Idiom, Locale, Os};
 use nsh_core::{
-    url_scheme, ApproxTextEngine, EventKind, EventPayload, MountBatch, PayloadValue, Points, Size,
-    ROOT_ID,
+    ApproxTextEngine, EventKind, EventPayload, MountBatch, PayloadValue, Points, ROOT_ID, Size,
+    url_scheme,
 };
 use nsh_engine::{Bundle, EngineConfig, LocalEngine, MountSink};
 use serde_json::Value;

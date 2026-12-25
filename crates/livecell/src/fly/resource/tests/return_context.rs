@@ -3,7 +3,7 @@
 
 use super::pages::runtime_for;
 use super::support::Notes;
-use crate::fly::resource::{ResourceError, ResourceRoutes, ACTION_DELETE, ACTION_SAVE};
+use crate::fly::resource::{ACTION_DELETE, ACTION_SAVE, ResourceError, ResourceRoutes};
 use crate::sdui::{Effect, ServerMessage, Viewer};
 
 const LIST_QUERY: &str = "notes_sort=title&notes_dir=desc";

@@ -3,9 +3,9 @@
 mod observe;
 
 use crate::ledger::Ledger;
-use crate::phases::{call_until_ok, node_by_pid, steady_state, ROOM};
+use crate::phases::{ROOM, call_until_ok, node_by_pid, steady_state};
 use crate::process::{self, Settings, TempWorkspace};
-use crate::{launch, probe, NODES};
+use crate::{NODES, launch, probe};
 use kxed_bench::launch::Launcher;
 use observe::Observation;
 use std::time::{Duration, Instant};

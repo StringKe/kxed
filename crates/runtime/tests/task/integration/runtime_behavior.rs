@@ -4,12 +4,12 @@ use kxed_runtime::task::{
     CancelOutcome, CancellationToken, ResultReadError, RetryPolicy, TaskFailure, TaskLookupError,
     TaskOutcome, TaskService, TaskSettings, TaskStatus, TaskSubmitError,
 };
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 use support::{
-    settle, wait_for, BadOutputTask, EchoTask, FlakyTask, GateTask, PanicTask, TimeoutTask,
-    TIMEOUT_STARTS,
+    BadOutputTask, EchoTask, FlakyTask, GateTask, PanicTask, TIMEOUT_STARTS, TimeoutTask, settle,
+    wait_for,
 };
 
 fn settings() -> TaskSettings {

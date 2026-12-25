@@ -1,11 +1,11 @@
 //! 真实 TiDB/MySQL 上验证多键跨 Region 悲观写被取消时绝不谎报 `Confirmed`，必须隔离并确认会话退出。
 //! 需 `KXED_TEST_SEAORM_DATABASE_URL` 指向隔离测试库（例如本机 `mysql://root:@127.0.0.1:4000/<db>`）。
 
-use super::tx_cancel::{is_tidb, session_is_alive, TX_BUDGET};
+use super::tx_cancel::{TX_BUDGET, is_tidb, session_is_alive};
 use super::{config, scalar, server_with, session, unique_table};
 use crate::seaorm::tests::metrics_support::Counters;
 use crate::seaorm::{
-    transaction_for, CancellableTransaction, RollbackConfirmation, TransactionTimeoutOptions,
+    CancellableTransaction, RollbackConfirmation, TransactionTimeoutOptions, transaction_for,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::sqlx::{self, Connection, MySqlConnection};

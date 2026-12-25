@@ -30,8 +30,8 @@ pub use builders::{
 #[cfg(feature = "fly")]
 pub(crate) use chrome::collect_rendered_entry_names;
 pub use chrome::{Entry, EntryDefault, PreparedEntry};
-pub(crate) use code::write_language;
 pub use code::CodeEntry;
+pub(crate) use code::write_language;
 pub use component::Infolist;
 pub use date::DateEntry;
 pub(crate) use decorate::text_size_style;

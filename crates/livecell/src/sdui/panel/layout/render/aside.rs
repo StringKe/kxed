@@ -2,15 +2,15 @@
 
 use super::{Pane, SIDEBAR_ID};
 use crate::hooks::ShellHook;
+use crate::sdui::panel::NavigationMode;
 use crate::sdui::panel::hook_slots::{
     render_shell_hook, shell_hook_string, wrap_brand_in_sidebar, wrap_shell,
 };
 use crate::sdui::panel::layout::PanelLayout;
 use crate::sdui::panel::navigation::{collapsed_tooltip, render_navigation};
 use crate::sdui::panel::page_layout::render_slots_with_assets;
-use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{render_with_assets, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, render_with_assets, view};
 
 impl PanelLayout {
     /// Mix 的品牌位在顶栏上，侧栏不重复；Top 的抽屉顶上仍放品牌位，窄屏打开抽屉时知道在哪个产品里。

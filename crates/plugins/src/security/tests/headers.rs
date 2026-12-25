@@ -1,10 +1,10 @@
 use super::support::{from_peer, repository, secured, secured_with};
 use crate::security::{CspPreset, SecurityConfig, SecurityPlugin};
+use axum::Router;
 use axum::body::Body;
 use axum::http::uri::Scheme;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::ConfigLoader;
 use serde_json::json;
 use tower::ServiceExt;

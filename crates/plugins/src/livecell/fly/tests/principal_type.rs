@@ -1,23 +1,23 @@
 //! 代登录、首屏与 Livecell 命令使用同一主体类型，保留被代登录账户和操作者的 ID。
 
 use super::principal_fixture::{
-    assert_admin_command, assert_admin_event, principal_types, PrincipalPage,
+    PrincipalPage, assert_admin_command, assert_admin_event, principal_types,
 };
 use super::roster::Roster;
 use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::http::{HeaderMap, StatusCode};
 use axum::Router;
+use axum::http::{HeaderMap, StatusCode};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, EntityUid,
     FilterPlan, FilterRequest, PrincipalUid,
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, GuardName, Identity, RequestContext};
-use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::NewAccount;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
@@ -231,13 +231,11 @@ async fn configured_principal_survives_navigation_after_get_admin() {
             }),
         )
         .await;
-        assert!(body["effects"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|effect| effect["html"]
+        assert!(body["effects"].as_array().unwrap().iter().any(|effect| {
+            effect["html"]
                 .as_str()
-                .is_some_and(|html| html.contains(&format!("[{principal_type}#{root_id}]")))));
+                .is_some_and(|html| html.contains(&format!("[{principal_type}#{root_id}]")))
+        }));
         running.shutdown().await.unwrap();
     }
 }

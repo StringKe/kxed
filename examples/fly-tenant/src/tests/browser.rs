@@ -1,6 +1,6 @@
 //! 真实 Chrome 走一遍登录到订单列表：alice 在登录页填用户名与密码，落在 acme 的订单列表，新建一条订单后在列表里看到它。
 
-use super::{loader, runtime, PASSWORD};
+use super::{PASSWORD, loader, runtime};
 use crate::{build_app, seed};
 use kxed::plugins::livecell::LiveBrowser;
 use kxed::prelude::*;

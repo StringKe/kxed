@@ -3,11 +3,11 @@
 
 use crate::http::{self, Outcome};
 use crate::ledger::Ledger;
-use crate::phases::{call_until_ok, ROOM};
+use crate::phases::{ROOM, call_until_ok};
 use crate::process::{
-    self, lease_duration, signal, wait_clean_exit, Node, Settings, TempWorkspace,
+    self, Node, Settings, TempWorkspace, lease_duration, signal, wait_clean_exit,
 };
-use crate::{identify, launch, probe, wait_converged, NODES};
+use crate::{NODES, identify, launch, probe, wait_converged};
 use kxed_bench::launch::Launcher;
 use std::time::{Duration, Instant};
 
@@ -137,7 +137,7 @@ async fn drive(
                 }
                 Outcome::Unreachable => {}
                 Outcome::Status(other) => {
-                    return Err(format!("R13: node {} answered HTTP {other}", node.index))
+                    return Err(format!("R13: node {} answered HTTP {other}", node.index));
                 }
             }
         }

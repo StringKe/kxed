@@ -1,10 +1,10 @@
 use super::*;
 use crate::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
+use axum::Router;
 use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
@@ -415,7 +415,9 @@ async fn host_outer_security_coexists_with_plugin_security_inside_error_pages() 
     assert_eq!(response.status(), axum::http::StatusCode::OK);
     assert_eq!(
         *log.lock().unwrap(),
-        ["err.in", "host.in", "sec.in", "sec.out", "host.out", "err.out"]
+        [
+            "err.in", "host.in", "sec.in", "sec.out", "host.out", "err.out"
+        ]
     );
     manager.shutdown().await.unwrap();
 }

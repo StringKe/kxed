@@ -1,6 +1,6 @@
 //! 月历与时间选择器的装饰图标：统一委托 `sdui::icons` 的 Lucide 24×24 线性图标包。
 
-use crate::sdui::{icons, PreEscaped};
+use crate::sdui::{PreEscaped, icons};
 
 pub(in crate::sdui::fields::native) fn open() -> PreEscaped<String> {
     icons::calendar()

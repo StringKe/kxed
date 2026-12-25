@@ -1,5 +1,5 @@
 use super::connection::connect_attached;
-use super::session::{message, Subscribed};
+use super::session::{Subscribed, message};
 use super::*;
 use serde_json::json;
 
@@ -38,12 +38,14 @@ async fn topic_push_targets_open_subscribers_and_drop_unsubscribes() {
             .unwrap(),
         1
     );
-    assert!(connected
-        .receiver
-        .recv()
-        .await
-        .unwrap()
-        .applies_to(&mounted.page));
+    assert!(
+        connected
+            .receiver
+            .recv()
+            .await
+            .unwrap()
+            .applies_to(&mounted.page)
+    );
     runtime.drop_page(&mounted.page).await.unwrap();
     assert_eq!(
         runtime.broadcast("public:counters", pushed).await.unwrap(),

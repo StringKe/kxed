@@ -17,15 +17,15 @@ pub use inbound::{InboxFuture, LivecellInbound};
 pub(crate) use publish::{deliver_publish, publish_relay};
 pub(crate) use socket::{RelaySequencer, SeqVerdict};
 pub(crate) use stream::stage::StreamStage;
+pub(crate) use wire::{
+    LC_INLINE_BYTES, LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp, LcRelay,
+    LcRelayBody, LcRelayDelivery, LcRelayTarget, LcRender, LcReply, LcUploadAuth, LcUploadCommit,
+    LcUploadCredentials, LcUploadRelease,
+};
 pub(crate) use wire::{assets_from_descriptors, effect_from_value, effect_to_value};
 pub(crate) use wire::{
     command_error_body, expired_response_body, gone_response_body, lagged_push_body,
     unavailable_response_body,
-};
-pub(crate) use wire::{
-    LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp, LcRelay, LcRelayBody,
-    LcRelayDelivery, LcRelayTarget, LcRender, LcReply, LcUploadAuth, LcUploadCommit,
-    LcUploadCredentials, LcUploadRelease, LC_INLINE_BYTES,
 };
 
 use super::mesh::{LivecellMesh, OwnerId};
@@ -36,7 +36,7 @@ use bytes::Bytes;
 use kxed_livecell::{Layout, LivecellRuntime, Viewer};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::{Semaphore, mpsc};
 
 pub(crate) const RETRY_AFTER: &str = "1";
 

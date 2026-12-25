@@ -1,12 +1,12 @@
 //! 列设置面板：显隐勾选与列顺序。勾选状态写进 `<表>_cols`，顺序写进 `<表>_order`，两者都是 URL 状态，分享链接、浏览器回退与换进程重挂之后按同一套列设置渲染。
 
-use super::super::{toggled_on, Frame};
+use super::super::{Frame, toggled_on};
 use crate::sdui::actions::{ActionIcon, Button};
 use crate::sdui::schema::{Color, ElementKind, Size, Variant};
 use crate::sdui::table::column::Column;
 use crate::sdui::table::state::COLUMN_MOVE;
 use crate::sdui::{
-    icons, AttrBag, AttrBagExt, MessageArg, PreEscaped, RenderSink, SchemaComponent,
+    AttrBag, AttrBagExt, MessageArg, PreEscaped, RenderSink, SchemaComponent, icons,
 };
 use serde_json::json;
 

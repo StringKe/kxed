@@ -1,7 +1,7 @@
 //! 可跨列表复用的业务域筛选漏斗单元：统一声明接管键集合与同步/异步筛选实现。
 
-use super::filter_funnel::{FunnelCtx, FunnelOutcome};
 use super::StoreResult;
+use super::filter_funnel::{FunnelCtx, FunnelOutcome};
 use crate::sdui::{ComponentFuture, FilterKeySet, TableQuery, Viewer};
 use sea_orm::Condition;
 use std::{collections::BTreeSet, future::Future, sync::Arc};

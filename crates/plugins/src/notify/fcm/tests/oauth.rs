@@ -1,11 +1,11 @@
 use crate::notify::fcm::error::parse_google_rpc_error;
 use crate::notify::fcm::oauth::FcmTokenCache;
 use crate::notify::fcm::{FcmConfig, FcmError, FcmMessage};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kxed_core::{CallFailure, FailureClass};
-use ring::signature::{KeyPair, UnparsedPublicKey, RSA_PKCS1_2048_8192_SHA256};
-use serde_json::{json, Value};
+use ring::signature::{KeyPair, RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey};
+use serde_json::{Value, json};
 
 const TEST_RSA_PEM: &str = include_str!("../../../auth/tests/keys/rsa-test-private.pem");
 

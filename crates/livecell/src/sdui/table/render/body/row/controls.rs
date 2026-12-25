@@ -7,7 +7,7 @@ use crate::sdui::table::records::Record;
 use crate::sdui::table::render::Frame;
 use crate::sdui::table::state::{RowCheckState, SET_TOGGLE};
 use crate::sdui::{AttrBagExt, HtmlBuffer, Lazy, RenderSink};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 展开意图 `{"$toggle": key}` 发到给定的展开集合；服务端在应用时解析并写回数组。
 fn toggle_button(

@@ -1,5 +1,5 @@
 use crate::server::FakeRedis;
-use crate::{eventually, manager, POOL_SIZE};
+use crate::{POOL_SIZE, eventually, manager};
 use kxed_core::plugin::{PluginError, PluginPhase};
 use kxed_plugins::redis::fred::prelude::{Builder, ClientLike, Config, ReconnectPolicy};
 

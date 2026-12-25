@@ -4,8 +4,8 @@
 use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::livecell::fly::seaorm::AccountTables;
 use kxed::plugins::livecell::fly::{
-    DashboardContract, DashboardWidget, DashboardWidgets, Panel, ResourceError, WidgetData,
-    WIDGET_LOAD_CONCURRENCY,
+    DashboardContract, DashboardWidget, DashboardWidgets, Panel, ResourceError,
+    WIDGET_LOAD_CONCURRENCY, WidgetData,
 };
 use kxed::plugins::livecell::sdui::{PageLanguage, Stat, StatWidget, Viewer};
 use kxed::plugins::livecell::{
@@ -13,7 +13,7 @@ use kxed::plugins::livecell::{
 };
 use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
-use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin, async_trait};
 use kxed::prelude::*;
 use std::sync::Arc;
 

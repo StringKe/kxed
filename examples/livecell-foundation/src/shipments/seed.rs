@@ -1,6 +1,6 @@
 //! 发货单与物流事件的种子数据：金额用 USD 最小单位（分），空值用 JSON null，覆盖列表、详情与子表需要的各种形状。
 
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub(super) const STATUSES: [(&str, &str); 5] = [
     ("pending", "Pending"),

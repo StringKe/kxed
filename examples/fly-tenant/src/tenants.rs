@@ -1,22 +1,22 @@
 //! 运维 Panel 的根路径 `/`：全部租户的只读目录，只对运维租户 ops 里的 `operator` 开放。
 //! 列表就在根路径，没有上一级：业务租户的账户打开 `/` 得到 403，结果页的出口是 Panel 从账户路由填入的账户页。
 
-use crate::db::accounts::tenant;
 use crate::db::Db;
+use crate::db::accounts::tenant;
 use crate::i18n::MESSAGES;
 use crate::roles::OPERATOR;
 use crate::seed::OPERATIONS;
+use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::livecell::fly::{
-    into_resource_error, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
-    ResourceOperation, ResourceRoutes,
+    ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
+    ResourceRoutes, into_resource_error,
 };
 use kxed::plugins::livecell::sdui::{
-    record_loader, PageLanguage, Record, RecordError, RecordPage, Schema, SharedRecordSource,
-    Table, TableQuery, TableState, TextColumn, TextInput, Viewer,
+    PageLanguage, Record, RecordError, RecordPage, Schema, SharedRecordSource, Table, TableQuery,
+    TableState, TextColumn, TextInput, Viewer, record_loader,
 };
-use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::seaorm::sea_orm::{EntityTrait, PaginatorTrait, QueryOrder, QuerySelect};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::sync::Arc;
 
 #[derive(Clone)]

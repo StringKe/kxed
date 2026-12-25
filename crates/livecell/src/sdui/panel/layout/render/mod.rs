@@ -6,12 +6,12 @@ mod aside;
 
 use super::PanelLayout;
 use crate::hooks::ShellHook;
-use crate::sdui::panel::hook_slots::render_shell_hook;
-use crate::sdui::panel::navigation::{sections, ResolvedNavigation};
-use crate::sdui::panel::page_layout::PageLayout;
 use crate::sdui::panel::NavigationMode;
+use crate::sdui::panel::hook_slots::render_shell_hook;
+use crate::sdui::panel::navigation::{ResolvedNavigation, sections};
+use crate::sdui::panel::page_layout::PageLayout;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{push_assets, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, view};
 use std::borrow::Cow;
 
 /// 侧栏的 DOM id。折叠按钮用 `aria-controls` 指向它，读屏因此知道按钮控制的是哪块区域。

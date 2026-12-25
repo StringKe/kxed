@@ -14,7 +14,7 @@ pub use capability::{HostCapabilityProvider, HostCapabilityRegistry};
 #[cfg(desktop)]
 pub use desktop::{DesktopShell, DesktopShellConfig, MultiWebviewContainer};
 pub use ffi::KxedMobileCore;
-pub use ipc::{bridge_init_script, IpcDispatcher, IpcInbound, IpcOutbound};
+pub use ipc::{IpcDispatcher, IpcInbound, IpcOutbound, bridge_init_script};
 pub use linux_probe::{LinuxRenderDecision, LinuxWebKitProbe};
-pub use protocol::{serve_webview_request, WebviewOriginCacheClearer};
+pub use protocol::{WebviewOriginCacheClearer, serve_webview_request};
 pub use subapp::{SubAppChildSpec, WebviewSubAppManager};

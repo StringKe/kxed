@@ -3,7 +3,7 @@ use crate::auth::sync::AuthSyncConfig;
 use crate::auth::{JwtConfig, JwtKeyConfig, StatefulAuthConfig};
 use kxed_core::{ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::Duration;
 

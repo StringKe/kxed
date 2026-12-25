@@ -5,10 +5,10 @@ mod gossip;
 mod record;
 
 use crate::fabric::auth::{FabricKey, FabricKeyring, HandshakeRole};
-use crate::fabric::codec::{decode_rest, encode, encode_wire, MAX_FRAME_REST, WIRE_SEGMENTS};
+use crate::fabric::codec::{MAX_FRAME_REST, WIRE_SEGMENTS, decode_rest, encode, encode_wire};
 use crate::fabric::session::{
-    decode_hello, encode_hello, negotiate, preamble, respond_to, MAX_HANDSHAKE_MESSAGE,
-    PREAMBLE_LEN,
+    MAX_HANDSHAKE_MESSAGE, PREAMBLE_LEN, decode_hello, encode_hello, negotiate, preamble,
+    respond_to,
 };
 use bytes::Bytes;
 use std::sync::OnceLock;

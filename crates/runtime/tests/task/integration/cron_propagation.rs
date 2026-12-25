@@ -6,8 +6,8 @@ use kxed_runtime::task::{
 use std::sync::Arc;
 use std::time::Duration;
 use support::cron::scripted::StallFirstAnnounce;
-use support::cron::{every_second, service_with, PeerPlacement};
-use support::{settle, EchoTask};
+use support::cron::{PeerPlacement, every_second, service_with};
+use support::{EchoTask, settle};
 
 fn skipped_total(metrics: &str) -> u64 {
     support::cron::metric_value(
@@ -54,11 +54,13 @@ async fn a_new_schedule_lands_on_the_peer_and_fires_there() {
             .is_empty(),
         "对端持有 record 才能作为 owner 触发"
     );
-    assert!(handle
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        handle
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     source.shutdown().await.unwrap();
     peer.as_ref().shutdown().await.unwrap();
 }
@@ -164,11 +166,13 @@ async fn scheduling_disabled_never_triggers_but_still_advances() {
     tokio::time::sleep(Duration::from_millis(1_200)).await;
     settle().await;
 
-    assert!(handle
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        handle
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(skipped_total(&source.render_metrics()) > before);
     source.shutdown().await.unwrap();
     peer.as_ref().shutdown().await.unwrap();

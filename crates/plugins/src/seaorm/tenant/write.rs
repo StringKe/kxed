@@ -1,8 +1,8 @@
-use super::conflict::{returning, Clause, MANY_RETURNING};
-use super::{tenant_value, TenantScoped};
+use super::conflict::{Clause, MANY_RETURNING, returning};
+use super::{TenantScoped, tenant_value};
+use crate::seaorm::AsConnection;
 use crate::seaorm::audit::history::recorded;
 use crate::seaorm::lock_version::LockVersion;
-use crate::seaorm::AsConnection;
 use kxed_core::{AppErr, TenantSource};
 use sea_orm::{
     ActiveModelBehavior, ActiveModelTrait, ColumnTrait, DbErr, EntityName, EntityTrait, IdenStatic,

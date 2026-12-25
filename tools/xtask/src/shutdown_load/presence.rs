@@ -1,7 +1,7 @@
 use super::Fixture;
 use crate::mixed_cluster::probes::deliver;
 use crate::protocol::ws_client::WsClient;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::time::{Duration, Instant};
 
 /// 被替换进程退出后，presence 必须在这段时间内摘除它的 uid 路由；被测合同就是这个离线期限。

@@ -15,8 +15,8 @@ use kxed::plugins::livecell::{
 use serde_json::json;
 use std::time::Duration;
 use support::{
-    app_node, boot_peer, config_with, connect_ws, http, metric_value, mount_page, next_push,
-    start_app, wait_convergence, ScriptedPeer,
+    ScriptedPeer, app_node, boot_peer, config_with, connect_ws, http, metric_value, mount_page,
+    next_push, start_app, wait_convergence,
 };
 
 fn plugin() -> LivecellPlugin {

@@ -1,10 +1,10 @@
 use crate::fly::panel::{Panel, PanelAccess, PanelDefaults};
 use crate::fly::resource::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourceRoutes, ACTION_SAVE,
+    ACTION_SAVE, ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourceRoutes,
 };
 use crate::sdui::table::{Record, RecordPage, TableQuery};
 use crate::sdui::{Infolist, LivecellRuntime, Schema, TextEntry, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 const DETAIL_ONLY: &str = "Detail only marker";

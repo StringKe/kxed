@@ -1,13 +1,13 @@
-use super::{boot, catalog, extract_token, protected_reports, Work};
+use super::{Work, boot, catalog, extract_token, protected_reports};
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
-use axum::routing::get;
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::get;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::account::AbilityOption;
 use kxed_livecell::fly::{Panel, PanelAccess};

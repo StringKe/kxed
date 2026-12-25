@@ -1,6 +1,6 @@
 use crate::protocol::http;
 use crate::support::rate_limit::retry_rate_limited;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,7 +220,7 @@ pub fn series(text: &str, name: &str) -> Result<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{classify, Scored};
+    use super::{Scored, classify};
 
     #[test]
     fn score_outcomes_follow_the_resident_error_code() {

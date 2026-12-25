@@ -4,7 +4,7 @@ use super::ComboboxState;
 use crate::sdui::fields::choice::OptionText;
 use crate::sdui::fields::select::SelectOption;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsrExt, view};
 use serde_json::json;
 
 struct PanelOption {

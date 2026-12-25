@@ -82,7 +82,7 @@ fn poll(watch: &std::sync::Weak<Watch>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Scanner, Watch, RECHECK};
+    use super::{RECHECK, Scanner, Watch};
     use kxed_core::testing::EVENT_LIMIT;
 
     /// 没有渲染时后台线程照样复查，改动在若干个间隔内反映到指纹上。

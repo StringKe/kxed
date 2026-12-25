@@ -5,8 +5,8 @@ mod mirror;
 
 use super::*;
 use kxed_livecell::LiveErrorKind;
-use object_store::memory::InMemory;
 use object_store::ObjectStoreExt;
+use object_store::memory::InMemory;
 
 fn token_key(byte: u8) -> UploadTokenKey {
     UploadTokenKey::from_secret(&[byte; 32]).unwrap()

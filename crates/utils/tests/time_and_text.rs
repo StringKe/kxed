@@ -4,8 +4,8 @@ use kxed_utils::text::{
     slugify, truncate_bytes, truncate_chars, truncate_chars_with_ellipsis,
 };
 use kxed_utils::time::{
-    floor_bucket_secs, format_duration, format_timestamp, parse_duration, parse_rfc3339_lenient,
-    start_of_utc_day_secs, TimeError, SECONDS_PER_DAY,
+    SECONDS_PER_DAY, TimeError, floor_bucket_secs, format_duration, format_timestamp,
+    parse_duration, parse_rfc3339_lenient, start_of_utc_day_secs,
 };
 use proptest::prelude::*;
 use std::time::{Duration, UNIX_EPOCH};

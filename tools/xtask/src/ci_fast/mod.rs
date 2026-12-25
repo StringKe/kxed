@@ -6,7 +6,7 @@ mod tests;
 use crate::doctor::{self, Purpose};
 use crate::gate::steps::{self, Step};
 use crate::gate::{names, preflight, run_steps};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 
 pub const USAGE: &str = "ci-fast [--group gates|lint] [--from <step>] [--only <step>] [--list]";
 

@@ -1,4 +1,4 @@
-use super::obfuscate::{default_snowflake_obfuscator, IdObfuscator};
+use super::obfuscate::{IdObfuscator, default_snowflake_obfuscator};
 use super::radix::MAX_ENCODED_ID_LEN;
 use super::{IdError, SnowflakeId};
 use std::collections::HashSet;

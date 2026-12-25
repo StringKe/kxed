@@ -8,8 +8,8 @@ use kxed_core::auth::{
     ActionSchema, Authorizer, AuthzError, AuthzRequest, BoxFuture, EntityTypeSchema, EntityUid,
     PrincipalUid, SchemaRegistry,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn order_registry() -> SchemaRegistry {
     let mut reg = SchemaRegistry::new();
@@ -223,7 +223,7 @@ async fn closure_cache_hits_within_scope_and_invalidates_on_mutations() {
 #[cfg(feature = "seaorm-sqlite")]
 #[tokio::test]
 async fn sql_entity_store_creates_parent_and_revision_indexes_and_batches_apply_delta() {
-    use crate::auth::engine::{SqlEntityStore, AUTH_EDGES_TABLE};
+    use crate::auth::engine::{AUTH_EDGES_TABLE, SqlEntityStore};
     use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
 
     let db = Database::connect("sqlite::memory:").await.unwrap();

@@ -1,9 +1,9 @@
-use super::load::{exchange, tally, Counts, Load, Outcome, Reply, Sample};
+use super::load::{Counts, Load, Outcome, Reply, Sample, exchange, tally};
 use super::ws::WsLoad;
-use super::{expect_result, sigterm_and_wait, submit_sleep, wait_status, Fixture};
+use super::{Fixture, expect_result, sigterm_and_wait, submit_sleep, wait_status};
 use crate::rooms_cluster::spawn::Cluster;
 use crate::rooms_cluster::window::wait_converged;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::time::{Duration, Instant};
 
 /// 在途持久任务在停机时由 Task drain 等它跑完；时长必须远小于 12 秒 lifecycle 窗口，超出即按合同非零退出。

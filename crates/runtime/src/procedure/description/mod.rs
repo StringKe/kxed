@@ -3,13 +3,13 @@
 mod shapes;
 
 pub use shapes::{
-    is_unit, is_wide_int64, merge_all_of, ref_name, split_nullable, string_enum, tagged_union,
-    Variant,
+    Variant, is_unit, is_wide_int64, merge_all_of, ref_name, split_nullable, string_enum,
+    tagged_union,
 };
 
 use super::ProcedureKind;
-use kxed_core::command::{usage_error, Output};
 use kxed_core::AppErr;
+use kxed_core::command::{Output, usage_error};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{self, Read};
@@ -55,7 +55,7 @@ impl ProcedureDescription {
                         return Err(format!(
                             "procedure `{}` is described differently in the two files",
                             procedure.name
-                        ))
+                        ));
                     }
                     _ => {
                         by_name.insert(procedure.name.clone(), procedure);
@@ -132,7 +132,11 @@ fn procedure(
                 ));
             }
             match types.get(type_name) {
-                Some(existing) if existing != value => return Err(format!("type `{type_name}` has two different definitions (seen again in `{name}`); give one of them #[schema(as = ..)]")),
+                Some(existing) if existing != value => {
+                    return Err(format!(
+                        "type `{type_name}` has two different definitions (seen again in `{name}`); give one of them #[schema(as = ..)]"
+                    ));
+                }
                 _ => {
                     types.insert(type_name.clone(), value.clone());
                 }

@@ -45,7 +45,7 @@ pub async fn invite_member(ctx: &AppCtx, input: InviteMember) -> Result<(), AppE
 
 #[cfg(test)]
 mod tests {
-    use super::{invite_member, InviteMember};
+    use super::{InviteMember, invite_member};
     use crate::acting::acting;
     use crate::db;
     use kxed::plugins::livecell::fly::account::NewAccount;

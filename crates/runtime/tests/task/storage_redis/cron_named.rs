@@ -1,11 +1,11 @@
-use super::service_support::{settings, Host, Probe};
-use super::support::{declaration, Fixture};
+use super::service_support::{Host, Probe, settings};
+use super::support::{Fixture, declaration};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{CronAdmission, CronList, CronStore, TaskStoreError};
 use kxed_runtime::task::{
-    CronCancelOutcome, CronControlError, CronSchedule, CronScheduleId, TaskService, TaskSpec,
-    MAX_CRON_SCHEDULE_PAGE,
+    CronCancelOutcome, CronControlError, CronSchedule, CronScheduleId, MAX_CRON_SCHEDULE_PAGE,
+    TaskService, TaskSpec,
 };
 use std::collections::BTreeSet;
 use std::sync::Arc;

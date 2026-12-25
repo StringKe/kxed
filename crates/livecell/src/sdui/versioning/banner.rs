@@ -1,14 +1,14 @@
 //! `VersionBanner` 组件：历史快照只读预览横幅，清晰标识当前预览的历史版本号、创建时间与作者，提供「返回当前版本」「与当前对比」「回滚到此版本」三个动作槽。
 
 use super::status::VersionStatus;
-use super::{versioning_style, VERSION_BANNER};
+use super::{VERSION_BANNER, versioning_style};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema,
-    SchemaComponent, SchemaSource,
+    Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaComponent, SchemaSource,
+    field_api::component_asset_builders,
 };
 use crate::sdui::{
-    icons, push_assets, push_style, view, Assets, Button, Color, Lazy, MessageArg, RenderSink,
-    RenderSsr, Size, TimeDisplay, Variant,
+    Assets, Button, Color, Lazy, MessageArg, RenderSink, RenderSsr, Size, TimeDisplay, Variant,
+    icons, push_assets, push_style, view,
 };
 use serde_json::Value;
 

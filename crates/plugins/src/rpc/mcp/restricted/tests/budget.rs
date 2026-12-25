@@ -1,19 +1,19 @@
-use super::{boot_restricted, post_mcp, HubListApps, StubAuthenticator, StubAuthorizer};
+use super::{HubListApps, StubAuthenticator, StubAuthorizer, boot_restricted, post_mcp};
 use crate::rpc::mcp::{
     McpPlugin, RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpIdentity,
     RestrictedMcpRequest,
 };
 use axum::http::StatusCode;
+use kxed_core::AppCtx;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, FilterPlan, FilterRequest,
     PrincipalUid,
 };
 use kxed_core::testing::geometric_midpoint;
-use kxed_core::AppCtx;
 use serde_json::json;
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_millis(50);

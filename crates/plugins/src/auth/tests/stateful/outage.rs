@@ -7,14 +7,14 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
     StoredRecord,
 };
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
-use axum::routing::get;
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::get;
 use kxed_core::RequestContext;
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tower::ServiceExt;
 
 #[derive(Default)]

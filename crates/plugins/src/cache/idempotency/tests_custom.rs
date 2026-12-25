@@ -1,4 +1,4 @@
-use super::{idempotency, IdempotencyConfig, IdempotencyConflict, IdempotencyKey};
+use super::{IdempotencyConfig, IdempotencyConflict, IdempotencyKey, idempotency};
 use crate::cache::Cache;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
@@ -7,8 +7,8 @@ use axum::routing::post;
 use axum::{Extension, Json, Router};
 use http_body_util::BodyExt;
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Notify;
 use tower::ServiceExt;
 

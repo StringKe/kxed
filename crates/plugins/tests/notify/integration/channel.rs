@@ -1,7 +1,7 @@
 //! 应用通道：`with_channel` 登记、`Channels::custom` 选用、`to_channel` 给正文，与在线推送共用 outbox 的租约、退避与死信。
 
 use crate::support::{
-    manual, manual_with, outbox_rows, seaorm, sqlite, until_async, user, FakePush,
+    FakePush, manual, manual_with, outbox_rows, seaorm, sqlite, until_async, user,
 };
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
@@ -10,7 +10,7 @@ use kxed_plugins::notify::{
     ChannelDelivery, Channels, Notification, NotifyChannel, NotifyError, NotifyPlugin, NotifyRelay,
     NotifyStore, Recipient,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 

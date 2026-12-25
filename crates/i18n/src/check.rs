@@ -1,9 +1,9 @@
+use crate::Locale;
 use crate::catalog::{join_errors, new_bundle};
 use crate::format::fluent::take_rejection;
 use crate::ftl::extract_messages;
-use crate::Locale;
-use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::FluentResource;
+use fluent_bundle::concurrent::FluentBundle;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,8 +1,8 @@
-use super::{quoted, Dialect, Driver, UnboundedDdl};
-use crate::task::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey};
-use crate::task::storage::sql::SqlTaskStore;
-use crate::task::storage::TaskStoreError;
+use super::{Dialect, Driver, UnboundedDdl, quoted};
 use crate::task::TaskFuture;
+use crate::task::storage::TaskStoreError;
+use crate::task::storage::sql::SqlTaskStore;
+use crate::task::storage::sql::claim::{ClaimCandidate, WindowKey, decode_all, window_keys};
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, LockBehavior, LockType, Order, SelectStatement};
 use sea_orm::{ConnectOptions, DatabaseTransaction, DbBackend, Statement};
@@ -69,7 +69,9 @@ impl Driver for Postgres {
 
     /// 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
     fn session_limits(&self) -> Option<&'static str> {
-        Some("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'")
+        Some(
+            "SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'",
+        )
     }
 
     fn unbounded_ddl(&self) -> Option<UnboundedDdl> {

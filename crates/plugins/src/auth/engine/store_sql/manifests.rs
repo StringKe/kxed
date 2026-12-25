@@ -1,5 +1,5 @@
 use super::SqlEntityStore;
-use crate::auth::engine::store::{now_utc_us, StoredManifest};
+use crate::auth::engine::store::{StoredManifest, now_utc_us};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{

@@ -1,10 +1,10 @@
 //! 代码 entry：取值原样排进 `<pre><code>`。内容仍经 `Html::text` 转义，代码块只改排版，不改变取值是否可信这件事。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
-use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::RenderSink;
+use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 
 /// 代码条目：日志、SQL、配置片段这类需要保留空白与换行的取值用它。缺省带复制键，同 Mantine CodeHighlight 的 `withCopyButton`；不要时写 `copyable_if(false)`。
 pub struct CodeEntry {

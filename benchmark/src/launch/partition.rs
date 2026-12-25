@@ -1,7 +1,7 @@
 //! 分区注入：在实例的网络命名空间里静默丢包。Fabric 分区只丢来自指定实例的入站包，发送方看到的是链路丢包，双向分区由两侧各自丢弃对方的入站包组成。
 //! 外部端点（数据源）的命名空间不归启动器管，两个方向都在实例一侧丢弃。
 
-use super::{ports, Launcher, Mode};
+use super::{Launcher, Mode, ports};
 use std::net::{IpAddr, SocketAddr};
 
 /// 被切断的 Fabric 平面：TCP session、UDP gossip 或两者。

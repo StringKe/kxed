@@ -1,7 +1,7 @@
 //! 缺口 3 回归：按 Realm 策略已启用标识解析（含工号、确定顺序、禁用隔离、防枚举与故障 503）。
 
 use super::faulty_store::FaultyFindStore;
-use super::{seed_staff, staff_config, test_keyring, PASSWORD};
+use super::{PASSWORD, seed_staff, staff_config, test_keyring};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::config::{IdentityConfig, IdentityRule, RealmConfig, ScopeRule};
 use crate::identity::model::{IdentityType, UserStatus};
@@ -9,8 +9,8 @@ use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::identity::types::BindIdentityRequest;
 use kxed_livecell::fly::account::{AccountError, AccountLogin, AccountService};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[tokio::test]
 async fn gap3_fly_login_resolves_enabled_employee_no_and_prevents_enumeration() {

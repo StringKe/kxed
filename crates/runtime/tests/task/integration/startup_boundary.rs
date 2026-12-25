@@ -7,9 +7,9 @@ use kxed_runtime::task::{
     RemoteRejection, TaskId, TaskOrigin, TaskOutcome, TaskPlugin, TaskService, TaskSettings,
     TaskSpec, TaskSubmitError,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use support::{CountingTask, COUNTING_RUNS, SERIALIZATIONS, SERIAL_TEST};
+use std::sync::atomic::{AtomicBool, Ordering};
+use support::{COUNTING_RUNS, CountingTask, SERIAL_TEST, SERIALIZATIONS};
 
 fn schedule() -> CronSchedule {
     CronSchedule::parse("0 0 * * * * *").unwrap()
@@ -83,7 +83,14 @@ async fn uncommitted_task_service_rejects_local_cron_and_remote_work() {
     let effects = COUNTING_RUNS.load(Ordering::Acquire);
     let encoded = SERIALIZATIONS.load(Ordering::Acquire);
     assert!(startup.is_err());
-    assert!(rejected && matches!(remote, RemoteExecuteReply::Rejected(RemoteRejection::Closed)), "startup={startup:?}, cleanup={cleanup:?}, rejected={rejected}, remote={remote:?}, effects={effects}, encoded={encoded}");
+    assert!(
+        rejected
+            && matches!(
+                remote,
+                RemoteExecuteReply::Rejected(RemoteRejection::Closed)
+            ),
+        "startup={startup:?}, cleanup={cleanup:?}, rejected={rejected}, remote={remote:?}, effects={effects}, encoded={encoded}"
+    );
     assert_eq!(effects, 0);
     assert_eq!(
         encoded, 0,

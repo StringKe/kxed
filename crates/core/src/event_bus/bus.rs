@@ -1,7 +1,7 @@
 //! `EventEmitter` SPI、`PluginEventBus` 注入句柄与事务提交后 `PendingEvents` 派发队列。
 
 use super::envelope::{current_clock_ms, generate_event_id};
-use super::{EventEmitError, EventEnvelope, DEFAULT_MAX_EVENT_HOPS, MAX_ALLOWED_EVENT_HOPS};
+use super::{DEFAULT_MAX_EVENT_HOPS, EventEmitError, EventEnvelope, MAX_ALLOWED_EVENT_HOPS};
 use crate::plugin::AppState;
 use serde::Serialize;
 use std::fmt;

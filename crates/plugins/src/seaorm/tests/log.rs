@@ -233,9 +233,11 @@ async fn named_probes_warn_when_the_file_goes_away_and_log_the_recovery() {
     assert_eq!(level, Level::WARN);
     assert_eq!(fields["connection"], "analytics");
     assert!(fields.contains_key("kind"), "{fields:?}");
-    assert!(fields
-        .values()
-        .all(|value| !value.contains("analytics.sqlite")));
+    assert!(
+        fields
+            .values()
+            .all(|value| !value.contains("analytics.sqlite"))
+    );
 
     std::fs::File::create(&analytics).unwrap();
     let (level, fields) = logged(&logs, "named database health check recovered").await;

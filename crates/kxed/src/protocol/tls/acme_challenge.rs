@@ -1,5 +1,5 @@
-use super::acme_dns::{group_dns01_challenges, Dns01Client, Dns01Config, DnsChallengeRecord};
 use super::AcmeChallengeStore;
+use super::acme_dns::{Dns01Client, Dns01Config, DnsChallengeRecord, group_dns01_challenges};
 use instant_acme::{AuthorizationStatus, ChallengeType, Order, OrderStatus, RetryPolicy};
 
 pub(super) async fn poll_order_ready(order: &mut Order) -> Result<OrderStatus, String> {

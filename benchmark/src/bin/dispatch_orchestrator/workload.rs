@@ -1,7 +1,7 @@
 use super::protocol::{Answer, Measurement, Mode, Outcome, Work};
-use kxed::__private::{DispatchReply, DISPATCH_KIND};
+use kxed::__private::{DISPATCH_KIND, DispatchReply};
 use kxed::dispatch::DispatchError;
-use kxed::{dispatch, AppCtx, AppErr, CallFailure as _};
+use kxed::{AppCtx, AppErr, CallFailure as _, dispatch};
 use kxed_runtime::fabric::{Dest, FabricHandle, NodeId};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};

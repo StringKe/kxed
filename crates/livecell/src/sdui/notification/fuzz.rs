@@ -1,7 +1,7 @@
 //! `fuzz/` 的入口：通知通道里的 message 可能是产品写进纯文本的用户输入，也可能是持 PSK 的成员转发来的富通知。
 
-use super::payload::{decode, encode, parse, NotificationPayload};
-use super::{reseal_peer_html, strip_unsealed_html, Notification};
+use super::payload::{NotificationPayload, decode, encode, parse};
+use super::{Notification, reseal_peer_html, strip_unsealed_html};
 use crate::sdui::PreEscaped;
 
 fn is_class_token(value: &str) -> bool {
@@ -47,10 +47,12 @@ pub fn notification_payload(data: &[u8]) -> bool {
     assert_eq!(without_html(&filtered), without_html(&payload));
     assert!(filtered.icon.as_deref().is_none_or(inert));
     assert!(filtered.actions.iter().all(|action| inert(action)));
-    assert!(filtered
-        .actions
-        .iter()
-        .all(|action| all.actions.contains(action)));
+    assert!(
+        filtered
+            .actions
+            .iter()
+            .all(|action| all.actions.contains(action))
+    );
     structured
 }
 

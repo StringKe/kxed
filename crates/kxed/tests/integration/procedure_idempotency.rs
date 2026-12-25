@@ -12,8 +12,8 @@ use kxed::plugins::auth::{
 };
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 static RUNS: AtomicU32 = AtomicU32::new(0);
 

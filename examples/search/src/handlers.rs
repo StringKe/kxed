@@ -1,4 +1,4 @@
-use crate::article::{entity, Article};
+use crate::article::{Article, entity};
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, ModelTrait};
 use kxed::plugins::search::{Filter, Scope, SearchRequest, Searchable, Total};
 use kxed::prelude::*;

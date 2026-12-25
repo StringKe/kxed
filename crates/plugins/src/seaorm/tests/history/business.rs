@@ -1,7 +1,7 @@
 //! `audit::record` 业务审计记录、`update_many_recorded` 逐行变更记录与 `kxed_audit_log` 只追加触发器。
 
 use super::{create, doc, editor, seed};
-use crate::seaorm::audit::{self, within_actor, SqlDialect};
+use crate::seaorm::audit::{self, SqlDialect, within_actor};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait, TransactionTrait,
@@ -82,10 +82,12 @@ async fn update_many_recorded_writes_one_line_per_changed_row(db: &DatabaseConne
         let stored = doc::Entity::find_by_id(id).one(db).await.unwrap().unwrap();
         assert_eq!((stored.title.as_str(), stored.updated_by_id), ("final", 47));
     }
-    assert!(audit::history::<doc::Entity>(db, 3)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        audit::history::<doc::Entity>(db, 3)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     let rotated =
         <doc::Entity as EntityTrait>::update_many().col_expr(doc::Column::Secret, Expr::val("s2"));
@@ -127,10 +129,11 @@ async fn the_log_rejects_updates_and_deletes(db: &DatabaseConnection) {
         assert!(refused.is_err(), "{statement}");
     }
     if dialect == SqlDialect::Postgres {
-        assert!(db
-            .execute_unprepared("TRUNCATE kxed_audit_log")
-            .await
-            .is_err());
+        assert!(
+            db.execute_unprepared("TRUNCATE kxed_audit_log")
+                .await
+                .is_err()
+        );
     }
     let entries = audit::records(db, "orders").await.unwrap();
     assert_eq!(entries.len(), 1);
@@ -221,10 +224,11 @@ mod sqlite {
         audit::record(&db, "orders", "refund", json!({}))
             .await
             .unwrap();
-        assert!(db
-            .execute_unprepared("DELETE FROM kxed_audit_log")
-            .await
-            .is_err());
+        assert!(
+            db.execute_unprepared("DELETE FROM kxed_audit_log")
+                .await
+                .is_err()
+        );
         migrations.last().unwrap().down(&manager).await.unwrap();
         assert!(manager.has_table("kxed_audit_log").await.unwrap());
         db.execute_unprepared("DELETE FROM kxed_audit_log")

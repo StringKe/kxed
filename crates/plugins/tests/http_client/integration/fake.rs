@@ -4,7 +4,7 @@ use crate::Upstream;
 use axum::http::StatusCode;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_plugins::http_client::{FakeResponse, HttpClient, HttpClientError, HttpFake, Method};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn a_route_answers_and_the_request_is_recorded_with_query_and_body() {

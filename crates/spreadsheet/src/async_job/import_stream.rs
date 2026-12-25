@@ -1,7 +1,7 @@
 use super::import_sources::{
-    open_csv_row_stream, open_xlsx_row_stream, ProbedSource, RowStream, RowStreamEvent,
+    ProbedSource, RowStream, RowStreamEvent, open_csv_row_stream, open_xlsx_row_stream,
 };
-use super::{storage_error, AsyncImportRequest, SpreadsheetJobProgress};
+use super::{AsyncImportRequest, SpreadsheetJobProgress, storage_error};
 use crate::import::issues_to_error;
 use crate::{
     BatchApplyOutcome, ImportMode, ImportOptions, ImportReport, ImportRowError, ImportedRow,

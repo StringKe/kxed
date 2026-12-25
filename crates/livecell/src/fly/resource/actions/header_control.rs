@@ -1,5 +1,5 @@
-use super::row_control::{resolve_toggle_control, ResolvedControl};
 use super::ResourceAction;
+use super::row_control::{ResolvedControl, resolve_toggle_control};
 use crate::sdui::{
     Action, ActionChrome, ClosureCtx, Color, MenuItem, OverlayPlacement, Popconfirm, RenderSink,
     SchemaComponent, ToggleAction,

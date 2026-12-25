@@ -1,9 +1,9 @@
 use super::*;
-use crate::task::runtime::cron::fence::revalidate_suspects;
 use crate::task::runtime::RuntimeShared;
+use crate::task::runtime::cron::fence::revalidate_suspects;
 use crate::task::{
     CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement, CronRound, CronRoundFuture,
-    InstalledTaskAdapter, TaskSettings, MAX_REMOTE_ENCODED_BYTES,
+    InstalledTaskAdapter, MAX_REMOTE_ENCODED_BYTES, TaskSettings,
 };
 
 /// 每个对端对探针都回同一个应答的 placement。

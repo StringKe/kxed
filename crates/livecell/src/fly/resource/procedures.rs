@@ -4,10 +4,10 @@
 use super::{ResourceContract, ResourceError, ResourceErrorKind};
 use crate::sdui::table::{RecordError, RecordPage, RecordSource, TableQuery};
 use crate::sdui::{
-    current_procedures, LiveError, OwnedProcedures, ProcedureRecords, ProcedureUsage,
-    SharedRecordSource,
+    LiveError, OwnedProcedures, ProcedureRecords, ProcedureUsage, SharedRecordSource,
+    current_procedures,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(crate) async fn slot_write<R: ResourceContract + ?Sized>(
     slot: fn(ResourceProcedures) -> Option<&'static str>,

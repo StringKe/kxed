@@ -36,29 +36,28 @@ pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL, WEBHOOK_PROCESSING_T
 #[cfg(feature = "cache-http")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cache-http")))]
 pub use http::{
-    response_cache, ResponseCache, ResponseCacheConfig, ResponseCacheLayer, ResponseCacheQueryMode,
-    ResponseCacheService, DEFAULT_MAX_BODY_BYTES, DEFAULT_RESPONSE_CACHE_TTL,
+    DEFAULT_MAX_BODY_BYTES, DEFAULT_RESPONSE_CACHE_TTL, ResponseCache, ResponseCacheConfig,
+    ResponseCacheLayer, ResponseCacheQueryMode, ResponseCacheService, response_cache,
 };
 #[cfg(feature = "cache-http")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cache-http")))]
 pub use idempotency::{
-    idempotency, IdempotencyConfig, IdempotencyConflict, IdempotencyConflictFormatter,
-    IdempotencyFingerprinter, IdempotencyKey, IdempotencyKeyScopeExtractor, IdempotencyLayer,
-    IdempotencyService, DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL,
-    DEFAULT_MAX_IDEMPOTENCY_REQUEST_BYTES, DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES,
-    IDEMPOTENCY_OPERATION_ID_HEADER,
+    DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL, DEFAULT_MAX_IDEMPOTENCY_REQUEST_BYTES,
+    DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES, IDEMPOTENCY_OPERATION_ID_HEADER, IdempotencyConfig,
+    IdempotencyConflict, IdempotencyConflictFormatter, IdempotencyFingerprinter, IdempotencyKey,
+    IdempotencyKeyScopeExtractor, IdempotencyLayer, IdempotencyService, idempotency,
 };
 pub use lock::{CacheLock, CacheLockRenewal};
 pub use plugin::{CacheCapability, CachePlugin};
 pub use sorted::SortedSet;
 #[cfg(feature = "cache-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cache-sql")))]
-pub use sql::{cache_migrations, cache_migrations_for, SqlCacheBackend, SqlCacheStore};
+pub use sql::{SqlCacheBackend, SqlCacheStore, cache_migrations, cache_migrations_for};
 pub use tables::{
     CacheTables, DEFAULT_ENTRIES_TABLE, DEFAULT_LOCKS_TABLE, DEFAULT_META_TABLE,
     DEFAULT_SORTED_SETS_TABLE,
 };
-pub use tags::{TaggedCache, TAG_GENERATION_TTL};
+pub use tags::{TAG_GENERATION_TTL, TaggedCache};
 pub use topology::{CacheLocality, CacheScope};
 
 pub type CacheKey = Arc<str>;

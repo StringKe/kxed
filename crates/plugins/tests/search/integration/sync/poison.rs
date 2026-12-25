@@ -1,11 +1,11 @@
 //! 回读时单行出错：应用实现 panic 与单行解码失败只让该 key 失败，同批其他 key 照常写入。
 
-use crate::sync::support::{settings, Fixture, POISON_TABLE};
+use crate::sync::support::{Fixture, POISON_TABLE, settings};
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, EntityTrait, Select, TransactionTrait};
 use kxed_plugins::search::sync::{SyncRegistry, SyncRelay, SyncSettings};
 use kxed_plugins::search::{IndexSchema, Searchable};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub mod row {

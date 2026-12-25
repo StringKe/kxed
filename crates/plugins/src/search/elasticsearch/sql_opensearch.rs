@@ -1,9 +1,9 @@
-use super::sql::{plain_param, OpenCursor, SqlPage, SqlRows, FETCH_SIZE};
 use super::Cluster;
+use super::sql::{FETCH_SIZE, OpenCursor, SqlPage, SqlRows, plain_param};
 use crate::search::{FilterValue, SearchError};
 use reqwest::Method;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const OS_SQL: &str = "_plugins/_sql?format=jdbc";
 const OS_CLOSE: &str = "_plugins/_sql/close";

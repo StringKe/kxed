@@ -1,5 +1,5 @@
 use super::*;
-use kxed_runtime::task::storage::{GraphChildBatch, GraphChildEntry, GRAPH_APPEND_BATCH};
+use kxed_runtime::task::storage::{GRAPH_APPEND_BATCH, GraphChildBatch, GraphChildEntry};
 use std::ops::Range;
 
 fn batch(root: TaskLease, ordinals: Range<u32>) -> GraphChildBatch {
@@ -72,12 +72,14 @@ async fn one_script_call_admits_a_full_batch_and_replays_overlapping_prefixes() 
         fixture.store.append_graph_children(next.clone()).await,
         Err(TaskStoreError::IdempotencyConflict)
     );
-    assert!(fixture
-        .store
-        .get(next.children[0].task.id)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .get(next.children[0].task.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(emitted(&fixture, root).await, full + 6);
     reconnected.close().await.unwrap();
     fixture.close().await;
@@ -143,12 +145,14 @@ async fn capacity_seal_and_fencing_reject_the_whole_batch() {
             .unwrap(),
         GraphAppendOutcome::Sealed
     );
-    assert!(fixture
-        .store
-        .get(mixed.children[1].task.id)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .get(mixed.children[1].task.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(emitted(&fixture, tiny).await, 2);
     fixture.close().await;
 }

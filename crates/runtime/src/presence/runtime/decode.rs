@@ -1,6 +1,6 @@
 use crate::fabric::Uid;
 use crate::presence::tracking::TopicFrame;
-use crate::presence::types::{Evict, Put, SyncFrame, MAX_UID_BYTES};
+use crate::presence::types::{Evict, MAX_UID_BYTES, Put, SyncFrame};
 use bytes::Bytes;
 use serde::Deserialize;
 

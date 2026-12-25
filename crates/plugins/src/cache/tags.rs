@@ -4,8 +4,8 @@
 use crate::cache::handle::compute::tolerate;
 use crate::cache::lock::owner_token;
 use crate::cache::{Cache, CacheError, CacheValue};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;

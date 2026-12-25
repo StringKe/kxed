@@ -1,13 +1,13 @@
 #![cfg(feature = "fly-sqlite")]
 
 use super::*;
-use crate::fly::seaorm::filter_helpers::{
-    exists_subquery, in_values_chunked, require_at_most_one_group, FunnelOutcome,
-};
 use crate::fly::ResourceErrorKind;
+use crate::fly::seaorm::filter_helpers::{
+    FunnelOutcome, exists_subquery, in_values_chunked, require_at_most_one_group,
+};
 use crate::sdui::TableQuery;
 use sea_orm::{
-    sea_query::Query as SeaQuery, Condition, DatabaseBackend, ExprTrait, QueryTrait, Statement,
+    Condition, DatabaseBackend, ExprTrait, QueryTrait, Statement, sea_query::Query as SeaQuery,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -49,27 +49,37 @@ async fn strict_indexed_filters_rejects_unsafe_store_declarations() {
             .with_strict_indexed_filters()
             .is_err()
     );
-    assert!(base(vec![ColumnRule::new(note::Column::DisplayName)
-        .indexed()
-        .filterable_contains()])
-    .with_strict_indexed_filters()
-    .is_err());
-    assert!(base(vec![ColumnRule::new(note::Column::DisplayName)
-        .indexed()
-        .searchable()])
-    .with_strict_indexed_filters()
-    .is_err());
-    assert!(base(vec![
-        ColumnRule::new(note::Column::DisplayName)
-            .indexed()
-            .searchable_prefix()
-            .filterable_prefix(),
-        ColumnRule::new(note::Column::Score)
-            .indexed()
-            .filterable_range(),
-    ])
-    .with_strict_indexed_filters()
-    .is_ok());
+    assert!(
+        base(vec![
+            ColumnRule::new(note::Column::DisplayName)
+                .indexed()
+                .filterable_contains()
+        ])
+        .with_strict_indexed_filters()
+        .is_err()
+    );
+    assert!(
+        base(vec![
+            ColumnRule::new(note::Column::DisplayName)
+                .indexed()
+                .searchable()
+        ])
+        .with_strict_indexed_filters()
+        .is_err()
+    );
+    assert!(
+        base(vec![
+            ColumnRule::new(note::Column::DisplayName)
+                .indexed()
+                .searchable_prefix()
+                .filterable_prefix(),
+            ColumnRule::new(note::Column::Score)
+                .indexed()
+                .filterable_range(),
+        ])
+        .with_strict_indexed_filters()
+        .is_ok()
+    );
 }
 
 #[tokio::test]

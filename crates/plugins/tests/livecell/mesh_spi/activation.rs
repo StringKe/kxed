@@ -1,8 +1,8 @@
 //! `auto` 的 forward 与 recovery 跟随运行期 membership：启动配置没有声明集群的进程被别人当 seed 加入后，从那一刻起铸造的 page 带本机 pinned tag，之前的 page 仍在本机执行。
 
-use crate::scripted::{plugin, ScriptedMesh, PINNED_TAG};
+use crate::scripted::{PINNED_TAG, ScriptedMesh, plugin};
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellRuntime, MountedPage};
 use kxed_plugins::livecell::Viewer;

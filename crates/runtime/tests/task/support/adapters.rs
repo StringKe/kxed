@@ -6,8 +6,8 @@ use kxed_runtime::task::{
     TaskControlUnreachable, TaskHandle, TaskId, TaskLookupError, TaskOwnerTag, TaskRoute,
     TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// 把远端请求原样交给同一测试进程里的另一个 `TaskService`：远端路径行为在同一进程内可观测，coordinator 侧仍走真实 remote 分支。

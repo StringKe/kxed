@@ -1,22 +1,22 @@
 //! 分片攒批落盘提交器：按批次大小与等待窗口合并多个 `CommittedBatch` 并统一唤醒等待方。
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
-use tokio::time::{sleep_until, Instant};
+use tokio::time::{Instant, sleep_until};
 
 use crate::core::{Account, CommittedBatch, RefundDelta};
 use crate::metrics::{record_batch_committed, record_commit_failure};
 use crate::store::{CommitReceipt, LedgerStore, StoreError};
 
 use super::events::{
-    dispatch_event, LedgerBatchCommittedEvent, LedgerDomainEvent, LedgerEventSink,
-    NoopLedgerEventSink,
+    LedgerBatchCommittedEvent, LedgerDomainEvent, LedgerEventSink, NoopLedgerEventSink,
+    dispatch_event,
 };
 
 enum CommitterMsg {

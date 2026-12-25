@@ -1,4 +1,4 @@
-use super::service_support::{settled, until, until_async, Host, Probe};
+use super::service_support::{Host, Probe, settled, until, until_async};
 use super::support::DatabaseFixture;
 use kxed_runtime::task::{
     CancelOutcome, ResultReadError, TaskLookupError, TaskOutcome, TaskService, TaskStatus,
@@ -66,15 +66,21 @@ async fn durable_cancel_metrics_count_replies_without_shutdown_cleanup() {
     );
     host.service.shutdown().await.unwrap();
     let metrics = host.service.render_metrics();
-    assert!(metrics
-        .lines()
-        .any(|line| line == "kxed_task_cancel_total{outcome=\"cancelled\"} 2"));
-    assert!(metrics
-        .lines()
-        .any(|line| line == "kxed_task_cancel_total{outcome=\"too_late\"} 1"));
-    assert!(metrics
-        .lines()
-        .any(|line| line == "kxed_task_result_read_total{outcome=\"ok\"} 2"));
+    assert!(
+        metrics
+            .lines()
+            .any(|line| line == "kxed_task_cancel_total{outcome=\"cancelled\"} 2")
+    );
+    assert!(
+        metrics
+            .lines()
+            .any(|line| line == "kxed_task_cancel_total{outcome=\"too_late\"} 1")
+    );
+    assert!(
+        metrics
+            .lines()
+            .any(|line| line == "kxed_task_result_read_total{outcome=\"ok\"} 2")
+    );
 }
 
 /// 持久结果过了 `result_ttl`、仍在宽限期内：查询、状态与结果读取都报告已过期，结果读取按 `expired` 计数。

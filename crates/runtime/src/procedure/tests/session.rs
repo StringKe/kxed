@@ -1,6 +1,6 @@
 use super::{as_user, state};
 use crate::procedure::{
-    mutation, subscription, CallRequest, Capabilities, Origin, Session, Streamed, WireOutput,
+    CallRequest, Capabilities, Origin, Session, Streamed, WireOutput, mutation, subscription,
 };
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde_json::Value;

@@ -1,13 +1,13 @@
 use super::ListPage;
 use crate::fly::resource::{
-    EmbeddedRelation, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
-    ResourceRoutes, ViewPage, ACTION_DELETE,
+    ACTION_DELETE, EmbeddedRelation, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourceRoutes, ViewPage,
 };
 use crate::sdui::{
     LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema, Table, TableQuery,
     TableState, TextInput, TextInputColumn, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -120,8 +120,8 @@ impl ResourceContract for ChildItems {
 }
 
 #[tokio::test]
-async fn embedded_relation_isolates_delete_namespace_preserves_relation_query_and_dispatches_inline(
-) {
+async fn embedded_relation_isolates_delete_namespace_preserves_relation_query_and_dispatches_inline()
+ {
     let parent = ChildItems::seeded();
     let notes = ChildItems::seeded();
     let audit = ChildItems::seeded();

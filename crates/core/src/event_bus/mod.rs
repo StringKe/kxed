@@ -10,7 +10,7 @@ mod tests;
 
 pub use bus::{EventEmitFuture, EventEmitter, PendingEvents, PluginEventBus};
 pub use envelope::{
-    current_event_causation, within_event_causation, EventCausation, EventDeliveryMode,
-    EventEnvelope, EventMeta, DEFAULT_MAX_EVENT_HOPS, MAX_ALLOWED_EVENT_HOPS,
+    DEFAULT_MAX_EVENT_HOPS, EventCausation, EventDeliveryMode, EventEnvelope, EventMeta,
+    MAX_ALLOWED_EVENT_HOPS, current_event_causation, within_event_causation,
 };
 pub use error::EventEmitError;

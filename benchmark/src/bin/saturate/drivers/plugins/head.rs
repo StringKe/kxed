@@ -1,9 +1,9 @@
 use super::config;
 use super::http::{Client, Reply};
-use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate_then};
 use kxed::App;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const CONNECTION_BUFFER: usize = 16 * 1024;

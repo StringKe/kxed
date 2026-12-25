@@ -7,11 +7,11 @@ use crate::rollups::engine::{
     CheckReport, RollupEngine, RollupsStatusSnapshot, TickReport, WorkReport,
 };
 use crate::rollups::error::RollupError;
-use crate::rollups::guard::{is_within_migration, record_tx_mark, WriteGuard};
+use crate::rollups::guard::{WriteGuard, is_within_migration, record_tx_mark};
 use crate::rollups::model::RollupSpec;
 use crate::rollups::store::{RollupLedgerStore, WindowRow};
-use sea_orm::prelude::DateTimeUtc;
 use sea_orm::DatabaseTransaction;
+use sea_orm::prelude::DateTimeUtc;
 
 /// 注册于 `AppState` 的预聚合运行时主句柄。
 #[derive(Clone)]

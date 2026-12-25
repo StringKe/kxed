@@ -1,5 +1,5 @@
-use super::fetch::{self, retry_index, Arrivals, Hosted, Loaded, Outcome, Stage};
-use super::filters::{self, DashboardFilters, FilterBar, ACTION_FILTER_RESET};
+use super::fetch::{self, Arrivals, Hosted, Loaded, Outcome, Stage, retry_index};
+use super::filters::{self, ACTION_FILTER_RESET, DashboardFilters, FilterBar};
 use super::hooks;
 use super::slot::Slot;
 use super::{DashboardContract, DashboardLoadCtx};

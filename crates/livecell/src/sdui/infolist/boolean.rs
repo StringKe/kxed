@@ -1,12 +1,12 @@
 //! 布尔 entry：真假各自渲染成一个图标与一个语义色。取值缺席时走空值占位，否则一条还没有数据的记录会显示成一个明确的「假」。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
 use crate::sdui::display::display_style;
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::value::boolean_state;
-use crate::sdui::{push_style, PreEscaped, RenderSink};
+use crate::sdui::{PreEscaped, RenderSink, push_style};
 
 /// 布尔条目。真假判定与 checkbox 的 `is_truthy` 同源，`"yes"`、`1` 与 `true` 都算真。
 pub struct BooleanEntry {

@@ -3,7 +3,7 @@
 use crate::sync::engine::{BatchFault, FaultEngine};
 use crate::sync::support::{Fixture, Item, TABLE};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
-use kxed_plugins::search::sync::{ImportState, ReindexOptions, SyncRelay, PROGRESS_TABLE};
+use kxed_plugins::search::sync::{ImportState, PROGRESS_TABLE, ReindexOptions, SyncRelay};
 use kxed_plugins::search::{Scope, SearchError, SearchRequest, Searchable};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

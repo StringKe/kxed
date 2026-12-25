@@ -1,6 +1,6 @@
 //! environment 与 config dir 的选择。优先级：builder 显式值 > 进程环境 > `<root>/.env` > 默认值。
 
-use super::dotenv::{DotenvFile, CONFIG_DIR_SELECTOR, ENVIRONMENT_SELECTOR, ENV_FILE_SELECTOR};
+use super::dotenv::{CONFIG_DIR_SELECTOR, DotenvFile, ENV_FILE_SELECTOR, ENVIRONMENT_SELECTOR};
 use super::{ConfigError, EnvironmentOrigin};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

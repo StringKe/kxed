@@ -1,5 +1,5 @@
-use super::radix::IdAlphabet;
 use super::IdError;
+use super::radix::IdAlphabet;
 
 /// 短码允许的默认最小长度。
 pub const MIN_SHORT_CODE_LEN: usize = 6;

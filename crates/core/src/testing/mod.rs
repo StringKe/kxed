@@ -12,9 +12,9 @@ mod ws_mount;
 pub use clock::TestClock;
 pub use error::PluginHarnessError;
 pub use limits::{
-    geometric_midpoint, EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_DEADLINE, UNTESTED_LEASE,
+    EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_DEADLINE, UNTESTED_LEASE, geometric_midpoint,
 };
-pub use log_capture::{pin_callsite_interest, CapturedLogs};
+pub use log_capture::{CapturedLogs, pin_callsite_interest};
 pub use return_paths::HOSTILE_RETURN_PATHS;
 pub use running::RunningPluginHarness;
 

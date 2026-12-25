@@ -1,11 +1,11 @@
-use super::{build_service, MockTransport, OrderCreated};
+use super::{MockTransport, OrderCreated, build_service};
+use crate::domain_events::AppCtxDomainEvents;
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::SubscriptionRegistry;
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::plugin::DomainEventsPlugin;
 use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};
 use crate::domain_events::types::{DomainEventEnvelope, InboxOutcome, VersionedKey};
-use crate::domain_events::AppCtxDomainEvents;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
@@ -190,10 +190,12 @@ async fn subscribe_ctx_without_bound_app_ctx_fails_and_does_not_commit_inbox() {
         err,
         DomainEventError::Handler { ref consumer_group, .. } if consumer_group == "unbound-ctx"
     ));
-    assert!(!store
-        .has_inbox_event("unbound-ctx", "gw-orders", "e-unbound")
-        .await
-        .unwrap());
+    assert!(
+        !store
+            .has_inbox_event("unbound-ctx", "gw-orders", "e-unbound")
+            .await
+            .unwrap()
+    );
 }
 
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]

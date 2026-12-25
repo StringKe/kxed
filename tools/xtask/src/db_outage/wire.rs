@@ -1,7 +1,7 @@
 //! 带 JSON 请求体的单次 HTTP/1.1 交换：`request_for` 不带请求体，发布 Event 的 `/audit` 需要它；读写期限与 `request_for` 一样由调用方按被测上限给出，挂到 handler 期限的应答不会被客户端提前截断。
 
-use crate::protocol::http::{parse, Response};
-use anyhow::{ensure, Context, Result};
+use crate::protocol::http::{Response, parse};
+use anyhow::{Context, Result, ensure};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;

@@ -1,10 +1,10 @@
 //! 纯本机、纯远程与混合三种配置下同一组调用：query、mutation、mutation 流与 subscription。
 
 use crate::support::{
-    call, code, desktop, keychain, kinds, remote, remote_probed, stream, until, Local, Probe,
+    Local, Probe, call, code, desktop, keychain, kinds, remote, remote_probed, stream, until,
 };
 use kxed_core::ExposeSecret;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

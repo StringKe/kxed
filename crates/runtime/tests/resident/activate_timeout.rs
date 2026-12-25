@@ -5,9 +5,9 @@ mod support;
 use kxed_core::plugin::AppState;
 use kxed_core::testing::geometric_midpoint;
 use kxed_runtime::resident::{
-    decode_bounded, dispatch_call, encode_bounded, Resident, ResidentCallError, ResidentCallFrame,
-    ResidentCallReply, ResidentCtx, ResidentId, ResidentRegistration, ResidentService,
-    ResidentSettings, WIRE_MAX_PAYLOAD,
+    Resident, ResidentCallError, ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentId,
+    ResidentRegistration, ResidentService, ResidentSettings, WIRE_MAX_PAYLOAD, decode_bounded,
+    dispatch_call, encode_bounded,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

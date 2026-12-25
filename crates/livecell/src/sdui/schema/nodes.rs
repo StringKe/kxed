@@ -1,5 +1,5 @@
 use super::ClosureCtx;
-use crate::sdui::{render_to_string, render_with_assets, ProcedureUsage, RenderSink, RenderSsr};
+use crate::sdui::{ProcedureUsage, RenderSink, RenderSsr, render_to_string, render_with_assets};
 use std::sync::Arc;
 
 pub trait SchemaComponent: Send + Sync + 'static {
@@ -130,7 +130,9 @@ impl Schema {
             procedure: None,
         };
         if super::Validator::from_schema(added).has_rules() {
-            panic!("the form bound to `{name}` declares .rule(..); validation rules belong to the procedure input");
+            panic!(
+                "the form bound to `{name}` declares .rule(..); validation rules belong to the procedure input"
+            );
         }
         self
     }

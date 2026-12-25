@@ -1,7 +1,7 @@
-use super::layout::{self, Guest, CONTROLLER, CONTROLLER_BINARY_DIR, NODES, NODE_BINARY_DIR};
+use super::layout::{self, CONTROLLER, CONTROLLER_BINARY_DIR, Guest, NODE_BINARY_DIR, NODES};
 use super::ssh;
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::process::Command;
 
 /// 场景用到的全部 bench binary：控制机运行编排进程，节点上运行同名 worker 与 `kxed-resident-node`。
@@ -68,7 +68,12 @@ pub fn push() -> Result<()> {
                 &layout::binaries().join(name),
                 &format!("{directory}/{name}.new"),
             )?;
-            ssh::run(guest, &format!("chmod +x {directory}/{name}.new && mv -f {directory}/{name}.new {directory}/{name}"))?;
+            ssh::run(
+                guest,
+                &format!(
+                    "chmod +x {directory}/{name}.new && mv -f {directory}/{name}.new {directory}/{name}"
+                ),
+            )?;
         }
     }
     Ok(())

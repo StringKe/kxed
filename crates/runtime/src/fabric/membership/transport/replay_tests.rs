@@ -3,7 +3,7 @@
 use super::replay::{ReplayWindow, SenderId, WINDOW};
 use crate::fabric::auth::KEY_ID_LEN;
 use proptest::prelude::*;
-use ring::aead::{LessSafeKey, UnboundKey, AES_256_GCM};
+use ring::aead::{AES_256_GCM, LessSafeKey, UnboundKey};
 use std::collections::HashSet;
 use std::time::Duration;
 

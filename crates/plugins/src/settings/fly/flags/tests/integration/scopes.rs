@@ -95,10 +95,12 @@ async fn pure_global_flag_hides_scope_controls_even_with_legacy_overrides() {
         vec![call(SCOPE_SAVE, vec![json!("maintenance-banner")])],
     )
     .await;
-    assert!(!features
-        .is_active("maintenance-banner", "tenant:injected")
-        .await
-        .unwrap());
+    assert!(
+        !features
+            .is_active("maintenance-banner", "tenant:injected")
+            .await
+            .unwrap()
+    );
 
     running.shutdown().await.unwrap();
 }
@@ -208,10 +210,12 @@ async fn static_scope_options_render_searchable_select_and_prefer_option_labels(
         vec![call(SCOPE_SAVE, vec![json!("billing-v2")])],
     )
     .await;
-    assert!(!features
-        .is_active("billing-v2", "tenant:not-in-list")
-        .await
-        .unwrap());
+    assert!(
+        !features
+            .is_active("billing-v2", "tenant:not-in-list")
+            .await
+            .unwrap()
+    );
 
     // 选择有效选项保存后，已保存覆写列表优先展示 label（Acme Corp）并附带原始 scope_key
     let saved_html = send_commit(
@@ -234,10 +238,12 @@ async fn static_scope_options_render_searchable_select_and_prefer_option_labels(
         vec![call(SCOPE_SAVE, vec![json!("billing-v2")])],
     )
     .await;
-    assert!(features
-        .is_active("billing-v2", "tenant:acme")
-        .await
-        .unwrap());
+    assert!(
+        features
+            .is_active("billing-v2", "tenant:acme")
+            .await
+            .unwrap()
+    );
     assert!(
         row_slice(&saved_html, "billing-v2").contains("Scopes (2)"),
         "{saved_html}"
@@ -335,18 +341,22 @@ async fn async_scope_loader_fetches_options_renders_select_and_handles_errors() 
     )
     .await;
     let features = running.app().features().unwrap();
-    assert!(features
-        .is_active("regional-rollout", "region:eu-west")
-        .await
-        .unwrap());
+    assert!(
+        features
+            .is_active("regional-rollout", "region:eu-west")
+            .await
+            .unwrap()
+    );
     assert_eq!(
         saved_scope_label(&saved_html, "region:eu-west"),
         Some("EU West")
     );
-    assert!(!features
-        .is_active("regional-rollout", "region:us-east")
-        .await
-        .unwrap());
+    assert!(
+        !features
+            .is_active("regional-rollout", "region:us-east")
+            .await
+            .unwrap()
+    );
 
     // 异步加载失败时不崩溃，展示告警提示
     let failed_html = send_commit(

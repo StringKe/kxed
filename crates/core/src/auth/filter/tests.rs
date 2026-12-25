@@ -125,8 +125,10 @@ fn allow_all_and_deny_all_short_circuit() {
             .len(),
         1
     );
-    assert!(FilterPlan::DenyAll
-        .filter_resources(items)
-        .unwrap()
-        .is_empty());
+    assert!(
+        FilterPlan::DenyAll
+            .filter_resources(items)
+            .unwrap()
+            .is_empty()
+    );
 }

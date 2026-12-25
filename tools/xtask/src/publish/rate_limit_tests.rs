@@ -1,12 +1,12 @@
 use super::options::parse;
 use super::rate_limit::{
+    BatchAction, DEFAULT_RETRY_WAIT_SECS, EXISTING_CRATE_BURST_LIMIT, EXISTING_CRATE_PACING_SECS,
+    NEW_CRATE_BURST_LIMIT, NEW_CRATE_PACING_SECS, PacingState, RETRY_SAFETY_BUFFER_SECS,
     compute_retry_wait, decide_after_rate_limit, is_already_uploaded, is_rate_limited,
-    parse_try_again_after, start_after_wait, BatchAction, PacingState, DEFAULT_RETRY_WAIT_SECS,
-    EXISTING_CRATE_BURST_LIMIT, EXISTING_CRATE_PACING_SECS, NEW_CRATE_BURST_LIMIT,
-    NEW_CRATE_PACING_SECS, RETRY_SAFETY_BUFFER_SECS,
+    parse_try_again_after, start_after_wait,
 };
 use super::registry::sparse_index_url;
-use super::summary::{write_github_output, write_github_summary, PublishSummary};
+use super::summary::{PublishSummary, write_github_output, write_github_summary};
 use crate::manifest_check::version::ReleaseStage;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -126,9 +126,11 @@ fn leaky_bucket_pacing_gates_new_and_existing_crates_and_start_after() {
 
     let mut pacing = PacingState::default();
     for i in 0..NEW_CRATE_BURST_LIMIT {
-        assert!(pacing
-            .pacing_wait(true, base + Duration::from_secs(i as u64))
-            .is_none());
+        assert!(
+            pacing
+                .pacing_wait(true, base + Duration::from_secs(i as u64))
+                .is_none()
+        );
         pacing.record_success(true, base + Duration::from_secs(i as u64));
     }
     let after_burst = base + Duration::from_secs(NEW_CRATE_BURST_LIMIT as u64 + 10);
@@ -150,9 +152,11 @@ fn leaky_bucket_pacing_gates_new_and_existing_crates_and_start_after() {
     for i in 0..EXISTING_CRATE_BURST_LIMIT {
         existing_burst.record_success(false, base + Duration::from_secs(i as u64));
         if i + 1 < EXISTING_CRATE_BURST_LIMIT {
-            assert!(existing_burst
-                .pacing_wait(false, base + Duration::from_secs(i as u64 + 1))
-                .is_none());
+            assert!(
+                existing_burst
+                    .pacing_wait(false, base + Duration::from_secs(i as u64 + 1))
+                    .is_none()
+            );
         }
     }
     let after_existing_burst = base + Duration::from_secs(EXISTING_CRATE_BURST_LIMIT as u64);

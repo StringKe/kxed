@@ -1,4 +1,4 @@
-use super::histogram::{escape, LabeledHistogram};
+use super::histogram::{LabeledHistogram, escape};
 use super::labels::{MODES, TERMINALS};
 use std::time::Duration;
 

@@ -67,7 +67,9 @@ pub fn check(evidence: &Evidence<'_>) -> Result<Summary, String> {
                 Kind::SideEffect | Kind::Committed | Kind::Returned
             ) && event.at_micros >= evidence.cut_requested_micros
         }) {
-            return Err(format!("Task {id}: isolated handler reached its side effect after losing the datasource: {effect:?}"));
+            return Err(format!(
+                "Task {id}: isolated handler reached its side effect after losing the datasource: {effect:?}"
+            ));
         }
         let revoked = own
             .iter()
@@ -96,7 +98,9 @@ pub fn check(evidence: &Evidence<'_>) -> Result<Summary, String> {
             ));
         }
         if ledger[id.as_str()].written_at_micros <= revoked {
-            return Err(format!("Task {id}: the committed side effect predates the revocation of the isolated handler"));
+            return Err(format!(
+                "Task {id}: the committed side effect predates the revocation of the isolated handler"
+            ));
         }
         summary.stranded += 1;
         summary.min_handover_gap_micros = summary.min_handover_gap_micros.min(takeover - revoked);
@@ -151,9 +155,17 @@ fn single_rows<'a>(
                 single.insert(task, *row);
             }
             [row] => {
-                return Err(format!("Task {task}: ledger written by pid {} attempt {}, result settled by pid {} attempt {}", row.pid, row.attempt, settled.pid, settled.attempt))
+                return Err(format!(
+                    "Task {task}: ledger written by pid {} attempt {}, result settled by pid {} attempt {}",
+                    row.pid, row.attempt, settled.pid, settled.attempt
+                ));
             }
-            rows => return Err(format!("Task {task}: {} committed side effects: {rows:?}", rows.len())),
+            rows => {
+                return Err(format!(
+                    "Task {task}: {} committed side effects: {rows:?}",
+                    rows.len()
+                ));
+            }
         }
     }
     if single.len() != evidence.ids.len() {

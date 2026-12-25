@@ -8,7 +8,7 @@ mod support;
 use super::super::{cluster, image};
 use crate::rooms_cluster::{client::Client, session_key};
 use crate::support::{self as xtask_support, evidence::Evidence, jwt::Signer};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use cluster::Cluster;
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -128,7 +128,9 @@ fn run_scenarios(head: &str, batch: bool, rolling: bool) -> Result<()> {
     let bare = image::tag(&BARE.identity());
     let guard = image::tag(&GUARD.identity());
     let head = image::tag(head);
-    println!("upgrade-mix notify history: bare {bare} -> HEAD {head} (one batch), bare {bare} -> guard {guard} (rolling)");
+    println!(
+        "upgrade-mix notify history: bare {bare} -> HEAD {head} (one batch), bare {bare} -> guard {guard} (rolling)"
+    );
     if rolling {
         scenario(|cluster, client, _| rolling::run(cluster, client, &bare, &guard))?;
     }

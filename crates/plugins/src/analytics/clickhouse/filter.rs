@@ -1,5 +1,5 @@
 use super::client::Params;
-use super::columns::{ident, timestamp, DELETED};
+use super::columns::{DELETED, ident, timestamp};
 use crate::search::{FieldType, Filter, FilterValue, IndexSchema, SearchError};
 use std::ops::Bound;
 
@@ -77,7 +77,7 @@ fn literal(
         (_, FilterValue::Int(number)) => ("Int64", number.to_string()),
         (_, FilterValue::Float(number)) if number.is_finite() => ("Float64", number.to_string()),
         (_, FilterValue::Float(_)) => {
-            return Err(SearchError::invalid("a float filter value must be finite"))
+            return Err(SearchError::invalid("a float filter value must be finite"));
         }
         (_, FilterValue::Text(text)) => ("String", text.clone()),
     })

@@ -1,10 +1,10 @@
 use super::handshake;
 use crate::livecell::forward::{LcHeader, LcOp, LivecellForward};
-use crate::livecell::mesh::scripted::{connect_message, forward_on, ScriptedMesh, Sent};
+use crate::livecell::mesh::scripted::{ScriptedMesh, Sent, connect_message, forward_on};
 use crate::livecell::mesh::{MeshInbound, OwnerId};
 use bytes::Bytes;
 use kxed_livecell::Viewer;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const OWNER: OwnerId = OwnerId::new(1);

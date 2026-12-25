@@ -7,8 +7,8 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin,
     StoredRecord,
 };
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use sha2::{Digest, Sha256};

@@ -3,7 +3,7 @@
 use crate::transport_limits::{http_get, split_response, transport_config};
 use kxed::plugins::http_client::{FakeResponse, HttpClientPlugin, HttpFake, Method};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::time::Duration;
 
 const RATE: &str = "https://api.example.com/rate";

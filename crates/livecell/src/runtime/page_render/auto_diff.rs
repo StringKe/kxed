@@ -2,7 +2,7 @@
 
 use super::attrs::diff_tag_attributes;
 use super::html::html_unescape;
-use super::scan::{next_scan_event, ScanEvent, ScanState};
+use super::scan::{ScanEvent, ScanState, next_scan_event};
 use crate::PatchOp;
 use std::collections::HashMap;
 

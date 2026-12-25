@@ -1,6 +1,6 @@
-use super::support::{admission, connect, DatabaseFixture};
-use kxed_runtime::task::storage::{TaskStore, TaskStoreError};
+use super::support::{DatabaseFixture, admission, connect};
 use kxed_runtime::task::TaskId;
+use kxed_runtime::task::storage::{TaskStore, TaskStoreError};
 use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use std::time::Duration;
 
@@ -138,12 +138,14 @@ async fn a_duplicate_admitted_after_the_transaction_snapshot_still_has_one_owner
         }
         let expected = first.id;
         assert_eq!(other.admit(first).await, Ok(expected));
-        assert!(fixture
-            .database
-            .query_one(&snapshot)
-            .await
-            .unwrap()
-            .is_some());
+        assert!(
+            fixture
+                .database
+                .query_one(&snapshot)
+                .await
+                .unwrap()
+                .is_some()
+        );
         assert!(
             tx.query_one(&snapshot).await.unwrap().is_none(),
             "the fixture must preserve the pre-insert snapshot"

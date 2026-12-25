@@ -9,17 +9,17 @@ mod user_push;
 pub use traced::Traced;
 pub use user_push::UserPushError;
 
-use super::{boot_inner, FabricHandle};
+use super::{FabricHandle, boot_inner};
 use crate::fabric::config::{FabricConfigError, FabricSettings};
 use crate::fabric::types::{
-    allows_tell_tag, AckError, AskError, Dest, Envelope, EnvelopeParts, MailboxHandler, NodeId,
-    ProcessCapabilities, Reject, ReplyParts, TRACE_LEN,
+    AckError, AskError, Dest, Envelope, EnvelopeParts, MailboxHandler, NodeId, ProcessCapabilities,
+    Reject, ReplyParts, TRACE_LEN, allows_tell_tag,
 };
 use crate::fabric::{TaskAdmissionGates, TaskLoadSnapshot};
 use bytes::Bytes;
 use std::future::Future;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::watch;
 

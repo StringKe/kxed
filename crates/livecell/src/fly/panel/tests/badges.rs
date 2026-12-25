@@ -1,8 +1,8 @@
 //! 导航角标：首屏不等计数、按各自 viewer 取数、无权条目不取数、topic 只重取相关条目并在计数上升时提醒、内层组件的同名 topic 照常送达。
 
 use super::{Counter, WORK_TOPIC};
-use crate::fly::panel::{Panel, PanelAccess, PanelBadge};
 use crate::fly::ResourceError;
+use crate::fly::panel::{Panel, PanelAccess, PanelBadge};
 use crate::sdui::{
     Color, ConnectOutcome, ConnectedPage, LiveTest, LivecellRuntime, ServerMessage, Viewer,
 };

@@ -4,7 +4,7 @@ use super::operator::{app_err, require_operator};
 use kxed_core::{AppCtx, AppErr, Collection, PageLinks, PageMeta};
 use kxed_livecell::fly::ops::{InspectedLog, InspectedRequest, InspectedStatement, RequestLog};
 use kxed_livecell::sdui::widgets::iso_utc;
-use kxed_runtime::procedure::{query, ListInput, SortDirection, SortKey};
+use kxed_runtime::procedure::{ListInput, SortDirection, SortKey, query};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::sync::Arc;

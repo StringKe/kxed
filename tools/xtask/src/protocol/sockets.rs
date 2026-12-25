@@ -1,6 +1,6 @@
 use super::http;
-use super::{retry, Options};
-use anyhow::{ensure, Context, Result};
+use super::{Options, retry};
+use anyhow::{Context, Result, ensure};
 use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::time::Duration;

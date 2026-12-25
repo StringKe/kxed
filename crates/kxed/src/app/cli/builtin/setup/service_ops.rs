@@ -4,10 +4,10 @@ use super::display;
 use super::launchd;
 use super::service::{executable, parse_options, resolve_name, workdir};
 use super::service_spec::{ServiceBackendKind, ServiceSpec};
-use super::systemd::{self, io_failure, Scope};
-use crate::app::cli::builtin::BuiltinOutcome;
+use super::systemd::{self, Scope, io_failure};
 use crate::AppErr;
-use kxed_core::command::{usage_error, Output, ParsedArgs, Record, Table};
+use crate::app::cli::builtin::BuiltinOutcome;
+use kxed_core::command::{Output, ParsedArgs, Record, Table, usage_error};
 use std::path::PathBuf;
 
 pub(super) fn preflight_mutate(user: bool) -> Result<(), AppErr> {

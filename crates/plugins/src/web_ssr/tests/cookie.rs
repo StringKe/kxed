@@ -1,7 +1,7 @@
 use super::*;
 use crate::web_ssr::{
-    push_response_cookie, SsrContributeCtx, SsrContribution, SsrContributor, SsrCookiePolicy,
-    SsrSetCookie, WebSsrPlugin,
+    SsrContributeCtx, SsrContribution, SsrContributor, SsrCookiePolicy, SsrSetCookie, WebSsrPlugin,
+    push_response_cookie,
 };
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, COOKIE, SET_COOKIE, VARY};
@@ -131,12 +131,16 @@ async fn merges_three_way_set_cookies_and_sets_vary_and_private_no_store() {
         .map(|v| v.to_str().unwrap().to_owned())
         .collect();
     assert!(set_cookies.iter().any(|c| c.starts_with("ssr_theme=dark")));
-    assert!(set_cookies
-        .iter()
-        .any(|c| c.starts_with("contrib_ab=variant_b")));
-    assert!(set_cookies
-        .iter()
-        .any(|c| c.starts_with("proc_pref=compact")));
+    assert!(
+        set_cookies
+            .iter()
+            .any(|c| c.starts_with("contrib_ab=variant_b"))
+    );
+    assert!(
+        set_cookies
+            .iter()
+            .any(|c| c.starts_with("proc_pref=compact"))
+    );
 
     let body = read_body_string(resp).await;
     assert!(body.contains(r#"data-theme="dark""#), "{body}");

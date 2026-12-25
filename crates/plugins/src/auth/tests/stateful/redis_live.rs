@@ -71,32 +71,39 @@ async fn redis_auth_store_full_crud_ttl_and_revocation_contract() {
         .await
         .unwrap();
     let now = issued.session.created_at;
-    assert!(two
-        .load(&issued.session.id, now + 5, true)
-        .await
-        .unwrap()
-        .is_some());
-    assert!(one
-        .load(&issued.session.id, now + 12, false)
-        .await
-        .unwrap()
-        .is_some());
-    assert!(one
-        .load(&issued.session.id, now + 16, true)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        two.load(&issued.session.id, now + 5, true)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        one.load(&issued.session.id, now + 12, false)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        one.load(&issued.session.id, now + 16, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
 
-    assert!(other_ns
-        .load(&issued.session.id, now, false)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(other_app
-        .load(&issued.session.id, now, false)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        other_ns
+            .load(&issued.session.id, now, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        other_app
+            .load(&issued.session.id, now, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let raw: String = pool.get(one.record_key(&issued.session.id)).await.unwrap();
     assert!(!raw.contains(issued.token.expose_secret()));
     let sub_ttl: i64 = pool.ttl(one.subject_key("alice")).await.unwrap();
@@ -112,23 +119,27 @@ async fn redis_auth_store_full_crud_ttl_and_revocation_contract() {
         .unwrap();
     next.info.id = "d".repeat(32);
     next.cookie_id = Some("cookie-1".into());
-    assert!(two
-        .replace(&issued.session.id, next.clone(), &super::audit(now))
-        .await
-        .unwrap());
-    assert!(one
-        .load(&issued.session.id, now, false)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(one
-        .rebind(&next.info.id, "cookie-1", "cookie-2", now)
-        .await
-        .unwrap());
-    assert!(!one
-        .rebind(&next.info.id, "cookie-1", "cookie-3", now)
-        .await
-        .unwrap());
+    assert!(
+        two.replace(&issued.session.id, next.clone(), &super::audit(now))
+            .await
+            .unwrap()
+    );
+    assert!(
+        one.load(&issued.session.id, now, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        one.rebind(&next.info.id, "cookie-1", "cookie-2", now)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !one.rebind(&next.info.id, "cookie-1", "cookie-3", now)
+            .await
+            .unwrap()
+    );
     assert_eq!(
         two.load(&next.info.id, now, false)
             .await

@@ -6,8 +6,8 @@ use crate::auth::{AuthGuards, UnavailableCause};
 use kxed_core::GuardName;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const FAMILY: &str = "kxed_auth_decisions_total";
 const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
@@ -233,10 +233,18 @@ fn header(output: &mut String, family: &str) {
         FAMILY => "HTTP authentication results by primary guard and outcome.",
         UNAVAILABLE_FAMILY => "Authentication unavailable results by reason.",
         TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
-        RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
-        SATURATION_FAMILY => "Sign-ins that hit the account-wide or two-factor failure limit, by limit.",
-        OBSERVER_DROP_FAMILY => "Authentication events dropped because the observer queue was full.",
-        _ => "SqlAuthStore health probes answered by the probe connection because the pool was exhausted.",
+        RENEW_FAMILY => {
+            "Authentication record renewals that failed while the request still succeeded."
+        }
+        SATURATION_FAMILY => {
+            "Sign-ins that hit the account-wide or two-factor failure limit, by limit."
+        }
+        OBSERVER_DROP_FAMILY => {
+            "Authentication events dropped because the observer queue was full."
+        }
+        _ => {
+            "SqlAuthStore health probes answered by the probe connection because the pool was exhausted."
+        }
     };
     let _ = writeln!(output, "# HELP {family} {help}");
     let _ = writeln!(output, "# TYPE {family} counter");

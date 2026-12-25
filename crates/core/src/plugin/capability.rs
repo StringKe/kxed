@@ -1,4 +1,4 @@
-use std::any::{type_name, TypeId};
+use std::any::{TypeId, type_name};
 use std::fmt::{Debug, Formatter};
 
 /// 缺失该能力时的修复线索，由能力提供方按类型静态声明。

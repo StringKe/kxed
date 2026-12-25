@@ -1,6 +1,6 @@
 //! 标题列取值为空的行：占位文字照常显示，行链接或列自己的链接仍在，并带读屏读得出的名称。
 
-use super::support::{strip_kx_anchors, Render};
+use super::support::{Render, strip_kx_anchors};
 use crate::sdui::table::column::{BooleanColumn, NumberColumn, TableColumn};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
@@ -9,7 +9,7 @@ use crate::sdui::{
     BadgeColumn, ClosureCtx, ColorColumn, DateColumn, IconColumn, ImageColumn, JsonColumn,
     MoneyColumn, PreEscaped, ProgressColumn, RatingColumn, SchemaComponentExt,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const LINK: &str = "<a class=\"kxed-link kxed-table-empty-link\" aria-label=\"Open row: 7\" data-livecell-navigate=\"\" href=\"/orders/7\"><span class=\"kxed-cell-empty\">—</span></a>";

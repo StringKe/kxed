@@ -4,8 +4,8 @@
 use super::{boot, harness, lock_key, prefix, remaining_ms, until_async};
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugins::cache::{Cache, CacheError};
-use kxed_plugins::redis::fred::interfaces::{ClientLike, KeysInterface};
 use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::fred::interfaces::{ClientLike, KeysInterface};
 
 async fn taken_by(other: &Cache, what: &str) {
     let mut next = None;
@@ -93,11 +93,13 @@ async fn a_failed_release_keeps_the_result_and_the_lock_until_its_ttl() {
         Some(CacheError::Unavailable),
         "the connection is gone, so the release above failed too"
     );
-    assert!(other
-        .try_lock("job", UNTESTED_LEASE)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        other
+            .try_lock("job", UNTESTED_LEASE)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let observer = second.state::<RedisPool>().unwrap();
     let key = lock_key(&prefix, "job");
     let remaining = remaining_ms(&observer, &key).await;

@@ -1,6 +1,6 @@
 mod edge_indexes;
 
-use super::{AuthzTables, AuthzTablesError, SqlEntityStore, AUTH_POLICIES_TABLE};
+use super::{AUTH_POLICIES_TABLE, AuthzTables, AuthzTablesError, SqlEntityStore};
 use crate::auth::engine::store::{EntityStore, StoredEdge, StoredEntity, StoredPolicy};
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, EntityUid};

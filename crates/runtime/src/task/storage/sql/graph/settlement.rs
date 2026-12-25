@@ -2,8 +2,8 @@ use super::super::audit::UpdatedBy;
 use super::{GraphPhase, SqlTaskStore, TaskStoreError};
 use crate::task::storage::MAX_STORE_CLAIM_BATCH;
 use crate::task::{TaskId, TaskMode, TaskStatus};
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use std::time::Duration;
 
 impl SqlTaskStore {

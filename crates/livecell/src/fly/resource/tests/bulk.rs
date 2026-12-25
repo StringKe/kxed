@@ -3,7 +3,7 @@
 use super::derived::{field_errors, morphed};
 use super::pages::runtime_for;
 use super::support::Notes;
-use crate::sdui::{modal_field, Effect, LiveTest, Viewer};
+use crate::sdui::{Effect, LiveTest, Viewer, modal_field};
 use serde_json::json;
 
 const BULK: &str = "$resource.action.rename_selected";

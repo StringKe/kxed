@@ -5,7 +5,7 @@ mod upstream;
 
 use super::http::{self, Outcome};
 use super::phases::node_by_pid;
-use super::process::{self, signal, wait_clean_exit, Node, Settings};
+use super::process::{self, Node, Settings, signal, wait_clean_exit};
 use std::time::{Duration, Instant};
 use upstream::Upstream;
 
@@ -64,7 +64,7 @@ async fn ping_until(node: &Node, id: &str, deadline: Instant) -> Result<(u32, u6
             Outcome::Reply(reply) => return Ok((reply.pid, reply.fence)),
             Outcome::Status(502..=504) | Outcome::Unreachable | Outcome::Lost => {}
             Outcome::Status(other) => {
-                return Err(format!("node {} answered HTTP {other}", node.index))
+                return Err(format!("node {} answered HTTP {other}", node.index));
             }
         }
         if Instant::now() >= deadline {
@@ -260,7 +260,9 @@ fn report(upstream: &Upstream, id: &str, count: usize) -> Result<(), String> {
     }
     let stale: usize = handoffs.iter().map(|handoff| handoff.stale_beats).sum();
     if stale > 0 {
-        return Err(format!("N={count}: {stale} heartbeats from a superseded activation arrived after its successor connected"));
+        return Err(format!(
+            "N={count}: {stale} heartbeats from a superseded activation arrived after its successor connected"
+        ));
     }
     println!(
         "C1 N={count} PASS activations={} handoffs={}",

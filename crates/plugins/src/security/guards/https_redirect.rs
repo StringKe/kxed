@@ -1,8 +1,8 @@
 //! `security.https_redirect` 守卫：明文 `GET`/`HEAD` 请求返回 308 永久重定向至同路径 `https://`，其余明文请求返回 400 `http_https_required`。
 
+use super::Guard;
 use super::client_ip::ForwardedClient;
 use super::host::TrustedHosts;
-use super::Guard;
 use crate::security::{TrustedProxyConfig, TrustedProxyPolicy};
 use axum::extract::Request;
 use axum::http::header::LOCATION;

@@ -1,6 +1,6 @@
-use super::record::{render, Run};
-use super::{initial_results, outcome, phases, require_clean, Options, Phase};
-use crate::services::{Kv, Sql, Target, S3};
+use super::record::{Run, render};
+use super::{Options, Phase, initial_results, outcome, phases, require_clean};
+use crate::services::{Kv, S3, Sql, Target};
 use crate::support::evidence::{StepRecord, Verdict};
 
 fn parse(args: &[&str]) -> anyhow::Result<Options> {

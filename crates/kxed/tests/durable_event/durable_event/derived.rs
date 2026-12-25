@@ -1,4 +1,4 @@
-use super::{app, count, record, use_log, wait_for, EVENT_LIMIT};
+use super::{EVENT_LIMIT, app, count, record, use_log, wait_for};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::task::{DeadLetterQuery, TaskService};

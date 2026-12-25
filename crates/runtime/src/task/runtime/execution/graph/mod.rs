@@ -1,9 +1,9 @@
 use crate::task::entry::StoredOutcome;
 use crate::task::graph::{ChildWork, GraphRoot, MapperExecution, MapperJob, ReducerJob};
 use crate::task::metrics::PanicStage;
-use crate::task::runtime::{run_before_deadline, Execution, RuntimeShared};
+use crate::task::runtime::{Execution, RuntimeShared, run_before_deadline};
 use crate::task::{TaskFuture, TaskMode, TaskStatus};
-use kxed_core::{catch_handler_panic, CaughtPanic};
+use kxed_core::{CaughtPanic, catch_handler_panic};
 use std::sync::Arc;
 use tokio::time::Instant;
 

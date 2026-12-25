@@ -19,13 +19,13 @@ use kxed::plugins::livecell::fly::{
     ResourceErrorKind, ResourceProcedures,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, current_procedures, escape_text_into, record_loader, ClosureCtx, Color,
-    FiltersLayout, IconColumn, Infolist, Link, NumberColumn, NumberEntry, PageLanguage, PreEscaped,
-    ProcedureRecords, RecordError, RecordSource, Schema, SharedRecordSource, Table, TableQuery,
-    TableState, TernaryFilter, TextColumn, TextEntry, Variant, Viewer,
+    ClosureCtx, Color, FiltersLayout, IconColumn, Infolist, Link, NumberColumn, NumberEntry,
+    PageLanguage, PreEscaped, ProcedureRecords, RecordError, RecordSource, Schema,
+    SharedRecordSource, Table, TableQuery, TableState, TernaryFilter, TextColumn, TextEntry,
+    Variant, Viewer, cell_text, current_procedures, escape_text_into, record_loader,
 };
 use kxed::plugins::livecell::{FlyAccounts, Text};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use procedures::{
     create_order, delete_order, find_order, list_orders, restore_order, update_order,
 };
@@ -158,17 +158,19 @@ impl ResourceContract for Orders {
     }
 
     fn row_links() -> Vec<Link> {
-        vec![Link::make(
-            MESSAGES.label("order-line-plural-label"),
-            |ctx: &ClosureCtx<'_>| {
-                format!(
-                    "/t/{}/orders/{}/lines",
-                    cell_text(ctx.get("tenant")),
-                    cell_text(ctx.get("id"))
-                )
-            },
-        )
-        .visible(|ctx: &ClosureCtx<'_>| !cell_text(ctx.get("tenant")).is_empty())]
+        vec![
+            Link::make(
+                MESSAGES.label("order-line-plural-label"),
+                |ctx: &ClosureCtx<'_>| {
+                    format!(
+                        "/t/{}/orders/{}/lines",
+                        cell_text(ctx.get("tenant")),
+                        cell_text(ctx.get("id"))
+                    )
+                },
+            )
+            .visible(|ctx: &ClosureCtx<'_>| !cell_text(ctx.get("tenant")).is_empty()),
+        ]
     }
 
     fn form() -> Schema {

@@ -2,7 +2,7 @@
 
 use crate::codec::decode_url_component_strict;
 use crate::url::UrlError;
-use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS, NON_ALPHANUMERIC};
+use percent_encoding::{AsciiSet, CONTROLS, NON_ALPHANUMERIC, utf8_percent_encode};
 use std::fmt::Write as _;
 use std::net::Ipv6Addr;
 use std::str::FromStr;

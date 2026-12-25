@@ -1,7 +1,7 @@
 use crate::object_store::disks::{self, DiskConfig};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 读写两份缓冲额度的缺省，与 HttpClient 的 `max_in_flight_response_bytes` 缺省相同。

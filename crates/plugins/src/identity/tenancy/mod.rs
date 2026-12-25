@@ -7,7 +7,7 @@ use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::model::{TenantInvitationRecord, TenantRecord, TenantStatus};
 use crate::identity::service::IdentityHandle;
-use crate::identity::store::{is_tenant_active, PageResult, TenantSortBy};
+use crate::identity::store::{PageResult, TenantSortBy, is_tenant_active};
 use kxed_core::SecretString;
 
 /// 签发租户邀请返回结果（明文令牌仅此一次返回）。

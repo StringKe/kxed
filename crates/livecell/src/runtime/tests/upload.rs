@@ -324,7 +324,7 @@ async fn host_limits_replace_the_default_pending_upload_ceiling() {
 
 #[tokio::test]
 async fn upload_handler_receives_trusted_page_and_field_context() {
-    use crate::{current_upload_ctx, RenderSsr, UploadCtx};
+    use crate::{RenderSsr, UploadCtx, current_upload_ctx};
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 

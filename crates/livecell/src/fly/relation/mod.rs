@@ -3,8 +3,8 @@
 mod page;
 
 pub use crate::fly::resource::{
-    parse_relation_query, with_relation_query, EmbeddedRelation, ACTION_SELECT_RELATION,
-    RELATION_QUERY_KEY,
+    ACTION_SELECT_RELATION, EmbeddedRelation, RELATION_QUERY_KEY, parse_relation_query,
+    with_relation_query,
 };
 use crate::fly::{ResourceContract, ResourceRoutes};
 use crate::sdui::{LivecellRuntime, MountError};

@@ -135,7 +135,7 @@ fn next_phase(session: Option<&str>) -> tokio::time::Instant {
 
 #[cfg(test)]
 mod tests {
-    use super::{idle_ticks, next_phase, REVALIDATE_INTERVAL};
+    use super::{REVALIDATE_INTERVAL, idle_ticks, next_phase};
 
     #[tokio::test(start_paused = true)]
     async fn one_session_shares_a_phase_and_sessions_spread_within_an_interval() {

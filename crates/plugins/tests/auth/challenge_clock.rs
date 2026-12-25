@@ -1,9 +1,9 @@
 //! `TestClock` 是进程级的：前移时钟的用例单独成一个测试二进制，`cargo test` 下不改动同进程其他用例读到的时间。
 
-use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
-use kxed_core::testing::TestClock;
 use kxed_core::StatusCode;
-use kxed_plugins::auth::{AuthPrincipal, TwoFactorLogin, LOGIN_CHALLENGE_LIFETIME};
+use kxed_core::crypto::{AppKey, MIN_APP_KEY_BYTES, Signer};
+use kxed_core::testing::TestClock;
+use kxed_plugins::auth::{AuthPrincipal, LOGIN_CHALLENGE_LIFETIME, TwoFactorLogin};
 use kxed_plugins::security::RateLimiter;
 use std::time::Duration;
 

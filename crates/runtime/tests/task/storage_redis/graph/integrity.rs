@@ -1,7 +1,7 @@
-use super::{child, definition, root, Fixture, GraphChildrenQuery, GraphStore, TaskStoreError};
+use super::{Fixture, GraphChildrenQuery, GraphStore, TaskStoreError, child, definition, root};
 use fred::interfaces::LuaInterface;
-use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::TaskId;
+use kxed_runtime::task::storage::TaskStore;
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
@@ -99,8 +99,12 @@ async fn incomplete_or_misordered_child_pages_fail_closed() {
         let task = format!("{}:task:{}", fixture.base(), children[1]);
         let script = match corruption {
             "missing" => "redis.call('ZREM', KEYS[1], ARGV[1]); return 1",
-            "ordinal" => "local m = cjson.decode(redis.call('HGET', KEYS[2], 'm')); m.ordinal = 2; redis.call('HSET', KEYS[2], 'm', cjson.encode(m)); return 1",
-            "type" => "local m = cjson.decode(redis.call('HGET', KEYS[2], 'm')); m.type_hash = 'unexpected'; redis.call('HSET', KEYS[2], 'm', cjson.encode(m)); return 1",
+            "ordinal" => {
+                "local m = cjson.decode(redis.call('HGET', KEYS[2], 'm')); m.ordinal = 2; redis.call('HSET', KEYS[2], 'm', cjson.encode(m)); return 1"
+            }
+            "type" => {
+                "local m = cjson.decode(redis.call('HGET', KEYS[2], 'm')); m.type_hash = 'unexpected'; redis.call('HSET', KEYS[2], 'm', cjson.encode(m)); return 1"
+            }
             "result" => "redis.call('HSET', KEYS[2], 'r', string.rep('x', 65)); return 1",
             _ => unreachable!(),
         };

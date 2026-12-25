@@ -1,6 +1,6 @@
-use super::{build_inbound_scope, run_in_inbound_scope, try_acquire_inbound, InboundGuard};
+use super::{InboundGuard, build_inbound_scope, run_in_inbound_scope, try_acquire_inbound};
 use crate::mesh::error::{MeshError, RemoteError};
-use crate::mesh::protocol::{ensure_frame_fits, MeshFrame};
+use crate::mesh::protocol::{MeshFrame, ensure_frame_fits};
 use crate::mesh::session::{PeerSession, SessionContext};
 use crate::mesh::stream::{MeshStream, StreamEvent};
 use std::sync::Arc;

@@ -12,7 +12,9 @@ pub const MAX_SQL_IDENTIFIER_LEN: usize = 63;
 pub enum AccountTablesError {
     #[error("account table prefix must not be empty")]
     EmptyPrefix,
-    #[error("invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)")]
+    #[error(
+        "invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)"
+    )]
     InvalidIdentifier { field: &'static str, value: String },
     #[error("duplicate account table name: {name:?} (all 5 tables must be distinct)")]
     DuplicateTableName { name: String },

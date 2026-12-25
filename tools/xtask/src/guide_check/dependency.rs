@@ -45,7 +45,7 @@ pub(super) fn check_against(
             return [reference.err(), guide.err()]
                 .into_iter()
                 .flatten()
-                .collect()
+                .collect();
         }
     };
     let mut failures = Vec::new();

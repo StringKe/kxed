@@ -1,13 +1,13 @@
-use super::support::{update, Render};
+use super::support::{Render, update};
 use crate::sdui::table::query::{SortDirection, TableQuery, TableSort};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{
-    DateRangeFilter, FilterOption, FiltersLayout, NumberRangeFilter, SelectFilter, Table,
-    TernaryFilter, TextColumn, FILTER_RESET, FILTER_SUBMIT,
+    DateRangeFilter, FILTER_RESET, FILTER_SUBMIT, FilterOption, FiltersLayout, NumberRangeFilter,
+    SelectFilter, Table, TernaryFilter, TextColumn,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation, SchemaComponentExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn rows() -> Vec<Value> {
@@ -67,9 +67,9 @@ async fn query_layout_folds_filters_beyond_the_visible_count() {
     let state = users(FiltersLayout::Query, TableQuery::new(), None).await;
     let html = html(&state, FiltersLayout::Query);
 
-    assert!(
-        html.contains("id=\"kxed-query-filter-users\" class=\"kxed-query-filter\" tabindex=\"-1\" role=\"search\"")
-    );
+    assert!(html.contains(
+        "id=\"kxed-query-filter-users\" class=\"kxed-query-filter\" tabindex=\"-1\" role=\"search\""
+    ));
     assert_eq!(
         html.matches("class=\"kxed-query-filter-cell\" hidden")
             .count(),
@@ -160,8 +160,10 @@ async fn drafts_wait_for_the_submit_action() {
     assert_eq!(state.filter_draft("team"), Some(&json!("edge")));
     let query_html = html(&state, FiltersLayout::Query);
     assert!(!query_html.contains("<select"), "{query_html}");
-    assert!(query_html
-        .contains("aria-selected=\"true\" data-kxed-label=\"edge\" data-kxed-value=\"edge\""));
+    assert!(
+        query_html
+            .contains("aria-selected=\"true\" data-kxed-label=\"edge\" data-kxed-value=\"edge\"")
+    );
 
     let undeclared = update("field:$table.users.draft_secret", json!("x"));
     assert_eq!(state.apply_event(&undeclared), TableEvent::Unchanged);

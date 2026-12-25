@@ -1,8 +1,8 @@
 //! `Router::host_redirect`、`SitePolicy` 路径叠加合并与 `check_host_routes` 单元测试。
 
+use super::super::Router;
 use super::super::site_layer::build_redirect_response;
 use super::super::site_policy::{HostRedirectRule, SitePolicyScope, SitePolicyTable};
-use super::super::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{HOST, LOCATION};
@@ -132,13 +132,15 @@ async fn host_redirect_preserves_encoded_path_query_and_scheme() {
 
 #[tokio::test]
 async fn site_policy_overlays_host_and_path_prefixes_with_strict_isolation() {
-    assert!(SitePolicyTable::build(
-        SitePolicyScope::default(),
-        vec![("plain.test".to_owned(), SitePolicyScope::default())],
-        Vec::new(),
-        Vec::new(),
-    )
-    .is_none());
+    assert!(
+        SitePolicyTable::build(
+            SitePolicyScope::default(),
+            vec![("plain.test".to_owned(), SitePolicyScope::default())],
+            Vec::new(),
+            Vec::new(),
+        )
+        .is_none()
+    );
 
     let mut router = Router::new();
     router
@@ -289,12 +291,16 @@ fn check_host_routes_lists_hosts_patterns_redirects_and_blocks_reserved_paths() 
     let entries = router.check_host_routes(&repo).expect("host routes");
     assert!(entries.iter().any(|(h, r)| h == "a.test" && r.len() == 1));
     assert!(entries.iter().any(|(h, r)| h == "b.test" && r.len() == 1));
-    assert!(entries
-        .iter()
-        .any(|(h, r)| h == "{slug}.edge.test" && r[0].path == "/item"));
-    assert!(entries
-        .iter()
-        .any(|(h, r)| h == "www.site.test" && r[0].path == "/* -> site.test (301)"));
+    assert!(
+        entries
+            .iter()
+            .any(|(h, r)| h == "{slug}.edge.test" && r[0].path == "/item")
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|(h, r)| h == "www.site.test" && r[0].path == "/* -> site.test (301)")
+    );
 
     let mut reserved = Router::new();
     reserved.host_pattern("{slug}.edge.test", |r| {

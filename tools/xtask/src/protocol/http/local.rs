@@ -1,4 +1,4 @@
-use super::{connect, exchange, Response};
+use super::{Response, connect, exchange};
 use anyhow::Result;
 use std::time::Duration;
 

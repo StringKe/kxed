@@ -4,7 +4,7 @@
 use kxed::config::ConfigError;
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 /// JWT 的 `iss` 与 `aud` 都取这个值。
 pub const ISSUER: &str = "kxed-livecell-cluster";

@@ -1,4 +1,4 @@
-use crate::support::context::{context_mistake, ContextMistake};
+use crate::support::context::{ContextMistake, context_mistake};
 use crate::support::is_app_ctx;
 use syn::{FnArg, Ident, Pat, ReturnType, Signature, Type};
 
@@ -63,23 +63,27 @@ pub(super) fn classify<'a>(
             return Err(syn::Error::new_spanned(
                 ty,
                 format!("#[{label}] takes `AppCtx` by shared reference; write `ctx: &AppCtx`"),
-            ))
+            ));
         }
         _ => {
             return Err(syn::Error::new(
                 sig.ident.span(),
                 format!("#[{label}] requires the first parameter to be `ctx: &AppCtx`"),
-            ))
+            ));
         }
     };
     let state = match resident {
         true => match arguments.next() {
-            Some((ident, Type::Reference(reference))) if reference.mutability.is_some() => Some(ident),
+            Some((ident, Type::Reference(reference))) if reference.mutability.is_some() => {
+                Some(ident)
+            }
             _ => {
                 return Err(syn::Error::new(
                     sig.ident.span(),
-                    format!("#[{label}(resident(..))] takes the resident as `&mut Type` right after `&AppCtx`"),
-                ))
+                    format!(
+                        "#[{label}(resident(..))] takes the resident as `&mut Type` right after `&AppCtx`"
+                    ),
+                ));
             }
         },
         false => None,
@@ -98,7 +102,9 @@ pub(super) fn classify<'a>(
         } else if input.is_some() {
             return Err(syn::Error::new_spanned(
                 ty,
-                format!("#[{label}] takes at most one input parameter; put the fields in one input type"),
+                format!(
+                    "#[{label}] takes at most one input parameter; put the fields in one input type"
+                ),
             ));
         } else {
             input = Some((ident, ty));

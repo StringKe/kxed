@@ -1,10 +1,10 @@
 use super::FaultStore;
+use kxed_runtime::task::TaskFuture;
 use kxed_runtime::task::storage::{
     GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
     GraphMapCheckpoint, GraphProgress, GraphStore, StoredGraph, StoredGraphChild, TaskLease,
     TaskStoreError,
 };
-use kxed_runtime::task::TaskFuture;
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -132,7 +132,7 @@ mod paging;
 
 #[tokio::test]
 async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeating_handlers() {
-    use super::super::graph_service::support::{result, single_slot, Fold, Host};
+    use super::super::graph_service::support::{Fold, Host, result, single_slot};
     use super::super::support::DatabaseFixture;
     use kxed_runtime::task::TaskOutcome;
     let fixture = DatabaseFixture::new().await;
@@ -163,8 +163,8 @@ async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeati
 #[tokio::test]
 async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() {
     use super::super::graph_service::support::{Fold, Host};
-    use super::super::service_support::{settings, settled, EVENT_LIMIT};
-    use super::super::support::{wake_driven, DatabaseFixture};
+    use super::super::service_support::{EVENT_LIMIT, settings, settled};
+    use super::super::support::{DatabaseFixture, wake_driven};
     use kxed_runtime::task::TaskOutcome;
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
@@ -195,7 +195,7 @@ async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() 
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
 async fn a_child_skipped_behind_a_locked_graph_row_is_claimed_before_the_next_idle_poll() {
     use super::super::graph_service::support::{Fold, Host};
-    use super::super::service_support::{settings, settled, EVENT_LIMIT};
+    use super::super::service_support::{EVENT_LIMIT, settings, settled};
     use super::super::support::{row_lock_fixture, wake_driven};
     use kxed_runtime::task::TaskOutcome;
     let fixture = row_lock_fixture().await;

@@ -119,7 +119,11 @@ pub(super) async fn deny_device_code(
             "UPDATE {table} SET status = 'denied', updated_at = ? \
              WHERE user_code_hash = ? AND status = 'pending' AND expires_at > ? AND deleted_at IS NULL"
         ),
-        vec![ts_val(now), Value::from(user_code_hash.to_owned()), ts_val(now)],
+        vec![
+            ts_val(now),
+            Value::from(user_code_hash.to_owned()),
+            ts_val(now),
+        ],
     );
     let res = db.execute_raw(stmt).await.map_err(unavailable)?;
     Ok(res.rows_affected() == 1)

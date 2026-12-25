@@ -1,9 +1,9 @@
 //! MoneyValue：独立金额文本，格式化与表格金额列、Infolist 金额条目共用 `MoneyDisplay`。
 
-use super::{empty::render_empty, MoneyDisplay};
+use super::{MoneyDisplay, empty::render_empty};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::table::column_style;
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{RenderSink, push_style};
 use kxed_utils::money::Currency;
 use serde_json::Value;
 

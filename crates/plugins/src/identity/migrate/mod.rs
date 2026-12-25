@@ -12,8 +12,8 @@ pub mod legacy_passkey;
 mod tests;
 
 pub use legacy_fly::{
-    detect_legacy_fly, migrate_legacy_fly, LegacyFlyMigrateOptions, LegacyFlyProbe,
-    LegacyFlyReport, LegacyFlyTables,
+    LegacyFlyMigrateOptions, LegacyFlyProbe, LegacyFlyReport, LegacyFlyTables, detect_legacy_fly,
+    migrate_legacy_fly,
 };
-pub use legacy_oauth::{migrate_legacy_oauth_identities, LegacyOAuthMigrateReport};
-pub use legacy_passkey::{migrate_legacy_passkeys, LegacyPasskeyMigrateReport};
+pub use legacy_oauth::{LegacyOAuthMigrateReport, migrate_legacy_oauth_identities};
+pub use legacy_passkey::{LegacyPasskeyMigrateReport, migrate_legacy_passkeys};

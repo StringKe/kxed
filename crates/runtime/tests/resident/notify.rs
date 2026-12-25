@@ -4,12 +4,12 @@ use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::fabric::placement::{hrw_winner, key_digest};
 use kxed_runtime::fabric::{
-    Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId, ProcessCapabilities,
-    KIND_RESIDENT_NOTIFY,
+    Envelope, FabricHandle, FabricSettings, KIND_RESIDENT_NOTIFY, MailboxHandler, NodeId,
+    ProcessCapabilities,
 };
 use kxed_runtime::resident::{
-    decode_bounded, dispatch_notify, encode_bounded, Resident, ResidentCallFrame, ResidentCtx,
-    ResidentId, ResidentPlugin, ResidentRegistration, ResidentSettings, WIRE_MAX_PAYLOAD,
+    Resident, ResidentCallFrame, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
+    ResidentSettings, WIRE_MAX_PAYLOAD, decode_bounded, dispatch_notify, encode_bounded,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;

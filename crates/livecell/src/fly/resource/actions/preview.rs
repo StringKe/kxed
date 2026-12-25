@@ -1,6 +1,6 @@
 //! `ResourceAction::with_preview()` 两步预览确认执行逻辑。
 
-use super::bulk::{format_bulk_report, BulkReport};
+use super::bulk::{BulkReport, format_bulk_report};
 use super::execute::ActionOutcome;
 use super::procedure;
 use super::state::PendingActionPreview;
@@ -8,7 +8,7 @@ use super::submit::PreparedSubmit;
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
 use crate::fly::{ResourceContract, ResourceError};
-use crate::sdui::{modal_field, modal_scope, EventCtx, IntoClosure};
+use crate::sdui::{EventCtx, IntoClosure, modal_field, modal_scope};
 use serde_json::Value;
 
 impl ResourceAction {

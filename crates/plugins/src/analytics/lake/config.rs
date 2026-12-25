@@ -1,8 +1,8 @@
-use super::{LakeEngine, TextMatch, DEFAULT_LAKE_QUERY_TIMEOUT, MAX_LAKE_QUERY_TIMEOUT};
+use super::{DEFAULT_LAKE_QUERY_TIMEOUT, LakeEngine, MAX_LAKE_QUERY_TIMEOUT, TextMatch};
 use crate::search::SearchError;
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 const MAX_URL_BYTES: usize = 8_192;

@@ -1,4 +1,4 @@
-use super::non_exhaustive::{check_configs, Marked};
+use super::non_exhaustive::{Marked, check_configs};
 
 const PATH: &str = "plugins/demo/src/lib.rs";
 const OTHER: &str = "plugins/other/src/lib.rs";

@@ -4,8 +4,8 @@
 use async_trait::async_trait;
 use chitchat::transport::{Socket, Transport};
 use std::net::SocketAddr;
-use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
 mod replay;
@@ -20,13 +20,13 @@ mod tests;
 
 #[cfg(feature = "fuzz")]
 pub(crate) use replay::{ReplayWindow, WINDOW};
-#[cfg(test)]
-pub(crate) use seal::write_header;
 pub(crate) use seal::GossipKeys;
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use seal::HEADER_LEN;
+#[cfg(test)]
+pub(crate) use seal::write_header;
 #[cfg(feature = "fuzz")]
-pub(crate) use seal::{open, Dropped, GossipSealer, OVERHEAD};
+pub(crate) use seal::{Dropped, GossipSealer, OVERHEAD, open};
 
 /// gossip 认证结果的累计数：socket 内累加，membership 快照读出后写进 metrics。
 #[derive(Default)]

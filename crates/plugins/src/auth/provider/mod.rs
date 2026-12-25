@@ -19,15 +19,15 @@ mod worker_watch;
 
 pub use audit::{OAuthAuditEvent, OAuthAuditKind, OAuthAuditSink, TracingOAuthAuditSink};
 pub use config::{
-    AccessTokenFormat, DynamicRegistrationConfig, OAuthProviderBackendKind, OAuthProviderConfig,
-    ProtectedResourceConfig, SigningKeyConfig, StaticClientConfig, DEFAULT_ACCESS_TOKEN_LIFETIME,
-    DEFAULT_CLOCK_SKEW, DEFAULT_CODE_LIFETIME, DEFAULT_DEVICE_CODE_LIFETIME,
-    DEFAULT_DEVICE_POLL_INTERVAL, DEFAULT_ID_TOKEN_LIFETIME, DEFAULT_LOGOUT_TOKEN_LIFETIME,
-    DEFAULT_PATH_PREFIX, DEFAULT_REFRESH_TOKEN_LIFETIME,
+    AccessTokenFormat, DEFAULT_ACCESS_TOKEN_LIFETIME, DEFAULT_CLOCK_SKEW, DEFAULT_CODE_LIFETIME,
+    DEFAULT_DEVICE_CODE_LIFETIME, DEFAULT_DEVICE_POLL_INTERVAL, DEFAULT_ID_TOKEN_LIFETIME,
+    DEFAULT_LOGOUT_TOKEN_LIFETIME, DEFAULT_PATH_PREFIX, DEFAULT_REFRESH_TOKEN_LIFETIME,
+    DynamicRegistrationConfig, OAuthProviderBackendKind, OAuthProviderConfig,
+    ProtectedResourceConfig, SigningKeyConfig, StaticClientConfig,
 };
 pub use error::{
-    bearer_www_authenticate_header, bearer_www_authenticate_header_value, OAuthErrorCode,
-    OAuthProviderError,
+    OAuthErrorCode, OAuthProviderError, bearer_www_authenticate_header,
+    bearer_www_authenticate_header_value,
 };
 pub use http::router as oauth_provider_router;
 pub use keys::{
@@ -35,13 +35,13 @@ pub use keys::{
 };
 pub use logout::{BackchannelLogoutFailure, OAuthBackchannelFailureHook};
 pub use model::{
-    protected_resource_metadata_router, AuthorizationServerMetadata, DeviceAuthorizationResponse,
+    AuthorizationServerMetadata, BACKCHANNEL_LOGOUT_EVENT, DeviceAuthorizationResponse,
     DeviceCodeStatus, DynamicClientRegistrationRequest, DynamicClientRegistrationResponse,
-    IntrospectionResponse, LogoutDeliveryJob, LogoutDeliveryStatus, OAuthClientType,
-    ProtectedResourceMetadata, StoredAuthCode, StoredClient, StoredClientSecret, StoredConsent,
-    StoredDeviceCode, StoredToken, StoredTokenKind, TokenIssueResponse, BACKCHANNEL_LOGOUT_EVENT,
     GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
-    PROTECTED_RESOURCE_METADATA_PATH,
+    IntrospectionResponse, LogoutDeliveryJob, LogoutDeliveryStatus, OAuthClientType,
+    PROTECTED_RESOURCE_METADATA_PATH, ProtectedResourceMetadata, StoredAuthCode, StoredClient,
+    StoredClientSecret, StoredConsent, StoredDeviceCode, StoredToken, StoredTokenKind,
+    TokenIssueResponse, protected_resource_metadata_router,
 };
 pub use pages::{
     ConsentRenderCtx, DefaultOAuthPageRenderer, LogoutConfirmRenderCtx, OAuthPageRenderer,
@@ -55,9 +55,9 @@ pub use resource::{
 pub use service::{
     AuthorizeDecision, AuthorizeRequest, ClientCredentials, ConsentDecision, ConsentPrompt,
     CreateClientInput, CreatedClientResult, DeviceAuthorizeRequest, DeviceVerifyOutcome,
-    IntrospectRequest, LogoutRequest, LogoutResolution, OAuthProviderService,
-    RevocationStatusRequest, RevocationStatusResponse, RevokeGrantResult, RevokeRequest,
-    RotatedClientSecret, TokenRequest, UpdateClientInput, MAX_REVOCATION_STATUS_SUBS,
+    IntrospectRequest, LogoutRequest, LogoutResolution, MAX_REVOCATION_STATUS_SUBS,
+    OAuthProviderService, RevocationStatusRequest, RevocationStatusResponse, RevokeGrantResult,
+    RevokeRequest, RotatedClientSecret, TokenRequest, UpdateClientInput,
 };
 #[cfg(any(
     feature = "auth-redis",
@@ -83,6 +83,13 @@ pub use store::RedisOAuthProviderStore;
     )))
 )]
 pub use store::SqlOAuthProviderStore;
+pub use store::{
+    AuthCodeConsumeResult, DEFAULT_OAUTH_AUTH_CODES_TABLE, DEFAULT_OAUTH_CLIENTS_TABLE,
+    DEFAULT_OAUTH_CONSENTS_TABLE, DEFAULT_OAUTH_DEVICE_CODES_TABLE,
+    DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE, DEFAULT_OAUTH_TOKENS_TABLE, DevicePollResult,
+    MemoryOAuthProviderStore, OAuthProviderStore, OAuthProviderTables, ProviderStoreFuture,
+    RefreshConsumeResult,
+};
 #[cfg(all(
     any(
         feature = "auth-sql",
@@ -101,12 +108,6 @@ pub use store::SqlOAuthProviderStore;
     )))
 )]
 pub use store::{oauth_provider_migrations, oauth_provider_migrations_with_tables};
-pub use store::{
-    AuthCodeConsumeResult, DevicePollResult, MemoryOAuthProviderStore, OAuthProviderStore,
-    OAuthProviderTables, ProviderStoreFuture, RefreshConsumeResult, DEFAULT_OAUTH_AUTH_CODES_TABLE,
-    DEFAULT_OAUTH_CLIENTS_TABLE, DEFAULT_OAUTH_CONSENTS_TABLE, DEFAULT_OAUTH_DEVICE_CODES_TABLE,
-    DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE, DEFAULT_OAUTH_TOKENS_TABLE,
-};
 pub use subject::{
     AuthenticatedSubject, ClientAccessDecision, LogoutOutcome, OAuthSubjectSource, SubjectClaims,
     SubjectFuture, SubjectRevocationStatus,

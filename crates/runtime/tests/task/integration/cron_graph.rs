@@ -7,7 +7,7 @@ use kxed_runtime::task::{
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use support::graph::{
-    ChildBehavior, GraphChild, MapPlan, ReducePlan, ReduceSummary, REDUCE_CALLS, REDUCE_TEST,
+    ChildBehavior, GraphChild, MapPlan, REDUCE_CALLS, REDUCE_TEST, ReducePlan, ReduceSummary,
 };
 
 fn settings() -> TaskSettings {

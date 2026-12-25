@@ -1,8 +1,8 @@
-use super::support::{admission, claim, DatabaseFixture};
-use kxed_runtime::task::storage::{
-    StoredTaskType, TaskAdmission, TaskClaim, TaskStore, MAX_STORE_DECLARATIONS,
-};
+use super::support::{DatabaseFixture, admission, claim};
 use kxed_runtime::task::TaskPriority;
+use kxed_runtime::task::storage::{
+    MAX_STORE_DECLARATIONS, StoredTaskType, TaskAdmission, TaskClaim, TaskStore,
+};
 
 /// 领取窗口的每个分支各绑定一次全部声明；声明数到上限时语句仍在各后端的绑定参数上限之内。
 #[tokio::test]

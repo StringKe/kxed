@@ -1,10 +1,10 @@
 //! Builder 块操作按钮的定位参数。
 
 use crate::sdui::fields::{
-    collection_located_params, render_collection_action_button, CollectionIcon,
+    CollectionIcon, collection_located_params, render_collection_action_button,
 };
 use crate::sdui::{RenderSink, Size};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 一块的定位信息。`$field.*` 带路径、下标与块身份，服务端按身份在应用时的合并视图里找块；自定义动作则需要 key 与 kind 才能自己找回记录。
 pub(super) struct BlockTarget<'a> {

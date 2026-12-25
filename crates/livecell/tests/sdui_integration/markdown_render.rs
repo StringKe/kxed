@@ -1,7 +1,7 @@
 //! `markdown_to_html` 与 `markdown_body` 的公开合同：开启的四个扩展各自产出什么标签、关着的扩展不改写源文本、原始 HTML 与危险 URL 在哪一步被丢掉，以及代码内容的转义。断言只看返回的 HTML 字符串。
 
 use kxed_livecell::sdui::{
-    markdown_body, markdown_to_html, AssetCollector, HtmlBuffer, RenderSink, RenderSsr, ViewAsset,
+    AssetCollector, HtmlBuffer, RenderSink, RenderSsr, ViewAsset, markdown_body, markdown_to_html,
 };
 
 #[test]

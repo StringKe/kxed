@@ -1,6 +1,6 @@
 use super::{
-    is_non_resetting_error, sleep_backoff, wait_duplicate_direction, DialerShared,
-    MAX_RECONNECT_BACKOFF, MIN_HEALTHY_SESSION,
+    DialerShared, MAX_RECONNECT_BACKOFF, MIN_HEALTHY_SESSION, is_non_resetting_error,
+    sleep_backoff, wait_duplicate_direction,
 };
 use crate::mesh::error::MeshError;
 use crate::mesh::session::run_session;
@@ -8,8 +8,8 @@ use crate::mesh::transport::dial_outbound_addr;
 use crate::mesh::types::MeshDirection;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use url::Url;

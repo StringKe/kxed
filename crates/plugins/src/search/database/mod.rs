@@ -12,13 +12,13 @@ mod version;
 
 #[cfg(feature = "analytics")]
 use crate::analytics::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, RawQuery, MAX_ANALYTICS_ROWS,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, MAX_ANALYTICS_ROWS, RawQuery,
 };
-use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::search::{
-    Engine, EngineCapabilities, IndexSchema, IndexWriter, OperationOutcome, SearchEngine,
-    SearchError, SearchHits, SearchRequest, Total, MAX_LIMIT,
+    Engine, EngineCapabilities, IndexSchema, IndexWriter, MAX_LIMIT, OperationOutcome,
+    SearchEngine, SearchError, SearchHits, SearchRequest, Total,
 };
 use serde_json::Value;
 use sql::{KEY_ALIAS, TOTAL_ALIAS};

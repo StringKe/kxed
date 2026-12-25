@@ -1,6 +1,6 @@
 use super::{
-    boot, command, docker, env, node, ready_again, recover_writes, replication, unique, until,
-    RECOVERY_LIMIT,
+    RECOVERY_LIMIT, boot, command, docker, env, node, ready_again, recover_writes, replication,
+    unique, until,
 };
 use kxed_plugins::redis::fred::prelude::{Client, ClientLike, Config, KeysInterface, ServerConfig};
 use std::time::{Duration, Instant};
@@ -122,7 +122,9 @@ impl Sentinel {
         .await;
         if converted.is_err() {
             let report = self.diagnostics().await;
-            panic!("127.0.0.1:{port} did not rejoin the topology within RECOVERY_LIMIT:\n{last}\n{report}");
+            panic!(
+                "127.0.0.1:{port} did not rejoin the topology within RECOVERY_LIMIT:\n{last}\n{report}"
+            );
         }
     }
 
@@ -211,7 +213,9 @@ async fn a_master_failover_recovers_pool_reads_and_writes() {
     })
     .await;
     let recovered = recover_writes(&pool, &key, started).await;
-    println!("redis-sentinel master 127.0.0.1:{master} killed; pool read the replicated key after {read_back:?}, writes recovered after {recovered:?}");
+    println!(
+        "redis-sentinel master 127.0.0.1:{master} killed; pool read the replicated key after {read_back:?}, writes recovered after {recovered:?}"
+    );
     sentinel.promoted(master).await;
     ready_again(&manager).await;
 

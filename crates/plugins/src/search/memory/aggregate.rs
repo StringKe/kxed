@@ -2,7 +2,7 @@ use super::matching::{compare_values, matches};
 use crate::analytics::{AnalyticsQuery, AnalyticsRows, Comparison, Dimension, Interval, Metric};
 use crate::search::SortOrder;
 use jiff::civil::Date;
-use jiff::{tz::TimeZone, Timestamp};
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};

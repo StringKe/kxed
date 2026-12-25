@@ -1,5 +1,5 @@
 use super::super::*;
-use crate::fabric::types::{Dest, Envelope, NodeId, TopicId, Uid, ACK_BATCH_IDS, TRACE_LEN};
+use crate::fabric::types::{ACK_BATCH_IDS, Dest, Envelope, NodeId, TRACE_LEN, TopicId, Uid};
 use proptest::collection::vec;
 use proptest::prelude::*;
 

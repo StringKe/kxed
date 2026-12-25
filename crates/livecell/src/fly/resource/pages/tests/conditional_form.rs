@@ -1,13 +1,13 @@
 use crate::fly::resource::{
-    CreatePage, ListPage, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
-    ACTION_SAVE,
+    ACTION_SAVE, CreatePage, ListPage, ResourceAccess, ResourceContract, ResourceError,
+    ResourceRoutes,
 };
 use crate::sdui::table::{Record, RecordPage, Table, TableQuery, TableState, TextColumn};
 use crate::sdui::{
     ClosureCtx, LivecellRuntime, MountReason, Schema, Section, Select, SelectOption, TextInput,
     Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]

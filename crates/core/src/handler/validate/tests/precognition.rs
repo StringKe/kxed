@@ -1,9 +1,9 @@
 use super::super::*;
+use axum::Router;
 use axum::body::Body;
 use axum::routing::{get, post};
-use axum::Router;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
 #[derive(Debug, serde::Deserialize, garde::Validate)]

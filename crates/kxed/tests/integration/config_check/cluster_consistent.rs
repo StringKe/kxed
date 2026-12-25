@@ -1,9 +1,9 @@
 //! 运行期集群一致键比对：同一进程里只能运行一个 App，另一份 residents 配置由一个裸 Fabric 节点发布它的摘要。
 
 use super::config;
+use kxed::App;
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::ConfigLoader;
-use kxed::App;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::fabric::{EchoHandler, FabricHandle, FabricSettings, NodeId};
 use std::net::SocketAddr;

@@ -1,12 +1,12 @@
 //! ChipGroup 字段：一组药丸，`multiple()` 切换 checkbox/radio 语义，与 Chip 共用同一套 `assets/chip.css` 外观。
 
-use super::{chip_style, CHIP_FIELD};
+use super::{CHIP_FIELD, chip_style};
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
 
 const CHIP_GROUP: ElementKind = ElementKind::new("kxed-chip-group");
 const CHIP_TEXT: ElementKind = ElementKind::new("kxed-chip-text");

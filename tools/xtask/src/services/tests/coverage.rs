@@ -1,4 +1,4 @@
-use super::super::commands::{steps, TASK_KV_CONTAINER_FAULTS, TASK_KV_TEST};
+use super::super::commands::{TASK_KV_CONTAINER_FAULTS, TASK_KV_TEST, steps};
 use super::super::rounds::Target;
 use super::super::{Kv, Sql};
 use super::rounds::planned;

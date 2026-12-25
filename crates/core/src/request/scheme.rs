@@ -1,9 +1,9 @@
 //! 请求到达边缘时用的协议。SecurityPlugin 按 `security.trusted_proxy` 采信 `X-Forwarded-Proto` 后写进请求扩展，没有它时看进程内 TLS listener 写入的 `Scheme::HTTPS`，两者都没有就是明文 HTTP；业务代码不自己读转发头。
 
 use axum::extract::FromRequestParts;
+use axum::http::Extensions;
 use axum::http::request::Parts;
 use axum::http::uri::Scheme;
-use axum::http::Extensions;
 use std::convert::Infallible;
 
 /// 发起请求的客户端实际使用的协议，用来拼绝对地址、决定 cookie 的 `Secure` 或跳转目标。

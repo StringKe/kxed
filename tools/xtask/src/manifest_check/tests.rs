@@ -1,6 +1,6 @@
 use super::direction;
 use super::{shared_dependencies, violations};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 const ROOT: &str = "[workspace]\nmembers = [\"a\"]\n\n[workspace.dependencies]\nserde = \"1\"\nkxed-core = { path = \"crates/core\" }\n";
@@ -47,7 +47,9 @@ fn only_a_crates_own_dev_dependency_may_skip_the_workspace_entry() {
             format!("[package]\nname = \"kxed-core\"\n\n[dev-dependencies]\nkxed-core = {entry}\n");
         assert_eq!(
             violations(&shared, &member(&resolved)).unwrap(),
-            ["a/Cargo.toml: [dev-dependencies] kxed-core is the crate itself; write only `path = \".\"` so `cargo package` strips it"],
+            [
+                "a/Cargo.toml: [dev-dependencies] kxed-core is the crate itself; write only `path = \".\"` so `cargo package` strips it"
+            ],
             "{entry}"
         );
     }
@@ -195,7 +197,11 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
             "kxed-utils -> kxed-core: kxed-utils may depend only on [kxed-duration, kxed-view-core]",
         ),
         (
-            ("kxed-macros", "crates/macros", &[("kxed-core", None, false)]),
+            (
+                "kxed-macros",
+                "crates/macros",
+                &[("kxed-core", None, false)],
+            ),
             "kxed-macros -> kxed-core: kxed-macros may depend only on [kxed-duration, kxed-utils]",
         ),
         (

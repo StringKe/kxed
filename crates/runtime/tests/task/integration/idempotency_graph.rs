@@ -3,7 +3,7 @@ use crate::support;
 use kxed_runtime::task::{MapReport, TaskOutcome, TaskService, TaskSettings};
 use std::sync::atomic::Ordering;
 use support::graph::{
-    ChildBehavior, GraphChild, MapPlan, ReducePlan, ReduceSummary, REDUCE_CALLS, REDUCE_TEST,
+    ChildBehavior, GraphChild, MapPlan, REDUCE_CALLS, REDUCE_TEST, ReducePlan, ReduceSummary,
 };
 
 #[tokio::test(start_paused = true)]

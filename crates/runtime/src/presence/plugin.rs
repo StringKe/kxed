@@ -1,7 +1,7 @@
 use crate::fabric::{FabricHandle, Uid};
-use crate::presence::config::{check_single_connection, PresenceConfig};
-use crate::presence::types::SHUTDOWN_LIMIT;
 use crate::presence::PresenceRuntime;
+use crate::presence::config::{PresenceConfig, check_single_connection};
+use crate::presence::types::SHUTDOWN_LIMIT;
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed_core::{ConnectionControl, ProcessTopology, SharedConnectionControl};
 use std::sync::Arc;

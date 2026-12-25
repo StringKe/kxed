@@ -92,10 +92,12 @@ async fn security_transforms_reach_business_routes_but_not_framework_operations_
         .start()
         .await
         .expect("start");
-    assert!(running
-        .plugin_statuses()
-        .iter()
-        .all(|status| status.ready && status.failure_count == 0));
+    assert!(
+        running
+            .plugin_statuses()
+            .iter()
+            .all(|status| status.ready && status.failure_count == 0)
+    );
 
     let (status, head, body) = official_plugin_request(running.http, "/api/hello").await;
     assert_eq!(status, 200);

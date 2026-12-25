@@ -1,10 +1,10 @@
 use super::ua::{parse_user_agent, truncate_user_agent};
 use crate::auth::AuthSessionInfo;
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::sdui::{render_timestamp_in_tz, Badge, Color, EmptyState, Size};
 use kxed_livecell::View;
+use kxed_livecell::sdui::{Badge, Color, EmptyState, Size, render_timestamp_in_tz};
 
 pub(super) fn session_list(
     accounts: &FlyAccounts,
@@ -195,12 +195,12 @@ fn render_revoke_others_control<'a>(
 #[cfg(test)]
 mod tests {
     use super::session_list;
-    use crate::livecell::fly::http::words::Words;
     use crate::livecell::fly::FlyAccounts;
+    use crate::livecell::fly::http::words::Words;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::{
         AccountError, AccountProfile, AccountService, AccountTenant,
     };
-    use kxed_livecell::Viewer;
     use std::sync::Arc;
 
     struct DummyService;

@@ -2,10 +2,10 @@
 //! 拒收用 schema 不匹配制造：它与未送达（PeerDead、NoRoute、Closed）走同一段排除与重选，后者的判定由单测覆盖。
 
 use bytes::Bytes;
-use kxed::__private::{DispatchReply, DISPATCH_KIND};
+use kxed::__private::{DISPATCH_KIND, DispatchReply};
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
-use kxed::{dispatch, App, AppErr};
+use kxed::{App, AppErr, dispatch};
 use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
     ProcessCapabilities, TaskAdmissionGates,
@@ -13,8 +13,8 @@ use kxed_runtime::fabric::{
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[dispatch]

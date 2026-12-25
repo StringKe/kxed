@@ -21,9 +21,11 @@ async fn shutdown_closes_http_request_admission() {
         runtime.try_admit_http_request(),
         Err(Reject::Closed)
     ));
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_http_request_admission_reject_total{reason=\"closed\"} 1"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_http_request_admission_reject_total{reason=\"closed\"} 1")
+    );
     drop(
         runtime
             .try_admit_http_operations()
@@ -187,9 +189,11 @@ async fn a_native_axum_upgrade_holds_no_connection_slot() {
         .expect("request");
     let response = read_until(&mut client, "\r\n\r\n").await;
     assert!(response.starts_with("HTTP/1.1 101"), "{response}");
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_connection_in_flight 0"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_connection_in_flight 0")
+    );
 
     let permits = runtime
         .connection_slots

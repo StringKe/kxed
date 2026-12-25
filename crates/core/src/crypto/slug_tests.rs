@@ -1,14 +1,14 @@
 use super::*;
 use crate::plugin::AppState;
 use crate::{ConfigError, ConfigLoader, RequestContext, StatusCode};
+use axum::Router;
 use axum::body::Body;
-use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::Request;
+use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use tower::ServiceExt;
 
 #[test]
@@ -218,13 +218,17 @@ async fn scoped_cookies_prefix_names_and_keep_raw_cookies_unchanged() {
         .iter()
         .map(|value| value.to_str().unwrap().to_owned())
         .collect();
-    assert!(set_cookies
-        .iter()
-        .any(|c| c.starts_with("acme_shop_theme=")));
+    assert!(
+        set_cookies
+            .iter()
+            .any(|c| c.starts_with("acme_shop_theme="))
+    );
     assert!(set_cookies.iter().any(|c| c.starts_with("acme_shop_uid=")));
-    assert!(set_cookies
-        .iter()
-        .any(|c| c.starts_with("__Host-acme_shop_cart=")));
+    assert!(
+        set_cookies
+            .iter()
+            .any(|c| c.starts_with("__Host-acme_shop_cart="))
+    );
     assert!(set_cookies.iter().any(|c| c.starts_with("raw_cookie=")));
 
     let echoed = set_cookies

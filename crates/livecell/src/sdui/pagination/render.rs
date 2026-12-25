@@ -2,10 +2,10 @@
 
 use super::component::Pagination;
 use super::markup::{self, Step};
-use super::range::{page_items, PageItem};
+use super::range::{PageItem, page_items};
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{push_assets, push_style, view, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style, view};
 use serde_json::json;
 
 pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {

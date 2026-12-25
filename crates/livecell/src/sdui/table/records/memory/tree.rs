@@ -1,7 +1,7 @@
 //! 内存数据源的树形模式：查询带 `tree_parent` 时只对根行筛选、搜索与分页，有子行的根行标成懒加载，展开时再按父 key 取直接子行。筛选与搜索只作用于根行，子行按同一排序返回。
 
 use super::order::{sort_rows_by_specs, value_at};
-use super::{declared_sorts, MemoryRecords};
+use super::{MemoryRecords, declared_sorts};
 use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::{Record, RecordPage};
 use crate::sdui::value::cell_text;

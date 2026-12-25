@@ -1,17 +1,17 @@
 //! 会话站点的预期地址完整往返：认证层 302 跳转至带 `return_to` 的登录页并在登录页 `GET` 上写入会话，登录清空匿名数据时予以保留，登录成功后单次取出；站外地址、账户路由与其他 `guard` 写入的地址均不可取出且清除前值。
 
-use super::{accepting, store, BROWSER};
+use super::{BROWSER, accepting, store};
 use crate::auth::{AppCtxAuth, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions};
 use crate::session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Path;
 use axum::http::header::{ACCEPT, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::AppCtx;
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;

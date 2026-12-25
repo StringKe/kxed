@@ -2,19 +2,19 @@
 //! 用本地 stub 回包，不需要真实集群。
 
 use crate::sync::import::seed;
-use crate::sync::support::{settings, sqlite, Item};
+use crate::sync::support::{Item, settings, sqlite};
+use axum::Router;
 use axum::extract::State;
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_plugins::search::sync::{ImportOptions, ImportState};
 use kxed_plugins::search::{
     ElasticsearchEngine, ElasticsearchOptions, IndexOperation, IndexWriter, OperationOutcome,
     Search, SearchError, Searchable,
 };
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[derive(Clone, Copy)]

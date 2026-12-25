@@ -1,9 +1,9 @@
 //! `/metrics` 文本到 OTLP 的转换：counter 是单调 Sum，gauge 是 Gauge，histogram 保留桶界，summary 保留分位数，名字与标签不变。
 
-use super::otlp::{request, Clock};
-use crate::server::metrics::model::{parse_families as parse, MetricKind as Kind};
+use super::otlp::{Clock, request};
+use crate::server::metrics::model::{MetricKind as Kind, parse_families as parse};
 use opentelemetry_proto::tonic::common::v1::any_value;
-use opentelemetry_proto::tonic::metrics::v1::{metric, number_data_point, Metric};
+use opentelemetry_proto::tonic::metrics::v1::{Metric, metric, number_data_point};
 
 const TEXT: &str = r#"# HELP kxed_ready 1 when /readyz answers 200.
 # TYPE kxed_ready gauge

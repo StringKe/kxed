@@ -1,7 +1,7 @@
-use super::support::{update, Render};
+use super::support::{Render, update};
 use crate::sdui::{
-    record_loader, MemoryRecords, RecordPage, RecordSource, SchemaComponentExt, SortDirection,
-    Table, TableEvent, TableGroup, TableQuery, TableSort, TableState, TableUrl, TextColumn,
+    MemoryRecords, RecordPage, RecordSource, SchemaComponentExt, SortDirection, Table, TableEvent,
+    TableGroup, TableQuery, TableSort, TableState, TableUrl, TextColumn, record_loader,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -147,9 +147,10 @@ fn the_url_cannot_switch_a_table_into_the_other_pagination_mode() {
     let paged = url.decode("records_cursor=abc&records_page=3", &TableQuery::new());
     assert!(!paged.uses_cursor());
     assert_eq!(paged.page(), 3);
-    assert!(!url
-        .decode("records_cursor=abc", &TableQuery::new())
-        .uses_cursor());
+    assert!(
+        !url.decode("records_cursor=abc", &TableQuery::new())
+            .uses_cursor()
+    );
 }
 
 #[tokio::test]
@@ -206,11 +207,13 @@ async fn invalid_tokens_keys_and_incompatible_sources_fail_without_exposing_rows
     for token in ["garbage".to_string(), "[0]".to_string(), "a".repeat(16_385)] {
         let mut invalid = query();
         invalid.set_cursor(Some(token));
-        assert!(!source(&[10, 20])
-            .load(&invalid)
-            .await
-            .unwrap_err()
-            .is_retryable());
+        assert!(
+            !source(&[10, 20])
+                .load(&invalid)
+                .await
+                .unwrap_err()
+                .is_retryable()
+        );
     }
     for rows in [
         vec![json!({"name":"missing id"})],
@@ -227,10 +230,12 @@ async fn invalid_tokens_keys_and_incompatible_sources_fail_without_exposing_rows
     let mut state = TableState::new("rows", source).with_defaults(query());
     state.load().await;
     assert!(state.records().is_empty());
-    assert!(state
-        .status()
-        .error()
-        .is_some_and(|error| !error.is_retryable()));
+    assert!(
+        state
+            .status()
+            .error()
+            .is_some_and(|error| !error.is_retryable())
+    );
 }
 
 #[tokio::test]

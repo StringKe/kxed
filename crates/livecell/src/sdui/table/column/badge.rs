@@ -1,11 +1,11 @@
 //! 药丸列：取值渲染成 badge，配色按取值映射。映射目标是 `Color` 语义常量而不是任意字符串，因此不需要 CSS 白名单，外观由 `.kxed-color-*` 写出的 `--kxed-role-*` 决定。
 
+use super::TableColumn;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
-use crate::sdui::display::{display_style, state_builders, StateDisplay};
+use crate::sdui::display::{StateDisplay, display_style, state_builders};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink};
 use std::collections::HashMap;

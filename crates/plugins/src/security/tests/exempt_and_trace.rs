@@ -7,18 +7,18 @@ use crate::security::{
     CorsExemptPaths, CsrfExemptPaths, SecurityCapability, SecurityMetrics, SecurityPlugin,
     WsOriginExemptPaths,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
+#[cfg(feature = "session")]
+use axum::http::Method;
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_ORIGIN, CONNECTION, COOKIE, HOST, ORIGIN, RETRY_AFTER, UPGRADE, VARY,
 };
-#[cfg(feature = "session")]
-use axum::http::Method;
 use axum::http::{Request, StatusCode};
 use axum::routing::{get, post};
-use axum::Router;
 use kxed_core::debug_trace::{
-    scope, DebugTraceLimits, DebugTraceSession, TraceRegistry, TraceSeverity, TraceThresholds,
+    DebugTraceLimits, DebugTraceSession, TraceRegistry, TraceSeverity, TraceThresholds, scope,
 };
 use kxed_core::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
@@ -78,21 +78,27 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
     let http = running.http().unwrap();
 
     // 封存后再登记必须拒绝。
-    assert!(running
-        .state::<CorsExemptPaths>()
-        .unwrap()
-        .register_exact("/late")
-        .is_err());
-    assert!(running
-        .state::<WsOriginExemptPaths>()
-        .unwrap()
-        .register_exact("/late")
-        .is_err());
-    assert!(running
-        .state::<CsrfExemptPaths>()
-        .unwrap()
-        .register_exact("/late")
-        .is_err());
+    assert!(
+        running
+            .state::<CorsExemptPaths>()
+            .unwrap()
+            .register_exact("/late")
+            .is_err()
+    );
+    assert!(
+        running
+            .state::<WsOriginExemptPaths>()
+            .unwrap()
+            .register_exact("/late")
+            .is_err()
+    );
+    assert!(
+        running
+            .state::<CsrfExemptPaths>()
+            .unwrap()
+            .register_exact("/late")
+            .is_err()
+    );
 
     // 1. CORS 豁免前缀与精确路径不注入 Vary: Origin 与 ACAO；普通 API 照常生效。
     for path in ["/static/app.js", "/manifest.json"] {
@@ -339,15 +345,19 @@ async fn rate_and_forwarded_503_rejections_return_structured_app_err_and_trace_r
     assert!(entries.len() >= 3, "{entries:?}");
     let panel = registry.summarize_panel("security", entries, &TraceThresholds::default());
     assert_eq!(panel.severity, TraceSeverity::Warn);
-    assert!(panel
-        .warnings
-        .iter()
-        .any(|w| w.code == "security_forwarded_header"));
+    assert!(
+        panel
+            .warnings
+            .iter()
+            .any(|w| w.code == "security_forwarded_header")
+    );
     assert!(panel.warnings.iter().any(|w| w.code == "security_csrf"));
-    assert!(panel
-        .warnings
-        .iter()
-        .any(|w| w.code == "security_rate_limit"));
+    assert!(
+        panel
+            .warnings
+            .iter()
+            .any(|w| w.code == "security_rate_limit")
+    );
 
     // 校验 rate_backend_unavailable 返回结构化 AppErr + Retry-After: 1。
     let metrics = SecurityMetrics::default();

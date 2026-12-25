@@ -15,8 +15,8 @@ pub use config::OtpConfig;
 pub use ctx::AppCtxOtp;
 pub use error::OtpError;
 pub use format::{
-    OtpFormat, ALPHANUMERIC_UPPER_ALPHABET, MAX_CODE_LEN, MAX_METADATA_BYTES, MAX_PURPOSE_BYTES,
-    MAX_TARGET_BYTES, MAX_TOKEN_BYTES, MIN_CODE_LEN, MIN_TOKEN_BYTES,
+    ALPHANUMERIC_UPPER_ALPHABET, MAX_CODE_LEN, MAX_METADATA_BYTES, MAX_PURPOSE_BYTES,
+    MAX_TARGET_BYTES, MAX_TOKEN_BYTES, MIN_CODE_LEN, MIN_TOKEN_BYTES, OtpFormat,
 };
 pub use metrics::OtpMetrics;
 pub use options::{IssuedOtp, OtpIssueOptions, OtpStatus, OtpVerification};

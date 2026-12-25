@@ -1,7 +1,7 @@
 use super::{MentionOption, MentionQuery, Mentions};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render_with(field: &Mentions, state: Value) -> String {

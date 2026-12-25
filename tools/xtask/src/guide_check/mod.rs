@@ -18,7 +18,7 @@ mod script;
 mod tests;
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use catalog::Guide;
 use script::Step;
 use std::collections::{BTreeMap, BTreeSet};
@@ -155,7 +155,10 @@ fn check_dependencies(guides: &[(Guide, Vec<Stage>)], readme_manifest: &str) -> 
         eprintln!("FAIL: {failure}");
     }
     if !failures.is_empty() {
-        bail!("{} guide Cargo.toml problems; the guides must use the README quick start dependency form", failures.len());
+        bail!(
+            "{} guide Cargo.toml problems; the guides must use the README quick start dependency form",
+            failures.len()
+        );
     }
     Ok(())
 }

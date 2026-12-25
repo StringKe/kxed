@@ -2,7 +2,7 @@ mod endpoint;
 mod failover;
 
 use crate::mesh::config::{
-    MeshConfig, MeshDialMode, MeshE2eMode, MeshPeerConfig, MAX_PEER_TOTAL_CONNECTIONS,
+    MAX_PEER_TOTAL_CONNECTIONS, MeshConfig, MeshDialMode, MeshE2eMode, MeshPeerConfig,
 };
 use crate::mesh::error::MeshError;
 use crate::mesh::handlers::MeshHandlers;
@@ -10,16 +10,16 @@ use crate::mesh::registry::MeshRegistry;
 use crate::mesh::session::SessionContext;
 use crate::mesh::transport::build_tls_client_config;
 use endpoint::{
-    drive_dns_reconciler, drive_single_endpoint_dialer, parse_url_endpoint, ParsedEndpoint,
+    ParsedEndpoint, drive_dns_reconciler, drive_single_endpoint_dialer, parse_url_endpoint,
 };
 use failover::drive_failover_dialer;
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::AppCtx;
+use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use rustls::ClientConfig;
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;

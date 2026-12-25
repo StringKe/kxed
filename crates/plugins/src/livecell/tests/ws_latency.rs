@@ -5,7 +5,7 @@ use crate::auth::engine::{
     StoredPolicy,
 };
 use crate::livecell::mesh::scripted::{browser_socket, connect_message};
-use crate::livecell::socket::{websocket, ForwardSlot};
+use crate::livecell::socket::{ForwardSlot, websocket};
 use axum::extract::ws::Message;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{
@@ -13,11 +13,11 @@ use kxed_core::auth::{
     PrincipalUid, SchemaRegistry,
 };
 use kxed_livecell::{
-    ClientKind, ClientMessage, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
-    RenderSsr, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
+    PROTOCOL_VERSION, RenderCtx, RenderSsr, Viewer,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 

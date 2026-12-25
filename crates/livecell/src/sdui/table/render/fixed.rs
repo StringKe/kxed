@@ -3,7 +3,7 @@
 
 use super::Frame;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::table::column::{css_length, Column, ColumnFixed, TableColumn};
+use crate::sdui::table::column::{Column, ColumnFixed, TableColumn, css_length};
 use crate::sdui::table::component::Table;
 use crate::sdui::table::state::TableState;
 use crate::sdui::{AttrBag, AttrBagExt};

@@ -3,9 +3,9 @@
 mod mapping;
 
 use kxed::plugins::livecell::sdui::{
-    icons, ActionIcon, Button, Color, LiveComponent, RenderCtx, RenderSsr, SchemaRender, Variant,
+    ActionIcon, Button, Color, LiveComponent, RenderCtx, RenderSsr, SchemaRender, Variant, icons,
 };
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 
 const PALETTE: [&str; 14] = [
     "dark", "gray", "red", "pink", "grape", "violet", "indigo", "blue", "cyan", "teal", "green",

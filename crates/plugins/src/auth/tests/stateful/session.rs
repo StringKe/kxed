@@ -7,7 +7,7 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
     SessionRecords, SessionStore, StoredRecord,
 };
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{Arc, atomic::Ordering};
 
 #[tokio::test]
 async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authentication() {
@@ -53,11 +53,12 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
     assert!(auth.authenticate_session(&stale).await.unwrap().is_none());
     assert!(!auth.is_identity_valid(&identity).await.unwrap());
     let reopened = Session::new(Some(id), cookie_store, None);
-    assert!(auth
-        .authenticate_session(&reopened)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        auth.authenticate_session(&reopened)
+            .await
+            .unwrap()
+            .is_none()
+    );
     running.shutdown().await.unwrap();
 }
 
@@ -95,11 +96,13 @@ async fn the_shared_auth_records_revoke_sessions_and_tokens_without_cookie_delet
     let identity = two.authenticate_session(&session).await.unwrap().unwrap();
     assert_eq!(two.revoke("alice", RevokeScope::All).await.unwrap(), 2);
     assert!(!one.is_identity_valid(&identity).await.unwrap());
-    assert!(SessionRecords::new(cookies.clone())
-        .load(&session.id().unwrap())
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        SessionRecords::new(cookies.clone())
+            .load(&session.id().unwrap())
+            .await
+            .unwrap()
+            .is_some()
+    );
     assert!(one.session(&token.session.id).await.unwrap().is_none());
     one.login(
         &session,

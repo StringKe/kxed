@@ -10,12 +10,12 @@ use kxed::http::HttpListenerService;
 use kxed::plugins::rpc::jsonrpc::{JsonRpcPlugin, JsonRpcRouter, JsonRpcStrictSingleOptions};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use support::{
-    build_rtp_service, detect_non_loopback_ipv4, get_raw, post_raw, OrderRecorder, SharedStateTag,
+    OrderRecorder, SharedStateTag, build_rtp_service, detect_non_loopback_ipv4, get_raw, post_raw,
 };
 use tokio::sync::Notify;
 

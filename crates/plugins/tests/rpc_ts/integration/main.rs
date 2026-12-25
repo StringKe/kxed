@@ -6,7 +6,7 @@
 mod rpc_fixture;
 
 use kxed_plugins::rpc::codegen::ts::{
-    generate, generate_with, RpcInt64Mode, RpcTarget, RpcTsOptions,
+    RpcInt64Mode, RpcTarget, RpcTsOptions, generate, generate_with,
 };
 use rpc_fixture::description;
 use serde_json::json;
@@ -278,7 +278,9 @@ fn procedures_metadata_preserves_idempotent_flag() {
             format!("\"{name}\": {{ kind: '{kind}', stream: {stream}, idempotent: {flag} }}")
         },
     );
-    assert!(source.contains("export const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {"));
+    assert!(
+        source.contains("export const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {")
+    );
 }
 
 #[test]

@@ -1,8 +1,8 @@
 use super::support::{owner, serve};
+use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_plugins::aws_sigv4::AwsCredentials;
 use kxed_plugins::dns::{
     DnsAlias, DnsConflictPolicy, DnsDeleteOutcome, DnsError, DnsRecordClient, DnsRecordData,
@@ -152,7 +152,7 @@ async fn change(
         };
         match (action, pos) {
             ("CREATE", Some(_)) => {
-                return fail("Tried to create resource record set but it already exists")
+                return fail("Tried to create resource record set but it already exists");
             }
             ("CREATE", None) => sets.push(Set {
                 name,
@@ -177,7 +177,7 @@ async fn change(
             _ => {
                 return fail(
                     "Tried to delete resource record set but it was not found or values differ",
-                )
+                );
             }
         }
     }
@@ -257,12 +257,14 @@ async fn creates_record_and_owner_marker_in_one_atomic_batch_and_waits_for_insyn
     assert!(batches[0].contains("<Name>_owner-a.www.example.com.</Name>"));
     assert!(batches[0].contains("&quot;gw-websites:42&quot;"));
     assert_eq!(*state.polls.lock().unwrap().get("CHG1").unwrap(), 2);
-    assert!(state
-        .auth
-        .lock()
-        .unwrap()
-        .iter()
-        .all(|a| a.contains("Signature=")));
+    assert!(
+        state
+            .auth
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|a| a.contains("Signature="))
+    );
 
     assert_eq!(
         client.upsert(&spec).await.unwrap(),
@@ -273,12 +275,14 @@ async fn creates_record_and_owner_marker_in_one_atomic_batch_and_waits_for_insyn
     assert_eq!(client.upsert(&ttl).await.unwrap(), DnsWriteOutcome::Updated);
     assert_eq!(state.batches.lock().unwrap().len(), 2);
     assert!(state.batches.lock().unwrap()[1].contains("<Action>UPSERT</Action>"));
-    assert!(state
-        .sets
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|s| s.record_type == "A" && s.xml.contains("<TTL>60</TTL>")));
+    assert!(
+        state
+            .sets
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.record_type == "A" && s.xml.contains("<TTL>60</TTL>"))
+    );
 }
 
 #[tokio::test]
@@ -431,11 +435,13 @@ async fn cname_lookup_credentials_redaction_and_zone_errors() {
             .as_deref(),
         Some("_acme-challenge.app.acme-zone.net")
     );
-    assert!(client
-        .find_cname("none.example.com", None)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        client
+            .find_cname("none.example.com", None)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(matches!(
         client
             .upsert(&a_spec("www.example.org", &[[1, 2, 3, 4]], "o"))

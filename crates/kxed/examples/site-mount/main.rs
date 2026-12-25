@@ -1,5 +1,5 @@
-use kxed::axum::extract::Path;
 use kxed::axum::Router as AxumRouter;
+use kxed::axum::extract::Path;
 use kxed::plugins::object_store::{ObjectPath, ObjectStoreClient, ObjectStorePlugin};
 use kxed::plugins::site_mount::{
     AppCtxSiteMount, SiteMountArtifact, SiteMountHtmlRequest, SiteMountPlugin, SiteMountRegistry,

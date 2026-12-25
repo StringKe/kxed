@@ -1,5 +1,5 @@
 use super::{Audited, DateTimeUtc};
-use kxed_core::audit::{current_actor, ActorIdValue};
+use kxed_core::audit::{ActorIdValue, current_actor};
 use sea_orm::{ActiveModelTrait, DbErr, EntityName, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 

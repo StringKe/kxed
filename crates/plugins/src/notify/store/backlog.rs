@@ -1,7 +1,7 @@
 //! outbox 积压的两种统计：`notify status` 按需精确聚合；relay 每 5 秒刷新的 gauge 每个通道至多数到 [`MAX_COUNTED_PENDING_ROWS`] 行，最早一条走 `(channel, created_at)` 索引取首行，成本不随积压增长。
 
-use super::sql::{failed, int, now_ms, statement, text};
 use super::ChannelStatus;
+use super::sql::{failed, int, now_ms, statement, text};
 use crate::notify::NotifyError;
 use crate::seaorm::sea_orm::{ConnectionTrait, Value};
 use std::collections::BTreeMap;
@@ -89,8 +89,8 @@ mod tests {
     use crate::notify::store::schema::create_statements;
     use crate::notify::store::sql::now_ms;
     use crate::notify::store::{NotifyTables, OUTBOX_TABLE};
-    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
     use crate::seaorm::SqlDialect;
+    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
     use std::time::Duration;
 
     /// 积压达到上限时 gauge 在上限处截断；未超上限时与精确聚合一致，最早一条按 `created_at` 取最小的一行。

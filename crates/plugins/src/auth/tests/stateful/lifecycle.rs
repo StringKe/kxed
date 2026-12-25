@@ -2,11 +2,11 @@ use crate::auth::{
     AuthAudit, AuthError, AuthGuard, AuthPlugin, AuthSessions, AuthStore, LoginPolicy,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::testing::{geometric_midpoint, PluginHarness, EVENT_LIMIT, UNTESTED_DEADLINE};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, UNTESTED_DEADLINE, geometric_midpoint};
 use std::{
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -116,11 +116,13 @@ impl AuthStore for MonitoredStore {
 async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     let store = Arc::new(MonitoredStore::new());
     store.fail.store(true, Ordering::SeqCst);
-    assert!(PluginHarness::new()
-        .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
-        .boot()
-        .await
-        .is_err());
+    assert!(
+        PluginHarness::new()
+            .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
+            .boot()
+            .await
+            .is_err()
+    );
     store.fail.store(false, Ordering::SeqCst);
     let mut running = PluginHarness::new()
         .config_override("auth.stateful.cleanup_interval", "1s")

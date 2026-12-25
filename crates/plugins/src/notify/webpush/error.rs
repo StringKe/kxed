@@ -1,4 +1,4 @@
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use std::fmt;
 
 /// Web Push 投递与配置校验的稳定错误类别；消息不携带私钥与完整订阅凭据。

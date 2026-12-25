@@ -1,9 +1,9 @@
 use crate::support::until_async;
 use crate::sync::engine::{BatchFault, KeyFault};
-use crate::sync::support::{settings, Fixture, Item};
+use crate::sync::support::{Fixture, Item, settings};
 use kxed_core::testing::UNTESTED_LEASE;
-use kxed_plugins::search::sync::{RelayReport, SyncRelay, SyncSettings, MAX_REPLAY_ROWS};
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync::{MAX_REPLAY_ROWS, RelayReport, SyncRelay, SyncSettings};
 use std::time::Duration;
 
 /// 反复运行直到某一轮满足条件；每轮之间等待超过最大退避，让退避中的行重新可领取。

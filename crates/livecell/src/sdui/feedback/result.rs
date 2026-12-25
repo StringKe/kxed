@@ -2,7 +2,7 @@
 
 use super::{feedback_style, illustration};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{stylesheet, AttrBag, AttrBagExt, CopyButton, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, CopyButton, PreEscaped, RenderSink, RenderSsr, stylesheet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultStatus {

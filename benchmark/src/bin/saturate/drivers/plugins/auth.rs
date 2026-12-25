@@ -1,12 +1,12 @@
 use super::repository;
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::config::SecretString;
 use kxed::plugin::PluginManager;
 use kxed::plugins::auth::argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
 use kxed::plugins::auth::{AuthPlugin, PasswordVerifier, PasswordVerifyError};
 use kxed::serde_json::json;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const PASSWORD: &str = "saturated password";

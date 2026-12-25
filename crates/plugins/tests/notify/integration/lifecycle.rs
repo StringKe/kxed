@@ -1,7 +1,7 @@
 //! 依赖声明、就绪、回滚（start 失败与被取消）、两轮 drain 与 shutdown：依赖方在 start 与两轮 drain 里都能发通知，停机时进行中的一轮把租约交还。
 
 use crate::support::{
-    outbox_rows, seaorm, serving, sqlite, until_async, FakePush, Paid, Reply, TestDb,
+    FakePush, Paid, Reply, TestDb, outbox_rows, seaorm, serving, sqlite, until_async,
 };
 use kxed_core::plugin::{
     LifecyclePhase, Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun,
@@ -146,11 +146,13 @@ async fn the_store_stays_usable_through_both_drain_rounds_and_shutdown_stops_the
         .unwrap();
     assert!(running.status::<NotifyPlugin>().unwrap().ready);
     assert!(running.readiness().is_ready());
-    assert!(!running
-        .require_state::<NotifyRelay>()
-        .unwrap()
-        .owner()
-        .is_empty());
+    assert!(
+        !running
+            .require_state::<NotifyRelay>()
+            .unwrap()
+            .owner()
+            .is_empty()
+    );
     running.shutdown().await.unwrap();
     assert!(running.is_shutdown());
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);

@@ -1,10 +1,10 @@
 use super::support::Notes;
-use crate::fly::{RelationPages, ResourceAccess, ResourceRoutes, ACTION_DELETE, ACTION_SAVE};
+use crate::fly::{ACTION_DELETE, ACTION_SAVE, RelationPages, ResourceAccess, ResourceRoutes};
 use crate::sdui::{Effect, LivecellRuntime, MountError, MountReason, Viewer};
 use serde_json::json;
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 fn runtime_for(first: &Notes, second: &Notes) -> LivecellRuntime {
@@ -70,10 +70,11 @@ async fn related_crud_keeps_the_owner_in_service_operations_and_navigation() {
         .await
         .unwrap();
     assert_eq!(created.error, None);
-    assert!(created
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Navigate { url } if url == "/projects/10/notes")));
+    assert!(
+        created.effects.iter().any(
+            |effect| matches!(effect, Effect::Navigate { url } if url == "/projects/10/notes")
+        )
+    );
     assert_eq!(
         first.titles(),
         ["First note", "Owned by ten", "Third for ten"]
@@ -102,9 +103,11 @@ async fn related_pages_recheck_revoked_owner_access_on_events_and_remount() {
         .await
         .unwrap();
     assert!(!denied.html.contains("Second note"));
-    assert!(denied
-        .html
-        .contains("permission to view or change these records"));
+    assert!(
+        denied
+            .html
+            .contains("permission to view or change these records")
+    );
 
     first.set_access(ResourceAccess::none());
     let response = edit

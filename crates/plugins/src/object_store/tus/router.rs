@@ -1,19 +1,18 @@
 use super::protocol::{
-    build_location, check_patch_content_type, check_tus_resumable, format_http_date,
-    parse_upload_checksum, parse_upload_length, parse_upload_metadata, parse_upload_offset,
-    verify_sha256_checksum, HEADER_TUS_CHECKSUM_ALGORITHM, HEADER_TUS_EXTENSION,
-    HEADER_TUS_MAX_SIZE, HEADER_TUS_RESUMABLE, HEADER_TUS_VERSION, HEADER_UPLOAD_EXPIRES,
-    HEADER_UPLOAD_LENGTH, HEADER_UPLOAD_OFFSET, TUS_CHECKSUM_ALGORITHM, TUS_EXTENSIONS,
-    TUS_VERSION,
+    HEADER_TUS_CHECKSUM_ALGORITHM, HEADER_TUS_EXTENSION, HEADER_TUS_MAX_SIZE, HEADER_TUS_RESUMABLE,
+    HEADER_TUS_VERSION, HEADER_UPLOAD_EXPIRES, HEADER_UPLOAD_LENGTH, HEADER_UPLOAD_OFFSET,
+    TUS_CHECKSUM_ALGORITHM, TUS_EXTENSIONS, TUS_VERSION, build_location, check_patch_content_type,
+    check_tus_resumable, format_http_date, parse_upload_checksum, parse_upload_length,
+    parse_upload_metadata, parse_upload_offset, verify_sha256_checksum,
 };
 use super::{TusError, TusService};
+use axum::Router;
 use axum::body::Body;
 use axum::extract::{OriginalUri, Path, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, LOCATION};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use axum::routing::{head, options};
-use axum::Router;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Limited};
 

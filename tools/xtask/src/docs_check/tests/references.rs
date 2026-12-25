@@ -1,4 +1,4 @@
-use super::super::{code_paths, curl, tools, Tracked};
+use super::super::{Tracked, code_paths, curl, tools};
 
 fn tree() -> Tracked {
     let files = [
@@ -115,7 +115,7 @@ fn a_cited_line_number_must_fall_on_a_non_blank_line_of_the_file() {
     assert_eq!(check("docs/README.md", elsewhere), Vec::<String>::new());
 }
 
-const FULL_BACKEND: &str ="# full-backend\n\n## 运行\n\n```bash\noperator=\"$(cargo xtask full-backend-token)\"\nauth=\"authorization: Bearer $operator\"\ncurl --fail http://127.0.0.1:8080/plugins\ncurl --fail http://127.0.0.1:8080/healthz?x=1\ncurl --fail -H \"authorization: Bearer $operator\" http://127.0.0.1:8080/\ncurl --fail \\\n  -H \"Authorization: Bearer $operator\" \\\n  -d '{\"a\":1}' \\\n  http://127.0.0.1:8080/jobs/1\ncurl --fail -H \"$auth\" -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3'\ncurl --fail --header \"${auth}\" http://127.0.0.1:8080/rooms/a\n```\n\n## 安全边界\n\n| 入口 | 无凭据 | 用户 |\n| --- | --- | --- |\n| `/plugins`、`/healthz`、`/static/*` | 允许 | 允许 |\n| `/` | 401 | 允许 |\n| `/jobs/*` | 401 | 403 |\n";
+const FULL_BACKEND: &str = "# full-backend\n\n## 运行\n\n```bash\noperator=\"$(cargo xtask full-backend-token)\"\nauth=\"authorization: Bearer $operator\"\ncurl --fail http://127.0.0.1:8080/plugins\ncurl --fail http://127.0.0.1:8080/healthz?x=1\ncurl --fail -H \"authorization: Bearer $operator\" http://127.0.0.1:8080/\ncurl --fail \\\n  -H \"Authorization: Bearer $operator\" \\\n  -d '{\"a\":1}' \\\n  http://127.0.0.1:8080/jobs/1\ncurl --fail -H \"$auth\" -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3'\ncurl --fail --header \"${auth}\" http://127.0.0.1:8080/rooms/a\n```\n\n## 安全边界\n\n| 入口 | 无凭据 | 用户 |\n| --- | --- | --- |\n| `/plugins`、`/healthz`、`/static/*` | 允许 | 允许 |\n| `/` | 401 | 允许 |\n| `/jobs/*` | 401 | 403 |\n";
 
 #[test]
 fn curl_to_public_paths_or_with_an_authorization_header_passes() {
@@ -164,7 +164,7 @@ fn only_readmes_that_run_full_backend_are_checked() {
     ));
 }
 
-const PREREQUISITES: &str ="# 贡献\n\n## 前置工具\n\n| 工具 | 用于 |\n|---|---|\n| rustup | 全部 |\n| vp（Vite+） | browser |\n| docker、kubectl | release |\n\n## 其他\n\n| 工具 | x |\n|---|---|\n| git | y |\n";
+const PREREQUISITES: &str = "# 贡献\n\n## 前置工具\n\n| 工具 | 用于 |\n|---|---|\n| rustup | 全部 |\n| vp（Vite+） | browser |\n| docker、kubectl | release |\n\n## 其他\n\n| 工具 | x |\n|---|---|\n| git | y |\n";
 
 #[test]
 fn the_prerequisite_table_matches_the_doctor_tools() {

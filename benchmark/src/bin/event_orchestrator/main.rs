@@ -5,8 +5,8 @@ mod observation;
 mod process;
 mod worker;
 
-use kxed_bench::launch::{ports, Launcher};
-use kxed_bench::selection::{self, median, DEFAULT_NODES, DEFAULT_REPETITIONS};
+use kxed_bench::launch::{Launcher, ports};
+use kxed_bench::selection::{self, DEFAULT_NODES, DEFAULT_REPETITIONS, median};
 use process::Node;
 use std::time::Duration;
 

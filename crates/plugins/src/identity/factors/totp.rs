@@ -1,10 +1,10 @@
 //! TOTP 与 8 个一次性恢复码因子：复用 `AppKeyRing` + AAD 加密落库 `secret_enc`、`last_step` 原子防重放。
 
-use crate::auth::{hash_recovery_code, matches_recovery_code, recovery_codes, TotpSecret};
+use crate::auth::{TotpSecret, hash_recovery_code, matches_recovery_code, recovery_codes};
 use crate::identity::config::TotpRuleConfig;
 use crate::identity::error::IdentityError;
-use kxed_core::crypto::{decrypt_secret_with_aad, AppKeyRing};
 use kxed_core::SecretString;
+use kxed_core::crypto::{AppKeyRing, decrypt_secret_with_aad};
 
 /// TOTP 密钥与一次性恢复码核心密码学操作器（带 AAD 绑定主体 `user_id`）。
 #[derive(Clone)]

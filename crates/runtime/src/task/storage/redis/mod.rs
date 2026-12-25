@@ -1,8 +1,8 @@
 use super::TaskStoreError;
 use fred::clients::Pool;
 use kxed_core::audit::ActorIdKind;
-use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize};
 use std::time::Duration;
 use tokio::sync::Mutex;
 

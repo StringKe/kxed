@@ -1,19 +1,19 @@
 //! 上传 token 的签名密钥：缺省从 `app.key` 派生并随 `app.previous_keys` 轮换，显式 `token_key` 使用 `previous_token_keys` 校验轮换前签发的 token；缺密钥时预检与 build 给出同一结论。
 
 use super::{anonymous, request, request_by, token_key};
-use crate::livecell::object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
 use crate::livecell::LivecellPlugin;
-use base64::engine::general_purpose::STANDARD;
+use crate::livecell::object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ConfigError, ConfigLoader};
 use kxed_livecell::{LiveErrorKind, UploadLocality, Viewer};
-use object_store::memory::InMemory;
 use object_store::ObjectStore;
-use serde_json::{json, Value};
+use object_store::memory::InMemory;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 

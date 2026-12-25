@@ -1,7 +1,7 @@
+use crate::task::TaskFailure;
 use crate::task::codec::decode_bounded;
 use crate::task::entry::{StoredOutcome, StoredResult};
 use crate::task::registry::Registry;
-use crate::task::TaskFailure;
 
 /// 死信展示的文本上限：业务错误可能很长，列表一页最多 256 条。
 const MESSAGE_BYTES: usize = 1024;
@@ -66,7 +66,7 @@ pub(in crate::task::service) fn describe(
             return Some(DeadLetterFailure {
                 code: "task_lost",
                 message: "Task exceeded its lease takeovers and was settled as lost".to_owned(),
-            })
+            });
         }
         _ => return None,
     };

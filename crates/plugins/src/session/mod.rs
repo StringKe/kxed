@@ -31,7 +31,7 @@ pub use config::{
 #[doc(hidden)]
 pub use cookie_keys::fuzz_entry;
 pub use csrf::{
-    csrf_token, verify_csrf, CsrfError, CsrfToken, RequireCsrfHeader, CSRF_HEADER, CSRF_SESSION_KEY,
+    CSRF_HEADER, CSRF_SESSION_KEY, CsrfError, CsrfToken, RequireCsrfHeader, csrf_token, verify_csrf,
 };
 pub use ctx::AppCtxSession;
 pub use error::SessionError;
@@ -39,8 +39,8 @@ pub use flash::FlashedInput;
 pub use handle::Session;
 pub use key::{ParseSessionKeyError, SessionKey};
 pub use layer::class::{
-    clear_authenticated, is_authenticated, mark_authenticated, persist_until, AUTHENTICATED_KEY,
-    PERSIST_UNTIL_KEY,
+    AUTHENTICATED_KEY, PERSIST_UNTIL_KEY, clear_authenticated, is_authenticated,
+    mark_authenticated, persist_until,
 };
 pub use layer::rotation::cycle_id_keep_old;
 #[cfg(feature = "session-lease")]
@@ -49,7 +49,7 @@ pub use lease::{
     AppCtxDeviceLease, DeviceLease, DeviceLeaseCapability, DeviceLeaseError, DeviceLeasePlugin,
     Lease,
 };
-pub use lock::{session_block, SessionBlock, SessionBlockService};
+pub use lock::{SessionBlock, SessionBlockService, session_block};
 pub use metrics::{SessionBackendOperation, SessionMetrics};
 pub use plugin::{SessionCapability, SessionPlugin};
 pub use store::backend::{LoadedRecord, SessionBackend, SessionClass, StoredRecord};

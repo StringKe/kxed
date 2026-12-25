@@ -1,5 +1,5 @@
 use crate::site_mount::cache::sha256_hex;
-use crate::site_mount::range::{requested, Requested};
+use crate::site_mount::range::{Requested, requested};
 use axum::body::Body;
 use axum::http::header::{
     ACCEPT_RANGES, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_NONE_MATCH,

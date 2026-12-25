@@ -1,6 +1,6 @@
 //! owner 已执行写命令或重挂、回复却放不进暂存表时的合同：命令不能被报成执行前被拒，重挂建出的 page 不能留在 owner 上占着 max_pages。
 
-use crate::recovery::{ask, PEER};
+use crate::recovery::{PEER, ask};
 use crate::scripted::ScriptedMesh;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellLimits, MountedPage};
@@ -8,7 +8,7 @@ use kxed_plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellForward, LivecellInbound,
     LivecellPlugin, RenderCtx, RenderSsr, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const BUDGET: usize = 1024 * 1024;
 

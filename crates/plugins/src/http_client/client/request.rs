@@ -3,15 +3,15 @@ use super::redirect::RedirectPolicy;
 use super::response::BodyPolicy;
 use super::target_label::target_of;
 use super::{ExecutionOptions, HttpClient, HttpResponse, ProtocolRetryPolicy};
+use crate::http_client::HttpClientError;
 use crate::http_client::error::status_class;
 use crate::http_client::pacer::TargetCircuitBreaker;
-use crate::http_client::HttpClientError;
 use bytes::Bytes;
 use kxed_core::CallFailure;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
+use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Method, RequestBuilder};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::sync::Arc;
 use std::time::Duration;
 

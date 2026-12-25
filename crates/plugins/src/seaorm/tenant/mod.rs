@@ -9,18 +9,18 @@ mod write;
 
 pub use insert::{TenantInsert, TenantInsertMany};
 pub use kxed_core::{
-    tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
-    TENANT_MISMATCH, TENANT_REQUIRED,
+    CurrentTenant, TENANT_MISMATCH, TENANT_REQUIRED, TenantId, TenantRoute, TenantRouteService,
+    TenantSource, tenant_route,
 };
 pub use write::{
-    delete_in, insert_in, save_in, update_checked_in, update_in, update_many_in, TenantUpdateMany,
+    TenantUpdateMany, delete_in, insert_in, save_in, update_checked_in, update_in, update_many_in,
 };
 
 #[doc(hidden)]
 pub mod __private {
     pub use super::builders::*;
-    pub use crate::seaorm::found::{without_trashed, RouteBinding};
     pub use crate::seaorm::AsConnection;
+    pub use crate::seaorm::found::{RouteBinding, without_trashed};
     pub use kxed_core::{AppCtx, AppErr};
     pub use sea_orm;
 }

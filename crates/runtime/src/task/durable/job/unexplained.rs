@@ -7,7 +7,7 @@ use crate::task::entry::{StoredOutcome, StoredResult};
 use crate::task::metrics::StorageOperation;
 use crate::task::runtime::RuntimeShared;
 use crate::task::storage::{StoredTaskType, TaskLease, TaskStore, TaskStoreError};
-use crate::task::{TaskStatus, MIN_ENCODED_RESULT_BYTES};
+use crate::task::{MIN_ENCODED_RESULT_BYTES, TaskStatus};
 
 /// 信封格式号不在本地可读集合内时，不计次、不结算，保留租约至自然到期供支持该格式的节点重领，并输出错误日志提示统一部署版本。
 pub(super) fn foreign(

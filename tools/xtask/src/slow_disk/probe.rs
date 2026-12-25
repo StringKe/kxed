@@ -1,8 +1,8 @@
 use super::verdict::{self, Frozen};
-use crate::rooms_cluster::client::{series, Client};
+use crate::rooms_cluster::client::{Client, series};
 use crate::rooms_cluster::spawn::Cluster;
 use crate::support::idempotent::{Keys, Unconfirmed};
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use std::time::{Duration, Instant};
 
 /// 冻结期间被拒绝的提交，解冻后按键对账。

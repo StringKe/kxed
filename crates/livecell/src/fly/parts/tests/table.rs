@@ -1,12 +1,12 @@
 use crate::fly::panel::defaults::scope_async;
 use crate::fly::panel::{PanelDefaults, PanelTableDensity};
-use crate::fly::parts::{merge_schema_states, FlyTable};
+use crate::fly::parts::{FlyTable, merge_schema_states};
 use crate::sdui::table::{MemoryRecords, SortDirection, Table, TableDensity, TextColumn};
 use crate::sdui::{
     Button, ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
     RenderCtx, RenderSsr, RenderSsrExt, SchemaRender, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 fn seed_records(prefix: &str, count: usize) -> Arc<MemoryRecords> {
@@ -141,10 +141,12 @@ async fn fly_table_renders_custom_empty_state_and_merges_schema_states() {
         // 关闭 URL 同步时原地切换数据源并重载，不触发导航。
         let switched = page.call("switch_source", []).await.unwrap();
         assert!(switched.error.is_none());
-        assert!(!switched
-            .effects
-            .iter()
-            .any(|ef| matches!(ef, Effect::Navigate { .. })));
+        assert!(
+            !switched
+                .effects
+                .iter()
+                .any(|ef| matches!(ef, Effect::Navigate { .. }))
+        );
         page.assert_see("br-01").assert_see("br-03");
     })
     .await;

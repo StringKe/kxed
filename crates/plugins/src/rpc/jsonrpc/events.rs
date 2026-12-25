@@ -6,8 +6,8 @@ use super::types::{JsonRpcError, JsonRpcResponse};
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::AppErr;
+use kxed_core::plugin::{PluginError, PluginResult};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -284,11 +284,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
-        assert!(resp
-            .headers()
-            .get(WWW_AUTHENTICATE)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.contains("resource_metadata=")));
+        assert!(
+            resp.headers()
+                .get(WWW_AUTHENTICATE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|v| v.contains("resource_metadata="))
+        );
 
         let resp_ok = router
             .clone()

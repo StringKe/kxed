@@ -4,7 +4,7 @@
 use super::cause;
 use super::named::{Named, NamedConnections};
 use crate::seaorm::seed::{Registered, Seeder, Seeders};
-use crate::seaorm::{DatabaseConfig, SeaOrmPlugin, DATABASE_CONNECTION_MISSING};
+use crate::seaorm::{DATABASE_CONNECTION_MISSING, DatabaseConfig, SeaOrmPlugin};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::collections::BTreeMap;

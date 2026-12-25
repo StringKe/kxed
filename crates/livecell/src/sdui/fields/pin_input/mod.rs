@@ -6,12 +6,12 @@ pub(in crate::sdui::fields) mod carrier;
 mod tests;
 
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, MessageArg, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, MessageArg, RenderSink, RenderSsr, view};
 use serde_json::Value;
 use std::sync::Arc;
 

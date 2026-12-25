@@ -7,8 +7,8 @@ use kxed_runtime::task::{
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use support::{
-    settle, wait_for, CountingTask, EchoTask, GateTask, OriginTask, COUNTING_RUNS, SERIALIZATIONS,
-    SERIAL_TEST,
+    COUNTING_RUNS, CountingTask, EchoTask, GateTask, OriginTask, SERIAL_TEST, SERIALIZATIONS,
+    settle, wait_for,
 };
 
 fn settings() -> TaskSettings {
@@ -158,11 +158,13 @@ async fn cancel_retains_history_until_result_ttl() {
         service.lookup_cron::<OriginTask>(handle.id()).await,
         Err(CronLookupError::NotFound)
     ));
-    assert!(handle
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        handle
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     service.shutdown().await.unwrap();
 }
 

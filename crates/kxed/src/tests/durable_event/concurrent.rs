@@ -2,8 +2,8 @@
 
 use super::two_subscribers;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_runtime::event::durable::testing_support::submit_each;
 use kxed_runtime::event::EmitError;
+use kxed_runtime::event::durable::testing_support::submit_each;
 use kxed_runtime::task::TaskSubmitError;
 use std::sync::Arc;
 use tokio::sync::Barrier;

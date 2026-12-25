@@ -1,7 +1,7 @@
 use super::ddl::{cc, push_table};
 use crate::auth::provider::OAuthProviderTables;
 use crate::seaorm::SqlDialect;
-use kxed_core::audit::{audit_column_definitions, timestamp_type, ActorIdKind};
+use kxed_core::audit::{ActorIdKind, audit_column_definitions, timestamp_type};
 use sea_orm::{ConnectionTrait, DbErr};
 
 pub(super) async fn ensure_schema(
@@ -76,7 +76,12 @@ pub(crate) fn create_statements(
             cc(mysql, "多密钥哈希与宽限期列表 JSON"),
             cc(mysql, "客户端最近使用时刻 UTC"),
         ),
-        &[(true, format!("uk_{}_cid", tables.clients), "client_id", "客户端标识全局唯一")],
+        &[(
+            true,
+            format!("uk_{}_cid", tables.clients),
+            "client_id",
+            "客户端标识全局唯一",
+        )],
     );
     push_table(
         &mut stmts,

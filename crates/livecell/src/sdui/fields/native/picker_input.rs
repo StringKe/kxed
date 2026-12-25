@@ -2,7 +2,7 @@
 
 use crate::sdui::fields::pin_input::carrier;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PreparedField};
-use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, view};
 
 const DATE_INPUT: ElementKind = ElementKind::new("kxed-date-input");
 pub(super) const DATE_INPUT_TEXT: ElementKind = ElementKind::new("kxed-date-input-text");

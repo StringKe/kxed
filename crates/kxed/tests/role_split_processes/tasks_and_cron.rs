@@ -1,8 +1,8 @@
 //! 场景 A（`web` + `worker` 协同共享 SQL Task/Cron）与场景 B（`web + worker` <-> `all` 无缝角色切换）。
 
 use crate::support::{
-    append_event, http_request, metric_sum, read_events, spawn_service_process, sqlite_url,
-    wait_until, ProcessGuard, ADDR_FILE_ENV, EVENT_LIMIT, POLL_INTERVAL, QUIET_WINDOW,
+    ADDR_FILE_ENV, EVENT_LIMIT, POLL_INTERVAL, ProcessGuard, QUIET_WINDOW, append_event,
+    http_request, metric_sum, read_events, spawn_service_process, sqlite_url, wait_until,
 };
 use kxed::prelude::*;
 use kxed::task::{TaskId, TaskService};

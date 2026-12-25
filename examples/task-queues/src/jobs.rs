@@ -1,5 +1,5 @@
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::task::{TaskId, TaskPriority};
 use std::sync::atomic::{AtomicBool, Ordering};
 

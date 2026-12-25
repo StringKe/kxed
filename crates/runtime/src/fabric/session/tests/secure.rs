@@ -109,9 +109,11 @@ async fn a_tampered_record_closes_the_session_before_the_handler_sees_it() {
         .unwrap();
     assert!(session.is_closed());
     assert_eq!(handler.tells.load(Ordering::Relaxed), 0);
-    assert!(session
-        .metrics
-        .render(&[])
-        .contains("kxed_fabric_session_close_total{reason=\"protocol\"} 1"));
+    assert!(
+        session
+            .metrics
+            .render(&[])
+            .contains("kxed_fabric_session_close_total{reason=\"protocol\"} 1")
+    );
     session.shutdown().await;
 }

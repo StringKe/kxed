@@ -1,8 +1,8 @@
 //! `http_client.max_in_flight` 限制本进程同时在途的出站请求：名额占满时后来的请求在本次尝试的期限内等，等不到返回没有发出的 `Busy`（503 `http_client_busy`），名额在回包读完后归还。
 
 use crate::serve;
-use axum::routing::get;
 use axum::Router;
+use axum::routing::get;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_plugins::http_client::{
@@ -11,7 +11,7 @@ use kxed_plugins::http_client::{
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 /// 第二个请求等名额的期限；第一个请求在测试放行之前一直占着名额。
 const WAIT: Duration = Duration::from_millis(300);

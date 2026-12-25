@@ -131,7 +131,7 @@ async fn flush_and_detect_interruption(
 
 #[cfg(test)]
 mod tests {
-    use super::{plan_mysql_release, MysqlReleaseInput, MysqlReleasePlan, MysqlReleaseState};
+    use super::{MysqlReleaseInput, MysqlReleasePlan, MysqlReleaseState, plan_mysql_release};
 
     #[test]
     fn clean_connection_takes_zero_rtt_fast_path() {

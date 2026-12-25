@@ -1,6 +1,6 @@
 use super::{SqlTaskStore, TaskStoreError};
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 
 impl SqlTaskStore {
     pub(in crate::task::storage::sql) async fn check_graph_health(

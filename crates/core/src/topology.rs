@@ -1,6 +1,6 @@
 use crate::plugin::PluginError;
-use crate::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use crate::sync::Mutex;
+use crate::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
 
@@ -208,7 +208,9 @@ fn format_denied(clustered: bool, used: &ProcessLocalUse) -> String {
     if reason.contains("fabric.allow_process_local") {
         format!("{surface}: {prefix} but {reason}")
     } else {
-        format!("{surface}: {prefix} but {reason}; switch to a shared backend or set fabric.allow_process_local = [\"{surface}\"]")
+        format!(
+            "{surface}: {prefix} but {reason}; switch to a shared backend or set fabric.allow_process_local = [\"{surface}\"]"
+        )
     }
 }
 

@@ -5,7 +5,7 @@ mod roles;
 pub(crate) mod sliding;
 pub(crate) mod verify;
 
-pub(crate) use claims::{now_unix, RevocationHook};
+pub(crate) use claims::{RevocationHook, now_unix};
 pub use claims::{SsoRevocationCheck, StatelessSsoClaims};
 
 use super::sso::FlySsoConfig;
@@ -18,8 +18,8 @@ use kxed_core::{ExposeSecret, GuardName};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
-use tower_cookies::cookie::SameSite;
 use tower_cookies::Cookie;
+use tower_cookies::cookie::SameSite;
 
 const PURPOSE_PREFIX: &str = "kxed fly stateless sso v1:";
 const MAX_COOKIE_VALUE_BYTES: usize = 3_800;
@@ -232,10 +232,10 @@ impl StatelessSsoRuntime {
 #[tokio::test]
 async fn full_snapshots_preserve_only_the_current_local_role_sets() {
     use crate::auth::{AuthSyncSpoke, AuthzDeltaSnapshot};
-    use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, FlyAccounts, Tenancy};
+    use crate::livecell::{FlyAccountPlugin, FlyAccounts, Tenancy, fly_access_schema_fragment};
+    use kxed_core::SecretString;
     use kxed_core::auth::{EntityTypeSchema, SchemaFragment};
     use kxed_core::testing::PluginHarness;
-    use kxed_core::SecretString;
 
     let sso = FlySsoConfig::enabled()
         .with_stateless(true)

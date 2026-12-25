@@ -1,8 +1,8 @@
 use super::*;
-use crate::fabric::handle::mesh::backoff::{
-    retry_delay, WarnCause, ADMISSION_RETRY, DIAL_BACKOFF_CEILING,
-};
 use crate::fabric::handle::mesh::MESH_TICK;
+use crate::fabric::handle::mesh::backoff::{
+    ADMISSION_RETRY, DIAL_BACKOFF_CEILING, WarnCause, retry_delay,
+};
 use crate::fabric::metrics::WARN_INTERVAL;
 
 async fn wait_until(label: &str, condition: impl Fn() -> bool) {
@@ -193,9 +193,11 @@ async fn an_initiator_refusal_is_counted_as_a_peer_reject() {
             .contains("kxed_fabric_accept_peer_reject_total 1")
     })
     .await;
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_accept_handshake_failure_total 0"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_accept_handshake_failure_total 0")
+    );
     drop(stream);
     handle.shutdown().await;
     stranger.shutdown().await;

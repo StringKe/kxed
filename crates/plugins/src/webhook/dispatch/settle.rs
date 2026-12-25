@@ -3,8 +3,8 @@
 use super::DeliveryEngine;
 use crate::outbox::format_uncertain_reason;
 use crate::webhook::types::{
-    sanitize_error_text, OutboxTickReport, WebhookAttemptRecord, WebhookOutboxError,
-    WebhookTransport,
+    OutboxTickReport, WebhookAttemptRecord, WebhookOutboxError, WebhookTransport,
+    sanitize_error_text,
 };
 use std::collections::BTreeMap;
 

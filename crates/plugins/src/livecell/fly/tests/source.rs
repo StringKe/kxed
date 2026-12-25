@@ -6,10 +6,10 @@ use crate::auth::{AuthPlugin, AuthSessions, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
 use axum::{
+    Router,
     body::Body,
     extract::ConnectInfo,
-    http::{header, Request, StatusCode},
-    Router,
+    http::{Request, StatusCode, header},
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use std::net::{IpAddr, SocketAddr};

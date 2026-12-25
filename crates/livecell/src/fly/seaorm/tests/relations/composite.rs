@@ -76,14 +76,16 @@ pub(in super::super) async fn composite_owner(db: &DatabaseConnection) {
             (entry::Column::Sequence, part::Column::TenantId),
         ],
     ] {
-        assert!(store
-            .has_many::<part::Entity, _, _, _>(
-                keys,
-                [],
-                |_| async { Ok(DataScope::global()) },
-                |_: &part::Model| json!({})
-            )
-            .is_err());
+        assert!(
+            store
+                .has_many::<part::Entity, _, _, _>(
+                    keys,
+                    [],
+                    |_| async { Ok(DataScope::global()) },
+                    |_: &part::Model| json!({})
+                )
+                .is_err()
+        );
     }
     let immutable = store
         .has_many::<entry::Entity, _, _, _>(
@@ -111,9 +113,11 @@ pub(in super::super) async fn composite_owner(db: &DatabaseConnection) {
         .kind(),
         ResourceErrorKind::Denied
     );
-    assert!(store
-        .find(&viewer, key.0.clone())
-        .await
-        .is_ok_and(|found| found.is_some()));
+    assert!(
+        store
+            .find(&viewer, key.0.clone())
+            .await
+            .is_ok_and(|found| found.is_some())
+    );
     relation.delete(&viewer, key.0, child.0).await.unwrap();
 }

@@ -1,4 +1,4 @@
-use super::support::{config, next_sse_with_id, open_sse, say_room, Client, SseStream};
+use super::support::{Client, SseStream, config, next_sse_with_id, open_sse, say_room};
 use futures_util::StreamExt;
 use kxed::app::{AddrFile, Running};
 use kxed::axum::{extract::Request, middleware::Next};
@@ -9,7 +9,7 @@ use kxed::plugins::reliable_push::ReliablePushPlugin;
 use kxed::prelude::*;
 use kxed::procedure::RpcRouter;
 use kxed_core::testing::EVENT_LIMIT;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};

@@ -2,9 +2,9 @@ use crate::fly_cluster::{self, spawn};
 use crate::protocol::{self, http};
 use crate::support::{
     self,
-    process::{ensure_running, force_cleanup, stop_cleanly, ChildGuard},
+    process::{ChildGuard, ensure_running, force_cleanup, stop_cleanly},
 };
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

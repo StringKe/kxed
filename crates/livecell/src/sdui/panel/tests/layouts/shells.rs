@@ -1,9 +1,9 @@
 use super::super::admin_navigation;
 use super::region;
+use crate::sdui::SchemaNode;
 use crate::sdui::panel::{
     AppLayout, Brand, NavigationItem, NavigationMode, PageLayout, PanelLayout, SubNavigation,
 };
-use crate::sdui::SchemaNode;
 
 #[test]
 fn page_layout_renders_generic_public_shell_without_sidebar_or_admin_chrome() {

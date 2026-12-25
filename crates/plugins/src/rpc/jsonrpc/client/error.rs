@@ -1,6 +1,6 @@
 //! JSON-RPC 2.0 客户端强类型错误定义，支持非 2xx 结构化错误体与 `platform_code` 透传。
 
-use super::super::types::{JsonRpcError, JsonRpcId, JsonRpcResponse, JSONRPC_VERSION};
+use super::super::types::{JSONRPC_VERSION, JsonRpcError, JsonRpcId, JsonRpcResponse};
 use crate::http_client::{HttpClientError, HttpResponse};
 use kxed_core::{AppErr, StatusCode};
 use serde_json::Value;

@@ -1,12 +1,12 @@
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::fabric::{ProcessCapabilities, ProcessRole};
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::task::AppCtxTasks as _;
-use kxed::App;
 use kxed_core::AppCtxAccess as _;
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct WorkerProbePlugin {
     started: Arc<AtomicUsize>,
@@ -300,8 +300,8 @@ async fn wait_inspection(
 async fn list_role_crons(
     store: &kxed::task::storage::SqlTaskStore,
 ) -> Vec<kxed::task::storage::StoredCronSchedule> {
-    use kxed::task::storage::{CronList, CronStore, StoredTaskType};
     use kxed::task::TaskSpec;
+    use kxed::task::storage::{CronList, CronStore, StoredTaskType};
     let task_type = StoredTaskType {
         kind: RoleCronTask::KEY,
         name: RoleCronTask::NAME.to_owned(),
@@ -457,8 +457,8 @@ async fn role_web_never_runs_tasks_crons_or_prune_while_worker_executes_all() {
 
 #[tokio::test]
 async fn role_all_executes_tasks_crons_and_prune_with_sqlite() {
-    use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
     use kxed::task::TaskService;
+    use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 
     let dir = tempfile::tempdir().unwrap();
     let url = format!(

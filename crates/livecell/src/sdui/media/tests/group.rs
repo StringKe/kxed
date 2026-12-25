@@ -1,5 +1,5 @@
-use crate::sdui::media::{Avatar, AvatarGroup};
 use crate::sdui::Size;
+use crate::sdui::media::{Avatar, AvatarGroup};
 
 #[test]
 fn avatar_group_folds_overflow_into_a_badge_with_tooltip() {

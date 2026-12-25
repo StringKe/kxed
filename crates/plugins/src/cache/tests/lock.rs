@@ -202,12 +202,14 @@ async fn a_restored_lock_follows_the_release_rules() {
         .expect("free")
         .into_owner();
     let next = cache.block("job", HELD, EVENT_LIMIT).await.unwrap();
-    assert!(!cache
-        .restore_lock("job", owner)
-        .unwrap()
-        .release()
-        .await
-        .unwrap());
+    assert!(
+        !cache
+            .restore_lock("job", owner)
+            .unwrap()
+            .release()
+            .await
+            .unwrap()
+    );
     assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
     drop(cache.restore_lock("job", next.into_owner()).unwrap());
     until("the dropped restored lock to be released", async || {
@@ -277,12 +279,14 @@ async fn background_renewal_keeps_lock_alive_and_signals_loss() {
         .into_owner();
     let watched = cache.restore_lock("job-lost", owner.clone()).unwrap();
     let renewal = watched.spawn_renewal(ttl);
-    assert!(cache
-        .restore_lock("job-lost", owner)
-        .unwrap()
-        .release()
-        .await
-        .unwrap());
+    assert!(
+        cache
+            .restore_lock("job-lost", owner)
+            .unwrap()
+            .release()
+            .await
+            .unwrap()
+    );
     tokio::time::timeout(EVENT_LIMIT, renewal.lost())
         .await
         .expect("renewal must observe lock loss within EVENT_LIMIT");

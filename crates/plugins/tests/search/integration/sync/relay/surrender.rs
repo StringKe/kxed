@@ -1,11 +1,11 @@
 use super::{hung_in_engine, take_over};
-use crate::support::{until_async, EVENT_LIMIT};
+use crate::support::{EVENT_LIMIT, until_async};
 use crate::sync::engine::BatchFault;
-use crate::sync::support::{settings, Fixture};
+use crate::sync::support::{Fixture, settings};
 use kxed_core::plugin::PluginStopSignal;
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Statement, TransactionTrait};
-use kxed_plugins::search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE, PROGRESS_TABLE};
 use kxed_plugins::search::SearchError;
+use kxed_plugins::search::sync::{OUTBOX_TABLE, PROGRESS_TABLE, SyncRelay, SyncSettings};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

@@ -1,10 +1,10 @@
 //! 两个真实 Fabric 进程之间的成员跟踪：并集去重、漏投修复，以及崩溃进程的成员在 membership 移出它之后离开。
 
 use super::support::NetworkMailbox;
-use super::tracking::{meta, Recorder};
+use super::tracking::{Recorder, meta};
 use super::*;
-use crate::presence::tracking::PresenceChange;
 use crate::presence::PresenceMember;
+use crate::presence::tracking::PresenceChange;
 
 const ROOM: &str = "presence.room";
 const BARRIER: &str = "presence.barrier";

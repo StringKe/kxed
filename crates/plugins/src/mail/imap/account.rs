@@ -1,10 +1,10 @@
 use crate::mail::imap::config::{
-    check_config, check_timeouts_and_limits, ImapConfig, DEFAULT_IMAP_IDLE_TIMEOUT,
-    DEFAULT_IMAP_MAX_FETCH_BATCH,
+    DEFAULT_IMAP_IDLE_TIMEOUT, DEFAULT_IMAP_MAX_FETCH_BATCH, ImapConfig, check_config,
+    check_timeouts_and_limits,
 };
 use crate::mail::tls::check_transport_guard;
 use crate::mail::{
-    InboundMailLimits, MailAuth, MailError, MailTlsMode, DEFAULT_MAX_INBOUND_MESSAGE_BYTES,
+    DEFAULT_MAX_INBOUND_MESSAGE_BYTES, InboundMailLimits, MailAuth, MailError, MailTlsMode,
 };
 use rustls::ClientConfig;
 use std::fmt;

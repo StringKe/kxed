@@ -63,9 +63,11 @@ async fn a_silent_member_leaves_the_candidates_only_once_a_quorum_reports_it() {
         before,
         "排除集必须进入视图指纹"
     );
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_placement_excluded_peers 1\n"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_placement_excluded_peers 1\n")
+    );
     tokio::time::resume();
     handle.shutdown().await;
 }

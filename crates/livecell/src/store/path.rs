@@ -1,9 +1,9 @@
 //! 按位置的 store 路径读写与路径级结构上限。路径里的身份段在进入这里之前已由 `address` 换成位置。
 
-use super::budget::{self, index, FieldLimit, Meter};
+use super::budget::{self, FieldLimit, Meter, index};
 use super::reference::ITEM_REF;
 use crate::{MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 fn object_mut(store: &mut Value) -> &mut Map<String, Value> {
     if !store.is_object() {
@@ -117,11 +117,7 @@ fn descend<'a>(current: &'a mut Value, segment: &str, next_is_index: bool) -> &'
         *current = json!({});
     }
     let object = current.as_object_mut().expect("path object");
-    object.entry(segment.to_string()).or_insert_with(|| {
-        if next_is_index {
-            json!([])
-        } else {
-            json!({})
-        }
-    })
+    object
+        .entry(segment.to_string())
+        .or_insert_with(|| if next_is_index { json!([]) } else { json!({}) })
 }

@@ -4,7 +4,7 @@ use super::{boot, harness, lock_key, prefix, remaining_ms, until_async, value_ke
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugins::cache::CacheError;
 use kxed_plugins::redis::fred::interfaces::{ClientLike, KeysInterface};
-use kxed_plugins::redis::{fred, RedisPool};
+use kxed_plugins::redis::{RedisPool, fred};
 use std::time::Duration;
 
 /// 命令已到服务端但响应超时：计数与条件写报 `Indeterminate`，不报可原样重发的 `Unavailable`。

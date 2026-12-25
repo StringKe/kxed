@@ -4,8 +4,8 @@ use crate::auth::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn abilities(values: &[&str]) -> LoginOptions {
     LoginOptions {

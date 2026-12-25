@@ -1,9 +1,9 @@
-use super::super::{app, count, sqlite_url, use_log, wait_for, Audited};
-use super::{LossyStore, FORWARD, REFUSE, UNSUPPORTED};
+use super::super::{Audited, app, count, sqlite_url, use_log, wait_for};
+use super::{FORWARD, LossyStore, REFUSE, UNSUPPORTED};
 use kxed::event::EmitError;
 use kxed::prelude::*;
-use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
 use kxed::task::TaskSubmitError;
+use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
 use std::sync::Arc;
 
 async fn running_on(

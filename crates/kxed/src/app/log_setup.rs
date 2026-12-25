@@ -1,5 +1,5 @@
 use super::App;
-use crate::logging::{filtered_layers, install_layers, parse_filter, LogFormat, LogGuard, Logging};
+use crate::logging::{LogFormat, LogGuard, Logging, filtered_layers, install_layers, parse_filter};
 use kxed_core::report::ErrorReporter;
 
 const FILTER_VARIABLE: &str = "RUST_LOG";

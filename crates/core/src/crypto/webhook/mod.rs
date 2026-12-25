@@ -15,11 +15,11 @@ mod tests;
 pub use config::WebhooksConfig;
 pub use extract::VerifiedWebhook;
 pub use registry::WebhookSources;
-use scheme::single;
 pub use scheme::WebhookScheme;
+use scheme::single;
 
-use super::signer::{unix_now, SignatureError};
 use super::AppConfig;
+use super::signer::{SignatureError, unix_now};
 use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigRepository, FailureClass};
 use axum::http::{HeaderMap, HeaderValue};
 use kxed_utils::crypto::{fill_random_bytes, hmac_sha256, is_constant_time_eq, sha256_hex};
@@ -42,7 +42,9 @@ pub trait WebhookSource: Send + Sync + 'static {
 
 /// 密钥为空或缺失（`kxed` 以外的格式没配 `secret`），或 `standard_webhooks` 的密钥去掉 `whsec_` 后不是 base64。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("webhook secret is missing or invalid: every scheme other than kxed needs webhooks.<name>.secret, and a standard_webhooks secret must be base64 after the optional `whsec_` prefix")]
+#[error(
+    "webhook secret is missing or invalid: every scheme other than kxed needs webhooks.<name>.secret, and a standard_webhooks secret must be base64 after the optional `whsec_` prefix"
+)]
 #[non_exhaustive]
 pub struct WebhookSecretError;
 

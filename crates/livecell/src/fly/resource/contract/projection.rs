@@ -1,5 +1,5 @@
 use super::ResourceContract;
-use crate::sdui::{cell_text, PageLanguage};
+use crate::sdui::{PageLanguage, cell_text};
 use serde_json::Value;
 
 pub(super) fn default_record_label<R: ResourceContract + ?Sized>(

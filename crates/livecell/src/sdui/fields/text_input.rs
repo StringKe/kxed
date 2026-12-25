@@ -1,9 +1,9 @@
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBagExt, RenderSink, view};
 
 pub struct TextInput {
     pub(super) field: Field,
@@ -226,9 +226,9 @@ field_builders!(TextInput);
 #[cfg(test)]
 mod tests {
     use super::TextInput;
-    use crate::sdui::schema::ClosureCtx;
-    use crate::sdui::SchemaComponentExt;
     use crate::Locale;
+    use crate::sdui::SchemaComponentExt;
+    use crate::sdui::schema::ClosureCtx;
 
     #[test]
     fn reveal_toggle_is_focusable_action_icon_and_hidden_when_disabled() {

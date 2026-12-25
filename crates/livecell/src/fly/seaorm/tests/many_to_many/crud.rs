@@ -36,30 +36,38 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
         .kind(),
         ResourceErrorKind::Conflict
     );
-    assert!(relation
-        .find(&alpha, second, first_tag.0)
-        .await
-        .ok()
-        .flatten()
-        .is_none());
-    assert!(relation
-        .find(&beta, first, first_tag.0)
-        .await
-        .ok()
-        .flatten()
-        .is_none());
+    assert!(
+        relation
+            .find(&alpha, second, first_tag.0)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
+    assert!(
+        relation
+            .find(&beta, first, first_tag.0)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
     let foreign_tag = tags(db)
         .create(&beta, &json!({"name":"Foreign"}))
         .await
         .unwrap();
-    assert!(relation
-        .attach(&alpha, first, foreign_tag.0, &json!({"rank":1}))
-        .await
-        .is_err());
-    assert!(relation
-        .attach(&alpha, foreign_owner, first_tag.0, &json!({"rank":1}))
-        .await
-        .is_err());
+    assert!(
+        relation
+            .attach(&alpha, first, foreign_tag.0, &json!({"rank":1}))
+            .await
+            .is_err()
+    );
+    assert!(
+        relation
+            .attach(&alpha, foreign_owner, first_tag.0, &json!({"rank":1}))
+            .await
+            .is_err()
+    );
     relation
         .update(
             &alpha,
@@ -84,26 +92,30 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
         .update_pivot(&alpha, first, first_tag.0, &json!({"rank":3}))
         .await
         .unwrap();
-    assert!(relation
-        .update(
-            &alpha,
-            second,
-            first_tag.0,
-            &json!({"name":"Stolen"}),
-            &json!({"rank":1})
-        )
-        .await
-        .is_err());
-    assert!(relation
-        .update(
-            &alpha,
-            first,
-            first_tag.0,
-            &json!({"name":"Rolled back"}),
-            &json!({"rank":"invalid"})
-        )
-        .await
-        .is_err());
+    assert!(
+        relation
+            .update(
+                &alpha,
+                second,
+                first_tag.0,
+                &json!({"name":"Stolen"}),
+                &json!({"rank":1})
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        relation
+            .update(
+                &alpha,
+                first,
+                first_tag.0,
+                &json!({"name":"Rolled back"}),
+                &json!({"rank":"invalid"})
+            )
+            .await
+            .is_err()
+    );
     assert_eq!(
         relation
             .find(&alpha, first, first_tag.0)
@@ -213,59 +225,75 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
     ] {
         assert!(relation.list(&alpha, first, &query).await.is_err());
     }
-    assert!(relation
-        .list(
-            &alpha,
-            first,
-            &TableQuery::new().with_filter("secret", json!("private"))
-        )
-        .await
-        .is_err());
-    assert!(relation
-        .create(
-            &alpha,
-            first,
-            &json!({"name":"Invalid pivot"}),
-            &json!({"rank":-1})
-        )
-        .await
-        .is_err());
-    assert!(tag::Entity::find()
-        .filter(tag::Column::Name.eq("Invalid pivot"))
-        .one(db)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        relation
+            .list(
+                &alpha,
+                first,
+                &TableQuery::new().with_filter("secret", json!("private"))
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        relation
+            .create(
+                &alpha,
+                first,
+                &json!({"name":"Invalid pivot"}),
+                &json!({"rank":-1})
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        tag::Entity::find()
+            .filter(tag::Column::Name.eq("Invalid pivot"))
+            .one(db)
+            .await
+            .unwrap()
+            .is_none()
+    );
     relation
         .attach(&alpha, second, first_tag.0, &json!({"rank":5}))
         .await
         .unwrap();
     assert!(relation.delete(&alpha, first, first_tag.0).await.is_err());
-    assert!(relation
-        .find(&alpha, first, first_tag.0)
-        .await
-        .is_ok_and(|found| found.is_some()));
-    assert!(relation
-        .find(&alpha, second, first_tag.0)
-        .await
-        .is_ok_and(|found| found.is_some()));
+    assert!(
+        relation
+            .find(&alpha, first, first_tag.0)
+            .await
+            .is_ok_and(|found| found.is_some())
+    );
+    assert!(
+        relation
+            .find(&alpha, second, first_tag.0)
+            .await
+            .is_ok_and(|found| found.is_some())
+    );
     relation.detach(&alpha, second, first_tag.0).await.unwrap();
-    assert!(tags(db)
-        .find(&alpha, first_tag.0)
-        .await
-        .is_ok_and(|found| found.is_some()));
+    assert!(
+        tags(db)
+            .find(&alpha, first_tag.0)
+            .await
+            .is_ok_and(|found| found.is_some())
+    );
     relation.delete(&alpha, first, first_tag.0).await.unwrap();
-    assert!(tags(db)
-        .find(&alpha, first_tag.0)
-        .await
-        .ok()
-        .flatten()
-        .is_none());
+    assert!(
+        tags(db)
+            .find(&alpha, first_tag.0)
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
     relation.detach(&alpha, first, second_tag.0).await.unwrap();
-    assert!(tags(db)
-        .find(&alpha, second_tag.0)
-        .await
-        .is_ok_and(|found| found.is_some()));
+    assert!(
+        tags(db)
+            .find(&alpha, second_tag.0)
+            .await
+            .is_ok_and(|found| found.is_some())
+    );
     assert_eq!(
         relation
             .records(&alpha, first)

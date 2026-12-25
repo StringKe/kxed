@@ -10,9 +10,9 @@ use kxed_core::audit::Actor;
 use kxed_core::auth::{AttrValue, SchemaFragment, SchemaRegistry};
 use kxed_core::auth::{AuthzError, EntityUid};
 #[cfg(feature = "seaorm-sqlite")]
-use std::sync::atomic::{AtomicUsize, Ordering};
-#[cfg(feature = "seaorm-sqlite")]
 use std::sync::Arc;
+#[cfg(feature = "seaorm-sqlite")]
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn admin_actor() -> Actor {
     Actor::new("Employee", "emp-admin").unwrap()

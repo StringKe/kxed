@@ -1,9 +1,9 @@
 //! 代客下单：按当前售价生成订单与明细，同时扣库存。
 
-use super::{record, NewOrder};
+use super::{NewOrder, record};
 use crate::shop::entity::{order, order_line, product, sku};
 use crate::shop::stock::Movement;
-use crate::shop::{clock, now, Shop};
+use crate::shop::{Shop, clock, now};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, EntityTrait, PaginatorTrait, TransactionTrait,

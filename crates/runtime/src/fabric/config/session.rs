@@ -1,8 +1,8 @@
 //! 被替换 session 在运行期 drain 的上界，到期强制回收，漏唤醒不会变成永久泄漏。
 //! 关停不受它约束：shutdown 直接 abort 退休 session 的清理 task，按 Fabric deadline 回收。
 
-use super::detector::scalar;
 use super::FabricConfigError;
+use super::detector::scalar;
 use std::time::Duration;
 
 const DEFAULT: Duration = Duration::from_secs(3);

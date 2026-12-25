@@ -1,11 +1,11 @@
 //! protocol smoke 与 livecell cluster smoke 共用的阻塞 WebSocket 客户端。握手、掩码、分片重组与 ping/pong 应答由 tungstenite 负责，这里只保留 smoke 需要的超时与容量上限。
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 use tungstenite::client::client_with_config;
-use tungstenite::handshake::client::generate_key;
 use tungstenite::handshake::HandshakeError;
+use tungstenite::handshake::client::generate_key;
 use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::protocol::{CloseFrame, WebSocketConfig};
 use tungstenite::{Message, WebSocket};

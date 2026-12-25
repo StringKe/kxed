@@ -1,5 +1,5 @@
 use crate::search::SearchError;
-use reqwest::{header, Method, RequestBuilder};
+use reqwest::{Method, RequestBuilder, header};
 #[cfg(any(
     feature = "search-elasticsearch",
     feature = "search-opensearch",
@@ -26,6 +26,7 @@ mod transport;
 ))]
 mod version;
 
+pub(crate) use auth::Auth;
 #[cfg(any(feature = "search-meilisearch", feature = "search-typesense"))]
 pub(crate) use auth::index_prefix;
 #[cfg(any(
@@ -36,7 +37,6 @@ pub(crate) use auth::index_prefix;
     feature = "analytics-lake"
 ))]
 pub(crate) use auth::is_auth_failure;
-pub(crate) use auth::Auth;
 #[cfg(feature = "analytics-clickhouse")]
 pub(crate) use transport::MAX_REPLY_BYTES;
 

@@ -103,10 +103,12 @@ async fn plugin_migrations_publish_only_when_sql_backend_is_active() {
         .await
         .unwrap();
     let migrations = sql.require_state::<SeaOrmMigrations>().unwrap();
-    assert!(migrations
-        .plugin_migration_names()
-        .iter()
-        .any(|name| name.contains("kxed_cache_tables")));
+    assert!(
+        migrations
+            .plugin_migration_names()
+            .iter()
+            .any(|name| name.contains("kxed_cache_tables"))
+    );
     let db = sql.require_state::<DatabaseConnection>().unwrap();
     assert!(table_exists(&db, "kxed_cache_entries").await);
     sql.shutdown().await.unwrap();

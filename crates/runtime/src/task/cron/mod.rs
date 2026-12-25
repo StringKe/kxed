@@ -14,8 +14,8 @@ pub(crate) mod protocol;
 pub(crate) mod schedule_id;
 
 pub use dsl::{
-    effective_cron_generation, record_build_generation, CronDeclarations, CronEntryBuilder,
-    CronRegistrar,
+    CronDeclarations, CronEntryBuilder, CronRegistrar, effective_cron_generation,
+    record_build_generation,
 };
 pub use error::{
     CronControlError, CronLookupError, CronReadError, CronReconcileError, CronScheduleError,

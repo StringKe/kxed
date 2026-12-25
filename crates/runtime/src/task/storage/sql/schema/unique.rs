@@ -1,6 +1,6 @@
+use crate::task::storage::TaskStoreError;
 use crate::task::storage::backend::unavailable;
 use crate::task::storage::sql::driver::Index;
-use crate::task::storage::TaskStoreError;
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 
 pub(super) async fn verify(

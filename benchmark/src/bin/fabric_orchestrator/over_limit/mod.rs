@@ -4,12 +4,12 @@
 mod node;
 mod probe;
 
-use crate::process::{node_bin, signal, TempWorkspace};
+use crate::process::{TempWorkspace, node_bin, signal};
 use kxed_bench::epoch_ms;
 use kxed_bench::launch::Launcher;
 use kxed_runtime::fabric::MAX_NODES;
-use node::{wait_clean_exit, Node, Spec};
-use probe::{gauges, status, Gauges};
+use node::{Node, Spec, wait_clean_exit};
+use probe::{Gauges, gauges, status};
 use std::time::{Duration, Instant};
 
 const STARTUP_LIMIT: Duration = Duration::from_secs(90);

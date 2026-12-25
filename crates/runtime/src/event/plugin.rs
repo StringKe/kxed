@@ -3,11 +3,11 @@ use crate::event::metrics::EventMetrics;
 use crate::event::registry::validate_events;
 use crate::event::{EventOn, EventService, OnDelivery, RuntimeEventEmitter};
 use crate::fabric::FabricHandle;
+use kxed_core::AppCtx;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
 };
-use kxed_core::AppCtx;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::watch;

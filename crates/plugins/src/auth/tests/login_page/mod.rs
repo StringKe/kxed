@@ -11,15 +11,15 @@ use crate::auth::{
     AnonymousPaths, AuthCapability, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions,
     LoginPageRegistration, MemoryAuthStore,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{ACCEPT, AUTHORIZATION, LOCATION};
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::{Plugin, PluginDeclaration};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const BROWSER: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";

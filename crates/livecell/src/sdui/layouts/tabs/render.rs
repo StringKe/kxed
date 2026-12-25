@@ -2,10 +2,10 @@
 
 use super::{Tab, Tabs, TabsType};
 use crate::sdui::layouts::query;
-use crate::sdui::layouts::span::{span_declarations, style_attribute, token, GridColumns};
-use crate::sdui::schema::{shape, ClosureCtx, ElementKind, Size, Surface};
+use crate::sdui::layouts::span::{GridColumns, span_declarations, style_attribute, token};
+use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Surface, shape};
 use crate::sdui::{
-    push_assets, push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets, push_style,
 };
 
 impl Tabs {

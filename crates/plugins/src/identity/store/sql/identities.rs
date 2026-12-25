@@ -1,8 +1,8 @@
 //! `SqlIdentityStore` 识别标识表（`<p>_user_identities`）显式列投影 CRUD 与三把唯一锁操作。
 
+use super::SqlIdentityStore;
 use super::codec::{bool_val, decode_identity, opt_ts_val, ts_val};
 use super::error::{map_db_err, map_unavailable};
-use super::SqlIdentityStore;
 use crate::identity::error::IdentityError;
 use crate::identity::model::{IdentityStatus, IdentityType, UserIdentity};
 use crate::seaorm::sql::{placeholders, statement};

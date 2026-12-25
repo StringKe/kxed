@@ -12,13 +12,13 @@ pub use config::{LakeConfig, TextMatchSetting};
 
 use crate::analytics::guard::read_only_statement;
 use crate::analytics::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Dimension, RawQuery,
-    MAX_ANALYTICS_ROWS,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Dimension,
+    MAX_ANALYTICS_ROWS, RawQuery,
 };
 use crate::seaorm::SqlDialect;
 use crate::search::{
-    Engine, EngineCapabilities, IndexSchema, SearchEngine, SearchError, SearchHits, SearchRequest,
-    Total, MAX_LIMIT,
+    Engine, EngineCapabilities, IndexSchema, MAX_LIMIT, SearchEngine, SearchError, SearchHits,
+    SearchRequest, Total,
 };
 use client::LakeClient;
 use serde_json::Value;

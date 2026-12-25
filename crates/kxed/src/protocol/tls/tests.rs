@@ -1,9 +1,9 @@
 use super::handshake::provider;
-use super::redirect::{handle_request, AcmeChallengeStore, RedirectHostAllowlist};
+use super::redirect::{AcmeChallengeStore, RedirectHostAllowlist, handle_request};
 use super::reload::parse_certified_key;
 use super::sni::SniReloadingResolver;
 use crate::server::{RuntimeConfig, TlsKeyExchangePolicy};
-use axum::body::{to_bytes, Body};
+use axum::body::{Body, to_bytes};
 use axum::http::header::{CONTENT_TYPE, HOST, LOCATION};
 use axum::http::{Method, Request, StatusCode};
 use kxed_core::ConfigLoader;
@@ -106,13 +106,14 @@ async fn redirect_router_serves_acme_http01_and_redirects_get_head() {
         .unwrap();
     let res = handle_request(req, 443, &challenges, &allowed);
     assert_eq!(res.status(), StatusCode::OK);
-    assert!(res
-        .headers()
-        .get(CONTENT_TYPE)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .starts_with("text/plain"));
+    assert!(
+        res.headers()
+            .get(CONTENT_TYPE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("text/plain")
+    );
     let body = to_bytes(res.into_body(), 1024).await.unwrap();
     assert_eq!(body.as_ref(), b"tok-123.thumbprint");
 
@@ -246,10 +247,12 @@ fn tls_config_validates_sni_certs_and_acme_requirements() {
     )
     .is_err());
 
-    assert!(load_server_toml(
-        "[tls]\nenabled = true\n[tls.acme]\nenabled = true\ndomains = [\"example.com\"]\n"
-    )
-    .is_err());
+    assert!(
+        load_server_toml(
+            "[tls]\nenabled = true\n[tls.acme]\nenabled = true\ndomains = [\"example.com\"]\n"
+        )
+        .is_err()
+    );
 
     assert!(load_server_toml(
         "[tls]\nenabled = true\nhttp_redirect_bind = \"0.0.0.0:80\"\n[tls.acme]\nenabled = true\ndomains = [\"*.example.com\"]\n"
@@ -280,12 +283,14 @@ fn tls_config_validates_sni_certs_and_acme_requirements() {
 #[cfg(feature = "tls-acme")]
 #[test]
 fn acme_directory_resolution_and_cached_cert_loading() {
-    use super::acme_cache::{atomic_write, load_cached_cert, resolve_directory_url};
     use super::TlsAcceptors;
+    use super::acme_cache::{atomic_write, load_cached_cert, resolve_directory_url};
 
     assert!(resolve_directory_url("letsencrypt").contains("acme-v02.api.letsencrypt.org"));
-    assert!(resolve_directory_url("letsencrypt-staging")
-        .contains("acme-staging-v02.api.letsencrypt.org"));
+    assert!(
+        resolve_directory_url("letsencrypt-staging")
+            .contains("acme-staging-v02.api.letsencrypt.org")
+    );
     assert!(resolve_directory_url("zerossl").contains("zerossl.com"));
     assert_eq!(
         resolve_directory_url("https://acme.internal/dir"),

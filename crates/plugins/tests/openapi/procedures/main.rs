@@ -5,12 +5,12 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::openapi::{utoipa, OpenApiPlugin, RouteDocs};
+use kxed_plugins::openapi::{OpenApiPlugin, RouteDocs, utoipa};
 use kxed_runtime::procedure::{
-    mutation, query, subscription, Id, ListInput, RpcEndpoint, Streamed, WithId,
+    Id, ListInput, RpcEndpoint, Streamed, WithId, mutation, query, subscription,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 

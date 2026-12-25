@@ -1,7 +1,7 @@
 use crate::manifest_check::version::{
-    active_stage_gate, check_version_against_gate, ReleaseStage, LAYER_ZERO_DIRS,
+    LAYER_ZERO_DIRS, ReleaseStage, active_stage_gate, check_version_against_gate,
 };
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};

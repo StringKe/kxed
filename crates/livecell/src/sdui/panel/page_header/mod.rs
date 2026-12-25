@@ -9,7 +9,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, PositionDefault, SchemaComponent, SchemaNode,
 };
 use crate::sdui::{
-    push_style, view, AttrBag, AttrBagExt, Lazy, PageLanguage, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PageLanguage, RenderSink, RenderSsr, push_style, view,
 };
 
 /// 页头帮助入口：按钮 + 客户端开合弹窗，不额外占用服务端往返。

@@ -1,15 +1,13 @@
-use super::{Notification, NotificationDuration, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};
-use crate::sdui::actions::{Action, Button};
-use crate::sdui::{render_to_string, render_with_assets, Color, Language, PreEscaped, ViewAsset};
+use super::{DEFAULT_NOTIFICATION_LIMIT, Notification, NotificationDuration, NotificationTheme};
 use crate::NotificationRecord;
+use crate::sdui::actions::{Action, Button};
+use crate::sdui::{Color, Language, PreEscaped, ViewAsset, render_to_string, render_with_assets};
 use std::time::Duration;
 
 const ID: &str = "a1b2c3d4";
 /// 空 live region 的收尾片段：区域自身还在，只是没有子节点。
-const EMPTY_ALERT: &str =
-    "aria-live=\"assertive\" data-livecell-key=\"notifications:alert\"><!--kx:t--><!--/kx:t--></section>";
-const EMPTY_STATUS: &str =
-    "aria-live=\"polite\" data-livecell-key=\"notifications:status\"><!--kx:t--><!--/kx:t--></section>";
+const EMPTY_ALERT: &str = "aria-live=\"assertive\" data-livecell-key=\"notifications:alert\"><!--kx:t--><!--/kx:t--></section>";
+const EMPTY_STATUS: &str = "aria-live=\"polite\" data-livecell-key=\"notifications:status\"><!--kx:t--><!--/kx:t--></section>";
 
 fn delivered(notification: &Notification) -> NotificationRecord {
     NotificationRecord {
@@ -182,9 +180,11 @@ fn the_default_close_label_follows_the_render_locale_and_an_explicit_label_wins(
     let fixed = NotificationTheme::new().close_label("Dismiss");
     assert!(label(fixed, "zh-CN").contains("aria-label=\"Dismiss\""));
     let registered = NotificationTheme::new().renderer();
-    assert!(registered
-        .render_to_string(&records, &Language::parse("zh-CN").unwrap())
-        .contains("aria-label=\"关闭通知\""));
+    assert!(
+        registered
+            .render_to_string(&records, &Language::parse("zh-CN").unwrap())
+            .contains("aria-label=\"关闭通知\"")
+    );
 }
 
 #[test]
@@ -218,8 +218,11 @@ fn a_plain_text_message_still_renders_as_a_title() {
         message: "Deploy queued".to_string(),
         read: false,
     }]);
-    assert!(html
-        .contains("<p class=\"kxed-notification-title\"><!--kx:t-->Deploy queued<!--/kx:t--></p>"));
+    assert!(
+        html.contains(
+            "<p class=\"kxed-notification-title\"><!--kx:t-->Deploy queued<!--/kx:t--></p>"
+        )
+    );
     assert!(html.contains("data-level=\"info\""));
     assert!(html.contains("x-data=\"kxedNotification({ms: 5000})\""));
 }

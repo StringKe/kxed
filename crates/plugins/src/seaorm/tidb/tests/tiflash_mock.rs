@@ -1,5 +1,5 @@
 use super::super::tiflash::{extract_tidb_error_number, is_tiflash_unavailable_error};
-use super::super::{ensure_tiflash_replica, TiDbMigrationTarget, TiFlashOutcome};
+use super::super::{TiDbMigrationTarget, TiFlashOutcome, ensure_tiflash_replica};
 use sea_orm::sqlx::error::{DatabaseError, ErrorKind};
 use sea_orm::{
     ConnectionTrait, Database, DbBackend, DbErr, ExecResult, QueryResult, RuntimeErr, SqlxError,
@@ -137,7 +137,9 @@ impl ConnectionTrait for FakeTiDbConn {
 }
 
 fn replica_count_error(requested: u8) -> String {
-    format!("the tiflash replica count: {requested} should be less than the total tiflash server count: 0")
+    format!(
+        "the tiflash replica count: {requested} should be less than the total tiflash server count: 0"
+    )
 }
 
 fn wire_errors(code: u16, message: &str) -> [DbErr; 3] {

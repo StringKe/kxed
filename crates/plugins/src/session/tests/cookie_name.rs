@@ -1,8 +1,8 @@
 use super::support::{body, counter, request};
 use crate::session::SessionPlugin;
+use axum::Router;
 use axum::http::header::SET_COOKIE;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::crypto::slugify_app_name;
 use kxed_core::testing::PluginHarness;
 use kxed_web_site::{SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};

@@ -8,10 +8,10 @@ use crate::fly::account::{AccountRecord, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::{builtin, msg};
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule, Schema, Section,
-    Surface, Table, TableState, Text, TextEntry, TextInput, Variant,
+    BadgeColumn, ClosureCtx, Color, Infolist, Link, Modal, Rule, Schema, Section, Surface, Table,
+    TableState, Text, TextEntry, TextInput, Variant, cell_text,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) const DISABLE: &str = "disable";
 pub(super) const ENABLE: &str = "enable";

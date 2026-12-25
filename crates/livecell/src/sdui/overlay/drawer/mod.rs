@@ -5,11 +5,11 @@ pub(crate) use render::write_state_input;
 #[cfg(test)]
 mod render_tests;
 
-use super::{state_key, OverlaySize};
+use super::{OverlaySize, state_key};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema, Schema,
-    SchemaSource,
+    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource,
+    field_api::component_asset_builders,
 };
 use crate::sdui::value::boolean_state;
 use crate::sdui::{Assets, ComponentEvent, ComponentOperation, EventCtx, RenderSink};

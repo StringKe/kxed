@@ -1,4 +1,4 @@
-use super::chunks::{chunk_ids, chunks, fail_all, fail_one, report_abandoned, Chunk};
+use super::chunks::{Chunk, chunk_ids, chunks, fail_all, fail_one, report_abandoned};
 use super::mirror::Mirror;
 use super::settle::Settle;
 use super::{Pending, RelayReport, SyncRelay};

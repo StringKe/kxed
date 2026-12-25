@@ -1,4 +1,4 @@
-use super::super::xml::{element, Node};
+use super::super::xml::{Node, element};
 use super::certificate::ManagedCertificateRequest;
 
 /// 新建租户的完整声明；`name` 创建后不能修改。
@@ -224,19 +224,11 @@ pub(super) fn certificate_xml(out: &mut String, cert: &ManagedCertificateRequest
 }
 
 pub(super) fn bool_text(value: bool) -> &'static str {
-    if value {
-        "true"
-    } else {
-        "false"
-    }
+    if value { "true" } else { "false" }
 }
 
 pub(super) fn takeover(allow: bool) -> &'static str {
-    if allow {
-        "allow"
-    } else {
-        "reject"
-    }
+    if allow { "allow" } else { "reject" }
 }
 
 /// 只写 `Customizations.Certificate`；WebAcl 与地理限制不由本客户端管理。

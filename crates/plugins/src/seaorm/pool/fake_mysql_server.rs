@@ -1,4 +1,4 @@
-use super::mysql_release::{release_mysql, MysqlReleaseState};
+use super::mysql_release::{MysqlReleaseState, release_mysql};
 use super::release::bounded_release;
 use sea_orm::sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions, MySqlSslMode};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};

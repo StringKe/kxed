@@ -1,6 +1,6 @@
 use crate::delivery::{DeliveryError, DeliveryTablesError};
-use kxed_core::database::TableNameError;
 use kxed_core::AppErr;
+use kxed_core::database::TableNameError;
 use std::fmt;
 
 /// Native Shell 插件错误类型。

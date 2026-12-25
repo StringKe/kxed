@@ -244,17 +244,17 @@ pub(super) fn validate_spec(spec: &DnsRecordSpec) -> Result<String, DnsError> {
         DnsRecordData::A(v) if v.is_empty() => {
             return Err(DnsError::Invalid(
                 "A record needs at least one address".into(),
-            ))
+            ));
         }
         DnsRecordData::Aaaa(v) if v.is_empty() => {
             return Err(DnsError::Invalid(
                 "AAAA record needs at least one address".into(),
-            ))
+            ));
         }
         DnsRecordData::Txt(v) if v.is_empty() || v.iter().any(String::is_empty) => {
             return Err(DnsError::Invalid(
                 "TXT record needs non-empty values".into(),
-            ))
+            ));
         }
         DnsRecordData::Cname(target) => {
             validate_name(target)?;

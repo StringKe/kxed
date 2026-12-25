@@ -1,17 +1,17 @@
 use crate::cache::CachePlugin;
 use crate::livecell::LivecellPlugin;
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{
     AUTHORIZATION, CACHE_CONTROL, COOKIE, ETAG, HOST, IF_NONE_MATCH, SET_COOKIE, VARY,
 };
 use axum::http::{Request, StatusCode};
-use axum::middleware::{from_fn, Next};
-use axum::Router;
+use axum::middleware::{Next, from_fn};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_livecell::{ComponentEvent, EventCtx, LiveComponent, MountCtx, RenderCtx, RenderSsr};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
 struct CounterPage {

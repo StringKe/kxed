@@ -6,12 +6,12 @@ mod selection;
 
 use super::{List, ListState, ListTexts};
 use crate::sdui::schema::{SchemaComponent, SchemaComponentExt, SchemaNode};
-use crate::sdui::table::{record_loader, MemoryRecords, RecordError, RecordPage};
+use crate::sdui::table::{MemoryRecords, RecordError, RecordPage, record_loader};
 use crate::sdui::{Action, ClosureCtx, RenderOperation, RenderSink, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn people(count: usize) -> Arc<MemoryRecords> {
     Arc::new(MemoryRecords::new((1..=count).map(
@@ -182,7 +182,9 @@ async fn a_forbidden_list_never_calls_the_source_and_shows_no_records_or_retry()
     assert!(!html.contains("kxed-list-toolbar"));
 
     state.forbid("Ask an owner for access");
-    assert!(people_list(&state)
-        .render_to_string()
-        .contains("Ask an owner for access"));
+    assert!(
+        people_list(&state)
+            .render_to_string()
+            .contains("Ask an owner for access")
+    );
 }

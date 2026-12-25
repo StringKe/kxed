@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use crate::testing::{config, TestApp};
+use crate::testing::{TestApp, config};
 
 fn inputs<T: kxed_runtime::task::TaskSpec>(app: &TestApp) -> Vec<T> {
     let submissions = app.submissions::<T>().into_iter();

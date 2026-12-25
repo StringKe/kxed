@@ -1,13 +1,13 @@
 //! Split 布局：一行里若干列，每列可配宽度权重。列收任意 `SchemaComponent`，也收单个 entry，因此表单字段、只读 entry 与自定义组件能排在同一行。
 
-use super::render::render_entry;
 use super::InfolistEntry;
+use super::render::render_entry;
 use crate::sdui::layouts::GridColumns;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
-    SchemaComponent, SchemaNode, Surface,
+    Closure, ClosureCtx, ColumnSpan, ElementKind, SchemaComponent, SchemaNode, Surface,
+    field_api::component_asset_builders, shape,
 };
-use crate::sdui::{push_assets, push_style, Assets, RenderSink, RenderSsr};
+use crate::sdui::{Assets, RenderSink, RenderSsr, push_assets, push_style};
 
 /// 单列权重上限。权重只是栅格里的跨列数，再大的数只会在窄容器里挤出隐式列。
 const MAX_WEIGHT: u16 = 12;

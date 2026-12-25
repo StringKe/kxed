@@ -13,10 +13,10 @@ mod macros;
 mod publish;
 mod render;
 
-pub(crate) use compiled::{resolve as resolve_compiled, resolve_remote, resolve_source};
 #[doc(hidden)]
 pub use compiled::{CompiledAsset, CompiledRemote};
-pub use dir::{ensure_directory as check_asset_directory, AssetDirError};
+pub(crate) use compiled::{resolve as resolve_compiled, resolve_remote, resolve_source};
+pub use dir::{AssetDirError, ensure_directory as check_asset_directory};
 pub use local::AssetOverrideReport;
 pub use publish::AssetPublishReport;
 pub(crate) use render::HeadUrls;
@@ -316,7 +316,7 @@ pub const CLIENTS_SCRIPT: Script = crate::script!(file: "assets/kxed-clients.js"
 
 pub(crate) use bundle::bundle_manifest;
 pub(crate) use view_bridge::{
-    view_assets_to_descriptors, view_assets_to_head_tags, DEFAULT_ENDPOINT,
+    DEFAULT_ENDPOINT, view_assets_to_descriptors, view_assets_to_head_tags,
 };
 
 #[cfg(test)]

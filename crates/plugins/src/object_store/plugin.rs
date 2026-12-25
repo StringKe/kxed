@@ -214,7 +214,7 @@ impl ObjectStorePlugin {
                 None => {
                     return Err(PluginError::config(
                         "object_store.default names no configured disk",
-                    ))
+                    ));
                 }
             },
         };
@@ -319,8 +319,8 @@ fn warn_process_local_in_cluster(reason: &'static str) {
 #[cfg(test)]
 mod tests {
     use super::{ObjectStorePlugin, S3_FEATURE};
-    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
     use kxed_core::ConfigLoader;
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 
     #[test]
     fn the_s3_backend_passes_the_config_check_only_with_the_feature() {

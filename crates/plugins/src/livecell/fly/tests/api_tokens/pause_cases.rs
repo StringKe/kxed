@@ -1,18 +1,18 @@
-use super::{catalog, extract_hidden, Work};
+use super::{Work, catalog, extract_hidden};
 use crate::auth::{AuthPlugin, AuthSessions, LoginOptions, LoginPolicy, MemoryAuthStore};
 use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::tests::support::Browser;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::http::StatusCode;
 use axum::Router;
+use axum::http::StatusCode;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_livecell::Viewer;
+use kxed_livecell::fly::Panel;
 use kxed_livecell::fly::account::{
     AbilityOption, ApiTokenError, ApiTokenService, IssueApiTokenRequest, McpEndpoint,
     McpGuideConfig,
 };
-use kxed_livecell::fly::Panel;
-use kxed_livecell::Viewer;
 use serde_json::json;
 use std::sync::Arc;
 

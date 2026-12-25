@@ -77,12 +77,14 @@ async fn notifications_batch_at_capacity_without_blocking_local_completion_or_ec
         reader.changed().await;
         assert!(reader.changed().now_or_never().is_none());
     }
-    assert!(completed
-        .last_mut()
-        .unwrap()
-        .changed()
-        .now_or_never()
-        .is_none());
+    assert!(
+        completed
+            .last_mut()
+            .unwrap()
+            .changed()
+            .now_or_never()
+            .is_none()
+    );
     assert!(outbound.try_recv().is_err());
 }
 

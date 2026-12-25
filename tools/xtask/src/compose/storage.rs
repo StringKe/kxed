@@ -1,4 +1,4 @@
-use super::{contract, text, SECRET_DIR};
+use super::{SECRET_DIR, contract, text};
 use crate::support::config_layer::shadows_config_base;
 use anyhow::Result;
 use serde_json::{Map, Value};
@@ -11,7 +11,9 @@ pub(super) fn config_layer(
 ) -> Result<()> {
     contract(
         !env.contains_key("KXED_CONFIG_DIR") && !mount_targets(service).any(shadows_config_base),
-        format!("{topology}/{name} must keep the image config base layer; mount secrets under {SECRET_DIR}"),
+        format!(
+            "{topology}/{name} must keep the image config base layer; mount secrets under {SECRET_DIR}"
+        ),
     )
 }
 
@@ -42,10 +44,19 @@ pub(super) fn application(
     if matches!(topology, "split" | "full-stack") {
         contract(
             !env.contains_key("KXED__TASKS__STORAGE__URL")
-                && service.get("secrets").and_then(Value::as_array).is_some_and(|secrets| {
-                    secrets.iter().any(|secret| text(secret, "source") == Some("tasks_config") && text(secret, "target") == Some(format!("{SECRET_DIR}/tasks.toml").as_str()))
-                }),
-            format!("{topology}/{name} must mount the shared Task storage config without an environment override"),
+                && service
+                    .get("secrets")
+                    .and_then(Value::as_array)
+                    .is_some_and(|secrets| {
+                        secrets.iter().any(|secret| {
+                            text(secret, "source") == Some("tasks_config")
+                                && text(secret, "target")
+                                    == Some(format!("{SECRET_DIR}/tasks.toml").as_str())
+                        })
+                    }),
+            format!(
+                "{topology}/{name} must mount the shared Task storage config without an environment override"
+            ),
         )?;
         contract(
             service
@@ -56,8 +67,12 @@ pub(super) fn application(
         )
     } else {
         contract(
-            env.get("KXED__TASKS__STORAGE__URL").and_then(Value::as_str) == Some("sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc") && persistent_volume(service, "/var/lib/kxed"),
-            format!("{topology}/{name} must persist the configured SQLite Task database in a writable named volume"),
+            env.get("KXED__TASKS__STORAGE__URL").and_then(Value::as_str)
+                == Some("sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc")
+                && persistent_volume(service, "/var/lib/kxed"),
+            format!(
+                "{topology}/{name} must persist the configured SQLite Task database in a writable named volume"
+            ),
         )
     }
 }

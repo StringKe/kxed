@@ -1,5 +1,5 @@
 use super::layout;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha512};
 use std::io::Read;
 use std::path::PathBuf;

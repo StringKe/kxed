@@ -1,4 +1,4 @@
-use super::support::{admission, claim, declaration, Fixture};
+use super::support::{Fixture, admission, claim, declaration};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{
@@ -6,7 +6,7 @@ use kxed_runtime::task::storage::{
     TaskStoreError,
 };
 use kxed_runtime::task::{TaskId, TaskMode, TaskStatus};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 mod corrupt;
@@ -114,11 +114,13 @@ async fn task_audit_records_submitter_scheduler_and_creator_copies() {
     let leased = audit(&fixture, &key).await;
     assert_eq!(leased["ub"], scheduler);
     assert_eq!(leased["ca"], admitted["ca"]);
-    assert!(fixture
-        .store
-        .renew(lease, Duration::from_secs(5))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(lease, Duration::from_secs(5))
+            .await
+            .unwrap()
+    );
     assert_eq!(audit(&fixture, &key).await, leased);
     let checkpoint = TaskCheckpoint {
         input: task.input.clone(),
@@ -135,11 +137,13 @@ async fn task_audit_records_submitter_scheduler_and_creator_copies() {
     let lease = lease.lease.unwrap();
     let done = TaskStatus::Succeeded;
     let retention = Duration::from_secs(5);
-    assert!(fixture
-        .store
-        .finish(lease, done, "done".into(), retention)
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(lease, done, "done".into(), retention)
+            .await
+            .unwrap()
+    );
     let finished = audit(&fixture, &key).await;
     assert_eq!(finished["ub"], pair(&submitter));
     assert_eq!(finished["ca"], admitted["ca"]);
@@ -185,11 +189,13 @@ async fn cron_audit_records_registrant_occurrence_soft_delete_and_restore() {
     assert_eq!(advanced["ub"], pair(&Actor::cron()));
     assert_eq!(advanced["cb"], pair(&registrant));
     let retention = Duration::from_secs(5);
-    assert!(fixture
-        .store
-        .cancel_cron(input.id, first.incarnation, retention, operator.clone())
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .cancel_cron(input.id, first.incarnation, retention, operator.clone())
+            .await
+            .unwrap()
+    );
     let cancelled = audit(&fixture, &key).await;
     assert_eq!(cancelled["ub"], pair(&operator));
     assert_eq!(cancelled["db"], pair(&operator));
@@ -257,11 +263,13 @@ async fn records_without_actor_fields_run_as_system() {
     assert_eq!(claimed.admission.actor, Actor::system());
     let done = TaskStatus::Succeeded;
     let retention = Duration::from_secs(5);
-    assert!(fixture
-        .store
-        .finish(claimed.lease.unwrap(), done, "done".into(), retention)
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(claimed.lease.unwrap(), done, "done".into(), retention)
+            .await
+            .unwrap()
+    );
     assert_eq!(creator(&fixture, &key).await, Value::Null);
     let finished = audit(&fixture, &key).await;
     assert!(finished.get("ca").is_none() && finished.get("ub").is_none());

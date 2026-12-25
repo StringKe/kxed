@@ -2,13 +2,13 @@ mod plan;
 
 pub(super) use plan::{CursorColumn, CursorPlan, CursorRows};
 
-use super::{query::json_value, EntityKey, SeaOrmStore, StoreResult};
+use super::{EntityKey, SeaOrmStore, StoreResult, query::json_value};
 use crate::sdui::TableQuery;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, ModelTrait, QueryTrait, Select,
     TryIntoModel, Value as SqlValue,
 };
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 
 /// 浏览器回传的 cursor 解码并转成列类型后的结果：排序列、计划与 SQL 边界值。

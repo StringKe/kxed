@@ -1,6 +1,6 @@
 //! `list` 翻页、`copy` 与 `rename` 在内存存储与本机目录上给出同一结果；本机目录按整串 key 的字典序遍历，读够一页即停。
 
-use kxed_plugins::object_store::{ObjectPath, ObjectStoreClient, MAX_LIST_PAGE};
+use kxed_plugins::object_store::{MAX_LIST_PAGE, ObjectPath, ObjectStoreClient};
 
 fn local(directory: &tempfile::TempDir) -> ObjectStoreClient {
     ObjectStoreClient::local(directory.path().join("objects")).unwrap()

@@ -1,16 +1,16 @@
+use crate::fabric::TaskAdmissionGates;
 use crate::fabric::ask_table::{AckTable, AskTable};
 use crate::fabric::budget::{Budgeted, LeaseBudget, LeasePermit};
 use crate::fabric::codec::WireFrame;
 use crate::fabric::inbound::InboundTracker;
 use crate::fabric::metrics::Metrics;
 use crate::fabric::types::{NodeId, ProcessCapabilities};
-use crate::fabric::TaskAdmissionGates;
 use acceptance::PeerAcceptance;
 use credit::OutboundCredit;
 use flume::Sender;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
@@ -183,15 +183,15 @@ use permit::ReplyPermit;
 pub use presence::{PresenceEntry, PresenceTable};
 pub(crate) use secure::SecureStream;
 #[cfg(feature = "fuzz")]
-pub(crate) use secure::{negotiate, respond_to, MAX_HANDSHAKE_MESSAGE};
-#[cfg(test)]
-pub(crate) use secure::{
-    noise_pair, record_keys, secure_pair, RecordWriter, NOISE_PARAMS, PROLOGUE_CONTEXT,
-};
+pub(crate) use secure::{MAX_HANDSHAKE_MESSAGE, negotiate, respond_to};
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use secure::{
-    preamble, record_key_pair, seal_records, RecordKey, RecordReader, MAX_RECORD_PLAIN,
-    PREAMBLE_LEN,
+    MAX_RECORD_PLAIN, PREAMBLE_LEN, RecordKey, RecordReader, preamble, record_key_pair,
+    seal_records,
+};
+#[cfg(test)]
+pub(crate) use secure::{
+    NOISE_PARAMS, PROLOGUE_CONTEXT, RecordWriter, noise_pair, record_keys, secure_pair,
 };
 
 use ask::{
@@ -201,14 +201,14 @@ use ask::{
 use ask_lanes::AskLanes;
 #[cfg(test)]
 pub(crate) use ask_lanes::{SESSION_ASK_CLASS_HANDLERS, SESSION_ASK_HANDLERS};
-use credit::{ask_charge, inbound_charge, outbound_charge, CreditLease, CreditReturn};
+use credit::{CreditLease, CreditReturn, ask_charge, inbound_charge, outbound_charge};
 use dispatch::{consume_inbound, dispatch_direct, enqueue_inbound, kind_refusal};
-use read::{reader, RemoteInbound};
+use read::{RemoteInbound, reader};
 use remote_cancel::{RemoteAskGuard, RemoteAskRegistration, RemoteAskRegistry};
 use write::writer;
 
 #[cfg(test)]
-use write::{drain_cancels, WriteBatch};
+use write::{WriteBatch, drain_cancels};
 
 #[cfg(test)]
 mod tests;

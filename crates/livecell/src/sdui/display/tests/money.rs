@@ -1,9 +1,9 @@
 //! `MoneyColumn`、`MoneyEntry` 零 `f64` 渲染、防 XSS 降级、跨币种汇总保护与 WCAG AA 对比度验证。
 
 use crate::sdui::infolist::{Infolist, MoneyEntry};
-use crate::sdui::table::column::{ColumnAlign, MoneyColumn, PreparedColumn, TableColumn};
 use crate::sdui::table::Record;
-use crate::sdui::{render_to_string, ClosureCtx};
+use crate::sdui::table::column::{ColumnAlign, MoneyColumn, PreparedColumn, TableColumn};
+use crate::sdui::{ClosureCtx, render_to_string};
 use kxed_utils::money::Currency;
 use serde_json::json;
 

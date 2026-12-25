@@ -10,8 +10,8 @@ use super::types::{
     WebhookAttemptRecord, WebhookDeliveryStatus, WebhookOutboxError, WebhookOutboxRecord,
     WebhookOutboxStore,
 };
-use crate::outbox::sql::SqlLeaseTable;
 use crate::outbox::LeaseOwner;
+use crate::outbox::sql::SqlLeaseTable;
 use crate::seaorm::sql::statement;
 use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Value};

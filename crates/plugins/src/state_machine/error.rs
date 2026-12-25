@@ -19,7 +19,9 @@ pub enum StateMachineError {
     AlreadyExists { machine: String, entity_id: String },
 
     /// 当前状态下不允许执行指定事件。
-    #[error("invalid transition for {machine}/{entity_id}: state `{from}` does not accept event `{event}`")]
+    #[error(
+        "invalid transition for {machine}/{entity_id}: state `{from}` does not accept event `{event}`"
+    )]
     InvalidTransition {
         machine: String,
         entity_id: String,
@@ -38,7 +40,9 @@ pub enum StateMachineError {
     },
 
     /// 乐观锁版本号冲突，说明并发请求已先一步变更状态。
-    #[error("state machine version conflict for {machine}/{entity_id}: expected {expected}, actual {actual}")]
+    #[error(
+        "state machine version conflict for {machine}/{entity_id}: expected {expected}, actual {actual}"
+    )]
     VersionConflict {
         machine: String,
         entity_id: String,
@@ -47,7 +51,9 @@ pub enum StateMachineError {
     },
 
     /// 同一幂等键被用于不同的事件，拒绝静默重放原转移结果。
-    #[error("state machine idempotency conflict for {machine}/{entity_id} key `{key}`: recorded event `{recorded_event}`, requested `{requested_event}`")]
+    #[error(
+        "state machine idempotency conflict for {machine}/{entity_id} key `{key}`: recorded event `{recorded_event}`, requested `{requested_event}`"
+    )]
     IdempotencyConflict {
         machine: String,
         entity_id: String,

@@ -21,10 +21,14 @@ fn check_cluster(config: &LivecellClusterConfig) -> Result<(), &'static str> {
         return Ok(());
     }
     if config.shared_dir.is_empty() {
-        return Err("set livecell_cluster.shared_dir (KXED__LIVECELL_CLUSTER__SHARED_DIR) to a cluster-shared directory");
+        return Err(
+            "set livecell_cluster.shared_dir (KXED__LIVECELL_CLUSTER__SHARED_DIR) to a cluster-shared directory",
+        );
     }
     if config.upload_token_key().is_none() {
-        return Err("set livecell_cluster.upload_token_secret (KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET) to one secret of at least 32 bytes shared by every process");
+        return Err(
+            "set livecell_cluster.upload_token_secret (KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET) to one secret of at least 32 bytes shared by every process",
+        );
     }
     Ok(())
 }

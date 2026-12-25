@@ -1,5 +1,5 @@
 use super::validate;
-use serde_json::{json, Value as JsonValue};
+use serde_json::{Value as JsonValue, json};
 use serde_norway::Value;
 
 fn port(number: i64, protocol: &str) -> JsonValue {

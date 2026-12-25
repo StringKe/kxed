@@ -1,6 +1,6 @@
 //! 安全与并发回归矩阵（用例 5~8）：游客全闭环、未验证邮箱 OAuth 防抢号、解绑保护与换绑、改密轮换安全戳。
 
-use super::{default_test_config, SerialClock, TestIdentityHarness};
+use super::{SerialClock, TestIdentityHarness, default_test_config};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::error::IdentityError;
 use crate::identity::factors::{OAuthCallbackInput, OAuthProviderProfile};

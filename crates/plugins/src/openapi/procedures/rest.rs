@@ -1,7 +1,7 @@
 use super::base_operation;
 use kxed_runtime::procedure::description::{merge_all_of, ref_name, split_nullable};
 use kxed_runtime::procedure::{HttpMethod, HttpRoute, ProcedureDescriptor};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub(super) fn rest_operation(

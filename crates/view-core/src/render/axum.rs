@@ -15,7 +15,7 @@ where
 mod tests {
     use super::*;
     use crate::block::WireTemplateId;
-    use axum::http::{header::CONTENT_TYPE, StatusCode};
+    use axum::http::{StatusCode, header::CONTENT_TYPE};
 
     #[test]
     fn compiled_view_into_response_returns_clean_utf8_html() {

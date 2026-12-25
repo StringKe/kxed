@@ -90,8 +90,8 @@ mod tests {
     use super::*;
     use crate::plugin::AppState;
     use crate::{AppErrCode, CallFailure, FailureClass, GuardName};
-    use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
     use axum::http::StatusCode;
+    use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
 
     struct Admin;
 

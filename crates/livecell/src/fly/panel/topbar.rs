@@ -1,7 +1,7 @@
 //! 顶栏末端：`Panel::topbar_item` 追加的条目与缺省账户菜单。持有会话 CSRF 令牌时「退出登录」直接提交 POST 表单一键退出，缺令牌时回退确认页链接；成员租户多于一个时另挂租户切换器。
 
 use super::access::ErasedPanelAccess;
-use super::hook_runtime::{wrap_shell_slot, RenderedFragment};
+use super::hook_runtime::{RenderedFragment, wrap_shell_slot};
 use super::{AccountLinks, PanelDefaults, ViewerTimezone};
 use crate::hooks::ShellHook;
 use crate::sdui::{

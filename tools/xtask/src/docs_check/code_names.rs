@@ -3,7 +3,7 @@
 //! 常量先找本文件，再找全部生产源文件，跨文件共享的错误码常量同样受检。
 
 use super::naming_exceptions::NAMING;
-use super::{codes, read, sources, Tracked};
+use super::{Tracked, codes, read, sources};
 use crate::code_shape::naming::exceptions::ERROR_CODES;
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};

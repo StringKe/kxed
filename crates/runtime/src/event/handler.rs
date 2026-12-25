@@ -1,13 +1,13 @@
 use crate::event::metrics::EventMetrics;
 use crate::event::metrics::RejectLog;
 use crate::event::{
-    current_event_propagation, within_event_propagation, Bytes, DeliveryTask, EventOn,
-    EventOnOutcome, EventPropagation, OnDelivery,
+    Bytes, DeliveryTask, EventOn, EventOnOutcome, EventPropagation, OnDelivery,
+    current_event_propagation, within_event_propagation,
 };
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_core::{
-    catch_handler_panic, execution_origin, within_execution_origin, AppCtx, CallFailure,
-    ExecutionOrigin,
+    AppCtx, CallFailure, ExecutionOrigin, catch_handler_panic, execution_origin,
+    within_execution_origin,
 };
 
 #[doc(hidden)]

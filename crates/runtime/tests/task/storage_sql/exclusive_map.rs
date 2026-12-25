@@ -1,7 +1,7 @@
 //! 带互斥键的 Map 与 MapReduce root：root 的租约覆盖 mapper、等待 child 与 reduce 全程，同键的后一个 root 在前一个结束前不开始 map。
 //! `Skip` 的后来者结算为取消是「此刻有一个 root 持有该键」的因果见证。
 
-use super::service_support::{settings, until, Probe, ProbeState};
+use super::service_support::{Probe, ProbeState, settings, until};
 use super::support::DatabaseFixture;
 use crate::storage_contract::graph_service_support::result;
 use kxed_core::plugin::PluginManager;
@@ -10,8 +10,8 @@ use kxed_runtime::task::{
     TaskOutcome, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Semaphore;
 
 static LEDGER_MAPS: AtomicUsize = AtomicUsize::new(0);

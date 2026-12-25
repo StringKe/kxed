@@ -1,6 +1,6 @@
 use super::{
-    config, dev_login, http, identity_entry, panels, proxy_notice, public_paths, session, sso_csp,
-    FlyAccountConfig, FlyAccountPlugin, FlyConfig,
+    FlyAccountConfig, FlyAccountPlugin, FlyConfig, config, dev_login, http, identity_entry, panels,
+    proxy_notice, public_paths, session, sso_csp,
 };
 use crate::auth::{AnonymousPaths, AuthCapability, AuthGuards};
 use crate::session::SessionCapability;

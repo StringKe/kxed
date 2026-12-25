@@ -1,4 +1,4 @@
-use kxed_core::audit::{current_actor, Actor};
+use kxed_core::audit::{Actor, current_actor};
 use kxed_runtime::task::{
     ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx,
     TaskCtx, TaskFailure, TaskMode, TaskOutcome, TaskSpec,

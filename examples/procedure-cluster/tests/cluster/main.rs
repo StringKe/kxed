@@ -4,7 +4,7 @@
 
 mod node;
 
-use node::{until, Cluster};
+use node::{Cluster, until};
 
 fn task(body: &str) -> String {
     let view: kxed::serde_json::Value = kxed::serde_json::from_str(body).expect("TaskRef JSON");

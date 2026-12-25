@@ -1,6 +1,6 @@
 use super::*;
-use kxed_core::plugin::{PluginManager, PluginPhase};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{PluginManager, PluginPhase};
 
 async fn pool(config: &RedisConfig) -> fred::clients::Pool {
     config

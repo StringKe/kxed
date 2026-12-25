@@ -3,7 +3,7 @@ use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::{
     Dashboard, Lazy, RenderCtx, RenderSsr, ResourcePage, SchemaComponentExt, SchemaRender,
 };
-use kxed_view::{view, PreEscaped};
+use kxed_view::{PreEscaped, view};
 
 pub(super) fn render_dashboard_page<'a>(
     page: ResourcePage,

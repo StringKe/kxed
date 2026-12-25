@@ -1,4 +1,4 @@
-use super::support::{admission, claim, Fixture};
+use super::support::{Fixture, admission, claim};
 use kxed_runtime::task::storage::{
     CronAdmission, CronStore, GraphDefinition, GraphStore, TaskStore,
 };
@@ -80,18 +80,20 @@ async fn aof_restart_preserves_tasks_results_and_cron_cursor() {
         .await
         .unwrap();
     fixture.store.close().await.unwrap();
-    assert!(std::process::Command::new("docker")
-        .args([
-            "restart",
-            "--signal",
-            "SIGKILL",
-            "--timeout",
-            "0",
-            &container
-        ])
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        std::process::Command::new("docker")
+            .args([
+                "restart",
+                "--signal",
+                "SIGKILL",
+                "--timeout",
+                "0",
+                &container
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
     use fred::interfaces::ClientLike;
     tokio::time::timeout(
         kxed_core::testing::EVENT_LIMIT,

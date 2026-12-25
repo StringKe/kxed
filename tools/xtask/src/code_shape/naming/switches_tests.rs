@@ -52,15 +52,23 @@ fn bare_bool_switches_display_prefixes_and_unpaired_visible_fail() {
         "    pub fn with_copyable(mut self) -> Self {",
     ];
     let bare = |line: usize, path: &str| {
-        format!("{SDUI}:{line}: `{path}` takes a bare bool; write the switch as `x()` plus `x_if(..)`, or `without_x()` plus `without_x_if(..)` when it turns off a default, with the `_if` variant taking `IntoClosure<bool>`; a value type replacing a data field writes `with_<field>(bool)`, a pure data node registers in exceptions::BOOL_CONDITIONS")
+        format!(
+            "{SDUI}:{line}: `{path}` takes a bare bool; write the switch as `x()` plus `x_if(..)`, or `without_x()` plus `without_x_if(..)` when it turns off a default, with the `_if` variant taking `IntoClosure<bool>`; a value type replacing a data field writes `with_<field>(bool)`, a pure data node registers in exceptions::BOOL_CONDITIONS"
+        )
     };
     let display = |line: usize, path: &str| {
-        format!("{SDUI}:{line}: `{path}` is a switch without arguments; write `with_x()` to show a part hidden by default and `without_x()` to turn off a default, not `show_` or `hide_`")
+        format!(
+            "{SDUI}:{line}: `{path}` is a switch without arguments; write `with_x()` to show a part hidden by default and `without_x()` to turn off a default, not `show_` or `hide_`"
+        )
     };
     let unpaired = |line: usize, path: &str| {
-        format!("{SDUI}:{line}: `{path}` takes an `IntoClosure<bool>` condition but its impl has no `hidden_if`; add `hidden()` plus `hidden_if(..)` that negate the same field, as on Action and form fields")
+        format!(
+            "{SDUI}:{line}: `{path}` takes an `IntoClosure<bool>` condition but its impl has no `hidden_if`; add `hidden()` plus `hidden_if(..)` that negate the same field, as on Action and form fields"
+        )
     };
-    let capability = format!("{SDUI}:16: `CodeView::with_copyable` turns on a capability; keep the adjective bare (`copyable()`, `clearable()`), `with_x()` is only for a noun part such as `with_edges()`");
+    let capability = format!(
+        "{SDUI}:16: `CodeView::with_copyable` turns on a capability; keep the adjective bare (`copyable()`, `clearable()`), `with_x()` is only for a noun part such as `with_edges()`"
+    );
     assert_eq!(
         failures(SDUI, &source),
         [

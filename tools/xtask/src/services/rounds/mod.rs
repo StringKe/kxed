@@ -1,7 +1,7 @@
 mod execute;
 
-use super::{affected, Kv, Sql, S3};
-use anyhow::{bail, Result};
+use super::{Kv, S3, Sql, affected};
+use anyhow::{Result, bail};
 use std::collections::BTreeSet;
 
 #[cfg(test)]
@@ -27,8 +27,7 @@ const SQL_KV: &[Target] = &[
     Target::Kv(Kv::Valkey),
 ];
 const OBJECT_STORE: &[Target] = &[Target::S3(S3::Rustfs)];
-pub(crate) const IMAGE_BUILD: &str =
-    "docker compose --profile tools build netfilter valkey-faketime redis-faketime postgres-faketime mysql-faketime tidb-faketime";
+pub(crate) const IMAGE_BUILD: &str = "docker compose --profile tools build netfilter valkey-faketime redis-faketime postgres-faketime mysql-faketime tidb-faketime";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Target {

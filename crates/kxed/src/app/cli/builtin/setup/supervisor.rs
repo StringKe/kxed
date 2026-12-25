@@ -1,12 +1,12 @@
 //! `service run`：便携式前台进程守护（零 `unsafe`、不依赖 `libc`），用于 macOS launchd、容器与无 systemd 环境。
 
-use super::service::{executable, workdir, WORKDIR};
+use super::service::{WORKDIR, executable, workdir};
 use super::systemd::io_failure;
-use crate::app::cli::builtin::{flag, optional, parse_duration_arg, Builtin, BuiltinOutcome};
-use crate::app::cli::exit::{CONFIG, SUCCESS};
 use crate::AppErr;
+use crate::app::cli::builtin::{Builtin, BuiltinOutcome, flag, optional, parse_duration_arg};
+use crate::app::cli::exit::{CONFIG, SUCCESS};
 use axum::http::StatusCode;
-use kxed_core::command::{usage_error, ArgKind, CommandTier, Output, ParsedArgs};
+use kxed_core::command::{ArgKind, CommandTier, Output, ParsedArgs, usage_error};
 use kxed_utils::retry::BackoffPolicy;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -52,7 +52,14 @@ const SKIP_CHECK: kxed_core::command::ArgSpec = flag(
 pub(in crate::app::cli::builtin) const RUN: Builtin = Builtin {
     path: &["service", "run"],
     about: "Run this binary in the foreground under a portable supervisor with config preflight, exponential backoff and graceful SIGTERM forwarding",
-    args: &[WORKDIR, PID_FILE, BACKOFF, MAX_BACKOFF, MAX_RESTARTS, SKIP_CHECK],
+    args: &[
+        WORKDIR,
+        PID_FILE,
+        BACKOFF,
+        MAX_BACKOFF,
+        MAX_RESTARTS,
+        SKIP_CHECK,
+    ],
     optional_values: &[],
     tier: CommandTier::Offline,
     run: |_, args| Box::pin(run_command(args)),
@@ -246,7 +253,7 @@ fn send_sigterm(_pid: u32) {}
 async fn shutdown_signal() {
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{signal, SignalKind};
+        use tokio::signal::unix::{SignalKind, signal};
         let mut sigterm = signal(SignalKind::terminate()).ok();
         let ctrl_c = tokio::signal::ctrl_c();
         match &mut sigterm {

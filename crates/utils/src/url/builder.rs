@@ -5,7 +5,7 @@ use crate::url::encode::{
     strip_control_chars,
 };
 use crate::url::parse::{parse_host_port, parse_url};
-use crate::url::{default_port_for_scheme, UrlError};
+use crate::url::{UrlError, default_port_for_scheme};
 use std::fmt::Write as _;
 
 /// 通用全协议 RFC 3986 URL 解析与链式构建器。

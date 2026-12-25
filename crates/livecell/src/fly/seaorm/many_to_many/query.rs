@@ -1,13 +1,13 @@
 use super::ManyToMany;
-use crate::fly::seaorm::{paginate::count_rows, query::record_groups, EntityKey, StoreResult};
+use crate::fly::seaorm::{EntityKey, StoreResult, paginate::count_rows, query::record_groups};
 use crate::fly::{ResourceError, ResourceErrorKind};
-use crate::sdui::{record_loader, Record, RecordPage, SharedRecordSource, TableQuery, Viewer};
+use crate::sdui::{Record, RecordPage, SharedRecordSource, TableQuery, Viewer, record_loader};
 use sea_orm::{
-    sea_query::{Expr, ExprTrait, JoinType, LockType},
     ColumnTrait, Condition, EntityTrait, IntoActiveModel, QueryFilter, QuerySelect, QueryTrait,
     TryIntoModel,
+    sea_query::{Expr, ExprTrait, JoinType, LockType},
 };
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use std::collections::BTreeSet;
 
 impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J>

@@ -1,6 +1,6 @@
 use crate::session::{SessionConfig, SessionPlugin};
-use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
+use kxed_core::testing::PluginHarness;
 
 const MAX_RECORD_BYTES: u64 = 1_048_576;
 const MAX_MEMORY_ENTRIES: u64 = 1_000_000;

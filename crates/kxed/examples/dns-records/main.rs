@@ -9,7 +9,7 @@ use kxed::plugins::dns::{
     DnsRecordSpec, DnsRecordType, DnsVerdict, DnsVerifier, DnsVerifyOptions, DnsVerifyTarget,
     DnsWriteOutcome,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};

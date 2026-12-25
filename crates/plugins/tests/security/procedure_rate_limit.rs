@@ -1,10 +1,10 @@
 //! 验证 procedure 属性 `rate_limit = QUOTA` 在 `SecurityPlugin` 与 `/_rpc` 下的 429 响应、匿名客户端 IP 分键、未授权调用免扣额度与流式查询前置拦截。
 
+use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::Next;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture as AuthzBoxFuture, DenyReason,
@@ -12,9 +12,9 @@ use kxed_core::auth::{
 };
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::{utoipa, AppCtx, AppErr, GuardName, Identity, RequestContext};
+use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext, utoipa};
 use kxed_plugins::security::{RateQuota, SecurityPlugin};
-use kxed_runtime::procedure::{query, ProcedurePlugin, Streamed};
+use kxed_runtime::procedure::{ProcedurePlugin, Streamed, query};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::sync::Arc;

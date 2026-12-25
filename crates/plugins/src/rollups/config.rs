@@ -2,7 +2,7 @@
 
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub const DEFAULT_TABLE_PREFIX: &str = "kxed_";
@@ -222,7 +222,7 @@ pub fn validate_table_prefix(prefix: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_table_prefix, RollupsConfig};
+    use super::{RollupsConfig, validate_table_prefix};
     use kxed_core::ConfigLoader;
 
     #[test]

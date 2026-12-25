@@ -2,8 +2,8 @@
 
 use crate::capped_bytes::CappedBytes;
 use bytes::Bytes;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 pub(crate) fn encode_bounded<T: Serialize + ?Sized>(
     value: &T,
@@ -33,7 +33,7 @@ pub(crate) fn encode_payload<T: Serialize + ?Sized>(
     value: &T,
     limit: usize,
 ) -> Result<Bytes, PayloadError> {
-    use kxed_core::__private::{encode_cbor_into, EncodeFailure};
+    use kxed_core::__private::{EncodeFailure, encode_cbor_into};
     match encode_cbor_into(value, Vec::with_capacity(limit.min(256)), limit) {
         Ok(bytes) => Ok(Bytes::from(bytes)),
         Err(EncodeFailure::TooLarge) => Err(PayloadError::TooLarge),
@@ -49,7 +49,7 @@ pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Pay
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_bounded, decode_payload, encode_payload, PayloadError};
+    use super::{PayloadError, decode_bounded, decode_payload, encode_payload};
 
     #[test]
     fn trailing_bytes_are_rejected() {

@@ -1,8 +1,8 @@
 //! 订阅与退订：加入 topic，relay 只接受已订阅 topic 上的事件。
 
+use super::Conn;
 use super::dispatch::failure;
 use super::frames::{Reply, Subscribe, Unsubscribe};
-use super::Conn;
 
 pub(super) async fn subscribe(conn: &Conn, request: Subscribe) -> Reply {
     let Subscribe {

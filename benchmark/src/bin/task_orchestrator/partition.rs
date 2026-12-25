@@ -70,7 +70,9 @@ async fn separated(node: &mut Node) -> Result<(), String> {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    Err(format!("harness: the isolated instance still saw every peer {SEPARATION_LIMIT:?} after the cut; the partition did not take effect"))
+    Err(format!(
+        "harness: the isolated instance still saw every peer {SEPARATION_LIMIT:?} after the cut; the partition did not take effect"
+    ))
 }
 
 /// 被切断的进程仍连得上数据源，可能领取并完成一部分任务，因此不要求任何进程必须参与。

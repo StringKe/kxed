@@ -1,4 +1,4 @@
-use crate::fabric::types::{allows_metadata_kind, AskHandlerError, Dest, Envelope, Reject};
+use crate::fabric::types::{AskHandlerError, Dest, Envelope, Reject, allows_metadata_kind};
 use crate::fabric::types::{MAX_METADATA, MAX_PAYLOAD};
 use bytes::Bytes;
 

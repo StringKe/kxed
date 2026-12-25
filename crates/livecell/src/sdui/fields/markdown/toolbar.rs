@@ -3,7 +3,7 @@
 use super::alpine::insert_call;
 use crate::sdui::i18n::msg;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::{render_to_string, view, AttrBag, AttrBagExt, Lazy, RenderSink, Tooltip};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, Tooltip, render_to_string, view};
 
 /// 插入方式，取值与 runtime `kxedMarkdown` 的 mode 分支一一对应：`Wrap` 包裹选区，`Line` 给选中的每一行加前缀，`Block` 让前后标记各占一行。
 #[derive(Clone, Copy)]

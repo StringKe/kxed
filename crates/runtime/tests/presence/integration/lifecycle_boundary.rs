@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use futures_util::{poll, FutureExt};
+use futures_util::{FutureExt, poll};
 use kxed_runtime::fabric::{CountingHandler, FabricHandle, Reject, Uid};
 use kxed_runtime::presence::{
     ClientFrame, PresenceRuntime, PresenceShutdownError, PresenceStartError,

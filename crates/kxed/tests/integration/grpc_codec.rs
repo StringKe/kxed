@@ -1,8 +1,8 @@
 //! gRPC 用例共用的 tonic codec：消息是不经 protobuf 的原始字节，测试只关心帧与状态码。
 
 use bytes::{Buf, BufMut, Bytes};
-use tonic::codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder};
 use tonic::Status;
+use tonic::codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Raw;

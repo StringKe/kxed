@@ -1,8 +1,8 @@
 //! 导航分组：一段带标题的条目集合。没有标题的分组直接平铺条目，侧栏顶部因此能放几条不属于任何业务域的入口而不必造一个假标题。
 
 use super::item::NavigationItem;
-use crate::sdui::schema::{Closure, IntoClosure};
 use crate::sdui::PreEscaped;
+use crate::sdui::schema::{Closure, IntoClosure};
 
 #[derive(Clone)]
 pub struct NavigationGroup {

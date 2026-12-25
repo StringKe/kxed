@@ -1,5 +1,5 @@
 use crate::sdui::table::query::{
-    SortDirection, TableQuery, TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+    DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS, SortDirection, TableQuery, TableSort,
 };
 use serde_json::json;
 
@@ -110,7 +110,7 @@ fn directions_round_trip_through_their_wire_names() {
 
 #[test]
 fn batch_values_keep_first_seen_order_and_stop_at_the_first_overflow() {
-    use crate::sdui::table::{parse_batch_items, FilterValueErrorKind};
+    use crate::sdui::table::{FilterValueErrorKind, parse_batch_items};
 
     let alphabet = ["", " 甲", "乙 ", "甲\t", "a", "A", "乙", "\u{2003}"];
     for separator in [",", "，", "\n", "\r\n"] {
@@ -208,10 +208,12 @@ fn scalar_filters_preserve_json_types_and_numeric_boundaries() {
         }
     }
     for text in ["NaN", "inF", "1e1000", "-infinity", "1.2.3"] {
-        assert!(TableQuery::new()
-            .with_filter("f", json!(text))
-            .filter_f64("f")
-            .is_err());
+        assert!(
+            TableQuery::new()
+                .with_filter("f", json!(text))
+                .filter_f64("f")
+                .is_err()
+        );
     }
     for (value, expected) in [(" trUE ", true), ("False", false)] {
         assert_eq!(

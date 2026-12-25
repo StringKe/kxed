@@ -70,7 +70,7 @@ impl Reloader {
             Ok(Ok(snapshot)) => snapshot,
             Ok(Err(error)) => return reload_failed(&error),
             Err(error) => {
-                return reload_failed(&format!("certificate reader task failed: {error}"))
+                return reload_failed(&format!("certificate reader task failed: {error}"));
             }
         };
         if snapshot == self.last {
@@ -167,7 +167,7 @@ fn read_acme_snapshot(acme_cache: Option<&WatchedAcmeCache>) -> Result<Option<Ce
                 "server.tls.acme.cache_dir {} cannot be read: {}",
                 cache.cert_path.display(),
                 error.kind()
-            ))
+            ));
         }
     };
     let key = match std::fs::read(&cache.key_path) {
@@ -178,7 +178,7 @@ fn read_acme_snapshot(acme_cache: Option<&WatchedAcmeCache>) -> Result<Option<Ce
                 "server.tls.acme.cache_dir {} cannot be read: {}",
                 cache.key_path.display(),
                 error.kind()
-            ))
+            ));
         }
     };
     Ok(Some((cert, key)))

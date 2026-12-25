@@ -1,7 +1,7 @@
 //! 设计稿 3.6 的写法：手写循环用 `async_stream::try_stream!` 构造 `Streamed`，`yield` 代替发送。
 
 use super::{as_user, state};
-use crate::procedure::{find, mutation, Caller, Streamed, WireOutput};
+use crate::procedure::{Caller, Streamed, WireOutput, find, mutation};
 use futures_util::StreamExt;
 use kxed_core::{AppCtx, AppErr};
 use serde_json::json;

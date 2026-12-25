@@ -1,6 +1,6 @@
 //! 进程内 TLS 混合后量子密钥交换策略（`hybrid_preferred` / `hybrid_only` / `classic`）与握手指标。
 
-use super::tls_support::{client_config_with_kx, connect, identity, metric, tls_config, CertFiles};
+use super::tls_support::{CertFiles, client_config_with_kx, connect, identity, metric, tls_config};
 use kxed::prelude::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -70,9 +70,11 @@ async fn hybrid_preferred_negotiates_x25519mlkem768_and_falls_back_for_classic_c
             .map(|group| group.name()),
         Some(rustls::NamedGroup::X25519MLKEM768)
     );
-    assert!(get_hello(&mut hybrid_stream)
-        .await
-        .starts_with("HTTP/1.1 200"));
+    assert!(
+        get_hello(&mut hybrid_stream)
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
 
     let classic_client = client_config_with_kx(
         &[&id],
@@ -90,9 +92,11 @@ async fn hybrid_preferred_negotiates_x25519mlkem768_and_falls_back_for_classic_c
             .map(|group| group.name()),
         Some(rustls::NamedGroup::X25519)
     );
-    assert!(get_hello(&mut classic_stream)
-        .await
-        .starts_with("HTTP/1.1 200"));
+    assert!(
+        get_hello(&mut classic_stream)
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
 
     let hybrid_after = metric(management, hybrid_metric).await;
     let classic_after = metric(management, classic_metric).await;
@@ -144,9 +148,11 @@ async fn hybrid_only_negotiates_x25519mlkem768_and_rejects_classic_only_clients(
             .map(|group| group.name()),
         Some(rustls::NamedGroup::X25519MLKEM768)
     );
-    assert!(get_hello(&mut hybrid_stream)
-        .await
-        .starts_with("HTTP/1.1 200"));
+    assert!(
+        get_hello(&mut hybrid_stream)
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
 
     let classic_client = client_config_with_kx(
         &[&id],

@@ -1,10 +1,10 @@
 use super::{
-    transaction, GraphChildrenQuery, GraphProgress, SqlTaskStore, StoredGraphChild, TaskLease,
-    TaskStoreError,
+    GraphChildrenQuery, GraphProgress, SqlTaskStore, StoredGraphChild, TaskLease, TaskStoreError,
+    transaction,
 };
 use crate::task::ChildKey;
-use sea_orm::sea_query::{Expr, ExprTrait, Order, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Order, Query};
 
 impl SqlTaskStore {
     pub(super) async fn read_graph_progress(

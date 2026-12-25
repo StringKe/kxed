@@ -1,4 +1,4 @@
-use super::support::{config, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config, text};
 use crate::load::{CallFuture, Client, Outcome, Target};
 use kxed::error::Reject;
 use kxed::prelude::*;
@@ -125,7 +125,7 @@ impl Client for Ping {
                 {
                     Ok(()) => {}
                     Err(error) if error.reject() == Some(Reject::Busy) => {
-                        return Ok(Outcome::Rejected)
+                        return Ok(Outcome::Rejected);
                     }
                     Err(error) => return Err(format!("emit {sequence}: {error:?}")),
                 },

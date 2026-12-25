@@ -1,6 +1,6 @@
 use super::cron::{listed, named_as, no_task_named, pick, scope};
 use super::task::{above_max, backlog_table};
-use super::{command_service, dead_name_known, maintenance_service, process_local, NOT_OPEN};
+use super::{NOT_OPEN, command_service, dead_name_known, maintenance_service, process_local};
 use crate::task::{
     CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow, DeadCensus, TaskBacklog,
     TaskMode, TaskRegisterError, TaskRegistration, TaskService, TaskSettings,

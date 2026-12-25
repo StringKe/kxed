@@ -1,6 +1,6 @@
 use axum::extract::Path;
 use futures_util::{SinkExt, StreamExt};
-use kxed::audit::{current_actor, Actor};
+use kxed::audit::{Actor, current_actor};
 use kxed::config::ConfigLoader;
 use kxed::http::RequestContext;
 use kxed::plugins::auth::{AuthGuards, AuthPrincipal, LoginOptions};
@@ -8,12 +8,12 @@ use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr,
 };
 use kxed::plugins::session::Session;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 
 pub(super) type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;

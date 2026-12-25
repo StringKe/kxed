@@ -1,12 +1,12 @@
-use super::support::{rows, users, Render};
+use super::support::{Render, rows, users};
 use crate::sdui::table::query::{TableCapabilities, TableQuery};
 use crate::sdui::table::records::{MemoryRecords, Record, RecordError, RecordPage, RecordSource};
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{Table, TextColumn, ToggleColumn};
 use crate::sdui::{Button, ClosureCtx, SchemaComponentExt, TextInput};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 只成功一次的数据源，用来证明临时失败时上一页记录仍在。
 struct FlakySource {

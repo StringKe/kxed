@@ -6,7 +6,7 @@ use crate::sdui::layouts::token;
 use crate::sdui::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{RenderSink, push_style};
 
 const DEFAULT_MAX_HEIGHT: &str = "6rem";
 

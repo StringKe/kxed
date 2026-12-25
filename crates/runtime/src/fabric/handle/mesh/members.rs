@@ -1,12 +1,12 @@
 use super::backoff::WarnCause;
 use crate::fabric::handle::{
-    allowed_peers, retire_session, warn_first_peer, FabricHandle, Inner, MembershipProjection,
+    FabricHandle, Inner, MembershipProjection, allowed_peers, retire_session, warn_first_peer,
 };
 use crate::fabric::membership::{LivePeer, LivePeerSnapshot};
-use crate::fabric::types::{NodeId, MAX_NODES};
+use crate::fabric::types::{MAX_NODES, NodeId};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 pub(in crate::fabric::handle) fn update_members(
     handle: &FabricHandle,

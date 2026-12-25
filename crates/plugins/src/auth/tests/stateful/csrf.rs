@@ -1,6 +1,6 @@
 use crate::auth::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
 use crate::session::{
-    csrf_token, verify_csrf, CsrfError, MemorySessionStore, Session, SessionPlugin, SessionRecords,
+    CsrfError, MemorySessionStore, Session, SessionPlugin, SessionRecords, csrf_token, verify_csrf,
 };
 use std::sync::Arc;
 

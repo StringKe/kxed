@@ -1,5 +1,5 @@
-use super::{checkpoint, child, child_claim, children, definition, root, DatabaseFixture};
-use crate::service_support::{until_async, UNTESTED_LEASE};
+use super::{DatabaseFixture, checkpoint, child, child_claim, children, definition, root};
+use crate::service_support::{UNTESTED_LEASE, until_async};
 use crate::support::{admission, claim};
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{GraphPhase, GraphStore, TaskStore, TaskStoreError};
@@ -54,10 +54,12 @@ async fn post_map_state_and_ordered_results_survive_reconnection_and_reduce_repl
         .unwrap();
     let other = fixture.reconnect().await;
     assert!(other.begin_graph_reduce(root).await.unwrap());
-    assert!(other
-        .checkpoint_graph_map(checkpoint(root, 1))
-        .await
-        .unwrap());
+    assert!(
+        other
+            .checkpoint_graph_map(checkpoint(root, 1))
+            .await
+            .unwrap()
+    );
     let graph = other.graph_progress(root).await.unwrap().unwrap();
     assert_eq!(graph.graph.phase, GraphPhase::Reducing);
     assert_eq!(graph.graph.mapper_state.unwrap(), "post-map-state");
@@ -123,11 +125,13 @@ async fn an_expired_graph_root_is_taken_over_in_its_phase() {
         .unwrap()
         .unwrap();
     assert!(fixture.store.claim(claim(2)).await.unwrap().is_empty());
-    assert!(fixture
-        .store
-        .renew(root, Duration::from_millis(1))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(root, Duration::from_millis(1))
+            .await
+            .unwrap()
+    );
     let mut taken = None;
     until_async(async || {
         taken = fixture.store.claim(claim(2)).await.unwrap().pop();

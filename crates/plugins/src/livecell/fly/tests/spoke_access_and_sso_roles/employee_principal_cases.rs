@@ -1,19 +1,19 @@
 //! 无状态 SSO 的授权图、首屏与命令使用同一主体。
 
-use super::{biz_router, test_spoke_sso, SPOKE_BIZ_ACTIONS};
+use super::{SPOKE_BIZ_ACTIONS, biz_router, test_spoke_sso};
 use crate::auth::{EntityStore, MemoryEntityStore, StoredEdge, StoredEntity};
-use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
+use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::livecell::fly::tests::principal_fixture::{
-    assert_admin_event, principal_types, PrincipalPage,
+    PrincipalPage, assert_admin_event, principal_types,
 };
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::fly::tests::support::Browser;
-use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, FlyAccounts, Tenancy};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use crate::livecell::{FlyAccountPlugin, FlyAccounts, Tenancy, fly_access_schema_fragment};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use kxed_core::GuardName;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{ActionSchema, EntityTypeSchema, EntityUid, SchemaFragment};
 use kxed_core::testing::PluginHarness;
-use kxed_core::GuardName;
 use kxed_livecell::fly::PanelAccess;
 use std::sync::Arc;
 use std::time::Duration;
@@ -277,9 +277,11 @@ async fn check_synced_roles(principal_type: &str) {
         .await
         .unwrap();
     let emp_entity = closure.iter().find(|e| e.uid == emp_uid).unwrap();
-    assert!(emp_entity
-        .parents
-        .contains(&EntityUid::new("AppRole", "gw_isobay:operator").unwrap()));
+    assert!(
+        emp_entity
+            .parents
+            .contains(&EntityUid::new("AppRole", "gw_isobay:operator").unwrap())
+    );
 
     rt.revoke_synced_roles("aping").await;
     let after_revoke = store

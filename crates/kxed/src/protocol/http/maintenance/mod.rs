@@ -5,22 +5,22 @@ mod bypass;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use bypass::BYPASS_PREFIX;
 #[cfg(feature = "fuzz")]
 pub(crate) use bypass::fuzz_bypass;
-pub(crate) use bypass::BYPASS_PREFIX;
 
 use super::client_source::Sources;
 use crate::plugin::AppState;
 use crate::{App, AppErr};
 use arc_swap::ArcSwap;
+use axum::Router as AxumRouter;
 use axum::extract::Request;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Router as AxumRouter;
-use bypass::{bypass_cookie_name, Bypass, Open};
-use kxed_core::crypto::AppConfig;
+use bypass::{Bypass, Open, bypass_cookie_name};
 use kxed_core::ConfigRepository;
+use kxed_core::crypto::AppConfig;
 use kxed_runtime::task::{Maintenance, MaintenanceSnapshot, TaskService};
 use std::convert::Infallible;
 use std::future::Future;

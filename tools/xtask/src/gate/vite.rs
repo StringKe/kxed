@@ -1,7 +1,7 @@
 //! Vite 集成门禁：检查 `vite-plugin` 包与打包产物一致性，验证 `vite plugin --check` 与 `rpc ts --check` 输出，以及运行真实进程 E2E 回归。
 
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

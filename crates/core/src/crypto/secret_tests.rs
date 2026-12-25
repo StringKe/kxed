@@ -1,12 +1,12 @@
 use super::{
-    decrypt_secret, decrypt_secret_with_aad, encrypt_secret, encrypt_secret_with_aad,
-    is_encrypted_secret, mask_secret, AppCtxCrypto, AppKey, AppKeyRing, Crypto, CryptoError,
-    MIN_APP_KEY_BYTES, SECRET_CIPHERTEXT_PREFIX,
+    AppCtxCrypto, AppKey, AppKeyRing, Crypto, CryptoError, MIN_APP_KEY_BYTES,
+    SECRET_CIPHERTEXT_PREFIX, decrypt_secret, decrypt_secret_with_aad, encrypt_secret,
+    encrypt_secret_with_aad, is_encrypted_secret, mask_secret,
 };
 use crate::plugin::AppState;
 use crate::{AppCtx, ConfigLoader, ConfigRepository};
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use proptest::prelude::*;
 
 fn ctx_from_repo(repo: ConfigRepository) -> AppCtx {
@@ -110,9 +110,11 @@ fn malformed_inputs_and_domain_isolation_are_rejected() {
     assert!(decrypt_secret(&key, &general_token).is_err());
 
     let secret_ct = encrypt_secret(&key, "hello").expect("secret encrypt");
-    assert!(crypto
-        .decrypt_string("kxed secret field v1", &secret_ct)
-        .is_err());
+    assert!(
+        crypto
+            .decrypt_string("kxed secret field v1", &secret_ct)
+            .is_err()
+    );
 }
 
 #[test]

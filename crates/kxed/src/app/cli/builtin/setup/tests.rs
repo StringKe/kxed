@@ -1,11 +1,11 @@
-use super::launchd::{parse_print_output, LaunchdPlist, LaunchdPrintState};
+use super::launchd::{LaunchdPlist, LaunchdPrintState, parse_print_output};
 use super::systemd::place_unit;
-use super::unit::{is_plain_name, is_plain_path, ServiceUnit};
+use super::unit::{ServiceUnit, is_plain_name, is_plain_path};
 use super::{SERVICE_SHOW, SETUP};
-use crate::app::cli::builtin::tests::call;
 use crate::App;
-use kxed_core::command::{Output, ParsedArgs};
+use crate::app::cli::builtin::tests::call;
 use kxed_core::ConfigLoader;
+use kxed_core::command::{Output, ParsedArgs};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -69,9 +69,11 @@ async fn setup_creates_the_layout_once_and_keeps_existing_files() {
         second.iter().all(|(_, _, state)| state == "exists"),
         "{second:?}"
     );
-    assert!(std::fs::read_to_string(workdir.join(".env"))
-        .unwrap()
-        .contains("KXED__SERVER"));
+    assert!(
+        std::fs::read_to_string(workdir.join(".env"))
+            .unwrap()
+            .contains("KXED__SERVER")
+    );
     let report = ConfigLoader::new()
         .root(&workdir)
         .read_process_environment(false)

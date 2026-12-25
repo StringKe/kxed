@@ -7,8 +7,8 @@ use kxed_plugins::session::tower_sessions::session::Id;
 use kxed_plugins::session::{
     RedisSessionStore, SessionBackend, SessionClass, SessionKey, StoredRecord,
 };
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use time::OffsetDateTime;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

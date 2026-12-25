@@ -1,7 +1,7 @@
 use crate::delivery::{
-    http, sha256_hex, BundleFormat, DeliveryError, DeliveryHandle, DeliverySigningKey,
-    DeliveryStore, MemoryDeliveryStore, NewBundleRelease, NewPackRelease, NewRuntimeRelease,
-    RevocationList, RuntimePatchAsset, RuntimePlatformAsset,
+    BundleFormat, DeliveryError, DeliveryHandle, DeliverySigningKey, DeliveryStore,
+    MemoryDeliveryStore, NewBundleRelease, NewPackRelease, NewRuntimeRelease, RevocationList,
+    RuntimePatchAsset, RuntimePlatformAsset, http, sha256_hex,
 };
 use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
@@ -290,14 +290,18 @@ async fn notes_pack_aliases_asset_304_key_revocation_and_tauri_404_work() {
         })
         .await
         .unwrap();
-    assert!(handle
-        .build_signed_manifest("com.edge.app", "beta")
-        .await
-        .unwrap()
-        .is_none());
-    assert!(handle
-        .build_signed_pack_manifest("com.edge.app", "beta", "voice")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        handle
+            .build_signed_manifest("com.edge.app", "beta")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        handle
+            .build_signed_pack_manifest("com.edge.app", "beta", "voice")
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

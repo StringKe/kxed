@@ -1,4 +1,5 @@
 use crate::support::Fixture;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Path;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
@@ -6,12 +7,11 @@ use axum::http::request::Builder as RequestBuilder;
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::AppErr;
 use kxed_plugins::i18n::{
-    render_metrics, I18n, I18nPlugin, Locale, LocaleCookie, MessageArg, RequestLanguage,
-    MAX_ACCEPT_LANGUAGE_BYTES,
+    I18n, I18nPlugin, Locale, LocaleCookie, MAX_ACCEPT_LANGUAGE_BYTES, MessageArg, RequestLanguage,
+    render_metrics,
 };
 use tower::ServiceExt;
 

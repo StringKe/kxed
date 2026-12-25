@@ -263,10 +263,6 @@ impl MethodRoute {
 
     /// 按注册顺序的方法表；不限方法（[`any`]、[`MethodRoute::from_axum`]）时为空，`routes` 命令显示为 `*`。
     pub fn methods(&self) -> &[Method] {
-        if self.any {
-            &[]
-        } else {
-            &self.methods
-        }
+        if self.any { &[] } else { &self.methods }
     }
 }

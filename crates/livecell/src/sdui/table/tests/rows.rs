@@ -1,6 +1,6 @@
 //! 行级外观合同：新增行标记、行内控件的 compact 档与行动作容器。断言只看渲染出的 HTML。
 
-use super::support::{users, Render};
+use super::support::{Render, users};
 use crate::sdui::table::{
     FilterOption, FiltersLayout, ImageColumn, SelectFilter, Table, TextColumn,
 };

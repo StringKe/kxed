@@ -1,6 +1,6 @@
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
-use kxed::App;
 
 struct RefuseStart;
 

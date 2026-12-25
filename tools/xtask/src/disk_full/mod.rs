@@ -4,12 +4,12 @@ mod backend;
 mod node;
 mod volume;
 
-use crate::support::idempotent::{self, classify, Keys, Submitted, Tally, Unconfirmed};
+use crate::support::idempotent::{self, Keys, Submitted, Tally, Unconfirmed, classify};
 use crate::support::{self, process};
 use crate::task_cluster_smoke::spawn::build_example;
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use backend::{Disk, Form};
-use node::{sleep_path, Node};
+use node::{Node, sleep_path};
 use std::path::Path;
 use std::time::{Duration, Instant};
 

@@ -1,13 +1,13 @@
 //! OTA 状态机：Ed25519 + SHA-256 校验、单调 `sequence` 防重放吊销、`min_runtime` 门控、A/B 切槽与超时回滚。
 
-use super::crypto::{compare_semver, sha256_hex, verify_ed25519_signature, OtaError};
+use super::crypto::{OtaError, compare_semver, sha256_hex, verify_ed25519_signature};
 use super::manifest::{
     AppliedRevocations, AssetManifest, BundleManifest, BundlePackage, RevocationList,
     SignedRevocations,
 };
 use super::{
-    now_ms, unpack_zip_entries, BundleFetcher, OriginCacheClearer, OtaManager, OtaState, OtaStatus,
-    Slot, SlotRecord, UpdateOutcome,
+    BundleFetcher, OriginCacheClearer, OtaManager, OtaState, OtaStatus, Slot, SlotRecord,
+    UpdateOutcome, now_ms, unpack_zip_entries,
 };
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};

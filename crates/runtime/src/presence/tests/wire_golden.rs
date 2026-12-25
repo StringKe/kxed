@@ -1,11 +1,11 @@
 //! Presence 控制帧、成员查询与推送帧的 postcard 字节。这些类型不进 wire 形状表，布局一变，混版本进程只会在解码处丢帧，成员查询把整个对端计为 unreachable；字节变化必须抬升 `HELLO_VERSION`，让 Hello 握手拒绝混版本对端。
 
 use crate::fabric::Uid;
+use crate::presence::ClientFrame;
 use crate::presence::members::{
-    decode_query, decode_reply, encode_query, encode_reply, MembersQuery, MembersReply,
+    MembersQuery, MembersReply, decode_query, decode_reply, encode_query, encode_reply,
 };
 use crate::presence::types::{Evict, Put, SyncFrame};
-use crate::presence::ClientFrame;
 use bytes::Bytes;
 use serde::Serialize;
 
@@ -58,7 +58,9 @@ const SINCE_14: &[(&str, &str)] = &[
     ("MembersReply truncated", concat!("00", "01")),
     (
         "ClientFrame::Event",
-        concat!("00", "07070707", "07070707", "07070707", "07070707", "026869"),
+        concat!(
+            "00", "07070707", "07070707", "07070707", "07070707", "026869"
+        ),
     ),
     ("ClientFrame::Bytes", concat!("01", "03726177")),
 ];
@@ -90,7 +92,9 @@ const SINCE_10: &[(&str, &str)] = &[
     ("MembersReply truncated", concat!("00", "01")),
     (
         "ClientFrame::Event",
-        concat!("00", "07070707", "07070707", "07070707", "07070707", "026869"),
+        concat!(
+            "00", "07070707", "07070707", "07070707", "07070707", "026869"
+        ),
     ),
     ("ClientFrame::Bytes", concat!("01", "03726177")),
 ];
@@ -234,7 +238,11 @@ fn presence_wire_bytes_are_pinned_to_hello_version() {
         "every sample needs a pinned encoding"
     );
     for ((name, bytes), (_, pinned)) in actual.iter().zip(pinned) {
-        assert_eq!(bytes.as_str(), *pinned, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md");
+        assert_eq!(
+            bytes.as_str(),
+            *pinned,
+            "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md"
+        );
     }
 }
 

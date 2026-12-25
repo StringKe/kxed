@@ -2,7 +2,7 @@
 
 use super::launcher::Mode;
 use super::report::{self, Check, GateRun, Report};
-use super::{passed, profile, unknown_items, verdict, BUDGETED};
+use super::{BUDGETED, passed, profile, unknown_items, verdict};
 
 /// 一个 bench 进程的结局：是否以零退出，以及收集到的 stdout。
 pub(super) type Run = (bool, String);

@@ -1,13 +1,13 @@
 //! `VersionTimeline` 容器组件：承载版本列表、空态占位与分页「加载更多」动作槽。
 
 use super::timeline_item::VersionItem;
-use super::{versioning_style, VERSION_TIMELINE};
+use super::{VERSION_TIMELINE, versioning_style};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent, Size,
+    Closure, ClosureCtx, IntoClosure, SchemaComponent, Size, field_api::component_asset_builders,
 };
 use crate::sdui::{
-    icons, push_assets, push_style, view, Assets, Button, EmptyState, Lazy, RenderSink, RenderSsr,
-    Variant,
+    Assets, Button, EmptyState, Lazy, RenderSink, RenderSsr, Variant, icons, push_assets,
+    push_style, view,
 };
 
 /// 版本历史时间线组件，支持空态占位与分页加载更多。

@@ -156,10 +156,12 @@ const KEY_BITS: u32 = 29 - 2 * FIELD_BITS;
 const KEY_LIMIT: u32 = 1 << KEY_BITS;
 
 fn row_id(path: &EventPath) -> Option<u32> {
-    let [EventPathSegment::Keyed {
-        slot_id,
-        key: ListKey::UInt(key),
-    }] = path.segments.as_slice()
+    let [
+        EventPathSegment::Keyed {
+            slot_id,
+            key: ListKey::UInt(key),
+        },
+    ] = path.segments.as_slice()
     else {
         return None;
     };

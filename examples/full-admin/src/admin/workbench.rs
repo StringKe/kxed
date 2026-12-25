@@ -3,19 +3,19 @@
 use super::orders::status_color;
 use super::page::PageCtx;
 use super::{icons, place, quick_edit, settings};
+use crate::shop::CURRENCY;
 use crate::shop::stats::Todo;
 use crate::shop::stock::LowStock;
-use crate::shop::CURRENCY;
 use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
 };
 use kxed::plugins::livecell::sdui::{
-    push_style, ClosureCtx, Color, Grid, Infolist, Link, PageLanguage, PreEscaped, Progress,
-    RenderSink, RouteSkeleton, Schema, SchemaComponent, SchemaComponentExt, SchemaNode, Stat,
-    TextEntry, Timeline, TimelineItem, Viewer, Widget, WidgetChrome,
+    ClosureCtx, Color, Grid, Infolist, Link, PageLanguage, PreEscaped, Progress, RenderSink,
+    RouteSkeleton, Schema, SchemaComponent, SchemaComponentExt, SchemaNode, Stat, TextEntry,
+    Timeline, TimelineItem, Viewer, Widget, WidgetChrome, push_style,
 };
 use kxed::plugins::livecell::style;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 
 pub struct Workbench {

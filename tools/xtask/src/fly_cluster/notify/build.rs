@@ -1,6 +1,6 @@
 use super::super::partition::docker;
 use crate::support;
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::process::Command;
 
 pub(super) const CURRENT: &str = "/target/livecell-notify-current";

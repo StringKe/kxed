@@ -122,11 +122,13 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
             .await;
 
         assert_eq!(result, Err(error));
-        assert!(session
-            .get::<String>("kxed.auth.user")
-            .await
-            .unwrap()
-            .is_none());
+        assert!(
+            session
+                .get::<String>("kxed.auth.user")
+                .await
+                .unwrap()
+                .is_none()
+        );
         assert!(user.authenticate_session(&session).await.unwrap().is_none());
         assert!(user.sessions("alice").await.unwrap().is_empty());
         let admin_identity = admin.authenticate_session(&session).await.unwrap();

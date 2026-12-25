@@ -2,7 +2,7 @@
 //! 宏与启动期报错改了措辞而文档没跟上时，读者照原文搜不到真实输出。源码里的 `{..}` 格式参数可对应文档里的任意具体值，
 //! 文档里的 `<path>` 占位符与 `...` 省略号把引文切成几段，各段分别核对。
 
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use pulldown_cmark::{Event, Parser};
 use std::path::Path;
@@ -176,12 +176,14 @@ mod tests {
             "首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``\n";
         assert!(check("README.md", document, &haystack).is_empty());
         let haystack = lines(r#"format!("{key} must be at least 32 bytes")"#);
-        assert!(check(
-            "A.md",
-            "报 `fabric.psk must be at least 32 bytes`\n",
-            &haystack
-        )
-        .is_empty());
+        assert!(
+            check(
+                "A.md",
+                "报 `fabric.psk must be at least 32 bytes`\n",
+                &haystack
+            )
+            .is_empty()
+        );
         assert_eq!(
             check(
                 "A.md",

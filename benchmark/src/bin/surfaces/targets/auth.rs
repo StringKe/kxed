@@ -1,4 +1,4 @@
-use super::support::{config_values, text, IO_LIMIT, SECURED_OVERRIDES};
+use super::support::{IO_LIMIT, SECURED_OVERRIDES, config_values, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::http::{get, post};
 use kxed::plugins::auth::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
@@ -7,7 +7,7 @@ use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::serde_json::json;
 use kxed::{App, AppCtx, AppErr};
 use kxed_bench::authz;
-use kxed_bench::http::{KeepAlive, CAPACITY_REQUEST};
+use kxed_bench::http::{CAPACITY_REQUEST, KeepAlive};
 use std::net::SocketAddr;
 use std::sync::Arc;
 

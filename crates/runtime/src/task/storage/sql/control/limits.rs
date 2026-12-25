@@ -5,8 +5,8 @@ use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::{
     ClaimLimit, ClaimedTasks, StoredTask, TaskClaim, TaskRate, TaskStoreError,
 };
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, LikeExpr, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LikeExpr, Query};
 use std::collections::HashSet;
 use std::time::Duration;
 

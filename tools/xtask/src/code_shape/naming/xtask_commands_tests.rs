@@ -1,4 +1,4 @@
-use super::xtask_commands::{failures, MAIN};
+use super::xtask_commands::{MAIN, failures};
 
 #[test]
 fn xtask_commands_start_with_their_module_and_call_run() {

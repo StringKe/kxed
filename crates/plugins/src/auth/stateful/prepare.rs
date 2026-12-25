@@ -1,7 +1,7 @@
 use super::model::bounded_user_agent;
 use super::{
-    now, now_ms, token, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions,
-    LoginOptions, StoredAuthSession,
+    AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, LoginOptions,
+    StoredAuthSession, now, now_ms, token,
 };
 
 impl AuthSessions {

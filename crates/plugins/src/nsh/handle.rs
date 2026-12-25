@@ -1,6 +1,6 @@
 use crate::delivery::{DeliveryHandle, DeliveryStore};
 use crate::nsh::events::{NshEvent, NshEventEmitter, NshEventListener};
-use crate::nsh::store::{wrap_delivery_store, NshStore, NshToDeliveryStoreAdapter};
+use crate::nsh::store::{NshStore, NshToDeliveryStoreAdapter, wrap_delivery_store};
 use crate::nsh::{
     NewNshAppRelease, NewNshPackage, NshAppRelease, NshError, NshManifest, NshPackageRecord,
     NshRevocationList, NshSignedManifest, NshSigningKey,

@@ -1,11 +1,11 @@
 use super::key::{AppKey, AppKeyRing, KEY_ID_BYTES};
-use crate::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use crate::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kxed_utils::crypto::{aes256_gcm_decrypt, aes256_gcm_encrypt, fill_random_bytes};
 use secrecy::zeroize::Zeroizing;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::fmt;
 
 const VERSION: u8 = 1;

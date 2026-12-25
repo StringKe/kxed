@@ -1,4 +1,4 @@
-use super::{LcHeader, LcOp, LC_VERSION};
+use super::{LC_VERSION, LcHeader, LcOp};
 use kxed_livecell::Viewer;
 
 impl LcHeader {

@@ -1,9 +1,9 @@
 //! 同一个 binary 里两个派生类型声明同一个组名：`config check` 预检与启动给出同一条配置错误。
 //! 单独成一个测试 binary，同名登记不影响其他用例。
 
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::settings::{SettingsGroup, SettingsPlugin};
 use serde::{Deserialize, Serialize};

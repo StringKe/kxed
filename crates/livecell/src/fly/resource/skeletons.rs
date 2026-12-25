@@ -2,11 +2,11 @@
 
 use super::actions::ActionScope;
 use super::{ResourceAction, ResourceContract, ResourceRoutes};
+use crate::sdui::RouteSkeleton;
 use crate::sdui::schema::shape;
 use crate::sdui::table::{FiltersLayout, MemoryRecords, TableState};
-use crate::sdui::RouteSkeleton;
-use serde_json::{json, Value};
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use serde_json::{Value, json};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,8 +1,8 @@
+use super::WebPushError;
 use super::config::WebPushConfig;
 use super::message::validate_endpoint;
-use super::WebPushError;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
 use ring::signature::EcdsaKeyPair;
 use serde::Serialize;

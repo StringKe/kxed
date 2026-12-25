@@ -1,10 +1,10 @@
 //! RustFS 上的 `mirror_to`：`primary` 与 `backup` 两个 disk 连同一个 bucket、各占一个前缀，`primary` 镜像到 `backup`；put、copy、rename、delete 都同步到镜像前缀，镜像写失败计入 `kxed_object_store_mirror_failure_total{disk}`。
 
 use super::disks::disk_on_the_bucket;
-use super::{harness, required, SERIAL};
+use super::{SERIAL, harness, required};
 use kxed_core::AppCtx;
 use kxed_plugins::object_store::{
-    AppCtxObjectStore, ObjectPath as Path, ObjectStoreClient, ObjectStoreError, MAX_LIST_PAGE,
+    AppCtxObjectStore, MAX_LIST_PAGE, ObjectPath as Path, ObjectStoreClient, ObjectStoreError,
 };
 use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
 use std::collections::BTreeMap;

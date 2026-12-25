@@ -1,16 +1,16 @@
 use super::{
-    json_error, now_unix, require_register_viewer, verify_json_csrf, PendingPasskeyRegistration,
+    PendingPasskeyRegistration, json_error, now_unix, require_register_viewer, verify_json_csrf,
 };
-use crate::auth::{is_valid_passkey_name, PasskeyCredential, PasskeyStoreError};
+use crate::auth::{PasskeyCredential, PasskeyStoreError, is_valid_passkey_name};
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::http::{protected, session};
-use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
+use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use kxed_livecell::fly::account::AccountError;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

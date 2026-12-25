@@ -3,8 +3,8 @@ use axum::http::StatusCode;
 use bytes::Bytes;
 use kxed_core::FailureClass;
 use kxed_runtime::event::durable::testing_support::{
-    deliver, idempotency_key, input_limit, keyed_event_id, next_event_id, submit_each,
-    submit_together, DurableDeliveryError, DurableEventDelivery, Prepared, FIELD_BYTES,
+    DurableDeliveryError, DurableEventDelivery, FIELD_BYTES, Prepared, deliver, idempotency_key,
+    input_limit, keyed_event_id, next_event_id, submit_each, submit_together,
 };
 use kxed_runtime::event::{AppCtxEvent, EmitError};
 use kxed_runtime::fabric::Reject;
@@ -138,7 +138,7 @@ struct NoDurableSubscriber {
 #[tokio::test]
 async fn an_emit_inside_every_process_is_refused_without_durable_subscribers() {
     // `AppCtxEvent` 已在模块顶层导入。
-    use kxed_core::{within_execution_origin, ExecutionOrigin};
+    use kxed_core::{ExecutionOrigin, within_execution_origin};
 
     let app = kxed_core::AppCtx::new(kxed_core::plugin::AppState::default());
     let refused = within_execution_origin(ExecutionOrigin::EventHandler, async {
@@ -249,7 +249,7 @@ async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
 /// 记录按编码长度判定：上限取 Task 输入上限与 `tasks.ready.bytes` 中较小的一个。
 #[test]
 fn a_delivery_record_fits_by_its_encoded_length() {
-    use kxed_runtime::task::{TaskSpec, MAX_TASK_INPUT_BYTES};
+    use kxed_runtime::task::{MAX_TASK_INPUT_BYTES, TaskSpec};
 
     assert_eq!(
         DurableEventDelivery::MAX_ENCODED_INPUT_BYTES,

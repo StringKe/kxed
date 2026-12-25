@@ -1,14 +1,13 @@
-use crate::fly::panel::defaults::scope_async;
 use crate::fly::panel::PanelDefaults;
+use crate::fly::panel::defaults::scope_async;
 use crate::fly::parts::{PageActionOutcome, PageActions};
 use crate::fly::{ResourceAction, ResourceError};
 use crate::sdui::fields::TextInput;
 use crate::sdui::{
-    modal_field, Color, ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult,
-    LivecellRuntime, Modal, MountCtx, RenderCtx, RenderSsr, RenderSsrExt, ResourcePage, Schema,
-    Viewer,
+    Color, ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, Modal,
+    MountCtx, RenderCtx, RenderSsr, RenderSsrExt, ResourcePage, Schema, Viewer, modal_field,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 

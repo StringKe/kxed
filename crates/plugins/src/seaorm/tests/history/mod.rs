@@ -5,7 +5,7 @@
     feature = "seaorm-mysql"
 ))]
 
-use crate::seaorm::audit::{self, within_actor, Actor, ActorIdKind};
+use crate::seaorm::audit::{self, Actor, ActorIdKind, within_actor};
 use sea_orm::sea_query::{ColumnDef, Table};
 use sea_orm::{ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection};
 use write::sealed;

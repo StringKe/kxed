@@ -195,13 +195,31 @@ pub const MAPPED: &[(&str, &str, &str)] = &[
 
 /// 取值与 Mantine 不同或 Mantine 没有对应物的变量，`(kxed 变量, 原因)`。
 pub const UNMAPPED: &[(&str, &str)] = &[
-    ("--kxed-font", "只用系统字体、不打包字体文件；Mantine 的系统字体栈原样保留顺序，在 BlinkMacSystemFont 之后插入中文回退（PingFang SC、Microsoft YaHei 等）"),
+    (
+        "--kxed-font",
+        "只用系统字体、不打包字体文件；Mantine 的系统字体栈原样保留顺序，在 BlinkMacSystemFont 之后插入中文回退（PingFang SC、Microsoft YaHei 等）",
+    ),
     ("--kxed-font-size-2xs", "计数徽标用的 11px，Mantine 没有"),
-    ("--kxed-space-half..8", "kxed 原有组件的 4px 阶梯，组件逐个移植后再收敛"),
-    ("--kxed-hit-min", "星级、树节点开关这类小件的 24px 点击区下限，Mantine 没有"),
-    ("--kxed-subtle / --kxed-readonly", "gray-1 / dark-5，kxed 自有的浅底与只读底"),
-    ("--kxed-surface-elevated", "浮层底色，Mantine 的 Popover 是 white / dark-6，Menu 是 white / dark-7"),
-    ("--kxed-table-head-bg", "表头底色，Mantine Table 表头没有底色"),
+    (
+        "--kxed-space-half..8",
+        "kxed 原有组件的 4px 阶梯，组件逐个移植后再收敛",
+    ),
+    (
+        "--kxed-hit-min",
+        "星级、树节点开关这类小件的 24px 点击区下限，Mantine 没有",
+    ),
+    (
+        "--kxed-subtle / --kxed-readonly",
+        "gray-1 / dark-5，kxed 自有的浅底与只读底",
+    ),
+    (
+        "--kxed-surface-elevated",
+        "浮层底色，Mantine 的 Popover 是 white / dark-6，Menu 是 white / dark-7",
+    ),
+    (
+        "--kxed-table-head-bg",
+        "表头底色，Mantine Table 表头没有底色",
+    ),
     ("--kxed-border-hover", "悬停边框，Mantine 输入框悬停不变色"),
     ("--kxed-control-border-hover", "同上，层 1 删除"),
     ("--kxed-mark-bg", "Mark 底色 yellow-2 / yellow-5"),

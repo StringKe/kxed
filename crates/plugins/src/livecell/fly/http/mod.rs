@@ -15,18 +15,18 @@ mod switch;
 mod tokens;
 mod words;
 
-use super::{session, FlyAccounts};
+use super::{FlyAccounts, session};
 use crate::session::Session;
 use axum::{
+    Router,
     extract::{DefaultBodyLimit, OriginalUri, State},
-    http::{header, Method, StatusCode},
+    http::{Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
-    Router,
 };
 #[cfg(feature = "fuzz")]
 use failure::Failed;
-use failure::{rejected, Failure};
+use failure::{Failure, rejected};
 use kxed_core::command::RouteInfo;
 use kxed_livecell::fly::account::AccountError;
 use std::sync::Arc;
@@ -302,7 +302,7 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
 }
 
 pub(super) fn protected(mut response: Response) -> Response {
-    use axum::http::{header, HeaderValue};
+    use axum::http::{HeaderValue, header};
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

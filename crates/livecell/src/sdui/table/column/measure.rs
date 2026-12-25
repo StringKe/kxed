@@ -1,10 +1,10 @@
 //! 度量列：进度条与星级。两者都把数值取值渲染成图形，图形本身用纯 CSS 画，具体分值走 aria 值属性与无障碍文本，因此读屏软件读到的是数字而不是一串装饰。
 
+use super::TableColumn;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
 

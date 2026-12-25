@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ClientMessage, ComponentCall, QueryCtx, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentCall, PROTOCOL_VERSION, QueryCtx};
 use serde_json::json;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};

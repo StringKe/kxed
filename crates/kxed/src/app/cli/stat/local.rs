@@ -3,9 +3,9 @@ use crate::app::App;
 use crate::server::RuntimeConfig;
 use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
-use kxed_core::command::{Cell, Output, Record};
 use kxed_core::ConfigRepository;
-use kxed_runtime::task::{TaskControlError, TaskRegistration, TaskService, MAX_CRON_SCHEDULE_PAGE};
+use kxed_core::command::{Cell, Output, Record};
+use kxed_runtime::task::{MAX_CRON_SCHEDULE_PAGE, TaskControlError, TaskRegistration, TaskService};
 use std::fmt::Display;
 use std::future::Future;
 use std::time::{Duration, SystemTime};
@@ -97,11 +97,7 @@ pub(super) fn report(record: Record, failures: Vec<String>, json: bool) -> Outpu
     } else {
         failures.into_iter().fold(record, Record::note).into()
     };
-    if failed {
-        output.failed()
-    } else {
-        output
-    }
+    if failed { output.failed() } else { output }
 }
 
 /// 一段的读取结果：失败时把原因记进 `failures`。超时与存储故障分开说，超时给出要调的键。

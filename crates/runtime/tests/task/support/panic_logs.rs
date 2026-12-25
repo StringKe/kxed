@@ -41,7 +41,9 @@ impl Logs {
         for fields in logs.iter() {
             assert_eq!(
                 fields.keys().map(String::as_str).collect::<Vec<_>>(),
-                ["kind", "location", "message", "mode", "name", "phase", "task_id"]
+                [
+                    "kind", "location", "message", "mode", "name", "phase", "task_id"
+                ]
             );
             assert_eq!(fields["message"], "Task panicked");
             assert!(fields["name"].starts_with("test.observed-"));

@@ -47,11 +47,13 @@ fn allows_auth_middleware_setting_principal_without_constructor() {
         "    let _ = context.set_principal(uid);",
         "}",
     ];
-    assert!(failures(
-        Path::new("crates/plugins/src/auth/layer/resolve.rs"),
-        &lines
-    )
-    .is_empty());
+    assert!(
+        failures(
+            Path::new("crates/plugins/src/auth/layer/resolve.rs"),
+            &lines
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -79,9 +81,11 @@ fn allows_core_request_owner_and_registered_ingress_bridges() {
         "}",
     ];
     assert!(failures(Path::new("crates/core/src/request/context.rs"), &lines).is_empty());
-    assert!(failures(
-        Path::new("crates/plugins/src/livecell/procedures/mod.rs"),
-        &lines
-    )
-    .is_empty());
+    assert!(
+        failures(
+            Path::new("crates/plugins/src/livecell/procedures/mod.rs"),
+            &lines
+        )
+        .is_empty()
+    );
 }

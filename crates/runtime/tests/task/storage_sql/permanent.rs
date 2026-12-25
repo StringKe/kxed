@@ -1,12 +1,12 @@
-use super::service_support::{settled, Host};
-use super::support::{retrying, DatabaseFixture};
+use super::service_support::{Host, settled};
+use super::support::{DatabaseFixture, retrying};
 use kxed_core::FailureClass;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{
     NormalTask, TaskCtx, TaskFailure, TaskMode, TaskOutcome, TaskSpec, TaskStatus,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 static FATAL_RUNS: AtomicUsize = AtomicUsize::new(0);

@@ -1,7 +1,7 @@
 use crate::mesh::auth::{build_hello, capabilities_for_e2e_mode, negotiate_e2e, verify_hello};
-use crate::mesh::codec::{build_frame_codec, FrameDecoder, FrameEncoder};
+use crate::mesh::codec::{FrameDecoder, FrameEncoder, build_frame_codec};
 use crate::mesh::error::MeshError;
-use crate::mesh::protocol::{decode_frame, encode_frame, HelloRejectCode, MeshFrame};
+use crate::mesh::protocol::{HelloRejectCode, MeshFrame, decode_frame, encode_frame};
 use crate::mesh::session::SessionContext;
 use crate::mesh::transport::{TransportReader, TransportWriter};
 use crate::mesh::types::MeshDirection;

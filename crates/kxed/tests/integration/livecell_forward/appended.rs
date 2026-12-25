@@ -10,8 +10,8 @@ use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, PreEscaped, RenderCtx,
     RenderSsr,
 };
-use kxed_runtime::fabric::{FabricHandle, NodeId, KIND_PLUGIN_SESSION};
-use serde_json::{json, Value};
+use kxed_runtime::fabric::{FabricHandle, KIND_PLUGIN_SESSION, NodeId};
+use serde_json::{Value, json};
 
 struct Streaming;
 

@@ -3,9 +3,9 @@ use super::support::{
 };
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::OAuthAuditKind;
-use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, LOCATION, X_FRAME_OPTIONS};
 use axum::http::StatusCode;
-use serde_json::{json, Value};
+use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, LOCATION, X_FRAME_OPTIONS};
+use serde_json::{Value, json};
 use url::Url;
 
 #[tokio::test]
@@ -73,12 +73,14 @@ async fn authorize_enforces_pkce_s256_and_rejects_implicit_and_password_grants()
     )
     .await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("error=invalid_request"));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("error=invalid_request")
+    );
 
     // 3. grant_type=password 必须被拒绝。
     let (status, _, body) = send_form(
@@ -108,12 +110,14 @@ async fn consent_page_sets_security_headers_and_supports_approve_and_deny() {
     let (status, headers, html) = send_get(&h.router, &auth_url, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers.get(X_FRAME_OPTIONS).unwrap(), "DENY");
-    assert!(headers
-        .get(CONTENT_SECURITY_POLICY)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("frame-ancestors 'none'"));
+    assert!(
+        headers
+            .get(CONTENT_SECURITY_POLICY)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors 'none'")
+    );
     assert_eq!(headers.get(CACHE_CONTROL).unwrap(), "no-store");
     let csrf = extract_hidden_input(&html, "csrf_token");
 
@@ -126,12 +130,14 @@ async fn consent_page_sets_security_headers_and_supports_approve_and_deny() {
     )
     .await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("error=access_denied"));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("error=access_denied")
+    );
 
     // 批准同意应签发 code 并保存同意记录，下一次直接免弹同意页。
     let (_, _, html2) = send_get(&h.router, &auth_url, None).await;
@@ -144,21 +150,25 @@ async fn consent_page_sets_security_headers_and_supports_approve_and_deny() {
     )
     .await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("code="));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("code=")
+    );
 
     let (status, headers, _) = send_get(&h.router, &auth_url, None).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert!(headers
-        .get(LOCATION)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("code="));
+    assert!(
+        headers
+            .get(LOCATION)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("code=")
+    );
 }
 
 #[tokio::test]
@@ -229,12 +239,13 @@ async fn auth_code_replay_and_concurrent_exchange_revokes_issued_tokens() {
     assert_eq!(st, StatusCode::OK);
     let introspect: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(introspect["active"], false);
-    assert!(h
-        .audit
-        .events
-        .lock()
-        .iter()
-        .any(|e| e.kind == OAuthAuditKind::TokenReplayDetected));
+    assert!(
+        h.audit
+            .events
+            .lock()
+            .iter()
+            .any(|e| e.kind == OAuthAuditKind::TokenReplayDetected)
+    );
 }
 
 #[tokio::test]

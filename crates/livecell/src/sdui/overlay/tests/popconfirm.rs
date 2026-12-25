@@ -1,6 +1,6 @@
 use super::attribute;
-use crate::sdui::overlay::{OverlayPlacement, Popconfirm};
 use crate::sdui::Color;
+use crate::sdui::overlay::{OverlayPlacement, Popconfirm};
 use serde_json::json;
 
 fn delete_row(id: u64) -> Popconfirm {

@@ -1,11 +1,11 @@
 //! `i18n.*` 的 owner 是 `I18nPlugin` 与 `LivecellPlugin`：任一注册即有读者，都没注册时写了这一段按 `UnregisteredOwners` 拒绝；
 //! `i18n.dir` 只归 `I18nPlugin`，只注册 `LivecellPlugin` 时写了它同样拒绝。预检与 start 给出同一结论。
 
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::plugins::i18n::I18nPlugin;
 use kxed::plugins::livecell::LivecellPlugin;
-use kxed::App;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const UNREAD: &str = "i18n (I18nPlugin or LivecellPlugin)";
 const DIR_UNREAD: &str = "i18n.dir is read only by I18nPlugin";

@@ -1,9 +1,9 @@
 use super::diff::{diff_blocks_into, is_full_sync_ops};
 use super::slot::write_list_key_anchor;
 use super::{DiffScratch, KeyedItemSnapshot, ListKey};
+use crate::HtmlBuffer;
 use crate::render::{EventPathSegment, EventRegistry};
 use crate::wire::KeyedPatchOp;
-use crate::HtmlBuffer;
 use smallvec::SmallVec;
 use std::collections::HashMap;
 

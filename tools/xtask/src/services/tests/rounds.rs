@@ -1,8 +1,8 @@
 use super::super::commands::{planned_images, steps};
-use super::super::rounds::{environment, Selection, Target};
+use super::super::rounds::{Selection, Target, environment};
 use super::super::{
-    Secrets, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE,
-    REDIS_FAKETIME_IMAGE, S3, TIDB_FAKETIME_IMAGE,
+    FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, REDIS_FAKETIME_IMAGE,
+    S3, Secrets, Sql, TIDB_FAKETIME_IMAGE,
 };
 use super::ENV;
 use std::collections::BTreeMap;
@@ -224,7 +224,9 @@ fn session_sql_rounds_enable_only_the_driver_of_their_backend() {
         args(Sql::Pg).contains("--features session-sql,seaorm-postgres --test session_sql_shared")
     );
     for sql in [Sql::Mysql, Sql::Tidb] {
-        assert!(args(sql).contains("--features session-sql,seaorm-mysql --test session_sql_shared"));
+        assert!(
+            args(sql).contains("--features session-sql,seaorm-mysql --test session_sql_shared")
+        );
     }
     assert!(!args(Sql::Pg).contains("--all-features"));
     let secrets = Secrets::parse(ENV).unwrap();
@@ -244,18 +246,19 @@ fn the_object_store_round_starts_rustfs_creates_the_bucket_and_runs_the_upload_c
         [("upload-s3", "rustfs")]
     );
     let steps = steps("upload-s3", Target::S3(S3::Rustfs));
-    assert!(steps[0]
-        .args
-        .join(" ")
-        .contains("--profile storage up --detach --wait rustfs"));
+    assert!(
+        steps[0]
+            .args
+            .join(" ")
+            .contains("--profile storage up --detach --wait rustfs")
+    );
     assert!(steps[1].args.join(" ").contains("rustfs-init"));
     assert!(steps[2].args.join(" ").contains(
         "-p kxed-plugins --features object-store-multipart,object-store-s3 --test object_store_s3"
     ));
-    assert!(steps[3]
-        .args
-        .join(" ")
-        .contains("-p kxed-plugins --features livecell-object-store,object-store-s3 --test livecell_upload_s3"));
+    assert!(steps[3].args.join(" ").contains(
+        "-p kxed-plugins --features livecell-object-store,object-store-s3 --test livecell_upload_s3"
+    ));
     let secrets = Secrets::parse(&format!("{ENV}KXED_SERVICES_S3_SECRET_KEY=s3secret\n")).unwrap();
     let env: BTreeMap<_, _> = environment(Target::S3(S3::Rustfs), &secrets)
         .into_iter()

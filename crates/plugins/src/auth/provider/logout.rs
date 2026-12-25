@@ -1,10 +1,10 @@
 use super::crypto::now_unix_secs;
 use super::{
-    LogoutDeliveryJob, LogoutDeliveryStatus, OAuthAuditKind, OAuthProviderError,
-    OAuthProviderService, StoredClient, BACKCHANNEL_LOGOUT_EVENT,
+    BACKCHANNEL_LOGOUT_EVENT, LogoutDeliveryJob, LogoutDeliveryStatus, OAuthAuditKind,
+    OAuthProviderError, OAuthProviderService, StoredClient,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// Back-Channel Logout 1.0 投递失败退避序列（秒）：立即 -> 5s -> 30s -> 2m -> 10m。
 const RETRY_BACKOFF_SECS: &[i64] = &[5, 30, 120, 600];

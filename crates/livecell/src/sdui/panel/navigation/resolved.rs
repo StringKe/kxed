@@ -2,9 +2,9 @@
 //! 组件把它存进自己的状态，render 只读，不在渲染路径上发起裁决。
 
 use super::badge::NavigationBadge;
+use crate::sdui::PreEscaped;
 use crate::sdui::panel::RouteSkeleton;
 use crate::sdui::schema::{Closure, ClosureCtx};
-use crate::sdui::PreEscaped;
 
 #[derive(Clone, Default)]
 pub struct ResolvedNavigation {

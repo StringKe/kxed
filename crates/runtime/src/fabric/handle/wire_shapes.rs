@@ -1,4 +1,4 @@
-use super::{boot_inner_with_shapes, session_accepting, session_failure_hook, FabricHandle, Inner};
+use super::{FabricHandle, Inner, boot_inner_with_shapes, session_accepting, session_failure_hook};
 use crate::fabric::config::{FabricConfigError, FabricSettings};
 use crate::fabric::session::{PeerHello, PeerSession, SecureStream};
 use crate::fabric::types::MailboxHandler;

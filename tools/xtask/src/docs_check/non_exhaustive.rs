@@ -3,7 +3,7 @@
 //! 字段全部公开的 `pub struct *Config` 也要带属性，否则新增一个配置键就破坏跨 crate 的字面量构造。
 
 use super::config_fields::{code, public_fields};
-use super::{read, sources, Tracked};
+use super::{Tracked, read, sources};
 use anyhow::Result;
 use std::collections::BTreeSet;
 
@@ -212,7 +212,9 @@ fn type_names(text: &str) -> BTreeSet<String> {
 
 pub fn check(design: &str, marked: &Marked) -> Vec<String> {
     let Some(listed) = listed(design) else {
-        return vec![format!("{DESIGN} has no paragraph starting with `{OPENING}`; update docs_check/non_exhaustive.rs to find the non_exhaustive list")];
+        return vec![format!(
+            "{DESIGN} has no paragraph starting with `{OPENING}`; update docs_check/non_exhaustive.rs to find the non_exhaustive list"
+        )];
     };
     let at = format!("{DESIGN}:{}", listed.line);
     let mut failures = Vec::new();

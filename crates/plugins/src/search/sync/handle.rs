@@ -2,7 +2,7 @@ use super::dead_letter::{self, DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 use super::import::{self, ImportOptions, ImportReport};
 use super::store::{SearchSyncStore, SqlSearchSyncStore};
 use super::tables::SearchSyncTables;
-use super::{outbox, status, SyncStatus};
+use super::{SyncStatus, outbox, status};
 use crate::seaorm::AsConnection;
 use crate::search::{IndexWriter, Search, SearchError, Searchable};
 use std::sync::Arc;

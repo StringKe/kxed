@@ -5,7 +5,7 @@ use crate::auth::provider::{AuthenticatedSubject, OAuthProviderError, SubjectCla
 use crate::auth::{
     AuthError, AuthGuards, AuthKind, AuthSessionInfo, RevokeScope, StoredAuthSession,
 };
-use crate::identity::compat::{is_constant_time_str_eq, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, is_constant_time_str_eq};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{IdentityType, UserIdentity};
 use crate::identity::store::is_tenant_active;

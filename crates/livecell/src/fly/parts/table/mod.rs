@@ -1,10 +1,10 @@
 //! 脱离 `ResourceContract` 的嵌入式数据表积木：封装 `TableState`、`PanelDefaults` 继承、
 //! location/query 同步、异步筛选选项加载、事件分派与空态/错误渲染。
 
+use crate::fly::ResourceError;
 use crate::fly::i18n::msg;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::notify_error;
-use crate::fly::ResourceError;
 use crate::sdui::table::{
     FilterTabs, PaginationMode, SharedRecordSource, SortDirection, Table, TableEvent, TableQuery,
     TableSort, TableState,

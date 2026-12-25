@@ -1,11 +1,11 @@
 use super::issuance::Issuance;
 use super::{
-    now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore,
-    LoginOptions, RevokeScope, SharedAuthStore, StoredAuthSession, UnavailableCause,
+    AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore, LoginOptions,
+    RevokeScope, SharedAuthStore, StoredAuthSession, UnavailableCause, now,
 };
 use crate::auth::AuthEvent;
 use crate::session::{
-    clear_authenticated, cycle_id_keep_old, mark_authenticated, Session, SessionReader,
+    Session, SessionReader, clear_authenticated, cycle_id_keep_old, mark_authenticated,
 };
 use kxed_core::plugin::PluginTasks;
 use std::sync::{Arc, OnceLock};
@@ -18,9 +18,9 @@ mod tenant;
 mod verify;
 
 use rebind::cookie_key;
-pub(crate) use retire::RetrySlots;
 #[cfg(test)]
 pub(crate) use retire::RETRY_LIMIT;
+pub(crate) use retire::RetrySlots;
 
 /// 各 guard 在共享会话 Cookie 中使用独立键名；登录轮换会话 ID 时将同一会话下其他 guard 的认证记录同步改绑至新 ID。
 #[derive(Clone)]

@@ -1,6 +1,6 @@
 use super::assert_rejected;
-use crate::security::tests::support::repository;
 use crate::security::SecurityConfig;
+use crate::security::tests::support::repository;
 use serde_json::json;
 
 #[test]

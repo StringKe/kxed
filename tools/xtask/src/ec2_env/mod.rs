@@ -2,10 +2,10 @@
 mod tests;
 
 use crate::docs_check::env_names::BOOTSTRAP;
-use crate::kustomize::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
+use crate::kustomize::rollout::{EXPECTED_KEY, QUORUM_KEY, effective_quorum};
 use crate::support;
 use crate::support::config_layer::{MESH_SECRETS, PROCESS_LOCAL_KEY, RUNTIME_SECRETS};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::BTreeMap;
 use std::fs;
 
@@ -225,7 +225,9 @@ fn expect_quorum(env: &Environment) -> Result<()> {
     )
     .map_err(anyhow::Error::msg)?;
     if quorum < 2 || 2 * quorum <= expected || quorum > expected {
-        bail!("placement quorum {quorum} must be a strict majority of {expected_key}={expected} and at least 2");
+        bail!(
+            "placement quorum {quorum} must be a strict majority of {expected_key}={expected} and at least 2"
+        );
     }
     Ok(())
 }

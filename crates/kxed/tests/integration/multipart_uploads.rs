@@ -5,8 +5,8 @@ use kxed::http::extract::Multipart;
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed_core::testing::EVENT_LIMIT;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[derive(Default)]

@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
 };
 use crate::sdui::widgets::css_length;
-use crate::sdui::{push_style, view, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, push_style, view};
 
 const IMAGE: ElementKind = ElementKind::new("kxed-image");
 const IMAGE_IMG: ElementKind = ElementKind::new("kxed-image-img");

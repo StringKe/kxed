@@ -10,7 +10,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Waker};
 use std::time::Duration;
-use support::{gate, payload, settle, wait_for, EchoTask, GateTask};
+use support::{EchoTask, GateTask, gate, payload, settle, wait_for};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -28,9 +28,11 @@ fn blocked(id: u64) -> GateTask {
 }
 
 fn poll_pending<F: Future + ?Sized>(future: Pin<&mut F>) {
-    assert!(future
-        .poll(&mut Context::from_waker(Waker::noop()))
-        .is_pending());
+    assert!(
+        future
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending()
+    );
 }
 
 fn submit<T: TaskSpec>(

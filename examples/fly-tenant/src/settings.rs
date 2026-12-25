@@ -70,7 +70,7 @@ fn late_fee_percent<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option
 #[cfg(test)]
 mod tests {
     use super::OrderSettings;
-    use kxed::serde_json::{self, json, Value};
+    use kxed::serde_json::{self, Value, json};
 
     fn parse(field: &str, value: Value) -> Result<OrderSettings, serde_json::Error> {
         let mut settings = serde_json::to_value(OrderSettings::default()).unwrap();

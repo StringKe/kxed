@@ -6,18 +6,22 @@ use crate::sdui::{RenderCtx, RenderSsrExt, ResourcePage};
 #[test]
 fn resource_page_renders_page_and_header_hooks_and_lifts_empty_actions_guard() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::view(PageHook::PageStart, |_| {
-        "[page-start]"
-    }));
-    registry.add(RenderHookRegistration::view(PageHook::PageEnd, |_| {
-        "[page-end]"
-    }));
-    registry.add(RenderHookRegistration::view(PageHook::HeaderBefore, |_| {
-        "[hdr-before]"
-    }));
-    registry.add(RenderHookRegistration::view(PageHook::HeaderAfter, |_| {
-        "[hdr-after]"
-    }));
+    registry.add(RenderHookRegistration::view(
+        PageHook::PageStart,
+        |_| "[page-start]",
+    ));
+    registry.add(RenderHookRegistration::view(
+        PageHook::PageEnd,
+        |_| "[page-end]",
+    ));
+    registry.add(RenderHookRegistration::view(
+        PageHook::HeaderBefore,
+        |_| "[hdr-before]",
+    ));
+    registry.add(RenderHookRegistration::view(
+        PageHook::HeaderAfter,
+        |_| "[hdr-after]",
+    ));
     registry.add(RenderHookRegistration::view(
         PageHook::HeaderActionsBefore,
         |_| "[act-before]",
@@ -74,12 +78,14 @@ fn resource_page_zero_cost_omits_actions_container_when_unused() {
 #[test]
 fn resource_page_render_outcome_fires_error_page_and_page_hooks_without_header() {
     let mut registry = RenderHookRegistry::new();
-    registry.add(RenderHookRegistration::view(PageHook::PageStart, |_| {
-        "[page-start]"
-    }));
-    registry.add(RenderHookRegistration::view(PageHook::PageEnd, |_| {
-        "[page-end]"
-    }));
+    registry.add(RenderHookRegistration::view(
+        PageHook::PageStart,
+        |_| "[page-start]",
+    ));
+    registry.add(RenderHookRegistration::view(
+        PageHook::PageEnd,
+        |_| "[page-end]",
+    ));
     registry.add(RenderHookRegistration::view(
         PageHook::ErrorPageBefore,
         |_| "[err-before]",
@@ -88,9 +94,10 @@ fn resource_page_render_outcome_fires_error_page_and_page_hooks_without_header()
         PageHook::ErrorPageAfter,
         |_| "[err-after]",
     ));
-    registry.add(RenderHookRegistration::view(PageHook::HeaderBefore, |_| {
-        "[hdr-should-not-render]"
-    }));
+    registry.add(RenderHookRegistration::view(
+        PageHook::HeaderBefore,
+        |_| "[hdr-should-not-render]",
+    ));
 
     let runtime = RenderHookRuntime::new(&registry, HookAmbient::new().with_status_code(Some(404)));
     let ctx = RenderCtx::new("test", 0).with_hook_runtime(runtime);

@@ -1,7 +1,7 @@
 //! `down --secret-stdin` 从管道读自选口令：口令不进 argv，也不回写到 stdout 与 stderr；用它打开放行入口得到放行。
 
-use crate::service::{request, Service};
-use crate::support::{cli, cli_stdin, until, Workdir};
+use crate::service::{Service, request};
+use crate::support::{Workdir, cli, cli_stdin, until};
 
 const SECRET: &str = "smoke-bypass-secret-0123456789-abcdefghij";
 

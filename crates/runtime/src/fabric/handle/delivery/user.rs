@@ -1,7 +1,7 @@
 use crate::fabric::budget::LeasePermit;
-use crate::fabric::codec::{encode_wire, Frame};
+use crate::fabric::codec::{Frame, encode_wire};
 use crate::fabric::handle::{
-    capabilities_allow_kind, AckSummary, FabricHandle, NodeTargets, RejectSummary,
+    AckSummary, FabricHandle, NodeTargets, RejectSummary, capabilities_allow_kind,
 };
 use crate::fabric::types::{AckError, Dest, Envelope, EnvelopeParts, NodeId, Reject, Uid};
 use std::sync::atomic::Ordering;

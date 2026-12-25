@@ -12,7 +12,7 @@ mod status;
 mod tests;
 mod wall;
 
-pub use accept::{IntoAccept, DEFAULT_IMAGE_MIME_TYPES};
+pub use accept::{DEFAULT_IMAGE_MIME_TYPES, IntoAccept};
 pub use image::ImageUpload;
 pub use list::FilePanelLayout;
 
@@ -20,13 +20,13 @@ use descriptor::{FilePolicy, TokenCheck};
 use list::{FileLabels, FileList};
 use render::render_upload;
 
+use crate::sdui::RenderSink;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, Size,
     field::Field,
     field_api::field_builders,
-    validation::{is_empty_value, Rule},
-    Closure, ClosureCtx, ElementKind, IntoClosure, Size,
+    validation::{Rule, is_empty_value},
 };
-use crate::sdui::RenderSink;
 
 /// 准入规则的 key，`validation_messages` 可按它覆盖被拒文案。
 const RULE_KEY: &str = "file_upload";

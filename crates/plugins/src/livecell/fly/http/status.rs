@@ -5,11 +5,11 @@ use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{AccountError, AccountPage};
 use kxed_livecell::sdui::panel::SubNavigation;
 use kxed_livecell::sdui::{
-    render_with_assets, Alert, Color, Link, NavigationItem, ResultStatus, ResultView, Schema,
-    StatusView, ViewState,
+    Alert, Color, Link, NavigationItem, ResultStatus, ResultView, Schema, StatusView, ViewState,
+    render_with_assets,
 };
 use kxed_livecell::{RenderSink, RenderSsr};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 /// 带服务端结论的表单页。文案只取 `AccountError` 的公开描述，不区分账户是否存在。
 pub(super) fn page(words: &Words, title: &str, error: Option<AccountError>) -> AccountPage {
@@ -181,7 +181,7 @@ pub(super) fn with(
 #[cfg(test)]
 mod tests {
     use super::super::{Failure, Words};
-    use axum::http::{header::RETRY_AFTER, StatusCode};
+    use axum::http::{StatusCode, header::RETRY_AFTER};
     use kxed_livecell::fly::account::AccountError;
 
     #[test]

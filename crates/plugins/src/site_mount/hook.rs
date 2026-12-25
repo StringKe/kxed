@@ -14,7 +14,7 @@ pub struct SiteMountHtmlRequest {
 /// 出 HTML 前回调应用替换页面占位；返回改后的 HTML，出错时该次请求按错误响应返回。
 pub trait SiteMountHtmlHook: Send + Sync + 'static {
     fn render<'a>(&'a self, request: SiteMountHtmlRequest)
-        -> BoxFuture<'a, Result<String, AppErr>>;
+    -> BoxFuture<'a, Result<String, AppErr>>;
 }
 
 impl<F, Fut> SiteMountHtmlHook for F

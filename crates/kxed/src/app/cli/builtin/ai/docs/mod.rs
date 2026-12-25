@@ -3,11 +3,11 @@
 mod catalog;
 
 use super::super::about;
-use crate::server::metrics::build_info::{kxed_revision, KXED_VERSION};
+use crate::server::metrics::build_info::{KXED_VERSION, kxed_revision};
 use catalog::{DocEntry, ENTRIES};
-use kxed_core::command::{usage_error, Output, ParsedArgs, Record, Table, JSON_OPTION};
 use kxed_core::AppErr;
-use serde_json::{json, Value};
+use kxed_core::command::{JSON_OPTION, Output, ParsedArgs, Record, Table, usage_error};
+use serde_json::{Value, json};
 
 pub(super) fn show(args: &ParsedArgs) -> Result<Output, AppErr> {
     let topic: Option<String> = args

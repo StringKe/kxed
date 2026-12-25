@@ -5,12 +5,12 @@ mod settle;
 
 use super::events::{WebhookEvent, WebhookEventKind, WebhookEventSink};
 use super::hooks::{WebhookAuthDecision, WebhookDeliveryAuthorizer, WebhookSignerResolver};
-use super::signer::{build_wire_headers, mask_headers, WebhookSigner};
+use super::signer::{WebhookSigner, build_wire_headers, mask_headers};
 use super::trace;
 use super::types::{
-    sanitize_error_text, OutboxTickReport, WebhookAttemptRecord, WebhookBackoffPolicy,
-    WebhookDeliveryRequest, WebhookOutboxError, WebhookOutboxRecord, WebhookOutboxStore,
-    WebhookTransport,
+    OutboxTickReport, WebhookAttemptRecord, WebhookBackoffPolicy, WebhookDeliveryRequest,
+    WebhookOutboxError, WebhookOutboxRecord, WebhookOutboxStore, WebhookTransport,
+    sanitize_error_text,
 };
 use futures_util::stream::{self, StreamExt as _};
 use kxed_core::{RequestContext, TraceContext};

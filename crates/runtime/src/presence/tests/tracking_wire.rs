@@ -166,7 +166,11 @@ fn tracking_wire_bytes_are_pinned_to_hello_version() {
     );
     for ((name, frame), (_, bytes)) in actual.iter().zip(pinned) {
         let encoded = hex(&postcard::to_allocvec(frame).expect("sample encodes"));
-        assert_eq!(encoded.as_str(), *bytes, "{name} wire bytes changed: bump crate::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md");
+        assert_eq!(
+            encoded.as_str(),
+            *bytes,
+            "{name} wire bytes changed: bump crate::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md"
+        );
         let decoded = decode_sync(&Bytes::from(unhex(bytes)));
         assert_eq!(
             decoded.as_ref(),

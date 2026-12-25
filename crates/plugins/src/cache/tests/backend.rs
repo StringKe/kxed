@@ -236,16 +236,20 @@ mod redis {
         let cache = running.require_state::<crate::cache::Cache>().unwrap();
         cache.insert("marker", &b"processing:1"[..]).await.unwrap();
         cache.insert("marker", &b"processing:2"[..]).await.unwrap();
-        assert!(!cache
-            .remove_if_equal("marker", "processing:1")
-            .await
-            .unwrap());
+        assert!(
+            !cache
+                .remove_if_equal("marker", "processing:1")
+                .await
+                .unwrap()
+        );
         let kept = cache.get("marker").await.unwrap();
         assert_eq!(kept.as_deref(), Some(&b"processing:2"[..]));
-        assert!(cache
-            .remove_if_equal("marker", "processing:2")
-            .await
-            .unwrap());
+        assert!(
+            cache
+                .remove_if_equal("marker", "processing:2")
+                .await
+                .unwrap()
+        );
         assert!(cache.get("marker").await.unwrap().is_none());
         running.shutdown().await.unwrap();
     }
@@ -255,7 +259,7 @@ mod redis {
     #[tokio::test]
     #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
     async fn scripts_run_by_sha1_and_fall_back_on_noscript() {
-        use crate::cache::redis::script::{Script, REMOVE_IF_EQUAL, RENEW, UNLOCK};
+        use crate::cache::redis::script::{REMOVE_IF_EQUAL, RENEW, Script, UNLOCK};
         use crate::redis::fred::prelude::{ClientLike, KeysInterface, LuaInterface};
         let url = std::env::var("KXED_TEST_CACHE_REDIS_URL")
             .expect("set KXED_TEST_CACHE_REDIS_URL to a dedicated Redis or Valkey");

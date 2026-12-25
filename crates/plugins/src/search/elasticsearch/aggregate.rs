@@ -1,12 +1,12 @@
 use super::mapping::field_path;
-use super::query::{bool_query, SEARCH};
-use super::{rows, Cluster};
+use super::query::{SEARCH, bool_query};
+use super::{Cluster, rows};
 use crate::analytics::{
-    AnalyticsQuery, AnalyticsRows, Dimension, Interval, Metric, MAX_ANALYTICS_ROWS,
+    AnalyticsQuery, AnalyticsRows, Dimension, Interval, MAX_ANALYTICS_ROWS, Metric,
 };
 use crate::search::{IndexSchema, SearchError};
 use reqwest::Method;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 const PAGE_GROUPS: u32 = 1_000;
 /// 需要全量排序或 having 时最多扫描的分组数，超过即拒绝而不是返回顺序不可信的部分结果。

@@ -7,7 +7,7 @@ use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, ConfigLoader};
 use kxed_runtime::task::storage::{SqlTaskStore, TaskStore};
-use kxed_runtime::task::{task, NormalTask, TaskCtx, TaskPlugin, TaskSettings};
+use kxed_runtime::task::{NormalTask, TaskCtx, TaskPlugin, TaskSettings, task};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use tracing::field::{Field, Visit};

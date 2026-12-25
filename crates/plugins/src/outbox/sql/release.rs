@@ -1,6 +1,6 @@
 //! `SqlLeaseTable` 的还租、释放与归属删除实现。
 
-use super::{bounded_error, SqlLeaseTable};
+use super::{SqlLeaseTable, bounded_error};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr, Value};
 use crate::seaorm::sql::{placeholders, statement};
 

@@ -238,10 +238,14 @@ fn check_shape(shape: &Shape<'_>, attr: &ArgAttr, name: &str, span: Span) -> syn
                 || attr.value_name.is_some()
                 || attr.required.is_some() =>
         {
-            format!("bool field `{name}` is a flag that is false unless given; remove default, range, value_name and required")
+            format!(
+                "bool field `{name}` is a flag that is false unless given; remove default, range, value_name and required"
+            )
         }
         Shape::Optional(_) if attr.default.is_some() => {
-            format!("Option field `{name}` with a default always has a value; change the type to the inner `T`")
+            format!(
+                "Option field `{name}` with a default always has a value; change the type to the inner `T`"
+            )
         }
         Shape::Optional(_) if attr.required.is_some() => {
             format!("Option field `{name}` cannot be required; change the type to the inner `T`")
@@ -250,7 +254,9 @@ fn check_shape(shape: &Shape<'_>, attr: &ArgAttr, name: &str, span: Span) -> syn
             format!("Vec field `{name}` takes no default; an absent argument is an empty Vec")
         }
         Shape::Flag | Shape::Single(_) if !attr.required_unless.is_empty() => {
-            format!("required_unless on `{name}` needs an Option or Vec field: the argument may be left out when the other one is given")
+            format!(
+                "required_unless on `{name}` needs an Option or Vec field: the argument may be left out when the other one is given"
+            )
         }
         _ if attr.required.is_some() && !attr.required_unless.is_empty() => {
             format!("field `{name}` is both required and required_unless; keep one of them")

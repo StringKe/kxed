@@ -1,6 +1,6 @@
 //! 随渲染上浮去重的静态资源收集体系（彻底消除逐节点 `Assets` 克隆）。
 
-use crate::buffer::{is_safe_url, HtmlBuffer};
+use crate::buffer::{HtmlBuffer, is_safe_url};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 

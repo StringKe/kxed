@@ -8,8 +8,8 @@ pub use runtime::runtime_metrics;
 
 use labels::{LOCATE_RESULTS, RELAY_OUTCOMES, RELAY_TARGETS};
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 type OutcomeRow = [AtomicU64; ForwardOutcome::ALL.len()];
 

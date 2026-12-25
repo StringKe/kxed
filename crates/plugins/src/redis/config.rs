@@ -7,7 +7,7 @@ use fred::types::config::UnresponsiveConfig;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 const MAX_POOL_SIZE: usize = 256;

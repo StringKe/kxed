@@ -1,9 +1,9 @@
+use crate::seaorm::ErrorCause;
 use crate::seaorm::sea_orm::sea_query::ColumnType;
 use crate::seaorm::sea_orm::{
     ColumnTrait, DatabaseConnection, DbErr, Iterable, PrimaryKeyToColumn, QueryFilter,
     Value as DbValue,
 };
-use crate::seaorm::ErrorCause;
 use crate::search::hydrate::key_value;
 use crate::search::{IndexSchema, SearchError, Searchable};
 use serde_json::Value;
@@ -89,7 +89,7 @@ async fn load<M: Searchable + 'static>(
     let mut found = match fetch::<M>(&db, column, values, None).await {
         Ok(Some(found)) => found,
         Err(failure) if keys.len() < 2 || failure.error == SearchError::Unavailable => {
-            return Err(failure.error)
+            return Err(failure.error);
         }
         // 整批语句失败或某行的 `key()` panic 时逐行重读，只让坏行计入失败。
         Ok(None) => isolate::<M>(&db, column, &column_type, &keys, None).await?,
@@ -185,7 +185,7 @@ async fn isolate<M: Searchable>(
                 found.insert(key.clone(), Loaded::Broken(reason));
             }
             Err(failure) if shared || failure.error == SearchError::Unavailable => {
-                return Err(SearchError::Unavailable)
+                return Err(SearchError::Unavailable);
             }
             Err(failure) => {
                 found.insert(key.clone(), Loaded::Failed(failure.error.to_string()));

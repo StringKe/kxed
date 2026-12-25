@@ -105,9 +105,9 @@ async fn delivery_emits_redacted_events_and_registers_trace_contributor() {
 #[tokio::test]
 async fn delivery_command_process_skips_ddl_while_normal_start_creates_tables() {
     use crate::seaorm::SeaOrmPlugin;
+    use kxed_core::ProcessTopology;
     use kxed_core::command::CommandProcess;
     use kxed_core::plugin::PluginManager;
-    use kxed_core::ProcessTopology;
     use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 
     async fn has_table(db: &DatabaseConnection, table: &str) -> bool {

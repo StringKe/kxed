@@ -1,4 +1,4 @@
-use super::registry::{Rule, RULES};
+use super::registry::{RULES, Rule};
 use super::rule_tables::{check, modules, registered};
 use std::collections::BTreeSet;
 
@@ -88,7 +88,9 @@ fn the_printed_rule_list_must_cover_exactly_the_rule_modules() {
 
 #[test]
 fn every_printed_rule_names_a_module_and_a_judgement() {
-    assert!(RULES
-        .iter()
-        .all(|rule| !rule.modules.is_empty() && !rule.text.is_empty()));
+    assert!(
+        RULES
+            .iter()
+            .all(|rule| !rule.modules.is_empty() && !rule.text.is_empty())
+    );
 }

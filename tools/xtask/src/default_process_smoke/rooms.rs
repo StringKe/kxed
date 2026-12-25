@@ -1,6 +1,6 @@
 use crate::protocol::{http, retry};
 use crate::support::jwt::Signer;
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use std::time::Duration;
 
 const HOST: &str = "127.0.0.1";

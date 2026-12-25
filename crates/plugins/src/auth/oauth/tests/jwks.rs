@@ -1,11 +1,11 @@
 use super::support::{
-    now_unix, oidc_provider_with_jwks, EcTestKey, TEST_CLIENT_ID, TEST_ISSUER, TEST_JWKS_URI,
+    EcTestKey, TEST_CLIENT_ID, TEST_ISSUER, TEST_JWKS_URI, now_unix, oidc_provider_with_jwks,
 };
 use crate::auth::oauth::{OAuthClient, OAuthClientConfig, OAuthError};
 use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[tokio::test]

@@ -330,11 +330,12 @@ async fn request_context_derives_auth_context_from_identity_when_not_explicitly_
         visibility: "public".to_owned(),
     };
 
-    assert!(ctx
-        .auth()
-        .authorize(RecordAction::List, &record)
-        .await
-        .is_ok());
+    assert!(
+        ctx.auth()
+            .authorize(RecordAction::List, &record)
+            .await
+            .is_ok()
+    );
     let err = ctx
         .auth()
         .authorize(RecordAction::Delete, &record)

@@ -2,7 +2,7 @@
 
 use super::{loaded, people, people_list, render_with};
 use crate::sdui::list::ListState;
-use crate::sdui::store::{apply_field_operation, FieldApply};
+use crate::sdui::store::{FieldApply, apply_field_operation};
 use crate::sdui::{Action, ClosureCtx, ComponentEvent, ComponentOperation};
 use serde_json::json;
 
@@ -68,7 +68,12 @@ async fn select_all_writes_the_rendered_keys_and_hides_once_complete() {
     );
     assert!(!all.contains("Select all"));
     assert!(all.contains("Clear selection"));
-    assert!(all.contains("data-livecell-update=\"field:$list.people.selected\" data-livecell-update-value=\"[]\""), "{all}");
+    assert!(
+        all.contains(
+            "data-livecell-update=\"field:$list.people.selected\" data-livecell-update-value=\"[]\""
+        ),
+        "{all}"
+    );
 }
 
 #[test]

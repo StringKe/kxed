@@ -6,12 +6,12 @@ use crate::fly::i18n::{self, msg, msg_with};
 use crate::fly::resource::access::{authorize, authorize_bounded};
 use crate::fly::resource::actions::ROW_ACTIONS_WIDTH;
 use crate::fly::resource::feedback::notify_error;
-use crate::fly::resource::{audit, denied};
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
+use crate::fly::resource::{audit, denied};
 use crate::sdui::table::MAX_PER_PAGE;
 use crate::sdui::{
-    cell_text, Action, ClosureCtx, Color, ComponentEvent, ComponentOperation, EventCtx, Link,
-    LiveError, LiveResult, MessageArg, RenderSink, SchemaComponent, Table,
+    Action, ClosureCtx, Color, ComponentEvent, ComponentOperation, EventCtx, Link, LiveError,
+    LiveResult, MessageArg, RenderSink, SchemaComponent, Table, cell_text,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;

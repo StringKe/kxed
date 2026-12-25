@@ -6,7 +6,7 @@ use crate::hooks::{
     HookPayload, HookResourcePageKind, PageHook, PreRenderedHook, RenderHookCtx, RenderHookSlot,
     ResourceHook,
 };
-use crate::sdui::{render_with_assets, Lazy, RenderCtx, RenderSink, RenderSsr, SchemaRender};
+use crate::sdui::{Lazy, RenderCtx, RenderSink, RenderSsr, SchemaRender, render_with_assets};
 use serde_json::Value;
 
 /// 计算资源用于 `HookScope::Resource` 匹配的稳定 slug（与默认路由 `routes::slug(&R::plural_label())` 一致）。

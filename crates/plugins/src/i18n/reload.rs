@@ -2,7 +2,7 @@
 
 use kxed_core::fs_watch::DirScanner;
 use kxed_core::plugin::{PluginResult, PluginStopToken};
-use kxed_i18n::{load_dir, Catalog};
+use kxed_i18n::{Catalog, load_dir};
 use notify_fs::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use std::future::Future;
 use std::path::PathBuf;

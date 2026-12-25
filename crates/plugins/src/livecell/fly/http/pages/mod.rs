@@ -2,9 +2,9 @@ mod challenge;
 mod login;
 mod workspace;
 
-pub(super) use super::profile::{profile, profile_response, Feedback};
+pub(super) use super::profile::{Feedback, profile, profile_response};
 use super::words::Words;
-use super::{forms, protected, status, Failure};
+use super::{Failure, forms, protected, status};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::{
@@ -222,12 +222,12 @@ pub(in crate::livecell::fly::http) async fn render_customized(
 
 #[cfg(test)]
 mod tests {
-    use crate::livecell::fly::http::words::Words;
     use crate::livecell::fly::FlyAccounts;
+    use crate::livecell::fly::http::words::Words;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::{
         AccountError, AccountProfile, AccountService, AccountTenant,
     };
-    use kxed_livecell::Viewer;
     use std::sync::Arc;
 
     struct DummyService;

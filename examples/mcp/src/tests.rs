@@ -1,5 +1,5 @@
 use super::access;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
 
 const JWT_KEY: &str = "bWNwLWV4YW1wbGUtdGVzdC1rZXktbWNwLWV4YW1wbGUtMzI=";

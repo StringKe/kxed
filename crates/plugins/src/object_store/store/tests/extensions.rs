@@ -3,7 +3,7 @@ use image::{ExtendedColorType, ImageEncoder};
 use object_store::path::Path;
 
 use super::super::{
-    probe_image_dimensions, sniff_media, MediaKind, ObjectStoreClient, VariantFit, VariantSpec,
+    MediaKind, ObjectStoreClient, VariantFit, VariantSpec, probe_image_dimensions, sniff_media,
 };
 
 fn sample_png(width: u32, height: u32) -> Vec<u8> {

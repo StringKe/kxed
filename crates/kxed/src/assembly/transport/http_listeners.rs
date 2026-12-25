@@ -1,14 +1,14 @@
 //! 独立 HTTP 监听的合并、地址解析、回环校验、请求体上限解析、端口绑定与 accept 任务启动。
 
-use super::sockets::{bind_failed, BoundHttpListener};
+use super::sockets::{BoundHttpListener, bind_failed};
 use super::spawn::spawn_http;
 use crate::app::Listeners;
 use crate::plugin::{PluginError, PluginResult};
-use crate::protocol::http::{bind as http_bind, ServeOptions};
+use crate::protocol::http::{ServeOptions, bind as http_bind};
 use crate::protocol::track_http_requests_with_body_limit;
-use crate::server::{HttpListener, HttpListenerConfig, Runtime, MAX_HTTP_BODY_LIMIT};
+use crate::server::{HttpListener, HttpListenerConfig, MAX_HTTP_BODY_LIMIT, Runtime};
 use axum::Router as AxumRouter;
-use kxed_core::{claims_reserved_http_path, ExtraHttpListeners, HttpListenerService, ProcessRole};
+use kxed_core::{ExtraHttpListeners, HttpListenerService, ProcessRole, claims_reserved_http_path};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;

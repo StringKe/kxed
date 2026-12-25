@@ -1,5 +1,5 @@
 use crate::event::{
-    declared_event, durable_handler, invoke_durable, Bytes, EventOnOutcome, EventService,
+    Bytes, EventOnOutcome, EventService, declared_event, durable_handler, invoke_durable,
 };
 use crate::fabric::Reject;
 use crate::task::{
@@ -79,7 +79,10 @@ impl std::fmt::Display for DurableDeliveryError {
                 "durable subscriber {handler} listens to {expected}, the delivery carries {delivered}"
             ),
             Self::Rejected { handler, event } => {
-                write!(formatter, "durable subscriber {handler} could not decode {event}")
+                write!(
+                    formatter,
+                    "durable subscriber {handler} could not decode {event}"
+                )
             }
             Self::Failed {
                 handler,

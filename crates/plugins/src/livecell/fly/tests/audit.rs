@@ -1,5 +1,5 @@
 use crate::livecell::{FlyRecordAudit, LivecellPlugin, Viewer};
-use kxed_core::audit::{within_actor, Actor, ActorIdKind};
+use kxed_core::audit::{Actor, ActorIdKind, within_actor};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::{AuditActorId, AuditStamp, RecordAudit, ResourceErrorKind};
 

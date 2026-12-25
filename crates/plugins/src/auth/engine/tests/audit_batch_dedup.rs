@@ -13,8 +13,8 @@ use kxed_core::auth::{
 };
 use sea_orm::Database;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Default)]
 struct SqlCounters {
@@ -180,11 +180,13 @@ async fn page_request_16_authz_checks_batches_audit_dedups_and_caches_closure() 
             .with_resource_type("Webhook");
         assert!(authorizer.inspect(&audit_list).await.unwrap().is_allowed());
         assert!(authorizer.inspect(&tenant_list).await.unwrap().is_allowed());
-        assert!(authorizer
-            .inspect(&webhook_list)
-            .await
-            .unwrap()
-            .is_allowed());
+        assert!(
+            authorizer
+                .inspect(&webhook_list)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
 
         let order_uid = EntityUid::new("Order", "ord-1").unwrap();
         let order_view = AuthzRequest::new(emp.clone(), "Order::Action::\"View\"")
@@ -192,11 +194,13 @@ async fn page_request_16_authz_checks_batches_audit_dedups_and_caches_closure() 
         let order_delete = AuthzRequest::new(emp.clone(), "Order::Action::\"Delete\"")
             .with_resource(order_uid, order_attrs.clone());
         assert!(authorizer.inspect(&order_view).await.unwrap().is_allowed());
-        assert!(!authorizer
-            .inspect(&order_delete)
-            .await
-            .unwrap()
-            .is_allowed());
+        assert!(
+            !authorizer
+                .inspect(&order_delete)
+                .await
+                .unwrap()
+                .is_allowed()
+        );
 
         // 4 次同请求重复判定（导航 + 按钮 + 数据层）
         assert!(authorizer.inspect(&panel_req).await.unwrap().is_allowed());

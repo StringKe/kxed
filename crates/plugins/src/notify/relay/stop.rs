@@ -1,9 +1,9 @@
 //! plugin 托管的 relay 循环与平滑停止：停机时给进行中的一轮一段宽限，随后交还它仍持有的行。
 
 use super::NotifyRelay;
-use crate::notify::store::sql::now_ms;
 use crate::notify::store::NotifyStoreBackend;
-use crate::outbox::{run_managed_relay_loop, surrender_with_deadline, ManagedRoundOutcome};
+use crate::notify::store::sql::now_ms;
+use crate::outbox::{ManagedRoundOutcome, run_managed_relay_loop, surrender_with_deadline};
 use kxed_core::plugin::{AppState, BackgroundDrain, PluginResult, PluginStopToken};
 use kxed_utils::log_gate::LogWindow;
 use std::future::Future;

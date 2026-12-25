@@ -1,5 +1,5 @@
 use super::connection::connect_attached;
-use super::session::{message, Subscribed};
+use super::session::{Subscribed, message};
 use super::*;
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast::error::TryRecvError;

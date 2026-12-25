@@ -1,5 +1,5 @@
 use crate::mail::tls::check_transport_guard;
-use crate::mail::{MailAuth, MailPlugin, MailTlsMode, DEFAULT_MAX_INBOUND_MESSAGE_BYTES};
+use crate::mail::{DEFAULT_MAX_INBOUND_MESSAGE_BYTES, MailAuth, MailPlugin, MailTlsMode};
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
 use std::time::Duration;

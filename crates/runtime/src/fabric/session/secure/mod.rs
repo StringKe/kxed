@@ -5,7 +5,7 @@
 use crate::cluster_transport::PskKey;
 use crate::cluster_transport::{self, HandshakeProfile, VersionMismatchError};
 use crate::fabric::auth::{FabricKeyring, HandshakeRole};
-use crate::fabric::codec::{WireFrame, MAX_FRAME_REST, WIRE_SEGMENTS};
+use crate::fabric::codec::{MAX_FRAME_REST, WIRE_SEGMENTS, WireFrame};
 use crate::fabric::session::hello::check_hello_version;
 use crate::fabric::session::write::FrameSet;
 use crate::fabric::session::{HELLO_MAGIC, HELLO_VERSION};
@@ -16,12 +16,12 @@ use tokio::net::TcpStream;
 
 #[cfg(feature = "fuzz")]
 pub(crate) use crate::cluster_transport::MAX_HANDSHAKE_MESSAGE;
-#[cfg(test)]
-pub(crate) use crate::cluster_transport::{record_keys, NOISE_PARAMS};
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use crate::cluster_transport::{
-    seal_records, RecordKey, MAX_RECORD_PLAIN, PREAMBLE_LEN,
+    MAX_RECORD_PLAIN, PREAMBLE_LEN, RecordKey, seal_records,
 };
+#[cfg(test)]
+pub(crate) use crate::cluster_transport::{NOISE_PARAMS, record_keys};
 pub(crate) use crate::cluster_transport::{RecordReader, RecordWriter, SecureStream};
 
 pub(crate) const PROLOGUE_CONTEXT: &[u8] = b"kxed-fabric-noise";

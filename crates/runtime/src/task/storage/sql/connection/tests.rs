@@ -1,6 +1,6 @@
 use super::*;
-use crate::task::storage::{TaskLease, TaskStore};
 use crate::task::TaskId;
+use crate::task::storage::{TaskLease, TaskStore};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 
 #[test]
@@ -176,14 +176,16 @@ async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
     );
     assert_eq!(cancel.await, Err(TaskStoreError::Overloaded));
     drop(held);
-    assert!(!store
-        .inspect(id)
-        .await
-        .unwrap()
-        .found()
-        .unwrap()
-        .status
-        .is_terminal());
+    assert!(
+        !store
+            .inspect(id)
+            .await
+            .unwrap()
+            .found()
+            .unwrap()
+            .status
+            .is_terminal()
+    );
     store.close().await.unwrap();
 }
 

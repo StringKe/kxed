@@ -1,6 +1,6 @@
 use crate::locale::language_id;
 use crate::{Locale, MAX_LOCALE_BYTES};
-use fluent_langneg::{negotiate_languages, NegotiationStrategy};
+use fluent_langneg::{NegotiationStrategy, negotiate_languages};
 use unic_langid::LanguageIdentifier;
 
 /// `Accept-Language` 超出这个长度就整条不用：浏览器真实发送的远小于它，超长只可能是构造的。

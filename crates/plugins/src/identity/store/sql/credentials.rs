@@ -1,8 +1,8 @@
 //! `SqlIdentityStore` 认证凭据表（`<p>_user_credentials`）显式列投影 CRUD 与 `lookup_hash` 硬不变量守护。
 
+use super::SqlIdentityStore;
 use super::codec::{bool_val, decode_credential, opt_ts_val, ts_val};
 use super::error::{map_db_err, map_unavailable};
-use super::SqlIdentityStore;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{CredentialStatus, CredentialType, UserCredential};

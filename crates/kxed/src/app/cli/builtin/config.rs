@@ -1,10 +1,10 @@
-use super::redact::{cell, flatten, is_under, key_path as path, Leaf, REDACTED};
-use super::{config_error, flag, load, optional, ready, Builtin, BuiltinOutcome, CONFIG_CHECK};
-use crate::app::cli::exit::CONFIG as EX_CONFIG;
+use super::redact::{Leaf, REDACTED, cell, flatten, is_under, key_path as path};
+use super::{Builtin, BuiltinOutcome, CONFIG_CHECK, config_error, flag, load, optional, ready};
 use crate::app::App;
+use crate::app::cli::exit::CONFIG as EX_CONFIG;
 use futures_util::future::BoxFuture;
-use kxed_core::command::{usage_error, ArgKind, Cell, CommandTier, Output, ParsedArgs, Table};
 use kxed_core::AppErr;
+use kxed_core::command::{ArgKind, Cell, CommandTier, Output, ParsedArgs, Table, usage_error};
 use serde_json::Value;
 
 pub(super) const CHECK: Builtin = Builtin {
@@ -26,7 +26,10 @@ pub(super) const SHOW: Builtin = Builtin {
             "Only list this namespace or key prefix",
             "NAMESPACE",
         ),
-        flag("all", "Also list keys that are not configured and only have defaults"),
+        flag(
+            "all",
+            "Also list keys that are not configured and only have defaults",
+        ),
     ],
     optional_values: &[],
     tier: CommandTier::Offline,

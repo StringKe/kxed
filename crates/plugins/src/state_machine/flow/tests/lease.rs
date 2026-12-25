@@ -2,10 +2,10 @@ use super::super::definition::FlowDefinition;
 use super::super::error::FlowError;
 use super::super::model::{FlowEvent, Lease, RunStatus, StepEffect, StepStatus};
 use super::super::runner::Flow;
-use super::{flow, flow_on, handle, ok, TestClock, LEASE, RETRY_DELAY, SHORT_LEASE, SLOW_STEP};
+use super::{LEASE, RETRY_DELAY, SHORT_LEASE, SLOW_STEP, TestClock, flow, flow_on, handle, ok};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn only_one_executor_can_drive_a_run() {
@@ -102,11 +102,13 @@ async fn crashed_write_step_waits_for_confirmation_and_idempotent_step_takes_ove
     assert_eq!(expired.status, RunStatus::Failed);
     assert_eq!(expired.steps[0].status, StepStatus::Failed);
     assert_eq!(expired.steps[0].attempts, 1);
-    assert!(expired.steps[0]
-        .error
-        .as_deref()
-        .unwrap()
-        .contains("outcome unknown"));
+    assert!(
+        expired.steps[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("outcome unknown")
+    );
     assert_eq!(
         writes.load(Ordering::SeqCst),
         1,

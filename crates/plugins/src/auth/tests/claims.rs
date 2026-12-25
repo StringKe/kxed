@@ -1,8 +1,8 @@
 use super::support::*;
-use crate::auth::jsonwebtoken::{encode, EncodingKey, Header};
 use crate::auth::AuthPolicy;
+use crate::auth::jsonwebtoken::{EncodingKey, Header, encode};
 use axum::http::StatusCode;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 fn signed(tenant: Option<Value>) -> String {

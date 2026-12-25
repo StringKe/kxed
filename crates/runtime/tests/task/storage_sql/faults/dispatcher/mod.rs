@@ -1,10 +1,10 @@
 use super::super::cron_service::{every_second, wait_occurrences};
-use super::super::service_support::{settings, settled, until, Host, Probe};
+use super::super::service_support::{Host, Probe, settings, settled, until};
 use super::super::support::DatabaseFixture;
-use super::{untimed_host, FaultStore};
+use super::{FaultStore, untimed_host};
 use kxed_runtime::task::{TaskControlError, TaskOutcome, TaskService, TaskSubmitError};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 mod diagnostics;
@@ -120,10 +120,10 @@ async fn a_corrupt_cron_scan_pauses_cron_without_stopping_task_claims() {
 /// 排在队头的单条损坏记录仅隔离自身：dispatcher 保持运行，后续任务照常执行，损坏行保持未领取。
 #[tokio::test]
 async fn a_corrupt_queued_row_is_isolated_while_later_tasks_still_run() {
-    use kxed_runtime::task::storage::{StoredTaskType, TaskStore};
     use kxed_runtime::task::TaskSpec;
-    use sea_orm::sea_query::{Expr, ExprTrait, Query};
+    use kxed_runtime::task::storage::{StoredTaskType, TaskStore};
     use sea_orm::ConnectionTrait;
+    use sea_orm::sea_query::{Expr, ExprTrait, Query};
     let fixture = DatabaseFixture::new().await;
     let mut corrupt = super::super::support::admission();
     corrupt.task_type = StoredTaskType {
@@ -201,9 +201,11 @@ async fn claim_rows_beyond_the_limit_are_released_instead_of_overfilling_the_lan
         assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded((1, _))));
     }
     assert_eq!(host.state.attempts.lock().unwrap().len(), 4);
-    assert!(!host
-        .service
-        .render_metrics()
-        .contains("kxed_task_storage_error_total{operation=\"claim\"} 0\n"));
+    assert!(
+        !host
+            .service
+            .render_metrics()
+            .contains("kxed_task_storage_error_total{operation=\"claim\"} 0\n")
+    );
     assert_eq!(host.service.shutdown().await, Ok(()));
 }

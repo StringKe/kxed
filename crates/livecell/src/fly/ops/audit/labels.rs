@@ -1,8 +1,8 @@
+use crate::Language;
 use crate::fly::i18n::builtin;
 use crate::fly::ops::AuditLogPresenter;
 use crate::sdui::display::empty_text;
-use crate::sdui::{cell_text, ClosureCtx, Color};
-use crate::Language;
+use crate::sdui::{ClosureCtx, Color, cell_text};
 
 /// 列表与详情共用的取值到徽章颜色映射：权限变更蓝、认证事件青、越权拒绝红，其余灰。
 pub(super) const KIND_COLORS: [(&str, Color); 6] = [

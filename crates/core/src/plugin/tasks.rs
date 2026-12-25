@@ -1,7 +1,7 @@
-use super::health::PluginActivation;
 use super::PluginResult;
+use super::health::PluginActivation;
 use crate::transport::slow_poll::HandlerSite;
-use crate::transport::{catch_handler_panic, CaughtPanic};
+use crate::transport::{CaughtPanic, catch_handler_panic};
 use futures_util::future::poll_fn;
 use std::future::Future;
 use std::task::Poll;

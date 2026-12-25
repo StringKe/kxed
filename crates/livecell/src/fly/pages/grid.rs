@@ -2,7 +2,7 @@
 
 use crate::fly::dashboard::TableWidget;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IntoSchema, SchemaComponent};
-use crate::sdui::widgets::{render_widget, ChartWidget, Stat, StatWidget, Widget};
+use crate::sdui::widgets::{ChartWidget, Stat, StatWidget, Widget, render_widget};
 use crate::sdui::{Alert, Lazy, RenderSink, Tabs};
 use kxed_view::view;
 

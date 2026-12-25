@@ -1,13 +1,13 @@
 use super::support::Notes;
 use crate::fly::relation::RelationPages;
 use crate::fly::resource::{
-    EmbeddedRelation, ResourceRoutes, ViewPage, ACTION_DELETE, ACTION_SELECT_RELATION,
+    ACTION_DELETE, ACTION_SELECT_RELATION, EmbeddedRelation, ResourceRoutes, ViewPage,
 };
 use crate::sdui::{Effect, LivecellRuntime, Viewer};
 use serde_json::json;
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 fn has_ui_extras(assets: &kxed_view::Assets) -> bool {

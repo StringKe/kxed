@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{RenderSink, push_style};
 
 /// 键盘按键或组合键。组合键按 HTML 规范写成外层 `<kbd>` 嵌套每个按键的 `<kbd>`，读屏软件因此能区分「一次输入」与「其中的单个按键」。
 pub struct Kbd {

@@ -23,13 +23,17 @@ pub enum TaskRegisterError {
     InvalidName { key: u64 },
     #[error("Task key {key} has an invalid schema version")]
     InvalidVersion { key: u64 },
-    #[error("Task `{name}` declares max_input = {declared}; it must be between 1 and {limit} bytes (MAX_TASK_INPUT_BYTES), so pass larger data by reference")]
+    #[error(
+        "Task `{name}` declares max_input = {declared}; it must be between 1 and {limit} bytes (MAX_TASK_INPUT_BYTES), so pass larger data by reference"
+    )]
     InvalidInputLimit {
         name: &'static str,
         declared: usize,
         limit: usize,
     },
-    #[error("Task `{name}` declares max_result = {declared}; it must be between {min} and {limit} bytes (MAX_TASK_RESULT_BYTES), so return larger data by reference")]
+    #[error(
+        "Task `{name}` declares max_result = {declared}; it must be between {min} and {limit} bytes (MAX_TASK_RESULT_BYTES), so return larger data by reference"
+    )]
     InvalidResultLimit {
         name: &'static str,
         declared: usize,
@@ -43,18 +47,30 @@ pub enum TaskRegisterError {
     TooManyDeclarations { key: u64 },
     #[error("Task key {key} declares dead_letter, which requires durable Task storage")]
     DeadLetterRequiresDurable { key: u64 },
-    #[error("Task key {key} declares dead_letter, which only applies to normal Tasks that are not graph children")]
+    #[error(
+        "Task key {key} declares dead_letter, which only applies to normal Tasks that are not graph children"
+    )]
     DeadLetterNotNormal { key: u64 },
     #[error("Task key {key} declares a queue, which only applies to normal Tasks")]
     QueueNotNormal { key: u64 },
-    #[error("Task key {key} implements NormalTask::failed, which requires durable Task storage; configure tasks.storage.url or remove the failed hook")]
+    #[error(
+        "Task key {key} implements NormalTask::failed, which requires durable Task storage; configure tasks.storage.url or remove the failed hook"
+    )]
     FailedHookRequiresDurable { key: u64 },
-    #[error("Task key {key} declares rate or global_concurrency, which requires durable Task storage; configure tasks.storage.url or remove them")]
+    #[error(
+        "Task key {key} declares rate or global_concurrency, which requires durable Task storage; configure tasks.storage.url or remove them"
+    )]
     LimitRequiresDurable { key: u64 },
-    #[error("Task key {key} declares unique, which requires durable Task storage; configure tasks.storage.url or remove unique")]
+    #[error(
+        "Task key {key} declares unique, which requires durable Task storage; configure tasks.storage.url or remove unique"
+    )]
     UniqueRequiresDurable { key: u64 },
-    #[error("Task key {key} declares exclusive, which requires durable Task storage; configure tasks.storage.url or remove exclusive")]
+    #[error(
+        "Task key {key} declares exclusive, which requires durable Task storage; configure tasks.storage.url or remove exclusive"
+    )]
     ExclusiveRequiresDurable { key: u64 },
-    #[error("Task key {key} declares an invalid limit: rate needs a count of at least 1 per whole-millisecond window of 1ms..=24h, global_concurrency must be 1..=1024, and both apply to normal Tasks only")]
+    #[error(
+        "Task key {key} declares an invalid limit: rate needs a count of at least 1 per whole-millisecond window of 1ms..=24h, global_concurrency must be 1..=1024, and both apply to normal Tasks only"
+    )]
     InvalidLimit { key: u64 },
 }

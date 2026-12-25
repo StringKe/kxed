@@ -1,6 +1,6 @@
-use flate2::write::{DeflateEncoder, GzEncoder};
 use flate2::Compression;
-use kxed_utils::codec::{gunzip_bounded, inflate_bounded, CompressionError};
+use flate2::write::{DeflateEncoder, GzEncoder};
+use kxed_utils::codec::{CompressionError, gunzip_bounded, inflate_bounded};
 use std::io::Write;
 
 fn gzip_bytes(input: &[u8]) -> Vec<u8> {
@@ -122,7 +122,7 @@ fn inflate_bounded_handles_exact_limit_bomb_and_invalid_streams() {
 #[cfg(feature = "crypto")]
 #[test]
 fn sha256_hasher_streams_chunks_matches_oneshot_and_supports_reset_and_write() {
-    use kxed_utils::crypto::{sha256_bytes, sha256_hex, Sha256Hasher};
+    use kxed_utils::crypto::{Sha256Hasher, sha256_bytes, sha256_hex};
 
     let mut hasher = Sha256Hasher::new();
     hasher.update(b"hello ");

@@ -1,6 +1,6 @@
 use super::JsIsland;
-use crate::sdui::{script, style, ClosureCtx, SchemaComponentExt, ViewAsset, Widgets};
 use crate::RenderSsrExt;
+use crate::sdui::{ClosureCtx, SchemaComponentExt, ViewAsset, Widgets, script, style};
 use serde::Serialize;
 
 fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {

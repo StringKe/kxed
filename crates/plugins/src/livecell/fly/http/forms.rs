@@ -1,8 +1,8 @@
 use super::Failure;
 use crate::session::{CsrfError, Session};
+use axum::Form;
 use axum::extract::{FromRequest, Request};
 use axum::response::Response;
-use axum::Form;
 use kxed_livecell::fly::account::AccountError;
 use serde::Deserialize;
 
@@ -102,7 +102,7 @@ pub(super) async fn verify(session: &Session, fields: &Fields) -> Result<(), Fai
 /// 生产提取器解码表单体：拒绝时提取器状态只能是 413、415 或 422；接受时字段校验与长度上限一致。
 #[cfg(feature = "fuzz")]
 pub(crate) fn fuzz_decode(data: &[u8]) -> bool {
-    use axum::http::{header::CONTENT_TYPE, StatusCode};
+    use axum::http::{StatusCode, header::CONTENT_TYPE};
     const LIMIT: usize = 8;
     let request = axum::http::Request::builder()
         .method("POST")
@@ -121,12 +121,14 @@ pub(crate) fn fuzz_decode(data: &[u8]) -> bool {
             else {
                 panic!("a rejected form keeps the extractor status");
             };
-            assert!([
-                StatusCode::PAYLOAD_TOO_LARGE,
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                StatusCode::UNPROCESSABLE_ENTITY,
-            ]
-            .contains(&status));
+            assert!(
+                [
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                ]
+                .contains(&status)
+            );
             return false;
         }
     };

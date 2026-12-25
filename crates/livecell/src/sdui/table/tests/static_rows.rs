@@ -1,6 +1,6 @@
 use super::support::Render;
-use crate::sdui::table::{Table, TextColumn};
 use crate::sdui::SchemaComponentExt;
+use crate::sdui::table::{Table, TextColumn};
 use serde_json::json;
 
 #[test]

@@ -1,4 +1,4 @@
-use super::support::{admission, claim, Fixture};
+use super::support::{Fixture, admission, claim};
 use bytes::Bytes;
 use fred::interfaces::LuaInterface;
 use kxed_runtime::task::storage::{TaskAdmission, TaskCheckpoint, TaskStore};

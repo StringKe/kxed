@@ -6,8 +6,8 @@ use super::types::{TraceEntry, TraceLogRecord, TraceSeverity, TraceSpanRecord, T
 use crate::sync::Mutex;
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 /// 进程内当前活跃的调试会话计数；为 0 时 `is_recording()` 一次 Relaxed 读取即返，零堆分配。

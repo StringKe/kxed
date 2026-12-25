@@ -1,6 +1,6 @@
 use super::{DynamicSlot, ListKey, PatchFlags, SnapshotRenderOp, WireTemplateId};
 use crate::buffer::HtmlBuffer;
-use crate::render::{emit_event_id_for_path, EventPathSegment, EventRegistry};
+use crate::render::{EventPathSegment, EventRegistry, emit_event_id_for_path};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use smallvec::SmallVec;
 use std::collections::HashMap;

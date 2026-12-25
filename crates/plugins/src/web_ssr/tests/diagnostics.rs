@@ -1,7 +1,7 @@
 use super::*;
 use crate::web_ssr::{
-    smoke_check_ssr_bundle, KxedSsrContext, KxedSsrRequest, KxedSsrServerOnly, KxedSsrViewer,
-    SmokeOptions, SsrRenderConfig, SsrRenderer, WebSsrError, WebSsrPlugin,
+    KxedSsrContext, KxedSsrRequest, KxedSsrServerOnly, KxedSsrViewer, SmokeOptions,
+    SsrRenderConfig, SsrRenderer, WebSsrError, WebSsrPlugin, smoke_check_ssr_bundle,
 };
 use axum::body::Body;
 use axum::http::StatusCode;

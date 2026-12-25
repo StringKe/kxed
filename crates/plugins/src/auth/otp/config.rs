@@ -1,5 +1,5 @@
-use crate::auth::otp::format::{MAX_CODE_LEN, MIN_CODE_LEN};
 use crate::auth::otp::OtpPlugin;
+use crate::auth::otp::format::{MAX_CODE_LEN, MIN_CODE_LEN};
 use kxed_core::ConfigSection;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

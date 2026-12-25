@@ -2,10 +2,10 @@
 
 use super::DateTimeUtc;
 use kxed_utils::time::{
-    format_rfc3339_utc as format_system_time_rfc3339_utc,
+    TimeError, format_rfc3339_utc as format_system_time_rfc3339_utc,
     parse_rfc3339 as parse_system_time_rfc3339,
     parse_rfc3339_lenient as parse_system_time_rfc3339_lenient, system_time_from_unix_micros,
-    system_time_to_unix_micros, TimeError,
+    system_time_to_unix_micros,
 };
 use std::time::SystemTime;
 

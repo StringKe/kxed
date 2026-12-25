@@ -1,7 +1,7 @@
 use super::NshTables;
+use crate::delivery::SqlDeliveryStore;
 #[cfg(feature = "seaorm-migration")]
 use crate::delivery::delivery_migrations_with_tables;
-use crate::delivery::SqlDeliveryStore;
 use crate::nsh::NshError;
 use crate::seaorm::sea_orm::DatabaseConnection;
 

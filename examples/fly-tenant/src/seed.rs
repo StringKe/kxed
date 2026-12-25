@@ -9,7 +9,7 @@ use kxed::plugins::livecell::{FlyAdmin, USERNAME_TAKEN_CODE};
 use kxed::plugins::notify::{Channels, Notification, Recipient};
 use kxed::plugins::seaorm::{Seed, Seeder};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
 pub const DAVE_TOTP_SECRET: &[u8; 20] = b"kxed-fly-tenant-dave";
@@ -135,7 +135,7 @@ pub async fn demo_accounts(accounts: FlyAdmin<'_>, password: &str) -> Result<(),
 mod tests {
     use super::*;
     use kxed::config::SecretString;
-    use kxed::plugins::auth::{LoginStep, TotpSecret, TOTP_STEP_SECONDS};
+    use kxed::plugins::auth::{LoginStep, TOTP_STEP_SECONDS, TotpSecret};
     use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts};
     use kxed::plugins::seaorm::SeaOrmPlugin;
     use kxed::testing::PluginHarness;

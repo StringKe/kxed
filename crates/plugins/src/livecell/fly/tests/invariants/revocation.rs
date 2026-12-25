@@ -6,7 +6,7 @@ use crate::livecell::fly::sso_stateless::mesh_revocation::{
     RevocationVerdict::{Active, Revoked},
     SpokeRevocationCache, SsoRevokedEvent,
 };
-use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims};
+use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, now_unix};
 use crate::proptest_support::Rng;
 use futures_util::poll;
 use kxed_core::testing::EVENT_LIMIT;

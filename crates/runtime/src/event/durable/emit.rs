@@ -1,7 +1,7 @@
 use super::error::EmitError;
 #[cfg(feature = "task-sql")]
 use super::publication::submit_together;
-use super::publication::{emit_plain, publication, submit_batch, Publication};
+use super::publication::{Publication, emit_plain, publication, submit_batch};
 use crate::event::Event;
 #[cfg(feature = "task-sql")]
 use crate::task::AppCtxTasks as _;

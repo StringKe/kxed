@@ -1,6 +1,6 @@
 //! Foundation 体验站共用的顶部导航条：串联所有独立演示页面，保持各页面体验统一且不引入额外菜单面板干扰 E2E 回归。
 
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 
 const LINKS: [(&str, &str); 8] = [
     ("Form & Upload", "/"),

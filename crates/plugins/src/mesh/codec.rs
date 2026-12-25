@@ -1,11 +1,11 @@
 use crate::mesh::error::MeshError;
-use crate::mesh::protocol::{decode_frame, MeshFrame};
+use crate::mesh::protocol::{MeshFrame, decode_frame};
 use crate::mesh::types::MeshDirection;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};
+use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
-use flate2::Compression;
 use kxed_core::{ExposeSecret, SecretString};
 use std::io::{Read, Write};
 

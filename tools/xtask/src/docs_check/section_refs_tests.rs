@@ -1,4 +1,4 @@
-use super::section_refs::{check, Sections};
+use super::section_refs::{Sections, check};
 
 const SPEC: &str =
     "# SPEC\n\n## 1. 产品定义\n\n### 1.1 能力边界\n\n## 7. Task\n\n### 7.10 载荷编码\n";
@@ -39,11 +39,13 @@ fn anchored_links_other_targets_and_plain_numbers_pass() {
 fn a_plain_reference_to_an_existing_section_passes() {
     let source = "见 SPEC 第 1.1 节与 `benchmark/docs/BENCH.md` 第 3.5 节，`SPEC.md` 的第 7.10 节。\n\nSee SPEC section 7.10.\n\n本文第 9 节，API 第 3 节，UNKNOWN 第 4 节。\n\n```text\nSPEC 第 99 节\n```\n";
     assert!(run("docs/guide/X.md", source).is_empty());
-    assert!(run(
-        ".claude/rules/x.md",
-        "见 `benchmark/docs/BENCH.md` 第 3.5 节。\n"
-    )
-    .is_empty());
+    assert!(
+        run(
+            ".claude/rules/x.md",
+            "见 `benchmark/docs/BENCH.md` 第 3.5 节。\n"
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -51,7 +53,9 @@ fn a_short_name_resolves_to_the_unique_module_document() {
     let source = "见 PLUGIN 第 1 节与 BENCH 第 3.5 节。\n\n见 PLUGIN 第 9 节。\n";
     assert_eq!(
         run("crates/kxed/src/lib.md", source),
-        ["crates/kxed/src/lib.md:3: PLUGIN 第 9 节 refers to crates/core/docs/PLUGIN.md, which has no heading numbered 9; fix the number or link the heading anchor"]
+        [
+            "crates/kxed/src/lib.md:3: PLUGIN 第 9 节 refers to crates/core/docs/PLUGIN.md, which has no heading numbered 9; fix the number or link the heading anchor"
+        ]
     );
 }
 
@@ -59,9 +63,11 @@ fn a_short_name_resolves_to_the_unique_module_document() {
 fn a_short_name_shared_by_two_module_documents_is_not_guessed() {
     let mut sections =
         Sections::preloaded(&[("a/docs/X.md", "## 1. a\n"), ("b/docs/X.md", "## 1. b\n")]);
-    assert!(check("docs/Y.md", "见 X 第 7 节。\n", &mut sections)
-        .unwrap()
-        .is_empty());
+    assert!(
+        check("docs/Y.md", "见 X 第 7 节。\n", &mut sections)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

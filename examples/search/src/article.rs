@@ -3,7 +3,7 @@ use kxed::plugins::seaorm::sea_orm::sea_query::{
 };
 use kxed::plugins::seaorm::sea_orm::{EntityTrait, Select};
 use kxed::plugins::search::{IndexSchema, Searchable};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub(crate) mod entity {
     use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};

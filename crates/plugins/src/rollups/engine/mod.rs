@@ -9,19 +9,19 @@ mod round;
 mod work;
 mod work_cursor;
 
-pub(crate) use adapter::{wrap_registered, RegisteredRollup};
+pub(crate) use adapter::{RegisteredRollup, wrap_registered};
 pub use diff::{
     build_insert_statement, compute_cell_diff, load_existing_rows, upsert_typed_rows_within,
 };
 pub use refresh::{refresh_rollup, refresh_rollup_day, refresh_rollup_slices};
 
-use crate::rollups::clock::{add_duration, elapsed_secs, UtcDay};
+use crate::rollups::clock::{UtcDay, add_duration, elapsed_secs};
 use crate::rollups::config::RollupsConfig;
 use crate::rollups::error::RollupError;
 use crate::rollups::guard::WriteGuard;
 use crate::rollups::model::RollupSpec;
 use crate::rollups::snapshot::{SnapshotBackend, SnapshotUsage};
-use crate::rollups::store::{RollupLedgerStore, RollupStore, WindowRow, APP_WINDOW_KEY};
+use crate::rollups::store::{APP_WINDOW_KEY, RollupLedgerStore, RollupStore, WindowRow};
 use sea_orm::prelude::DateTimeUtc;
 use serde::Serialize;
 use std::collections::BTreeMap;

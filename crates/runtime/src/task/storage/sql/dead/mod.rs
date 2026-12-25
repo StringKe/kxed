@@ -1,4 +1,4 @@
-use super::{record, schema, SqlTaskStore, TaskAdmission, TaskStoreError, FORMAT};
+use super::{FORMAT, SqlTaskStore, TaskAdmission, TaskStoreError, record, schema};
 use crate::task::storage::{
     DeadCount, DeadLetterScan, DeadLetterStore, StoredDeadLetter, StoredTaskType,
 };

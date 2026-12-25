@@ -4,7 +4,7 @@ pub(crate) mod ops;
 use crate::mail::imap::account::ImapAccountConfig;
 use crate::mail::imap::error::{map_auth_error, map_imap_error};
 use crate::mail::tls::{
-    connect_implicit_tls, connect_plain, connect_tcp, upgrade_starttls, MailStream,
+    MailStream, connect_implicit_tls, connect_plain, connect_tcp, upgrade_starttls,
 };
 use crate::mail::{MailAuth, MailError, MailTlsMode};
 use async_imap::{Authenticator, Client, Session};

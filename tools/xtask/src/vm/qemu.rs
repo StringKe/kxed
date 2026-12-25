@@ -1,6 +1,6 @@
 use super::layout::{self, Guest};
 use super::qmp;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};

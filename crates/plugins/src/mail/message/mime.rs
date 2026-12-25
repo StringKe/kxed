@@ -1,8 +1,8 @@
 use super::PreparedMail;
 use crate::mail::MailError;
+use lettre::Message;
 use lettre::message::header::{ContentType, HeaderName, HeaderValue};
 use lettre::message::{MessageBuilder, MultiPart, SinglePart};
-use lettre::Message;
 
 impl PreparedMail {
     pub(crate) fn to_lettre_message(&self) -> Result<Message, MailError> {

@@ -1,4 +1,4 @@
-use super::{lease, record, RedisTaskStore};
+use super::{RedisTaskStore, lease, record};
 use crate::task::storage::{TaskLease, TaskStoreError};
 use serde_json::json;
 

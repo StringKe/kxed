@@ -1,12 +1,12 @@
 //! Panel 骨架页：包含 sidebar、导航树与面包屑；可见性裁剪在 `mount` 中异步完成后存入组件，`render` 同步读取快照。
 
 use kxed::plugins::livecell::sdui::{
+    Action, Brand, Breadcrumb, Color, ComponentEvent, ContentWidth, EventCtx, Link, LiveComponent,
+    LiveError, LiveResult, LiveResultExt, MountCtx, Navigation, NavigationAccess, NavigationGroup,
+    NavigationItem, PanelLayout, RenderCtx, RenderSsr, ResolvedNavigation, SchemaNode,
+    SchemaRender, Stat, StatWidget, TenantChoice, TenantSwitcher, UserMenu, Viewer, Widgets,
     navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
-    navigation_badge_target, Action, Brand, Breadcrumb, Color, ComponentEvent, ContentWidth,
-    EventCtx, Link, LiveComponent, LiveError, LiveResult, LiveResultExt, MountCtx, Navigation,
-    NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx, RenderSsr,
-    ResolvedNavigation, SchemaNode, SchemaRender, Stat, StatWidget, TenantChoice, TenantSwitcher,
-    UserMenu, Viewer, Widgets,
+    navigation_badge_target,
 };
 use kxed::view::view;
 

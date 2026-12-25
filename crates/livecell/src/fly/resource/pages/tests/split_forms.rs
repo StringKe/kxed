@@ -1,10 +1,10 @@
 use crate::fly::resource::{
-    ActionScope, CreatePage, EditPage, ListPage, ResourceAccess, ResourceAction, ResourceContract,
-    ResourceError, ViewPage, ACTION_SAVE,
+    ACTION_SAVE, ActionScope, CreatePage, EditPage, ListPage, ResourceAccess, ResourceAction,
+    ResourceContract, ResourceError, ViewPage,
 };
 use crate::sdui::table::{Record, RecordPage, TableQuery};
 use crate::sdui::{LivecellRuntime, Schema, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -232,8 +232,10 @@ async fn view_page_header_demotes_extra_primary_actions_and_handles_missing_key_
         }
 
         fn actions() -> Vec<ResourceAction> {
-            vec![ResourceAction::new("publish", ActionScope::Record)
-                .configure(|a| a.label("Publish").primary())]
+            vec![
+                ResourceAction::new("publish", ActionScope::Record)
+                    .configure(|a| a.label("Publish").primary()),
+            ]
         }
 
         async fn access(

@@ -1,10 +1,10 @@
 //! plugin 托管的 relay 循环与平滑停止。状态机见 SYNC.md。
 
 use super::SyncRelay;
-use crate::outbox::{run_managed_relay_loop, surrender_with_deadline, ManagedRoundOutcome};
+use crate::outbox::{ManagedRoundOutcome, run_managed_relay_loop, surrender_with_deadline};
+use crate::search::IndexWriter;
 use crate::search::sync::sql::now_ms;
 use crate::search::sync::store::SearchSyncStore;
-use crate::search::IndexWriter;
 use kxed_core::plugin::{BackgroundDrain, PluginResult, PluginStopToken};
 use kxed_utils::log_gate::LogWindow;
 use std::future::Future;

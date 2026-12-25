@@ -1,4 +1,4 @@
-use kxed_core::{fnv1a64, wire_shapes, WireShape, WireSurface};
+use kxed_core::{WireShape, WireSurface, fnv1a64, wire_shapes};
 use std::collections::BTreeMap;
 
 /// 各面都共用 Fabric kind，按 (surface, name, version) 落在宿主命名空间，最高字节放 surface，保证落在 `u16::MAX` 之上且各面互不重叠；对端形状不同只用于诊断，载荷兼容由 serde 规则判定。

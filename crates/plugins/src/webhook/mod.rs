@@ -37,29 +37,29 @@ pub use hooks::{WebhookAuthDecision, WebhookDeliveryAuthorizer, WebhookSignerRes
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use http::HttpWebhookTransport;
+pub use inbound::{
+    InboundAuthMode, InboundClaimOutcome, InboundDedupeStore, InboundWebhookCredential,
+    InboundWebhookCtx, InboundWebhookError, InboundWebhookSecretResolver, InboundWebhookVerifier,
+    MemoryInboundDedupeStore, is_constant_time_eq, verify_inbound_webhook,
+    verify_inbound_webhook_at,
+};
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use inbound::{
-    claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, prune_expired_inbound_dedupe,
-    SqlInboundDedupeStore, WEBHOOK_INBOUND_DEDUPE_TABLE,
-};
-pub use inbound::{
-    is_constant_time_eq, verify_inbound_webhook, verify_inbound_webhook_at, InboundAuthMode,
-    InboundClaimOutcome, InboundDedupeStore, InboundWebhookCredential, InboundWebhookCtx,
-    InboundWebhookError, InboundWebhookSecretResolver, InboundWebhookVerifier,
-    MemoryInboundDedupeStore,
+    SqlInboundDedupeStore, WEBHOOK_INBOUND_DEDUPE_TABLE, claim_inbound_dedupe_in_tx,
+    inbound_dedupe_migrations, prune_expired_inbound_dedupe,
 };
 pub use memory::MemoryWebhookOutboxStore;
 pub use plugin::{WebhookCapability, WebhookPlugin};
 pub use signer::{
-    is_sensitive_header_name, mask_header_map, mask_headers, WebhookSigner, REDACTED_HEADER_VALUE,
+    REDACTED_HEADER_VALUE, WebhookSigner, is_sensitive_header_name, mask_header_map, mask_headers,
 };
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use sql::{
-    webhook_outbox_migrations, webhook_outbox_migrations_with_tables, SqlWebhookOutboxStore,
+    SqlWebhookOutboxStore, webhook_outbox_migrations, webhook_outbox_migrations_with_tables,
 };
-pub use tables::{WebhookTables, WebhookTablesError, WEBHOOK_OUTBOX_TABLE};
+pub use tables::{WEBHOOK_OUTBOX_TABLE, WebhookTables, WebhookTablesError};
 pub use types::{
     OutboxTickReport, WebhookAttemptRecord, WebhookBackoffPolicy, WebhookDeliveryRequest,
     WebhookDeliveryResponse, WebhookDeliveryStatus, WebhookEnqueueRequest, WebhookOutboxError,
@@ -68,8 +68,8 @@ pub use types::{
 
 use dispatch::DeliveryEngine;
 use kxed_core::TraceContext;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;

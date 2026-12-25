@@ -3,7 +3,7 @@
 
 use super::resolved::{ResolvedGroup, ResolvedItem};
 use crate::sdui::schema::{ClosureCtx, Color};
-use crate::sdui::{view, RenderSink, RenderSsr};
+use crate::sdui::{RenderSink, RenderSsr, view};
 
 /// 分组（含子分组）里第一个此刻有内容的可见角标的颜色。
 pub(crate) fn group_badge_color(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> Option<Color> {

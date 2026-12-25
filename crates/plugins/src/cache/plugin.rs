@@ -6,7 +6,7 @@ use crate::cache::select::database_missing;
 use crate::cache::select::redis_backend;
 #[cfg(not(feature = "cache-redis"))]
 use crate::cache::select::redis_missing;
-use crate::cache::select::{choose, Choice};
+use crate::cache::select::{Choice, choose};
 use crate::cache::{Cache, CacheBackend, CacheConfig, CacheScope, CacheTables};
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
@@ -14,11 +14,11 @@ use kxed_core::plugin::{
     PluginStopToken, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalUse, ProcessTopology};
+use std::sync::Arc;
 #[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::time::{interval, timeout, MissedTickBehavior};
+use tokio::time::{MissedTickBehavior, interval, timeout};
 
 /// 清空只取退出窗口的一小段，剩余期限留给其后的 plugin。
 const CLEAR_FRACTION: f32 = 0.1;

@@ -2,8 +2,8 @@
 
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{
-    push_style, render_to_string, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
-    RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_style, render_to_string,
+    view,
 };
 
 #[derive(Clone)]

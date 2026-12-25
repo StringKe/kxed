@@ -2,7 +2,7 @@
 //! 自动统一路由前缀、权限门禁，并在 Cluster 内所有页面共享渲染 `SubNavigation`。
 
 use super::access::record_decision_timeout;
-use super::{routes, IntoLabel, Label, Panel, Shared, Visibility};
+use super::{IntoLabel, Label, Panel, Shared, Visibility, routes};
 use crate::fly::dashboard::DashboardContract;
 use crate::fly::frontend::FrontendPage;
 use crate::fly::pages::PageContract;
@@ -11,7 +11,7 @@ use crate::sdui::panel::{NavigationItem, SubNavigation, SubNavigationPosition};
 use crate::sdui::{IntoIcon, Language, LiveComponent, Viewer};
 use std::future::Future;
 use std::sync::Arc;
-use tokio::time::{timeout_at, Instant};
+use tokio::time::{Instant, timeout_at};
 
 type ClusterAction = Box<dyn FnOnce(Panel) -> Panel>;
 

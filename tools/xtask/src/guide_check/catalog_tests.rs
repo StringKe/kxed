@@ -1,4 +1,4 @@
-use super::catalog::{guides, select, Guide, SINGLE};
+use super::catalog::{Guide, SINGLE, guides, select};
 
 fn documents(paths: &[&str]) -> Vec<String> {
     guides(paths.iter().copied())
@@ -115,6 +115,8 @@ fn two_guides_with_one_package_name_are_reported_with_both_paths() {
             .collect();
     assert_eq!(
         super::shared_packages(&planned).unwrap(),
-        ["docs/guide/01-a.md and docs/guide/02-b.md both use package name `shared`; give each guide its own `[package] name`"]
+        [
+            "docs/guide/01-a.md and docs/guide/02-b.md both use package name `shared`; give each guide its own `[package] name`"
+        ]
     );
 }

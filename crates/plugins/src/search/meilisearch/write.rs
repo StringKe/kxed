@@ -1,8 +1,8 @@
 use super::batch::write_ops;
-use super::{missing_index, task, MeilisearchEngine};
+use super::{MeilisearchEngine, missing_index, task};
 use crate::search::http::{HttpClient, Reply};
 use crate::search::{
-    IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError, MAX_WINDOW,
+    IndexOperation, IndexSchema, IndexWriter, MAX_WINDOW, OperationOutcome, SearchError,
 };
 
 const MAX_VALUES_PER_FACET: u32 = 100_001;

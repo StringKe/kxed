@@ -2,9 +2,9 @@
 
 use super::schema::specs;
 use super::tables::SearchSyncTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
-use crate::seaorm::SqlDialect;
 
 pub(super) const OUTBOX_TABLE_COMMENT: &str = "检索同步 outbox：待同步到检索引擎的条目队列";
 pub(super) const DEAD_LETTER_TABLE_COMMENT: &str = "检索同步死信：重试耗尽或不可同步的条目";

@@ -1,11 +1,11 @@
 //! 同一个 `HELLO_VERSION` 的两个 revision 之间逐台滚动：裸 subject 的基线节点与 guard 之后的节点同时在线写通知，滚完再改写一次，每条通知只多不少。
 
-use super::support::{backlog, dead_letters, Sent, SUBJECTS};
+use super::support::{SUBJECTS, Sent, backlog, dead_letters};
 use crate::rooms_cluster::client::Client;
 use crate::upgrade_mix::cluster::{Cluster, DATA, NODES};
 use crate::upgrade_mix::notify::inbox;
 use crate::upgrade_mix::probes;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::time::{Duration, Instant};
 
 const SETTLE: Duration = Duration::from_secs(120);
@@ -80,7 +80,10 @@ pub fn run(cluster: &mut Cluster, client: &Client, base: &str, next: &str) -> Re
     let port = cluster.nodes[0].http;
     let updated = inbox::convert(cluster, next)?;
     let expected = (bare + user_dead) as u64;
-    ensure!(updated == expected, "recipient update rewrote {updated} rows, expected {expected} (bare inbox rows {bare} + bare dead letters {user_dead})");
+    ensure!(
+        updated == expected,
+        "recipient update rewrote {updated} rows, expected {expected} (bare inbox rows {bare} + bare dead letters {user_dead})"
+    );
     ensure!(
         inbox::convert(cluster, next)? == 0,
         "recipient update rerun was not zero"
@@ -100,6 +103,8 @@ pub fn run(cluster: &mut Cluster, client: &Client, base: &str, next: &str) -> Re
         (pending, dead) == (0, 0),
         "outbox pending={pending} dead letters={dead} after the retry"
     );
-    println!("upgrade-mix notify rolling: PASS, {total} acknowledged notifications ({bare} written by bare nodes) all readable, recipient update rewrote {updated}, rerun=0, dead letters retried={dead}");
+    println!(
+        "upgrade-mix notify rolling: PASS, {total} acknowledged notifications ({bare} written by bare nodes) all readable, recipient update rewrote {updated}, rerun=0, dead letters retried={dead}"
+    );
     Ok(())
 }

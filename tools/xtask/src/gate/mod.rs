@@ -19,7 +19,7 @@ mod windows;
 
 use crate::doctor::{self, Purpose};
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use steps::{Action, Step};
@@ -104,10 +104,12 @@ pub(crate) fn plan<'a>(all: &'a [Step], args: &[String]) -> Result<Vec<&'a Step>
                     all[at..].iter().collect()
                 } else {
                     let step = &all[at];
-                    vec![parts(step)
-                        .iter()
-                        .find(|part| part.name == name)
-                        .unwrap_or(step)]
+                    vec![
+                        parts(step)
+                            .iter()
+                            .find(|part| part.name == name)
+                            .unwrap_or(step),
+                    ]
                 };
                 index += 1;
             }

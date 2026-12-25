@@ -1,6 +1,6 @@
 use super::*;
 use crate::auth::engine::store_contract::{check_deletion, check_policies, graph_nodes};
-use crate::auth::engine::{now_utc_us, MemoryAuthzAuditSink};
+use crate::auth::engine::{MemoryAuthzAuditSink, now_utc_us};
 use crate::redis::cluster::{is_same_slot, key_slot};
 use crate::redis::{RedisPlugin, RedisPool};
 use kxed_core::testing::PluginHarness;

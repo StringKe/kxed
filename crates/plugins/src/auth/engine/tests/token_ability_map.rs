@@ -68,10 +68,12 @@ async fn token_ability_map_fail_closed_default_and_maps_inspect_and_plan_filter(
     // 1. 默认空映射 fail-closed：inspect 与 plan_filter 均拒绝未映射粗粒度能力
     let denied = authz.inspect(&view_req).await.unwrap();
     assert!(!denied.allowed);
-    assert!(denied
-        .matched_policies
-        .iter()
-        .any(|id| id == BUILTIN_FORBID_RESTRICTED_TOKEN_ID));
+    assert!(
+        denied
+            .matched_policies
+            .iter()
+            .any(|id| id == BUILTIN_FORBID_RESTRICTED_TOKEN_ID)
+    );
     let plan_denied = authz.plan_filter(&filter_req).await.unwrap();
     assert!(matches!(plan_denied, FilterPlan::DenyAll));
 
@@ -92,10 +94,12 @@ async fn token_ability_map_fail_closed_default_and_maps_inspect_and_plan_filter(
         .with_context(ctx_coarse);
     let update_denied = authz.inspect(&update_req).await.unwrap();
     assert!(!update_denied.allowed);
-    assert!(update_denied
-        .matched_policies
-        .iter()
-        .any(|id| id == BUILTIN_FORBID_RESTRICTED_TOKEN_ID));
+    assert!(
+        update_denied
+            .matched_policies
+            .iter()
+            .any(|id| id == BUILTIN_FORBID_RESTRICTED_TOKEN_ID)
+    );
 }
 
 #[tokio::test]
@@ -163,8 +167,10 @@ async fn token_ability_map_wildcard_still_enforces_principal_policy_and_active_s
         !bob_decision.allowed,
         "wildcard ability must never bypass principal-level forbid policy"
     );
-    assert!(bob_decision
-        .matched_policies
-        .iter()
-        .any(|id| id == "forbid-suspended-bob"));
+    assert!(
+        bob_decision
+            .matched_policies
+            .iter()
+            .any(|id| id == "forbid-suspended-bob")
+    );
 }

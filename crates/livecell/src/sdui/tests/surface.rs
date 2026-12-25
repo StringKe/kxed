@@ -1,7 +1,7 @@
 //! 容器外观：六种容器的根元素都写 `data-kxed-surface`，缺省是 `auto`；降级由 CSS 完成，渲染结果不随嵌套变化。
 
 use crate::sdui::layouts::{Collapse, CollapsePanel, Fieldset, Section, Tab, Tabs};
-use crate::sdui::{render_with_assets, Card, Infolist, Surface, TextEntry};
+use crate::sdui::{Card, Infolist, Surface, TextEntry, render_with_assets};
 use serde_json::json;
 
 const ALL: [Surface; 4] = [

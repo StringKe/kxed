@@ -1,10 +1,10 @@
-use super::super::record::{candidate_zones, normalize_name};
 use super::super::DnsError;
-use super::xml::{
-    build_change_batch, ensure_trailing_dot, parse_change_info, parse_error, parse_hosted_zones,
-    parse_rrsets, Change, Rrset,
-};
+use super::super::record::{candidate_zones, normalize_name};
 use super::Route53Dns;
+use super::xml::{
+    Change, Rrset, build_change_batch, ensure_trailing_dot, parse_change_info, parse_error,
+    parse_hosted_zones, parse_rrsets,
+};
 use reqwest::Method;
 use std::time::Instant;
 

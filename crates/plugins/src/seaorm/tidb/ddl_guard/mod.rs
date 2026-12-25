@@ -1,9 +1,9 @@
 //! 存量数据库安全 DDL 守卫：幂等探测/删除索引、建唯一键前查重返回样例、按实际列顺序与唯一性核验并带注释重建索引。
 
 use super::TiDbMigrationTarget;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::connection::dialect::detect;
 use crate::seaorm::sql::schema_name;
-use crate::seaorm::SqlDialect;
 use sea_orm::{ConnectionTrait, DbErr, QueryResult, Statement, Value};
 
 /// 默认建唯一键前查重返回的最大冲突样例数。

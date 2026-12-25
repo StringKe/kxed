@@ -1,14 +1,14 @@
 //! 就绪的 kxed-smoke 服务进程，以及经业务端口读写 `Settle` 与 ledger 计数的 HTTP 请求。
 
-use crate::support::{until, Running, Workdir, POLL};
+use crate::support::{POLL, Running, Workdir, until};
 use kxed::app::AddrFile;
 use kxed::serde_json::{self, Value};
 use kxed::testing::EVENT_LIMIT;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Instant;
 

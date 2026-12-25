@@ -1,7 +1,7 @@
 use super::bundle::AssetSourceKey;
 use super::{
-    static_content_hash, AssetDescriptor, AssetDescriptorSource, AssetSource, Script, ScriptOrder,
-    Style,
+    AssetDescriptor, AssetDescriptorSource, AssetSource, Script, ScriptOrder, Style,
+    static_content_hash,
 };
 use crate::HeadTag;
 use std::collections::{BTreeMap, HashSet};

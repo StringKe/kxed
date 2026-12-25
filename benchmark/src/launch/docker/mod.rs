@@ -3,8 +3,8 @@ mod netfilter;
 mod registry;
 
 use super::vars::{absolute, optional, required};
-use env::{memory, number, online_cpus, parse_subnet, parse_volumes, positive, Volume};
-pub(super) use registry::{remove_leftovers, Registry};
+use env::{Volume, memory, number, online_cpus, parse_subnet, parse_volumes, positive};
+pub(super) use registry::{Registry, remove_leftovers};
 use std::ffi::OsString;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -80,7 +80,10 @@ impl DockerConfig {
                 .iter()
                 .any(|volume| !volume.read_only && shared.starts_with(&volume.target))
             {
-                return Err(format!("KXED_BENCH_SHARED_DIR {} must lie inside a writable KXED_BENCH_DOCKER_VOLUMES mount so every instance sees the same files", shared.display()));
+                return Err(format!(
+                    "KXED_BENCH_SHARED_DIR {} must lie inside a writable KXED_BENCH_DOCKER_VOLUMES mount so every instance sees the same files",
+                    shared.display()
+                ));
             }
         }
         config.check_daemon()?;
@@ -136,7 +139,10 @@ impl DockerConfig {
             .ok_or("cpuset overflow")?;
         let last = first + self.cpus_per_node - 1;
         if let Some(online) = self.online_cpus.filter(|online| last >= *online) {
-            return Err(format!("instance {index} needs vCPU {first}-{last}, but only 0-{} are online; lower KXED_BENCH_DOCKER_CPU_BASE or KXED_BENCH_DOCKER_CPUS_PER_NODE", online - 1));
+            return Err(format!(
+                "instance {index} needs vCPU {first}-{last}, but only 0-{} are online; lower KXED_BENCH_DOCKER_CPU_BASE or KXED_BENCH_DOCKER_CPUS_PER_NODE",
+                online - 1
+            ));
         }
         Ok(if first == last {
             first.to_string()

@@ -3,7 +3,7 @@
 use crate::fly::account::{AccountTenant, MAX_ACCOUNT_NAME_CHARS};
 use crate::fly::i18n::msg;
 use crate::sdui::{Infolist, Rule, Schema, Table, TableState, TextColumn, TextEntry, TextInput};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) fn value(tenant: &AccountTenant) -> Value {
     json!({

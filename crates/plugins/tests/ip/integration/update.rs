@@ -1,15 +1,15 @@
 //! `ip.update`：本机 HTTP 服务下发新库，校验通过后原子替换内存与磁盘库；非合法 MMDB 或非 2xx 响应保留现用库且不改动文件。
 
-use crate::support::{fixture, COUNTRY, ENTERPRISE};
+use crate::support::{COUNTRY, ENTERPRISE, fixture};
+use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
-use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_plugins::client_meta::{ClientMetaPlugin, IpDatabase};
 use kxed_plugins::http_client::HttpClientPlugin;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const POLL: Duration = Duration::from_millis(5);

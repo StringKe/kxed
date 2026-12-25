@@ -1,6 +1,6 @@
-use super::expand::{expand, humanize, parse, snake, Kind};
+use super::expand::{Kind, expand, humanize, parse, snake};
 use quote::quote;
-use syn::{parse_quote, DeriveInput};
+use syn::{DeriveInput, parse_quote};
 
 fn error(input: DeriveInput) -> String {
     match parse(&input) {
@@ -193,7 +193,9 @@ fn expands_with_facade_and_plugins_roots() {
         .unwrap()
         .to_string();
     assert!(facade.contains("impl :: kxed :: plugins :: settings :: SettingsGroup for Mail"));
-    assert!(facade.contains(":: kxed :: plugins :: settings :: __private :: inventory :: submit !"));
+    assert!(
+        facade.contains(":: kxed :: plugins :: settings :: __private :: inventory :: submit !")
+    );
 
     let direct = expand(&input, &quote!(::kxed_plugins::settings))
         .unwrap()

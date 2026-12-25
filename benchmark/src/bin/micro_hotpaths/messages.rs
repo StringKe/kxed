@@ -1,6 +1,6 @@
+use kxed::AppErr;
 use kxed::http::extract::FieldViolation;
 use kxed::utils::text::truncate_chars_with_ellipsis;
-use kxed::AppErr;
 use std::hint::black_box;
 use std::time::Instant;
 

@@ -1,10 +1,10 @@
 //! `device-update` 后台热更新测试：使用 `HttpFake` 模拟正常热更新、ETag 304、SHA-256 校验与损坏规则回退保活。
 
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_plugins::client_meta::{ClientMetaPlugin, DeviceDetector, DeviceKind};
 use kxed_plugins::http_client::{FakeResponse, HttpClientPlugin, HttpFake, Method};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const POLL: Duration = Duration::from_millis(5);

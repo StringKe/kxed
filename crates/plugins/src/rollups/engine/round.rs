@@ -1,11 +1,11 @@
 //! 实时刻度执行 `run_tick`：在一致快照 `C` 内发现四重变更并重算，持写锁逐格 Diff、按 `max_rows_per_tx` 分批提交，末批推进单一发布水位线 `C` 与口径版本升级。
 
-use super::diff::{execute_staged_batch_within, StagedRow};
+use super::diff::{StagedRow, execute_staged_batch_within};
 use super::{RollupEngine, TickReport};
-use crate::rollups::clock::{elapsed_secs, floor_tick, next_tick_after, sub_duration, UtcDay};
+use crate::rollups::clock::{UtcDay, elapsed_secs, floor_tick, next_tick_after, sub_duration};
 use crate::rollups::error::RollupError;
 use crate::rollups::metrics;
-use crate::rollups::store::{WindowRow, WriteLockGuard, APP_WINDOW_KEY};
+use crate::rollups::store::{APP_WINDOW_KEY, WindowRow, WriteLockGuard};
 use kxed_utils::algo::chunk_by_count;
 use sea_orm::prelude::DateTimeUtc;
 use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};

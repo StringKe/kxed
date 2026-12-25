@@ -2,11 +2,11 @@
 
 use super::types::is_safe_backdrop_url;
 use super::{
-    HeatmapBackdrop, HeatmapOverlay, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint,
-    ReachSegment, HEATMAP_OVERLAY_ISLAND_KIND,
+    HEATMAP_OVERLAY_ISLAND_KIND, HeatmapBackdrop, HeatmapOverlay, HeatmapOverlayMode,
+    HeatmapPalette, HeatmapPoint, ReachSegment,
 };
-use crate::sdui::ViewAsset;
 use crate::RenderSsrExt;
+use crate::sdui::ViewAsset;
 use serde_json::Value;
 
 fn has_asset(assets: &crate::sdui::kxed_view::Assets, suffix: &str) -> bool {

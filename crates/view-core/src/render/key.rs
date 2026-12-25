@@ -1,6 +1,6 @@
 use super::event_scope::ScopeHasher;
 use crate::block::ListKey;
-use crate::buffer::{encode_comment_key_into, needs_comment_key_encoding, HtmlBuffer};
+use crate::buffer::{HtmlBuffer, encode_comment_key_into, needs_comment_key_encoding};
 use std::borrow::Cow;
 
 /// SSR 事件路径栈上借用键（仅在实际输出事件属性时延迟转为拥有态 `ListKey`，无事件列表零堆分配）。

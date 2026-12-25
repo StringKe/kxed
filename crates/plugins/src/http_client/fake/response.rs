@@ -1,7 +1,7 @@
 use crate::http_client::{HttpClientError, HttpResponse};
 use bytes::Bytes;
-use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::StatusCode;
+use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde::Serialize;
 
 /// [`HttpFake`](crate::http_client::HttpFake) 路由给出的结局：一个回包，或一次连接失败、超时。

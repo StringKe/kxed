@@ -1,9 +1,9 @@
 use super::cron::schedule;
-use super::{held, user, Isolated};
+use super::{Isolated, held, user};
 use crate::support::admission;
 use kxed_core::audit::{Actor, ActorIdKind};
-use kxed_runtime::task::storage::{CronStore, SqlTaskStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{CronStore, SqlTaskStore, TaskStore, TaskStoreError};
 use std::time::Duration;
 
 #[tokio::test]
@@ -60,15 +60,17 @@ async fn uuid_and_varchar_actor_ids_round_trip_through_every_write_path() {
         let input = schedule(actor.clone());
         let registered = store.register_cron(input.clone()).await.unwrap();
         assert_eq!(registered.admission.actor, actor, "{kind:?}");
-        assert!(store
-            .cancel_cron(
-                input.id,
-                registered.incarnation,
-                Duration::from_secs(60),
-                actor.clone()
-            )
-            .await
-            .unwrap());
+        assert!(
+            store
+                .cancel_cron(
+                    input.id,
+                    registered.incarnation,
+                    Duration::from_secs(60),
+                    actor.clone()
+                )
+                .await
+                .unwrap()
+        );
         let restored = store.register_cron(input).await.unwrap();
         assert_eq!(restored.admission.actor, actor, "{kind:?}");
 

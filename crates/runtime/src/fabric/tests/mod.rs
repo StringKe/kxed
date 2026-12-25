@@ -1,6 +1,6 @@
-use crate::fabric::handle::{tcp_pair, CountingHandler, EchoHandler, FabricHandle};
+use crate::fabric::handle::{CountingHandler, EchoHandler, FabricHandle, tcp_pair};
 use crate::fabric::types::{
-    AskError, AskHandlerError, Dest, Envelope, MailboxHandler, NodeId, Reject, MAX_PAYLOAD,
+    AskError, AskHandlerError, Dest, Envelope, MAX_PAYLOAD, MailboxHandler, NodeId, Reject,
 };
 use bytes::Bytes;
 use std::sync::Arc;

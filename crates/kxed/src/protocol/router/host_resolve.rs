@@ -1,16 +1,16 @@
 //! 域名路由子树、泛域名模板与域名重定向的启动期解析、冲突检查、`routes` 视图与离线打包。
 
+use super::Router;
 use super::host::{HostBinding, ResolvedHostTree, ResolvedPatternTree, ResolvedSites};
 use super::host_config::resolve_config_host;
 use super::host_dispatch::HostDispatch;
 use super::site_layer::SitePolicyLayer;
 use super::site_policy::{SitePolicyScope, SitePolicyTable};
-use super::Router;
 use crate::protocol::mount_ws_routes;
 use crate::server::{Runtime, WsRoute};
 use axum::Router as AxumRouter;
 use kxed_core::command::RouteInfo;
-use kxed_core::{catch_route_conflict, claims_reserved_http_path, ConfigRepository};
+use kxed_core::{ConfigRepository, catch_route_conflict, claims_reserved_http_path};
 use serde_json::Value;
 use std::sync::Arc;
 

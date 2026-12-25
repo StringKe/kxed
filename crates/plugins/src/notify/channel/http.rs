@@ -1,8 +1,8 @@
 use super::{ChannelDelivery, NotifyChannel};
 use crate::http_client::{AppCtxHttp, HttpClientCapability, HttpClientError};
 use crate::outbox::http::post_webhook_json_raw;
-use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;
+use kxed_core::plugin::PluginDeclaration;
 
 /// 把通道正文原样 POST 到一个固定 URL 的通用通道，适合 Slack、飞书等 incoming webhook 与应用自己的投递服务。
 /// 请求经 `HttpClientPlugin` 发出（期限、地址过滤与 `HttpFake` 照常生效），带 `Idempotency-Key: <outbox_id>`；上游 5xx、429、408 与网络失败退避重试，其余 4xx 进死信。

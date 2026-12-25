@@ -1,23 +1,23 @@
 use super::service::Directory;
 use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
+use crate::livecell::LivecellPlugin;
 use crate::livecell::fly::{
     AccountHook, AccountPageKind, AccountPageOutcome, AsyncAccountHookRegistry, FlyAccountPlugin,
     FlyAccounts, OverrideHookMode,
 };
-use crate::livecell::LivecellPlugin;
 use crate::session::SessionPlugin;
+use axum::Router;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::Router;
 use kxed_core::testing::PluginHarness;
+use kxed_livecell::RenderCtx;
 use kxed_livecell::hooks::{
     HookAmbient, HookScope, RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
 };
-use kxed_livecell::RenderCtx;
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn async_and_sync_hooks_merge_by_weight_and_seq() {

@@ -1,7 +1,7 @@
 //! 正式 `kxed-smoke` binary 以 `fabric-failure` feature 构建，ready 之后注入一次 Fabric 自有 task 失败：进程必须不等信号自行停机、以非零码退出，日志带终局失败的来源与原因。
 
 use crate::support::{self, process::ChildGuard};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -25,7 +25,9 @@ pub fn run() -> Result<()> {
         eprintln!("{}", support::failure_log_tail(&log));
     }
     result?;
-    println!("PASS: Fabric task terminal failure exits the kxed-smoke binary non-zero with the cause logged");
+    println!(
+        "PASS: Fabric task terminal failure exits the kxed-smoke binary non-zero with the cause logged"
+    );
     Ok(())
 }
 

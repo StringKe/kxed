@@ -1,7 +1,7 @@
-use super::authorize::{
-    build_code_redirect, build_error_redirect, AuthorizeDecision, ConsentChallenge, ConsentDecision,
-};
 use super::OAuthProviderService;
+use super::authorize::{
+    AuthorizeDecision, ConsentChallenge, ConsentDecision, build_code_redirect, build_error_redirect,
+};
 use crate::auth::provider::crypto::{
     generate_token, hash_secret, now_unix_secs, verify_csrf_payload,
 };

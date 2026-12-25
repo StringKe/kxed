@@ -1,4 +1,4 @@
-use super::{unavailable, CAS_ATTEMPTS, SLOW_DOWN_INCREMENT_SECS};
+use super::{CAS_ATTEMPTS, SLOW_DOWN_INCREMENT_SECS, unavailable};
 use crate::auth::provider::{
     DeviceCodeStatus, DevicePollResult, LogoutDeliveryJob, LogoutDeliveryStatus,
     OAuthProviderError, StoredDeviceCode,

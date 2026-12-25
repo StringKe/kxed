@@ -1,4 +1,4 @@
-use super::super::{connection_rules, TaskStoreError};
+use super::super::{TaskStoreError, connection_rules};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
 use fred::socket2::TcpKeepalive;
 use fred::types::config::UnresponsiveConfig;

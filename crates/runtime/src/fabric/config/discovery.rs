@@ -1,6 +1,6 @@
 //! 网卡单播地址自动推导与免手写 seeds 的节点自动发现配置。
 
-use super::{parse_addr, FabricConfigError};
+use super::{FabricConfigError, parse_addr};
 use ipnet::IpNet;
 use serde::Deserialize;
 use std::net::{IpAddr, SocketAddr};

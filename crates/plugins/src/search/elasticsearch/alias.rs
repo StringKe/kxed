@@ -1,8 +1,8 @@
 use super::Cluster;
-use crate::search::http::Reply;
 use crate::search::SearchError;
+use crate::search::http::Reply;
 use reqwest::Method;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 impl Cluster {

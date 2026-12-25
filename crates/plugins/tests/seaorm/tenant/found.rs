@@ -1,17 +1,17 @@
 //! `Found<E>` 路由模型绑定：`#[tenant]` 实体只绑定当前租户的行，多参数路由按 `PARAM` 取参数，审计实体默认不绑定软删除行。
 
-use crate::entities::{ledger, order, tenant, NOT_FOUND, TENANT_REQUIRED};
+use crate::entities::{NOT_FOUND, TENANT_REQUIRED, ledger, order, tenant};
+use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::AppState;
 use kxed_core::{GuardName, Identity, RequestContext, StatusCode};
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, ColumnTrait};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
-use kxed_plugins::seaorm::tenant::{insert_in, TenantScoped};
-use kxed_plugins::seaorm::{audit, Found, FoundWithTrashed};
+use kxed_plugins::seaorm::tenant::{TenantScoped, insert_in};
+use kxed_plugins::seaorm::{Found, FoundWithTrashed, audit};
 use std::sync::Arc;
 use tower::ServiceExt;
 

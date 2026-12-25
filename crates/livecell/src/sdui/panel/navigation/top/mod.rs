@@ -3,15 +3,15 @@
 
 mod links;
 
-use super::render::{marking, Marking};
+use super::render::{Marking, marking};
 use super::resolved::ResolvedNavigation;
-use super::split::{top_entries, TopEntry};
+use super::split::{TopEntry, top_entries};
 use crate::hooks::ShellHook;
-use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
+use crate::sdui::overlay::{DROPDOWN_TRANSITION, state_key};
 use crate::sdui::panel::hook_slots::wrap_shell;
-use crate::sdui::panel::{declare_skeleton, scroll_edges, NavigationMode};
+use crate::sdui::panel::{NavigationMode, declare_skeleton, scroll_edges};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
 use links::{
     render_content, render_item_link, render_item_link_flat, render_panel_rows, target_flags,
 };

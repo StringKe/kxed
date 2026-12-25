@@ -112,7 +112,7 @@ pub(super) fn error(error: fred::error::Error) -> TaskStoreError {
 
 #[cfg(test)]
 mod tests {
-    use super::{error, TaskStoreError};
+    use super::{TaskStoreError, error};
     use crate::task::TaskId;
     use fred::error::{Error, ErrorKind};
 

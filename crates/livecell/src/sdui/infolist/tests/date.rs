@@ -82,8 +82,8 @@ fn date_entry_calendar_date_never_emits_browser_timezone_rewrite() {
 #[tokio::test]
 async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
     use crate::fly::panel::{
-        MemoryTimezoneStore, Panel, PanelAccess, PanelDefaults, TimezoneSwitcher,
-        ACTION_SET_TIMEZONE,
+        ACTION_SET_TIMEZONE, MemoryTimezoneStore, Panel, PanelAccess, PanelDefaults,
+        TimezoneSwitcher,
     };
     use crate::sdui::{Infolist, LiveComponent, LivecellRuntime, RenderCtx, Viewer};
     use std::sync::Arc;

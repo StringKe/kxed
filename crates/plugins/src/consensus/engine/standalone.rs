@@ -1,6 +1,6 @@
 use crate::consensus::config::ConsensusConfig;
 use crate::consensus::engine::{
-    decode_engine_snapshot, encode_engine_snapshot, ConsensusEngine, DedupTable,
+    ConsensusEngine, DedupTable, decode_engine_snapshot, encode_engine_snapshot,
 };
 use crate::consensus::error::ConsensusError;
 use crate::consensus::log_store::LogStore;

@@ -1,12 +1,12 @@
 use crate::mail::imap::error::map_imap_error;
 use crate::mail::imap::types::{
-    check_uid_validity, ImapFetchBatch, ImapFetchedMessage, ImapUidCursor, MailboxInfo,
-    MailboxStatus,
+    ImapFetchBatch, ImapFetchedMessage, ImapUidCursor, MailboxInfo, MailboxStatus,
+    check_uid_validity,
 };
 use crate::mail::tls::MailStream;
 use crate::mail::{InboundMail, InboundMailLimits, MailError};
-use async_imap::types::{Fetch, Flag, Mailbox};
 use async_imap::Session;
+use async_imap::types::{Fetch, Flag, Mailbox};
 use futures_util::TryStreamExt;
 
 pub(crate) async fn list_mailboxes(

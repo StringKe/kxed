@@ -1,13 +1,13 @@
 //! 首屏文档生成失败时，已挂载的 page 必须立即回收：浏览器与接入节点都拿不到 page token，留到过期才回收会让重复刷新占满 `max_pages`。
 
-use crate::recovery::{ask, PEER};
-use crate::scripted::{plugin, ScriptedMesh};
+use crate::recovery::{PEER, ask};
+use crate::scripted::{ScriptedMesh, plugin};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::Layout;
 use kxed_plugins::livecell::LivecellInbound;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -6,8 +6,8 @@ mod server;
 mod shutdown;
 mod startup;
 
-use kxed_core::plugin::{PluginManager, PluginStatus};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{PluginManager, PluginStatus};
 use kxed_plugins::redis::RedisPlugin;
 use std::time::{Duration, Instant};
 

@@ -1,4 +1,4 @@
-use super::{unavailable, SqlSessionStore};
+use super::{SqlSessionStore, unavailable};
 use crate::session::SessionKey;
 use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};

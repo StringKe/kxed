@@ -1,15 +1,19 @@
-use super::paragraph_length::{applies, check, run, CELL_LIMIT, GLOSSARY_LIMIT, LIMIT};
+use super::paragraph_length::{CELL_LIMIT, GLOSSARY_LIMIT, LIMIT, applies, check, run};
 
 fn prose(length: usize) -> String {
     "字".repeat(length)
 }
 
 fn failure(document: &str, line: usize, length: usize) -> String {
-    format!("{document}:{line}: a paragraph of {length} characters, inline code included; keep paragraphs within {LIMIT} by splitting it into list items, a table or shorter paragraphs")
+    format!(
+        "{document}:{line}: a paragraph of {length} characters, inline code included; keep paragraphs within {LIMIT} by splitting it into list items, a table or shorter paragraphs"
+    )
 }
 
 fn cell_failure(document: &str, line: usize, length: usize) -> String {
-    format!("{document}:{line}: a table cell with {length} characters of prose; keep cells within {CELL_LIMIT} by moving the detail below the table")
+    format!(
+        "{document}:{line}: a table cell with {length} characters of prose; keep cells within {CELL_LIMIT} by moving the detail below the table"
+    )
 }
 
 #[test]
@@ -148,7 +152,9 @@ fn the_patch_readme_is_optional() {
 }
 
 fn glossary_row_failure(line: usize, length: usize) -> String {
-    format!("docs/reference/GLOSSARY.md:{line}: a glossary row of {length} characters, link targets included; keep rows within {GLOSSARY_LIMIT} by leaving signatures, status codes and flows to the linked document")
+    format!(
+        "docs/reference/GLOSSARY.md:{line}: a glossary row of {length} characters, link targets included; keep rows within {GLOSSARY_LIMIT} by leaving signatures, status codes and flows to the linked document"
+    )
 }
 
 #[test]
@@ -173,7 +179,11 @@ fn a_glossary_row_counts_its_source_characters_and_other_documents_are_exempt() 
 #[test]
 fn glossary_rows_are_counted_one_by_one_across_tables() {
     let long = prose(GLOSSARY_LIMIT + 1);
-    let source = format!("| 术语 | 定义 |\n| --- | --- |\n| 甲 | {} |\n| 乙 | {long} |\n\n文字\n\n| 名字 | 内容 |\n| --- | --- |\n| 丙 | {} |\n", prose(10), prose(10));
+    let source = format!(
+        "| 术语 | 定义 |\n| --- | --- |\n| 甲 | {} |\n| 乙 | {long} |\n\n文字\n\n| 名字 | 内容 |\n| --- | --- |\n| 丙 | {} |\n",
+        prose(10),
+        prose(10)
+    );
     assert_eq!(
         check("docs/reference/GLOSSARY.md", &source),
         [

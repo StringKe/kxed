@@ -1,16 +1,16 @@
 use crate::support::{documented, fetch};
 use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::http::{Method, StatusCode};
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_plugins::openapi::utoipa::openapi::path::{HttpMethod, Operation, PathItem, Paths};
 use kxed_plugins::openapi::utoipa::openapi::security::{
     ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme,
 };
 use kxed_plugins::openapi::utoipa::openapi::tag::Tag;
 use kxed_plugins::openapi::utoipa::openapi::{ComponentsBuilder, Info, OpenApi, OpenApiBuilder};
-use kxed_plugins::openapi::{methods, OpenApiPlugin, RouteDocs};
+use kxed_plugins::openapi::{OpenApiPlugin, RouteDocs, methods};
 use serde_json::Value;
 
 /// 应用用 `#[derive(utoipa::OpenApi)]` 写的附加文档：一个标签、一个安全方案与一条不经 `Router::api` 的路径。
@@ -179,10 +179,12 @@ async fn the_reference_page_and_its_scripts_carry_their_own_cache_and_frame_poli
     let http = running.http().unwrap();
     let (status, headers, page) = fetch(&http, "/docs").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(headers[CONTENT_TYPE]
-        .to_str()
-        .unwrap()
-        .starts_with("text/html"));
+    assert!(
+        headers[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/html")
+    );
     assert_eq!(headers[CACHE_CONTROL], "no-cache");
     let policy = headers[CONTENT_SECURITY_POLICY].to_str().unwrap();
     for directive in [
@@ -198,10 +200,12 @@ async fn the_reference_page_and_its_scripts_carry_their_own_cache_and_frame_poli
     let cache = headers[CACHE_CONTROL].to_str().unwrap();
     assert!(cache.contains("immutable"), "{cache}");
     let (_, headers, script) = fetch(&http, "/docs/init.js").await;
-    assert!(headers[CONTENT_TYPE]
-        .to_str()
-        .unwrap()
-        .starts_with("text/javascript"));
+    assert!(
+        headers[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/javascript")
+    );
     assert!(script.contains("\"/openapi.json\""), "{script}");
     assert!(script.contains("telemetry: false"), "{script}");
     running.shutdown().await.unwrap();

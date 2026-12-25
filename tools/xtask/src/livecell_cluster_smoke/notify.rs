@@ -1,11 +1,11 @@
 //! 按收件人的会话通知：登录用户 alice 的页面与 WebSocket 都在 Node A，handler 在 Node B 执行，通知经 relay 写进 Node A 上的页面；Node A 被 SIGSTOP 或 SIGKILL 时 Node B 上的调用照常返回，恢复或重启后的新通知照常送达。
 
 use super::assert::{extract_attr, metric_value, wait_for_convergence};
-use super::spawn::{http_a, http_b, ClusterNodes, GATE};
+use super::spawn::{ClusterNodes, GATE, http_a, http_b};
 use super::ws::WsClient;
 use crate::protocol::{self, http};
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::json;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -105,7 +105,9 @@ pub(super) fn assert_recipient_notify(page: &mut SignedIn) -> Result<()> {
         "cluster-notify with an invalid guard returned {}",
         invalid.0
     );
-    println!("notify relay: node B -> alice's page on node A delivered, node A local write 1, invalid guard 400");
+    println!(
+        "notify relay: node B -> alice's page on node A delivered, node A local write 1, invalid guard 400"
+    );
     Ok(())
 }
 

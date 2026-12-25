@@ -3,10 +3,10 @@
 use crate::transport_limits::{http_get, split_response, transport_config};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 const POLL: Duration = Duration::from_millis(20);

@@ -7,7 +7,7 @@ use kxed::axum::extract::State;
 use kxed::axum::http::{HeaderMap, Uri};
 use kxed::logging::Logging;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use parking_lot::Mutex;
 use std::net::SocketAddr;
 use std::sync::Arc;

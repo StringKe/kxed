@@ -1,15 +1,15 @@
-use crate::mesh::config::{MeshConfig, DEFAULT_MAX_FRAME_BYTES};
+use crate::mesh::config::{DEFAULT_MAX_FRAME_BYTES, MeshConfig};
 use crate::mesh::plugin::{MeshBoundAddr, MeshPlugin};
 use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use crate::mesh::transport::dial_outbound;
 use crate::security::{SecurityMetrics, SecurityPlugin, SecurityRejectReason};
+use axum::Router;
 use axum::body::Body;
-use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::ConnectInfo;
+use axum::extract::ws::WebSocketUpgrade;
 use axum::http::header::{HOST, ORIGIN};
 use axum::http::{HeaderValue, Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
@@ -21,8 +21,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_tungstenite::connect_async;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Error as WsError;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tower::ServiceExt;
 
 const PSK: &str = "0123456789abcdef0123456789abcdef";
@@ -207,15 +207,15 @@ async fn standalone_mesh_bind_does_not_exempt_main_http_from_cswsh_origin_guard(
 #[cfg(feature = "auth")]
 mod auth_interop {
     use super::*;
-    use crate::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
     use crate::auth::AuthPlugin;
+    use crate::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     use axum::http::header::AUTHORIZATION;
     use axum::middleware::Next;
     use axum::response::Response;
-    use base64::engine::general_purpose::STANDARD;
     use base64::Engine as _;
-    use kxed_core::plugin::AppState;
+    use base64::engine::general_purpose::STANDARD;
     use kxed_core::RequestContext;
+    use kxed_core::plugin::AppState;
     use serde::Serialize;
     use serde_json::json;
 

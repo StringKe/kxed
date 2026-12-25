@@ -4,7 +4,7 @@ mod drop_guard;
 
 use super::context::RunParts;
 use super::graph::{
-    capabilities_of, published_of, resolve_graph, PluginRegistry, RegisteredPlugin,
+    PluginRegistry, RegisteredPlugin, capabilities_of, published_of, resolve_graph,
 };
 use super::health::{PluginHealth, PluginReadiness};
 use super::task_group::TaskGroup;

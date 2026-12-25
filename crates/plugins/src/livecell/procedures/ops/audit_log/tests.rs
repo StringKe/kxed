@@ -264,9 +264,9 @@ fn parse_sort_defaults_to_created_at_desc_and_rejects_unknown_columns() {
 #[tokio::test]
 async fn source_falls_back_to_audit_log_store_and_database_connection() {
     use crate::seaorm::audit::history::{
-        history_migrations_with, record_with, AuditLogStore, AuditTables, SqlAuditLogStore,
+        AuditLogStore, AuditTables, SqlAuditLogStore, history_migrations_with, record_with,
     };
-    use crate::seaorm::audit::{self, within_actor, Actor};
+    use crate::seaorm::audit::{self, Actor, within_actor};
     use crate::seaorm::sea_orm::Database;
     use crate::seaorm::sea_orm_migration::SchemaManager;
     use kxed_livecell::fly::ops::AuditLogFilter;

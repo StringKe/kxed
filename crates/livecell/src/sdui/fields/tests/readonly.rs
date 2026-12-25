@@ -2,11 +2,11 @@
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    view, AttrBagExt, Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption,
+    AttrBagExt, Checkbox, CheckboxList, CheckboxOption, Chip, ChipGroup, ChipOption,
     ChoiceControlKind, Closure, ColorPicker, ElementKind, Field, FieldChrome, Radio, RadioOption,
     RenderOperation, RenderSink, SchemaComponent, SchemaComponentExt, SegmentedControl,
     SegmentedOption, Select, SelectOption, Slider, Toggle, ToggleButtonOption, ToggleButtons,
-    Viewer,
+    Viewer, view,
 };
 use serde_json::json;
 use std::collections::BTreeMap;

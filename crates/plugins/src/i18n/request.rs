@@ -1,7 +1,7 @@
 use crate::i18n::config::LocaleNegotiation;
 pub use crate::i18n::preferred::LocaleCookie;
 pub(crate) use crate::i18n::preferred::{
-    detect_https, negotiation_inputs, query_locale, PreferredLocale,
+    PreferredLocale, detect_https, negotiation_inputs, query_locale,
 };
 use crate::i18n::route_policy::{extract_path_locale, merge_route_and_site_locale};
 use crate::i18n::setup::LanguageSetup;
@@ -11,8 +11,8 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::{AppCtx, AppErr};
 use kxed_i18n::{
-    locale_set_cookie_named, negotiate, Catalog, Language, Locale, LocaleInputs, MessageArg,
-    PageLanguage, TextDirection,
+    Catalog, Language, Locale, LocaleInputs, MessageArg, PageLanguage, TextDirection,
+    locale_set_cookie_named, negotiate,
 };
 use kxed_web_site::SitePolicy;
 use std::sync::Arc;

@@ -148,6 +148,9 @@ fn the_residents_configuration_table_matches_the_code_defaults() {
             env, &wanted_env,
             "residents.{key} documents the wrong environment variable"
         );
-        assert!(matches(value, default), "residents.{key} documents default `{default}`, which differs from ResidentSettings::default()");
+        assert!(
+            matches(value, default),
+            "residents.{key} documents default `{default}`, which differs from ResidentSettings::default()"
+        );
     }
 }

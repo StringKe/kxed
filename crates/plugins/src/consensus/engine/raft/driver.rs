@@ -1,8 +1,8 @@
+use super::ActorCommand;
 use super::actor::RaftActor;
 use super::engine::RaftEngine;
-use super::ActorCommand;
 use crate::consensus::config::ConsensusConfig;
-use crate::consensus::engine::{decode_engine_snapshot, DedupTable};
+use crate::consensus::engine::{DedupTable, decode_engine_snapshot};
 use crate::consensus::error::ConsensusError;
 use crate::consensus::log_store::LogStore;
 use crate::consensus::state_machine::StateMachine;

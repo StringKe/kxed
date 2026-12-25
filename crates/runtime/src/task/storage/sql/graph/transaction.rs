@@ -1,7 +1,7 @@
 use super::links::GraphKey;
-use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError};
-use crate::task::storage::sql::transaction::{Cutoff, SqlTransaction};
+use super::{SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, record};
 use crate::task::TaskId;
+use crate::task::storage::sql::transaction::{Cutoff, SqlTransaction};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, UpdateStatement};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
 use std::collections::{HashMap, HashSet};

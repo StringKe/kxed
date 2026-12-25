@@ -1,8 +1,8 @@
 use super::PSK_PRIMARY;
+use crate::mesh::AppCtxMesh;
 use crate::mesh::config::{MeshConfig, MeshPeerConfig};
 use crate::mesh::plugin::{MeshBoundAddr, MeshPlugin};
-use crate::mesh::AppCtxMesh;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{ProcessRole, SecretString};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

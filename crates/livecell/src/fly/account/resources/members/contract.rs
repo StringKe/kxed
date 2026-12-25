@@ -1,5 +1,5 @@
-use super::super::{admin_log, denied, input_failure, page_with_cursor, Read};
-use super::presentation::{self, value, CHANGE_ROLE, REMOVE, SET_ROLE};
+use super::super::{Read, admin_log, denied, input_failure, page_with_cursor};
+use super::presentation::{self, CHANGE_ROLE, REMOVE, SET_ROLE, value};
 use super::{MemberRoleOptions, MembersWithRoles, SOURCE};
 use crate::fly::account::{MemberListSort, MemberRecord, MemberSortColumn};
 use crate::fly::i18n::text;
@@ -8,8 +8,8 @@ use crate::fly::{
     ResourceErrorKind, ResourceOperation,
 };
 use crate::sdui::{
-    cell_text, Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery,
-    TableSort, TableState, Viewer,
+    Infolist, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table, TableQuery, TableSort,
+    TableState, Viewer, cell_text,
 };
 use serde_json::Value;
 

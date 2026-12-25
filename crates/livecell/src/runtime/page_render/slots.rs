@@ -1,4 +1,4 @@
-use super::attrs::{parse_open_tag, AttrValue};
+use super::attrs::{AttrValue, parse_open_tag};
 
 pub(super) fn canonical_slot(raw: &str) -> Result<Option<u32>, std::num::TryFromIntError> {
     if raw.starts_with('+') || (raw.len() > 1 && raw.starts_with('0')) {

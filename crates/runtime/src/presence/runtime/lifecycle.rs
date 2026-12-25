@@ -1,18 +1,18 @@
 use super::clock::SequenceClock;
 use super::displaced::DisplacedRoutes;
 use super::gate::ShutdownGate;
-use super::tracking::{delivery_loop, Tracking};
-use super::{reconcile_loop, OwnerVersion, Preempted, Publication, SyncHealth};
+use super::tracking::{Tracking, delivery_loop};
+use super::{OwnerVersion, Preempted, Publication, SyncHealth, reconcile_loop};
 use crate::fabric::{
-    ConnId, FabricHandle, NodeId, Reject, Uid, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT,
-    KIND_PRESENCE_PUT, MAX_PAYLOAD,
+    ConnId, FabricHandle, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT,
+    MAX_PAYLOAD, NodeId, Reject, Uid,
 };
 use crate::presence::connections::ConnMap;
 use crate::presence::frame::{ClientFrame, FrameDeliveryError, FrameSink, FrameValidator};
 use crate::presence::sync::MutexGuard;
 use crate::presence::tracking::TopicPresenceListener;
 use crate::presence::types::{
-    Evict, PendingSync, PresenceStartError, DEFAULT_OWNER_ROUTES, MAX_UID_BYTES,
+    DEFAULT_OWNER_ROUTES, Evict, MAX_UID_BYTES, PendingSync, PresenceStartError,
 };
 use bytes::Bytes;
 use parking_lot::Mutex;

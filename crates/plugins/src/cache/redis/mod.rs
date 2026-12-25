@@ -10,10 +10,10 @@ mod touch;
 
 use crate::cache::lock::lock_ignoring_poison;
 use crate::cache::{CacheError, CacheValue};
+use crate::redis::RedisPool;
 use crate::redis::escape_hash_tag;
 use crate::redis::fred::prelude::{Error, Expiration, KeysInterface, SetOptions};
-use crate::redis::RedisPool;
-use format::{Stored, HEADER};
+use format::{HEADER, Stored};
 use outcome::not_a_counter;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

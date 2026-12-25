@@ -1,5 +1,5 @@
 use crate::entities::{actor, note, post, stored_post, ticket};
-use kxed_plugins::seaorm::audit::{self, now, within_actor, DateTimeUtc, Uuid};
+use kxed_plugins::seaorm::audit::{self, DateTimeUtc, Uuid, now, within_actor};
 use kxed_plugins::seaorm::sea_orm::sea_query::{Expr, Query};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr,
@@ -145,9 +145,11 @@ pub async fn unconvertible_actors_fail_the_write(db: &DatabaseConnection) {
     let mut change = created.clone().into_active_model();
     change.title = Set("second".to_owned());
     let alice = actor("member", "alice");
-    assert!(within_actor(alice.clone(), change.update(db))
-        .await
-        .is_err());
+    assert!(
+        within_actor(alice.clone(), change.update(db))
+            .await
+            .is_err()
+    );
     let removed = audit::soft_delete::<post::Entity>(db, post::Column::Id.eq(1_i64));
     assert!(within_actor(alice, removed).await.is_err());
     assert_eq!(stored_post(db, 1).await, created);

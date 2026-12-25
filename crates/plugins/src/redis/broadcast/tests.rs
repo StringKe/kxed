@@ -1,16 +1,16 @@
-use super::envelope::{decode_envelope, encode_envelope, SenderId};
+use super::envelope::{SenderId, decode_envelope, encode_envelope};
 use super::mock_server::MockRedisPubsubServer;
 use super::protocol::is_sharded_pubsub_unsupported;
 use super::{
-    broadcast_channel_name, AppCtxBroadcast, BroadcastBus, BroadcastChannelName, BroadcastError,
-    BroadcastEvent, BroadcastSubscribeOptions,
+    AppCtxBroadcast, BroadcastBus, BroadcastChannelName, BroadcastError, BroadcastEvent,
+    BroadcastSubscribeOptions, broadcast_channel_name,
 };
-use crate::redis::{key_slot, RedisPlugin};
+use crate::redis::{RedisPlugin, key_slot};
 use fred::error::{Error, ErrorKind};
 use fred::prelude::{Builder, ClientLike, Config, Pool, ReconnectPolicy};
-use kxed_core::plugin::PluginStopSignal;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::AppCtx;
+use kxed_core::plugin::PluginStopSignal;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -230,12 +230,16 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
     let mut web1_sub = web1_bus.subscribe::<CacheInvalidate>("cache", opts.clone());
     let mut web2_sub = web2_bus.subscribe::<CacheInvalidate>("cache", opts);
 
-    assert!(tokio::time::timeout(EVENT_LIMIT, web1_sub.wait_ready())
-        .await
-        .unwrap());
-    assert!(tokio::time::timeout(EVENT_LIMIT, web2_sub.wait_ready())
-        .await
-        .unwrap());
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, web1_sub.wait_ready())
+            .await
+            .unwrap()
+    );
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, web2_sub.wait_ready())
+            .await
+            .unwrap()
+    );
     tokio::time::timeout(
         EVENT_LIMIT,
         server.wait_for_subscribers("kxed:broadcast:shop:cache", 2),
@@ -308,14 +312,18 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
 
     // 4) 停机令牌触发后优雅关闭。
     stop_signal.cancel();
-    assert!(tokio::time::timeout(EVENT_LIMIT, web1_sub.recv())
-        .await
-        .unwrap()
-        .is_none());
-    assert!(tokio::time::timeout(EVENT_LIMIT, web2_sub.recv())
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, web1_sub.recv())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, web2_sub.recv())
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     let _ = worker_pool.quit().await;
     let _ = web1_pool.quit().await;
@@ -343,9 +351,11 @@ async fn redis_supervisor_rebuilds_connection_without_driver_reconnect_policy() 
         "price",
         BroadcastSubscribeOptions::new().with_reconnect_backoff(FAST_BACKOFF_MIN, FAST_BACKOFF_MAX),
     );
-    assert!(tokio::time::timeout(EVENT_LIMIT, sub.wait_ready())
-        .await
-        .unwrap());
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, sub.wait_ready())
+            .await
+            .unwrap()
+    );
 
     server.disconnect_all_subscribers();
     let reconnected = tokio::time::timeout(EVENT_LIMIT, sub.recv())
@@ -413,9 +423,11 @@ async fn redis_plugin_provides_broadcast_bus_for_local_and_redis_modes() {
     assert_eq!(redis_bus.slug(), Some("demo_app"));
     let mut redis_sub =
         redis_bus.subscribe::<CacheInvalidate>("events", BroadcastSubscribeOptions::new());
-    assert!(tokio::time::timeout(EVENT_LIMIT, redis_sub.wait_ready())
-        .await
-        .unwrap());
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, redis_sub.wait_ready())
+            .await
+            .unwrap()
+    );
     let msg = CacheInvalidate {
         key: "remote:1".to_owned(),
         version: 2,
@@ -447,12 +459,16 @@ async fn real_redis_broadcast_fanout_and_skip_self() {
     let opts = BroadcastSubscribeOptions::new().with_skip_self(true);
     let mut sub1 = web1.subscribe::<CacheInvalidate>("cache", opts.clone());
     let mut sub2 = web2.subscribe::<CacheInvalidate>("cache", opts);
-    assert!(tokio::time::timeout(EVENT_LIMIT, sub1.wait_ready())
-        .await
-        .unwrap());
-    assert!(tokio::time::timeout(EVENT_LIMIT, sub2.wait_ready())
-        .await
-        .unwrap());
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, sub1.wait_ready())
+            .await
+            .unwrap()
+    );
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, sub2.wait_ready())
+            .await
+            .unwrap()
+    );
 
     let msg = CacheInvalidate {
         key: "real:42".to_owned(),

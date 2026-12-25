@@ -1,9 +1,9 @@
 //! `I18nPlugin` 自报 `i18n` trace 面板：记录请求语言协商结果与缺失翻译键预警。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSection,
-    TraceSeverity, TraceSummaryCard, TraceThresholds, TraceWarning,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSection, TraceSeverity,
+    TraceSummaryCard, TraceThresholds, TraceWarning, record_with,
 };
 use serde_json::Value;
 

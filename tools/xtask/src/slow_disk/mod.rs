@@ -17,7 +17,7 @@ use crate::support::evidence::Evidence;
 use crate::support::idempotent::{self, Keys, Tally};
 use crate::support::{self, jwt::Signer};
 use crate::task_cluster_smoke::spawn::build_example;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use disk::Disk;
 use probe::Outcomes;
 use std::path::Path;

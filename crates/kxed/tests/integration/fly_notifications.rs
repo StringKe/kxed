@@ -13,10 +13,10 @@ use kxed::plugins::livecell::fly::{PanelNotificationSource, ResourceErrorKind};
 use kxed::plugins::livecell::{Text, Viewer};
 use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, NotifyStore, Recipient};
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
-use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin, async_trait};
 use kxed::prelude::*;
-use kxed::testing::{config, TestApp};
-use serde_json::{json, Value};
+use kxed::testing::{TestApp, config};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct Migrator;
@@ -120,10 +120,12 @@ async fn the_published_source_reads_and_marks_only_the_viewers_inbox() {
         "bob's notification is not alice's to mark"
     );
     assert_eq!(source.unread_count(&bob).await.unwrap(), 1);
-    assert!(source
-        .mark_read(&alice, &first.notifications[0].id)
-        .await
-        .unwrap());
+    assert!(
+        source
+            .mark_read(&alice, &first.notifications[0].id)
+            .await
+            .unwrap()
+    );
     assert_eq!(source.unread_count(&alice).await.unwrap(), 2);
     assert_eq!(source.mark_all_read(&alice).await.unwrap(), 2);
     assert_eq!(source.unread_count(&alice).await.unwrap(), 0);

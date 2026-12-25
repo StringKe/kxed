@@ -1,5 +1,5 @@
 use crate::seaorm::sea_orm::{Database, DatabaseConnection};
-use crate::seaorm::{close_budget, DatabaseCapability, SeaOrmPlugin};
+use crate::seaorm::{DatabaseCapability, SeaOrmPlugin, close_budget};
 use crate::search::sync::{
     SearchSyncStore, SearchSyncTables, SqlSearchSyncStore, SyncRegistry, SyncRelay,
 };
@@ -300,7 +300,7 @@ async fn prepare_indexes(
                 return Err(PluginError::message(format!(
                     "search index {} setup failed: {error}",
                     schema.index()
-                )))
+                )));
             }
         }
     }

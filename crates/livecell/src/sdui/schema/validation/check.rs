@@ -1,10 +1,10 @@
 //! 规则的服务端判定。判定是纯函数：取值加上下文进去，`Ok(())` 或默认文案出来。文案里的 `:attribute` 由字段在最终输出前替换成 `validation_attribute` 或 label。
 
 use super::pattern;
-use super::{Rule, RuleKind, ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN};
+use super::{ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN, Rule, RuleKind};
+use crate::sdui::MessageArg;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::value::{cell_text, is_truthy};
-use crate::sdui::MessageArg;
 use serde_json::Value;
 
 impl Rule {
@@ -150,11 +150,7 @@ fn described(description: &str, ctx: &ClosureCtx<'_>) -> String {
 }
 
 fn ok_if(passed: bool, message: impl FnOnce() -> String) -> Result<(), String> {
-    if passed {
-        Ok(())
-    } else {
-        Err(message())
-    }
+    if passed { Ok(()) } else { Err(message()) }
 }
 
 fn length_of(value: Option<&Value>, text: &str) -> usize {

@@ -2,8 +2,8 @@
 
 use super::super::TaskService;
 use super::stored::cancelled_result;
-use crate::task::storage::{StoredTaskType, TaskStoreError, MAX_STORE_CLAIM_BATCH};
 use crate::task::TaskControlError;
+use crate::task::storage::{MAX_STORE_CLAIM_BATCH, StoredTaskType, TaskStoreError};
 
 pub(crate) const MAX_PENDING_CANCEL: usize = 10_000;
 

@@ -8,8 +8,8 @@ use kxed_runtime::task::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use support::adapters::{peer, Follower, INDETERMINATE, NOT_DELIVERED, REACHABLE};
-use support::{wait_for, EchoTask, GateTask, PanicTask};
+use support::adapters::{Follower, INDETERMINATE, NOT_DELIVERED, REACHABLE, peer};
+use support::{EchoTask, GateTask, PanicTask, wait_for};
 
 const OWNER: TaskOwnerTag = TaskOwnerTag::from_bytes([1; 16]);
 const SPARE: TaskOwnerTag = TaskOwnerTag::from_bytes([2; 16]);

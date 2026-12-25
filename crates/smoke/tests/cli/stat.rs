@@ -1,9 +1,9 @@
 //! `stat` 的本地统计读共用存储；`--remote` 读服务进程 management 上的 `/stat`，输出形状不随节点数变化。
 
-use crate::service::{request, DeadEnd, Service};
-use crate::support::{cli, rows, until, Frozen, Workdir, PROBE_ENV};
+use crate::service::{DeadEnd, Service, request};
+use crate::support::{Frozen, PROBE_ENV, Workdir, cli, rows, until};
 use kxed::serde_json::Value;
-use kxed::testing::{TestCluster, EVENT_LIMIT};
+use kxed::testing::{EVENT_LIMIT, TestCluster};
 use std::collections::BTreeSet;
 
 /// `total` 里求和的键，与它在节点快照里的位置。

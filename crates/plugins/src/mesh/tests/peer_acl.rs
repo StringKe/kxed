@@ -1,8 +1,8 @@
 use crate::mesh::error::MeshError;
 use crate::mesh::test_mesh_loopback_pair;
 use kxed_core::{CallFailure, FailureClass};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Notify;
 
 #[tokio::test]

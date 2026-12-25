@@ -112,7 +112,7 @@ pub(super) fn render(
 
 #[cfg(test)]
 mod tests {
-    use super::{decoder, decoder_alloc, probe, render, VariantSpec, MAX_PIXELS};
+    use super::{MAX_PIXELS, VariantSpec, decoder, decoder_alloc, probe, render};
     use image::codecs::png::PngEncoder;
     use image::{ExtendedColorType, ImageDecoder, ImageEncoder};
 
@@ -171,7 +171,7 @@ mod tests {
 pub mod fuzz_entry {
     //! fuzz target `object_image_variant` 的入口：任意字节都不 panic，解码成功时产出的缩略图能被再次解码且在宽高之内。
 
-    use super::{probe, render, VariantSpec};
+    use super::{VariantSpec, probe, render};
     use image::{DynamicImage, ImageFormat, RgbaImage};
     use std::io::Cursor;
 

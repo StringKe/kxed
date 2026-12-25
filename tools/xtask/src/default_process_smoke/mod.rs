@@ -1,13 +1,13 @@
 mod rooms;
 
-use crate::protocol::{self, http, Options};
+use crate::protocol::{self, Options, http};
 use crate::support::{
     self,
     jwt::Signer,
-    process::{ensure_running, force_cleanup, stop_cleanly, ChildGuard},
+    process::{ChildGuard, ensure_running, force_cleanup, stop_cleanly},
     smoke_ports::{self, SmokePorts},
 };
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::fs::File;
 use std::net::{TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -121,7 +121,9 @@ fn run_full_backend(binary: &Path, ports: &SmokePorts) -> Result<()> {
         stop_cleanly(&mut process, Duration::from_secs(20))
     })();
     finish_process_result(&mut process, &log, result)?;
-    println!("PASS: full-backend defaults, N=1 Fabric, Resident tick with affine settlement and SIGTERM exit 0");
+    println!(
+        "PASS: full-backend defaults, N=1 Fabric, Resident tick with affine settlement and SIGTERM exit 0"
+    );
     Ok(())
 }
 
@@ -165,7 +167,9 @@ fn run_hello(binary: &Path, ports: &SmokePorts) -> Result<()> {
         stop_cleanly(&mut process, Duration::from_secs(20))
     })();
     finish_process_result(&mut process, &log, result)?;
-    println!("PASS: hello default HTTP, down and up through the working-directory maintenance file, and SIGTERM exit 0");
+    println!(
+        "PASS: hello default HTTP, down and up through the working-directory maintenance file, and SIGTERM exit 0"
+    );
     Ok(())
 }
 

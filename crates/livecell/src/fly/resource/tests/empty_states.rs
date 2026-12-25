@@ -11,7 +11,7 @@ use crate::sdui::table::{
     MemoryRecords, RecordPage, RecordSource, SelectFilter, Table, TableQuery, TableState,
 };
 use crate::sdui::{LivecellRuntime, PageLanguage, TextColumn, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn an_empty_list_without_filters_keeps_the_table_and_header_create() {

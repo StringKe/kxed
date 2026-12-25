@@ -1,8 +1,8 @@
 //! OAuth 2.1 / OIDC 服务端表在 MySQL / TiDB 上的中文索引注释补齐。
 
 use super::super::super::OAuthProviderTables;
-use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
 use sea_orm::{ConnectionTrait, DbErr};
 
 /// 为已存在的 MySQL / TiDB OAuth 服务端表补齐表、索引与旧版英文列注释；其余列注释已随建表语句写入。

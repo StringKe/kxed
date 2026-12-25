@@ -1,6 +1,6 @@
 //! `fly_import_csv` 的入口：任意字节经导入用的同一个解析器，只能得到上限之内的表或一种文件级错误。
 
-use super::sheet::{parse, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS};
+use super::sheet::{MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, parse};
 use std::collections::BTreeSet;
 
 pub fn import_csv(data: &[u8]) -> bool {
@@ -11,10 +11,12 @@ pub fn import_csv(data: &[u8]) -> bool {
     assert!(sheet.rows.len() <= MAX_IMPORT_ROWS);
     let names: BTreeSet<&str> = sheet.header.iter().map(String::as_str).collect();
     assert_eq!(names.len(), sheet.header.len(), "column names are unique");
-    assert!(sheet
-        .header
-        .iter()
-        .all(|name| !name.trim().is_empty() && name.trim() == name));
+    assert!(
+        sheet
+            .header
+            .iter()
+            .all(|name| !name.trim().is_empty() && name.trim() == name)
+    );
     assert!(sheet.header_line >= 1);
     let lines = 1
         + data.iter().filter(|byte| **byte == b'\n').count() as u64

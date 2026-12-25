@@ -1,10 +1,10 @@
-use super::{child, child_claim, definition, root, DatabaseFixture};
+use super::{DatabaseFixture, child, child_claim, definition, root};
 use kxed_runtime::task::storage::{
-    GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskStore, GRAPH_APPEND_BATCH,
+    GRAPH_APPEND_BATCH, GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskStore,
 };
 use kxed_runtime::task::{TaskId, TaskMode, TaskStatus};
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -18,11 +18,13 @@ async fn a_ready_graph_batch_is_claimed_within_the_default_control_timeout() {
     definition.reorder_window = 32;
     for _ in 0..16 {
         let root = root(&fixture, definition.clone()).await;
-        assert!(fixture
-            .store
-            .renew(root, Duration::from_secs(60))
-            .await
-            .unwrap());
+        assert!(
+            fixture
+                .store
+                .renew(root, Duration::from_secs(60))
+                .await
+                .unwrap()
+        );
         for ordinal in 0..32 {
             fixture
                 .store
@@ -54,11 +56,13 @@ async fn a_saturated_graph_does_not_delay_claims_of_later_ready_tasks() {
     definition.max_children = 4096;
     definition.max_bytes = 4096 * 2048;
     let root = root(&fixture, definition.clone()).await;
-    assert!(fixture
-        .store
-        .renew(root, Duration::from_secs(60))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(root, Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
     for first in (0..4096).step_by(GRAPH_APPEND_BATCH) {
         let children = (first..first + GRAPH_APPEND_BATCH as u32)
             .map(|ordinal| {
@@ -155,11 +159,13 @@ async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
     let bad = root(&fixture, definition(TaskMode::Map)).await;
     let good = root(&fixture, definition(TaskMode::Map)).await;
     for lease in [bad, good] {
-        assert!(fixture
-            .store
-            .renew(lease, Duration::from_secs(60))
-            .await
-            .unwrap());
+        assert!(
+            fixture
+                .store
+                .renew(lease, Duration::from_secs(60))
+                .await
+                .unwrap()
+        );
     }
     let bad_child = child(bad, 0, "bad");
     let good_child = child(good, 0, "good");
@@ -195,24 +201,28 @@ async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
         BTreeSet::from([good_child.task.id, plain.id])
     );
     for record in claimed {
-        assert!(fixture
-            .store
-            .finish(
-                record.lease.unwrap(),
-                TaskStatus::Succeeded,
-                "result".into(),
-                Duration::from_secs(60),
-            )
-            .await
-            .unwrap());
+        assert!(
+            fixture
+                .store
+                .finish(
+                    record.lease.unwrap(),
+                    TaskStatus::Succeeded,
+                    "result".into(),
+                    Duration::from_secs(60),
+                )
+                .await
+                .unwrap()
+        );
     }
     fixture.database.execute(&set_format(1)).await.unwrap();
-    assert!(fixture
-        .store
-        .claim(request.clone())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        fixture
+            .store
+            .claim(request.clone())
+            .await
+            .unwrap()
+            .is_empty()
+    );
     request.lease_for = Duration::from_secs(1);
     let mut retried = Vec::new();
     crate::service_support::until_async(async || {
@@ -234,11 +244,13 @@ async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
 async fn claims_do_not_reread_children_before_the_settled_prefix() {
     let fixture = DatabaseFixture::new().await;
     let root = root(&fixture, definition(TaskMode::Map)).await;
-    assert!(fixture
-        .store
-        .renew(root, Duration::from_secs(60))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(root, Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
     let children = (0..8)
         .map(|ordinal| child(root, ordinal, &ordinal.to_string()))
         .collect::<Vec<_>>();
@@ -276,16 +288,18 @@ async fn claims_do_not_reread_children_before_the_settled_prefix() {
                 .collect::<BTreeSet<_>>()
         );
         for record in records {
-            assert!(fixture
-                .store
-                .finish(
-                    record.lease.unwrap(),
-                    TaskStatus::Succeeded,
-                    "result".into(),
-                    Duration::from_secs(60),
-                )
-                .await
-                .unwrap());
+            assert!(
+                fixture
+                    .store
+                    .finish(
+                        record.lease.unwrap(),
+                        TaskStatus::Succeeded,
+                        "result".into(),
+                        Duration::from_secs(60),
+                    )
+                    .await
+                    .unwrap()
+            );
         }
     }
 }

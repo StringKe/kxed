@@ -1,12 +1,12 @@
 //! `search_tools` 实现：按关键词、分组、风险档位与当前调用者实际权限过滤工具清单。
 
-use super::{format_app_error, invalid_arguments, GovernanceOutcome};
-use crate::rpc::mcp::schema::input_schema;
+use super::{GovernanceOutcome, format_app_error, invalid_arguments};
 use crate::rpc::mcp::McpGovernanceConfig;
+use crate::rpc::mcp::schema::input_schema;
 use futures_util::stream::{self, StreamExt as _};
-use kxed_runtime::procedure::{public_list, ProcedureDescriptor, ProcedureRisk, Session};
+use kxed_runtime::procedure::{ProcedureDescriptor, ProcedureRisk, Session, public_list};
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 const AUTH_CONCURRENCY: usize = 16;
 
@@ -29,7 +29,7 @@ pub(crate) async fn search_tools(
     let input: SearchToolsInput = match serde_json::from_value(arguments) {
         Ok(input) => input,
         Err(error) => {
-            return invalid_arguments(&format!("invalid search_tools arguments: {error}"))
+            return invalid_arguments(&format!("invalid search_tools arguments: {error}"));
         }
     };
     let risk_filter = match input.risk.as_deref() {

@@ -1,6 +1,6 @@
 use super::{
-    sign, AwsCredentials, AwsSigV4Body, AwsSigV4Error, AwsSigV4Headers, AwsSigV4Options,
-    AwsSigV4Request, AwsSigV4Scope,
+    AwsCredentials, AwsSigV4Body, AwsSigV4Error, AwsSigV4Headers, AwsSigV4Options, AwsSigV4Request,
+    AwsSigV4Scope, sign,
 };
 use std::time::{SystemTime, UNIX_EPOCH};
 

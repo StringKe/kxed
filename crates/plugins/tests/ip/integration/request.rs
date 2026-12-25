@@ -1,14 +1,14 @@
 //! 提取器与 `require_country` 读取当前请求的 `ClientIp`：可信代理还原地址优先于连接对端，名单外与未查到国家回 403 `ip_country_denied`，未注册插件回 500。
 
-use crate::support::{serving, ENTERPRISE};
-use axum::body::{to_bytes, Body};
+use crate::support::{ENTERPRISE, serving};
+use axum::Router;
+use axum::body::{Body, to_bytes};
 use axum::extract::ConnectInfo;
 use axum::http::Request;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, ClientIp, RequestContext, StatusCode};
-use kxed_plugins::client_meta::{require_country, IpInfo};
+use kxed_plugins::client_meta::{IpInfo, require_country};
 use std::net::SocketAddr;
 use tower::ServiceExt;
 

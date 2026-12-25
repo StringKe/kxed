@@ -1,6 +1,7 @@
 //! 核心 `server.http.handler_timeout` 与 SessionPlugin 的 ID 轮换：504 仍带新 ID 的 cookie。
 
 use crate::transport_limits::transport_config;
+use kxed::App;
 use kxed::axum::routing::get;
 use kxed::http::RequestContext;
 use kxed::plugins::auth::{
@@ -13,10 +14,9 @@ use kxed::plugins::session::{
     StoredRecord,
 };
 use kxed::serde_json::json;
-use kxed::App;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 struct Anyone;

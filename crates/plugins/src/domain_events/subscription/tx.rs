@@ -1,6 +1,6 @@
 use super::{
-    erase_key_extractor, ErasedKeyExtractor, ErasedTxEventHandler, SubscriptionHandler,
-    SubscriptionRegistry,
+    ErasedKeyExtractor, ErasedTxEventHandler, SubscriptionHandler, SubscriptionRegistry,
+    erase_key_extractor,
 };
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::types::{DomainEventEnvelope, VersionedKey};

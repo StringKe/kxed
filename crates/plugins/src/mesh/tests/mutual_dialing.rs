@@ -1,14 +1,14 @@
 //! 双向互拨：两端的 worker 都要靠自己的 `peers` 拨出时不告警，确有一端多余时每个对端只告警一次；让步的一侧不再定时重拨。
 
-use super::wan::make_test_session;
 use super::PSK_PRIMARY;
+use super::wan::make_test_session;
+use crate::mesh::AppCtxMesh;
 use crate::mesh::config::{MeshConfig, MeshPeerConfig};
 use crate::mesh::plugin::MeshPlugin;
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::session::wait_duplicate_direction;
 use crate::mesh::types::MeshDirection;
-use crate::mesh::AppCtxMesh;
-use kxed_core::testing::{CapturedLogs, PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{CapturedLogs, EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_core::{ProcessRole, SecretString};
 use std::sync::Arc;
 use std::time::Duration;
@@ -79,10 +79,11 @@ async fn web_instances_whose_workers_share_the_peers_do_not_warn() {
     let logs = dial_each_other(ProcessRole::Web, ProcessRole::Web, EXPECTED).await;
     let warned = logs.containing(REDUNDANT);
     assert!(warned.is_empty(), "{warned:?}");
-    assert!(logs
-        .containing(EXPECTED)
-        .iter()
-        .all(|event| event["level"] == "DEBUG"));
+    assert!(
+        logs.containing(EXPECTED)
+            .iter()
+            .all(|event| event["level"] == "DEBUG")
+    );
 }
 
 /// 有一端没有拆出 worker，它的条目删掉也不影响任何连接：三条连接各自让步，每端对同一个对端只告警一次。

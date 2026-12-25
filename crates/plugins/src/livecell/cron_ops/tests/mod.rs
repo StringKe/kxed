@@ -5,10 +5,10 @@ use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest, PrincipalUid,
 };
+use kxed_livecell::ComponentFuture;
 use kxed_livecell::fly::panel::{Panel, PanelAccess};
 use kxed_livecell::fly::sdui::{Language, LivecellRuntime, Locale, Viewer};
 use kxed_livecell::fly::{ActionTarget, ResourceContract, ResourceError, ResourceErrorKind};
-use kxed_livecell::ComponentFuture;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -268,9 +268,11 @@ fn contract_labels_empty_copy_and_clock_icon_match_locales() {
         CronSchedulesResource::empty_heading(&zh).as_deref(),
         Some("暂无定时任务")
     );
-    assert!(CronSchedulesResource::empty_description(&zh)
-        .unwrap()
-        .contains("手动立即执行"));
+    assert!(
+        CronSchedulesResource::empty_description(&zh)
+            .unwrap()
+            .contains("手动立即执行")
+    );
 
     assert_eq!(CronSchedulesResource::localized_label(&en), "Cron schedule");
     assert_eq!(

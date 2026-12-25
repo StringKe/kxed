@@ -1,10 +1,10 @@
-use crate::outbound::{frame_send_reject, BytePermits, CONNECTION_OUTBOUND_BYTE_CAPACITY};
+use crate::outbound::{BytePermits, CONNECTION_OUTBOUND_BYTE_CAPACITY, frame_send_reject};
 use bytes::Bytes;
 use kxed_runtime::fabric::Reject;
-use kxed_runtime::presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
+use kxed_runtime::presence::{CONNECTION_OUTBOUND_CAPACITY, ClientFrame};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
 
 pub(crate) struct QueuedDatagram {

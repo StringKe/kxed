@@ -11,22 +11,22 @@ mod tests;
 mod vapid;
 
 pub use config::{
-    WebPushConfig, DEFAULT_VAPID_EXPIRATION, DEFAULT_WEBPUSH_TTL, MAX_VAPID_EXPIRATION,
+    DEFAULT_VAPID_EXPIRATION, DEFAULT_WEBPUSH_TTL, MAX_VAPID_EXPIRATION, WebPushConfig,
 };
 pub use crypto::encrypt_web_push_payload;
 pub use error::WebPushError;
-pub use message::{WebPushMessage, WebPushSubscription, WebPushUrgency, MAX_WEBPUSH_PAYLOAD_BYTES};
+pub use message::{MAX_WEBPUSH_PAYLOAD_BYTES, WebPushMessage, WebPushSubscription, WebPushUrgency};
 pub use notification::{
-    DeclarativeWebPushNotification, WebPushNotification, WebPushNotificationAction,
     DECLARATIVE_WEBPUSH_CONTENT_TYPE, DECLARATIVE_WEBPUSH_VERSION, DEFAULT_WEBPUSH_CONTENT_TYPE,
+    DeclarativeWebPushNotification, WebPushNotification, WebPushNotificationAction,
 };
 pub use resolver::{WebPushCredentialFuture, WebPushCredentialResolver};
 pub use vapid::sign_vapid_jwt;
 
 use crate::http_client::{AppCtxHttp, HttpClientCapability, HttpClientError, HttpResponse};
 use crate::notify::{ChannelDelivery, ChannelOutcome, NotifyChannel};
-use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;
+use kxed_core::plugin::PluginDeclaration;
 use reqwest::StatusCode;
 use resolver::{ResolvedWebPushCredentials, WebPushCredentialPool};
 use std::fmt;

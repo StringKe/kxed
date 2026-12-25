@@ -1,3 +1,4 @@
+use crate::redis::RedisPool;
 use crate::redis::escape_hash_tag;
 use crate::redis::fred::prelude::{ClientLike, Expiration, KeysInterface, SetOptions};
 use crate::redis::fred::types::config::Options;
@@ -5,7 +6,6 @@ use crate::redis::fred::types::scan::Scanner;
 #[cfg(test)]
 use crate::redis::script::RELEASE_LOCK_LUA;
 use crate::redis::script::RELEASE_LOCK_SCRIPT;
-use crate::redis::RedisPool;
 use crate::session::{LoadedRecord, SessionBackend, SessionKey, StoredRecord};
 use futures_util::stream::{BoxStream, StreamExt};
 use std::time::Duration;

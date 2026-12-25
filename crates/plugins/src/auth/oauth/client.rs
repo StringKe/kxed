@@ -2,9 +2,9 @@ use super::oidc::{self, DiscoveryCache};
 use super::pkce::{now_unix_secs, pkce_s256_challenge, random_urlsafe_token};
 use super::redirect::{resolve_redirect_uri, validate_redirect_uri_against_policy};
 use super::{
-    token, userinfo, JwksCache, OAuthAuthorizationOptions, OAuthAuthorizationStart,
-    OAuthClientConfig, OAuthError, OAuthPendingState, OAuthProviderConfig, OAuthTokenResponse,
-    OAuthUserInfo, OidcClaims, OidcDiscoveryDocument,
+    JwksCache, OAuthAuthorizationOptions, OAuthAuthorizationStart, OAuthClientConfig, OAuthError,
+    OAuthPendingState, OAuthProviderConfig, OAuthTokenResponse, OAuthUserInfo, OidcClaims,
+    OidcDiscoveryDocument, token, userinfo,
 };
 use crate::http_client::HttpClient;
 use kxed_core::SecretString;

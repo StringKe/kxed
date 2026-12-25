@@ -9,7 +9,7 @@ pub(crate) use local::LocalLocks;
 #[cfg(test)]
 pub(crate) use local::MAX_LOCAL_LOCKS;
 
-use crate::cache::handle::{check_key, clamp, Backend};
+use crate::cache::handle::{Backend, check_key, clamp};
 use crate::cache::{Cache, CacheError, CacheKey};
 pub(crate) use crate::sync::lock_ignoring_poison;
 use std::hash::{BuildHasher, Hasher, RandomState};

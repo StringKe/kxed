@@ -1,9 +1,9 @@
 //! 经公网入口证明访问控制真的生效：代理若吞掉或伪造 Authorization，这里的状态码就对不上。
 
+use super::Options;
 use super::http::{self, Response};
 use super::ws_client::WsClient;
-use super::Options;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::time::Duration;
 
 const REPORT: &[u8] = br#"{"text":"protocol-smoke-denied"}"#;

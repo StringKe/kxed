@@ -71,9 +71,11 @@ async fn sequential_runtimes_reuse_the_installed_recorder() {
 
     let second = runtime().await;
     metrics::counter!("recorder_second_runtime_total").increment(1);
-    assert!(second
-        .render_metrics()
-        .contains("recorder_second_runtime_total 1"));
+    assert!(
+        second
+            .render_metrics()
+            .contains("recorder_second_runtime_total 1")
+    );
 
     second.shutdown().await.expect("second shutdown");
 }

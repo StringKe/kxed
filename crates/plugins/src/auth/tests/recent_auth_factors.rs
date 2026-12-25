@@ -1,17 +1,17 @@
-use super::recent_auth::{code_of, identity, required, WINDOW};
+use super::recent_auth::{WINDOW, code_of, identity, required};
 use crate::auth::{
-    AppCtxAuth, AuthError, AuthPlugin, AuthSessionValidator, MemoryAuthStore, RecentAuth,
-    StoredAuthSession, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA,
+    AppCtxAuth, AuthError, AuthPlugin, AuthSessionValidator, MemoryAuthStore, RECENT_AUTH_LIFETIME,
+    RECENT_AUTH_QUOTA, RecentAuth, StoredAuthSession,
 };
 use crate::security::RateLimiter;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
+use base64::engine::general_purpose::STANDARD;
+use kxed_core::crypto::{AppKey, MIN_APP_KEY_BYTES, Signer};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, ConfigLoader, ProcessTopology, SecretString, StatusCode};
 use serde::Serialize;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 fn signer(byte: u8) -> Signer {

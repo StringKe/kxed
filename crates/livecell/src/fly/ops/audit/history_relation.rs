@@ -1,9 +1,9 @@
 //! 单条记录「修改记录」通用子表组件：按 `(entities, subject_id)` 过滤 `AuditLogSource`，自动排除 `authz_decision`，供资源 `embedded_relations()` 一行挂出。
 
+use super::AuditLogResource;
 use super::history_format::{format_record, resolve_actor_names};
 use super::labels::{action_colors, action_display, actor_display};
 use super::view::append_extra_column;
-use super::AuditLogResource;
 use crate::fly::i18n::msg;
 use crate::fly::ops::{
     AuditLogExtraColumn, AuditLogFilter, AuditLogPresenter, AuditLogRecord, AuditLogSort,
@@ -14,8 +14,8 @@ use crate::fly::resource::{
     ResourceErrorKind, ResourceOperation, ResourceReply,
 };
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, ComponentFuture, DateColumn, Infolist, PageLanguage,
-    Record, RecordPage, Schema, Table, TableQuery, TableSort, TableState, TextColumn, Viewer,
+    BadgeColumn, ClosureCtx, ComponentFuture, DateColumn, Infolist, PageLanguage, Record,
+    RecordPage, Schema, Table, TableQuery, TableSort, TableState, TextColumn, Viewer, cell_text,
 };
 use serde_json::Value;
 use std::fmt::Display;

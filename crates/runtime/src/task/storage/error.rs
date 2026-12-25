@@ -4,10 +4,14 @@ use crate::task::TaskId;
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskStoreError {
-    #[error("task storage backend is not supported: use a sqlite, postgres, mysql, redis or valkey URL pointing at a supported server")]
+    #[error(
+        "task storage backend is not supported: use a sqlite, postgres, mysql, redis or valkey URL pointing at a supported server"
+    )]
     UnsupportedBackend,
     /// URL 的 scheme 受支持，但本次构建没有打开对应的 feature。
-    #[error("task storage URL requires the kxed-runtime feature `{feature}` (kxed feature `{facade_feature}`)")]
+    #[error(
+        "task storage URL requires the kxed-runtime feature `{feature}` (kxed feature `{facade_feature}`)"
+    )]
     FeatureDisabled {
         feature: &'static str,
         facade_feature: &'static str,
@@ -38,7 +42,9 @@ pub enum TaskStoreError {
     #[error("task storage backend is misconfigured: {0}")]
     BackendMisconfigured(&'static str),
     /// `.within(&txn)` 的语句在调用方连接上因缺表、缺 schema 或无权限被拒，确定没有写入；重试同一个库不会成功。
-    #[error("the .within(..) transaction is not on the Task storage database: open it on the database tasks.storage.url (or App::task_store) points at, with a role that can write the Task table")]
+    #[error(
+        "the .within(..) transaction is not on the Task storage database: open it on the database tasks.storage.url (or App::task_store) points at, with a role that can write the Task table"
+    )]
     TransactionWrongDatabase,
 }
 

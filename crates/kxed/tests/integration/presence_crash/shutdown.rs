@@ -1,4 +1,4 @@
-use super::{node_config, spawn, storage, wait_live_nodes, POLL};
+use super::{POLL, node_config, spawn, storage, wait_live_nodes};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::fabric::FabricHandle;

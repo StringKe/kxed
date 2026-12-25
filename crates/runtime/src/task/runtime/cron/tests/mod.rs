@@ -1,6 +1,6 @@
 use super::*;
-use crate::task::cron::protocol::CronInsert;
 use crate::task::TaskSpec as _;
+use crate::task::cron::protocol::CronInsert;
 
 mod duplicate;
 mod fence;

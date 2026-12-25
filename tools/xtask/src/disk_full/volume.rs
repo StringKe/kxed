@@ -2,7 +2,7 @@
 
 use crate::support;
 use crate::support::privileged::run as privileged;
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};

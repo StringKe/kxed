@@ -4,11 +4,11 @@ mod bounded;
 mod compress;
 
 pub use bounded::{BoundedBuffer, LengthCounter};
-pub use compress::{gunzip_bounded, inflate_bounded, CompressionError};
+pub use compress::{CompressionError, gunzip_bounded, inflate_bounded};
 
-use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use std::borrow::Cow;
 use std::fmt;
 

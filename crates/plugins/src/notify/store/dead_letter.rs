@@ -1,6 +1,6 @@
-use super::outbox::{self, read_row, row_values, OutboxDelivery};
-use super::sql::{begin, bounded, failed, int, int32, now_ms, placeholders, statement, text};
 use super::NotifyTables;
+use super::outbox::{self, OutboxDelivery, read_row, row_values};
+use super::sql::{begin, bounded, failed, int, int32, now_ms, placeholders, statement, text};
 use crate::notify::{NotifyError, Recipient};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Value};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

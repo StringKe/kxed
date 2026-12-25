@@ -184,11 +184,13 @@ pub(in super::super) async fn fail_closed(db: &DatabaseConnection) {
         kind(plain.delete(&member, seeded).await),
         ResourceErrorKind::Failed
     );
-    assert!(plain
-        .records(&member)
-        .load(&TableQuery::new())
-        .await
-        .is_err());
+    assert!(
+        plain
+            .records(&member)
+            .load(&TableQuery::new())
+            .await
+            .is_err()
+    );
 
     let audited = ledgers(db).with_audit(recorder()).unwrap();
     let unaudited_lines = lines(&audited, false);
@@ -254,19 +256,23 @@ pub(in super::super) async fn fail_closed(db: &DatabaseConnection) {
     );
     assert!(untouched.deleted_at.is_none());
     for title in ["Unaudited", "Rejected"] {
-        assert!(ledger::Entity::find()
-            .filter(ledger::Column::Title.eq(title))
+        assert!(
+            ledger::Entity::find()
+                .filter(ledger::Column::Title.eq(title))
+                .one(db)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert!(
+        ledger_line::Entity::find()
+            .filter(ledger_line::Column::Title.eq("Line"))
             .one(db)
             .await
             .unwrap()
-            .is_none());
-    }
-    assert!(ledger_line::Entity::find()
-        .filter(ledger_line::Column::Title.eq("Line"))
-        .one(db)
-        .await
-        .unwrap()
-        .is_none());
+            .is_none()
+    );
 
     let foreign = notes(db.clone(), Arc::new(AtomicBool::new(true))).with_audit(recorder());
     assert_eq!(

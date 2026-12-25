@@ -5,8 +5,8 @@ use crate::batch_ingest::{
     DeadLetterPolicy, DeadLetterReason,
 };
 use async_trait::async_trait;
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
+use kxed_core::plugin::AppState;
 use parking_lot::Mutex;
 use std::collections::BTreeSet;
 use std::sync::Arc;

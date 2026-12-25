@@ -3,8 +3,8 @@
 use crate::hooks::{HookPayload, PageHook};
 use crate::sdui::schema::{ElementKind, PositionDefault, SchemaComponent, SchemaNode};
 use crate::sdui::{
-    push_style, view, HtmlBuffer, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr, SchemaRender,
-    Style,
+    HtmlBuffer, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr, SchemaRender, Style,
+    push_style, view,
 };
 
 /// 页面 chrome。`heading` 是页面主标题，`title` 是文档标题：组件改不了 `<head>`，首屏 `<title>` 由宿主调用 `Layout::document` 时按 `document_title` 写入，SPA 换页时页根上的 `data-kxed-title` 带着同一份文案，宿主脚本据此同步浏览器标题。

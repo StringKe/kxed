@@ -1,8 +1,8 @@
 //! 按 `renames::INTERNAL` 与公开重命名表中的标识符形态条目扫描生产与测试 Rust 代码，拦截残留同名内部项、测试辅助与 `pub type`/`pub use .. as` 别名。
 //! 生产代码的注释与字符串由 `removed_names` 扫描；测试文件与内联测试模块的注释和字符串在此按 `INTERNAL` 扫描。
 
-use super::removed_names::{is_production_rust, Matcher, Source};
-use super::renames::{renames, INTERNAL};
+use super::removed_names::{Matcher, Source, is_production_rust};
+use super::renames::{INTERNAL, renames};
 use super::rust_text::RustText;
 use super::tracked;
 use anyhow::Result;

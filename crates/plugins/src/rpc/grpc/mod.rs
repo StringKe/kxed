@@ -20,11 +20,11 @@ pub use status::grpc_code_of;
 pub use status::{ctx, status};
 
 #[cfg(feature = "rpc-grpc")]
-use crate::rpc::grpc::descriptor::{proto_text, Generated, PACKAGE, SERVICE};
-#[cfg(feature = "rpc-grpc")]
-use axum::routing::post;
+use crate::rpc::grpc::descriptor::{Generated, PACKAGE, SERVICE, proto_text};
 #[cfg(feature = "rpc-grpc")]
 use axum::Router;
+#[cfg(feature = "rpc-grpc")]
+use axum::routing::post;
 #[cfg(feature = "rpc-grpc")]
 use kxed_core::command::RouteInfo;
 #[cfg(feature = "rpc-grpc")]
@@ -32,7 +32,7 @@ use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
 #[cfg(feature = "rpc-grpc")]
-use kxed_runtime::procedure::{public_list, ProcedureTransportEndpoint};
+use kxed_runtime::procedure::{ProcedureTransportEndpoint, public_list};
 #[cfg(feature = "rpc-grpc")]
 use prost_reflect::{DescriptorPool, MessageDescriptor};
 #[cfg(feature = "rpc-grpc")]

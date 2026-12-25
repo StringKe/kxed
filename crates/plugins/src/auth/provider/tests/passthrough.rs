@@ -1,10 +1,10 @@
-use super::support::{basic_auth, generate_p256_pkcs8_pem, send_form, send_get, DemoSubjectSource};
-use crate::auth::provider::{OAuthProviderPlugin, SigningKey, SigningKeySet};
+use super::support::{DemoSubjectSource, basic_auth, generate_p256_pkcs8_pem, send_form, send_get};
 use crate::auth::AuthPlugin;
+use crate::auth::provider::{OAuthProviderPlugin, SigningKey, SigningKeySet};
 use crate::proptest_support::Rng;
-use axum::{http::StatusCode, routing::get, Router};
+use axum::{Router, http::StatusCode, routing::get};
 use kxed_core::testing::PluginHarness;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn provider_self_authenticated_routes_are_exact_and_browser_routes_keep_host_auth() {

@@ -1,6 +1,6 @@
-use super::state::{decide_next_step, push_measured, BufferState, NextStep};
-use crate::batch_ingest::metrics::PipelineCounters;
+use super::state::{BufferState, NextStep, decide_next_step, push_measured};
 use crate::batch_ingest::BatchIngestConfig;
+use crate::batch_ingest::metrics::PipelineCounters;
 
 /// INV-28 有界模型检验：穷举多轮入队、切批、刷盘与排空序列，
 /// 验证 `total_items/total_bytes` 永不超限、`queued_items == queue.len()` 与 `flushed_seq <= next_seq`。

@@ -1,9 +1,9 @@
 use crate::logs::Logs;
 use crate::server::FakeRedis;
-use crate::{eventually, manager, redis_status, POOL_SIZE};
+use crate::{POOL_SIZE, eventually, manager, redis_status};
 use kxed_core::plugin::{PluginError, PluginPhase};
-use kxed_plugins::redis::fred::interfaces::ClientLike;
 use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::fred::interfaces::ClientLike;
 use std::time::{Duration, Instant};
 use tracing::Level;
 

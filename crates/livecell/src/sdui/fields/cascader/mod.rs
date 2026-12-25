@@ -12,13 +12,13 @@ mod tree;
 
 pub use tree::CascaderOption;
 
-use super::autocomplete::listbox::{picker_style, OPEN_SCOPE};
+use super::autocomplete::listbox::{OPEN_SCOPE, picker_style};
 use super::remote_options;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::{RenderSink, ShowChecked};
 use checked::Checked;

@@ -4,8 +4,8 @@ use super::*;
 use futures_util::future::BoxFuture;
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 struct RecordingTransport {
@@ -254,9 +254,11 @@ async fn uncertain_transport_error_moves_directly_to_dead_letter_without_retry()
     let record = store.get("pay-1").await.unwrap().unwrap();
     assert_eq!(record.status, WebhookDeliveryStatus::DeadLetter);
     assert_eq!(record.attempts, 1);
-    assert!(record
-        .last_error
-        .as_deref()
-        .unwrap()
-        .starts_with("[uncertain]"));
+    assert!(
+        record
+            .last_error
+            .as_deref()
+            .unwrap()
+            .starts_with("[uncertain]")
+    );
 }

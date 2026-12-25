@@ -2,8 +2,8 @@
 
 mod actor;
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot};
@@ -18,7 +18,7 @@ use self::actor::ShardActor;
 use super::committer::GroupCommitter;
 use super::error::LedgerError;
 use super::events::LedgerEventSink;
-use super::recovery::{await_commit, map_store_err, rebuild_engine, CommitWait};
+use super::recovery::{CommitWait, await_commit, map_store_err, rebuild_engine};
 
 pub(super) struct ShardOptions {
     pub(super) max_linked_chain: usize,

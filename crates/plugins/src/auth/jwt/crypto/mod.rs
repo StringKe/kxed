@@ -92,8 +92,8 @@ pub mod jsonwebtoken {
     pub use ::jsonwebtoken::*;
 
     use ::jsonwebtoken::errors::Result;
-    use serde::de::DeserializeOwned;
     use serde::Serialize;
+    use serde::de::DeserializeOwned;
 
     /// 确保进程已安装密码学后端并签发编码 JWT。
     pub fn encode<T: Serialize>(header: &Header, claims: &T, key: &EncodingKey) -> Result<String> {

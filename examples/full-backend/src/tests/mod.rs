@@ -10,11 +10,11 @@ mod transport;
 
 use super::{build_app, resources};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
-use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
+use kxed::serde_json::{Value, json};
 use kxed::testing::reqwest::Method;
-use kxed::testing::{TestApp, TestResponse, EVENT_LIMIT};
-use kxed::tokio::time::{sleep, Instant};
+use kxed::testing::reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+use kxed::testing::{EVENT_LIMIT, TestApp, TestResponse};
+use kxed::tokio::time::{Instant, sleep};
 use std::future::Future;
 use std::time::Duration;
 

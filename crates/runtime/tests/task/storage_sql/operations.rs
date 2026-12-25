@@ -1,4 +1,4 @@
-use super::service_support::{settings, settled, Host, Probe, STORAGE_SETTLE, UNTESTED_LEASE};
+use super::service_support::{Host, Probe, STORAGE_SETTLE, UNTESTED_LEASE, settings, settled};
 use super::support::DatabaseFixture;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{

@@ -1,7 +1,7 @@
-use super::write::delete_index;
 use super::TypesenseEngine;
-use crate::search::http::Reply;
+use super::write::delete_index;
 use crate::search::SearchError;
+use crate::search::http::Reply;
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::Value;

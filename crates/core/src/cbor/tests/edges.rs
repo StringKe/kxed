@@ -1,6 +1,6 @@
 use super::types::{Added, Lenient, Shape};
 use super::{assert_decodes_like_ciborium, reference};
-use crate::cbor::{decode, encode_into, EncodeFailure};
+use crate::cbor::{EncodeFailure, decode, encode_into};
 use bytes::Bytes;
 use ciborium::Value;
 use serde::{Deserialize, Serialize};

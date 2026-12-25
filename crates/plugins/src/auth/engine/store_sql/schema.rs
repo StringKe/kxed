@@ -1,9 +1,9 @@
+use super::SqlEntityStore;
 use super::comments::{
     EDGES_CHILD_INDEX_COMMENT, EDGES_PARENT_INDEX_COMMENT, EDGES_REVISION_INDEX_COMMENT,
     ENTITIES_REVISION_INDEX_COMMENT, ENTITIES_TYPE_CREATED_INDEX_COMMENT,
     POLICIES_REVISION_INDEX_COMMENT,
 };
-use super::SqlEntityStore;
 use crate::auth::engine::store::{EntityStatus, StoredEntity};
 use crate::seaorm::sql::comments::escape as escape_comment;
 use kxed_core::auth::{AttrValue, AuthzError, EntityUid};

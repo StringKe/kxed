@@ -1,6 +1,6 @@
 use crate::auth::config::section_error;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use jsonwebtoken::{Algorithm, AlgorithmFamily};
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;

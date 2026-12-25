@@ -187,8 +187,8 @@ fn escape_label(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        render_prometheus_text, PrometheusMetric, PrometheusMetricKind, PrometheusSample,
-        PrometheusTextfile,
+        PrometheusMetric, PrometheusMetricKind, PrometheusSample, PrometheusTextfile,
+        render_prometheus_text,
     };
 
     static PENDING: PrometheusMetric = PrometheusMetric {

@@ -1,4 +1,4 @@
-use kxed_plugins::consensus::testing::{log_store_contract_tests, MemoryLogStore};
+use kxed_plugins::consensus::testing::{MemoryLogStore, log_store_contract_tests};
 use kxed_plugins::consensus::{FileWalLogStore, LogEntry, LogId, LogStore, Snapshot, VoteState};
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};

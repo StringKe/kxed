@@ -199,7 +199,7 @@ pub(super) fn weekdays() -> &'static [&'static str] {
 
 #[cfg(test)]
 mod tests {
-    use super::{months, weekdays, Field};
+    use super::{Field, months, weekdays};
 
     #[test]
     fn star_and_question_mark_select_every_value() {

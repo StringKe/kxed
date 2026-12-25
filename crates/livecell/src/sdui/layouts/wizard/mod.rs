@@ -8,20 +8,20 @@ mod status;
 mod step;
 
 pub use flow::{FlowStep, FlowSteps};
-pub use position::{observe_wizard, WizardPosition};
+pub use position::{WizardPosition, observe_wizard};
 pub use status::{StepStatus, StepsVariant};
 pub use step::Step;
 
-use super::span::{span_declarations, style_attribute, token, GridColumns};
-use crate::sdui::schema::derived::{covers, FieldSet};
+use super::span::{GridColumns, span_declarations, style_attribute, token};
+use crate::sdui::schema::derived::{FieldSet, covers};
 use crate::sdui::schema::nested::{collecting, register_rendered};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, shape, Closure, ClosureCtx, ColumnSpan, ElementKind,
-    IntoClosure, Size,
+    Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, Size,
+    field_api::component_asset_builders, shape,
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{
-    push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+    Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style,
 };
 use status::StatusLabels;
 

@@ -2,8 +2,8 @@ use super::Kind;
 use proc_macro2::TokenStream as Tokens;
 use quote::quote;
 use std::collections::BTreeSet;
-use syn::meta::ParseNestedMeta;
 use syn::LitStr;
+use syn::meta::ParseNestedMeta;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum HttpVerb {
@@ -87,7 +87,9 @@ pub(super) fn check_status(
     if binding.is_none() {
         return Err(syn::Error::new_spanned(
             lit,
-            format!("#[{label}(status = ..)] requires an HTTP route attribute (get, post, put, patch or delete)"),
+            format!(
+                "#[{label}(status = ..)] requires an HTTP route attribute (get, post, put, patch or delete)"
+            ),
         ));
     }
     if kind == Kind::Subscription {

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use task_runtime::task::{self as t, task, NormalTask, TaskCtx, TaskRegistration, TaskSpec};
+use task_runtime::task::{self as t, NormalTask, TaskCtx, TaskRegistration, TaskSpec, task};
 
 #[derive(Serialize, Deserialize)]
 struct RenamedTask(u32);
@@ -25,15 +25,19 @@ impl NormalTask for StableTask {
 fn main() {
     assert_eq!(<RenamedTask as TaskSpec>::NAME, "RenamedTask");
     assert_eq!(<StableTask as TaskSpec>::NAME, "renamed.stable");
-    assert!(t::__inventory::iter::<TaskRegistration>
-        .into_iter()
-        .any(|declaration| declaration.name == "renamed.stable"
-            && declaration.key == t::key_of("renamed.stable")));
-    assert!(t::__inventory::iter::<t::__WireShape>
-        .into_iter()
-        .any(|shape| shape.surface == t::__WireSurface::Task
-            && shape.identity == "renamed.stable"
-            && shape.shape == StableTask::__KXED_TASK_SHAPE));
+    assert!(
+        t::__inventory::iter::<TaskRegistration>
+            .into_iter()
+            .any(|declaration| declaration.name == "renamed.stable"
+                && declaration.key == t::key_of("renamed.stable"))
+    );
+    assert!(
+        t::__inventory::iter::<t::__WireShape>
+            .into_iter()
+            .any(|shape| shape.surface == t::__WireSurface::Task
+                && shape.identity == "renamed.stable"
+                && shape.shape == StableTask::__KXED_TASK_SHAPE)
+    );
 }
 
 #[test]

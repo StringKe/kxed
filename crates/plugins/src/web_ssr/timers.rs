@@ -2,8 +2,8 @@ use parking_lot::Mutex;
 use rquickjs::prelude::{Func, Opt};
 use rquickjs::{Ctx, Function, Result, Value};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 

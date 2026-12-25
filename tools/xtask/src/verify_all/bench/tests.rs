@@ -103,12 +103,14 @@ fn surfaces_floors_left_undecided_on_this_host_add_an_unknown_row_instead_of_pas
         steps[1].detail
     );
     assert_eq!(steps[1].command, surfaces.replay());
-    assert!(kept
-        .iter()
-        .any(|line| line == "SURFACES THRESHOLDS UNKNOWN"));
-    assert!(kept
-        .iter()
-        .any(|line| line.starts_with("SURFACE_THRESHOLD ")));
+    assert!(
+        kept.iter()
+            .any(|line| line == "SURFACES THRESHOLDS UNKNOWN")
+    );
+    assert!(
+        kept.iter()
+            .any(|line| line.starts_with("SURFACE_THRESHOLD "))
+    );
 
     let decided = lines("SURFACE_SUMMARY S4 ok\nSURFACES PASS\n");
     let (steps, _) = judged(surfaces, Ok((true, decided)), 12.0);

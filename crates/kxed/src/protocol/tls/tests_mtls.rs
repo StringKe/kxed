@@ -1,5 +1,5 @@
-use super::handshake::provider;
 use super::TlsAcceptors;
+use super::handshake::provider;
 use crate::server::{RuntimeConfig, TlsKeyExchangePolicy};
 use kxed_core::ConfigLoader;
 use rcgen::{

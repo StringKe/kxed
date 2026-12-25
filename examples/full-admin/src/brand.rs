@@ -5,7 +5,7 @@ use kxed::axum::response::{IntoResponse, Response};
 use kxed::http::Router;
 use kxed::plugins::livecell::HeadTag;
 use kxed::prelude::*;
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 use std::collections::BTreeMap;
 
 const SVG: &str = "image/svg+xml; charset=utf-8";

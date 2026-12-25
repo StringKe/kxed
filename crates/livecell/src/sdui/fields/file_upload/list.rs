@@ -3,9 +3,9 @@
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
 use crate::sdui::actions::Link;
-use crate::sdui::fields::{icon_size, render_collection_action_button, CollectionIcon};
+use crate::sdui::fields::{CollectionIcon, icon_size, render_collection_action_button};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Size};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use serde_json::Value;
 
 /// 面板排布。`Grid` 与 `Compact` 只换列表的 class，条目结构三者一致。

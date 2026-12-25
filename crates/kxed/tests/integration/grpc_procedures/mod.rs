@@ -14,9 +14,9 @@ use kxed::plugins::rpc::grpc::GrpcProceduresPlugin;
 use kxed::prelude::*;
 use kxed::procedure::{BearerResolution, IdentityResolution, ProcedureBind};
 use std::sync::Arc;
+use tonic::Request;
 use tonic::client::Grpc;
 use tonic::transport::{Channel, Endpoint};
-use tonic::Request;
 
 #[derive(Debug, Clone, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
 pub struct Echo {
@@ -110,7 +110,7 @@ async fn rename_record(
     rec: Found<RecordTable>,
     input: RenameRecord,
 ) -> Result<String, AppErr> {
-    Ok(format!("{}:{}", rec.0 .0, input.title))
+    Ok(format!("{}:{}", rec.0.0, input.title))
 }
 
 fn default_limit() -> i64 {

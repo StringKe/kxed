@@ -1,7 +1,7 @@
 use super::endpoint::resolve_url_addrs;
 use super::{
-    is_non_resetting_error, sleep_backoff, wait_duplicate_direction, DialerShared,
-    MAX_RECONNECT_BACKOFF, MIN_HEALTHY_SESSION,
+    DialerShared, MAX_RECONNECT_BACKOFF, MIN_HEALTHY_SESSION, is_non_resetting_error,
+    sleep_backoff, wait_duplicate_direction,
 };
 use crate::mesh::error::MeshError;
 use crate::mesh::session::run_session;

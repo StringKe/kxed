@@ -6,7 +6,7 @@ use crate::ledger::Ledger;
 use crate::phases::ROOM;
 use crate::probe::{self, CLOCK_STALL, LEASE_TEARDOWN, RELOCATED};
 use crate::process::Node;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 const POLL: Duration = Duration::from_millis(50);

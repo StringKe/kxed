@@ -1,10 +1,10 @@
 //! 统计卡片组：一组指标卡铺成自适应栅格。每块 `Stat` 自己是一张卡片，外壳只承担标题、说明与页脚，默认样式因此不会出现卡片套卡片。
 
+use super::Widget;
 use super::chrome::WidgetChrome;
 use super::stat::Stat;
-use super::Widget;
-use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::RenderSink;
+use crate::sdui::schema::{ClosureCtx, ElementKind};
 
 pub struct StatWidget {
     chrome: WidgetChrome,

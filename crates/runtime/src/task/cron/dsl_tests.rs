@@ -1,4 +1,4 @@
-use super::{effective_generation, CronDeclarations, CronRegistrar};
+use super::{CronDeclarations, CronRegistrar, effective_generation};
 use crate::task::{NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -213,8 +213,8 @@ impl tracing::Subscriber for CronHeartbeatCapture {
 
 #[tokio::test]
 async fn registrar_registers_heartbeat_and_emits_only_on_unsuppressed_success_with_app_slug() {
-    use kxed_core::plugin::AppState;
     use kxed_core::ConfigLoader;
+    use kxed_core::plugin::AppState;
 
     let capture = CronHeartbeatCapture::default();
     let _guard = tracing::subscriber::set_default(capture.clone());

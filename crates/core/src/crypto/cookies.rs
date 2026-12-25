@@ -1,5 +1,5 @@
 use super::cipher::Crypto;
-use super::key::{mac_matches, AppKey, AppKeyRing, MacInput};
+use super::key::{AppKey, AppKeyRing, MacInput, mac_matches};
 use super::scoped_cookies::ScopedCookies;
 use super::signer::unix_now;
 use super::slug::format_cookie_name;
@@ -8,15 +8,15 @@ use axum::extract::FromRequestParts;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Request, Response};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use cookie::CookieJar;
 pub use cookie::{Cookie, SameSite};
 use parking_lot::Mutex;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
-use std::task::{ready, Context, Poll};
+use std::task::{Context, Poll, ready};
 use tower::{Layer, Service};
 
 const SIGNED_DOMAIN: &str = "kxed signed cookie v2";

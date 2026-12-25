@@ -3,7 +3,7 @@
 use kxed::axum::http::header;
 use kxed::http::Etagged;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 #[derive(Serialize)]
 struct Price {

@@ -7,7 +7,7 @@ use kxed::identity::{GuardName, Identity};
 use kxed::plugins::rpc::grpc::GrpcProceduresPlugin;
 use kxed::prelude::*;
 use kxed::procedure::{
-    BearerResolution, IdentityResolution, RecentAuthVerifier, AUTH_PASSWORD_CONFIRMATION_REQUIRED,
+    AUTH_PASSWORD_CONFIRMATION_REQUIRED, BearerResolution, IdentityResolution, RecentAuthVerifier,
 };
 use std::sync::Arc;
 use std::time::Duration;

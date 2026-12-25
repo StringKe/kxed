@@ -1,6 +1,6 @@
 //! 安全与并发回归矩阵（用例 1~4）：并发注册、归一与大小写隔离、跨作用域唯一性、多标识共享凭据与零机密 DTO。
 
-use super::{default_test_config, TestIdentityHarness};
+use super::{TestIdentityHarness, default_test_config};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::error::IdentityError;
 use crate::identity::hooks::RiskCtx;

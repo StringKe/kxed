@@ -58,12 +58,16 @@ async fn business_requests_are_recorded_without_query_credentials_or_body() {
     let orders = || AxumRouter::new().route("/orders/{id}", axum::routing::post(order));
     let business = serve_http_as(&runtime, orders(), HttpListener::Business).await;
     let operations = serve_http_as(&runtime, orders(), HttpListener::Operations).await;
-    assert!(post(business, "inspect-1")
-        .await
-        .starts_with("HTTP/1.1 200"));
-    assert!(post(operations, "inspect-ops")
-        .await
-        .starts_with("HTTP/1.1 200"));
+    assert!(
+        post(business, "inspect-1")
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
+    assert!(
+        post(operations, "inspect-ops")
+            .await
+            .starts_with("HTTP/1.1 200")
+    );
     runtime.shutdown().await.expect("shutdown");
     inspect.shutdown().await.unwrap();
 

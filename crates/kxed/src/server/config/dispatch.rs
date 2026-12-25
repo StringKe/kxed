@@ -1,4 +1,4 @@
-use super::{config_error, ConfigError, ConfigSection};
+use super::{ConfigError, ConfigSection, config_error};
 use std::time::Duration;
 
 const MIN_DISPATCH_TIMEOUT: Duration = Duration::from_millis(100);

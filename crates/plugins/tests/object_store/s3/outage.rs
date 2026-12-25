@@ -1,7 +1,7 @@
 //! RustFS 冻结（`docker pause`）时的分片上传：冻结长于 `object_store.s3.timeout` 时请求在期限内以 503 结束，解冻后该 key 不可见、服务端没有未完成的分片上传；冻结短于期限时上传成功。
 
-use super::upload::{form, send_observed, streamed, KEY, MIB};
-use super::{harness, required, SERIAL};
+use super::upload::{KEY, MIB, form, send_observed, streamed};
+use super::{SERIAL, harness, required};
 use axum::http::StatusCode;
 use kxed_core::testing::{EVENT_LIMIT, STORAGE_SETTLE};
 use kxed_plugins::object_store::{ObjectPath as Path, ObjectStoreClient};

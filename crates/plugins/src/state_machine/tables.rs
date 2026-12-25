@@ -3,7 +3,7 @@
     all(feature = "state-machine", feature = "seaorm")
 ))]
 use kxed_core::database::derived_index_name;
-use kxed_core::database::{prefixed_table_name, validate_distinct_table_names, TableNameError};
+use kxed_core::database::{TableNameError, prefixed_table_name, validate_distinct_table_names};
 
 /// 默认状态机实例表名。
 pub const DEFAULT_SM_INSTANCES_TABLE: &str = "kxed_sm_instances";

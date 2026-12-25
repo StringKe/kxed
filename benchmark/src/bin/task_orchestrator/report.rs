@@ -247,35 +247,41 @@ mod tests {
             phases: Vec::new(),
         };
         let pids = BTreeSet::from([11, 12, 13]);
-        assert!(verify(
-            &measurement,
-            2,
-            7,
-            &pids,
-            &BTreeSet::from([12]),
-            &coordinators
-        )
-        .is_ok());
+        assert!(
+            verify(
+                &measurement,
+                2,
+                7,
+                &pids,
+                &BTreeSet::from([12]),
+                &coordinators
+            )
+            .is_ok()
+        );
         assert!(verify(&measurement, 2, 7, &pids, &pids, &coordinators).is_err());
-        assert!(verify(
-            &measurement,
-            2,
-            7,
-            &BTreeSet::from([11]),
-            &BTreeSet::new(),
-            &coordinators
-        )
-        .is_err());
+        assert!(
+            verify(
+                &measurement,
+                2,
+                7,
+                &BTreeSet::from([11]),
+                &BTreeSet::new(),
+                &coordinators
+            )
+            .is_err()
+        );
         measurement.completed = 18;
-        assert!(verify(
-            &measurement,
-            2,
-            7,
-            &pids,
-            &BTreeSet::from([12]),
-            &coordinators
-        )
-        .is_err());
+        assert!(
+            verify(
+                &measurement,
+                2,
+                7,
+                &pids,
+                &BTreeSet::from([12]),
+                &coordinators
+            )
+            .is_err()
+        );
         assert!(completed_coordinators(&before, &after, 0).is_err());
         assert!(completed_coordinators(&after, &before, 0).is_err());
         assert!(

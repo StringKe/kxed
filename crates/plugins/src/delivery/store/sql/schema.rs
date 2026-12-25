@@ -1,9 +1,9 @@
 use super::super::DeliveryTables;
 use super::comments::ensure_comments;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement, Value};
 use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::{execute_statements, snowflake_pk, statement};
-use crate::seaorm::SqlDialect;
 use kxed_core::database::derived_index_name;
 
 pub(crate) fn create_statements(dialect: SqlDialect, tables: &DeliveryTables) -> Vec<String> {

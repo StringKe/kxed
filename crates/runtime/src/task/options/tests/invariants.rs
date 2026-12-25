@@ -1,4 +1,4 @@
-use crate::task::{RetryPolicy, TaskId, MAX_RETRY_BACKOFF};
+use crate::task::{MAX_RETRY_BACKOFF, RetryPolicy, TaskId};
 use std::time::Duration;
 
 /// INV-30 回归护栏：即使对未经提交校验的 `RetryPolicy::fixed(2, Duration::MAX)` 直接调用 `delay`，

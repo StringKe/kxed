@@ -1,6 +1,6 @@
 use super::{ColumnIndex, TargetColumn};
-use cedar_policy::pst::{BinaryOp, Clause, Expr as PstExpr, Literal, UnaryOp, Var};
 use cedar_policy::Policy;
+use cedar_policy::pst::{BinaryOp, Clause, Expr as PstExpr, Literal, UnaryOp, Var};
 use kxed_core::auth::{AttrType, AttrValue, AuthzError, EntityUid, FilterExpr, FilterOp};
 
 pub(super) fn translate_residual_policy(

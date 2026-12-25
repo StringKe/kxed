@@ -80,10 +80,6 @@ pub(crate) enum RevocationVerdict {
 
 impl RevocationVerdict {
     pub(super) fn of(revoked: bool) -> Self {
-        if revoked {
-            Self::Revoked
-        } else {
-            Self::Active
-        }
+        if revoked { Self::Revoked } else { Self::Active }
     }
 }

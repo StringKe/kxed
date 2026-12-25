@@ -2,11 +2,11 @@
 //! 覆盖 HTTP REST（含 404/405、422、Retry-After、OperationId 与组外隔离）及 OpenAPI `with_error_schema`。
 
 use kxed::axum::body::Body;
-use kxed::axum::http::{header, Request, StatusCode};
+use kxed::axum::http::{Request, StatusCode, header};
 use kxed::axum::response::Html;
 use kxed::error::{ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface, OperationId};
 use kxed::prelude::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Clone)]
 struct NestedEnvelopeFormatter;
@@ -244,11 +244,13 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     )
     .await;
     assert_eq!(html_resp.status(), StatusCode::NOT_FOUND);
-    assert!(html_resp
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.starts_with("text/html")));
+    assert!(
+        html_resp
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/html"))
+    );
 
     // 6. /outside 保持 kxed 默认扁平 ErrorBody
     let outside = send(
@@ -273,7 +275,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
 #[cfg(feature = "openapi")]
 #[tokio::test]
 async fn openapi_plugin_with_error_schema_replaces_app_err_component() {
-    use kxed::plugins::openapi::{utoipa, OpenApiPlugin};
+    use kxed::plugins::openapi::{OpenApiPlugin, utoipa};
     use kxed_core::testing::PluginHarness;
 
     #[derive(utoipa::ToSchema)]

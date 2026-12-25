@@ -1,5 +1,5 @@
-use super::service_support::{settings, settled, until, Host, Probe, EVENT_LIMIT};
-use super::support::{wake_driven, DatabaseFixture};
+use super::service_support::{EVENT_LIMIT, Host, Probe, settings, settled, until};
+use super::support::{DatabaseFixture, wake_driven};
 use kxed_runtime::task::TaskOutcome;
 use std::sync::Arc;
 

@@ -1,5 +1,5 @@
-use super::acs3::{acs3_sign, rfc3986, Acs3Request};
 use super::AliDns;
+use super::acs3::{Acs3Request, acs3_sign, rfc3986};
 use crate::dns::DnsError;
 use kxed_core::ExposeSecret;
 use kxed_utils::crypto::{random_bytes, sha256_hex};

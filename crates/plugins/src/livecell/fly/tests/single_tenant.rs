@@ -244,14 +244,14 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
     use crate::livecell::fly::sso_stateless::StatelessSsoRuntime;
     use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
     use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-    use axum::http::{header, HeaderMap, HeaderValue};
     use axum::Router;
+    use axum::http::{HeaderMap, HeaderValue, header};
     use kxed_core::testing::PluginHarness;
     use kxed_core::{GuardName, SecretString};
-    use kxed_livecell::fly::account::NewAccount;
     use kxed_livecell::fly::Panel;
+    use kxed_livecell::fly::account::NewAccount;
     use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
-    use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+    use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
     use std::time::Duration;
     use tempfile::NamedTempFile;
 
@@ -376,9 +376,9 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
         PrincipalUid,
     };
     use kxed_core::testing::PluginHarness;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::NewAccount;
     use kxed_livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
-    use kxed_livecell::Viewer;
     use serde_json::json;
     use std::sync::Arc;
     use tempfile::NamedTempFile;
@@ -452,10 +452,12 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
         .with_tenant("default")
         .with_principal(PrincipalUid::new("user", ops_single.to_string()).unwrap())
         .with_authorizer(authorizer.clone());
-    assert!(!users_single
-        .authorize_action(&viewer_single, "provision_tenant", None)
-        .await
-        .unwrap());
+    assert!(
+        !users_single
+            .authorize_action(&viewer_single, "provision_tenant", None)
+            .await
+            .unwrap()
+    );
     let access_single = tenants_single.access(&viewer_single, None).await.unwrap();
     assert!(!access_single.allows(ResourceOperation::List));
     assert!(!access_single.allows(ResourceOperation::Create));

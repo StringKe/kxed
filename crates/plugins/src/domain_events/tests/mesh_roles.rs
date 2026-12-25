@@ -3,9 +3,9 @@ use crate::domain_events::plugin::DomainEventsPlugin;
 use crate::domain_events::types::{DomainEventEnvelope, ReplayRequest};
 use crate::domain_events::{MESH_RPC_REPLAY, MESH_TOPIC_EVENT};
 use crate::mesh::plugin::test_mesh_loopback_pair;
+use kxed_core::ProcessRole;
 use kxed_core::command::CommandProcess;
 use kxed_core::testing::PluginHarness;
-use kxed_core::ProcessRole;
 use parking_lot::Mutex;
 use std::sync::Arc;
 

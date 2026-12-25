@@ -1,17 +1,17 @@
 //! `FactFeed` / `SourceFacts` / `SinceCursor`（含 503 + `Retry-After: 60`）与全部 6 条运维 CLI 命令全链路集成测试。
 
 use crate::support::{
-    corrupt_cell, insert_event, open_sqlite_db, EventRollupSpec, ManualClock, Migrator,
+    EventRollupSpec, ManualClock, Migrator, corrupt_cell, insert_event, open_sqlite_db,
 };
-use axum::http::header::RETRY_AFTER;
 use axum::http::StatusCode;
-use kxed_core::command::{command_registrations, Output, ParsedArgs};
+use axum::http::header::RETRY_AFTER;
+use kxed_core::command::{Output, ParsedArgs, command_registrations};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::rollups::{
-    add_duration, datetime_to_micros, into_fact_http_response, require_published_cutoff,
     AppCtxRollups, FactFeed, FactPageOptions, FactSourceSpec, RollupError, RollupsPlugin,
-    SourceFacts, UtcDay,
+    SourceFacts, UtcDay, add_duration, datetime_to_micros, into_fact_http_response,
+    require_published_cutoff,
 };
 use kxed_plugins::seaorm::sea_orm::ConnectionTrait;
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};

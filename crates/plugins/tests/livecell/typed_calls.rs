@@ -5,10 +5,10 @@ use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentOperation, EventCtx,
     LiveComponent, LiveProcedures, LiveResult, LivecellPlugin, LivecellRuntime, MountCtx,
-    ProcedureUsage, QueryCtx, RenderCtx, RenderSsr, Viewer, PROTOCOL_VERSION,
+    PROTOCOL_VERSION, ProcedureUsage, QueryCtx, RenderCtx, RenderSsr, Viewer,
 };
 use kxed_runtime::procedure::query;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Debug, serde::Serialize, serde::Deserialize, garde::Validate, utoipa::ToSchema)]
 struct Shout {

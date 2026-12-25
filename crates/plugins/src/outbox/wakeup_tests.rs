@@ -1,8 +1,8 @@
 use super::mock_server::MockRedisPubsubServer;
 use super::subscriber::{ActiveSubscription, PubsubMode};
 use super::{
-    is_sharded_pubsub_unsupported, run_redis_wakeup_bridge, sharded_channel_name, RedisWakeupBus,
-    RedisWakeupSubscriber,
+    RedisWakeupBus, RedisWakeupSubscriber, is_sharded_pubsub_unsupported, run_redis_wakeup_bridge,
+    sharded_channel_name,
 };
 use crate::outbox::wakeup_channel_name;
 use fred::error::{Error, ErrorKind};

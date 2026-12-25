@@ -17,15 +17,21 @@ impl LockWaiters {
         let backend = observer.get_database_backend();
         let (id, query): (&str, fn(&str) -> String) = match backend {
             DbBackend::Postgres => ("SELECT pg_backend_pid()::text AS holder", |pid| {
-                format!("WITH RECURSIVE blocked(pid) AS (SELECT pid FROM pg_stat_activity WHERE {pid} = ANY(pg_blocking_pids(pid)) UNION SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))) SELECT COUNT(*) AS waiters FROM blocked")
+                format!(
+                    "WITH RECURSIVE blocked(pid) AS (SELECT pid FROM pg_stat_activity WHERE {pid} = ANY(pg_blocking_pids(pid)) UNION SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))) SELECT COUNT(*) AS waiters FROM blocked"
+                )
             }),
             _ if tidb(observer).await => {
                 ("SELECT CAST(@@tidb_current_ts AS CHAR) AS holder", |ts| {
-                    format!("WITH RECURSIVE blocked(trx) AS (SELECT TRX_ID FROM information_schema.DATA_LOCK_WAITS WHERE CURRENT_HOLDING_TRX_ID = {ts} UNION SELECT w.TRX_ID FROM information_schema.DATA_LOCK_WAITS w JOIN blocked b ON w.CURRENT_HOLDING_TRX_ID = b.trx) SELECT COUNT(*) AS waiters FROM blocked")
+                    format!(
+                        "WITH RECURSIVE blocked(trx) AS (SELECT TRX_ID FROM information_schema.DATA_LOCK_WAITS WHERE CURRENT_HOLDING_TRX_ID = {ts} UNION SELECT w.TRX_ID FROM information_schema.DATA_LOCK_WAITS w JOIN blocked b ON w.CURRENT_HOLDING_TRX_ID = b.trx) SELECT COUNT(*) AS waiters FROM blocked"
+                    )
                 })
             }
             DbBackend::MySql => ("SELECT CAST(CONNECTION_ID() AS CHAR) AS holder", |id| {
-                format!("WITH RECURSIVE blocked(trx) AS (SELECT w.REQUESTING_ENGINE_TRANSACTION_ID FROM performance_schema.data_lock_waits w JOIN performance_schema.threads t ON t.THREAD_ID = w.BLOCKING_THREAD_ID WHERE t.PROCESSLIST_ID = {id} UNION SELECT w.REQUESTING_ENGINE_TRANSACTION_ID FROM performance_schema.data_lock_waits w JOIN blocked b ON w.BLOCKING_ENGINE_TRANSACTION_ID = b.trx) SELECT COUNT(*) AS waiters FROM blocked")
+                format!(
+                    "WITH RECURSIVE blocked(trx) AS (SELECT w.REQUESTING_ENGINE_TRANSACTION_ID FROM performance_schema.data_lock_waits w JOIN performance_schema.threads t ON t.THREAD_ID = w.BLOCKING_THREAD_ID WHERE t.PROCESSLIST_ID = {id} UNION SELECT w.REQUESTING_ENGINE_TRANSACTION_ID FROM performance_schema.data_lock_waits w JOIN blocked b ON w.BLOCKING_ENGINE_TRANSACTION_ID = b.trx) SELECT COUNT(*) AS waiters FROM blocked"
+                )
             }),
             other => panic!("{other:?} has no row locks"),
         };

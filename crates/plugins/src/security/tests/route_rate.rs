@@ -1,16 +1,16 @@
-use super::support::{from_peer, repository, secured, TestApp};
+use super::support::{TestApp, from_peer, repository, secured};
 use crate::security::rate::{ClientKey, RateKeyFn};
 use crate::security::route_rate::{self, RouteLimits};
 use crate::security::{
     RouteRateLimitConfig, SecurityMetrics, SecurityRejectReason, TrustedProxyConfig,
     TrustedProxyPolicy,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderMap, Request, Response, StatusCode};
 use axum::routing::get;
-use axum::Router;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 

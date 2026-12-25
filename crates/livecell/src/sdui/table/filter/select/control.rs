@@ -4,8 +4,8 @@ use super::SelectFilter;
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::fields::{Select, SelectOption};
 use crate::sdui::schema::{ElementKind, LiveBinding, Schema};
-use crate::sdui::table::filter::{contains_option, PreparedFilter, TableFilter};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::table::filter::{PreparedFilter, TableFilter, contains_option};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
 

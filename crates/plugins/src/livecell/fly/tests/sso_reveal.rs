@@ -1,9 +1,9 @@
 use super::sso::b64_key;
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime};
-use crate::livecell::{assembly, FlySsoConfig};
+use crate::livecell::{FlySsoConfig, assembly};
 use kxed_core::{GuardName, SecretString};
-use kxed_livecell::fly::{OneTimeSecret, SecretRevealStore};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::{OneTimeSecret, SecretRevealStore};
 use std::time::Duration;
 
 #[test]
@@ -33,18 +33,22 @@ fn stateless_reveal_follows_the_verified_login_and_survives_renewal() {
     assert!(store.put(&staff, OneTimeSecret::new("test-result")));
     assert!(store.take(&from_request(&other)).is_none());
     assert!(store.take(&staff.clone().with_tenant("west")).is_none());
-    assert!(store
-        .take(&staff.clone().with_impersonator("other"))
-        .is_none());
+    assert!(
+        store
+            .take(&staff.clone().with_impersonator("other"))
+            .is_none()
+    );
     assert!(store.take(&from_request(&claims)).is_none());
-    assert!(store
-        .take(
-            &Viewer::authenticated("staff")
-                .with_guard("user")
-                .with_tenant("east")
-                .with_auth_session("one-device")
-        )
-        .is_none());
+    assert!(
+        store
+            .take(
+                &Viewer::authenticated("staff")
+                    .with_guard("user")
+                    .with_tenant("east")
+                    .with_auth_session("one-device")
+            )
+            .is_none()
+    );
     let renewed = current.with_renewed_at(120);
     let resumed = renewed.to_viewer("user");
     assert_eq!(staff, resumed);

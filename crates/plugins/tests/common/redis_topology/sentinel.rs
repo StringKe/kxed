@@ -125,7 +125,9 @@ impl Sentinel {
         .await;
         if converted.is_err() {
             let report = self.diagnostics().await;
-            panic!("127.0.0.1:{port} did not rejoin the topology within EVENT_LIMIT:\n{last}\n{report}");
+            panic!(
+                "127.0.0.1:{port} did not rejoin the topology within EVENT_LIMIT:\n{last}\n{report}"
+            );
         }
         restarted.quit().await.unwrap();
         self.settled().await;

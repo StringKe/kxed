@@ -5,8 +5,8 @@ use crate::auth::{
     AuthError, AuthPrincipal, AuthSessions, LoginOptions, LoginPolicy, SqlAuthStore,
     StatefulAuthConfig,
 };
-use kxed_core::testing::STORAGE_SETTLE;
 use kxed_core::ExposeSecret;
+use kxed_core::testing::STORAGE_SETTLE;
 use sea_orm::DatabaseConnection;
 use std::sync::Arc;
 use std::time::Duration;
@@ -152,9 +152,11 @@ async fn shared_database_subject_capacity_and_replacement_hold_across_connection
             .count(),
         1
     );
-    assert!(remaining
-        .iter()
-        .any(|session| session.id == replaced.session.id));
+    assert!(
+        remaining
+            .iter()
+            .any(|session| session.id == replaced.session.id)
+    );
 
     let replace_all = LoginOptions {
         policy: LoginPolicy::ReplaceAll,

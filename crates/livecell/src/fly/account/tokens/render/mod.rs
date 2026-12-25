@@ -3,10 +3,10 @@ mod list;
 #[cfg(test)]
 mod tests;
 
-use super::page::{ApiTokensPage, ACTION_DISMISS_TOKEN};
 use super::IssuedApiToken;
+use super::page::{ACTION_DISMISS_TOKEN, ApiTokensPage};
 use crate::sdui::{Alert, Button, Code, RenderCtx, SchemaRender, Size};
-use kxed_view::{view, View};
+use kxed_view::{View, view};
 
 pub(super) fn page<'a>(page: &'a ApiTokensPage, ctx: RenderCtx<'a>) -> impl View + 'a {
     let t = |key: &str| crate::fly::i18n::text(&ctx, key, &[]);

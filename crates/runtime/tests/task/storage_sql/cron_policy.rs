@@ -2,7 +2,7 @@ use super::cron_service::{
     cancel_idempotently, every_second, future_once, schedule_idempotently, wait_occurrences,
 };
 use super::service_support::{
-    settings, settled, until_async, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
+    EVENT_LIMIT, Host, Probe, UNTESTED_LEASE, settings, settled, until_async,
 };
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_runtime::task::storage::{CronStore, TaskStoreError};
@@ -29,7 +29,7 @@ async fn fired(handle: &CronHandle<Probe>) -> Vec<i64> {
                 return records
                     .iter()
                     .map(|record| record.occurrence_id().scheduled_unix_ms())
-                    .collect()
+                    .collect();
             }
             Err(CronReadError::Storage(
                 TaskStoreError::Unavailable | TaskStoreError::Overloaded,

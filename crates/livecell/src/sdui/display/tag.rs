@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
-use crate::sdui::{stylesheet, view, AttrBag, AttrBagExt, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSsr, stylesheet, view};
 use serde_json::Value;
 
 pub struct Tag {

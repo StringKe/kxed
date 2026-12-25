@@ -47,8 +47,8 @@ pub(crate) fn parse_filter(directives: &str) -> Result<EnvFilter, LoggingError> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tracing_subscriber::layer::Context;
 
     struct Counting(Arc<AtomicUsize>);

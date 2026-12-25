@@ -1,5 +1,5 @@
 use super::words::Words;
-use super::{entry_pages, protected, session, status, FlyAccounts};
+use super::{FlyAccounts, entry_pages, protected, session, status};
 use axum::{
     extract::{Request, State},
     middleware::Next,

@@ -1,7 +1,7 @@
 //! 向单个前任发送 `KIND_RESIDENT_RELEASE` 并把应答或传输失败归为握手结论。
 
 use super::super::ClaimOutcome;
-use crate::fabric::{AskError, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE};
+use crate::fabric::{AskError, Dest, FabricHandle, KIND_RESIDENT_RELEASE, NodeId};
 use crate::resident::fence::FenceSource;
 use crate::resident::table::ResidentKey;
 use crate::resident::wire::{

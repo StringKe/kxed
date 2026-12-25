@@ -5,7 +5,7 @@ mod controllers;
 mod traefik;
 mod traefik_limits;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use cluster::Kind;
 
 /// 一个入口方案在单节点 kind 集群里要走完的 overlay 序列与验证脚本。

@@ -119,7 +119,7 @@ fn file_error(path: &Path, error: config::ConfigError) -> ConfigError {
                 return ConfigError::Read {
                     path: path.to_path_buf(),
                     source: *source,
-                }
+                };
             }
             Err(cause) => config::ConfigError::Foreign(cause),
         },

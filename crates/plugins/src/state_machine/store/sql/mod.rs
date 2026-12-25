@@ -9,13 +9,13 @@ mod schema;
 #[cfg(feature = "seaorm-migration")]
 pub use migration::{state_machine_migrations, state_machine_migrations_with_tables};
 
+use crate::state_machine::StateMachineTables;
 use crate::state_machine::store::sql::codec::{
     decode_instance, serialize_json, to_i64, unavailable,
 };
 use crate::state_machine::store::{
     CommitRequest, CommitResult, CreateResult, MachineRecord, StoreError,
 };
-use crate::state_machine::StateMachineTables;
 use kxed_core::database::TableNameError;
 use queries::insert_transition;
 use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Query};

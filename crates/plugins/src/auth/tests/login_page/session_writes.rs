@@ -1,19 +1,19 @@
 //! 登录页 `GET` 仅在预期返回地址发生变更时写入会话：无 Cookie 且无待记地址时不新建会话记录，相同地址不重复写盘；需写盘而会话存储失败时返回 503 `authentication_unavailable`，其余请求跳过该路径。
 
-use super::{accepting, call, routes, store, BROWSER};
+use super::{BROWSER, accepting, call, routes, store};
 use crate::auth::{AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions};
 use crate::session::tower_sessions::session_store::{self, Error};
 use crate::session::{
     LoadedRecord, MemorySessionStore, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{ACCEPT, COOKIE, SET_COOKIE};
 use axum::http::{Method, Request, StatusCode};
-use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ExposeSecret;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tower::ServiceExt;
 
 /// 数下每次写入的内存 store；`down` 打开时写入失败，读取照常。

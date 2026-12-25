@@ -1,10 +1,10 @@
 use super::service_support::UNTESTED_LEASE;
-use super::support::{admission, claim, connect, declaration, DatabaseFixture, TemporaryDatabase};
+use super::support::{DatabaseFixture, TemporaryDatabase, admission, claim, connect, declaration};
 use kxed_core::audit::ActorIdKind;
+use kxed_runtime::task::TaskStatus;
 use kxed_runtime::task::storage::{
     ClaimLimit, Exclusive, ExclusivePolicy, SqlTaskStore, TaskClaim, TaskStore, TaskTables,
 };
-use kxed_runtime::task::TaskStatus;
 use std::time::Duration;
 
 async fn two_tables() -> (Option<TemporaryDatabase>, DatabaseFixture, SqlTaskStore) {
@@ -111,15 +111,17 @@ async fn verify_ownership(slot: bool) {
         }
     }
     assert!(store.renew(current, UNTESTED_LEASE).await.unwrap());
-    assert!(store
-        .finish(
-            current,
-            TaskStatus::Succeeded,
-            "done".into(),
-            Duration::from_secs(60)
-        )
-        .await
-        .unwrap());
+    assert!(
+        store
+            .finish(
+                current,
+                TaskStatus::Succeeded,
+                "done".into(),
+                Duration::from_secs(60)
+            )
+            .await
+            .unwrap()
+    );
     let next = other.claim(request(2, slot)).await.unwrap();
     assert_eq!(next.len(), 1);
     assert_ne!(next[0].admission.id, current.id);
@@ -161,15 +163,16 @@ async fn identical_task_ids_keep_independent_holds_under_each_prefix() {
     for (store, lease) in [first, &second].into_iter().zip(held) {
         let same = store.clone().with_tables(store.tables().clone()).unwrap();
         assert!(same.renew(lease, UNTESTED_LEASE).await.unwrap());
-        assert!(same
-            .finish(
+        assert!(
+            same.finish(
                 lease,
                 TaskStatus::Succeeded,
                 "done".into(),
                 Duration::from_secs(60)
             )
             .await
-            .unwrap());
+            .unwrap()
+        );
         assert_eq!(store.claim(request(2, false)).await.unwrap().len(), 1);
     }
 }

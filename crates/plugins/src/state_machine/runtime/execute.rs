@@ -1,9 +1,9 @@
-use crate::state_machine::core::{EventKey, FireOptions, StateKey, TransitionOutcome};
-use crate::state_machine::runtime::{run_hooks, with_timeout, BoundMachine, TypedRecord};
-use crate::state_machine::store::{CreateResult, HistoryQuery, TransitionRecord};
 use crate::state_machine::StateMachineError;
-use serde::de::DeserializeOwned;
+use crate::state_machine::core::{EventKey, FireOptions, StateKey, TransitionOutcome};
+use crate::state_machine::runtime::{BoundMachine, TypedRecord, run_hooks, with_timeout};
+use crate::state_machine::store::{CreateResult, HistoryQuery, TransitionRecord};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 impl<S, E, C> BoundMachine<S, E, C>
 where

@@ -18,7 +18,7 @@ use super::query::TableCapabilities;
 use super::records::{Record, RecordPage};
 use super::state::TableState;
 use super::wire::TableEdit;
-use crate::sdui::schema::{field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, field_api::component_asset_builders};
 use crate::sdui::{Assets, ComponentEvent, RenderOperation, RenderSink, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;

@@ -1,7 +1,7 @@
 //! 有状态会话校验器、Mesh 远程 PAT 验签器、受限 MCP 与 JSON-RPC 统一身份适配器。
 
 use crate::auth::{AuthError, AuthSessionValidator, StoredAuthSession};
-use crate::identity::compat::{is_constant_time_str_eq, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, is_constant_time_str_eq};
 #[cfg(any(feature = "auth-sync", feature = "rpc-mcp"))]
 use crate::identity::error::IdentityError;
 use crate::identity::service::IdentityHandle;
@@ -259,7 +259,7 @@ impl crate::rpc::jsonrpc::JsonRpcAuthenticator for IdentityJsonRpcAuthenticator 
             let token = match extract_bearer_strict(headers) {
                 Ok(Some(tok)) => tok,
                 Ok(None) => {
-                    return Err(JsonRpcAuthFailure::http(kxed_core::AppErr::unauthorized()))
+                    return Err(JsonRpcAuthFailure::http(kxed_core::AppErr::unauthorized()));
                 }
                 Err(err) => return Err(JsonRpcAuthFailure::http(kxed_core::AppErr::from(err))),
             };

@@ -6,7 +6,7 @@ use crate::fly::resource::{
 };
 use crate::sdui::table::{MemoryRecords, RecordSource, TableQuery, TableState};
 use crate::sdui::{LivecellRuntime, RecordPage, Schema, Table, TextColumn, TextInput, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct AllowAll;

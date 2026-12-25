@@ -7,7 +7,7 @@ use crate::resident::contract::effective_idle_timeout;
 use crate::resident::error::ResidentError;
 use crate::resident::metrics::{ActivateRejectReason, MailboxRejectReason};
 use crate::resident::ownership::{ActivationGuard, OwnershipGuard};
-use crate::resident::placement::{claim, Locate};
+use crate::resident::placement::{Locate, claim};
 use crate::resident::table::{
     ClaimAdmission, ClaimStamp, MailboxPermit, ResidentHandle, ResidentKey, ResidentSlot,
     ShutdownSignal,
@@ -15,7 +15,7 @@ use crate::resident::table::{
 use crate::resident::{Resident, ResidentId};
 use kxed_core::plugin::PluginActivation;
 use std::sync::{Arc, OnceLock};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 /// `route::<R>` 的选路结论：本机持有归属时交出本地句柄与邮箱字节许可，否则交出当前视图判定的远端节点。
 pub(crate) enum RouteTarget {

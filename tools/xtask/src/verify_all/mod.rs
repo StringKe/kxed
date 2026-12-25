@@ -12,7 +12,7 @@ mod tests;
 
 use crate::services::{Kv, Sql};
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::fs::File;
 use std::process::Command;
 use std::time::Instant;
@@ -235,7 +235,9 @@ fn skipped(phase: Phase) -> StepRecord {
 /// 未提交的改动不属于记录里的 revision，结论会归错对象；`--allow-dirty` 时记录注明工作区不干净。
 pub(crate) fn require_clean(status: &str, allow_dirty: bool) -> Result<()> {
     if !status.trim().is_empty() && !allow_dirty {
-        bail!("the working tree has uncommitted changes; commit them or pass --allow-dirty:\n{status}");
+        bail!(
+            "the working tree has uncommitted changes; commit them or pass --allow-dirty:\n{status}"
+        );
     }
     Ok(())
 }

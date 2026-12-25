@@ -4,9 +4,9 @@ use kxed::identity::GuardName;
 use kxed::net::{Uid, Ws};
 use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, NotifyStore, Recipient};
 use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
-use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin, async_trait};
 use kxed::prelude::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 const SUBJECT: &str = "42";
@@ -125,11 +125,13 @@ async fn a_sent_notification_lands_in_the_inbox_and_reaches_only_that_guards_soc
         running.notifications(&other).unread_count().await.unwrap(),
         1
     );
-    assert!(running
-        .notifications(&to)
-        .mark_read(&sent.id)
-        .await
-        .unwrap());
+    assert!(
+        running
+            .notifications(&to)
+            .mark_read(&sent.id)
+            .await
+            .unwrap()
+    );
     assert_eq!(running.notifications(&to).unread_count().await.unwrap(), 0);
 
     user.close(None).await.expect("WebSocket close");

@@ -2,7 +2,7 @@
 //! 纯文本引用核对目标文件里是否有对应节号的标题。
 
 use super::markdown::{self, line_of, options};
-use super::{join, Tracked};
+use super::{Tracked, join};
 use anyhow::{Context, Result};
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use std::collections::{BTreeSet, HashMap};

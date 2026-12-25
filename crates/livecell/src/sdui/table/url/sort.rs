@@ -1,7 +1,7 @@
 //! 单列与多列排序的 URL 编解码：单列保持 `sort=<col>&dir=<asc|desc>` 兼容写法，多列写成 `sort=col1:asc,col2:desc`。
 
 use super::codec::pair;
-use super::{TableUrl, KEY_CURSOR, KEY_DIRECTION, KEY_PAGE, KEY_SEARCH, KEY_SORT};
+use super::{KEY_CURSOR, KEY_DIRECTION, KEY_PAGE, KEY_SEARCH, KEY_SORT, TableUrl};
 use crate::sdui::table::query::{SortDirection, TableQuery, TableSort};
 use kxed_utils::codec::encode_url_component;
 use std::collections::BTreeMap;

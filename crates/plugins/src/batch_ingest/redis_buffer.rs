@@ -4,7 +4,7 @@ use crate::batch_ingest::flush_engine::FlushEngine;
 use crate::batch_ingest::metrics::{BatchIngestMetricsSnapshot, PipelineCounters};
 use crate::batch_ingest::redis_enqueue::enqueue_entries_with_backpressure;
 use crate::batch_ingest::redis_protocol::{
-    stream_key_for_pipeline, FredStreamTransport, RedisStreamEnvelope, RedisStreamTransport,
+    FredStreamTransport, RedisStreamEnvelope, RedisStreamTransport, stream_key_for_pipeline,
 };
 use crate::batch_ingest::redis_worker::{fail_flush_waiters, run_redis_consumer};
 use crate::batch_ingest::{
@@ -12,10 +12,10 @@ use crate::batch_ingest::{
 };
 use crate::redis::RedisPool;
 use kxed_core::AppCtx;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tokio::sync::{oneshot, Mutex, Notify};
+use tokio::sync::{Mutex, Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 

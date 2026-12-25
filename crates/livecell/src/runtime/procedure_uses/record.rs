@@ -6,7 +6,7 @@ use crate::{
     RenderSink,
 };
 use std::cell::RefCell;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 type Use = (&'static str, ProcedureUsage);
 

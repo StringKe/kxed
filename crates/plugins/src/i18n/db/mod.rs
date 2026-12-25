@@ -9,7 +9,7 @@ mod tests;
 
 pub use event::TranslationUpdated;
 pub(crate) use schema::translations_migrations_unchecked;
-pub use schema::{translations_migrations, translations_migrations_for, TRANSLATIONS_TABLE};
+pub use schema::{TRANSLATIONS_TABLE, translations_migrations, translations_migrations_for};
 pub use store::{
     DynamicTranslations, SqlTranslationStore, TranslationEntry, TranslationStore,
     TranslationStoreFuture,

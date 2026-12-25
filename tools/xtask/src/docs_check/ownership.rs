@@ -3,7 +3,7 @@
 
 use super::links::Anchors;
 use super::markdown::outline;
-use super::{join, read, repetition, Tracked};
+use super::{Tracked, join, read, repetition};
 use anyhow::Result;
 use std::path::Path;
 

@@ -1,4 +1,4 @@
-use crate::load::{drive, Client, Tally};
+use crate::load::{Client, Tally, drive};
 use crate::targets;
 use kxed::prelude::{Deserialize, Serialize};
 use std::collections::BTreeMap;

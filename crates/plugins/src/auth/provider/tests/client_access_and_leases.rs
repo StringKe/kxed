@@ -1,25 +1,25 @@
 use super::support::{
-    basic_auth, build_harness, extract_hidden_input, generate_p256_pkcs8_pem, send_form, send_get,
-    DemoSubjectSource, RecordingAuditSink, TEST_RSA_PEM,
+    DemoSubjectSource, RecordingAuditSink, TEST_RSA_PEM, basic_auth, build_harness,
+    extract_hidden_input, generate_p256_pkcs8_pem, send_form, send_get,
 };
 use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::crypto::now_unix_secs;
 use crate::auth::provider::{
-    bearer_www_authenticate_header, oauth_provider_router, protected_resource_metadata_router,
-    AuthenticatedSubject, ClientAccessDecision, LogoutDeliveryJob, LogoutDeliveryStatus,
-    MemoryOAuthProviderStore, OAuthAuditKind, OAuthAuditSink, OAuthErrorCode, OAuthProviderConfig,
-    OAuthProviderPlugin, OAuthProviderService, OAuthProviderStore, OAuthSubjectSource,
+    AuthenticatedSubject, ClientAccessDecision, GRANT_AUTHORIZATION_CODE, GRANT_DEVICE_CODE,
+    LogoutDeliveryJob, LogoutDeliveryStatus, MemoryOAuthProviderStore, OAuthAuditKind,
+    OAuthAuditSink, OAuthErrorCode, OAuthProviderConfig, OAuthProviderPlugin, OAuthProviderService,
+    OAuthProviderStore, OAuthSubjectSource, PROTECTED_RESOURCE_METADATA_PATH,
     ProtectedResourceMetadata, SigningKey, SigningKeySet, StaticClientConfig, StoredAuthCode,
-    SubjectClaims, SubjectFuture, SubjectRevocationStatus, GRANT_AUTHORIZATION_CODE,
-    GRANT_DEVICE_CODE, PROTECTED_RESOURCE_METADATA_PATH,
+    SubjectClaims, SubjectFuture, SubjectRevocationStatus, bearer_www_authenticate_header,
+    oauth_provider_router, protected_resource_metadata_router,
 };
 use axum::http::header::LOCATION;
 use axum::http::{Extensions, HeaderMap, StatusCode};
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use parking_lot::Mutex;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use url::Url;
@@ -373,24 +373,32 @@ async fn sql_logout_lease_prevents_duplicate_delivery_and_batch_purge_limits_row
             LogoutDeliveryStatus::Pending,
             LogoutDeliveryStatus::Delivered,
         );
-        assert!(!store
-            .update_logout_delivery(jti, "node-a", p, 1, now + 70, Some("stale"))
-            .await
-            .unwrap());
-        assert!(store
-            .update_logout_delivery(jti, "node-b", d, 1, now + 66, None)
-            .await
-            .unwrap());
-        assert!(!store
-            .update_logout_delivery(jti, "node-a", p, 1, now + 70, Some("late"))
-            .await
-            .unwrap());
+        assert!(
+            !store
+                .update_logout_delivery(jti, "node-a", p, 1, now + 70, Some("stale"))
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .update_logout_delivery(jti, "node-b", d, 1, now + 66, None)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .update_logout_delivery(jti, "node-a", p, 1, now + 70, Some("late"))
+                .await
+                .unwrap()
+        );
     }
-    assert!(store
-        .claim_due_logout_deliveries("node-c", now + 200, now + 260, 10)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .claim_due_logout_deliveries("node-c", now + 200, now + 260, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // 分批清理：插入 7 条过期与 1 条未过期 auth_code，按 batch_limit=3 分批删
     for idx in 0..7 {

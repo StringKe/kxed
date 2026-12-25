@@ -39,7 +39,7 @@ mod seaorm_dry_run {
     use crate::livecell::{AppCtxLivecell, FlyAccountPlugin};
     use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
     use crate::seaorm::{MigrationLock, SeaOrmPlugin};
-    use kxed_core::command::{command_registrations, Output, ParsedArgs};
+    use kxed_core::command::{Output, ParsedArgs, command_registrations};
     use kxed_core::testing::{PluginHarness, RunningPluginHarness};
     use kxed_core::{AppCtx, AppErr, StatusCode};
     use kxed_livecell::fly::account::NewAccount;
@@ -234,11 +234,13 @@ mod seaorm_dry_run {
         .unwrap();
         assert_eq!(out.to_json()["action"], "would_add_member");
         assert_eq!(out.to_json()["would_add"], true);
-        assert!(admin
-            .find_role_in_tenant(bob_id, "acme")
-            .await
-            .unwrap()
-            .is_none());
+        assert!(
+            admin
+                .find_role_in_tenant(bob_id, "acme")
+                .await
+                .unwrap()
+                .is_none()
+        );
 
         // 唯一管理员降级在 --dry-run 下也被 last-manager 守卫拦住
         let last_mgr = run(

@@ -207,10 +207,12 @@ fn offline_state_holds_the_command_process_marker() {
         .expect("the cause is kept for the command line");
     assert!(cause.contains("declared offline"), "{cause}");
     let booted = missing(booted);
-    assert!(booted
-        .internal_cause()
-        .unwrap()
-        .contains("App::new().provide"));
+    assert!(
+        booted
+            .internal_cause()
+            .unwrap()
+            .contains("App::new().provide")
+    );
 }
 
 #[test]

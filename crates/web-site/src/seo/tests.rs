@@ -1,9 +1,9 @@
 use super::*;
-use axum::body::{to_bytes, Body};
+use axum::Router as AxumRouter;
+use axum::body::{Body, to_bytes};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::get;
-use axum::Router as AxumRouter;
 use tower_service::Service;
 
 #[test]

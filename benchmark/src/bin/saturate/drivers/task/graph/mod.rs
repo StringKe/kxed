@@ -1,11 +1,11 @@
 mod tasks;
 
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::task::{AppCtxTasks as _, MapEmitError, TaskFailure, TaskOutcome, TaskSpec};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::AppCtx;
+use kxed::task::{AppCtxTasks as _, MapEmitError, TaskFailure, TaskOutcome, TaskSpec};
 use std::fmt::Debug;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tasks::{Fanout, Heavy, Spread};
 

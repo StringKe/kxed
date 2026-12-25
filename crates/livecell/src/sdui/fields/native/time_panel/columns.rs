@@ -1,7 +1,7 @@
 use super::TimeStep;
 use crate::sdui::fields::native::picker_input::tab_stop;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
 const TIME_PRESETS: ElementKind = ElementKind::new("kxed-time-presets");
 const TIME_PRESET: ElementKind = ElementKind::new("kxed-time-preset");

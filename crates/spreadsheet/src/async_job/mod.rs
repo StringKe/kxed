@@ -10,7 +10,7 @@ mod import_stream;
 mod notification;
 
 #[cfg(feature = "notify")]
-pub use notification::{notify_job_completed, SpreadsheetJobNotification};
+pub use notification::{SpreadsheetJobNotification, notify_job_completed};
 
 #[cfg(feature = "object-store")]
 use crate::{

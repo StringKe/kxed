@@ -1,16 +1,16 @@
 #[cfg(feature = "analytics")]
 use crate::analytics::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, RawQuery, DEFAULT_ANALYTICS_ROWS,
-    MAX_ANALYTICS_ROWS,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, DEFAULT_ANALYTICS_ROWS, MAX_ANALYTICS_ROWS,
+    RawQuery,
 };
 use crate::outbox::OutboxWakeup;
 use crate::seaorm::sea_orm::{DatabaseConnection, EntityTrait};
 use crate::search::sync::SyncSettings;
 use crate::search::unprepared::Unprepared;
 use crate::search::{
-    hydrate, ConfiguredSearchEngine, Engine, EngineCapabilities, IndexSchema, IndexWriter,
-    OperationOutcome, SearchEngine, SearchError, SearchHits, SearchRequest, Searchable, Total,
-    DEFAULT_LIMIT, MAX_LIMIT,
+    ConfiguredSearchEngine, DEFAULT_LIMIT, Engine, EngineCapabilities, IndexSchema, IndexWriter,
+    MAX_LIMIT, OperationOutcome, SearchEngine, SearchError, SearchHits, SearchRequest, Searchable,
+    Total, hydrate,
 };
 use std::sync::Arc;
 use std::time::Duration;

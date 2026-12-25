@@ -1,7 +1,7 @@
 use crate::auth::{
     AuthPrincipal, AuthStore, LoginOptions, RevokeScope, SqlAuthStore, StatefulAuthConfig,
 };
-use kxed_core::audit::{now_expr, within_actor, Actor, SqlDialect};
+use kxed_core::audit::{Actor, SqlDialect, now_expr, within_actor};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::sync::Arc;

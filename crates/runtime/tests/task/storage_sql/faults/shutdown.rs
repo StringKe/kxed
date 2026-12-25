@@ -1,6 +1,6 @@
-use super::super::service_support::{settings, until, Host, Probe, ProbeState};
-use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
-use super::{until_external_closed, untimed_settings, FaultStore, UNTESTED_DEADLINE};
+use super::super::service_support::{Host, Probe, ProbeState, settings, until};
+use super::super::support::{DatabaseFixture, retry_checkpoint, retrying};
+use super::{FaultStore, UNTESTED_DEADLINE, until_external_closed, untimed_settings};
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{TaskPlugin, TaskService, TaskStatus};

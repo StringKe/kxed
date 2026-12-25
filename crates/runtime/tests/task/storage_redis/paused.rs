@@ -1,8 +1,8 @@
-use super::pause_scenario::{Paused, EXCLUSIVE, PAUSE};
-use super::support::{admission, claim, Fixture};
+use super::pause_scenario::{EXCLUSIVE, PAUSE, Paused};
+use super::support::{Fixture, admission, claim};
 use fred::interfaces::ClientLike;
-use kxed_runtime::task::storage::{Inspection, TaskStore};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{Inspection, TaskStore};
 use std::sync::Arc;
 use std::time::Duration;
 

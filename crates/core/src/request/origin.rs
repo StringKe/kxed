@@ -6,7 +6,7 @@ use axum::extract::FromRequestParts;
 use axum::http::header::HOST;
 use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap};
-use kxed_utils::url::{default_port_for_scheme, UrlBuilder};
+use kxed_utils::url::{UrlBuilder, default_port_for_scheme};
 use std::fmt;
 use std::net::Ipv6Addr;
 

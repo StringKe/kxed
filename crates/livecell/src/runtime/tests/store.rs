@@ -251,7 +251,10 @@ async fn deliveries_are_matched_by_position_and_survive_a_skipped_render() {
             [] => "none",
             [crate::Effect::Morph { .. }] => "morph",
             [crate::Effect::Patch { .. }] => "patch",
-            [crate::Effect::Morph { .. }, crate::Effect::Validation { .. }] => "invalid",
+            [
+                crate::Effect::Morph { .. },
+                crate::Effect::Validation { .. },
+            ] => "invalid",
             other => panic!("round {round}: {other:?}"),
         };
         assert_eq!(sent, expected, "round {round}");

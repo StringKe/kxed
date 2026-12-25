@@ -1,7 +1,7 @@
-use super::client::{text_cell, Failure, Params, NOT_IMPLEMENTED, UNKNOWN_TABLE};
-use super::columns::{self, column_ddl, parse_type, text_index_ddl, Column, DELETED, KEY, VERSION};
+use super::client::{Failure, NOT_IMPLEMENTED, Params, UNKNOWN_TABLE, text_cell};
+use super::columns::{self, Column, DELETED, KEY, VERSION, column_ddl, parse_type, text_index_ddl};
 use super::read_only_settings;
-use super::{missing_index, no_index, ClickHouseEngine};
+use super::{ClickHouseEngine, missing_index, no_index};
 use crate::search::{IndexSchema, SearchError};
 use kxed_core::server_version::Server;
 use serde_json::Value;
@@ -57,7 +57,7 @@ impl ClickHouseEngine {
                         "field {} has another type in the existing ClickHouse table; \
                          build a new index and swap it in",
                         column.name
-                    )))
+                    )));
                 }
                 None => self.add_column(&table, schema, column).await?,
             }
@@ -197,7 +197,7 @@ impl ClickHouseEngine {
             Err(Failure::Rejected(Some(NOT_IMPLEMENTED), _)) => {
                 return Err(SearchError::unsupported(
                     "EXCHANGE TABLES needs a database with the Atomic engine",
-                ))
+                ));
             }
             Err(failure) => return Err(failure.into()),
         };

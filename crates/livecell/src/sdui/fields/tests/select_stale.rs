@@ -1,7 +1,7 @@
 use super::Repeater;
 use crate::sdui::schema::{ClosureCtx, Dehydrator, Validator};
 use crate::sdui::{RenderOperation, Schema, Select, SelectOption, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn currencies(ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {

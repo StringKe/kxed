@@ -1,5 +1,5 @@
 use super::serialize_json_ld;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 /// `Article` / `TechArticle` 结构化数据输入模型。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

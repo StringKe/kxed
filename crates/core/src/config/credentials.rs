@@ -1,8 +1,8 @@
 //! 加密配置文件 `<config-dir>/credentials/<environment>.toml.enc`：明文是一份完整的配置 TOML，顶层表就是 namespace，用 `KXED_CREDENTIALS_KEY` 经 `Crypto`（AES-256-GCM）加密，用途串带环境名，换到别的环境的文件名下解不开。
 
+use super::ConfigError;
 use super::error::sanitized;
 use super::source::present;
-use super::ConfigError;
 use crate::crypto::{AppKey, Crypto, CryptoError};
 use crate::{ExposeSecret, SecretString};
 use config::{Config, File, FileFormat};
@@ -253,8 +253,8 @@ fn position(text: &str, offset: usize) -> Option<(usize, usize)> {
 #[doc(hidden)]
 pub mod fuzz_entry {
     use super::*;
-    use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
 
     fn file() -> CredentialsFile {
         let raw: [u8; 64] =

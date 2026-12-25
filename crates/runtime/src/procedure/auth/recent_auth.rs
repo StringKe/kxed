@@ -19,7 +19,9 @@ pub trait RecentAuthVerifier: Send + Sync + 'static {
 pub const CONFIRMATION_HEADER: &str = "x-password-confirmation";
 
 pub(super) fn not_registered() -> AppErr {
-    AppErr::wiring("a procedure declares recent_auth, but no plugin registers a RecentAuthVerifier; register AuthPlugin")
+    AppErr::wiring(
+        "a procedure declares recent_auth, but no plugin registers a RecentAuthVerifier; register AuthPlugin",
+    )
 }
 
 /// 启动期核对：声明了 `recent_auth` 的对外 procedure 必须有判定实现。

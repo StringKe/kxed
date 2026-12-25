@@ -1,7 +1,7 @@
 //! 激活态主循环：在同一 `biased` 选择器中统一调度控制信号、邮箱请求、空闲截止与周期 `tick`，确保 `tick` 与 `handle` 严格互斥访问 `&mut R`。
 
 use super::handle::{run_call, run_notify};
-use super::{downcast, Envelope};
+use super::{Envelope, downcast};
 use crate::resident::error::ResidentCallError;
 use crate::resident::metrics::{OwnerLog, ResidentMetrics};
 use crate::resident::ownership::ActivationGuard;
@@ -10,7 +10,7 @@ use crate::resident::{DeactivateReason, Resident, ResidentCtx};
 use futures_util::future::OptionFuture;
 use kxed_core::catch_handler_panic;
 use std::time::Duration;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 use tokio::time::{Instant, Interval, MissedTickBehavior};
 use tracing::Instrument as _;
 

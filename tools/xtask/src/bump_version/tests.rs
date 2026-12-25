@@ -1,5 +1,5 @@
 use super::files::{apply_version_bump, promote_changelog};
-use super::{parse_args, read_workspace_version, resolve_target_version, TargetVersion};
+use super::{TargetVersion, parse_args, read_workspace_version, resolve_target_version};
 use crate::manifest_check::version::ReleaseStage;
 use std::fs;
 
@@ -41,24 +41,30 @@ fn resolves_next_alpha_and_enforces_stage_gate() {
     .unwrap();
     assert_eq!(next_ten, "0.0.10-alpha");
 
-    assert!(resolve_target_version(
-        "0.0.1-alpha",
-        &TargetVersion::Explicit("0.0.2-beta".into()),
-        ReleaseStage::Alpha
-    )
-    .is_err());
-    assert!(resolve_target_version(
-        "0.0.1-alpha",
-        &TargetVersion::Explicit("0.0.2".into()),
-        ReleaseStage::Alpha
-    )
-    .is_err());
-    assert!(resolve_target_version(
-        "0.0.1-alpha",
-        &TargetVersion::Explicit("0.0.02-alpha".into()),
-        ReleaseStage::Alpha
-    )
-    .is_err());
+    assert!(
+        resolve_target_version(
+            "0.0.1-alpha",
+            &TargetVersion::Explicit("0.0.2-beta".into()),
+            ReleaseStage::Alpha
+        )
+        .is_err()
+    );
+    assert!(
+        resolve_target_version(
+            "0.0.1-alpha",
+            &TargetVersion::Explicit("0.0.2".into()),
+            ReleaseStage::Alpha
+        )
+        .is_err()
+    );
+    assert!(
+        resolve_target_version(
+            "0.0.1-alpha",
+            &TargetVersion::Explicit("0.0.02-alpha".into()),
+            ReleaseStage::Alpha
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -75,13 +81,28 @@ fn applies_version_bump_across_workspace_files_and_supports_dry_run() {
     let root = dir.path();
 
     for (path, content) in [
-        ("Cargo.toml", "[workspace.package]\nversion = \"0.0.1-alpha\"\n[workspace.dependencies]\nkxed = { version = \"0.0.1-alpha\", path = \"crates/kxed\" }\n"),
-        ("third_party/sea-orm-migration/Cargo.toml", "[package]\nversion = \"0.0.1-alpha\"\n[dependencies]\nkxed-sea-orm = { version = \"=0.0.1-alpha\" }\n"),
-        ("tests/repo/fixtures/sample-consumer/Cargo.toml", "[dependencies]\nkxed = \"=0.0.1-alpha\"\n"),
+        (
+            "Cargo.toml",
+            "[workspace.package]\nversion = \"0.0.1-alpha\"\n[workspace.dependencies]\nkxed = { version = \"0.0.1-alpha\", path = \"crates/kxed\" }\n",
+        ),
+        (
+            "third_party/sea-orm-migration/Cargo.toml",
+            "[package]\nversion = \"0.0.1-alpha\"\n[dependencies]\nkxed-sea-orm = { version = \"=0.0.1-alpha\" }\n",
+        ),
+        (
+            "tests/repo/fixtures/sample-consumer/Cargo.toml",
+            "[dependencies]\nkxed = \"=0.0.1-alpha\"\n",
+        ),
         ("crates/plugins/README.md", "kxed = \"0.0.1-alpha\"\n"),
         ("docs/guide/01-start.md", "cargo add kxed@0.0.1-alpha\n"),
-        ("docs/maintainers/RELEASING.md", "cargo add kxed@0.0.1-alpha\nkxed = \"0.0.1-alpha\"\n首发 `0.0.1-alpha`，日常迭代递增为 `0.0.2-alpha`\n"),
-        ("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n暂无未发布变更。\n\n## [0.0.1-alpha]\n\n首发。\n"),
+        (
+            "docs/maintainers/RELEASING.md",
+            "cargo add kxed@0.0.1-alpha\nkxed = \"0.0.1-alpha\"\n首发 `0.0.1-alpha`，日常迭代递增为 `0.0.2-alpha`\n",
+        ),
+        (
+            "CHANGELOG.md",
+            "# Changelog\n\n## [Unreleased]\n\n暂无未发布变更。\n\n## [0.0.1-alpha]\n\n首发。\n",
+        ),
     ] {
         let path = root.join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -157,9 +178,11 @@ fn vite_revision_bumps_only_the_stale_copies_and_is_idempotent() {
                 );
             }
         }
-        assert!(apply_version_bump(root, from, to, false)
-            .unwrap()
-            .updated_files
-            .is_empty());
+        assert!(
+            apply_version_bump(root, from, to, false)
+                .unwrap()
+                .updated_files
+                .is_empty()
+        );
     }
 }

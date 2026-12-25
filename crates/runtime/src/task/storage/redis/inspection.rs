@@ -1,6 +1,6 @@
-use super::{record, scripts, RedisTaskStore};
-use crate::task::storage::{Inspection, StoredTask, TaskStoreError};
+use super::{RedisTaskStore, record, scripts};
 use crate::task::TaskId;
+use crate::task::storage::{Inspection, StoredTask, TaskStoreError};
 use fred::types::Value;
 use serde_json::json;
 

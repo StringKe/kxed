@@ -2,12 +2,12 @@
 //! 并在重订成功后向业务侧发出 [`RawBroadcastItem::Reconnected`]。
 
 use super::channel::BroadcastChannelName;
-use super::envelope::{decode_envelope, SenderId};
+use super::envelope::{SenderId, decode_envelope};
 use super::protocol::{
-    establish_or_stop, shutdown_client, try_resubscribe, value_to_bytes, EstablishOutcome,
-    PubsubMode, ResubscribeOutcome,
+    EstablishOutcome, PubsubMode, ResubscribeOutcome, establish_or_stop, shutdown_client,
+    try_resubscribe, value_to_bytes,
 };
-use super::stop::{backoff_delay, StopMonitor};
+use super::stop::{StopMonitor, backoff_delay};
 use super::types::{BroadcastSubscribeOptions, RawBroadcastItem, ReadyState};
 use crate::redis::RedisPool;
 use fred::interfaces::{ClientLike, EventInterface};

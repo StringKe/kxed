@@ -1,7 +1,7 @@
 use super::import::{self, ImportOptions};
 use super::progress::{ImportState, PREPARING, SWITCHING};
 use super::sql::now_ms;
-use super::{detached, SyncRelay};
+use super::{SyncRelay, detached};
 use crate::search::{IndexWriter, SearchError, Searchable};
 use std::time::{Duration, Instant};
 
@@ -173,14 +173,14 @@ impl<E: IndexWriter> SyncRelay<E> {
                 return Err(SearchError::invalid(format!(
                     "index {index} already serves {}; run reindex again to finish the rebuild",
                     rebuild.target
-                )))
+                )));
             }
             // 别名与同名索引都不存在时（Typesense 删除同名 collection 后切换失败）目标是唯一跟上变更的副本。
             Ok(None) => {
                 return Err(SearchError::invalid(format!(
                     "index {index} serves nothing and {} holds the only copy; run reindex again to finish the rebuild",
                     rebuild.target
-                )))
+                )));
             }
             Ok(Some(_)) | Err(SearchError::Unsupported(_)) => {}
             Err(error) => return Err(error),

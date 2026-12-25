@@ -1,8 +1,8 @@
 //! 基于 RFC 7692 `permessage-deflate` 的 `Sink<Message>` 与 `Stream<Result<Message, axum::Error>>`。
 
 use super::codec::{
-    compress_payload, decompress_payload, encode_server_frame, read_client_frame, OP_BINARY,
-    OP_CLOSE, OP_CONT, OP_PING, OP_PONG, OP_TEXT,
+    OP_BINARY, OP_CLOSE, OP_CONT, OP_PING, OP_PONG, OP_TEXT, compress_payload, decompress_payload,
+    encode_server_frame, read_client_frame,
 };
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes};
 use bytes::Bytes;

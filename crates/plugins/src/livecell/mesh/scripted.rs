@@ -15,7 +15,7 @@ use kxed_livecell::{
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{mpsc, oneshot, watch, Notify};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 /// (目标, 路由头, 载荷)
 pub(crate) type Sent = (OwnerId, Bytes, Bytes);

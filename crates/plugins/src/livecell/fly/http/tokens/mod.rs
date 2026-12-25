@@ -9,7 +9,7 @@ mod select;
 
 use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
-use super::{authenticated_with_headers, forms, protected, rejected, session, status, Failure};
+use super::{Failure, authenticated_with_headers, forms, protected, rejected, session, status};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{CsrfError, Session};
 use axum::body::Bytes;
@@ -18,8 +18,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use form::{parse_issue_form, parse_revoke_form};
 use kxed_livecell::fly::account::{
-    expiry_choices, AccountError, ApiTokenError, ApiTokenService, IssueApiTokenRequest,
-    IssuedApiToken, API_TOKENS_STYLE,
+    API_TOKENS_STYLE, AccountError, ApiTokenError, ApiTokenService, IssueApiTokenRequest,
+    IssuedApiToken, expiry_choices,
 };
 use serde::Deserialize;
 use std::collections::BTreeSet;

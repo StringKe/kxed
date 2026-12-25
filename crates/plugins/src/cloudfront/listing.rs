@@ -1,8 +1,8 @@
-use super::api::{missing, Call};
+use super::CloudFrontClient;
+use super::api::{Call, missing};
 use super::error::CloudFrontError;
 use super::model::{CloudFrontETag, Tenant};
-use super::xml::{element, XMLNS};
-use super::CloudFrontClient;
+use super::xml::{XMLNS, element};
 use reqwest::Method;
 
 /// 一页租户摘要；摘要不含参数，`next_marker` 为 `None` 表示已到最后一页。

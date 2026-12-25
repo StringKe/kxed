@@ -1,7 +1,7 @@
-use super::client::{series, Client, Scored, Snapshot};
-use super::ledger::{bounds, verdict, Tally, Verdict};
+use super::client::{Client, Scored, Snapshot, series};
+use super::ledger::{Tally, Verdict, bounds, verdict};
 use super::spawn::Cluster;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -95,7 +95,9 @@ pub fn settle(
                     Verdict::Waiting => {}
                 }
                 if Instant::now() >= deadline {
-                    bail!("{room}: expected settled {expected:?}, last snapshot {now:?}, previous {previous:?}");
+                    bail!(
+                        "{room}: expected settled {expected:?}, last snapshot {now:?}, previous {previous:?}"
+                    );
                 }
             } else if Instant::now() >= deadline {
                 bail!("{room}: no snapshot before the deadline");

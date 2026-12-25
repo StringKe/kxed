@@ -1,8 +1,8 @@
 use super::pipeline::{drops, submit_to};
 use super::*;
 use crate::testing::EVENT_LIMIT;
-use std::sync::mpsc;
 use std::sync::Mutex;
+use std::sync::mpsc;
 
 fn http(code: Option<&str>) -> ErrorEvent {
     ErrorEvent::new(ErrorOrigin::Http {

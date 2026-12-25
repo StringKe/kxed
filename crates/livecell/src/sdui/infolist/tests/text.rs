@@ -1,9 +1,9 @@
 //! 文本 entry：取值路径、空值判定、截断与转义。
 
 use super::render;
-use crate::sdui::infolist::TextEntry;
 use crate::sdui::ClosureCtx;
-use serde_json::{json, Value};
+use crate::sdui::infolist::TextEntry;
+use serde_json::{Value, json};
 
 const PLACEHOLDER: &str = "<span class=\"kxed-infolist-placeholder\">unset</span>";
 
@@ -110,8 +110,11 @@ fn null_and_blank_reach_the_placeholder_while_false_and_zero_stay_visible() {
             "{empty} did not reach its placeholder"
         );
     }
-    assert!(html
-        .contains("<span class=\"kxed-badge kxed-color-gray\" data-variant=\"light\">No</span>"));
+    assert!(
+        html.contains(
+            "<span class=\"kxed-badge kxed-color-gray\" data-variant=\"light\">No</span>"
+        )
+    );
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">0</dd>"));
 }
 

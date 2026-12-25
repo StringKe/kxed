@@ -1,6 +1,6 @@
 #![cfg(feature = "seaorm-sqlite")]
 
-use crate::seaorm::audit::{self, within_actor, Actor, ActorIdKind, SqlDialect};
+use crate::seaorm::audit::{self, Actor, ActorIdKind, SqlDialect, within_actor};
 use sea_orm::sea_query::{ColumnDef, Expr, Table};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, Database, DatabaseConnection, EntityTrait,

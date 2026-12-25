@@ -1,4 +1,4 @@
-use super::service_support::{settings, settled, until, Host, Probe, EVENT_LIMIT};
+use super::service_support::{EVENT_LIMIT, Host, Probe, settings, settled, until};
 use super::support::DatabaseFixture;
 use kxed_runtime::task::{RetryPolicy, TaskOutcome};
 use std::sync::Arc;

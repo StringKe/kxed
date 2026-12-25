@@ -5,7 +5,7 @@ mod controls;
 
 use super::Frame;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PositionDefault};
-use crate::sdui::table::column::{css_length, PreparedColumn, RecordLink, TableColumn};
+use crate::sdui::table::column::{PreparedColumn, RecordLink, TableColumn, css_length};
 use crate::sdui::table::records::Record;
 use crate::sdui::table::state::RowCheckState;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink};

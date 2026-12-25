@@ -1,8 +1,8 @@
-use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::App;
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_runtime::presence::{PresencePlugin, PresenceService};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct PresenceConsumer {
     observed: Arc<AtomicBool>,

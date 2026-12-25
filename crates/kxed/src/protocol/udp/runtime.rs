@@ -1,15 +1,15 @@
-use crate::outbound::datagram::{DatagramReceiver, QueuedDatagram};
-use crate::protocol::connection::log_protocol_error;
-use crate::protocol::Udp;
-use crate::protocol::MAX_UDP_PAYLOAD;
-use crate::server::{
-    wait_for_watch, Runtime, UdpDropReason, UdpFn, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH,
-    UDP_HANDLER_CAPACITY,
-};
 use crate::AppErr;
+use crate::outbound::datagram::{DatagramReceiver, QueuedDatagram};
+use crate::protocol::MAX_UDP_PAYLOAD;
+use crate::protocol::Udp;
+use crate::protocol::connection::log_protocol_error;
+use crate::server::{
+    Runtime, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY, UdpDropReason, UdpFn,
+    wait_for_watch,
+};
 use bytes::Bytes;
-use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, Weak};
 use std::time::Duration;

@@ -2,12 +2,12 @@ use super::redis_topology::{
     command, docker, env, node, owner_port as owner, password, primaries, rejoin_cluster,
     replication, until,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::StatusCode;
+use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugins::redis::fred::prelude::{ClientLike, KeysInterface};
@@ -122,10 +122,12 @@ async fn sessions_round_trip_expire_and_revoke_on_a_cluster() {
         (expired.status, expired.body.as_str()),
         (StatusCode::OK, "0")
     );
-    assert!(expired
-        .cookie
-        .as_ref()
-        .is_some_and(|renewed| *renewed != cookie));
+    assert!(
+        expired
+            .cookie
+            .as_ref()
+            .is_some_and(|renewed| *renewed != cookie)
+    );
 
     let (cookie, _, key) = fresh(&running).await;
     assert_eq!(visit(&running, "/", &cookie).await.body, "1");
@@ -277,14 +279,18 @@ async fn session_leases_co_locate_with_records_across_all_primaries() {
 
     for key in &keys {
         assert!(store.create(*key, &record).await.unwrap());
-        assert!(store
-            .try_lease(*key, 1, std::time::Duration::from_secs(30))
-            .await
-            .unwrap());
-        assert!(!store
-            .try_lease(*key, 2, std::time::Duration::from_secs(30))
-            .await
-            .unwrap());
+        assert!(
+            store
+                .try_lease(*key, 1, std::time::Duration::from_secs(30))
+                .await
+                .unwrap()
+        );
+        assert!(
+            !store
+                .try_lease(*key, 2, std::time::Duration::from_secs(30))
+                .await
+                .unwrap()
+        );
         let record_port = owner(&primaries, &store.record_key(*key)).await;
         let lease_port = owner(&primaries, &store.lease_key(*key)).await;
         assert_eq!(
@@ -295,15 +301,19 @@ async fn session_leases_co_locate_with_records_across_all_primaries() {
 
         // 错误的 owner 不能释放，正确 owner 释放后可重新获取。
         store.release_lease(*key, 2).await.unwrap();
-        assert!(!store
-            .try_lease(*key, 2, std::time::Duration::from_secs(30))
-            .await
-            .unwrap());
+        assert!(
+            !store
+                .try_lease(*key, 2, std::time::Duration::from_secs(30))
+                .await
+                .unwrap()
+        );
         store.release_lease(*key, 1).await.unwrap();
-        assert!(store
-            .try_lease(*key, 2, std::time::Duration::from_secs(30))
-            .await
-            .unwrap());
+        assert!(
+            store
+                .try_lease(*key, 2, std::time::Duration::from_secs(30))
+                .await
+                .unwrap()
+        );
         store.release_lease(*key, 2).await.unwrap();
         store.delete(*key).await.unwrap();
     }

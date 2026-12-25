@@ -1,7 +1,7 @@
 //! 核验 `kxed-core`、`kxed-macros` 与 `kxed` 命令树三处的命令保留名定义逐项一致，且 facade 分发层不硬编码保留词字面量（`serve` 常量除外）。
 
 use super::command_names::code_of;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::path::Path;
 
@@ -71,7 +71,9 @@ pub fn check(core: &str, macros: &str, tree: &str, dispatch: &str) -> Vec<String
 }
 
 fn unreadable(path: &str, name: &str) -> String {
-    format!("{path}: has no `const {name}` the reserved names rule can read; keep it a plain list or literal of strings, chars and constants declared in the same file")
+    format!(
+        "{path}: has no `const {name}` the reserved names rule can read; keep it a plain list or literal of strings, chars and constants declared in the same file"
+    )
 }
 
 /// `const NAME: [..; N] = [..];` 的元素，元素可以是字符串、字符或同文件里声明的常量名；读不出时返回 None。

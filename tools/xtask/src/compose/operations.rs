@@ -1,5 +1,5 @@
 use super::{contract, text};
-use crate::support::config_layer::{process_local_surfaces, MESH_SECRETS, PROCESS_LOCAL_KEY};
+use crate::support::config_layer::{MESH_SECRETS, PROCESS_LOCAL_KEY, process_local_surfaces};
 use anyhow::Result;
 use serde_json::{Map, Value};
 

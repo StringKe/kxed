@@ -1,6 +1,6 @@
 use crate::auth::oauth::{
-    CacheOAuthStateStore, OAuthAuthorizationOptions, OAuthClient, OAuthError, OAuthProviderConfig,
-    OAuthStateStore, DEFAULT_OAUTH_STATE_KEY_PREFIX,
+    CacheOAuthStateStore, DEFAULT_OAUTH_STATE_KEY_PREFIX, OAuthAuthorizationOptions, OAuthClient,
+    OAuthError, OAuthProviderConfig, OAuthStateStore,
 };
 use crate::cache::{Cache, CachePlugin};
 use crate::http_client::{HttpClient, HttpFake};

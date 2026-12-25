@@ -1,15 +1,16 @@
 //! `VersionHistoryPanel` 完整 Livecell 渲染与服务端事件交互集成测试：覆盖预览与横幅、A/B 对比与交换、仅看差异与 Unified/Split 切换、分页加载、回滚二次确认与乐观锁冲突、权限裁剪与中途撤权拦截、Page/Drawer 模式。
 
 use super::super::{
-    InMemoryVersionHistory, InMemoryVersionRecord, VersionActionPermission, VersionActor,
-    VersionHistoryPanel, VersionId, VersionStatus, ACTION_VERSION_CANCEL_ROLLBACK,
-    ACTION_VERSION_COMPARE_CURRENT, ACTION_VERSION_CONFIRM_ROLLBACK, ACTION_VERSION_LOAD_MORE,
-    ACTION_VERSION_OPEN_ROLLBACK, ACTION_VERSION_PREVIEW, ACTION_VERSION_PUBLISH,
-    ACTION_VERSION_REFRESH, ACTION_VERSION_RETURN_CURRENT, ACTION_VERSION_SELECT_COMPARE,
-    ACTION_VERSION_SET_DIFF_MODE, ACTION_VERSION_SWAP_COMPARE, ACTION_VERSION_TOGGLE_ONLY_CHANGES,
+    ACTION_VERSION_CANCEL_ROLLBACK, ACTION_VERSION_COMPARE_CURRENT,
+    ACTION_VERSION_CONFIRM_ROLLBACK, ACTION_VERSION_LOAD_MORE, ACTION_VERSION_OPEN_ROLLBACK,
+    ACTION_VERSION_PREVIEW, ACTION_VERSION_PUBLISH, ACTION_VERSION_REFRESH,
+    ACTION_VERSION_RETURN_CURRENT, ACTION_VERSION_SELECT_COMPARE, ACTION_VERSION_SET_DIFF_MODE,
+    ACTION_VERSION_SWAP_COMPARE, ACTION_VERSION_TOGGLE_ONLY_CHANGES, InMemoryVersionHistory,
+    InMemoryVersionRecord, VersionActionPermission, VersionActor, VersionHistoryPanel, VersionId,
+    VersionStatus,
 };
 use crate::sdui::{LivecellRuntime, Locale, Viewer};
-use serde_json::{json, Map};
+use serde_json::{Map, json};
 use std::sync::Arc;
 
 fn seeded_history() -> Arc<InMemoryVersionHistory> {

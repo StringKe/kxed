@@ -1,7 +1,7 @@
+use crate::task::TaskMode;
 use crate::task::storage::{
     GraphDefinition, GraphPhase, StoredGraph, StoredTaskType, TaskStoreError,
 };
-use crate::task::TaskMode;
 use sea_orm::QueryResult;
 
 pub(super) const COLUMNS: [&str; 19] = [

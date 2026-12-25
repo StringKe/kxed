@@ -1,10 +1,10 @@
 //! 交给浏览器组件的配置 JSON。任何一项变化都会重建编辑器，锁定与 aria 这类随渲染变化的内容不放在这里。
 
 use super::RichText;
-use crate::sdui::rich_text::{content_language, editor_assets, merge_options, Settings};
-use crate::sdui::schema::{ClosureCtx, PreparedField};
 use crate::MessageArg;
-use serde_json::{json, Map, Value};
+use crate::sdui::rich_text::{Settings, content_language, editor_assets, merge_options};
+use crate::sdui::schema::{ClosureCtx, PreparedField};
+use serde_json::{Map, Value, json};
 
 /// 组件界面文案：配置里的键、目录里的 key，以及由浏览器填值的占位符。
 const TEXT: &[(&str, &str, Option<&str>)] = &[

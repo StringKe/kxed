@@ -1,11 +1,11 @@
-use super::client_ip::ForwardedClient;
 use super::Guard;
+use super::client_ip::ForwardedClient;
 use axum::extract::Request;
 use axum::http::header::{
     AUTHORIZATION, CONTENT_SECURITY_POLICY, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE,
     STRICT_TRANSPORT_SECURITY,
 };
-use axum::http::{header::Entry, HeaderMap, HeaderName, HeaderValue};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, header::Entry};
 use axum::response::Response;
 use kxed_core::RequestScheme;
 use kxed_web_site::SitePolicy;
@@ -252,7 +252,11 @@ mod tests {
         let edge = edge_with_default_csp();
         let policy = SitePolicy::new().with_frame_ancestors(["https://a.test", "https://b.test"]);
         assert_eq!(
-            run_edge(&edge, Some(policy), Some("default-src 'self'; img-src https:")),
+            run_edge(
+                &edge,
+                Some(policy),
+                Some("default-src 'self'; img-src https:")
+            ),
             "default-src 'self'; img-src https:; frame-ancestors 'self' https://a.test https://b.test"
         );
     }

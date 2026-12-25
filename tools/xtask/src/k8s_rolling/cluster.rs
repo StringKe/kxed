@@ -1,10 +1,10 @@
 use super::{APP_SELECTOR, CLUSTER, CONTEXT, IMAGE, NAMESPACE, NODE_PORT};
 use crate::kustomize::prepare;
-use crate::shutdown_load::load::{exchange, Outcome};
+use crate::shutdown_load::load::{Outcome, exchange};
 use crate::support::{self, jwt::Signer};
-use anyhow::{bail, ensure, Context, Result};
-use base64::engine::general_purpose::STANDARD;
+use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::json;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -152,7 +152,9 @@ pub fn wait_serving(host_port: u16, replicas: usize) -> Result<Vec<String>> {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    bail!("{replicas} app Pods did not serve GET / through NodePort {host_port} within {READY_WINDOW:?}")
+    bail!(
+        "{replicas} app Pods did not serve GET / through NodePort {host_port} within {READY_WINDOW:?}"
+    )
 }
 
 /// 受保护路由只认 `kxed-resources` 里 auth.toml 的签名密钥；密钥只在内存里使用，不打印。

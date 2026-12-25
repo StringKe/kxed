@@ -1,13 +1,13 @@
-use crate::run::{long_cycle, saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, long_cycle, saturate};
 use bytes::Bytes;
 use kxed_runtime::fabric::{
-    tcp_pair, AskError, AskHandlerError, CountingHandler, Dest, EchoHandler, Envelope,
-    FabricHandle, MailboxHandler, Reject, MAX_PAYLOAD,
+    AskError, AskHandlerError, CountingHandler, Dest, EchoHandler, Envelope, FabricHandle,
+    MAX_PAYLOAD, MailboxHandler, Reject, tcp_pair,
 };
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const KIND: u16 = 40;

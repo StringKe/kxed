@@ -1,7 +1,7 @@
 use proc_macro2::TokenStream;
 use quote::quote_spanned;
-use syn::spanned::Spanned;
 use syn::Type;
+use syn::spanned::Spanned;
 
 /// 守卫是结构体字段类型的泛型约束，在 wfcheck 阶段失败，是返回类型不能跨进程时唯一的一条报错。
 /// 约束与 facade `__private::ReplyChecked` 的选路约束一致：守卫报错时选路恰好落到不触及 serde 约束的一侧。

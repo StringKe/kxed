@@ -54,10 +54,11 @@ fn every_constraint_rule_publishes_the_control_attribute_it_promises() {
     );
     // type 归控件所有：同一条规则挂到 textarea 上时改 type 会毁掉控件。
     for rule in [Rule::email(), Rule::url(), Rule::alpha(), Rule::integer()] {
-        assert!(rule
-            .html_attributes()
-            .iter()
-            .all(|(name, _)| *name != "type"));
+        assert!(
+            rule.html_attributes()
+                .iter()
+                .all(|(name, _)| *name != "type")
+        );
     }
     for rule in [Rule::required(), Rule::confirmed(), Rule::size(3)] {
         assert!(rule.html_attributes().is_empty());

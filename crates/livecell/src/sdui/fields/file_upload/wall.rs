@@ -3,11 +3,11 @@
 
 use super::descriptor::{FileEntry, FilePolicy, UploadedDescriptor};
 use super::list::FileList;
-use super::{dropzone, status, ImageHints};
+use super::{ImageHints, dropzone, status};
 use crate::sdui::actions::ActionIcon;
 use crate::sdui::fields::{icon_size, local_button_html};
 use crate::sdui::schema::{ClosureCtx, Color, ElementKind};
-use crate::sdui::{icons, view, Lazy, PreEscaped, RenderSink};
+use crate::sdui::{Lazy, PreEscaped, RenderSink, icons, view};
 
 pub(super) struct Wall<'a> {
     pub(super) multiple: bool,

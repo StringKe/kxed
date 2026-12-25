@@ -1,15 +1,15 @@
 use super::{
-    cell_text, BadgeColumn, PreparedColumn, ProgressColumn, RatingColumn, TableColumn, TextColumn,
+    BadgeColumn, PreparedColumn, ProgressColumn, RatingColumn, TableColumn, TextColumn, cell_text,
 };
+use crate::sdui::table::Table;
 use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::{MemoryRecords, Record};
 use crate::sdui::table::state::TableState;
-use crate::sdui::table::Table;
 use crate::sdui::{
-    push_assets, render_to_string, render_with_assets, Badge, ClosureCtx, Color, Lazy, PreEscaped,
-    RenderSink, SchemaComponent, SchemaComponentExt, ViewAsset,
+    Badge, ClosureCtx, Color, Lazy, PreEscaped, RenderSink, SchemaComponent, SchemaComponentExt,
+    ViewAsset, push_assets, render_to_string, render_with_assets,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// 与 `table::render` 里的单元格组装同形：`<td>` 属性来自 chrome，内容来自列自己，悬停说明包在内容外。

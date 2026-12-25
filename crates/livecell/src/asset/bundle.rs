@@ -1,4 +1,4 @@
-use super::{static_content_hash, AssetSource, Assets, Style};
+use super::{AssetSource, Assets, Style, static_content_hash};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

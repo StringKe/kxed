@@ -4,7 +4,7 @@ use kxed_utils::codec::{
     decode_base64, decode_base64_flexible as decode_b64_flexible, encode_base64_url,
 };
 use ring::rand::SystemRandom;
-use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
+use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use serde::Deserialize;
 use std::time::Duration;
 use url::Url;

@@ -11,9 +11,9 @@ mod strict;
 mod support;
 
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use kxed_runtime::procedure::{idempotency_key, mutation, query, subscription, Streamed};
+use kxed_runtime::procedure::{Streamed, idempotency_key, mutation, query, subscription};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};

@@ -1,5 +1,6 @@
 //! 受限 MCP 协议执行：强制 PAT 认证、单请求隔离上下文、产品能力码到精确 Cedar Action 投影与全入口统一预算控制。
 
+use super::RestrictedMcpRuntime;
 use super::context::{build_scoped_context, check_cedar_read, has_exact_scope};
 use super::response::{
     auth_error_response, authenticate_pat, bounded_jsonrpc_response, emit_auth_denied,
@@ -7,16 +8,15 @@ use super::response::{
     timeout_response,
 };
 use super::timeout::run_for;
-use super::RestrictedMcpRuntime;
 use crate::rpc::mcp::events::{
-    tool_app_error_with, tool_success, McpAuditOutcome, SharedMcpEventHook,
+    McpAuditOutcome, SharedMcpEventHook, tool_app_error_with, tool_success,
 };
 use crate::rpc::mcp::protocol::initialize;
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures_util::stream::{self, StreamExt as _};
 use kxed_core::{AppCtx, AppErr, RequestContext};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Instant;
 
 const AUTH_CONCURRENCY: usize = 16;

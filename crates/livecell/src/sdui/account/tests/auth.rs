@@ -1,7 +1,7 @@
 use super::support::Render;
 use crate::sdui::account::auth::{
-    LoginForm, TotpChallengeForm, TotpDisableForm, TotpSetupForm, FIELD_CURRENT_PASSWORD,
-    FIELD_PASSWORD, FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE, FIELD_USERNAME,
+    FIELD_CURRENT_PASSWORD, FIELD_PASSWORD, FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE,
+    FIELD_USERNAME, LoginForm, TotpChallengeForm, TotpDisableForm, TotpSetupForm,
 };
 use crate::sdui::{AsField, PreEscaped};
 use serde_json::json;
@@ -54,18 +54,24 @@ fn totp_challenge_asks_for_a_six_digit_one_time_code() {
     assert!(html.contains("maxlength=\"6\""));
 
     assert!(!challenge.validator().run(&json!({})).is_empty());
-    assert!(!challenge
-        .validator()
-        .run(&json!({"totp_code": "12a456"}))
-        .is_empty());
-    assert!(!challenge
-        .validator()
-        .run(&json!({"totp_code": "12345"}))
-        .is_empty());
-    assert!(challenge
-        .validator()
-        .run(&json!({"totp_code": "123456"}))
-        .is_empty());
+    assert!(
+        !challenge
+            .validator()
+            .run(&json!({"totp_code": "12a456"}))
+            .is_empty()
+    );
+    assert!(
+        !challenge
+            .validator()
+            .run(&json!({"totp_code": "12345"}))
+            .is_empty()
+    );
+    assert!(
+        challenge
+            .validator()
+            .run(&json!({"totp_code": "123456"}))
+            .is_empty()
+    );
 }
 
 fn setup() -> TotpSetupForm {
@@ -95,21 +101,27 @@ fn the_totp_secret_never_travels_back_on_the_submit_surface() {
     let ctx = render.ctx();
     let setup = setup();
 
-    assert!(setup
-        .secret_field()
-        .as_field()
-        .dehydrated(Some(&json!("JBSWY3DPEHPK3PXP")), &ctx)
-        .is_none());
-    assert!(setup
-        .uri_field()
-        .as_field()
-        .dehydrated(Some(&json!("otpauth://x")), &ctx)
-        .is_none());
-    assert!(setup
-        .code_field()
-        .as_field()
-        .dehydrated(Some(&json!("123456")), &ctx)
-        .is_some());
+    assert!(
+        setup
+            .secret_field()
+            .as_field()
+            .dehydrated(Some(&json!("JBSWY3DPEHPK3PXP")), &ctx)
+            .is_none()
+    );
+    assert!(
+        setup
+            .uri_field()
+            .as_field()
+            .dehydrated(Some(&json!("otpauth://x")), &ctx)
+            .is_none()
+    );
+    assert!(
+        setup
+            .code_field()
+            .as_field()
+            .dehydrated(Some(&json!("123456")), &ctx)
+            .is_some()
+    );
 }
 
 #[test]
@@ -126,10 +138,12 @@ fn recovery_codes_must_be_acknowledged_before_totp_is_enabled() {
 
     let without_codes = TotpSetupForm::make("JBSWY3DPEHPK3PXP", "otpauth://x");
     assert!(without_codes.acknowledge_field().is_none());
-    assert!(without_codes
-        .validator()
-        .run(&json!({"totp_code": "123456"}))
-        .is_empty());
+    assert!(
+        without_codes
+            .validator()
+            .run(&json!({"totp_code": "123456"}))
+            .is_empty()
+    );
 }
 
 #[test]
@@ -140,18 +154,22 @@ fn disabling_totp_accepts_either_the_password_or_a_code() {
     assert_eq!(neither.get(FIELD_CURRENT_PASSWORD).map(Vec::len), Some(1));
     assert!(!neither.contains_key(FIELD_TOTP_CODE));
 
-    assert!(form
-        .validator()
-        .run(&json!({"current_password": "lovelace"}))
-        .is_empty());
-    assert!(form
-        .validator()
-        .run(&json!({"totp_code": "123456"}))
-        .is_empty());
-    assert!(!form
-        .validator()
-        .run(&json!({"totp_code": "12345"}))
-        .is_empty());
+    assert!(
+        form.validator()
+            .run(&json!({"current_password": "lovelace"}))
+            .is_empty()
+    );
+    assert!(
+        form.validator()
+            .run(&json!({"totp_code": "123456"}))
+            .is_empty()
+    );
+    assert!(
+        !form
+            .validator()
+            .run(&json!({"totp_code": "12345"}))
+            .is_empty()
+    );
 }
 
 #[test]

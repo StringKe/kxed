@@ -1,10 +1,10 @@
 //! 多租户扩展路由（可选挂载）：租户列举、切换当前会话租户、签发一次性邀请与接受邀请。
 
-use super::dto::{no_store_json, AcceptInvitationDto, CreateInvitationDto, SwitchTenantDto};
 use super::IdentityRoutesState;
+use super::dto::{AcceptInvitationDto, CreateInvitationDto, SwitchTenantDto, no_store_json};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::error::IdentityError;
-use crate::identity::middleware::{identity_error_response, CurrentIdentity};
+use crate::identity::middleware::{CurrentIdentity, identity_error_response};
 use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::Response;

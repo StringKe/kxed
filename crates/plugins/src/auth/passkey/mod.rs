@@ -9,7 +9,7 @@ mod sql;
 mod sql_schema;
 mod tables;
 
-pub use config::{user_uuid_for_subject, PasskeyConfig, PasskeyConfigError};
+pub use config::{PasskeyConfig, PasskeyConfigError, user_uuid_for_subject};
 pub use memory::MemoryPasskeyStore;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg_attr(
@@ -17,7 +17,7 @@ pub use memory::MemoryPasskeyStore;
     doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
 )]
 pub use sql::SqlPasskeyStore;
-pub use tables::{PasskeyTables, DEFAULT_PASSKEYS_TABLE};
+pub use tables::{DEFAULT_PASSKEYS_TABLE, PasskeyTables};
 
 use kxed_core::auth::BoxFuture;
 use serde::{Deserialize, Serialize};

@@ -11,7 +11,7 @@ use tokio::sync::Notify;
     feature = "redis",
     any(feature = "domain-events", feature = "notify", feature = "search")
 ))]
-use super::wakeup::{run_redis_wakeup_bridge, RedisWakeupBus};
+use super::wakeup::{RedisWakeupBus, run_redis_wakeup_bridge};
 #[cfg(all(
     feature = "redis",
     any(feature = "domain-events", feature = "notify", feature = "search")

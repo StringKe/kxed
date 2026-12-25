@@ -3,13 +3,13 @@ mod delete;
 mod xml;
 
 use super::record::{
-    normalize_name, validate_spec, DnsConflictPolicy, DnsRecordData, DnsRecordType, DnsTtl,
+    DnsConflictPolicy, DnsRecordData, DnsRecordType, DnsTtl, normalize_name, validate_spec,
 };
 use super::{DnsError, DnsRecordSpec, DnsWriteOutcome};
 use crate::aws_sigv4::{AwsCredentials, AwsSigner};
 use std::collections::BTreeSet;
 use std::time::Duration;
-use xml::{quote_txt, unquote_txt, AliasEntry, Change, Rrset};
+use xml::{AliasEntry, Change, Rrset, quote_txt, unquote_txt};
 
 const DEFAULT_TTL: u32 = 300;
 const MARKER_TTL: u32 = 300;

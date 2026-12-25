@@ -2,7 +2,7 @@
 
 use super::FUZZ_MANIFEST;
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -18,7 +18,9 @@ pub(super) fn audit(root: &Path) -> Result<()> {
         &third_party,
     )?);
     if packages.is_empty() {
-        bail!("no third_party patch resolved as a path package; the patched-package audit would check nothing");
+        bail!(
+            "no third_party patch resolved as a path package; the patched-package audit would check nothing"
+        );
     }
     let directory = support::metadata_target_directory(&workspace)?.join("advisory");
     std::fs::create_dir_all(&directory)
@@ -44,7 +46,9 @@ pub(super) fn patched_packages(
         }
         let name = package["name"].as_str().unwrap_or("<unnamed>");
         let Some(upstream) = package["metadata"]["kxed"]["upstream"].as_str() else {
-            bail!("third_party package {name} has no package.metadata.kxed.upstream; the advisory audit cannot name its crates.io release");
+            bail!(
+                "third_party package {name} has no package.metadata.kxed.upstream; the advisory audit cannot name its crates.io release"
+            );
         };
         let Some(version) = package["metadata"]["kxed"]["upstream-version"]
             .as_str()

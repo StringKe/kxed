@@ -1,4 +1,4 @@
-use super::version::{check_version_against_gate, ReleaseStage, LICENSE, REPOSITORY};
+use super::version::{LICENSE, REPOSITORY, ReleaseStage, check_version_against_gate};
 use serde_json::Value as Json;
 use std::path::Path;
 use toml::{Table, Value};

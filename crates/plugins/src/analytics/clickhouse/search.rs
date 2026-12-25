@@ -1,9 +1,9 @@
-use super::client::{text_cell, Params};
-use super::columns::{ident, KEY};
-use super::filter::{conditions, text_condition};
 use super::ClickHouseEngine;
+use super::client::{Params, text_cell};
+use super::columns::{KEY, ident};
+use super::filter::{conditions, text_condition};
 use crate::search::{
-    IndexSchema, SearchError, SearchHits, SearchRequest, SortOrder, Total, MAX_LIMIT,
+    IndexSchema, MAX_LIMIT, SearchError, SearchHits, SearchRequest, SortOrder, Total,
 };
 use std::time::Instant;
 

@@ -4,7 +4,7 @@ pub(super) mod stage;
 #[cfg(test)]
 mod tests;
 
-use super::wire::{ForwardWireError, LcReply, LC_MAX_STREAM_CHUNKS};
+use super::wire::{ForwardWireError, LC_MAX_STREAM_CHUNKS, LcReply};
 use super::{ForwardFailure, LcOp, LivecellForward};
 use crate::livecell::mesh::{MeshAskError, OwnerId};
 use bytes::{Bytes, BytesMut};

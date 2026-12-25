@@ -1,9 +1,9 @@
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBagExt, RenderSink, view};
 
 pub struct Checkbox {
     pub(super) field: Field,

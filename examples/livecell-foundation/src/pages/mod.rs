@@ -18,14 +18,14 @@ pub(super) mod theme;
 pub(super) mod users;
 pub(super) mod widgets;
 use crate::notes::ExportNotes;
-use kxed::plugins::livecell::sdui::{modal_field, FormState};
+use kxed::plugins::livecell::sdui::{FormState, modal_field};
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellAppCtx, MountCtx,
     RenderCtx, RenderSsr,
 };
 use kxed::prelude::*;
 use kxed::serde_json;
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static SAVES: AtomicU64 = AtomicU64::new(0);

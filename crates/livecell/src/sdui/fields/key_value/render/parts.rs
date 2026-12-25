@@ -1,8 +1,8 @@
 use super::super::RowPlan;
 use super::Row;
-use crate::sdui::fields::{render_collection_action_button, CollectionIcon};
+use crate::sdui::fields::{CollectionIcon, render_collection_action_button};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use serde_json::json;
 
 /// 表头与行共用同一套列，因此第三格必须存在，否则动作列会把值列挤到表头之外。

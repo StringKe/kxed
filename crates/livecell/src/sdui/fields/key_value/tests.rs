@@ -1,6 +1,6 @@
 use super::{KeyValue, KeyValueEntry};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{strip_kx_anchors, RenderOperation, SchemaComponentExt, Viewer};
+use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer, strip_kx_anchors};
 use serde_json::json;
 use std::collections::BTreeMap;
 

@@ -5,7 +5,7 @@ mod websocket;
 pub(crate) mod ws_client;
 
 use crate::support::jwt::Signer;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 

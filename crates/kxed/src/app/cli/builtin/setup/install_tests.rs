@@ -1,7 +1,7 @@
 use super::install::{default_paths, install_binary, prev_path, stage_install_files};
 use crate::App;
-use kxed_core::command::Table;
 use kxed_core::ConfigLoader;
+use kxed_core::command::Table;
 
 fn test_app(environment: &str) -> App {
     let loader = ConfigLoader::new()

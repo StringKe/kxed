@@ -2,7 +2,7 @@
 //! 懒加载子行与展开行数据只在 mount 与 event 里取回，render 只读结果。
 
 use super::TableState;
-use crate::sdui::table::records::{tree, Record};
+use crate::sdui::table::records::{Record, tree};
 use fnv::FnvHashSet;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

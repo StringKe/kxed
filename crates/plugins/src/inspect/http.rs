@@ -1,14 +1,14 @@
 //! 运维端口上的 `GET /inspect/requests` 与 `GET /inspect/panels`：最近的请求摘要与 `TraceRegistry` 诊断面板数据。
 
-use crate::inspect::mcp::{handle as mcp_handle, MCP_PATH};
+use crate::inspect::mcp::{MCP_PATH, handle as mcp_handle};
 use crate::inspect::panels::{InspectedPanelTrace, InspectedPanels};
 use crate::inspect::store::{InspectedRequest, InspectedRequests};
 use axum::extract::{RawQuery, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use kxed_core::debug_trace::TraceRegistry;
 use kxed_core::AppErr;
-use serde_json::{json, Value};
+use kxed_core::debug_trace::TraceRegistry;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -124,9 +124,9 @@ fn parse(query: &str) -> Result<Selection, String> {
             "request_id" => selection.request_id = Some(value.into_owned()),
             "status" => selection.status = Some(parse_status(&value)?),
             "min_elapsed_ms" => {
-                let ms = value.parse::<u64>().map_err(|_| {
-                    "min_elapsed_ms must be a whole number of milliseconds"
-                })?;
+                let ms = value
+                    .parse::<u64>()
+                    .map_err(|_| "min_elapsed_ms must be a whole number of milliseconds")?;
                 selection.min_elapsed = Duration::from_millis(ms);
             }
             "limit" => {
@@ -134,14 +134,13 @@ fn parse(query: &str) -> Result<Selection, String> {
                     .parse::<usize>()
                     .ok()
                     .filter(|limit| (1..=MAX_LIMIT).contains(limit));
-                selection.limit = Some(
-                    limit.ok_or_else(|| format!("limit must be between 1 and {MAX_LIMIT}"))?,
-                );
+                selection.limit =
+                    Some(limit.ok_or_else(|| format!("limit must be between 1 and {MAX_LIMIT}"))?);
             }
             other => {
                 return Err(format!(
                     "unknown parameter {other:?}; use route, status, request_id, min_elapsed_ms or limit"
-                ))
+                ));
             }
         }
     }

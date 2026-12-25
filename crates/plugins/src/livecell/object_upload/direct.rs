@@ -1,7 +1,7 @@
 //! `FileUpload::direct()` 的浏览器直传：字节从浏览器直接 PUT 进暂存前缀，不经过本进程。
 //! 签名 PUT 不限制长度且有效期内可重复写入，暂存对象不直接写入字段：回报时先复制到服务端生成的最终 key，再按最终对象核对大小与上限。
 
-use super::{mirror_failed, sanitize, store_error, ObjectStoreUploads};
+use super::{ObjectStoreUploads, mirror_failed, sanitize, store_error};
 use crate::object_store::ObjectPath;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, Method};

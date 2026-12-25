@@ -9,9 +9,9 @@ mod watch;
 use crate::rooms_cluster::client::Client;
 use crate::shutdown_load::{expect_result_for, submit_sleep};
 use crate::support::{self, ports::Ports};
-use anyhow::{ensure, Result};
-use std::sync::atomic::{AtomicBool, Ordering};
+use anyhow::{Result, ensure};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use watch::Watch;
 
@@ -57,7 +57,9 @@ pub fn run() -> Result<()> {
 fn rollout(host_port: u16) -> Result<()> {
     let grace = cluster::grace_period()?;
     let old = cluster::wait_serving(host_port, REPLICAS)?;
-    println!("k8s-rolling: {REPLICAS} app Pods serve through NodePort {NODE_PORT} -> 127.0.0.1:{host_port}: {old:?}");
+    println!(
+        "k8s-rolling: {REPLICAS} app Pods serve through NodePort {NODE_PORT} -> 127.0.0.1:{host_port}: {old:?}"
+    );
     let client = Client::new(&cluster::signer()?.operator()?);
     let mut logs = diagnostics::PodLogs::start(&old)?;
     let pods = Watch::start("pod", APP_SELECTOR)?;

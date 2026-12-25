@@ -1,8 +1,8 @@
 use super::support::Counter;
 use super::*;
 use crate::{UploadHandler, UploadedFile};
-use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 fn credentials(mounted: &MountedPage) -> UploadCredentials {
     UploadCredentials {

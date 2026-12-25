@@ -1,7 +1,7 @@
 use super::support::*;
 use axum::http::{Method, StatusCode};
-use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_plugins::site_mount::{
     SiteMountArtifact, SiteMountError, SiteMountPlugin, SiteMountRegistry,
 };

@@ -7,7 +7,7 @@ mod sort;
 mod view;
 
 pub(crate) use codec::{decode_filter_value, element_shape};
-pub use snapshot::{viewer_scope, KEY_FILTER_REF, MAX_URL_FILTER_VALUE_BYTES};
+pub use snapshot::{KEY_FILTER_REF, MAX_URL_FILTER_VALUE_BYTES, viewer_scope};
 pub(crate) use sort::SortUrlTemplate;
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};

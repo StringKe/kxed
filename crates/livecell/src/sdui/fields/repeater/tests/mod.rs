@@ -159,8 +159,8 @@ fn cloning_puts_no_unrendered_item_values_on_the_page() {
 /// 可复制字段的路径取自正常渲染本身：打开 cloneable 不能让条目子字段多渲染一遍。
 #[test]
 fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let state = json!({"members": [
         {"id": "1", "email": "a@b.c", "phones": [{"id": "p", "number": "555", "pin": "0000"}]},
         {"id": "2", "email": "d@e.f", "phones": []},
@@ -202,8 +202,8 @@ fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
 /// 声明条目按 key 建一次映射再查表：1000 条 store 条目对 1000 条声明，声明 key 的求值次数随条目数线性增长，逐条线性查找会到 50 万次以上。
 #[test]
 fn declared_items_are_matched_by_one_key_index() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     const ITEMS: usize = 1_000;
     let calls = Arc::new(AtomicUsize::new(0));
     let declared = (0..ITEMS).map(|index| {
@@ -274,10 +274,12 @@ fn item_fields_are_validated_and_dehydrated_on_the_server() {
     assert_eq!(errors.keys().collect::<Vec<_>>(), ["lines.1.qty"]);
     let submitted = Dehydrator::new().field(&lines()).apply(&store);
     assert_eq!(submitted, json!({"lines": [{"qty": "2"}, {"qty": ""}]}));
-    assert!(Validator::new()
-        .field(&lines().visible(false))
-        .run(&store)
-        .is_empty());
+    assert!(
+        Validator::new()
+            .field(&lines().visible(false))
+            .run(&store)
+            .is_empty()
+    );
 
     let table = Repeater::make("lines")
         .table([RepeaterColumn::new("Qty").component(TextInput::make("qty").required())]);

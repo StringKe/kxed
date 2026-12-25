@@ -1,8 +1,8 @@
 use super::DispatchFuture;
 use bytes::Bytes;
 use kxed_runtime::fabric::{
-    is_presence_control_kind, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
-    MailboxHandler, Reject, ReplyParts,
+    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
+    is_presence_control_kind,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -120,8 +120,8 @@ mod tests {
     use bytes::Bytes;
     use kxed_runtime::fabric::Reject;
     use kxed_runtime::fabric::{
-        Dest, Envelope, InboundMode, MailboxHandler, KIND_EVENT, KIND_PRESENCE_PUT,
-        KIND_RESIDENT_RELEASE,
+        Dest, Envelope, InboundMode, KIND_EVENT, KIND_PRESENCE_PUT, KIND_RESIDENT_RELEASE,
+        MailboxHandler,
     };
     use std::sync::{Arc, Mutex};
 

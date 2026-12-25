@@ -1,7 +1,7 @@
 #![cfg(feature = "draw")]
 //! 等概率与不放回：样本量固定，卡方阈值取自由度对应的 1e-7 尾概率以上，正确实现不会偶然失败，而「与任意位置交换」这类偏置写法在同样样本量下的统计量高出阈值一个数量级。
 
-use kxed_utils::draw::{pick_without_replacement, shuffle, Commitment, DrawError, Seed};
+use kxed_utils::draw::{Commitment, DrawError, Seed, pick_without_replacement, shuffle};
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 

@@ -162,9 +162,11 @@ async fn a_pending_http_handler_is_released_when_the_http_drain_slice_elapses() 
     let addr = serve_probe_http(&runtime, router).await;
     let mut client = send_probe_get(addr, "/pending").await;
     wait_for_counter(&PENDING_HANDLER_ENTERED, 1).await;
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_http_request_in_flight 1\n"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_http_request_in_flight 1\n")
+    );
 
     runtime.begin_shutdown();
     let window = Instant::now() + Duration::from_millis(300);
@@ -204,9 +206,11 @@ async fn a_stalled_streaming_body_is_released_when_the_http_drain_slice_elapses(
     wait_for_counter(&PENDING_BODY_ENTERED, 1).await;
     let response = read_until(&mut client, "first-chunk").await;
     assert!(response.starts_with("HTTP/1.1 200 OK"));
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_http_request_in_flight 1\n"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_http_request_in_flight 1\n")
+    );
 
     runtime.begin_shutdown();
     let window = Instant::now() + Duration::from_millis(300);
@@ -215,9 +219,11 @@ async fn a_stalled_streaming_body_is_released_when_the_http_drain_slice_elapses(
         .await;
 
     assert_eq!(PENDING_BODY_DROPS.load(Ordering::Acquire), 1);
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_http_request_in_flight 0\n"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_http_request_in_flight 0\n")
+    );
     assert!(
         probe_socket_is_released(&mut client).await,
         "a stalled streaming body must not keep the socket open past the HTTP drain slice"

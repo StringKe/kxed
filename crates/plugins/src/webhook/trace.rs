@@ -1,9 +1,9 @@
 //! `WebhookPlugin` 自报 `webhook` trace 面板：记录脱敏后的入队与投递耗时、事件类型与结果状态。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceThresholds,
+    record_with,
 };
 use std::time::Instant;
 

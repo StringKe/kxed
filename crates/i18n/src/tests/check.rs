@@ -155,8 +155,10 @@ fn integrity_check_reports_missing_dir_and_missing_supported_locale() {
     write_ftl(dir.path(), "en/main.ftl", "ok = OK\n");
     let report = check_catalog_integrity(dir.path(), &Locale::en(), &[Locale::en(), locale("ja")]);
     assert!(!report.is_clean());
-    assert!(report
-        .syntax_errors
-        .iter()
-        .any(|issue| issue.locale.as_deref() == Some("ja")));
+    assert!(
+        report
+            .syntax_errors
+            .iter()
+            .any(|issue| issue.locale.as_deref() == Some("ja"))
+    );
 }

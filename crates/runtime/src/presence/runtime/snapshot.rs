@@ -1,6 +1,6 @@
 use super::{FrameRetry, PresenceRuntime, SyncFailure};
-use crate::fabric::{AckError, Dest, NodeId, Reject, Uid, KIND_PRESENCE_SYNC};
-use crate::presence::types::{SyncFrame, END_ACK_DEADLINE, FRAME_RETRY_LIMIT};
+use crate::fabric::{AckError, Dest, KIND_PRESENCE_SYNC, NodeId, Reject, Uid};
+use crate::presence::types::{END_ACK_DEADLINE, FRAME_RETRY_LIMIT, SyncFrame};
 use bytes::Bytes;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::time::Instant;
@@ -120,7 +120,7 @@ impl PresenceRuntime {
                         continue;
                     }
                     Err(AckError::NoRoute) if ack == FrameAck::End => {
-                        return Err(Some(SyncFailure::Incomplete))
+                        return Err(Some(SyncFailure::Incomplete));
                     }
                     Err(error) => return Err(Some(SyncFailure::from_ack(error))),
                 }

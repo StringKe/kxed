@@ -1,13 +1,13 @@
 use kxed_utils::algo::{
-    chunk_by_bytes, chunk_by_count, diff_keyed_maps, hrw_rank, hrw_select, stable_bucket,
-    stable_percentage, LruCache,
+    LruCache, chunk_by_bytes, chunk_by_count, diff_keyed_maps, hrw_rank, hrw_select, stable_bucket,
+    stable_percentage,
 };
 use kxed_utils::net::{
-    is_loopback_or_link_local, is_private_ip, is_public_unicast, matches_cidr, parse_cidr_or_ip,
-    source_prefix, CidrError, CidrSet,
+    CidrError, CidrSet, is_loopback_or_link_local, is_private_ip, is_public_unicast, matches_cidr,
+    parse_cidr_or_ip, source_prefix,
 };
 use kxed_utils::redact::{
-    is_sensitive_header, mask_header_map, mask_header_value, DEFAULT_REDACTED_PLACEHOLDER,
+    DEFAULT_REDACTED_PLACEHOLDER, is_sensitive_header, mask_header_map, mask_header_value,
 };
 use kxed_utils::retry::{BackoffPolicy, JitterMode, Retryable, TokenBucket, TokenBucketOutcome};
 use proptest::prelude::*;

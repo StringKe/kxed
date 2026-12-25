@@ -4,10 +4,10 @@ mod item;
 
 use super::index::TreeIndex;
 use super::search::TreeFilter;
-use super::state::{TreeView, KEY_SEARCH};
-use super::{tree_style, TreeState};
+use super::state::{KEY_SEARCH, TreeView};
+use super::{TreeState, tree_style};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{push_style, view, ElementKind, Lazy, RenderSink, RenderSsr, RenderSsrExt};
+use crate::sdui::{ElementKind, Lazy, RenderSink, RenderSsr, RenderSsrExt, push_style, view};
 
 /// 已求值的树渲染配置，`Tree` 与 `TreeSelect` 共用。
 pub(crate) struct TreeMarkup<'a> {

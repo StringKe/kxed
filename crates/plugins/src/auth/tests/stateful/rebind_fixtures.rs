@@ -9,8 +9,8 @@ use crate::session::{
     SessionRecords, StoredRecord,
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tokio::sync::Semaphore;
 
 /// `held` 时 `rebind` 在写入前阻塞直至 `open` 关闭（`entered` 记录当前阻塞数）；`down` 时 `rebind` 与 `revoke` 直接失败，`revoke_held` 时 `revoke` 挂起不返回，`revokes` 统计 `revoke` 调用次数。

@@ -72,7 +72,9 @@ fn items_render_as_an_ordered_list_with_time_labels_and_colored_dots() {
     );
     assert!(html.contains("<time><!--kx:t-->09:05<!--/kx:t--></time>"));
     assert!(html.contains("class=\"kxed-timeline-dot kxed-color-success\""));
-    assert!(html.contains("class=\"kxed-timeline-dot kxed-color-danger kxed-timeline-dot-custom\""));
+    assert!(
+        html.contains("class=\"kxed-timeline-dot kxed-color-danger kxed-timeline-dot-custom\"")
+    );
     assert!(
         html.contains("<span class=\"kxed-timeline-title\""),
         "{html}"

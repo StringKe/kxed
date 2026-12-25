@@ -10,10 +10,10 @@
 use kxed::axum::http::header::LOCATION;
 use kxed::config::ConfigLoader;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::fly::account::{
     AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
 };
-use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{
     FlyAccountPlugin, FlyAccounts, LiveComponent, LivecellPlugin, RenderCtx, RenderSsr, Tenancy,
@@ -21,7 +21,7 @@ use kxed::plugins::livecell::{
 };
 use kxed::plugins::session::SessionPlugin;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;

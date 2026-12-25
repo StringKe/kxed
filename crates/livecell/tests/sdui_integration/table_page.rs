@@ -1,7 +1,7 @@
 //! 表格页在真实 `LivecellRuntime` 上的端到端合同：页码、排序与筛选只从 URL 重建，首次 mount、Navigate 与换进程 Remount 三条入口因此渲染出同一批记录。
 
 use kxed_livecell::sdui::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const PER_PAGE: u32 = 3;
@@ -216,10 +216,12 @@ async fn undeclared_query_keys_from_the_url_and_the_wire_are_dropped() {
         .sync()
         .await
         .unwrap();
-    assert!(!response
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, Effect::Navigate { .. })));
+    assert!(
+        !response
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Navigate { .. }))
+    );
 }
 
 /// 全选把当前页记录的 key 列表写入 store 与快照，换进程重挂后 `TableState` 按 key 恢复选中态。
@@ -319,9 +321,10 @@ async fn default_created_at_desc_flips_on_first_click_and_supports_multi_sort() 
     // 首屏默认按 created_at 倒序渲染，且列头 href 直接指向升序翻转而不是空排序。
     assert_eq!(rendered_rows(page.html()), ["row 4", "row 3", "row 2"]);
     assert!(page.html().contains("aria-sort=\"descending\""));
-    assert!(page
-        .html()
-        .contains("href=\"/audit?audit_sort=created_at&amp;audit_dir=asc\""));
+    assert!(
+        page.html()
+            .contains("href=\"/audit?audit_sort=created_at&amp;audit_dir=asc\"")
+    );
 
     let flipped = page
         .set("field:$table.audit.sort", "created_at")

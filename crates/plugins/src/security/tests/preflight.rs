@@ -1,5 +1,6 @@
 use super::support::{body_text, repository, secured};
 use crate::security::SecurityConfig;
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS,
@@ -7,7 +8,6 @@ use axum::http::header::{
 };
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::{get, options};
-use axum::Router;
 use serde_json::json;
 use tower::ServiceExt;
 

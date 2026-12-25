@@ -1,9 +1,9 @@
 //! `Avatar`：图片头像，图片缺失或加载失败时回退到首字母。图片与首字母同时渲染在同一个 grid 单元格里，`data-livecell-hide-broken` 只是把失败的 `<img>` 藏起来，底下的首字母自然露出。
 
-use super::{media_style, stable_hash};
 use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
+use super::{media_style, stable_hash};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
-use crate::sdui::{push_style, view, RenderSink, RenderSsr};
+use crate::sdui::{RenderSink, RenderSsr, push_style, view};
 
 /// 首字母背景色的候选语义色，不含 `Gray`：灰色专留给取不出任何字母的空名字。
 const PALETTE: [Color; 5] = [

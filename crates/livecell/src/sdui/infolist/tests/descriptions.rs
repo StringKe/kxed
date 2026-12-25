@@ -1,10 +1,10 @@
 //! Descriptions 形态：只改 `<dl>` 的 class 与 CSS 变量，条目 DOM 与默认形态不变。
 
 use super::super::{DescriptionsLayout, Infolist, TextEntry};
+use crate::sdui::ViewAsset;
 use crate::sdui::json_view::JsonEntry;
 use crate::sdui::schema::{Size, Surface};
 use crate::sdui::table::TableDensity;
-use crate::sdui::ViewAsset;
 use serde_json::json;
 
 fn descriptions(
@@ -54,11 +54,13 @@ fn card_surface_and_horizontal_are_attributes_and_classes_and_density_is_the_sha
     assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Name</dt><dd class=\"kxed-infolist-entry-value\">kxed</dd>"));
     assert!(styled(&assets));
     assert!(!has_asset(&assets, "table-view"));
-    assert!(descriptions(|infolist| infolist.size(Size::Md))
-        .0
-        .starts_with(
-            "<dl class=\"kxed-infolist\" data-kxed-size=\"md\" data-kxed-surface=\"auto\">"
-        ));
+    assert!(
+        descriptions(|infolist| infolist.size(Size::Md))
+            .0
+            .starts_with(
+                "<dl class=\"kxed-infolist\" data-kxed-size=\"md\" data-kxed-surface=\"auto\">"
+            )
+    );
 }
 
 #[test]

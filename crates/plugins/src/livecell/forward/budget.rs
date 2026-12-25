@@ -216,10 +216,11 @@ mod tests {
             gate.admit(Some("session-1")).await.err(),
             Some(AdmissionRejected::Rate)
         );
-        assert!(gate
-            .admit_wait("session-1", Duration::from_secs(2))
-            .await
-            .is_ok());
+        assert!(
+            gate.admit_wait("session-1", Duration::from_secs(2))
+                .await
+                .is_ok()
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use super::lifecycle::{boot_with_options, BootOptions};
+use super::lifecycle::{BootOptions, boot_with_options};
 use super::{AcceptingCheck, FabricHandle};
 use crate::fabric::config::{FabricConfigError, FabricSettings};
 use crate::fabric::discovery::PeerDiscovery;

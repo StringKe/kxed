@@ -8,15 +8,15 @@ pub(crate) mod window;
 
 use crate::support::freeze::stop_outside_write_lock;
 use crate::support::{self, jwt::Signer, process::stop_cleanly};
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use client::Client;
 use ledger::Tally;
 use spawn::Cluster;
 use std::process::Command;
 use std::time::Duration;
 use window::{
-    active_rooms, rooms, score_all, settle, task_counters, wait_converged, wait_stable,
-    wait_takeover_settled, Books,
+    Books, active_rooms, rooms, score_all, settle, task_counters, wait_converged, wait_stable,
+    wait_takeover_settled,
 };
 
 pub fn run() -> Result<()> {
@@ -290,7 +290,7 @@ pub(crate) fn shutdown(cluster: &mut Cluster) -> Result<()> {
 }
 
 pub(crate) fn session_key() -> Result<String> {
-    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
     let mut key = vec![0; 64];
     getrandom::fill(&mut key).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
     Ok(STANDARD.encode(key))

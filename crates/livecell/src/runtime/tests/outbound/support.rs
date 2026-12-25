@@ -1,6 +1,6 @@
 use super::super::*;
 use crate::{AssetDescriptor, AssetDescriptorSource, CommandError, ScriptOrder};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(super) struct InvalidOutput;
 

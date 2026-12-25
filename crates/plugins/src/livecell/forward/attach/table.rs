@@ -1,6 +1,6 @@
 //! 登记表的逐条操作：接入节点的 Detach 与 keepalive、owner 主动摘除后的回告。
 
-use super::{release, AttachKey, AttachedConnection, LivecellAttachments, TouchedState};
+use super::{AttachKey, AttachedConnection, LivecellAttachments, TouchedState, release};
 use crate::livecell::forward::wire::{LcHeader, LcOp};
 use crate::livecell::mesh::OwnerId;
 use bytes::Bytes;

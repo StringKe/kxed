@@ -1,11 +1,11 @@
 use super::proxy::Proxy;
 use super::tx_cancel::{
-    is_tidb, lock_a_is_free, lock_row_b, lock_row_is_free, mysql_stmt, run_blocked_ab,
-    setup_lock_table, teardown_lock_test, SHORT_CLEANUP, TX_BUDGET,
+    SHORT_CLEANUP, TX_BUDGET, is_tidb, lock_a_is_free, lock_row_b, lock_row_is_free, mysql_stmt,
+    run_blocked_ab, setup_lock_table, teardown_lock_test,
 };
 use super::{config, scalar, server_with, session, unique_table};
 use crate::seaorm::tests::metrics_support::Counters;
-use crate::seaorm::{transaction_for, TransactionTimeoutOptions};
+use crate::seaorm::{TransactionTimeoutOptions, transaction_for};
 use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::sqlx::{Connection, MySqlConnection};
 use sea_orm::{ConnectionTrait, IsolationLevel};

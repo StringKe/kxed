@@ -1,6 +1,6 @@
 use crate::i18n::config::LocaleNegotiation;
 use crate::i18n::route_policy::RouteLocaleRule;
-use kxed_i18n::{negotiate, Catalog, I18n, Locale, LocaleInputs, LOCALE_COOKIE};
+use kxed_i18n::{Catalog, I18n, LOCALE_COOKIE, Locale, LocaleInputs, negotiate};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

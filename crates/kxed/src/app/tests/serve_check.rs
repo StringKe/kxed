@@ -1,6 +1,6 @@
 use super::super::config_check_tests::{runtime_with, start_outcome};
 use crate::App;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn local(overrides: &[(&'static str, Value)]) -> Vec<(&'static str, Value)> {
     let mut all = vec![("server.http.bind", json!("127.0.0.1:0"))];

@@ -5,7 +5,7 @@ use crate::sdui::schema::{
     ClosureCtx, ElementKind, IntoSchema, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
     SchemaSource,
 };
-use crate::sdui::{stylesheet, AttrBag, AttrBagExt, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSsr, stylesheet};
 
 const CARD_SECTION: ElementKind = ElementKind::new("kxed-card-section");
 const CARD_SECTION_DIVIDED: ElementKind = ElementKind::new("kxed-card-section-divided");

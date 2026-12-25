@@ -3,8 +3,8 @@
 use super::describe::describe;
 use kxed_livecell::fly::i18n::builtin;
 use kxed_livecell::fly::sdui::{
-    cell_text, ActionToggleColumn, BadgeColumn, Closure, ClosureCtx, Color, DateColumn, DateEntry,
-    Infolist, PageLanguage, Table, TableState, Text, TextColumn, TextEntry,
+    ActionToggleColumn, BadgeColumn, Closure, ClosureCtx, Color, DateColumn, DateEntry, Infolist,
+    PageLanguage, Table, TableState, Text, TextColumn, TextEntry, cell_text,
 };
 use kxed_livecell::fly::{ActionScope, ResourceAction};
 use serde_json::Value;

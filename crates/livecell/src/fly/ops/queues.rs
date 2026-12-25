@@ -8,9 +8,9 @@ use crate::fly::{
     ResourceProcedures,
 };
 use crate::sdui::{
-    cell_text, ActionToggleColumn, ClosureCtx, Color, DateColumn, Infolist, NumberColumn,
-    NumberEntry, PageLanguage, PreEscaped, Schema, Table, TableQuery, TableSort, TableState, Text,
-    TextColumn, TextEntry, Viewer,
+    ActionToggleColumn, ClosureCtx, Color, DateColumn, Infolist, NumberColumn, NumberEntry,
+    PageLanguage, PreEscaped, Schema, Table, TableQuery, TableSort, TableState, Text, TextColumn,
+    TextEntry, Viewer, cell_text,
 };
 use serde_json::Value;
 use std::future::Future;

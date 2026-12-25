@@ -1,14 +1,14 @@
 mod orders;
 
-use super::super::support::{config, text, IO_LIMIT};
+use super::super::support::{IO_LIMIT, config, text};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
+use kxed::App;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::{
-    Effect, LivecellPlugin, LivecellRuntime, MountedPage, Viewer, PROTOCOL_VERSION,
+    Effect, LivecellPlugin, LivecellRuntime, MountedPage, PROTOCOL_VERSION, Viewer,
 };
 use kxed::serde_json::json;
-use kxed::App;
-use orders::{OpenPanel, Orders, LIST_PATH, SORTABLE, STATUSES, TABLE};
+use orders::{LIST_PATH, OpenPanel, Orders, SORTABLE, STATUSES, TABLE};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};

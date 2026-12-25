@@ -146,10 +146,12 @@ async fn any_context_checks_auth_like_its_app_context() {
     let ctx = signed_in();
     assert_eq!(send(ctx.require_identity()).await.unwrap().subject(), "7");
     assert!(ctx.require_identity_of("api").await.is_err());
-    assert!(send(ctx.auth().authorize_action(NoteAction::Create))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        send(ctx.auth().authorize_action(NoteAction::Create))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     let denied = ctx
         .auth()
         .authorize_action(NoteAction::Delete)

@@ -1,11 +1,11 @@
 use super::bypass::{
-    Bypass, BYPASS_COOKIE, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS, MAX_FAILED_SOURCES,
+    BYPASS_COOKIE, Bypass, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS, MAX_FAILED_SOURCES,
 };
 use super::*;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
-use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::HeaderMap;
+use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::routing::get;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::TaskSettings;
@@ -288,10 +288,12 @@ async fn a_maintenance_page_keeps_503_and_retry_after() {
     until_status(&mut router, "/hello", StatusCode::SERVICE_UNAVAILABLE).await;
     let page = send(&mut router, "/hello", None).await;
     assert_eq!(page.headers()[RETRY_AFTER], "120");
-    assert!(page.headers()[CONTENT_TYPE]
-        .to_str()
-        .unwrap()
-        .starts_with("text/html"));
+    assert!(
+        page.headers()[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/html")
+    );
     assert_eq!(body(page).await, "<h1>Upgrading the database</h1>");
     service.shutdown().await.unwrap();
 }

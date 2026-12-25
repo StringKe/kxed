@@ -1,6 +1,6 @@
 use crate::seaorm::sea_orm::sea_query::Condition;
 use crate::seaorm::sea_orm::{EntityTrait, Select};
-use crate::search::{scope_condition, IndexSchema, Scope};
+use crate::search::{IndexSchema, Scope, scope_condition};
 use serde::Serialize;
 
 /// 由 SeaORM Entity 实现：回表需要 `find`、主键列与表名，这些都挂在 Entity 上，与 `audit::Audited` 同样以 Entity 为实现者。

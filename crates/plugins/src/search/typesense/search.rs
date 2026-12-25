@@ -1,6 +1,6 @@
-use super::{filter, TypesenseEngine, ID_FIELD};
+use super::{ID_FIELD, TypesenseEngine, filter};
 use crate::search::{
-    IndexSchema, SearchEngine, SearchError, SearchHits, SearchRequest, Total, MAX_LIMIT,
+    IndexSchema, MAX_LIMIT, SearchEngine, SearchError, SearchHits, SearchRequest, Total,
 };
 use reqwest::Method;
 use serde::{Deserialize, Serialize};

@@ -1,9 +1,9 @@
 use super::super::builtin::BuiltinOutcome;
 use super::super::exit;
-use crate::protocol::http::stat::NodeStat;
 use crate::AppErr;
+use crate::protocol::http::stat::NodeStat;
 use kxed_core::command::{Cell, Output, Table};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const COLUMNS: [&str; 12] = [
     "node",

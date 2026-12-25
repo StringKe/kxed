@@ -1,7 +1,7 @@
 use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
 use crate::search::SearchConfig;
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
+use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 
 /// 被撤销的查询让 SQLite worker 继续执行，SQLx 自带的归还 ping 排在它后面；归还检查在 acquire 期限处放弃这条连接，池名额让给新连接，而不是等慢查询结束。
@@ -91,8 +91,8 @@ async fn leased_analytics_connection_leaves_time_for_shutdown_without_failing() 
 #[tokio::test]
 async fn command_process_skips_search_sync_ddl_in_start() {
     use crate::seaorm::SeaOrmPlugin;
-    use crate::search::sync::SyncRegistry;
     use crate::search::SearchPlugin;
+    use crate::search::sync::SyncRegistry;
     use kxed_core::command::CommandProcess;
     use kxed_core::plugin::{Plugin, ProcessLocalProbe};
     use kxed_core::testing::PluginHarness;

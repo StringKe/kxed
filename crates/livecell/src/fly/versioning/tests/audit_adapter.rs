@@ -1,10 +1,10 @@
 //! `AuditHistoryVersionSource`（`AuditVersionHistory`）适配 `kxed_audit_log` 的测试，以及 Fly 版本管理三语键覆盖校验。
 
 use super::super::{
-    AuditHistoryVersionSource, PublishRequest, RollbackRequest, VersionActionPermission,
-    VersionFieldValue, VersionHistoryPanel, VersionHistorySource, VersionId, VersionStatus,
     ACTION_VERSION_COMPARE_CURRENT, ACTION_VERSION_OPEN_ROLLBACK, ACTION_VERSION_PREVIEW,
-    ACTION_VERSION_PUBLISH,
+    ACTION_VERSION_PUBLISH, AuditHistoryVersionSource, PublishRequest, RollbackRequest,
+    VersionActionPermission, VersionFieldValue, VersionHistoryPanel, VersionHistorySource,
+    VersionId, VersionStatus,
 };
 use crate::fly::i18n::{self, EN_FTL, HI_FTL, ZH_CN_FTL};
 use crate::fly::ops::{AuditLogFilter, AuditLogRecord, AuditLogSource};
@@ -161,16 +161,19 @@ async fn audit_adapter_maps_history_snapshots_and_diffs_with_redaction() {
         .find(|f| f.key == "signing_key")
         .expect("secret field present");
     assert_eq!(secret_field.value, VersionFieldValue::Redacted);
-    assert!(!snap
-        .raw_text
-        .as_deref()
-        .unwrap_or("")
-        .contains("raw-secret-1"));
-    assert!(snap
-        .raw_text
-        .as_deref()
-        .unwrap_or("")
-        .contains("[REDACTED]"));
+    assert!(
+        !snap
+            .raw_text
+            .as_deref()
+            .unwrap_or("")
+            .contains("raw-secret-1")
+    );
+    assert!(
+        snap.raw_text
+            .as_deref()
+            .unwrap_or("")
+            .contains("[REDACTED]")
+    );
 
     // 两个版本对比准确区分变更与脱敏。
     let diff = source

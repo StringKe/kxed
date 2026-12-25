@@ -7,12 +7,12 @@ mod tests;
 
 use super::remote_options;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding,
     field::{Field, FieldChrome, OptionsTrigger},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
-use listbox::{ListOption, CLOSE_ON_PICK, OPEN_SCOPE, POPUP, ROOT};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
+use listbox::{CLOSE_ON_PICK, ListOption, OPEN_SCOPE, POPUP, ROOT};
 
 const AUTOCOMPLETE: ElementKind = ElementKind::input_control("kxed-autocomplete");
 

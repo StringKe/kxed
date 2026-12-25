@@ -1,11 +1,11 @@
 use super::config::validate_http_url;
-use super::jwks::{is_allowed_oidc_algorithm, JwksCache};
+use super::jwks::{JwksCache, is_allowed_oidc_algorithm};
 use super::pkce::now_unix_secs;
 use super::{OAuthError, OAuthProviderConfig, OidcClaims, OidcDiscoveryDocument};
 use crate::auth::jwt::crypto::{install_crypto_provider, jsonwebtoken as jwt};
 use crate::http_client::HttpClient;
 use arc_swap::ArcSwap;
-use jsonwebtoken::{decode_header, Validation};
+use jsonwebtoken::{Validation, decode_header};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;

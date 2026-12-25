@@ -1,9 +1,9 @@
 mod trait_impl;
 
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::schema::{self, probes, DOMAIN_OUTBOX_TABLE};
+use crate::domain_events::store::schema::{self, DOMAIN_OUTBOX_TABLE, probes};
 use crate::domain_events::store::sql_inbox::execute_inbox_tx_sql;
-use crate::domain_events::store::sql_query::{decode_outbox_row, OUTBOX_SELECT_COLS};
+use crate::domain_events::store::sql_query::{OUTBOX_SELECT_COLS, decode_outbox_row};
 use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey,
@@ -12,8 +12,8 @@ use crate::outbox::sql::{DueScanWindow, SqlLeaseTable};
 use crate::seaorm::sql::statement;
 use crate::seaorm::{dialect, schema_current};
 use futures_util::future::BoxFuture;
-use kxed_core::database::{validate_table_name, TableNameError};
 use kxed_core::AppErr;
+use kxed_core::database::{TableNameError, validate_table_name};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult, Value,
 };

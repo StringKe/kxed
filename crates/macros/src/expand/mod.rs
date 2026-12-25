@@ -38,7 +38,7 @@ pub(crate) use rollups::{
 pub(crate) use runtime_entry::{expand as runtime_entry, expand_main as main};
 #[cfg(feature = "seaorm")]
 pub(crate) use seaorm::expand as seaorm;
-pub(crate) use serde_derive::{expand as serde_derive, Direction as SerdeDirection};
+pub(crate) use serde_derive::{Direction as SerdeDirection, expand as serde_derive};
 #[cfg(feature = "settings")]
 pub(crate) use settings::expand as settings_group;
 pub(crate) use task::expand as task;

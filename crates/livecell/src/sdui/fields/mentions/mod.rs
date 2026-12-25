@@ -7,11 +7,11 @@ mod tests;
 use super::autocomplete::listbox::{self, ListOption, POPUP, ROOT};
 use super::remote_options;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome, OptionsTrigger},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
 const MENTIONS: ElementKind = ElementKind::input_control("kxed-mentions");
 

@@ -1,4 +1,4 @@
-use super::{strip_kx_anchors, with_state, Repeater, RepeaterColumn};
+use super::{Repeater, RepeaterColumn, strip_kx_anchors, with_state};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::table::ColumnAlign;
 use crate::sdui::{SchemaComponentExt, TextInput};

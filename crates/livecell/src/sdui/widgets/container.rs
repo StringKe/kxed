@@ -1,8 +1,8 @@
 //! widget 容器：把一组卡片铺成响应式栅格。列数由容器宽度决定，页面不声明断点，卡片只用 `column_span` 表达自己想占几列。
 
-use super::{render_widget, Widget};
-use crate::sdui::schema::{field_api::component_asset_builders, ClosureCtx, ElementKind};
-use crate::sdui::{push_assets, Assets, RenderSink};
+use super::{Widget, render_widget};
+use crate::sdui::schema::{ClosureCtx, ElementKind, field_api::component_asset_builders};
+use crate::sdui::{Assets, RenderSink, push_assets};
 
 pub struct Widgets {
     widgets: Vec<Box<dyn Widget>>,

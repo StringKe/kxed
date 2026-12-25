@@ -9,16 +9,16 @@ mod textfile;
 
 pub use error::LoggingError;
 pub use file::LogRotation;
-use file::{FileOutput, DEFAULT_MAX_FILES};
-pub(crate) use layers::{filtered_layers, install_layers, parse_filter, BoxedLayer};
+use file::{DEFAULT_MAX_FILES, FileOutput};
+pub(crate) use layers::{BoxedLayer, filtered_layers, install_layers, parse_filter};
 pub use panic_hook::{
-    install_panic_hook, install_tracing_panic_hook, PanicHookGuard, PanicHookOptions, PanicReport,
+    PanicHookGuard, PanicHookOptions, PanicReport, install_panic_hook, install_tracing_panic_hook,
 };
 use std::path::PathBuf;
 use std::str::FromStr;
 pub use textfile::{
-    render_prometheus_text, PrometheusMetric, PrometheusMetricKind, PrometheusSample,
-    PrometheusTextfile,
+    PrometheusMetric, PrometheusMetricKind, PrometheusSample, PrometheusTextfile,
+    render_prometheus_text,
 };
 use tracing_appender::non_blocking::{ErrorCounter, NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::{EnvFilter, Layer, Registry};

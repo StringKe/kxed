@@ -8,7 +8,7 @@ pub mod passkey_store;
 pub mod password;
 pub mod totp;
 
-pub use api_key::{validate_api_key_cidr, ApiKeyFactor, ApiKeyRateLimiter};
+pub use api_key::{ApiKeyFactor, ApiKeyRateLimiter, validate_api_key_cidr};
 pub use oauth::{
     OAuthCallbackInput, OAuthFactor, OAuthLoginCsrfCookie, OAuthProviderProfile, OAuthStartOutput,
     TelegramVerifyInput,

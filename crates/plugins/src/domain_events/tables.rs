@@ -1,6 +1,6 @@
 #[cfg(feature = "domain-events-sql")]
 use kxed_core::database::derived_index_name;
-use kxed_core::database::{prefixed_table_name, validate_distinct_table_names, TableNameError};
+use kxed_core::database::{TableNameError, prefixed_table_name, validate_distinct_table_names};
 
 /// 默认事务 Outbox 表名。
 pub const DOMAIN_OUTBOX_TABLE: &str = "kxed_domain_outbox";

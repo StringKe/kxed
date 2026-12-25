@@ -1,11 +1,11 @@
 //! 服务器繁忙时带期限的接纳：长脚本期间返回 BUSY 映射为确定未写入的 `Overloaded`，`CLIENT PAUSE` 期间命令已发出而期限到达映射为结论未知的 `CommitUnknown`；恢复后用同一幂等键重提均只落一条记录。
 
-use super::support::{admission, until, Fixture};
+use super::support::{Fixture, admission, until};
 use fred::interfaces::{ClientLike, LuaInterface};
 use fred::prelude::{Builder, Config};
-use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT, UNTESTED_DEADLINE};
-use kxed_runtime::task::storage::{Inspection, TaskAdmission, TaskStore, TaskStoreError};
+use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE, geometric_midpoint};
 use kxed_runtime::task::TaskId;
+use kxed_runtime::task::storage::{Inspection, TaskAdmission, TaskStore, TaskStoreError};
 use std::time::Duration;
 use tokio::time::Instant;
 

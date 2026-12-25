@@ -5,8 +5,8 @@ use crate::fly::pages::{PageBody, PageContract};
 use crate::fly::{ResourceAction, ResourceError};
 use crate::sdui::{Effect, EventCtx, LivecellRuntime, PageLanguage, Viewer};
 use serde_json::Value;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct UnhandledActionPage;
 
@@ -20,9 +20,11 @@ impl PageContract for UnhandledActionPage {
     }
 
     fn actions(&self) -> Vec<ResourceAction> {
-        vec![ResourceAction::page("save")
-            .configure(|a| a.label("保存"))
-            .success_notification("已保存")]
+        vec![
+            ResourceAction::page("save")
+                .configure(|a| a.label("保存"))
+                .success_notification("已保存"),
+        ]
     }
 
     fn render(&self, _body: &mut PageBody<'_>) {}
@@ -42,9 +44,11 @@ impl PageContract for HandledActionPage {
     }
 
     fn actions(&self) -> Vec<ResourceAction> {
-        vec![ResourceAction::page("save")
-            .configure(|a| a.label("保存"))
-            .success_notification("已保存")]
+        vec![
+            ResourceAction::page("save")
+                .configure(|a| a.label("保存"))
+                .success_notification("已保存"),
+        ]
     }
 
     async fn run_action(

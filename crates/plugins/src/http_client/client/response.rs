@@ -1,7 +1,7 @@
 use crate::http_client::HttpClientError;
 use bytes::{Bytes, BytesMut};
-use reqwest::header::HeaderMap;
 use reqwest::StatusCode;
+use reqwest::header::HeaderMap;
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};

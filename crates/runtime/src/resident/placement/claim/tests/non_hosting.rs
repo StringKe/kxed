@@ -1,5 +1,5 @@
 use super::super::*;
-use super::graceful::{handover_settings, node_config, wait_for, Routes};
+use super::graceful::{Routes, handover_settings, node_config, wait_for};
 use crate::fabric::EchoHandler;
 use crate::resident::{ResidentPlugin, ResidentService};
 use kxed_core::plugin::{AppState, PluginManager, PluginStopSignal};

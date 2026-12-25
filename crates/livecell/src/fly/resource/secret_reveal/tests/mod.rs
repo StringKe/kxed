@@ -2,15 +2,15 @@ mod pages;
 
 use super::*;
 use crate::fly::resource::{
-    ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage, ResourceAccess,
-    ResourceAction, ResourceContract, ResourceError, ResourceOperation, ViewPage, ACTION_SAVE,
+    ACTION_SAVE, ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage,
+    ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceOperation, ViewPage,
 };
 use crate::sdui::fields::TextInput;
 use crate::sdui::table::{Record, RecordPage, TableQuery};
 use crate::sdui::{Language, LivecellRuntime, RenderCtx, Schema, Viewer};
 use kxed_view::RenderSsrExt;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -101,9 +101,11 @@ fn ttl_expiration_automatically_destroys_unread_secret() {
     assert!(store.put_at(&alice, OneTimeSecret::new("kx_ttl_secret"), t0));
     assert_eq!(store.len_at(t0 + Duration::from_secs(29)), 1);
 
-    assert!(store
-        .take_at(&alice, t0 + Duration::from_secs(30))
-        .is_none());
+    assert!(
+        store
+            .take_at(&alice, t0 + Duration::from_secs(30))
+            .is_none()
+    );
     assert_eq!(store.len_at(t0 + Duration::from_secs(31)), 0);
 }
 
@@ -291,8 +293,10 @@ impl ResourceContract for ApiKeysResource {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        vec![ResourceAction::new("rotate", ActionScope::Record)
-            .configure(|action| action.label("Rotate Secret"))]
+        vec![
+            ResourceAction::new("rotate", ActionScope::Record)
+                .configure(|action| action.label("Rotate Secret")),
+        ]
     }
 
     async fn authorize_action(

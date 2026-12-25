@@ -1,11 +1,11 @@
 #[cfg(feature = "i18n")]
 mod i18n_bridge {
     use crate::support::Fixture;
+    use axum::Router;
     use axum::body::Body;
     use axum::http::header::ACCEPT_LANGUAGE;
     use axum::http::{Request, StatusCode};
     use axum::routing::get;
-    use axum::Router;
     use http_body_util::BodyExt;
     use kxed_core::AppCtx;
     use kxed_plugins::i18n::{I18n, I18nPlugin, Locale, OverlayCatalog};

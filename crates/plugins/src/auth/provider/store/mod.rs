@@ -60,9 +60,9 @@ pub use sql::SqlOAuthProviderStore;
 )]
 pub use sql::{oauth_provider_migrations, oauth_provider_migrations_with_tables};
 pub use tables::{
-    OAuthProviderTables, DEFAULT_OAUTH_AUTH_CODES_TABLE, DEFAULT_OAUTH_CLIENTS_TABLE,
-    DEFAULT_OAUTH_CONSENTS_TABLE, DEFAULT_OAUTH_DEVICE_CODES_TABLE,
-    DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE, DEFAULT_OAUTH_TOKENS_TABLE,
+    DEFAULT_OAUTH_AUTH_CODES_TABLE, DEFAULT_OAUTH_CLIENTS_TABLE, DEFAULT_OAUTH_CONSENTS_TABLE,
+    DEFAULT_OAUTH_DEVICE_CODES_TABLE, DEFAULT_OAUTH_LOGOUT_DELIVERIES_TABLE,
+    DEFAULT_OAUTH_TOKENS_TABLE, OAuthProviderTables,
 };
 
 #[cfg(all(test, feature = "seaorm-sqlite"))]
@@ -290,7 +290,7 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
 
     /// 写入待派发的 Back-Channel Logout 任务。
     fn enqueue_logout_delivery<'a>(&'a self, job: LogoutDeliveryJob)
-        -> ProviderStoreFuture<'a, ()>;
+    -> ProviderStoreFuture<'a, ()>;
 
     /// 拉取到期需要派发的 Back-Channel Logout 任务批次。
     fn due_logout_deliveries<'a>(

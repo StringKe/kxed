@@ -3,11 +3,11 @@ pub(crate) mod probe;
 
 use super::browser::Browser;
 use super::livecell::{self, Socket};
-use super::partition::{docker::Placement, NETFILTER_VARIABLE};
+use super::partition::{NETFILTER_VARIABLE, docker::Placement};
 use crate::protocol;
 use crate::support::evidence::Evidence;
-use anyhow::{bail, ensure, Context, Result};
-use probe::{cross_version_drop, live_nodes, relay, send, Node, SEND_BOUND};
+use anyhow::{Context, Result, bail, ensure};
+use probe::{Node, SEND_BOUND, cross_version_drop, live_nodes, relay, send};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -162,7 +162,9 @@ fn partition(placement: &Placement, password: &str) -> Result<()> {
         ensure!(relay(recipient, "delivered")? > delivered);
         Ok(())
     })?;
-    println!("PASS notify healed: node 1 -> node 0 page received notify-after-healing; delivered increased");
+    println!(
+        "PASS notify healed: node 1 -> node 0 page received notify-after-healing; delivered increased"
+    );
     Ok(())
 }
 

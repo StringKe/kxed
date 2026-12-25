@@ -6,7 +6,7 @@ const README: &str = "[dependencies]\nkxed = \"0.0.1-alpha\"\n";
 
 fn guide(kxed: &str, extra: &str) -> String {
     format!(
-        "[package]\nname = \"demo\"\nedition = \"2021\"\n\n[dependencies]\n{kxed}\nserde = \"1\"\n{extra}"
+        "[package]\nname = \"demo\"\nedition = \"2024\"\n\n[dependencies]\n{kxed}\nserde = \"1\"\n{extra}"
     )
 }
 
@@ -72,15 +72,16 @@ fn dev_dependency_follows_the_same_crates_io_version_form() {
     let pinned = "\n[dev-dependencies]\nkxed = { version = \"0.0.1-alpha\", path = \"../kxed\", features = [\"testing\"] }\n";
     assert_eq!(
         check(&guide("kxed = \"0.0.1-alpha\"", pinned)),
-        vec!["the [dev-dependencies] kxed dependency must not set `path`; use crates.io version form"]
+        vec![
+            "the [dev-dependencies] kxed dependency must not set `path`; use crates.io version form"
+        ]
     );
 }
 
 #[test]
 fn crates_io_forms_rewrite_to_local_paths_with_root_patches() {
     let root = Path::new("/repo");
-    let root_manifest =
-        "[workspace]\nmembers = []\n\n[patch.crates-io]\nsqlx-core = { path = \"third_party/sqlx-core\" }\n";
+    let root_manifest = "[workspace]\nmembers = []\n\n[patch.crates-io]\nsqlx-core = { path = \"third_party/sqlx-core\" }\n";
     let plain = guide("kxed = \"0.0.1-alpha\"", "");
     let rewritten =
         manifest::rewrite(&plain, &root.join("crates/kxed"), root_manifest, root).unwrap();

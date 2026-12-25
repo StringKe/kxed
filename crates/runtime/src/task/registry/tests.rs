@@ -141,15 +141,19 @@ fn an_alias_is_claimable_under_its_alias_key_and_resolves_to_the_primary() {
     registry.register_normal::<Renamed>().unwrap();
     let declared = registry.stored_declarations(None);
     let alias_key = crate::task::key_of("test.registry.previous");
-    assert!(declared
-        .iter()
-        .any(|stored| stored.kind == alias_key && stored.name == "test.registry.previous"));
+    assert!(
+        declared
+            .iter()
+            .any(|stored| stored.kind == alias_key && stored.name == "test.registry.previous")
+    );
     let target = registry
         .cron_target(alias_key, "test.registry.previous", 1)
         .expect("alias resolves");
     assert_eq!(target.name, "test.registry.renamed");
     assert_eq!(target.kind, Renamed::KEY);
-    assert!(registry
-        .normal_runner_for(alias_key, "test.registry.previous", 1, 8, 64)
-        .is_ok());
+    assert!(
+        registry
+            .normal_runner_for(alias_key, "test.registry.previous", 1, 8, 64)
+            .is_ok()
+    );
 }

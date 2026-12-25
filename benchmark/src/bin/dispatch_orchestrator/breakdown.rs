@@ -3,7 +3,7 @@
 use super::measurement::{self, Sample};
 use super::process::Node;
 use super::protocol::Mode;
-use kxed_bench::launch::{ports, Launcher};
+use kxed_bench::launch::{Launcher, ports};
 use kxed_bench::selection::median;
 
 const MODES: [Mode; 4] = [Mode::Tokio, Mode::Codec, Mode::Dispatch, Mode::NativeAdd];

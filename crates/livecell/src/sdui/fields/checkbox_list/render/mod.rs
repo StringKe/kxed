@@ -2,8 +2,8 @@ mod controls;
 
 use super::{CheckboxGroup, CheckboxList, CheckboxOption};
 use crate::sdui::fields::choice::apply_grid;
-use crate::sdui::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::schema::{ClosureCtx, ElementKind, field::FieldChrome, prepared::PreparedField};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use controls::{render_bulk_toggle_button, render_option, show_expression};
 
 impl CheckboxList {

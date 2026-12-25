@@ -1,7 +1,7 @@
 use super::{CronAdmissionDone, CronPending};
 use crate::task::cron::schedule_id::{occurrence_key, occurrence_task_id};
 use crate::task::metrics::CronOccurrenceOutcome;
-use crate::task::runtime::{admit_encoded_root, EncodedRoot, RuntimeShared};
+use crate::task::runtime::{EncodedRoot, RuntimeShared, admit_encoded_root};
 use crate::task::{TaskOrigin, TaskSubmitError};
 use std::sync::Arc;
 use std::time::SystemTime;

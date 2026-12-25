@@ -1,6 +1,6 @@
 use super::Reservation;
-use crate::task::entry::Entry;
 use crate::task::CancellationToken;
+use crate::task::entry::Entry;
 use std::future::pending;
 use std::sync::Arc;
 

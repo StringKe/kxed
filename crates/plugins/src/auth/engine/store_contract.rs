@@ -1,5 +1,5 @@
 use super::{
-    now_utc_us, EntityStore, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
+    EntityStore, MemoryEntityStore, StoreDelta, StoredEdge, StoredEntity, StoredPolicy, now_utc_us,
 };
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, EntityUid};
@@ -114,27 +114,31 @@ pub(super) async fn check_deletion(
     }
     assert_eq!(store.load_closure(root, now).await?.len(), 1);
     assert!(store.export_delta(0, now).await?.edges.is_empty());
-    assert!(store
-        .list_edges_by_child(&edge.child, now)
-        .await?
-        .is_empty());
-    assert!(store
-        .list_edges_by_parent(&edge.parent, now)
-        .await?
-        .is_empty());
+    assert!(
+        store
+            .list_edges_by_child(&edge.child, now)
+            .await?
+            .is_empty()
+    );
+    assert!(
+        store
+            .list_edges_by_parent(&edge.parent, now)
+            .await?
+            .is_empty()
+    );
     Ok(())
 }
 
 #[tokio::test]
-async fn empty_full_snapshot_clears_memory_policies_but_empty_delta_keeps_them(
-) -> Result<(), AuthzError> {
+async fn empty_full_snapshot_clears_memory_policies_but_empty_delta_keeps_them()
+-> Result<(), AuthzError> {
     check_policies(&MemoryEntityStore::new()).await
 }
 
 #[cfg(feature = "seaorm")]
 #[tokio::test]
-async fn empty_full_snapshot_clears_sql_policies_but_empty_delta_keeps_them(
-) -> Result<(), AuthzError> {
+async fn empty_full_snapshot_clears_sql_policies_but_empty_delta_keeps_them()
+-> Result<(), AuthzError> {
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     let store = super::SqlEntityStore::new(db);
     store.ensure_schema().await?;

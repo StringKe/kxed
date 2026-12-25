@@ -7,7 +7,7 @@ use crate::auth::engine::authorizer::CedarAuthorizer;
 use crate::auth::engine::store::{EntityStore, StoredEdge, StoredEntity};
 use crate::auth::engine::store_sql::SqlEntityStore;
 use kxed_core::audit::{
-    Actor, AuthzChangeKind, AuthzDecisionEvent, AuthzDecisionOutcome, AUDIT_KIND_AUTHZ_DECISION,
+    AUDIT_KIND_AUTHZ_DECISION, Actor, AuthzChangeKind, AuthzDecisionEvent, AuthzDecisionOutcome,
 };
 use kxed_core::auth::{AttrValue, AuthContext, Authorizer, AuthzDecision, AuthzRequest, EntityUid};
 use sea_orm::Database;

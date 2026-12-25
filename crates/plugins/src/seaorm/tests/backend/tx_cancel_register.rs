@@ -3,7 +3,7 @@
 
 use super::tx_cancel::is_tidb;
 use super::{config, scalar, server_with, session};
-use crate::seaorm::{transaction_for, CancellableTransaction, TransactionTimeoutOptions};
+use crate::seaorm::{CancellableTransaction, TransactionTimeoutOptions, transaction_for};
 use sea_orm::sqlx::{Connection, MySqlConnection, Row};
 use sea_orm::{
     ConnectionTrait, DbBackend, IsolationLevel, Statement, TransactionOptions, TransactionTrait,

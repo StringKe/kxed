@@ -1,6 +1,6 @@
 //! 有状态认证 SQL 表名配置与标识符校验。
 
-pub(crate) use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
+pub(crate) use crate::sql_identifier::{MAX_SQL_IDENTIFIER_LEN, is_valid_sql_identifier};
 use sea_orm::sea_query::Alias;
 use std::collections::HashSet;
 
@@ -17,7 +17,9 @@ const DEFAULT_RECORD_SINGLE_DEVICE_INDEX: &str = "uk_kxed_auth_records_single_de
 pub enum AuthTablesError {
     #[error("auth table prefix must not be empty")]
     EmptyPrefix,
-    #[error("invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)")]
+    #[error(
+        "invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)"
+    )]
     InvalidIdentifier { field: &'static str, value: String },
     #[error("duplicate auth table name: {name:?} (subjects and records must be distinct)")]
     DuplicateTableName { name: String },
@@ -153,7 +155,7 @@ fn fnv1a_hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_valid_sql_identifier, AuthTables, AuthTablesError, MAX_SQL_IDENTIFIER_LEN};
+    use super::{AuthTables, AuthTablesError, MAX_SQL_IDENTIFIER_LEN, is_valid_sql_identifier};
 
     #[test]
     fn default_uses_kxed_prefix() {

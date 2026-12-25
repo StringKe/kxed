@@ -2,7 +2,7 @@
 
 use kxed::axum::extract::Request;
 use kxed::axum::http::{HeaderMap, HeaderValue};
-use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::middleware::{Next, from_fn};
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::http::{any, get, post};
 use kxed::prelude::*;

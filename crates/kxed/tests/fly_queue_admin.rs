@@ -2,11 +2,11 @@
 //! 应用 start 之后 AppState 里有 `Arc<dyn QueueAdmin>`，它对真实 Task 存储暂停与恢复队列、列出、重放与清除死信。
 //! 带 `dead_letter` 的声明要求持久 Task 存储，独立成一个测试二进制，不进内存存储用例所在的全局声明表。
 
-use kxed::plugins::livecell::fly::ops::QueueAdmin;
 use kxed::plugins::livecell::fly::ResourceErrorKind;
+use kxed::plugins::livecell::fly::ops::QueueAdmin;
 use kxed::prelude::*;
 use kxed::task::TaskSpec as _;
-use kxed::testing::{config, TestApp, EVENT_LIMIT};
+use kxed::testing::{EVENT_LIMIT, TestApp, config};
 use std::sync::Arc;
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -55,10 +55,12 @@ async fn the_published_queue_admin_drives_the_task_storage() {
     assert_eq!(page.next, None);
     let declined = &page.letters[0];
     assert_eq!(declined.name, Declined::NAME);
-    assert!(declined
-        .failure
-        .as_deref()
-        .is_some_and(|text| text.contains("declined")));
+    assert!(
+        declined
+            .failure
+            .as_deref()
+            .is_some_and(|text| text.contains("declined"))
+    );
     let first = admin.dead_letters(None, 1).await.expect("first page");
     let cursor = first.next.expect("a second page");
     let second = admin

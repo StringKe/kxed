@@ -1,5 +1,5 @@
-use super::section::{FabricConfig, Seeds};
 use super::FabricConfigError;
+use super::section::{FabricConfig, Seeds};
 use kxed_core::ProcessLocalSurface;
 
 /// `fabric.allow_process_local`：运维承认 N>1 下按进程分裂的实现面，列表或逗号分隔文本都可；

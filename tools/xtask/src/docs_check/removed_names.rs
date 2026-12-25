@@ -1,8 +1,8 @@
 //! 按退场与重命名名单扫描现行 Markdown、脚本、配置全文及生产 `.rs` 的注释与字符串字面量；历史记录（CHANGELOG）保留原文。
 
-use super::renames::{renames, INTERNAL, REMOVED};
-use super::rust_text::{split, RustText};
-use super::{code_identifiers, read, tracked, Tracked};
+use super::renames::{INTERNAL, REMOVED, renames};
+use super::rust_text::{RustText, split};
+use super::{Tracked, code_identifiers, read, tracked};
 use aho_corasick::AhoCorasick;
 use anyhow::Result;
 use std::collections::BTreeSet;

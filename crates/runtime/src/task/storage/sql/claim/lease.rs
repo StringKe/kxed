@@ -1,5 +1,5 @@
 use super::super::audit::UpdatedBy;
-use super::super::{record, SqlTaskStore, StoredTask, TaskLease, TaskStoreError, FORMAT};
+use super::super::{FORMAT, SqlTaskStore, StoredTask, TaskLease, TaskStoreError, record};
 use super::ClaimCandidate;
 use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::Actor;

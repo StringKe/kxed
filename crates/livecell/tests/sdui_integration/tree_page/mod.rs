@@ -1,7 +1,7 @@
 //! 树与 TreeSelect 在真实 `LivecellRuntime` 上的往返合同：懒加载经事件取数、勾选联动写回 store、伪造的 store 写入被过滤成树里存在的 id，以及换进程重挂后展开状态从快照读回。
 
 use kxed_livecell::sdui::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 mod state;

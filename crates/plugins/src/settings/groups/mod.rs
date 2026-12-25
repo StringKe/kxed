@@ -14,6 +14,6 @@ pub use error::SettingsError;
 pub use group::{SettingsField, SettingsFieldKind, SettingsGroup};
 pub use kxed_macros::SettingsGroup;
 pub use store::{
-    SettingsRow, SettingsStore, SettingsStoreFuture, SqlSettingsStore, MAX_SETTINGS_BYTES,
-    SETTINGS_TABLE,
+    MAX_SETTINGS_BYTES, SETTINGS_TABLE, SettingsRow, SettingsStore, SettingsStoreFuture,
+    SqlSettingsStore,
 };

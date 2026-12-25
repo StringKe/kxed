@@ -1,7 +1,7 @@
 // 设置 socket 选项只有 libc FFI，std 没有对应的安全封装。
 #![allow(unsafe_code)]
 
-use super::support::{text, Conn, Registry};
+use super::support::{Conn, Registry, text};
 use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
 use std::time::Duration;

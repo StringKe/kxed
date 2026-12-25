@@ -15,7 +15,7 @@ mod spa_tests;
 mod tests;
 
 pub use inject::{
-    inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER,
+    SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER, SpaHeadInjector, SpaInjection, inject_spa_html,
 };
 pub use kxed_web_site::AssetManifest;
 
@@ -84,13 +84,14 @@ pub(crate) fn mount(
             mount.cache_control.clone(),
         );
         let service = axum::routing::any_service(layer.layer(serve));
-        router =
-            kxed_core::catch_route_conflict(move || router.nest_service(&mount.route, service))
-                .map_err(|panic| {
-                    format!(
+        router = kxed_core::catch_route_conflict(move || {
+            router.nest_service(&mount.route, service)
+        })
+        .map_err(|panic| {
+            format!(
                 "static_files.mounts[{index}].route conflicts with an application route: {panic}"
             )
-                })?;
+        })?;
     }
     if !spas.is_empty() {
         router = spa::mount(router, spas)?;

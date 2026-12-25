@@ -2,8 +2,8 @@ use super::{NewNotification, NotifyStoreBackend, NotifyStoreFuture, SqlNotifySto
 use crate::notify::store::outbox::OutboxDelivery;
 use crate::notify::store::sql::{begin, failed, int, statement, text};
 use crate::notify::store::{
-    backlog, dead_letter, dead_prune, notifications, outbox, schema, ChannelStatus, DeadLetter,
-    DeadLetterReplay,
+    ChannelStatus, DeadLetter, DeadLetterReplay, backlog, dead_letter, dead_prune, notifications,
+    outbox, schema,
 };
 use crate::notify::{DatabaseNotification, NotifyError, Recipient};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};

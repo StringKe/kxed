@@ -7,10 +7,10 @@ mod tests;
 
 use crate::sdui::fields::SelectOption;
 use crate::sdui::schema::{
-    field::Field, field_api::field_builders, validation::Rule, Closure, ClosureCtx, ElementKind,
-    IntoClosure,
+    Closure, ClosureCtx, ElementKind, IntoClosure, field::Field, field_api::field_builders,
+    validation::Rule,
 };
-use codec::{dehydrate_key_value, validate_key_value, KeyValueConfig, KeyValueMoneyConfig};
+use codec::{KeyValueConfig, KeyValueMoneyConfig, dehydrate_key_value, validate_key_value};
 use kxed_utils::money::Currency;
 use std::sync::{Arc, RwLock};
 

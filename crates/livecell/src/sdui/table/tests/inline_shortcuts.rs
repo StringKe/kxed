@@ -1,4 +1,4 @@
-use super::support::{strip_kx_anchors, update, Render};
+use super::support::{Render, strip_kx_anchors, update};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
 use crate::sdui::table::{
@@ -9,7 +9,7 @@ use crate::sdui::{
     ClosureCtx, Color, ComponentEvent, ComponentOperation, OverlayPlacement, ProcedureUsage,
     SchemaComponentExt,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -116,24 +116,30 @@ async fn select_column_supports_dynamic_options_and_value_colors() {
     );
     assert!(html.contains("data-kxed-value=\"paused\""), "{html}");
 
-    assert!(table
-        .edit(
-            &ctx,
-            &update(&state.edit_target("status", "1"), json!("paused"))
-        )
-        .is_some());
-    assert!(table
-        .edit(
-            &ctx,
-            &update(&state.edit_target("status", "1"), json!("closed"))
-        )
-        .is_none());
-    assert!(table
-        .edit(
-            &ctx,
-            &update(&state.edit_target("status", "2"), json!("open"))
-        )
-        .is_none());
+    assert!(
+        table
+            .edit(
+                &ctx,
+                &update(&state.edit_target("status", "1"), json!("paused"))
+            )
+            .is_some()
+    );
+    assert!(
+        table
+            .edit(
+                &ctx,
+                &update(&state.edit_target("status", "1"), json!("closed"))
+            )
+            .is_none()
+    );
+    assert!(
+        table
+            .edit(
+                &ctx,
+                &update(&state.edit_target("status", "2"), json!("open"))
+            )
+            .is_none()
+    );
 }
 
 #[tokio::test]
@@ -182,39 +188,57 @@ async fn text_and_number_input_columns_validate_bounds_and_row_editability() {
     assert!(html.contains(">×</span>"), "{html}");
     assert!(html.contains(">件</span>"), "{html}");
 
-    assert!(table
-        .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(42)))
-        .is_some());
-    assert!(table
-        .edit(&ctx, &update(&state.edit_target("qty", "1"), json!("42")))
-        .is_some());
-    assert!(table
-        .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(1.5)))
-        .is_none());
-    assert!(table
-        .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(0)))
-        .is_none());
-    assert!(table
-        .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(101)))
-        .is_none());
-    assert!(table
-        .edit(&ctx, &update(&state.edit_target("qty", "1"), json!("abc")))
-        .is_none());
-    assert!(table
-        .edit(&ctx, &update(&state.edit_target("qty", "2"), json!(42)))
-        .is_none());
-    assert!(table
-        .edit(
-            &ctx,
-            &update(&state.edit_target("locked", "2"), json!(false))
-        )
-        .is_none());
-    assert!(table
-        .edit(
-            &ctx,
-            &update(&state.edit_target("frozen_col", "1"), json!("x")),
-        )
-        .is_none());
+    assert!(
+        table
+            .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(42)))
+            .is_some()
+    );
+    assert!(
+        table
+            .edit(&ctx, &update(&state.edit_target("qty", "1"), json!("42")))
+            .is_some()
+    );
+    assert!(
+        table
+            .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(1.5)))
+            .is_none()
+    );
+    assert!(
+        table
+            .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(0)))
+            .is_none()
+    );
+    assert!(
+        table
+            .edit(&ctx, &update(&state.edit_target("qty", "1"), json!(101)))
+            .is_none()
+    );
+    assert!(
+        table
+            .edit(&ctx, &update(&state.edit_target("qty", "1"), json!("abc")))
+            .is_none()
+    );
+    assert!(
+        table
+            .edit(&ctx, &update(&state.edit_target("qty", "2"), json!(42)))
+            .is_none()
+    );
+    assert!(
+        table
+            .edit(
+                &ctx,
+                &update(&state.edit_target("locked", "2"), json!(false))
+            )
+            .is_none()
+    );
+    assert!(
+        table
+            .edit(
+                &ctx,
+                &update(&state.edit_target("frozen_col", "1"), json!("x")),
+            )
+            .is_none()
+    );
 }
 
 #[tokio::test]

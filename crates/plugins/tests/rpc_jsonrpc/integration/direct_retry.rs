@@ -3,8 +3,8 @@ use kxed_plugins::http_client::{
 };
 use kxed_plugins::rpc::jsonrpc::{JsonRpcClient, JsonRpcClientError, JsonRpcStrictResponseOptions};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 

@@ -6,10 +6,10 @@ use crate::redis::RedisPlugin;
 use crate::security::{
     RateLimitError, RateLimiter, SecurityMetrics, SecurityPlugin, SecurityRejectReason,
 };
+use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::post;
-use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

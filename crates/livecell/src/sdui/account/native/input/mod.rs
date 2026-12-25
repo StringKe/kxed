@@ -1,6 +1,6 @@
 //! 原生账户表单的输入项。标记与 SDUI 字段外壳同构：`.kxed-field` 包住 label、`.kxed-input-wrap` 与下方错误，勾选项是 `input.kxed-checkbox` 在前、label 在后，样式全部复用字段规则。
 
-use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, view};
 
 pub struct AccountInput {
     name: String,

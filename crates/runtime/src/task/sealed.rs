@@ -1,11 +1,11 @@
 //! `#[task(encrypted)]` 的输入与业务检查点写进持久存储前用 `app.key` 派生的 `Crypto` 加密（purpose 是声明名），读出后解开。
 //! 持久记录、Cron 模板、后继与 Map child 里都只有密文；显式内存模式不落盘，不加密。
 
-use crate::task::codec::PayloadError;
 use crate::task::TaskSpec;
+use crate::task::codec::PayloadError;
 use bytes::{BufMut, Bytes, BytesMut};
-use kxed_core::crypto::{AppConfig, AppCtxCrypto, CryptoError};
 use kxed_core::AppCtx;
+use kxed_core::crypto::{AppConfig, AppCtxCrypto, CryptoError};
 
 /// 密文首字节标记：CBOR 顶层首字节必不为 `0xFF`，读取端据此区分密文与明文载荷。
 const SEALED: u8 = 0xFF;

@@ -4,8 +4,8 @@ use crate::auth::engine::builtin_policies::{
 };
 use crate::auth::engine::filter::compile_filter_plan;
 use crate::auth::engine::store::{
-    build_cedar_context, build_cedar_entities, now_utc_us, parse_action_uid, to_cedar_uid,
-    StoredEntity,
+    StoredEntity, build_cedar_context, build_cedar_entities, now_utc_us, parse_action_uid,
+    to_cedar_uid,
 };
 use cedar_policy::{Decision, Request as CedarRequest};
 use kxed_core::auth::{

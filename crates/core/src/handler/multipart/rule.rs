@@ -1,4 +1,4 @@
-use crate::handler::violation::{validation_failed, Localizer};
+use crate::handler::violation::{Localizer, validation_failed};
 use crate::handler::{AppErr, FieldViolation};
 use axum::http::StatusCode;
 

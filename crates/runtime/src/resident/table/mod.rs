@@ -3,8 +3,8 @@
 use crate::fabric::placement::key_digest;
 use parking_lot::RwLock;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::task::AbortHandle;
@@ -35,7 +35,7 @@ pub(crate) use slot::{
     ActiveEntry, MailboxPermit, ResidentEnvelope, ResidentHandle, ResidentKey, ResidentSlot,
     ShutdownSignal, SweepBatch,
 };
-use sweep::{SweepPlan, NO_PLAN_ROUND};
+use sweep::{NO_PLAN_ROUND, SweepPlan};
 
 pub(crate) struct ResidentTable {
     shards: [RwLock<HashMap<ResidentKey, ResidentSlot>>; RESIDENT_SHARDS],

@@ -1,7 +1,7 @@
 //! 视图偏好的 URL 往返：可见列、列顺序与密度。它们不改变结果集，但同样是可分享、可回退的状态，换进程重挂之后表格仍按同一套列设置渲染。
 
 use super::codec::pair;
-use super::{TableUrl, KEY_COLUMNS, KEY_DENSITY, KEY_ORDER, KEY_PIN};
+use super::{KEY_COLUMNS, KEY_DENSITY, KEY_ORDER, KEY_PIN, TableUrl};
 use crate::sdui::table::column::ColumnFixed;
 use crate::sdui::table::query::{TableDensity, TableQuery};
 use std::collections::{BTreeMap, BTreeSet};

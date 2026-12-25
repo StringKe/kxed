@@ -4,7 +4,7 @@ use super::browser::Browser;
 use super::livecell::{self, Socket};
 use super::recovery::saved;
 use super::spawn::Cluster;
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 
 pub fn sign_out_elsewhere(cluster: &Cluster, password: &str, label: &str) -> Result<()> {
     let (holder, other) = (cluster.nodes[1].http, cluster.nodes[2].http);

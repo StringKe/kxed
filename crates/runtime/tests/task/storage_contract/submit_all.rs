@@ -2,12 +2,12 @@
 //! 批内各条记录的唯一键窗口与 `Replace` 按批内顺序在同一次写入中生效。
 
 use super::unique::termed;
-use super::{admission, claim, Store};
+use super::{Store, admission, claim};
 use crate::service_support::until_async;
 use bytes::Bytes;
 use kxed_core::testing::UNTESTED_DEADLINE;
-use kxed_runtime::task::storage::{cancelled_result, TaskAdmission, TaskStoreError, UniquePolicy};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{TaskAdmission, TaskStoreError, UniquePolicy, cancelled_result};
 use std::time::Duration;
 
 fn deadline() -> tokio::time::Instant {
@@ -35,11 +35,13 @@ pub async fn submit_all_admits_every_record_in_one_write(store: Store, other: St
         assert_eq!(stored.status, TaskStatus::Queued);
         assert_eq!(stored.admission.input, record.input);
     }
-    assert!(store
-        .admit_all(Vec::new(), deadline())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .admit_all(Vec::new(), deadline())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// 中间一条与已有记录同 id 而接纳不同：整批以 `IdempotencyConflict` 失败，它前后的两条都不留下。

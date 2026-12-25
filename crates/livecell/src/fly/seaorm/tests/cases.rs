@@ -12,13 +12,15 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
             ColumnRule::new(note::Column::Score),
         ],
     ] {
-        assert!(SeaOrmStore::<note::Entity>::new(
-            db.clone(),
-            columns,
-            |_| async { Ok(DataScope::global()) },
-            |_| json!({})
-        )
-        .is_err());
+        assert!(
+            SeaOrmStore::<note::Entity>::new(
+                db.clone(),
+                columns,
+                |_| async { Ok(DataScope::global()) },
+                |_| json!({})
+            )
+            .is_err()
+        );
     }
     let store = notes(db.clone(), Arc::new(AtomicBool::new(true)));
     let alpha = viewer("alpha");
@@ -38,10 +40,12 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
     assert_eq!(record.secret, "server-only");
     assert_eq!(record_key::<note::Entity>(&record), first);
     assert!(store.find(&alpha, foreign.0).await.unwrap().is_none());
-    assert!(store
-        .update(&alpha, foreign.0, &json!({"displayName":"stolen"}))
-        .await
-        .is_err());
+    assert!(
+        store
+            .update(&alpha, foreign.0, &json!({"displayName":"stolen"}))
+            .await
+            .is_err()
+    );
     assert!(store.delete(&alpha, foreign.0).await.is_err());
     store
         .update(
@@ -150,10 +154,12 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
         .exec(db)
         .await
         .unwrap();
-    assert!(store
-        .update(&alpha, second.0, &json!({"displayName":"stale owner"}))
-        .await
-        .is_err());
+    assert!(
+        store
+            .update(&alpha, second.0, &json!({"displayName":"stale owner"}))
+            .await
+            .is_err()
+    );
     assert!(store.delete(&alpha, second.0).await.is_err());
     assert_eq!(
         store
@@ -233,12 +239,14 @@ pub(super) async fn composite_keys(db: &DatabaseConnection) {
             .title,
         "Updated"
     );
-    assert!(store
-        .find(&viewer("beta"), key.0.clone())
-        .await
-        .ok()
-        .flatten()
-        .is_none());
+    assert!(
+        store
+            .find(&viewer("beta"), key.0.clone())
+            .await
+            .ok()
+            .flatten()
+            .is_none()
+    );
     store.delete(&viewer("alpha/one"), key.0).await.unwrap();
 }
 
@@ -257,15 +265,19 @@ pub(super) async fn scope_revocation(db: &DatabaseConnection) {
     );
     allowed.store(false, Ordering::SeqCst);
     assert!(source.load(&TableQuery::new()).await.is_err());
-    assert!(store
-        .create(&alpha, &json!({"displayName":"Denied", "score":1}))
-        .await
-        .is_err());
+    assert!(
+        store
+            .create(&alpha, &json!({"displayName":"Denied", "score":1}))
+            .await
+            .is_err()
+    );
     assert!(store.find(&alpha, key.0).await.ok().flatten().is_none());
-    assert!(store
-        .update(&alpha, key.0, &json!({"displayName":"Denied"}))
-        .await
-        .is_err());
+    assert!(
+        store
+            .update(&alpha, key.0, &json!({"displayName":"Denied"}))
+            .await
+            .is_err()
+    );
     assert!(store.delete(&alpha, key.0).await.is_err());
     allowed.store(true, Ordering::SeqCst);
     assert_eq!(
@@ -293,19 +305,23 @@ pub(super) async fn write_scope_rollback(db: &DatabaseConnection) {
         |record| json!({"displayName":record.display_name}),
     )
     .unwrap();
-    assert!(store
-        .create(
-            &viewer("restricted"),
-            &json!({"displayName":"Outside", "score":0})
-        )
-        .await
-        .is_err());
-    assert!(note::Entity::find()
-        .filter(note::Column::TenantId.eq("restricted"))
-        .one(db)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store
+            .create(
+                &viewer("restricted"),
+                &json!({"displayName":"Outside", "score":0})
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        note::Entity::find()
+            .filter(note::Column::TenantId.eq("restricted"))
+            .one(db)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let restricted = viewer("restricted");
     let key = store
         .create(&restricted, &json!({"displayName":"Inside", "score":20}))

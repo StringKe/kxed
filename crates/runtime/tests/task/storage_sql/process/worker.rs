@@ -1,8 +1,8 @@
 use super::super::service_support::settings;
-use super::super::support::{connect, DatabaseFixture};
+use super::super::support::{DatabaseFixture, connect};
+use kxed_core::AppCtxAccess as _;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::UNTESTED_LEASE;
-use kxed_core::AppCtxAccess as _;
 use kxed_runtime::task::storage::SqlTaskStore;
 use kxed_runtime::task::{NormalTask, TaskCtx, TaskMode, TaskPlugin, TaskService, TaskSpec};
 use sea_orm::DbBackend;
@@ -103,7 +103,7 @@ async fn worker_entry() {
     settings.concurrency = 2;
     settings.map_per_root_in_flight = 2;
     if directory.join(super::graph_task::WAIT_FOR_JOINER).exists() {
-        use kxed_runtime::task::{QueueSettings, DEFAULT_TASK_QUEUE};
+        use kxed_runtime::task::{DEFAULT_TASK_QUEUE, QueueSettings};
         settings
             .queues
             .push(QueueSettings::new(DEFAULT_TASK_QUEUE, 1));
@@ -242,12 +242,14 @@ impl Worker {
 
     pub fn signal(&mut self, signal: &str) {
         assert!(self.child.try_wait().unwrap().is_none());
-        assert!(Command::new("kill")
-            .arg(signal)
-            .arg(self.child.id().to_string())
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("kill")
+                .arg(signal)
+                .arg(self.child.id().to_string())
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 
     /// 发 SIGCONT 并等到恢复后的 runtime 又跑完两轮定时器，不按本机时钟估计进程已恢复多久。

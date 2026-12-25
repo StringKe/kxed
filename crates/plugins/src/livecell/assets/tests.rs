@@ -3,7 +3,7 @@
 use super::install;
 use crate::livecell::config::LivecellConfig;
 use kxed_core::ConfigLoader;
-use kxed_livecell::{content_hash, AssetSource, Assets, Layout, MountedPage, Style};
+use kxed_livecell::{AssetSource, Assets, Layout, MountedPage, Style, content_hash};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -292,7 +292,7 @@ async fn other_crates_render_time_assets_are_served_without_any_mount() {
 
 #[tokio::test]
 async fn runtime_and_style_emit_etag_and_honor_if_none_match_304() {
-    use axum::http::{header, HeaderMap, StatusCode};
+    use axum::http::{HeaderMap, StatusCode, header};
 
     let fresh_rt = super::runtime(HeaderMap::new()).await;
     assert_eq!(fresh_rt.status(), StatusCode::OK);

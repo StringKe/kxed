@@ -1,14 +1,14 @@
-use super::{settled, Open, Panel};
-use crate::fly::dashboard::{
-    DashboardContract, DashboardFilters, DashboardWidget, DashboardWidgets, TableWidget,
-    TableWidgetColumn, WidgetData, ACTION_FILTER_APPLY, ACTION_FILTER_RESET,
-};
+use super::{Open, Panel, settled};
 use crate::fly::ResourceError;
+use crate::fly::dashboard::{
+    ACTION_FILTER_APPLY, ACTION_FILTER_RESET, DashboardContract, DashboardFilters, DashboardWidget,
+    DashboardWidgets, TableWidget, TableWidgetColumn, WidgetData,
+};
 use crate::sdui::panel::{HelpAction, HelpCallout, HelpVideo};
 use crate::sdui::{LivecellRuntime, PageLanguage, Schema, Stat, StatWidget, TextInput, Viewer};
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[derive(Clone)]
 struct FilteredMetric {

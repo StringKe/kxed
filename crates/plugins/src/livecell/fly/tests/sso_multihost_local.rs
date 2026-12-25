@@ -65,21 +65,31 @@ fn allowed_redirect_hosts_supports_private_and_cidr_and_enforces_local_env_gate(
     ]);
     assert!(cidr_sso.validate_for_environment("local").is_ok());
     assert!(cidr_sso.validate_for_environment("production").is_err());
-    assert!(cidr_sso
-        .validate_next("http://192.168.99.5:18100/admin", &["/account"])
-        .is_some());
-    assert!(cidr_sso
-        .validate_next("http://100.90.1.2:18100/admin", &["/account"])
-        .is_some());
-    assert!(cidr_sso
-        .validate_next("http://[fd12::1]:18100/admin", &["/account"])
-        .is_some());
-    assert!(cidr_sso
-        .validate_next("http://192.169.0.1:18100/admin", &["/account"])
-        .is_none());
-    assert!(cidr_sso
-        .validate_next("http://10.0.0.1:18100/admin", &["/account"])
-        .is_none());
+    assert!(
+        cidr_sso
+            .validate_next("http://192.168.99.5:18100/admin", &["/account"])
+            .is_some()
+    );
+    assert!(
+        cidr_sso
+            .validate_next("http://100.90.1.2:18100/admin", &["/account"])
+            .is_some()
+    );
+    assert!(
+        cidr_sso
+            .validate_next("http://[fd12::1]:18100/admin", &["/account"])
+            .is_some()
+    );
+    assert!(
+        cidr_sso
+            .validate_next("http://192.169.0.1:18100/admin", &["/account"])
+            .is_none()
+    );
+    assert!(
+        cidr_sso
+            .validate_next("http://10.0.0.1:18100/admin", &["/account"])
+            .is_none()
+    );
 
     // CSP form-action 自动跳过 private 与 CIDR，不输出非法指令。
     assert!(private_sso.form_action_origins().is_empty());

@@ -1,7 +1,7 @@
 use crate::event::{DEFAULT_MAX_EVENT_HOPS, MAX_ALLOWED_EVENT_HOPS};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 fn default_max_hops() -> u8 {

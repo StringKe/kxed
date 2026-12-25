@@ -1,11 +1,11 @@
 //! 路由分组：一组路由共用路径前缀与中间件，逐条进路由表，`routes` 命令照常列出方法与完整路径。
 
-use super::site_policy::SitePolicyScope;
 use super::Router;
+use super::site_policy::SitePolicyScope;
+use axum::Router as AxumRouter;
 use axum::extract::Request;
 use axum::response::IntoResponse;
 use axum::routing::Route;
-use axum::Router as AxumRouter;
 use kxed_core::catch_route_conflict;
 use kxed_core::command::RouteKind;
 use std::convert::Infallible;

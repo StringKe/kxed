@@ -1,13 +1,13 @@
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use bytes::Bytes;
 use kxed_runtime::fabric::{
-    tcp_pair, AckError, AskHandlerError, CountingHandler, Dest, Envelope, FabricHandle,
-    MailboxHandler, NodeId, Reject, INITIAL_CREDIT, MAX_PAYLOAD, PROBE_CREDIT_RESERVE,
+    AckError, AskHandlerError, CountingHandler, Dest, Envelope, FabricHandle, INITIAL_CREDIT,
+    MAX_PAYLOAD, MailboxHandler, NodeId, PROBE_CREDIT_RESERVE, Reject, tcp_pair,
 };
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 pub(super) const KIND: u16 = 40;
@@ -146,7 +146,9 @@ pub(super) async fn session_outbound(window: Duration) -> Result<Report, String>
         let sender = sender.clone();
         async move {
             if budget_rejects.load(Ordering::Relaxed) == 0 {
-                return Err(String::from("every Busy came from exhausted credit; the 8MiB outbound byte budget never bound"));
+                return Err(String::from(
+                    "every Busy came from exhausted credit; the 8MiB outbound byte budget never bound",
+                ));
             }
             settle_credit(&sender, peer).await;
             sender

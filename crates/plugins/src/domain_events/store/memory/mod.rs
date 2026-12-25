@@ -2,7 +2,7 @@ mod history;
 
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::history::{
-    OutboxHistoryPage, OutboxHistoryQuery, MAX_HISTORY_QUERY_LIMIT,
+    MAX_HISTORY_QUERY_LIMIT, OutboxHistoryPage, OutboxHistoryQuery,
 };
 use crate::domain_events::store::{DomainEventStore, InboxCommit};
 use crate::domain_events::types::{

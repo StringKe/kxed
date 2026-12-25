@@ -15,7 +15,7 @@ use kxed_core::push_spi::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, CursorQuery, GuardName, Uid};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Mutex;
 use std::time::SystemTime;
 
@@ -416,8 +416,8 @@ async fn custom_store_runs_without_seaorm_plugin() {
 #[tokio::test]
 async fn sql_store_with_custom_table_prefix_isolates_tables() {
     use crate::notify::store::schema::create_statements;
-    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database, Statement};
     use crate::seaorm::SqlDialect;
+    use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database, Statement};
 
     let mut options = ConnectOptions::new("sqlite::memory:");
     options.max_connections(1).min_connections(1);

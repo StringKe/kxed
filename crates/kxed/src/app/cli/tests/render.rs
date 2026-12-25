@@ -1,7 +1,7 @@
 //! 终端渲染、CJK 显示宽度对齐与语义着色回归测试。
 
 use super::super::globals::ColorMode;
-use super::super::render::{style, Console};
+use super::super::render::{Console, style};
 use super::super::text::display_width;
 use crate::AppErr;
 use kxed_core::command::{Output, Record, Table};

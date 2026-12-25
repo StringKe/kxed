@@ -1,7 +1,7 @@
 //! 整机暂停与恢复：实例位 i 所在主机是虚拟机时，`KXED_BENCH_SSH_QMP` 的第 i 个端点是它的 QMP 地址。
 //! 这是 hypervisor 层的暂停，guest 内核与全部进程一起冻结，与 SIGSTOP 单个进程不同。
 
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;

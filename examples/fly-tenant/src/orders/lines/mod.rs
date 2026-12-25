@@ -4,7 +4,7 @@
 pub mod entity;
 
 use super::entity as order;
-use super::{failure, store, Orders};
+use super::{Orders, failure, store};
 use crate::db::Db;
 use crate::i18n::MESSAGES;
 use entity::Column;
@@ -15,11 +15,11 @@ use kxed::plugins::livecell::fly::{
     ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, Infolist, NumberColumn, NumberEntry, PageLanguage, Rule, Schema, SharedRecordSource,
-    Table, TableState, TextColumn, TextEntry, TextInput, Validator, Viewer,
+    Infolist, NumberColumn, NumberEntry, PageLanguage, Rule, Schema, SharedRecordSource, Table,
+    TableState, TextColumn, TextEntry, TextInput, Validator, Viewer, cell_text,
 };
 use kxed::plugins::livecell::{FlyAccounts, FlyRecordAudit};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::sync::Arc;
 
 pub const MAX_ITEM_CHARS: usize = 120;

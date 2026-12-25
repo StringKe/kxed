@@ -1,7 +1,7 @@
 //! 会话签发、单次 `JOIN` 鉴权、半程滑动续期（硬锁 `absolute_expires_at`）、单机互斥、模拟登录与 30s 跨源换票。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_opaque_token, hash_token, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, generate_opaque_token, hash_token};
 use crate::identity::config::OverflowPolicy;
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;

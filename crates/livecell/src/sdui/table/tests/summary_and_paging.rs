@@ -4,7 +4,7 @@ use crate::sdui::table::{
     ColumnAlign, FilterOption, FiltersLayout, MemoryRecords, PaginationMode, SelectFilter,
     SummaryCell, SummaryRow, Table, TableQuery, TableState, TextColumn,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -132,7 +132,7 @@ async fn simple_pagination_skips_total_and_renders_only_prev_next() {
 
 #[tokio::test]
 async fn cursor_previous_returns_to_the_first_page_when_the_source_gives_no_previous_cursor() {
-    use crate::sdui::{record_loader, Record, RecordPage};
+    use crate::sdui::{Record, RecordPage, record_loader};
     let source = record_loader(|_| async {
         Ok(RecordPage::new([Record::new("1", json!({"name": "a"}))])
             .with_cursors(None, Some("next".to_string())))

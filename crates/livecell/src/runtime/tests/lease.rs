@@ -1,4 +1,4 @@
-use super::session::{message, Subscribed};
+use super::session::{Subscribed, message};
 use super::*;
 use std::time::{Duration, Instant};
 
@@ -162,12 +162,14 @@ async fn stale_connections_only_survive_through_their_connection_freshness() {
         .unwrap()
         .touch_connection(Instant::now() - Duration::from_millis(60));
     assert_eq!(runtime.sweep_expired().await, 1);
-    assert!(!runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&mounted.page));
+    assert!(
+        !runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&mounted.page)
+    );
 }
 
 #[tokio::test]

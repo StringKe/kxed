@@ -1,13 +1,13 @@
 //! 发送：站内信与调用方的写入同一事务，在线推送在提交后由 relay 投递，一个通道失败不影响另一个。
 
-use crate::support::{outbox_rows, serving, sqlite, until_async, user, FakePush, Paid, Reply};
+use crate::support::{FakePush, Paid, Reply, outbox_rows, serving, sqlite, until_async, user};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, Reject, Uid};
 use kxed_plugins::notify::{
-    AppCtxNotify, Channels, Notification, NotifyError, NotifyStore, Recipient, MAX_BODY_BYTES,
+    AppCtxNotify, Channels, MAX_BODY_BYTES, Notification, NotifyError, NotifyStore, Recipient,
 };
 use kxed_plugins::seaorm::sea_orm::{DatabaseConnection, TransactionTrait};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 async fn bodies(ctx: &AppCtx, of: &Recipient) -> Vec<Value> {
     let query = kxed_core::CursorQuery::from_uri(&"/inbox?limit=100".parse().unwrap()).unwrap();

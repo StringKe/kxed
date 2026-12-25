@@ -1,12 +1,12 @@
 //! 受保护的 `/_debug/*` HTTP 端点：查询本人 trace 列表/详情、清空缓冲、Cookie 激活、三语词典与同源前端资产。
 
 use crate::debug_bar::access::{
-    build_cookie_header, evaluate_access, is_same_origin_mutation, AuthorizedViewer,
+    AuthorizedViewer, build_cookie_header, evaluate_access, is_same_origin_mutation,
 };
 use crate::debug_bar::gate::DebugGateState;
 use crate::debug_bar::i18n::{export_dictionary, resolve_debug_locale};
 use axum::extract::{Path, Query, State};
-use axum::http::{header, Extensions, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};

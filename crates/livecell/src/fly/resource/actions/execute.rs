@@ -1,4 +1,4 @@
-use super::bulk::{format_bulk_report, BulkReport};
+use super::bulk::{BulkReport, format_bulk_report};
 use super::preview::CallPhase;
 use super::procedure::{self, denied};
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
@@ -8,7 +8,7 @@ use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
 use crate::sdui::actions::modal_open_field;
 use crate::sdui::table::MAX_PER_PAGE;
 use crate::sdui::{
-    modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState,
+    ComponentEvent, ComponentOperation, EventCtx, FormState, modal_field, modal_scope,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;

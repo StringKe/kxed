@@ -4,13 +4,13 @@
 mod contract;
 mod presentation;
 
-use super::{denied, input_failure, Accounts};
+use super::{Accounts, denied, input_failure};
 use crate::fly::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, SharedAccountService, Tenancy,
+    AccountError, SharedAccountService, Tenancy, is_valid_account_name, is_valid_tenant_id,
 };
 use crate::fly::resource::authz_error_to_resource_error;
 use crate::fly::{ResourceError, ResourceErrorKind};
-use crate::sdui::{cell_text, Viewer};
+use crate::sdui::{Viewer, cell_text};
 use serde_json::Value;
 use std::sync::Arc;
 

@@ -1,10 +1,10 @@
 //! `database.read_connection`：`ctx.read_db()` 在请求里取读连接，同一请求取过 `ctx.db()` 之后回到主库，下一个请求重新取读连接；SQLite 用两个库文件代替主从，PostgreSQL 主从在 `seaorm-replica` 轮次里运行。
 #![cfg(any(feature = "seaorm-sqlite", feature = "seaorm-postgres"))]
 
-use axum::body::{to_bytes, Body};
+use axum::Router;
+use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,

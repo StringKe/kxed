@@ -25,7 +25,7 @@ mod users_batch;
 #[cfg(test)]
 mod tests;
 
-pub use ddl::{create_statements, IdentitySchemaOptions};
+pub use ddl::{IdentitySchemaOptions, create_statements};
 #[cfg(feature = "seaorm-migration")]
 pub use migration::identity_migrations;
 

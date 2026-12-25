@@ -2,8 +2,8 @@
 //! 只比较以行内代码开头的缺省值；「空」「必填」这类散文说明不是可比对的值。
 
 use super::config_keys::normalized;
-use super::markdown::{outline, Cell, Table};
-use super::{read, sources, Tracked};
+use super::markdown::{Cell, Table, outline};
+use super::{Tracked, read, sources};
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

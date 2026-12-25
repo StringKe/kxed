@@ -20,7 +20,9 @@ const DEFAULT_EVENTS_GROUP_SEQ_INDEX: &str = "kxed_ledger_events_group_seq";
 pub enum LedgerTablesError {
     #[error("ledger table prefix must not be empty")]
     EmptyPrefix,
-    #[error("invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)")]
+    #[error(
+        "invalid SQL table identifier for `{field}`: {value:?} (must match ^[a-zA-Z_][a-zA-Z0-9_]{{0,62}}$)"
+    )]
     InvalidIdentifier { field: &'static str, value: String },
     #[error("duplicate ledger table name: {name:?} (all 5 tables must be distinct)")]
     DuplicateTableName { name: String },
@@ -124,7 +126,7 @@ impl LedgerTables {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_valid_sql_identifier, LedgerTables, LedgerTablesError, MAX_SQL_IDENTIFIER_LEN};
+    use super::{LedgerTables, LedgerTablesError, MAX_SQL_IDENTIFIER_LEN, is_valid_sql_identifier};
 
     #[test]
     fn default_uses_kxed_prefix() {

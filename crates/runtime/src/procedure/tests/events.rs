@@ -1,10 +1,10 @@
 use super::{as_user, state};
 use crate::procedure::{
-    find, subscription, AppCtxPublish, EventRegistration, EventStream, SharedTopicBus, Streamed,
-    TopicBus, TopicEvent, WireOutput,
+    AppCtxPublish, EventRegistration, EventStream, SharedTopicBus, Streamed, TopicBus, TopicEvent,
+    WireOutput, find, subscription,
 };
-use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
+use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};

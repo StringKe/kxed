@@ -2,7 +2,7 @@
 //! 订单列表结果页的「返回上一级」也落在这里。
 
 use crate::i18n::MESSAGES;
-use crate::orders::{Orders, Summary, CURRENCY};
+use crate::orders::{CURRENCY, Orders, Summary};
 use kxed::plugins::livecell::fly::{
     DashboardContract, DashboardWidget, DashboardWidgets, ResourceError, WidgetData,
 };

@@ -2,10 +2,10 @@ use crate::procedure::description::merge_all_of;
 use crate::procedure::registry::{check_bound_fields, check_names};
 use crate::procedure::schema::normalize;
 use crate::procedure::{
-    schema_of, Access, Delivery, Id, ListInput, Position, ProcedureDescriptor, ProcedureKind,
-    WithId,
+    Access, Delivery, Id, ListInput, Position, ProcedureDescriptor, ProcedureKind, WithId,
+    schema_of,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
@@ -240,9 +240,11 @@ fn a_name_declared_twice_fails_naming_both_places() {
 fn a_bound_input_with_its_own_id_field_is_rejected() {
     let mut bound = descriptor("notes.rename", "app::rename");
     bound.fields = Some(schema_of::<WithOwnId>);
-    assert!(check_bound_fields(&bound)
-        .unwrap_err()
-        .contains("must not declare an `id` field"));
+    assert!(
+        check_bound_fields(&bound)
+            .unwrap_err()
+            .contains("must not declare an `id` field")
+    );
     bound.fields = Some(schema_of::<Form>);
     assert_eq!(check_bound_fields(&bound), Ok(()));
 }

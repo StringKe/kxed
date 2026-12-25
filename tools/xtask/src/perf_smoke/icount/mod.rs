@@ -6,11 +6,11 @@ mod measure;
 #[cfg(test)]
 mod tests;
 
-use super::launcher::{cargo_program, docker_args, target_volume, USAGE};
+use super::launcher::{USAGE, cargo_program, docker_args, target_volume};
 use super::verdict::ICOUNT_CEILINGS;
 use crate::support;
-use anyhow::{bail, Context, Result};
-use measure::{job_json, median, per_request, PerRequest, PROFILE_WINDOW_MS};
+use anyhow::{Context, Result, bail};
+use measure::{PROFILE_WINDOW_MS, PerRequest, job_json, median, per_request};
 use std::path::PathBuf;
 use std::process::Command;
 

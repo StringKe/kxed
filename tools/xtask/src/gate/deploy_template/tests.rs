@@ -1,6 +1,6 @@
 use super::build_args;
 use super::container::run_args;
-use super::variant::{rejection, with_preflight, SECURITY_PREFLIGHT, VARIANTS};
+use super::variant::{SECURITY_PREFLIGHT, VARIANTS, rejection, with_preflight};
 use crate::support;
 use std::path::Path;
 
@@ -46,8 +46,10 @@ fn each_variant_runs_with_the_entry_its_preflight_line_names() {
     );
     let manifests: Vec<String> = VARIANTS.iter().map(|variant| variant.manifest()).collect();
     assert!(manifests[0].contains("kxed = { path = \"kxed/crates/kxed\" }\n"));
-    assert!(manifests[1]
-        .contains("kxed = { path = \"kxed/crates/kxed\", features = [\"security\"] }\n"));
+    assert!(
+        manifests[1]
+            .contains("kxed = { path = \"kxed/crates/kxed\", features = [\"security\"] }\n")
+    );
 }
 
 #[test]

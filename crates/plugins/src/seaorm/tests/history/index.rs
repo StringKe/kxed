@@ -1,7 +1,7 @@
 use crate::seaorm::audit::history::{
-    history_migrations, history_migrations_with, query_on, record_with, AuditLogQuery, AuditTables,
+    AuditLogQuery, AuditTables, history_migrations, history_migrations_with, query_on, record_with,
 };
-use crate::seaorm::audit::{within_actor, Actor};
+use crate::seaorm::audit::{Actor, within_actor};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::SchemaManager;
 use serde_json::json;
@@ -127,16 +127,19 @@ async fn created_at_id_index_exists_is_idempotent_and_avoids_temp_btree() {
     .await
     .unwrap();
     assert_eq!(rows.len(), 26);
-    assert!(rows
-        .windows(2)
-        .all(|pair| (pair[0].created_at, pair[0].id) >= (pair[1].created_at, pair[1].id)));
+    assert!(
+        rows.windows(2)
+            .all(|pair| (pair[0].created_at, pair[0].id) >= (pair[1].created_at, pair[1].id))
+    );
 
     // 模拟存量库（无 created_at_id 索引）：先 down 掉增量索引，验证退回 TEMP B-TREE，再 up 补齐
     migrations[1].down(&manager).await.unwrap();
     assert!(manager.has_table(&tables.audit_log).await.unwrap());
-    assert!(!index_names(&db, &tables.audit_log)
-        .await
-        .contains(&expected_idx));
+    assert!(
+        !index_names(&db, &tables.audit_log)
+            .await
+            .contains(&expected_idx)
+    );
     let plan_without_idx = explain_plan(
         &db,
         &format!("/* without_created_at_id_index */ {default_page_sql}"),
@@ -175,9 +178,11 @@ async fn created_at_id_index_exists_is_idempotent_and_avoids_temp_btree() {
     // 模拟存量库（无 actor_created_at_id 索引）：先 down 掉，再幂等 up 恢复
     migrations[2].down(&manager).await.unwrap();
     assert!(manager.has_table(&tables.audit_log).await.unwrap());
-    assert!(!index_names(&db, &tables.audit_log)
-        .await
-        .contains(&expected_actor_idx));
+    assert!(
+        !index_names(&db, &tables.audit_log)
+            .await
+            .contains(&expected_actor_idx)
+    );
     migrations[2].up(&manager).await.unwrap();
     migrations[2].up(&manager).await.unwrap();
     let actor_plan_restored = explain_plan(

@@ -1,11 +1,11 @@
 //! `database.connections.<name>` 的具名连接池：随 `SeaOrmPlugin` 建池、启动前检查与停机关池，handler 经 `ctx.db_of(name)` 取用。
 
 use crate::seaorm::plugin::{close_connection, close_connection_for_shutdown};
-use crate::seaorm::pool::health::{check, ProbeError};
+use crate::seaorm::pool::health::{ProbeError, check};
 use crate::seaorm::pool::memory::{self, Keepalive};
 use crate::seaorm::{DatabaseConfig, ErrorCause};
-use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::AppErr;
+use kxed_core::plugin::{PluginError, PluginResult};
 use sea_orm::{DatabaseConnection, DbErr};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;

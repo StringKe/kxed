@@ -22,8 +22,8 @@ pub use crate::fabric::Reject;
 pub use bytes::Bytes;
 pub use config::EventConfig;
 pub use context::{
-    current_event_hop_depth, current_event_propagation, sync_within_event_propagation,
-    within_event_propagation, EventPropagation, DEFAULT_MAX_EVENT_HOPS, MAX_ALLOWED_EVENT_HOPS,
+    DEFAULT_MAX_EVENT_HOPS, EventPropagation, MAX_ALLOWED_EVENT_HOPS, current_event_hop_depth,
+    current_event_propagation, sync_within_event_propagation, within_event_propagation,
 };
 pub use contract::{EncodedEvent, Event, EventJsonError};
 pub use ctx::AppCtxEventFanout;
@@ -47,14 +47,14 @@ pub use codec::{
 };
 #[doc(hidden)]
 pub use registry::{
-    __event_codec, declared_event, durable_handler, durable_name, durable_subscribers,
-    event_json_from_parts, has_durable_subscribers, DeliveryTask, DurableOnName,
-    EventCodecRegistration, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFuture,
+    __event_codec, DeliveryTask, DurableOnName, EventCodecRegistration, EventJsonResult, EventOn,
+    EventOnOutcome, OnCall, OnDelivery, OnFuture, declared_event, durable_handler, durable_name,
+    durable_subscribers, event_json_from_parts, has_durable_subscribers,
 };
 #[doc(hidden)]
 pub use wire::{
-    decode_event_frame, encode_event_frame, event_payload_limit, EventFrame, EventWireError,
-    EVENT_FRAME_OVERHEAD,
+    EVENT_FRAME_OVERHEAD, EventFrame, EventWireError, decode_event_frame, encode_event_frame,
+    event_payload_limit,
 };
 
 #[doc(hidden)]

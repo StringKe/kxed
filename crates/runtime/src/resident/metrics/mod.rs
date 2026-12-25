@@ -1,7 +1,7 @@
 //! `kxed_resident_*` 运行期原子计数器与限频日志闸门。
 
-use crate::resident::error::ResidentCallError;
 use crate::resident::DeactivateReason;
+use crate::resident::error::ResidentCallError;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::time::Instant;
 

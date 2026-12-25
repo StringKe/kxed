@@ -1,12 +1,12 @@
-use super::support::{fcm_config, recipient, setup_relay, FcmNotice, SEND_URL, TOKEN_URI};
+use super::support::{FcmNotice, SEND_URL, TOKEN_URI, fcm_config, recipient, setup_relay};
 use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
 use crate::notify::fcm::{FcmChannel, FcmError, FcmMessage};
 use crate::notify::{ChannelDelivery, ChannelOutcome, NotifyChannel};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, CallFailure, FailureClass};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn fcm_concurrent_deliveries_share_single_flight_oauth_token() {

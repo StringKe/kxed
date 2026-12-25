@@ -9,8 +9,8 @@ mod tests;
 pub use attributes::ChoiceControlKind;
 
 use super::field::{Field, FieldChrome};
-use super::{shape, Closure, ClosureCtx, ElementKind, Size};
-use crate::sdui::{push_assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use super::{Closure, ClosureCtx, ElementKind, Size, shape};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets};
 
 /// 一次渲染中已解析好的字段：字段名已按 context 前缀限定，校验错误已就位。组件从它取控件属性，渲染完控件后交回 `wrap` 套上 label、helper 与 error 外壳。
 pub struct PreparedField<'a> {
@@ -203,11 +203,7 @@ impl<'a> PreparedField<'a> {
 
 pub(super) fn resolved(value: &Option<Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<String> {
     let text = value.as_ref()?.get(ctx);
-    if text.is_empty() {
-        None
-    } else {
-        Some(text)
-    }
+    if text.is_empty() { None } else { Some(text) }
 }
 
 pub(super) fn apply_attrs(

@@ -133,9 +133,11 @@ fn a_disabled_pagination_accepts_no_page_changes() {
     assert_eq!((state.page(), state.per_page()), (1, 10));
 
     state.set_disabled(false);
-    assert!(state
-        .apply(&call("$pagination.orders.$page", vec![json!(2)]))
-        .is_changed());
+    assert!(
+        state
+            .apply(&call("$pagination.orders.$page", vec![json!(2)]))
+            .is_changed()
+    );
 }
 
 #[test]

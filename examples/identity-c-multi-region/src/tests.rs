@@ -1,4 +1,4 @@
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
 
 async fn start() -> TestApp {

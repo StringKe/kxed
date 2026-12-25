@@ -4,7 +4,7 @@ mod advanced;
 
 use super::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
 use crate::sdui::schema::ClosureCtx;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
 pub(crate) struct BuiltOption {
     pub(crate) option: Value,

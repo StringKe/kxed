@@ -2,9 +2,9 @@
 //! 区分现存值、业务空值、漏声明丢弃与原始记录缺失，只输出结构与原因，绝不泄露真实值。
 
 use super::ResourceContract;
+use crate::sdui::ClosureCtx;
 use crate::sdui::infolist::collect_rendered_entry_names;
 use crate::sdui::schema::dehydrate::get_path;
-use crate::sdui::ClosureCtx;
 use serde_json::Value;
 use std::fmt::Write;
 

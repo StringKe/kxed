@@ -1,5 +1,5 @@
-use super::settle::Settle;
 use super::Pending;
+use super::settle::Settle;
 use crate::search::sync::batch;
 use crate::search::sync::registry::Loaded;
 use crate::search::{EngineCapabilities, IndexOperation, SearchError};

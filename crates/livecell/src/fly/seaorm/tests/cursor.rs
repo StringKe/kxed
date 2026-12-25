@@ -135,12 +135,14 @@ pub(super) async fn pagination(db: &DatabaseConnection) {
     let empty = store.list(&member, &query).await.unwrap();
     assert!(empty.records().is_empty());
     query.set_cursor(empty.cursors().unwrap().previous().map(str::to_string));
-    assert!(!store
-        .list(&member, &query)
-        .await
-        .unwrap()
-        .records()
-        .is_empty());
+    assert!(
+        !store
+            .list(&member, &query)
+            .await
+            .unwrap()
+            .records()
+            .is_empty()
+    );
 }
 
 pub(super) async fn pages_past_the_total(db: &DatabaseConnection) {
@@ -208,7 +210,7 @@ pub(super) async fn composite_keys(db: &DatabaseConnection) {
                 .parse::<RecordKey<(String, i32)>>()
                 .unwrap()
                 .0
-                 .1,
+                .1,
         );
         let Some(next) = page.cursors().unwrap().next() else {
             break;

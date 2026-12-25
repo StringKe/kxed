@@ -3,10 +3,10 @@
 
 use super::support::Fixture;
 use crate::auth::{AppCtxAuth, RevokeScope};
-use axum::body::Body;
-use axum::http::{header, request::Builder, Request, StatusCode};
-use axum::response::Response;
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header, request::Builder};
+use axum::response::Response;
 use tower::ServiceExt;
 
 async fn signed_in_to_alpha() -> Fixture {
@@ -124,8 +124,8 @@ async fn valid_session_without_permission_still_returns_403_without_clearing_coo
 }
 
 #[tokio::test]
-async fn unauthenticated_browser_html_get_redirects_without_cookie_while_api_and_passthrough_stay_403(
-) {
+async fn unauthenticated_browser_html_get_redirects_without_cookie_while_api_and_passthrough_stay_403()
+ {
     let mut fixture = Fixture::boot().await;
     let router = &fixture.browser.router;
     let path = "/t/alpha/work?tab=2";
@@ -254,8 +254,14 @@ async fn sign_in_again_restricts_next_to_same_host_relative_path_and_falls_back_
     let router = running.http().unwrap();
 
     for (host, expected) in [
-        (Some("spoke.example.com"), "https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2Foperations%3Ftab%3D1"),
-        (Some("evil.example.com"), "https://hub.example.com/account/login?next=%2F"),
+        (
+            Some("spoke.example.com"),
+            "https://hub.example.com/account/login?next=https%3A%2F%2Fspoke.example.com%2Foperations%3Ftab%3D1",
+        ),
+        (
+            Some("evil.example.com"),
+            "https://hub.example.com/account/login?next=%2F",
+        ),
         (None, "https://hub.example.com/account/login?next=%2F"),
     ] {
         let mut request = Request::get("/operations?tab=1")

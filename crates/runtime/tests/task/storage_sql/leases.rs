@@ -1,8 +1,8 @@
-use super::support::{admission, claim, DatabaseFixture};
-use kxed_runtime::task::storage::{TaskStore, TaskStoreError};
+use super::support::{DatabaseFixture, admission, claim};
 use kxed_runtime::task::TaskStatus;
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use kxed_runtime::task::storage::{TaskStore, TaskStoreError};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -28,9 +28,11 @@ async fn independent_connections_claim_each_task_once() {
             .len(),
         16
     );
-    assert!(claimed
-        .iter()
-        .all(|task| task.status == TaskStatus::Running && task.lease.is_some()));
+    assert!(
+        claimed
+            .iter()
+            .all(|task| task.status == TaskStatus::Running && task.lease.is_some())
+    );
     assert!(fixture.store.claim(claim(3)).await.unwrap().is_empty());
 }
 
@@ -69,21 +71,25 @@ async fn expired_owner_cannot_renew_finish_or_release_a_replacement() {
         .lease
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(!fixture
-        .store
-        .renew(old, Duration::from_secs(5))
-        .await
-        .unwrap());
-    assert!(!fixture
-        .store
-        .finish(
-            old,
-            TaskStatus::Succeeded,
-            "stale".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .renew(old, Duration::from_secs(5))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !fixture
+            .store
+            .finish(
+                old,
+                TaskStatus::Succeeded,
+                "stale".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     let new = other
         .claim(claim(2))
         .await
@@ -93,25 +99,29 @@ async fn expired_owner_cannot_renew_finish_or_release_a_replacement() {
         .unwrap();
     assert!(new.generation > old.generation);
     assert!(!fixture.store.release(old).await.unwrap());
-    assert!(!fixture
-        .store
-        .finish(
-            old,
-            TaskStatus::Succeeded,
-            "stale".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
-    assert!(other
-        .finish(
-            new,
-            TaskStatus::Succeeded,
-            "current".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .finish(
+                old,
+                TaskStatus::Succeeded,
+                "stale".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        other
+            .finish(
+                new,
+                TaskStatus::Succeeded,
+                "current".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     assert_eq!(
         fixture
             .store
@@ -137,11 +147,13 @@ async fn release_preserves_the_fence_and_allows_immediate_handoff() {
         .remove(0)
         .lease
         .unwrap();
-    assert!(fixture
-        .store
-        .renew(old, Duration::from_secs(10))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(old, Duration::from_secs(10))
+            .await
+            .unwrap()
+    );
     assert!(fixture.store.release(old).await.unwrap());
     let new = fixture
         .store
@@ -152,11 +164,13 @@ async fn release_preserves_the_fence_and_allows_immediate_handoff() {
         .lease
         .unwrap();
     assert!(new.generation > old.generation);
-    assert!(!fixture
-        .store
-        .renew(old, Duration::from_secs(10))
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .renew(old, Duration::from_secs(10))
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]
@@ -230,30 +244,36 @@ async fn a_pruned_identifier_cannot_revive_an_old_lease() {
     assert_eq!(old.owner, new.owner);
     assert_eq!(old.generation, new.generation);
     assert_ne!(old.incarnation, new.incarnation);
-    assert!(!fixture
-        .store
-        .renew(old, Duration::from_secs(5))
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .renew(old, Duration::from_secs(5))
+            .await
+            .unwrap()
+    );
     assert!(!fixture.store.release(old).await.unwrap());
-    assert!(!fixture
-        .store
-        .finish(
-            old,
-            TaskStatus::Succeeded,
-            "stale".into(),
-            Duration::from_secs(10)
-        )
-        .await
-        .unwrap());
-    assert!(fixture
-        .store
-        .finish(
-            new,
-            TaskStatus::Succeeded,
-            "second".into(),
-            Duration::from_secs(10)
-        )
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .finish(
+                old,
+                TaskStatus::Succeeded,
+                "stale".into(),
+                Duration::from_secs(10)
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        fixture
+            .store
+            .finish(
+                new,
+                TaskStatus::Succeeded,
+                "second".into(),
+                Duration::from_secs(10)
+            )
+            .await
+            .unwrap()
+    );
 }

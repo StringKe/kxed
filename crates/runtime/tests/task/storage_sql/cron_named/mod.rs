@@ -1,9 +1,9 @@
 use super::cron_service::every_second;
-use super::service_support::{settings, Host, Probe};
+use super::service_support::{Host, Probe, settings};
 use super::support::DatabaseFixture;
 use kxed_runtime::task::{
-    CronCancelOutcome, CronSchedule, CronScheduleError, CronScheduleInfo, TaskService,
-    MAX_CRON_NAME_BYTES,
+    CronCancelOutcome, CronSchedule, CronScheduleError, CronScheduleInfo, MAX_CRON_NAME_BYTES,
+    TaskService,
 };
 use std::sync::Arc;
 
@@ -189,11 +189,12 @@ async fn named_plans_coexist_with_other_names_and_unnamed_schedules() {
     unnamed.cancel().await.unwrap();
     assert_eq!(listed(&host.service).await.len(), 2);
     for limit in [0, 257] {
-        assert!(host
-            .service
-            .cron_schedules::<Probe>(None, limit)
-            .await
-            .is_err());
+        assert!(
+            host.service
+                .cron_schedules::<Probe>(None, limit)
+                .await
+                .is_err()
+        );
     }
     for name in [String::new(), "n".repeat(MAX_CRON_NAME_BYTES + 1)] {
         let rejected = host

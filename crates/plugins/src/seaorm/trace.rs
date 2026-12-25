@@ -2,12 +2,12 @@
 
 use kxed_core::debug_trace::redact::{redact_sql_param, redact_sql_template};
 use kxed_core::debug_trace::{
-    current_session, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TraceGroupSummary, TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot,
-    TracePanelView, TraceSeverity, TraceSummaryCard, TraceThresholds, TraceWarning,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TraceGroupSummary,
+    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
+    TraceSummaryCard, TraceThresholds, TraceWarning, current_session,
 };
-use sea_orm::metric::Info;
 use sea_orm::DbBackend;
+use sea_orm::metric::Info;
 use serde_json::Value;
 use std::collections::BTreeMap;
 

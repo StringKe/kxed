@@ -1,4 +1,4 @@
-use aws_lc_rs::agreement::{PrivateKey, ECDH_P256};
+use aws_lc_rs::agreement::{ECDH_P256, PrivateKey};
 use zeroize::Zeroizing;
 
 /// RFC 5958 v1 + RFC 5915 P-256 PKCS#8 DER 前缀（紧接 32 字节原始私钥）。

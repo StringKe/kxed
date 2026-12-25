@@ -1,7 +1,7 @@
 //! 结果页：代客下单成功后落在「下单成功」，库存不足这类失败落在「操作失败」。
 //! 两页都不在导航里，地址带上订单 id 或失败原因代码，刷新与分享后仍显示同一结果。
 
-use super::page::{query_param, PageCtx};
+use super::page::{PageCtx, query_param};
 use super::place;
 use kxed::plugins::livecell::sdui::{
     Infolist, Link, NumberEntry, ResourcePage, ResultView, RouteSkeleton, Schema, SchemaRender,

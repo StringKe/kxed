@@ -53,7 +53,9 @@ fn ask_ratio_is_info_but_each_worker_must_complete() {
     ];
     assert!(failures(&measurements).is_empty());
     measurements[4].min_worker_ask = 0;
-    assert!(failures(&measurements)
-        .iter()
-        .any(|failure| failure.contains("zero completed local asks")));
+    assert!(
+        failures(&measurements)
+            .iter()
+            .any(|failure| failure.contains("zero completed local asks"))
+    );
 }

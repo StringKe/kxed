@@ -1,12 +1,12 @@
 //! 外置 WAF/CDN 回源秘钥头校验守卫，防止绕过上游边缘节点直连源站 IP。
 
 use super::Guard;
-use crate::security::{trace, SecurityMetrics, SecurityRejectReason, TrustedProxyConfig};
+use crate::security::{SecurityMetrics, SecurityRejectReason, TrustedProxyConfig, trace};
 use axum::extract::Request;
 use axum::http::{HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kxed_core::debug_trace::TraceSeverity;
 use kxed_core::AppErr;
+use kxed_core::debug_trace::TraceSeverity;
 use std::sync::Arc;
 
 /// 标记当前请求已通过 `OriginSecretGuard` 校验，供内层转发头守卫核验授信条件。

@@ -1,9 +1,9 @@
 //! 生命周期与配置：`ProcedurePlugin` 的启动校验、路由表与配置 section 的缺省值。
 
 use axum::http::Method;
+use kxed_core::ConfigSection;
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigSection;
 use kxed_runtime::procedure::{ProcedurePlugin, RpcConfig};
 
 #[tokio::test]

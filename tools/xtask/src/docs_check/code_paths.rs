@@ -3,7 +3,7 @@
 //! 带 `:行号` 的引用另核对行号落在该文件的非空行上。
 
 use super::markdown::outline;
-use super::{join, read, Tracked};
+use super::{Tracked, join, read};
 use anyhow::Result;
 use std::path::Path;
 

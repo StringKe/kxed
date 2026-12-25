@@ -2,8 +2,8 @@
 
 use super::query_drawer::{drawer_scope_attrs, write_scope_state};
 use super::{
-    filter_advanced_style, filter_layout_style, modal, write_action_button, write_field,
-    write_hinted_field, write_submit_button, FilterArea,
+    FilterArea, filter_advanced_style, filter_layout_style, modal, write_action_button,
+    write_field, write_hinted_field, write_submit_button,
 };
 use crate::sdui::icons;
 use crate::sdui::overlay::drawer_field;
@@ -11,7 +11,7 @@ use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation, TableFilter};
 use crate::sdui::table::state::FILTER_RESET;
 use crate::sdui::value::boolean_state;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";

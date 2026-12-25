@@ -38,10 +38,6 @@ impl StreamAt {
     }
 
     pub(crate) const fn wire_position(self) -> &'static str {
-        if self.start {
-            "start"
-        } else {
-            "end"
-        }
+        if self.start { "start" } else { "end" }
     }
 }

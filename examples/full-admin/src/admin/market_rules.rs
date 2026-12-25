@@ -3,9 +3,9 @@
 //! 页头挂 Popconfirm 与 Modal 动作，下方 `FlyTable` 实时展示按当前市场规则重算的商品落地价。
 
 use super::icons;
-use super::page::{field, text, PageCtx};
-use crate::shop::market_rules::{MarketRule, MARKETS};
+use super::page::{PageCtx, field, text};
 use crate::shop::CURRENCY;
+use crate::shop::market_rules::{MARKETS, MarketRule};
 use kxed::plugins::livecell::fly::{
     FlyForm, FlyFormRender, FlyTable, PageBody, PageContract, PageState, PageTabItem, PageTabs,
     ResourceAction, ResourceError,

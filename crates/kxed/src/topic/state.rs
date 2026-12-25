@@ -1,13 +1,13 @@
 #[cfg(test)]
-use super::{record_snapshot_entry_copies, TOPIC_SNAPSHOT_COPY_PROBE};
+use super::{TOPIC_SNAPSHOT_COPY_PROBE, record_snapshot_entry_copies};
 use crate::connection::{ConnectionWire, TopicSink};
 use arc_swap::ArcSwap;
 use kxed_runtime::fabric::TopicId;
 use kxed_runtime::presence::FrameSink;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 type StableSink = Arc<TopicSink>;
 type TopicConnections = HashMap<u64, StableSink>;

@@ -1,12 +1,12 @@
 //! 数值 entry：详情里的数量与金额。与 `NumberColumn` 同一套格式化，千分位与小数位由 `format_number` 在服务端写成文本，货币符号或代码写在数字前、负号在符号前，列表与详情因此显示同一个字符串。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
-use crate::sdui::display::{number_format_builders, NumberFormat};
+use crate::sdui::RenderSink;
+use crate::sdui::display::{NumberFormat, number_format_builders};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::value::cell_text;
-use crate::sdui::RenderSink;
 use serde_json::Value;
 
 /// 数值条目。取值是数字或数字字符串时格式化，其余取值退回原文，空值走 placeholder。

@@ -1,12 +1,12 @@
 //! `LivecellPlugin` 自报 `livecell` trace 面板与 `DocumentHook::BodyEnd` 调试条按需注入。
 
 use kxed_core::debug_trace::{
-    current_injection, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds, TraceWarning,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, TraceWarning, current_injection,
 };
-use kxed_livecell::hooks::{DocumentHook, RenderHookRegistration, RenderHookRegistry};
 use kxed_livecell::Layout;
+use kxed_livecell::hooks::{DocumentHook, RenderHookRegistration, RenderHookRegistry};
 use std::sync::Arc;
 
 pub(crate) const LIVECELL_PANEL_ID: &str = "livecell";
@@ -172,13 +172,15 @@ mod tests {
         let snap = contributor.summarize(LIVECELL_PANEL_ID, &entries, &TraceThresholds::default());
         assert_eq!(snap.count, 2);
         assert_eq!(snap.severity, TraceSeverity::Warn);
-        assert!(snap
-            .warnings
-            .iter()
-            .any(|w| w.code == "livecell_large_html"));
-        assert!(snap
-            .warnings
-            .iter()
-            .any(|w| w.code == "livecell_morph_fallback"));
+        assert!(
+            snap.warnings
+                .iter()
+                .any(|w| w.code == "livecell_large_html")
+        );
+        assert!(
+            snap.warnings
+                .iter()
+                .any(|w| w.code == "livecell_morph_fallback")
+        );
     }
 }

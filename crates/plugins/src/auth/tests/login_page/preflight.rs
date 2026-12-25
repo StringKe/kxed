@@ -1,9 +1,9 @@
 //! 无论应用直接登记还是插件在 `declare` 中发布登录页，`AuthPlugin` 的 `config check` 预检与启动共享同一校验：被 `auth.required_paths` 收紧、非合法路径规则、指向未声明 `guard` 或同一 `guard` 登记两个不同登录页时均报同一配置错误。
 
-use super::{admin_with_login_page, harness, overrides, plugin, PluginLogin, ADMIN_LOGIN};
+use super::{ADMIN_LOGIN, PluginLogin, admin_with_login_page, harness, overrides, plugin};
 use crate::auth::AuthPlugin;
-use kxed_core::plugin::{Plugin, PluginRegistry, ProcessLocalProbe};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{Plugin, PluginRegistry, ProcessLocalProbe};
 
 /// 与 host 的预检同样装入注册清单里发布的值，再取 AuthPlugin 的结论。
 fn checked(required: &[&str], auth: AuthPlugin, login: Option<PluginLogin>) -> String {

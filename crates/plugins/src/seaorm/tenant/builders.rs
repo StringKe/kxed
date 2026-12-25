@@ -1,6 +1,6 @@
 //! `#[tenant]` 生成的固有方法的实现：与 SeaORM 同名 builder 相同，只多了租户条件；插入的 builder 另把租户列写成当前租户，并返回只能执行的包装类型。
 
-use super::{tenant_value, TenantInsert, TenantInsertMany, TenantScoped};
+use super::{TenantInsert, TenantInsertMany, TenantScoped, tenant_value};
 use kxed_core::{AppErr, TenantSource};
 use sea_orm::{
     ActiveModelTrait, DeleteMany, EntityTrait, PrimaryKeyTrait, QueryFilter, Select,

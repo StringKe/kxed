@@ -1,7 +1,7 @@
 //! 接入节点合成的控制信号体：不经 owner engine 编码，直接拼 ServerMessage 的 JSON。
 
 use bytes::Bytes;
-use kxed_livecell::{LocalAddressing, PageAddressing, PROTOCOL_VERSION};
+use kxed_livecell::{LocalAddressing, PROTOCOL_VERSION, PageAddressing};
 
 /// Missing 与 Gone 才产出 200 + Remount，其余失败保持 503 + Retry-After，不把转发失败转成重挂。
 /// event_id 必须回显触发命令：浏览器靠它让在途命令失败，否则 remount 命令会被 CommandPump 的 active 守卫永久阻塞在队列里。

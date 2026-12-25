@@ -188,8 +188,7 @@ mod grpc {
             .await
             .expect_err("the source is over its quota");
         assert_eq!(refused.code(), Code::ResourceExhausted, "{refused:?}");
-        let series =
-            "kxed_connection_admission_reject_total{protocol=\"grpc_stream\",reason=\"source_busy\"}";
+        let series = "kxed_connection_admission_reject_total{protocol=\"grpc_stream\",reason=\"source_busy\"}";
         assert_eq!(metric(running.http, series).await, 1);
 
         drop(echoed);

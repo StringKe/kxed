@@ -1,5 +1,5 @@
 use super::slug::Slugger;
-use super::{join, Tracked};
+use super::{Tracked, join};
 use anyhow::{Context, Result};
 use percent_encoding::percent_decode_str;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};

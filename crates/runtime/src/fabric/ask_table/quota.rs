@@ -1,6 +1,6 @@
 use crate::fabric::budget::{LeaseBudget, LeasePermit};
 use crate::fabric::sync::RwLock;
-use crate::fabric::types::{NodeId, MAX_NODES};
+use crate::fabric::types::{MAX_NODES, NodeId};
 use std::collections::HashMap;
 
 /// 每个 peer 在进程级槽位表里最多占用的槽数。一个慢 owner 只能耗尽自己的份额，发往其他 peer 的请求仍有槽位可用。

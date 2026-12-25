@@ -1,8 +1,8 @@
 //! N>1 下 UploadHandler 写进程本地存储时，上传与后续读取落在不同进程就读不到文件。
 //! handler 用 `UploadLocality` 声明存储作用域，这里按进程拓扑判定：已在集群中而声明 `ProcessLocal` 时 start 失败；运行期进入集群或未声明 `Shared` 时告警并导出 gauge。
 
-use kxed_core::plugin::{AppState, PluginResult};
 use kxed_core::ProcessTopology;
+use kxed_core::plugin::{AppState, PluginResult};
 use kxed_livecell::{LivecellRuntime, UploadLocality};
 
 pub(crate) fn guard(runtime: &LivecellRuntime, state: &AppState) -> PluginResult {

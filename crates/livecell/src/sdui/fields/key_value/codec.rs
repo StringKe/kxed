@@ -4,7 +4,7 @@ use super::KeyValueEntry;
 use crate::sdui::fields::SelectOption;
 use crate::sdui::schema::ClosureCtx;
 use kxed_utils::money::{
-    format_minor_ungrouped_i64, parse_minor_units_i128, parse_minor_units_i64, Currency, MoneyError,
+    Currency, MoneyError, format_minor_ungrouped_i64, parse_minor_units_i64, parse_minor_units_i128,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;

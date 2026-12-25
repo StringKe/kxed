@@ -1,6 +1,6 @@
 //! 执行中途被 SIGSTOP 冻结超过租期的投递：另一进程接手完成投递，原进程收到 SIGCONT 恢复后因租约失守中止本次执行。
 
-use super::{runners, Node, Shared};
+use super::{Node, Shared, runners};
 use crate::durable_event::task_state::drained;
 use crate::durable_event::{count, record, wait_for};
 use kxed::prelude::*;

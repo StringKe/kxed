@@ -1,10 +1,10 @@
 //! `event list` 与 `routes` 离线列出编进 binary 的声明，监听归属按 management 是否分离判定，plugin 路由随 owner 出现。
 
 use crate::support::{
-    cli, cli_with, cli_without, rows, Workdir, EVENT, PROBE_ENV, ROUTE_PROBE, ROUTE_SETTLE,
-    ROUTE_WS,
+    EVENT, PROBE_ENV, ROUTE_PROBE, ROUTE_SETTLE, ROUTE_WS, Workdir, cli, cli_with, cli_without,
+    rows,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 const MANAGEMENT: &str = "KXED__SERVER__MANAGEMENT__BIND";
 

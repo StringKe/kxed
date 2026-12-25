@@ -1,10 +1,10 @@
-use super::service_support::{settings, settled, until, Host, Probe, STORAGE_SETTLE};
+use super::service_support::{Host, Probe, STORAGE_SETTLE, settings, settled, until};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_runtime::task::{
-    CancellationToken, QueueSettings, TaskOutcome, TaskStatus, TaskSubmitError, DEFAULT_TASK_QUEUE,
+    CancellationToken, DEFAULT_TASK_QUEUE, QueueSettings, TaskOutcome, TaskStatus, TaskSubmitError,
 };
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 fn probe(wait: bool) -> Probe {

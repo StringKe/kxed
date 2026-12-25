@@ -4,7 +4,7 @@ mod tenant_update;
 #[cfg(test)]
 mod tests;
 
-use super::xml::{element, Node};
+use super::xml::{Node, element};
 
 pub use certificate::{
     ManagedCertificateDetails, ManagedCertificateRequest, ValidationToken, ValidationTokenHost,

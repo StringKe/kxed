@@ -1,12 +1,12 @@
 //! 请求里多条 Cookie 头、账户偏好不可用与带参数文案的协商结局。
 
 use crate::support::Fixture;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Path;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::Request;
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_plugins::i18n::{I18nPlugin, MessageArg, RequestLanguage};
 use tower::ServiceExt;

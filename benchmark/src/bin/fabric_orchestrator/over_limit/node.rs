@@ -1,6 +1,6 @@
 //! 被测进程是完整的 `kxed-resident-node`：它同时有 HTTP、Resident 与 management 端点，33 个进程在同一台 Linux 主机的回环上互联，端口由 launcher 预留后以 `KXED__*` 传入。
 
-use kxed_bench::launch::{ports, Instance, Launcher, Reservation};
+use kxed_bench::launch::{Instance, Launcher, Reservation, ports};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

@@ -1,10 +1,10 @@
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::event::{
-    decode_payload, event_json_result, Bytes, Event, EventCodecRegistration, EventJsonError,
-    EventOn, EventOnOutcome, EventPlugin, EventService, OnFuture, Reject,
+    Bytes, Event, EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome, EventPlugin,
+    EventService, OnFuture, Reject, decode_payload, event_json_result,
 };
 use kxed_runtime::fabric::{
-    tcp_pair, CountingHandler, FabricHandle, FabricSettings, INITIAL_CREDIT,
+    CountingHandler, FabricHandle, FabricSettings, INITIAL_CREDIT, tcp_pair,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};

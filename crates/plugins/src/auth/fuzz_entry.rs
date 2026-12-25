@@ -1,15 +1,15 @@
 //! `fuzz/` 的入口：只转调认证层的 `Authorization: Bearer` 提取、JWT 校验与 SQL 存储记录解码，不变式由 fuzz target 断言。
 
 use crate::auth::jwt::JwtVerifier;
-use crate::auth::layer::{bearer_token, Rejection};
+use crate::auth::layer::{Rejection, bearer_token};
 use crate::auth::{AuthConfig, AuthKind, AuthPrincipal, AuthSessionInfo, StoredAuthSession};
 use axum::extract::Request;
 use axum::http::HeaderMap;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
-use kxed_core::audit::ActorIdKind;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use kxed_core::ConfigSection;
-use serde_json::{json, Value};
+use kxed_core::audit::ActorIdKind;
+use serde_json::{Value, json};
 use std::sync::LazyLock;
 
 const JWT_SECRET: [u8; 32] = [7; 32];

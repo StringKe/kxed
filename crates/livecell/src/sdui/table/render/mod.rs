@@ -14,7 +14,7 @@ mod summary;
 mod tabs;
 mod toolbar;
 
-pub(super) use frame::{toggled_on, visible_columns, Frame};
+pub(super) use frame::{Frame, toggled_on, visible_columns};
 pub(super) use precompute::{ColumnRenderMeta, RowTemplates};
 
 use super::column::css_length;
@@ -22,7 +22,7 @@ use super::component::Table;
 use crate::hooks::TableHook;
 use crate::sdui::action_bar::ActionBarPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{push_assets, push_style, AttrBag, AttrBagExt, RenderSink, Style};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style, push_assets, push_style};
 use std::collections::HashSet;
 
 /// 树形、展开行、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。

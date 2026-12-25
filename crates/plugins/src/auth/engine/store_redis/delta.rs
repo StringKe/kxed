@@ -1,7 +1,7 @@
-use super::{redis_err, RedisEntityStore};
+use super::{RedisEntityStore, redis_err};
 use crate::auth::engine::store::{
-    classify_delta_apply, normalize_authority_id, DeltaApplyAction, StoreDelta, StoredEdge,
-    StoredEntity,
+    DeltaApplyAction, StoreDelta, StoredEdge, StoredEntity, classify_delta_apply,
+    normalize_authority_id,
 };
 use fred::prelude::KeysInterface;
 use kxed_core::auth::AuthzError;

@@ -1,6 +1,6 @@
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::store::sql_query::{col_i64, col_text, col_u32};
-use crate::domain_events::store::{is_stale_version, InboxCommit, InboxTxBusinessWrite};
+use crate::domain_events::store::{InboxCommit, InboxTxBusinessWrite, is_stale_version};
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, VersionedKey, WatermarkRecord,
 };

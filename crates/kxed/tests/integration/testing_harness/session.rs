@@ -1,5 +1,6 @@
 //! `session_client` 保存登录设置的 cookie 并补上同源 `Origin`，带 cookie 的写请求因此通过 SecurityPlugin 的同源检查。
 
+use kxed::App;
 use kxed::axum::routing::post;
 use kxed::http::RequestContext;
 use kxed::plugins::auth::{
@@ -9,8 +10,7 @@ use kxed::plugins::auth::{
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::serde_json::json;
-use kxed::testing::{config, TestApp};
-use kxed::App;
+use kxed::testing::{TestApp, config};
 
 struct Anyone;
 

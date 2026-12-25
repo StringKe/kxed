@@ -2,7 +2,7 @@ use crate::net::{Ws, WsFrame};
 use crate::prelude::*;
 use crate::task::TaskOutcome;
 use crate::testing::{DrainReport, TestApp};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static PACKED: AtomicU64 = AtomicU64::new(0);

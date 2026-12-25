@@ -1,11 +1,11 @@
 //! 通知站内信、outbox 与死信表在 MySQL / TiDB 上的中文表、列与索引注释。
 
-use super::schema::create_statements;
 use super::NotifyTables;
+use super::schema::create_statements;
 use crate::notify::{MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES};
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
-use crate::seaorm::SqlDialect;
 
 pub(super) const NOTIFICATIONS_TABLE_COMMENT: &str = "站内信：每个收件人一条通知记录与已读状态";
 pub(super) const OUTBOX_TABLE_COMMENT: &str = "通知投递 outbox：待投递的通道消息与领取租约";

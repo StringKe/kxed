@@ -1,7 +1,7 @@
-use super::{active_condition, duration_ms, now_unix_ms, unavailable, SqlCacheStore, KIND_VALUE};
+use super::{KIND_VALUE, SqlCacheStore, active_condition, duration_ms, now_unix_ms, unavailable};
 use crate::cache::{CacheBackend, CacheError, CacheFuture, CacheKey, CacheValue};
-use sea_orm::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
 use std::time::Duration;
 
 impl SqlCacheStore {

@@ -1,8 +1,8 @@
 //! `EventCtx::append_html` 在事件中途推给本页的帧。宿主在命令执行期间把帧写给浏览器，命令结束后先写完剩余的帧再写回执，帧因此总早于回执到达。
 
 use super::dispatch::EncodedResponse;
-use super::{outbound, RuntimeInner};
-use crate::{Effect, ServerMessage, PROTOCOL_VERSION};
+use super::{RuntimeInner, outbound};
+use crate::{Effect, PROTOCOL_VERSION, ServerMessage};
 use std::sync::Arc;
 use tokio::sync::mpsc::UnboundedSender;
 

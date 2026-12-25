@@ -1,8 +1,8 @@
 //! 独立业务/内部 HTTP 监听服务声明与插件注册表：挂到独立端口而非主业务或运维探针路由表。
 
 use super::reserved::claims_reserved_http_path;
-use crate::plugin::{PluginError, PluginResult};
 use crate::ProcessRole;
+use crate::plugin::{PluginError, PluginResult};
 use axum::Router;
 use parking_lot::Mutex;
 use std::net::SocketAddr;
@@ -230,8 +230,8 @@ fn is_valid_listener_name(name: &str) -> bool {
 mod tests {
     use super::{ExtraHttpListeners, HttpListenerBindPolicy, HttpListenerService};
     use crate::ProcessRole;
-    use axum::routing::{get, post};
     use axum::Router;
+    use axum::routing::{get, post};
 
     #[test]
     fn registers_distinct_listeners_and_rejects_reserved_duplicate_or_sealed() {
@@ -311,9 +311,11 @@ mod tests {
             HttpListenerBindPolicy::WorkerOnly
         );
         assert!(registry.seal().is_err());
-        assert!(registry
-            .register("after_seal", HttpListenerService::new(Router::new()))
-            .is_err());
+        assert!(
+            registry
+                .register("after_seal", HttpListenerService::new(Router::new()))
+                .is_err()
+        );
     }
 
     #[test]

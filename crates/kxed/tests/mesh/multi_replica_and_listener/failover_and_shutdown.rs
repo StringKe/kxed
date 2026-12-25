@@ -1,12 +1,12 @@
 use crate::support::{
-    app_config, mesh_config, mesh_config_with_bind, mesh_url, start_peer, wait_for_draining,
-    wait_for_healthy_instance, wait_for_peers, PSK_PRIMARY,
+    PSK_PRIMARY, app_config, mesh_config, mesh_config_with_bind, mesh_url, start_peer,
+    wait_for_draining, wait_for_healthy_instance, wait_for_peers,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshDialMode, MeshPeerConfig, MeshPlugin};
 use kxed::prelude::*;
 use kxed_core::testing::geometric_midpoint;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;

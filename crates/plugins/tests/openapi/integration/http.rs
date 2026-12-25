@@ -1,12 +1,12 @@
 use crate::support::{documented, fetch};
-use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::http::StatusCode;
+use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use kxed_core::testing::PluginHarness;
+use kxed_plugins::openapi::OpenApiPlugin;
 use kxed_plugins::openapi::utoipa::openapi::security::{
     HttpAuthScheme, HttpBuilder, SecurityScheme,
 };
 use kxed_plugins::openapi::utoipa::openapi::{ComponentsBuilder, OpenApiBuilder};
-use kxed_plugins::openapi::OpenApiPlugin;
 use serde_json::Value;
 
 fn bearer() -> kxed_plugins::openapi::utoipa::openapi::OpenApi {
@@ -104,10 +104,12 @@ async fn the_reference_page_loads_its_own_script_under_its_own_policy() {
     assert_eq!(sources[1], "/api/docs/init.js");
     let (status, headers, scalar) = fetch(&http, "/api/docs/scalar.js").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(headers[CONTENT_TYPE]
-        .to_str()
-        .unwrap()
-        .starts_with("text/javascript"));
+    assert!(
+        headers[CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .starts_with("text/javascript")
+    );
     assert!(scalar.contains("createApiReference"));
     let (status, _, script) = fetch(&http, "/api/docs/init.js").await;
     assert_eq!(status, StatusCode::OK);

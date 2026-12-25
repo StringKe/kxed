@@ -1,9 +1,9 @@
 //! `RedisPlugin` 自报 `redis` trace 面板：统计命令/Lua 脚本调用次数、总耗时与失败高亮。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceThresholds,
+    record_with,
 };
 use std::time::Instant;
 

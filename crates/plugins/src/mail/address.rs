@@ -1,6 +1,6 @@
 use crate::mail::MailError;
-use lettre::message::Mailbox;
 use lettre::Address;
+use lettre::message::Mailbox;
 use std::fmt;
 use std::str::FromStr;
 

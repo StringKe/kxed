@@ -1,7 +1,7 @@
-use super::report::{budget_checks, gate_check, gate_run, rerun_checks, GateRun};
+use super::report::{GateRun, budget_checks, gate_check, gate_run, rerun_checks};
 use super::verdict::{
-    budgets, gates, host_normalised, host_rate, judge, majority_passed, medians,
-    retriable_surfaces, surfaces, Ratio, CEILINGS,
+    CEILINGS, Ratio, budgets, gates, host_normalised, host_rate, judge, majority_passed, medians,
+    retriable_surfaces, surfaces,
 };
 
 mod ratio;
@@ -257,8 +257,16 @@ fn a_rerun_is_recorded_with_the_first_run_failure_of_each_surface() {
     assert_eq!(
         lines,
         [
-            ("INFO", "rerun S16", "cpu_us_per_op median 75.1 exceeds the 75.0 ceiling"),
-            ("INFO", "rerun S5", "overload: median recovery 113518/s stayed below 80% of capacity 147232/s; overload: median recovery 90000/s stayed below 80% of capacity 147232/s"),
+            (
+                "INFO",
+                "rerun S16",
+                "cpu_us_per_op median 75.1 exceeds the 75.0 ceiling"
+            ),
+            (
+                "INFO",
+                "rerun S5",
+                "overload: median recovery 113518/s stayed below 80% of capacity 147232/s; overload: median recovery 90000/s stayed below 80% of capacity 147232/s"
+            ),
         ]
     );
     assert!(

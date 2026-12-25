@@ -1,6 +1,6 @@
 //! 被测进程的启动与信号：每个进程是一个真实的 `kxed-resident-node`，端口由 launcher 分配（local 预留临时端口，docker 用实例 IP 上的固定端口）后以 `KXED__*` 环境变量传入，seeds 互指，quorum 取多数派。
 
-use kxed_bench::launch::{ports, Instance, Launcher, Reservation};
+use kxed_bench::launch::{Instance, Launcher, Reservation, ports};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

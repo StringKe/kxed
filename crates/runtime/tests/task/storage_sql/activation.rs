@@ -1,5 +1,5 @@
 use super::service_support::{
-    settings, settled, until_async, Host, Probe, ProbeState, UNTESTED_LEASE,
+    Host, Probe, ProbeState, UNTESTED_LEASE, settings, settled, until_async,
 };
 use super::support::DatabaseFixture;
 use futures_util::FutureExt;
@@ -125,11 +125,12 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
             .next_due_unix_ms,
         Some(first_due)
     );
-    assert!(plan
-        .occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        plan.occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let record = fixture
         .store
         .inspect(task.id())
@@ -146,15 +147,17 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         "the process whose readiness failed claimed the Task"
     );
     assert!(manager.ready().await.is_err());
-    assert!(fixture
-        .store
-        .inspect(task.id())
-        .await
-        .unwrap()
-        .found()
-        .unwrap()
-        .lease
-        .is_none());
+    assert!(
+        fixture
+            .store
+            .inspect(task.id())
+            .await
+            .unwrap()
+            .found()
+            .unwrap()
+            .lease
+            .is_none()
+    );
     let mut active = PluginManager::new();
     active.provide(ProbeState::new(3)).unwrap();
     active.register(plugin(&fixture).await).unwrap();
@@ -272,9 +275,15 @@ async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_contr
     let fixture = DatabaseFixture::new().await;
     let backend = fixture.database.get_database_backend();
     let rows = match backend {
-        DbBackend::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000) SELECT ?, printf('%032x', i), printf('%032x', i), 1, 9, 'bulk', 1, x'00', 'f', 0, NULL, 1, 4102444800000 FROM n",
-        DbBackend::Postgres => "SELECT $1, lpad(to_hex(i), 32, '0'), lpad(to_hex(i), 32, '0'), 1, 9, 'bulk', 1, '\\x00'::bytea, 'f', 0, NULL, 1, 4102444800000 FROM generate_series(1, 1000000) AS i",
-        other => panic!("bulk rows use SQLite and PostgreSQL row generators, not {other:?}; services rounds runs this case only in the pg round"),
+        DbBackend::Sqlite => {
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000) SELECT ?, printf('%032x', i), printf('%032x', i), 1, 9, 'bulk', 1, x'00', 'f', 0, NULL, 1, 4102444800000 FROM n"
+        }
+        DbBackend::Postgres => {
+            "SELECT $1, lpad(to_hex(i), 32, '0'), lpad(to_hex(i), 32, '0'), 1, 9, 'bulk', 1, '\\x00'::bytea, 'f', 0, NULL, 1, 4102444800000 FROM generate_series(1, 1000000) AS i"
+        }
+        other => panic!(
+            "bulk rows use SQLite and PostgreSQL row generators, not {other:?}; services rounds runs this case only in the pg round"
+        ),
     };
     let bulk = format!("INSERT INTO kxed_cron_schedules ({BULK_COLUMNS}) {rows}");
     fixture

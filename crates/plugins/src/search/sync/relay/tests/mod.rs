@@ -10,11 +10,13 @@ fn a_round_that_only_abandoned_keys_is_stalled() {
         ..RelayReport::default()
     };
     assert!(abandoned.stalled());
-    assert!(!RelayReport {
-        written: 1,
-        ..abandoned
-    }
-    .stalled());
+    assert!(
+        !RelayReport {
+            written: 1,
+            ..abandoned
+        }
+        .stalled()
+    );
 }
 
 #[cfg(all(feature = "seaorm-sqlite", feature = "testing"))]
@@ -348,14 +350,18 @@ mod store_tests {
         let db = running.app().db().unwrap();
         let manager = SchemaManager::new(&*db);
         assert!(manager.has_table("tenant_search_outbox").await.unwrap());
-        assert!(manager
-            .has_table("tenant_search_dead_letter")
-            .await
-            .unwrap());
-        assert!(manager
-            .has_table("tenant_search_import_progress")
-            .await
-            .unwrap());
+        assert!(
+            manager
+                .has_table("tenant_search_dead_letter")
+                .await
+                .unwrap()
+        );
+        assert!(
+            manager
+                .has_table("tenant_search_import_progress")
+                .await
+                .unwrap()
+        );
         assert!(!manager.has_table("kxed_search_outbox").await.unwrap());
 
         let relay = running.app().require_state::<SyncRelay>().unwrap();

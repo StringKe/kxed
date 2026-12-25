@@ -176,9 +176,9 @@ async fn deactivate_principal_revokes_sessions_marks_inactive_and_builds_invalid
 #[cfg(feature = "seaorm-sqlite")]
 #[tokio::test]
 async fn auth_plugin_auto_wires_sql_entity_store_and_audit_sink_when_seaorm_ready() {
+    use crate::auth::AuthPlugin;
     use crate::auth::engine::audit_sql::SqlAuthzAuditSink;
     use crate::auth::engine::store_sql::AUTH_ENTITIES_TABLE;
-    use crate::auth::AuthPlugin;
     use crate::seaorm::SeaOrmPlugin;
     use kxed_core::audit::AuthzDecisionOutcome;
     use kxed_core::testing::PluginHarness;

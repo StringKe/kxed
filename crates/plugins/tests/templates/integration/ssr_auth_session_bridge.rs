@@ -1,14 +1,14 @@
 #[cfg(feature = "auth")]
 mod auth_bridge {
     use crate::support::Fixture;
+    use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
-    use axum::http::header::AUTHORIZATION;
     use axum::http::StatusCode;
-    use axum::middleware::{from_fn, Next};
+    use axum::http::header::AUTHORIZATION;
+    use axum::middleware::{Next, from_fn};
     use axum::response::Response;
     use axum::routing::get;
-    use axum::Router;
     use http_body_util::BodyExt;
     use kxed_core::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
     use kxed_core::{AppCtx, GuardName, Identity, RequestContext};
@@ -123,14 +123,14 @@ mod auth_bridge {
 #[cfg(feature = "session")]
 mod session_bridge {
     use crate::support::Fixture;
+    use axum::Router;
     use axum::body::Body;
     use axum::http::header::{COOKIE, SET_COOKIE};
     use axum::http::{Request, StatusCode};
     use axum::routing::get;
-    use axum::Router;
     use http_body_util::BodyExt;
     use kxed_core::{AppCtx, AppErr};
-    use kxed_plugins::session::{csrf_token, Session, SessionPlugin};
+    use kxed_plugins::session::{Session, SessionPlugin, csrf_token};
     use kxed_plugins::templates::{AppCtxTemplates, TemplatesPlugin};
     use serde_json::json;
     use tower::ServiceExt;

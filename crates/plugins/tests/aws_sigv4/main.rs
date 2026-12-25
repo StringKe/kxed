@@ -1,8 +1,8 @@
 //! 用 AWS 官方 aws-sig-v4-test-suite 的向量校验通用 SigV4 签名器。
 
 use kxed_plugins::aws_sigv4::{
-    sign, AwsCredentials, AwsSigV4Body, AwsSigV4Error, AwsSigV4Options, AwsSigV4Request,
-    AwsSigV4Scope, AwsSigner,
+    AwsCredentials, AwsSigV4Body, AwsSigV4Error, AwsSigV4Options, AwsSigV4Request, AwsSigV4Scope,
+    AwsSigner, sign,
 };
 
 const SUITE_SECRET: &str = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY";
@@ -93,9 +93,11 @@ fn suite_session_token_is_signed_and_returned() {
         signed.signature,
         "07ec1639c89043aa0e3e2de82b96708f198cceab042d4a97044c66dd9f74e7f8"
     );
-    assert!(signed
-        .header_pairs()
-        .contains(&("x-amz-security-token", token.to_owned())));
+    assert!(
+        signed
+            .header_pairs()
+            .contains(&("x-amz-security-token", token.to_owned()))
+    );
 }
 
 #[test]
@@ -144,10 +146,12 @@ fn suite_post_body_with_content_sha256_header() {
         signed.signature,
         "d3875051da38690788ef43de4db0d8f280229d82040bfac253562e56c3f20e0b"
     );
-    assert!(signed
-        .header_pairs()
-        .iter()
-        .any(|(name, _)| *name == "x-amz-content-sha256"));
+    assert!(
+        signed
+            .header_pairs()
+            .iter()
+            .any(|(name, _)| *name == "x-amz-content-sha256")
+    );
 }
 
 #[test]

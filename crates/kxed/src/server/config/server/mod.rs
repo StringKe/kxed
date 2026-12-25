@@ -10,9 +10,9 @@ mod values;
 #[cfg(feature = "compression")]
 pub(crate) use compression::CompressionLevel;
 pub(crate) use compression::CompressionSettings;
-pub(crate) use grpc::{is_grpc, GrpcLimits};
+pub(crate) use grpc::{GrpcLimits, is_grpc};
 pub(crate) use h2::H2Settings;
-pub(crate) use listeners::{validate_name as validate_listener_name, ListenerBinds};
+pub(crate) use listeners::{ListenerBinds, validate_name as validate_listener_name};
 pub(crate) use shutdown::ShutdownBudget;
 pub(crate) use tls::{TlsKeyExchangePolicy, TlsSettings};
 pub(crate) use values::validate_udp_idle_timeout;
@@ -22,12 +22,12 @@ use values::{
 };
 
 use super::limits::{
-    TransportLimits, DEFAULT_CONNECTIONS, DEFAULT_CONNECTIONS_PER_SOURCE, DEFAULT_DISPATCH_TIMEOUT,
+    DEFAULT_CONNECTIONS, DEFAULT_CONNECTIONS_PER_SOURCE, DEFAULT_DISPATCH_TIMEOUT,
     DEFAULT_UDP_BINDINGS, DEFAULT_WEBSOCKET_READ_IDLE, MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT,
-    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
+    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT, TransportLimits,
 };
 use super::tasks::TasksConfig;
-use super::{config_error, ConfigError, ConfigSection, EnabledSection};
+use super::{ConfigError, ConfigSection, EnabledSection, config_error};
 use http::HttpListenerSection;
 use listeners::NamedBindSection;
 use std::collections::BTreeMap;

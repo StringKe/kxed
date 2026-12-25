@@ -1,4 +1,4 @@
-use super::{sqlite_db, OrderCreated};
+use super::{OrderCreated, sqlite_db};
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::{DomainEventDispatcher, SubscriptionRegistry};
 use crate::domain_events::relay::OutboxRelay;
@@ -367,10 +367,12 @@ async fn mesh_missing_target_consumer_group_blocks_sent_and_recovers_after_resto
         last_err.contains("analytics-live"),
         "unexpected error: {last_err}"
     );
-    assert!(!analytics_store
-        .has_inbox_event("analytics-live", "gw-orders", "evt-miss-2")
-        .await
-        .unwrap());
+    assert!(
+        !analytics_store
+            .has_inbox_event("analytics-live", "gw-orders", "evt-miss-2")
+            .await
+            .unwrap()
+    );
 
     // 3. 恢复目标消费组后重试投递，发送端 Outbox 转 sent，接收端 Inbox 与业务表落库。
     *active_receiver.write() = build_analytics(true);
@@ -390,10 +392,12 @@ async fn mesh_missing_target_consumer_group_blocks_sent_and_recovers_after_resto
         .try_get_by_index(0)
         .unwrap();
     assert_eq!(status_after, "sent");
-    assert!(analytics_store
-        .has_inbox_event("analytics-live", "gw-orders", "evt-miss-2")
-        .await
-        .unwrap());
+    assert!(
+        analytics_store
+            .has_inbox_event("analytics-live", "gw-orders", "evt-miss-2")
+            .await
+            .unwrap()
+    );
     let biz_count: i64 = analytics_db
         .query_one_raw(Statement::from_string(
             analytics_db.get_database_backend(),

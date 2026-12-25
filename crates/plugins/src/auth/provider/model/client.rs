@@ -1,5 +1,5 @@
-use crate::auth::provider::crypto::is_constant_time_eq;
 use crate::auth::provider::AccessTokenFormat;
+use crate::auth::provider::crypto::is_constant_time_eq;
 use serde::{Deserialize, Serialize};
 
 /// OAuth 2.1 客户端类型分类。

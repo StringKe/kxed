@@ -129,7 +129,7 @@ pub fn app(loader: ConfigLoader) -> kxed::Result<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed::serde_json::{json, Value};
+    use kxed::serde_json::{Value, json};
     use kxed::testing::TestApp;
 
     const ACCEPT: &str = "application/json, text/event-stream";

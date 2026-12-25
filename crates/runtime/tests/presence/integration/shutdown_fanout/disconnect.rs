@@ -3,7 +3,7 @@ use super::proxy::{Mode, Proxy};
 use super::{owns, wait_for};
 use bytes::Bytes;
 use kxed_core::testing::geometric_midpoint;
-use kxed_runtime::fabric::{AckError, Dest, FabricSettings, NodeId, Uid, KIND_PRESENCE_SYNC};
+use kxed_runtime::fabric::{AckError, Dest, FabricSettings, KIND_PRESENCE_SYNC, NodeId, Uid};
 use kxed_runtime::presence::ClientFrame;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -107,11 +107,13 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool, fro
     } else {
         // 断线的对端到期时既没应答也没宣告离开，这一轮放弃它、不算失败，但 drain 不标记完成，旧路由仍留在对端。
         let stale = owns(&healthy, &uid, NodeId(1));
-        assert!(source
-            .presence
-            .render_metrics()
-            .lines()
-            .any(|line| line == "kxed_presence_final_snapshot_abandon_total 1"));
+        assert!(
+            source
+                .presence
+                .render_metrics()
+                .lines()
+                .any(|line| line == "kxed_presence_final_snapshot_abandon_total 1")
+        );
         proxy.set(Mode::Pass).await;
         let retry = source.presence.shutdown_for(Duration::from_secs(3)).await;
         // 慢侧是不守窗口、一直挂到对端恢复，由 EVENT_LIMIT 兜底。

@@ -1,8 +1,8 @@
-use super::login_pages::{self, LoginPage, LoginPageRegistration};
 use super::AuthPlugin;
+use super::login_pages::{self, LoginPage, LoginPageRegistration};
 use crate::auth::{AuthConfig, AuthGuard};
-use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::GuardName;
+use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 use std::sync::Arc;

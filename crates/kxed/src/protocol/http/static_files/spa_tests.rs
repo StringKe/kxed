@@ -2,10 +2,10 @@
 
 use super::spa;
 use crate::server::StaticSpa;
-use axum::body::{to_bytes, Body};
+use axum::Router as AxumRouter;
+use axum::body::{Body, to_bytes};
 use axum::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY};
 use axum::http::{HeaderValue, Method, Request, StatusCode};
-use axum::Router as AxumRouter;
 use std::path::Path;
 use tower_service::Service;
 

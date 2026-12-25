@@ -1,7 +1,7 @@
 //! 上传入口上的文案。提示由字段已声明的准入条件生成，三种入口（按钮、拖放区、图片墙）共用，下游不用再写一遍。
 
-use super::{descriptor::FilePolicy, list::human_size, ImageHints};
-use crate::sdui::{view, ClosureCtx, MessageArg, RenderSink};
+use super::{ImageHints, descriptor::FilePolicy, list::human_size};
+use crate::sdui::{ClosureCtx, MessageArg, RenderSink, view};
 
 /// 拖放区的主文案。`replace` 为真时字段是单文件且已有文件，主文案改成替换。
 pub(super) fn render_title(ctx: &ClosureCtx<'_>, replace: bool, sink: &mut RenderSink<'_>) {

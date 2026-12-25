@@ -190,11 +190,7 @@ pub(super) fn sort_rows_by_specs<'a>(
 
 #[inline]
 fn normalize_zero(value: f64) -> f64 {
-    if value == 0.0 {
-        0.0
-    } else {
-        value
-    }
+    if value == 0.0 { 0.0 } else { value }
 }
 
 fn compare_i64_f64(i: i64, f: f64) -> Ordering {

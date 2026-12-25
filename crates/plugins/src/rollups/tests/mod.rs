@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 #[tokio::test]
 async fn inv20_run_tick_at_never_regresses_published_watermark() {
     use crate::rollups::{
-        sub_duration, RollupClock, RollupEngine, RollupStore, RollupsConfig, SnapshotBackend,
-        SystemRollupClock,
+        RollupClock, RollupEngine, RollupStore, RollupsConfig, SnapshotBackend, SystemRollupClock,
+        sub_duration,
     };
     use sea_orm::Database;
     use sea_orm_migration::SchemaManager;
@@ -91,9 +91,8 @@ fn inv21_write_guard_blocks_leading_comment_and_cte_mutations() {
 #[tokio::test]
 async fn custom_rollup_ledger_store_and_custom_tables_via_plugin() {
     use crate::rollups::{
-        sub_duration, AppCtxRollups, DoneDays, MarkRow, RollupClock, RollupError,
-        RollupLedgerStore, RollupStore, RollupTables, RollupWriteLock, RollupsPlugin,
-        SystemRollupClock, WindowRow,
+        AppCtxRollups, DoneDays, MarkRow, RollupClock, RollupError, RollupLedgerStore, RollupStore,
+        RollupTables, RollupWriteLock, RollupsPlugin, SystemRollupClock, WindowRow, sub_duration,
     };
     use crate::seaorm::{MigrationLock, SeaOrmPlugin};
     use kxed_core::testing::PluginHarness;
@@ -320,10 +319,12 @@ async fn rollups_plugin_auto_publishes_sql_migrations_with_configured_prefix() {
         .await
         .expect("RollupsPlugin auto-migration must create configured tables");
     let migrations = running.require_state::<SeaOrmMigrations>().unwrap();
-    assert!(migrations
-        .plugin_migration_names()
-        .iter()
-        .any(|name| name.contains("kxed_rollups_ledger_tables")));
+    assert!(
+        migrations
+            .plugin_migration_names()
+            .iter()
+            .any(|name| name.contains("kxed_rollups_ledger_tables"))
+    );
     let db = running.require_state::<DatabaseConnection>().unwrap();
     let manager = SchemaManager::new(db.as_ref());
     assert!(manager.has_table("auto_rollup_windows").await.unwrap());

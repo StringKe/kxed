@@ -1,13 +1,15 @@
-use super::{admission, child, child_claim, root, Store, RETENTION};
+use super::{RETENTION, Store, admission, child, child_claim, root};
 use kxed_runtime::task::storage::{BatchProgress, StoredTask};
 use kxed_runtime::task::{TaskMode, TaskStatus};
 
 async fn settle(store: &Store, task: &StoredTask, status: TaskStatus) {
     let lease = task.lease.unwrap();
-    assert!(store
-        .finish(lease, status, "child".into(), RETENTION)
-        .await
-        .unwrap());
+    assert!(
+        store
+            .finish(lease, status, "child".into(), RETENTION)
+            .await
+            .unwrap()
+    );
 }
 
 /// 批次进度按 root id 读取、不要租约，两条连接读到同一份：emit 与 seal 改总数，child 结算后分别计入成功、失败与取消。

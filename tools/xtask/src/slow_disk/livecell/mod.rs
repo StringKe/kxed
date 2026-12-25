@@ -7,8 +7,8 @@ use crate::support::{
     self,
     process::{ensure_running, stop_cleanly},
 };
-use anyhow::{ensure, Result};
-use client::{Request, BODY_IDLE, BODY_TOTAL, HANDLER, PAYLOAD};
+use anyhow::{Result, ensure};
+use client::{BODY_IDLE, BODY_TOTAL, HANDLER, PAYLOAD, Request};
 use std::path::Path;
 use std::time::Duration;
 
@@ -52,7 +52,9 @@ fn scenario(port: u16, pid: u32, volume: &Volume) -> Result<()> {
         "baseline file contents mismatch"
     );
     println!("PASS: baseline upload persisted {} bytes", PAYLOAD.len());
-    println!("deadlines: body_idle={BODY_IDLE:?}, body_total={BODY_TOTAL:?}, handler={HANDLER:?}; defaults: crates/kxed/src/runtime/config/server/http.rs:38-41 (30s, 300s, 30s)");
+    println!(
+        "deadlines: body_idle={BODY_IDLE:?}, body_total={BODY_TOTAL:?}, handler={HANDLER:?}; defaults: crates/kxed/src/runtime/config/server/http.rs:38-41 (30s, 300s, 30s)"
+    );
 
     let frozen = volume.freeze()?;
     let assertions = (|| -> Result<()> {
@@ -75,7 +77,9 @@ fn scenario(port: u16, pid: u32, volume: &Volume) -> Result<()> {
         );
 
         let elapsed = slow.finish(504, BODY_TOTAL)?;
-        println!("PASS: slow page event returned 504 in {elapsed:?}; detached event still holds its page lock");
+        println!(
+            "PASS: slow page event returned 504 in {elapsed:?}; detached event still holds its page lock"
+        );
         let queued = Request::page_event(&browser, &slow_page, "queued-page", "noop")?;
         let elapsed = queued.finish(504, BODY_TOTAL)?;
         println!(
@@ -88,7 +92,9 @@ fn scenario(port: u16, pid: u32, volume: &Volume) -> Result<()> {
         let elapsed = client::event(&mut browser, &mut other, "during-body")?;
         println!("PASS: other page event during partial body in {elapsed:?}");
         let elapsed = stalled.finish(408, BODY_TOTAL)?;
-        println!("PASS: incomplete body returned 408 in {elapsed:?}, body_idle={BODY_IDLE:?}, body_total={BODY_TOTAL:?}");
+        println!(
+            "PASS: incomplete body returned 408 in {elapsed:?}, body_idle={BODY_IDLE:?}, body_total={BODY_TOTAL:?}"
+        );
         client::health(port)?;
         Ok(())
     })();
@@ -119,7 +125,9 @@ fn scenario(port: u16, pid: u32, volume: &Volume) -> Result<()> {
         "recovered upload contents mismatch"
     );
     client::event(&mut browser, &mut other, "after-thaw")?;
-    println!("PASS: upload persisted after thaw without process restart; page events and healthz remained available");
+    println!(
+        "PASS: upload persisted after thaw without process restart; page events and healthz remained available"
+    );
     Ok(())
 }
 

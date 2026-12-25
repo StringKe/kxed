@@ -207,8 +207,8 @@ async fn changing_hubs_and_rejected_snapshots_preserve_local_and_authoritative_p
 #[tokio::test]
 async fn chunked_snapshots_publish_only_after_the_declared_length_is_received() {
     use crate::auth::engine::StoreDelta;
-    use crate::auth::sync::{AuthSyncHub, PullDeltaRequest, MESH_METHOD_PULL_DELTA};
-    use crate::mesh::{plugin::test_mesh_loopback_pair, DEFAULT_MAX_FRAME_BYTES};
+    use crate::auth::sync::{AuthSyncHub, MESH_METHOD_PULL_DELTA, PullDeltaRequest};
+    use crate::mesh::{DEFAULT_MAX_FRAME_BYTES, plugin::test_mesh_loopback_pair};
     use crate::proptest_support::Rng;
     use kxed_core::AppErr;
 
@@ -262,11 +262,13 @@ async fn chunked_snapshots_publish_only_after_the_declared_length_is_received() 
             "{err}"
         );
         assert_eq!(store.authoritative_revision().await.unwrap(), 0);
-        assert!(store
-            .list_entities_by_type("AdminUser")
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            store
+                .list_entities_by_type("AdminUser")
+                .await
+                .unwrap()
+                .is_empty()
+        );
 
         let ((hub_mesh, handlers), (mesh, _)) = test_mesh_loopback_pair("hub", "gw-spoke");
         hub.attach_mesh(hub_mesh);

@@ -4,7 +4,7 @@
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, ConfigLoader};
-use kxed_runtime::procedure::{query, ProcedurePlugin};
+use kxed_runtime::procedure::{ProcedurePlugin, query};
 
 mod billing {
     #[derive(Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]

@@ -2,17 +2,17 @@
 
 use crate::network::Link;
 use crate::support::{
-    call, code, desktop, expired, keychain, remote, remote_probed, sign_in, until, whoami, Local,
-    Probe,
+    Local, Probe, call, code, desktop, expired, keychain, remote, remote_probed, sign_in, until,
+    whoami,
 };
 use keyring_core::api::CredentialStoreApi;
 use keyring_core::{Entry, Error};
-use kxed_tauri::{rejection, Desktop, Keychain};
-use serde_json::{json, Value};
+use kxed_tauri::{Desktop, Keychain, rejection};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// 足够长，登录后立刻发生的调用不会碰上到期；到期用例靠 `until` 等它自然发生。

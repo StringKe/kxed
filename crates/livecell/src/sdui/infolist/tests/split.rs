@@ -1,6 +1,6 @@
 //! Split 布局：列宽权重、折行开关，以及 entry 与任意 schema 组件混排。
 
-use super::{strip_kx_anchors, Render};
+use super::{Render, strip_kx_anchors};
 use crate::sdui::infolist::{Infolist, Split, TextEntry};
 use crate::sdui::{ElementKind, SchemaComponentExt};
 use serde_json::json;

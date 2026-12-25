@@ -1,8 +1,8 @@
 //! 第 2 层：成员面抽象（`MembershipBackend`）及其内置实现（`ChitchatMembership`、`StaticMembership`）。
 
-use crate::fabric::placement::MemberFacts;
-use crate::fabric::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::fabric::TaskAdmissionGates;
+use crate::fabric::placement::MemberFacts;
+use crate::fabric::types::{MAX_NODES, NodeId, ProcessCapabilities};
 use async_trait::async_trait;
 use std::future::Future;
 use std::net::SocketAddr;
@@ -148,14 +148,14 @@ pub(crate) use gossip_values::{
     gossip_liveness as fuzz_gossip_liveness, parse_live_peer as fuzz_parse_live_peer,
     parse_placement_silent, parse_placement_view, parse_task_gates,
 };
-#[cfg(test)]
-pub(crate) use transport::write_header;
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use transport::GossipKeys;
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use transport::HEADER_LEN as GOSSIP_HEADER_LEN;
+#[cfg(test)]
+pub(crate) use transport::write_header;
 #[cfg(feature = "fuzz")]
 pub(crate) use transport::{
-    open as open_gossip, Dropped, GossipSealer, ReplayWindow, OVERHEAD as GOSSIP_OVERHEAD,
-    WINDOW as REPLAY_WINDOW,
+    Dropped, GossipSealer, OVERHEAD as GOSSIP_OVERHEAD, ReplayWindow, WINDOW as REPLAY_WINDOW,
+    open as open_gossip,
 };

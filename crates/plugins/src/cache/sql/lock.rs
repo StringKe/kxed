@@ -1,4 +1,4 @@
-use super::{duration_ms, now_unix_ms, unavailable, SqlCacheStore};
+use super::{SqlCacheStore, duration_ms, now_unix_ms, unavailable};
 use crate::cache::CacheError;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};

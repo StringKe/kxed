@@ -1,6 +1,6 @@
 use super::client::{BODY_IDLE, BODY_TOTAL, HANDLER};
 use crate::support::{ports::Ports, process::ChildGuard, smoke_ports::SmokePorts};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::fs::File;
 use std::path::Path;
 use std::process::{Command, Stdio};

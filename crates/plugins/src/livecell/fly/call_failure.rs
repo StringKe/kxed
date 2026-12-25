@@ -1,6 +1,6 @@
 use crate::livecell::app_ctx::PageCallFailure;
-use crate::livecell::live_error::{classify, Verdict};
-use crate::livecell::{into_live_error, PageCallError};
+use crate::livecell::live_error::{Verdict, classify};
+use crate::livecell::{PageCallError, into_live_error};
 use kxed_core::AppErr;
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 
@@ -46,7 +46,7 @@ mod tests {
     use super::*;
     use crate::livecell::LivecellAppCtx;
     use axum::http::StatusCode;
-    use kxed_core::{call_failure_error_of, CallFailure, FailureClass, Reject};
+    use kxed_core::{CallFailure, FailureClass, Reject, call_failure_error_of};
     use kxed_livecell::Language;
 
     #[derive(Debug)]

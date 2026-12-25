@@ -11,15 +11,15 @@ mod tests;
 pub use events::ShipmentEvents;
 
 use kxed::plugins::livecell::fly::{
-    resource::EmbeddedRelation, ActionScope, ActionTarget, ResourceAccess, ResourceAction,
-    ResourceContract, ResourceError, ResourceRoutes,
+    ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ResourceRoutes, resource::EmbeddedRelation,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, BadgeColumn, BooleanEntry, Color, Currency, DateColumn, Infolist,
-    MemoryRecords, MoneyColumn, MoneyEntry, NumberColumn, PageLanguage, RecordSource, Schema,
-    SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
+    BadgeColumn, BooleanEntry, Color, Currency, DateColumn, Infolist, MemoryRecords, MoneyColumn,
+    MoneyEntry, NumberColumn, PageLanguage, RecordSource, Schema, SharedRecordSource, Table,
+    TableQuery, TableState, TextColumn, TextEntry, Viewer, cell_text, record_loader,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use seed::{SEEDED, STATUSES};
 use std::sync::{Arc, Mutex};
 

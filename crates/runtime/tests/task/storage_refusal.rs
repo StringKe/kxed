@@ -4,7 +4,7 @@ use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, ConfigLoader};
 use kxed_runtime::task::{
-    task, NormalTask, TaskCtx, TaskPlugin, TaskRegisterError, TaskSettings, TaskSpec,
+    NormalTask, TaskCtx, TaskPlugin, TaskRegisterError, TaskSettings, TaskSpec, task,
 };
 use serde::{Deserialize, Serialize};
 

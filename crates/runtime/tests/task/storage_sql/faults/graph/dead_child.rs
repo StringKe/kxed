@@ -1,12 +1,12 @@
 use super::super::FaultStore;
-use crate::graph_service::support::{single_slot, Batch, Fold, Host};
+use crate::graph_service::support::{Batch, Fold, Host, single_slot};
 use crate::service_support::{settled, until};
 use crate::support::DatabaseFixture;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{TaskHandle, TaskOutcome, TaskSpec};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// 读回的 child 状态是 `Dead` 时 root 按损坏记录处理：不结算、不 panic，租约留到期满。
 /// 记录恢复后下一个 owner 重读并正常结算，证明前一次没有写下终态。

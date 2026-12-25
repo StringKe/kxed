@@ -3,7 +3,7 @@
 use super::config::LivecellConfig;
 use super::forward::LivecellAttachments;
 use super::mesh::{InstalledLivecellMesh, LivecellMesh};
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_core::plugin::{AppState, PluginResult, PluginRun};
 use kxed_core::{AppErr, Identity, ProcessTopology, RequestContext};
 use kxed_livecell::Viewer;

@@ -6,9 +6,9 @@ use kxed_runtime::task::{
 use std::sync::Arc;
 use std::time::Duration;
 use support::cron::{
-    accepted_total, every_second, fence_total, service_with, FixedPlacement, PeerPlacement,
+    FixedPlacement, PeerPlacement, accepted_total, every_second, fence_total, service_with,
 };
-use support::{settle, EchoTask};
+use support::{EchoTask, settle};
 
 fn settings() -> TaskSettings {
     sized_settings(4, 32)

@@ -2,7 +2,7 @@
 
 use crate::log_capture::Logs;
 use kxed_core::plugin::PluginManager;
-use kxed_runtime::event::{event, on, Event, EventPlugin, EventService};
+use kxed_runtime::event::{Event, EventPlugin, EventService, event, on};
 use kxed_runtime::fabric::{CountingHandler, FabricHandle};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;

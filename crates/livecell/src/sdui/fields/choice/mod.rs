@@ -4,7 +4,7 @@
 mod tests;
 
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSsr, Style};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSsr, Style, view};
 
 /// 选项在多列栅格里的填充顺序。`Row` 逐行铺开，`Column` 先填满一列再换列。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

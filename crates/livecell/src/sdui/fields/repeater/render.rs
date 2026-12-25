@@ -1,18 +1,18 @@
 //! Repeater 的竖排与一维数组渲染。表格骨架在 `table` module，三者共用同一份条目解析。
 
-use super::actions::{render_add_button, render_toggle_button, ItemActions};
+use super::actions::{ItemActions, render_add_button, render_toggle_button};
 use super::item::{owned_items, simple_items, stored_items};
 use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::sdui::schema::{
+    ClosureCtx, ElementKind, SchemaComponent,
     field::FieldChrome,
-    nested::{register_copies, register_rendered, RenderedPaths},
+    nested::{RenderedPaths, register_copies, register_rendered},
     prepared::PreparedField,
     shape::Leaf,
-    ClosureCtx, ElementKind, SchemaComponent,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
-use serde_json::{json, Value};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 impl Repeater {

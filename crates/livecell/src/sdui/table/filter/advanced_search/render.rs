@@ -2,8 +2,8 @@
 
 use super::{AdvancedSearch, FilterSection, SearchBlock, SearchEntry, SearchTabs};
 use crate::sdui::schema::ElementKind;
-use crate::sdui::table::filter::layout::{write_field, FilterArea};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::table::filter::layout::{FilterArea, write_field};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
 
 impl AdvancedSearch {
     pub(crate) fn render(&self, area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {

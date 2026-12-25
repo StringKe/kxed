@@ -24,7 +24,7 @@ pub use lifecycle::PresenceRuntime;
 
 pub(crate) use decode::{decode_evict, decode_put, decode_sync};
 pub(crate) use frame_retry::FrameRetry;
-use owner_version::{current_version, OwnerVersion};
+use owner_version::{OwnerVersion, current_version};
 use preempt::Preempted;
 use publication::Publication;
 use reconcile::reconcile_loop;

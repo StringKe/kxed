@@ -1,12 +1,12 @@
 use super::{send_json, test_handle};
-use crate::auth::{TotpSecret, TOTP_STEP_SECONDS};
+use crate::auth::{TOTP_STEP_SECONDS, TotpSecret};
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::config::IdentityConfig;
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::tests::SerialClock;
-use axum::http::{Method, StatusCode};
 use axum::Router;
-use serde_json::{json, Value};
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 struct Enrolled {

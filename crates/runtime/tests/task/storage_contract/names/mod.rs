@@ -3,7 +3,7 @@ use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{
-    key_of, NormalTask, TaskCtx, TaskId, TaskMode, TaskPlugin, TaskService, TaskSpec, TaskStatus,
+    NormalTask, TaskCtx, TaskId, TaskMode, TaskPlugin, TaskService, TaskSpec, TaskStatus, key_of,
 };
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;

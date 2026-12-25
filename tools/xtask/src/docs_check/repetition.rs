@@ -2,7 +2,7 @@
 //! 只比较散文：代码块、表格、标题、HTML 与行内代码不算，比较前去掉空白与标点，链接只留文字。
 
 use super::markdown::{line_of, options};
-use super::{patch_retirement, read, Tracked};
+use super::{Tracked, patch_retirement, read};
 use anyhow::Result;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use std::collections::{BTreeMap, HashMap};

@@ -1,6 +1,6 @@
 //! 对照源码枚举变体核验 SPEC 错误类型表、DESIGN session 后端取值与 SDUI 表格行高档位表，防止新增变体遗漏文档同步。
 
-use super::{read, sources, Tracked};
+use super::{Tracked, read, sources};
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -157,7 +157,9 @@ fn listed_variants(cell: &str) -> BTreeSet<String> {
 
 pub fn check_errors(spec: &str, enums: &Enums) -> Vec<String> {
     let Some(table) = error_table(spec) else {
-        return vec![format!("{SPEC} has no error table with the header `{ERROR_HEADER}`; update docs_check/enum_tables.rs to find it")];
+        return vec![format!(
+            "{SPEC} has no error table with the header `{ERROR_HEADER}`; update docs_check/enum_tables.rs to find it"
+        )];
     };
     let mut failures = Vec::new();
     for (error, (line, listed)) in &table {
@@ -216,7 +218,9 @@ fn joined_after(line: &str, marker: &str) -> Option<BTreeSet<String>> {
 
 pub fn check_session(design: &str, enums: &Enums) -> Vec<String> {
     let Some((line, listed)) = session_values(design) else {
-        return vec![format!("{DESIGN}: the `SessionPlugin` row lists no values after {SESSION_VALUES}; update docs_check/enum_tables.rs to find them")];
+        return vec![format!(
+            "{DESIGN}: the `SessionPlugin` row lists no values after {SESSION_VALUES}; update docs_check/enum_tables.rs to find them"
+        )];
     };
     let at = format!("{DESIGN}:{line}");
     match enums.lookup(SESSION_ENUM) {

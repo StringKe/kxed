@@ -1,6 +1,6 @@
 use crate::mail::{InboundMail, MailError};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Notify;
 
 /// `UIDVALIDITY` 变更错误文案中的稳定标记，供 [`is_uid_validity_changed`] 识别。

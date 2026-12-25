@@ -5,16 +5,16 @@ mod stall;
 
 pub(crate) use budget::BytePermits;
 pub(crate) use receiver::ClientFrameReceiver;
-pub(crate) use stall::render_outbound_metrics;
 #[cfg(test)]
 pub(crate) use stall::OUTBOUND_STALL_LIMIT;
+pub(crate) use stall::render_outbound_metrics;
 
-use crate::connection::ConnectionTermination;
 use crate::AppErr;
+use crate::connection::ConnectionTermination;
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use kxed_runtime::fabric::Reject;
-use kxed_runtime::presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
+use kxed_runtime::presence::{CONNECTION_OUTBOUND_CAPACITY, ClientFrame};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::time::Instant;

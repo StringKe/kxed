@@ -1,4 +1,4 @@
-use super::{Command, Outcome, Reply, PAYLOAD_BYTES, PORT_ENV};
+use super::{Command, Outcome, PAYLOAD_BYTES, PORT_ENV, Reply};
 use kxed_bench::{epoch_ms, percentile_us, resources, wait_until_epoch};
 use std::collections::VecDeque;
 use std::io::Write;

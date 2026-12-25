@@ -1,5 +1,5 @@
 use crate::support::evidence::Evidence;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::collections::BTreeSet;
 
 #[derive(Default)]
@@ -45,11 +45,7 @@ pub enum Version {
 
 impl Version {
     pub fn of(image: &str, head: &str) -> Self {
-        if image == head {
-            Self::Head
-        } else {
-            Self::Old
-        }
+        if image == head { Self::Head } else { Self::Old }
     }
 }
 

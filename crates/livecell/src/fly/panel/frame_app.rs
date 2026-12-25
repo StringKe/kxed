@@ -1,10 +1,10 @@
+use super::TopbarCtx;
 use super::frame::{PanelFrame, PanelFrameView};
 use super::hook_runtime::with_frame_ctx;
 use super::page::{host_topbar_end_items, resolve_app_launcher_url, wrap_impersonation_banner};
-use super::TopbarCtx;
 use crate::hooks::HookLayoutKind;
 use crate::sdui::panel::{AppLayout, SubNavigation};
-use crate::sdui::{render_with_assets, Language, RenderSink, RenderSsr, SchemaRender};
+use crate::sdui::{Language, RenderSink, RenderSsr, SchemaRender, render_with_assets};
 
 impl PanelFrame {
     /// 以 `AppLayout` 渲染无左侧业务侧栏的应用页（供 `/account/*` 个人账号中心等独立页使用）：

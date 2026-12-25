@@ -5,8 +5,8 @@ use crate::auth::sync::{AppAuthzManifest, AuthSyncHub, AuthSyncSpoke, RoleTempla
 use crate::mesh::plugin::test_mesh_loopback_pair;
 use kxed_core::auth::{EntityTypeSchema, SchemaRegistry};
 use sea_orm::Database;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn multi_role_registry() -> SchemaRegistry {
     let mut reg = SchemaRegistry::new();
@@ -121,11 +121,13 @@ async fn hub_swap_to_empty_store_auto_reregisters_manifest_on_sync_once() {
 
     // 3. 重复触发保持幂等：不再重新注册。
     assert!(!spoke.sync_once_via_mesh().await.unwrap());
-    assert!(spoke
-        .ensure_manifest_registered_via_mesh()
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        spoke
+            .ensure_manifest_registered_via_mesh()
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(updates_b.load(Ordering::SeqCst), 1);
 }
 

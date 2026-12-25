@@ -1,7 +1,7 @@
 //! Builder 的块与块类型，以及从 store 的 `kind` 字段按类型重建块。
 
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
 use crate::sdui::PreEscaped;
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
 use serde_json::Value;
 use std::collections::HashMap;
 

@@ -1,6 +1,6 @@
 use super::{account_command, account_target, accounts, require_user};
 use crate::livecell::fly::FlyAccountPlugin;
-use kxed_core::command::{prompt_secret, usage_error, Command, Output, Record};
+use kxed_core::command::{Command, Output, Record, prompt_secret, usage_error};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use kxed_livecell::fly::account::decode_totp_secret;
 

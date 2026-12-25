@@ -71,18 +71,22 @@ async fn session_store_cas_rejects_stale_snapshot_after_concurrent_update() {
     let mut next_a = loaded_a.clone();
     next_a.offset = 50;
     next_a.version = 1;
-    assert!(sessions
-        .compare_and_swap(&loaded_a, &next_a, retention)
-        .await
-        .unwrap());
+    assert!(
+        sessions
+            .compare_and_swap(&loaded_a, &next_a, retention)
+            .await
+            .unwrap()
+    );
 
     let mut next_b = loaded_b.clone();
     next_b.offset = 60;
     next_b.version = 1;
-    assert!(!sessions
-        .compare_and_swap(&loaded_b, &next_b, retention)
-        .await
-        .unwrap());
+    assert!(
+        !sessions
+            .compare_and_swap(&loaded_b, &next_b, retention)
+            .await
+            .unwrap()
+    );
 
     let latest = sessions.get(&initial.upload_id).await.unwrap().unwrap();
     assert_eq!(latest.offset, 50);

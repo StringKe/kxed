@@ -2,11 +2,11 @@
 
 use super::{Tab, TabPlacement, Tabs, TabsType};
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
-    Schema, SchemaComponent, Size, Surface,
+    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaComponent, Size,
+    Surface, field_api::component_asset_builders,
 };
 use crate::sdui::table::escape_segment;
-use crate::sdui::{push_assets, Assets, RenderSink};
+use crate::sdui::{Assets, RenderSink, push_assets};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 

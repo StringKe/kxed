@@ -1,5 +1,5 @@
-use crate::app::config_check_tests::runtime_with;
 use crate::App;
+use crate::app::config_check_tests::runtime_with;
 
 fn misregistered() -> App {
     App::new()
@@ -148,7 +148,7 @@ fn config_check_emits_non_blocking_post_quantum_readiness_hints() {
 #[test]
 fn default_timeout_covers_claim_span_and_hint_changes_at_boundary() {
     use super::resident_call_timeout_hint;
-    use kxed_runtime::resident::{claim_span, ResidentSettings};
+    use kxed_runtime::resident::{ResidentSettings, claim_span};
     use std::time::Duration;
 
     let defaults = ResidentSettings::default();

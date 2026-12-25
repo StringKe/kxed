@@ -24,8 +24,8 @@ pub use core::{
 pub use ctx::AppCtxStateMachine;
 pub use error::StateMachineError;
 pub use events::{
-    redact_identifier, StateMachineEventEmitter, StateMachineEventKind, StateMachineEventListener,
-    StateMachineTransitionEvent,
+    StateMachineEventEmitter, StateMachineEventKind, StateMachineEventListener,
+    StateMachineTransitionEvent, redact_identifier,
 };
 pub use flow::{
     ChildSteps, Flow, FlowBuilder, FlowData, FlowDefinition, FlowError, FlowSnapshot, Lease,
@@ -60,6 +60,10 @@ pub use store::RedisStateMachineStore;
     )))
 )]
 pub use store::SqlStateMachineStore;
+pub use store::{
+    CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord,
+    MemoryStateMachineStore, StateMachineStore, StoreError, StoreFuture, TransitionRecord,
+};
 #[cfg(all(
     any(
         feature = "state-machine-sql",
@@ -78,8 +82,4 @@ pub use store::SqlStateMachineStore;
     )))
 )]
 pub use store::{state_machine_migrations, state_machine_migrations_with_tables};
-pub use store::{
-    CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord,
-    MemoryStateMachineStore, StateMachineStore, StoreError, StoreFuture, TransitionRecord,
-};
 pub use tables::StateMachineTables;

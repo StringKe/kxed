@@ -1,5 +1,5 @@
-use crate::support::idempotent::{classify, Submitted};
-use anyhow::{bail, ensure, Result};
+use crate::support::idempotent::{Submitted, classify};
+use anyhow::{Result, bail, ensure};
 use serde_json::Value;
 use std::time::Duration;
 

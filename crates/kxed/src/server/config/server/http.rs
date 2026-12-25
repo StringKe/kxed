@@ -3,7 +3,7 @@ use super::super::limits::{
     DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES, DEFAULT_HTTP_MAX_BODY_BYTES, DEFAULT_HTTP_MAX_IN_FLIGHT,
     MAX_HTTP_IN_FLIGHT_BODY_LIMIT, MAX_HTTP_TIMEOUT_LIMIT,
 };
-use super::{bounded_count, config_error, ConfigError, ConfigSection, ServerConfig};
+use super::{ConfigError, ConfigSection, ServerConfig, bounded_count, config_error};
 use std::collections::BTreeMap;
 use std::time::Duration;
 

@@ -1,8 +1,8 @@
-use super::{with_relation_query, EmbeddedRelationsState};
+use super::{EmbeddedRelationsState, with_relation_query};
 use crate::fly::i18n;
 use crate::fly::resource::hook_bridge::{self, RelationsHooks};
-use crate::sdui::{push_style, RenderCtx, RenderSink};
-use kxed_view::{view, Lazy};
+use crate::sdui::{RenderCtx, RenderSink, push_style};
+use kxed_view::{Lazy, view};
 
 impl<O: Clone + Send + Sync + 'static> EmbeddedRelationsState<O> {
     pub(crate) fn render(

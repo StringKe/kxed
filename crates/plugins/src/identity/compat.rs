@@ -5,7 +5,7 @@ use kxed_core::crypto::{AppKey, AppKeyRing, BlindIndexKeyRing};
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_utils::crypto::{is_constant_time_eq, sha256_hex};
 use kxed_utils::time::{
-    parse_rfc3339_lenient, system_time_from_unix_micros, system_time_to_unix_micros, TimeError,
+    TimeError, parse_rfc3339_lenient, system_time_from_unix_micros, system_time_to_unix_micros,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;

@@ -1,8 +1,8 @@
 use super::*;
 use crate::plugin::AppState;
 use crate::{ConfigError, ConfigLoader, ConfigRepository, StatusCode};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use std::fs;
 
 fn raw_key(byte: u8) -> [u8; MIN_APP_KEY_BYTES] {

@@ -6,8 +6,8 @@ use super::super::{ConnectOutcome, ConnectedPage, LivecellRuntime, PageCell};
 use super::TopicMessage;
 use crate::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventCtx, LiveComponent,
-    LiveError, LiveResult, LivecellLimits, MountCtx, MountedPage, RenderCtx, RenderSink,
-    SessionPush, Viewer, PROTOCOL_VERSION,
+    LiveError, LiveResult, LivecellLimits, MountCtx, MountedPage, PROTOCOL_VERSION, RenderCtx,
+    RenderSink, SessionPush, Viewer,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;

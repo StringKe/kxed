@@ -1,17 +1,17 @@
 use super::dry_run::{
-    plan_install_files, plan_remove_record, plan_uninstall_record, plan_unit_and_service,
-    plan_unit_state, PlanFlags,
+    PlanFlags, plan_install_files, plan_remove_record, plan_uninstall_record,
+    plan_unit_and_service, plan_unit_state,
 };
 use super::install::prev_path;
 use super::{
     INSTALL, SERVICE_ADD, SERVICE_DISABLE, SERVICE_ENABLE, SERVICE_REMOVE, SERVICE_RESTART,
     SERVICE_START, SERVICE_STOP, SERVICE_UPDATE, SETUP, UNINSTALL,
 };
-use crate::app::cli::builtin::tests::call;
 use crate::App;
+use crate::app::cli::builtin::tests::call;
 use axum::http::StatusCode;
-use kxed_core::command::{Output, ParsedArgs, Table};
 use kxed_core::ConfigLoader;
+use kxed_core::command::{Output, ParsedArgs, Table};
 use serde_json::Value;
 
 fn test_app(environment: &str) -> App {
@@ -173,9 +173,11 @@ async fn install_dry_run_covers_first_install_upgrade_unchanged_and_zero_writes(
     assert!(changed);
     let upgrade_rows = table_rows(&Output::from(upgrade_table));
     assert_row(&upgrade_rows, "binary", "would_upgrade");
-    assert!(upgrade_rows
-        .iter()
-        .any(|(i, p, s)| i == "backup" && p.ends_with("demo.prev") && s == "would_backup"));
+    assert!(
+        upgrade_rows
+            .iter()
+            .any(|(i, p, s)| i == "backup" && p.ends_with("demo.prev") && s == "would_backup")
+    );
     assert_eq!(std::fs::read(&target).unwrap(), b"old-v1");
     assert!(!prev_path(&target).exists() && !workdir.exists());
 

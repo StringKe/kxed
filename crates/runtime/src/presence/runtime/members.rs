@@ -1,8 +1,8 @@
 use super::PresenceRuntime;
 use crate::fabric::{AskError, AskHandlerError, Dest, NodeId, Uid};
 use crate::presence::members::{
-    ask_window, decode_query, decode_reply, encode_query, encode_reply, validate,
-    TopicMemberSource, TopicMembers, TopicMembersError, TOPIC_MEMBERS_KIND,
+    TOPIC_MEMBERS_KIND, TopicMemberSource, TopicMembers, TopicMembersError, ask_window,
+    decode_query, decode_reply, encode_query, encode_reply, validate,
 };
 use bytes::Bytes;
 use futures_util::StreamExt;

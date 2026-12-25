@@ -1,6 +1,6 @@
-use crate::sdui::actions::{Action, ActionIcon, Button, IconPosition, Link};
 use crate::sdui::Menu;
-use crate::sdui::{render_to_string, ClosureCtx, Color, PreEscaped, RenderOperation, Size, Viewer};
+use crate::sdui::actions::{Action, ActionIcon, Button, IconPosition, Link};
+use crate::sdui::{ClosureCtx, Color, PreEscaped, RenderOperation, Size, Viewer, render_to_string};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -17,8 +17,10 @@ fn unauthorized_and_hidden_actions_render_nothing_at_all() {
         .label("Delete")
         .authorize_viewer(|viewer| viewer.is_some_and(Viewer::is_authenticated));
     assert_eq!(render_for(&Viewer::anonymous(), &guarded), "");
-    assert!(render_for(&Viewer::authenticated("alice"), &guarded)
-        .contains("data-livecell-click=\"delete\""));
+    assert!(
+        render_for(&Viewer::authenticated("alice"), &guarded)
+            .contains("data-livecell-click=\"delete\"")
+    );
 
     assert_eq!(
         Action::make("archive").visible(false).render_to_string(),
@@ -195,7 +197,9 @@ fn keybindings_land_on_the_trigger_button_as_runtime_shortcuts() {
         .keybindings(["mod+s", "shift+enter"])
         .render_to_string();
     assert!(html.contains("data-livecell-keybinding=\"mod+s shift+enter\""));
-    assert!(html.contains("data-livecell-shortcut=\"[&quot;mod+s&quot;,&quot;shift+enter&quot;]\""));
+    assert!(
+        html.contains("data-livecell-shortcut=\"[&quot;mod+s&quot;,&quot;shift+enter&quot;]\"")
+    );
     assert!(!html.contains("x-data"), "{html}");
     assert!(!html.contains("x-on:keydown"), "{html}");
 

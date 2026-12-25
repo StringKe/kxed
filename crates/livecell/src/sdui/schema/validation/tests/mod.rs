@@ -8,7 +8,7 @@ mod rules;
 
 use super::*;
 use crate::sdui::schema::{Closure, ElementKind, Field};
-use crate::sdui::{render_to_string, RenderOperation, RenderSsr, Viewer};
+use crate::sdui::{RenderOperation, RenderSsr, Viewer, render_to_string};
 use serde_json::json;
 use std::collections::BTreeMap;
 

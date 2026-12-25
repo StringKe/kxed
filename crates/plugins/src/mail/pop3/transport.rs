@@ -1,7 +1,7 @@
+use crate::mail::pop3::Pop3AccountConfig;
 use crate::mail::pop3::codec::{
     classify_server_error, encode_base64, map_io_error, map_pop3_error,
 };
-use crate::mail::pop3::Pop3AccountConfig;
 use crate::mail::tls::{self, MailStream};
 use crate::mail::{MailAuth, MailError, MailTlsMode};
 use kxed_core::ExposeSecret;

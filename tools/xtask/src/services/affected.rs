@@ -1,4 +1,4 @@
-use super::rounds::{run_plan, Selection, Spec, Target, ROUNDS};
+use super::rounds::{ROUNDS, Selection, Spec, Target, run_plan};
 use crate::support;
 use anyhow::Result;
 use std::path::Path;

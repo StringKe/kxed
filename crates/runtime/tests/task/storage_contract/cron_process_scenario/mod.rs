@@ -8,11 +8,11 @@ pub use drain::{catch_up_interrupted_by_drain, drained_executor_settles_once};
 pub use faults::{
     killed_executor_recovers, shared_schedules_trigger_once, stopped_scheduler_is_replaced,
 };
-pub use worker::{serve, CronWorker};
+pub use worker::{CronWorker, serve};
 
 use jiff::{Timestamp, ZonedDateTime};
-use kxed_core::testing::{EVENT_LIMIT, UNTESTED_LEASE};
 use kxed_core::AppCtxAccess as _;
+use kxed_core::testing::{EVENT_LIMIT, UNTESTED_LEASE};
 use kxed_runtime::task::storage::{TaskStore, TaskStoreError};
 use kxed_runtime::task::{
     CronHandle, CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, NormalTask,
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
-use worker::{append, CronHost};
+use worker::{CronHost, append};
 
 fn settings() -> TaskSettings {
     let mut settings = crate::service_support::settings();

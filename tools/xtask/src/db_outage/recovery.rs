@@ -1,7 +1,7 @@
-use super::client::{task_id, Client, Probe};
+use super::client::{Client, Probe, task_id};
 use super::outage::PROBE_MS;
-use super::run::{Run, Task, POLL};
-use anyhow::{anyhow, bail, ensure, Result};
+use super::run::{POLL, Run, Task};
+use anyhow::{Result, anyhow, bail, ensure};
 use std::time::{Duration, Instant};
 
 const READS_AFTER_RECOVERY: usize = 20;

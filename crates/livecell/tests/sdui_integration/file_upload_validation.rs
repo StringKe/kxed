@@ -1,5 +1,5 @@
 use kxed_livecell::sdui::{FileUpload, Validator};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn file(token: &str, content_type: &str, size: u64) -> Value {
     json!({"token": token, "name": "upload.bin", "content_type": content_type, "size": size})

@@ -1,4 +1,4 @@
-use super::support::{config, connect, payload, read_frame, text, write_frame, IO_LIMIT};
+use super::support::{IO_LIMIT, config, connect, payload, read_frame, text, write_frame};
 use crate::load::{CallFuture, Client, Outcome, Target};
 use kxed::net::{Tcp, TcpService};
 use kxed::{App, AppErr};

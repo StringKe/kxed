@@ -1,6 +1,6 @@
-use super::{fuzz_metadata, MANIFEST};
+use super::{MANIFEST, fuzz_metadata};
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
@@ -39,7 +39,9 @@ pub(super) fn check() -> Result<()> {
             problems.join("\n")
         );
     }
-    println!("fuzz/Cargo.lock is current and every package shared with Cargo.lock has the same version and source");
+    println!(
+        "fuzz/Cargo.lock is current and every package shared with Cargo.lock has the same version and source"
+    );
     Ok(())
 }
 

@@ -1,4 +1,4 @@
-use super::node::{until, GossipPort, WAIT};
+use super::node::{GossipPort, WAIT, until};
 use kxed::app::AddrFile;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -309,5 +309,8 @@ fn overflow_waits_a_full_takeover_span_after_sixty_five_real_departures() {
         assert_eq!(body.trim().parse::<usize>().expect("counter"), index + 1);
         assert!(observe(&stable, STABLE));
     }
-    eprintln!("overflow PASS departures={DEPARTURES} claim_span={CLAIM_SPAN:?} since_final_batch_kill={:?} owners={owners}", last_departure.elapsed());
+    eprintln!(
+        "overflow PASS departures={DEPARTURES} claim_span={CLAIM_SPAN:?} since_final_batch_kill={:?} owners={owners}",
+        last_departure.elapsed()
+    );
 }

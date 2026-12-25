@@ -1,10 +1,10 @@
 //! 死信按页重放的一轮边界：SQL 与 Redis 两个测试 binary 共用，存储只经 `Arc<dyn TaskStore>` 传入。
 
-use crate::service_support::{settings, settled, until_async, STORAGE_SETTLE, UNTESTED_LEASE};
+use crate::service_support::{STORAGE_SETTLE, UNTESTED_LEASE, settings, settled, until_async};
 use bytes::Bytes;
+use kxed_core::AppCtxAccess as _;
 use kxed_core::audit::Actor;
 use kxed_core::plugin::PluginManager;
-use kxed_core::AppCtxAccess as _;
 use kxed_runtime::task::storage::{
     DeadCount, StoredTaskType, TaskAdmission, TaskClaim, TaskStore, TaskStoreError,
 };
@@ -13,8 +13,8 @@ use kxed_runtime::task::{
     TaskId, TaskMode, TaskPriority, TaskService, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 mod failing;
 mod lagging;

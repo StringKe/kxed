@@ -2,14 +2,14 @@
 
 use super::query::{resolve_active_tab, target_matches_relation};
 use super::{
-    with_view_tab_query, ViewBlock, ViewContent, ACTION_SELECT_VIEW_TAB, ACTION_SYNC_EMBEDDED_QUERY,
+    ACTION_SELECT_VIEW_TAB, ACTION_SYNC_EMBEDDED_QUERY, ViewBlock, ViewContent, with_view_tab_query,
 };
-use crate::fly::resource::{EmbeddedRelation, ACTION_REFRESH_RELATION};
+use crate::fly::resource::{ACTION_REFRESH_RELATION, EmbeddedRelation};
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentOperation, EventCtx, Language, LiveResult, MountCtx,
     Style, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// `ViewPage` 持有的 `view_content` 运行时宿主。

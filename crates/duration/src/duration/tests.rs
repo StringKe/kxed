@@ -1,4 +1,4 @@
-use super::{format_duration, parse_duration, Error};
+use super::{Error, format_duration, parse_duration};
 use std::time::Duration;
 
 fn parsed(text: &str) -> Duration {

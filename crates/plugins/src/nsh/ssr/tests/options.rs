@@ -38,9 +38,11 @@ async fn remote_images_render_only_for_granted_hosts() {
         .unwrap()
         .with_network_hosts(["img.example.org"])
         .unwrap();
-    assert!(!html(get(&other, "/").await)
-        .await
-        .contains("cdn.example.com"));
+    assert!(
+        !html(get(&other, "/").await)
+            .await
+            .contains("cdn.example.com")
+    );
 }
 
 #[tokio::test]

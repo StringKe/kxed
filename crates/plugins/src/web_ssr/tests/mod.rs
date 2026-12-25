@@ -1,8 +1,8 @@
-use crate::web_ssr::{sha256_hex, WebSsrPlugin};
+use crate::web_ssr::{WebSsrPlugin, sha256_hex};
+use axum::Router;
 use axum::body::to_bytes;
 use axum::http::Request;
 use axum::response::Response;
-use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use std::fs;
 use tempfile::TempDir;

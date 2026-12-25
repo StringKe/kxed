@@ -1,8 +1,8 @@
-use super::{quoted, Dialect, Driver};
-use crate::task::storage::sql::claim::{decode_rows, ClaimCandidate, WindowKey};
+use super::{Dialect, Driver, quoted};
+use crate::task::TaskFuture;
+use crate::task::storage::sql::claim::{ClaimCandidate, WindowKey, decode_rows};
 use crate::task::storage::sql::group::{GroupCommit, GroupMode};
 use crate::task::storage::sql::{SqlTaskStore, TaskStoreError};
-use crate::task::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, SelectStatement};
 use sea_orm::{ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, Statement};
@@ -52,7 +52,9 @@ impl Driver for Sqlite {
     }
 
     fn catalog(&self, tables: &str, indexes: &str) -> String {
-        format!("SELECT COUNT(*) FROM sqlite_schema WHERE (type = 'table' AND name IN ({tables})) OR (type = 'index' AND (tbl_name, name) IN (VALUES {indexes}))")
+        format!(
+            "SELECT COUNT(*) FROM sqlite_schema WHERE (type = 'table' AND name IN ({tables})) OR (type = 'index' AND (tbl_name, name) IN (VALUES {indexes}))"
+        )
     }
 
     fn columns(&self, tables: &[&str], columns: &[&str]) -> String {

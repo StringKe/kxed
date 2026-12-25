@@ -5,8 +5,8 @@ mod launcher;
 use super::{Access, Counter};
 use crate::fly::panel::{AppLink, AppSwitcherMode, Panel};
 use crate::sdui::{LivecellRuntime, PreEscaped, Viewer};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 pub(super) fn counter() -> Counter {
     Counter {
@@ -54,9 +54,11 @@ pub(super) fn topbar(html: &str) -> &str {
 async fn panel_degrades_to_static_brand_when_zero_or_one_app() {
     for apps in [
         Vec::new(),
-        vec![AppLink::new("OnlyApp", "https://only.example/admin")
-            .parent("MiniApp 裂变站")
-            .active()],
+        vec![
+            AppLink::new("OnlyApp", "https://only.example/admin")
+                .parent("MiniApp 裂变站")
+                .active(),
+        ],
     ] {
         let html = render_panel(apps).await;
         let sidebar = aside(&html);
@@ -242,11 +244,7 @@ async fn single_root_folder_flattens_and_keeps_search_for_six_or_more() {
             let link = AppLink::new(format!("Mini {i}"), format!("https://m{i}.example/admin"))
                 .parent("MiniApp 裂变站")
                 .order(i);
-            if i == 1 {
-                link.active()
-            } else {
-                link
-            }
+            if i == 1 { link.active() } else { link }
         })
         .collect();
     let html_three = render_panel(three).await;
@@ -266,11 +264,7 @@ async fn single_root_folder_flattens_and_keeps_search_for_six_or_more() {
                 .category("增长核心")
                 .parent("MiniApp 裂变站")
                 .order(i);
-            if i == 2 {
-                link.active()
-            } else {
-                link
-            }
+            if i == 2 { link.active() } else { link }
         })
         .collect();
     let html_eight = render_panel(eight).await;

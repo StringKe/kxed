@@ -55,7 +55,7 @@ pub(crate) fn read_only_statement(sql: &str, dialect: SqlDialect) -> Result<&str
             Token::Semicolon => seen_semicolon = true,
             _ if seen_semicolon => return Err(rejected("raw SQL must be a single statement")),
             Token::Word(word) if denied(word) => {
-                return Err(rejected(format!("raw SQL must not use {word}")))
+                return Err(rejected(format!("raw SQL must not use {word}")));
             }
             _ => {}
         }

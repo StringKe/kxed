@@ -1,7 +1,7 @@
 //! `task list`、`task show`、`task cancel` 读写服务进程共用的存储；命令进程不监听、不入网。
 
 use crate::service::Service;
-use crate::support::{cli, cli_with, row_where, rows, Workdir, TASK};
+use crate::support::{TASK, Workdir, cli, cli_with, row_where, rows};
 use kxed::prelude::*;
 use kxed::serde_json::Value;
 use kxed::testing::UNTESTED_LEASE;

@@ -8,8 +8,8 @@ mod loading;
 mod outcomes;
 
 use super::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
-use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::ResourceError;
+use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::{
     ConnectOutcome, ConnectedPage, Effect, LiveComponent, LiveTest, LivecellRuntime, PageLanguage,
     PreEscaped, RenderCtx, RenderSsr, ServerMessage, Stat, StatWidget, Viewer,

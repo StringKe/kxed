@@ -2,7 +2,7 @@
 
 use sea_orm::sea_query::{Order, Query};
 use sea_orm::{ConnectionTrait, DbErr, DynIden, FromQueryResult};
-use sea_orm_migration::{seaql_migrations, MigratorTrait};
+use sea_orm_migration::{MigratorTrait, seaql_migrations};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{LazyLock, RwLock};
 

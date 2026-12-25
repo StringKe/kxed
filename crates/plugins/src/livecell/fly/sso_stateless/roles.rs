@@ -1,5 +1,5 @@
 use super::{
-    now_unix, StatelessSsoClaims, StatelessSsoRuntime, SyncedRoleEntry, MAX_CACHED_CLAIMS,
+    MAX_CACHED_CLAIMS, StatelessSsoClaims, StatelessSsoRuntime, SyncedRoleEntry, now_unix,
 };
 use crate::auth::{AuthSyncSpoke, EntityStore, StoredEdge};
 use futures_util::future::join_all;

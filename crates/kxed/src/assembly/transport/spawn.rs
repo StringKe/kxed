@@ -1,19 +1,19 @@
+use super::TransportPlugin;
 use super::bind::{PendingTransport, PreparedRoutes};
 use super::http_listeners::spawn_extra_http_listeners;
 use super::sockets::{BoundSockets, BoundTcp, BoundUdp};
-use super::TransportPlugin;
 use crate::outbound::datagram::DatagramSender;
 use crate::plugin::{PluginError, PluginResult, PublicHttpGraphs, SealedHttpPipeline};
 use crate::protocol::http::serve as http_serve;
-use crate::protocol::http::{compression, health_router, ConnectionScope, HttpState, ServeOptions};
+use crate::protocol::http::{ConnectionScope, HttpState, ServeOptions, compression, health_router};
 use crate::protocol::tls::TlsHandshake;
 use crate::protocol::{
     mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer,
     track_http_requests,
 };
 use crate::server::{HttpListener, Runtime, RuntimeTask};
-use axum::http::StatusCode;
 use axum::Router as AxumRouter;
+use axum::http::StatusCode;
 use kxed_core::{catch_route_conflict, claims_reserved_http_path};
 use std::sync::Arc;
 use std::time::Duration;
@@ -330,5 +330,4 @@ impl TransportPlugin {
     }
 }
 
-const RESERVED_PATH_CLAIMED: &str =
-    "a plugin transform claimed a reserved path: /healthz, /readyz, and /metrics are reserved by kxed";
+const RESERVED_PATH_CLAIMED: &str = "a plugin transform claimed a reserved path: /healthz, /readyz, and /metrics are reserved by kxed";

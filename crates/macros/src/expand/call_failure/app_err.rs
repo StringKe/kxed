@@ -1,4 +1,4 @@
-use super::{mentions_type_param, wildcard, Outcome, Outcomes};
+use super::{Outcome, Outcomes, mentions_type_param, wildcard};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::DeriveInput;

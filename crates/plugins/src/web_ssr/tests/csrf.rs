@@ -1,9 +1,9 @@
 use super::*;
-use crate::session::{csrf_token, Session, SessionPlugin};
+use crate::session::{Session, SessionPlugin, csrf_token};
 use crate::web_ssr::WebSsrPlugin;
 use axum::body::Body;
-use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::StatusCode;
+use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::routing::get;
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::Arc;
@@ -37,9 +37,11 @@ async fn ssr_reads_an_existing_csrf_token_and_mints_one_only_for_synchronizer_to
     let anonymous = get_response(&router, Request::get("/").body(Body::empty()).unwrap()).await;
     assert_eq!(anonymous.status(), StatusCode::OK);
     assert!(anonymous.headers().get(SET_COOKIE).is_none());
-    assert!(read_body_string(anonymous)
-        .await
-        .contains("<p>csrf=none</p>"));
+    assert!(
+        read_body_string(anonymous)
+            .await
+            .contains("<p>csrf=none</p>")
+    );
 
     let seeded = get_response(
         &router,
@@ -62,9 +64,11 @@ async fn ssr_reads_an_existing_csrf_token_and_mints_one_only_for_synchronizer_to
             .unwrap(),
     )
     .await;
-    assert!(read_body_string(with_session)
-        .await
-        .contains(&format!("<p>csrf={token}</p>")));
+    assert!(
+        read_body_string(with_session)
+            .await
+            .contains(&format!("<p>csrf={token}</p>"))
+    );
 
     let mut synchronizer = Request::get("/").body(Body::empty()).unwrap();
     synchronizer.extensions_mut().insert(Arc::new(

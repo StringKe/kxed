@@ -2,10 +2,10 @@
 //! 升级需要 facade runtime 的连接写入面，harness 对升级请求回 501。
 
 use crate::{RequestContext, WsGetFn, WsRoute};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::Router;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 
 pub(super) fn mount_ws_routes(mut router: Router, routes: &[WsRoute]) -> Router {
     for route in routes {

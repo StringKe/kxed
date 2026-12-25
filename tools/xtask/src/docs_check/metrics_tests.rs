@@ -1,4 +1,4 @@
-use super::metrics::{compare, design_labels, design_table, produced_labels, Labels};
+use super::metrics::{Labels, compare, design_labels, design_table, produced_labels};
 use std::collections::BTreeSet;
 
 const DESIGN: &str = "## 18. Metrics\n\n### 18.2 Metrics\n\n| 领域 | Series |\n|---|---|\n| Event | `kxed_event_drop_total{name}`、`kxed_event_handler_total{name}`、`kxed_ready` |\n| HTTP | `kxed_http_request_duration_seconds{method,class}`、`kxed_udp_reply_reject_total{reason=\"amplification\"}` |\n";

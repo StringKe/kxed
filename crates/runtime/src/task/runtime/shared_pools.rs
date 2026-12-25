@@ -1,5 +1,5 @@
-use super::queues::{ReadyQueue, RetryQueue, ScheduledQueue};
 use super::RuntimeShared;
+use super::queues::{ReadyQueue, RetryQueue, ScheduledQueue};
 use crate::task::entry::{Entry, StoredOutcome, WorkItem};
 use crate::task::{TaskId, TaskStatus};
 use std::collections::HashMap;

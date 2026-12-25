@@ -1,6 +1,6 @@
 //! postcard 形式：四个字段依次写出，只有 `steps` 策略再追加退避表。tuple 不带长度前缀，没有退避表的策略与加入退避表之前逐字节相同，持久信封、Cron 模板、wire 与幂等指纹里的已有字节都不变。
 
-use super::{RetryPolicy, MAX_RETRY_STEPS, STEPS};
+use super::{MAX_RETRY_STEPS, RetryPolicy, STEPS};
 use serde::de::{Error as _, SeqAccess, Visitor};
 use serde::ser::SerializeTuple;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

@@ -1,15 +1,15 @@
 //! forward 开启时上传只在字节预留成功之前占准入名额：挂在慢 handler 里的上传不挤掉命令。
 
-use crate::scripted::{plugin, ScriptedMesh};
+use crate::scripted::{ScriptedMesh, plugin};
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::{
-    LivecellForward, MountedPage, UploadHandler, UploadedFile, Viewer, PROTOCOL_VERSION,
+    LivecellForward, MountedPage, PROTOCOL_VERSION, UploadHandler, UploadedFile, Viewer,
 };
 use serde_json::json;
 use std::sync::Arc;
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::{Semaphore, mpsc};
 use tower::ServiceExt;
 
 fn upload(page: &MountedPage, name: &str) -> Request<Body> {

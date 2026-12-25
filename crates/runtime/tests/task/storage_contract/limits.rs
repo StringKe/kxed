@@ -1,5 +1,5 @@
-use super::{admission, claim, declaration, Store, RETENTION};
-use crate::service_support::{until_async, UNTESTED_LEASE};
+use super::{RETENTION, Store, admission, claim, declaration};
+use crate::service_support::{UNTESTED_LEASE, until_async};
 use kxed_runtime::task::storage::{
     ClaimLimit, StoredTask, StoredTaskType, TaskAdmission, TaskClaim, TaskRate,
 };
@@ -38,11 +38,13 @@ pub async fn global_concurrency_caps_running_tasks_across_connections(store: Sto
     let ids = admit(&store, 5).await;
     let first = store.claim(limited(1, None, Some(2))).await.unwrap();
     assert_eq!(first.len(), 2);
-    assert!(other
-        .claim(limited(2, None, Some(2)))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        other
+            .claim(limited(2, None, Some(2)))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     for id in &ids {
         let record = other.get(*id).await.unwrap().unwrap();
         let running = first.iter().any(|task| task.admission.id == *id);
@@ -54,11 +56,13 @@ pub async fn global_concurrency_caps_running_tasks_across_connections(store: Sto
     finish(&store, &first[0]).await;
     let second = other.claim(limited(2, None, Some(2))).await.unwrap();
     assert_eq!(second.len(), 1);
-    assert!(store
-        .claim(limited(1, None, Some(2)))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .claim(limited(1, None, Some(2)))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(store.release(first[1].lease.unwrap()).await.unwrap());
     assert_eq!(
         other.claim(limited(2, None, Some(2))).await.unwrap().len(),
@@ -108,11 +112,13 @@ pub async fn a_global_slot_follows_the_lease_of_its_holder(store: Store, other: 
     assert_eq!(held.len(), 1);
     let lease = held[0].lease.unwrap();
     assert!(store.renew(lease, UNTESTED_LEASE).await.unwrap());
-    assert!(other
-        .claim(limited(2, None, Some(1)))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        other
+            .claim(limited(2, None, Some(1)))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(store.renew(lease, Duration::from_millis(1)).await.unwrap());
     until_async(async || {
         !other
@@ -133,11 +139,13 @@ pub async fn a_rate_window_caps_starts_across_connections(store: Store, other: S
     for task in &first {
         finish(&store, task).await;
     }
-    assert!(other
-        .claim(limited(2, hourly, None))
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        other
+            .claim(limited(2, hourly, None))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(other.claim(claim(2)).await.unwrap().len(), 2);
 }
 

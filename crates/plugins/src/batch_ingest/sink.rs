@@ -3,8 +3,8 @@
 use crate::batch_ingest::{BatchFlushError, BatchPipelineOptions};
 use async_trait::async_trait;
 use kxed_core::AppCtx;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::marker::PhantomData;
 use std::sync::Arc;
 

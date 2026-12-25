@@ -1,7 +1,7 @@
 //! AsyncAPI 3 文档：每个带 `#[subscription(topic = ..)]` 的对外 procedure 一个 channel，列出事件名、元素 schema 与交付语义；可用传输是 SSE、WS、TCP 与 gRPC。
 
-use kxed_runtime::procedure::{public_list, schema, Delivery};
-use serde_json::{json, Map, Value};
+use kxed_runtime::procedure::{Delivery, public_list, schema};
+use serde_json::{Map, Value, json};
 
 /// `version` 写进 `info.version`，与 OpenAPI 的接口版本同源。
 pub(crate) fn build(version: &str) -> Result<Value, String> {

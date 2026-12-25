@@ -5,12 +5,12 @@ use super::launchd;
 use super::service::{self, resolve_name};
 use super::service_ops::LifecycleAction;
 use super::service_spec::{ServiceBackendKind, ServiceSpec};
-use super::systemd::{self, file_identity, io_failure, Scope};
+use super::systemd::{self, Scope, file_identity, io_failure};
 use super::{config_error, display};
 use crate::app::cli::builtin::BuiltinOutcome;
 use crate::{App, AppErr};
 use axum::http::StatusCode;
-use kxed_core::command::{usage_error, Output, ParsedArgs, Record, Table};
+use kxed_core::command::{Output, ParsedArgs, Record, Table, usage_error};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 

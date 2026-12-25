@@ -101,9 +101,11 @@ async fn a_listener_name_registered_twice_fails_before_binding_with_both_call_si
         "{message}"
     );
     let udp_twice = App::new().udp("voice", udp()).udp("voice", udp());
-    assert!(start_error(udp_twice)
-        .await
-        .contains("App::udp(\"voice\") is registered twice"));
+    assert!(
+        start_error(udp_twice)
+            .await
+            .contains("App::udp(\"voice\") is registered twice")
+    );
     let invalid = start_error(App::new().tcp("Game Room", tcp())).await;
     assert!(invalid.contains("[a-z0-9_]"), "{invalid}");
 

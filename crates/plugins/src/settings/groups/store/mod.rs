@@ -4,13 +4,13 @@ mod schema;
 
 pub(crate) use schema::create_settings_statement;
 
-use crate::seaorm::audit::history::{record_with, AuditTables};
+use crate::seaorm::audit::history::{AuditTables, record_with};
 use crate::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, DbErr, SqlErr, Statement, TransactionTrait,
     Value,
 };
-use crate::settings::tables::{SettingsTables, DEFAULT_SETTINGS_TABLE};
 use crate::settings::SettingsError;
+use crate::settings::tables::{DEFAULT_SETTINGS_TABLE, SettingsTables};
 use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;

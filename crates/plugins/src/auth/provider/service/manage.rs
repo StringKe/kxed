@@ -1,12 +1,12 @@
-use super::token::JwtAccessTokenClaims;
 use super::OAuthProviderService;
+use super::token::JwtAccessTokenClaims;
 use crate::auth::provider::crypto::{hash_secret, now_unix_secs, parse_scopes};
 use crate::auth::provider::{
     IntrospectionResponse, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredClient,
     StoredTokenKind,
 };
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 
 /// 从 HTTP Basic Auth 头提取出的客户端凭据。

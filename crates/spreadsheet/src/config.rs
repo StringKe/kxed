@@ -1,5 +1,5 @@
-use kxed_core::plugin::{Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult};
 use kxed_core::ConfigSection;
+use kxed_core::plugin::{Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult};
 use serde::Deserialize;
 use std::time::Duration;
 

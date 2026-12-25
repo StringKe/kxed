@@ -3,9 +3,9 @@
 use super::support::{Browser, Fixture};
 use crate::auth::{MemoryPasskeyStore, PasskeyCredential, PasskeyStore};
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 async fn post_json(
@@ -79,12 +79,16 @@ async fn login_page_and_passkey_login_start_contract() {
     assert_eq!(login.status, StatusCode::OK);
     assert!(login.html.contains("data-kxed-passkey-login"));
     assert!(login.html.contains("data-kxed-passkey-conditional"));
-    assert!(login
-        .html
-        .contains(r#"data-kxed-passkey-start="/account/login/passkey/start""#));
-    assert!(login
-        .html
-        .contains(r#"data-kxed-passkey-finish="/account/login/passkey/finish""#));
+    assert!(
+        login
+            .html
+            .contains(r#"data-kxed-passkey-start="/account/login/passkey/start""#)
+    );
+    assert!(
+        login
+            .html
+            .contains(r#"data-kxed-passkey-finish="/account/login/passkey/finish""#)
+    );
     assert!(login.html.contains("data-kxed-passkey-csrf="));
     let csrf = login.csrf();
 
@@ -185,12 +189,14 @@ async fn passkey_management_page_register_start_and_delete_ownership() {
     let page = fixture.browser.get("/account/passkeys").await;
     assert_eq!(page.status, StatusCode::OK);
     assert!(page.html.contains("data-kxed-passkey-register"));
-    assert!(page
-        .html
-        .contains(r#"data-kxed-passkey-start="/account/passkeys/register/start""#));
-    assert!(page
-        .html
-        .contains(r#"data-kxed-passkey-finish="/account/passkeys/register/finish""#));
+    assert!(
+        page.html
+            .contains(r#"data-kxed-passkey-start="/account/passkeys/register/start""#)
+    );
+    assert!(
+        page.html
+            .contains(r#"data-kxed-passkey-finish="/account/passkeys/register/finish""#)
+    );
     assert!(page.html.contains(r#"data-1p-ignore="true""#));
     assert!(page.html.contains("MacBook Pro"));
     assert!(!page.html.contains("Bob Key"));
@@ -235,10 +241,12 @@ async fn passkey_management_page_register_start_and_delete_ownership() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(del_resp["ok"], true);
-    assert!(store
-        .list_by_subject(&alice_subject)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .list_by_subject(&alice_subject)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     fixture.running.shutdown().await.unwrap();
 }

@@ -1,12 +1,12 @@
 //! 本地注册表中单个激活实体的槽位资源、投递句柄与差分扫描条目。
 
-use crate::resident::ownership::OwnershipGuard;
 use crate::resident::ResidentId;
+use crate::resident::ownership::OwnershipGuard;
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::futures::Notified;
-use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc};
 use tokio::task::AbortHandle;
 
 /// 单条排队或处理中消息持有的进程级邮箱字节许可。

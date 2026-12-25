@@ -1,12 +1,12 @@
 //! `kxed-client-core` 核心单测：A/B 槽热更、CAS 增量差量、Ed25519 + SHA-256 校验、min_runtime 门控、单调 sequence 吊销、超时回滚、packs LRU GC、凭据拒明文与子应用 ACL。
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 #[cfg(not(any(target_os = "macos", target_os = "ios", windows)))]
 use kxed_client_core::credentials::Keychain;
 use kxed_client_core::ota::{
-    sha256_hex, AssetEntry, AssetManifest, BundleFetcher, BundleManifest, BundlePackage,
-    OriginCacheClearer, OtaConfig, OtaError, OtaManager, SignedRevocations, Slot, UpdateOutcome,
+    AssetEntry, AssetManifest, BundleFetcher, BundleManifest, BundlePackage, OriginCacheClearer,
+    OtaConfig, OtaError, OtaManager, SignedRevocations, Slot, UpdateOutcome, sha256_hex,
 };
 use kxed_client_core::subapp::{
     HostConfirmation, PackAcl, SafeAreaInsets, SubAppBridgeScript, SubAppHandler, SubAppRouter,
@@ -14,7 +14,7 @@ use kxed_client_core::subapp::{
 use kxed_core::AppErr;
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io::Write;

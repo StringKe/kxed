@@ -47,7 +47,7 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
             return Err(syn::Error::new_spanned(
                 &data.fields,
                 "#[derive(Command)] needs named fields or a unit struct; each field name becomes the argument name",
-            ))
+            ));
         }
     };
     let settings = attrs::container(input)?;

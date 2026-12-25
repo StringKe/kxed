@@ -2,11 +2,11 @@
 
 use super::guard;
 use crate::procedure::{
-    find, mutation, subscription, Caller, ProcedureBind, Streamed, WireOutput, AUTHZ_RECHECK_EVERY,
-    STREAM_BUFFER,
+    AUTHZ_RECHECK_EVERY, Caller, ProcedureBind, STREAM_BUFFER, Streamed, WireOutput, find,
+    mutation, subscription,
 };
-use futures_util::stream::{BoxStream, StreamExt};
 use futures_util::FutureExt;
+use futures_util::stream::{BoxStream, StreamExt};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest,
@@ -14,7 +14,7 @@ use kxed_core::auth::{
 use kxed_core::plugin::AppState;
 use kxed_core::stream_guard::REVALIDATE_INTERVAL;
 use kxed_core::{AppCtx, AppErr, Identity, RequestContext};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -329,9 +329,11 @@ async fn bench_bound_subscription_rechecks() {
             let before = GRANT_READS.lock().unwrap()["measure"];
             let started = std::time::Instant::now();
             for stream in &mut streams {
-                assert!(tokio::task::unconstrained(stream.next())
-                    .now_or_never()
-                    .is_none());
+                assert!(
+                    tokio::task::unconstrained(stream.next())
+                        .now_or_never()
+                        .is_none()
+                );
             }
             *ns = started.elapsed().as_nanos() / n as u128;
             assert_eq!(GRANT_READS.lock().unwrap()["measure"] - before, n);

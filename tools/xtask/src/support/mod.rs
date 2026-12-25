@@ -11,7 +11,7 @@ pub mod registry;
 pub mod smoke_ports;
 pub mod toolchain;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

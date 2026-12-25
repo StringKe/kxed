@@ -57,7 +57,9 @@ pub(super) fn check_database_session_backend(probe: &ProcessLocalProbe) -> Plugi
         && probe.configured("session.backend")?
         && probe.config::<SessionConfig>()?.backend != SessionBackendKind::Database
     {
-        return Err(PluginError::message("Fly accounts store sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\""));
+        return Err(PluginError::message(
+            "Fly accounts store sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\"",
+        ));
     }
     Ok(())
 }

@@ -1,7 +1,7 @@
 use super::binding::MountBatch;
 use super::types::{
-    alloc_runtime_id, EffectSlot, GenArena, MemoSlot, OwnerId, OwnerSlot, ReactiveLimits,
-    RuntimeId, SignalSlot, SlotEntry, SlotId, Subscriber,
+    EffectSlot, GenArena, MemoSlot, OwnerId, OwnerSlot, ReactiveLimits, RuntimeId, SignalSlot,
+    SlotEntry, SlotId, Subscriber, alloc_runtime_id,
 };
 use smallvec::SmallVec;
 

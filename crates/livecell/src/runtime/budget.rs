@@ -1,4 +1,4 @@
-use super::{outbound, LivecellRuntime, MountError, RuntimeError, RuntimeInner};
+use super::{LivecellRuntime, MountError, RuntimeError, RuntimeInner, outbound};
 use crate::{
     AssetDescriptor, ClientMessage, CommandError, DecodedMessage, Effect, ProtocolError,
     ServerMessage,

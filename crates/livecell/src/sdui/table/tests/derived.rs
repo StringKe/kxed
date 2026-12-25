@@ -1,10 +1,10 @@
 //! 表单派生的字段名、记录投影与表格列：顶层字段按声明顺序，敏感字段与表单外的键都不出现。
 
 use super::support::Render;
+use crate::sdui::table::Table;
 use crate::sdui::table::query::TableCapabilities;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;
-use crate::sdui::table::Table;
 use crate::sdui::{Grid, Repeater, Schema, SchemaComponentExt, Section, Tab, Tabs, TextInput};
 use serde_json::json;
 use std::sync::Arc;

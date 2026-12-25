@@ -1,7 +1,7 @@
 //! 两个 revision 的 `HELLO_VERSION` 与 Task `ENVELOPE_FORMAT` 决定替换方式：任一不同都整批替换。
 //! 真实进程上看到的握手结果必须与 Hello 版本一致：版本相同却互相拒绝，说明 wire 变了而没有抬升版本；版本不同却组成了集群，说明 Hello 没有挡住基线进程。
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plan {
@@ -159,9 +159,11 @@ mod tests {
         confirm(Plan::Rolling, Some(Plan::Rolling)).unwrap();
         confirm(Plan::Batch, Some(Plan::Batch)).unwrap();
         let silent_break = confirm(Plan::Rolling, Some(Plan::Batch)).unwrap_err();
-        assert!(silent_break
-            .to_string()
-            .contains("without a HELLO_VERSION bump"));
+        assert!(
+            silent_break
+                .to_string()
+                .contains("without a HELLO_VERSION bump")
+        );
         let unchecked = confirm(Plan::Batch, None).unwrap_err();
         assert!(unchecked.to_string().contains("did not report"));
     }

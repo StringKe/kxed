@@ -1,8 +1,8 @@
 //! OTA 密码学校验、安全路径规范化与语义版本比较工具。
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use ring::signature::{UnparsedPublicKey, ED25519};
+use base64::engine::general_purpose::STANDARD as BASE64;
+use ring::signature::{ED25519, UnparsedPublicKey};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use thiserror::Error;

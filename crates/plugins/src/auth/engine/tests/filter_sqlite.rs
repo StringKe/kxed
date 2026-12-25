@@ -1,6 +1,6 @@
 use super::support::{build_record_registry, record_column_mappings};
 use crate::auth::engine::authorizer::CedarAuthorizer;
-use crate::auth::engine::filter::{filter_plan_to_sea_query, SqlFilterPlan};
+use crate::auth::engine::filter::{SqlFilterPlan, filter_plan_to_sea_query};
 use crate::auth::engine::store::{MemoryEntityStore, StoredEntity};
 use kxed_core::auth::{
     AttrValue, AuthContext, Authorizer, AuthzError, AuthzRequest, EntityUid, FilterExpr,

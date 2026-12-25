@@ -4,7 +4,7 @@
 use super::process::Node;
 use super::protocol::{Command, Outcome, Reply};
 use kxed::serde_json::json;
-use kxed_bench::launch::{ports, signal, Launcher};
+use kxed_bench::launch::{Launcher, ports, signal};
 use std::time::{Duration, Instant};
 
 const EXECUTOR: usize = 0;
@@ -155,7 +155,11 @@ async fn wait_held(node: &mut Node) -> Result<(), String> {
         match node.request(&Command::Held).await? {
             Reply::Held(held) if held == CALLS => return Ok(()),
             Reply::Held(_) if Instant::now() < deadline => {}
-            reply => return Err(format!("executor did not start every held call within half the dispatch timeout: {reply:?}")),
+            reply => {
+                return Err(format!(
+                    "executor did not start every held call within half the dispatch timeout: {reply:?}"
+                ));
+            }
         }
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
@@ -183,7 +187,10 @@ fn in_flight(fault: Fault, outcomes: &[Outcome]) -> Result<(), String> {
         if !matches!(code, Some("dispatch_interrupted" | "dispatch_timeout"))
             || outcome.class.as_deref() != Some("Indeterminate")
         {
-            return Err(format!("{}: an in-flight call must end as dispatch_interrupted or dispatch_timeout (Indeterminate): {outcome:?}", fault.name()));
+            return Err(format!(
+                "{}: an in-flight call must end as dispatch_interrupted or dispatch_timeout (Indeterminate): {outcome:?}",
+                fault.name()
+            ));
         }
     }
     Ok(())

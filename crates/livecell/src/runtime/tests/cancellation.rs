@@ -146,18 +146,22 @@ async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new
         response.error.is_some(),
         "the unfinished drop is reported as a finalization error"
     );
-    assert!(runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&response.page));
-    assert!(!runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&mounted.page));
+    assert!(
+        runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&response.page)
+    );
+    assert!(
+        !runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&mounted.page)
+    );
     let stats = runtime.metrics_snapshot();
     assert_eq!((stats.pages, stats.command_timeout_total), (1, 0));
     assert_eq!(
@@ -216,19 +220,23 @@ async fn a_cancelled_retire_requeues_the_component_and_clears_the_session_entry(
         tokio::time::timeout(Duration::from_millis(50), runtime.drop_page(&mounted.page)).await;
     assert!(cancelled.is_err(), "the stalled drop outlives the caller");
     assert_eq!(probe.drops.load(Ordering::SeqCst), 1);
-    assert!(!runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&mounted.page));
-    assert!(runtime
-        .inner
-        .sessions
-        .read()
-        .unwrap()
-        .get(&mounted.session)
-        .is_none_or(|session| !session.pages.contains_key(&mounted.page)));
+    assert!(
+        !runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&mounted.page)
+    );
+    assert!(
+        runtime
+            .inner
+            .sessions
+            .read()
+            .unwrap()
+            .get(&mounted.session)
+            .is_none_or(|session| !session.pages.contains_key(&mounted.page))
+    );
     assert_eq!(
         runtime.metrics_snapshot().retiring_components,
         1,

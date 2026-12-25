@@ -1,5 +1,5 @@
-use crate::search::http::Auth;
 use crate::search::SearchError;
+use crate::search::http::Auth;
 use kxed_utils::url::UrlBuilder;
 use percent_encoding::percent_decode_str;
 
@@ -63,7 +63,7 @@ pub(crate) fn parse(dsn: &str) -> Result<Endpoint, SearchError> {
             other => {
                 return Err(SearchError::invalid(format!(
                     "lake url parameter {other} is not supported"
-                )))
+                )));
             }
         }
     }

@@ -1,5 +1,5 @@
 use super::super::{Brand, Navigation, NavigationItem, NavigationMode, RouteSkeleton, ThemeSwitch};
-use crate::sdui::{render_to_string, ClosureCtx, PreEscaped};
+use crate::sdui::{ClosureCtx, PreEscaped, render_to_string};
 
 #[test]
 fn an_item_declares_the_loading_skeleton_shape_on_its_link_in_both_navigations() {

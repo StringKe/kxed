@@ -5,9 +5,9 @@ mod sparkle;
 
 use self::manifest::{CachedManifest, CachedPackManifest};
 use crate::delivery::crypto::{
-    sha256_hex, validate_app_id, validate_asset_file_name, validate_asset_url, validate_channel,
-    validate_entry_path, validate_pack_id, validate_permission, validate_platform_target,
-    DeliverySigningKey,
+    DeliverySigningKey, sha256_hex, validate_app_id, validate_asset_file_name, validate_asset_url,
+    validate_channel, validate_entry_path, validate_pack_id, validate_permission,
+    validate_platform_target,
 };
 use crate::delivery::events::{DeliveryEvent, DeliveryEventEmitter, DeliveryEventListener};
 use crate::delivery::{

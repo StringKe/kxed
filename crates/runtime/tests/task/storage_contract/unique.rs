@@ -1,6 +1,6 @@
-use super::{admission, child, child_claim, claim, definition, Store, RETENTION};
+use super::{RETENTION, Store, admission, child, child_claim, claim, definition};
 use crate::service_support::until_async;
-use kxed_runtime::task::storage::{cancelled_result, TaskAdmission, UniqueKey, UniquePolicy};
+use kxed_runtime::task::storage::{TaskAdmission, UniqueKey, UniquePolicy, cancelled_result};
 use kxed_runtime::task::{TaskMode, TaskStatus};
 use std::time::Duration;
 

@@ -1,7 +1,7 @@
 use crate::protocol::accept::peer_failed;
 use tokio::io::AsyncWrite;
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
 /// 业务 TCP writer 的写半边：空闲时要能探测对端是否已失败（keepalive 超时或 RST）。
 pub(crate) trait TcpWriteHalf: AsyncWrite + Unpin + Send + 'static {
@@ -34,7 +34,7 @@ impl TcpHalves for PlainHalves {
 }
 
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
-pub(crate) use tls::{split_tls, TlsHalves};
+pub(crate) use tls::{TlsHalves, split_tls};
 
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod tls {

@@ -1,5 +1,5 @@
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 /// 一组运行期设置：一个结构体是 `kxed_settings` 里的一行，整组读、整组带版本写。通常写 `#[derive(SettingsGroup)]`，还要实现 `Serialize`、`Deserialize` 与 `Default`；没有写过的组读到 `Default`。serde 跳过的字段存不下来，派生要求它同时写 `#[settings(skip)]`：
 /// ```compile_fail

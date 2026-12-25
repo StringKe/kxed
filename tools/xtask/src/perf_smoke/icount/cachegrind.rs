@@ -1,4 +1,4 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 /// 一次 cachegrind 运行的全进程计数。
 #[derive(Clone, Copy, Debug, PartialEq)]

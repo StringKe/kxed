@@ -4,7 +4,7 @@ use super::panic_message;
 use kxed::axum::response::Redirect;
 use kxed::http::extract::Valid;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
 
 async fn create(Json(body): Json<Value>) -> Result<(StatusCode, Json<Value>), AppErr> {
@@ -251,19 +251,23 @@ async fn fluent_helpers_and_status_diagnoses_cover_common_failures() {
         .get("/diagnose")
         .query(&[("status", "403"), ("code", "rpc_cross_site_denied")])
         .await;
-    assert!(cross_site
-        .diagnosis()
-        .unwrap_or_default()
-        .contains("session_client"));
+    assert!(
+        cross_site
+            .diagnosis()
+            .unwrap_or_default()
+            .contains("session_client")
+    );
 
     let rate_limited = app
         .get("/diagnose")
         .query(&[("status", "429"), ("code", "rate_limited")])
         .await;
-    assert!(rate_limited
-        .diagnosis()
-        .unwrap_or_default()
-        .contains("retry-after: 3"));
+    assert!(
+        rate_limited
+            .diagnosis()
+            .unwrap_or_default()
+            .contains("retry-after: 3")
+    );
 
     for bad_pointer_call in [
         panic_message(|| {

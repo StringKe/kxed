@@ -1,11 +1,11 @@
 mod host_rules;
 
-use super::locale_strip::{current_request_scope, strip_locale_prefix};
 use super::AnonymousRule;
+use super::locale_strip::{current_request_scope, strip_locale_prefix};
 use crate::auth::{AuthConfig, AuthPolicy};
 use axum::http::Method;
-use host_rules::{compile_registered, match_exact_sets, HostPathRules};
-use kxed_core::{canonical_path, PathPrefixTable};
+use host_rules::{HostPathRules, compile_registered, match_exact_sets};
+use kxed_core::{PathPrefixTable, canonical_path};
 use kxed_runtime::procedure::{ProcedureTransportEndpoint, RPC_CLIENT_PATH, RPC_WS_PATH};
 use kxed_web_site::SiteAuthPolicy;
 use std::collections::{BTreeSet, HashMap};

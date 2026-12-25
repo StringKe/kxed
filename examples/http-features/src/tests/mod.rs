@@ -2,7 +2,7 @@ mod pages;
 
 use super::uploads::MAX_PART_BYTES;
 use kxed::app::Running;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::EVENT_LIMIT;
 
 async fn start(overrides: &[(&str, Value)]) -> Running {

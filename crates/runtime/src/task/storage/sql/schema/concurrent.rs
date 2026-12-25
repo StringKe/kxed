@@ -1,8 +1,8 @@
-use super::{indexes, TaskStoreError, TaskTables};
+use super::{TaskStoreError, TaskTables, indexes};
 use crate::task::storage::backend::unavailable;
 use crate::task::storage::sql::driver::{create_index, quoted};
-use sea_orm::sqlx::{raw_sql, AssertSqlSafe, Connection, PgConnection, Row};
 use sea_orm::DatabaseConnection;
+use sea_orm::sqlx::{AssertSqlSafe, Connection, PgConnection, Row, raw_sql};
 use std::collections::HashMap;
 
 /// 已有表在事务外补建。专用连接关闭时释放会话锁，超时设置不回到连接池。

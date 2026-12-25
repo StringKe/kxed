@@ -4,10 +4,10 @@
 mod emit;
 mod types;
 
-pub use emit::{generate, generate_with, RpcTarget, RpcTsOptions};
+pub use emit::{RpcTarget, RpcTsOptions, generate, generate_with};
 pub use types::RpcInt64Mode;
 
-use kxed_core::command::{usage_error, Command, Output};
+use kxed_core::command::{Command, Output, usage_error};
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::description::{read_document, write_or_check};
 use std::path::{Path, PathBuf};
@@ -176,7 +176,7 @@ impl Command for RpcTs {
             _ => {
                 return Err(usage_error(
                     "expected <server.json|-> [local.json] <out.ts|->; local.json is not allowed with --target web",
-                ))
+                ));
             }
         };
         if inputs
@@ -205,8 +205,8 @@ impl Command for RpcTs {
 
 #[cfg(test)]
 mod tests {
-    use super::{generate, RpcTarget};
-    use serde_json::{json, Value};
+    use super::{RpcTarget, generate};
+    use serde_json::{Value, json};
 
     fn returning(name: &str) -> Value {
         json!({

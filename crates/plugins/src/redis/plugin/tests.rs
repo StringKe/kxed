@@ -1,11 +1,11 @@
-use super::connections::{
-    abort_on_shutdown, await_connected, close_pool, connect_single, ConnectionTasks, PROBE, STARTUP,
-};
 use super::RedisPlugin;
+use super::connections::{
+    ConnectionTasks, PROBE, STARTUP, abort_on_shutdown, await_connected, close_pool, connect_single,
+};
 use fred::types::ConnectHandle;
 use kxed_core::plugin::PluginError;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 struct DropSignal(Arc<AtomicBool>);
@@ -50,9 +50,11 @@ async fn a_close_dropped_mid_join_still_aborts_every_connection_task() {
     let second = Arc::new(AtomicBool::new(false));
     let tasks = vec![pending_task(&first).await, pending_task(&second).await];
     let close = close_pool(async { Ok(()) }, tasks, Duration::from_secs(10));
-    assert!(tokio::time::timeout(Duration::from_millis(50), close)
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), close)
+            .await
+            .is_err()
+    );
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !(first.load(Ordering::Acquire) && second.load(Ordering::Acquire)) {
             tokio::time::sleep(Duration::from_millis(10)).await;

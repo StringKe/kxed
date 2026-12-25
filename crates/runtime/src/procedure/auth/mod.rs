@@ -10,9 +10,9 @@ mod resolution;
 pub use caller::{CallMeta, Caller, Credential, Origin};
 pub use decl::ProcedureAuthRegistry;
 pub use delegate::{
-    admit_delegated, delegate, idempotency_key, precheck_bound, retry_idempotent, DelegatedCaller,
-    DelegatedScope, DelegationLifetimes,
+    DelegatedCaller, DelegatedScope, DelegationLifetimes, admit_delegated, delegate,
+    idempotency_key, precheck_bound, retry_idempotent,
 };
 pub use gate::ProcedureAuthorizer;
-pub use recent_auth::{verify_recent_auth, RecentAuthVerifier, CONFIRMATION_HEADER};
+pub use recent_auth::{CONFIRMATION_HEADER, RecentAuthVerifier, verify_recent_auth};
 pub use resolution::{BearerResolution, IdentityResolution};

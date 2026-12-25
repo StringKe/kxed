@@ -1,5 +1,5 @@
-use super::message::{FcmMessage, FcmTarget};
 use super::FcmError;
+use super::message::{FcmMessage, FcmTarget};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

@@ -3,9 +3,9 @@
 //! 按钮参数来自发出点击的那次渲染，同一次渲染上的两次点击会算出同一个目标。
 
 use super::budget::{FieldLimit, Meter};
-use super::merge::{base_at, CollectionBase};
+use super::merge::{CollectionBase, base_at};
 use super::{get_path, write_path};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) fn step(
     store: &mut Value,

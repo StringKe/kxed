@@ -2,9 +2,9 @@
 
 use super::volume::Volume;
 use crate::db_outage::docker::{
-    Container, DataVolume, Kind, Mount, Placement, TikvCluster, TIKV_DATA, TIKV_RESERVE_MIB,
+    Container, DataVolume, Kind, Mount, Placement, TIKV_DATA, TIKV_RESERVE_MIB, TikvCluster,
 };
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::time::Duration;
 
 pub const NAMES: [&str; 7] = [

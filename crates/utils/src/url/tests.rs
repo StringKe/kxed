@@ -1,4 +1,4 @@
-use super::{default_port_for_scheme, UrlBuilder, UrlError};
+use super::{UrlBuilder, UrlError, default_port_for_scheme};
 use proptest::prelude::*;
 
 #[test]

@@ -1,4 +1,4 @@
-use super::{Envelope, ENVELOPE_FORMAT};
+use super::{ENVELOPE_FORMAT, Envelope};
 use crate::task::durable::followers::Followers;
 use crate::task::{IdempotencyKey, RetryPolicy, TaskAffinity, TaskMode, TaskOrigin};
 use bytes::Bytes;

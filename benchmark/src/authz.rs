@@ -1,9 +1,9 @@
 use kxed::plugins::auth::jsonwebtoken::{
-    encode, get_current_timestamp, Algorithm, EncodingKey, Header,
+    Algorithm, EncodingKey, Header, encode, get_current_timestamp,
 };
 use kxed::plugins::auth::{AuthError, AuthSessionValidator, StoredAuthSession};
 use kxed::prelude::Serialize;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 /// 压测身份没有账户表，账户总是有效；每次认证仍调用一次，开销计入测量。
 pub struct Accounts;

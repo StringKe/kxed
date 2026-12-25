@@ -1,6 +1,6 @@
 use crate::web_ssr::http::WebSsrState;
 use kxed_core::plugin::{PluginError, PluginResult};
-use notify_fs::{recommended_watcher, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use notify_fs::{EventKind, RecommendedWatcher, RecursiveMode, Watcher, recommended_watcher};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};

@@ -1,11 +1,11 @@
 use super::args::clap_arg;
-use super::builtin::{Builtin, BUILTINS};
+use super::builtin::{BUILTINS, Builtin};
 use super::globals;
 use crate::plugin::PluginId;
 use clap::{ArgMatches, Command};
 use kxed_core::command::{
-    command_groups, command_registrations, ArgSpec, CommandGroup, CommandRegistration, CommandTier,
-    ENV_FILE_OPTION,
+    ArgSpec, CommandGroup, CommandRegistration, CommandTier, ENV_FILE_OPTION, command_groups,
+    command_registrations,
 };
 use std::collections::BTreeMap;
 

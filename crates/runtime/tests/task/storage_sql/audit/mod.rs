@@ -1,5 +1,5 @@
 use super::support::{
-    admission, claim, connect, DatabaseFixture, TemporaryDatabase, DATABASE_SLOTS,
+    DATABASE_SLOTS, DatabaseFixture, TemporaryDatabase, admission, claim, connect,
 };
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{TaskClaim, TaskStore};
@@ -228,11 +228,13 @@ async fn leasing_records_the_scheduler_and_renewal_leaves_audit_columns_untouche
     )
     .await;
     tokio::time::sleep(Duration::from_millis(20)).await;
-    assert!(fixture
-        .store
-        .renew(lease, Duration::from_secs(30))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(lease, Duration::from_secs(30))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         audit_row(
             &fixture.database,

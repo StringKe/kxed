@@ -5,7 +5,7 @@ mod outage;
 mod redis;
 mod sql;
 
-use super::{app_with, config_at, count, fail_mailer, use_log, wait_for, Audited, Storage};
+use super::{Audited, Storage, app_with, config_at, count, fail_mailer, use_log, wait_for};
 use kxed::event::EmitError;
 use kxed::prelude::*;
 use kxed::task::TaskSubmitError;

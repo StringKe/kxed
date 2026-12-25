@@ -1,12 +1,11 @@
 //! 冒烟的运行位置：默认在本机直接跑 release binary；`--one-vcpu` 在限 1 个 CPU 的 Linux 容器里构建并运行同一组测量，用来拦只在 AWS 1 vCPU 上出现、本机多核比值看不到的那一级回退（`benchmark/docs/BENCH.md` 第 3.10 节）。
 
 use crate::support;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub const USAGE: &str =
-    "perf-smoke [--one-vcpu | --icount [--tree <dir>] [--runs <n>] [--only <S3/kxed,..>] [--profile <S3/kxed>]]";
+pub const USAGE: &str = "perf-smoke [--one-vcpu | --icount [--tree <dir>] [--runs <n>] [--only <S3/kxed,..>] [--profile <S3/kxed>]]";
 /// 容器镜像沿用 docker 放置的变量，镜像须带 `rust-toolchain.toml` 固定的 rustc。
 const IMAGE_VARIABLE: &str = "KXED_BENCH_DOCKER_IMAGE";
 /// 测量容器独占的 CPU；构建容器不限核，构建与测量串行，不互相争用。
@@ -49,7 +48,9 @@ impl Launcher {
             }
             Mode::OneVcpu => {
                 let Ok(image) = std::env::var(IMAGE_VARIABLE) else {
-                    bail!("--one-vcpu needs {IMAGE_VARIABLE}: a local Linux image with rustup and the rustc pinned in rust-toolchain.toml");
+                    bail!(
+                        "--one-vcpu needs {IMAGE_VARIABLE}: a local Linux image with rustup and the rustc pinned in rust-toolchain.toml"
+                    );
                 };
                 support::require_images(&[(
                     image.as_str(),

@@ -1,4 +1,4 @@
-use crate::fabric::{ConnId, Uid, MAX_PAYLOAD};
+use crate::fabric::{ConnId, MAX_PAYLOAD, Uid};
 use crate::presence::frame::{FrameSink, FrameValidator};
 use crate::presence::tracking::TopicFrame;
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,9 @@ pub enum PresenceShutdownError {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PresenceStartError {
     /// 同一个 `FabricHandle` 只能挂载一个 `PresenceRuntime`，避免前任清理流程误删后继实例的路由状态。
-    #[error("this FabricHandle already hosts a PresenceRuntime; rebuild Presence together with its Fabric")]
+    #[error(
+        "this FabricHandle already hosts a PresenceRuntime; rebuild Presence together with its Fabric"
+    )]
     FabricInUse,
 }
 

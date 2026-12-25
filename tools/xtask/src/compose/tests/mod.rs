@@ -2,7 +2,7 @@ mod secret_env;
 mod split;
 
 use super::validate_model;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use split::split_model;
 
 pub(in crate::compose) fn hardened(image: &str) -> Value {

@@ -4,8 +4,8 @@ mod frames;
 mod session;
 
 use axum::response::IntoResponse;
-use kxed_core::plugin::PluginResult;
 use kxed_core::WsRoutes;
+use kxed_core::plugin::PluginResult;
 
 pub use frames::encode_value;
 pub use session::CAPABILITIES;

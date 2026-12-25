@@ -1,7 +1,7 @@
 //! 带 `.within` 的发布：调用方 key 在同一事务里重发只接纳一次；不带 key 时派生键不先读回同键记录。
 
 use super::keyed::runtime;
-use crate::{event, on, App, AppErr};
+use crate::{App, AppErr, event, on};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::event::AppCtxEvent;
 use kxed_runtime::task::storage::BeginWrite as _;

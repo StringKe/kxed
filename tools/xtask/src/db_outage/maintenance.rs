@@ -4,7 +4,7 @@ use super::bounds;
 use super::docker::Container;
 use super::outage::Fault;
 use crate::protocol::http::request_for;
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -119,7 +119,9 @@ impl Step<'_> {
         for port in &self.ports {
             let reply = get(*port, self.path);
             ensure!(
-                reply.status == Some(503) && reply.maintenance && reply.elapsed <= bounds::request(),
+                reply.status == Some(503)
+                    && reply.maintenance
+                    && reply.elapsed <= bounds::request(),
                 "{} node {port} left maintenance during the outage: status={:?} maintenance={} after {}ms",
                 self.label,
                 reply.status,

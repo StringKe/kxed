@@ -2,7 +2,7 @@
 
 use super::support::*;
 use kxed_livecell::sdui::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 /// 编辑页：每次 mount 从共享的 `db` 取记录，保存把提交面写回 `db`。

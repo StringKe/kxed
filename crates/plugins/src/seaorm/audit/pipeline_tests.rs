@@ -118,20 +118,26 @@ async fn audit_pipeline_recovers_after_batch_failure_and_counts_drops_on_overflo
     );
 
     // 第一批写入失败但不崩溃 worker。
-    assert!(pipeline
-        .enqueue(AuditRecord::new("identity", "users", "u-fail-1", "update"))
-        .is_ok());
-    assert!(pipeline
-        .enqueue(AuditRecord::new("identity", "users", "u-fail-2", "update"))
-        .is_ok());
+    assert!(
+        pipeline
+            .enqueue(AuditRecord::new("identity", "users", "u-fail-1", "update"))
+            .is_ok()
+    );
+    assert!(
+        pipeline
+            .enqueue(AuditRecord::new("identity", "users", "u-fail-2", "update"))
+            .is_ok()
+    );
     pipeline.flush().await.unwrap();
     assert_eq!(pipeline.failed_batches_total(), 1);
     assert_eq!(pipeline.written_events_total(), 0);
 
     // 后续批次恢复正常写入。
-    assert!(pipeline
-        .enqueue(AuditRecord::new("identity", "users", "u-ok-1", "update"))
-        .is_ok());
+    assert!(
+        pipeline
+            .enqueue(AuditRecord::new("identity", "users", "u-ok-1", "update"))
+            .is_ok()
+    );
     pipeline.flush().await.unwrap();
     assert_eq!(pipeline.written_events_total(), 1);
     assert_eq!(store.records.lock().unwrap().as_slice(), ["u-ok-1"]);

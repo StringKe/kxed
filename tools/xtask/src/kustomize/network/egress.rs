@@ -1,5 +1,5 @@
 use super::super::json_path::{contract, one, sequence, text};
-use super::{rule_ports, same_app, FABRIC_PORTS};
+use super::{FABRIC_PORTS, rule_ports, same_app};
 use anyhow::Result;
 use serde_norway::Value;
 

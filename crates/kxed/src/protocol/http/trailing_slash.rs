@@ -173,8 +173,8 @@ fn percent_encode_non_ascii(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::routing::{get, post};
     use axum::Router as AxumRouter;
+    use axum::routing::{get, post};
 
     async fn call_once<S>(mut svc: S, req: Request<Body>) -> Response
     where

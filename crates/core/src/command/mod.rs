@@ -18,7 +18,7 @@ mod tests;
 
 pub use crate::handler::CommandExit;
 pub use args::{
-    validate_in, ArgError, ArgKind, ArgSpec, CommandArg, ParseArg, ParsedArgs, Validate,
+    ArgError, ArgKind, ArgSpec, CommandArg, ParseArg, ParsedArgs, Validate, validate_in,
 };
 pub use cell::Cell;
 #[cfg(unix)]
@@ -26,13 +26,13 @@ pub use echo::EchoOff;
 /// trait 与 derive 同名：`#[derive(Command)]` 生成参数声明与登记，`impl Command` 写命令体。
 pub use kxed_macros::Command;
 pub use output::{Output, Record, Table};
-pub use page::{assert_page_limits, empty_page, page_of, MAX_PAGE_LIMIT, MAX_RUN_ROWS, PAGE_LIMIT};
-pub use process::{offline_state, CommandProcess};
+pub use page::{MAX_PAGE_LIMIT, MAX_RUN_ROWS, PAGE_LIMIT, assert_page_limits, empty_page, page_of};
+pub use process::{CommandProcess, offline_state};
 pub use registration::{
-    assert_names, command_groups, command_registrations, is_path_segment, owner_of, CommandGroup,
-    CommandRegistration, CommandTier, COLOR_OPTION, CONFIG_DIR_OPTION, ENV_FILE_OPTION, ENV_OPTION,
-    FORCE_OPTION, GLOBAL_OPTIONS, JSON_OPTION, RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION,
-    VERBOSE_SHORT,
+    COLOR_OPTION, CONFIG_DIR_OPTION, CommandGroup, CommandRegistration, CommandTier,
+    ENV_FILE_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS, JSON_OPTION, RESERVED_ROOTS,
+    RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT, assert_names, command_groups,
+    command_registrations, is_path_segment, owner_of,
 };
 #[doc(hidden)]
 pub use route::RouteNames;
@@ -41,8 +41,8 @@ pub use row::IntoRow;
 pub use secret_input::{prompt_password, prompt_secret};
 pub use stat::{StatFn, StatSections};
 
-use crate::handler::AppErr;
 use crate::AppCtx;
+use crate::handler::AppErr;
 use axum::http::StatusCode;
 use std::any::Any;
 use std::future::Future;

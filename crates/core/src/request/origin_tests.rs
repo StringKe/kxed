@@ -1,9 +1,9 @@
 use super::*;
-use axum::body::{to_bytes, Body};
+use axum::Router;
+use axum::body::{Body, to_bytes};
 use axum::http::uri::Scheme;
 use axum::http::{HeaderValue, Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use tower::ServiceExt;
 
 async fn read_text(resp: axum::response::Response) -> String {
@@ -40,9 +40,18 @@ async fn extracts_https_proxy_direct_http_and_ipv6_origins() {
     let mut v6 = request("[2001:DB8::1]:8443");
     v6.extensions_mut().insert(Scheme::HTTPS);
     for (req, expected) in [
-        (app, "https|app.example.com:443|app.example.com|Some(443)|https://app.example.com|https://app.example.com/auth/callback"),
-        (request("localhost:8080"), "http|localhost:8080|localhost|Some(8080)|http://localhost:8080|http://localhost:8080/auth/callback"),
-        (v6, "https|[2001:db8::1]:8443|[2001:db8::1]|Some(8443)|https://[2001:db8::1]:8443|https://[2001:db8::1]:8443/auth/callback"),
+        (
+            app,
+            "https|app.example.com:443|app.example.com|Some(443)|https://app.example.com|https://app.example.com/auth/callback",
+        ),
+        (
+            request("localhost:8080"),
+            "http|localhost:8080|localhost|Some(8080)|http://localhost:8080|http://localhost:8080/auth/callback",
+        ),
+        (
+            v6,
+            "https|[2001:db8::1]:8443|[2001:db8::1]|Some(8443)|https://[2001:db8::1]:8443|https://[2001:db8::1]:8443/auth/callback",
+        ),
     ] {
         let resp = router.clone().oneshot(req).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);

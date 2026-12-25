@@ -230,11 +230,13 @@ async fn a_removed_app_cron_is_cancelled_on_the_next_start() {
     let mut kept = vec![None, Some("runtime".to_owned()), identity];
     kept.sort();
     assert_eq!(names(&running).await, kept);
-    assert!(running
-        .app()
-        .lookup_cron::<Digest>(&content.id().to_string())
-        .await
-        .is_ok());
+    assert!(
+        running
+            .app()
+            .lookup_cron::<Digest>(&content.id().to_string())
+            .await
+            .is_ok()
+    );
     let malformed = running
         .app()
         .lookup_cron::<Digest>("not-a-schedule-id")

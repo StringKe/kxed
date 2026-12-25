@@ -8,15 +8,15 @@ pub use batch::{JsonRpcBatchItem, JsonRpcBatchOutcome};
 pub use error::JsonRpcClientError;
 pub use strict::JsonRpcStrictResponseOptions;
 
-use super::types::{JsonRpcId, JsonRpcRequest, JsonRpcResponse, JSONRPC_VERSION};
+use super::types::{JSONRPC_VERSION, JsonRpcId, JsonRpcRequest, JsonRpcResponse};
 use crate::http_client::{HttpClient, HttpRequest, ProtocolRetryPolicy, RedirectPolicy};
 use error::from_http_status;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use strict::{parse_strict_non_2xx, parse_strict_success};
 
@@ -273,7 +273,7 @@ pub(super) fn validate_response(
 mod tests {
     use super::{JsonRpcClient, JsonRpcClientError, JsonRpcId};
     use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     #[tokio::test]
     async fn strict_errors_belong_only_to_the_corresponding_request() {

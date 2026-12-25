@@ -1,12 +1,12 @@
 //! 属性测试：覆盖 WebSocket Origin 精确路径豁免与明文 HTTP HSTS / 反代协议判定（对应 fix 3f64ae204, f2624c6d2）。
 
-use crate::proptest_support::{run_cases, Rng};
+use crate::proptest_support::{Rng, run_cases};
+use crate::security::SecurityMetrics;
 use crate::security::config::{SecurityConfig, TrustedProxyConfig, TrustedProxyPolicy};
+use crate::security::guards::Guard;
 use crate::security::guards::client_ip::ForwardedClient;
 use crate::security::guards::edge::Edge;
 use crate::security::guards::origin::WebsocketOrigin;
-use crate::security::guards::Guard;
-use crate::security::SecurityMetrics;
 use axum::body::Body;
 use axum::extract::{ConnectInfo, Request};
 use axum::http::header::{CONNECTION, HOST, ORIGIN, STRICT_TRANSPORT_SECURITY, UPGRADE};

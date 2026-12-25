@@ -2,8 +2,8 @@
 use crate::task::service::{Maintenance, MaintenanceSnapshot};
 use crate::task::service::{QueueControlError, QueueState};
 use crate::task::{
-    NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec, TaskStatus,
-    DEFAULT_TASK_QUEUE,
+    DEFAULT_TASK_QUEUE, NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec,
+    TaskStatus,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;

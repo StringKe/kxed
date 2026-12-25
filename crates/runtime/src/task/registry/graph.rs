@@ -1,5 +1,5 @@
-use super::{encode_result, ChildSpec, ErasedReducer, ErasedRunner, GraphScope};
-use crate::task::codec::{decode_payload, encode_payload, PayloadError};
+use super::{ChildSpec, ErasedReducer, ErasedRunner, GraphScope, encode_result};
+use crate::task::codec::{PayloadError, decode_payload, encode_payload};
 use crate::task::graph::MapperExecution;
 use crate::task::runtime::Execution;
 use crate::task::{MapCtx, MapReduceTask, MapTask, ReduceCtx, TaskCtx, TaskFuture, TaskMode};

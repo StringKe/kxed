@@ -2,11 +2,11 @@
 //! 与 ToggleButtons 同源，都是原生 radio 组 + CSS 相邻兄弟选择器点亮选中项，区别在共享底槽、每项可选图标与等宽/尺寸两个排版变体。
 
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, PreEscaped, RenderSink, Style};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, Style, view};
 
 #[cfg(test)]
 mod tests;

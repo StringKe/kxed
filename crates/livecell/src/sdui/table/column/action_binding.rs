@@ -2,11 +2,11 @@
 //! SDUI 只依赖本模块的 `BoundRowAction` 与 `RowActionBindings` trait，不引入 `fly`。
 
 use super::prepared::PreparedColumn;
+use crate::sdui::Popconfirm;
 use crate::sdui::actions::Modal;
 use crate::sdui::menu::MenuItem;
 use crate::sdui::overlay::OverlayPlacement;
 use crate::sdui::schema::{Closure, ClosureCtx, Color};
-use crate::sdui::Popconfirm;
 use serde_json::Value;
 
 /// 行内列动作解析后的触发模式。

@@ -1,12 +1,12 @@
 //! 一等公民 `TableWidget`：实现 `DashboardWidget` 与 `Widget`，支持基于任意内存数组/聚合查询结果渲染表格卡片，零 Model 强绑定。
 
 use super::{DashboardFilters, DashboardLoadCtx, DashboardWidget, TableWidgetColumn, WidgetData};
-use crate::fly::panel::PanelDefaults;
 use crate::fly::ResourceError;
+use crate::fly::panel::PanelDefaults;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::table::TableDensity;
 use crate::sdui::{ComponentFuture, RenderSink, Viewer, Widget, WidgetChrome};
-use kxed_view::{view, Lazy};
+use kxed_view::{Lazy, view};
 use serde::Serialize;
 use serde_json::Value;
 use std::future::Future;

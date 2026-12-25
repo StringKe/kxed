@@ -3,9 +3,9 @@
 use super::diff_render::render_diff_viewer;
 use super::field_diff::FieldDiff;
 use super::line_diff::{
-    compute_line_diff, DiffSummary, DiffViewMode, LineDiffOptions, LineDiffResult,
+    DiffSummary, DiffViewMode, LineDiffOptions, LineDiffResult, compute_line_diff,
 };
-use crate::sdui::schema::{field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, field_api::component_asset_builders};
 use crate::sdui::{Assets, RenderSink};
 
 /// 文本/代码/JSON 行级 Diff 视图数据。

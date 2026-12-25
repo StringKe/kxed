@@ -1,4 +1,4 @@
-use crate::support::{harness_for, Fixture};
+use crate::support::{Fixture, harness_for};
 use kxed_core::ConfigLoader;
 use kxed_plugins::templates::{TemplatesConfig, TemplatesPlugin};
 use std::path::Path;

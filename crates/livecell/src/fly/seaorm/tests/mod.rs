@@ -18,15 +18,15 @@ mod sorting;
 mod time;
 mod version;
 
-use super::{record_key, ColumnRule, DataScope, RecordKey, SeaOrmStore};
+use super::{ColumnRule, DataScope, RecordKey, SeaOrmStore, record_key};
 use crate::fly::ResourceError;
 use crate::sdui::Viewer;
 use models::{entry, event, note};
-use sea_orm::{sea_query::Table, ConnectionTrait, Database, DatabaseConnection, Schema};
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection, Schema, sea_query::Table};
 use serde_json::json;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Arc,
+    atomic::{AtomicBool, Ordering},
 };
 
 fn notes(db: DatabaseConnection, admitted: Arc<AtomicBool>) -> SeaOrmStore<note::Entity> {
@@ -236,9 +236,11 @@ fn typed_keys_round_trip_without_losing_string_or_tuple_boundaries() {
         key.to_string().parse::<RecordKey<(String, i32)>>().unwrap(),
         key
     );
-    assert!("[\"alpha\", 42]"
-        .parse::<RecordKey<(String, i32)>>()
-        .is_err());
+    assert!(
+        "[\"alpha\", 42]"
+            .parse::<RecordKey<(String, i32)>>()
+            .is_err()
+    );
     assert!("1 trailing".parse::<RecordKey<i64>>().is_err());
 }
 

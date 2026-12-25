@@ -1,5 +1,5 @@
 use crate::auth::oauth::{
-    pkce_s256_challenge, OAuthAuthorizationOptions, OAuthClient, OAuthError, OAuthProviderConfig,
+    OAuthAuthorizationOptions, OAuthClient, OAuthError, OAuthProviderConfig, pkce_s256_challenge,
 };
 use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
 use kxed_core::{ExposeSecret, SecretString};
@@ -115,9 +115,10 @@ async fn code_exchange_sends_pkce_verifier_and_parses_tokens() {
                 form.get("client_secret").map(String::as_str),
                 Some("super-secret-value")
             );
-            assert!(form
-                .get("code_verifier")
-                .is_some_and(|value| value.len() >= 43));
+            assert!(
+                form.get("code_verifier")
+                    .is_some_and(|value| value.len() >= 43)
+            );
             FakeResponse::json(&json!({
                 "access_token": "ya29.access-token",
                 "token_type": "Bearer",

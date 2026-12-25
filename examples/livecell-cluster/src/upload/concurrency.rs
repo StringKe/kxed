@@ -1,4 +1,4 @@
-use super::tests::{key, request, Scratch};
+use super::tests::{Scratch, key, request};
 use super::*;
 use std::io::{BufRead, Read};
 use std::process::{Child, Command, Stdio};

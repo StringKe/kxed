@@ -2,10 +2,10 @@
 //! 缺 `app.key` 时 `config check` 预检与启动给出同一个列出声明名的错误；配好后提交与执行照常。
 
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppErr, ConfigLoader};
 use kxed_runtime::task::{
-    task, AppCtxTasks, NormalTask, TaskCtx, TaskOutcome, TaskPlugin, TaskSettings,
+    AppCtxTasks, NormalTask, TaskCtx, TaskOutcome, TaskPlugin, TaskSettings, task,
 };
 use serde::{Deserialize, Serialize};
 

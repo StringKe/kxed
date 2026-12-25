@@ -1,10 +1,10 @@
 //! `declare` 里发布的值：预检的 probe 经 `PluginRegistry::published` 装入，start 的 probe 从 manager 的注册清单读出，两者按注册顺序是同一组；没有装入时为空。
 
+use crate::ConfigLoader;
 use crate::plugin::{
     Plugin, PluginDeclaration, PluginManager, PluginRegistry, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
-use crate::ConfigLoader;
 use std::sync::{Arc, Mutex};
 
 struct Tag(&'static str);

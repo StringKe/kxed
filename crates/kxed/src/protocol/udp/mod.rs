@@ -165,7 +165,7 @@ use crate::server::{Runtime, UdpFn};
 use crate::sync::atomic::{AtomicUsize, Ordering};
 use crate::{AppCtx, AppErr};
 use bytes::Bytes;
-use kxed_runtime::event::{encode_event, Event};
+use kxed_runtime::event::{Event, encode_event};
 use kxed_runtime::fabric::{Reject, Uid};
 use std::future::Future;
 use std::net::SocketAddr;

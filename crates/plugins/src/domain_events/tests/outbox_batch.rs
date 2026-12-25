@@ -1,6 +1,6 @@
 use super::sqlite_db;
 use crate::domain_events::store::{
-    insert_outbox_batch_in_tx, DomainEventStore, SqlDomainEventStore,
+    DomainEventStore, SqlDomainEventStore, insert_outbox_batch_in_tx,
 };
 use crate::domain_events::types::NewOutboxRecord;
 use sea_orm::TransactionTrait;

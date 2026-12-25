@@ -9,7 +9,7 @@ use crate::sdui::{
     ComponentFuture, LiveResult, LivecellRuntime, MemoryRecords, ProcedureInfo, ProcedureRunner,
     RecordPage, RecordSource, Schema, TableQuery, TextInput, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 

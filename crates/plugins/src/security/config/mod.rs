@@ -14,7 +14,7 @@ pub use trusted_proxy::{TrustedProxyConfig, TrustedProxyPolicy};
 use axum::http::HeaderValue;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const MAX_HEADER_BYTES: usize = 8_192;
 const MAX_TRUSTED_HOSTS: usize = 64;

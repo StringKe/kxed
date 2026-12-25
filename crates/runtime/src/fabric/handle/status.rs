@@ -1,12 +1,12 @@
-use super::{departed_in_view, FabricHandle};
+use super::{FabricHandle, departed_in_view};
+use crate::fabric::TaskAdmissionGates;
 use crate::fabric::metrics::Metrics;
 use crate::fabric::session::PresenceTable;
 use crate::fabric::types::{NodeId, ProcessCapabilities, Reject, Uid};
-use crate::fabric::TaskAdmissionGates;
 use bytes::Bytes;
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("local push hook is already installed on this FabricHandle")]

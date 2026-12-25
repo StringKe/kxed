@@ -1,6 +1,6 @@
 use super::client::{metric, open_tcp};
-use super::support::{config, raise_fd_limit, registry_app, reject_outcome, text, Conn, Registry};
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use super::support::{Conn, Registry, config, raise_fd_limit, registry_app, reject_outcome, text};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

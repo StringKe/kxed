@@ -1,3 +1,4 @@
+use kxed::App;
 use kxed::app::Running;
 use kxed::axum;
 use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
@@ -9,7 +10,6 @@ use kxed::plugins::livecell::{
     RenderSsr,
 };
 use kxed::view::view;
-use kxed::App;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;

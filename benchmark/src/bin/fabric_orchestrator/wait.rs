@@ -1,5 +1,5 @@
-use super::process::{write_command, NodeProcess};
-use kxed_bench::{epoch_ms, read_control_file, BenchCommand, CommandResult, NodeStatus};
+use super::process::{NodeProcess, write_command};
+use kxed_bench::{BenchCommand, CommandResult, NodeStatus, epoch_ms, read_control_file};
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 

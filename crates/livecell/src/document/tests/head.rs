@@ -1,7 +1,7 @@
 //! 属性测试：覆盖 `<head>` 注入中 JSON-LD、内联 JS 与内联 CSS 的 raw-text 逃逸防护（对应 fix 8a37bf3e6）。
 
 use super::super::HeadTag;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct Rng(u64);
 

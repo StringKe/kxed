@@ -2,8 +2,8 @@
 
 use super::comments::{audit_commented_columns, col, idx};
 use crate::identity::store::IdentityTables;
-use crate::seaorm::sql::comments::{self, TableComments};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{self, TableComments};
 use sea_orm::{ConnectionTrait, DbErr};
 
 pub(super) async fn ensure_credentials_comments(
@@ -79,8 +79,7 @@ pub(super) async fn ensure_credentials_comments(
     columns.extend(audit_commented_columns());
     let spec = TableComments {
         table: &tables.user_credentials,
-        comment:
-            "用户认证凭据表：存放密码哈希、TOTP 密文、Passkey 公钥、提现密码、恢复码与 API Key",
+        comment: "用户认证凭据表：存放密码哈希、TOTP 密文、Passkey 公钥、提现密码、恢复码与 API Key",
         columns,
         indexes: vec![
             idx(

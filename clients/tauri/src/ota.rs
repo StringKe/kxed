@@ -1,9 +1,9 @@
 //! `kxed-app://` 自定义协议 A/B 槽热更新加载器、仅清当前 Origin HTTP 缓存实现与底座更新投影消费。
 
-use http::{header, Response, StatusCode};
+use http::{Response, StatusCode, header};
 use kxed_client_core::ota::{
-    verify_ed25519_signature, OriginCacheClearer, OriginCachePolicy, OtaError, OtaManager,
-    RuntimeUpdateProjection, TauriPlatformProjection,
+    OriginCacheClearer, OriginCachePolicy, OtaError, OtaManager, RuntimeUpdateProjection,
+    TauriPlatformProjection, verify_ed25519_signature,
 };
 use std::sync::{Arc, Mutex};
 use tauri::{Runtime, WebviewWindow};

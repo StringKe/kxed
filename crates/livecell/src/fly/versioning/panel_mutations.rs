@@ -3,8 +3,8 @@
 use super::contract::{PublishRequest, RollbackRequest, VersionId};
 use super::panel::{RollbackConfirmState, VersionHistoryPanel, VersionPanelView};
 use super::source::VersionHistorySource;
-use crate::fly::i18n;
 use crate::fly::ResourceErrorKind;
+use crate::fly::i18n;
 use crate::sdui::{EventCtx, MessageArg};
 
 pub(super) async fn refresh_permissions<S: VersionHistorySource>(

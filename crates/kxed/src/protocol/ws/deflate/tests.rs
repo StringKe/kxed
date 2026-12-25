@@ -1,9 +1,9 @@
 use super::codec::{
-    apply_mask, compress_payload, decompress_payload, encode_server_frame, OP_TEXT,
+    OP_TEXT, apply_mask, compress_payload, decompress_payload, encode_server_frame,
 };
 use super::transport::{encode_outbound_message, split_deflate_socket};
 use super::{
-    derive_accept_key, negotiate_deflate, NEGOTIATED_EXTENSION_HEADER, SEC_WEBSOCKET_EXTENSIONS,
+    NEGOTIATED_EXTENSION_HEADER, SEC_WEBSOCKET_EXTENSIONS, derive_accept_key, negotiate_deflate,
 };
 use axum::extract::ws::{Message, Utf8Bytes};
 use axum::http::HeaderMap;

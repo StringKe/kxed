@@ -1,13 +1,13 @@
 //! 上行事件的分发：relay 事件表、帧里取出的 `Inbound`、错误到 `reply` 与 `error` 的映射、handler 的 panic 边界。
 //! 带 `ref` 的请求必有且只有一次回复；没有 `ref` 的事件成功不回包，失败回 `error` 帧。
 
+use super::Conn;
 use super::extract::EventCx;
 use super::frames::{EventFrame, Reply};
-use super::Conn;
 use crate::AppErr;
 use axum::http::StatusCode;
 use futures_util::future::BoxFuture;
-use kxed_core::{catch_handler_panic, CaughtPanic, HandlerSite};
+use kxed_core::{CaughtPanic, HandlerSite, catch_handler_panic};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::future::Future;

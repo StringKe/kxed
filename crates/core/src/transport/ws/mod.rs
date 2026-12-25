@@ -285,8 +285,8 @@ fn classify(message: Option<Result<Message, axum::Error>>) -> Received {
 
 /// 客户端进程被杀或网络中断时不会发 close 帧；RST、keepalive 或 `TCP_USER_TIMEOUT` 超时与路由不可达都与正常关闭同属对端离开，不是 handler 错误。
 fn peer_departed(error: &axum::Error) -> bool {
-    use tungstenite::error::ProtocolError;
     use tungstenite::Error;
+    use tungstenite::error::ProtocolError;
     match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
         Some(Error::ConnectionClosed | Error::AlreadyClosed) => true,
         Some(Error::Protocol(ProtocolError::ResetWithoutClosingHandshake)) => true,

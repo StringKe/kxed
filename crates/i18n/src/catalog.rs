@@ -1,5 +1,5 @@
 use crate::direction::unisolate_numbers;
-use crate::format::fluent::{format_value, take_rejection, DATETIME, NUMBER};
+use crate::format::fluent::{DATETIME, NUMBER, format_value, take_rejection};
 use crate::ftl::extract_messages;
 use crate::overlay::OverlayLayer;
 use crate::{I18nError, Locale, MessageArg};

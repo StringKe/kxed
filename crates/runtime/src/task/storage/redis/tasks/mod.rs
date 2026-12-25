@@ -1,8 +1,8 @@
-use super::{commit, record, retention, scripts, RedisTaskStore};
+use super::{RedisTaskStore, commit, record, retention, scripts};
 use crate::task::storage::{
-    ClaimedTasks, ControlKind, ControlRow, Inspection, StoredTask, StoredTaskType, TaskAdmission,
-    TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
-    MAX_STORE_CLAIM_BATCH,
+    ClaimedTasks, ControlKind, ControlRow, Inspection, MAX_STORE_CLAIM_BATCH, StoredTask,
+    StoredTaskType, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot,
+    TaskStore, TaskStoreError,
 };
 use crate::task::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;

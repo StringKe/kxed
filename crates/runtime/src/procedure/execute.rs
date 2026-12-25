@@ -1,10 +1,10 @@
 use super::auth::caller::Source;
-use super::auth::gate::{admit, credential_identity, expose, Admitted};
+use super::auth::gate::{Admitted, admit, credential_identity, expose};
 use super::placement::{call_remote, forwarded};
-use super::recheck::{rechecked, Recheck};
+use super::recheck::{Recheck, rechecked};
 use super::{
-    upload, Caller, OutputShape, Procedure, ProcedureDescriptor, ProcedureKind, UploadService,
-    WireOutput,
+    Caller, OutputShape, Procedure, ProcedureDescriptor, ProcedureKind, UploadService, WireOutput,
+    upload,
 };
 use futures_util::future::BoxFuture;
 use kxed_core::__private::input_violations;

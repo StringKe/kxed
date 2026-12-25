@@ -31,7 +31,7 @@ async fn run() -> Result<(), String> {
         _ => {
             return Err(
                 "usage: kxed-gates --channel-control [[tcp|fabric] 64|1024|16384 1|32|256]".into(),
-            )
+            );
         }
     };
     let selected = match sizes {
@@ -53,7 +53,10 @@ async fn run() -> Result<(), String> {
     }) {
         return Err("unsupported channel payload or window".into());
     }
-    println!("CHANNEL_CONFIG pid={} runtime_threads=1 payload_bytes=64,1024,16384 windows=1,32,256 duration_ms={duration_ms} repetitions=3 tcp_nodelay=true", std::process::id());
+    println!(
+        "CHANNEL_CONFIG pid={} runtime_threads=1 payload_bytes=64,1024,16384 windows=1,32,256 duration_ms={duration_ms} repetitions=3 tcp_nodelay=true",
+        std::process::id()
+    );
     for payload in [64, 1024, 16384] {
         for window in [1, 32, 256] {
             for repetition in 1..=3 {

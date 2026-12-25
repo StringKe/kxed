@@ -111,16 +111,20 @@ fn the_registry_returns_static_sources_for_compiled_and_rendered_assets() {
         panic!("compiled file assets resolve on every node");
     };
     assert_eq!(logical_path, "assets/tokens.css");
-    assert!(runtime
-        .registered_file("0000000000000000/tokens.css")
-        .is_none());
+    assert!(
+        runtime
+            .registered_file("0000000000000000/tokens.css")
+            .is_none()
+    );
     assert_eq!(
         runtime.registered_remote("https://cdn.example.test/app.js"),
         Some("https://cdn.example.test/app.js")
     );
-    assert!(runtime
-        .registered_remote("https://evil.example.test/x.js")
-        .is_none());
+    assert!(
+        runtime
+            .registered_remote("https://evil.example.test/x.js")
+            .is_none()
+    );
     assert_eq!(declared.len(), 1);
 }
 
@@ -159,9 +163,11 @@ async fn a_localized_mount_renders_with_the_negotiated_locale() {
     runtime
         .i18n(catalog, en.clone(), vec![en.clone(), zh.clone()])
         .unwrap();
-    assert!(runtime
-        .i18n(Catalog::empty(), en.clone(), vec![en.clone()])
-        .is_err());
+    assert!(
+        runtime
+            .i18n(Catalog::empty(), en.clone(), vec![en.clone()])
+            .is_err()
+    );
     runtime.page("/hello", || Greeting).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime

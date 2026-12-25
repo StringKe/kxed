@@ -227,10 +227,12 @@ mod tests {
         cond.insert(IF_NONE_MATCH, HeaderValue::from_str(&etag).unwrap());
         let not_mod = asset.response_for(&Method::GET, &cond);
         assert_eq!(not_mod.status(), StatusCode::NOT_MODIFIED);
-        assert!(to_bytes(not_mod.into_body(), 1024)
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            to_bytes(not_mod.into_body(), 1024)
+                .await
+                .unwrap()
+                .is_empty()
+        );
 
         let head = asset.response_for(&Method::HEAD, &HeaderMap::new());
         assert_eq!(head.status(), StatusCode::OK);

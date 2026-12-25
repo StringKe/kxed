@@ -1,6 +1,6 @@
 //! relay 子进程组：按各自的地址拉起 `sync_processes::relay_entry`，读它们写出的指标。
 
-use super::{Endpoints, CHILD_METRICS, CHILD_PREFIX, CHILD_SCHEMA, DATABASE, ENGINE};
+use super::{CHILD_METRICS, CHILD_PREFIX, CHILD_SCHEMA, DATABASE, ENGINE, Endpoints};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{SystemTime, UNIX_EPOCH};

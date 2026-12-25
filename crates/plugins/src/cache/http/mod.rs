@@ -11,7 +11,7 @@ mod store;
 mod tests;
 
 pub use config::{
-    ResponseCacheConfig, ResponseCacheQueryMode, DEFAULT_MAX_BODY_BYTES, DEFAULT_RESPONSE_CACHE_TTL,
+    DEFAULT_MAX_BODY_BYTES, DEFAULT_RESPONSE_CACHE_TTL, ResponseCacheConfig, ResponseCacheQueryMode,
 };
 pub use controller::ResponseCache;
 pub use service::{ResponseCacheLayer, ResponseCacheService};

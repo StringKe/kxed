@@ -1,12 +1,12 @@
-use super::support::{body_text, from_peer, repository, secured, TestApp};
+use super::support::{TestApp, body_text, from_peer, repository, secured};
 use crate::security::{SecurityConfig, SecurityMetrics, SecurityPlugin};
+use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
 use kxed_core::{ClientIp, ConfigLoader, ConfigRepository};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::IpAddr;
 use tower::ServiceExt;
 

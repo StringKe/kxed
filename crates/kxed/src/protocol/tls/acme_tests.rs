@@ -1,6 +1,6 @@
 use super::acme::{AcmeChallengeMode, AcmeConfig, AcmeRunner};
 use super::acme_cache::{
-    acquire_cache_lock, atomic_write, try_acquire_cache_lock, CERT_FILE, KEY_FILE,
+    CERT_FILE, KEY_FILE, acquire_cache_lock, atomic_write, try_acquire_cache_lock,
 };
 use super::acme_dns::{Dns01Config, DnsProvider};
 use super::handshake::provider;
@@ -9,14 +9,14 @@ use super::reloader::{DiskSnapshot, Reloader, WatchedAcmeCache};
 use super::sni::SniReloadingResolver;
 use crate::server::TlsKeyExchangePolicy;
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, head, post};
 use axum::{Json, Router};
 use base64::Engine as _;
 use instant_acme::{BodyWrapper, BytesResponse, HttpClient};
 use rcgen::{CertificateParams, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -462,12 +462,16 @@ async fn acme_dns01_mock_e2e_aggregates_apex_and_wildcard_and_skips_duplicate_or
     );
     let events = dns_events.lock().unwrap().clone();
     assert_eq!(events.len(), 4, "2 present + 2 cleanup: {events:?}");
-    assert!(events[..2]
-        .iter()
-        .all(|(a, f, _)| a == "present" && f == "_acme-challenge.example.com"));
-    assert!(events[2..]
-        .iter()
-        .all(|(a, f, _)| a == "cleanup" && f == "_acme-challenge.example.com"));
+    assert!(
+        events[..2]
+            .iter()
+            .all(|(a, f, _)| a == "present" && f == "_acme-challenge.example.com")
+    );
+    assert!(
+        events[2..]
+            .iter()
+            .all(|(a, f, _)| a == "cleanup" && f == "_acme-challenge.example.com")
+    );
 
     let runner2 = AcmeRunner::new(
         config,

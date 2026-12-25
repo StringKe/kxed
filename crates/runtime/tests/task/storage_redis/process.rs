@@ -1,10 +1,10 @@
 use super::graph_service::support::{Fold, Host as GraphHost, Pause};
-use super::service_support::{settings, settled, Host, Probe};
-use super::support::{until, Fixture};
-use kxed_runtime::task::storage::RedisTaskStore;
+use super::service_support::{Host, Probe, settings, settled};
+use super::support::{Fixture, until};
 use kxed_runtime::task::TaskOutcome;
+use kxed_runtime::task::storage::RedisTaskStore;
 use std::process::{Child, Command, Stdio};
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{Arc, atomic::Ordering};
 use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -77,12 +77,14 @@ impl Worker {
     }
 
     fn signal(&mut self, signal: &str) {
-        assert!(Command::new("kill")
-            .arg(signal)
-            .arg(self.0.id().to_string())
-            .status()
-            .unwrap()
-            .success());
+        assert!(
+            Command::new("kill")
+                .arg(signal)
+                .arg(self.0.id().to_string())
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 }
 impl Drop for Worker {

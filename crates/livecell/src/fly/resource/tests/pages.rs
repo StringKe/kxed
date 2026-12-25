@@ -2,8 +2,8 @@
 
 use super::support::Notes;
 use crate::fly::resource::{
-    CreatePage, EditPage, ListPage, ResourceAccess, ResourceOperation, ViewPage, ACTION_DELETE,
-    ACTION_SAVE,
+    ACTION_DELETE, ACTION_SAVE, CreatePage, EditPage, ListPage, ResourceAccess, ResourceOperation,
+    ViewPage,
 };
 use crate::sdui::{LivecellRuntime, Viewer};
 use serde_json::json;

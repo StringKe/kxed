@@ -4,21 +4,21 @@ mod dedupe;
 #[cfg(test)]
 mod tests;
 
+pub use dedupe::{InboundClaimOutcome, InboundDedupeStore, MemoryInboundDedupeStore};
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use dedupe::{
-    claim_inbound_dedupe_in_tx, inbound_dedupe_migrations, prune_expired_inbound_dedupe,
-    SqlInboundDedupeStore, WEBHOOK_INBOUND_DEDUPE_TABLE,
+    SqlInboundDedupeStore, WEBHOOK_INBOUND_DEDUPE_TABLE, claim_inbound_dedupe_in_tx,
+    inbound_dedupe_migrations, prune_expired_inbound_dedupe,
 };
-pub use dedupe::{InboundClaimOutcome, InboundDedupeStore, MemoryInboundDedupeStore};
 pub use kxed_utils::crypto::is_constant_time_eq;
 
 use super::signer::WebhookSigner;
 use axum::http::header::HOST;
 use axum::http::{HeaderMap, StatusCode};
 use futures_util::future::BoxFuture;
-use kxed_core::crypto::WebhookScheme;
 use kxed_core::AppErr;
+use kxed_core::crypto::WebhookScheme;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;

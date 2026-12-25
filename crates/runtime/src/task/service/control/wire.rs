@@ -3,8 +3,8 @@ use crate::task::entry::{Entry, ResultSnapshot};
 use crate::task::metrics::{ControlRejection, TaskMetrics};
 use crate::task::service::TaskService;
 use crate::task::{
-    CancelOutcome, TaskControlOperation, TaskId, TaskSpec, TaskStatus, TaskSubmitError,
-    MAX_REMOTE_ENCODED_BYTES,
+    CancelOutcome, MAX_REMOTE_ENCODED_BYTES, TaskControlOperation, TaskId, TaskSpec, TaskStatus,
+    TaskSubmitError,
 };
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -75,11 +75,7 @@ enum Target {
 pub(crate) fn owner_wait(deadline: Duration) -> Duration {
     let budget = deadline.mul_f32(OWNER_WAIT_RATIO);
     let floored = budget.max(MIN_OWNER_WAIT);
-    if floored < deadline {
-        floored
-    } else {
-        budget
-    }
+    if floored < deadline { floored } else { budget }
 }
 
 pub(crate) fn encode_request<T: TaskSpec>(id: TaskId, deadline: Duration) -> Option<Bytes> {
@@ -247,8 +243,8 @@ fn encode<T: Serialize>(reply: &T) -> Result<Bytes, TaskSubmitError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        owner_wait, Arc, Bytes, Duration, TaskControlOperation, TaskService, TaskSubmitError,
-        MIN_OWNER_WAIT, OWNER_WAIT_RATIO,
+        Arc, Bytes, Duration, MIN_OWNER_WAIT, OWNER_WAIT_RATIO, TaskControlOperation, TaskService,
+        TaskSubmitError, owner_wait,
     };
     use crate::task::{InstalledTaskAdapter, LocalCronPlacement, TaskSettings};
 

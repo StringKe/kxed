@@ -1,6 +1,6 @@
-use super::generator::{SnowflakeConfig, SnowflakeGenerator};
-use super::snowflake::{SnowflakeId, MAX_NODE_ID};
 use super::IdError;
+use super::generator::{SnowflakeConfig, SnowflakeGenerator};
+use super::snowflake::{MAX_NODE_ID, SnowflakeId};
 use std::sync::OnceLock;
 
 static GLOBAL_GENERATOR: OnceLock<SnowflakeGenerator> = OnceLock::new();

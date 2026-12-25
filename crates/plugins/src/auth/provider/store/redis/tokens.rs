@@ -1,4 +1,4 @@
-use super::{unavailable, CAS_ATTEMPTS, REPLAY_RETENTION_SECS};
+use super::{CAS_ATTEMPTS, REPLAY_RETENTION_SECS, unavailable};
 use crate::auth::provider::{
     AuthCodeConsumeResult, OAuthProviderError, RefreshConsumeResult, StoredAuthCode, StoredToken,
     StoredTokenKind,

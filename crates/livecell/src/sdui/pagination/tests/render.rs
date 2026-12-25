@@ -67,8 +67,11 @@ fn the_current_page_is_marked_and_the_edges_disable_at_the_boundaries() {
         strip_kx_s(control_tag(&html, "Previous page")),
         "<button class=\"kxed-pagination-item\" aria-label=\"Previous page\" disabled type=\"button\""
     );
-    assert!(control_tag(&html, "Next page")
-        .contains("data-livecell-click=\"$pagination.orders.$page\" data-livecell-params=\"[2]\""));
+    assert!(
+        control_tag(&html, "Next page").contains(
+            "data-livecell-click=\"$pagination.orders.$page\" data-livecell-params=\"[2]\""
+        )
+    );
     assert!(control_tag(&html, "Last page").contains("data-livecell-params=\"[10]\""));
     assert!(control_tag(&html, "Page 3").contains("data-livecell-params=\"[3]\""));
 
@@ -93,12 +96,21 @@ fn the_size_changer_lists_the_declared_options_and_selects_the_current_one() {
     assert!(html.contains("data-livecell-model=\"field:$pagination.orders.per_page\""));
     assert!(html.contains("data-kxed-select-input=\"\""));
     assert!(html.contains("value=\"20\""));
-    assert!(html
-        .contains("aria-selected=\"false\" data-kxed-label=\"10 / page\" data-kxed-value=\"10\""));
-    assert!(html
-        .contains("aria-selected=\"true\" data-kxed-label=\"20 / page\" data-kxed-value=\"20\""));
-    assert!(html
-        .contains("aria-selected=\"false\" data-kxed-label=\"50 / page\" data-kxed-value=\"50\""));
+    assert!(
+        html.contains(
+            "aria-selected=\"false\" data-kxed-label=\"10 / page\" data-kxed-value=\"10\""
+        )
+    );
+    assert!(
+        html.contains(
+            "aria-selected=\"true\" data-kxed-label=\"20 / page\" data-kxed-value=\"20\""
+        )
+    );
+    assert!(
+        html.contains(
+            "aria-selected=\"false\" data-kxed-label=\"50 / page\" data-kxed-value=\"50\""
+        )
+    );
     let without = Pagination::make(&state)
         .without_size_changer()
         .render_to_string();
@@ -158,18 +170,22 @@ fn url_mode_renders_navigation_links_that_keep_other_keys() {
         "<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 2\" data-livecell-navigate=\"\" href=\"/orders?tab=a&amp;orders_page=2\""
     );
     assert!(control_tag(&html, "Previous page").contains("href=\"/orders?tab=a\" rel=\"prev\""));
-    assert!(control_tag(&html, "Next page")
-        .contains("href=\"/orders?tab=a&amp;orders_page=3\" rel=\"next\""));
+    assert!(
+        control_tag(&html, "Next page")
+            .contains("href=\"/orders?tab=a&amp;orders_page=3\" rel=\"next\"")
+    );
     assert!(!html.contains("data-livecell-click"));
 }
 
 #[test]
 fn single_pages_can_be_hidden_and_texts_are_replaceable() {
     let single = orders().with_total(4);
-    assert!(Pagination::make(&single)
-        .hidden_on_single_page()
-        .render_to_string()
-        .is_empty());
+    assert!(
+        Pagination::make(&single)
+            .hidden_on_single_page()
+            .render_to_string()
+            .is_empty()
+    );
     let html = Pagination::make(&single)
         .texts(PaginationTexts {
             page: Closure::value("Seite".to_string()),

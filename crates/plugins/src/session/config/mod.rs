@@ -8,7 +8,7 @@ pub use expiry::SessionExpiry;
 
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 const MAX_SESSION_LIFETIME: Duration = Duration::from_secs(31_557_600);
@@ -161,9 +161,7 @@ impl SessionConfig {
         if payload_budget > MAX_MEMORY_PAYLOAD_BYTES {
             return Err(section_error(format!(
                 "memory.max_entries plus memory.max_anonymous_entries times session.max_record_bytes exceeds the 256 MiB payload budget: ({} + {}) * {} = {payload_budget} bytes, the limit is {MAX_MEMORY_PAYLOAD_BYTES}; lower one of the three",
-                self.memory.max_entries,
-                self.memory.max_anonymous_entries,
-                self.max_record_bytes
+                self.memory.max_entries, self.memory.max_anonymous_entries, self.max_record_bytes
             )));
         }
         Ok(())

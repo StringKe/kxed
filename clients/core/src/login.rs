@@ -2,7 +2,7 @@
 
 use crate::host::ClientHost;
 use kxed_core::{AppErr, SecretString, StatusCode};
-use kxed_runtime::procedure::{placement_conflict, RemoteProcedures, RpcRouter, WireOutput};
+use kxed_runtime::procedure::{RemoteProcedures, RpcRouter, WireOutput, placement_conflict};
 use serde_json::Value;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -39,10 +39,10 @@ impl ClientHost {
                     StatusCode::BAD_GATEWAY,
                     "the remote session.current returned a stream",
                 )
-                .with_code("rpc_remote_mismatch"))
+                .with_code("rpc_remote_mismatch"));
             }
             Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
-                return Err(self.revoked(error))
+                return Err(self.revoked(error));
             }
             Err(error) => return Err(error),
         }

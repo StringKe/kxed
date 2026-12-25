@@ -2,7 +2,7 @@
 
 mod ports;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use ports::busy_smoke_ports;
 use std::process::{Command, Stdio};
 

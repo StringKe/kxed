@@ -1,7 +1,7 @@
 //! 本地 SSE 推送循环：首帧下发、`Last-Event-ID` 回放、实时推送、凭据复查与同节点热重绑。
 
 use super::access::{AccessOutcome, SseAccess};
-use super::rebind::{apply_rebind, LocalRebindTarget, RebindRequest, StreamRegistration};
+use super::rebind::{LocalRebindTarget, RebindRequest, StreamRegistration, apply_rebind};
 use super::writer::{SseWriteError, SseWriter};
 use crate::livecell::forward::expired_response_body;
 use crate::livecell::socket::rebind::ConnectionLease;

@@ -2,7 +2,7 @@
 
 use axum::extract::Request;
 use axum::http::header::HOST;
-use kxed_core::{parse_authority, RequestContext, TrustedForwardedHost};
+use kxed_core::{RequestContext, TrustedForwardedHost, parse_authority};
 use kxed_web_site::SitePolicy;
 use std::cell::RefCell;
 

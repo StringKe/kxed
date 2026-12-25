@@ -1,6 +1,6 @@
 //! 页锁队列上的 info：顺序、排队上限、拒绝只摘一页，以及 handler 内对自身 topic 发布不自锁。
 
-use super::{cell, command, feed_runtime, morph_html, next_push, open, until, TOPIC};
+use super::{TOPIC, cell, command, feed_runtime, morph_html, next_push, open, until};
 use crate::{ClientKind, Effect, LivecellLimits, Viewer};
 use serde_json::json;
 

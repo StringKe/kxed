@@ -1,7 +1,7 @@
-use super::{run_stage, GraphWorkerDone, StageResult};
+use super::{GraphWorkerDone, StageResult, run_stage};
 use crate::task::entry::StoredOutcome;
 use crate::task::graph::{
-    store_child_result, ChildFailureClass, ChildResultInput, ChildWork, GraphRoot,
+    ChildFailureClass, ChildResultInput, ChildWork, GraphRoot, store_child_result,
 };
 use crate::task::metrics::{AttemptOutcome, PanicStage};
 use crate::task::runtime::execution::dispatch::{Dispatch, Dispatched};
@@ -9,8 +9,8 @@ use crate::task::runtime::execution::worker::slow;
 use crate::task::runtime::{Execution, RuntimeShared};
 use crate::task::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{CaughtPanic, FailureClass};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::time::Instant;
 

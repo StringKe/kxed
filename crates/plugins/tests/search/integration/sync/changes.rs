@@ -1,4 +1,4 @@
-use crate::sync::support::{item, Fixture, Item};
+use crate::sync::support::{Fixture, Item, item};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Statement, TransactionTrait,
 };

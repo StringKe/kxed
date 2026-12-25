@@ -12,9 +12,9 @@ use crate::sdui::{
     LiveResult, LivecellRuntime, MountCtx, PageLanguage, QueryCtx, Schema, SchemaNode, Select,
     SelectOption, Stat, TextEntry, TextInput, Viewer,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[derive(Clone)]
 struct WorkbenchGate {
@@ -138,9 +138,11 @@ impl PageContract for LookupToolPage {
     }
 
     fn actions(&self) -> Vec<ResourceAction> {
-        vec![ResourceAction::page("ping")
-            .configure(|a| a.label("健康探测"))
-            .success_notification("探测成功")]
+        vec![
+            ResourceAction::page("ping")
+                .configure(|a| a.label("健康探测"))
+                .success_notification("探测成功"),
+        ]
     }
 
     async fn allows(&self, _viewer: &Viewer) -> Result<bool, ResourceError> {

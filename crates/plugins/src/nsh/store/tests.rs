@@ -80,8 +80,8 @@ async fn concurrent_packages_keep_one_record_per_build_in_descending_order() -> 
 }
 
 #[tokio::test]
-async fn concurrent_app_releases_return_the_accepted_payload_and_rollback_error(
-) -> Result<(), NshError> {
+async fn concurrent_app_releases_return_the_accepted_payload_and_rollback_error()
+-> Result<(), NshError> {
     for store in stores().await {
         for build in 1..=4 {
             let records = [0, 1].map(|side| NshAppRelease {

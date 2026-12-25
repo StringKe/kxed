@@ -1,7 +1,7 @@
 use super::{SegmentedControl, SegmentedOption};
 use crate::sdui::schema::{ClosureCtx, Validator};
 use crate::sdui::{PreEscaped, RenderOperation, SchemaComponentExt, Size, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render(field: &SegmentedControl, state: Value) -> String {
@@ -95,9 +95,11 @@ fn stored_value_wins_over_the_declared_default() {
 fn required_segmented_control_without_a_submitted_value_fails_validation() {
     let field = plan().required();
     assert!(!Validator::new().field(&field).is_valid(&json!({})));
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"plan": "pro"})));
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"plan": "pro"}))
+    );
 }
 
 #[test]

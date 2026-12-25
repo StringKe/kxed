@@ -1,8 +1,8 @@
 //! 订单规则的用例经应用的真实 `build_app`：账户、Policy、`orders.*` procedure 与 Fly 的槽位都是启动出来的那一套，身份按页面回调的方式交给 procedure 流水线（`Shop::run` 进入与页面回调相同的 procedure 作用域）。
 
+use super::Orders;
 use super::form::{MAX_AMOUNT, MAX_REFERENCE_CHARS, MAX_TITLE_CHARS};
 use super::procedures::NewOrder;
-use super::Orders;
 use crate::build_app;
 use crate::db::accounts::membership;
 use crate::seed::demo_accounts;
@@ -11,11 +11,11 @@ use garde::Validate;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 use kxed::plugins::livecell::sdui::{Language, RecordPage, TableQuery, Viewer};
 use kxed::plugins::livecell::{AppCtxLivecell, FlyAccounts, LivecellRuntime};
+use kxed::plugins::seaorm::AppCtxDatabase;
 use kxed::plugins::seaorm::sea_orm::sea_query::Expr;
 use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
-use kxed::plugins::seaorm::AppCtxDatabase;
 use kxed::prelude::{App, AppCtx, ConfigLoader};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
 use std::future::Future;
 use std::sync::Arc;
@@ -102,10 +102,11 @@ impl Shop {
             .run(viewer, self.orders.list(viewer, &TableQuery::new()))
             .await
             .expect("orders page");
-        assert!(page
-            .records()
-            .iter()
-            .all(|record| record.value()["id"].is_i64()));
+        assert!(
+            page.records()
+                .iter()
+                .all(|record| record.value()["id"].is_i64())
+        );
         page.total().expect("orders total")
     }
 

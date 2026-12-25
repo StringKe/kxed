@@ -1,6 +1,6 @@
 use super::error::{CloudFrontError, CloudFrontErrorKind};
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 
 pub(super) const XMLNS: &str = "http://cloudfront.amazonaws.com/doc/2020-05-31/";
 

@@ -7,14 +7,14 @@ mod query;
 mod render_effect;
 
 use super::{
-    unwind, FrameSink, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome, RuntimeError,
+    FrameSink, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome, RuntimeError, unwind,
 };
-use crate::{ClientKind, ClientMessage, DecodedMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
+use crate::{ClientKind, ClientMessage, DecodedMessage, PROTOCOL_VERSION, ServerMessage, Viewer};
 pub(super) use failure::WrittenFieldFailure;
 pub(super) use field_writes::write_fields;
 pub(super) use part::update_event;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::time::Instant;

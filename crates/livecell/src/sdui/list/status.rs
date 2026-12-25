@@ -1,11 +1,11 @@
 //! 列表的四种非数据状态与翻页控件。加载中是 `role="status"` 的骨架，空状态是普通说明，取数失败是 `role="alert"` 并在可重试时给出重试链接，无权限只给出说明、不重试也不显示任何记录。
 
-use super::state::{ListPaging, ListState};
 use super::List;
+use super::state::{ListPaging, ListState};
 use crate::sdui::pagination::markup::{self, Step};
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Variant};
 use crate::sdui::table::LoadStatus;
-use crate::sdui::{push_style, view, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
 
 /// 一次渲染展示的状态。临时失败保留了上一次的记录时，错误与记录同时展示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -60,7 +60,7 @@ pub(crate) fn render(output: &mut String, app_version: &str, app_revision: &str)
 #[cfg(test)]
 mod tests {
     use super::{
-        build_revision, kxed_revision, render, resolve_app_revision, KXED_VERSION, UNKNOWN_VERSION,
+        KXED_VERSION, UNKNOWN_VERSION, build_revision, kxed_revision, render, resolve_app_revision,
     };
     use std::path::Path;
     use std::process::Command;

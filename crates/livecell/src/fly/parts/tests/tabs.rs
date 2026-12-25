@@ -1,5 +1,5 @@
 use crate::fly::parts::{
-    parse_tab_query, with_tab_query, PageTabItem, PageTabs, ACTION_SELECT_PAGE_TAB,
+    ACTION_SELECT_PAGE_TAB, PageTabItem, PageTabs, parse_tab_query, with_tab_query,
 };
 use crate::sdui::{
     ComponentEvent, Effect, EventCtx, Icon, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
@@ -31,10 +31,12 @@ fn page_tabs_fallback_disabled_hide_when_single_and_frameless_markup() {
     single.sync_location("/settings", None);
     assert!(!single.is_visible());
     assert_eq!(single.active_slug(), Some("in"));
-    assert!(single
-        .render(RenderCtx::new("test", 0))
-        .render_to_string()
-        .is_empty());
+    assert!(
+        single
+            .render(RenderCtx::new("test", 0))
+            .render_to_string()
+            .is_empty()
+    );
 
     let mut tabs = PageTabs::new([
         PageTabItem::new("disabled", "Disabled").with_disabled(true),
@@ -109,10 +111,12 @@ async fn page_tabs_handle_event_updates_active_and_navigates_with_preserved_quer
         .call(ACTION_SELECT_PAGE_TAB, [json!("locked")])
         .await
         .unwrap();
-    assert!(!ignored
-        .effects
-        .iter()
-        .any(|e| matches!(e, Effect::Navigate { .. })));
+    assert!(
+        !ignored
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::Navigate { .. }))
+    );
 
     let switched = page
         .call(ACTION_SELECT_PAGE_TAB, [json!("br")])

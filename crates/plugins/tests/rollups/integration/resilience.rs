@@ -1,15 +1,15 @@
 //! 引擎抗压与高可用机制测试：延迟成熟、多事务分批提交、内存二分拆批与单片跳过、3 次连崩熔断 24h 与恢复、`schema_changed_at`、`rebuild_after`、`DoneDays` 跳过与 `refresh_rollup` 助手。
 
 use crate::support::{
-    corrupt_cell, insert_event, open_sqlite_db, read_cells, EventRollupSlice, EventRollupSpec,
-    ManualClock,
+    EventRollupSlice, EventRollupSpec, ManualClock, corrupt_cell, insert_event, open_sqlite_db,
+    read_cells,
 };
 use kxed_plugins::rollups::{
-    add_duration, refresh_rollup_day, RollupEngine, RollupStore, Rollups, RollupsConfig,
-    SnapshotBackend, UtcDay, DEFAULT_TABLE_PREFIX,
+    DEFAULT_TABLE_PREFIX, RollupEngine, RollupStore, Rollups, RollupsConfig, SnapshotBackend,
+    UtcDay, add_duration, refresh_rollup_day,
 };
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[tokio::test]
@@ -188,10 +188,12 @@ async fn three_consecutive_day_crashes_pause_the_day_for_24h_until_reset_or_expi
     assert_eq!(paused_work.processed_days, 0);
     assert_eq!(paused_work.paused_days, 1);
 
-    assert!(rollups
-        .reset_crash("event_rollups", Some(day))
-        .await
-        .unwrap());
+    assert!(
+        rollups
+            .reset_crash("event_rollups", Some(day))
+            .await
+            .unwrap()
+    );
     let resumed = rollups.run_work(None).await.unwrap();
     assert_eq!(resumed.processed_days, 1);
     assert_eq!(read_cells(&db.conn, 1, day).await.get("a"), Some(&1));

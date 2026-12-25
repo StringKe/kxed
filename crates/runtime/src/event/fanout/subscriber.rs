@@ -1,7 +1,7 @@
 use crate::event::{Bytes, EventPropagation, OnDelivery};
 use kxed_core::{ExecutionOrigin, TraceContext};
 use std::sync::Arc;
-use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 
 pub(super) const EVENT_QUEUE_CAPACITY: usize = 256;
 pub(super) const EVENT_SUBSCRIBER_BYTE_CAPACITY: usize = 1024 * 1024;

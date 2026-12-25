@@ -1,6 +1,6 @@
 use super::super::*;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -109,7 +109,9 @@ fn indexed_keys_build_a_list_of_tables() {
 
 #[test]
 fn indexed_keys_must_be_contiguous_from_zero() {
-    let message = rejection("KXED__LISTS__KEYS__0__NAME=a\nKXED__LISTS__KEYS__0__PORT=1\nKXED__LISTS__KEYS__2__NAME=b\nKXED__LISTS__KEYS__2__PORT=2\n");
+    let message = rejection(
+        "KXED__LISTS__KEYS__0__NAME=a\nKXED__LISTS__KEYS__0__PORT=1\nKXED__LISTS__KEYS__2__NAME=b\nKXED__LISTS__KEYS__2__PORT=2\n",
+    );
     assert!(message.contains("contiguous from 0"), "{message}");
 }
 

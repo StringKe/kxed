@@ -2,11 +2,11 @@
 //! 插件源码有意变更时用 `KXED_TEST_VITE_PLUGIN_BLESS=1 cargo test -p kxed-plugins --features vite --test vite_integration` 更新 golden。
 
 use kxed_core::command::{
-    command_groups, command_registrations, CommandRegistration, CommandTier, Output, ParsedArgs,
+    CommandRegistration, CommandTier, Output, ParsedArgs, command_groups, command_registrations,
 };
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::rpc::codegen::vite::{plugin_rev, plugin_source, PLUGIN_REV, PLUGIN_SOURCE};
+use kxed_plugins::rpc::codegen::vite::{PLUGIN_REV, PLUGIN_SOURCE, plugin_rev, plugin_source};
 use std::path::PathBuf;
 
 fn golden_path() -> PathBuf {

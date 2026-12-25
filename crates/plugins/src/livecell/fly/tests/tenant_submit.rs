@@ -1,13 +1,13 @@
 //! 不经 Fly 的宿主页面用 `TenantSwitcher::submit_to`：令牌在渲染页面的同一个请求里取得，条目表单直接 POST 给宿主端点，端点按 session 校验 CSRF；轮换前的令牌与伪造令牌被拒。
 
 use super::support::Browser;
-use crate::session::{verify_csrf, CsrfToken, Session, SessionPlugin};
+use crate::session::{CsrfToken, Session, SessionPlugin, verify_csrf};
 use axum::http::StatusCode;
 use axum::response::Html as Page;
 use axum::routing::{get, post};
 use axum::{Form, Router};
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppErr;
+use kxed_core::testing::PluginHarness;
 use kxed_livecell::sdui::{TenantChoice, TenantSubmit, TenantSwitcher};
 use serde::Deserialize;
 

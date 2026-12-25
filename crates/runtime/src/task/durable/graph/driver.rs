@@ -1,15 +1,15 @@
 use super::GraphExecution;
+use crate::task::TaskStatus;
+use crate::task::durable::Renewal;
 use crate::task::durable::envelope::system_instant;
 use crate::task::durable::finish::FinishAttempts;
 use crate::task::durable::followers::Successors;
 use crate::task::durable::job::Ran;
-use crate::task::durable::Renewal;
 use crate::task::entry::StoredOutcome;
 use crate::task::metrics::{GraphPhase, StorageOperation};
 use crate::task::storage::{Inspection, TaskStoreError};
-use crate::task::TaskStatus;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
 struct Owner(Arc<GraphExecution>);

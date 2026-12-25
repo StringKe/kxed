@@ -1,5 +1,5 @@
 use super::{Access, Counter};
-use crate::fly::panel::{collect_shells, AccountLinks, FrameVisit, Panel, PanelAccess};
+use crate::fly::panel::{AccountLinks, FrameVisit, Panel, PanelAccess, collect_shells};
 use crate::fly::resource::tests::support::Notes;
 use crate::hooks::{
     DocumentHook, HookLayoutKind, HookScope, PageHook, RenderHookRegistration, ShellHook,
@@ -10,8 +10,8 @@ use crate::sdui::{
     ViewerTenant,
 };
 use std::collections::BTreeMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 struct MenuAccess;
 

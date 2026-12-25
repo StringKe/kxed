@@ -1,4 +1,4 @@
-use axum::http::header::{Entry, CONTENT_SECURITY_POLICY};
+use axum::http::header::{CONTENT_SECURITY_POLICY, Entry};
 use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::plugin::PluginRun;
 

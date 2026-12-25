@@ -2,9 +2,9 @@
 
 use super::types::WebhookOutboxRecord;
 use axum::http::{HeaderMap, HeaderName, HeaderValue};
-use kxed_core::crypto::{SignatureError, Webhook, WebhookScheme, WebhookSecretError};
 use kxed_core::TraceContext;
-use kxed_utils::redact::{is_sensitive_header, mask_header_value, DEFAULT_REDACTED_PLACEHOLDER};
+use kxed_core::crypto::{SignatureError, Webhook, WebhookScheme, WebhookSecretError};
+use kxed_utils::redact::{DEFAULT_REDACTED_PLACEHOLDER, is_sensitive_header, mask_header_value};
 use std::collections::BTreeMap;
 use std::fmt;
 

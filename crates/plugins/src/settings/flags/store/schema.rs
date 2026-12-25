@@ -1,5 +1,5 @@
-use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::settings::comments::{FEATURES_TABLE_COMMENT, WRITE_LOCK_TABLE_COMMENT};
 use crate::settings::flags::{MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES};
 

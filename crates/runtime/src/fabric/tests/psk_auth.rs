@@ -1,9 +1,9 @@
 use crate::fabric::auth::{FabricKey, FabricKeyring, HandshakeRole};
 use crate::fabric::session::{
-    exchange_hello, hello_version_mismatch, preamble, PeerHello, PREAMBLE_LEN,
+    PREAMBLE_LEN, PeerHello, exchange_hello, hello_version_mismatch, preamble,
 };
 use crate::fabric::wire_shape::WireShapes;
-use crate::fabric::{NodeId, ProcessCapabilities, TaskAdmissionGates, HELLO_VERSION};
+use crate::fabric::{HELLO_VERSION, NodeId, ProcessCapabilities, TaskAdmissionGates};
 use kxed_core::SecretString;
 use std::io::ErrorKind;
 use std::sync::Arc;

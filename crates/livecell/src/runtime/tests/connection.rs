@@ -108,12 +108,14 @@ async fn active_connection_prevents_expiry_until_disconnect() {
         .unwrap()
         .touch_last_seen(Instant::now() - Duration::from_secs(120));
     runtime.sweep_expired().await;
-    assert!(runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&mounted.page));
+    assert!(
+        runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&mounted.page)
+    );
 
     runtime.disconnect(&connected.session, &connected.page);
     runtime
@@ -128,12 +130,14 @@ async fn active_connection_prevents_expiry_until_disconnect() {
         .unwrap()
         .touch_last_seen(Instant::now() - Duration::from_secs(120));
     runtime.sweep_expired().await;
-    assert!(!runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&mounted.page));
+    assert!(
+        !runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&mounted.page)
+    );
 }
 
 #[tokio::test]
@@ -247,18 +251,22 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
     assert_eq!(runtime.sweep_expired().await, 0);
     assert_eq!(drops.load(Ordering::Acquire), 1);
     assert_eq!(runtime.metrics_snapshot().retiring_components, 0);
-    assert!(runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&first.page));
-    assert!(!runtime
-        .inner
-        .pages
-        .read()
-        .unwrap()
-        .contains_key(&second.page));
+    assert!(
+        runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&first.page)
+    );
+    assert!(
+        !runtime
+            .inner
+            .pages
+            .read()
+            .unwrap()
+            .contains_key(&second.page)
+    );
 }
 
 #[tokio::test]

@@ -15,8 +15,8 @@ use kxed_plugins::object_store::object_store::{
     UploadPart,
 };
 use kxed_plugins::object_store::{ObjectStoreClient, ObjectStoreError};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tracing::Level;
 

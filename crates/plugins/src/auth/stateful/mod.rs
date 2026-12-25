@@ -30,9 +30,9 @@ pub use store::{AuthTables, SqlAuthStore};
 pub(crate) use token::token_guard;
 pub use unavailable::UnavailableCause;
 pub use validator::AuthSessionValidator;
-pub(crate) use validator::{share, ErasedValidator, SharedValidator};
+pub(crate) use validator::{ErasedValidator, SharedValidator, share};
 
-use kxed_core::audit::{current_actor, Actor, ActorIdKind};
+use kxed_core::audit::{Actor, ActorIdKind, current_actor};
 use kxed_core::{GuardName, Identity};
 use std::{sync::Arc, time::UNIX_EPOCH};
 

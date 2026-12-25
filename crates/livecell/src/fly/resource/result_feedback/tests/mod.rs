@@ -3,15 +3,15 @@ mod pages;
 use super::*;
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::resource::{
-    ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, EmbeddedRelation, ListPage,
-    ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceOperation, ViewPage,
-    ACTION_SAVE,
+    ACTION_SAVE, ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, EmbeddedRelation,
+    ListPage, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceOperation,
+    ViewPage,
 };
 use crate::sdui::fields::TextInput;
 use crate::sdui::table::{Record, RecordPage, TableQuery};
 use crate::sdui::{Alert, LivecellRuntime, MountReason, Schema, Viewer};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -75,11 +75,13 @@ fn isolates_across_users_sessions_guards_tenants_impersonators_and_sso() {
 
     assert!(store.set(&alice_sso, Alert::info("SSO 独立会话提示")));
     assert!(store.take(&alice_s1).is_none());
-    assert!(store
-        .take(&alice_sso)
-        .expect("sso session takes own feedback")
-        .render_to_string()
-        .contains("SSO 独立会话提示"));
+    assert!(
+        store
+            .take(&alice_sso)
+            .expect("sso session takes own feedback")
+            .render_to_string()
+            .contains("SSO 独立会话提示")
+    );
 }
 
 #[test]
@@ -99,11 +101,13 @@ fn rejects_unscoped_sessionless_viewers_and_allows_fresh_result_scope() {
     assert!(store.set(&scoped_a, Alert::warning("仅当前命令结果可见")));
     assert!(store.take(&anonymous).is_none());
     assert!(store.take(&scoped_b).is_none());
-    assert!(store
-        .take(&scoped_a)
-        .expect("same result scope can take")
-        .render_to_string()
-        .contains("仅当前命令结果可见"));
+    assert!(
+        store
+            .take(&scoped_a)
+            .expect("same result scope can take")
+            .render_to_string()
+            .contains("仅当前命令结果可见")
+    );
 }
 
 #[test]
@@ -115,9 +119,11 @@ fn ttl_expiration_automatically_destroys_unread_feedback() {
     assert!(store.set_at(&alice, Alert::info("临时提示"), t0));
     assert_eq!(store.len_at(t0 + Duration::from_secs(29)), 1);
 
-    assert!(store
-        .take_entry_at(&alice, t0 + Duration::from_secs(30))
-        .is_none());
+    assert!(
+        store
+            .take_entry_at(&alice, t0 + Duration::from_secs(30))
+            .is_none()
+    );
     assert_eq!(store.len_at(t0 + Duration::from_secs(31)), 0);
 }
 
@@ -207,8 +213,10 @@ impl ResourceContract for ChildAccountResource {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        vec![ResourceAction::new("sync_attr", ActionScope::Page)
-            .configure(|action| action.label("Sync Attr"))]
+        vec![
+            ResourceAction::new("sync_attr", ActionScope::Page)
+                .configure(|action| action.label("Sync Attr")),
+        ]
     }
 
     async fn authorize_action(

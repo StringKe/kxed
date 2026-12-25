@@ -6,8 +6,8 @@ use crate::livecell::{
 };
 use crate::session::SessionPlugin;
 use axum::Router;
-use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigSection;
+use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use std::sync::Arc;
 

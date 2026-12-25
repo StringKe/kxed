@@ -8,15 +8,15 @@ use crate::notify::relay::NotifyRelay;
 use crate::notify::store::schema::create_statements;
 use crate::notify::store::{NotifyStore, NotifyTables};
 use crate::notify::{Channels, Notification, NotifyConfig, Recipient};
-use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
 use jiff::Timestamp;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{
     InboxRefreshFuture, InstalledUserPush, UserNotice, UserPush, UserPushFuture,
 };
 use kxed_core::{AppCtx, GuardName, Uid};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 

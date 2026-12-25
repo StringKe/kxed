@@ -1,12 +1,12 @@
 //! `also_bulk` 的 Record 动作在批量栏上的执行：选中的每一行各走一次单行授权与执行，授权层不必另设批量动作名。
 
-use super::bulk::{format_bulk_report, BulkItemFailure, BulkReport};
+use super::bulk::{BulkItemFailure, BulkReport, format_bulk_report};
 use super::execute::ActionOutcome;
 use super::procedure::{self, denied};
 use super::{ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
 use crate::fly::{ResourceContract, ResourceError};
-use crate::sdui::{modal_scope, EventCtx};
+use crate::sdui::{EventCtx, modal_scope};
 
 impl ActionState {
     /// 一行失败不拦后面的行，回执写明成功数与每条失败原因。

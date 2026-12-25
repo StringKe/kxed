@@ -1,10 +1,10 @@
 use super::{PSK_PREVIOUS, PSK_PRIMARY};
 use crate::mesh::config::{
-    MeshConfig, MeshDialMode, MeshPeerConfig, MeshTlsConfig, DEFAULT_MAX_FRAME_BYTES,
-    MAX_INSTANCE_ID_BYTES, MAX_PEER_CONNECTIONS, MAX_PEER_TOTAL_CONNECTIONS,
+    DEFAULT_MAX_FRAME_BYTES, MAX_INSTANCE_ID_BYTES, MAX_PEER_CONNECTIONS,
+    MAX_PEER_TOTAL_CONNECTIONS, MeshConfig, MeshDialMode, MeshPeerConfig, MeshTlsConfig,
 };
 use crate::mesh::error::{MeshError, RemoteError};
-use crate::mesh::protocol::{decode_frame, encode_frame, MeshFrame};
+use crate::mesh::protocol::{MeshFrame, decode_frame, encode_frame};
 use kxed_core::{AppErr, CallFailure, ConfigSection, FailureClass, SecretString, StatusCode};
 use std::path::PathBuf;
 use std::time::Duration;

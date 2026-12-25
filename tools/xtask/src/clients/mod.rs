@@ -5,7 +5,7 @@ pub mod package;
 pub mod preflight;
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
@@ -59,7 +59,9 @@ pub fn lock_current() -> Result<()> {
             problems.join("\n")
         );
     }
-    println!("clients/Cargo.lock is current and every package shared with Cargo.lock has the same version and source");
+    println!(
+        "clients/Cargo.lock is current and every package shared with Cargo.lock has the same version and source"
+    );
     Ok(())
 }
 

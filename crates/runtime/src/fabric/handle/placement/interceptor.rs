@@ -1,8 +1,8 @@
 use super::echo::ProbeFrame;
 use super::probe::PlacementProbes;
 use crate::fabric::types::{
-    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
-    KIND_PLACEMENT_VIEW,
+    AskHandlerError, Envelope, EnvelopeParts, InboundMode, KIND_PLACEMENT_VIEW, MailboxHandler,
+    Reject, ReplyParts,
 };
 use bytes::Bytes;
 use std::future::Future;

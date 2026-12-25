@@ -6,11 +6,11 @@ use kxed_runtime::task::{
     TaskOutcome, TaskService, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use support::metrics::{gauge, wait_for_gauge};
-use support::{wait_for, EchoTask, GateTask};
+use support::{EchoTask, GateTask, wait_for};
 use tokio::sync::Notify;
 
 static TRACKED_RUNS: AtomicUsize = AtomicUsize::new(0);

@@ -155,9 +155,11 @@ async fn a_dispatch_timing_out_with_a_panicking_drop_answers_gateway_timeout() {
             message: "dispatch timed out".to_owned(),
         })
     );
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_handler_panic_total 2\n"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_handler_panic_total 2\n")
+    );
     assert_eq!(runtime.fabric.task_failures(), Vec::<String>::new());
     runtime.shutdown().await.expect("local shutdown");
 }

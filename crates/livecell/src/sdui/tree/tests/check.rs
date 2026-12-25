@@ -1,7 +1,7 @@
 use super::nodes;
 use crate::sdui::tree::check::{strategy_values, toggle_check};
 use crate::sdui::tree::index::TreeIndex;
-use crate::sdui::{conduct, ShowChecked, TreeNode};
+use crate::sdui::{ShowChecked, TreeNode, conduct};
 use std::collections::BTreeSet;
 
 fn set(ids: &[&str]) -> BTreeSet<String> {
@@ -151,19 +151,21 @@ fn show_checked_strategies_fold_the_same_set_differently() {
 
 /// `dev` 下有禁用的 `bob`，`ops` 本身禁用而子节点 `carol` 可用，`qa` 两个子节点都可用。
 fn org() -> Vec<TreeNode> {
-    vec![TreeNode::new("org", "Org").children([
-        TreeNode::new("dev", "Dev").children([
-            TreeNode::new("alice", "Alice").leaf(),
-            TreeNode::new("bob", "Bob").leaf().disabled(),
+    vec![
+        TreeNode::new("org", "Org").children([
+            TreeNode::new("dev", "Dev").children([
+                TreeNode::new("alice", "Alice").leaf(),
+                TreeNode::new("bob", "Bob").leaf().disabled(),
+            ]),
+            TreeNode::new("qa", "QA").children([
+                TreeNode::new("dan", "Dan").leaf(),
+                TreeNode::new("eve", "Eve").leaf(),
+            ]),
+            TreeNode::new("ops", "Ops")
+                .disabled()
+                .children([TreeNode::new("carol", "Carol").leaf()]),
         ]),
-        TreeNode::new("qa", "QA").children([
-            TreeNode::new("dan", "Dan").leaf(),
-            TreeNode::new("eve", "Eve").leaf(),
-        ]),
-        TreeNode::new("ops", "Ops")
-            .disabled()
-            .children([TreeNode::new("carol", "Carol").leaf()]),
-    ])]
+    ]
 }
 
 /// 按 All、Parent、Child 依次断言折叠结果，并确认折叠后的值经联动还原成同一组勾选。

@@ -14,7 +14,9 @@ fn every_lockfile_is_audited_with_unsound_and_yanked_denied() {
             assert_eq!(command.get_program(), "cargo");
             assert_eq!(
                 args,
-                ["audit", "--deny", "unsound", "--deny", "yanked", "--file", lock]
+                [
+                    "audit", "--deny", "unsound", "--deny", "yanked", "--file", lock
+                ]
             );
             assert_eq!(command.get_current_dir(), Some(Path::new(root)));
         }

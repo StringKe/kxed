@@ -4,7 +4,7 @@
 
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, ThemeMode};
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_style, view};
 
 #[derive(Clone)]
 pub struct ThemeSwitch {

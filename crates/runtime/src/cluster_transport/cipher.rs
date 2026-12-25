@@ -1,7 +1,7 @@
 //! record 层直接使用握手 split 出的两把 AES-256-GCM 密钥，nonce 为 4 字节 0 加 u64 BE、AAD 为空，
 //! 与 snow `StatelessTransportState` 线格式逐位一致；直接在缓冲区原地加解密，写侧只拷贝一次明文，读侧免于清零缓冲。
 
-use ring::aead::{Aad, LessSafeKey, Nonce, Tag, UnboundKey, AES_256_GCM};
+use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, Tag, UnboundKey};
 use std::io;
 
 /// AES-256-GCM 认证标签长度（字节）。

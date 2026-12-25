@@ -1,12 +1,12 @@
-use super::support::{config, text, IO_LIMIT, SECURED_OVERRIDES};
+use super::support::{IO_LIMIT, SECURED_OVERRIDES, config, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use kxed::App;
+use kxed::axum::Router;
 use kxed::axum::body::Bytes;
 use kxed::axum::http::StatusCode;
-use kxed::axum::Router;
-use kxed::http::{get, post, MethodRoute};
+use kxed::http::{MethodRoute, get, post};
 use kxed::plugins::security::SecurityPlugin;
-use kxed::App;
-use kxed_bench::http::{KeepAlive, CAPACITY_REQUEST};
+use kxed_bench::http::{CAPACITY_REQUEST, KeepAlive};
 use std::net::SocketAddr;
 use std::sync::Arc;
 

@@ -21,19 +21,19 @@ pub use device::{DeviceAuthorizeRequest, DeviceVerifyOutcome};
 pub use logout::{LogoutRequest, LogoutResolution};
 pub use manage::{ClientCredentials, IntrospectRequest, RevokeRequest};
 pub use revocation_status::{
-    RevocationStatusRequest, RevocationStatusResponse, MAX_REVOCATION_STATUS_SUBS,
+    MAX_REVOCATION_STATUS_SUBS, RevocationStatusRequest, RevocationStatusResponse,
 };
 pub use token::TokenRequest;
 
 use self::client_cache::ClientCache;
 use super::crypto::{hash_secret, now_unix_secs};
 use super::{
-    AuthorizationServerMetadata, DefaultOAuthPageRenderer, JwkDocument, OAuthAuditEvent,
+    AuthorizationServerMetadata, DefaultOAuthPageRenderer, GRANT_AUTHORIZATION_CODE,
+    GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN, JwkDocument, OAuthAuditEvent,
     OAuthAuditKind, OAuthAuditSink, OAuthBackchannelFailureHook, OAuthClientType,
     OAuthPageRenderer, OAuthProviderConfig, OAuthProviderError, OAuthProviderStore,
     OAuthSubjectSource, ProtectedResourceMetadata, SigningKeySet, StaticClientConfig, StoredClient,
-    StoredClientSecret, TracingOAuthAuditSink, GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS,
-    GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    StoredClientSecret, TracingOAuthAuditSink,
 };
 use crate::http_client::HttpClient;
 use crate::security::RateLimiter;

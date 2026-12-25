@@ -1,7 +1,7 @@
 //! `assets.local_dir` 的解析：进程启动时按已注册资产的 logical path 在磁盘上找同名文件，命中就用磁盘那一份，运维因此不必重新编译 binary 就能替换主题。
 //! 请求路径永远不参与拼接；各进程只读自己机器上的目录，内容必须全集群一致。
 
-use super::dir::{ensure_directory, io_error, relative_target, AssetDirError};
+use super::dir::{AssetDirError, ensure_directory, io_error, relative_target};
 use super::{AssetSource, Script, Style};
 use std::path::Path;
 

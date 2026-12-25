@@ -1,11 +1,11 @@
 //! 尺寸页的金额、空值占位、静态只读表与 ActionIcon 变体样本：金额竖排在同一列里，验收正负号、颜色与小数点的对齐。
 
 use kxed::plugins::livecell::sdui::{
-    icons, ActionIcon, Currency, EmptyValue, MoneyColumn, MoneyValue, RenderCtx, SchemaRender,
-    Size, Table, TextColumn, Variant,
+    ActionIcon, Currency, EmptyValue, MoneyColumn, MoneyValue, RenderCtx, SchemaRender, Size,
+    Table, TextColumn, Variant, icons,
 };
 use kxed::serde_json::json;
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 
 const USD: Currency = Currency::from_static("USD");
 

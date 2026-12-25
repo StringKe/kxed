@@ -1,6 +1,6 @@
 //! `TableQuery` 的标量、多选与批量筛选值读取与校验帮助。
 
-use crate::sdui::i18n::{builtin, MessageArg, PageLanguage};
+use crate::sdui::i18n::{MessageArg, PageLanguage, builtin};
 use crate::sdui::value::cell_text;
 use serde_json::Value;
 use std::borrow::Cow;

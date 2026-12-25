@@ -5,9 +5,9 @@ mod group;
 
 pub(super) use group::searcher;
 
-use super::hook_runtime::{wrap_shell_slot, RenderedFragment};
-use super::resource::tenant_admits;
 use super::Shared;
+use super::hook_runtime::{RenderedFragment, wrap_shell_slot};
+use super::resource::tenant_admits;
 use crate::fly::AUTHORIZE_CONCURRENCY;
 use crate::hooks::ShellHook;
 use crate::sdui::{
@@ -15,9 +15,9 @@ use crate::sdui::{
     GlobalSearchState, Language, MountCtx, RenderCtx, ResolvedNavigation, SchemaNode, SchemaRender,
     SearchQuery, SearchResult, Viewer, WarnWindow,
 };
-use futures_util::{stream, StreamExt};
+use futures_util::{StreamExt, stream};
 use std::sync::{Arc, LazyLock};
-use tokio::time::{timeout, Instant};
+use tokio::time::{Instant, timeout};
 
 /// 顶栏搜索框在 field store 里的名字，事件目标是 `field:$search.fly-global.term`。
 const SEARCH_NAME: &str = "fly-global";

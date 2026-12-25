@@ -1,4 +1,4 @@
-use super::{config_error, EnabledSection};
+use super::{EnabledSection, config_error};
 use kxed_core::{ConfigError, ConfigSection};
 use kxed_runtime::resident::{
     ResidentCallRetry, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
@@ -185,7 +185,9 @@ fn public_key(field: &'static str) -> &'static str {
         "call_retry_max_attempts" => "residents.call_retry.max_attempts",
         "call_retry_initial_backoff" => "residents.call_retry.initial_backoff",
         "call_retry_max_backoff" => "residents.call_retry.max_backoff",
-        "claim_span" => "the claim span (derived from residents.placement.lease_renew_interval, lease_duration and claim_grace)",
+        "claim_span" => {
+            "the claim span (derived from residents.placement.lease_renew_interval, lease_duration and claim_grace)"
+        }
         other => other,
     }
 }

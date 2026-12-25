@@ -1,7 +1,7 @@
 //! 上传与转存的 handler 段：执行应用登记的函数，核对它交回的描述符并记录结局。
 
-use super::validate::{validate_result, validate_upload};
 use super::UploadCredentials;
+use super::validate::{validate_result, validate_upload};
 use crate::runtime::counters::HandlerOutcome;
 use crate::runtime::{LivecellRuntime, RuntimeError};
 use crate::store::rendered::upload_context_of;

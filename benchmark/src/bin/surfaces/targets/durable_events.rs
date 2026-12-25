@@ -1,11 +1,11 @@
-use super::support::{config_values, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config_values, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::error::Reject;
 use kxed::event::EmitError;
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::task::storage::TaskStoreError;
 use kxed::task::TaskSubmitError;
+use kxed::task::storage::TaskStoreError;
 use kxed_bench::histogram::Histogram;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};

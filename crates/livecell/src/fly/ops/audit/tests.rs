@@ -94,10 +94,12 @@ async fn tenant_column_stays_in_column_settings_and_view_row_action_is_enabled()
     );
     state.load().await;
     let table = AuditLogResource::table(&state);
-    assert!(table
-        .capabilities()
-        .declared_columns()
-        .contains(&"tenant_id".to_owned()));
+    assert!(
+        table
+            .capabilities()
+            .declared_columns()
+            .contains(&"tenant_id".to_owned())
+    );
     assert!(AuditLogResource::should_show_view_row_action());
 }
 
@@ -184,7 +186,7 @@ async fn panel_text_filters_show_the_applied_value() {
 /// 对象筛选按表格上的写法也能命中：内置展示名在任一语言下、登记的展示名（忽略大小写），原文始终保留。
 #[test]
 fn entity_filter_text_maps_display_labels_to_raw_entities() {
-    use crate::fly::ops::{audit_entity_candidates, AuditLogPresenter};
+    use crate::fly::ops::{AuditLogPresenter, audit_entity_candidates};
 
     let languages = [
         Language::parse("en").unwrap(),
@@ -371,8 +373,8 @@ async fn audit_log_table_and_infolist_render_dubai_wall_time_with_utc_plus_4_tit
 #[tokio::test]
 async fn audit_log_resource_with_presenter_renders_extra_columns_and_request_id_filter() {
     use crate::fly::ops::{AuditLogExtraColumn, AuditLogPresenter};
-    use crate::sdui::table::MemoryRecords;
     use crate::sdui::Color;
+    use crate::sdui::table::MemoryRecords;
 
     let presenter = AuditLogPresenter::new()
         .with_extra_column(

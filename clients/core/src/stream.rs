@@ -3,7 +3,7 @@
 use crate::host::{ClientHost, Source};
 use futures_util::StreamExt;
 use kxed_core::{AppErr, StatusCode};
-use kxed_runtime::procedure::{self as procedure, encode_frame, Frame, ProcedureKind, WireOutput};
+use kxed_runtime::procedure::{self as procedure, Frame, ProcedureKind, WireOutput, encode_frame};
 use serde_json::Value;
 use std::time::Duration;
 

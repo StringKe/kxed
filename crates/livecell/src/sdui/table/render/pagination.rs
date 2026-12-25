@@ -1,12 +1,12 @@
 //! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 sm 档：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口，游标与简单分页显示当前页序号与「第 a-b 条」，不数总数。
 
-use super::toolbar::per_page_select;
 use super::Frame;
+use super::toolbar::per_page_select;
 use crate::sdui::pagination::markup::{self, Step};
-use crate::sdui::pagination::{page_items, PageItem};
+use crate::sdui::pagination::{PageItem, page_items};
 use crate::sdui::schema::{ElementKind, Size};
 use crate::sdui::table::query::PaginationMode;
-use crate::sdui::{push_style, AttrBagExt, MessageArg, RenderSink};
+use crate::sdui::{AttrBagExt, MessageArg, RenderSink, push_style};
 
 /// 页码窗口与独立 `Pagination` 同一套折叠：首尾各留一页，当前页左右各留一页，其余写成省略号。
 const EDGE: u32 = 1;

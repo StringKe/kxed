@@ -1,14 +1,14 @@
-use super::support::{config_values, payload, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config_values, payload, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use kxed::App;
 use kxed::plugins::redis::fred::clients::Client as RedisClient;
 use kxed::plugins::redis::fred::prelude::{
     Builder, ClientLike, Config, Error, ErrorKind, KeysInterface, ReconnectPolicy, Value,
 };
 use kxed::plugins::redis::{AppCtxRedis as _, RedisPlugin, RedisPool};
 use kxed::serde_json::json;
-use kxed::App;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use uuid::Uuid;
 

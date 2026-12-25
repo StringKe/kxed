@@ -8,7 +8,7 @@ use crate::auth::{
     LoginPolicy, MemoryAuthStore, StoredAuthSession,
 };
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use kxed_core::audit::{Actor, ActorIdKind};
 use std::net::IpAddr;
 use std::sync::Arc;

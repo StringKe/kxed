@@ -71,9 +71,9 @@ use crate::auth::{
     AuthAudit, AuthError, AuthSessionValidator, AuthSessions, AuthStore, StatefulAuthConfig,
     StoredAuthSession,
 };
+use kxed_core::GuardName;
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_core::testing::PluginHarness;
-use kxed_core::GuardName;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 测试 subject 用 `alice` 这类文本，审计 id 取 varchar。

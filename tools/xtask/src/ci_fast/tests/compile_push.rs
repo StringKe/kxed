@@ -40,7 +40,7 @@ dependencies = ["demo-alpha"]
             r#"[package]
 name = "demo-alpha"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [features]
 probe = []
@@ -51,7 +51,7 @@ probe = []
             r#"[package]
 name = "demo-beta"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
 demo-alpha = { path = "../left" }

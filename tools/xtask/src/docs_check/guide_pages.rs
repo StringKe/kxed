@@ -2,7 +2,7 @@
 //! 编号连续、索引按序列全、首段简短、先给代码、恰好一个带 `bash exec` 的 `## 验证`、篇幅有限。
 
 use super::markdown::{line_of, options, outline};
-use super::{links, read, Tracked};
+use super::{Tracked, links, read};
 use crate::guide_check::catalog::{self, GUIDE_DIR};
 use anyhow::Result;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};

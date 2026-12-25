@@ -1,12 +1,12 @@
 use crate::{database, note};
 use kxed_plugins::seaorm::audit::DateTimeUtc;
-use kxed_plugins::seaorm::audit::{self, within_actor, Actor};
+use kxed_plugins::seaorm::audit::{self, Actor, within_actor};
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveValue::Set, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait,
     TransactionTrait,
 };
-use kxed_plugins::seaorm::testing::{factory, Factory};
+use kxed_plugins::seaorm::testing::{Factory, factory};
 
 mod post {
     use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};
@@ -97,9 +97,11 @@ async fn sequence_numbers_are_unique_across_factories_and_with_edits_every_row()
     distinct.sort_unstable();
     distinct.dedup();
     assert_eq!(distinct.len(), 6, "{numbers:?}");
-    assert!(notes
-        .iter()
-        .all(|note| note.title == Set("draft!".to_owned())));
+    assert!(
+        notes
+            .iter()
+            .all(|note| note.title == Set("draft!".to_owned()))
+    );
     assert_eq!(note::Entity::find().count(&db).await.unwrap(), 0);
 }
 

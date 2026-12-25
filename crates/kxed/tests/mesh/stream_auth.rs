@@ -1,11 +1,11 @@
 use crate::support::{
-    mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, POLL_STEP,
-    PSK_PREVIOUS, PSK_PRIMARY, PSK_WRONG, REJECT_OBSERVE_WINDOW,
+    POLL_STEP, PSK_PREVIOUS, PSK_PRIMARY, PSK_WRONG, REJECT_OBSERVE_WINDOW, mesh_addr_of,
+    mesh_config, mesh_url, start_node, start_peer, wait_for_peers,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
 use kxed_core::testing::EVENT_LIMIT;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 const STREAM_CREDITS: u32 = 2;

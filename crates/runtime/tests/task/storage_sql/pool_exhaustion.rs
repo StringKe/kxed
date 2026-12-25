@@ -1,6 +1,6 @@
-use super::graph_service::support::{result, Fold, Host as GraphHost};
+use super::graph_service::support::{Fold, Host as GraphHost, result};
 use super::metrics::sample;
-use super::support::{admission, claim, DatabaseFixture, DATABASE_SLOTS};
+use super::support::{DATABASE_SLOTS, DatabaseFixture, admission, claim};
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_runtime::task::storage::{
     Inspection, SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError,

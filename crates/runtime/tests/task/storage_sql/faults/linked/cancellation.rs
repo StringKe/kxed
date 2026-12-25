@@ -1,5 +1,5 @@
-use super::super::{until, DatabaseFixture, FaultStore, Host, Probe};
-use crate::service_support::{settings, settled, EVENT_LIMIT};
+use super::super::{DatabaseFixture, FaultStore, Host, Probe, until};
+use crate::service_support::{EVENT_LIMIT, settings, settled};
 use crate::support::wake_driven;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{CancellationToken, TaskOutcome};

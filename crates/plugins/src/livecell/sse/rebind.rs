@@ -3,15 +3,15 @@
 use super::access::{AccessOutcome, SseAccess};
 use super::local::{send_connect_error, send_server_message};
 use super::writer::SseWriter;
-use super::{extract_connect_message, header_value, parse_client_viewer, HEADER_STREAM_ID};
+use super::{HEADER_STREAM_ID, extract_connect_message, header_value, parse_client_viewer};
 use crate::livecell::placement::Locality;
-use crate::livecell::socket::rebind::ConnectionLease;
 use crate::livecell::socket::ForwardSlot;
+use crate::livecell::socket::rebind::ConnectionLease;
 use crate::livecell::with_turn_auth_caches;
+use axum::Json;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use kxed_core::AppCtx;
 use kxed_livecell::{ClientMessage, ConnectOutcome, LivecellRuntime, SessionPush, Viewer};
 use serde_json::json;

@@ -1,10 +1,10 @@
+use crate::Locale;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    Dehydrator, RenderOperation, Schema, SchemaComponentExt, SecretInput, Viewer,
-    SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER,
+    Dehydrator, RenderOperation, SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER, Schema,
+    SchemaComponentExt, SecretInput, Viewer,
 };
-use crate::Locale;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 #[test]

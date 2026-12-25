@@ -1,11 +1,11 @@
 use super::audit::Audit;
 use super::{
-    StoredTask, TaskAdmission, TaskLease, TaskSnapshot, TaskStatus, TaskStoreError, FORMAT,
+    FORMAT, StoredTask, TaskAdmission, TaskLease, TaskSnapshot, TaskStatus, TaskStoreError,
 };
-use crate::task::storage::{Exclusive, ExclusivePolicy, StoredTaskType, MAX_STORED_TASK_BYTES};
 use crate::task::TaskId;
-use kxed_core::trace::TRACE_CONTEXT_LEN;
+use crate::task::storage::{Exclusive, ExclusivePolicy, MAX_STORED_TASK_BYTES, StoredTaskType};
 use kxed_core::TraceContext;
+use kxed_core::trace::TRACE_CONTEXT_LEN;
 use sea_orm::QueryResult;
 
 pub(super) const COLUMNS: [&str; 22] = [

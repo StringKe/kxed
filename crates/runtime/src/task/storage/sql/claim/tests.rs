@@ -1,6 +1,6 @@
 use super::{ClaimCandidate, WindowKey};
-use crate::task::storage::sql::driver::{Dialect, Driver};
 use crate::task::storage::sql::SqlTaskStore;
+use crate::task::storage::sql::driver::{Dialect, Driver};
 use crate::task::storage::{StoredTaskType, TaskAdmission, TaskClaim, TaskStore, TaskStoreError};
 use crate::task::{TaskFuture, TaskId};
 use bytes::Bytes;
@@ -179,7 +179,9 @@ async fn a_claim_transaction_commits_what_it_has_once_paging_exceeds_its_budget(
         .iter()
         .map(|record| record.admission.id)
         .collect::<HashSet<_>>();
-    assert!(second
-        .iter()
-        .all(|record| !first.contains(&record.admission.id)));
+    assert!(
+        second
+            .iter()
+            .all(|record| !first.contains(&record.admission.id))
+    );
 }

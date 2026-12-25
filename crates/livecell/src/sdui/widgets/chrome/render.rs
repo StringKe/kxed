@@ -1,11 +1,11 @@
 //! 卡片外壳的 DOM 组装与标题行渲染。
 
-use super::{WidgetChrome, MAX_COLUMN_SPAN};
+use super::{MAX_COLUMN_SPAN, WidgetChrome};
 use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::widgets::chrome_style;
 use crate::sdui::widgets::status::{self, WidgetStatus};
-use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr, ViewState};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, ViewState, push_style};
 use std::time::SystemTime;
 
 impl WidgetChrome {

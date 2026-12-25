@@ -4,8 +4,8 @@ use super::release::TIDB_RESET_SNAPSHOT_SQL;
 use crate::seaorm::tests::metrics_support::Counters;
 use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::sqlx::mysql::MySqlPool;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const CANCEL_BEGIN_AFTER: Duration = Duration::from_millis(80);
@@ -126,9 +126,11 @@ async fn dropped_tx_cancelled_begin_writable_and_desync_preserve_safety_invarian
         issued.iter().any(|s| s.starts_with("SELECT CAST(")),
         "{issued:?}"
     );
-    assert!(issued
-        .iter()
-        .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION")));
+    assert!(
+        issued
+            .iter()
+            .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION"))
+    );
 
     // 2. 被取消的 BEGIN：flush 检测到异步等待并触发 ROLLBACK + 序号校验。
     server.state.hold_begin.store(true, Ordering::Release);

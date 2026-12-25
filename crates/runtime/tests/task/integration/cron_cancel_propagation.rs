@@ -7,10 +7,10 @@ use kxed_runtime::task::{
 use std::sync::Arc;
 use std::time::Duration;
 use support::cron::{
-    accepted_total, cancel_total, every_minute, every_second, service_with, FixedPlacement,
-    PeerPlacement,
+    FixedPlacement, PeerPlacement, accepted_total, cancel_total, every_minute, every_second,
+    service_with,
 };
-use support::{settle, EchoTask};
+use support::{EchoTask, settle};
 
 /// 取消用例在暂停时钟下按秒推进，调大 `cron_resume_fence` 以隔离停摆探测，专注验证取消传播。
 fn settings(schedules: usize) -> TaskSettings {

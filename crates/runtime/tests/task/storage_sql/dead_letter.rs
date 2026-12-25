@@ -1,7 +1,7 @@
-use super::service_support::{settings, STORAGE_SETTLE};
+use super::service_support::{STORAGE_SETTLE, settings};
 use super::support::DatabaseFixture;
-use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
+use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::{Inspection, TaskStore};
 use kxed_runtime::task::{
     DeadLetterQuery, DeadLetterReplay, NormalTask, ParseTaskIdError, RetryPolicy, TaskControlError,
@@ -9,8 +9,8 @@ use kxed_runtime::task::{
     TaskService, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[derive(Default)]
@@ -119,12 +119,14 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         name: Some(Plain::NAME.to_owned()),
         ..DeadLetterQuery::default()
     };
-    assert!(service
-        .dead_letters(filtered)
-        .await
-        .unwrap()
-        .letters
-        .is_empty());
+    assert!(
+        service
+            .dead_letters(filtered)
+            .await
+            .unwrap()
+            .letters
+            .is_empty()
+    );
 
     cure.0.store(true, Ordering::Release);
     let text = doomed.id().to_string();
@@ -175,12 +177,14 @@ async fn dead_letter_declarations_require_durable_storage() {
         Err(TaskRegisterError::DeadLetterRequiresDurable { key: Doomed::KEY })
     );
     service.register_normal::<Plain>().unwrap();
-    assert!(service
-        .dead_letters(DeadLetterQuery::default())
-        .await
-        .unwrap()
-        .letters
-        .is_empty());
+    assert!(
+        service
+            .dead_letters(DeadLetterQuery::default())
+            .await
+            .unwrap()
+            .letters
+            .is_empty()
+    );
     assert_eq!(service.purge_dead(Vec::<TaskId>::new()).await, Ok(0));
     assert_eq!(
         service

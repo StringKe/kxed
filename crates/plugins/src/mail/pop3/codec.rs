@@ -1,10 +1,10 @@
+use crate::mail::MailError;
 use crate::mail::pop3::transport::LivePop3Client;
 use crate::mail::pop3::{Pop3MessageInfo, Pop3UidlEntry};
-use crate::mail::MailError;
 use async_pop::error::ErrorKind as PopErrorKind;
 use async_pop::response::list::ListResponse;
-use async_pop::response::types::number::Number;
 use async_pop::response::types::DataType;
+use async_pop::response::types::number::Number;
 use async_pop::response::uidl::UidlResponse;
 use std::io;
 use std::time::Duration;

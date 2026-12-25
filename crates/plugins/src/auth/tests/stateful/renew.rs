@@ -1,8 +1,8 @@
 use crate::auth::{
     AuthMetrics, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig,
 };
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ExposeSecret;
+use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, TransactionTrait};
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};

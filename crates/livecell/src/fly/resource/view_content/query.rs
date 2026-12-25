@@ -1,5 +1,5 @@
-use super::{ViewBlock, ViewContent, VIEW_TAB_QUERY_KEY};
-use crate::fly::resource::{parse_relation_query, RELATION_QUERY_KEY};
+use super::{VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent};
+use crate::fly::resource::{RELATION_QUERY_KEY, parse_relation_query};
 
 /// 从 URL query 解析 `tab` 参数值。
 pub fn parse_view_tab_query(query: Option<&str>) -> Option<String> {

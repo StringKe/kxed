@@ -1,6 +1,6 @@
 use crate::task::durable::DurableRuntime;
 use crate::task::registry::Registry;
-use crate::task::runtime::{run_scheduler, RuntimeShared};
+use crate::task::runtime::{RuntimeShared, run_scheduler};
 use crate::task::{
     CronPlacement, LocalCronPlacement, LocalTaskControlAdapter, TaskControlAdapter, TaskId,
     TaskSettings, TaskSubmitError,
@@ -30,8 +30,8 @@ mod tests;
 pub use backlog::TaskBacklog;
 pub(crate) use control::decode_typed;
 pub use control::maintenance::{Maintenance, MaintenanceError, MaintenanceSnapshot};
-pub use control::pending::PendingCancelReport;
 pub(crate) use control::pending::MAX_PENDING_CANCEL;
+pub use control::pending::PendingCancelReport;
 pub use control::queues::{QueueControlError, QueueState};
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};

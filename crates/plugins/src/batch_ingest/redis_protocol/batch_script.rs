@@ -1,10 +1,10 @@
 //! 原子容量校验与批量 `XADD` 的 Redis Lua 脚本：单次 RTT 写入整批记录，超限时拒绝整批且不裁掉未消费消息。
 
-use super::codec::value_to_string;
 use super::RedisBatchAddOutcome;
-use crate::redis::fred::types::Value as RedisValue;
-use crate::redis::script::{eval_script, LuaScript};
+use super::codec::value_to_string;
 use crate::redis::RedisPool;
+use crate::redis::fred::types::Value as RedisValue;
+use crate::redis::script::{LuaScript, eval_script};
 
 // 在单次原子 Lua 执行中校验 `XLEN + count <= max_len`，避免并发超限时 `MAXLEN ~` 静默裁掉头部未消费记录。
 static BATCH_XADD_SCRIPT: LuaScript = LuaScript::new(
@@ -240,10 +240,12 @@ mod tests {
 
         assert!(parse_xack_del_reply(RedisValue::Null).is_err());
         assert!(parse_xack_del_reply(RedisValue::Array(vec![RedisValue::Integer(1)])).is_err());
-        assert!(parse_xack_del_reply(RedisValue::Array(vec![
-            RedisValue::Integer(-1),
-            RedisValue::String("".into()),
-        ]))
-        .is_err());
+        assert!(
+            parse_xack_del_reply(RedisValue::Array(vec![
+                RedisValue::Integer(-1),
+                RedisValue::String("".into()),
+            ]))
+            .is_err()
+        );
     }
 }

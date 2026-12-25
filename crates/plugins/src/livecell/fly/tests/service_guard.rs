@@ -8,8 +8,8 @@ use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::fly::account::{AccountError, AccountService, NewAccount};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::{AccountError, AccountService, NewAccount};
 use std::path::Path;
 use std::sync::Arc;
 

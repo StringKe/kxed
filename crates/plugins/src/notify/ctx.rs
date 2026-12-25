@@ -12,7 +12,7 @@ pub trait AppCtxNotify {
     /// `ctx.notify(to, n).await?` 自行提交；`.within(&txn)` 随业务事务提交或回滚。
     /// 通知走哪些通道由 `n.via(&to)` 决定。
     fn notify<N: Notification>(&self, to: impl Into<Recipient>, notification: N)
-        -> Notify<'static>;
+    -> Notify<'static>;
 
     /// 向多个收件人批量发送同一通知，底层使用分块 multi-row INSERT 原子落库。
     fn notify_many<R, I, N>(&self, recipients: I, notification: N) -> NotifyMany<'static>

@@ -1,5 +1,5 @@
-use super::{record, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError};
-use kxed_core::database::{same_table, table_identity, ErrorCause};
+use super::{SqlTaskStore, TaskAdmission, TaskId, TaskStoreError, record};
+use kxed_core::database::{ErrorCause, same_table, table_identity};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr};
 use std::cell::Cell;

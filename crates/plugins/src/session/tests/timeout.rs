@@ -3,14 +3,14 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionBackendOperation,
     SessionConfig, SessionKey, SessionMetrics, SessionPlugin, SessionReader, StoredRecord,
 };
-use axum::http::header::SET_COOKIE;
-use axum::http::StatusCode;
-use axum::routing::get;
 use axum::Router;
-use kxed_core::testing::{geometric_midpoint, PluginHarness, EVENT_LIMIT};
+use axum::http::StatusCode;
+use axum::http::header::SET_COOKIE;
+use axum::routing::get;
 use kxed_core::ConfigLoader;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, geometric_midpoint};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tower::ServiceExt;
 use tower_sessions::session::Id;

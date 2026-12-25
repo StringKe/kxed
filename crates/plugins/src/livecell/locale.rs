@@ -1,19 +1,19 @@
 //! 请求侧的 locale 协商与切换 action：接入节点按 `kxed_locale` cookie 与 `Accept-Language` 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
 
 use crate::i18n::{
-    configured_cookie as cookie, resolve_cookie_name, I18nConfig, I18nPlugin, LanguageSetup,
-    LocaleNegotiation,
+    I18nConfig, I18nPlugin, LanguageSetup, LocaleNegotiation, configured_cookie as cookie,
+    resolve_cookie_name,
 };
+use axum::Router;
 use axum::extract::State;
 use axum::http::header::{ACCEPT_LANGUAGE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::Router;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::{AppErr, Json};
-use kxed_livecell::i18n::{locale_set_cookie_named, LOCALE_COOKIE};
+use kxed_livecell::i18n::{LOCALE_COOKIE, locale_set_cookie_named};
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -185,9 +185,9 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
 #[cfg(test)]
 mod tests {
     use super::switch_route;
-    use axum::body::Body;
-    use axum::http::{header::CONTENT_TYPE, Request, StatusCode};
     use axum::Router;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode, header::CONTENT_TYPE};
     use kxed_livecell::{Catalog, LivecellRuntime, Locale};
     use std::sync::Arc;
     use tower::ServiceExt;
@@ -228,8 +228,8 @@ mod tests {
     #[tokio::test]
     async fn locale_cookie_reads_only_configured_custom_cookie() {
         use super::negotiate;
-        use axum::http::header::{COOKIE, SET_COOKIE};
         use axum::http::HeaderMap;
+        use axum::http::header::{COOKIE, SET_COOKIE};
 
         let runtime = Arc::new(LivecellRuntime::default());
         runtime.set_locale_cookie_name("acme_locale");
@@ -281,8 +281,8 @@ mod tests {
     fn negotiation_policy_controls_accept_language_on_first_screen() {
         use super::{negotiate, negotiate_public, set_negotiation};
         use crate::i18n::LocaleNegotiation;
-        use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
         use axum::http::HeaderMap;
+        use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 
         let runtime = LivecellRuntime::default();
         let zh = Locale::parse("zh-CN").expect("zh-CN");

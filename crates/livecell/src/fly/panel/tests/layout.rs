@@ -4,8 +4,8 @@ use super::{Access, Counter};
 use crate::fly::panel::{Label, Layout, Panel};
 use crate::fly::resource::tests::support::Notes;
 use crate::sdui::{LivecellRuntime, PreEscaped, RouteSkeleton, Viewer};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 fn counter() -> Counter {
     Counter {

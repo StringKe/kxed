@@ -2,8 +2,8 @@ pub mod acs3;
 mod api;
 
 use super::record::{
-    candidate_zones, normalize_name, strip_txt_quotes, validate_name, validate_spec,
-    DnsConflictPolicy, DnsRecordData, DnsRecordKey, DnsRecordType, DnsTtl,
+    DnsConflictPolicy, DnsRecordData, DnsRecordKey, DnsRecordType, DnsTtl, candidate_zones,
+    normalize_name, strip_txt_quotes, validate_name, validate_spec,
 };
 use super::{DnsDeleteOutcome, DnsError, DnsOwner, DnsRecordSpec, DnsWriteOutcome};
 use api::AliRecord;

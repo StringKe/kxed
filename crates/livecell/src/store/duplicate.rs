@@ -3,10 +3,10 @@
 
 use super::budget::{self, FieldLimit, Meter};
 use super::collection::{array_at, by_id, index_param, locate, next_item_key, pin};
-use super::merge::{merged_array, CollectionBase};
-use super::{get_path, item_keys, path_fits_limits, FieldApply};
+use super::merge::{CollectionBase, merged_array};
+use super::{FieldApply, get_path, item_keys, path_fits_limits};
 use crate::MAX_FIELD_INDEX;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 pub(super) fn apply(

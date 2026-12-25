@@ -2,8 +2,8 @@
 //! 这里让 `WriteMultipart` 和写句柄共用同一个底层上传，超时后由后台任务继续 abort。
 
 use object_store::{MultipartUpload, PutPayload, PutResult, UploadPart};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Mutex;
 
 pub(super) type Remote = Arc<Mutex<Box<dyn MultipartUpload>>>;

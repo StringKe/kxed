@@ -1,8 +1,8 @@
 //! JSON-RPC 与 MCP HTTP 端点共用的 Content-Type、Origin 校验与 Bearer 凭据解析。
 
-use axum::http::{header, Extensions, HeaderMap, StatusCode, Uri};
+use axum::http::{Extensions, HeaderMap, StatusCode, Uri, header};
 use kxed_core::{
-    accepts_with_trusted_host, AllowedOrigins, AppCtx, AppErr, RequestScheme, TrustedForwardedHost,
+    AllowedOrigins, AppCtx, AppErr, RequestScheme, TrustedForwardedHost, accepts_with_trusted_host,
 };
 use kxed_runtime::procedure::{BearerResolution, Credential};
 use std::sync::Arc;

@@ -1,7 +1,7 @@
 #![cfg(unix)]
 //! `TestCluster` 用正式 binary 起多进程集群：成员互见、SIGSTOP 冻结与恢复、kill 后原位重启。
 
-use kxed::testing::{TestCluster, EVENT_LIMIT};
+use kxed::testing::{EVENT_LIMIT, TestCluster};
 use kxed::tokio;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -38,10 +38,12 @@ async fn nodes_form_a_cluster_freeze_resume_and_restart_in_place() {
     assert!(stalled.is_err(), "a stopped node must not answer");
     cluster.resume(0).expect("SIGCONT node 0");
     let answered = tokio::time::timeout(EVENT_LIMIT, healthz(frozen)).await;
-    assert!(answered
-        .expect("resumed node answers")
-        .expect("healthz")
-        .starts_with("HTTP/1.1 200"));
+    assert!(
+        answered
+            .expect("resumed node answers")
+            .expect("healthz")
+            .starts_with("HTTP/1.1 200")
+    );
 
     let before = cluster.node(1).expect("node 1 addresses").pid;
     cluster.kill(1).expect("kill node 1");

@@ -1,8 +1,8 @@
 use crate::handler::AppErr;
 use axum::extract::FromRequestParts;
+use axum::http::StatusCode;
 use axum::http::header::ACCEPT;
 use axum::http::request::Parts;
-use axum::http::StatusCode;
 use std::convert::Infallible;
 
 /// 请求的 `Accept` 头，用 [`Accepts::negotiate`] 在服务端能提供的类型里选一个。

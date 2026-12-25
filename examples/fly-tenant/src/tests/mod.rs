@@ -2,10 +2,10 @@
 
 use crate::{build_app, invite, login, notice, seed, signup};
 use kxed::config::SecretString;
-use kxed::plugins::auth::{LoginOptions, LoginStep, TotpSecret, TOTP_STEP_SECONDS};
+use kxed::plugins::auth::{LoginOptions, LoginStep, TOTP_STEP_SECONDS, TotpSecret};
 use kxed::plugins::livecell::Viewer;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
 use std::path::Path;
 

@@ -2,8 +2,8 @@
 
 use super::{app, sqlite_url};
 use kxed::prelude::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[event]
 pub struct Counted {

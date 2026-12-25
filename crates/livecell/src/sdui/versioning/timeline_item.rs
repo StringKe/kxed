@@ -3,8 +3,8 @@
 use super::status::VersionStatus;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent, SchemaNode, Size};
 use crate::sdui::{
-    icons, view, Badge, BadgeVariant, Button, Color, Lazy, RenderSink, RenderSsr, Tag, TimeDisplay,
-    Variant,
+    Badge, BadgeVariant, Button, Color, Lazy, RenderSink, RenderSsr, Tag, TimeDisplay, Variant,
+    icons, view,
 };
 
 /// 版本时间线中的单条版本记录。

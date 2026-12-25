@@ -1,4 +1,4 @@
-use super::super::{chrome::ActionChrome, Action, ProcedureCall, ToggleAction};
+use super::super::{Action, ProcedureCall, ToggleAction, chrome::ActionChrome};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaSource};
 use crate::sdui::{Popconfirm, RenderSink};
 use serde_json::Value;

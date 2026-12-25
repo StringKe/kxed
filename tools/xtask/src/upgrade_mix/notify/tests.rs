@@ -1,19 +1,20 @@
 use super::super::OBSERVE_WITHIN;
 use super::{
+    SUBJECT,
     coverage::{
         Coverage, History,
         Version::{Head, Old},
     },
-    guard, inbox, relay, SUBJECT,
+    guard, inbox, relay,
 };
 use crate::rooms_cluster::client::Client;
 use crate::support::{evidence::Evidence, jwt::Signer};
 use base64::{
-    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
     Engine,
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
 use hmac::{Hmac, KeyInit, Mac};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::Sha256;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
@@ -35,9 +36,11 @@ fn response(subject: &str, status: u16, body: &str) -> (u16, std::thread::JoinHa
             request.push(byte[0]);
             assert!(request.len() < 8192);
         }
-        assert!(String::from_utf8(request)
-            .unwrap()
-            .starts_with(&format!("GET /notify/{subject} HTTP/1.1\r\n")));
+        assert!(
+            String::from_utf8(request)
+                .unwrap()
+                .starts_with(&format!("GET /notify/{subject} HTTP/1.1\r\n"))
+        );
         write!(
             socket,
             "HTTP/1.1 {status} Probe\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -161,10 +164,12 @@ fn relay_counter_filters_exact_metric_and_labels() {
     assert_eq!(relay::delivered(text).unwrap(), 5);
     assert_eq!(relay::delivered("").unwrap(), 0);
     for sample in ["-1", "NaN", "0.5", "inf"] {
-        assert!(relay::delivered(&format!(
-            "kxed_notify_deliveries_total{{channel=\"push\",outcome=\"delivered\"}} {sample}"
-        ))
-        .is_err());
+        assert!(
+            relay::delivered(&format!(
+                "kxed_notify_deliveries_total{{channel=\"push\",outcome=\"delivered\"}} {sample}"
+            ))
+            .is_err()
+        );
     }
     let before = BTreeMap::from([(0, 4), (1, 2), (2, 0)]);
     let after = BTreeMap::from([(0, 4), (1, 3), (2, 0)]);

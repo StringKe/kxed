@@ -2,8 +2,8 @@ use crate::etag::attach_weak_etag;
 use crate::pwa::types::{
     ManifestIcon, ManifestRelatedApplication, ManifestScreenshot, ManifestShortcut,
 };
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::HeaderValue;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
 use serde::Serialize;
@@ -205,9 +205,11 @@ impl IntoResponse for WebManifest {
         let body = match serde_json::to_vec(&self) {
             Ok(body) => body,
             Err(error) => {
-                return AppErr::wiring(format_args!("WebManifest could not be serialized: {error}"))
-                    .with_code("encode_failed")
-                    .into_response()
+                return AppErr::wiring(format_args!(
+                    "WebManifest could not be serialized: {error}"
+                ))
+                .with_code("encode_failed")
+                .into_response();
             }
         };
         let mut response = (

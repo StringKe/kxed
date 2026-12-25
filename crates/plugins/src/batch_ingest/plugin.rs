@@ -11,8 +11,8 @@ use kxed_core::plugin::{
     ProcessLocalProbe,
 };
 use kxed_core::{AppCtx, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::{BTreeSet, HashMap};
 use std::time::Instant;
 

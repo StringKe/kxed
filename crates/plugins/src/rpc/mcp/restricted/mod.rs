@@ -15,7 +15,7 @@ use kxed_core::auth::{AttrValue, BoxFuture, PrincipalUid};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_runtime::procedure::{
-    execute, Caller, Position, Procedure, ProcedureDescriptor, ProcedureKind,
+    Caller, Position, Procedure, ProcedureDescriptor, ProcedureKind, execute,
 };
 use serde::Serialize;
 use serde_json::Value;

@@ -1,5 +1,6 @@
 use super::{SearchSyncStore, SyncStoreFuture};
 use crate::seaorm::sea_orm::{DatabaseConnection, DatabaseTransaction};
+use crate::search::SearchError;
 use crate::search::sync::dead_letter::{self, DeadLetter, DeadLetterEntry, DeadLetterReplay};
 use crate::search::sync::outbox::{self, ClaimedChange};
 use crate::search::sync::progress::{self, ImportProgress, SyncFence};
@@ -7,7 +8,6 @@ use crate::search::sync::schema;
 use crate::search::sync::sql::{begin, failed};
 use crate::search::sync::status::{self, OutboxBacklog, SyncStatus};
 use crate::search::sync::tables::SearchSyncTables;
-use crate::search::SearchError;
 use std::collections::HashMap;
 use std::sync::Arc;
 

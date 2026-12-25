@@ -1,8 +1,8 @@
 //! 验证 `server.shutdown.timeout` 真正注入 `PluginManager`，以及 `server.shutdown.task_drain` 在应用停机路径生效。
 
 use crate::plugin::{Plugin, PluginResult, PluginStop};
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::AppCtxAccess;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::{NormalTask, TaskCtx, TaskMode, TaskService, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};

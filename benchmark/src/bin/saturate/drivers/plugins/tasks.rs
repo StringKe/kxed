@@ -1,7 +1,7 @@
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginRun, PluginTasks};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const NAME_LIMIT: usize = 256;

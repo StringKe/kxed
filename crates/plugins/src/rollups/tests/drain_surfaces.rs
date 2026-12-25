@@ -16,10 +16,12 @@ fn rollups_process_local_surfaces_reflects_scheduler_and_shared_cache() {
         .load()
         .unwrap();
     let disabled_probe = ProcessLocalProbe::new(disabled_repo, Vec::new());
-    assert!(RollupsPlugin::new()
-        .process_local_surfaces(&disabled_probe)
-        .unwrap()
-        .is_empty());
+    assert!(
+        RollupsPlugin::new()
+            .process_local_surfaces(&disabled_probe)
+            .unwrap()
+            .is_empty()
+    );
 
     #[cfg(feature = "cache")]
     {
@@ -75,10 +77,12 @@ fn rollups_process_local_surfaces_reflects_scheduler_and_shared_cache() {
                 PluginId::of::<crate::redis::RedisPlugin>(),
             ],
         );
-        assert!(RollupsPlugin::new()
-            .process_local_surfaces(&shared_probe)
-            .unwrap()
-            .is_empty());
+        assert!(
+            RollupsPlugin::new()
+                .process_local_surfaces(&shared_probe)
+                .unwrap()
+                .is_empty()
+        );
     }
 }
 
@@ -91,7 +95,7 @@ mod drain_tests {
     };
     use crate::seaorm::SeaOrmPlugin;
     use kxed_core::plugin::{BackgroundDrain, BatchLoopOptions, Plugin, PluginResult, PluginRun};
-    use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+    use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
     use kxed_core::{ProcessLocalSurface, ProcessRole, ProcessTopology};
     use sea_orm::prelude::DateTimeUtc;
     use sea_orm::{Database, DatabaseConnection, DatabaseTransaction};

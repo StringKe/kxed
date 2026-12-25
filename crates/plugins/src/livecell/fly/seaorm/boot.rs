@@ -2,17 +2,17 @@
 
 #[cfg(feature = "seaorm-migration")]
 use super::publish_migrations;
-use super::{install_service, totp_vault, FlyPanels, Panels, SeaOrmBootConfig};
+use super::{FlyPanels, Panels, SeaOrmBootConfig, install_service, totp_vault};
 use crate::identity::IdentityHandle;
 use crate::livecell::fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, SeaOrmAuditLog};
 use crate::seaorm::sea_orm::DatabaseConnection;
+use kxed_core::AppCtx;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
 };
-use kxed_core::AppCtx;
-use kxed_livecell::fly::ops::{QueueAdmin, RequestLog};
 use kxed_livecell::fly::PanelNotificationSource;
+use kxed_livecell::fly::ops::{QueueAdmin, RequestLog};
 use std::sync::Arc;
 
 pub(in crate::livecell::fly) fn declare_seaorm(

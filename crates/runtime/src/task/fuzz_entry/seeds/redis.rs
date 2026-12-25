@@ -1,5 +1,5 @@
-use crate::task::storage::redis_fuzz;
 use crate::task::TaskId;
+use crate::task::storage::redis_fuzz;
 use bytes::Bytes;
 
 pub(super) fn seeds() -> Vec<(&'static str, Vec<u8>)> {

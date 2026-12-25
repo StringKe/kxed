@@ -124,9 +124,11 @@ async fn an_inbound_hello_from_another_version_is_counted_separately() {
     })
     .await
     .expect("a Hello version mismatch was not counted");
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_accept_handshake_failure_total 0"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_accept_handshake_failure_total 0")
+    );
     drop(stream);
     handle.shutdown().await;
 }
@@ -149,8 +151,10 @@ async fn gossip_from_another_version_is_counted_as_a_hello_mismatch() {
             },
         );
     }
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_hello_version_mismatch_total 5"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_hello_version_mismatch_total 5")
+    );
     handle.shutdown().await;
 }

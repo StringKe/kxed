@@ -3,13 +3,13 @@
 use super::until;
 use crate::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ConnectOutcome, EventCtx,
-    LiveComponent, LiveResult, LivecellRuntime, MountedPage, RenderCtx, StreamItem, StreamSpec,
-    Viewer, PROTOCOL_VERSION,
+    LiveComponent, LiveResult, LivecellRuntime, MountedPage, PROTOCOL_VERSION, RenderCtx,
+    StreamItem, StreamSpec, Viewer,
 };
 use futures_util::{Stream, StreamExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, Semaphore};
+use tokio::sync::{Semaphore, mpsc};
 
 /// 每次真正开始读的流在这里登记一个发送端；流被丢弃后发送端 `is_closed`。
 #[derive(Default)]

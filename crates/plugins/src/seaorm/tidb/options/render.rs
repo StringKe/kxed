@@ -1,10 +1,10 @@
 use super::{RangeBound, TiDbTableOptions};
 use kxed_core::audit::SqlDialect;
+use sea_orm::DbErr;
 use sea_orm::sea_query::{
     ColumnDef, IndexCreateStatement, MysqlQueryBuilder, PostgresQueryBuilder, SqliteQueryBuilder,
     TableCreateStatement,
 };
-use sea_orm::DbErr;
 
 impl TiDbTableOptions {
     /// 渲染指定方言下的表尾缀 SQL 片段（不含前导空格；SQLite / PostgreSQL 返回空串）。

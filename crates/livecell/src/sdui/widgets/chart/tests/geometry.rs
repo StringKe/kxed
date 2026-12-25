@@ -1,7 +1,7 @@
+use crate::sdui::ClosureCtx;
 use crate::sdui::widgets::{
     ChartKind, ChartSeries, ChartWidget, GaugeChart, GaugeIndicator, GaugeSweep, SliceLabels,
 };
-use crate::sdui::ClosureCtx;
 use serde_json::Value;
 
 fn ratio(value: &Value) -> f64 {

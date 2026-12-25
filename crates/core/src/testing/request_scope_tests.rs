@@ -1,9 +1,9 @@
 use super::PluginHarness;
 use crate::audit::current_actor;
 use crate::{GuardName, Identity, RequestContext};
+use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::routing::get;
-use axum::Router;
 use std::convert::Infallible;
 use std::sync::Arc;
 use tower::ServiceExt;

@@ -1,8 +1,8 @@
 //! Markdown 源文本到 HTML 的转换。渲染全部发生在服务端，浏览器不加载任何 Markdown 库。打开 tables、strikethrough、task lists 与 footnotes 四个扩展，其余按 CommonMark 处理。
 
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{push_style, RenderSink, RenderSsr};
-use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
+use crate::sdui::{RenderSink, RenderSsr, push_style};
+use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 
 /// 允许出现在链接与图片里的 URL scheme，判定前统一转小写。
 const ALLOWED_SCHEMES: [&str; 3] = ["http", "https", "mailto"];

@@ -4,9 +4,9 @@ use super::derived::{field_errors, runtime_with};
 use super::support::Drafts;
 use crate::fly::{ActionScope, ResourceAction};
 use crate::sdui::{
-    modal_field, ComponentFuture, LiveError, LiveResult, ProcedureInfo, ProcedureRunner, Viewer,
+    ComponentFuture, LiveError, LiveResult, ProcedureInfo, ProcedureRunner, Viewer, modal_field,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
 
@@ -117,8 +117,8 @@ async fn a_procedure_action_shows_only_on_admitted_rows_and_keeps_the_modal_open
 }
 
 #[tokio::test]
-async fn a_procedure_action_enforces_its_form_validator_and_file_upload_rules_before_calling_backend(
-) {
+async fn a_procedure_action_enforces_its_form_validator_and_file_upload_rules_before_calling_backend()
+ {
     use crate::fly::{ResourceAccess, ResourceContract, ResourceError};
     use crate::sdui::{
         FileUpload, LivecellRuntime, Modal, PageLanguage, Schema, TableQuery, TextInput,
@@ -232,9 +232,11 @@ async fn a_procedure_action_enforces_its_form_validator_and_file_upload_rules_be
                             && key.open(token, viewer).is_some()
                     }),
             ));
-            vec![ResourceAction::new("attach", ActionScope::Page)
-                .configure(|action| action.label("Attach").modal(modal))
-                .run("attachments.attach")]
+            vec![
+                ResourceAction::new("attach", ActionScope::Page)
+                    .configure(|action| action.label("Attach").modal(modal))
+                    .run("attachments.attach"),
+            ]
         }
     }
 

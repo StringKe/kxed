@@ -1,6 +1,6 @@
 use crate::notify::NotifyError;
-use crate::seaorm::sql::indexes::Index;
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::indexes::Index;
 
 pub const NOTIFICATIONS_TABLE: &str = "kxed_notifications";
 pub const OUTBOX_TABLE: &str = "kxed_notify_outbox";
@@ -73,21 +73,29 @@ impl NotifyTables {
         let n = self.notifications.as_str();
         let o = self.outbox.as_str();
         let d = self.dead_letter.as_str();
-        let [unread, inbox, created, claim, owner, channel, dead_channel, failed] =
-            crate::sql_identifier::index_names(
-                dialect,
-                &[n, o, d],
-                [
-                    (n, "unread"),
-                    (n, "inbox"),
-                    (n, "created"),
-                    (o, "claim"),
-                    (o, "owner"),
-                    (o, "channel"),
-                    (d, "channel"),
-                    (d, "failed"),
-                ],
-            );
+        let [
+            unread,
+            inbox,
+            created,
+            claim,
+            owner,
+            channel,
+            dead_channel,
+            failed,
+        ] = crate::sql_identifier::index_names(
+            dialect,
+            &[n, o, d],
+            [
+                (n, "unread"),
+                (n, "inbox"),
+                (n, "created"),
+                (o, "claim"),
+                (o, "owner"),
+                (o, "channel"),
+                (d, "channel"),
+                (d, "failed"),
+            ],
+        );
         use super::comments::{
             CHANNEL_INDEX_COMMENT, CLAIM_INDEX_COMMENT, CREATED_INDEX_COMMENT,
             DEAD_CHANNEL_INDEX_COMMENT, FAILED_INDEX_COMMENT, INBOX_INDEX_COMMENT,

@@ -1,8 +1,8 @@
 use crate::support;
 
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::ConfigLoader;
 use kxed_runtime::task::{
     CronOccurrenceCursor, CronSchedule, TaskOutcome, TaskPlugin, TaskService, TaskSettings,
 };

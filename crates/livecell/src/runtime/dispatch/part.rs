@@ -1,7 +1,7 @@
-use super::{remember_processed, Handled};
+use super::{Handled, remember_processed};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
 use crate::store::PartError;
-use crate::{ComponentEvent, ComponentOperation, DecodedMessage, ServerMessage, PROTOCOL_VERSION};
+use crate::{ComponentEvent, ComponentOperation, DecodedMessage, PROTOCOL_VERSION, ServerMessage};
 use serde_json::Value;
 
 /// 长字段分片的处理结论。

@@ -1,7 +1,7 @@
 //! Fly 账户表接 JSON 两步登录：`FlyTwoFactor::login` 做密码一步，`FlyTwoFactor::verify` 做第二步，第二步与网页挑战页共用账户行上的失败计数；应用不必另写 `AccountError` 到 `AppErr` 的映射。
 
-use super::account_error::{account_error_of, DENIED_CODE, UNAVAILABLE_CODE};
 use super::FlyAccounts;
+use super::account_error::{DENIED_CODE, UNAVAILABLE_CODE, account_error_of};
 use crate::auth::{
     AppCtxAuth, AuthPrincipal, AuthSessions, LoginStep, PendingLogin, TwoFactorLogin,
 };

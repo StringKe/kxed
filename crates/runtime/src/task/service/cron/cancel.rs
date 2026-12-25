@@ -1,4 +1,4 @@
-use crate::task::cron::protocol::{CronCancelRequest, CANCEL_PAYLOAD_LIMIT};
+use crate::task::cron::protocol::{CANCEL_PAYLOAD_LIMIT, CronCancelRequest};
 use crate::task::{TaskService, TaskSubmitError};
 use bytes::Bytes;
 
@@ -21,8 +21,8 @@ impl TaskService {
 #[cfg(test)]
 mod tests {
     use super::{Bytes, CronCancelRequest, TaskService, TaskSubmitError};
-    use crate::task::cron::protocol::CronCancelReply;
     use crate::task::cron::CronScheduleId;
+    use crate::task::cron::protocol::CronCancelReply;
     use crate::task::{InstalledTaskAdapter, LocalCronPlacement, TaskSettings};
     use std::sync::Arc;
 

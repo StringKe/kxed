@@ -1,16 +1,16 @@
 //! `with_registration` 的自助注册页：开户后在轮换过的 session 上登录、不加入任何租户；用户名占用、密码太短与两次密码不一致留在表单上，注册与登录占同一份来源额度；不打开时没有这条路由，开户经 `AccountService::register`，应用自己的 service 同样可用。
 
 use super::roster::Roster;
-use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::service::Directory;
 use super::support::{Browser, Reply};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use crate::seaorm::SeaOrmPlugin;
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_livecell::fly::account::{AccountService, NewAccount};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::{AccountService, NewAccount};
 
 /// 与统一身份限流器（`IdentityRateLimiter`）单 IP 滑动窗口上限一致。
 const MAX_SOURCE_FAILURES: usize = 60;

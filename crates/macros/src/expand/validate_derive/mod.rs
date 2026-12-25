@@ -7,7 +7,7 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
 use rules::{emit_rule, parse_field_attrs};
-use syn::{parse_macro_input, Attribute, Data, DeriveInput, Expr, Fields, Ident};
+use syn::{Attribute, Data, DeriveInput, Expr, Fields, Ident, parse_macro_input};
 
 pub(crate) fn expand(item: TokenStream) -> TokenStream {
     let core = match core_path("#[derive(Validate)]") {

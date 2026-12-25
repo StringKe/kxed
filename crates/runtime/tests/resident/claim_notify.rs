@@ -5,20 +5,20 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::fabric::placement::{hrw_winner, key_digest};
 use kxed_runtime::fabric::{
-    Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId, ProcessCapabilities,
-    PLACEMENT_PROBE_TTL,
+    Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId, PLACEMENT_PROBE_TTL,
+    ProcessCapabilities,
 };
 use kxed_runtime::resident::{
-    encode_bounded, Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
+    Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
     ResidentReleaseOutcome, ResidentReleaseReply, ResidentService, ResidentSettings,
-    WIRE_MAX_PAYLOAD,
+    WIRE_MAX_PAYLOAD, encode_bounded,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

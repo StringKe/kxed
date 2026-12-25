@@ -1,7 +1,7 @@
 //! Fly Resource 页面持有的操作结果提示列表与渲染输出。
 
 use super::{FeedbackEntry, ResourceFeedbackStore};
-use crate::sdui::{stylesheet, RenderCtx, RenderSink, SchemaRender, Viewer};
+use crate::sdui::{RenderCtx, RenderSink, SchemaRender, Viewer, stylesheet};
 use kxed_view::view;
 use serde_json::Value;
 

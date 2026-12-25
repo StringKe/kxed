@@ -1,9 +1,9 @@
-use super::{admission, claim, Store};
+use super::{Store, admission, claim};
 use bytes::Bytes;
+use kxed_runtime::task::TaskStatus;
 use kxed_runtime::task::storage::{
     Exclusive, ExclusivePolicy, TaskAdmission, TaskCheckpoint, UniqueKey, UniquePolicy,
 };
-use kxed_runtime::task::TaskStatus;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn keyed() -> TaskAdmission {

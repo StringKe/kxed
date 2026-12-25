@@ -26,16 +26,20 @@ fn nsh_preflight_and_process_local_surfaces_stay_consistent() {
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::ObjectStore);
 
-    assert!(NshPlugin::new()
-        .with_shared_delivery()
-        .process_local_surfaces(&ok_probe)
-        .unwrap()
-        .is_empty());
-    assert!(NshPlugin::new()
-        .with_store(Arc::new(MemoryNshStore::new()))
-        .process_local_surfaces(&ok_probe)
-        .unwrap()
-        .is_empty());
+    assert!(
+        NshPlugin::new()
+            .with_shared_delivery()
+            .process_local_surfaces(&ok_probe)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        NshPlugin::new()
+            .with_store(Arc::new(MemoryNshStore::new()))
+            .process_local_surfaces(&ok_probe)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -100,9 +104,9 @@ async fn nsh_emits_redacted_events_and_registers_trace_contributor() {
 #[tokio::test]
 async fn nsh_command_process_skips_ddl_while_normal_start_creates_tables() {
     use crate::seaorm::SeaOrmPlugin;
+    use kxed_core::ProcessTopology;
     use kxed_core::command::CommandProcess;
     use kxed_core::plugin::PluginManager;
-    use kxed_core::ProcessTopology;
     use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 
     async fn has_table(db: &DatabaseConnection, table: &str) -> bool {

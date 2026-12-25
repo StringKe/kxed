@@ -2,7 +2,7 @@
 
 use kxed::plugins::auth::AuthGuards;
 use kxed::prelude::*;
-use kxed_example_mcp::restricted::{app, ORDER_SCOPE, PAT_GUARD};
+use kxed_example_mcp::restricted::{ORDER_SCOPE, PAT_GUARD, app};
 use std::time::Duration;
 
 #[kxed::main]

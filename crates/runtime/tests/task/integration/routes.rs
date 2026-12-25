@@ -1,7 +1,7 @@
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::AppErr;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_runtime::task::{
-    task, AppCtxTasks, NormalTask, TaskCtx, TaskOutcome, TaskPlugin, TaskServiceError, TaskSettings,
+    AppCtxTasks, NormalTask, TaskCtx, TaskOutcome, TaskPlugin, TaskServiceError, TaskSettings, task,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

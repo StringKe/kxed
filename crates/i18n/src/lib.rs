@@ -37,21 +37,21 @@ mod tests;
 pub use args::MessageArg;
 pub use catalog::{Catalog, CatalogBuilder};
 pub use check::{
-    check_catalog_integrity, I18nIntegrityReport, LocaleKeyIssue, PlaceholderMismatch, SyntaxIssue,
+    I18nIntegrityReport, LocaleKeyIssue, PlaceholderMismatch, SyntaxIssue, check_catalog_integrity,
 };
 pub use cookie::{
-    cookie_locale, cookie_locale_named, locale_set_cookie, locale_set_cookie_named, LOCALE_COOKIE,
-    LOCALE_COOKIE_MAX_AGE,
+    LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, cookie_locale, cookie_locale_named, locale_set_cookie,
+    locale_set_cookie_named,
 };
 pub use dir::load_dir;
 pub use direction::TextDirection;
 pub use format::{DateLength, NumberOptions, PluralKind};
-pub use ftl::{read_messages, write_messages, MessageEntry};
+pub use ftl::{MessageEntry, read_messages, write_messages};
 pub use language::{Language, PageLanguage};
 pub use locale::{Locale, MAX_LOCALE_BYTES};
-pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
-pub use overlay::{validate_message_ftl, CatalogLookup, OverlayCatalog};
-pub use source_check::{check_message_sources, MessageSourceIssue, MessageSourceProblem};
+pub use negotiate::{LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES, negotiate};
+pub use overlay::{CatalogLookup, OverlayCatalog, validate_message_ftl};
+pub use source_check::{MessageSourceIssue, MessageSourceProblem, check_message_sources};
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};

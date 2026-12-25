@@ -1,12 +1,12 @@
 mod report;
 mod worker;
 
-pub(super) use report::{failures, metrics, print, Measurement};
+pub(super) use report::{Measurement, failures, metrics, print};
 use report::{Trial, WorkerResult};
 
 use kxed_bench::baseline::HostProfile;
 use kxed_bench::epoch_ms;
-use kxed_bench::launch::{Instance, Launcher, HOST_ENV};
+use kxed_bench::launch::{HOST_ENV, Instance, Launcher};
 use std::collections::HashSet;
 use std::process::Stdio;
 use std::time::Duration;

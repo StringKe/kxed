@@ -2,12 +2,12 @@
 
 use super::RepeaterLayout;
 use crate::sdui::fields::{
-    collection_located_params, render_button, render_collection_action_button,
-    render_collection_toggle_button, text_button, wire, CollectionIcon,
+    CollectionIcon, collection_located_params, render_button, render_collection_action_button,
+    render_collection_toggle_button, text_button, wire,
 };
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaSource, Size};
-use crate::sdui::{view, Lazy, RenderSink};
-use serde_json::{json, Value};
+use crate::sdui::{Lazy, RenderSink, view};
+use serde_json::{Value, json};
 
 impl super::Repeater {
     /// 只有固定条目（`items`、`items_with`）而没有条目模板时，新增只会加出一条没有字段的空条目。

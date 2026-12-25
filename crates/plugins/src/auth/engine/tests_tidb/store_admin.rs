@@ -69,11 +69,13 @@ async fn tidb_sql_entity_store_admin_tx_and_manifest_materialization() {
                 .unwrap();
             tx.rollback().await.unwrap();
         }
-        assert!(store
-            .list_entities_by_type("Employee")
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            store
+                .list_entities_by_type("Employee")
+                .await
+                .unwrap()
+                .is_empty()
+        );
 
         {
             let tx = db.begin().await.unwrap();
@@ -86,10 +88,12 @@ async fn tidb_sql_entity_store_admin_tx_and_manifest_materialization() {
                 )
                 .await
                 .unwrap();
-            assert!(store
-                .set_entity_active_on_tx(&tx, &e1, false, &actor, "tx disable")
-                .await
-                .unwrap());
+            assert!(
+                store
+                    .set_entity_active_on_tx(&tx, &e1, false, &actor, "tx disable")
+                    .await
+                    .unwrap()
+            );
             tx.commit().await.unwrap();
         }
         let created_map = store

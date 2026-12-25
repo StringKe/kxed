@@ -1,10 +1,10 @@
-use super::client::{connect, keep_alive_get, metric, request_until_close, Reply};
+use super::client::{Reply, connect, keep_alive_get, metric, request_until_close};
 use super::support::{config, raise_fd_limit, text};
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::App;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::Mutex;

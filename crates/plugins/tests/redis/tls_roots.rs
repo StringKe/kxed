@@ -1,7 +1,7 @@
 #![cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 
-use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
 use kxed_plugins::redis::{RedisConfig, RedisPlugin};
 
 // 独立 test binary：改写进程环境变量不能影响其他用例。

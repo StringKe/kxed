@@ -54,8 +54,8 @@ mod elsewhere {
     use crate::livecell::FlyAccounts;
     use crate::seaorm::sea_orm::{Database, TransactionTrait};
     use kxed_core::StatusCode;
-    use kxed_livecell::fly::account::*;
     use kxed_livecell::Viewer;
+    use kxed_livecell::fly::account::*;
     use std::net::IpAddr;
 
     /// 有管理面、账户却不在 SeaORM 表里的自定义 service；用例只走到类型判定，其余方法都不该被调用。

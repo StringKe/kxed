@@ -3,8 +3,8 @@
 use super::lock_ignoring_poison;
 use crate::cache::{CacheError, CacheKey};
 use std::collections::{BTreeSet, HashMap};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// 与进程内限流每个 quota 的 key 上限同值；满表时新 key 的取锁返回 `Unavailable`，不越过上限放行。
@@ -96,7 +96,10 @@ impl LocalLocks {
         }
         if table.held.len() >= MAX_LOCAL_LOCKS {
             if !std::mem::replace(&mut table.full_warned, true) {
-                tracing::warn!(limit = MAX_LOCAL_LOCKS, "cache: the memory backend lock table is full; try_lock on a new key returns Unavailable until locks are released or expire");
+                tracing::warn!(
+                    limit = MAX_LOCAL_LOCKS,
+                    "cache: the memory backend lock table is full; try_lock on a new key returns Unavailable until locks are released or expire"
+                );
             }
             return Err(CacheError::Unavailable);
         }

@@ -1,4 +1,4 @@
-use super::support::{config, payload, text, WsMessage, WsSocket, IO_LIMIT};
+use super::support::{IO_LIMIT, WsMessage, WsSocket, config, payload, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::axum;
 use kxed::axum::extract::ws::{Message, WebSocketUpgrade};

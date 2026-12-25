@@ -1,8 +1,8 @@
 //! `http_client.*` 的缺省值、来源优先级与 fail-closed；`config check` 预检与 start 对同一份错误配置给出同一结论。
 
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_plugins::http_client::{HttpClientConfig, HttpClientPlugin};
 use std::time::Duration;
 

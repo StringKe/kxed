@@ -1,7 +1,7 @@
 //! 查询结束或提前停止时访问 `final_uri` 或 `kill_uri`，在服务端释放查询资源。
 
 use super::wire::page_path;
-use super::{LakeClient, ENGINE};
+use super::{ENGINE, LakeClient};
 use reqwest::Method;
 use serde_json::Value;
 use std::time::{Duration, Instant};

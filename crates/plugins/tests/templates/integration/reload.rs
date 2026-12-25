@@ -1,8 +1,8 @@
 use crate::support::Fixture;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugins::templates::{Templates, TemplatesPlugin};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// 后台线程按间隔复查，改动在下一次复查之后的渲染里生效；等它出现，上限 `EVENT_LIMIT`。

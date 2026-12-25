@@ -3,7 +3,7 @@
 
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// `object_store.disks.<name>.s3` 不经 section 合并缺省值，没写的键由 `serde(default)` 取 [`ConfigSection::defaults`]。

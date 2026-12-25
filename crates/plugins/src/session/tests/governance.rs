@@ -52,10 +52,12 @@ async fn session_plugin_migrations_publish_only_when_sql_backend_is_active_and_s
         .await
         .unwrap();
     let migrations = sql.require_state::<SeaOrmMigrations>().unwrap();
-    assert!(migrations
-        .plugin_migration_names()
-        .iter()
-        .any(|name| name.contains("kxed_session_tables")));
+    assert!(
+        migrations
+            .plugin_migration_names()
+            .iter()
+            .any(|name| name.contains("kxed_session_tables"))
+    );
     let db = sql.require_state::<DatabaseConnection>().unwrap();
     assert!(has_table(&db, "kxed_session_records").await);
     sql.shutdown().await.unwrap();

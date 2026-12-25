@@ -1,9 +1,9 @@
 //! 改索引名或删掉实体后旧名字下的行没有进程处理：列出各索引名的积压并标出本 binary 是否登记，再按名字清除未登记的。
 
 use super::relay;
-use crate::search::sync::{backlogs, purge, NamedBacklog, Purged};
 use crate::search::SearchPlugin;
-use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table};
+use crate::search::sync::{NamedBacklog, Purged, backlogs, purge};
+use kxed_core::command::{Cell, Command, Output, Record, Table, usage_error};
 use kxed_core::{AppCtx, AppErr};
 
 kxed_core::command_group!(

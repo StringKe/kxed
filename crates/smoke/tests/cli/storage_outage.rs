@@ -1,6 +1,6 @@
 //! 网络型 Task 存储不可达时命令进程的结局：已关闭的端口立即拒绝连接，只监听不应答的端口耗尽 `tasks.storage.startup_timeout`，两种都以 69 结束。驱动由 kxed-smoke 的 `task-postgres`、`task-mysql` 与 `task-redis` feature 编入，用例只用回环端口，不需要真实的库。
 
-use crate::support::{cli_with, json_error, Workdir};
+use crate::support::{Workdir, cli_with, json_error};
 use std::net::{Ipv4Addr, TcpListener};
 
 /// 应答不会到来，等待由它截止；缺省的 10 秒只会让用例变慢。

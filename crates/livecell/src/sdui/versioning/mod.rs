@@ -17,11 +17,11 @@ mod timeline_item;
 pub use banner::VersionBanner;
 pub use compare_bar::{VersionCompareBar, VersionOption};
 pub use diff_viewer::{DiffViewer, LineDiff};
-pub use field_diff::{format_json_value, FieldDiff, FieldDiffKind, FieldDiffRow};
+pub use field_diff::{FieldDiff, FieldDiffKind, FieldDiffRow, format_json_value};
 pub use line_diff::{
-    compute_line_diff, split_diff_rows, DiffHunk, DiffLine, DiffSummary, DiffViewMode,
-    LineDiffKind, LineDiffOptions, LineDiffResult, SplitDiffRow, DEFAULT_CONTEXT_LINES,
-    DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_DIFF_LINES,
+    DEFAULT_CONTEXT_LINES, DEFAULT_MAX_DIFF_BYTES, DEFAULT_MAX_DIFF_LINES, DiffHunk, DiffLine,
+    DiffSummary, DiffViewMode, LineDiffKind, LineDiffOptions, LineDiffResult, SplitDiffRow,
+    compute_line_diff, split_diff_rows,
 };
 pub use status::VersionStatus;
 pub use timeline::VersionTimeline;

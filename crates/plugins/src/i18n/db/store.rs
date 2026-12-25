@@ -5,7 +5,7 @@ use crate::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement, Value,
 };
 use arc_swap::ArcSwap;
-use kxed_i18n::{validate_message_ftl, I18n, I18nError, Locale, OverlayCatalog};
+use kxed_i18n::{I18n, I18nError, Locale, OverlayCatalog, validate_message_ftl};
 use kxed_runtime::event::EventService;
 use serde::{Deserialize, Serialize};
 use std::future::Future;

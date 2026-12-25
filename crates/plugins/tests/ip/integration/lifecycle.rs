@@ -1,11 +1,11 @@
 //! 依赖声明、就绪、回滚（start 失败与被取消）、两轮 drain 与 shutdown：依赖方在 start 与两轮 drain 里都能查 IP 信息。
 
-use crate::support::{fixture, ENTERPRISE};
+use crate::support::{ENTERPRISE, fixture};
 use kxed_core::plugin::{
     LifecyclePhase, Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun,
     PluginStop,
 };
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugins::client_meta::{ClientMetaPlugin, IpDatabase};
 use std::sync::{Arc, Mutex};

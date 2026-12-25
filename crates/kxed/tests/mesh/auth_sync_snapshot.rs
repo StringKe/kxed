@@ -1,10 +1,10 @@
 use crate::support::{
-    app_config, mesh_addr_of, mesh_config, mesh_url, wait_for_peers, PSK_PRIMARY,
+    PSK_PRIMARY, app_config, mesh_addr_of, mesh_config, mesh_url, wait_for_peers,
 };
 use kxed::plugins::auth::{
     AuthPlugin, AuthSyncHub, AuthSyncSpoke, CedarAuthorizer, StoredEdge, StoredEntity, StoredPolicy,
 };
-use kxed::plugins::mesh::{MeshPlugin, DEFAULT_MAX_FRAME_BYTES};
+use kxed::plugins::mesh::{DEFAULT_MAX_FRAME_BYTES, MeshPlugin};
 use kxed::prelude::*;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{
@@ -157,18 +157,22 @@ async fn a_hub_snapshot_larger_than_one_frame_reaches_the_spoke_and_grants_panel
         .expect("spoke authorizer");
     let access = AuthzRequest::new(uid("Employee", "ann"), "Panel::Action::\"Access\"")
         .with_resource(uid("Panel", "admin"), BTreeMap::new());
-    assert!(spoke_cedar
-        .inspect(&access)
-        .await
-        .expect("inspect")
-        .is_allowed());
+    assert!(
+        spoke_cedar
+            .inspect(&access)
+            .await
+            .expect("inspect")
+            .is_allowed()
+    );
     let stranger = AuthzRequest::new(uid("Employee", "staff-0"), "Panel::Action::\"Access\"")
         .with_resource(uid("Panel", "admin"), BTreeMap::new());
-    assert!(!spoke_cedar
-        .inspect(&stranger)
-        .await
-        .expect("inspect")
-        .is_allowed());
+    assert!(
+        !spoke_cedar
+            .inspect(&stranger)
+            .await
+            .expect("inspect")
+            .is_allowed()
+    );
 
     spoke.shutdown().await.expect("stop spoke");
     hub.shutdown().await.expect("stop hub");

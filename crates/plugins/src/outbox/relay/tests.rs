@@ -1,12 +1,12 @@
 use super::{
-    run_managed_relay_loop, surrender_with_deadline, ManagedRoundOutcome, StopBudget, StopGate,
+    ManagedRoundOutcome, StopBudget, StopGate, run_managed_relay_loop, surrender_with_deadline,
 };
 use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use kxed_core::plugin::{BackgroundDrain, PluginStopSignal};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_utils::log_gate::LogWindow;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 

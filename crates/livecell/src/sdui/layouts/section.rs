@@ -2,16 +2,16 @@
 
 use super::builders::{layout_children_builders, layout_visibility_builders};
 use super::span::{
-    layouts_style, render_children, span_declarations, state_segment, style_attribute, GridColumns,
+    GridColumns, layouts_style, render_children, span_declarations, state_segment, style_attribute,
 };
 use crate::sdui::overlay::help_mark;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, nested::collecting_hidden, shape, Closure, ClosureCtx,
-    ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent,
-    SchemaNode, SchemaSource, Surface,
+    Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
+    SchemaComponent, SchemaNode, SchemaSource, Surface, field_api::component_asset_builders,
+    nested::collecting_hidden, shape,
 };
 use crate::sdui::{
-    push_assets, push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr,
+    Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style,
 };
 
 /// 分节折叠态在 field store 里的顶层命名空间。展开态是可回退的 UI 状态而不是字段值，独占一个顶层键才不会与产品字段撞名，也不会被字段的 dehydrate 带进提交面。

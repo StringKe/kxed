@@ -1,14 +1,14 @@
 use super::engine::Capped;
-use super::model::{add_oversized, create_table, item, Item};
+use super::model::{Item, add_oversized, create_table, item};
 use super::{accepted, busy, database, rejected};
-use crate::run::{long_cycle, saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, long_cycle, saturate};
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, TransactionTrait,
 };
-use kxed::plugins::search::sync::{self, SyncRegistry, SyncRelay, SyncSettings, MAX_KEY_BYTES};
+use kxed::plugins::search::sync::{self, MAX_KEY_BYTES, SyncRegistry, SyncRelay, SyncSettings};
 use kxed::plugins::search::{Search, SearchError, Searchable};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const NORMAL_ROWS: u32 = 256;

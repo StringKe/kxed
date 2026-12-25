@@ -1,7 +1,7 @@
 //! 弃用组的响应带 RFC 9745 `Deprecation` 与 RFC 8594 `Sunset`，只作用于这一组。
 
-use crate::protocol::{get, Router, Ws};
 use crate::AppErr;
+use crate::protocol::{Router, Ws, get};
 use axum::body::Body;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::IntoResponse;

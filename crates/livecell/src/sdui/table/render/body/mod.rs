@@ -5,10 +5,10 @@ mod group;
 mod row;
 mod tree;
 
-use super::{empty, summary, Frame};
+use super::{Frame, empty, summary};
+use crate::sdui::RenderSink;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::state::LoadStatus;
-use crate::sdui::RenderSink;
 
 pub(in crate::sdui::table::render) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let class = ElementKind::TABLE_BODY.default_classes();

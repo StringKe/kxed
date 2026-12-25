@@ -5,17 +5,17 @@ mod render;
 
 use super::pages::sign_in_again;
 use super::words::Words;
-use super::{forms, protected, Failure};
+use super::{Failure, forms, protected};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
+use axum::Router;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
+use kxed_livecell::Language;
 use kxed_livecell::fly::{AppLink, PanelAccess};
 use kxed_livecell::sdui::{Viewer, ViewerProfile};
-use kxed_livecell::Language;
 use std::sync::Arc;
 
 /// 应用启动器单张应用卡片模型。

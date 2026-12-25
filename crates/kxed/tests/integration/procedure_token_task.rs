@@ -10,7 +10,7 @@ use kxed::plugins::auth::{
 };
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_runtime::procedure::{find, Caller, WireOutput};
+use kxed_runtime::procedure::{Caller, WireOutput, find};
 use std::sync::Arc;
 
 struct Active;

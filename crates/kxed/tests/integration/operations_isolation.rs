@@ -1,8 +1,8 @@
+use kxed::App;
 use kxed::axum::routing::get;
 use kxed::config::ConfigLoader;
 use kxed::net::Ws;
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
-use kxed::App;
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

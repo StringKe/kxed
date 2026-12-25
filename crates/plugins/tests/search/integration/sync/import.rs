@@ -1,6 +1,6 @@
 use crate::sync::changes::max_seq;
 use crate::sync::engine::{BatchFault, KeyFault};
-use crate::sync::support::{item, settings, Fixture, Item};
+use crate::sync::support::{Fixture, Item, item, settings};
 use kxed_plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
 use kxed_plugins::search::sync::{ImportOptions, ImportState, ReindexOptions};
 use kxed_plugins::search::{Scope, SearchError, SearchRequest, Searchable};

@@ -1,16 +1,16 @@
 use crate::delivery::{
     DeliveryCapability, DeliveryHandle, DeliverySigningKey, DeliveryStore, MemoryDeliveryStore,
 };
+#[cfg(feature = "nsh-sql")]
+use crate::nsh::NshTablesError;
 use crate::nsh::events::{NshEventEmitter, NshEventListener};
 #[cfg(feature = "nsh-sql")]
 use crate::nsh::routes::PROCESS_LOCAL_DATABASE;
 use crate::nsh::routes::{
-    collect_routes, parse_config_signing_key, warn_memory_if_clustered, PROCESS_LOCAL_MEMORY,
+    PROCESS_LOCAL_MEMORY, collect_routes, parse_config_signing_key, warn_memory_if_clustered,
 };
 use crate::nsh::store::{NshStore, NshTables, NshToDeliveryStoreAdapter};
-#[cfg(feature = "nsh-sql")]
-use crate::nsh::NshTablesError;
-use crate::nsh::{http, web, NshConfig, NshHandle, NshSigningKey, NshWebConfig};
+use crate::nsh::{NshConfig, NshHandle, NshSigningKey, NshWebConfig, http, web};
 #[cfg(feature = "nsh-sql")]
 use kxed_core::command::CommandProcess;
 use kxed_core::command::RouteInfo;
@@ -18,7 +18,7 @@ use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
-use kxed_core::{is_path_rule, ConfigRepository, ProcessLocalSurface, ProcessLocalUse};
+use kxed_core::{ConfigRepository, ProcessLocalSurface, ProcessLocalUse, is_path_rule};
 use std::path::PathBuf;
 use std::sync::Arc;
 

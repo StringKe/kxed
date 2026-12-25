@@ -1,6 +1,6 @@
 use super::rate_limit::{is_already_uploaded, is_rate_limited};
 use super::topology::PlannedCrate;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};

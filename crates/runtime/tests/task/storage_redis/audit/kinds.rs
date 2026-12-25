@@ -1,8 +1,8 @@
-use super::super::support::{admission, claim, Fixture};
+use super::super::support::{Fixture, admission, claim};
 use super::{audit, creator, schedule, task_key};
 use kxed_core::audit::{Actor, ActorIdKind};
-use kxed_runtime::task::storage::{CronStore, RedisTaskStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{CronStore, RedisTaskStore, TaskStore, TaskStoreError};
 use serde_json::json;
 use std::time::Duration;
 

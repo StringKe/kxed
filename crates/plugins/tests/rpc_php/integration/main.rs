@@ -5,7 +5,7 @@ mod rpc_fixture;
 
 use kxed_plugins::rpc::codegen::php::generate;
 use rpc_fixture::description;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn source() -> String {
     generate(&description(), Some("Kxed\\Sample"), "KxedRpc").unwrap()
@@ -181,12 +181,16 @@ fn probe(types: Value, root: Value) -> Value {
 
 #[test]
 fn names_that_php_cannot_hold_are_refused() {
-    assert!(generate(&description(), None, "kxed-rpc")
-        .unwrap_err()
-        .contains("class name"));
-    assert!(generate(&description(), Some("Kxed\\1x"), "KxedRpc")
-        .unwrap_err()
-        .contains("namespace"));
+    assert!(
+        generate(&description(), None, "kxed-rpc")
+            .unwrap_err()
+            .contains("class name")
+    );
+    assert!(
+        generate(&description(), Some("Kxed\\1x"), "KxedRpc")
+            .unwrap_err()
+            .contains("namespace")
+    );
     let unit = json!({ "root": { "type": "null" }, "types": {} });
     let document = json!({
         "api_version": 1,
@@ -195,31 +199,39 @@ fn names_that_php_cannot_hold_are_refused() {
             { "name": "orders_create", "kind": "mutation", "stream": false, "input": unit, "output": unit },
         ],
     });
-    assert!(generate(&document, None, "KxedRpc")
-        .unwrap_err()
-        .contains("both become the PHP method"));
+    assert!(
+        generate(&document, None, "KxedRpc")
+            .unwrap_err()
+            .contains("both become the PHP method")
+    );
     let object = json!({ "type": "object", "properties": { "a": { "type": "string" } } });
     let reserved = probe(
         json!({ "List": object }),
         json!({ "$ref": "#/components/schemas/List" }),
     );
-    assert!(generate(&reserved, None, "KxedRpc")
-        .unwrap_err()
-        .contains("reserved word"));
+    assert!(
+        generate(&reserved, None, "KxedRpc")
+            .unwrap_err()
+            .contains("reserved word")
+    );
     let client = probe(
         json!({ "kxedrpc": object }),
         json!({ "$ref": "#/components/schemas/kxedrpc" }),
     );
-    assert!(generate(&client, None, "KxedRpc")
-        .unwrap_err()
-        .contains("clashes"));
+    assert!(
+        generate(&client, None, "KxedRpc")
+            .unwrap_err()
+            .contains("clashes")
+    );
     let cased = probe(
         json!({ "Order": object, "order": object }),
         json!({ "type": "array", "items": { "$ref": "#/components/schemas/Order" } }),
     );
-    assert!(generate(&cased, None, "KxedRpc")
-        .unwrap_err()
-        .contains("differ only in case"));
+    assert!(
+        generate(&cased, None, "KxedRpc")
+            .unwrap_err()
+            .contains("differ only in case")
+    );
 }
 
 #[test]

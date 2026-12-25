@@ -5,7 +5,7 @@ use kxed_runtime::task::{
     TaskService, TaskServiceError, TaskSettings, TaskSpec,
 };
 use std::time::Duration;
-use support::{settle, EchoTask};
+use support::{EchoTask, settle};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();

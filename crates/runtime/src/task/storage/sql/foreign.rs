@@ -1,4 +1,4 @@
-use super::{record, schema, SqlTaskStore, TaskStoreError};
+use super::{SqlTaskStore, TaskStoreError, record, schema};
 use crate::task::storage::{ForeignFormatRecord, StoredTask, StoredTaskType};
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, QueryResult};
@@ -59,7 +59,10 @@ impl SqlTaskStore {
             .collect();
         if records.len() < total {
             let skipped = total - records.len();
-            tracing::warn!(skipped, "unfinished Task records this binary cannot read were skipped while listing them by name");
+            tracing::warn!(
+                skipped,
+                "unfinished Task records this binary cannot read were skipped while listing them by name"
+            );
         }
         Ok(records)
     }

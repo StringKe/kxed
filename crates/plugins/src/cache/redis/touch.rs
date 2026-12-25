@@ -1,5 +1,5 @@
 use super::script::TOUCH;
-use super::{millis, now_ms, px, Expire, RedisCache};
+use super::{Expire, RedisCache, millis, now_ms, px};
 use crate::cache::CacheError;
 use std::time::Duration;
 

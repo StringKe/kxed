@@ -1,10 +1,10 @@
 //! 把 Fluent 文案发布给客户端：每种语言一个按内容命名的 `.ftl`，外加一份索引，经 Delivery 分包签名下发。
 //! `@kxed/fluent` 的 `createDeliveryMessages` 读取同一格式。
 
-use crate::delivery::{sha256_hex, DeliveryError, DeliveryHandle, NewPackRelease, PackRelease};
+use crate::delivery::{DeliveryError, DeliveryHandle, NewPackRelease, PackRelease, sha256_hex};
 use bytes::Bytes;
 use kxed_core::AppErr;
-use kxed_i18n::{check_message_sources, I18nError, Locale, MessageSourceIssue};
+use kxed_i18n::{I18nError, Locale, MessageSourceIssue, check_message_sources};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

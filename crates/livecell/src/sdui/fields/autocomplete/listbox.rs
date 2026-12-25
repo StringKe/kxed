@@ -2,7 +2,7 @@
 //! 焦点始终留在 combobox 控件上，选项经 aria-activedescendant 指向，方向键与 Enter 由 browser runtime 的 combobox 插件处理。
 
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, Style};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, Style, view};
 
 /// 控件与浮层的共同容器，边框画在这里：`FieldChrome::Input` 的 overflow 会裁掉浮层。
 pub(in crate::sdui::fields) const ROOT: ElementKind = ElementKind::new("kxed-picker-root");

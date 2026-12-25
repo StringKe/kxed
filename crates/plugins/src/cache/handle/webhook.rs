@@ -1,4 +1,4 @@
-use crate::cache::claim::{now_ms, InFlightGuard};
+use crate::cache::claim::{InFlightGuard, now_ms};
 use crate::cache::{Cache, CacheError};
 use kxed_core::crypto::VerifiedWebhook;
 use std::future::Future;

@@ -1,7 +1,7 @@
 use super::{faketime_image, jump_to};
 use crate::server::Server;
 use crate::storage_contract::{advance, occurrences, schedule};
-use crate::support::{admission, claim, until_async, Fixture};
+use crate::support::{Fixture, admission, claim, until_async};
 use kxed_runtime::task::storage::{CronScan, CronStore, TaskClaim, TaskStore};
 use std::time::Duration;
 
@@ -23,11 +23,13 @@ async fn a_backward_jump_neither_takes_over_early_nor_repeats_cron() {
     let now = fixture.store.clock_unix_ms().await.unwrap();
     let record = fixture.store.register_cron(schedule(now)).await.unwrap();
     let next = Some(now + LEASE.as_millis() as i64);
-    assert!(fixture
-        .store
-        .advance_cron(advance(&record, next))
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .advance_cron(advance(&record, next))
+            .await
+            .unwrap()
+    );
     let accepted = other.cron_occurrences(occurrences(&record)).await.unwrap();
     assert_eq!(accepted.len(), 1);
     let task = admission();

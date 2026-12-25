@@ -2,7 +2,7 @@
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::{Lazy, RenderSink, RenderSsr};
-use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
+use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 
 const FRAGMENT: &AsciiSet = &CONTROLS
     .add(b' ')

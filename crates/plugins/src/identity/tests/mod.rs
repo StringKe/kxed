@@ -27,10 +27,10 @@ use crate::identity::tenancy::TenancyService;
 use crate::identity::types::{
     IssueSessionOptions, IssuedSession, LoginOutcome, PasswordLoginRequest, RegisterRequest,
 };
+use kxed_core::SecretString;
 use kxed_core::auth::BoxFuture;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::testing::TestClock;
-use kxed_core::SecretString;
 use parking_lot::Mutex;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;

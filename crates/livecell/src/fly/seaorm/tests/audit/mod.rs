@@ -18,7 +18,7 @@ use crate::sdui::RecordPage;
 use entities::{label, ledger, ledger_label, ledger_line};
 use sea_orm::entity::prelude::DateTimeUtc;
 use sea_orm::{
-    sea_query::Index, ActiveModelTrait, ColumnTrait, Condition, EntityTrait, QueryFilter, Set,
+    ActiveModelTrait, ColumnTrait, Condition, EntityTrait, QueryFilter, Set, sea_query::Index,
 };
 
 pub(super) async fn create_tables(db: &DatabaseConnection) {

@@ -2,13 +2,13 @@ use super::parse_snowflake_id;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
 use crate::identity::factors::OtpPurpose;
-use crate::identity::middleware::{identity_error_response, CurrentIdentity};
+use crate::identity::middleware::{CurrentIdentity, identity_error_response};
 use crate::identity::model::{IdentityStatus, IdentityType};
 use crate::identity::normalize::normalize_identifier;
-use crate::identity::routes::dto::{
-    no_store_json, BindIdentityDto, SetPrimaryIdentityDto, UnbindIdentityDto,
-};
 use crate::identity::routes::IdentityRoutesState;
+use crate::identity::routes::dto::{
+    BindIdentityDto, SetPrimaryIdentityDto, UnbindIdentityDto, no_store_json,
+};
 use crate::identity::types::BindIdentityRequest;
 use axum::http::StatusCode;
 use axum::response::Response;

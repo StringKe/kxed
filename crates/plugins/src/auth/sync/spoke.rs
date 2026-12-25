@@ -1,7 +1,7 @@
 use super::spoke_manifest::{ManifestRegisterDiagnostics, ManifestRegistration};
 use super::{AppAuthzManifest, AuthzDeltaSnapshot};
 use crate::auth::engine::store::{
-    classify_delta_apply, normalize_authority_id, now_utc_us, DeltaApplyAction,
+    DeltaApplyAction, classify_delta_apply, normalize_authority_id, now_utc_us,
 };
 use crate::auth::engine::{CedarAuthorizer, StoreDelta, StoredPolicyTemplate, StoredTemplateLink};
 use kxed_core::auth::{AuthzError, BoxFuture};

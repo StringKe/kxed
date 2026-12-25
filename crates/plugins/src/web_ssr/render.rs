@@ -4,19 +4,19 @@
 
 use crate::web_ssr::admission::RenderAdmission;
 use crate::web_ssr::bridge::SsrRequestBridge;
-use crate::web_ssr::bytecode::{compile_bundle, CompiledBundle};
+use crate::web_ssr::bytecode::{CompiledBundle, compile_bundle};
 use crate::web_ssr::config::{
-    default_pool_size, DEFAULT_BUDGET_MS, DEFAULT_CONCURRENCY, DEFAULT_MEMORY_LIMIT_BYTES,
+    DEFAULT_BUDGET_MS, DEFAULT_CONCURRENCY, DEFAULT_MEMORY_LIMIT_BYTES, default_pool_size,
 };
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::runtime::WorkerPool;
 use crate::web_ssr::runtime_worker::{
-    create_configured_runtime, drain_idle, execute_in_worker, Worker,
+    Worker, create_configured_runtime, drain_idle, execute_in_worker,
 };
 use crate::web_ssr::stack_exec::LargeStackExecutor;
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
+use kxed_core::plugin::AppState;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;

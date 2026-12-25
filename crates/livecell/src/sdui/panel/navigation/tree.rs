@@ -1,6 +1,6 @@
 //! 整棵导航的声明与解析。解析做三件事：按 `parent` 重新嵌套、按 `sort` 稳定排序、整批交给 `NavigationAccess` 裁剪，产出的 `ResolvedNavigation` 只剩同步求值的展示闭包。
 
-use super::access::{NavigationAccess, NAVIGATION_CONCURRENCY};
+use super::access::{NAVIGATION_CONCURRENCY, NavigationAccess};
 use super::active::normalize_path;
 use super::group::NavigationGroup;
 use super::item::NavigationItem;

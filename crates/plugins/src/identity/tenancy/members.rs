@@ -1,7 +1,7 @@
 //! 多租户成员管理、最后管理员防锁死（`LastManager`）与一次性邀请令牌签发/接受。
 
 use super::{IssuedTenantInvitation, TenancyService};
-use crate::identity::compat::{generate_opaque_token, hash_token, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_opaque_token, hash_token};
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::model::{
@@ -9,7 +9,7 @@ use crate::identity::model::{
     TenantInvitationStatus, TenantRecord,
 };
 use crate::identity::normalize::normalize_identifier;
-use crate::identity::store::{is_tenant_active, PageResult};
+use crate::identity::store::{PageResult, is_tenant_active};
 use std::time::Duration;
 
 impl TenancyService {

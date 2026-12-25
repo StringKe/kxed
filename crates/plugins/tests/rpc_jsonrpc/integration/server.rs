@@ -1,8 +1,8 @@
-use crate::support::{boot, post_json, with_test_context};
 use crate::NOTIFY_HITS;
+use crate::support::{boot, post_json, with_test_context};
 use axum::http::StatusCode;
-use kxed_plugins::rpc::jsonrpc::{JsonRpcPlugin, INVALID_REQUEST};
-use serde_json::{json, Value};
+use kxed_plugins::rpc::jsonrpc::{INVALID_REQUEST, JsonRpcPlugin};
+use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 
 #[tokio::test]

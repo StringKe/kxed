@@ -11,9 +11,9 @@ mod tables;
 
 pub use config::{ReliablePushBackendKind, ReliablePushConfig};
 #[cfg(feature = "reliable-push-sql")]
-pub use sql::{reliable_push_migrations, reliable_push_migrations_with_tables, SqlPush};
+pub use sql::{SqlPush, reliable_push_migrations, reliable_push_migrations_with_tables};
 pub use tables::{
-    ReliablePushTables, ReliablePushTablesError, DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE,
+    DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE, ReliablePushTables, ReliablePushTablesError,
 };
 
 #[cfg(feature = "reliable-push-sql")]
@@ -23,9 +23,9 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use kxed_runtime::procedure::{ReliablePush, SharedReliablePush};
+use std::sync::Arc;
 #[cfg(all(feature = "reliable-push-sql", feature = "seaorm-migration"))]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
 /// 为新建或重建的主题生成稳定、非空、仅含小写十六进制字符的 16 字节代际标识。
 pub(crate) fn new_epoch() -> String {

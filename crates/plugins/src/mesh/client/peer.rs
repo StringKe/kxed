@@ -1,12 +1,12 @@
-use super::{MeshRuntime, META_TENANT_ID};
+use super::{META_TENANT_ID, MeshRuntime};
 use crate::mesh::error::MeshError;
 use crate::mesh::protocol::{decode_payload, encode_payload};
 use crate::mesh::stream::MeshStream;
 use crate::mesh::trace::record_mesh;
 use crate::mesh::types::{MeshBroadcastFailure, MeshBroadcastReport};
 use futures_util::stream::{self, StreamExt as _};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

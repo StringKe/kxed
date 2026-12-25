@@ -1,6 +1,6 @@
 use crate::task::durable::envelope::MAX_ENVELOPE_OVERHEAD;
 use crate::task::registry::ChildSpec;
-use crate::task::{TaskSettings, MAX_TASK_KEY_BYTES};
+use crate::task::{MAX_TASK_KEY_BYTES, TaskSettings};
 
 pub(crate) fn reservation(
     input_limit: usize,

@@ -1,15 +1,15 @@
 //! owner 侧不信任 mesh 头里的已认证 viewer：guard、subject、tenant 与认证记录 ID 必须对得上本机 auth store 里的一条有效记录，否则不建页、不执行命令。
 
-use crate::scripted::{plugin, ScriptedMesh};
+use crate::scripted::{ScriptedMesh, plugin};
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, StoredAuthSession,
 };
-use kxed_plugins::livecell::mesh::{MeshInbound, OwnerId};
 use kxed_plugins::livecell::LivecellInbound;
-use serde_json::{json, Value};
+use kxed_plugins::livecell::mesh::{MeshInbound, OwnerId};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const PEER: OwnerId = OwnerId::new(9);

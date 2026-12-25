@@ -1,11 +1,11 @@
 //! 一块卡片在页面上的位置：保存读数与状态，并把一次取数的结局落成页面状态与日志。
 
-use super::fetch::{failure_state, read_failed, Loaded, Outcome};
+use super::fetch::{Loaded, Outcome, failure_state, read_failed};
 use super::page::ACTION_RETRY;
 use super::{ErasedWidget, Reading, WidgetData};
-use crate::fly::{i18n, ResourceError};
+use crate::fly::{ResourceError, i18n};
 use crate::sdui::{ClosureCtx, Language, ViewState, WidgetStatus};
-use kxed_utils::log_gate::{KeyedLogWindow, DEFAULT_WARN_WINDOW};
+use kxed_utils::log_gate::{DEFAULT_WARN_WINDOW, KeyedLogWindow};
 use serde_json::json;
 use std::sync::{Arc, LazyLock};
 

@@ -1,8 +1,8 @@
 use super::{Inner, NodeTargets};
+use crate::fabric::TaskAdmissionGates;
 use crate::fabric::membership::LivePeer;
 use crate::fabric::session::PeerHello;
-use crate::fabric::types::{NodeId, ProcessCapabilities, MAX_NODES};
-use crate::fabric::TaskAdmissionGates;
+use crate::fabric::types::{MAX_NODES, NodeId, ProcessCapabilities};
 use std::collections::HashMap;
 
 pub(super) struct MembershipProjection {

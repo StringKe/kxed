@@ -1,5 +1,5 @@
 use super::super::secret_env::{tracked_dotenv, validate};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::process::Command;
 
@@ -151,7 +151,9 @@ fn only_a_committed_dotenv_next_to_the_first_compose_file_counts() {
         tracked_dotenv(root, file).unwrap(),
         BTreeSet::from(["KXED_CREDENTIALS_KEY".to_owned(), "OTHER".to_owned()])
     );
-    assert!(tracked_dotenv(root, "deploy/compose.yaml")
-        .unwrap()
-        .is_empty());
+    assert!(
+        tracked_dotenv(root, "deploy/compose.yaml")
+            .unwrap()
+            .is_empty()
+    );
 }

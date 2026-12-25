@@ -67,9 +67,11 @@ fn the_reported_surface_follows_the_rate_limit_backend() {
         .unwrap();
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::RateLimit);
-    assert!(SecurityPlugin::new()
-        .process_local_surfaces(&probe("redis"))
-        .is_err());
+    assert!(
+        SecurityPlugin::new()
+            .process_local_surfaces(&probe("redis"))
+            .is_err()
+    );
 }
 
 /// 显式 `redis` 缺连接池时，`config check` 预检与启动给出同一条错误。
@@ -153,8 +155,8 @@ mod redis {
     use super::counts_per_process;
     use crate::redis::{RedisPlugin, RedisPool};
     use crate::security::SecurityPlugin;
-    use kxed_core::testing::PluginHarness;
     use kxed_core::ProcessTopology;
+    use kxed_core::testing::PluginHarness;
 
     /// 注册了 `RedisPlugin` 也不改变缺省后端；`redis.url` 为空时它不提供连接池。
     #[tokio::test]

@@ -2,7 +2,7 @@ use super::support::Fixture;
 use crate::auth::{AuthPrincipal, AuthSessions, LoginOptions};
 use axum::{
     body::Body,
-    http::{header, Request, StatusCode},
+    http::{Request, StatusCode, header},
 };
 use kxed_core::ExposeSecret;
 use tower::ServiceExt;

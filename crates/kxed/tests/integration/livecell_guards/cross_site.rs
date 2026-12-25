@@ -1,11 +1,11 @@
 //! 跨站 WebSocket 劫持：攻击页能让浏览器带上 cookie 连到 `/_livecell`，也能猜到或读到 page token，但拿不到只在首屏 HTML 里的 connection 与 csrf，首帧因此必须被拒。
 
-use super::support::{config, login, next, send, try_send, Browser, Probe};
-use axum::{routing::get, Router};
+use super::support::{Browser, Probe, config, login, next, send, try_send};
+use axum::{Router, routing::get};
+use kxed::App;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 

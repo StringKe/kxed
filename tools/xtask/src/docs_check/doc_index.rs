@@ -1,7 +1,7 @@
 //! 首页链接各类手册，每本手册的索引覆盖同目录文档。教程顺序由 guide_pages 另查。
 
 use super::markdown::options;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use pulldown_cmark::{Event, Parser, Tag};
 use std::collections::BTreeSet;

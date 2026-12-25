@@ -1,12 +1,12 @@
 //! `forwarded_headers` 策略下的客户端地址与请求协议解析，确保限流键与业务提取的 `ClientIp` 读取同一次判定结果。
 
 use super::origin_secret::OriginSecretVerified;
-use super::{forwarded, Guard};
+use super::{Guard, forwarded};
 use crate::security::{SecurityMetrics, TrustedProxyConfig};
 use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::{IntoResponse, Response};
-use kxed_core::{resolve_forwarded_client, ClientIp, RequestScheme, TrustedForwardedHost};
+use kxed_core::{ClientIp, RequestScheme, TrustedForwardedHost, resolve_forwarded_client};
 use kxed_utils::net::CidrSet;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;

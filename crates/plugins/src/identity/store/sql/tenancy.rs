@@ -1,9 +1,9 @@
 //! `SqlIdentityStore` 租户表（`<p>_tenants`）操作与 `TenancyStore` 契约实现。
 
+use super::SqlIdentityStore;
 use super::codec::{opt_ts_val, row_count, ts_val};
 use super::codec_extra::decode_tenant;
 use super::error::{is_unique_violation, map_db_err, map_unavailable};
-use super::SqlIdentityStore;
 use crate::identity::error::IdentityError;
 use crate::identity::model::{MembershipRecord, TenantInvitationRecord, TenantRecord};
 use crate::identity::store::{PageResult, TenancyStore, TenantSortBy};

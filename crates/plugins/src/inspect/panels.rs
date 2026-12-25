@@ -4,8 +4,8 @@ use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
 use kxed_core::debug_trace::{
-    current_session, scope, DebugTraceLimits, DebugTraceSession, DebugTraceSnapshot,
-    TracePanelDescriptor, TracePanelSnapshot, TraceRegistry, TraceThresholds,
+    DebugTraceLimits, DebugTraceSession, DebugTraceSnapshot, TracePanelDescriptor,
+    TracePanelSnapshot, TraceRegistry, TraceThresholds, current_session, scope,
 };
 use kxed_core::request::RequestContext;
 use serde::{Deserialize, Serialize};
@@ -178,12 +178,12 @@ pub(crate) async fn trace_middleware(
 mod tests {
     use super::*;
     use crate::inspect::InspectPlugin;
+    use axum::Router;
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
     use axum::routing::get;
-    use axum::Router;
     use http_body_util::BodyExt as _;
-    use kxed_core::debug_trace::{record, TraceContributor, TraceEntry, TracePanelCategory};
+    use kxed_core::debug_trace::{TraceContributor, TraceEntry, TracePanelCategory, record};
     use kxed_core::testing::PluginHarness;
     use kxed_core::{AppErrCode, ManagementRoutes};
     use serde_json::Value;
@@ -264,11 +264,13 @@ mod tests {
         let payload: Value =
             serde_json::from_slice(&panels_res.into_body().collect().await.unwrap().to_bytes())
                 .unwrap();
-        assert!(payload["descriptors"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|d| d["id"] == "sample"));
+        assert!(
+            payload["descriptors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["id"] == "sample")
+        );
         let traces = payload["traces"].as_array().unwrap();
         assert_eq!(traces.len(), 1);
         assert_eq!(traces[0]["panels"][0]["descriptor"]["id"], "sample");

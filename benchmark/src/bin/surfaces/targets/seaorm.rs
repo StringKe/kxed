@@ -1,13 +1,13 @@
-use super::support::{config_values, payload, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config_values, payload, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::serde_json::json;
-use kxed::App;
 use sea_orm::sqlx::sqlite::SqliteJournalMode;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, DbErr, Statement};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use uuid::Uuid;
 

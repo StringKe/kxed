@@ -10,7 +10,7 @@ use crate::resident::placement::Locate;
 use crate::resident::service::{ResidentService, RouteTarget};
 use crate::resident::table::{MailboxPermit, ResidentEnvelope, ResidentHandle};
 use crate::resident::{Resident, ResidentId};
-use kxed_core::{execution_origin, ExecutionOrigin};
+use kxed_core::{ExecutionOrigin, execution_origin};
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
@@ -194,7 +194,7 @@ impl<'a, R: Resident> Target<'a, R> {
             }
             let node = match target {
                 RouteTarget::Local(handle, budget) => {
-                    return self.call_local(handle, budget, call, call_deadline).await
+                    return self.call_local(handle, budget, call, call_deadline).await;
                 }
                 RouteTarget::Foreign(node) => node,
             };
@@ -203,15 +203,15 @@ impl<'a, R: Resident> Target<'a, R> {
             };
             match remote::call::<R>(fabric, node, self.id, &call, remaining).await {
                 remote::RemoteCallOutcome::Result(result) => {
-                    return result.map_err(|error| retry::classify(error, call))
+                    return result.map_err(|error| retry::classify(error, call));
                 }
                 remote::RemoteCallOutcome::Backpressure => {
-                    return Err(AttemptError::Retry(ResidentCallError::Busy, call))
+                    return Err(AttemptError::Retry(ResidentCallError::Busy, call));
                 }
                 remote::RemoteCallOutcome::Redirect | remote::RemoteCallOutcome::Unreachable
                     if self.service.placement_epoch() == epoch || redirects_left == 0 =>
                 {
-                    return Err(AttemptError::Retry(ResidentCallError::Unavailable, call))
+                    return Err(AttemptError::Retry(ResidentCallError::Unavailable, call));
                 }
                 remote::RemoteCallOutcome::Redirect | remote::RemoteCallOutcome::Unreachable => {
                     redirects_left -= 1;

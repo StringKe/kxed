@@ -2,7 +2,7 @@
 
 use super::super::task::{cancel_foreign, foreign_table};
 use crate::task::storage::{
-    SqlTaskStore, SqlTaskStoreConfig, StoredTaskType, TaskAdmission, TaskStore, ENVELOPE_FORMAT,
+    ENVELOPE_FORMAT, SqlTaskStore, SqlTaskStoreConfig, StoredTaskType, TaskAdmission, TaskStore,
 };
 use crate::task::{TaskId, TaskPriority, TaskService, TaskSettings, TaskStatus};
 use bytes::Bytes;

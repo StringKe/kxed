@@ -1,8 +1,8 @@
 //! UploadHandler 的存储作用域声明与进程拓扑：集群中声明进程本地存储时 start 失败，运行期才进入集群或没有声明共享存储时置位 `upload_store_degraded`。
 
-use crate::scripted::{plugin, ScriptedMesh};
-use kxed_core::testing::PluginHarness;
+use crate::scripted::{ScriptedMesh, plugin};
 use kxed_core::ProcessTopology;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::livecell::{UploadHandler, UploadLocality, UploadedFile};
 
 fn handler(locality: UploadLocality) -> UploadHandler {

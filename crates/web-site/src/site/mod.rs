@@ -7,8 +7,8 @@ mod tests;
 pub use cookie::{SiteSameSite, SiteSessionCookieOverride, SiteSessionPolicy};
 
 use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
 use axum::http::Extensions;
+use axum::http::request::Parts;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::sync::Arc;

@@ -1,4 +1,4 @@
-use kxed_runtime::task::storage::{lease_ms, retention_ms, CronOccurrenceQuery, TaskStoreError};
+use kxed_runtime::task::storage::{CronOccurrenceQuery, TaskStoreError, lease_ms, retention_ms};
 use kxed_runtime::task::{CronOccurrenceId, CronScheduleId};
 use std::time::Duration;
 

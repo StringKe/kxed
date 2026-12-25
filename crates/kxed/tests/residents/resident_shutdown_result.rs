@@ -1,10 +1,10 @@
+use kxed::App;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::resident::{
     DeactivateReason, Handles, Resident, ResidentCtx, ResidentId, ResidentService,
 };
-use kxed::App;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -149,7 +149,9 @@ async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resou
 
     if !released_at_return || active_at_return != 0 {
         assert!(
-            shutdown.as_ref().is_err_and(|error| error.to_string().contains("resident drain")),
+            shutdown
+                .as_ref()
+                .is_err_and(|error| error.to_string().contains("resident drain")),
             "released_at_return={released_at_return}, active_at_return={active_at_return}, shutdown={shutdown:?}"
         );
     }

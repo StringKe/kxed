@@ -1,11 +1,11 @@
 //! `KIND_RESIDENT_NOTIFY` 入站接收侧：实现至多一次投递语义；视图切换窗口内接收方若非当前归属节点则最多转发一跳，其余异常计入 `kxed_resident_notify_drop_total`。
 
 use super::ResidentService;
-use crate::fabric::{Dest, NodeId, Reject, KIND_RESIDENT_NOTIFY};
+use crate::fabric::{Dest, KIND_RESIDENT_NOTIFY, NodeId, Reject};
 use crate::resident::metrics::NotifyDropReason;
-use crate::resident::registration::lookup;
 use crate::resident::registration::RegisteredResident;
-use crate::resident::wire::{self, ResidentCallFrame, MAX_PAYLOAD};
+use crate::resident::registration::lookup;
+use crate::resident::wire::{self, MAX_PAYLOAD, ResidentCallFrame};
 use bytes::Bytes;
 use std::future::Future;
 use std::sync::Arc;

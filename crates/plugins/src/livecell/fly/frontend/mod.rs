@@ -6,20 +6,20 @@ mod reply;
 use crate::livecell::locale;
 use crate::livecell::page_guard;
 use crate::livecell::viewer_grants::{attach_session_csrf, ctx_enriched_viewer};
-use crate::session::{csrf_token, verify_csrf, Session, CSRF_HEADER};
+use crate::session::{CSRF_HEADER, Session, csrf_token, verify_csrf};
+use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{OriginalUri, Path};
 use axum::http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
-use axum::Router;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::fly::frontend::{FrontendRequest, FrontendRoute};
 use kxed_livecell::{Language, LivecellRuntime, Viewer};
 use kxed_web_site::attach_weak_etag;
 use reply::{json_response, live_error_response, resource_error_response};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -313,7 +313,7 @@ async fn serve_rpc(
             Err(_) => {
                 return AppErr::bad_request("The request body must be valid JSON.")
                     .with_code("invalid_json")
-                    .into_response()
+                    .into_response();
             }
         }
     };

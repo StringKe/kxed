@@ -6,13 +6,13 @@ use crate::auth::{
 };
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::session::{Session, SessionPlugin};
-use axum::{extract::Extension, http::StatusCode, routing::get, Json, Router};
-use kxed_core::plugin::{Plugin, PluginRegistry, ProcessLocalProbe};
-use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
+use axum::{Json, Router, extract::Extension, http::StatusCode, routing::get};
 use kxed_core::ConfigLoader;
 use kxed_core::RequestContext;
+use kxed_core::plugin::{Plugin, PluginRegistry, ProcessLocalProbe};
+use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
 use kxed_livecell::Viewer;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// `user` guard 不是被测对象，它的账户总是有效。
@@ -147,10 +147,12 @@ async fn accounts_on_a_named_guard_pass_a_challenge_without_signing_out_other_gu
         .with_guard("admin")
         .with_auth_session(alice["session"].as_str().unwrap());
     assert!(accounts.is_session_valid(&viewer).await.unwrap());
-    assert!(!accounts
-        .is_session_valid(&viewer.clone().with_guard("user"))
-        .await
-        .unwrap());
+    assert!(
+        !accounts
+            .is_session_valid(&viewer.clone().with_guard("user"))
+            .await
+            .unwrap()
+    );
     running.shutdown().await.unwrap();
 }
 

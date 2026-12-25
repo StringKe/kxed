@@ -3,15 +3,15 @@
 
 mod target;
 
-pub use target::{TenantSubmit, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER};
+pub use target::{DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER, TenantSubmit};
 
 use crate::sdui::account::assets::menu_assets;
 use crate::sdui::account::dropdown::{self, DropdownIds};
 use crate::sdui::actions::{
-    action_chrome_builders, action_hidden_label_builders, ActionChrome, ActionGroupAlignment,
+    ActionChrome, ActionGroupAlignment, action_chrome_builders, action_hidden_label_builders,
 };
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_assets, view, AttrBag, AttrBagExt, Lazy, Link, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, Link, RenderSink, RenderSsr, push_assets, view};
 use std::sync::Arc;
 use target::TenantTarget;
 

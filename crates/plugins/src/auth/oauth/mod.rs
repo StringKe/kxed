@@ -18,27 +18,33 @@ mod token;
 mod userinfo;
 
 pub use apple::{
-    generate_apple_client_secret, generate_apple_client_secret_at, parse_apple_form_post_user,
-    AppleClientSecretConfig, AppleFormPostUser, AppleUserName, APPLE_ISSUER,
+    APPLE_ISSUER, AppleClientSecretConfig, AppleFormPostUser, AppleUserName,
     DEFAULT_APPLE_CLIENT_SECRET_LIFETIME, MAX_APPLE_CLIENT_SECRET_LIFETIME,
+    generate_apple_client_secret, generate_apple_client_secret_at, parse_apple_form_post_user,
 };
 pub use client::OAuthClient;
 pub use config::{
-    OAuthClientConfig, OAuthProviderConfig, DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL,
-    DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL, DEFAULT_STATE_LIFETIME,
+    DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
+    DEFAULT_STATE_LIFETIME, OAuthClientConfig, OAuthProviderConfig,
 };
 pub use error::OAuthError;
 pub use jwks::JwksCache;
-pub use linking::{can_auto_link_by_email, resolve_email_match, OAuthEmailMatch};
+pub use linking::{OAuthEmailMatch, can_auto_link_by_email, resolve_email_match};
 pub use model::{
     OAuthAuthorizationOptions, OAuthAuthorizationStart, OAuthIdentityLink, OAuthIdentityProfile,
     OAuthPendingState, OAuthTokenResponse, OAuthUserInfo, OidcClaims, OidcDiscoveryDocument,
 };
 pub use pkce::pkce_s256_challenge;
 pub use state_store::{
-    CacheOAuthStateStore, OAuthStateStore, OAuthStoredState, DEFAULT_OAUTH_STATE_KEY_PREFIX,
-    DEFAULT_OAUTH_USED_TTL,
+    CacheOAuthStateStore, DEFAULT_OAUTH_STATE_KEY_PREFIX, DEFAULT_OAUTH_USED_TTL, OAuthStateStore,
+    OAuthStoredState,
 };
+#[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))))
+)]
+pub use store::SqlOAuthIdentityStore;
 #[cfg(all(
     any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")),
     feature = "seaorm-migration"
@@ -64,18 +70,12 @@ pub use store::oauth_migrations;
 )]
 #[allow(unused_imports)]
 pub use store::oauth_migrations_with_tables;
-#[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))))
-)]
-pub use store::SqlOAuthIdentityStore;
 pub use store::{
-    MemoryOAuthIdentityStore, OAuthIdentityStore, OAuthTables, OAUTH_IDENTITIES_TABLE,
+    MemoryOAuthIdentityStore, OAUTH_IDENTITIES_TABLE, OAuthIdentityStore, OAuthTables,
 };
 pub use telegram::{
+    TELEGRAM_MAX_FUTURE_SKEW, TelegramLoginPayload, TelegramMiniAppData, TelegramMiniAppUser,
     verify_telegram_login, verify_telegram_mini_app_data, verify_telegram_mini_app_init_data,
-    TelegramLoginPayload, TelegramMiniAppData, TelegramMiniAppUser, TELEGRAM_MAX_FUTURE_SKEW,
 };
 
 #[cfg(test)]

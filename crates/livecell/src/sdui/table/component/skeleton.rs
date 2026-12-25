@@ -2,8 +2,8 @@
 //! 描述写成 `list/<排布><筛选框数>.<列数><标记>`，有统计卡片时后面再接 `.<卡片数>`，由 `browser/dom/route-skeleton.ts` 解析。
 
 use super::Table;
-use crate::sdui::table::filter::FiltersLayout;
 use crate::sdui::RouteSkeleton;
+use crate::sdui::table::filter::FiltersLayout;
 
 /// 再多的列在占位里只剩细条，真实表格此时也已横向滚动。
 const MAX_COLUMNS: usize = 10;

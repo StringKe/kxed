@@ -4,7 +4,7 @@ use kxed_plugins::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, DbErr, TransactionTrait,
 };
 use kxed_plugins::seaorm::{
-    dialect as detect_dialect, lock_for_ddl_named, schema_current, SqlDialect,
+    SqlDialect, dialect as detect_dialect, lock_for_ddl_named, schema_current,
 };
 
 use super::super::error::StoreError;

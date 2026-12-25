@@ -1,13 +1,13 @@
 //! `list_cron` 在真实 SQL 服务器上的执行计划，与上万个命名计划下启动对账和列举的耗时。
 
 use super::{idle_host, probe};
-use crate::service_support::{settings, Host, Probe, STORAGE_SETTLE};
-use crate::support::{connect, DatabaseFixture, TemporaryDatabase};
+use crate::service_support::{Host, Probe, STORAGE_SETTLE, settings};
+use crate::support::{DatabaseFixture, TemporaryDatabase, connect};
 use futures_util::stream::{self, StreamExt};
 use kxed_runtime::task::storage::TaskStoreError;
 use kxed_runtime::task::{
-    CronSchedule, CronScheduleError, CronScheduleId, NormalTask, TaskCtx, TaskMode, TaskService,
-    TaskSpec, MAX_CRON_SCHEDULE_PAGE,
+    CronSchedule, CronScheduleError, CronScheduleId, MAX_CRON_SCHEDULE_PAGE, NormalTask, TaskCtx,
+    TaskMode, TaskService, TaskSpec,
 };
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use serde::{Deserialize, Serialize};
@@ -111,7 +111,9 @@ async fn share_the_table(fixture: &DatabaseFixture) {
         DbBackend::Postgres => "current_schema()",
         _ => "DATABASE()",
     };
-    let listing = format!("SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'kxed_cron_schedules' AND table_schema = {schema}");
+    let listing = format!(
+        "SELECT column_name AS name FROM information_schema.columns WHERE table_name = 'kxed_cron_schedules' AND table_schema = {schema}"
+    );
     let rows = fixture
         .database
         .query_all_raw(Statement::from_string(backend, listing))
@@ -165,7 +167,9 @@ async fn list_plan(fixture: &DatabaseFixture, after: Option<CronScheduleId>) -> 
     } else {
         ""
     };
-    let query = format!("SELECT {hint}* FROM kxed_cron_schedules WHERE namespace = '{namespace}' AND kind = {kind} AND name = '{name}' AND version = {version} AND state = 0{after} ORDER BY id ASC LIMIT {MAX_CRON_SCHEDULE_PAGE}");
+    let query = format!(
+        "SELECT {hint}* FROM kxed_cron_schedules WHERE namespace = '{namespace}' AND kind = {kind} AND name = '{name}' AND version = {version} AND state = 0{after} ORDER BY id ASC LIMIT {MAX_CRON_SCHEDULE_PAGE}"
+    );
     let analyze = match backend {
         DbBackend::Postgres => "ANALYZE kxed_cron_schedules",
         _ => "ANALYZE TABLE kxed_cron_schedules",

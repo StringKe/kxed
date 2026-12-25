@@ -1,15 +1,15 @@
 //! 文档与真实响应对得上：路径参数路由的参数描述，422 错误体的每个键都在 `AppErr` schema 里，未开参考页时它的地址都不存在。
 
 use crate::support::fetch;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Path;
 use axum::http::{Request, StatusCode};
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, ConfigLoader, FieldViolation};
-use kxed_plugins::openapi::{utoipa, OpenApiPlugin, RouteDocs, Routes};
+use kxed_plugins::openapi::{OpenApiPlugin, RouteDocs, Routes, utoipa};
 use serde_json::Value;
 use tower::ServiceExt;
 

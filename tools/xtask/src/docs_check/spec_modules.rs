@@ -2,9 +2,9 @@
 //! 与 `plugins/` 的导出逐名核对：新增导出漏登记时读者在表里查不到它的路径，删掉模块后残留的行指向不存在的路径。
 
 use super::glossary_coverage::declared_files;
-use super::markdown::{outline, Cell, Row};
+use super::markdown::{Cell, Row, outline};
 use super::prelude::leaves;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -227,7 +227,9 @@ pub fn check(spec: &str, lib: &str, plugins: &str) -> Vec<String> {
     };
     let (Some(root_table), Some(module_table)) = (in_section(ROOT_HEAD), in_section(MODULE_HEAD))
     else {
-        return vec![format!("{SPEC}: the `{SECTION}` section needs the root-path table (first column `{ROOT_HEAD}`) and the module table (first column `{MODULE_HEAD}`)")];
+        return vec![format!(
+            "{SPEC}: the `{SECTION}` section needs the root-path table (first column `{ROOT_HEAD}`) and the module table (first column `{MODULE_HEAD}`)"
+        )];
     };
     let line = module_table.rows.first().map_or(0, |row| row.line);
     let mut rows: BTreeMap<String, (usize, BTreeSet<String>)> = BTreeMap::new();

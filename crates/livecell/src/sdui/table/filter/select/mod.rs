@@ -2,10 +2,10 @@
 
 mod control;
 
-use super::{contains_option, FilterTier, PreparedFilter, TableFilter};
+use super::{FilterTier, PreparedFilter, TableFilter, contains_option};
+use crate::sdui::RenderSink;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::table::query::FilterKey;
-use crate::sdui::RenderSink;
 
 #[cfg(feature = "fly")]
 pub(crate) const ASYNC_FILTER_OPTIONS_KEY: &str = "$async_filter_options";

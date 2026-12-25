@@ -306,7 +306,10 @@ pub(super) async fn find_consent(
             "SELECT subject, client_id, granted_scopes, updated_at, revoked_at \
              FROM {table} WHERE subject = ? AND client_id = ? AND revoked_at IS NULL AND deleted_at IS NULL"
         ),
-        vec![Value::from(subject.to_owned()), Value::from(client_id.to_owned())],
+        vec![
+            Value::from(subject.to_owned()),
+            Value::from(client_id.to_owned()),
+        ],
     );
     let Some(row) = db.query_one_raw(query).await.map_err(unavailable)? else {
         return Ok(None);

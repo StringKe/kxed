@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 #[cfg(test)]
 use crate::{
-    ClientMessage, ComponentEvent, Effect, EventCtx, MountCtx, PreEscaped, RenderCtx,
-    PROTOCOL_VERSION,
+    ClientMessage, ComponentEvent, Effect, EventCtx, MountCtx, PROTOCOL_VERSION, PreEscaped,
+    RenderCtx,
 };
 
 mod authorize;
@@ -61,13 +61,13 @@ use model::navigation_target;
 pub(crate) use model::opaque_token;
 pub use model::{MountError, MountedPage, RuntimeError};
 use page_cell::PageCell;
-use page_render::{render_page, PatchHistoryRing, Snapshot};
+use page_render::{PatchHistoryRing, Snapshot, render_page};
 pub use procedure_uses::{
-    is_recording_procedure_uses, probe_page_uses, record_procedure_use, ProcedureUsage,
+    ProcedureUsage, is_recording_procedure_uses, probe_page_uses, record_procedure_use,
 };
 #[cfg(test)]
 pub(crate) use publish::STREAM_INBOX;
-pub use publish::{TopicMessage, MAX_TOPIC_MESSAGE_BYTES};
+pub use publish::{MAX_TOPIC_MESSAGE_BYTES, TopicMessage};
 pub use relay::{ClusterRelay, RelayFrame, RelayTarget, SessionFuture, SessionRelay};
 pub use remount::Remounted;
 use routes::RouteRegistry;

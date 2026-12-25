@@ -1,7 +1,7 @@
 //! OAuth / OIDC / Telegram 因子：PKCE S256、一次性 state CAS、Login CSRF 浏览器 Cookie 绑定与防抢号判定。
 
 use crate::identity::compat::{
-    generate_opaque_token, hash_token, is_constant_time_str_eq, UtcTimestamp,
+    UtcTimestamp, generate_opaque_token, hash_token, is_constant_time_str_eq,
 };
 use crate::identity::config::OAuthRuleConfig;
 use crate::identity::error::IdentityError;

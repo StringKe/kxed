@@ -1,7 +1,7 @@
 use crate::fly_cluster::browser::Browser;
 use crate::fly_cluster::livecell::{self, Page};
 use crate::protocol::http::{self, Response};
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
@@ -23,7 +23,16 @@ impl Request {
         let mut stream = TcpStream::connect(("127.0.0.1", browser.port))?;
         stream.set_read_timeout(Some(SOCKET_LIMIT))?;
         stream.set_write_timeout(Some(SOCKET_LIMIT))?;
-        write!(stream, "POST /_livecell/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\nConnection: close\r\nCookie: {}\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nx-kxed-page: {}\r\nx-kxed-connection: {}\r\nx-kxed-csrf: {}\r\nx-kxed-revision: {}\r\nx-kxed-upload-field: field%3Aavatar\r\nx-kxed-upload-name: {name}\r\nx-kxed-upload-type: application%2Foctet-stream\r\n", browser.cookie_header(), PAYLOAD.len(), page.token, page.connection, page.csrf, page.revision)?;
+        write!(
+            stream,
+            "POST /_livecell/upload HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\nConnection: close\r\nCookie: {}\r\nContent-Length: {}\r\nContent-Type: application/octet-stream\r\nx-kxed-page: {}\r\nx-kxed-connection: {}\r\nx-kxed-csrf: {}\r\nx-kxed-revision: {}\r\nx-kxed-upload-field: field%3Aavatar\r\nx-kxed-upload-name: {name}\r\nx-kxed-upload-type: application%2Foctet-stream\r\n",
+            browser.cookie_header(),
+            PAYLOAD.len(),
+            page.token,
+            page.connection,
+            page.csrf,
+            page.revision
+        )?;
         if let Some(guard) = &page.guard {
             write!(stream, "x-kxed-guard: {guard}\r\n")?;
         }
@@ -39,7 +48,12 @@ impl Request {
         let mut stream = TcpStream::connect(("127.0.0.1", browser.port))?;
         stream.set_read_timeout(Some(SOCKET_LIMIT))?;
         stream.set_write_timeout(Some(SOCKET_LIMIT))?;
-        write!(stream, "POST /_livecell HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\nConnection: close\r\nCookie: {}\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n", browser.cookie_header(), body.len())?;
+        write!(
+            stream,
+            "POST /_livecell HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: http://127.0.0.1\r\nConnection: close\r\nCookie: {}\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
+            browser.cookie_header(),
+            body.len()
+        )?;
         let started = Instant::now();
         stream.write_all(body.as_bytes())?;
         stream.flush()?;

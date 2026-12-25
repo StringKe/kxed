@@ -1,11 +1,11 @@
+use crate::xlsx::XlsxOptions;
 use crate::xlsx::zip_guard::inspect_zip_bytes;
 #[cfg(feature = "object-store")]
 use crate::xlsx::zip_guard::inspect_zip_reader;
-use crate::xlsx::XlsxOptions;
 use crate::{CellValue, RawRow, SpreadsheetError};
 #[cfg(feature = "object-store")]
 use calamine::open_workbook_auto;
-use calamine::{open_workbook_auto_from_rs, Data, Range, Reader, Sheets};
+use calamine::{Data, Range, Reader, Sheets, open_workbook_auto_from_rs};
 use std::io::Cursor;
 #[cfg(feature = "object-store")]
 use std::io::{Read, Seek, SeekFrom};

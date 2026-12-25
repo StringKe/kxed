@@ -29,7 +29,7 @@ pub use error::ObjectStoreError;
 pub use mirror::ObjectStoreMirrorPolicy;
 #[cfg(feature = "object-store-s3")]
 pub use s3_pool::S3ClientPool;
-pub use sniff::{classify_media_kind, probe_image_dimensions, sniff_media, MediaKind, MediaProbe};
+pub use sniff::{MediaKind, MediaProbe, classify_media_kind, probe_image_dimensions, sniff_media};
 pub use transfer::{ObjectReader, ObjectWriter};
 pub use variant::{VariantFit, VariantSpec};
 

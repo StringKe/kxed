@@ -9,7 +9,7 @@ use crate::livecell::mesh::OwnerId;
 use kxed_livecell::{
     AssetDescriptor, AssetDescriptorSource, Assets, Layout, LivecellRuntime, ScriptOrder,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 

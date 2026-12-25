@@ -3,10 +3,10 @@
 
 use super::{SELECT_DROPDOWN, SELECT_TRIGGER};
 use crate::sdui::fields::autocomplete::listbox::{
-    picker_style, render_combobox_chevron, slide_motion, ROOT,
+    ROOT, picker_style, render_combobox_chevron, slide_motion,
 };
 use crate::sdui::schema::{ElementKind, Size};
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style, view};
 
 pub(crate) struct SimpleOption {
     pub value: String,

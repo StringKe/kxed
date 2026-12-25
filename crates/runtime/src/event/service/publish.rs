@@ -5,7 +5,7 @@ use crate::event::fanout::EventRoute;
 use crate::event::metrics::RejectLog;
 use crate::event::wire::{encode_event_frame, event_frame_len, event_payload_limit};
 use crate::event::{Bytes, Event, Reject};
-use crate::fabric::{TopicId, KIND_EVENT};
+use crate::fabric::{KIND_EVENT, TopicId};
 use std::cell::Cell;
 
 impl EventService {

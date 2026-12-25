@@ -1,7 +1,7 @@
 use super::{advance, occurrences, schedule};
-use crate::support::{declaration, DatabaseFixture};
+use crate::support::{DatabaseFixture, declaration};
 use kxed_runtime::task::storage::{
-    CronScan, CronStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
+    CronScan, CronStore, MAX_STORED_TASK_BYTES, TaskStore, TaskStoreError,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, TransactionTrait};
@@ -17,11 +17,13 @@ async fn database_clock_due_filter_and_declaration_filter_bound_the_scan() {
         .register_cron(schedule(now + 60_000))
         .await
         .unwrap();
-    assert!(!fixture
-        .store
-        .advance_cron(advance(&future, Some(now + 61_000)))
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .store
+            .advance_cron(advance(&future, Some(now + 61_000)))
+            .await
+            .unwrap()
+    );
     let mut unknown = schedule(0);
     unknown.task_type.version += 1;
     fixture.store.register_cron(unknown).await.unwrap();
@@ -196,9 +198,11 @@ async fn an_advance_past_its_caller_deadline_still_commits() {
     assert!(blocker.query_one(&lock).await.unwrap().is_some());
     let request = advance(&record, Some(1_000));
     let advanced = fixture.store.advance_cron(request.clone());
-    assert!(tokio::time::timeout(Duration::from_millis(300), advanced)
-        .await
-        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), advanced)
+            .await
+            .is_err()
+    );
     blocker.rollback().await.unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fixture

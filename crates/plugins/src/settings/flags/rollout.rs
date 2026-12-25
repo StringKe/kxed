@@ -62,7 +62,7 @@ pub(crate) fn bucket(feature: &str, scope: &str) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::{bucket, FeatureRollout};
+    use super::{FeatureRollout, bucket};
 
     /// 固定的输入对应固定的桶：算法一旦改变，已放量的 scope 会整体换桶，这里先失败。
     #[test]

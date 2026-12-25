@@ -2,7 +2,7 @@
 
 use super::strict::JsonRpcStrictSingleOptions;
 use super::types::{
-    JsonRpcError, JsonRpcId, JsonRpcResponse, ParsedCall, INVALID_REQUEST, JSONRPC_VERSION,
+    INVALID_REQUEST, JSONRPC_VERSION, JsonRpcError, JsonRpcId, JsonRpcResponse, ParsedCall,
 };
 use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Number, Value};
@@ -278,7 +278,7 @@ pub(crate) fn is_length_limit_error(error: &axum::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::parse_call_object;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     #[test]
     fn params_presence_and_error_ids_are_independent() {

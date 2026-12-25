@@ -1,5 +1,5 @@
-use super::assemble::assemble_manifest;
 use super::DeliveryHandle;
+use super::assemble::assemble_manifest;
 use crate::delivery::crypto::{validate_app_id, validate_channel, validate_pack_id};
 use crate::delivery::{
     BundleRelease, DeliveryError, PackManifest, PackRelease, RevocationList,

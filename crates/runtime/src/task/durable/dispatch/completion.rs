@@ -1,9 +1,9 @@
 use super::{Completed, Dispatcher};
+use crate::task::TaskFuture;
 use crate::task::durable::held::Held;
 use crate::task::durable::job;
 use crate::task::metrics::StorageOperation;
 use crate::task::storage::{StoredTask, TaskLease, TaskStoreError};
-use crate::task::TaskFuture;
 use kxed_core::{CallFailure, FailureClass};
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
@@ -62,7 +62,11 @@ impl Dispatcher {
             self.shared
                 .metrics
                 .record_storage_error(StorageOperation::Claim);
-            tracing::error!(limit, returned = limit + excess.len(), "Task store claim returned more records than the requested limit; the excess leases are released");
+            tracing::error!(
+                limit,
+                returned = limit + excess.len(),
+                "Task store claim returned more records than the requested limit; the excess leases are released"
+            );
             self.pending.push(release_claimed(&mut self.held, excess));
         }
         // 图配额和跨进程竞争允许部分领取，空闲执行槽仍需立即补满。

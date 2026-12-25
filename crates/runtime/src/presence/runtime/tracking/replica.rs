@@ -1,6 +1,6 @@
 use super::table::{Changes, Table};
 use crate::fabric::NodeId;
-use crate::presence::tracking::{Tracked, MAX_TRACKED_PRESENCES};
+use crate::presence::tracking::{MAX_TRACKED_PRESENCES, Tracked};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 

@@ -1,7 +1,7 @@
 //! `/account/tokens` 可选的「AI / MCP 接入指南与提示词」配置与渲染器。
 
 use crate::sdui::Code;
-use kxed_view::{view, PreEscaped, View};
+use kxed_view::{PreEscaped, View, view};
 use serde_json::{Map, Value};
 
 /// 单个业务应用的 MCP 接入端点描述。
@@ -209,7 +209,7 @@ fn is_zh(lang: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{render_mcp_guide, McpEndpoint, McpGuideConfig};
+    use super::{McpEndpoint, McpGuideConfig, render_mcp_guide};
     use kxed_view::RenderSsrExt;
 
     #[test]

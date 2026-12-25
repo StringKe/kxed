@@ -4,8 +4,8 @@ use kxed::net::{Udp, UdpService};
 use kxed::{App, AppErr};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::net::UdpSocket;
 
@@ -111,7 +111,7 @@ impl Echo {
                     return Err(format!(
                         "echo {} returned a different datagram",
                         self.sequence
-                    ))
+                    ));
                 }
             }
         }

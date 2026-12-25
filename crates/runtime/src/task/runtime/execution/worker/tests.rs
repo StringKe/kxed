@@ -1,6 +1,6 @@
 use super::*;
 use crate::task::codec::encode_payload;
-use crate::task::runtime::{admit_encoded_root, EncodedRoot, RuntimeShared};
+use crate::task::runtime::{EncodedRoot, RuntimeShared, admit_encoded_root};
 use crate::task::{
     InstalledTaskAdapter, InstanceTrigger, LocalCronPlacement, RetryPolicy, TaskOptions,
     TaskOrigin, TaskSettings, TaskStatus,

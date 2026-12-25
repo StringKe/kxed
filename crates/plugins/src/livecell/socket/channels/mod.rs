@@ -9,7 +9,7 @@ use crate::livecell::metrics::{LivecellMetrics, PushDrop};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 /// 回推通道的排队深度：socket 写停滞时拒收新消息而非无界堆积。
 const CHANNEL_BUFFER: usize = 32;

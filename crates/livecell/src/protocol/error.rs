@@ -203,10 +203,12 @@ mod tests {
             let wire = serde_json::to_string(&error).expect("serialize command error");
             assert!(!wire.contains("hunter2"), "{wire}");
             assert!(!wire.contains("\"fields\""), "{wire}");
-            assert!(error
-                .detail
-                .expect("detail kept for logs")
-                .contains("hunter2"));
+            assert!(
+                error
+                    .detail
+                    .expect("detail kept for logs")
+                    .contains("hunter2")
+            );
         }
     }
 

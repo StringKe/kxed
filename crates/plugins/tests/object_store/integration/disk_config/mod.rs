@@ -8,7 +8,7 @@ use kxed_plugins::object_store::object_store::path::Path;
 use kxed_plugins::object_store::{
     AppCtxObjectStore, ObjectStoreClient, ObjectStoreError, ObjectStorePlugin,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) const SECRET: &str = "wJalrXUtnFEMI-disk-secret";

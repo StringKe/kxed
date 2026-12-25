@@ -15,8 +15,8 @@ use super::{AccountAdminRef, AccountError, SharedAccountService};
 use crate::fly::i18n::{builtin, msg};
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
-    cell_text, BadgeColumn, ClosureCtx, Color, Record, RecordPage, Rule, TextColumn, TextEntry,
-    TextInput, Viewer,
+    BadgeColumn, ClosureCtx, Color, Record, RecordPage, Rule, TextColumn, TextEntry, TextInput,
+    Viewer, cell_text,
 };
 use serde_json::Value;
 use std::sync::Arc;

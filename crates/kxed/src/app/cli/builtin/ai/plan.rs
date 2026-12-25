@@ -1,9 +1,9 @@
 //! `ai page plan`：按任务类型输出 Fly 页面选型依据、六项页面计划模板、四条简洁交互原则核对与源码拆分建议。
 
 use super::docs::{enabled_livecell_features, version_source, version_status_text};
-use crate::server::metrics::build_info::{kxed_revision, KXED_VERSION};
-use kxed_core::command::{usage_error, Output, ParsedArgs, JSON_OPTION};
+use crate::server::metrics::build_info::{KXED_VERSION, kxed_revision};
 use kxed_core::AppErr;
+use kxed_core::command::{JSON_OPTION, Output, ParsedArgs, usage_error};
 use serde_json::json;
 
 struct PlanTemplate {

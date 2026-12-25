@@ -1,11 +1,11 @@
 //! 具名连接上登记或指向错误时的结局：命令在碰数据之前拒绝，启动失败并带上连接名。
 
-use super::named::{analytics_url, boot, plugin, run, try_boot, VisitSeeder, ON};
-use super::{database_url, Create, Migrator, NOTES, TAGS};
+use super::named::{ON, VisitSeeder, analytics_url, boot, plugin, run, try_boot};
+use super::{Create, Migrator, NOTES, TAGS, database_url};
 use kxed_core::StatusCode;
 use kxed_plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
-use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin, DATABASE_CONNECTION_MISSING};
+use kxed_plugins::seaorm::{DATABASE_CONNECTION_MISSING, MigrationLock, SeaOrmPlugin};
 
 /// 第二条迁移建同名的表，必然失败。
 struct Failing;

@@ -4,7 +4,7 @@ use super::display_style;
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, SchemaComponentExt, SchemaNode,
 };
-use crate::sdui::{stylesheet, view, RenderSsr};
+use crate::sdui::{RenderSsr, stylesheet, view};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndicatorPosition {

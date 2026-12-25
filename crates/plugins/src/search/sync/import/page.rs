@@ -1,4 +1,4 @@
-use super::{entry, UNSERIALIZABLE};
+use super::{UNSERIALIZABLE, entry};
 use crate::search::sync::batch;
 use crate::search::sync::dead_letter::DeadLetterEntry;
 use crate::search::sync::snapshot::Rows;
@@ -140,7 +140,7 @@ async fn retry_page<E: IndexWriter, M: Searchable>(
                     match outcome {
                         OperationOutcome::Applied | OperationOutcome::Ignored => written.push(op),
                         OperationOutcome::Unavailable if attempt >= settings.max_attempts => {
-                            return Err(SearchError::Unavailable)
+                            return Err(SearchError::Unavailable);
                         }
                         OperationOutcome::Unavailable => retry.push(op),
                         OperationOutcome::Retryable(_) if attempt < settings.max_attempts => {
@@ -157,7 +157,7 @@ async fn retry_page<E: IndexWriter, M: Searchable>(
             Ok(_) => {
                 return Err(SearchError::Engine(
                     "engine returned a mismatched batch result".to_owned(),
-                ))
+                ));
             }
             Err(error) if attempt >= settings.max_attempts => return Err(error),
             Err(_) => pending,

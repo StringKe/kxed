@@ -1,10 +1,10 @@
-use crate::notify::store::sql::now_ms;
 use crate::notify::store::NotifyStore;
+use crate::notify::store::sql::now_ms;
 use crate::notify::{NotifyError, Recipient};
 use jiff::Timestamp;
 use kxed_core::{Collection, Cursor, CursorQuery};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// 一条站内信。`body` 是发送时 `Notification::to_database` 的返回值。

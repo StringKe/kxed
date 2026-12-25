@@ -1,5 +1,5 @@
-use super::glossary_coverage::{check, declared_files, exported_types, is_root};
 use super::Tracked;
+use super::glossary_coverage::{check, declared_files, exported_types, is_root};
 
 const LIB: &str = "mod config;\nmod plugin;\npub mod testing;\n\n/// 说明\npub use config::{CacheConfig, MAX_KEY_BYTES};\npub use plugin::{\n    CacheCapability,\n    CachePlugin as Plugin,\n    cache_key,\n};\n#[doc(hidden)]\npub use plugin::HiddenThing;\n#[cfg(any(\n    feature = \"a\",\n    feature = \"b\"\n))]\npub use crate::ctx::AppCtxCache as _;\npub use bytes::Bytes;\npub use kxed_core::Json;\npub use kxed_livecell::*;\npub use kxed_core::{key_of, AppErr as __AppErr};\npub mod __private {\n    pub use inner::Indented;\n}\npub(crate) use config::Private;\npub use testing::FakeCache;\n";
 
@@ -81,7 +81,9 @@ fn a_type_missing_from_the_glossary_is_reported_once() {
     ];
     assert_eq!(
         check(glossary, &sources),
-        ["plugins/cache/src/lib.rs:1: exports `CacheConfig`, which docs/reference/GLOSSARY.md does not mention; add a glossary entry for it"]
+        [
+            "plugins/cache/src/lib.rs:1: exports `CacheConfig`, which docs/reference/GLOSSARY.md does not mention; add a glossary entry for it"
+        ]
     );
     let covered = format!("{glossary}| CacheConfig | 缓存配置 |\n");
     assert_eq!(check(&covered, &sources), Vec::<String>::new());
@@ -165,6 +167,8 @@ fn a_type_exported_from_a_declared_module_file_needs_a_glossary_entry() {
     )];
     assert_eq!(
         check(glossary, &sources),
-        ["crates/core/src/plugin/mod.rs:2: exports `PluginId`, which docs/reference/GLOSSARY.md does not mention; add a glossary entry for it"]
+        [
+            "crates/core/src/plugin/mod.rs:2: exports `PluginId`, which docs/reference/GLOSSARY.md does not mention; add a glossary entry for it"
+        ]
     );
 }

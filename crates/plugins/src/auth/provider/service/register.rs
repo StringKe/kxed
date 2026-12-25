@@ -4,9 +4,9 @@ use crate::auth::provider::crypto::{
     generate_token, hash_secret, is_constant_time_eq, now_unix_secs, parse_scopes,
 };
 use crate::auth::provider::{
-    DynamicClientRegistrationRequest, DynamicClientRegistrationResponse, OAuthAuditKind,
+    DynamicClientRegistrationRequest, DynamicClientRegistrationResponse, GRANT_AUTHORIZATION_CODE,
+    GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN, OAuthAuditKind,
     OAuthClientType, OAuthErrorCode, OAuthProviderError, StoredClient, StoredClientSecret,
-    GRANT_AUTHORIZATION_CODE, GRANT_CLIENT_CREDENTIALS, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
 };
 use kxed_core::ExposeSecret;
 

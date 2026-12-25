@@ -1,5 +1,5 @@
 use super::*;
-use crate::fabric::types::{AckError, ACK_SLOTS, PEER_ACK_SLOTS, PEER_ASK_SLOTS};
+use crate::fabric::types::{ACK_SLOTS, AckError, PEER_ACK_SLOTS, PEER_ASK_SLOTS};
 
 fn session(peer: u128, route: u64) -> AskOwner {
     AskOwner::Session {
@@ -170,9 +170,11 @@ fn cancelled_ask_releases_capacity_immediately() {
         table.insert(u128::MAX, AskOwner::Local, Duration::from_secs(60)),
         Err(AskError::Overloaded)
     ));
-    assert!(metrics
-        .render(&[])
-        .contains("kxed_fabric_ask_table_full_total 1"));
+    assert!(
+        metrics
+            .render(&[])
+            .contains("kxed_fabric_ask_table_full_total 1")
+    );
     table.cancel(0);
     table
         .insert(u128::MAX, AskOwner::Local, Duration::from_secs(60))
@@ -193,9 +195,11 @@ fn ack_slots_are_bounded() {
         table.insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60)),
         Err(AckError::Overloaded)
     ));
-    assert!(metrics
-        .render(&[])
-        .contains("kxed_fabric_ack_table_full_total 1"));
+    assert!(
+        metrics
+            .render(&[])
+            .contains("kxed_fabric_ack_table_full_total 1")
+    );
     drop(receivers);
 }
 
@@ -221,12 +225,16 @@ fn one_peer_cannot_fill_the_ask_table() {
         table.insert(u128::MAX, session(1, 8), Duration::from_secs(60)),
         Err(AskError::Overloaded)
     ));
-    assert!(metrics
-        .render(&[])
-        .contains("kxed_fabric_ask_peer_quota_full_total 2"));
-    assert!(metrics
-        .render(&[])
-        .contains("kxed_fabric_ask_table_full_total 0"));
+    assert!(
+        metrics
+            .render(&[])
+            .contains("kxed_fabric_ask_peer_quota_full_total 2")
+    );
+    assert!(
+        metrics
+            .render(&[])
+            .contains("kxed_fabric_ask_table_full_total 0")
+    );
     held.push(
         table
             .insert(u128::MAX - 1, session(2, 1), Duration::from_secs(60))
@@ -265,9 +273,11 @@ fn one_peer_cannot_fill_the_ack_table() {
         table.insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60)),
         Err(AckError::Overloaded)
     ));
-    assert!(metrics
-        .render(&[])
-        .contains("kxed_fabric_ack_peer_quota_full_total 1"));
+    assert!(
+        metrics
+            .render(&[])
+            .contains("kxed_fabric_ack_peer_quota_full_total 1")
+    );
     held.push(
         table
             .insert(NodeId(2), 1, 0, Duration::from_secs(60))

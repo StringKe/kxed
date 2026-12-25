@@ -6,9 +6,9 @@ mod sparkle;
 mod sql;
 
 use super::{
-    sha256_hex, validate_app_id, validate_asset_file_name, validate_channel, validate_entry_path,
-    validate_pack_id, validate_permission, validate_platform_target, verify_ed25519_signature,
-    DeliveryConfig, DeliveryPlugin, DeliverySigningKey,
+    DeliveryConfig, DeliveryPlugin, DeliverySigningKey, sha256_hex, validate_app_id,
+    validate_asset_file_name, validate_channel, validate_entry_path, validate_pack_id,
+    validate_permission, validate_platform_target, verify_ed25519_signature,
 };
 use kxed_core::plugin::Plugin;
 use kxed_core::{ConfigLoader, ConfigRepository, ConfigSection};
@@ -85,13 +85,19 @@ fn delivery_config_and_plugin_routes_validate() {
 
     let plugin = DeliveryPlugin::new();
     let routes = plugin.routes(&repo).unwrap();
-    assert!(routes
-        .iter()
-        .any(|r| r.path == "/_updates/updates/{app_id}/{channel}/{file}"));
-    assert!(routes
-        .iter()
-        .any(|r| r.path == "/_updates/updates/{app_id}/{channel}/packs/{pack_id}/{file}"));
-    assert!(routes
-        .iter()
-        .any(|r| r.path == "/_updates/revocations/{app_id}/{file}"));
+    assert!(
+        routes
+            .iter()
+            .any(|r| r.path == "/_updates/updates/{app_id}/{channel}/{file}")
+    );
+    assert!(
+        routes
+            .iter()
+            .any(|r| r.path == "/_updates/updates/{app_id}/{channel}/packs/{pack_id}/{file}")
+    );
+    assert!(
+        routes
+            .iter()
+            .any(|r| r.path == "/_updates/revocations/{app_id}/{file}")
+    );
 }

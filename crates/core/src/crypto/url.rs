@@ -1,11 +1,11 @@
 //! 签名 URL：MAC 覆盖百分号编码后的 path、按参数名稳定排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host；
 //! 不同名参数换序后签名仍成立，同名参数的相对顺序在签名范围内；`signature` 与 `expires` 是保留参数名。
 
-use super::key::{mac_matches, AppKey, MacInput};
-use super::signer::{expires_after, unix_now, SignatureError, Signer};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use super::key::{AppKey, MacInput, mac_matches};
+use super::signer::{SignatureError, Signer, expires_after, unix_now};
 use base64::Engine;
-use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 use std::time::Duration;
 
 const URL_DOMAIN: &str = "kxed signed url v1";

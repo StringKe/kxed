@@ -3,8 +3,8 @@
 use super::support::build_record_registry;
 use crate::auth::engine::audit::MemoryAuthzAuditSink;
 use crate::auth::engine::authorizer::CedarAuthorizer;
-use crate::auth::engine::store::{now_utc_us, EntityStore, StoredEdge, StoredEntity, StoredPolicy};
-use crate::auth::engine::store_sql::{SqlEntityStore, AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE};
+use crate::auth::engine::store::{EntityStore, StoredEdge, StoredEntity, StoredPolicy, now_utc_us};
+use crate::auth::engine::store_sql::{AUTH_EDGES_TABLE, AUTH_ENTITIES_TABLE, SqlEntityStore};
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AttrValue, AuthContext, Authorizer, AuthzRequest, EntityUid};
 use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
@@ -181,11 +181,13 @@ async fn sql_entity_store_reverse_lookups_metadata_isolation_and_ttl_filtering()
     let role_members = store.list_edges_by_parent(&role_admin, now).await.unwrap();
     assert_eq!(role_members.len(), 2);
 
-    assert!(store
-        .list_edges_by_parent(&role_expired, now)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .list_edges_by_parent(&role_expired, now)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // 验证 metadata_json 绝不进入 Cedar 实体属性，也不会触发 Strict Schema 未知属性错误
     let reg = build_record_registry();

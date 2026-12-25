@@ -1,7 +1,7 @@
 //! `i18n::db` 表名配置与 SQL 标识符校验。
 
 use super::schema::TRANSLATIONS_TABLE;
-pub use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
+pub use crate::sql_identifier::{MAX_SQL_IDENTIFIER_LEN, is_valid_sql_identifier};
 use kxed_i18n::I18nError;
 
 /// 默认动态翻译表名后缀。

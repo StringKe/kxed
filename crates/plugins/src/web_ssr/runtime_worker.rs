@@ -1,16 +1,16 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
-use crate::web_ssr::bytecode::{dispatch_render, CompiledBundle};
+use crate::web_ssr::bytecode::{CompiledBundle, dispatch_render};
 use crate::web_ssr::config::DEFAULT_GC_INTERVAL_REQUESTS;
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::failure::ScriptError;
 use crate::web_ssr::rejections::RejectionLog;
-use crate::web_ssr::sandbox::{install_sandbox_globals, WhitelistLoader, WhitelistResolver};
+use crate::web_ssr::sandbox::{WhitelistLoader, WhitelistResolver, install_sandbox_globals};
 use crate::web_ssr::timers::TimerGuard;
 use parking_lot::Mutex as SyncMutex;
 use rquickjs::{AsyncContext, AsyncRuntime, CatchResultExt, Ctx};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
@@ -139,12 +139,12 @@ pub(crate) async fn run_in_worker(
     request_id: &str,
     budget: Duration,
     setup: impl FnOnce(
-            Ctx<'_>,
-            &TimerGuard,
-            Instant,
-            oneshot::Sender<Result<String, ScriptError>>,
-        ) -> Result<(), ScriptError>
-        + Send,
+        Ctx<'_>,
+        &TimerGuard,
+        Instant,
+        oneshot::Sender<Result<String, ScriptError>>,
+    ) -> Result<(), ScriptError>
+    + Send,
 ) -> Result<String, WebSsrError> {
     let deadline = Instant::now() + budget;
     let interrupted = Arc::new(AtomicBool::new(false));

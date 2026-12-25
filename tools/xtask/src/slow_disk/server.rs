@@ -4,7 +4,7 @@
 
 use crate::db_outage::docker::{Container, Kind, Mount, Placement, TikvCluster};
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::process::Command;
 use std::time::Duration;
 

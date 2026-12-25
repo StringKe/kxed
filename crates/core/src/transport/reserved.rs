@@ -1,8 +1,8 @@
-use axum::routing::{any, MethodRouter};
 use axum::Router;
+use axum::routing::{MethodRouter, any};
 use std::any::Any;
 use std::cell::Cell;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// axum 以 panic 报告路由重复与 layer 冲突。host 组装 Router 时用它把 panic 收成带原文的错误，只静音当前线程的 panic 输出，其他线程照常输出。
@@ -103,8 +103,8 @@ impl Drop for QuietPanics {
 #[cfg(test)]
 mod tests {
     use super::{catch_route_conflict, claims_reserved_http_path};
-    use axum::routing::{get, post};
     use axum::Router;
+    use axum::routing::{get, post};
 
     #[test]
     fn every_method_on_a_reserved_path_is_a_claim() {

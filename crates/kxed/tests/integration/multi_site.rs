@@ -175,7 +175,7 @@ async fn hosts_host_pattern_host_redirect_and_raw_request_uri_end_to_end() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn site_policy_integrates_with_security_and_session_end_to_end() {
     use kxed::plugins::security::SecurityPlugin;
-    use kxed::plugins::session::{CsrfToken, Session, SessionPlugin, CSRF_HEADER};
+    use kxed::plugins::session::{CSRF_HEADER, CsrfToken, Session, SessionPlugin};
     use kxed::serde_json::json;
 
     let running = App::new()

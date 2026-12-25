@@ -1,9 +1,9 @@
-use super::support::{actor, article, tenant, Article, Fixture};
+use super::support::{Article, Fixture, actor, article, tenant};
 use kxed_plugins::seaorm::audit::{self, within_actor};
 use kxed_plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait};
 use kxed_plugins::search::{
-    hydrate, Filter, FilterValue, OperationOutcome, Scope, SearchError, SearchRequest, SortOrder,
-    Total,
+    Filter, FilterValue, OperationOutcome, Scope, SearchError, SearchRequest, SortOrder, Total,
+    hydrate,
 };
 use std::ops::Bound;
 
@@ -166,7 +166,9 @@ pub async fn cjk_text_matches_substrings(fixture: &Fixture) {
         return;
     }
     assert_eq!(keys(fixture, by_views(tenant(1)).text("搜索")).await, ["5"]);
-    assert!(keys(fixture, by_views(tenant(2)).text("搜索"))
-        .await
-        .is_empty());
+    assert!(
+        keys(fixture, by_views(tenant(2)).text("搜索"))
+            .await
+            .is_empty()
+    );
 }

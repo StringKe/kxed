@@ -1,6 +1,6 @@
 use super::super::super::http_connections::HTTP_CONNECTION_BUFFER_BYTES;
 use super::ServerConfig;
-use super::{bounded_count, bounded_duration, config_error, ConfigError, ConfigSection};
+use super::{ConfigError, ConfigSection, bounded_count, bounded_duration, config_error};
 use std::time::Duration;
 
 const MAX_WINDOW_BYTES: usize = 16 * 1024 * 1024;

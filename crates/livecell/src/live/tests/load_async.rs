@@ -1,6 +1,6 @@
 //! `MountCtx::load_async`：首屏不等慢加载，结果经 `info` 推送或随 connect 回执补发，页面摘除时取消，同 key 只采用最后一次。
 
-use super::{connect, connect_message, loader_runtime, morphs, next_morph, until, Loader};
+use super::{Loader, connect, connect_message, loader_runtime, morphs, next_morph, until};
 use crate::{ClientKind, ConnectOutcome, MountCtx, MountReason, Viewer};
 use kxed_core::testing::EVENT_LIMIT;
 use std::collections::BTreeMap;

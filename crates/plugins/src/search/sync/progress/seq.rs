@@ -1,8 +1,8 @@
 use super::{ImportProgress, ImportState, PREPARING};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+use crate::search::SearchError;
 use crate::search::sync::sql::{begin, failed, now_ms, statement};
 use crate::search::sync::tables::SearchSyncTables;
-use crate::search::SearchError;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 取一个高于此前全部 outbox 行的雪花序号，不再依赖自增列或占位写删。

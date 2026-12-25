@@ -1,10 +1,10 @@
 use super::TreeSelect;
 use crate::sdui::fields::autocomplete::listbox::{
-    render_combobox_chevron, slide_motion, tag_list_id, ROOT, TAG_LIST,
+    ROOT, TAG_LIST, render_combobox_chevron, slide_motion, tag_list_id,
 };
-use crate::sdui::schema::{field::FieldChrome, ClosureCtx, ElementKind, Size};
-use crate::sdui::tree::{render_tree, TreeIndex, TreeMarkup, TreeView, ValueBinding, ValueMode};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::schema::{ClosureCtx, ElementKind, Size, field::FieldChrome};
+use crate::sdui::tree::{TreeIndex, TreeMarkup, TreeView, ValueBinding, ValueMode, render_tree};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 impl TreeSelect {
     pub(super) fn mode(&self) -> ValueMode {

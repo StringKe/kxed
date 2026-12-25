@@ -3,8 +3,8 @@ mod streams;
 
 use crate::{
     ClientKind, ClientMessage, ComponentEvent, ConnectOutcome, ConnectedPage, Effect, EventCtx,
-    LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountedPage, RenderCtx, ServerMessage,
-    TopicMessage, Viewer, PROTOCOL_VERSION,
+    LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountedPage, PROTOCOL_VERSION, RenderCtx,
+    ServerMessage, TopicMessage, Viewer,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;

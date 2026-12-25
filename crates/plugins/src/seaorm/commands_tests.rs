@@ -1,7 +1,7 @@
-use super::commands::{interrupted, NO_DOWN_CODE};
+use super::commands::{NO_DOWN_CODE, interrupted};
 use crate::seaorm::RollbackError;
-use kxed_core::command::Output;
 use kxed_core::StatusCode;
+use kxed_core::command::Output;
 use sea_orm::DbErr;
 
 fn failure(rolled_back: &[&str], error: DbErr) -> RollbackError {

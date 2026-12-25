@@ -11,8 +11,8 @@ use crate::sdui::{
     Viewer,
 };
 use serde_json::Value;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 /// 权限查询在 `delay` 之后放行全部操作；`None` 表示一直不返回。

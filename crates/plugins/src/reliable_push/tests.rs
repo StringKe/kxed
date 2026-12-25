@@ -1,6 +1,6 @@
 use super::*;
-use kxed_core::plugin::PluginId;
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::PluginId;
 
 fn probe_with(overrides: &[(&str, &str)], registered: &[PluginId]) -> ProcessLocalProbe {
     let mut loader = ConfigLoader::testing();
@@ -158,10 +158,12 @@ async fn reliable_push_plugin_migrations_publish_only_when_sql_backend_is_active
         .await
         .unwrap();
     let migrations = sql.require_state::<SeaOrmMigrations>().unwrap();
-    assert!(migrations
-        .plugin_migration_names()
-        .iter()
-        .any(|name| name.contains("reliable_push_tables")));
+    assert!(
+        migrations
+            .plugin_migration_names()
+            .iter()
+            .any(|name| name.contains("reliable_push_tables"))
+    );
     let db = sql.require_state::<sea_orm::DatabaseConnection>().unwrap();
     assert!(sqlite_table_exists(&db, "kxed_reliable_push_topics").await);
     sql.shutdown().await.unwrap();

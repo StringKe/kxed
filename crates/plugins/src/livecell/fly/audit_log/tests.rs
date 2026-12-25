@@ -1,9 +1,9 @@
 use super::SeaOrmAuditLog;
 use crate::seaorm::audit::history::{
-    history_migrations_with, record_with, AuditLogEntry, AuditLogQuery, AuditLogStore,
-    AuditStoreFuture, AuditTables, LogLine,
+    AuditLogEntry, AuditLogQuery, AuditLogStore, AuditStoreFuture, AuditTables, LogLine,
+    history_migrations_with, record_with,
 };
-use crate::seaorm::audit::{self, now, within_actor, Actor};
+use crate::seaorm::audit::{self, Actor, now, within_actor};
 use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbErr};
 use crate::seaorm::sea_orm_migration::{MigratorTrait, SchemaManager};
 use kxed_livecell::fly::ops::{AuditActorMatch, AuditLogFilter, AuditLogSource};
@@ -118,10 +118,12 @@ async fn queries_filters_paginates_and_preserves_redacted_changes_from_kxed_audi
         serde_json::to_value(&view).unwrap()["redacted_summary"],
         json!("password_hash, totp_secret")
     );
-    assert!(!serde_json::to_value(&view).unwrap()["changes_pretty"]
-        .as_str()
-        .unwrap()
-        .contains("plaintext"));
+    assert!(
+        !serde_json::to_value(&view).unwrap()["changes_pretty"]
+            .as_str()
+            .unwrap()
+            .contains("plaintext")
+    );
 }
 
 #[tokio::test]
@@ -159,9 +161,11 @@ async fn filters_by_subject_id_and_half_open_created_at_range() {
     };
     let subject_7 = times(source.entries(&day(Some("7")), None, 10).await.unwrap());
     assert_eq!(subject_7.len(), 2, "{subject_7:?}");
-    assert!(subject_7
-        .iter()
-        .all(|(id, at)| id == "7" && at.starts_with("2026-01-01")));
+    assert!(
+        subject_7
+            .iter()
+            .all(|(id, at)| id == "7" && at.starts_with("2026-01-01"))
+    );
     assert_eq!(source.entries(&day(None), None, 10).await.unwrap().len(), 3);
 
     let bad = AuditLogFilter {
@@ -269,9 +273,9 @@ async fn seaorm_audit_log_wraps_custom_audit_log_store() {
 
 #[tokio::test]
 async fn entries_sorted_supports_bidirectional_created_at_and_id_cursors() {
+    use kxed_livecell::fly::ResourceErrorKind;
     use kxed_livecell::fly::ops::{AuditLogSort, AuditLogSortColumn};
     use kxed_livecell::fly::sdui::SortDirection;
-    use kxed_livecell::fly::ResourceErrorKind;
 
     let db = Database::connect("sqlite::memory:").await.unwrap();
     let manager = SchemaManager::new(&db);
@@ -353,7 +357,7 @@ async fn entries_sorted_supports_bidirectional_created_at_and_id_cursors() {
 async fn record_with_subject_and_payload_filters_query_sqlite_accurately() {
     use crate::seaorm::audit::history::query_on;
     use crate::seaorm::audit::{
-        record_with_subject, AuditLogQuery, AuditPayloadFilter, AuditTables,
+        AuditLogQuery, AuditPayloadFilter, AuditTables, record_with_subject,
     };
 
     let db = Database::connect("sqlite::memory:").await.unwrap();
@@ -425,12 +429,16 @@ async fn record_with_subject_and_payload_filters_query_sqlite_accurately() {
     .await
     .unwrap();
     assert_eq!(recent.len(), 2);
-    assert!(recent
-        .iter()
-        .any(|r| r.subject == "gamestore_sites" && r.subject_id == "site-100"));
-    assert!(recent
-        .iter()
-        .any(|r| r.subject == "gamestore_rules" && r.subject_id == "rule-1"));
+    assert!(
+        recent
+            .iter()
+            .any(|r| r.subject == "gamestore_sites" && r.subject_id == "site-100")
+    );
+    assert!(
+        recent
+            .iter()
+            .any(|r| r.subject == "gamestore_rules" && r.subject_id == "rule-1")
+    );
 
     // 2. 嵌套点分路径 + SeaOrmAuditLog request_id 筛选
     let nested = query_on(

@@ -4,7 +4,7 @@ use crate::sdui::table::{
     ColumnAlign, ColumnGroup, FilterOption, FilterTabs, MemoryRecords, SelectFilter, SortDirection,
     Table, TableQuery, TableState, TableTab, TextColumn,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn sample_rows() -> Vec<Value> {

@@ -1,12 +1,12 @@
-use super::{finish_task, OwnedTask, PluginTasks, TaskGroup, TaskKind, MANAGED_TASK_CAPACITY};
+use super::{MANAGED_TASK_CAPACITY, OwnedTask, PluginTasks, TaskGroup, TaskKind, finish_task};
 use crate::plugin::tasks::{bounded_failure, panicked};
 use crate::plugin::{PluginError, PluginResult};
 use crate::transport::catch_handler_panic_sync;
 use std::future::Future;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::thread;

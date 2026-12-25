@@ -1,8 +1,8 @@
-use super::super::service_support::{settings, Probe};
+use super::super::service_support::{Probe, settings};
 use super::super::support::Fixture;
-use kxed_core::audit::{within_actor, Actor};
-use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
+use kxed_core::audit::{Actor, within_actor};
+use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::{RedisTaskStoreConfig, TaskStore, TaskStoreError};
 use kxed_runtime::task::{TaskId, TaskPlugin, TaskService, TaskSubmitError};
 use std::future::IntoFuture;

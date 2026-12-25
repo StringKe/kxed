@@ -1,12 +1,12 @@
 //! P0 详情缺值与布尔回退诊断测试：验证缺失键与显式 `false` 区分展示、开发期漏项诊断报告且绝不泄露真实值。
 
 use crate::fly::resource::{
-    diagnose_detail_projection, DetailFieldStatus, ResourceAccess, ResourceContract, ResourceReply,
+    DetailFieldStatus, ResourceAccess, ResourceContract, ResourceReply, diagnose_detail_projection,
 };
 use crate::sdui::{
     BooleanEntry, ClosureCtx, Infolist, Schema, Section, TextEntry, TextInput, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct UndeclaredComment;
 
@@ -132,10 +132,12 @@ fn detail_projection_diagnosis_flags_undeclared_and_bool_fallback_without_leakin
         vec!["is_reply", "reply_count", "note"]
     );
     assert_eq!(report.bool_fallback_fields(), vec!["is_reply"]);
-    assert!(report
-        .fields
-        .iter()
-        .any(|f| { f.name == "ghost_key" && f.status == DetailFieldStatus::MissingInRecord }));
+    assert!(
+        report
+            .fields
+            .iter()
+            .any(|f| { f.name == "ghost_key" && f.status == DetailFieldStatus::MissingInRecord })
+    );
 
     // 摘要只含字段名与状态，绝不泄露真实业务值。
     let summary = report.summary();
@@ -149,12 +151,16 @@ fn detail_projection_diagnosis_flags_undeclared_and_bool_fallback_without_leakin
     // 补齐 detail_fields 后：零漏声明，且明确区分 Present 与 NullValue。
     let clean = diagnose_detail_projection::<DeclaredComment>(&record);
     assert!(!clean.has_missing_declarations(), "{}", clean.summary());
-    assert!(clean
-        .fields
-        .iter()
-        .any(|f| { f.name == "is_reply" && f.status == DetailFieldStatus::Present }));
-    assert!(clean
-        .fields
-        .iter()
-        .any(|f| { f.name == "note" && f.status == DetailFieldStatus::NullValue }));
+    assert!(
+        clean
+            .fields
+            .iter()
+            .any(|f| { f.name == "is_reply" && f.status == DetailFieldStatus::Present })
+    );
+    assert!(
+        clean
+            .fields
+            .iter()
+            .any(|f| { f.name == "note" && f.status == DetailFieldStatus::NullValue })
+    );
 }

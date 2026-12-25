@@ -5,9 +5,9 @@ use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::parts::form::PendingSaveConfirm;
 use crate::fly::resource::feedback::form_write_error;
-use crate::fly::resource::pages::{can_view, AfterUpdate};
+use crate::fly::resource::pages::{AfterUpdate, can_view};
 use crate::fly::resource::{
-    audit, denied, ResourceContract, ResourceError, ResourceOperation, ACTION_DISMISS_FEEDBACK,
+    ACTION_DISMISS_FEEDBACK, ResourceContract, ResourceError, ResourceOperation, audit, denied,
 };
 use crate::live::SubmitRejectionKind;
 use crate::sdui::{EventCtx, MountReason};

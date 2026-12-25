@@ -2,8 +2,8 @@ use crate::plugin::{
     Plugin, PluginError, PluginManager, PluginPhase, PluginResult, PluginRun, ProcessLocalProbe,
 };
 use crate::{ConfigLoader, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone, Copy)]
 enum Verdict {
@@ -77,9 +77,11 @@ async fn a_rejected_check_config_fails_the_boot_as_a_configuration_error_before_
         "{error}"
     );
     assert!(error.is_configuration(), "{error}");
-    assert!(error
-        .to_string()
-        .contains("orders.limit must be at least 1"));
+    assert!(
+        error
+            .to_string()
+            .contains("orders.limit must be at least 1")
+    );
     assert!(!started);
 }
 

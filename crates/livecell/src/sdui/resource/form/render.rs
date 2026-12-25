@@ -1,7 +1,7 @@
 use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
 use crate::sdui::actions::{Button, Link};
 use crate::sdui::schema::{ElementKind, Schema};
-use crate::sdui::{view, Lazy, RenderCtx, SchemaRender, View};
+use crate::sdui::{Lazy, RenderCtx, SchemaRender, View, view};
 
 /// 动作由应用层提供，使通用表单不依赖 Resource 的事件名称与保存流程。
 pub fn render_form(

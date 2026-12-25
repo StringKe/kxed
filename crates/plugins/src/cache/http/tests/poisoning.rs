@@ -1,14 +1,14 @@
 use super::{boot_cache, send};
-use crate::cache::{response_cache, ResponseCacheConfig};
+use crate::cache::{ResponseCacheConfig, response_cache};
+use axum::Router;
 use axum::http::header::{
     ACCEPT_LANGUAGE, AUTHORIZATION, CACHE_CONTROL, COOKIE, HOST, SET_COOKIE, VARY,
 };
 use axum::http::{Method, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::get;
-use axum::Router;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[tokio::test]

@@ -1,13 +1,13 @@
 //! 通过应用注册的授权器核对运维、业务管理员与模拟目标的权限边界。
 
-use super::{loader, runtime, PASSWORD};
+use super::{PASSWORD, loader, runtime};
 use crate::build_app;
-use crate::roles::{BusinessRoles, ADMIN, MEMBER, OPERATOR};
+use crate::roles::{ADMIN, BusinessRoles, MEMBER, OPERATOR};
 use crate::seed::{self, OPERATIONS};
 use kxed::auth::{AuthContext, Authorizer, AuthzRequest, EntityUid, PrincipalUid};
+use kxed::plugins::livecell::Viewer;
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::{ActionTarget, ResourceContract, ResourceErrorKind};
-use kxed::plugins::livecell::Viewer;
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed::testing::TestApp;

@@ -4,8 +4,8 @@ use super::{boot, harness, prefix, remaining_ms, until_async, value_key};
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugins::cache::CacheError;
 use kxed_plugins::redis::RedisPool;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 async fn rates(calls: Arc<AtomicUsize>) -> Result<u64, CacheError> {
@@ -72,10 +72,12 @@ async fn touch_rewrites_the_header_deadline_and_the_server_expiry() {
     assert!(ttl > 60_000, "PX follows the new ttl: {ttl}");
     assert_eq!(cache.get("k").await.unwrap().as_deref(), Some(&b"v"[..]));
 
-    assert!(!cache
-        .touch("missing", Duration::from_secs(60))
-        .await
-        .unwrap());
+    assert!(
+        !cache
+            .touch("missing", Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
     cache
         .increment("count", 1, Duration::from_secs(60))
         .await

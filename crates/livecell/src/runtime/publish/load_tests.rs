@@ -1,6 +1,6 @@
 mod loom_model {
-    use super::super::load::{Arrival, Mailbox};
     use super::super::TopicMessage;
+    use super::super::load::{Arrival, Mailbox};
     use crate::sync::atomic::{AtomicUsize, Ordering};
     use loom::sync::Arc;
     use loom::thread;

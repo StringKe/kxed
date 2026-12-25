@@ -1,4 +1,5 @@
 use super::SqlStateMachineStore;
+use crate::state_machine::StateMachineTables;
 use crate::state_machine::store::sql::codec::{
     decode_transition, serialize_json, to_i64, unavailable,
 };
@@ -6,7 +7,6 @@ use crate::state_machine::store::{
     CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord, StateMachineStore,
     StoreError, StoreFuture, TransitionRecord,
 };
-use crate::state_machine::StateMachineTables;
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query};
 use sea_orm::{ConnectionTrait, TransactionTrait};
 

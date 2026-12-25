@@ -4,12 +4,12 @@ use crate::auth::{AuthSessions, SharedPasskeyStore};
 use kxed_core::auth::Authorizer;
 use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
+use kxed_livecell::Text;
 use kxed_livecell::fly::account::{
     AbilityOption, AccountError, AccountLifecycleSink, AccountService, LoginFieldConfig,
     McpGuideConfig, SharedAccountService, Tenancy,
 };
 use kxed_livecell::fly::{AppLink, PanelShellHandle};
-use kxed_livecell::Text;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
@@ -30,7 +30,7 @@ mod tests;
 mod validate;
 
 pub(in crate::livecell::fly) use access::expand_admin_url;
-pub use access::{fly_access_schema_fragment, FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION};
+pub use access::{FLY_APP_ACCESS_ACTION, FLY_PANEL_ACCESS_ACTION, fly_access_schema_fragment};
 pub use kxed_livecell::fly::account::FlyActor;
 pub(in crate::livecell::fly) use login::{EstablishContext, PendingChallenge};
 use paths::checked_account_paths;

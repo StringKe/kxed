@@ -1,9 +1,9 @@
 //! dispatch、task 与 resident 位置：接收进程完成入口检查后，把调用方随载荷带到执行进程；执行进程重跑 role、permission、`Found` 与 `can`，不重跑限流与校验。身份没有认证会话，时效只由 `authorized_until` 保证。
 
-use super::gate::admit;
 use super::Caller;
-use crate::procedure::{authorize_bound, Checks, ProcedureBind, ProcedureDescriptor};
-use kxed_core::audit::{within_actor, Actor};
+use super::gate::admit;
+use crate::procedure::{Checks, ProcedureBind, ProcedureDescriptor, authorize_bound};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_core::{AppCtx, AppErr, CallRetry, GuardName, IdempotencyKeyHeader, TaskIdentity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;

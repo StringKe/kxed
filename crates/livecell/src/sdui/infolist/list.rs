@@ -1,11 +1,11 @@
 //! 列表 entry：把数组取值展开成一串 badge。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::value::cell_text;
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{RenderSink, push_style};
 use serde_json::Value;
 
 /// 列表条目：数组的每一项渲染成一个 badge。非数组取值按单项处理，记录里少了一层数组时整条内容因此不会消失。
@@ -89,10 +89,10 @@ entry_builders!(ListEntry);
 #[cfg(test)]
 mod tests {
     use super::ListEntry;
+    use crate::Locale;
+    use crate::sdui::SchemaComponentExt;
     use crate::sdui::infolist::Infolist;
     use crate::sdui::schema::ClosureCtx;
-    use crate::sdui::SchemaComponentExt;
-    use crate::Locale;
     use serde_json::json;
 
     #[test]

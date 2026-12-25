@@ -10,10 +10,10 @@ mod tikv;
 
 pub use mount::{DataVolume, Mount};
 pub use network::Placement;
-pub use tikv::{TikvCluster, TIKV_DATA, TIKV_RESERVE_MIB};
+pub use tikv::{TIKV_DATA, TIKV_RESERVE_MIB, TikvCluster};
 
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::net::SocketAddrV4;
 use std::process::{Command, Output};
 

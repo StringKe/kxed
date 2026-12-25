@@ -2,7 +2,7 @@
 //! 它是渲染函数而不是 SDUI 组件：Modal、通知、标签、输入框清除键等各处把定位 class 与点击行为经 `extra` 传进来。
 
 use crate::sdui::schema::Size;
-use crate::sdui::{icons, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, icons, view};
 
 /// 与 Mantine CloseButton 的两种 variant 同名同义：`Subtle` 悬停出浅底，`Transparent` 不出底色。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

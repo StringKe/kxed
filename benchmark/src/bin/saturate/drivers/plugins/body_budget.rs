@@ -1,9 +1,9 @@
 use super::config;
 use super::http::Client;
-use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate_then};
+use kxed::App;
 use kxed::http::Router;
 use kxed::serde_json::json;
-use kxed::App;
 use std::sync::Arc;
 use std::time::Duration;
 

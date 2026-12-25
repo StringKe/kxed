@@ -1,6 +1,6 @@
 use kxed_utils::codec::{
-    decode_form_component, decode_url_component_strict, encode_url_component,
-    is_well_formed_percent_encoded, parse_form_urlencoded, EncodingError,
+    EncodingError, decode_form_component, decode_url_component_strict, encode_url_component,
+    is_well_formed_percent_encoded, parse_form_urlencoded,
 };
 use kxed_utils::col::json_deep_merge;
 use kxed_utils::net::{

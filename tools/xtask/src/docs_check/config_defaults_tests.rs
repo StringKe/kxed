@@ -1,5 +1,5 @@
 use super::config_defaults::{
-    check, check_code, coded_defaults, defaults, is_checked_document, run, Stated,
+    Stated, check, check_code, coded_defaults, defaults, is_checked_document, run,
 };
 
 const SECTION: &str = "impl ConfigSection for CacheConfig {\n    const NAMESPACE: &'static str = \"cache\";\n\n    fn defaults() -> Value {\n        json!({\n            \"backend\": \"auto\",\n            \"max_entries\": 65_536,\n            // 进程内后端的缺省；Redis 段另算。\n            \"time_to_idle\": null,\n            \"limit\": DEFAULT_LIMIT,\n            \"routes\": [],\n            \"redis\": { \"prefix\": \"default\", \"refresh\": duration_text(ONE), \"retry\": true }\n        })\n    }\n\n    fn validate(&self) -> Result<(), ConfigError> {\n        let _ = json!({ \"backend\": \"memory\" });\n        Ok(())\n    }\n}\n";

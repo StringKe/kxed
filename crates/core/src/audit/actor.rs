@@ -1,6 +1,6 @@
 use super::{ActorIdKind, AuditError};
-use crate::auth::{AuthContext, PrincipalUid};
 use crate::Identity;
+use crate::auth::{AuthContext, PrincipalUid};
 use std::sync::{Arc, LazyLock};
 
 /// 内部操作者在每次 event、resident 与调度调用时构造，共享一份静态 `Arc<str>` 免去逐次分配。

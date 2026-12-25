@@ -1,8 +1,8 @@
+use super::SqlEntityStore;
 use super::comments::{
     TEMPLATE_LINKS_REVISION_INDEX_COMMENT, TEMPLATE_LINKS_TEMPLATE_INDEX_COMMENT,
 };
-use super::SqlEntityStore;
-use crate::auth::engine::store::{now_utc_us, validate_template_link_mutation, StoredTemplateLink};
+use crate::auth::engine::store::{StoredTemplateLink, now_utc_us, validate_template_link_mutation};
 use crate::seaorm::sql::comments::escape as escape_comment;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};

@@ -5,15 +5,15 @@ mod clock;
 
 use clock::format_clock_full_for_tz;
 
-use super::{ViewerTimezone, ACTION_SET_TIMEZONE, TIMEZONE_COOKIE};
+use super::{ACTION_SET_TIMEZONE, TIMEZONE_COOKIE, ViewerTimezone};
 use crate::asset::{AssetSource, Script, ScriptOrder};
 use crate::fly::i18n;
 use crate::fly::panel::defaults::PanelDefaults;
 use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::panel::{TimezoneChoice, TimezoneSwitch};
 use crate::sdui::{
-    push_script, ComponentEvent, ComponentFuture, ComponentOperation, MessageArg, RenderCtx,
-    RenderSink, SchemaNode, SchemaRender, Viewer,
+    ComponentEvent, ComponentFuture, ComponentOperation, MessageArg, RenderCtx, RenderSink,
+    SchemaNode, SchemaRender, Viewer, push_script,
 };
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
@@ -301,8 +301,8 @@ impl crate::fly::panel::Panel {
 
 #[cfg(test)]
 mod tests {
-    use super::{TimezoneSwitcher, ViewerTimezone, TIMEZONE_COOKIE_JS, TIMEZONE_COOKIE_PATH};
-    use crate::sdui::{render_with_assets, RenderCtx, ViewAsset};
+    use super::{TIMEZONE_COOKIE_JS, TIMEZONE_COOKIE_PATH, TimezoneSwitcher, ViewerTimezone};
+    use crate::sdui::{RenderCtx, ViewAsset, render_with_assets};
 
     #[test]
     fn render_includes_cookie_marker_and_script_hook() {

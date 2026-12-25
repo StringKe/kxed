@@ -4,7 +4,7 @@ mod preflight;
 
 use super::vars::{absolute, optional, required};
 use crate::baseline::HostProfile;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use machine::MachineControl;
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -74,7 +74,7 @@ impl SshConfig {
             Some(other) => {
                 return Err(format!(
                     "KXED_BENCH_SSH_NETFILTER must be 0 or 1, got {other:?}"
-                ))
+                ));
             }
         };
         let machine = optional("KXED_BENCH_SSH_QMP")?

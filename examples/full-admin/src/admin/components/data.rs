@@ -1,20 +1,20 @@
 //! 盘点清单：按类目树挑商品并逐个规格勾选已盘点（勾选仅保存在本页），覆盖类目树、可勾选列、颜色列、评级列、库存区间筛选、加载遮罩、按钮组与吸顶操作条。
 
-use crate::admin::page::{field, filtered_page, PageCtx};
+use crate::admin::page::{PageCtx, field, filtered_page};
 use crate::seed::catalog::CATEGORIES;
 use crate::shop::entity::{product, sku};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::sdui::{
-    record_loader, Action, ActionGroup, Affix, CheckboxColumn, ClosureCtx, ColorColumn,
-    CustomFilter, Grid, LoadingOverlay, NumberColumn, NumberInput, RatingColumn, ResourcePage,
-    Schema, SchemaRender, Section, SharedRecordSource, Surface, Table, TableEvent, TableQuery,
-    TableState, TextColumn, Tree, TreeEvent, TreeNode, TreeState,
+    Action, ActionGroup, Affix, CheckboxColumn, ClosureCtx, ColorColumn, CustomFilter, Grid,
+    LoadingOverlay, NumberColumn, NumberInput, RatingColumn, ResourcePage, Schema, SchemaRender,
+    Section, SharedRecordSource, Surface, Table, TableEvent, TableQuery, TableState, TextColumn,
+    Tree, TreeEvent, TreeNode, TreeState, record_loader,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
 use kxed::plugins::seaorm::sea_orm::EntityTrait;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 

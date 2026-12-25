@@ -1,10 +1,10 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::config::ConfigLoader;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
+use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::tungstenite::Message;
 
 /// loopback 临时端口与内存 SQLite Task 存储，不读工作目录的配置文件与进程环境变量。
 pub(super) fn config() -> ConfigLoader {

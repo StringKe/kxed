@@ -9,7 +9,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use kxed_core::auth::Authorizer;
 use kxed_core::{AppCtx, AppErr};
-use kxed_runtime::procedure::{mutation, query, subscription, Id, ProcedurePlugin, Streamed};
+use kxed_runtime::procedure::{Id, ProcedurePlugin, Streamed, mutation, query, subscription};
 
 #[query(name = "rest.get_item", public, get = "/api/items/{id}")]
 async fn rest_get_item(_ctx: &AppCtx, input: Id<u64>) -> Result<RestItem, AppErr> {

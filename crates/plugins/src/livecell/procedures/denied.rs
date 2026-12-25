@@ -2,8 +2,8 @@
 //! 同一操作者对同一资源同一操作在 [`WINDOW`] 内只写第一行，其余次数记在下一次写入行的 `changes.suppressed` 里；
 //! 窗口状态在本进程内，N>1 时每个节点各自合并。
 
-use kxed_core::audit::{current_actor, Actor};
 use kxed_core::AppCtx;
+use kxed_core::audit::{Actor, current_actor};
 use kxed_livecell::{DeniedSubmit, SubmitRejection, SubmitRejectionHook, Viewer};
 use std::collections::HashMap;
 use std::sync::Mutex;

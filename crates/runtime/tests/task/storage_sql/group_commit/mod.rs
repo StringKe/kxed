@@ -1,6 +1,6 @@
-use super::row_lock::{enqueued, RowLock};
+use super::row_lock::{RowLock, enqueued};
 use super::service_support::UNTESTED_LEASE;
-use super::support::{admission, claim, row_lock_fixture, DatabaseFixture};
+use super::support::{DatabaseFixture, admission, claim, row_lock_fixture};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{

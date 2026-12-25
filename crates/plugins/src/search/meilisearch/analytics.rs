@@ -1,6 +1,6 @@
-use super::{filter, MeilisearchEngine};
+use super::{MeilisearchEngine, filter};
 use crate::analytics::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Dimension, Metric, MAX_ANALYTICS_ROWS,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Dimension, MAX_ANALYTICS_ROWS, Metric,
 };
 use crate::search::{SearchError, SortOrder};
 use reqwest::Method;

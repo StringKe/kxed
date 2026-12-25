@@ -2,8 +2,8 @@ use super::parse_opt_day;
 use super::windows::WindowRow;
 use crate::rollups::clock::micros_to_datetime;
 use crate::rollups::error::RollupError;
-use sea_orm::sea_query::Alias;
 use sea_orm::QueryResult;
+use sea_orm::sea_query::Alias;
 
 pub(super) fn window_columns() -> Vec<Alias> {
     [

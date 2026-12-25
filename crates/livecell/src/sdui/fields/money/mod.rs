@@ -4,14 +4,14 @@
 mod validation;
 
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::value::cell_text;
-use crate::sdui::{view, AttrBagExt, Lazy, PreEscaped, RenderSink};
-use kxed_utils::money::{parse_minor_units_i128, Currency, Money};
+use crate::sdui::{AttrBagExt, Lazy, PreEscaped, RenderSink, view};
+use kxed_utils::money::{Currency, Money, parse_minor_units_i128};
 use std::sync::{Arc, RwLock};
 use validation::{
     dehydrate_minor_units, hydrate_display_value, validate_money_max, validate_money_min,

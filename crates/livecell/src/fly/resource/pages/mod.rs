@@ -18,7 +18,7 @@ pub use view::ViewPage;
 
 use crate::fly::i18n;
 use crate::fly::resource::{
-    access::authorize, ResourceError, ResourceErrorKind, ResourceOperation, ResourcePage,
+    ResourceError, ResourceErrorKind, ResourceOperation, ResourcePage, access::authorize,
 };
 use crate::sdui::{
     LiveError, LiveResult, MountCtx, MountReason, PageLanguage, ProcedureRunner, Procedures, Text,

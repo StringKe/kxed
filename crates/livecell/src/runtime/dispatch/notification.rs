@@ -1,6 +1,6 @@
-use super::{remember_processed, Handled};
+use super::{Handled, remember_processed};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
-use crate::{ClientKind, ClientMessage, DecodedMessage, ServerMessage, PROTOCOL_VERSION};
+use crate::{ClientKind, ClientMessage, DecodedMessage, PROTOCOL_VERSION, ServerMessage};
 
 impl LivecellRuntime {
     pub(super) async fn handle_notification(

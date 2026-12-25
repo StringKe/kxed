@@ -1,8 +1,8 @@
 use super::TaskStoreError;
+use crate::task::storage::sql::TaskTables;
 use crate::task::storage::sql::driver::Driver;
 use crate::task::storage::sql::schema::comments::{inline_comment, table_options};
-use crate::task::storage::sql::TaskTables;
-use kxed_core::audit::{audit_column_definitions, ActorIdKind};
+use kxed_core::audit::{ActorIdKind, audit_column_definitions};
 use sea_orm::ConnectionTrait;
 
 pub(in crate::task::storage::sql) fn create_table_ddls(

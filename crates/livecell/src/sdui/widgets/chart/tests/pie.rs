@@ -1,6 +1,6 @@
 use super::{attribute, island_payload};
-use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
 use crate::sdui::Color;
+use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
 use serde_json::json;
 
 fn render(chart: ChartWidget) -> String {

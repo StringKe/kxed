@@ -1,8 +1,8 @@
-use crate::livecell::{handle_detached, CommandTasks};
+use crate::livecell::{CommandTasks, handle_detached};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, EventCtx,
-    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx, RenderSsr, Viewer,
-    PROTOCOL_VERSION,
+    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, PROTOCOL_VERSION, RenderCtx,
+    RenderSsr, Viewer,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};

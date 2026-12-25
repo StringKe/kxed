@@ -1,9 +1,9 @@
 use kxed_core::plugin::AppState;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT, UNTESTED_DEADLINE};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness, UNTESTED_DEADLINE};
 use kxed_core::{AppCtx, AppErr, Reject, StatusCode};
 use kxed_runtime::task::{
-    task, AppCtxTasks, NormalTask, RetryPolicy, TaskCtx, TaskLookupError, TaskOptionsError,
-    TaskPlugin, TaskSettings, TaskStatus, TaskSubmitError,
+    AppCtxTasks, NormalTask, RetryPolicy, TaskCtx, TaskLookupError, TaskOptionsError, TaskPlugin,
+    TaskSettings, TaskStatus, TaskSubmitError, task,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;

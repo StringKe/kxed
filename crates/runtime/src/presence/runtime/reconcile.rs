@@ -1,8 +1,8 @@
-use super::sync_backoff::SyncBackoff;
 use super::PresenceRuntime;
+use super::sync_backoff::SyncBackoff;
 use crate::fabric::{NodeId, Uid};
 use crate::presence::types::{
-    SyncedPeer, FULL_SYNC_INTERVAL, OWNER_SWEEP_BATCH, RECONCILE_INTERVAL,
+    FULL_SYNC_INTERVAL, OWNER_SWEEP_BATCH, RECONCILE_INTERVAL, SyncedPeer,
 };
 use std::collections::HashMap;
 use std::future::Future;

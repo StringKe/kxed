@@ -1,6 +1,6 @@
 use super::{
-    as_checked_viewer, forward::gone_response_body, guard_viewer, placement::Locality,
-    runtime_app_error, with_turn_auth_caches, CommandTasks,
+    CommandTasks, as_checked_viewer, forward::gone_response_body, guard_viewer,
+    placement::Locality, runtime_app_error, with_turn_auth_caches,
 };
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{
@@ -25,7 +25,7 @@ mod tests;
 mod turn;
 
 pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
-pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
+pub(crate) use chunks::{PROXY_THRESHOLD, frames_with};
 pub(crate) use forward_slot::ForwardSlot;
 use frames::{decode_frame_bytes, frame_slice, send, send_bytes};
 pub(crate) use frames::{frame_bytes, validate_limits};

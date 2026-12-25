@@ -1,8 +1,8 @@
 //! 读穿缓存：字节与 JSON 两个入口共用同一套未命中、条件写、读回与后端故障降级流程。
 
 use crate::cache::{Cache, CacheError, CacheKey, CacheValue};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::future::Future;
 use std::time::Duration;
 

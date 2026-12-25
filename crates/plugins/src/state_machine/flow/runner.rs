@@ -1,12 +1,12 @@
 use super::definition::FlowDefinition;
 use super::error::FlowError;
-use super::machine::{machine_definition, Clock};
+use super::machine::{Clock, machine_definition};
 use super::model::{FlowData, FlowEvent, FlowSnapshot, Lease, RunStatus, StepStatus};
 use crate::state_machine::store::now_unix_ms;
 use crate::state_machine::{
     BoundMachine, FireOptions, StateMachineError, StateMachineHandle, TransitionRecord, TypedRecord,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub(super) const CAS_RETRIES: usize = 8;

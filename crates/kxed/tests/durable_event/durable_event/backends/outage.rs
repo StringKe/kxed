@@ -1,7 +1,7 @@
 //! 存储中断下的发布结局：停掉轮次的存储容器后 `ctx.emit` 有界返回 503（`NotExecuted`）或 504（`Indeterminate`），不挂住也不报别的错；容器再启动后不重启应用，带同一个 key 重发直到接纳，每个 durable 订阅者恰好执行一次。
 
-use super::super::{config_at, count, wait_for, Audited, EVENT_LIMIT};
-use super::{start_with, Storage};
+use super::super::{Audited, EVENT_LIMIT, config_at, count, wait_for};
+use super::{Storage, start_with};
 use kxed::axum::http::StatusCode;
 use kxed::error::FailureClass;
 use kxed::event::EmitError;
@@ -43,13 +43,13 @@ struct Stopped<'a>(&'a Container);
 impl Drop for Stopped<'_> {
     fn drop(&mut self) {
         let status = Command::new("docker")
-            .args(["start", self.0 .0.as_str()])
+            .args(["start", self.0.0.as_str()])
             .status();
         if !std::thread::panicking() {
             assert!(
                 status.is_ok_and(|status| status.success()),
                 "docker start {} failed",
-                self.0 .0
+                self.0.0
             );
         }
     }

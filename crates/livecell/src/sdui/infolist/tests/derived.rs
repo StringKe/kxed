@@ -7,7 +7,7 @@ use crate::sdui::{
     RadioOption, Schema, SegmentedControl, SegmentedOption, Select, SelectOption, TextInput,
     ToggleButtonOption, ToggleButtons,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 渲染结果里的「叫法 -> 显示文字」，按出现顺序。
 fn pairs(infolist: &Infolist) -> Vec<(String, String)> {

@@ -14,14 +14,13 @@ pub mod jsonrpc {
     //! `kxed-plugins::rpc::jsonrpc` 的 facade 再导出。
 
     pub use kxed_plugins::rpc::jsonrpc::{
-        JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
+        APP_ERROR_MAX, APP_ERROR_MIN, DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH,
+        DEFAULT_STRICT_MAX_ID_BYTES, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST,
+        JSONRPC_VERSION, JsonRpcAuthFailure, JsonRpcAuthenticator, JsonRpcCallCtx, JsonRpcCaller,
         JsonRpcDispatchResult, JsonRpcDispatcher, JsonRpcError, JsonRpcEvent, JsonRpcEventHook,
         JsonRpcEventOutcome, JsonRpcFuture, JsonRpcId, JsonRpcPlugin, JsonRpcProtocolErrorCtx,
         JsonRpcProtocolErrorFormatter, JsonRpcProtocolErrorKind, JsonRpcRequest, JsonRpcResponse,
-        JsonRpcRouter, JsonRpcStrictSingleOptions, APP_ERROR_MAX, APP_ERROR_MIN,
-        DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, DEFAULT_STRICT_MAX_ID_BYTES,
-        INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND,
-        PARSE_ERROR,
+        JsonRpcRouter, JsonRpcStrictSingleOptions, METHOD_NOT_FOUND, PARSE_ERROR,
     };
     #[cfg(feature = "http-client")]
     pub use kxed_plugins::rpc::jsonrpc::{
@@ -35,11 +34,11 @@ pub mod mcp {
     //! `kxed-plugins::rpc::mcp` 的 facade 再导出。
 
     pub use kxed_plugins::rpc::mcp::{
-        McpAuditOutcome, McpEvent, McpEventHook, McpGovernanceConfig, McpPlugin,
-        ProcedureGovernance, ProcedureRisk, RestrictedMcpAuthError, RestrictedMcpAuthenticator,
-        RestrictedMcpConfig, RestrictedMcpIdentity, RestrictedMcpRequest,
         DEFAULT_MAX_EXECUTE_CALLS, DEFAULT_MAX_SEARCH_LIMIT, DEFAULT_RESTRICTED_MAX_RESPONSE_BYTES,
-        DEFAULT_RESTRICTED_TIMEOUT, DEFAULT_SEARCH_LIMIT, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+        DEFAULT_RESTRICTED_TIMEOUT, DEFAULT_SEARCH_LIMIT, EXECUTE_TOOLS_NAME, McpAuditOutcome,
+        McpEvent, McpEventHook, McpGovernanceConfig, McpPlugin, ProcedureGovernance, ProcedureRisk,
+        RestrictedMcpAuthError, RestrictedMcpAuthenticator, RestrictedMcpConfig,
+        RestrictedMcpIdentity, RestrictedMcpRequest, SEARCH_TOOLS_NAME,
     };
 }
 
@@ -71,7 +70,7 @@ pub mod codegen {
         //! `./app rpc ts` 由这个 crate 登记；facade 引用它，命令才随 `rpc-ts` feature 编进 binary。
 
         pub use kxed_plugins::rpc::codegen::ts::{
-            generate, generate_with, RpcInt64Mode, RpcTarget, RpcTsOptions, ERRORS, RUNTIME, WS,
+            ERRORS, RUNTIME, RpcInt64Mode, RpcTarget, RpcTsOptions, WS, generate, generate_with,
         };
     }
 
@@ -80,7 +79,7 @@ pub mod codegen {
         //! `./app vite plugin` 由这个 crate 登记；facade 引用它，命令才随 `vite` feature 编进 binary。
 
         pub use kxed_plugins::rpc::codegen::vite::{
-            plugin_rev, plugin_source, write_or_check_plugin, PLUGIN_REV, PLUGIN_SOURCE,
+            PLUGIN_REV, PLUGIN_SOURCE, plugin_rev, plugin_source, write_or_check_plugin,
         };
     }
 }

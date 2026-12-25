@@ -1,6 +1,6 @@
 //! 内置国产手机品牌、海外主流机型及特殊终端（平板/电视/主机/穿戴设备）识别规则。
 
-use super::{compile_static_regex, CompiledDeviceRule};
+use super::{CompiledDeviceRule, compile_static_regex};
 use crate::client_meta::device::DeviceKind;
 
 type DeviceRuleDef = (

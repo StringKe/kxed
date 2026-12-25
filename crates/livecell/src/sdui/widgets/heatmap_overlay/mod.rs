@@ -6,9 +6,9 @@ mod types;
 
 pub use types::{HeatmapBackdrop, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, ReachSegment};
 
+use crate::sdui::RenderSink;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::widgets::{JsIsland, Widget, WidgetChrome};
-use crate::sdui::RenderSink;
 use types::OverlayPayload;
 
 pub(crate) const HEATMAP_OVERLAY_ISLAND_KIND: &str = "kxed.heatmap-overlay";

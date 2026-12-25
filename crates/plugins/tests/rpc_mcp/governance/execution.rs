@@ -1,6 +1,6 @@
 use crate::support::{boot, mcp_post};
 use crate::{PURGE_EXECUTIONS, REFUND_EXECUTIONS};
-use kxed_plugins::rpc::mcp::{McpPlugin, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME};
+use kxed_plugins::rpc::mcp::{EXECUTE_TOOLS_NAME, McpPlugin, SEARCH_TOOLS_NAME};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 
@@ -177,10 +177,12 @@ async fn execute_tools_propagates_expected_version_and_maps_seaorm_lock_conflict
     assert_eq!(err["conflict"], true);
     assert_eq!(err["retryable"], true);
     assert_eq!(err["expected_version"], 0);
-    assert!(err["hint"]
-        .as_str()
-        .unwrap()
-        .contains("optimistic lock version conflict"));
+    assert!(
+        err["hint"]
+            .as_str()
+            .unwrap()
+            .contains("optimistic lock version conflict")
+    );
 
     let (_, batch) = mcp_post(
         &http,

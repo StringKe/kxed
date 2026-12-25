@@ -1,11 +1,11 @@
 use super::decode::CellKind;
 use crate::analytics::{AnalyticsQuery, Comparison, Dimension, Interval, Metric};
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::sea_query::{
     Alias, Expr, ExprTrait, Func, Order, Query, SelectStatement,
 };
-use crate::seaorm::SqlDialect;
-use crate::search::condition::{column, filters_condition};
 use crate::search::SortOrder;
+use crate::search::condition::{column, filters_condition};
 
 /// 分组表达式只含字面量与列，不含绑定参数，SELECT 与 GROUP BY 中的同一表达式才能被数据库识别为相同。
 /// 多取一行用来判断是否截断。

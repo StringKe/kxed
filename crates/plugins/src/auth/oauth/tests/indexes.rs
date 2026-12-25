@@ -111,12 +111,16 @@ async fn verify(db: DatabaseConnection) {
             db.execute_unprepared(&format!("CREATE UNIQUE INDEX {external} ON {table} {keys}"))
                 .await
                 .unwrap();
-            assert!(SqlOAuthIdentityStore::migrate_with_tables(&db, &tables)
-                .await
-                .is_err());
-            assert!(crate::seaorm::index_exists(&db, table, &external)
-                .await
-                .unwrap());
+            assert!(
+                SqlOAuthIdentityStore::migrate_with_tables(&db, &tables)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                crate::seaorm::index_exists(&db, table, &external)
+                    .await
+                    .unwrap()
+            );
             db.execute_unprepared(&drop_index(&external)).await.unwrap();
             SqlOAuthIdentityStore::migrate_with_tables(&db, &tables)
                 .await
@@ -129,9 +133,11 @@ async fn verify(db: DatabaseConnection) {
                 .await
                 .unwrap();
             for _ in 0..2 {
-                assert!(SqlOAuthIdentityStore::migrate_with_tables(&db, &tables)
-                    .await
-                    .is_err());
+                assert!(
+                    SqlOAuthIdentityStore::migrate_with_tables(&db, &tables)
+                        .await
+                        .is_err()
+                );
                 assert!(
                     crate::seaorm::schema_current(&db, &[] as &[&str], &[&subject])
                         .await
@@ -230,14 +236,16 @@ async fn sqlite_oauth_failed_upgrade_restores_the_legacy_key() {
     let migrate = || SqlOAuthIdentityStore::migrate_with_tables(&db, &tables);
     assert!(migrate().await.is_err());
     assert!(db.execute_unprepared(DUPLICATE).await.is_err());
-    assert!(db
-        .execute_unprepared("INSERT INTO unrelated VALUES ('kept')")
-        .await
-        .is_err());
-    assert!(db
-        .execute_unprepared("SELECT scope FROM main.actors")
-        .await
-        .is_err());
+    assert!(
+        db.execute_unprepared("INSERT INTO unrelated VALUES ('kept')")
+            .await
+            .is_err()
+    );
+    assert!(
+        db.execute_unprepared("SELECT scope FROM main.actors")
+            .await
+            .is_err()
+    );
     db.execute_unprepared("DROP TABLE unrelated").await.unwrap();
     migrate().await.unwrap();
     db.execute_unprepared("SELECT scope FROM main.actors")
@@ -263,15 +271,17 @@ async fn sqlite_oauth_migrations_respect_the_outer_transaction_and_restore_its_t
         tx.execute_unprepared("SELECT scope FROM main.actors")
             .await
             .unwrap();
-        assert!(tx
-            .execute_unprepared("SELECT scope FROM temp.actors")
-            .await
-            .is_err());
+        assert!(
+            tx.execute_unprepared("SELECT scope FROM temp.actors")
+                .await
+                .is_err()
+        );
         tx.rollback().await.unwrap();
-        assert!(db
-            .execute_unprepared("SELECT scope FROM main.actors")
-            .await
-            .is_err());
+        assert!(
+            db.execute_unprepared("SELECT scope FROM main.actors")
+                .await
+                .is_err()
+        );
         assert!(db.execute_unprepared(DUPLICATE).await.is_err());
     }
     for migration in &migrations[2..] {
@@ -286,10 +296,11 @@ async fn sqlite_oauth_migrations_respect_the_outer_transaction_and_restore_its_t
     db.execute_unprepared("SELECT marker FROM temp.actors")
         .await
         .unwrap();
-    assert!(db
-        .execute_unprepared("SELECT id FROM main.actors")
-        .await
-        .is_err());
+    assert!(
+        db.execute_unprepared("SELECT id FROM main.actors")
+            .await
+            .is_err()
+    );
 }
 
 async fn quoted_scope_must_not_satisfy_the_unique_key(db: &DatabaseConnection, id: u128) {

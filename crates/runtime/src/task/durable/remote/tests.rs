@@ -1,5 +1,5 @@
 use super::*;
-use crate::task::{IdempotencyKey, TaskAffinity, TaskId, TaskOrigin, REQUEST_ENVELOPE_OVERHEAD};
+use crate::task::{IdempotencyKey, REQUEST_ENVELOPE_OVERHEAD, TaskAffinity, TaskId, TaskOrigin};
 use kxed_core::audit::{Actor, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
 
 fn request() -> RemoteExecuteRequest {

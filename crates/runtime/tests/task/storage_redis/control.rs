@@ -2,12 +2,12 @@
 //! 与 SQL 共用的行为在 `storage_contract::{exclusive, control}` 里证明。
 
 use crate::storage_contract::RETENTION;
-use crate::support::{admission, claim, until_async, Fixture};
+use crate::support::{Fixture, admission, claim, until_async};
 use fred::interfaces::LuaInterface;
+use kxed_runtime::task::TaskStatus;
 use kxed_runtime::task::storage::{
     ControlKind, ControlRow, Exclusive, ExclusivePolicy, TaskAdmission, TaskStore,
 };
-use kxed_runtime::task::TaskStatus;
 use std::time::Duration;
 
 fn keyed(mode: ExclusivePolicy) -> TaskAdmission {

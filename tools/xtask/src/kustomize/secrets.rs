@@ -51,7 +51,9 @@ fn validate_env(container: &Value, kind: &str, name: &str) -> Result<()> {
     for source in sources.into_iter().flatten() {
         contract(
             source.get("secretRef").is_some(),
-            format!("{kind}/{name} must not read environment variables from envFrom other than a Secret; a prefixed ConfigMap can assemble a secret key"),
+            format!(
+                "{kind}/{name} must not read environment variables from envFrom other than a Secret; a prefixed ConfigMap can assemble a secret key"
+            ),
         )?;
     }
     let entries = container.get("env").and_then(Value::as_sequence);
@@ -103,12 +105,14 @@ mod tests {
     use serde_norway::Value;
 
     fn deployment(env: serde_json::Value) -> Vec<Value> {
-        vec![serde_norway::to_value(json!({
-            "kind": "Deployment",
-            "metadata": {"name": "kxed"},
-            "spec": {"template": {"spec": {"containers": [{"name": "app", "env": env}]}}},
-        }))
-        .unwrap()]
+        vec![
+            serde_norway::to_value(json!({
+                "kind": "Deployment",
+                "metadata": {"name": "kxed"},
+                "spec": {"template": {"spec": {"containers": [{"name": "app", "env": env}]}}},
+            }))
+            .unwrap(),
+        ]
     }
 
     const KEYS: [&str; 6] = [

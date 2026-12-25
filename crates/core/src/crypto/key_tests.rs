@@ -4,8 +4,8 @@ use super::{AppConfig, AppKey, Crypto, MIN_APP_KEY_BYTES};
 use crate::ctx::AppCtxCrypto;
 use crate::plugin::AppState;
 use crate::{AppCtx, ConfigLoader, ConfigRepository};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use proptest::prelude::*;
 
 fn context(repository: ConfigRepository) -> AppCtx {

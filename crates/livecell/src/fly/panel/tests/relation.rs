@@ -5,8 +5,8 @@ use crate::fly::panel::Panel;
 use crate::fly::resource::tests::support::Notes;
 use crate::fly::{RelationPages, ResourceRoutes};
 use crate::sdui::{LivecellRuntime, MountError, Viewer};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 fn comments(base: &str) -> RelationPages<u64, Notes> {
     RelationPages::new(ResourceRoutes::new(base), "note", |_: u64| Notes::seed())

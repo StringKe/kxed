@@ -1,6 +1,6 @@
 //! Passkey（WebAuthn / FIDO2）因子：按 Realm 独立 RP ID、CAS Challenge、sign_count 防克隆与 `PasskeyStore` 适配。
 
-use crate::identity::compat::{generate_opaque_token, hash_token, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, generate_opaque_token, hash_token};
 use crate::identity::config::{PasskeyRealmConfig, PasskeyRuleConfig};
 use crate::identity::error::IdentityError;
 use base64::Engine;

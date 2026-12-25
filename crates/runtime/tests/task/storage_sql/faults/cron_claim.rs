@@ -1,15 +1,15 @@
 use super::FaultStore;
 use crate::cron_upgrade::{cron, plant_format2, replant};
-use crate::service_support::{settings, Host, Probe};
-use crate::support::{admission, DatabaseFixture};
+use crate::service_support::{Host, Probe, settings};
+use crate::support::{DatabaseFixture, admission};
 use jiff::Timestamp;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{
     CronAdmission, CronAdvance, CronOccurrenceQuery, CronStore, TaskAdmission, TaskStoreError,
 };
 use kxed_runtime::task::{CronHandle, CronScheduleError};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 async fn host(store: Arc<FaultStore>) -> Host {
@@ -29,8 +29,8 @@ async fn schedule(host: &Host, expression: &str) -> Result<CronHandle<Probe>, Cr
 
 /// 认领替换已提交而确认丢失时返回待确认；计划保持激活态，重试相同调用返回已提交的新代次。
 #[tokio::test]
-async fn a_claim_whose_reply_is_lost_reports_commit_unknown_and_a_retry_returns_the_new_incarnation(
-) {
+async fn a_claim_whose_reply_is_lost_reports_commit_unknown_and_a_retry_returns_the_new_incarnation()
+ {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let host = host(store.clone()).await;

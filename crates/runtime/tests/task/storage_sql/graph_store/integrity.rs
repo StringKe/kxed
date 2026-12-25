@@ -1,9 +1,9 @@
-use super::{child, child_claim, children, definition, root, DatabaseFixture};
+use super::{DatabaseFixture, child, child_claim, children, definition, root};
 use crate::support::{admission, claim};
 use kxed_runtime::task::storage::{GraphStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::{TaskMode, TaskStatus};
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use std::time::Duration;
 
 #[tokio::test]
@@ -28,13 +28,15 @@ async fn paginated_results_are_contiguous_and_a_missing_task_or_link_fails_close
         assert_eq!(records[0].ordinal, ordinal);
         page.after = Some(ordinal);
     }
-    assert!(fixture
-        .store
-        .graph_children(page)
-        .await
-        .unwrap()
-        .unwrap()
-        .is_empty());
+    assert!(
+        fixture
+            .store
+            .graph_children(page)
+            .await
+            .unwrap()
+            .unwrap()
+            .is_empty()
+    );
     let remove = Query::delete()
         .from_table("kxed_task_records")
         .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
@@ -101,23 +103,27 @@ async fn a_reused_root_identifier_cannot_reopen_its_old_graph() {
         .unwrap()
         .unwrap();
     assert_eq!(graph.emitted, 0);
-    assert!(fixture
-        .store
-        .graph_children(children(lease))
-        .await
-        .unwrap()
-        .unwrap()
-        .is_empty());
-    assert!(!fixture
-        .store
-        .finish(
-            child_lease,
-            TaskStatus::Succeeded,
-            "late".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .graph_children(children(lease))
+            .await
+            .unwrap()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !fixture
+            .store
+            .finish(
+                child_lease,
+                TaskStatus::Succeeded,
+                "late".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     assert!(fixture.store.graph_progress(old).await.unwrap().is_none());
     for _ in 0..4 {
         fixture.store.prune(1, Duration::ZERO).await.unwrap();

@@ -1,4 +1,4 @@
-use super::clients::{decode_client, find_client, from_json, to_json, CLIENT_SELECT_COLS};
+use super::clients::{CLIENT_SELECT_COLS, decode_client, find_client, from_json, to_json};
 use super::tokens::decode_token;
 use super::{row_opt_ts, row_ts, ts_val, unavailable};
 use crate::auth::provider::{

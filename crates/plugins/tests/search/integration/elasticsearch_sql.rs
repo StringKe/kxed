@@ -1,9 +1,9 @@
 //! Elasticsearch `_sql` 的 cursor 释放与翻页上限：翻页出错时补发关闭，关闭失败仍返回已取到的行，cursor 不推进或页数越限时按引擎错误返回。用本地 stub 回包。
 
+use axum::Router;
 use axum::extract::State;
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_plugins::analytics::{AnalyticsEngine, RawQuery};
 use kxed_plugins::search::{ElasticsearchEngine, ElasticsearchOptions, SearchError};
 use serde_json::json;

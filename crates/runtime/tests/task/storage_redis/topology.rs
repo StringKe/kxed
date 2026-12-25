@@ -1,6 +1,6 @@
 //! Redis/Valkey Cluster 与 Sentinel 真实拓扑集成测试：验证单槽位原子脚本、槽位主节点健康检查与初始化扫描、故障转移恢复。
 
-use super::support::{admission, claim, declaration, until, Fixture};
+use super::support::{Fixture, admission, claim, declaration, until};
 use bytes::Bytes;
 use fred::interfaces::{ClientLike, ClusterInterface, KeysInterface, LuaInterface};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
@@ -57,38 +57,44 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         .unwrap()
         .lease
         .unwrap();
-    assert!(fixture
-        .store
-        .renew(lease_first, Duration::from_secs(15))
-        .await
-        .unwrap());
-    assert!(fixture
-        .store
-        .checkpoint(
-            lease_first,
-            TaskCheckpoint {
-                input: Bytes::from_static(b"checkpointed"),
-                due_unix_ms: 0,
-                status: TaskStatus::Running,
-                attempt: 1,
-                sequence: 1,
-            },
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .renew(lease_first, Duration::from_secs(15))
+            .await
+            .unwrap()
+    );
+    assert!(
+        fixture
+            .store
+            .checkpoint(
+                lease_first,
+                TaskCheckpoint {
+                    input: Bytes::from_static(b"checkpointed"),
+                    due_unix_ms: 0,
+                    status: TaskStatus::Running,
+                    attempt: 1,
+                    sequence: 1,
+                },
+            )
+            .await
+            .unwrap()
+    );
 
     let follower = admission();
-    assert!(fixture
-        .store
-        .finish_with(
-            lease_first,
-            TaskStatus::Succeeded,
-            Bytes::from_static(b"ok"),
-            Duration::from_secs(60),
-            vec![follower.clone()],
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish_with(
+                lease_first,
+                TaskStatus::Succeeded,
+                Bytes::from_static(b"ok"),
+                Duration::from_secs(60),
+                vec![follower.clone()],
+            )
+            .await
+            .unwrap()
+    );
     assert!(matches!(
         fixture.store.inspect(first.id).await.unwrap(),
         Inspection::Found(ref snapshot) if snapshot.status == TaskStatus::Succeeded
@@ -102,16 +108,18 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         .unwrap()
         .lease
         .unwrap();
-    assert!(fixture
-        .store
-        .finish(
-            lease_second,
-            TaskStatus::Dead,
-            Bytes::from_static(b"dead"),
-            Duration::from_secs(60),
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(
+                lease_second,
+                TaskStatus::Dead,
+                Bytes::from_static(b"dead"),
+                Duration::from_secs(60),
+            )
+            .await
+            .unwrap()
+    );
     let dead_page = fixture
         .store
         .list_dead(DeadLetterScan {
@@ -149,12 +157,14 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         reorder_window: 2,
         cancelled_child_result: Bytes::from_static(b"cancelled"),
     };
-    assert!(fixture
-        .store
-        .open_graph(lease_third, definition)
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        fixture
+            .store
+            .open_graph(lease_third, definition)
+            .await
+            .unwrap()
+            .is_some()
+    );
     let child = admission();
     let outcome = fixture
         .store
@@ -170,18 +180,22 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         .unwrap();
     assert_eq!(outcome, GraphAppendOutcome::Inserted);
     assert!(fixture.store.seal_graph(lease_third, 1).await.unwrap());
-    assert!(fixture
-        .store
-        .graph_progress(lease_third)
-        .await
-        .unwrap()
-        .is_some());
-    assert!(fixture
-        .store
-        .batch_progress(third.id)
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        fixture
+            .store
+            .graph_progress(lease_third)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        fixture
+            .store
+            .batch_progress(third.id)
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     // 4. Cron：注册、查询、扫描到期、推进、列举与取消。
     let cron_id = uuid::Uuid::new_v4().simple().to_string().parse().unwrap();
@@ -207,24 +221,27 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         })
         .await
         .unwrap();
-    assert!(due
-        .schedules
-        .iter()
-        .any(|item| item.admission.id == cron_id));
+    assert!(
+        due.schedules
+            .iter()
+            .any(|item| item.admission.id == cron_id)
+    );
     let cron_task = admission();
-    assert!(fixture
-        .store
-        .advance_cron(CronAdvance {
-            id: cron_id,
-            incarnation: schedule.incarnation,
-            scheduled_unix_ms: 0,
-            next_due_unix_ms: Some(due.now_unix_ms + 60_000),
-            task: cron_task,
-            admit: true,
-            retention: Duration::from_secs(60),
-        })
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .advance_cron(CronAdvance {
+                id: cron_id,
+                incarnation: schedule.incarnation,
+                scheduled_unix_ms: 0,
+                next_due_unix_ms: Some(due.now_unix_ms + 60_000),
+                task: cron_task,
+                admit: true,
+                retention: Duration::from_secs(60),
+            })
+            .await
+            .unwrap()
+    );
     let listed = fixture
         .store
         .list_cron(CronList {
@@ -235,16 +252,18 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         .await
         .unwrap();
     assert!(listed.iter().any(|item| item.admission.id == cron_id));
-    assert!(fixture
-        .store
-        .cancel_cron(
-            cron_id,
-            schedule.incarnation,
-            Duration::from_secs(60),
-            Actor::system()
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .cancel_cron(
+                cron_id,
+                schedule.incarnation,
+                Duration::from_secs(60),
+                Actor::system()
+            )
+            .await
+            .unwrap()
+    );
 
     // 5. 控制行、普查与清理。
     let row = ControlRow::new(ControlKind::QueuePause, "cluster-op").with_payload("paused");
@@ -253,13 +272,15 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         .put_control(row, Some(Duration::from_secs(30)))
         .await
         .unwrap();
-    assert!(fixture
-        .store
-        .control_rows()
-        .await
-        .unwrap()
-        .iter()
-        .any(|item| item.name == "cluster-op"));
+    assert!(
+        fixture
+            .store
+            .control_rows()
+            .await
+            .unwrap()
+            .iter()
+            .any(|item| item.name == "cluster-op")
+    );
     fixture
         .store
         .delete_control(ControlKind::QueuePause, "cluster-op".to_owned())

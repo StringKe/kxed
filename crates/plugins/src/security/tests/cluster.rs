@@ -1,11 +1,11 @@
 //! 进程内限流在集群中会按进程数放大上限：启动时已在集群中须显式承认，运行期加入只告警。
 
 use crate::security::{SecurityMetrics, SecurityPlugin};
+use kxed_core::ProcessTopology;
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::ProcessTopology;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 

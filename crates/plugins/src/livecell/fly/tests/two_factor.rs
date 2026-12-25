@@ -1,8 +1,8 @@
 //! 网页挑战页与 JSON 两步登录（`FlyTwoFactor`）的第二步失败计在账户行上的同一份计数：两个入口交替输错，合计第 6 次被拒，满额后哪个入口提交正确的码都不放行。
 
-use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::support::{Browser, Reply};
-use crate::auth::{LoginStep, TotpSecret, TOTP_STEP_SECONDS};
+use crate::auth::{LoginStep, TOTP_STEP_SECONDS, TotpSecret};
 use crate::livecell::{AppCtxLivecell, FlyAccounts, FlyTwoFactor};
 use axum::http::StatusCode;
 use kxed_core::SecretString;

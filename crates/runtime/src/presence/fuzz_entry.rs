@@ -4,7 +4,7 @@
 use crate::fabric::Uid;
 use crate::presence::runtime::{decode_evict, decode_put, decode_sync};
 use crate::presence::tracking::{TopicFrame, Tracked};
-use crate::presence::types::{Evict, Put, SyncFrame, MAX_UID_BYTES};
+use crate::presence::types::{Evict, MAX_UID_BYTES, Put, SyncFrame};
 use bytes::Bytes;
 use serde::Serialize;
 use std::fmt::Debug;

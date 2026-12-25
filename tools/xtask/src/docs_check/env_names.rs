@@ -1,7 +1,7 @@
 //! 配置键只经 `KXED__<NS>__<PATH>` 设置，只差一个下划线的变量被加载器静默忽略：compose 里与配置键对应的宿主变量写同一个名字，
 //! 生产代码读的单下划线 `KXED_<NAME>` 只有加载器选择器与进程引导变量，部署、示例与测试文档的代码块不用别的单下划线变量。
 
-use super::{markdown, patch_retirement, read, sources, Tracked};
+use super::{Tracked, markdown, patch_retirement, read, sources};
 use crate::code_shape::naming::exceptions::HOST_VARIABLES;
 use anyhow::Result;
 use std::path::Path;

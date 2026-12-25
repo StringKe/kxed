@@ -90,7 +90,10 @@ impl EventMetrics {
             "Non-durable Event handler invocations cancelled after their runtime limit, by Event name.",
             &self.handler_timeout_by_name,
             |output, name, value| {
-                let _ = writeln!(output, "kxed_event_handler_timeout_total{{name=\"{name}\"}} {value}");
+                let _ = writeln!(
+                    output,
+                    "kxed_event_handler_timeout_total{{name=\"{name}\"}} {value}"
+                );
             },
         );
         render_handlers(&mut output, &self.handler_by_name);

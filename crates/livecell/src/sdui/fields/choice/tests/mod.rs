@@ -5,7 +5,7 @@ pub(super) use crate::sdui::strip_kx_anchors;
 use crate::sdui::{
     RenderOperation, SchemaComponent, SchemaComponentExt, Select, SelectOption, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 mod controls;

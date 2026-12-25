@@ -6,8 +6,8 @@ use crate::task::{CronCancelOutcome, TaskId, TaskOptions};
 use bytes::Bytes;
 use std::any::TypeId;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::time::SystemTime;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
@@ -27,11 +27,11 @@ mod tests;
 mod tombstone;
 pub(crate) use admission::admit_occurrence;
 pub(crate) use admit::{
-    announce_new_schedule, announce_owned_templates, CronAdmitReply, CronAdmitRequest, CronLabel,
-    CronTemplateSnapshot,
+    CronAdmitReply, CronAdmitRequest, CronLabel, CronTemplateSnapshot, announce_new_schedule,
+    announce_owned_templates,
 };
 pub(crate) use handoff::{
-    deliver_handoff, send_handoff, HandoffIntent, SeenHandoffReply, SeenHandoffRequest,
+    HandoffIntent, SeenHandoffReply, SeenHandoffRequest, deliver_handoff, send_handoff,
 };
 use occurrences::OccurrenceOwnership;
 pub(crate) use record::initial_occurrence;

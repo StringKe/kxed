@@ -2,7 +2,7 @@
 
 use super::feedback_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource};
-use crate::sdui::{stylesheet, PreEscaped, RenderSsr};
+use crate::sdui::{PreEscaped, RenderSsr, stylesheet};
 
 pub struct EmptyState {
     title: Option<Closure<String>>,

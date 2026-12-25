@@ -6,13 +6,13 @@ mod sync;
 
 pub use events::TreeEvent;
 pub use moves::{DropPosition, TreeMove};
-pub(crate) use sync::{ids as value_ids, TreeView, ValueBinding, ValueMode};
+pub(crate) use sync::{TreeView, ValueBinding, ValueMode, ids as value_ids};
 
-use super::check::{conduct_index, TreeCheckState};
+use super::TREE_FIELD_ROOT;
+use super::check::{TreeCheckState, conduct_index};
 use super::index::TreeIndex;
 use super::loader::{ErasedTreeLoader, TreeLoader};
 use super::node::TreeNode;
-use super::TREE_FIELD_ROOT;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 

@@ -5,7 +5,7 @@ mod spa;
 pub(crate) use immutable::IMMUTABLE_MATCH;
 pub(crate) use spa::StaticSpa;
 
-use super::{config_error, ConfigError, ConfigSection};
+use super::{ConfigError, ConfigSection, config_error};
 use axum::http::HeaderValue;
 use spa::{SpaEntrySection, SpaSection};
 use std::collections::HashSet;
@@ -160,7 +160,7 @@ pub(super) fn parse_precompressed(
             _ => {
                 return Err(error(format!(
                     "{field}[{position}] must be one of gzip, br, zstd"
-                )))
+                )));
             }
         };
         *slot = true;

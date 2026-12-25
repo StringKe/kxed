@@ -1,7 +1,7 @@
 use crate::mail::imap::error::{map_auth_error, map_imap_error};
 use crate::mail::imap::{
-    is_uid_validity_changed, ImapAccountConfig, ImapClient, ImapConfig, ImapFake, ImapIdleCancel,
-    ImapIdleEvent, ImapUidCursor,
+    ImapAccountConfig, ImapClient, ImapConfig, ImapFake, ImapIdleCancel, ImapIdleEvent,
+    ImapUidCursor, is_uid_validity_changed,
 };
 use crate::mail::{MailAuth, MailError, MailTlsMode};
 use async_imap::error::Error as AsyncImapError;
@@ -62,9 +62,11 @@ fn imap_config_defaults_and_credentials_validation() {
         .with_tls_mode(MailTlsMode::None)
         .validate()
         .unwrap_err();
-    assert!(remote_plain
-        .to_string()
-        .contains("allow_insecure_plaintext"));
+    assert!(
+        remote_plain
+            .to_string()
+            .contains("allow_insecure_plaintext")
+    );
     assert!(remote_plain.is_permanent());
 }
 

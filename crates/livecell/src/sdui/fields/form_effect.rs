@@ -1,8 +1,8 @@
 //! 零视觉占位的声明式表单联动组件：监听单个源字段变化并在浏览器端同步回填或清空目标字段，遵循 Alpine CSP 子集且不产出 `.kxed-field` 包装框。
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
-use crate::sdui::{bundles, view, AttrBag, AttrBagExt, RenderSink};
-use serde_json::{json, Value};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, bundles, view};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 #[derive(Clone)]

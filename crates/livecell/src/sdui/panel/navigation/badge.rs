@@ -3,7 +3,7 @@
 use crate::sdui::i18n::{MessageArg, PageLanguage};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
 use crate::sdui::{
-    render_to_string, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, Tooltip,
+    AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, Tooltip, render_to_string, view,
 };
 
 /// 延迟 badge 的 morph target 前缀。浏览器按 `lc-<target>` 找元素，前缀让导航 badge 与页面里其他 morph 目标不会撞名。
@@ -220,8 +220,8 @@ fn slug(key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
-        navigation_badge_target, NavigationBadge,
+        NavigationBadge, navigation_badge_html, navigation_badge_name_html,
+        navigation_badge_name_target, navigation_badge_target,
     };
     use crate::sdui::render_to_string;
     use crate::sdui::schema::{ClosureCtx, Color};

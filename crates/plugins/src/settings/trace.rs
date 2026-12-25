@@ -1,9 +1,9 @@
 //! `SettingsPlugin` 自报 `settings` trace 面板：记录配置组读写与特性开关判定/覆盖变更耗时与脱敏摘要。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, record_with,
 };
 use std::time::Instant;
 
@@ -14,26 +14,28 @@ pub(crate) struct SettingsTraceContributor;
 
 impl TraceContributor for SettingsTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(
-            SETTINGS_PANEL_ID,
-            "debug-panel-settings",
-            "Settings & Flags",
-        )
-        .with_category(TracePanelCategory::Data)
-        .with_order(42)
-        .with_view(TracePanelView::Table)
-        .with_columns(vec![
-            TraceColumnSpec::new("op", "debug-col-op", "Operation")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("target", "debug-col-key", "Target")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("detail", "debug-col-summary", "Detail")
-                .with_format(TraceColumnFormat::Text),
-            TraceColumnSpec::new("status", "debug-col-status", "Status")
-                .with_format(TraceColumnFormat::Status),
-            TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                .with_format(TraceColumnFormat::Duration),
-        ])]
+        vec![
+            TracePanelDescriptor::new(
+                SETTINGS_PANEL_ID,
+                "debug-panel-settings",
+                "Settings & Flags",
+            )
+            .with_category(TracePanelCategory::Data)
+            .with_order(42)
+            .with_view(TracePanelView::Table)
+            .with_columns(vec![
+                TraceColumnSpec::new("op", "debug-col-op", "Operation")
+                    .with_format(TraceColumnFormat::Badge),
+                TraceColumnSpec::new("target", "debug-col-key", "Target")
+                    .with_format(TraceColumnFormat::Code),
+                TraceColumnSpec::new("detail", "debug-col-summary", "Detail")
+                    .with_format(TraceColumnFormat::Text),
+                TraceColumnSpec::new("status", "debug-col-status", "Status")
+                    .with_format(TraceColumnFormat::Status),
+                TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                    .with_format(TraceColumnFormat::Duration),
+            ]),
+        ]
     }
 
     fn summarize(
@@ -139,17 +141,19 @@ pub(crate) fn record_op(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed_core::debug_trace::{scope, DebugTraceLimits, DebugTraceSession, TraceRegistry};
+    use kxed_core::debug_trace::{DebugTraceLimits, DebugTraceSession, TraceRegistry, scope};
     use std::sync::Arc;
 
     #[tokio::test]
     async fn settings_contributor_captures_and_summarizes_redacted_ops() {
         let registry = TraceRegistry::new();
         registry.register(Arc::new(SettingsTraceContributor));
-        assert!(registry
-            .panels()
-            .iter()
-            .any(|panel| panel.id == SETTINGS_PANEL_ID));
+        assert!(
+            registry
+                .panels()
+                .iter()
+                .any(|panel| panel.id == SETTINGS_PANEL_ID)
+        );
 
         let session = Arc::new(DebugTraceSession::new(
             "t1".into(),

@@ -1,6 +1,6 @@
 use super::{
-    ClaimLimit, StoredTask, StoredTaskType, TaskStoreError, MAX_STORE_CLAIM_BATCH,
-    MAX_STORE_DECLARATIONS,
+    ClaimLimit, MAX_STORE_CLAIM_BATCH, MAX_STORE_DECLARATIONS, StoredTask, StoredTaskType,
+    TaskStoreError,
 };
 use std::time::Duration;
 

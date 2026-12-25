@@ -23,8 +23,8 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
         Color, LiveComponent, LivecellRuntime, RenderCtx, RenderSsr, RouteSkeleton, SchemaNode,
         ThemeMode, Viewer,
     };
-    use std::sync::atomic::AtomicBool;
     use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
 
     #[derive(Default)]
     struct Home;
@@ -83,7 +83,7 @@ async fn panel_theme_sidebar_footer_without_theme_switch_and_page_with_skeleton(
 #[tokio::test]
 async fn app_layout_theme_switch_localizes_zh_and_account_tokens_url_fallback_works() {
     use super::Panel;
-    use crate::fly::panel::{collect_shells, AccountLinks, FrameVisit, PanelAccess};
+    use crate::fly::panel::{AccountLinks, FrameVisit, PanelAccess, collect_shells};
     use crate::sdui::{
         Language, LiveComponent, LivecellRuntime, Locale, RenderCtx, RenderSsr, Viewer,
     };

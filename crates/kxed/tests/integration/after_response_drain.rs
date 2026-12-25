@@ -1,11 +1,11 @@
 //! 停机时 HTTP drain 等 `ctx.after_response` 任务结束，graceful 窗口到期与连接一起取消。
 
-use crate::after_response::{app, get, until, Probe};
+use crate::after_response::{Probe, app, get, until};
 use kxed::http::HttpDrainSignal;
 use kxed::plugin::{Plugin, PluginResult, PluginStop};
 use kxed::prelude::*;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 
 const NOT_YET: u8 = 0;
 const RELEASED_FIRST: u8 = 1;

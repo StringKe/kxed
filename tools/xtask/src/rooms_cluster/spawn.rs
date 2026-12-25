@@ -1,7 +1,7 @@
 use crate::support::config_layer::{FULL_BACKEND_PROCESS_LOCAL, PROCESS_LOCAL_KEY};
 use crate::support::ports::Ports;
-use crate::support::process::{force_cleanup, ChildGuard};
-use anyhow::{ensure, Context, Result};
+use crate::support::process::{ChildGuard, force_cleanup};
+use anyhow::{Context, Result, ensure};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

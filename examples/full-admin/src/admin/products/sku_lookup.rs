@@ -1,8 +1,8 @@
 //! 规格编码填完后查一次库：编码被别的规格占用时在条目下方说明归属；没被占用且规格名还空着时，按编码后缀带出规格名。
 //! 提示写在条目的 `$code_hint` 里，只给渲染读，不进提交面。
 
-use crate::shop::entity::{product, sku};
 use crate::shop::Shop;
+use crate::shop::entity::{product, sku};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::sdui::{ClosureCtx, FieldChange, FormChangeCtx, Placeholder};
 use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, QueryFilter};

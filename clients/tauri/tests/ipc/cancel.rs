@@ -1,9 +1,9 @@
 //! 非流式调用的取消：`kxed_rpc_cancel` 对 resolve 与 reject 型的调用同样生效，执行被丢弃，调用以取消错误结束。
 
-use crate::support::{call, call_as, code, desktop, keychain, until, Local};
+use crate::support::{Local, call, call_as, code, desktop, keychain, until};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_tauri::Desktop;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::webview::PageLoadEvent;
 
 type Running = tokio::task::JoinHandle<Result<Value, Value>>;

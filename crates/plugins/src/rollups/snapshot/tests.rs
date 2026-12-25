@@ -117,7 +117,7 @@ async fn dirty_tidb_snapshot_session_surfaces_reset_errors_and_recovers_pool_on_
 #[cfg(feature = "seaorm-mysql")]
 mod tidb_real {
     use super::*;
-    use crate::rollups::clock::{elapsed_secs, SystemRollupClock};
+    use crate::rollups::clock::{SystemRollupClock, elapsed_secs};
     use sea_orm::{ConnectOptions, Database};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};

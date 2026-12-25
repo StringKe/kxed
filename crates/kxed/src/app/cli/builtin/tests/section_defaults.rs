@@ -1,12 +1,12 @@
 use super::super::config::{CHECK, SHOW};
 use super::show::the_row;
 use super::{call, json_of};
+use crate::App;
 use crate::app::config_check_tests::runtime_with;
 use crate::server::{RuntimeConfig, TaskStorageBackend};
-use crate::App;
-use kxed_core::command::ParsedArgs;
 use kxed_core::ConfigLoader;
-use serde_json::{json, Value};
+use kxed_core::command::ParsedArgs;
+use serde_json::{Value, json};
 
 async fn show_all(loader: ConfigLoader, namespace: &str) -> Value {
     let mut args = ParsedArgs::new();

@@ -1,9 +1,9 @@
 //! `HttpClientPlugin` 自报 `http_client` trace 面板：记录出站 HTTP 方法、脱敏目标、状态码、重试次数与耗时。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceThresholds,
+    record_with,
 };
 use std::time::Instant;
 
@@ -19,26 +19,28 @@ fn trace_summary_preserves_counts_labels_and_saturated_durations() {
 
 impl TraceContributor for HttpClientTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(
-            HTTP_CLIENT_PANEL_ID,
-            "debug-panel-http-client",
-            "Outbound HTTP",
-        )
-        .with_category(TracePanelCategory::Integration)
-        .with_order(60)
-        .with_view(TracePanelView::Table)
-        .with_columns(vec![
-            TraceColumnSpec::new("op", "debug-col-op", "Method")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("url", "debug-col-url", "Target")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("status", "debug-col-status", "Status")
-                .with_format(TraceColumnFormat::Status),
-            TraceColumnSpec::new("attempts", "debug-col-type", "Attempts")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                .with_format(TraceColumnFormat::Duration),
-        ])]
+        vec![
+            TracePanelDescriptor::new(
+                HTTP_CLIENT_PANEL_ID,
+                "debug-panel-http-client",
+                "Outbound HTTP",
+            )
+            .with_category(TracePanelCategory::Integration)
+            .with_order(60)
+            .with_view(TracePanelView::Table)
+            .with_columns(vec![
+                TraceColumnSpec::new("op", "debug-col-op", "Method")
+                    .with_format(TraceColumnFormat::Badge),
+                TraceColumnSpec::new("url", "debug-col-url", "Target")
+                    .with_format(TraceColumnFormat::Code),
+                TraceColumnSpec::new("status", "debug-col-status", "Status")
+                    .with_format(TraceColumnFormat::Status),
+                TraceColumnSpec::new("attempts", "debug-col-type", "Attempts")
+                    .with_format(TraceColumnFormat::Badge),
+                TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                    .with_format(TraceColumnFormat::Duration),
+            ]),
+        ]
     }
 
     fn summarize(

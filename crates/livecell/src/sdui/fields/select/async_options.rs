@@ -9,7 +9,7 @@ use crate::sdui::schema::nested::{Collector, NestedField};
 use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema};
 use crate::sdui::{PageLanguage, RenderOperation, Viewer};
 use futures_util::future::try_join_all;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;

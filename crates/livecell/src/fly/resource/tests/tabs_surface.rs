@@ -4,14 +4,14 @@
 
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::fly::resource::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
-use crate::fly::{DocumentLayout, PanelShellLayout, ADMIN_STYLE};
+use crate::fly::{ADMIN_STYLE, DocumentLayout, PanelShellLayout};
 use crate::sdui::infolist::{Infolist, TextEntry};
 use crate::sdui::layouts::{Fieldset, LocalizedTabs, Section, Tab, Tabs};
 use crate::sdui::table::{MemoryRecords, SharedRecordSource, Table, TableState};
 use crate::sdui::{
     Assets, LivecellRuntime, PageLanguage, Schema, TextColumn, TextInput, Toggle, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct AllowAll;

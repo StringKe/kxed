@@ -1,4 +1,4 @@
-use super::{render, AssetDescriptor, AssetDescriptorSource, ScriptOrder};
+use super::{AssetDescriptor, AssetDescriptorSource, ScriptOrder, render};
 use crate::{HeadTag, ViewAsset};
 
 pub(crate) const DEFAULT_ENDPOINT: &str = "/_livecell";

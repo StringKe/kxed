@@ -1,8 +1,8 @@
 use super::Tracking;
-use crate::fabric::{Dest, NodeId, Reject, TopicId, KIND_PRESENCE_SYNC};
+use crate::fabric::{Dest, KIND_PRESENCE_SYNC, NodeId, Reject, TopicId};
 use crate::presence::runtime::{FrameRetry, PresenceRuntime};
-use crate::presence::tracking::{TopicFrame, Tracked, ENTRIES_BYTE_BUDGET};
-use crate::presence::types::{SyncFrame, FRAME_RETRY_LIMIT, PRESENCE_TOPIC};
+use crate::presence::tracking::{ENTRIES_BYTE_BUDGET, TopicFrame, Tracked};
+use crate::presence::types::{FRAME_RETRY_LIMIT, PRESENCE_TOPIC, SyncFrame};
 use bytes::Bytes;
 use futures_util::stream::{self, StreamExt as _};
 use std::collections::HashMap;

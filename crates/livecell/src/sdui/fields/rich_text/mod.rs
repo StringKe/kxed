@@ -8,18 +8,18 @@ mod tests;
 
 pub use tool::RichTextTool;
 
-use super::file_upload::{IntoAccept, DEFAULT_IMAGE_MIME_TYPES};
+use super::file_upload::{DEFAULT_IMAGE_MIME_TYPES, IntoAccept};
 use super::pin_input::carrier::without_attrs;
 use crate::sdui::rich_text::RichTextPreset;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
     field::{Field, FieldChrome},
     field_api::field_builders,
     nested::{register_import_upload, register_long_value, register_upload_context},
     shape::Leaf,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
-use crate::sdui::{view, Assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, RenderSink, view};
 use serde_json::{Map, Value};
 
 /// 长度规则的 key，`validation_messages` 可按它覆盖文案。

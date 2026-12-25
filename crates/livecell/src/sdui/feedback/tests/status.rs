@@ -98,10 +98,12 @@ fn load_failure_offers_a_retry_action_only_when_declared() {
     assert!(
         !view(ViewState::Error("Network unavailable".to_string())).contains("kxed-result-extra")
     );
-    assert!(!StatusView::make(ViewState::Empty)
-        .retry("reloadOrders")
-        .render_to_string()
-        .contains("reloadOrders"));
+    assert!(
+        !StatusView::make(ViewState::Empty)
+            .retry("reloadOrders")
+            .render_to_string()
+            .contains("reloadOrders")
+    );
 }
 
 #[test]
@@ -127,7 +129,9 @@ fn replacements_take_over_and_state_is_evaluated_at_render_time() {
             ViewState::Loading
         }
     }));
-    assert!(dynamic
-        .render_schema_to_string(&context)
-        .contains("kxed-skeleton"));
+    assert!(
+        dynamic
+            .render_schema_to_string(&context)
+            .contains("kxed-skeleton")
+    );
 }

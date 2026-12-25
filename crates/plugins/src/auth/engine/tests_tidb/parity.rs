@@ -1,5 +1,5 @@
 use super::dataset::{build_parity_registry, parity_column_mappings, parity_dataset};
-use super::policy_suite::{build_parity_store, PARITY_POLICY_SRC};
+use super::policy_suite::{PARITY_POLICY_SRC, build_parity_store};
 use super::support::{query_tidb_ids, seed_records_table, with_temp_tidb};
 use crate::auth::engine::authorizer::CedarAuthorizer;
 use crate::auth::engine::filter::filter_plan_to_sea_query;

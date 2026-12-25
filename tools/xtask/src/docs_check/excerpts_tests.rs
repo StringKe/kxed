@@ -24,7 +24,9 @@ fn a_line_missing_from_the_file_fails_at_its_own_line() {
     let markdown = "<!-- 不编译：摘自 src/error.rs -->\n```rust,ignore\npub(crate) enum QuoteError {\n    UnknownSku(u64),\n}\n```\n";
     assert_eq!(
         check(markdown),
-        ["examples/demo/README.md:4: `UnknownSku(u64),` is not in examples/demo/src/error.rs, which the 不编译 comment says this block is excerpted from; copy the line from the file, or reword the comment if the block only sketches the usage"]
+        [
+            "examples/demo/README.md:4: `UnknownSku(u64),` is not in examples/demo/src/error.rs, which the 不编译 comment says this block is excerpted from; copy the line from the file, or reword the comment if the block only sketches the usage"
+        ]
     );
 }
 

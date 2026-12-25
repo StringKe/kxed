@@ -1,4 +1,4 @@
-use super::{check, Evidence, Summary};
+use super::{Evidence, Summary, check};
 use crate::datasource::events::{Event, Kind};
 use crate::datasource::handler::Settled;
 use crate::datasource::ledger::Row;
@@ -117,10 +117,12 @@ fn duplicate_or_mismatched_side_effects_fail() {
     assert!(missing.check().unwrap_err().contains("1 of 2 Tasks"));
     let mut early = Case::handover(3_200);
     early.rows[0].written_at_micros = 3_000;
-    assert!(early
-        .check()
-        .unwrap_err()
-        .contains("predates the revocation"));
+    assert!(
+        early
+            .check()
+            .unwrap_err()
+            .contains("predates the revocation")
+    );
 }
 
 #[test]
@@ -144,16 +146,19 @@ fn isolated_handler_that_keeps_running_fails() {
     effect.events[0]
         .1
         .insert(1, event("a", 1, Kind::SideEffect, 2_000));
-    assert!(effect
-        .check()
-        .unwrap_err()
-        .contains("after losing the datasource"));
+    assert!(
+        effect
+            .check()
+            .unwrap_err()
+            .contains("after losing the datasource")
+    );
     let mut late = Case::handover(3_200);
     late.events[0].1.push(event("a", 1, Kind::Revoked, 25_000));
-    assert!(late
-        .check()
-        .unwrap_err()
-        .contains("after the datasource healed"));
+    assert!(
+        late.check()
+            .unwrap_err()
+            .contains("after the datasource healed")
+    );
 }
 
 #[test]

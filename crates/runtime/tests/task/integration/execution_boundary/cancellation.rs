@@ -1,4 +1,4 @@
-use super::probe::{observed, GraphProbe, Probe, Stage};
+use super::probe::{GraphProbe, Probe, Stage, observed};
 use kxed_runtime::task::{
     CancellationToken, TaskHandle, TaskOutcome, TaskService, TaskSettings, TaskSpec,
 };

@@ -10,7 +10,7 @@ mod tests;
 mod vm_steps;
 use crate::support::evidence::{Evidence, StepRecord};
 use crate::{db_outage, fly_cluster, mixed_cluster, rooms_cluster, shutdown_load};
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::time::{Duration, Instant};
 
 pub struct Step {

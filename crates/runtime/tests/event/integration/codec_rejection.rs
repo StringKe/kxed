@@ -1,6 +1,6 @@
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::event::{
-    event, AppCtxEventFanout, EncodedEvent, EventJsonError, EventPlugin, Reject,
+    AppCtxEventFanout, EncodedEvent, EventJsonError, EventPlugin, Reject, event,
 };
 use kxed_runtime::fabric::{CountingHandler, FabricHandle};
 

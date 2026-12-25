@@ -1,13 +1,13 @@
 use super::*;
-use crate::web_ssr::http_assets::is_content_hashed;
 use crate::web_ssr::WebSsrPlugin;
+use crate::web_ssr::http_assets::is_content_hashed;
 #[cfg(feature = "security")]
 use crate::web_ssr::{SsrDocumentHook, SsrDocumentHookCtx, SsrDocumentHookSlot, SsrHookOutput};
 use axum::body::Body;
+use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, ETAG, IF_NONE_MATCH};
 #[cfg(feature = "security")]
 use axum::http::header::{CONTENT_SECURITY_POLICY, HOST};
-use axum::http::StatusCode;
 #[cfg(feature = "security")]
 use futures_util::future::BoxFuture;
 #[cfg(feature = "security")]

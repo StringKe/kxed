@@ -3,9 +3,9 @@
 
 use super::bind::SitePolicyApplier;
 use super::registrations::check_routes_and_listeners;
+use crate::App;
 use crate::plugin::{PluginResult, PluginRun, PublicHttpGraphs};
 use crate::server::{Runtime, RuntimeConfigParts};
-use crate::App;
 use parking_lot::Mutex;
 use std::sync::Arc;
 

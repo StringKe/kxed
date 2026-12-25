@@ -1,8 +1,8 @@
 use super::MemoryState;
 use crate::domain_events::history::{
-    build_history_page, NormalizedHistoryQuery, OutboxHistoryPage,
+    NormalizedHistoryQuery, OutboxHistoryPage, build_history_page,
 };
-use crate::domain_events::store::{is_stale_version, InboxCommit};
+use crate::domain_events::store::{InboxCommit, is_stale_version};
 use crate::domain_events::types::{InboxOutcome, OutboxRecord, WatermarkRecord};
 
 pub(super) fn commit_memory_inbox(state: &mut MemoryState, commit: InboxCommit) -> bool {

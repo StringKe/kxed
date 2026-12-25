@@ -89,9 +89,9 @@ impl SummaryRow {
     /// 用服务端计算闭包构造一行自定义合计（如加权 CPA、失败率）。
     pub fn computed(
         compute: impl Fn(&[Record], &RecordPage) -> BTreeMap<String, SummaryCell>
-            + Send
-            + Sync
-            + 'static,
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
         Self::new().compute(compute)
     }
@@ -115,9 +115,9 @@ impl SummaryRow {
     pub fn compute(
         mut self,
         compute: impl Fn(&[Record], &RecordPage) -> BTreeMap<String, SummaryCell>
-            + Send
-            + Sync
-            + 'static,
+        + Send
+        + Sync
+        + 'static,
     ) -> Self {
         self.compute = Some(Arc::new(compute));
         self

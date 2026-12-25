@@ -1,9 +1,8 @@
 //! `money` 模块单元测试与 proptest：覆盖多币种解析/格式化往返、防精度丢失、跨币种拒算与溢出保护。
 
 use super::{
-    format_minor_grouped_i128, format_minor_grouped_i64, format_minor_ungrouped_i64,
-    format_summary_i128, parse_minor_units_i128, parse_minor_units_i64, Currency, Money,
-    MoneyError,
+    Currency, Money, MoneyError, format_minor_grouped_i64, format_minor_grouped_i128,
+    format_minor_ungrouped_i64, format_summary_i128, parse_minor_units_i64, parse_minor_units_i128,
 };
 use proptest::prelude::*;
 

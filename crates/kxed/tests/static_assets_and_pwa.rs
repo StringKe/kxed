@@ -1,6 +1,6 @@
 #![cfg(all(feature = "static-files", feature = "templates", feature = "testing"))]
 
-use kxed::http::pwa::{service_worker_response, ManifestIcon, WebManifest};
+use kxed::http::pwa::{ManifestIcon, WebManifest, service_worker_response};
 use kxed::plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
 use kxed::prelude::*;
 use kxed::testing::TestApp;

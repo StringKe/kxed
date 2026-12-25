@@ -1,5 +1,5 @@
-use kxed_core::command::Cell;
 use kxed_core::ConfigRepository;
+use kxed_core::command::Cell;
 use serde_json::Value;
 
 pub(super) const REDACTED: &str = "<redacted>";

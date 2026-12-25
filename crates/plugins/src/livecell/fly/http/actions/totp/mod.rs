@@ -3,15 +3,15 @@ mod session;
 
 use super::forms::FieldIssue;
 use super::pages::Feedback;
-use super::{forms, pages, redirect, Failure, FlyAccounts, Words};
+use super::{Failure, FlyAccounts, Words, forms, pages, redirect};
 use crate::livecell::fly::http::profile::recovery::store_recovery_codes_flash;
 use crate::livecell::fly::http::status;
 use crate::session::Session;
 use axum::http::StatusCode;
 use axum::response::Response;
-use kxed_core::audit::{within_actor, Actor};
-use kxed_livecell::fly::account::AccountError;
+use kxed_core::audit::{Actor, within_actor};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::AccountError;
 use render::enrollment_page;
 use serde::{Deserialize, Serialize};
 use session::confirm_and_refresh;
@@ -59,7 +59,7 @@ pub(super) async fn action(
                 Ok(enrollment) => enrollment,
                 Err(feedback) => {
                     return pages::profile_response(accounts, words, session, Some(feedback), None)
-                        .await
+                        .await;
                 }
             };
             let now = crate::livecell::fly::sso_stateless::now_unix().unwrap_or(0);

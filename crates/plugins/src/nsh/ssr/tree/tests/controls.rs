@@ -93,17 +93,19 @@ fn waits_for_the_input_frame_and_replays_later_content_changes() {
     page.apply(MountBatch {
         items: vec![frame(2, 0.0, 0.0, 100.0, 32.0)],
     });
-    assert!(page
-        .render(&Value::Null)
-        .unwrap()
-        .contains("height:32px;padding:0;"));
+    assert!(
+        page.render(&Value::Null)
+            .unwrap()
+            .contains("height:32px;padding:0;")
+    );
     page.apply(MountBatch {
         items: vec![input_content(2, 8.0, 4.0, 92.5, 28.5)],
     });
-    assert!(page
-        .render(&Value::Null)
-        .unwrap()
-        .contains("height:32px;padding:4px 0px 0px 8px;"));
+    assert!(
+        page.render(&Value::Null)
+            .unwrap()
+            .contains("height:32px;padding:4px 0px 0px 8px;")
+    );
 }
 
 #[test]

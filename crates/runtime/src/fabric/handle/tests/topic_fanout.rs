@@ -146,9 +146,11 @@ async fn counted_topic_fanout_rejected_before_fanout_counts_missed_peers() {
         0,
         "没有活 peer 时没有人漏收"
     );
-    assert!(source
-        .render_metrics()
-        .contains("kxed_fabric_tell_reject_total{reason=\"too_large\"} 0"));
+    assert!(
+        source
+            .render_metrics()
+            .contains("kxed_fabric_tell_reject_total{reason=\"too_large\"} 0")
+    );
     update_test_members(&source, &[live_peer(20, 1, ProcessCapabilities::ALL)]);
     assert_eq!(
         source.tell_topic_counted(topic, KIND_BROADCAST, [0; 16], oversized),

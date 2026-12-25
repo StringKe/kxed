@@ -1,9 +1,9 @@
 //! 批量动作的真实逐条回执：只在底层执行协议（如 `SeaOrmStore::bulk` 或返回结构化 JSON 的 procedure）提供真实进度时使用，绝不猜测未回报的条目状态。
 
-use crate::fly::i18n;
 use crate::fly::ResourceError;
+use crate::fly::i18n;
 use crate::sdui::{EventCtx, MessageArg};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Procedure 返回 JSON 时必须显式携带该标记字段（`"$kxed_bulk_report": true`）才会被识别为框架批量回执。
 pub const BULK_REPORT_MARKER: &str = "$kxed_bulk_report";

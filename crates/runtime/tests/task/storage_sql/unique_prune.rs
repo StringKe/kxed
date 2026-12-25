@@ -1,11 +1,11 @@
 //! 唯一键行对 `TaskStore` 读接口不可见，清理只能从控制表的行数观察；Redis 的唯一键不走这张表，所以不放进共用的 storage_contract。
 
-use super::support::{admission, DatabaseFixture};
+use super::support::{DatabaseFixture, admission};
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{TaskAdmission, TaskStore, UniqueKey, UniquePolicy};
 use kxed_runtime::task::{TaskId, TaskStatus};
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use std::time::Duration;
 
 const PAGE: usize = 3;

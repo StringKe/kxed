@@ -1,7 +1,7 @@
 //! `./app vite plugin`：输出或校验内嵌的单文件 Vite 集成插件 `kxed-vite.ts`。
 //! 本模块不实现 `Plugin`，不链接 `/_rpc` 运行时，只登记离线命令组 `vite` 与子命令 `vite plugin`。
 
-use kxed_core::command::{usage_error, Command, Output};
+use kxed_core::command::{Command, Output, usage_error};
 use kxed_core::{AppCtx, AppErr};
 use std::fs;
 use std::path::{Path, PathBuf};

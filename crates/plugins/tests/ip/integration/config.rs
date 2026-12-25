@@ -1,9 +1,9 @@
 //! `ip.*` 的缺省值、来源优先级、脱敏与 fail-closed；`config check` 预检与 start 对同一份错误配置给出同一结论。
 
-use crate::support::{fixture, COUNTRY};
+use crate::support::{COUNTRY, fixture};
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_plugins::client_meta::{ClientMetaConfig, ClientMetaPlugin};
 use std::time::Duration;
 

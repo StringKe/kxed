@@ -37,20 +37,21 @@ mod translatable;
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-object-store")))]
 pub use attachment::Attachment;
 pub use batch::{
-    insert_many_chunked, prune_in_batches, query_in_chunks, BackfillGuard, BackfillGuardConfig,
-    BackfillGuardDecision, BackfillGuardMetrics, PruneOptions, PruneReport, SharedBackfillGuard,
+    BackfillGuard, BackfillGuardConfig, BackfillGuardDecision, BackfillGuardMetrics,
     DEFAULT_INSERT_CHUNK_SIZE, DEFAULT_MAX_SINGLE_BATCH_DURATION, DEFAULT_PRUNE_BATCH_SIZE,
     DEFAULT_PRUNE_PAUSE, DEFAULT_QUERY_IN_CHUNK_SIZE, DEFAULT_SLOW_BATCH_DURATION,
-    DEFAULT_SLOW_BATCH_THRESHOLD, DEFAULT_SLOW_BATCH_WINDOW, DEFAULT_SOFT_BACKOFF,
+    DEFAULT_SLOW_BATCH_THRESHOLD, DEFAULT_SLOW_BATCH_WINDOW, DEFAULT_SOFT_BACKOFF, PruneOptions,
+    PruneReport, SharedBackfillGuard, insert_many_chunked, prune_in_batches, query_in_chunks,
 };
 pub use capability::DatabaseCapability;
 pub use config::{
     AutoMigrateMode, DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode,
     TiDbSessionPresetConfig, TiDbSessionPresetFailurePolicy,
 };
+pub use connection::AsConnection;
 pub use connection::cause::ErrorCause;
 pub use connection::dialect::dialect;
-pub use connection::named::{NamedConnections, DATABASE_CONNECTION_MISSING};
+pub use connection::named::{DATABASE_CONNECTION_MISSING, NamedConnections};
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use connection::named_ops::NamedMigrations;
@@ -59,11 +60,10 @@ pub use connection::startup_schema::{
     ddl_lock_key, lock_for_ddl, lock_for_ddl_named, schema_current,
 };
 pub use connection::transaction::{
+    CancellableTransaction, DEFAULT_TRANSACTION_CLEANUP_TIMEOUT, RollbackConfirmation,
+    RollbackHandle, TimedTransactionError, TimeoutPhase, TransactionTimeoutOptions,
     begin_transaction, begin_transaction_with_options, transaction, transaction_for,
-    CancellableTransaction, RollbackConfirmation, RollbackHandle, TimedTransactionError,
-    TimeoutPhase, TransactionTimeoutOptions, DEFAULT_TRANSACTION_CLEANUP_TIMEOUT,
 };
-pub use connection::AsConnection;
 pub use ctx::AppCtxDatabase;
 pub use encrypted::Encrypted;
 pub use found::{
@@ -76,16 +76,16 @@ pub use kxed_macros::tenant;
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use migration::{
-    app_pending_migrations, down_serialized, is_registered_plugin_migration,
-    load_app_migration_models, migrate_serialized, registered_plugin_migrations, MigrationLock,
-    MigrationState, PluginMigrations, RollbackError, SeaOrmMigrations, SerializedMigration,
-    PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN,
+    MigrationLock, MigrationState, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN,
+    PluginMigrations, RollbackError, SeaOrmMigrations, SerializedMigration, app_pending_migrations,
+    down_serialized, is_registered_plugin_migration, load_app_migration_models, migrate_serialized,
+    registered_plugin_migrations,
 };
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub use paginate::fuzz_entry;
 pub use paginate::{PaginateJson, SortColumns};
-pub use plugin::{close_budget, SeaOrmPlugin};
+pub use plugin::{SeaOrmPlugin, close_budget};
 #[cfg(feature = "rollups")]
 pub(crate) use pool::mysql_release::TidbSnapshotDirtyGuard;
 pub use pool::release::bound_release;
@@ -98,17 +98,18 @@ pub use sea_orm::DatabaseConnection;
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
 pub use session_whitelist::{
-    preflight_session_statements, preflight_session_statements_with, session_statements_for,
-    SessionDialect, SessionPreflightReport, SessionProbeResult, SessionStatement,
-    MYSQL_TIDB_SESSION_STATEMENTS,
+    MYSQL_TIDB_SESSION_STATEMENTS, SessionDialect, SessionPreflightReport, SessionProbeResult,
+    SessionStatement, preflight_session_statements, preflight_session_statements_with,
+    session_statements_for,
 };
 #[doc(hidden)]
 pub use sql::statement as sql_statement;
 pub use tidb::{
-    build_mysql_add_index_ddl, create_table_with_options, drop_index_if_exists, ensure_index,
-    ensure_index_with_comment, ensure_tiflash_replica, index_exists, reject_duplicates,
-    render_create_index, render_create_table, ColumnCommentExt, RangeBound, RangePartition,
-    TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome, DEFAULT_DUPLICATE_SAMPLE_LIMIT,
+    ColumnCommentExt, DEFAULT_DUPLICATE_SAMPLE_LIMIT, RangeBound, RangePartition,
+    TiDbMigrationTarget, TiDbTableOptions, TiDbTtl, TiFlashOutcome, build_mysql_add_index_ddl,
+    create_table_with_options, drop_index_if_exists, ensure_index, ensure_index_with_comment,
+    ensure_tiflash_replica, index_exists, reject_duplicates, render_create_index,
+    render_create_table,
 };
 pub use translatable::Translatable;
 

@@ -1,5 +1,5 @@
-use super::prefixed::{IdFormat, PrefixedId};
 use super::IdError;
+use super::prefixed::{IdFormat, PrefixedId};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;

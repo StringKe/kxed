@@ -1,7 +1,7 @@
 use crate::task::{MapChildOutcome, MapCtx, MapReport, ReduceCtx, TaskCtx, TaskFailure, TaskMode};
 use kxed_core::{CallFailure, FailureClass};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -157,7 +157,7 @@ pub trait MapTask: TaskSpec<Output = MapReport> {
     type Child: NormalTask;
 
     fn map(self, ctx: &MapCtx<Self::Child>)
-        -> impl Future<Output = Result<(), Self::Error>> + Send;
+    -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 /// 两阶段 MapReduce 子图任务契约：`map` 阶段可变更新根状态并在封存后持久化检查点，全部子任务终结后由 `reduce` 汇总输出。

@@ -4,15 +4,17 @@ use super::wire::{
     TaskCancelReply, TaskControlMismatch, TaskControlRequest, TaskResultReply, TaskStatusReply,
 };
 use crate::task::codec::{decode_bounded, encode_bounded};
-use crate::task::{TaskId, TaskStatus, MAX_REMOTE_ENCODED_BYTES};
+use crate::task::{MAX_REMOTE_ENCODED_BYTES, TaskId, TaskStatus};
 use bytes::Bytes;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 const PINNED: &[(&str, &str)] = &[
     (
         "TaskControlRequest",
-        concat!("05050505", "05050505", "05050505", "05050505", "ac02", "0174", "02", "ee05"),
+        concat!(
+            "05050505", "05050505", "05050505", "05050505", "ac02", "0174", "02", "ee05"
+        ),
     ),
     ("TaskStatusReply::Found(Scheduled)", "0000"),
     ("TaskStatusReply::Found(Queued)", "0001"),
@@ -136,7 +138,11 @@ fn task_control_wire_bytes_are_pinned() {
         "every sample needs a pinned encoding"
     );
     for ((name, bytes), (_, pinned)) in actual.iter().zip(PINNED) {
-        assert_eq!(bytes.as_str(), *pinned, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md");
+        assert_eq!(
+            bytes.as_str(),
+            *pinned,
+            "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md"
+        );
     }
 }
 

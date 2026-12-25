@@ -1,4 +1,4 @@
-use super::attrs::{named_fields, parse_form_field, FormField};
+use super::attrs::{FormField, named_fields, parse_form_field};
 use crate::support::FlyPaths;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};

@@ -6,10 +6,10 @@ mod tests;
 
 use crate::manifest_check;
 use crate::manifest_check::version::{
-    active_stage_gate, check_version_against_gate, parse_release_version, ReleaseStage,
+    ReleaseStage, active_stage_gate, check_version_against_gate, parse_release_version,
 };
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use toml::{Table, Value};
@@ -140,7 +140,9 @@ pub(crate) fn resolve_target_version(
 
 fn next_alpha_version(current: &str) -> Result<String> {
     if parse_release_version(current) != Some(ReleaseStage::Alpha) {
-        bail!("--next-alpha requires current workspace version to match `0.0.<N>-alpha`, found `{current}`");
+        bail!(
+            "--next-alpha requires current workspace version to match `0.0.<N>-alpha`, found `{current}`"
+        );
     }
     let patch_text = current
         .strip_prefix("0.0.")

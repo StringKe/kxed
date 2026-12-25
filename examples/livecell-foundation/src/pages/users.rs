@@ -8,7 +8,7 @@ use kxed::plugins::livecell::sdui::{
     TableEvent, TableQuery, TableState, TernaryFilter, TextColumn,
 };
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

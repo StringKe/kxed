@@ -1,5 +1,5 @@
 use super::super::FaultStore;
-use crate::graph_service::support::{result, single_slot, Host};
+use crate::graph_service::support::{Host, result, single_slot};
 use crate::service_support::Probe;
 use crate::support::DatabaseFixture;
 use kxed_runtime::task::{ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskOutcome, TaskSpec};

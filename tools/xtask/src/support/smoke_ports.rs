@@ -2,7 +2,7 @@
 //! 每个进程占连续 5 个端口（HTTP=base，TCP=+1，UDP=+2，cluster=+3，gossip=+4），各 smoke 的进程用不同的槽位，互不重叠。
 
 use super::process;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 
 pub const BASE_VARIABLE: &str = "KXED_SMOKE_PORT_BASE";
 const SPAN: u16 = 5;
@@ -77,14 +77,17 @@ pub(crate) fn configured(value: Option<&str>) -> Result<Option<u16>> {
         .parse()
         .with_context(|| format!("{BASE_VARIABLE} must be a port number, got {value:?}"))?;
     if base < 1024 || u32::from(base) + u32::from(SPAN * SLOTS) > 49_152 {
-        bail!("{BASE_VARIABLE}={base} must leave {} ports between 1024 and the ephemeral range starting at 49152", SPAN * SLOTS);
+        bail!(
+            "{BASE_VARIABLE}={base} must leave {} ports between 1024 and the ephemeral range starting at 49152",
+            SPAN * SLOTS
+        );
     }
     Ok(Some(base))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{configured, SmokePorts, SLOTS, SPAN};
+    use super::{SLOTS, SPAN, SmokePorts, configured};
     use std::collections::BTreeSet;
 
     #[test]

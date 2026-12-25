@@ -1,7 +1,7 @@
-use super::{until, DatabaseFixture, FaultStore, Host, Probe, TaskOutcome};
+use super::{DatabaseFixture, FaultStore, Host, Probe, TaskOutcome, until};
 use crate::service_support::{settings, settled};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// 其他实例完成的任务收不到本机完成提示；同一实例的多个结果等待者共用一次存储读取，而不是各自按间隔读取。

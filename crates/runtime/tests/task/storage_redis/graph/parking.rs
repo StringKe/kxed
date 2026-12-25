@@ -58,12 +58,14 @@ async fn blocked_children_leave_the_ready_queue_until_capacity_frees() {
     assert_eq!(parked(&fixture).await, 198);
     assert_eq!(due_in_ready(&fixture).await, 0);
 
-    assert!(fixture
-        .store
-        .claim(request.clone())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        fixture
+            .store
+            .claim(request.clone())
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(parked(&fixture).await, 198);
 
     let mut standalone = admission();

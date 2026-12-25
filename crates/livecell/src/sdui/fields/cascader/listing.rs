@@ -5,7 +5,7 @@ use super::render::View;
 use super::tree::{self, Node, Path};
 use crate::sdui::fields::autocomplete::listbox;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 const COLUMNS: ElementKind = ElementKind::new("kxed-cascader-columns");
 const CHEVRON: ElementKind = ElementKind::new("kxed-cascader-chevron");

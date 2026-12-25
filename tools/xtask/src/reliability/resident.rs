@@ -1,5 +1,5 @@
 use crate::support::{self, evidence::Evidence};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 

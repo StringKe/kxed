@@ -1,10 +1,10 @@
 //! 统计块扩展形态与行内小组件：数字格式、趋势色、加载态、倒计时截止时间下发、Kbd、Highlight、Spoiler。
 
 use crate::sdui::widgets::{
-    css_length, format_remaining, highlight, iso_utc, Highlight, Kbd, Spoiler, Stat, StatTrend,
-    StatWidget,
+    Highlight, Kbd, Spoiler, Stat, StatTrend, StatWidget, css_length, format_remaining, highlight,
+    iso_utc,
 };
-use crate::sdui::{render_to_string, Color, SchemaNode};
+use crate::sdui::{Color, SchemaNode, render_to_string};
 use std::time::{Duration, UNIX_EPOCH};
 
 fn markup(stat: Stat) -> String {
@@ -168,7 +168,10 @@ fn kbd_nests_keys_of_a_combination() {
         "<kbd class=\"kxed-kbd\">Esc</kbd>"
     );
     let combo = super::strip_kx_anchors(&Kbd::keys(["Ctrl", "<K>"]).render_to_string());
-    assert_eq!(combo, "<kbd class=\"kxed-kbd-combo\"><kbd class=\"kxed-kbd\">Ctrl</kbd>+<kbd class=\"kxed-kbd\">&lt;K&gt;</kbd></kbd>");
+    assert_eq!(
+        combo,
+        "<kbd class=\"kxed-kbd-combo\"><kbd class=\"kxed-kbd\">Ctrl</kbd>+<kbd class=\"kxed-kbd\">&lt;K&gt;</kbd></kbd>"
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use crate::fabric::types::{is_task_transport_kind, KIND_RESIDENT_CALL, KIND_TASK_EXECUTE};
+use crate::fabric::types::{KIND_RESIDENT_CALL, KIND_TASK_EXECUTE, is_task_transport_kind};
 use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError};
 

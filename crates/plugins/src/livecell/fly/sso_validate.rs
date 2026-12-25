@@ -1,8 +1,8 @@
 use super::config::FlyAccountConfig;
 use super::sso::FlySsoConfig;
 use crate::session::overrides::{
-    canonical_host, extract_request_host, rewrite_url_host, validate_redirect_next,
-    SessionLoginRedirect, SessionOverrides,
+    SessionLoginRedirect, SessionOverrides, canonical_host, extract_request_host, rewrite_url_host,
+    validate_redirect_next,
 };
 use crate::session::sso_url::{is_local_only_allowed_host, valid_template_url};
 use axum::http::{HeaderMap, Uri};

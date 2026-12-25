@@ -2,7 +2,7 @@
 
 use super::{ProductDraft, STATUSES};
 use crate::shop::entity::{product, sku, stock_move};
-use crate::shop::{failed, now, Shop};
+use crate::shop::{Shop, failed, now};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, EntityTrait, QueryFilter, TransactionTrait,

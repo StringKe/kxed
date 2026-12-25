@@ -1,10 +1,10 @@
-use super::support::{fcm_config, recipient, setup_relay, FcmNotice, SEND_URL, TOKEN_URI};
+use super::support::{FcmNotice, SEND_URL, TOKEN_URI, fcm_config, recipient, setup_relay};
 use crate::http_client::{FakeResponse, HttpFake, Method};
 use crate::notify::fcm::{FcmChannel, FcmMessage};
-use crate::notify::store::sql::now_ms;
 use crate::notify::store::OUTBOX_TABLE;
+use crate::notify::store::sql::now_ms;
 use crate::seaorm::sea_orm::{ConnectionTrait, Statement};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[tokio::test]

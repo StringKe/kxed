@@ -8,7 +8,7 @@ use kxed::plugins::livecell::sdui::{
     GlobalSearchState, Image, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
     Notification, RenderCtx, RenderSsr, SchemaRender, Stat, StatWidget,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

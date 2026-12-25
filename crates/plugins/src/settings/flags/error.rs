@@ -1,5 +1,5 @@
-use crate::seaorm::sea_orm::DbErr;
 use crate::seaorm::ErrorCause;
+use crate::seaorm::sea_orm::DbErr;
 use std::fmt;
 
 /// 功能开关调用的稳定错误类别。消息只由本 crate 构造，不携带连接串或 SQL。

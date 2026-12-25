@@ -2,14 +2,14 @@
 
 mod render;
 
+use super::TableColumn;
 use super::action_binding::{
-    push_unique_action, resolve_cell_action, BoundRowAction, ConfirmConfig,
+    BoundRowAction, ConfirmConfig, push_unique_action, resolve_cell_action,
 };
 use super::builders::column_builders;
 use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
 use crate::sdui::overlay::OverlayPlacement;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::value::is_truthy;

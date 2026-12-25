@@ -41,7 +41,7 @@ pub(crate) fn impls(
             return Err(syn::Error::new_spanned(
                 &field.ty,
                 "#[tenant] column must be i64, Uuid or String",
-            ))
+            ));
         }
     };
     let variant = column::variant(field);

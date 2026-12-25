@@ -2,7 +2,7 @@ use bytes::Bytes;
 use kxed_bench::{CommandResult, USER_GATE_PAYLOAD, USER_GATE_UID};
 use kxed_runtime::fabric::{
     AckError, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricHandle, InboundMode,
-    MailboxHandler, Reject, Uid, KIND_CONNECTION_PUSH,
+    KIND_CONNECTION_PUSH, MailboxHandler, Reject, Uid,
 };
 use kxed_runtime::presence::{
     ClientFrame, FrameSendError, FrameSink, PresenceHandler, PresenceRuntime,

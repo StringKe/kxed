@@ -1,6 +1,6 @@
-use kxed_core::{is_path_rule, ConfigError, ConfigSection, SecretString};
+use kxed_core::{ConfigError, ConfigSection, SecretString, is_path_rule};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 /// 默认 NSH 服务端路由前缀。

@@ -1,7 +1,7 @@
 //! 服务端搜索过滤与高亮。命中节点与它的祖先保留，祖先在渲染时自动展开；命中节点之下的子树仍按用户自己的展开状态显示，因此可以从命中处继续往下看。只在已取回的节点里搜。
 
 use super::index::TreeIndex;
-use crate::sdui::{view, AssetCollector, ElementKind, HtmlBuffer, RenderSink, RenderSsr};
+use crate::sdui::{AssetCollector, ElementKind, HtmlBuffer, RenderSink, RenderSsr, view};
 use std::collections::HashSet;
 
 pub(crate) struct TreeFilter {
@@ -84,21 +84,23 @@ impl TreeFilter {
 /// 只在原字符边界上开始和结束匹配。多字符小写映射须完整命中，返回非重叠的 UTF-8 字节区间。
 fn ranges<'a>(label: &'a str, query: &'a [char]) -> impl Iterator<Item = (usize, usize)> + 'a {
     let mut chars = label.char_indices();
-    std::iter::from_fn(move || 'search: loop {
-        let mut probe = chars.clone();
-        let (start, _) = chars.next()?;
-        let mut remaining = query.iter();
-        while let Some((at, ch)) = probe.next() {
-            for lower in ch.to_lowercase() {
-                if remaining.next() != Some(&lower) {
-                    continue 'search;
+    std::iter::from_fn(move || {
+        'search: loop {
+            let mut probe = chars.clone();
+            let (start, _) = chars.next()?;
+            let mut remaining = query.iter();
+            while let Some((at, ch)) = probe.next() {
+                for lower in ch.to_lowercase() {
+                    if remaining.next() != Some(&lower) {
+                        continue 'search;
+                    }
+                }
+                if remaining.len() == 0 {
+                    chars = probe;
+                    return Some((start, at + ch.len_utf8()));
                 }
             }
-            if remaining.len() == 0 {
-                chars = probe;
-                return Some((start, at + ch.len_utf8()));
-            }
+            return None;
         }
-        return None;
     })
 }

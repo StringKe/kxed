@@ -1,13 +1,13 @@
 //! 服务器内存策略：可逐出的实例拒绝连接与健康检查；noeviction 写满时提交有界失败、确定未写入，腾出内存后同一个 store 不重连就恢复。
 
-use super::server::{round_image, Server};
-use super::support::{admission, claim, Fixture};
+use super::server::{Server, round_image};
+use super::support::{Fixture, admission, claim};
 use fred::interfaces::KeysInterface;
 use kxed_core::testing::EVENT_LIMIT;
+use kxed_runtime::task::TaskStatus;
 use kxed_runtime::task::storage::{
     Inspection, RedisTaskStore, RedisTaskStoreConfig, TaskStore, TaskStoreError,
 };
-use kxed_runtime::task::TaskStatus;
 use std::time::Duration;
 
 const MISCONFIGURED: TaskStoreError =

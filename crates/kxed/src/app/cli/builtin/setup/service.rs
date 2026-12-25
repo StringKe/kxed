@@ -2,11 +2,11 @@
 
 use super::service_ops;
 use super::service_spec::{ServiceOptions, ServiceSpec};
-use super::systemd::{self, io_failure, Scope};
+use super::systemd::{self, Scope, io_failure};
 use super::unit::{is_plain_name, is_plain_path};
-use crate::app::cli::builtin::{flag, optional, ready, Builtin};
 use crate::AppErr;
-use kxed_core::command::{usage_error, ArgKind, ArgSpec, CommandTier, ParsedArgs, Table};
+use crate::app::cli::builtin::{Builtin, flag, optional, ready};
+use kxed_core::command::{ArgKind, ArgSpec, CommandTier, ParsedArgs, Table, usage_error};
 use std::path::{Path, PathBuf};
 
 pub(super) const WORKDIR: ArgSpec = optional(

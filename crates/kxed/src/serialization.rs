@@ -41,7 +41,7 @@ pub(crate) fn payload_encode_reusing<T>(
 where
     T: serde::Serialize + ?Sized,
 {
-    use kxed_core::__private::{encode_cbor_into, EncodeFailure};
+    use kxed_core::__private::{EncodeFailure, encode_cbor_into};
     encode_cbor_into(value, buffer, limit).map_err(|failure| match failure {
         EncodeFailure::TooLarge => PayloadError::TooLarge,
         EncodeFailure::Invalid(error) => PayloadError::Invalid(error),

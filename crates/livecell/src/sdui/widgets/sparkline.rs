@@ -2,9 +2,9 @@
 
 use super::geometry::{Bounds, Plot};
 use super::svg;
+use crate::sdui::RenderSink;
 use crate::sdui::feedback::clamp_percent;
 use crate::sdui::schema::ElementKind;
-use crate::sdui::RenderSink;
 
 /// 迷你图的 viewBox。CSS 已经固定它的显示高度与 100% 宽度，这里只需要一个够密的坐标网格，`preserveAspectRatio` 关掉等比后横向铺满卡片。
 const SPARK_WIDTH: f64 = 240.0;

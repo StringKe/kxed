@@ -1,12 +1,12 @@
-use crate::templates::embedded::{has_dot_segment, normalize_name, EmbeddedTemplates};
+use crate::templates::embedded::{EmbeddedTemplates, has_dot_segment, normalize_name};
 use crate::templates::rendered::{Format, Rendered};
-use crate::templates::request_ctx::{current_request_data, ContextExtender};
+use crate::templates::request_ctx::{ContextExtender, current_request_data};
 use crate::templates::sites::SiteTemplateEntry;
 #[cfg(feature = "templates-autoreload")]
-use crate::templates::sites::{reload_if_changed, BaseOrigin};
+use crate::templates::sites::{BaseOrigin, reload_if_changed};
 use kxed_core::AppErr;
 use minijinja::value::Serde;
-use minijinja::{path_loader, Environment, ErrorKind};
+use minijinja::{Environment, ErrorKind, path_loader};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -196,8 +196,12 @@ fn validate_http_route(documents: &[Value]) -> Result<()> {
 fn validate_paths(mut paths: Vec<(&str, &str)>, route: &str) -> Result<()> {
     paths.sort();
     contract(
-        !paths.iter().any(|(_, value)| OPERATIONS_PATHS.contains(value)),
-        format!("{route} must not publish /healthz or /readyz; workloads serve them only on their operations port"),
+        !paths
+            .iter()
+            .any(|(_, value)| OPERATIONS_PATHS.contains(value)),
+        format!(
+            "{route} must not publish /healthz or /readyz; workloads serve them only on their operations port"
+        ),
     )?;
     contract(
         paths == expected_http_paths(),

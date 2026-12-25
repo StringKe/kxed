@@ -57,11 +57,13 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
             .await,
         Err(AuthError::Invalid)
     );
-    assert!(second
-        .load(&token.session.id, token.session.created_at + 2, true)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        second
+            .load(&token.session.id, token.session.created_at + 2, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         second
             .prune(token.session.created_at + 2, 10)
@@ -85,11 +87,13 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
             .unwrap(),
         1
     );
-    assert!(first
-        .load(&token.session.id, token.session.created_at, true)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        first
+            .load(&token.session.id, token.session.created_at, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     let token = auth
         .issue_token(AuthPrincipal::new("swap-user"), LoginOptions::default())
@@ -104,15 +108,19 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
     replacement.info.id = "a".repeat(32);
     replacement.principal.tenant = Some("tenant-b".into());
     replacement.info.tenant = replacement.principal.tenant.clone();
-    assert!(second
-        .replace(&token.session.id, replacement.clone(), &super::audit(now))
-        .await
-        .unwrap());
-    assert!(first
-        .load(&token.session.id, now, false)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        second
+            .replace(&token.session.id, replacement.clone(), &super::audit(now))
+            .await
+            .unwrap()
+    );
+    assert!(
+        first
+            .load(&token.session.id, now, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let stored = first
         .load(&replacement.info.id, now, false)
         .await
@@ -121,21 +129,27 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
     assert_eq!(stored.info.tenant.as_deref(), Some("tenant-b"));
     let mut late = replacement.clone();
     late.info.id = "b".repeat(32);
-    assert!(!first
-        .replace(&token.session.id, late.clone(), &super::audit(now))
-        .await
-        .unwrap());
-    assert!(second
-        .load(&late.info.id, now, false)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        !first
+            .replace(&token.session.id, late.clone(), &super::audit(now))
+            .await
+            .unwrap()
+    );
+    assert!(
+        second
+            .load(&late.info.id, now, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
     late.principal.subject = "other-user".into();
     late.info.subject = "other-user".into();
-    assert!(!first
-        .replace(&replacement.info.id, late, &super::audit(now))
-        .await
-        .unwrap());
+    assert!(
+        !first
+            .replace(&replacement.info.id, late, &super::audit(now))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         second
             .revoke("swap-user", RevokeScope::All, &super::audit(now))
@@ -170,11 +184,13 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
         .await
         .unwrap();
     let now = replacement.session.created_at;
-    assert!(second
-        .load(&devices[0].session.id, now, false)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        second
+            .load(&devices[0].session.id, now, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         second
             .revoke(
@@ -186,11 +202,13 @@ pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthSto
             .unwrap(),
         1
     );
-    assert!(first
-        .load(&replacement.session.id, now, true)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        first
+            .load(&replacement.session.id, now, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         second
             .load(&devices[1].session.id, now, false)

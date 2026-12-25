@@ -1,6 +1,6 @@
 //! 分页的 wire 事件：页码按钮是结构化调用 `$pagination.<名>.$page`，参数 `[页码]`；每页条数下拉与直接写页码是 `field:$pagination.<名>.per_page|page` 更新。名字不完全相同一律 Ignored。
 
-use super::{PaginationState, KEY_PAGE, KEY_PER_PAGE, PAGINATION_FIELD_ROOT};
+use super::{KEY_PAGE, KEY_PER_PAGE, PAGINATION_FIELD_ROOT, PaginationState};
 use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
 

@@ -1,4 +1,4 @@
-use super::{TestApp, EVENT_LIMIT};
+use super::{EVENT_LIMIT, TestApp};
 use std::time::SystemTime;
 
 impl TestApp {

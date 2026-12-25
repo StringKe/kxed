@@ -1,14 +1,14 @@
 //! 新建页的保存：校验、写入，成功后按 `AfterCreate` 跳转。
 
 use super::CreatePage;
+use crate::SubmitRejectionKind;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::parts::form::PendingSaveConfirm;
 use crate::fly::resource::feedback::{form_write_error, notify_error};
-use crate::fly::resource::pages::{can_view, AfterCreate};
-use crate::fly::resource::{audit, denied, ResourceContract};
+use crate::fly::resource::pages::{AfterCreate, can_view};
+use crate::fly::resource::{ResourceContract, audit, denied};
 use crate::sdui::EventCtx;
-use crate::SubmitRejectionKind;
 use serde_json::Value;
 
 impl<R: ResourceContract> CreatePage<R> {

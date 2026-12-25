@@ -1,15 +1,15 @@
 //! 状态机单次转移的准备、落盘提交归口与幂等重放解码逻辑。
 
+use crate::state_machine::StateMachineError;
 use crate::state_machine::core::{
     AfterTransitionEvent, EventKey, FireOptions, GuardCtx, StateKey, TransitionOutcome,
 };
 use crate::state_machine::runtime::{BoundMachine, FinalizedCommit, PreparedCommit, TypedRecord};
 use crate::state_machine::store::{
-    now_unix_ms, CommitRequest, CommitResult, MachineRecord, TransitionRecord,
+    CommitRequest, CommitResult, MachineRecord, TransitionRecord, now_unix_ms,
 };
-use crate::state_machine::StateMachineError;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 impl<S, E, C> BoundMachine<S, E, C>
 where

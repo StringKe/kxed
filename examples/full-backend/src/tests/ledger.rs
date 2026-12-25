@@ -1,7 +1,7 @@
 use super::{message, run, token};
 use kxed::serde_json::Value;
-use kxed::testing::{TestClient, EVENT_LIMIT};
-use kxed::tokio::time::{sleep, Instant};
+use kxed::testing::{EVENT_LIMIT, TestClient};
+use kxed::tokio::time::{Instant, sleep};
 use std::collections::BTreeSet;
 use std::time::Duration;
 

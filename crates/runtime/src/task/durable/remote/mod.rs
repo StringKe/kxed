@@ -7,7 +7,7 @@ mod tests;
 pub(crate) use observer::{Guarded, RemoteLease};
 
 use crate::task::storage::TaskLease;
-use crate::task::{RemoteExecuteRequest, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
+use crate::task::{MAX_REMOTE_ENCODED_BYTES, RemoteExecuteRequest, TaskSubmitError};
 use bytes::Bytes;
 
 const FENCED_FRAME_VERSION: u8 = 6;

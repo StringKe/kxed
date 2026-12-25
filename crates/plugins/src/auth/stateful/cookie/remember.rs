@@ -1,8 +1,8 @@
 use super::cookie_store_failed;
-use crate::auth::stateful::{now, AuthStore};
+use crate::auth::stateful::{AuthStore, now};
 use crate::auth::{AuthError, AuthKind, AuthSessions, StoredAuthSession, UnavailableCause};
 use crate::session::tower_sessions::cookie::time::OffsetDateTime;
-use crate::session::{persist_until, Session};
+use crate::session::{Session, persist_until};
 
 impl AuthSessions {
     /// 将会话 Cookie 的持久到期时间对齐至共享会话下所有勾选「记住我」记录（含待绑定的 `pending`）的最晚到期时刻。

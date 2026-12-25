@@ -1,8 +1,8 @@
 use super::display::positional_to_bound;
 use super::parse::parse_variant;
-use super::{generate, Class, Outcome, SideEffectShape};
+use super::{Class, Outcome, SideEffectShape, generate};
 use quote::quote;
-use syn::{parse_quote, DeriveInput, Variant};
+use syn::{DeriveInput, Variant, parse_quote};
 
 fn declared(variant: Variant) -> (String, Class, bool) {
     match parse_variant(&variant).expect("variant parses") {

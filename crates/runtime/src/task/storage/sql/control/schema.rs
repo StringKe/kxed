@@ -1,7 +1,7 @@
+use crate::task::storage::TaskStoreError;
+use crate::task::storage::sql::TaskTables;
 use crate::task::storage::sql::driver::Driver;
 use crate::task::storage::sql::schema::comments::{inline_comment, table_options};
-use crate::task::storage::sql::TaskTables;
-use crate::task::storage::TaskStoreError;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 pub(in crate::task::storage::sql) fn create_table_ddl(

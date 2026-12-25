@@ -1,7 +1,7 @@
 use super::wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, CallFailure};
 use axum::http::StatusCode;
-use kxed_core::{call_failure_error_of, FailureClass};
+use kxed_core::{FailureClass, call_failure_error_of};
 use kxed_runtime::fabric::{AskError, AskHandlerError, Reject};
 use serde::{Deserialize, Serialize};
 

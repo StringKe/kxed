@@ -1,6 +1,6 @@
 use super::support::Render;
-use crate::sdui::actions::modal_testing::open_state;
 use crate::sdui::actions::Modal;
+use crate::sdui::actions::modal_testing::open_state;
 use crate::sdui::overlay::OverlayPlacement;
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::TableState;

@@ -1,6 +1,6 @@
-use super::{record, schema, SqlTaskStore, TaskStoreError};
-use crate::task::storage::{NameCount, StatusCount};
+use super::{SqlTaskStore, TaskStoreError, record, schema};
 use crate::task::TaskStatus;
+use crate::task::storage::{NameCount, StatusCount};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Func, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, QueryResult};
 

@@ -71,12 +71,16 @@ async fn cors_preflight_rejects_unauthorized_origin_without_allow_origin() {
         .await
         .expect("denied preflight");
     assert_eq!(denied.status(), 200);
-    assert!(!denied
-        .headers()
-        .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
-    assert!(!denied
-        .headers()
-        .contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS));
+    assert!(
+        !denied
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+    );
+    assert!(
+        !denied
+            .headers()
+            .contains_key(header::ACCESS_CONTROL_ALLOW_CREDENTIALS)
+    );
     assert_eq!(denied.text().await.expect("denied body"), "");
 
     running.shutdown().await.expect("shutdown");

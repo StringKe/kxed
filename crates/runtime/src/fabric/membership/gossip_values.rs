@@ -1,8 +1,8 @@
 //! gossip kv 的文本编解码：定长十六进制，解析失败一律 `None`，由调用方决定是丢弃整条 peer 还是退回默认值。
 
 use super::LivePeer;
-use crate::fabric::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::fabric::TaskAdmissionGates;
+use crate::fabric::types::{MAX_NODES, NodeId, ProcessCapabilities};
 use chitchat::{ChitchatId, NodeState};
 use std::net::SocketAddr;
 use std::str::FromStr;

@@ -3,7 +3,7 @@
 use super::hooks::{self, AccountHookView};
 use super::page::{AccountBlock, AccountNavItem};
 use crate::hooks::AccountHook;
-use crate::sdui::{icons, view, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, icons, view};
 
 pub(super) struct Parts<'a> {
     pub title: &'a str,

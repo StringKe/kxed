@@ -4,7 +4,7 @@
 mod cdp;
 mod server;
 
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 const LOADS: usize = 3;

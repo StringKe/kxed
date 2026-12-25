@@ -1,4 +1,4 @@
-use super::{not_found, page, resource, Deadlines, Panel};
+use super::{Deadlines, Panel, not_found, page, resource};
 use crate::sdui::{LivecellRuntime, MountError};
 use std::collections::BTreeSet;
 use std::sync::Arc;

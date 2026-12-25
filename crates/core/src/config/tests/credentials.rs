@@ -1,7 +1,7 @@
 use super::super::*;
 use super::ServerConfig;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use std::fs;
 use std::path::{Path, PathBuf};
 

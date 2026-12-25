@@ -130,9 +130,9 @@ mod tests {
     use kxed::axum::body::Bytes;
     use kxed::axum::http::header::CONTENT_TYPE;
     use kxed::axum::http::{HeaderMap, HeaderValue, StatusCode};
+    use kxed::plugins::object_store::object_store::ObjectStoreExt;
     use kxed::plugins::object_store::object_store::path::Path;
     use kxed::plugins::object_store::object_store::signer::{Method, SignedUrlOptions, Url};
-    use kxed::plugins::object_store::object_store::ObjectStoreExt;
     use std::sync::{Arc, Mutex};
 
     fn storage_with(max_bytes: usize, max_objects: usize) -> DemoStorage {

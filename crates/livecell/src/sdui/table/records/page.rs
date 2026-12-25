@@ -1,8 +1,8 @@
 //! 表格数据的搬运类型：一行记录、一页结果与取数错误。行用 `serde_json::Value` 表示，列闭包以整条记录为求值根，这里因此不认识任何字段类型。
 
-pub use super::error::RecordError;
-use super::group::{summaries_value, RecordGroup};
 use super::PageCursors;
+pub use super::error::RecordError;
+use super::group::{RecordGroup, summaries_value};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;

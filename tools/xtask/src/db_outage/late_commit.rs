@@ -5,8 +5,8 @@ use super::client::sleep_path;
 use super::docker::Container;
 use super::outage::PROBE_MS;
 use super::run::Run;
-use crate::support::idempotent::{classify, Submitted, Tally, Unconfirmed};
-use anyhow::{anyhow, ensure, Result};
+use crate::support::idempotent::{Submitted, Tally, Unconfirmed, classify};
+use anyhow::{Result, anyhow, ensure};
 use std::time::{Duration, Instant};
 
 /// 长于接纳期限，504 返回之后锁仍在。

@@ -1,12 +1,12 @@
 //! ledger plugin 的集群分片归属适配器：基于 Fabric HRW 做 fail-closed 归属判定并生成单调 Fencing 令牌。
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use kxed_ledger::{InstalledLedgerPlacement, LedgerOwnership, LedgerPlacement};
-use kxed_runtime::fabric::{placement, FabricHandle};
+use kxed_runtime::fabric::{FabricHandle, placement};
 use parking_lot::Mutex;
 
 /// facade 私有归属判定：把账本 `group_id` 喂给 Fabric HRW，`kxed-ledger` 全程不感知 `NodeId`。

@@ -2,16 +2,16 @@ use super::multi_site_registry;
 use crate::auth::engine::store::{EntityStore, MemoryEntityStore, StoredEntity, StoredPolicy};
 use crate::auth::engine::{CedarAuthorizer, SqlEntityStore, StoredEdge};
 use crate::auth::sync::{
-    AppAuthzManifest, AuthSyncHub, AuthSyncSpoke, RoleTemplateManifest,
-    MESH_METHOD_REGISTER_MANIFEST,
+    AppAuthzManifest, AuthSyncHub, AuthSyncSpoke, MESH_METHOD_REGISTER_MANIFEST,
+    RoleTemplateManifest,
 };
 use crate::mesh::plugin::test_mesh_loopback_pair;
 use kxed_core::audit::Actor;
 use kxed_core::auth::{EntityUid, SchemaFragment};
 use sea_orm::Database;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 模拟升级前旧版 Spoke / Hub 的 5 字段角色模板 postcard 线缆结构。
 #[derive(Clone, Debug, Serialize, Deserialize)]

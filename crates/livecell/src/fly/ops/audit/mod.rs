@@ -16,15 +16,15 @@ use crate::fly::i18n::{msg, text};
 use crate::fly::ops::AuditLogPresenter;
 use crate::fly::{RecordHeading, ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    cell_text, Badge, Infolist, PageLanguage, PreEscaped, Schema, Section, Surface, Table,
-    TableQuery, TableSort, TableState, TextEntry,
+    Badge, Infolist, PageLanguage, PreEscaped, Schema, Section, Surface, Table, TableQuery,
+    TableSort, TableState, TextEntry, cell_text,
 };
 use detail::{changes_entry, summary_infolist};
 pub use history_relation::{
-    audit_history_relation, AuditHistoryAuthorizer, RecordAuditHistoryResource,
+    AuditHistoryAuthorizer, RecordAuditHistoryResource, audit_history_relation,
 };
 pub use labels::audit_entity_candidates;
-use labels::{action_label_key, color_of, entity_label_key, kind_label_key, KIND_COLORS};
+use labels::{KIND_COLORS, action_label_key, color_of, entity_label_key, kind_label_key};
 use serde_json::Value;
 use view::build_table;
 

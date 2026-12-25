@@ -4,7 +4,7 @@ use kxed::config::SecretString;
 use kxed::plugins::auth::{AuthPrincipal, LoginOptions, LoginStep};
 use kxed::plugins::livecell::FlyTwoFactor;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub const ROUTE: &str = "/api/login";
 pub const TWO_FACTOR_ROUTE: &str = "/api/login/two-factor";

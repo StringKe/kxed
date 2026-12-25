@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod tests;
 
-use super::validation::{is_empty_value, loose_eq};
 use super::ClosureCtx;
+use super::validation::{is_empty_value, loose_eq};
 use crate::sdui::value::{cell_text, is_truthy};
 use serde_json::Value;
 

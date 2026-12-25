@@ -1,6 +1,6 @@
 use crate::{compose, support};
-use anyhow::{bail, Result};
-use serde_json::{json, Map, Value};
+use anyhow::{Result, bail};
+use serde_json::{Map, Value, json};
 use std::fs;
 use std::io::Write;
 use std::process::{Command, Stdio};

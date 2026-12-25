@@ -35,13 +35,13 @@ pub(super) fn header(frame: &Frame<'_>, group: &RecordGroup, sink: &mut RenderSi
 
 #[cfg(test)]
 mod tests {
+    use crate::Locale;
+    use crate::sdui::SchemaComponentExt;
     use crate::sdui::schema::ClosureCtx;
     use crate::sdui::table::query::{TableGroup, TableQuery};
     use crate::sdui::table::records::MemoryRecords;
     use crate::sdui::table::state::TableState;
     use crate::sdui::table::{Table, TextColumn};
-    use crate::sdui::SchemaComponentExt;
-    use crate::Locale;
     use serde_json::json;
     use std::sync::Arc;
 

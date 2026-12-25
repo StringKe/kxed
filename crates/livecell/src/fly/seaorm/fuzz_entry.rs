@@ -1,7 +1,7 @@
 //! `fly_table_cursor` 的入口：浏览器回传的 cursor 经 `CursorPlan::new` 解码、按列类型转换后写进 SQL 条件，这条路径只能经 crate 私有类型到达。
 
 use super::{
-    cursor::CursorStart, query::json_value, ColumnRule, DataScope, SeaOrmStore, StoreResult,
+    ColumnRule, DataScope, SeaOrmStore, StoreResult, cursor::CursorStart, query::json_value,
 };
 use crate::sdui::{SortDirection, TableGroup, TableQuery, TableSort};
 use sea_orm::prelude::DateTimeUtc;

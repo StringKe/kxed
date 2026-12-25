@@ -1,5 +1,5 @@
 use super::{all, gates, lint, select_group};
-use crate::doctor::{needed, Purpose, TOOLS};
+use crate::doctor::{Purpose, TOOLS, needed};
 use crate::gate::{plan, steps::Step};
 use crate::support;
 
@@ -71,13 +71,15 @@ fn ci_fast_group_option_selects_gates_or_lint_and_rejects_invalid_values() {
 
     assert!(select_group(vec!["--group".into()]).is_err());
     assert!(select_group(vec!["--group".into(), "unknown".into()]).is_err());
-    assert!(select_group(vec![
-        "--group".into(),
-        "gates".into(),
-        "--group".into(),
-        "lint".into()
-    ])
-    .is_err());
+    assert!(
+        select_group(vec![
+            "--group".into(),
+            "gates".into(),
+            "--group".into(),
+            "lint".into()
+        ])
+        .is_err()
+    );
 }
 
 #[test]

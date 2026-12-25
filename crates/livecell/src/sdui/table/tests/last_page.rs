@@ -2,12 +2,12 @@
 
 use crate::sdui::table::query::TableQuery;
 use crate::sdui::table::records::{
-    record_loader, MemoryRecords, Record, RecordPage, RecordSource, SharedRecordSource,
+    MemoryRecords, Record, RecordPage, RecordSource, SharedRecordSource, record_loader,
 };
 use crate::sdui::table::state::{LoadStatus, TableState};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn rows(count: u64) -> Vec<serde_json::Value> {
     (1..=count)

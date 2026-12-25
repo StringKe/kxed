@@ -1,4 +1,4 @@
-use kxed::plugins::livecell::{fly::account::*, Viewer};
+use kxed::plugins::livecell::{Viewer, fly::account::*};
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 

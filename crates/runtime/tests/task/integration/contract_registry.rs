@@ -1,18 +1,18 @@
 use crate::support;
 
 use kxed_runtime::task::{
-    CancellationToken, ChildKey, CronSchedule, IdempotencyKey, InstanceTrigger, MapChildOutcome,
-    MapReport, NormalTask, RetryPolicy, TaskCtx, TaskFailure, TaskMode, TaskOptionsError,
-    TaskOutcome, TaskRegisterError, TaskService, TaskServiceError, TaskSettings, TaskSpec,
-    TaskStatus, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES, MAX_TASK_INPUT_BYTES,
-    MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES, REQUEST_ENVELOPE_OVERHEAD,
+    CancellationToken, ChildKey, CronSchedule, IdempotencyKey, InstanceTrigger,
+    MAX_REMOTE_ENCODED_BYTES, MAX_TASK_INPUT_BYTES, MAX_TASK_RESULT_BYTES,
+    MIN_ENCODED_RESULT_BYTES, MapChildOutcome, MapReport, NormalTask, REQUEST_ENVELOPE_OVERHEAD,
+    RetryPolicy, TaskCtx, TaskFailure, TaskMode, TaskOptionsError, TaskOutcome, TaskRegisterError,
+    TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
 };
 use serde::{Deserialize, Serialize};
 use std::future::IntoFuture;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
-use support::{payload, read_payload, CountingTask, EchoTask, SERIALIZATIONS, SERIAL_TEST};
+use support::{CountingTask, EchoTask, SERIAL_TEST, SERIALIZATIONS, payload, read_payload};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();

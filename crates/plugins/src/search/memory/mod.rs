@@ -12,8 +12,8 @@ use self::index::MemoryIndex;
 #[cfg(feature = "analytics")]
 use crate::analytics::{AnalyticsEngine, AnalyticsQuery, AnalyticsRows, MAX_ANALYTICS_ROWS};
 use crate::search::{
-    Engine, EngineCapabilities, IndexSchema, IndexWriter, OperationOutcome, SearchEngine,
-    SearchError, SearchHits, SearchRequest, Total, MAX_LIMIT,
+    Engine, EngineCapabilities, IndexSchema, IndexWriter, MAX_LIMIT, OperationOutcome,
+    SearchEngine, SearchError, SearchHits, SearchRequest, Total,
 };
 use serde_json::Value;
 use std::collections::HashMap;

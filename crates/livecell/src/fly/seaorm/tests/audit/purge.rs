@@ -104,15 +104,19 @@ pub(in super::super) async fn unaudited_target_delete(db: &DatabaseConnection) {
         .delete(&viewer, owner, target.0)
         .await
         .expect("deleting an unaudited target removes its own link first");
-    assert!(plain_label::Entity::find_by_id(target.0)
-        .one(db)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(ledger_plain_label::Entity::find()
-        .filter(ledger_plain_label::Column::LabelId.eq(target.0))
-        .one(db)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        plain_label::Entity::find_by_id(target.0)
+            .one(db)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        ledger_plain_label::Entity::find()
+            .filter(ledger_plain_label::Column::LabelId.eq(target.0))
+            .one(db)
+            .await
+            .unwrap()
+            .is_none()
+    );
 }

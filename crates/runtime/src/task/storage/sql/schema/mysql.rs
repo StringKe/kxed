@@ -1,4 +1,4 @@
-use super::{builds, indexes, Driver, TaskStoreError, TaskTables};
+use super::{Driver, TaskStoreError, TaskTables, builds, indexes};
 use crate::task::storage::backend::unavailable;
 use crate::task::storage::sql::driver::quoted;
 use kxed_core::audit::SqlDialect;

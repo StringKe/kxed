@@ -8,7 +8,7 @@ mod types;
 
 pub use emit::generate;
 
-use kxed_core::command::{usage_error, Command, Output};
+use kxed_core::command::{Command, Output, usage_error};
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::description::{read_document, write_or_check};
 use std::path::PathBuf;

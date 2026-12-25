@@ -1,10 +1,10 @@
 use futures_util::{SinkExt, StreamExt};
+use kxed::App;
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
     RenderSsr,
 };
-use kxed::App;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -63,11 +63,13 @@ async fn browser_cookie_mounts_multiple_pages_in_one_livecell_session() {
 
     let first_message = message(&mut first_socket).await;
     assert_eq!(first_message["event_id"], "notify-first");
-    assert!(first_message["effects"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|effect| effect["target"] == "livecell-notifications"));
+    assert!(
+        first_message["effects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|effect| effect["target"] == "livecell-notifications")
+    );
     let request = event(&second, "notify-second", "notify");
     second_socket
         .send(tokio_tungstenite::tungstenite::Message::Text(

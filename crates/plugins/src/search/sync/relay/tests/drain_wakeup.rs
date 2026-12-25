@@ -1,12 +1,12 @@
-use crate::seaorm::sea_orm::DatabaseTransaction;
 use crate::seaorm::SeaOrmPlugin;
+use crate::seaorm::sea_orm::DatabaseTransaction;
 use crate::search::sync::{
     ClaimedChange, DeadLetter, DeadLetterEntry, DeadLetterReplay, ImportProgress, OutboxBacklog,
     SearchSyncStore, SyncFence, SyncRegistry, SyncStatus, SyncStoreFuture,
 };
 use crate::search::{Search, SearchError, SearchPlugin};
 use kxed_core::plugin::BackgroundDrain;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

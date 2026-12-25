@@ -1,11 +1,11 @@
 use super::args::{
-    parse_exclusive, parse_exclusive_policy, parse_template, Exclusive, ExclusivePolicy,
-    EXCLUSIVE_FORM, UNIQUE_FORM,
+    EXCLUSIVE_FORM, Exclusive, ExclusivePolicy, UNIQUE_FORM, parse_exclusive,
+    parse_exclusive_policy, parse_template,
 };
 use super::signature::inspect;
-use super::unique::{parse_unique_until, UniqueUntil};
+use super::unique::{UniqueUntil, parse_unique_until};
 use proc_macro2::Span;
-use syn::{parse_quote, ItemImpl, LitStr};
+use syn::{ItemImpl, LitStr, parse_quote};
 
 fn exclusive(template: &str) -> syn::Result<Exclusive> {
     parse_exclusive(LitStr::new(template, Span::call_site()))

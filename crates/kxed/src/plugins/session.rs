@@ -8,20 +8,20 @@ pub use kxed_plugins::session::RedisSessionStore;
 ))]
 pub use kxed_plugins::session::SqlSessionStore;
 pub use kxed_plugins::session::{
-    clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated, mark_authenticated,
-    persist_until, session_block, tower_sessions, verify_csrf, AppCtxSession, CookieProtection,
-    CsrfError, CsrfToken, Expiry, FlashedInput, LoadedRecord, MemorySessionStore,
+    AUTHENTICATED_KEY, AppCtxSession, CSRF_HEADER, CSRF_SESSION_KEY, CookieProtection, CsrfError,
+    CsrfToken, Expiry, FlashedInput, LoadedRecord, MemorySessionStore, PERSIST_UNTIL_KEY,
     ParseSessionKeyError, RequireCsrfHeader, SameSiteConfig, Session, SessionAnonymousConfig,
     SessionBackend, SessionBackendKind, SessionBackendOperation, SessionBlock, SessionBlockService,
     SessionCapability, SessionClass, SessionConfig, SessionCookieConfig, SessionError,
     SessionExpiry, SessionKey, SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionReader,
     SessionRecords, SessionStore, SessionStoreLocality, SessionStoreScope, SessionTables,
-    StoredRecord, AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
+    StoredRecord, clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated,
+    mark_authenticated, persist_until, session_block, tower_sessions, verify_csrf,
 };
 #[cfg(feature = "session-lease")]
 pub use kxed_plugins::session::{
-    lease, AppCtxDeviceLease, DeviceLease, DeviceLeaseCapability, DeviceLeaseError,
-    DeviceLeasePlugin, Lease,
+    AppCtxDeviceLease, DeviceLease, DeviceLeaseCapability, DeviceLeaseError, DeviceLeasePlugin,
+    Lease, lease,
 };
 #[cfg(all(
     any(

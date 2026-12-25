@@ -5,7 +5,7 @@ mod xlsx_stream;
 #[cfg(feature = "object-store")]
 pub(crate) use csv_stream::{encode_csv_header, encode_csv_rows};
 #[cfg(all(feature = "xlsx", feature = "object-store"))]
-pub(crate) use xlsx_stream::{export_xlsx_tempfile, TempFileChunkReader};
+pub(crate) use xlsx_stream::{TempFileChunkReader, export_xlsx_tempfile};
 
 use crate::config::{DEFAULT_EXPORT_PAGE_SIZE, DEFAULT_MAX_EXPORT_ROWS};
 use crate::{CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, TabularSchema};

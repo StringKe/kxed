@@ -100,9 +100,11 @@ fn each_wire_is_validated_once_before_connection_fanout() {
     connections.send_all(&uid, frame).expect("fanout");
     assert_eq!(BINARY_CALLS.load(Ordering::Relaxed), 1);
     assert_eq!(WEBSOCKET_CALLS.load(Ordering::Relaxed), 1);
-    assert!(receivers
-        .iter_mut()
-        .all(|receiver| receiver.try_recv().is_ok()));
+    assert!(
+        receivers
+            .iter_mut()
+            .all(|receiver| receiver.try_recv().is_ok())
+    );
 }
 
 struct RetainingSink {

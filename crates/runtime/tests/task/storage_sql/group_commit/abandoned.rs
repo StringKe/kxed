@@ -1,5 +1,5 @@
-use super::{admission, grouped, leases, row_lock_fixture, spawn_checkpoint, spawn_finish, store};
 use super::{RowLock, TaskStore};
+use super::{admission, grouped, leases, row_lock_fixture, spawn_checkpoint, spawn_finish, store};
 use kxed_core::testing::EVENT_LIMIT;
 
 // 单连接池让后续接纳同时见证批次通道与池连接归还，不能靠另一条空闲连接掩盖泄漏。

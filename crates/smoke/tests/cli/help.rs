@@ -1,6 +1,6 @@
 //! 命令树的帮助、用法错误与按 plugin 注册出现的命令。
 
-use crate::support::{cli, cli_with, Workdir, PROBE_ENV};
+use crate::support::{PROBE_ENV, Workdir, cli, cli_with};
 
 const ANSI: &str = "\u{1b}[";
 

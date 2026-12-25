@@ -75,10 +75,12 @@ async fn custom_prefix_tables_support_full_lifecycle_without_default_tables() {
     let loaded = store.load("sess-1", 1_060, true).await.unwrap().unwrap();
     assert_eq!(loaded.info.last_seen_at, 1_060);
 
-    assert!(store
-        .rebind("sess-1", "cookie-a", "cookie-b", 1_006)
-        .await
-        .unwrap());
+    assert!(
+        store
+            .rebind("sess-1", "cookie-a", "cookie-b", 1_006)
+            .await
+            .unwrap()
+    );
     let listed = store.list("alice", 1_007).await.unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].cookie_id.as_deref(), Some("cookie-b"));
@@ -117,8 +119,8 @@ async fn custom_prefix_tables_support_full_lifecycle_without_default_tables() {
 }
 
 #[tokio::test]
-async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_exceeds_absolute_expiry(
-) {
+async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_exceeds_absolute_expiry()
+ {
     let mut options = ConnectOptions::new("sqlite::memory:");
     options.max_connections(1).sqlx_logging(false);
     let db = Database::connect(options).await.unwrap();
@@ -207,21 +209,27 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
     // 4. 存量旧记录可正常读取并在接近绝对上限时续期，但 expires_at 与 expires_at_utc 严禁越过 absolute_expires_at。
     let near_cap_now = abs_exp - 100;
     // 先在 t = base_now + 500 续期一次推进到 base_now + 1100，再在 t = base_now + 1050 推进，最后在 abs_exp - 100 推进。
-    assert!(store
-        .load("legacy-1", base_now + 500, true)
-        .await
-        .unwrap()
-        .is_some());
-    assert!(store
-        .load("legacy-1", base_now + 1_050, true)
-        .await
-        .unwrap()
-        .is_some());
-    assert!(store
-        .load("legacy-1", base_now + 1_600, true)
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        store
+            .load("legacy-1", base_now + 500, true)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        store
+            .load("legacy-1", base_now + 1_050, true)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        store
+            .load("legacy-1", base_now + 1_600, true)
+            .await
+            .unwrap()
+            .is_some()
+    );
     let renewed = store
         .load("legacy-1", near_cap_now, true)
         .await
@@ -247,11 +255,13 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
     assert_eq!(stored_abs_utc.unix_timestamp(), abs_exp);
 
     // 越过 absolute_expires_at 后必须失效（即使 idle_secs 尚未耗尽）。
-    assert!(store
-        .load("legacy-1", abs_exp, true)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store
+            .load("legacy-1", abs_exp, true)
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     // 5. 新写入会话（含 ReplaceAll 单设备互斥）应完整写入全部新列，软删释放 active_single_device_key 后可再登录。
     let audit = AuthAudit {
@@ -294,16 +304,20 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
         .issue(single_b, LoginPolicy::ReplaceAll, 4, &audit_b)
         .await
         .unwrap();
-    assert!(store
-        .load("single-a", audit_b.now + 1, false)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(store
-        .load("single-b", audit_b.now + 1, false)
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        store
+            .load("single-a", audit_b.now + 1, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .load("single-b", audit_b.now + 1, false)
+            .await
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]

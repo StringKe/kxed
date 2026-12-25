@@ -14,7 +14,7 @@ use crate::protocol::get;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse, Response};
 
 async fn deny(_request: Request, _next: Next) -> Response {

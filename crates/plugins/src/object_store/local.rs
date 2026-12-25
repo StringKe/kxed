@@ -1,6 +1,6 @@
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// `object_store.local.*`：本机目录后端。写了这一段，[`ObjectStorePlugin::new`](crate::object_store::ObjectStorePlugin::new) 就把对象存到 `root` 下，跳过 `object_store.s3`；两段同时配置时预检与 build 同样失败。
 #[derive(Debug, Deserialize)]

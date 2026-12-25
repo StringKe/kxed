@@ -2,7 +2,7 @@
 //! `include_str!` 挂进 rustdoc，否则 API 改名后示例不会触发任何门禁。不能单独编译的片段标 `ignore`，
 //! 紧挨着 fence 的上一行写 `<!-- 不编译：理由 -->`；info string 只留 rustdoc 认识的属性，写错的属性会让块被照常编译。
 
-use super::{join, markdown, read, Tracked};
+use super::{Tracked, join, markdown, read};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;

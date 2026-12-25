@@ -1,6 +1,6 @@
 //! 加密的 MapReduce：mapper 结束时写进 `checkpoint_graph_map` 的 reducer 状态与 child 的输入在存储里都是密文，reduce 照常读回。
 
-use super::encrypted::{first_key, sealed, SealedProbe, SECRET};
+use super::encrypted::{SECRET, SealedProbe, first_key, sealed};
 use super::service_support::{settled, until_async};
 use super::support::DatabaseFixture;
 use kxed_runtime::task::{

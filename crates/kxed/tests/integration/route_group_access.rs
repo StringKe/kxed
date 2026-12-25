@@ -5,7 +5,7 @@ use kxed::auth::{
     DenyReason, FilterPlan, FilterRequest,
 };
 use kxed::axum::extract::Request;
-use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::middleware::{Next, from_fn};
 use kxed::axum::response::Response;
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,

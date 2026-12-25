@@ -1,8 +1,8 @@
-use kxed_livecell::fly::account::*;
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::*;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(super) struct Directory {
     state: Mutex<State>,

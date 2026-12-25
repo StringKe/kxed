@@ -21,8 +21,8 @@ mod tables;
 mod unregistered;
 
 pub use config::{
-    SyncConfig, SyncSettings, DEFAULT_BATCH_SIZE, DEFAULT_IMPORT_PAGE_SIZE, MAX_BATCH_SIZE,
-    MAX_IMPORT_PAGE_SIZE,
+    DEFAULT_BATCH_SIZE, DEFAULT_IMPORT_PAGE_SIZE, MAX_BATCH_SIZE, MAX_IMPORT_PAGE_SIZE, SyncConfig,
+    SyncSettings,
 };
 pub use dead_letter::{DeadLetter, DeadLetterEntry, DeadLetterReplay, MAX_REPLAY_ROWS};
 pub use import::{ImportOptions, ImportReport};
@@ -40,9 +40,9 @@ pub use sql::{
 pub use status::{OutboxBacklog, SyncStatus};
 pub use store::{SearchSyncStore, SqlSearchSyncStore, SyncStoreFuture};
 pub use tables::{
-    SearchSyncTables, DEAD_LETTER_TABLE_SUFFIX, OUTBOX_TABLE_SUFFIX, PROGRESS_TABLE_SUFFIX,
+    DEAD_LETTER_TABLE_SUFFIX, OUTBOX_TABLE_SUFFIX, PROGRESS_TABLE_SUFFIX, SearchSyncTables,
 };
-pub(crate) use unregistered::{backlogs, purge, NamedBacklog, Purged};
+pub(crate) use unregistered::{NamedBacklog, Purged, backlogs, purge};
 
 use crate::search::SearchError;
 use std::future::Future;

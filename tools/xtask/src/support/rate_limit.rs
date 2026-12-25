@@ -2,7 +2,7 @@
 //! 429 由限流层在 handler 之前给出，没有副作用，按 Retry-After 有界重试，不能当成被测行为的结果。
 
 use crate::protocol::http::Response;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::time::{Duration, Instant};
 
 const ATTEMPTS: usize = 50;

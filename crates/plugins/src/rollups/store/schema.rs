@@ -1,12 +1,12 @@
 use super::tables::RollupTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::sql::comments::{
-    self, column_comment, table_comment, CommentedColumn, CommentedIndex, TableComments,
+    self, CommentedColumn, CommentedIndex, TableComments, column_comment, table_comment,
 };
 use crate::seaorm::sql::indexes::Index;
-use crate::seaorm::SqlDialect;
 
 const WINDOWS_TABLE_COMMENT: &str = "汇总账本窗口：每个汇总任务记录发布水位、重扫与重建进度";
 const MARKS_TABLE_COMMENT: &str = "汇总账本标记：记录各汇总任务已处理的时间切片";

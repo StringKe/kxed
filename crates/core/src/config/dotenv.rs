@@ -1,8 +1,8 @@
+use super::ConfigError;
 use super::loader::kxed_environment;
 use super::source::present;
-use super::ConfigError;
-use config::builder::DefaultState;
 use config::ConfigBuilder;
+use config::builder::DefaultState;
 use std::path::{Path, PathBuf};
 
 pub(super) const ENVIRONMENT_SELECTOR: &str = "KXED_ENV";

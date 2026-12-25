@@ -5,8 +5,8 @@ use kxed_runtime::task::{
 };
 use std::time::Duration;
 use support::cron::scripted::TogglePlacement;
-use support::cron::{every_second, metric_value, seen_transfer_total, FixedPlacement};
-use support::{settle, EchoTask};
+use support::cron::{FixedPlacement, every_second, metric_value, seen_transfer_total};
+use support::{EchoTask, settle};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -83,11 +83,13 @@ async fn owner_to_foreign_migration_hands_off_the_seen_window_to_the_peer() {
     // A 先作为 owner 真正触发一次，让它的 record 攒出 revision > 0。
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
-    assert!(!handle_a
-        .occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        !handle_a
+            .occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     let migration_before = migration_total(&service_a.render_metrics());
     let applied_before_a = seen_transfer_total(&service_a.render_metrics(), "applied");
@@ -251,11 +253,13 @@ async fn seen_handoff_from_another_incarnation_is_stale() {
     // A 以 owner 身份真正触发一次，seen window 里才有值得交接的内容。
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
-    assert!(!handle_a
-        .occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        !handle_a
+            .occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     // B 取消后按同样内容重建：id 不变，代次前进一代。
     assert_eq!(
@@ -287,11 +291,13 @@ async fn seen_handoff_from_another_incarnation_is_stale() {
     holder.set(CronOwnership::Owned);
     tokio::time::advance(Duration::from_secs(2)).await;
     settle().await;
-    assert!(!rebuilt
-        .occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        !rebuilt
+            .occurrences(kxed_runtime::task::CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     service_a.shutdown().await.unwrap();
     service_b.shutdown().await.unwrap();

@@ -7,13 +7,13 @@ mod tests;
 
 use crate::doctor;
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use preflight::{preflight_redis, resolve_env};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
-use suites::{all_suite_names, Suite, REQUIRED_SUITES, ROLE_SPLIT_FILTER, ROLE_SPLIT_SUITE};
+use suites::{REQUIRED_SUITES, ROLE_SPLIT_FILTER, ROLE_SPLIT_SUITE, Suite, all_suite_names};
 
 pub const USAGE: &str = "ci-redis [--url <redis-url>] [--only <suite>] [--list]";
 

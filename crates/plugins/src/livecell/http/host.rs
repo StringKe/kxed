@@ -1,12 +1,12 @@
 //! `LivecellPlugin::with_host` / `with_hosts` 的精确域名规范化、请求 Host 提取与路由隔离分发。
 
-use axum::extract::Request;
-use axum::http::header::HOST;
-use axum::http::Method;
-use axum::response::{IntoResponse, Response};
 use axum::Router;
+use axum::extract::Request;
+use axum::http::Method;
+use axum::http::header::HOST;
+use axum::response::{IntoResponse, Response};
 use futures_util::future::BoxFuture;
-use kxed_core::{claims_reserved_http_path, parse_authority, AppErr};
+use kxed_core::{AppErr, claims_reserved_http_path, parse_authority};
 use std::collections::HashSet;
 use std::convert::Infallible;
 use std::future::Future;

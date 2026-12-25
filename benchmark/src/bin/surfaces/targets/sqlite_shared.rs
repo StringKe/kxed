@@ -1,15 +1,15 @@
-use super::support::{config_values, payload, text, IO_LIMIT};
+use super::support::{IO_LIMIT, config_values, payload, text};
 use super::tasks::Submitter;
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::app::AppCtxAccess as _;
-use kxed::plugins::seaorm::{transaction, DatabaseConnection, SeaOrmPlugin};
+use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin, transaction};
 use kxed::serde_json::json;
 use kxed::{App, AppErr};
 use kxed_bench::histogram::Histogram;
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 

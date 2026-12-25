@@ -4,8 +4,8 @@ use super::super::{
     Account, AccountFlags, CreateTransferResult, LedgerEngine, Transfer, TransferFlags,
 };
 use super::{
-    assert_balanced, fund_account, must_create_accounts, user_account, CODE_FEE, CODE_TREASURY,
-    LEDGER_ETH, LEDGER_USDT, TX_AUTH, TX_CAPTURE, TX_PAY, TX_SWAP,
+    CODE_FEE, CODE_TREASURY, LEDGER_ETH, LEDGER_USDT, TX_AUTH, TX_CAPTURE, TX_PAY, TX_SWAP,
+    assert_balanced, fund_account, must_create_accounts, user_account,
 };
 
 const WEI_PER_ETH: u128 = 1_000_000_000_000_000_000;

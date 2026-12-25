@@ -57,7 +57,9 @@ fn a_module_spelling_its_type_without_underscores_fails() {
     ];
     assert_eq!(
         concatenated("plugins/x/src/fields/codeeditor/mod.rs", &source),
-        ["plugins/x/src/fields/codeeditor/mod.rs:2: module `codeeditor` spells `CodeEditor` without underscores; name the module `code_editor`"]
+        [
+            "plugins/x/src/fields/codeeditor/mod.rs:2: module `codeeditor` spells `CodeEditor` without underscores; name the module `code_editor`"
+        ]
     );
     assert!(concatenated("plugins/x/src/fields/code_editor/mod.rs", &source).is_empty());
     assert!(concatenated("plugins/x/src/editor.rs", &source).is_empty());

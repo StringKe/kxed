@@ -2,7 +2,7 @@ use super::checked::{Checked, Mark};
 use super::{Cascader, CascaderOption};
 use crate::sdui::schema::{ClosureCtx, Validator};
 use crate::sdui::{RenderOperation, SchemaComponentExt, ShowChecked, Size, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render_with(field: &Cascader, state: Value) -> String {
@@ -44,9 +44,11 @@ fn path(segments: &[&str]) -> Vec<String> {
 #[test]
 fn single_values_must_be_enabled_leaf_paths_unless_change_on_select() {
     let field = region();
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"region": ["zj", "hz"]})));
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"region": ["zj", "hz"]}))
+    );
     assert!(Validator::new().field(&field).is_valid(&json!({})));
     let errors = Validator::new()
         .field(&field)
@@ -72,36 +74,50 @@ fn single_values_must_be_enabled_leaf_paths_unless_change_on_select() {
         );
     }
     let parents = region().change_on_select();
-    assert!(Validator::new()
-        .field(&parents)
-        .is_valid(&json!({"region": ["zj"]})));
-    assert!(Validator::new()
-        .field(&parents)
-        .is_valid(&json!({"region": ["sh"]})));
+    assert!(
+        Validator::new()
+            .field(&parents)
+            .is_valid(&json!({"region": ["zj"]}))
+    );
+    assert!(
+        Validator::new()
+            .field(&parents)
+            .is_valid(&json!({"region": ["sh"]}))
+    );
 }
 
 #[test]
 fn multiple_values_accept_any_known_level_and_lazy_trees_use_the_path_check() {
     let field = region().multiple();
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"region": [["zj"], ["js", "nj"]]})));
-    assert!(!Validator::new()
-        .field(&field)
-        .is_valid(&json!({"region": [["zj"], ["xx"]]})));
-    assert!(!Validator::new()
-        .field(&field)
-        .is_valid(&json!({"region": "zj"})));
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"region": [["zj"], ["js", "nj"]]}))
+    );
+    assert!(
+        !Validator::new()
+            .field(&field)
+            .is_valid(&json!({"region": [["zj"], ["xx"]]}))
+    );
+    assert!(
+        !Validator::new()
+            .field(&field)
+            .is_valid(&json!({"region": "zj"}))
+    );
 
     let lazy = Cascader::make("region")
         .options([CascaderOption::new("sh", "Shanghai").lazy()])
         .validate_path_with(|path, _| path.first().is_some_and(|first| first == "sh"));
-    assert!(Validator::new()
-        .field(&lazy)
-        .is_valid(&json!({"region": ["sh", "pd"]})));
-    assert!(!Validator::new()
-        .field(&lazy)
-        .is_valid(&json!({"region": ["bj"]})));
+    assert!(
+        Validator::new()
+            .field(&lazy)
+            .is_valid(&json!({"region": ["sh", "pd"]}))
+    );
+    assert!(
+        !Validator::new()
+            .field(&lazy)
+            .is_valid(&json!({"region": ["bj"]}))
+    );
 }
 
 #[test]

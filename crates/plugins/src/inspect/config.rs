@@ -1,6 +1,6 @@
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// `inspect.max_entries` 的上限：每条记录至多约 40 KiB（见 README 的容量一节），一万条约 400 MiB。
 pub const MAX_ENTRIES: usize = 10_000;

@@ -1,4 +1,4 @@
-use super::{validate_pipeline_name, BatchIngestConfig, BatchPipelineOptions, DeadLetterPolicy};
+use super::{BatchIngestConfig, BatchPipelineOptions, DeadLetterPolicy, validate_pipeline_name};
 use kxed_core::ConfigLoader;
 
 #[test]
@@ -91,10 +91,12 @@ fn pipeline_builders_replace_only_the_requested_field() {
         BatchIngestBackendKind::DiskSpool
     );
     assert_eq!(options.disk_spool, Some(disk));
-    assert!(options
-        .with_redis_consumer_group("bad name")
-        .resolve(&base)
-        .is_err());
+    assert!(
+        options
+            .with_redis_consumer_group("bad name")
+            .resolve(&base)
+            .is_err()
+    );
 }
 
 #[test]

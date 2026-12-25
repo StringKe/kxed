@@ -1,8 +1,8 @@
-use super::{build, install_hooks, mark_traces_installed, Providers, TelemetrySettings};
-use crate::logging::{install_layers, parse_filter, BoxedLayer, LoggingError};
+use super::{Providers, TelemetrySettings, build, install_hooks, mark_traces_installed};
+use crate::logging::{BoxedLayer, LoggingError, install_layers, parse_filter};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
-use tracing_subscriber::filter::{filter_fn, FilterExt, LevelFilter};
 use tracing_subscriber::Layer;
+use tracing_subscriber::filter::{FilterExt, LevelFilter, filter_fn};
 
 /// 过滤掉 exporter 自身与 HTTP 客户端栈的 span 和日志，防止导出请求递归触发新的遥测记录。
 const EXCLUDED_TARGETS: [&str; 5] = ["opentelemetry", "hyper", "h2", "reqwest", "tower"];

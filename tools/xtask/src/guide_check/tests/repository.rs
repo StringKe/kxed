@@ -1,4 +1,4 @@
-use super::super::catalog::{guides, Guide, GUIDE_DIR};
+use super::super::catalog::{GUIDE_DIR, Guide, guides};
 use super::super::parse::parse;
 use super::super::{guide_dir_listing, plan, shared_packages};
 

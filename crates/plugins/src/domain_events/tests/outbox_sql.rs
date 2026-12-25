@@ -1,4 +1,4 @@
-use super::{build_service, sqlite_db, MockTransport, OrderCreated};
+use super::{MockTransport, OrderCreated, build_service, sqlite_db};
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::SubscriptionRegistry;
 use crate::domain_events::store::{DomainEventStore, SqlDomainEventStore};
@@ -284,37 +284,45 @@ async fn custom_table_prefix_and_override_tables_round_trip_end_to_end() {
         .unwrap();
     assert_eq!(claimed.len(), 1);
     assert_eq!(claimed[0].event_id, "evt-pref-1");
-    assert!(store
-        .mark_sent("relay-acme", claimed[0].id, now + 100)
-        .await
-        .unwrap());
+    assert!(
+        store
+            .mark_sent("relay-acme", claimed[0].id, now + 100)
+            .await
+            .unwrap()
+    );
 
-    assert!(store
-        .commit_inbox(InboxCommit {
-            consumer_group: "cg-acme".to_owned(),
-            source_service: "gw-orders".to_owned(),
-            event_id: "evt-pref-1".to_owned(),
-            event_name: "orders.created".to_owned(),
-            outcome: InboxOutcome::Processed,
-            versioned_key: Some(VersionedKey {
-                entity_key: "ord-pref-1".to_owned(),
-                schema_version: 1,
-                source_updated_at_ms: now,
-                force_override: false,
-            }),
-            processed_at_ms: now + 200,
-        })
-        .await
-        .unwrap());
-    assert!(store
-        .has_inbox_event("cg-acme", "gw-orders", "evt-pref-1")
-        .await
-        .unwrap());
-    assert!(store
-        .get_watermark("cg-acme", "ord-pref-1")
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        store
+            .commit_inbox(InboxCommit {
+                consumer_group: "cg-acme".to_owned(),
+                source_service: "gw-orders".to_owned(),
+                event_id: "evt-pref-1".to_owned(),
+                event_name: "orders.created".to_owned(),
+                outcome: InboxOutcome::Processed,
+                versioned_key: Some(VersionedKey {
+                    entity_key: "ord-pref-1".to_owned(),
+                    schema_version: 1,
+                    source_updated_at_ms: now,
+                    force_override: false,
+                }),
+                processed_at_ms: now + 200,
+            })
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .has_inbox_event("cg-acme", "gw-orders", "evt-pref-1")
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .get_watermark("cg-acme", "ord-pref-1")
+            .await
+            .unwrap()
+            .is_some()
+    );
     running.shutdown().await.unwrap();
 
     let custom = DomainEventTables::new("my_outbox", "my_inbox", "my_watermark").unwrap();

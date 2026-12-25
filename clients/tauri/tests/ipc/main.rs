@@ -17,7 +17,7 @@ mod support;
 mod window;
 
 use kxed_core::{AppCtx, AppErr};
-use kxed_runtime::procedure::{mutation, query, subscription, Streamed};
+use kxed_runtime::procedure::{Streamed, mutation, query, subscription};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;

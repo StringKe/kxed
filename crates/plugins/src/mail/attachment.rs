@@ -1,5 +1,5 @@
-use crate::mail::address::validate_header_text;
 use crate::mail::MailError;
+use crate::mail::address::validate_header_text;
 use bytes::Bytes;
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, SinglePart};

@@ -1,6 +1,6 @@
-use super::{filter, TypesenseEngine};
+use super::{TypesenseEngine, filter};
 use crate::analytics::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Dimension, Metric, MAX_ANALYTICS_ROWS,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Dimension, MAX_ANALYTICS_ROWS, Metric,
 };
 use crate::search::{SearchError, SortOrder};
 use reqwest::Method;
@@ -103,7 +103,9 @@ impl AnalyticsEngine for TypesenseEngine {
 
 fn plan_of(query: &AnalyticsQuery) -> Result<Plan<'_>, SearchError> {
     let unsupported = || {
-        SearchError::unsupported("Typesense only supports one facet grouped count, or Count/Sum/Avg/Min/Max stats without grouping")
+        SearchError::unsupported(
+            "Typesense only supports one facet grouped count, or Count/Sum/Avg/Min/Max stats without grouping",
+        )
     };
     if !query.havings().is_empty() {
         return Err(unsupported());

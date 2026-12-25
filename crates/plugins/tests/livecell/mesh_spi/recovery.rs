@@ -1,15 +1,15 @@
 //! 重挂与下线相关的跨进程合同：Retire 只能摘除发起方 session 的 page，drain 与满载是可重试的暂时状态，begin_drain 起拒绝新 page 与新连接，drain 回收全部远端 attachment。
 
-use crate::scripted::{plugin, ScriptedMesh};
+use crate::scripted::{ScriptedMesh, plugin};
 use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
+use axum::http::{Request, StatusCode, header};
 use bytes::Bytes;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginStop};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellRuntime, MountedPage};
 use kxed_plugins::livecell::mesh::{MeshInbound, OwnerId};
 use kxed_plugins::livecell::{LivecellForward, LivecellInbound, LivecellPlugin, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tower::ServiceExt;

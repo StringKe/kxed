@@ -9,9 +9,9 @@ use kxed::http::RequestContext;
 use kxed::identity::{GuardName, Identity};
 use kxed::prelude::*;
 use kxed::testing::TestApp;
-use kxed_runtime::procedure::{find, Caller, WireOutput};
-use std::sync::atomic::{AtomicBool, Ordering};
+use kxed_runtime::procedure::{Caller, WireOutput, find};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 static REVOKED: AtomicBool = AtomicBool::new(false);
 

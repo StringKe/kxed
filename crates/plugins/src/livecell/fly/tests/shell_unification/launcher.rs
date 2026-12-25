@@ -1,4 +1,4 @@
-use super::{body_html, AllowAllAuthorizer, Work};
+use super::{AllowAllAuthorizer, Work, body_html};
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::fly::tests::service::Directory;
 use crate::livecell::fly::tests::support::Browser;

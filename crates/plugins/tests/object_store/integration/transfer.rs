@@ -2,7 +2,7 @@ use crate::stalled_reads;
 use kxed_core::CallFailure;
 use kxed_plugins::object_store::object_store::path::Path;
 use kxed_plugins::object_store::object_store::signer::Method;
-use kxed_plugins::object_store::object_store::{memory::InMemory, Error};
+use kxed_plugins::object_store::object_store::{Error, memory::InMemory};
 use kxed_plugins::object_store::{ObjectStoreClient, ObjectStoreError};
 use std::sync::Arc;
 use std::time::Duration;

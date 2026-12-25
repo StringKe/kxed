@@ -1,8 +1,8 @@
 use bytes::Bytes;
-use kxed_runtime::fabric::{Envelope, MailboxHandler, KIND_RESIDENT_RELEASE};
+use kxed_runtime::fabric::{Envelope, KIND_RESIDENT_RELEASE, MailboxHandler};
 use kxed_runtime::resident::{
-    decode_bounded, encode_bounded, ResidentId, ResidentReleaseFrame, ResidentReleaseOutcome,
-    ResidentReleaseReply, WIRE_MAX_PAYLOAD,
+    ResidentId, ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply,
+    WIRE_MAX_PAYLOAD, decode_bounded, encode_bounded,
 };
 use std::collections::HashMap;
 use std::future::Future;

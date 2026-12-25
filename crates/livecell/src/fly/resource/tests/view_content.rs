@@ -2,16 +2,16 @@
 //! 独立分页/筛选/报错/重试与 URL 同步，以及显式编排后不在底部重复渲染关联区。
 
 use crate::fly::resource::{
-    EmbeddedRelation, ListPage, ResourceAccess, ResourceContract, ResourceError, ResourceReply,
-    ResourceRoutes, ViewContent, ViewPage, ViewTab, ACTION_SELECT_VIEW_TAB,
+    ACTION_SELECT_VIEW_TAB, EmbeddedRelation, ListPage, ResourceAccess, ResourceContract,
+    ResourceError, ResourceReply, ResourceRoutes, ViewContent, ViewPage, ViewTab,
 };
 use crate::sdui::table::{MemoryRecords, RecordError, RecordPage, RecordSource, TableQuery};
 use crate::sdui::{
     Effect, Infolist, LivecellRuntime, Schema, Section, TextEntry, TextInput, Viewer,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[derive(Clone)]
 struct LedgerRows {

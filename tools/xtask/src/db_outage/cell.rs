@@ -7,11 +7,11 @@ use super::maintenance::Control;
 use super::notify::SUBJECT;
 use super::outage::Fault;
 use super::run::Run;
-use super::{bounds, Cell, STARTUP};
+use super::{Cell, STARTUP, bounds};
 use crate::rooms_cluster::{session_key, spawn::Cluster};
 use crate::support::idempotent::{Keys, Tally};
 use crate::support::{self, jwt::Signer, process::stop_cleanly};
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use std::path::Path;
 use std::time::{Duration, Instant};
 

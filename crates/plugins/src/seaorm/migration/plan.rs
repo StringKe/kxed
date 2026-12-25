@@ -9,7 +9,7 @@ use kxed_core::plugin::ProcessLocalProbe;
 use sea_orm::sea_query::IntoIden;
 use sea_orm::{ConnectionTrait, DbErr, DynIden};
 use sea_orm_migration::async_trait::async_trait;
-use sea_orm_migration::{seaql_migrations, MigrationTrait, MigratorTraitSelf};
+use sea_orm_migration::{MigrationTrait, MigratorTraitSelf, seaql_migrations};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -212,8 +212,8 @@ impl MigratorTraitSelf for CombinedMigrator {
 #[cfg(test)]
 mod tests {
     use super::{
-        default_migration_table, CombinedMigrator, PluginMigrations, PRIORITY_ACCOUNTS,
-        PRIORITY_AUDIT, PRIORITY_PLUGIN,
+        CombinedMigrator, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN, PluginMigrations,
+        default_migration_table,
     };
     use sea_orm::DbErr;
     use sea_orm_migration::async_trait::async_trait;

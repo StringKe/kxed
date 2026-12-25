@@ -1,8 +1,8 @@
-use super::{admission, child, child_claim, children, definition, root, DatabaseFixture};
+use super::{DatabaseFixture, admission, child, child_claim, children, definition, root};
 use crate::service_support::{EVENT_LIMIT, UNTESTED_LEASE};
 use kxed_runtime::task::storage::{
-    GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskLease, TaskStore,
-    GRAPH_APPEND_BATCH,
+    GRAPH_APPEND_BATCH, GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore,
+    TaskLease, TaskStore,
 };
 use kxed_runtime::task::{TaskId, TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};

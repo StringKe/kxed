@@ -1,13 +1,13 @@
 //! 统一表单外壳：`FlyForm`、`CreatePage` 与 `EditPage` 共用同一套字段、错误条、操作区与渲染钩子编排。
 
-use super::confirm::{render_confirm_modal, FormConfirmView};
+use super::confirm::{FormConfirmView, render_confirm_modal};
 use crate::fly::i18n;
 use crate::hooks::{FormHook, HookPayload, HookResourcePageKind};
 use crate::sdui::{
-    observe_wizard, render_with_assets, Alert, Button, ElementKind, Link, RenderCtx, RenderSink,
-    Schema, SchemaComponent, SchemaNode, SchemaRender,
+    Alert, Button, ElementKind, Link, RenderCtx, RenderSink, Schema, SchemaComponent, SchemaNode,
+    SchemaRender, observe_wizard, render_with_assets,
 };
-use kxed_view::{view, Lazy, PreEscaped, RenderSsr, RenderSsrExt};
+use kxed_view::{Lazy, PreEscaped, RenderSsr, RenderSsrExt, view};
 
 /// 一次表单渲染所需的完整外壳配置，支持可选取消链接、自定义附加按钮、作用域与开关离开确认。
 pub(crate) struct FormShell<'a> {

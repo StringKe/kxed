@@ -1,4 +1,4 @@
-use super::{run, USAGE};
+use super::{USAGE, run};
 
 #[test]
 fn unknown_or_extra_arguments_are_rejected_with_the_usage() {

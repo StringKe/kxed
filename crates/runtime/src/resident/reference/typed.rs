@@ -6,7 +6,7 @@ use crate::resident::error::ResidentCallError;
 use crate::resident::{Resident, ResidentMessage};
 use std::future::Future;
 use std::pin::Pin;
-use std::task::{ready, Context, Poll};
+use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
 type Pending<'a, T, E> = Pin<Box<dyn Future<Output = Result<T, ResidentCallError<E>>> + Send + 'a>>;
@@ -127,13 +127,13 @@ impl<'a, R: Resident> Future for ResidentNotifyFuture<'a, R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fabric::{tcp_pair, AskHandlerError, Envelope, FabricHandle, MailboxHandler};
+    use crate::fabric::{AskHandlerError, Envelope, FabricHandle, MailboxHandler, tcp_pair};
     use crate::resident::{ResidentCtx, ResidentId, ResidentService, ResidentSettings};
     use bytes::Bytes;
     use kxed_core::plugin::AppState;
     use serde::{Deserialize, Serialize};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Debug, Serialize, Deserialize)]
     struct Probe;

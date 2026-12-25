@@ -1,5 +1,5 @@
-use super::super::service_support::{settings, settled, until, Probe, ProbeState, EVENT_LIMIT};
-use super::super::support::{submit_idempotently, DatabaseFixture};
+use super::super::service_support::{EVENT_LIMIT, Probe, ProbeState, settings, settled, until};
+use super::super::support::{DatabaseFixture, submit_idempotently};
 use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;

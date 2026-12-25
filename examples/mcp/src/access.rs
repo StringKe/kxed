@@ -1,11 +1,11 @@
 //! `/mcp` 与业务路由同在 Auth 层之后：只接受 `auth.jwt.secret` 签发的 HS256 JWT，subject 是下单人。
 
 use kxed::config::SecretString;
-use kxed::plugins::auth::install_crypto_provider;
-use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed::plugins::auth::AuthConfig;
+use kxed::plugins::auth::install_crypto_provider;
+use kxed::plugins::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const ISSUER: &str = "kxed-mcp";

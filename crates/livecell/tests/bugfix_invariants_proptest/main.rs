@@ -1,26 +1,25 @@
 #![cfg(feature = "fly")]
 
 use kxed_livecell::fly::account::{
-    AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, ApiTokensPage,
-    IssueApiTokenRequest, IssuedApiToken, SharedApiTokenService, ACTION_ISSUE,
+    ACTION_ISSUE, AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, ApiTokensPage,
+    IssueApiTokenRequest, IssuedApiToken, SharedApiTokenService,
 };
 use kxed_livecell::fly::{AccountLinks, Panel, PanelAccess};
 use kxed_livecell::sdui::{
-    Alert, AlertKind, AppLayout, Badge, Brand, Collapse, CollapsePanel, Color, CustomFilter,
-    FilterOption, FiltersLayout, Indicator, MemoryRecords, Navigation, NavigationGroup,
-    NavigationItem, NavigationMode, NumberFormatter, PanelLayout, Progress, RingProgress,
-    RingSection, Schema, SchemaRender, SecretInput, Section, Select, SelectFilter, SelectOption,
-    SemiCircleProgress, Slider, Table, TableQuery, TableState, TextColumn, TextInput, Textarea,
-    Viewer, COLLAPSE_FIELD_ROOT, SECRET_EXISTING_SENTINEL, SECTION_FIELD_ROOT,
+    Alert, AlertKind, AppLayout, Badge, Brand, COLLAPSE_FIELD_ROOT, Collapse, CollapsePanel, Color,
+    CustomFilter, FilterOption, FiltersLayout, Indicator, MemoryRecords, Navigation,
+    NavigationGroup, NavigationItem, NavigationMode, NumberFormatter, PanelLayout, Progress,
+    RingProgress, RingSection, SECRET_EXISTING_SENTINEL, SECTION_FIELD_ROOT, Schema, SchemaRender,
+    SecretInput, Section, Select, SelectFilter, SelectOption, SemiCircleProgress, Slider, Table,
+    TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed_livecell::url::is_safe_href;
 use kxed_livecell::{
-    escape_attr_into, escape_text_into, is_safe_attr_name, ClientKind, ClientMessage,
-    ComponentUpdate, LiveComponent, LivecellRuntime, PreEscaped, ProtocolError, RenderCtx,
-    PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentUpdate, LiveComponent, LivecellRuntime, PROTOCOL_VERSION,
+    PreEscaped, ProtocolError, RenderCtx, escape_attr_into, escape_text_into, is_safe_attr_name,
 };
 use proptest::prelude::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 

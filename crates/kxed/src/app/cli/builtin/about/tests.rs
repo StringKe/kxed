@@ -1,4 +1,4 @@
-use super::{about, FEATURES};
+use super::{FEATURES, about};
 use crate::app::App;
 use kxed_core::ConfigLoader;
 use std::collections::BTreeSet;

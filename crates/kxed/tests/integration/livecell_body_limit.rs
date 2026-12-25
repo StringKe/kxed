@@ -1,9 +1,9 @@
 //! 核心 `server.http.max_body_bytes` 装不下 Livecell 单文件上传上限时，满额上传只会在运行期收到 413，所以进程必须在启动期 fail-closed，并且错误只报公开键名、不回显取值。
 
+use kxed::App;
 use kxed::app::Running;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin};
-use kxed::App;
 
 const MIB: usize = 1024 * 1024;
 

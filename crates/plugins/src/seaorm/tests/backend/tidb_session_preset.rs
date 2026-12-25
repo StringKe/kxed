@@ -4,7 +4,7 @@
 use super::tx_cancel::is_tidb;
 use super::{scalar, server_with, session};
 use crate::seaorm::{
-    begin_transaction_with_options, CancellableTransaction, DatabaseConfig, RollbackConfirmation,
+    CancellableTransaction, DatabaseConfig, RollbackConfirmation, begin_transaction_with_options,
 };
 use kxed_core::ConfigLoader;
 use sea_orm::sqlx::{Connection, MySqlConnection, Row};

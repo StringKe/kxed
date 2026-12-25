@@ -1,4 +1,4 @@
-use kxed::prelude::{task, Bytes, Deserialize, NormalTask, Serialize, TaskCtx};
+use kxed::prelude::{Bytes, Deserialize, NormalTask, Serialize, TaskCtx, task};
 use kxed::task::{ChildKey, MapCtx, MapTask};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};

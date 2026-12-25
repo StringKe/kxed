@@ -3,9 +3,9 @@ pub(super) mod presence;
 pub(super) mod resident;
 
 use crate::run::Report;
+use kxed::App;
 use kxed::app::Running;
 use kxed::config::ConfigLoader;
-use kxed::App;
 
 const EPHEMERAL: &str = "127.0.0.1:0";
 

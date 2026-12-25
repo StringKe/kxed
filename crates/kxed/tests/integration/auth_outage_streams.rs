@@ -1,6 +1,6 @@
 //! 认证存储中断时服务端推送的 SSE 流与 channels WebSocket 连接行为一致：短暂中断保持连接，持续中断直接关闭且不发 `unauthorized`，中断期间显式撤销则发送 `unauthorized`。两条连接各占独立会话以便按会话注入故障。
 
-use futures_util::{stream, SinkExt, StreamExt};
+use futures_util::{SinkExt, StreamExt, stream};
 use kxed::app::Running;
 use kxed::http::sse::{Event as SseEvent, Sse, UNAUTHORIZED_EVENT};
 use kxed::plugins::auth::{
@@ -9,12 +9,12 @@ use kxed::plugins::auth::{
 };
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;

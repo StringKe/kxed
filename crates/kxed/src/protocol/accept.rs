@@ -163,17 +163,21 @@ mod tests {
         let writes = write_timeouts("tcp", "write");
         let drains = write_timeouts("websocket", "drain");
 
-        assert!(write_before_deadline(std::future::pending::<()>(), "tcp")
-            .await
-            .is_none());
+        assert!(
+            write_before_deadline(std::future::pending::<()>(), "tcp")
+                .await
+                .is_none()
+        );
         log_connection_drain_timeout("websocket");
 
         assert!(write_timeouts("tcp", "write") > writes);
         assert!(write_timeouts("websocket", "drain") > drains);
         let mut rendered = String::new();
         render_write_timeout_metrics(&mut rendered);
-        assert!(rendered
-            .contains("kxed_connection_write_timeout_total{protocol=\"tcp\",phase=\"write\"}"));
+        assert!(
+            rendered
+                .contains("kxed_connection_write_timeout_total{protocol=\"tcp\",phase=\"write\"}")
+        );
     }
 
     #[test]

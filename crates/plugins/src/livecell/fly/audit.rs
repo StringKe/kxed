@@ -1,6 +1,6 @@
 use super::{FlyAccountPlugin, FlyAccounts, FlyStatelessSpokePlugin};
 use crate::livecell::Viewer;
-use kxed_core::audit::{current_actor, Actor, ActorIdKind, ActorIdValue};
+use kxed_core::audit::{Actor, ActorIdKind, ActorIdValue, current_actor};
 use kxed_livecell::fly::{AuditActorId, AuditStamp, RecordAudit, ResourceError};
 use std::fmt;
 use std::sync::Arc;

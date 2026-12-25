@@ -1,8 +1,8 @@
-use super::pause_scenario::{finished, result, Paused, EXCLUSIVE, PAUSE};
-use super::support::{admission, claim, DatabaseFixture};
+use super::pause_scenario::{EXCLUSIVE, PAUSE, Paused, finished, result};
+use super::support::{DatabaseFixture, admission, claim};
 use kxed_core::audit::ActorIdKind;
-use kxed_runtime::task::storage::{SqlTaskStore, TaskStore};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{SqlTaskStore, TaskStore};
 use sea_orm::{ConnectOptions, Database};
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,9 +65,11 @@ async fn begin_cancelled_during_pause_leaves_no_transaction_on_the_connection() 
             result(old.id),
             Duration::from_secs(300),
         );
-        assert!(tokio::time::timeout(Duration::from_millis(300), finish)
-            .await
-            .is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), finish)
+                .await
+                .is_err()
+        );
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     assert!(single.inspect(old.id).await.unwrap().found().is_some());

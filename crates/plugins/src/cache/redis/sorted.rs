@@ -1,6 +1,6 @@
 //! 有序集合：键格式为 `kxed:cache:<prefix>:z:<group>:<name>`，不携带代次，由 `clear` 单独清空；分数以双精度存储，`i64` 范围内精确。
 
-use super::{millis, px, RedisCache};
+use super::{RedisCache, millis, px};
 use crate::cache::CacheError;
 use crate::redis::fred::prelude::{KeysInterface, SortedSetsInterface};
 use std::time::Duration;

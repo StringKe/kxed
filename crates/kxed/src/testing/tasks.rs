@@ -1,6 +1,6 @@
 use super::record::decoded;
-use super::{TestApp, EVENT_LIMIT};
-use kxed_runtime::task::testing::{decode_input, Submitted};
+use super::{EVENT_LIMIT, TestApp};
+use kxed_runtime::task::testing::{Submitted, decode_input};
 use kxed_runtime::task::{
     Exclusive, TaskOutcome, TaskPriority, TaskService, TaskSpec, TaskStatus, Unique,
 };

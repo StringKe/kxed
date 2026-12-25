@@ -1,13 +1,13 @@
 //! `with_panels` 回调经 `FlyPanels::queue_admin()` 拿到 facade 发布的 `Arc<dyn QueueAdmin>`，在回调里注册的队列页与死信页经统一 `Authorizer` 对运维渲染出来。
 
+use kxed::App;
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueuesResource};
 use kxed::plugins::livecell::fly::seaorm::AccountTables;
 use kxed::plugins::livecell::fly::{Panel, PanelAccess};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Viewer};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
-use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
-use kxed::App;
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin, async_trait};
 use kxed_core::AppCtxAccess;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -116,10 +116,12 @@ when { context has tenant && context.tenant == "ops" };
         assert!(page.contains("Access denied"), "{path}");
     }
 
-    assert!(admin
-        .provision_tenant("ops", "Operations", user, "operator")
-        .await
-        .unwrap());
+    assert!(
+        admin
+            .provision_tenant("ops", "Operations", user, "operator")
+            .await
+            .unwrap()
+    );
 
     let mut browser = super::Browser::new(running.http);
     browser.login().await;

@@ -3,8 +3,8 @@
 
 use super::DispatchProbe;
 use kxed_core::AppErr;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::marker::PhantomData;
 
 /// `#[dispatch]` 返回类型 `R` 的选路探针。

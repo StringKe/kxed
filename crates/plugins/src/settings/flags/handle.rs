@@ -1,6 +1,6 @@
 use crate::settings::events::{FeatureFlagChangeAction, SettingsChangeEvent, SettingsEventBus};
 use crate::settings::flags::snapshot::Overrides;
-pub(crate) use crate::settings::flags::snapshot::{check_name, check_scope, DeclaredFeature};
+pub(crate) use crate::settings::flags::snapshot::{DeclaredFeature, check_name, check_scope};
 pub use crate::settings::flags::snapshot::{
     FeatureScopeOverride, FeatureSnapshot, FeatureSummary, MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES,
 };
@@ -10,7 +10,7 @@ use crate::settings::trace::record_op;
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Instant;
-use tokio::sync::{broadcast, Mutex};
+use tokio::sync::{Mutex, broadcast};
 
 /// `ctx.features()?` 返回的句柄。结论按「这个 scope 的覆盖 -> 全局覆盖 -> 声明的放量」依次取第一个有的；覆盖读自本进程最近一次重读的快照，服务进程每 `settings.refresh_interval` 重读一次。
 pub struct Features {

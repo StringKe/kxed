@@ -1,7 +1,7 @@
 use super::*;
+use crate::resident::DeactivateReason;
 use crate::resident::actor::{CallReply, Envelope, PendingCall};
 use crate::resident::error::ResidentCallError;
-use crate::resident::DeactivateReason;
 use kxed_core::AppCtxAccess as _;
 use tokio::sync::oneshot;
 

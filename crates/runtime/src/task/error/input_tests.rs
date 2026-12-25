@@ -1,6 +1,6 @@
 use crate::task::{
     CronOccurrenceId, CronSchedule, CronScheduleId, DeadLetterCursor, IdempotencyKey,
-    InstanceTrigger, TaskAffinity, TaskId, TaskOptionsError, MAX_IDEMPOTENCY_KEY_BYTES,
+    InstanceTrigger, MAX_IDEMPOTENCY_KEY_BYTES, TaskAffinity, TaskId, TaskOptionsError,
 };
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::time::Duration;

@@ -2,7 +2,7 @@
 
 use super::EventEmitError;
 use crate::audit::current_request_id;
-use crate::execution::{execution_origin, ExecutionOrigin};
+use crate::execution::{ExecutionOrigin, execution_origin};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::time::UNIX_EPOCH;

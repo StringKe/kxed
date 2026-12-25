@@ -1,10 +1,10 @@
 //! SPI 的脚本化实现与探针。plugin 只认识 `LivecellMesh`，因此没有 Fabric 也没有 facade 时同样能跑完 build -> start -> shutdown，测试据此把「host 报告了什么」与「plugin 据此做了什么」逐条对上。
 
 use bytes::Bytes;
+use kxed_core::Reject;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };
-use kxed_core::Reject;
 use kxed_plugins::livecell::mesh::{
     InstalledLivecellMesh, LivecellMesh, MeshAskError, MeshAskFuture, OwnerId, PinnedTag,
 };

@@ -1,5 +1,5 @@
 use crate::web_ssr::error::WebSsrError;
-use crate::web_ssr::failure::{format_caught_error, ScriptError};
+use crate::web_ssr::failure::{ScriptError, format_caught_error};
 use parking_lot::Mutex as SyncMutex;
 use rquickjs::prelude::Func;
 use rquickjs::{

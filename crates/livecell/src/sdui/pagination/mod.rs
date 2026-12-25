@@ -9,9 +9,9 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-pub use component::{Pagination, PaginationTexts, MAX_PAGE_SIBLINGS};
+pub use component::{MAX_PAGE_SIBLINGS, Pagination, PaginationTexts};
 pub use events::PaginationEvent;
-pub use range::{page_items, PageItem};
+pub use range::{PageItem, page_items};
 pub use state::PaginationState;
 
 use crate::sdui::schema::ElementKind;

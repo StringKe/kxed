@@ -169,7 +169,7 @@ fn with_database(url: &str, name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{unique_name, with_database, Server};
+    use super::{Server, unique_name, with_database};
 
     #[test]
     fn the_database_name_replaces_only_the_path() {

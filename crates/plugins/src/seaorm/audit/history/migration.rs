@@ -1,4 +1,4 @@
-use super::{append_only, table, AuditTables, DEFAULT_AUDIT_LOG_TABLE};
+use super::{AuditTables, DEFAULT_AUDIT_LOG_TABLE, append_only, table};
 use sea_orm::DbErr;
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};

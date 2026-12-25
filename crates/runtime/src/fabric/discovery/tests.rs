@@ -2,7 +2,7 @@ use super::*;
 use crate::fabric::config::{FabricMembershipBackend, FabricSettings};
 use crate::fabric::handle::{CountingHandler, EchoHandler, FabricHandle};
 use crate::fabric::membership::{MembershipBackend, StaticMembership, StaticPeer};
-use crate::fabric::types::{Dest, NodeId, ProcessCapabilities, KIND_EVENT};
+use crate::fabric::types::{Dest, KIND_EVENT, NodeId, ProcessCapabilities};
 use bytes::Bytes;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -114,10 +114,12 @@ async fn storage_discovery_syncs_peers_and_cleans_up_on_cancel() {
         .expect("storage discovery emitted peer")
         .unwrap();
     assert_eq!(found, peer_addr);
-    assert!(client
-        .records
-        .lock()
-        .contains_key(&("cluster-a".to_owned(), NodeId(1).hex())));
+    assert!(
+        client
+            .records
+            .lock()
+            .contains_key(&("cluster-a".to_owned(), NodeId(1).hex()))
+    );
 
     cancel.cancel();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, task)
@@ -125,10 +127,12 @@ async fn storage_discovery_syncs_peers_and_cleans_up_on_cancel() {
         .expect("storage discovery stopped")
         .unwrap();
     assert_eq!(client.removed.load(Ordering::SeqCst), 1);
-    assert!(!client
-        .records
-        .lock()
-        .contains_key(&("cluster-a".to_owned(), NodeId(1).hex())));
+    assert!(
+        !client
+            .records
+            .lock()
+            .contains_key(&("cluster-a".to_owned(), NodeId(1).hex()))
+    );
 }
 
 /// 验证通过 `FabricBuilder::with_discovery` 注入自定义发现器后，能够把候选地址投递到成员面并触发 `hint_peer`。

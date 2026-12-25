@@ -1,13 +1,13 @@
 //! Cascader 的 HTML。选项上的 `data-kxed-path`、`data-kxed-expand`、`data-kxed-pick` 与 `data-kxed-check` 交给浏览器插件：展开发 `{name}:active` 更新，选中发 `$field.select`，两者在同一个请求里送达。
 //! 选中值在服务端按本次渲染的树算好，浏览器不拼数组。
 
+use super::Cascader;
 use super::checked::Checked;
 use super::listing::{render_columns, render_search_results};
 use super::tree::{self, Node, Path};
-use super::Cascader;
 use crate::sdui::fields::autocomplete::listbox::{self, CLOSE_ON_PICK, POPUP, ROOT, TAG_LIST};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, Size};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreparedField, RenderSink, view};
 
 const PLACEHOLDER: ElementKind = ElementKind::new("kxed-cascader-placeholder");
 

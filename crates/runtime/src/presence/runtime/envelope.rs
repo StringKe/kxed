@@ -1,6 +1,6 @@
 use super::state::sync_frame_sequence;
 use super::sync_health::PeerFrame;
-use super::{decode_evict, decode_put, decode_sync, PresenceRuntime};
+use super::{PresenceRuntime, decode_evict, decode_put, decode_sync};
 use crate::fabric::{Envelope, NodeId, Reject};
 use crate::presence::types::SyncFrame;
 

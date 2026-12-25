@@ -1,8 +1,8 @@
+use kxed::App;
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
     RenderSsr,
 };
-use kxed::App;
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -68,15 +68,19 @@ async fn initial_get_uses_the_actual_uri_with_axum_route_patterns() {
 
     let exact = get(running.http, "/users/new").await;
     assert_eq!(exact.status, 200, "{}", exact.body);
-    assert!(exact
-        .body
-        .contains("label=static;path=/users/new;pattern=/users/new;id=;tail=;query="));
+    assert!(
+        exact
+            .body
+            .contains("label=static;path=/users/new;pattern=/users/new;id=;tail=;query=")
+    );
 
     let tail = get(running.http, "/files/a/b%20c").await;
     assert_eq!(tail.status, 200, "{}", tail.body);
-    assert!(tail
-        .body
-        .contains("label=tail;path=/files/a/b%20c;pattern=/files/{*tail};id=;tail=a/b c;query="));
+    assert!(
+        tail.body.contains(
+            "label=tail;path=/files/a/b%20c;pattern=/files/{*tail};id=;tail=a/b c;query="
+        )
+    );
 
     running.shutdown().await.expect("shutdown");
 }

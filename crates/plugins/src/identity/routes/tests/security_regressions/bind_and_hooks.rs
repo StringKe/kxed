@@ -8,8 +8,8 @@ use crate::identity::model::{IdentityType, User, UserIdentity};
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::types::{AutoPasswordLoginRequest, BindIdentityRequest, IssueSessionOptions};
 use axum::http::{Method, StatusCode};
-use kxed_core::auth::BoxFuture;
 use kxed_core::SecretString;
+use kxed_core::auth::BoxFuture;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -124,17 +124,19 @@ async fn bind_identity_without_verification_stays_unverified_and_cannot_login_or
     )
     .await;
     assert_eq!(st_login, StatusCode::UNAUTHORIZED);
-    assert!(handle
-        .login_with_password_auto(AutoPasswordLoginRequest {
-            realm_id: "default".to_owned(),
-            identifier: "unverified@example.com".to_owned(),
-            scope_override: None,
-            password: SecretString::from("StrongPassword#123".to_owned()),
-            session: IssueSessionOptions::default(),
-            risk: RiskCtx::default(),
-        })
-        .await
-        .is_err());
+    assert!(
+        handle
+            .login_with_password_auto(AutoPasswordLoginRequest {
+                realm_id: "default".to_owned(),
+                identifier: "unverified@example.com".to_owned(),
+                scope_override: None,
+                password: SecretString::from("StrongPassword#123".to_owned()),
+                session: IssueSessionOptions::default(),
+                risk: RiskCtx::default(),
+            })
+            .await
+            .is_err()
+    );
 
     // 走完 BindIdentity OTP 验证后再绑定，才记为 verified=true，可进 OIDC email_verified 且允许登录。
     let otp = handle

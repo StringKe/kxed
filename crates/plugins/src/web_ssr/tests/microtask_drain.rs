@@ -172,7 +172,7 @@ async fn microtask_throw_while_ssr_call_in_flight_still_renders() {
 #[tokio::test]
 async fn poisoned_worker_is_replenished_on_next_acquire() {
     use crate::web_ssr::runtime::WorkerPool;
-    use crate::web_ssr::runtime_worker::{create_configured_runtime, Worker};
+    use crate::web_ssr::runtime_worker::{Worker, create_configured_runtime};
 
     let mem = 32 * 1024 * 1024;
     let stack = 2 * 1024 * 1024;

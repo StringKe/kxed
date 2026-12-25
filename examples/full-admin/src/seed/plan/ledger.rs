@@ -1,6 +1,6 @@
 //! 演示数据的库存流水与客户定级：流水最后结存回写规格库存，等级与标签按订单算回客户。
 
-use super::{Plan, DAYS};
+use super::{DAYS, Plan};
 use crate::shop::clock::{compact, days};
 use crate::shop::entity::{order, stock_move};
 use kxed::plugins::seaorm::audit::DateTimeUtc;

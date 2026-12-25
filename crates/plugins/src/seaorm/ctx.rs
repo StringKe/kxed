@@ -26,7 +26,7 @@ pub trait AppCtxDatabase {
 
     /// 在 `ctx.db()` 上开启单个事务（不发 `SET TRANSACTION`，SQLite 用 `BEGIN IMMEDIATE`）。
     fn begin_transaction(&self)
-        -> impl Future<Output = Result<DatabaseTransaction, AppErr>> + Send;
+    -> impl Future<Output = Result<DatabaseTransaction, AppErr>> + Send;
 
     /// 在具名连接 `ctx.db_of(name)` 上开启单个事务（不发 `SET TRANSACTION`，SQLite 用 `BEGIN IMMEDIATE`）。
     fn begin_transaction_of(

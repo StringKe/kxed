@@ -1,7 +1,7 @@
 use super::clock::within_lead;
-use super::{current_version, Preempted, PresenceRuntime};
+use super::{Preempted, PresenceRuntime, current_version};
 use crate::fabric::{NodeId, Reject, Uid};
-use crate::presence::types::{Evict, Put, SyncFrame, MAX_SEQUENCE_LEAD};
+use crate::presence::types::{Evict, MAX_SEQUENCE_LEAD, Put, SyncFrame};
 use parking_lot::MutexGuard;
 use std::sync::atomic::Ordering;
 

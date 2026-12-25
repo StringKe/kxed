@@ -1,15 +1,15 @@
 mod items;
 
 use super::tree::build_tree;
-use super::{resolve_mode, AppLink, AppSwitcherMode, ResolvedMode};
+use super::{AppLink, AppSwitcherMode, ResolvedMode, resolve_mode};
 use crate::fly::i18n;
 use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::account::dropdown::DropdownIds;
 use crate::sdui::icons;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
-use crate::sdui::{push_style, AttrBagExt, RenderCtx, RenderSink, SchemaNode};
+use crate::sdui::{AttrBagExt, RenderCtx, RenderSink, SchemaNode, push_style};
 use items::{render_category, render_entries, render_leading};
-use kxed_view::{view, AttrBag, Lazy, View};
+use kxed_view::{AttrBag, Lazy, View, view};
 
 pub(super) fn render(
     ctx: &RenderCtx<'_>,

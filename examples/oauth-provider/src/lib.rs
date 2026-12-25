@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod tests;
 
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed::axum::extract::Query;
 use kxed::axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
 use kxed::axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};

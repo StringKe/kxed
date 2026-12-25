@@ -8,10 +8,10 @@ mod mapper;
 mod scope;
 mod sql;
 
-pub use actor::{Actor, ActorIdValue, Stamp, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
+pub use actor::{Actor, ActorIdValue, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES, Stamp};
 pub use events::{
-    AuthzChangeEvent, AuthzChangeKind, AuthzDecisionEvent, AuthzDecisionOutcome,
-    AUDIT_KIND_AUTHZ_CHANGE, AUDIT_KIND_AUTHZ_DECISION,
+    AUDIT_KIND_AUTHZ_CHANGE, AUDIT_KIND_AUTHZ_DECISION, AuthzChangeEvent, AuthzChangeKind,
+    AuthzDecisionEvent, AuthzDecisionOutcome,
 };
 pub use mapper::{AuditActorMapper, CanonicalAuditActorKind, MappedAuditActor};
 pub use scope::{
@@ -19,14 +19,14 @@ pub use scope::{
     within_request,
 };
 pub use sql::{
+    AUDIT_COLUMNS, AuditColumnPart, MYSQL_TABLE_OPTIONS, MYSQL_VERSION_QUERY, SqlDialect,
     actor_id_type, actor_id_zero, audit_column_comment, audit_column_definitions,
-    audit_column_parts, now_expr, timestamp_type, AuditColumnPart, SqlDialect, AUDIT_COLUMNS,
-    MYSQL_TABLE_OPTIONS, MYSQL_VERSION_QUERY,
+    audit_column_parts, now_expr, timestamp_type,
 };
 
 use crate::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fmt::{Display, Formatter};
 
 /// 全应用统一的 actor id 列类型，需要与用户表主键一致才能直接关联。

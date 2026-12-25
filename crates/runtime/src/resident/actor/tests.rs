@@ -9,10 +9,10 @@ use crate::resident::{ResidentId, ResidentService, ResidentSettings};
 use futures_util::FutureExt;
 use kxed_core::plugin::AppState;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use tokio::sync::{oneshot, Notify};
+use tokio::sync::{Notify, oneshot};
 
 const QUEUED: u64 = 8;
 

@@ -1,9 +1,9 @@
 //! 表头：列标题、排序链接、单列搜索、整页选择与全部展开。排序状态写在 `<th>` 的 `aria-sort` 上，屏幕阅读器与 CSS 三角读同一个来源。
 
+use super::Frame;
 use super::fixed::Sticky;
 use super::head_groups;
 use super::precompute::sort_header_link;
-use super::Frame;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{ElementKind, SchemaComponent};
 use crate::sdui::table::column::Column;
@@ -11,7 +11,7 @@ use crate::sdui::table::inline::inline_button_attrs;
 use crate::sdui::table::query::SortDirection;
 use crate::sdui::table::state::{SELECT_PAGE, SET_ALL};
 use crate::sdui::{
-    render_to_string, AttrBag, AttrBagExt, MessageArg, OverlayPlacement, RenderSink, Tooltip,
+    AttrBag, AttrBagExt, MessageArg, OverlayPlacement, RenderSink, Tooltip, render_to_string,
 };
 use serde_json::json;
 

@@ -1,5 +1,5 @@
 use super::controls::row_slice;
-use super::{viewer, FeaturesPage, Migrator};
+use super::{FeaturesPage, Migrator, viewer};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use crate::settings::{AppCtxFeatures, FeatureMeta, FeatureRollout, SettingsPlugin};
 use kxed_core::testing::PluginHarness;

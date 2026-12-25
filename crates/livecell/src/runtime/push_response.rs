@@ -1,7 +1,7 @@
 use super::delivery::EffectDelivery;
 use super::session::SessionPush;
 use super::{LivecellRuntime, RuntimeError};
-use crate::{CommandError, Effect, ServerMessage, Viewer, PROTOCOL_VERSION};
+use crate::{CommandError, Effect, PROTOCOL_VERSION, ServerMessage, Viewer};
 
 impl LivecellRuntime {
     pub async fn effect_response(

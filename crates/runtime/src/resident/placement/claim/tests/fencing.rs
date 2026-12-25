@@ -1,7 +1,7 @@
 //! fence 的跨节点单调性测试：接管方须吸收前任回报的 fence 高水位，且静默期内租约发生过期时本轮握手立即作废。
 
 use super::super::*;
-use super::{fast_settings, node, room_key, room_round, ScriptedRelease};
+use super::{ScriptedRelease, fast_settings, node, room_key, room_round};
 use crate::resident::table::{ClaimAdmission, ResidentTable};
 use crate::resident::wire::ResidentReleaseOutcome;
 use std::sync::atomic::AtomicUsize;

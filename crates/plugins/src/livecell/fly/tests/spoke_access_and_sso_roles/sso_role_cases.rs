@@ -1,16 +1,16 @@
 use super::{
-    biz_router, seal_sso_cookie, spoke_biz_schema, test_spoke_sso, SpokeBizAction, SPOKE_BIZ_POLICY,
+    SPOKE_BIZ_POLICY, SpokeBizAction, biz_router, seal_sso_cookie, spoke_biz_schema, test_spoke_sso,
 };
 use crate::auth::{CedarAuthorizer, EntityStore, MemoryEntityStore};
-use crate::livecell::fly::sso_stateless::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
+use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::livecell::fly::tests::sso::{b64_key, send};
-use crate::livecell::{fly_access_schema_fragment, FlyAccountPlugin, Tenancy};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use crate::livecell::{FlyAccountPlugin, Tenancy, fly_access_schema_fragment};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use kxed_core::GuardName;
 use kxed_core::auth::{Authorizer, AuthzRequest, EntityUid, PrincipalUid};
 use kxed_core::testing::PluginHarness;
-use kxed_core::GuardName;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[tokio::test]
@@ -173,12 +173,16 @@ async fn stateless_sso_runtime_unit_syncs_and_revokes_roles_with_ttl_in_entity_s
         .await
         .unwrap();
     let user_entity = closure.iter().find(|e| e.uid == user_uid).unwrap();
-    assert!(user_entity
-        .parents
-        .contains(&EntityUid::new("Role", "admin").unwrap()));
-    assert!(user_entity
-        .parents
-        .contains(&EntityUid::new("AppRole", "gw_hub:super_admin").unwrap()));
+    assert!(
+        user_entity
+            .parents
+            .contains(&EntityUid::new("Role", "admin").unwrap())
+    );
+    assert!(
+        user_entity
+            .parents
+            .contains(&EntityUid::new("AppRole", "gw_hub:super_admin").unwrap())
+    );
 
     // 超过 Cookie exp 后，EntityStore 闭包不再返回过期的 SSO 角色边。
     let expired_closure = store
@@ -261,10 +265,12 @@ async fn fly_accounts_verify_sso_cookie_and_headers_enforce_signature_expiry_and
         .await
         .expect("valid Cookie header must verify");
     assert_eq!(from_headers.user_id, "777");
-    assert!(accounts
-        .verify_sso_headers(&HeaderMap::new())
-        .await
-        .is_none());
+    assert!(
+        accounts
+            .verify_sso_headers(&HeaderMap::new())
+            .await
+            .is_none()
+    );
 
     // 3. 空 Cookie / 篡改密文 / 不同密钥 / 不同 cookie_name 均返回 None。
     assert!(accounts.verify_sso_cookie("").await.is_none());
@@ -294,10 +300,12 @@ async fn fly_accounts_verify_sso_cookie_and_headers_enforce_signature_expiry_and
     )
     .unwrap();
     let wrong_name_token = other_name_rt.seal(&valid_claims).unwrap();
-    assert!(accounts
-        .verify_sso_cookie(&wrong_name_token)
-        .await
-        .is_none());
+    assert!(
+        accounts
+            .verify_sso_cookie(&wrong_name_token)
+            .await
+            .is_none()
+    );
 
     // 4. 过期票据返回 None。
     let expired_claims = StatelessSsoClaims::new("777", now - 600, now - 1)

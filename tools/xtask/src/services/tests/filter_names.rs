@@ -247,11 +247,13 @@ fn a_renamed_test_is_reported_and_a_current_one_is_not() {
         "audit_and_tenant_macro_contract".to_owned(),
         "audit_ui".to_owned(),
     ]);
-    assert!(unmatched(
-        "binary(audit_ui) & test(audit_and_tenant_macro_contract)",
-        &names
-    )
-    .is_empty());
+    assert!(
+        unmatched(
+            "binary(audit_ui) & test(audit_and_tenant_macro_contract)",
+            &names
+        )
+        .is_empty()
+    );
     assert_eq!(
         unmatched("binary(audit_ui) & test(audit_macro_contract)", &names),
         ["`audit_macro_contract` in test(audit_macro_contract)"]

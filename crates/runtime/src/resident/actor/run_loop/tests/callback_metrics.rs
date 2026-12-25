@@ -1,9 +1,9 @@
 //! 慢速但成功的 `activate`、`handle` 与 `deactivate` 通过 `*_in_flight` 与 `*_seconds_total` 暴露；归属侧异常日志按实体名与事件类别限频。
 
 use super::*;
+use crate::resident::DeactivateReason;
 use crate::resident::error::ResidentCallError;
 use crate::resident::metrics::OwnerLog;
-use crate::resident::DeactivateReason;
 use kxed_core::AppCtxAccess as _;
 use tokio::sync::Notify;
 
@@ -64,9 +64,11 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
 
     gates.entered.notified().await;
     assert_eq!(service.metrics_snapshot().activate_in_flight, 1);
-    assert!(service
-        .render_metrics()
-        .contains("kxed_resident_activate_in_flight 1\n"));
+    assert!(
+        service
+            .render_metrics()
+            .contains("kxed_resident_activate_in_flight 1\n")
+    );
     tokio::time::sleep(Duration::from_millis(300)).await;
     gates.release.notify_one();
 
@@ -94,9 +96,11 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     assert_eq!(service.resident::<Gated>(id).stop().await, Ok(true));
     gates.entered.notified().await;
     assert_eq!(service.metrics_snapshot().deactivate_in_flight, 1);
-    assert!(service
-        .render_metrics()
-        .contains("kxed_resident_deactivate_in_flight 1\n"));
+    assert!(
+        service
+            .render_metrics()
+            .contains("kxed_resident_deactivate_in_flight 1\n")
+    );
     tokio::time::sleep(Duration::from_millis(200)).await;
     gates.release.notify_one();
     wait_until(
@@ -110,9 +114,11 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
         "{snapshot:?}"
     );
     assert_eq!(snapshot.deactivate_force_total, 0, "{snapshot:?}");
-    assert!(service
-        .render_metrics()
-        .contains("# TYPE kxed_resident_deactivate_seconds_total counter\n"));
+    assert!(
+        service
+            .render_metrics()
+            .contains("# TYPE kxed_resident_deactivate_seconds_total counter\n")
+    );
 }
 
 struct Panicking;

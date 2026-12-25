@@ -5,7 +5,7 @@ use kxed_core::auth::PrincipalUid;
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx, RenderSsr, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) fn principal_types() -> impl Iterator<Item = String> {
     let mut rng = Rng::new(0x3728_6d47);

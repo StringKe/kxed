@@ -1,8 +1,8 @@
 //! 文件上传字段的链式 builder。准入条件、上传端点、列表能力与文案在这里声明，渲染路径只读解析后的结果。
 
 use super::{FilePanelLayout, FileUpload, IntoAccept};
-use crate::sdui::schema::{Closure, IntoClosure};
 use crate::sdui::Viewer;
+use crate::sdui::schema::{Closure, IntoClosure};
 use std::sync::Arc;
 
 macro_rules! upload_builders {

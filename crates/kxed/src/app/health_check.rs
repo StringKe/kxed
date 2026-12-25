@@ -7,8 +7,8 @@ use crate::plugin::{
     PluginStopToken,
 };
 use crate::{AppCtx, AppErr};
-use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
+use futures_util::future::BoxFuture;
 use kxed_core::command::CommandProcess;
 use kxed_core::{ConfigError, ConfigSection};
 use std::future::Future;

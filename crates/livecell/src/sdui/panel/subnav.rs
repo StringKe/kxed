@@ -5,7 +5,7 @@ use super::hook_slots::wrap_page;
 use super::navigation::NavigationItem;
 use crate::hooks::PageHook;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, view};
 
 /// 二级导航摆放位置：内容区顶部横排或左侧子侧栏。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

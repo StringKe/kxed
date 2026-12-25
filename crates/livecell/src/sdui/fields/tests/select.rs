@@ -1,4 +1,4 @@
-use crate::sdui::{strip_kx_anchors, Rule, Select, SelectOption};
+use crate::sdui::{Rule, Select, SelectOption, strip_kx_anchors};
 
 #[test]
 fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
@@ -167,7 +167,7 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
 #[cfg(feature = "fly")]
 #[tokio::test]
 async fn select_options_async_loads_concurrently_and_injects_into_render() {
-    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::fields::select::async_options::{ASYNC_OPTIONS_KEY, load_schema_options};
     use crate::sdui::schema::ClosureCtx;
     use crate::sdui::{Language, RenderOperation, Schema, Viewer};
     use serde_json::{Map, Value};
@@ -184,9 +184,11 @@ async fn select_options_async_loads_concurrently_and_injects_into_render() {
             let b = b1.clone();
             async move {
                 b.wait().await;
-                Ok(vec![SelectOption::new("eng", "Engineering")
-                    .description("Core team")
-                    .group("Tech")])
+                Ok(vec![
+                    SelectOption::new("eng", "Engineering")
+                        .description("Core team")
+                        .group("Tech"),
+                ])
             }
         }))
         .component(Select::make("region").options_async(move |_viewer| {
@@ -239,11 +241,11 @@ async fn select_options_async_skips_dollar_namespaces_unless_the_caller_keeps_on
 #[cfg(feature = "fly")]
 #[tokio::test]
 async fn repeater_select_options_async_loads_on_empty_form_and_resolves_for_every_row() {
-    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::fields::select::async_options::{ASYNC_OPTIONS_KEY, load_schema_options};
     use crate::sdui::fields::{FormEffect, Repeater, RepeaterColumn};
     use crate::sdui::schema::ClosureCtx;
     use crate::sdui::{Language, RenderOperation, Schema, Viewer};
-    use serde_json::{json, Map, Value};
+    use serde_json::{Map, Value, json};
     use std::collections::BTreeMap;
 
     let schema = Schema::new()
@@ -300,11 +302,11 @@ async fn repeater_select_options_async_loads_on_empty_form_and_resolves_for_ever
 #[cfg(feature = "fly")]
 #[tokio::test]
 async fn select_options_async_loads_inside_initially_hidden_layout_containers() {
-    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::fields::select::async_options::{ASYNC_OPTIONS_KEY, load_schema_options};
     use crate::sdui::layouts::{Collapse, CollapsePanel, FusedGroup, Grid, Group, Section, Stack};
     use crate::sdui::schema::{ClosureCtx, Validator};
     use crate::sdui::{Language, RenderOperation, Schema, Viewer};
-    use serde_json::{json, Map, Value};
+    use serde_json::{Map, Value, json};
     use std::collections::BTreeMap;
 
     let is_relay = |ctx: &ClosureCtx<'_>| {
@@ -409,11 +411,11 @@ async fn select_options_async_loads_inside_initially_hidden_layout_containers() 
 #[cfg(feature = "fly")]
 #[tokio::test]
 async fn nested_hidden_groups_preload_their_select_options_before_validation() {
-    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::fields::select::async_options::{ASYNC_OPTIONS_KEY, load_schema_options};
     use crate::sdui::layouts::Group;
     use crate::sdui::schema::{ClosureCtx, Validator};
     use crate::sdui::{Language, RenderOperation, Schema, Viewer};
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use std::collections::BTreeMap;
     let viewer = Viewer::anonymous();
     let shown = |ctx: &ClosureCtx<'_>| ctx.get("open").and_then(Value::as_bool) == Some(true);

@@ -1,8 +1,8 @@
+pub use kxed_plugins::reliable_push::{
+    DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE, ReliablePushBackendKind, ReliablePushConfig,
+    ReliablePushPlugin, ReliablePushTables, ReliablePushTablesError,
+};
 #[cfg(feature = "reliable-push-sql")]
 pub use kxed_plugins::reliable_push::{
-    reliable_push_migrations, reliable_push_migrations_with_tables, SqlPush,
-};
-pub use kxed_plugins::reliable_push::{
-    ReliablePushBackendKind, ReliablePushConfig, ReliablePushPlugin, ReliablePushTables,
-    ReliablePushTablesError, DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE,
+    SqlPush, reliable_push_migrations, reliable_push_migrations_with_tables,
 };

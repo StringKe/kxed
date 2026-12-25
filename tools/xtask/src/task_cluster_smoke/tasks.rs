@@ -1,7 +1,7 @@
-use super::spawn::{http_a, http_b, ClusterNodes};
+use super::spawn::{ClusterNodes, http_a, http_b};
 use super::{body_text, cron, delete, get, json_string, json_u64, metric, post};
 use crate::support;
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use std::time::{Duration, Instant};
 
 const UNKNOWN_TASK_ID: &str = "00000000000000000000000000000001";

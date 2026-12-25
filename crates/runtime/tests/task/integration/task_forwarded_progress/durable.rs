@@ -1,6 +1,6 @@
 //! 持久模式下的转发执行：执行方回送的进度由持有方经租约写入存储；推迟后再次领取转发时，执行帧不携带进度，执行方从租约核对快照中读回。
 
-use super::{resume, runs, BackToCoordinator, Forward, ForwardFrom, Resume, COORDINATOR};
+use super::{BackToCoordinator, COORDINATOR, Forward, ForwardFrom, Resume, resume, runs};
 use crate::support::durable::{settings, settled, sqlite_url};
 use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};

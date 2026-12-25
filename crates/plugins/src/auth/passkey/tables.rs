@@ -1,5 +1,5 @@
 use kxed_core::database::{
-    derived_index_name, prefixed_table_name, validate_table_name, TableNameError,
+    TableNameError, derived_index_name, prefixed_table_name, validate_table_name,
 };
 
 /// Passkey 默认数据表名；仅在显式启用 `SqlPasskeyStore` 时建表，零强制占表。

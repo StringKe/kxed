@@ -1,7 +1,7 @@
 use super::{LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
 use crate::{ClientMessage, DecodedMessage, ServerMessage, Viewer};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 /// 已退役 page 的命令结果。普通事件只在 page 退役时迁入最新一条，全进程共享的这只环因此不会被其他用户的日常事件与导航流量挤掉。

@@ -1,6 +1,6 @@
 use super::super::FaultStore;
 use crate::graph_service::support::Host;
-use crate::service_support::{settings, settled, until, Probe};
+use crate::service_support::{Probe, settings, settled, until};
 use crate::support::DatabaseFixture;
 use kxed_core::testing::geometric_midpoint;
 use kxed_runtime::task::{

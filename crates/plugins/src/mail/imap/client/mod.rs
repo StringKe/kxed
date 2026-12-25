@@ -1,12 +1,12 @@
 mod ops;
 
+use crate::mail::MailError;
 use crate::mail::imap::account::ImapAccountConfig;
 use crate::mail::imap::config::ImapConfig;
 use crate::mail::imap::fake::ImapFake;
 use crate::mail::imap::metrics::ImapOpMetricGuard;
 use crate::mail::imap::transport;
 use crate::mail::tls::MailStream;
-use crate::mail::MailError;
 use async_imap::Session;
 use kxed_core::AppCtx;
 use std::future::Future;

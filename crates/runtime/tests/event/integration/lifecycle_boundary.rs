@@ -1,12 +1,12 @@
-use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_core::AppCtx;
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_runtime::event::{
-    encode_event_frame, event, on, payload_bytes, AppCtxEventFanout, Event, EventPlugin,
-    EventService, Reject,
+    AppCtxEventFanout, Event, EventPlugin, EventService, Reject, encode_event_frame, event, on,
+    payload_bytes,
 };
 use kxed_runtime::fabric::{CountingHandler, FabricHandle};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{Mutex, Notify};
 

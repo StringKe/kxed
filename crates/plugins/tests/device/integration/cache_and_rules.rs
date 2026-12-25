@@ -2,7 +2,7 @@
 
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::client_meta::{
-    ClientHints, ClientMetaPlugin, DeviceDetector, DeviceError, DeviceKind, DEFAULT_MAX_RULES_BYTES,
+    ClientHints, ClientMetaPlugin, DEFAULT_MAX_RULES_BYTES, DeviceDetector, DeviceError, DeviceKind,
 };
 
 #[tokio::test]

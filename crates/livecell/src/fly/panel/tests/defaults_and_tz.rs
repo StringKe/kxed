@@ -1,7 +1,7 @@
 use super::{Access, Panel};
 use crate::fly::panel::{
-    MemoryTimezoneStore, PaginationMode, PanelDefaults, PanelTableDensity, TimezoneSwitcher,
-    ViewerTimezone, ACTION_SET_TIMEZONE,
+    ACTION_SET_TIMEZONE, MemoryTimezoneStore, PaginationMode, PanelDefaults, PanelTableDensity,
+    TimezoneSwitcher, ViewerTimezone,
 };
 use crate::sdui::table::{
     FiltersLayout, SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort,
@@ -10,8 +10,8 @@ use crate::sdui::{
     LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Viewer,
 };
 use serde_json::json;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Default)]
 struct ContextProbe {
@@ -259,10 +259,12 @@ fn timezone_switcher_from_config_normalizes_aliases_and_deduplicates() {
     let default_switcher =
         TimezoneSwitcher::from_config(TimezoneConfig::default()).expect("default config");
     assert_eq!(default_switcher.current_default_timezone().as_str(), "UTC");
-    assert!(default_switcher
-        .current_options()
-        .iter()
-        .any(|opt| opt.iana() == "UTC" && opt.is_pinned()));
+    assert!(
+        default_switcher
+            .current_options()
+            .iter()
+            .any(|opt| opt.iana() == "UTC" && opt.is_pinned())
+    );
 
     let custom = TimezoneSwitcher::from_config(
         TimezoneConfig::new()
@@ -294,20 +296,24 @@ fn timezone_switcher_from_config_normalizes_aliases_and_deduplicates() {
         auto_pin_default.current_default_timezone().as_str(),
         "Asia/Singapore"
     );
-    assert!(auto_pin_default
-        .current_options()
-        .iter()
-        .any(|opt| opt.iana() == "Asia/Singapore" && opt.is_pinned()));
+    assert!(
+        auto_pin_default
+            .current_options()
+            .iter()
+            .any(|opt| opt.iana() == "Asia/Singapore" && opt.is_pinned())
+    );
 
     // 非法 IANA 标识在 default_timezone 与 pinned_timezones 中均被拒绝。
     assert!(
         TimezoneSwitcher::from_config(TimezoneConfig::new().default_timezone("Mars/Olympus"))
             .is_err()
     );
-    assert!(TimezoneSwitcher::from_config(
-        TimezoneConfig::new().pinned_timezones(["UTC", "Invalid/Zone"])
-    )
-    .is_err());
+    assert!(
+        TimezoneSwitcher::from_config(
+            TimezoneConfig::new().pinned_timezones(["UTC", "Invalid/Zone"])
+        )
+        .is_err()
+    );
 }
 
 #[tokio::test]

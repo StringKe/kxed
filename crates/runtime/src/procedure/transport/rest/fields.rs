@@ -1,5 +1,5 @@
 use crate::procedure::description::{merge_all_of, ref_name, split_nullable};
-use crate::procedure::{schema, ProcedureDescriptor};
+use crate::procedure::{ProcedureDescriptor, schema};
 use serde_json::{Number, Value};
 use std::collections::BTreeMap;
 

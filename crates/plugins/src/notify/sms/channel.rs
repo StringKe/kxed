@@ -1,7 +1,7 @@
 use super::{SmsError, SmsMessage, SmsOutcome, SmsProvider};
 use crate::notify::{ChannelDelivery, ChannelOutcome, NotifyChannel};
-use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;
+use kxed_core::plugin::PluginDeclaration;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;

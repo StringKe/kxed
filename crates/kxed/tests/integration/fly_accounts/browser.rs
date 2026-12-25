@@ -64,7 +64,8 @@ impl Browser {
         }
         let request = format!(
             "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nCookie: {}\r\n{extra}Content-Type: {content_type}\r\nContent-Length: {}\r\n\r\n{body}",
-            self.cookie(), body.len(),
+            self.cookie(),
+            body.len(),
         );
         // 服务端可能在请求体写完前就应答并关闭（413），写入失败时仍读取已到达的响应。
         let _ = stream.write_all(request.as_bytes()).await;

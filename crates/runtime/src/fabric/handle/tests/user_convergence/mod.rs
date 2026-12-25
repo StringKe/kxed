@@ -122,9 +122,11 @@ async fn empty_presence_without_a_local_or_live_peer_path_is_no_route() {
         Err(AckError::NoRoute)
     );
     assert_eq!(local_attempts.load(Ordering::Relaxed), 2);
-    assert!(source
-        .render_metrics()
-        .contains("kxed_fabric_tell_reject_total{reason=\"no_route\"} 2"));
+    assert!(
+        source
+            .render_metrics()
+            .contains("kxed_fabric_tell_reject_total{reason=\"no_route\"} 2")
+    );
     source.shutdown().await;
 }
 

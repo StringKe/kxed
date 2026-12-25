@@ -2,8 +2,8 @@ use crate::notify::channel::ChannelRegistry;
 use crate::notify::relay::NotifyRelay;
 use crate::notify::store::{NotifyStore, NotifyStoreBackend, NotifyTables, SqlNotifyStore};
 use crate::notify::{NotifyChannel, NotifyConfig, NotifyError, NotifyEventHook, NotifyEventSink};
-use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::SeaOrmPlugin;
+use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,

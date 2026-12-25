@@ -31,14 +31,14 @@ pub use columns::{ColumnRule, SearchMatchMode};
 pub use error::{StoreError, StoreResult};
 pub use filter_funnel::{FunnelCtx, FunnelOutcome, NarrowIds, QueryFunnel};
 pub use filter_helpers::{
-    contains_if_some, date_range_unix_secs, date_range_utc, eq_if_some, exists_subquery,
-    in_subquery, in_values_chunked, not_exists_subquery, number_range, prefix_if_some,
-    require_at_most_one_group, DEFAULT_IN_CHUNK_SIZE,
+    DEFAULT_IN_CHUNK_SIZE, contains_if_some, date_range_unix_secs, date_range_utc, eq_if_some,
+    exists_subquery, in_subquery, in_values_chunked, not_exists_subquery, number_range,
+    prefix_if_some, require_at_most_one_group,
 };
 pub use filter_stage::FilterStage;
 pub use filter_values::{escape_like, like_contains_pattern, like_prefix_pattern};
 pub use has_many::HasMany;
-pub use key::{record_key, RecordKey};
+pub use key::{RecordKey, record_key};
 pub use many_to_many::ManyToMany;
 pub use paginate::paginate_select;
 pub use scope::DataScope;
@@ -46,8 +46,8 @@ pub use sea_orm;
 
 use crate::fly::ResourceError;
 use crate::sdui::{
-    record_loader, ComponentFuture, FilterKeySet, Record, SharedRecordSource, SortDirection,
-    TableQuery, Viewer,
+    ComponentFuture, FilterKeySet, Record, SharedRecordSource, SortDirection, TableQuery, Viewer,
+    record_loader,
 };
 use audit::Audit;
 use sea_orm::{

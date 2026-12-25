@@ -1,7 +1,7 @@
 use super::binding::Part;
 use super::{entity, history, redact};
 use proc_macro2::{Span, TokenStream};
-use quote::{quote, ToTokens};
+use quote::{ToTokens, quote};
 use syn::parse::Parser;
 use syn::spanned::Spanned;
 use syn::{Ident, ItemStruct, LitBool, LitStr, Path};

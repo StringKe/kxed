@@ -1,10 +1,10 @@
 //! 图片列与颜色列：展示型列的视觉取值渲染。
 
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
+use crate::sdui::table::column::TableColumn;
 use crate::sdui::table::column::builders::{column_common_builders, column_link_builders};
 use crate::sdui::table::column::chrome::Column;
 use crate::sdui::table::column::prepared::PreparedColumn;
-use crate::sdui::table::column::TableColumn;
 use crate::sdui::value::css_color;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink};
 

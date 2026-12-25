@@ -1,14 +1,14 @@
-use super::support::{body_text, from_peer, repository, secured, TestApp};
+use super::support::{TestApp, body_text, from_peer, repository, secured};
 use crate::security::SecurityConfig;
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{HOST, LOCATION};
 use axum::http::uri::Scheme;
 use axum::http::{Method, Request, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::ConfigLoader;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 const PROXY: [u8; 4] = [10, 0, 0, 5];

@@ -1,15 +1,15 @@
-use super::stats::{show, verdict, Stats};
-use super::{lock, targets, Target};
+use super::stats::{Stats, show, verdict};
+use super::{Target, lock, targets};
 use crate::support::evidence::{StepRecord, Verdict};
 use crate::support::{self, toolchain::parse_channel};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 pub(super) const DEFAULT_SECONDS: u64 = 60;

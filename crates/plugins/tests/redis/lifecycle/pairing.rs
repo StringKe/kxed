@@ -1,7 +1,7 @@
 use crate::manager;
 use crate::server::FakeRedis;
-use kxed_plugins::redis::fred::prelude::{KeysInterface, ListInterface};
 use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::fred::prelude::{KeysInterface, ListInterface};
 use std::time::Duration;
 
 const REPLY_WAIT: Duration = Duration::from_secs(2);

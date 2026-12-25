@@ -1,13 +1,13 @@
-use super::support::{fcm_config, SEND_URL, TEST_RSA_PEM, TOKEN_URI};
+use super::support::{SEND_URL, TEST_RSA_PEM, TOKEN_URI, fcm_config};
 use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
+use crate::notify::ChannelOutcome;
 use crate::notify::fcm::{
     FcmChannel, FcmConfig, FcmCredentialFuture, FcmCredentialResolver, FcmError, FcmMessage,
     FcmTarget,
 };
-use crate::notify::ChannelOutcome;
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
-use serde_json::{json, Value};
+use kxed_core::plugin::AppState;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -83,17 +83,21 @@ fn fcm_message_preserves_legacy_token_json_and_supports_topic_condition_and_opti
     );
     assert!(cond_wire.get("validate_only").is_none());
 
-    assert!(serde_json::from_value::<FcmMessage>(json!({
-        "token": "t",
-        "topic": "news"
-    }))
-    .is_err());
+    assert!(
+        serde_json::from_value::<FcmMessage>(json!({
+            "token": "t",
+            "topic": "news"
+        }))
+        .is_err()
+    );
     assert!(serde_json::from_value::<FcmMessage>(json!({ "title": "no target" })).is_err());
-    assert!(serde_json::from_value::<FcmMessage>(json!({
-        "token": "t",
-        "unexpected": 1
-    }))
-    .is_err());
+    assert!(
+        serde_json::from_value::<FcmMessage>(json!({
+            "token": "t",
+            "unexpected": 1
+        }))
+        .is_err()
+    );
 
     assert!(matches!(
         FcmMessage::to_topic("/topics/news").to_wire_body(),

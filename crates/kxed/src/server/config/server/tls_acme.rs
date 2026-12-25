@@ -1,4 +1,4 @@
-use super::{bounded_duration, tls_err, validate_domains, ConfigError};
+use super::{ConfigError, bounded_duration, tls_err, validate_domains};
 use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -181,7 +181,7 @@ impl AcmeSection {
         };
         let email = match &self.email {
             Some(raw) if raw.trim().is_empty() => {
-                return Err(tls_err("tls.acme.email cannot be empty"))
+                return Err(tls_err("tls.acme.email cannot be empty"));
             }
             Some(raw) => Some(raw.trim().to_owned()),
             None => None,
@@ -228,7 +228,7 @@ impl AcmeDnsSection {
             _ => {
                 return Err(tls_err(
                     "tls.acme.dns.provider must be \"cloudflare\", \"webhook\", or \"route53\"",
-                ))
+                ));
             }
         };
         let api_token = trimmed_non_empty(self.api_token.as_deref()).map(str::to_owned);

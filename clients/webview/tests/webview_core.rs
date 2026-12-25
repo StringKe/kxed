@@ -1,11 +1,11 @@
 //! `kxed-webview` 核心集成测试：零中间层双向 IPC、256 帧背压/32 帧 ack、CAS 协议读取、多 WebView 子应用冻结注入、HostCapability SPI、Linux 探测与 C-ABI 边界。
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use http::StatusCode;
 use kxed_client_core::ota::{
-    sha256_hex, BundleFetcher, BundleManifest, BundlePackage, OtaConfig, OtaError, OtaManager,
-    PackManifest, SignedRevocations,
+    BundleFetcher, BundleManifest, BundlePackage, OtaConfig, OtaError, OtaManager, PackManifest,
+    SignedRevocations, sha256_hex,
 };
 use kxed_client_core::subapp::{
     HostConfirmation, PackAcl, SafeAreaInsets, SubAppHandler, SubAppRouter,
@@ -13,22 +13,22 @@ use kxed_client_core::subapp::{
 use kxed_client_core::{ClientHost, ClientOptions, Keychain};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
-use kxed_runtime::procedure::{query, subscription, ProcedurePlugin, Streamed};
+use kxed_runtime::procedure::{ProcedurePlugin, Streamed, query, subscription};
 use kxed_webview::capability::{HostCapabilityProvider, HostCapabilityRegistry};
 use kxed_webview::ffi::{
-    kxed_webview_ota_create, kxed_webview_ota_free, kxed_webview_ota_free_asset,
-    kxed_webview_ota_notify_ready, kxed_webview_ota_resolve_asset, KxedMobileCore,
+    KxedMobileCore, kxed_webview_ota_create, kxed_webview_ota_free, kxed_webview_ota_free_asset,
+    kxed_webview_ota_notify_ready, kxed_webview_ota_resolve_asset,
 };
-use kxed_webview::ipc::{bridge_init_script, IpcDispatcher, IpcInbound, IpcOutbound};
+use kxed_webview::ipc::{IpcDispatcher, IpcInbound, IpcOutbound, bridge_init_script};
 use kxed_webview::linux_probe::{LinuxEnvSnapshot, LinuxWebKitProbe};
 use kxed_webview::protocol::{
-    serve_subapp_request, serve_webview_request, WebviewOriginCacheClearer,
+    WebviewOriginCacheClearer, serve_subapp_request, serve_webview_request,
 };
 use kxed_webview::subapp::{SubAppBounds, WebviewSubAppManager};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::CString;
 use std::future::Future;

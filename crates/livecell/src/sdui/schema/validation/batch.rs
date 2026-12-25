@@ -1,6 +1,6 @@
 //! schema 级批量校验。handler 在写库前把一组字段和当前 field store 交给它，拿回与 `ClosureCtx::validation_error` 同形的错误表，渲染时不必再跑一遍规则。
 
-use crate::sdui::schema::derived::{covers, resolve_defaults, FieldSet};
+use crate::sdui::schema::derived::{FieldSet, covers, resolve_defaults};
 use crate::sdui::schema::field::AsField;
 use crate::sdui::schema::{ClosureCtx, Field, IntoSchema};
 use crate::sdui::{EventCtx, Language, PageLanguage, RenderOperation, Viewer};

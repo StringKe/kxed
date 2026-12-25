@@ -34,7 +34,7 @@ pub(super) fn transport_tasks_healthy(runtime: &Runtime) -> bool {
 mod tests {
     use super::*;
     use crate::plugin::PluginStopSignal;
-    use crate::server::{boot_runtime, RuntimeTask};
+    use crate::server::{RuntimeTask, boot_runtime};
     use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
 
     async fn runtime_with_finished_task() -> Arc<Runtime> {

@@ -1,14 +1,14 @@
-use crate::web_ssr::admission::{busy, timed_out, RenderAdmission};
+use crate::web_ssr::admission::{RenderAdmission, busy, timed_out};
 use crate::web_ssr::bridge::{
-    validate_same_origin_redirect, validate_ssr_status, SsrRequestBridge, SsrResponseCookies,
+    SsrRequestBridge, SsrResponseCookies, validate_same_origin_redirect, validate_ssr_status,
 };
-use crate::web_ssr::context::{assemble_default_context, extract_safe_headers, KxedSsrRequest};
+use crate::web_ssr::context::{KxedSsrRequest, assemble_default_context, extract_safe_headers};
 use crate::web_ssr::cookie::{
-    append_set_cookies, apply_cache_and_vary_headers, apply_cache_and_vary_headers_with_default,
-    SsrCookiePolicy, SsrSetCookie,
+    SsrCookiePolicy, SsrSetCookie, append_set_cookies, apply_cache_and_vary_headers,
+    apply_cache_and_vary_headers_with_default,
 };
 use crate::web_ssr::csp::apply_csp_nonce_header;
-use crate::web_ssr::document::{assemble_document, DocumentAssemblyInput};
+use crate::web_ssr::document::{DocumentAssemblyInput, assemble_document};
 use crate::web_ssr::error::WebSsrError;
 use crate::web_ssr::hook::{SsrContributor, SsrDocumentHook};
 use crate::web_ssr::http_assets::{
@@ -17,19 +17,19 @@ use crate::web_ssr::http_assets::{
 };
 use crate::web_ssr::http_shell::{build_request_url, extract_csrf_token, serve_index};
 use crate::web_ssr::runtime::SsrRuntime;
+use axum::Router;
 use axum::extract::{Path, Request, State};
 use axum::http::header::{ACCEPT, CACHE_CONTROL, LOCATION};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr};
 use parking_lot::RwLock;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use url::Url;
 

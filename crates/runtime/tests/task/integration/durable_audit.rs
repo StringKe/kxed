@@ -3,9 +3,9 @@
 
 use crate::support;
 
-use kxed_core::audit::{within_actor, Actor, ActorIdKind};
-use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
+use kxed_core::audit::{Actor, ActorIdKind, within_actor};
+use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::{
     CronStore, SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError,
 };
@@ -13,12 +13,12 @@ use kxed_runtime::task::{
     CancelOutcome, CancellationToken, CronCancelOutcome, CronSchedule, TaskOutcome, TaskPlugin,
     TaskService, TaskSubmitError,
 };
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use std::future::IntoFuture;
 use std::time::Duration;
-use support::actor::{admin, WhoRuns};
-use support::durable::{connect, durable, settings, settled, sqlite_url, Durable};
+use support::actor::{WhoRuns, admin};
+use support::durable::{Durable, connect, durable, settings, settled, sqlite_url};
 
 const TASKS: &str = "kxed_task_records";
 const SCHEDULES: &str = "kxed_cron_schedules";

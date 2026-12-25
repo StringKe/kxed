@@ -1,11 +1,11 @@
 //! ActionBar 的 DOM：`role="toolbar"` 外壳、`aria-live` 数量、全选与清除两个意图按钮、批量动作区。
 
-use super::{action_bar_style, ActionBar, ACTION_BAR, ACTION_BAR_ACTIONS, ACTION_BAR_COUNT};
+use super::{ACTION_BAR, ACTION_BAR_ACTIONS, ACTION_BAR_COUNT, ActionBar, action_bar_style};
 use crate::sdui::schema::{ClosureCtx, ElementKind, PositionDefault, Size, Variant};
 use crate::sdui::{
-    push_assets, push_style, AttrBag, AttrBagExt, Color, Lazy, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Color, Lazy, RenderSink, RenderSsr, push_assets, push_style,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) fn render(bar: &ActionBar, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     if bar.selected.is_empty() {

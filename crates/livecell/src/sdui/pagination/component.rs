@@ -4,7 +4,7 @@ use super::render;
 use super::state::PaginationState;
 use crate::sdui::i18n::msg;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent, Size,
+    Closure, ClosureCtx, IntoClosure, SchemaComponent, Size, field_api::component_asset_builders,
 };
 use crate::sdui::{Assets, MessageArg, RenderSink, RenderSsr, RenderSsrExt};
 use serde_json::Value;

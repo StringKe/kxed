@@ -12,10 +12,10 @@ use crate::fly::resource::{
 use crate::sdui::infolist::{Infolist, TextEntry};
 use crate::sdui::schema::{Rule, Schema};
 use crate::sdui::table::{
-    record_loader, MemoryRecords, RecordSource, SharedRecordSource, Table, TableQuery, TableState,
+    MemoryRecords, RecordSource, SharedRecordSource, Table, TableQuery, TableState, record_loader,
 };
-use crate::sdui::{cell_text, MountReason, PageLanguage, TextColumn, TextInput, Viewer};
-use serde_json::{json, Value};
+use crate::sdui::{MountReason, PageLanguage, TextColumn, TextInput, Viewer, cell_text};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

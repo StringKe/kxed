@@ -1,7 +1,7 @@
 use super::WebhookScheme;
 use crate::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// `webhooks` namespace：`webhooks.<name>` 是一个来源的密钥，`<name>` 是 [`super::WebhookSource::NAME`]。
@@ -93,7 +93,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::{section_checks, SectionCheck};
+    use crate::{SectionCheck, section_checks};
 
     #[test]
     fn webhooks_config_registers_wildcard_secret_keys() {

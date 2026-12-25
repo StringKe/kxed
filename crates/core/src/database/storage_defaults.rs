@@ -1,6 +1,6 @@
 //! 全局默认存储表前缀与审计表前缀契约：未单独覆写前缀的插件与任务表继承应用级默认值。
 
-use super::{prefixed_table_name, validate_table_prefix, TableNameError};
+use super::{TableNameError, prefixed_table_name, validate_table_prefix};
 use crate::plugin::AppState;
 use serde::{Deserialize, Serialize};
 
@@ -163,9 +163,11 @@ mod tests {
                 .unwrap(),
             "kxed_task_records"
         );
-        assert!(AppStorageDefaults::new()
-            .with_table_prefix("1bad-prefix")
-            .is_err());
+        assert!(
+            AppStorageDefaults::new()
+                .with_table_prefix("1bad-prefix")
+                .is_err()
+        );
 
         let state = AppState::default();
         assert_eq!(

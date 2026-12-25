@@ -1,7 +1,7 @@
 //! 用户管理页的「以此用户身份」：确认页与提交都经应用的 `Policy<AuthPrincipal>`，无权 403；模拟期间请求的审计操作者是真实操作者，「退出模拟」换回操作者自己的登录。
 
 use super::roster::Roster;
-use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::support::Browser;
 use crate::auth::AppCtxAuth;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
@@ -10,18 +10,18 @@ use axum::extract::Extension;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use kxed_core::RequestContext;
 use kxed_core::audit::{current_actor, within_request};
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest, PrincipalUid,
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::RequestContext;
-use kxed_livecell::fly::account::NewAccount;
-use kxed_livecell::fly::ResourceContract;
-use kxed_livecell::sdui::table::TableQuery;
 use kxed_livecell::Viewer as LiveViewer;
-use serde_json::{json, Value};
+use kxed_livecell::fly::ResourceContract;
+use kxed_livecell::fly::account::NewAccount;
+use kxed_livecell::sdui::table::TableQuery;
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 /// 每次判定收到的 target subject。

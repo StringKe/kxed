@@ -1,7 +1,7 @@
-use super::{commit, record, scripts, RedisTaskStore};
+use super::{RedisTaskStore, commit, record, scripts};
 use crate::task::storage::{
-    DeadLetterScan, DeadLetterStore, StoredDeadLetter, StoredTaskType, TaskAdmission,
-    TaskStoreError, MAX_DEAD_LETTER_PAGE,
+    DeadLetterScan, DeadLetterStore, MAX_DEAD_LETTER_PAGE, StoredDeadLetter, StoredTaskType,
+    TaskAdmission, TaskStoreError,
 };
 use crate::task::{TaskFuture, TaskId};
 use kxed_core::audit::Actor;

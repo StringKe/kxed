@@ -1,9 +1,9 @@
+use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::{AppErr, Collection, CursorQuery, PageQuery};
-use kxed_plugins::openapi::{utoipa, RouteDocs};
+use kxed_plugins::openapi::{RouteDocs, utoipa};
 use tower::ServiceExt;
 
 #[utoipa::path(get, path = "/notes", params(PageQuery), responses(

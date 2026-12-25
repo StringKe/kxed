@@ -4,11 +4,11 @@ use kxed_runtime::task::{
     CronHandoffError, CronHandoffFuture, CronOccurrenceCursor, CronOwnership, CronPlacement,
     InstalledTaskAdapter, TaskService, TaskSettings,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use support::cron::{every_second, FixedPlacement};
-use support::{settle, EchoTask};
+use support::cron::{FixedPlacement, every_second};
+use support::{EchoTask, settle};
 
 const BACKOFF_WINDOW: Duration = Duration::from_millis(500);
 
@@ -85,11 +85,13 @@ async fn local_placement_triggers_exactly_like_before() {
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
 
-    assert!(!cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        !cron
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     service.shutdown().await.unwrap();
 }
 
@@ -107,11 +109,12 @@ async fn foreign_ownership_never_triggers_but_advances_and_counts_skipped() {
     tokio::time::advance(Duration::from_secs(3)).await;
     settle().await;
 
-    assert!(cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        cron.occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(occurrence_total(&service.render_metrics(), "skipped") > before);
     service.shutdown().await.unwrap();
 }
@@ -135,11 +138,12 @@ async fn foreign_records_merge_a_backlog_in_one_scan() {
         before + 1,
         "合并积压与越过合并后的 occurrence 在同一轮只计一次"
     );
-    assert!(cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        cron.occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     service.shutdown().await.unwrap();
 }
 
@@ -158,11 +162,12 @@ async fn unavailable_ownership_neither_triggers_nor_advances() {
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
 
-    assert!(cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        cron.occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let metrics = service.render_metrics();
     assert!(placement_unavailable_total(&metrics) > before_unavailable);
     assert_eq!(occurrence_total(&metrics, "skipped"), before_skipped);
@@ -226,16 +231,20 @@ async fn same_schedule_id_triggers_only_on_the_owning_process() {
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
 
-    assert!(!owner_handle
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(non_owner_handle
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        !owner_handle
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        non_owner_handle
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     owner.shutdown().await.unwrap();
     non_owner.shutdown().await.unwrap();
 }

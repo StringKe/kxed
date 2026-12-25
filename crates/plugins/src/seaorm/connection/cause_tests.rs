@@ -1,6 +1,6 @@
 use crate::seaorm::ErrorCause;
 use kxed_core::database::{is_connection_number, is_transient_number, is_transient_sqlite};
-use sea_orm::{sqlx, ConnAcquireErr, DbErr, RuntimeErr};
+use sea_orm::{ConnAcquireErr, DbErr, RuntimeErr, sqlx};
 use std::borrow::Cow;
 use std::error::Error as StdError;
 use std::sync::Arc;

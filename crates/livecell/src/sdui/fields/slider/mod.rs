@@ -2,11 +2,11 @@
 //! 值通过隐藏 `<input type="hidden">` 载体随表单提交并与 Livecell 双向同步，拖拽与键盘步进由 `custom-slider-number.ts` 负责。
 
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 const SLIDER_ROOT: ElementKind = ElementKind::new("kxed-slider-root");
 const SLIDER_TRACK: ElementKind = ElementKind::new("kxed-slider-track");

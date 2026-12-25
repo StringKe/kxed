@@ -1,5 +1,5 @@
-use crate::app::cli::{dispatch, Console, Dispatched};
 use crate::App;
+use crate::app::cli::{Console, Dispatched, dispatch};
 use serde::de::DeserializeOwned;
 use std::ffi::OsString;
 

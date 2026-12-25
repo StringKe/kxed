@@ -1,7 +1,7 @@
 //! TOTP 运维与恢复码管理：重签恢复码、停用/重置 TOTP、导入原始密钥与 `rekey-secrets` 分批重加密。
 
 use super::IdentityService;
-use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;
 use crate::identity::model::{CredentialStatus, CredentialType, TotpMeta, UserCredential};

@@ -1,8 +1,8 @@
 //! 进入页面时首屏不等取数：全部卡片先显示加载中，取完的卡片逐块填入，慢卡片不拖住已取完的卡片。
 
-use super::{card, connected, open, opened, pushed, reading, runtime_with, Reading};
-use crate::fly::dashboard::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
+use super::{Reading, card, connected, open, opened, pushed, reading, runtime_with};
 use crate::fly::ResourceError;
+use crate::fly::dashboard::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
 use crate::sdui::{PageLanguage, Stat, StatWidget, Viewer};
 use std::sync::Arc;
 use tokio::sync::Semaphore;

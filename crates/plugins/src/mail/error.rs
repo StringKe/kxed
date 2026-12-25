@@ -1,4 +1,4 @@
-use kxed_core::{call_failure_status, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_status};
 use lettre::transport::smtp::response::Code;
 
 /// 一次邮件构造、附件拉取或 SMTP 投递的失败。

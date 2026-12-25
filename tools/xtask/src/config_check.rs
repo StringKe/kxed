@@ -1,7 +1,7 @@
 //! 不启动服务地核对一个应用的配置：构建目标 binary，再运行 `<binary> config check`，退出码原样透传（0 或 78）。
 
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;

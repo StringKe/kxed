@@ -6,7 +6,7 @@ mod p1_03_atomic_policy {
     use super::super::support::build_record_registry;
     use crate::auth::engine::authorizer::CedarAuthorizer;
     use crate::auth::engine::store::{
-        now_utc_us, EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy,
+        EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy, now_utc_us,
     };
     use crate::auth::engine::store_sql::SqlEntityStore;
     use crate::auth::sync::{AppAuthzManifest, AuthSyncSpoke, AuthzDeltaSnapshot};
@@ -60,9 +60,11 @@ mod p1_03_atomic_policy {
             authority_id: None,
             revision: 1,
             is_full: true,
-            entities: vec![StoredEntity::new(alice.clone())
-                .with_attr("tenant_id", "t1")
-                .with_attr("allowed_visibilities", AttrValue::Set(vec![]))],
+            entities: vec![
+                StoredEntity::new(alice.clone())
+                    .with_attr("tenant_id", "t1")
+                    .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+            ],
             edges: vec![StoredEdge::new(
                 alice.clone(),
                 role_v1.clone(),
@@ -105,9 +107,11 @@ mod p1_03_atomic_policy {
             authority_id: None,
             revision: 2,
             is_full: false,
-            entities: vec![StoredEntity::new(bob.clone())
-                .with_attr("tenant_id", "t1")
-                .with_attr("allowed_visibilities", AttrValue::Set(vec![]))],
+            entities: vec![
+                StoredEntity::new(bob.clone())
+                    .with_attr("tenant_id", "t1")
+                    .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+            ],
             edges: vec![StoredEdge::new(
                 bob.clone(),
                 role_v2.clone(),
@@ -151,11 +155,13 @@ mod p1_03_atomic_policy {
                 .len(),
             1
         );
-        assert!(store
-            .list_edges_by_child(&bob, now_utc_us())
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            store
+                .list_edges_by_child(&bob, now_utc_us())
+                .await
+                .unwrap()
+                .is_empty()
+        );
         assert!(authz.inspect(&make_req(&alice)).await.unwrap().is_allowed());
         assert_eq!(
             store
@@ -171,9 +177,11 @@ mod p1_03_atomic_policy {
             authority_id: None,
             revision: 3,
             is_full: false,
-            entities: vec![StoredEntity::new(bob.clone())
-                .with_attr("tenant_id", "t1")
-                .with_attr("allowed_visibilities", AttrValue::Set(vec![]))],
+            entities: vec![
+                StoredEntity::new(bob.clone())
+                    .with_attr("tenant_id", "t1")
+                    .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+            ],
             edges: vec![StoredEdge::new(
                 bob.clone(),
                 role_v2.clone(),
@@ -232,9 +240,11 @@ mod p1_03_atomic_policy {
             authority_id: None,
             revision: v,
             is_full: true,
-            entities: vec![StoredEntity::new(alice.clone())
-                .with_attr("tenant_id", "t1")
-                .with_attr("allowed_visibilities", AttrValue::Set(vec![]))],
+            entities: vec![
+                StoredEntity::new(alice.clone())
+                    .with_attr("tenant_id", "t1")
+                    .with_attr("allowed_visibilities", AttrValue::Set(vec![])),
+            ],
             edges: vec![StoredEdge::new(
                 alice.clone(),
                 role_for(v),

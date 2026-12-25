@@ -1,8 +1,8 @@
 //! 运维命令：`feature enable`、`feature disable` 与 `feature reset` 在命令进程里写或删覆盖，服务进程重读后读到；没有声明的名字与越界的 scope 按用法错误拒绝，内存库以 503 拒绝。
 
 use crate::support::{args, command_process, run, serving, sqlite, until_async};
-use kxed_core::command::ParsedArgs;
 use kxed_core::StatusCode;
+use kxed_core::command::ParsedArgs;
 use kxed_plugins::settings::AppCtxFeatures;
 use serde_json::json;
 
@@ -45,13 +45,15 @@ async fn commands_write_overrides_that_serving_processes_pick_up() {
         async || !watching.is_active("launched", "user:1").await.unwrap(),
     )
     .await;
-    assert!(command
-        .app()
-        .features()
-        .unwrap()
-        .is_active("dark", "user:7")
-        .await
-        .unwrap());
+    assert!(
+        command
+            .app()
+            .features()
+            .unwrap()
+            .is_active("dark", "user:7")
+            .await
+            .unwrap()
+    );
 
     let reset = ["feature", "reset"];
     let removed = run(command.app(), &reset, &args(&[("feature", "launched")]))

@@ -1,7 +1,7 @@
 //! 便签的页面动作都是 procedure：标题规则只写在 input 的 garde 上，Fly 的 modal、`/_rpc` 与进程内 `ctx.call` 共用。
 //! `Notes` 经 `App::provide` 放进 AppState，函数体从 ctx 取同一份集合。
 
-use super::{Notes, MAX_TITLE_CHARS};
+use super::{MAX_TITLE_CHARS, Notes};
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]

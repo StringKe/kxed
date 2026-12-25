@@ -1,12 +1,12 @@
 //! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式按清洗后的 HTML、Markdown 或富文本正文输出。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
-use crate::sdui::display::{display_style, state_builders, StateDisplay};
+use crate::sdui::display::{StateDisplay, display_style, state_builders};
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::value::truncate;
-use crate::sdui::{push_style, sanitize_html, RenderSink, RenderSsr, TimeDisplay};
+use crate::sdui::{RenderSink, RenderSsr, TimeDisplay, push_style, sanitize_html};
 use serde_json::Value;
 use std::collections::HashMap;
 

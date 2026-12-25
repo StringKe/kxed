@@ -1,7 +1,7 @@
 //! 共用一份存储的两个服务进程合计遵守 Task 限额：`global_concurrency = 1` 同时只执行一条，`rate = "2/1h"` 一个窗口只开始 2 条。
 
 use crate::service::Service;
-use crate::support::{until, Workdir};
+use crate::support::{Workdir, until};
 use kxed::serde_json::Value;
 
 const PER_PROCESS: u64 = 3;

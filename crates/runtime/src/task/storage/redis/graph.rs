@@ -1,4 +1,4 @@
-use super::{commit, graph_record, lease, record, scripts, RedisTaskStore};
+use super::{RedisTaskStore, commit, graph_record, lease, record, scripts};
 use crate::task::storage::{
     GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
     GraphMapCheckpoint, GraphProgress, GraphStore, StoredGraph, StoredGraphChild, TaskLease,

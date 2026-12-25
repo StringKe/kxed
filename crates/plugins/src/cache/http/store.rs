@@ -1,7 +1,7 @@
 use crate::cache::http::policy::{compute_strong_etag, matches_if_none_match};
 use axum::body::Body;
 use axum::http::header::{
-    HeaderName, HeaderValue, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, ETAG, SET_COOKIE,
+    CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, ETAG, HeaderName, HeaderValue, SET_COOKIE,
     TRANSFER_ENCODING,
 };
 use axum::http::response::Parts;

@@ -1,14 +1,14 @@
 //! SeaORM + SQLite 端到端回归测试：验证 `totp-confirm` 跳转 `/account/profile` 后一次性展示 8 个恢复码（二次刷新销毁），
 //! 以及 `POST /account/totp/recovery-codes` 重新生成恢复码（错码不作废旧码、正码作废旧码、一次性展示、写审计日志、旧码不可用新码可用）。
 
-use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
+use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use super::support::Browser;
 use crate::livecell::LivecellPlugin;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
-use axum::http::StatusCode;
 use axum::Router;
+use axum::http::StatusCode;
 use kxed_livecell::fly::account::{NewAccount, RECOVERY_CODES};
-use kxed_livecell::fly::seaorm::account::{totp_code, STEP_SECONDS};
+use kxed_livecell::fly::seaorm::account::{STEP_SECONDS, totp_code};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn now_secs() -> i64 {
@@ -174,9 +174,11 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
     // 3. 首次进入 /account/profile 一次性展示全部 8 个恢复码与复制按钮。
     let after_confirm = browser.get("/account/profile").await;
     assert_eq!(after_confirm.status, StatusCode::OK);
-    assert!(after_confirm
-        .html
-        .contains("data-kxed-recovery-codes-once=\"true\""));
+    assert!(
+        after_confirm
+            .html
+            .contains("data-kxed-recovery-codes-once=\"true\"")
+    );
     let flashed_initial = extract_recovery_codes(&after_confirm.html);
     assert!(
         flashed_initial == initial_codes,
@@ -216,18 +218,22 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
 
     let after_regen = browser.get("/account/profile").await;
     assert_eq!(after_regen.status, StatusCode::OK);
-    assert!(after_regen
-        .html
-        .contains("data-kxed-recovery-codes-once=\"true\""));
+    assert!(
+        after_regen
+            .html
+            .contains("data-kxed-recovery-codes-once=\"true\"")
+    );
     let new_codes = extract_recovery_codes(&after_regen.html);
     assert!(new_codes != initial_codes, "重新生成后恢复码未变更");
 
     // 二次刷新后新恢复码不再展示。
     let after_regen_refresh = browser.get("/account/profile").await;
     assert_eq!(after_regen_refresh.status, StatusCode::OK);
-    assert!(!after_regen_refresh
-        .html
-        .contains("data-kxed-recovery-codes-once"));
+    assert!(
+        !after_regen_refresh
+            .html
+            .contains("data-kxed-recovery-codes-once")
+    );
     for code in &new_codes {
         assert!(!after_regen_refresh.html.contains(code));
     }

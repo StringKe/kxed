@@ -1,11 +1,11 @@
 //! 月、年面板的合同：`level` 决定字段值粒度与首屏面板，面板切换与翻页都是写 `{name}:month` 的整值。
 
-use super::super::level::{parse_bound, CalendarLevel, PanelView};
 use super::super::DatePicker;
+use super::super::level::{CalendarLevel, PanelView, parse_bound};
 use super::trigger::trigger;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{RenderOperation, SchemaComponent, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render(state: Value, component: impl SchemaComponent) -> String {

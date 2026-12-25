@@ -2,7 +2,7 @@
 //! 每个进程只写自己持有的会话，N>1 由宿主扇出到其余进程。
 
 use super::super::session::SessionNotification;
-use super::super::{opaque_token, LivecellRuntime, RuntimeError, RuntimeInner};
+use super::super::{LivecellRuntime, RuntimeError, RuntimeInner, opaque_token};
 use crate::{LiveNotice, NotificationRecord, Viewer};
 
 /// level 与 message 的合计上限：N>1 时整条通知内联进一帧 relay tell。

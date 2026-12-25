@@ -1,11 +1,11 @@
 #![cfg(feature = "livecell")]
 
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
     LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSsr, Viewer,
 };
 use kxed::testing::EVENT_LIMIT;
-use kxed::App;
 use std::time::{Duration, Instant};
 
 /// 远低于测试配置的 5s http_drain，超过说明 SSE 没有主动收口而是等满排空窗口。

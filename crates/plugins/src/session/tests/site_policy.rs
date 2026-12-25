@@ -2,19 +2,19 @@
 
 use super::support::{body, counter};
 use crate::session::{
-    csrf_token, LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey,
-    SessionPlugin, StoredRecord, CSRF_HEADER,
+    CSRF_HEADER, LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey,
+    SessionPlugin, StoredRecord, csrf_token,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
-use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tower::ServiceExt;
 use tower_sessions::session_store;
 

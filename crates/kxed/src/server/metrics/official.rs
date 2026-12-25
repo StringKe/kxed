@@ -18,7 +18,7 @@ impl Runtime {
 
     #[cfg(feature = "i18n")]
     fn render_i18n_metrics(&self, output: &mut String) {
-        use crate::plugins::i18n::{render_metrics, I18n};
+        use crate::plugins::i18n::{I18n, render_metrics};
         output.push_str(&render_metrics(self.plugin_state.get::<I18n>().as_deref()));
     }
 

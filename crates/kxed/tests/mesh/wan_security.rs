@@ -1,13 +1,13 @@
 use crate::support::{
-    app_config, mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers,
-    PSK_PRIMARY, REJECT_OBSERVE_WINDOW,
+    PSK_PRIMARY, REJECT_OBSERVE_WINDOW, app_config, mesh_addr_of, mesh_config, mesh_url,
+    start_node, start_peer, wait_for_peers,
 };
 use futures_util::StreamExt;
 use kxed::plugins::mesh::{AppCtxMesh, MeshE2eMode, MeshError, MeshPlugin};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;

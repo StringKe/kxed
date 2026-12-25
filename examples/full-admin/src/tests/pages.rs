@@ -1,6 +1,6 @@
 //! 演示账号登录后，四个 Panel 的每类页面都能打开，渲染结果没有开发期页面告警。
 
-use super::{runtime, Demo};
+use super::{Demo, runtime};
 use crate::admin::VARIANTS;
 
 /// 每个 Panel 下要打开的页面：仪表盘、列表、新建、详情、编辑、自定义页、结果页、异常页与组件演示。

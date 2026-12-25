@@ -288,7 +288,10 @@ mod tests {
             TotpError::InvalidSecret
         );
         assert_eq!(format!("{secret:?}"), "TotpSecret([redacted])");
-        assert_eq!(secret.provisioning_uri("Acme App", "dave@acme"), "otpauth://totp/Acme%20App:dave%40acme?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Acme%20App&digits=6&period=30");
+        assert_eq!(
+            secret.provisioning_uri("Acme App", "dave@acme"),
+            "otpauth://totp/Acme%20App:dave%40acme?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Acme%20App&digits=6&period=30"
+        );
     }
 
     #[test]

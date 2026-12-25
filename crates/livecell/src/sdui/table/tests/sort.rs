@@ -1,12 +1,12 @@
-use super::support::{update, Render};
+use super::support::{Render, update};
+use crate::sdui::SchemaComponentExt;
 use crate::sdui::table::query::{
     SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort,
 };
-use crate::sdui::table::records::{list_input, MemoryRecords, RecordPage, RecordSource};
+use crate::sdui::table::records::{MemoryRecords, RecordPage, RecordSource, list_input};
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{Table, TextColumn};
-use crate::sdui::SchemaComponentExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn keys(page: &RecordPage) -> Vec<&str> {

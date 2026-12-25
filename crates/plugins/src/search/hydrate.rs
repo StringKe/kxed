@@ -77,7 +77,7 @@ pub(crate) fn key_value(column_type: &ColumnType, key: &str) -> Result<Option<Va
         _ => {
             return Err(SearchError::unsupported(
                 "hydrate supports integer, string and uuid primary keys",
-            ))
+            ));
         }
     })
 }

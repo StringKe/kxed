@@ -1,5 +1,5 @@
 use super::super::limits::MAX_HTTP_BODY_LIMIT;
-use super::{bounded_count, config_error, ConfigError, ServerConfig};
+use super::{ConfigError, ServerConfig, bounded_count, config_error};
 use kxed_core::ConfigSection;
 
 /// 4MiB 与 gRPC 生态的默认单消息上限一致。
@@ -70,7 +70,7 @@ pub(crate) fn is_grpc(headers: &axum::http::HeaderMap) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::{header, HeaderMap, HeaderValue};
+    use axum::http::{HeaderMap, HeaderValue, header};
 
     #[test]
     fn grpc_requests_are_recognised_by_content_type() {

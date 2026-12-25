@@ -1,13 +1,13 @@
 use bytes::Bytes;
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtxAccess as _;
+use kxed_core::plugin::AppState;
 use kxed_runtime::resident::{
-    decode_bounded, dispatch_call, dispatch_notify, encode_bounded, Resident, ResidentCallError,
-    ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentId, ResidentRegistration,
-    ResidentService, ResidentSettings, WIRE_MAX_PAYLOAD,
+    Resident, ResidentCallError, ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentId,
+    ResidentRegistration, ResidentService, ResidentSettings, WIRE_MAX_PAYLOAD, decode_bounded,
+    dispatch_call, dispatch_notify, encode_bounded,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[derive(Default)]

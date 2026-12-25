@@ -107,16 +107,20 @@ async fn members_without_a_recent_probe_are_reported_as_silent() {
     );
     handle.record_test_placement_view(heard.id, handle.local_projection_digest() ^ 1);
     handle.record_silent_peers(&handle.inner.members.load());
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_placement_silent_peers 1\n"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_placement_silent_peers 1\n")
+    );
 
     tokio::time::pause();
     tokio::time::advance(PLACEMENT_PROBE_TTL + Duration::from_millis(1)).await;
     handle.record_silent_peers(&handle.inner.members.load());
-    assert!(handle
-        .render_metrics()
-        .contains("kxed_fabric_placement_silent_peers 2\n"));
+    assert!(
+        handle
+            .render_metrics()
+            .contains("kxed_fabric_placement_silent_peers 2\n")
+    );
     tokio::time::resume();
     handle.shutdown().await;
 }

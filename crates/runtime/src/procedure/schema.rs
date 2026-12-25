@@ -52,7 +52,7 @@ pub fn normalize(document: &Value) -> Result<SchemaSet, String> {
             None => {
                 return Err(format!(
                     "component `{clean}` is referenced but not defined; derive ToSchema on the type it stands for"
-                ))
+                ));
             }
         };
         let value = normalize_value(components[original].clone());
@@ -246,9 +246,11 @@ mod tests {
             "schema": { "type": "object" },
             "components": { "a::B": { "type": "object" }, "a__B": { "type": "object" } }
         });
-        assert!(normalize(&document)
-            .unwrap_err()
-            .contains("both normalize to `a__B`"));
+        assert!(
+            normalize(&document)
+                .unwrap_err()
+                .contains("both normalize to `a__B`")
+        );
     }
 
     #[test]

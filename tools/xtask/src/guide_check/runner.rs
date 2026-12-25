@@ -1,14 +1,14 @@
 //! 按教程一节的验证步骤运行构建好的 binary：启动、等就绪、执行命令并比对输出、停掉指定进程，节末逐个 SIGTERM 并要求干净退出。
 //! 没有 `bash run` 的节按教程开头的约定先用零配置 `cargo run` 起一个进程。
 
-use super::address::{launch_env, port_of, PortMap};
+use super::address::{PortMap, launch_env, port_of};
 use super::expect;
 use super::script::Step;
 use crate::protocol::http::request_to;
 use crate::protocol::ws_client::WsClient;
 use crate::support::failure_log_tail;
-use crate::support::process::{ensure_running, stop_cleanly, ChildGuard};
-use anyhow::{bail, Context, Result};
+use crate::support::process::{ChildGuard, ensure_running, stop_cleanly};
+use anyhow::{Context, Result, bail};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};

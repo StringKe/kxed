@@ -3,8 +3,8 @@
 use super::comments::{audit_commented_columns, col, idx};
 use super::ddl::IdentitySchemaOptions;
 use crate::identity::store::IdentityTables;
-use crate::seaorm::sql::comments::{self, TableComments};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{self, TableComments};
 use sea_orm::{ConnectionTrait, DbErr};
 
 pub(super) async fn ensure_optional_comments(
@@ -205,8 +205,7 @@ async fn ensure_memberships_comments(
     columns.extend(audit_commented_columns());
     let spec = TableComments {
         table: &tables.memberships,
-        comment:
-            "租户成员关系表：记录主体在租户中的角色，经 active_membership_key 保障软删安全唯一",
+        comment: "租户成员关系表：记录主体在租户中的角色，经 active_membership_key 保障软删安全唯一",
         columns,
         indexes: vec![
             idx(

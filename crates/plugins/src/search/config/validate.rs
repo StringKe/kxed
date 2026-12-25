@@ -1,6 +1,6 @@
 use super::{
-    SearchConfig, SearchEngineKind, MAX_CONNECTIONS, MAX_TEXT_SEARCH_CONFIG_BYTES, MAX_TIMEOUT,
-    MAX_URL_BYTES, MIN_TIMEOUT,
+    MAX_CONNECTIONS, MAX_TEXT_SEARCH_CONFIG_BYTES, MAX_TIMEOUT, MAX_URL_BYTES, MIN_TIMEOUT,
+    SearchConfig, SearchEngineKind,
 };
 use crate::search::MAX_LIMIT;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret};

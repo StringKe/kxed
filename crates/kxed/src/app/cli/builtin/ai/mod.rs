@@ -6,14 +6,14 @@ mod managed;
 mod plan;
 mod rules;
 
-use super::{about, flag, optional, ready, routes, Builtin, BuiltinOutcome};
+use super::{Builtin, BuiltinOutcome, about, flag, optional, ready, routes};
 use crate::app::App;
 use futures_util::future::BoxFuture;
-use kxed_core::command::{
-    usage_error, ArgKind, CommandTier, Output, ParsedArgs, Record, JSON_OPTION,
-};
 use kxed_core::AppErr;
-use serde_json::{json, Value};
+use kxed_core::command::{
+    ArgKind, CommandTier, JSON_OPTION, Output, ParsedArgs, Record, usage_error,
+};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 

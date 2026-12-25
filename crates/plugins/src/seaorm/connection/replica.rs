@@ -2,7 +2,7 @@
 
 use crate::seaorm::DatabaseConfig;
 use axum::extract::Request;
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{Next, from_fn};
 use axum::response::Response;
 use kxed_core::plugin::{HttpStage, PluginResult, PluginRun};
 use std::cell::Cell;
@@ -40,10 +40,10 @@ async fn scoped(request: Request, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::Router;
     use axum::body::Body;
     use axum::http::StatusCode;
     use axum::routing::get;
-    use axum::Router;
     use http_body_util::BodyExt as _;
     use tower::ServiceExt as _;
 
@@ -60,23 +60,11 @@ mod tests {
         let app = Router::new()
             .route(
                 "/login-write",
-                get(|| async {
-                    if primary_used() {
-                        "primary"
-                    } else {
-                        "replica"
-                    }
-                }),
+                get(|| async { if primary_used() { "primary" } else { "replica" } }),
             )
             .route(
                 "/readonly",
-                get(|| async {
-                    if primary_used() {
-                        "primary"
-                    } else {
-                        "replica"
-                    }
-                }),
+                get(|| async { if primary_used() { "primary" } else { "replica" } }),
             )
             .layer(auth_write_layer)
             .layer(from_fn(scoped));

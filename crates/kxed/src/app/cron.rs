@@ -1,6 +1,6 @@
 use super::App;
 use kxed_runtime::task::{
-    effective_cron_generation, record_build_generation, CronRegistrar, IntoCronSchedule, TaskSpec,
+    CronRegistrar, IntoCronSchedule, TaskSpec, effective_cron_generation, record_build_generation,
 };
 
 pub(super) fn cron_generation(configured: u64) -> u64 {

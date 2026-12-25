@@ -1,18 +1,18 @@
 use super::FaultyTcpProxy;
 use crate::support::{
-    mesh_config, mesh_config_with_bind, mesh_url, start_peer, wait_for_draining, wait_for_peers,
-    POLL_STEP, PSK_PRIMARY, REJECT_OBSERVE_WINDOW,
+    POLL_STEP, PSK_PRIMARY, REJECT_OBSERVE_WINDOW, mesh_config, mesh_config_with_bind, mesh_url,
+    start_peer, wait_for_draining, wait_for_peers,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshDialMode, MeshDirection, MeshPeerConfig, MeshPlugin};
-use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT, UNTESTED_DEADLINE};
+use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE, geometric_midpoint};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
 #[kxed::tokio::test(flavor = "multi_thread")]
-async fn same_dial_slot_reconnect_evicts_non_draining_ghost_immediately_and_preserves_draining_session(
-) {
+async fn same_dial_slot_reconnect_evicts_non_draining_ghost_immediately_and_preserves_draining_session()
+ {
     // Part A: 同 dial_slot 闪断重连 0ms 淘汰旧非排水幽灵会话
     const FAST_RECONNECT: Duration = Duration::from_millis(20);
     let evict_bound = geometric_midpoint(FAST_RECONNECT * 10, UNTESTED_DEADLINE);

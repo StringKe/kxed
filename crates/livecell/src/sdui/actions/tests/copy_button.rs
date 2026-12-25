@@ -1,5 +1,5 @@
 use crate::sdui::actions::CopyButton;
-use crate::sdui::{render_to_string, ClosureCtx, RenderSink, Size};
+use crate::sdui::{ClosureCtx, RenderSink, Size, render_to_string};
 
 fn render(size: Option<Size>, tooltip: bool) -> String {
     render_to_string(move |sink: &mut RenderSink<'_>| {

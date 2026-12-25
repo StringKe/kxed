@@ -161,7 +161,7 @@ async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
 async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
     use chitchat::transport::UdpTransport;
     use chitchat::{
-        spawn_chitchat, ChitchatConfig, ChitchatId, FailureDetectorConfig, ProtocolVersion,
+        ChitchatConfig, ChitchatId, FailureDetectorConfig, ProtocolVersion, spawn_chitchat,
     };
 
     let cluster = "psk-packet-contract";

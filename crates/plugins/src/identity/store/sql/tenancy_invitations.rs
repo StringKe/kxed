@@ -1,9 +1,9 @@
 //! `SqlIdentityStore` 租户一次性邀请表（`<p>_tenant_invitations`）显式列投影操作。
 
+use super::SqlIdentityStore;
 use super::codec::{opt_ts_val, ts_val};
 use super::codec_extra::decode_invitation;
 use super::error::{map_db_err, map_unavailable};
-use super::SqlIdentityStore;
 use crate::identity::error::IdentityError;
 use crate::identity::model::TenantInvitationRecord;
 use crate::seaorm::sql::{placeholders, statement};

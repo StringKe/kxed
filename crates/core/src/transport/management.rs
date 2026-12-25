@@ -70,8 +70,8 @@ fn framework_paths() -> Router {
 #[cfg(test)]
 mod tests {
     use super::ManagementRoutes;
-    use axum::routing::{get, post};
     use axum::Router;
+    use axum::routing::{get, post};
 
     #[test]
     fn routes_merge_until_sealed_and_never_take_framework_paths() {

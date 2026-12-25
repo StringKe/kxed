@@ -1,16 +1,17 @@
 use super::super::{
-    cluster::{Cluster, Node, NODES},
     OBSERVE_WITHIN,
+    cluster::{Cluster, NODES, Node},
 };
 use super::{
+    SUBJECT,
     coverage::{Coverage, History, Version},
-    inbox, relay, SUBJECT,
+    inbox, relay,
 };
 use crate::protocol::ws_client::WsClient;
 use crate::rooms_cluster::client::Client;
 use crate::support::{evidence::Evidence, jwt::Signer};
-use anyhow::{ensure, Context, Result};
-use serde_json::{json, Value};
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
@@ -208,7 +209,10 @@ impl Guard {
         println!(
             "upgrade-mix {phase}: guard notification relay-to-receiver pairs={:?}, database ids={}, sender nodes={senders:?}, receiver nodes={receivers:?}",
             coverage.pairs(),
-            self.receivers.iter().map(|receiver| receiver.stored.len()).sum::<usize>()
+            self.receivers
+                .iter()
+                .map(|receiver| receiver.stored.len())
+                .sum::<usize>()
         );
         Ok(())
     }

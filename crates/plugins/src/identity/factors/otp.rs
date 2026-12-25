@@ -1,6 +1,6 @@
 //! OTP / 魔法链接认证因子：复用 `OtpService`（若启用 `auth-otp`）并提供内置内存回退挑战状态，防双花与冷却限次。
 
-use crate::identity::compat::{hash_token, is_constant_time_str_eq, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, hash_token, is_constant_time_str_eq};
 use crate::identity::config::OtpRuleConfig;
 use crate::identity::error::IdentityError;
 use parking_lot::Mutex;

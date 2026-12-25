@@ -139,10 +139,12 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
     assert!(swap.iter().all(|r| r.is_committed()));
 
     // 3. 冷单退款：手动淘汰原单 1_000，再发起部分退款 30 与超额退款 60。
-    assert!(service
-        .evict_hot_transfer(group, 1_000)
-        .await
-        .expect("evict"));
+    assert!(
+        service
+            .evict_hot_transfer(group, 1_000)
+            .await
+            .expect("evict")
+    );
     let mut refund_ok = Transfer::new(3_000, 3, 2, 30, LEDGER_USD, 30, TransferFlags::REFUND);
     refund_ok.pending_id = 1_000;
     let mut refund_over = Transfer::new(3_001, 3, 2, 60, LEDGER_USD, 30, TransferFlags::REFUND);

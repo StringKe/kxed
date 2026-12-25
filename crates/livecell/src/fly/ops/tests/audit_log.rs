@@ -1,5 +1,5 @@
-use crate::fly::ops::{AuditLogPresenter, AuditLogResource};
 use crate::fly::ResourceContract;
+use crate::fly::ops::{AuditLogPresenter, AuditLogResource};
 use crate::sdui::{ClosureCtx, Language, MemoryRecords, SchemaComponent, TableState};
 use serde_json::json;
 use std::sync::Arc;
@@ -113,7 +113,7 @@ fn registering_a_key_again_replaces_its_format_and_debug_lists_the_keys() {
 
 #[test]
 fn instant_keys_accept_rfc3339_and_epoch_in_the_viewer_timezone_and_leave_the_rest() {
-    use crate::fly::panel::{timezone, ViewerTimezone};
+    use crate::fly::panel::{ViewerTimezone, timezone};
 
     let presenter = AuditLogPresenter::new().change_instant_keys(["at", "other"]);
     let changes = json!({
@@ -144,7 +144,7 @@ fn instant_keys_accept_rfc3339_and_epoch_in_the_viewer_timezone_and_leave_the_re
 
 #[test]
 fn detail_page_shows_formatted_change_values() {
-    use crate::fly::panel::{timezone, ViewerTimezone};
+    use crate::fly::panel::{ViewerTimezone, timezone};
 
     let presenter = AuditLogPresenter::new()
         .change_key_labels([("sso_revoked_before", "单点登录失效时间")])

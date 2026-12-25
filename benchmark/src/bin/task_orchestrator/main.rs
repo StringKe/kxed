@@ -12,7 +12,7 @@ mod workload;
 
 use exercise::Case;
 use fixture::Fixture;
-use kxed_bench::baseline::{finish, Report};
+use kxed_bench::baseline::{Report, finish};
 use kxed_bench::launch::Launcher;
 use kxed_bench::selection;
 use process::Node;

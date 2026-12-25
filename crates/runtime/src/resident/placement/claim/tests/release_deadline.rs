@@ -1,11 +1,11 @@
 //! 前任迟迟才回答或才让出：等满 `release_timeout` 才回的 Busy 要走退避重试，而不是超时成「可能已执行」；合法 Retained 数秒后才让出的前任，同一轮握手在截止前仍要再探测到它。
 
 use super::super::*;
-use super::{digest, node, room_key, room_round, settings, AskFuture};
+use super::{AskFuture, digest, node, room_key, room_round, settings};
 use crate::fabric::{Envelope, MailboxHandler};
 use crate::resident::wire::{self, ResidentReleaseOutcome, ResidentReleaseReply};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 首次询问按被请求方的真实节奏等满 `release_timeout` 再回 Busy，之后的询问回 Released。
 struct SlowBusy {

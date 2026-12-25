@@ -1,12 +1,12 @@
-use super::super::page::{
-    ApiTokensPage, ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_RETRY,
-};
 use super::super::ApiTokenSummary;
-use crate::sdui::{
-    render_timestamp, Alert, Badge, Button, Color, EmptyState, RenderCtx, RenderSink, SchemaRender,
-    Size,
+use super::super::page::{
+    ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_RETRY, ApiTokensPage,
 };
-use kxed_view::{view, Lazy, View};
+use crate::sdui::{
+    Alert, Badge, Button, Color, EmptyState, RenderCtx, RenderSink, SchemaRender, Size,
+    render_timestamp,
+};
+use kxed_view::{Lazy, View, view};
 use serde_json::json;
 
 pub(super) fn list_card<'a>(page: &'a ApiTokensPage, ctx: &'a RenderCtx<'a>) -> impl View + 'a {

@@ -2,8 +2,8 @@
 
 use crate::procedure::description::is_wide_int64;
 use crate::procedure::registry::{plugin_builtins_active, public_list_with};
-use crate::procedure::{error_codes, public_list, schema, ProcedureDescriptor, ProcedureLayers};
-use serde_json::{json, Value};
+use crate::procedure::{ProcedureDescriptor, ProcedureLayers, error_codes, public_list, schema};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 对外 procedure 按名字排序，结果稳定可比；`errors` 是全部登记的错误码，客户端生成器据此产出错误码枚举。

@@ -1,7 +1,7 @@
 use super::super::xml::element;
 use super::certificate::ManagedCertificateRequest;
 use super::tenant::{
-    bool_text, certificate_xml, customizations_xml, domains_xml, parameters_xml, takeover, Tenant,
+    Tenant, bool_text, certificate_xml, customizations_xml, domains_xml, parameters_xml, takeover,
 };
 
 /// 改租户时提交的字段；未设置的字段沿用租户当前值，客户端整份提交以免被清空。

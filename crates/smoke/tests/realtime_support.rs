@@ -1,7 +1,7 @@
 //! 两个真实进程上的实时面测试共用的集群启动与 WebSocket 读写。
 
 use futures_util::{SinkExt, StreamExt};
-use kxed::testing::{TestCluster, EVENT_LIMIT};
+use kxed::testing::{EVENT_LIMIT, TestCluster};
 use kxed::tokio;
 use std::net::SocketAddr;
 use std::time::Duration;

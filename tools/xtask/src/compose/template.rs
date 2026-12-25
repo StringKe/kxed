@@ -23,7 +23,9 @@ pub(super) fn validate(model: &Value) -> Result<()> {
         .collect();
     contract(
         leaked.is_empty(),
-        format!("{FILE} must only carry framework sections; move {leaked:?} to the application override such as deploy/compose/n1/full-backend.yaml"),
+        format!(
+            "{FILE} must only carry framework sections; move {leaked:?} to the application override such as deploy/compose/n1/full-backend.yaml"
+        ),
     )
 }
 

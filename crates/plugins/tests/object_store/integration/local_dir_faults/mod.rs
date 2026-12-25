@@ -110,10 +110,10 @@ async fn a_directory_that_loses_write_permission_fails_writes_and_leaves_no_file
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod full_volume {
-    use super::{assert_unavailable, boot, files, MIB};
+    use super::{MIB, assert_unavailable, boot, files};
     use kxed_core::testing::STORAGE_SETTLE;
-    use kxed_plugins::object_store::object_store::path::Path;
     use kxed_plugins::object_store::ObjectStoreClient;
+    use kxed_plugins::object_store::object_store::path::Path;
     use std::path::{Path as FsPath, PathBuf};
     use std::process::Command;
 

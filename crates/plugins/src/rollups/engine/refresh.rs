@@ -6,7 +6,7 @@ use crate::rollups::clock::UtcDay;
 use crate::rollups::error::RollupError;
 use crate::rollups::model::RollupSpec;
 use crate::rollups::snapshot::SnapshotBackend;
-use crate::rollups::store::{RollupLedgerStore, WindowRow, APP_WINDOW_KEY};
+use crate::rollups::store::{APP_WINDOW_KEY, RollupLedgerStore, WindowRow};
 use sea_orm::prelude::DateTimeUtc;
 
 /// 同步刷新指定切片集合并推进全局与该表水位线至 `cutoff`，返回净写入行数。

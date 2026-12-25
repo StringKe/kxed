@@ -4,12 +4,12 @@ mod render;
 
 pub(in crate::fly::panel) use launcher::resolve_app_launcher_url;
 pub(in crate::fly::panel) use render::{
-    host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner, Shell,
+    Shell, host_topbar_end_items, viewer_apps, viewer_profile, wrap_impersonation_banner,
 };
 
 use super::badges::Badges;
 use super::notifications::Inbox;
-use super::{navigation, search, AppLink, Crumb, Factory, Shared, ViewerTimezone};
+use super::{AppLink, Crumb, Factory, Shared, ViewerTimezone, navigation, search};
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Language,

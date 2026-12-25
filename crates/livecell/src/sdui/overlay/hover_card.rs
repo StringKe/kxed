@@ -1,10 +1,10 @@
 //! HoverCard：指针停留或键盘聚焦在目标上时展开的预览卡片。卡片内容由服务端预先渲染，聚焦同样能打开它，键盘用户不会因为没有指针而拿不到这份内容。
 
-use super::{hover_data, overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
+use super::{ANCHORED_TRANSITION, OverlayPlacement, hover_data, overlay_style, state_key};
 use crate::sdui::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
 };
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_style};
 use std::time::Duration;
 
 pub struct HoverCard {

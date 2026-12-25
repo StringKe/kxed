@@ -1,5 +1,5 @@
 use super::{CodeEditor, CodeSyntax};
-use crate::sdui::{strip_kx_anchors, ClosureCtx, SchemaComponentExt, ViewAsset};
+use crate::sdui::{ClosureCtx, SchemaComponentExt, ViewAsset, strip_kx_anchors};
 
 fn descriptors(assets: &kxed_view::Assets) -> String {
     format!("{:?}", assets.items())
@@ -75,10 +75,12 @@ fn gutter_line_numbers_match_the_value_line_count() {
         .with_line_numbers()
         .render_to_string();
     assert!(markup.contains("><!--kx:t-->1\n2\n3<!--/kx:t--></div>"));
-    assert!(!CodeEditor::make("snippet")
-        .value("a\nb")
-        .render_to_string()
-        .contains("kxed-code-editor-gutter"));
+    assert!(
+        !CodeEditor::make("snippet")
+            .value("a\nb")
+            .render_to_string()
+            .contains("kxed-code-editor-gutter")
+    );
 }
 
 #[test]

@@ -1,11 +1,11 @@
 //! 过期摘除与组件释放分成两步：摘除在持页锁时同步完成，不会被调用方取消打断；
 //! `drop_component` 进队列，由周期 sweep 与 shutdown 执行。
 
-use super::{unwind, LivecellRuntime, RuntimeInner};
+use super::{LivecellRuntime, RuntimeInner, unwind};
 use crate::{ComponentBox, ComponentEvent, EventCtx, LiveComponent, LiveResult, RenderCtx};
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 pub(super) struct Retiring {
     pub(super) page: String,

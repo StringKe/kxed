@@ -11,8 +11,8 @@ mod route53;
 #[cfg(feature = "dns-verify")]
 mod verify;
 
-pub use alidns::acs3::{acs3_sign, Acs3Request, Acs3Signature};
 pub use alidns::AliDnsConfig;
+pub use alidns::acs3::{Acs3Request, Acs3Signature, acs3_sign};
 pub use client::DnsRecordClient;
 pub use cloudflare::CloudflareConfig;
 pub use error::DnsError;

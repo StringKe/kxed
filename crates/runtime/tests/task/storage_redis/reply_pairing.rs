@@ -1,5 +1,5 @@
 use super::blackhole::Blackhole;
-use super::pause_scenario::{Paused, EXCLUSIVE};
+use super::pause_scenario::{EXCLUSIVE, Paused};
 use super::support::Fixture;
 use fred::clients::Pool;
 use fred::interfaces::{ClientLike, LuaInterface};
@@ -8,8 +8,8 @@ use fred::socket2::TcpKeepalive;
 use fred::types::config::UnresponsiveConfig;
 use kxed_core::ExposeSecret;
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 const WORKERS: usize = 32;

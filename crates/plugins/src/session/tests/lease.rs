@@ -31,10 +31,12 @@ pub(super) async fn lease_contract(backend: &impl SessionBackend) {
 
     let expiring = SessionKey::of(&Id::default());
     let other = SessionKey::of(&Id::default());
-    assert!(backend
-        .try_lease(expiring, 1, Duration::from_millis(1))
-        .await
-        .unwrap());
+    assert!(
+        backend
+            .try_lease(expiring, 1, Duration::from_millis(1))
+            .await
+            .unwrap()
+    );
     assert!(backend.try_lease(other, 1, UNTESTED_LEASE).await.unwrap());
     until_async("an expired lease", async || {
         backend

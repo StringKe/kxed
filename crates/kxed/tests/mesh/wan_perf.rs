@@ -1,9 +1,9 @@
 use crate::support::{
-    app_config, mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers,
-    POLL_STEP, PSK_PRIMARY, REJECT_OBSERVE_WINDOW,
+    POLL_STEP, PSK_PRIMARY, REJECT_OBSERVE_WINDOW, app_config, mesh_addr_of, mesh_config, mesh_url,
+    start_node, start_peer, wait_for_peers,
 };
 use kxed::plugins::mesh::{
-    AppCtxMesh, MeshE2eMode, MeshPeerConfig, MeshPlugin, DEFAULT_MESH_PATH, MESH_SUBPROTOCOL,
+    AppCtxMesh, DEFAULT_MESH_PATH, MESH_SUBPROTOCOL, MeshE2eMode, MeshPeerConfig, MeshPlugin,
 };
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;

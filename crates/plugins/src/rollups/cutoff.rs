@@ -1,14 +1,14 @@
 //! 报表水位线句柄 `ReportCutoff`：单次请求/任务内仅查一次账本并缓存，提供截止时刻截断、滞后判断、重算进度与按 `(report, params, C)` 缓存报表结果。
 
-use crate::rollups::clock::{datetime_to_micros, elapsed_secs, UtcDay};
+use crate::rollups::clock::{UtcDay, datetime_to_micros, elapsed_secs};
 use crate::rollups::error::RollupError;
 use crate::rollups::model::RollupSpec;
-use crate::rollups::store::{WindowRow, APP_WINDOW_KEY};
+use crate::rollups::store::{APP_WINDOW_KEY, WindowRow};
 use kxed_utils::algo::LruCache;
 use parking_lot::Mutex;
 use sea_orm::prelude::DateTimeUtc;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::Arc;

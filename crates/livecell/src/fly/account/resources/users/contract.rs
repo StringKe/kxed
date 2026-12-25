@@ -1,6 +1,6 @@
-use super::super::{admin_log, denied, input_failure, page_with_cursor, Read};
+use super::super::{Read, admin_log, denied, input_failure, page_with_cursor};
 use super::presentation::{self, CONFIRMED};
-use super::{UsersResource, SOURCE};
+use super::{SOURCE, UsersResource};
 use crate::fly::account::{AccountError, AccountRecord, NewAccount, UserListSort, UserSortColumn};
 use crate::fly::i18n::text;
 use crate::fly::{
@@ -8,8 +8,8 @@ use crate::fly::{
     ResourceErrorKind, ResourceOperation,
 };
 use crate::sdui::{
-    cell_text, Badge, Color, Infolist, Link, PageLanguage, PreEscaped, Record, RecordPage, Schema,
-    Table, TableQuery, TableSort, TableState, Viewer,
+    Badge, Color, Infolist, Link, PageLanguage, PreEscaped, Record, RecordPage, Schema, Table,
+    TableQuery, TableSort, TableState, Viewer, cell_text,
 };
 use serde_json::Value;
 

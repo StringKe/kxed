@@ -1,11 +1,11 @@
-use super::{scripts, Inner, RedisTaskStore, RedisTaskStoreConfig, TaskStoreError};
+use super::{Inner, RedisTaskStore, RedisTaskStoreConfig, TaskStoreError, scripts};
 use fred::interfaces::{
     ClientLike, ClusterInterface, ConfigInterface, KeysInterface, LuaInterface,
 };
-use fred::types::config::Server;
 use fred::types::InfoKind;
-use std::sync::atomic::{AtomicU64, AtomicUsize};
+use fred::types::config::Server;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::time::Duration;
 use tokio::sync::Mutex;
 

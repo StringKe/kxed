@@ -1,8 +1,8 @@
 use crate::support::EVENT_LIMIT;
 use crate::sync::support::{Fixture, Item};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
-use kxed_plugins::search::sync;
 use kxed_plugins::search::Searchable;
+use kxed_plugins::search::sync;
 
 /// 结构已完整时 migrate 只读目录：业务事务持有 outbox 写锁期间启动的进程不排队、不阻塞写入。
 pub async fn migrate_skips_ddl_while_writers_hold_the_outbox(fixture: &Fixture) {

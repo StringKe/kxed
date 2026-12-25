@@ -6,25 +6,25 @@ mod frame;
 use self::codec::{decode_input, encode};
 use self::frame::{error_trailers, ok_trailers, unframe, write_error_headers};
 use crate::rpc::grpc::events::{
-    emit_grpc_event, outcome_from_app_err, GrpcEvent, GrpcEventOutcome,
+    GrpcEvent, GrpcEventOutcome, emit_grpc_event, outcome_from_app_err,
 };
 use crate::rpc::grpc::status::grpc_code_of;
 use crate::rpc::grpc::{GrpcState, Method};
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
 use futures_util::stream::{BoxStream, StreamExt};
 use http_body::Frame;
 use http_body_util::StreamBody;
 use kxed_core::{
-    accepts_with_trusted_host, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme,
-    TrustedForwardedHost,
+    AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme, TrustedForwardedHost,
+    accepts_with_trusted_host,
 };
 use kxed_runtime::procedure::{
-    BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin, Session, WireItem,
-    WireOutput, CONFIRMATION_HEADER,
+    BearerResolution, CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, Credential, Origin,
+    Session, WireItem, WireOutput,
 };
 use serde_json::Value;
 use std::convert::Infallible;

@@ -2,14 +2,14 @@
 // migrations-manual: outbox 是共享基础设施底座（非独立 Plugin），应用可按需通过 `webhook_outbox_migrations()` 并入 `Migrator` 或调用 `SqlWebhookOutboxStore::migrate()`。
 
 use super::sql_comments::{
-    ensure_outbox_comments, OUTBOX_DUE_INDEX_COMMENT, OUTBOX_OWNER_INDEX_COMMENT,
-    OUTBOX_TABLE_COMMENT,
+    OUTBOX_DUE_INDEX_COMMENT, OUTBOX_OWNER_INDEX_COMMENT, OUTBOX_TABLE_COMMENT,
+    ensure_outbox_comments,
 };
 use super::tables::WebhookTables;
 use crate::outbox::sql::MYSQL_OPTIONS;
 use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::{dialect, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 

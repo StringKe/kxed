@@ -1,11 +1,11 @@
 //! 表体的四种非数据状态：加载骨架、空、错误与无权限，各自带 `data-state`，产品样式与测试都按它区分。
 //! 错误独占一行，临时取数失败时可与保留的快照同时展示；alert 放在单元格内部，td 保持 cell 角色，表格导航的行列计数才不乱。
 
-use super::{hooks, Frame};
+use super::{Frame, hooks};
 use crate::hooks::TableHook;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::{
-    escape_attr_into, is_safe_url, render_with_assets, AttrBag, AttrBagExt, Button, RenderSink,
+    AttrBag, AttrBagExt, Button, RenderSink, escape_attr_into, is_safe_url, render_with_assets,
 };
 
 /// 临时失败带重试按钮，按原查询重新取数；永久失败（坏游标、非法筛选）重试只会得到同样结果，只留文案；

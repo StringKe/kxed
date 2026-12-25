@@ -1,12 +1,12 @@
-use super::super::service_support::{settings, Probe, ProbeState, EVENT_LIMIT};
+use super::super::service_support::{EVENT_LIMIT, Probe, ProbeState, settings};
 use super::super::support::wake_driven;
 use super::support::{Host, Stages};
-use super::{until, DatabaseFixture};
+use super::{DatabaseFixture, until};
 use kxed_core::AppCtxAccess as _;
 use kxed_runtime::task::{ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskSpec};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]

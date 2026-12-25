@@ -16,7 +16,7 @@ mod support;
 mod uploads;
 
 use kxed_core::{AppCtx, AppErr};
-use kxed_runtime::procedure::{mutation, query, subscription, Streamed, UploadRef};
+use kxed_runtime::procedure::{Streamed, UploadRef, mutation, query, subscription};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 

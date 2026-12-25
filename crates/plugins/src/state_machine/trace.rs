@@ -1,9 +1,9 @@
 //! `StateMachinePlugin` 自报 `state_machine` trace 面板：记录实例创建、状态转移与耗时（脱敏）。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, record_with,
 };
 use std::time::Instant;
 
@@ -14,26 +14,28 @@ pub(crate) struct StateMachineTraceContributor;
 
 impl TraceContributor for StateMachineTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(
-            STATE_MACHINE_PANEL_ID,
-            "debug-panel-state-machine",
-            "State Machine",
-        )
-        .with_category(TracePanelCategory::Data)
-        .with_order(55)
-        .with_view(TracePanelView::Table)
-        .with_columns(vec![
-            TraceColumnSpec::new("op", "debug-col-op", "Operation")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("machine", "debug-col-key", "Machine")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("transition", "debug-col-summary", "Transition")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("status", "debug-col-status", "Status")
-                .with_format(TraceColumnFormat::Status),
-            TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                .with_format(TraceColumnFormat::Duration),
-        ])]
+        vec![
+            TracePanelDescriptor::new(
+                STATE_MACHINE_PANEL_ID,
+                "debug-panel-state-machine",
+                "State Machine",
+            )
+            .with_category(TracePanelCategory::Data)
+            .with_order(55)
+            .with_view(TracePanelView::Table)
+            .with_columns(vec![
+                TraceColumnSpec::new("op", "debug-col-op", "Operation")
+                    .with_format(TraceColumnFormat::Badge),
+                TraceColumnSpec::new("machine", "debug-col-key", "Machine")
+                    .with_format(TraceColumnFormat::Code),
+                TraceColumnSpec::new("transition", "debug-col-summary", "Transition")
+                    .with_format(TraceColumnFormat::Code),
+                TraceColumnSpec::new("status", "debug-col-status", "Status")
+                    .with_format(TraceColumnFormat::Status),
+                TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                    .with_format(TraceColumnFormat::Duration),
+            ]),
+        ]
     }
 
     fn summarize(

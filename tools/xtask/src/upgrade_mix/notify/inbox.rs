@@ -1,6 +1,6 @@
 use super::super::cluster::Cluster;
 use crate::rooms_cluster::client::Client;
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 

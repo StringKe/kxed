@@ -9,7 +9,7 @@ use crate::sdui::{
     LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Repeater, Schema, Select,
     SelectOption, Step, TableQuery, TagsInput, TextInput, Viewer, Wizard,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const UNSAVED: &str = "data-kxed-unsaved";
 

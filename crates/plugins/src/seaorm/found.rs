@@ -1,7 +1,7 @@
 //! 路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行，查不到 404；具名数据库连接通过 [`RouteBinding::CONNECTION`] 或 [`FoundOf`] 指定。
 
-use crate::seaorm::audit::Audited;
 use crate::seaorm::AppCtxDatabase;
+use crate::seaorm::audit::Audited;
 use axum::extract::{FromRequestParts, RawPathParams};
 use axum::http::request::Parts;
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -261,19 +261,19 @@ where
                     return Err(route_error(format!(
                         "{} is bound on a route without path parameters",
                         type_name::<E>()
-                    )))
+                    )));
                 }
                 (Some(_), Some(_), Some(name)) => {
                     return Err(route_error(format!(
                         "RouteBinding::PARAM of {} names `{name}`, which is not a parameter of this route",
                         type_name::<E>()
-                    )))
+                    )));
                 }
                 (Some(_), Some(_), None) => {
                     return Err(route_error(format!(
                         "{} is bound on a route with several path parameters; name one with `const PARAM` on its RouteBinding, or `param = \"..\"` on #[tenant] or #[audit]",
                         type_name::<E>()
-                    )))
+                    )));
                 }
             }
         }

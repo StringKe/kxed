@@ -1,7 +1,7 @@
 //! 组件事件里 `ctx.notify` 的提示只属于发起它的 page，同一 session 的其他标签页既收不到推送，重连时也看不到。
 
 use super::connection::connect_attached;
-use super::session::{message, Subscribed};
+use super::session::{Subscribed, message};
 use super::*;
 use crate::RenderSink;
 use tokio::sync::broadcast::error::TryRecvError;
@@ -100,10 +100,12 @@ async fn a_navigation_notification_shows_only_on_the_new_page() {
         .unwrap();
     assert_ne!(navigated.page, first.page, "{navigated:?}");
     assert!(has_notification(&navigated, "moving"), "{navigated:?}");
-    assert!(navigated
-        .assets
-        .iter()
-        .any(|asset| asset.key() == "style:remote:/banner.css"));
+    assert!(
+        navigated
+            .assets
+            .iter()
+            .any(|asset| asset.key() == "style:remote:/banner.css")
+    );
     assert!(
         matches!(other.receiver.try_recv(), Err(TryRecvError::Empty)),
         "the other page receives no notification push"
@@ -113,7 +115,7 @@ async fn a_navigation_notification_shows_only_on_the_new_page() {
 #[cfg(feature = "sdui")]
 #[tokio::test]
 async fn event_read_and_close_deliver_the_visible_notification_timer() {
-    use crate::sdui::{bundles::SDUI_COMPONENTS_SCRIPT, NotificationTheme};
+    use crate::sdui::{NotificationTheme, bundles::SDUI_COMPONENTS_SCRIPT};
     let runtime = LivecellRuntime::default();
     runtime.set_notification_renderer(NotificationTheme::new().limit(1).renderer());
     runtime.page("/counter", || Subscribed).unwrap();

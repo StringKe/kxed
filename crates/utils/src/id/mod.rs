@@ -14,10 +14,10 @@ mod sqid;
 
 use std::fmt;
 
-pub use generator::{SnowflakeConfig, SnowflakeGenerator, DEFAULT_MAX_BACKWARD_DRIFT_MS};
+pub use generator::{DEFAULT_MAX_BACKWARD_DRIFT_MS, SnowflakeConfig, SnowflakeGenerator};
 pub use global::{global_generator, init_node_id, next_id, next_id_i64};
 pub use obfuscate::{
-    IdObfuscator, DEFAULT_OBFUSCATOR_BITS, MAX_OBFUSCATOR_BITS, MIN_OBFUSCATOR_BITS,
+    DEFAULT_OBFUSCATOR_BITS, IdObfuscator, MAX_OBFUSCATOR_BITS, MIN_OBFUSCATOR_BITS,
 };
 pub use prefixed::{IdFormat, PrefixedId, PrefixedIdCodec};
 pub use radix::{IdAlphabet, RadixCodec};
@@ -26,14 +26,14 @@ pub use serde_codec::{
     serde_obfuscated_base62, serde_opt_base36, serde_opt_base62, serde_opt_crockford32,
     serde_opt_obfuscated_base36, serde_opt_obfuscated_base62, serde_opt_sqid, serde_sqid,
 };
-pub use serde_fmt::{serde_opt_string, serde_string, SnowflakeSerdeTarget};
+pub use serde_fmt::{SnowflakeSerdeTarget, serde_opt_string, serde_string};
 pub use short_code::{
-    random_short_code, random_short_code_with, ShortCodeGenerator, ShortCodeOptions,
-    DEFAULT_SHORT_CODE_LEN, MAX_SHORT_CODE_LEN, MIN_SHORT_CODE_LEN,
+    DEFAULT_SHORT_CODE_LEN, MAX_SHORT_CODE_LEN, MIN_SHORT_CODE_LEN, ShortCodeGenerator,
+    ShortCodeOptions, random_short_code, random_short_code_with,
 };
 pub use snowflake::{
-    SnowflakeId, DEFAULT_EPOCH_MS, MAX_NODE_ID, MAX_SEQUENCE, MAX_TIMESTAMP_OFFSET_MS,
-    NODE_ID_BITS, SEQUENCE_BITS, TIMESTAMP_BITS,
+    DEFAULT_EPOCH_MS, MAX_NODE_ID, MAX_SEQUENCE, MAX_TIMESTAMP_OFFSET_MS, NODE_ID_BITS,
+    SEQUENCE_BITS, SnowflakeId, TIMESTAMP_BITS,
 };
 pub use sqid::{SqidCodec, SqidOptions};
 
@@ -161,7 +161,10 @@ impl fmt::Display for IdError {
                 write!(formatter, "id value {value} exceeds max {max}")
             }
             Self::InvalidLength { length, min, max } => {
-                write!(formatter, "id length {length} is out of range ({min}..={max})")
+                write!(
+                    formatter,
+                    "id length {length} is out of range ({min}..={max})"
+                )
             }
             Self::InvalidPrefix(reason) => write!(formatter, "invalid id prefix: {reason}"),
             Self::PrefixMismatch { expected, actual } => write!(

@@ -9,9 +9,9 @@ mod order;
 mod tests;
 mod tree;
 
+use super::RecordSource;
 use super::group::RecordGroup;
 use super::page::{Record, RecordError, RecordPage};
-use super::RecordSource;
 use crate::sdui::table::query::{
     SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort,
 };

@@ -1,9 +1,9 @@
+use super::OAuthProviderService;
+pub use super::client_validate::{CreateClientInput, CreatedClientResult, UpdateClientInput};
 use super::client_validate::{
     clean_list, extract_http_origin, opt_trimmed, secret_prefix, validate_client_fields,
     validate_client_id,
 };
-pub use super::client_validate::{CreateClientInput, CreatedClientResult, UpdateClientInput};
-use super::OAuthProviderService;
 use crate::auth::provider::crypto::{generate_token, hash_secret, now_unix_secs};
 use crate::auth::provider::{
     OAuthAuditKind, OAuthClientType, OAuthErrorCode, OAuthProviderError, StoredClient,

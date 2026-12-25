@@ -1,5 +1,5 @@
-use crate::task::service::control::rows::ControlFault;
 use crate::task::service::TaskService;
+use crate::task::service::control::rows::ControlFault;
 use crate::task::storage::{ControlKind, ControlRow, TaskStoreError};
 use crate::task::{CronLookupError, CronScheduleId, IntoCronScheduleId};
 

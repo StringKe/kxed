@@ -4,7 +4,7 @@
 use fred::error::{Error, ErrorKind};
 use fred::interfaces::LuaInterface;
 use fred::types::{FromValue, Key, MultipleKeys, MultipleValues};
-use kxed_core::debug_trace::{record_with, TraceEntry, TraceSeverity};
+use kxed_core::debug_trace::{TraceEntry, TraceSeverity, record_with};
 use std::sync::OnceLock;
 
 /// 判断 `MultipleKeys` 中的所有键是否映射到同一个 Redis Cluster 槽位（空键或单键恒返回 `true`）。
@@ -217,7 +217,7 @@ fn sha1_hex(input: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_noscript, is_same_slot_keys, LuaScript};
+    use super::{LuaScript, is_noscript, is_same_slot_keys};
     use fred::error::{Error, ErrorKind};
     use fred::prelude::{Builder, ClientLike, Config};
     use fred::types::MultipleKeys;
@@ -256,8 +256,8 @@ mod tests {
 
     #[tokio::test]
     async fn cluster_rejects_cross_slot_and_evalsha_falls_back_on_noscript() {
-        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
         use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
         use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
         use tokio::net::TcpListener;
 

@@ -1,7 +1,7 @@
 use super::{JwkKey, SigningAlgorithm};
 use crate::auth::jwt::crypto::{install_crypto_provider, jsonwebtoken as jwt};
 use crate::auth::provider::{OAuthErrorCode, OAuthProviderError};
-use jsonwebtoken::{decode_header, DecodingKey, Header, Validation};
+use jsonwebtoken::{DecodingKey, Header, Validation, decode_header};
 use serde::de::DeserializeOwned;
 use std::fmt;
 

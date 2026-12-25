@@ -7,11 +7,11 @@ use kxed::auth::{
 };
 use kxed::config::SecretString;
 use kxed::plugins::auth::install_crypto_provider;
-use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use kxed::plugins::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use kxed::plugins::auth::{AuthConfig, AuthPlugin};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
-use kxed::task::{task_status, TaskRefInput, TaskView};
+use kxed::serde_json::{Value, json};
+use kxed::task::{TaskRefInput, TaskView, task_status};
 use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

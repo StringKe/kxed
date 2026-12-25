@@ -76,9 +76,10 @@ async fn shapes_declared_on_one_end_only_are_not_a_mismatch() {
         ask(&right, &left, 40).await.unwrap(),
         Bytes::from_static(b"shape")
     );
-    assert!(left
-        .render_metrics()
-        .contains("kxed_fabric_wire_shape_mismatch_peers 0\n"));
+    assert!(
+        left.render_metrics()
+            .contains("kxed_fabric_wire_shape_mismatch_peers 0\n")
+    );
     left.shutdown().await;
     right.shutdown().await;
 }

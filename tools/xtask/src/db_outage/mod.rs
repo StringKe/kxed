@@ -21,14 +21,14 @@ mod wire;
 use crate::support;
 use crate::support::evidence::Evidence;
 use crate::support::idempotent::Tally;
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Result, anyhow, bail};
 use cell::run_cell;
 use docker::{Kind, Placement};
 use outage::Fault;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
-use suspension::{settle, Suspended};
+use suspension::{Suspended, settle};
 
 /// N=3 要等放置面收敛后 `/readyz` 才返回 200。
 const STARTUP: Duration = Duration::from_secs(90);

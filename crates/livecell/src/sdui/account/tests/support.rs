@@ -1,5 +1,5 @@
 use crate::sdui::{ClosureCtx, ComponentEvent, ComponentOperation, RenderOperation, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// 渲染上下文的持有者：field store 快照是求值根，闭包与授权判定都从这里读。

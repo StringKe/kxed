@@ -1,12 +1,12 @@
 use crate::orders::entity as order;
 use crate::orders::lines::entity as line;
-use kxed::plugins::livecell::fly::seaorm::AccountTables;
 use kxed::plugins::livecell::FlyAccountPlugin;
+use kxed::plugins::livecell::fly::seaorm::AccountTables;
 use kxed::plugins::notify::NotifyStore;
+use kxed::plugins::seaorm::MigrationLock;
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{DbBackend, EntityTrait, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
-use kxed::plugins::seaorm::MigrationLock;
 use kxed::plugins::settings::SettingsPlugin;
 
 pub fn account_tables() -> AccountTables {

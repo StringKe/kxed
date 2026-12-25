@@ -5,8 +5,8 @@ mod source_facts;
 mod source_spec;
 
 pub use cursor::{
-    FactPageOptions, SinceCursor, DEFAULT_FACT_PAGE_LIMIT, FACT_RETRY_AFTER_SECS,
-    MAX_FACT_PAGE_LIMIT,
+    DEFAULT_FACT_PAGE_LIMIT, FACT_RETRY_AFTER_SECS, FactPageOptions, MAX_FACT_PAGE_LIMIT,
+    SinceCursor,
 };
 pub use source_facts::SourceFacts;
 pub use source_spec::FactSourceSpec;
@@ -15,13 +15,13 @@ use crate::rollups::clock::UtcDay;
 use crate::rollups::cutoff::ReportCutoff;
 use crate::rollups::error::RollupError;
 use async_trait::async_trait;
-use axum::http::header::RETRY_AFTER;
 use axum::http::StatusCode;
+use axum::http::header::RETRY_AFTER;
 use axum::response::{IntoResponse, Response};
-use sea_orm::prelude::DateTimeUtc;
 use sea_orm::DatabaseConnection;
+use sea_orm::prelude::DateTimeUtc;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 单条标准化业务事实记录。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

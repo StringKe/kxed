@@ -70,8 +70,8 @@ impl MigrationTrait for LedgerTablesMigration {
 #[cfg(test)]
 mod tests {
     use super::{ledger_migrations, ledger_migrations_with_tables};
-    use crate::store::sql::schema::create_statements;
     use crate::store::sql::LedgerTables;
+    use crate::store::sql::schema::create_statements;
     use kxed_plugins::seaorm::SqlDialect;
 
     #[test]
@@ -113,7 +113,9 @@ mod tests {
         assert!(sqlite[0].contains("snapshot_blob BLOB NULL"));
         assert!(sqlite[1].contains("payload BLOB NOT NULL"));
         assert!(!sqlite.iter().any(|s| s.contains("COMMENT")));
-        assert!(sqlite[5].starts_with("CREATE INDEX IF NOT EXISTS idx_pay_ledger_events_group_seq"));
+        assert!(
+            sqlite[5].starts_with("CREATE INDEX IF NOT EXISTS idx_pay_ledger_events_group_seq")
+        );
     }
 
     #[test]

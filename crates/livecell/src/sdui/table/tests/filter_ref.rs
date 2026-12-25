@@ -1,16 +1,16 @@
 //! `<表>_fref` 筛选快照缺失（过期、切槽位或跨用户）时 `TableState` 的默认 fail-closed 行为与恢复路径。
 
-use super::support::{strip_kx_anchors, update, Render};
-use crate::sdui::table::state::{LoadStatus, TableEvent, TableState, FILTER_RESET, FILTER_SUBMIT};
+use super::support::{Render, strip_kx_anchors, update};
+use crate::sdui::table::state::{FILTER_RESET, FILTER_SUBMIT, LoadStatus, TableEvent, TableState};
 use crate::sdui::table::{
-    record_loader, AdvancedSearch, BatchTextFilter, Record, RecordPage, Table, TableQuery,
-    TextColumn,
+    AdvancedSearch, BatchTextFilter, Record, RecordPage, Table, TableQuery, TextColumn,
+    record_loader,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation, Language, SchemaComponentExt, Viewer};
 use kxed_i18n::Locale;
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn call_params(target: &str, params: Vec<Value>) -> ComponentEvent {
     ComponentEvent {

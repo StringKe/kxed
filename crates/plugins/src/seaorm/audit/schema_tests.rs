@@ -1,9 +1,8 @@
 use super::schema::{
-    columns, columns_with_comments, columns_with_comments_and_options,
+    AuditSchemaOptions, columns, columns_with_comments, columns_with_comments_and_options,
     columns_with_default_comments, columns_with_default_comments_and_options, columns_with_options,
-    AuditSchemaOptions,
 };
-use kxed_core::audit::{ActorIdKind, SqlDialect, MAX_ACTOR_TYPE_BYTES};
+use kxed_core::audit::{ActorIdKind, MAX_ACTOR_TYPE_BYTES, SqlDialect};
 use sea_orm::sea_query::{
     ColumnDef, MysqlQueryBuilder, PostgresQueryBuilder, SqliteQueryBuilder, Table,
 };
@@ -261,9 +260,9 @@ fn oversized_actor_type_len_is_rejected() {
 
 #[cfg(feature = "seaorm-sqlite")]
 mod sqlite_runtime {
+    use super::super::DateTimeUtc;
     use super::super::schema::backfill;
     use super::super::stamp::{from_micros, now};
-    use super::super::DateTimeUtc;
     use super::*;
     use kxed_core::audit::{now_expr, timestamp_type};
     use sea_orm::sea_query::{Expr, ExprTrait, Query};

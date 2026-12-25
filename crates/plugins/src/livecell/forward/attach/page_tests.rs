@@ -1,10 +1,10 @@
 //! 代理连接经站内导航进入新页面时，即使新页面 `load_async` 的结果在 owner 切换连接所在页面前就已完成，也要经回推送达接入节点。
 
 use crate::livecell::forward::wire::{LcHeader, LcOp, LcReply};
-use crate::livecell::mesh::scripted::{
-    connect_message, forward_on, navigate_message, NavigationWindow, ScriptedMesh, LOADED_MARKER,
-};
 use crate::livecell::mesh::OwnerId;
+use crate::livecell::mesh::scripted::{
+    LOADED_MARKER, NavigationWindow, ScriptedMesh, connect_message, forward_on, navigate_message,
+};
 use bytes::Bytes;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_livecell::Viewer;

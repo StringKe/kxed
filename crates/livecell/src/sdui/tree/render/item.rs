@@ -4,7 +4,7 @@ use super::TreeMarkup;
 use crate::sdui::tree::index::TreeIndex;
 use crate::sdui::tree::node::TreeNode;
 use crate::sdui::tree::search::TreeFilter;
-use crate::sdui::{view, ElementKind, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{ElementKind, Lazy, RenderSink, RenderSsr, view};
 
 pub(super) struct Walk<'a> {
     pub markup: &'a TreeMarkup<'a>,
@@ -117,11 +117,7 @@ impl Walk<'_> {
         let row_class = ElementKind::TREE_ROW.default_classes();
         let toggle_class = ElementKind::TREE_TOGGLE.default_classes();
         let toggle_state = if node.is_expandable() {
-            if open {
-                "open"
-            } else {
-                "closed"
-            }
+            if open { "open" } else { "closed" }
         } else {
             "leaf"
         };

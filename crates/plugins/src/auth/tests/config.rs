@@ -1,6 +1,6 @@
 use crate::auth::{AuthConfig, AuthPlugin};
 use kxed_core::plugin::PluginManager;
-use kxed_core::{is_path_rule, ConfigLoader, MAX_PATH_RULE_BYTES};
+use kxed_core::{ConfigLoader, MAX_PATH_RULE_BYTES, is_path_rule};
 use serde_json::json;
 
 #[test]
@@ -95,8 +95,8 @@ fn unknown_key_inside_jwt_key_material_is_rejected() {
 
 #[test]
 fn hmac_keys_shorter_than_the_digest_are_rejected_without_echoing_them() {
-    use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
     let check = |algorithm: &str, bytes: usize| {
         let value = STANDARD.encode(vec![7u8; bytes]);
         let repository = ConfigLoader::testing()

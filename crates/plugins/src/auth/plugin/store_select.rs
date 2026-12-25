@@ -1,7 +1,7 @@
 use crate::auth::{AuthBackendKind, AuthConfig, AuthStore, MemoryAuthStore, SharedAuthStore};
+use kxed_core::GuardName;
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
-use kxed_core::GuardName;
 
 const DEFAULT_MEMORY_CAPACITY: usize = 65_536;
 

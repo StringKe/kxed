@@ -2,7 +2,7 @@ use super::{ComboboxState, SELECT_TRIGGER};
 use crate::sdui::fields::autocomplete::listbox::{list_id, render_combobox_chevron};
 use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
 const SKIP_CLEAR_TOGGLE: &str =
     "open = $el.contains($event.target.closest('[data-livecell-click]')) ? false : !open";

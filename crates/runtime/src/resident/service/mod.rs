@@ -10,9 +10,9 @@ use crate::resident::settings::{ResidentSettings, ResidentSettingsError};
 use crate::resident::table::{ResidentHandle, ResidentKey, ResidentTable};
 use crate::resident::{Resident, ResidentId, ResidentRef};
 use kxed_core::plugin::{AppState, PluginActivation};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tokio::sync::{watch, Semaphore};
+use std::sync::atomic::AtomicBool;
+use tokio::sync::{Semaphore, watch};
 
 mod drain;
 pub(crate) mod inbound;

@@ -5,22 +5,22 @@ mod load;
 mod local;
 mod wire;
 
-use crate::server::Runtime;
 use crate::AppCtx;
 #[cfg(test)]
 use crate::AppErr;
+use crate::server::Runtime;
 #[cfg(test)]
 use axum::http::StatusCode;
 use bytes::Bytes;
 pub(crate) use error::dispatch_error_from_ask;
 use error::local_handler_error;
-pub use error::{dispatch_error_from_reject, DispatchError};
+pub use error::{DispatchError, dispatch_error_from_reject};
 pub use exact::{
     DispatchProbe, EncodedLocal, ExactLocal, ReplyChecked, ReplyProbe, ReplyRejected,
     ReplyUnchecked, ReplyWire, SelectEncoded, SelectExact, WireExact,
 };
-use guard::run_local_until;
 pub(super) use guard::ContainedDispatch;
+use guard::run_local_until;
 use kxed_runtime::fabric::{AskError, AskHandlerError, Dest, NodeId, Reject};
 pub(crate) use load::DispatchLoad;
 use load::DispatchReservation;
@@ -32,11 +32,11 @@ use std::sync::{Arc, LazyLock};
 #[cfg(feature = "fuzz")]
 pub(crate) use wire::dispatch_envelope;
 pub(crate) use wire::render_dispatch_metrics;
-pub use wire::{
-    dispatch_reply_bytes, dispatch_request, dispatch_request_bytes, DispatchReply, DispatchRequest,
-};
 pub(super) use wire::{
-    invoke_dispatch, split_key, DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD,
+    DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD, invoke_dispatch, split_key,
+};
+pub use wire::{
+    DispatchReply, DispatchRequest, dispatch_reply_bytes, dispatch_request, dispatch_request_bytes,
 };
 
 inventory::collect!(DispatchRegistration);
@@ -251,7 +251,7 @@ pub async fn dispatch_remote_until_detailed(
             Err(AskError::Handler(bytes))
                 if bytes.as_ref() == kxed_runtime::fabric::HANDLER_PANIC_PAYLOAD =>
             {
-                return Err(DispatchRemoteError::HandlerPanic)
+                return Err(DispatchRemoteError::HandlerPanic);
             }
             Err(AskError::Timeout) => return Err(DispatchRemoteError::Timeout),
             Err(error) => error,

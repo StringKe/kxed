@@ -5,7 +5,7 @@ use kxed::app::Running;
 use kxed::net::{Ws, WsFrame};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
 type Socket =

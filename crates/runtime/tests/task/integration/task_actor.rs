@@ -1,7 +1,7 @@
 use crate::support;
 
 use bytes::Bytes;
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_runtime::task::{
     CronOccurrence, CronOccurrenceCursor, CronSchedule, InstanceTrigger, RemoteExecuteError,
     RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest, TaskAffinity, TaskId,
@@ -11,7 +11,7 @@ use std::future::IntoFuture;
 use std::sync::Arc;
 use std::time::Duration;
 use support::actor::{
-    admin, mapped_as, view, ActorTree, ActorView, MapScope, WhoRuns, ACTOR_TREE_VIEWS,
+    ACTOR_TREE_VIEWS, ActorTree, ActorView, MapScope, WhoRuns, admin, mapped_as, view,
 };
 
 fn both(actor: &Actor) -> TaskOutcome<(ActorView, ActorView), String> {

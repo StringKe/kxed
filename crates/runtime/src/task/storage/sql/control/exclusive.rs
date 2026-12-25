@@ -1,8 +1,8 @@
 //! 互斥键与全局并发名额占用：以控制表 `(namespace, kind, key)` 主键行存储持有者 `TaskId`、租约 `generation` 与随续租延长的 `until_unix_ms`，凭单条 `UPDATE` 原子判定。
 
-use crate::task::storage::sql::SqlTaskStore;
-use crate::task::storage::{lease_ms, ClaimedTasks, TaskLease, TaskStoreError};
 use crate::task::TaskId;
+use crate::task::storage::sql::SqlTaskStore;
+use crate::task::storage::{ClaimedTasks, TaskLease, TaskStoreError, lease_ms};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
 use std::collections::HashMap;

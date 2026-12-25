@@ -3,11 +3,11 @@
 
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{push_style, view, AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, push_style, view};
 
 const COLOR_PICKER: ElementKind = ElementKind::new("kxed-color-picker");
 const COLOR_TRIGGER: ElementKind = ElementKind::new("kxed-color-swatch-trigger");
@@ -251,9 +251,9 @@ field_builders!(ColorPicker);
 #[cfg(test)]
 mod tests {
     use super::ColorPicker;
-    use crate::sdui::schema::ClosureCtx;
-    use crate::sdui::SchemaComponentExt;
     use crate::Locale;
+    use crate::sdui::SchemaComponentExt;
+    use crate::sdui::schema::ClosureCtx;
 
     #[test]
     fn color_picker_aria_labels_follow_locale() {

@@ -21,8 +21,8 @@ use kxed_livecell::fly::{AppLink, Panel, PanelAccess};
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr, Viewer};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Barrier;
 use tower_sessions::session_store;
 

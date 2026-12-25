@@ -5,7 +5,7 @@ use crate::rpc::codegen::php::names::{
 };
 use crate::rpc::codegen::php::shape::Shape;
 use crate::rpc::codegen::php::types::Types;
-use kxed_runtime::procedure::description::{is_unit, DescribedProcedure, ProcedureDescription};
+use kxed_runtime::procedure::description::{DescribedProcedure, ProcedureDescription, is_unit};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -34,7 +34,10 @@ pub fn generate(server: &Value, namespace: Option<&str>, class: &str) -> Result<
     types.declare_named()?;
     let methods = methods(&description.procedures, &mut types)?;
     let procedures_const = procedures_const(&description.procedures, &idempotent);
-    let mut out = format!("<?php\n\n// 由 `./app rpc php` 生成（api_version {}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n\ndeclare(strict_types=1);\n\n", description.api_version);
+    let mut out = format!(
+        "<?php\n\n// 由 `./app rpc php` 生成（api_version {}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n\ndeclare(strict_types=1);\n\n",
+        description.api_version
+    );
     if let Some(namespace) = namespace {
         out.push_str(&format!("namespace {namespace};\n\n"));
     }
@@ -69,7 +72,10 @@ fn methods(
     for procedure in procedures {
         let method = member(&procedure.name);
         if let Some(other) = seen.insert(method.to_ascii_lowercase(), &procedure.name) {
-            return Err(format!("procedures `{other}` and `{}` both become the PHP method `{method}`; rename one of them", procedure.name));
+            return Err(format!(
+                "procedures `{other}` and `{}` both become the PHP method `{method}`; rename one of them",
+                procedure.name
+            ));
         }
         let base = pascal(&procedure.name);
         let input = if is_unit(&procedure.input) {
@@ -105,7 +111,12 @@ fn methods(
                     .as_ref()
                     .map_or_else(|| "$item".to_owned(), |shape| shape.decode("$item"));
                 tags.push(format!("@return \\Generator<int, {item}>"));
-                ("\\Generator".to_owned(), format!("        foreach ($this->stream({name}, {argument}, $headers) as $item) {{\n            yield {each};\n        }}\n"))
+                (
+                    "\\Generator".to_owned(),
+                    format!(
+                        "        foreach ($this->stream({name}, {argument}, $headers) as $item) {{\n            yield {each};\n        }}\n"
+                    ),
+                )
             }
             (None, false) => (
                 "void".to_owned(),

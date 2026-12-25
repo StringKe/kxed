@@ -12,25 +12,25 @@ use crate::notify::webpush::{
 use crate::notify::{
     ChannelDelivery, Channels, Notification, NotifyChannel, NotifyConfig, Recipient,
 };
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, Statement,
 };
-use crate::seaorm::SqlDialect;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{
     InboxRefreshFuture, InstalledUserPush, UserNotice, UserPush, UserPushFuture,
 };
 use kxed_core::{AppCtx, CallFailure, FailureClass, GuardName, Uid};
-use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_128_GCM};
-use ring::agreement::{agree_ephemeral, EphemeralPrivateKey, UnparsedPublicKey, ECDH_P256};
+use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+use ring::agreement::{ECDH_P256, EphemeralPrivateKey, UnparsedPublicKey, agree_ephemeral};
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{
-    EcdsaKeyPair, UnparsedPublicKey as VerifyPublicKey, ECDSA_P256_SHA256_FIXED,
-    ECDSA_P256_SHA256_FIXED_SIGNING,
+    ECDSA_P256_SHA256_FIXED, ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair,
+    UnparsedPublicKey as VerifyPublicKey,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 struct NoopPush;

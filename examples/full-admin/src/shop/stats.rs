@@ -1,7 +1,7 @@
 //! 仪表盘与工作台的读数，全部由订单、明细与客户表聚合：销售额只计已付款及之后状态的订单，统计窗口取最近 N 天（含当日），对比期取紧邻的前 N 天。
 
 use super::entity::{category, customer, order, order_line, product};
-use super::{clock, now, Shop};
+use super::{Shop, clock, now};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::sea_orm::{ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter};
 use std::collections::BTreeMap;

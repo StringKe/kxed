@@ -1,6 +1,6 @@
 use super::EntityKey;
-use sea_orm::{sea_query::FromValueTuple, EntityTrait, ModelTrait};
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use sea_orm::{EntityTrait, ModelTrait, sea_query::FromValueTuple};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{fmt, str::FromStr};
 

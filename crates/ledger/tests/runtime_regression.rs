@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use kxed_ledger::{
     Account, AccountFlags, ColdTransferLookup, CommitReceipt, CommittedBatch, CreateTransferResult,

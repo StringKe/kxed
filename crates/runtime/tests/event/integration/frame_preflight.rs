@@ -1,7 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_runtime::event::{
-    encode_event_frame, event_payload_limit, Bytes, EventCodecRegistration, EventJsonError,
-    EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFuture, Reject,
+    Bytes, EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome, EventPlugin,
+    EventService, OnDelivery, OnFuture, Reject, encode_event_frame, event_payload_limit,
 };
 use kxed_runtime::fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
 use std::sync::atomic::{AtomicUsize, Ordering};

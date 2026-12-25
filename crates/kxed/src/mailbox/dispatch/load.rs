@@ -1,7 +1,7 @@
-use kxed_runtime::fabric::{NodeId, Reject, TaskLoadSnapshot, MAX_NODES};
+use kxed_runtime::fabric::{MAX_NODES, NodeId, Reject, TaskLoadSnapshot};
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 pub(crate) struct DispatchLoad {
     active: AtomicU32,

@@ -1,6 +1,6 @@
-use super::{commit, record, scripts, RedisTaskStore};
-use crate::task::storage::{cancelled_result, TaskAdmission, TaskStoreError};
+use super::{RedisTaskStore, commit, record, scripts};
 use crate::task::TaskId;
+use crate::task::storage::{TaskAdmission, TaskStoreError, cancelled_result};
 use bytes::Bytes;
 use serde_json::json;
 

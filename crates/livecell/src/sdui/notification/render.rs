@@ -1,12 +1,12 @@
 //! 通知列表的渲染。产出的结构接在 runtime 的 `livecell-notifications` 槽位里，关闭仍走 runtime 已有的 `$notifications.close` 目标，schema 层不引入第二条通知协议。
 
-use super::payload::{decode, NotificationPayload};
+use super::payload::{NotificationPayload, decode};
 use super::position::NotificationPosition;
 use super::style::NOTIFICATION_STYLE;
 use crate::hooks::{HookAmbient, HookPayload, OverlayHook, RenderHookRegistry, RenderHookRuntime};
 use crate::sdui::schema::ElementKind;
 use crate::sdui::{
-    push_style, render_to_string, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_style, render_to_string,
 };
 use crate::{Language, NotificationRecord, NotificationRenderer, PageLanguage, RenderCtx};
 use serde_json::json;

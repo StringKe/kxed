@@ -1,5 +1,5 @@
 use crate::entities::{actor, existing};
-use kxed_plugins::seaorm::audit::{self, within_actor, ActorIdKind, AuditSchemaOptions};
+use kxed_plugins::seaorm::audit::{self, ActorIdKind, AuditSchemaOptions, within_actor};
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Query, Table};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, EntityTrait,
@@ -119,9 +119,11 @@ pub async fn add_columns_is_all_or_nothing(db: &DatabaseConnection) {
         .to_owned();
     db.execute(&create).await.unwrap();
 
-    assert!(audit::add_columns(db, TABLE, ActorIdKind::BigInt)
-        .await
-        .is_err());
+    assert!(
+        audit::add_columns(db, TABLE, ActorIdKind::BigInt)
+            .await
+            .is_err()
+    );
     // 带表名限定：SQLite 会把解析不到的裸双引号标识符当成字符串字面量，列不存在也能查询成功。
     let probe = Query::select()
         .column((TABLE, "created_at"))

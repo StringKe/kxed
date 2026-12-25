@@ -1,6 +1,6 @@
 //! 规则到 HTML 约束属性的映射。同一条声明既进控件属性又进服务端判定，浏览器提示与服务端结论因此不会分叉。`type` 归控件自己所有：同一条规则可能挂在 textarea 或 select 上，改 type 会毁掉控件。
 
-use super::{number_text, Rule, RuleKind};
+use super::{Rule, RuleKind, number_text};
 
 impl Rule {
     /// 本条规则贡献的控件属性。`required` 不在这里，它由 `requires_value` 单独判定。

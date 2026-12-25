@@ -4,7 +4,7 @@
 use super::SelectOption;
 use crate::sdui::schema::{Closure, ClosureCtx};
 use crate::sdui::{LiveError, LiveResult, Procedures};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(crate) fn options_key(name: &str) -> String {
     format!("{name}:options")

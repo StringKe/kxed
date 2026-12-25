@@ -2,12 +2,12 @@ use crate::auth::{
     AuthTables, OAuthTables, SqlAuthStore, SqlAuthzAuditSink, SqlOAuthIdentityStore,
 };
 use crate::domain_events::{DomainEventTables, SqlDomainEventStore};
-use crate::seaorm::audit::history::table::ensure_comments_with;
-use crate::seaorm::audit::{history_migrations, AuditTables};
-use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait, SchemaManager};
 use crate::seaorm::SqlDialect;
-use crate::state_machine::store::SqlStateMachineStore;
+use crate::seaorm::audit::history::table::ensure_comments_with;
+use crate::seaorm::audit::{AuditTables, history_migrations};
+use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait, SchemaManager};
 use crate::state_machine::StateMachineTables;
+use crate::state_machine::store::SqlStateMachineStore;
 use kxed_core::audit::ActorIdKind;
 use sea_orm::sea_query::{Alias, IntoIden};
 use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
@@ -379,7 +379,7 @@ async fn tidb_audit_log_comments_never_rebuilds_existing_indexes_and_recovers_mi
 ))]
 mod framework {
     use super::{strip_comments, verify};
-    use crate::auth::provider::{oauth_provider_migrations, SqlOAuthProviderStore};
+    use crate::auth::provider::{SqlOAuthProviderStore, oauth_provider_migrations};
     use crate::auth::{SqlEntityStore, SqlPasskeyStore};
     use crate::cache::cache_migrations;
     use crate::delivery::delivery_migrations;

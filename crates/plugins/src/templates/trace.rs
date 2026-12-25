@@ -1,9 +1,9 @@
 //! `TemplatesPlugin` 自报 `templates` trace 面板：记录服务端模板渲染与错误页替换耗时、体积与失败预警。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
-    TraceSummaryCard, TraceThresholds, TraceWarning,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity, TraceSummaryCard,
+    TraceThresholds, TraceWarning, record_with,
 };
 use std::time::Instant;
 
@@ -176,13 +176,15 @@ mod tests {
         ];
         let snap = contributor.summarize(TEMPLATES_PANEL_ID, &entries, &TraceThresholds::default());
         assert_eq!(snap.severity, TraceSeverity::Error);
-        assert!(snap
-            .warnings
-            .iter()
-            .any(|w| w.code == "templates_render_error"));
-        assert!(snap
-            .warnings
-            .iter()
-            .any(|w| w.code == "templates_large_output"));
+        assert!(
+            snap.warnings
+                .iter()
+                .any(|w| w.code == "templates_render_error")
+        );
+        assert!(
+            snap.warnings
+                .iter()
+                .any(|w| w.code == "templates_large_output")
+        );
     }
 }

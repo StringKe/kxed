@@ -1,5 +1,5 @@
 use crate::fabric::handle::FabricHandle;
-use crate::fabric::types::{allows_tell_tag, AckError, Dest, Reject, Uid, TRACE_LEN};
+use crate::fabric::types::{AckError, Dest, Reject, TRACE_LEN, Uid, allows_tell_tag};
 use bytes::Bytes;
 use std::fmt;
 use std::sync::atomic::Ordering;

@@ -3,7 +3,7 @@
 use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub const MAX_BATCH_SIZE: u32 = 1_000;

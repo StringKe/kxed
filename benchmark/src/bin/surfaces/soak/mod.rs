@@ -8,11 +8,11 @@ use crate::targets;
 use futures_util::future::join_all;
 use judge::{End, Window};
 use kxed::serde_json::json;
-use kxed_bench::launch::{Launcher, HOST_ENV};
+use kxed_bench::launch::{HOST_ENV, Launcher};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use worker::{SoakJob, SOAK_ENV};
+use worker::{SOAK_ENV, SoakJob};
 
 /// 各面的开环总速率（次/秒），约为 AWS N=1 容量的 1.5%；开环逐次定时的开销高于闭环，11 个面合计约占 1 vCPU 的 70%。
 const MIX: &[(&str, f64)] = &[

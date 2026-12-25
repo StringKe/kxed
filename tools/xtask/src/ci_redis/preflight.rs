@@ -1,6 +1,6 @@
 //! Redis/Valkey CI 环境变量校验与连通性预检，确保缺失连接或容器未就绪时立刻 fail-loud。
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};

@@ -1,8 +1,8 @@
 use super::super::App;
 use super::{BoxError, Startup};
+use crate::Result;
 use crate::assembly::TransportState;
 use crate::server::{Runtime, RuntimeOwner};
-use crate::Result;
 use kxed_runtime::task::TaskService;
 use std::future::Future;
 use std::sync::Arc;

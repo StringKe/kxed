@@ -1,8 +1,8 @@
 //! TiDB 全文检索（`FULLTEXT INDEX ... WITH PARSER`、`fts_match_word`）只在部分 TiDB Cloud 部署可用，自建 TiDB 只解析语法。每个索引用与正式查询同形的语句探测，失败的索引回退 `LIKE`。
 
+use crate::seaorm::ErrorCause;
 use crate::seaorm::sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, Order, Query};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
-use crate::seaorm::ErrorCause;
 use crate::search::condition::column;
 use crate::search::{IndexSchema, SearchError};
 use std::collections::HashMap;
@@ -122,10 +122,10 @@ pub(super) fn matching(table: &str, fields: &[String], text: &str) -> (Expr, Opt
 #[cfg(test)]
 mod tests {
     use super::verdict;
-    use crate::seaorm::sea_orm::{
-        sqlx, ConnectionTrait, Database, DatabaseConnection, DbErr, RuntimeErr,
-    };
     use crate::seaorm::SqlDialect;
+    use crate::seaorm::sea_orm::{
+        ConnectionTrait, Database, DatabaseConnection, DbErr, RuntimeErr, sqlx,
+    };
     use crate::search::{
         DatabaseEngine, Engine, IndexSchema, Scope, SearchEngine, SearchError, SearchRequest,
     };
@@ -142,8 +142,12 @@ mod tests {
     async fn fill(db: &DatabaseConnection) {
         let statements = [
             format!("DROP TABLE IF EXISTS {TABLE}"),
-            format!("CREATE TABLE {TABLE} (id BIGINT PRIMARY KEY, tenant_id BIGINT NOT NULL, title VARCHAR(128) NOT NULL)"),
-            format!("INSERT INTO {TABLE} VALUES (1, 1, 'Rust search'), (2, 1, 'Cooking'), (3, 2, 'Rust tenants')"),
+            format!(
+                "CREATE TABLE {TABLE} (id BIGINT PRIMARY KEY, tenant_id BIGINT NOT NULL, title VARCHAR(128) NOT NULL)"
+            ),
+            format!(
+                "INSERT INTO {TABLE} VALUES (1, 1, 'Rust search'), (2, 1, 'Cooking'), (3, 2, 'Rust tenants')"
+            ),
         ];
         for statement in statements {
             db.execute_unprepared(&statement).await.unwrap();

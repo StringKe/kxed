@@ -1,6 +1,6 @@
 use super::{CloseReason, PeerSession, SessionTask};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tokio::task::JoinHandle;
 
 impl PeerSession {

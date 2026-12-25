@@ -1,7 +1,7 @@
 //! 把面板默认值合并进表格查询与提交的表单文本。
 
 use super::{PaginationMode, PanelDefaults, PanelTableDensity};
-use crate::sdui::table::{TableCapabilities, TableQuery, DEFAULT_PER_PAGE};
+use crate::sdui::table::{DEFAULT_PER_PAGE, TableCapabilities, TableQuery};
 use serde_json::Value;
 
 impl PanelDefaults {

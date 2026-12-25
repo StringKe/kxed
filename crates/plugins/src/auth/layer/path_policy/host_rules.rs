@@ -1,6 +1,6 @@
 use super::PathAuthMode;
-use crate::auth::layer::anonymous::normalize_host_scope;
 use crate::auth::layer::AnonymousRule;
+use crate::auth::layer::anonymous::normalize_host_scope;
 use axum::http::Method;
 use kxed_core::PathPrefixTable;
 use std::collections::{BTreeSet, HashMap};

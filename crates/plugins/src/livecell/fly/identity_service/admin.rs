@@ -1,14 +1,13 @@
 //! [`FlyIdentityService`] 的 [`AccountAdmin`] 管理面实现：强制改密、成员同步钩子与全量成员列举。
 
-use super::{map_identity_err, FlyIdentityService};
+use super::{FlyIdentityService, map_identity_err};
 use crate::identity::{
     AuditActorStamp, IdentityType, RegisterRequest, RiskCtx, TenantSortBy, UserKind,
 };
 use kxed_core::SecretString;
 use kxed_livecell::fly::account::{
-    is_valid_account_name, AccountAdmin, AccountError, AccountRecord, AccountTenant,
-    MemberListSort, MemberRecord, MembershipChange, NewAccount, TenantListSort, TotpRekey,
-    UserListSort,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberListSort, MemberRecord,
+    MembershipChange, NewAccount, TenantListSort, TotpRekey, UserListSort, is_valid_account_name,
 };
 
 impl FlyIdentityService {

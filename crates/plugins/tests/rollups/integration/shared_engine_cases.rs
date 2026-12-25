@@ -1,12 +1,12 @@
 //! 完整复刻共享引擎语义规范 `spec/engine-cases.json` 全部 5 组用例：水位线、回看、改组、零差异跳过、升版本回填与旧进程拒绝、每晚重扫纠偏。
 
 use crate::support::{
-    corrupt_cell, insert_event, open_sqlite_db, raw_event, read_cells, EventRollupSlice,
-    EventRollupSpec, ManualClock,
+    EventRollupSlice, EventRollupSpec, ManualClock, corrupt_cell, insert_event, open_sqlite_db,
+    raw_event, read_cells,
 };
 use kxed_plugins::rollups::{
-    add_duration, RollupEngine, RollupStore, Rollups, RollupsConfig, SnapshotBackend, UtcDay,
-    DEFAULT_TABLE_PREFIX,
+    DEFAULT_TABLE_PREFIX, RollupEngine, RollupStore, Rollups, RollupsConfig, SnapshotBackend,
+    UtcDay, add_duration,
 };
 use kxed_plugins::seaorm::sea_orm::{ActiveModelTrait, EntityTrait, Set, TransactionTrait};
 use std::sync::Arc;

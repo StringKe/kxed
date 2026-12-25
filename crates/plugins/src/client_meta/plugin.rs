@@ -169,8 +169,8 @@ async fn start_ip(ctx: &PluginRun, config: &crate::client_meta::IpConfig) -> Plu
 
 #[cfg(feature = "client-meta-device")]
 async fn start_device(ctx: &PluginRun, config: &crate::client_meta::DeviceConfig) -> PluginResult {
-    use crate::client_meta::device::rules::CompiledRuleSet;
     use crate::client_meta::device::DeviceDetector;
+    use crate::client_meta::device::rules::CompiledRuleSet;
 
     let rules_path = config.rules_path.clone();
     let max_rules_bytes = config.update.max_rules_bytes;

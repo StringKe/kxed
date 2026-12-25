@@ -1,5 +1,5 @@
-use crate::task::sync::atomic::{AtomicUsize, Ordering};
 use crate::task::sync::Arc as SyncArc;
+use crate::task::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::{Notify, OwnedSemaphorePermit};
 

@@ -1,6 +1,6 @@
 //! 发货通知：站内信落库，邮件经应用自建的 `mail` 通道发出；永久拒收进 notify 的死信。
 
-use super::{first_mail, smtp_server, start, Replies, ACCEPT, JWT_KEY};
+use super::{ACCEPT, JWT_KEY, Replies, first_mail, smtp_server, start};
 use crate::access;
 use kxed::net::Uid;
 use kxed::plugins::notify::NotifyStore;

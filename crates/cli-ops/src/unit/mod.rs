@@ -216,7 +216,7 @@ pub fn is_plain_name(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_plain_template_path, ServiceUnit, ServiceUnitExtras};
+    use super::{ServiceUnit, ServiceUnitExtras, is_plain_template_path};
 
     fn sample_unit() -> ServiceUnit<'static> {
         ServiceUnit {

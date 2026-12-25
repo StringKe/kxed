@@ -6,13 +6,13 @@ use crate::auth::{
 };
 use crate::session::{Session, SessionPlugin};
 use axum::{
-    body::Body,
-    http::{header, Request, StatusCode},
-    routing::get,
     Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+    routing::get,
 };
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::{Authenticated, ExposeSecret, Guard, RequestContext};
 use serde_json::json;
 use std::sync::Arc;

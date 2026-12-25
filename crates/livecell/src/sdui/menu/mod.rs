@@ -7,13 +7,13 @@ mod tests;
 pub use item::MenuItem;
 
 use crate::sdui::actions::chrome::ActionChrome;
-use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
+use crate::sdui::overlay::{DROPDOWN_TRANSITION, state_key};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, SchemaNode,
 };
 use crate::sdui::{
-    push_assets, push_style, view, Action, AttrBag, AttrBagExt, Lazy, Link, Popconfirm, PostForm,
-    PreEscaped, RenderSink, RenderSsr,
+    Action, AttrBag, AttrBagExt, Lazy, Link, Popconfirm, PostForm, PreEscaped, RenderSink,
+    RenderSsr, push_assets, push_style, view,
 };
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");

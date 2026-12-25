@@ -174,15 +174,15 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         Err(RemoteExecuteError::NotAttempted) => return fallback(dispatch, affine, true),
         Err(RemoteExecuteError::LocalOwner) => return fallback(dispatch, false, true),
         Err(RemoteExecuteError::Indeterminate) => {
-            return Some(RemoteAttempt::new(Dispatched::Indeterminate))
+            return Some(RemoteAttempt::new(Dispatched::Indeterminate));
         }
         Err(RemoteExecuteError::Panic) => return Some(RemoteAttempt::new(Dispatched::Panic)),
         Err(RemoteExecuteError::NoExecutor) => {
-            return Some(RemoteAttempt::new(Dispatched::NoExecutor))
+            return Some(RemoteAttempt::new(Dispatched::NoExecutor));
         }
         // 亲和目标不可达时不回落本机，保留亲和路由约束。
         Err(RemoteExecuteError::AffinityUnavailable) => {
-            return Some(RemoteAttempt::affinity_unavailable(true))
+            return Some(RemoteAttempt::affinity_unavailable(true));
         }
     };
     // 已收到应答表明远端处理器可能已执行，解码失败按结果未知收尾，不在同一尝试内本机重跑。
@@ -200,7 +200,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         RemoteExecuteReply::Aborted => Dispatched::Indeterminate,
         RemoteExecuteReply::Interrupted => Dispatched::Interrupted,
         RemoteExecuteReply::Rejected(rejection) => {
-            return fallback(dispatch, affine, rejection == RemoteRejection::Closed)
+            return fallback(dispatch, affine, rejection == RemoteRejection::Closed);
         }
         // 推迟写在本机的检查点句柄上，worker 照本机 handler 推迟收尾；对端没有句柄却回推迟说明两侧 wire 分叉。
         RemoteExecuteReply::Snoozed(delay) => match control.map(|control| control.snooze(delay)) {

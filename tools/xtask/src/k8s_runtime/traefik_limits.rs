@@ -1,10 +1,10 @@
 use super::cluster::Kind;
 use crate::protocol::ws_client::WsClient;
 use crate::support::{self, jwt::Signer};
-use anyhow::{bail, ensure, Context, Result};
-use base64::engine::general_purpose::STANDARD;
+use anyhow::{Context, Result, bail, ensure};
 use base64::Engine;
-use serde_json::{json, Value};
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
@@ -152,7 +152,7 @@ pub fn check(kind: &Kind) -> Result<()> {
         match entry.connect(LIMIT) {
             Ok(client) => break client,
             Err(error) if Instant::now() >= deadline => {
-                return Err(error.context("no WebSocket slot freed after one connection closed"))
+                return Err(error.context("no WebSocket slot freed after one connection closed"));
             }
             Err(_) => std::thread::sleep(Duration::from_millis(200)),
         }

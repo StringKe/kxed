@@ -1,9 +1,9 @@
 use super::load::is_no_route;
 use crate::protocol::ws_client::WsClient;
-use crate::rooms_cluster::client::{series, Client};
+use crate::rooms_cluster::client::{Client, series};
 use crate::rooms_cluster::spawn::Cluster;
 use crate::support::jwt::Signer;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::time::{Duration, Instant};

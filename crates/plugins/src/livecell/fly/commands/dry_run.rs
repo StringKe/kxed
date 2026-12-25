@@ -1,7 +1,7 @@
 //! Fly 成员变更命令的 `--dry-run` 只读校验与预演输出。
 
-use kxed_core::command::{Output, Record};
 use kxed_core::AppErr;
+use kxed_core::command::{Output, Record};
 use kxed_livecell::fly::account::AccountRecord;
 
 pub(super) const ROLE_CONFLICT_CODE: &str = "fly_role_conflict";

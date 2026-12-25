@@ -2,7 +2,7 @@
 
 use super::pinned;
 use crate::support::ports::Ports;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use ipnet::Ipv4Net;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::process::Command;

@@ -1,9 +1,9 @@
 use super::{attribute, has_asset, island_payload};
+use crate::RenderSsrExt;
 use crate::sdui::widgets::{
     ChartRenderer, ChartTheme, GaugeChart, GaugeIndicator, GaugeSweep, Widgets,
 };
 use crate::sdui::{ClosureCtx, Color, SchemaComponentExt};
-use crate::RenderSsrExt;
 use serde_json::json;
 
 fn render(gauge: GaugeChart) -> String {

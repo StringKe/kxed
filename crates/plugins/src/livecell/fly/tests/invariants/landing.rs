@@ -1,7 +1,7 @@
 use super::super::{landing::login_from, support::Fixture};
 use crate::proptest_support::Rng;
 use axum::http::StatusCode;
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 #[tokio::test]
 async fn only_the_final_session_consumes_prompted_login_once() {

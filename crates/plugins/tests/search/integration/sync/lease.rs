@@ -1,9 +1,9 @@
 use crate::support::{until, until_async};
 use crate::sync::engine::{BatchFault, FaultEngine, KeyFault};
 use crate::sync::metrics::sample;
-use crate::sync::support::{settings, Fixture, Item};
-use kxed_plugins::seaorm::sea_orm::{sqlx, ConnectionTrait, Statement, TransactionTrait};
-use kxed_plugins::search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
+use crate::sync::support::{Fixture, Item, settings};
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Statement, TransactionTrait, sqlx};
+use kxed_plugins::search::sync::{OUTBOX_TABLE, SyncRelay, SyncSettings};
 use kxed_plugins::search::{SearchError, Searchable};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use std::sync::Arc;

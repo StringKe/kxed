@@ -1,4 +1,4 @@
-use crate::seaorm::{migrate_serialized, MigrationLock, SerializedMigration};
+use crate::seaorm::{MigrationLock, SerializedMigration, migrate_serialized};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbErr, Statement};
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};

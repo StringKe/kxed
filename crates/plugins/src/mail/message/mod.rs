@@ -4,7 +4,7 @@ mod mime;
 pub(crate) use encode::PreparedMail;
 
 use crate::mail::{
-    MailAttachment, MailError, DEFAULT_MAX_ATTACHMENT_BYTES, DEFAULT_MAX_RECIPIENTS,
+    DEFAULT_MAX_ATTACHMENT_BYTES, DEFAULT_MAX_RECIPIENTS, MailAttachment, MailError,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,4 +1,4 @@
-use super::super::{credentials::credentials_match, PageState, RuntimeError};
+use super::super::{PageState, RuntimeError, credentials::credentials_match};
 use super::UploadCredentials;
 use crate::{UploadedFile, Viewer};
 

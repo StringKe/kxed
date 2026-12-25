@@ -63,9 +63,11 @@ fn user_menu_is_gated_by_authorization() {
     assert!(gated().render_schema_to_string(&anonymous.ctx()).is_empty());
 
     let signed_in = Render::as_viewer(Viewer::authenticated("ada"));
-    assert!(gated()
-        .render_schema_to_string(&signed_in.ctx())
-        .contains("Ada"));
+    assert!(
+        gated()
+            .render_schema_to_string(&signed_in.ctx())
+            .contains("Ada")
+    );
 }
 
 #[test]

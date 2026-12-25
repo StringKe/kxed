@@ -14,9 +14,9 @@ use crate::identity::store::MemoryIdentityStore;
 use axum::body::Body;
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE};
 use axum::http::{Method, Request, StatusCode};
-use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::SecretString;
-use serde_json::{json, Value};
+use kxed_core::crypto::{AppKey, AppKeyRing};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 

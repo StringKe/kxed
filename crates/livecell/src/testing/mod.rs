@@ -3,7 +3,7 @@
 
 use crate::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Effect, LivecellRuntime, Locale,
-    MountError, MountedPage, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
+    MountError, MountedPage, PROTOCOL_VERSION, RuntimeError, ServerMessage, Viewer,
 };
 use serde::Serialize;
 use serde_json::Value;

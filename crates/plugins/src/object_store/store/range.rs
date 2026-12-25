@@ -1,6 +1,6 @@
 //! `download` 与 `inline` 的单段 `Range` 判定。多段、语法不合法或 `If-Range` 不匹配时按 RFC 9110 忽略 `Range`，整段下发。
 
-use axum::http::{header, HeaderMap};
+use axum::http::{HeaderMap, header};
 use http_range_header::{EndPosition, StartPosition};
 use std::ops::Range;
 
@@ -51,8 +51,8 @@ pub(crate) fn requested(request: &HeaderMap, size: u64, e_tag: Option<&str>) -> 
 pub mod fuzz_entry {
     //! fuzz target `object_range_header` 的入口：任意 `Range` 请求头都不 panic，206 的区间非空且落在对象之内。
 
-    use super::{requested, Requested};
-    use axum::http::{header, HeaderMap, HeaderValue};
+    use super::{Requested, requested};
+    use axum::http::{HeaderMap, HeaderValue, header};
 
     /// 前 8 字节是对象大小（小端），其余字节是 `Range` 请求头。
     pub fn range_header(data: &[u8]) -> bool {
@@ -91,8 +91,8 @@ pub mod fuzz_entry {
 
 #[cfg(test)]
 mod tests {
-    use super::{requested, Requested};
-    use axum::http::{header, HeaderMap, HeaderValue};
+    use super::{Requested, requested};
+    use axum::http::{HeaderMap, HeaderValue, header};
 
     fn with(range: &'static str, if_range: Option<&'static str>) -> HeaderMap {
         let mut request = HeaderMap::new();

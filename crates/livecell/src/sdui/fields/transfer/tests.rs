@@ -1,7 +1,7 @@
 use super::{Transfer, TransferItem};
-use crate::sdui::schema::{validation::Rule, ClosureCtx, Validator};
+use crate::sdui::schema::{ClosureCtx, Validator, validation::Rule};
 use crate::sdui::{RenderOperation, SchemaComponentExt, Size, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render_with(field: &Transfer, state: Value) -> String {
@@ -23,9 +23,11 @@ fn members() -> Transfer {
 #[test]
 fn validation_only_accepts_ids_from_the_data_source() {
     let field = members();
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"members": ["1", "4"]})));
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"members": ["1", "4"]}))
+    );
     assert!(Validator::new().field(&field).is_valid(&json!({})));
     let errors = Validator::new()
         .field(&field)
@@ -58,12 +60,16 @@ fn remote_sources_validate_through_contains_with_and_keep_author_rules() {
         }))
         .items_with(|_| vec![TransferItem::new("1", "Alice")])
         .contains_with(|id, _| id.parse::<u32>().is_ok_and(|id| id < 1000));
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"members": ["1", "999"]})));
-    assert!(!Validator::new()
-        .field(&field)
-        .is_valid(&json!({"members": ["abc"]})));
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"members": ["1", "999"]}))
+    );
+    assert!(
+        !Validator::new()
+            .field(&field)
+            .is_valid(&json!({"members": ["abc"]}))
+    );
     let too_many = Validator::new()
         .field(&field)
         .run(&json!({"members": ["1", "2", "3"]}));

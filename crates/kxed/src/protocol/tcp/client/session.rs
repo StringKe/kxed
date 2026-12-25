@@ -7,12 +7,12 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use tokio::net::TcpStream;
-use tokio::sync::{mpsc, oneshot, watch, Semaphore};
+use tokio::sync::{Semaphore, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::codec::{Decoder, Encoder, FramedRead, FramedWrite};
 
 use super::io_loop::{
-    run_read_loop, run_write_loop, WaiterEntry, WaiterMap, WriteCommand, WriteStatus,
+    WaiterEntry, WaiterMap, WriteCommand, WriteStatus, run_read_loop, run_write_loop,
 };
 use super::options::{
     TcpClientError, TcpClientOptions, TcpFrameCorrelator, TcpLateResponse, TcpSubmitOutcome,

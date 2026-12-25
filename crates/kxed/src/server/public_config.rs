@@ -1,6 +1,6 @@
 use super::config::{
-    process_capabilities, DispatchConfig, ResidentsConfig, ServerBindings, ServerConfig,
-    StaticFilesConfig, TaskStorageBackend, TasksConfig,
+    DispatchConfig, ResidentsConfig, ServerBindings, ServerConfig, StaticFilesConfig,
+    TaskStorageBackend, TasksConfig, process_capabilities,
 };
 use crate::Result;
 #[cfg(any(test, feature = "testing"))]

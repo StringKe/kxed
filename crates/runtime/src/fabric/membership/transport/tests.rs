@@ -1,14 +1,14 @@
 use super::seal::{HEADER_LEN, OVERHEAD};
 use super::{GossipAuthCounters, GossipKeys, GossipTransport};
-use crate::fabric::auth::{FabricKeyring, KeySlot};
 use crate::fabric::FabricPsk;
+use crate::fabric::auth::{FabricKeyring, KeySlot};
 use chitchat::transport::{Socket, Transport, UdpTransport};
 use chitchat::{ChitchatEnvelope, ChitchatMessage, ProtocolVersion};
 use futures_util::FutureExt;
 use kxed_core::SecretString;
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const ALPHA: &str = "gossip-secret-alpha-0123456789abcdef";
@@ -274,7 +274,7 @@ async fn another_hello_version_inside_the_cluster_is_counted() {
 #[test]
 fn the_same_salt_under_two_keys_is_two_senders() {
     use super::replay::ReplayWindow;
-    use super::seal::{open, GossipSealer};
+    use super::seal::{GossipSealer, open};
     let receiving = transport_with("kxed", ALPHA, Some(BETA));
     let mut window = ReplayWindow::new(Duration::from_secs(60));
     let body = b"delta";

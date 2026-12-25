@@ -2,7 +2,7 @@
 
 use super::Field;
 use crate::sdui::schema::ClosureCtx;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 impl Field {
     /// `data-livecell-rules` 的取值：JSON 数组，每项 `{rule, value?, message}`，顺序与服务端判定一致。没有可下发的规则时返回 `None`。闭包形式的 `required` 可能依赖其他字段，浏览器不会重算，不下发。

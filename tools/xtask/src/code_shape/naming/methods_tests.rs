@@ -157,16 +157,22 @@ fn error_mappings_with_from_or_against_their_direction_fail() {
     ];
     let directions = "an error mapping into `AppErr` is `<source>_error_of(err)` and one out of `AppErr` is `into_<target>_error(err)`";
     let into = |line: usize, function: &str, side: &str| {
-        format!("plugins/x/src/lib.rs:{line}: `{function}` reads as mapping the `{side}` error into `AppErr`, so it returns `AppErr`; {directions}")
+        format!(
+            "plugins/x/src/lib.rs:{line}: `{function}` reads as mapping the `{side}` error into `AppErr`, so it returns `AppErr`; {directions}"
+        )
     };
     assert_eq!(
         check(&source),
         [
-            format!("plugins/x/src/lib.rs:1: `live_error_from` maps an error with `_from`; {directions}"),
+            format!(
+                "plugins/x/src/lib.rs:1: `live_error_from` maps an error with `_from`; {directions}"
+            ),
             into(2, "app_err_of", "app"),
             into(3, "login_error_of", "login"),
             into(4, "live_error_of", "live"),
-            format!("plugins/x/src/lib.rs:5: `into_app_error` reads as mapping out of `AppErr`, so it takes an `AppErr` side and returns the target error; {directions}"),
+            format!(
+                "plugins/x/src/lib.rs:5: `into_app_error` reads as mapping out of `AppErr`, so it takes an `AppErr` side and returns the target error; {directions}"
+            ),
         ]
     );
 }
@@ -182,7 +188,9 @@ fn process_local_qualifiers_written_as_locally_are_rejected() {
     ];
     assert_eq!(
         check(&source),
-        ["plugins/x/src/lib.rs:1: `is_owned_locally` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/maintainers/NAMING.md section 4)"]
+        [
+            "plugins/x/src/lib.rs:1: `is_owned_locally` ends with `_locally`; the process-local qualifier is the trailing `_local`, like `is_online_local` (docs/maintainers/NAMING.md section 4)"
+        ]
     );
 }
 
@@ -197,6 +205,8 @@ fn bare_localized_function_names_are_rejected() {
     ];
     assert_eq!(
         check(&source),
-        ["plugins/x/src/lib.rs:1: a bare `localized` reads as neither an action nor a getter; write `<verb>_localized`, `localized_<noun>` or `new_localized` (docs/maintainers/NAMING.md section 3)"]
+        [
+            "plugins/x/src/lib.rs:1: a bare `localized` reads as neither an action nor a getter; write `<verb>_localized`, `localized_<noun>` or `new_localized` (docs/maintainers/NAMING.md section 3)"
+        ]
     );
 }

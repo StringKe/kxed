@@ -1,8 +1,8 @@
 //! 两级表头渲染：当可见列存在 `ColumnGroup` 归属时，拆成组头行与叶列行，自动计算 `colspan` 与 `rowspan="2"` 并兼容固定列与排序列。
 
-use super::fixed::{Sticky, FIXED_END, FIXED_END_EDGE, FIXED_START, FIXED_START_EDGE};
-use super::head::{actions_header, header_cell, leading_headers};
 use super::Frame;
+use super::fixed::{FIXED_END, FIXED_END_EDGE, FIXED_START, FIXED_START_EDGE, Sticky};
+use super::head::{actions_header, header_cell, leading_headers};
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::{ColumnAlign, ColumnFixed};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink};

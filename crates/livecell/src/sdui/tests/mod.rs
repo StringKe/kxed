@@ -66,7 +66,9 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
         ])
         .metadata(serde_json::json!({"source": "toolbar"}))
         .render_to_string();
-    assert!(action.contains("data-livecell-params=\"[142,{&quot;view&quot;:&quot;active&quot;}]\""));
+    assert!(
+        action.contains("data-livecell-params=\"[142,{&quot;view&quot;:&quot;active&quot;}]\"")
+    );
     assert!(action.contains("data-livecell-metadata=\"{&quot;source&quot;:&quot;toolbar&quot;}\""));
     assert!(link.contains("data-livecell-navigate"));
     assert!(radio.contains("kxed-radio-group") && radio.contains("field:role"));
@@ -252,10 +254,12 @@ fn external_link_navigation_and_browser_attributes_are_independent() {
 
 #[test]
 fn specialized_fields_only_apply_supported_chrome() {
-    assert!(Hidden::make("token")
-        .visible(false)
-        .render_to_string()
-        .is_empty());
+    assert!(
+        Hidden::make("token")
+            .visible(false)
+            .render_to_string()
+            .is_empty()
+    );
 
     let placeholder = Placeholder::make("summary")
         .label("Summary")

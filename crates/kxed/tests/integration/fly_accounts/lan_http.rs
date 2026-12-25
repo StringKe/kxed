@@ -1,10 +1,10 @@
-use super::browser::{csrf, Browser};
+use super::browser::{Browser, csrf};
 use super::service::Directory;
+use kxed::App;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
 use std::sync::Arc;
 
 /// 局域网明文 HTTP（无 `Sec-Fetch-Site`）：登录页返回 `Referrer-Policy: same-origin`；同源 `Origin` 与 `Host` 匹配通过外层 CSRF 并登录成功，

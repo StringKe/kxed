@@ -122,12 +122,14 @@ async fn failed_start_rolls_back_but_keeps_the_app_guard_for_the_caller() {
         .unwrap();
     manager.register(First(log.clone())).unwrap();
     manager.register(StartFailure).unwrap();
-    assert!(manager
-        .boot()
-        .await
-        .unwrap_err()
-        .to_string()
-        .contains("start failed"));
+    assert!(
+        manager
+            .boot()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("start failed")
+    );
     assert!(manager.app_state().get::<u8>().is_none());
     assert!(slot.try_lock().is_err());
     drop(manager.take_app_guard());
@@ -298,20 +300,24 @@ async fn blocking_work_respects_shared_capacity_and_closed_scope() {
     }
     let ran = Arc::new(AtomicBool::new(false));
     let ran_at_capacity = ran.clone();
-    assert!(tasks
-        .spawn_blocking("capacity-reject", move || {
-            ran_at_capacity.store(true, Ordering::Release);
-        })
-        .is_err());
+    assert!(
+        tasks
+            .spawn_blocking("capacity-reject", move || {
+                ran_at_capacity.store(true, Ordering::Release);
+            })
+            .is_err()
+    );
     assert!(!ran.load(Ordering::Acquire));
 
     manager.set_shutdown_timeout(Duration::ZERO);
     assert!(manager.shutdown().await.is_err());
     let ran_after_close = ran.clone();
-    assert!(tasks
-        .spawn_blocking("closed-reject", move || {
-            ran_after_close.store(true, Ordering::Release);
-        })
-        .is_err());
+    assert!(
+        tasks
+            .spawn_blocking("closed-reject", move || {
+                ran_after_close.store(true, Ordering::Release);
+            })
+            .is_err()
+    );
     assert!(!ran.load(Ordering::Acquire));
 }

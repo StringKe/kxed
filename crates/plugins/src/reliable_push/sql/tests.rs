@@ -309,12 +309,16 @@ fn ddl_statements_cover_all_four_sql_dialects() {
         SqlDialect::TiDb,
     ] {
         let statements = schema::create_statements(dialect, &default_tables);
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains(&default_tables.topics)));
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains(&default_tables.events)));
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains(&default_tables.topics))
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains(&default_tables.events))
+        );
     }
     assert_eq!(reliable_push_migrations().len(), 2);
 
@@ -326,15 +330,21 @@ fn ddl_statements_cover_all_four_sql_dialects() {
         SqlDialect::TiDb,
     ] {
         let statements = schema::create_statements(dialect, &custom);
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains("acme_reliable_push_topics")));
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains("acme_reliable_push_events")));
-        assert!(statements
-            .iter()
-            .any(|sql| sql.contains("acme_reliable_push_events_expiry")));
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains("acme_reliable_push_topics"))
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains("acme_reliable_push_events"))
+        );
+        assert!(
+            statements
+                .iter()
+                .any(|sql| sql.contains("acme_reliable_push_events_expiry"))
+        );
     }
     assert_eq!(reliable_push_migrations_with_tables(custom).len(), 2);
 }
@@ -363,14 +373,16 @@ async fn sqlite_custom_table_prefix_isolates_from_default_tables() {
     SqlPush::migrate_with_tables(&db, &tables).await.unwrap();
     SqlPush::migrate_with_tables(&db, &tables).await.unwrap();
 
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM kxed_reliable_push_topics LIMIT 1")
-        .await
-        .is_err());
-    assert!(db
-        .execute_unprepared("SELECT 1 FROM custom_app_reliable_push_topics LIMIT 1")
-        .await
-        .is_ok());
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM kxed_reliable_push_topics LIMIT 1")
+            .await
+            .is_err()
+    );
+    assert!(
+        db.execute_unprepared("SELECT 1 FROM custom_app_reliable_push_topics LIMIT 1")
+            .await
+            .is_ok()
+    );
 
     let push = SqlPush::new(db, 10, Duration::from_secs(60))
         .with_tables(tables.clone())
@@ -397,8 +409,8 @@ async fn sqlite_custom_table_prefix_isolates_from_default_tables() {
 
 #[tokio::test]
 async fn plugin_with_custom_store_and_custom_table_prefix() {
-    use crate::reliable_push::memory::MemoryPush;
     use crate::reliable_push::ReliablePushPlugin;
+    use crate::reliable_push::memory::MemoryPush;
     use kxed_core::plugin::{AppState, PluginManager};
     use kxed_core::{AppCtx, ConfigLoader, ProcessTopology};
     use kxed_runtime::procedure::SharedReliablePush;

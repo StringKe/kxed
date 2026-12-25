@@ -2,7 +2,7 @@
 
 use super::{feedback_style, screen_reader_text};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
-use crate::sdui::{stylesheet, AttrBag, AttrBagExt, RenderSsr, View};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSsr, View, stylesheet};
 
 /// 段落最多行数。骨架只示意版式，行数再多也不会更像真实内容，反而拉长首屏。
 const MAX_ROWS: u8 = 12;

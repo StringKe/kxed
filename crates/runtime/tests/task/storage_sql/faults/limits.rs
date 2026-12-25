@@ -1,6 +1,6 @@
-use super::super::support::{admission, claim, declaration, DatabaseFixture};
-use kxed_runtime::task::storage::{ClaimLimit, TaskClaim, TaskStore};
+use super::super::support::{DatabaseFixture, admission, claim, declaration};
 use kxed_runtime::task::TaskStatus;
+use kxed_runtime::task::storage::{ClaimLimit, TaskClaim, TaskStore};
 use sea_orm::{ConnectionTrait, DbBackend};
 
 /// 名额占用行的 `kind`，与存储里 `SLOT` 一致。

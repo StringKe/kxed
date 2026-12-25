@@ -1,9 +1,9 @@
 //! `#[tenant]` 实体 `Entity::insert` 与 `insert_many` 的返回值：只开放执行与带租户条件的冲突处理，返回后不能再追加 SeaORM 的 `on_conflict`，否则 DO UPDATE 会改写别的租户的冲突行。
 
-use super::conflict::{
-    conflicted, nothing, returning, settled, Clause, Conflict, MANY_RETURNING, SINGLE_READ_BACK,
-};
 use super::TenantScoped;
+use super::conflict::{
+    Clause, Conflict, MANY_RETURNING, SINGLE_READ_BACK, conflicted, nothing, returning, settled,
+};
 use crate::seaorm::AsConnection;
 use kxed_core::AppErr;
 use sea_orm::{

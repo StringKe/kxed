@@ -1,14 +1,14 @@
 use super::{Cluster, Flavor};
 use crate::analytics::guard::read_only_statement;
-use crate::analytics::{AnalyticsRows, ColumnMeta, ColumnRole, RawQuery, MAX_ANALYTICS_ROWS};
+use crate::analytics::{AnalyticsRows, ColumnMeta, ColumnRole, MAX_ANALYTICS_ROWS, RawQuery};
 use crate::seaorm::SqlDialect;
 use crate::search::http::HttpClient;
 use crate::search::{FilterValue, SearchError};
 use kxed_utils::log_gate::LogWindow;
 use reqwest::Method;
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 
 pub(super) const FETCH_SIZE: u32 = 1_000;
 const ES_SQL: &str = "_sql?format=json";

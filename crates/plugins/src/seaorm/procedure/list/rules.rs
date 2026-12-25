@@ -1,12 +1,12 @@
 //! `ListInput::filter_rules` 的白名单校验与结构化 SQL 条件生成。
 
+use super::ListSpec;
 use super::allowlist::{column_of, refuse, rejected};
-use super::filter_spec::{find_spec, FilterColumnSpec, FilterSpecKind};
+use super::filter_spec::{FilterColumnSpec, FilterSpecKind, find_spec};
 use super::values::{
     between_condition, contains_like, in_expr, prefix_like, range_op_expr, require_many,
     require_scalar, require_text,
 };
-use super::ListSpec;
 use kxed_core::AppErr;
 use kxed_runtime::procedure::{FilterMatch, FilterOp, FilterRule, ListInput};
 use sea_orm::{ColumnTrait, Condition, EntityTrait};

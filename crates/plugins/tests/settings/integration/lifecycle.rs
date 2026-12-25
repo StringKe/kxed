@@ -3,9 +3,9 @@
 #[path = "../../common/settings_lifecycle.rs"]
 mod settings_lifecycle;
 
-use crate::support::{serving, sqlite, until_async, Billing};
-use kxed_core::plugin::{AppState, PluginResult};
+use crate::support::{Billing, serving, sqlite, until_async};
 use kxed_core::AppCtx;
+use kxed_core::plugin::{AppState, PluginResult};
 use kxed_plugins::settings::AppCtxSettings;
 
 async fn read_state(state: AppState) -> PluginResult<String> {

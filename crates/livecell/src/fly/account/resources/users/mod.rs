@@ -6,13 +6,13 @@ mod impersonation;
 mod presentation;
 
 use super::recent::Recent;
-use super::{denied, input_failure, write_failure, Accounts, Read};
+use super::{Accounts, Read, denied, input_failure, write_failure};
+use crate::fly::ResourceError;
 use crate::fly::account::{
     AccountError, AccountLifecycleEvent, AccountLifecycleSink, AccountRecord, SharedAccountService,
 };
 use crate::fly::resource::authz_error_to_resource_error;
-use crate::fly::ResourceError;
-use crate::sdui::{cell_text, ComponentFuture, Viewer};
+use crate::sdui::{ComponentFuture, Viewer, cell_text};
 use presentation::{DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR, REVOKE_SESSIONS};
 use serde_json::Value;
 use std::future::Future;

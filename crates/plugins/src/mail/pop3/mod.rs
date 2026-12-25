@@ -15,8 +15,8 @@ mod types;
 
 pub use client::Pop3Client;
 pub use config::{
-    Pop3AccountConfig, Pop3Config, DEFAULT_MAX_POP3_FETCH_BATCH, DEFAULT_MAX_POP3_MESSAGE_BYTES,
-    MAX_POP3_FETCH_BATCH_LIMIT, MAX_POP3_MESSAGE_BYTES_LIMIT,
+    DEFAULT_MAX_POP3_FETCH_BATCH, DEFAULT_MAX_POP3_MESSAGE_BYTES, MAX_POP3_FETCH_BATCH_LIMIT,
+    MAX_POP3_MESSAGE_BYTES_LIMIT, Pop3AccountConfig, Pop3Config,
 };
 pub use fake::Pop3Fake;
 pub use types::{Pop3FetchedMail, Pop3MessageInfo, Pop3Stat, Pop3UidlEntry};

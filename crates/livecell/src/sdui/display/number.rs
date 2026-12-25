@@ -3,7 +3,7 @@
 use super::display_style;
 use crate::sdui::i18n::{I18n, Locale};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{stylesheet, view, RenderSsr};
+use crate::sdui::{RenderSsr, stylesheet, view};
 
 /// 金额的小数位，各组件的 `currency` 共用。
 pub(crate) const CURRENCY_PRECISION: u8 = 2;

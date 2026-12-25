@@ -1,5 +1,5 @@
-use super::super::affected::{affected, changed, plan, SHARED, TRIGGERS};
-use super::super::rounds::{Selection, Target, ROUNDS};
+use super::super::affected::{SHARED, TRIGGERS, affected, changed, plan};
+use super::super::rounds::{ROUNDS, Selection, Target};
 use super::super::{Kv, Sql};
 use crate::support;
 

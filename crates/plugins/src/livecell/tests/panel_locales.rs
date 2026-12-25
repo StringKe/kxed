@@ -3,8 +3,8 @@
 use crate::livecell::{LivecellPlugin, LivecellRuntime};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_livecell::sdui::i18n::Builtin;
 use kxed_livecell::Locale;
+use kxed_livecell::sdui::i18n::Builtin;
 use serde_json::json;
 use std::sync::LazyLock;
 
@@ -82,9 +82,9 @@ async fn the_application_messages_reach_the_runtime_through_one_call() {
 /// Panel 的自定义页与 Resource、仪表盘同一种导航条目：名字按首屏协商出的语言取，图标照常画出。
 #[cfg(feature = "livecell-fly")]
 mod panel_page_labels {
-    use super::{json, Builtin, LazyLock, LivecellPlugin, PluginHarness, Router};
+    use super::{Builtin, LazyLock, LivecellPlugin, PluginHarness, Router, json};
     use axum::body::Body;
-    use axum::http::{header, Request};
+    use axum::http::{Request, header};
     use kxed_livecell::fly::{Label, Panel, PanelAccess};
     use kxed_livecell::{LiveComponent, PreEscaped, RenderCtx, RenderSsr, Viewer};
     use std::sync::Arc;

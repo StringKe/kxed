@@ -1,4 +1,4 @@
-use super::support::{message, Counter};
+use super::support::{Counter, message};
 use super::*;
 use crate::{Catalog, ComponentUpdate, Locale, QueryCtx};
 use serde_json::json;

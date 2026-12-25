@@ -1,8 +1,8 @@
 use super::code_identifiers::{
-    check, identifiers, is_identifier, is_path, is_scanned, names, test_text, SAME_SPELLING,
+    SAME_SPELLING, check, identifiers, is_identifier, is_path, is_scanned, names, test_text,
 };
 use super::removed_names::Matcher;
-use super::renames::{renames, INTERNAL};
+use super::renames::{INTERNAL, renames};
 use super::rust_text::{code_only, split};
 use std::collections::BTreeSet;
 
@@ -73,12 +73,14 @@ fn comments_and_strings_of_tests_are_checked_against_the_whole_list() {
     assert_eq!(failures.len(), 2, "{failures:?}");
     assert!(failures[0].starts_with(&format!("{path}:1:")));
     assert!(failures[1].starts_with(&format!("{path}:3:")));
-    assert!(test_text(
-        &matcher,
-        "capabilities/event/src/contract.rs",
-        &split(source)
-    )
-    .is_empty());
+    assert!(
+        test_text(
+            &matcher,
+            "capabilities/event/src/contract.rs",
+            &split(source)
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -184,12 +186,14 @@ fn same_spelling_exceptions_are_public_old_names_that_current_code_reuses() {
     }
     let matcher = Matcher::new(&names()).unwrap();
     let source = "let admission_deadline = Instant::now();\n";
-    assert!(check(
-        &matcher,
-        "capabilities/task/src/runtime/admission.rs",
-        &code_only(source)
-    )
-    .is_empty());
+    assert!(
+        check(
+            &matcher,
+            "capabilities/task/src/runtime/admission.rs",
+            &code_only(source)
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -199,7 +203,9 @@ fn every_internal_name_is_registered_once() {
         assert!(seen.insert(*name), "`{name}` is registered twice");
         assert_ne!(name, current, "`{name}` must name its current form");
     }
-    assert!(identifiers(INTERNAL)
-        .iter()
-        .any(|(name, _)| *name == "silent_session_reaped"));
+    assert!(
+        identifiers(INTERNAL)
+            .iter()
+            .any(|(name, _)| *name == "silent_session_reaped")
+    );
 }

@@ -9,7 +9,7 @@ mod ua;
 
 use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
-use super::{authenticated_with_headers, forms, protected, rejected, session, status, Failure};
+use super::{Failure, authenticated_with_headers, forms, protected, rejected, session, status};
 use crate::auth::{AuthKind, RevokeScope};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
@@ -19,9 +19,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use form::{parse_revoke_form, parse_revoke_others_form};
 use format::{list_active_sessions, map_auth_err, require_current_session, verify_csrf};
-use kxed_core::audit::{within_actor, Actor};
-use kxed_livecell::fly::account::{AccountError, ACCOUNT_SESSIONS_STYLE};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::{ACCOUNT_SESSIONS_STYLE, AccountError};
 use serde::Deserialize;
 use std::sync::Arc;
 

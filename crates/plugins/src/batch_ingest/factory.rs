@@ -2,8 +2,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::AppCtx;
+use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 
 use crate::batch_ingest::disk_spool::DiskSpoolPipeline;
 use crate::batch_ingest::memory_pipeline::MemoryPipeline;

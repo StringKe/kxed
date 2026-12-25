@@ -77,14 +77,18 @@ async fn non_operators_are_denied_and_operators_can_toggle_and_audit() {
         vec![call(SCOPE_SAVE, vec![json!("dark-mode")])],
     )
     .await;
-    assert!(features
-        .is_active("dark-mode", "tenant:acme")
-        .await
-        .unwrap());
-    assert!(!features
-        .is_active("dark-mode", "tenant:other")
-        .await
-        .unwrap());
+    assert!(
+        features
+            .is_active("dark-mode", "tenant:acme")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !features
+            .is_active("dark-mode", "tenant:other")
+            .await
+            .unwrap()
+    );
 
     // 清除范围覆写与全局覆写
     send_commit(
@@ -99,10 +103,12 @@ async fn non_operators_are_denied_and_operators_can_toggle_and_audit() {
         ],
     )
     .await;
-    assert!(!features
-        .is_active("dark-mode", "tenant:acme")
-        .await
-        .unwrap());
+    assert!(
+        !features
+            .is_active("dark-mode", "tenant:acme")
+            .await
+            .unwrap()
+    );
 
     // 验证联动 SettingsPlugin::with_audit_log() 写入了带操作者的审计记录
     let logs = audit::records(&db, FEATURES_TABLE).await.unwrap();

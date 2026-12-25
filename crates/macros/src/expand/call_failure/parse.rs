@@ -1,4 +1,4 @@
-use super::{Class, Outcome, SideEffectShape, ATTR};
+use super::{ATTR, Class, Outcome, SideEffectShape};
 use crate::support::{set_flag_once, set_once};
 use proc_macro2::Span;
 use syn::{Fields, Ident, LitInt, LitStr, Member, Path, Type, Variant};

@@ -6,12 +6,12 @@ mod form;
 #[cfg(test)]
 mod tests;
 
-pub use chrome::{page_message, ResourcePage};
+pub use chrome::{ResourcePage, page_message};
 pub use dashboard::Dashboard;
-pub use form::{render_form, FieldChange, FormChangeCtx, FormState};
+pub use form::{FieldChange, FormChangeCtx, FormState, render_form};
 
-use crate::sdui::schema::ClosureCtx;
 use crate::sdui::RenderCtx;
+use crate::sdui::schema::ClosureCtx;
 
 /// runtime 的 `RenderCtx` 转成 schema 求值上下文。`SchemaRender::render` 按值收组件，仪表盘的 widget 存在 `self` 里搬不走，因此这里直接取一次上下文再逐块渲染。
 pub(crate) fn closure_ctx<'a>(ctx: &RenderCtx<'a>) -> ClosureCtx<'a> {

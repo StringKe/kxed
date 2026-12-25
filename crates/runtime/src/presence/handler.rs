@@ -1,8 +1,8 @@
 use crate::fabric::{
-    AskHandlerError, Envelope, InboundMode, MailboxHandler, Reject, KIND_PRESENCE_EVICT,
-    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
+    AskHandlerError, Envelope, InboundMode, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT,
+    KIND_PRESENCE_SYNC, MailboxHandler, Reject,
 };
-use crate::presence::members::{TopicMemberSource, TOPIC_MEMBERS_KIND};
+use crate::presence::members::{TOPIC_MEMBERS_KIND, TopicMemberSource};
 use crate::presence::runtime::PresenceRuntime;
 use bytes::Bytes;
 use std::sync::Arc;

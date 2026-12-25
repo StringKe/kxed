@@ -3,7 +3,7 @@
 use super::grpc_codec::Raw;
 use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
-use futures_util::{stream, Stream, StreamExt};
+use futures_util::{Stream, StreamExt, stream};
 use kxed::app::Running;
 use kxed::prelude::*;
 use std::future::Future;

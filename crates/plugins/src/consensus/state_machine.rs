@@ -1,6 +1,6 @@
 use crate::consensus::error::ConsensusError;
 use crate::consensus::types::CommittedEntry;
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
 
 /// 确定性业务状态机抽象，面向批量提交与快照压缩设计。

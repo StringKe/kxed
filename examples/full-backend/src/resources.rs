@@ -7,8 +7,8 @@ use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
 use std::hash::{BuildHasher, RandomState};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 static CACHE_PROBES: AtomicU64 = AtomicU64::new(0);
 static CACHE_PROCESS: LazyLock<u64> = LazyLock::new(|| RandomState::new().hash_one(()));

@@ -2,18 +2,18 @@
 //! 租约设为 1 小时：没有交还的行在重启后一个 `EVENT_LIMIT` 内领不到，重启的进程排空即证明交还。
 
 use crate::support::until_async;
-use crate::sync::support::{item, Item, TABLE};
+use crate::sync::support::{Item, TABLE, item};
 use kxed_core::plugin::{
     AppState, LifecyclePhase, Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult,
     PluginRun, PluginStop,
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
+use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection,
 };
-use kxed_plugins::seaorm::SeaOrmPlugin;
 use kxed_plugins::search::sync::{SyncRegistry, SyncRelay};
 use kxed_plugins::search::{Search, SearchCapability, SearchPlugin, Searchable};
 use std::sync::{Arc, Mutex};
@@ -129,11 +129,13 @@ async fn restart_drains(url: &str) {
         .boot()
         .await
         .unwrap();
-    assert!(!running
-        .require_state::<SyncRelay>()
-        .unwrap()
-        .owner()
-        .is_empty());
+    assert!(
+        !running
+            .require_state::<SyncRelay>()
+            .unwrap()
+            .owner()
+            .is_empty()
+    );
     let search = running.require_state::<Search>().unwrap();
     until_async("the restarted relay to drain the outbox", async || {
         let status = search.sync_status(Item::INDEX).await.unwrap();

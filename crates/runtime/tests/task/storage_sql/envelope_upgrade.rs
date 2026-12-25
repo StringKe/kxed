@@ -1,6 +1,6 @@
 //! 格式 5 执行信封记录照常领取执行，不进入 `task list --foreign-format`。
 
-use super::service_support::{settled, Host, Probe};
+use super::service_support::{Host, Probe, settled};
 use super::support::DatabaseFixture;
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_LEASE};
 use kxed_runtime::task::storage::{TaskAdmission, TaskStore};
@@ -40,12 +40,13 @@ async fn a_format_5_execution_envelope_runs() {
         })
         .await
         .unwrap();
-    assert!(host
-        .service
-        .foreign_format_records(16)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        host.service
+            .foreign_format_records(16)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let handle = host.service.lookup_task::<Probe>(id).await.unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&handle))
         .await

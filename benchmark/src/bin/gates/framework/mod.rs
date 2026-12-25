@@ -4,9 +4,9 @@ mod map_reduce;
 mod metrics;
 mod plugins;
 
+use kxed::App;
 use kxed::app::Running;
 use kxed::config::ConfigLoader;
-use kxed::App;
 use kxed_bench::baseline::Metric;
 use std::time::Duration;
 

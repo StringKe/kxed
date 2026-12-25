@@ -1,7 +1,7 @@
 //! Burger：对齐 Mantine Burger 的三线菜单键，展开时变成 X。外观由 `data-kxed-size` 与内层的 `data-opened` 驱动样式表。
 
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Size};
-use crate::sdui::{stylesheet, view, AttrBag, AttrBagExt, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSsr, stylesheet, view};
 
 fn burger_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/burger.css")

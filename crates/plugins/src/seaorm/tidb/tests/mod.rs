@@ -1,6 +1,6 @@
 use super::{
-    create_table_with_options, ensure_tiflash_replica, render_create_index, render_create_table,
-    ColumnCommentExt, RangePartition, TiDbTableOptions, TiFlashOutcome,
+    ColumnCommentExt, RangePartition, TiDbTableOptions, TiFlashOutcome, create_table_with_options,
+    ensure_tiflash_replica, render_create_index, render_create_table,
 };
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Alias, ColumnDef, Index, Table};
@@ -137,37 +137,49 @@ fn sqlite_and_postgres_degrade_safely_without_mysql_or_tidb_clauses() {
 
 #[test]
 fn options_validation_rejects_invalid_bits_ttl_and_partitions() {
-    assert!(TiDbTableOptions::new()
-        .with_shard_row_id_bits(16)
-        .validate()
-        .is_err());
-    assert!(TiDbTableOptions::new()
-        .with_shard_row_id_bits(2)
-        .with_pre_split_regions(4)
-        .validate()
-        .is_err());
-    assert!(TiDbTableOptions::new()
-        .with_ttl("created_at", "0 DAY")
-        .validate()
-        .is_err());
-    assert!(TiDbTableOptions::new()
-        .with_ttl("created_at; DROP TABLE x", "180 DAY")
-        .validate()
-        .is_err());
-    assert!(TiDbTableOptions::new()
-        .with_range_partition("created_at", &[])
-        .validate()
-        .is_err());
-    assert!(TiDbTableOptions::new()
-        .with_range_partition(
-            "created_at",
-            &[
-                RangePartition::max_value("p_max"),
-                RangePartition::less_than("p_after", "100"),
-            ],
-        )
-        .validate()
-        .is_err());
+    assert!(
+        TiDbTableOptions::new()
+            .with_shard_row_id_bits(16)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        TiDbTableOptions::new()
+            .with_shard_row_id_bits(2)
+            .with_pre_split_regions(4)
+            .validate()
+            .is_err()
+    );
+    assert!(
+        TiDbTableOptions::new()
+            .with_ttl("created_at", "0 DAY")
+            .validate()
+            .is_err()
+    );
+    assert!(
+        TiDbTableOptions::new()
+            .with_ttl("created_at; DROP TABLE x", "180 DAY")
+            .validate()
+            .is_err()
+    );
+    assert!(
+        TiDbTableOptions::new()
+            .with_range_partition("created_at", &[])
+            .validate()
+            .is_err()
+    );
+    assert!(
+        TiDbTableOptions::new()
+            .with_range_partition(
+                "created_at",
+                &[
+                    RangePartition::max_value("p_max"),
+                    RangePartition::less_than("p_after", "100"),
+                ],
+            )
+            .validate()
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -230,9 +242,11 @@ async fn sqlite_executes_create_table_with_options_and_skips_tiflash_replica() {
     assert_eq!(outcome, TiFlashOutcome::SkippedUnsupportedDialect);
 
     // 非法表名即使在 SQLite 下也立即拒绝
-    assert!(ensure_tiflash_replica(&db, "an_events; DROP TABLE x", 1)
-        .await
-        .is_err());
+    assert!(
+        ensure_tiflash_replica(&db, "an_events; DROP TABLE x", 1)
+            .await
+            .is_err()
+    );
 }
 
 #[cfg(feature = "seaorm-migration")]

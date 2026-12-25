@@ -4,11 +4,11 @@ mod types;
 use crate::cbor::{decode, encode_into, reference_decode, reference_encode};
 use ciborium::Value;
 use proptest::prelude::*;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::fmt::Debug;
 
-use types::{plain, shape, value, Added, Plain, Shape};
+use types::{Added, Plain, Shape, plain, shape, value};
 
 pub(super) fn reference<T: Serialize>(value: &T) -> Vec<u8> {
     let mut bytes = Vec::new();

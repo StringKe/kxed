@@ -239,7 +239,7 @@ pub fn jsdoc(text: &str, pad: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{doc_comment, type_of, RpcInt64Mode};
+    use super::{RpcInt64Mode, doc_comment, type_of};
     use serde_json::json;
 
     #[test]

@@ -16,7 +16,7 @@ pub(crate) mod shutdown;
 mod sink;
 
 #[cfg(feature = "otel")]
-pub(crate) use sink::{install_sink, uninstall_sink, MetricSink};
+pub(crate) use sink::{MetricSink, install_sink, uninstall_sink};
 pub(crate) use sink::{record_http_duration, record_http_finished, record_http_started};
 
 /// 写一个 family 的 `# HELP` 与 `# TYPE` 头。

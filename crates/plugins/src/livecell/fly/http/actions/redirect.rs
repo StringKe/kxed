@@ -81,7 +81,7 @@ fn is_cross_origin(
 }
 
 fn cross_origin_refresh_page(target: &str, words: &Words) -> Response {
-    use kxed_livecell::{sdui::icons, HeadTag};
+    use kxed_livecell::{HeadTag, sdui::icons};
     use kxed_view::prelude::*;
 
     let title = words.t("fly-account-redirect-title");
@@ -134,7 +134,7 @@ pub(in crate::livecell::fly::http) fn attach_cookie(
 mod tests {
     use super::{is_cross_origin, post_login_redirect};
     use crate::livecell::fly::http::words::Words;
-    use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+    use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
     use http_body_util::BodyExt;
 
     #[test]

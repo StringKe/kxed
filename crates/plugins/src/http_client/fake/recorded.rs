@@ -1,6 +1,6 @@
 use bytes::Bytes;
-use reqwest::header::HeaderMap;
 use reqwest::Method;
+use reqwest::header::HeaderMap;
 use serde::de::DeserializeOwned;
 
 /// fake 收到的一次请求：方法、完整 URL、调用方与框架加上的 header（`x-request-id`、`traceparent`）和请求体。

@@ -1,4 +1,4 @@
-use crate::support::smoke_ports::{SmokePorts, BASE_VARIABLE};
+use crate::support::smoke_ports::{BASE_VARIABLE, SmokePorts};
 use crate::{default_process_smoke, livecell_cluster_smoke, task_cluster_smoke};
 use anyhow::Result;
 use std::net::{TcpListener, UdpSocket};

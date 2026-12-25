@@ -1,10 +1,10 @@
 //! Popover：点击触发按钮后贴着它展开的非模态面板，内容是服务端预先渲染的任意 schema。面板不拦截页面其余部分，焦点离开锚点或按 Escape 就收起，收起时焦点回到触发按钮。
 
-use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
+use super::{ANCHORED_TRANSITION, OverlayPlacement, overlay_style, state_key};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
 use crate::sdui::{
-    push_assets, push_style, AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr, push_assets, push_style,
 };
 
 const PANEL_REF: &str = "kxedPopoverPanel";

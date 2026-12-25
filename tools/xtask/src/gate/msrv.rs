@@ -1,5 +1,5 @@
 use crate::support::{self, toolchain};
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::process::Command;
 
 /// 后续各步都用当前 PATH 上的工具链编译；版本对不上时它们的结论不能证明 `rust-version`。
@@ -51,7 +51,9 @@ pub(super) fn check(toolchain: &str, declared: &[(String, String)], rustc: &str)
     }
     let active = rustc.split_whitespace().nth(1).unwrap_or_default();
     if active != channel {
-        bail!("rustc resolved to {active}, not the rust-toolchain.toml channel {channel}; something outside the repository overrides the toolchain, usually RUSTUP_TOOLCHAIN exported by a global mise rust version: run `mise settings add idiomatic_version_file_enable_tools rust` or remove the global rust entry, then check `rustup show active-toolchain`");
+        bail!(
+            "rustc resolved to {active}, not the rust-toolchain.toml channel {channel}; something outside the repository overrides the toolchain, usually RUSTUP_TOOLCHAIN exported by a global mise rust version: run `mise settings add idiomatic_version_file_enable_tools rust` or remove the global rust entry, then check `rustup show active-toolchain`"
+        );
     }
     Ok(channel)
 }

@@ -1,7 +1,7 @@
 //! 库存只经流水变化：每笔入库出库同时改规格的库存并记下结存，流水的结存与规格库存因此一致。
 
 use super::entity::{product, sku, stock_move};
-use super::{iso, now, Shop};
+use super::{Shop, iso, now};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::audit::DateTimeUtc;
 use kxed::plugins::seaorm::sea_orm::sea_query::Expr;
@@ -9,7 +9,7 @@ use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, ExprTrait,
     QueryFilter, QueryOrder, TransactionTrait,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub const REASONS_IN: [&str; 3] = ["采购入库", "退货入库", "盘点调增"];

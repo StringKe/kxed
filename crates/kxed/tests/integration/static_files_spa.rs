@@ -2,7 +2,7 @@
 
 use crate::transport_limits::{http_get, transport_config};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -98,9 +98,11 @@ async fn spa_fallback_assets_caching_and_api_prefixes() {
             .any(|part| part.trim().eq_ignore_ascii_case("accept")),
         "{deep}"
     );
-    assert!(header(&deep, "content-security-policy")
-        .unwrap()
-        .contains("script-src 'self'"));
+    assert!(
+        header(&deep, "content-security-policy")
+            .unwrap()
+            .contains("script-src 'self'")
+    );
 
     assert_eq!(status(&root_html), 200, "{root_html}");
     assert_eq!(status(&no_accept), 404, "{no_accept}");
@@ -294,9 +296,11 @@ async fn spa_passes_security_trusted_hosts_and_allows_anonymous_with_auth_plugin
     assert_eq!(status(&evil_host_asset), 400, "{evil_host_asset}");
     assert_eq!(status(&valid_page), 200, "{valid_page}");
     assert!(header(&valid_page, "x-content-type-options").is_some());
-    assert!(header(&valid_page, "content-security-policy")
-        .unwrap()
-        .contains("script-src 'self'"));
+    assert!(
+        header(&valid_page, "content-security-policy")
+            .unwrap()
+            .contains("script-src 'self'")
+    );
     assert_eq!(status(&valid_asset), 200, "{valid_asset}");
     assert_eq!(status(&secret_api), 401, "{secret_api}");
     assert!(

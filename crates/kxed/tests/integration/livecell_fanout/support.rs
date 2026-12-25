@@ -4,13 +4,13 @@
 
 pub(crate) use super::peer_support::ScriptedPeer;
 use crate::support as raw_support;
-use kxed::{app::Running, config::ConfigLoader, App};
-use serde_json::{json, Value};
+use kxed::{App, app::Running, config::ConfigLoader};
+use serde_json::{Value, json};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
-use tokio_tungstenite::{tungstenite::Message, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
 
 pub(crate) type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 

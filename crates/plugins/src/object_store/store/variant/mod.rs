@@ -7,8 +7,8 @@ mod decode;
 pub use decode::fuzz_entry;
 
 use super::{ObjectStoreClient, ObjectStoreError};
-use object_store::path::Path;
 use object_store::ObjectStoreExt;
+use object_store::path::Path;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};

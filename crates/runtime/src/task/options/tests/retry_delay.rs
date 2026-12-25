@@ -1,4 +1,4 @@
-use super::super::{RetryPolicy, TaskOptions, TaskOptionsError, MAX_RETRY_BACKOFF};
+use super::super::{MAX_RETRY_BACKOFF, RetryPolicy, TaskOptions, TaskOptionsError};
 use crate::task::TaskId;
 use kxed_core::FailureClass;
 use std::time::Duration;

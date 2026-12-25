@@ -1,7 +1,7 @@
 //! JSON-RPC 2.0 客户端批量调用数据结构与乱序对齐逻辑。
 
-use super::error::{from_http_status, JsonRpcClientError};
-use super::{normalize_params, validate_response, JsonRpcClient};
+use super::error::{JsonRpcClientError, from_http_status};
+use super::{JsonRpcClient, normalize_params, validate_response};
 use crate::rpc::jsonrpc::types::{JsonRpcError, JsonRpcId, JsonRpcRequest, JsonRpcResponse};
 use serde::Serialize;
 use serde_json::Value;

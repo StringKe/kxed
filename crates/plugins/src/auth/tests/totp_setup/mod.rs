@@ -1,12 +1,11 @@
 mod recovery;
 
 use crate::auth::{
-    matches_recovery_code, AuthError, AuthPrincipal, StoredTotp, TotpAccounts, TotpSecret,
-    TotpSetup, TwoFactorAccounts, TwoFactorLogin, RECOVERY_CODE_COUNT, TOTP_STEP_SECONDS,
-    TWO_FACTOR_QUOTA,
+    AuthError, AuthPrincipal, RECOVERY_CODE_COUNT, StoredTotp, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
+    TotpAccounts, TotpSecret, TotpSetup, TwoFactorAccounts, TwoFactorLogin, matches_recovery_code,
 };
 use crate::security::RateLimiter;
-use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
+use kxed_core::crypto::{AppKey, MIN_APP_KEY_BYTES, Signer};
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
@@ -131,9 +130,11 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
     let accounts = Account::default();
     let (totp, alice) = (setup(&accounts), user("7"));
     let enrollment = totp.begin(&alice, "Acme", "alice").await.unwrap();
-    assert!(enrollment
-        .uri
-        .starts_with("otpauth://totp/Acme:alice?secret="));
+    assert!(
+        enrollment
+            .uri
+            .starts_with("otpauth://totp/Acme:alice?secret=")
+    );
     assert!(
         accounts.totp.lock().unwrap().is_none(),
         "nothing is stored before confirmation"

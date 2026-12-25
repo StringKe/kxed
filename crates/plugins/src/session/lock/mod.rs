@@ -6,8 +6,8 @@ use crate::session::{SessionError, SessionKey, SessionRecords};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use kxed_core::plugin::PublicHttpGraphs;
 use kxed_core::AppErr;
+use kxed_core::plugin::PublicHttpGraphs;
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::future::Future;
@@ -75,7 +75,9 @@ impl Drop for Materializing {
 }
 
 fn without_leases(backend: &str) -> String {
-    format!("session_block needs a session backend with leases, but {backend} does not implement SessionBackend::try_lease; use the memory, redis or database backend or implement the lease methods")
+    format!(
+        "session_block needs a session backend with leases, but {backend} does not implement SessionBackend::try_lease; use the memory, redis or database backend or implement the lease methods"
+    )
 }
 
 /// 构造串行化同一会话并发请求的路由中间件层。

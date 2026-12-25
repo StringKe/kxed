@@ -1,17 +1,17 @@
 use super::columns::{
-    inbox_columns, outbox_columns, render_columns, watermark_columns, INBOX_DEDUP_UQ_COMMENT,
-    INBOX_TABLE_COMMENT, OUTBOX_EVENT_ID_UQ_COMMENT, OUTBOX_TABLE_COMMENT, WATERMARK_TABLE_COMMENT,
+    INBOX_DEDUP_UQ_COMMENT, INBOX_TABLE_COMMENT, OUTBOX_EVENT_ID_UQ_COMMENT, OUTBOX_TABLE_COMMENT,
+    WATERMARK_TABLE_COMMENT, inbox_columns, outbox_columns, render_columns, watermark_columns,
 };
 use super::schema::specs;
 use crate::domain_events::tables::DomainEventTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::sql::comments::{
-    self, column_comment, table_comment, CommentedColumn, CommentedIndex, TableComments,
+    self, CommentedColumn, CommentedIndex, TableComments, column_comment, table_comment,
 };
 use crate::seaorm::sql::indexes::Index;
-use crate::seaorm::SqlDialect;
 
 pub(super) struct DomainEventsCommentsMigration {
     migration_name: String,

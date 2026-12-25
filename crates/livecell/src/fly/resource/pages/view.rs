@@ -1,20 +1,20 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，记录每次 mount 重新取回。
 
-use super::view_extras::{merge_styles, render_view_ready, CopyableHeading};
+use super::view_extras::{CopyableHeading, merge_styles, render_view_ready};
 use super::{record_trail, runner_of};
 use crate::fly::i18n;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
 use crate::fly::resource::feedback::{header_delete, notify_error};
 use crate::fly::resource::view_content::ViewContentState;
 use crate::fly::resource::{
+    ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, OneTimeSecret, PageFeedback,
+    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
+    ResourceRoutes,
     access::authorize,
     actions::{ActionState, PageHeader},
-    OneTimeSecret, PageFeedback, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_FEEDBACK,
-    ACTION_DISMISS_SECRET,
 };
-use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
+use crate::sdui::actions::Link;
 use crate::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError, LiveResult,
     MountCtx, RenderCtx, RenderSsr, Style, Text, Variant, Viewer,

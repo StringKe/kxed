@@ -3,7 +3,7 @@
 #![cfg(feature = "livecell")]
 
 use bytes::Bytes;
-use kxed::{app::AppCtxAccess as _, app::Running, config::ConfigLoader, App};
+use kxed::{App, app::AppCtxAccess as _, app::Running, config::ConfigLoader};
 use kxed_runtime::fabric::{
     AskHandlerError, Envelope, EnvelopeParts, FabricHandle, FabricSettings, InboundMode,
     MailboxHandler, NodeId, ProcessCapabilities, ReplyParts,

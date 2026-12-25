@@ -1,12 +1,12 @@
 use bytes::Bytes;
 use kxed_runtime::fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, MailboxHandler, NodeId,
-    Reject, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, KIND_CONNECTION_PUSH,
+    KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, MailboxHandler, NodeId, Reject,
 };
 use kxed_runtime::presence::{ClientFrame, PresenceRuntime};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 #[derive(Clone, Copy)]

@@ -1,8 +1,8 @@
 use super::pages::runtime_for;
 use super::support::Notes;
-use crate::fly::{ActionScope, ResourceAction, ACTION_DELETE, ACTION_SAVE};
+use crate::fly::{ACTION_DELETE, ACTION_SAVE, ActionScope, ResourceAction};
 use crate::sdui::table::TableQuery;
-use crate::sdui::{modal_field, Effect, Viewer};
+use crate::sdui::{Effect, Viewer, modal_field};
 use serde_json::json;
 
 struct InspectEdit(crate::fly::EditPage<Notes>);
@@ -107,9 +107,11 @@ async fn a_retryable_reload_failure_after_a_view_action_keeps_the_page_usable() 
         .unwrap();
     assert_eq!(again.error, None);
     assert_eq!(notes.titles(), ["Again", "Second note"]);
-    assert!(serde_json::to_string(&again.effects)
-        .unwrap()
-        .contains("Again"));
+    assert!(
+        serde_json::to_string(&again.effects)
+            .unwrap()
+            .contains("Again")
+    );
 }
 
 /// 表格快照里的一行被并发删除后，该行的 NotFound 只收回这一行，其余行的 modal 输入与动作照常可用。

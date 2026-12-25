@@ -2,7 +2,7 @@
 
 use crate::i18n::I18nConfig;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_i18n::{load_dir, Catalog, I18n, Locale};
+use kxed_i18n::{Catalog, I18n, Locale, load_dir};
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]

@@ -40,9 +40,9 @@ pub(crate) use fly_queue_admin::FlyQueueAdminPlugin;
 pub(crate) use ledger_placement::installed_ledger_placement;
 #[cfg(feature = "livecell")]
 pub(crate) use livecell_mesh::installed_livecell_mesh;
+pub(crate) use mailbox::MailboxPlugin;
 #[cfg(test)]
 pub(crate) use mailbox::build_mailbox_router;
-pub(crate) use mailbox::MailboxPlugin;
 #[cfg(feature = "notify")]
 pub(crate) use notify_push::installed_user_push;
 pub(crate) use state::RuntimeViewState;

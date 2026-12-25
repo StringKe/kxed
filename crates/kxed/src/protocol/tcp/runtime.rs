@@ -1,16 +1,16 @@
-use super::writer::{log_tcp_writer_result, tcp_writer};
 use super::TcpReadTimeouts;
+use super::writer::{log_tcp_writer_result, tcp_writer};
 use super::{LengthPrefix, TcpDecoder, TcpEncoder, TcpFramer, TcpService};
 use crate::connection::{ConnCtx, ConnInner, ConnectionOwnerGuard, ConnectionWire};
 use crate::outbound::ClientFrameReceiver;
+use crate::protocol::Tcp;
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
 use crate::protocol::linger::linger_close;
-use crate::protocol::tls::tcp_io::{PlainHalves, TcpHalves};
 use crate::protocol::tls::TlsHandshake;
-use crate::protocol::Tcp;
-use crate::server::{wait_for_watch, ConnectionProtocol, Runtime, TcpFn};
+use crate::protocol::tls::tcp_io::{PlainHalves, TcpHalves};
+use crate::server::{ConnectionProtocol, Runtime, TcpFn, wait_for_watch};
 use kxed_core::RequestContext;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
@@ -155,7 +155,7 @@ async fn serve_connection(stream: TcpStream, tls: Option<TlsHandshake>, connecti
 
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 async fn serve_tls(stream: TcpStream, tls: TlsHandshake, connection: TcpConnection) {
-    use crate::protocol::tls::tcp_io::{split_tls, TlsHalves};
+    use crate::protocol::tls::tcp_io::{TlsHalves, split_tls};
     let timeout = tls.timeout().min(connection.read_timeouts.first_frame);
     let mut shutdown = connection.connection_shutdown.clone();
     let accepted = tokio::select! {

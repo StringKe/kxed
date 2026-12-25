@@ -1,5 +1,5 @@
 use super::{every_minute, every_two_seconds, idle_host, listed, probe};
-use crate::service_support::{settings, Host, Probe};
+use crate::service_support::{Host, Probe, settings};
 use crate::support::DatabaseFixture;
 use kxed_runtime::task::{CronHandle, CronSchedule, CronScheduleId, TaskService, TaskSpec};
 use std::sync::Arc;
@@ -30,12 +30,13 @@ async fn reconciliation_cancels_only_app_plans_that_are_undeclared() {
         .await
         .unwrap();
     let declared = [(Probe::NAME, "kept")];
-    assert!(idle
-        .service
-        .retire_undeclared_app_crons(&declared, 0)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        idle.service
+            .retire_undeclared_app_crons(&declared, 0)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(listed(&idle.service).await.len(), 4);
     idle.service.shutdown().await.unwrap();
 

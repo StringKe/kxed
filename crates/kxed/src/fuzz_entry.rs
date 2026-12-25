@@ -4,8 +4,8 @@ use axum::http::header::{
     CONNECTION, HOST, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION, UPGRADE,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, Uri};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use bytes::{Bytes, BytesMut};
 use std::sync::{Arc, OnceLock};
 
@@ -100,9 +100,11 @@ pub fn http_route_dispatch(data: &[u8]) -> bool {
             req.headers_mut().insert(HOST, host_val);
             if let Ok(Some(host)) = crate::protocol::extract_request_host(&req) {
                 assert!(!host.is_empty());
-                assert!(!host
-                    .bytes()
-                    .any(|b| b.is_ascii_whitespace() || b.is_ascii_control()));
+                assert!(
+                    !host
+                        .bytes()
+                        .any(|b| b.is_ascii_whitespace() || b.is_ascii_control())
+                );
             }
         }
     }

@@ -29,10 +29,11 @@ async fn only_complete_nonempty_route_segments_bypass_the_render_budget() {
         for trailing in 0..=4 {
             let suffix = "/".repeat(trailing);
             let route = format!("{prefix}{suffix}");
-            assert!(ssr
-                .clone()
-                .with_unrendered_routes([route.clone(), format!("/{suffix}")])
-                .is_err());
+            assert!(
+                ssr.clone()
+                    .with_unrendered_routes([route.clone(), format!("/{suffix}")])
+                    .is_err()
+            );
             let configured = ssr.clone().with_unrendered_routes([route]).unwrap();
             for path in [prefix.clone(), format!("{prefix}/child?ref=1")] {
                 let response = get(&configured, &path).await;

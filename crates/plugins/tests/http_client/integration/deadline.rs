@@ -1,9 +1,9 @@
 //! 期限受 `AppCtx::deadline()` 剩余时间约束：已用完时不发出，剩余比配置短时按剩余计时，退避等不完时停止重发。
 
-use crate::{serve, Upstream};
-use axum::http::StatusCode;
+use crate::{Upstream, serve};
 use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use axum::http::StatusCode;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass, RequestContext};
 use kxed_plugins::http_client::{AppCtxHttp, HttpClientError, HttpClientPlugin};
 use std::time::{Duration, Instant};

@@ -1,15 +1,15 @@
 use super::FaultStore;
 use crate::cron_service::{every_second, wait_occurrences};
-use crate::graph_service::support::{single_slot, Fold, Host as GraphHost};
-use crate::service_support::{settings, settled, until, Host, Probe};
+use crate::graph_service::support::{Fold, Host as GraphHost, single_slot};
+use crate::service_support::{Host, Probe, settings, settled, until};
 use crate::support::DatabaseFixture;
 use kxed_runtime::task::storage::{CronOccurrenceQuery, CronStore, TaskStore};
 use kxed_runtime::task::{NormalTask, TaskCtx, TaskHandle, TaskMode, TaskOutcome, TaskSpec};
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 /// 同一任务声明的两种输入上限配置：上限收窄的进程将超出上限的已注册 Cron 模板视为无法解释。
@@ -93,12 +93,14 @@ async fn an_uninterpretable_cron_schedule_is_skipped_without_stopping_the_others
         after: None,
         limit: 32,
     };
-    assert!(fixture
-        .store
-        .cron_occurrences(query)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        fixture
+            .store
+            .cron_occurrences(query)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let metrics = narrow.service.render_metrics();
     assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"cron\"} 0\n"));
     healthy.cancel().await.unwrap();
@@ -153,10 +155,11 @@ async fn a_corrupt_cron_row_is_skipped_until_repaired_while_the_others_keep_firi
         fixture.store.cron_occurrences(query).await.unwrap().len(),
         frozen
     );
-    assert!(host
-        .service
-        .render_metrics()
-        .contains("kxed_task_storage_error_total{operation=\"cron\"} 0\n"));
+    assert!(
+        host.service
+            .render_metrics()
+            .contains("kxed_task_storage_error_total{operation=\"cron\"} 0\n")
+    );
     fixture
         .database
         .execute(&fingerprint(const_hex::encode(
@@ -247,9 +250,10 @@ async fn retried_after_its_lease<T: TaskSpec>(
     assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)));
     assert!(failed.elapsed() >= single_slot().storage_lease_duration / 2);
     assert_eq!(store.finish_calls.load(Ordering::Acquire), 3);
-    assert!(host
-        .service
-        .render_metrics()
-        .contains("kxed_task_storage_error_total{operation=\"record\"} 1\n"));
+    assert!(
+        host.service
+            .render_metrics()
+            .contains("kxed_task_storage_error_total{operation=\"record\"} 1\n")
+    );
     host.service.shutdown().await.unwrap();
 }

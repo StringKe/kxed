@@ -1,6 +1,6 @@
-use crate::plugin::lifecycle::{ManagerState, PluginManager};
 use crate::plugin::AppState;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use crate::plugin::lifecycle::{ManagerState, PluginManager};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 struct ClearState(AppState);
 

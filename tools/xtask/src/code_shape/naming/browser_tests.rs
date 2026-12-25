@@ -37,7 +37,9 @@ fn unprefixed_runtime_words_fail() {
     let rust = "trigger.data(\"active\", \"true\");\n.attr(\"x-bind:data-busy\", \"busy\")\n";
     assert_eq!(
         check("crates/livecell/assets/account.css", css),
-        ["crates/livecell/assets/account.css:1: data attribute `data-active` is written `data-kxed-active`"]
+        [
+            "crates/livecell/assets/account.css:1: data attribute `data-active` is written `data-kxed-active`"
+        ]
     );
     assert_eq!(
         check("crates/livecell/src/sdui/x.rs", rust),

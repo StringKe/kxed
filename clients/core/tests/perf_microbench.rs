@@ -1,15 +1,15 @@
 //! `kxed-client-core` 核心热路径微基准与回滚/去重验证：CAS 读写、A/B 槽资产解析、分包热点解析、`SubAppRouter` ACL 与冻结脚本生成。
 
-use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use kxed_client_core::ota::{sha256_hex, OtaConfig, OtaManager, PackManifest};
+use base64::engine::general_purpose::STANDARD as BASE64;
+use kxed_client_core::ota::{OtaConfig, OtaManager, PackManifest, sha256_hex};
 use kxed_client_core::subapp::{
     PackAcl, SafeAreaInsets, SubAppBridgeScript, SubAppHandler, SubAppRouter,
 };
 use kxed_core::AppErr;
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::io::Write;

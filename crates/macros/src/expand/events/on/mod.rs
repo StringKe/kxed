@@ -1,20 +1,22 @@
 mod mode;
 
-use crate::support::context::{context_mistake, rendered, ContextMistake};
+use crate::support::context::{ContextMistake, context_mistake, rendered};
 use crate::support::{event_path, is_app_ctx, is_context};
-use mode::{parse_on_args, Delivery};
+use mode::{Delivery, parse_on_args};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote, quote_spanned};
 use syn::ext::IdentExt;
 use syn::spanned::Spanned;
-use syn::{parse_macro_input, FnArg, ItemFn, Type};
+use syn::{FnArg, ItemFn, Type, parse_macro_input};
 
 const CONTEXTS: &[&str] = &["AppCtx", "TaskCtx"];
 const ALIAS: &str = "the type path must end in `AppCtx` or `TaskCtx`, a type alias is not accepted";
 
 /// 报错里的事件类型取 `#[on(..)]` 实际写的路径，用户照抄就能编译。
 fn signature(event: &str) -> String {
-    format!("#[on({event})] handler takes an optional context and the event: `async fn handler(ctx: &AppCtx, event: {event})` or `async fn handler(event: {event})`; a durable subscriber may take `ctx: &TaskCtx` instead")
+    format!(
+        "#[on({event})] handler takes an optional context and the event: `async fn handler(ctx: &AppCtx, event: {event})` or `async fn handler(event: {event})`; a durable subscriber may take `ctx: &TaskCtx` instead"
+    )
 }
 
 /// 两个参数时首参不是 `&AppCtx` 或 `&TaskCtx`：按值、`&mut`、别名与其他写法各给一条改法，与 `#[dispatch]` 一致。
@@ -36,7 +38,9 @@ fn wrong_context(ty: &Type, event: &str, event_name: &str) -> String {
 
 /// 只有一个参数却是上下文（不论按值、`&mut` 还是共享引用）：事件不能省。
 fn context_only(event: &str) -> String {
-    format!("#[on({event})] handler always receives the event after the context; write `async fn handler(ctx: &AppCtx, event: {event})`, or `_: {event}` when the handler does not read the event")
+    format!(
+        "#[on({event})] handler always receives the event after the context; write `async fn handler(ctx: &AppCtx, event: {event})`, or `_: {event}` when the handler does not read the event"
+    )
 }
 
 /// 订阅函数的首参：没有、`&AppCtx`，或只给 durable 订阅的 `&TaskCtx`（写出的类型路径原样用于取回投递 Task 的上下文）。

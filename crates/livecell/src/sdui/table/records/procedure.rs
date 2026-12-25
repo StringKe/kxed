@@ -8,7 +8,7 @@ use crate::sdui::table::query::{TablePagination, TableQuery};
 use crate::sdui::{
     EventCtx, Language, LiveError, LiveErrorKind, LiveResult, MountCtx, OwnedProcedures,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::future::Future;
 
 const DEFAULT_UNCONFIRMED_MESSAGE: &str =

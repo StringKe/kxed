@@ -63,9 +63,11 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
     assert_eq!(response.status, 200);
     let request_id = response.header("x-request-id").unwrap();
     // 认证 middleware 晚于 admission 写入身份，handler 里的操作者仍是该身份。
-    assert!(response
-        .body
-        .contains(&format!("{request_id}|user-7|user:user-7")));
+    assert!(
+        response
+            .body
+            .contains(&format!("{request_id}|user-7|user:user-7"))
+    );
     assert_eq!(
         *log.lock().unwrap(),
         [

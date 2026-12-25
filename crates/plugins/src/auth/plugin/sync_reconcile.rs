@@ -1,7 +1,7 @@
-use super::authz_setup::AuthReadinessGate;
 use super::AuthPlugin;
-use crate::auth::sync::{AuthSyncMode, AuthSyncSpoke};
+use super::authz_setup::AuthReadinessGate;
 use crate::auth::AuthConfig;
+use crate::auth::sync::{AuthSyncMode, AuthSyncSpoke};
 use kxed_core::plugin::{PluginResult, PluginRun};
 use std::sync::Arc;
 

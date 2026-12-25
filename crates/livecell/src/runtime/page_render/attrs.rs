@@ -1,6 +1,6 @@
 //! 开标签属性解析、安全校验与轻量属性差分（与浏览器端 `KxedViewPatcher` 保持语义等价）。
 
-use super::html::{html_unescape, AsciiCi};
+use super::html::{AsciiCi, html_unescape};
 use crate::PatchOp;
 use std::collections::{HashMap, HashSet};
 

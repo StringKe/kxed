@@ -122,7 +122,7 @@ pub fn frames(output: WireOutput) -> impl futures_util::Stream<Item = Frame> {
 
 #[cfg(test)]
 mod tests {
-    use super::{encode, Frame};
+    use super::{Frame, encode};
     use kxed_core::{AppErr, StatusCode};
     use serde_json::json;
 

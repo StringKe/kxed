@@ -1,7 +1,7 @@
 //! 发货台用到的三个 procedure：发货是 `internal`，只有服务端组件经 `Action::run` 调用，`/_rpc` 与生成的客户端里没有它；
 //! 批量取消对每一张单调用 `orders.delete`，每张照样判 `OrderPolicy` 的 `delete`；订单变化经 `orders.feed` 推给本租户的发货台。
 
-use super::{announce, topic, OrderChanged};
+use super::{OrderChanged, announce, topic};
 use crate::orders::entity::{self as order, Column};
 use crate::orders::procedures::{delete_order, live};
 use kxed::plugins::livecell::AppCtxLivecell;

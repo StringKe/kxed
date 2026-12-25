@@ -7,13 +7,13 @@ use crate::session::{
     LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
     StoredRecord,
 };
+use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
-use axum::Router;
-use kxed_core::testing::RunningPluginHarness;
 use kxed_core::RequestContext;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use kxed_core::testing::RunningPluginHarness;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// 支持注入持续或定量 `create` 失败与慢速 `load` 的会话后端，并统计 `load` 调用次数与成功 `create` 次数。

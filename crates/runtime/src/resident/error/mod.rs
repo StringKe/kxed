@@ -98,38 +98,50 @@ impl Display for DeclaredResident {
 #[non_exhaustive]
 pub enum ResidentRegistrationError {
     /// 两个不同的实体名称派生出了相同的 64 位路由键。
-    #[error("resident key {key} is derived by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them")]
+    #[error(
+        "resident key {key} is derived by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them"
+    )]
     DuplicateKey {
         key: u64,
         first: DeclaredResident,
         second: DeclaredResident,
     },
     /// 同一实体上的两条消息声明派生出了相同的消息键。
-    #[error("resident {name} handles two messages with the same key: {first} and {second}; write #[handles(name = \"..\")] with a different name on one of them")]
+    #[error(
+        "resident {name} handles two messages with the same key: {first} and {second}; write #[handles(name = \"..\")] with a different name on one of them"
+    )]
     DuplicateMessage {
         name: &'static str,
         first: &'static str,
         second: &'static str,
     },
     /// 两处实体声明使用了相同的逻辑名称。
-    #[error("resident name {name} is declared by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them")]
+    #[error(
+        "resident name {name} is declared by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them"
+    )]
     DuplicateName {
         name: &'static str,
         first: DeclaredResident,
         second: DeclaredResident,
     },
     /// 实体名称为空、包含空白或非 ASCII 字符，或超出 256 字节。
-    #[error("resident key {key} has invalid name {name:?}; use non-empty ASCII without whitespace, at most 256 bytes")]
+    #[error(
+        "resident key {key} has invalid name {name:?}; use non-empty ASCII without whitespace, at most 256 bytes"
+    )]
     InvalidName { key: u64, name: &'static str },
     /// `max_call` 为零或超出传输层单帧上限。
-    #[error("resident {name} declares max_call={declared} bytes; maximum is {limit}, which is also the default when max_call is omitted")]
+    #[error(
+        "resident {name} declares max_call={declared} bytes; maximum is {limit}, which is also the default when max_call is omitted"
+    )]
     CallBytes {
         name: &'static str,
         declared: usize,
         limit: usize,
     },
     /// `max_reply` 为零或超出传输层单帧上限。
-    #[error("resident {name} declares max_reply={declared} bytes; maximum is {limit}, which is also the default when max_reply is omitted")]
+    #[error(
+        "resident {name} declares max_reply={declared} bytes; maximum is {limit}, which is also the default when max_reply is omitted"
+    )]
     ReplyBytes {
         name: &'static str,
         declared: usize,

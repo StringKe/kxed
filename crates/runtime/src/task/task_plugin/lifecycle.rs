@@ -1,8 +1,8 @@
-use super::budget::{drain_budget, shutdown_budget, RESIDUAL_DRAIN_FLOOR, RESIDUAL_DRAIN_FRACTION};
+use super::TaskPlugin;
+use super::budget::{RESIDUAL_DRAIN_FLOOR, RESIDUAL_DRAIN_FRACTION, drain_budget, shutdown_budget};
 #[cfg(any(feature = "task-sql", feature = "task-redis"))]
 use super::budget::{STORE_CLOSE_FLOOR, STORE_CLOSE_FRACTION};
 use super::encryption::check_encryption;
-use super::TaskPlugin;
 use crate::task::TaskService;
 #[cfg(any(feature = "task-sql", feature = "task-redis"))]
 use std::sync::Arc;

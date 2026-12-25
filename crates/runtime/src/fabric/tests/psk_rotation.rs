@@ -1,5 +1,5 @@
 use crate::fabric::auth::{FabricKeyring, HandshakeRole, KeySlot};
-use crate::fabric::session::{exchange_hello, PeerHello};
+use crate::fabric::session::{PeerHello, exchange_hello};
 use crate::fabric::wire_shape::WireShapes;
 use crate::fabric::{FabricPsk, NodeId, ProcessCapabilities, TaskAdmissionGates};
 use kxed_core::SecretString;

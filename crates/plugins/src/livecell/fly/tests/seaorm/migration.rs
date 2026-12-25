@@ -1,5 +1,5 @@
 use super::{
-    plugin, FlyAccounts, MigrationLock, NewAccount, PluginHarness, SeaOrmPlugin, PASSWORD, TOTP_KEY,
+    FlyAccounts, MigrationLock, NewAccount, PASSWORD, PluginHarness, SeaOrmPlugin, TOTP_KEY, plugin,
 };
 use std::sync::Arc;
 
@@ -39,10 +39,12 @@ async fn auto_migrate_publishes_fly_account_and_audit_migrations_without_explici
         .await
         .unwrap();
     for (tenant, _, role) in tenants {
-        assert!(admin
-            .add_member_in_tenant(user, tenant, role)
-            .await
-            .unwrap());
+        assert!(
+            admin
+                .add_member_in_tenant(user, tenant, role)
+                .await
+                .unwrap()
+        );
     }
     for (tenant, _, role) in tenants {
         let members = admin.list_members_in_tenant(tenant, None, 2).await.unwrap();
@@ -202,11 +204,13 @@ async fn audit_migration_and_store_use_the_same_configured_table() {
             .collect();
         assert_eq!(names, [expected], "{prefix}");
         let store = running.require_state::<Arc<dyn AuditLogStore>>().unwrap();
-        assert!(store
-            .query(AuditLogQuery::default())
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(
+            store
+                .query(AuditLogQuery::default())
+                .await
+                .unwrap()
+                .is_empty()
+        );
         running.shutdown().await.unwrap();
     }
 }

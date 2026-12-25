@@ -14,7 +14,7 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{ItemFn, LitStr};
 
-pub(crate) use kind::{expand_mutation, expand_query, expand_subscription, Kind};
+pub(crate) use kind::{Kind, expand_mutation, expand_query, expand_subscription};
 
 fn expand(kind: Kind, attr: TokenStream, item: TokenStream) -> TokenStream {
     let path = match procedure_path() {

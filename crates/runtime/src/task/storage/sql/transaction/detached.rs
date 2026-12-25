@@ -48,7 +48,7 @@ pub(super) async fn detached<T: Send + 'static>(
 
 #[cfg(test)]
 mod tests {
-    use super::{detached_until, Cutoff};
+    use super::{Cutoff, detached_until};
     use std::sync::Arc;
     use std::time::Duration;
     use tokio::sync::Semaphore;

@@ -1,7 +1,7 @@
 use crate::support::{boot, mcp_post};
 use axum::http::StatusCode;
 use kxed_plugins::rpc::mcp::{
-    McpGovernanceConfig, McpPlugin, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+    EXECUTE_TOOLS_NAME, McpGovernanceConfig, McpPlugin, SEARCH_TOOLS_NAME,
 };
 use serde_json::json;
 

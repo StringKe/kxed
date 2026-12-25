@@ -3,9 +3,9 @@
 use super::super::action_binding::BoundRowAction;
 use super::super::prepared::PreparedColumn;
 use super::ActionToggleColumn;
-use crate::sdui::overlay::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
+use crate::sdui::overlay::{ANCHORED_TRANSITION, OverlayPlacement, overlay_style, state_key};
 use crate::sdui::schema::{ClosureCtx, Color};
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr, push_style};
 use serde_json::Value;
 
 const PANEL_REF: &str = "kxedPopconfirmPanel";

@@ -1,9 +1,9 @@
-use super::{active, unavailable, AuthError, SqlAuthStore};
+use super::{AuthError, SqlAuthStore, active, unavailable};
 use crate::auth::AuthAudit;
-use kxed_core::audit::{now_expr, ActorIdValue, SqlDialect, Stamp};
+use kxed_core::audit::{ActorIdValue, SqlDialect, Stamp, now_expr};
 use kxed_core::command::MAX_RUN_ROWS;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType, Order, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType, Order, Query};
 use std::collections::BTreeSet;
 
 impl SqlAuthStore {

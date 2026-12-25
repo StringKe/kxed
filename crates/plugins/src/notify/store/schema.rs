@@ -2,13 +2,13 @@ use super::comments::{
     DEAD_LETTER_TABLE_COMMENT, NOTIFICATIONS_TABLE_COMMENT, OUTBOX_TABLE_COMMENT,
 };
 use super::{NotifyStore, NotifyTables};
-use crate::notify::{NotifyError, MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES};
+use crate::notify::{MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES, NotifyError};
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::SqlDialect;
 
 fn recipient_columns(dialect: SqlDialect) -> String {
     format!(
@@ -271,7 +271,7 @@ pub(crate) fn probes(tables: &NotifyTables) -> [String; 3] {
 #[cfg(test)]
 mod tests {
     use super::create_statements;
-    use crate::notify::{NotifyTables, MAX_RECIPIENT_ID_BYTES};
+    use crate::notify::{MAX_RECIPIENT_ID_BYTES, NotifyTables};
     use crate::seaorm::SqlDialect;
 
     /// 新建的表给出完整收件人 id 列宽。
@@ -296,20 +296,26 @@ mod tests {
             let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 3, "{dialect:?}");
             assert!(statements[0].contains("INDEX kxed_notifications_inbox"));
-            assert!(statements[1]
-                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '待投递记录 ID（雪花编号）'"));
+            assert!(
+                statements[1]
+                    .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '待投递记录 ID（雪花编号）'")
+            );
             assert!(!statements[1].contains("AUTO_INCREMENT"));
-            assert!(statements[2]
-                .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '死信记录 ID（雪花编号）'"));
+            assert!(
+                statements[2]
+                    .contains("id BIGINT NOT NULL PRIMARY KEY COMMENT '死信记录 ID（雪花编号）'")
+            );
             assert!(statements[2].contains("INDEX kxed_notify_dead_letter_failed"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let statements = create_statements(dialect, &tables);
             assert_eq!(statements.len(), 11, "{dialect:?}");
             assert!(!statements[0].contains("INDEX"));
-            assert!(statements[3..]
-                .iter()
-                .all(|statement| statement.starts_with("CREATE INDEX IF NOT EXISTS")));
+            assert!(
+                statements[3..]
+                    .iter()
+                    .all(|statement| statement.starts_with("CREATE INDEX IF NOT EXISTS"))
+            );
         }
     }
 

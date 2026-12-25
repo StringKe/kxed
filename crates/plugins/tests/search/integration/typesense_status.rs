@@ -1,9 +1,9 @@
 //! Typesense 的别名切换缺口与缺失 collection 的分类，用本地 stub 回包与记录请求，不需要真实服务。
 
+use axum::Router;
 use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_plugins::search::{
     IndexOperation, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError, SearchRequest,
     TypesenseEngine,

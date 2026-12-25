@@ -1,4 +1,4 @@
-use super::{needed, probe, Purpose, TOOLS};
+use super::{Purpose, TOOLS, needed, probe};
 
 fn tool(name: &str) -> &'static super::Tool {
     TOOLS.iter().find(|tool| tool.name == name).unwrap()

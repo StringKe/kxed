@@ -1,6 +1,6 @@
 //! 所有传输共用的错误载荷：HTTP 响应体、SSE 与 Tauri 的 `error` 帧、WS、TCP、UDP 回帧与 OpenAPI schema 都是这一个结构。
 
-use super::{is_code, AppErr, Failure, FailureClass, FieldErrors, UNCODED};
+use super::{AppErr, Failure, FailureClass, FieldErrors, UNCODED, is_code};
 use crate::handler::FieldViolation;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};

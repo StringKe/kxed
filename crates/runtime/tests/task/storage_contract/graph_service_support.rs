@@ -1,14 +1,14 @@
-use super::service_support::{settings, settled, Probe, ProbeState};
-use kxed_core::plugin::PluginManager;
+use super::service_support::{Probe, ProbeState, settings, settled};
 use kxed_core::AppCtxAccess as _;
+use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{
     ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, ReduceCtx, TaskMode,
     TaskOutcome, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Default)]
 pub struct Stages {

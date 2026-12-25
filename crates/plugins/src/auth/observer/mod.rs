@@ -3,13 +3,13 @@
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 pub(crate) mod audit_log;
 
-use kxed_core::audit::{current_actor, within_actor, Actor};
+use kxed_core::audit::{Actor, current_actor, within_actor};
 use kxed_core::plugin::{PluginResult, PluginStopToken};
-use kxed_core::{catch_handler_panic, AppErr, GuardName, StatusCode};
+use kxed_core::{AppErr, GuardName, StatusCode, catch_handler_panic};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::mpsc;
 
 /// 事件队列容量上限；满载时丢弃新事件并计入 `kxed_auth_observer_drop_total`，不阻塞认证请求。

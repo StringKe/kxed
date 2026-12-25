@@ -1,10 +1,10 @@
 mod task;
 
-use self::task::{cleanup_deadline, combine_presence_shutdown, AbortOnDropPresenceTask};
+use self::task::{AbortOnDropPresenceTask, cleanup_deadline, combine_presence_shutdown};
 use super::{FrameRetry, PresenceRuntime};
-use crate::fabric::{AckError, Dest, NodeId, TopicId, KIND_PRESENCE_EVICT, KIND_PRESENCE_SYNC};
+use crate::fabric::{AckError, Dest, KIND_PRESENCE_EVICT, KIND_PRESENCE_SYNC, NodeId, TopicId};
 use crate::presence::types::{
-    Evict, PresenceShutdownError, SyncFrame, PRESENCE_TOPIC, SHUTDOWN_LIMIT,
+    Evict, PRESENCE_TOPIC, PresenceShutdownError, SHUTDOWN_LIMIT, SyncFrame,
 };
 use bytes::Bytes;
 use futures_util::stream::{FuturesUnordered, StreamExt};

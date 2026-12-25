@@ -1,6 +1,6 @@
 use crate::auth::engine::audit::MemoryAuthzAuditSink;
 use crate::auth::engine::store::{
-    now_utc_us, EntityStore, MemoryEntityStore, StoredEdge, StoredEntity,
+    EntityStore, MemoryEntityStore, StoredEdge, StoredEntity, now_utc_us,
 };
 use kxed_core::audit::{Actor, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
@@ -69,9 +69,11 @@ async fn entity_store_ttl_self_mutation_guard_and_change_audit() {
     // 3. 审计记录包含两次 EdgeGranted
     let changes = sink.changes();
     assert_eq!(changes.len(), 2);
-    assert!(changes
-        .iter()
-        .all(|c| c.change_kind == AuthzChangeKind::EdgeGranted));
+    assert!(
+        changes
+            .iter()
+            .all(|c| c.change_kind == AuthzChangeKind::EdgeGranted)
+    );
 }
 
 #[tokio::test]
@@ -152,9 +154,11 @@ async fn memory_entity_store_reverse_lookups_and_ttl_filtering() {
     assert_eq!(role_members[1].child, bob);
 
     // 过期边不会出现在 list_edges_by_parent 中
-    assert!(store
-        .list_edges_by_parent(&role_temp, now)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        store
+            .list_edges_by_parent(&role_temp, now)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

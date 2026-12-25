@@ -4,7 +4,7 @@ use crate::support::{serving, sqlite, until_async};
 use kxed_core::{AppErr, StatusCode};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugins::settings::{
-    AppCtxFeatures, Features, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES, MAX_SCOPE_BYTES,
+    AppCtxFeatures, FEATURES_TABLE, Features, FeaturesError, MAX_OVERRIDES, MAX_SCOPE_BYTES,
 };
 
 fn scopes() -> Vec<String> {
@@ -55,10 +55,12 @@ async fn overrides_win_over_the_declared_rollout_and_a_scope_wins_over_global() 
     );
 
     features.enable("beta", None).await.unwrap();
-    assert!(decisions(&features, "beta")
-        .await
-        .iter()
-        .all(|active| *active));
+    assert!(
+        decisions(&features, "beta")
+            .await
+            .iter()
+            .all(|active| *active)
+    );
     features.disable("beta", None).await.unwrap();
     assert!(
         decisions(&features, "beta")
@@ -117,10 +119,12 @@ async fn undeclared_names_and_bad_scopes_are_errors() {
         );
         assert!(features.enable("beta", Some(&scope)).await.is_err());
     }
-    assert!(features
-        .is_active("beta", &"s".repeat(MAX_SCOPE_BYTES))
-        .await
-        .is_ok());
+    assert!(
+        features
+            .is_active("beta", &"s".repeat(MAX_SCOPE_BYTES))
+            .await
+            .is_ok()
+    );
     drop(features);
     running.shutdown().await.unwrap();
 }

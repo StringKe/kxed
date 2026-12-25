@@ -1,12 +1,12 @@
-use crate::support::{boot, post_json, post_raw, with_test_context};
 use crate::IDEMPOTENT_EXECUTIONS;
+use crate::support::{boot, post_json, post_raw, with_test_context};
 use axum::http::StatusCode;
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::rpc::jsonrpc::{
-    JsonRpcPlugin, INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, PARSE_ERROR,
+    INTERNAL_ERROR, INVALID_PARAMS, JsonRpcPlugin, METHOD_NOT_FOUND, PARSE_ERROR,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
@@ -253,18 +253,24 @@ async fn jsonrpc_enforces_auth_roles_rate_limit_idempotency_and_origin_checks() 
 fn invalid_jsonrpc_plugin_configurations_are_rejected_at_check_config() {
     let config = kxed_core::ConfigLoader::testing().load().unwrap();
     let probe = kxed_core::plugin::ProcessLocalProbe::new(config, Vec::new());
-    assert!(JsonRpcPlugin::new()
-        .with_path("no-leading-slash")
-        .check_config(&probe)
-        .is_err());
-    assert!(JsonRpcPlugin::new()
-        .with_max_batch_size(0)
-        .check_config(&probe)
-        .is_err());
-    assert!(JsonRpcPlugin::new()
-        .with_method_alias("", "jrpc.ping")
-        .check_config(&probe)
-        .is_err());
+    assert!(
+        JsonRpcPlugin::new()
+            .with_path("no-leading-slash")
+            .check_config(&probe)
+            .is_err()
+    );
+    assert!(
+        JsonRpcPlugin::new()
+            .with_max_batch_size(0)
+            .check_config(&probe)
+            .is_err()
+    );
+    assert!(
+        JsonRpcPlugin::new()
+            .with_method_alias("", "jrpc.ping")
+            .check_config(&probe)
+            .is_err()
+    );
 }
 
 #[tokio::test]

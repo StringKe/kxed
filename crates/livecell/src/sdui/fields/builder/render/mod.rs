@@ -7,15 +7,15 @@ use super::target::BlockTarget;
 use super::{BlockPlan, Builder, BuilderBlock};
 use crate::sdui::fields::{render_collapsible_collection_body, render_collection_toggle_button};
 use crate::sdui::schema::{
+    ClosureCtx, ElementKind,
     field::FieldChrome,
-    nested::{register_copies, register_rendered, RenderedPaths},
+    nested::{RenderedPaths, register_copies, register_rendered},
     prepared::PreparedField,
     shape::Leaf,
-    ClosureCtx, ElementKind,
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{
-    render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, render_with_assets, view,
 };
 use serde_json::json;
 use std::collections::HashMap;

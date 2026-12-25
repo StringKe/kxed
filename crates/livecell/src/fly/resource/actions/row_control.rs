@@ -1,6 +1,6 @@
 use super::ResourceAction;
-use crate::fly::resource::feedback::delete_confirm_as;
 use crate::fly::resource::ACTION_DELETE;
+use crate::fly::resource::feedback::delete_confirm_as;
 use crate::sdui::{
     Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, Modal, OverlayPlacement, Popconfirm,
     RenderSink, RouteSkeleton, SchemaComponent, ToggleAction,

@@ -60,16 +60,20 @@ fn nested_json_boundaries_match_the_browser_frame_budget() {
     for key in ["__proto__", "constructor", "prototype"] {
         let mut value = Map::new();
         value.insert(key.to_string(), Value::Null);
-        assert!(runtime
-            .encode_response(&with_return(Value::Object(value)))
-            .is_err());
+        assert!(
+            runtime
+                .encode_response(&with_return(Value::Object(value)))
+                .is_err()
+        );
     }
     runtime
         .encode_response(&response_with_shared_nodes(4_088))
         .unwrap();
-    assert!(runtime
-        .encode_response(&response_with_shared_nodes(4_089))
-        .is_err());
+    assert!(
+        runtime
+            .encode_response(&response_with_shared_nodes(4_089))
+            .is_err()
+    );
 }
 
 #[test]
@@ -151,12 +155,14 @@ fn typed_string_and_collection_boundaries_are_exact() {
             html: "h".repeat(crate::MAX_BROWSER_HTML_BYTES),
         }))
         .unwrap();
-    assert!(runtime
-        .encode_response(&with_effect(Effect::Morph {
-            target: "page".to_string(),
-            html: "h".repeat(crate::MAX_BROWSER_HTML_BYTES + 1),
-        }))
-        .is_err());
+    assert!(
+        runtime
+            .encode_response(&with_effect(Effect::Morph {
+                target: "page".to_string(),
+                html: "h".repeat(crate::MAX_BROWSER_HTML_BYTES + 1),
+            }))
+            .is_err()
+    );
 }
 
 fn leaked_http_url(bytes: usize) -> &'static str {

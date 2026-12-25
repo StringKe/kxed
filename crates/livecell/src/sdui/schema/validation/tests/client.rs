@@ -3,8 +3,8 @@
 use super::{render_ctx, text_field};
 use crate::sdui::schema::validation::Rule;
 use crate::sdui::schema::{ChoiceControlKind, Closure, Field};
-use crate::sdui::{render_to_string, AttrBag, RenderSsr};
-use serde_json::{json, Value};
+use crate::sdui::{AttrBag, RenderSsr, render_to_string};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn published(field: &Field, state: &Value) -> Vec<Value> {
@@ -142,11 +142,13 @@ fn a_pattern_is_published_only_when_the_server_accepts_it_verbatim() {
     assert_eq!(rules[0]["value"], json!("[a-z]+"));
 
     assert!(published(&field_with(Rule::regex("(?=a)a", "lookahead")), &state).is_empty());
-    assert!(published(
-        &field_with(Rule::regex("a".repeat(513), "too long")),
-        &state
-    )
-    .is_empty());
+    assert!(
+        published(
+            &field_with(Rule::regex("a".repeat(513), "too long")),
+            &state
+        )
+        .is_empty()
+    );
 
     let alpha = published(&field_with(Rule::alpha()), &state);
     assert_eq!(alpha[0]["value"], json!("[A-Za-z]+"));

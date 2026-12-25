@@ -1,5 +1,4 @@
 use crate::search::SearchError;
-use reqwest::header;
 #[cfg(any(
     feature = "search-elasticsearch",
     feature = "search-opensearch",
@@ -8,6 +7,7 @@ use reqwest::header;
     feature = "analytics-lake"
 ))]
 use reqwest::StatusCode;
+use reqwest::header;
 
 #[cfg(any(
     feature = "search-elasticsearch",

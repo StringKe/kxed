@@ -5,10 +5,10 @@ use super::super::Frame;
 use super::settings::summary_attrs;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{
-    query_scope_attrs, render_bar, render_chips, render_light, render_query, render_query_trigger,
-    write_query_scope_state, FilterArea, FiltersLayout, PreparedFilter, QuerySearchMeta,
+    FilterArea, FiltersLayout, PreparedFilter, QuerySearchMeta, query_scope_attrs, render_bar,
+    render_chips, render_light, render_query, render_query_trigger, write_query_scope_state,
 };
-use crate::sdui::{escape_text_into, render_with_assets, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, escape_text_into, render_with_assets};
 
 fn area<'a>(frame: &Frame<'a>) -> FilterArea<'a> {
     let table: &'a crate::sdui::table::Table = frame.table;

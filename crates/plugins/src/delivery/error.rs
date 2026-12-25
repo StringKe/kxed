@@ -1,5 +1,5 @@
-use kxed_core::database::TableNameError;
 use kxed_core::AppErr;
+use kxed_core::database::TableNameError;
 use std::fmt;
 
 /// 通用交付与吊销控制面错误类型。

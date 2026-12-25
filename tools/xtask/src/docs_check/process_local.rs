@@ -12,7 +12,9 @@ const NAME_FN: &str = "pub const fn name(self)";
 /// `name` 函数体里 `=> "..."` 的字面量，到下一个 `fn` 为止。
 pub fn surfaces(source: &str) -> Result<BTreeSet<String>, String> {
     let Some(start) = source.find(NAME_FN) else {
-        return Err(format!("{TOPOLOGY} has no `{NAME_FN}`; update docs_check/process_local.rs to read the process-local surface names"));
+        return Err(format!(
+            "{TOPOLOGY} has no `{NAME_FN}`; update docs_check/process_local.rs to read the process-local surface names"
+        ));
     };
     let body = source[start + NAME_FN.len()..]
         .lines()

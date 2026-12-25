@@ -1,9 +1,9 @@
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::{COOKIE, RETRY_AFTER, SET_COOKIE};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use kxed::http::RequestContext;
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
@@ -11,8 +11,8 @@ use kxed::plugins::auth::{
 };
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::testing::PluginHarness;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
 struct Outage(AtomicBool);

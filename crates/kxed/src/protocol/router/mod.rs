@@ -19,17 +19,17 @@ mod tests;
 mod top_level;
 
 use super::methods::{self, IntoMethodRoute};
+use crate::AppErr;
 use crate::protocol::{Socket, Ws};
 use crate::server::WsRoute;
-use crate::AppErr;
-use axum::handler::Handler;
 use axum::Router as AxumRouter;
+use axum::handler::Handler;
 use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
 #[cfg(any(feature = "static-files", feature = "fuzz"))]
 pub(crate) use host_dispatch::extract_request_host;
-pub(crate) use host_dispatch::{normalize_host_binding, HostDispatch, HostDispatchSlot};
+pub(crate) use host_dispatch::{HostDispatch, HostDispatchSlot, normalize_host_binding};
 use kxed_core::auth::RouteAuthDecl;
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};

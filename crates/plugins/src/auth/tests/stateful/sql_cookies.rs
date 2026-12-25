@@ -93,11 +93,13 @@ async fn shared_database_cookie_rotation_tenant_switch_and_logout_are_seen_by_ev
     assert_eq!(identity.tenant(), Some("acme"));
 
     first.logout(&current).await.unwrap();
-    assert!(second
-        .authenticate_session(&cookie(&cookies, &rotated))
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        second
+            .authenticate_session(&cookie(&cookies, &rotated))
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert!(second.sessions("alice").await.unwrap().is_empty());
 
     first_process.shutdown().await.unwrap();

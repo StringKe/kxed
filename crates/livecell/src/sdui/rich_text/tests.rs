@@ -1,7 +1,7 @@
-use super::{media_urls, RichTextDefaults, RichTextEdition};
-use crate::sdui::{ClosureCtx, Infolist, TextEntry};
+use super::{RichTextDefaults, RichTextEdition, media_urls};
 use crate::LivecellRuntime;
-use serde_json::{json, Value};
+use crate::sdui::{ClosureCtx, Infolist, TextEntry};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 fn cloud(key: &str, version: &str) -> RichTextEdition {

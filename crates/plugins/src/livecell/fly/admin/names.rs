@@ -2,7 +2,7 @@
 
 use crate::livecell::fly::account_error::account_error_of;
 use kxed_core::{AppErr, StatusCode};
-use kxed_livecell::fly::account::{is_valid_account_name, is_valid_tenant_id, AccountError};
+use kxed_livecell::fly::account::{AccountError, is_valid_account_name, is_valid_tenant_id};
 
 pub(in crate::livecell::fly) fn unknown_user(username: &str) -> AppErr {
     AppErr::new(

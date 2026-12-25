@@ -1,10 +1,10 @@
 //! 官方插件 SQL 后端共享的占位符改写、取消安全事务与 DDL 辅助。
 
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, Statement,
     TransactionTrait, Value,
 };
-use crate::seaorm::SqlDialect;
 
 #[cfg(any(
     feature = "auth",

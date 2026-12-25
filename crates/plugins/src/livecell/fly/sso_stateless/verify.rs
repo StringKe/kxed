@@ -4,7 +4,7 @@ use super::claims::{self, extract_cookie};
 use super::mesh_revocation::RevocationVerdict;
 #[cfg(feature = "mesh")]
 use super::mesh_revocation::SsoCheckRevocationResponse;
-use super::{now_unix, StatelessSsoClaims, StatelessSsoRuntime};
+use super::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::auth::{
     AuthKind, StatelessCookieOutcome, StatelessCookieVerifier, VerifiedStatelessCookie,
 };
@@ -221,7 +221,7 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
                 TicketCheck::Valid(claims) => claims,
                 TicketCheck::Rejected => return StatelessCookieOutcome::Absent,
                 TicketCheck::Unavailable => {
-                    return StatelessCookieOutcome::Unavailable(self.guard.clone())
+                    return StatelessCookieOutcome::Unavailable(self.guard.clone());
                 }
             };
             let renewed_cookie =

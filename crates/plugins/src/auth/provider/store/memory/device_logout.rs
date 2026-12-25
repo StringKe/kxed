@@ -1,4 +1,4 @@
-use super::{State, SLOW_DOWN_INCREMENT_SECS};
+use super::{SLOW_DOWN_INCREMENT_SECS, State};
 use crate::auth::provider::store::FINISHED_LOGOUT_RETENTION_SECS;
 use crate::auth::provider::{
     DeviceCodeStatus, DevicePollResult, LogoutDeliveryJob, LogoutDeliveryStatus, StoredDeviceCode,

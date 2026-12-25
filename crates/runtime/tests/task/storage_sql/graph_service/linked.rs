@@ -1,9 +1,9 @@
 use super::super::service_support::until;
 use super::super::support::DatabaseFixture;
-use super::support::{result, single_slot, Fold, Host, Pause};
+use super::support::{Fold, Host, Pause, result, single_slot};
 use kxed_runtime::task::{CancellationToken, TaskOutcome};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 #[tokio::test]
 async fn linked_cancellation_settles_each_persisted_graph_stage() {

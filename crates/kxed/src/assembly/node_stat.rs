@@ -4,7 +4,7 @@
 use super::mailbox::MailboxRouter;
 use super::{RuntimeViewPlugin, RuntimeViewState};
 use crate::plugin::{PluginError, PluginId, PluginResult};
-use crate::protocol::http::stat::{node_stat, process_started, ClusterNode, ClusterStat, NodeStat};
+use crate::protocol::http::stat::{ClusterNode, ClusterStat, NodeStat, node_stat, process_started};
 use crate::server::Runtime;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use bytes::Bytes;
 use futures_util::future::join_all;
 use kxed_core::ConfigRepository;
-use kxed_runtime::fabric::{AskError, AskHandlerError, Dest, FabricHandle, NodeId, KIND_NODE_STAT};
+use kxed_runtime::fabric::{AskError, AskHandlerError, Dest, FabricHandle, KIND_NODE_STAT, NodeId};
 use parking_lot::Mutex;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};

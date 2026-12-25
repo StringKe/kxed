@@ -1,7 +1,7 @@
 //! 业务高级搜索容器：按 `AdvancedSearchPresentation` 渲染为居中宽弹窗、右侧抽屉或内联独立卡片，底部固定「重置」「搜索」。
 
 use super::{
-    filter_advanced_style, write_action_button, write_field, write_submit_button, FilterArea,
+    FilterArea, filter_advanced_style, write_action_button, write_field, write_submit_button,
 };
 use crate::sdui::icons;
 use crate::sdui::overlay::{drawer_field, write_state_input};
@@ -10,7 +10,7 @@ use crate::sdui::table::filter::TableFilter;
 use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation};
 use crate::sdui::table::state::{FILTER_RESET, FILTER_SUBMIT};
 use crate::sdui::value::boolean_state;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
 
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";

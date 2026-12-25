@@ -189,7 +189,7 @@ pub(super) fn metric(text: &str, series: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{increment, Outcome};
+    use super::{Outcome, increment};
     use tokio::io::AsyncReadExt;
     use tokio::net::TcpListener;
 

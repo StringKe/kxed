@@ -2,17 +2,17 @@ use super::service::Directory;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
-use axum::body::{to_bytes, Body};
-use axum::http::{header, Request, StatusCode};
 use axum::Router;
-use base64::engine::general_purpose::STANDARD;
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use kxed_core::SecretString;
 use kxed_core::crypto::MIN_APP_KEY_BYTES;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::SecretString;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::{LiveComponent, RenderCtx, RenderSsr};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -166,7 +166,9 @@ async fn multi_app_aead_cookie_sso_roaming_and_redirect() {
     assert_eq!(status, StatusCode::FOUND);
     assert_eq!(
         location.as_deref(),
-        Some("https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork")
+        Some(
+            "https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork"
+        )
     );
 
     for bad in [
@@ -245,7 +247,9 @@ async fn multi_app_aead_cookie_sso_roaming_and_redirect() {
     assert_eq!(s, StatusCode::SEE_OTHER);
     assert_eq!(
         loc.as_deref(),
-        Some("https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork")
+        Some(
+            "https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork"
+        )
     );
 
     mini_run.shutdown().await.unwrap();
@@ -316,12 +320,14 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
 
     // 默认开严格校验：白名单外拒绝，白名单内放行。
     assert!(sso.is_strict_origin_check());
-    assert!(sso
-        .validate_next("https://spoke.example.com/admin", &["/account"])
-        .is_some());
-    assert!(sso
-        .validate_next("https://preview.example.com/admin", &["/account"])
-        .is_none());
+    assert!(
+        sso.validate_next("https://spoke.example.com/admin", &["/account"])
+            .is_some()
+    );
+    assert!(
+        sso.validate_next("https://preview.example.com/admin", &["/account"])
+            .is_none()
+    );
 
     // 启动真实路由测试 /account/login?next=... 运行时热切换（无需重启）。
     let store = Arc::new(MemoryAuthStore::new(64).unwrap());
@@ -355,18 +361,22 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
     assert_eq!(s_relaxed, StatusCode::OK);
 
     // 宽松模式仍拒绝非法协议、userinfo、路径穿越与排除的账户路由。
-    assert!(sso
-        .validate_next("javascript:alert(1)", &["/account"])
-        .is_none());
-    assert!(sso
-        .validate_next("//evil.example.com/admin", &["/account"])
-        .is_none());
-    assert!(sso
-        .validate_next("https://user:pass@preview.example.com/admin", &["/account"])
-        .is_none());
-    assert!(sso
-        .validate_next("https://preview.example.com/../secret", &["/account"])
-        .is_none());
+    assert!(
+        sso.validate_next("javascript:alert(1)", &["/account"])
+            .is_none()
+    );
+    assert!(
+        sso.validate_next("//evil.example.com/admin", &["/account"])
+            .is_none()
+    );
+    assert!(
+        sso.validate_next("https://user:pass@preview.example.com/admin", &["/account"])
+            .is_none()
+    );
+    assert!(
+        sso.validate_next("https://preview.example.com/../secret", &["/account"])
+            .is_none()
+    );
     assert!(sso.validate_next("/account/login", &["/account"]).is_none());
 
     // 登录后跳转应回到动态放行的目标地址（跨源使用 200 meta-refresh 页兼容严格 CSP）。

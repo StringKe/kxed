@@ -4,8 +4,8 @@ use crate::service_support::{settings, settled, until};
 use crate::support::DatabaseFixture;
 use kxed_runtime::task::storage::TaskStore;
 use kxed_runtime::task::{TaskHandle, TaskOutcome, TaskService};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// 每个 owner 进程都在 handler 开始后被 SIGKILL，三次之后记录已用完接管次数。

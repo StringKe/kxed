@@ -1,7 +1,7 @@
 //! 自助注册页：用户名、密码与确认密码。提交经 `FlyAccounts` 的注册入口占登录同一份来源额度、开户并建立登录，落点与登录相同：先回到 `return_to` 或登录页存下的原地址，没有时回到 home。
 
 use super::super::source::LoginSource;
-use super::{forms, landing, pages, redirect, Failure, FlyAccounts, Words};
+use super::{Failure, FlyAccounts, Words, forms, landing, pages, redirect};
 use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
@@ -178,12 +178,12 @@ async fn form(
 #[cfg(test)]
 mod tests {
     use super::build_register_page;
-    use crate::livecell::fly::http::words::Words;
     use crate::livecell::fly::FlyAccounts;
+    use crate::livecell::fly::http::words::Words;
+    use kxed_livecell::Viewer;
     use kxed_livecell::fly::account::{
         AccountError, AccountProfile, AccountService, AccountTenant,
     };
-    use kxed_livecell::Viewer;
     use std::sync::Arc;
 
     struct DummyService;

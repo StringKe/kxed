@@ -72,8 +72,7 @@ async fn append_html_frames_arrive_in_call_order_before_the_receipt() {
         assert_eq!(frame.response.page, mounted.page);
         assert_eq!(frame.response.revision, mounted.revision);
         assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&frame.bytes).unwrap()["effects"][0]
-                ["kind"],
+            serde_json::from_slice::<serde_json::Value>(&frame.bytes).unwrap()["effects"][0]["kind"],
             "append"
         );
         seen.extend(appended(&frame.response.effects));

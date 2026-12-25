@@ -1,10 +1,10 @@
 use super::service::Directory;
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
 use serde_json::json;
 use std::sync::Arc;
 

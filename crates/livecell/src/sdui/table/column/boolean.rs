@@ -1,15 +1,15 @@
 //! 布尔列：自动识别布尔/0-1/常见开关文本并渲染为语义轻量徽章或简洁 SVG 图标，空值输出柔和 `-`。
 
+use super::TableColumn;
 use super::badge::BADGE;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
 use crate::i18n::Locale;
 use crate::sdui::display::{display_style, empty_text, render_empty};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::sdui::{push_style, Assets, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

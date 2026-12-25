@@ -1,4 +1,4 @@
-use super::super::budget::{drain_budget, DEFAULT_TASK_DRAIN_CAP};
+use super::super::budget::{DEFAULT_TASK_DRAIN_CAP, drain_budget};
 use crate::task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore};
 use crate::task::{
     NormalTask, TaskCtx, TaskMode, TaskPlugin, TaskService, TaskSettings, TaskSpec, TaskStatus,
@@ -7,8 +7,8 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{AppCtxAccess, ConfigLoader};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 

@@ -6,8 +6,8 @@ use super::initials::Initials;
 use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
-    push_style, render_to_string, view, AttrBag, AttrBagExt, Lazy, OverlayPlacement, RenderSink,
-    RenderSsr, Tooltip,
+    AttrBag, AttrBagExt, Lazy, OverlayPlacement, RenderSink, RenderSsr, Tooltip, push_style,
+    render_to_string, view,
 };
 use item::render_items;
 

@@ -2,7 +2,7 @@ use super::EventConfig;
 use crate::event::EventPlugin;
 use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
 use kxed_core::{ConfigLoader, ConfigRepository};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 fn repository(value: Value) -> ConfigRepository {

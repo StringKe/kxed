@@ -1,5 +1,5 @@
-use super::plugin_index::{check, run, README};
 use super::Tracked;
+use super::plugin_index::{README, check, run};
 use crate::support;
 
 fn names(list: &[&str]) -> Vec<String> {

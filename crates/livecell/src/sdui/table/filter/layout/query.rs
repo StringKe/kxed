@@ -2,17 +2,17 @@
 //! 窄屏收成底部抽屉，开合复用 `kxedDrawer` 在前端即时生效再回传；常规页不再渲染「普通 / 高级」顶部切换条。
 
 use super::query_drawer::{
-    scope_attrs, sheet_open, shown, trigger, write_backdrop, write_head, write_scope_state,
-    PANEL_REF,
+    PANEL_REF, scope_attrs, sheet_open, shown, trigger, write_backdrop, write_head,
+    write_scope_state,
 };
 use super::{
-    chips, filter_advanced_style, filter_layout_style, modal, write_action_button,
-    write_submit_button, FilterArea, QuerySearchMeta,
+    FilterArea, QuerySearchMeta, chips, filter_advanced_style, filter_layout_style, modal,
+    write_action_button, write_submit_button,
 };
 use crate::sdui::icons;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::state::FILTER_RESET;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
 
 const WIDE_PLACEHOLDER: usize = 24;
 

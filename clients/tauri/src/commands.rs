@@ -5,7 +5,7 @@ use crate::{Desktop, Source};
 use kxed_client_core::ota::OtaManager;
 use kxed_client_core::rejection;
 use kxed_core::AppErr;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use tauri::ipc::{Channel, JavaScriptChannelId};
 use tauri::{Manager, Runtime, State, Webview};

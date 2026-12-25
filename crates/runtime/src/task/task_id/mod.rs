@@ -4,11 +4,11 @@ mod kind;
 pub(crate) mod text_serde;
 
 pub use affinity::{
-    TaskAffinity, AFFINITY_ENVELOPE_OVERHEAD, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    AFFINITY_ENVELOPE_OVERHEAD, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES, TaskAffinity,
 };
-pub use key::{ChildKey, TaskKeyError, MAX_TASK_KEY_BYTES};
-pub use kind::key_of;
+pub use key::{ChildKey, MAX_TASK_KEY_BYTES, TaskKeyError};
 pub(crate) use kind::RESERVED_TASK_KEY_MAX;
+pub use kind::key_of;
 
 use std::fmt::{Display, Formatter};
 use std::str::FromStr;

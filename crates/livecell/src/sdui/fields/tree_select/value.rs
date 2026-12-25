@@ -2,7 +2,7 @@
 
 use super::TreeSelect;
 use crate::sdui::schema::{ClosureCtx, Rule};
-use crate::sdui::tree::{value_ids, TreeEvent, TreeIndex, TreeState, ValueBinding};
+use crate::sdui::tree::{TreeEvent, TreeIndex, TreeState, ValueBinding, value_ids};
 use crate::sdui::{ComponentEvent, EventCtx, RenderOperation};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};

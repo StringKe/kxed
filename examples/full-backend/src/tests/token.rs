@@ -1,6 +1,6 @@
 use crate::access::{AUDIENCE, ISSUER, OPERATOR_ROLE, ROLE_CLAIM};
 use crate::resources;
-use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use kxed::plugins::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) fn operator() -> String {

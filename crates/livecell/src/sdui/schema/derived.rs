@@ -2,7 +2,7 @@
 
 use super::dehydrate::{get_path, set_path};
 use super::field::humanize;
-use super::nested::{expand, Collector, NestedField};
+use super::nested::{Collector, NestedField, expand};
 use super::{ClosureCtx, Field, IntoSchema, Schema, SchemaSource};
 use crate::sdui::{PageLanguage, RenderOperation, Viewer};
 use serde_json::{Map, Value};

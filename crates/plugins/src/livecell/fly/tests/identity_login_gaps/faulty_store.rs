@@ -11,8 +11,8 @@ use crate::identity::store::{
     IdentityStore, MemoryIdentityStore, PageResult, TenancyStore, TenantSortBy, UserSortBy,
 };
 use kxed_core::auth::BoxFuture;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 type Bf<'a, T> = BoxFuture<'a, Result<T, IdentityError>>;
 

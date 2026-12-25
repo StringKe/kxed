@@ -4,8 +4,8 @@ mod edition;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use edition::editor_assets;
 pub use edition::RichTextEdition;
+pub(crate) use edition::editor_assets;
 
 use crate::Locale;
 use serde_json::{Map, Value};

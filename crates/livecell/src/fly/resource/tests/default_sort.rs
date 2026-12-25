@@ -13,7 +13,7 @@ use crate::sdui::{
     DateColumn, Language, LivecellRuntime, RecordPage, Schema, Table, TextColumn, TextInput, Viewer,
 };
 use futures_util::StreamExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

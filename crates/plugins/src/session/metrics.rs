@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 会话存储后端的操作类型，对应 `kxed_session_backend_error_total` 指标的 `operation` 标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

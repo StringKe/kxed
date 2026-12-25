@@ -1,9 +1,9 @@
 //! 只改配置的数据库 session：`SessionPlugin::new()` 加 `session.backend = "database"`，预检与 start 对 `SeaOrmPlugin` 的有无给出同一结论，`plugins_with` 注册的 plugin 也一样。
 use crate::transport_limits::transport_config;
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::App;
 use serde_json::json;
 
 const MISSING: &str = "session.backend = \"database\" requires SeaOrmPlugin";

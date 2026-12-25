@@ -1,13 +1,13 @@
-use super::{card, morphed, open, opened, reading, runtime, runtime_with, settled, Reading};
-use crate::fly::dashboard::{
-    DashboardContract, DashboardWidget, DashboardWidgets, WidgetData, ACTION_RETRY,
-    WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT, WIDGET_ROUND_TIMEOUT,
-};
+use super::{Reading, card, morphed, open, opened, reading, runtime, runtime_with, settled};
 use crate::fly::ResourceError;
+use crate::fly::dashboard::{
+    ACTION_RETRY, DashboardContract, DashboardWidget, DashboardWidgets, WIDGET_LOAD_CONCURRENCY,
+    WIDGET_LOAD_TIMEOUT, WIDGET_ROUND_TIMEOUT, WidgetData,
+};
 use crate::sdui::{PageLanguage, Stat, StatWidget, Viewer};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 #[tokio::test]

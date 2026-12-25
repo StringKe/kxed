@@ -5,13 +5,13 @@ mod shared;
 
 use super::support::from_peer;
 use crate::security::{AppCtxRateLimiter, RateLimitError, RateLimiter, RateQuota, SecurityPlugin};
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{Request, StatusCode};
 use axum::routing::post;
-use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::{source_prefix, AppCtx, AppErr, ClientIp};
+use kxed_core::{AppCtx, AppErr, ClientIp, source_prefix};
 use std::net::{IpAddr, Ipv6Addr};
 use std::time::Duration;
 use tower::ServiceExt;

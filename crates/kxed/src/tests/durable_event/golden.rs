@@ -2,10 +2,10 @@
 //! 滚动发布期间不同构建的节点共享投递记录与死信，字段名、变体名或保留名字一变，另一构建写下的记录就无法解码或路由。CBOR map 按声明顺序写 text key。
 
 use kxed_core::CallFailure;
-use kxed_runtime::event::durable::testing_support::{
-    DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT, DURABLE_EVENT_NAME,
-};
 use kxed_runtime::event::Bytes;
+use kxed_runtime::event::durable::testing_support::{
+    AFTER_COMMIT, DURABLE_EVENT_NAME, DurableDeliveryError, DurableEventDelivery,
+};
 
 const CHANGED: &str = "durable delivery bytes changed: records and dead letters written by the other release can no longer be read; keep the old layout or record in CHANGELOG.md that the durable backlog must drain before the rollout";
 

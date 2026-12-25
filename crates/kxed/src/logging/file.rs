@@ -132,7 +132,7 @@ fn file_prefix() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{filtered_layers, LogFormat, Logging};
+    use super::super::{LogFormat, Logging, filtered_layers};
     use super::*;
     use tracing_subscriber::layer::SubscriberExt as _;
 

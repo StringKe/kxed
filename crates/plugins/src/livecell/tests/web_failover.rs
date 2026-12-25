@@ -1,26 +1,26 @@
 //! 无 Fabric 集群双 `web` 节点故障切换回归测试：验证 `livecell.recovery = "auto"` 在 `role = web` 下自动激活、共享 `app.key` 跨节点验签 `recovery_proof`、WS/SSE/POST/Upload 全部返回 `Remount` 并原地恢复表单，以及显式 `recovery = false` 保持 `page_gone`。
 
+use crate::livecell::LivecellPlugin;
 use crate::livecell::mesh::scripted::browser_socket;
 use crate::livecell::socket::{self, ForwardSlot};
 use crate::livecell::sse::{HEADER_CONNECTION, HEADER_CSRF, HEADER_PAGE, HEADER_REVISION};
 use crate::livecell::warn_count::WarnCount;
-use crate::livecell::LivecellPlugin;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::ws::Message;
-use axum::http::{header, Request, StatusCode};
-use axum::Router;
+use axum::http::{Request, StatusCode, header};
 use futures_util::StreamExt;
-use kxed_core::crypto::AppKey;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::ProcessRole;
-use kxed_livecell::fly::{FlyForm, FlyFormRender, ResourceError, ACTION_FORM_SAVE};
-use kxed_livecell::sdui::fields::TextInput;
+use kxed_core::crypto::AppKey;
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
+use kxed_livecell::fly::{ACTION_FORM_SAVE, FlyForm, FlyFormRender, ResourceError};
 use kxed_livecell::sdui::Schema;
+use kxed_livecell::sdui::fields::TextInput;
 use kxed_livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
     RenderSsr, UploadHandler, UploadedFile,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;

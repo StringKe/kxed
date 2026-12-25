@@ -1,10 +1,10 @@
-use super::super::service_support::{settings, settled, until, Host, Probe, EVENT_LIMIT};
-use super::super::support::{wake_driven, DatabaseFixture};
+use super::super::service_support::{EVENT_LIMIT, Host, Probe, settings, settled, until};
+use super::super::support::{DatabaseFixture, wake_driven};
 use super::FaultStore;
 use kxed_runtime::task::storage::TaskStoreError;
 use kxed_runtime::task::{TaskControlError, TaskOutcome, TaskStatus, TaskSubmitError};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[tokio::test]

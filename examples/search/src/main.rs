@@ -10,8 +10,8 @@ mod tests;
 
 use catalog::CatalogPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
-use kxed::plugins::search::sync::SyncRegistry;
 use kxed::plugins::search::SearchPlugin;
+use kxed::plugins::search::sync::SyncRegistry;
 use kxed::prelude::*;
 
 const DEFAULTS: [(&str, &str); 2] = [

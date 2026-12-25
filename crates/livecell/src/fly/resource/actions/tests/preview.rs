@@ -7,8 +7,8 @@ use crate::fly::{
 use crate::sdui::actions::modal_open_field;
 use crate::sdui::fields::TextInput;
 use crate::sdui::table::RecordPage;
-use crate::sdui::{modal_field, Color, LivecellRuntime, PageLanguage, Schema, TableQuery, Viewer};
-use serde_json::{json, Value};
+use crate::sdui::{Color, LivecellRuntime, PageLanguage, Schema, TableQuery, Viewer, modal_field};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]
@@ -44,15 +44,17 @@ impl ResourceContract for PreviewContract {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        vec![ResourceAction::page("deploy")
-            .configure(|a| {
-                a.label("发布")
-                    .modal_heading("发布到生产")
-                    .modal_schema(Schema::new().component(TextInput::make("note").required()))
-            })
-            .with_preview()
-            .preview_submit_label("预览影响")
-            .preview_confirm_label("确认发布")]
+        vec![
+            ResourceAction::page("deploy")
+                .configure(|a| {
+                    a.label("发布")
+                        .modal_heading("发布到生产")
+                        .modal_schema(Schema::new().component(TextInput::make("note").required()))
+                })
+                .with_preview()
+                .preview_submit_label("预览影响")
+                .preview_confirm_label("确认发布"),
+        ]
     }
 
     async fn authorize_action(
@@ -214,12 +216,14 @@ impl PageContract for PreviewFlyPage {
     }
 
     fn actions(&self) -> Vec<ResourceAction> {
-        vec![ResourceAction::new("purge", ActionScope::Page)
-            .configure(|a| {
-                a.label("清理")
-                    .modal_schema(Schema::new().component(TextInput::make("reason").required()))
-            })
-            .with_preview()]
+        vec![
+            ResourceAction::new("purge", ActionScope::Page)
+                .configure(|a| {
+                    a.label("清理")
+                        .modal_schema(Schema::new().component(TextInput::make("reason").required()))
+                })
+                .with_preview(),
+        ]
     }
 
     async fn preview_action(

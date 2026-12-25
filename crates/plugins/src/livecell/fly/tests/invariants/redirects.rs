@@ -1,7 +1,7 @@
 use super::super::sso::{b64_key, cookie_pair, csrf_of, login_form, send};
 use crate::livecell::FlySsoConfig;
 use crate::proptest_support::Rng;
-use axum::http::{header, StatusCode};
+use axum::http::{StatusCode, header};
 use kxed_core::SecretString;
 use kxed_utils::codec::{decode_url_component, encode_url_component};
 

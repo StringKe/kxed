@@ -1,11 +1,11 @@
 //! 图表卡片：ECharts 选项编译、按需资产、空态、颜色白名单、非有限值清洗与交互事件。
 
+use crate::RenderSsrExt;
 use crate::sdui::widgets::{
     ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget, StatWidget,
 };
 use crate::sdui::{Color, ViewAsset};
-use crate::RenderSsrExt;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn render(chart: ChartWidget) -> String {
     super::strip_kx_anchors(&chart.render_to_string())

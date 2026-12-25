@@ -1,8 +1,8 @@
-use super::{normalize_launcher_path, AppLauncherCard, AppLauncherConfig};
+use super::{AppLauncherCard, AppLauncherConfig, normalize_launcher_path};
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::switcher_sync::is_safe_switcher_url;
-use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::fly::{ViewerTimezone, ADMIN_STYLE};
+use kxed_livecell::fly::{ADMIN_STYLE, ViewerTimezone};
 use kxed_livecell::sdui::panel::TimezoneSwitch;
 use kxed_livecell::sdui::{
     AppLayout, Brand, ClosureCtx, Color, Link, PostForm, PreEscaped, RenderCtx, RenderOperation,

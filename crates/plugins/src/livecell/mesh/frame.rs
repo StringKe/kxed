@@ -1,6 +1,6 @@
 //! mesh 帧的 plugin 侧形状：出入站都是「路由头 + 净荷」两段，容量在构造时 fail-closed，超限帧不交给传输层退化成无解释失败。
 
-use super::{OwnerId, MAX_MESH_HEADER, MAX_MESH_PAYLOAD};
+use super::{MAX_MESH_HEADER, MAX_MESH_PAYLOAD, OwnerId};
 use bytes::Bytes;
 
 /// 一帧入站投递：`source` 为 `None` 表示没有可信来源，owner 侧按查无此连接处置，不登记 attachment。

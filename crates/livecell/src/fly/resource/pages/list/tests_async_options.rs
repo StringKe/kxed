@@ -8,9 +8,9 @@ use crate::sdui::table::{
     Table, TableQuery, TableState,
 };
 use crate::sdui::{LivecellRuntime, TextColumn, Viewer};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn options_async_shares_cached_options_between_query_filter_and_advanced_search() {

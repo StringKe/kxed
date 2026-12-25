@@ -1,9 +1,9 @@
 //! `#[utoipa::path(params(PageQuery))]` 用的查询参数描述，范围与缺省和解析处同一组常量。
 
-use super::{CursorQuery, PageQuery, DEFAULT_PER_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE};
+use super::{CursorQuery, DEFAULT_PER_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE, PageQuery};
+use utoipa::IntoParams;
 use utoipa::openapi::path::{Parameter, ParameterBuilder, ParameterIn};
 use utoipa::openapi::{ObjectBuilder, Required, Type};
-use utoipa::IntoParams;
 
 impl IntoParams for PageQuery {
     fn into_params(_: impl Fn() -> Option<ParameterIn>) -> Vec<Parameter> {
@@ -25,8 +25,17 @@ impl IntoParams for CursorQuery {
             .schema_type(Type::String)
             .max_length(Some(MAX_CURSOR_BYTES));
         vec![
-            query("after", after, "Cursor of the last record on the previous page (meta.next_cursor); omitted for the first page"),
-            count("limit", DEFAULT_PER_PAGE, Some(MAX_PER_PAGE), "Records per page"),
+            query(
+                "after",
+                after,
+                "Cursor of the last record on the previous page (meta.next_cursor); omitted for the first page",
+            ),
+            count(
+                "limit",
+                DEFAULT_PER_PAGE,
+                Some(MAX_PER_PAGE),
+                "Records per page",
+            ),
         ]
     }
 }

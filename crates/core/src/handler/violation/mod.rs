@@ -2,7 +2,7 @@
 
 mod request;
 
-pub(crate) use request::{validation_failed, Localizer};
+pub(crate) use request::{Localizer, validation_failed};
 
 use axum::http::HeaderMap;
 use serde_json::{Map, Value};

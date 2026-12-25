@@ -1,6 +1,6 @@
+use crate::task::MAX_REMOTE_ENCODED_BYTES;
 use crate::task::codec::{decode_bounded, encode_bounded};
 use crate::task::storage::TaskStoreError;
-use crate::task::MAX_REMOTE_ENCODED_BYTES;
 use crate::task::{
     TaskControlAdapter, TaskControlError, TaskControlOperation, TaskId, TaskOwnerTag,
 };
@@ -102,7 +102,11 @@ mod golden {
             progress: Bytes::from_static(b"p"),
         };
         let pinned = concat!("05050505050505050505050505050505", "02", "0170");
-        assert_eq!(hex(&request), pinned, "ProgressRequest wire bytes changed: bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md");
+        assert_eq!(
+            hex(&request),
+            pinned,
+            "ProgressRequest wire bytes changed: bump crate::fabric::HELLO_VERSION, pin the new bytes and record it in CHANGELOG.md"
+        );
         let decoded: ProgressRequest =
             crate::task::codec::decode_bounded(&hex_bytes(pinned)).unwrap();
         assert_eq!((decoded.task_id, decoded.attempt), (request.task_id, 2));
@@ -114,7 +118,11 @@ mod golden {
             (ProgressReply::NotFound, "04"),
         ];
         for (reply, bytes) in replies {
-            assert_eq!(hex(&reply), bytes, "{reply:?} wire bytes changed: bump crate::fabric::HELLO_VERSION and pin the new bytes");
+            assert_eq!(
+                hex(&reply),
+                bytes,
+                "{reply:?} wire bytes changed: bump crate::fabric::HELLO_VERSION and pin the new bytes"
+            );
             assert_eq!(
                 crate::task::codec::decode_bounded::<ProgressReply>(&hex_bytes(bytes)).unwrap(),
                 reply

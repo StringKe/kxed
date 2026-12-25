@@ -1,9 +1,10 @@
 use crate::fabric::auth::FabricKeyring;
 use crate::fabric::membership::{
-    capability_gossip_value, fuzz_gossip_liveness, fuzz_parse_live_peer, key, open_gossip,
-    parse_capabilities, parse_placement_silent, parse_placement_view, parse_task_gates,
-    placement_silent_gossip_value, placement_view_gossip_value, task_gate_gossip_value, Dropped,
-    GossipKeys, GossipSealer, ReplayWindow, GOSSIP_HEADER_LEN, GOSSIP_OVERHEAD, REPLAY_WINDOW,
+    Dropped, GOSSIP_HEADER_LEN, GOSSIP_OVERHEAD, GossipKeys, GossipSealer, REPLAY_WINDOW,
+    ReplayWindow, capability_gossip_value, fuzz_gossip_liveness, fuzz_parse_live_peer, key,
+    open_gossip, parse_capabilities, parse_placement_silent, parse_placement_view,
+    parse_task_gates, placement_silent_gossip_value, placement_view_gossip_value,
+    task_gate_gossip_value,
 };
 use crate::fabric::types::{NodeId, ProcessCapabilities};
 use chitchat::{ChitchatId, NodeState};

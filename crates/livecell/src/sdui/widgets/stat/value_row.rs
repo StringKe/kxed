@@ -4,7 +4,7 @@ use super::Stat;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::widgets::display_style;
 use crate::sdui::widgets::stat_value::{StatTrend, StatValue};
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{RenderSink, push_style};
 
 impl Stat {
     /// 只有数值本身时保持单个 `.kxed-stat-value`，前后缀与趋势出现时才包一层横排容器。

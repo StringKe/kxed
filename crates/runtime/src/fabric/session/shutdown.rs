@@ -1,6 +1,6 @@
 use super::{CloseReason, PeerSession, SessionDepartureHook, SessionShutdownGuard, SessionTask};
-use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
+use futures_util::stream::FuturesUnordered;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::Ordering;

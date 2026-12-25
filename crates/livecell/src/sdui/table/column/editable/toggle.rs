@@ -1,14 +1,14 @@
 //! 开关列与勾选框列，支持状态文字定制与按切换方向触发 Popconfirm 二次确认。
 
+use super::super::TableColumn;
 use super::super::builders::{column_builders, column_edit_builders};
 use super::super::chrome::Column;
 use super::super::prepared::PreparedColumn;
-use super::super::TableColumn;
 use super::ColumnEdit;
-use crate::sdui::overlay::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
+use crate::sdui::overlay::{ANCHORED_TRANSITION, OverlayPlacement, overlay_style, state_key};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
 use crate::sdui::value::is_truthy;
-use crate::sdui::{push_style, AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Button, Lazy, RenderSink, RenderSsr, push_style};
 use serde_json::Value;
 use std::time::Duration;
 

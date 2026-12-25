@@ -1,4 +1,4 @@
-use crate::web_ssr::{smoke_check_ssr_bundle, SmokeOptions, WebSsrError};
+use crate::web_ssr::{SmokeOptions, WebSsrError, smoke_check_ssr_bundle};
 use std::path::Path;
 
 const ECHO_BUNDLE: &str = r#"

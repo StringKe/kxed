@@ -1,9 +1,9 @@
 //! 企业后台账号合规基线：强制首次改密门禁、强制绑定 TOTP 门禁、种子超管与最后有效运维防误停用/删除保护。
 
-use super::config::RequireTotpPolicy;
 use super::FlyAccounts;
-use kxed_livecell::fly::account::AccountError;
+use super::config::RequireTotpPolicy;
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::AccountError;
 
 impl FlyAccounts {
     /// 若当前已登录账户尚未满足合规要求，返回必须先前往处理的独立合规页地址（`password/setup` 或 `totp/setup`）。

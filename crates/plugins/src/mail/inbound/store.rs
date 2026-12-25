@@ -1,6 +1,6 @@
+use crate::mail::MailError;
 use crate::mail::address::validate_header_text;
 use crate::mail::inbound::{InboundAttachment, InboundInlineAsset, InboundMail};
-use crate::mail::MailError;
 use crate::object_store::{ObjectPath, ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
 

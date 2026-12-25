@@ -12,7 +12,7 @@ use kxed_plugins::search::{
     ConfiguredSearchEngine, FieldType, IndexOperation, IndexSchema, IndexWriter, OperationOutcome,
     Scope, SearchEngine, SearchError, SearchRequest, Total,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};

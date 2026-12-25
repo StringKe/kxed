@@ -4,13 +4,32 @@ use std::path::Path;
 #[test]
 fn unitless_tokens_added_to_lengths_inside_math_functions_are_rejected() {
     for (value, token) in [
-        ("calc((var(--kxed-row-height-dense) - var(--kxed-line-height-sm)) / 2) var(--kxed-space-3)", "--kxed-line-height-sm"),
-        ("calc((var(--kxed-line-height-sm) - var(--kxed-icon-size-lg)) / 2)", "--kxed-line-height-sm"),
-        ("calc(2 * var(--kxed-line-height-xs) + 1px)", "--kxed-line-height-xs"),
-        ("max(0px, calc(var(--kxed-space-2) - var(--kxed-font-weight-medium)))", "--kxed-font-weight-medium"),
-        ("translateY(calc(1rem + var(--kxed-motion-scale-from)))", "--kxed-motion-scale-from"),
+        (
+            "calc((var(--kxed-row-height-dense) - var(--kxed-line-height-sm)) / 2) var(--kxed-space-3)",
+            "--kxed-line-height-sm",
+        ),
+        (
+            "calc((var(--kxed-line-height-sm) - var(--kxed-icon-size-lg)) / 2)",
+            "--kxed-line-height-sm",
+        ),
+        (
+            "calc(2 * var(--kxed-line-height-xs) + 1px)",
+            "--kxed-line-height-xs",
+        ),
+        (
+            "max(0px, calc(var(--kxed-space-2) - var(--kxed-font-weight-medium)))",
+            "--kxed-font-weight-medium",
+        ),
+        (
+            "translateY(calc(1rem + var(--kxed-motion-scale-from)))",
+            "--kxed-motion-scale-from",
+        ),
     ] {
-        assert_eq!(css_calc::mixed_unitless(value).as_deref(), Some(token), "{value}");
+        assert_eq!(
+            css_calc::mixed_unitless(value).as_deref(),
+            Some(token),
+            "{value}"
+        );
     }
 }
 

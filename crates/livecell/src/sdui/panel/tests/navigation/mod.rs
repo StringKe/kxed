@@ -4,7 +4,7 @@ mod access;
 
 use super::DenyPrefix;
 use crate::sdui::panel::{Navigation, NavigationGroup, NavigationItem};
-use crate::sdui::{render_to_string, ClosureCtx, PreEscaped, Viewer};
+use crate::sdui::{ClosureCtx, PreEscaped, Viewer, render_to_string};
 
 fn labels(items: &[crate::sdui::panel::navigation::ResolvedItem]) -> Vec<String> {
     items
@@ -190,7 +190,10 @@ fn nav_group_css_supports_smooth_grid_transition_collapsed_rail_and_reduced_moti
         "@media (prefers-reduced-motion: reduce)",
         "transition: none;",
     ] {
-        assert!(nav_css.contains(needle), "missing `{needle}` in panel-navigation.css");
+        assert!(
+            nav_css.contains(needle),
+            "missing `{needle}` in panel-navigation.css"
+        );
     }
     assert!(
         group_css.contains(

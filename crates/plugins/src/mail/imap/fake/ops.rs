@@ -1,7 +1,7 @@
 use crate::mail::imap::fake::{FakeMessage, ImapFake};
 use crate::mail::imap::types::{
-    check_uid_validity, ImapFetchBatch, ImapFetchedMessage, ImapIdleCancel, ImapIdleEvent,
-    ImapUidCursor, MailboxInfo, MailboxStatus,
+    ImapFetchBatch, ImapFetchedMessage, ImapIdleCancel, ImapIdleEvent, ImapUidCursor, MailboxInfo,
+    MailboxStatus, check_uid_validity,
 };
 use crate::mail::{InboundMail, InboundMailLimits, MailError};
 use std::time::Duration;

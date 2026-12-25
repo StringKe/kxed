@@ -1,6 +1,6 @@
 //! 「已知回退仍判 FAIL」的反例：把 S16 预算、过载恢复与 F2 cancel 的稳定回退注入样本输出，走与真实运行相同的判定。
 
-use super::judge::{judge, Conclusion, Judged, Measured, Run};
+use super::judge::{Conclusion, Judged, Measured, Run, judge};
 use super::launcher::Mode;
 use super::verdict::ONE_VCPU_CEILINGS;
 
@@ -136,11 +136,13 @@ fn a_budget_overrun_that_clears_on_the_rerun_passes_with_the_rerun_line_kept() {
     );
     assert_eq!(judged.conclusion, Conclusion::Pass, "{:?}", judged.summary);
     assert!(rerun_line(&judged, "S16").contains("median 86.6 exceeds"));
-    assert!(judged
-        .report
-        .checks
-        .iter()
-        .any(|check| check.name == "rerun S16"));
+    assert!(
+        judged
+            .report
+            .checks
+            .iter()
+            .any(|check| check.name == "rerun S16")
+    );
 }
 
 #[test]
@@ -198,10 +200,11 @@ fn the_majority_vote_only_forgives_a_single_slow_gate_run() {
         None,
     );
     assert_eq!(once.conclusion, Conclusion::Pass, "{:?}", once.summary);
-    assert!(once
-        .notes
-        .iter()
-        .any(|note| note.contains("in 1 of 3 runs")));
+    assert!(
+        once.notes
+            .iter()
+            .any(|note| note.contains("in 1 of 3 runs"))
+    );
 }
 
 const MAC_HOST: &str = r#"SURFACES_HOST {"arch":"aarch64","cpus":18,"launcher":"local","os":"macos","product":"Mac17,6"}"#;

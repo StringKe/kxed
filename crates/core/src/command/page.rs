@@ -32,7 +32,7 @@ pub fn empty_page(things: &str, continued: bool) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{assert_page_limits, empty_page, page_of, MAX_PAGE_LIMIT, PAGE_LIMIT};
+    use super::{MAX_PAGE_LIMIT, PAGE_LIMIT, assert_page_limits, empty_page, page_of};
 
     /// 恰好读满一页时后面没有：`more` 为假，命令不给 `next`；多出的那一条只用来判断，不进这一页。
     #[test]

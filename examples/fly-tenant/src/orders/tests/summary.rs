@@ -1,4 +1,4 @@
-use super::{order, runtime, Shop};
+use super::{Shop, order, runtime};
 use crate::orders::Summary;
 use kxed::plugins::livecell::fly::ResourceErrorKind;
 

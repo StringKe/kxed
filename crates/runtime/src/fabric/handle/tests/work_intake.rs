@@ -40,17 +40,21 @@ async fn a_closed_work_intake_leaves_task_candidates_but_stays_a_resident_host()
     );
     update_test_members(&sender, &[peer.clone()]);
     assert!(loads_contain(&sender, receiver.local_id()));
-    assert!(sender
-        .eligible_task_executors()
-        .contains(&receiver.local_id()));
+    assert!(
+        sender
+            .eligible_task_executors()
+            .contains(&receiver.local_id())
+    );
 
     peer.work_intake = false;
     update_test_members(&sender, &[peer]);
     assert!(!sender.is_work_intake_open_on(receiver.local_id()));
     assert!(!loads_contain(&sender, receiver.local_id()));
-    assert!(!sender
-        .eligible_task_executors()
-        .contains(&receiver.local_id()));
+    assert!(
+        !sender
+            .eligible_task_executors()
+            .contains(&receiver.local_id())
+    );
     assert!(hosts_contain(&sender, receiver.local_id()));
 
     open.store(false, Ordering::Release);
@@ -58,9 +62,11 @@ async fn a_closed_work_intake_leaves_task_candidates_but_stays_a_resident_host()
     assert!(!sender.is_local_task_eligible());
     assert!(sender.is_local_task_capable());
     assert!(!loads_contain(&sender, sender.local_id()));
-    assert!(!sender
-        .eligible_task_executors()
-        .contains(&sender.local_id()));
+    assert!(
+        !sender
+            .eligible_task_executors()
+            .contains(&sender.local_id())
+    );
     assert!(hosts_contain(&sender, sender.local_id()));
     sender.shutdown().await;
     receiver.shutdown().await;

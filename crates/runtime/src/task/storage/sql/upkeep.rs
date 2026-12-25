@@ -1,6 +1,6 @@
 use super::{SqlTaskStore, TaskLease, TaskStoreError};
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 
 impl SqlTaskStore {
     /// 计数与租约检查在同一条 UPDATE 里完成；读回同样带租约条件，租约在两步之间失效时按失效处理。

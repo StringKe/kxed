@@ -1,11 +1,11 @@
 //! 本地 CloudFront 替身：按官方 REST-XML 形状回应租户、证书、连接组与清缓存请求，并记下收到的请求。
 
+use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::Router;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -106,7 +106,9 @@ fn tenant_xml(tenant: &MockTenant, deployed: bool) -> String {
         customizations = tenant
             .certificate_arn
             .as_ref()
-            .map(|arn| format!("<Customizations><Certificate><Arn>{arn}</Arn></Certificate></Customizations>"))
+            .map(|arn| format!(
+                "<Customizations><Certificate><Arn>{arn}</Arn></Certificate></Customizations>"
+            ))
             .unwrap_or_default(),
         id = tenant.id,
         name = tenant.name,

@@ -3,8 +3,8 @@
 
 use crate::context::delivery::delivering_runtime;
 use crate::topic::broadcast_named;
-use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
+use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{EventStream, SharedTopicBus, TopicBus, TopicEvent};
 

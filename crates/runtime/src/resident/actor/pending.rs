@@ -1,7 +1,7 @@
 use super::{CallReply, Envelope};
+use crate::resident::Resident;
 use crate::resident::error::ResidentCallError;
 use crate::resident::table::MailboxPermit;
-use crate::resident::Resident;
 use tokio::sync::oneshot;
 
 /// 单条排队消息除按类型计算的槽位外的固定字节开销：含 oneshot 计数与状态字、两个 waker、`Box<dyn Any>` 胖指针及堆分配对齐余量。

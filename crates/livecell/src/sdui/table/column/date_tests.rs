@@ -1,7 +1,7 @@
 //! 日期列合同：机器读值留在 `datetime`，人读文本可委托给闭包，按查看者时区显示时标记给 runtime 并保留 UTC 文本。
 
-use super::tests::cell;
 use super::DateColumn;
+use super::tests::cell;
 use crate::sdui::{ClosureCtx, DateEntry, Infolist};
 use serde_json::json;
 
@@ -114,7 +114,7 @@ fn viewer_time_zone_cells_mark_the_time_for_the_runtime_and_keep_the_utc_fallbac
 #[cfg(feature = "fly")]
 #[test]
 fn explicit_utc_panel_does_not_follow_the_browser_time_zone() {
-    use crate::fly::panel::{timezone::scope_sync, ViewerTimezone};
+    use crate::fly::panel::{ViewerTimezone, timezone::scope_sync};
 
     let render = || {
         cell(

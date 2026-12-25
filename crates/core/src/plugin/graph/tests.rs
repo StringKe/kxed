@@ -318,8 +318,8 @@ impl PluginBundle for SampleBundle {
 
 #[tokio::test]
 async fn plugin_bundle_expands_top_level_plugins_and_exposes_capabilities_on_probe() {
-    use crate::plugin::{PluginManager, PluginRun, ProcessLocalProbe};
     use crate::ConfigLoader;
+    use crate::plugin::{PluginManager, PluginRun, ProcessLocalProbe};
     use std::sync::Mutex;
 
     struct CapabilityProbeReader(Arc<Mutex<(bool, bool, bool)>>);

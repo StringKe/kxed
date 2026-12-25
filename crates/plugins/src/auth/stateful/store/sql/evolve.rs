@@ -1,8 +1,8 @@
 //! 存量 `kxed_auth_records` 增量演进列定义与幂等安全补列。
 
-use super::{unavailable, AuthError, AuthTables};
+use super::{AuthError, AuthTables, unavailable};
 use crate::seaorm::sql::comments::column_comment;
-use kxed_core::audit::{timestamp_type, SqlDialect};
+use kxed_core::audit::{SqlDialect, timestamp_type};
 use kxed_core::database::ErrorCause;
 use sea_orm::ConnectionTrait;
 

@@ -1,9 +1,9 @@
 //! 基于 `jiff` 的后端时区计算原语：自然日 UTC 半开区间、服务端格式化与表单本地/UTC 双向换算。
 
-use super::{alias, TimezoneError, ViewerTimezone};
+use super::{TimezoneError, ViewerTimezone, alias};
+use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
-use jiff::Timestamp;
 
 /// UTC 半开时间区间 `[start, end)`，供日报、对账与 Rollups 按业务/展示时区切自然日统计使用。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

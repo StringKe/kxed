@@ -3,8 +3,8 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
 use kxed_runtime::task::storage::{SqlTaskStoreConfig, TaskStoreLocality, TaskStoreScope};
 use kxed_runtime::task::{TaskPlugin, TaskService};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
 

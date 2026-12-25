@@ -1,12 +1,12 @@
 use super::{
-    key_text, ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger, Entry,
+    ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger, Entry, key_text,
 };
 use crate::sdui::schema::{ClosureCtx, Dehydrator};
 use crate::sdui::{
-    modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState, LiveError,
-    LiveErrorKind, LiveResult, RenderOperation,
+    ComponentEvent, ComponentOperation, EventCtx, FormState, LiveError, LiveErrorKind, LiveResult,
+    RenderOperation, modal_field, modal_scope,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
 /// 本次调用的目标：modal key、求值根与 input 里由服务端决定的部分。

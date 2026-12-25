@@ -1,7 +1,7 @@
+use kxed_core::ConfigLoader;
 use kxed_core::check_registered_sections;
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_plugins::i18n::I18nPlugin;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;

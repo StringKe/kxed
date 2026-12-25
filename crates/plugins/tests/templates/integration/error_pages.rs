@@ -1,14 +1,14 @@
 //! `with_error_pages`：浏览器请求的 4xx、5xx 换成模板页，JSON 请求、handler 自己的 HTML 与缺模板时保持原响应；认证与授权 stage 在外层拒绝的 401、403 同样换成模板页。
 
 use crate::support::Fixture;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request as AxumRequest;
-use axum::http::header::{HeaderName, ACCEPT, CONTENT_TYPE, VARY, WWW_AUTHENTICATE};
+use axum::http::header::{ACCEPT, CONTENT_TYPE, HeaderName, VARY, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, Request, StatusCode};
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{Next, from_fn};
 use axum::response::IntoResponse;
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed_core::testing::RunningPluginHarness;

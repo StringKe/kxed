@@ -1,8 +1,8 @@
 use super::Work;
-use crate::run::{long_cycle, saturate, LoadFuture, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Overflow, Plan, Report, long_cycle, saturate};
 use kxed::task::AppCtxTasks as _;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const ITEM_LANE: u8 = 0;

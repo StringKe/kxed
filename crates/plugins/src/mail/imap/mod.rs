@@ -16,11 +16,11 @@ mod types;
 pub use account::ImapAccountConfig;
 pub use client::ImapClient;
 pub use config::{
-    ImapConfig, DEFAULT_IMAP_IDLE_TIMEOUT, DEFAULT_IMAP_MAX_FETCH_BATCH,
+    DEFAULT_IMAP_IDLE_TIMEOUT, DEFAULT_IMAP_MAX_FETCH_BATCH, ImapConfig,
     MAX_IMAP_FETCH_BATCH_LIMIT, MAX_IMAP_MESSAGE_BYTES_LIMIT,
 };
 pub use fake::ImapFake;
 pub use types::{
-    is_uid_validity_changed, ImapFetchBatch, ImapFetchedMessage, ImapIdleCancel, ImapIdleEvent,
-    ImapUidCursor, MailboxInfo, MailboxStatus,
+    ImapFetchBatch, ImapFetchedMessage, ImapIdleCancel, ImapIdleEvent, ImapUidCursor, MailboxInfo,
+    MailboxStatus, is_uid_validity_changed,
 };

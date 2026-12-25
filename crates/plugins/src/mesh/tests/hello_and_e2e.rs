@@ -1,15 +1,15 @@
 use super::{PSK_PREVIOUS, PSK_PRIMARY, PSK_WRONG};
 use crate::mesh::auth::{build_hello, capabilities_for_e2e_mode, negotiate_e2e, verify_hello};
-use crate::mesh::config::{MeshConfig, MeshE2eMode, MeshPeerConfig, DEFAULT_MAX_FRAME_BYTES};
+use crate::mesh::config::{DEFAULT_MAX_FRAME_BYTES, MeshConfig, MeshE2eMode, MeshPeerConfig};
 use crate::mesh::error::MeshError;
 use crate::mesh::handlers::MeshHandlers;
 use crate::mesh::listener::bind_and_spawn_listener;
 use crate::mesh::protocol::{
-    decode_frame, encode_frame, HelloRejectCode, MeshFrame, CAP_E2E_REQUIRED, CAP_E2E_SUPPORTED,
-    MESH_PROTOCOL_VERSION,
+    CAP_E2E_REQUIRED, CAP_E2E_SUPPORTED, HelloRejectCode, MESH_PROTOCOL_VERSION, MeshFrame,
+    decode_frame, encode_frame,
 };
 use crate::mesh::registry::MeshRegistry;
-use crate::mesh::session::{run_session, SessionContext};
+use crate::mesh::session::{SessionContext, run_session};
 use crate::mesh::transport::dial_outbound;
 use crate::mesh::types::MeshDirection;
 use kxed_core::plugin::AppState;

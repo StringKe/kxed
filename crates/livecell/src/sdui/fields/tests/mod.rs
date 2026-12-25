@@ -38,9 +38,11 @@ fn monospace_text_input_marks_only_the_input() {
         input[..input.find('>').unwrap()].contains("data-kxed-monospace"),
         "{html}"
     );
-    assert!(!TextInput::make("slug")
-        .render_to_string()
-        .contains("data-kxed-monospace"));
+    assert!(
+        !TextInput::make("slug")
+            .render_to_string()
+            .contains("data-kxed-monospace")
+    );
 }
 
 #[test]

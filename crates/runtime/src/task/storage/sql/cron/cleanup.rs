@@ -1,7 +1,7 @@
-use super::{SqlTaskStore, TaskStoreError, FORMAT};
+use super::{FORMAT, SqlTaskStore, TaskStoreError};
 use crate::task::storage::MAX_STORE_CLAIM_BATCH;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query};
 
 impl SqlTaskStore {
     pub(in crate::task::storage::sql) async fn prune_storage(

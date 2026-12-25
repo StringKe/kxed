@@ -1,8 +1,8 @@
 use super::{Builder, BuilderBlock, BuilderType};
 use crate::sdui::schema::{AsField, ClosureCtx};
 use crate::sdui::{
-    render_to_string, strip_kx_anchors, Dehydrator, PreEscaped, RenderOperation, Schema,
-    SchemaComponentExt, TextInput, Validator, Viewer,
+    Dehydrator, PreEscaped, RenderOperation, Schema, SchemaComponentExt, TextInput, Validator,
+    Viewer, render_to_string, strip_kx_anchors,
 };
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -297,8 +297,8 @@ fn block_fields_are_validated_and_dehydrated_on_the_server_even_as_previews() {
 /// 声明块按 key 建一次映射再查表：1000 个 store 块对 1000 个声明块，声明 key 的求值次数随块数线性增长，逐块线性查找会到 50 万次以上。
 #[test]
 fn declared_blocks_are_matched_by_one_key_index() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     const BLOCKS: usize = 1_000;
     let calls = Arc::new(AtomicUsize::new(0));
     let declared = (0..BLOCKS).map(|index| {

@@ -155,9 +155,11 @@ fn a_departure_seen_while_degraded_is_dated_by_the_next_healthy_view() {
     let t1 = t0 + Duration::from_millis(10);
     let degraded = PlacementView::build(local, &with_peer, &[(local, 1)], true, t1, t1);
     assert_eq!(degraded.left_at(node(2)), None);
-    assert!(degraded
-        .recently_left(t1 + Duration::from_secs(60))
-        .any(|n| n == node(2)));
+    assert!(
+        degraded
+            .recently_left(t1 + Duration::from_secs(60))
+            .any(|n| n == node(2))
+    );
 
     let t2 = t1 + Duration::from_secs(2);
     let still_degraded = PlacementView::build(local, &degraded, &[(local, 1)], true, t2, t2);

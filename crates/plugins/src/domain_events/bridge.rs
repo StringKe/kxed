@@ -1,7 +1,7 @@
 //! 进程内事件到跨服务 DomainEvents Outbox 的声明式桥接支持。
 
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::service::{build_named_record, DomainEvents};
+use crate::domain_events::service::{DomainEvents, build_named_record};
 use crate::domain_events::types::{OutboxMeta, OutboxRecord};
 use kxed_runtime::event::Event;
 

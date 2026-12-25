@@ -1,5 +1,5 @@
-use super::{DoneDays, MarkRow, RollupWriteLock, WindowRow, APP_WINDOW_KEY};
-use crate::rollups::clock::{add_duration, UtcDay};
+use super::{APP_WINDOW_KEY, DoneDays, MarkRow, RollupWriteLock, WindowRow};
+use crate::rollups::clock::{UtcDay, add_duration};
 use crate::rollups::error::RollupError;
 use crate::seaorm::sea_orm::{DatabaseConnection, DatabaseTransaction};
 use sea_orm::prelude::DateTimeUtc;

@@ -1,7 +1,7 @@
 use crate::plugin::{Plugin, PluginId, PluginManager, PluginRun, ProcessLocalProbe};
 use crate::{
-    check_registered_sections, unregistered_owner_sections, ConfigLoader, ConfigSection,
-    ProcessLocalSurface, ProcessLocalUse, ProcessTopology,
+    ConfigLoader, ConfigSection, ProcessLocalSurface, ProcessLocalUse, ProcessTopology,
+    check_registered_sections, unregistered_owner_sections,
 };
 use std::sync::{Arc, Mutex};
 

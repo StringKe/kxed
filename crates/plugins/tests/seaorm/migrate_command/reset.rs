@@ -1,10 +1,10 @@
 //! `migrate reset/refresh/fresh`：reset 与 refresh 经 `down` 回滚，fresh 不经 `down` 删表重建，`kxed_` 前缀的框架表不动。
 
 use super::rollback::OldestOneWay;
-use super::{boot, call, database_url, migrating, rows, state, status, tables, up, NOTES, TAGS};
+use super::{NOTES, TAGS, boot, call, database_url, migrating, rows, state, status, tables, up};
+use kxed_core::StatusCode;
 use kxed_core::command::Output;
 use kxed_core::plugin::PluginManager;
-use kxed_core::StatusCode;
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 use kxed_plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 

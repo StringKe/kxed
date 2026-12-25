@@ -38,7 +38,10 @@ pub(crate) fn evaluate_sse_stream(
         return IngressCheck::fail(
             CHECK_NAME,
             layer,
-            format!("GET {sse_path} returned HTTP {} during SSE probe", resp.status),
+            format!(
+                "GET {sse_path} returned HTTP {} during SSE probe",
+                resp.status
+            ),
             "check upstream listener, proxy_read_timeout, and CDN origin configuration for SSE path",
         );
     }
@@ -46,7 +49,10 @@ pub(crate) fn evaluate_sse_stream(
         return IngressCheck::fail(
             CHECK_NAME,
             detect_edge_or_proxy(resp),
-            format!("GET {sse_path} returned HTTP {} instead of 200 OK", resp.status),
+            format!(
+                "GET {sse_path} returned HTTP {} instead of 200 OK",
+                resp.status
+            ),
             "ensure SSE endpoint returns 200 text/event-stream and proxy does not redirect or block it",
         );
     }
@@ -59,7 +65,9 @@ pub(crate) fn evaluate_sse_stream(
         return IngressCheck::fail(
             CHECK_NAME,
             detect_edge_or_proxy(resp),
-            format!("GET {sse_path} returned Content-Type {content_type:?} instead of text/event-stream"),
+            format!(
+                "GET {sse_path} returned Content-Type {content_type:?} instead of text/event-stream"
+            ),
             "ensure upstream emits Content-Type: text/event-stream; charset=utf-8 and proxy does not rewrite it",
         );
     }

@@ -1,9 +1,9 @@
 //! 高级分析图谱（桑基、箱线、二维散点/气泡）的 ECharts JSON 选项编译器。
 
-use super::{legend_json, BuiltOption};
+use super::{BuiltOption, legend_json};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::widgets::chart::ChartWidget;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 
 pub(super) fn build_sankey(chart: &ChartWidget) -> Option<BuiltOption> {
@@ -224,9 +224,9 @@ pub(super) fn build_scatter(chart: &ChartWidget) -> Option<BuiltOption> {
 #[cfg(test)]
 mod tests {
     use super::build_boxplot;
+    use crate::Locale;
     use crate::sdui::schema::ClosureCtx;
     use crate::sdui::widgets::{BoxplotGroup, ChartWidget};
-    use crate::Locale;
 
     #[test]
     fn boxplot_series_names_follow_locale() {

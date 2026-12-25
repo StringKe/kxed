@@ -2,7 +2,7 @@ use crate::security::guards::client_ip::ForwardedClient;
 use crate::security::{TrustedProxyConfig, TrustedProxyPolicy};
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Request, StatusCode};
-use kxed_core::{source_prefix, ClientIp};
+use kxed_core::{ClientIp, source_prefix};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hash};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};

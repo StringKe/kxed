@@ -2,11 +2,11 @@
 //! 清单顺序存在进程内共享集合里，重排在服务端应用后重新取数，`#plan-state` 写出服务端看到的顺序与选中集合。
 
 use kxed::plugins::livecell::sdui::{
-    record_loader, table::tree_records, ComponentEvent, EventCtx, LiveComponent, LiveError,
-    LiveResult, MemoryRecords, MountCtx, RecordError, RecordPage, RecordSource, RenderCtx,
-    RenderSsr, SchemaRender, Table, TableEvent, TableQuery, TableState, TextColumn,
+    ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx,
+    RecordError, RecordPage, RecordSource, RenderCtx, RenderSsr, SchemaRender, Table, TableEvent,
+    TableQuery, TableState, TextColumn, record_loader, table::tree_records,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 use std::sync::{Arc, Mutex};
 

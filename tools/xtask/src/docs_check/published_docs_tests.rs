@@ -1,7 +1,7 @@
+use super::Tracked;
 use super::published_docs::{
     ascii_diagrams, borrowed_names, collect_pages, is_example_readme, is_published_doc,
 };
-use super::Tracked;
 
 const DOCUMENT: &str = "docs/guide/01-start.md";
 

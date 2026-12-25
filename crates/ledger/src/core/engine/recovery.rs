@@ -3,8 +3,8 @@
 use super::super::account::Account;
 use super::super::result::{CommittedBatch, CommittedTransfer, RefundDelta, TombstoneRecord};
 use super::super::transfer::TransferStatus;
-use super::state::{PendingState, StoredTransfer};
 use super::LedgerEngine;
+use super::state::{PendingState, StoredTransfer};
 
 impl LedgerEngine {
     /// 供运行时层冷加载或重放时注入防悬挂墓碑记录。

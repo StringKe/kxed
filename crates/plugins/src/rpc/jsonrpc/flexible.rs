@@ -7,7 +7,7 @@ use super::types::{JsonRpcError, JsonRpcId, ParsedCall};
 use crate::rpc::http::resolve_bearer_credential;
 use axum::http::HeaderMap;
 use kxed_core::{AppCtx, AppErr, IdempotencyKeyHeader};
-use kxed_runtime::procedure::{CallMeta, Capabilities, Origin, Session, CONFIRMATION_HEADER};
+use kxed_runtime::procedure::{CONFIRMATION_HEADER, CallMeta, Capabilities, Origin, Session};
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;

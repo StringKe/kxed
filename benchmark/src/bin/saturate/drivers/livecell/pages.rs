@@ -1,7 +1,7 @@
 use super::client;
 use crate::run::Outcome;
 use kxed::plugins::livecell::PROTOCOL_VERSION;
-use kxed::serde_json::{self, json, Value};
+use kxed::serde_json::{self, Value, json};
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -164,7 +164,7 @@ impl Pages {
         match self.mount(false).await? {
             Outcome::Accepted => {}
             Outcome::Rejected => {
-                return Err("mount still rejected after every page was dropped".into())
+                return Err("mount still rejected after every page was dropped".into());
             }
         }
         let held = self

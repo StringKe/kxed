@@ -1,13 +1,13 @@
 //! P1-09：EditPage::save 清理 field_store、完整回填服务端记录，并在值变化时换 form_key、未变化时保留焦点、失败时保留草稿。
 
 use crate::fly::resource::{
-    EditPage, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes, ACTION_SAVE,
+    ACTION_SAVE, EditPage, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
 use crate::sdui::{
     Closure, Condition, LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Repeater, Schema,
     TableQuery, TextInput, Toggle, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]
@@ -245,10 +245,12 @@ async fn edit_save_blocks_rewrites_and_offers_readonly_reload_across_repeated_fi
         .await
         .unwrap();
     assert_eq!(orders.saves.lock().unwrap().len(), 1);
-    assert!(!reply
-        .effects
-        .iter()
-        .any(|effect| matches!(effect, crate::sdui::Effect::Navigate { .. })));
+    assert!(
+        !reply
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, crate::sdui::Effect::Navigate { .. }))
+    );
     page.assert_see("Changes were saved, but the updated record could not be loaded")
         .assert_see("$resource.reload")
         .assert_dont_see("data-livecell-unsaved")

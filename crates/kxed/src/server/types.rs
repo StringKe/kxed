@@ -5,13 +5,13 @@ use super::metrics::http::{
 };
 pub(crate) use super::metrics::receiver_rejects::ReceiverRejectMetrics;
 use super::udp::bindings::UdpBindingRegistry;
+use crate::AppErr;
 use crate::connection::ConnInner;
 use crate::outbound::datagram::DatagramSender;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::protocol::{Tcp, Udp};
 use crate::topic::TopicFanout;
-use crate::AppErr;
 use kxed_core::{WsGetFn, WsHandlerFn};
 use kxed_runtime::event::EventService;
 use kxed_runtime::fabric::{FabricHandle, ProcessCapabilities};

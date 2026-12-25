@@ -1,10 +1,10 @@
 //! 金额表格列：强制 `tabular-nums` 等宽右对齐、千分位、静态或动态币种、可选正负号与 WCAG AA 盈亏语义色，零 `f64`。
 
+use super::TableColumn;
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::{Column, ColumnAlign};
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
-use super::TableColumn;
 use crate::sdui::display::MoneyDisplay;
 use crate::sdui::schema::{Closure, ElementKind};
 use crate::sdui::{Assets, RenderSink};

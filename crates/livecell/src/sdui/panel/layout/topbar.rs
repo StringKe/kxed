@@ -1,13 +1,13 @@
 //! 顶栏与多标签页栏：顶栏容器与右侧工具区直接委托给 `AppLayout::render_topbar`，这里只按 `NavigationMode` 组织折叠键、面包屑与横排导航。
 
-use super::render::SIDEBAR_ID;
 use super::PanelLayout;
+use super::render::SIDEBAR_ID;
+use crate::sdui::panel::NavigationMode;
 use crate::sdui::panel::hook_slots::wrap_brand_in_topbar;
 use crate::sdui::panel::navigation::render_top_navigation;
 use crate::sdui::panel::tabs_bar::TabsBar;
-use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, Size};
-use crate::sdui::{view, AttrBag, AttrBagExt, Burger, Lazy, PreEscaped, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, Burger, Lazy, PreEscaped, RenderSink, RenderSsr, view};
 
 impl PanelLayout {
     pub(super) fn render_topbar(

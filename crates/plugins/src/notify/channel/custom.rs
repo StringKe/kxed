@@ -1,6 +1,6 @@
 use super::Outcome;
-use crate::notify::store::outbox::Delivery;
 use crate::notify::Recipient;
+use crate::notify::store::outbox::Delivery;
 use kxed_core::plugin::{AppState, PluginDeclaration};
 use kxed_core::{AppCtx, CallFailure, FailureClass};
 use serde_json::Value;
@@ -157,7 +157,7 @@ pub(super) async fn deliver(
 
 #[cfg(test)]
 mod tests {
-    use super::{settle, Outcome};
+    use super::{Outcome, settle};
     use kxed_core::{AppErr, StatusCode};
 
     #[test]

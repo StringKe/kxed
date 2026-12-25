@@ -1,13 +1,13 @@
 //! TOTP 启用流程的页面 Schema：展示密钥与 otpauth URI，收一次验证码确认，再展示恢复码并要求用户确认已保存。二维码由使用者渲染，组件不引入二维码库。
 
 use super::{
-    code_field, FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE, FIELD_TOTP_SECRET, FIELD_TOTP_URI,
+    FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE, FIELD_TOTP_SECRET, FIELD_TOTP_URI, code_field,
 };
 use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Rule, Schema, Validator};
 use crate::sdui::{
-    render_to_string, view, Action, Checkbox, Lazy, Placeholder, PreEscaped, RenderSink, RenderSsr,
-    TextInput,
+    Action, Checkbox, Lazy, Placeholder, PreEscaped, RenderSink, RenderSsr, TextInput,
+    render_to_string, view,
 };
 
 /// TOTP 启用表单。密钥与 URI 只读展示且不进提交面：服务端已经持有它们，让它们从浏览器回来等于开放一个由客户端指定密钥的写入口。

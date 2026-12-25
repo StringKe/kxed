@@ -123,9 +123,10 @@ async fn commands_on_an_open_page_are_reauthorized_against_its_path() {
         .expect("a revoked viewer can still release its page");
     assert_eq!(runtime.metrics_snapshot().pages, 0);
     assert_eq!(seen.lock().unwrap().len(), checks);
-    assert!(seen
-        .lock()
-        .unwrap()
-        .iter()
-        .all(|(path, reason)| path == "/desk" && *reason == AuthorizeReason::Command));
+    assert!(
+        seen.lock()
+            .unwrap()
+            .iter()
+            .all(|(path, reason)| path == "/desk" && *reason == AuthorizeReason::Command)
+    );
 }

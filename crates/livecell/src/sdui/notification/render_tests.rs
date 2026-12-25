@@ -3,7 +3,7 @@ use crate::hooks::{
     HookAmbient, HookPayload, OverlayHook, RenderHookRegistration, RenderHookRegistry,
     RenderHookRuntime,
 };
-use crate::sdui::{render_to_string, RenderCtx};
+use crate::sdui::{RenderCtx, render_to_string};
 use crate::{Language, NotificationRecord};
 use std::sync::Arc;
 

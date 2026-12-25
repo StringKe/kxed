@@ -16,11 +16,7 @@ pub enum Scope {
 
 impl Scope {
     pub fn from_user_flag(user: bool) -> Self {
-        if user {
-            Self::User
-        } else {
-            Self::System
-        }
+        if user { Self::User } else { Self::System }
     }
 
     pub fn backend_name(self) -> &'static str {

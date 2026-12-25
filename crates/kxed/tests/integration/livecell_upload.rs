@@ -1,8 +1,8 @@
+use kxed::App;
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellPlugin, RenderCtx, RenderSsr,
     UploadHandler, UploadedFile,
 };
-use kxed::App;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -191,7 +191,9 @@ async fn the_handler_only_ever_sees_the_declared_number_of_bytes() {
 }
 
 fn upload_headers(page: &str, declared: usize) -> String {
-    format!("POST /_livecell/upload HTTP/1.1\r\nContent-Type: application/octet-stream\r\nX-Kxed-Page: {page}\r\nX-Kxed-Connection: c\r\nX-Kxed-Csrf: s\r\nX-Kxed-Revision: 0\r\nX-Kxed-Upload-Field: field%3Aavatar\r\nX-Kxed-Upload-Name: a.png\r\nConnection: close\r\nContent-Length: {declared}\r\n\r\n")
+    format!(
+        "POST /_livecell/upload HTTP/1.1\r\nContent-Type: application/octet-stream\r\nX-Kxed-Page: {page}\r\nX-Kxed-Connection: c\r\nX-Kxed-Csrf: s\r\nX-Kxed-Revision: 0\r\nX-Kxed-Upload-Field: field%3Aavatar\r\nX-Kxed-Upload-Name: a.png\r\nConnection: close\r\nContent-Length: {declared}\r\n\r\n"
+    )
 }
 
 struct Response {

@@ -1,6 +1,6 @@
 //! 一条根记录连同它的展开区与已展开的子行。子行紧跟父行输出，同处一个 `<tbody>`，分页只按根行计数；展开区是跨满整行的一行，内容由 `Table::expandable` 的同步闭包渲染。
 
-use super::{row, Frame};
+use super::{Frame, row};
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::component::ExpandedRow;
 use crate::sdui::table::records::Record;

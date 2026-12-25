@@ -1,9 +1,9 @@
 //! 跨节点会话通知的失败：通知动作的 owner 回报种类，调用方还原成与 N=1 相同的 RuntimeError；
 //! 接收节点写不进的扇出通知计为 rejected，不回传给发送节点。
 
+use super::FanoutPage;
 use super::recipient::{alice, cluster, signed_in_page};
 use super::support::{app_node, http, metric_value, peer_tag};
-use super::FanoutPage;
 use kxed::app::AppCtxAccess as _;
 use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin, LivecellRuntime, RuntimeError};
 use serde_json::json;

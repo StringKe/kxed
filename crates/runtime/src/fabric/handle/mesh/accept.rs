@@ -2,8 +2,8 @@ use super::backoff::WarnCause;
 use super::enable_liveness_bounds;
 use crate::fabric::auth::HandshakeRole;
 use crate::fabric::handle::{
-    install_session, local_hello, register_task, session_admissible, start_session, FabricHandle,
-    Inner, TaskKind,
+    FabricHandle, Inner, TaskKind, install_session, local_hello, register_task, session_admissible,
+    start_session,
 };
 use crate::fabric::session::{confirm_admission, exchange_hello, hello_version_mismatch};
 use std::net::SocketAddr;

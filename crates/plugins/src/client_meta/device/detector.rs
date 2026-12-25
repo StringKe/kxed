@@ -1,15 +1,15 @@
 //! 并发安全的设备解析器：基于 `ArcSwap` 实现规则集无锁读取与原子热替换，内部使用分片 LRU 缓存热路径结果。
 
 use crate::client_meta::config::DeviceConfig;
+use crate::client_meta::device::DeviceError;
 use crate::client_meta::device::cache::ShardedLru;
 use crate::client_meta::device::client_hints::ClientHints;
 use crate::client_meta::device::matcher::match_device;
 use crate::client_meta::device::metrics;
 use crate::client_meta::device::model::DeviceInfo;
 use crate::client_meta::device::rules::{CompiledRuleSet, RuleReloadSummary};
-use crate::client_meta::device::DeviceError;
 use arc_swap::ArcSwap;
-use axum::http::{header::USER_AGENT, HeaderMap};
+use axum::http::{HeaderMap, header::USER_AGENT};
 use kxed_utils::text::truncate_bytes;
 use std::sync::Arc;
 

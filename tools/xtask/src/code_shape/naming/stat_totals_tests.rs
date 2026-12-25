@@ -34,7 +34,9 @@ fn aggregate(columns: &[&str], totals: &[&str]) -> String {
         .iter()
         .map(|key| format!("            \"{key}\": 0,\n"))
         .collect();
-    format!("const COLUMNS: [&str; 3] = [\n{columns}];\nfn document() {{\n    json!({{\n        \"total\": {{\n{totals}        }},\n        \"nodes\": nodes,\n    }})\n}}\n")
+    format!(
+        "const COLUMNS: [&str; 3] = [\n{columns}];\nfn document() {{\n    json!({{\n        \"total\": {{\n{totals}        }},\n        \"nodes\": nodes,\n    }})\n}}\n"
+    )
 }
 
 #[test]

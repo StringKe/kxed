@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::time::{Duration, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
-use totp::{is_totp_code, TotpSecret};
+use totp::{TotpSecret, is_totp_code};
 
 /// 密码校验通过到提交两步验证码之间允许的最长间隔，过期后须重新校验密码。
 pub const LOGIN_CHALLENGE_LIFETIME: Duration = Duration::from_secs(300);

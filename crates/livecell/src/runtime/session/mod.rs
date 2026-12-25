@@ -6,8 +6,8 @@ mod replay;
 mod state;
 mod table;
 
-use super::{connect_remount_signal, LivecellRuntime, RuntimeError};
-use crate::{ClientKind, ClientMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
+use super::{LivecellRuntime, RuntimeError, connect_remount_signal};
+use crate::{ClientKind, ClientMessage, PROTOCOL_VERSION, ServerMessage, Viewer};
 pub(super) use push::PushChannel;
 pub use push::SessionPush;
 pub use replay::PushReplay;

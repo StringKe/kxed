@@ -1,7 +1,7 @@
 //! 部署漏注入 `database.url` 时 section 没有任何取值，`config check` 预检与启动要给出同一个结论、同一类别。
 
-use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, ProcessLocalProbe};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, ProcessLocalProbe};
 use kxed_plugins::seaorm::SeaOrmPlugin;
 
 const MISSING_URL: &str = "database URL is invalid or unsupported";

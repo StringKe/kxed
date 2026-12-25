@@ -69,20 +69,20 @@ mod webpush;
 pub use channel::HttpChannel;
 pub use channel::{ChannelDelivery, ChannelOutcome, NotifyChannel};
 pub use channels::Channels;
-pub use config::{NotifyConfig, MAX_BATCH_SIZE};
+pub use config::{MAX_BATCH_SIZE, NotifyConfig};
 pub use ctx::AppCtxNotify;
 pub use error::NotifyError;
 pub use events::{NotifyEvent, NotifyEventHook, NotifyEventOutcome, NotifyEventSink};
 #[cfg(feature = "notify-fcm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify-fcm")))]
 pub use fcm::{
-    FcmChannel, FcmConfig, FcmCredentialFuture, FcmCredentialResolver, FcmError, FcmMessage,
-    FcmTarget, DEFAULT_FCM_ENDPOINT_BASE, DEFAULT_FCM_TOKEN_URI,
+    DEFAULT_FCM_ENDPOINT_BASE, DEFAULT_FCM_TOKEN_URI, FcmChannel, FcmConfig, FcmCredentialFuture,
+    FcmCredentialResolver, FcmError, FcmMessage, FcmTarget,
 };
 pub use inbox::{DatabaseNotification, Notifications};
 pub use notification::{
-    Notification, Recipient, MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_RECIPIENT_ID_BYTES,
-    MAX_RECIPIENT_KIND_BYTES,
+    MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES, Notification,
+    Recipient,
 };
 pub use plugin::{NotifyCapability, NotifyPlugin};
 pub use relay::{NotifyRelay, RelayReport};
@@ -97,19 +97,20 @@ pub use sms::{
 #[cfg_attr(docsrs, doc(cfg(all(feature = "notify", feature = "mail"))))]
 pub use smtp::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};
 pub use store::{
-    ChannelStatus, DeadLetter, DeadLetterReplay, NewNotification, NotifyStore, NotifyStoreBackend,
-    NotifyStoreFuture, NotifyTables, OutboxDelivery, SqlNotifyStore, DEAD_LETTER_TABLE,
-    MAX_COUNTED_PENDING_ROWS, MAX_PURGE_IDS, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
+    ChannelStatus, DEAD_LETTER_TABLE, DeadLetter, DeadLetterReplay, MAX_COUNTED_PENDING_ROWS,
+    MAX_PURGE_IDS, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, NewNotification, NotifyStore,
+    NotifyStoreBackend, NotifyStoreFuture, NotifyTables, OUTBOX_TABLE, OutboxDelivery,
+    SqlNotifyStore,
 };
 #[cfg(feature = "notify-webpush")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify-webpush")))]
 pub use webpush::{
-    encrypt_web_push_payload, sign_vapid_jwt, DeclarativeWebPushNotification, WebPushChannel,
-    WebPushConfig, WebPushCredentialFuture, WebPushCredentialResolver, WebPushError,
-    WebPushMessage, WebPushNotification, WebPushNotificationAction, WebPushSubscription,
-    WebPushUrgency, DECLARATIVE_WEBPUSH_CONTENT_TYPE, DECLARATIVE_WEBPUSH_VERSION,
-    DEFAULT_VAPID_EXPIRATION, DEFAULT_WEBPUSH_CONTENT_TYPE, DEFAULT_WEBPUSH_TTL,
-    MAX_VAPID_EXPIRATION, MAX_WEBPUSH_PAYLOAD_BYTES,
+    DECLARATIVE_WEBPUSH_CONTENT_TYPE, DECLARATIVE_WEBPUSH_VERSION, DEFAULT_VAPID_EXPIRATION,
+    DEFAULT_WEBPUSH_CONTENT_TYPE, DEFAULT_WEBPUSH_TTL, DeclarativeWebPushNotification,
+    MAX_VAPID_EXPIRATION, MAX_WEBPUSH_PAYLOAD_BYTES, WebPushChannel, WebPushConfig,
+    WebPushCredentialFuture, WebPushCredentialResolver, WebPushError, WebPushMessage,
+    WebPushNotification, WebPushNotificationAction, WebPushSubscription, WebPushUrgency,
+    encrypt_web_push_payload, sign_vapid_jwt,
 };
 
 #[cfg(doctest)]

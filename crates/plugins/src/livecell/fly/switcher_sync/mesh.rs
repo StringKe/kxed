@@ -1,6 +1,6 @@
 use super::{
-    apply_switcher_entries, filter_switcher_entries, is_public_https_url, SwitcherAppEntry,
-    SwitcherAppsRequest, SwitcherAppsSnapshot, SwitcherPublishFailure, SwitcherPublishReport,
+    SwitcherAppEntry, SwitcherAppsRequest, SwitcherAppsSnapshot, SwitcherPublishFailure,
+    SwitcherPublishReport, apply_switcher_entries, filter_switcher_entries, is_public_https_url,
 };
 use crate::livecell::fly::FlyAccounts;
 use crate::mesh::plugin::MeshHandlerRegistrar;

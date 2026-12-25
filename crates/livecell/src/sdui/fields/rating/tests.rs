@@ -1,7 +1,7 @@
 use super::Rating;
 use crate::sdui::schema::{ClosureCtx, Validator};
 use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render(field: &Rating, state: Value) -> String {
@@ -92,9 +92,11 @@ fn readonly_renders_a_non_interactive_image_instead_of_form_controls() {
 fn required_rating_without_a_submitted_value_fails_validation() {
     let field = Rating::make("score").required();
     assert!(!Validator::new().field(&field).is_valid(&json!({})));
-    assert!(Validator::new()
-        .field(&field)
-        .is_valid(&json!({"score": "4"})));
+    assert!(
+        Validator::new()
+            .field(&field)
+            .is_valid(&json!({"score": "4"}))
+    );
 }
 
 #[test]

@@ -6,8 +6,8 @@ use crate::sdui::panel::hook_slots::{
 };
 use crate::sdui::schema::{ClosureCtx, ElementKind, PositionDefault, SchemaNode};
 use crate::sdui::{
-    push_assets, render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
-    RenderSsr,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets, render_with_assets,
+    view,
 };
 
 impl PageLayout {

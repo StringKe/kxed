@@ -3,8 +3,8 @@
 use super::{Access, Counter};
 use crate::fly::panel::Panel;
 use crate::sdui::{LiveErrorKind, LivecellRuntime, MountError, Viewer};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 const SETTINGS: &str = "href=\"/admin/settings\"";
 

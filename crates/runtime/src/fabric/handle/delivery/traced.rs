@@ -1,7 +1,7 @@
 use super::UserPushError;
 use crate::fabric::handle::FabricHandle;
 use crate::fabric::types::{
-    AckError, AskError, Dest, Envelope, Reject, ReplyParts, TopicId, Uid, TRACE_LEN,
+    AckError, AskError, Dest, Envelope, Reject, ReplyParts, TRACE_LEN, TopicId, Uid,
 };
 use bytes::Bytes;
 use std::future::Future;

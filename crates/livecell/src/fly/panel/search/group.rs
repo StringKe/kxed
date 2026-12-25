@@ -1,7 +1,7 @@
 //! 一个 Resource 的一组结果：Panel 准入放行列表地址之后，先核对列表权限，放行了才取 `global_search`，每条结果另经 `access(viewer, Some(id))` 核对 `View`。
 
 use super::{BoundGroup, BoundSearcher, Group, Outcome, SearchCall, Searcher};
-use crate::fly::{authorize_bounded, ResourceContract, ResourceOperation, ResourceRoutes};
+use crate::fly::{ResourceContract, ResourceOperation, ResourceRoutes, authorize_bounded};
 use crate::sdui::{MountCtx, SearchResult, WarnWindow};
 use std::sync::{Arc, LazyLock};
 use tokio::time::timeout_at;

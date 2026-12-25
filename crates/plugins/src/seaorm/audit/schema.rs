@@ -1,9 +1,9 @@
-use super::stamp::now;
 use super::DateTimeUtc;
+use super::stamp::now;
 use crate::seaorm::AsConnection;
 use kxed_core::audit::{
-    actor_id_type, actor_id_zero, now_expr, timestamp_type, ActorIdKind, SqlDialect, AUDIT_COLUMNS,
-    MAX_ACTOR_TYPE_BYTES,
+    AUDIT_COLUMNS, ActorIdKind, MAX_ACTOR_TYPE_BYTES, SqlDialect, actor_id_type, actor_id_zero,
+    now_expr, timestamp_type,
 };
 use sea_orm::sea_query::{ColumnDef, Expr, Table};
 use sea_orm::{ConnectionTrait, DbErr, TransactionSession, TransactionTrait};
@@ -274,8 +274,17 @@ fn definitions(
     } else {
         ColumnNullability::NotNull(Some(Fill::Blank))
     };
-    let [created_at, created_by_id, created_by_type, updated_at, updated_by_id, updated_by_type, deleted_at, deleted_by_id, deleted_by_type] =
-        AUDIT_COLUMNS;
+    let [
+        created_at,
+        created_by_id,
+        created_by_type,
+        updated_at,
+        updated_by_id,
+        updated_by_type,
+        deleted_at,
+        deleted_by_id,
+        deleted_by_type,
+    ] = AUDIT_COLUMNS;
     [
         (created_at, time, time_constraint),
         (created_by_id, &id, actor_id_constraint),

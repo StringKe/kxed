@@ -12,12 +12,12 @@ pub use kxed_runtime::http_client::ProtocolRetryPolicy;
 pub use multipart::{MultipartForm, MultipartPart};
 pub use redirect::RedirectPolicy;
 pub use request::HttpRequest;
-pub use response::{parse_retry_after, HttpResponse, MAX_RESPONSE_BYTES};
+pub use response::{HttpResponse, MAX_RESPONSE_BYTES, parse_retry_after};
 
 use crate::http_client::{HttpClientConfig, HttpClientError};
 use kxed_core::plugin::PluginResult;
 use kxed_core::{AppCtx, RequestContext};
-use pool::{build_default_pair, ClientPoolCache, ClientPoolKey};
+use pool::{ClientPoolCache, ClientPoolKey, build_default_pair};
 use reqwest::Method;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

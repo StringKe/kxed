@@ -1,7 +1,7 @@
 //! 五张可选扩展表 DDL 生成器（按 `IdentitySchemaOptions` 开关按需生成）。
 
 use super::ddl_common::{
-    ascii_bin, audit_cols_ddl, col_comment, push_table, ts_type, utf8_bin, IdentitySchemaOptions,
+    IdentitySchemaOptions, ascii_bin, audit_cols_ddl, col_comment, push_table, ts_type, utf8_bin,
 };
 use crate::identity::store::IdentityTables;
 use crate::seaorm::SqlDialect;

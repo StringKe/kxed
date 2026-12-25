@@ -1,6 +1,6 @@
 //! `DatePicker` / `DateTimePicker` 时区双向转换合同测试（含 `@alpinejs/csp` 子集校验、DST 边界与存量兼容）。
 
-use super::{render, CalendarLevel, DatePicker, DateTimePicker};
+use super::{CalendarLevel, DatePicker, DateTimePicker, render};
 use crate::sdui::Dehydrator;
 use serde_json::json;
 
@@ -113,8 +113,8 @@ fn datetime_picker_dst_gap_and_fold_dehydrate_predictably() {
 #[tokio::test]
 async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
     use crate::fly::panel::{
-        MemoryTimezoneStore, Panel, PanelAccess, PanelDefaults, TimezoneSwitcher,
-        ACTION_SET_TIMEZONE,
+        ACTION_SET_TIMEZONE, MemoryTimezoneStore, Panel, PanelAccess, PanelDefaults,
+        TimezoneSwitcher,
     };
     use crate::sdui::{
         ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, LiveComponent, LiveResult,

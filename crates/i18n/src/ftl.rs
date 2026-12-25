@@ -42,7 +42,7 @@ pub fn read_messages(locale: &Locale, ftl: &str) -> Result<Vec<MessageEntry>, I1
                 _ => {
                     return Err(syntax_error(format!(
                         "message `{key}` must have a value and no attributes"
-                    )))
+                    )));
                 }
             };
             if !seen.insert(key.clone()) {

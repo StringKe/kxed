@@ -1,7 +1,7 @@
+use crate::resident::Resident;
 use crate::resident::error::ResidentCallError;
 use crate::resident::payload;
 use crate::resident::wire::{self, ResidentCallReply, WireError};
-use crate::resident::Resident;
 use bytes::Bytes;
 
 pub(super) fn encode_business_reply<R: Resident>(

@@ -5,7 +5,7 @@ use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, Process
 use kxed_core::{AppCtx, ConfigLoader, ConfigRepository, ExposeSecret, StatusCode};
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DbBackend, Statement};
 use kxed_plugins::seaorm::{
-    AppCtxDatabase, DatabaseConfig, SeaOrmPlugin, DATABASE_CONNECTION_MISSING,
+    AppCtxDatabase, DATABASE_CONNECTION_MISSING, DatabaseConfig, SeaOrmPlugin,
 };
 use std::path::Path;
 use std::process::Command;

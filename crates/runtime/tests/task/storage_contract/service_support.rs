@@ -1,5 +1,5 @@
-use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
+use kxed_core::plugin::PluginManager;
 use kxed_runtime::task::storage::{TaskStore, TaskStoreError};
 use kxed_runtime::task::{
     NormalTask, ResultReadError, TaskCtx, TaskHandle, TaskMode, TaskResult, TaskService,

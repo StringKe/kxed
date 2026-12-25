@@ -1,15 +1,14 @@
 use crate::auth::config::is_valid_redis_key_prefix;
 use crate::auth::stateful::store::redis_ops::{
-    self, absolute_ttl_secs, del_key, del_keys, encode_record, get_raw, is_valid_namespace,
-    mget_raw, sadd_id, smembers, srem_ids, unavailable, DEFAULT_KEY_PREFIX,
-    MAX_SESSIONS_PER_SUBJECT,
+    self, DEFAULT_KEY_PREFIX, MAX_SESSIONS_PER_SUBJECT, absolute_ttl_secs, del_key, del_keys,
+    encode_record, get_raw, is_valid_namespace, mget_raw, sadd_id, smembers, srem_ids, unavailable,
 };
 use crate::auth::stateful::store::{evict_oldest_ids, replaced, should_touch};
 use crate::auth::{
     AuthAudit, AuthError, AuthStore, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
 };
-use crate::redis::fred::prelude::ClientLike;
 use crate::redis::RedisPool;
+use crate::redis::fred::prelude::ClientLike;
 use std::fmt;
 
 const CAS_ATTEMPTS: usize = 4;

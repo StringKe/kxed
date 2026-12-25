@@ -3,7 +3,7 @@ use crate::{AppCtx, AppErr};
 use axum::extract::OriginalUri;
 use axum::http::{Request, Uri};
 use axum::response::{IntoResponse, Response};
-use futures_util::future::{ready, Either, Ready};
+use futures_util::future::{Either, Ready, ready};
 use std::task::{Context, Poll};
 use tower::{Layer, Service};
 

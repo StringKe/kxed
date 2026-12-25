@@ -4,8 +4,8 @@ use crate::fly::resource::access::{authorize_bounded, settle_row};
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
 use crate::sdui::actions::modal_open_field;
 use crate::sdui::{
-    modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx, FormState,
-    ProcedureRunner, Viewer,
+    ComponentEvent, ComponentOperation, EventCtx, FormState, ProcedureRunner, Viewer, modal_field,
+    modal_scope,
 };
 use futures_util::FutureExt;
 use serde_json::Value;

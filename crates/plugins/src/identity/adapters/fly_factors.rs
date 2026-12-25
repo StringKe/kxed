@@ -2,7 +2,7 @@
 
 use super::fly::FlyIdentityAdapter;
 use super::fly_tokens::{extract_profile_fields, map_identity_to_account_err};
-use crate::identity::compat::{is_constant_time_str_eq, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, is_constant_time_str_eq};
 use crate::identity::error::IdentityError;
 use crate::identity::hooks::RiskCtx;
 use crate::identity::model::{
@@ -14,8 +14,8 @@ use crate::identity::types::{
 };
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell::fly::account::{
-    account_id, is_valid_account_name, AccountError, AccountLogin, AccountPrincipal, AccountTenant,
-    NewAccount, PendingTotp, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
+    AccountError, AccountLogin, AccountPrincipal, AccountTenant, DEFAULT_TENANT,
+    DEFAULT_TENANT_NAME, NewAccount, PendingTotp, account_id, is_valid_account_name,
 };
 use kxed_livecell::sdui::Viewer;
 use std::net::IpAddr;

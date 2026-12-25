@@ -1,8 +1,8 @@
 use crate::seaorm::connection::cause::{migration_diagnostic, redact_connection_urls};
 use crate::seaorm::{
+    MigrationLock, PRIORITY_PLUGIN, PluginMigrations, SeaOrmMigrations, SeaOrmPlugin,
     app_pending_migrations, is_registered_plugin_migration, load_app_migration_models,
-    registered_plugin_migrations, MigrationLock, PluginMigrations, SeaOrmMigrations, SeaOrmPlugin,
-    PRIORITY_PLUGIN,
+    registered_plugin_migrations,
 };
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
@@ -10,7 +10,7 @@ use sea_orm::sea_query::{Alias, IntoIden};
 use sea_orm::{ConnectionTrait, Database, DbBackend, DbErr, DynIden, Statement};
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{
-    seaql_migrations, MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
+    MigrationName, MigrationTrait, MigratorTrait, SchemaManager, seaql_migrations,
 };
 
 const CUSTOM_MIGRATION_TABLE: &str = "e3_shared_migrations";
@@ -151,8 +151,10 @@ async fn app_migrator_automatically_ignores_registered_plugin_migrations() {
     assert_eq!(app_states[0].name, "m20261216_000001_app_orders");
     assert!(app_states[0].applied);
 
-    assert!(registered_plugin_migrations(CUSTOM_MIGRATION_TABLE)
-        .contains("m20261216_000001_acme_domain_outbox"));
+    assert!(
+        registered_plugin_migrations(CUSTOM_MIGRATION_TABLE)
+            .contains("m20261216_000001_acme_domain_outbox")
+    );
     assert!(is_registered_plugin_migration(
         CUSTOM_MIGRATION_TABLE,
         "m20261216_000001_acme_domain_outbox"
@@ -163,10 +165,12 @@ async fn app_migrator_automatically_ignores_registered_plugin_migrations() {
         .get::<sea_orm::DatabaseConnection>()
         .expect("db");
     // 业务 Migrator 直接查待执行迁移与已执行模型，不会因共用元表里存在自定义前缀插件迁移而报错。
-    assert!(SharedTableAppMigrator::get_pending_migrations(db.as_ref())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        SharedTableAppMigrator::get_pending_migrations(db.as_ref())
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(
         app_pending_migrations::<SharedTableAppMigrator, _>(db.as_ref())
             .await
@@ -180,9 +184,11 @@ async fn app_migrator_automatically_ignores_registered_plugin_migrations() {
     ))
     .await
     .unwrap();
-    assert!(SharedTableAppMigrator::get_pending_migrations(db.as_ref())
-        .await
-        .is_err());
+    assert!(
+        SharedTableAppMigrator::get_pending_migrations(db.as_ref())
+            .await
+            .is_err()
+    );
 
     running.shutdown().await.expect("shutdown");
 }
@@ -275,10 +281,12 @@ async fn tidb_migration_diagnostic_and_shared_table_plugin_filter() {
         .get::<SeaOrmMigrations>()
         .expect("SeaOrmMigrations");
     assert!(migrations.pending().await.unwrap().is_empty());
-    assert!(app_pending_migrations::<SharedTableAppMigrator, _>(&db)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        app_pending_migrations::<SharedTableAppMigrator, _>(&db)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     running.shutdown().await.expect("TiDB shutdown");
 
     for tbl in [

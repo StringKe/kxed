@@ -6,7 +6,7 @@ mod stop;
 use crate::notify::channel::{self, Outcome};
 use crate::notify::store::outbox::Delivery;
 use crate::notify::store::sql::{millis, now_ms};
-use crate::notify::store::{NotifyStore, MAX_PURGE_IDS};
+use crate::notify::store::{MAX_PURGE_IDS, NotifyStore};
 use crate::notify::{NotifyConfig, NotifyError, Recipient};
 use crate::outbox::{LeaseOwner, StopGate};
 use futures_util::stream::{self, StreamExt};

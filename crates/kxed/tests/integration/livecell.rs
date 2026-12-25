@@ -1,16 +1,16 @@
 // Counter 页面用 schema 层的 TextInput 证明 `field:*` wire 契约端到端成立，因此整文件按 sdui feature 编译。
 
 use futures_util::StreamExt;
+use kxed::App;
 use kxed::plugins::livecell::sdui::{SchemaRender, TextInput};
 use kxed::plugins::livecell::{
     ComponentEvent, Effect, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin,
     MountCtx, QueryCtx, RenderCtx, RenderSsr,
 };
 use kxed::view::view;
-use kxed::App;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::support::{event, http, ws_send, Mounted};
+use crate::support::{Mounted, event, http, ws_send};
 
 /// mount 失败时把业务方的原始错误串带出去等于把连接串与凭据发给浏览器。
 struct LeakyPage;
@@ -275,10 +275,12 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     let response = socket.next().await.unwrap().unwrap();
     let response: Value = serde_json::from_str(response.to_text().unwrap()).unwrap();
     assert_eq!(response["revision"], 3);
-    assert!(response["effects"][0]["html"]
-        .as_str()
-        .unwrap()
-        .contains("Alice"));
+    assert!(
+        response["effects"][0]["html"]
+            .as_str()
+            .unwrap()
+            .contains("Alice")
+    );
 
     socket.close(None).await.expect("disconnect WebSocket");
 

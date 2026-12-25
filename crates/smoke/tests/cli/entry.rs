@@ -1,7 +1,7 @@
 //! 不带参数与带 `serve` 是同一条服务路径；全局选项里 `-v` 对它生效，只作用于命令结果的选项被拒绝。
 
-use crate::service::{request, Service};
-use crate::support::{cli, Workdir, INFO_LINE};
+use crate::service::{Service, request};
+use crate::support::{INFO_LINE, Workdir, cli};
 
 #[test]
 fn serve_and_no_arguments_both_run_the_service() {

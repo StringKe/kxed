@@ -8,14 +8,14 @@ mod transitions;
 pub use signal::TOPIC;
 
 use super::entity::{customer, order, order_event, order_line};
-use super::{clock, iso, iso_opt, yuan, Shop};
+use super::{Shop, clock, iso, iso_opt, yuan};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::seaorm::audit::DateTimeUtc;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter,
     QueryOrder,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub const STATUSES: [(&str, &str); 5] = [

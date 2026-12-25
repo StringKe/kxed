@@ -1,21 +1,21 @@
 //! 真实本机 TiDB (`127.0.0.1:4100`) 存量旧表（旧 Fly 5 表 + TOTP + 恢复码 + OAuth + Passkey）无损升级端到端验证。
 
-use super::{default_test_config, test_keyring, TestIdentityHarness};
-use crate::auth::{hash_recovery_code, recovery_codes, TotpSecret};
+use super::{TestIdentityHarness, default_test_config, test_keyring};
+use crate::auth::{TotpSecret, hash_recovery_code, recovery_codes};
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::config::PasskeyRealmConfig;
 use crate::identity::factors::{
     OAuthCallbackInput, OAuthProviderProfile, PasskeyFinishLoginInput, PasswordFactor,
 };
 use crate::identity::migrate::{
-    migrate_legacy_fly, migrate_legacy_oauth_identities, migrate_legacy_passkeys,
-    LegacyFlyMigrateOptions, LegacyFlyTables,
+    LegacyFlyMigrateOptions, LegacyFlyTables, migrate_legacy_fly, migrate_legacy_oauth_identities,
+    migrate_legacy_passkeys,
 };
 use crate::identity::model::{CredentialStatus, CredentialType, IdentityType};
 use crate::identity::store::sql::SqlIdentityStore;
 use crate::identity::types::{IssueSessionOptions, LoginOutcome, PasswordLoginRequest};
-use kxed_core::crypto::Crypto;
 use kxed_core::SecretString;
+use kxed_core::crypto::Crypto;
 use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
 use std::sync::Arc;
 
@@ -274,11 +274,12 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
             .verify_totp_or_recovery_for_user(2001, &raw_recovery)
             .await
             .expect("legacy Fly recovery code must verify");
-        assert!(h
-            .service
-            .verify_totp_or_recovery_for_user(2001, &raw_recovery)
-            .await
-            .is_err());
+        assert!(
+            h.service
+                .verify_totp_or_recovery_for_user(2001, &raw_recovery)
+                .await
+                .is_err()
+        );
 
         // 3. rekey-secrets 自动将旧 Fly TOTP 密文重加密升级为新 AAD 格式。
         let rekey = h

@@ -1,4 +1,4 @@
-use super::{aggregate, job, median, quantile_us, trial, Settings};
+use super::{Settings, aggregate, job, median, quantile_us, trial};
 use crate::targets::Surface;
 use kxed::serde_json::json;
 use kxed_bench::launch::Launcher;

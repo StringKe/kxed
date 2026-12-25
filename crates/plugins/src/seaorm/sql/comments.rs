@@ -1,7 +1,7 @@
 //! 框架内部表在 MySQL / TiDB 上的中文表、列与索引注释：建表片段与存量表补齐。
 
-use crate::seaorm::sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
 use std::collections::{HashMap, HashSet};
 
 /// 转义注释文本中的反斜杠与单引号。

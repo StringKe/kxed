@@ -7,8 +7,8 @@ use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::{DomainEventEnvelope, NewOutboxRecord};
 use futures_util::future::BoxFuture;
 use kxed_core::plugin::{BackgroundDrain, PluginStopSignal};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 

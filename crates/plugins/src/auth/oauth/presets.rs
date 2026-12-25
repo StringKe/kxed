@@ -1,4 +1,4 @@
-use super::{AppleClientSecretConfig, OAuthProviderConfig, APPLE_ISSUER};
+use super::{APPLE_ISSUER, AppleClientSecretConfig, OAuthProviderConfig};
 use kxed_core::SecretString;
 
 const GOOGLE_AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";

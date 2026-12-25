@@ -1,6 +1,6 @@
 //! 安全与并发回归矩阵（用例 13~14）：Settings 热策略覆盖、OAuth Login CSRF 与 30s 一次性跨源换票。
 
-use super::{default_test_config, TestIdentityHarness};
+use super::{TestIdentityHarness, default_test_config};
 use crate::identity::compat::AuditActorStamp;
 use crate::identity::config::RuntimePolicyOverrides;
 use crate::identity::error::IdentityError;
@@ -66,10 +66,11 @@ pub async fn case_13_settings_runtime_policy_overrides(store: SharedIdentityStor
 
     h.service
         .apply_runtime_overrides(RuntimePolicyOverrides::default());
-    assert!(h
-        .register_email("member", "resumed@example.com", "Pass#202612", true)
-        .await
-        .is_ok());
+    assert!(
+        h.register_email("member", "resumed@example.com", "Pass#202612", true)
+            .await
+            .is_ok()
+    );
 }
 
 /// 用例 14：OAuth Login CSRF 浏览器 Cookie 不匹配拒绝 + 30s 一次性跨源 `SessionTicket` 换票与防重放。

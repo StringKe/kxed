@@ -2,8 +2,8 @@ use super::super::action_slot;
 use super::super::procedures::{self as slots, not_implemented, slot_write};
 use super::ResourceContract;
 use crate::fly::resource::{ResourceAccess, ResourceError};
-use crate::sdui::table::SharedRecordSource;
 use crate::sdui::Viewer;
+use crate::sdui::table::SharedRecordSource;
 use serde_json::Value;
 use std::future::Future;
 

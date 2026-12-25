@@ -1,13 +1,13 @@
 //! 服务端分页便捷助手：对任意 `Select<E>` 直接下推 `COUNT(*)` 与 `LIMIT/OFFSET`，避免业务 `.all()` 全量拉回内存切片。
 
 use super::{EntityKey, SeaOrmStore, StoreResult};
-use crate::sdui::{Record, RecordPage, TableQuery, Viewer, MAX_PER_PAGE};
+use crate::sdui::{MAX_PER_PAGE, Record, RecordPage, TableQuery, Viewer};
 use sea_orm::{
-    sea_query::{Expr, SelectStatement},
     ConnectionTrait, EntityTrait, IntoActiveModel, PaginatorTrait, QuerySelect, Select,
     TryIntoModel,
+    sea_query::{Expr, SelectStatement},
 };
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 
 /// 对无 `DISTINCT` / `GROUP BY` / `LIMIT` 的查询直接构造扁平 `SELECT COUNT(*)`，避免子查询全列投影阻碍覆盖索引。
 pub(super) async fn count_rows<C: ConnectionTrait>(
@@ -158,7 +158,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::pagination_bounds;
-    use crate::sdui::{TableQuery, MAX_PER_PAGE};
+    use crate::sdui::{MAX_PER_PAGE, TableQuery};
 
     proptest::proptest! {
         #[test]

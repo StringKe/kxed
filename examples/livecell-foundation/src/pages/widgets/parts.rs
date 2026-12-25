@@ -1,10 +1,10 @@
 //! 交互组件页的组件声明与演示数据：`render` 与 `event` 复用同一纯函数声明，折叠面板的 `change` 按渲染时的面板集合解析事件。
 
 use kxed::plugins::livecell::sdui::{
-    search_loader, Collapse, CollapsePanel, GlobalSearchSource, Schema, SchemaNode, SearchResult,
-    Spoiler, Tab, Tabs,
+    Collapse, CollapsePanel, GlobalSearchSource, Schema, SchemaNode, SearchResult, Spoiler, Tab,
+    Tabs, search_loader,
 };
-use kxed::view::{view, View};
+use kxed::view::{View, view};
 
 pub const TABS: [(&str, &str); 3] = [
     ("overview", "Overview"),

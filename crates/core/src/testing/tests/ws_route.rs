@@ -1,8 +1,8 @@
 use super::super::PluginHarness;
-use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginRun, PluginStop};
 use crate::WsRoutes;
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginRun, PluginStop};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct WsRoutePlugin;
 

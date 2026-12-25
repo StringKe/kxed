@@ -1,5 +1,5 @@
 use super::server::Server;
-use super::service_support::{settings, settled, Host, Probe, EVENT_LIMIT};
+use super::service_support::{EVENT_LIMIT, Host, Probe, settings, settled};
 use super::support::Fixture;
 use kxed_core::AppErr;
 use kxed_runtime::task::storage::TaskStore;

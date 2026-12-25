@@ -2,8 +2,8 @@
 //! 重试缺死信的声明在 `config check` 与 `serve` 下给出同一条告警。
 //! 两进程场景在 SQLite 文件库上随 gate 运行，`redis_` 版本在 `task-kv` 轮次的专用 Redis 与 Valkey 上运行。
 
-use crate::service::{request, Service};
-use crate::support::{cli, until, Workdir};
+use crate::service::{Service, request};
+use crate::support::{Workdir, cli, until};
 use std::time::Duration;
 
 /// 缺省 `tasks.storage.poll_interval`（100ms）的 5 倍：运行中写下的暂停在这之后两个进程都已读回。

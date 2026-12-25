@@ -8,8 +8,8 @@ use super::definition::{FlowDefinition, StepDone, StepFailure};
 use super::runner::Flow;
 use crate::state_machine::{MemoryStateMachineStore, StateMachineHandle};
 use serde_json::Value;
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 pub(super) const RETRY_DELAY: Duration = Duration::from_millis(1);

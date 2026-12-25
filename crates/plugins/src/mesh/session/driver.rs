@@ -1,4 +1,4 @@
-use super::{handshake, inbound, PeerSession, SessionContext, SessionShared, PROBE_PING_BIT};
+use super::{PROBE_PING_BIT, PeerSession, SessionContext, SessionShared, handshake, inbound};
 use crate::mesh::codec::{FrameDecoder, FrameEncoder};
 use crate::mesh::error::{MeshError, RemoteError};
 use crate::mesh::protocol::{HelloRejectCode, MeshFrame};
@@ -8,8 +8,8 @@ use crate::mesh::transport::{TransportReader, TransportWriter};
 use crate::mesh::types::MeshDirection;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;

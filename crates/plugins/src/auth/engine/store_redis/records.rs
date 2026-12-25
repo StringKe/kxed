@@ -1,4 +1,4 @@
-use super::{redis_err, RedisEntityStore};
+use super::{RedisEntityStore, redis_err};
 use crate::auth::engine::store::{
     StoredEdge, StoredEntity, StoredPolicy, StoredPolicyTemplate, StoredTemplateLink,
 };

@@ -4,8 +4,8 @@
 use super::{config, scalar, server_with, session, unique_table};
 use crate::seaorm::tests::metrics_support::Counters;
 use crate::seaorm::{
-    transaction_for, RollbackConfirmation, TimedTransactionError, TimeoutPhase,
-    TransactionTimeoutOptions,
+    RollbackConfirmation, TimedTransactionError, TimeoutPhase, TransactionTimeoutOptions,
+    transaction_for,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::sqlx::{self, Connection, MySqlConnection};

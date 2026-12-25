@@ -2,7 +2,7 @@
 //! 的键必须已登记，「集群一致键」一节的表格必须与代码登记的集合逐项相同，运维才能照表核对指纹。
 
 use super::markdown::outline;
-use super::{read, sources, Tracked};
+use super::{Tracked, read, sources};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -36,7 +36,10 @@ pub fn registered(path: &str, source: &str) -> Result<Vec<String>, String> {
             .filter_map(|(at, _)| code[at + NAMESPACE.len()..].split('"').next())
             .collect();
         let [namespace] = namespaces.as_slice() else {
-            return Err(format!("{path}: registers cluster_consistent keys {keys:?} but has {} `const NAMESPACE` definitions; keep the section and its config_section! in one file", namespaces.len()));
+            return Err(format!(
+                "{path}: registers cluster_consistent keys {keys:?} but has {} `const NAMESPACE` definitions; keep the section and its config_section! in one file",
+                namespaces.len()
+            ));
         };
         registered.extend(qualified(namespace, keys));
     }

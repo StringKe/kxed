@@ -1,18 +1,18 @@
 mod refresh;
 
-use crate::seaorm::audit::history::{probe_table, AuditLogStore, AuditTables, AuditTablesError};
+use crate::seaorm::SeaOrmPlugin;
+use crate::seaorm::audit::history::{AuditLogStore, AuditTables, AuditTablesError, probe_table};
 use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::sea_orm_migration::MigrationTrait;
-use crate::seaorm::SeaOrmPlugin;
+use crate::settings::SettingsConfig;
 use crate::settings::events::{SettingsChangeEvent, SettingsEventBus};
-use crate::settings::flags::handle::{check_name, DeclaredFeature};
+use crate::settings::flags::handle::{DeclaredFeature, check_name};
 use crate::settings::flags::store::{FeatureFlagStore, SqlFeatureFlagStore};
 use crate::settings::flags::{FeatureMeta, FeatureRollout, FeatureSnapshot, Features};
 use crate::settings::groups::handle::Groups;
 use crate::settings::groups::store::{SettingsStore, SqlSettingsStore};
 use crate::settings::tables::{SettingsSchemaMigration, SettingsTables, SettingsTablesError};
 use crate::settings::trace::SettingsTraceContributor;
-use crate::settings::SettingsConfig;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,

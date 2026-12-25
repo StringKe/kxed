@@ -1,17 +1,17 @@
 //! `App::axum_router(GrpcRoutes)` 让 `routes` 为每个 gRPC service 列出一行，合入的路由不接管未匹配的 HTTP 路径。
 
 use super::{json_of, rows_at};
+use crate::App;
 use crate::app::cli::builtin::routes::ROUTES;
 use crate::app::config_check_tests::runtime_with;
 use crate::grpc::GrpcRoutes;
 use crate::protocol::get;
-use crate::App;
 use axum::http::{Method, Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kxed_core::command::ParsedArgs;
 use serde_json::json;
 use std::convert::Infallible;
-use std::future::{ready, Ready};
+use std::future::{Ready, ready};
 use std::task::{Context, Poll};
 use tonic::body::Body;
 

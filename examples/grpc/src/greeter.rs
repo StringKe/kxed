@@ -3,8 +3,8 @@ use crate::proto::greeter_server::{Greeter, GreeterServer};
 use crate::proto::{
     ArchiveReply, ArchiveRequest, CountdownReply, CountdownRequest, HelloReply, HelloRequest,
 };
-use futures_util::{stream, Stream};
-use kxed::grpc::{status, GrpcRoutes};
+use futures_util::{Stream, stream};
+use kxed::grpc::{GrpcRoutes, status};
 use kxed::prelude::*;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};

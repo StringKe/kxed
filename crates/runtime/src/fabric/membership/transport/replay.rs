@@ -137,7 +137,7 @@ impl ReplayWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ring::aead::{UnboundKey, AES_256_GCM};
+    use ring::aead::{AES_256_GCM, UnboundKey};
 
     fn key() -> LessSafeKey {
         LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &[7; 32]).unwrap())

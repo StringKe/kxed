@@ -1,6 +1,6 @@
 //! PAT / 个人与服务 API Key 因子：双密钥重叠零停机轮换、`abilities` 白名单、`<=90d` 到期上限、IP/CIDR 与单令牌限流。
 
-use crate::identity::compat::{generate_opaque_token, hash_token, UtcTimestamp};
+use crate::identity::compat::{UtcTimestamp, generate_opaque_token, hash_token};
 use crate::identity::config::ApiKeyPolicy;
 use crate::identity::error::IdentityError;
 use crate::identity::model::ApiKeyMeta;

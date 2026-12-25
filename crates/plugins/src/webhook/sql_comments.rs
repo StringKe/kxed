@@ -1,9 +1,9 @@
 //! Webhook outbox 与入站去重表在 MySQL / TiDB 上的中文表、列与索引注释。
 
 use super::tables::WebhookTables;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
-use crate::seaorm::SqlDialect;
 
 pub(super) const OUTBOX_TABLE_COMMENT: &str =
     "Webhook outbox：待投递的出站 Webhook 记录、重试状态与租约";

@@ -3,9 +3,9 @@
 
 use super::{ItemPlan, Repeater, RepeaterColumn, RepeaterItem};
 use crate::sdui::schema::{
-    nested::RenderedPaths, prepared::PreparedField, ClosureCtx, ElementKind,
+    ClosureCtx, ElementKind, nested::RenderedPaths, prepared::PreparedField,
 };
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
 impl Repeater {
     /// 紧凑表格模式：表头列定义 + 行内紧凑编辑网格，适配阶梯奖励表、费率表与明细录入。

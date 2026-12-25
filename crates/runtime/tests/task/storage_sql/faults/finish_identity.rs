@@ -1,11 +1,11 @@
-use super::{until, DatabaseFixture, FaultStore, Host};
+use super::{DatabaseFixture, FaultStore, Host, until};
 use bytes::Bytes;
 use kxed_runtime::task::storage::{TaskLease, TaskStore};
 use kxed_runtime::task::{NormalTask, TaskCtx, TaskFuture, TaskMode, TaskSpec, TaskStatus};
-use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
-use std::sync::atomic::Ordering;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 pub(super) type FinishRace =
     Box<dyn FnOnce(TaskLease, TaskStatus, Bytes) -> TaskFuture<'static, ()> + Send>;

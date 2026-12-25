@@ -5,7 +5,7 @@ use axum::http::header::{
 };
 use axum::http::response::Parts;
 use axum::http::{HeaderMap, Method, Request};
-use kxed_core::{canonical_path, RequestContext};
+use kxed_core::{RequestContext, canonical_path};
 use kxed_web_site::HostCaptures;
 
 /// 经防投毒校验后提取出的可缓存请求规范化维度。

@@ -6,16 +6,16 @@ use crate::auth::{AppCtxAuth, AuthPlugin, MemoryAuthStore};
 use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use crate::session::{Session, SessionPlugin};
 use axum::{
+    Json, Router,
     extract::Extension,
     http::StatusCode,
     routing::{get, post},
-    Json, Router,
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, RequestContext};
-use kxed_livecell::fly::account::{AccountLogin, AccountPrincipal, AccountService};
-use kxed_livecell::fly::Panel;
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::Panel;
+use kxed_livecell::fly::account::{AccountLogin, AccountPrincipal, AccountService};
 use serde_json::json;
 use service::{SsoAccountService, WorkPage};
 use std::sync::Arc;
@@ -253,18 +253,24 @@ async fn external_login_passwordless_service_end_to_end_flow() {
         service.confirm_reauth(&viewer, "otp", "123456").await,
         Ok(())
     );
-    assert!(accounts
-        .confirm_reauth(&viewer, "otp", "123456")
-        .await
-        .is_ok());
-    assert!(accounts
-        .confirm_reauth(&viewer, "otp", "000000")
-        .await
-        .is_err());
-    assert!(accounts
-        .confirm_reauth(&viewer, "password", "123456")
-        .await
-        .is_err());
+    assert!(
+        accounts
+            .confirm_reauth(&viewer, "otp", "123456")
+            .await
+            .is_ok()
+    );
+    assert!(
+        accounts
+            .confirm_reauth(&viewer, "otp", "000000")
+            .await
+            .is_err()
+    );
+    assert!(
+        accounts
+            .confirm_reauth(&viewer, "password", "123456")
+            .await
+            .is_err()
+    );
 
     // 登出重定向至外部 /sso/login 且会话立即失效。
     let profile = browser.get("/admin/profile").await;

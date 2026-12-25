@@ -2,16 +2,16 @@ mod local;
 mod metrics;
 mod response;
 
-use super::{retry, Options};
-use anyhow::{ensure, Context, Result};
+use super::{Options, retry};
+use anyhow::{Context, Result, ensure};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
 pub(crate) use local::request_for;
 pub use metrics::check_cron;
-pub(crate) use response::parse;
 pub use response::Response;
+pub(crate) use response::parse;
 
 const MAX_HTTP_RESPONSE_BYTES: u64 = 2 * 1_024 * 1_024;
 

@@ -1,11 +1,11 @@
 //! Resource 的放行：槽位给了 `access` 就调它拿操作清单，否则按各操作槽位的 `admit` 派生。
 
-use super::procedures::{call, malformed, page, ResourceProcedures};
+use super::procedures::{ResourceProcedures, call, malformed, page};
 use super::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
 };
 use crate::sdui::current_procedures;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 

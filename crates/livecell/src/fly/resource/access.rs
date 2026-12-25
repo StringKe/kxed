@@ -1,6 +1,6 @@
 use super::{ResourceContract, ResourceError, ResourceErrorKind};
 use crate::sdui::Viewer;
-use futures_util::{stream, StreamExt, TryStreamExt};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use kxed_core::auth::{AttrValue, AuthzError, ColumnMapping, EntityUid, FilterPlan};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -263,8 +263,8 @@ mod tests {
     };
     use std::future::Future;
     use std::pin::Pin;
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::sync::Barrier;
 
     struct ConcurrentAuthorizer {

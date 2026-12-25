@@ -13,14 +13,14 @@ mod tests;
 mod tests_dynamic;
 
 pub use dynamic::RateBudget;
+pub use status::RateStatus;
 #[cfg(feature = "security-redis")]
 pub(crate) use status::emission_micros;
-pub use status::RateStatus;
 
-use crate::security::layer::RateStage;
 use crate::security::SecurityConfig;
+use crate::security::layer::RateStage;
 use kxed_core::plugin::{PluginResult, PluginRun};
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;

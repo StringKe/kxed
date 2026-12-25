@@ -1,12 +1,12 @@
-use super::service_support::{settings, until, Host, Probe, UNTESTED_LEASE};
+use super::service_support::{Host, Probe, UNTESTED_LEASE, settings, until};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::storage::{CronAdmission, CronAdvance, SqlTaskStore, TaskLease};
 use kxed_runtime::task::{
     CancellationToken, TaskId, TaskOutcome, TaskService, TaskSettings, TaskStatus, TaskSubmitError,
 };
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::time::Duration;
 
 #[cfg(all(feature = "task-postgres", feature = "task-mysql"))]

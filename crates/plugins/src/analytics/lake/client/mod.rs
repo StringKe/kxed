@@ -6,15 +6,15 @@ mod wire;
 pub(crate) use wire::ResultSet;
 
 use super::dsn::Endpoint;
-use crate::search::http::{HttpClient, Reply};
 use crate::search::SearchError;
+use crate::search::http::{HttpClient, Reply};
 use kill::KillGuard;
 use kxed_utils::log_gate::LogWindow;
 use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder, StatusCode};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
-use wire::{page_path, ErrorBody, Pagination, QueryRequest, QueryResponse, Session};
+use wire::{ErrorBody, Pagination, QueryRequest, QueryResponse, Session, page_path};
 
 const ENGINE: &str = "lake";
 const HEADER_WAREHOUSE: &str = "X-DATABEND-WAREHOUSE";

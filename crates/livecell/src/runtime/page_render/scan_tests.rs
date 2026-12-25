@@ -1,6 +1,6 @@
 use super::auto_diff::{count_auto_slots, diff_auto_slots};
 use super::html::html_unescape;
-use super::scan::{next_scan_event, ScanEvent, ScanState};
+use super::scan::{ScanEvent, ScanState, next_scan_event};
 use crate::PatchOp;
 
 fn measure_scan_bytes(html: &str) -> (u32, usize) {

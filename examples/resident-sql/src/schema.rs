@@ -1,6 +1,7 @@
 //! 计数器表由启动迁移建出，迁移失败即启动失败；`activate` 只认领行，不在每次激活时执行 DDL。
 
 use super::store;
+use kxed::plugins::seaorm::MigrationLock;
 use kxed::plugins::seaorm::async_trait;
 #[cfg(test)]
 use kxed::plugins::seaorm::migrate_serialized;
@@ -10,7 +11,6 @@ use kxed::plugins::seaorm::sea_orm::DbErr;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::MigrationLock;
 
 /// 多个进程同时首启时只有取得锁的进程执行迁移，其余进程拿到锁时迁移已经记录。
 pub(crate) fn lock() -> MigrationLock {

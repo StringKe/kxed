@@ -1,10 +1,10 @@
 use super::{BatchLoop, BatchLoopControl, BatchLoopOptions};
 use crate::plugin::{BackgroundDrain, PluginReadiness, PluginStopSignal};
 use crate::testing::EVENT_LIMIT;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 #[tokio::test]
 async fn idle_waiting_and_unactivated_phases_keep_in_flight_zero() {

@@ -2,8 +2,8 @@
 
 use super::bounds;
 use super::client::Probe;
-use super::run::{Run, BASELINE_READY, POLL};
-use anyhow::{anyhow, bail, ensure, Context, Result};
+use super::run::{BASELINE_READY, POLL, Run};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 

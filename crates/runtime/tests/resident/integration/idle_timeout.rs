@@ -2,8 +2,8 @@
 
 use kxed_core::plugin::AppState;
 use kxed_runtime::resident::{
-    DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentService, ResidentSettings,
-    IDLE_TIMEOUT_UNSET,
+    DeactivateReason, IDLE_TIMEOUT_UNSET, Resident, ResidentCtx, ResidentId, ResidentService,
+    ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

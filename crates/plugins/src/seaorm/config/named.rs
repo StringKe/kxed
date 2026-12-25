@@ -1,4 +1,4 @@
-use super::{section_error, DatabaseConfig, SqliteJournalMode, TiDbSessionPresetConfig};
+use super::{DatabaseConfig, SqliteJournalMode, TiDbSessionPresetConfig, section_error};
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
 use std::collections::BTreeMap;

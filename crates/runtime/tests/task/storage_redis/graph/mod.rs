@@ -1,4 +1,4 @@
-use super::support::{admission, claim, Fixture};
+use super::support::{Fixture, admission, claim};
 use kxed_runtime::task::storage::{
     GraphAppendOutcome, GraphChildAdmission, GraphChildrenQuery, GraphDefinition,
     GraphMapCheckpoint, GraphStore, TaskLease, TaskStore, TaskStoreError,
@@ -124,12 +124,14 @@ async fn map_reduce_replay_bounds_order_and_state_survive_reconnection() {
     request.declarations = vec![definition().child_type];
     let pair = other.claim(request.clone()).await.unwrap();
     assert_eq!(pair.len(), 2);
-    assert!(fixture
-        .store
-        .claim(request.clone())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        fixture
+            .store
+            .claim(request.clone())
+            .await
+            .unwrap()
+            .is_empty()
+    );
     let children = other
         .graph_children(GraphChildrenQuery {
             root,
@@ -204,15 +206,17 @@ async fn map_reduce_replay_bounds_order_and_state_survive_reconnection() {
         Err(TaskStoreError::InvalidRecord)
     );
     assert!(other.begin_graph_reduce(root).await.unwrap());
-    assert!(other
-        .finish(
-            root,
-            TaskStatus::Succeeded,
-            "root-result".into(),
-            Duration::from_secs(1)
-        )
-        .await
-        .unwrap());
+    assert!(
+        other
+            .finish(
+                root,
+                TaskStatus::Succeeded,
+                "root-result".into(),
+                Duration::from_secs(1)
+            )
+            .await
+            .unwrap()
+    );
     other.close().await.unwrap();
     fixture.close().await;
 }

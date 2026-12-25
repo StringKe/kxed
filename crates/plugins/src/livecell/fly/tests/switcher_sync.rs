@@ -1,6 +1,6 @@
 use crate::livecell::fly::{
-    filter_switcher_entries, is_loopback_url, is_public_https_url, is_safe_switcher_url,
-    is_strict_production_app, SwitcherAppEntry,
+    SwitcherAppEntry, filter_switcher_entries, is_loopback_url, is_public_https_url,
+    is_safe_switcher_url, is_strict_production_app,
 };
 use kxed_core::crypto::AppConfig;
 
@@ -93,8 +93,8 @@ fn switcher_url_validation_rejects_loopback_and_unsafe_urls_in_strict_production
 async fn fly_switcher_hub_spoke_sync_enforces_acl_and_strict_production_sanitization() {
     use crate::livecell::fly::tests::service::Directory;
     use crate::livecell::fly::{
-        FlyAccounts, FlySwitcherHub, FlySwitcherSpoke, SwitcherAppsSnapshot,
-        MESH_METHOD_SWITCHER_APPS, MESH_TOPIC_SWITCHER_UPDATED,
+        FlyAccounts, FlySwitcherHub, FlySwitcherSpoke, MESH_METHOD_SWITCHER_APPS,
+        MESH_TOPIC_SWITCHER_UPDATED, SwitcherAppsSnapshot,
     };
     use crate::mesh::error::MeshError;
     use crate::mesh::test_mesh_loopback_pair;
@@ -210,7 +210,7 @@ async fn fly_switcher_hub_publishes_to_three_same_slug_spokes_and_skips_draining
     use crate::livecell::fly::{FlyAccounts, FlySwitcherHub, FlySwitcherSpoke};
     use crate::mesh::plugin::MeshHandlerRegistrar;
     use crate::mesh::{AppCtxMesh, MeshConfig, MeshPeerConfig, MeshPlugin};
-    use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+    use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
     use kxed_core::{AppCtx, SecretString};
     use std::sync::Arc;
     use std::time::{Duration, Instant};

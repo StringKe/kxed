@@ -1,13 +1,13 @@
 use super::types::Runtime;
+use crate::Result;
 use crate::mailbox::HandlerSlot;
 use crate::plugin::{PluginManager, PluginReadiness, PluginResult};
-use crate::Result;
 use kxed_runtime::fabric::{
     FabricHandle, FabricSettings as InternalFabricConfig, MembershipBackend, MembershipTermination,
     PeerDiscovery,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Fabric final shutdown 在 plugin 窗口之后的独立窗口。

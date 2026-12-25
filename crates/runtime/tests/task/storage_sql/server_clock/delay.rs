@@ -1,8 +1,8 @@
 use super::container::Engine;
 use super::{jump, start};
-use crate::service_support::{settled, until_async, Host, Probe, EVENT_LIMIT};
-use kxed_runtime::task::storage::TaskStore;
+use crate::service_support::{EVENT_LIMIT, Host, Probe, settled, until_async};
 use kxed_runtime::task::TaskOutcome;
+use kxed_runtime::task::storage::TaskStore;
 use std::sync::Arc;
 use std::time::Duration;
 

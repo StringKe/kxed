@@ -20,24 +20,30 @@ async fn cooldown_acquires_once_blocks_within_window_and_clears() {
     let deduper = cache.cooldown().with_namespace("alerts");
     assert_eq!(deduper.key_prefix(), "alerts:cooldown");
 
-    assert!(deduper
-        .try_acquire("disk-full", Duration::from_secs(60))
-        .await
-        .unwrap());
-    assert!(!deduper
-        .try_acquire("disk-full", Duration::from_secs(60))
-        .await
-        .unwrap());
+    assert!(
+        deduper
+            .try_acquire("disk-full", Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !deduper
+            .try_acquire("disk-full", Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
 
     let rem = deduper.remaining("disk-full").await.unwrap().unwrap();
     assert!(rem > Duration::ZERO && rem <= Duration::from_secs(60));
 
     deduper.clear("disk-full").await.unwrap();
     assert!(deduper.remaining("disk-full").await.unwrap().is_none());
-    assert!(deduper
-        .try_acquire("disk-full", Duration::from_secs(60))
-        .await
-        .unwrap());
+    assert!(
+        deduper
+            .try_acquire("disk-full", Duration::from_secs(60))
+            .await
+            .unwrap()
+    );
 
     manager.shutdown().await.unwrap();
 }

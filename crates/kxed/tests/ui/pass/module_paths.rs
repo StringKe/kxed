@@ -2,8 +2,8 @@
 
 #[allow(unused_imports)]
 mod paths {
-    use kxed::{dispatch, event, handles, main, mutation, on, query, resident, subscription, task};
     use kxed::{App, AppCtx, AppErr, CallFailure, Result};
+    use kxed::{dispatch, event, handles, main, mutation, on, query, resident, subscription, task};
 
     mod procedure {
         use kxed::procedure::{
@@ -20,18 +20,18 @@ mod paths {
 
     mod config {
         use kxed::config::{
-            config_schema_error, ConfigError, ConfigLoader, ConfigReport, ConfigRepository,
-            ConfigSection, ConfigSources, DeclaredName, EnvironmentOrigin, ExposeSecret, NameKind,
-            Secret, SecretString,
+            ConfigError, ConfigLoader, ConfigReport, ConfigRepository, ConfigSection,
+            ConfigSources, DeclaredName, EnvironmentOrigin, ExposeSecret, NameKind, Secret,
+            SecretString, config_schema_error,
         };
     }
 
     mod http {
         use kxed::http::extract::{Form, HostCaptures, Json, Path, Query, RawRequestUri};
         use kxed::http::{
-            sse, HttpDrainSignal, RequestContext, Router, SiteAuthPolicy, SiteCsrfPolicy,
+            HttpDrainSignal, RequestContext, Router, SiteAuthPolicy, SiteCsrfPolicy,
             SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
-            SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy, StatusCode,
+            SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy, StatusCode, sse,
         };
     }
 
@@ -54,7 +54,7 @@ mod paths {
 
     mod error {
         use kxed::dispatch::DispatchError;
-        use kxed::error::{call_failure_error_of, CallRetry, FailureClass, Reject, Retried};
+        use kxed::error::{CallRetry, FailureClass, Reject, Retried, call_failure_error_of};
     }
 
     mod presence {

@@ -8,9 +8,9 @@ pub(crate) use self::compile::offload;
 use self::compile::{compile_and_validate, compile_and_validate_with_templates};
 use crate::auth::engine::ability_map::TokenAbilityMap;
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
-use crate::auth::engine::schema::{build_cedar_schema_json, EntitySchemaProjection};
+use crate::auth::engine::schema::{EntitySchemaProjection, build_cedar_schema_json};
 use crate::auth::engine::store::{
-    now_utc_us, EntityStore, MemoryEntityStore, StoredPolicyTemplate, StoredTemplateLink,
+    EntityStore, MemoryEntityStore, StoredPolicyTemplate, StoredTemplateLink, now_utc_us,
 };
 use cedar_policy::{Authorizer as CedarCoreAuthorizer, PolicyId, PolicySet, Schema};
 use kxed_core::audit::AuthzDecisionEvent;

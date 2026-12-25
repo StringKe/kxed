@@ -1,9 +1,9 @@
 use super::delivery::EffectDelivery;
 use super::session::{NotificationLane, PushChannel, SessionNotification};
-use super::{opaque_token, LivecellRuntime, RuntimeError, RuntimeInner};
+use super::{LivecellRuntime, RuntimeError, RuntimeInner, opaque_token};
 use crate::{
-    live::NotificationDraft, AssetCollector, Assets, Effect, HtmlBuffer, NotificationRecord,
-    RenderSink,
+    AssetCollector, Assets, Effect, HtmlBuffer, NotificationRecord, RenderSink,
+    live::NotificationDraft,
 };
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;

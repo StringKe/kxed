@@ -1,5 +1,5 @@
 use super::tls::{build_tls_client_config, parse_server_name};
-use super::{split_ws, ws_config, MeshStreamIo, TransportReader, TransportWriter};
+use super::{MeshStreamIo, TransportReader, TransportWriter, split_ws, ws_config};
 use crate::mesh::error::MeshError;
 use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use rustls::ClientConfig;

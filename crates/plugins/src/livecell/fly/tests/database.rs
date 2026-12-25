@@ -3,8 +3,8 @@
 use super::service::Directory;
 use crate::auth::{AuthGuard, AuthGuards};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
-use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::SeaOrmPlugin;
+use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::session::{SessionReader, SessionStoreLocality, SessionStoreScope};
 use kxed_core::testing::PluginHarness;
 use std::sync::Arc;
@@ -45,9 +45,11 @@ async fn start_creates_both_tables_and_provides_session_and_auth_state() {
     assert!(running.state::<SessionReader>().is_some());
     let guards = running.require_state::<AuthGuards>().unwrap();
     let default = guards.default_guard();
-    assert!(guards
-        .get(default.as_str())
-        .is_some_and(|sessions| sessions.supports_sessions()));
+    assert!(
+        guards
+            .get(default.as_str())
+            .is_some_and(|sessions| sessions.supports_sessions())
+    );
     let scope = running.require_state::<SessionStoreScope>().unwrap();
     assert_eq!(scope.locality(), SessionStoreLocality::ProcessLocal);
     let database = running.require_state::<DatabaseConnection>().unwrap();
@@ -128,8 +130,10 @@ async fn an_extra_guard_lets_auth_jwt_guard_name_an_api_guard() {
         .unwrap();
     let guards = running.require_state::<AuthGuards>().unwrap();
     assert!(guards.is_declared("api"));
-    assert!(guards
-        .get("user")
-        .is_some_and(|sessions| sessions.supports_sessions()));
+    assert!(
+        guards
+            .get("user")
+            .is_some_and(|sessions| sessions.supports_sessions())
+    );
     running.shutdown().await.unwrap();
 }

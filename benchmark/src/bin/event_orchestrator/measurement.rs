@@ -67,7 +67,9 @@ pub async fn healthy(
             rejected += failed;
         }
         if rejected != 0 {
-            return Err(format!("healthy Event workload rejected {rejected} publishes; no retry is safe after partial fan-out"));
+            return Err(format!(
+                "healthy Event workload rejected {rejected} publishes; no retry is safe after partial fan-out"
+            ));
         }
         wait(nodes, ((offset + batch) * publishers as u32) as usize, true).await?;
     }

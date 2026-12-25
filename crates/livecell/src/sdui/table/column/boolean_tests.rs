@@ -1,8 +1,8 @@
 use super::{BadgeColumn, BooleanColumn, NumberColumn, PreparedColumn, TableColumn, TextColumn};
 use crate::i18n::Locale;
 use crate::sdui::table::records::Record;
-use crate::sdui::{push_assets, render_to_string, ClosureCtx, Color, Lazy, RenderSink};
-use serde_json::{json, Value};
+use crate::sdui::{ClosureCtx, Color, Lazy, RenderSink, push_assets, render_to_string};
+use serde_json::{Value, json};
 
 fn cell_with_locale(column: &dyn TableColumn, value: Value, locale: &Locale) -> String {
     let record = Record::new("1", value);

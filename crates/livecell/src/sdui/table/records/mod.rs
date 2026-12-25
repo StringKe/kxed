@@ -18,7 +18,7 @@ pub use group::RecordGroup;
 pub use memory::MemoryRecords;
 pub use page::{Record, RecordPage};
 pub use procedure::{
-    list_input, record_failure, record_page, ProcedureRecords, ProcedureRecordsExt,
+    ProcedureRecords, ProcedureRecordsExt, list_input, record_failure, record_page,
 };
 pub use tree::tree_records;
 

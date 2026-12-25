@@ -143,9 +143,11 @@ async fn builder_overrides_reject_invalid_runtime_limits() {
             .await
             .err()
             .expect("invalid UDP idle timeout");
-        assert!(error
-            .to_string()
-            .contains("udp.idle_timeout must be positive and at most"));
+        assert!(
+            error
+                .to_string()
+                .contains("udp.idle_timeout must be positive and at most")
+        );
     }
 }
 

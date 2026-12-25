@@ -1,5 +1,5 @@
 use crate::support::{
-    mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers, PSK_PRIMARY,
+    PSK_PRIMARY, mesh_addr_of, mesh_config, mesh_url, start_node, start_peer, wait_for_peers,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshError, MeshPlugin};
 use kxed_core::testing::EVENT_LIMIT;

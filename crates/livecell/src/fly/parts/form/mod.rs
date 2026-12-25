@@ -8,7 +8,7 @@ pub(crate) mod shell;
 pub(crate) mod version;
 
 pub use confirm::{
-    FormConfirm, PendingSaveConfirm, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM,
+    ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FormConfirm, PendingSaveConfirm,
 };
 pub use lifecycle::{FlyFormOutcome, FlyFormSubmitRejection};
 pub use render::FlyFormRender;

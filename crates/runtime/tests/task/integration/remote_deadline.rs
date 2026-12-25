@@ -8,7 +8,7 @@ use kxed_runtime::task::{
 };
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use support::{gate, wait_for, EchoTask, GateTask};
+use support::{EchoTask, GateTask, gate, wait_for};
 
 type Captured = Arc<Mutex<Option<(Duration, Option<u64>)>>>;
 

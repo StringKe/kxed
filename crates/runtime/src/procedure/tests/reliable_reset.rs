@@ -1,13 +1,14 @@
 use super::{as_user, state};
 use crate::procedure::{
-    subscription, CallRequest, Capabilities, EventStream, Origin, ReliablePush, Replay, Session,
-    SharedReliablePush, SharedTopicBus, Streamed, TopicBus, TopicEvent, WireOutput, TOPIC_LAGGED,
+    CallRequest, Capabilities, EventStream, Origin, ReliablePush, Replay, Session,
+    SharedReliablePush, SharedTopicBus, Streamed, TOPIC_LAGGED, TopicBus, TopicEvent, WireOutput,
+    subscription,
 };
-use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
+use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use utoipa::ToSchema;
 

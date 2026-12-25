@@ -1,4 +1,4 @@
-use super::{checkpoint, child, definition, root, DatabaseFixture};
+use super::{DatabaseFixture, checkpoint, child, definition, root};
 use kxed_runtime::task::storage::{GraphMapCheckpoint, GraphStore, TaskStore, TaskStoreError};
 use kxed_runtime::task::{TaskMode, TaskStatus};
 use std::time::Duration;
@@ -37,11 +37,13 @@ async fn success_requires_completed_mapping_and_reduction_while_failure_closes_c
         Err(TaskStoreError::InvalidRecord)
     );
     fixture.store.begin_graph_reduce(root).await.unwrap();
-    assert!(fixture
-        .store
-        .finish(root, TaskStatus::Succeeded, "done".into(), ttl)
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(root, TaskStatus::Succeeded, "done".into(), ttl)
+            .await
+            .unwrap()
+    );
 
     let failed = super::root(&fixture, definition(TaskMode::Map)).await;
     let request = child(failed, 0, "unfinished");
@@ -92,14 +94,16 @@ async fn map_and_mapreduce_have_distinct_checkpoint_requirements() {
         fixture.store.begin_graph_reduce(root).await,
         Err(TaskStoreError::InvalidRecord)
     );
-    assert!(fixture
-        .store
-        .finish(
-            root,
-            TaskStatus::Succeeded,
-            "empty-map".into(),
-            Duration::from_secs(10)
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .finish(
+                root,
+                TaskStatus::Succeeded,
+                "empty-map".into(),
+                Duration::from_secs(10)
+            )
+            .await
+            .unwrap()
+    );
 }

@@ -1,4 +1,5 @@
 use super::support::{body_text, repository, secured};
+use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::header::{
     ACCESS_CONTROL_ALLOW_CREDENTIALS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -8,7 +9,6 @@ use axum::http::header::{
 use axum::http::uri::Scheme;
 use axum::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use axum::routing::{get, post};
-use axum::Router;
 use serde_json::json;
 use tower::ServiceExt;
 
@@ -154,10 +154,12 @@ async fn cors_allows_only_the_configured_origin() {
         preflight.headers()[ACCESS_CONTROL_ALLOW_ORIGIN],
         "https://client.example"
     );
-    assert!(preflight.headers()[ACCESS_CONTROL_ALLOW_METHODS]
-        .to_str()
-        .unwrap()
-        .contains("POST"));
+    assert!(
+        preflight.headers()[ACCESS_CONTROL_ALLOW_METHODS]
+            .to_str()
+            .unwrap()
+            .contains("POST")
+    );
     app.manager.shutdown().await.unwrap();
 }
 

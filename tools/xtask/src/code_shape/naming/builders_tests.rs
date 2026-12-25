@@ -55,8 +55,10 @@ fn nested_argument_types_and_lines_after_the_block_do_not_invent_setters() {
     ];
     let methods = super::builders::signatures(&lines);
     assert_eq!(methods.len(), 2);
-    assert!(methods[1]
-        .1
-        .contains("items: impl IntoClosure<Vec<(String, u64)>>"));
+    assert!(
+        methods[1]
+            .1
+            .contains("items: impl IntoClosure<Vec<(String, u64)>>")
+    );
     assert!(file_failures(Path::new("crates/livecell/src/sdui/panel.rs"), &lines).is_empty());
 }

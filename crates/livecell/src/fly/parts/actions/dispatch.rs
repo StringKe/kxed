@@ -2,14 +2,14 @@
 
 use super::PageActions;
 use crate::fly::panel::PanelDefaults;
+use crate::fly::resource::OperationPreview;
 use crate::fly::resource::actions::{apply_action_call_error, apply_preset_values};
 use crate::fly::resource::feedback::notify_error;
-use crate::fly::resource::OperationPreview;
 use crate::fly::{ResourceAction, ResourceError, ResourceErrorKind};
 use crate::sdui::actions::modal_open_field;
 use crate::sdui::{
-    modal_field, modal_scope, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FormState,
-    RenderOperation,
+    ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FormState, RenderOperation,
+    modal_field, modal_scope,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;

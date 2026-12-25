@@ -1,11 +1,11 @@
 //! modal 的 HTML：开合 input、遮罩外壳，以及仅在打开时渲染的面板（对话框语义、焦点陷阱与作用域化的表单）。表单节点在 `$modal:<key>` 作用域下渲染，字段名因此与页面字段互不覆盖。
 
-use super::preview::{preview_back_action, step1_submit_action, step1_submit_label, PreviewState};
-use super::{Modal, CLOSE_EXPRESSION};
+use super::preview::{PreviewState, preview_back_action, step1_submit_action, step1_submit_label};
+use super::{CLOSE_EXPRESSION, Modal};
 use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::schema::{ClosureCtx, Color, ElementKind};
 use crate::sdui::{
-    push_assets, AttrBag, AttrBagExt, Button, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr,
+    AttrBag, AttrBagExt, Button, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets,
 };
 use serde_json::Value;
 

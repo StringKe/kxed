@@ -2,9 +2,9 @@
 
 use kxed_core::auth::{AuthzDecision, AuthzRequest, EntityUid, FilterPlan, FilterRequest};
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TraceGroupSummary, TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot,
-    TracePanelView, TraceSeverity, TraceSummaryCard, TraceThresholds, TraceWarning,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TraceGroupSummary,
+    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSeverity,
+    TraceSummaryCard, TraceThresholds, TraceWarning, record_with,
 };
 use std::collections::BTreeMap;
 

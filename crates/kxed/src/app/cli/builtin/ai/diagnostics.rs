@@ -1,6 +1,6 @@
 use super::super::short_type_name;
 use crate::app::App;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) fn collect(
     app: &App,

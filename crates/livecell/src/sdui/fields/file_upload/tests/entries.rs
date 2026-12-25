@@ -3,7 +3,7 @@
 use super::{file, render, upload};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{ImageUpload, RenderOperation, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn plain(html: String) -> String {

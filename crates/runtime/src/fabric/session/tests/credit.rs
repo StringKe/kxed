@@ -55,9 +55,11 @@ fn hung_remote_asks_leave_credit_for_control_tells() {
         held.push(permit);
     }
     assert_eq!(held.len(), (INITIAL_CREDIT - ASK_CREDIT_FLOOR) as usize);
-    assert!(session
-        .reserve_ask(crate::fabric::types::KIND_RESIDENT_RELEASE, 16)
-        .is_err());
+    assert!(
+        session
+            .reserve_ask(crate::fabric::types::KIND_RESIDENT_RELEASE, 16)
+            .is_err()
+    );
     for control in [
         crate::fabric::types::KIND_PRESENCE_PUT,
         crate::fabric::types::KIND_PRESENCE_EVICT,

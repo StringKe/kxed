@@ -3,7 +3,7 @@
 use kxed::net::UdpService;
 use kxed::prelude::*;
 use kxed::testing::EVENT_LIMIT;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::net::UdpSocket;
 

@@ -1,16 +1,16 @@
-use crate::fly::panel::defaults::scope_async;
-use crate::fly::panel::PanelDefaults;
-use crate::fly::parts::{
-    merge_schema_states, FlyForm, FlyFormOutcome, FlyFormRender, FlyFormSubmitRejection,
-    ACTION_FORM_RELOAD, ACTION_FORM_SAVE,
-};
 use crate::fly::ResourceError;
+use crate::fly::panel::PanelDefaults;
+use crate::fly::panel::defaults::scope_async;
+use crate::fly::parts::{
+    ACTION_FORM_RELOAD, ACTION_FORM_SAVE, FlyForm, FlyFormOutcome, FlyFormRender,
+    FlyFormSubmitRejection, merge_schema_states,
+};
 use crate::sdui::fields::{Select, SelectOption, TextInput};
 use crate::sdui::{
     Button, ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
     RenderCtx, RenderSsr, RenderSsrExt, Schema, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]

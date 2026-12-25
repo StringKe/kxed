@@ -2,10 +2,10 @@
 //! 用本地 stub 回包，不需要真实服务。
 
 use crate::support::until;
+use axum::Router;
 use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::Router;
 use kxed_plugins::search::{
     IndexOperation, IndexSchema, IndexWriter, MeilisearchEngine, OperationOutcome, SearchError,
 };

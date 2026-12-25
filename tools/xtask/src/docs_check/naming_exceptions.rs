@@ -2,7 +2,7 @@
 //! 常量里登记的名字没写进例外表时失败，例外不会只存在于代码里。NAMING 列出的开关状态词与 `setters::STATES` 也逐词核对。
 
 use super::markdown::outline;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use crate::code_shape::naming::{exceptions, setters};
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -31,7 +31,9 @@ pub fn states(source: &str, words: &[&str]) -> Vec<String> {
         .split_once(STATES_LEAD)
         .and_then(|(_, rest)| rest.split_once(STATES_END))
     else {
-        return vec![format!("{NAMING} has no `{STATES_LEAD}..{STATES_END}` list; it names every word in setters::STATES of tools/xtask/src/code_shape/naming/setters.rs")];
+        return vec![format!(
+            "{NAMING} has no `{STATES_LEAD}..{STATES_END}` list; it names every word in setters::STATES of tools/xtask/src/code_shape/naming/setters.rs"
+        )];
     };
     let listed: BTreeSet<&str> = list.split('`').skip(1).step_by(2).collect();
     let expected: BTreeSet<&str> = words.iter().copied().collect();
@@ -53,7 +55,9 @@ pub fn check(source: &str, names: &[&str]) -> Vec<String> {
         .filter(|table| table.section.contains(HEADING))
         .collect();
     if tables.is_empty() {
-        return vec![format!("{NAMING} has no table under a heading containing `{HEADING}`; it explains every exception the naming rules read from code_shape/naming/exceptions.rs")];
+        return vec![format!(
+            "{NAMING} has no table under a heading containing `{HEADING}`; it explains every exception the naming rules read from code_shape/naming/exceptions.rs"
+        )];
     }
     let listed: BTreeSet<&str> = tables
         .iter()

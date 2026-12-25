@@ -1,4 +1,4 @@
-use super::support::{config, connect, payload, read_frame, text, write_frame, IO_LIMIT};
+use super::support::{IO_LIMIT, config, connect, payload, read_frame, text, write_frame};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use bytes::Bytes;
 use kxed::app::AppCtxAccess as _;
@@ -8,8 +8,8 @@ use kxed::prelude::event;
 use kxed::presence::{AppCtxPush, PushError};
 use kxed::{App, AppCtx, AppErr};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::net::TcpStream;
 
 const PAYLOAD_BYTES: usize = 64;
@@ -147,7 +147,7 @@ impl Pair {
                     "push {} failed: {}",
                     self.sequence,
                     String::from_utf8_lossy(other)
-                ))
+                ));
             }
         }
         read_frame(&mut self.target, &mut self.buffer)

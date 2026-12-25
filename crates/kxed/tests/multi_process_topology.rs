@@ -1,8 +1,8 @@
 //! 覆盖非 Fabric 多进程（`server.multi_process = true`）与拆分角色（`server.role = web/worker`）的拓扑锁存与防呆拦截。
 
+use kxed::App;
 use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, ProcessLocalProbe};
-use kxed::App;
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::sync::{Arc, Mutex};
 
@@ -242,15 +242,17 @@ async fn env_kxed_server_multi_process_activates_guard() {
     let allowed = loader
         .with_override("fabric.allow_process_local", "domain_events")
         .unwrap();
-    assert!(App::new()
-        .config(allowed.clone())
-        .plugin(SurfaceProbePlugin::new(
-            Some(ProcessLocalSurface::DomainEvents),
-            "outbox stays in memory",
-            Arc::clone(&observed),
-        ))
-        .check_config()
-        .is_ok());
+    assert!(
+        App::new()
+            .config(allowed.clone())
+            .plugin(SurfaceProbePlugin::new(
+                Some(ProcessLocalSurface::DomainEvents),
+                "outbox stays in memory",
+                Arc::clone(&observed),
+            ))
+            .check_config()
+            .is_ok()
+    );
     let running = App::new()
         .without_logging()
         .config(allowed)

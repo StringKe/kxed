@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::{OnceCell, Semaphore};
-use tokio::time::{timeout_at, Instant};
+use tokio::time::{Instant, timeout_at};
 
 /// 整页共享上下文的一次加载结果；`Err(None)` 表示超时，`Err(Some(err))` 表示业务错误。
 pub(super) type ContextOutcome = Result<DashboardLoadCtx, Option<ResourceError>>;

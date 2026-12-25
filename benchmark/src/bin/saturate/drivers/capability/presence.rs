@@ -1,4 +1,4 @@
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use bytes::Bytes;
 use kxed_runtime::fabric::{
     ConnId, CountingHandler, FabricHandle, NodeId, PresenceTable, Reject, Uid,

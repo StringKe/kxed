@@ -3,9 +3,9 @@
 
 use kxed::app::AddrFile;
 use kxed::plugins::auth::install_crypto_provider;
-use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use kxed::plugins::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use kxed::serde_json::json;
-use std::collections::{hash_map::RandomState, BTreeSet};
+use std::collections::{BTreeSet, hash_map::RandomState};
 use std::hash::BuildHasher;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, UdpSocket};

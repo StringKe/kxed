@@ -13,7 +13,7 @@ pub use credentials::AwsCredentials;
 pub use error::AwsSigV4Error;
 pub use request::AwsSigner;
 pub use sign::{
-    sign, AwsSigV4Body, AwsSigV4Headers, AwsSigV4Options, AwsSigV4Request, AwsSigV4Scope,
+    AwsSigV4Body, AwsSigV4Headers, AwsSigV4Options, AwsSigV4Request, AwsSigV4Scope, sign,
 };
 #[cfg(feature = "aws-sigv4a")]
 pub use v4a::AwsSigV4aSigner;

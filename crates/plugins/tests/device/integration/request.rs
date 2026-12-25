@@ -1,9 +1,9 @@
 //! `AppCtxDevice`、axum `DeviceInfo` / `ClientHints` 提取器与插件生命周期集成测试。
 
-use axum::body::{to_bytes, Body};
+use axum::Router;
+use axum::body::{Body, to_bytes};
 use axum::http::{HeaderValue, Request};
 use axum::routing::get;
-use axum::Router;
 use kxed_core::plugin::{
     AppState, LifecyclePhase, Plugin, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };

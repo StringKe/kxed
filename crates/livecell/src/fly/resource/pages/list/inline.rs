@@ -3,13 +3,13 @@ use crate::fly::i18n;
 use crate::fly::resource::access::authorize;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::procedures as slots;
-use crate::fly::resource::{audit, denied};
 use crate::fly::resource::{
     ActionTarget, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
     ResourceOperation,
 };
+use crate::fly::resource::{audit, denied};
 use crate::sdui::table::TableEdit;
-use crate::sdui::{cell_text, ClosureCtx, ComponentEvent, EventCtx, RenderOperation, Table};
+use crate::sdui::{ClosureCtx, ComponentEvent, EventCtx, RenderOperation, Table, cell_text};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 

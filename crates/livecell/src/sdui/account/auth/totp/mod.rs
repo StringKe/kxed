@@ -5,11 +5,11 @@ mod disable;
 mod setup;
 
 pub use challenge::TotpChallengeForm;
-pub use disable::{TotpDisableForm, RULE_PASSWORD_OR_CODE};
+pub use disable::{RULE_PASSWORD_OR_CODE, TotpDisableForm};
 pub use setup::TotpSetupForm;
 
-use crate::sdui::schema::{Closure, Rule};
 use crate::sdui::TextInput;
+use crate::sdui::schema::{Closure, Rule};
 
 pub const FIELD_TOTP_CODE: &str = "totp_code";
 pub const FIELD_TOTP_SECRET: &str = "totp_secret";

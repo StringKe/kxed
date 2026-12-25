@@ -2,11 +2,11 @@
 
 use super::{loaded, people, people_list, render_with};
 use crate::sdui::list::ListState;
-use crate::sdui::store::{apply_field_operation, FieldApply};
+use crate::sdui::store::{FieldApply, apply_field_operation};
 use crate::sdui::{
     Action, ActionBarPosition, ClosureCtx, Color, ComponentEvent, ComponentOperation,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn tag_around<'a>(html: &'a str, needle: &str) -> &'a str {
     let at = html.find(needle).expect("needle is rendered");

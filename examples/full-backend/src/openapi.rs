@@ -1,11 +1,11 @@
 //! 路由经 `router.api(routes!(..))` 登记，`OpenApiPlugin` 由 handler 上的 `#[utoipa::path]` 生成 `/openapi.json`，标题取 `config/openapi.toml`；
 //! 这里只补 bearer 安全方案、全局安全要求与标签说明。WebSocket、业务 TCP 与 UDP 不属于 OpenAPI 描述范围。
 
+use kxed::plugins::openapi::OpenApiPlugin;
 use kxed::plugins::openapi::utoipa::openapi::security::{
     HttpAuthScheme, HttpBuilder, SecurityScheme,
 };
 use kxed::plugins::openapi::utoipa::{self, Modify, OpenApi};
-use kxed::plugins::openapi::OpenApiPlugin;
 
 pub(super) const PATH: &str = "/openapi.json";
 const BEARER: &str = "operator_jwt";

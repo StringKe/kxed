@@ -1,8 +1,8 @@
-use crate::service_support::{settings, Host, Probe};
+use crate::service_support::{Host, Probe, settings};
 use kxed_runtime::task::storage::{CronCatalog, TaskStore, TaskStoreError};
 use kxed_runtime::task::{
-    key_of, CronCancelOutcome, CronReadError, CronSchedule, CronScheduleId, CronSchedulePage,
-    NormalTask, TaskCtx, TaskMode, TaskService, TaskSpec, MAX_CRON_SCHEDULE_PAGE,
+    CronCancelOutcome, CronReadError, CronSchedule, CronScheduleId, CronSchedulePage,
+    MAX_CRON_SCHEDULE_PAGE, NormalTask, TaskCtx, TaskMode, TaskService, TaskSpec, key_of,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -180,10 +180,12 @@ pub async fn pages_follow_one_id_order_across_declarations(store: Arc<dyn TaskSt
         let pages = every_page(service, Some(name), 2).await;
         assert_eq!(&all_ids(&pages), own);
         assert_eq!(pages.len(), own.len().div_ceil(2));
-        assert!(pages[0]
-            .rows
-            .iter()
-            .all(|row| row.task == name && row.declared));
+        assert!(
+            pages[0]
+                .rows
+                .iter()
+                .all(|row| row.task == name && row.declared)
+        );
     }
 
     let both = [Probe::NAME, Second::NAME];
@@ -245,9 +247,10 @@ pub async fn schedules_of_a_removed_declaration(
     let pages = every_page(service, Some(Second::NAME), 2).await;
     assert_eq!(all_ids(&pages), seconds);
     let rows = pages.iter().flat_map(|page| &page.rows);
-    assert!(rows
-        .into_iter()
-        .all(|row| row.task == Second::NAME && !row.declared));
+    assert!(
+        rows.into_iter()
+            .all(|row| row.task == Second::NAME && !row.declared)
+    );
     let typo = "cron_catalog_test.Secnod";
     let unknown = service.cron_schedule_page(Some(typo), None, 256).await;
     assert_eq!(unknown, Err(CronReadError::UnknownTask(typo.to_owned())));

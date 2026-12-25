@@ -5,15 +5,15 @@
 mod render;
 
 use crate::protocol::ws::is_websocket_upgrade;
+use axum::Router as AxumRouter;
 use axum::extract::Request;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::{HeaderMap, Method};
 use axum::response::Response;
-use axum::Router as AxumRouter;
+use kxed_core::RequestContext;
 use kxed_core::request::{
     append_vary_accept, is_replaceable_error, prefers_html, replace_with_html_error,
 };
-use kxed_core::RequestContext;
 use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;
@@ -224,8 +224,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::header::ACCEPT;
     use axum::http::StatusCode;
+    use axum::http::header::ACCEPT;
 
     fn accept(value: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();

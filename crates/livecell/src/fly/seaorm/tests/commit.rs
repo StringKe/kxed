@@ -1,6 +1,6 @@
 //! 写事务 COMMIT 的结局：明确回滚按冲突重试，结局不明按未确认核对。
 
-use super::super::error::{commit_failure, rolled_back, settle, COMMIT_TIMEOUT};
+use super::super::error::{COMMIT_TIMEOUT, commit_failure, rolled_back, settle};
 use crate::fly::{ResourceError, ResourceErrorKind};
 
 #[test]

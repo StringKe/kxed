@@ -7,7 +7,7 @@ use kxed_example_consensus_ledger::ledger::{
     AccountView, CreateAccountRequest, LedgerCommand, LedgerResponse, Transfer,
     TransferRejectReason,
 };
-use kxed_example_consensus_ledger::{build_app, NodeStatusResponse};
+use kxed_example_consensus_ledger::{NodeStatusResponse, build_app};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::time::Duration;

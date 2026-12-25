@@ -4,8 +4,8 @@
 use crate::admin::categories;
 use crate::admin::page::{int, list, number, text};
 use crate::media;
-use crate::shop::catalog::{ProductDraft, SkuDraft, STATUSES};
-use crate::shop::{cents, CURRENCY};
+use crate::shop::catalog::{ProductDraft, STATUSES, SkuDraft};
+use crate::shop::{CURRENCY, cents};
 use kxed::plugins::livecell::sdui::{
     ClosureCtx, Hidden, KeyValue, MarkdownEditor, NumberInput, Placeholder, Radio, RadioOption,
     Repeater, Schema, Select, SelectOption, Step, TagsInput, TextInput, Wizard,

@@ -1,8 +1,8 @@
 use crate::auth::{AuthError, AuthKind, AuthSessions};
 use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderMap, StatusCode};
-use kxed_core::auth::{AuthContext, AuthzError, BoxFuture};
 use kxed_core::AppErr;
+use kxed_core::auth::{AuthContext, AuthzError, BoxFuture};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::sync::Arc;

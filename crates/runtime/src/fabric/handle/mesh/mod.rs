@@ -1,13 +1,13 @@
 use super::{
-    peer_is_current_and_allowed, retire_session, session_departure_hook, FabricHandle, Inner,
-    MembershipProjection,
+    FabricHandle, Inner, MembershipProjection, peer_is_current_and_allowed, retire_session,
+    session_departure_hook,
 };
-use crate::fabric::membership::{key, LivePeer, MembershipBackend};
+use crate::fabric::membership::{LivePeer, MembershipBackend, key};
 use crate::fabric::session::{PeerHello, PeerSession};
-use crate::fabric::types::{NodeId, MAX_NODES};
+use crate::fabric::types::{MAX_NODES, NodeId};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 pub(super) mod accept;

@@ -6,12 +6,12 @@ mod tests;
 
 pub(crate) use sequence::{RelaySequencer, SeqVerdict};
 
+use super::LivecellForward;
 use super::attach::PumpDeps;
 use super::wire::{ForwardWireError, LcHeader, LcOp, LcReply};
-use super::LivecellForward;
 use crate::livecell::mesh::{LivecellMesh, MeshInbound, OwnerId};
 use crate::livecell::metrics::{ForwardOp, ForwardOutcome, PushDrop};
-use crate::livecell::socket::{frames_with, ChannelReceiver, ChannelRegistration, PROXY_THRESHOLD};
+use crate::livecell::socket::{ChannelReceiver, ChannelRegistration, PROXY_THRESHOLD, frames_with};
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_livecell::{LivecellRuntime, ServerMessage, Viewer};

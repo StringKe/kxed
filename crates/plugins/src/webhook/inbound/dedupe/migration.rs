@@ -1,8 +1,8 @@
 //! 入站 Webhook 去重表的跨方言 DDL 与 SeaORM 迁移定义。
 
-use super::{validate_dedupe_table, WEBHOOK_INBOUND_DEDUPE_TABLE};
+use super::{WEBHOOK_INBOUND_DEDUPE_TABLE, validate_dedupe_table};
 use crate::outbox::sql::MYSQL_OPTIONS;
-use crate::seaorm::{dialect, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect};
 use kxed_core::database::derived_index_name;
 use sea_orm::{ConnectionTrait, DbErr};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};

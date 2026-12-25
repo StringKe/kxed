@@ -2,7 +2,7 @@
 
 use super::credentials::check_credential_unique_locks;
 use super::{MemoryIdentityStore, MemoryState};
-use crate::identity::compat::{generate_security_stamp, AuditActorStamp, UtcTimestamp};
+use crate::identity::compat::{AuditActorStamp, UtcTimestamp, generate_security_stamp};
 use crate::identity::error::IdentityError;
 use crate::identity::model::{
     IdentityStatus, IdentityType, User, UserCredential, UserIdentity, UserKind, UserStatus,

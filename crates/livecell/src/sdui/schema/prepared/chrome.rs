@@ -1,8 +1,8 @@
 //! 字段外壳的排版：内容槽位、label、hint、helper 与 error；复制键见 `copy.rs`。
 
-use super::{resolved, PreparedField};
+use super::{PreparedField, resolved};
 use crate::sdui::overlay::{help_mark, tooltip_id};
-use crate::sdui::schema::field::{humanize, FieldChrome};
+use crate::sdui::schema::field::{FieldChrome, humanize};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 

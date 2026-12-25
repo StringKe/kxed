@@ -1,7 +1,7 @@
 use crate::task::IdempotencyKey;
 use std::hash::{BuildHasher, RandomState};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 同一次 emit 的同一订阅者只接纳一次；不同 emit 的 event id 不同，各自独立投递。
 /// 它也是订阅者经 `TaskCtx::delivery_key` 拿到的投递键：同一事件、同一订阅者的每次重试都相同。

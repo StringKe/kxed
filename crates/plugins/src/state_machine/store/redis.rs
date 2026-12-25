@@ -1,7 +1,7 @@
+use crate::redis::RedisPool;
 use crate::redis::escape_hash_tag;
 use crate::redis::fred::prelude::{HashesInterface, KeysInterface, ListInterface, SetOptions};
 use crate::redis::script::LuaScript;
-use crate::redis::RedisPool;
 use crate::state_machine::store::{
     CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord, StateMachineStore,
     StoreError, StoreFuture, TransitionRecord,

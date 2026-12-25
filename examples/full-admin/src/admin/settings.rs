@@ -1,19 +1,19 @@
 //! 店铺设置：基本信息、营业与订单、运费与物流、库存四组，保存后立即生效：
 //! 代客下单按新运费计算，工作台公告与预警线跟着变。页头的锚点导航跳到各分组。
 
-use super::page::{int, list, number, text, PageCtx};
+use super::page::{PageCtx, int, list, number, text};
 use crate::shop::entity::setting;
 use crate::shop::orders::CARRIERS;
-use crate::shop::{cents, iso, yuan, CURRENCY};
+use crate::shop::{CURRENCY, cents, iso, yuan};
 use kxed::plugins::livecell::sdui::{
-    render_form, Anchor, AnchorLink, Button, CheckboxList, CheckboxOption, Color, Dehydrator,
-    FormState, NumberInput, ResourcePage, RichText, RichTextTool, RouteSkeleton, Schema,
-    SchemaRender, Section, Slider, TextInput, TimePicker, Toggle, Validator,
+    Anchor, AnchorLink, Button, CheckboxList, CheckboxOption, Color, Dehydrator, FormState,
+    NumberInput, ResourcePage, RichText, RichTextTool, RouteSkeleton, Schema, SchemaRender,
+    Section, Slider, TextInput, TimePicker, Toggle, Validator, render_form,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::view::view;
 
 pub const PATH: &str = "/settings";

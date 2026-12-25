@@ -1,6 +1,6 @@
 //! 命令体的失败结局与退出码：panic 是 70，服务不可用、内存 SQLite 与打不开的 Task 存储是 69，`?` 带出的错误以 1 退出且原因写在 `error:` 行。
 
-use crate::support::{cli, cli_with, json_error, Workdir};
+use crate::support::{Workdir, cli, cli_with, json_error};
 
 #[test]
 fn a_panicking_command_shuts_down_and_exits_70() {

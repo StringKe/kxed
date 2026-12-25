@@ -11,7 +11,7 @@ mod tests;
 
 pub use column::JsonColumn;
 pub use entry::JsonEntry;
-pub use path::{json_path_child, JsonSegment};
+pub use path::{JsonSegment, json_path_child};
 pub use render::render_json;
 
 use crate::sdui::schema::{ClosureCtx, ElementKind};

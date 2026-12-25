@@ -2,12 +2,12 @@
 //! schema derive 只经 `kxed::plugins::openapi::utoipa` 引入，应用不直接依赖 utoipa。
 
 use kxed::axum::extract::Request;
-use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::middleware::{Next, from_fn};
 use kxed::axum::response::Response;
-use kxed::plugins::openapi::{routes, utoipa, OpenApiPlugin};
+use kxed::plugins::openapi::{OpenApiPlugin, routes, utoipa};
 use kxed::prelude::*;
 use kxed::testing::TestApp;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[derive(Serialize, utoipa::ToSchema)]
 struct Note {

@@ -1,8 +1,8 @@
 //! 审计日志表名配置、严格标识符校验与派生的索引/触发器命名。
 
-pub use crate::sql_identifier::{is_valid_sql_identifier, MAX_SQL_IDENTIFIER_LEN};
-use sea_orm::sea_query::Alias;
+pub use crate::sql_identifier::{MAX_SQL_IDENTIFIER_LEN, is_valid_sql_identifier};
 use sea_orm::DbErr;
+use sea_orm::sea_query::Alias;
 use std::fmt;
 
 /// 默认审计日志表名。

@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod tests;
 
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed::auth::{ActionSchema, EntityTypeSchema, SchemaRegistry};
 use kxed::crypto::{AppKey, AppKeyRing};
 use kxed::plugins::auth::provider::{OAuthProviderPlugin, SigningKey, SigningKeySet};

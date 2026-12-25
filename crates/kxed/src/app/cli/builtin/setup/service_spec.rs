@@ -3,11 +3,11 @@
 use super::display;
 use super::launchd::{self, LaunchdPlist};
 use super::service::{executable, parse_options, validate_unquoted, workdir};
-use super::systemd::{self, io_failure, unavailable, Scope};
+use super::systemd::{self, Scope, io_failure, unavailable};
 use super::unit::ServiceUnit;
-use crate::app::cli::builtin::BuiltinOutcome;
 use crate::AppErr;
-use kxed_core::command::{usage_error, Output, ParsedArgs};
+use crate::app::cli::builtin::BuiltinOutcome;
+use kxed_core::command::{Output, ParsedArgs, usage_error};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

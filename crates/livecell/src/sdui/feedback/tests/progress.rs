@@ -1,6 +1,6 @@
 use super::attribute;
-use crate::sdui::feedback::{Progress, ProgressKind, ProgressStatus, RingProgress, RingSection};
 use crate::sdui::Color;
+use crate::sdui::feedback::{Progress, ProgressKind, ProgressStatus, RingProgress, RingSection};
 
 #[test]
 fn line_progress_is_a_labelled_progressbar_with_matching_aria_values() {

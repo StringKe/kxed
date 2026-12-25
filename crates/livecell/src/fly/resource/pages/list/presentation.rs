@@ -6,8 +6,8 @@ use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
 use crate::sdui::{
-    cell_text, Closure, ClosureCtx, Color, MessageArg, Schema, StatusView, Table, TableQuery, Text,
-    Variant, ViewState,
+    Closure, ClosureCtx, Color, MessageArg, Schema, StatusView, Table, TableQuery, Text, Variant,
+    ViewState, cell_text,
 };
 
 /// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。

@@ -1,12 +1,12 @@
-use super::support::{expanded_tags, rows, update, Render};
+use super::support::{Render, expanded_tags, rows, update};
 use crate::sdui::table::query::{TableDensity, TableQuery};
 use crate::sdui::table::records::{
-    record_loader, MemoryRecords, RecordError, RecordPage, RecordSource,
+    MemoryRecords, RecordError, RecordPage, RecordSource, record_loader,
 };
 use crate::sdui::table::state::{TableEvent, TableState};
 use crate::sdui::table::{Table, TextColumn};
 use crate::sdui::{Button, Link, SchemaComponentExt, Size};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn columns(state: &TableState) -> Table {
@@ -58,8 +58,10 @@ async fn every_density_renders_and_round_trips_through_the_url() {
     }
 
     let mut state = located(None).await;
-    assert!(html(Table::make(&state).column(TextColumn::make("id")))
-        .contains("data-density=\"middle\""));
+    assert!(
+        html(Table::make(&state).column(TextColumn::make("id")))
+            .contains("data-density=\"middle\"")
+    );
     let small = html(
         Table::make(&state)
             .column(TextColumn::make("id"))
@@ -160,8 +162,11 @@ async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region(
     assert!(page.contains("data-sticky-head"));
     assert!(page.contains("style=\"min-width:60rem\""));
     assert!(page.contains("x-bind:data-shadow-start=\"start\""));
-    assert!(page
-        .contains("inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 1))"));
+    assert!(
+        page.contains(
+            "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 1))"
+        )
+    );
     assert!(page.contains(
         "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 1 + 8rem))"
     ));

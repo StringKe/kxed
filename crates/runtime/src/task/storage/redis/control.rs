@@ -1,5 +1,5 @@
-use super::{record, scripts, RedisTaskStore};
-use crate::task::storage::{expiry_ms, ControlKind, ControlRow, TaskStoreError};
+use super::{RedisTaskStore, record, scripts};
+use crate::task::storage::{ControlKind, ControlRow, TaskStoreError, expiry_ms};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Duration;

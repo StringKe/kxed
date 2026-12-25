@@ -160,11 +160,13 @@ async fn run_b1_scoped_template_link_e2e(
 
     // 3. Spoke 拉取快照并验证单条鉴权与 1000 站点内存目录批量授权（TPE 折叠为 HashSet）。
     assert!(spoke.sync_once_via_mesh().await.unwrap());
-    assert!(spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"Manage\"", "s001"))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"Manage\"", "s001"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     assert!(
         !spoke_authz
             .inspect(&site_req(&alice, "Site::Action::\"Manage\"", "s002"))
@@ -173,16 +175,20 @@ async fn run_b1_scoped_template_link_e2e(
             .is_allowed(),
         "s002 viewer must NOT leak Manage permission from s001 admin"
     );
-    assert!(spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"View\"", "s050"))
-        .await
-        .unwrap()
-        .is_allowed());
-    assert!(!spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"View\"", "s051"))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"View\"", "s050"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
+    assert!(
+        !spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"View\"", "s051"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
 
     let catalog: Vec<BatchResource> = (1..=1000)
         .map(|i| {
@@ -243,16 +249,20 @@ async fn run_b1_scoped_template_link_e2e(
     assert!(inc.template_links.is_empty());
 
     assert!(spoke.sync_once_via_mesh().await.unwrap());
-    assert!(!spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"View\"", "s002"))
-        .await
-        .unwrap()
-        .is_allowed());
-    assert!(spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"View\"", "s003"))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        !spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"View\"", "s002"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
+    assert!(
+        spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"View\"", "s003"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
     let allowed_view_after = spoke_authz
         .authorize_batch(&BatchAuthzRequest::new(
             alice.clone(),
@@ -294,16 +304,20 @@ async fn run_b1_scoped_template_link_e2e(
         .await
         .unwrap();
     assert!(spoke.sync_once_via_mesh().await.unwrap());
-    assert!(!spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"View\"", "s003"))
-        .await
-        .unwrap()
-        .is_allowed());
-    assert!(spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"Manage\"", "s001"))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        !spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"View\"", "s003"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
+    assert!(
+        spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"Manage\"", "s001"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
 
     // 7. 直接写入全局模板后 reload_from_store 同样生效。
     spoke_store
@@ -333,11 +347,13 @@ async fn run_b1_scoped_template_link_e2e(
         .await
         .unwrap();
     spoke_authz.reload_from_store().await.unwrap();
-    assert!(spoke_authz
-        .inspect(&site_req(&alice, "Site::Action::\"View\"", "s099"))
-        .await
-        .unwrap()
-        .is_allowed());
+    assert!(
+        spoke_authz
+            .inspect(&site_req(&alice, "Site::Action::\"View\"", "s099"))
+            .await
+            .unwrap()
+            .is_allowed()
+    );
 }
 
 #[tokio::test]

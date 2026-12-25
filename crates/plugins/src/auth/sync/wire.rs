@@ -3,8 +3,8 @@
 //! 载荷使用 JSON 而非 postcard：`AttrValue` 为 `#[serde(untagged)]`，postcard 无法无损往返。
 
 use super::{
-    AppAuthzManifest, AuthzDeltaSnapshot, RegisterManifestAck, RoleTemplateManifest,
-    MAX_MANIFEST_BYTES,
+    AppAuthzManifest, AuthzDeltaSnapshot, MAX_MANIFEST_BYTES, RegisterManifestAck,
+    RoleTemplateManifest,
 };
 use crate::mesh::{MeshError, MeshStream, MeshStreamSender};
 use kxed_core::auth::{AuthzError, SchemaFragment};

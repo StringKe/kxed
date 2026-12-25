@@ -3,11 +3,11 @@
 use super::seaorm::TOTP_KEY;
 use crate::livecell::fly::seaorm::totp_vault;
 use crate::livecell::{FlyAccountConfig, TotpVault};
+use kxed_core::ConfigLoader;
 use kxed_core::crypto::{AppConfig, AppKey};
 use kxed_core::plugin::ProcessLocalProbe;
-use kxed_core::ConfigLoader;
 use kxed_livecell::fly::seaorm::account::TotpSealer;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const SECRET: &[u8] = b"totp-secret";
 const PREVIOUS_KEY: &str = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
@@ -111,10 +111,10 @@ fn app_keys_support_rotation_via_previous_keys() {
 #[tokio::test]
 async fn rekey_rewrites_a_row_encrypted_under_a_previous_key() {
     use super::commands::scratch;
-    use super::seaorm::{tables, Migrator, PASSWORD};
+    use super::seaorm::{Migrator, PASSWORD, tables};
     use crate::identity::factors::TotpFactor;
-    use crate::livecell::fly::identity_service::identity_tables_from;
     use crate::livecell::FlyIdentityService;
+    use crate::livecell::fly::identity_service::identity_tables_from;
     use crate::seaorm::sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
     use crate::seaorm::sea_orm_migration::MigratorTrait;
     use kxed_core::crypto::AppKeyRing;

@@ -1,5 +1,5 @@
 use super::{locale, sample};
-use crate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES};
+use crate::{LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES, negotiate};
 
 #[test]
 fn path_wins_over_cookie_viewer_and_accept_language() {

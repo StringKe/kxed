@@ -2,8 +2,8 @@ use crate::auth::{
     AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore, LoginOptions,
     LoginPolicy, MemoryAuthStore, StatefulAuthConfig, StoredAuthSession,
 };
-use kxed_core::audit::ActorIdKind;
 use kxed_core::GuardName;
+use kxed_core::audit::ActorIdKind;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 

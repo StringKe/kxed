@@ -1,9 +1,9 @@
 //! `SessionPlugin` 自报 `session` trace 面板：记录会话存储读写耗时及脱敏后的 Cookie/Guard 摘要。
 
 use kxed_core::debug_trace::{
-    record_with, TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry,
-    TracePanelCategory, TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSection,
-    TraceSeverity, TraceSummaryCard, TraceThresholds,
+    TraceColumnFormat, TraceColumnSpec, TraceContributor, TraceEntry, TracePanelCategory,
+    TracePanelDescriptor, TracePanelSnapshot, TracePanelView, TraceSection, TraceSeverity,
+    TraceSummaryCard, TraceThresholds, record_with,
 };
 use serde_json::Value;
 use std::time::Instant;
@@ -15,24 +15,22 @@ pub(crate) struct SessionTraceContributor;
 
 impl TraceContributor for SessionTraceContributor {
     fn panels(&self) -> Vec<TracePanelDescriptor> {
-        vec![TracePanelDescriptor::new(
-            SESSION_PANEL_ID,
-            "debug-panel-session",
-            "Session & Cookies",
-        )
-        .with_category(TracePanelCategory::Security)
-        .with_order(50)
-        .with_view(TracePanelView::KeyValue)
-        .with_columns(vec![
-            TraceColumnSpec::new("op", "debug-col-op", "Operation")
-                .with_format(TraceColumnFormat::Badge),
-            TraceColumnSpec::new("summary", "debug-col-summary", "Summary")
-                .with_format(TraceColumnFormat::Code),
-            TraceColumnSpec::new("status", "debug-col-status", "Status")
-                .with_format(TraceColumnFormat::Status),
-            TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
-                .with_format(TraceColumnFormat::Duration),
-        ])]
+        vec![
+            TracePanelDescriptor::new(SESSION_PANEL_ID, "debug-panel-session", "Session & Cookies")
+                .with_category(TracePanelCategory::Security)
+                .with_order(50)
+                .with_view(TracePanelView::KeyValue)
+                .with_columns(vec![
+                    TraceColumnSpec::new("op", "debug-col-op", "Operation")
+                        .with_format(TraceColumnFormat::Badge),
+                    TraceColumnSpec::new("summary", "debug-col-summary", "Summary")
+                        .with_format(TraceColumnFormat::Code),
+                    TraceColumnSpec::new("status", "debug-col-status", "Status")
+                        .with_format(TraceColumnFormat::Status),
+                    TraceColumnSpec::new("duration_us", "debug-col-duration", "Duration")
+                        .with_format(TraceColumnFormat::Duration),
+                ]),
+        ]
     }
 
     fn summarize(

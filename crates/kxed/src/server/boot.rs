@@ -1,11 +1,11 @@
-use super::compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
+use super::compose::{RuntimeComponents, RuntimeSettings, compose_runtime};
 use super::config::TransportLimits;
 use super::types::{ReceiverRejectMetrics, Runtime};
+use crate::Result;
 use crate::mailbox::HandlerSlot;
 use crate::plugin::AppState;
 use crate::protocol::http::MetricsRenderer;
-use crate::topic::{TopicFanout, TOPIC_MEMBERSHIPS_PER_CONNECTION};
-use crate::Result;
+use crate::topic::{TOPIC_MEMBERSHIPS_PER_CONNECTION, TopicFanout};
 use kxed_core::ConfigLoader;
 use kxed_runtime::fabric::{FabricHandle, FabricSettings as InternalFabricConfig};
 use kxed_runtime::presence::PresenceRuntime;

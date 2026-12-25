@@ -1,6 +1,6 @@
 use super::*;
-use crate::nsh::{sha256_hex, web, NshWebConfig};
-use axum::body::{to_bytes, Body};
+use crate::nsh::{NshWebConfig, sha256_hex, web};
+use axum::body::{Body, to_bytes};
 use serde_json::json;
 use std::fs;
 use tempfile::TempDir;
@@ -52,13 +52,13 @@ fn load(dir: &TempDir) -> io::Result<NshSsr> {
             "/missing" => return Err(AppErr::not_found()),
             "/unlisted" => {
                 return Ok(NshPage::new("未收录", json!({"message": "未收录"}))
-                    .status(StatusCode::NOT_FOUND))
+                    .status(StatusCode::NOT_FOUND));
             }
             "/stuck" => std::future::pending().await,
             "/sold-out" => {
                 return Ok(
                     NshPage::new("已下架", json!({"message": "已下架"})).status(StatusCode::GONE)
-                )
+                );
             }
             "/" => "A&<script></script>\"",
             _ => "第二页",
@@ -245,10 +245,12 @@ async fn bad_application_does_not_produce_a_successful_empty_page() {
 #[test]
 fn rejects_mixed_builds_and_invalid_render_limits() {
     let dir = site(APP);
-    assert!(load(&dir)
-        .unwrap()
-        .with_limits(0, Duration::from_secs(1))
-        .is_err());
+    assert!(
+        load(&dir)
+            .unwrap()
+            .with_limits(0, Duration::from_secs(1))
+            .is_err()
+    );
     assert!(load(&dir).unwrap().with_limits(1, Duration::ZERO).is_err());
     fs::write(dir.path().join("server/bundle.js"), "other").unwrap();
     assert!(load(&dir).is_err());

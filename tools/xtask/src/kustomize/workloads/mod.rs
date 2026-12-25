@@ -1,10 +1,10 @@
 use super::json_path::{
     contract, display_name, first, integer, keyed_by, resource_names, resources, sequence, text,
 };
-use super::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
+use super::rollout::{EXPECTED_KEY, QUORUM_KEY, effective_quorum};
 use super::{hardening, operations, rollout, services};
 use crate::support::config_layer::{
-    process_local_surfaces, shadows_config_base, PROCESS_LOCAL_KEY, SECRET_DIR,
+    PROCESS_LOCAL_KEY, SECRET_DIR, process_local_surfaces, shadows_config_base,
 };
 use anyhow::Result;
 use serde_norway::Value;
@@ -136,7 +136,9 @@ fn validate_ingress_trust(
     )?;
     contract(
         policy == "peer" || value(EXEMPT_KEY).is_some_and(|sources| !sources.trim().is_empty()),
-        format!("Deployment/{name} must set {EXEMPT_KEY} to the proxy network; otherwise every client behind the proxy shares one per-source connection quota"),
+        format!(
+            "Deployment/{name} must set {EXEMPT_KEY} to the proxy network; otherwise every client behind the proxy shares one per-source connection quota"
+        ),
     )?;
     match value(PROCESS_LOCAL_KEY) {
         Some(surfaces) => process_local_surfaces(surfaces)
@@ -178,7 +180,9 @@ fn validate_config_layer(
     }));
     contract(
         !env.contains_key("KXED_CONFIG_DIR") && !shadows_base && from_secret,
-        format!("Deployment/{name} must keep the image config base layer and mount Secret {SECRET_NAME} at {SECRET_DIR}"),
+        format!(
+            "Deployment/{name} must keep the image config base layer and mount Secret {SECRET_NAME} at {SECRET_DIR}"
+        ),
     )
 }
 
@@ -205,11 +209,15 @@ fn validate_environment(
     match shape {
         Shape::FullBackend => contract(
             env_text(SESSION_SECURE, &["value"]) == Some("true"),
-            format!("Deployment/{name} must set {SESSION_SECURE} to \"true\"; the resources Secret shadows the image's production session.toml"),
+            format!(
+                "Deployment/{name} must set {SESSION_SECURE} to \"true\"; the resources Secret shadows the image's production session.toml"
+            ),
         )?,
         Shape::Template => contract(
             !env.contains_key(SESSION_SECURE) && !env.contains_key(TRUSTED_PROXY_KEY),
-            format!("Deployment/{name} in the template must not set {SESSION_SECURE} or {TRUSTED_PROXY_KEY}; applications without SessionPlugin or SecurityPlugin would fail the config check"),
+            format!(
+                "Deployment/{name} in the template must not set {SESSION_SECURE} or {TRUSTED_PROXY_KEY}; applications without SessionPlugin or SecurityPlugin would fail the config check"
+            ),
         )?,
     }
     operations::validate_shared_backends(env, name, shape == Shape::FullBackend)?;
@@ -248,7 +256,9 @@ fn validate_environment(
         } else {
             quorum.is_ok_and(|quorum| quorum >= 2)
         },
-        format!("Deployment/{name} must derive a placement quorum matching its seed contract from {EXPECTED_KEY}"),
+        format!(
+            "Deployment/{name} must derive a placement quorum matching its seed contract from {EXPECTED_KEY}"
+        ),
     )?;
     validate_capabilities(env, component, name)
 }
@@ -311,7 +321,9 @@ fn validate_public_bindings(
     } else {
         contract(
             !env.contains_key(RETIRED_TCP) && !env.contains_key(RETIRED_UDP),
-            format!("Deployment/{name} must bind the named main listeners instead of {RETIRED_TCP} and {RETIRED_UDP}"),
+            format!(
+                "Deployment/{name} must bind the named main listeners instead of {RETIRED_TCP} and {RETIRED_UDP}"
+            ),
         )?;
         contract(
             env.get(TCP_MAIN).and_then(|entry| text(entry, &["value"])) == Some("0.0.0.0:9443"),

@@ -85,12 +85,30 @@ async fn invalid_items_and_remote_errors_terminate_without_a_synthetic_item() {
         ("event: item\ndata: [1,42,\"e\"]", 502),
         ("event: error\ndata: [1,42,\"e\"]", 502),
         ("event: item\ndata: {}", 502),
-        ("event: item\ndata: {\"payload\":1,\"seq\":7,\"epoch\":\"bad\\nid\"}", 502),
-        ("event: item\ndata: {\"payload\":1,\"seq\":7,\"epoch\":\"\"}", 502),
-        ("event: item\ndata: {\"payload\":1,\"epoch\":\"missing_seq\"}", 502),
-        (&format!("event: item\ndata: {{\"payload\":1,\"seq\":7,\"epoch\":\"{}\"}}", "a".repeat(65)), 502),
+        (
+            "event: item\ndata: {\"payload\":1,\"seq\":7,\"epoch\":\"bad\\nid\"}",
+            502,
+        ),
+        (
+            "event: item\ndata: {\"payload\":1,\"seq\":7,\"epoch\":\"\"}",
+            502,
+        ),
+        (
+            "event: item\ndata: {\"payload\":1,\"epoch\":\"missing_seq\"}",
+            502,
+        ),
+        (
+            &format!(
+                "event: item\ndata: {{\"payload\":1,\"seq\":7,\"epoch\":\"{}\"}}",
+                "a".repeat(65)
+            ),
+            502,
+        ),
         ("event: item\ndata: {", 502),
-        ("event: error\ndata: {\"payload\":{\"error\":\"validation_failed\",\"status\":422,\"message\":\"无效\"}}", 422),
+        (
+            "event: error\ndata: {\"payload\":{\"error\":\"validation_failed\",\"status\":422,\"message\":\"无效\"}}",
+            422,
+        ),
     ] {
         let input = format!("{frame}\n\nevent: item\ndata: {{\"payload\":1}}\n\n");
         let mut stream = frames(stream::iter([Ok(input.into())]).boxed());

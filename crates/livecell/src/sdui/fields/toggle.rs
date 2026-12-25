@@ -1,10 +1,10 @@
 use super::choice::choice_style;
 use crate::sdui::schema::{
+    ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
-    ChoiceControlKind, Closure, ClosureCtx, Color, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, PreEscaped, RenderSink};
+use crate::sdui::{AttrBagExt, PreEscaped, RenderSink, view};
 
 pub struct Toggle {
     pub(super) field: Field,

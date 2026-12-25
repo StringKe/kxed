@@ -51,7 +51,10 @@ pub(super) fn validate_arguments(arguments: &Arguments, mode: Mode) -> syn::Resu
     }
     let forbidden = |span: Span, message: &str| Err(syn::Error::new(span, message));
     if let Some(span) = arguments.dead_letter {
-        return forbidden(span, "#[task] dead_letter applies to standalone NormalTask only; Map and MapReduce graphs never enter dead letters, a failed child is counted in the graph report and a child declaring dead_letter is rejected at registration; remove dead_letter");
+        return forbidden(
+            span,
+            "#[task] dead_letter applies to standalone NormalTask only; Map and MapReduce graphs never enter dead letters, a failed child is counted in the graph report and a child declaring dead_letter is rejected at registration; remove dead_letter",
+        );
     }
     if let Some(queue) = &arguments.queue {
         return Err(syn::Error::new_spanned(
@@ -65,10 +68,16 @@ pub(super) fn validate_arguments(arguments: &Arguments, mode: Mode) -> syn::Resu
         .map(|(_, s)| *s)
         .or_else(|| arguments.global_concurrency.map(|(_, s)| s))
     {
-        return forbidden(span, "#[task] rate and global_concurrency apply to NormalTask only; the graph root runs once, so put them on the child task or remove them");
+        return forbidden(
+            span,
+            "#[task] rate and global_concurrency apply to NormalTask only; the graph root runs once, so put them on the child task or remove them",
+        );
     }
     if let Some((_, span)) = arguments.slow_ms {
-        return forbidden(span, "#[task] slow applies to NormalTask attempts only; put it on the child task or remove it");
+        return forbidden(
+            span,
+            "#[task] slow applies to NormalTask attempts only; put it on the child task or remove it",
+        );
     }
     Ok(())
 }

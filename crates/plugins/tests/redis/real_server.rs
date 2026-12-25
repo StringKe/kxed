@@ -1,6 +1,6 @@
-use kxed_core::plugin::PluginManager;
-use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::PluginManager;
+use kxed_core::testing::{EVENT_LIMIT, geometric_midpoint};
 use kxed_plugins::redis::fred::prelude::{
     Client, ClientLike, Expiration, KeysInterface, ListInterface,
 };

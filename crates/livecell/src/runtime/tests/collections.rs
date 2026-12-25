@@ -1,6 +1,6 @@
 use super::*;
 use crate::{ComponentCall, ComponentUpdate};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 预填记录的编辑页：组件 state 带嵌套对象与对象数组，`labels` 只有声明值，`cost` 与 `audit` 不渲染。
 struct RecordForm;

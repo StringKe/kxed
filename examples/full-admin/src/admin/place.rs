@@ -1,18 +1,19 @@
 //! 代客下单：店员替电话或线下客户下单，按当前售价生成明细，下单即视为已收款并扣库存。
 //! 成功跳到「下单成功」结果页，库存不足跳到「操作失败」结果页，字段错误留在表单上。
 
-use super::page::{int, text, PageCtx};
+use super::page::{PageCtx, int, text};
 use super::results;
 use crate::shop::orders::{NewOrder, OrderItem};
 use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed::plugins::livecell::sdui::{
-    render_form, Button, Color, Dehydrator, FormState, Link, NumberInput, Repeater, RepeaterColumn,
+    Button, Color, Dehydrator, FormState, Link, NumberInput, Repeater, RepeaterColumn,
     ResourcePage, Schema, Section, Select, SelectOption, TextInput, Textarea, Validator,
+    render_form,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub const PATH: &str = "/place-order";
 

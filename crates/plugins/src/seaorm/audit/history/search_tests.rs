@@ -1,5 +1,5 @@
-use super::read::{query_on, AuditLogQuery};
 use super::AuditTables;
+use super::read::{AuditLogQuery, query_on};
 use crate::seaorm::audit::record_with_subject;
 use crate::seaorm::sea_orm::{Database, DatabaseConnection};
 use serde_json::json;

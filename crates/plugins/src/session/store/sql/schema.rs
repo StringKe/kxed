@@ -1,11 +1,11 @@
 use super::unavailable;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::lock_for_ddl_named;
+use crate::seaorm::sql::MYSQL_OPTIONS;
 use crate::seaorm::sql::comments::{
-    self, column_comment, table_comment, CommentedColumn, CommentedIndex, TableComments,
+    self, CommentedColumn, CommentedIndex, TableComments, column_comment, table_comment,
 };
 use crate::seaorm::sql::indexes::{self, Index};
-use crate::seaorm::sql::MYSQL_OPTIONS;
-use crate::seaorm::SqlDialect;
 use crate::session::SessionTables;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
 use tower_sessions::session_store::{self, Error};

@@ -1,6 +1,6 @@
 use super::{key, measures, parse, slice};
 use quote::quote;
-use syn::{parse_quote, DeriveInput};
+use syn::{DeriveInput, parse_quote};
 
 fn parse_error(input: DeriveInput, kind: parse::DeriveKind) -> String {
     match parse::parse(&input, kind) {
@@ -45,8 +45,10 @@ fn rollup_slice_handles_optional_prefix_and_day_column() {
         .unwrap()
         .to_string();
     assert!(tokens.contains("impl :: kxed_plugins :: rollups :: RollupSlice for EventBucketSlice"));
-    assert!(tokens
-        .contains("if let :: core :: option :: Option :: Some (ref value) = self . bucket_at"));
+    assert!(
+        tokens
+            .contains("if let :: core :: option :: Option :: Some (ref value) = self . bucket_at")
+    );
     assert!(tokens.contains("DAY_COLUMN"));
     assert!(tokens.contains("Column :: BucketAt"));
     assert!(tokens.contains("RollupDayValue :: to_utc_day (& self . bucket_at)"));
@@ -66,8 +68,11 @@ fn rollup_measures_expands_defaults_and_column_values() {
     let tokens = measures::expand(&input, &quote!(::kxed::plugins::rollups))
         .unwrap()
         .to_string();
-    assert!(tokens
-        .contains("impl :: kxed :: plugins :: rollups :: RollupMeasures for EventBucketMeasures"));
+    assert!(
+        tokens.contains(
+            "impl :: kxed :: plugins :: rollups :: RollupMeasures for EventBucketMeasures"
+        )
+    );
     assert!(tokens.contains("events : 0"));
     assert!(tokens.contains("amount : :: core :: default :: Default :: default ()"));
     assert!(tokens.contains("Column :: Events"));

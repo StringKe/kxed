@@ -1,6 +1,6 @@
 //! 从 field store 生成提交面。`from_schema` 构造的转换器从空对象开始，只写入留在提交面上的字段；只用 `field` 构造时逐字段就地改写，table state 这类非字段条目原样保留。两种模式下被排除的字段都整条路径消失。容器字段按自身取值写入，再逐条应用子字段声明。
 
-use crate::sdui::schema::derived::{covers, merge_defaults, resolve_defaults, FieldSet};
+use crate::sdui::schema::derived::{FieldSet, covers, merge_defaults, resolve_defaults};
 use crate::sdui::schema::field::AsField;
 use crate::sdui::schema::{ClosureCtx, Field, IntoSchema};
 use crate::sdui::{RenderOperation, Viewer};

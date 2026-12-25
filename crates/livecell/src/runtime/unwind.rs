@@ -3,7 +3,7 @@
 use crate::ComponentBox;
 use futures_util::FutureExt;
 use std::future::Future;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 #[derive(Debug)]
 pub(super) struct Panicked;

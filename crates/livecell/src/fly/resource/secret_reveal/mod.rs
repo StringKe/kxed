@@ -5,8 +5,8 @@ mod render;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use render::render_secret_reveal;
 pub use render::SecretReveal;
+pub(crate) use render::render_secret_reveal;
 
 use crate::live::ViewerSession;
 use crate::sdui::Viewer;

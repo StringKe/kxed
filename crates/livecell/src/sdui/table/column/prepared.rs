@@ -1,7 +1,7 @@
 //! 一次单元格渲染的已解析态：求值根已换成整条记录，字段路径已按行限定。
 
 use super::action_binding::RowActionBindings;
-use super::chrome::{escape_segment, Column, EDIT_SEGMENT};
+use super::chrome::{Column, EDIT_SEGMENT, escape_segment};
 use super::record_link::RecordLink;
 use crate::sdui::display::{empty_text, render_empty};
 use crate::sdui::i18n::MessageArg;

@@ -26,11 +26,11 @@ pub(crate) mod trace;
 mod trailing_slash;
 mod write_deadline;
 
-pub use kxed_web_site::{etag, pwa, sitemap, AssetManifest, Etagged};
+pub use kxed_web_site::{AssetManifest, Etagged, etag, pwa, sitemap};
 
 pub mod seo {
     pub use crate::protocol::http::static_files::{
-        inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER,
+        SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER, SpaHeadInjector, SpaInjection, inject_spa_html,
     };
     pub use kxed_web_site::seo::*;
 }
@@ -38,7 +38,7 @@ pub mod seo {
 pub(crate) use admission::{track_http_requests, track_http_requests_with_body_limit};
 pub(crate) use body_budget::BodyBudget;
 pub use embedded::{EmbeddedAsset, EmbeddedAssets};
-pub(crate) use server::{serve, ConnectionScope, ServeOptions};
+pub(crate) use server::{ConnectionScope, ServeOptions, serve};
 pub(crate) use trace::TraceParent;
 #[cfg(feature = "fuzz")]
 pub(crate) use trace::{inbound_request_id, trace_parent};
@@ -46,10 +46,10 @@ pub(crate) use trace::{inbound_request_id, trace_parent};
 pub(crate) use trailing_slash::safe_redirect_location;
 pub use trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashService};
 
+use axum::Router;
 use axum::extract::State;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
-use axum::Router;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;

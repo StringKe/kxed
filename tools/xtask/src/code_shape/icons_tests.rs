@@ -110,16 +110,20 @@ fn ignores_svg_and_bare_symbols_in_line_comments_and_non_rust_files() {
         "// Use sdui::icons instead of <svg> or HtmlElement::new(\"svg\")",
         "/// Never write Html::text(\"×\") here",
     ];
-    assert!(icons::failures(
-        Path::new("crates/livecell/src/sdui/actions/button.rs"),
-        &lines
-    )
-    .is_empty());
-    assert!(icons::failures(
-        Path::new("examples/full-admin/assets/missing.svg"),
-        &["<svg viewBox=\"0 0 10 10\"></svg>"]
-    )
-    .is_empty());
+    assert!(
+        icons::failures(
+            Path::new("crates/livecell/src/sdui/actions/button.rs"),
+            &lines
+        )
+        .is_empty()
+    );
+    assert!(
+        icons::failures(
+            Path::new("examples/full-admin/assets/missing.svg"),
+            &["<svg viewBox=\"0 0 10 10\"></svg>"]
+        )
+        .is_empty()
+    );
 }
 
 #[test]
@@ -164,10 +168,12 @@ fn ignores_inline_test_svg_in_an_ordinary_file() {
         "fn icon() { HtmlElement::new(\"svg\"); }",
     ] {
         let lines = ["#[cfg(test)]", "mod tests {", line, "}"];
-        assert!(icons::failures(
-            Path::new("crates/livecell/src/sdui/actions/button.rs"),
-            &lines
-        )
-        .is_empty());
+        assert!(
+            icons::failures(
+                Path::new("crates/livecell/src/sdui/actions/button.rs"),
+                &lines
+            )
+            .is_empty()
+        );
     }
 }

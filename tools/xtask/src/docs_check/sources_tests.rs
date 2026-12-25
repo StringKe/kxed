@@ -1,4 +1,4 @@
-use super::{alerts, check, codes, metrics, sources, Tracked};
+use super::{Tracked, alerts, check, codes, metrics, sources};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn set(names: &[&str]) -> BTreeSet<String> {
@@ -138,7 +138,9 @@ fn a_renamed_fly_code_left_in_the_fly_contract_fails() {
     let documents = [("plugins/livecell/fly/docs/FLY.md", fly)];
     assert_eq!(
         codes::check(&produced, &documents, &set(&["fly_users"])),
-        vec!["plugins/livecell/fly/docs/FLY.md:3: `fly_admin_unavailable` is not an error code or identifier in the production sources"]
+        vec![
+            "plugins/livecell/fly/docs/FLY.md:3: `fly_admin_unavailable` is not an error code or identifier in the production sources"
+        ]
     );
 }
 

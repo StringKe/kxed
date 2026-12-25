@@ -7,13 +7,13 @@ use crate::fly::resource::{
 };
 use crate::sdui::schema::Schema;
 use crate::sdui::table::{
-    AdvancedSearch, BatchTextFilter, FilterBar, MemoryRecords, RecordPage, RecordSource, Table,
-    TableQuery, TableState, FILTER_RESET, FILTER_SUBMIT,
+    AdvancedSearch, BatchTextFilter, FILTER_RESET, FILTER_SUBMIT, FilterBar, MemoryRecords,
+    RecordPage, RecordSource, Table, TableQuery, TableState,
 };
 use crate::sdui::{LivecellRuntime, Stat, TextColumn, Viewer};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[derive(Clone)]
 struct BatchMembers {
@@ -138,10 +138,12 @@ async fn expired_snapshot(subject: &str, token: &str, number: u32, recover: &str
     page.assert_dont_see("u_002");
 
     page.call("$resource.action.export", []).await.unwrap();
-    assert!(!page
-        .effects()
-        .iter()
-        .any(|e| matches!(e, crate::sdui::Effect::Redirect { .. })));
+    assert!(
+        !page
+            .effects()
+            .iter()
+            .any(|e| matches!(e, crate::sdui::Effect::Redirect { .. }))
+    );
     assert_eq!(list_calls.load(Ordering::SeqCst), 0);
     assert_eq!(widget_calls.load(Ordering::SeqCst), 0);
     page.call("$table.members.$filters", [json!(recover)])

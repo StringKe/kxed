@@ -5,7 +5,7 @@ mod realtime_support;
 
 use kxed::testing::EVENT_LIMIT;
 use kxed::tokio;
-use realtime_support::{cluster, connect, frame, next, send, text, Socket, SLICE};
+use realtime_support::{SLICE, Socket, cluster, connect, frame, next, send, text};
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::Message;

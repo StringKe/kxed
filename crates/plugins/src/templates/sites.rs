@@ -1,8 +1,8 @@
-use crate::templates::embedded::{has_dot_segment, normalize_name, EmbeddedTemplates};
-use crate::templates::render::{configure_environment, EnvSetup, Source};
 use crate::templates::TemplatesConfig;
+use crate::templates::embedded::{EmbeddedTemplates, has_dot_segment, normalize_name};
+use crate::templates::render::{EnvSetup, Source, configure_environment};
 use kxed_core::plugin::{PluginError, PluginResult};
-use minijinja::{path_loader, Environment};
+use minijinja::{Environment, path_loader};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 #[cfg(feature = "templates-autoreload")]

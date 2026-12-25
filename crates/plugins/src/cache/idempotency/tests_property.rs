@@ -1,17 +1,17 @@
-use super::store::{decode_entry, request_fingerprint, storage_key, StoredEntry};
-use super::{idempotency, IdempotencyConfig, IdempotencyKey, IDEMPOTENCY_OPERATION_ID_HEADER};
+use super::store::{StoredEntry, decode_entry, request_fingerprint, storage_key};
+use super::{IDEMPOTENCY_OPERATION_ID_HEADER, IdempotencyConfig, IdempotencyKey, idempotency};
 use crate::cache::{Cache, CachePlugin};
 use crate::proptest_support::run_cases;
+use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderValue, Method, Request, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::post;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 use tower::ServiceExt;
@@ -278,9 +278,11 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         )
         .await;
         assert_eq!(v1_in_resp.0, StatusCode::CONFLICT, "seed={seed}");
-        assert!(v1_in_resp
-            .3
-            .contains("cache_idempotency_in_flight_conflict"));
+        assert!(
+            v1_in_resp
+                .3
+                .contains("cache_idempotency_in_flight_conflict")
+        );
         assert!(v1_in_resp.2.is_none(), "v1 in_flight has no operation_id");
 
         let v1_done_key = format!("v1-done-{seed:x}");

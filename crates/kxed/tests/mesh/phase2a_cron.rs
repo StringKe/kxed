@@ -13,9 +13,9 @@ use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest, PrincipalUid,
 };
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 struct AliceCronAuthorizer;
 
@@ -184,14 +184,18 @@ async fn p2_task_queue_admin_pauses_and_resumes_cron_schedules_via_resource() {
 
     let initial = resource.find(&op, &schedule_id).await.unwrap();
     assert_eq!(initial["paused"], json!(false));
-    assert!(resource
-        .authorize_action(&op, "pause", Some(&schedule_id))
-        .await
-        .unwrap());
-    assert!(!resource
-        .authorize_action(&op, "resume", Some(&schedule_id))
-        .await
-        .unwrap());
+    assert!(
+        resource
+            .authorize_action(&op, "pause", Some(&schedule_id))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !resource
+            .authorize_action(&op, "resume", Some(&schedule_id))
+            .await
+            .unwrap()
+    );
 
     resource
         .run_action(
@@ -204,14 +208,18 @@ async fn p2_task_queue_admin_pauses_and_resumes_cron_schedules_via_resource() {
         .unwrap();
     let paused = resource.find(&op, &schedule_id).await.unwrap();
     assert_eq!(paused["paused"], json!(true));
-    assert!(!resource
-        .authorize_action(&op, "pause", Some(&schedule_id))
-        .await
-        .unwrap());
-    assert!(resource
-        .authorize_action(&op, "resume", Some(&schedule_id))
-        .await
-        .unwrap());
+    assert!(
+        !resource
+            .authorize_action(&op, "pause", Some(&schedule_id))
+            .await
+            .unwrap()
+    );
+    assert!(
+        resource
+            .authorize_action(&op, "resume", Some(&schedule_id))
+            .await
+            .unwrap()
+    );
     assert_eq!(
         resource
             .run_action(

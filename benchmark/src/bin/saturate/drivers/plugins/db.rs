@@ -1,5 +1,5 @@
 use super::repository;
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::plugin::PluginManager;
 use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, DbErr, TransactionTrait};
 use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};

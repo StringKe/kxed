@@ -3,7 +3,7 @@
 
 use crate::sdui::actions::Button;
 use crate::sdui::fields::local_button_html;
-use crate::sdui::{view, AttrBag, AttrBagExt, ClosureCtx, PreEscaped, RenderSink, Size};
+use crate::sdui::{AttrBag, AttrBagExt, ClosureCtx, PreEscaped, RenderSink, Size, view};
 
 pub(super) struct StatusConfig<'a> {
     pub(super) target: &'a str,

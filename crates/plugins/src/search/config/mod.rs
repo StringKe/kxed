@@ -2,10 +2,10 @@ mod validate;
 
 use crate::seaorm::sea_orm::ConnectOptions;
 use crate::search::sync::SyncConfig;
-use crate::search::{SearchLimits, MAX_LIMIT};
+use crate::search::{MAX_LIMIT, SearchLimits};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub(super) const MAX_URL_BYTES: usize = 8_192;

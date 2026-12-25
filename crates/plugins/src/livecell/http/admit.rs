@@ -5,7 +5,7 @@ use super::retry_after;
 use crate::livecell::ForwardConfig;
 use axum::extract::ConnectInfo;
 use axum::http::{Extensions, StatusCode};
-use kxed_core::{source_prefix, ClientIp};
+use kxed_core::{ClientIp, source_prefix};
 use kxed_livecell::Viewer;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;

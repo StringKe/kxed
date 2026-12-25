@@ -1,16 +1,16 @@
 use super::support::{
-    now_unix, oidc_provider_with_jwks, EcTestKey, TEST_CLIENT_ID, TEST_ISSUER, TEST_JWKS_URI,
+    EcTestKey, TEST_CLIENT_ID, TEST_ISSUER, TEST_JWKS_URI, now_unix, oidc_provider_with_jwks,
 };
-use crate::auth::jwt::crypto::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use crate::auth::jwt::crypto::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use crate::auth::oauth::{OAuthClient, OAuthError, OAuthProviderConfig};
 use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn oidc_discovery_and_es256_id_token_verify_via_cached_jwks() {

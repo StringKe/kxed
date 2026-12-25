@@ -3,13 +3,13 @@
 use super::{
     RestrictedMcpAuthError, RestrictedMcpIdentity, RestrictedMcpRequest, RestrictedMcpRuntime,
 };
-use crate::rpc::mcp::events::{emit_mcp_event, McpAuditOutcome, McpEvent, SharedMcpEventHook};
-use axum::body::Body;
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use crate::rpc::mcp::events::{McpAuditOutcome, McpEvent, SharedMcpEventHook, emit_mcp_event};
 use axum::Json;
+use axum::body::Body;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use kxed_core::{AppCtx, AppErr};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(super) fn is_dependency_or_auth_http_error(error: &AppErr) -> bool {
     matches!(

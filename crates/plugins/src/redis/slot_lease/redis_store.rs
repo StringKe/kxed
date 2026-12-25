@@ -4,8 +4,8 @@ use std::time::Duration;
 use fred::interfaces::{KeysInterface, SetsInterface};
 use fred::types::{Expiration, SetOptions};
 
-use crate::redis::script::{LuaScript, EXTEND_LOCK_SCRIPT, RELEASE_LOCK_SCRIPT};
-use crate::redis::{escape_hash_tag, tagged_key, RedisError, RedisPool};
+use crate::redis::script::{EXTEND_LOCK_SCRIPT, LuaScript, RELEASE_LOCK_SCRIPT};
+use crate::redis::{RedisError, RedisPool, escape_hash_tag, tagged_key};
 
 use super::types::{SlotLeaseError, SlotLeaseFuture, SlotLeaseStore};
 

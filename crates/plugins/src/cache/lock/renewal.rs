@@ -1,6 +1,6 @@
 //! 互斥锁后台续租守卫：按 `ttl / 3` 周期续租并在失锁时通过 `watch` 通道发出取消信号，守卫丢弃时立刻停止后台任务。
 
-use super::{renew_lock, CacheLock};
+use super::{CacheLock, renew_lock};
 use crate::cache::handle::clamp;
 use crate::cache::{Cache, CacheKey};
 use std::time::Duration;

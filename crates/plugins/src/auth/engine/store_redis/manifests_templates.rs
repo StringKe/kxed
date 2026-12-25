@@ -1,7 +1,7 @@
-use super::{redis_err, RedisEntityStore};
+use super::{RedisEntityStore, redis_err};
 use crate::auth::engine::store::{
-    now_utc_us, validate_template_link_mutation, StoreDelta, StoredManifest, StoredPolicyTemplate,
-    StoredTemplateLink,
+    StoreDelta, StoredManifest, StoredPolicyTemplate, StoredTemplateLink, now_utc_us,
+    validate_template_link_mutation,
 };
 use fred::prelude::HashesInterface;
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};

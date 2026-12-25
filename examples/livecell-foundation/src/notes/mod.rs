@@ -12,10 +12,10 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, MemoryRecords, PageLanguage, RecordSource, Rule, Schema,
-    SharedRecordSource, Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
+    MemoryRecords, PageLanguage, RecordSource, Rule, Schema, SharedRecordSource, Table, TableQuery,
+    TableState, TextColumn, TextInput, Textarea, Viewer, cell_text, record_loader,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 /// 匿名访客也能新建与追加，集合条数与单条长度都要有上限，满额时淘汰最早的便签。

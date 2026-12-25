@@ -1,10 +1,10 @@
 use super::specs;
 use crate::auth::oauth::store::{
-    OAuthTables, MAX_EMAIL_BYTES, MAX_EXTERNAL_SUB_BYTES, MAX_PROVIDER_BYTES, MAX_SCOPE_BYTES,
-    MAX_SUBJECT_BYTES,
+    MAX_EMAIL_BYTES, MAX_EXTERNAL_SUB_BYTES, MAX_PROVIDER_BYTES, MAX_SCOPE_BYTES,
+    MAX_SUBJECT_BYTES, OAuthTables,
 };
-use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{self, CommentedColumn, CommentedIndex, TableComments};
 use sea_orm::{ConnectionTrait, DbErr};
 
 pub(super) const IDENTITIES_TABLE_COMMENT: &str =

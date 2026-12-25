@@ -1,10 +1,10 @@
 //! `AvatarGroup`：头像堆叠，超出 `max` 的部分折成一个 `+k` 徽标；徽标外的 SDUI Tooltip 列出被折叠的名字，悬停、键盘聚焦或读屏都能确认折叠了谁。
 
-use super::{media_style, Avatar, AVATAR, AVATAR_GROUP, AVATAR_MORE, AVATAR_SQUARE};
+use super::{AVATAR, AVATAR_GROUP, AVATAR_MORE, AVATAR_SQUARE, Avatar, media_style};
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, Size};
 use crate::sdui::{
-    push_style, render_to_string, view, Lazy, MessageArg, RenderSink, RenderSsr, Tooltip,
+    Lazy, MessageArg, RenderSink, RenderSsr, Tooltip, push_style, render_to_string, view,
 };
 
 pub struct AvatarGroup {

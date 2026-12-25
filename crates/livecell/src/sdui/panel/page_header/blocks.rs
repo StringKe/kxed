@@ -1,6 +1,6 @@
 //! 帮助弹窗的内容块：图文 `HelpCallout` 与嵌入视频 `HelpVideo`。
 
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr, view};
 
 /// 图文 Callout 的语义色调。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

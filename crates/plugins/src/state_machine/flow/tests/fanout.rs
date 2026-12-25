@@ -1,9 +1,9 @@
 use super::super::definition::{FlowDefinition, StepFailure};
 use super::super::model::{RunStatus, StepEffect, StepStatus};
-use super::{flow, ok, TestClock, LEASE, RETRY_DELAY};
+use super::{LEASE, RETRY_DELAY, TestClock, flow, ok};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
 async fn fan_out_expands_targets_and_resumes_only_the_failed_substep() {

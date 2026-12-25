@@ -4,7 +4,7 @@ use crate::support::{audited, serving, sqlite};
 use kxed_plugins::seaorm::audit;
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed_plugins::settings::AppCtxFeatures;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub async fn trail(connection: &DatabaseConnection) -> Vec<(String, Value)> {
     let records = audit::records(connection, "kxed_features").await.unwrap();

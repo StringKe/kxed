@@ -1,7 +1,7 @@
 //! 按教程的固定句式从 Markdown 重建工程文件。
 //! 句式表封闭校验：代码块前的标记行提到文件路径却不在表里时立即报错，防止漏掉文件假通过。
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::collections::BTreeMap;
 
 const FENCE: &str = "```";
@@ -149,7 +149,9 @@ fn action_for(marker: &Marker, open: usize) -> Result<Action> {
         Marker::AfterBlock(Some(Action::Fragment(path))) => Ok(Action::Fragment(path.clone())),
         Marker::AfterBlock(Some(Action::Skip)) => Ok(Action::Skip),
         Marker::AfterBlock(Some(_)) => {
-            bail!("line {open}: code block directly follows a file's block without its own file marker")
+            bail!(
+                "line {open}: code block directly follows a file's block without its own file marker"
+            )
         }
     }
 }

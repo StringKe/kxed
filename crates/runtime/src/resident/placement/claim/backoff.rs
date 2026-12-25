@@ -1,6 +1,6 @@
 //! 握手重试的抖动、最后探测时刻与截止时间约束。
 
-use super::{claim_span, ClaimRound, ResidentSettings};
+use super::{ClaimRound, ResidentSettings, claim_span};
 use crate::fabric::NodeId;
 use crate::resident::jitter;
 use std::time::Duration;

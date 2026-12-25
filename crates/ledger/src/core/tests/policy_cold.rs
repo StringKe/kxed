@@ -5,8 +5,8 @@ use super::super::{
     LedgerPolicy, Transfer, TransferFlags,
 };
 use super::{
-    assert_balanced, fund_account, must_create_accounts, user_account, CODE_DEBT, CODE_MERCHANT,
-    CODE_TREASURY, LEDGER_USD, TX_PAY, TX_REFUND,
+    CODE_DEBT, CODE_MERCHANT, CODE_TREASURY, LEDGER_USD, TX_PAY, TX_REFUND, assert_balanced,
+    fund_account, must_create_accounts, user_account,
 };
 
 #[test]

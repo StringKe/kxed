@@ -1,5 +1,5 @@
-use super::{admin, audit_row, by, user, RECORDS};
-use crate::support::{admission, declaration, DatabaseFixture};
+use super::{RECORDS, admin, audit_row, by, user};
+use crate::support::{DatabaseFixture, admission, declaration};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{CronAdmission, CronAdvance, CronStore, TaskStore};
@@ -39,16 +39,18 @@ async fn cancelling_a_schedule_soft_deletes_it_and_registering_again_restores_it
     assert_eq!(created.created_at, created.updated_at);
     assert_eq!(created.deleted_at, None);
 
-    assert!(fixture
-        .store
-        .cancel_cron(
-            input.id,
-            registered.incarnation,
-            Duration::from_secs(60),
-            admin()
-        )
-        .await
-        .unwrap());
+    assert!(
+        fixture
+            .store
+            .cancel_cron(
+                input.id,
+                registered.incarnation,
+                Duration::from_secs(60),
+                admin()
+            )
+            .await
+            .unwrap()
+    );
     let cancelled = audit_row(
         &fixture.database,
         &fixture.namespace,

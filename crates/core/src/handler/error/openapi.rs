@@ -2,8 +2,8 @@
 
 use super::{AppErr, ErrorBody};
 use std::borrow::Cow;
-use utoipa::openapi::schema::Schema;
 use utoipa::openapi::RefOr;
+use utoipa::openapi::schema::Schema;
 use utoipa::{PartialSchema, ToSchema};
 
 impl PartialSchema for AppErr {

@@ -1,6 +1,6 @@
-use crate::seaorm::sea_orm::DbErr;
 use crate::seaorm::ErrorCause;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use crate::seaorm::sea_orm::DbErr;
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use kxed_utils::log_gate::LogWindow;
 use std::fmt;
 
@@ -113,7 +113,7 @@ impl From<SearchError> for kxed_core::plugin::PluginError {
 #[cfg(test)]
 mod tests {
     use super::SearchError;
-    use crate::seaorm::sea_orm::{sqlx, ConnAcquireErr, DbErr, RuntimeErr};
+    use crate::seaorm::sea_orm::{ConnAcquireErr, DbErr, RuntimeErr, sqlx};
     use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
     use std::sync::Arc;
 

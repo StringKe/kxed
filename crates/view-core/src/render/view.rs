@@ -1,5 +1,5 @@
 use super::event::{
-    lookup_event_path, DispatchOutcome, Event, EventPath, EventPathSegment, EventRegistry, ROW_TAG,
+    DispatchOutcome, Event, EventPath, EventPathSegment, EventRegistry, ROW_TAG, lookup_event_path,
 };
 use super::event_scope::EventScope;
 use super::sink::RenderSink;

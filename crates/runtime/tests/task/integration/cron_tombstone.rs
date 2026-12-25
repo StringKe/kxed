@@ -5,8 +5,8 @@ use kxed_runtime::task::{
 };
 use std::sync::Arc;
 use std::time::Duration;
-use support::cron::{service_with, tombstone_evictions, FixedPlacement, PeerPlacement};
-use support::{settle, EchoTask};
+use support::cron::{FixedPlacement, PeerPlacement, service_with, tombstone_evictions};
+use support::{EchoTask, settle};
 
 /// 取消墓碑容量与 `cron_schedules` 一致：上限为 2 时，第 3 次取消会逐出一条先前的墓碑。
 fn settings() -> TaskSettings {

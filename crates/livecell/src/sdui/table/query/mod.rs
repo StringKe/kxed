@@ -13,7 +13,7 @@ pub use keys::{BatchKey, DateRangeKey, FilterKey, FilterKeySet, NumberRangeKey};
 pub use pagination::{PaginationMode, TablePagination};
 pub use ranges::{NumberRange, UtcDateRange};
 pub use sort::{SortDirection, TableGroup, TableSort};
-pub use values::{parse_batch_items, FilterValueError, FilterValueErrorKind};
+pub use values::{FilterValueError, FilterValueErrorKind, parse_batch_items};
 pub use view::TableDensity;
 
 use crate::sdui::table::column::ColumnFixed;

@@ -217,10 +217,12 @@ fn registry_orders_by_weight_and_seq_and_merges_pre_rendered_hooks() {
 fn empty_runtime_and_record_payload_and_single_item_fast_paths_work() {
     let bare_ctx = RenderCtx::new("bare", 0);
     assert!(!bare_ctx.has_hook(ShellHook::Footer));
-    assert!(bare_ctx
-        .render_hook_string(ShellHook::Footer, HookPayload::Shell)
-        .0
-        .is_empty());
+    assert!(
+        bare_ctx
+            .render_hook_string(ShellHook::Footer, HookPayload::Shell)
+            .0
+            .is_empty()
+    );
 
     let mut registry = RenderHookRegistry::new();
     assert!(!registry.has_any_document_hook());
@@ -254,13 +256,15 @@ fn empty_runtime_and_record_payload_and_single_item_fast_paths_work() {
 
     let sub_ctx =
         ctx.with_hook_ambient(ambient.with_resource("other", HookResourcePageKind::Edit, None));
-    assert!(sub_ctx
-        .render_hook_string(
-            ResourceHook::EditFormBefore,
-            HookPayload::Resource {
-                record: Some(&record),
-            },
-        )
-        .0
-        .is_empty());
+    assert!(
+        sub_ctx
+            .render_hook_string(
+                ResourceHook::EditFormBefore,
+                HookPayload::Resource {
+                    record: Some(&record),
+                },
+            )
+            .0
+            .is_empty()
+    );
 }

@@ -8,8 +8,8 @@ use kxed_runtime::task::storage::{
     TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
 use kxed_runtime::task::{TaskFuture, TaskId, TaskStatus};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::time::Duration;
 
 mod batch;

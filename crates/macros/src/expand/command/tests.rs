@@ -3,7 +3,7 @@ use super::generate;
 use super::rules::{is_path_segment, kebab};
 use crate::support::doc::{doc_lines, split_doc};
 use quote::quote;
-use syn::{parse_quote, DeriveInput};
+use syn::{DeriveInput, parse_quote};
 
 fn error(input: DeriveInput) -> String {
     generate(&input, &quote!(::kxed_core))

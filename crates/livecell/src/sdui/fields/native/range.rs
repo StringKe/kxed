@@ -7,13 +7,13 @@ use super::range_calendar::{self, Part};
 use super::range_presets::{self, RangePreset};
 use super::range_value::{self, DateRange};
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::sdui::{
-    push_style, render_with_assets, view, AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink,
+    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, push_style, render_with_assets, view,
 };
 
 const RANGE_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-range-picker");

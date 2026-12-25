@@ -12,10 +12,10 @@ use crate::batch_ingest::{
 };
 use kxed_core::AppCtx;
 use parking_lot::Mutex;
-use state::{check_accepting, effective_wait_deadline, measure_items, push_measured, BufferState};
+use state::{BufferState, check_accepting, effective_wait_deadline, measure_items, push_measured};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{oneshot, Notify};
+use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 

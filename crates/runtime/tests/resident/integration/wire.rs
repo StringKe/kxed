@@ -2,8 +2,8 @@
 
 use bytes::Bytes;
 use kxed_runtime::resident::{
-    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentId, WireError,
-    WIRE_MAX_PAYLOAD,
+    ResidentCallFrame, ResidentCallReply, ResidentId, WIRE_MAX_PAYLOAD, WireError, decode_bounded,
+    encode_bounded,
 };
 
 fn frame(call: Bytes) -> ResidentCallFrame {

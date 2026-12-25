@@ -18,7 +18,10 @@ pub(crate) fn shared_name() -> Option<String> {
         let type_name = (registration.type_name)();
         match owners.insert(registration.name, type_name) {
             Some(other) if other != type_name => {
-                return Some(format!("settings: group `{}` is declared by both `{other}` and `{type_name}`; give one of them another #[settings(name = \"..\")]", registration.name));
+                return Some(format!(
+                    "settings: group `{}` is declared by both `{other}` and `{type_name}`; give one of them another #[settings(name = \"..\")]",
+                    registration.name
+                ));
             }
             _ => {}
         }

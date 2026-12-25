@@ -1,7 +1,7 @@
 use super::{Autocomplete, AutocompleteOption};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{RenderOperation, SchemaComponentExt, Size, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render_with(field: &Autocomplete, state: Value) -> String {

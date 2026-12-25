@@ -3,12 +3,12 @@ use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
     FilterRequest, PrincipalUid,
 };
+use kxed_livecell::ComponentFuture;
 use kxed_livecell::fly::panel::{Panel, PanelAccess, PanelDefaults};
 use kxed_livecell::fly::sdui::{
     LivecellRuntime, Locale, RecordPage, TableQuery, TableSort, Viewer,
 };
 use kxed_livecell::fly::{ResourceContract, ResourceError, ResourceErrorKind};
-use kxed_livecell::ComponentFuture;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -215,9 +215,11 @@ async fn table_defaults_and_headers_declare_sortable_columns_and_default_aria_so
         .filter(|cell| cell.contains("Status"))
         .collect();
     assert_eq!(status_ths.len(), 2);
-    assert!(status_ths
-        .iter()
-        .all(|cell| cell.contains("aria-sort=\"none\"")));
+    assert!(
+        status_ths
+            .iter()
+            .all(|cell| cell.contains("aria-sort=\"none\""))
+    );
     assert!(!th_for_label(html, "Expression").contains("aria-sort="));
     assert!(!th_for_label(html, "Misfire").contains("aria-sort="));
     assert!(!th_for_label(html, "Overlap").contains("aria-sort="));

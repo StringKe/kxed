@@ -4,8 +4,8 @@ mod sorted;
 
 use crate::cache::lock::LocalLocks;
 use crate::cache::{CacheError, CacheKey, CacheValue};
-use moka::ops::compute::{CompResult, Op};
 use moka::Expiry;
+use moka::ops::compute::{CompResult, Op};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

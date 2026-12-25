@@ -52,10 +52,12 @@ async fn topic_churn_defers_snapshot_entry_copies_and_reuses_sinks() {
     second.join(topic).expect("second join");
     let joined = runtime.topics.snapshot(topic);
     assert_eq!(joined.connections().len(), 2);
-    assert!(joined
-        .connections()
-        .values()
-        .any(|sink| Arc::ptr_eq(sink, &stable)));
+    assert!(
+        joined
+            .connections()
+            .values()
+            .any(|sink| Arc::ptr_eq(sink, &stable))
+    );
     assert_eq!(
         crate::topic::TOPIC_SNAPSHOT_ENTRY_COPIES.load(Ordering::Relaxed),
         2
@@ -124,9 +126,11 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     };
     assert_eq!(body, encoded);
     assert!(ws_receiver.try_recv().is_err());
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_topic_wire_drop_total 1"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_topic_wire_drop_total 1")
+    );
 
     ws.close().expect("close WebSocket");
     binary.close().expect("close binary connection");
@@ -219,9 +223,11 @@ async fn websocket_json_encode_failure_rejects_the_whole_topic_broadcast() {
     assert!(binary_receiver.try_recv().is_err());
     assert!(ws_receiver.try_recv().is_err());
     assert_eq!(runtime.fabric.metrics().tell_ok_total(), tell_before);
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_topic_wire_drop_total 0"));
+    assert!(
+        runtime
+            .render_metrics()
+            .contains("kxed_topic_wire_drop_total 0")
+    );
 
     ws.close().expect("close WebSocket");
     binary.close().expect("close binary connection");

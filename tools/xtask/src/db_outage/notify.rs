@@ -6,7 +6,7 @@ use super::outage::Fault;
 use super::run::Run;
 use crate::protocol::ws_client::{Payload, WsClient};
 use crate::rooms_cluster::client::series;
-use anyhow::{anyhow, bail, ensure, Result};
+use anyhow::{Result, anyhow, bail, ensure};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};

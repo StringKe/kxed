@@ -4,7 +4,7 @@ use kxed_runtime::task::{TaskOutcome, TaskService, TaskSettings, TaskStatus, Tas
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use support::{
-    settle, wait_for, CountingTask, EchoTask, GateTask, COUNTING_RUNS, SERIALIZATIONS, SERIAL_TEST,
+    COUNTING_RUNS, CountingTask, EchoTask, GateTask, SERIAL_TEST, SERIALIZATIONS, settle, wait_for,
 };
 
 fn settings() -> TaskSettings {

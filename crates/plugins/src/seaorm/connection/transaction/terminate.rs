@@ -1,13 +1,13 @@
-use super::control::{close_control, ControlConn};
+use super::control::{ControlConn, close_control};
 use super::session::SessionHandle;
 use sea_orm::DatabaseConnection;
 use std::time::{Duration, Instant};
 
 #[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
-use super::control::{acquire_control_for_session, TERMINATE_GRACE};
+use super::control::{TERMINATE_GRACE, acquire_control_for_session};
 
 #[cfg(feature = "seaorm-mysql")]
-use super::control::{exec_mysql_control, is_mysql_error, MYSQL_SYNTAX_ERROR};
+use super::control::{MYSQL_SYNTAX_ERROR, exec_mysql_control, is_mysql_error};
 #[cfg(any(feature = "seaorm-mysql", feature = "seaorm-postgres"))]
 use sea_orm::SqlxError;
 

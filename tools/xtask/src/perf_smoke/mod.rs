@@ -18,7 +18,7 @@ pub use launcher::USAGE;
 pub(crate) use report::{Check, Report};
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use judge::{Conclusion, Measured};
 use launcher::{Launcher, Mode};
 use std::io::{BufRead, BufReader};
@@ -90,7 +90,9 @@ fn run_in(mode: &Mode) -> Result<()> {
     let surfaces = capture(&mut surfaces_command(&launcher, &SURFACES))?;
     let rerun = match verdict::retriable_surfaces(&surfaces.1, &BUDGETED) {
         Some(rerun) => {
-            println!("budget or overload-recovery FAIL on the first run; rerunning {rerun:?} once to tell host load from a regression");
+            println!(
+                "budget or overload-recovery FAIL on the first run; rerunning {rerun:?} once to tell host load from a regression"
+            );
             let rerun: Vec<&str> = rerun.iter().map(String::as_str).collect();
             Some(capture(&mut surfaces_command(&launcher, &rerun))?)
         }

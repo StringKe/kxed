@@ -1,9 +1,9 @@
 use crate::{in_memory, stalled_reads};
+use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::Path as Key;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
@@ -155,14 +155,18 @@ async fn exists_and_list_see_only_objects_under_the_prefix() {
     for key in ["reports/2026/a.csv", "reports/2026/b.csv", "reportsx/c.csv"] {
         stores.put(&Path::from(key), "x").await.unwrap();
     }
-    assert!(stores
-        .exists(&Path::from("reports/2026/a.csv"))
-        .await
-        .unwrap());
-    assert!(!stores
-        .exists(&Path::from("reports/2026/z.csv"))
-        .await
-        .unwrap());
+    assert!(
+        stores
+            .exists(&Path::from("reports/2026/a.csv"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !stores
+            .exists(&Path::from("reports/2026/z.csv"))
+            .await
+            .unwrap()
+    );
 
     let prefix = Path::from("reports");
     let listed: Vec<String> = stores

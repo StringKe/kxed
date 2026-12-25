@@ -2,8 +2,8 @@ use super::super::Failure;
 use crate::auth::{AuthError, AuthKind, AuthSessionInfo};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{CsrfError, Session};
-use kxed_livecell::fly::account::AccountError;
 use kxed_livecell::Viewer;
+use kxed_livecell::fly::account::AccountError;
 
 pub(super) async fn list_active_sessions(
     accounts: &FlyAccounts,
@@ -76,8 +76,8 @@ pub(super) async fn verify_csrf(session: &Session, csrf: &str) -> Result<(), Fai
 
 #[cfg(test)]
 mod tests {
-    use kxed_livecell::sdui::render_timestamp_in_tz;
     use kxed_livecell::RenderSsrExt;
+    use kxed_livecell::sdui::render_timestamp_in_tz;
 
     #[test]
     fn formats_timestamps_consistently_in_user_timezone_with_offset_tooltip() {
@@ -140,12 +140,12 @@ mod tests {
     fn session_list_renders_all_three_columns_from_utc_unix_secs_in_dubai_timezone() {
         use super::super::list::session_list;
         use crate::auth::{AuthKind, AuthSessionInfo};
-        use crate::livecell::fly::http::words::Words;
         use crate::livecell::fly::FlyAccounts;
+        use crate::livecell::fly::http::words::Words;
+        use kxed_livecell::Viewer;
         use kxed_livecell::fly::account::{
             AccountError, AccountProfile, AccountService, AccountTenant,
         };
-        use kxed_livecell::Viewer;
         use std::sync::Arc;
 
         struct StubService;

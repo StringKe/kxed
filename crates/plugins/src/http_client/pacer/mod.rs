@@ -8,7 +8,7 @@ mod rule;
 pub use circuit::{CircuitBreakerConfig, CircuitPermit, CircuitState, TargetCircuitBreaker};
 pub use rule::{AimdConfig, PacerConstraint, PacerDecision, PacerPriority};
 
-use engine::{check_constraint, commit_constraint, record_wait, AimdState, PacerInner, QuotaCap};
+use engine::{AimdState, PacerInner, QuotaCap, check_constraint, commit_constraint, record_wait};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 

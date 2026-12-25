@@ -1,12 +1,12 @@
-use crate::inspect::http::{router, InspectHttpState, PANELS_PATH, REQUESTS_PATH};
+use crate::inspect::InspectConfig;
+use crate::inspect::http::{InspectHttpState, PANELS_PATH, REQUESTS_PATH, router};
 use crate::inspect::layer::{arm, disarm, installed};
 use crate::inspect::mcp::MCP_PATH;
-use crate::inspect::panels::{trace_middleware, InspectedPanels};
+use crate::inspect::panels::{InspectedPanels, trace_middleware};
 use crate::inspect::store::InspectedRequests;
-use crate::inspect::InspectConfig;
 use axum::extract::Request;
 use axum::http::Method;
-use axum::middleware::{from_fn, Next};
+use axum::middleware::{Next, from_fn};
 use kxed_core::command::RouteInfo;
 use kxed_core::debug_trace::TraceRegistry;
 use kxed_core::plugin::{
@@ -88,7 +88,9 @@ impl Plugin for InspectPlugin {
             graphs.map_main(|router| router.layer(layer))
         })?;
         if !installed() {
-            tracing::warn!("inspect is on but its tracing layer is not installed, so no request is recorded; use kxed::logging or add kxed_plugins::inspect::layer() to the subscriber");
+            tracing::warn!(
+                "inspect is on but its tracing layer is not installed, so no request is recorded; use kxed::logging or add kxed_plugins::inspect::layer() to the subscriber"
+            );
         }
         if STATIC_MAX_LEVEL < LevelFilter::TRACE {
             tracing::warn!(max_level = %STATIC_MAX_LEVEL, "inspect is on but a tracing max_level_* or release_max_level_* feature compiles out TRACE events, so no request is recorded");

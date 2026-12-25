@@ -1,6 +1,6 @@
 use super::{
-    escape_json_ld_raw, write_json_ld_escaped, HeadPreload, HeadTag, OpenGraph, PageHead,
-    TwitterCard,
+    HeadPreload, HeadTag, OpenGraph, PageHead, TwitterCard, escape_json_ld_raw,
+    write_json_ld_escaped,
 };
 use kxed_view_core::HtmlBuffer;
 use std::collections::BTreeMap;

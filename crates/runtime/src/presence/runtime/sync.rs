@@ -1,5 +1,5 @@
 use super::state::sync_frame_sequence;
-use super::{current_version, Preempted, PresenceRuntime};
+use super::{Preempted, PresenceRuntime, current_version};
 use crate::fabric::{NodeId, Reject};
 use crate::presence::types::{PendingSync, SyncFrame};
 

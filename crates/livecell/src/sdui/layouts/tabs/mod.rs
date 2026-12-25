@@ -5,8 +5,8 @@ mod render;
 
 use super::span::token;
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema,
-    Schema, SchemaSource, Size, Surface,
+    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaSource, Size, Surface,
+    field_api::component_asset_builders,
 };
 use crate::sdui::{Assets, PreEscaped};
 

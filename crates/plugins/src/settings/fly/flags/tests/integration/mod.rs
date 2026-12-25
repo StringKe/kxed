@@ -8,9 +8,9 @@ use super::super::{
 };
 use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
-use crate::seaorm::{audit, MigrationLock, SeaOrmPlugin};
+use crate::seaorm::{MigrationLock, SeaOrmPlugin, audit};
 use crate::settings::{
-    AppCtxFeatures, FeatureMeta, FeatureRollout, ScopeOption, SettingsPlugin, FEATURES_TABLE,
+    AppCtxFeatures, FEATURES_TABLE, FeatureMeta, FeatureRollout, ScopeOption, SettingsPlugin,
 };
 use kxed_core::auth::{
     Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
@@ -22,7 +22,7 @@ use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Effect, MountedPage,
     PROTOCOL_VERSION,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 struct Migrator;

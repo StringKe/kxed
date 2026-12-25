@@ -1,12 +1,12 @@
-use super::{app, dispatch, EventFanout};
+use super::{EventFanout, app, dispatch};
 use crate::event::metrics::EventMetrics;
 use crate::event::registry::OnFuture;
 use crate::event::{Bytes, EventOn, EventOnOutcome, OnDelivery};
-use kxed_core::testing::UNTESTED_DEADLINE;
 use kxed_core::AppCtx;
+use kxed_core::testing::UNTESTED_DEADLINE;
+use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::watch;
 

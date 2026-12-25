@@ -9,8 +9,8 @@ use kxed_runtime::task::storage::{
     TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
 use kxed_runtime::task::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// 前若干次 `requeue_dead` 照常转发，计数用尽后返回 `Unavailable`，模拟一页处理到中途时存储掉线。

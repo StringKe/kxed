@@ -1,13 +1,13 @@
 #![cfg(all(feature = "session", feature = "seaorm-sqlite"))]
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::testing::PluginHarness;
 use kxed_core::ProcessTopology;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::session::tower_sessions::session::Id;
 use kxed_plugins::session::{
     LoadedRecord, Session, SessionBackend, SessionClass, SessionKey, SessionMetrics, SessionPlugin,
@@ -151,8 +151,10 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
     }
     let after = SessionMetrics::sweep_failure_total();
     assert!(after > before);
-    assert!(SessionMetrics::idle_metrics()
-        .contains(&format!("kxed_session_sweep_failure_total {after}\n")));
+    assert!(
+        SessionMetrics::idle_metrics()
+            .contains(&format!("kxed_session_sweep_failure_total {after}\n"))
+    );
     assert_eq!(rows(&database, id).await, 1);
     assert_eq!(rows(&database, expired).await, 1);
 }

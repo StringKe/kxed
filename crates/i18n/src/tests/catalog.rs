@@ -1,4 +1,4 @@
-use super::{locale, sample, EN};
+use super::{EN, locale, sample};
 use crate::{Catalog, I18n, I18nError, Locale, MessageArg};
 
 #[test]

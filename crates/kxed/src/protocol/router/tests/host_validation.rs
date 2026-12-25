@@ -1,8 +1,8 @@
 //! 域名隔离路由树的校验与合并单测：重复 Host 合并、非法 Host/配置键启动错误与 `into_axum` 契约。
 
 use super::host::{ingest_tag, second_tag, send, tags_handler};
-use crate::protocol::{get, Router, Ws};
 use crate::AppErr;
+use crate::protocol::{Router, Ws, get};
 use axum::http::{Method, StatusCode};
 use axum::middleware::from_fn;
 

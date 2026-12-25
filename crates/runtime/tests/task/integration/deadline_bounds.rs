@@ -1,8 +1,8 @@
 use crate::support;
 
 use kxed_runtime::task::{
-    RetryPolicy, TaskFailure, TaskOptionsError, TaskOutcome, TaskService, TaskSettings,
-    TaskSubmitError, MAX_ATTEMPT_TIMEOUT, MAX_EXECUTION_TIMEOUT,
+    MAX_ATTEMPT_TIMEOUT, MAX_EXECUTION_TIMEOUT, RetryPolicy, TaskFailure, TaskOptionsError,
+    TaskOutcome, TaskService, TaskSettings, TaskSubmitError,
 };
 use std::time::{Duration, SystemTime};
 use support::EchoTask;

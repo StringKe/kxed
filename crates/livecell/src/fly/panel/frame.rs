@@ -3,16 +3,16 @@
 
 use super::badges::Badges;
 use super::hook_runtime::{matches_panel_path, panel_layout_kind, with_frame_ctx};
-use super::page::{viewer_apps, viewer_profile, Shell};
+use super::page::{Shell, viewer_apps, viewer_profile};
 use super::resource::tenant_admits;
-use super::{navigation, AppLink, PanelTheme, Shared};
+use super::{AppLink, PanelTheme, Shared, navigation};
+use crate::LivecellRuntime;
 use crate::hooks::RenderHookRegistry;
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
-    render_with_assets, Brand, Breadcrumb, ComponentFuture, HeadTag, Language, RenderSink,
-    RenderSsr, ResolvedNavigation, Viewer, ViewerProfile,
+    Brand, Breadcrumb, ComponentFuture, HeadTag, Language, RenderSink, RenderSsr,
+    ResolvedNavigation, Viewer, ViewerProfile, render_with_assets,
 };
-use crate::LivecellRuntime;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;

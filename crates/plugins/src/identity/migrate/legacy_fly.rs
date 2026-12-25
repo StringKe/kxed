@@ -4,15 +4,15 @@ use super::catalog::{count_rows, map_err, table_columns};
 use super::legacy_fly_copy::copy_snapshot_in_tx;
 use super::legacy_fly_ddl::{backup_table_name, ensure_user_profiles_table, rename_table};
 use super::legacy_fly_read::{
-    read_legacy_memberships, read_legacy_recovery_codes, read_legacy_tenants, read_legacy_users,
-    LegacyFlySnapshot,
+    LegacyFlySnapshot, read_legacy_memberships, read_legacy_recovery_codes, read_legacy_tenants,
+    read_legacy_users,
 };
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;
-use crate::identity::store::sql::{create_statements, IdentitySchemaOptions, SqlIdentityStore};
 use crate::identity::store::IdentityTables;
+use crate::identity::store::sql::{IdentitySchemaOptions, SqlIdentityStore, create_statements};
 use crate::seaorm::sql::execute_statements;
-use crate::seaorm::{dialect, lock_for_ddl_named, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect, lock_for_ddl_named};
 use kxed_core::database::prefixed_table_name;
 use sea_orm::{DatabaseConnection, SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use serde::{Deserialize, Serialize};

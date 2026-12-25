@@ -42,7 +42,9 @@ fn departed_and_excluded_predecessors_wait_from_the_confirming_view() {
     let settings = settings();
     for predecessor in [node(3), node(4)] {
         assert_eq!(lease_wait_until(&degraded, predecessor, &settings), None);
-        assert!(predecessors(&degraded, local, t0 + Duration::from_secs(60)).contains(&predecessor));
+        assert!(
+            predecessors(&degraded, local, t0 + Duration::from_secs(60)).contains(&predecessor)
+        );
     }
     let settled = t0 + Duration::from_secs(2);
     for predecessor in [node(3), node(4)] {

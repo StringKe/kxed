@@ -4,14 +4,14 @@ mod batch_script;
 mod codec;
 
 pub use codec::{
-    is_busygroup_error, parse_xautoclaim_value, parse_xreadgroup_value, stream_key_for_pipeline,
-    RedisAutoClaimReply, RedisStreamEntry, RedisStreamEnvelope,
+    RedisAutoClaimReply, RedisStreamEntry, RedisStreamEnvelope, is_busygroup_error,
+    parse_xautoclaim_value, parse_xreadgroup_value, stream_key_for_pipeline,
 };
 
-use crate::redis::fred::prelude::StreamsInterface;
-use crate::redis::fred::types::streams::{XCapKind, XCapTrim, XID};
-use crate::redis::fred::types::Value as RedisValue;
 use crate::redis::RedisPool;
+use crate::redis::fred::prelude::StreamsInterface;
+use crate::redis::fred::types::Value as RedisValue;
+use crate::redis::fred::types::streams::{XCapKind, XCapTrim, XID};
 use async_trait::async_trait;
 use std::time::Duration;
 

@@ -2,7 +2,7 @@ use super::{
     AppAuthzManifest, AppRoleManifestMaterializer, AuthzDeltaSnapshot, AuthzInvalidationEvent,
     HubPatVerifier, ManifestMaterializer, ManifestStatusResponse,
 };
-use crate::auth::engine::{now_utc_us, CedarAuthorizer, StoredManifest};
+use crate::auth::engine::{CedarAuthorizer, StoredManifest, now_utc_us};
 use kxed_core::auth::{AuthzError, EntityUid};
 use parking_lot::RwLock;
 use std::collections::{BTreeMap, HashSet};

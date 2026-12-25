@@ -1,5 +1,5 @@
-use super::wire;
 use super::FcmError;
+use super::wire;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

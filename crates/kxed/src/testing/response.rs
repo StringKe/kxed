@@ -1,6 +1,6 @@
 use reqwest::header::{HeaderMap, LOCATION};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 /// 断言失败消息里响应体最多带这么多字节，整页 HTML 不淹没失败原因。
@@ -301,9 +301,5 @@ pub(super) fn mismatch(actual: &Value, expected: &Value, at: String) -> Option<S
 }
 
 pub(super) fn display(path: &str) -> &str {
-    if path.is_empty() {
-        "the root"
-    } else {
-        path
-    }
+    if path.is_empty() { "the root" } else { path }
 }

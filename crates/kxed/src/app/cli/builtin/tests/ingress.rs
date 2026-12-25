@@ -1,9 +1,9 @@
 use super::super::doctor::DOCTOR;
 use super::super::ingress::client::{ProbeTarget, RawResponse};
-use super::super::ingress::{evaluate_proxy_headers, evaluate_sse_stream, Layer};
+use super::super::ingress::{Layer, evaluate_proxy_headers, evaluate_sse_stream};
 use super::call;
-use crate::app::cli::exit::UNAVAILABLE;
 use crate::App;
+use crate::app::cli::exit::UNAVAILABLE;
 use kxed_core::command::ParsedArgs;
 use serde_json::Value;
 use std::net::SocketAddr;

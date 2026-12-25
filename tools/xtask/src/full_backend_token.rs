@@ -1,5 +1,5 @@
 use crate::support::jwt::Signer;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 
 /// `cargo xtask full-backend-token [--jwt-key-file <path>] [--user <subject>]`：缺省用 local overlay 的演示密钥签发 operator token，`--user` 签发只能绑定该 uid 的普通 token。

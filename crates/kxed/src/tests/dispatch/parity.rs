@@ -1,7 +1,7 @@
 //! 同一次 `#[dispatch]` 调用在本机执行与远端执行必须得到相同结果：操作者、帧上限、编码失败与解码失败都不能随选路变化。
 
 use super::*;
-use kxed_core::audit::{current_actor, within_actor, Actor};
+use kxed_core::audit::{Actor, current_actor, within_actor};
 
 /// 编码器拒绝的值：两条路径都要在编码处失败，而不是把错误带到执行侧。
 #[derive(Debug)]
@@ -271,7 +271,9 @@ async fn the_dispatch_envelope_keeps_its_wire_bytes() {
     assert_eq!(key, 7_u64.to_le_bytes());
     assert_eq!(
         envelope,
-        [2, b'i', b'd', 3, 1, b'p', 1, 4, b'u', b's', b'e', b'r', 1, 1, b'7']
+        [
+            2, b'i', b'd', 3, 1, b'p', 1, 4, b'u', b's', b'e', b'r', 1, 1, b'7'
+        ]
     );
     let decoded = kxed_runtime::event::postcard_from::<crate::__private::DispatchRequest>(envelope)
         .expect("decode");

@@ -1,11 +1,11 @@
 use crate::sync::engine::BatchFault;
-use crate::sync::support::{settings, Fixture};
+use crate::sync::support::{Fixture, settings};
 use kxed_core::plugin::PluginStopSignal;
 use kxed_core::testing::UNTESTED_LEASE;
 use kxed_plugins::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, Statement, TransactionTrait,
 };
-use kxed_plugins::search::sync::{SyncRelay, SyncSettings, OUTBOX_TABLE};
+use kxed_plugins::search::sync::{OUTBOX_TABLE, SyncRelay, SyncSettings};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

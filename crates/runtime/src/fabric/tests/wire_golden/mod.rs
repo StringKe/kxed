@@ -4,16 +4,16 @@ use crate::fabric::auth::{FabricKey, FabricKeyring};
 use crate::fabric::codec::*;
 use crate::fabric::handle::ProbeFrame;
 use crate::fabric::membership::{
-    capability_gossip_value, cluster_consistent_gossip_value, key, placement_silent_gossip_value,
-    placement_view_gossip_value, task_gate_gossip_value, write_header, GossipKeys,
-    GOSSIP_HEADER_LEN,
+    GOSSIP_HEADER_LEN, GossipKeys, capability_gossip_value, cluster_consistent_gossip_value, key,
+    placement_silent_gossip_value, placement_view_gossip_value, task_gate_gossip_value,
+    write_header,
 };
 use crate::fabric::session::{
-    decode_hello, encode_hello, preamble, PeerHello, NOISE_PARAMS, PROLOGUE_CONTEXT,
+    NOISE_PARAMS, PROLOGUE_CONTEXT, PeerHello, decode_hello, encode_hello, preamble,
 };
 use crate::fabric::types::*;
 use crate::fabric::wire_shape::{FabricWireShape, WireShapes};
-use crate::fabric::{ReplyParts, TaskAdmissionGates, HELLO_VERSION};
+use crate::fabric::{HELLO_VERSION, ReplyParts, TaskAdmissionGates};
 use bytes::Bytes;
 use kxed_core::SecretString;
 
@@ -275,11 +275,17 @@ fn hello_and_frame_bytes_match_the_golden() {
 #[test]
 fn gossip_values_and_kind_numbers_match_the_golden() {
     let golden = [
-        ("keys", "fabric_addr,capabilities,queue_depth,conn_count,accepting,task_gates,resident_hosting,work_intake,placement_view,placement_silent,cluster_consistent"),
+        (
+            "keys",
+            "fabric_addr,capabilities,queue_depth,conn_count,accepting,task_gates,resident_hosting,work_intake,placement_view,placement_silent,cluster_consistent",
+        ),
         ("capabilities", "000007"),
         ("task gates", "03"),
         ("placement view", "0102030405060708"),
-        ("placement silent", "00000000000000000000000000000003,000000000000000000000000000000ab"),
+        (
+            "placement silent",
+            "00000000000000000000000000000003,000000000000000000000000000000ab",
+        ),
         ("cluster consistent", "1112131415161718"),
     ];
     assert_eq!(

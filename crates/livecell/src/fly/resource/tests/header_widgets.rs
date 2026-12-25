@@ -1,5 +1,5 @@
 use super::support::Notes;
-use crate::fly::resource::{ListPage, ResourceAccess, ACTION_DELETE};
+use crate::fly::resource::{ACTION_DELETE, ListPage, ResourceAccess};
 use crate::sdui::{LivecellRuntime, Stat, StatWidget, Viewer, Widgets};
 use serde_json::json;
 

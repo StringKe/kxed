@@ -1,5 +1,5 @@
 use super::super::limits::MAX_UDP_IDLE_TIMEOUT_LIMIT;
-use super::{config_error, ConfigError, ConfigSection, ServerConfig};
+use super::{ConfigError, ConfigSection, ServerConfig, config_error};
 use std::net::SocketAddr;
 use std::time::Duration;
 

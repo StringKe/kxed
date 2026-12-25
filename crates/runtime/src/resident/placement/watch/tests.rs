@@ -2,13 +2,13 @@
 
 use super::*;
 use crate::fabric::{AskHandlerError, Envelope, MailboxHandler, NodeId};
+use crate::resident::ResidentId;
 use crate::resident::ownership::OwnershipGuard;
 use crate::resident::table::{ResidentKey, ResidentSlot, ShutdownSignal};
-use crate::resident::ResidentId;
 use kxed_core::plugin::PluginStopSignal;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 const LIMIT: usize = 3;
 

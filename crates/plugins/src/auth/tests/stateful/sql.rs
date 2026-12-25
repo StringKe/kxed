@@ -1,8 +1,8 @@
 use super::sql_audit::{audit_defaults, cleanup, soft_deletion};
 use super::sql_writes::{concurrent_writers, same_second_activity};
 use crate::auth::{AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig};
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ExposeSecret;
+use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::{ConnectOptions, Database};
 use std::sync::Arc;
 
@@ -44,11 +44,13 @@ async fn contract(url: &str) {
     let isolated = SqlAuthStore::new(second.clone(), format!("{namespace}_other"))
         .await
         .unwrap();
-    assert!(isolated
-        .load(&token.session.id, token.session.created_at, false)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        isolated
+            .load(&token.session.id, token.session.created_at, false)
+            .await
+            .unwrap()
+            .is_none()
+    );
     drop(auth);
     first.close().await.unwrap();
     let reopened = Database::connect(options(url)).await.unwrap();

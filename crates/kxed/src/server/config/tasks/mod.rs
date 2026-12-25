@@ -1,4 +1,4 @@
-use super::{config_error, EnabledSection};
+use super::{EnabledSection, config_error};
 use kxed_core::{ConfigError, ConfigSection};
 use kxed_runtime::task::TaskSettings;
 use std::time::Duration;

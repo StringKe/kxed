@@ -1,7 +1,7 @@
 use super::claim_admission::SettledHints;
-use super::{until_external_closed, untimed_settings, FaultStore, UNTESTED_DEADLINE};
-use crate::graph_service::support::{result, single_slot, Fold, Host};
-use crate::service_support::{settings, until, Probe, ProbeState};
+use super::{FaultStore, UNTESTED_DEADLINE, until_external_closed, untimed_settings};
+use crate::graph_service::support::{Fold, Host, result, single_slot};
+use crate::service_support::{Probe, ProbeState, settings, until};
 use crate::support::DatabaseFixture;
 use kxed_core::testing::PluginHarness;
 use kxed_runtime::task::storage::TaskStore;
@@ -9,8 +9,8 @@ use kxed_runtime::task::{
     ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskOutcome, TaskPlugin, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 /// 三个 child 都要等 gate，单执行槽下同一时刻只有一个 child 在跑，其余留在存储里等领取。

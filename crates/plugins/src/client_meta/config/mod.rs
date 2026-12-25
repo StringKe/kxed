@@ -12,7 +12,7 @@ pub use ip::{IpConfig, IpUpdateConfig};
 
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// 默认单条 User-Agent 最大解析字节数（防超长 Header 拖垮 CPU）。

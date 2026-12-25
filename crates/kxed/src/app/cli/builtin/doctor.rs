@@ -4,19 +4,19 @@
 use super::ingress;
 use super::redact::{scrub, secret_values};
 use super::{
-    config_error, load, optional, parse_duration_arg, short_type_name, Builtin, BuiltinFuture,
-    BuiltinOutcome,
+    Builtin, BuiltinFuture, BuiltinOutcome, config_error, load, optional, parse_duration_arg,
+    short_type_name,
 };
+use crate::AppErr;
 use crate::app::cli::exit::{SUCCESS, UNAVAILABLE};
-use crate::app::health_check::{is_health_checks_plugin, probe_each, HealthCheck};
+use crate::app::health_check::{HealthCheck, is_health_checks_plugin, probe_each};
 use crate::app::{App, Running};
 use crate::assembly::DefaultAssembly;
 use crate::plugin::PluginError;
-use crate::AppErr;
 use kxed_core::command::{
-    usage_error, ArgKind, ArgSpec, Cell, CommandTier, Output, ParsedArgs, Table,
+    ArgKind, ArgSpec, Cell, CommandTier, Output, ParsedArgs, Table, usage_error,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::error::Error;
 
 const URL_ARG: &str = "url";
@@ -60,8 +60,7 @@ const DOCTOR_ARGS: &[ArgSpec] = &[
 
 pub(super) const DOCTOR: Builtin = Builtin {
     path: &["doctor"],
-    about:
-        "Run plugin health checks once, or probe public CDN/proxy ingress when --url is given; exits 69 on any FAIL",
+    about: "Run plugin health checks once, or probe public CDN/proxy ingress when --url is given; exits 69 on any FAIL",
     args: DOCTOR_ARGS,
     optional_values: &[],
     tier: CommandTier::Boot,

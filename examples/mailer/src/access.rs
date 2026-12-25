@@ -1,11 +1,11 @@
 //! 回执只发给已认证用户自己的邮箱：收件地址取自 JWT 的 `email` claim，请求体无法指定收件人。
 
 use kxed::config::SecretString;
-use kxed::plugins::auth::install_crypto_provider;
-use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed::plugins::auth::AuthConfig;
+use kxed::plugins::auth::install_crypto_provider;
+use kxed::plugins::auth::jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const ISSUER: &str = "kxed-mailer";

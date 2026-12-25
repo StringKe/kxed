@@ -179,9 +179,11 @@ async fn concurrent_remounts_of_one_page_share_a_single_capacity_exemption() {
     fixture.open.send(true).unwrap();
     let outcomes = [first.await.unwrap(), second.await.unwrap()];
     assert_eq!(outcomes.iter().filter(|outcome| outcome.is_ok()).count(), 1);
-    assert!(outcomes
-        .iter()
-        .any(|outcome| matches!(outcome, Err(RuntimeError::Navigation(MountError::Capacity)))));
+    assert!(
+        outcomes
+            .iter()
+            .any(|outcome| matches!(outcome, Err(RuntimeError::Navigation(MountError::Capacity))))
+    );
     assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 

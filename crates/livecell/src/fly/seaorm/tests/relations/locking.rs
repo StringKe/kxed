@@ -1,8 +1,8 @@
 use super::super::lock_waits::LockWaiters;
 use super::*;
 use sea_orm::{
-    sea_query::{LockBehavior, LockType},
     DatabaseBackend, QuerySelect, TransactionTrait,
+    sea_query::{LockBehavior, LockType},
 };
 
 pub(in super::super) async fn parent_lock(db: &DatabaseConnection) {

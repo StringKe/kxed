@@ -4,7 +4,7 @@ use super::civil::{self, CivilDate, CivilMonth};
 use super::range::RangePicker;
 use super::range_value::DateRange;
 use crate::sdui::schema::{ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{view, AttrBag, AttrBagExt, RenderSink};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
 
 const RANGE_PRESETS: ElementKind = ElementKind::new("kxed-range-presets");
 const RANGE_PRESET: ElementKind = ElementKind::new("kxed-range-preset");

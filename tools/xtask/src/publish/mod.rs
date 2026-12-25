@@ -8,20 +8,20 @@ pub mod topology;
 
 use crate::manifest_check::version::active_stage_gate;
 use crate::{package, support};
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 pub use options::USAGE;
-use options::{parse, Options};
+use options::{Options, parse};
 use rate_limit::{
-    compute_retry_wait, decide_after_rate_limit, start_after_wait, BatchAction, PacingState,
+    BatchAction, PacingState, compute_retry_wait, decide_after_rate_limit, start_after_wait,
 };
 use registry::{
-    publish_crate_once, query_crate_index_state, wait_for_sparse_index, CrateIndexState,
-    PublishAttempt,
+    CrateIndexState, PublishAttempt, publish_crate_once, query_crate_index_state,
+    wait_for_sparse_index,
 };
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
-use summary::{emit_ci_outputs, finish_graceful_stop, BatchCounts, PublishSummary, StopDetail};
-use topology::{verify_tag, PlannedCrate, PublishPlan};
+use summary::{BatchCounts, PublishSummary, StopDetail, emit_ci_outputs, finish_graceful_stop};
+use topology::{PlannedCrate, PublishPlan, verify_tag};
 
 const MAX_CRATE_ARCHIVE_BYTES: u64 = 10 * 1024 * 1024;
 

@@ -1,4 +1,4 @@
-use super::rebind_fixtures::{gated, open, two_guards, FailingDelete, Gate};
+use super::rebind_fixtures::{FailingDelete, Gate, gated, open, two_guards};
 use crate::auth::stateful::RETRY_LIMIT;
 use crate::auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, PasswordVerifier,
@@ -7,8 +7,8 @@ use crate::auth::{
 use crate::session::{MemorySessionStore, Session, SessionPlugin, SessionRecords, SessionStore};
 use argon2::{Argon2, PasswordHasher as _};
 use kxed_core::SecretString;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// 两个 `guard` 的改绑并发执行；即使调用方在改绑途中被丢弃，两个 `guard` 仍均迁移至新 ID 且前序 ID 被删除。
@@ -215,8 +215,8 @@ async fn a_failed_save_after_a_failed_rebind_still_retires_the_old_id() {
 
 /// 存储故障期间在途退避重试触达并发上限后，超出的改绑失败跳过重试登记并计入 `cookie_store`，密码验证保持可用。
 #[tokio::test]
-async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_verification_stays_available(
-) {
+async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_verification_stays_available()
+ {
     let excess = 3;
     let cycles = RETRY_LIMIT + excess;
     let cookies = MemorySessionStore::new(512, 512);

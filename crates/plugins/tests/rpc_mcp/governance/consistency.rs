@@ -1,9 +1,9 @@
-use crate::support::{boot, mcp_post};
 use crate::RefundLedger;
-use axum::http::StatusCode;
+use crate::support::{boot, mcp_post};
 use axum::Router;
-use kxed_plugins::rpc::mcp::{McpPlugin, DEFAULT_MAX_EXECUTE_CALLS, EXECUTE_TOOLS_NAME};
-use serde_json::{json, Value};
+use axum::http::StatusCode;
+use kxed_plugins::rpc::mcp::{DEFAULT_MAX_EXECUTE_CALLS, EXECUTE_TOOLS_NAME, McpPlugin};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 #[tokio::test]
@@ -27,16 +27,20 @@ async fn flat_mode_errors_preserve_text_and_emit_structured_error_payload() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(validation["result"]["isError"], true);
-    assert!(validation["result"]["content"][0]["text"]
-        .as_str()
-        .is_some_and(|t| !t.is_empty()));
+    assert!(
+        validation["result"]["content"][0]["text"]
+            .as_str()
+            .is_some_and(|t| !t.is_empty())
+    );
     let err = &validation["result"]["structuredContent"]["error"];
     assert_eq!(err["code"], "validation_failed");
     assert_eq!(err["status"], 422);
     assert!(err["fields"]["amount_cents"].is_array());
-    assert!(err["violations"]
-        .as_array()
-        .is_some_and(|items| !items.is_empty()));
+    assert!(
+        err["violations"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty())
+    );
 
     let (status, missing) = mcp_post(
         &http,
@@ -233,10 +237,12 @@ async fn execute_tools_batch_preserves_legacy_first_key_and_derives_subsequent_s
             results[implicit.next().unwrap()]["idempotency_key"],
             format!("user:5:alice:{key}")
         );
-        assert!(results[implicit.next().unwrap()]["idempotency_key"]
-            .as_str()
-            .unwrap()
-            .starts_with("user:5:alice:mcp-batch:"));
+        assert!(
+            results[implicit.next().unwrap()]["idempotency_key"]
+                .as_str()
+                .unwrap()
+                .starts_with("user:5:alice:mcp-batch:")
+        );
         assert_eq!(execute(&http, 2, &key, batch).await, results);
         assert_eq!(ledger.executions(), before + calls.len());
     }

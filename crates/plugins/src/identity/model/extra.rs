@@ -1,8 +1,8 @@
 //! 可选扩展表模型：认证安全流水、账号合并裁决、多租户与隐私数据导出快照。
 
 use super::{
-    opt_snowflake_str, snowflake_str, IdentityType, UserCredentialView, UserIdentityView,
-    UserSessionView, UserView,
+    IdentityType, UserCredentialView, UserIdentityView, UserSessionView, UserView,
+    opt_snowflake_str, snowflake_str,
 };
 use crate::identity::compat::UtcTimestamp;
 use serde::{Deserialize, Serialize};

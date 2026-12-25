@@ -6,7 +6,7 @@ use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabase
 use crate::seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use crate::seaorm::{AppCtxDatabase, MigrationLock, SeaOrmPlugin};
-use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
+use kxed_core::command::{CommandRegistration, Output, ParsedArgs, command_registrations};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, SecretString, StatusCode};
 use kxed_livecell::fly::account::NewAccount;
@@ -157,7 +157,10 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     let db = ctx.db().unwrap();
     let table = "fly_command_account_refs";
     for sql in [
-        format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES {} (id))", super::seaorm::tables().users),
+        format!(
+            "CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES {} (id))",
+            super::seaorm::tables().users
+        ),
         format!("INSERT INTO {table} (id, user_id) VALUES (1, {frank})"),
     ] {
         db.execute_unprepared(&sql).await.unwrap();

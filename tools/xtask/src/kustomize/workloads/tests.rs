@@ -1,6 +1,6 @@
 use super::{
-    validate_config_layer, validate_environment, validate_ingress_trust, validate_public_bindings,
-    Shape,
+    Shape, validate_config_layer, validate_environment, validate_ingress_trust,
+    validate_public_bindings,
 };
 use crate::kustomize::operations::SHARED_BACKENDS;
 use serde_norway::Value;

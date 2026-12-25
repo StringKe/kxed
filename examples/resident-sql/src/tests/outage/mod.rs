@@ -5,7 +5,7 @@ mod server;
 use super::request;
 use crate::store;
 use kxed::plugins::seaorm::sea_orm::Database;
-use kxed::testing::{geometric_midpoint, EVENT_LIMIT, STORAGE_SETTLE};
+use kxed::testing::{EVENT_LIMIT, STORAGE_SETTLE, geometric_midpoint};
 use server::{Engine, Server};
 use std::collections::BTreeSet;
 use std::net::SocketAddr;

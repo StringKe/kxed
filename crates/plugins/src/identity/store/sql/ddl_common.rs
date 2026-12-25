@@ -1,8 +1,8 @@
 //! 跨方言建表公共原语与 [`IdentitySchemaOptions`] 定义。
 
 use crate::identity::config::IdentityConfig;
-use crate::seaorm::sql::comments::escape;
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::escape;
 
 /// MySQL / TiDB 身份底座表级选项（默认 `utf8mb4_unicode_ci`，敏感查重列单独指定 `utf8mb4_bin` / `ascii_bin`）。
 pub(crate) const MYSQL_IDENTITY_TABLE_OPTIONS: &str =

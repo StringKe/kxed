@@ -2,10 +2,10 @@
 
 use crate::mail::{MailAccountConfig, MailAuth, MailError, MailTlsMode};
 use kxed_core::ExposeSecret;
+use lettre::transport::smtp::PoolConfig;
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::transport::smtp::extension::ClientId;
-use lettre::transport::smtp::PoolConfig;
 use lettre::{AsyncSmtpTransport, Tokio1Executor};
 
 pub(crate) fn build_smtp_transport(

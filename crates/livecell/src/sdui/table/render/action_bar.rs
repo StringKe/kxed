@@ -1,6 +1,6 @@
 //! 选中非空时的批量操作条。全选按钮与表头一样发意图 `{"$page": true}`，范围是当前页已取回的行。
 
-use super::{hooks, Frame};
+use super::{Frame, hooks};
 use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 use crate::sdui::table::query::MAX_PER_PAGE;
 use crate::sdui::table::state::SELECT_PAGE;

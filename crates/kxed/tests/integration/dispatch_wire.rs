@@ -1,10 +1,10 @@
 //! 跨进程 dispatch 帧携带 `identity + version` 信封，接收侧 fail-closed：帧头 64 位键仅作路由号，identity 或版本不匹配时直接拒绝解码。
 
 use bytes::Bytes;
-use kxed::__private::{DispatchReply, DISPATCH_KIND};
+use kxed::__private::{DISPATCH_KIND, DispatchReply};
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
-use kxed::{dispatch, App, AppErr};
+use kxed::{App, AppErr, dispatch};
 use kxed_runtime::fabric::{
     AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };

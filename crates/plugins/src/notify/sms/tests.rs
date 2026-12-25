@@ -5,16 +5,16 @@ use crate::notify::store::schema::create_statements;
 use crate::notify::store::sql::now_ms;
 use crate::notify::store::{NotifyStore, NotifyTables, OUTBOX_TABLE};
 use crate::notify::{Channels, Notification, NotifyConfig, Recipient};
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, Statement,
 };
-use crate::seaorm::SqlDialect;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::{
     InboxRefreshFuture, InstalledUserPush, UserNotice, UserPush, UserPushFuture,
 };
 use kxed_core::{AppCtx, CallFailure, FailureClass, GuardName, Uid};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -206,10 +206,12 @@ async fn sms_channel_uncertain_never_retries_and_moves_directly_to_dead_letter()
     let second = relay.run_once(&AppState::default()).await.unwrap();
     assert_eq!(second.claimed, 0);
     assert_eq!(provider.recorded().len(), 2);
-    assert!(provider.recorded()[0]
-        .idempotency_key
-        .as_deref()
-        .is_some_and(|k| k.starts_with("notify-")));
+    assert!(
+        provider.recorded()[0]
+            .idempotency_key
+            .as_deref()
+            .is_some_and(|k| k.starts_with("notify-"))
+    );
 
     let remaining = db
         .query_all_raw(Statement::from_string(
@@ -288,8 +290,10 @@ async fn sms_channel_distinguishes_permanent_retryable_and_retry_after_rejection
         (89_000..=95_000).contains(&wait_retry_after),
         "expected ~90s Retry-After, got {wait_retry_after}ms"
     );
-    assert!(rows[0]
-        .try_get_by_index::<String>(1)
-        .unwrap()
-        .contains("ERR_BUSY"));
+    assert!(
+        rows[0]
+            .try_get_by_index::<String>(1)
+            .unwrap()
+            .contains("ERR_BUSY")
+    );
 }

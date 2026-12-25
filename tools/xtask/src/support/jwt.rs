@@ -1,8 +1,8 @@
 //! full-backend 的受保护路由只认部署密钥签发的 HS256 JWT；smoke 用同一把密钥现场签发 operator 与普通用户 token，issuer、audience 和 role claim 与 `examples/full-backend/src/access.rs` 一致。
 
-use anyhow::{bail, Context, Result};
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use anyhow::{Context, Result, bail};
 use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::json;
 use sha2::Sha256;

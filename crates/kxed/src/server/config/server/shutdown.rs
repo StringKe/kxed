@@ -1,5 +1,5 @@
-use super::values::bounded_duration;
 use super::ConfigError;
+use super::values::bounded_duration;
 use std::time::Duration;
 
 const MIN_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);

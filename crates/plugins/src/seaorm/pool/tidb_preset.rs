@@ -2,16 +2,14 @@
 //! 不修改任何数据库全局变量；校验失败时按配置明确拒绝连接或退回逐笔设置。
 
 use super::dialect::{
-    classify_mysql_dialect, MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB, MYSQL_DIALECT_UNKNOWN,
+    MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB, MYSQL_DIALECT_UNKNOWN, classify_mysql_dialect,
 };
 use crate::seaorm::config::{TiDbSessionPresetConfig, TiDbSessionPresetFailurePolicy};
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU8, Ordering};
 
-pub(crate) const TIDB_PRESET_SET_SQL: &str =
-    "SET SESSION transaction_isolation = 'READ-COMMITTED', SESSION tidb_pessimistic_txn_fair_locking = OFF";
-pub(crate) const TIDB_PRESET_VERIFY_SQL: &str =
-    "SELECT CAST(@@version AS CHAR) AS version, CAST(@@SESSION.transaction_isolation AS CHAR) AS isolation, CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking";
+pub(crate) const TIDB_PRESET_SET_SQL: &str = "SET SESSION transaction_isolation = 'READ-COMMITTED', SESSION tidb_pessimistic_txn_fair_locking = OFF";
+pub(crate) const TIDB_PRESET_VERIFY_SQL: &str = "SELECT CAST(@@version AS CHAR) AS version, CAST(@@SESSION.transaction_isolation AS CHAR) AS isolation, CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking";
 const MYSQL_DIALECT_PROBE_SQL: &str = "SELECT CAST(@@version AS CHAR)";
 
 const STATE_DISABLED: u8 = 0;

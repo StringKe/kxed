@@ -1,28 +1,28 @@
 //! Streamable HTTP 上的 JSON-RPC：`initialize`、`ping`、`tools/list` 与 `tools/call`，无会话模式。
 
 use super::events::{
-    attach_resource_metadata_header, classify_http_status, classify_tool_value, emit_call_event,
-    outcome_of_app_err, tool_app_error_with, tool_failure, tool_structured, tool_success,
-    McpAuditOutcome, SharedMcpEventHook,
+    McpAuditOutcome, SharedMcpEventHook, attach_resource_metadata_header, classify_http_status,
+    classify_tool_value, emit_call_event, outcome_of_app_err, tool_app_error_with, tool_failure,
+    tool_structured, tool_success,
 };
 use super::governance::{
-    execute_tools, search_tools, GovernanceOutcome, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+    EXECUTE_TOOLS_NAME, GovernanceOutcome, SEARCH_TOOLS_NAME, execute_tools, search_tools,
 };
 use super::restricted;
 use super::schema::{flat_tools, governance_tools};
 use super::{McpGovernanceConfig, McpModeState, McpState};
 use crate::rpc::http::{check_origin, is_json_content, resolve_bearer_credential};
+use axum::Json;
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use kxed_core::{AppCtx, AppErr, IdempotencyKeyHeader};
 use kxed_runtime::procedure::{
-    CallMeta, CallRequest, Capabilities, Origin, Session, WireOutput, CONFIRMATION_HEADER,
-    TRANSPORT_UNSUPPORTED,
+    CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, Origin, Session,
+    TRANSPORT_UNSUPPORTED, WireOutput,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";

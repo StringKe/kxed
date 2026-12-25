@@ -1,10 +1,10 @@
 //! 日期详情条目：与 `DateColumn` 行为及 API 完全对齐，支持业务时区、相对时间、hover UTC 原值与 Unix 秒/毫秒时间戳。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
-use crate::sdui::temporal::{date_format_builders, DateFormat, TimestampUnit};
+use crate::sdui::temporal::{DateFormat, TimestampUnit, date_format_builders};
 use crate::sdui::{RenderSink, RenderSsr};
 
 /// 日期详情条目（Infolist）。支持 ISO 8601 与 Unix 秒/毫秒时间戳，与 `DateColumn` 共享时区与相对时间语义。

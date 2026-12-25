@@ -8,7 +8,7 @@ use kxed::config::{ConfigLoader, ConfigRepository, ExposeSecret};
 use kxed::http::{RequestContext, Router};
 use kxed::plugin::LifecyclePhase;
 use kxed::plugins::auth::jsonwebtoken::{
-    encode, get_current_timestamp, Algorithm, EncodingKey, Header,
+    Algorithm, EncodingKey, Header, encode, get_current_timestamp,
 };
 use kxed::plugins::auth::{
     AuthConfig, AuthGuard, AuthGuards, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessions,

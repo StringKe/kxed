@@ -1,10 +1,10 @@
 //! 混合模式下 sd loopback 页面经页面句柄调用嵌入 kxed：句柄找到远程快照，伪造、跨窗口复用与页面 cookie 都不成立。
 
-use crate::support::{call, desktop, keychain, remote, Local};
+use crate::support::{Local, call, desktop, keychain, remote};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use kxed_core::testing::RunningPluginHarness;
-use kxed_tauri::{PageSessions, PAGE_COOKIE};
+use kxed_tauri::{PAGE_COOKIE, PageSessions};
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;

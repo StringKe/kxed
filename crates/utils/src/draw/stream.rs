@@ -135,9 +135,9 @@ pub(crate) fn prefix<T: Clone>(
 
 #[cfg(test)]
 mod tests {
-    use super::{below, prefix, shuffle_in_place, EntropySource, OsEntropy, SeedStream, Stream};
+    use super::{EntropySource, OsEntropy, SeedStream, Stream, below, prefix, shuffle_in_place};
     use crate::draw::{
-        draw_bytes_with, pick_without_replacement_with, shuffle_with, Commitment, DrawError, Seed,
+        Commitment, DrawError, Seed, draw_bytes_with, pick_without_replacement_with, shuffle_with,
     };
 
     struct Scripted(Vec<u64>);

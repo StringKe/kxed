@@ -34,8 +34,8 @@ use futures_util::future::BoxFuture;
 use kxed_runtime::event::Event;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::Notify;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,11 +86,7 @@ impl DomainEventTransport for MockTransport {
             let prev = self
                 .fail_remaining
                 .try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
-                    if v > 0 {
-                        Some(v - 1)
-                    } else {
-                        None
-                    }
+                    if v > 0 { Some(v - 1) } else { None }
                 });
             if prev.is_ok() {
                 return Err(DomainEventError::Transport("simulated failure".to_owned()));

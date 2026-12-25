@@ -1,5 +1,5 @@
 use crate::conflicts::{assert_refused, is_mysql};
-use crate::entities::{ledger, order, refusal, tenant, NOT_FOUND};
+use crate::entities::{NOT_FOUND, ledger, order, refusal, tenant};
 use kxed_core::{CallFailure, FailureClass, StatusCode};
 use kxed_plugins::seaorm::sea_orm::sea_query::Expr;
 use kxed_plugins::seaorm::sea_orm::{

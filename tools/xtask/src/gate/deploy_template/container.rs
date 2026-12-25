@@ -1,7 +1,7 @@
 use super::IMAGE;
 use crate::protocol::http;
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 

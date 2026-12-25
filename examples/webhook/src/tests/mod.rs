@@ -1,9 +1,9 @@
 mod delivery;
 
+use kxed::axum::Router;
 use kxed::axum::extract::State;
 use kxed::axum::http::{HeaderMap, StatusCode};
 use kxed::axum::routing::post;
-use kxed::axum::Router;
 use kxed::bytes::Bytes;
 use kxed::crypto::{Webhook, WebhookScheme};
 use kxed::testing::{DrainReport, TestApp};

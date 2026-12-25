@@ -1,9 +1,9 @@
 use super::super::FaultStore;
 use crate::graph_service::settle::settle_while_progressing;
-use crate::graph_service::support::{result, single_slot, Batch, Fold, Host};
+use crate::graph_service::support::{Batch, Fold, Host, result, single_slot};
 use crate::support::DatabaseFixture;
-use kxed_runtime::task::storage::MAX_STORE_CLAIM_BATCH;
 use kxed_runtime::task::TaskOutcome;
+use kxed_runtime::task::storage::MAX_STORE_CLAIM_BATCH;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -50,9 +50,11 @@ async fn map_reports_read_bounded_pages_without_omitting_children() {
         );
         host.service.shutdown().await.unwrap();
         let reads = store.graph_reads.lock().unwrap();
-        assert!(reads
-            .iter()
-            .all(|(_, limit)| (1..=MAX_STORE_CLAIM_BATCH).contains(limit)));
+        assert!(
+            reads
+                .iter()
+                .all(|(_, limit)| (1..=MAX_STORE_CLAIM_BATCH).contains(limit))
+        );
         assert!(
             reads.len() <= usize::from(count).div_ceil(MAX_STORE_CLAIM_BATCH) + 1,
             "{reads:?}"

@@ -3,7 +3,7 @@
 use super::http::RpcState;
 use super::summary;
 use crate::procedure::registry::{is_hidden_plugin_builtin, plugin_builtins_active};
-use crate::procedure::{procedures, ProcedureLayers, ProcedurePlugin, RpcConfig};
+use crate::procedure::{ProcedureLayers, ProcedurePlugin, RpcConfig, procedures};
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;

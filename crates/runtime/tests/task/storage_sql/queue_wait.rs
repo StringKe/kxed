@@ -1,6 +1,6 @@
-use super::service_support::{settings, settled, until, Host, Probe};
+use super::service_support::{Host, Probe, settings, settled, until};
 use super::support::DatabaseFixture;
-use kxed_runtime::task::{QueueSettings, TaskOutcome, TaskService, DEFAULT_TASK_QUEUE};
+use kxed_runtime::task::{DEFAULT_TASK_QUEUE, QueueSettings, TaskOutcome, TaskService};
 use std::sync::Arc;
 use std::time::Duration;
 

@@ -9,7 +9,7 @@ use crate::sdui::{
     ProcedureKind, ProcedureRunner, ProcedureUsage, RecordPage, RecordSource, Schema, SelectColumn,
     Table, TableQuery, TableState, TextInput, TextInputColumn, ToggleColumn, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -262,12 +262,16 @@ async fn list_page_disables_unauthorized_cells_and_routes_patch_inline_action_an
         json!({"id": "2", "status": "closed"})
     )));
     assert!(calls.contains(&("items.reorder".into(), json!({"ids": ["2", "1"]}))));
-    assert!(!calls
-        .iter()
-        .any(|(n, v)| n == "items.toggle" && v["id"] == "2"));
-    assert!(!calls
-        .iter()
-        .any(|(n, v)| n == "items.set_status" && v["id"] == "1"));
+    assert!(
+        !calls
+            .iter()
+            .any(|(n, v)| n == "items.toggle" && v["id"] == "2")
+    );
+    assert!(
+        !calls
+            .iter()
+            .any(|(n, v)| n == "items.set_status" && v["id"] == "1")
+    );
 }
 
 #[derive(Clone)]

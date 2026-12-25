@@ -1,7 +1,7 @@
+use kxed::App;
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::{ConfigError, ConfigLoader, ConfigSection};
 use kxed::serde::Deserialize;
-use kxed::App;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex};

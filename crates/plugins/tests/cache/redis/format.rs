@@ -1,7 +1,7 @@
 use super::{boot, harness, prefix, value_key};
 use kxed_plugins::cache::{CacheError, CacheScope};
-use kxed_plugins::redis::fred::prelude::{Expiration, KeysInterface};
 use kxed_plugins::redis::RedisPool;
+use kxed_plugins::redis::fred::prelude::{Expiration, KeysInterface};
 use std::time::Duration;
 
 fn unknown_total(scope: &CacheScope) -> u64 {

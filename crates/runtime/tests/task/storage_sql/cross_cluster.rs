@@ -1,7 +1,7 @@
 //! PostgreSQL 另一个集群上同名、同表 OID 的库：`.within` 只能靠 `system_identifier` 认出它，按别的库拒绝。
 
 use super::outbox::{assert_wrong_database, outbox, submit_within};
-use super::support::{connect, DatabaseFixture};
+use super::support::{DatabaseFixture, connect};
 use kxed_core::audit::ActorIdKind;
 use kxed_runtime::task::storage::SqlTaskStore;
 use sea_orm::DatabaseConnection;

@@ -3,17 +3,17 @@ pub(crate) mod health;
 #[cfg(test)]
 mod tests;
 
+use crate::redis::RedisConfig;
 use crate::redis::broadcast::BroadcastBus;
 use crate::redis::config::{fred_error, redis_error};
-use crate::redis::RedisConfig;
 use connections::{
-    abort_and_join, abort_on_shutdown, await_connected, close_pool, with_attached, ConnectionTasks,
-    Reclaimed, STARTUP,
+    ConnectionTasks, Reclaimed, STARTUP, abort_and_join, abort_on_shutdown, await_connected,
+    close_pool, with_attached,
 };
 use fred::clients::Pool;
 use fred::interfaces::EventInterface;
 use fred::prelude::{ClientLike, Config};
-use health::{probe, HealthWatch, ProbeClient};
+use health::{HealthWatch, ProbeClient, probe};
 use kxed_core::plugin::HealthGate;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,

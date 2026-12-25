@@ -1,27 +1,26 @@
 use kxed_view_core::assets::{Asset, AssetCollector};
-use kxed_view_core::block::{DynamicSlot, WireTemplateId, JS_MAX_SAFE_INTEGER};
+use kxed_view_core::block::{DynamicSlot, JS_MAX_SAFE_INTEGER, WireTemplateId};
 use kxed_view_core::buffer::{
-    escape_attr_into, escape_text_into, is_safe_attr_name, is_safe_url, AttrBag, HtmlBuffer,
-    PreEscaped,
+    AttrBag, HtmlBuffer, PreEscaped, escape_attr_into, escape_text_into, is_safe_attr_name,
+    is_safe_url,
 };
 use kxed_view_core::cache::{CacheKey, ComponentCache, DepStore};
 use kxed_view_core::elements::{self, GlobalAttributes, HtmlElement};
 use kxed_view_core::reactive::{
-    batch, create_child_owner, dispose_owner, effect, emit_op, is_tls_empty, memo, on_cleanup,
-    signal, try_signal, with_owner, with_runtime, MountOp, ReactiveLimits, RuntimeError,
-    ScopedRuntime,
+    MountOp, ReactiveLimits, RuntimeError, ScopedRuntime, batch, create_child_owner, dispose_owner,
+    effect, emit_op, is_tls_empty, memo, on_cleanup, signal, try_signal, with_owner, with_runtime,
 };
 use kxed_view_core::render::{
-    call_event_handler, BoxView, CompiledView, DynView, EvalMode, Event, Lazy, RenderSink,
-    RenderSsr, RenderSsrExt, View,
+    BoxView, CompiledView, DynView, EvalMode, Event, Lazy, RenderSink, RenderSsr, RenderSsrExt,
+    View, call_event_handler,
 };
 use kxed_view_core::wire::{
     BinaryPatchFrame, HydrateManifest, JsonPatchFrame, PatchOp, WireTemplateDef,
 };
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{
-    atomic::{AtomicUsize, Ordering},
     Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 
 #[test]

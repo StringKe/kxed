@@ -4,7 +4,7 @@ use kxed_runtime::task::{
     CronCancelOutcome, CronOccurrenceCursor, CronSchedule, TaskOutcome, TaskService, TaskSettings,
 };
 use std::time::Duration;
-use support::{gate, settle, EchoTask, GateTask};
+use support::{EchoTask, GateTask, gate, settle};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -124,11 +124,12 @@ async fn permanent_admission_failure_deactivates_schedule() {
         occurrence_total(&service.render_metrics(), "cancelled"),
         before + 1
     );
-    assert!(cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        cron.occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         cron.cancel().await.unwrap(),
         CronCancelOutcome::AlreadyCancelled

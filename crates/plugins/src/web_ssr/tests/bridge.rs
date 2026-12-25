@@ -4,14 +4,14 @@ use crate::web_ssr::{
     SsrDocumentHookSlot, SsrHookOutput, WebSsrPlugin,
 };
 use axum::body::Body;
-use axum::http::header::LOCATION;
 use axum::http::StatusCode;
+use axum::http::header::LOCATION;
 use futures_util::future::BoxFuture;
 use garde::Validate;
 use kxed_core::utoipa::{self, ToSchema};
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 #[derive(Deserialize, Serialize, Validate, ToSchema)]

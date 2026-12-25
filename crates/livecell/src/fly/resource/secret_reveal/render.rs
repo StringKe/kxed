@@ -1,9 +1,9 @@
 //! 一次性密文回显安全 UI 卡片：警示文案 + 等宽代码块 + 零内联脚本一键复制 + 关闭按钮。
 
-use super::{OneTimeSecret, ACTION_DISMISS_SECRET};
+use super::{ACTION_DISMISS_SECRET, OneTimeSecret};
 use crate::fly::i18n;
 use crate::sdui::{
-    stylesheet, Alert, Button, Code, RenderCtx, RenderSink, RenderSsr, SchemaRender, Size,
+    Alert, Button, Code, RenderCtx, RenderSink, RenderSsr, SchemaRender, Size, stylesheet,
 };
 use kxed_view::view;
 

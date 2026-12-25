@@ -2,7 +2,7 @@
 //! 持有者被 SIGKILL 时连接随进程关闭，锁交给下一个进程；被 SIGSTOP 时连接还在，等锁的进程到期报错，SIGCONT 后持有者照常迁移。轮次用 `--skip` 排除这个入口，单独运行时缺变量即失败。
 
 use super::{scalar, server, unique_table};
-use crate::seaorm::{migrate_serialized, MigrationLock, SerializedMigration};
+use crate::seaorm::{MigrationLock, SerializedMigration, migrate_serialized};
 use kxed_core::testing::EVENT_LIMIT;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, DbErr};
 use sea_orm_migration::async_trait::async_trait;

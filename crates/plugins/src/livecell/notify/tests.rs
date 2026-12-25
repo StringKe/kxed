@@ -69,8 +69,8 @@ fn a_private_component_failure_crosses_nodes_without_its_detail() {
 #[cfg(feature = "livecell-sdui")]
 #[test]
 fn a_forwarded_rich_notification_keeps_safe_html_on_the_owner() {
-    use kxed_livecell::sdui::{Notification, NotificationTheme};
     use kxed_livecell::PreEscaped;
+    use kxed_livecell::sdui::{Notification, NotificationTheme};
 
     let sent = Notification::success("Saved")
         .icon(PreEscaped("<img src=x onerror=alert(1)>"))
@@ -111,7 +111,7 @@ impl kxed_livecell::LiveComponent for Blank {
 /// 页面连上时，已写入会话的通知随握手回执按安装的 renderer 渲染。
 #[cfg(feature = "livecell-sdui")]
 async fn rendered_notification(plugin: crate::livecell::LivecellPlugin) -> String {
-    use kxed_livecell::{ClientKind, ClientMessage, ConnectOutcome, Viewer, PROTOCOL_VERSION};
+    use kxed_livecell::{ClientKind, ClientMessage, ConnectOutcome, PROTOCOL_VERSION, Viewer};
     let runtime = plugin.page("/blank", || Blank).unwrap().runtime();
     let viewer = Viewer::authenticated("alice").with_guard("user");
     let mounted = runtime.mount("/blank", None, viewer.clone()).await.unwrap();

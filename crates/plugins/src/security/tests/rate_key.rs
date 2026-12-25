@@ -1,9 +1,9 @@
-use super::support::{from_peer, repository, secured_with, TestApp};
+use super::support::{TestApp, from_peer, repository, secured_with};
 use crate::security::SecurityPlugin;
+use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use serde_json::json;
 use std::net::IpAddr;
 use tower::ServiceExt;

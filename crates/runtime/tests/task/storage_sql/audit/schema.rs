@@ -1,5 +1,5 @@
 use super::Isolated;
-use kxed_core::audit::{ActorIdKind, AUDIT_COLUMNS};
+use kxed_core::audit::{AUDIT_COLUMNS, ActorIdKind};
 use kxed_runtime::task::storage::{SqlTaskStore, TaskStoreError};
 use sea_orm::ConnectionTrait;
 use std::sync::{Arc, Mutex};

@@ -1,6 +1,6 @@
 use crate::server::text;
 use futures_util::{SinkExt, StreamExt};
-use kxed::serde_json::{self, json, Value};
+use kxed::serde_json::{self, Value, json};
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;

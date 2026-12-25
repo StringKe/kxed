@@ -1,6 +1,6 @@
 //! 单段 `Range` 判定：多段、语法不合法或 `If-Range` 不匹配时按 RFC 9110 忽略 `Range`，整段下发。
 
-use axum::http::{header, HeaderMap};
+use axum::http::{HeaderMap, header};
 use http_range_header::{EndPosition, StartPosition};
 use std::ops::Range;
 

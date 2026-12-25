@@ -60,7 +60,14 @@ pub const RULES: &[Rule] = &[
         text: "full-backend curl examples carry authorization",
     },
     Rule {
-        modules: &["alerts.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
+        modules: &[
+            "alerts.rs",
+            "releasing.rs",
+            "tools.rs",
+            "metrics.rs",
+            "codes.rs",
+            "sources.rs",
+        ],
         text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
     },
     Rule {

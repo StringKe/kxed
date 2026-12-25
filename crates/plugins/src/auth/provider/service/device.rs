@@ -1,15 +1,15 @@
+use super::OAuthProviderService;
 use super::authorize::resolve_requested_scopes;
 use super::manage::ClientCredentials;
 use super::token::{IssueBundleParams, TokenRequest};
-use super::OAuthProviderService;
 use crate::auth::provider::crypto::{
     generate_device_code, generate_user_code, hash_secret, normalize_user_code, now_unix_secs,
     parse_scopes, sign_csrf_payload, verify_csrf_payload,
 };
 use crate::auth::provider::{
     AuthenticatedSubject, ClientAccessDecision, DeviceAuthorizationResponse, DeviceCodeStatus,
-    DevicePollResult, OAuthAuditKind, OAuthErrorCode, OAuthProviderError, StoredDeviceCode,
-    TokenIssueResponse, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN,
+    DevicePollResult, GRANT_DEVICE_CODE, GRANT_REFRESH_TOKEN, OAuthAuditKind, OAuthErrorCode,
+    OAuthProviderError, StoredDeviceCode, TokenIssueResponse,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

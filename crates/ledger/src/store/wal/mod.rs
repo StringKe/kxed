@@ -17,9 +17,9 @@ use super::types::{
 use super::{LedgerStore, StoreFuture};
 
 use codec::{
-    encode_snapshot_record, encode_wal_record, group_file_stem, SnapshotRecord, WalRecord,
+    SnapshotRecord, WalRecord, encode_snapshot_record, encode_wal_record, group_file_stem,
 };
-use io::{append_and_sync, load_directory, write_atomic_file, WalInner};
+use io::{WalInner, append_and_sync, load_directory, write_atomic_file};
 
 /// 基于本地目录 WAL + 原子快照文件的 [`LedgerStore`] 实现。
 #[derive(Clone)]

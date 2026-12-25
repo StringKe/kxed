@@ -1,11 +1,11 @@
 //! 声明式顶部筛选栏 `FilterBar` 与层级包装器。
 
 use super::advanced_search::AdvancedSearch;
-use super::layout::{FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS};
+use super::layout::{DEFAULT_VISIBLE_FILTERS, FilterTexts, FiltersLayout};
 use super::{FilterTier, PreparedFilter, TableFilter};
+use crate::sdui::RenderSink;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::table::query::TableCapabilities;
-use crate::sdui::RenderSink;
 
 /// 一站式筛选栏配置：组合基础/折叠筛选器、排布与可选业务高级搜索表单。
 pub struct FilterBar {

@@ -3,13 +3,13 @@ pub use kxed_plugins::search::ElasticsearchEngine;
 #[cfg(feature = "search-opensearch")]
 pub use kxed_plugins::search::OpenSearchEngine;
 pub use kxed_plugins::search::{
-    hydrate, scope_condition, sync, AnalyticsConfig, AppCtxSearch, ConfiguredSearchEngine,
-    DatabaseEngine, Engine, EngineCapabilities, FieldType, Filter, FilterValue, Hydrated,
-    IndexOperation, IndexSchema, IndexWriter, MemoryEngine, OperationOutcome, Scope, Search,
-    SearchCapability, SearchConfig, SearchEngine, SearchEngineKind, SearchError, SearchHits,
-    SearchLimits, SearchPage, SearchPlugin, SearchRequest, SearchSyncStore, SearchSyncTables,
-    Searchable, Sort, SortOrder, SqlSearchSyncStore, Total, DEFAULT_LIMIT,
-    DEFAULT_TEXT_SEARCH_CONFIG, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
+    AnalyticsConfig, AppCtxSearch, ConfiguredSearchEngine, DEFAULT_LIMIT,
+    DEFAULT_TEXT_SEARCH_CONFIG, DatabaseEngine, Engine, EngineCapabilities, FieldType, Filter,
+    FilterValue, Hydrated, IndexOperation, IndexSchema, IndexWriter, MAX_IN_VALUES, MAX_LIMIT,
+    MAX_TEXT_BYTES, MAX_WINDOW, MemoryEngine, OperationOutcome, Scope, Search, SearchCapability,
+    SearchConfig, SearchEngine, SearchEngineKind, SearchError, SearchHits, SearchLimits,
+    SearchPage, SearchPlugin, SearchRequest, SearchSyncStore, SearchSyncTables, Searchable, Sort,
+    SortOrder, SqlSearchSyncStore, Total, hydrate, scope_condition, sync,
 };
 #[cfg(any(feature = "search-elasticsearch", feature = "search-opensearch"))]
 pub use kxed_plugins::search::{

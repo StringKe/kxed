@@ -1,6 +1,6 @@
 //! 内置管理页面共用的线性图标，统一委托 `sdui::icons` 的 Lucide 24×24 图标包。
 
-use crate::sdui::{icons, PreEscaped};
+use crate::sdui::{PreEscaped, icons};
 
 pub(crate) fn users() -> PreEscaped<String> {
     icons::users()

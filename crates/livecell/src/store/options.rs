@@ -4,7 +4,7 @@
 
 use super::collection::scalar_text;
 use super::get_path;
-use super::merge::{base_at, merged_array, CollectionBase};
+use super::merge::{CollectionBase, base_at, merged_array};
 use super::reference::{self, contains_marker};
 use serde_json::Value;
 

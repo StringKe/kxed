@@ -1,11 +1,11 @@
 use super::ProfileQuery;
+use crate::livecell::fly::FlyAccounts;
+use crate::livecell::fly::http::Failure;
 use crate::livecell::fly::http::status::RenderedFragment;
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::http::Failure;
-use crate::livecell::fly::FlyAccounts;
-use kxed_livecell::fly::account::{AccountForm, AccountPage, AccountTenant};
 use kxed_livecell::MessageArg;
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use kxed_livecell::fly::account::{AccountForm, AccountPage, AccountTenant};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 /// 账户页一次列出的可切换租户上限；查询多取一个，据此知道还有更多。
 const ACCOUNT_TENANT_LIMIT: usize = 20;

@@ -6,7 +6,7 @@ mod tests;
 
 use cdp::Cdp;
 use chrome::Chrome;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::Instant;
 

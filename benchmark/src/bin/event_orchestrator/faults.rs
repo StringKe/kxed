@@ -133,7 +133,9 @@ pub async fn restart(
     super::converge(nodes).await?;
     verify(&nodes.last_mut().expect("replacement").report().await?, 0)?;
     deliver(nodes, run + 1, 48).await?;
-    println!("EVENT_RESTART n={count} old_pid={old_pid} new_pid={new_pid} absent_events=48 replayed=0 rejoined_events=48 status=PASS");
+    println!(
+        "EVENT_RESTART n={count} old_pid={old_pid} new_pid={new_pid} absent_events=48 replayed=0 rejoined_events=48 status=PASS"
+    );
     Ok(())
 }
 

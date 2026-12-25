@@ -2,7 +2,7 @@
 
 mod challenge;
 
-use super::{IdentityService, CHALLENGE_TOKEN_PURPOSE};
+use super::{CHALLENGE_TOKEN_PURPOSE, IdentityService};
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::error::IdentityError;
 use crate::identity::events::IdentityEvent;

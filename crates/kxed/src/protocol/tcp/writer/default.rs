@@ -1,7 +1,7 @@
-use super::{bounded_write, next_frame, Idle};
+use super::{Idle, bounded_write, next_frame};
+use crate::AppErr;
 use crate::outbound::{BytePermits, ClientFrameReceiver, QueuedClientFrame};
 use crate::protocol::tcp::codec;
-use crate::AppErr;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::watch;
 

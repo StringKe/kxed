@@ -5,7 +5,7 @@ pub(crate) use validate::validate_endpoint_uri;
 use super::SigningAlgorithm;
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub const DEFAULT_PATH_PREFIX: &str = "/oauth2";

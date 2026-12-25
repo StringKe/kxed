@@ -1,7 +1,7 @@
 //! 握手任务体测试：通过脚本化前任与本地 Fabric 分发覆盖 `Retained` 重试、启动静默期、epoch 绑定及视图变更放弃。
 
 use super::super::*;
-use super::{fast_settings, node, room_key, room_round, settings, AskFuture, ScriptedRelease};
+use super::{AskFuture, ScriptedRelease, fast_settings, node, room_key, room_round, settings};
 use crate::fabric::{Envelope, MailboxHandler};
 use crate::resident::table::{ClaimAdmission, ResidentTable};
 use crate::resident::wire::ResidentReleaseOutcome;

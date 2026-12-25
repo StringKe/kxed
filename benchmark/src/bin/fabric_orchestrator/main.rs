@@ -3,9 +3,9 @@ mod process;
 mod wait;
 
 use kxed_bench::launch::Launcher;
-use kxed_bench::{epoch_ms, BenchCommand};
+use kxed_bench::{BenchCommand, epoch_ms};
 use process::{
-    node_bin, signal, spawn_node, wait_clean_exit, write_command, NodeProcess, NodeSpec,
+    NodeProcess, NodeSpec, node_bin, signal, spawn_node, wait_clean_exit, write_command,
 };
 use std::time::{Duration, Instant};
 use wait::{

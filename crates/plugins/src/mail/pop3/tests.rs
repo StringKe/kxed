@@ -50,14 +50,18 @@ fn pop3_account_enforces_non_loopback_plaintext_guard() {
     assert!(err.is_permanent());
     assert!(err.to_string().contains("allow_insecure_plaintext"));
 
-    assert!(remote_plain
-        .with_allow_insecure_plaintext(true)
-        .validate()
-        .is_ok());
-    assert!(Pop3AccountConfig::new("127.0.0.1", 110)
-        .with_tls_mode(MailTlsMode::None)
-        .validate()
-        .is_ok());
+    assert!(
+        remote_plain
+            .with_allow_insecure_plaintext(true)
+            .validate()
+            .is_ok()
+    );
+    assert!(
+        Pop3AccountConfig::new("127.0.0.1", 110)
+            .with_tls_mode(MailTlsMode::None)
+            .validate()
+            .is_ok()
+    );
 }
 
 #[test]

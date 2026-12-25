@@ -1,14 +1,14 @@
 //! 请求级门禁中间件 `DebugGateLayer`：非受权请求零采集直通；受权请求绑定 `DebugTraceSession`、
 //! 附加 `X-Kxed-Debug-Id` 响应头，对未自行注入的 HTML 响应执行兜底注入并封存到 `DebugStore`。
 
-use crate::debug_bar::access::{evaluate_access, DebugAccessCheck, DEBUG_HEADER};
+use crate::debug_bar::access::{DEBUG_HEADER, DebugAccessCheck, evaluate_access};
 use crate::debug_bar::config::DebugBarConfig;
-use crate::debug_bar::store::{seal_snapshot, DebugStore};
+use crate::debug_bar::store::{DebugStore, seal_snapshot};
 use axum::body::Body;
 use axum::extract::MatchedPath;
-use axum::http::{header, HeaderValue, Request, Response};
+use axum::http::{HeaderValue, Request, Response, header};
 use http_body_util::BodyExt;
-use kxed_core::debug_trace::{scope, DebugTraceSession, TraceRegistry};
+use kxed_core::debug_trace::{DebugTraceSession, TraceRegistry, scope};
 use kxed_core::request::RequestContext;
 use std::future::Future;
 use std::pin::Pin;

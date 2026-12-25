@@ -4,7 +4,7 @@ use crate::task::service::{ServiceInner, TaskService};
 use crate::task::storage::{CronOccurrenceQuery, TaskStoreError};
 use crate::task::{
     CronCancelOutcome, CronControlError, CronOccurrence, CronOccurrenceCursor, CronReadError,
-    CronScheduleId, TaskFuture, TaskSpec, MAX_CRON_OCCURRENCE_PAGE,
+    CronScheduleId, MAX_CRON_OCCURRENCE_PAGE, TaskFuture, TaskSpec,
 };
 use std::marker::PhantomData;
 use std::sync::Arc;

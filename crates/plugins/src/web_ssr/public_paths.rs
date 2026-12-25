@@ -1,4 +1,4 @@
-use crate::web_ssr::config::{parse_anonymous_cache_control, validate_origin, WebSsrConfig};
+use crate::web_ssr::config::{WebSsrConfig, parse_anonymous_cache_control, validate_origin};
 #[cfg(feature = "auth")]
 use crate::web_ssr::cors_exempt::collect_cors_exempt_paths;
 use crate::web_ssr::csp::validate_csp_policy;

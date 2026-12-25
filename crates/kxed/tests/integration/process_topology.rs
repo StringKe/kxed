@@ -1,11 +1,11 @@
 //! 进程内 Cache 与 Session store 的降级判定跟随运行期 membership：配置 `seeds` 为空但被其他节点作为 seed 连入的进程同样处于 `N>1` 集群，避免负载均衡跨副本分发时读到不一致数据。
 
 use bytes::Bytes;
+use kxed::App;
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::ConfigLoader;
 use kxed::plugins::cache::{CachePlugin, CacheScope};
 use kxed::plugins::session::{SessionPlugin, SessionStoreScope};
-use kxed::App;
 use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };

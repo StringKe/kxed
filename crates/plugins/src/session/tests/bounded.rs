@@ -3,17 +3,17 @@ use crate::session::{
     LoadedRecord, SessionBackend, SessionKey, SessionMetrics, SessionPlugin, SessionRecords,
     StoredRecord,
 };
-use axum::http::header::SET_COOKIE;
-use axum::http::StatusCode;
-use axum::routing::get;
 use axum::Router;
+use axum::http::StatusCode;
+use axum::http::header::SET_COOKIE;
+use axum::routing::get;
 use kxed_core::testing::PluginHarness;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use time::OffsetDateTime;
 use tower::ServiceExt;
 use tower_sessions::session::Id;
-use tower_sessions::{session_store, SessionStore};
+use tower_sessions::{SessionStore, session_store};
 
 /// 按原始字节保存的 backend；`raw` 让测试写入 adapter 之外产生的任意字节。
 #[derive(Clone, Debug, Default)]
@@ -97,12 +97,14 @@ async fn oversized_raw_bytes_are_rejected_before_decoding() {
     assert_eq!(body(response.into_body()).await, "0");
     assert!(!backend.contains(&stale));
     assert_eq!(metrics.record_load_reject_total(), 1);
-    assert!(backend
-        .limits_seen
-        .lock()
-        .unwrap()
-        .iter()
-        .all(|seen| *seen == 256));
+    assert!(
+        backend
+            .limits_seen
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|seen| *seen == 256)
+    );
     running.shutdown().await.unwrap();
 }
 

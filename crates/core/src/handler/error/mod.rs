@@ -15,12 +15,12 @@ mod wire;
 pub use body::{ErrorBody, FailureBody, ViolationBody};
 pub use command::{AppErrOrigin, CommandExit};
 pub use format::{
-    apply_http_error_formatter, apply_scoped_http_error_formatter, resolve_operation_id,
     ErrorFormatCtx, ErrorFormatter, ErrorSurface, OperationId, SharedErrorFormatter,
+    apply_http_error_formatter, apply_scoped_http_error_formatter, resolve_operation_id,
 };
+pub use response::AppErrCode;
 #[doc(hidden)]
 pub use response::error_body;
-pub use response::AppErrCode;
 pub use side_effect::{AfterSideEffect, SideEffectFailure};
 
 use super::{CallFailure, FailureClass, FieldViolation};
@@ -29,7 +29,7 @@ use axum::http::StatusCode;
 use kxed_utils::log_gate::KeyedLogWindow;
 use std::borrow::Cow;
 use std::io::ErrorKind;
-use std::mem::{discriminant, Discriminant};
+use std::mem::{Discriminant, discriminant};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 

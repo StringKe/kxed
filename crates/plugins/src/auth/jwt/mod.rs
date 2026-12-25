@@ -3,10 +3,10 @@ pub(crate) mod crypto;
 mod key;
 
 use crate::auth::AuthConfig;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 pub use config::{IdentityClaimConfig, JwtConfig};
-use jsonwebtoken::{decode, decode_header, Algorithm, AlgorithmFamily, DecodingKey, Validation};
+use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey, Validation, decode, decode_header};
 pub use key::{JwtAlgorithm, JwtKeyConfig, JwtKeyMaterial};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginError, PluginResult};

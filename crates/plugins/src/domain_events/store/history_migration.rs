@@ -70,7 +70,7 @@ impl MigrationTrait for DomainEventsHistoryIndexMigration {
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests {
     use crate::domain_events::{
-        domain_events_migrations_with_tables, DomainEventTables, SqlDomainEventStore,
+        DomainEventTables, SqlDomainEventStore, domain_events_migrations_with_tables,
     };
     use crate::seaorm::index_exists;
     use sea_orm::{ConnectionTrait, Database, DbBackend, DbErr};

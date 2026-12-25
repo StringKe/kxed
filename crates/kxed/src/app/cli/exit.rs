@@ -1,5 +1,5 @@
-use crate::logging::LoggingError;
 use crate::AppErr;
+use crate::logging::LoggingError;
 use axum::http::StatusCode;
 use kxed_core::command::{CommandExit, USAGE_CODE};
 use kxed_core::plugin::PluginError;

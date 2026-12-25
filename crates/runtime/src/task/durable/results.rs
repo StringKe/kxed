@@ -1,6 +1,6 @@
 use super::signals::{Reader, Signals};
-use crate::task::storage::{TaskStore, MAX_STORE_CLAIM_BATCH};
 use crate::task::TaskId;
+use crate::task::storage::{MAX_STORE_CLAIM_BATCH, TaskStore};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;

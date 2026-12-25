@@ -1,7 +1,7 @@
 //! 页面组件与 Resource service 在 `App::run` 之前构造，构造期先持有这个句柄，`LivecellPlugin` 在 start 期填入本进程的 `AppCtx`，页面动作由此调用 Task、Event、Resident 与 push。
 //! runtime 层不认识 kxed-core，桥因此放在 host adapter。
 
-use crate::livecell::{into_live_error, LiveError, LiveResult};
+use crate::livecell::{LiveError, LiveResult, into_live_error};
 use kxed_core::{AppCtx, AppErr, CallFailure};
 use kxed_livecell::WarnWindow;
 use std::future::Future;
@@ -111,8 +111,8 @@ fn log_call_failure(warnings: &WarnWindow, error: &AppErr) {
 mod tests {
     use super::*;
     use crate::livecell::{LiveErrorKind, LivecellPlugin, LivecellRuntime};
-    use kxed_core::testing::PluginHarness;
     use kxed_core::Reject;
+    use kxed_core::testing::PluginHarness;
 
     #[tokio::test]
     async fn the_handle_is_filled_by_start_and_shares_the_process_state() {

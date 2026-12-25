@@ -1,4 +1,4 @@
-use super::{routes, Deadlines, Entry, Label, Panel};
+use super::{Deadlines, Entry, Label, Panel, routes};
 use crate::fly::dashboard::{DashboardContract, DashboardPage};
 use crate::sdui::{ComponentBox, RouteSkeleton};
 use std::sync::Arc;

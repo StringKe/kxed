@@ -3,10 +3,10 @@
 use super::{Access, Counter};
 use crate::fly::panel::Panel;
 use crate::fly::resource::tests::support::Notes;
-use crate::fly::{ResourceAccess, ACTION_SAVE};
+use crate::fly::{ACTION_SAVE, ResourceAccess};
 use crate::sdui::{LivecellRuntime, MountError, Viewer};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[tokio::test]
 async fn resource_routes_and_writes_retain_the_panel_tenant() {

@@ -1,5 +1,5 @@
-use super::service_support::{settings, settled, Probe, ProbeState};
-use super::support::{connect, row_lock_fixture, DatabaseFixture, TemporaryDatabase};
+use super::service_support::{Probe, ProbeState, settings, settled};
+use super::support::{DatabaseFixture, TemporaryDatabase, connect, row_lock_fixture};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};

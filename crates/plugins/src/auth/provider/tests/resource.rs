@@ -3,13 +3,13 @@ use crate::auth::oauth::pkce_s256_challenge;
 use crate::auth::provider::{
     OAuthBearer, OAuthResourceConfig, OAuthResourceLayer, OAuthResourceVerifier,
 };
-use axum::http::header::{LOCATION, WWW_AUTHENTICATE};
 use axum::http::StatusCode;
+use axum::http::header::{LOCATION, WWW_AUTHENTICATE};
 use axum::routing::get;
 use axum::{Json, Router};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use serde_json::{json, Value};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde_json::{Value, json};
 use url::Url;
 
 #[tokio::test]
@@ -115,12 +115,14 @@ async fn resource_server_layer_validates_jwt_opaque_scope_audience_and_revocatio
 
     let (st, headers, _) = send_get(&protected, "/mcp/tools", Some(&opaque_token)).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
-    assert!(headers
-        .get(WWW_AUTHENTICATE)
-        .unwrap()
-        .to_str()
-        .unwrap()
-        .contains("insufficient_scope"));
+    assert!(
+        headers
+            .get(WWW_AUTHENTICATE)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("insufficient_scope")
+    );
 
     // 5. 撤销 JWT 后资源端立即拒绝
     let (st, _, _) = send_form(

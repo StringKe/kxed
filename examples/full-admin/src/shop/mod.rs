@@ -12,12 +12,12 @@ pub mod stats;
 pub mod stock;
 
 pub use clock::{iso, now};
-use kxed::plugins::livecell::fly::{into_resource_error, ResourceError};
+use kxed::plugins::livecell::fly::{ResourceError, into_resource_error};
 use kxed::plugins::livecell::{FlyAccounts, LivecellRuntime, Viewer};
 use kxed::plugins::seaorm::audit::DateTimeUtc;
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 pub type Db = DatabaseConnection;
 

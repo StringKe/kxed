@@ -1,8 +1,8 @@
 //! 逐篇 Markdown 运行的规则共用一次读取：每篇只读一遍，再交给各规则的 `check`。
 
 use super::{
-    code_paths, curl, diagnostics, features, links, metrics, patch_retirement, read,
-    round_commands, section_refs, sources, Tracked,
+    Tracked, code_paths, curl, diagnostics, features, links, metrics, patch_retirement, read,
+    round_commands, section_refs, sources,
 };
 use crate::guide_check::catalog;
 use anyhow::Result;

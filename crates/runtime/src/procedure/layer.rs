@@ -1,4 +1,4 @@
-use super::{registry, ProcedureDescriptor};
+use super::{ProcedureDescriptor, registry};
 use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr};
 use std::any::Any;

@@ -1,6 +1,6 @@
 use super::*;
-use crate::fabric::auth::KeySlot;
 use crate::fabric::FabricPsk;
+use crate::fabric::auth::KeySlot;
 use kxed_core::SecretString;
 
 const OLD: &str = "rotation-cluster-old-0123456789abcdef";
@@ -85,10 +85,11 @@ async fn a_three_stage_rolling_rotation_never_partitions_the_cluster() {
     assert_eq!(accepted_by_accept_key, 0, "stage C has no accept key");
     for node in &nodes {
         assert!(node.metrics().keys.gossip_accepts(KeySlot::Primary) > 0);
-        assert!(node
-            .metrics()
-            .render(&[])
-            .contains("kxed_fabric_psk_accept_configured 0"));
+        assert!(
+            node.metrics()
+                .render(&[])
+                .contains("kxed_fabric_psk_accept_configured 0")
+        );
     }
     for node in nodes {
         node.shutdown().await;
@@ -120,9 +121,11 @@ async fn a_peer_on_the_previous_key_is_counted_on_the_accept_slot() {
         accepted >= 1,
         "the session responder authenticated the peer with the accept key"
     );
-    assert!(metrics
-        .render(&[])
-        .contains("kxed_fabric_psk_accept_configured 1"));
+    assert!(
+        metrics
+            .render(&[])
+            .contains("kxed_fabric_psk_accept_configured 1")
+    );
     for node in pair {
         node.shutdown().await;
     }

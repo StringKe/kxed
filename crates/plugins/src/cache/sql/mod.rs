@@ -17,8 +17,8 @@ use sea_orm::sea_query::{
     Alias, Condition, Expr, ExprTrait, Func, Query, QueryStatementBuilder, SimpleExpr,
 };
 use sea_orm::{DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 pub(super) const KIND_VALUE: i16 = 0;

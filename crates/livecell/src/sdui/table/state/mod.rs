@@ -11,10 +11,10 @@ mod sort;
 mod status;
 
 pub use drafts::{
-    COMPOSITE_PREFIX, DRAFT_PREFIX, DRAFT_SEARCH, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT,
+    COMPOSITE_PREFIX, DRAFT_PREFIX, DRAFT_SEARCH, FILTER_RESET, FILTER_SUBMIT, FILTERS_SEGMENT,
     KEY_FILTERS_OPEN,
 };
-pub use events::{TableEvent, COLUMN_MOVE};
+pub use events::{COLUMN_MOVE, TableEvent};
 pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
 pub use pin::{COLUMN_PIN, PIN_COLUMN_SEGMENT};
 pub use selection::RowCheckState;
@@ -23,8 +23,8 @@ pub use status::LoadStatus;
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
 use super::records::{Record, RecordPage, SharedRecordSource};
 use super::url::{
-    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
-    SEARCH_PREFIX,
+    FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
+    SEARCH_PREFIX, TableUrl,
 };
 use expansion::Expansion;
 use serde_json::Value;

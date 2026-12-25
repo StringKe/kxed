@@ -3,8 +3,8 @@
 
 use kxed_utils::log_gate::KeyedLogWindow;
 use std::borrow::Cow;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 pub const SLOW_POLL_METRIC: &str = "kxed_handler_slow_polls_total";

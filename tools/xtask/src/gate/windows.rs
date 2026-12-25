@@ -1,7 +1,7 @@
 //! `windows-check`：Windows 只保证编译；ring、libsqlite3-sys 等依赖的构建脚本要 MSVC 头文件与库，macOS 与 Linux 上没有，所以经 `cargo xwin` 下载 Windows SDK 后交叉 `check`，不链接、不运行。
 
 use crate::support;
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::process::Command;
 
 const TARGET: &str = "x86_64-pc-windows-msvc";
@@ -75,9 +75,11 @@ mod tests {
         let joined: Vec<String> = super::runs().iter().map(|args| args.join(" ")).collect();
         assert!(joined.iter().any(|run| run.contains("-p kxed-core")));
         assert!(joined.iter().any(|run| run == "-p kxed"));
-        assert!(joined
-            .iter()
-            .any(|run| run.contains("livecell-fly,object-store")));
+        assert!(
+            joined
+                .iter()
+                .any(|run| run.contains("livecell-fly,object-store"))
+        );
         assert!(joined.iter().all(|run| !run.contains("bench")));
     }
 

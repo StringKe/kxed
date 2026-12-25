@@ -80,14 +80,16 @@ async fn purpose_domains_are_strictly_isolated_for_the_same_target() {
         otp.verify("withdraw", "+8613800138000", &login.code).await,
         Err(OtpError::InvalidCode { .. })
     ));
-    assert!(otp
-        .verify("login", "+8613800138000", &login.code)
-        .await
-        .is_ok());
-    assert!(otp
-        .verify("withdraw", "+8613800138000", &withdraw.code)
-        .await
-        .is_ok());
+    assert!(
+        otp.verify("login", "+8613800138000", &login.code)
+            .await
+            .is_ok()
+    );
+    assert!(
+        otp.verify("withdraw", "+8613800138000", &withdraw.code)
+            .await
+            .is_ok()
+    );
     running.shutdown().await.unwrap();
 }
 
@@ -171,10 +173,11 @@ async fn cooldown_rejects_early_reissue_and_reissue_invalidates_previous_code() 
             })
         ));
     }
-    assert!(otp
-        .verify("email_verify", "alice@example.com", &second.code)
-        .await
-        .is_ok());
+    assert!(
+        otp.verify("email_verify", "alice@example.com", &second.code)
+            .await
+            .is_ok()
+    );
     running.shutdown().await.unwrap();
 }
 
@@ -239,10 +242,11 @@ async fn case_insensitive_option_applies_to_codes_but_never_to_url_tokens() {
         )
         .await
         .unwrap();
-    assert!(otp
-        .verify("invite", "team:1", &upper.code.to_ascii_lowercase())
-        .await
-        .is_ok());
+    assert!(
+        otp.verify("invite", "team:1", &upper.code.to_ascii_lowercase())
+            .await
+            .is_ok()
+    );
 
     let sensitive = otp
         .issue(
@@ -292,9 +296,10 @@ async fn case_insensitive_option_applies_to_codes_but_never_to_url_tokens() {
             Err(OtpError::InvalidCode { .. })
         ));
     }
-    assert!(otp
-        .verify("magic_link", "alice@example.com", &token.code)
-        .await
-        .is_ok());
+    assert!(
+        otp.verify("magic_link", "alice@example.com", &token.code)
+            .await
+            .is_ok()
+    );
     running.shutdown().await.unwrap();
 }

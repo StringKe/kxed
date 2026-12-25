@@ -1,8 +1,8 @@
 //! 房间对账 Task 带亲和，领取记录的进程与房间所在进程不同时这次执行经 Fabric 转发；它先写检查点再推迟，推迟后的运行读回检查点。声明不重试，转发执行里检查点或推迟失败会让这次请求得到 500。
 
-use super::spawn::{http_a, http_b, ClusterNodes};
+use super::spawn::{ClusterNodes, http_a, http_b};
 use super::{app_counter, body_text, json_u64, post};
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 
 /// 每次领取约有一半概率落在房间所在进程之外；16 个房间共 32 次领取全部不转发的概率可以忽略。
 const ROOMS: usize = 16;

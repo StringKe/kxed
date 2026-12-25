@@ -1,7 +1,7 @@
 use super::super::{BlockPlan, Builder, BuilderBlock, BuilderType};
 use crate::sdui::fields::{button_html, text_button, wire};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind};
-use crate::sdui::{view, PreEscaped, RenderSink};
+use crate::sdui::{PreEscaped, RenderSink, view};
 use serde_json::json;
 
 impl Builder {

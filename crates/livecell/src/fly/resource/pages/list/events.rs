@@ -1,15 +1,15 @@
 //! 列表页的写事件：Resource 动作与行内删除；回收站的恢复在 `trash`。
 
-use super::inline::{admit_live_procedure, event_schema_ctx, parse_id};
 use super::ListPage;
+use super::inline::{admit_live_procedure, event_schema_ctx, parse_id};
 use crate::fly::i18n;
 use crate::fly::resource::access::{authorize, authorize_bounded};
 use crate::fly::resource::actions::ActionOutcome;
 use crate::fly::resource::feedback::notify_error;
-use crate::fly::resource::{audit, denied};
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
+use crate::fly::resource::{audit, denied};
 use crate::sdui::{
-    cell_text, ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult, Viewer,
+    ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult, Viewer, cell_text,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;

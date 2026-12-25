@@ -98,12 +98,14 @@ fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
             &[app, plugin, alpine, app],
         ),
         body_attributes: Default::default(),
-        body: vec![crate::Slot::new("main", "main", "")
-            .attribute("data-livecell-page", "p")
-            .attribute("data-livecell-connection", "c")
-            .attribute("data-livecell-csrf", "x")
-            .attribute("data-livecell-revision", "0")
-            .attribute("data-livecell-endpoint", "/_livecell")],
+        body: vec![
+            crate::Slot::new("main", "main", "")
+                .attribute("data-livecell-page", "p")
+                .attribute("data-livecell-connection", "c")
+                .attribute("data-livecell-csrf", "x")
+                .attribute("data-livecell-revision", "0")
+                .attribute("data-livecell-endpoint", "/_livecell"),
+        ],
         hooks: Default::default(),
     };
     let html = document.to_html().unwrap();

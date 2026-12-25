@@ -1,5 +1,5 @@
-use super::http::{parse_route, HttpBinding, HttpVerb};
 use super::Kind;
+use super::http::{HttpBinding, HttpVerb, parse_route};
 use crate::support::{set_flag_once, set_once};
 use proc_macro::TokenStream;
 use syn::meta::ParseNestedMeta;
@@ -99,8 +99,10 @@ pub(super) fn parse(kind: Kind, attr: TokenStream) -> syn::Result<Args> {
                 _ => {
                     return Err(syn::Error::new_spanned(
                         &value,
-                        format!("#[{label}(delivery = ..)] is \"lossy\" or \"reliable\"; leave it out for ordered delivery"),
-                    ))
+                        format!(
+                            "#[{label}(delivery = ..)] is \"lossy\" or \"reliable\"; leave it out for ordered delivery"
+                        ),
+                    ));
                 }
             };
             set_once(label, &mut args.delivery, variant, &meta)
@@ -126,7 +128,7 @@ pub(super) fn parse(kind: Kind, attr: TokenStream) -> syn::Result<Args> {
                     return Err(syn::Error::new_spanned(
                         &value,
                         format!("#[{label}(risk = ..)] must be \"low\", \"medium\" or \"high\""),
-                    ))
+                    ));
                 }
             };
             set_once(label, &mut args.risk, variant, &meta)
@@ -279,7 +281,9 @@ fn resident(label: &str, meta: &ParseNestedMeta<'_>) -> syn::Result<Position> {
     if name != "key" {
         return Err(syn::Error::new(
             name.span(),
-            format!("#[{label}(resident(Type, key = \"field\"))] names the input field that picks the resident"),
+            format!(
+                "#[{label}(resident(Type, key = \"field\"))] names the input field that picks the resident"
+            ),
         ));
     }
     content.parse::<syn::Token![=]>()?;

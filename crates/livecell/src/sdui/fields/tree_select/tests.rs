@@ -1,11 +1,11 @@
 //! TreeSelect 的合同：取值来自 field store、三种回显策略、只读与禁用不输出动作、校验错误外壳，以及 `tree_select` 规则拒绝树里不存在的 id。
 
-use crate::sdui::schema::{field::AsField, ClosureCtx};
+use crate::sdui::schema::{ClosureCtx, field::AsField};
 use crate::sdui::{
-    strip_kx_anchors, RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect,
-    TreeState, Viewer,
+    RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer,
+    strip_kx_anchors,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const UNKNOWN: &str = "The Region field contains an option that does not exist";

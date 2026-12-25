@@ -1,12 +1,12 @@
 use super::dialect::PoolDialectHandle;
-use crate::seaorm::config::{is_postgres, TiDbSessionPresetConfig};
+use crate::seaorm::config::{TiDbSessionPresetConfig, is_postgres};
 use sea_orm::ConnectOptions;
 use std::time::Duration;
 
 #[cfg(feature = "seaorm-mysql")]
-use super::dialect::{classify_mysql_dialect, is_tidb_dialect, MYSQL_DIALECT_UNKNOWN};
+use super::dialect::{MYSQL_DIALECT_UNKNOWN, classify_mysql_dialect, is_tidb_dialect};
 #[cfg(feature = "seaorm-mysql")]
-use super::tidb_preset::{apply_and_verify, TidbPresetRuntime};
+use super::tidb_preset::{TidbPresetRuntime, apply_and_verify};
 
 pub(crate) const MYSQL_SESSION_TIME_ZONE_SQL: &str = "SET SESSION time_zone = '+00:00'";
 pub(crate) const TIDB_RESET_SNAPSHOT_SQL: &str = "SET SESSION tidb_snapshot = ''";
@@ -134,7 +134,9 @@ pub(crate) async fn bounded_release(
             closed("timeout");
             return Err(sea_orm::SqlxError::Io(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,
-                format!("connection release check timed out after {limit:?}; the server is probably still running a statement its caller gave up on"),
+                format!(
+                    "connection release check timed out after {limit:?}; the server is probably still running a statement its caller gave up on"
+                ),
             )));
         }
     };

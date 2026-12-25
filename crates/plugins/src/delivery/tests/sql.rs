@@ -1,7 +1,7 @@
 use crate::delivery::{
-    delivery_migrations, delivery_migrations_with_tables, BundleFormat, DeliveryError,
-    DeliveryHandle, DeliverySigningKey, DeliveryStore, DeliveryTables, NewBundleRelease,
-    NewPackRelease, RevocationList, SqlDeliveryStore,
+    BundleFormat, DeliveryError, DeliveryHandle, DeliverySigningKey, DeliveryStore, DeliveryTables,
+    NewBundleRelease, NewPackRelease, RevocationList, SqlDeliveryStore, delivery_migrations,
+    delivery_migrations_with_tables,
 };
 use crate::seaorm::sea_orm::{ConnectionTrait, Database};
 use crate::seaorm::sea_orm_migration::SchemaManager;

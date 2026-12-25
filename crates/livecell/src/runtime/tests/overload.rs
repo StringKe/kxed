@@ -1,6 +1,6 @@
 //! 卡住的组件调用与并发 mount 的有界性：期限、放弃计数、名额预留与未连接 page 的保留期。
 
-use super::session::{message as session_message, Subscribed};
+use super::session::{Subscribed, message as session_message};
 use super::support::message;
 use super::*;
 use std::sync::atomic::AtomicUsize;

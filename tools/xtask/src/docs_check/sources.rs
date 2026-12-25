@@ -1,6 +1,6 @@
 //! 生产代码里出现过的指标名与错误码候选词；测试、xtask 与 benchmark 只引用这些名字，不产生它们。
 
-use super::{read, Tracked};
+use super::{Tracked, read};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;

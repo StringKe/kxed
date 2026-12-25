@@ -1,6 +1,6 @@
 //! `kxed_placement_*` Prometheus 文本导出与类型化指标快照。
 
-use super::{claim_index, ClaimOutcome, PlacementMetrics, CLAIM_OUTCOMES, DEGRADED_REASONS};
+use super::{CLAIM_OUTCOMES, ClaimOutcome, DEGRADED_REASONS, PlacementMetrics, claim_index};
 use crate::fabric::DegradedReason;
 use crate::resident::metrics::{write_counter, write_gauge, write_header, write_single_labeled};
 use std::fmt::Write as _;

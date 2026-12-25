@@ -2,8 +2,8 @@ use super::*;
 use crate::plugin::AppState;
 use serde_json::json;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct FakeCacheContributor;
 

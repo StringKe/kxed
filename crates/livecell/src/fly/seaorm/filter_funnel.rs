@@ -1,14 +1,14 @@
 //! SeaORM 链式候选集收窄上下文、漏斗结果与多阶段短路编排管线。
 
+use super::StoreResult;
 use super::filter_helpers::{
     collect_dedup_bounded, extract_i64, extract_string, in_column_ref_chunked, intersect_values,
 };
 use super::filter_stage::FilterStage;
-use super::StoreResult;
 use crate::sdui::{TableQuery, Viewer};
 use sea_orm::{
-    sea_query::DynIden, ColumnTrait, Condition, DatabaseConnection, EntityTrait, QueryFilter,
-    Select, Value as SeaValue,
+    ColumnTrait, Condition, DatabaseConnection, EntityTrait, QueryFilter, Select,
+    Value as SeaValue, sea_query::DynIden,
 };
 use std::{future::Future, sync::Arc};
 

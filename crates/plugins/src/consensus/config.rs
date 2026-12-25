@@ -2,7 +2,7 @@ use crate::consensus::error::ConsensusError;
 use crate::consensus::types::NodeId;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::PathBuf;

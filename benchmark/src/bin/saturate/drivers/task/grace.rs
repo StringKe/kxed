@@ -2,13 +2,13 @@
 //! 驱动用小 ttl 持续写入持久 Task，每秒采样存储占用，并在撤负载后等记录被回收。
 
 use super::Work;
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use fred::interfaces::{ClientLike, ServerInterface};
 use fred::prelude::{Builder, Config};
 use fred::types::InfoKind;
+use kxed::App;
 use kxed::serde_json::json;
 use kxed::task::AppCtxTasks as _;
-use kxed::App;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -228,7 +228,11 @@ pub(in crate::drivers) async fn terminal_grace(
     let rate = total as f64 / loaded_for.as_secs_f64();
     println!(
         "STORE L40-{label} ttl={RESULT_TTL:?} window={window:?} submitted={total} rate_per_s={rate:.0} padding_bytes={PADDING} baseline_bytes={} baseline_records={} peak_bytes={peak_bytes} peak_records={peak_records} steady_median_bytes={steady_bytes} steady_median_records={steady_records} expected_records_2x_ttl={:.0} after_reclaim_bytes={} after_reclaim_records={}",
-        baseline.bytes, baseline.records, rate * RESULT_TTL.as_secs_f64() * 2.0, after.bytes, after.records,
+        baseline.bytes,
+        baseline.records,
+        rate * RESULT_TTL.as_secs_f64() * 2.0,
+        after.bytes,
+        after.records,
     );
     if after.records > baseline.records + RECORDS_SLACK {
         return Err(format!(

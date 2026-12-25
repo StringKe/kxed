@@ -1,4 +1,4 @@
-use super::{procedure, LiveResult, ProcedureRunner, Procedures, Viewer};
+use super::{LiveResult, ProcedureRunner, Procedures, Viewer, procedure};
 use serde_json::Value;
 use std::sync::Arc;
 

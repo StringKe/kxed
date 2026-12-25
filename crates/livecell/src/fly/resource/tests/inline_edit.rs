@@ -8,7 +8,7 @@ use crate::sdui::{
     ColumnOption, LivecellRuntime, MemoryRecords, RecordPage, RecordSource, Schema, SelectColumn,
     Table, TableQuery, TableState, TextColumn, TextInput, TextInputColumn, ToggleColumn, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]

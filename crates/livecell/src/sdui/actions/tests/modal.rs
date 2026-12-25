@@ -1,5 +1,5 @@
 use crate::sdui::actions::modal_testing::render_open;
-use crate::sdui::actions::{modal_field, modal_scope, Action, Modal, MODAL_FIELD_ROOT};
+use crate::sdui::actions::{Action, MODAL_FIELD_ROOT, Modal, modal_field, modal_scope};
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
     Color, OverlaySize, RenderOperation, Schema, SchemaComponentExt, TextInput, Viewer,
@@ -114,9 +114,11 @@ fn a_closed_modal_mounts_no_panel_until_the_store_opens_it() {
     assert_eq!(open.matches("class=\"kxed-modal-panel\"").count(), 1);
     assert!(open.contains("data-livecell-model=\"field:$modal:delete%3A7.reason\""));
     assert!(open.contains("data-livecell-click=\"deleteUser\""));
-    assert!(render_open(&action, &["delete:8"])
-        .find("kxed-modal-panel")
-        .is_none());
+    assert!(
+        render_open(&action, &["delete:8"])
+            .find("kxed-modal-panel")
+            .is_none()
+    );
 }
 
 #[test]

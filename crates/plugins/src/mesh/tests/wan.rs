@@ -1,24 +1,24 @@
-use crate::mesh::codec::{build_frame_codec, ENVELOPE_MAGIC, FLAG_COMPRESSED, FLAG_ENCRYPTED};
+use crate::mesh::codec::{ENVELOPE_MAGIC, FLAG_COMPRESSED, FLAG_ENCRYPTED, build_frame_codec};
 use crate::mesh::config::{
-    MeshConfig, MeshPeerConfig, DEFAULT_MAX_FRAME_BYTES, MAX_PEER_CONNECTIONS,
+    DEFAULT_MAX_FRAME_BYTES, MAX_PEER_CONNECTIONS, MeshConfig, MeshPeerConfig,
 };
 use crate::mesh::error::MeshError;
 use crate::mesh::guard::IpAllowlist;
-use crate::mesh::protocol::{encode_frame, MeshFrame};
+use crate::mesh::protocol::{MeshFrame, encode_frame};
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::replay::ReplayWindow;
 use crate::mesh::session::{PeerSession, SessionShared};
 use crate::mesh::transport::build_tls_client_config;
 use crate::mesh::types::MeshDirection;
-use flate2::write::DeflateEncoder;
 use flate2::Compression;
+use flate2::write::DeflateEncoder;
 use kxed_core::{ConfigSection, SecretString};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::io::Write;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;

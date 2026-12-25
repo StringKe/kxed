@@ -9,7 +9,7 @@ mod tests;
 mod writer;
 
 pub use writer::{
-    sse_response, sse_response_with_heartbeat, SseWriteError, SseWriter, DEFAULT_HEARTBEAT_INTERVAL,
+    DEFAULT_HEARTBEAT_INTERVAL, SseWriteError, SseWriter, sse_response, sse_response_with_heartbeat,
 };
 
 use crate::livecell::forward::gone_response_body;
@@ -17,17 +17,17 @@ use crate::livecell::http::{peer_addr, proxied_client};
 use crate::livecell::placement::Locality;
 use crate::livecell::socket::ForwardSlot;
 use crate::livecell::{as_checked_viewer, ctx_viewer, identity_unavailable, with_turn_auth_caches};
-use access::{identity_for, SseAccess};
+use access::{SseAccess, identity_for};
 use axum::extract::Request;
 use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use kxed_core::{AppCtx, Identity};
-use kxed_livecell::{ClientKind, ClientMessage, LivecellRuntime, Viewer, PROTOCOL_VERSION};
-use local::{run_local, LocalStreamArgs};
-use proxy::{run_proxy, ProxyStreamArgs};
-use rebind::{handle_rebind, SseStreams};
+use kxed_livecell::{ClientKind, ClientMessage, LivecellRuntime, PROTOCOL_VERSION, Viewer};
+use local::{LocalStreamArgs, run_local};
+use proxy::{ProxyStreamArgs, run_proxy};
+use rebind::{SseStreams, handle_rebind};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;

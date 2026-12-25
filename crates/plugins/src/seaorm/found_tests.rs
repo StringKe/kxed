@@ -1,13 +1,13 @@
 //! `Found<E>`、`FoundOf<E, C>` 与 `RouteBinding::CONNECTION` 的具名数据库连接绑定测试。
 
 use crate::seaorm::{
-    AppCtxDatabase, AppCtxList, DatabaseConnectionName, Found, FoundOf, ListSpec, SeaOrmPlugin,
-    DATABASE_CONNECTION_MISSING,
+    AppCtxDatabase, AppCtxList, DATABASE_CONNECTION_MISSING, DatabaseConnectionName, Found,
+    FoundOf, ListSpec, SeaOrmPlugin,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use axum::routing::get;
-use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{RequestContext, StatusCode};
 use kxed_runtime::procedure::{ListInput, ProcedureBind};
@@ -170,10 +170,12 @@ async fn found_and_found_of_load_entities_from_named_connections() {
         paths,
         vec![Some("/analytics-two"), None, Some("/analytics-one")]
     );
-    assert!(Found::<analytics::Entity>::bind_many(&ctx, Vec::new())
-        .await
-        .unwrap()
-        .is_empty());
+    assert!(
+        Found::<analytics::Entity>::bind_many(&ctx, Vec::new())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 
     let of_one = FoundOf::<plain::Entity, AnalyticsDb>::bind(&ctx, 2)
         .await

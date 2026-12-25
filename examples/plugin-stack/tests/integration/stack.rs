@@ -82,10 +82,12 @@ async fn stack_behavior() {
         .unwrap()
         .to_string();
     let password = running.state::<PasswordVerifier>().unwrap();
-    assert!(password
-        .verify(SecretString::from("correct horse"), hash)
-        .await
-        .unwrap());
+    assert!(
+        password
+            .verify(SecretString::from("correct horse"), hash)
+            .await
+            .unwrap()
+    );
 
     running.shutdown().await.unwrap();
     assert!(cache.get(key).await.unwrap().is_none());
@@ -98,9 +100,11 @@ fn external_config_fails_closed_without_secrets() {
         .config::<kxed_example_plugin_stack::StackConfig>()
         .unwrap();
     assert!(!app.demo_token_issuer);
-    assert!(repository
-        .config::<kxed_plugins::auth::AuthConfig>()
-        .is_err());
+    assert!(
+        repository
+            .config::<kxed_plugins::auth::AuthConfig>()
+            .is_err()
+    );
     assert!(repository.config::<DatabaseConfig>().is_err());
     assert!(!repository.config::<RedisConfig>().unwrap().is_configured());
     assert!(repository.config::<SessionConfig>().is_err());
@@ -109,9 +113,11 @@ fn external_config_fails_closed_without_secrets() {
 #[test]
 fn custom_environments_require_injected_secrets() {
     let repository = support::repository("staging");
-    assert!(repository
-        .config::<kxed_plugins::auth::AuthConfig>()
-        .is_err());
+    assert!(
+        repository
+            .config::<kxed_plugins::auth::AuthConfig>()
+            .is_err()
+    );
     assert!(repository.config::<SessionConfig>().is_err());
 
     let injected = support::injected_secrets("staging").load().unwrap();
@@ -146,9 +152,11 @@ fn misspelled_stack_keys_fail_closed() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(repository
-        .config::<kxed_example_plugin_stack::StackConfig>()
-        .is_err());
+    assert!(
+        repository
+            .config::<kxed_example_plugin_stack::StackConfig>()
+            .is_err()
+    );
 }
 
 fn assert_ready<P: Plugin>(running: &Running) {

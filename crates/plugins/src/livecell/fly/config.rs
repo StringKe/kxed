@@ -1,11 +1,11 @@
-use super::dev_login::{validate_min_password_chars, FlyDevLoginConfig};
+use super::dev_login::{FlyDevLoginConfig, validate_min_password_chars};
 use super::sso::FlySsoConfig;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use kxed_livecell::fly::account::Tenancy;
 use kxed_livecell::fly::{TimezoneConfig, TimezoneError, TimezoneSwitcher, ViewerTimezone};
 use serde::{Deserialize, Deserializer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// 强制绑定 TOTP 策略：支持 TOML 中写 `false`、`true` 或角色名列表 `["admin", "owner"]`。
@@ -124,7 +124,9 @@ impl ConfigSection for FlyAccountConfig {
         if !(64..=4096).contains(&self.max_credential_bytes)
             || self.max_credential_bytes > self.max_form_bytes / 10
         {
-            return Err(invalid("max_credential_bytes must be between 64 and 4096 and fit three URL-encoded credentials in max_form_bytes"));
+            return Err(invalid(
+                "max_credential_bytes must be between 64 and 4096 and fit three URL-encoded credentials in max_form_bytes",
+            ));
         }
         if self
             .totp_key
@@ -135,7 +137,9 @@ impl ConfigSection for FlyAccountConfig {
             return Err(invalid(TOTP_KEY_RULE));
         }
         if self.totp_key.is_none() && !self.previous_totp_keys.is_empty() {
-            return Err(invalid("previous_totp_keys requires totp_key; keys derived from app.key rotate with app.previous_keys"));
+            return Err(invalid(
+                "previous_totp_keys requires totp_key; keys derived from app.key rotate with app.previous_keys",
+            ));
         }
         if self.totp_issuer.trim().is_empty() || self.totp_issuer.chars().any(char::is_control) {
             return Err(invalid(

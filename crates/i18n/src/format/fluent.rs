@@ -1,6 +1,6 @@
 //! Fluent 的 `NUMBER` 与 `DATETIME` 接到 ICU4X：数字值统一由 bundle 的 formatter 按 bundle 语言输出，`DATETIME` 返回自定义值，到写出时才从 memoizer 取 bundle 语言。
 
-use super::{currency_text, currency_type, icu_locale, number_text, DateLength, Moment};
+use super::{DateLength, Moment, currency_text, currency_type, icu_locale, number_text};
 use fluent_bundle::memoizer::MemoizerKind;
 use fluent_bundle::types::{FluentNumberStyle, FluentType};
 use fluent_bundle::{FluentArgs, FluentValue};

@@ -17,9 +17,9 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::{ExposeSecret, Identity, SecretString};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tower::ServiceExt;
 
 fn setup_multi_realm(outage: Arc<AtomicBool>) -> IdentityHandle {

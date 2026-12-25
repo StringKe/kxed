@@ -29,8 +29,8 @@ mod view_content;
 pub use crate::hooks::HookResourcePageKind as ResourcePageKind;
 pub(crate) use access::authz_error_to_resource_error;
 pub use access::{
-    authorize_bounded, plan_list_filter, ResourceAccess, ResourceActionMap, ResourceOperation,
-    AUTHORIZE_CONCURRENCY,
+    AUTHORIZE_CONCURRENCY, ResourceAccess, ResourceActionMap, ResourceOperation, authorize_bounded,
+    plan_list_filter,
 };
 pub(crate) use actions::ActionKind;
 pub use actions::{
@@ -38,37 +38,37 @@ pub use actions::{
     ResourceAction,
 };
 pub use contract::diagnose::{
-    diagnose_detail_projection, diagnose_detail_value, DetailFieldDiagnostic, DetailFieldStatus,
-    DetailProjectionReport,
+    DetailFieldDiagnostic, DetailFieldStatus, DetailProjectionReport, diagnose_detail_projection,
+    diagnose_detail_value,
 };
 pub use contract::{ResourceContract, ResourceReply};
 pub(crate) use embedded_relations::ACTION_REFRESH_RELATION;
 pub use embedded_relations::{
-    parse_relation_query, with_relation_query, EmbeddedRelation, ACTION_SELECT_RELATION,
-    RELATION_QUERY_KEY,
+    ACTION_SELECT_RELATION, EmbeddedRelation, RELATION_QUERY_KEY, parse_relation_query,
+    with_relation_query,
 };
 pub use error::{ResourceError, ResourceErrorKind};
 pub use form_data::FormData;
 pub use operation::{
-    field_errors_to_resource_error, OperationAction, OperationAuditEvent, OperationCtx,
-    OperationOutcome, OperationPreview, OperationRequest,
+    OperationAction, OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview,
+    OperationRequest, field_errors_to_resource_error,
 };
 pub(crate) use pages::view_return;
 pub use pages::{
     AfterCreate, AfterUpdate, CreatePage, EditPage, ListPage, RecordTarget, RecordTrail, ViewPage,
 };
-pub(crate) use procedures::unsortable;
 pub use procedures::ResourceProcedures;
+pub(crate) use procedures::unsortable;
 pub use record_heading::RecordHeading;
 pub(crate) use result_feedback::PageFeedback;
 pub use result_feedback::{
-    ResourceFeedbackStore, ACTION_DISMISS_FEEDBACK, DEFAULT_FEEDBACK_TTL, MAX_PENDING_FEEDBACKS,
+    ACTION_DISMISS_FEEDBACK, DEFAULT_FEEDBACK_TTL, MAX_PENDING_FEEDBACKS, ResourceFeedbackStore,
 };
-pub(crate) use routes::return_to_list;
 pub use routes::ResourceRoutes;
+pub(crate) use routes::return_to_list;
 pub(crate) use secret_reveal::render_secret_reveal;
 pub use secret_reveal::{
-    OneTimeSecret, SecretReveal, SecretRevealStore, ACTION_DISMISS_SECRET, DEFAULT_SECRET_TTL,
+    ACTION_DISMISS_SECRET, DEFAULT_SECRET_TTL, OneTimeSecret, SecretReveal, SecretRevealStore,
 };
 pub(crate) use skeletons::PageSkeletons;
 pub use transfer::{
@@ -77,8 +77,8 @@ pub use transfer::{
 };
 pub(crate) use view_content::ACTION_SYNC_EMBEDDED_QUERY;
 pub use view_content::{
-    parse_view_tab_query, with_view_tab_query, ViewBlock, ViewContent, ViewContentValidation,
-    ViewTab, ACTION_SELECT_VIEW_TAB, VIEW_TAB_QUERY_KEY,
+    ACTION_SELECT_VIEW_TAB, VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent, ViewContentValidation,
+    ViewTab, parse_view_tab_query, with_view_tab_query,
 };
 
 use crate::sdui::ResourcePage;

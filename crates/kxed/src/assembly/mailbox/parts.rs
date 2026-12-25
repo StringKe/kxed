@@ -1,14 +1,14 @@
 //! segmented（parts）mailbox 路由：`ask_parts` / `tell_parts` 路由表与 `MailboxHandler` 的四个 parts 方法。
 
 use super::{
-    duplicate_route, mailbox_site, AdmissionPhase, AdmissionStatus, MailboxRouter, Route,
-    NO_ROUTE_REPLY,
+    AdmissionPhase, AdmissionStatus, MailboxRouter, NO_ROUTE_REPLY, Route, duplicate_route,
+    mailbox_site,
 };
 use crate::plugin::{PluginId, PluginResult};
 use bytes::Bytes;
 use kxed_runtime::fabric::{
-    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
-    KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, EnvelopeParts, InboundMode, KIND_TASK_EXECUTE, MailboxHandler,
+    Reject, ReplyParts,
 };
 use std::future::Future;
 use std::pin::Pin;

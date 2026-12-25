@@ -2,11 +2,11 @@
 //! 重试写的是主存储的当前内容，期间同 key 的较新写入不会被旧内容覆盖。
 
 use crate::logs::Logs;
-use crate::mirror::{pair, read, Counters, Pair, FAILURES};
+use crate::mirror::{Counters, FAILURES, Pair, pair, read};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_plugins::object_store::object_store::path::Path;
-use kxed_plugins::object_store::object_store::ObjectStoreExt;
 use kxed_plugins::object_store::ObjectStoreError;
+use kxed_plugins::object_store::object_store::ObjectStoreExt;
+use kxed_plugins::object_store::object_store::path::Path;
 use tokio::task::JoinHandle;
 use tracing::Level;
 

@@ -1,8 +1,8 @@
 use super::retire::Stranded;
 use super::{cookie_store_broken, cookie_store_failed};
-use crate::auth::stateful::{now, AuthError, AuthSessions, AuthStore};
+use crate::auth::stateful::{AuthError, AuthSessions, AuthStore, now};
 use crate::session::tower_sessions::session::Id;
-use crate::session::{clear_authenticated, cycle_id_keep_old, Session, SessionKey};
+use crate::session::{Session, SessionKey, clear_authenticated, cycle_id_keep_old};
 
 /// 认证记录的 `cookie_id` 存 session id 的摘要，与 SessionStore 的存储键一致；库里拼不出 cookie。
 pub(super) fn cookie_key(id: Id) -> String {

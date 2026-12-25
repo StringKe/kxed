@@ -3,7 +3,7 @@
 use super::schema::ensure_schema;
 use super::unavailable;
 use crate::auth::provider::{OAuthProviderError, OAuthProviderTables};
-use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
+use crate::seaorm::{SqlDialect, dialect, lock_for_ddl_named, schema_current};
 use kxed_core::audit::ActorIdKind;
 use sea_orm::{DatabaseConnection, TransactionTrait};
 

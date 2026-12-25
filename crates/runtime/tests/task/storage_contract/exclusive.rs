@@ -1,5 +1,5 @@
-use super::{admission, claim, Store, RETENTION};
-use crate::service_support::{until_async, UNTESTED_LEASE};
+use super::{RETENTION, Store, admission, claim};
+use crate::service_support::{UNTESTED_LEASE, until_async};
 use kxed_runtime::task::storage::{
     ClaimedTasks, Exclusive, ExclusivePolicy, StoredTask, TaskAdmission,
 };

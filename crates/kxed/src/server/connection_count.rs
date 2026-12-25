@@ -1,5 +1,5 @@
-use crate::sync::atomic::{AtomicU64, Ordering};
 use crate::sync::Mutex;
+use crate::sync::atomic::{AtomicU64, Ordering};
 
 /// 连接数向 Fabric 的发布：增减仍走原子计数，发布在锁里读计数，最后写下的值一定是最新计数。
 /// 不能改成「单飞标志 + 无锁复查」：被抢先返回的增减不会自己补发，发布者的复查又可能读到增减之前的先前读数，Fabric 上的连接数就停在过时计数，直到下一次增减。

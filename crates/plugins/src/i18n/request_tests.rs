@@ -61,11 +61,13 @@ fn custom_cookie_name_reads_only_configured_cookie_without_cross_app_leakage() {
     let lang = RequestLanguage::negotiate_with_policy(setup(Some("acme_locale")), &both, None);
     assert_eq!(lang.locale().as_str(), "zh-CN");
     let header = lang.switch_cookie("zh-CN", true).unwrap();
-    assert!(header
-        .header_value()
-        .to_str()
-        .unwrap()
-        .starts_with("acme_locale=zh-CN;"));
+    assert!(
+        header
+            .header_value()
+            .to_str()
+            .unwrap()
+            .starts_with("acme_locale=zh-CN;")
+    );
 
     let mut other_app_cookie = HeaderMap::new();
     other_app_cookie.insert(COOKIE, "kxed_locale=zh-CN".parse().unwrap());

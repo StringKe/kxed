@@ -2,15 +2,15 @@
 
 use super::plugin;
 use super::support::{
-    app_node, boot_peer, config_with, http, metric_value, peer_tag, start_app, wait_convergence,
-    ScriptedPeer,
+    ScriptedPeer, app_node, boot_peer, config_with, http, metric_value, peer_tag, start_app,
+    wait_convergence,
 };
 use kxed::app::AppCtxAccess as _;
 use kxed::plugins::livecell::{
     ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellPlugin,
-    LivecellRuntime, RuntimeError, Viewer, PROTOCOL_VERSION,
+    LivecellRuntime, PROTOCOL_VERSION, RuntimeError, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub(crate) fn alice() -> Viewer {

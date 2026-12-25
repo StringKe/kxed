@@ -1,9 +1,9 @@
 //! `App::resident_roster` 的后台扫描：启动时跑一次，之后放置视图每次变化再跑一次，对本机拥有、还没激活的 key 各触发一次冷激活，不投递业务消息。
 
+use crate::AppCtx;
 use crate::app::roster::ResidentRoster;
 use crate::plugin::AppState;
 use crate::server::wait_for_watch;
-use crate::AppCtx;
 use kxed_runtime::resident::ResidentService;
 use tokio::sync::watch;
 

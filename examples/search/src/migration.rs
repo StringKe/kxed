@@ -1,12 +1,12 @@
 //! 文章表由启动迁移建出，迁移失败即启动失败。
 
 use crate::article;
+use kxed::plugins::seaorm::MigrationLock;
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::DbErr;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::MigrationLock;
 
 /// 多个进程同时首启时只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已记录。
 pub(crate) fn lock() -> MigrationLock {

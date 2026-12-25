@@ -4,19 +4,19 @@ use super::super::*;
 use super::AskFuture;
 use crate::fabric::placement::{hrw_winner, key_digest};
 use crate::fabric::{
-    AskHandlerError, EchoHandler, Envelope, FabricSettings, MailboxHandler, ProcessCapabilities,
-    KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
+    AskHandlerError, EchoHandler, Envelope, FabricSettings, KIND_RESIDENT_CALL,
+    KIND_RESIDENT_RELEASE, MailboxHandler, ProcessCapabilities,
 };
 use crate::resident::{
-    dispatch_call, dispatch_release, erased_resident, Resident, ResidentCtx, ResidentId,
-    ResidentMetricsSnapshot, ResidentPlugin, ResidentRegistration, ResidentService,
+    Resident, ResidentCtx, ResidentId, ResidentMetricsSnapshot, ResidentPlugin,
+    ResidentRegistration, ResidentService, dispatch_call, dispatch_release, erased_resident,
 };
 use bytes::Bytes;
 use kxed_core::plugin::{AppState, PluginManager, PluginStopSignal};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;

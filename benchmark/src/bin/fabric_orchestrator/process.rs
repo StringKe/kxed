@@ -1,5 +1,5 @@
 use kxed_bench::launch::{Instance, Launcher};
-use kxed_bench::{epoch_ms, read_control_file, BenchCommand, NodeStatus};
+use kxed_bench::{BenchCommand, NodeStatus, epoch_ms, read_control_file};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
@@ -203,7 +203,7 @@ pub(super) async fn wait_clean_exit(
                     return Err(format!(
                         "node shutdown exit {status}; stderr: {}",
                         node.stderr_tail()
-                    ))
+                    ));
                 }
             }
         }

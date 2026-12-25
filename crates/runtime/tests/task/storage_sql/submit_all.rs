@@ -1,9 +1,9 @@
-use super::service_support::{settled, until_async, Host, Probe};
+use super::service_support::{Host, Probe, settled, until_async};
 use super::support::DatabaseFixture;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::{
-    NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskSpec, TaskStatus,
-    TaskSubmitError, UniqueConflict, DEFAULT_TASK_QUEUE,
+    DEFAULT_TASK_QUEUE, NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskSpec,
+    TaskStatus, TaskSubmitError, UniqueConflict,
 };
 use std::collections::HashSet;
 use std::sync::Arc;

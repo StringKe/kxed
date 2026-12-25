@@ -1,6 +1,6 @@
+use kxed::App;
 use kxed::app::Running;
 use kxed::http::get;
-use kxed::App;
 use std::net::SocketAddr;
 
 pub(super) use kxed_bench::http::run;

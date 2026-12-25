@@ -1,11 +1,11 @@
 //! 转发执行的检查点在持有方那边找不到 attempt、送不到持有方，以及显式内存模式下输入加进度装不进一帧时的结局。
 
-use super::{pair, Forward, COORDINATOR};
+use super::{COORDINATOR, Forward, pair};
 use crate::support::gate;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::{
-    NormalTask, TaskControlError, TaskCtx, TaskFailure, TaskMode, TaskOutcome, TaskOwnerTag,
-    TaskService, TaskSpec, MAX_TASK_INPUT_BYTES,
+    MAX_TASK_INPUT_BYTES, NormalTask, TaskControlError, TaskCtx, TaskFailure, TaskMode,
+    TaskOutcome, TaskOwnerTag, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;

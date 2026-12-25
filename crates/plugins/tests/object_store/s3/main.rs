@@ -9,11 +9,11 @@ mod outage;
 mod upload;
 mod variant;
 
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::object_store::object_store::signer::{Method, Url};
 use kxed_plugins::object_store::{
-    ObjectPath as Path, ObjectStoreClient, ObjectStorePlugin, MAX_LIST_PAGE,
+    MAX_LIST_PAGE, ObjectPath as Path, ObjectStoreClient, ObjectStorePlugin,
 };
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -156,9 +156,10 @@ async fn multipart_writes_ranged_reads_and_signed_urls_work_against_s3() {
     let (status, body) = fetch(&url).await;
     assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
     let expected: &[u8] = b"alpha-beta-gamma";
-    assert!(body
-        .windows(expected.len())
-        .any(|window| window == expected));
+    assert!(
+        body.windows(expected.len())
+            .any(|window| window == expected)
+    );
     let mut unsigned = url.clone();
     unsigned.set_query(None);
     let (status, _) = fetch(&unsigned).await;
@@ -219,11 +220,13 @@ async fn pages_copies_renames_and_ranges_agree_with_the_local_backends() {
     assert!(!stores.exists(&copied).await.unwrap());
     assert_eq!(stores.get(&moved).await.unwrap().as_ref(), b"0123456789");
     let absent = Path::from("kxed-test/object-store/paging/absent.csv");
-    assert!(stores
-        .copy(&absent, &copied)
-        .await
-        .unwrap_err()
-        .is_not_found());
+    assert!(
+        stores
+            .copy(&absent, &copied)
+            .await
+            .unwrap_err()
+            .is_not_found()
+    );
 
     let mut request = HeaderMap::new();
     request.insert(header::RANGE, HeaderValue::from_static("bytes=2-5"));

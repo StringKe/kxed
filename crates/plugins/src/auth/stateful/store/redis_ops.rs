@@ -1,5 +1,6 @@
 use crate::auth::stateful::token::digest;
 use crate::auth::{AuthError, AuthSessionInfo, StoredAuthSession, UnavailableCause};
+use crate::redis::RedisPool;
 use crate::redis::cluster::{del_keys as cluster_del_keys, mget_values};
 use crate::redis::escape_hash_tag;
 use crate::redis::fred::error::Error as FredError;
@@ -8,7 +9,6 @@ use crate::redis::fred::prelude::{
 };
 use crate::redis::fred::types::config::Options;
 use crate::redis::script::{LuaScript, RELEASE_LOCK_SCRIPT};
-use crate::redis::RedisPool;
 use std::time::{Duration, Instant};
 
 pub(crate) const DEFAULT_KEY_PREFIX: &str = "kxed";

@@ -1,10 +1,10 @@
 //! RustFS 冻结（`docker pause`）时经 HTTP 上传：冻结长于 `livecell.uploads.timeout` 的请求在期限内以 503 加 `Retry-After` 结束，它已发出的 PUT 在解冻后照样落盘，由接管它的清理删掉；冻结短于期限时请求在解冻后成功。
 //! livecell 上传经 `mirrored_store` 单次 PUT，不走分片上传，所以残留只可能是整个对象。
 
-use super::{discard, required, s3_harness, Probe, SERIAL};
+use super::{Probe, SERIAL, discard, required, s3_harness};
 use kxed_core::testing::{EVENT_LIMIT, STORAGE_SETTLE};
 use kxed_plugins::livecell::{LivecellPlugin, MountedPage, UploadedFile, Viewer};
-use kxed_plugins::object_store::object_store::{path::Path, ObjectStore};
+use kxed_plugins::object_store::object_store::{ObjectStore, path::Path};
 use kxed_plugins::object_store::{ObjectStoreClient, ObjectStorePlugin};
 use std::process::Command;
 use std::sync::Arc;

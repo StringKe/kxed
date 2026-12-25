@@ -36,7 +36,7 @@ fn resolved_options_deduplicates_by_value_preserving_order_and_latest_label() {
 #[cfg(feature = "fly")]
 #[test]
 fn indexed_select_options_resolve_the_template_but_preserve_exact_overrides() {
-    use crate::sdui::fields::select::async_options::{loaded, ASYNC_OPTIONS_KEY};
+    use crate::sdui::fields::select::async_options::{ASYNC_OPTIONS_KEY, loaded};
     use crate::sdui::{RenderOperation, Viewer};
     use std::collections::BTreeMap;
 

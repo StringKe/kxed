@@ -5,17 +5,17 @@ use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::resident::{Handles, Resident, ResidentCtx};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
-use kxed::{resident, task, App, AppCtx};
+use kxed::{App, AppCtx, resident, task};
 use kxed_runtime::fabric::{
-    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
-    ProcessCapabilities, KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, KIND_TASK_EXECUTE, MailboxHandler,
+    NodeId, ProcessCapabilities,
 };
 use kxed_runtime::task::TaskSettings;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const AFFINITY_NAMESPACE: &str = "kxed.tests.affine_room";

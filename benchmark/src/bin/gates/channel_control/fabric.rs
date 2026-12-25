@@ -1,6 +1,6 @@
 use super::message;
-use futures_util::{stream::FuturesUnordered, StreamExt};
-use kxed_runtime::fabric::{tcp_pair, AskError, Dest, EchoHandler, FabricHandle};
+use futures_util::{StreamExt, stream::FuturesUnordered};
+use kxed_runtime::fabric::{AskError, Dest, EchoHandler, FabricHandle, tcp_pair};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

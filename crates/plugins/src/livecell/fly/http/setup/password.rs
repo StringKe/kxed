@@ -1,9 +1,9 @@
-use super::{continue_to_compliance, finish_redirect, resolve_and_sync_target, SetupQuery};
+use super::{SetupQuery, continue_to_compliance, finish_redirect, resolve_and_sync_target};
 use crate::livecell::fly::http::actions::{refresh_current_session, revoke_with_notice};
 use crate::livecell::fly::http::forms::{self, FieldIssue, PostedForm};
-use crate::livecell::fly::http::pages::{render_customized, sign_in_again, Feedback};
+use crate::livecell::fly::http::pages::{Feedback, render_customized, sign_in_again};
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::http::{authenticated, status, Failure};
+use crate::livecell::fly::http::{Failure, authenticated, status};
 use crate::livecell::fly::{AccountPageKind, FlyAccounts};
 use crate::session::Session;
 use axum::extract::{Query, State};
@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use kxed_core::RequestScheme;
 use kxed_livecell::fly::account::{
-    account_id, AccountError, AccountForm, AccountInput, AccountLifecycleEvent, AccountPage,
+    AccountError, AccountForm, AccountInput, AccountLifecycleEvent, AccountPage, account_id,
 };
 use std::sync::Arc;
 

@@ -1,11 +1,11 @@
 //! reindex 读到进行中的重建之后、导入重读进度之前，运维放弃了这次重建。
 
-use crate::sync::rebuild::{start_rebuild, TARGET};
+use crate::sync::rebuild::{TARGET, start_rebuild};
 use crate::sync::support::Item;
 use kxed_plugins::seaorm::sea_orm::{EntityTrait, Select};
 use kxed_plugins::search::sync::{ImportState, ReindexOptions};
 use kxed_plugins::search::{IndexSchema, SearchError, Searchable};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Mutex, PoisonError};
 use tokio::runtime::Handle;
 

@@ -48,8 +48,8 @@ async fn local_writes_never_hide_the_next_authoritative_snapshot() -> Result<(),
 }
 
 #[tokio::test]
-async fn new_authority_can_restart_at_same_or_lower_revision_but_its_replays_do_nothing(
-) -> Result<(), AuthzError> {
+async fn new_authority_can_restart_at_same_or_lower_revision_but_its_replays_do_nothing()
+-> Result<(), AuthzError> {
     for store in stores().await {
         for (index, revision) in [5, 5, 3, 2, 1].into_iter().enumerate() {
             let hub = format!("hub-{index}");

@@ -8,8 +8,8 @@ mod rollback;
 mod seed;
 
 use kxed_core::command::{
-    command_registrations, owner_of, Cell, CommandProcess, CommandRegistration, CommandTier,
-    Output, ParsedArgs,
+    Cell, CommandProcess, CommandRegistration, CommandTier, Output, ParsedArgs,
+    command_registrations, owner_of,
 };
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, ConfigLoader, StatusCode};

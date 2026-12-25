@@ -75,8 +75,8 @@ impl PushReplayRing {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::delivery::EffectDelivery;
     use crate::Effect;
+    use crate::runtime::delivery::EffectDelivery;
     use std::collections::HashSet;
     use std::sync::Arc;
 

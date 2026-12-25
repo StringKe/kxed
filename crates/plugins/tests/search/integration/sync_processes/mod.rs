@@ -7,7 +7,7 @@ mod partition;
 mod proxy;
 mod relays;
 
-pub use relays::{wall_seconds, Relays};
+pub use relays::{Relays, wall_seconds};
 
 use kxed_core::plugin::PluginStopSignal;
 use kxed_plugins::seaorm::sea_orm::{
@@ -20,7 +20,7 @@ use kxed_plugins::search::{
     Search, SearchEngine, SearchRequest, Searchable, Total,
 };
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -219,7 +219,9 @@ pub async fn setup(
     recreate_isolated(ends, true).await;
     let (db, search) = connect(ends, ElasticsearchOptions::new()).await;
     sync::migrate(&db).await.unwrap();
-    let create = format!("CREATE TABLE {TABLE} (id BIGINT PRIMARY KEY, rev BIGINT NOT NULL, hidden BOOLEAN NOT NULL)");
+    let create = format!(
+        "CREATE TABLE {TABLE} (id BIGINT PRIMARY KEY, rev BIGINT NOT NULL, hidden BOOLEAN NOT NULL)"
+    );
     db.execute_unprepared(&create).await.unwrap();
     search.engine().ensure_index(&Item::schema()).await.unwrap();
     for id in 1..=ROWS {

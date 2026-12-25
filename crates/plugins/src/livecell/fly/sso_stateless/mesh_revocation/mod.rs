@@ -6,16 +6,16 @@ mod protocol;
 #[cfg(feature = "mesh")]
 pub(crate) mod wire;
 
+#[cfg(feature = "mesh")]
+pub(crate) use protocol::{
+    MESH_METHOD_SSO_CHECK_REVOCATION, MESH_METHOD_SSO_END_SESSION, MESH_TOPIC_SSO_REVOKED,
+    SsoEndSessionRequest, SsoEndSessionResponse,
+};
 pub(crate) use protocol::{
     RevocationVerdict, SsoCheckRevocationRequest, SsoCheckRevocationResponse, SsoRevokedEvent,
 };
-#[cfg(feature = "mesh")]
-pub(crate) use protocol::{
-    SsoEndSessionRequest, SsoEndSessionResponse, MESH_METHOD_SSO_CHECK_REVOCATION,
-    MESH_METHOD_SSO_END_SESSION, MESH_TOPIC_SSO_REVOKED,
-};
 
-use super::{now_unix, StatelessSsoClaims};
+use super::{StatelessSsoClaims, now_unix};
 use crate::livecell::fly::sso_revocation::{FlySsoRevocationConfig, SsoUnavailablePolicy};
 use kxed_core::auth::BoxFuture;
 use std::collections::HashMap;

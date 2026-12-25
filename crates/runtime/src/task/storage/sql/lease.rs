@@ -1,9 +1,9 @@
 use super::audit::UpdatedBy;
-use super::{record, SqlTaskStore, TaskLease, TaskStoreError, FORMAT};
-use crate::task::storage::{lease_ms, TaskCheckpoint, TaskLeaseSnapshot, MAX_STORED_TASK_BYTES};
+use super::{FORMAT, SqlTaskStore, TaskLease, TaskStoreError, record};
+use crate::task::storage::{MAX_STORED_TASK_BYTES, TaskCheckpoint, TaskLeaseSnapshot, lease_ms};
 use kxed_core::audit::Actor;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use std::time::Duration;
 
 impl SqlTaskStore {

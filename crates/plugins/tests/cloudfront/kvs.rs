@@ -1,11 +1,11 @@
 //! CloudFront KeyValueStore 批量原子更新（`UpdateKeys`）与 stale ETag 自动重试用例。
 
+use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use axum::Router;
 use kxed_plugins::aws_sigv4::AwsCredentials;
 use kxed_plugins::cloudfront::{CloudFrontErrorKind, CloudFrontKvsClient};
 use serde::Deserialize;

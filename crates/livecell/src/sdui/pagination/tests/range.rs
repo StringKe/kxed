@@ -1,4 +1,4 @@
-use crate::sdui::pagination::{page_items, PageItem};
+use crate::sdui::pagination::{PageItem, page_items};
 
 fn sequence(current: u32, total: u32, siblings: u32, boundaries: u32) -> String {
     page_items(current, total, siblings, boundaries)

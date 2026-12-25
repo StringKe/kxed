@@ -1,7 +1,7 @@
 //! 进程内内存攒批后台刷批协程：监听三触发条件并在刷盘完成后释放背压水位与通知等待方。
 
-use super::state::{decide_next_step, NextStep};
 use super::MemoryInner;
+use super::state::{NextStep, decide_next_step};
 use crate::batch_ingest::flush_engine::FlushEngine;
 use std::sync::Arc;
 

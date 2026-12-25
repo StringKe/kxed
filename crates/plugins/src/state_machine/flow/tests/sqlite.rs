@@ -1,11 +1,11 @@
 use super::super::definition::{FlowDefinition, StepFailure};
 use super::super::model::{RunStatus, StepEffect, StepStatus};
 use super::super::runner::Flow;
-use super::{TestClock, LEASE, RETRY_DELAY};
+use super::{LEASE, RETRY_DELAY, TestClock};
 use crate::state_machine::{SqlStateMachineStore, StateMachineHandle};
 use serde_json::json;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 fn definition(fail_first: Arc<AtomicUsize>) -> FlowDefinition {

@@ -1,10 +1,10 @@
 use super::backlog::{ReportBacklogHigh, WatchReportBacklog};
-use super::jobs::{ChargeCard, ExportReport, DAILY_SALES, MONTHLY_LEDGER};
+use super::jobs::{ChargeCard, DAILY_SALES, ExportReport, MONTHLY_LEDGER};
 use super::orders::OrderPlaced;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::task::{TaskId, TaskSpec, TaskStatus};
-use kxed::testing::{CommandOutcome, TestApp, EVENT_LIMIT};
+use kxed::testing::{CommandOutcome, EVENT_LIMIT, TestApp};
 use std::path::PathBuf;
 
 /// 命令进程与服务进程经同一个 SQLite 文件共享 Task 存储；内存库只在各自的 App 里可见。

@@ -1,12 +1,12 @@
 //! 可重复 entry：对象数组的每一项嵌套一个子 Infolist，子 entry 以该项为求值根。
 
+use super::InfolistEntry;
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::decorate::EntryAlign;
 use super::render::{entry_content, render_entry};
-use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Surface};
-use crate::sdui::{push_style, RenderSink};
+use crate::sdui::{RenderSink, push_style};
 use serde_json::Value;
 
 /// 紧凑只读表格模式的列定义：表头文案、列宽、对齐方式与单元格只读 entry。

@@ -8,7 +8,7 @@ use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::config::{IdentityConfig, RuntimePolicyOverrides};
 use crate::identity::hooks::RiskCtx;
 use crate::identity::model::{IdentityType, UserKind, UserStatus};
-use crate::identity::plugin::{apply_runtime_overrides, IdentityPlugin};
+use crate::identity::plugin::{IdentityPlugin, apply_runtime_overrides};
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::identity::tenancy::TenancyService;
@@ -16,8 +16,8 @@ use crate::identity::types::RegisterRequest;
 use kxed_core::crypto::{AppKey, AppKeyRing};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::{ConfigLoader, GuardName, ProcessLocalSurface, SecretString};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn mk_handle() -> (IdentityHandle, TenancyService) {
     let raw_key: [u8; 64] = std::array::from_fn(|i| (i as u8).wrapping_mul(29).wrapping_add(13));
@@ -208,14 +208,17 @@ async fn hub_pat_mcp_jsonrpc_and_oidc_adapters_work() {
     let oidc = IdentityOAuthSubjectSource::new(handle.clone(), "/login")
         .with_client_access_check(|_, client| client == "growth")
         .with_app_roles_resolver(|_, _| Some(vec!["admin".to_owned()]));
-    assert!(oidc
-        .check_client_access_for_identity(&user.id.to_string(), "growth")
-        .await
-        .unwrap());
-    assert!(!oidc
-        .check_client_access_for_identity(&user.id.to_string(), "denied")
-        .await
-        .unwrap());
+    assert!(
+        oidc.check_client_access_for_identity(&user.id.to_string(), "growth")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !oidc
+            .check_client_access_for_identity(&user.id.to_string(), "denied")
+            .await
+            .unwrap()
+    );
     let claims = oidc
         .load_subject_claims(&user.id.to_string(), &["profile".to_owned()], "growth")
         .await
@@ -261,10 +264,11 @@ async fn fly_account_admin_and_api_token_adapters_work() {
         AccountLogin::Challenge(_) => panic!("unexpected challenge"),
     };
     let viewer = Viewer::authenticated(principal.subject.clone()).with_guard("admin");
-    assert!(fly
-        .is_session_valid(&viewer, &principal.security_stamp)
-        .await
-        .unwrap());
+    assert!(
+        fly.is_session_valid(&viewer, &principal.security_stamp)
+            .await
+            .unwrap()
+    );
     let profile = fly.profile(&viewer).await.unwrap();
     assert_eq!(profile.display_name, "Fly Boss");
     fly.update_profile(&viewer, "Chief Boss").await.unwrap();
@@ -273,10 +277,11 @@ async fn fly_account_admin_and_api_token_adapters_work() {
         "Chief Boss"
     );
 
-    assert!(fly
-        .provision_tenant("org1", "Org One", uid, "owner")
-        .await
-        .unwrap());
+    assert!(
+        fly.provision_tenant("org1", "Org One", uid, "owner")
+            .await
+            .unwrap()
+    );
     assert_eq!(fly.tenants(&viewer).await.unwrap().len(), 1);
     assert!(fly.select_tenant(&viewer, "org1").await.is_ok());
     // LastManager 保护：最后一名 owner 不可降权或移出。
@@ -343,19 +348,25 @@ async fn plugin_process_local_surfaces_and_runtime_overrides_work() {
     let plugin = IdentityPlugin::with_memory().with_config(cached_cfg);
     assert_eq!(plugin.name(), "identity");
     let surfaces = plugin.process_local_surfaces(&probe).unwrap();
-    assert!(surfaces
-        .iter()
-        .any(|u| u.surface == ProcessLocalSurface::Identity));
-    assert!(surfaces
-        .iter()
-        .any(|u| u.surface == ProcessLocalSurface::Cache));
+    assert!(
+        surfaces
+            .iter()
+            .any(|u| u.surface == ProcessLocalSurface::Identity)
+    );
+    assert!(
+        surfaces
+            .iter()
+            .any(|u| u.surface == ProcessLocalSurface::Cache)
+    );
 
     let custom_plugin = IdentityPlugin::with_store(Arc::new(MemoryIdentityStore::new()))
         .with_config(IdentityConfig::default());
-    assert!(custom_plugin
-        .process_local_surfaces(&probe)
-        .unwrap()
-        .is_empty());
+    assert!(
+        custom_plugin
+            .process_local_surfaces(&probe)
+            .unwrap()
+            .is_empty()
+    );
 
     let (handle, _) = mk_handle();
     let ov = RuntimePolicyOverrides {

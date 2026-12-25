@@ -1,12 +1,12 @@
-use super::{Notes, MAX_NOTES, MAX_TITLE_CHARS};
+use super::{MAX_NOTES, MAX_TITLE_CHARS, Notes};
+use kxed::App;
+use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceError, ResourceErrorKind};
 use kxed::plugins::livecell::sdui::Viewer;
-use kxed::plugins::livecell::LivecellPlugin;
 use kxed::prelude::{StatusCode, WithId};
 use kxed::procedure::AppCtxProcedures;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use kxed::testing::TestApp;
-use kxed::App;
 use std::future::Future;
 
 fn block<T>(future: impl Future<Output = T>) -> T {

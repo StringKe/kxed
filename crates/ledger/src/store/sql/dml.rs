@@ -80,7 +80,9 @@ mod tests {
 
         for backend in [DbBackend::Sqlite, DbBackend::Postgres] {
             assert!(insert_group_sql(backend, "g").contains("ON CONFLICT (group_id) DO NOTHING"));
-            assert!(upsert_account_sql(backend, "a").contains("ON CONFLICT (group_id, account_id)"));
+            assert!(
+                upsert_account_sql(backend, "a").contains("ON CONFLICT (group_id, account_id)")
+            );
         }
     }
 }

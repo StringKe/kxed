@@ -7,13 +7,13 @@ mod cluster;
 mod redis_topology;
 mod sentinel;
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
-use kxed_core::testing::{geometric_midpoint, PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness, geometric_midpoint};
 use kxed_plugins::redis::RedisPlugin;
 use kxed_plugins::security::{
     RateLimiter, RateQuota, SecurityMetrics, SecurityPlugin, SecurityRejectReason,

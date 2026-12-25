@@ -2,9 +2,9 @@
 
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::value::cell_text;
-use crate::sdui::{view, View};
+use crate::sdui::{View, view};
 use kxed_utils::money::{
-    format_minor_grouped_i128, format_summary_i128, parse_minor_units_i128, Currency,
+    Currency, format_minor_grouped_i128, format_summary_i128, parse_minor_units_i128,
 };
 use serde_json::Value;
 

@@ -7,12 +7,12 @@ mod tests;
 
 use super::pin_input::{carrier, is_blank, scalar_text};
 use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
     validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{view, AttrBagExt, RenderSink, RenderSsr};
+use crate::sdui::{AttrBagExt, RenderSink, RenderSsr, view};
 use pattern::Mask;
 use serde_json::Value;
 

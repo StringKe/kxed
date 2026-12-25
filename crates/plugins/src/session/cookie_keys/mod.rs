@@ -3,15 +3,15 @@
 use crate::session::config::cookie::decode_key;
 use crate::session::{CookieProtection, SessionConfig};
 use axum::extract::Request;
-use axum::http::header::COOKIE;
 use axum::http::HeaderValue;
+use axum::http::header::COOKIE;
 use kxed_core::crypto::{AppConfig, AppKey};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower::Service;
-use tower_cookies::cookie::{Cookie, CookieJar};
 use tower_cookies::Key;
+use tower_cookies::cookie::{Cookie, CookieJar};
 use zeroize::Zeroizing;
 
 #[cfg(feature = "fuzz")]

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::super::error::StoreError;
 use super::super::state::GroupProjection;
-use super::codec::{decode_snapshot_record, decode_wal_frames, group_file_stem, WalRecord};
+use super::codec::{WalRecord, decode_snapshot_record, decode_wal_frames, group_file_stem};
 
 #[derive(Default)]
 pub(super) struct WalInner {

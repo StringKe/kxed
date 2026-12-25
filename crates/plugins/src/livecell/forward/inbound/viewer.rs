@@ -57,7 +57,7 @@ async fn verify_record(
         Err(_) => {
             return Err(InboundFailure::Runtime(RuntimeError::Busy {
                 resource: "authentication",
-            }))
+            }));
         }
     };
     if info.guard.as_str() != guard

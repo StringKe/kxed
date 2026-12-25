@@ -1,7 +1,7 @@
 //! 面向请求-响应集群协议（如 Raft 共识）的加密 TCP 连接池。
 //! 复用 [`SecureStream`]，按对等节点维护有界空闲连接池，借还仅短持锁，避免跨 `.await` 阻塞并发请求。
 
-use super::{handshake, HandshakeProfile, HandshakeRole, PskKeyring, SecureStream};
+use super::{HandshakeProfile, HandshakeRole, PskKeyring, SecureStream, handshake};
 use bytes::Bytes;
 use std::collections::{HashMap, VecDeque};
 use std::hash::Hash;
@@ -147,10 +147,10 @@ impl<Id: Eq + Hash + Clone> PeerStreamPool<Id> {
 mod tests {
     use super::PeerStreamPool;
     use crate::cluster_transport::{
-        handshake, HandshakeProfile, HandshakeRole, PskKey, PskKeyring,
+        HandshakeProfile, HandshakeRole, PskKey, PskKeyring, handshake,
     };
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
     use tokio::net::TcpListener;
     use tokio::sync::Barrier;

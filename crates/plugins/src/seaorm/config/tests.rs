@@ -1,5 +1,5 @@
-use crate::seaorm::tests::CONFIGURED_URL;
 use crate::seaorm::DatabaseConfig;
+use crate::seaorm::tests::CONFIGURED_URL;
 use kxed_core::ConfigLoader;
 
 fn rejected(path: &str, value: serde_json::Value) -> String {

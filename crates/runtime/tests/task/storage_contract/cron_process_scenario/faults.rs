@@ -1,4 +1,4 @@
-use super::{advanced_once, schedule, schedule_all, wait_occurrences, window, Backend, CronWorker};
+use super::{Backend, CronWorker, advanced_once, schedule, schedule_all, wait_occurrences, window};
 use crate::service_support::{settled, until, until_async};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::task::TaskOutcome;

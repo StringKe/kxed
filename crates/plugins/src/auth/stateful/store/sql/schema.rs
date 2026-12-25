@@ -1,11 +1,11 @@
-use super::comments::{ensure_comments, RECORDS_TABLE_COMMENT, SUBJECTS_TABLE_COMMENT};
-use super::evolve::{evolve_records, evolved_column_specs, selects, EVOLVED_RECORD_COLUMNS};
-use super::{begin_detached, dialect, unavailable, AuthError, AuthTables};
+use super::comments::{RECORDS_TABLE_COMMENT, SUBJECTS_TABLE_COMMENT, ensure_comments};
+use super::evolve::{EVOLVED_RECORD_COLUMNS, evolve_records, evolved_column_specs, selects};
+use super::{AuthError, AuthTables, begin_detached, dialect, unavailable};
 use crate::auth::UnavailableCause;
 use crate::seaorm::lock_for_ddl_named;
 use crate::seaorm::sql::comments::{column_comment, table_comment};
 use crate::seaorm::sql::indexes::{self, Index};
-use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
+use kxed_core::audit::{AUDIT_COLUMNS, ActorIdKind, SqlDialect, audit_column_definitions};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionOptions};
 use std::fmt;
 

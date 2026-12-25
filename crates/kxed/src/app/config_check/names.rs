@@ -143,7 +143,7 @@ fn messages() -> impl Iterator<Item = DeclaredName> {
 
 #[cfg(test)]
 mod tests {
-    use super::{name_is_explicit, DeclaredName, NameKind};
+    use super::{DeclaredName, NameKind, name_is_explicit};
 
     fn row(kind: NameKind, name: &'static str, owner: Option<&'static str>) -> String {
         DeclaredName {

@@ -13,9 +13,9 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 #[cfg(feature = "webhook-sql")]
-use super::super::tables::WebhookTables;
-#[cfg(feature = "webhook-sql")]
 pub use super::super::tables::WEBHOOK_INBOUND_DEDUPE_TABLE;
+#[cfg(feature = "webhook-sql")]
+use super::super::tables::WebhookTables;
 #[cfg(feature = "webhook-sql")]
 use crate::seaorm::dialect;
 #[cfg(feature = "webhook-sql")]

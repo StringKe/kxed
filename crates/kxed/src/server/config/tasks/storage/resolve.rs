@@ -1,6 +1,6 @@
+use super::{StorageBackendKind, StorageSection, TaskStorageBackend};
 #[cfg(any(feature = "task-redis", feature = "task-sql"))]
 use super::{is_redis_scheme, url_scheme};
-use super::{StorageBackendKind, StorageSection, TaskStorageBackend};
 #[cfg(any(feature = "task-redis", feature = "task-sql"))]
 use kxed_core::ExposeSecret;
 use kxed_core::{ConfigError, SecretString};

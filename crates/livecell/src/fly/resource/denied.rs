@@ -2,7 +2,7 @@
 //! 只在提交的处理入口调用；渲染期判断按钮可见性的 `access` 与 `authorize_action` 不经过这里，否则每次渲染都会写行。
 
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
-use crate::live::{current_procedures, DeniedSubmit, SubmitRejection, SubmitRejectionKind, Viewer};
+use crate::live::{DeniedSubmit, SubmitRejection, SubmitRejectionKind, Viewer, current_procedures};
 
 fn is_version_conflict(error: &ResourceError) -> bool {
     error.kind() == ResourceErrorKind::Conflict

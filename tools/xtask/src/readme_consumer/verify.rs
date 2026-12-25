@@ -6,7 +6,7 @@ use crate::support;
 use crate::support::evidence::{Evidence, StepRecord};
 use crate::support::ports::Ports;
 use crate::support::process::{self, ChildGuard};
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};

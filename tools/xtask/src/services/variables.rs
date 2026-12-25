@@ -1,9 +1,9 @@
-use super::{Bench, Kv, Round, Sql, S3};
+use super::{Bench, Kv, Round, S3, Sql};
 use super::{
     FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, REDIS_FAKETIME_IMAGE,
     TIDB_FAKETIME_IMAGE,
 };
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use std::collections::BTreeMap;
 
 const S3_SECRET_KEY: &str = "KXED_SERVICES_S3_SECRET_KEY";
@@ -35,7 +35,9 @@ impl Secrets {
             // 值会进 URL userinfo 与单引号 shell 字面量，只放行两边都不需要转义的字符。
             let safe = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~".contains(&byte);
             if value.is_empty() || !value.bytes().all(safe) {
-                bail!("{key} in .env must be non-empty and use only [A-Za-z0-9._~-]; generate it with `openssl rand -hex 24`");
+                bail!(
+                    "{key} in .env must be non-empty and use only [A-Za-z0-9._~-]; generate it with `openssl rand -hex 24`"
+                );
             }
             Ok(value.to_owned())
         };
@@ -103,14 +105,24 @@ fn redis_topology(secrets: &Secrets) -> [(&'static str, String); 4] {
     [
         (
             "KXED_TEST_REDIS_CLUSTER_URL",
-            format!("redis-cluster://:{password}@127.0.0.1:25391?node=127.0.0.1:25392&node=127.0.0.1:25393"),
+            format!(
+                "redis-cluster://:{password}@127.0.0.1:25391?node=127.0.0.1:25392&node=127.0.0.1:25393"
+            ),
         ),
-        ("KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX", "kxed-test-redis-cluster-".into()),
+        (
+            "KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX",
+            "kxed-test-redis-cluster-".into(),
+        ),
         (
             "KXED_TEST_REDIS_SENTINEL_URL",
-            format!("redis-sentinel://:{password}@127.0.0.1:25384?node=127.0.0.1:25385&node=127.0.0.1:25386&sentinelServiceName=kxed&sentinelPassword={password}"),
+            format!(
+                "redis-sentinel://:{password}@127.0.0.1:25384?node=127.0.0.1:25385&node=127.0.0.1:25386&sentinelServiceName=kxed&sentinelPassword={password}"
+            ),
         ),
-        ("KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX", "kxed-test-redis-sentinel-".into()),
+        (
+            "KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX",
+            "kxed-test-redis-sentinel-".into(),
+        ),
     ]
 }
 

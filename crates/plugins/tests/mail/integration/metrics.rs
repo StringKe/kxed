@@ -1,5 +1,5 @@
-use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::mail::{
     AppCtxMail, MailAttachment, MailError, MailFake, MailMessage, MailPlugin,
 };

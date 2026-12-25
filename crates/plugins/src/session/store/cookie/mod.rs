@@ -1,7 +1,7 @@
 pub(crate) mod cipher;
 mod layer;
 
-use self::cipher::{build_set_cookie, CookiePayload, CookieSessionCipher, SealError};
+use self::cipher::{CookiePayload, CookieSessionCipher, SealError, build_set_cookie};
 use crate::session::config::cookie::CookieSpec;
 use crate::session::cookie_keys::CookieSessionKeys;
 use crate::session::error::RECORD_TOO_LARGE_PREFIX;

@@ -1,10 +1,10 @@
 //! 三态筛选器：真 / 假 / 全部。控件回传 `true` 与 `false` 两个字符串，`TableState::defaults` 里给这一维一个布尔默认值就会回解成真正的 JSON 布尔。
 
 use super::{FilterTier, PreparedFilter, TableFilter};
+use crate::sdui::RenderSink;
 use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::table::query::FilterKey;
-use crate::sdui::RenderSink;
 use serde_json::Value;
 
 pub struct TernaryFilter {

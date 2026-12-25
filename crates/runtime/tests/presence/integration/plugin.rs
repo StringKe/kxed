@@ -3,7 +3,7 @@ use kxed_core::plugin::{LifecyclePhase, PluginManager};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_runtime::fabric::{
     AskHandlerError, CountingHandler, Envelope, FabricHandle, FabricSettings, InboundMode,
-    MailboxHandler, Reject, Uid, KIND_PRESENCE_SYNC,
+    KIND_PRESENCE_SYNC, MailboxHandler, Reject, Uid,
 };
 use kxed_runtime::presence::{PresencePlugin, PresenceService, PresenceStartError};
 use std::future::Future;

@@ -4,6 +4,7 @@ mod oauth;
 
 use super::{OAuthPageResponse, OAuthProviderConfig, OAuthProviderError, OAuthProviderService};
 use crate::security::RateQuota;
+use axum::Router;
 use axum::http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, PRAGMA, REFERRER_POLICY,
     X_FRAME_OPTIONS,
@@ -11,7 +12,6 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::Router;
 use kxed_core::command::RouteInfo;
 use std::sync::Arc;
 use std::time::Duration;

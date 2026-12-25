@@ -3,7 +3,7 @@
 use kxed_core::debug_trace::{DebugTraceLimits, TraceThresholds};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// 进程内环形缓冲条数硬上限（按每条最坏 256 KiB 计上限约 512 MiB）。

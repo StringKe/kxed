@@ -8,9 +8,9 @@ pub(super) mod schema;
 pub(super) mod unique;
 
 use super::{SqlTaskStore, TaskStoreError};
-use crate::task::storage::{expiry_ms, ControlKind, ControlRow};
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Query};
+use crate::task::storage::{ControlKind, ControlRow, expiry_ms};
 use sea_orm::ConnectionTrait;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Query};
 use std::time::Duration;
 
 const COLUMNS: [&str; 6] = [

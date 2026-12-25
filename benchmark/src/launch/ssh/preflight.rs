@@ -1,7 +1,7 @@
 //! 拉起实例之前对每台主机的检查：目录存在、硬件画像一致，以及首次启动某个 binary 时与控制器的构建一致。
 //! 画像不一致的主机让 N=10 倍率与绝对吞吐失去可比性；构建不一致时远端跑的不是被测的那次提交。
 
-use super::{quote, text, SshConfig, Target};
+use super::{SshConfig, Target, quote, text};
 use crate::baseline::HostProfile;
 use sha2::{Digest, Sha256};
 use std::io::Read;

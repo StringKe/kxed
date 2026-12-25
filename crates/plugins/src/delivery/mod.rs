@@ -15,11 +15,11 @@ mod store;
 mod tests;
 mod trace;
 
-pub use config::{DeliveryConfig, DEFAULT_DELIVERY_CHANNEL, DEFAULT_DELIVERY_PREFIX};
+pub use config::{DEFAULT_DELIVERY_CHANNEL, DEFAULT_DELIVERY_PREFIX, DeliveryConfig};
 pub use crypto::{
-    sha256_hex, validate_app_id, validate_asset_file_name, validate_channel, validate_entry_path,
-    validate_pack_id, validate_permission, validate_platform_target, verify_ed25519_signature,
-    DeliverySigningKey,
+    DeliverySigningKey, sha256_hex, validate_app_id, validate_asset_file_name, validate_channel,
+    validate_entry_path, validate_pack_id, validate_permission, validate_platform_target,
+    verify_ed25519_signature,
 };
 pub use error::{DeliveryError, DeliveryTablesError};
 pub use events::{DeliveryEvent, DeliveryEventEmitter, DeliveryEventKind, DeliveryEventListener};
@@ -34,12 +34,12 @@ pub use model::{
     SparkleAppcastOptions, TauriUpdaterManifest, TauriUpdaterPlatform,
 };
 pub use plugin::{DeliveryCapability, DeliveryPlugin};
-pub use rollout::{rollout_bucket, DeliveryRollout};
+pub use rollout::{DeliveryRollout, rollout_bucket};
+pub use store::{
+    DEFAULT_DELIVERY_BLOBS_TABLE, DEFAULT_DELIVERY_BUNDLES_TABLE, DEFAULT_DELIVERY_PACKS_TABLE,
+    DEFAULT_DELIVERY_REVOCATIONS_TABLE, DEFAULT_DELIVERY_RUNTIMES_TABLE, DeliveryStore,
+    DeliveryStoreFuture, DeliveryTables, MemoryDeliveryStore,
+};
 #[cfg(feature = "delivery-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "delivery-sql")))]
-pub use store::{delivery_migrations, delivery_migrations_with_tables, SqlDeliveryStore};
-pub use store::{
-    DeliveryStore, DeliveryStoreFuture, DeliveryTables, MemoryDeliveryStore,
-    DEFAULT_DELIVERY_BLOBS_TABLE, DEFAULT_DELIVERY_BUNDLES_TABLE, DEFAULT_DELIVERY_PACKS_TABLE,
-    DEFAULT_DELIVERY_REVOCATIONS_TABLE, DEFAULT_DELIVERY_RUNTIMES_TABLE,
-};
+pub use store::{SqlDeliveryStore, delivery_migrations, delivery_migrations_with_tables};

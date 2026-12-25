@@ -1,10 +1,10 @@
 #![cfg(feature = "fly")]
 
 use kxed_livecell::fly::account::{
+    ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_DISMISS_TOKEN,
+    ACTION_ISSUE, AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary,
+    IssueApiTokenRequest, IssuedApiToken, MAX_API_TOKEN_NAME_CHARS, SharedApiTokenService,
     expiry_choices, is_valid_api_token_name, validate_ability_catalog, validate_issue_request,
-    AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, IssueApiTokenRequest,
-    IssuedApiToken, SharedApiTokenService, ACTION_ASK_REVOKE, ACTION_CANCEL_REVOKE,
-    ACTION_CONFIRM_REVOKE, ACTION_DISMISS_TOKEN, ACTION_ISSUE, MAX_API_TOKEN_NAME_CHARS,
 };
 use kxed_livecell::fly::{AccountLinks, Panel, PanelAccess};
 use kxed_livecell::{LiveComponent, LivecellRuntime, Locale, MountError, RenderCtx, Viewer};
@@ -156,11 +156,13 @@ fn domain_validators_enforce_name_ability_expiry_and_redacted_debug() {
     let catalog = sample_abilities();
     assert!(validate_ability_catalog(&catalog).is_ok());
     assert!(validate_ability_catalog(&[]).is_ok());
-    assert!(validate_ability_catalog(&[
-        AbilityOption::new("dup", "A", ""),
-        AbilityOption::new("dup", "B", ""),
-    ])
-    .is_err());
+    assert!(
+        validate_ability_catalog(&[
+            AbilityOption::new("dup", "A", ""),
+            AbilityOption::new("dup", "B", ""),
+        ])
+        .is_err()
+    );
     assert!(validate_ability_catalog(&[AbilityOption::new("bad code", "A", "")]).is_err());
 
     let empty_abilities = IssueApiTokenRequest {
@@ -309,18 +311,20 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
         .set("field:expires_in_days", "30");
     page.submit(ACTION_ISSUE).await.unwrap();
     assert_eq!(tokens.issue_calls(), 0);
-    assert!(page
-        .html()
-        .contains("Select at least one ability from the allowed catalog"));
+    assert!(
+        page.html()
+            .contains("Select at least one ability from the allowed catalog")
+    );
 
     page.set("field:name", "Forge Attempt")
         .set("field:abilities", json!(["evil:root"]))
         .set("field:expires_in_days", "30");
     page.submit(ACTION_ISSUE).await.unwrap();
     assert_eq!(tokens.issue_calls(), 0);
-    assert!(page
-        .html()
-        .contains("Select at least one ability from the allowed catalog"));
+    assert!(
+        page.html()
+            .contains("Select at least one ability from the allowed catalog")
+    );
 
     page.set("field:name", "MCP Client")
         .set("field:abilities", json!(["reports:read"]))
@@ -329,12 +333,14 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
     assert_eq!(tokens.issue_calls(), 1);
     let plain = "kxt2_test_tok-1.secret-once-only";
     assert!(page.html().contains(plain), "{}", page.html());
-    assert!(page
-        .html()
-        .contains(&format!("data-livecell-copy=\"{plain}\"")));
-    assert!(page
-        .html()
-        .contains("You will not be able to see this token again"));
+    assert!(
+        page.html()
+            .contains(&format!("data-livecell-copy=\"{plain}\""))
+    );
+    assert!(
+        page.html()
+            .contains("You will not be able to see this token again")
+    );
 
     let reloaded = runtime.test(pat_url, alice.clone()).await.unwrap();
     assert!(!reloaded.html().contains(plain), "{}", reloaded.html());
@@ -359,9 +365,11 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
         .call(ACTION_CONFIRM_REVOKE, [json!("tok-1")])
         .await
         .unwrap();
-    assert!(bob_page
-        .html()
-        .contains("does not exist or has already been revoked"));
+    assert!(
+        bob_page
+            .html()
+            .contains("does not exist or has already been revoked")
+    );
 
     page.call(ACTION_ASK_REVOKE, [json!("tok-1")])
         .await

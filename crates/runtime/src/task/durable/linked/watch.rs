@@ -165,7 +165,7 @@ async fn watch(
                 Ok(Inspection::Absent)
                     if confirmed || tokio::time::Instant::now() >= unconfirmed_until =>
                 {
-                    return Ok(())
+                    return Ok(());
                 }
                 Ok(Inspection::Absent) => {}
                 Err(error) => {

@@ -1,6 +1,6 @@
 use super::{contains, ok, operations};
-use crate::protocol::{retry, Options};
-use anyhow::{bail, ensure, Result};
+use crate::protocol::{Options, retry};
+use anyhow::{Result, bail, ensure};
 use std::time::Duration;
 
 const AUDIT_COUNTER: &str = "full_backend_audit_events_total";

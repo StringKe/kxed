@@ -1,8 +1,8 @@
 use super::support::*;
 use crate::auth::{AuthConfig, AuthPolicy};
 use axum::http::StatusCode;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use jsonwebtoken::Algorithm;
 use kxed_core::ConfigLoader;
 use serde_json::json;

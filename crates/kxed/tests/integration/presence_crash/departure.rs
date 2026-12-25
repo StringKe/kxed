@@ -1,4 +1,4 @@
-use super::{connect, get_text, spawn, until_text, wait_live_nodes, Node, POLL};
+use super::{Node, POLL, connect, get_text, spawn, until_text, wait_live_nodes};
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 use tokio::time::Instant;

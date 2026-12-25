@@ -2,14 +2,14 @@ use crate::support;
 
 use bytes::Bytes;
 use kxed_runtime::task::{
-    IdempotencyKey, InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, RemoteExecuteRequest,
-    RetryPolicy, TaskAffinity, TaskId, TaskOptionsError, TaskOrigin, TaskOutcome, TaskRoute,
-    TaskRouteAdapter, TaskService, TaskSettings, TaskSpec, MAX_AFFINITY_KEY_BYTES,
-    MAX_AFFINITY_NAMESPACE_BYTES,
+    IdempotencyKey, InstanceTrigger, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    RemoteExecuteError, RemoteExecuteFuture, RemoteExecuteRequest, RetryPolicy, TaskAffinity,
+    TaskId, TaskOptionsError, TaskOrigin, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService,
+    TaskSettings, TaskSpec,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use support::{settle, EchoTask, FlakyTask};
+use support::{EchoTask, FlakyTask, settle};
 
 const NAMESPACE: &str = "kxed.room";
 const ROOM: &[u8] = b"room-42";

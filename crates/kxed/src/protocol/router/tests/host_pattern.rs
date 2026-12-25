@@ -1,12 +1,12 @@
 //! `Router::host_pattern` 与 `Router::hosts` 单元测试：模板语法校验、优先级匹配、严格隔离与一次闭包构建共享子树。
 
-use super::super::host_pattern::HostPatternMatcher;
 use super::super::Router;
+use super::super::host_pattern::HostPatternMatcher;
 use super::host::send;
 use axum::http::{Method, StatusCode};
 use kxed_web_site::HostCaptures;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn host_pattern_parses_valid_templates_and_normalizes_static_labels() {
@@ -187,10 +187,11 @@ async fn router_hosts_builds_once_shares_routes_and_validates_inputs() {
     dup.hosts(&["a.test", "A.TEST"], |r| {
         r.get("/x", || async { "x" });
     });
-    assert!(dup
-        .startup_errors
-        .iter()
-        .any(|error| error.contains("duplicate host \"a.test\"")));
+    assert!(
+        dup.startup_errors
+            .iter()
+            .any(|error| error.contains("duplicate host \"a.test\""))
+    );
 
     let calls = Arc::new(AtomicUsize::new(0));
     let calls_ref = Arc::clone(&calls);

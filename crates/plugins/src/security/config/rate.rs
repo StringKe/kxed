@@ -1,4 +1,4 @@
-use super::{section_error, SecurityConfig};
+use super::{SecurityConfig, section_error};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::collections::HashSet;

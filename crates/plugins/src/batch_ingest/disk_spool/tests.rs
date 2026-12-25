@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::AppCtx;
+use kxed_core::testing::EVENT_LIMIT;
 use serde::{Deserialize, Serialize};
 
 use crate::batch_ingest::{

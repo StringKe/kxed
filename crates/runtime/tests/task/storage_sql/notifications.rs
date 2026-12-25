@@ -1,8 +1,8 @@
 use super::routing::ReceiverOnly;
-use super::service_support::{settings, settled, until, Probe, ProbeState, EVENT_LIMIT};
+use super::service_support::{EVENT_LIMIT, Probe, ProbeState, settings, settled, until};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
-use kxed_core::testing::{geometric_midpoint, PluginHarness, RunningPluginHarness};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness, geometric_midpoint};
 use kxed_runtime::task::{
     LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout, TaskControlFuture,
     TaskControlOperation, TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService, TaskSettings,
@@ -140,13 +140,15 @@ async fn storage_notifications_wake_remote_claims_and_result_readers_without_bec
     submitter.accept_storage_notification(&settled).unwrap();
     submitter.accept_storage_notification(&settled).unwrap();
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);
-    assert!(source
-        .require_state::<ProbeState>()
-        .unwrap()
-        .attempts
-        .lock()
-        .unwrap()
-        .is_empty());
+    assert!(
+        source
+            .require_state::<ProbeState>()
+            .unwrap()
+            .attempts
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
     source.shutdown().await.unwrap();
     destination.shutdown().await.unwrap();
 }

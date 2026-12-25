@@ -128,7 +128,7 @@ impl CronSchedule {
             _ => {
                 return Err(TriggerError::CronFields {
                     fields: fields.len(),
-                })
+                });
             }
         };
         let normalized = with_zone(zone.as_ref(), engine.clone());

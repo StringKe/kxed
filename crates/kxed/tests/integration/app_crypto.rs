@@ -4,7 +4,7 @@ use crate::transport_limits::{http_get, split_response, transport_config};
 use kxed::app::Running;
 use kxed::http::get;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 /// 固定高熵 64 字节测试主密钥的标准 base64。
 fn test_key() -> Value {

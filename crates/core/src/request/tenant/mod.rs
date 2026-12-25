@@ -2,12 +2,12 @@
 
 mod route;
 
-pub use route::{tenant_route, TenantRoute, TenantRouteService};
+pub use route::{TenantRoute, TenantRouteService, tenant_route};
 
 use super::{Identity, IdentityError, RequestContext, TaskIdentity};
 use crate::{AppCtx, AppErr, Ws};
 use axum::extract::FromRequestParts;
-use axum::http::{request::Parts, StatusCode};
+use axum::http::{StatusCode, request::Parts};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::Deref;
 use std::sync::Arc;

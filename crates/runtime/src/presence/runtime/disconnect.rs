@@ -1,6 +1,6 @@
 use super::PresenceRuntime;
-use crate::fabric::{NodeId, Reject, TopicId, Uid, KIND_PRESENCE_SYNC};
-use crate::presence::types::{SyncFrame, MAX_UID_BYTES, PRESENCE_TOPIC};
+use crate::fabric::{KIND_PRESENCE_SYNC, NodeId, Reject, TopicId, Uid};
+use crate::presence::types::{MAX_UID_BYTES, PRESENCE_TOPIC, SyncFrame};
 use bytes::Bytes;
 use kxed_core::{CloseReason, ConnectionControl};
 

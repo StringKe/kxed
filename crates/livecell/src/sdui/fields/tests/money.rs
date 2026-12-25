@@ -1,9 +1,9 @@
 //! MoneyInput 定点数金额控件与字段级 `hint_action(...)` 的单元测试。
 
+use crate::sdui::SchemaComponentExt;
 use crate::sdui::actions::Action;
 use crate::sdui::fields::{MoneyInput, Select, SelectOption, TextInput, Textarea};
 use crate::sdui::schema::{ClosureCtx, Dehydrator, Validator};
-use crate::sdui::SchemaComponentExt;
 use kxed_utils::money::{Currency, Money};
 use serde_json::json;
 
@@ -261,12 +261,16 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
     let jpy_rerender = field
         .render_schema_to_string(&base.for_record(&json!({"currency": "JPY", "amount": "1500"})));
     assert!(jpy_rerender.contains("value=\"1500\""), "{jpy_rerender}");
-    assert!(validator
-        .run(&json!({"currency": "JPY", "amount": "1500"}))
-        .is_empty());
-    assert!(validator
-        .run(&json!({"currency": "JPY", "amount": "1500.5"}))
-        .contains_key("amount"));
+    assert!(
+        validator
+            .run(&json!({"currency": "JPY", "amount": "1500"}))
+            .is_empty()
+    );
+    assert!(
+        validator
+            .run(&json!({"currency": "JPY", "amount": "1500.5"}))
+            .contains_key("amount")
+    );
     assert_eq!(
         dehydrator.apply(&json!({"currency": "JPY", "amount": "1500"}))["amount"],
         json!(1500)
@@ -285,12 +289,16 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
     );
     assert!(usd_html.contains(">$<"), "{usd_html}");
     assert!(usd_html.contains("value=\"12.34\""), "{usd_html}");
-    assert!(validator
-        .run(&json!({"currency": "USD", "amount": "12.34"}))
-        .is_empty());
-    assert!(validator
-        .run(&json!({"currency": "USD", "amount": "12.345"}))
-        .contains_key("amount"));
+    assert!(
+        validator
+            .run(&json!({"currency": "USD", "amount": "12.34"}))
+            .is_empty()
+    );
+    assert!(
+        validator
+            .run(&json!({"currency": "USD", "amount": "12.345"}))
+            .contains_key("amount")
+    );
     assert_eq!(
         dehydrator.apply(&json!({"currency": "USD", "amount": "12.34"}))["amount"],
         json!(1234)
@@ -305,12 +313,16 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
     );
     assert!(kwd_html.contains(">KWD<"), "{kwd_html}");
     assert!(kwd_html.contains("value=\"12.345\""), "{kwd_html}");
-    assert!(validator
-        .run(&json!({"currency": "KWD", "amount": "12.345"}))
-        .is_empty());
-    assert!(validator
-        .run(&json!({"currency": "KWD", "amount": "12.3456"}))
-        .contains_key("amount"));
+    assert!(
+        validator
+            .run(&json!({"currency": "KWD", "amount": "12.345"}))
+            .is_empty()
+    );
+    assert!(
+        validator
+            .run(&json!({"currency": "KWD", "amount": "12.3456"}))
+            .contains_key("amount")
+    );
     assert_eq!(
         dehydrator.apply(&json!({"currency": "KWD", "amount": "12.345"}))["amount"],
         json!(12345)
@@ -343,12 +355,16 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
             "{bad}: {html}"
         );
         assert!(html.contains("value=\"12.34\""), "{bad}: {html}");
-        assert!(validator
-            .run(&json!({"currency": bad, "amount": "12.34"}))
-            .is_empty());
-        assert!(validator
-            .run(&json!({"currency": bad, "amount": "12.345"}))
-            .contains_key("amount"));
+        assert!(
+            validator
+                .run(&json!({"currency": bad, "amount": "12.34"}))
+                .is_empty()
+        );
+        assert!(
+            validator
+                .run(&json!({"currency": bad, "amount": "12.345"}))
+                .contains_key("amount")
+        );
         assert_eq!(
             dehydrator.apply(&json!({"currency": bad, "amount": "12.34"}))["amount"],
             json!(1234)
@@ -391,12 +407,16 @@ fn money_input_currency_field_falls_back_to_static_currency() {
         assert!(html.contains("value=\"12.345\""), "{html}");
         assert!(!html.contains("onerror="), "{html}");
     }
-    assert!(validator
-        .run(&json!({"currency": "<img onerror=alert(1)>", "amount": "12.345"}))
-        .is_empty());
-    assert!(validator
-        .run(&json!({"currency": "<img onerror=alert(1)>", "amount": "12.3456"}))
-        .contains_key("amount"));
+    assert!(
+        validator
+            .run(&json!({"currency": "<img onerror=alert(1)>", "amount": "12.345"}))
+            .is_empty()
+    );
+    assert!(
+        validator
+            .run(&json!({"currency": "<img onerror=alert(1)>", "amount": "12.3456"}))
+            .contains_key("amount")
+    );
     assert_eq!(
         dehydrator.apply(&json!({"currency": "", "amount": "12.345"}))["amount"],
         json!(12345)

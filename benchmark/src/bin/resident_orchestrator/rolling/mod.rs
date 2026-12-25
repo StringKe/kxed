@@ -5,7 +5,7 @@ mod driver;
 
 use crate::http::{self, Outcome};
 use crate::ledger::Ledger;
-use crate::process::{self, signal, wait_clean_exit, wait_exit, Node, Settings, TempWorkspace};
+use crate::process::{self, Node, Settings, TempWorkspace, signal, wait_clean_exit, wait_exit};
 use crate::{identify, launch, probe, wait_converged};
 use driver::{KeyReport, Load};
 use kxed_bench::launch::Launcher;

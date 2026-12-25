@@ -1,6 +1,6 @@
 use crate::mail::config::{
-    check_host_and_port, check_limits_and_pool, check_tls_guard_for, validate_helo_domain,
-    DEFAULT_MAX_ATTACHMENT_BYTES, DEFAULT_MAX_RECIPIENTS,
+    DEFAULT_MAX_ATTACHMENT_BYTES, DEFAULT_MAX_RECIPIENTS, check_host_and_port,
+    check_limits_and_pool, check_tls_guard_for, validate_helo_domain,
 };
 use crate::mail::{MailAddress, MailAuth, MailConfig, MailError, MailTlsMode};
 use std::time::Duration;

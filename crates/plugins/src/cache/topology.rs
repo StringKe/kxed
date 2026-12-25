@@ -1,7 +1,7 @@
 use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const DEGRADED_GAUGE: &str = "kxed_cache_degraded";
 const UNKNOWN_FORMAT_COUNTER: &str = "kxed_cache_value_format_unknown_total";
@@ -79,10 +79,16 @@ impl CacheScope {
 
 fn render(degraded: bool, unknown_format: u64) -> String {
     let mut output = String::new();
-    let _ = writeln!(output, "# HELP {DEGRADED_GAUGE} 1 when this process joined a cluster after start while the cache is process-local and unacknowledged.");
+    let _ = writeln!(
+        output,
+        "# HELP {DEGRADED_GAUGE} 1 when this process joined a cluster after start while the cache is process-local and unacknowledged."
+    );
     let _ = writeln!(output, "# TYPE {DEGRADED_GAUGE} gauge");
     let _ = writeln!(output, "{DEGRADED_GAUGE} {}", u8::from(degraded));
-    let _ = writeln!(output, "# HELP {UNKNOWN_FORMAT_COUNTER} Redis cache values whose format marker this version does not know, each read as a miss.");
+    let _ = writeln!(
+        output,
+        "# HELP {UNKNOWN_FORMAT_COUNTER} Redis cache values whose format marker this version does not know, each read as a miss."
+    );
     let _ = writeln!(output, "# TYPE {UNKNOWN_FORMAT_COUNTER} counter");
     let _ = writeln!(output, "{UNKNOWN_FORMAT_COUNTER} {unknown_format}");
     output
@@ -101,7 +107,7 @@ pub(crate) fn process_local_use(locality: CacheLocality) -> Vec<ProcessLocalUse>
     )]
 }
 
-const REMEDY: &str ="Set cache.backend = \"redis\" with RedisPlugin and redis.url (kxed feature `cache-redis`) \
+const REMEDY: &str = "Set cache.backend = \"redis\" with RedisPlugin and redis.url (kxed feature `cache-redis`) \
      to use the cluster-wide Redis cache, or set `fabric.allow_process_local = [\"cache\"]` to record that a \
      per-process cache is intended.";
 

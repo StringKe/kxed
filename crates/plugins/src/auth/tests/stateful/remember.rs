@@ -7,12 +7,12 @@ use crate::auth::{
 };
 use crate::session::tower_sessions::Expiry;
 use crate::session::{
-    MemorySessionStore, Session, SessionPlugin, SessionRecords, PERSIST_UNTIL_KEY,
+    MemorySessionStore, PERSIST_UNTIL_KEY, Session, SessionPlugin, SessionRecords,
 };
-use kxed_core::testing::RunningPluginHarness;
 use kxed_core::ConfigLoader;
-use std::sync::atomic::Ordering;
+use kxed_core::testing::RunningPluginHarness;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 const DAY: i64 = 86_400;
 
@@ -57,18 +57,20 @@ async fn a_remembered_login_outlives_the_session_lifetime_until_revoked_or_resta
         reopened.get::<i64>(PERSIST_UNTIL_KEY).await.unwrap(),
         Some(info.expires_at)
     );
-    assert!(auth
-        .authenticate_session(&reopened)
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        auth.authenticate_session(&reopened)
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     accounts.0.store(1, Ordering::SeqCst);
-    assert!(auth
-        .authenticate_session(&reopened)
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        auth.authenticate_session(&reopened)
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     accounts.0.store(0, Ordering::SeqCst);
     let again = Session::new(None, records.clone(), None);

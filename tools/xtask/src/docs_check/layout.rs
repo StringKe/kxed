@@ -1,4 +1,4 @@
-use super::{join, Tracked};
+use super::{Tracked, join};
 use std::collections::BTreeMap;
 
 /// 只有 info string 为 `text layout` 的代码块是目录树合同，其余 `text` 块是示意图。

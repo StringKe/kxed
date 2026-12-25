@@ -1,6 +1,6 @@
-use super::{anonymous, as_user, state, Found, Note, NoteTable};
+use super::{Found, Note, NoteTable, anonymous, as_user, state};
 use crate::procedure::{
-    execute, find, mutation, query, AppCtxProcedures, Caller, Id, Procedure, WireOutput, WithId,
+    AppCtxProcedures, Caller, Id, Procedure, WireOutput, WithId, execute, find, mutation, query,
 };
 use axum::response::IntoResponse;
 use kxed_core::{AppCtx, AppErr, StatusCode};

@@ -2,7 +2,7 @@
 
 use crate::network::Link;
 use crate::support::{
-    desktop, expired, keychain, remote, remote_probed, sign_in, until, whoami, Local, Probe,
+    Local, Probe, desktop, expired, keychain, remote, remote_probed, sign_in, until, whoami,
 };
 use serde_json::json;
 use std::time::{Duration, Instant};

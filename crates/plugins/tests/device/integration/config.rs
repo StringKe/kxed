@@ -1,8 +1,8 @@
 //! `device.*` 缺省值、来源优先级、脱敏与 fail-closed 预检一致性。
 
+use kxed_core::ConfigLoader;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::ConfigLoader;
 use kxed_plugins::client_meta::{
     ClientMetaConfig, ClientMetaPlugin, DEFAULT_CACHE_CAPACITY, DEFAULT_MAX_RULES_BYTES,
     DEFAULT_MAX_UA_BYTES, DEFAULT_UPDATE_INTERVAL, DEFAULT_UPDATE_TIMEOUT,

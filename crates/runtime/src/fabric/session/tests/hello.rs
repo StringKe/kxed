@@ -1,5 +1,5 @@
 use super::*;
-use crate::fabric::wire_shape::{FabricWireShape, WireShapes, MAX_WIRE_SHAPES};
+use crate::fabric::wire_shape::{FabricWireShape, MAX_WIRE_SHAPES, WireShapes};
 
 fn sample() -> PeerHello {
     PeerHello {

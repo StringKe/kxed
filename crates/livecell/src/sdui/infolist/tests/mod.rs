@@ -14,7 +14,7 @@ mod text;
 use super::{Infolist, InfolistEntry, ListEntry, TextEntry};
 pub(crate) use crate::sdui::strip_kx_anchors;
 use crate::sdui::{ClosureCtx, RenderOperation, RenderSink, SchemaComponentExt, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 fn render(record: Value, build: impl FnOnce(Infolist) -> Infolist) -> String {

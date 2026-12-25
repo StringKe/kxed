@@ -1,5 +1,5 @@
 use super::{
-    AppKey, AppKeyRing, BlindIndexKeyError, BlindIndexKeyRing, BLIND_INDEX_HEX_LEN,
+    AppKey, AppKeyRing, BLIND_INDEX_HEX_LEN, BlindIndexKeyError, BlindIndexKeyRing,
     MIN_APP_KEY_BYTES, MIN_BLIND_INDEX_KEY_BYTES,
 };
 
@@ -27,9 +27,11 @@ fn derived_keyring_rotates_with_app_previous_keys_and_isolates_purposes() {
     let old_ring = BlindIndexKeyRing::derive_from_app_key(&old_key, "identity.erased").unwrap();
     let old_digest = old_ring.compute("email", "alice@example.com");
     assert_eq!(old_digest.len(), BLIND_INDEX_HEX_LEN);
-    assert!(old_digest
-        .bytes()
-        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    assert!(
+        old_digest
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    );
 
     let rotated_app = AppKeyRing::new(new_key.clone(), [old_key]);
     let rotated =

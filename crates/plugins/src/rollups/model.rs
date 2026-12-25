@@ -1,6 +1,6 @@
 //! 强类型 SeaORM 预聚合契约：`RollupKey`、`RollupSlice`、`RollupMeasures`、`RollupSpec`、`RollupSource` 与 `RollupSourceSpec`。
 
-use crate::rollups::clock::{sub_duration, UtcDay};
+use crate::rollups::clock::{UtcDay, sub_duration};
 use crate::rollups::error::RollupError;
 use crate::rollups::snapshot::SnapshotCtx;
 use async_trait::async_trait;
@@ -10,8 +10,8 @@ use sea_orm::{
     ColumnTrait, Condition, DbErr, EntityName, EntityTrait, IdenStatic, QueryFilter, QueryResult,
     Value,
 };
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::marker::PhantomData;

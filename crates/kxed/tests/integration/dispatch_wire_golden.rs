@@ -4,9 +4,9 @@
 
 use bytes::Bytes;
 use kxed::__private::{
-    dispatch_reply_bytes, dispatch_request_bytes, DispatchReply, DispatchRequest,
+    DispatchReply, DispatchRequest, dispatch_reply_bytes, dispatch_request_bytes,
 };
-use kxed_core::audit::{within_actor, Actor};
+use kxed_core::audit::{Actor, within_actor};
 use kxed_core::{AppErr, GuardName, Identity, Reject, StatusCode, TaskIdentity};
 use serde::Serialize;
 
@@ -195,7 +195,11 @@ async fn dispatch_wire_bytes_are_pinned_to_hello_version() {
         "every sample needs a pinned encoding"
     );
     for ((name, bytes), (_, pinned)) in actual.iter().zip(pinned) {
-        assert_eq!(bytes.as_str(), *pinned, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump kxed_runtime::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md");
+        assert_eq!(
+            bytes.as_str(),
+            *pinned,
+            "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump kxed_runtime::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md"
+        );
     }
 }
 

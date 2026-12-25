@@ -4,6 +4,6 @@
 pub mod tables;
 
 pub use crate::fly::account::primitives::{
-    totp_code, PasswordHasher, PasswordParams, TotpSealer, MIN_PASSWORD_CHARS, STEP_SECONDS,
+    MIN_PASSWORD_CHARS, PasswordHasher, PasswordParams, STEP_SECONDS, TotpSealer, totp_code,
 };
 pub use tables::{AccountTables, AccountTablesError};

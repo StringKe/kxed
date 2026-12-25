@@ -1,5 +1,5 @@
 use super::TaskService;
-use crate::task::storage::{ForeignFormatRecord, StatusCount, MAX_FOREIGN_FORMAT_PAGE};
+use crate::task::storage::{ForeignFormatRecord, MAX_FOREIGN_FORMAT_PAGE, StatusCount};
 use crate::task::{TaskControlError, TaskStatus};
 use std::collections::BTreeMap;
 

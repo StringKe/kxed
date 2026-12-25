@@ -1,12 +1,12 @@
 mod association;
 mod crud;
 
-use super::{foreign_keys, ColumnRule, DataScope, EntityKey, SeaOrmStore, StoreResult};
+use super::{ColumnRule, DataScope, EntityKey, SeaOrmStore, StoreResult, foreign_keys};
 use crate::fly::{RecordAudit, ResourceError, ResourceErrorKind};
 use crate::sdui::Viewer;
 use sea_orm::{
-    sea_query::LockType, DatabaseTransaction, EntityTrait, ModelTrait, QueryFilter, QuerySelect,
-    Value,
+    DatabaseTransaction, EntityTrait, ModelTrait, QueryFilter, QuerySelect, Value,
+    sea_query::LockType,
 };
 use std::{future::Future, sync::Arc};
 

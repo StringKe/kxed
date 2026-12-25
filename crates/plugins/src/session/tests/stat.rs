@@ -1,7 +1,7 @@
 use crate::session::{
     MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin, StoredRecord,
 };
-use kxed_core::command::{command_registrations, Output, ParsedArgs};
+use kxed_core::command::{Output, ParsedArgs, command_registrations};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use time::{Duration, OffsetDateTime};
@@ -29,18 +29,24 @@ async fn moka_counts_both_pools_without_deleted_records() {
     let store = MemorySessionStore::new(8, 8);
     let key = || SessionKey::of(&Id::default());
     let deleted = key();
-    assert!(store
-        .create(key(), &stored(SessionClass::Authenticated))
-        .await
-        .unwrap());
-    assert!(store
-        .create(key(), &stored(SessionClass::Anonymous))
-        .await
-        .unwrap());
-    assert!(store
-        .create(deleted, &stored(SessionClass::Anonymous))
-        .await
-        .unwrap());
+    assert!(
+        store
+            .create(key(), &stored(SessionClass::Authenticated))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .create(key(), &stored(SessionClass::Anonymous))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .create(deleted, &stored(SessionClass::Anonymous))
+            .await
+            .unwrap()
+    );
     store.delete(deleted).await.unwrap();
     assert_eq!(store.count().await.unwrap(), Some(2));
 }

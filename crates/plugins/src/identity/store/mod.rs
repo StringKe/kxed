@@ -10,7 +10,7 @@ pub use memory::MemoryIdentityStore;
 #[cfg(feature = "seaorm")]
 pub use sql::SqlIdentityStore;
 pub use tables::IdentityTables;
-pub use tenancy::{is_tenant_active, TenancyStore};
+pub use tenancy::{TenancyStore, is_tenant_active};
 
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
 use crate::identity::error::IdentityError;

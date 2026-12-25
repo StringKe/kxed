@@ -7,9 +7,9 @@ use crate::plugin::{Plugin, PluginError, PluginResult, PluginRun};
 use crate::{App, AppErr};
 use axum::http::StatusCode;
 use kxed_core::command::{Output, ParsedArgs};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const PSK: &str = "doctor-cluster-psk-7f3a9c-0123456789";
 

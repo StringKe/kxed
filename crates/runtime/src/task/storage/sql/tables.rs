@@ -3,8 +3,7 @@ use crate::task::storage::TaskStoreError;
 const TABLE_IDENT_RULE: &str =
     "task table names must match ^[a-zA-Z_][a-zA-Z0-9_]{0,62}$ (1-63 ASCII identifier bytes)";
 const TABLE_DUPLICATE_RULE: &str = "task table names must be distinct (case-insensitive)";
-const TABLE_PREFIX_RULE: &str =
-    "task table prefix must be non-empty and produce valid SQL identifiers (^[a-zA-Z_][a-zA-Z0-9_]{0,62}$)";
+const TABLE_PREFIX_RULE: &str = "task table prefix must be non-empty and produce valid SQL identifiers (^[a-zA-Z_][a-zA-Z0-9_]{0,62}$)";
 
 /// SQL 任务存储使用的 6 张表名配置；默认沿用 `kxed_*` 命名，支持按前缀批量派生或逐表覆写。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -98,8 +97,14 @@ impl TaskTables {
         {
             return None;
         }
-        let [records, cron_schedules, cron_occurrences, graphs, graph_children, control] =
-            self.names().map(str::to_ascii_lowercase);
+        let [
+            records,
+            cron_schedules,
+            cron_occurrences,
+            graphs,
+            graph_children,
+            control,
+        ] = self.names().map(str::to_ascii_lowercase);
         Some(Self {
             records,
             cron_schedules,

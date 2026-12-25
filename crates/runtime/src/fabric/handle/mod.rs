@@ -15,10 +15,10 @@ use parking_lot::Mutex;
 use peak::PeakLiveNodes;
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
-use tokio::sync::{watch, Mutex as TokioMutex, Notify, Semaphore};
+use tokio::sync::{Mutex as TokioMutex, Notify, Semaphore, watch};
 use tokio::task::JoinHandle;
 
 type LocalPushFn = Arc<dyn Fn(&Uid, u16, u128, Bytes) -> Result<(), Reject> + Send + Sync>;
@@ -245,7 +245,7 @@ pub use builder::FabricBuilder;
 pub(crate) use delivery::user_fanout::NoRouteConfirmations;
 pub use delivery::{Traced, UserPushError};
 #[cfg(any(test, feature = "testing"))]
-pub use direct::{tcp_pair, CountingHandler, EchoHandler};
+pub use direct::{CountingHandler, EchoHandler, tcp_pair};
 pub use placement::probe::PLACEMENT_PROBE_TTL;
 pub use placement::{DegradedReason, PlacementAgreement, ResidentHosts, SchedulerPlacement};
 pub use status::LocalPushError;
@@ -257,17 +257,17 @@ use lifecycle::tasks::{
 };
 use lifecycle::warnings::warn_first_peer;
 use lifecycle::{boot_inner, boot_inner_with_shapes};
-use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
+use membership_projection::{MembershipProjection, allowed_peers, peer_is_current_and_allowed};
 use mesh::accept::accept_loop;
 use mesh::backoff::{DialBackoff, InboundWarnings};
 use mesh::{
-    departed_in_view, gossip_ticks, install_session, mesh_loop, session_admissible,
-    ClusterConsistent,
+    ClusterConsistent, departed_in_view, gossip_ticks, install_session, mesh_loop,
+    session_admissible,
 };
 use placement::interceptor::PlacementProbeHandler;
 use placement::probe::PlacementProbes;
 use results::{
-    emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,
+    AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets, emergency_stop_inner,
 };
 use wire_shapes::start_session;
 

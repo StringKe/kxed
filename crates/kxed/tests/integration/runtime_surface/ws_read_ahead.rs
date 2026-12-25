@@ -1,7 +1,7 @@
 use super::*;
 use futures_util::SinkExt;
 use std::sync::Arc;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 use tokio_tungstenite::tungstenite::Message;
 
 struct Released(mpsc::UnboundedSender<()>);

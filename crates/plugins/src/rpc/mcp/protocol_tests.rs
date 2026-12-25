@@ -3,7 +3,7 @@ use kxed_core::{
     AppErr, ErrorBody, ErrorFormatCtx, ErrorFormatter, ErrorSurface, OperationId,
     SharedErrorFormatter, StatusCode,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 struct TestFormatter;
 

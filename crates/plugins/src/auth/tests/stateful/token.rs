@@ -3,7 +3,7 @@ use crate::auth::{
     StatefulAuthConfig,
 };
 use kxed_core::ExposeSecret;
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{Arc, atomic::Ordering};
 
 #[tokio::test]
 async fn opaque_tokens_store_only_a_digest_and_support_scoped_revocation() {
@@ -110,24 +110,27 @@ async fn device_replacement_and_other_session_logout_preserve_the_selected_sessi
         )
         .await
         .unwrap();
-    assert!(auth
-        .authenticate_token(phone.token.expose_secret())
-        .await
-        .is_err());
-    assert!(auth
-        .authenticate_token(desktop.token.expose_secret())
-        .await
-        .is_ok());
+    assert!(
+        auth.authenticate_token(phone.token.expose_secret())
+            .await
+            .is_err()
+    );
+    assert!(
+        auth.authenticate_token(desktop.token.expose_secret())
+            .await
+            .is_ok()
+    );
     assert_eq!(
         auth.revoke("alice", RevokeScope::Except(next.session.id.clone()))
             .await
             .unwrap(),
         1
     );
-    assert!(auth
-        .authenticate_token(next.token.expose_secret())
-        .await
-        .is_ok());
+    assert!(
+        auth.authenticate_token(next.token.expose_secret())
+            .await
+            .is_ok()
+    );
     assert_eq!(
         auth.revoke("alice", RevokeScope::Device("phone".into()))
             .await
@@ -147,10 +150,11 @@ async fn credential_versions_fail_closed_and_are_not_logged() {
         .issue_token(principal, LoginOptions::default())
         .await
         .unwrap();
-    assert!(auth
-        .authenticate_token(token.token.expose_secret())
-        .await
-        .is_ok());
+    assert!(
+        auth.authenticate_token(token.token.expose_secret())
+            .await
+            .is_ok()
+    );
     version.0.store(1, Ordering::SeqCst);
     assert_eq!(
         auth.authenticate_token(token.token.expose_secret())
@@ -158,11 +162,13 @@ async fn credential_versions_fail_closed_and_are_not_logged() {
             .err(),
         Some(AuthError::Unauthorized)
     );
-    assert!(!format!(
-        "{:?}",
-        AuthPrincipal::new("alice").with_security_stamp("confidential-stamp")
-    )
-    .contains("confidential-stamp"));
+    assert!(
+        !format!(
+            "{:?}",
+            AuthPrincipal::new("alice").with_security_stamp("confidential-stamp")
+        )
+        .contains("confidential-stamp")
+    );
 }
 
 #[tokio::test]

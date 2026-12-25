@@ -14,9 +14,11 @@ async fn sqlite_ddl_guard_rejects_an_index_owned_by_another_table() {
     ensure_index(&db, "archive", "item_id", &["id"], false)
         .await
         .unwrap();
-    assert!(ensure_index(&db, "items", "item_id", &["id"], true)
-        .await
-        .is_err());
+    assert!(
+        ensure_index(&db, "items", "item_id", &["id"], true)
+            .await
+            .is_err()
+    );
     assert!(index_exists(&db, "archive", "item_id").await.unwrap());
     assert!(!index_exists(&db, "items", "item_id").await.unwrap());
     db.execute_unprepared("CREATE TEMP TABLE history (id INTEGER)")

@@ -2,7 +2,7 @@
 //! `Node` 在 Drop 里 SIGKILL 并回收子进程，用例 panic 时同样不留进程。
 
 use kxed::app::AddrFile;
-use std::collections::{hash_map::RandomState, BTreeSet};
+use std::collections::{BTreeSet, hash_map::RandomState};
 use std::hash::BuildHasher;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, UdpSocket};

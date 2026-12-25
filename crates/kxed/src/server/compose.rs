@@ -17,8 +17,8 @@ use kxed_runtime::presence::PresenceRuntime;
 use kxed_utils::log_gate::{KeyedLogWindow, LogWindow};
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 use tokio::sync::watch;
 

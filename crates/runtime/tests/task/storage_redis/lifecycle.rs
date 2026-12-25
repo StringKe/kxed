@@ -1,5 +1,5 @@
-use super::service_support::{settings, settled, Host, Probe, ProbeState};
-use super::support::{until_async, Fixture};
+use super::service_support::{Host, Probe, ProbeState, settings, settled};
+use super::support::{Fixture, until_async};
 use fred::interfaces::LuaInterface;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_runtime::task::storage::TaskStore;
@@ -81,15 +81,17 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
             0,
             "a process that is not ready claimed the Task"
         );
-        assert!(fixture
-            .store
-            .inspect(task.id())
-            .await
-            .unwrap()
-            .found()
-            .unwrap()
-            .lease
-            .is_none());
+        assert!(
+            fixture
+                .store
+                .inspect(task.id())
+                .await
+                .unwrap()
+                .found()
+                .unwrap()
+                .lease
+                .is_none()
+        );
         if fail {
             assert!(manager.ready().await.is_err());
         } else {

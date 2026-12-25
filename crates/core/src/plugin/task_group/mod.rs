@@ -13,7 +13,7 @@ pub use detach::{PluginDetachable, PluginTaskAborted};
 
 use super::health::{PluginActivation, PluginHealth};
 use super::tasks::{
-    bounded_failure, run_service, run_work, task_site, PluginStopToken, PLUGIN_FAILURE_CAPACITY,
+    PLUGIN_FAILURE_CAPACITY, PluginStopToken, bounded_failure, run_service, run_work, task_site,
 };
 use super::{PluginError, PluginResult};
 use parking_lot::Mutex;

@@ -11,7 +11,7 @@ use crate::sdui::table::{
     SelectFilter, Table, TableQuery, TableState, TableTab,
 };
 use crate::sdui::{Effect, LivecellRuntime, ServerMessage, TextColumn, Viewer};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 

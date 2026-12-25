@@ -1,4 +1,4 @@
-use super::{admission, child, claim, definition, Fixture, GraphStore, TaskStatus};
+use super::{Fixture, GraphStore, TaskStatus, admission, child, claim, definition};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
 use kxed_runtime::task::storage::{TaskClaim, TaskLease, TaskStore};
@@ -63,7 +63,9 @@ async fn a_mistyped_later_candidate_is_quarantined_without_dropping_earlier_leas
     for corruption in ["m.ordinal = nil", "m.generation = '9223372036854775807'"] {
         let fixture = Fixture::new().await;
         graph(&fixture, 2).await;
-        let script = format!("for _, key in ipairs(redis.call('KEYS', ARGV[1] .. ':ready:*')) do if redis.call('ZCARD', key) == 2 then local id = redis.call('ZRANGE', key, 1, 1)[1]; local task = ARGV[1] .. ':task:' .. id; local m = cjson.decode(redis.call('HGET', task, 'm')); {corruption}; redis.call('HSET', task, 'm', cjson.encode(m)); return id end end");
+        let script = format!(
+            "for _, key in ipairs(redis.call('KEYS', ARGV[1] .. ':ready:*')) do if redis.call('ZCARD', key) == 2 then local id = redis.call('ZRANGE', key, 1, 1)[1]; local task = ARGV[1] .. ':task:' .. id; local m = cjson.decode(redis.call('HGET', task, 'm')); {corruption}; redis.call('HSET', task, 'm', cjson.encode(m)); return id end end"
+        );
         let corrupt: String = fixture
             .client
             .eval(script, Vec::<String>::new(), vec![fixture.base()])

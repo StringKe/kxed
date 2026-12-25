@@ -2,7 +2,7 @@
 //! PostgreSQL 的 UPDATE 带 RETURNING，MySQL 与 TiDB 先 UPDATE 再按主键回读，0 行更新在两条路径上都必须报冲突。
 
 use super::server;
-use crate::seaorm::lock_version::{update_checked, VERSION_CONFLICT};
+use crate::seaorm::lock_version::{VERSION_CONFLICT, update_checked};
 use kxed_core::StatusCode;
 use sea_orm::sea_query::{ColumnDef, Table};
 use sea_orm::{

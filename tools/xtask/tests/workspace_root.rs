@@ -23,11 +23,13 @@ fn checkout(dir: &Path, hooks: &str, separate_git_dir: bool) {
         init.arg("--separate-git-dir").arg(dir.join("metadata"));
     }
     assert!(init.status().unwrap().success());
-    assert!(command("git", dir)
-        .args(["config", "--local", "core.hooksPath", hooks])
-        .status()
-        .unwrap()
-        .success());
+    assert!(
+        command("git", dir)
+            .args(["config", "--local", "core.hooksPath", hooks])
+            .status()
+            .unwrap()
+            .success()
+    );
 }
 
 fn status(dir: &Path) -> Output {

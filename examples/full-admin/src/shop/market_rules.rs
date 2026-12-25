@@ -1,10 +1,10 @@
 //! 分市场配送与税费规则：演示 `PageContract` 自定义页面的共享内存配置与落地价预览计算。
 //! 服务每次重启回到默认值，所有四个后台布局共用同一份规则与乐观锁版本。
 
-use super::{iso, now, CURRENCY};
+use super::{CURRENCY, iso, now};
 use crate::admin::page::{int, number, text};
 use kxed::plugins::livecell::fly::ResourceError;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

@@ -1,10 +1,10 @@
 //! Livecell 线协议的最小客户端：从首屏 HTML 取 page 凭据，拼 event、remount 与 connect 消息，解析 `ServerMessage`，并把 WebSocket 分块帧重组成完整消息。
 
-use super::browser::{attribute, Browser};
+use super::browser::{Browser, attribute};
 use crate::protocol::ws_client::WsClient;
-use anyhow::{bail, ensure, Context, Result};
-use base64::{engine::general_purpose::STANDARD, Engine as _};
-use serde_json::{json, Value};
+use anyhow::{Context, Result, bail, ensure};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::time::Duration;
 

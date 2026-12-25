@@ -1,15 +1,15 @@
 //! `SecurityPlugin` 把 `security.cors.allow_origins` 发布给 `/_rpc`：列出的外部 origin 带 cookie 身份能写，没列出的被拒。
 
+use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
 use kxed_plugins::security::SecurityPlugin;
-use kxed_runtime::procedure::{mutation, ProcedurePlugin};
+use kxed_runtime::procedure::{ProcedurePlugin, mutation};
 use std::sync::Arc;
 use tower::ServiceExt;
 

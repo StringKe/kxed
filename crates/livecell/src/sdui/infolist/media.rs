@@ -1,8 +1,8 @@
 //! 图标、图片与颜色 entry：三者都只读记录，外发地址走 `is_safe_href`，颜色走 `css_color` 白名单，被拒的取值退回占位或纯文本，不会带着记录内容写进 inline style。
 
+use super::InfolistEntry;
 use super::builders::{entry_builders, entry_common_builders};
 use super::chrome::{Entry, PreparedEntry};
-use super::InfolistEntry;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::value::css_color;
 use crate::sdui::{PreEscaped, RenderSink};

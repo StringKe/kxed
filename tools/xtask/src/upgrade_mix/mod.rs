@@ -15,7 +15,7 @@ use crate::rooms_cluster::client::Client;
 use crate::rooms_cluster::session_key;
 use crate::support::evidence::Evidence;
 use crate::support::{self, idempotent::Keys, jwt::Signer};
-use anyhow::{bail, ensure, Result};
+use anyhow::{Result, bail, ensure};
 use cluster::{Cluster, NODES};
 use ledger::Ledger;
 use probes::Batch;

@@ -7,7 +7,7 @@ use crate::roles;
 use crate::shop::entity::{
     category, coupon, customer, order, order_event, order_line, product, setting, sku, stock_move,
 };
-use crate::shop::{now, settings, DEMO_PASSWORD, DEMO_USERNAME, TENANT, TENANT_NAME};
+use crate::shop::{DEMO_PASSWORD, DEMO_USERNAME, TENANT, TENANT_NAME, now, settings};
 use kxed::config::SecretString;
 use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::livecell::fly::account::NewAccount;

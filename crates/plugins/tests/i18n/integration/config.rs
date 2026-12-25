@@ -1,4 +1,4 @@
-use crate::support::{boot_error, preflight, Fixture};
+use crate::support::{Fixture, boot_error, preflight};
 use kxed_core::ConfigLoader;
 use kxed_plugins::i18n::{I18n, I18nConfig, I18nPlugin, Locale};
 use std::path::Path;

@@ -1,9 +1,9 @@
-use super::builder::{set_once, StateProvider};
 use super::App;
+use super::builder::{StateProvider, set_once};
 use crate::plugin::{PluginError, PluginManager};
 use kxed_core::crypto::{Webhook, WebhookSource, WebhookSources, WebhooksConfig};
 use kxed_core::{ConfigLoader, ConfigRepository, ConfigSection};
-use std::any::{type_name, TypeId};
+use std::any::{TypeId, type_name};
 use std::panic::Location;
 
 /// `provide_with` 的一条登记：预检与 `start` 各按已加载的配置执行一次。

@@ -5,7 +5,7 @@ use super::echo::{ProbeClock, ProbeFrame};
 use super::silence::SilenceLedger;
 use crate::fabric::handle::{FabricHandle, MembershipProjection};
 use crate::fabric::session::CloseReason;
-use crate::fabric::types::{Dest, Envelope, EnvelopeParts, NodeId, KIND_PLACEMENT_VIEW};
+use crate::fabric::types::{Dest, Envelope, EnvelopeParts, KIND_PLACEMENT_VIEW, NodeId};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;

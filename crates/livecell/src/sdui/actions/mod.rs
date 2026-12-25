@@ -31,7 +31,7 @@ pub use group::{ActionGroup, ActionGroupAlignment};
 pub use link::Link;
 #[cfg(test)]
 pub(crate) use modal::testing as modal_testing;
-pub use modal::{modal_field, modal_open_field, modal_scope, Modal, MODAL_FIELD_ROOT};
+pub use modal::{MODAL_FIELD_ROOT, Modal, modal_field, modal_open_field, modal_scope};
 pub use post_form::PostForm;
 pub use presets::{CreateAction, DeleteAction, EditAction, ReplicateAction, ViewAction};
 pub use set::{ActionOutcome, ActionPlacement, ActionRecords, ActionSet, ActionTrigger};

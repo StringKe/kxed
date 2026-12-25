@@ -1,8 +1,8 @@
+#[cfg(feature = "xlsx")]
+use crate::ColumnFormat;
 use crate::csv::{CsvOptions, CsvWriter};
 #[cfg(feature = "xlsx")]
 use crate::xlsx::{XlsxOptions, XlsxWriter};
-#[cfg(feature = "xlsx")]
-use crate::ColumnFormat;
 use crate::{CellValue, ColumnSpec, SpreadsheetError, TabularFormat, TabularSchema};
 
 #[cfg(feature = "xlsx")]

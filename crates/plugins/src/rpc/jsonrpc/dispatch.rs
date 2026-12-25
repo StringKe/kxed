@@ -1,12 +1,12 @@
 //! JSON-RPC 2.0 单条调用分发：优先自定义处理器与分发器，未命中回退 Procedure 注册表。
 
 use super::error::{into_jsonrpc_error_with, method_not_found};
-use super::flexible::{try_dispatch_custom, PreparedAuth};
+use super::flexible::{PreparedAuth, try_dispatch_custom};
 use super::plugin::JsonRpcState;
 use super::types::{JsonRpcResponse, ParsedCall};
 use axum::http::HeaderMap;
 use kxed_runtime::procedure::{
-    find, schema, CallRequest, Session, WireOutput, TRANSPORT_UNSUPPORTED,
+    CallRequest, Session, TRANSPORT_UNSUPPORTED, WireOutput, find, schema,
 };
 use serde_json::Value;
 

@@ -8,7 +8,7 @@ use crate::sdui::layouts::{Step, Wizard};
 use crate::sdui::schema::Schema;
 use crate::sdui::{LivecellRuntime, TextInput, Viewer};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Serialize, Deserialize)]

@@ -1,4 +1,4 @@
-use super::{client_admin, clients, device, logout, tokens, SqlOAuthProviderStore};
+use super::{SqlOAuthProviderStore, client_admin, clients, device, logout, tokens};
 use crate::auth::provider::store::{
     AuthCodeConsumeResult, DevicePollResult, OAuthProviderStore, ProviderStoreFuture,
     RefreshConsumeResult,

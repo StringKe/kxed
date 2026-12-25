@@ -3,7 +3,7 @@
 use crate::seaorm::DatabaseCapability;
 use crate::settings::flags::handle::check_scope;
 use crate::settings::{AppCtxFeatures, Features, FeaturesError, SettingsPlugin};
-use kxed_core::command::{usage_error, Cell, Command, Output, Record};
+use kxed_core::command::{Cell, Command, Output, Record, usage_error};
 use kxed_core::{AppCtx, AppErr};
 
 kxed_core::command_group!("feature", "Turn declared feature flags on or off");

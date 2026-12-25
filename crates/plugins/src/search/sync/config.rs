@@ -2,7 +2,7 @@ use crate::outbox::{BackoffSchedule, OutboxRelayPolicy};
 use crate::search::config::duration_text;
 use kxed_core::ConfigError;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 pub const DEFAULT_BATCH_SIZE: u32 = 500;

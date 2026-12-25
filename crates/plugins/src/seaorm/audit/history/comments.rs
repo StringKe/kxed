@@ -1,10 +1,10 @@
 //! 审计日志表在 MySQL / TiDB 上的中文表、列与索引注释，以及存量表的注释补齐。
 
 use super::AuditTables;
-use crate::seaorm::sql::comments::{
-    self, column_comment, table_comment, CommentedColumn, CommentedIndex, TableComments,
-};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::sql::comments::{
+    self, CommentedColumn, CommentedIndex, TableComments, column_comment, table_comment,
+};
 use sea_orm::{ConnectionTrait, DbErr};
 
 const TABLE_COMMENT: &str = "审计日志：只追加的业务变更历史，每行记录一次实体或认证相关操作";

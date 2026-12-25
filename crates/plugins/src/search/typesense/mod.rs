@@ -14,8 +14,8 @@ pub use config::TypesenseConfig;
 use crate::search::http::{HttpClient, Reply};
 use crate::search::{Engine, EngineCapabilities, SearchError};
 use reqwest::{Method, RequestBuilder};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::time::Duration;
 
 const MAX_BATCH_DOCS: u32 = 5_000;

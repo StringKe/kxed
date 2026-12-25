@@ -1,12 +1,12 @@
 //! 日面板：按周排版的一个月。日期字段选日是 `$field.select`（即时生效的日期字段走 `field:` 更新），日期时间字段是只换日期的 `$field.date`。
 
-use super::{render_header, CalendarOptions};
 use super::{Calendar, CivilDate, CivilMonth, PanelView};
+use super::{CalendarOptions, render_header};
 use crate::sdui::fields::native::civil;
 use crate::sdui::fields::native::picker_input::{tab_stop, tabindex};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{view, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsrExt};
-use serde_json::{json, Value};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsrExt, view};
+use serde_json::{Value, json};
 
 impl Calendar {
     fn title(&self, month: CivilMonth) -> String {

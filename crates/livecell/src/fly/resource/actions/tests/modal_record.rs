@@ -1,9 +1,9 @@
 //! 弹窗字段按所属记录显隐：提交与渲染读同一条服务端记录，填的值不丢、必填不跳过，客户端改不了判断依据。
 
 use super::super::*;
-use super::support::{action_event, MockContract, MockRunner};
-use crate::sdui::{modal_field, modal_scope, ClosureCtx, EventCtx, TextInput, Viewer};
-use serde_json::{json, Value};
+use super::support::{MockContract, MockRunner, action_event};
+use crate::sdui::{ClosureCtx, EventCtx, TextInput, Viewer, modal_field, modal_scope};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn secret_field() -> TextInput {
@@ -87,9 +87,11 @@ async fn a_field_shown_for_the_record_is_validated_and_submitted() {
     }
     let calls = contract.take_calls();
     assert_eq!(calls.len(), 2);
-    assert!(calls
-        .iter()
-        .all(|call| call.2 == json!({"token": "s3cret"})));
+    assert!(
+        calls
+            .iter()
+            .all(|call| call.2 == json!({"token": "s3cret"}))
+    );
     assert_eq!(
         runner.calls.lock().unwrap().as_slice(),
         [(

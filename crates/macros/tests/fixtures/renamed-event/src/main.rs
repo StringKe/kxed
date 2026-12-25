@@ -30,17 +30,23 @@ async fn consume(_event: DirectEvent) {}
 
 fn main() {
     let identity = <DirectEvent as ev::Event>::NAME;
-    assert!(ev::__inventory::iter::<ev::EventCodecRegistration>
-        .into_iter()
-        .any(|registration| registration.name == identity));
-    assert!(ev::__inventory::iter::<ev::EventOn>
-        .into_iter()
-        .any(|registration| registration.event == identity));
-    assert!(ev::__inventory::iter::<ev::__WireShape>
-        .into_iter()
-        .any(|shape| shape.surface == ev::__WireSurface::Event
-            && shape.identity == identity
-            && shape.shape == DirectEvent::__KXED_EVENT_SHAPE));
+    assert!(
+        ev::__inventory::iter::<ev::EventCodecRegistration>
+            .into_iter()
+            .any(|registration| registration.name == identity)
+    );
+    assert!(
+        ev::__inventory::iter::<ev::EventOn>
+            .into_iter()
+            .any(|registration| registration.event == identity)
+    );
+    assert!(
+        ev::__inventory::iter::<ev::__WireShape>
+            .into_iter()
+            .any(|shape| shape.surface == ev::__WireSurface::Event
+                && shape.identity == identity
+                && shape.shape == DirectEvent::__KXED_EVENT_SHAPE)
+    );
     let encoded = ev::EncodedEvent::encode(&DirectEvent { value: Counted(7) }).unwrap();
     assert!(encoded.websocket_json().is_ok());
 }

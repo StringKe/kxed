@@ -2,8 +2,8 @@
 //! 定义来源是 CONFIGURATION 与 crate 目录下 Markdown 的键表，以及生产代码 `const NAMESPACE` 给出的 section 名；
 //! 教程里的表格是引用不是定义，不进参考集。
 
-use super::markdown::{outline, Table};
-use super::{read, sources, Tracked};
+use super::markdown::{Table, outline};
+use super::{Tracked, read, sources};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;

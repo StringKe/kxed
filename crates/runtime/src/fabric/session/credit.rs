@@ -1,9 +1,9 @@
-use super::{PeerSession, ASK_CREDIT_FLOOR, BULK_CREDIT_FLOOR, CREDIT_FLUSH};
+use super::{ASK_CREDIT_FLOOR, BULK_CREDIT_FLOOR, CREDIT_FLUSH, PeerSession};
 use crate::fabric::codec::encoded_envelope_parts_len;
 use crate::fabric::sync::atomic::{AtomicU32, Ordering};
 use crate::fabric::types::{
-    is_credit_floor_kind, EnvelopeParts, CREDIT_BATCH, INITIAL_CREDIT, KIND_PLACEMENT_VIEW,
-    PLACEMENT_PROBE_PAYLOAD, PROBE_CREDIT_RESERVE,
+    CREDIT_BATCH, EnvelopeParts, INITIAL_CREDIT, KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD,
+    PROBE_CREDIT_RESERVE, is_credit_floor_kind,
 };
 use parking_lot::Mutex;
 use std::sync::Arc;

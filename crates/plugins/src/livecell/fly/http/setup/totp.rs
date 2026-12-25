@@ -1,21 +1,21 @@
-use super::{continue_to_compliance, finish_redirect, resolve_and_sync_target, SetupQuery};
+use super::{SetupQuery, continue_to_compliance, finish_redirect, resolve_and_sync_target};
 use crate::livecell::fly::http::actions::{
-    append_enrollment_material, confirmation_form, load_pending_display, refresh_current_session,
-    revoke_with_notice, PendingTotpDisplay, PENDING_TOTP_DISPLAY_TTL_SECS,
+    PENDING_TOTP_DISPLAY_TTL_SECS, PendingTotpDisplay, append_enrollment_material,
+    confirmation_form, load_pending_display, refresh_current_session, revoke_with_notice,
 };
 use crate::livecell::fly::http::forms::{self, FieldIssue, PostedForm};
-use crate::livecell::fly::http::pages::{render_customized, sign_in_again, Feedback};
+use crate::livecell::fly::http::pages::{Feedback, render_customized, sign_in_again};
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::http::{authenticated, session, status, Failure};
+use crate::livecell::fly::http::{Failure, authenticated, session, status};
 use crate::livecell::fly::{AccountPageKind, FlyAccounts};
 use crate::session::Session;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use kxed_core::RequestScheme;
+use kxed_livecell::Viewer;
 use kxed_livecell::fly::account::{AccountError, AccountPage};
 use kxed_livecell::sdui::Alert;
-use kxed_livecell::Viewer;
 use std::sync::Arc;
 
 pub(in crate::livecell::fly::http) async fn page(

@@ -58,11 +58,7 @@ pub enum OrderError {
 
 #[dispatch]
 pub async fn pay(_ctx: &AppCtx, paid: bool) -> std::result::Result<u32, OrderError> {
-    if paid {
-        Err(OrderError::Paid)
-    } else {
-        Ok(1)
-    }
+    if paid { Err(OrderError::Paid) } else { Ok(1) }
 }
 
 /// 泛型包装经命名字段委托，内层的 `CallFailure` 约束由派生补上。

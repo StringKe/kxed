@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use kxed_runtime::fabric::{
-    tcp_pair, AskError, CountingHandler, Dest, EchoHandler, FabricHandle, Reject, INITIAL_CREDIT,
-    PROBE_CREDIT_RESERVE,
+    AskError, CountingHandler, Dest, EchoHandler, FabricHandle, INITIAL_CREDIT,
+    PROBE_CREDIT_RESERVE, Reject, tcp_pair,
 };
 use std::io::Read;
 use std::path::Path;
@@ -28,7 +28,9 @@ const CONTROL_FILE_MAX_BYTES: usize = 4_096;
 /// 未优化构建的吞吐与延迟不代表框架，测量入口在 debug 构建下直接退出。
 pub fn require_release_build() {
     if cfg!(debug_assertions) {
-        eprintln!("kxed-bench measures release builds only: cargo build --locked --release -p kxed-bench --bins");
+        eprintln!(
+            "kxed-bench measures release builds only: cargo build --locked --release -p kxed-bench --bins"
+        );
         std::process::exit(2);
     }
 }
@@ -234,6 +236,6 @@ pub async fn b4b_ok() -> bool {
 mod protocol;
 
 pub use protocol::{
-    epoch_ms, nearest_rank, percentile_us, wait_until_epoch, BenchCommand, CommandResult,
-    NodeStatus, USER_GATE_PAYLOAD, USER_GATE_UID,
+    BenchCommand, CommandResult, NodeStatus, USER_GATE_PAYLOAD, USER_GATE_UID, epoch_ms,
+    nearest_rank, percentile_us, wait_until_epoch,
 };

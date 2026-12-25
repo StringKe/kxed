@@ -8,8 +8,8 @@ pub use link::AnchorLink;
 
 use crate::sdui::overlay::state_key;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{push_style, Lazy, RenderSink, RenderSsr};
-use link::{has_valid_links, render_list, Level};
+use crate::sdui::{Lazy, RenderSink, RenderSsr, push_style};
+use link::{Level, has_valid_links, render_list};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnchorDirection {

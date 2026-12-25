@@ -1,7 +1,7 @@
 use crate::web_ssr::bridge::SsrRequestBridge;
 use crate::web_ssr::failure::format_js_value;
 use crate::web_ssr::intl::install_intl;
-use crate::web_ssr::timers::{install_controlled_timers, TimerGuard};
+use crate::web_ssr::timers::{TimerGuard, install_controlled_timers};
 use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::module::ModuleDef;
 use rquickjs::prelude::{Func, Opt, Rest};

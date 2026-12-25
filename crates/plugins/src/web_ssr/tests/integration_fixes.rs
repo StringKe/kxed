@@ -2,8 +2,8 @@ use super::*;
 use crate::web_ssr::WebSsrPlugin;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::ConfigLoader;
+use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_runtime::procedure::ProcedurePlugin;
 
 #[test]

@@ -45,11 +45,13 @@ async fn login_rotates_the_session_and_logout_revokes_the_original_viewer() {
         StatusCode::SEE_OTHER
     );
     assert!(!fixture.accounts.is_session_valid(&viewer).await.unwrap());
-    assert!(!fixture
-        .accounts
-        .allows("admin", &viewer, "/admin")
-        .await
-        .unwrap());
+    assert!(
+        !fixture
+            .accounts
+            .allows("admin", &viewer, "/admin")
+            .await
+            .unwrap()
+    );
     fixture.running.shutdown().await.unwrap();
 }
 
@@ -98,12 +100,14 @@ async fn challenge_requires_two_factor_and_consumes_recovery_once() {
         fixture.browser.login().await.location.as_deref(),
         Some("/account/challenge")
     );
-    assert!(fixture
-        .browser
-        .get("/who")
-        .await
-        .html
-        .contains("\"subject\":null"));
+    assert!(
+        fixture
+            .browser
+            .get("/who")
+            .await
+            .html
+            .contains("\"subject\":null")
+    );
     let page = fixture.browser.get("/account/challenge").await;
     let invalid = fixture
         .browser
@@ -229,11 +233,13 @@ async fn a_verified_challenge_survives_a_failed_login_write_without_spending_ano
         .post("/account/challenge", &page.csrf(), &[("code", "")])
         .await;
     assert_eq!(retried.status, StatusCode::SEE_OTHER);
-    assert!(second
-        .get("/who")
-        .await
-        .html
-        .contains("\"subject\":\"alice\""));
+    assert!(
+        second
+            .get("/who")
+            .await
+            .html
+            .contains("\"subject\":\"alice\"")
+    );
     fixture.running.shutdown().await.unwrap();
 }
 

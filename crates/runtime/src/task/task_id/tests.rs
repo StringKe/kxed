@@ -1,7 +1,7 @@
 use super::*;
 use crate::task::{CronOccurrenceId, CronScheduleId};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::fmt::{Debug, Display};
 
 #[test]
@@ -11,9 +11,11 @@ fn task_id_round_trips_without_exposing_runtime_identity() {
     assert_eq!(rendered.len(), 32);
     assert_eq!(rendered.parse(), Ok(id));
     assert!("5a".parse::<TaskId>().is_err());
-    assert!("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
-        .parse::<TaskId>()
-        .is_err());
+    assert!(
+        "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+            .parse::<TaskId>()
+            .is_err()
+    );
 }
 
 fn cbor<T: Serialize>(value: &T) -> Vec<u8> {

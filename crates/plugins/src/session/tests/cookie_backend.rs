@@ -1,17 +1,17 @@
 use super::support::{body, counter_with_id};
 use crate::session::{
-    csrf_token, mark_authenticated, persist_until, Session, SessionPlugin, CSRF_HEADER,
+    CSRF_HEADER, Session, SessionPlugin, csrf_token, mark_authenticated, persist_until,
 };
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{COOKIE, SET_COOKIE};
 use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
-use axum::Router;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::AppErr;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionPolicy};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

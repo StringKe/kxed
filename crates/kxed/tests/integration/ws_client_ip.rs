@@ -8,7 +8,7 @@ use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed_core::testing::EVENT_LIMIT;
-use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
 
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;

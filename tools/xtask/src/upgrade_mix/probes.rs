@@ -1,10 +1,10 @@
 //! 混跑期间对承接请求的容器做的检查：只经 HTTP 与 `/metrics`，与生产的负载均衡看到的一样。
 
-use super::cluster::{Cluster, Node, NODES};
+use super::cluster::{Cluster, NODES, Node};
 use super::verdict::Observation;
-use crate::rooms_cluster::client::{series, Client, Scored};
+use crate::rooms_cluster::client::{Client, Scored, series};
 use crate::support::idempotent::{self, Keys, Submitted, Tally, Unconfirmed};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -279,11 +279,7 @@ fn faults(same_envelope: bool) -> &'static [&'static str] {
         "task storage record format is unsupported or corrupt",
         "durable Task record uses another envelope format",
     ];
-    if same_envelope {
-        &ALL
-    } else {
-        &ALL[..2]
-    }
+    if same_envelope { &ALL } else { &ALL[..2] }
 }
 
 #[cfg(test)]

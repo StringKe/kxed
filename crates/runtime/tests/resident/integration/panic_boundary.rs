@@ -1,5 +1,5 @@
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtxAccess as _;
+use kxed_core::plugin::AppState;
 use kxed_runtime::resident::{
     DeactivateReason, OwnershipToken, Resident, ResidentCallError, ResidentCtx, ResidentId,
     ResidentService, ResidentSettings,

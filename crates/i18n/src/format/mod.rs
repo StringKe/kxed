@@ -7,12 +7,12 @@ pub(crate) use icu_unstable::{currency_text, currency_type};
 
 use crate::{I18n, I18nError, Locale};
 use icu_calendar::Iso;
+use icu_datetime::DateTimeFormatter;
 use icu_datetime::fieldsets::{YMD, YMDT};
 use icu_datetime::input::{Date, DateTime};
-use icu_datetime::DateTimeFormatter;
+use icu_decimal::DecimalFormatter;
 use icu_decimal::input::Decimal;
 use icu_decimal::options::{DecimalFormatterOptions, GroupingStrategy};
-use icu_decimal::DecimalFormatter;
 use icu_locale_core::extensions::unicode::{key, value};
 use icu_locale_core::locale;
 use icu_plurals::{PluralCategory, PluralRuleType, PluralRules};

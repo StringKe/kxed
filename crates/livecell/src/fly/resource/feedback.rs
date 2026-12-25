@@ -1,7 +1,7 @@
 //! 页面反馈：终局失败按种类换成 SDUI 的结果页，删除统一用 Modal 确认（选用规则见 SDUI-LAYOUT.md「操作按钮的颜色与二次确认」）。
 //! 无权、不存在与读取失败各有自己的状态码和出路，不会互相冒充，也不会伪装成空列表。
 
-use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
+use super::{ACTION_DELETE, ResourceError, ResourceErrorKind};
 use crate::fly::i18n::{msg, msg_with};
 use crate::sdui::{
     Action, Closure, Color, EventCtx, Link, ResultView, Schema, StatusView, ViewState,

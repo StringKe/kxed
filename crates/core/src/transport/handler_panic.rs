@@ -163,7 +163,7 @@ impl Drop for HandlerScope {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
 
     #[test]
     fn a_scoped_panic_leaves_its_location_for_the_catcher_only() {

@@ -27,8 +27,8 @@ mod upload;
 pub use config::S3Config;
 pub use ctx::AppCtxObjectStore;
 pub use events::{
-    redact_path_summary, ObjectStoreEvent, ObjectStoreEventBus, ObjectStoreOperation,
-    DEFAULT_EVENT_CHANNEL_CAPACITY,
+    DEFAULT_EVENT_CHANNEL_CAPACITY, ObjectStoreEvent, ObjectStoreEventBus, ObjectStoreOperation,
+    redact_path_summary,
 };
 pub use local::LocalStoreConfig;
 pub use object_store;
@@ -37,24 +37,25 @@ pub use object_store::path::Path as ObjectPath;
 pub use object_store::signer::SignedUrlOptions;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
 pub use settings::ObjectStoreConfig;
-#[cfg(feature = "fuzz")]
-#[doc(hidden)]
-pub use store::fuzz_entry;
 #[cfg(feature = "object-store-s3")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store-s3")))]
 pub use store::S3ClientPool;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub use store::fuzz_entry;
 pub use store::{
-    classify_media_kind, probe_image_dimensions, sniff_media, MediaKind, MediaProbe, ObjectPage,
-    ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectStoreMirrorPolicy, ObjectWriter,
-    VariantFit, VariantSpec, MAX_LIST_PAGE,
+    MAX_LIST_PAGE, MediaKind, MediaProbe, ObjectPage, ObjectReader, ObjectStoreClient,
+    ObjectStoreError, ObjectStoreMirrorPolicy, ObjectWriter, VariantFit, VariantSpec,
+    classify_media_kind, probe_image_dimensions, sniff_media,
 };
 #[cfg(feature = "object-store-tus")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store-tus")))]
 pub use tus::{
-    CacheTusSessionStore, TusCompletedUpload, TusConfig, TusCreateRequest, TusError, TusHooks,
-    TusService, TusSession, TusSessionLock, TusSessionStore, TusSweepReport, DEFAULT_LOCK_LEASE,
-    DEFAULT_LOCK_WAIT, DEFAULT_MAX_PATCH_BYTES, DEFAULT_MAX_SIZE_BYTES, DEFAULT_PART_SIZE_BYTES,
-    DEFAULT_SESSION_LIFETIME, DEFAULT_STAGING_PREFIX, MIN_PART_SIZE_BYTES, TUS_VERSION,
+    CacheTusSessionStore, DEFAULT_LOCK_LEASE, DEFAULT_LOCK_WAIT, DEFAULT_MAX_PATCH_BYTES,
+    DEFAULT_MAX_SIZE_BYTES, DEFAULT_PART_SIZE_BYTES, DEFAULT_SESSION_LIFETIME,
+    DEFAULT_STAGING_PREFIX, MIN_PART_SIZE_BYTES, TUS_VERSION, TusCompletedUpload, TusConfig,
+    TusCreateRequest, TusError, TusHooks, TusService, TusSession, TusSessionLock, TusSessionStore,
+    TusSweepReport,
 };
 #[cfg(feature = "object-store-multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store-multipart")))]

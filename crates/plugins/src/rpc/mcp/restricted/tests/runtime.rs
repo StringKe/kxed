@@ -1,14 +1,14 @@
 use super::{
-    boot_restricted, post_mcp, HubListApps, LargeQuery, SlowQuery, StubAuthenticator,
-    StubAuthorizer,
+    HubListApps, LargeQuery, SlowQuery, StubAuthenticator, StubAuthorizer, boot_restricted,
+    post_mcp,
 };
 use crate::rpc::mcp::McpPlugin;
 use axum::http::StatusCode;
 use kxed_core::auth::Authorizer;
 use serde_json::json;
 use std::collections::BTreeSet;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 fn allow_authorizer(actions: &[&str], forbid_subject: Option<&str>) -> Arc<dyn Authorizer> {
@@ -165,9 +165,11 @@ async fn valid_pat_and_cedar_allow_lists_only_registered_tools_and_narrows_auth_
     let tools = listed["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 1);
     assert_eq!(tools[0]["name"], "hub_list_iam_apps");
-    assert!(tools[0]["inputSchema"]["properties"]
-        .get("filter")
-        .is_some());
+    assert!(
+        tools[0]["inputSchema"]["properties"]
+            .get("filter")
+            .is_some()
+    );
 
     let (status, called) = post_mcp(
         &http,

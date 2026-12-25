@@ -1,5 +1,5 @@
 use crate::cache::CacheError;
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use std::time::Duration;
 
 /// 一次性验证码与高熵令牌服务的业务错误或底层存储错误。

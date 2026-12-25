@@ -1,7 +1,7 @@
 //! 核验 observability README 表格告警条数等于规则文件中的 alert 数，且每条 alert 在对应 `*.test.yaml` 中均有 `alertname` 用例。
 
 use super::markdown::outline;
-use super::{read, Tracked};
+use super::{Tracked, read};
 use crate::code_shape::naming::exceptions::ALERTS;
 use anyhow::{Context, Result};
 use serde_norway::Value;

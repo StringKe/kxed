@@ -1,4 +1,4 @@
-use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use serde::{Deserialize, Serialize};
 
 /// 经 wire 传输的对端业务或协议错误载荷。
@@ -95,7 +95,9 @@ pub enum MeshError {
     #[error("mesh peer `{peer}` instance_id `{instance_id}` conflicts with an active instance")]
     InstanceIdConflict { peer: String, instance_id: String },
     /// 检测到与对端双向互拨，当前出站方向按确定性规则让步。
-    #[error("mesh outbound connection to `{peer}` instance `{instance_id}` suppressed due to duplicate direction")]
+    #[error(
+        "mesh outbound connection to `{peer}` instance `{instance_id}` suppressed due to duplicate direction"
+    )]
     DuplicateDirection { peer: String, instance_id: String },
     /// 编码后的帧超出 `max_frame_bytes` 限制。
     #[error("mesh frame size {size} exceeds max_frame_bytes {limit}")]

@@ -3,12 +3,12 @@ mod list;
 mod tests;
 
 use crate::auth::PasskeyCredential;
+use crate::livecell::fly::FlyAccounts;
 use crate::livecell::fly::http::status::{self, RenderedFragment};
 use crate::livecell::fly::http::words::Words;
-use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::fly::account::{AccountPage, AccountProfile};
 use list::credential_list;
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 pub(super) fn passkeys_url(accounts: &FlyAccounts, return_to: Option<&str>) -> String {
     let base = accounts.path("passkeys");

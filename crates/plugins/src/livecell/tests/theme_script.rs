@@ -1,9 +1,9 @@
 //! 首屏结果页没有 runtime，靠 Layout 的同步配色脚本跟随访客选过的明暗方案；脚本地址必须能取到。
 
 use crate::livecell::LivecellPlugin;
-use axum::body::Body;
-use axum::http::{header, Request, StatusCode};
 use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr};
 use serde_json::json;

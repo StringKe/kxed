@@ -1,9 +1,9 @@
 //! 状态与 field store 之间的两条通道：新实例从 store 读回集合（`adopt`），事件应用后把集合写回（`write_back`）。浏览器写进来的任何集合都先过滤成树里存在的 id，再按模式规范化。
 
-use super::{TreeState, KEY_CHECKED, KEY_EXPANDED, KEY_SEARCH, KEY_SELECTED};
-use crate::sdui::tree::check::{conduct_index, strategy_values, ShowChecked, TreeCheckState};
-use crate::sdui::tree::index::TreeIndex;
+use super::{KEY_CHECKED, KEY_EXPANDED, KEY_SEARCH, KEY_SELECTED, TreeState};
 use crate::sdui::EventCtx;
+use crate::sdui::tree::check::{ShowChecked, TreeCheckState, conduct_index, strategy_values};
+use crate::sdui::tree::index::TreeIndex;
 use serde_json::Value;
 use std::collections::BTreeSet;
 

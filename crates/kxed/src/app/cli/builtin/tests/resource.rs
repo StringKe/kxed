@@ -1,8 +1,8 @@
 use super::{json_of, rows_at};
+use crate::App;
 use crate::app::cli::builtin::routes::ROUTES;
 use crate::app::config_check_tests::runtime_with;
 use crate::protocol::ResourceRoutes;
-use crate::App;
 use kxed_core::command::ParsedArgs;
 use serde_json::json;
 

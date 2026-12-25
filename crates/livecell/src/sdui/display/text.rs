@@ -2,7 +2,7 @@
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Size};
-use crate::sdui::{stylesheet, view, RenderSsr};
+use crate::sdui::{RenderSsr, stylesheet, view};
 
 /// 字重档，取值对应 `--kxed-font-weight-*` token。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

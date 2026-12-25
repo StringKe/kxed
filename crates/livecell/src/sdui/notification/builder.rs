@@ -1,7 +1,7 @@
 //! `Notification`：服务端构造的一条富通知。构造入口是 `Notification::make()`，投递仍走 runtime 层的会话通道，跨页扇出、每会话上限与关闭语义因此不必在 schema 层重写。
 
 use super::duration::NotificationDuration;
-use super::payload::{encode, NotificationPayload};
+use super::payload::{NotificationPayload, encode};
 use super::position::NotificationPosition;
 use crate::sdui::actions::Action;
 use crate::sdui::schema::Color;

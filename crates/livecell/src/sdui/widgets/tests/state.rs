@@ -1,10 +1,10 @@
 //! 单块卡片的状态：加载、无数据、读取失败与过期各自可辨，同一组里其他卡片照常显示读数。
 
 use crate::sdui::widgets::{
-    render_widget, ChartKind, ChartSeries, ChartWidget, Stat, StatWidget, Widget, WidgetChrome,
-    WidgetStatus, Widgets,
+    ChartKind, ChartSeries, ChartWidget, Stat, StatWidget, Widget, WidgetChrome, WidgetStatus,
+    Widgets, render_widget,
 };
-use crate::sdui::{render_to_string, ClosureCtx, RenderSink, ViewState};
+use crate::sdui::{ClosureCtx, RenderSink, ViewState, render_to_string};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 2026-10-19 10:42 UTC。

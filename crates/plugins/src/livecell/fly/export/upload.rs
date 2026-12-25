@@ -37,7 +37,7 @@ pub(super) async fn read_upload(mut form: Multipart, session: &Session) -> Resul
                 verified = true;
             }
             FormPart::File(_) if !verified => {
-                return Err(AppErr::forbidden().with_code("csrf_rejected"))
+                return Err(AppErr::forbidden().with_code("csrf_rejected"));
             }
             FormPart::File(mut file) if file.name() == "file" => {
                 let filename = {

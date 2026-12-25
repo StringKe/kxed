@@ -197,7 +197,7 @@ fn open_planned(
 
 #[cfg(test)]
 mod tests {
-    use super::{open_planned, plan_inherited, InheritedPlan};
+    use super::{InheritedPlan, open_planned, plan_inherited};
 
     #[test]
     fn parses_http_and_mgmt_fdnames_for_matching_pid() {

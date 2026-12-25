@@ -3,12 +3,12 @@
 use kxed::auth::{ActionMeta, ActionSchema, ActionSet, EntityTypeSchema, SchemaFragment};
 use kxed::config::SecretString;
 use kxed::plugins::livecell::{
-    fly_access_schema_fragment, FlyAccountPlugin, FlySsoConfig, RequestViewer, StatelessSsoClaims,
-    Tenancy,
+    FlyAccountPlugin, FlySsoConfig, RequestViewer, StatelessSsoClaims, Tenancy,
+    fly_access_schema_fragment,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::testing::{config, TestApp};
+use kxed::testing::{TestApp, config};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const KEY: &str =

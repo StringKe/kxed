@@ -1,6 +1,6 @@
 //! 场景 F 子进程节点：承载常规任务、持租约挂起任务、1 秒 Cron 与 Livecell 表单组件。
 
-use crate::support::{append_event, ADDR_FILE_ENV};
+use crate::support::{ADDR_FILE_ENV, append_event};
 use kxed::plugins::livecell::sdui::{SchemaRender, TextInput};
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, LivecellPlugin, MountCtx,
@@ -9,7 +9,7 @@ use kxed::plugins::livecell::{
 use kxed::prelude::*;
 use kxed::task::{TaskId, TaskService};
 use kxed::view::view;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::sync::OnceLock;

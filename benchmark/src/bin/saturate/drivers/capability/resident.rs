@@ -1,5 +1,5 @@
 use super::{finish, start_app};
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed::app::AppCtxAccess as _;
 use kxed::prelude::{Deserialize, Serialize};
 use kxed::resident::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};

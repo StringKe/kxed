@@ -1,4 +1,4 @@
-use super::{now_utc_us, MemoryEntityStore, StoredEdge, StoredEntity};
+use super::{MemoryEntityStore, StoredEdge, StoredEntity, now_utc_us};
 use kxed_core::audit::{Actor, AuthzChangeEvent, AuthzChangeKind};
 use kxed_core::auth::{AuthzError, EntityUid};
 use std::collections::{HashMap, HashSet, VecDeque};

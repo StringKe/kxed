@@ -1,14 +1,14 @@
 //! 集成测试共享夹具：内存采集 Sink、可阻塞/注入故障的 Sink、死信采集器与异步等待工具。
 
 use async_trait::async_trait;
-use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::AppCtx;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugins::batch_ingest::{
     BatchDeadLetterSink, BatchFlushError, BatchSink, DeadLetterReason,
 };
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 

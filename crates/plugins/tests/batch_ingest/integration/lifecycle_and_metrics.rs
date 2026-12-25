@@ -267,8 +267,8 @@ async fn clustered_memory_pipeline_is_refused_unless_acknowledged() {
 
 #[test]
 fn batch_locality_follows_resolved_backends_in_any_pipeline_order() {
-    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
     use kxed_core::ConfigLoader;
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
     use kxed_plugins::batch_ingest::BatchIngestBackendKind::{Memory, Redis};
 
     let choices = [None, Some(Memory), Some(Redis)];

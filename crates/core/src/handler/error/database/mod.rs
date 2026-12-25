@@ -6,12 +6,12 @@ mod identity;
 mod tests;
 
 pub use cause::{
-    is_connection_number, is_connection_sqlstate, is_transient_number, is_transient_sqlite,
-    is_transient_sqlstate, ErrorCause,
+    ErrorCause, is_connection_number, is_connection_sqlstate, is_transient_number,
+    is_transient_sqlite, is_transient_sqlstate,
 };
 pub use identity::{database_identity, same_table, server_identity, table_identity};
 
-use crate::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
+use crate::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_error_of};
 use sea_orm::sqlx::error::{DatabaseError, ErrorKind};
 use sea_orm::{DbErr, RuntimeErr, SqlxError};
 use std::fmt;

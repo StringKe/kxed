@@ -2,13 +2,13 @@
 #![allow(unsafe_code)]
 
 use super::fabric_session::KIND;
-use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use crate::run::{LoadFuture, Outcome, Overflow, Plan, Report, saturate};
 use kxed_runtime::fabric::{
-    DegradedReason, Dest, EchoHandler, FabricDetector, FabricHandle, FabricSettings, NodeId,
-    MAX_NODES,
+    DegradedReason, Dest, EchoHandler, FabricDetector, FabricHandle, FabricSettings, MAX_NODES,
+    NodeId,
 };
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const OVER_LIMIT: usize = 4;

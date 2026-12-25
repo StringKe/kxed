@@ -1,5 +1,5 @@
 use super::{Options, Phase};
-use crate::services::{self, Sql, Target, S3, SEARCH_ENGINES};
+use crate::services::{self, S3, SEARCH_ENGINES, Sql, Target};
 use crate::support::{self, evidence::Evidence, evidence::StepRecord};
 use crate::{fuzz, gate, readme_consumer, reliability};
 use std::process::Command;

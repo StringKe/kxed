@@ -1,6 +1,6 @@
 use kxed_core::plugin::{Plugin, PluginManager, PluginResult, PluginRun};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::mpsc;
 
 struct Consumer {

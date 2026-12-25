@@ -1,8 +1,8 @@
 use super::render_ctx;
+use crate::sdui::Size;
 use crate::sdui::layouts::{FlexAlign, FlexJustify, FusedGroup, Grid, Group, Section, Stack};
 use crate::sdui::schema::SchemaComponentExt;
-use crate::sdui::store::{apply_field_operation, FieldApply};
-use crate::sdui::Size;
+use crate::sdui::store::{FieldApply, apply_field_operation};
 use crate::sdui::{ComponentEvent, ComponentOperation, Schema, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -161,8 +161,10 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
     assert!(closed.contains("data-livecell-key=\"section:Billing_details\""));
     assert!(closed.contains("x-on:toggle=\"$set(&#39;$section.Billing_details&#39;, $el.open)\""));
     assert!(closed.contains("<summary class=\"kxed-section-header kxed-section-toggle\""));
-    assert!(crate::sdui::strip_kx_anchors(&closed)
-        .contains("<span class=\"kxed-section-description\">Cards</span>"));
+    assert!(
+        crate::sdui::strip_kx_anchors(&closed)
+            .contains("<span class=\"kxed-section-description\">Cards</span>")
+    );
     assert!(closed.contains(" open "));
 
     let errors = BTreeMap::new();

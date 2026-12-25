@@ -10,7 +10,7 @@ pub(crate) mod sql;
 
 use self::backend::ErasedBackend;
 use crate::session::config::{
-    lifetime, DEFAULT_ANONYMOUS_TTL, DEFAULT_BACKEND_TIMEOUT, DEFAULT_MAX_RECORD_BYTES,
+    DEFAULT_ANONYMOUS_TTL, DEFAULT_BACKEND_TIMEOUT, DEFAULT_MAX_RECORD_BYTES, lifetime,
 };
 use crate::session::{
     LoadedRecord, SessionBackend, SessionBackendOperation, SessionClass, SessionKey,
@@ -24,9 +24,9 @@ use std::future::Future;
 use std::io::{self, Write};
 use std::sync::Arc;
 use time::{Duration, OffsetDateTime};
+use tower_sessions::SessionStore;
 use tower_sessions::session::{Id, Record};
 use tower_sessions::session_store::{self, Error};
-use tower_sessions::SessionStore;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RecordLimits {

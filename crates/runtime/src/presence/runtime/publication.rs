@@ -1,7 +1,7 @@
 use super::PresenceRuntime;
 use crate::fabric::{NodeId, Reject, TopicId, Uid};
 use crate::presence::sync::MutexGuard;
-use crate::presence::types::{Put, PRESENCE_TOPIC};
+use crate::presence::types::{PRESENCE_TOPIC, Put};
 use bytes::Bytes;
 
 /// 一次 presence 变更广播的结局。广播必须与 seq 分配同在 mutation 锁内，warn 与恢复请求却要等锁释放后由 [`Publication::settle`] 处理：应用的 tracing sink 可能阻塞，持锁写日志会让同进程全部 bind、unbind 与 evict 排队。

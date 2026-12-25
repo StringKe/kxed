@@ -1,11 +1,11 @@
-use super::delta_sql::{
-    build_edge_pk_conds, build_uid_conds, dedup_last, row_placeholders, DELTA_EDGE_CHUNK,
-    DELTA_ENTITY_CHUNK, DELTA_POLICY_CHUNK,
-};
 use super::SqlEntityStore;
+use super::delta_sql::{
+    DELTA_EDGE_CHUNK, DELTA_ENTITY_CHUNK, DELTA_POLICY_CHUNK, build_edge_pk_conds, build_uid_conds,
+    dedup_last, row_placeholders,
+};
 use crate::auth::engine::store::{
-    classify_delta_apply, normalize_authority_id, now_utc_us, DeltaApplyAction, EntityStatus,
-    StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
+    DeltaApplyAction, EntityStatus, StoreDelta, StoredEdge, StoredEntity, StoredPolicy,
+    classify_delta_apply, normalize_authority_id, now_utc_us,
 };
 use kxed_core::auth::{AuthzError, EntityUid};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait, Value as SeaValue};

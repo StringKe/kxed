@@ -1,4 +1,4 @@
-use crate::fabric::{NodeId, MAX_NODES};
+use crate::fabric::{MAX_NODES, NodeId};
 
 /// 保存最多 32 个 Task 执行节点负载，数据全部内联存储。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,10 +87,12 @@ mod tests {
             snapshot.as_slice()[MAX_NODES - 1].0,
             NodeId(MAX_NODES as u128)
         );
-        assert!(snapshot
-            .as_slice()
-            .windows(2)
-            .all(|nodes| nodes[0].0 < nodes[1].0));
+        assert!(
+            snapshot
+                .as_slice()
+                .windows(2)
+                .all(|nodes| nodes[0].0 < nodes[1].0)
+        );
     }
 
     #[test]

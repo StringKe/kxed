@@ -1,18 +1,18 @@
-use super::support::{now_unix, EcTestKey};
+use super::support::{EcTestKey, now_unix};
 use crate::auth::jwt::crypto::jsonwebtoken::{
-    decode, decode_header, Algorithm, DecodingKey, Validation,
+    Algorithm, DecodingKey, Validation, decode, decode_header,
 };
 use crate::auth::oauth::{
-    generate_apple_client_secret_at, parse_apple_form_post_user, AppleClientSecretConfig,
-    OAuthAuthorizationOptions, OAuthClient, OAuthError, OAuthProviderConfig, APPLE_ISSUER,
+    APPLE_ISSUER, AppleClientSecretConfig, OAuthAuthorizationOptions, OAuthClient, OAuthError,
+    OAuthProviderConfig, generate_apple_client_secret_at, parse_apple_form_post_user,
 };
 use crate::http_client::{FakeResponse, HttpClient, HttpFake, Method};
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::{ExposeSecret, SecretString};
 use ring::rand::SystemRandom;
 use ring::signature::{self, EcdsaKeyPair, KeyPair};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -48,12 +48,14 @@ fn generate_apple_p8_without_public_key() -> (SecretString, Vec<u8>) {
     ];
     minimal_pkcs8.extend_from_slice(scalar);
     // 确认 ring 原生拒绝无公钥 PKCS#8，从而实证我们的归一化路径生效。
-    assert!(EcdsaKeyPair::from_pkcs8(
-        &signature::ECDSA_P256_SHA256_FIXED_SIGNING,
-        &minimal_pkcs8,
-        &rng
-    )
-    .is_err());
+    assert!(
+        EcdsaKeyPair::from_pkcs8(
+            &signature::ECDSA_P256_SHA256_FIXED_SIGNING,
+            &minimal_pkcs8,
+            &rng
+        )
+        .is_err()
+    );
     (
         SecretString::from(build_pem("PRIVATE KEY", &minimal_pkcs8)),
         public_key,

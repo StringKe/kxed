@@ -1,9 +1,9 @@
 use crate::server::FakeRedis;
 use crate::{eventually, manager};
-use kxed_plugins::redis::fred::prelude::{ErrorKind, KeysInterface, MetricsInterface};
 use kxed_plugins::redis::RedisPool;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use kxed_plugins::redis::fred::prelude::{ErrorKind, KeysInterface, MetricsInterface};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const LARGE_VALUE_BYTES: usize = 1024 * 1024;
 

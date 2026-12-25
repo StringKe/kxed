@@ -1,4 +1,4 @@
-use super::super::service_support::{settings, settled, until, Host, Probe};
+use super::super::service_support::{Host, Probe, settings, settled, until};
 use super::super::support::DatabaseFixture;
 use super::FaultStore;
 use kxed_core::testing::EVENT_LIMIT;

@@ -64,9 +64,10 @@ async fn rejected_asks_are_counted_by_reason() {
         1
     );
     assert_eq!(metrics.ask_reject_count(&crate::fabric::AskError::Busy), 0);
-    assert!(h
-        .render_metrics()
-        .contains("kxed_fabric_ask_reject_total{reason=\"no_route\"} 1"));
+    assert!(
+        h.render_metrics()
+            .contains("kxed_fabric_ask_reject_total{reason=\"no_route\"} 1")
+    );
     h.shutdown().await;
 }
 

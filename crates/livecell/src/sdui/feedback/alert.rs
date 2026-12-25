@@ -4,7 +4,7 @@ use super::feedback_style;
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, Condition, IntoClosure, IntoSchema, SchemaSource,
 };
-use crate::sdui::{stylesheet, AttrBag, AttrBagExt, PreEscaped, RenderSsr};
+use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSsr, stylesheet};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlertKind {

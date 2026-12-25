@@ -1,9 +1,9 @@
-use crate::state_machine::tests::core::{order_definition, OrderData, OrderEvent, OrderState};
+use crate::state_machine::tests::core::{OrderData, OrderEvent, OrderState, order_definition};
 use crate::state_machine::{
     FireOptions, MemoryStateMachineStore, StateMachineError, StateMachineHandle, StateMachineStore,
 };
-use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
 /// 所有存储适配器共享的行为契约测试：创建、CAS 冲突、幂等重放、非法转移拦截与历史分页。

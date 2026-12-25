@@ -4,7 +4,7 @@ mod tls_acme;
 pub(crate) use tls_acme::AcmeSettings;
 
 use super::{
-    bounded_duration, config_error, optional_config_addr, ConfigError, ConfigSection, ServerConfig,
+    ConfigError, ConfigSection, ServerConfig, bounded_duration, config_error, optional_config_addr,
 };
 use std::net::SocketAddr;
 use std::path::PathBuf;

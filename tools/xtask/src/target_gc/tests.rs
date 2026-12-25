@@ -1,5 +1,5 @@
-use super::sweep::{clean_target, split_hex_hash, split_incremental_name, Policy};
-use super::{format_bytes, parse_artifact_hashes, Options};
+use super::sweep::{Policy, clean_target, split_hex_hash, split_incremental_name};
+use super::{Options, format_bytes, parse_artifact_hashes};
 use std::collections::HashSet;
 use std::fs;
 use std::thread;
@@ -176,13 +176,16 @@ fn prunes_stale_test_binaries_rcgu_objects_and_temp_streams() {
     assert_eq!(report.entries, 4);
     assert_eq!(report.bytes, 500 + 200 + 300 + 50);
     assert!(!deps.join("integration-1111111111111111").exists());
-    assert!(!deps
-        .join("integration-1111111111111111.abc123.001.rcgu.o")
-        .exists());
+    assert!(
+        !deps
+            .join("integration-1111111111111111.abc123.001.rcgu.o")
+            .exists()
+    );
     assert!(deps.join("integration-2222222222222222").exists());
-    assert!(deps
-        .join("integration-2222222222222222.def456.002.rcgu.o")
-        .exists());
+    assert!(
+        deps.join("integration-2222222222222222.def456.002.rcgu.o")
+            .exists()
+    );
     assert!(deps.join("libbar-1111111111111111.rlib").exists());
     assert!(deps.join("libbar-2222222222222222.rlib").exists());
     assert!(!examples.join("demo-1111111111111111").exists());

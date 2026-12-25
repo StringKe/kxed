@@ -3,17 +3,17 @@ use super::{
     CronAdmitReply, CronRecord, CronRecordState, CronRuntime, CronRuntimeState, CronTemplate,
     NewCronRecord, SEEN_LIMIT,
 };
+use crate::task::cron::CronScheduleId;
 use crate::task::cron::protocol::{
     CronCancelReply, CronCancelRequest, CronCancelStart, CronInsert,
 };
-use crate::task::cron::CronScheduleId;
 use crate::task::metrics::{CronCancelResult, TaskMetrics};
 use crate::task::runtime::RuntimeShared;
 use crate::task::sync::Mutex;
 use crate::task::{CronPlacement, TaskFuture};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64};
 use std::time::Duration;
 use tokio::sync::Notify;
 
@@ -140,7 +140,7 @@ impl CronRuntime {
         let mut killed_live = false;
         let reply = match &record {
             Some(record) if record.incarnation() > incoming => {
-                return CronCancelReply::StaleIncarnation
+                return CronCancelReply::StaleIncarnation;
             }
             Some(record) => {
                 killed_live = record.revoke();

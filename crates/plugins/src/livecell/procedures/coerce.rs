@@ -265,10 +265,12 @@ mod tests {
             .collect();
         paths.sort_unstable();
         assert_eq!(paths, ["lines[1].qty", "scores[1]"]);
-        assert!(coerced
-            .violations
-            .iter()
-            .all(|violation| violation.rule() == TYPE_RULE));
+        assert!(
+            coerced
+                .violations
+                .iter()
+                .all(|violation| violation.rule() == TYPE_RULE)
+        );
         assert_eq!(coerced.value["scores"], json!([1, 3]));
         assert_eq!(coerced.value["lines"][0], json!({"qty": 2}));
         assert_eq!(coerced.value["owner"], json!({"age": 40}));

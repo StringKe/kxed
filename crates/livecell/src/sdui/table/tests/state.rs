@@ -1,11 +1,11 @@
 use super::support::Render;
 use crate::sdui::table::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
 use crate::sdui::table::records::{MemoryRecords, Record, RecordError, RecordPage, RecordSource};
-use crate::sdui::table::state::{LoadStatus, TableEvent, TableState, KEY_SELECTED};
+use crate::sdui::table::state::{KEY_SELECTED, LoadStatus, TableEvent, TableState};
 use crate::sdui::{ComponentEvent, ComponentOperation};
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, Ordering};
+use serde_json::{Value, json};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 fn rows() -> Vec<Value> {
     (1..=7)
@@ -196,10 +196,12 @@ async fn a_failed_load_keeps_the_previous_page_and_records_the_error() {
         table.status().error().map(RecordError::message),
         Some("upstream unavailable")
     );
-    assert!(table
-        .status()
-        .error()
-        .is_some_and(RecordError::is_retryable));
+    assert!(
+        table
+            .status()
+            .error()
+            .is_some_and(RecordError::is_retryable)
+    );
 }
 
 #[tokio::test]

@@ -8,7 +8,7 @@ mod redis_topology;
 mod sentinel;
 
 use kxed_core::testing::{
-    geometric_midpoint, PluginHarness, RunningPluginHarness, EVENT_LIMIT, STORAGE_SETTLE,
+    EVENT_LIMIT, PluginHarness, RunningPluginHarness, STORAGE_SETTLE, geometric_midpoint,
 };
 use kxed_plugins::cache::{Cache, CacheError, CachePlugin};
 use kxed_plugins::redis::RedisPlugin;

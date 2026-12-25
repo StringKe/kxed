@@ -6,10 +6,10 @@ pub use query::{parse_tab_query, with_tab_query};
 
 use crate::fly::i18n;
 use crate::sdui::{
-    push_style, ComponentEvent, ComponentOperation, EventCtx, IntoIcon, MountCtx, PreEscaped,
-    RenderCtx, RenderSink, Text,
+    ComponentEvent, ComponentOperation, EventCtx, IntoIcon, MountCtx, PreEscaped, RenderCtx,
+    RenderSink, Text, push_style,
 };
-use kxed_view::{view, Lazy, RenderSsr};
+use kxed_view::{Lazy, RenderSsr, view};
 use serde_json::Value;
 
 /// 页内事件切换页面 Tab 的默认动作名，参数为 `[slug]`。

@@ -1,10 +1,10 @@
 //! 全副本跨进程广播总线：有 Redis 时自动走 Pub/Sub，无 Redis 时无缝降级单进程 `tokio::sync::broadcast`。
 
 use super::channel::BroadcastChannelName;
-use super::envelope::{encode_envelope, SenderId};
+use super::envelope::{SenderId, encode_envelope};
 use super::protocol::is_sharded_pubsub_unsupported;
 use super::stop::StopMonitor;
-use super::subscriber::{run_redis_subscriber, SubscriberContext};
+use super::subscriber::{SubscriberContext, run_redis_subscriber};
 use super::subscription::{
     BroadcastSubscription, LocalCleanup, LocalSubscriber, LocalTopicMap, RawBroadcastSubscription,
 };
@@ -15,8 +15,8 @@ use fred::types::Value;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{AppState, PluginStopToken};
 use kxed_core::{AppCtx, ConfigRepository};
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

@@ -1,7 +1,7 @@
 use super::{ErasedRunner, Registry};
 use crate::task::durable::graph::capacity::{accepts, reservation};
 use crate::task::storage::{ClaimLimit, StoredTaskType};
-use crate::task::{TaskMode, TaskSettings, MIN_ENCODED_RESULT_BYTES};
+use crate::task::{MIN_ENCODED_RESULT_BYTES, TaskMode, TaskSettings};
 use std::sync::Arc;
 
 impl Registry {

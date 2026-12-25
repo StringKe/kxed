@@ -10,13 +10,13 @@ pub use options::{UdpRpcCodec, UdpRpcError, UdpRpcOptions};
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use tokio::net::UdpSocket;
-use tokio::sync::{oneshot, Semaphore};
+use tokio::sync::{Semaphore, oneshot};
 use tokio::task::JoinHandle;
 
 type Waiters<Id, Resp> = Arc<Mutex<HashMap<Id, oneshot::Sender<Resp>>>>;

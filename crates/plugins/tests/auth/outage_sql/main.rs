@@ -7,7 +7,7 @@ mod paused;
 mod server;
 
 use kxed_core::audit::ActorIdKind;
-use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT, STORAGE_SETTLE};
+use kxed_core::testing::{EVENT_LIMIT, STORAGE_SETTLE, geometric_midpoint};
 use kxed_core::{ExposeSecret, GuardName};
 use kxed_plugins::auth::{
     AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, IssuedToken, LoginOptions,

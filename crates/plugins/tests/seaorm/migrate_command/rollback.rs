@@ -1,7 +1,7 @@
 //! `migrate down` 的失败结局：没有 migrator 时 `check` 在确认提示之前拒绝，没有实现 `down` 的迁移按名字报出。
 
 use super::{
-    boot, call, database_url, down, registration, state, status, tables, up, Create, NOTES, TAGS,
+    Create, NOTES, TAGS, boot, call, database_url, down, registration, state, status, tables, up,
 };
 use kxed_core::command::ParsedArgs;
 use kxed_core::{AppCtx, StatusCode};

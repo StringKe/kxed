@@ -9,12 +9,12 @@ use crate::task::storage::{
 };
 use crate::task::{CronScheduleId, TaskFuture, TaskId, TaskPlugin, TaskSettings, TaskStatus};
 use bytes::Bytes;
+use kxed_core::ConfigLoader;
 use kxed_core::audit::Actor;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE, UNTESTED_LEASE};
-use kxed_core::ConfigLoader;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::Notify;
 

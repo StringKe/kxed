@@ -1,15 +1,15 @@
 //! 积压按队列合计的换算，与发布 `QueueAdmin` 的私有 plugin 的生命周期：依赖 Task、就绪、两轮停机、后续 plugin 失败或启动被取消时回滚。plugin 是 crate 私有类型，只能在 lib 里注册；这些用例不声明 Task。
 
-use super::{merge, FlyQueueAdminPlugin};
+use super::{FlyQueueAdminPlugin, merge};
 use crate::plugin::{
     LifecyclePhase, Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun,
     PluginStop,
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
+use kxed_livecell::fly::ResourceError;
 use kxed_livecell::fly::ops::{DeadLetterPage, QueueAdmin, QueueStatus};
 use kxed_livecell::fly::sdui::ComponentFuture;
-use kxed_livecell::fly::ResourceError;
 use kxed_runtime::task::{QueueState, TaskBacklog, TaskPlugin, TaskSettings};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

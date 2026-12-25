@@ -3,8 +3,8 @@ use crate::event::fanout::{EventFanout, SubscriberRunner};
 use crate::event::metrics::EventMetrics;
 use crate::event::{Bytes, EventOn, EventOnOutcome, OnDelivery, OnFuture, Reject};
 use crate::fabric::{CountingHandler, FabricHandle};
-use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
+use kxed_core::plugin::AppState;
 use std::sync::Arc;
 
 fn handled<'a>(

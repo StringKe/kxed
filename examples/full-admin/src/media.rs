@@ -3,7 +3,7 @@
 
 use crate::seed::catalog::IMAGES;
 use kxed::axum::extract::Path;
-use kxed::axum::http::{header, StatusCode};
+use kxed::axum::http::{StatusCode, header};
 use kxed::axum::response::{IntoResponse, Response};
 
 pub const ROUTE: &str = "/media/products/{file}";

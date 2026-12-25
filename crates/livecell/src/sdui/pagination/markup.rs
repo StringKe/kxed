@@ -4,7 +4,7 @@ use super::{PAGINATION, PAGINATION_ITEM};
 use crate::sdui::fields::select_panel::simple::SimpleSelect;
 use crate::sdui::schema::Size;
 use crate::sdui::{
-    view, AttrBag, AttrBagExt, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Style,
+    AttrBag, AttrBagExt, HtmlBuffer, PreEscaped, RenderSink, RenderSsr, Style, view,
 };
 
 #[derive(Clone, Copy)]

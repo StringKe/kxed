@@ -4,7 +4,7 @@ mod sync;
 
 use crate::manifest_check::version::LAYER_ZERO_DIRS;
 use crate::support;
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{Context, Result, bail, ensure};
 use consumers::check_external_consumers;
 use manifest::Package;
 use std::collections::BTreeMap;

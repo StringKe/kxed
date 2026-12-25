@@ -2,7 +2,7 @@ use super::super::{about, short_type_name};
 use super::docs::version_status_text;
 use crate::app::App;
 use crate::assembly::DefaultAssembly;
-use crate::server::metrics::build_info::{kxed_revision, KXED_VERSION};
+use crate::server::metrics::build_info::{KXED_VERSION, kxed_revision};
 use kxed_core::AppErr;
 use std::collections::BTreeSet;
 use std::fmt::Write;

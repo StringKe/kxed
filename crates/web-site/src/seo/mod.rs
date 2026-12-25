@@ -8,7 +8,7 @@ mod x_robots;
 
 pub use llms::weak_blake3_etag as weak_blake3_etag_bytes;
 pub use llms::{
-    llms_response, strip_html_comments, EtaggedMarkdown, LlmsLink, LlmsSection, LlmsTxt,
+    EtaggedMarkdown, LlmsLink, LlmsSection, LlmsTxt, llms_response, strip_html_comments,
 };
-pub use robots::{RobotsTxt, AI_SEARCH_BOTS, AI_TRAINING_BOTS};
+pub use robots::{AI_SEARCH_BOTS, AI_TRAINING_BOTS, RobotsTxt};
 pub use x_robots::{XRobotsTag, XRobotsTagLayer, XRobotsTagService};

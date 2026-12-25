@@ -1,7 +1,7 @@
 //! 本机到远程之间的 TCP 转发代理，模拟网络断开与恢复：关闭时新连接立即被丢弃、在途连接被切断，本机收到真实传输层连接错误而非远端 HTTP 状态码。
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::io::copy_bidirectional;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;

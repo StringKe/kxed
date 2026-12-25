@@ -6,7 +6,7 @@ use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::NotFound;
 use crate::sdui::{RecordPage, TableQuery, Viewer};
 use sea_orm::{ActiveModelTrait, EntityTrait, IntoActiveModel, QueryFilter, TryIntoModel};
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 
 impl<E: EntityTrait> SeaOrmStore<E>
 where

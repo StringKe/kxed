@@ -52,15 +52,15 @@ pub mod __private {
 
 pub use config::SettingsConfig;
 pub use events::{
-    FeatureFlagChangeAction, FeatureFlagChangedEvent, SettingChangedEvent, SettingsChangeEvent,
-    SettingsEventBus, DEFAULT_EVENT_CHANNEL_CAPACITY,
+    DEFAULT_EVENT_CHANNEL_CAPACITY, FeatureFlagChangeAction, FeatureFlagChangedEvent,
+    SettingChangedEvent, SettingsChangeEvent, SettingsEventBus,
 };
 pub use flags::{
-    require_feature, AppCtxFeatures, FeatureFlagStore, FeatureMeta, FeatureOverrideRow,
+    AppCtxFeatures, FEATURES_TABLE, FeatureFlagStore, FeatureMeta, FeatureOverrideRow,
     FeatureRollout, FeatureScopeConfig, FeatureScopeLoader, FeatureScopeOverride, FeatureSnapshot,
-    FeatureStoreFuture, FeatureSummary, Features, FeaturesError, RequireFeature,
-    RequireFeatureService, ScopeOption, ScopeOptionsFuture, SqlFeatureFlagStore, FEATURES_TABLE,
-    MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
+    FeatureStoreFuture, FeatureSummary, Features, FeaturesError, MAX_FEATURE_NAME_BYTES,
+    MAX_OVERRIDES, MAX_SCOPE_BYTES, RequireFeature, RequireFeatureService, ScopeOption,
+    ScopeOptionsFuture, SqlFeatureFlagStore, require_feature,
 };
 #[cfg(any(
     feature = "settings-fly",
@@ -75,13 +75,14 @@ pub use flags::{
 )]
 pub use fly::{FeaturesPage, SettingsPage};
 pub use groups::{
-    AppCtxSettings, SettingsError, SettingsField, SettingsFieldKind, SettingsGroup, SettingsRow,
-    SettingsStore, SettingsStoreFuture, SqlSettingsStore, MAX_SETTINGS_BYTES, SETTINGS_TABLE,
+    AppCtxSettings, MAX_SETTINGS_BYTES, SETTINGS_TABLE, SettingsError, SettingsField,
+    SettingsFieldKind, SettingsGroup, SettingsRow, SettingsStore, SettingsStoreFuture,
+    SqlSettingsStore,
 };
 pub use plugin::{SettingsCapability, SettingsPlugin};
 pub use tables::{
-    SettingsTables, SettingsTablesError, DEFAULT_FEATURES_TABLE, DEFAULT_FEATURES_WRITE_LOCK_TABLE,
-    DEFAULT_SETTINGS_TABLE,
+    DEFAULT_FEATURES_TABLE, DEFAULT_FEATURES_WRITE_LOCK_TABLE, DEFAULT_SETTINGS_TABLE,
+    SettingsTables, SettingsTablesError,
 };
 
 #[cfg(doctest)]

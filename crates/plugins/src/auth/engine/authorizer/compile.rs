@@ -1,6 +1,6 @@
 use super::CompiledPolicies;
 use crate::auth::engine::builtin_policies::builtin_guardrail_policies;
-use crate::auth::engine::store::{to_cedar_uid, StoredPolicyTemplate, StoredTemplateLink};
+use crate::auth::engine::store::{StoredPolicyTemplate, StoredTemplateLink, to_cedar_uid};
 use cedar_policy::{PolicyId, PolicySet, Schema, SlotId, Template, ValidationMode, Validator};
 use kxed_core::auth::AuthzError;
 use std::collections::{HashMap, HashSet};

@@ -1,11 +1,11 @@
 #[cfg(feature = "i18n-db")]
 mod db_overrides;
 
-use crate::i18n::loader::{load_from_dir, PluginCatalogSource};
-use crate::i18n::reload::{watch_catalogs, WatchTarget};
+use crate::i18n::loader::{PluginCatalogSource, load_from_dir};
+use crate::i18n::reload::{WatchTarget, watch_catalogs};
 use crate::i18n::route_policy::RouteLocaleRule;
 use crate::i18n::sites::{
-    load_site_catalogs, site_catalog_dirs, SiteCatalogRegistry, SiteCatalogSource,
+    SiteCatalogRegistry, SiteCatalogSource, load_site_catalogs, site_catalog_dirs,
 };
 use crate::i18n::validation::validation_messages;
 use crate::i18n::{I18nConfig, LanguageSetup};
@@ -24,13 +24,13 @@ use kxed_core::plugin::PluginError;
 
 #[cfg(feature = "i18n-db")]
 use crate::i18n::db::{
-    translations_migrations, translations_migrations_for, translations_migrations_unchecked,
-    I18nTables, TranslationStore,
+    I18nTables, TranslationStore, translations_migrations, translations_migrations_for,
+    translations_migrations_unchecked,
 };
 #[cfg(feature = "i18n-db")]
-use crate::seaorm::sea_orm_migration::MigrationTrait;
-#[cfg(feature = "i18n-db")]
 use crate::seaorm::SeaOrmPlugin;
+#[cfg(feature = "i18n-db")]
+use crate::seaorm::sea_orm_migration::MigrationTrait;
 #[cfg(feature = "i18n-db")]
 use kxed_i18n::I18nError;
 #[cfg(feature = "i18n-db")]

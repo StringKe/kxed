@@ -152,7 +152,11 @@ mod tests {
             PINNED.windows(2).all(|pair| pair[0].0 < pair[1].0),
             "PINNED versions must ascend"
         );
-        assert_eq!(latest, crate::fabric::HELLO_VERSION, "the newest PINNED entry must be the current HELLO_VERSION; append one when it is bumped");
+        assert_eq!(
+            latest,
+            crate::fabric::HELLO_VERSION,
+            "the newest PINNED entry must be the current HELLO_VERSION; append one when it is bumped"
+        );
         let names: Vec<&str> = pinned.iter().map(|(name, _)| *name).collect();
         assert_eq!(
             names,
@@ -161,7 +165,11 @@ mod tests {
         );
         for ((name, payload), (_, bytes)) in samples.iter().zip(pinned) {
             let encoded = encode_event_frame("ev", payload).unwrap();
-            assert_eq!(hex(&encoded), *bytes, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md");
+            assert_eq!(
+                hex(&encoded),
+                *bytes,
+                "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump crate::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md"
+            );
             let frame = unhex(bytes);
             let decoded = decode_event_frame(&frame).unwrap();
             assert_eq!(

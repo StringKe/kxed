@@ -120,7 +120,7 @@ fn names_crate(attr: &proc_macro2::TokenStream) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_generation, SOURCE_DATE_EPOCH_FLOOR};
+    use super::{SOURCE_DATE_EPOCH_FLOOR, build_generation};
 
     const NOW: u64 = 1_790_000_000;
 

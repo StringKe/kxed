@@ -1,10 +1,10 @@
 use crate::mail::pop3::codec::{ensure_message_size, map_pop3_error};
-use crate::mail::pop3::metrics::{error_outcome, Pop3MetricGuard};
-use crate::mail::pop3::transport::{connect_session, LivePop3Client};
+use crate::mail::pop3::metrics::{Pop3MetricGuard, error_outcome};
+use crate::mail::pop3::transport::{LivePop3Client, connect_session};
 use crate::mail::pop3::{Pop3AccountConfig, Pop3Config, Pop3Fake, Pop3FetchedMail, Pop3UidlEntry};
 use crate::mail::{InboundMail, InboundMailLimits, MailError};
-use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::AppCtx;
+use kxed_core::plugin::{PluginError, PluginResult};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;

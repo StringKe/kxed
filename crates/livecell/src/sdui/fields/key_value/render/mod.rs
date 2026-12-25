@@ -6,12 +6,12 @@ use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
 use crate::sdui::fields::{render_button, text_button, wire};
 use crate::sdui::schema::{
-    field::FieldChrome, prepared::PreparedField, shape::Leaf, ClosureCtx, ElementKind, Size,
+    ClosureCtx, ElementKind, Size, field::FieldChrome, prepared::PreparedField, shape::Leaf,
 };
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{render_to_string, view, AttrBagExt, Lazy, PreEscaped, RenderSink};
+use crate::sdui::{AttrBagExt, Lazy, PreEscaped, RenderSink, render_to_string, view};
 use parts::{render_delete_button, render_headings, render_key_control, render_step};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
 

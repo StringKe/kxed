@@ -1,4 +1,4 @@
-use super::{statement_shape, MAX_SQL_BYTES};
+use super::{MAX_SQL_BYTES, statement_shape};
 use kxed_core::audit::SqlDialect;
 
 fn shapes(dialect: Option<SqlDialect>, cases: &[(&str, &str)]) {
@@ -24,10 +24,16 @@ fn literals_become_placeholders_and_identifiers_stay() {
                 "UPDATE a SET b = x'ff', c = $$raw$$, d = $body$x $$ y$body$ -- 'secret'\nWHERE e = $1",
                 "UPDATE a SET b = ?, c = ?, d = ? WHERE e = $1",
             ),
-            ("SELECT /* user 7 */  col_2\n\tFROM t", "SELECT col_2 FROM t"),
+            (
+                "SELECT /* user 7 */  col_2\n\tFROM t",
+                "SELECT col_2 FROM t",
+            ),
             ("SELECT 'unterminated", "SELECT ?"),
             ("SELECT U&'d\\0061t' AS u", "SELECT ? AS u"),
-            ("SELECT data #>> '{secret}' FROM t", "SELECT data #>> ? FROM t"),
+            (
+                "SELECT data #>> '{secret}' FROM t",
+                "SELECT data #>> ? FROM t",
+            ),
         ],
     );
 }

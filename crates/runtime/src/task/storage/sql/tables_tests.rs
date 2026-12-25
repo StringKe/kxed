@@ -178,15 +178,17 @@ mod sqlite_regression_tests {
         assert_eq!(claimed.len(), 1);
         let lease = claimed[0].lease.unwrap();
         assert!(store.renew(lease, Duration::from_secs(30)).await.unwrap());
-        assert!(store
-            .finish(
-                lease,
-                TaskStatus::Succeeded,
-                Bytes::from_static(b"ok"),
-                Duration::from_secs(60),
-            )
-            .await
-            .unwrap());
+        assert!(
+            store
+                .finish(
+                    lease,
+                    TaskStatus::Succeeded,
+                    Bytes::from_static(b"ok"),
+                    Duration::from_secs(60),
+                )
+                .await
+                .unwrap()
+        );
         let snap = store.inspect(normal_id).await.unwrap().found().unwrap();
         assert_eq!(snap.status, TaskStatus::Succeeded);
         assert!(count_rows(&store, &tables.records).await >= 1);
@@ -214,18 +216,20 @@ mod sqlite_regression_tests {
             .unwrap();
         assert_eq!(due.schedules.len(), 1);
         let cron_task = make_admission(200, "custom_cron", b"cron-in");
-        assert!(store
-            .advance_cron(CronAdvance {
-                id: schedule_id,
-                incarnation: stored_cron.incarnation,
-                scheduled_unix_ms: 1_000,
-                next_due_unix_ms: Some(2_000),
-                task: cron_task,
-                retention: Duration::from_secs(60),
-                admit: true,
-            })
-            .await
-            .unwrap());
+        assert!(
+            store
+                .advance_cron(CronAdvance {
+                    id: schedule_id,
+                    incarnation: stored_cron.incarnation,
+                    scheduled_unix_ms: 1_000,
+                    next_due_unix_ms: Some(2_000),
+                    task: cron_task,
+                    retention: Duration::from_secs(60),
+                    admit: true,
+                })
+                .await
+                .unwrap()
+        );
         let occurrences = store
             .cron_occurrences(CronOccurrenceQuery {
                 id: schedule_id,
@@ -236,15 +240,17 @@ mod sqlite_regression_tests {
             .await
             .unwrap();
         assert_eq!(occurrences.len(), 1);
-        assert!(store
-            .cancel_cron(
-                schedule_id,
-                stored_cron.incarnation,
-                Duration::from_secs(60),
-                Actor::system(),
-            )
-            .await
-            .unwrap());
+        assert!(
+            store
+                .cancel_cron(
+                    schedule_id,
+                    stored_cron.incarnation,
+                    Duration::from_secs(60),
+                    Actor::system(),
+                )
+                .await
+                .unwrap()
+        );
         assert_eq!(count_rows(&store, &tables.cron_schedules).await, 1);
         assert_eq!(count_rows(&store, &tables.cron_occurrences).await, 1);
 

@@ -1,5 +1,5 @@
-use crate::task::sync::{Arc, Mutex, MutexGuard, RwLock};
 use crate::task::QueueSettings;
+use crate::task::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 配置过或被 `#[task(queue)]` 声明过的队列各一个计数器；未单独配置的 `default` 只受全局执行槽约束。

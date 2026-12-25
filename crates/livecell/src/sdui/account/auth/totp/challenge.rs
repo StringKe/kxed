@@ -1,6 +1,6 @@
 //! TOTP 验证页面 Schema：登录第二步，只有一个六位验证码字段。
 
-use super::{code_field, FIELD_TOTP_CODE};
+use super::{FIELD_TOTP_CODE, code_field};
 use crate::sdui::account::auth::render_submit;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Rule, Schema, Validator};
 use crate::sdui::{Action, RenderSink, TextInput};

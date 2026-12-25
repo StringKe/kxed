@@ -110,7 +110,7 @@ rquickjs-sys = { path = "third_party/rquickjs-sys" }
 
 [workspace.package]
 version = "0.0.19-alpha"
-edition = "2021"
+edition = "2024"
 rust-version = "1.101.0"
 license = "MIT OR Apache-2.0"
 description = "Rust backend framework unifying HTTP, WebSocket, TCP, UDP, Task, Cron, Event, and Resident from single process to multi-node cluster"

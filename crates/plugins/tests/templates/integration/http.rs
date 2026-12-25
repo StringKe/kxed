@@ -1,10 +1,10 @@
 use crate::support::Fixture;
+use axum::Router;
 use axum::body::Body;
 use axum::extract::Path;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};

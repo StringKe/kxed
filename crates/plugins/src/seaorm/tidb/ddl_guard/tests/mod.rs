@@ -1,9 +1,9 @@
 use super::{
-    build_mysql_add_index_ddl, drop_index_if_exists, ensure_index, ensure_index_with_comment,
-    index_exists, reject_duplicates, DEFAULT_DUPLICATE_SAMPLE_LIMIT,
+    DEFAULT_DUPLICATE_SAMPLE_LIMIT, build_mysql_add_index_ddl, drop_index_if_exists, ensure_index,
+    ensure_index_with_comment, index_exists, reject_duplicates,
 };
-use crate::seaorm::audit::{columns_with_comments, columns_with_default_comments};
 use crate::seaorm::SqlDialect;
+use crate::seaorm::audit::{columns_with_comments, columns_with_default_comments};
 use kxed_core::audit::ActorIdKind;
 use sea_orm::sea_query::{MysqlQueryBuilder, Table};
 
@@ -67,9 +67,11 @@ async fn sqlite_ddl_guard_index_lifecycle_and_duplicate_rejection() {
         .await
         .unwrap();
 
-    assert!(!index_exists(&db, "e4_items", "idx_e4_tenant_code")
-        .await
-        .unwrap());
+    assert!(
+        !index_exists(&db, "e4_items", "idx_e4_tenant_code")
+            .await
+            .unwrap()
+    );
     ensure_index_with_comment(
         &db,
         "e4_items",
@@ -80,15 +82,21 @@ async fn sqlite_ddl_guard_index_lifecycle_and_duplicate_rejection() {
     )
     .await
     .unwrap();
-    assert!(index_exists(&db, "e4_items", "idx_e4_tenant_code")
-        .await
-        .unwrap());
-    assert!(drop_index_if_exists(&db, "e4_items", "idx_e4_tenant_code")
-        .await
-        .unwrap());
-    assert!(!drop_index_if_exists(&db, "e4_items", "idx_e4_tenant_code")
-        .await
-        .unwrap());
+    assert!(
+        index_exists(&db, "e4_items", "idx_e4_tenant_code")
+            .await
+            .unwrap()
+    );
+    assert!(
+        drop_index_if_exists(&db, "e4_items", "idx_e4_tenant_code")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !drop_index_if_exists(&db, "e4_items", "idx_e4_tenant_code")
+            .await
+            .unwrap()
+    );
 
     // 含 NULL 的重复行允许建唯一键；非空重复组必须被 reject_duplicates 拦截并返回样例。
     db.execute_unprepared(
@@ -108,9 +116,11 @@ async fn sqlite_ddl_guard_index_lifecycle_and_duplicate_rejection() {
     .expect_err("duplicate non-null keys must be rejected");
     let msg = err.to_string();
     assert!(msg.contains("t1|A x2"), "{msg}");
-    assert!(!index_exists(&db, "e4_items", "uk_e4_tenant_code")
-        .await
-        .unwrap());
+    assert!(
+        !index_exists(&db, "e4_items", "uk_e4_tenant_code")
+            .await
+            .unwrap()
+    );
 
     db.execute_unprepared("DELETE FROM e4_items WHERE id = 4")
         .await
@@ -133,9 +143,11 @@ async fn sqlite_ddl_guard_index_lifecycle_and_duplicate_rejection() {
     )
     .await
     .unwrap();
-    assert!(index_exists(&db, "e4_items", "uk_e4_tenant_code")
-        .await
-        .unwrap());
+    assert!(
+        index_exists(&db, "e4_items", "uk_e4_tenant_code")
+            .await
+            .unwrap()
+    );
 }
 
 #[cfg(feature = "seaorm-mysql")]

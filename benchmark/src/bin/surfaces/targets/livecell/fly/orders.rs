@@ -1,11 +1,11 @@
 use kxed::plugins::livecell::fly::sdui::{
-    cell_text, FilterOption, MemoryRecords, PageLanguage, Schema, SelectFilter, SharedRecordSource,
-    Table, TableState, TextColumn, TextInput, Viewer,
+    FilterOption, MemoryRecords, PageLanguage, Schema, SelectFilter, SharedRecordSource, Table,
+    TableState, TextColumn, TextInput, Viewer, cell_text,
 };
 use kxed::plugins::livecell::fly::{
     PanelAccess, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 
 pub(super) const ROWS: u64 = 600;
 pub(super) const STATUSES: [&str; 3] = ["open", "paid", "refunded"];

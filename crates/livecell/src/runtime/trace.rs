@@ -1,6 +1,6 @@
 //! Livecell 运行时核心阶段（mount / event / render / diff / push / resource）的零开销 trace 上报辅助。
 
-use kxed_core::debug_trace::{record_with, TraceEntry, TraceSeverity};
+use kxed_core::debug_trace::{TraceEntry, TraceSeverity, record_with};
 use std::time::Instant;
 
 const PANEL_ID: &str = "livecell";

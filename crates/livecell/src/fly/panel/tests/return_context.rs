@@ -4,8 +4,8 @@ use super::Access;
 use crate::fly::panel::Panel;
 use crate::fly::resource::tests::support::Notes;
 use crate::sdui::{LivecellRuntime, Viewer};
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 async fn edit_page(query: Option<&str>) -> String {
     let runtime = LivecellRuntime::default();

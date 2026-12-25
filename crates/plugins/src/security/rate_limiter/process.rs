@@ -1,11 +1,11 @@
 //! 进程内 GCRA 业务计数表，直接维护理论到达时刻以支持只读 [`RateLimiter::peek`](super::RateLimiter::peek)、原子退回与按键清零。
 
-use super::status::{status, status_raw, RateStatus};
+use super::status::{RateStatus, status, status_raw};
 use super::table::Table;
 use super::{RateBudget, RateLimitError, RateQuota};
 use crate::security::route_rate::keyed_counter::MAX_KEYS;
-use std::collections::hash_map::RandomState;
 use std::collections::HashMap;
+use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Instant;

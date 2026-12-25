@@ -37,27 +37,27 @@ mod slug_tests;
 mod tests;
 
 pub use blind_index::{
-    BlindIndexKeyError, BlindIndexKeyRing, BLIND_INDEX_HEX_LEN, BLIND_INDEX_KEY_BYTES,
+    BLIND_INDEX_HEX_LEN, BLIND_INDEX_KEY_BYTES, BlindIndexKeyError, BlindIndexKeyRing,
     MIN_BLIND_INDEX_KEY_BYTES,
 };
 pub use cipher::{Crypto, CryptoError};
 pub use config::AppConfig;
 pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, SameSite};
-pub use key::{is_weak_key_bytes, AppKey, AppKeyError, AppKeyRing, MIN_APP_KEY_BYTES};
-pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
+pub use key::{AppKey, AppKeyError, AppKeyRing, MIN_APP_KEY_BYTES, is_weak_key_bytes};
+pub use layer::{RequireSignature, RequireSignatureLayer, require_signature};
 pub use scoped_cookies::ScopedCookies;
 pub use secret::{
-    decrypt_secret, decrypt_secret_with_aad, encrypt_secret, encrypt_secret_with_aad,
-    is_encrypted_secret, mask_secret, SECRET_CIPHERTEXT_PREFIX,
+    SECRET_CIPHERTEXT_PREFIX, decrypt_secret, decrypt_secret_with_aad, encrypt_secret,
+    encrypt_secret_with_aad, is_encrypted_secret, mask_secret,
 };
 pub use signer::{SignatureError, Signer};
 pub use slug::{
-    format_cookie_name, format_prefixed_name, is_valid_app_slug, slugify_app_name,
-    MAX_APP_NAME_BYTES, MAX_APP_SLUG_BYTES,
+    MAX_APP_NAME_BYTES, MAX_APP_SLUG_BYTES, format_cookie_name, format_prefixed_name,
+    is_valid_app_slug, slugify_app_name,
 };
 pub use webhook::{
-    VerifiedWebhook, Webhook, WebhookConfigError, WebhookScheme, WebhookSecretError, WebhookSource,
-    WebhookSources, WebhooksConfig, UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE,
+    UNTIMED_REPLAY_RETENTION, VerifiedWebhook, WEBHOOK_TOLERANCE, Webhook, WebhookConfigError,
+    WebhookScheme, WebhookSecretError, WebhookSource, WebhookSources, WebhooksConfig,
 };
 
 pub use crate::ctx::AppCtxCrypto;

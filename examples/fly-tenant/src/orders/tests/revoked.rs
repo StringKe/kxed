@@ -1,4 +1,4 @@
-use super::{order, revoke_admin, runtime, Shop};
+use super::{Shop, order, revoke_admin, runtime};
 use crate::orders::store::Draft;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 

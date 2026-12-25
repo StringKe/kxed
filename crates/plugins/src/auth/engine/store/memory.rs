@@ -1,6 +1,6 @@
 use super::{
-    now_utc_us, EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,
-    StoredPolicyTemplate, StoredTemplateLink,
+    EntityStore, StoreDelta, StoredEdge, StoredEntity, StoredManifest, StoredPolicy,
+    StoredPolicyTemplate, StoredTemplateLink, now_utc_us,
 };
 use crate::auth::engine::audit::{AuthzAuditSink, TracingAuthzAuditSink};
 use kxed_core::audit::Actor;

@@ -1,8 +1,8 @@
-use crate::fabric::codec::{encode_wire, Frame};
+use crate::fabric::codec::{Frame, encode_wire};
 use crate::fabric::handle::{AckSummary, FabricHandle, NodeTargets, RejectSummary};
 use crate::fabric::metrics::Metrics;
 use crate::fabric::types::{
-    AckError, Dest, Envelope, EnvelopeParts, NodeId, Reject, TopicId, MAX_PAYLOAD, TRACE_LEN,
+    AckError, Dest, Envelope, EnvelopeParts, MAX_PAYLOAD, NodeId, Reject, TRACE_LEN, TopicId,
 };
 use bytes::Bytes;
 use std::sync::atomic::Ordering;

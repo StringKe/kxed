@@ -1,13 +1,13 @@
 //! 纯本机模式下 IPC 流的三种守卫结局：服务端撤销已有会话后一个复查间隔内关流，drain 发 `unavailable`，认证存储持续不可用发 `authentication_unavailable`。身份来自本机 `AuthPlugin` 的认证记录，不经登出。
 
-use crate::support::{desktop, keychain, stream, until, Frames};
+use crate::support::{Frames, desktop, keychain, stream, until};
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions,
     LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession, UnavailableCause,
 };
+use kxed_core::HttpDrainSignal;
 use kxed_core::stream_guard::REVALIDATE_INTERVAL;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::HttpDrainSignal;
 use kxed_runtime::procedure::{Credential, ProcedurePlugin};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

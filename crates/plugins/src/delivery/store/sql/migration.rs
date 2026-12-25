@@ -3,9 +3,9 @@
 use super::super::DeliveryTables;
 use super::comments::ensure_comments;
 use super::schema::ensure_schema_with_dialect;
+use crate::seaorm::SqlDialect;
 use crate::seaorm::sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
 use crate::seaorm::sea_orm_migration;
-use crate::seaorm::SqlDialect;
 
 /// 返回使用默认 `kxed_delivery_*` 表名的 SeaORM 迁移条目。
 pub fn delivery_migrations() -> Vec<Box<dyn sea_orm_migration::MigrationTrait>> {

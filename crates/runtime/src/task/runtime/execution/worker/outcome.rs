@@ -1,12 +1,12 @@
 use super::WorkerResult;
+use crate::task::TaskId;
 use crate::task::context::AttemptControl;
 use crate::task::entry::WorkItem;
 use crate::task::metrics::AttemptOutcome;
 use crate::task::middleware::Verdict;
 use crate::task::registry::ErasedRunner;
-use crate::task::runtime::execution::dispatch::Dispatched;
 use crate::task::runtime::Execution;
-use crate::task::TaskId;
+use crate::task::runtime::execution::dispatch::Dispatched;
 use kxed_core::{CallFailure, CaughtPanic, FailureClass};
 use tokio::time::Instant;
 
@@ -126,7 +126,7 @@ pub(super) fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
         }
         WorkerResult::NoExecutor => AttemptOutcome::Lost,
         WorkerResult::Cancelled | WorkerResult::Handoff { .. } | WorkerResult::Snoozed(_) => {
-            return None
+            return None;
         }
     })
 }

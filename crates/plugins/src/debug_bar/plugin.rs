@@ -1,6 +1,6 @@
 //! `DebugBarPlugin` 六阶段生命周期接线：默认关闭零开销；生产 fail-closed 强校验访问控制。
 
-use crate::debug_bar::access::{derive_cookie_key, DebugAccessCheck};
+use crate::debug_bar::access::{DebugAccessCheck, derive_cookie_key};
 use crate::debug_bar::config::DebugBarConfig;
 use crate::debug_bar::gate::{DebugGateLayer, DebugGateState};
 use crate::debug_bar::http::router;

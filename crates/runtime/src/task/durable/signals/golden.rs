@@ -1,6 +1,6 @@
 //! `KIND_TASK_SETTLE` 结算唤醒帧（`Notification`）的 postcard 字节基线：依次编码 `admitted`（1 字节）、`settled`（varint 条数加 16 字节 `TaskId`）与 `lanes`（1 字节位图）。
 
-use super::{Notification, Signals, MAX_NOTIFICATION_BYTES};
+use super::{MAX_NOTIFICATION_BYTES, Notification, Signals};
 use crate::task::{TaskId, TaskSubmitError};
 use futures_util::FutureExt;
 

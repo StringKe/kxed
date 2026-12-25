@@ -9,7 +9,7 @@ use crate::mesh::plugin::MeshHandlerRegistrar;
 use crate::mesh::{AppCtxMesh, MeshConfig, MeshPeerConfig, MeshPlugin};
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AttrValue, Authorizer, AuthzRequest, EntityUid};
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppCtx, SecretString};
 use std::collections::BTreeMap;
 use std::sync::Arc;

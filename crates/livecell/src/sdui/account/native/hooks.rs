@@ -4,7 +4,7 @@
 use crate::document::DocumentHookMeta;
 use crate::hooks::{AccountHook, HookPayload};
 use crate::sdui::schema::{ClosureCtx, SchemaComponent, SchemaNode};
-use crate::sdui::{view, RenderCtx, RenderSink, RenderSsr, SimplePage};
+use crate::sdui::{RenderCtx, RenderSink, RenderSsr, SimplePage, view};
 
 /// 供账户页与主表单消费的轻量 Hook 视图（Copy）。
 #[derive(Clone, Copy)]

@@ -1,7 +1,7 @@
-use crate::assembly::{configured_process_topology, DefaultAssembly};
+use crate::App;
+use crate::assembly::{DefaultAssembly, configured_process_topology};
 use crate::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use crate::server::RuntimeConfigParts;
-use crate::App;
 
 impl App {
     /// 与 start 同一判定：注册实例报 [`Plugin::check_config`]、只声明的类型报 [`Plugin::check_type_config`]，再报进程内实现面与依赖图。

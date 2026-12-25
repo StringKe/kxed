@@ -1,4 +1,4 @@
-use super::repetition::{check, paragraphs, scanned, THRESHOLD};
+use super::repetition::{THRESHOLD, check, paragraphs, scanned};
 
 /// 互不重复的汉字，避免周期串让窗口在别的位置也对上。
 fn shared(length: usize) -> String {
@@ -16,7 +16,9 @@ fn documents(files: &[(&str, String)]) -> Vec<String> {
 }
 
 fn tail(document: &str, line: usize, length: usize, owner: &str, owner_line: usize) -> String {
-    format!("{document}:{line}: repeats {length} characters of {owner}:{owner_line}; keep the detail in its owner listed in docs/maintainers/WRITING.md#细节归属 and link to it")
+    format!(
+        "{document}:{line}: repeats {length} characters of {owner}:{owner_line}; keep the detail in its owner listed in docs/maintainers/WRITING.md#细节归属 and link to it"
+    )
 }
 
 #[test]
@@ -28,11 +30,13 @@ fn fifty_shared_characters_across_files_fail_and_forty_nine_pass() {
     ]);
     assert_eq!(found, [tail("docs/B.md", 3, 50, "docs/A.md", 1)]);
     let short = shared(THRESHOLD - 1);
-    assert!(documents(&[
-        ("docs/A.md", format!("甲{short}乙\n")),
-        ("docs/B.md", format!("丙{short}丁\n"))
-    ])
-    .is_empty());
+    assert!(
+        documents(&[
+            ("docs/A.md", format!("甲{short}乙\n")),
+            ("docs/B.md", format!("丙{short}丁\n"))
+        ])
+        .is_empty()
+    );
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use crate::rpc::codegen::java::names::{javadoc, member, pascal};
 use crate::rpc::codegen::java::types::Types;
-use kxed_runtime::procedure::description::{is_unit, DescribedProcedure, ProcedureDescription};
+use kxed_runtime::procedure::description::{DescribedProcedure, ProcedureDescription, is_unit};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -48,11 +48,16 @@ pub fn generate(server: &Value, package: Option<&str>, class: &str) -> Result<St
     let idempotent = crate::rpc::codegen::idempotent_by_name(&[server])?;
     let mut types = Types::new(&description.types);
     if description.types.contains_key(class) {
-        return Err(format!("type `{class}` has the same name as the client class; name the output file differently"));
+        return Err(format!(
+            "type `{class}` has the same name as the client class; name the output file differently"
+        ));
     }
     types.declare_named()?;
     let methods = methods(&description.procedures, &mut types)?;
-    let mut out = format!("// 由 `./app rpc java` 生成（api_version {}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n", description.api_version);
+    let mut out = format!(
+        "// 由 `./app rpc java` 生成（api_version {}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n",
+        description.api_version
+    );
     if let Some(package) = package {
         out.push_str(&format!("package {package};\n"));
     }
@@ -106,7 +111,10 @@ fn methods(
     for procedure in procedures {
         let method = member(&procedure.name);
         if let Some(other) = seen.insert(method.clone(), &procedure.name) {
-            return Err(format!("procedures `{other}` and `{}` both become the Java method `{method}`; rename one of them", procedure.name));
+            return Err(format!(
+                "procedures `{other}` and `{}` both become the Java method `{method}`; rename one of them",
+                procedure.name
+            ));
         }
         let base = pascal(&procedure.name);
         let parameter = if is_unit(&procedure.input) {

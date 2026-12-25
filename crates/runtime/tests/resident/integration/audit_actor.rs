@@ -1,6 +1,6 @@
 //! Resident 回调审计身份合同：调用方的请求身份不随信封进入实体任务，`activate`、`handle` 与 `deactivate` 均以内部操作者 `resident` 运行。
 
-use kxed_core::audit::{current_actor, within_actor, Actor};
+use kxed_core::audit::{Actor, current_actor, within_actor};
 use kxed_core::plugin::AppState;
 use kxed_runtime::resident::{
     DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentService, ResidentSettings,

@@ -1,4 +1,4 @@
-use super::support::{users, Render};
+use super::support::{Render, users};
 use crate::hooks::{
     HookAmbient, HookPayload, HookResourcePageKind, HookScope, RenderHookRegistration,
     RenderHookRegistry, RenderHookRuntime, TableHook,

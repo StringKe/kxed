@@ -1,6 +1,6 @@
-use super::support::{users, Render};
-use crate::sdui::table::{Table, TextColumn};
+use super::support::{Render, users};
 use crate::sdui::SchemaComponentExt;
+use crate::sdui::table::{Table, TextColumn};
 
 async fn render(build: impl FnOnce(Table) -> Table) -> String {
     let state = users(2).await;
@@ -38,8 +38,9 @@ async fn select_all_writes_every_column_at_once_and_reset_greys_out_at_the_decla
         "{select_all}"
     );
     assert!(
-        select_all
-            .contains("data-livecell-update-value=\"[&quot;name&quot;,&quot;email&quot;,&quot;status&quot;]\""),
+        select_all.contains(
+            "data-livecell-update-value=\"[&quot;name&quot;,&quot;email&quot;,&quot;status&quot;]\""
+        ),
         "{select_all}"
     );
     let reset = button(&html, "Reset");

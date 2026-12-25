@@ -1,7 +1,7 @@
 //! 单实例网络分区演练：对端健康实例正常读写并撤销令牌期间，被隔离实例的认证以 `Unavailable` 失败而不凭本地状态放行；分区解除后被隔离实例同样拒绝该已撤销令牌。
 
 use super::server::{Engine, Server};
-use super::{bounded, issue, rejection, until_async, Accepting, ACTOR_IDS, OPERATION_TIMEOUT};
+use super::{ACTOR_IDS, Accepting, OPERATION_TIMEOUT, bounded, issue, rejection, until_async};
 use kxed_core::{ExposeSecret, GuardName};
 use kxed_plugins::auth::sea_orm::DatabaseConnection;
 use kxed_plugins::auth::{AuthError, AuthSessions, SqlAuthStore, StatefulAuthConfig};

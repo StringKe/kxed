@@ -1,4 +1,4 @@
-use super::{attrs, generics, signature, Kind};
+use super::{Kind, attrs, generics, signature};
 use syn::ItemFn;
 
 /// 返回类型的 Ok 一侧按类型末段认出 `Streamed`，与 `Found` 的识别方式一致，类型别名认不出，由 `position.rs` 生成的 const 断言按 `OutputShape::STREAM` 兜底。
@@ -32,7 +32,9 @@ pub(super) fn check(
     let fail = |message: String| Err(syn::Error::new(span, message));
     if let Some(position) = &args.position {
         if args.public {
-            return fail(format!("#[{label}(public)] has no caller to carry to another process; drop public or the execution position"));
+            return fail(format!(
+                "#[{label}(public)] has no caller to carry to another process; drop public or the execution position"
+            ));
         }
         if kind == Kind::Subscription {
             return fail(format!(
@@ -43,18 +45,24 @@ pub(super) fn check(
             return fail("#[query] reads and has no side effect to persist; a durable job is a #[mutation(task)]. A query that computes elsewhere takes dispatch".to_owned());
         }
         if returns_stream(parts.output) {
-            return fail(format!("#[{label}] returns Streamed<T>, which stays in the receiving process and is pushed to the caller as it is produced; drop dispatch, task and resident, and run the work behind the stream in the body (for a job that must survive a disconnect, return its TaskRef from a #[mutation(task)] instead)"));
+            return fail(format!(
+                "#[{label}] returns Streamed<T>, which stays in the receiving process and is pushed to the caller as it is produced; drop dispatch, task and resident, and run the work behind the stream in the body (for a job that must survive a disconnect, return its TaskRef from a #[mutation(task)] instead)"
+            ));
         }
         if let attrs::Position::Resident { .. } = position {
             if parts.bound.is_some() || parts.input.is_none() {
-                return fail(format!("#[{label}(resident(..))] takes `ctx: &AppCtx, state: &mut Type, input: Input` and picks the resident by the input field named in key"));
+                return fail(format!(
+                    "#[{label}(resident(..))] takes `ctx: &AppCtx, state: &mut Type, input: Input` and picks the resident by the input field named in key"
+                ));
             }
         }
     }
     if args.public
         && (!args.roles.is_empty() || !args.permissions.is_empty() || !args.can.is_empty())
     {
-        return fail(format!("#[{label}(public)] allows anonymous callers, so it cannot also require role, permission or can"));
+        return fail(format!(
+            "#[{label}(public)] allows anonymous callers, so it cannot also require role, permission or can"
+        ));
     }
     if args.public && args.internal {
         return fail(format!("#[{label}] cannot be both public and internal"));
@@ -70,7 +78,9 @@ pub(super) fn check(
         ));
     }
     if args.recent_auth.is_some() && (args.public || args.internal) {
-        return fail(format!("#[{label}(recent_auth = ..)] checks a signed-in caller's password confirmation, so it cannot be public or internal"));
+        return fail(format!(
+            "#[{label}(recent_auth = ..)] checks a signed-in caller's password confirmation, so it cannot be public or internal"
+        ));
     }
     if args.topic.is_some() && kind != Kind::Subscription {
         return fail(format!(
@@ -117,8 +127,12 @@ pub(super) fn check(
         )?;
     }
     match (parts.bound.is_some(), args.can.is_empty()) {
-        (true, true) => fail(format!("#[{label}] binds a record with `Found<..>`, which does no authorization; add can = \"<action>\" so the Policy judges the record")),
-        (false, false) => fail(format!("#[{label}(can = ..)] judges a bound record; add a `Found<E>` parameter right after `&AppCtx`")),
+        (true, true) => fail(format!(
+            "#[{label}] binds a record with `Found<..>`, which does no authorization; add can = \"<action>\" so the Policy judges the record"
+        )),
+        (false, false) => fail(format!(
+            "#[{label}(can = ..)] judges a bound record; add a `Found<E>` parameter right after `&AppCtx`"
+        )),
         _ => Ok(()),
     }
 }

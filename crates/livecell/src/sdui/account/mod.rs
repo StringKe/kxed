@@ -18,12 +18,12 @@ pub use native::{AccountForm, AccountInput, AccountNavItem, AccountPage};
 pub use page::SimplePage;
 pub use profile::DEFAULT_ACCOUNT_LABEL;
 pub use search::{
-    search_loader, GlobalSearch, GlobalSearchError, GlobalSearchSource, GlobalSearchState,
-    SearchEvent, SearchLoader, SearchQuery, SearchResult, SearchStatus, DEFAULT_MIN_LENGTH,
-    DEFAULT_SEARCH_DEBOUNCE, DEFAULT_SEARCH_LIMIT, KEY_TERM, SEARCH_FIELD_ROOT,
+    DEFAULT_MIN_LENGTH, DEFAULT_SEARCH_DEBOUNCE, DEFAULT_SEARCH_LIMIT, GlobalSearch,
+    GlobalSearchError, GlobalSearchSource, GlobalSearchState, KEY_TERM, SEARCH_FIELD_ROOT,
+    SearchEvent, SearchLoader, SearchQuery, SearchResult, SearchStatus, search_loader,
 };
 pub use tenant::{
-    TenantChoice, TenantSubmit, TenantSwitcher, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER,
+    DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER, TenantChoice, TenantSubmit, TenantSwitcher,
 };
 
 crate::sdui::schema::impl_schema_render!(

@@ -12,7 +12,7 @@ mod vars;
 use crate::baseline::HostProfile;
 use docker::{DockerConfig, Registry};
 pub use instance::Instance;
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 pub use partition::{Cut, Plane};
 pub use signal::signal;
 pub use spawn::Launch;
@@ -102,7 +102,7 @@ impl Launcher {
             Ok(other) => {
                 return Err(format!(
                     "KXED_BENCH_LAUNCHER must be local, docker or ssh, got {other:?}"
-                ))
+                ));
             }
             Err(error) => return Err(format!("KXED_BENCH_LAUNCHER: {error}")),
         };
@@ -125,7 +125,9 @@ impl Launcher {
     pub fn topology(&self) -> &'static str {
         match self.mode {
             Mode::Local => "same host, ephemeral loopback sockets",
-            Mode::Docker(..) => "one container per instance in one Linux VM, each with its own network namespace, IP and cpuset",
+            Mode::Docker(..) => {
+                "one container per instance in one Linux VM, each with its own network namespace, IP and cpuset"
+            }
             Mode::Ssh(_) => "one machine per instance on a private network",
         }
     }
@@ -135,7 +137,9 @@ impl Launcher {
         match self.mode {
             Mode::Local => "same-host Unix microseconds",
             Mode::Docker(..) => "one VM kernel clock shared by all containers; Unix microseconds",
-            Mode::Ssh(_) => "per-machine Unix microseconds synchronized by NTP; cross-machine latency includes clock offset",
+            Mode::Ssh(_) => {
+                "per-machine Unix microseconds synchronized by NTP; cross-machine latency includes clock offset"
+            }
         }
     }
 
@@ -149,11 +153,7 @@ impl Launcher {
 
     /// 监听端口：隔离模式用固定端口，local 模式用 0 让内核分配。
     pub fn port(&self, fixed: u16) -> u16 {
-        if self.isolated() {
-            fixed
-        } else {
-            0
-        }
+        if self.isolated() { fixed } else { 0 }
     }
 
     /// local 模式持有一个已绑定的 socket，直到调用方在拉起进程前释放它。

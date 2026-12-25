@@ -1,9 +1,9 @@
 use super::stream::{audit_event, download_response};
 use super::{CursorPage, ExportAuditEvent, ExportOptions};
 #[cfg(feature = "xlsx")]
-use crate::xlsx::{XlsxOptions, XlsxWriter};
-#[cfg(feature = "xlsx")]
 use crate::TabularFormat;
+#[cfg(feature = "xlsx")]
+use crate::xlsx::{XlsxOptions, XlsxWriter};
 use crate::{CellValue, SpreadsheetError, TabularSchema};
 use axum::response::Response;
 #[cfg(feature = "xlsx")]

@@ -3,7 +3,7 @@ use super::super::condition::declared;
 use super::super::graph::blocked::BlockedChildren;
 use super::super::graph::candidates::Placements;
 use super::super::graph::links::{GraphKey, TaskKey};
-use super::super::{record, SqlTaskStore, TaskStoreError};
+use super::super::{SqlTaskStore, TaskStoreError, record};
 use super::{ClaimCandidate, WindowKey};
 use crate::task::storage::StoredTaskType;
 use sea_orm::sea_query::{Cond, SelectStatement};

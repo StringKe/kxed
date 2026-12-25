@@ -4,7 +4,7 @@ use crate::plugin::lifecycle::{ManagerState, PluginManager, PluginNode};
 use crate::plugin::{
     AppState, CleanupBarrier, LifecyclePhase, PluginError, PluginPhase, PluginResult, PluginStop,
 };
-use hook::{bounded_hook, completion_barrier_hook, HookOutcome};
+use hook::{HookOutcome, bounded_hook, completion_barrier_hook};
 use std::time::{Duration, Instant};
 
 /// begin_drain 只负责停止接纳，把它限制在总窗口的一小段，剩下的留给真正的收尾。

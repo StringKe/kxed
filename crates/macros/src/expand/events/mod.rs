@@ -5,7 +5,7 @@ use crate::support::wire::{
 use crate::support::{add_serde_derives, event_path, set_once};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use syn::{parse_macro_input, ItemStruct, LitStr};
+use syn::{ItemStruct, LitStr, parse_macro_input};
 
 mod on;
 

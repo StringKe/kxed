@@ -1,9 +1,9 @@
 //! 文本输入列与数字输入列。
 
+use super::super::TableColumn;
 use super::super::builders::{column_builders, column_edit_builders};
 use super::super::chrome::{Column, ColumnAlign};
 use super::super::prepared::PreparedColumn;
-use super::super::TableColumn;
 use super::ColumnEdit;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
 use crate::sdui::{AttrBagExt, RenderSink};

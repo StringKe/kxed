@@ -1,13 +1,13 @@
 //! 把一个 entry 渲染成 `<dl>` 里的一组：wrapper 承载 chrome 与排版，`<dt>` 是 label 与它的四个槽，`<dd>` 是值、装饰、四个内容槽、复制按钮与 helper，tooltip 是包在值外的 SDUI Tooltip。
 
-use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
+use super::chrome::{Entry, PreparedEntry};
 use crate::sdui::actions::CopyButton;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::IconPosition;
-use crate::sdui::schema::{shape, Closure, ClosureCtx, ElementKind, SchemaComponent};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, shape};
 use crate::sdui::{
-    push_assets, push_style, render_with_assets, AttrBag, AttrBagExt, RenderSink, Tooltip,
+    AttrBag, AttrBagExt, RenderSink, Tooltip, push_assets, push_style, render_with_assets,
 };
 
 /// inline 是每个 entry 一个布尔开关，与 `EntryAlign` 同理写成 inline style，不为它新增 utility class；CSS 只保留 label 堆叠在值上方这一种默认排版。

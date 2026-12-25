@@ -1,8 +1,8 @@
-use super::{installed_user_push, NotificationPushed};
+use super::{NotificationPushed, installed_user_push};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::UserNotice;
 use kxed_core::{PushError, Reject, Uid};
-use kxed_runtime::event::{__event_codec, encode_event, event_json_from_parts, Event};
+use kxed_runtime::event::{__event_codec, Event, encode_event, event_json_from_parts};
 use serde_json::json;
 
 fn notice() -> UserNotice {

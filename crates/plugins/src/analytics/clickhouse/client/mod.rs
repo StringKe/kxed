@@ -4,10 +4,10 @@ mod tests;
 mod wire;
 
 pub(super) use params::Params;
-pub(super) use wire::{decode, text_cell, Rows};
+pub(super) use wire::{Rows, decode, text_cell};
 
-use crate::search::http::HttpClient;
 use crate::search::SearchError;
+use crate::search::http::HttpClient;
 use kxed_utils::log_gate::LogWindow;
 use reqwest::{Method, StatusCode};
 

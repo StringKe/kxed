@@ -2,7 +2,7 @@
 
 use super::{app, command, migrated, refused, text};
 use kxed::testing::EVENT_LIMIT;
-use nix::fcntl::{fcntl, FcntlArg, FdFlag, OFlag};
+use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl};
 use nix::pty::openpty;
 use std::fs::File;
 use std::io::{Read, Write};

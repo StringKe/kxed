@@ -4,10 +4,10 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use axum::{Json, Router};
 use kxed_plugins::dns::{
-    acs3_sign, Acs3Request, AliDnsConfig, DnsDeleteOutcome, DnsError, DnsRecordClient,
-    DnsRecordData, DnsRecordKey, DnsRecordSpec, DnsRecordType, DnsWriteOutcome,
+    Acs3Request, AliDnsConfig, DnsDeleteOutcome, DnsError, DnsRecordClient, DnsRecordData,
+    DnsRecordKey, DnsRecordSpec, DnsRecordType, DnsWriteOutcome, acs3_sign,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
@@ -234,11 +234,13 @@ async fn creates_with_remark_marker_is_idempotent_and_updates_in_place() {
         client.upsert(&moved).await.unwrap(),
         DnsWriteOutcome::Updated
     );
-    assert!(state
-        .calls
-        .lock()
-        .unwrap()
-        .contains(&"UpdateDomainRecord".to_owned()));
+    assert!(
+        state
+            .calls
+            .lock()
+            .unwrap()
+            .contains(&"UpdateDomainRecord".to_owned())
+    );
     assert_eq!(state.records.lock().unwrap()[0]["value"], "203.0.113.9");
     let apex = spec("example.com", [203, 0, 113, 1], "gw-websites:42");
     client.upsert(&apex).await.unwrap();

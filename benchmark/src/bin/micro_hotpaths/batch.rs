@@ -1,6 +1,6 @@
 use super::messages::median;
 use kxed::plugins::livecell::sdui::table::{FilterValueErrorKind, TableQuery};
-use kxed::serde_json::{json, Value};
+use kxed::serde_json::{Value, json};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -38,7 +38,9 @@ pub(super) fn run() {
                     }
                     start.elapsed().as_nanos() / iterations
                 });
-                println!("FILTER_BATCH kind={kind} size={size} distinct={distinct} limit={limit} median_ns={ns}");
+                println!(
+                    "FILTER_BATCH kind={kind} size={size} distinct={distinct} limit={limit} median_ns={ns}"
+                );
             }
         }
     }

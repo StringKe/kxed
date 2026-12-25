@@ -3,9 +3,9 @@
 use super::ResourcePage;
 use crate::hooks::{DashboardHook, HookPayload};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
-use crate::sdui::widgets::{render_widget, Widget};
+use crate::sdui::widgets::{Widget, render_widget};
 use crate::sdui::{
-    view, Lazy, LiveComponent, RenderCtx, RenderSink, RenderSsr, StatusView, Style, ViewState,
+    Lazy, LiveComponent, RenderCtx, RenderSink, RenderSsr, StatusView, Style, ViewState, view,
 };
 use serde_json::Value;
 

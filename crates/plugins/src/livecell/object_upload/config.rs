@@ -1,12 +1,12 @@
 //! `livecell.uploads.*`：上传在共享对象存储里的 key 前缀、单次请求上限、直传字节上限与 token 签名密钥；连接参数归 `object_store.s3.*`，`LivecellPlugin::with_object_store_uploads` 开启后前缀非法或密钥缺失会让预检与 build 失败。
 
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use kxed_core::crypto::AppConfig;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use kxed_livecell::UploadTokenKey;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::time::Duration;
 
 /// `AppKey::derive` 的用途名；改动它等于换掉签发全部已存上传 token 的密钥。
@@ -69,7 +69,9 @@ impl ConfigSection for ObjectStoreUploadConfig {
             ));
         }
         if self.token_key.is_none() && !self.previous_token_keys.is_empty() {
-            return Err(invalid("previous_token_keys requires token_key; keys derived from app.key rotate with app.previous_keys"));
+            return Err(invalid(
+                "previous_token_keys requires token_key; keys derived from app.key rotate with app.previous_keys",
+            ));
         }
         ConfigError::ensure_duration_range(
             Self::NAMESPACE,

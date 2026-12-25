@@ -1,5 +1,5 @@
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::store::{is_stale_version, DomainEventStore, InboxCommit};
+use crate::domain_events::store::{DomainEventStore, InboxCommit, is_stale_version};
 use crate::domain_events::subscription::{SubscriptionEntry, SubscriptionHandler};
 use crate::domain_events::types::{DomainEventEnvelope, InboxOutcome, VersionedKey};
 use kxed_core::AppCtx;

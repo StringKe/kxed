@@ -1,5 +1,5 @@
 use super::cron_service::wait_occurrences;
-use super::service_support::{settings, Host, Probe};
+use super::service_support::{Host, Probe, settings};
 use super::support::DatabaseFixture;
 use jiff::Timestamp;
 use kxed_core::audit::Actor;

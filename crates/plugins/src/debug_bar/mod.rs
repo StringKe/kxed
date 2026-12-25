@@ -14,7 +14,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use access::{DebugAccessCheck, DEBUG_ACTION, DEBUG_COOKIE, DEBUG_HEADER};
+pub use access::{DEBUG_ACTION, DEBUG_COOKIE, DEBUG_HEADER, DebugAccessCheck};
 pub use config::{DebugBarActivation, DebugBarConfig, MAX_TRACES};
 pub use layer::layer;
 pub use plugin::DebugBarPlugin;

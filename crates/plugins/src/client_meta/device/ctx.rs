@@ -1,7 +1,7 @@
 use crate::client_meta::device::{ClientHints, DeviceDetector, DeviceInfo};
 use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
 use axum::http::HeaderMap;
+use axum::http::request::Parts;
 use kxed_core::{AppCtx, AppErr};
 use std::convert::Infallible;
 use std::sync::Arc;

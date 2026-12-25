@@ -1,8 +1,8 @@
 use super::super::{check_dead_name, command_service as service};
-use super::{stopped_note, ALL_ROWS};
+use super::{ALL_ROWS, stopped_note};
 use crate::task::{
-    DeadLetterCursor, DeadLetterQuery, DeadLetterReplay, TaskControlError, TaskId, TaskLookupError,
-    TaskPlugin, TaskService, TaskStatus, MAX_DEAD_LETTER_PAGE,
+    DeadLetterCursor, DeadLetterQuery, DeadLetterReplay, MAX_DEAD_LETTER_PAGE, TaskControlError,
+    TaskId, TaskLookupError, TaskPlugin, TaskService, TaskStatus,
 };
 use kxed_core::command::{Cell, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr};

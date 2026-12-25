@@ -4,7 +4,7 @@ mod support;
 
 use kxed::plugins::auth::RevokeScope;
 use kxed::prelude::*;
-use support::{app, check, sessions, token, Http};
+use support::{Http, app, check, sessions, token};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

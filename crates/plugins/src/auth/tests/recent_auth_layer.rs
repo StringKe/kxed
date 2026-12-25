@@ -1,9 +1,9 @@
-use super::recent_auth::{boot, identity, password, recent_auth, required, WINDOW};
-use crate::auth::{require_recent_auth, RECENT_AUTH_HEADER};
+use super::recent_auth::{WINDOW, boot, identity, password, recent_auth, required};
+use crate::auth::{RECENT_AUTH_HEADER, require_recent_auth};
+use axum::Router;
 use axum::body::Body;
 use axum::http::Request;
 use axum::routing::put;
-use axum::Router;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, Identity, RequestContext, StatusCode};
 use std::sync::Arc;

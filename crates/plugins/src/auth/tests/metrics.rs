@@ -47,8 +47,10 @@ async fn every_authentication_result_is_counted_under_the_primary_guard() {
         assert_eq!(metrics.decisions_total("user", outcome), 1, "{outcome:?}");
     }
     assert_eq!(metrics.decisions_total("user", AuthOutcome::Unavailable), 0);
-    assert!(metrics
-        .render_metrics()
-        .contains("kxed_auth_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 1\n"));
+    assert!(
+        metrics
+            .render_metrics()
+            .contains("kxed_auth_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 1\n")
+    );
     manager.shutdown().await.unwrap();
 }

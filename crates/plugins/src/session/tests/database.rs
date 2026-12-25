@@ -1,6 +1,6 @@
 use super::backend::boot;
-use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::SeaOrmPlugin;
+use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::session::{SessionPlugin, SessionReader, SessionStoreLocality};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;

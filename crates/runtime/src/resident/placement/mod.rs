@@ -1,8 +1,8 @@
 //! 进程级放置视图、租约生命周期与准入状态。
 
 use crate::fabric::NodeId;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::time::Instant;
 

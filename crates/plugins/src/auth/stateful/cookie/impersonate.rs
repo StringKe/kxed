@@ -1,7 +1,7 @@
 //! 模拟登录：在共享 Cookie 上切换为目标账户的认证记录并搁置真实操作者记录；操作者记录失效时模拟会话同步失效，退出模拟时直接绑回原操作者记录。
 
 use super::cookie_store_broken;
-use crate::auth::stateful::{now, AuthStore, Impersonation};
+use crate::auth::stateful::{AuthStore, Impersonation, now};
 use crate::auth::{
     AuthError, AuthEvent, AuthPrincipal, AuthSessionInfo, AuthSessions, LoginOptions, RevokeScope,
 };

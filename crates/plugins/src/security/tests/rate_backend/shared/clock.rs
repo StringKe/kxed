@@ -4,12 +4,12 @@ use super::unique;
 use crate::redis::RedisPlugin;
 use crate::security::tests::support::from_peer;
 use crate::security::{RateLimitError, RateLimiter, RateQuota, SecurityPlugin};
+use axum::Router;
 use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{Request, StatusCode};
 use axum::routing::get;
-use axum::Router;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{EVENT_LIMIT, PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use std::net::Ipv4Addr;
 use std::process::Command;
@@ -89,7 +89,9 @@ impl FakeClockServer {
 
     /// 先写临时文件再 rename：libfaketime 每次取时间都重读偏移文件，读到截断后的空文件会让服务器进程退出。
     fn jump_to(&self, offset_secs: i64) {
-        let line = format!("echo {offset_secs:+} > /var/lib/faketime/offset.next && mv /var/lib/faketime/offset.next /var/lib/faketime/offset");
+        let line = format!(
+            "echo {offset_secs:+} > /var/lib/faketime/offset.next && mv /var/lib/faketime/offset.next /var/lib/faketime/offset"
+        );
         docker(&["exec", &self.name, "sh", "-c", &line]);
     }
 }

@@ -1,10 +1,10 @@
 //! 导航批量裁决、并发在途与异步可见性测试。
 
 use super::labels;
-use crate::sdui::panel::navigation::NavigationAccess;
-use crate::sdui::panel::tests::{admin_navigation, DenyPrefix};
-use crate::sdui::panel::{Navigation, NavigationGroup, NavigationItem};
 use crate::sdui::Viewer;
+use crate::sdui::panel::navigation::NavigationAccess;
+use crate::sdui::panel::tests::{DenyPrefix, admin_navigation};
+use crate::sdui::panel::{Navigation, NavigationGroup, NavigationItem};
 use std::future::Ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

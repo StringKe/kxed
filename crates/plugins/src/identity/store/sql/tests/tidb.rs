@@ -388,15 +388,17 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         .unwrap()
         .unwrap();
     assert_eq!(joined.user.id, 1001);
-    assert!(store
-        .touch_and_renew_session(
-            3001,
-            UtcTimestamp::from_unix_micros(1_760_999_000_000_000),
-            now,
-            None
-        )
-        .await
-        .unwrap());
+    assert!(
+        store
+            .touch_and_renew_session(
+                3001,
+                UtcTimestamp::from_unix_micros(1_760_999_000_000_000),
+                now,
+                None
+            )
+            .await
+            .unwrap()
+    );
     assert_eq!(
         store
             .find_session_by_id(3001)
@@ -407,46 +409,50 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         abs_exp
     );
 
-    assert!(store
-        .create_tenant(TenantRecord {
-            id: "t1".to_owned(),
-            realm_id: "default".to_owned(),
-            name: "TiDB Org".to_owned(),
-            status: TenantStatus::Active,
-            status_reason: None,
-            lock_version: 0,
-            created_at: now,
-            created_by_id: None,
-            created_by_type: None,
-            updated_at: now,
-            updated_by_id: None,
-            updated_by_type: None,
-            deleted_at: None,
-            deleted_by_id: None,
-            deleted_by_type: None,
-        })
-        .await
-        .unwrap());
-    assert!(store
-        .add_membership(MembershipRecord {
-            id: 4001,
-            tenant_id: "t1".to_owned(),
-            user_id: 1001,
-            role: "owner".to_owned(),
-            status: MembershipStatus::Active,
-            active_membership_key: Some(MembershipRecord::make_active_key("t1", 1001)),
-            created_at: now,
-            created_by_id: None,
-            created_by_type: None,
-            updated_at: now,
-            updated_by_id: None,
-            updated_by_type: None,
-            deleted_at: None,
-            deleted_by_id: None,
-            deleted_by_type: None,
-        })
-        .await
-        .unwrap());
+    assert!(
+        store
+            .create_tenant(TenantRecord {
+                id: "t1".to_owned(),
+                realm_id: "default".to_owned(),
+                name: "TiDB Org".to_owned(),
+                status: TenantStatus::Active,
+                status_reason: None,
+                lock_version: 0,
+                created_at: now,
+                created_by_id: None,
+                created_by_type: None,
+                updated_at: now,
+                updated_by_id: None,
+                updated_by_type: None,
+                deleted_at: None,
+                deleted_by_id: None,
+                deleted_by_type: None,
+            })
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .add_membership(MembershipRecord {
+                id: 4001,
+                tenant_id: "t1".to_owned(),
+                user_id: 1001,
+                role: "owner".to_owned(),
+                status: MembershipStatus::Active,
+                active_membership_key: Some(MembershipRecord::make_active_key("t1", 1001)),
+                created_at: now,
+                created_by_id: None,
+                created_by_type: None,
+                updated_at: now,
+                updated_by_id: None,
+                updated_by_type: None,
+                deleted_at: None,
+                deleted_by_id: None,
+                deleted_by_type: None,
+            })
+            .await
+            .unwrap()
+    );
 }
 
 #[tokio::test]

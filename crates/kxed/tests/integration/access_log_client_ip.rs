@@ -3,8 +3,8 @@
 
 use super::transport_limits::{split_response, transport_config};
 use kxed::axum::routing::get;
-use kxed::logging::tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use kxed::logging::tracing_subscriber::Registry;
+use kxed::logging::tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -56,7 +56,9 @@ impl Plugin for MainRoute {
 
 async fn get_from(addr: SocketAddr, path: &str, host: &str, client: &str) -> String {
     let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
-    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nX-Forwarded-For: {client}\r\nConnection: close\r\n\r\n");
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {host}\r\nX-Forwarded-For: {client}\r\nConnection: close\r\n\r\n"
+    );
     stream.write_all(request.as_bytes()).await.expect("request");
     let mut response = Vec::new();
     let _ = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response)).await;

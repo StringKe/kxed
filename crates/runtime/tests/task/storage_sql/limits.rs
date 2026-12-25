@@ -1,11 +1,11 @@
-use super::support::{admission, claim, declaration, DatabaseFixture};
+use super::support::{DatabaseFixture, admission, claim, declaration};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
-use kxed_runtime::task::storage::{
-    CronAdmission, CronScan, CronStore, StoredTaskType, TaskStore, MAX_CRON_SCAN_EXCLUDED,
-    MAX_STORE_DECLARATIONS,
-};
 use kxed_runtime::task::CronScheduleId;
+use kxed_runtime::task::storage::{
+    CronAdmission, CronScan, CronStore, MAX_CRON_SCAN_EXCLUDED, MAX_STORE_DECLARATIONS,
+    StoredTaskType, TaskStore,
+};
 
 /// 注册表放行的声明数上限必须能在一条领取或扫描语句里表达；目标声明放在最后，过滤条件的每一层都要参与匹配。
 fn full_declarations() -> Vec<StoredTaskType> {

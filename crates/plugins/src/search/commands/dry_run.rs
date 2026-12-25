@@ -1,9 +1,9 @@
 //! `search dead retry` / `search relay run` / `search outbox purge` 的 `--dry-run` 只读预览：零写库、不领取租约、不调用搜索引擎写入。
 
-use crate::search::sync::{backlogs, SyncRelay, MAX_REPLAY_ROWS};
 use crate::search::SearchError;
-use kxed_core::command::{Cell, Output, Record};
+use crate::search::sync::{MAX_REPLAY_ROWS, SyncRelay, backlogs};
 use kxed_core::AppErr;
+use kxed_core::command::{Cell, Output, Record};
 use std::collections::BTreeSet;
 
 const PAGE_SIZE: u64 = 512;
@@ -132,7 +132,7 @@ async fn count_dead_ids(relay: &SyncRelay, index: &str, ids: &[u64]) -> Result<u
 mod tests {
     use super::{preview_dead_retry, preview_outbox_purge, preview_relay_run};
     use crate::seaorm::sea_orm::{ConnectOptions, ConnectionTrait, Database};
-    use crate::search::sync::{self, backlogs, SyncRegistry, SyncRelay};
+    use crate::search::sync::{self, SyncRegistry, SyncRelay, backlogs};
     use crate::search::{ConfiguredSearchEngine, MemoryEngine, Search};
     use kxed_core::command::Output;
     use serde_json::json;

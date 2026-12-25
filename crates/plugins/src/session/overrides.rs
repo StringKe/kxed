@@ -192,8 +192,8 @@ fn extract_local_login_return_to(location: &str, local_login_path: &str) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::http::header::HOST;
     use axum::http::HeaderMap;
+    use axum::http::header::HOST;
 
     #[test]
     fn expand_next_prefers_authoritative_request_scheme_over_spoofed_forwarded_proto() {
@@ -248,9 +248,9 @@ mod tests {
 
     #[tokio::test]
     async fn rejected_redirect_host_returns_structured_app_err_response() {
+        use axum::Router;
         use axum::body::Body;
         use axum::routing::get;
-        use axum::Router;
         use tower::ServiceExt;
 
         let redirect = Arc::new(SessionLoginRedirect {

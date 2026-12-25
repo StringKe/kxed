@@ -1,4 +1,4 @@
-use super::{section_error, SecurityConfig};
+use super::{SecurityConfig, section_error};
 use axum::http::{HeaderName, HeaderValue};
 use ipnet::IpNet;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};

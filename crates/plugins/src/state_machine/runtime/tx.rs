@@ -1,11 +1,11 @@
+use crate::state_machine::StateMachineError;
 use crate::state_machine::core::{
     AfterTransitionEvent, AfterTransitionHook, EventKey, FireOptions, StateKey, TransitionOutcome,
 };
-use crate::state_machine::runtime::{run_hooks, BoundMachine, TypedRecord};
+use crate::state_machine::runtime::{BoundMachine, TypedRecord, run_hooks};
 use crate::state_machine::store::{CreateResult, SqlStateMachineStore};
-use crate::state_machine::StateMachineError;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
 impl<S, E, C> BoundMachine<S, E, C>
 where

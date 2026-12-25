@@ -128,11 +128,11 @@ pub async fn run_managed_worker_loop<E, RunRound, ExternalWake, ExternalWakeFut>
 
 #[cfg(test)]
 mod tests {
-    use super::{run_managed_worker_loop, ManagedWorkerConfig};
+    use super::{ManagedWorkerConfig, run_managed_worker_loop};
     use crate::outbox::ManagedRoundOutcome;
     use kxed_core::plugin::{BackgroundDrain, PluginStopSignal};
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
     use tokio::sync::Notify;
 

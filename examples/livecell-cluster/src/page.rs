@@ -100,7 +100,7 @@ impl LiveComponent for ClusterPage {
             target => {
                 return Err(kxed::plugins::livecell::LiveError::not_found(format!(
                     "unknown event {target}"
-                )))
+                )));
             }
         }
         Ok(())

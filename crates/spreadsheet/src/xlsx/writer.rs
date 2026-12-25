@@ -239,11 +239,7 @@ fn cell_text(text: &str, sanitize: bool) -> String {
 
 fn header_style(bold: bool) -> Format {
     let format = Format::new().set_background_color(Color::RGB(0xF1F5F9));
-    if bold {
-        format.set_bold()
-    } else {
-        format
-    }
+    if bold { format.set_bold() } else { format }
 }
 
 fn estimate_width(title: &str, example: Option<&str>) -> f64 {

@@ -1,12 +1,12 @@
-use super::{build_service, MockTransport, OrderCreated};
+use super::{MockTransport, OrderCreated, build_service};
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::SubscriptionRegistry;
 use crate::domain_events::store::{DomainEventStore, SqlDomainEventStore};
 use crate::domain_events::types::{DomainEventEnvelope, InboxOutcome, VersionedKey};
 use kxed_core::AppErr;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, Statement};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Barrier;
 
 async fn sqlite_concurrent_db() -> (DatabaseConnection, tempfile::TempDir) {
@@ -294,11 +294,13 @@ async fn sqlite_inbox_tx_rollback_on_business_failure_allows_clean_retry() {
     ));
     assert_eq!(count_rows(&db, "biz_writes").await, 0);
     assert_eq!(count_rows(&db, "kxed_domain_inbox").await, 0);
-    assert!(store
-        .get_watermark("billing-tx", "ord-rb")
-        .await
-        .unwrap()
-        .is_none());
+    assert!(
+        store
+            .get_watermark("billing-tx", "ord-rb")
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     // 重试同一事件成功落库，再次重放返回 DuplicateSkipped。
     let outcome = store
@@ -319,11 +321,13 @@ async fn sqlite_inbox_tx_rollback_on_business_failure_allows_clean_retry() {
     assert_eq!(outcome, InboxOutcome::Processed);
     assert_eq!(count_rows(&db, "biz_writes").await, 1);
     assert_eq!(count_rows(&db, "kxed_domain_inbox").await, 1);
-    assert!(store
-        .get_watermark("billing-tx", "ord-rb")
-        .await
-        .unwrap()
-        .is_some());
+    assert!(
+        store
+            .get_watermark("billing-tx", "ord-rb")
+            .await
+            .unwrap()
+            .is_some()
+    );
 
     let dup = store
         .execute_inbox_tx("billing-tx", &env, vk, |_tx| Box::pin(async { Ok(()) }))
@@ -405,10 +409,12 @@ async fn inbox_retries_preserve_the_watermark_and_business_rows_per_group() {
                     mark.map(|v| (v.schema_version, v.source_updated_at_ms)),
                     old
                 );
-                assert!(!store
-                    .has_inbox_event(group, &env.source_service, &env.event_id)
-                    .await
-                    .unwrap());
+                assert!(
+                    !store
+                        .has_inbox_event(group, &env.source_service, &env.event_id)
+                        .await
+                        .unwrap()
+                );
                 model.insert((group, key), version);
                 writes += 1;
                 InboxOutcome::Processed

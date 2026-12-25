@@ -1,9 +1,9 @@
 //! management `GET /stat` 的 JSON 快照。服务端用它序列化，`stat --remote` 用同一组类型解析，计数字段用对应指标的名词；`--cluster` 经 Fabric 收集的各成员快照也是这个形状。
 
-use crate::server::metrics::build_info::KXED_VERSION;
 use crate::server::Runtime;
-use kxed_core::command::StatSections;
+use crate::server::metrics::build_info::KXED_VERSION;
 use kxed_core::ConfigRepository;
+use kxed_core::command::StatSections;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

@@ -1,8 +1,8 @@
 //! 由表单 schema 派生的表格列，供列表列与表单字段一一对应的产品省去重复声明。
 
 use super::Table;
-use crate::sdui::schema::derived::plain_fields;
 use crate::sdui::schema::IntoSchema;
+use crate::sdui::schema::derived::plain_fields;
 use crate::sdui::table::column::TextColumn;
 use crate::sdui::table::state::TableState;
 

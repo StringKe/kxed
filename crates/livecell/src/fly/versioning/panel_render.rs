@@ -2,17 +2,17 @@
 
 use super::contract::{VersionId, VersionSnapshot, VersionSummary};
 use super::panel::{
-    VersionHistoryPanel, VersionPanelMode, VersionPanelView, ACTION_VERSION_COMPARE_CURRENT,
-    ACTION_VERSION_LOAD_MORE, ACTION_VERSION_OPEN_ROLLBACK, ACTION_VERSION_PREVIEW,
-    ACTION_VERSION_PUBLISH, ACTION_VERSION_RETURN_CURRENT, ACTION_VERSION_SELECT_COMPARE,
+    ACTION_VERSION_COMPARE_CURRENT, ACTION_VERSION_LOAD_MORE, ACTION_VERSION_OPEN_ROLLBACK,
+    ACTION_VERSION_PREVIEW, ACTION_VERSION_PUBLISH, ACTION_VERSION_RETURN_CURRENT,
+    ACTION_VERSION_SELECT_COMPARE, VersionHistoryPanel, VersionPanelMode, VersionPanelView,
 };
 use super::panel_views::{render_compare_pane, render_rollback_dialog, render_snapshot_pane};
 use super::source::VersionHistorySource;
 use crate::fly::i18n;
 use crate::sdui::versioning::{VersionBanner, VersionItem, VersionStatus, VersionTimeline};
 use crate::sdui::{
-    icons, view, Alert, Button, Color, Drawer, Lazy, OverlaySize, RenderCtx, RenderSink, RenderSsr,
-    Schema, SchemaRender, Size, Variant,
+    Alert, Button, Color, Drawer, Lazy, OverlaySize, RenderCtx, RenderSink, RenderSsr, Schema,
+    SchemaRender, Size, Variant, icons, view,
 };
 use serde_json::Value;
 

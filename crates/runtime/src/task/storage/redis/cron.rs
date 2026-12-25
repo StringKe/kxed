@@ -1,4 +1,4 @@
-use super::{cron_record, record, retention, scripts, RedisTaskStore};
+use super::{RedisTaskStore, cron_record, record, retention, scripts};
 use crate::task::storage::{
     CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan,
     CronStore, StoredCronOccurrence, StoredCronSchedule, TaskStoreError,

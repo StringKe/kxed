@@ -15,7 +15,7 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ProcessLocalUse, ProcessTopology};
 use resolve::{
-    evaluated, resolve_cookie_backend, resolve_effective_cookie, resolve_keys, StoreInstaller,
+    StoreInstaller, evaluated, resolve_cookie_backend, resolve_effective_cookie, resolve_keys,
 };
 
 enum StoreSource {

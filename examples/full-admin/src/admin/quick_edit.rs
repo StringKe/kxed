@@ -1,7 +1,7 @@
 //! 上下架与预警：运营按表格逐行切换上下架、改库存预警线，改完即写库，不进编辑页。
 //! 每次编辑都由 `Table::edit` 复核列与行都在当前页，再经 service 写入。
 
-use super::page::{field, memory_list, PageCtx};
+use super::page::{PageCtx, field, memory_list};
 use crate::shop::catalog::STATUSES;
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::sdui::{

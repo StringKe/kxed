@@ -1,9 +1,9 @@
 use super::{AnonymousRule, Registry};
+use crate::auth::AuthConfig;
 use crate::auth::config::MAX_PATH_RULES;
 use crate::auth::plugin::LoginPage;
-use crate::auth::AuthConfig;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::{parse_authority, GuardName};
+use kxed_core::{GuardName, parse_authority};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv6Addr;
 

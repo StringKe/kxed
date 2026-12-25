@@ -2,12 +2,12 @@ mod pool;
 
 use bytes::Bytes;
 use kxed_runtime::fabric::{
-    AskError, Dest, FabricHandle, NodeId, ProcessCapabilities, HANDLER_PANIC_PAYLOAD,
-    KIND_TASK_EXECUTE,
+    AskError, Dest, FabricHandle, HANDLER_PANIC_PAYLOAD, KIND_TASK_EXECUTE, NodeId,
+    ProcessCapabilities,
 };
 use kxed_runtime::task::{
-    LocalTaskAdapter, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskRoute,
-    TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES,
+    LocalTaskAdapter, MAX_REMOTE_ENCODED_BYTES, RemoteExecuteError, RemoteExecuteFuture,
+    TaskAffinity, TaskRoute, TaskRouteAdapter,
 };
 use pool::RoutePool;
 use std::time::Duration;
@@ -117,7 +117,7 @@ impl FabricTaskAdapter {
                     withdrawn.push(target);
                     match self.affine_owner(affinity, &withdrawn) {
                         Some(owner) if owner == self.fabric.local_id() => {
-                            return Err(RemoteExecuteError::LocalOwner)
+                            return Err(RemoteExecuteError::LocalOwner);
                         }
                         Some(owner) => target = owner,
                         None => return self.execute_balanced(request, expires_at).await,
@@ -132,7 +132,7 @@ impl FabricTaskAdapter {
                     // 退避期间 membership 可能已移走失联目标；算不出判据时留在原目标，不改投最闲节点。
                     match self.affine_owner(affinity, &withdrawn) {
                         Some(owner) if owner == self.fabric.local_id() => {
-                            return Err(RemoteExecuteError::LocalOwner)
+                            return Err(RemoteExecuteError::LocalOwner);
                         }
                         Some(owner) => target = owner,
                         None => {}

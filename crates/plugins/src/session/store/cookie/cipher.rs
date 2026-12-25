@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::io::{self, Write};
 use time::OffsetDateTime;
 use tower_cookies::Cookie;
-use tower_sessions::session::Id;
 use tower_sessions::Expiry;
+use tower_sessions::session::Id;
 
 const PAYLOAD_VERSION: u8 = 1;
 const COOKIE_SESSION_DOMAIN: &str = "kxed cookie session v1:";

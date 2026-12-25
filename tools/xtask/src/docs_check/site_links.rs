@@ -1,8 +1,8 @@
 //! GitHub 仓库是唯一的公开文档与示例入口，旧官网域名 `https://kxed.dev` 已退役。
 //! 根 README 中不得再链接到 `https://kxed.dev`，请改用仓库相对路径或 `https://github.com/StringKe/kxed`。
 
-use super::read;
 use super::Tracked;
+use super::read;
 use anyhow::Result;
 use std::path::Path;
 

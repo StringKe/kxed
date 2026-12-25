@@ -1,8 +1,8 @@
 use super::super::config_check_tests::{runtime_with, start_outcome};
-use crate::plugin::{Plugin, PluginCapability, PluginDeclaration};
 use crate::App;
-use std::sync::atomic::{AtomicBool, Ordering};
+use crate::plugin::{Plugin, PluginCapability, PluginDeclaration};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct Store;
 

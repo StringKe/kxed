@@ -7,8 +7,8 @@ use crate::resident::error::{ResidentCallError, ResidentError};
 use crate::resident::metrics::{MailboxRejectReason, NotifyDropReason};
 use crate::resident::table::ResidentEnvelope;
 use crate::resident::wire::{
-    self, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame, ResidentReleaseOutcome,
-    ResidentReleaseReply, MAX_PAYLOAD,
+    self, MAX_PAYLOAD, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame,
+    ResidentReleaseOutcome, ResidentReleaseReply,
 };
 use crate::resident::{Resident, ResidentFuture, ResidentId};
 use bytes::Bytes;
@@ -27,8 +27,8 @@ mod tests;
 use release::{absent, accept_release};
 use reply::{encode_business_reply, map_call_error};
 
-pub use notify::dispatch_notify;
 pub use notify::NotifyOutcome;
+pub use notify::dispatch_notify;
 
 /// 按 `kind` 分派到具体 `Resident` 类型的擦除特征，由 `#[resident]` 通过 [`erased_resident`] 构造注册项。
 #[doc(hidden)]
@@ -166,11 +166,11 @@ pub(crate) async fn accept_call<R: Resident>(
             Ok(RouteTarget::Local(handle, budget)) => (handle, budget),
             Ok(RouteTarget::Foreign(_)) => return ResidentCallReply::NotOwner,
             Err(RouteError::Resident(ResidentError::NotRegistered)) => {
-                return ResidentCallReply::NotRegistered
+                return ResidentCallReply::NotRegistered;
             }
             // 容量与邮箱字节耗尽属于过载而非非归属，返回 `Busy` 供调用方退避重试。
             Err(RouteError::Resident(ResidentError::Busy) | RouteError::MailboxBytes) => {
-                return ResidentCallReply::Busy
+                return ResidentCallReply::Busy;
             }
             Err(_) => return ResidentCallReply::NotOwner,
         };
@@ -263,7 +263,7 @@ pub(crate) fn accept_notify<R: Resident>(
         Err(RouteError::Bootstrapping) => return NotifyOutcome::Bootstrapping,
         // 实例、ID 字节或握手占位达到上限属于本机容量饱和，单独计入 `Capacity` 丢弃原因。
         Err(RouteError::Resident(ResidentError::Busy)) => {
-            return NotifyOutcome::Dropped(NotifyDropReason::Capacity)
+            return NotifyOutcome::Dropped(NotifyDropReason::Capacity);
         }
         Err(_) => return NotifyOutcome::Dropped(NotifyDropReason::Unavailable),
     };

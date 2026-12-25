@@ -1,10 +1,10 @@
 use crate::fly::parts::{
-    FlyForm, FlyFormOutcome, FlyFormRender, FormConfirm, ACTION_FORM_SAVE,
-    ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM,
+    ACTION_FORM_SAVE, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FlyForm, FlyFormOutcome,
+    FlyFormRender, FormConfirm,
 };
 use crate::fly::{
-    CreatePage, EditPage, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
-    ACTION_SAVE,
+    ACTION_SAVE, CreatePage, EditPage, ResourceAccess, ResourceContract, ResourceError,
+    ResourceRoutes,
 };
 use crate::sdui::fields::TextInput;
 use crate::sdui::table::RecordPage;
@@ -12,7 +12,7 @@ use crate::sdui::{
     Color, ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx,
     RenderCtx, RenderSsr, Schema, TableQuery, Viewer,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone)]

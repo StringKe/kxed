@@ -49,26 +49,36 @@ async fn sql_session_namespace_shares_or_isolates_records() {
 #[test]
 fn sso_config_validation_rejects_invalid_inputs() {
     assert!(FlySsoConfig::default().validate().is_ok());
-    assert!(FlySsoConfig::enabled()
-        .with_cookie_name("bad name")
-        .validate()
-        .is_err());
-    assert!(FlySsoConfig::enabled()
-        .with_cookie_domain("..example.com")
-        .validate()
-        .is_err());
-    assert!(FlySsoConfig::enabled()
-        .with_cookie_domain(".example.com")
-        .validate()
-        .is_ok());
-    assert!(FlySsoConfig::enabled()
-        .with_login_url("javascript:alert(1)")
-        .validate()
-        .is_err());
-    assert!(FlySsoConfig::enabled()
-        .with_login_url("//evil.com/login")
-        .validate()
-        .is_err());
+    assert!(
+        FlySsoConfig::enabled()
+            .with_cookie_name("bad name")
+            .validate()
+            .is_err()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_cookie_domain("..example.com")
+            .validate()
+            .is_err()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_cookie_domain(".example.com")
+            .validate()
+            .is_ok()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_login_url("javascript:alert(1)")
+            .validate()
+            .is_err()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_login_url("//evil.com/login")
+            .validate()
+            .is_err()
+    );
     for ok_url in [
         "http://{host}:18000/account/login",
         "https://{host}/account/login",
@@ -99,42 +109,54 @@ fn sso_config_validation_rejects_invalid_inputs() {
             "expected invalid login_url: {bad_url}"
         );
     }
-    assert!(FlySsoConfig::enabled()
-        .with_allowed_redirect_hosts([
-            "127.0.0.1",
-            "192.168.22.206",
-            "::1",
-            "[::1]",
-            "*.corp.local",
-            "private",
-            "192.168.0.0/16",
-            "10.0.0.0/8",
-            "172.16.0.0/12",
-            "100.64.0.0/10",
-            "fc00::/7",
-        ])
-        .validate()
-        .is_ok());
-    assert!(FlySsoConfig::enabled()
-        .with_allowed_redirect_hosts(["192.168.0.0/33"])
-        .validate()
-        .is_err());
-    assert!(FlySsoConfig::enabled()
-        .with_allowed_redirect_hosts(["https://a.com"])
-        .validate()
-        .is_err());
-    assert!(FlySsoConfig::enabled()
-        .with_allowed_redirect_hosts(["[::1]:18000"])
-        .validate()
-        .is_err());
-    assert!(FlySsoConfig::enabled()
-        .with_shared_key(SecretString::from("short"))
-        .validate()
-        .is_err());
-    assert!(FlySsoConfig::enabled()
-        .with_stateless(true)
-        .validate()
-        .is_err());
+    assert!(
+        FlySsoConfig::enabled()
+            .with_allowed_redirect_hosts([
+                "127.0.0.1",
+                "192.168.22.206",
+                "::1",
+                "[::1]",
+                "*.corp.local",
+                "private",
+                "192.168.0.0/16",
+                "10.0.0.0/8",
+                "172.16.0.0/12",
+                "100.64.0.0/10",
+                "fc00::/7",
+            ])
+            .validate()
+            .is_ok()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_allowed_redirect_hosts(["192.168.0.0/33"])
+            .validate()
+            .is_err()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_allowed_redirect_hosts(["https://a.com"])
+            .validate()
+            .is_err()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_allowed_redirect_hosts(["[::1]:18000"])
+            .validate()
+            .is_err()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_shared_key(SecretString::from("short"))
+            .validate()
+            .is_err()
+    );
+    assert!(
+        FlySsoConfig::enabled()
+            .with_stateless(true)
+            .validate()
+            .is_err()
+    );
     let valid_64b_key = SecretString::from(base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,
         std::array::from_fn::<u8, 64, _>(|i| (i as u8).wrapping_mul(37).wrapping_add(13)),
@@ -242,8 +264,8 @@ fn sso_diagnostics_and_redis_builder_preflight() {
         use super::seaorm::TOTP_KEY;
         use crate::livecell::FlyAccountPlugin;
         use crate::seaorm::SeaOrmPlugin;
-        use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
         use kxed_core::ConfigLoader;
+        use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 
         let bytes: [u8; 64] = std::array::from_fn(|i| (i as u8).wrapping_mul(37).wrapping_add(13));
         let app_key = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes);

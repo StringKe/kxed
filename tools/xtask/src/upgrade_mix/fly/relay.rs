@@ -1,8 +1,8 @@
 //! NextLc 阶段的通知 relay：节点 0 是 HEAD，节点 2 是 `LC_VERSION` 加一的 image，两个方向的跨版本 relay 帧都被接收方拒收并计数，本机页面不受影响。判据与 `fly-cluster notify-relay` 是同一组。
 
 use super::super::cluster::Cluster;
-use crate::fly_cluster::notify::probe::{cross_version_drop, Node};
-use anyhow::{bail, Result};
+use crate::fly_cluster::notify::probe::{Node, cross_version_drop};
+use anyhow::{Result, bail};
 
 pub(super) fn both_directions(cluster: &Cluster, password: &str) -> Result<()> {
     let node = |index: usize| Node {

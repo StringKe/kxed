@@ -12,11 +12,11 @@ pub(super) use locking::{concurrent_writers, single_connection_writes, target_lo
 pub(super) use scopes::scope_and_concurrency;
 
 use super::*;
-use crate::fly::seaorm::ManyToMany;
 use crate::fly::ResourceErrorKind;
+use crate::fly::seaorm::ManyToMany;
 use crate::sdui::{TableGroup, TableQuery, TableSort};
 use models::{entry_link, note_tag, tag};
-use sea_orm::{sea_query::Index, ColumnTrait, Condition, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, sea_query::Index};
 
 pub(super) async fn schema(db: &DatabaseConnection) {
     let schema = Schema::new(db.get_database_backend());

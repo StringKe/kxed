@@ -1,7 +1,7 @@
 use crate::mail::config::{check_host_and_port, check_tls_guard_for};
 use crate::mail::{MailError, MailTlsMode};
-use rustls::pki_types::ServerName;
 use rustls::ClientConfig;
+use rustls::pki_types::ServerName;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;

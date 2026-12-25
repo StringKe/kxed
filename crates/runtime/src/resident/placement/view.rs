@@ -2,7 +2,7 @@
 
 use super::Locate;
 use crate::fabric::placement::hrw_winner;
-use crate::fabric::{NodeId, MAX_NODES};
+use crate::fabric::{MAX_NODES, NodeId};
 use tokio::time::Instant;
 
 /// 近期视图摘要环形缓冲容量，用于诊断记录。

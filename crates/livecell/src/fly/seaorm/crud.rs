@@ -4,11 +4,11 @@ use crate::fly::ResourceError;
 use crate::fly::ResourceErrorKind::{Denied, Invalid, NotFound};
 use crate::sdui::Viewer;
 use sea_orm::{
-    sea_query::IntoValueTuple, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait,
-    EntityTrait, IntoActiveModel, Iterable, PrimaryKeyToColumn, QueryFilter, TryIntoModel,
-    Value as SeaValue,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, EntityTrait, IntoActiveModel,
+    Iterable, PrimaryKeyToColumn, QueryFilter, TryIntoModel, Value as SeaValue,
+    sea_query::IntoValueTuple,
 };
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 impl<E: EntityTrait> SeaOrmStore<E> {
