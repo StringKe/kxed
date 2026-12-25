@@ -4,7 +4,10 @@ use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::auth::{ActionSchema, Authorizer, EntityTypeSchema, SchemaRegistry};
+use kxed_core::auth::{
+    ActionSchema, Authorizer, AuthzError, AuthzRequest, EntityTypeSchema, EntityUid, PrincipalUid,
+    SchemaRegistry,
+};
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::auth::{AuthPlugin, CedarAuthorizer, PasswordVerifier};
@@ -51,7 +54,18 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     assert!(running.readiness().is_ready());
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Ready);
     assert!(running.state::<PasswordVerifier>().is_some());
-    assert!(running.state::<Arc<dyn Authorizer>>().is_some());
+    let registered_authorizer = running.require_state::<Arc<dyn Authorizer>>()?;
+    let resource = EntityUid::new("Resource", "doc-1")?;
+    let alice_req = AuthzRequest::new(PrincipalUid::new("User", "alice")?, "App::Read")
+        .with_resource(resource.clone(), Default::default());
+    let alice_decision = registered_authorizer.authorize(&alice_req).await?;
+    assert!(alice_decision.is_allowed());
+    let bob_req = AuthzRequest::new(PrincipalUid::new("User", "bob")?, "App::Read")
+        .with_resource(resource, Default::default());
+    assert!(matches!(
+        registered_authorizer.authorize(&bob_req).await,
+        Err(AuthzError::Forbidden { .. })
+    ));
 
     let cache = running.require_state::<Cache>()?;
     let key = "official:consumer";

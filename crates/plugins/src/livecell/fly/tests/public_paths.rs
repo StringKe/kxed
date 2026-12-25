@@ -1,4 +1,4 @@
-//! 只有 Fly 自己挂载的账户路由匿名可达：默认 `required` 下不写配置也能打开登录页，前缀下与账户路由之下应用的路由仍要求登录，未登录的页面导航被送到带 `return_to` 的登录页；显式配置把账户路由重新收紧或 AuthorizationPlugin 没有公开它们时，预检与启动给出同一个错误。
+//! 只有 Fly 自己挂载的账户路由匿名可达：默认 `required` 下不写配置也能打开登录页，前缀下与账户路由之下应用的路由仍要求登录，未登录的页面导航被送到带 `return_to` 的登录页；显式配置把账户路由重新收紧或 `AuthPlugin` 路径规则没有公开它们时，预检与启动给出同一个错误。
 
 use super::service::Directory;
 use crate::auth::{AuthGuards, AuthPlugin, MemoryAuthStore};

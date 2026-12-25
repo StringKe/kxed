@@ -8,7 +8,7 @@ use kxed_core::auth::{AuthzRequest, Initiator, RouteAuthDecl};
 use kxed_core::{AppCtx, AppErr, Identity, RequestContext, StatusCode, TaskIdentity, TenantId};
 use std::sync::Arc;
 
-/// 路径级授权插件（如 `AuthorizationPlugin`）注册的 procedure 入口钩子：让不经 HTTP 路径中间件逐条裁决的适配器（WS、MCP、gRPC、TCP、UDP）同步遵守路径策略与 `deny` 规则。
+/// 授权插件（如 `AuthPlugin` 挂载的 `CedarAuthorizer`）注册的 procedure 入口钩子：让不经 HTTP 路径中间件逐条裁决的适配器（WS、MCP、gRPC、TCP、UDP）同步遵守路径策略与 `deny` 规则。
 pub trait ProcedureAuthorizer: Send + Sync + 'static {
     fn authorize<'a>(
         &'a self,

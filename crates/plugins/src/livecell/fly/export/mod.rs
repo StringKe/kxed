@@ -1,5 +1,5 @@
 //! Fly 列表的导出与导入路由：`with_panels` 回调里 `Panel::register` 交出带 `ExportAction` 或 `ImportAction` 的 Resource，这里把它们挂成 `{list}/export`（支持 `?format=csv|xlsx`）、`{list}/import`、`{list}/import/template` 与 `{list}/import/errors`。
-//! 路由在主 router 上，`AuthPlugin` 与 `AuthorizationPlugin` 的路径规则照常裁决；权限、Panel 准入与租户核对在 Fly 里，这里只取身份、语言与请求体。
+//! 路由在主 router 上，`AuthPlugin` 的路径规则与 `CedarAuthorizer` 策略照常裁决；权限、Panel 准入与租户核对在 Fly 里，这里只取身份、语言与请求体。
 
 mod response;
 mod upload;

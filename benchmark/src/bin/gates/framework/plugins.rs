@@ -227,7 +227,7 @@ async fn verify_admin_guard(http_addr: SocketAddr, users: &AuthSessions) -> Resu
     Ok(())
 }
 
-/// 该路径对认证层匿名可达，无凭据时的 401 只能来自 AuthorizationPlugin 的缺身份分支。
+/// 该路径对认证层匿名可达，无凭据时的 401 只能来自 AuthPlugin 挂载的 Authorizer 缺身份分支。
 async fn verify_default_guard(http_addr: SocketAddr, users: &AuthSessions) -> Result<(), String> {
     let anonymous = http::request(http_addr, USER_PATH, &[]).await?;
     if anonymous.status != 401 {
