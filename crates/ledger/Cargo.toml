@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords = ["ledger", "accounting", "double-entry", "wal", "kxed"]
 categories = ["database", "asynchronous"]
 description = "Double-entry ledger engine, sharded batching runtime, and WAL/SQL storage plugin for kxed"

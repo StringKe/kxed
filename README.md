@@ -6,7 +6,7 @@ kxed 是 Rust 后端框架。用一个函数提供 REST 和 RPC，用同一个�
 
 ## 快速开始
 
-准备 Rust 1.98.1 和 `curl`。要直接运行仓库里的项目，在根目录执行 `cargo run --locked -p kxed-example-hello`，再按 [hello 示例](examples/hello/README.md) 验证。
+准备 Rust 1.101.0 和 `curl`。要直接运行仓库里的项目，在根目录执行 `cargo run --locked -p kxed-example-hello`，再按 [hello 示例](examples/hello/README.md) 验证。
 
 下面从空项目写一个查询，分别用 REST 和 RPC 读取便签数量。只需本机的 8080 端口，无需数据库。
 
@@ -26,7 +26,7 @@ cd my-backend
 name = "my-backend"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 
 [dependencies]
 kxed = "0.0.19-alpha"

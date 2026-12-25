@@ -34,10 +34,13 @@ impl NavigationAuthorizer for RouteAuthorizer {
 impl RouteAuthorizer {
     fn is_active(&self) -> bool {
         #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-        if self.guards.is_some() {
-            return true;
+        {
+            self.guards.is_some()
         }
-        false
+        #[cfg(not(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth"))))]
+        {
+            false
+        }
     }
 
     async fn decide(&self, path: &str, viewer: &Viewer) -> NavigationDecision {

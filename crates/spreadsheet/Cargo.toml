@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords = ["spreadsheet", "csv", "xlsx", "export", "kxed"]
 categories = ["encoding", "parser-implementations", "asynchronous"]
 description = "CSV/XLSX tabular import, streaming export, async job orchestration, and Fly integration for kxed"

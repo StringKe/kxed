@@ -49,7 +49,7 @@
 
 | 工具 | 用途 | 安装方式 | 缺失后果 |
 |---|---|---|---|
-| rustup | 全仓构建与工具链管理 | 按 [rustup.rs](https://rustup.rs/) 安装，自动按 `rust-toolchain.toml` 装配 `1.98.1` | 无法构建 |
+| rustup | 全仓构建与工具链管理 | 按 [rustup.rs](https://rustup.rs/) 安装，自动按 `rust-toolchain.toml` 装配 `1.101.0` | 无法构建 |
 | cargo-nextest | gate 测试与 `task-sql` 轮次 | `cargo install --locked cargo-nextest` | 对应步骤 FAIL |
 | cargo-audit | gate 的 `advisory` 漏洞审计 | `cargo install --locked cargo-audit` | 该步 FAIL |
 | cargo-deny | release `license` | `cargo install --locked cargo-deny` | 该步 FAIL |

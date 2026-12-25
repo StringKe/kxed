@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords = ["macros", "proc-macro", "rpc", "task", "backend"]
 categories = ["asynchronous", "web-programming"]
 description = "Procedural macros for kxed procedures, tasks, events, residents, commands, configuration sections, SeaORM entities, and settings groups"

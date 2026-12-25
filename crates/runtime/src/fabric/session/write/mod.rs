@@ -92,7 +92,7 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
     cancel_rx: Receiver<u128>,
 ) {
     let mut batch = WriteBatch::new();
-    let mut timer = Box::pin(tokio::time::sleep(CREDIT_FLUSH));
+    let mut timer = std::pin::pin!(tokio::time::sleep(CREDIT_FLUSH));
     loop {
         // Notified 在构造时就锁定 notify_waiters 代数，必须早于任何 closed 与队列读取；
         // 否则 close_queues 的三次 notify_waiters 会整体落进读取与构造之间被丢掉，writer 永久停在无 timer 的 select 上，retire_session 的清理随之挂死。

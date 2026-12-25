@@ -1,5 +1,5 @@
 name: Setup Rust CI environment
-description: Conditionally free runner disk space, configure lld fast linker on Linux, install Rust 1.98.1, restore Cargo cache, and optionally install cargo-nextest.
+description: Conditionally free runner disk space, configure lld fast linker on Linux, install Rust 1.101.0, restore Cargo cache, and optionally install cargo-nextest.
 
 inputs:
   cache_key:
@@ -83,7 +83,7 @@ runs:
     - name: Install Rust toolchain
       uses: dtolnay/rust-toolchain@master
       with:
-        toolchain: 1.98.1
+        toolchain: 1.101.0
         components: clippy, rustfmt
 
     - name: Cache Cargo registry and build artifacts

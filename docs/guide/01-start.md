@@ -4,7 +4,7 @@
 
 ## 创建最小工程
 
-安装 [Rust](https://rustup.rs/) 1.98.1 或更新的稳定版。在仓库外找一个空目录，运行 `mkdir src`。这一章只有两个文件，`Cargo.toml` 放在工程根目录，`main.rs` 放在 `src` 下。
+安装 [Rust](https://rustup.rs/) 1.101.0 或更新的稳定版。在仓库外找一个空目录，运行 `mkdir src`。这一章只有两个文件，`Cargo.toml` 放在工程根目录，`main.rs` 放在 `src` 下。
 
 新建 `Cargo.toml`。
 
@@ -13,7 +13,7 @@
 name = "guide-start"
 version = "0.0.19-alpha"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 
 [dependencies]
 kxed = "0.0.19-alpha"
@@ -84,5 +84,5 @@ chat backend
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
 | 启动提示 `Address already in use` | 本机 `8080` 端口已被其他程序占用 | 运行 `KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run`，同步把本章请求端口改成 `9000` |
-| 工具链版本过低 | `rustc --version` 低于 1.98.1 | 运行 `rustup update stable` 或安装项目指定版本 |
+| 工具链版本过低 | `rustc --version` 低于 1.101.0 | 运行 `rustup update stable` 或安装项目指定版本 |
 | 注册路由后启动直接拒绝 | 业务路由占用了 `/healthz`、`/readyz` 或 `/metrics` | 改用其他业务路径，监控探针已由框架自动提供 |

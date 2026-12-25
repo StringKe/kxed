@@ -49,7 +49,7 @@ struct WaitingStore {
 }
 
 macro_rules! forward {
-    ($method:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
+    ($method:ident($($arg:ident: $ty:ty),* $(,)?) -> $output:ty) => {
         fn $method(&self, $($arg: $ty),*) -> TaskFuture<'_, Result<$output, TaskStoreError>> {
             self.inner.$method($($arg),*)
         }
@@ -73,8 +73,12 @@ impl TaskStore for WaitingStore {
     forward!(claim_rounds(request: TaskClaim) -> ClaimedTasks);
     forward!(renew(lease: TaskLease, duration: Duration) -> bool);
     forward!(checkpoint(lease: TaskLease, checkpoint: TaskCheckpoint) -> bool);
-    forward!(finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool);
-    forward!(cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
+    forward!(
+        finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool
+    );
+    forward!(
+        cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>
+    );
     forward!(release(lease: TaskLease) -> bool);
     forward!(prune(limit: usize, grace: Duration) -> u64);
     forward!(health() -> ());
@@ -89,8 +93,21 @@ impl CronStore for WaitingStore {
     forward!(get_cron(id: CronScheduleId) -> Option<StoredCronSchedule>);
     forward!(scan_cron(request: CronScan) -> CronDue);
     forward!(advance_cron(advance: CronAdvance) -> bool);
-    forward!(cancel_cron(id: CronScheduleId, incarnation: [u8; 16], retention: Duration, actor: Actor) -> bool);
-    forward!(replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_ms: Option<i64>) -> Option<StoredCronSchedule>);
+    forward!(
+        cancel_cron(
+            id: CronScheduleId,
+            incarnation: [u8; 16],
+            retention: Duration,
+            actor: Actor,
+        ) -> bool
+    );
+    forward!(
+        replace_cron(
+            schedule: CronAdmission,
+            incarnation: [u8; 16],
+            next_due_unix_ms: Option<i64>,
+        ) -> Option<StoredCronSchedule>
+    );
     forward!(cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
     forward!(list_cron(request: CronList) -> Vec<StoredCronSchedule>);
     forward!(cron_catalog(request: CronCatalog) -> Vec<StoredCronSchedule>);

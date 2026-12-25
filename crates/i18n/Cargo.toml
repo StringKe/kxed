@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords = ["i18n", "fluent", "bcp47", "icu", "localization"]
 categories = ["internationalization", "localization"]
 description = "Fluent message catalogs, ICU formatting, and BCP 47 locale negotiation without runtime coupling"

@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords = ["backend", "runtime", "plugin", "http", "websocket"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous"]
 description = "Core runtime contracts for kxed configuration, lifecycle, health, capabilities, handler context, and WebSocket transport"

@@ -21,7 +21,7 @@
 name = "newsroom"
 version = "0.0.19-alpha"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["livecell-fly"] }
@@ -613,7 +613,7 @@ async fn refresh_orders(ctx: &AppCtx, event: OrderShipped) -> Result<(), AppErr>
 name = "newsroom"
 version = "0.0.19-alpha"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-migration", "security"] }

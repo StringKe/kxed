@@ -11,7 +11,7 @@
 name = "guide-search"
 version = "0.0.19-alpha"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration", "task-sqlite", "search"] }

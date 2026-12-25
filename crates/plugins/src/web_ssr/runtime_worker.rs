@@ -220,6 +220,8 @@ pub(crate) async fn run_in_worker(
                                         Err(_) => break std::future::pending().await,
                                     }
                                 }
+                                // 后台任务抛错后不立即中止，优先等渲染结果落地或活跃定时器清空；
+                                // 若页面抛错后永不返回结果且仍有定时器活跃，则会等满预算后以 504 返回（原为立刻 500）。
                                 Err(err) => {
                                     tracing::warn!(
                                         target: "kxed::web_ssr",

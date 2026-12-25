@@ -1,6 +1,6 @@
 [package]
 name = "kxed-llrt"
-version = "0.10.0-beta"
+version = "0.0.19-alpha"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/awslabs/llrt"

@@ -4215,7 +4215,6 @@ dependencies = [
  "loom",
  "matchit",
  "metrics",
- "metrics-exporter-prometheus",
  "opentelemetry",
  "opentelemetry-appender-tracing",
  "opentelemetry-otlp",
@@ -4683,7 +4682,6 @@ dependencies = [
  "kxed-core",
  "kxed-i18n",
  "kxed-sea-orm",
- "kxed-sea-orm-migration",
  "kxed-utils",
  "kxed-view",
  "loom",
@@ -4710,7 +4708,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-llrt"
-version = "0.10.0-beta"
+version = "0.0.19-alpha"
 dependencies = [
  "base64-simd",
  "chacha20poly1305",

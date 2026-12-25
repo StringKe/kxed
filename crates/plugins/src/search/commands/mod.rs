@@ -181,45 +181,6 @@ fn retry_outcome(index: String, replay: DeadLetterReplay) -> Result<Output, AppE
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{retry_outcome, DeadLetterReplay};
-    use crate::search::SearchError;
-    use serde_json::json;
-
-    /// 中途的存储错误不丢掉已提交的部分：结果照常给出并带着那个错误；一条都没重放时只有错误。
-    #[test]
-    fn an_interrupted_retry_reports_what_it_requeued_before_the_error() {
-        let interrupted = DeadLetterReplay {
-            replayed: 500,
-            next: None,
-            interrupted: Some(SearchError::Unavailable),
-        };
-        let output = retry_outcome("articles".to_owned(), interrupted).unwrap();
-        assert!(output.is_failed());
-        assert!(output.error().is_some());
-        assert_eq!(
-            output.to_json(),
-            json!({ "index": "articles", "retried": 500, "next": null })
-        );
-
-        let stopped = DeadLetterReplay {
-            replayed: 10_000,
-            next: Some(42),
-            interrupted: None,
-        };
-        let output = retry_outcome("articles".to_owned(), stopped).unwrap();
-        assert!(!output.is_failed());
-        assert_eq!(output.to_json()["next"], json!(42));
-
-        let nothing = DeadLetterReplay {
-            interrupted: Some(SearchError::Unavailable),
-            ..DeadLetterReplay::default()
-        };
-        assert!(retry_outcome("articles".to_owned(), nothing).is_err());
-    }
-}
-
 #[derive(Command)]
 #[command(
     name = "search relay run",
@@ -279,4 +240,43 @@ fn known(relay: &SyncRelay, index: String) -> Result<String, AppErr> {
         "search index {index:?} is not registered with SearchPlugin::with_sync; registered: {}",
         registered.join(", ")
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{retry_outcome, DeadLetterReplay};
+    use crate::search::SearchError;
+    use serde_json::json;
+
+    /// 中途的存储错误不丢掉已提交的部分：结果照常给出并带着那个错误；一条都没重放时只有错误。
+    #[test]
+    fn an_interrupted_retry_reports_what_it_requeued_before_the_error() {
+        let interrupted = DeadLetterReplay {
+            replayed: 500,
+            next: None,
+            interrupted: Some(SearchError::Unavailable),
+        };
+        let output = retry_outcome("articles".to_owned(), interrupted).unwrap();
+        assert!(output.is_failed());
+        assert!(output.error().is_some());
+        assert_eq!(
+            output.to_json(),
+            json!({ "index": "articles", "retried": 500, "next": null })
+        );
+
+        let stopped = DeadLetterReplay {
+            replayed: 10_000,
+            next: Some(42),
+            interrupted: None,
+        };
+        let output = retry_outcome("articles".to_owned(), stopped).unwrap();
+        assert!(!output.is_failed());
+        assert_eq!(output.to_json()["next"], json!(42));
+
+        let nothing = DeadLetterReplay {
+            interrupted: Some(SearchError::Unavailable),
+            ..DeadLetterReplay::default()
+        };
+        assert!(retry_outcome("articles".to_owned(), nothing).is_err());
+    }
 }

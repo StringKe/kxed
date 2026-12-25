@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords = ["runtime", "rpc", "task", "event", "cluster"]
 categories = ["asynchronous", "network-programming", "web-programming::http-server"]
 description = "Unified runtime capabilities for kxed: cluster fabric, typed procedures, tasks, events, presence, and stateful residents"

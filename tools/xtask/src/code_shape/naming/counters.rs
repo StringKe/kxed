@@ -26,6 +26,7 @@ const OVERWRITES: &[&str] = &[
     ".fetch_max(",
     ".fetch_min(",
     ".fetch_update(",
+    ".try_update(",
     ".compare_exchange",
 ];
 

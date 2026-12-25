@@ -58,10 +58,7 @@ impl IdentityAuthValidator {
             }
         }
         let created_ts = UtcTimestamp::from_unix_secs(created_at_secs);
-        if user.revoked_before_at.is_some_and(|w| created_ts <= w) {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(user.revoked_before_at.is_none_or(|w| created_ts > w))
     }
 }
 

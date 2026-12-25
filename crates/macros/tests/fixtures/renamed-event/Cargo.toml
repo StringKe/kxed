@@ -6,7 +6,6 @@ rust-version.workspace = true
 publish = false
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme.workspace = true
@@ -14,3 +13,6 @@ description = "Compilation fixture for Event macros with a renamed capability de
 
 [dependencies]
 events = { package = "kxed-runtime", path = "../../../../runtime", features = ["event"] }
+
+[lints]
+workspace = true

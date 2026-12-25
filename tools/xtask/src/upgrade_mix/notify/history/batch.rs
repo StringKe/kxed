@@ -36,9 +36,9 @@ pub fn run(
     probes::converged(client, cluster)?;
     let mut sent = Sent::default();
     for round in 0..ROUNDS {
-        for node in 0..NODES {
+        for (node, entry) in cluster.nodes.iter().enumerate().take(NODES) {
             for subject in SUBJECTS {
-                let port = cluster.nodes[node].http;
+                let port = entry.http;
                 sent.send(
                     client,
                     port,

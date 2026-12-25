@@ -6,11 +6,10 @@ resolver = "2"
 [workspace.package]
 version = "0.0.19-alpha"
 edition = "2021"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 license = "MIT OR Apache-2.0"
 publish = false
 repository = "https://github.com/StringKe/kxed"
-homepage = "https://github.com/StringKe/kxed"
 
 [patch.crates-io]
 sqlx-core = { path = "../third_party/sqlx-core" }

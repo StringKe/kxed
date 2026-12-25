@@ -24,7 +24,7 @@ impl Mix {
     fn paced_oversized(&self) -> bool {
         let budget = self.started.elapsed().as_millis() as u64 * OVERSIZED_PER_SECOND / 1_000;
         self.oversized
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |issued| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |issued| {
                 (issued < budget).then_some(issued + 1)
             })
             .is_ok()

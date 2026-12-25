@@ -6,7 +6,6 @@ rust-version.workspace = true
 publish = false
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme.workspace = true
@@ -16,3 +15,6 @@ description = "Compilation fixture for Resident macros with a renamed capability
 resident_runtime = { package = "kxed-runtime", path = "../../../../runtime", features = ["resident", "task"] }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

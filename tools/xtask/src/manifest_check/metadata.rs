@@ -1,4 +1,4 @@
-use super::version::{check_version_against_gate, ReleaseStage, HOMEPAGE, LICENSE, REPOSITORY};
+use super::version::{check_version_against_gate, ReleaseStage, LICENSE, REPOSITORY};
 use serde_json::Value as Json;
 use std::path::Path;
 use toml::{Table, Value};
@@ -53,9 +53,6 @@ pub(super) fn check_published_package(
     }
     if package["repository"].as_str() != Some(REPOSITORY) {
         found.push(format!("{name}: repository must be `{REPOSITORY}`"));
-    }
-    if package["homepage"].as_str() != Some(HOMEPAGE) {
-        found.push(format!("{name}: homepage must be `{HOMEPAGE}`"));
     }
     let expected_docs = format!("https://docs.rs/{name}");
     if package["documentation"].as_str() != Some(expected_docs.as_str()) {

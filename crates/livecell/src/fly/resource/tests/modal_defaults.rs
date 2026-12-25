@@ -103,7 +103,7 @@ async fn modal_default_drives_linked_visibility_consistently_on_render_and_submi
 
     // 未填 detail 直接提交：只报可见的 detail 必填，不报隐藏的 other。
     let refused = page.submit(LINKED).await.unwrap();
-    assert_eq!(field_errors(refused), [detail.clone()]);
+    assert_eq!(field_errors(refused), std::slice::from_ref(&detail));
     assert!(drafts.data().actions.is_empty());
 
     // 填了 detail 后提交：通过并收到 kind + detail（不含 other）。
@@ -140,7 +140,7 @@ async fn modal_default_drives_linked_visibility_consistently_on_render_and_submi
         "expected other visible after switching to second"
     );
     let refused = page.submit(LINKED).await.unwrap();
-    assert_eq!(field_errors(refused), [other.clone()]);
+    assert_eq!(field_errors(refused), std::slice::from_ref(&other));
     let accepted = page
         .set(format!("field:{other}"), "beta")
         .submit(LINKED)

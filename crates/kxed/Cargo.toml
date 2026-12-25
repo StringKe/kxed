@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 description.workspace = true
@@ -204,7 +203,6 @@ instant-acme = { workspace = true, features = ["aws-lc-rs", "hyper-rustls", "rcg
 ipnet = { workspace = true, default-features = true }
 matchit = { workspace = true, default-features = true }
 metrics = { workspace = true, default-features = true }
-metrics-exporter-prometheus.workspace = true
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
 opentelemetry-appender-tracing = { version = "0.33", default-features = false, optional = true }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }

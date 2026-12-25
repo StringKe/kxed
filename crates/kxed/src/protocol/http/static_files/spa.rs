@@ -271,12 +271,8 @@ async fn resolve_clean_url(root: &std::path::Path, rel_path: &str) -> CleanUrlMa
 
 async fn serve_asset(entry: &SpaEntry, request: Request) -> Response {
     let mut serve = entry.serve.clone();
-    let response = match serve.call(request).await {
-        Ok(response) => response.into_response(),
-        Err(error) => {
-            return (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response()
-        }
-    };
+    let Ok(response) = serve.call(request).await;
+    let response = response.into_response();
     if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
         let mut response = response;
         let headers = response.headers_mut();
@@ -327,10 +323,8 @@ async fn serve_revalidated(
     request.headers_mut().remove(IF_NONE_MATCH);
     request.headers_mut().remove(IF_MODIFIED_SINCE);
     let mut serve = entry.serve.clone();
-    let mut response = match serve.call(request).await {
-        Ok(response) => response.into_response(),
-        Err(_) => return StatusCode::NOT_FOUND.into_response(),
-    };
+    let Ok(response) = serve.call(request).await;
+    let mut response = response.into_response();
     if !response.status().is_success() {
         return StatusCode::NOT_FOUND.into_response();
     }

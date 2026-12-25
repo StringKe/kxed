@@ -5,7 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords = ["utilities", "algorithms", "codec", "time", "text"]
 categories = ["encoding", "date-and-time", "network-programming", "development-tools"]
 description = "Zero-runtime-dependency pure algorithms, codecs, time bucketing, and text utilities for kxed"

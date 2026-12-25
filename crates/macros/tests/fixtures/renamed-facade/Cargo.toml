@@ -6,7 +6,6 @@ rust-version.workspace = true
 publish = false
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme.workspace = true
@@ -14,3 +13,6 @@ description = "Compilation fixture for kxed macros with a renamed facade depende
 
 [dependencies]
 backend = { package = "kxed", path = "../../../../kxed" }
+
+[lints]
+workspace = true

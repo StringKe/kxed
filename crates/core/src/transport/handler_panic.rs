@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn an_async_caught_panic_keeps_its_location_past_the_scoped_drop() {
         install_handler_panic_hook();
-        let mut caught = Box::pin(catch_handler_panic("test", async { panic!("caught") }));
+        let mut caught = std::pin::pin!(catch_handler_panic("test", async { panic!("caught") }));
         let mut context = Context::from_waker(std::task::Waker::noop());
         let Poll::Ready(Err(caught)) = caught.as_mut().poll(&mut context) else {
             panic!("the panic is caught on the first poll");

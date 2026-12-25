@@ -85,7 +85,7 @@ impl DomainEventTransport for MockTransport {
         Box::pin(async move {
             let prev = self
                 .fail_remaining
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
                     if v > 0 {
                         Some(v - 1)
                     } else {

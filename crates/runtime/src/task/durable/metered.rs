@@ -53,7 +53,7 @@ impl MeteredStore {
 }
 
 macro_rules! metered {
-    ($operation:ident, $method:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
+    ($operation:ident, $method:ident($($arg:ident: $ty:ty),* $(,)?) -> $output:ty) => {
         fn $method(&self, $($arg: $ty),*) -> TaskFuture<'_, Result<$output, TaskStoreError>> {
             self.time(StorageOperation::$operation, self.inner.$method($($arg),*))
         }
@@ -132,7 +132,10 @@ impl TaskStore for MeteredStore {
     metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
     metered!(Inspect, inspect(id: TaskId) -> Inspection);
     metered!(Inspect, settled_among(ids: Vec<TaskId>) -> Vec<TaskId>);
-    metered!(Inspect, observe_lease(lease: TaskLease) -> Option<TaskLeaseSnapshot>);
+    metered!(
+        Inspect,
+        observe_lease(lease: TaskLease) -> Option<TaskLeaseSnapshot>
+    );
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
         self.follow_app_clock();
         self.time(StorageOperation::Claim, self.inner.claim(request))
@@ -151,15 +154,53 @@ impl TaskStore for MeteredStore {
         self.inner.group_commit_metrics()
     }
     metered!(Renew, renew(lease: TaskLease, duration: Duration) -> bool);
-    metered!(Checkpoint, checkpoint(lease: TaskLease, checkpoint: TaskCheckpoint) -> bool);
-    metered!(Finish, finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool);
-    metered!(Finish, finish_with(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration, followers: Vec<TaskAdmission>) -> bool);
-    metered!(Cancel, cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
-    metered!(Cancel, cancel_by(id: TaskId, result: Bytes, retention: Duration, actor: Actor, deadline: tokio::time::Instant) -> Option<TaskStatus>);
-    metered!(Cancel, cancel_pending(targets: Vec<(crate::task::storage::StoredTaskType, Bytes)>, limit: usize, retention: Duration, actor: Actor) -> (Vec<TaskId>, bool));
+    metered!(
+        Checkpoint,
+        checkpoint(lease: TaskLease, checkpoint: TaskCheckpoint) -> bool
+    );
+    metered!(
+        Finish,
+        finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool
+    );
+    metered!(
+        Finish,
+        finish_with(
+            lease: TaskLease,
+            status: TaskStatus,
+            result: Bytes,
+            retention: Duration,
+            followers: Vec<TaskAdmission>,
+        ) -> bool
+    );
+    metered!(
+        Cancel,
+        cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>
+    );
+    metered!(
+        Cancel,
+        cancel_by(
+            id: TaskId,
+            result: Bytes,
+            retention: Duration,
+            actor: Actor,
+            deadline: tokio::time::Instant,
+        ) -> Option<TaskStatus>
+    );
+    metered!(
+        Cancel,
+        cancel_pending(
+            targets: Vec<(crate::task::storage::StoredTaskType, Bytes)>,
+            limit: usize,
+            retention: Duration,
+            actor: Actor,
+        ) -> (Vec<TaskId>, bool)
+    );
     metered!(Release, release(lease: TaskLease) -> bool);
     metered!(Prune, prune(limit: usize, grace: Duration) -> u64);
-    metered!(Checkpoint, hold_unexplained(lease: TaskLease) -> Option<u32>);
+    metered!(
+        Checkpoint,
+        hold_unexplained(lease: TaskLease) -> Option<u32>
+    );
     metered!(Health, clock() -> i64);
 }
 
@@ -174,33 +215,99 @@ mod plain_cron {
 
     impl CronStore for MeteredStore {
         metered!(Cron, clock_unix_ms() -> i64);
-        metered!(Cron, register_cron(schedule: CronAdmission) -> StoredCronSchedule);
-        metered!(Cron, get_cron(id: CronScheduleId) -> Option<StoredCronSchedule>);
+        metered!(
+            Cron,
+            register_cron(schedule: CronAdmission) -> StoredCronSchedule
+        );
+        metered!(
+            Cron,
+            get_cron(id: CronScheduleId) -> Option<StoredCronSchedule>
+        );
         metered!(Cron, scan_cron(request: CronScan) -> CronDue);
         metered!(Cron, advance_cron(advance: CronAdvance) -> bool);
-        metered!(Cron, cancel_cron(id: CronScheduleId, incarnation: [u8; 16], retention: Duration, actor: Actor) -> bool);
-        metered!(Cron, replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_ms: Option<i64>) -> Option<StoredCronSchedule>);
-        metered!(Cron, cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
-        metered!(Cron, list_cron(request: CronList) -> Vec<StoredCronSchedule>);
-        metered!(Cron, cron_catalog(request: CronCatalog) -> Vec<StoredCronSchedule>);
-        metered!(Cron, latest_cron_occurrence(id: CronScheduleId, incarnation: [u8; 16]) -> Option<StoredCronOccurrence>);
+        metered!(
+            Cron,
+            cancel_cron(
+                id: CronScheduleId,
+                incarnation: [u8; 16],
+                retention: Duration,
+                actor: Actor,
+            ) -> bool
+        );
+        metered!(
+            Cron,
+            replace_cron(
+                schedule: CronAdmission,
+                incarnation: [u8; 16],
+                next_due_unix_ms: Option<i64>,
+            ) -> Option<StoredCronSchedule>
+        );
+        metered!(
+            Cron,
+            cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>
+        );
+        metered!(
+            Cron,
+            list_cron(request: CronList) -> Vec<StoredCronSchedule>
+        );
+        metered!(
+            Cron,
+            cron_catalog(request: CronCatalog) -> Vec<StoredCronSchedule>
+        );
+        metered!(
+            Cron,
+            latest_cron_occurrence(
+                id: CronScheduleId,
+                incarnation: [u8; 16],
+            ) -> Option<StoredCronOccurrence>
+        );
     }
 }
 
 impl DeadLetterStore for MeteredStore {
-    metered!(DeadLetter, list_dead(scan: DeadLetterScan) -> Vec<StoredDeadLetter>);
-    metered!(DeadLetter, requeue_dead(id: TaskId, replacement: TaskAdmission) -> bool);
-    metered!(DeadLetter, purge_dead(ids: Vec<TaskId>, actor: Actor) -> u64);
+    metered!(
+        DeadLetter,
+        list_dead(scan: DeadLetterScan) -> Vec<StoredDeadLetter>
+    );
+    metered!(
+        DeadLetter,
+        requeue_dead(id: TaskId, replacement: TaskAdmission) -> bool
+    );
+    metered!(
+        DeadLetter,
+        purge_dead(ids: Vec<TaskId>, actor: Actor) -> u64
+    );
 }
 
 impl GraphStore for MeteredStore {
-    metered!(Graph, open_graph(root: TaskLease, definition: GraphDefinition) -> Option<StoredGraph>);
-    metered!(Graph, append_graph_child(child: GraphChildAdmission) -> GraphAppendOutcome);
-    metered!(Graph, append_graph_children(batch: GraphChildBatch) -> GraphAppendOutcome);
+    metered!(
+        Graph,
+        open_graph(root: TaskLease, definition: GraphDefinition) -> Option<StoredGraph>
+    );
+    metered!(
+        Graph,
+        append_graph_child(child: GraphChildAdmission) -> GraphAppendOutcome
+    );
+    metered!(
+        Graph,
+        append_graph_children(batch: GraphChildBatch) -> GraphAppendOutcome
+    );
     metered!(Graph, seal_graph(root: TaskLease, emitted: u32) -> bool);
-    metered!(Graph, checkpoint_graph_map(checkpoint: GraphMapCheckpoint) -> bool);
+    metered!(
+        Graph,
+        checkpoint_graph_map(checkpoint: GraphMapCheckpoint) -> bool
+    );
     metered!(Graph, begin_graph_reduce(root: TaskLease) -> bool);
-    metered!(Graph, graph_progress(root: TaskLease) -> Option<GraphProgress>);
-    metered!(Graph, graph_children(query: GraphChildrenQuery) -> Option<Vec<StoredGraphChild>>);
-    metered!(Graph, batch_progress(root: TaskId) -> Option<crate::task::storage::BatchProgress>);
+    metered!(
+        Graph,
+        graph_progress(root: TaskLease) -> Option<GraphProgress>
+    );
+    metered!(
+        Graph,
+        graph_children(query: GraphChildrenQuery) -> Option<Vec<StoredGraphChild>>
+    );
+    metered!(
+        Graph,
+        batch_progress(root: TaskId) -> Option<crate::task::storage::BatchProgress>
+    );
 }

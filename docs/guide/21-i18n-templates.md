@@ -11,7 +11,7 @@
 name = "guide-i18n-templates"
 version = "0.0.19-alpha"
 edition = "2024"
-rust-version = "1.98.1"
+rust-version = "1.101.0"
 
 [dependencies]
 futures-util = "0.3"

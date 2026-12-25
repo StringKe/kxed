@@ -45,7 +45,6 @@ fn non_alpha_or_mismatched_versions_and_invalid_metadata_fail() {
             "publish": null,
             "license": "MIT",
             "repository": "https://github.com/StringKe/kxed",
-            "homepage": "https://github.com/StringKe/kxed",
             "documentation": "https://docs.rs/wrong",
             "description": "kernel",
             "keywords": ["BadSlug!"],

@@ -39,10 +39,7 @@ impl AuditLogSource for FakeAuditSource {
                         return false;
                     }
                 }
-                if filter.exclude_kinds.contains(&row.kind) {
-                    return false;
-                }
-                true
+                !filter.exclude_kinds.contains(&row.kind)
             })
             .take(limit)
             .cloned()
