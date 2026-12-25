@@ -129,10 +129,6 @@ impl<S: Send + Sync> FromRequestParts<S> for WsUpgrade {
         if !is_websocket_upgrade(&parts.headers) {
             return Ok(Self::NotUpgrade);
         }
-        let core = match CoreWsUpgrade::from_request_parts(parts, state).await {
-            Ok(upgrade) => upgrade,
-            Err(err) => return Ok(Self::Rejected(err.into_response())),
-        };
         let Some(on_upgrade) = parts.extensions.remove::<OnUpgrade>() else {
             return Ok(Self::Rejected(
                 (
@@ -141,6 +137,10 @@ impl<S: Send + Sync> FromRequestParts<S> for WsUpgrade {
                 )
                     .into_response(),
             ));
+        };
+        let core = match CoreWsUpgrade::from_request_parts(parts, state).await {
+            Ok(upgrade) => upgrade,
+            Err(err) => return Ok(Self::Rejected(err.into_response())),
         };
         if negotiate_deflate(&parts.headers) {
             return Ok(Self::Deflate(DeflateUpgrade {

@@ -4,7 +4,7 @@ use super::{RECENT_AUTH_HEADER, check};
 use kxed_core::crypto::AppCtxCrypto;
 use kxed_core::http::Request;
 use kxed_core::http::middleware::{BoxHttpService, Middleware};
-use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::response::IntoResponse;
 use kxed_core::{AppCtx, AppErr};
 #[cfg(not(feature = "auth-session"))]
 use std::convert::Infallible;

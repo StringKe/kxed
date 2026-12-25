@@ -16,8 +16,8 @@ pub use ::http::{
     request, uri,
 };
 pub use body::{
-    Body, BodyLimit, BodyLimitError, BoxError, ConnectInfo, DEFAULT_BODY_LIMIT, MatchedPath,
-    OriginalUri, Request, Response, to_bytes,
+    Body, BodyDataStream, BodyLimit, BodyLimitError, BodyLimitLayer, BoxError, ConnectInfo,
+    DEFAULT_BODY_LIMIT, MatchedPath, OriginalUri, Request, Response, to_bytes,
 };
 pub use router::{
     MethodFilter, MethodRoute, Router, any, connect, delete, get, head, on, options, patch, post,

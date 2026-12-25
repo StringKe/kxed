@@ -84,7 +84,14 @@ impl<S: Send + Sync> FromRequest<S> for PostedForm {
     async fn from_request(request: Request, state: &S) -> Result<Self, Response> {
         match Form::<Fields>::from_request(request, state).await {
             Ok(Form(fields)) => Ok(Self(fields)),
-            Err(rejection) => Err(super::rejected(rejection.status())),
+            Err(rejection) => {
+                let status = match rejection.status() {
+                    kxed_core::http::StatusCode::PAYLOAD_TOO_LARGE
+                    | kxed_core::http::StatusCode::UNSUPPORTED_MEDIA_TYPE => rejection.status(),
+                    _ => kxed_core::http::StatusCode::UNPROCESSABLE_ENTITY,
+                };
+                Err(super::rejected(status))
+            }
         }
     }
 }

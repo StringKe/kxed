@@ -86,7 +86,7 @@ async fn call(app: &App, method: Method, path: &str) -> (StatusCode, String) {
         .uri(path)
         .body(kxed_core::http::Body::empty())
         .expect("request");
-    let mut service = app.router.inner.clone();
+    let service = app.router.inner.clone();
     let response = service.call_oneshot(request).await;
     let status = response.status();
     let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)

@@ -125,10 +125,10 @@ pub mod http {
     };
     pub use kxed_core::http::Router as CoreRouter;
     pub use kxed_core::http::{
-        Body, BodyLimit, BodyLimitError, BoxError, Bytes, ConnectInfo, DEFAULT_BODY_LIMIT,
-        Extensions, HeaderMap, HeaderName, HeaderValue, MatchedPath, Method, MethodFilter,
-        OriginalUri, Request, Response, StatusCode, Uri, Version, header, middleware, range,
-        request, response, router, to_bytes, uri, ws,
+        Body, BodyDataStream, BodyLimit, BodyLimitError, BodyLimitLayer, BoxError, Bytes,
+        ConnectInfo, DEFAULT_BODY_LIMIT, Extensions, HeaderMap, HeaderName, HeaderValue,
+        MatchedPath, Method, MethodFilter, OriginalUri, Request, Response, StatusCode, Uri,
+        Version, header, middleware, range, request, response, router, to_bytes, uri, ws,
     };
     pub use kxed_core::{
         Collection, Cursor, HttpDrainSignal, HttpListenerBindPolicy, HttpListenerService,

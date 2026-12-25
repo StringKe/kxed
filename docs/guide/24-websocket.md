@@ -61,7 +61,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 新建 `src/page.rs`。先等连接打开，再发消息。广播帧的 `body` 包含发言人和正文。
 
 ```rust
-use kxed::axum::response::Html;
+use kxed::http::response::Html;
 
 const PAGE: &str = r#"<!doctype html>
 <meta charset="utf-8">

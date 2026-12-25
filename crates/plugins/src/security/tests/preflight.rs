@@ -6,8 +6,8 @@ use kxed_core::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_REQUEST_HEADERS,
     ACCESS_CONTROL_REQUEST_METHOD, ORIGIN, VARY,
 };
+use kxed_core::http::options;
 use kxed_core::http::{Method, Request, StatusCode};
-use kxed_core::http::{get, options};
 use serde_json::json;
 
 const HANDLED: &str = "options handler";

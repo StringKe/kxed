@@ -1,13 +1,11 @@
 //! 混合模式下 sd loopback 页面经页面句柄调用嵌入 kxed：句柄找到远程快照，伪造、跨窗口复用与页面 cookie 都不成立。
 
 use crate::support::{Local, call, desktop, keychain, remote};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use kxed_core::http::{Body, Request, Response, StatusCode, to_bytes};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_tauri::{PAGE_COOKIE, PageSessions};
 use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
 
 async fn post(
     near: &RunningPluginHarness,
@@ -23,9 +21,8 @@ async fn post(
     let response = near
         .http()
         .unwrap()
-        .oneshot(request.body(Body::from("null")).unwrap())
-        .await
-        .unwrap();
+        .call_oneshot(request.body(Body::from("null")).unwrap())
+        .await;
     read(response).await
 }
 
@@ -34,14 +31,12 @@ async fn socket(near: &RunningPluginHarness, cookie: &str) -> (StatusCode, Strin
         .header("cookie", cookie)
         .body(Body::empty())
         .unwrap();
-    read(near.websocket().unwrap().oneshot(request).await.unwrap()).await
+    read(near.websocket().unwrap().call_oneshot(request).await).await
 }
 
-async fn read(response: axum::response::Response) -> (StatusCode, String) {
+async fn read(response: Response) -> (StatusCode, String) {
     let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -181,7 +176,7 @@ async fn unauthenticated_or_cross_site_loopback_requests_cannot_borrow_the_keych
         .header("cookie", &page)
         .body(Body::from("null"))
         .unwrap();
-    let (status, body) = read(near.http().unwrap().oneshot(cross_site).await.unwrap()).await;
+    let (status, body) = read(near.http().unwrap().call_oneshot(cross_site).await).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert!(body.contains("rpc_cross_site_denied"), "{body}");
 

@@ -114,7 +114,7 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for IdempotencyKeyHeader {
 mod tests {
     use super::*;
     use crate::Identity;
-    use crate::http::{HeaderValue, Request, StatusCode};
+    use crate::http::{HeaderValue, StatusCode};
 
     fn parts(value: Option<HeaderValue>) -> Parts {
         let mut request = ::http::Request::new(());

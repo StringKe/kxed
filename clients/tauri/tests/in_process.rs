@@ -1,9 +1,8 @@
 //! 纯进程内 RPC 模式测试（独立二进制，避免与 `ipc/embedded` 争抢进程级 `APP_SLOT` 与环境变量）。
 
-use axum::Router;
-use axum::extract::Request;
-use axum::middleware::Next;
 use kxed::App;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Body, Request, Response, Router, to_bytes};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
 use kxed_runtime::procedure::{ProcedurePlugin, mutation, query};
@@ -56,8 +55,10 @@ async fn pure_rpc_in_process_does_not_require_loopback_or_open_page() {
         .unwrap();
     let state = running.app_state();
     let g = guard.clone();
-    let http = running.http().unwrap().layer(axum::middleware::from_fn(
-        move |mut request: Request, next: Next| {
+    let http = running
+        .http()
+        .unwrap()
+        .layer(from_fn(move |mut request: Request, next: Next| {
             let state = state.clone();
             let g = g.clone();
             async move {
@@ -76,7 +77,7 @@ async fn pure_rpc_in_process_does_not_require_loopback_or_open_page() {
                 let response = next.run(request).await;
                 if describe {
                     let (parts, body) = response.into_parts();
-                    let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+                    let bytes = to_bytes(body, usize::MAX).await.unwrap();
                     let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
                     if let Some(arr) = doc["procedures"].as_array_mut() {
                         arr.retain(|e| {
@@ -86,21 +87,18 @@ async fn pure_rpc_in_process_does_not_require_loopback_or_open_page() {
                                 .starts_with("inproc.local.")
                         });
                     }
-                    let mut resp = axum::response::Response::from_parts(
-                        parts,
-                        axum::body::Body::from(serde_json::to_vec(&doc).unwrap()),
-                    );
+                    let mut resp =
+                        Response::from_parts(parts, Body::from(serde_json::to_vec(&doc).unwrap()));
                     resp.headers_mut().remove("content-length");
                     resp
                 } else {
                     response
                 }
             }
-        },
-    ));
+        }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, http).await.unwrap() });
+    tokio::spawn(async move { kxed::http::serve(listener, http).await.unwrap() });
 
     // SAFETY: 独立测试二进制内仅本用例读写这两个 KXED__RPC__* 环境变量。
     unsafe {

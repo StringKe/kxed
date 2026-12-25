@@ -231,6 +231,7 @@ where
 
 /// 零分配同步请求守卫原语：放行时继续调用下游，拒绝时直接短路返回响应。
 pub trait Guard: Send + Sync + 'static {
+    #[allow(clippy::result_large_err)]
     fn check(&self, req: &mut Request) -> Result<(), Response>;
 }
 

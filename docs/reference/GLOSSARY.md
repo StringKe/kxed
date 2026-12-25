@@ -106,6 +106,8 @@
 | RouteGroup::deprecated、RouteGroup::sunset | 为即将下线的待淘汰接口组自动添加标准 HTTP 弃用预告响应头（`Deprecation` 与 `Sunset`），提醒调用方平滑迁移 | [HTTP 进阶教程](../guide/19-http-advanced.md) |
 | Router、CoreRouter | `App::routes` 注册 HTTP 路由的核心路由器（泛型区分顶层 `TopLevel` 与分组 `Grouped` / `RouteGroup`），底层原生路由器为 `CoreRouter`：单路径多方法组合为 `MethodRoute`（支持任何 `IntoMethodRoute` 与 `MethodFilter`） | [HTTP 参考](HTTP.md#路由分组与局部中间件) |
 | Request、Response、Body、BodyLimit、BodyLimitError、BoxError | 原生 HTTP 请求、响应、流式请求/响应体 `Body`、请求体大小上限层 `BodyLimit`（超限错误 `BodyLimitError`）与统一中间件错误类型 `BoxError` | [HTTP 参考](HTTP.md) |
+| BodyDataStream | `Body::into_data_stream` 返回的数据帧字节流，仅产出数据块并跳过 trailers，供流式上传与代理透传使用 | [HTTP 参考](HTTP.md) |
+| BodyLimitLayer | 由 `BodyLimit::layer` 构造的请求体字节上限中间件，同时覆盖提取器与直接消费 `Body` 流的 handler | [HTTP 参考](HTTP.md) |
 | HeaderMap、HeaderName、HeaderValue、Uri、Version、Extensions、ConnectInfo、MatchedPath | 标准 HTTP 报文头、URI、协议版本、扩展容器与连接/匹配路径元信息，供原生 handler 与中间件直接读取 | [HTTP 参考](HTTP.md) |
 | FromRequest、FromRequestParts、OptionalFromRequest、OptionalFromRequestParts、State、RawPathSegments、Utf8Bytes | 原生 HTTP 提取器 trait、状态提取器 `State`、原始路径参数 `RawPathSegments` 与 WebSocket 文本帧类型 `Utf8Bytes` | [HTTP 参考](HTTP.md) |
 | SitePolicy、SiteAuthPolicy、SiteSessionPolicy、SiteSessionCookieOverride、SiteSameSite、SiteSecurityPolicy、SiteCsrfPolicy、SiteLocalePolicy、SiteTemplatePolicy | 前置多站点与路径组策略：声明按 Host 或路径前缀生效的认证准入策略（`SiteAuthPolicy`）、会话策略、CSP `frame-ancestors` 追加、CSRF 模式、请求体上限覆写（`with_max_body_bytes`）、语言边界与词库域（`catalog`）及模板命名空间与品牌错误页（`SiteTemplatePolicy`） | [SPEC HTTP 导出](SPEC.md) |

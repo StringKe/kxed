@@ -10,10 +10,13 @@ use kxed_core::http::uri::Scheme;
 use kxed_core::http::{Request, Router, StatusCode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+
+const SERVE_ACCEPT_ERROR_BACKOFF: Duration = Duration::from_millis(100);
 
 /// listener 级的协议选项：TLS 握手入口与 HTTP/2 设置；management 与独立 WebSocket 端口不开 HTTP/2。
 #[derive(Clone, Default)]
@@ -34,11 +37,83 @@ pub(crate) struct ConnectionScope {
     pub(crate) cancel: CancellationToken,
 }
 
+fn is_connection_accept_error(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ConnectionRefused
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::ConnectionReset
+            | std::io::ErrorKind::Interrupted
+    )
+}
+
+fn is_transient_accept_error(error: &std::io::Error) -> bool {
+    if is_connection_accept_error(error)
+        || matches!(
+            error.kind(),
+            std::io::ErrorKind::WouldBlock
+                | std::io::ErrorKind::TimedOut
+                | std::io::ErrorKind::OutOfMemory
+        )
+    {
+        return true;
+    }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    const TRANSIENT_OS_ERRORS: &[i32] = &[
+        23,  // ENFILE
+        24,  // EMFILE
+        105, // ENOBUFS
+    ];
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd"
+    ))]
+    const TRANSIENT_OS_ERRORS: &[i32] = &[
+        23, // ENFILE
+        24, // EMFILE
+        55, // ENOBUFS
+    ];
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd"
+    ))]
+    if let Some(code) = error.raw_os_error()
+        && TRANSIENT_OS_ERRORS.contains(&code)
+    {
+        return true;
+    }
+    false
+}
+
 /// 零配置直接启动 HTTP/1 服务（供测试 mock server 与轻量场景使用）。
+/// `accept()` 遇到瞬态错误时记录并短暂退避重试，不退出整个服务。
 pub async fn serve_router(listener: TcpListener, router: Router) -> std::io::Result<()> {
     let service = router.into_service();
     loop {
-        let (stream, peer) = listener.accept().await?;
+        let (stream, peer) = match listener.accept().await {
+            Ok(accepted) => accepted,
+            Err(error) if is_connection_accept_error(&error) => continue,
+            Err(error) if is_transient_accept_error(&error) => {
+                tracing::warn!(
+                    category = "io",
+                    status = "retrying",
+                    protocol = "http",
+                    error = %error,
+                    "serve accept failed with transient error; retrying after backoff"
+                );
+                tokio::time::sleep(SERVE_ACCEPT_ERROR_BACKOFF).await;
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
         let hyper_svc = HyperService::new(service.clone(), peer);
         tokio::spawn(async move {
             let io = hyper_util::rt::TokioIo::new(stream);
@@ -225,4 +300,51 @@ async fn serve_tls(
     _connection: Connection,
 ) {
     match *tls {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transient_accept_errors_are_classified_for_retry() {
+        for kind in [
+            std::io::ErrorKind::ConnectionAborted,
+            std::io::ErrorKind::ConnectionReset,
+            std::io::ErrorKind::ConnectionRefused,
+            std::io::ErrorKind::Interrupted,
+            std::io::ErrorKind::WouldBlock,
+            std::io::ErrorKind::TimedOut,
+            std::io::ErrorKind::OutOfMemory,
+        ] {
+            assert!(
+                is_transient_accept_error(&std::io::Error::from(kind)),
+                "{kind:?} must be transient"
+            );
+        }
+
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "android",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd"
+        ))]
+        {
+            // ENFILE (23) 与 EMFILE (24) 必须重试。
+            assert!(is_transient_accept_error(
+                &std::io::Error::from_raw_os_error(23)
+            ));
+            assert!(is_transient_accept_error(
+                &std::io::Error::from_raw_os_error(24)
+            ));
+        }
+
+        assert!(!is_transient_accept_error(&std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "fatal listener error"
+        )));
+    }
 }

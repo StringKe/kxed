@@ -1,12 +1,11 @@
 //! 同一个 procedure（同一个函数、同一个名字）依次经 Livecell 组件、`/_rpc` HTTP 与 Tauri IPC 三个入口调用。
 
 use crate::support::keychain;
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
 use kxed::plugins::livecell::{
     LiveComponent, LiveProcedures, LiveResult, LivecellPlugin, MountCtx, RenderCtx, RenderSsr,
     Viewer,
 };
+use kxed_core::http::{Body, Request, Router, StatusCode, to_bytes};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{ProcedurePlugin, query};
@@ -16,7 +15,6 @@ use serde_json::{Value, json};
 use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
 use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
-use tower::ServiceExt;
 
 #[derive(Debug, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
 pub struct Shout {
@@ -74,11 +72,9 @@ async fn over_http(running: &RunningPluginHarness, name: &str) -> (StatusCode, V
         .header("sec-fetch-site", "same-origin")
         .body(Body::from(input().to_string()))
         .unwrap();
-    let response = running.http().unwrap().oneshot(request).await.unwrap();
+    let response = running.http().unwrap().call_oneshot(request).await;
     let status = response.status();
-    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .unwrap();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
@@ -125,7 +121,7 @@ async fn one_procedure_answers_through_livecell_rpc_http_and_the_tauri_ipc() {
         .config_override("livecell.forward.enabled", json!("false"))
         .plugin(livecell)
         .plugin(ProcedurePlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(Router::new(), None)
         .await
         .unwrap();
     let expected = json!({ "text": "HELLOHELLO" });

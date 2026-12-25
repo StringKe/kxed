@@ -1,9 +1,11 @@
-//! `ServeDir` 流式文件体与路径解码、条件头与编码协商辅助。
+//! `ServeDir` 流式文件体与路径解码、RFC 9110 条件头与编码协商辅助。
 
+use super::spa_etag::matches_if_none_match;
 use bytes::{Bytes, BytesMut};
 use http_body::{Body as HttpBody, Frame, SizeHint};
 use kxed_core::http::header::{
-    ACCEPT_ENCODING, CONTENT_ENCODING, ETAG, IF_MODIFIED_SINCE, LAST_MODIFIED, LOCATION, VARY,
+    ACCEPT_ENCODING, CONTENT_ENCODING, ETAG, IF_MATCH, IF_MODIFIED_SINCE, IF_NONE_MATCH,
+    IF_UNMODIFIED_SINCE, LAST_MODIFIED, LOCATION, VARY,
 };
 use kxed_core::http::response::IntoResponse;
 use kxed_core::http::{BoxError, HeaderMap, HeaderValue, Response, StatusCode};
@@ -105,12 +107,76 @@ pub(super) fn directory_redirect(
     }
 }
 
+/// 纳秒级强 ETag（`"{len:x}-{secs:x}-{nanos:x}"`），避免同秒内文件回滚或更新误判 304。
 pub(super) fn mtime_etag(len: u64, modified: Option<SystemTime>) -> HeaderValue {
-    let secs = modified
+    let (secs, nanos) = modified
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs());
-    let tag = format!("W/\"{len:x}-{secs:x}\"");
+        .map_or((0, 0), |d| (d.as_secs(), d.subsec_nanos()));
+    let tag = format!("\"{len:x}-{secs:x}-{nanos:x}\"");
     HeaderValue::from_str(&tag).expect("hex etag is valid")
+}
+
+/// 按 RFC 9110 §13.2.2 顺序评估条件请求头：`If-Match`（否则 `If-Unmodified-Since`）失败返回 412，
+/// `If-None-Match`（存在时不回退 `If-Modified-Since`）或 `If-Modified-Since` 命中返回 304。
+pub(super) fn evaluate_preconditions(
+    headers: &HeaderMap,
+    etag: &HeaderValue,
+    modified: Option<SystemTime>,
+) -> Option<StatusCode> {
+    if headers.contains_key(IF_MATCH) {
+        if !matches_if_match_strong(headers, etag) {
+            return Some(StatusCode::PRECONDITION_FAILED);
+        }
+    } else if headers.contains_key(IF_UNMODIFIED_SINCE)
+        && fails_if_unmodified_since(headers, modified)
+    {
+        return Some(StatusCode::PRECONDITION_FAILED);
+    }
+
+    if headers.contains_key(IF_NONE_MATCH) {
+        if matches_if_none_match(headers, etag) {
+            return Some(StatusCode::NOT_MODIFIED);
+        }
+        return None;
+    }
+
+    if is_not_modified_since(headers, modified) {
+        return Some(StatusCode::NOT_MODIFIED);
+    }
+
+    None
+}
+
+fn matches_if_match_strong(headers: &HeaderMap, etag: &HeaderValue) -> bool {
+    let Ok(ours) = etag.to_str() else {
+        return false;
+    };
+    if ours.starts_with("W/") {
+        return false;
+    }
+    headers
+        .get_all(IF_MATCH)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(str::trim)
+        .any(|candidate| candidate == "*" || (!candidate.starts_with("W/") && candidate == ours))
+}
+
+fn fails_if_unmodified_since(headers: &HeaderMap, modified: Option<SystemTime>) -> bool {
+    let Some(since) = headers
+        .get(IF_UNMODIFIED_SINCE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| httpdate::parse_http_date(s).ok())
+    else {
+        return false;
+    };
+    let Some(mtime) = modified else {
+        return true;
+    };
+    let mtime_secs = mtime.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs());
+    let since_secs = since.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs());
+    !matches!((mtime_secs, since_secs), (Some(m), Some(s)) if m <= s)
 }
 
 pub(super) fn is_not_modified_since(headers: &HeaderMap, modified: Option<SystemTime>) -> bool {
@@ -129,8 +195,19 @@ pub(super) fn is_not_modified_since(headers: &HeaderMap, modified: Option<System
     matches!((mtime_secs, since_secs), (Some(m), Some(s)) if m <= s)
 }
 
-pub(super) fn parse_accept_encodings(headers: &HeaderMap) -> Vec<String> {
-    let mut out = Vec::new();
+/// 解析 `Accept-Encoding` 并按数值 `q` 降序（同 q 时 zstd > br > gzip）返回允许尝试的预压缩编码。
+/// `q=0` / `q=0.0` 视为显式拒绝，即使存在 `*` 也不会选中。
+pub(super) fn negotiated_precompressed_encodings(
+    headers: &HeaderMap,
+    allow_br: bool,
+    allow_zstd: bool,
+    allow_gzip: bool,
+) -> Vec<(&'static str, &'static str)> {
+    let mut zstd_q: Option<u16> = None;
+    let mut br_q: Option<u16> = None;
+    let mut gzip_q: Option<u16> = None;
+    let mut wildcard_q: Option<u16> = None;
+
     for val in headers.get_all(ACCEPT_ENCODING) {
         let Ok(text) = val.to_str() else {
             continue;
@@ -140,17 +217,82 @@ pub(super) fn parse_accept_encodings(headers: &HeaderMap) -> Vec<String> {
             let Some(token) = parts.next().map(|s| s.trim().to_ascii_lowercase()) else {
                 continue;
             };
-            let zero_q = parts.any(|p| {
-                p.trim()
-                    .split_once('=')
-                    .is_some_and(|(k, v)| k.trim().eq_ignore_ascii_case("q") && v.trim() == "0")
-            });
-            if !zero_q && !token.is_empty() {
-                out.push(token);
+            if token.is_empty() {
+                continue;
+            }
+            let Some(q) = parse_q_value(parts) else {
+                continue;
+            };
+            match token.as_str() {
+                "zstd" => zstd_q = Some(q),
+                "br" => br_q = Some(q),
+                "gzip" | "x-gzip" => gzip_q = Some(q),
+                "*" => wildcard_q = Some(q),
+                _ => {}
             }
         }
     }
-    out
+
+    let mut ranked: Vec<(u16, u8, &'static str, &'static str)> = Vec::with_capacity(3);
+    if allow_zstd {
+        let q = zstd_q.or(wildcard_q).unwrap_or(0);
+        if q > 0 {
+            ranked.push((q, 3, "zstd", ".zst"));
+        }
+    }
+    if allow_br {
+        let q = br_q.or(wildcard_q).unwrap_or(0);
+        if q > 0 {
+            ranked.push((q, 2, "br", ".br"));
+        }
+    }
+    if allow_gzip {
+        let q = gzip_q.or(wildcard_q).unwrap_or(0);
+        if q > 0 {
+            ranked.push((q, 1, "gzip", ".gz"));
+        }
+    }
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    ranked
+        .into_iter()
+        .map(|(_, _, enc, ext)| (enc, ext))
+        .collect()
+}
+
+fn parse_q_value<'a>(params: impl Iterator<Item = &'a str>) -> Option<u16> {
+    for param in params {
+        let Some((k, v)) = param.trim().split_once('=') else {
+            continue;
+        };
+        if k.trim().eq_ignore_ascii_case("q") {
+            return parse_q_number(v.trim());
+        }
+    }
+    Some(1000)
+}
+
+fn parse_q_number(raw: &str) -> Option<u16> {
+    let mut chars = raw.chars();
+    let mut value = match chars.next() {
+        Some('0') => 0_u16,
+        Some('1') => 1000_u16,
+        _ => return None,
+    };
+    match chars.next() {
+        None => return Some(value),
+        Some('.') => {}
+        _ => return None,
+    }
+    let mut factor = 100_u16;
+    for ch in chars {
+        let digit = ch.to_digit(10)? as u16;
+        if factor == 0 {
+            return None;
+        }
+        value = value.saturating_add(digit * factor);
+        factor /= 10;
+    }
+    (value <= 1000).then_some(value)
 }
 
 pub(super) fn decode_path(raw_path: &str) -> Option<PathBuf> {

@@ -136,13 +136,13 @@ impl IdentityRoutes {
         let mut inner = Router::new();
         for (slot, path, default) in routes {
             let method_router = self.overrides.remove(&slot).unwrap_or(default);
-            inner = inner.route(&join_prefix(&self.prefix, path), method_router);
+            inner = inner.route(path, method_router);
         }
         for custom in self.custom_routers {
             inner = inner.merge(custom);
         }
         let handle = self.handle;
-        inner
+        let layered = inner
             .route_layer(IdentitySessionMiddleware::optional(
                 handle.clone(),
                 self.realm_id.clone(),
@@ -154,11 +154,18 @@ impl IdentityRoutes {
                     req.extensions_mut().insert(handle);
                     req
                 }
-            }))
+            }));
+
+        if self.prefix.is_empty() || self.prefix == "/" {
+            layered
+        } else {
+            Router::new().nest(&self.prefix, layered)
+        }
     }
 
     fn collect_routes(&self) -> Vec<(RouteSlot, &'static str, MethodRoute)> {
         use RouteSlot as S;
+        use credentials as cred;
         let policy = self.handle.policy();
         let sess = self.handle.session_policy_for_realm(&self.realm_id);
         let mut r: Vec<(S, &'static str, MethodRoute)> = vec![
@@ -218,7 +225,7 @@ impl IdentityRoutes {
             (
                 S::RecentAuthConfirm,
                 "/recent-auth/confirm",
-                post(credentials::confirm_recent_auth),
+                post(cred::confirm_recent_auth),
             ),
         ];
         if self.allow_self_service_identities {
@@ -248,21 +255,13 @@ impl IdentityRoutes {
         }
         if policy.credentials.totp.enabled {
             r.extend([
-                (S::TotpBegin, "/totp/begin", post(credentials::totp_begin)),
-                (
-                    S::TotpConfirm,
-                    "/totp/confirm",
-                    post(credentials::totp_confirm),
-                ),
-                (
-                    S::DisableTotp,
-                    "/totp/disable",
-                    post(credentials::totp_disable),
-                ),
+                (S::TotpBegin, "/totp/begin", post(cred::totp_begin)),
+                (S::TotpConfirm, "/totp/confirm", post(cred::totp_confirm)),
+                (S::DisableTotp, "/totp/disable", post(cred::totp_disable)),
                 (
                     S::TotpRecoveryCodes,
                     "/totp/recovery-codes",
-                    post(credentials::totp_recovery_codes),
+                    post(cred::totp_recovery_codes),
                 ),
             ]);
         }
@@ -305,19 +304,19 @@ impl IdentityRoutes {
                 (
                     S::ApiKeys,
                     "/api-keys",
-                    get(credentials::list_api_keys).post(credentials::create_api_key),
+                    get(cred::list_api_keys).post(cred::create_api_key),
                 ),
                 (
                     S::ApiKeyDelete,
                     "/api-keys/{id}",
-                    delete(credentials::delete_api_key),
+                    delete(cred::delete_api_key),
                 ),
             ]);
         }
         if policy.credentials.withdrawal_pin.enabled {
             r.extend([
-                (S::PinSet, "/pin/set", post(credentials::pin_set)),
-                (S::PinVerify, "/pin/verify", post(credentials::pin_verify)),
+                (S::PinSet, "/pin/set", post(cred::pin_set)),
+                (S::PinVerify, "/pin/verify", post(cred::pin_verify)),
             ]);
         }
         if self.tenancy.is_some() {

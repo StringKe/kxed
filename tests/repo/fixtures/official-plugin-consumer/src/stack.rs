@@ -1,13 +1,9 @@
-use axum::body::Body;
-use axum::http::header::{COOKIE, SET_COOKIE};
-use axum::http::{Request, StatusCode};
-use axum::routing::get;
-use axum::Router;
-use http_body_util::BodyExt;
 use kxed_core::auth::{
     ActionSchema, Authorizer, AuthzError, AuthzRequest, EntityTypeSchema, EntityUid, PrincipalUid,
     SchemaRegistry,
 };
+use kxed_core::http::header::{COOKIE, SET_COOKIE};
+use kxed_core::http::{get, to_bytes, Body, Request, Response, Router, StatusCode};
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
 use kxed_plugins::auth::{AuthPlugin, CedarAuthorizer, PasswordVerifier};
@@ -15,7 +11,6 @@ use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
 use kxed_plugins::security::SecurityPlugin;
 use kxed_plugins::session::{Session, SessionPlugin};
 use std::sync::Arc;
-use tower::ServiceExt;
 
 const HSTS: &str = "strict-transport-security";
 const XCTO: &str = "x-content-type-options";
@@ -75,7 +70,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     assert!(Arc::ptr_eq(&value, &loaded));
 
     let router = running.http().expect("HTTP graph");
-    let first = router.clone().oneshot(request("/public", None)).await?;
+    let first = router.call_oneshot(request("/public", None)).await;
     assert_eq!(first.status(), StatusCode::OK);
     assert_eq!(first.headers()[XCTO], "nosniff");
     assert!(!first.headers().contains_key(HSTS));
@@ -90,15 +85,12 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         .to_owned();
     assert_eq!(body(first).await?, "0");
 
-    let second = router
-        .clone()
-        .oneshot(request("/public", Some(&cookie)))
-        .await?;
+    let second = router.call_oneshot(request("/public", Some(&cookie))).await;
     assert_eq!(body(second).await?, "1");
     assert_eq!(
         router
-            .oneshot(request("/auth-required", None))
-            .await?
+            .call_oneshot(request("/auth-required", None))
+            .await
             .status(),
         StatusCode::UNAUTHORIZED
     );
@@ -123,7 +115,7 @@ fn request(path: &str, cookie: Option<&str>) -> Request<Body> {
     request.body(Body::empty()).expect("request")
 }
 
-async fn body(response: axum::response::Response) -> Result<String, Box<dyn std::error::Error>> {
-    let bytes = response.into_body().collect().await?.to_bytes();
+async fn body(response: Response) -> Result<String, Box<dyn std::error::Error>> {
+    let bytes = to_bytes(response.into_body(), usize::MAX).await?;
     Ok(String::from_utf8(bytes.to_vec())?)
 }

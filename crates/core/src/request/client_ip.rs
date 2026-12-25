@@ -58,7 +58,6 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for ClientIp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::http::Request;
 
     fn parts(peer: Option<&str>, resolved: Option<&str>) -> Parts {
         let mut request = ::http::Request::new(());

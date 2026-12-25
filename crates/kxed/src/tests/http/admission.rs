@@ -175,20 +175,34 @@ async fn a_route_with_protocols_echoes_the_negotiated_subprotocol_to_client_and_
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_native_http_upgrade_holds_no_connection_slot() {
     let runtime = http_shutdown_runtime().await;
+    let (upgraded_tx, upgraded_rx) = tokio::sync::oneshot::channel();
+    let upgraded_tx = Arc::new(std::sync::Mutex::new(Some(upgraded_tx)));
     let native = AxumRouter::new().route(
         "/ws",
-        kxed_core::http::get(|upgrade: kxed_core::http::ws::WsUpgrade| async move {
-            upgrade.accept_response("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=")
+        kxed_core::http::get(move |upgrade: kxed_core::http::ws::WsUpgrade| {
+            let upgraded_tx = upgraded_tx.clone();
+            async move {
+                upgrade.on_upgrade(move |mut socket| async move {
+                    if let Some(tx) = upgraded_tx.lock().unwrap().take() {
+                        let _ = tx.send(());
+                    }
+                    while socket.recv().await.is_some() {}
+                })
+            }
         }),
     );
     let addr = serve_probe_http(&runtime, native).await;
-    let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
-    let request = format!("GET /ws HTTP/1.1\r\nHost: {addr}\r\n{UPGRADE}\r\n");
-    tokio::io::AsyncWriteExt::write_all(&mut client, request.as_bytes())
+    let (client, response) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws"))
         .await
-        .expect("request");
-    let response = read_until(&mut client, "\r\n\r\n").await;
-    assert!(response.starts_with("HTTP/1.1 101"), "{response}");
+        .expect("native websocket upgrade succeeds");
+    assert_eq!(
+        response.status(),
+        kxed_core::http::StatusCode::SWITCHING_PROTOCOLS
+    );
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, upgraded_rx)
+        .await
+        .expect("on_upgrade callback started")
+        .expect("on_upgrade signal delivered");
     assert!(
         runtime
             .render_metrics()

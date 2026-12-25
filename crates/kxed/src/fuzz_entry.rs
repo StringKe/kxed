@@ -107,6 +107,7 @@ pub fn http_route_dispatch(data: &[u8]) -> bool {
             );
         }
     }
+    let req_path = uri.path().to_owned();
     let req = Request::builder()
         .uri(uri)
         .body(Body::empty())
@@ -119,7 +120,21 @@ pub fn http_route_dispatch(data: &[u8]) -> bool {
             .expect("fuzz runtime")
     });
     let res = rt.block_on(svc.call(req));
-    res.status() == StatusCode::OK
+    if res.status() == StatusCode::OK {
+        if req_path == "/admin" {
+            let body = rt
+                .block_on(kxed_core::http::to_bytes(res.into_body(), 1024))
+                .expect("admin body");
+            assert_eq!(&body[..], b"admin_no_slash");
+        } else if req_path == "/admin/" {
+            let body = rt
+                .block_on(kxed_core::http::to_bytes(res.into_body(), 1024))
+                .expect("admin/ body");
+            assert_eq!(&body[..], b"admin_slash");
+        }
+        return true;
+    }
+    false
 }
 
 const WS_HEADERS: [HeaderName; 6] = [

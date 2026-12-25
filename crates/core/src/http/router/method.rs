@@ -66,7 +66,9 @@ pub struct MethodRoute<S = ()> {
     trace: Option<Endpoint<S>>,
     connect: Option<Endpoint<S>>,
     fallback: Option<Endpoint<S>>,
-    layers: Vec<Arc<dyn Middleware>>,
+    /// 仅由 `Router::layer` / `Router::route_layer` 注入，用于包裹 405 响应；
+    /// `MethodRoute::layer` 当场包裹已登记方法槽位，不进入此处，避免合并串方法且 405 不经过 `MethodRoute::layer`。
+    not_allowed_layers: Vec<Arc<dyn Middleware>>,
 }
 
 impl<S> Clone for MethodRoute<S> {
@@ -82,7 +84,7 @@ impl<S> Clone for MethodRoute<S> {
             trace: self.trace.clone(),
             connect: self.connect.clone(),
             fallback: self.fallback.clone(),
-            layers: self.layers.clone(),
+            not_allowed_layers: self.not_allowed_layers.clone(),
         }
     }
 }
@@ -125,8 +127,14 @@ impl<S> MethodRoute<S> {
             trace: None,
             connect: None,
             fallback: None,
-            layers: Vec::new(),
+            not_allowed_layers: Vec::new(),
         }
+    }
+
+    pub(crate) fn from_fallback_endpoint(endpoint: Endpoint<S>) -> Self {
+        let mut route = Self::new();
+        route.fallback = Some(endpoint);
+        route
     }
 
     pub fn on<H, T>(mut self, filter: MethodFilter, handler: H) -> Self
@@ -169,17 +177,46 @@ impl<S> MethodRoute<S> {
         self.any(handler)
     }
 
-    pub fn layer<M: Middleware>(mut self, middleware: M) -> Self {
-        self.layers.push(Arc::new(middleware));
+    /// 当场将中间件套到当前已登记的方法槽位上，不包裹后续合并进来的其他方法，也不包裹 405。
+    pub fn layer<M: Middleware>(mut self, middleware: M) -> Self
+    where
+        S: 'static,
+    {
+        let mw: Arc<dyn Middleware> = Arc::new(middleware);
+        self.wrap_registered_slots(&mw);
         self
     }
 
-    pub fn route_layer<M: Middleware>(self, middleware: M) -> Self {
+    pub fn route_layer<M: Middleware>(self, middleware: M) -> Self
+    where
+        S: 'static,
+    {
         self.layer(middleware)
     }
 
-    pub(crate) fn push_layer(&mut self, middleware: Arc<dyn Middleware>) {
-        self.layers.push(middleware);
+    /// 供 `Router::layer` / `Router::route_layer` / `Router::nest` 下推：同时包裹所有已登记方法槽位与 405 响应。
+    pub(crate) fn wrap_for_router_layer(&mut self, middleware: &Arc<dyn Middleware>)
+    where
+        S: 'static,
+    {
+        self.wrap_registered_slots(middleware);
+        self.not_allowed_layers.push(Arc::clone(middleware));
+    }
+
+    fn wrap_registered_slots(&mut self, middleware: &Arc<dyn Middleware>)
+    where
+        S: 'static,
+    {
+        wrap_slot(&mut self.get, middleware);
+        wrap_slot(&mut self.head, middleware);
+        wrap_slot(&mut self.post, middleware);
+        wrap_slot(&mut self.put, middleware);
+        wrap_slot(&mut self.patch, middleware);
+        wrap_slot(&mut self.delete, middleware);
+        wrap_slot(&mut self.options, middleware);
+        wrap_slot(&mut self.trace, middleware);
+        wrap_slot(&mut self.connect, middleware);
+        wrap_slot(&mut self.fallback, middleware);
     }
 
     pub fn merge(self, other: Self) -> Self {
@@ -201,7 +238,7 @@ impl<S> MethodRoute<S> {
         merge_slot(&mut self.trace, other.trace, "TRACE", path);
         merge_slot(&mut self.connect, other.connect, "CONNECT", path);
         merge_slot(&mut self.fallback, other.fallback, "ANY", path);
-        self.layers.extend(other.layers);
+        self.not_allowed_layers.extend(other.not_allowed_layers);
         self
     }
 
@@ -226,7 +263,7 @@ impl<S> MethodRoute<S> {
             trace: bind(self.trace),
             connect: bind(self.connect),
             fallback: bind(self.fallback),
-            layers: self.layers,
+            not_allowed_layers: self.not_allowed_layers,
         }
     }
 
@@ -235,26 +272,23 @@ impl<S> MethodRoute<S> {
         S: Clone + Send + Sync + 'static,
     {
         let build = |slot: Option<Endpoint<S>>| slot.map(|ep| ep(state.clone()));
-        let table = Arc::new(CompiledMethodTable {
-            get: build(self.get),
-            head: build(self.head),
-            post: build(self.post),
-            put: build(self.put),
-            patch: build(self.patch),
-            delete: build(self.delete),
-            options: build(self.options),
-            trace: build(self.trace),
-            connect: build(self.connect),
-            fallback: build(self.fallback),
-        });
-        let mut service = BoxHttpService::from_fn(move |req| {
+        let table = Arc::new(CompiledMethodTable::new(
+            build(self.get),
+            build(self.head),
+            build(self.post),
+            build(self.put),
+            build(self.patch),
+            build(self.delete),
+            build(self.options),
+            build(self.trace),
+            build(self.connect),
+            build(self.fallback),
+            self.not_allowed_layers,
+        ));
+        BoxHttpService::from_fn(move |req| {
             let table = Arc::clone(&table);
             async move { table.dispatch(req).await }
-        });
-        for layer in self.layers {
-            service = layer.wrap(service);
-        }
-        service
+        })
     }
 
     fn set_endpoint(&mut self, filter: MethodFilter, ep: Endpoint<S>) {
@@ -285,6 +319,13 @@ impl<S> MethodRoute<S> {
         if filter.contains(MethodFilter::CONNECT) {
             merge_slot(&mut self.connect, Some(ep), "CONNECT", None);
         }
+    }
+}
+
+fn wrap_slot<S: 'static>(slot: &mut Option<Endpoint<S>>, middleware: &Arc<dyn Middleware>) {
+    if let Some(ep) = slot.take() {
+        let mw = Arc::clone(middleware);
+        *slot = Some(Arc::new(move |state: S| mw.wrap(ep(state))));
     }
 }
 

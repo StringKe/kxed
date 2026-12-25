@@ -70,7 +70,7 @@ rg -o --no-filename '\baxum::[a-zA-Z0-9_]+' -t rust \
   - `crates/kxed/src/protocol/http/sse.rs`（`Event`/`KeepAlive`）
   - `crates/plugins/src/openapi/mod.rs:33,37`（`Routes = UtoipaMethodRouter`、`__private`）
   - `crates/plugins/src/session/mod.rs:64,88`（`pub use tower_sessions`）
-  - `crates/kxed/src/protocol/router/{mod,top_level,group,mount}.rs` 与 `crates/core/src/request/pipeline.rs`（`Router`、`MethodRoute`、`PublicHttpGraphs`、`HttpListenerService`）
+  - `crates/kxed/src/protocol/router/{mod,top_level,group,mount}.rs` 与 `crates/core/src/request/pipeline/mod.rs`（`Router`、`MethodRoute`、`PublicHttpGraphs`、`HttpListenerService`）
 
 ### 2.2 `growth-workspace` 消费方现状（21+ 个应用与共享 crate）
 

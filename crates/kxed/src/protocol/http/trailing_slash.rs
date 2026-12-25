@@ -218,15 +218,32 @@ mod tests {
         assert_eq!(r.status(), StatusCode::PERMANENT_REDIRECT);
         assert_eq!(r.headers().get(LOCATION).unwrap(), "/users?p=2");
 
-        let r = svc
-            .call(
-                Request::builder()
-                    .uri("//evil.com/")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await;
-        assert_eq!(r.status(), StatusCode::PERMANENT_REDIRECT);
-        assert_eq!(r.headers().get(LOCATION).unwrap(), "/evil.com");
+        // Property check：多前导斜杠与反斜杠伪装目标主机绝不产生协议相对 `//evil.com` 或 `/\evil.com`。
+        for raw in [
+            "//evil.com/",
+            "///evil.com/a/",
+            "////attacker.example/x/?q=1",
+            "/\\evil.com/",
+            "//\\\\evil.com/a/",
+        ] {
+            let uri: Uri = raw.parse().unwrap();
+            let loc = safe_redirect_location(&uri).unwrap();
+            let s = loc.to_str().unwrap();
+            assert!(
+                s.starts_with('/') && !s.starts_with("//") && !s.starts_with("/\\"),
+                "open redirect for {raw}: {s}"
+            );
+        }
+
+        // 非 ASCII 字节必须百分号编码为合法可见 ASCII（覆盖 fuzz 崩溃样本 L2FwIsWWfS8jKA==）。
+        let raw_non_ascii = b"/ap\"\xc5\x96}/#(";
+        let uri = Uri::try_from(&raw_non_ascii[..]).unwrap();
+        let loc = safe_redirect_location(&uri).unwrap();
+        let s = loc.to_str().expect("encoded location must be ASCII");
+        assert!(s.starts_with('/') && !s.starts_with("//") && !s.starts_with("/\\"));
+        assert!(
+            s.contains("%C5%96"),
+            "non-ascii must be percent-encoded: {s}"
+        );
     }
 }

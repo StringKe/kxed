@@ -371,62 +371,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "axum"
-version = "0.8.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
-dependencies = [
- "axum-core",
- "base64 0.22.1",
- "bytes",
- "form_urlencoded",
- "futures-util",
- "http",
- "http-body",
- "http-body-util",
- "hyper",
- "hyper-util",
- "itoa",
- "matchit",
- "memchr",
- "mime",
- "multer",
- "percent-encoding",
- "pin-project-lite",
- "serde_core",
- "serde_json",
- "serde_path_to_error",
- "serde_urlencoded",
- "sha1 0.10.7",
- "sync_wrapper",
- "tokio",
- "tokio-tungstenite",
- "tower",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "axum-core"
-version = "0.5.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "08c78f31d7b1291f7ee735c1c6780ccde7785daae9a9206026862dab7d8792d1"
-dependencies = [
- "bytes",
- "futures-core",
- "http",
- "http-body",
- "http-body-util",
- "mime",
- "pin-project-lite",
- "sync_wrapper",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
 name = "base16ct"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -696,7 +640,7 @@ dependencies = [
  "linked-hash-map",
  "linked_hash_set",
  "miette",
- "nonempty 0.12.0",
+ "nonempty",
  "ref-cast",
  "regex",
  "rustc-literal-escaper",
@@ -947,7 +891,6 @@ checksum = "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
- "hkdf 0.12.4",
  "hmac 0.12.1",
  "percent-encoding",
  "rand 0.8.8",
@@ -1157,7 +1100,7 @@ dependencies = [
  "ecdsa",
  "elliptic-curve",
  "hex",
- "hkdf 0.13.0",
+ "hkdf",
  "hmac 0.13.0",
  "hybrid-array",
  "kbkdf",
@@ -1171,7 +1114,7 @@ dependencies = [
  "rsa",
  "sec1",
  "serde",
- "sha1 0.11.0",
+ "sha1",
  "sha2 0.11.1",
  "signature",
  "spki",
@@ -1577,7 +1520,7 @@ dependencies = [
  "digest 0.11.3",
  "ff",
  "group",
- "hkdf 0.13.0",
+ "hkdf",
  "hybrid-array",
  "pem-rfc7468",
  "pkcs8",
@@ -1837,16 +1780,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
-]
-
-[[package]]
-name = "forwarded-header-value"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8835f84f38484cc86f110a805655697908257fb9a7af005234060891557198e9"
-dependencies = [
- "nonempty 0.7.0",
- "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -2222,15 +2155,6 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hkdf"
-version = "0.12.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b5f8eb2ad728638ea2c7d47a21db23b7b58a72ed6a38256b8a1849f15fbbdf7"
-dependencies = [
- "hmac 0.12.1",
-]
-
-[[package]]
-name = "hkdf"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
@@ -2299,12 +2223,6 @@ dependencies = [
  "http-body",
  "pin-project-lite",
 ]
-
-[[package]]
-name = "http-range-header"
-version = "0.4.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9171a2ea8a68358193d15dd5d70c1c10a2afc3e7e4c5bc92bc9f025cebd7359c"
 
 [[package]]
 name = "httparse"
@@ -3192,7 +3110,6 @@ dependencies = [
  "anstream",
  "anstyle",
  "arc-swap",
- "axum",
  "base64 0.23.1",
  "blake3",
  "bytes",
@@ -3202,7 +3119,9 @@ dependencies = [
  "flate2",
  "futures-util",
  "glob",
+ "http",
  "http-body",
+ "http-body-util",
  "httpdate",
  "hyper",
  "hyper-util",
@@ -3219,14 +3138,14 @@ dependencies = [
  "matchit",
  "metrics",
  "parking_lot",
+ "pin-project-lite",
  "postcard",
  "serde",
  "serde_json",
  "socket2",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
- "tower-http 0.7.1",
- "tower-layer",
  "tower-service",
  "tracing",
  "tracing-appender",
@@ -3255,7 +3174,6 @@ dependencies = [
 name = "kxed-cli-ops"
 version = "0.0.19-alpha"
 dependencies = [
- "axum",
  "kxed-core",
  "kxed-utils",
 ]
@@ -3264,7 +3182,6 @@ dependencies = [
 name = "kxed-core"
 version = "0.0.19-alpha"
 dependencies = [
- "axum",
  "base64 0.23.1",
  "bitflags",
  "blake3",
@@ -3278,15 +3195,22 @@ dependencies = [
  "form_urlencoded",
  "futures-util",
  "garde",
+ "http",
+ "http-body",
+ "http-body-util",
  "infer",
  "inventory",
  "kxed-duration",
  "kxed-macros",
  "kxed-sea-orm",
  "kxed-utils",
+ "kxed-view-core",
  "libc",
  "loom",
+ "matchit",
  "metrics",
+ "mime",
+ "multer",
  "nix 0.32.0",
  "parking_lot",
  "percent-encoding",
@@ -3296,13 +3220,12 @@ dependencies = [
  "serde_ignored",
  "serde_json",
  "serde_path_to_error",
+ "serde_urlencoded",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "toml",
- "tower",
  "tracing",
- "tungstenite",
  "url",
  "utoipa",
  "uuid",
@@ -3356,6 +3279,7 @@ dependencies = [
  "libfuzzer-sys",
  "serde",
  "serde_json",
+ "time",
  "tokio",
  "url",
 ]
@@ -3410,7 +3334,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sha1 0.11.0",
+ "sha1",
  "sha2 0.11.1",
  "subtle",
  "thiserror 2.0.21",
@@ -3438,11 +3362,11 @@ version = "0.0.19-alpha"
 dependencies = [
  "argon2",
  "async-trait",
- "axum",
  "base64 0.23.1",
  "bytes",
  "cedar-policy",
  "const-hex",
+ "cookie",
  "data-encoding",
  "form_urlencoded",
  "futures-util",
@@ -3450,7 +3374,6 @@ dependencies = [
  "getrandom 0.4.4",
  "governor",
  "http-body-util",
- "http-range-header",
  "image",
  "inventory",
  "ipnet",
@@ -3485,11 +3408,8 @@ dependencies = [
  "time",
  "tokio",
  "tower",
- "tower-cookies",
- "tower-http 0.7.1",
  "tower-service",
- "tower-sessions",
- "tower_governor",
+ "tower-sessions-core",
  "tracing",
  "unicode-normalization",
  "url",
@@ -3507,7 +3427,6 @@ dependencies = [
  "anyhow",
  "arc-swap",
  "async-trait",
- "axum",
  "blake3",
  "bytes",
  "ciborium",
@@ -3601,7 +3520,7 @@ dependencies = [
  "const-hex",
  "flate2",
  "getrandom 0.4.4",
- "hkdf 0.13.0",
+ "hkdf",
  "hmac 0.13.0",
  "httpdate",
  "ipnet",
@@ -3655,14 +3574,11 @@ dependencies = [
 name = "kxed-web-site"
 version = "0.0.19-alpha"
 dependencies = [
- "axum",
  "blake3",
  "kxed-core",
  "kxed-utils",
  "serde",
  "serde_json",
- "tower-layer",
- "tower-service",
  "walkdir",
 ]
 
@@ -3875,9 +3791,9 @@ dependencies = [
 
 [[package]]
 name = "matchit"
-version = "0.8.4"
+version = "0.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
+checksum = "8863b587001c1b9a8a4e36008cebc6b3612cb1226fe2de94858e06092687b608"
 
 [[package]]
 name = "md-5"
@@ -4081,12 +3997,6 @@ dependencies = [
  "memchr",
  "minimal-lexical",
 ]
-
-[[package]]
-name = "nonempty"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e9e591e719385e6ebaeb5ce5d3887f7d5676fceca6411d1925ccc95745f3d6f7"
 
 [[package]]
 name = "nonempty"
@@ -4517,26 +4427,6 @@ name = "pico-args"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
-
-[[package]]
-name = "pin-project"
-version = "1.1.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2466b2336ed02bcdca6b294417127b90ec92038d1d5c4fbeac971a922e0e0924"
-dependencies = [
- "pin-project-internal",
-]
-
-[[package]]
-name = "pin-project-internal"
-version = "1.1.13"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c96395f0a926bc13b1c17622aaddda1ecb55d49c8f1bf9777e4d877800a43f8b"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "pin-project-lite"
@@ -5163,7 +5053,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-util",
  "tower",
- "tower-http 0.6.11",
+ "tower-http",
  "tower-service",
  "url",
  "wasm-bindgen",
@@ -5280,9 +5170,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
@@ -5734,17 +5624,6 @@ dependencies = [
 
 [[package]]
 name = "sha1"
-version = "0.10.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "digest 0.10.7",
-]
-
-[[package]]
-name = "sha1"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
@@ -6061,7 +5940,7 @@ dependencies = [
  "log",
  "percent-encoding",
  "serde",
- "sha1 0.11.0",
+ "sha1",
  "sha2 0.11.1",
  "sqlx-core",
  "thiserror 2.0.21",
@@ -6087,7 +5966,7 @@ dependencies = [
  "futures-core",
  "futures-util",
  "hex",
- "hkdf 0.13.0",
+ "hkdf",
  "hmac 0.13.0",
  "itoa",
  "log",
@@ -6495,9 +6374,9 @@ dependencies = [
 
 [[package]]
 name = "tokio-tungstenite"
-version = "0.29.0"
+version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f72a05e828585856dacd553fba484c242c46e391fb0e58917c942ee9202915c"
+checksum = "17a073bfed563fa236697a068031408a93cd9522e08abf9933ead3e73411bd71"
 dependencies = [
  "futures-util",
  "log",
@@ -6584,23 +6463,6 @@ dependencies = [
  "tokio",
  "tower-layer",
  "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "tower-cookies"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "151b5a3e3c45df17466454bb74e9ecedecc955269bdedbf4d150dfa393b55a36"
-dependencies = [
- "axum-core",
- "cookie",
- "futures-util",
- "http",
- "parking_lot",
- "pin-project-lite",
- "tower-layer",
- "tower-service",
 ]
 
 [[package]]
@@ -6622,25 +6484,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tower-http"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "08a05a66a4fdd61cbbe0a1d755ffe0ca6aba159dd4820936a0ff8a8278245b9c"
-dependencies = [
- "bitflags",
- "bytes",
- "http",
- "http-body",
- "http-body-util",
- "percent-encoding",
- "pin-project-lite",
- "tokio",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
 name = "tower-layer"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6653,30 +6496,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8df9b6e13f2d32c91b9bd719c00d1958837bc7dec474d94952798cc8e69eeec3"
 
 [[package]]
-name = "tower-sessions"
-version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "518dca34b74a17cadfcee06e616a09d2bd0c3984eff1769e1e76d58df978fc78"
-dependencies = [
- "async-trait",
- "http",
- "time",
- "tokio",
- "tower-cookies",
- "tower-layer",
- "tower-service",
- "tower-sessions-core",
- "tracing",
-]
-
-[[package]]
 name = "tower-sessions-core"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "568531ec3dfcf3ffe493de1958ae5662a0284ac5d767476ecdb6a34ff8c6b06c"
 dependencies = [
  "async-trait",
- "axum-core",
  "base64 0.22.1",
  "futures",
  "http",
@@ -6687,22 +6512,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
- "tracing",
-]
-
-[[package]]
-name = "tower_governor"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44de9b94d849d3c46e06a883d72d408c2de6403367b39df2b1c9d9e7b6736fe6"
-dependencies = [
- "axum",
- "forwarded-header-value",
- "governor",
- "http",
- "pin-project",
- "thiserror 2.0.21",
- "tower",
  "tracing",
 ]
 
@@ -6802,17 +6611,17 @@ checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
 name = "tungstenite"
-version = "0.29.0"
+version = "0.30.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c01152af293afb9c7c2a57e4b559c5620b421f6d133261c60dd2d0cdb38e6b8"
+checksum = "e48ac77174b19c110a50ab2128b24215ac9cb40e0e12e093fb602d175c569d22"
 dependencies = [
  "bytes",
  "data-encoding",
  "http",
  "httparse",
  "log",
- "rand 0.9.5",
- "sha1 0.10.7",
+ "rand 0.10.4",
+ "sha1",
  "thiserror 2.0.21",
 ]
 
@@ -7563,7 +7372,7 @@ checksum = "e9f58ad685a2945c7c063f5d69b5c27105d75bb85c740380d8fc64e79a098417"
 dependencies = [
  "const-oid",
  "der",
- "sha1 0.11.0",
+ "sha1",
  "signature",
  "spki",
  "tls_codec",

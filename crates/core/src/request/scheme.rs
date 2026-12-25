@@ -55,7 +55,6 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestScheme {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::http::Request;
 
     async fn extract(configure: impl FnOnce(&mut Extensions)) -> RequestScheme {
         let mut request = ::http::Request::new(());

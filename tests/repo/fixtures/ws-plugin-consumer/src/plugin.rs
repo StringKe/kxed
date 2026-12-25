@@ -1,7 +1,5 @@
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::Router;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{get, Router, StatusCode};
 use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginResult, PluginRun, PluginStop};
 use kxed_core::{AppCtx, AppCtxAccess, AppErr, RequestContext, Ws, WsRoutes, RESERVED_HTTP_PATHS};
 use std::sync::{Arc, Mutex};

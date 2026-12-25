@@ -4703,6 +4703,8 @@ dependencies = [
  "http-body",
  "http-body-util",
  "httpdate",
+ "hyper",
+ "hyper-util",
  "image",
  "inventory",
  "ipnet",

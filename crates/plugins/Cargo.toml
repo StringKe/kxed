@@ -953,6 +953,8 @@ fred = { workspace = true, default-features = true, features = ["i-cluster"] }
 futures-util = { workspace = true, default-features = true }
 garde = { workspace = true, default-features = true }
 http-body-util = { workspace = true, default-features = true }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "http1"] }
 kxed-core = { workspace = true, features = ["testing"] }
 kxed-runtime = { workspace = true, features = ["procedure", "testing"] }
 metrics-exporter-prometheus.workspace = true

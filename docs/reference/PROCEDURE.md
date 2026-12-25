@@ -53,7 +53,7 @@ curl -fsS -w '\n' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8
 
 REST 路由输入合成与操作审计遵循三条自动化规则：
 
-- **URL 路径占位符优先注入**：`{id}` 等路径段先经严格 UTF-8 百分号解码（非法序列返 400 `invalid_request_path`），再按字段类型转换并注入同名顶层字段（或 `Found<E>` 的主键），覆盖同名 Query 或 Body 字段；可通过 `ctx.route_url("orders.get", &[("id", "7")])` 反查路径。
+- **URL 路径占位符优先注入**：`{id}` 等路径段先经**一次**严格 UTF-8 百分号解码（合法 `%XX` 仅解码一次，如 `%2541` 解为 `%41`；非十六进制 `%` 如 `%zz` 字面保留；解码后非合法 UTF-8 字节序列如 `%ff` 返 400 `invalid_path`，取代原 `invalid_request_path`），再按字段类型转换并注入同名顶层字段（或 `Found<E>` 的主键），覆盖同名 Query 或 Body 字段；可通过 `ctx.route_url("orders.get", &[("id", "7")])` 反查路径。
 - **无请求体自动按 `{}` 解码**：`GET` / `DELETE`（及空体写请求）遇到字段全为 `Option<T>` 或 `#[serde(default)]` 的输入结构体时自动按 `{}` 解码；`GET` 非路径参数仅限标量或标量数组（复杂过滤对象或 `ListInput` 请走 `POST /_rpc/{name}`）。
 - **审计自动继承调用者身份**：宏上无需写额外审计参数；函数体内读写标有 `#[kxed::audit]` 的 SeaORM 实体或调用 `audit::record` 时，框架自动将当前登录者 `Actor` 写入审计列与 `kxed_audit_log`（见 [审计字段](AUDIT.md)）。
 

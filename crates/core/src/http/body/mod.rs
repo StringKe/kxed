@@ -1,12 +1,17 @@
 //! 统一 HTTP 流式消息体、请求/响应类型别名与请求体大小上限。
 
+#[cfg(test)]
+mod tests;
+
+use super::middleware::{BoxHttpService, Middleware};
+use super::response::IntoResponse;
 use crate::handler::AppErr;
 pub use bytes::Bytes;
 use bytes::BytesMut;
 use futures_util::{Stream, TryStreamExt};
 use http::{StatusCode, Uri};
 use http_body::{Body as HttpBody, Frame, SizeHint};
-use http_body_util::{BodyExt, Empty, Full, StreamBody, combinators::UnsyncBoxBody};
+use http_body_util::{BodyExt, Empty, Full, Limited, StreamBody, combinators::UnsyncBoxBody};
 use std::borrow::Cow;
 use std::fmt;
 use std::pin::Pin;
@@ -29,9 +34,50 @@ pub const DEFAULT_BODY_LIMIT: usize = 2 * 1024 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BodyLimit(pub usize);
 
+impl BodyLimit {
+    /// 构造强制执行请求体字节上限的中间件（等价于 `DefaultBodyLimit::max`）：
+    /// 预检 `Content-Length > max_bytes` 直接返回 413 `invalid_body`，并把请求体包装为 `Limited` 强制截断。
+    pub fn layer(max_bytes: usize) -> BodyLimitLayer {
+        BodyLimitLayer { max_bytes }
+    }
+}
+
 impl Default for BodyLimit {
     fn default() -> Self {
         Self(DEFAULT_BODY_LIMIT)
+    }
+}
+
+/// 强制限制请求体字节数的 HTTP 中间件，同时覆盖提取器与直接消费 `Body` 流的 handler。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyLimitLayer {
+    max_bytes: usize,
+}
+
+impl Middleware for BodyLimitLayer {
+    fn wrap(&self, next: BoxHttpService) -> BoxHttpService {
+        let max_bytes = self.max_bytes;
+        BoxHttpService::from_fn(move |mut req: Request| {
+            let next = next.clone();
+            async move {
+                if let Some(len) = req
+                    .headers()
+                    .get(http::header::CONTENT_LENGTH)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<u64>().ok())
+                    && len > max_bytes as u64
+                {
+                    return BodyLimitError::TooLarge { limit: max_bytes }
+                        .into_app_err()
+                        .into_response();
+                }
+                req.extensions_mut().insert(BodyLimit(max_bytes));
+                let (parts, body) = req.into_parts();
+                let limited = Body::new(Limited::new(body, max_bytes));
+                let req = Request::from_parts(parts, limited);
+                next.call(req).await
+            }
+        })
     }
 }
 
@@ -126,6 +172,11 @@ impl Body {
         Self(StreamBody::new(mapped).boxed_unsync())
     }
 
+    /// 将 [`Body`] 转为仅产出数据帧字节块的流，跳过 trailers；供流式上传与代理透传使用。
+    pub fn into_data_stream(self) -> BodyDataStream {
+        BodyDataStream(self.0)
+    }
+
     /// 逐帧读取并累加字节数，超过 `max_bytes` 时立即截断返回 `BodyLimitError::TooLarge`。
     pub async fn collect_limited(mut self, max_bytes: usize) -> Result<Bytes, BodyLimitError> {
         let lower = self.0.size_hint().lower();
@@ -134,7 +185,7 @@ impl Body {
         }
         let mut buf = BytesMut::with_capacity((lower as usize).min(max_bytes).min(64 * 1024));
         while let Some(frame) = self.0.frame().await {
-            let frame = frame.map_err(BodyLimitError::Read)?;
+            let frame = frame.map_err(|err| classify_body_error(err, max_bytes))?;
             if let Ok(data) = frame.into_data() {
                 let next_len = buf.len().saturating_add(data.len());
                 if next_len > max_bytes {
@@ -145,6 +196,53 @@ impl Body {
         }
         Ok(buf.freeze())
     }
+}
+
+/// [`Body::into_data_stream`] 返回的数据帧流。
+pub struct BodyDataStream(UnsyncBoxBody<Bytes, BoxError>);
+
+impl fmt::Debug for BodyDataStream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BodyDataStream").finish_non_exhaustive()
+    }
+}
+
+impl Stream for BodyDataStream {
+    type Item = Result<Bytes, BoxError>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        loop {
+            match Pin::new(&mut self.0).poll_frame(cx) {
+                Poll::Ready(Some(Ok(frame))) => {
+                    if let Ok(data) = frame.into_data() {
+                        return Poll::Ready(Some(Ok(data)));
+                    }
+                }
+                Poll::Ready(Some(Err(err))) => return Poll::Ready(Some(Err(err))),
+                Poll::Ready(None) => return Poll::Ready(None),
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+    }
+}
+
+fn classify_body_error(err: BoxError, fallback_limit: usize) -> BodyLimitError {
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(err.as_ref());
+    while let Some(source) = current {
+        if let Some(BodyLimitError::TooLarge { limit }) = source.downcast_ref::<BodyLimitError>() {
+            return BodyLimitError::TooLarge { limit: *limit };
+        }
+        if source
+            .downcast_ref::<http_body_util::LengthLimitError>()
+            .is_some()
+        {
+            return BodyLimitError::TooLarge {
+                limit: fallback_limit,
+            };
+        }
+        current = source.source();
+    }
+    BodyLimitError::Read(err)
 }
 
 impl HttpBody for Body {

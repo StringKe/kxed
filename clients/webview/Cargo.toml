@@ -29,7 +29,6 @@ tao = "0.38.0"
 wry = "0.58.2"
 
 [dev-dependencies]
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 garde = { version = "0.23.0", features = ["derive"] }

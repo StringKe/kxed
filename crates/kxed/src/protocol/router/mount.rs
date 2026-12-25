@@ -14,9 +14,10 @@ pub trait HttpMount {
     fn mount(self, router: &mut Router);
 }
 
+/// 只合入路由，丢弃它自带的 fallback：外部 `CoreRouter` 可能自带 fallback（如 gRPC 路由的 UNIMPLEMENTED 兜底），合进来会接管应用全部未匹配的 HTTP 路径或与应用自身 fallback 冲突。应用兜底用 `Router::fallback`。
 impl HttpMount for CoreRouter {
     fn mount(self, router: &mut Router) {
-        router.merge_http(self);
+        router.merge_http(self.reset_fallback());
     }
 }
 
@@ -36,5 +37,41 @@ impl HttpMount for crate::grpc::GrpcRoutes {
         let rows = services.into_iter().map(RouteInfo::grpc);
         let current = router.inner.clone();
         router.graft("http router", rows, move || current.merge(routes));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::http::{Body, Request, StatusCode, get, to_bytes};
+
+    #[tokio::test]
+    async fn http_mount_drops_subrouter_fallback_and_keeps_app_fallback() {
+        let mut router = Router::new();
+        router.fallback(|| async { (StatusCode::NOT_FOUND, "app-fallback") });
+
+        let sub = CoreRouter::new()
+            .route("/mounted", get(|| async { "mounted-ok" }))
+            .fallback(|| async { (StatusCode::IM_A_TEAPOT, "sub-fallback") });
+
+        HttpMount::mount(sub, &mut router);
+
+        let service = router
+            .into_http()
+            .expect("mounting router with fallback must not conflict with app fallback");
+
+        let hit = service
+            .call_oneshot(Request::get("/mounted").body(Body::empty()).unwrap())
+            .await;
+        assert_eq!(hit.status(), StatusCode::OK);
+        let hit_body = to_bytes(hit.into_body(), 1024).await.unwrap();
+        assert_eq!(&hit_body[..], b"mounted-ok");
+
+        let miss = service
+            .call_oneshot(Request::get("/unknown").body(Body::empty()).unwrap())
+            .await;
+        assert_eq!(miss.status(), StatusCode::NOT_FOUND);
+        let miss_body = to_bytes(miss.into_body(), 1024).await.unwrap();
+        assert_eq!(&miss_body[..], b"app-fallback");
     }
 }

@@ -9,7 +9,6 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
-axum = { version = "0.8.9", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 http = "1.4.0"
 keyring-core = "1.1.0"
@@ -32,7 +31,6 @@ tauri-plugin-single-instance = "2.5.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSProcessInfo"] }
 
 [dev-dependencies]
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 garde = { version = "0.23.0", features = ["derive"] }
 kxed = { path = "../../crates/kxed", features = ["procedure-client", "auth", "livecell"] }
@@ -42,7 +40,6 @@ ring = "0.17.14"
 tauri = { version = "2.13.0", default-features = false, features = ["test"] }
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util"] }
-tower = { version = "0.5.3", default-features = false, features = ["util"] }
 utoipa = "6.0.0"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 

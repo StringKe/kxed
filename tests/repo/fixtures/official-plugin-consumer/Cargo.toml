@@ -9,9 +9,6 @@ keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 
 [dependencies]
-axum = "0.8"
-http-body-util = "0.1"
 kxed-core = { version = "=0.0.19-alpha", features = ["testing"] }
 kxed-plugins = { version = "=0.0.19-alpha", features = ["auth-session", "auth-sqlite", "cache", "redis", "seaorm", "security", "session"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-tower = { version = "0.5", features = ["util"] }

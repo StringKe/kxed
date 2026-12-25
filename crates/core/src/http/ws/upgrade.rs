@@ -1,157 +1,109 @@
-//! 无第三方 WebSocket 协议栈依赖的核心类型：`Utf8Bytes`、`WsMessage`、`WsError`、`WsUpgrade`。
+//! RFC 6455 WebSocket 握手提取器、传输层升级驱动接口与 `Sec-WebSocket-Accept` 派生。
 
-use super::body::{Body, Response};
-use super::extract::FromRequestParts;
+use super::{WebSocket, derive_ws_accept_key};
 use crate::handler::AppErr;
+use crate::http::body::{Body, Response};
+use crate::http::extract::FromRequestParts;
 use base64::Engine;
-use bytes::Bytes;
+use futures_util::future::BoxFuture;
 use http::header::{
     CONNECTION, HeaderName, HeaderValue, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY,
     SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION, UPGRADE,
 };
 use http::request::Parts;
 use http::{HeaderMap, Method, StatusCode};
+use parking_lot::Mutex;
 use std::fmt;
-use std::ops::Deref;
+use std::future::Future;
+use std::sync::Arc;
 
-/// 已校验 UTF-8 有效性的只读字节串，用于 WebSocket 文本帧。
-#[derive(Clone, Default, PartialEq, Eq, Hash)]
-pub struct Utf8Bytes(Bytes);
-
-impl Utf8Bytes {
-    pub fn from_static(text: &'static str) -> Self {
-        Self(Bytes::from_static(text.as_bytes()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        std::str::from_utf8(&self.0).unwrap_or_default()
-    }
-
-    pub fn as_bytes(&self) -> &[u8] {
-        &self.0
-    }
-
-    pub fn into_bytes(self) -> Bytes {
-        self.0
-    }
-}
-
-impl Deref for Utf8Bytes {
-    type Target = str;
-
-    fn deref(&self) -> &Self::Target {
-        self.as_str()
-    }
-}
-
-impl fmt::Debug for Utf8Bytes {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.as_str(), f)
-    }
-}
-
-impl fmt::Display for Utf8Bytes {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self.as_str(), f)
-    }
-}
-
-impl From<String> for Utf8Bytes {
-    fn from(text: String) -> Self {
-        Self(Bytes::from(text))
-    }
-}
-
-impl From<&'static str> for Utf8Bytes {
-    fn from(text: &'static str) -> Self {
-        Self::from_static(text)
-    }
-}
-
-impl TryFrom<Bytes> for Utf8Bytes {
-    type Error = std::str::Utf8Error;
-
-    fn try_from(bytes: Bytes) -> Result<Self, Self::Error> {
-        let _ = std::str::from_utf8(&bytes)?;
-        Ok(Self(bytes))
-    }
-}
-
-impl TryFrom<Vec<u8>> for Utf8Bytes {
-    type Error = std::string::FromUtf8Error;
-
-    fn try_from(bytes: Vec<u8>) -> Result<Self, Self::Error> {
-        String::from_utf8(bytes).map(Self::from)
-    }
-}
-
-/// WebSocket 关闭帧载荷。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CloseFrame {
-    pub code: u16,
-    pub reason: Utf8Bytes,
-}
-
-/// 统一 WebSocket 消息枚举（与底层传输实现解耦）。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WsMessage {
-    Text(Utf8Bytes),
-    Binary(Bytes),
-    Ping(Bytes),
-    Pong(Bytes),
-    Close(Option<CloseFrame>),
-}
-
-/// 统一 WebSocket 错误类型。
-#[derive(Debug, thiserror::Error)]
+/// 传递给底层升级驱动的配置参数。
 #[non_exhaustive]
-pub enum WsError {
-    #[error("websocket connection closed")]
-    Closed,
-    #[error("websocket connection reset without closing handshake")]
-    ResetWithoutClosingHandshake,
-    #[error("websocket message or frame exceeded capacity: {0}")]
-    Capacity(String),
-    #[error("websocket protocol error: {0}")]
-    Protocol(String),
-    #[error("websocket invalid UTF-8: {0}")]
-    Utf8(String),
-    #[error("websocket I/O error: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("{0}")]
-    Other(String),
-}
-
-impl WsError {
-    /// 对端正常关闭、未握手 RST 或对端网络离开均视为对端离去，而非服务端错误。
-    pub fn is_peer_departure(&self) -> bool {
-        match self {
-            Self::Closed | Self::ResetWithoutClosingHandshake => true,
-            Self::Io(err) => crate::transport::is_peer_departure(err),
-            _ => false,
-        }
-    }
-
-    pub fn is_message_too_big(&self) -> bool {
-        matches!(self, Self::Capacity(_))
-    }
-
-    pub fn status_code(&self) -> StatusCode {
-        match self {
-            Self::Capacity(_) | Self::Protocol(_) | Self::Utf8(_) => StatusCode::BAD_REQUEST,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
-        }
-    }
-}
-
-/// RFC 6455 WebSocket 握手请求提取器（纯协议校验，实际连接升级由 `kxed` 协议层驱动）。
 #[derive(Clone, Debug)]
+pub struct WsUpgradeConfig {
+    pub selected_protocol: Option<String>,
+    pub max_message_size: usize,
+    pub max_frame_size: usize,
+}
+
+type WsUpgradeCallback = Box<dyn FnOnce(WebSocket) -> BoxFuture<'static, ()> + Send + 'static>;
+type WsUpgradeSpawnerFn = Box<dyn FnOnce(WsUpgradeConfig, WsUpgradeCallback) + Send + 'static>;
+type WsUpgradeExtractorFn = fn(&mut http::Extensions) -> Option<WsUpgradeSpawner>;
+
+/// 已绑定具体连接升级句柄的 WebSocket 启动器。
+pub struct WsUpgradeSpawner(WsUpgradeSpawnerFn);
+
+impl WsUpgradeSpawner {
+    pub fn new<F>(f: F) -> Self
+    where
+        F: FnOnce(WsUpgradeConfig, WsUpgradeCallback) + Send + 'static,
+    {
+        Self(Box::new(f))
+    }
+
+    fn spawn(self, config: WsUpgradeConfig, callback: WsUpgradeCallback) {
+        (self.0)(config, callback);
+    }
+}
+
+/// 传输层注入请求扩展的 WebSocket 升级驱动：生产路径经 [`Self::from_extractor`] 零分配按需取出底层升级句柄，测试路径可直接经 [`Self::new`] 绑定单次回调。
+#[derive(Clone)]
+pub struct WsUpgradeDriver(WsUpgradeDriverKind);
+
+#[derive(Clone)]
+enum WsUpgradeDriverKind {
+    Extractor(WsUpgradeExtractorFn),
+    Ready(Arc<Mutex<Option<WsUpgradeSpawner>>>),
+}
+
+impl fmt::Debug for WsUpgradeDriver {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WsUpgradeDriver").finish_non_exhaustive()
+    }
+}
+
+impl WsUpgradeDriver {
+    pub fn from_extractor(extractor: WsUpgradeExtractorFn) -> Self {
+        Self(WsUpgradeDriverKind::Extractor(extractor))
+    }
+
+    pub fn new<F>(f: F) -> Self
+    where
+        F: FnOnce(WsUpgradeConfig, WsUpgradeCallback) + Send + 'static,
+    {
+        Self(WsUpgradeDriverKind::Ready(Arc::new(Mutex::new(Some(
+            WsUpgradeSpawner::new(f),
+        )))))
+    }
+
+    fn bind(self, extensions: &mut http::Extensions) -> Option<WsUpgradeSpawner> {
+        match self.0 {
+            WsUpgradeDriverKind::Extractor(extractor) => extractor(extensions),
+            WsUpgradeDriverKind::Ready(spawner) => spawner.lock().take(),
+        }
+    }
+}
+
+/// RFC 6455 WebSocket 握手请求提取器，支持通过 [`WsUpgrade::on_upgrade`] 接管连接并交出 [`WebSocket`]。
 pub struct WsUpgrade {
     sec_websocket_key: String,
     requested_protocols: Vec<String>,
     selected_protocol: Option<String>,
     max_message_size: usize,
     max_frame_size: usize,
+    spawner: Option<WsUpgradeSpawner>,
+}
+
+impl fmt::Debug for WsUpgrade {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WsUpgrade")
+            .field("requested_protocols", &self.requested_protocols)
+            .field("selected_protocol", &self.selected_protocol)
+            .field("max_message_size", &self.max_message_size)
+            .field("max_frame_size", &self.max_frame_size)
+            .field("has_driver", &self.spawner.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl WsUpgrade {
@@ -177,14 +129,18 @@ impl WsUpgrade {
         self.max_frame_size
     }
 
-    /// 按服务端偏好挑选第一个匹配的客户端子协议（不回显 `bearer.*`）。
+    /// 按服务端偏好顺序挑选第一个客户端也请求的非 `bearer.*` 子协议。
     pub fn protocols<'a>(mut self, supported: impl IntoIterator<Item = &'a str>) -> Self {
-        let supported: Vec<&str> = supported.into_iter().collect();
-        self.selected_protocol = self
-            .requested_protocols
-            .iter()
-            .find(|req| !req.starts_with("bearer.") && supported.contains(&req.as_str()))
-            .cloned();
+        self.selected_protocol = supported
+            .into_iter()
+            .find(|proto| {
+                !proto.starts_with("bearer.")
+                    && self
+                        .requested_protocols
+                        .iter()
+                        .any(|req| req.as_str() == *proto)
+            })
+            .map(str::to_owned);
         self
     }
 
@@ -196,6 +152,26 @@ impl WsUpgrade {
     pub fn with_max_frame_size(mut self, max: usize) -> Self {
         self.max_frame_size = max;
         self
+    }
+
+    /// 按 RFC 6455 计算 `Sec-WebSocket-Accept` 并返回 `101 Switching Protocols`；
+    /// 当底层连接驱动注入了 [`WsUpgradeDriver`] 时，在连接完成升级后将 [`WebSocket`] 交给 `callback`。
+    pub fn on_upgrade<F, Fut>(self, callback: F) -> Response
+    where
+        F: FnOnce(WebSocket) -> Fut + Send + 'static,
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        let accept = derive_ws_accept_key(self.sec_websocket_key.as_bytes());
+        let response = self.accept_response(&accept);
+        if let Some(spawner) = self.spawner {
+            let config = WsUpgradeConfig {
+                selected_protocol: self.selected_protocol,
+                max_message_size: self.max_message_size,
+                max_frame_size: self.max_frame_size,
+            };
+            spawner.spawn(config, Box::new(move |socket| Box::pin(callback(socket))));
+        }
+        response
     }
 
     /// 生成 RFC 6455 `101 Switching Protocols` 握手响应（带 `Sec-WebSocket-Accept`）。
@@ -301,12 +277,17 @@ impl<S: Send + Sync> FromRequestParts<S> for WsUpgrade {
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())
             .collect();
+        let spawner = parts
+            .extensions
+            .remove::<WsUpgradeDriver>()
+            .and_then(|driver| driver.bind(&mut parts.extensions));
         Ok(Self {
             sec_websocket_key: key.to_owned(),
             requested_protocols,
             selected_protocol: None,
             max_message_size: Self::DEFAULT_MAX_PAYLOAD,
             max_frame_size: Self::DEFAULT_MAX_PAYLOAD,
+            spawner,
         })
     }
 }

@@ -25,7 +25,7 @@ async fn headers_for(router: &Router, method: Method, path: &str) -> (StatusCode
         .uri(path)
         .body(Body::empty())
         .expect("request");
-    let mut service = router.inner.clone();
+    let service = router.inner.clone();
     let response = service.call_oneshot(request).await;
     (response.status(), response.headers().clone())
 }

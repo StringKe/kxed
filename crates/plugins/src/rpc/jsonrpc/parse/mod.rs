@@ -264,55 +264,21 @@ pub(crate) fn parse_body(
 }
 
 pub(crate) fn is_length_limit_error(error: &kxed_core::http::BodyLimitError) -> bool {
-    matches!(error, kxed_core::http::BodyLimitError::TooLarge { .. })
+    if matches!(error, kxed_core::http::BodyLimitError::TooLarge { .. }) {
+        return true;
+    }
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(err) = current {
+        let message = err.to_string();
+        if message.contains("length limit exceeded")
+            || message.contains("exceeds server.http.max_body_bytes")
+        {
+            return true;
+        }
+        current = err.source();
+    }
+    false
 }
 
 #[cfg(test)]
-mod tests {
-    use super::parse_call_object;
-    use serde_json::{Value, json};
-
-    #[test]
-    fn params_presence_and_error_ids_are_independent() {
-        let cases = [
-            (None, true),
-            (Some(Value::Null), true),
-            (Some(json!({})), true),
-            (Some(json!([])), true),
-            (Some(json!({"id": null, "items": [0, false]})), true),
-            (Some(json!([null, {"x": 1}])), true),
-            (Some(json!(0)), false),
-            (Some(json!(false)), false),
-            (Some(json!("null")), false),
-        ];
-        for id in [
-            None,
-            Some(Value::Null),
-            Some(json!("订单")),
-            Some(json!(i64::MIN)),
-            Some(json!(u64::MAX)),
-        ] {
-            for (params, valid) in &cases {
-                let mut request = json!({"jsonrpc": "2.0", "method": "orders.list"});
-                if let Some(id) = &id {
-                    request["id"] = id.clone();
-                }
-                if let Some(params) = params {
-                    request["params"] = params.clone();
-                }
-                let result = parse_call_object(request, None);
-                if *valid {
-                    let call = result.unwrap();
-                    assert_eq!(&call.params, params, "id={id:?}");
-                    assert_eq!(call.id.map(|value| json!(value)), id);
-                } else {
-                    let Err(response) = result else {
-                        panic!("非法入参被接受 {params:?}")
-                    };
-                    assert_eq!(response.error.unwrap().code, -32600);
-                    assert_eq!(json!(response.id), id.clone().unwrap_or(Value::Null));
-                }
-            }
-        }
-    }
-}
+mod tests;

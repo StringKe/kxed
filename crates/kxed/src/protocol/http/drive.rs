@@ -1,10 +1,13 @@
 use super::server::ConnectionScope;
 use super::signals::{Signal, Signals};
 use super::write_deadline::WriteDeadline;
+use crate::protocol::ws::{MAX_WEBSOCKET_PAYLOAD, plain::split_plain_socket};
 use crate::server::{H2Settings, HTTP_CONNECTION_BUFFER_BYTES};
+use futures_util::SinkExt;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use kxed_core::http::middleware::BoxHttpService;
+use kxed_core::http::ws::{WebSocket, WsError, WsUpgradeDriver, WsUpgradeSpawner};
 use kxed_core::http::{Body, ConnectInfo, Response};
 use std::convert::Infallible;
 use std::future::Future;
@@ -38,9 +41,30 @@ impl hyper::service::Service<http::Request<Incoming>> for HyperService {
     fn call(&self, req: http::Request<Incoming>) -> Self::Future {
         let mut req = req.map(Body::new);
         req.extensions_mut().insert(ConnectInfo(self.peer));
+        req.extensions_mut()
+            .insert(WsUpgradeDriver::from_extractor(extract_hyper_ws_upgrade));
         let service = self.service.clone();
         Box::pin(async move { Ok(service.call(req).await) })
     }
+}
+
+fn extract_hyper_ws_upgrade(extensions: &mut http::Extensions) -> Option<WsUpgradeSpawner> {
+    let on_upgrade = extensions.remove::<hyper::upgrade::OnUpgrade>()?;
+    Some(WsUpgradeSpawner::new(move |config, callback| {
+        tokio::spawn(async move {
+            let Ok(upgraded) = on_upgrade.await else {
+                return;
+            };
+            let limit = config.max_message_size.min(MAX_WEBSOCKET_PAYLOAD);
+            let (sink, stream) = split_plain_socket(upgraded, limit).await;
+            let ws = WebSocket::new(
+                Box::pin(sink.sink_map_err(|err| WsError::Other(err.to_string()))),
+                Box::pin(stream),
+                config.selected_protocol,
+            );
+            callback(ws).await;
+        });
+    }))
 }
 
 /// ConnectInfo 每连接注入，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。

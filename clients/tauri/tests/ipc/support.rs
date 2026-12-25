@@ -1,10 +1,7 @@
 //! 远程 kxed、本机嵌入 kxed 与 `Desktop` 的装配。远程把 `Authorization: Bearer <subject>` 当登录身份，真实部署由认证 plugin 完成同一件事；`hide_local` 让远程描述里没有 `test.local.` 的名字，模拟只在桌面存在的 procedure。
 
-use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::middleware::Next;
-use axum::response::Response;
+use kxed_core::http::middleware::{Next, from_fn};
+use kxed_core::http::{Body, Request, Response, Router, get, to_bytes};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_runtime::procedure::ProcedurePlugin;
@@ -57,8 +54,10 @@ pub async fn remote_probed(hide_local: bool, probe: Probe) -> (RunningPluginHarn
         .await
         .unwrap();
     let app = running.app_state();
-    let http = running.http().unwrap().layer(axum::middleware::from_fn(
-        move |mut request: Request, next: Next| {
+    let http = running
+        .http()
+        .unwrap()
+        .layer(from_fn(move |mut request: Request, next: Next| {
             let app = app.clone();
             let probe = probe.clone();
             async move {
@@ -96,17 +95,16 @@ pub async fn remote_probed(hide_local: bool, probe: Probe) -> (RunningPluginHarn
                     response
                 }
             }
-        },
-    ));
+        }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(listener, http).await.unwrap() });
+    tokio::spawn(async move { kxed::http::serve(listener, http).await.unwrap() });
     (running, address)
 }
 
 async fn without_local(response: Response) -> Response {
     let (parts, body) = response.into_parts();
-    let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap();
+    let bytes = to_bytes(body, usize::MAX).await.unwrap();
     let mut document: Value = serde_json::from_slice(&bytes).unwrap();
     if let Some(listed) = document["procedures"].as_array_mut() {
         listed.retain(|entry| {
@@ -188,7 +186,7 @@ fn socket_graph() -> Router {
             Err(_) => "anonymous".to_owned(),
         }
     }
-    Router::new().route("/_livecell/whoami", axum::routing::get(whoami))
+    Router::new().route("/_livecell/whoami", get(whoami))
 }
 
 pub fn keychain() -> Keychain {

@@ -106,24 +106,35 @@ pub(crate) fn mount(
             }
         });
         let route_exact = mount.route.clone();
-        let route_wild = format!("{}/{{*rest}}", mount.route.trim_end_matches('/'));
+        let trimmed = mount.route.trim_end_matches('/');
+        let route_slash = (!trimmed.is_empty()).then(|| format!("{trimmed}/"));
+        let route_wild = format!("{trimmed}/{{*rest}}");
         let wrapped_exact = wrapped.clone();
+        let wrapped_slash = wrapped.clone();
         router = kxed_core::catch_route_conflict(move || {
-            router
-                .route(
-                    &route_exact,
+            let mut r = router.route(
+                &route_exact,
+                any(move |req: Request| {
+                    let svc = wrapped_exact.clone();
+                    async move { svc.call(req).await }
+                }),
+            );
+            if let Some(slash) = route_slash {
+                r = r.route(
+                    &slash,
                     any(move |req: Request| {
-                        let svc = wrapped_exact.clone();
+                        let svc = wrapped_slash.clone();
                         async move { svc.call(req).await }
                     }),
-                )
-                .route(
-                    &route_wild,
-                    any(move |req: Request| {
-                        let svc = wrapped.clone();
-                        async move { svc.call(req).await }
-                    }),
-                )
+                );
+            }
+            r.route(
+                &route_wild,
+                any(move |req: Request| {
+                    let svc = wrapped.clone();
+                    async move { svc.call(req).await }
+                }),
+            )
         })
         .map_err(|panic| {
             format!(

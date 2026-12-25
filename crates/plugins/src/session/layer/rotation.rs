@@ -86,37 +86,40 @@ impl CookieCodec {
     }
 
     pub(crate) fn read_cookie(&self, headers: &HeaderMap) -> IncomingCookie {
+        let mut matched: Option<String> = None;
         for header in headers.get_all(COOKIE) {
-            let Ok(text) = header.to_str() else {
-                continue;
-            };
-            for pair in text.split(';') {
+            for raw_pair in header.as_bytes().split(|&b| b == b';') {
+                let Ok(pair) = std::str::from_utf8(raw_pair) else {
+                    continue;
+                };
                 let Ok(parsed) = Cookie::parse_encoded(pair.trim().to_owned()) else {
                     continue;
                 };
-                if parsed.name() != self.name {
-                    continue;
+                if parsed.name() == self.name {
+                    matched = Some(parsed.value().to_owned());
                 }
-                let Some((plain, reissued)) = self.unprotect(parsed.value()) else {
-                    continue;
-                };
-                let session_id = plain
-                    .parse::<Id>()
-                    .map_err(|err| {
-                        tracing::warn!(
-                            error = %err,
-                            "possibly suspicious activity: malformed session id"
-                        );
-                    })
-                    .ok();
-                return IncomingCookie {
-                    session_id,
-                    had_valid_cookie: true,
-                    reissued,
-                };
             }
         }
-        IncomingCookie::default()
+        let Some(raw_value) = matched else {
+            return IncomingCookie::default();
+        };
+        let Some((plain, reissued)) = self.unprotect(&raw_value) else {
+            return IncomingCookie::default();
+        };
+        let session_id = plain
+            .parse::<Id>()
+            .map_err(|err| {
+                tracing::warn!(
+                    error = %err,
+                    "possibly suspicious activity: malformed session id"
+                );
+            })
+            .ok();
+        IncomingCookie {
+            session_id,
+            had_valid_cookie: true,
+            reissued,
+        }
     }
 
     fn unprotect(&self, raw_value: &str) -> Option<(String, bool)> {

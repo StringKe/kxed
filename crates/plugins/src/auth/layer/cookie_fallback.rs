@@ -1,5 +1,5 @@
 use kxed_core::Identity;
-use kxed_core::http::header::{COOKIE, SET_COOKIE};
+use kxed_core::http::header::SET_COOKIE;
 use kxed_core::http::response::Response;
 use kxed_core::http::{HeaderMap, HeaderValue, Request, StatusCode};
 use std::future::Future;
@@ -221,7 +221,7 @@ impl SessionCookieClear {
     }
 
     pub(crate) fn has_cookie(&self, headers: &HeaderMap) -> bool {
-        for value in headers.get_all(COOKIE) {
+        for value in headers.get_all(kxed_core::http::header::COOKIE) {
             let Ok(raw) = value.to_str() else {
                 continue;
             };

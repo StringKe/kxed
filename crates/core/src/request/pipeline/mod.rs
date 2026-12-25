@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use crate::http::Router;
 use crate::http::middleware::Middleware;
 use crate::plugin::{PluginError, PluginResult};

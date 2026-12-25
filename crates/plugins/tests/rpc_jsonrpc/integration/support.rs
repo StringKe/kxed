@@ -212,101 +212,98 @@ pub(crate) async fn serve_router(router: Router) -> String {
             tokio::spawn(async move {
                 let (reader, mut writer) = stream.into_split();
                 let mut reader = BufReader::new(reader);
+                let mut req_line = String::new();
+                match reader.read_line(&mut req_line).await {
+                    Ok(0) | Err(_) => return,
+                    Ok(_) => {}
+                }
+                let mut parts = req_line.trim_end().splitn(3, ' ');
+                let (Some(method), Some(uri)) = (parts.next(), parts.next()) else {
+                    return;
+                };
+                let mut builder = Request::builder().method(method).uri(uri);
+                let mut content_length: usize = 0;
+                let mut is_chunked = false;
                 loop {
-                    let mut req_line = String::new();
-                    match reader.read_line(&mut req_line).await {
-                        Ok(0) | Err(_) => break,
-                        Ok(_) => {}
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        return;
                     }
-                    let mut parts = req_line.trim_end().splitn(3, ' ');
-                    let (Some(method), Some(uri)) = (parts.next(), parts.next()) else {
+                    let trimmed = line.trim_end_matches(['\r', '\n']);
+                    if trimmed.is_empty() {
                         break;
-                    };
-                    let mut builder = Request::builder().method(method).uri(uri);
-                    let mut content_length: usize = 0;
-                    let mut is_chunked = false;
-                    loop {
-                        let mut line = String::new();
-                        if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
-                            return;
+                    }
+                    if let Some((name, value)) = trimmed.split_once(':') {
+                        let val = value.trim();
+                        if name.eq_ignore_ascii_case("content-length") {
+                            content_length = val.parse().unwrap_or(0);
+                        } else if name.eq_ignore_ascii_case("transfer-encoding")
+                            && val.to_ascii_lowercase().contains("chunked")
+                        {
+                            is_chunked = true;
                         }
-                        let trimmed = line.trim_end_matches(['\r', '\n']);
-                        if trimmed.is_empty() {
+                        builder = builder.header(name.trim(), val);
+                    }
+                }
+                let mut body_bytes = Vec::new();
+                if is_chunked {
+                    loop {
+                        let mut size_line = String::new();
+                        if reader.read_line(&mut size_line).await.unwrap_or(0) == 0 {
                             break;
                         }
-                        if let Some((name, value)) = trimmed.split_once(':') {
-                            let val = value.trim();
-                            if name.eq_ignore_ascii_case("content-length") {
-                                content_length = val.parse().unwrap_or(0);
-                            } else if name.eq_ignore_ascii_case("transfer-encoding")
-                                && val.to_ascii_lowercase().contains("chunked")
-                            {
-                                is_chunked = true;
-                            }
-                            builder = builder.header(name.trim(), val);
+                        let size = usize::from_str_radix(
+                            size_line.trim().split(';').next().unwrap_or("0"),
+                            16,
+                        )
+                        .unwrap_or(0);
+                        if size == 0 {
+                            let mut crlf = String::new();
+                            let _ = reader.read_line(&mut crlf).await;
+                            break;
                         }
-                    }
-                    let mut body_bytes = Vec::new();
-                    if is_chunked {
-                        loop {
-                            let mut size_line = String::new();
-                            if reader.read_line(&mut size_line).await.unwrap_or(0) == 0 {
-                                break;
-                            }
-                            let size = usize::from_str_radix(
-                                size_line.trim().split(';').next().unwrap_or("0"),
-                                16,
-                            )
-                            .unwrap_or(0);
-                            if size == 0 {
-                                let mut crlf = String::new();
-                                let _ = reader.read_line(&mut crlf).await;
-                                break;
-                            }
-                            let mut chunk = vec![0u8; size];
-                            if reader.read_exact(&mut chunk).await.is_err() {
-                                return;
-                            }
-                            body_bytes.extend_from_slice(&chunk);
-                            let mut crlf = [0u8; 2];
-                            let _ = reader.read_exact(&mut crlf).await;
-                        }
-                    } else if content_length > 0 {
-                        body_bytes.resize(content_length, 0);
-                        if reader.read_exact(&mut body_bytes).await.is_err() {
+                        let mut chunk = vec![0u8; size];
+                        if reader.read_exact(&mut chunk).await.is_err() {
                             return;
                         }
+                        body_bytes.extend_from_slice(&chunk);
+                        let mut crlf = [0u8; 2];
+                        let _ = reader.read_exact(&mut crlf).await;
                     }
-                    let req = builder.body(Body::from(body_bytes)).unwrap();
-                    let resp = service.call(req).await;
-                    let status = resp.status();
-                    let headers = resp.headers().clone();
-                    let resp_body = resp.into_body().collect().await.unwrap().to_bytes();
-                    let mut head = format!(
-                        "HTTP/1.1 {} {}\r\ncontent-length: {}\r\nconnection: close\r\n",
-                        status.as_u16(),
-                        status.canonical_reason().unwrap_or(""),
-                        resp_body.len()
-                    );
-                    for (name, value) in &headers {
-                        if !name.as_str().eq_ignore_ascii_case("content-length")
-                            && !name.as_str().eq_ignore_ascii_case("connection")
-                            && !name.as_str().eq_ignore_ascii_case("transfer-encoding")
-                            && let Ok(val) = value.to_str()
-                        {
-                            head.push_str(&format!("{name}: {val}\r\n"));
-                        }
+                } else if content_length > 0 {
+                    body_bytes.resize(content_length, 0);
+                    if reader.read_exact(&mut body_bytes).await.is_err() {
+                        return;
                     }
-                    head.push_str("\r\n");
-                    if writer.write_all(head.as_bytes()).await.is_err() {
-                        break;
-                    }
-                    if writer.write_all(&resp_body).await.is_err() {
-                        break;
-                    }
-                    let _ = writer.flush().await;
-                    break;
                 }
+                let req = builder.body(Body::from(body_bytes)).unwrap();
+                let resp = service.call(req).await;
+                let status = resp.status();
+                let headers = resp.headers().clone();
+                let resp_body = resp.into_body().collect().await.unwrap().to_bytes();
+                let mut head = format!(
+                    "HTTP/1.1 {} {}\r\ncontent-length: {}\r\nconnection: close\r\n",
+                    status.as_u16(),
+                    status.canonical_reason().unwrap_or(""),
+                    resp_body.len()
+                );
+                for (name, value) in &headers {
+                    if !name.as_str().eq_ignore_ascii_case("content-length")
+                        && !name.as_str().eq_ignore_ascii_case("connection")
+                        && !name.as_str().eq_ignore_ascii_case("transfer-encoding")
+                        && let Ok(val) = value.to_str()
+                    {
+                        head.push_str(&format!("{name}: {val}\r\n"));
+                    }
+                }
+                head.push_str("\r\n");
+                if writer.write_all(head.as_bytes()).await.is_err() {
+                    return;
+                }
+                if writer.write_all(&resp_body).await.is_err() {
+                    return;
+                }
+                let _ = writer.flush().await;
             });
         }
     });

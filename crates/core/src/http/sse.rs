@@ -22,12 +22,11 @@ pub struct Event {
 
 impl Event {
     pub fn data(mut self, data: impl AsRef<str>) -> Self {
-        for line in data.as_ref().split('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+        for_each_sse_line(data.as_ref(), |line| {
             self.buf.put_slice(b"data: ");
             self.buf.put_slice(line.as_bytes());
             self.buf.put_u8(b'\n');
-        }
+        });
         self
     }
 
@@ -61,12 +60,11 @@ impl Event {
     }
 
     pub fn comment(mut self, comment: impl AsRef<str>) -> Self {
-        for line in comment.as_ref().split('\n') {
-            let line = line.strip_suffix('\r').unwrap_or(line);
+        for_each_sse_line(comment.as_ref(), |line| {
             self.buf.put_u8(b':');
             self.buf.put_slice(line.as_bytes());
             self.buf.put_u8(b'\n');
-        }
+        });
         self
     }
 
@@ -82,6 +80,32 @@ impl Event {
         self.buf.put_u8(b'\n');
         self.buf.freeze()
     }
+}
+
+/// 按 WHATWG SSE 规范切分 `\r\n`、`\r`、`\n` 三种换行，防止裸 `\r` 注入事件字段。
+fn for_each_sse_line(input: &str, mut f: impl FnMut(&str)) {
+    let bytes = input.as_bytes();
+    let mut start = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\n' => {
+                f(&input[start..i]);
+                i += 1;
+                start = i;
+            }
+            b'\r' => {
+                f(&input[start..i]);
+                i += 1;
+                if i < bytes.len() && bytes[i] == b'\n' {
+                    i += 1;
+                }
+                start = i;
+            }
+            _ => i += 1,
+        }
+    }
+    f(&input[start..]);
 }
 
 /// SSE 心跳配置。
@@ -227,5 +251,31 @@ where
             }
         }
         Poll::Pending
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sse_data_and_comment_split_cr_crlf_lf_preventing_field_injection() {
+        let payload = Event::default()
+            .data("ok\revent: evil\r\nline3\nline4")
+            .finalize();
+        assert!(
+            !payload.contains(&b'\r'),
+            "raw CR must never be emitted: {payload:?}"
+        );
+        assert_eq!(
+            payload.as_ref(),
+            b"data: ok\ndata: event: evil\ndata: line3\ndata: line4\n\n"
+        );
+
+        let comment = Event::default()
+            .comment("a\revent: evil\r\nb\nc")
+            .finalize();
+        assert!(!comment.contains(&b'\r'));
+        assert_eq!(comment.as_ref(), b":a\n:event: evil\n:b\n:c\n\n");
     }
 }

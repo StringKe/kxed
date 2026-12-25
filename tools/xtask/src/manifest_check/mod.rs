@@ -68,7 +68,7 @@ pub fn run() -> Result<()> {
     let storages = driver_storage::violations(&facade)?;
     let names = naming::violations(&tracked_manifests(&root)?)?;
     let hosts = host_feature::violations(&tracked_manifests(&root)?)?;
-    let trees = default_tree::violations()?;
+    let trees = default_tree::violations(&members)?;
     let versions = version::violations(&root, &manifest, &metadata)?;
     for violation in violations
         .iter()

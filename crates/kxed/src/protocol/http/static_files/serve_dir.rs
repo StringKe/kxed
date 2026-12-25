@@ -1,18 +1,19 @@
-//! 自研静态文件目录服务 `ServeDir`：内置 `ConfinedBackend` 防 symlink 逃逸、ETag / `If-None-Match` /
-//! `If-Modified-Since`、RFC 9110 单段 Range（206/416）与 `.br`/`.zst`/`.gz` 预压缩协商。
+//! 自研静态文件目录服务 `ServeDir`：内置 `ConfinedBackend` 防 symlink 逃逸、RFC 9110 条件请求
+//! （纳秒级强 ETag、`If-Match`、`If-Unmodified-Since`、`If-None-Match`、`If-Modified-Since`）、
+//! 单段 Range（206/416）与 `.br`/`.zst`/`.gz` 预压缩协商。
 
 use super::ConfinedBackend;
 use super::serve_dir_io::{
-    FileStreamBody, apply_common_headers, decode_path, directory_redirect, is_not_modified_since,
-    mtime_etag, parse_accept_encodings,
+    FileStreamBody, apply_common_headers, decode_path, directory_redirect, evaluate_preconditions,
+    mtime_etag, negotiated_precompressed_encodings,
 };
-use super::spa_etag::matches_if_none_match;
 use kxed_core::http::header::{
     ACCEPT_RANGES, ALLOW, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE,
 };
 use kxed_core::http::range::{RangeError, parse_single_range};
 use kxed_core::http::response::IntoResponse;
 use kxed_core::http::{Body, HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
+use std::fs::Metadata;
 use std::io::SeekFrom;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -66,6 +67,10 @@ impl ServeDir {
         self
     }
 
+    fn any_precompressed(&self) -> bool {
+        self.precompressed_br || self.precompressed_zstd || self.precompressed_gzip
+    }
+
     pub(super) async fn serve_request(&self, req: Request) -> Response {
         let method = req.method().clone();
         if !matches!(method, Method::GET | Method::HEAD) {
@@ -79,68 +84,78 @@ impl ServeDir {
             return StatusCode::NOT_FOUND.into_response();
         };
         let candidate = self.root.join(&rel_path);
-        let Ok(resolved) = ConfinedBackend::confine(&self.root, candidate).await else {
-            return StatusCode::NOT_FOUND.into_response();
-        };
-        let Ok(meta) = tokio::fs::metadata(&resolved).await else {
-            return StatusCode::NOT_FOUND.into_response();
-        };
-        let target = if meta.is_dir() {
-            if !self.append_index_html {
-                return StatusCode::NOT_FOUND.into_response();
-            }
-            if !raw_path.ends_with('/') {
-                return directory_redirect(
-                    self.redirect_prefix.as_deref(),
-                    raw_path,
-                    req.uri().query(),
-                );
-            }
-            let index = resolved.join("index.html");
-            match ConfinedBackend::confine(&self.root, index).await {
-                Ok(p) => p,
+        let logical_path = match ConfinedBackend::confine(&self.root, candidate.clone()).await {
+            Ok(resolved) => match tokio::fs::metadata(&resolved).await {
+                Ok(meta) if meta.is_dir() => {
+                    if !self.append_index_html {
+                        return StatusCode::NOT_FOUND.into_response();
+                    }
+                    if !raw_path.ends_with('/') {
+                        return directory_redirect(
+                            self.redirect_prefix.as_deref(),
+                            raw_path,
+                            req.uri().query(),
+                        );
+                    }
+                    candidate.join("index.html")
+                }
+                Ok(_) => {
+                    if raw_path.ends_with('/') {
+                        return StatusCode::NOT_FOUND.into_response();
+                    }
+                    candidate
+                }
                 Err(_) => return StatusCode::NOT_FOUND.into_response(),
+            },
+            Err(_) => {
+                if raw_path.ends_with('/') {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                // 指向根目录外的逃逸符号链接直接拒绝，不再探测预压缩变体。
+                if tokio::fs::symlink_metadata(&candidate).await.is_ok() {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                if !self.any_precompressed() {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                candidate
             }
-        } else {
-            resolved
         };
-        self.serve_file(target, method, req.headers()).await
+        self.serve_file(logical_path, method, req.headers()).await
     }
 
     async fn serve_file(
         &self,
-        orig_path: PathBuf,
+        logical_path: PathBuf,
         method: Method,
         req_headers: &HeaderMap,
     ) -> Response {
-        let mime = mime_guess::from_path(&orig_path).first_or_octet_stream();
+        // 按请求逻辑文件名（而非 symlink 解析后的目标文件名）猜 Content-Type，对齐旧行为。
+        let mime = mime_guess::from_path(&logical_path).first_or_octet_stream();
         let content_type = HeaderValue::from_str(mime.as_ref())
             .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
 
-        let (actual_path, content_encoding, vary_encoding) =
-            self.negotiate_precompressed(&orig_path, req_headers).await;
-
-        let Ok(meta) = tokio::fs::metadata(&actual_path).await else {
+        let Some((actual_path, meta, content_encoding, vary_encoding)) =
+            self.resolve_file_variant(&logical_path, req_headers).await
+        else {
             return StatusCode::NOT_FOUND.into_response();
         };
-        if !meta.is_file() {
-            return StatusCode::NOT_FOUND.into_response();
-        }
 
         let total_len = meta.len();
         let modified = meta.modified().ok();
         let etag = mtime_etag(total_len, modified);
 
-        if matches_if_none_match(req_headers, &etag) || is_not_modified_since(req_headers, modified)
-        {
-            let mut res = StatusCode::NOT_MODIFIED.into_response();
-            apply_common_headers(
-                res.headers_mut(),
-                &etag,
-                modified,
-                content_encoding,
-                vary_encoding,
-            );
+        if let Some(status) = evaluate_preconditions(req_headers, &etag, modified) {
+            let mut res = status.into_response();
+            if status == StatusCode::NOT_MODIFIED {
+                apply_common_headers(
+                    res.headers_mut(),
+                    &etag,
+                    modified,
+                    content_encoding,
+                    vary_encoding,
+                );
+            }
             return res;
         }
 
@@ -202,37 +217,38 @@ impl ServeDir {
         res
     }
 
-    async fn negotiate_precompressed(
+    async fn resolve_file_variant(
         &self,
-        orig_path: &Path,
+        logical_path: &Path,
         req_headers: &HeaderMap,
-    ) -> (PathBuf, Option<&'static str>, bool) {
-        let any_enabled =
-            self.precompressed_br || self.precompressed_zstd || self.precompressed_gzip;
-        if !any_enabled {
-            return (orig_path.to_path_buf(), None, false);
-        }
-        let accepted = parse_accept_encodings(req_headers);
-        let candidates = [
-            ("br", ".br", self.precompressed_br),
-            ("zstd", ".zst", self.precompressed_zstd),
-            ("gzip", ".gz", self.precompressed_gzip),
-        ];
-        for (enc, ext, enabled) in candidates {
-            if !enabled || !accepted.iter().any(|a| a == enc) {
-                continue;
-            }
-            let mut os = orig_path.as_os_str().to_os_string();
-            os.push(ext);
-            let candidate = PathBuf::from(os);
-            if let Ok(resolved) = ConfinedBackend::confine(&self.root, candidate).await
-                && tokio::fs::metadata(&resolved)
-                    .await
-                    .is_ok_and(|m| m.is_file())
-            {
-                return (resolved, Some(enc), true);
+    ) -> Option<(PathBuf, Metadata, Option<&'static str>, bool)> {
+        let any_enabled = self.any_precompressed();
+        if any_enabled {
+            let candidates = negotiated_precompressed_encodings(
+                req_headers,
+                self.precompressed_br,
+                self.precompressed_zstd,
+                self.precompressed_gzip,
+            );
+            for (enc, ext) in candidates {
+                let mut os = logical_path.as_os_str().to_os_string();
+                os.push(ext);
+                let candidate = PathBuf::from(os);
+                if let Ok(resolved) = ConfinedBackend::confine(&self.root, candidate).await
+                    && let Ok(meta) = tokio::fs::metadata(&resolved).await
+                    && meta.is_file()
+                {
+                    return Some((resolved, meta, Some(enc), true));
+                }
             }
         }
-        (orig_path.to_path_buf(), None, true)
+        let resolved = ConfinedBackend::confine(&self.root, logical_path.to_path_buf())
+            .await
+            .ok()?;
+        let meta = tokio::fs::metadata(&resolved).await.ok()?;
+        if !meta.is_file() {
+            return None;
+        }
+        Some((resolved, meta, None, any_enabled))
     }
 }

@@ -1,81 +1,85 @@
 use super::support::{TestApp, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
-use http_body_util::BodyExt as _;
+use futures_util::{SinkExt as _, StreamExt as _};
+use hyper::body::Incoming;
+use hyper::upgrade::OnUpgrade;
+use hyper_util::rt::{TokioIo, TokioTimer};
 use kxed_core::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN};
+use kxed_core::http::middleware::BoxHttpService;
 use kxed_core::http::ws::WsUpgrade;
-use kxed_core::http::{Body, HeaderValue, Request, Response, Router, StatusCode, get};
+use kxed_core::http::{Body, ConnectInfo, HeaderValue, Request, Response, Router, StatusCode, get};
 use serde_json::{Value, json};
+use std::convert::Infallible;
+use std::future::Future;
 use std::net::SocketAddr;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use std::pin::Pin;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
-use tokio_tungstenite::connect_async;
-use tokio_tungstenite::tungstenite::Error;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::Role;
+use tokio_tungstenite::tungstenite::{Error, Message};
+use tokio_tungstenite::{WebSocketStream, connect_async};
 
 const CLIENT: &str = "https://client.example";
 const EVIL: &str = "https://evil.example";
 
-async fn upgrade(websocket: WsUpgrade) -> Response {
+async fn upgrade(websocket: WsUpgrade, mut request: Request) -> Response {
     let accept = derive_accept_key(websocket.sec_websocket_key().as_bytes());
+    if let Some(on_upgrade) = request.extensions_mut().remove::<OnUpgrade>() {
+        tokio::spawn(async move {
+            if let Ok(upgraded) = on_upgrade.await {
+                let mut socket =
+                    WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, None)
+                        .await;
+                while let Some(Ok(message)) = socket.next().await {
+                    if message.is_close() {
+                        break;
+                    }
+                    if socket.send(message).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+    }
     websocket.accept_response(&accept)
+}
+
+#[derive(Clone)]
+struct HyperTestService {
+    service: BoxHttpService,
+    peer: SocketAddr,
+}
+
+impl hyper::service::Service<Request<Incoming>> for HyperTestService {
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn call(&self, req: Request<Incoming>) -> Self::Future {
+        let mut req = req.map(Body::new);
+        req.extensions_mut().insert(ConnectInfo(self.peer));
+        let service = self.service.clone();
+        Box::pin(async move { Ok(service.call(req).await) })
+    }
 }
 
 fn spawn_ws_server(listener: TcpListener, router: Router) -> JoinHandle<()> {
     let service = router.into_service();
     tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            let service = service.clone();
+        while let Ok((stream, peer)) = listener.accept().await {
+            let hyper_svc = HyperTestService {
+                service: service.clone(),
+                peer,
+            };
             tokio::spawn(async move {
-                let (reader, mut writer) = stream.into_split();
-                let mut reader = BufReader::new(reader);
-                let mut req_line = String::new();
-                if reader.read_line(&mut req_line).await.unwrap_or(0) == 0 {
-                    return;
-                }
-                let mut parts = req_line.trim_end().splitn(3, ' ');
-                let (Some(method), Some(uri)) = (parts.next(), parts.next()) else {
-                    return;
-                };
-                let mut builder = Request::builder().method(method).uri(uri);
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
-                        return;
-                    }
-                    let trimmed = line.trim_end_matches(['\r', '\n']);
-                    if trimmed.is_empty() {
-                        break;
-                    }
-                    if let Some((name, value)) = trimmed.split_once(':') {
-                        builder = builder.header(name.trim(), value.trim());
-                    }
-                }
-                let req = builder.body(Body::empty()).unwrap();
-                let resp = service.call(req).await;
-                let status = resp.status();
-                let headers = resp.headers().clone();
-                let body = resp.into_body().collect().await.unwrap().to_bytes();
-                let mut head = format!(
-                    "HTTP/1.1 {} {}\r\n",
-                    status.as_u16(),
-                    status.canonical_reason().unwrap_or("")
-                );
-                if status != StatusCode::SWITCHING_PROTOCOLS {
-                    head.push_str(&format!("content-length: {}\r\n", body.len()));
-                }
-                for (name, value) in &headers {
-                    if let Ok(val) = value.to_str() {
-                        head.push_str(&format!("{name}: {val}\r\n"));
-                    }
-                }
-                head.push_str("\r\n");
-                let _ = writer.write_all(head.as_bytes()).await;
-                if !body.is_empty() {
-                    let _ = writer.write_all(&body).await;
-                }
-                let _ = writer.flush().await;
+                let io = TokioIo::new(stream);
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .timer(TokioTimer::new())
+                    .serve_connection(io, hyper_svc)
+                    .with_upgrades()
+                    .await;
             });
         }
     })
@@ -129,13 +133,16 @@ async fn separate_websocket_graph_receives_security_and_rate_layers() {
         ("security.rate_limit.burst", json!(1)),
     ])
     .await;
-    let (socket, first) = connect_async(handshake(address, Some(CLIENT)))
+    let (mut socket, first) = connect_async(handshake(address, Some(CLIENT)))
         .await
         .unwrap();
     assert_eq!(first.status(), StatusCode::SWITCHING_PROTOCOLS);
     assert_eq!(first.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], CLIENT);
     assert!(first.headers().contains_key("x-content-type-options"));
-    drop(socket);
+    socket.send(Message::Text("ping".into())).await.unwrap();
+    let echoed = socket.next().await.unwrap().unwrap();
+    assert_eq!(echoed, Message::Text("ping".into()));
+    let _ = socket.close(None).await;
     assert_eq!(
         status(address, Some(CLIENT)).await,
         StatusCode::TOO_MANY_REQUESTS

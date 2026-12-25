@@ -14,9 +14,9 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::{Message, protocol::WebSocketConfig};
 
 const PAYLOAD_BYTES: usize = 64;
 const SUBSCRIBERS: usize = 16;
@@ -30,6 +30,7 @@ struct S6Publish {
 }
 
 type Parse = fn(WsMessage) -> Result<u64, String>;
+type ControlSocket = WebSocketStream<tokio::net::TcpStream>;
 
 /// 一次 `call` 等于一条发布消息扇出给该分组全部 `SUBSCRIBERS` 个订阅者：无论投递给几个连接都只计一次操作。
 /// kxed 模式经 topic `join`/`broadcast` 扇出，axum 模式用同语义的 `tokio::sync::broadcast` 对照。
@@ -183,11 +184,9 @@ struct ControlState {
 
 impl ControlState {
     fn channel(&self, group: u32) -> broadcast::Sender<Bytes> {
-        let mut groups = self
-            .groups
+        self.groups
             .lock()
-            .unwrap_or_else(|poison| poison.into_inner());
-        groups
+            .unwrap_or_else(|poison| poison.into_inner())
             .entry(group)
             .or_insert_with(|| broadcast::channel(BROADCAST_CAPACITY).0)
             .clone()
@@ -200,6 +199,7 @@ async fn serve_control(listener: TcpListener, state: ControlState) {
         let state = state.clone();
         tokio::spawn(async move {
             let mut path = String::new();
+            #[allow(clippy::result_large_err)]
             let cb = |req: &Request, res: Response| {
                 path = req.uri().path().to_owned();
                 Ok(res)
@@ -218,10 +218,7 @@ async fn serve_control(listener: TcpListener, state: ControlState) {
     }
 }
 
-async fn publish_control(
-    state: ControlState,
-    mut socket: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
-) {
+async fn publish_control(state: ControlState, mut socket: ControlSocket) {
     while let Some(Ok(Message::Binary(bytes))) = socket.next().await {
         if bytes.len() < 12 {
             continue;
@@ -240,10 +237,7 @@ async fn publish_control(
     }
 }
 
-async fn subscribe_control(
-    state: ControlState,
-    mut socket: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
-) {
+async fn subscribe_control(state: ControlState, mut socket: ControlSocket) {
     let Some(Ok(Message::Binary(bytes))) = socket.next().await else {
         return;
     };

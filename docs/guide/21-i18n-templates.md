@@ -87,7 +87,7 @@ use kxed::http::sse::{Event, Sse};
 use kxed::prelude::*;
 use std::convert::Infallible;
 
-pub(crate) async fn notices(ctx: AppCtx) -> impl kxed::axum::response::IntoResponse {
+pub(crate) async fn notices(ctx: AppCtx) -> impl kxed::http::response::IntoResponse {
     let events = stream::iter([
         Ok::<_, Infallible>(Event::default().event("notice").data("ready")),
         Ok::<_, Infallible>(Event::default().event("notice").data("maintenance at noon")),

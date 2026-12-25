@@ -188,9 +188,7 @@ fn limited_body_stream(
         (body, 0usize, limit),
         |(mut body, mut read, limit)| async move {
             loop {
-                let Some(frame) = body.frame().await else {
-                    return None;
-                };
+                let frame = body.frame().await?;
                 match frame {
                     Ok(frame) => {
                         if let Ok(data) = frame.into_data() {

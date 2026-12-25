@@ -2,11 +2,10 @@
 //! 嵌入 kxed 凭句柄找到远程快照，`Credential` 四个字段全部取自快照；页面自己的 cookie、脚本与 input 均不参与。
 
 use crate::snapshot::Session;
-use axum::extract::Request;
-use axum::http::HeaderMap;
-use axum::http::header::COOKIE;
-use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use kxed_core::http::header::COOKIE;
+use kxed_core::http::middleware::Next;
+use kxed_core::http::response::{IntoResponse, Response};
+use kxed_core::http::{HeaderMap, Request};
 use kxed_core::{AppErr, GuardName, RequestContext, StatusCode};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, RwLock};

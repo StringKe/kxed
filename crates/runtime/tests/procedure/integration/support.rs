@@ -125,10 +125,10 @@ pub(crate) fn sse_frames(body: &str) -> Vec<(String, String)> {
             let mut event = None;
             let mut data = None;
             for line in block.lines() {
-                if let Some(name) = line.strip_prefix("event:") {
-                    event = Some(name.strip_prefix(' ').unwrap_or(name).to_owned());
-                } else if let Some(payload) = line.strip_prefix("data:") {
-                    data = Some(payload.strip_prefix(' ').unwrap_or(payload).to_owned());
+                if let Some(name) = line.strip_prefix("event: ") {
+                    event = Some(name.to_owned());
+                } else if let Some(payload) = line.strip_prefix("data: ") {
+                    data = Some(payload.to_owned());
                 }
             }
             event.map(|event| (event, data.unwrap_or_default()))

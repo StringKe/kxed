@@ -204,43 +204,35 @@ impl<Scope> Router<Scope> {
             return self;
         };
         let prefix = path.trim_end_matches('/').to_owned();
+        let segment_count = kxed_core::http::router::count_prefix_segments(&prefix);
         let nested_svc = router.into_service();
         let dispatch = move |mut req: kxed_core::http::Request| {
             let svc = nested_svc.clone();
-            let prefix = prefix.clone();
             async move {
-                let raw = req.uri().path();
-                let rest = if prefix.is_empty() {
-                    raw
-                } else {
-                    raw.strip_prefix(&prefix).unwrap_or(raw)
-                };
-                let new_path = if rest.is_empty() { "/" } else { rest };
-                let pq = match req.uri().query() {
-                    Some(q) => format!("{new_path}?{q}"),
-                    None => new_path.to_owned(),
-                };
-                if let Ok(parsed) = pq.parse() {
-                    let mut parts = req.uri().clone().into_parts();
-                    parts.path_and_query = Some(parsed);
-                    if let Ok(uri) = kxed_core::http::Uri::from_parts(parts) {
-                        *req.uri_mut() = uri;
-                    }
-                }
+                kxed_core::http::router::strip_request_uri_prefix(&mut req, segment_count);
                 svc.call(req).await
             }
         };
-        let exact = path.clone();
-        let wild = format!("{}/{{*rest}}", path.trim_end_matches('/'));
-        let dispatch_wild = dispatch.clone();
         let current = self.inner.clone();
         self.graft(
             "http router",
             [RouteInfo::mount(path.as_str())],
             move || {
-                current
-                    .route(&exact, kxed_core::http::any(dispatch))
-                    .route(&wild, kxed_core::http::any(dispatch_wild))
+                if prefix.is_empty() {
+                    let dispatch_wild = dispatch.clone();
+                    current
+                        .route("/", kxed_core::http::any(dispatch))
+                        .route("/{*rest}", kxed_core::http::any(dispatch_wild))
+                } else {
+                    let slash = format!("{prefix}/");
+                    let wild = format!("{prefix}/{{*rest}}");
+                    let dispatch_slash = dispatch.clone();
+                    let dispatch_wild = dispatch.clone();
+                    current
+                        .route(&prefix, kxed_core::http::any(dispatch))
+                        .route(&slash, kxed_core::http::any(dispatch_slash))
+                        .route(&wild, kxed_core::http::any(dispatch_wild))
+                }
             },
         )
     }

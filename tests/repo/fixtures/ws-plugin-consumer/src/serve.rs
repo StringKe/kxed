@@ -1,16 +1,17 @@
 use crate::sink::{FixtureSink, SinkEvents};
-use axum::extract::ws::WebSocket;
-use axum::extract::{State, WebSocketUpgrade};
-use axum::response::Response;
-use axum::routing::get;
-use axum::Router;
 use futures_util::{SinkExt, StreamExt};
+use kxed_core::http::ws::{CloseFrame, Utf8Bytes, WsError, WsMessage};
 use kxed_core::plugin::AppState;
 use kxed_core::{ConnectionSink, RequestContext, Ws, WsHandlerFn};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
-use tokio_tungstenite::tungstenite::Message as ClientMessage;
+use tokio_tungstenite::tungstenite::{
+    protocol::CloseFrame as TungsteniteCloseFrame, Error as TungsteniteError,
+    Message as TungsteniteMessage,
+};
+use tokio_tungstenite::WebSocketStream;
 
 type BoxError = Box<dyn std::error::Error>;
 
@@ -39,7 +40,7 @@ struct Server {
     url: String,
     events: SinkEvents,
     finished: mpsc::UnboundedReceiver<String>,
-    task: tokio::task::JoinHandle<std::io::Result<()>>,
+    task: tokio::task::JoinHandle<()>,
 }
 
 impl Server {
@@ -65,10 +66,18 @@ async fn serve(
         done,
         hold_shutdown,
     };
-    let router = Router::new().route("/ws", get(upgrade)).with_state(state);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
-    let task = tokio::spawn(async move { axum::serve(listener, router).await });
+    let task = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let state = state.clone();
+            tokio::spawn(async move {
+                if let Ok(socket) = tokio_tungstenite::accept_async(stream).await {
+                    drive(state, socket).await;
+                }
+            });
+        }
+    });
     Ok(Server {
         url: format!("ws://{address}/ws"),
         events,
@@ -77,7 +86,7 @@ async fn serve(
     })
 }
 
-/// 把 seal 出来的 plugin WebSocket handler 挂到真实 axum server 上，用真实客户端跑一轮往返。
+/// 把 seal 出来的 plugin WebSocket handler 挂到真实 TCP WebSocket server 上，用真实客户端跑一轮往返。
 pub async fn round_trip(
     handler: WsHandlerFn,
     app: AppState,
@@ -102,7 +111,7 @@ pub async fn dropped_shutdown_sender(
     let mut server = serve(handler, app, false).await?;
     let (mut client, _) = tokio_tungstenite::connect_async(&server.url).await?;
     let outcome = tokio::time::timeout(Duration::from_secs(5), server.outcome()).await?;
-    let close_frame = matches!(client.next().await, Some(Ok(ClientMessage::Close(_))));
+    let close_frame = matches!(client.next().await, Some(Ok(TungsteniteMessage::Close(_))));
     server.task.abort();
     Ok(ServerClose {
         outcome,
@@ -116,40 +125,83 @@ async fn client_exchange(url: &str, requests: &[&str]) -> Result<Vec<String>, Bo
     let mut replies = Vec::new();
     for text in requests {
         let payload = format!("{{\"text\":\"{text}\"}}");
-        client.send(ClientMessage::Text(payload.into())).await?;
+        client
+            .send(TungsteniteMessage::Text(payload.into()))
+            .await?;
         while let Some(message) = client.next().await {
-            if let ClientMessage::Text(reply) = message? {
+            if let TungsteniteMessage::Text(reply) = message? {
                 replies.push(reply.to_string());
                 break;
             }
         }
     }
-    client.send(ClientMessage::Close(None)).await?;
+    client.send(TungsteniteMessage::Close(None)).await?;
     while let Some(Ok(_)) = client.next().await {}
     Ok(replies)
 }
 
-async fn upgrade(State(state): State<ServeState>, upgrade: WebSocketUpgrade) -> Response {
-    upgrade.on_upgrade(move |socket| drive(state, socket))
-}
-
-async fn drive(state: ServeState, socket: WebSocket) {
+async fn drive(state: ServeState, socket: WebSocketStream<TcpStream>) {
     let (mut writer, reader) = socket.split();
     let (outbound, mut queued) = mpsc::unbounded_channel();
     tokio::spawn(async move {
         while let Some(message) = queued.recv().await {
-            if writer.send(message).await.is_err() {
+            let is_close = matches!(message, WsMessage::Close(_));
+            if writer.send(to_tungstenite(message)).await.is_err() || is_close {
                 break;
             }
+        }
+    });
+    let inbound = reader.filter_map(|item| async move {
+        match item {
+            Ok(msg) => from_tungstenite(msg).map(Ok),
+            Err(err) => Some(Err(map_error(err))),
         }
     });
     let request = RequestContext::new("ws-plugin-consumer", state.app.clone());
     let sink: Arc<dyn ConnectionSink> = Arc::new(FixtureSink::new(outbound, request, state.events));
     let (shutdown, signal) = watch::channel(false);
     let _held = state.hold_shutdown.then_some(shutdown);
-    let outcome = match (state.handler)(Ws::new(reader, sink, signal)).await {
+    let outcome = match (state.handler)(Ws::new(inbound, sink, signal)).await {
         Ok(()) => "ok".to_owned(),
         Err(error) => error.to_string(),
     };
     let _ = state.done.send(outcome);
+}
+
+fn to_tungstenite(msg: WsMessage) -> TungsteniteMessage {
+    match msg {
+        WsMessage::Text(text) => TungsteniteMessage::Text(text.as_str().to_owned().into()),
+        WsMessage::Binary(bytes) => TungsteniteMessage::Binary(bytes),
+        WsMessage::Ping(bytes) => TungsteniteMessage::Ping(bytes),
+        WsMessage::Pong(bytes) => TungsteniteMessage::Pong(bytes),
+        WsMessage::Close(frame) => {
+            TungsteniteMessage::Close(frame.map(|f| TungsteniteCloseFrame {
+                code: f.code.into(),
+                reason: f.reason.as_str().to_owned().into(),
+            }))
+        }
+    }
+}
+
+fn from_tungstenite(msg: TungsteniteMessage) -> Option<WsMessage> {
+    match msg {
+        TungsteniteMessage::Text(text) => {
+            Some(WsMessage::Text(Utf8Bytes::from(text.as_str().to_owned())))
+        }
+        TungsteniteMessage::Binary(bytes) => Some(WsMessage::Binary(bytes)),
+        TungsteniteMessage::Ping(bytes) => Some(WsMessage::Ping(bytes)),
+        TungsteniteMessage::Pong(bytes) => Some(WsMessage::Pong(bytes)),
+        TungsteniteMessage::Close(frame) => Some(WsMessage::Close(frame.map(|f| CloseFrame {
+            code: u16::from(f.code),
+            reason: Utf8Bytes::from(f.reason.as_str().to_owned()),
+        }))),
+        TungsteniteMessage::Frame(_) => None,
+    }
+}
+
+fn map_error(err: TungsteniteError) -> WsError {
+    match err {
+        TungsteniteError::ConnectionClosed | TungsteniteError::AlreadyClosed => WsError::Closed,
+        other => WsError::Other(other.to_string()),
+    }
 }

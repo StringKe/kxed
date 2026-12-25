@@ -2,15 +2,11 @@ mod plugin;
 mod serve;
 mod sink;
 
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
-use axum::Router;
-use http_body_util::BodyExt;
+use kxed_core::http::{to_bytes, Body, Request, Response, Router, StatusCode};
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{WsRoutes, RESERVED_HTTP_PATHS};
 use plugin::{ChatPlugin, LifecycleLog, RouteAudit, ECHO_PATH, GREETING, PLAIN_PATH};
-use tower::ServiceExt;
 
 type BoxError = Box<dyn std::error::Error>;
 
@@ -64,11 +60,11 @@ fn verify_route_table(running: &RunningPluginHarness) -> Result<(), BoxError> {
 
 async fn verify_http(running: &RunningPluginHarness) -> Result<(), BoxError> {
     let router = running.http().expect("HTTP graph");
-    let allowed = router.clone().oneshot(get("/plugin/greeting")).await?;
+    let allowed = router.call_oneshot(get("/plugin/greeting")).await;
     assert_eq!(allowed.status(), StatusCode::OK);
     assert_eq!(body(allowed).await?, format!("{GREETING}: anonymous"));
 
-    let denied = router.oneshot(get("/plugin/denied")).await?;
+    let denied = router.call_oneshot(get("/plugin/denied")).await;
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
     assert_eq!(
         body(denied).await?,
@@ -131,7 +127,7 @@ fn get(path: &str) -> Request<Body> {
         .expect("request")
 }
 
-async fn body(response: axum::response::Response) -> Result<String, BoxError> {
-    let bytes = response.into_body().collect().await?.to_bytes();
+async fn body(response: Response) -> Result<String, BoxError> {
+    let bytes = to_bytes(response.into_body(), usize::MAX).await?;
     Ok(String::from_utf8(bytes.to_vec())?)
 }

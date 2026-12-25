@@ -47,7 +47,6 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for PeerAddr {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::http::Request;
 
     #[tokio::test]
     async fn the_peer_is_the_connection_even_when_a_client_address_was_resolved() {

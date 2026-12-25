@@ -212,7 +212,10 @@ async fn finalize(
         return response;
     }
 
-    if (modified || codec.always_save()) && !empty && !response.status().is_server_error() {
+    if (modified || codec.always_save())
+        && !empty
+        && (!response.status().is_server_error() || rotated.is_some())
+    {
         if let Err(err) = session.save().await {
             tracing::error!(error = %err, "failed to save session");
             let mut err_response = StatusCode::INTERNAL_SERVER_ERROR.into_response();

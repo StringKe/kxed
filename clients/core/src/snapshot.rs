@@ -305,8 +305,9 @@ impl Plugin for SnapshotPlugin {
         let session = ctx.require_state::<Session>()?;
         let trusted = Arc::new(self.trusted.clone());
         ctx.http_transform(HttpStage::Authentication, move |graphs| {
-            graphs.layer_all(axum::middleware::from_fn(
-                move |request: axum::extract::Request, next: axum::middleware::Next| {
+            graphs.layer_all(kxed_core::http::middleware::from_fn(
+                move |request: kxed_core::http::Request,
+                      next: kxed_core::http::middleware::Next| {
                     page::authenticate(
                         pages.clone(),
                         session.clone(),

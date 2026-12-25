@@ -113,7 +113,7 @@ async fn host_redirect_preserves_encoded_path_query_and_scheme() {
         .host_pattern("{sub}.edge.test", |r| {
             r.get("/docs/a%20b", || async { "pattern" });
         });
-    let mut service = router.into_http().expect("router");
+    let service = router.into_http().expect("router");
     let request = Request::builder()
         .method(Method::GET)
         .uri("/docs/a%20b?x=1%2B2")
@@ -211,7 +211,7 @@ async fn site_policy_overlays_host_and_path_prefixes_with_strict_isolation() {
                 });
         });
 
-    let mut service = router.into_http().expect("router");
+    let service = router.into_http().expect("router");
     for (host, path, expected) in [
         (
             "site.test",
@@ -328,7 +328,7 @@ async fn hosts_site_policy_applies_without_creating_isolated_host_dispatch_subtr
         "{:?}",
         router.startup_errors
     );
-    let mut service = router.into_http().expect("router");
+    let service = router.into_http().expect("router");
 
     for (host, expected) in [
         ("admin.site.test", "Required"),
@@ -377,7 +377,7 @@ async fn host_dispatch_and_site_policy_prefer_trusted_forwarded_host() {
             StatusCode::MOVED_PERMANENTLY,
         );
 
-    let mut service = router.into_http().expect("router");
+    let service = router.into_http().expect("router");
     let mut forwarded_headers = kxed_core::http::HeaderMap::new();
     forwarded_headers.insert(
         "x-forwarded-host",

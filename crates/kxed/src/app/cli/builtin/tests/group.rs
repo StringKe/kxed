@@ -53,7 +53,7 @@ async fn send(router: &Router, method: Method, path: &str) -> (u16, String) {
         .uri(path)
         .body(Body::empty())
         .expect("request");
-    let mut service = router.inner.clone();
+    let service = router.inner.clone();
     let response = service.call_oneshot(request).await;
     let status = response.status().as_u16();
     let body = kxed_core::http::to_bytes(response.into_body(), usize::MAX)

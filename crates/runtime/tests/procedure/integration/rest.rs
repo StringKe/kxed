@@ -277,3 +277,29 @@ async fn bare_get_defaults_empty_object_and_decodes_percent_encoded_path_and_cus
     assert!(purged.2.is_empty(), "204 response body must be empty");
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn rest_path_params_decode_once_and_reject_invalid_utf8() {
+    let mut running = boot(1, 1).await;
+    let anonymous = running.http().unwrap();
+
+    // 双重编码 `%2541` 只解码一次，得到字面 `%41` 而非 `A`。
+    let (status, _, once_body) = get(&anonymous, "/api/slugs/%2541", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{once_body}");
+    assert_eq!(serde_json::from_str::<String>(&once_body).unwrap(), "%41");
+
+    // 非十六进制百分号序列 `%zz` 字面保留，不报错。
+    let (status, _, literal_body) = get(&anonymous, "/api/slugs/%zz", &[]).await;
+    assert_eq!(status, StatusCode::OK, "{literal_body}");
+    assert_eq!(
+        serde_json::from_str::<String>(&literal_body).unwrap(),
+        "%zz"
+    );
+
+    // 解码后非合法 UTF-8 字节序列返回 400 `invalid_path`。
+    let invalid = get(&anonymous, "/api/slugs/%ff", &[]).await;
+    assert_eq!(invalid.0, StatusCode::BAD_REQUEST, "{}", invalid.2);
+    assert_eq!(body_json(&invalid)["error"], "invalid_path");
+
+    running.shutdown().await.unwrap();
+}

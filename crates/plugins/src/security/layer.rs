@@ -201,12 +201,14 @@ fn resolve_has_session(probe_has_session: bool, app_state: &AppState) -> bool {
     }
 }
 
+type RateLimitWiring = (Option<Arc<RouteLimits>>, Option<GuardLayer<GovernorGuard>>);
+
 fn rate_layers(
     config: &SecurityConfig,
     rate: RateStage,
     prepared: &PreparedSecurity,
     metrics: &SecurityMetrics,
-) -> PluginResult<(Option<Arc<RouteLimits>>, Option<GuardLayer<GovernorGuard>>)> {
+) -> PluginResult<RateLimitWiring> {
     #[cfg(feature = "security-redis")]
     let RateStage::Process(key) = rate else {
         return Ok((None, None));
@@ -244,16 +246,13 @@ pub(crate) fn prepare(
         ),
     ];
     let rate_period = config.rate_limit.emission();
-    let explicit = Arc::new(config.cors.explicit_origins());
-    let websocket_exempt_paths = Arc::new(
-        config
-            .cors
-            .websocket_origin_exempt_paths
-            .iter()
-            .chain(&exemptions.ws_paths)
-            .map(|path| Box::<str>::from(path.as_str()))
-            .collect::<BTreeSet<_>>(),
-    );
+    let cors_cfg = &config.cors;
+    let explicit = Arc::new(cors_cfg.explicit_origins());
+    let ws_paths = cors_cfg
+        .websocket_origin_exempt_paths
+        .iter()
+        .chain(&exemptions.ws_paths);
+    let websocket_exempt_paths = Arc::new(box_set(ws_paths));
     let csrf_exempt_prefixes: Arc<[String]> = exemptions
         .csrf_prefixes
         .iter()
@@ -262,22 +261,13 @@ pub(crate) fn prepare(
         .into_iter()
         .collect::<Vec<_>>()
         .into();
-    let csrf_exempt_paths = Arc::new(
-        exemptions
-            .csrf_paths
-            .iter()
-            .map(|path| Box::<str>::from(path.as_str()))
-            .collect::<BTreeSet<_>>(),
-    );
+    let csrf_exempt_paths = Arc::new(box_set(&exemptions.csrf_paths));
     Ok(PreparedSecurity {
         body_limit: config.max_body_bytes,
         rate_period,
         rate_burst: config.rate_limit.burst,
         cors,
-        websocket_origins: config
-            .cors
-            .enforce_websocket_origin
-            .then(|| explicit.clone()),
+        websocket_origins: cors_cfg.enforce_websocket_origin.then(|| explicit.clone()),
         websocket_exempt_paths,
         csrf_origins: config.csrf.enabled.then_some(explicit),
         csrf_exempt_prefixes,
@@ -319,8 +309,8 @@ fn build_cors(
         headers,
         config.cors.allow_credentials,
     );
-    let exempt_prefixes = config
-        .cors
+    let cors_cfg = &config.cors;
+    let exempt_prefixes = cors_cfg
         .exempt_path_prefixes
         .iter()
         .chain(&exemptions.cors_prefixes)
@@ -328,18 +318,19 @@ fn build_cors(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let exempt_paths = config
-        .cors
-        .exempt_paths
-        .iter()
-        .chain(&exemptions.cors_paths)
-        .map(|path| Box::<str>::from(path.as_str()))
-        .collect::<BTreeSet<_>>();
+    let exempt_paths = box_set(cors_cfg.exempt_paths.iter().chain(&exemptions.cors_paths));
     Ok(Some(PreflightLayer::new(
         cors,
         exempt_prefixes,
         exempt_paths,
     )))
+}
+
+fn box_set<'a>(items: impl IntoIterator<Item = &'a String>) -> BTreeSet<Box<str>> {
+    items
+        .into_iter()
+        .map(|path| Box::<str>::from(path.as_str()))
+        .collect()
 }
 
 fn header(name: &'static str, value: &str) -> PluginResult<(HeaderName, HeaderValue)> {

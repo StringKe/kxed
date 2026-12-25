@@ -243,14 +243,14 @@ fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<C
 }
 
 fn bound_operations(router: CoreRouter) -> CoreRouter {
-    router.layer(from_fn(|mut req: Request, next: Next| async move {
-        req.extensions_mut()
-            .insert(BodyLimit(OPERATIONS_BODY_LIMIT));
-        match tokio::time::timeout(OPERATIONS_TIMEOUT, next.run(req)).await {
-            Ok(response) => response,
-            Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
-        }
-    }))
+    router
+        .route_layer(from_fn(|req: Request, next: Next| async move {
+            match tokio::time::timeout(OPERATIONS_TIMEOUT, next.run(req)).await {
+                Ok(response) => response,
+                Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+            }
+        }))
+        .route_layer(BodyLimit::layer(OPERATIONS_BODY_LIMIT))
 }
 
 impl TransportPlugin {

@@ -3,24 +3,98 @@
 use super::method::{MethodFilter, MethodRoute};
 use crate::http::body::{Body, Request, Response};
 use crate::http::handler::Handler;
-use crate::http::middleware::BoxHttpService;
+use crate::http::middleware::{BoxHttpService, Middleware};
 use http::header::{ALLOW, CONTENT_LENGTH, HeaderValue};
 use http::{Method, StatusCode};
+use std::sync::Arc;
 
 pub(super) struct CompiledMethodTable {
-    pub(super) get: Option<BoxHttpService>,
-    pub(super) head: Option<BoxHttpService>,
-    pub(super) post: Option<BoxHttpService>,
-    pub(super) put: Option<BoxHttpService>,
-    pub(super) patch: Option<BoxHttpService>,
-    pub(super) delete: Option<BoxHttpService>,
-    pub(super) options: Option<BoxHttpService>,
-    pub(super) trace: Option<BoxHttpService>,
-    pub(super) connect: Option<BoxHttpService>,
-    pub(super) fallback: Option<BoxHttpService>,
+    get: Option<BoxHttpService>,
+    head: Option<BoxHttpService>,
+    post: Option<BoxHttpService>,
+    put: Option<BoxHttpService>,
+    patch: Option<BoxHttpService>,
+    delete: Option<BoxHttpService>,
+    options: Option<BoxHttpService>,
+    trace: Option<BoxHttpService>,
+    connect: Option<BoxHttpService>,
+    fallback: Option<BoxHttpService>,
+    not_allowed: BoxHttpService,
 }
 
 impl CompiledMethodTable {
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn new(
+        get: Option<BoxHttpService>,
+        head: Option<BoxHttpService>,
+        post: Option<BoxHttpService>,
+        put: Option<BoxHttpService>,
+        patch: Option<BoxHttpService>,
+        delete: Option<BoxHttpService>,
+        options: Option<BoxHttpService>,
+        trace: Option<BoxHttpService>,
+        connect: Option<BoxHttpService>,
+        fallback: Option<BoxHttpService>,
+        not_allowed_layers: Vec<Arc<dyn Middleware>>,
+    ) -> Self {
+        let mut allowed = Vec::new();
+        if get.is_some() {
+            allowed.push("GET");
+            allowed.push("HEAD");
+        } else if head.is_some() {
+            allowed.push("HEAD");
+        }
+        if post.is_some() {
+            allowed.push("POST");
+        }
+        if put.is_some() {
+            allowed.push("PUT");
+        }
+        if patch.is_some() {
+            allowed.push("PATCH");
+        }
+        if delete.is_some() {
+            allowed.push("DELETE");
+        }
+        if options.is_some() {
+            allowed.push("OPTIONS");
+        }
+        if trace.is_some() {
+            allowed.push("TRACE");
+        }
+        if connect.is_some() {
+            allowed.push("CONNECT");
+        }
+        let allow_header = HeaderValue::from_str(&allowed.join(",")).ok();
+        let mut not_allowed = BoxHttpService::from_fn(move |_req: Request| {
+            let allow_header = allow_header.clone();
+            async move {
+                let mut res = Response::new(Body::empty());
+                *res.status_mut() = StatusCode::METHOD_NOT_ALLOWED;
+                if let Some(value) = allow_header {
+                    res.headers_mut().insert(ALLOW, value);
+                }
+                res
+            }
+        });
+        for layer in not_allowed_layers {
+            not_allowed = layer.wrap(not_allowed);
+        }
+        Self {
+            get,
+            head,
+            post,
+            put,
+            patch,
+            delete,
+            options,
+            trace,
+            connect,
+            fallback,
+            not_allowed,
+        }
+    }
+
     pub(super) async fn dispatch(&self, req: Request) -> Response {
         let method = req.method().clone();
         if method == Method::HEAD {
@@ -52,44 +126,7 @@ impl CompiledMethodTable {
         if let Some(svc) = matched.or(self.fallback.as_ref()) {
             return svc.call(req).await;
         }
-        self.method_not_allowed()
-    }
-
-    fn method_not_allowed(&self) -> Response {
-        let mut allowed = Vec::new();
-        if self.get.is_some() {
-            allowed.push("GET");
-            allowed.push("HEAD");
-        } else if self.head.is_some() {
-            allowed.push("HEAD");
-        }
-        if self.post.is_some() {
-            allowed.push("POST");
-        }
-        if self.put.is_some() {
-            allowed.push("PUT");
-        }
-        if self.patch.is_some() {
-            allowed.push("PATCH");
-        }
-        if self.delete.is_some() {
-            allowed.push("DELETE");
-        }
-        if self.options.is_some() {
-            allowed.push("OPTIONS");
-        }
-        if self.trace.is_some() {
-            allowed.push("TRACE");
-        }
-        if self.connect.is_some() {
-            allowed.push("CONNECT");
-        }
-        let mut res = Response::new(Body::empty());
-        *res.status_mut() = StatusCode::METHOD_NOT_ALLOWED;
-        if let Ok(value) = HeaderValue::from_str(&allowed.join(",")) {
-            res.headers_mut().insert(ALLOW, value);
-        }
-        res
+        self.not_allowed.call(req).await
     }
 }
 

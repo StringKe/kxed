@@ -101,7 +101,7 @@ fn make_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
 async fn webview_bidirectional_ipc_stream_capability_and_origin_guard() {
     let mut near = PluginHarness::new()
         .plugin(ProcedurePlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let kc = Keychain::with_store(keyring_core::mock::Store::new().unwrap(), "dev.kxed.wv");
@@ -367,7 +367,7 @@ async fn webview_cas_protocol_subapp_container_and_c_abi() {
     // 确认 KxedMobileCore 零端口构造可编译与运行
     let mut near = PluginHarness::new()
         .plugin(ProcedurePlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let kc = Keychain::with_store(keyring_core::mock::Store::new().unwrap(), "dev.kxed.wv");
@@ -465,7 +465,7 @@ async fn webview_subapp_protocol_isolation_and_ipc_throughput() {
 
     let mut near = PluginHarness::new()
         .plugin(ProcedurePlugin::new())
-        .boot_http(axum::Router::new(), None)
+        .boot_http(kxed_core::http::Router::new(), None)
         .await
         .unwrap();
     let kc = Keychain::with_store(keyring_core::mock::Store::new().unwrap(), "dev.kxed.wv");

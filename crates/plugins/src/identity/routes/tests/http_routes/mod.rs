@@ -1,20 +1,19 @@
 //! 标准身份路由（`IdentityRoutes`）端到端 HTTP 闭环测试。
 
-use crate::auth::TotpSecret;
-use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
+mod factors_and_tenancy;
+
 use crate::identity::config::{
     IdentityConfig, IdentityRule, PasskeyRealmConfig, RealmConfig, SessionTransport,
 };
 use crate::identity::factors::OAuthProviderProfile;
 use crate::identity::model::{IdentityType, UserKind};
-use crate::identity::routes::{IdentityRoutes, RouteSlot};
+use crate::identity::routes::IdentityRoutes;
 use crate::identity::service::{IdentityHandle, IdentityService};
 use crate::identity::store::MemoryIdentityStore;
 use crate::identity::tenancy::TenancyService;
 use kxed_core::crypto::{AppKey, AppKeyRing};
-use kxed_core::http::extract::Json;
 use kxed_core::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
-use kxed_core::http::{Body, HeaderMap, Method, Request, Router, StatusCode, get, to_bytes};
+use kxed_core::http::{Body, HeaderMap, Method, Request, Router, StatusCode, to_bytes};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -324,166 +323,4 @@ async fn guest_upgrade_session_ticket_and_oauth_login_csrf_cookie() {
             .filter_map(|v| v.to_str().ok())
             .any(|s| s.contains("kxed_oauth_csrf_default=") && s.contains("Max-Age=0"))
     );
-}
-
-#[tokio::test]
-async fn totp_api_key_pin_tenancy_and_route_override_work() {
-    let (handle, tenancy) = build_test_handle(IdentityConfig::default());
-    let app = IdentityRoutes::new(handle)
-        .prefix("/api/auth")
-        .with_tenancy(tenancy.clone())
-        .override_route(
-            RouteSlot::SessionCurrent,
-            get(|| async { Json(json!({ "overridden": true })) }),
-        )
-        .build();
-
-    let (uid, tok, _) = register_and_login(&app, "bob_ops").await;
-    let (st, _, ov) = call(
-        &app,
-        Method::GET,
-        "/api/auth/session/current",
-        Some(&tok),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(ov["overridden"], json!(true));
-
-    let (st, _, begin) = call(
-        &app,
-        Method::POST,
-        "/api/auth/totp/begin",
-        Some(&tok),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    let secret = TotpSecret::from_base32(begin["secret_base32"].as_str().unwrap()).unwrap();
-    let code = secret.code(UtcTimestamp::now().as_unix_secs() / 30);
-    let (st, _, _) = call(
-        &app,
-        Method::POST,
-        "/api/auth/totp/confirm",
-        Some(&tok),
-        None,
-        Some(json!({ "code": code })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-
-    let (st, _, chal) = call(
-        &app,
-        Method::POST,
-        "/api/auth/login",
-        None,
-        None,
-        Some(json!({ "identity_type": "username", "identifier": "bob_ops", "password": "StrongPassword#123" })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(chal["status"], json!("challenge_required"));
-    let (st, _, mfa) = call(
-        &app,
-        Method::POST,
-        "/api/auth/mfa/verify",
-        None,
-        None,
-        Some(json!({ "challenge_token": chal["challenge_token"], "code": begin["recovery_codes"][0] })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    let tok2 = mfa["access_token"].as_str().unwrap().to_owned();
-
-    let (st, h, key_res) = call(
-        &app,
-        Method::POST,
-        "/api/auth/api-keys",
-        Some(&tok2),
-        None,
-        Some(json!({ "label": "ci-bot", "abilities": ["orders.read"], "ttl_days": 7 })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::CREATED);
-    assert_clean_response(&h, &key_res);
-    let key_id = key_res["credential"]["id"].as_str().unwrap();
-    let (st, _, _) = call(
-        &app,
-        Method::DELETE,
-        &format!("/api/auth/api-keys/{key_id}"),
-        Some(&tok2),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-
-    let (st, _, _) = call(
-        &app,
-        Method::POST,
-        "/api/auth/pin/set",
-        Some(&tok2),
-        None,
-        Some(json!({ "pin": "123456" })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    let (st, _, pv) = call(
-        &app,
-        Method::POST,
-        "/api/auth/pin/verify",
-        Some(&tok2),
-        None,
-        Some(json!({ "pin": "123456" })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(pv["verified"], json!(true));
-
-    tenancy
-        .provision_tenant(
-            "acme",
-            "default",
-            "Acme",
-            uid,
-            "owner",
-            &AuditActorStamp::system(),
-        )
-        .await
-        .unwrap();
-    let (st, _, tenants) = call(
-        &app,
-        Method::GET,
-        "/api/auth/tenants",
-        Some(&tok2),
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(tenants["tenants"].as_array().unwrap().len(), 1);
-    let (st, _, sw) = call(
-        &app,
-        Method::POST,
-        "/api/auth/tenants/switch",
-        Some(&tok2),
-        None,
-        Some(json!({ "tenant_id": "acme" })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::OK);
-    assert_eq!(sw["switched"], json!(true));
-    let (st, _, inv) = call(
-        &app,
-        Method::POST,
-        "/api/auth/tenants/acme/invitations",
-        Some(&tok2),
-        None,
-        Some(json!({ "identity_type": "email", "identifier": "invitee@acme.test", "role": "member" })),
-    )
-    .await;
-    assert_eq!(st, StatusCode::CREATED);
-    assert!(inv["token"].is_string());
 }

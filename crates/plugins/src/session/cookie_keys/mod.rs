@@ -2,9 +2,13 @@
 
 use crate::session::config::cookie::decode_key;
 use crate::session::{CookieProtection, SessionConfig};
-use cookie::{Cookie, CookieJar, Key};
+use cookie::Key;
+#[cfg(feature = "fuzz")]
+use cookie::{Cookie, CookieJar};
 use kxed_core::crypto::{AppConfig, AppKey};
+#[cfg(feature = "fuzz")]
 use kxed_core::http::header::COOKIE;
+#[cfg(feature = "fuzz")]
 use kxed_core::http::{HeaderValue, Request};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use zeroize::Zeroizing;

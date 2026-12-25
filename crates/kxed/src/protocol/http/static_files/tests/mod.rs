@@ -1,3 +1,5 @@
+mod serve_dir_cases;
+
 use super::spa;
 use crate::server::StaticSpa;
 use kxed_core::http::header::{ACCEPT, HOST, LOCATION};

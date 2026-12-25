@@ -55,7 +55,7 @@ async fn seen(headers: HeaderMap) -> String {
 }
 
 async fn send(router: Router, path: &str) -> (StatusCode, String) {
-    let mut service = router.into_http().expect("router has no startup errors");
+    let service = router.into_http().expect("router has no startup errors");
     let request = kxed_core::http::Request::get(path)
         .body(Body::empty())
         .unwrap();
@@ -172,4 +172,55 @@ fn route_auth_decl_strict_validation_rejects_undeclared_and_empty_routes() {
         .route("/status", get(|| async { "ok" }).public("health_probe"));
     assert!(valid_router.validate_route_auth_decls().is_ok());
     assert!(valid_router.into_http().is_ok());
+}
+
+#[tokio::test]
+async fn nest_http_matches_trailing_slash_root_and_parameterized_prefixes() {
+    let mail = kxed_core::http::Router::new()
+        .route(
+            "/",
+            kxed_core::http::get(
+                |uri: kxed_core::http::Uri,
+                 kxed_core::http::OriginalUri(orig): kxed_core::http::OriginalUri| async move {
+                    format!("root:{uri}:{orig}")
+                },
+            ),
+        )
+        .route(
+            "/sub",
+            kxed_core::http::get(
+                |uri: kxed_core::http::Uri,
+                 kxed_core::http::OriginalUri(orig): kxed_core::http::OriginalUri| async move {
+                    format!("sub:{uri}:{orig}")
+                },
+            ),
+        );
+
+    let mut router = Router::new();
+    router
+        .nest_http("/mail", mail.clone())
+        .nest_http("/t/{tenant}", mail);
+
+    assert_eq!(
+        send(router, "/mail/").await,
+        (StatusCode::OK, "root:/:/mail/".to_owned())
+    );
+
+    let mut param_router = Router::new();
+    param_router.nest_http(
+        "/t/{tenant}",
+        kxed_core::http::Router::new().route(
+            "/sub",
+            kxed_core::http::get(
+                |uri: kxed_core::http::Uri,
+                 kxed_core::http::OriginalUri(orig): kxed_core::http::OriginalUri| async move {
+                    format!("sub:{uri}:{orig}")
+                },
+            ),
+        ),
+    );
+    assert_eq!(
+        send(param_router, "/t/acme/sub").await,
+        (StatusCode::OK, "sub:/sub:/t/acme/sub".to_owned())
+    );
 }

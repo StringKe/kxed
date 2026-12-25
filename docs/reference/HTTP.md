@@ -16,16 +16,14 @@
 
 <!-- 不编译：示意顶层中间件、普通路由与 /admin 路由分组组合，index 与 stats 由应用定义 -->
 ```rust,ignore
-use kxed::axum::extract::Request;
-use kxed::axum::middleware::{from_fn, Next};
-use kxed::axum::response::Response;
+use kxed::http::middleware::{from_fn, Next};
+use kxed::http::{header::CACHE_CONTROL, HeaderValue, Request, Response};
 
 async fn no_store(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
-    response.headers_mut().insert(
-        kxed::axum::http::header::CACHE_CONTROL,
-        kxed::axum::http::HeaderValue::from_static("no-store"),
-    );
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }
 
@@ -97,7 +95,7 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
 
 <!-- 不编译：各 handler 与 no_store 中间件由应用提供 -->
 ```rust,ignore
-use kxed::axum::middleware::from_fn;
+use kxed::http::middleware::from_fn;
 
 App::new().routes(|router| {
     router
@@ -194,12 +192,11 @@ App::new().routes(|router| {
 
 ## 独立 HTTP 监听
 
-同一进程需要两个独立端口时，把 Axum 路由交给 `kxed::http::HttpListenerService`。例如为内部查询开一个回环端口，主站继续使用自己的请求体上限。
+同一进程需要两个独立端口时，把底层路由（`CoreRouter`）交给 `kxed::http::HttpListenerService`。例如为内部查询开一个回环端口，主站继续使用自己的请求体上限。
 
 <!-- 不编译：在应用的 App 构造链中插入，监听地址从下方配置读取 -->
 ```rust,ignore
-use kxed::axum::{routing::get, Router};
-use kxed::http::HttpListenerService;
+use kxed::http::{CoreRouter as Router, get, HttpListenerService};
 use kxed::App;
 
 let internal = Router::new().route("/ping", get(|| async { "pong" }));
@@ -294,7 +291,7 @@ async fn submit_order(
 
 <!-- 不编译：示意在路由中挂载 robots.txt、llms.txt、X-Robots-Tag 与 SPA 首屏注入 -->
 ```rust,ignore
-use kxed::axum::http::HeaderMap;
+use kxed::http::HeaderMap;
 use kxed::http::seo::{llms_response, LlmsTxt, RobotsTxt, SpaHeadInjector, SpaInjection, XRobotsTag};
 use kxed::http::{PageHead, SoftwareJsonLd};
 use kxed::prelude::*;

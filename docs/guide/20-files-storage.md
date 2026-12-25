@@ -37,8 +37,7 @@ root = "storage/app"
 新建 `src/files.rs`。上传时边读边检查大小，按内容识别文件类型。服务端生成对象键，下载时再按编号读取对象。
 
 ```rust
-use kxed::axum::http::HeaderMap;
-use kxed::axum::response::Response;
+use kxed::http::{HeaderMap, Response};
 use kxed::http::extract::{FileRule, FormPart, Multipart};
 use kxed::plugins::object_store::ObjectPath;
 use kxed::prelude::*;

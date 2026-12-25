@@ -1,6 +1,11 @@
 //! 路径参数反序列化器（支持单值、元组与结构体）。
 
+mod entry;
+#[cfg(test)]
+mod tests;
+
 use crate::handler::AppErr;
+use entry::PathEntryDeserializer;
 use http::StatusCode;
 use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
 use std::fmt;
@@ -91,10 +96,12 @@ impl<'de> de::Deserializer<'de> for PathDeserializer<'de> {
     parse_single!(deserialize_i16, visit_i16, i16);
     parse_single!(deserialize_i32, visit_i32, i32);
     parse_single!(deserialize_i64, visit_i64, i64);
+    parse_single!(deserialize_i128, visit_i128, i128);
     parse_single!(deserialize_u8, visit_u8, u8);
     parse_single!(deserialize_u16, visit_u16, u16);
     parse_single!(deserialize_u32, visit_u32, u32);
     parse_single!(deserialize_u64, visit_u64, u64);
+    parse_single!(deserialize_u128, visit_u128, u128);
     parse_single!(deserialize_f32, visit_f32, f32);
     parse_single!(deserialize_f64, visit_f64, f64);
     parse_single!(deserialize_char, visit_char, char);
@@ -188,8 +195,7 @@ impl<'de> SeqAccess<'de> for PathSeq<'de> {
         let Some(item) = self.0.next() else {
             return Ok(None);
         };
-        seed.deserialize(PathDeserializer(std::slice::from_ref(item)))
-            .map(Some)
+        seed.deserialize(PathEntryDeserializer(item)).map(Some)
     }
 }
 

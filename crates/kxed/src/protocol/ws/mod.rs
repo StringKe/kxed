@@ -1,5 +1,5 @@
 mod deflate;
-mod plain;
+pub(crate) mod plain;
 mod runtime;
 pub(crate) mod socket;
 mod writer;
