@@ -115,7 +115,7 @@ impl<T: SettingsGroup> SettingsPage<T> {
     pub fn allows(
         &self,
         viewer: Viewer,
-    ) -> impl Future<Output = Result<bool, String>> + Send + 'static {
+    ) -> impl Future<Output = Result<bool, String>> + Send + 'static + use<T> {
         let shared = self.shared.clone();
         async move {
             shared

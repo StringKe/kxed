@@ -49,7 +49,10 @@ impl Button {
     }
 
     /// 不带悬停说明的按钮。带 modal 的 Action 把说明包在整个 action 外壳上，触发按钮的 `x-ref` 才留在外壳的作用域里。
-    pub(crate) fn control(&self, ctx: &ClosureCtx<'_>) -> Option<impl RenderSsr + '_> {
+    pub(crate) fn control<'a, 'b>(
+        &'a self,
+        ctx: &'b ClosureCtx<'b>,
+    ) -> Option<impl RenderSsr + use<'a, 'b>> {
         if !self.chrome.is_rendered(ctx) {
             return None;
         }

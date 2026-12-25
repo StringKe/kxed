@@ -271,20 +271,14 @@ async fn stateless_identity_revalidation_expiry_revocation_and_stateful_fail_clo
         .unwrap();
 
     let reval = running.state::<IdentityRevalidation>().expect("reval");
-    let (guard, remote) = (
-        GuardName::new("user").unwrap(),
-        GuardName::new("remote_only").unwrap(),
-    );
+    let guard = GuardName::new("user").unwrap();
+    let remote = GuardName::new("remote_only").unwrap();
     let now = SystemTime::now();
 
     for case in 0..256usize {
         let sub = format!("u-{case}");
         let is_revoked = rng.flip();
-        let init = if rng.flip() {
-            Initiator::Client
-        } else {
-            Initiator::Server
-        };
+        let init = [Initiator::Server, Initiator::Client][rng.idx(2)];
         if is_revoked {
             revoked.lock().insert(sub.clone());
         } else {
@@ -301,14 +295,14 @@ async fn stateless_identity_revalidation_expiry_revocation_and_stateful_fail_clo
         let base = Identity::new(guard.clone(), sub, "sso").unwrap();
         let (id, expired) = match rng.idx(3) {
             0 => (base, false),
-            1 => {
-                let ts = now + Duration::from_secs(10 + rng.next_u64() % 3600);
-                (base.with_expires_at(ts), false)
-            }
-            _ => {
-                let ts = now - Duration::from_secs(5 + rng.next_u64() % 3600);
-                (base.with_expires_at(ts), true)
-            }
+            1 => (
+                base.with_expires_at(now + Duration::from_secs(10 + rng.next_u64() % 3600)),
+                false,
+            ),
+            _ => (
+                base.with_expires_at(now - Duration::from_secs(5 + rng.next_u64() % 3600)),
+                true,
+            ),
         };
         let verdict = reval.still_valid(Arc::new(id), init).await;
         assert!(verdict.is_some(), "seed={SEED:#x} case={case}");

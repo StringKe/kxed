@@ -7,8 +7,12 @@ use kxed_plugins::redis::{RedisConfig, RedisPlugin};
 // 独立 test binary：改写进程环境变量不能影响其他用例。
 // 配置校验不读证书库，所以能加载成功；证书库只在 start 读一次，读取失败按 TLS 配置错误 fail closed。
 #[tokio::test]
+#[allow(unsafe_code)]
 async fn an_unreadable_certificate_store_fails_start_as_a_tls_error() {
-    std::env::set_var("SSL_CERT_FILE", "/nonexistent/kxed-redis-roots.pem");
+    // SAFETY: 独立集成测试二进制仅此单个用例，启动业务前设置 SSL_CERT_FILE 无并发读。
+    unsafe {
+        std::env::set_var("SSL_CERT_FILE", "/nonexistent/kxed-redis-roots.pem");
+    }
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "rediss://alice:super-secret@localhost:6380")
         .unwrap()

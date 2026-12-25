@@ -3,7 +3,7 @@ use super::mock_server::MockRedisPubsubServer;
 use super::protocol::is_sharded_pubsub_unsupported;
 use super::{
     AppCtxBroadcast, BroadcastBus, BroadcastChannelName, BroadcastError, BroadcastEvent,
-    BroadcastSubscribeOptions, broadcast_channel_name,
+    BroadcastSubscribeOptions, BroadcastSubscription, broadcast_channel_name,
 };
 use crate::redis::{RedisPlugin, key_slot};
 use fred::error::{Error, ErrorKind};
@@ -23,6 +23,24 @@ const FAST_BACKOFF_MAX: Duration = Duration::from_millis(60);
 struct CacheInvalidate {
     key: String,
     version: u64,
+}
+
+async fn wait_ready<T>(sub: &mut BroadcastSubscription<T>) {
+    assert!(
+        tokio::time::timeout(EVENT_LIMIT, sub.wait_ready())
+            .await
+            .unwrap()
+    );
+}
+
+async fn recv_event(
+    sub: &mut BroadcastSubscription<CacheInvalidate>,
+) -> BroadcastEvent<CacheInvalidate> {
+    tokio::time::timeout(EVENT_LIMIT, sub.recv())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
 }
 
 async fn connect_pool_with_reconnect(url: &str) -> (Pool, fred::types::ConnectHandle) {
@@ -145,13 +163,8 @@ async fn local_fallback_supports_fanout_skip_self_lagged_raw_and_stop() {
     }
 
     for version in 1..=5_u64 {
-        let event = tokio::time::timeout(EVENT_LIMIT, sub_all.recv())
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
         assert_eq!(
-            event,
+            recv_event(&mut sub_all).await,
             BroadcastEvent::Message(CacheInvalidate {
                 key: format!("sku:{version}"),
                 version,
@@ -166,12 +179,7 @@ async fn local_fallback_supports_fanout_skip_self_lagged_raw_and_stop() {
         "skip_self subscriber must not receive messages published by the same bus"
     );
 
-    let lagged = tokio::time::timeout(EVENT_LIMIT, sub_lag.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(lagged, BroadcastEvent::Lagged(3));
+    assert_eq!(recv_event(&mut sub_lag).await, BroadcastEvent::Lagged(3));
 
     let bytes = vec![0x00, 0x01, 0xfe, 0xff];
     bus.publish_raw("binary", bytes.clone()).await.unwrap();
@@ -196,12 +204,10 @@ async fn local_fallback_supports_fanout_skip_self_lagged_raw_and_stop() {
         version: 99,
     };
     bus.publish("cache", &recovered).await.unwrap();
-    let ok = tokio::time::timeout(EVENT_LIMIT, sub_all.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(ok, BroadcastEvent::Message(recovered));
+    assert_eq!(
+        recv_event(&mut sub_all).await,
+        BroadcastEvent::Message(recovered)
+    );
 
     stop_signal.cancel();
     let ended = tokio::time::timeout(EVENT_LIMIT, sub_all.recv())
@@ -230,16 +236,8 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
     let mut web1_sub = web1_bus.subscribe::<CacheInvalidate>("cache", opts.clone());
     let mut web2_sub = web2_bus.subscribe::<CacheInvalidate>("cache", opts);
 
-    assert!(
-        tokio::time::timeout(EVENT_LIMIT, web1_sub.wait_ready())
-            .await
-            .unwrap()
-    );
-    assert!(
-        tokio::time::timeout(EVENT_LIMIT, web2_sub.wait_ready())
-            .await
-            .unwrap()
-    );
+    wait_ready(&mut web1_sub).await;
+    wait_ready(&mut web2_sub).await;
     tokio::time::timeout(
         EVENT_LIMIT,
         server.wait_for_subscribers("kxed:broadcast:shop:cache", 2),
@@ -268,12 +266,10 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
         version: 2,
     };
     web1_bus.publish("cache", &from_web1).await.unwrap();
-    let web2_event = tokio::time::timeout(EVENT_LIMIT, web2_sub.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(web2_event, BroadcastEvent::Message(from_web1));
+    assert_eq!(
+        recv_event(&mut web2_sub).await,
+        BroadcastEvent::Message(from_web1)
+    );
     assert!(
         tokio::time::timeout(QUIET_WINDOW, web1_sub.recv())
             .await
@@ -351,11 +347,7 @@ async fn redis_supervisor_rebuilds_connection_without_driver_reconnect_policy() 
         "price",
         BroadcastSubscribeOptions::new().with_reconnect_backoff(FAST_BACKOFF_MIN, FAST_BACKOFF_MAX),
     );
-    assert!(
-        tokio::time::timeout(EVENT_LIMIT, sub.wait_ready())
-            .await
-            .unwrap()
-    );
+    wait_ready(&mut sub).await;
 
     server.disconnect_all_subscribers();
     let reconnected = tokio::time::timeout(EVENT_LIMIT, sub.recv())
@@ -370,12 +362,7 @@ async fn redis_supervisor_rebuilds_connection_without_driver_reconnect_policy() 
         version: 10,
     };
     publisher.publish("price", &msg).await.unwrap();
-    let received = tokio::time::timeout(EVENT_LIMIT, sub.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(received, BroadcastEvent::Message(msg));
+    assert_eq!(recv_event(&mut sub).await, BroadcastEvent::Message(msg));
 
     sub.close();
     let _ = pub_pool.quit().await;
@@ -401,12 +388,7 @@ async fn redis_plugin_provides_broadcast_bus_for_local_and_redis_modes() {
         version: 1,
     };
     local_bus.publish("events", &payload).await.unwrap();
-    let got = tokio::time::timeout(EVENT_LIMIT, sub.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(got, BroadcastEvent::Message(payload));
+    assert_eq!(recv_event(&mut sub).await, BroadcastEvent::Message(payload));
     local_app.shutdown().await.unwrap();
 
     let server = MockRedisPubsubServer::start().await;
@@ -423,22 +405,16 @@ async fn redis_plugin_provides_broadcast_bus_for_local_and_redis_modes() {
     assert_eq!(redis_bus.slug(), Some("demo_app"));
     let mut redis_sub =
         redis_bus.subscribe::<CacheInvalidate>("events", BroadcastSubscribeOptions::new());
-    assert!(
-        tokio::time::timeout(EVENT_LIMIT, redis_sub.wait_ready())
-            .await
-            .unwrap()
-    );
+    wait_ready(&mut redis_sub).await;
     let msg = CacheInvalidate {
         key: "remote:1".to_owned(),
         version: 2,
     };
     redis_bus.publish("events", &msg).await.unwrap();
-    let got = tokio::time::timeout(EVENT_LIMIT, redis_sub.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(got, BroadcastEvent::Message(msg));
+    assert_eq!(
+        recv_event(&mut redis_sub).await,
+        BroadcastEvent::Message(msg)
+    );
     redis_app.shutdown().await.unwrap();
 }
 
@@ -459,16 +435,8 @@ async fn real_redis_broadcast_fanout_and_skip_self() {
     let opts = BroadcastSubscribeOptions::new().with_skip_self(true);
     let mut sub1 = web1.subscribe::<CacheInvalidate>("cache", opts.clone());
     let mut sub2 = web2.subscribe::<CacheInvalidate>("cache", opts);
-    assert!(
-        tokio::time::timeout(EVENT_LIMIT, sub1.wait_ready())
-            .await
-            .unwrap()
-    );
-    assert!(
-        tokio::time::timeout(EVENT_LIMIT, sub2.wait_ready())
-            .await
-            .unwrap()
-    );
+    wait_ready(&mut sub1).await;
+    wait_ready(&mut sub2).await;
 
     let msg = CacheInvalidate {
         key: "real:42".to_owned(),
@@ -476,12 +444,7 @@ async fn real_redis_broadcast_fanout_and_skip_self() {
     };
     worker.publish("cache", &msg).await.unwrap();
     for sub in [&mut sub1, &mut sub2] {
-        let event = tokio::time::timeout(EVENT_LIMIT, sub.recv())
-            .await
-            .unwrap()
-            .unwrap()
-            .unwrap();
-        assert_eq!(event, BroadcastEvent::Message(msg.clone()));
+        assert_eq!(recv_event(sub).await, BroadcastEvent::Message(msg.clone()));
     }
 
     let self_msg = CacheInvalidate {
@@ -489,12 +452,10 @@ async fn real_redis_broadcast_fanout_and_skip_self() {
         version: 8,
     };
     web1.publish("cache", &self_msg).await.unwrap();
-    let web2_event = tokio::time::timeout(EVENT_LIMIT, sub2.recv())
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(web2_event, BroadcastEvent::Message(self_msg));
+    assert_eq!(
+        recv_event(&mut sub2).await,
+        BroadcastEvent::Message(self_msg)
+    );
     assert!(
         tokio::time::timeout(QUIET_WINDOW, sub1.recv())
             .await

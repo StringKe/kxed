@@ -1,8 +1,6 @@
-use super::rounds::{Spec, Target};
-use super::{
-    FAKETIME_IMAGE, Kv, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE,
-    REDIS_FAKETIME_IMAGE, SEARCH_ENGINES, Sql, TIDB_FAKETIME_IMAGE,
-};
+pub(super) use super::lifecycle::{planned_images, teardown};
+use super::rounds::Target;
+use super::{SEARCH_ENGINES, Sql};
 
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
 const TASK_SQL_FILTER: &str = "(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^task::storage::sql::transaction::tests::/))";
@@ -28,8 +26,8 @@ pub(super) const TASK_KV_CONTAINER_FAULTS: [&str; 5] = [
     "persistence::",
 ];
 const TASK_KV_CONTROL_TEST: &str = "test --locked -p kxed-smoke --features task-redis --test cli control::redis_ -- --ignored --test-threads=1";
-const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
-const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
+pub(super) const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
+pub(super) const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features redis-sentinel,redis-tls,redis-tls-ring,redis-replicas,redis-unix-sockets --test redis_topology -- --ignored --test-threads=1 --nocapture";
 /// sentinel URL 带 `sentinelPassword`，缺 `redis-sentinel` 时 boot 拒绝；cluster 轮次用同一条命令。
 const CACHE_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features cache-redis,redis-sentinel --test cache_topology -- --ignored --test-threads=1 --nocapture";
@@ -55,7 +53,6 @@ pub(super) const SEARCH_ENGINES_TEST: &str = "test --locked -p kxed-plugins --fe
 const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
 /// `postgres_` 用例比对两台刚 initdb 的集群，表 OID 相同要求两边从同一个初始状态按同样顺序建表，所以每轮重建。
 const PG_CLUSTERS_COMPOSE: &str = "compose --profile pg-clusters up --detach --wait --force-recreate --renew-anon-volumes pg-cluster-a pg-cluster-b";
-const PG_CLUSTERS_STOP: &str = "compose --profile pg-clusters stop pg-cluster-a pg-cluster-b";
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Step {
@@ -74,15 +71,16 @@ fn cargo(args: &str) -> Step {
     step("cargo", args)
 }
 
+pub(super) fn docker(args: &str) -> Step {
+    step("docker", args)
+}
+
 /// 用例连不上引擎时只报连接失败，看不出缺的是哪个容器；轮次先拉起并等健康检查通过，已在运行的不受影响。
 fn search_engines_up() -> Step {
-    step(
-        "docker",
-        &format!(
-            "compose --profile search up --detach --wait {}",
-            SEARCH_ENGINES.join(" ")
-        ),
-    )
+    docker(&format!(
+        "compose --profile search up --detach --wait {}",
+        SEARCH_ENGINES.join(" ")
+    ))
 }
 
 /// 整套串行跑一遍在负载下接近单条命令 10 分钟的上限，分两批：第一批不暂停、杀掉、重启或黑洞轮次的专用容器，第二批只跑这些容器故障用例。
@@ -111,7 +109,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             let mut step = cargo(TASK_SQL_NEXTEST);
             step.args.push(task_sql_filter(sql));
             match sql {
-                Sql::Pg => vec![self::step("docker", PG_CLUSTERS_COMPOSE), step],
+                Sql::Pg => vec![docker(PG_CLUSTERS_COMPOSE), step],
                 _ => vec![step],
             }
         }
@@ -154,11 +152,8 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             ))]
         }
         ("upload-s3", _) => vec![
-            step(
-                "docker",
-                "compose --profile storage up --detach --wait rustfs",
-            ),
-            step("docker", "compose --profile storage run --rm rustfs-init"),
+            docker("compose --profile storage up --detach --wait rustfs"),
+            docker("compose --profile storage run --rm rustfs-init"),
             cargo(
                 "test --locked -p kxed-plugins --features object-store-multipart,object-store-s3 --test object_store_s3 -- --ignored",
             ),
@@ -170,7 +165,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("task-kv", _) => {
             let [namespaced, faults] = task_kv_batches();
             vec![
-                step("docker", TASK_KV_COMPOSE),
+                docker(TASK_KV_COMPOSE),
                 namespaced,
                 faults,
                 cargo(TASK_KV_CONTROL_TEST),
@@ -191,7 +186,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             ))]
         }
         ("seaorm-replica", _) => vec![
-            step("docker", SEAORM_REPLICA_COMPOSE),
+            docker(SEAORM_REPLICA_COMPOSE),
             cargo(
                 "test --locked -p kxed-plugins --features seaorm-postgres --test seaorm_read_replica -- --ignored",
             ),
@@ -204,11 +199,11 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         )],
         // `postgres_` 用例连 pg-clusters 的两台集群，不读轮次的共享库，只在 pg 轮次运行。
         ("auth", Target::Sql(Sql::Pg)) => {
-            vec![step("docker", PG_CLUSTERS_COMPOSE), cargo(AUTH_LIB_TEST)]
+            vec![docker(PG_CLUSTERS_COMPOSE), cargo(AUTH_LIB_TEST)]
         }
         ("auth", _) => vec![cargo(&format!("{AUTH_LIB_TEST} --skip postgres_"))],
         ("fly", Target::Sql(Sql::Pg)) => vec![
-            step("docker", PG_CLUSTERS_COMPOSE),
+            docker(PG_CLUSTERS_COMPOSE),
             cargo(
                 "test --locked -p kxed-livecell --features fly-sqlite,fly-postgres,fly-mysql --lib fly::seaorm::tests:: -- --ignored",
             ),
@@ -248,7 +243,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         )],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![
-            step("docker", TASK_KV_UP),
+            docker(TASK_KV_UP),
             cargo(WEBHOOK_REPLAY_NEXTEST),
             cargo(CLI_EXCLUSIVE_REDIS_TEST),
             cargo(
@@ -261,7 +256,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             event_durable("test(/^durable_event::backends::sql::outage_/)"),
         ],
         ("event-durable", Target::Kv(_)) => vec![
-            step("docker", TASK_KV_UP),
+            docker(TASK_KV_UP),
             event_durable("test(/^durable_event::backends::redis::/) & !test(/::outage_/)"),
             event_durable("test(/^durable_event::backends::redis::outage_/)"),
         ],
@@ -270,7 +265,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         )],
         // 黑洞丢掉 task-redis 或 task-valkey 的全部外部 TCP，valkey 目标下其余用例也连这个容器，所以黑洞用例单独一步。
         ("redis", _) => vec![
-            step("docker", TASK_KV_UP),
+            docker(TASK_KV_UP),
             cargo(&format!(
                 "{REDIS_REAL_SERVER_TEST} --skip {REDIS_BLACKHOLE_CASE}"
             )),
@@ -279,7 +274,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             )),
         ],
         ("security-shared", Target::Kv(_)) => {
-            vec![step("docker", TASK_KV_UP), cargo(SECURITY_SHARED_TEST)]
+            vec![docker(TASK_KV_UP), cargo(SECURITY_SHARED_TEST)]
         }
         ("security-shared", _) => vec![cargo(SECURITY_SHARED_TEST)],
         ("plugin-stack", _) => vec![cargo(
@@ -287,28 +282,19 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         )],
         // 故障转移用例会 kill 节点，每轮重建拿到干净的拓扑；cluster 的 nodes.conf 在匿名卷里，必须随之丢弃。
         ("redis-cluster", _) => vec![
-            step(
-                "docker",
-                &format!(
-                    "compose --profile redis-cluster up --detach --wait --force-recreate --renew-anon-volumes {REDIS_CLUSTER_NODES}"
-                ),
-            ),
-            step(
-                "docker",
-                "compose --profile redis-cluster run --rm redis-cluster-init",
-            ),
+            docker(&format!(
+                "compose --profile redis-cluster up --detach --wait --force-recreate --renew-anon-volumes {REDIS_CLUSTER_NODES}"
+            )),
+            docker("compose --profile redis-cluster run --rm redis-cluster-init"),
             cargo(&format!("{REDIS_TOPOLOGY_TEST} cluster::")),
             cargo(&format!("{CACHE_TOPOLOGY_TEST} cluster::")),
             cargo(&format!("{SECURITY_TOPOLOGY_TEST} cluster::")),
             cargo(&format!("{SESSION_TOPOLOGY_TEST} cluster::")),
         ],
         ("redis-sentinel", _) => vec![
-            step(
-                "docker",
-                &format!(
-                    "compose --profile redis-sentinel up --detach --wait --force-recreate --renew-anon-volumes {REDIS_SENTINEL_NODES}"
-                ),
-            ),
+            docker(&format!(
+                "compose --profile redis-sentinel up --detach --wait --force-recreate --renew-anon-volumes {REDIS_SENTINEL_NODES}"
+            )),
             cargo(&format!("{REDIS_TOPOLOGY_TEST} sentinel::")),
             cargo(&format!("{CACHE_TOPOLOGY_TEST} sentinel::")),
             cargo(&format!("{SECURITY_TOPOLOGY_TEST} sentinel::")),
@@ -328,73 +314,6 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
     }
-}
-
-/// 轮次自己拉起的拓扑容器在轮次结束后停掉，无论成败；共享服务由 verify-all 统一停。
-pub(super) fn teardown(name: &str, target: Target) -> Vec<Step> {
-    match (name, target) {
-        ("redis-cluster", _) => vec![step(
-            "docker",
-            &format!("compose --profile redis-cluster stop {REDIS_CLUSTER_NODES}"),
-        )],
-        ("redis-sentinel", _) => vec![step(
-            "docker",
-            &format!("compose --profile redis-sentinel stop {REDIS_SENTINEL_NODES}"),
-        )],
-        ("seaorm-replica", _) => vec![step(
-            "docker",
-            "compose --profile replica stop pg-primary pg-replica",
-        )],
-        ("task-sql" | "auth" | "fly", Target::Sql(Sql::Pg)) => {
-            vec![step("docker", PG_CLUSTERS_STOP)]
-        }
-        // 中断用例被 nextest 超时杀掉时 Drop 不执行，容器会停在 stopped；对运行中的容器 docker start 没有副作用。
-        ("event-durable", Target::Sql(Sql::Pg)) => vec![step("docker", "start kxed-test-pg")],
-        ("event-durable", Target::Sql(Sql::Mysql)) => vec![step("docker", "start kxed-test-mysql")],
-        ("event-durable", Target::Sql(Sql::Tidb)) => vec![step("docker", "start kxed-test-tidb")],
-        ("event-durable", Target::Kv(Kv::Redis)) => {
-            vec![step("docker", "start kxed-task-test-redis")]
-        }
-        ("event-durable", Target::Kv(Kv::Valkey)) => {
-            vec![step("docker", "start kxed-task-test-valkey")]
-        }
-        _ => Vec::new(),
-    }
-}
-
-/// 轮次用例按本地构建的镜像启动辅助容器；镜像缺失时用例会在中途失败，所以开跑前先核对。
-pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static str] {
-    match (name, target) {
-        // 墙钟用例按轮次后端起同种服务器的 faketime 镜像；security-shared 的 pg 目标连 compose 的共享 Redis。
-        ("task-kv", Target::Kv(Kv::Redis)) => &[NETFILTER_IMAGE, REDIS_FAKETIME_IMAGE],
-        ("task-kv", _) => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
-        ("task-sql-blackhole", _) => &[NETFILTER_IMAGE],
-        ("redis", _) => &[NETFILTER_IMAGE],
-        ("security-shared", Target::Kv(Kv::Valkey)) => &[FAKETIME_IMAGE],
-        ("security-shared", _) => &[REDIS_FAKETIME_IMAGE],
-        ("resident-sql", _) => &[NETFILTER_IMAGE],
-        ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
-        ("task-sql-clock" | "task-sql" | "auth" | "fly", Target::Sql(Sql::Pg)) => {
-            &[PG_FAKETIME_IMAGE]
-        }
-        ("task-sql-clock", Target::Sql(Sql::Mysql)) => &[MYSQL_FAKETIME_IMAGE],
-        ("task-sql-clock", _) => &[TIDB_FAKETIME_IMAGE],
-        _ => &[],
-    }
-}
-
-/// 计划内全部轮次所需的本地镜像，按首次出现的顺序去重。
-pub(super) fn planned_images(plan: &[(&'static Spec, Target)]) -> Vec<&'static str> {
-    let mut images = Vec::new();
-    for image in plan
-        .iter()
-        .flat_map(|(spec, target)| required_images(spec.name, *target))
-    {
-        if !images.contains(image) {
-            images.push(*image);
-        }
-    }
-    images
 }
 
 /// 文档里抄写的轮次命令片段，键是识别副本的标志串：含标志串的文档代码必须包含对应的完整片段。

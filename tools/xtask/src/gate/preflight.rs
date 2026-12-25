@@ -38,10 +38,14 @@ pub(crate) fn git_repo_vars(vars: impl IntoIterator<Item = (OsString, OsString)>
 }
 
 /// 在创建任何线程与子进程前清除宿主仓库的 git 定位变量，保证 xtask 与临时仓库测试互不串扰。
+#[allow(unsafe_code)]
 pub(crate) fn scrub_git_repo_env() {
     let names = git_repo_vars(std::env::vars_os());
-    for name in &names {
-        std::env::remove_var(name);
+    // SAFETY: 仅在进程启动初期、任何线程与子进程创建前调用，无并发环境读写。
+    unsafe {
+        for name in &names {
+            std::env::remove_var(name);
+        }
     }
 }
 
@@ -62,6 +66,7 @@ pub(super) fn test_service_vars(
 }
 
 /// gate 的结论只对 SQLite 临时文件成立，父 shell 残留的真实库变量会让同一 HEAD 得出不同结果；在创建任何线程与子进程之前调用，env 修改不会与读取并发。
+#[allow(unsafe_code)]
 pub(crate) fn scrub_test_services() {
     let names = test_service_vars(std::env::vars_os());
     if names.is_empty() {
@@ -70,8 +75,11 @@ pub(crate) fn scrub_test_services() {
         );
         return;
     }
-    for name in &names {
-        std::env::remove_var(name);
+    // SAFETY: 仅在创建任何线程与子进程之前调用，无并发环境读写。
+    unsafe {
+        for name in &names {
+            std::env::remove_var(name);
+        }
     }
     let listed: Vec<_> = names.iter().map(|name| name.to_string_lossy()).collect();
     println!(

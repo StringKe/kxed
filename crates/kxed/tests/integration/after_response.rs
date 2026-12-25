@@ -42,7 +42,7 @@ impl Drop for DropMark {
 }
 
 impl Probe {
-    fn gated(&self) -> impl Future<Output = Result<(), AppErr>> + Send + 'static {
+    fn gated(&self) -> impl Future<Output = Result<(), AppErr>> + Send + 'static + use<> {
         let probe = self.clone();
         let mark = DropMark(self.dropped.clone());
         async move {
@@ -54,7 +54,7 @@ impl Probe {
         }
     }
 
-    fn counted(&self) -> impl Future<Output = Result<(), AppErr>> + Send + 'static {
+    fn counted(&self) -> impl Future<Output = Result<(), AppErr>> + Send + 'static + use<> {
         let probe = self.clone();
         let mark = DropMark(self.dropped.clone());
         async move {

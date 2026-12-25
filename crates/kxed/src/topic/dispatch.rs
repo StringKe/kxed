@@ -111,7 +111,8 @@ pub(crate) fn push_with_runtime<E: Event>(
     runtime: std::result::Result<Arc<Runtime>, Reject>,
     uid: Uid,
     event: &E,
-) -> impl std::future::Future<Output = std::result::Result<bool, PushError>> + Send + 'static {
+) -> impl std::future::Future<Output = std::result::Result<bool, PushError>> + Send + 'static + use<E>
+{
     let prepared = runtime.and_then(|runtime| {
         if !runtime.is_operational() {
             return Err(Reject::Closed);

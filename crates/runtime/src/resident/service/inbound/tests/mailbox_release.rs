@@ -71,7 +71,7 @@ fn remote<R: Resident>(
     service: &Arc<ResidentService>,
     call: &R::Call,
     budget: Duration,
-) -> impl std::future::Future<Output = ResidentCallReply> {
+) -> impl std::future::Future<Output = ResidentCallReply> + use<R> {
     let service = service.clone();
     let call = crate::resident::wire::encode_bounded(call, R::MAX_ENCODED_CALL_BYTES).unwrap();
     let limit = R::MAX_ENCODED_REPLY_BYTES as u32;

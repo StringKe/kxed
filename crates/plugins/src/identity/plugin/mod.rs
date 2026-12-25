@@ -276,8 +276,8 @@ impl Plugin for IdentityPlugin {
         if let Some(ref hooks) = self.hooks {
             service = service.with_hooks(Arc::clone(hooks));
         }
-        if let Some(ref gen) = self.public_id_gen {
-            service = service.with_public_id_generator(Arc::clone(gen));
+        if let Some(ref generator) = self.public_id_gen {
+            service = service.with_public_id_generator(Arc::clone(generator));
         }
         if let Some(bus) = kxed_core::event_bus::PluginEventBus::from_state(&ctx.app_state()) {
             service.events().attach_plugin_event_bus(bus);

@@ -49,7 +49,7 @@ impl DetachableObservation {
         detached.is_some()
     }
 
-    pub(super) fn joined(&self) -> impl Future<Output = ()> + Send + 'static {
+    pub(super) fn joined(&self) -> impl Future<Output = ()> + Send + 'static + use<> {
         let shared = self.0.clone();
         async move {
             loop {

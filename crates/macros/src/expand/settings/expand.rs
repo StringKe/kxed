@@ -91,13 +91,11 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
             "#[derive(SettingsGroup)] does not take generic parameters or where clauses: a settings group is one row named at compile time",
         ));
     }
-    let Data::Struct(data) = &input.data else {
-        return Err(syn::Error::new_spanned(
-            &input.ident,
-            "#[derive(SettingsGroup)] needs a struct with named fields",
-        ));
-    };
-    let Fields::Named(named) = &data.fields else {
+    let Data::Struct(syn::DataStruct {
+        fields: Fields::Named(named),
+        ..
+    }) = &input.data
+    else {
         return Err(syn::Error::new_spanned(
             &input.ident,
             "#[derive(SettingsGroup)] needs a struct with named fields",
@@ -105,9 +103,7 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
     };
     reject_renames(&input.attrs)?;
     let ident = input.ident.unraw().to_string();
-    let mut name = None;
-    let mut label = None;
-    let mut label_key = None;
+    let (mut name, mut label, mut label_key) = (None, None, None);
     for attr in settings_attrs(&input.attrs) {
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("name") {

@@ -190,7 +190,7 @@ impl Resident for Blob {
 
 fn blob_call(
     service: &Arc<ResidentService>,
-) -> impl std::future::Future<Output = ResidentCallReply> {
+) -> impl std::future::Future<Output = ResidentCallReply> + use<> {
     let service = service.clone();
     let payload = vec![7u8; 39_000];
     let call =

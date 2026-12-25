@@ -229,7 +229,7 @@ pub(crate) fn as_viewer<F: std::future::Future>(
     runtime: &kxed_livecell::LivecellRuntime,
     viewer: &Viewer,
     future: F,
-) -> impl std::future::Future<Output = F::Output> {
+) -> impl std::future::Future<Output = F::Output> + use<F> {
     as_settled_viewer(runtime, viewer, None, future)
 }
 
@@ -239,7 +239,7 @@ pub(crate) fn as_checked_viewer<F: std::future::Future>(
     viewer: &Viewer,
     checked: Option<&kxed_core::Identity>,
     future: F,
-) -> impl std::future::Future<Output = F::Output> {
+) -> impl std::future::Future<Output = F::Output> + use<F> {
     let actor = checked
         .filter(|identity| {
             viewer.impersonator().is_none()
@@ -261,7 +261,7 @@ fn as_settled_viewer<F: std::future::Future>(
     viewer: &Viewer,
     actor: Option<Actor>,
     future: F,
-) -> impl std::future::Future<Output = F::Output> {
+) -> impl std::future::Future<Output = F::Output> + use<F> {
     let state = crate::livecell::procedures::HostProcedures::app_state_of(runtime);
     let viewer = viewer.clone();
     let actor = actor.or_else(|| {

@@ -97,14 +97,8 @@ impl Drop for MockMysqlServer {
 
 async fn write_pkt(stream: &mut TcpStream, seq: u8, payload: &[u8]) -> std::io::Result<()> {
     let n = payload.len();
-    stream
-        .write_all(&[
-            (n & 0xff) as u8,
-            ((n >> 8) & 0xff) as u8,
-            ((n >> 16) & 0xff) as u8,
-            seq,
-        ])
-        .await?;
+    let hdr = [n as u8, (n >> 8) as u8, (n >> 16) as u8, seq];
+    stream.write_all(&hdr).await?;
     stream.write_all(payload).await?;
     stream.flush().await
 }
@@ -119,8 +113,7 @@ async fn read_pkt(stream: &mut TcpStream) -> std::io::Result<(u8, Vec<u8>)> {
 }
 
 fn ok_pkt(in_tx: bool) -> Vec<u8> {
-    let st: u16 = if in_tx { 0x0003 } else { 0x0002 };
-    vec![0x00, 0x00, 0x00, (st & 0xff) as u8, (st >> 8) as u8, 0, 0]
+    vec![0x00, 0x00, 0x00, if in_tx { 0x03 } else { 0x02 }, 0, 0, 0]
 }
 
 fn err_pkt(code: u16, msg: &str) -> Vec<u8> {

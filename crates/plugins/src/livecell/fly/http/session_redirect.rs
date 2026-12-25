@@ -158,7 +158,7 @@ async fn redirect_revoked_session_html_get(
                     && let Ok(Some(required)) =
                         state.accounts.pending_compliance_redirect(viewer).await
                 {
-                    if let (Some(ref sess), Some(raw_target)) = (&session, target.as_deref())
+                    if let (Some(sess), Some(raw_target)) = (&session, target.as_deref())
                         && let Some(safe_target) = state.accounts.return_path(raw_target)
                     {
                         let _ = sess

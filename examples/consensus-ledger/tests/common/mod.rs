@@ -29,7 +29,7 @@ pub async fn boot_cluster_node(
 ) -> ClusterNode {
     let peers: Vec<PeerConfig> = addrs
         .iter()
-        .filter(|(&other, _)| other != node_id)
+        .filter(|&(&other, _)| other != node_id)
         .map(|(&other, &addr)| PeerConfig::new(other, addr))
         .collect();
 

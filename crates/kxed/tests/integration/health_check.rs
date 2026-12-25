@@ -147,7 +147,9 @@ async fn invalid_or_duplicate_names_fail_the_start() {
     }
 }
 
-fn counted(probes: &Arc<AtomicUsize>) -> impl Fn(AppCtx) -> std::future::Ready<Result<(), AppErr>> {
+fn counted(
+    probes: &Arc<AtomicUsize>,
+) -> impl Fn(AppCtx) -> std::future::Ready<Result<(), AppErr>> + use<> {
     let probes = probes.clone();
     move |_ctx| {
         probes.fetch_add(1, Ordering::SeqCst);

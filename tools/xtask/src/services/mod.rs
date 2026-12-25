@@ -2,6 +2,7 @@ mod affected;
 mod commands;
 mod floor;
 mod images;
+mod lifecycle;
 mod rounds;
 mod variables;
 

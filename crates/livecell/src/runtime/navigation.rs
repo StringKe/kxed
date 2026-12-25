@@ -265,7 +265,9 @@ impl super::RuntimeInner {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(page);
-        pages.remove(page).is_some()
+        let removed = pages.remove(page);
+        drop(pages);
+        removed.is_some()
     }
 }
 

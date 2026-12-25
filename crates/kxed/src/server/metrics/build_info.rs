@@ -109,18 +109,26 @@ mod tests {
     }
 
     #[test]
+    #[allow(unsafe_code)]
     fn runtime_env_cannot_override_compile_time_revision() {
         struct EnvRestore(Option<std::ffi::OsString>);
         impl Drop for EnvRestore {
+            #[allow(unsafe_code)]
             fn drop(&mut self) {
-                match &self.0 {
-                    Some(previous) => std::env::set_var("KXED_BUILD_REVISION", previous),
-                    None => std::env::remove_var("KXED_BUILD_REVISION"),
+                // SAFETY: 本用例独占测试专用变量 KXED_BUILD_REVISION 并在退出时恢复。
+                unsafe {
+                    match &self.0 {
+                        Some(previous) => std::env::set_var("KXED_BUILD_REVISION", previous),
+                        None => std::env::remove_var("KXED_BUILD_REVISION"),
+                    }
                 }
             }
         }
         let _restore = EnvRestore(std::env::var_os("KXED_BUILD_REVISION"));
-        std::env::set_var("KXED_BUILD_REVISION", "forged-runtime-sha");
+        // SAFETY: 本用例独占测试专用变量 KXED_BUILD_REVISION，仅验证编译期常量不受运行期 env 影响。
+        unsafe {
+            std::env::set_var("KXED_BUILD_REVISION", "forged-runtime-sha");
+        }
         assert_eq!(resolve_app_revision(None), build_revision());
         assert_ne!(resolve_app_revision(None), "forged-runtime-sha");
     }
@@ -149,7 +157,7 @@ mod tests {
         std::fs::create_dir_all(root.join("src")).expect("create src");
         std::fs::write(
             root.join("Cargo.toml"),
-            "[package]\nname = \"rev-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            "[package]\nname = \"rev-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
         )
         .expect("write Cargo.toml");
         let build_rs_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("build.rs");
@@ -209,12 +217,12 @@ mod tests {
         std::fs::create_dir_all(&helper_src).expect("create helper src");
         std::fs::write(
             root.join("Cargo.toml"),
-            "[package]\nname = \"rev-tp-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nhelper = { path = \"third_party/helper\" }\n",
+            "[package]\nname = \"rev-tp-fixture\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nhelper = { path = \"third_party/helper\" }\n",
         )
         .expect("write Cargo.toml");
         std::fs::write(
             root.join("third_party/helper/Cargo.toml"),
-            "[package]\nname = \"helper\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            "[package]\nname = \"helper\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
         )
         .expect("write helper Cargo.toml");
         let helper_lib = helper_src.join("lib.rs");

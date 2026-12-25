@@ -35,7 +35,7 @@ fn spawn_tcp_node(
 ) -> NodeRuntime {
     let peers: Vec<PeerConfig> = addrs
         .iter()
-        .filter(|(&other, _)| other != id)
+        .filter(|&(&other, _)| other != id)
         .map(|(&other, &addr)| PeerConfig::new(other, addr))
         .collect();
     let peer_map: HashMap<NodeId, SocketAddr> = peers.iter().map(|p| (p.id, p.addr)).collect();

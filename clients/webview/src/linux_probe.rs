@@ -99,17 +99,21 @@ impl LinuxWebKitProbe {
         }
     }
 
+    #[allow(unsafe_code)]
     pub fn apply_env_policy(decision: &LinuxRenderDecision) {
         #[cfg(target_os = "linux")]
         {
-            if decision.disable_dmabuf {
-                std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-            }
-            if decision.disable_compositing {
-                std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
-            }
-            if decision.software_raster {
-                std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "1");
+            // SAFETY: 仅在桌面应用主线程启动 WebKitGTK 渲染线程之前调用。
+            unsafe {
+                if decision.disable_dmabuf {
+                    std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+                }
+                if decision.disable_compositing {
+                    std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+                }
+                if decision.software_raster {
+                    std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "1");
+                }
             }
         }
         #[cfg(not(target_os = "linux"))]

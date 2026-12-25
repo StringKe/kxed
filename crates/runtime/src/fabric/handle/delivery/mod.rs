@@ -187,7 +187,7 @@ impl FabricHandle {
         kind: u16,
         payload: Bytes,
         deadline: Duration,
-    ) -> impl Future<Output = Result<Bytes, AskError>> {
+    ) -> impl Future<Output = Result<Bytes, AskError>> + use<> {
         let handle = self.clone();
         async move { handle.ask_inner(dest, kind, payload, deadline, None).await }
     }

@@ -182,7 +182,7 @@ impl FeaturesPage {
     pub fn allows(
         &self,
         viewer: Viewer,
-    ) -> impl Future<Output = Result<bool, String>> + Send + 'static {
+    ) -> impl Future<Output = Result<bool, String>> + Send + 'static + use<> {
         let shared = self.shared.clone();
         async move {
             if shared.hide_when_empty

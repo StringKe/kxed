@@ -13,11 +13,15 @@ const IDLE: Duration = Duration::from_secs(1);
 
 /// 嵌入进程读环境变量里的 `rpc.remote`，与示例应用同一条路径；这个用例是 `ipc` 里唯一写这两个变量的，其余用例的 `PluginHarness` 不读进程环境。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[allow(unsafe_code)]
 async fn start_embedded_keeps_the_snapshot_fresh_past_an_idle_timeout() {
     let probe = Probe::default();
     let (mut far, address) = remote_probed(true, probe.clone()).await;
-    std::env::set_var("KXED__RPC__REMOTE", &address);
-    std::env::set_var("KXED__RPC__LOCAL", "test.local.");
+    // SAFETY: 本用例是 ipc 测试中唯一写这两个变量的用例，其余用例不读进程环境。
+    unsafe {
+        std::env::set_var("KXED__RPC__REMOTE", &address);
+        std::env::set_var("KXED__RPC__LOCAL", "test.local.");
+    }
     let mut context = mock_context::<MockRuntime, _>(noop_assets());
     context.config_mut().identifier = format!("dev.kxed.test.embedded{}", std::process::id());
     let app = mock_builder().build(context).unwrap();
@@ -53,8 +57,11 @@ async fn start_embedded_keeps_the_snapshot_fresh_past_an_idle_timeout() {
     drop(desktop);
     drop(handle);
     drop(app);
-    std::env::remove_var("KXED__RPC__REMOTE");
-    std::env::remove_var("KXED__RPC__LOCAL");
+    // SAFETY: 嵌入式实例已 drop，仅清理本用例独占的两个环境变量。
+    unsafe {
+        std::env::remove_var("KXED__RPC__REMOTE");
+        std::env::remove_var("KXED__RPC__LOCAL");
+    }
     until(async || std::fs::remove_dir_all(&dir).is_ok()).await;
     far.shutdown().await.unwrap();
 }

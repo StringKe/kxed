@@ -96,7 +96,7 @@ pub struct KxedCAssetResponse {
 /// 仅创建纯 OTA 资产与凭据核供 C-ABI 原生壳测试/启动检查。
 /// # Safety
 /// `data_dir`、`app_id`、`runtime_version`、`public_key_b64` 必须为有效 NUL 结尾 UTF-8 字符串指针。
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn kxed_webview_ota_create(
     data_dir: *const c_char,
     app_id: *const c_char,
@@ -130,7 +130,7 @@ pub unsafe extern "C" fn kxed_webview_ota_create(
 
 /// # Safety
 /// `ptr` 必须来自 `kxed_webview_ota_create` 且尚未释放。
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn kxed_webview_ota_free(ptr: *mut OtaManager) {
     if !ptr.is_null() {
         // SAFETY: 指针由 Box::into_raw 创建且仅在此处释放一次。
@@ -140,7 +140,7 @@ pub unsafe extern "C" fn kxed_webview_ota_free(ptr: *mut OtaManager) {
 
 /// # Safety
 /// `ptr` 为有效 `OtaManager` 指针，`uri` 为有效 NUL 结尾 UTF-8 字符串。
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn kxed_webview_ota_resolve_asset(
     ptr: *const OtaManager,
     uri: *const c_char,
@@ -187,7 +187,7 @@ pub unsafe extern "C" fn kxed_webview_ota_resolve_asset(
 
 /// # Safety
 /// 释放 `kxed_webview_ota_resolve_asset` 返回的内存块。
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn kxed_webview_ota_free_asset(resp: KxedCAssetResponse) {
     if !resp.content_type.is_null() {
         // SAFETY: 由 CString::into_raw 分配。
@@ -206,7 +206,7 @@ pub unsafe extern "C" fn kxed_webview_ota_free_asset(resp: KxedCAssetResponse) {
 
 /// # Safety
 /// `ptr` 为有效 `OtaManager` 指针。
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn kxed_webview_ota_notify_ready(ptr: *const OtaManager) -> bool {
     if ptr.is_null() {
         return false;

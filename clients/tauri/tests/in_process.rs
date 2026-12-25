@@ -46,6 +46,7 @@ async fn local_whoami(ctx: &AppCtx) -> Result<String, AppErr> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[allow(unsafe_code)]
 async fn pure_rpc_in_process_does_not_require_loopback_or_open_page() {
     let guard = GuardName::new("user").unwrap();
     let mut running = PluginHarness::new()
@@ -101,8 +102,11 @@ async fn pure_rpc_in_process_does_not_require_loopback_or_open_page() {
     let address = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, http).await.unwrap() });
 
-    std::env::set_var("KXED__RPC__REMOTE", &address);
-    std::env::set_var("KXED__RPC__LOCAL", "inproc.local.");
+    // SAFETY: 独立测试二进制内仅本用例读写这两个 KXED__RPC__* 环境变量。
+    unsafe {
+        std::env::set_var("KXED__RPC__REMOTE", &address);
+        std::env::set_var("KXED__RPC__LOCAL", "inproc.local.");
+    }
     let mut context = mock_context::<MockRuntime, _>(noop_assets());
     context.config_mut().identifier = format!("dev.kxed.test.inproc.{}", std::process::id());
     let app = mock_builder().build(context).unwrap();
@@ -162,8 +166,11 @@ async fn pure_rpc_in_process_does_not_require_loopback_or_open_page() {
     drop(desktop);
     drop(handle);
     drop(app);
-    std::env::remove_var("KXED__RPC__REMOTE");
-    std::env::remove_var("KXED__RPC__LOCAL");
+    // SAFETY: 实例已 drop，仅清理本用例独占的两个环境变量。
+    unsafe {
+        std::env::remove_var("KXED__RPC__REMOTE");
+        std::env::remove_var("KXED__RPC__LOCAL");
+    }
     let _ = std::fs::remove_dir_all(&dir);
     running.shutdown().await.unwrap();
 }

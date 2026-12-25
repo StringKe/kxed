@@ -29,7 +29,7 @@ impl Resident for Gated {
 
 fn remote_call(
     service: &Arc<ResidentService>,
-) -> impl std::future::Future<Output = ResidentCallReply> {
+) -> impl std::future::Future<Output = ResidentCallReply> + use<> {
     let service = service.clone();
     let call = crate::resident::wire::encode_bounded(&Unit, Gated::MAX_ENCODED_CALL_BYTES).unwrap();
     async move {

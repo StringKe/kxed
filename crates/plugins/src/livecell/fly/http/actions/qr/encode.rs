@@ -83,13 +83,13 @@ fn interleave(
 ) -> Vec<u8> {
     let mut data_blocks = Vec::with_capacity(g1_blocks + g2_blocks);
     let mut ec_blocks = Vec::with_capacity(g1_blocks + g2_blocks);
-    let gen = rs_generator(ec_len);
+    let generator = rs_generator(ec_len);
     let mut offset = 0;
     for b in 0..(g1_blocks + g2_blocks) {
         let len = if b < g1_blocks { g1_data } else { g1_data + 1 };
         let slice = &data[offset..offset + len];
         offset += len;
-        ec_blocks.push(rs_remainder(slice, &gen));
+        ec_blocks.push(rs_remainder(slice, &generator));
         data_blocks.push(slice);
     }
     let max_data = if g2_blocks > 0 { g1_data + 1 } else { g1_data };
@@ -141,13 +141,13 @@ fn rs_generator(degree: usize) -> Vec<u8> {
     poly
 }
 
-fn rs_remainder(data: &[u8], gen: &[u8]) -> Vec<u8> {
-    let mut rem = vec![0u8; gen.len()];
+fn rs_remainder(data: &[u8], generator: &[u8]) -> Vec<u8> {
+    let mut rem = vec![0u8; generator.len()];
     for &byte in data {
         let factor = byte ^ rem[0];
         rem.rotate_left(1);
-        rem[gen.len() - 1] = 0;
-        for (r, &g) in rem.iter_mut().zip(gen.iter()) {
+        rem[generator.len() - 1] = 0;
+        for (r, &g) in rem.iter_mut().zip(generator.iter()) {
             *r ^= gf_mul(g, factor);
         }
     }

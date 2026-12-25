@@ -36,12 +36,16 @@ pub struct Kind {
 }
 
 impl Kind {
+    #[allow(unsafe_code)]
     pub fn create(host_port: u16) -> Result<Self> {
         let kubeconfig = tempfile::Builder::new()
             .prefix("kxed-rolling-kube-")
             .tempdir()?;
         // 临时 kubeconfig 让 kind 与 kubectl 不改动用户默认 kubeconfig 的 current-context。
-        std::env::set_var("KUBECONFIG", kubeconfig.path().join("config"));
+        // SAFETY: xtask k8s-rolling 在单线程创建集群阶段设置 KUBECONFIG，无并发环境读写。
+        unsafe {
+            std::env::set_var("KUBECONFIG", kubeconfig.path().join("config"));
+        }
         let clusters = support::output(Command::new("kind").args(["get", "clusters"]))?;
         if String::from_utf8_lossy(&clusters.stdout)
             .lines()

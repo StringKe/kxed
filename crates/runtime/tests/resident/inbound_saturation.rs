@@ -159,7 +159,7 @@ fn remote_call(
     owner: NodeId,
     id: &ResidentId,
     millis: u64,
-) -> impl Future<Output = Result<ResidentCallReply, AskError>> + Send + 'static {
+) -> impl Future<Output = Result<ResidentCallReply, AskError>> + Send + 'static + use<> {
     let frame = ResidentCallFrame {
         kind: Pace::KEY,
         id: id.clone(),

@@ -51,7 +51,7 @@ fn room() -> ResidentId {
 fn remote_call(
     service: &Arc<ResidentService>,
     budget: Duration,
-) -> impl std::future::Future<Output = ResidentCallReply> {
+) -> impl std::future::Future<Output = ResidentCallReply> + use<> {
     let service = service.clone();
     let call =
         crate::resident::wire::encode_bounded(&Unit, FirstBlocks::MAX_ENCODED_CALL_BYTES).unwrap();

@@ -1,5 +1,5 @@
 use crate::cache::http::config::ResponseCacheConfig;
-use crate::cache::http::policy::{build_cache_key, CacheableRequest};
+use crate::cache::http::policy::{CacheableRequest, build_cache_key};
 use crate::cache::http::service::ResponseCacheLayer;
 use crate::cache::http::singleflight::Singleflight;
 use crate::cache::http::store::CachedResponse;
@@ -61,10 +61,10 @@ impl ResponseCache {
             .await?;
         let mut tag_gens = Vec::with_capacity(self.config.tags.len());
         for tag in &self.config.tags {
-            let gen = self
+            let tag_gen = self
                 .load_generation(&tag_generation_key(&self.config.namespace, tag))
                 .await?;
-            tag_gens.push((tag.clone(), gen));
+            tag_gens.push((tag.clone(), tag_gen));
         }
         Ok(build_cache_key(
             &self.config,

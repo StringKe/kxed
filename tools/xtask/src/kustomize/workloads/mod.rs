@@ -46,7 +46,7 @@ pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     }
     rollout::validate(&deployments, overlay)?;
 
-    let expected = sorted(&expected_deployments(overlay));
+    let expected = expected_deployments(overlay);
     contract(
         resource_names(documents, "Deployment")? == expected,
         format!("{overlay} has the wrong workload set"),
@@ -293,9 +293,8 @@ fn validate_public_bindings(
     name: &str,
     shape: Shape,
 ) -> Result<()> {
-    let http_bind = env
-        .get("KXED__SERVER__HTTP__BIND")
-        .and_then(|entry| text(entry, &["value"]));
+    let val = |key| env.get(key).and_then(|entry| text(entry, &["value"]));
+    let http_bind = val("KXED__SERVER__HTTP__BIND");
     let background = component == Some("background");
     if background {
         contract(
@@ -326,29 +325,24 @@ fn validate_public_bindings(
             ),
         )?;
         contract(
-            env.get(TCP_MAIN).and_then(|entry| text(entry, &["value"])) == Some("0.0.0.0:9443"),
+            val(TCP_MAIN) == Some("0.0.0.0:9443"),
             format!("Deployment/{name} must expose business TCP"),
         )?;
         contract(
-            env.get(UDP_MAIN).and_then(|entry| text(entry, &["value"])) == Some("0.0.0.0:9444"),
+            val(UDP_MAIN) == Some("0.0.0.0:9444"),
             format!("Deployment/{name} must expose business UDP"),
         )?;
     }
     Ok(())
 }
 
-fn expected_deployments(overlay: &str) -> Vec<&'static str> {
-    if overlay.contains("/split") {
-        vec!["kxed-background", "kxed-public"]
+fn expected_deployments(overlay: &str) -> Vec<String> {
+    let names: &[&str] = if overlay.contains("/split") {
+        &["kxed-background", "kxed-public"]
     } else if overlay == "deploy/k8s/base" {
-        vec![]
+        &[]
     } else {
-        vec!["kxed"]
-    }
-}
-
-fn sorted(values: &[&str]) -> Vec<String> {
-    let mut result: Vec<_> = values.iter().map(|value| (*value).to_owned()).collect();
-    result.sort();
-    result
+        &["kxed"]
+    };
+    names.iter().map(|value| (*value).to_owned()).collect()
 }

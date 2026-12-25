@@ -382,11 +382,15 @@ fn xff_req(peer: &str, headers: &[&str]) -> Request<Body> {
 struct EnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
 
 impl Drop for EnvGuard {
+    #[allow(unsafe_code)]
     fn drop(&mut self) {
-        for (key, prev) in self.0.drain(..).rev() {
-            match prev {
-                Some(v) => std::env::set_var(key, v),
-                None => std::env::remove_var(key),
+        // SAFETY: 仅恢复本用例独占的 KXED__SECURITY__TRUSTED_PROXY__CIDRS* 测试变量。
+        unsafe {
+            for (key, prev) in self.0.drain(..).rev() {
+                match prev {
+                    Some(v) => std::env::set_var(key, v),
+                    None => std::env::remove_var(key),
+                }
             }
         }
     }
@@ -454,6 +458,7 @@ async fn cloudfront_and_alb_vpc_multi_hop_and_spoofed_xff_boundaries() {
 
 /// 经 `KXED__SECURITY__TRUSTED_PROXY__CIDRS_FILE` 文件注入 200+ 条 CloudFront+VPC CIDR 并端到端生效。
 #[tokio::test]
+#[allow(unsafe_code)]
 async fn cidrs_file_env_injects_over_two_hundred_cidrs_end_to_end() {
     let dir = tempfile::tempdir().unwrap();
     let cidrs = cloudfront_vpc_cidrs();
@@ -466,8 +471,11 @@ async fn cidrs_file_env_injects_over_two_hundred_cidrs_end_to_end() {
             "KXED__SECURITY__TRUSTED_PROXY__CIDRS_FILE",
         ];
         let _guard = EnvGuard(keys.iter().map(|&k| (k, std::env::var_os(k))).collect());
-        std::env::remove_var(keys[0]);
-        std::env::set_var(keys[1], cidrs_path.as_os_str());
+        // SAFETY: 本用例独占这两个配置变量且在加载完成后由 EnvGuard 恢复。
+        unsafe {
+            std::env::remove_var(keys[0]);
+            std::env::set_var(keys[1], cidrs_path.as_os_str());
+        }
         ConfigLoader::testing()
             .read_process_environment(true)
             .with_override("security.trusted_proxy.policy", "forwarded_headers")

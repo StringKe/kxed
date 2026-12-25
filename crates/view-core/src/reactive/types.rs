@@ -86,12 +86,12 @@ impl Default for ReactiveLimits {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotId {
     pub index: u32,
-    pub gen: u32,
+    pub generation: u32,
 }
 
 pub(super) enum SlotEntry<T> {
-    Occupied { gen: u32, value: T },
-    Vacant { gen: u32 },
+    Occupied { generation: u32, value: T },
+    Vacant { generation: u32 },
 }
 
 pub(super) struct GenArena<T> {
@@ -123,23 +123,34 @@ impl<T> GenArena<T> {
     pub(super) fn insert(&mut self, value: T) -> SlotId {
         self.live += 1;
         if let Some(idx) = self.free.pop() {
-            let gen = match self.entries[idx as usize] {
-                SlotEntry::Vacant { gen } => gen,
+            let generation = match self.entries[idx as usize] {
+                SlotEntry::Vacant { generation } => generation,
                 SlotEntry::Occupied { .. } => unreachable!("free list corrupted"),
             };
-            self.entries[idx as usize] = SlotEntry::Occupied { gen, value };
-            SlotId { index: idx, gen }
+            self.entries[idx as usize] = SlotEntry::Occupied { generation, value };
+            SlotId {
+                index: idx,
+                generation,
+            }
         } else {
             let index = self.entries.len() as u32;
-            self.entries.push(SlotEntry::Occupied { gen: 0, value });
-            SlotId { index, gen: 0 }
+            self.entries.push(SlotEntry::Occupied {
+                generation: 0,
+                value,
+            });
+            SlotId {
+                index,
+                generation: 0,
+            }
         }
     }
 
     #[inline]
     pub(super) fn get(&self, id: SlotId) -> Option<&T> {
         match self.entries.get(id.index as usize)? {
-            SlotEntry::Occupied { gen, value } if *gen == id.gen => Some(value),
+            SlotEntry::Occupied { generation, value } if *generation == id.generation => {
+                Some(value)
+            }
             _ => None,
         }
     }
@@ -147,7 +158,9 @@ impl<T> GenArena<T> {
     #[inline]
     pub(super) fn get_mut(&mut self, id: SlotId) -> Option<&mut T> {
         match self.entries.get_mut(id.index as usize)? {
-            SlotEntry::Occupied { gen, value } if *gen == id.gen => Some(value),
+            SlotEntry::Occupied { generation, value } if *generation == id.generation => {
+                Some(value)
+            }
             _ => None,
         }
     }
@@ -156,9 +169,14 @@ impl<T> GenArena<T> {
     pub(super) fn remove(&mut self, id: SlotId) -> Option<T> {
         let entry = self.entries.get_mut(id.index as usize)?;
         match entry {
-            SlotEntry::Occupied { gen, .. } if *gen == id.gen => {
-                let next_gen = gen.wrapping_add(1);
-                let prev = std::mem::replace(entry, SlotEntry::Vacant { gen: next_gen });
+            SlotEntry::Occupied { generation, .. } if *generation == id.generation => {
+                let next_gen = generation.wrapping_add(1);
+                let prev = std::mem::replace(
+                    entry,
+                    SlotEntry::Vacant {
+                        generation: next_gen,
+                    },
+                );
                 self.free.push(id.index);
                 self.live -= 1;
                 match prev {
