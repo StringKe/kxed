@@ -282,3 +282,127 @@ async fn operations_paths_answer_during_drain() {
     }
     runtime.shutdown().await.expect("shutdown");
 }
+
+/// 经生产 `drive.rs` 驱动的 `WsUpgrade::on_upgrade`：支持双向收发（含超过 64 KiB 的默认大消息）、
+/// 遵守 `with_max_frame_size`，并在对端关闭后发送错误保留 `is_peer_departure()` 分类。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn native_ws_upgrade_exchanges_messages_and_enforces_limits_through_drive() {
+    use futures_util::{SinkExt, StreamExt};
+    use kxed_core::http::ws::{WsError, WsMessage, WsUpgrade};
+    use tokio_tungstenite::tungstenite::Message;
+
+    let runtime = http_shutdown_runtime().await;
+    let (limit_err_tx, limit_err_rx) = tokio::sync::oneshot::channel::<bool>();
+    let limit_err_tx = Arc::new(std::sync::Mutex::new(Some(limit_err_tx)));
+    let (send_err_tx, send_err_rx) = tokio::sync::oneshot::channel::<bool>();
+    let send_err_tx = Arc::new(std::sync::Mutex::new(Some(send_err_tx)));
+
+    let native = AxumRouter::new()
+        .route(
+            "/ws-echo",
+            kxed_core::http::get(|upgrade: WsUpgrade| async move {
+                upgrade.on_upgrade(|mut socket| async move {
+                    while let Some(Ok(msg)) = socket.recv().await {
+                        if matches!(msg, WsMessage::Close(_)) {
+                            break;
+                        }
+                        if socket.send(msg).await.is_err() {
+                            break;
+                        }
+                    }
+                })
+            }),
+        )
+        .route(
+            "/ws-limited",
+            kxed_core::http::get(move |upgrade: WsUpgrade| {
+                let limit_err_tx = limit_err_tx.clone();
+                async move {
+                    upgrade
+                        .with_max_frame_size(128)
+                        .with_max_message_size(128)
+                        .on_upgrade(move |mut socket| async move {
+                            let is_capacity =
+                                matches!(socket.recv().await, Some(Err(WsError::Capacity(_))));
+                            if let Some(tx) = limit_err_tx.lock().unwrap().take() {
+                                let _ = tx.send(is_capacity);
+                            }
+                        })
+                }
+            }),
+        )
+        .route(
+            "/ws-depart",
+            kxed_core::http::get(move |upgrade: WsUpgrade| {
+                let send_err_tx = send_err_tx.clone();
+                async move {
+                    upgrade.on_upgrade(move |mut socket| async move {
+                        while let Some(Ok(_)) = socket.recv().await {}
+                        let is_departure =
+                            match socket.send(WsMessage::Text("after-close".into())).await {
+                                Err(err) => err.is_peer_departure(),
+                                Ok(()) => false,
+                            };
+                        if let Some(tx) = send_err_tx.lock().unwrap().take() {
+                            let _ = tx.send(is_departure);
+                        }
+                    })
+                }
+            }),
+        );
+    let addr = serve_probe_http(&runtime, native).await;
+
+    let (mut echo, resp) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws-echo"))
+        .await
+        .expect("connect /ws-echo");
+    assert_eq!(
+        resp.status(),
+        kxed_core::http::StatusCode::SWITCHING_PROTOCOLS
+    );
+    echo.send(Message::Text("hello-drive".into()))
+        .await
+        .expect("send text");
+    assert_eq!(
+        echo.next().await.expect("reply").expect("ok"),
+        Message::Text("hello-drive".into())
+    );
+    let large = vec![0x5au8; 80 * 1024];
+    echo.send(Message::Binary(large.clone().into()))
+        .await
+        .expect("send 80KiB binary");
+    assert_eq!(
+        echo.next().await.expect("large reply").expect("ok"),
+        Message::Binary(large.into())
+    );
+    let _ = echo.close(None).await;
+
+    let (mut limited, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws-limited"))
+        .await
+        .expect("connect /ws-limited");
+    let _ = limited
+        .send(Message::Binary(vec![0x11u8; 256].into()))
+        .await;
+    assert!(
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, limit_err_rx)
+            .await
+            .expect("limit error delivered")
+            .expect("channel ok"),
+        "with_max_frame_size(128) must reject a 256-byte frame with WsError::Capacity"
+    );
+    drop(limited);
+
+    let (mut depart, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws-depart"))
+        .await
+        .expect("connect /ws-depart");
+    let _ = depart.close(None).await;
+    drop(depart);
+    assert!(
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, send_err_rx)
+            .await
+            .expect("departure error delivered")
+            .expect("channel ok"),
+        "sending after peer close must preserve WsError::is_peer_departure()"
+    );
+
+    runtime.shutdown().await.expect("shutdown");
+}

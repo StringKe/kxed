@@ -64,7 +64,7 @@ async fn main() -> kxed::Result<()> {
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use kxed::axum::{routing::get, Router};
+use kxed::http::{Router, get};
 use kxed::plugins::settings::require_feature;
 
 fn routes() -> Router {

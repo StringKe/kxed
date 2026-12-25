@@ -199,3 +199,5 @@ pub mod webhook;
 
 #[cfg(test)]
 pub(crate) mod proptest_support;
+#[cfg(test)]
+pub(crate) mod test_http;

@@ -109,3 +109,61 @@ async fn https_redirect_serves_requests_that_arrive_over_in_process_tls() {
     running.shutdown().await.expect("shutdown");
     assert_eq!(status, 200);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unknown_path_gets_security_headers_rate_limit_429_and_maintenance_503() {
+    use kxed::maintenance::Maintenance;
+    use kxed::task::TaskService;
+
+    let running = App::new()
+        .config(transport_config(&[
+            ("security.rate_limit.requests_per_second", json!(1)),
+            ("security.rate_limit.burst", json!(1)),
+        ]))
+        .plugin(SecurityPlugin::new())
+        .routes(|router| {
+            router.get("/hello", || async { "hello" });
+        })
+        .start()
+        .await
+        .expect("start");
+    let addr = running.http_addr();
+
+    let first = get_with_host(addr, "/does-not-exist", "127.0.0.1").await;
+    assert_eq!(split_response(&first).0, 404, "{first}");
+    assert!(
+        first
+            .to_ascii_lowercase()
+            .contains("x-content-type-options: nosniff"),
+        "unknown path 404 must still carry security headers: {first}"
+    );
+
+    let limited = get_with_host(addr, "/does-not-exist", "127.0.0.1").await;
+    assert_eq!(split_response(&limited).0, 429, "{limited}");
+    assert!(
+        limited
+            .to_ascii_lowercase()
+            .contains("x-content-type-options: nosniff"),
+        "rate-limited 429 must still carry security headers: {limited}"
+    );
+
+    let tasks = running.state::<TaskService>().expect("TaskService");
+    tasks
+        .set_maintenance(Some(Maintenance::new()))
+        .await
+        .expect("enter maintenance");
+    let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
+    loop {
+        let response = get_with_host(addr, "/does-not-exist", "127.0.0.1").await;
+        if split_response(&response).0 == 503 {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "maintenance mode did not return 503 for unknown path within EVENT_LIMIT: {response}"
+        );
+        tokio::task::yield_now().await;
+    }
+
+    running.shutdown().await.expect("shutdown");
+}

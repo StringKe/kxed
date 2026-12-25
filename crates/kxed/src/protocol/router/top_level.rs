@@ -82,7 +82,13 @@ impl Router {
     }
 
     pub fn merge_http(&mut self, router: CoreRouter) -> &mut Self {
-        self.map_http(|current| current.merge(router))
+        match self.inner.try_merge(router) {
+            Ok(()) => self.table.push(RouteInfo::mount("*")),
+            Err(reason) => self
+                .startup_errors
+                .push(format!("conflicting http router: {reason}")),
+        }
+        self
     }
 
     pub(crate) fn apply_error_formatters(

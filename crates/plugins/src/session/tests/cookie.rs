@@ -22,6 +22,16 @@ async fn protected(mode: &str) -> RunningPluginHarness {
         .unwrap()
 }
 
+async fn cookie_backend_harness() -> RunningPluginHarness {
+    PluginHarness::new()
+        .config_override("session.backend", "cookie")
+        .config_override("app.key", key())
+        .plugin(SessionPlugin::new())
+        .boot_http(Router::new().route("/", get(counter_with_id)), None)
+        .await
+        .unwrap()
+}
+
 async fn issue(running: &mut RunningPluginHarness) -> (String, String) {
     let response = running.http().unwrap().call_oneshot(request(None)).await;
     let cookie = response
@@ -128,35 +138,123 @@ async fn non_ascii_sibling_cookie_does_not_drop_session() {
 }
 
 #[tokio::test]
-async fn duplicate_session_cookie_prefers_last_and_rejects_subdomain_shadowing() {
+async fn duplicate_session_cookie_takes_last_in_stateful_backend_without_fallback() {
     let mut running = protected("signed").await;
-    let (attacker_cookie, _) = issue(&mut running).await;
-    let (victim_cookie, _) = issue(&mut running).await;
+    let (earlier_cookie, _) = issue(&mut running).await;
+    let (later_cookie, _) = issue(&mut running).await;
     let router = running.http().unwrap();
 
-    // 记录受害者会话 id 并推进计数到 1。
-    let victim_first = router.call_oneshot(request(Some(&victim_cookie))).await;
-    let victim_body = body(victim_first.into_body()).await;
-    let (victim_count, victim_id) = victim_body.split_once('|').unwrap();
-    assert_eq!(victim_count, "1");
+    // 记录后者会话 id 并推进计数到 1。
+    let later_first = router.call_oneshot(request(Some(&later_cookie))).await;
+    let later_body = body(later_first.into_body()).await;
+    let (later_count, later_id) = later_body.split_once('|').unwrap();
+    assert_eq!(later_count, "1");
 
-    // 浏览器按最长路径优先把子域同名 cookie 排在前面，服务端必须采用最后一个同名 cookie。
-    let combined = format!("{attacker_cookie}; {victim_cookie}");
+    // 存库后端在出现同名 Cookie 时采用最后一个匹配项。
+    let combined = format!("{earlier_cookie}; {later_cookie}");
     let response = router.call_oneshot(request(Some(&combined))).await;
     let restored = body(response.into_body()).await;
     assert_eq!(
         restored,
-        format!("2|{victim_id}"),
-        "duplicate session cookie must select the last matching cookie"
+        format!("2|{later_id}"),
+        "stateful backend duplicate session cookie must select the last matching cookie"
     );
 
-    // 最后一个同名 cookie 验签失败时不得回退采用前面攻击者的合法会话。
-    let shadowed = format!("{attacker_cookie}; {}", tampered(&victim_cookie));
-    let response = router.call_oneshot(request(Some(&shadowed))).await;
+    // 最后一个同名 Cookie 验签失败时不得回退采用前面的合法会话。
+    let invalid_last = format!("{earlier_cookie}; {}", tampered(&later_cookie));
+    let response = router.call_oneshot(request(Some(&invalid_last))).await;
     let restored = body(response.into_body()).await;
     assert!(
         restored.starts_with("0|"),
         "invalid last duplicate cookie must not fall back to earlier cookie: {restored}"
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cookie_backend_duplicate_session_cookie_takes_first() {
+    let mut running = cookie_backend_harness().await;
+    let (first_cookie, _) = issue(&mut running).await;
+    let (second_cookie, _) = issue(&mut running).await;
+    let router = running.http().unwrap();
+
+    let first_seen = router.call_oneshot(request(Some(&first_cookie))).await;
+    let first_updated = first_seen
+        .headers()
+        .get(SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let first_body = body(first_seen.into_body()).await;
+    let (first_count, first_id) = first_body.split_once('|').unwrap();
+    assert_eq!(first_count, "1");
+
+    // cookie 后端同名 Cookie 必须取第一个，不让后排父域同名 Cookie 覆盖首个会话。
+    let combined = format!("{first_updated}; {second_cookie}");
+    let response = router.call_oneshot(request(Some(&combined))).await;
+    let restored = body(response.into_body()).await;
+    assert_eq!(
+        restored,
+        format!("2|{first_id}"),
+        "cookie backend duplicate session cookie must select the first matching cookie"
+    );
+
+    // 第一个同名 Cookie 被篡改时直接解封失败，不得回退采用后面的同名 Cookie。
+    let tampered_first = format!("{}; {second_cookie}", tampered(&first_updated));
+    let response = router.call_oneshot(request(Some(&tampered_first))).await;
+    let restored = body(response.into_body()).await;
+    assert!(
+        restored.starts_with("0|"),
+        "tampered first duplicate cookie must not fall back to later cookie: {restored}"
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cookie_backend_non_ascii_sibling_cookie_does_not_drop_session() {
+    let mut running = cookie_backend_harness().await;
+    let (cookie, _) = issue(&mut running).await;
+    let router = running.http().unwrap();
+
+    let utf8_header = HeaderValue::from_bytes(format!("theme=深色; {cookie}").as_bytes()).unwrap();
+    let req = Request::builder()
+        .uri("/")
+        .header(COOKIE, utf8_header)
+        .body(Body::empty())
+        .unwrap();
+    let response = router.call_oneshot(req).await;
+    let updated_cookie = response
+        .headers()
+        .get(SET_COOKIE)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let restored = body(response.into_body()).await;
+    assert!(
+        restored.starts_with("1|"),
+        "UTF-8 sibling cookie must not discard cookie-backend session: {restored}"
+    );
+
+    let mut invalid_utf8 = b"legacy=\xff; ".to_vec();
+    invalid_utf8.extend_from_slice(updated_cookie.as_bytes());
+    let req = Request::builder()
+        .uri("/")
+        .header(COOKIE, HeaderValue::from_bytes(&invalid_utf8).unwrap())
+        .body(Body::empty())
+        .unwrap();
+    let response = router.call_oneshot(req).await;
+    let restored = body(response.into_body()).await;
+    assert!(
+        restored.starts_with("2|"),
+        "non-UTF-8 sibling cookie must not discard cookie-backend session: {restored}"
     );
     running.shutdown().await.unwrap();
 }

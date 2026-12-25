@@ -6,30 +6,22 @@ use crate::auth::MemoryEntityStore;
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::{FlyAccountPlugin, LivecellPlugin, Tenancy, fly_access_schema_fragment};
+use crate::test_http::serve_router as serve_ws_router;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
-use kxed_core::http::extract::ConnectInfo;
-use kxed_core::http::ws::{
-    CloseFrame, Utf8Bytes, WebSocket, WsError, WsMessage, WsUpgrade, WsUpgradeDriver,
-};
-use kxed_core::http::{
-    Body, HeaderValue, Method, Request, Router, StatusCode, get, header, to_bytes,
-};
+use kxed_core::http::ws::{Utf8Bytes, WsMessage, WsUpgrade};
+use kxed_core::http::{HeaderValue, Router, StatusCode, get, header};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppErr, ConnectionSink, GuardName, Reject, RequestContext, Uid, Ws};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::protocol::{
-    CloseFrame as TungsteniteCloseFrame, Role, WebSocketConfig,
-};
-use tokio_tungstenite::tungstenite::{Error as TungsteniteError, Message};
 
 type WsHandler = Arc<dyn Fn(Ws) -> BoxFuture<'static, Result<(), AppErr>> + Send + Sync>;
 
@@ -114,158 +106,6 @@ fn ws_upgrade_router(handler_slot: Arc<OnceLock<WsHandler>>) -> Router {
             }
         }),
     )
-}
-
-fn to_tungstenite(msg: WsMessage) -> Message {
-    match msg {
-        WsMessage::Text(text) => Message::Text(text.as_str().to_owned().into()),
-        WsMessage::Binary(bytes) => Message::Binary(bytes),
-        WsMessage::Ping(bytes) => Message::Ping(bytes),
-        WsMessage::Pong(bytes) => Message::Pong(bytes),
-        WsMessage::Close(frame) => Message::Close(frame.map(|f| TungsteniteCloseFrame {
-            code: f.code.into(),
-            reason: f.reason.as_str().to_owned().into(),
-        })),
-    }
-}
-
-fn from_tungstenite(msg: Message) -> Option<WsMessage> {
-    match msg {
-        Message::Text(text) => Some(WsMessage::Text(Utf8Bytes::from(text.as_str().to_owned()))),
-        Message::Binary(bytes) => Some(WsMessage::Binary(bytes)),
-        Message::Ping(bytes) => Some(WsMessage::Ping(bytes)),
-        Message::Pong(bytes) => Some(WsMessage::Pong(bytes)),
-        Message::Close(frame) => Some(WsMessage::Close(frame.map(|f| CloseFrame {
-            code: u16::from(f.code),
-            reason: Utf8Bytes::from(f.reason.as_str().to_owned()),
-        }))),
-        Message::Frame(_) => None,
-    }
-}
-
-fn map_ws_error(err: TungsteniteError) -> WsError {
-    match err {
-        TungsteniteError::ConnectionClosed | TungsteniteError::AlreadyClosed => WsError::Closed,
-        other => WsError::Other(other.to_string()),
-    }
-}
-
-async fn serve_ws_router(listener: TcpListener, router: Router) {
-    let service = router.into_service();
-    while let Ok((mut stream, peer)) = listener.accept().await {
-        let service = service.clone();
-        tokio::spawn(async move {
-            let (mut buf, mut tmp) = (Vec::with_capacity(4096), [0u8; 4096]);
-            let end = loop {
-                if let Some(p) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
-                    break p;
-                }
-                let Ok(n) = stream.read(&mut tmp).await else {
-                    return;
-                };
-                if n == 0 {
-                    return;
-                }
-                buf.extend_from_slice(&tmp[..n]);
-            };
-            let Ok(head) = std::str::from_utf8(&buf[..end]) else {
-                return;
-            };
-            let mut lines = head.split("\r\n");
-            let mut parts = lines.next().unwrap_or("").split_whitespace();
-            let (Some(m), Some(target)) = (parts.next(), parts.next()) else {
-                return;
-            };
-            let Ok(method) = Method::from_bytes(m.as_bytes()) else {
-                return;
-            };
-            let mut builder = Request::builder().method(method).uri(target);
-            for (k, v) in lines.filter_map(|l| l.split_once(':')) {
-                builder = builder.header(k.trim(), v.trim());
-            }
-            let Ok(mut req) = builder.body(Body::empty()) else {
-                return;
-            };
-            req.extensions_mut().insert(ConnectInfo(peer));
-            let (upgrade_tx, upgrade_rx) = oneshot::channel::<TcpStream>();
-            req.extensions_mut()
-                .insert(WsUpgradeDriver::new(move |config, callback| {
-                    tokio::spawn(async move {
-                        let Ok(upgraded) = upgrade_rx.await else {
-                            return;
-                        };
-                        let ws_config = WebSocketConfig::default()
-                            .max_message_size(Some(config.max_message_size))
-                            .max_frame_size(Some(config.max_frame_size));
-                        let ws = WebSocketStream::from_raw_socket(
-                            upgraded,
-                            Role::Server,
-                            Some(ws_config),
-                        )
-                        .await;
-                        let (sink, stream) = ws.split();
-                        let mapped_sink = sink.sink_map_err(map_ws_error).with(|msg: WsMessage| {
-                            std::future::ready(Ok::<_, WsError>(to_tungstenite(msg)))
-                        });
-                        let mapped_stream = stream.filter_map(|item| async move {
-                            match item {
-                                Ok(msg) => from_tungstenite(msg).map(Ok),
-                                Err(err) => Some(Err(map_ws_error(err))),
-                            }
-                        });
-                        callback(WebSocket::new(
-                            Box::pin(mapped_sink),
-                            Box::pin(mapped_stream),
-                            config.selected_protocol,
-                        ))
-                        .await;
-                    });
-                }));
-
-            let res = service.call(req).await;
-            let status = res.status();
-            let mut out = format!(
-                "HTTP/1.1 {} {}\r\n",
-                status.as_u16(),
-                status.canonical_reason().unwrap_or("")
-            )
-            .into_bytes();
-            if status == StatusCode::SWITCHING_PROTOCOLS {
-                for (k, v) in res.headers() {
-                    out.extend_from_slice(format!("{}: ", k.as_str()).as_bytes());
-                    out.extend_from_slice(v.as_bytes());
-                    out.extend_from_slice(b"\r\n");
-                }
-                out.extend_from_slice(b"\r\n");
-                if stream.write_all(&out).await.is_ok() && stream.flush().await.is_ok() {
-                    let _ = upgrade_tx.send(stream);
-                }
-                return;
-            }
-            let headers = res.headers().clone();
-            let body_bytes = to_bytes(res.into_body(), usize::MAX)
-                .await
-                .unwrap_or_default();
-            for (k, v) in &headers {
-                if k == header::TRANSFER_ENCODING || k == header::CONNECTION {
-                    continue;
-                }
-                out.extend_from_slice(format!("{}: ", k.as_str()).as_bytes());
-                out.extend_from_slice(v.as_bytes());
-                out.extend_from_slice(b"\r\n");
-            }
-            out.extend_from_slice(
-                format!(
-                    "content-length: {}\r\nconnection: close\r\n\r\n",
-                    body_bytes.len()
-                )
-                .as_bytes(),
-            );
-            out.extend_from_slice(&body_bytes);
-            let _ = stream.write_all(&out).await;
-            let _ = stream.shutdown().await;
-        });
-    }
 }
 
 const EMPLOYEE_POLICY: &str = r#"

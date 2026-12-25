@@ -61,7 +61,7 @@ async fn main() -> kxed::Result<()> {
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::extract::Form;
+use kxed_core::http::extract::Form;
 use kxed_core::{AppCtx, AppErr, ClientIp, StatusCode};
 use kxed_plugins::security::{AppCtxRateLimiter, RateQuota};
 

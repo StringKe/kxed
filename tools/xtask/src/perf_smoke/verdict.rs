@@ -54,7 +54,7 @@ pub(crate) const ONE_VCPU_CEILINGS: &[(&str, f64)] = &[
     ("S15", 1.734),
     ("S25", 1.835),
 ];
-/// `--icount` 的每请求净增上限：探针名、相对 `S3/axum` 的净 Ir、净 I1 缺失；取 2026-11-24 容器实测的 1.1 倍，依据见 BENCH 3.11 节。
+/// `--icount` 的每请求净增上限：探针名、相对 `S3/raw` 固定裸对照的净 Ir、净 I1 缺失；取 2026-11-24 容器实测的 1.1 倍，依据见 BENCH 3.11 节。
 pub(crate) const ICOUNT_CEILINGS: &[(&str, f64, f64)] = &[
     ("S3/kxed", 17_700.0, 1_020.0),
     ("S3/secured", 32_700.0, 1_670.0),

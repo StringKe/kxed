@@ -113,6 +113,72 @@ async fn layers_run_from_the_widest_scope_in_written_order() {
     );
 }
 
+/// 核心层退回第 4 条：`nest_http` 挂在带参数前缀 `/t/{tenant}` 时，内层能同时读到外层 `tenant` 参数，且未命中走外层 fallback。
+#[tokio::test]
+async fn round2_core4_nest_http_preserves_outer_params_and_falls_through_to_outer_fallback() {
+    use kxed_core::http::extract::Path;
+    use std::collections::HashMap;
+
+    let nested = kxed_core::http::Router::new().route(
+        "/items/{item}",
+        kxed_core::http::router::get(|Path(params): Path<HashMap<String, String>>| async move {
+            format!(
+                "{}:{}",
+                params.get("tenant").cloned().unwrap_or_default(),
+                params.get("item").cloned().unwrap_or_default()
+            )
+        }),
+    );
+    let mut router = Router::new();
+    router.nest_http("/t/{tenant}", nested);
+    let core = router
+        .into_http()
+        .expect("router")
+        .fallback(|| async { (StatusCode::NOT_FOUND, "outer-app-404") });
+
+    let hit = core
+        .call_oneshot(
+            Request::get("/t/acme/items/42")
+                .body(kxed_core::http::Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(hit.status(), StatusCode::OK);
+    let body = kxed_core::http::to_bytes(hit.into_body(), 4096)
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), b"acme:42");
+
+    let miss = core
+        .call_oneshot(
+            Request::get("/t/acme/unknown")
+                .body(kxed_core::http::Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(miss.status(), StatusCode::NOT_FOUND);
+    let miss_body = kxed_core::http::to_bytes(miss.into_body(), 4096)
+        .await
+        .unwrap();
+    assert_eq!(miss_body.as_ref(), b"outer-app-404");
+}
+
+/// 核心层退回第 10 条：向应用 `Router` 批量登记 200 条路由不得触发 `CoreRouter::clone`（避免 O(N^2) 克隆）。
+#[test]
+fn round2_core10_registering_many_routes_does_not_clone_router() {
+    let before = kxed_core::http::router::router_clone_count();
+    let mut router = Router::new();
+    for i in 0..200 {
+        router.get(&format!("/bulk/{i}"), || async { "ok" });
+    }
+    let after = kxed_core::http::router::router_clone_count();
+    assert_eq!(
+        after - before,
+        0,
+        "registering 200 routes must not clone CoreRouter"
+    );
+}
+
 /// 与组同一条规则：顶层 layer 到不了 WebSocket 路由，也不能写在没有 HTTP 路由的表上，写在哪一行都报错。
 #[test]
 fn a_top_level_layer_refuses_websocket_routes_and_an_empty_table() {

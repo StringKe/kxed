@@ -262,7 +262,9 @@ impl Plugin for LivecellPlugin {
                 graphs.merge_main(livecell)
             } else {
                 let hosts = admin_hosts.names();
-                graphs.map_main(|main| http::mount_hosts(hosts, endpoint, livecell, main))
+                graphs.mount_overlay(livecell, move |livecell, main| {
+                    http::mount_hosts(hosts, endpoint, livecell, main)
+                })
             }
         })
     }

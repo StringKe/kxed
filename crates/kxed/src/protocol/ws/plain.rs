@@ -1,4 +1,4 @@
-//! Plain（非压缩）WebSocket 传输适配：直连 `tokio-tungstenite 0.30`，强制写死 64 KiB 帧/消息上限与 `accept_unmasked_frames = false`。
+//! Plain（非压缩）WebSocket 传输适配：直连 `tokio-tungstenite 0.30`，强制 `accept_unmasked_frames = false`。
 
 use super::{MAX_WEBSOCKET_PAYLOAD, WEBSOCKET_READ_BUFFER};
 use futures_util::{Sink, Stream, StreamExt};
@@ -17,10 +17,18 @@ pub(crate) async fn split_plain_socket(
     max_payload: usize,
 ) -> (PlainSink, PlainStream) {
     let limit = max_payload.min(MAX_WEBSOCKET_PAYLOAD);
+    split_plain_socket_with_limits(upgraded, limit, limit).await
+}
+
+pub(crate) async fn split_plain_socket_with_limits(
+    upgraded: Upgraded,
+    max_message_size: usize,
+    max_frame_size: usize,
+) -> (PlainSink, PlainStream) {
     let config = WebSocketConfig::default()
         .read_buffer_size(WEBSOCKET_READ_BUFFER)
-        .max_message_size(Some(limit))
-        .max_frame_size(Some(limit))
+        .max_message_size(Some(max_message_size))
+        .max_frame_size(Some(max_frame_size))
         .accept_unmasked_frames(false);
     let ws =
         WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, Some(config)).await;
@@ -106,7 +114,7 @@ fn from_tungstenite(msg: tungstenite::Message) -> Option<WsMessage> {
     }
 }
 
-pub(super) fn map_error(err: tungstenite::Error) -> WsError {
+pub(crate) fn map_error(err: tungstenite::Error) -> WsError {
     match err {
         tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed => WsError::Closed,
         tungstenite::Error::Protocol(ProtocolError::ResetWithoutClosingHandshake) => {

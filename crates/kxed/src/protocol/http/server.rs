@@ -47,72 +47,48 @@ fn is_connection_accept_error(error: &std::io::Error) -> bool {
     )
 }
 
-fn is_transient_accept_error(error: &std::io::Error) -> bool {
-    if is_connection_accept_error(error)
-        || matches!(
-            error.kind(),
-            std::io::ErrorKind::WouldBlock
-                | std::io::ErrorKind::TimedOut
-                | std::io::ErrorKind::OutOfMemory
-        )
+trait AcceptConnection {
+    fn accept(
+        &mut self,
+    ) -> impl std::future::Future<Output = std::io::Result<(TcpStream, std::net::SocketAddr)>> + Send;
+}
+
+impl AcceptConnection for TcpListener {
+    fn accept(
+        &mut self,
+    ) -> impl std::future::Future<Output = std::io::Result<(TcpStream, std::net::SocketAddr)>> + Send
     {
-        return true;
+        TcpListener::accept(self)
     }
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    const TRANSIENT_OS_ERRORS: &[i32] = &[
-        23,  // ENFILE
-        24,  // EMFILE
-        105, // ENOBUFS
-    ];
-    #[cfg(any(
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd"
-    ))]
-    const TRANSIENT_OS_ERRORS: &[i32] = &[
-        23, // ENFILE
-        24, // EMFILE
-        55, // ENOBUFS
-    ];
-    #[cfg(any(
-        target_os = "linux",
-        target_os = "android",
-        target_os = "macos",
-        target_os = "ios",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd"
-    ))]
-    if let Some(code) = error.raw_os_error()
-        && TRANSIENT_OS_ERRORS.contains(&code)
-    {
-        return true;
-    }
-    false
 }
 
 /// 零配置直接启动 HTTP/1 服务（供测试 mock server 与轻量场景使用）。
-/// `accept()` 遇到瞬态错误时记录并短暂退避重试，不退出整个服务。
+/// 对齐 axum：`accept()` 遇到连接级错误立即继续，其余所有错误均记录并短暂退避重试，不退出整个服务。
 pub async fn serve_router(listener: TcpListener, router: Router) -> std::io::Result<()> {
+    serve_with_acceptor(listener, router, SERVE_ACCEPT_ERROR_BACKOFF).await
+}
+
+async fn serve_with_acceptor<A: AcceptConnection + Send>(
+    mut acceptor: A,
+    router: Router,
+    backoff: Duration,
+) -> std::io::Result<()> {
     let service = router.into_service();
     loop {
-        let (stream, peer) = match listener.accept().await {
+        let (stream, peer) = match acceptor.accept().await {
             Ok(accepted) => accepted,
             Err(error) if is_connection_accept_error(&error) => continue,
-            Err(error) if is_transient_accept_error(&error) => {
+            Err(error) => {
                 tracing::warn!(
                     category = "io",
                     status = "retrying",
                     protocol = "http",
                     error = %error,
-                    "serve accept failed with transient error; retrying after backoff"
+                    "serve accept failed; retrying after backoff"
                 );
-                tokio::time::sleep(SERVE_ACCEPT_ERROR_BACKOFF).await;
+                tokio::time::sleep(backoff).await;
                 continue;
             }
-            Err(error) => return Err(error),
         };
         let hyper_svc = HyperService::new(service.clone(), peer);
         tokio::spawn(async move {
@@ -305,46 +281,64 @@ async fn serve_tls(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kxed_core::http::get;
+    use std::collections::VecDeque;
+    use std::sync::atomic::AtomicUsize;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    #[test]
-    fn transient_accept_errors_are_classified_for_retry() {
-        for kind in [
-            std::io::ErrorKind::ConnectionAborted,
-            std::io::ErrorKind::ConnectionReset,
-            std::io::ErrorKind::ConnectionRefused,
-            std::io::ErrorKind::Interrupted,
-            std::io::ErrorKind::WouldBlock,
-            std::io::ErrorKind::TimedOut,
-            std::io::ErrorKind::OutOfMemory,
-        ] {
-            assert!(
-                is_transient_accept_error(&std::io::Error::from(kind)),
-                "{kind:?} must be transient"
-            );
+    struct FaultInjectingListener {
+        errors: VecDeque<std::io::Error>,
+        injected_count: Arc<AtomicUsize>,
+        inner: TcpListener,
+    }
+
+    impl AcceptConnection for FaultInjectingListener {
+        async fn accept(&mut self) -> std::io::Result<(TcpStream, std::net::SocketAddr)> {
+            if let Some(error) = self.errors.pop_front() {
+                self.injected_count.fetch_add(1, Ordering::SeqCst);
+                return Err(error);
+            }
+            self.inner.accept().await
         }
+    }
 
-        #[cfg(any(
-            target_os = "linux",
-            target_os = "android",
-            target_os = "macos",
-            target_os = "ios",
-            target_os = "freebsd",
-            target_os = "openbsd",
-            target_os = "netbsd"
-        ))]
-        {
-            // ENFILE (23) 与 EMFILE (24) 必须重试。
-            assert!(is_transient_accept_error(
-                &std::io::Error::from_raw_os_error(23)
-            ));
-            assert!(is_transient_accept_error(
-                &std::io::Error::from_raw_os_error(24)
-            ));
-        }
+    #[tokio::test]
+    async fn serve_router_retries_transient_and_unknown_accept_errors_in_real_loop() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("local_addr");
+        let injected_count = Arc::new(AtomicUsize::new(0));
+        let faulty = FaultInjectingListener {
+            errors: VecDeque::from([
+                std::io::Error::from(std::io::ErrorKind::ConnectionAborted),
+                std::io::Error::from(std::io::ErrorKind::OutOfMemory),
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "unlisted accept error"),
+                std::io::Error::other("unknown listener error"),
+            ]),
+            injected_count: Arc::clone(&injected_count),
+            inner: listener,
+        };
+        let router = Router::new().route("/ping", get(|| async { "pong" }));
+        let server = tokio::spawn(serve_with_acceptor(
+            faulty,
+            router,
+            Duration::from_millis(5),
+        ));
 
-        assert!(!is_transient_accept_error(&std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "fatal listener error"
-        )));
+        let mut stream = TcpStream::connect(addr).await.expect("connect");
+        stream
+            .write_all(b"GET /ping HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .await
+            .expect("write");
+        let mut response = Vec::new();
+        tokio::time::timeout(Duration::from_secs(2), stream.read_to_end(&mut response))
+            .await
+            .expect("response in time")
+            .expect("read");
+        let text = String::from_utf8_lossy(&response);
+        assert!(text.starts_with("HTTP/1.1 200 OK"), "{text}");
+        assert!(text.ends_with("pong"), "{text}");
+        assert_eq!(injected_count.load(Ordering::SeqCst), 4);
+        assert!(!server.is_finished(), "accept loop must stay alive");
+        server.abort();
     }
 }

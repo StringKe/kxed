@@ -8,7 +8,7 @@
 | --- | --- |
 | 在另一个模板里插入组件 | 返回 `impl View`，父模板用 `{child()}` 嵌入 |
 | 把若干片段按顺序输出 | 返回 `impl RenderSsr`，用元组、`Option` 或已有视图组合 |
-| 返回静态 HTML | `render_to_clean_string()` 去掉用于更新的注释锚点。事件属性仍可能存在。单独使用 `kxed-view` 时开启 `axum` 后，`view!` 生成的 `CompiledView` 也可直接作为 `IntoResponse` 返回 |
+| 返回静态 HTML | `render_to_clean_string()` 去掉用于更新的注释锚点。事件属性仍可能存在。单独使用 `kxed-view` 时开启 `http` 后，`view!` 生成的 `CompiledView` 也可直接作为 `IntoResponse` 返回 |
 | 收集组件的脚本和样式 | `render_with_assets()` 同时返回 HTML 和 `Assets`。需要在子树里收集内容时用 `RenderSink::capture`，保留事件作用域与资源 |
 | 给在线页面做增量更新 | 保留 `View`，记录 `snapshot()`，使用[快照与补丁](../view-core/README.md#快照与补丁)。在线页面的状态和重连由 [Livecell](../livecell/docs/LIVECELL.md) 处理 |
 
@@ -59,7 +59,7 @@ assert_eq!(page.render_to_clean_string(), r#"<main><span class="badge">已保存
 
 ```bash
 cargo test --locked -p kxed-view --test dx_polish_regressions --test event_process
-cargo test --locked -p kxed-view-core --features axum --lib compiled_view_into_response_returns_clean_utf8_html
+cargo test --locked -p kxed-view-core --features http --lib compiled_view_into_response_returns_clean_utf8_html
 ```
 
 [源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

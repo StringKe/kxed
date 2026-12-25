@@ -4,6 +4,7 @@ use super::{WebSocket, derive_ws_accept_key};
 use crate::handler::AppErr;
 use crate::http::body::{Body, Response};
 use crate::http::extract::FromRequestParts;
+use crate::http::response::IntoResponse;
 use base64::Engine;
 use futures_util::future::BoxFuture;
 use http::header::{
@@ -107,7 +108,9 @@ impl fmt::Debug for WsUpgrade {
 }
 
 impl WsUpgrade {
-    pub const DEFAULT_MAX_PAYLOAD: usize = 64 * 1024;
+    pub const DEFAULT_MAX_MESSAGE_SIZE: usize = 64 * 1024 * 1024;
+    pub const DEFAULT_MAX_FRAME_SIZE: usize = 16 * 1024 * 1024;
+    pub const DEFAULT_MAX_PAYLOAD: usize = Self::DEFAULT_MAX_MESSAGE_SIZE;
 
     pub fn sec_websocket_key(&self) -> &str {
         &self.sec_websocket_key
@@ -155,22 +158,26 @@ impl WsUpgrade {
     }
 
     /// 按 RFC 6455 计算 `Sec-WebSocket-Accept` 并返回 `101 Switching Protocols`；
-    /// 当底层连接驱动注入了 [`WsUpgradeDriver`] 时，在连接完成升级后将 [`WebSocket`] 交给 `callback`。
-    pub fn on_upgrade<F, Fut>(self, callback: F) -> Response
+    /// 底层连接未注入 [`WsUpgradeDriver`] 时返回 `500 Internal Server Error`，避免静默丢弃回调。
+    pub fn on_upgrade<F, Fut>(mut self, callback: F) -> Response
     where
         F: FnOnce(WebSocket) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
+        let Some(spawner) = self.spawner.take() else {
+            return AppErr::internal(
+                "WebSocket upgrade driver is not available on this connection",
+            )
+            .into_response();
+        };
         let accept = derive_ws_accept_key(self.sec_websocket_key.as_bytes());
         let response = self.accept_response(&accept);
-        if let Some(spawner) = self.spawner {
-            let config = WsUpgradeConfig {
-                selected_protocol: self.selected_protocol,
-                max_message_size: self.max_message_size,
-                max_frame_size: self.max_frame_size,
-            };
-            spawner.spawn(config, Box::new(move |socket| Box::pin(callback(socket))));
-        }
+        let config = WsUpgradeConfig {
+            selected_protocol: self.selected_protocol,
+            max_message_size: self.max_message_size,
+            max_frame_size: self.max_frame_size,
+        };
+        spawner.spawn(config, Box::new(move |socket| Box::pin(callback(socket))));
         response
     }
 
@@ -285,8 +292,8 @@ impl<S: Send + Sync> FromRequestParts<S> for WsUpgrade {
             sec_websocket_key: key.to_owned(),
             requested_protocols,
             selected_protocol: None,
-            max_message_size: Self::DEFAULT_MAX_PAYLOAD,
-            max_frame_size: Self::DEFAULT_MAX_PAYLOAD,
+            max_message_size: Self::DEFAULT_MAX_MESSAGE_SIZE,
+            max_frame_size: Self::DEFAULT_MAX_FRAME_SIZE,
             spawner,
         })
     }

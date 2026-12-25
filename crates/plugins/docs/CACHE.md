@@ -164,7 +164,7 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::{routing::post, Router};
+use kxed_core::http::{Router, post};
 use kxed_plugins::cache::{idempotency, Cache, IdempotencyConfig, IdempotencyKey};
 
 fn routes(cache: Cache) -> Router {

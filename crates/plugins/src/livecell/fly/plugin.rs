@@ -219,23 +219,18 @@ impl Plugin for FlyAccountPlugin {
                     Some(extra) => router.merge(extra),
                     None => router,
                 };
-                graphs
-                    .merge_main(merged)
-                    .map_main(|m| {
-                        sso_csp::apply_form_action_middleware(
-                            m,
-                            &form_action_sso,
-                            admin_hosts.clone(),
-                        )
-                    })
-                    .map_main(move |m| {
-                        http::session_redirect::apply(
-                            m,
-                            accounts_for_redirect,
-                            cookie_clear,
-                            admin_hosts,
-                        )
-                    })
+                let graphs = graphs.merge_main(merged);
+                let graphs = sso_csp::apply_form_action_graphs(
+                    graphs,
+                    &form_action_sso,
+                    admin_hosts.clone(),
+                );
+                http::session_redirect::apply_graphs(
+                    graphs,
+                    accounts_for_redirect,
+                    cookie_clear,
+                    admin_hosts,
+                )
             })
             .and_then(|()| {
                 service.set_guard(guard.as_str()).then_some(()).ok_or_else(|| {

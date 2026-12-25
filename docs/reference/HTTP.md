@@ -54,7 +54,7 @@ App::new().routes(|router| {
 | 挂载多语言页面 | `localized_routes(&["zh-CN", "en"], "en", build)` | 为每个语言标签建立前缀和单语言策略。用 `localized_root_redirect` 从组根路径跳转。标签重复、非法或缺默认语言会阻止启动 |
 
 > [!IMPORTANT]
-> 重复挂载相同 `(path, method)` 或同位置路径参数名不一致（如 `/notes/{id}` 与 `/notes/{note}`）会在启动与 `config check` 时报 `conflicting HTTP route <path>: ..`；原生路由合并冲突报 `conflicting axum router: ..`。所有 handler 与 Fabric 内部通信共享 Tokio 工作线程，同步 I/O、重计算或长耗时阻塞锁必须放入 `tokio::task::spawn_blocking`（或 `PluginTasks::spawn_blocking`），否则会卡死同线程心跳与其他连接。
+> 重复挂载相同 `(path, method)` 或同位置路径参数名不一致（如 `/notes/{id}` 与 `/notes/{note}`）会在启动与 `config check` 时报 `conflicting HTTP route <path>: ..`；原生路由合并冲突报 `conflicting http router: ..`。所有 handler 与 Fabric 内部通信共享 Tokio 工作线程，同步 I/O、重计算或长耗时阻塞锁必须放入 `tokio::task::spawn_blocking`（或 `PluginTasks::spawn_blocking`），否则会卡死同线程心跳与其他连接。
 
 要检查路由是否都声明了授权意图，在顶层调用 `require_route_auth_decls()`。在注册 HTTP 路由后紧接 `.action(action)`、`.action_id("posts.read")` 或 `.public("公开文章列表")`。`validate_route_auth_decls()` 会报告遗漏、空动作或空理由。声明供检查与导出使用，实际访问仍由认证插件和[业务授权](../../crates/plugins/docs/AUTHZ.md)控制。
 

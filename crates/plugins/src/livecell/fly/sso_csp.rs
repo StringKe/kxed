@@ -107,11 +107,11 @@ struct FormActionSources {
 
 /// 当 SSO 存在跨站/跨端口来源时，自动扩展主路由上 Livecell / Fly 面板响应的 `form-action` CSP 指令。
 /// `login_url` 含 `{host}`/`{scheme}` 时启动期解不出 origin，改为按请求展开，与跳转用同一份展开结果。
-pub(crate) fn apply_form_action_middleware(
-    router: Router,
+pub(crate) fn apply_form_action_graphs(
+    graphs: kxed_core::plugin::PublicHttpGraphs,
     sso: &FlySsoConfig,
     admin_hosts: AdminHosts,
-) -> Router {
+) -> kxed_core::plugin::PublicHttpGraphs {
     let fixed = form_action_origins(sso);
     let templated_login = (sso.enabled
         && sso
@@ -120,9 +120,9 @@ pub(crate) fn apply_form_action_middleware(
             .is_some_and(|url| url.contains('{')))
     .then(|| sso.clone());
     if fixed.is_empty() && templated_login.is_none() {
-        return router;
+        return graphs;
     }
-    router.layer(from_fn_with_state(
+    graphs.layer_main(from_fn_with_state(
         Arc::new(FormActionSources {
             fixed,
             templated_login,

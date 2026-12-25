@@ -9,7 +9,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
 
-const MODES: [&str; 2] = ["kxed", "axum"];
+const MODES: [&str; 2] = ["kxed", "tungstenite"];
 const STARTUPS: usize = 5;
 const SETTLE: Duration = Duration::from_secs(5);
 const IDLE_WINDOW: Duration = Duration::from_secs(10);

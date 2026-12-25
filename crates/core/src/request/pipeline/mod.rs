@@ -27,10 +27,16 @@ impl HttpStage {
     }
 }
 
+struct DeferredOverlay {
+    router: Router,
+    compose: Box<dyn FnOnce(Router, Router) -> Router + Send + 'static>,
+}
+
 pub struct PublicHttpGraphs {
     http: Router,
     websocket: Option<Router>,
     route_layer_http: bool,
+    overlays: Vec<DeferredOverlay>,
 }
 
 impl PublicHttpGraphs {
@@ -40,6 +46,7 @@ impl PublicHttpGraphs {
             http,
             websocket,
             route_layer_http: false,
+            overlays: Vec::new(),
         }
     }
 
@@ -52,11 +59,60 @@ impl PublicHttpGraphs {
         } else {
             self.http.layer(layer.clone())
         };
+        let overlays = self
+            .overlays
+            .into_iter()
+            .map(|mut overlay| {
+                overlay.router = overlay.router.route_layer(layer.clone());
+                overlay
+            })
+            .collect();
         Self {
             http,
             websocket: self.websocket.map(|router| router.layer(layer)),
             route_layer_http: self.route_layer_http,
+            overlays,
         }
+    }
+
+    /// 仅包裹 HTTP 主路由及待合成覆盖路由，不影响独立 WebSocket 路由。
+    pub fn layer_main<M>(self, layer: M) -> Self
+    where
+        M: Middleware + Clone,
+    {
+        let http = if self.route_layer_http {
+            self.http.route_layer(layer.clone())
+        } else {
+            self.http.layer(layer.clone())
+        };
+        let overlays = self
+            .overlays
+            .into_iter()
+            .map(|mut overlay| {
+                overlay.router = overlay.router.route_layer(layer.clone());
+                overlay
+            })
+            .collect();
+        Self {
+            http,
+            websocket: self.websocket,
+            route_layer_http: self.route_layer_http,
+            overlays,
+        }
+    }
+
+    /// 登记延迟合成的覆盖路由（如按 Host 分发的后台路由）：在认证与授权阶段先分别套用策略，
+    /// 进入 `Session` / `Security` 前再按 `compose(overlay, main)` 合成最终路由树。
+    pub fn mount_overlay(
+        mut self,
+        overlay: Router,
+        compose: impl FnOnce(Router, Router) -> Router + Send + 'static,
+    ) -> Self {
+        self.overlays.push(DeferredOverlay {
+            router: overlay,
+            compose: Box::new(compose),
+        });
+        self
     }
 
     pub fn map_main(self, transform: impl FnOnce(Router) -> Router) -> Self {
@@ -64,6 +120,7 @@ impl PublicHttpGraphs {
             http: transform(self.http),
             websocket: self.websocket,
             route_layer_http: self.route_layer_http,
+            overlays: self.overlays,
         }
     }
 
@@ -71,9 +128,17 @@ impl PublicHttpGraphs {
         self.map_main(|current| current.merge(router))
     }
 
+    fn materialize_overlays(mut self) -> Self {
+        for overlay in self.overlays.drain(..) {
+            self.http = (overlay.compose)(overlay.router, self.http);
+        }
+        self
+    }
+
     /// 取回完成 Plugin transform 的两个 Router graph。
     pub fn into_parts(self) -> (Router, Option<Router>) {
-        (self.http, self.websocket)
+        let materialized = self.materialize_overlays();
+        (materialized.http, materialized.websocket)
     }
 }
 
@@ -234,6 +299,9 @@ impl SealedHttpPipeline {
 
     fn apply_inner(self, mut graphs: PublicHttpGraphs, public_fallback: bool) -> PublicHttpGraphs {
         for registration in self.registrations.into_iter().rev() {
+            if registration.stage < HttpStage::Authentication {
+                graphs = graphs.materialize_overlays();
+            }
             graphs.route_layer_http = public_fallback
                 && matches!(
                     registration.stage,
@@ -251,6 +319,6 @@ impl SealedHttpPipeline {
             };
         }
         graphs.route_layer_http = false;
-        graphs
+        graphs.materialize_overlays()
     }
 }

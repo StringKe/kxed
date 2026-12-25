@@ -3,7 +3,7 @@ use kxed_core::http::handler::Handler;
 use kxed_core::http::middleware::Middleware;
 use kxed_core::http::{Method, MethodFilter, MethodRoute as CoreMethodRoute};
 
-type RouteLayer = Box<dyn FnOnce(CoreMethodRoute) -> CoreMethodRoute + Send + Sync>;
+type RouteLayer = Box<dyn FnOnce(CoreMethodRoute, bool) -> CoreMethodRoute + Send + Sync>;
 
 /// 一条路径上按方法分派的 handler：`get(list).post(create)`，交给 [`Router::route`](crate::http::Router::route)。
 /// 与底层 `CoreMethodRoute` 相比多记下注册了哪些方法，`routes` 命令据此列出 METHOD。
@@ -218,9 +218,14 @@ impl MethodRoute {
     /// ```
     #[must_use]
     pub fn layer<M: Middleware>(mut self, middleware: M) -> Self {
-        self.layers.push(Box::new(move |route: CoreMethodRoute| {
-            route.layer(middleware)
-        }));
+        self.layers
+            .push(Box::new(move |route: CoreMethodRoute, whole: bool| {
+                if whole {
+                    route.layer(middleware)
+                } else {
+                    route.route_layer(middleware)
+                }
+            }));
         self
     }
 
@@ -233,11 +238,12 @@ impl MethodRoute {
 
     /// 交给原生 `kxed_core::http::Router::route` 时用。
     pub fn into_core(self) -> CoreMethodRoute {
+        let whole = self.any;
         // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
         self.layers
             .into_iter()
             .rev()
-            .fold(self.inner, |route, layer| layer(route))
+            .fold(self.inner, |route, layer| layer(route, whole))
     }
 
     /// 按注册顺序的方法表；不限方法（[`any`]、[`MethodRoute::from_core`]）时为空，`routes` 命令显示为 `*`。

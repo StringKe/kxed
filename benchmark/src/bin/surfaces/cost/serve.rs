@@ -30,7 +30,7 @@ pub(crate) async fn serve(mode: &str, entered: Instant) -> Result<(), String> {
             wait_for_stdin_close().await;
             running.shutdown().await.map_err(text)
         }
-        "axum" => {
+        "tungstenite" => {
             let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
             let addr = listener.local_addr().map_err(text)?;
             let server = tokio::spawn(async move {

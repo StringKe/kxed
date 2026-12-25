@@ -48,7 +48,7 @@ fn product_schema() -> TabularSchema {
         )
 }
 
-async fn export_products(ctx: &AppCtx) -> Result<kxed::axum::response::Response, AppErr> {
+async fn export_products(ctx: &AppCtx) -> Result<kxed::http::Response, AppErr> {
     let cfg = ctx.spreadsheet()?;
     let options = ExportOptions::from_config(&cfg, TabularFormat::Xlsx, "products");
     let response = StreamingExport::response(

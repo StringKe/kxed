@@ -13,7 +13,7 @@
 
 ## 快照与补丁
 
-1. 首屏用 `RenderSink::new` 共用 `HtmlBuffer` 与 `AssetCollector`，或调用 `render_with_assets()`。准备在浏览器里应用补丁时保留注释锚点。`render_to_clean_string()` 和启用 `axum` 后的 `CompiledView::into_response` 用于只输出 HTML 的情况。
+1. 首屏用 `RenderSink::new` 共用 `HtmlBuffer` 与 `AssetCollector`，或调用 `render_with_assets()`。准备在浏览器里应用补丁时保留注释锚点。`render_to_clean_string()` 和启用 `http` 后的 `CompiledView::into_response` 用于只输出 HTML 的情况。
 2. 调用 `View::snapshot()` 保留旧的 `BlockSnapshot`。状态变化后用相同模板取得新快照，调用 `diff_blocks(&old, &new, &mut scratch)`。`DiffScratch` 可以连续复用。需要从快照完整还原一段 HTML 时用 `materialize_html()`。
 3. 检查 `PatchOp`。动态槽可以局部替换，带键列表通过 `KeyedPatchOp` 表示行变化。行键的 UTF-8 编码超过 256 字节时可能回退为整块替换。使用短而稳定的业务主键。见[长度边界测试](../view/tests/audit_82d93c301_regressions.rs)。
 4. 使用页级 `EventRegistry` 时，渲染、还原 HTML 与比较快照都传入同一份登记表，分别用 `with_event_registry`、`materialize_html_with_registry` 和 `diff_blocks_with_registry`。跨进程恢复前必须先校验[页面代次](../view/README.md#行事件与跨进程交接)。

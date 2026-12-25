@@ -1,13 +1,13 @@
 use super::server::ConnectionScope;
 use super::signals::{Signal, Signals};
 use super::write_deadline::WriteDeadline;
-use crate::protocol::ws::{MAX_WEBSOCKET_PAYLOAD, plain::split_plain_socket};
+use crate::protocol::ws::plain::{map_error, split_plain_socket_with_limits};
 use crate::server::{H2Settings, HTTP_CONNECTION_BUFFER_BYTES};
 use futures_util::SinkExt;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use kxed_core::http::middleware::BoxHttpService;
-use kxed_core::http::ws::{WebSocket, WsError, WsUpgradeDriver, WsUpgradeSpawner};
+use kxed_core::http::ws::{WebSocket, WsUpgradeDriver, WsUpgradeSpawner};
 use kxed_core::http::{Body, ConnectInfo, Response};
 use std::convert::Infallible;
 use std::future::Future;
@@ -55,10 +55,14 @@ fn extract_hyper_ws_upgrade(extensions: &mut http::Extensions) -> Option<WsUpgra
             let Ok(upgraded) = on_upgrade.await else {
                 return;
             };
-            let limit = config.max_message_size.min(MAX_WEBSOCKET_PAYLOAD);
-            let (sink, stream) = split_plain_socket(upgraded, limit).await;
+            let (sink, stream) = split_plain_socket_with_limits(
+                upgraded,
+                config.max_message_size,
+                config.max_frame_size,
+            )
+            .await;
             let ws = WebSocket::new(
-                Box::pin(sink.sink_map_err(|err| WsError::Other(err.to_string()))),
+                Box::pin(sink.sink_map_err(map_error)),
                 Box::pin(stream),
                 config.selected_protocol,
             );

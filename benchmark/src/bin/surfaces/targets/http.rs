@@ -2,24 +2,25 @@ use super::support::{IO_LIMIT, SECURED_OVERRIDES, config, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use bytes::Bytes;
 use kxed::App;
-use kxed::http::{MethodRoute, Router, StatusCode, get, post};
+use kxed::http::{MethodRoute, StatusCode, get, post};
 use kxed::plugins::security::SecurityPlugin;
 use kxed_bench::http::{CAPACITY_REQUEST, KeepAlive};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 /// S25 的请求体长度：常见 JSON 写接口的量级，跨过 1KiB 计量粒度，每个请求都要按 1KiB 单位在全局在途请求体预算上原子记入与归还。
 const BODY_BYTES: usize = 4096;
 
-/// kxed 模式经完整 HTTP pipeline 返回 2 字节；secured 模式另装 `SecurityPlugin`，axum 模式是同一 Router 的裸 `axum::serve`，差值是框架中间件与生命周期的开销。
+/// kxed 模式经完整 HTTP pipeline 返回 2 字节；secured 模式另装 `SecurityPlugin`，raw 模式是固定裸 Tokio HTTP/1.1 keep-alive 对照（不经过 `kxed::http` 层），避免新层回退时两边抵消。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
-    let (addr, stop) = serve("S3", &mode, "/capacity", get(|| async { "ok" })).await?;
+    let (addr, stop) = serve("S3", &mode, "/capacity", get(|| async { "ok" }), None).await?;
     Ok(fixed_request(addr, stop, Arc::from(CAPACITY_REQUEST)))
 }
 
 /// 与 S3 同一对照方式，请求换成带 4KiB JSON 请求体的 POST，差值含全局在途请求体预算的逐帧原子记入与归还。
 pub(super) async fn setup_body(mode: String) -> Result<Target, String> {
-    let (addr, stop) = serve("S25", &mode, "/ingest", post(ingest)).await?;
+    let (addr, stop) = serve("S25", &mode, "/ingest", post(ingest), Some(BODY_BYTES)).await?;
     Ok(fixed_request(addr, stop, Arc::from(body_request())))
 }
 
@@ -48,6 +49,7 @@ async fn serve(
     mode: &str,
     path: &'static str,
     route: MethodRoute,
+    expected_body: Option<usize>,
 ) -> Result<(SocketAddr, StopFuture), String> {
     match mode {
         "kxed" | "secured" => {
@@ -72,15 +74,12 @@ async fn serve(
                 Box::pin(async move { running.shutdown().await.map_err(text) }),
             ))
         }
-        "axum" => {
+        "raw" => {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
                 .map_err(text)?;
             let addr = listener.local_addr().map_err(text)?;
-            let mut router = Router::new();
-            router.route(path, route);
-            let router = router.into_http()?;
-            let server = tokio::spawn(async move { kxed::http::serve(listener, router).await });
+            let server = tokio::spawn(serve_raw(listener, expected_body));
             Ok((
                 addr,
                 Box::pin(async move {
@@ -90,6 +89,67 @@ async fn serve(
             ))
         }
         other => Err(format!("{surface} has no mode {other}")),
+    }
+}
+
+/// 固定裸 Tokio HTTP/1.1 keep-alive 对照：不走 `kxed::http` 路由与驱动层，确保新层任何回退都能在比值与 `--icount` 中暴露。
+async fn serve_raw(listener: tokio::net::TcpListener, expected_body: Option<usize>) {
+    const OK_REPLY: &[u8] =
+        b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: keep-alive\r\n\r\nok";
+    const BAD_REPLY: &[u8] =
+        b"HTTP/1.1 422 Unprocessable Entity\r\ncontent-length: 0\r\nconnection: keep-alive\r\n\r\n";
+    while let Ok((stream, _)) = listener.accept().await {
+        let _ = stream.set_nodelay(true);
+        tokio::spawn(async move {
+            let mut reader = BufReader::new(stream);
+            let mut line = String::with_capacity(256);
+            let mut body = vec![0u8; expected_body.unwrap_or(0)];
+            loop {
+                line.clear();
+                if matches!(reader.read_line(&mut line).await, Ok(0) | Err(_)) {
+                    return;
+                }
+                let mut content_length = 0usize;
+                loop {
+                    line.clear();
+                    if matches!(reader.read_line(&mut line).await, Ok(0) | Err(_)) {
+                        return;
+                    }
+                    if line == "\r\n" {
+                        break;
+                    }
+                    if let Some((k, v)) = line.split_once(':')
+                        && k.eq_ignore_ascii_case("content-length")
+                        && let Ok(len) = v.trim().parse::<usize>()
+                    {
+                        content_length = len;
+                    }
+                }
+                let reply = if let Some(expected) = expected_body {
+                    if content_length > body.len() {
+                        body.resize(content_length, 0);
+                    }
+                    if content_length > 0
+                        && reader
+                            .read_exact(&mut body[..content_length])
+                            .await
+                            .is_err()
+                    {
+                        return;
+                    }
+                    if content_length == expected {
+                        OK_REPLY
+                    } else {
+                        BAD_REPLY
+                    }
+                } else {
+                    OK_REPLY
+                };
+                if reader.get_mut().write_all(reply).await.is_err() {
+                    return;
+                }
+            }
+        });
     }
 }
 

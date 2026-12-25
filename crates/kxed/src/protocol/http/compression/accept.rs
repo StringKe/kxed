@@ -34,7 +34,6 @@ impl Encoding {
 pub(super) enum Negotiation {
     Compress(Encoding),
     Identity,
-    NotAcceptable,
 }
 
 pub(super) fn negotiate_encoding(
@@ -108,7 +107,6 @@ pub(super) fn negotiate_encoding(
         .filter(|(_, q)| *q > 0)
         .max_by_key(|(enc, q)| (*q, enc.priority()));
 
-    let identity_effective = identity_q.or(wildcard_q);
     match best {
         Some((enc, q)) => {
             if identity_q.is_some_and(|iq| iq > q) {
@@ -117,13 +115,7 @@ pub(super) fn negotiate_encoding(
                 Negotiation::Compress(enc)
             }
         }
-        None => {
-            if identity_effective == Some(0) {
-                Negotiation::NotAcceptable
-            } else {
-                Negotiation::Identity
-            }
-        }
+        None => Negotiation::Identity,
     }
 }
 

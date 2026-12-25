@@ -85,7 +85,7 @@ fn encoding_negotiation_prefers_zstd_handles_wildcard_exclusion_and_identity_ref
         Negotiation::Compress(Encoding::Gzip)
     );
 
-    // 拒绝 identity 且无可用压缩编码 -> 406。
+    // 拒绝 identity 且无可用压缩编码时照原样返回未压缩响应，不丢弃原响应头与状态码。
     let mut gzip_only = settings.clone();
     gzip_only.br = false;
     gzip_only.zstd = false;
@@ -95,14 +95,14 @@ fn encoding_negotiation_prefers_zstd_handles_wildcard_exclusion_and_identity_ref
     );
     assert_eq!(
         negotiate_encoding(&headers, &gzip_only),
-        Negotiation::NotAcceptable
+        Negotiation::Identity
     );
 
-    // *;q=0 同时拒绝 identity -> 406。
+    // *;q=0 同样回退未压缩响应，不返回 406。
     headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("*;q=0"));
     assert_eq!(
         negotiate_encoding(&headers, &settings),
-        Negotiation::NotAcceptable
+        Negotiation::Identity
     );
 
     // 显式 identity 权重更高时保持未压缩。
@@ -153,7 +153,10 @@ async fn head_response_keeps_vary_accept_encoding_without_compressing_body() {
 }
 
 #[tokio::test]
-async fn rejecting_identity_returns_406_with_vary_header() {
+async fn rejecting_identity_falls_back_to_uncompressed_response_preserving_headers() {
+    use kxed_core::http::header::SET_COOKIE;
+    use kxed_core::http::to_bytes;
+
     let mut settings = default_settings();
     settings.br = false;
     settings.zstd = false;
@@ -162,8 +165,10 @@ async fn rejecting_identity_returns_406_with_vary_header() {
             "/doc",
             get(|| async {
                 Response::builder()
-                    .status(StatusCode::OK)
+                    .status(StatusCode::CREATED)
                     .header(CONTENT_TYPE, "text/plain")
+                    .header(SET_COOKIE, "sid=keep; HttpOnly")
+                    .header("x-security-check", "preserved")
                     .body(Body::from(payload()))
                     .unwrap()
             }),
@@ -180,10 +185,123 @@ async fn rejecting_identity_returns_406_with_vary_header() {
                 .unwrap(),
         )
         .await;
-    assert_eq!(res.status(), StatusCode::NOT_ACCEPTABLE);
+    assert_eq!(res.status(), StatusCode::CREATED);
+    assert!(res.headers().get(CONTENT_ENCODING).is_none());
+    assert_eq!(
+        res.headers().get(SET_COOKIE).and_then(|v| v.to_str().ok()),
+        Some("sid=keep; HttpOnly")
+    );
+    assert_eq!(
+        res.headers()
+            .get("x-security-check")
+            .and_then(|v| v.to_str().ok()),
+        Some("preserved")
+    );
     assert_eq!(
         res.headers().get(VARY).and_then(|v| v.to_str().ok()),
         Some("accept-encoding")
+    );
+    let body = to_bytes(res.into_body(), 1024 * 64).await.unwrap();
+    assert_eq!(body.as_ref(), payload().as_bytes());
+}
+
+#[tokio::test]
+async fn compress_response_applies_brotli_quality_4_and_zstd_window_log_23() {
+    use async_compression::tokio::bufread::{BrotliEncoder, ZstdEncoder};
+    use kxed_core::http::to_bytes;
+    use tokio::io::AsyncReadExt;
+
+    let sample: String = (0..512)
+        .map(|i| {
+            format!(
+                "row-{i:04}: kxed compression fidelity check payload #{}\n",
+                i % 17
+            )
+        })
+        .collect();
+    let sample_bytes = sample.as_bytes();
+
+    // Brotli 生产调用处必须使用质量 4（与默认 11 产出字节严格区分）。
+    let br_res = compress_response(
+        Response::builder()
+            .status(StatusCode::OK)
+            .header(CONTENT_TYPE, "text/plain")
+            .body(Body::from(sample.clone()))
+            .unwrap(),
+        Encoding::Br,
+        CompressionLevel::Default,
+    );
+    let actual_br = to_bytes(br_res.into_body(), 1024 * 1024).await.unwrap();
+
+    let mut expected_q4 = Vec::new();
+    BrotliEncoder::with_quality(sample_bytes, Level::Precise(4))
+        .read_to_end(&mut expected_q4)
+        .await
+        .unwrap();
+    let mut unexpected_q11 = Vec::new();
+    BrotliEncoder::with_quality(sample_bytes, Level::Default)
+        .read_to_end(&mut unexpected_q11)
+        .await
+        .unwrap();
+    assert_ne!(
+        expected_q4, unexpected_q11,
+        "sample must distinguish brotli quality 4 from default quality 11"
+    );
+    assert_eq!(
+        actual_br.as_ref(),
+        expected_q4.as_slice(),
+        "compress_response must encode Brotli Default with quality 4"
+    );
+
+    // Zstd Best 生产调用处必须携带 window_log = 23（RFC 8878 帧头 Window_Descriptor <= 2^23）。
+    let zstd_res = compress_response(
+        Response::builder()
+            .status(StatusCode::OK)
+            .header(CONTENT_TYPE, "text/plain")
+            .body(Body::from(sample.clone()))
+            .unwrap(),
+        Encoding::Zstd,
+        CompressionLevel::Best,
+    );
+    let actual_zstd = to_bytes(zstd_res.into_body(), 1024 * 1024).await.unwrap();
+
+    let mut expected_zstd = Vec::new();
+    let params = [async_compression::zstd::CParameter::window_log(23)];
+    ZstdEncoder::with_quality_and_params(sample_bytes, Level::Best, &params)
+        .read_to_end(&mut expected_zstd)
+        .await
+        .unwrap();
+    let mut unconstrained_zstd = Vec::new();
+    ZstdEncoder::with_quality(sample_bytes, Level::Best)
+        .read_to_end(&mut unconstrained_zstd)
+        .await
+        .unwrap();
+    assert_ne!(
+        expected_zstd, unconstrained_zstd,
+        "sample must distinguish zstd window_log=23 from unconstrained Best"
+    );
+    assert_eq!(
+        actual_zstd.as_ref(),
+        expected_zstd.as_slice(),
+        "compress_response must encode Zstd Best with window_log=23"
+    );
+
+    // 直接解码 RFC 8878 §3.1.1.1.2 帧头验证窗口上限 <= 2^23。
+    assert_eq!(&actual_zstd[..4], &[0x28, 0xB5, 0x2F, 0xFD]);
+    let fhd = actual_zstd[4];
+    assert_eq!(
+        fhd & 0x20,
+        0,
+        "streaming zstd frame must carry Window_Descriptor"
+    );
+    let wd = actual_zstd[5];
+    let exponent = wd >> 3;
+    let mantissa = wd & 0x07;
+    let window_base = 1_u64 << (10 + u32::from(exponent));
+    let window_size = window_base + (window_base / 8) * u64::from(mantissa);
+    assert!(
+        window_size <= (1_u64 << 23),
+        "zstd window size {window_size} exceeds 2^23 (8 MiB)"
     );
 }
 

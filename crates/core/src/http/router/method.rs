@@ -1,6 +1,6 @@
 //! HTTP 方法过滤器 `MethodFilter` 与方法路由器 `MethodRoute`。
 
-use super::dispatch::CompiledMethodTable;
+use super::dispatch::{CompiledMethodTable, merge_slot};
 use crate::http::handler::{Handler, handler_into_service};
 use crate::http::middleware::{BoxHttpService, Middleware};
 use http::Method;
@@ -131,12 +131,6 @@ impl<S> MethodRoute<S> {
         }
     }
 
-    pub(crate) fn from_fallback_endpoint(endpoint: Endpoint<S>) -> Self {
-        let mut route = Self::new();
-        route.fallback = Some(endpoint);
-        route
-    }
-
     pub fn on<H, T>(mut self, filter: MethodFilter, handler: H) -> Self
     where
         H: Handler<T, S>,
@@ -177,33 +171,37 @@ impl<S> MethodRoute<S> {
         self.any(handler)
     }
 
-    /// 当场将中间件套到当前已登记的方法槽位上，不包裹后续合并进来的其他方法，也不包裹 405。
+    /// 当场将中间件套到当前已登记的方法槽位、兜底以及 405 响应上（对齐 axum 0.8，使 `post(h).layer(cors)` 的 OPTIONS 预检经由中间件）。
     pub fn layer<M: Middleware>(mut self, middleware: M) -> Self
     where
         S: 'static,
     {
         let mw: Arc<dyn Middleware> = Arc::new(middleware);
-        self.wrap_registered_slots(&mw);
+        self.wrap_for_router_layer(&mw);
         self
     }
 
-    pub fn route_layer<M: Middleware>(self, middleware: M) -> Self
+    /// 仅将中间件套到当前已登记的显式 HTTP 方法槽位上，不包裹 `fallback` 与 405。
+    pub fn route_layer<M: Middleware>(mut self, middleware: M) -> Self
     where
         S: 'static,
     {
-        self.layer(middleware)
+        let mw: Arc<dyn Middleware> = Arc::new(middleware);
+        self.wrap_explicit_methods(&mw);
+        self
     }
 
-    /// 供 `Router::layer` / `Router::route_layer` / `Router::nest` 下推：同时包裹所有已登记方法槽位与 405 响应。
+    /// 供 `Router::layer` / `Router::route_layer` / `Router::nest` 下推：同时包裹所有已登记方法槽位、兜底与 405 响应。
     pub(crate) fn wrap_for_router_layer(&mut self, middleware: &Arc<dyn Middleware>)
     where
         S: 'static,
     {
-        self.wrap_registered_slots(middleware);
+        self.wrap_explicit_methods(middleware);
+        wrap_slot(&mut self.fallback, middleware);
         self.not_allowed_layers.push(Arc::clone(middleware));
     }
 
-    fn wrap_registered_slots(&mut self, middleware: &Arc<dyn Middleware>)
+    fn wrap_explicit_methods(&mut self, middleware: &Arc<dyn Middleware>)
     where
         S: 'static,
     {
@@ -216,7 +214,28 @@ impl<S> MethodRoute<S> {
         wrap_slot(&mut self.options, middleware);
         wrap_slot(&mut self.trace, middleware);
         wrap_slot(&mut self.connect, middleware);
-        wrap_slot(&mut self.fallback, middleware);
+    }
+
+    pub(crate) fn check_merge_conflicts(
+        &self,
+        path: Option<&str>,
+        other: &Self,
+    ) -> Result<(), String> {
+        super::dispatch::check_method_conflicts(
+            path,
+            [
+                (self.get.is_some() && other.get.is_some(), "GET"),
+                (self.head.is_some() && other.head.is_some(), "HEAD"),
+                (self.post.is_some() && other.post.is_some(), "POST"),
+                (self.put.is_some() && other.put.is_some(), "PUT"),
+                (self.patch.is_some() && other.patch.is_some(), "PATCH"),
+                (self.delete.is_some() && other.delete.is_some(), "DELETE"),
+                (self.options.is_some() && other.options.is_some(), "OPTIONS"),
+                (self.trace.is_some() && other.trace.is_some(), "TRACE"),
+                (self.connect.is_some() && other.connect.is_some(), "CONNECT"),
+                (self.fallback.is_some() && other.fallback.is_some(), "ANY"),
+            ],
+        )
     }
 
     pub fn merge(self, other: Self) -> Self {
@@ -238,7 +257,10 @@ impl<S> MethodRoute<S> {
         merge_slot(&mut self.trace, other.trace, "TRACE", path);
         merge_slot(&mut self.connect, other.connect, "CONNECT", path);
         merge_slot(&mut self.fallback, other.fallback, "ANY", path);
-        self.not_allowed_layers.extend(other.not_allowed_layers);
+        // 合并同路径方法时只保留单侧 405 中间件，避免限流/鉴权在同一 405 请求上重复执行两遍。
+        if self.not_allowed_layers.is_empty() {
+            self.not_allowed_layers = other.not_allowed_layers;
+        }
         self
     }
 
@@ -292,32 +314,21 @@ impl<S> MethodRoute<S> {
     }
 
     fn set_endpoint(&mut self, filter: MethodFilter, ep: Endpoint<S>) {
-        if filter.contains(MethodFilter::GET) {
-            merge_slot(&mut self.get, Some(ep.clone()), "GET", None);
-        }
-        if filter.contains(MethodFilter::HEAD) {
-            merge_slot(&mut self.head, Some(ep.clone()), "HEAD", None);
-        }
-        if filter.contains(MethodFilter::POST) {
-            merge_slot(&mut self.post, Some(ep.clone()), "POST", None);
-        }
-        if filter.contains(MethodFilter::PUT) {
-            merge_slot(&mut self.put, Some(ep.clone()), "PUT", None);
-        }
-        if filter.contains(MethodFilter::PATCH) {
-            merge_slot(&mut self.patch, Some(ep.clone()), "PATCH", None);
-        }
-        if filter.contains(MethodFilter::DELETE) {
-            merge_slot(&mut self.delete, Some(ep.clone()), "DELETE", None);
-        }
-        if filter.contains(MethodFilter::OPTIONS) {
-            merge_slot(&mut self.options, Some(ep.clone()), "OPTIONS", None);
-        }
-        if filter.contains(MethodFilter::TRACE) {
-            merge_slot(&mut self.trace, Some(ep.clone()), "TRACE", None);
-        }
-        if filter.contains(MethodFilter::CONNECT) {
-            merge_slot(&mut self.connect, Some(ep), "CONNECT", None);
+        let slots = [
+            (MethodFilter::GET, &mut self.get, "GET"),
+            (MethodFilter::HEAD, &mut self.head, "HEAD"),
+            (MethodFilter::POST, &mut self.post, "POST"),
+            (MethodFilter::PUT, &mut self.put, "PUT"),
+            (MethodFilter::PATCH, &mut self.patch, "PATCH"),
+            (MethodFilter::DELETE, &mut self.delete, "DELETE"),
+            (MethodFilter::OPTIONS, &mut self.options, "OPTIONS"),
+            (MethodFilter::TRACE, &mut self.trace, "TRACE"),
+            (MethodFilter::CONNECT, &mut self.connect, "CONNECT"),
+        ];
+        for (bit, slot, name) in slots {
+            if filter.contains(bit) {
+                merge_slot(slot, Some(ep.clone()), name, None);
+            }
         }
     }
 }
@@ -326,17 +337,5 @@ fn wrap_slot<S: 'static>(slot: &mut Option<Endpoint<S>>, middleware: &Arc<dyn Mi
     if let Some(ep) = slot.take() {
         let mw = Arc::clone(middleware);
         *slot = Some(Arc::new(move |state: S| mw.wrap(ep(state))));
-    }
-}
-
-fn merge_slot<T>(dst: &mut Option<T>, src: Option<T>, method: &str, path: Option<&str>) {
-    if let Some(src) = src {
-        if dst.is_some() {
-            match path {
-                Some(path) => panic!("overlapping method route for `{method} {path}`"),
-                None => panic!("overlapping method route for `{method}`"),
-            }
-        }
-        *dst = Some(src);
     }
 }

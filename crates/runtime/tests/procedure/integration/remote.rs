@@ -230,11 +230,7 @@ async fn a_forwarded_sse_item_keeps_the_upstream_cursor_and_reports_a_malformed_
     assert_eq!(first["payload"], serde_json::json!({"n": 42}));
     assert_eq!(first["seq"], 42);
     assert_eq!(first["epoch"], "room_1");
-    assert!(
-        body.lines()
-            .any(|line| line == "id: room_1:42" || line == "id:room_1:42"),
-        "{body}"
-    );
+    assert!(body.lines().any(|line| line == "id: room_1:42"), "{body}");
     assert_eq!(frames[1].0, "error");
     let last = serde_json::from_str::<serde_json::Value>(&frames[1].1).unwrap();
     assert_eq!(last["payload"]["status"], 502);

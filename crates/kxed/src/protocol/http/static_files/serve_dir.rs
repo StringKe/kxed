@@ -8,7 +8,7 @@ use super::serve_dir_io::{
     mtime_etag, negotiated_precompressed_encodings,
 };
 use kxed_core::http::header::{
-    ACCEPT_RANGES, ALLOW, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE,
+    ACCEPT_RANGES, ALLOW, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, IF_RANGE, RANGE,
 };
 use kxed_core::http::range::{RangeError, parse_single_range};
 use kxed_core::http::response::IntoResponse;
@@ -160,7 +160,9 @@ impl ServeDir {
         }
 
         let range = match req_headers.get(RANGE).and_then(|v| v.to_str().ok()) {
-            Some(header) if content_encoding.is_none() => {
+            Some(header)
+                if content_encoding.is_none() && if_range_matches(req_headers, &etag, modified) =>
+            {
                 match parse_single_range(header, total_len) {
                     Ok(r) => Some(r),
                     Err(RangeError::InvalidSyntax) => None,
@@ -251,4 +253,46 @@ impl ServeDir {
         }
         Some((resolved, meta, None, any_enabled))
     }
+}
+
+/// 按 RFC 9110 §13.1.5 校验 `If-Range`（强 ETag 或精确 HTTP-date）：缺失时放行 Range，不匹配或非法时返回 `false` 忽略 Range 回退 200 全量。
+fn if_range_matches(
+    headers: &HeaderMap,
+    etag: &HeaderValue,
+    modified: Option<std::time::SystemTime>,
+) -> bool {
+    let mut values = headers.get_all(IF_RANGE).iter();
+    let Some(raw) = values.next() else {
+        return true;
+    };
+    if values.next().is_some() {
+        return false;
+    }
+    let Ok(trimmed) = raw.to_str().map(str::trim) else {
+        return false;
+    };
+    if trimmed.starts_with('"') || trimmed.starts_with("W/") {
+        if trimmed.starts_with("W/") {
+            return false;
+        }
+        return etag
+            .to_str()
+            .ok()
+            .is_some_and(|ours| !ours.starts_with("W/") && ours == trimmed);
+    }
+    let Ok(since) = httpdate::parse_http_date(trimmed) else {
+        return false;
+    };
+    let Some(mtime) = modified else {
+        return false;
+    };
+    let mtime_secs = mtime
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs());
+    let since_secs = since
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs());
+    matches!((mtime_secs, since_secs), (Some(m), Some(s)) if m == s)
 }

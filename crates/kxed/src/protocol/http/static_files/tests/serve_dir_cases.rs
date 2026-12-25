@@ -260,3 +260,91 @@ async fn serve_dir_guesses_mime_from_request_path_and_serves_precompressed_only_
         .await;
     assert_eq!(res_plain.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn serve_dir_if_range_matches_strong_etag_and_http_date_or_falls_back_to_200() {
+    use kxed_core::http::header::{CONTENT_RANGE, ETAG, IF_RANGE, LAST_MODIFIED, RANGE};
+
+    let dir = tempfile::tempdir().expect("static dir");
+    std::fs::write(dir.path().join("app.js"), "console.log(1);").unwrap();
+    let static_mount = crate::server::StaticMount {
+        route: "/static".to_owned(),
+        dir: dir.path().to_path_buf(),
+        cache_control: None,
+        index_html: false,
+        precompressed_gzip: false,
+        precompressed_br: false,
+        precompressed_zstd: false,
+    };
+    let (router, _) = mount(Router::new(), &[static_mount], &[]).expect("mount");
+
+    let first = router
+        .call_oneshot(
+            Request::builder()
+                .uri("/static/app.js")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(first.status(), StatusCode::OK);
+    let etag = first.headers()[ETAG].to_str().unwrap().to_owned();
+    let last_modified = first.headers()[LAST_MODIFIED].to_str().unwrap().to_owned();
+
+    let call = |router: &Router, if_range: &str| {
+        let req = Request::builder()
+            .uri("/static/app.js")
+            .header(RANGE, "bytes=0-6")
+            .header(IF_RANGE, if_range)
+            .body(Body::empty())
+            .unwrap();
+        let router = router.clone();
+        async move {
+            let res = router.call_oneshot(req).await;
+            let status = res.status();
+            let content_range = res
+                .headers()
+                .get(CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            let bytes = kxed_core::http::to_bytes(res.into_body(), 4096)
+                .await
+                .unwrap();
+            (
+                status,
+                String::from_utf8(bytes.to_vec()).unwrap(),
+                content_range,
+            )
+        }
+    };
+
+    // 强 ETag 命中 -> 206 Partial Content。
+    let (status, body, content_range) = call(&router, etag.as_str()).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, "console");
+    assert_eq!(content_range.as_deref(), Some("bytes 0-6/15"));
+
+    // 强 ETag 不匹配 -> 忽略 Range 返回 200 全量。
+    let (status, body, content_range) = call(&router, "\"stale-etag\"").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "console.log(1);");
+    assert!(content_range.is_none());
+
+    // 弱 ETag 按 RFC 9110 §13.1.5 强比较失败 -> 返回 200 全量。
+    let weak_etag = format!("W/{etag}");
+    let (status, body, content_range) = call(&router, weak_etag.as_str()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "console.log(1);");
+    assert!(content_range.is_none());
+
+    // HTTP-date 精确匹配 -> 206 Partial Content。
+    let (status, body, content_range) = call(&router, last_modified.as_str()).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, "console");
+    assert_eq!(content_range.as_deref(), Some("bytes 0-6/15"));
+
+    // HTTP-date 不一致 -> 忽略 Range 返回 200 全量。
+    let (status, body, content_range) = call(&router, "Fri, 09 Aug 1996 14:21:40 GMT").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, "console.log(1);");
+    assert!(content_range.is_none());
+}

@@ -56,9 +56,9 @@ async fn sweep() -> Result<(), String> {
             for repetition in 1..=3 {
                 // 交替顺序减小固定先后造成的温度与桌面负载偏差；kxed-authz 只与同轮 kxed 对照，是 INFO，不参与门禁判定。
                 let modes = if repetition % 2 == 0 {
-                    ["axum", "kxed", "kxed-authz"]
+                    ["raw", "kxed", "kxed-authz"]
                 } else {
-                    ["kxed-authz", "kxed", "axum"]
+                    ["kxed-authz", "kxed", "raw"]
                 };
                 for mode in modes {
                     let samples = trial(&launcher, n, connections, mode).await?;

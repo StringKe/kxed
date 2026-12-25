@@ -59,8 +59,8 @@ const SURFACES: &str = r#"SURFACES_CONFIG ns=[1] repetitions=3 warmup_ms=300 win
 SURFACE_SUMMARY {"median_ops_per_second":522806.2,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"ratio_vs_n1":1.0,"surface":"S1"}
 SURFACE_SUMMARY {"median_ops_per_second":2866635.7,"mode":"tokio","n":1,"ratio_vs_kxed":5.483,"ratio_vs_n1":1.0,"surface":"S1"}
 SURFACE_OVERLOAD {"capacity_ops_per_second":522806.2,"surface":"S1"}
-SURFACE_SUMMARY {"median_ops_per_second":108655.6,"mode":"axum","n":1,"ratio_vs_kxed":1.007,"ratio_vs_n1":1.0,"surface":"S3"}
-SURFACE_SUMMARY {"median_ops_per_second":99.0,"mode":"axum","n":10,"ratio_vs_kxed":0.5,"ratio_vs_n1":9.0,"surface":"S3"}
+SURFACE_SUMMARY {"median_ops_per_second":108655.6,"mode":"raw","n":1,"ratio_vs_kxed":1.007,"ratio_vs_n1":1.0,"surface":"S3"}
+SURFACE_SUMMARY {"median_ops_per_second":99.0,"mode":"raw","n":10,"ratio_vs_kxed":0.5,"ratio_vs_n1":9.0,"surface":"S3"}
 SURFACE_SUMMARY {"median_ops_per_second":86400.0,"mode":"secured","n":1,"ratio_vs_kxed":0.8,"ratio_vs_n1":1.0,"surface":"S3"}
 SURFACE_SUMMARY {"median_ops_per_second":120000.0,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"ratio_vs_n1":1.0,"surface":"S4"}
 SURFACE_SUMMARY {"median_ops_per_second":131000.0,"mode":"jwt","n":1,"ratio_vs_kxed":1.092,"ratio_vs_n1":1.0,"surface":"S4"}
@@ -116,7 +116,7 @@ fn surface_ratios_come_from_the_single_process_control_summary() {
             ("S4-plain", 1.147),
             ("S4-secured", 1.6)
         ],
-        "S4 有两个对照，各自命名后 S4-plain 不会被 jwt 遮蔽；secured 不遮蔽 S3 的 axum 对照"
+        "S4 有两个对照，各自命名后 S4-plain 不会被 jwt 遮蔽；secured 不遮蔽 S3 的 raw 对照"
     );
     assert_eq!(ratios[0].basis, "tokio / kxed");
     assert_eq!(ratios[4].basis, "plain / kxed");

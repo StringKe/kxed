@@ -20,7 +20,7 @@ CHANNEL_SAMPLE {"mode":"fabric","payload_bytes":16384,"window":32,"repetition":1
 const SURFACES: &str = r#"SURFACES_HOST {"arch":"aarch64","cpus":18,"launcher":"local","os":"macos","product":"Mac17,6"}
 SURFACE_SUMMARY {"median_ops_per_second":2866635.7,"mode":"tokio","n":1,"ratio_vs_kxed":5.483,"surface":"S1"}
 SURFACE_SUMMARY {"median_ops_per_second":90000.0,"mode":"tcp","n":1,"ratio_vs_kxed":0.663,"surface":"S2"}
-SURFACE_SUMMARY {"median_ops_per_second":108655.6,"mode":"axum","n":1,"ratio_vs_kxed":1.007,"surface":"S3"}
+SURFACE_SUMMARY {"median_ops_per_second":108655.6,"mode":"raw","n":1,"ratio_vs_kxed":1.007,"surface":"S3"}
 SURFACE_SUMMARY {"median_ops_per_second":98000.0,"mode":"secured","n":1,"ratio_vs_kxed":0.9,"surface":"S3"}
 SURFACE_SUMMARY {"median_ops_per_second":137700.0,"mode":"plain","n":1,"ratio_vs_kxed":1.059,"surface":"S4"}
 SURFACE_SUMMARY {"median_ops_per_second":120000.0,"mode":"secured","n":1,"ratio_vs_kxed":0.92,"surface":"S4"}
@@ -30,7 +30,7 @@ SURFACE_SUMMARY {"median_ops_per_second":95100.0,"mode":"kxed","n":1,"ratio_vs_k
 SURFACE_SUMMARY {"median_ops_per_second":900000.0,"mode":"tokio","n":1,"ratio_vs_kxed":1.231,"surface":"S10"}
 SURFACE_SUMMARY {"median_ops_per_second":476800.0,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"surface":"S13"}
 SURFACE_SUMMARY {"median_ops_per_second":3000000.0,"mode":"tokio","n":1,"ratio_vs_kxed":2.721,"surface":"S15"}
-SURFACE_SUMMARY {"median_ops_per_second":120000.0,"mode":"axum","n":1,"ratio_vs_kxed":1.090,"surface":"S25"}
+SURFACE_SUMMARY {"median_ops_per_second":120000.0,"mode":"raw","n":1,"ratio_vs_kxed":1.090,"surface":"S25"}
 "#;
 
 /// `03319be9` 一级的 S16 回退，首轮与复跑都超出 72.6µs 的预算。

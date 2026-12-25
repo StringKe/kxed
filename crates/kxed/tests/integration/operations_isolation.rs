@@ -144,3 +144,55 @@ async fn reserved_paths_are_rejected_before_admission_on_a_separate_websocket_li
 
     running.shutdown().await.expect("shutdown");
 }
+
+async fn http_get_with_body(addr: SocketAddr, path: &str, body_len: usize) -> Reply {
+    let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    let head = format!(
+        "GET {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {body_len}\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(head.as_bytes()).await.expect("headers");
+    let payload = vec![b'x'; body_len];
+    let _ = stream.write_all(&payload).await;
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .await
+        .expect("response");
+    let status = response
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .expect("status line");
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .map(|(head, body)| (head.to_ascii_lowercase(), body.to_string()))
+        .unwrap_or_default();
+    Reply { status, head, body }
+}
+
+/// 运维端点受 `bound_operations` 的 4 KiB 请求体上限保护：4096 字节放行，4097 字节返 413。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn operations_endpoint_enforces_4kib_body_limit() {
+    let running = App::new()
+        .config(management_config())
+        .start()
+        .await
+        .expect("start");
+    let management = running.management_addr().expect("management listener");
+
+    let within = http_get_with_body(management, "/healthz", 4_096).await;
+    assert_eq!(
+        within.status, 200,
+        "4 KiB body must be accepted: {}",
+        within.body
+    );
+
+    let oversized = http_get_with_body(management, "/healthz", 4_097).await;
+    assert_eq!(
+        oversized.status, 413,
+        "4 KiB + 1 byte body on /healthz must return 413: {}",
+        oversized.body
+    );
+
+    running.shutdown().await.expect("shutdown");
+}

@@ -214,7 +214,7 @@ async fn spa_blocks_symlink_escape_and_allows_in_root_symlink() {
     assert_eq!(status(&alias), 200, "{alias}");
 }
 
-#[cfg(all(feature = "security", feature = "auth"))]
+#[cfg(feature = "auth")]
 async fn http_get_host(
     addr: std::net::SocketAddr,
     host: &str,
@@ -310,4 +310,119 @@ async fn spa_passes_security_trusted_hosts_and_allows_anonymous_with_auth_plugin
         "{secret_api}"
     );
     assert_eq!(status(&rpc_miss), 404, "{rpc_miss}");
+}
+
+#[cfg(all(feature = "auth", feature = "livecell"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn spa_with_livecell_hosts_enforces_auth_on_protected_routes_and_keeps_spa_public() {
+    use kxed::plugins::auth::{
+        AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+        MemoryAuthStore, StoredAuthSession,
+    };
+    use kxed::plugins::livecell::{LiveComponent, LivecellPlugin, RenderCtx, RenderSsr};
+
+    struct Anyone;
+
+    impl AuthSessionValidator for Anyone {
+        async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+            Ok(true)
+        }
+    }
+
+    struct AdminPanel;
+
+    impl LiveComponent for AdminPanel {
+        fn title(&self) -> Option<String> {
+            Some("Admin".to_owned())
+        }
+
+        fn render(&self, _: RenderCtx<'_>) -> impl RenderSsr {
+            "admin-panel-body"
+        }
+    }
+
+    let site = spa_site();
+    let livecell = LivecellPlugin::new().with_hosts(["admin.example.com"]);
+    livecell
+        .runtime()
+        .page("/panel", || AdminPanel)
+        .expect("register admin panel page");
+    let auth = AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Anyone);
+    let running = App::new()
+        .config(transport_config(&[(
+            "static_files.spa.dir",
+            json!(site.root.display().to_string()),
+        )]))
+        .plugin(auth)
+        .plugin(livecell)
+        .routes(|router| {
+            router.get("/api/secret", || async { "secret-data" });
+        })
+        .start()
+        .await
+        .expect("start");
+    let addr = running.http_addr();
+
+    let guards = running.require_state::<AuthGuards>().expect("auth guards");
+    let issued = guards
+        .get("user")
+        .expect("default guard")
+        .issue_token(AuthPrincipal::new("7"), LoginOptions::default())
+        .await
+        .expect("issue bearer token");
+    let auth_header = format!("Authorization: Bearer {}\r\n", issued.token.expose_secret());
+
+    let anon_api_app = http_get_host(addr, "app.example.com", "/api/secret", "").await;
+    let anon_api_admin = http_get_host(addr, "admin.example.com", "/api/secret", "").await;
+    let anon_panel =
+        http_get_host(addr, "admin.example.com", "/panel", "Accept: text/html\r\n").await;
+
+    let authed_api_app = http_get_host(addr, "app.example.com", "/api/secret", &auth_header).await;
+    let authed_api_admin =
+        http_get_host(addr, "admin.example.com", "/api/secret", &auth_header).await;
+    let authed_panel = http_get_host(
+        addr,
+        "admin.example.com",
+        "/panel",
+        &format!("Accept: text/html\r\n{auth_header}"),
+    )
+    .await;
+
+    let spa_page_app = http_get_host(
+        addr,
+        "app.example.com",
+        "/deep/link",
+        "Accept: text/html\r\n",
+    )
+    .await;
+    let spa_asset_app = http_get_host(addr, "app.example.com", "/assets/app-123.js", "").await;
+    let spa_page_admin = http_get_host(
+        addr,
+        "admin.example.com",
+        "/deep/link",
+        "Accept: text/html\r\n",
+    )
+    .await;
+
+    running.shutdown().await.expect("shutdown");
+
+    assert_eq!(status(&anon_api_app), 401, "{anon_api_app}");
+    assert_eq!(status(&anon_api_admin), 401, "{anon_api_admin}");
+    assert_eq!(status(&anon_panel), 401, "{anon_panel}");
+
+    assert_eq!(status(&authed_api_app), 200, "{authed_api_app}");
+    assert!(authed_api_app.ends_with("secret-data"), "{authed_api_app}");
+    assert_eq!(status(&authed_api_admin), 200, "{authed_api_admin}");
+    assert!(
+        authed_api_admin.ends_with("secret-data"),
+        "{authed_api_admin}"
+    );
+    assert_eq!(status(&authed_panel), 200, "{authed_panel}");
+    assert!(authed_panel.contains("admin-panel-body"), "{authed_panel}");
+
+    assert_eq!(status(&spa_page_app), 200, "{spa_page_app}");
+    assert!(spa_page_app.contains("<h1>spa</h1>"), "{spa_page_app}");
+    assert_eq!(status(&spa_asset_app), 200, "{spa_asset_app}");
+    assert_eq!(status(&spa_page_admin), 200, "{spa_page_admin}");
+    assert!(spa_page_admin.contains("<h1>spa</h1>"), "{spa_page_admin}");
 }

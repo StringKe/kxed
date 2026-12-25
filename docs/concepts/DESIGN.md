@@ -119,7 +119,7 @@ flowchart LR
 
 | Plugin | 底层依赖 | 流水线与状态设计摘要 |
 |---|---|---|
-| `SecurityPlugin` | tower-http、tower-governor | 单一静态服务层覆盖 HTTP 与 WS 升级：外层先做无状态 CSRF、CORS 与 WS Origin 拦截（被拒不扣限流令牌），内层还原可信代理 IP、执行分档限流与请求体限制；`trusted_proxy.policy` 默认 `unset`，公网监听强制显式选 `peer` 或 `forwarded_headers`（见 [SECURITY](../../SECURITY.md#http-与-websocket-默认防线)） |
+| `SecurityPlugin` | 原生中间件、governor | 单一静态服务层覆盖 HTTP 与 WS 升级：外层先做无状态 CSRF、CORS 与 WS Origin 拦截（被拒不扣限流令牌），内层还原可信代理 IP、执行分档限流与请求体限制；`trusted_proxy.policy` 默认 `unset`，公网监听强制显式选 `peer` 或 `forwarded_headers`（见 [SECURITY](../../SECURITY.md#http-与-websocket-默认防线)） |
 | `SessionPlugin` | Tower Sessions、SeaORM、SHA-256、AES-256-GCM | `new()` 按 `session.backend` 的 `memory`、`redis`、`database`、`cookie`（缺省 `memory`）选 `MemorySessionStore`、`RedisSessionStore`、`SqlSessionStore` 或 AEAD 加密 Cookie 会话；服务端存储仅存 SHA-256 会话 ID 摘要 |
 | `AuthPlugin` | SHA-256、SeaORM、jsonwebtoken、Argon2 | 分离服务端可撤销认证记录与 Cookie 会话数据，杜绝并发写回恢复已登出身份；支持可选 JWT 与有界 Argon2 校验 |
 | `CedarAuthorizer` | Cedar | 判断主体、动作和资源是否匹配策略，列表过滤和单条操作共用规则，见[授权设计](AUTHZ-CEDAR-REDESIGN.md) |

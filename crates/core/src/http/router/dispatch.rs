@@ -130,6 +130,37 @@ impl CompiledMethodTable {
     }
 }
 
+pub(super) fn merge_slot<T>(dst: &mut Option<T>, src: Option<T>, method: &str, path: Option<&str>) {
+    if let Some(src) = src {
+        if dst.is_some() {
+            match path {
+                Some(path) => panic!("overlapping method route for `{method} {path}`"),
+                None => panic!("overlapping method route for `{method}`"),
+            }
+        }
+        *dst = Some(src);
+    }
+}
+
+pub(super) fn check_method_conflicts(
+    path: Option<&str>,
+    checks: [(bool, &'static str); 10],
+) -> Result<(), String> {
+    for (conflict, method) in checks {
+        if conflict {
+            return Err(match path {
+                Some(p) => format!(
+                    "Overlapping method route. Cannot merge two method routes that both define `{method}` on `{p}`"
+                ),
+                None => format!(
+                    "Overlapping method route. Cannot merge two method routes that both define `{method}`"
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
 macro_rules! top_level_method {
     ($name:ident, $filter:ident) => {
         pub fn $name<H, T, S>(handler: H) -> MethodRoute<S>

@@ -14,8 +14,8 @@ use measure::{PROFILE_WINDOW_MS, PerRequest, job_json, median, per_request};
 use std::path::PathBuf;
 use std::process::Command;
 
-/// 先出 `axum` 对照，其余探针都减去它，客户端与 hyper 的成本随之抵消。
-const CONTROL: Probe = Probe::new("S3", "axum");
+/// 先出固定裸 HTTP `raw` 对照，其余探针都减去它，客户端与内核 TCP 成本随之抵消，且不经过新 HTTP 层以避免回退抵消。
+const CONTROL: Probe = Probe::new("S3", "raw");
 /// `#[dispatch]` 的对照是同样的 Tokio 任务调度与计数，不经 dispatch、编码与审计作用域。
 const DISPATCH_CONTROL: Probe = Probe::new("dispatch", "tokio");
 const PROBES: [Probe; 10] = [
@@ -224,7 +224,7 @@ fn build(image: &str, tree: &Tree) -> Result<()> {
     support::run(Command::new("docker").args(args))
 }
 
-/// 探针相对 `axum` 对照的净增：客户端、hyper 与 tokio 两边相同，差值只剩框架自己的每请求成本。
+/// 探针相对 `S3/raw` 固定裸对照的净增：客户端与内核收发两边相同，差值反映框架与自有 HTTP 层的每请求成本。
 fn net(measured: &[(Probe, PerRequest)], probe: Probe) -> Option<PerRequest> {
     let own = measured.iter().find(|(p, _)| p.name() == probe.name())?.1;
     let Some(control) = probe.control() else {

@@ -53,7 +53,7 @@ fn per_request_cost_is_the_window_difference_over_the_extra_requests() {
 }
 
 #[test]
-fn net_cost_subtracts_the_axum_control_and_needs_both_sides() {
+fn net_cost_subtracts_the_raw_control_and_needs_both_sides() {
     let probe = Probe::new("S4", "kxed");
     let per = |ir, i1_misses| PerRequest {
         ir,
@@ -118,7 +118,7 @@ fn s9_and_s16_report_the_whole_process_cost_without_a_control() {
 }
 
 #[test]
-fn a_dispatch_call_is_netted_against_the_tokio_scheduling_control_not_axum() {
+fn a_dispatch_call_is_netted_against_the_tokio_scheduling_control_not_http_raw() {
     let probe = Probe::new("dispatch", "kxed");
     let per = |ir, i1_misses| PerRequest {
         ir,

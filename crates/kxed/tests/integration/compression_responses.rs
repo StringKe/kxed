@@ -149,15 +149,16 @@ async fn small_sse_images_streams_and_operations_stay_identity() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn refusing_identity_without_an_alternative_is_406() {
+async fn refusing_identity_without_an_alternative_stays_uncompressed() {
     let running = app(&[("server.http.compression.encodings", json!(["gzip"]))])
         .start()
         .await
         .expect("start");
     let url = format!("http://{}/json", running.http_addr());
-    let (status, _, vary) = encoding(&raw_client(), url, "br, identity;q=0").await;
+    let (status, encoding, vary) = encoding(&raw_client(), url, "br, identity;q=0").await;
     running.shutdown().await.expect("shutdown");
-    assert_eq!(status, 406);
+    assert_eq!(status, 200);
+    assert_eq!(encoding, None);
     assert!(vary.unwrap_or_default().contains("accept-encoding"));
 }
 

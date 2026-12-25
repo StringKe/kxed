@@ -2,10 +2,10 @@ use super::Sample;
 use futures_util::future::try_join_all;
 use kxed::App;
 use kxed::config::ConfigLoader;
-use kxed::http::{Router, get};
 use kxed_bench::{authz, http, resources};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 pub(super) async fn run(mode: &str) -> Result<Sample, String> {
     let connections: usize = std::env::var("KXED_BENCH_GATES_HTTP_CONTROL_CONNECTIONS")
@@ -44,19 +44,45 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
                 .map_err(|error| error.to_string())?;
             result
         }
-        "axum" => {
+        "raw" => {
             let listener = tokio::net::TcpListener::bind(bind)
                 .await
                 .map_err(|error| error.to_string())?;
             let addr = listener.local_addr().map_err(|error| error.to_string())?;
-            let (stop, stopped) = tokio::sync::oneshot::channel();
-            let mut router = Router::new();
-            router.route("/capacity", get(|| async { "ok" }));
-            let router = router.into_http()?;
+            let (stop, mut stopped) = tokio::sync::oneshot::channel::<()>();
             let server = tokio::spawn(async move {
-                tokio::select! {
-                    _ = stopped => Ok(()),
-                    res = kxed::http::serve(listener, router) => res,
+                const REPLY: &[u8] =
+                    b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: keep-alive\r\n\r\nok";
+                loop {
+                    tokio::select! {
+                        _ = &mut stopped => return Ok::<(), std::io::Error>(()),
+                        accepted = listener.accept() => {
+                            let (stream, _) = accepted?;
+                            let _ = stream.set_nodelay(true);
+                            tokio::spawn(async move {
+                                let mut reader = BufReader::new(stream);
+                                let mut line = String::with_capacity(256);
+                                loop {
+                                    line.clear();
+                                    if matches!(reader.read_line(&mut line).await, Ok(0) | Err(_)) {
+                                        return;
+                                    }
+                                    loop {
+                                        line.clear();
+                                        if matches!(reader.read_line(&mut line).await, Ok(0) | Err(_)) {
+                                            return;
+                                        }
+                                        if line == "\r\n" {
+                                            break;
+                                        }
+                                    }
+                                    if reader.get_mut().write_all(REPLY).await.is_err() {
+                                        return;
+                                    }
+                                }
+                            });
+                        }
+                    }
                 }
             });
             let result = measure(addr, connections, start, http::CAPACITY_REQUEST).await;

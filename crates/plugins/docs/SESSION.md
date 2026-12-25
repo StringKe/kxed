@@ -67,7 +67,7 @@ async fn main() -> kxed::Result<()> {
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::response::Redirect;
+use kxed_core::http::response::Redirect;
 use kxed_core::{AppErr, Form, StatusCode};
 use kxed_plugins::session::{FlashedInput, Session};
 
@@ -141,9 +141,9 @@ async fn add_to_cart(session: Session) -> Result<String, AppErr> {
     Ok(count.to_string())
 }
 
-let router = axum::Router::<()>::new().route(
+let router = kxed_core::http::Router::new().route(
     "/cart",
-    axum::routing::post(add_to_cart).layer(session_block(Duration::from_secs(10), Duration::from_secs(5))),
+    kxed_core::http::post(add_to_cart).layer(session_block(Duration::from_secs(10), Duration::from_secs(5))),
 );
 ```
 

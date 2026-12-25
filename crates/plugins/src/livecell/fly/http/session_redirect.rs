@@ -10,7 +10,7 @@ use kxed_core::crypto::{Cookie, SameSite};
 use kxed_core::http::extract::{Request, State};
 use kxed_core::http::middleware::{Next, from_fn_with_state};
 use kxed_core::http::response::{IntoResponse, Redirect, Response};
-use kxed_core::http::{HeaderMap, HeaderValue, Method, Router, StatusCode, header};
+use kxed_core::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use std::sync::Arc;
 
 /// 清除失效会话 Cookie 所需的属性快照（与 `SessionPlugin` 下发属性保持一致）。
@@ -65,18 +65,18 @@ struct RedirectState {
     admin_hosts: crate::livecell::http::AdminHosts,
 }
 
-pub(in crate::livecell::fly) fn apply(
-    router: Router,
+pub(in crate::livecell::fly) fn apply_graphs(
+    graphs: kxed_core::plugin::PublicHttpGraphs,
     accounts: Arc<FlyAccounts>,
     cookie_spec: SessionCookieClearSpec,
     admin_hosts: crate::livecell::http::AdminHosts,
-) -> Router {
+) -> kxed_core::plugin::PublicHttpGraphs {
     let state = Arc::new(RedirectState {
         accounts,
         cookie_spec,
         admin_hosts,
     });
-    router.layer(from_fn_with_state(state, redirect_revoked_session_html_get))
+    graphs.layer_main(from_fn_with_state(state, redirect_revoked_session_html_get))
 }
 
 async fn redirect_revoked_session_html_get(

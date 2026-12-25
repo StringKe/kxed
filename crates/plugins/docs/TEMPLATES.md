@@ -227,7 +227,7 @@ let policy = SitePolicy::new()
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::response::{IntoResponse, Redirect, Response};
+use kxed_core::http::response::{IntoResponse, Redirect, Response};
 use garde::Validate;
 use kxed_core::{AppCtx, AppErr, Form, StatusCode};
 use kxed_plugins::templates::{AppCtxTemplates, TemplateFormErrors};

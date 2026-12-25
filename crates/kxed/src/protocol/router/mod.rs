@@ -162,12 +162,14 @@ impl<Scope> Router<Scope> {
                 .map(|m| m.as_str().to_owned())
                 .collect()
         };
-        let current = self.inner.clone();
         let path_for_decl = path.clone();
         let before_len = self.table.len();
-        self.graft(&format!("HTTP route {path}"), [info], || {
-            current.route(&path, route.into_core())
-        });
+        match self.inner.try_route(&path, route.into_core()) {
+            Ok(()) => self.table.push(info),
+            Err(reason) => self
+                .startup_errors
+                .push(format!("conflicting HTTP route {path}: {reason}")),
+        }
         if self.table.len() > before_len {
             self.auth_decls
                 .push((path_for_decl, method_names, auth_decl));
@@ -178,7 +180,7 @@ impl<Scope> Router<Scope> {
         self
     }
 
-    /// 底层路由器以 panic 报告重复方法、同形路径的参数名冲突与 merge 冲突，预检因此打不出报告；
+    /// 底层路由器以 panic 报告自定义 `map_http` 冲突，预检因此打不出报告；
     /// 在登记处收成启动错误，冲突的那次登记不生效，其余登记照常。
     fn graft(
         &mut self,
@@ -203,38 +205,13 @@ impl<Scope> Router<Scope> {
         let Some(path) = self.full_path(path) else {
             return self;
         };
-        let prefix = path.trim_end_matches('/').to_owned();
-        let segment_count = kxed_core::http::router::count_prefix_segments(&prefix);
-        let nested_svc = router.into_service();
-        let dispatch = move |mut req: kxed_core::http::Request| {
-            let svc = nested_svc.clone();
-            async move {
-                kxed_core::http::router::strip_request_uri_prefix(&mut req, segment_count);
-                svc.call(req).await
-            }
-        };
-        let current = self.inner.clone();
-        self.graft(
-            "http router",
-            [RouteInfo::mount(path.as_str())],
-            move || {
-                if prefix.is_empty() {
-                    let dispatch_wild = dispatch.clone();
-                    current
-                        .route("/", kxed_core::http::any(dispatch))
-                        .route("/{*rest}", kxed_core::http::any(dispatch_wild))
-                } else {
-                    let slash = format!("{prefix}/");
-                    let wild = format!("{prefix}/{{*rest}}");
-                    let dispatch_slash = dispatch.clone();
-                    let dispatch_wild = dispatch.clone();
-                    current
-                        .route(&prefix, kxed_core::http::any(dispatch))
-                        .route(&slash, kxed_core::http::any(dispatch_slash))
-                        .route(&wild, kxed_core::http::any(dispatch_wild))
-                }
-            },
-        )
+        match self.inner.try_nest(&path, router) {
+            Ok(()) => self.table.push(RouteInfo::mount(path.as_str())),
+            Err(reason) => self
+                .startup_errors
+                .push(format!("conflicting http router: {reason}")),
+        }
+        self
     }
 
     /// handler 拿到的 `Ws` 同时是应用上下文：`push`、`emit`、`submit` 等直接在它上面调用。

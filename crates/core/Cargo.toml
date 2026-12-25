@@ -30,7 +30,7 @@ cookie = { version = "0.18.2", default-features = false, features = ["percent-en
 dotenvy = "0.15"
 config = { version = "0.15", default-features = false, features = ["toml"] }
 form_urlencoded = { workspace = true, default-features = true }
-futures-util = { workspace = true, features = ["sink", "std"] }
+futures-util = { workspace = true, features = ["async-await-macro", "sink", "std"] }
 garde = { workspace = true, default-features = true }
 kxed-duration = { workspace = true, default-features = true }
 kxed-utils = { workspace = true, features = ["crypto"] }

@@ -326,7 +326,7 @@ flowchart TD
 
 装配期冲突拦截、声明分工与运行句柄规则如下：
 
-- **单值方法防重与路由冲突拦截**：`config`、`version`、`http_bind` 等单值设置器重复调用返回 `App::<method> was called more than once; each App takes a single <method>`（`metrics_text/metrics_renderer` 共槽）。路由冲突与分组违例在 `config check` 与 `start` 统一返回结构化错误：同路径 WS 重复返回 `duplicate WebSocket route <path>`，HTTP 冲突返回 `conflicting HTTP route <path>: ..`，axum 冲突返回 `conflicting axum router: ..`，路径漏前导斜杠返回 `path <path> must start with '/'`。
+- **单值方法防重与路由冲突拦截**：`config`、`version`、`http_bind` 等单值设置器重复调用返回 `App::<method> was called more than once; each App takes a single <method>`（`metrics_text/metrics_renderer` 共槽）。路由冲突与分组违例在 `config check` 与 `start` 统一返回结构化错误：同路径 WS 重复返回 `duplicate WebSocket route <path>`，HTTP 冲突返回 `conflicting HTTP route <path>: ..`，原生路由合并冲突返回 `conflicting http router: ..`，路径漏前导斜杠返回 `path <path> must start with '/'`。
 - **宏登记声明、Builder 负责接线**：`#[task]`、`#[event]`、`#[on]`、`#[dispatch]`、`#[resident]`、`#[handles]` 通过编译期 `inventory` 自动收集并在 `start` 一次性核验重名、上限（`MAX_STORE_DECLARATIONS = 1024`）与 128 位事件编码碰撞；监听、路由、插件与 Cron 排程通过 `App` 方法显式接线。
 - **预检与运行句柄 `Running`**：`./app config check` 直接输出 `check_config()` 报告（详见 [配置预检](CONFIGURATION.md#配置预检)）。`App::start()` 返回的 `Running` 提供各协议实际监听地址与 `app() -> &AppCtx`；配置 `server.addr_file` 后，就绪瞬间以原子 rename 写出包含全部端口与 `pid` 的 JSON 文件供 `AddrFile::read` 读取。
 - **预留探针路径保护**：框架保留 `GET /healthz`（存活）、`GET /readyz`（就绪）与 `GET /metrics`（指标）的全部 HTTP 方法，绕过业务鉴权并受独立 4096 字节与 5 秒超时保护。`/readyz` 未就绪返回 503，首行是 `not ready`，后续输出 `reason: <原因>`（涵盖 `starting`、`draining`、`fabric not accepting`、`plugin <name>`、`plugin admission closed`、`health check <name>`、`placement degraded`、`resident takeover pending`、`runtime task failed`、`transport task exited`）；`App::health_check` 连败达阈值软摘除，恢复即回 200。
@@ -494,7 +494,7 @@ flowchart LR
 
 | 安全检查条件 | 拦截响应与行为 | 计入指标 |
 |---|---|---|
-| 请求体超出 `security.max_body_bytes`（默认 2 MiB） | 返回 413，同步设为 axum `DefaultBodyLimit` | `kxed_security_reject_total{reason="body_limit"}` |
+| 请求体超出 `security.max_body_bytes`（默认 2 MiB） | 返回 413，同步设为原生 HTTP `BodyLimit` | `kxed_security_reject_total{reason="body_limit"}` |
 | 来源键超出全局或最长路径前缀分档速率 | 返回 429 附 `Retry-After`（`memory` 按单实例计，`redis` 全集群共享计数） | `{reason="rate_limit"}` |
 | Redis 限流超时报错（`on_backend_failure = "local"`，默认） | 退回本进程内同额度限流继续服务（连续 3 次失败后短路 5s 并单飞试探恢复），60s 抑制告警；业务防爆破 `RateLimiter` 保持 fail-closed | `kxed_security_rate_backend_fallback_total` |
 | Redis 限流超时报错（`on_backend_failure = "reject"`），或本地主表与网段溢出表（IPv4 `/24`、IPv6 `/48`）均满 | fail-closed 返回 503 附 `Retry-After: 1` | `{reason="rate_backend"}` |
@@ -721,11 +721,11 @@ local  = ["fs.", "device."]          # 配了 remote 时仍留在本机执行的
 
 ### 5.1 HTTP
 
-HTTP 路由层基于 axum 构建，在保留完整组合灵活性的同时补齐结构化校验与安全边界：
+HTTP 路由层基于原生 HTTP 路由与中间件构建，在保留完整组合灵活性的同时补齐结构化校验与安全边界：
 
 - **路由与分组方法**：`Router` 提供 `route`、`get`/`post`/`put`/`patch`/`delete`/`any`、`group`、`layer`、`ws`、`ws_with_protocols`、`fallback` 及与原生底层路由互转的 `from_http`、`into_http`、`map_http`、`merge_http`、`nest_http`。
 - **`layer` 作用域规则**：无论写在顶层、分组还是单条 `MethodRoute` 上，`layer` 都包裹该范围的全部 HTTP 路由（外层先执行、同层按书写顺序执行，统一按 `route_layer` 生效，未匹配路径与 `fallback` 不经过它）。写了 `layer` 的同一层禁止混放 WebSocket 路由，也禁止在无 HTTP 路由的空层写 `layer`（需全局中间件与 WS 共存时，将 HTTP 路由与 `layer` 放进 `group("", ..)`）。
-- **提取器与状态注入**：prelude 导出的 `Json`、`Form`、`Query`、`Path` 等提取器在解析失败时统一返回带机器码的 JSON（而非 axum 默认的纯文本报错）；`AppCtx` 必须写在消费请求体的提取器之前，业务单例统一用 `App::provide` 注入、`ctx.require_state::<T>()?` 读取。
+- **提取器与状态注入**：prelude 导出的 `Json`、`Form`、`Query`、`Path` 等提取器在解析失败时统一返回带机器码的 JSON（而非纯文本报错）；`AppCtx` 必须写在消费请求体的提取器之前，业务单例统一用 `App::provide` 注入、`ctx.require_state::<T>()?` 读取。
 
 #### 业务上下文
 

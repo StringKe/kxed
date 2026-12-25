@@ -202,10 +202,8 @@ impl<Scope> Router<Scope> {
                 self.ws.push(route);
             }
         }
-        let current = self.inner.clone();
-        match catch_route_conflict(move || current.merge(inner)) {
-            Ok(router) => {
-                self.inner = router;
+        match self.inner.try_merge(inner) {
+            Ok(()) => {
                 self.table.extend(table);
                 let same_prefix = group_prefix == self.prefix;
                 self.site_policies

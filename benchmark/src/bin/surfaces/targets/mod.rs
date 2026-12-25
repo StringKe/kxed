@@ -51,7 +51,7 @@ pub(crate) const ALL: &[Surface] = &[
     Surface {
         id: "S3",
         name: "HTTP GET 2B keep-alive",
-        modes: &["kxed", "axum", "secured"],
+        modes: &["kxed", "raw", "secured"],
         clients: 16,
         setup: |mode| Box::pin(http::setup(mode)),
     },
@@ -184,7 +184,7 @@ pub(crate) const ALL: &[Surface] = &[
     Surface {
         id: "S25",
         name: "HTTP POST 4KiB JSON body keep-alive",
-        modes: &["kxed", "axum"],
+        modes: &["kxed", "raw"],
         clients: 16,
         setup: |mode| Box::pin(http::setup_body(mode)),
     },

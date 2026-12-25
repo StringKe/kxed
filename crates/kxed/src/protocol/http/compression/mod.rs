@@ -42,7 +42,7 @@ mod imp {
         CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, VARY,
     };
     use kxed_core::http::middleware::{BoxHttpService, Middleware};
-    use kxed_core::http::{Body, HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
+    use kxed_core::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 
     #[derive(Clone)]
     pub(super) struct CompressionLayer {
@@ -64,12 +64,6 @@ mod imp {
                     }
                     ensure_vary_accept_encoding(res.headers_mut());
                     match negotiation {
-                        Negotiation::NotAcceptable => {
-                            let mut rejected = Response::new(Body::empty());
-                            *rejected.status_mut() = StatusCode::NOT_ACCEPTABLE;
-                            ensure_vary_accept_encoding(rejected.headers_mut());
-                            rejected
-                        }
                         Negotiation::Identity => res,
                         Negotiation::Compress(encoding) => {
                             if is_head {

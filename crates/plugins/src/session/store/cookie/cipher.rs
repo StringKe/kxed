@@ -113,7 +113,6 @@ impl CookieSessionCipher {
 }
 
 pub(crate) fn extract_cookie_value(headers: &HeaderMap, cookie_name: &str) -> Option<String> {
-    let mut matched = None;
     for header in headers.get_all(COOKIE) {
         for raw_pair in header.as_bytes().split(|&b| b == b';') {
             let Ok(pair) = std::str::from_utf8(raw_pair) else {
@@ -122,11 +121,11 @@ pub(crate) fn extract_cookie_value(headers: &HeaderMap, cookie_name: &str) -> Op
             if let Ok(cookie) = Cookie::parse_encoded(pair.trim().to_owned())
                 && cookie.name() == cookie_name
             {
-                matched = Some(cookie.value().to_owned());
+                return Some(cookie.value().to_owned());
             }
         }
     }
-    matched
+    None
 }
 
 pub(crate) fn build_set_cookie(

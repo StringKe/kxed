@@ -136,8 +136,8 @@
 
 路由与端口冲突的常见报错细节：
 
-- HTTP 路由冲突：同一路径重复注册相同方法、同一位置路径参数命名不同（如 `/notes/{id}` 与 `/notes/{note}`），或合入原生 `axum` 路由冲突时，报 `conflicting HTTP route <path>: <axum 原因>`；路径漏写 `/` 开头时报 `path "<path>" must start with '/'`。
-- 路由分组与中间件限制：`Router::group` 非空前缀必须以 `/` 开头且不以 `/` 结尾；挂了 `layer` 的分组内不能注册 WebSocket，也不能没有任何 HTTP 路由（否则报 `route group <prefix> has a layer but no routes`）；分组冲突报 `conflicting route group <prefix>: <axum 原因>`；`App::routes` 内发生 panic 时报 `App::routes panicked: <panic 原文>`。
+- HTTP 路由冲突：同一路径重复注册相同方法、同一位置路径参数命名不同（如 `/notes/{id}` 与 `/notes/{note}`），或合入底层 `CoreRouter` 冲突时，报 `conflicting HTTP route <path>: <原因>`（原生路由合并冲突报 `conflicting http router: <原因>`）；路径漏写 `/` 开头时报 `path "<path>" must start with '/'`。
+- 路由分组与中间件限制：`Router::group` 非空前缀必须以 `/` 开头且不以 `/` 结尾；挂了 `layer` 的分组内不能注册 WebSocket，也不能没有任何 HTTP 路由（否则报 `route group <prefix> has a layer but no routes`）；分组冲突报 `conflicting route group <prefix>: <原因>`；`App::routes` 内发生 panic 时报 `App::routes panicked: <panic 原文>`。
 - 端口撞车判定口径：独立 `server.websocket.bind` 仅在确实注册了 WebSocket 路由时参与比对；端口号 `0`（系统随机分配）不判撞车；IP 按字面文本比对（`0.0.0.0:8080` 与 `127.0.0.1:8080` 在预检不判重复，留给启动绑定时由操作系统裁决）；注册两个未单独指定地址的 `App::tcp` 会因共用默认 `server.tcp.bind` 被预检拦下。
 
 ### 不在预检范围的项

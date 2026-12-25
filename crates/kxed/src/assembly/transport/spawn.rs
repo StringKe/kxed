@@ -66,8 +66,11 @@ impl TransportPlugin {
         let separate_mgmt = management_listener.is_some();
         let plugin_operations = plugin_management_routes(&runtime, separate_mgmt)?;
         // 公开连接关闭时 HTTP listener 本身就是 operations HTTP，此时即使另有管理端口也没有业务面需要隔离。
+        // 业务端口合并 health 时重置其 DefaultLayered fallback，避免 operations 4 KiB 限制泄漏到未包层的业务 404。
         let public_health = if separate_mgmt && self.public_enabled {
             CoreRouter::new()
+        } else if self.public_enabled {
+            health.clone().reset_fallback()
         } else {
             health.clone()
         };
@@ -244,13 +247,13 @@ fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<C
 
 fn bound_operations(router: CoreRouter) -> CoreRouter {
     router
-        .route_layer(from_fn(|req: Request, next: Next| async move {
+        .layer(from_fn(|req: Request, next: Next| async move {
             match tokio::time::timeout(OPERATIONS_TIMEOUT, next.run(req)).await {
                 Ok(response) => response,
                 Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
             }
         }))
-        .route_layer(BodyLimit::layer(OPERATIONS_BODY_LIMIT))
+        .layer(BodyLimit::layer(OPERATIONS_BODY_LIMIT))
 }
 
 impl TransportPlugin {

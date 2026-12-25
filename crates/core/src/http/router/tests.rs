@@ -1,7 +1,7 @@
 use super::*;
 use crate::http::middleware::{Next, from_fn};
 use crate::http::response::IntoResponse;
-use crate::http::to_bytes;
+use crate::http::{MatchedPath, OriginalUri, to_bytes};
 use http::header::HeaderValue;
 use http::{Method, Uri};
 
@@ -26,7 +26,7 @@ fn tag_middleware(header_name: &'static str, header_val: &'static str) -> impl M
 #[tokio::test]
 async fn split_method_routes_do_not_leak_layers_and_405_skips_method_layer() {
     let router = Router::new()
-        .route("/split", get(|| async { "get" }).layer(from_fn(deny)))
+        .route("/split", get(|| async { "get" }).route_layer(from_fn(deny)))
         .route("/split", post(|| async { "post" }))
         .layer(tag_middleware("x-router-layer", "yes"));
 
@@ -179,11 +179,7 @@ async fn nest_strips_prefix_for_handler_and_middleware_while_preserving_original
         }));
     let app = Router::new().nest("/api", sub);
 
-    for (req_uri, expected_uri) in [
-        ("/api/notes?page=2", "/notes?page=2"),
-        ("/api", "/"),
-        ("/api/", "/"),
-    ] {
+    for (req_uri, expected_uri) in [("/api/notes?page=2", "/notes?page=2"), ("/api", "/")] {
         let res = app
             .call_oneshot(Request::get(req_uri).body(Body::empty()).unwrap())
             .await;
@@ -198,6 +194,10 @@ async fn nest_strips_prefix_for_handler_and_middleware_while_preserving_original
             format!("uri={expected_uri}|orig={req_uri}")
         );
     }
+    let trailing = app
+        .call_oneshot(Request::get("/api/").body(Body::empty()).unwrap())
+        .await;
+    assert_eq!(trailing.status(), StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

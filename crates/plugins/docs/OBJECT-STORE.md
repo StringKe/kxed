@@ -24,7 +24,7 @@ root = "storage/app"
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::axum::{http::HeaderMap, response::Response};
+use kxed::http::{HeaderMap, Response};
 use kxed::http::extract::{FileRule, FormPart, Multipart};
 use kxed::plugins::object_store::{FilePartStore, ObjectPath, ObjectStorePlugin};
 use kxed::prelude::*;
@@ -125,11 +125,11 @@ async fn report_keys(stores: &ObjectStoreClient) -> Result<Vec<String>, ObjectSt
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::http::HeaderMap;
+use kxed_core::http::{HeaderMap, Response};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::object_store::{AppCtxObjectStore, ObjectPath};
 
-async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Response, AppErr> {
+async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<Response, AppErr> {
     let stores = ctx.object_store()?;
     let path = ObjectPath::from("invoices/2026-10.pdf");
     Ok(stores.download(&path, "发票 2026-10.pdf", &headers).await?)
@@ -168,11 +168,11 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::http::HeaderMap;
+use kxed_core::http::{HeaderMap, Response};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugins::object_store::{AppCtxObjectStore, ObjectPath, VariantSpec};
 
-async fn avatar_thumbnail(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Response, AppErr> {
+async fn avatar_thumbnail(ctx: AppCtx, headers: HeaderMap) -> Result<Response, AppErr> {
     let stores = ctx.object_store()?;
     let spec = VariantSpec::webp(200, 200);
     let key = stores.variant(&ObjectPath::from("avatars/42"), &spec).await?;

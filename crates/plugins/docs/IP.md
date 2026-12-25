@@ -62,8 +62,7 @@ async fn main() -> kxed::Result<()> {
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
-use axum::routing::get;
-use axum::Router;
+use kxed_core::http::{Router, get};
 use kxed_core::{AppCtx, AppErr, ClientIp};
 use kxed_plugins::client_meta::{require_country, AppCtxIp, IpInfo};
 

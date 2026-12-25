@@ -104,3 +104,29 @@ async fn ws_upgrade_on_upgrade_computes_rfc6455_accept_and_hands_over_socket() {
     );
     assert_eq!(rx.await.unwrap(), "chat:ping");
 }
+
+#[tokio::test]
+async fn ws_upgrade_on_upgrade_without_driver_returns_500_and_skips_callback() {
+    let (mut parts, _) = Request::get("/ws")
+        .header(UPGRADE, "websocket")
+        .header(CONNECTION, "Upgrade")
+        .header(SEC_WEBSOCKET_VERSION, "13")
+        .header(SEC_WEBSOCKET_KEY, "dGhlIHNhbXBsZSBub25jZQ==")
+        .body(Body::empty())
+        .unwrap()
+        .into_parts();
+
+    let upgrade = WsUpgrade::from_request_parts(&mut parts, &())
+        .await
+        .expect("valid upgrade");
+    assert_eq!(upgrade.max_message_size(), 64 * 1024 * 1024);
+    assert_eq!(upgrade.max_frame_size(), 16 * 1024 * 1024);
+
+    let called = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let called_in_cb = called.clone();
+    let response = upgrade.on_upgrade(move |_socket| async move {
+        called_in_cb.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!called.load(std::sync::atomic::Ordering::SeqCst));
+}
