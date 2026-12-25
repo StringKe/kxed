@@ -99,11 +99,15 @@ impl LinuxWebKitProbe {
         }
     }
 
+    /// 将探测到的 Linux 渲染策略写入进程环境变量。
+    ///
+    /// # Safety
+    /// 调用方须保证在进程仍处于单线程状态、且尚未派生会并发读写环境变量的线程（如 WebKitGTK 渲染线程）之前调用。
     #[allow(unsafe_code)]
-    pub fn apply_env_policy(decision: &LinuxRenderDecision) {
+    pub unsafe fn apply_env_policy(decision: &LinuxRenderDecision) {
         #[cfg(target_os = "linux")]
         {
-            // SAFETY: 仅在桌面应用主线程启动 WebKitGTK 渲染线程之前调用。
+            // SAFETY: 由调用方遵守本函数 `# Safety` 契约，在主线程启动 WebKitGTK 渲染线程前调用。
             unsafe {
                 if decision.disable_dmabuf {
                     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");

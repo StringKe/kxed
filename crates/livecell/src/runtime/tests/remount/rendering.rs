@@ -291,7 +291,10 @@ async fn an_oversized_snapshot_drops_long_fields_before_giving_up() {
         .split_once("</script>")
         .expect("store snapshot end")
         .0;
-    assert_eq!(snapshot, "{\"rows\":[{}],\"title\":\"kept\"}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(snapshot).expect("valid snapshot json"),
+        serde_json::json!({"rows": [{}], "title": "kept"})
+    );
     assert!(html.contains("data-livecell-store-truncated=\"1\""));
 
     // 去掉长字段仍装不下时整份放弃。

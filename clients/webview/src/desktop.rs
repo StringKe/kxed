@@ -158,7 +158,11 @@ impl DesktopShell {
         rt: tokio::runtime::Handle,
     ) -> Result<(), String> {
         let decision = LinuxWebKitProbe::detect();
-        LinuxWebKitProbe::apply_env_policy(&decision);
+        // SAFETY: DesktopShell::run 位于桌面入口主线程，在创建 EventLoop 与 WebKitGTK WebContext 之前设置进程环境变量。
+        #[allow(unsafe_code)]
+        unsafe {
+            LinuxWebKitProbe::apply_env_policy(&decision);
+        }
 
         let event_loop: EventLoop<ShellEvent> = EventLoopBuilder::with_user_event().build();
         let proxy = event_loop.create_proxy();

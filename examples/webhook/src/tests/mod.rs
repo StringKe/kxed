@@ -91,11 +91,14 @@ async fn start(address: SocketAddr, max_attempts: u32) -> TestApp {
     let loader = kxed::testing::config()
         .with_override("webhooks.subscriber.secret", SECRET)
         .unwrap()
-        .with_override("delivery.url", format!("http://{address}/hooks/orders"))
+        .with_override(
+            "webhook_delivery.url",
+            format!("http://{address}/hooks/orders"),
+        )
         .unwrap()
-        .with_override("delivery.max_attempts", max_attempts)
+        .with_override("webhook_delivery.max_attempts", max_attempts)
         .unwrap()
-        .with_override("delivery.backoff_ms", 10)
+        .with_override("webhook_delivery.backoff_ms", 10)
         .unwrap();
     TestApp::start(super::app().config(loader)).await.unwrap()
 }

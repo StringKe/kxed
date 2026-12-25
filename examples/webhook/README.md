@@ -10,13 +10,13 @@
 KXED__WEBHOOKS__SUBSCRIBER__SECRET=local-test-secret cargo run --locked -p kxed-example-webhook
 ```
 
-下面的 `[delivery]` 配置由示例的 [DeliveryConfig](src/delivery.rs) 读取。在该段写入下表中的短字段，或者通过对应环境变量覆盖。该示例用 Task 和 HTTP 客户端发出回调，未注册用于应用更新的 [DeliveryPlugin](../../crates/plugins/docs/DELIVERY.md)。两者的字段不能混用。
+下面的 `[webhook_delivery]` 配置由示例的 [DeliveryConfig](src/delivery.rs) 读取。在该段写入下表中的短字段，或者通过对应环境变量覆盖。该示例用 Task 和 HTTP 客户端发出回调，未注册用于应用更新的 [DeliveryPlugin](../../crates/plugins/docs/DELIVERY.md)。两者的字段不能混用。
 
 | 字段 | 环境变量 | 默认值 | 约束 |
 | --- | --- | --- | --- |
-| `url` | `KXED__DELIVERY__URL` | `http://127.0.0.1:9000/hooks/orders` | 以 `http://` 或 `https://` 开头 |
-| `max_attempts` | `KXED__DELIVERY__MAX_ATTEMPTS` | 10 | 包含首次投递，范围 1 到 16 |
-| `backoff_ms` | `KXED__DELIVERY__BACKOFF_MS` | 500 | 首次退避毫秒数，范围 1 到 60000，后续翻倍 |
+| `url` | `KXED__WEBHOOK_DELIVERY__URL` | `http://127.0.0.1:9000/hooks/orders` | 以 `http://` 或 `https://` 开头 |
+| `max_attempts` | `KXED__WEBHOOK_DELIVERY__MAX_ATTEMPTS` | 10 | 包含首次投递，范围 1 到 16 |
+| `backoff_ms` | `KXED__WEBHOOK_DELIVERY__BACKOFF_MS` | 500 | 首次退避毫秒数，范围 1 到 60000，后续翻倍 |
 
 ## 验证
 

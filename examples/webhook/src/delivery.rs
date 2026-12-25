@@ -12,10 +12,10 @@ impl WebhookSource for Subscriber {
     const NAME: &'static str = "subscriber";
 }
 
-/// `delivery.url`、`delivery.max_attempts` 与 `delivery.backoff_ms`（环境变量 `KXED__DELIVERY__URL` 等）。
+/// `webhook_delivery.url`、`webhook_delivery.max_attempts` 与 `webhook_delivery.backoff_ms`（环境变量 `KXED__WEBHOOK_DELIVERY__URL` 等）。
 #[derive(Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
-#[config(check = check_delivery)]
+#[config(namespace = "webhook_delivery", check = check_delivery)]
 pub(crate) struct DeliveryConfig {
     #[config(default = "http://127.0.0.1:9000/hooks/orders")]
     pub(crate) url: String,

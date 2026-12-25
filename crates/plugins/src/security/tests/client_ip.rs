@@ -384,7 +384,7 @@ struct EnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
 impl Drop for EnvGuard {
     #[allow(unsafe_code)]
     fn drop(&mut self) {
-        // SAFETY: 仅恢复本用例独占的 KXED__SECURITY__TRUSTED_PROXY__CIDRS* 测试变量。
+        // SAFETY: 本测试通过 cargo nextest 在独立子进程中执行（或 `--test-threads=1`），恢复环境变量时无并发线程读写进程环境。
         unsafe {
             for (key, prev) in self.0.drain(..).rev() {
                 match prev {
@@ -471,7 +471,7 @@ async fn cidrs_file_env_injects_over_two_hundred_cidrs_end_to_end() {
             "KXED__SECURITY__TRUSTED_PROXY__CIDRS_FILE",
         ];
         let _guard = EnvGuard(keys.iter().map(|&k| (k, std::env::var_os(k))).collect());
-        // SAFETY: 本用例独占这两个配置变量且在加载完成后由 EnvGuard 恢复。
+        // SAFETY: 本测试通过 cargo nextest 在独立子进程中执行（或 `--test-threads=1`），由 EnvGuard 在加载后恢复，无并发线程读写进程环境。
         unsafe {
             std::env::remove_var(keys[0]);
             std::env::set_var(keys[1], cidrs_path.as_os_str());

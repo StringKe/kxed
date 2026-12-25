@@ -115,7 +115,7 @@ mod tests {
         impl Drop for EnvRestore {
             #[allow(unsafe_code)]
             fn drop(&mut self) {
-                // SAFETY: 本用例独占测试专用变量 KXED_BUILD_REVISION 并在退出时恢复。
+                // SAFETY: 本测试通过 cargo nextest 在独立子进程中执行（或 `--test-threads=1`），退出前恢复原值，无并发线程读写进程环境。
                 unsafe {
                     match &self.0 {
                         Some(previous) => std::env::set_var("KXED_BUILD_REVISION", previous),
@@ -125,7 +125,7 @@ mod tests {
             }
         }
         let _restore = EnvRestore(std::env::var_os("KXED_BUILD_REVISION"));
-        // SAFETY: 本用例独占测试专用变量 KXED_BUILD_REVISION，仅验证编译期常量不受运行期 env 影响。
+        // SAFETY: 本测试通过 cargo nextest 在独立子进程中执行（或 `--test-threads=1`），由 EnvRestore 在退出时恢复，无并发线程读写进程环境。
         unsafe {
             std::env::set_var("KXED_BUILD_REVISION", "forged-runtime-sha");
         }
