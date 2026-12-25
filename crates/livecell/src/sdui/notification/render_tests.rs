@@ -1,4 +1,4 @@
-use super::{Notification, NotificationTheme};
+use super::{Notification, NotificationPosition, NotificationTheme};
 use crate::hooks::{
     HookAmbient, HookPayload, OverlayHook, RenderHookRegistration, RenderHookRegistry,
     RenderHookRuntime,
@@ -63,6 +63,49 @@ fn notification_theme_renders_list_before_and_item_after_hooks() {
     assert!(
         list_before < list_open && content_at < item_after && item_after < close_at,
         "unexpected notification hook order: {html}"
+    );
+}
+
+/// 按 `data-position` 切开渲染结果，返回标题所在那个栈的位置，以及排第一的栈的位置。
+fn stack_of(html: &str, title: &str) -> (String, String) {
+    let stacks: Vec<(&str, &str)> = html
+        .split("data-position=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split_once('"'))
+        .collect();
+    let (position, _) = stacks
+        .iter()
+        .find(|(_, body)| body.contains(title))
+        .expect(html);
+    (position.to_string(), stacks[0].0.to_string())
+}
+
+#[test]
+fn a_notification_shows_at_its_own_position_or_the_theme_default() {
+    let shown = |theme: NotificationTheme, notice: Notification| {
+        let record = NotificationRecord {
+            id: "n1".to_string(),
+            level: notice.level_name().to_string(),
+            message: super::strip_unsealed_html(&notice.message()),
+            read: false,
+        };
+        stack_of(&theme.render_to_string(&[record]), "Moved")
+    };
+    let pair = |own: &str, first: &str| (own.to_string(), first.to_string());
+    let notice = || Notification::make("Moved");
+    let bottom = || NotificationTheme::new().position(NotificationPosition::BottomCenter);
+
+    assert_eq!(
+        shown(NotificationTheme::new(), notice()),
+        pair("top-end", "top-end")
+    );
+    assert_eq!(
+        shown(bottom(), notice()),
+        pair("bottom-center", "bottom-center")
+    );
+    assert_eq!(
+        shown(bottom(), notice().position(NotificationPosition::TopStart)),
+        pair("top-start", "bottom-center")
     );
 }
 

@@ -8,6 +8,7 @@ pub mod fuzz;
 mod payload;
 #[cfg(test)]
 mod payload_tests;
+mod position;
 mod render;
 #[cfg(test)]
 mod render_tests;
@@ -19,4 +20,5 @@ pub use builder::{Notification, LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_W
 pub use duration::NotificationDuration;
 #[doc(hidden)]
 pub use payload::{reseal_peer_html, strip_unsealed_html};
+pub use position::NotificationPosition;
 pub use render::{notification_renderer, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};

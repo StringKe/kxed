@@ -31,7 +31,7 @@ describe('fly-tenant operations panel', () => {
     await browser?.close()
   })
 
-  test('pausing a queue confirms in a popconfirm, its toast stays clear of the topbar, and the switch resumes it directly', async () => {
+  test('pausing a queue confirms in a popconfirm, its toast sits right below the topbar, and the switch resumes it directly', async () => {
     for (const viewport of VIEWPORTS) {
       const { page, close } = await operator(viewport)
       try {
@@ -49,7 +49,7 @@ describe('fly-tenant operations panel', () => {
           const box = element.getBoundingClientRect()
           const topbar = document.querySelector('.kxed-panel-topbar').getBoundingClientRect()
           const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-          return { clear: box.top >= topbar.bottom || box.bottom <= topbar.top, onTop: element.contains(hit) }
+          return { clear: box.top >= topbar.bottom && box.bottom < innerHeight / 2, onTop: element.contains(hit) }
         })
         assert.ok(placement.clear && placement.onTop, JSON.stringify({ viewport, placement }))
         await toggle.and(page.locator('[aria-checked="false"]')).waitFor()

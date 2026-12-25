@@ -1,19 +1,56 @@
-/* 色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。通知栈在视口右下角，不盖页头操作键与顶栏。 */
+/* 色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。通知栈的位置由 data-position 决定，没写时在右上角。顶部的栈在页面有顶栏时让到顶栏下方，没有时（如登录页）贴视口顶。
+   --kxed-notification-from 是进场的起点，也是离场的终点：靠边的从那一侧滑入，居中的从上下滑入；--kxed-notification-side 是行尾方向的正负号。 */
 .kxed-notifications {
+  --kxed-notifications-inset: var(--kxed-space-5);
+  --kxed-notification-side: 1;
+  --kxed-notification-from: calc(var(--kxed-notification-side) * var(--kxed-motion-shift-lg)) 0;
   position: fixed;
   z-index: var(--kxed-z-notification);
-  bottom: var(--kxed-space-5);
-  inset-inline-end: var(--kxed-space-5);
+  top: calc(var(--kxed-notifications-offset, 0px) + var(--kxed-space-4));
+  inset-inline-end: var(--kxed-notifications-inset);
   display: grid;
-  width: min(24rem, calc(100vw - 2 * var(--kxed-space-5)));
+  width: min(24rem, calc(100vw - 2 * var(--kxed-notifications-inset)));
   gap: var(--kxed-space-3);
   pointer-events: none;
+  transition: translate var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-notifications:dir(rtl) { --kxed-notification-side: -1; }
+
+.kxed-notifications[data-position$="start"] {
+  --kxed-notification-side: -1;
+  inset-inline: var(--kxed-notifications-inset) auto;
+}
+
+.kxed-notifications[data-position$="start"]:dir(rtl) { --kxed-notification-side: 1; }
+
+.kxed-notifications[data-position$="center"] {
+  --kxed-notification-from: 0 calc(-1 * var(--kxed-motion-shift-lg));
+  inset-inline: 0;
+  margin-inline: auto;
+}
+
+.kxed-notifications[data-position^="bottom"] {
+  top: auto;
+  bottom: var(--kxed-notifications-inset);
+}
+
+.kxed-notifications[data-position="bottom-center"] { --kxed-notification-from: 0 var(--kxed-motion-shift-lg); }
+
+body:has(.kxed-panel-topbar, .kxed-page-header) .kxed-notifications {
+  --kxed-notifications-offset: var(--kxed-topbar-height);
+}
+
+/* Mix 布局的顶栏在窄屏多一行一级入口。 */
+@media (width < 48rem) {
+  body:has(.kxed-panel[data-kxed-layout="mix"]) .kxed-notifications {
+    --kxed-notifications-offset: calc(var(--kxed-topbar-height) + var(--kxed-control-height-sm));
+  }
 }
 
 .kxed-notification {
   --kxed-notification-accent: var(--kxed-primary);
   --kxed-notification-fg: var(--kxed-primary-fg);
-  --kxed-notification-shift: var(--kxed-motion-shift-lg);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -34,15 +71,11 @@
   transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), translate var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
-.kxed-notification:dir(rtl) {
-  --kxed-notification-shift: calc(-1 * var(--kxed-motion-shift-lg));
-}
-
-/* 服务端插入的节点没有 x-show，进场用 @starting-style：从行尾滑入交代来源方向。 */
+/* 服务端插入的节点没有 x-show，进场用 @starting-style。 */
 @starting-style {
   .kxed-notification {
     opacity: 0;
-    translate: var(--kxed-notification-shift) 0;
+    translate: var(--kxed-notification-from);
   }
 }
 
@@ -82,13 +115,13 @@
   color: var(--kxed-muted);
 }
 
-/* 服务端删掉的通知由 runtime 留在原位并写 data-state="leaving"：反向播放 kxed-fade 淡出，同时收拢高度与它下方的间距，runtime 在这段动画的 animationend 后移出 DOM。淡出的终点由 both 保持，这里不写 opacity，起点才是通知当前的不透明度；同时向右滑出。 */
+/* 服务端删掉的通知由 runtime 留在原位并写 data-state="leaving"：反向播放 kxed-fade 淡出，同时收拢高度与它下方的间距，runtime 在这段动画的 animationend 后移出 DOM。淡出的终点由 both 保持，这里不写 opacity，起点才是通知当前的不透明度；同时滑回进场的起点。 */
 .kxed-notification[data-state="leaving"] {
   height: 0;
   border-block-width: 0;
   margin-block-end: calc(-1 * var(--kxed-space-3));
   padding-block: 0;
-  translate: var(--kxed-notification-shift) 0;
+  translate: var(--kxed-notification-from);
   pointer-events: none;
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
   transition: height var(--kxed-duration-mid) var(--kxed-ease-in), border-width var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in), margin var(--kxed-duration-mid) var(--kxed-ease-in), translate var(--kxed-duration-mid) var(--kxed-ease-in);
@@ -137,22 +170,14 @@
   margin-top: var(--kxed-space-2);
 }
 
-/* 窄屏通知栈铺满底部，进场改为自下而上。translate 的过渡用于断线条与会话过期提示出现或收起时在合成层上下避让，见 offline-notice.css。 */
+/* 窄屏通知栈铺满一行，左右位置不再有区别，一律从所在的上边或下边滑入。 */
 @media (width < 36rem) {
   .kxed-notifications {
-    bottom: var(--kxed-space-3);
-    inset-inline-end: var(--kxed-space-3);
-    width: calc(100vw - 2 * var(--kxed-space-3));
-    transition: translate var(--kxed-duration-mid) var(--kxed-ease-out);
+    --kxed-notifications-inset: var(--kxed-space-3);
+    --kxed-notification-from: 0 calc(-1 * var(--kxed-motion-shift-lg));
+    top: calc(var(--kxed-notifications-offset, 0px) + var(--kxed-space-3));
+    width: calc(100vw - 2 * var(--kxed-notifications-inset));
   }
 
-  @starting-style {
-    .kxed-notification {
-      translate: 0 var(--kxed-motion-shift-lg);
-    }
-  }
-
-  .kxed-notification[data-state="leaving"] {
-    translate: 0 var(--kxed-motion-shift-lg);
-  }
+  .kxed-notifications[data-position^="bottom"] { --kxed-notification-from: 0 var(--kxed-motion-shift-lg); }
 }

@@ -204,10 +204,11 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 | `Spin` / `LoadingOverlay` | 服务端由 `Spin::spinning(bool)` / `LoadingOverlay::visible(bool)` 控制，客户端在途由 `while_loading(targets)` 控制。`Spin` 支持 `label`、`tip`、`silent()` |
 | `ResultView` | `ResultStatus` 含 `Success`/`Error`/`Info`/`Warning`/`Forbidden`/`NotFound`/`ServerError`（带 `kxed-result-code`），支持 `extra`、`content`、`page_heading()` 与 `request_id()`（在副文本下显示 `Viewer::request_id()` 并带复制键；Fly 的 403、404 与读取失败结果页默认开启，编号为空时不显示） |
 | `StatusView` | 将 `ViewState`（`Ready`/`Loading`/`Empty`/`Error`/`Forbidden`/`NotFound`，`result_status()` 转 `ResultStatus`）映射为对应视图，支持 `retry` 与 `retry_label` |
-| `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（应用用 `with_messages` 注册同名 key 即可覆盖，内置 `fly-*` 与 `sdui-*` 文案同理；`offline-notice.css`，自动避让 `--kxed-offline-notice-block-size`） |
+| `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（应用用 `with_messages` 注册同名 key 即可覆盖，内置 `fly-*` 与 `sdui-*` 文案同理；`offline-notice.css`，固定在视口底部） |
 | `Notification` | 调 `send` 或 `notify`（见[事件之外通知用户](LIVECELL.md#事件之外通知用户)），由 `notification_renderer()`/`NotificationTheme` 渲染 |
 
 - **`Notification` 级别与存活** 含 `LEVEL_INFO`、`success`、`warning`、`danger`（`danger` 常驻，其余 5 秒消失，可用 `duration` 或 `persistent()` 调整）。同屏上限 `DEFAULT_NOTIFICATION_LIMIT`（5 条，`NotificationTheme::limit(n)` 可改）。
+- **通知位置** `NotificationPosition` 有 `TopStart`、`TopCenter`、`TopEnd`（默认）、`BottomStart`、`BottomCenter`、`BottomEnd` 六个取值，`Start` 与 `End` 跟随书写方向。整个应用改默认位置时用 `LivecellPlugin::with_notification_renderer(NotificationTheme::new().position(NotificationPosition::BottomEnd).renderer())`，只改一条时用 `Notification::position(..)`。窄屏铺满一行，只区分上下，同一边的不同位置同时有通知时会重叠。底部的通知遇到断线条或会话过期提示会上移。
 - **通知无障碍与多节点** 关闭键读屏名取 `sdui-notification-close`（见[界面语言](SDUI.md#界面语言)）。多节点集群下经 relay 校验封印并扇出（见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)）。
 
 ## 浮层
@@ -314,7 +315,7 @@ fn order_overlays(id: u64) {
 - **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 用 Floating UI 定位成 `position: fixed`，越出 `overflow` 裁切，空间不够时翻转或沿视口边平移。
 - `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
 - 确认气泡 `Popconfirm` 的按钮与 Modal 页脚同一档，面板有统一最小宽度（`--kxed-popconfirm-min-width`）；`width("20rem")` 指定面板宽度（只放行数字加单位的 CSS 长度），设置后不再受最小宽度约束。
-- 通知栈固定在视口右下角，不盖页头操作键与顶栏。
+- 通知栈默认在视口右上角、顶栏下方，没有顶栏的页面贴视口顶。它会短暂盖住页头右侧的操作键，通知之间的空隙可以点穿。改位置见[反馈](#反馈)的「通知位置」。
 - **关闭控制** Drawer（事件由 `DrawerToggle::from_event` 解析）与 Modal 均支持 `without_close_on_escape`、`without_close_on_backdrop` 与 `without_close_button`。
 
 ### Menu

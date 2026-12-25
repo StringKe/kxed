@@ -1,6 +1,7 @@
 //! 通知列表的渲染。产出的结构接在 runtime 的 `livecell-notifications` 槽位里，关闭仍走 runtime 已有的 `$notifications.close` 目标，schema 层不引入第二条通知协议。
 
 use super::payload::{decode, NotificationPayload};
+use super::position::NotificationPosition;
 use super::style::NOTIFICATION_STYLE;
 use crate::hooks::{HookAmbient, HookPayload, OverlayHook, RenderHookRegistry, RenderHookRuntime};
 use crate::sdui::schema::ElementKind;
@@ -18,11 +19,12 @@ const CLOSE_KEY: &str = "sdui-notification-close";
 /// 同时显示的通知条数。
 pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
 
-/// 通知列表的渲染配置。关闭键的可访问名默认按 `Builtin::text` 的顺序取；同时显示的条数可调，其余外观全部由 `ElementKind` 槽位与样式表决定。
+/// 通知列表的渲染配置。关闭键的可访问名默认按 `Builtin::text` 的顺序取；同时显示的条数与默认位置可调，其余外观全部由 `ElementKind` 槽位与样式表决定。
 #[derive(Clone, Debug)]
 pub struct NotificationTheme {
     close_label: Option<String>,
     limit: usize,
+    position: NotificationPosition,
     render_hooks: Option<Arc<RenderHookRegistry>>,
 }
 
@@ -31,6 +33,7 @@ impl NotificationTheme {
         Self {
             close_label: None,
             limit: DEFAULT_NOTIFICATION_LIMIT,
+            position: NotificationPosition::default(),
             render_hooks: None,
         }
     }
@@ -52,6 +55,12 @@ impl NotificationTheme {
         self
     }
 
+    /// 通知的默认位置，缺省右上角；单条通知可用 `Notification::position` 覆盖。runtime 自建的提示（保存失败、复制结果等）也显示在这里。
+    pub fn position(mut self, position: NotificationPosition) -> Self {
+        self.position = position;
+        self
+    }
+
     /// 脱离 runtime 按英文渲染，等同 `render_localized(notifications, &Language::default(), sink)`。
     pub fn render(&self, notifications: &[NotificationRecord], sink: &mut RenderSink<'_>) {
         self.render_localized(notifications, &Language::default(), sink);
@@ -61,7 +70,7 @@ impl NotificationTheme {
         render_to_string(|sink| self.render(notifications, sink))
     }
 
-    /// 两个 live region 始终渲染，哪怕当前没有通知：读屏只播报已存在区域内部的变化，区域跟内容一起插入等于不播报。空区域没有子元素，因此也不占高度。
+    /// 每个位置的两个 live region 始终渲染，哪怕当前没有通知：读屏只播报已存在区域内部的变化，区域跟内容一起插入等于不播报。空区域没有子元素，因此也不占高度。
     pub fn render_localized(
         &self,
         notifications: &[NotificationRecord],
@@ -128,30 +137,41 @@ impl NotificationTheme {
             .map(|record| (record, decode(&record.message)))
             .collect();
 
-        let alert_items = Lazy::new(|sink: &mut RenderSink<'_>| {
-            for (record, payload) in &decoded {
-                if payload.assertive {
-                    write_item(record, payload, &close_label, hook_ctx, sink);
-                }
+        let write_stack = |position: NotificationPosition, key: &str, sink: &mut RenderSink<'_>| {
+            let items = |assertive: bool| {
+                let (decoded, close_label) = (&decoded, &close_label);
+                Lazy::new(move |sink: &mut RenderSink<'_>| {
+                    for (record, payload) in decoded {
+                        if payload.assertive == assertive
+                            && payload.position.unwrap_or(self.position) == position
+                        {
+                            write_item(record, payload, close_label, hook_ctx, sink);
+                        }
+                    }
+                })
+            };
+            let (alert_items, status_items) = (items(true), items(false));
+            let alert_attrs = region_attrs(key, "alert", "assertive");
+            let status_attrs = region_attrs(key, "status", "polite");
+            crate::view! {
+                <div class={ElementKind::NOTIFICATION_LIST.default_classes()} data-position={position.token()} data-livecell-key={key}>
+                    <section ..alert_attrs>{alert_items}</section>
+                    <section ..status_attrs>{status_items}</section>
+                </div>
             }
-        });
-        let status_items = Lazy::new(|sink: &mut RenderSink<'_>| {
-            for (record, payload) in &decoded {
-                if !payload.assertive {
-                    write_item(record, payload, &close_label, hook_ctx, sink);
-                }
+            .render_to(sink);
+        };
+        // 默认位置的栈排第一：runtime 把自建的提示挂进页面上第一个通知栈。
+        write_stack(self.position, "notifications", sink);
+        for position in NotificationPosition::ALL {
+            if position != self.position {
+                write_stack(
+                    position,
+                    &format!("notifications:{}", position.token()),
+                    sink,
+                );
             }
-        });
-        let alert_attrs = region_attrs("alert", "assertive");
-        let status_attrs = region_attrs("status", "polite");
-
-        crate::view! {
-            <div class={ElementKind::NOTIFICATION_LIST.default_classes()} data-livecell-key="notifications">
-                <section ..alert_attrs>{alert_items}</section>
-                <section ..status_attrs>{status_items}</section>
-            </div>
         }
-        .render_to(sink);
 
         push_style(sink, NOTIFICATION_STYLE);
         // 动作按钮以封存的 HTML 字符串进载荷，带不上自己的资产；它们的 Tooltip 样式由通知列表带上。
@@ -243,12 +263,12 @@ pub fn notification_renderer() -> NotificationRenderer {
 }
 
 /// 区域与单条通知都带 `data-livecell-key`：morph 按 key 复用节点，已经在读秒的通知不会因为列表里新增一条就被替换掉重新计时。
-fn region_attrs(role: &str, live: &str) -> AttrBag {
+fn region_attrs(stack: &str, role: &str, live: &str) -> AttrBag {
     AttrBag::new()
         .class(ElementKind::NOTIFICATION_REGION.default_classes())
         .role(role)
         .aria("live", live)
-        .data("livecell-key", format!("notifications:{role}"))
+        .data("livecell-key", format!("{stack}:{role}"))
 }
 
 /// 没有 id 就不挂计时器：到点后的关闭指令要拿 id 当入参，发不出去的计时器只会白转。

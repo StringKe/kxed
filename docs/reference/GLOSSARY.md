@@ -607,7 +607,7 @@
 | Label、IntoLabel | Fly 侧边栏菜单项的名称与图标封装：参数写 `impl IntoLabel` 既可传固定字符串，也可传 `Label::new(\|lang: &Language\| ..)` 按当前页面语言动态翻译菜单名（区别于每次重绘求值的 `ClosureCtx`） | [FLY Panel](../../crates/livecell/docs/FLY.md#panel) |
 | List、ListState、ListPaging | 简洁卡片/条目列表组件：`List` 渲染 `ListState` 中的数据，支持传统页码或「加载更多」两种翻页模式 `ListPaging`（`Pages` / `LoadMore`，文案配置为 `ListTexts`） | [SDUI 表格](../../crates/livecell/docs/SDUI.md#表格) |
 | Navigation、NavigationItem、PanelLayout | 后台管理系统的整体外壳与导航菜单：`PanelLayout`（支持菜单布局 `NavigationMode` / `Layout`、宽度 `ContentWidth`、Logo `Brand`、暗色开关 `ThemeSwitch`、二级菜单 `SubNavigation`、面包屑 `Breadcrumb` / `BreadcrumbItem`）根据 `Navigation`（`NavigationGroup`、`NavigationItem`、`NavigationBadge`、`NavigationActive`）并经 `NavigationAccess`（`NavigationAccessFn` / `AllowAllNavigation`）过滤权限后渲染出 `ResolvedNavigation`（`ResolvedGroup` / `ResolvedItem`） | [SDUI 布局与导航](../../crates/livecell/docs/SDUI.md#布局与导航) |
-| NotificationDuration、NotificationTheme | 页面右上角轻提示 `Notification` 的停留时长（含不自动关闭的 `Persistent`）与最大同屏显示条数配置 | [SDUI 反馈](../../crates/livecell/docs/SDUI.md#反馈) |
+| NotificationDuration、NotificationPosition、NotificationTheme | 页面轻提示 `Notification` 的停留时长（含不自动关闭的 `Persistent`）、显示位置（默认右上角）与最大同屏显示条数配置 | [SDUI 反馈](../../crates/livecell/docs/SDUI.md#反馈) |
 | OfflineNotice | 网络断开超过 1 秒时自动在页面顶部浮现、网络恢复后自动消失的「连接已断开，正在重连」提示条（Fly 面板已默认内置） | [SDUI 反馈](../../crates/livecell/docs/SDUI.md#反馈) |
 | Size、TableDensity（尺寸与密度） | 组件尺寸与表格行高枚举：`Size` 提供 `Xs`、`Sm`、`Md`、`Lg` 四档控件大小（弹窗宽度另用 `OverlaySize`）；`TableDensity` 是表格行高的 `Large`、`Middle`、`Small` 三档（缺省 `Middle`，同步写入 URL 与 `data-density`） | [SDUI 尺寸体系](../../crates/livecell/docs/SDUI.md#尺寸体系) |
 | Surface（容器外观） | 控制卡片、分组框与折叠面板边框背景的枚举：`Auto`（最外层自动带卡片框，嵌套在内层自动去边框防套娃）、`Card`、`Plain`、`Filled` | [SDUI 容器外观](../../crates/livecell/docs/SDUI.md#容器外观) |

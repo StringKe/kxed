@@ -22,7 +22,12 @@
   }
 }
 
-/* 窄屏的通知栈也在底部：断线条显示期间通知栈的底边让出断线条的高度，两者上下排开，失败通知不回到顶部盖住顶栏。断线条在窄屏固定为标题与说明各一行、超出省略，高度只由 token 算出，不依赖 anchor 定位或运行时量高，各浏览器同一种排法。 */
+/* 底部的通知栈在断线条或会话过期提示显示期间上移，让出它们的高度；顶部的通知栈不受影响。 */
+body:has(:is(.kxed-offline-notice, .kxed-expired-banner):not([hidden])) .kxed-notifications[data-position^="bottom"] {
+  translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-expired-banner-block-size)));
+}
+
+/* 断线条在窄屏固定为标题与说明各一行、超出省略，少占内容区；高度只由 token 算出，各浏览器同一种排法。 */
 @media (width < 36rem) {
   :root {
     --kxed-offline-notice-block-size: calc(2 * var(--kxed-space-3) + 2 * var(--kxed-font-size-sm) * var(--kxed-line-height-sm) + var(--kxed-space-1) + 2px);
@@ -50,17 +55,9 @@
     display: none;
   }
 
-  body:has(.kxed-offline-notice:not([hidden])) .kxed-notifications {
-    translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-offline-notice-block-size)));
-  }
-
   .kxed-expired-banner {
     bottom: var(--kxed-space-3);
     inline-size: calc(100vw - 2 * var(--kxed-space-3));
-  }
-
-  body:has(.kxed-expired-banner:not([hidden])) .kxed-notifications {
-    translate: 0 calc(-1 * (var(--kxed-space-3) + var(--kxed-expired-banner-block-size)));
   }
 }
 

@@ -1,6 +1,7 @@
 //! 通知载荷的编解码。runtime 层的通知通道只带 `level` 与 `message` 两个字符串，富通知因此把标题、正文、图标、动作与时长编成 JSON 塞进 `message`，渲染时再解回来。
 
 use super::duration::NotificationDuration;
+use super::position::NotificationPosition;
 use serde_json::{Map, Value};
 use std::sync::OnceLock;
 
@@ -39,6 +40,8 @@ pub(super) struct NotificationPayload {
     pub color: Option<String>,
     pub duration: NotificationDuration,
     pub assertive: bool,
+    /// 没声明时用 `NotificationTheme` 的默认位置。
+    pub position: Option<NotificationPosition>,
     pub actions: Vec<String>,
     pub classes: Vec<String>,
 }
@@ -59,6 +62,11 @@ pub(super) fn encode(payload: &NotificationPayload) -> String {
     insert_text(&mut object, "body", payload.body.as_deref());
     insert_text(&mut object, "icon", icon);
     insert_text(&mut object, "color", payload.color.as_deref());
+    insert_text(
+        &mut object,
+        "position",
+        payload.position.map(NotificationPosition::token),
+    );
     insert_list(&mut object, "actions", &actions);
     insert_list(&mut object, "classes", &payload.classes);
     object.insert(
@@ -88,6 +96,8 @@ pub(super) fn decode(message: &str) -> NotificationPayload {
             .get("assertive")
             .and_then(Value::as_bool)
             .unwrap_or_default(),
+        position: text(&object, "position")
+            .and_then(|token| NotificationPosition::from_token(&token)),
         actions: if trusted { actions } else { Vec::new() },
         classes: strings(&object, "classes")
             .into_iter()

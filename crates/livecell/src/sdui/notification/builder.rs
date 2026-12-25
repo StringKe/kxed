@@ -2,6 +2,7 @@
 
 use super::duration::NotificationDuration;
 use super::payload::{encode, NotificationPayload};
+use super::position::NotificationPosition;
 use crate::sdui::actions::Action;
 use crate::sdui::schema::Color;
 use crate::{EventCtx, LiveNotice};
@@ -112,6 +113,12 @@ impl Notification {
     /// 不自动消失，只能由用户关闭。
     pub fn persistent(self) -> Self {
         self.duration(NotificationDuration::Persistent)
+    }
+
+    /// 只改这一条的位置；不调用时用 `NotificationTheme::position` 的取值。
+    pub fn position(mut self, position: NotificationPosition) -> Self {
+        self.payload.position = Some(position);
+        self
     }
 
     /// 进 `role="alert"` 的 assertive live region，打断读屏当前朗读。`danger` 默认就在这里。

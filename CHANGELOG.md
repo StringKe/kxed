@@ -792,6 +792,10 @@
   - `--kxed-canvas` 浅色取值由白色改为 `--kxed-gray-0`，`--kxed-surface` 仍是白色，深色不变。`Panel`、`PageLayout`、账户页与登录页的底色随之变化，白色卡片在浅灰页面上更容易分辨。
   - 页头下方不再画通栏分割线，也不再留对应的下内边距。表单底栏上方不再画分隔线；分步表单和只有裸字段的表单，底栏在纸面里面，分隔线保留。
   - Fly 里最外层带边框、带标题的 `Section`，标题画成通栏标题栏（上下 12px、左右 24px），与正文之间一条分隔线，正文内边距 20px 24px；`compact()` 依次为 8px 16px 和 12px 16px。嵌套在其他容器里的、`Surface::Plain` 的和 `without_heading()` 的 `Section` 不变。折叠分节收起时不留分隔线。
+- **通知默认在右上角、顶栏下方，位置可以配置（`kxed-livecell`：`sdui::notification`）**。
+  - 新增 `NotificationPosition`，上下各有行首、居中、行尾三个取值。`NotificationTheme::position(..)` 改整个应用的默认位置，`Notification::position(..)` 只改一条。
+  - 没有顶栏的页面（如登录页）贴视口顶，RTL 时在左上角。窄屏铺满一行，从所在的上边或下边滑入。右上角的通知会短暂盖住页头右侧的操作键。
+  - 每个位置各渲染一个 `.kxed-notifications`，用 `data-position` 区分，默认位置的排在最前。按这个 class 取元素的脚本要加上位置。
 - **侧栏收起键移到侧栏底部（`kxed-livecell`：`sdui`）**。桌面在侧栏最底部显示「收起侧边栏」，图标和文字与菜单项对齐，贴底固定，不随菜单滚动。收起后只留图标，悬停提示「展开侧边栏」。桌面顶栏不再显示三线键，窄屏仍用它开合抽屉。`fixed_sidebar()` 与顶部导航布局没有收起键。用 `.kxed-panel-toggle` 在桌面折叠侧栏的脚本改点 `.kxed-panel-sidebar-collapse button`。
 - **Fly 应用切换器的选择器不再带 `.kxed-fly` 前缀（`kxed-livecell`：`fly`）**。`app-switcher.css` 里的规则权重各降一级，外观不变。自定义样式用一个类就能改写切换器；原先靠同样的前缀压过框架规则的写法仍然生效。
 - **Livecell 组件层 token 搬到 `tokens-components.css`（`kxed-livecell`）**。名字和取值不变。自己拼样式清单的应用要把 `tokens-components.css` 加在 `tokens.css` 之后、`motion.css` 之前。
@@ -1039,7 +1043,7 @@
   - 点击打开菜单时焦点落在面板、不预选首项，键盘打开落在当前项，悬停与焦点只在 `:focus-visible` 时有底色。
   - 菜单项打开弹窗时菜单立即收起、弹窗关闭后焦点回菜单按钮，打开确认气泡时菜单面板隐藏、气泡固定在该项正下方并随气泡一起收起（Esc 一次）。
   - `Action` 的 Modal 打开时焦点落在第一个输入或按钮，点遮罩默认关闭（含表单，已改动时拦截）。
-  - `Popconfirm` 按钮与 Modal 页脚同档并设最小宽度；通知栈由右上角改到右下角；用户管理页停用、撤销会话与重置两步验证改用警示色，新增 `AccountForm::warning()`，「以此用户身份」确认页用它。
+  - `Popconfirm` 按钮与 Modal 页脚同档并设最小宽度；用户管理页停用、撤销会话与重置两步验证改用警示色，新增 `AccountForm::warning()`，「以此用户身份」确认页用它。
   - `show('panel')` 改为 `show('entry')`、`Popconfirm::placement` 在菜单项里不再生效。
 
 - **Livecell Checkbox、Radio、Switch 补齐五档并改 token 命名（`kxed-livecell`：`sdui`、`table`）**。
