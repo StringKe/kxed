@@ -174,3 +174,47 @@ fn only_a_repeater_with_an_item_template_offers_the_add_button() {
         }
     }
 }
+
+#[test]
+fn collecting_render_records_inline_fields_across_all_three_layouts() {
+    let collect = |state: serde_json::Value, build: &dyn Fn(&ClosureCtx<'_>)| -> Vec<String> {
+        let names = std::sync::Mutex::new(Vec::new());
+        with_state(state, |ctx: &ClosureCtx<'_>| {
+            let collector = crate::sdui::schema::nested::Collector::default();
+            let collecting = ctx.collecting_into(&collector);
+            build(&collecting);
+            *names.lock().unwrap() = collector
+                .into_inner()
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect();
+            String::new()
+        });
+        names.into_inner().unwrap()
+    };
+
+    let simple = collect(json!({"emails": ["a@b.c", "d@e.f"]}), &|ctx| {
+        let _ = Repeater::make("emails")
+            .simple(|name: &str| TextInput::make(name))
+            .render_schema_to_string(ctx);
+    });
+    assert_eq!(simple, ["emails", "emails.0", "emails.1"]);
+
+    let table = collect(json!({"rows": [{"id": "1"}]}), &|ctx| {
+        let _ = Repeater::make("rows")
+            .table([
+                RepeaterColumn::new("Email").component(TextInput::make("email")),
+                RepeaterColumn::new("Role").component(TextInput::make("role")),
+            ])
+            .render_schema_to_string(ctx);
+    });
+    assert_eq!(table, ["rows", "rows.0.email", "rows.0.role"]);
+
+    let stacked = collect(json!({"cards": [{"id": "1"}, {"id": "2"}]}), &|ctx| {
+        let _ = Repeater::make("cards")
+            .schema(crate::sdui::Schema::new().component(TextInput::make("title")))
+            .render_schema_to_string(ctx);
+    });
+    assert_eq!(stacked, ["cards", "cards.0.title", "cards.1.title"]);
+}

@@ -165,7 +165,9 @@ impl super::Repeater {
             }
         });
     }
+}
 
+impl super::Repeater {
     pub(super) fn collect_items(
         &self,
         prepared: &crate::sdui::schema::PreparedField<'_>,
