@@ -72,7 +72,7 @@ async fn verify_http(running: &RunningPluginHarness) -> Result<(), BoxError> {
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
     assert_eq!(
         body(denied).await?,
-        r#"{"error":"app_error","message":"identity is required","status":403}"#
+        r#"{"error":"app_error","message":"identity is required","status":403,"request_id":"plugin-harness-2"}"#
     );
     Ok(())
 }

@@ -4,9 +4,10 @@ use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
+use kxed_core::auth::{ActionSchema, Authorizer, EntityTypeSchema, SchemaRegistry};
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::auth::{AuthPlugin, PasswordVerifier};
+use kxed_plugins::auth::{AuthPlugin, CedarAuthorizer, PasswordVerifier};
 use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
 use kxed_plugins::security::SecurityPlugin;
 use kxed_plugins::session::{Session, SessionPlugin};
@@ -17,6 +18,23 @@ const HSTS: &str = "strict-transport-security";
 const XCTO: &str = "x-content-type-options";
 
 pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
+    let mut registry = SchemaRegistry::new();
+    registry.register_entity(EntityTypeSchema::new("User"))?;
+    registry.register_action(ActionSchema {
+        id: "App::Read".to_owned(),
+        namespace: "App".to_owned(),
+        name: "Read".to_owned(),
+        principal_types: vec!["User".to_owned()],
+        resource_types: vec!["Resource".to_owned()],
+        read: true,
+        write: false,
+        sensitive: false,
+    })?;
+    let authorizer: Arc<dyn Authorizer> = Arc::new(CedarAuthorizer::in_memory(
+        &registry,
+        r#"permit(principal == User::"alice", action == App::Action::"Read", resource);"#,
+    )?);
+
     let routes = Router::new()
         .route("/public", get(counter))
         .route("/auth-required", get(|| async { "private" }));
@@ -26,13 +44,14 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         .plugin(SecurityPlugin::new())
         .plugin(SessionPlugin::new())
         .plugin(CachePlugin::new())
-        .plugin(AuthPlugin::new())
+        .plugin(AuthPlugin::new().with_authorizer(authorizer))
         .boot_http(routes, None)
         .await?;
 
     assert!(running.readiness().is_ready());
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Ready);
     assert!(running.state::<PasswordVerifier>().is_some());
+    assert!(running.state::<Arc<dyn Authorizer>>().is_some());
 
     let cache = running.require_state::<Cache>()?;
     let key = "official:consumer";
