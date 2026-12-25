@@ -30,12 +30,12 @@ error[E0061]: this method takes 2 arguments but 1 argument was supplied
 18 |     let _ = model.insert(db);
    |                   ^^^^^^---- argument #2 of type `&_` is missing
    |
-note: the `insert` call is resolved to the method in `ActiveModel`, shadowing the method of the same name on trait `kxed_plugins::auth::sea_orm::ActiveModelTrait`
+note: the `insert` call is resolved to the method in `ActiveModel`, shadowing the method of the same name on trait `kxed_plugins::seaorm::sea_orm::ActiveModelTrait`
   --> tests/seaorm/ui/fail/tenant_insert_without_source.rs:18:19
    |
 18 |     let _ = model.insert(db);
    |                   ^^^^^^ refers to `ActiveModel::insert`
-   = note: additionally, there are 2 other available methods that aren't in scope
+   = note: additionally, there is 1 other available method that isn't in scope
 note: method defined here
   --> tests/seaorm/ui/fail/tenant_insert_without_source.rs:3:1
    |
@@ -48,10 +48,7 @@ help: you might have meant to call one of the other methods; you can use the ful
 18 +     let _ = <_ as bitflags::traits::Flags>::insert(&mut model, db);
    |
 18 -     let _ = model.insert(db);
-18 +     let _ = <_ as kxed_plugins::auth::sea_orm::ActiveModelTrait>::insert::<'_, '_, _>(model, db);
-   |
-18 -     let _ = model.insert(db);
-18 +     let _ = <_ as serde_with::duplicate_key_impls::error_on_duplicate::PreventDuplicateInsertsSet<_>>::insert(&mut model, db);
+18 +     let _ = <_ as kxed_plugins::seaorm::sea_orm::ActiveModelTrait>::insert::<'_, '_, _>(model, db);
    |
 help: provide the argument
    |

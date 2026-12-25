@@ -55,23 +55,6 @@ help: the trait `ProcedureBind` is not implemented for `Plain`
  5 | struct Plain;
    | ^^^^^^^^^^^^
    = note: 带 `#[bind]` 的参数会按输入 `id` 加载记录后再执行 `can` 权限判定
-help: the following other types implement trait `ProcedureBind`
-  --> $WORKSPACE/crates/plugins/src/seaorm/procedure/mod.rs
-   |
-   | / impl<E> ProcedureBind for Found<E>
-   | | where
-   | |     E: RouteBinding,
-   | |     E::Model: Send + Sync,
-   | |     Key<E>: Serialize + DeserializeOwned + utoipa::PartialSchema + Send + Sync + 'static,
-   | |_________________________________________________________________________________________^ `kxed::prelude::Found<E>`
-...
-   | / impl<E, C> ProcedureBind for FoundOf<E, C>
-   | | where
-   | |     E: RouteBinding,
-   | |     C: DatabaseConnectionName,
-   | |     E::Model: Send + Sync,
-   | |     Key<E>: Serialize + DeserializeOwned + utoipa::PartialSchema + Send + Sync + 'static,
-   | |_________________________________________________________________________________________^ `FoundOf<E, C>`
 note: required by a bound in `needs_bind`
   --> tests/ui/fail/on_unimplemented_hints.rs:9:18
    |
@@ -94,12 +77,11 @@ help: the trait `ConfigSection` is not implemented for `Plain`
              AppConfig
              AuditConfig
              AuthConfig
-             BatchIngestConfig
-             CacheConfig
-             ClientMetaConfig
-             ConsensusConfig
-             DatabaseConfig
-           and $N others
+             EventConfig
+             PresenceConfig
+             RpcConfig
+             WebhooksConfig
+             kxed_plugins::security::config::SecurityConfig
 note: required by a bound in `needs_config`
   --> tests/ui/fail/on_unimplemented_hints.rs:10:20
    |
