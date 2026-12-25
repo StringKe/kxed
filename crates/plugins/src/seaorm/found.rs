@@ -248,6 +248,7 @@ where
             let status = match &rejection {
                 RawPathError::MissingPathParams => StatusCode::INTERNAL_SERVER_ERROR,
                 RawPathError::InvalidUtf8InPathParam(_) => StatusCode::BAD_REQUEST,
+                _ => StatusCode::BAD_REQUEST,
             };
             path_error(status, rejection.to_string())
         })?;
