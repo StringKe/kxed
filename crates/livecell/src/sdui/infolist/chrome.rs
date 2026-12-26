@@ -13,6 +13,7 @@ use std::cell::RefCell;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CollectMode {
     /// 诊断模式：仅收集实际可见并渲染的条目路径。
+    #[cfg(feature = "fly")]
     Rendered,
     /// 投影声明模式：收集全部声明的条目与就近依赖字段（忽略 `Entry::visible` 条件）。
     Declared,
@@ -27,6 +28,7 @@ thread_local! {
     static ENTRY_COLLECTOR: RefCell<Option<EntryCollector>> = const { RefCell::new(None) };
 }
 
+#[cfg(feature = "fly")]
 fn collect_entries_with_mode(mode: CollectMode, render: impl FnOnce()) -> Vec<String> {
     struct Guard(Option<EntryCollector>);
     impl Drop for Guard {

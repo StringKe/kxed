@@ -37,7 +37,7 @@ UDP 按来源 IP、`corr` 和过程名缓存已生成的回复。相同键的重
 
 ### 配对乱序回复
 
-以[行协议测试](tcp/client/tests.rs)为例，发送 `REQ:1:alpha`、`REQ:2:beta`。即使先收到 `RESP:2:ok-beta`，第二个调用也能拿到自己的响应。没有匹配请求的 `PUSH:hello` 单独进入推送队列。
+以[行协议测试](tcp/client/tests/mod.rs)为例，发送 `REQ:1:alpha`、`REQ:2:beta`。即使先收到 `RESP:2:ok-beta`，第二个调用也能拿到自己的响应。没有匹配请求的 `PUSH:hello` 单独进入推送队列。
 
 1. 提供能创建 `kxed::net::codec::Decoder` 和 `Encoder` 实现的工厂。读写两侧分别创建实例。行协议可传 `LinesCodec::new`，生产环境应按协议设置帧长上限。
 2. 实现 `TcpFrameCorrelator<Req, Resp>`。`request_id` 与 `response_id` 提取相同类型的关联 ID。`submit` 缺 ID 会返回 `MissingCorrelationId`，同一会话有相同 ID 在等待时返回 `DuplicateCorrelationId`。

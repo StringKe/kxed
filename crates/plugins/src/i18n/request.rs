@@ -179,7 +179,7 @@ impl RequestLanguage {
         Self::negotiate_with_request(setup, headers, None, None, policy, None, false)
     }
 
-    #[cfg(any(test, feature = "web-ssr"))]
+    #[cfg(feature = "web-ssr")]
     pub(crate) fn negotiate_for_ssr(
         setup: Arc<LanguageSetup>,
         headers: &HeaderMap,

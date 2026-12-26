@@ -294,7 +294,7 @@ async fn operation_action_runs_once_in_view_edit_list_and_blocks_revoked_or_miss
     assert!(failed.effects.iter().any(|effect| matches!(
         effect,
         crate::Effect::Validation { errors }
-            if errors.get(&modal_field(&key, "note")).is_some_and(|v| v.to_string().contains("bad note"))
+            if errors.get(modal_field(&key, "note").as_str()).is_some_and(|v| v.to_string().contains("bad note"))
     )));
     view.assert_has_errors().assert_see("keep-me");
     counters.fail_field.store(false, SeqCst);

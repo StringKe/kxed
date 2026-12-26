@@ -212,6 +212,40 @@ let app = kxed::App::new().http_router(routes);
 5. 正文可能来自不可信的人时，在保存或展示前自己处理。框架不过滤 `RichText` 的内容。
 6. 在应用里验证：打开已有记录，不改内容直接保存，数据库里的正文不变；再插入一张图片保存，详情页能显示。
 
+## Livecell / SDUI / Fly 统一组合与契约升级
+
+本轮移除旧双轨与位置专属接口，将动作、插槽、字段联动与页面组合收口为统一声明。先在应用里搜索下表第一列的旧名字并按第三列替换。
+
+| 已删除或变更的接口 | 现在的行为 | 迁移 |
+| --- | --- | --- |
+| `OperationAction::resource_action(&self)` | 已删除（此前会丢弃授权与执行回调） | 改用 `op.into_action()` 或 `ResourceAction::from(op)`，无损保留全部回调 |
+| `OperationAction::authorize`（在页面与直接调用间上下文不同） | 渲染期目标可见性走 `authorize_target(&OperationTargetCtx)`；提交期 `authorize` 统一接收已校验表单数据 | 按钮是否显示改写到 `authorize_target`，依赖表单字段的业务鉴权留在 `authorize` |
+| `ResourceContract::actions() -> Vec<ResourceAction>` | 改为实例方法 `fn actions(&self) -> Vec<ResourceAction>`，可直接捕获 service/db | 给签名补上 `&self`，业务动作迁入 `OperationAction` 消除 `actions`/`authorize_action`/`run_action` 三处拆分 |
+| `hint_action`、`Field::after_label_component`、`Section::heading_suffix` | 已删除；字段 8 个插槽与 `Section`/`CollapsePanel`/`Drawer`/`Modal`/`Table` 统一收 `IntoSchemaSlot`（文本自动 HTML 转义，组件与 `Action` 原位保留在 `RenderCtx`） | 直接把文本、组件、动作或元组传入 `after_label` / `after_content` / `Section::header_actions` / `Section::footer`；原始 HTML 显式传 `PreEscaped` 或 `SchemaSlot::raw_html` |
+| `Section::body_visible_when`（此前仅视觉隐藏） | 容器 `visible_when` 与 `body_visible_when` 统一向子字段传播条件：隐藏即不校验不提交，除非子字段显式 `.saved(true)` | 纯视觉折叠改用 `Section::collapsible()` / `collapsed()`；整组停用不再需要给每个子字段重复写 `visible_when` |
+| `ResourceContract::{create_form, edit_form, validator, create_validator, edit_validator, dehydrator, create_dehydrator, edit_dehydrator}` | 已删除，统一为 `FormScope { Create, Edit, InlineEdit, Import }` + `form_for(&self, scope)` / `validator_for(&self, scope)` / `dehydrator_for(&self, scope)` | 按 `scope` 覆写 `form_for`（或继续用静态 `form()`）；自定义校验/脱水只覆写 `validator_for` / `dehydrator_for`，新建、编辑、行内编辑与导入一致生效 |
+| `FormChangeHandler`、`ResourceContract::form_change()` | 已删除 | 改在字段旁写 `.depends_on([...])`、`.after_state_updated(...)`、`.after_state_updated_async(...)` 与 `Select::remote_options(...)` / `options_async_with(...)`；Repeater 同行用 `get_sibling` / `set_sibling_if_empty`，无关选择字段自动保留浏览器本地处理 |
+| `ResourceContract::render_hook` 与 `ListPage`/`ViewPage`/`CreatePage`/`EditPage::page(ResourcePage)` | 已删除 | 改用 `ResourceContract::{list_slots, view_slots, create_slots, edit_slots}` 或页面 `.slots(PageSlots::new()...)` 逐块替换 `header`/`actions`/`summary`/`content`/`sidebar`/`footer`；自定义页用 `PageWorkbench` + `RefreshPlan` 托管刷新 |
+| 详情页手工维护 `detail_fields()` / `record_value()` 仅为了补展示字段 | `default_record_value` 自动收集 `detail()` 中的条目与 `Entry::needs_fields` / `Schema::needs_fields` / `SchemaComponent::projected_fields()` | 常规详情直接写 `detail()` 即可保留真实 `0`/`false`/`""`；仅极端动态分支或脱敏场景保留 `detail_fields()` / `record_value()` |
+
+## 框架一致性与行为语义变更
+
+下表列出框架级正确性与一致性治理中影响调用方的接口或默认语义变化。
+
+| 模块与接口 | 现在的行为 | 迁移 |
+| --- | --- | --- |
+| 表前缀与 `AppStorageDefaults`（`Cache`/`Notify`/`Settings`/`Rollups`/`DomainEvents`） | 统一复用 `AppStorageDefaults` 与 `prefixed_table_name`（自动补 `_`、拒绝空串）；`SettingsPlugin::with_table_prefix` / `with_audit_table_prefix` 改为返回 `Self` 延迟校验 | 新应用只需在全局设 `AppStorageDefaults`；已有裸拼接物理表（如 `owncache_entries`）用 `with_tables` 显式映射原表名，切勿静默改表名 |
+| `IdentityPlugin::default()` | 跟随配置 `identity.backend` 解析后端，并与 `database.auto_migrate` 保持一致；与 `with_memory()` / `with_sql()` 冲突时报错 | 删除为绕过旧默认行为写的重复切换代码；确认 `identity.backend` 与实际部署一致 |
+| `NotifyStoreBackend::insert_notification_batches` | 删除非原子默认逐条循环，未实现原子批量的自定义存储写前拒绝 | 自定义后端实现原子批量接口，或调用方改用显式非原子入口 `NotifyMany::send_individually()` |
+| `DomainEvents` 普通 `subscribe` | 默认 `SubscriptionMode::EveryEvent` 逐条投递，不再按 `entity_key` 水位丢弃重试事件 | 需要按实体只保留最新状态的订阅显式改为 `.latest_per_entity()` 或 `subscribe_versioned*` |
+| `StateMachine` / `DomainEvents` / `Search` 事务写入 | 事务写入绑定已选 SQL 存储与表前缀，对非 SQL 句柄传入 SQL 事务写前返回 `Unsupported` | 确保使用事务的句柄已配置为 SQL 后端 |
+| `kxed-spreadsheet` 异步导入 | 严格按 `AsyncImportRequest.mode` 执行提交与回滚，忽略冲突的 `ImportOptions.mode` | 在 `AsyncImportRequest` 上声明唯一提交模式 |
+| `Delivery` 资产上传与发布 | 存储层原子拒绝同名不同内容覆盖，返回 `DeliveryError::AssetConflict`（HTTP 409） | 每次发布不同内容使用独立文件名或内容寻址路径 |
+| `Resident` 回包解码失败 | 处理器已执行后的出站解码失败报 `ResidentCallError::ReplyUndeliverable`（`may_have_executed() == true`） | 调用方按 `may_have_executed()` 判断是否可安全自动重试 |
+| `TaskSpec` 唯一键与互斥策略 | 统一由任务声明的提交策略作用于直接、批量、`.then`/`.catch` 与定时触发；内存模式注册前拒绝声明互斥或唯一键的定时计划 | 核对后继与定时任务上的 `UNIQUE`/`EXCLUSIVE_POLICY` 声明，内存模式移除冲突声明或改用持久存储 |
+| `kxed_core::handler::CallFailure` 与 `kxed_utils::time::floor_bucket_secs` | `CallFailure` 新增 `error_code(&self) -> &str` 保留动态业务错误码；`floor_bucket_secs` 拒绝非整秒 `Duration` 返回 `None` | 按业务码匹配/上报改用 `error_code()`；亚秒分桶改用 `floor_bucket_ms` / `floor_bucket_nanos` |
+| `@kxed/solid` SSR 脱水、`WebSsr` 清单与 `InspectPlugin` | Solid 脱水仅保留单一作用域键；`WebSsr` 与 Vite 插件共用 `server/build-id` 入口清单；仅启用 `InspectPlugin` 默认不再向 HTML 注入 DebugBar | 重建前端产物以写入 `server/build-id` 入口；需要页面调试条时显式启用 `DebugBarPlugin` |
+
 ## 部署前如何判断能否继续
 
 1. **先核对配置**。对同一套启动参数运行 `./app config check`，再用 `./app config show` 看实际值。收发邮件的配置按[三个子段](../../crates/plugins/docs/MAIL.md#配置)迁移。多副本或拆分 `web`/`worker` 时，先按[四种拓扑与切换](SCALING.md#四种进程拓扑组合与切换)核对 `server.multi_process`、共享存储与 `database.auto_migrate`。外部服务连通性另行测试。

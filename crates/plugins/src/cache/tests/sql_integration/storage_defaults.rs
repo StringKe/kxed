@@ -6,7 +6,14 @@ use sea_orm_migration::SchemaManager;
 
 #[tokio::test]
 async fn app_storage_defaults_and_table_prefix_precedence_apply_to_cache() {
-    let cases: [(&str, Option<&str>, Option<&str>, Option<CacheTables>, &str); 4] = [
+    type PrefixCase<'a> = (
+        &'a str,
+        Option<&'a str>,
+        Option<&'a str>,
+        Option<CacheTables>,
+        &'a str,
+    );
+    let cases: [PrefixCase<'_>; 4] = [
         ("default", None, None, None, "kxed_cache_entries"),
         ("app_defaults", Some("org"), None, None, "org_cache_entries"),
         (

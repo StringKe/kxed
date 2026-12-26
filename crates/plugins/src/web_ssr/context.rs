@@ -153,6 +153,7 @@ pub fn extract_safe_headers(headers: &HeaderMap) -> BTreeMap<String, String> {
 }
 
 /// 从 `AppCtx`、`RequestContext` 与已注册官方插件装配默认 `KxedSsrContext`。
+#[allow(clippy::too_many_arguments)]
 pub async fn assemble_default_context(
     ctx: &AppCtx,
     headers: &HeaderMap,

@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 /// 字段联动回调错误：同时兼容纯 SDUI 字符串错误与 Fly `ResourceError`。
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum FieldHookError {
     Message(String),
     #[cfg(feature = "fly")]

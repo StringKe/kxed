@@ -6,6 +6,11 @@ use crate::sdui::table::SharedRecordSource;
 use crate::sdui::{RenderCtx, RenderSink, Schema, SchemaRender};
 use serde_json::Value;
 
+type FormSchemaBuilder<P> = Box<dyn Fn(&P, &PageScope) -> Schema + Send + Sync>;
+type FormValueLoader<P> = Box<dyn Fn(&P, &PageScope) -> Value + Send + Sync>;
+type FormSubmitter<P> = Box<dyn Fn(&P, &PageScope, Value) -> FormSubmitFuture + Send + Sync>;
+type TableSourceBuilder<P> = Box<dyn Fn(&P, &PageScope) -> SharedRecordSource + Send + Sync>;
+
 pub(crate) struct TabsEntry {
     pub(crate) key: &'static str,
     pub(crate) tabs: PageTabs,
@@ -14,15 +19,15 @@ pub(crate) struct TabsEntry {
 pub(crate) struct FormEntry<P> {
     pub(crate) key: &'static str,
     pub(crate) form: FlyForm,
-    pub(crate) schema: Box<dyn Fn(&P, &PageScope) -> Schema + Send + Sync>,
-    pub(crate) load: Box<dyn Fn(&P, &PageScope) -> Value + Send + Sync>,
-    pub(crate) submit: Box<dyn Fn(&P, &PageScope, Value) -> FormSubmitFuture + Send + Sync>,
+    pub(crate) schema: FormSchemaBuilder<P>,
+    pub(crate) load: FormValueLoader<P>,
+    pub(crate) submit: FormSubmitter<P>,
 }
 
 pub(crate) struct TableEntry<P> {
     pub(crate) key: &'static str,
     pub(crate) table: FlyTable,
-    pub(crate) source: Box<dyn Fn(&P, &PageScope) -> SharedRecordSource + Send + Sync>,
+    pub(crate) source: TableSourceBuilder<P>,
 }
 
 /// 供 `PageBody` 渲染工作台已注册部件的对象安全桥接接口，避免 `PageBody<'a>` 引入泛型 `<P>`。

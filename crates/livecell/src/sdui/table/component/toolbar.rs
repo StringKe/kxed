@@ -2,9 +2,9 @@
 
 use super::Table;
 use crate::sdui::Size;
-use crate::sdui::schema::{
-    Closure, IntoClosure, IntoSchema, IntoSchemaSlot, SchemaSlot, SchemaSource,
-};
+#[cfg(feature = "fly")]
+use crate::sdui::schema::IntoSchema;
+use crate::sdui::schema::{Closure, IntoClosure, IntoSchemaSlot, SchemaSlot, SchemaSource};
 use crate::sdui::table::filter::{
     AdvancedSearch, DEFAULT_VISIBLE_FILTERS, FilterBar, FilterTexts, FilterTier, FiltersLayout,
     TableFilter, wrap_tier,

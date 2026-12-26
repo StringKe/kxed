@@ -20,7 +20,7 @@ pub(crate) use server::CompressionLevel;
 pub(crate) use server::{
     CompressionSettings, H2Settings, HttpListenerConfig, HttpServeConfig, ListenerBinds,
     ServerBindings, ServerConfig, TlsKeyExchangePolicy, TlsSettings, is_grpc, process_capabilities,
-    validate_listener_name, validate_udp_idle_timeout,
+    validate_listener_name,
 };
 #[cfg(feature = "static-files")]
 pub(crate) use static_files::IMMUTABLE_MATCH;
@@ -30,9 +30,7 @@ pub use tasks::{
     MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
     MAX_TASK_SCHEDULED_HORIZON_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
 };
-pub(crate) use tasks::{
-    TaskStorageBackend, TasksConfig, validate_task_concurrency, validate_task_settings,
-};
+pub(crate) use tasks::{TaskStorageBackend, TasksConfig};
 
 pub(crate) async fn wait_for_watch(shutdown: &mut watch::Receiver<bool>) {
     let _ = shutdown.wait_for(|stopped| *stopped).await;

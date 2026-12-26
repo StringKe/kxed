@@ -175,7 +175,8 @@ fn container_visible_when_propagates_to_child_validation_and_dehydration() {
         if saved { field.saved(true) } else { field }
     };
 
-    let builders: [(&str, Box<dyn Fn(bool) -> Schema>); 6] = [
+    type SchemaBuilder = Box<dyn Fn(bool) -> Schema>;
+    let builders: [(&str, SchemaBuilder); 6] = [
         (
             "Section::body_visible_when",
             Box::new(move |saved| {

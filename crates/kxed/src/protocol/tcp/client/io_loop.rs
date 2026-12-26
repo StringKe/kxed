@@ -125,7 +125,13 @@ pub(super) fn abandon_or_reap_waiter<Id, Resp>(
         }
     };
     if should_reap {
-        let _ = spawn_waiter_reaper(Arc::clone(waiters), alive.clone(), id.clone(), token, grace);
+        drop(spawn_waiter_reaper(
+            Arc::clone(waiters),
+            alive.clone(),
+            id.clone(),
+            token,
+            grace,
+        ));
     }
 }
 
@@ -193,13 +199,13 @@ where
             }
         };
         if should_reap {
-            let _ = spawn_waiter_reaper(
+            drop(spawn_waiter_reaper(
                 Arc::clone(&self.waiters),
                 self.alive_tx.subscribe(),
                 self.id.clone(),
                 self.token,
                 self.grace,
-            );
+            ));
         }
     }
 

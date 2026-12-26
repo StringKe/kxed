@@ -8,7 +8,8 @@
 
 | 使用场景 | 需要确认的行为 | 验证入口 |
 | --- | --- | --- |
-| 资源表单覆写了 `ResourceContract::on_form_change` | 该方法拆出为独立 trait `FormChangeHandler`，通过 `ResourceContract::form_change(&self) -> Option<&dyn FormChangeHandler>` 显式声明，未声明的资源自动启用本地选择类字段优化 | [字段变化后查数据](crates/livecell/docs/FLY.md#字段变化后查数据) |
+| 后台资源用了 `OperationAction`、`FormChangeHandler`、`create_form`/`edit_form`、`render_hook`、`hint_action` 或 `Section::heading_suffix` | 已统一为 `OperationAction::into_action()` + `ResourceContract::actions(&self)`、字段自声明 `.depends_on`/`.after_state_updated*`、`FormScope` + `form_for`/`validator_for`/`dehydrator_for`、`PageSlots` 与统一 `SchemaSlot`；容器 `visible_when`/`body_visible_when` 隐藏即不校验不提交 | [Livecell / SDUI / Fly 升级](docs/how-to/UPGRADING.md#livecell--sdui--fly-统一组合与契约升级) |
+| 插件表前缀、Identity 存储、Notify 批量、DomainEvents 订阅、事务或前端 SSR 脱水 | 统一走 `AppStorageDefaults` 与 `_` 表前缀；`IdentityPlugin::default()` 跟随 `identity.backend`；`Notify` 自定义后端须显式实现原子批量；`DomainEvents` 默认逐条投递（按实体水位须显式 `.latest_per_entity()`）；非 SQL 句柄写前拒绝 SQL 事务 | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
@@ -34,7 +35,7 @@
 
 - **Livecell/SDUI/Fly 界面卡顿全面优化（`kxed-view-core`、`kxed-livecell`、`kxed-plugins`：`sdui`、`fly`、`auth`、`identity`）**。
   - 按稳定 `id` / `data-livecell-key` 最小区域补丁与零变化短路：新增 `PatchOp::{RegionPatch, RegionInsert, RegionRemove, RegionMove}` 协议操作、服务端零拷贝 HTML 区域差分（`region_diff`）与渲染零变化短路；`PanelPage` 缓存侧栏/顶栏外壳（`CachedShell`），内层表单、弹窗与表格交互仅下发最小变化区域，目标不唯一时 fail-closed 触发重同步。
-  - 本地选择类字段与纯客户端交互：`FormChangeHandler` 独立 trait 替代 `ResourceContract::on_form_change`，未声明后端联动且无实时依赖的弹窗与表单选择类字段通过 `<script data-livecell-local>` 清单在浏览器端零请求当帧更新并跨局部刷新/重连保留；表格密度切换、Toast 关闭及草稿筛选输入改纯本地先行。
+  - 本地选择类字段与纯客户端交互：未声明后端联动且无实时依赖的弹窗与表单选择类字段通过 `<script data-livecell-local>` 清单在浏览器端零请求当帧更新并跨局部刷新/重连保留（后续已升级为字段级精准差集保留）；表格密度切换、Toast 关闭及草稿筛选输入改纯本地先行。
   - 多选勾选与清除键当帧反馈：选项列表常驻勾选图标与清除键，由 `aria-selected` / `data-checked` 与 `hidden` 驱动当帧切换。
   - 浏览器热路径渲染减负：`morph.updated` 携带局部 `scope`、缓存 `--kxed-delay-busy`、`KxedFieldStore` 拆分为按路径独立订阅信号（含父子路径重叠通知）。
   - 服务端同轮鉴权与身份查询去重：`crates/plugins` 合并为单 `TURN_CACHES` 作用域，为身份/租户/会话查询提供 in-flight 合并与同轮去重，写操作自动失效，不跳过任何登录、撤销或权限检查。
@@ -94,9 +95,8 @@
   - 新增 `Infolist::form_fields(schema, names)`：按名字从表单取字段作条目，与手写 `entry` 混排并保持声明顺序，详情页自己分组时用；敏感字段与此刻不可见的字段不出条目，敏感字段名在声明时即从记录投影剔除。
   - 选项类字段（`Select`、`Radio`、`ToggleButtons`、`SegmentedControl`、`CheckboxList`、`ChipGroup` 等）在声明选项时登记选项文字，`from_schema` 与 `form_fields` 显示的条目据此把取值换成选项文字；不在选项里的存量取值原样显示。`from_schema` 的布尔与日期字段改用对应条目，默认 `columns_md(2)`。用法见[表单投影](crates/livecell/docs/SDUI-CHARTS.md#从表单生成详情和列)。
 - **`Section` 标题后可以放控件，正文可以按字段值收起（`kxed-livecell`：`sdui::layouts`）**。
-  - 新增 `Section::heading_suffix(component)`：控件排在标题和问号之后，与标题垂直居中，例如启用开关。控件与正文字段一样进绑定、校验与提交面。折叠分节里控件改排在正文最前面。
-  - 新增 `Section::body_visible_when(Condition)`：条件为假时正文整块收起，只剩标题，浏览器当帧切换。它只管显示，正文字段的校验与提交面仍由各字段的 `visible_when` 与 `saved` 决定。用法见[分节](crates/livecell/docs/SDUI-LAYOUT.md)。
-  - 没用这两个方法的 `Section` 输出不变。
+  - 现已统一由 `Section::header_actions(slot)` 与 `Section::body_visible_when(Condition)` 承载，且容器条件统一向子字段传播（隐藏即不校验不提交，`.saved(true)` 显式保留；纯视觉折叠用 `collapsed()`）。用法见[分节](crates/livecell/docs/SDUI-LAYOUT.md)。
+  - 没用这些方法的 `Section` 输出不变。
 - **小游戏社交竞技与裂变协议扩展及分享返回修复（2026-12-22，`@kxed/solid@0.0.19-alpha.2`、`@kxed/game-core@0.0.19-alpha.6`）**：
   - `@kxed/solid`：`SubAppLifecycleEvent` 新增 `SubAppRewardGrantedEvent`（`type: 'reward_granted'`），`SubAppPlayerInfo.avatarNo` 收紧为正整数 `number`。
   - `@kxed/game-core`：修复 `invokeGameShare` 忽略宿主返回值导致取消分享或旧宿主无返回被误判为成功的问题，取消返回 `{ shared: false, method: 'cancelled' }`，旧宿主无返回按 fail-closed 返回 `{ shared: false, method: 'none' }`，且不透传发放凭证；新增 `getDailyConfig`、`queryLeaderboard`（真实玩家与不占名次的系统目标分判别联合）、`setRegionState`、`getRewardPolicy`、`requestReward`（必填 `idempotencyKey` 且仅认后端有效 `grantToken`）、`checkRewardStatus`、`openAuth`、`onRewardGranted` 及对应类型与常量；扩展 `getSessionTicket`（支持 `mode`/`periodId` 隔离缓存）、`submitScore` 与 `reportMilestone` 服务端回执解析，扩充 `DEFAULT_ALLOWED_GAME_EVENTS` 社交营销白名单，独立运行（`standalone`）全部安全降级且保持旧游戏兼容。
@@ -801,6 +801,22 @@
 
 ### 变更
 
+- **Livecell / SDUI / Fly 统一动作、Schema 插槽、字段联动与页面组合（`kxed-livecell`、`kxed-macros`、`kxed-plugins`、`kxed-spreadsheet`）**。逐项替换对照见[升级指南](docs/how-to/UPGRADING.md#livecell--sdui--fly-统一组合与契约升级)。
+  - **统一 Action**：删除丢弃闭包的 `OperationAction::resource_action(&self)` 与孤立 `$operation.<name>.confirm` 路径，改为无损 `into_action()` / `From<OperationAction<I>> for ResourceAction`；`ResourceContract::actions(&self)` 改为实例方法；`OperationAction` / `ResourceAction` 实现 `SchemaComponent` 可直接嵌入字段与分区插槽并自动收集；`PageActions` 与 `FlyTable::actions` 原生支持自包含执行；Bulk 两步预览强制校验目标绑定；新增 `OperationTargetCtx` 与 `authorize_target(...)` 分离渲染期目标可见性判断与提交期带已校验表单数据的 `authorize(...)`。
+  - **统一 Schema 组合与清晰可见性/校验语义**：新增 `SchemaSlot` / `IntoSchemaSlot<M>` 统一接入 8 个字段/条目插槽与 `Section::{header, header_actions, footer}`、`CollapsePanel::{content, extra}`、`Drawer::{header_actions, footer}`、`Modal::footer`、`Table::{toolbar, header, footer}`（默认 HTML 转义并在收集模式穿透）；删除 `hint_action.rs`、`Field::after_label_component`、`Section::heading_suffix`；容器 `visible_when` / `body_visible_when` 统一向子字段传播（隐藏即不校验不提交，`.saved(true)` 显式保留；纯视觉折叠用 `collapsed()`）；`ResourceContract` 删除 8 个拆分表单/校验/脱水方法，统一为 `FormScope` + `form_for` / `validator_for` / `dehydrator_for`。
+  - **字段自声明联动与精准局部 `local_choices`**：删除 `FormChangeHandler` 与 `ResourceContract::form_change()`；所有字段新增 `.depends_on` / `.after_state_updated` / `.after_state_updated_async`（原生支持 Repeater `row_scope` 与 `*_sibling*`）；`Select` 新增带表单上下文的 `remote` / `remote_options` / `options_async_with`；事件期通过 `event_seq` / `field_seq` 拦截乱序异步响应；仅给某字段挂服务端联动时，无关的本地选择字段（如 `currency`）继续留在 `lc-local`；编辑页与新建页无状态 `options_async` 保持与记录查询并发加载。
+  - **标准页逐块替换、自定义页工作台与详情就近投影**：`ResourcePage` 新增 `summary`/`sidebar`/`footer`/`header` 控制，`ResourceContract` 新增 `list_slots`/`view_slots`/`create_slots`/`edit_slots` 并删除 `render_hook` 与破坏性整壳 `.page(ResourcePage)`；新增 `PageWorkbench` + `RefreshPlan` 托管自定义页部件事件与拓扑序去重刷新；`default_record_value` 自动收集 `detail()` 中条目与 `Entry::needs_fields` / `Schema::needs_fields` / `SchemaComponent::projected_fields()` 声明的字段进入白名单投影，保留真实 `0`/`false`/`""`。
+
+- **应用装配、插件存储默认值与行为语义统一（`kxed-core`、`kxed-runtime`、`kxed-plugins`、`kxed-spreadsheet`、`kxed-utils`、`kxed`、`@kxed/solid`）**。逐项迁移见[框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更)。
+  - **表前缀与 `AppStorageDefaults`**：`Cache`、`Notify`、`Settings`、`Rollups`、`DomainEvents` 统一复用 `AppStorageDefaults` 与 `prefixed_table_name`（统一自动补 `_` 并一致拒绝空串），优先级统一为「逐表指定 > 插件显式前缀 > 配置项 > `AppStorageDefaults` > 组件默认」；`SettingsPlugin::with_table_prefix` / `with_audit_table_prefix` 统一为链式 `-> Self` 延迟校验。
+  - **Identity 与 SeaORM 存储选择**：`IdentityPlugin::default()` 改为跟随 `identity.backend`，显式 `with_memory()` / `with_sql()` 与配置冲突时在预检和启动期直接报错；`build_sql_store` 严格遵守 `database.auto_migrate`，消除 `auto_migrate=off` 建表与双套表。
+  - **Notify 批量原子性与显式逐条入口**：删除 `NotifyStoreBackend::insert_notification_batches` 的非原子默认循环，未实现原子批量的自定义后端写前拒绝；新增显式非原子入口 `NotifyMany::send_individually()`。
+  - **DomainEvents 订阅模式**：默认 `SubscriptionMode::EveryEvent` 逐条投递，不再因 `entity_key` 水位静默跳过重试事件；按实体取最新状态须显式声明 `.latest_per_entity()` 或 `subscribe_versioned*`，回执与统计保留丢弃原因与水位。
+  - **事务后端一致**：`StateMachine`、`DomainEvents` 与 `Search` 的事务写入严格绑定已选 SQL 存储与表前缀，对非 SQL 句柄传入 SQL 事务在写前返回 `Unsupported`。
+  - **Spreadsheet 异步导入模式**：`execute_streaming_import` 严格按 `AsyncImportRequest.mode` 执行提交与回滚，忽略冲突的 `ImportOptions.mode`。
+  - **Resident 错误分类与 Task/Cron 策略**：处理器执行后出站应答解码失败改报 `ResidentCallError::ReplyUndeliverable`（`Indeterminate`，`may_have_executed() == true`）并在解码后统计指标；`TaskSpec` 唯一键与互斥策略由统一提交策略解析作用于直接/批量/`.then`/`.catch`/定时触发，内存模式在注册前拒绝声明互斥或唯一键的定时计划。
+  - **错误码、时间分桶与客户端/SSR 契约**：`CallFailure` 新增 `error_code(&self) -> &str` 保留动态业务错误码（`code()` 继续作低基数指标分类）；`floor_bucket_secs` 对非整秒 `Duration` 返回 `None`（新增 `floor_bucket_ms` / `floor_bucket_nanos`）；`@kxed/solid` 的 `createSsrDehydrationStore` 仅保留单一作用域键；Vite 与 `WebSsrPlugin` 共享 `server/build-id` 入口清单契约；`InspectPlugin` 默认旁路采集不再向 HTML 注入 DebugBar 脚本。
+
 - **没有注册 `App::report_errors` 时，后台失败也写 `error` 日志（`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。字段与脱敏范围见[没有注册回调时的日志](crates/core/src/report/README.md#没有注册回调时的日志)。
   - 任务结算为 `failed`、`dead` 或 `lost` 时写一条 `Task failed`，带 `task_id`、`name`、`status`、`code` 与 `error`。此前只计指标，日志里没有记录。注册了回调的应用不写这条。
   - 事件订阅函数返回 `Err`、任务接管次数用尽、认证观察者 panic 与缓存后台刷新 panic 的日志由 `warn` 改为 `error`。按 `error` 级别告警的应用会开始收到它们。
@@ -1351,6 +1367,18 @@
 - **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
+
+- **框架核心正确性、取消回收与交付检查修复（`kxed-ledger`、`kxed-core`、`kxed-runtime`、`kxed-plugins`、`kxed`、`@kxed/capacitor`、`@kxed/rpc-client`）**。
+  - **Ledger 待提交可见性（F01）**：分片内拆分已确认与待确认引擎，落盘回执前读请求只见已确认余额、重复请求共享等待回执不再提前返回 `Exists`，等待时不持提交器锁，失败唤醒全部等待者并隔离失败分片。
+  - **BatchIngest SQLite 原子入队（F02）**：`enqueue_many` 放入单一事务，确认回滚后才报 `NotExecuted`（结果不明报 `BackendIndeterminate`），`flush()` 向上传播积压查询错误。
+  - **Consensus 批量幂等去重（F03）**：单节点与三节点 Raft 在 `propose_batch` 与日志应用阶段逐项推进去重窗口，保持容量 0/1/2/10000 语义与副本确定性一致。
+  - **HTTP 响应编码错误传播（F04）**：`Json`/`Form`/响应头构造失败打标并在 `(StatusCode, R)` 等外层组合器传播 500，不再返回 HTTP 201 配 500 正文。
+  - **App/Plugin 预检与生效配置一致（F08/F09）**：`check_config` 与 `start` 共享 `provided_capabilities`、内置 `ProcedurePlugin`、框架保留状态与 builder 覆盖后的 `ResolvedAppConfig`。
+  - **Redis 本地备用总线作用域（F13）**：同一 `AppCtx` 多次 `broadcast_or_local()` 共享应用级本地总线，不同应用间保持隔离。
+  - **Delivery 制品不可变保护（F15）**：存储层与发布/上传入口原子拒绝同名不同内容覆盖（`DeliveryError::AssetConflict` / HTTP 409），撤销新构建回选旧清单后摘要严格匹配。
+  - **TCP 取消窗口回收与 HTTP 半开探测归还（F16/F17）**：TCP 连接接管请求四态生命周期，外层取消按同宽限规则回收窗口并吸收迟到回包；HTTP Client 解耦半开探测名额归还与上游失败计数，`TooLarge`/取消/早退不再锁死半开状态。
+  - **Cache SQLite `SortedSet` 集合级 TTL（F32）**：新增与累加成员在同一事务内继承集合期限，与内存后端一致。
+  - **前端传输取消与混合重连、SSR 语言协商、特性导出与交付检查（F18/F19/F22/F24/F28–F31）**：Capacitor 传输每次异步等待后重检 `AbortSignal`；`hybridTransport` 保留 `noAutoReconnect`；Web SSR 共用完整 `RequestLanguage` 协商（含 `?locale=`）；补齐 `identity-*`/`dns`/`web-ssr`/`domain-events` 特性导出与测试声明；对齐 Dockerfile 1.101.0、`deploy/compose/smoke.sh` 严格错误传播与精确 JSON 数值比较、`crates/view/README.md` 测试命令及 `clients/Cargo.lock`。
 
 - **局部更新之后，浏览器不再停在旧画面（`kxed-livecell`）**。用 `ctx.patch`、`ctx.morph` 或 `realtime` 改过页面的一块后，如果下一次整页渲染与更早那次相同，服务端此前会认为没有变化，浏览器一直显示局部更新的内容。例如卡片先打开再关闭，页面仍显示打开。现在局部更新送达后的下一次整页渲染固定带完整页面，返回错误或校验失败时也一样。
   - `LiveTest::html()` 在每条命令返回后都是最新的整页内容，包括期间由推送触发的渲染。应用测试断言画面时用它或 `assert_see`，不要在 `effects()` 里找整页 `Effect::Morph`：画面没变时回执不带更新，有变化时通常只带局部补丁。
