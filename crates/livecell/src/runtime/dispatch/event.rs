@@ -240,13 +240,13 @@ impl LivecellRuntime {
             .styles(state.component.styles())
             .scripts(state.component.scripts());
         let mut view_assets = crate::AssetCollector::new();
+        let mut notification_assets = None;
         match self
             .inner
             .record_notifications(&state.session, &message.page, drafts)
         {
             Ok(Some(notification)) => {
-                assets.extend(&notification.assets);
-                view_assets.extend_assets(&notification.view_assets);
+                notification_assets = Some((notification.assets, notification.view_assets));
                 effects.push(notification.effect);
             }
             Ok(None) => {}
@@ -301,6 +301,9 @@ impl LivecellRuntime {
             state,
             &assets,
             &[&view_assets.finish()],
+            notification_assets
+                .as_ref()
+                .map(|(notif_assets, notif_views)| (notif_assets, notif_views)),
             &mut effects,
         );
         let response = self.inner.finalize_command_response(
@@ -320,11 +323,11 @@ impl LivecellRuntime {
             operation_count,
         )?;
         if !response.0.assets.is_empty() && response.0.assets == asset_descriptors {
-            self.inner
-                .assets
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .extend(&assets);
+            let mut registered = self.inner.assets.lock().unwrap_or_else(|e| e.into_inner());
+            registered.extend(&assets);
+            if let Some((notif_assets, _)) = &notification_assets {
+                registered.extend(notif_assets);
+            }
         }
         let config = &self.inner.config;
         Ok(remember_processed(state, message, response, config))

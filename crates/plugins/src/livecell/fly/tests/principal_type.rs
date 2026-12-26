@@ -1,7 +1,8 @@
 //! 代登录、首屏与 Livecell 命令使用同一主体类型，保留被代登录账户和操作者的 ID。
 
 use super::principal_fixture::{
-    PrincipalPage, assert_admin_command, assert_admin_event, principal_types,
+    PrincipalPage, assert_admin_command, assert_admin_command_with_caps, assert_admin_event,
+    principal_types,
 };
 use super::roster::Roster;
 use super::support::Browser;
@@ -223,12 +224,13 @@ async fn configured_principal_survives_navigation_after_get_admin() {
     for principal_type in principal_types() {
         let (mut running, mut browser, root_id) = login(&principal_type, None).await;
         let expected = PrincipalUid::new(principal_type.as_str(), root_id.as_str()).unwrap();
-        let body = assert_admin_command(
+        let body = assert_admin_command_with_caps(
             &mut browser,
             &expected,
             json!({
                 "kind": "navigate", "target": "/admin", "event_id": "nav-1", "payload": {}
             }),
+            Some("region-patch"),
         )
         .await;
         assert!(body["effects"].as_array().unwrap().iter().any(|effect| {
@@ -236,6 +238,21 @@ async fn configured_principal_survives_navigation_after_get_admin() {
                 .as_str()
                 .is_some_and(|html| html.contains(&format!("[{principal_type}#{root_id}]")))
         }));
+        let legacy_body = assert_admin_command(
+            &mut browser,
+            &expected,
+            json!({
+                "kind": "navigate", "target": "/admin", "event_id": "nav-legacy-1", "payload": {}
+            }),
+        )
+        .await;
+        assert!(
+            legacy_body["effects"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|effect| { effect["kind"] == "redirect" && effect["url"] == "/admin" })
+        );
         running.shutdown().await.unwrap();
     }
 }

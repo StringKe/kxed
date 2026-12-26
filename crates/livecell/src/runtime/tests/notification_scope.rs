@@ -138,7 +138,9 @@ async fn event_read_and_close_deliver_the_visible_notification_timer() {
         let mut command = message(&mounted, ClientKind::Event, method);
         command.revision = revision;
         command.calls[0].params = vec![serde_json::json!({"id": first.id})];
-        let response = runtime.handle(command, &viewer).await.unwrap();
+        let response = crate::with_region_patch_cap(true, runtime.handle(command, &viewer))
+            .await
+            .unwrap();
         assert!(response.error.is_none(), "{response:?}");
         assert!(has_notification(&response, visible), "{response:?}");
         assert!(has_notification(&response, "kxedNotification("));
@@ -150,6 +152,52 @@ async fn event_read_and_close_deliver_the_visible_notification_timer() {
                 .count(),
             1,
             "{method}"
+        );
+    }
+}
+
+#[cfg(feature = "sdui")]
+#[tokio::test]
+async fn legacy_client_notification_filters_timer_script_without_dropping_notice() {
+    use crate::sdui::{NotificationTheme, bundles::SDUI_COMPONENTS_SCRIPT};
+    let runtime = LivecellRuntime::default();
+    runtime.set_notification_renderer(NotificationTheme::new().limit(1).renderer());
+    runtime.page("/counter", || Subscribed).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/counter", None, viewer.clone())
+        .await
+        .unwrap();
+    let first = runtime
+        .notify_session(&mounted.session, "info", "first")
+        .unwrap();
+    let timer = crate::Assets::default()
+        .scripts([SDUI_COMPONENTS_SCRIPT])
+        .descriptors();
+    for (revision, method, visible) in [
+        (0, "notify", "first"),
+        (1, "$notifications.read", "first"),
+        (2, "$notifications.close", "updated"),
+    ] {
+        let mut command = message(&mounted, ClientKind::Event, method);
+        command.revision = revision;
+        command.calls[0].params = vec![serde_json::json!({"id": first.id})];
+        let response = runtime.handle(command, &viewer).await.unwrap();
+        assert!(response.error.is_none(), "{response:?}");
+        assert!(has_notification(&response, visible), "{response:?}");
+        assert!(!has_notification(&response, "Page updated"), "{response:?}");
+        assert!(
+            !has_notification(&response, "页面版本已更新"),
+            "{response:?}"
+        );
+        assert_eq!(
+            response
+                .assets
+                .iter()
+                .filter(|asset| **asset == timer[0])
+                .count(),
+            0,
+            "legacy client must not receive before_alpine timer script on {method}"
         );
     }
 }

@@ -58,7 +58,16 @@ pub(super) async fn assert_admin_event(
 pub(super) async fn assert_admin_command(
     browser: &mut Browser,
     expected: &PrincipalUid,
+    command: Value,
+) -> Value {
+    assert_admin_command_with_caps(browser, expected, command, None).await
+}
+
+pub(super) async fn assert_admin_command_with_caps(
+    browser: &mut Browser,
+    expected: &PrincipalUid,
     mut command: Value,
+    caps: Option<&str>,
 ) -> Value {
     let admin_page = browser.get("/admin").await;
     assert_eq!(admin_page.status, StatusCode::OK, "GET /admin: {expected}");
@@ -81,13 +90,17 @@ pub(super) async fn assert_admin_command(
     command["guard"] = json!(attr("guard"));
     command["csrf"] = json!(attr("csrf"));
     command["revision"] = json!(attr("revision").parse::<u64>().unwrap());
-    let request = kxed_core::http::Request::builder()
+    let mut builder = kxed_core::http::Request::builder()
         .method("POST")
         .uri("/_livecell")
         .header("content-type", "application/json")
         .header("host", "localhost")
         .header("origin", "http://localhost")
-        .header("cookie", browser.cookie.as_deref().unwrap())
+        .header("cookie", browser.cookie.as_deref().unwrap());
+    if let Some(caps) = caps {
+        builder = builder.header(kxed_livecell::CAPS_HEADER, caps);
+    }
+    let request = builder
         .body(kxed_core::http::body::Body::from(command.to_string()))
         .unwrap();
     let response = browser.router.call_oneshot(request).await;

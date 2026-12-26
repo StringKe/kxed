@@ -13,8 +13,8 @@ pub use kxed_plugins::livecell::sdui;
 pub use kxed_plugins::livecell::{
     ALPINE_VERSION, ASSET_VERSION, AddressError, AppCtxLivecell, AssetConfig, AssetDescriptor,
     AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource,
-    Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind, ClientMessage, CommandError,
-    CommandTransport, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
+    Assets, AuthorizeReason, CAPS_HEADER, Catalog, CatalogBuilder, ClientKind, ClientMessage,
+    CommandError, CommandTransport, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
     ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch,
     Document, DocumentError, Effect, EffectDelivery, EventCtx, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
     FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
@@ -37,7 +37,7 @@ pub use kxed_plugins::livecell::{
     UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, check_asset_directory,
     content_hash, current_procedures, current_upload_ctx, hooks, idle_metrics, into_live_error,
     kxed_view, mesh, negotiate, not_found_page, page_head_tags, runtime_error_of, runtime_metrics,
-    script, sse_response, sse_response_with_heartbeat, store, style, url,
+    script, sse_response, sse_response_with_heartbeat, store, style, url, with_region_patch_cap,
 };
 #[cfg(feature = "livecell-fly")]
 pub use kxed_plugins::livecell::{

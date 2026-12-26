@@ -94,18 +94,31 @@ pub(super) fn finalize_remount_assets(
     )
 }
 
-/// 事件响应资产清单：旧客户端若遇到未加载的新 `BeforeAlpine` 脚本，不替换页面 DOM（保护半填内容），改通过通知区展示可见刷新提示。
+/// 事件响应资产清单：旧客户端若遇到页面/组件自身引入的未加载 `BeforeAlpine` 脚本，不替换页面 DOM（保护半填内容），改通过通知区展示可见刷新提示。
+/// 通知区单独带入的脚本（如 toast 倒计时脚本）仅在旧客户端响应资产中过滤，不因此丢弃页面本体更新。
 pub(super) fn finalize_event_assets(
     inner: &RuntimeInner,
     page: &str,
     state: &mut PageState,
     assets: &Assets,
     views: &[&kxed_view::Assets],
+    notification_assets: Option<(&Assets, &kxed_view::Assets)>,
     effects: &mut Vec<Effect>,
 ) -> Vec<AssetDescriptor> {
-    let mut descriptors = merged_descriptors(assets, views);
+    let page_descriptors = merged_descriptors(assets, views);
+    let mut descriptors = match notification_assets {
+        Some((notif_assets, notif_view_assets)) => {
+            let mut combined_assets = assets.clone();
+            combined_assets.extend(notif_assets);
+            let mut combined_views = Vec::with_capacity(views.len() + 1);
+            combined_views.extend_from_slice(views);
+            combined_views.push(notif_view_assets);
+            merged_descriptors(&combined_assets, &combined_views)
+        }
+        None => page_descriptors.clone(),
+    };
     if !state.supports_region_patch {
-        let missing = descriptors
+        let missing = page_descriptors
             .iter()
             .filter_map(before_alpine_script_stem)
             .any(|stem| !state.loaded_before_alpine_scripts.contains(&stem));

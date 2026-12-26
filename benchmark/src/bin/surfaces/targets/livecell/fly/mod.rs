@@ -232,11 +232,12 @@ impl ListClient {
             .runtime
             .decode_command(body.as_bytes())
             .map_err(|error| format!("decode {}: {error:?}", kind.name()))?;
-        let handled = self
-            .runtime
-            .handle_decoded(decoded, &self.viewer)
-            .await
-            .map_err(|error| format!("{} event: {error:?}", kind.name()))?;
+        let handled = kxed::plugins::livecell::with_region_patch_cap(
+            true,
+            self.runtime.handle_decoded(decoded, &self.viewer),
+        )
+        .await
+        .map_err(|error| format!("{} event: {error:?}", kind.name()))?;
         let elapsed = started.elapsed();
         let (response, encoded) = (handled.response, handled.bytes);
         if let Some(error) = &response.error {

@@ -22,6 +22,13 @@ impl LivecellRuntime {
             message.calls[0].method == "$notifications.close",
         )?;
         state.revision = state.revision.saturating_add(1);
+        let supports_region_patch = crate::runtime::current_client_region_patch_cap()
+            .unwrap_or(state.supports_region_patch);
+        let assets = crate::runtime::delivery::response_descriptors(
+            &delivery.assets,
+            &[&delivery.view_assets],
+            supports_region_patch,
+        );
         let response = self.inner.finalize_command_response(
             ServerMessage {
                 version: PROTOCOL_VERSION,
@@ -33,7 +40,7 @@ impl LivecellRuntime {
                 returns: vec![serde_json::Value::Null],
                 dispatches: Vec::new(),
                 error: None,
-                assets: delivery.descriptors(),
+                assets,
                 effects: vec![delivery.effect],
             },
             1,
