@@ -5,15 +5,14 @@ use crate::fly::parts::form::confirm::{
     ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FormConfirm, FormConfirmView,
 };
 use crate::fly::parts::form::shell::{FormShell, render_form_shell};
-use crate::fly::resource::{ResourceContract, ResourceError};
+use crate::fly::resource::{FormScope, ResourceContract, ResourceError};
 use crate::sdui::{
-    Button, ComponentEvent, EventCtx, FormState, Link, MountReason, PageLanguage, RenderCtx,
-    Schema, Viewer,
+    Button, ComponentEvent, EventCtx, FormState, Link, LiveResult, MountReason, PageLanguage,
+    RenderCtx, Schema, Viewer,
 };
 use kxed_view::RenderSsr;
-use std::collections::BTreeMap;
 
-/// 新建页装载初始表单并并发预加载 `Select::options_async` 选项。
+/// 新建页装载初始表单并按初始表单状态预加载 `Select::options_async` / `options_async_with` 选项。
 pub(super) async fn mount_create_form<R: ResourceContract>(
     resource: &R,
     viewer: &Viewer,
@@ -22,48 +21,28 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
     form: &mut FormState,
 ) -> Result<(), ResourceError> {
     let blank = resource.blank_form_for(viewer);
-    let schema = resource.form_for(crate::fly::resource::FormScope::Create);
-    let (prepared, options) = tokio::join!(
-        resource.mount_form(viewer, reason, blank),
-        crate::sdui::fields::select::async_options::load_schema_options(
-            &schema, None, viewer, page
-        ),
-    );
-    form.fill(prepared?);
-    form.set_async_options(options?);
+    let schema = resource.form_for(FormScope::Create);
+    let prepared = resource.mount_form(viewer, reason, blank).await?;
+    let options = crate::sdui::fields::select::async_options::load_schema_options_with_state(
+        &schema, None, viewer, page, &prepared,
+    )
+    .await?;
+    form.fill(prepared);
+    form.set_async_options(options);
     Ok(())
 }
 
-/// 认领字段更新；值真正变化时等 `ResourceContract::form_change` 写完再返回。钩子报错只标在该字段上，表单照常保留。
+/// 认领表单事件并调度字段自声明联动、远程选项搜索与 `depends_on` 级联刷新。
 pub(super) async fn apply_change<R: ResourceContract>(
     resource: &R,
+    scope: FormScope,
     form: &mut FormState,
     event: &ComponentEvent,
     ctx: &mut EventCtx<'_>,
-) -> bool {
-    let Some(change) = form.handle_event(event, ctx) else {
-        return false;
-    };
-    if !change.is_changed() {
-        return true;
-    }
-    let Some(handler) = resource.form_change() else {
-        return true;
-    };
-    let viewer = ctx.viewer().clone();
-    let mut pending = BTreeMap::new();
-    let outcome = {
-        let mut change_ctx = form.change_ctx(ctx, &mut pending);
-        handler
-            .on_form_change(&viewer, &change, &mut change_ctx)
-            .await
-    };
-    form.settle_change(ctx, &pending);
-    if let Err(error) = outcome {
-        let message = error.localized_message(&*ctx);
-        ctx.add_error(change.field(), message);
-    }
-    true
+) -> LiveResult<bool> {
+    let schema = resource.form_for(scope);
+    let outcome = form.handle_schema_event(&schema, event, ctx).await?;
+    Ok(outcome.is_handled())
 }
 
 /// 一次渲染所需的表单内容。`error` 是非字段的服务错误，`unsaved` 是服务端已收到、尚未保存的改动。

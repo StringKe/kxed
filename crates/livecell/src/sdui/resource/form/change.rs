@@ -187,8 +187,7 @@ impl FormState {
         self.observed.clear();
     }
 
-    /// 为已认领的变化开一个回调上下文，供 Fly 资源页在 `handle_event` 之后异步执行 `ResourceContract::on_form_change`；结束后调 `settle_change`。
-    #[cfg(feature = "fly")]
+    /// 为已认领的变化开一个回调上下文，供字段联动调度器在 `handle_event` 之后执行回调；结束后调 `settle_change`。
     pub(crate) fn change_ctx<'a, 'ctx>(
         &'a mut self,
         ctx: &'a mut EventCtx<'ctx>,
@@ -205,7 +204,6 @@ impl FormState {
     }
 
     /// 回调上下文写完后按最新取值重算未保存状态。
-    #[cfg(feature = "fly")]
     pub(crate) fn settle_change(
         &mut self,
         ctx: &EventCtx<'_>,

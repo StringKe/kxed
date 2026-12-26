@@ -73,7 +73,7 @@ impl FormState {
             "search" | "page" | "mention" => (name, control),
             _ => (path, ""),
         };
-        let Some((procedure, trigger)) = remote_procedure(schema, name) else {
+        let Some((procedure, trigger, depends_on)) = remote_procedure(schema, name) else {
             return Ok(false);
         };
         let state = self.current(ctx.fields());
@@ -92,12 +92,19 @@ impl FormState {
             (OptionsTrigger::Mention, "mention") => (text.chars().skip(1).collect::<String>(), 1),
             _ => return Ok(false),
         };
+        let row_scope = super::reactivity_options::row_scope_of(name);
+        let context = super::reactivity_options::build_dependency_context(
+            &depends_on,
+            row_scope.as_deref(),
+            &state,
+        );
         let (mut options, more) = remote_options::fetch(
             ctx.procedures()?,
             procedure,
             &search,
             page,
             read(name.to_owned()),
+            context,
         )
         .await?;
         let initial = self
@@ -132,14 +139,23 @@ impl FormState {
     }
 }
 
-fn remote_procedure(schema: &Schema, name: &str) -> Option<(&'static str, OptionsTrigger)> {
+fn remote_procedure(
+    schema: &Schema,
+    name: &str,
+) -> Option<(&'static str, OptionsTrigger, Vec<String>)> {
     let mut fields = FieldSet::default();
     fields.source(schema.clone().into_schema());
     fields
         .entries(&ClosureCtx::empty())
         .into_iter()
         .find(|entry| entry.name == name)
-        .and_then(|entry| Some((entry.field.options_procedure?, entry.field.options_trigger)))
+        .and_then(|entry| {
+            Some((
+                entry.field.options_procedure?,
+                entry.field.options_trigger,
+                entry.field.reactivity.depends_on,
+            ))
+        })
 }
 
 fn bound(schema: &Schema) -> LiveResult<&'static str> {

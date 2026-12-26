@@ -3,9 +3,13 @@
 
 mod change;
 mod procedure;
+mod reactivity;
+mod reactivity_cascade;
+mod reactivity_options;
 mod render;
 
 pub use change::{FieldChange, FormChangeCtx};
+pub use reactivity::SchemaEventOutcome;
 pub use render::render_form;
 
 use self::change::FieldWatcher;
@@ -22,6 +26,9 @@ pub struct FormState {
     touched: BTreeSet<String>,
     observed: BTreeMap<String, Value>,
     watchers: Vec<FieldWatcher>,
+    event_seq: u64,
+    field_seq: BTreeMap<String, u64>,
+    options_seq: BTreeMap<String, u64>,
     #[cfg(feature = "fly")]
     async_options: Map<String, Value>,
 }
@@ -35,6 +42,9 @@ impl FormState {
             touched: BTreeSet::new(),
             observed: BTreeMap::new(),
             watchers: Vec::new(),
+            event_seq: 0,
+            field_seq: BTreeMap::new(),
+            options_seq: BTreeMap::new(),
             #[cfg(feature = "fly")]
             async_options: Map::new(),
         }
@@ -62,6 +72,8 @@ impl FormState {
         self.dirty = false;
         self.touched.clear();
         self.observed.clear();
+        self.field_seq.clear();
+        self.options_seq.clear();
     }
 
     /// 认领一条字段更新，`fields` 取自 `EventCtx::fields`，是这条更新落地后的取值。
@@ -246,7 +258,7 @@ pub(super) fn merged_current(
     };
     strip_display(&mut current, store, Some(initial));
     for (path, value) in pending_writes {
-        overlay_path(&mut current, path, value.clone());
+        reactivity_options::overlay_path(&mut current, path, value.clone());
     }
     current
 }
@@ -275,45 +287,6 @@ fn strip_display(view: &mut Value, store: &Value, initial: Option<&Value>) {
             }
         }
         _ => {}
-    }
-}
-
-fn overlay_path(root: &mut Value, path: &str, value: Value) {
-    let segments: Vec<&str> = path.split('.').collect();
-    let mut cursor = root;
-    for (idx, segment) in segments.iter().enumerate() {
-        let is_last = idx + 1 == segments.len();
-        if let Ok(offset) = segment.parse::<usize>() {
-            if !cursor.is_array() {
-                *cursor = Value::Array(Vec::new());
-            }
-            let items = cursor.as_array_mut().expect("array initialized");
-            if offset >= items.len() {
-                return;
-            }
-            if is_last {
-                items[offset] = value;
-                return;
-            }
-            cursor = &mut items[offset];
-            continue;
-        }
-        if !cursor.is_object() {
-            *cursor = Value::Object(Map::new());
-        }
-        let map = cursor.as_object_mut().expect("object initialized");
-        if is_last {
-            map.insert((*segment).to_owned(), value);
-            return;
-        }
-        let next_is_index = segments[idx + 1].parse::<usize>().is_ok();
-        cursor = map.entry((*segment).to_owned()).or_insert_with(|| {
-            if next_is_index {
-                Value::Array(Vec::new())
-            } else {
-                Value::Object(Map::new())
-            }
-        });
     }
 }
 

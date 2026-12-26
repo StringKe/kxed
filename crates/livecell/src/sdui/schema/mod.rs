@@ -8,6 +8,7 @@ pub mod field_api;
 pub(crate) mod nested;
 mod nodes;
 pub mod prepared;
+mod reactivity;
 mod slot;
 pub mod state_attrs;
 mod theme;
@@ -23,6 +24,11 @@ pub use nodes::{
     IntoSchema, Schema, SchemaComponent, SchemaComponentExt, SchemaNode, SchemaSource,
 };
 pub use prepared::{ChoiceControlKind, PreparedField};
+pub use reactivity::{
+    AsyncFieldHook, FieldHookError, FieldMutations, FieldReactivity, FieldUpdateCtx,
+    FieldUpdateInput, IntoFieldHookOutcome, IntoFieldMutationsOutcome, SyncFieldHook,
+};
+pub(crate) use reactivity::{FieldMutationOp, is_blank_value, resolve_sibling};
 pub(crate) use slot::render_wrapped_slot;
 pub use slot::{
     ClosureMarker, ComponentMarker, IntoSchemaSlot, OptionMarker, SchemaSlot, SliceMarker,

@@ -138,9 +138,8 @@ pub(super) fn stored_items<'a>(ctx: &ClosureCtx<'a>, name: &str) -> &'a [Value] 
     }
 }
 
-#[cfg(feature = "fly")]
 impl super::Repeater {
-    /// 按模板作用域 `<name>.*` 渲染一次虚拟行，供 `Select::options_async` 在空表单时也能收集行内字段。
+    /// 按模板作用域 `<name>.*` 渲染一次虚拟行，供异步选项预加载与字段自声明联动在空表单或新增/复制行时收集模板字段。
     pub(super) fn collect_template_fields(&self, ctx: &ClosureCtx<'_>) {
         let prepared = self.field.prepare(ctx);
         let scope = format!("{}.*", prepared.name);

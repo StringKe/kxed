@@ -1019,43 +1019,33 @@ flowchart LR
 
 ### 字段变化后查数据
 
-填完一个字段就要查库或调远端服务，再改同一行的其他字段、在字段下方显示查询结果时，为资源类型实现 `FormChangeHandler` 并覆写 `ResourceContract::form_change(&self) -> Option<&dyn FormChangeHandler>` 返回 `Some(self)`。新建页和编辑页在字段值按提交语义真正变化后调用它，重复选同一个值不调用；未提供 `form_change` 的资源（默认返回 `None`）可自动启用本地选择类字段优化，点选无需服务端往返。
+填完一个字段就要查库或调远端服务，再改同一行的其他字段、在字段下方显示查询结果时，直接在 `ResourceContract::form_for(&self, _scope)` 中的对应字段上声明 `after_state_updated`（同步）或 `after_state_updated_async`（异步），并用 `depends_on` 声明下游依赖字段。新建页、编辑页与 `FlyForm` 在事件阶段自动调度执行（render 保持严格同步），且无关的本地选择字段继续保留浏览器本地处理能力。
 
-<!-- 不编译：示意 FormChangeHandler 与 ResourceContract::form_change 实现，`self.members` 与 `member.card()` 由业务服务提供 -->
+<!-- 不编译：示意字段自声明 after_state_updated_async 与同行 sibling 回填 -->
 ```rust,ignore
-impl FormChangeHandler for MyResource {
-    fn on_form_change<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        change: &'a FieldChange,
-        form: &'a mut FormChangeCtx<'_, '_>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), ResourceError>> + Send + 'a>> {
-        Box::pin(async move {
-            if !change.field().ends_with(".promoter") {
-                return Ok(());
-            }
-            let member = self.members.lookup(viewer, change.as_str().unwrap_or_default()).await?;
+TextInput::make("promoter")
+    .after_state_updated_async(move |input: FieldUpdateInput| {
+        let members = members.clone();
+        async move {
+            let member = members
+                .lookup(input.viewer(), input.as_str().unwrap_or_default())
+                .await?;
+            let mut mutations = FieldMutations::new().set_sibling_hint("$member_card", member.card());
             if let Some(site) = &member.site {
-                form.set(change.sibling("target_ref"), site.as_str());
+                mutations = mutations.set_sibling("target_ref", site.as_str());
             }
-            form.set(change.sibling("$member_card"), member.card());
-            Ok(())
-        })
-    }
-}
-
-// 在 impl ResourceContract for MyResource 中：
-fn form_change(&self) -> Option<&dyn FormChangeHandler> {
-    Some(self)
-}
+            Ok::<_, ResourceError>(mutations)
+        }
+    })
 ```
 
 | 要做的事 | 写法 |
 | --- | --- |
-| 认出是哪个字段 | `change.field()` 是按当前位置的完整路径，Repeater 条目里形如 `bindings.0.promoter`。取同一条目的兄弟字段用 `change.sibling(name)`，不要自己拼 |
-| 改同一条目的兄弟字段 | `form.set(change.sibling("target_ref"), value)`，`form.get(path)` 读当前值。改过的字段算未保存，提交时随表单提交 |
-| 显示只读的查询结果 | 写任一段以 `$` 开头的路径，如 `change.sibling("$member_card")`。条目里的 `Placeholder`、`item_label` 等闭包用 `ctx.get("$member_card")` 读到。它不进提交面，不算未保存；浏览器写这类路径不会触发钩子 |
-| 查询失败 | 返回 `Err`。错误文案显示在触发的字段下方（`on_field` 标的字段不改变落点），出错前 `form.set` 写下的值保留。表单保留，用户改值后会再调用一次 |
+| 在字段附近声明联动 | 同步用 `.after_state_updated(\|ctx\| ...)`，异步用 `.after_state_updated_async(\|input\| async move { ... })`，自动隐含 `.live()` |
+| 读写同一条目的兄弟字段 | `input.get_sibling("spec")`、`FieldMutations::new().set_sibling("target_ref", val)` / `.set_sibling_if_empty("spec", val)`，Repeater 新增或复制行无需手写路径匹配 |
+| 显示只读的查询结果 | `set_sibling_hint("$member_card", card)` 写入同行 `$` 展示状态，渲染闭包用 `ctx.get("$member_card")` 读取，不进提交面、不标脏 |
+| 依赖其他字段远程搜索 | `Select::make("site_id").depends_on(["market_id"]).clear_when_not_in_options().remote_options(\|q\| async move { ... })` |
+| 查询失败 | 返回 `Err`，错误文案仅显示在触发字段下方，表单保留且后续输入正常恢复 |
 
 同一页的事件按到达顺序逐条处理，钩子在下一条事件之前写完。连续输入时，旧输入的结果先写入，随后被新输入的结果覆盖，页面最后显示的是最后一次输入的结果。钩子耗时会推迟同一页的后续事件：排队超过 `command_timeout`（默认 20 秒）一半的输入以 `Busy` 拒绝，钩子本身超过 `command_timeout` 时整页被回收，浏览器重新挂载。远端调用要自己设远低于它的超时，超时后返回 `Err`。旧结果里写过、新结果不再写的字段不会自动清空，需要时自己 `form.set(path, Value::Null)`。
 

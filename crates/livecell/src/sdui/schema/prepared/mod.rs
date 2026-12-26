@@ -32,6 +32,11 @@ impl<'a> PreparedField<'a> {
             });
         }
         let name = ctx.qualify(&field.name.get(ctx));
+        if !super::nested::collecting(ctx) {
+            for dep in &field.reactivity.depends_on {
+                ctx.track_dependency(dep);
+            }
+        }
         super::nested::record(ctx, &name, &field);
         if super::nested::collecting(ctx) && !field.slots.is_empty() {
             let slot_ctx = ctx.for_field(&name, field.state.as_deref());

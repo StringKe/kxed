@@ -578,7 +578,7 @@ let schema = schema.component(
 | 修改 | 回调按注册顺序运行。`FormChangeCtx` 可用 `clear`、`clear_fields`、`set` 写入，用 `get`、`current` 查看结果，用 `event` 访问事件上下文。同一消息中的后续操作和渲染能读到新值 |
 | 后续工作 | 取得 `change` 后先检查 `is_changed()`，再异步查询并用 `clear_field` 或 `set_field` 改值。装载记录的 `fill` 和恢复快照都不重放旧变化 |
 | 兄弟字段与展示状态 | `change.sibling(name)` 取同一层的兄弟路径。写入任一段以 `$` 开头的路径（如 `items.0.$card`）是只读展示状态，渲染闭包能读到，不进提交面，不算未保存 |
-| Fly 资源页 | 不必自己持有 `FormState`，实现 `FormChangeHandler` 并覆写 [`ResourceContract::form_change`](FLY.md#字段变化后查数据)，在新建与编辑页异步查询并改值 |
+| Fly 资源页 | 在 `ResourceContract::form_for(&self, _scope)` 的字段上直接声明 `after_state_updated` / `after_state_updated_async` 与 `depends_on`（见 [`FLY.md`](FLY.md#字段变化后查数据)），由框架在事件阶段调度，且保留无关字段的本地选择能力 |
 
 只需要同步清理时，用 `apply_with` 同时处理表单字段和组件自身的状态。下例中，用户改选游戏才清空场次和搜索结果。
 

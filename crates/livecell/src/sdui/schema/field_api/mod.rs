@@ -1,6 +1,7 @@
 //! 字段 builder 宏：自定义字段用它们生成与内置字段完全一致的链式 API，无需逐个手写。
 
 mod layout;
+mod reactivity;
 mod single;
 mod state;
 mod validation;
@@ -125,6 +126,7 @@ macro_rules! field_builders {
                 self
             }
             $crate::sdui::schema::field_api::field_live_builders!();
+            $crate::sdui::schema::field_api::field_reactivity_builders!();
             pub fn inline(mut self) -> Self {
                 self.field.inline = $crate::sdui::Closure::value(true);
                 self
@@ -148,6 +150,6 @@ macro_rules! field_builders {
 pub use crate::sdui::{
     component_asset_builders, field_alpine_builders, field_asset_builders, field_builders,
     field_class_builders, field_input_attribute_builders, field_layout_builders,
-    field_live_builders, field_slot_builder, field_slot_builders, field_state_builders,
-    field_validation_builders, field_visibility_builders,
+    field_live_builders, field_reactivity_builders, field_slot_builder, field_slot_builders,
+    field_state_builders, field_validation_builders, field_visibility_builders,
 };

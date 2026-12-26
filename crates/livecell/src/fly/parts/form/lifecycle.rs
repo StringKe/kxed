@@ -53,8 +53,8 @@ impl FlyForm {
     ) -> Result<(), ResourceError> {
         let lang = ctx.language();
         let viewer = ctx.viewer().clone();
-        let options = crate::sdui::fields::select::async_options::load_schema_options(
-            schema, None, &viewer, &lang,
+        let options = crate::sdui::fields::select::async_options::load_schema_options_with_state(
+            schema, None, &viewer, &lang, &initial,
         )
         .await?;
         self.form.set_async_options(options);
@@ -95,11 +95,12 @@ impl FlyForm {
         schema: &Schema,
         fresh: Value,
     ) -> Result<(), ResourceError> {
-        let options = crate::sdui::fields::select::async_options::load_schema_options(
+        let options = crate::sdui::fields::select::async_options::load_schema_options_with_state(
             schema,
             None,
             ctx.viewer(),
             ctx,
+            &fresh,
         )
         .await?;
         self.form.set_async_options(options);

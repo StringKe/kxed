@@ -5,7 +5,7 @@ use crate::admin::categories;
 use crate::admin::page::{int, list, number, text};
 use crate::media;
 use crate::shop::catalog::{ProductDraft, STATUSES, SkuDraft};
-use crate::shop::{CURRENCY, cents};
+use crate::shop::{CURRENCY, Shop, cents};
 use kxed::plugins::livecell::sdui::{
     ClosureCtx, Hidden, KeyValue, MarkdownEditor, NumberInput, Placeholder, Radio, RadioOption,
     Repeater, Schema, Select, SelectOption, Step, TagsInput, TextInput, Wizard,
@@ -71,17 +71,22 @@ fn basics() -> Schema {
         )
 }
 
-fn skus() -> Schema {
+fn skus(shop: Option<Shop>) -> Schema {
+    let mut code = TextInput::make("code")
+        .label("规格编码")
+        .placeholder("例如 P1001-RED-XL")
+        .live()
+        .required()
+        .disabled_if(saved_sku);
+    if let Some(shop) = shop {
+        code = code.after_state_updated_async(move |input| {
+            let shop = shop.clone();
+            async move { super::sku_lookup::lookup_code(&shop, &input).await }
+        });
+    }
     let line = Schema::new()
         .component(Hidden::make("sku_id"))
-        .component(
-            TextInput::make("code")
-                .label("规格编码")
-                .placeholder("例如 P1001-RED-XL")
-                .live()
-                .required()
-                .disabled_if(saved_sku),
-        )
+        .component(code)
         .component(super::sku_lookup::hint())
         .component(
             TextInput::make("spec")
@@ -148,7 +153,7 @@ fn publish() -> Schema {
         }))
 }
 
-pub fn schema() -> Schema {
+pub fn schema(shop: Option<Shop>) -> Schema {
     Schema::new().component(
         Wizard::make("step").steps([
             Step::make("基本信息")
@@ -156,7 +161,7 @@ pub fn schema() -> Schema {
                 .schema(basics()),
             Step::make("规格与库存")
                 .description("售价、期初库存与预警线")
-                .schema(skus()),
+                .schema(skus(shop)),
             Step::make("图片与上架")
                 .description("主图与上架状态")
                 .schema(publish()),

@@ -238,7 +238,15 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         if self.actions.apply(&event, ctx) {
             return Ok(());
         }
-        if form::apply_change(&self.resource, &mut self.form, &event, ctx).await {
+        if form::apply_change(
+            &self.resource,
+            crate::fly::resource::FormScope::Edit,
+            &mut self.form,
+            &event,
+            ctx,
+        )
+        .await?
+        {
             self.pending_confirm = None;
             self.feedback.replace_if_taken(
                 self.resource.feedback(),

@@ -74,33 +74,23 @@ impl<R: ResourceContract> EditPage<R> {
             let value = resource.edit_record_value(&record);
             let expected = R::version_field().map(|field| value[field].clone());
             let prepared = resource.mount_form(&form_viewer, reason, value).await?;
-            Ok::<_, ResourceError>((prepared, expected))
+            let options =
+                crate::sdui::fields::select::async_options::load_schema_options_with_state(
+                    &schema,
+                    None,
+                    viewer,
+                    &self.language,
+                    &prepared,
+                )
+                .await?;
+            Ok::<_, ResourceError>((prepared, expected, options))
         };
-        let load_options = crate::sdui::fields::select::async_options::load_schema_options(
-            &schema,
-            None,
-            viewer,
-            &self.language,
-        );
         let refresh_actions = self
             .actions
             .refresh(resource, viewer, runner, [id_str], false);
-        let (form_res, options_res, actions_res) =
-            tokio::join!(load_form, load_options, refresh_actions);
-        let (prepared, expected) = match form_res {
-            Ok(pair) => pair,
-            Err(error) => {
-                if let Some(store) = self.resource.feedback() {
-                    store.clear(&form_viewer);
-                    store.clear(viewer);
-                }
-                self.actions.clear();
-                self.error = Some(error);
-                return;
-            }
-        };
-        let options = match options_res {
-            Ok(options) => options,
+        let (form_res, actions_res) = tokio::join!(load_form, refresh_actions);
+        let (prepared, expected, options) = match form_res {
+            Ok(triple) => triple,
             Err(error) => {
                 if let Some(store) = self.resource.feedback() {
                     store.clear(&form_viewer);

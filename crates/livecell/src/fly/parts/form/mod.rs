@@ -16,7 +16,8 @@ pub use version::DraftVersion;
 
 use crate::fly::resource::ACTION_SAVE;
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FieldChange, FormChangeCtx, FormState, Text,
+    ComponentEvent, ComponentOperation, EventCtx, FieldChange, FormChangeCtx, FormState,
+    LiveResult, Schema, SchemaEventOutcome, Text,
 };
 use serde_json::{Map, Value};
 
@@ -232,6 +233,20 @@ impl FlyForm {
             self.pending_confirm = None;
         }
         Some(change)
+    }
+
+    /// 认领本表单事件并调度字段自声明同步/异步联动、远程选项搜索与 `depends_on` 级联刷新。
+    pub async fn handle_schema_event(
+        &mut self,
+        schema: &Schema,
+        event: &ComponentEvent,
+        ctx: &mut EventCtx<'_>,
+    ) -> LiveResult<SchemaEventOutcome> {
+        let outcome = self.form.handle_schema_event(schema, event, ctx).await?;
+        if outcome.change().is_some_and(FieldChange::is_changed) {
+            self.pending_confirm = None;
+        }
+        Ok(outcome)
     }
 
     pub fn is_submit_event(&self, event: &ComponentEvent) -> bool {

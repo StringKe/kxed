@@ -33,6 +33,8 @@ mod procedure_actions;
 mod procedure_checks;
 mod procedure_slots;
 mod projection;
+mod reactivity;
+mod reactivity_guard;
 mod relations;
 mod remount;
 mod return_context;

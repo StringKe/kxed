@@ -1,15 +1,16 @@
-//! `ResourceContract::on_form_change`：新建与编辑页在字段值真正变化后调用资源的异步钩子，
-//! 钩子能按完整路径改同一 Repeater 条目的兄弟字段、写只给渲染读的 `$` 展示状态，报错只落在该字段上。
+//! 字段自声明异步联动与精准局部 `local_choices` 保留：
+//! - Repeater 行内通过 `after_state_updated_async` 与 `set_sibling*` / `set_sibling_hint` 回填同行字段，复制行无需手写路径匹配；
+//! - 给某字段增加异步联动时，无关的本地选择字段在新建页与编辑页继续保留浏览器本地处理能力。
 
 use super::derived::field_errors;
 use crate::fly::resource::{
-    ACTION_SAVE, CreatePage, EditPage, ListPage, ResourceAccess, ResourceContract, ResourceError,
-    ResourceRoutes,
+    ACTION_SAVE, CreatePage, EditPage, FormScope, ListPage, ResourceAccess, ResourceContract,
+    ResourceError, ResourceRoutes,
 };
 use crate::sdui::{
-    ClosureCtx, Effect, FieldChange, FormChangeCtx, LivecellRuntime, MemoryRecords, Placeholder,
-    RecordPage, RecordSource, Repeater, Schema, Select, SelectOption, ServerMessage, TableQuery,
-    TextInput, Viewer,
+    ClosureCtx, Effect, FieldMutations, FieldUpdateInput, LivecellRuntime, MemoryRecords,
+    Placeholder, RecordPage, RecordSource, Repeater, Schema, Select, SelectOption, ServerMessage,
+    TableQuery, TextInput, Viewer,
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -39,6 +40,47 @@ fn lookup(input: &str) -> Result<(Option<&'static str>, String), ResourceError> 
     Ok((None, format!("member {input}")))
 }
 
+fn bindings_schema(lookups: Option<Arc<Mutex<Vec<String>>>>) -> Schema {
+    let mut promoter = TextInput::make("promoter").live();
+    if let Some(lookups) = lookups {
+        promoter = promoter.after_state_updated_async(move |input: FieldUpdateInput| {
+            let lookups = lookups.clone();
+            async move {
+                let text = input.as_str().unwrap_or_default().to_owned();
+                lookups.lock().unwrap().push(text.clone());
+                let (site, card) = lookup(&text)?;
+                let mut mutations = FieldMutations::new().set_sibling_hint("$card", card);
+                if let Some(site) = site {
+                    mutations = mutations.set_sibling("target_ref", site);
+                }
+                Ok::<_, ResourceError>(mutations)
+            }
+        });
+    }
+    Schema::new()
+        .component(TextInput::make("title"))
+        .component(Select::make("currency").options([
+            SelectOption::new("USD", "USD"),
+            SelectOption::new("EUR", "EUR"),
+        ]))
+        .component(
+            Repeater::make("rows").cloneable().schema(
+                Schema::new()
+                    .component(Select::make("target_ref").options([
+                        SelectOption::new("site_a", "A"),
+                        SelectOption::new("site_b", "B"),
+                    ]))
+                    .component(promoter)
+                    .component(Placeholder::make("card").content(|ctx: &ClosureCtx<'_>| {
+                        ctx.get("$card")
+                            .and_then(Value::as_str)
+                            .map(|card| format!("card:{card}"))
+                            .unwrap_or_default()
+                    })),
+            ),
+        )
+}
+
 impl ResourceContract for Bindings {
     type Id = u64;
     type Record = Value;
@@ -52,26 +94,11 @@ impl ResourceContract for Bindings {
     }
 
     fn form() -> Schema {
-        Schema::new().component(TextInput::make("title")).component(
-            Repeater::make("rows").schema(
-                Schema::new()
-                    .component(Select::make("target_ref").options([
-                        SelectOption::new("site_a", "A"),
-                        SelectOption::new("site_b", "B"),
-                    ]))
-                    .component(TextInput::make("promoter").live())
-                    .component(Placeholder::make("card").content(|ctx: &ClosureCtx<'_>| {
-                        ctx.get("$card")
-                            .and_then(Value::as_str)
-                            .map(|card| format!("card:{card}"))
-                            .unwrap_or_default()
-                    })),
-            ),
-        )
+        bindings_schema(None)
     }
 
-    fn form_change(&self) -> Option<&dyn crate::fly::FormChangeHandler> {
-        Some(self)
+    fn form_for(&self, _scope: FormScope) -> Schema {
+        bindings_schema(Some(self.lookups.clone()))
     }
 
     fn record_id(record: &Value) -> u64 {
@@ -83,7 +110,13 @@ impl ResourceContract for Bindings {
     }
 
     fn blank_form(&self) -> Value {
-        json!({"rows": [{"id": "r1", "target_ref": "", "promoter": ""}]})
+        json!({
+            "currency": "USD",
+            "rows": [
+                {"id": "r1", "target_ref": "", "promoter": ""},
+                {"id": "r2", "target_ref": "site_a", "promoter": ""}
+            ]
+        })
     }
 
     async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
@@ -112,34 +145,11 @@ impl ResourceContract for Bindings {
     }
 }
 
-impl crate::fly::FormChangeHandler for Bindings {
-    fn on_form_change<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        change: &'a FieldChange,
-        form: &'a mut FormChangeCtx<'_, '_>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), ResourceError>> + Send + 'a>>
-    {
-        Box::pin(async move {
-            if !change.field().ends_with(".promoter") {
-                return Ok(());
-            }
-            let input = change.as_str().unwrap_or_default();
-            self.lookups.lock().unwrap().push(input.to_string());
-            let (site, card) = lookup(input)?;
-            if let Some(site) = site {
-                form.set(change.sibling("target_ref"), site);
-            }
-            form.set(change.sibling("$card"), card);
-            Ok(())
-        })
-    }
-}
-
 fn record() -> Value {
     json!({
         "id": 1,
         "title": "T",
+        "currency": "USD",
         "rows": [{"id": "r1", "target_ref": "site_a", "promoter": "alice"}],
     })
 }
@@ -184,6 +194,13 @@ fn rendered(reply: &ServerMessage) -> String {
     out
 }
 
+fn extract_local_choices(html: &str) -> Vec<String> {
+    html.split_once("data-livecell-key=\"lc-local\">")
+        .and_then(|(_, rest)| rest.split_once("</script>"))
+        .and_then(|(json, _)| serde_json::from_str::<Vec<String>>(json).ok())
+        .unwrap_or_default()
+}
+
 #[tokio::test]
 async fn an_invite_link_fills_the_row_site_and_shows_a_card_without_submitting_it() {
     let bindings = Bindings::default();
@@ -206,10 +223,13 @@ async fn an_invite_link_fills_the_row_site_and_shows_a_card_without_submitting_i
     assert_eq!(saved.error, None);
     let created = bindings.created.lock().unwrap().clone();
     assert_eq!(created.len(), 1);
-    let row = &created[0]["rows"][0];
-    assert_eq!(row["target_ref"], "site_b");
-    assert_eq!(row["promoter"], "https://b.example/invite/ABC");
-    assert!(row.get("$card").is_none(), "{row}");
+    let row0 = &created[0]["rows"][0];
+    let row1 = &created[0]["rows"][1];
+    assert_eq!(row0["target_ref"], "site_b");
+    assert_eq!(row0["promoter"], "https://b.example/invite/ABC");
+    assert!(row0.get("$card").is_none(), "{row0}");
+    // 第二行未受第一行联动串扰。
+    assert_eq!(row1["target_ref"], "site_a");
 }
 
 #[tokio::test]
@@ -297,4 +317,18 @@ async fn an_unchanged_value_or_a_client_written_display_path_does_not_call_the_h
         .await
         .unwrap();
     assert!(bindings.lookups().is_empty());
+}
+
+#[tokio::test]
+async fn async_hook_on_one_field_keeps_unrelated_currency_in_local_choices_on_create_and_edit() {
+    let bindings = Bindings::default();
+    let runtime = runtime(&bindings);
+    for path in ["/bindings/create", "/bindings/1/edit"] {
+        let page = runtime.test(path, Viewer::anonymous()).await.unwrap();
+        let local = extract_local_choices(page.html());
+        assert!(
+            local.iter().any(|item| item == "currency"),
+            "{path} expected `currency` in lc-local, got {local:?}"
+        );
+    }
 }

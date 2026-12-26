@@ -29,6 +29,7 @@ impl<'a> ClosureCtx<'a> {
             .any(|(attr, _)| attr.starts_with("data-livecell-on-"));
         if self.local_choices
             && field.live.is_none()
+            && !field.reactivity.has_hooks()
             && !handles_events
             && self.validation_error(name).is_none()
         {
@@ -48,5 +49,19 @@ impl<'a> ClosureCtx<'a> {
                 self.item_path(&self.qualify(path))
             }
         });
+    }
+
+    /// 登记 `depends_on` 声明的上游依赖路径：以 `/` 开头时按表单顶层路径登记，否则按当前作用域（含 Repeater 行）解析。
+    pub(crate) fn track_dependency(&self, dep: &str) {
+        if self.has_record_root || dep.is_empty() {
+            return;
+        }
+        if let Some(root_path) = dep.strip_prefix('/') {
+            if !root_path.is_empty() {
+                crate::sdui::store::local::read(|| self.item_path(root_path));
+            }
+        } else {
+            self.track(dep);
+        }
     }
 }

@@ -43,7 +43,7 @@ pub use contract::diagnose::{
     DetailFieldDiagnostic, DetailFieldStatus, DetailProjectionReport, diagnose_detail_projection,
     diagnose_detail_value,
 };
-pub use contract::{FormChangeHandler, FormScope, ResourceContract, ResourceReply};
+pub use contract::{FormScope, ResourceContract, ResourceReply};
 pub(crate) use embedded_relations::ACTION_REFRESH_RELATION;
 pub use embedded_relations::{
     ACTION_SELECT_RELATION, EmbeddedRelation, RELATION_QUERY_KEY, parse_relation_query,

@@ -12,6 +12,7 @@ pub use slots::{ColumnSpan, FieldSlots};
 
 use super::dehydrate::Dehydrate;
 use super::nested::NestedRender;
+use super::reactivity::FieldReactivity;
 use super::validation::Rule;
 use super::{Closure, ClosureCtx, Condition, ElementKind, IntoClosure, LiveBinding, Size};
 use crate::sdui::{Assets, AttrBag, AttrBagExt};
@@ -99,8 +100,12 @@ pub struct Field {
     /// 远程选项的 query：`FormState::options` 按它取一页选项写进 `<name>:options`。
     pub options_procedure: Option<&'static str>,
     pub options_trigger: OptionsTrigger,
+    pub(crate) remote_options_loader:
+        Option<crate::sdui::fields::remote_options::RemoteOptionsLoader>,
+    pub(crate) clear_when_not_in_options: bool,
     #[cfg(feature = "fly")]
     pub(crate) async_options: Option<crate::sdui::fields::select::AsyncOptionsLoader>,
+    pub reactivity: FieldReactivity,
     pub validation_attribute: Option<Closure<String>>,
     pub validation_messages: BTreeMap<&'static str, Closure<String>>,
     pub dehydrate: Dehydrate,
@@ -117,8 +122,7 @@ pub struct Field {
     pub copy_label: Closure<String>,
     /// 容器字段的子字段来源，批量 validator 与 dehydrator 据此逐条执行子字段声明。
     pub(crate) nested: Option<NestedRender>,
-    /// 容器字段的模板行收集入口，用于在空表单下也为 `Select::options_async` 预加载行内选项。
-    #[cfg(feature = "fly")]
+    /// 容器字段的模板行收集入口，用于在空表单或新增/复制行时收集行内异步选项与自声明联动。
     pub(crate) template_nested: Option<NestedRender>,
     pub(crate) derived_entry: DerivedEntryKind,
 }
@@ -178,8 +182,11 @@ impl Field {
             constraints: Vec::new(),
             options_procedure: None,
             options_trigger: OptionsTrigger::Search,
+            remote_options_loader: None,
+            clear_when_not_in_options: false,
             #[cfg(feature = "fly")]
             async_options: None,
+            reactivity: FieldReactivity::default(),
             validation_attribute: None,
             validation_messages: BTreeMap::new(),
             dehydrate: Dehydrate::default(),
@@ -192,7 +199,6 @@ impl Field {
             copyable: Closure::value(false),
             copy_label: crate::sdui::i18n::msg("sdui-copy"),
             nested: None,
-            #[cfg(feature = "fly")]
             template_nested: None,
             derived_entry,
         }

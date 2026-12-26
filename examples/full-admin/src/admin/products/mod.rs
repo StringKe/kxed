@@ -9,7 +9,7 @@ use super::page::{ALL, PageCtx, field, memory_list, memory_search};
 use crate::shop::CURRENCY;
 use crate::shop::catalog::STATUSES;
 use kxed::plugins::livecell::fly::{
-    ActionScope, ActionTarget, ExportAction, FormChangeHandler, ResourceAccess, ResourceAction,
+    ActionScope, ActionTarget, ExportAction, FormScope, ResourceAccess, ResourceAction,
     ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
@@ -132,7 +132,11 @@ impl ResourceContract for Products {
     }
 
     fn form() -> Schema {
-        form::schema()
+        form::schema(None)
+    }
+
+    fn form_for(&self, _scope: FormScope) -> Schema {
+        form::schema(Some(self.ctx.shop.clone()))
     }
 
     fn blank_form(&self) -> Value {
@@ -150,10 +154,6 @@ impl ResourceContract for Products {
             data["low_stock"] = Value::from(settings.low_stock_default);
         }
         Ok(data)
-    }
-
-    fn form_change(&self) -> Option<&dyn FormChangeHandler> {
-        Some(self)
     }
 
     fn detail(record: &Value) -> Schema {

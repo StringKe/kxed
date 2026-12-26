@@ -238,7 +238,15 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         if self.actions.apply(&event, ctx) {
             return Ok(());
         }
-        if form::apply_change(&self.resource, &mut self.form, &event, ctx).await {
+        if form::apply_change(
+            &self.resource,
+            FormScope::Create,
+            &mut self.form,
+            &event,
+            ctx,
+        )
+        .await?
+        {
             self.pending_confirm = None;
             self.feedback.replace_if_taken(
                 self.resource.feedback(),
@@ -311,9 +319,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                     form::render(
                         ctx,
                         FormView {
-                            schema: self
-                                .resource
-                                .form_for(crate::fly::resource::FormScope::Create),
+                            schema: self.resource.form_for(FormScope::Create),
                             key: None,
                             submit,
                             cancel,
@@ -323,7 +329,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                                 .as_ref()
                                 .map(PendingSaveConfirm::confirm),
                             unsaved: self.form.is_dirty(),
-                            local_choices: self.resource.form_change().is_none(),
+                            local_choices: !self.form.has_wildcard_watcher(),
                             submit_any_step: false,
                         },
                     )

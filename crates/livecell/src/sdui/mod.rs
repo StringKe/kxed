@@ -113,8 +113,8 @@ pub use crate::{
     current_upload_ctx, entries, entry_builders, entry_common_builders, entry_slot_builder,
     entry_slot_builders, escape_attr_into, escape_text_into, field_alpine_builders,
     field_asset_builders, field_builders, field_class_builders, field_input_attribute_builders,
-    field_layout_builders, field_live_builders, field_slot_builder, field_slot_builders,
-    field_state_builders, field_ui_state_builders, field_validation_builders,
+    field_layout_builders, field_live_builders, field_reactivity_builders, field_slot_builder,
+    field_slot_builders, field_state_builders, field_ui_state_builders, field_validation_builders,
     field_visibility_builders, is_command_ack_requested, is_recording_procedure_uses,
     is_safe_attr_name, is_safe_url, kxed_view, layout_columns_builders, layout_span_builders,
     probe_frame_id, probe_page_uses, record_procedure_use, schema, script, store, style, url, view,
@@ -148,6 +148,8 @@ pub use feedback::{
     SemiCircleOrientation, SemiCircleProgress, Skeleton, SkeletonBlock, Spin, StatusView,
     ViewState,
 };
+#[cfg(feature = "fly")]
+pub use fields::AsyncOptionsInput;
 pub use fields::{
     Autocomplete, AutocompleteOption, Cascader, CascaderOption, MaskInput, MentionOption,
     MentionQuery, Mentions, PinInput, PinInputType, Transfer, TransferItem,
@@ -157,10 +159,10 @@ pub use fields::{
     CodeEditor, CodeSyntax, ColorPicker, DEFAULT_IMAGE_MIME_TYPES, DatePicker, DateTimePicker,
     FilePanelLayout, FileUpload, FormEffect, GridDirection, Hidden, ImageUpload, IntoAccept,
     KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, MoneyInput, NumberInput, Placeholder,
-    Radio, RadioOption, Repeater, RepeaterColumn, RepeaterItem, RichText, RichTextTool,
-    SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER, SecretInput, Select, SelectOption, Slider,
-    TagsInput, TextInput, Textarea, TimePicker, Toggle, ToggleButtonOption, ToggleButtons,
-    TreeSelect,
+    Radio, RadioOption, RemoteOptionsPage, RemoteOptionsQuery, Repeater, RepeaterColumn,
+    RepeaterItem, RichText, RichTextTool, SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER,
+    SecretInput, Select, SelectOption, Slider, TagsInput, TextInput, Textarea, TimePicker, Toggle,
+    ToggleButtonOption, ToggleButtons, TreeSelect,
 };
 pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
@@ -212,17 +214,20 @@ pub use render::{
     render_with_assets, stylesheet,
 };
 pub use resource::{
-    Dashboard, FieldChange, FormChangeCtx, FormState, ResourcePage, page_message, render_form,
+    Dashboard, FieldChange, FormChangeCtx, FormState, ResourcePage, SchemaEventOutcome,
+    page_message, render_form,
 };
 pub use rich_text::{RichTextDefaults, RichTextEdition, RichTextPreset};
 pub use sanitize::sanitize_html;
 pub use schema::dehydrate::Value;
 pub use schema::{
-    AsField, ChoiceControlKind, Closure, ClosureCtx, Color, ColumnSpan, Condition, Dehydrate,
-    Dehydrator, ElementKind, Field, FieldChrome, FieldSlots, IconPosition, IntoClosure, IntoSchema,
-    IntoSchemaSlot, LiveBinding, PositionDefault, PreparedField, Rule, Schema, SchemaComponent,
-    SchemaComponentExt, SchemaNode, SchemaSlot, SchemaSource, Size, StateAttributes, StateAttrs,
-    StateTrigger, Surface, TextTransform, ThemeMode, Validator, Variant,
+    AsField, AsyncFieldHook, ChoiceControlKind, Closure, ClosureCtx, Color, ColumnSpan, Condition,
+    Dehydrate, Dehydrator, ElementKind, Field, FieldChrome, FieldHookError, FieldMutations,
+    FieldReactivity, FieldSlots, FieldUpdateCtx, FieldUpdateInput, IconPosition, IntoClosure,
+    IntoFieldHookOutcome, IntoFieldMutationsOutcome, IntoSchema, IntoSchemaSlot, LiveBinding,
+    PositionDefault, PreparedField, Rule, Schema, SchemaComponent, SchemaComponentExt, SchemaNode,
+    SchemaSlot, SchemaSource, Size, StateAttributes, StateAttrs, StateTrigger, Surface,
+    SyncFieldHook, TextTransform, ThemeMode, Validator, Variant,
 };
 pub use table::{
     ActionSelectColumn, ActionToggleColumn, AdvancedSearch, AdvancedSearchPanel,

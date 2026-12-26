@@ -1,13 +1,14 @@
-//! `Select::options_async` 的并发加载与序列化缓存。
-//! 页面 `mount` 阶段收集表单中全部声明了 `options_async` 的字段，经 `try_join_all` 并发拉取，
+//! `Select::options_async` / `Select::options_async_with` 的并发加载、事件期按需重拉与序列化缓存。
+//! 页面 `mount` 阶段收集表单中全部声明了异步选项的字段，经 `try_join_all` 并发拉取，
 //! 序列化后写入 `FormState` 的 `$async_options` 命名空间，渲染时自动注入对应 `Select`。
 
 use super::SelectOption;
 use crate::fly::ResourceError;
 use crate::sdui::schema::derived::FieldSet;
 use crate::sdui::schema::nested::{Collector, NestedField};
-use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema};
+use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema, resolve_sibling};
 use crate::sdui::{PageLanguage, RenderOperation, Viewer};
+use crate::store::get_path;
 use futures_util::future::try_join_all;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,26 +18,68 @@ use std::sync::{Arc, PoisonError};
 
 pub(crate) const ASYNC_OPTIONS_KEY: &str = "$async_options";
 
+/// `Select::options_async_with` 的输入上下文：可读取当前操作者、字段路径、行作用域与当前表单状态。
+#[derive(Clone, Debug)]
+pub struct AsyncOptionsInput {
+    pub viewer: Viewer,
+    pub field: String,
+    pub row_scope: Option<String>,
+    pub form_state: Value,
+}
+
+impl AsyncOptionsInput {
+    pub fn sibling_path(&self, name: &str) -> String {
+        resolve_sibling(self.row_scope.as_deref(), name)
+    }
+
+    pub fn get(&self, path: &str) -> Option<&Value> {
+        get_path(&self.form_state, path)
+    }
+
+    pub fn get_str(&self, path: &str) -> Option<&str> {
+        self.get(path).and_then(Value::as_str)
+    }
+
+    pub fn get_sibling(&self, name: &str) -> Option<&Value> {
+        let path = self.sibling_path(name);
+        get_path(&self.form_state, &path)
+    }
+
+    pub fn get_sibling_str(&self, name: &str) -> Option<&str> {
+        self.get_sibling(name).and_then(Value::as_str)
+    }
+}
+
 pub type AsyncOptionsLoader = Arc<
     dyn Fn(
-            &Viewer,
+            AsyncOptionsInput,
         )
             -> Pin<Box<dyn Future<Output = Result<Vec<SelectOption>, ResourceError>> + Send>>
         + Send
         + Sync,
 >;
 
-/// 收集 `schema` 中所有声明了 `options_async` 的字段并并发加载，返回按字段名索引的 JSON 选项映射。
-/// `namespace` 是字段所在的 `$` 命名空间（例如仪表盘筛选）：`$` 开头的名字默认视为框架内部项不参与收集，传入后该命名空间下的字段照常收集。
+/// 收集 `schema` 中所有声明了 `options_async` / `options_async_with` 的字段并并发加载。
 pub(crate) async fn load_schema_options(
     schema: &Schema,
     namespace: Option<&'static str>,
     viewer: &Viewer,
     page: &impl PageLanguage,
 ) -> Result<Map<String, Value>, ResourceError> {
+    load_schema_options_with_state(schema, namespace, viewer, page, &Value::Object(Map::new()))
+        .await
+}
+
+/// 携带初始表单状态并发加载 `schema` 中全部异步选项字段。
+pub(crate) async fn load_schema_options_with_state(
+    schema: &Schema,
+    namespace: Option<&'static str>,
+    viewer: &Viewer,
+    page: &impl PageLanguage,
+    form_state: &Value,
+) -> Result<Map<String, Value>, ResourceError> {
     let errors = BTreeMap::new();
-    let empty = Value::Object(Map::new());
-    let ctx = ClosureCtx::for_render(&errors, &empty, viewer, RenderOperation::Direct, false)
+    let ctx = ClosureCtx::for_render(&errors, form_state, viewer, RenderOperation::Direct, false)
         .with_language(page.locale(), page.catalog());
     let mut fields = FieldSet::default();
     fields.source(schema.clone().into_schema());
@@ -48,8 +91,14 @@ pub(crate) async fn load_schema_options(
     if loaders.is_empty() {
         return Ok(Map::new());
     }
-    let futures = loaders.into_iter().map(|(name, loader)| {
-        let future = loader(viewer);
+    let futures = loaders.into_iter().map(|(name, scope, loader)| {
+        let input = AsyncOptionsInput {
+            viewer: viewer.clone(),
+            field: name.clone(),
+            row_scope: (!scope.is_empty()).then_some(scope),
+            form_state: form_state.clone(),
+        };
+        let future = loader(input);
         async move { Ok::<_, ResourceError>((name, future.await?)) }
     });
     let resolved = try_join_all(futures).await?;
@@ -105,7 +154,7 @@ pub(crate) fn loaded(name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
 fn collect_loaders(
     initial: Vec<NestedField>,
     ctx: &ClosureCtx<'_>,
-) -> Vec<(String, AsyncOptionsLoader)> {
+) -> Vec<(String, String, AsyncOptionsLoader)> {
     let mut queue: Vec<NestedField> = initial;
     let mut seen_templates = BTreeSet::new();
     let mut seen_loaders = BTreeSet::new();
@@ -120,7 +169,7 @@ fn collect_loaders(
         if let Some(loader) = async_loader
             && seen_loaders.insert(name.clone())
         {
-            loaders.push((name.clone(), loader));
+            loaders.push((name.clone(), scope.clone(), loader));
         }
         if let Some(template_render) = template
             && seen_templates.insert(name)
@@ -143,7 +192,7 @@ fn collect_loaders(
 }
 
 /// 把 `items.0.game_id` / `tags.2` 这类含数组下标的路径归一为 `items.*.game_id` / `tags.*`，匹配模板预加载缓存。
-fn normalize_repeater_key(name: &str) -> String {
+pub(crate) fn normalize_repeater_key(name: &str) -> String {
     name.split('.')
         .map(|segment| {
             if !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit()) {

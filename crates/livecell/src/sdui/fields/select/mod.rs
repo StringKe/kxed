@@ -7,6 +7,8 @@ mod stale;
 mod unique;
 
 #[cfg(feature = "fly")]
+pub use async_options::AsyncOptionsInput;
+#[cfg(feature = "fly")]
 pub(crate) use async_options::AsyncOptionsLoader;
 pub use option::SelectOption;
 
@@ -119,8 +121,24 @@ impl Select {
             + Send
             + 'static,
     {
-        self.field.async_options =
-            Some(std::sync::Arc::new(move |viewer| Box::pin(loader(viewer))));
+        self.field.async_options = Some(std::sync::Arc::new(move |input| {
+            Box::pin(loader(&input.viewer))
+        }));
+        self.sync_option_values();
+        self
+    }
+
+    /// 携带当前表单状态与同行作用域的异步动态选项：mount 时按初值加载，配合 `.depends_on([...])` 时在上游字段变化后自动按最新状态重拉。
+    #[cfg(feature = "fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+    pub fn options_async_with<F, Fut>(mut self, loader: F) -> Self
+    where
+        F: Fn(AsyncOptionsInput) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<SelectOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        self.field.async_options = Some(std::sync::Arc::new(move |input| Box::pin(loader(input))));
         self.sync_option_values();
         self
     }
@@ -176,10 +194,29 @@ impl Select {
         self
     }
 
-    /// 选项来自一个 query：input 是 `OptionsInput { search, page, values }`，输出 `Collection`，每项带 `value` 与 `label`。
-    /// 搜索与「加载更多」到达时由 `FormState::options` 调用它，结果写进 `<name>:options`。
+    /// 选项来自一个 query：input 是 `OptionsInput { search, page, values }`（声明了 `depends_on` 时附带 `context`），输出 `Collection`，每项带 `value` 与 `label`。
+    /// 搜索与「加载更多」到达时由 `FormState::options` / `handle_schema_event` 调用它，结果写进 `<name>:options`。
     pub fn remote(mut self, procedure: impl Into<&'static str>) -> Self {
         self.field.bind_options(procedure.into());
+        self.searchable = Closure::value(true);
+        self.remote_search = Closure::value(true);
+        self.sync_option_values();
+        self
+    }
+
+    /// 闭包式异步远程搜索：直接读取 `RemoteOptionsQuery` 中的搜索词、分页、已选值与当前表单/同行状态，无需单独注册 procedure。
+    pub fn remote_options<F, Fut, E>(mut self, loader: F) -> Self
+    where
+        F: Fn(super::remote_options::RemoteOptionsQuery) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<super::remote_options::RemoteOptionsPage, E>>
+            + Send
+            + 'static,
+        E: Into<crate::sdui::FieldHookError>,
+    {
+        self.field.remote_options_loader = Some(std::sync::Arc::new(move |query| {
+            let fut = loader(query);
+            Box::pin(async move { fut.await.map_err(Into::into) })
+        }));
         self.searchable = Closure::value(true);
         self.remote_search = Closure::value(true);
         self.sync_option_values();
@@ -211,7 +248,8 @@ impl Select {
             let multiple = self.multiple.get(&ctx);
             let searchable = self.searchable.get(&ctx);
             let mut options = self.resolved_options(&prepared.name, &ctx);
-            let remote = self.field.options_procedure.is_some();
+            let remote = self.field.options_procedure.is_some()
+                || self.field.remote_options_loader.is_some();
             if remote {
                 options.extend(super::remote_options::loaded(&prepared.name, &ctx));
             }
@@ -291,47 +329,6 @@ impl Select {
         if let Some(limit) = &self.options_limit {
             options.truncate(limit.get(ctx));
         }
-        options
-    }
-}
-
-/// 静态选项、`options_with` 与 `options_async` 三路来源合并后的选项，同值后出现的覆盖先出现的并保留位置。
-/// 渲染与 `clear_when_not_in_options` 的取值过滤共用它，过滤闭包持有一份克隆，因此不依赖 builder 调用顺序。
-#[derive(Clone)]
-struct OptionSource {
-    options: Vec<SelectOption>,
-    resolver: Closure<Vec<SelectOption>>,
-    #[cfg(feature = "fly")]
-    has_async: bool,
-}
-
-impl OptionSource {
-    fn collect(&self, name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
-        let mut options: Vec<SelectOption> = Vec::with_capacity(self.options.len());
-        let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        let mut push_unique = |option: SelectOption| {
-            let value = option.value.get(ctx);
-            if let Some(&idx) = seen.get(&value) {
-                options[idx] = option;
-            } else {
-                seen.insert(value, options.len());
-                options.push(option);
-            }
-        };
-        for option in self.options.iter().cloned() {
-            push_unique(option);
-        }
-        for option in self.resolver.get(ctx) {
-            push_unique(option);
-        }
-        #[cfg(feature = "fly")]
-        if self.has_async {
-            for option in async_options::loaded(name, ctx) {
-                push_unique(option);
-            }
-        }
-        #[cfg(not(feature = "fly"))]
-        let _ = name;
         options
     }
 }
