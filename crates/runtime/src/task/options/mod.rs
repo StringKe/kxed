@@ -50,6 +50,19 @@ pub(crate) struct TaskOptions {
 }
 
 impl TaskOptions {
+    /// 从 `TaskSpec` 实例统一生成声明的提交策略（互斥键与处置策略、唯一键与窗口/冲突处置）；
+    /// 直接提交、批量提交、`then`/`catch` 后继落盘与定时计划均复用同一入口。
+    pub(crate) fn declared_for<T: TaskSpec>(task: &T) -> Result<Self, TaskOptionsError> {
+        let exclusive = task
+            .exclusive_key()
+            .map(|key| crate::task::storage::Exclusive::new(key, T::EXCLUSIVE_POLICY))
+            .transpose()?;
+        let unique = crate::task::submit::UniqueTerms::declared(task).build()?;
+        Ok(Self::default()
+            .with_exclusive(exclusive)
+            .with_unique(unique))
+    }
+
     pub(crate) fn with_unique(mut self, unique: Option<crate::task::storage::Unique>) -> Self {
         self.unique = unique;
         self

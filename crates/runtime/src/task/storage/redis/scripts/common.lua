@@ -291,3 +291,28 @@ local function settle(record, status, result, expires, audit)
         wake(record.parent)
     end
 end
+
+local function graph_closure(record, status, expires, by)
+    if not record.graph then return nil end
+    local key = graph_key(record.graph)
+    local graph = load(key)
+    if not graph or graph.closed then fail('CORRUPT') end
+    if status == 6 and (graph.phase == 0 or redis.call('ZCARD', key .. ':pending') ~= 0
+        or (graph.mode == 2 and graph.phase ~= 2)) then fail('INVALID') end
+    graph.closed, graph.expires = true, expires
+    return graph, stamp(key, by)
+end
+
+local function close_graph(record, graph, audit)
+    if not graph then return end
+    save_stamped(graph_key(record.graph), graph, audit)
+    redis.call('ZADD', base .. ':expires', tonumber(graph.expires), 'graph:' .. record.graph)
+end
+
+-- Replace：持有者还没开始（Scheduled 或 Queued）时按取消命令的写法取消它；图 child 随 root 处理，不单独替换。
+local function replace_pending(holder, record, result)
+    local expires = add(now_text, tostring(record.unique_replace))
+    local graph, graph_audit = graph_closure(holder, 8, expires, record.cb)
+    settle(holder, 8, result, expires, stamp(task_key(holder.id), record.cb))
+    close_graph(holder, graph, graph_audit)
+end

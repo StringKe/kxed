@@ -101,6 +101,21 @@ impl SqlTaskStore {
         if !advance.admit {
             return Ok(true);
         }
+        // 定时触发复用任务声明的唯一键语义：仍在阻塞阶段且按 Keep 保留原持有者时跳过本次落盘，游标照常推进。
+        if let Some(unique) = &advance.task.unique
+            && self
+                .take_unique(
+                    transaction,
+                    &advance.task,
+                    unique,
+                    task,
+                    super::super::outbox::On::Store,
+                )
+                .await?
+                .is_some()
+        {
+            return Ok(true);
+        }
         // occurrence 的 task id 由代次与计划时刻确定，游标仍在此刻却已有同 id 记录只能是身份冲突，重试不会改变结局。
         let occupied = Query::select()
             .column("id")

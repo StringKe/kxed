@@ -1,23 +1,16 @@
 use super::TaskService;
 use super::admission::Prepared;
 use crate::task::durable::followers::{Follower, Followers};
-use crate::task::storage::{Exclusive, ExclusivePolicy};
 use crate::task::{InstanceTrigger, TaskOptions, TaskSpec, TaskSubmitError};
 
 impl TaskService {
-    /// `.then` 与 `.catch` 的一环：与普通提交同一套校验与编码，接纳记录留到前一环结算时才写入。
+    /// `.then` 与 `.catch` 的一环：与普通提交同一套声明策略、校验与编码，接纳记录留到前一环结算时才写入。
     pub(crate) fn follower<U: TaskSpec>(
         &self,
         task: U,
         followers: Followers,
     ) -> Result<Follower, TaskSubmitError> {
-        let exclusive = task
-            .exclusive_key()
-            .map(|key| Exclusive::new(key, ExclusivePolicy::Queue))
-            .transpose()?;
-        let options = TaskOptions::default()
-            .with_exclusive(exclusive)
-            .with_followers(followers);
+        let options = TaskOptions::declared_for(&task)?.with_followers(followers);
         let Prepared {
             options,
             timing,

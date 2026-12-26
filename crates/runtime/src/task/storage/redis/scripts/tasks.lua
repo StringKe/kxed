@@ -3,23 +3,6 @@ local function same_admission(old, record)
         and old.idempotency == record.idempotency
 end
 
-local function graph_closure(record, status, expires, by)
-    if not record.graph then return nil end
-    local key = graph_key(record.graph)
-    local graph = load(key)
-    if not graph or graph.closed then fail('CORRUPT') end
-    if status == 6 and (graph.phase == 0 or redis.call('ZCARD', key .. ':pending') ~= 0
-        or (graph.mode == 2 and graph.phase ~= 2)) then fail('INVALID') end
-    graph.closed, graph.expires = true, expires
-    return graph, stamp(key, by)
-end
-
-local function close_graph(record, graph, audit)
-    if not graph then return end
-    save_stamped(graph_key(record.graph), graph, audit)
-    redis.call('ZADD', base .. ':expires', tonumber(graph.expires), 'graph:' .. record.graph)
-end
-
 -- 只读校验：同 ID 或同幂等键存在可见记录时返回它（内容不符则报冲突），同时返回同 ID 的已过期原记录。
 local function admitted(record)
     local by_id = load(task_key(record.id))
@@ -32,14 +15,6 @@ local function admitted(record)
     local existing = present_id and by_id or present_key and by_key
     if existing and not same_admission(existing, record) then fail('CONFLICT') end
     return existing, by_id
-end
-
--- Replace：持有者还没开始（Scheduled 或 Queued）时按取消命令的写法取消它；图 child 随 root 处理，不单独替换。
-local function replace_pending(holder, record, result)
-    local expires = add(now_text, tostring(record.unique_replace))
-    local graph, graph_audit = graph_closure(holder, 8, expires, record.cb)
-    settle(holder, 8, result, expires, stamp(task_key(holder.id), record.cb))
-    close_graph(holder, graph, graph_audit)
 end
 
 local function admit_one(record, input, cancelled)
@@ -232,10 +207,11 @@ if op == 'finish' then
     local graph, graph_audit = graph_closure(record, request.state, expires, record.cb)
     settle(record, request.state, ARGV[3], expires, stamp(task_key(record.id), record.cb))
     close_graph(record, graph, graph_audit)
-    -- .then、.catch 与 failed 钩子的后继和终态同一脚本写入；它们是新 id、不带幂等键，按立即任务入队。
-    for index, follower in ipairs(request.followers or {}) do
-        if less(now_text, follower.due) then follower.due = now_text end
-        insert_task(follower, ARGV[3 + index])
+    -- .then、.catch 与 failed 钩子的后继和终态同一脚本写入；复用 admit_one 以保留唯一键与互斥策略。
+    local followers = request.followers or {}
+    local count = #followers
+    for index, follower in ipairs(followers) do
+        admit_one(follower, ARGV[3 + index], ARGV[3 + count + index])
     end
     return {true, woken_corrupt}
 end

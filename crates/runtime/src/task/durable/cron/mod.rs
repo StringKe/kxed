@@ -213,7 +213,7 @@ async fn commit(
         incarnation: schedule.incarnation,
         scheduled_unix_ms: scheduled,
         next_due_unix_ms: next,
-        task: template.task(schedule, scheduled, priority)?,
+        task: template.task(schedule, scheduled, priority, shared.settings.result_ttl)?,
         retention: shared.settings.result_ttl,
         admit,
     };

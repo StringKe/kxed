@@ -212,11 +212,18 @@ if op == 'advance' then
     local audit = stamp(cron_key(record.id), request.by)
     record.next_due, record.expires = request.next_due, add(now_text, request.retention)
     if record.next_due == '' then record.state = 2 end
-    -- 跳过积压只移动游标，不写任务与 occurrence。
+    -- 跳过积压或命中唯一键保留策略时只移动游标，不写重复任务与 occurrence。
     if admit then
-        task.cron, task.occurrence = record.id .. ':' .. record.incarnation, request.occurrence
-        insert_task(task, ARGV[3])
-        redis.call('ZADD', base .. ':occurrences:' .. task.cron, 0, request.occurrence .. ':' .. task.id)
+        local holder = unique_holder(task)
+        if not (holder and not (task.unique_replace and holder.state <= 1 and not holder.parent)) then
+            if holder then replace_pending(holder, task, ARGV[4]) end
+            if task.unique_period then task.unique_until = add(now_text, tostring(task.unique_period)) end
+            task.unique_period, task.unique_replace = nil, nil
+            if task.unique then redis.call('HSET', base .. ':unique', task.unique, task.id) end
+            task.cron, task.occurrence = record.id .. ':' .. record.incarnation, request.occurrence
+            insert_task(task, ARGV[3])
+            redis.call('ZADD', base .. ':occurrences:' .. task.cron, 0, request.occurrence .. ':' .. task.id)
+        end
     end
     save_stamped(cron_key(record.id), record, audit)
     cron_queue(record)

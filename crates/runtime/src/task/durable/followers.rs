@@ -2,16 +2,64 @@ use super::envelope::{Envelope, unix_ms};
 use super::signals::Signals;
 use crate::task::codec::encode_payload;
 use crate::task::storage::{
-    Exclusive, ExclusivePolicy, MAX_STORED_TASK_BYTES, StoredTaskType, TaskAdmission,
-    TaskStoreError,
+    Exclusive, ExclusivePolicy, MAX_STORED_TASK_BYTES, MAX_UNIQUE_PERIOD, StoredTaskType,
+    TaskAdmission, TaskStoreError, UniqueKey,
 };
-use crate::task::{TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPriority, TaskStatus};
+use crate::task::{
+    TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPriority, TaskStatus, UniquePolicy,
+};
 use bytes::Bytes;
 use kxed_core::TraceContext;
 use kxed_core::audit::Actor;
+use std::time::Duration;
 
-/// 一条后继在信封里除接纳记录本身之外的编码开销上限：声明名之外的定长字段与互斥键。
-const FOLLOWER_OVERHEAD: usize = 256;
+/// 一条后继在信封里除接纳记录本身之外的编码开销上限：声明名之外的定长字段、互斥键与唯一键策略。
+const FOLLOWER_OVERHEAD: usize = 320;
+
+/// 后继记录落盘携带的唯一键策略；前一环结算时原样还原为 `UniqueKey`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct StoredUnique {
+    digest: [u8; 32],
+    until_started: bool,
+    period_ms: Option<u64>,
+    replace_ms: Option<u64>,
+}
+
+impl StoredUnique {
+    fn from_key(key: UniqueKey) -> Self {
+        let millis = |duration: Duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX);
+        Self {
+            digest: key.digest,
+            until_started: key.policy == UniquePolicy::UntilStarted,
+            period_ms: key.period.map(millis),
+            replace_ms: key.replace.map(millis),
+        }
+    }
+
+    fn into_key(self) -> Result<UniqueKey, TaskStoreError> {
+        let period = self
+            .period_ms
+            .map(|millis| {
+                let duration = Duration::from_millis(millis);
+                if duration.is_zero() || duration > MAX_UNIQUE_PERIOD {
+                    return Err(TaskStoreError::CorruptRecord);
+                }
+                Ok(duration)
+            })
+            .transpose()?;
+        let replace = self.replace_ms.map(Duration::from_millis);
+        Ok(UniqueKey {
+            digest: self.digest,
+            policy: if self.until_started {
+                UniquePolicy::UntilStarted
+            } else {
+                UniquePolicy::UntilFinished
+            },
+            period,
+            replace,
+        })
+    }
+}
 
 /// 提交时就编好的后继记录，随前一环的信封持久化；前一环结算时与终态在同一次存储写入里接纳。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -24,6 +72,7 @@ pub(crate) struct Follower {
     fingerprint: [u8; 32],
     priority: TaskPriority,
     exclusive: Option<(String, bool)>,
+    unique: Option<StoredUnique>,
 }
 
 /// `.then` 在 `Succeeded` 时接纳，`.catch` 在 `Failed` 或进入死信时接纳；其余终态都不接纳。
@@ -53,6 +102,7 @@ impl Follower {
             exclusive: admission
                 .exclusive
                 .map(|exclusive| (exclusive.key().to_owned(), exclusive.skips())),
+            unique: admission.unique.map(StoredUnique::from_key),
         }
     }
 
@@ -95,7 +145,7 @@ impl Follower {
             priority: self.priority,
             trace,
             exclusive,
-            unique: None,
+            unique: self.unique.map(StoredUnique::into_key).transpose()?,
         })
     }
 }

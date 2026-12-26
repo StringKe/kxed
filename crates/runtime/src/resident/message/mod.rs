@@ -128,7 +128,7 @@ pub trait ResidentMessage<R: Resident>: Send + 'static {
     #[doc(hidden)]
     fn into_call(self) -> Result<R::Call, ResidentCallError<R::Error>>;
 
-    /// 从 `Resident::Reply` 取回 reply；`None` 表示解码失败，调用方得到 `ResidentCallError::Codec`。
+    /// 从 `Resident::Reply` 取回 reply；`None` 表示处理器已执行但应答解码失败，调用方得到 `ResidentCallError::ReplyUndeliverable`。
     #[doc(hidden)]
     fn from_reply(reply: R::Reply) -> Option<Self::Reply>;
 }

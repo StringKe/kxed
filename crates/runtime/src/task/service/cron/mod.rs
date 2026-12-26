@@ -72,7 +72,19 @@ impl TaskService {
         task: &T,
     ) -> Result<(TaskOptions, Arc<dyn ErasedRunner>, Bytes), CronScheduleError> {
         self.check_cron_admission()?;
-        let options = TaskOptions::default().validate_cron_for::<T>()?;
+        let options = TaskOptions::declared_for(task)?.validate_cron_for::<T>()?;
+        if self.inner.durable.get().is_none() {
+            if options.exclusive().is_some() {
+                return Err(CronScheduleError::InvalidOptions(
+                    crate::task::TaskOptionsError::ExclusiveNeedsStorage,
+                ));
+            }
+            if options.unique().is_some() {
+                return Err(CronScheduleError::InvalidOptions(
+                    crate::task::TaskOptionsError::UniqueNeedsStorage,
+                ));
+            }
+        }
         let runner = self
             .inner
             .registry

@@ -63,18 +63,20 @@ impl<R: Resident> ResidentRef<R> {
         call: R::Call,
         deadline: Option<Duration>,
     ) -> Result<R::Reply, ResidentCallError<R::Error>> {
-        let result = match self.target() {
+        match self.target() {
             Ok(target) => {
                 target.record_origin();
                 let deadline = deadline.unwrap_or(target.service.settings().call_timeout);
                 target.call_retrying(call, deadline).await
             }
             Err(error) => Err(map_resident_error(error)),
-        };
-        if let Some(service) = &self.service {
-            service.metrics().record_call(CallOutcome::of(&result));
         }
-        result
+    }
+
+    pub(super) fn record_call_outcome<T>(&self, result: &Result<T, ResidentCallError<R::Error>>) {
+        if let Some(service) = &self.service {
+            service.metrics().record_call(CallOutcome::of(result));
+        }
     }
 
     async fn notify_raw(&self, call: R::Call) -> Result<(), ResidentCallError<R::Error>> {

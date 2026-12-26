@@ -82,7 +82,11 @@ impl<'a, R: Resident, T> Future for ResidentCallFuture<'a, R, T> {
         if let Some(call) = this.call.take() {
             let call = match call {
                 Ok(call) => call,
-                Err(error) => return Poll::Ready(Err(error)),
+                Err(error) => {
+                    let result = Err(error);
+                    this.reference.record_call_outcome(&result);
+                    return Poll::Ready(result);
+                }
             };
             let reference: &'a ResidentRef<R> = this.reference;
             let pending: Pending<'a, R::Reply, R::Error> =
@@ -96,7 +100,10 @@ impl<'a, R: Resident, T> Future for ResidentCallFuture<'a, R, T> {
         let reply = ready!(pending.as_mut().poll(cx));
         this.pending = None;
         let decode = this.decode;
-        Poll::Ready(reply.and_then(|reply| decode(reply).ok_or(ResidentCallError::Codec)))
+        let result =
+            reply.and_then(|reply| decode(reply).ok_or(ResidentCallError::ReplyUndeliverable));
+        this.reference.record_call_outcome(&result);
+        Poll::Ready(result)
     }
 }
 

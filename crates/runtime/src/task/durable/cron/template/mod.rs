@@ -39,11 +39,7 @@ impl Template {
         payload: Bytes,
         options: &TaskOptions,
     ) -> Self {
-        let tail = Tail {
-            misfire: schedule.misfire().wire(),
-            overlap: schedule.overlap().wire(),
-            ..Tail::default()
-        };
+        let tail = Tail::from_parts(&schedule, options);
         Self {
             format: format_of(&schedule),
             mode,
@@ -211,6 +207,9 @@ impl Template {
             }
             options = options.with_timeout(timeout);
         }
+        options = options
+            .with_exclusive(self.tail.exclusive()?)
+            .with_unique(self.tail.unique()?);
         Ok(options)
     }
 
@@ -261,12 +260,18 @@ impl Template {
         schedule: &StoredCronSchedule,
         due: i64,
         priority: crate::task::TaskPriority,
+        result_ttl: Duration,
     ) -> Result<TaskAdmission, TaskStoreError> {
         let input = self.instance_input(
             schedule.admission.id,
             &schedule.admission.task_type.name,
             due,
         )?;
+        let options = self.options()?;
+        let unique = options
+            .unique()
+            .map(|unique| unique.to_key(&schedule.admission.task_type.name, result_ttl))
+            .transpose()?;
         Ok(TaskAdmission {
             id: stored_occurrence_task_id(
                 CronOccurrenceId::new(schedule.admission.id, due),
@@ -282,8 +287,8 @@ impl Template {
             actor: kxed_core::audit::Actor::cron(),
             priority,
             trace: None,
-            exclusive: None,
-            unique: None,
+            exclusive: options.exclusive().cloned(),
+            unique,
         })
     }
 

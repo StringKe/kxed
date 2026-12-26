@@ -5,7 +5,7 @@ use bytes::Bytes;
 use serde_json::json;
 
 /// `UniqueConflict::Replace` 取消原持有者时写入的编码结果；非替换接纳传空串。
-fn replaced_result(task: &TaskAdmission) -> Result<Bytes, TaskStoreError> {
+pub(super) fn replaced_result(task: &TaskAdmission) -> Result<Bytes, TaskStoreError> {
     match task.unique {
         Some(unique) if unique.replace.is_some() => cancelled_result(&task.task_type),
         _ => Ok(Bytes::new()),

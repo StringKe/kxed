@@ -107,8 +107,14 @@ impl CronStore for RedisTaskStore {
                 "occurrence": format!("{:020}", advance.scheduled_unix_ms), "task": record::Record::new(&advance.task, self.inner.actor_id)?, "retention": retention(advance.retention)?,
                 "by": self.by(&Actor::cron())?, "admit": advance.admit,
             });
-            self.cron_flag("advance", advance.id, request, &[advance.task.input])
-                .await
+            let cancelled = super::admission::replaced_result(&advance.task)?;
+            self.cron_flag(
+                "advance",
+                advance.id,
+                request,
+                &[advance.task.input, cancelled],
+            )
+            .await
         })
     }
 

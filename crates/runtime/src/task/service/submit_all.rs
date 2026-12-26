@@ -1,7 +1,7 @@
 use super::TaskService;
 use super::admission::Prepared;
 use crate::task::runtime::InflightGuard;
-use crate::task::storage::{Exclusive, TaskStoreError};
+use crate::task::storage::TaskStoreError;
 use crate::task::{
     IdempotencyKey, InstanceTrigger, TaskHandle, TaskOptions, TaskSpec, TaskSubmitError,
 };
@@ -130,14 +130,7 @@ fn declared<T: TaskSpec>(
     task: &T,
     key: Option<IdempotencyKey>,
 ) -> Result<TaskOptions, TaskSubmitError> {
-    let exclusive = task
-        .exclusive_key()
-        .map(|key| Exclusive::new(key, T::EXCLUSIVE_POLICY))
-        .transpose()?;
-    let unique = crate::task::submit::UniqueTerms::declared(task).build()?;
-    let options = TaskOptions::default()
-        .with_exclusive(exclusive)
-        .with_unique(unique);
+    let options = TaskOptions::declared_for(task)?;
     Ok(match key {
         Some(key) => options.with_idempotency_key(key),
         None => options,

@@ -90,6 +90,11 @@ impl TaskService {
             deadline,
             &options,
         );
+        let unique = options
+            .unique()
+            .map(|unique| unique.to_key(target.name, self.inner.settings.result_ttl))
+            .transpose()
+            .map_err(|error| submit(TaskSubmitError::Storage(error)))?;
         let admission = TaskAdmission {
             id: crate::task::service::next_id(),
             task_type: StoredTaskType {
@@ -107,8 +112,8 @@ impl TaskService {
             actor: kxed_core::audit::current_actor(),
             priority: target.runner.priority(),
             trace: kxed_core::trace::current(),
-            exclusive: None,
-            unique: None,
+            exclusive: options.exclusive().cloned(),
+            unique,
         };
         let inflight = {
             let _admission = self

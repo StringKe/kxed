@@ -126,18 +126,11 @@ impl TaskService {
         let unique = options
             .unique()
             .map(|unique| {
-                postcard::to_stdvec(&(T::NAME, unique.key())).map(|bytes| {
-                    crate::task::storage::UniqueKey {
-                        digest: blake3::derive_key("kxed.task.storage.unique.v1", &bytes),
-                        policy: unique.policy(),
-                        period: unique.period(),
-                        replace: (unique.conflict() == crate::task::UniqueConflict::Replace)
-                            .then_some(self.inner.settings.result_ttl),
-                    }
-                })
+                unique
+                    .to_key(T::NAME, self.inner.settings.result_ttl)
+                    .map_err(|_| TaskSubmitError::Serialization)
             })
-            .transpose()
-            .map_err(|_| TaskSubmitError::Serialization)?;
+            .transpose()?;
         let envelope = Envelope::new(T::MODE, payload, origin, timing.context_deadline, options);
         Ok(TaskAdmission {
             id,

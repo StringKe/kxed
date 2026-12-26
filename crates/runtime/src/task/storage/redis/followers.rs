@@ -20,13 +20,16 @@ impl RedisTaskStore {
             return Err(TaskStoreError::InvalidRecord);
         }
         let mut records = Vec::with_capacity(followers.len());
-        let mut bytes = Vec::with_capacity(followers.len() + 1);
+        let mut bytes = Vec::with_capacity(followers.len() * 2 + 1);
+        let mut cancelled = Vec::with_capacity(followers.len());
         bytes.push(result);
         for follower in followers {
             follower.validate()?;
             records.push(record::Record::new(&follower, self.inner.actor_id)?);
+            cancelled.push(super::admission::replaced_result(&follower)?);
             bytes.push(follower.input);
         }
+        bytes.extend(cancelled);
         let request = json!({
             "lease": lease(token), "state": record::code(status),
             "retention": retention(duration)?, "followers": records,

@@ -46,6 +46,25 @@ impl TaskOptions {
                 hasher.update(&[0]);
             }
         }
+        // 仅在声明了互斥或唯一策略时喂入摘要，未声明时保持已有计划 ID 不变。
+        if let Some(exclusive) = self.exclusive() {
+            hasher.update(&[1]);
+            hasher.update(&(exclusive.key().len() as u64).to_be_bytes());
+            hasher.update(exclusive.key().as_bytes());
+            hasher.update(&[u8::from(exclusive.skips())]);
+        }
+        if let Some(unique) = self.unique() {
+            hasher.update(&[2]);
+            hasher.update(&(unique.key().len() as u64).to_be_bytes());
+            hasher.update(unique.key().as_bytes());
+            hasher.update(&[u8::from(
+                unique.policy() == crate::task::UniquePolicy::UntilStarted,
+            )]);
+            optional_nanos(&mut hasher, unique.period());
+            hasher.update(&[u8::from(
+                unique.conflict() == crate::task::UniqueConflict::Replace,
+            )]);
+        }
         hasher.finalize()
     }
 }

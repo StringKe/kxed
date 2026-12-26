@@ -65,6 +65,22 @@ impl Unique {
     pub const fn conflict(&self) -> UniqueConflict {
         self.conflict
     }
+
+    /// 由任务声明名与业务键派生存储层唯一键描述符；普通提交、后继落盘与定时任务触发共用这一换算。
+    pub(crate) fn to_key(
+        &self,
+        task_name: &str,
+        result_ttl: Duration,
+    ) -> Result<UniqueKey, TaskStoreError> {
+        let bytes = postcard::to_stdvec(&(task_name, self.key()))
+            .map_err(|_| TaskStoreError::InvalidRecord)?;
+        Ok(UniqueKey {
+            digest: blake3::derive_key("kxed.task.storage.unique.v1", &bytes),
+            policy: self.policy(),
+            period: self.period(),
+            replace: (self.conflict() == UniqueConflict::Replace).then_some(result_ttl),
+        })
+    }
 }
 
 /// 同键持有者仍处于阻塞阶段且窗口未到期时的新提交冲突策略。
