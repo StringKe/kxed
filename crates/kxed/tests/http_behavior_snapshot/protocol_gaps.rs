@@ -3,7 +3,6 @@
 use crate::{parse_raw_response, raw_exchange, snapshot_config, start_snapshot_app};
 use kxed::http::TrailingSlashPolicy;
 use kxed::prelude::*;
-use kxed::serde_json::json;
 use kxed_core::testing::EVENT_LIMIT;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -45,6 +44,7 @@ async fn read_one_response(stream: &mut TcpStream) -> Option<Vec<u8>> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cors_preflight_rejects_unauthorized_origin_without_allow_origin() {
     use kxed::plugins::security::SecurityPlugin;
+    use kxed::serde_json::json;
     use reqwest::header;
 
     let running = App::new()
