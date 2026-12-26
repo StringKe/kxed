@@ -1,7 +1,7 @@
 //! `FlyPage<P>` 运行时适配器：为任意 `PageContract` 统一托管实时鉴权、标准化错误页、
 //! 页头 `ResourcePage` + `PageActions`、状态聚合与生命周期。
 
-use super::{PageBody, PageContract, PageState};
+use super::{PageBody, PageContract, PageState, PageWorkbench};
 use crate::fly::i18n;
 use crate::fly::parts::PageActions;
 use crate::fly::resource::feedback::{failure_view, notify_error};
@@ -17,6 +17,7 @@ use serde_json::Value;
 pub struct FlyPage<P: PageContract> {
     pub(super) page: P,
     pub(super) actions: PageActions,
+    pub(super) workbench: PageWorkbench<P>,
     error: Option<ResourceError>,
     location: String,
     language: Language,
@@ -25,13 +26,20 @@ pub struct FlyPage<P: PageContract> {
 impl<P: PageContract> FlyPage<P> {
     pub fn new(page: P) -> Self {
         let actions = PageActions::new(page.actions());
+        let mut workbench = PageWorkbench::new();
+        page.configure(&mut workbench);
         Self {
             page,
             actions,
+            workbench,
             error: None,
             location: String::new(),
             language: Language::default(),
         }
+    }
+
+    pub fn workbench(&self) -> &PageWorkbench<P> {
+        &self.workbench
     }
 
     pub fn inner(&self) -> &P {
@@ -51,6 +59,7 @@ impl<P: PageContract> FlyPage<P> {
     }
 
     fn fail_terminal(&mut self, error: ResourceError) {
+        self.workbench.clear();
         self.page.clear_state();
         self.actions.clear();
         self.error = Some(error);
@@ -162,6 +171,12 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
             self.fail_terminal(error);
             return mount_outcome(ctx, self.error.as_ref());
         }
+        if !self.workbench.is_empty()
+            && let Err(error) = self.workbench.mount_parts(&mut self.page, ctx).await
+        {
+            self.fail_terminal(error);
+            return mount_outcome(ctx, self.error.as_ref());
+        }
         self.actions = PageActions::new(self.page.actions());
         let runner = ctx.procedures().ok().map(|p| p.runner());
         if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
@@ -193,7 +208,19 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
         if let Some(outcome) = self.dispatch_page_action(&event, ctx).await {
             return outcome;
         }
-        if let Err(error) = self.page.event(event, ctx).await {
+        let handled_by_workbench = if self.workbench.is_empty() {
+            false
+        } else {
+            match self
+                .workbench
+                .dispatch_event(&mut self.page, &event, ctx)
+                .await
+            {
+                Ok(handled) => handled,
+                Err(error) => return self.handle_runtime_error(error, ctx),
+            }
+        };
+        if !handled_by_workbench && let Err(error) = self.page.event(event, ctx).await {
             return self.handle_runtime_error(error, ctx);
         }
         if is_call && !self.actions.is_empty() {
@@ -240,8 +267,12 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
                 return;
             }
             let page = self.chrome(&ctx);
+            let view = (!self.workbench.is_empty()).then(|| self.workbench.view(&self.page));
             let body = Lazy::new(|inner_sink| {
-                let mut builder = PageBody::new(ctx, inner_sink.emit_anchors);
+                let parts = view
+                    .as_ref()
+                    .map(|v| v as &dyn super::workbench::WorkbenchParts);
+                let mut builder = PageBody::new(ctx, parts, inner_sink.emit_anchors);
                 self.page.render(&mut builder);
                 builder.finish_into(inner_sink);
             });
@@ -254,6 +285,7 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
             return Value::Null;
         }
         let mut state = PageState::new();
+        self.workbench.collect_schema_state(&mut state);
         self.page.schema_state(&mut state);
         state.finish()
     }
@@ -269,6 +301,7 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
     }
 
     async fn drop_component(&mut self) -> LiveResult {
+        self.workbench.clear();
         self.page.clear_state();
         self.actions.clear();
         Ok(())

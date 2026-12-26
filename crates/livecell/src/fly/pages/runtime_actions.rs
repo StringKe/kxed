@@ -107,7 +107,20 @@ impl<P: PageContract> FlyPage<P> {
                 .await
         };
         let outcome = self.actions.finish_call(validated, result, ctx);
-        if matches!(outcome, PageActionOutcome::Succeeded { .. }) {
+        if let PageActionOutcome::Succeeded { action } = outcome {
+            if !self.workbench.is_empty() {
+                let triggers = [
+                    super::PageTrigger::ActionSucceeded(action),
+                    super::PageTrigger::AnyActionSucceeded,
+                ];
+                if let Err(error) = self
+                    .workbench
+                    .run_refresh(&mut self.page, &triggers, false, ctx)
+                    .await
+                {
+                    return Some(self.handle_runtime_error(error, ctx));
+                }
+            }
             let runner = ctx.procedures().ok().map(|p| p.runner());
             if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
                 return Some(self.handle_runtime_error(error, ctx));

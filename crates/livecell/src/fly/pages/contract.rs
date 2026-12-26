@@ -1,7 +1,7 @@
 //! 一等公民自定义页面契约：与 `ResourceContract`、`DashboardContract` 并列，
 //! 让非 CRUD 页面用统一协议自由组合 `PageTabs`、`FlyForm`、`PageActions`、`FlyTable`、`PageGrid` 与任意 SDUI 组件。
 
-use super::{PageBody, PageState};
+use super::{PageBody, PageScope, PageState, PageWorkbench};
 use crate::fly::{ResourceAction, ResourceError};
 use crate::sdui::panel::HelpAction;
 use crate::sdui::{
@@ -45,10 +45,27 @@ pub trait PageContract: Send + Sync + 'static {
         std::future::ready(Ok(true))
     }
 
-    /// 挂载初始化（仅在 `allows` 放行后执行），适合加载表单、维度 Tab、摘要与附属表。
+    /// 挂载初始化（仅在 `allows` 放行后执行），适合加载基础只读数据；已注册到 `PageWorkbench` 的部件会在本方法之后自动挂载。
     fn mount(
         &mut self,
         _ctx: &mut MountCtx<'_>,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        std::future::ready(Ok(()))
+    }
+
+    /// 一次声明式注册页内标准部件（`PageTabs`、`FlyForm`、`FlyTable`）与 `RefreshPlan`；
+    /// 注册后由 `FlyPage` 自动托管挂载、事件路由、声明式拓扑刷新、状态聚合与权限撤销清理。
+    fn configure(&self, _workbench: &mut PageWorkbench<Self>)
+    where
+        Self: Sized,
+    {
+    }
+
+    /// 挂载或 `RefreshTarget::State` 触发时同步业务模型状态（例如按最新 `PageScope` 重读当前市场规则）。
+    fn sync_state(
+        &mut self,
+        _scope: &PageScope,
+        _viewer: &Viewer,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
         std::future::ready(Ok(()))
     }

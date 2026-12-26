@@ -12,6 +12,51 @@ use crate::sdui::EventCtx;
 use serde_json::Value;
 
 impl<R: ResourceContract> CreatePage<R> {
+    /// 逐块覆写新建页槽位（`header`/`actions`/`summary`/`content`/`sidebar`/`footer`）。
+    pub fn slots<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&crate::fly::resource::PageSlotCtx<'_>) -> crate::fly::resource::PageSlots
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.actions
+            .merge_actions(crate::fly::resource::page_slots::probe_slot_actions(&f));
+        self.slots = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    pub(super) fn render_form<'a>(
+        &'a self,
+        ctx: crate::sdui::RenderCtx<'a>,
+    ) -> impl crate::sdui::RenderSsr + 'a {
+        let submit = crate::sdui::Button::make(i18n::label(&ctx, &self.submit_label))
+            .action(crate::fly::resource::ACTION_SAVE)
+            .color(crate::sdui::Color::Primary);
+        let cancel =
+            crate::sdui::Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone())
+                .skeleton(self.routes.skeletons().list.clone());
+        super::form::render(
+            ctx,
+            super::form::FormView {
+                schema: self
+                    .resource
+                    .form_for(crate::fly::resource::FormScope::Create),
+                key: None,
+                submit,
+                cancel,
+                error: self.form_error.as_deref(),
+                pending_confirm: self
+                    .pending_confirm
+                    .as_ref()
+                    .map(PendingSaveConfirm::confirm),
+                unsaved: self.form.is_dirty(),
+                local_choices: !self.form.has_wildcard_watcher(),
+                submit_any_step: false,
+            },
+        )
+    }
+
     pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
         self.pending_confirm = None;

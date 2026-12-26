@@ -2,6 +2,7 @@
 //! `PageState` 汇总同页多个 `FlyForm`、`FlyTable` 与自定义状态的 `schema_state()`。
 
 use super::PageGrid;
+use super::workbench::WorkbenchParts;
 use crate::fly::parts::{
     FlyForm, FlyFormRender, FlyTable, PageActions, PageTabs, merge_schema_states,
 };
@@ -16,15 +17,21 @@ use serde_json::Value;
 /// 自定义页面正文编排器：同步将积木与任意 SDUI 组件写入渲染缓冲并保留资产上浮。
 pub struct PageBody<'a> {
     ctx: RenderCtx<'a>,
+    parts: Option<&'a dyn WorkbenchParts>,
     buf: HtmlBuffer,
     assets: AssetCollector,
     emit_anchors: bool,
 }
 
 impl<'a> PageBody<'a> {
-    pub(super) fn new(ctx: RenderCtx<'a>, emit_anchors: bool) -> Self {
+    pub(super) fn new(
+        ctx: RenderCtx<'a>,
+        parts: Option<&'a dyn WorkbenchParts>,
+        emit_anchors: bool,
+    ) -> Self {
         Self {
             ctx,
+            parts,
             buf: HtmlBuffer::new(),
             assets: AssetCollector::new(),
             emit_anchors,
@@ -34,6 +41,36 @@ impl<'a> PageBody<'a> {
     /// 读取当前渲染上下文（可用于解析多语言文案或读取当前 `Viewer`）。
     pub const fn ctx(&self) -> RenderCtx<'a> {
         self.ctx
+    }
+
+    /// 渲染已注册到 `PageWorkbench` 的维度切换栏。
+    pub fn tabs_part(&mut self, key: &str) -> &mut Self {
+        let parts = self.parts;
+        self.with_sink(|ctx, sink| {
+            if let Some(parts) = parts {
+                parts.render_tabs(key, ctx, sink);
+            }
+        })
+    }
+
+    /// 渲染已注册到 `PageWorkbench` 的独立有状态表单。
+    pub fn form_part(&mut self, key: &str, options: FlyFormRender) -> &mut Self {
+        let parts = self.parts;
+        self.with_sink(|ctx, sink| {
+            if let Some(parts) = parts {
+                parts.render_form(key, options, ctx, sink);
+            }
+        })
+    }
+
+    /// 渲染已注册到 `PageWorkbench` 的独立嵌入式表格。
+    pub fn table_part(&mut self, key: &str) -> &mut Self {
+        let parts = self.parts;
+        self.with_sink(|ctx, sink| {
+            if let Some(parts) = parts {
+                parts.render_table(key, ctx, sink);
+            }
+        })
     }
 
     /// 渲染 URL 同步的顶部维度/视图切换栏（无外框，单维度隐藏时自动跳过）。

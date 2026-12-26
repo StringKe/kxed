@@ -2,7 +2,7 @@
 
 mod save;
 
-use super::form::{self, FormView};
+use super::form;
 use super::{AfterCreate, runner_of};
 use crate::Viewer;
 use crate::fly::i18n;
@@ -18,9 +18,8 @@ use crate::fly::resource::{
 };
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::{
-    Button, Color, ComponentEvent, ComponentOperation, EventCtx, FormState, Language, Lazy, Link,
-    LiveComponent, LiveError, LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSsr, Style,
-    Text,
+    ComponentEvent, ComponentOperation, EventCtx, FormState, Language, Lazy, LiveComponent,
+    LiveError, LiveResult, MountCtx, PageLanguage, RenderCtx, RenderSsr, Style, Text,
 };
 use serde_json::Value;
 
@@ -45,6 +44,7 @@ pub struct CreatePage<R: ResourceContract> {
     feedback: PageFeedback,
     /// 面包屑末段只写「新建」：上一段已是资源列表名，再写「新建订单」就重复了。
     crumb: String,
+    slots: Option<crate::fly::resource::page_slots::PageSlotsFn>,
 }
 
 impl<R: ResourceContract> CreatePage<R> {
@@ -56,7 +56,10 @@ impl<R: ResourceContract> CreatePage<R> {
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = Self::default_heading(&Language::default());
         let extra = collect_schema_actions(&resource.form_for(FormScope::Create));
-        let actions = ActionState::with_extra(resource.actions(), extra);
+        let mut actions = ActionState::with_extra(resource.actions(), extra);
+        actions.merge_actions(crate::fly::resource::page_slots::probe_slot_actions(|c| {
+            resource.create_slots(c)
+        }));
         Self {
             list: routes.index(),
             resource,
@@ -75,18 +78,13 @@ impl<R: ResourceContract> CreatePage<R> {
             revealed_secret: None,
             feedback: PageFeedback::default(),
             crumb: i18n::text(&Language::default(), "fly-create-breadcrumb", &[]),
+            slots: None,
         }
     }
 
     fn default_heading(page: &impl PageLanguage) -> String {
         let resource = R::localized_label(page).into();
         i18n::text(page, "fly-create-heading", &[("resource", resource)])
-    }
-
-    pub fn page(mut self, page: ResourcePage) -> Self {
-        self.page = page;
-        self.auto_heading = false;
-        self
     }
 
     pub fn heading(mut self, heading: impl Into<Text>) -> Self {
@@ -306,39 +304,28 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             self.error.as_ref(),
             || (self.page.clone(), self.list.clone(), self.location()),
             |ctx, sink| {
-                let page = self
-                    .actions
-                    .page(self.page.clone(), None, PageHeader::default());
-                let form = || {
-                    let submit = Button::make(i18n::label(&ctx, &self.submit_label))
-                        .action(ACTION_SAVE)
-                        .color(Color::Primary);
-                    let cancel =
-                        Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone())
-                            .skeleton(self.routes.skeletons().list.clone());
-                    form::render(
-                        ctx,
-                        FormView {
-                            schema: self.resource.form_for(FormScope::Create),
-                            key: None,
-                            submit,
-                            cancel,
-                            error: self.form_error.as_deref(),
-                            pending_confirm: self
-                                .pending_confirm
-                                .as_ref()
-                                .map(PendingSaveConfirm::confirm),
-                            unsaved: self.form.is_dirty(),
-                            local_choices: !self.form.has_wildcard_watcher(),
-                            submit_any_step: false,
-                        },
-                    )
-                };
+                let slots = crate::fly::resource::page_slots::resolve_page_slots(
+                    ctx,
+                    None,
+                    crate::fly::resource::ResourceAccess::all(),
+                    |slot_ctx| self.resource.create_slots(slot_ctx),
+                    self.slots.as_ref(),
+                );
+                let page = slots.apply_to_page(self.actions.page(
+                    self.page.clone(),
+                    None,
+                    PageHeader::default(),
+                ));
+                let form = || self.render_form(ctx);
                 let body = Lazy::new(|s| {
                     crate::store::rendered::upload_page(Some(self.routes.key().to_owned()), None);
                     render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
                     self.feedback.render(&ctx, s);
-                    hook_bridge::wrap_create_body(&self.resource, &ctx, form, s);
+                    slots.render_content(
+                        &ctx,
+                        |cs| hook_bridge::wrap_create_body(&ctx, form, cs),
+                        s,
+                    );
                 });
                 sink.render(page.render(ctx, body));
             },

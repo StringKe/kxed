@@ -8,18 +8,27 @@ use crate::sdui::value::cell_text;
 use crate::sdui::{Assets, PreEscaped, RenderSink};
 use serde_json::Value;
 use std::borrow::Cow;
-#[cfg(feature = "fly")]
 use std::cell::RefCell;
 
-#[cfg(feature = "fly")]
-thread_local! {
-    static ENTRY_COLLECTOR: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CollectMode {
+    /// 诊断模式：仅收集实际可见并渲染的条目路径。
+    Rendered,
+    /// 投影声明模式：收集全部声明的条目与就近依赖字段（忽略 `Entry::visible` 条件）。
+    Declared,
 }
 
-/// 在一次干跑渲染中收集经过 `PreparedEntry::new` 的全部条目路径（按渲染顺序去重）。
-#[cfg(feature = "fly")]
-pub(crate) fn collect_rendered_entry_names(render: impl FnOnce()) -> Vec<String> {
-    struct Guard(Option<Vec<String>>);
+struct EntryCollector {
+    mode: CollectMode,
+    fields: Vec<String>,
+}
+
+thread_local! {
+    static ENTRY_COLLECTOR: RefCell<Option<EntryCollector>> = const { RefCell::new(None) };
+}
+
+fn collect_entries_with_mode(mode: CollectMode, render: impl FnOnce()) -> Vec<String> {
+    struct Guard(Option<EntryCollector>);
     impl Drop for Guard {
         fn drop(&mut self) {
             ENTRY_COLLECTOR.with(|cell| {
@@ -27,10 +36,20 @@ pub(crate) fn collect_rendered_entry_names(render: impl FnOnce()) -> Vec<String>
             });
         }
     }
-    let previous = ENTRY_COLLECTOR.with(|cell| cell.borrow_mut().replace(Vec::new()));
+    let previous = ENTRY_COLLECTOR.with(|cell| {
+        cell.borrow_mut().replace(EntryCollector {
+            mode,
+            fields: Vec::new(),
+        })
+    });
     let _guard = Guard(previous);
     render();
-    let collected = ENTRY_COLLECTOR.with(|cell| cell.borrow_mut().take().unwrap_or_default());
+    let collected = ENTRY_COLLECTOR.with(|cell| {
+        cell.borrow_mut()
+            .take()
+            .map(|c| c.fields)
+            .unwrap_or_default()
+    });
     let mut seen = std::collections::BTreeSet::new();
     collected
         .into_iter()
@@ -38,17 +57,81 @@ pub(crate) fn collect_rendered_entry_names(render: impl FnOnce()) -> Vec<String>
         .collect()
 }
 
+/// 在一次干跑渲染中收集实际可见并渲染的条目与依赖字段路径（按顺序去重）。
 #[cfg(feature = "fly")]
-fn record_entry_name(name: &str) {
+pub(crate) fn collect_rendered_entry_names(render: impl FnOnce()) -> Vec<String> {
+    collect_entries_with_mode(CollectMode::Rendered, render)
+}
+
+/// 在一次干跑收集遍历中收集所有声明的详情条目与就近依赖字段路径（忽略 `Entry::visible` 条件，按顺序去重）。
+#[cfg(feature = "fly")]
+pub(crate) fn collect_declared_entry_names(render: impl FnOnce()) -> Vec<String> {
+    collect_entries_with_mode(CollectMode::Declared, render)
+}
+
+/// 当前是否处于详情字段收集遍历中。
+pub(crate) fn is_collecting_entries() -> bool {
+    ENTRY_COLLECTOR.with(|cell| cell.borrow().is_some())
+}
+
+/// 当前是否处于声明式投影收集遍历中（应忽略 `Entry::visible` 条件）。
+pub(crate) fn is_collecting_declared_entries() -> bool {
     ENTRY_COLLECTOR.with(|cell| {
-        if let Some(list) = cell.borrow_mut().as_mut() {
-            list.push(name.to_owned());
+        cell.borrow()
+            .as_ref()
+            .is_some_and(|c| c.mode == CollectMode::Declared)
+    })
+}
+
+/// 在字段收集遍历中登记一条需要进入默认投影的记录字段路径。
+pub(crate) fn record_projected_field(name: &str) {
+    if name.is_empty() {
+        return;
+    }
+    ENTRY_COLLECTOR.with(|cell| {
+        if let Some(collector) = cell.borrow_mut().as_mut() {
+            collector.fields.push(name.to_owned());
         }
     });
 }
 
-#[cfg(not(feature = "fly"))]
-fn record_entry_name(_name: &str) {}
+/// 收集遍历中登记组件自身声明的投影字段。
+pub(crate) fn record_component_fields(component: &impl crate::sdui::SchemaComponent) {
+    if is_collecting_entries() {
+        for field in component.projected_fields() {
+            record_projected_field(&field);
+        }
+    }
+}
+
+fn record_entry_name(name: &str) {
+    record_projected_field(name);
+}
+
+struct ProjectedFieldsMarker(Vec<String>);
+
+impl crate::sdui::SchemaComponent for ProjectedFieldsMarker {
+    fn render_schema(&self, _ctx: &ClosureCtx<'_>, _sink: &mut RenderSink<'_>) {}
+
+    fn projected_fields(&self) -> Vec<String> {
+        self.0.clone()
+    }
+}
+
+impl crate::sdui::Schema {
+    /// 就近声明本 Schema 区块额外依赖的记录字段路径（支持点分路径），自动纳入详情页默认白名单投影。
+    pub fn needs_fields<I, S>(self, fields: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let fields: Vec<String> = fields.into_iter().map(Into::into).collect();
+        if fields.is_empty() {
+            return self;
+        }
+        self.component(ProjectedFieldsMarker(fields))
+    }
+}
 
 /// entry `default` 的取值类型。`entry_builders!` 展开在调用方 crate 里，需要一条不依赖调用方 import 的路径。
 pub type EntryDefault = Value;
@@ -90,6 +173,8 @@ pub struct Entry {
     pub value_kind: ElementKind,
     pub extra_classes: Vec<Closure<String>>,
     pub extra_attributes: Vec<(Closure<String>, Closure<String>)>,
+    /// 本条目格式化或条件渲染额外依赖的记录字段路径（支持点分路径）。
+    pub extra_fields: Vec<String>,
     pub assets: Assets,
 }
 
@@ -122,6 +207,7 @@ impl Entry {
             value_kind: kind,
             extra_classes: Vec::new(),
             extra_attributes: Vec::new(),
+            extra_fields: Vec::new(),
             assets: Assets::default(),
         }
     }
@@ -144,6 +230,9 @@ pub struct PreparedEntry<'a> {
 impl<'a> PreparedEntry<'a> {
     pub fn new(entry: &'a Entry, ctx: ClosureCtx<'a>) -> Self {
         record_entry_name(&entry.name);
+        for extra in &entry.extra_fields {
+            record_projected_field(extra);
+        }
         Self { entry, ctx }
     }
 

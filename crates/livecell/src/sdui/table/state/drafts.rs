@@ -105,6 +105,11 @@ impl TableState {
         }
     }
 
+    /// 将分页游标归位到第 1 页（常用于切换维度范围后避免停留在旧范围的后续页码）。
+    pub fn reset_page(&mut self) {
+        self.query.set_page(1);
+    }
+
     /// 丢弃草稿并把筛选恢复成 `with_defaults` 的值（包含查询卡片首格搜索词），排序恢复默认，分页回到起点。
     pub fn reset_filters(&mut self) {
         self.missing_filter_ref = false;

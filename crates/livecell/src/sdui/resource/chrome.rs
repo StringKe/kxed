@@ -1,22 +1,24 @@
 //! 页面外壳：标题、副标题与页头动作。四个 Resource 页面与仪表盘共用它，页面之间的差别只在 body。
 
 use crate::hooks::{HookPayload, PageHook};
-use crate::sdui::schema::{ElementKind, PositionDefault, SchemaComponent, SchemaNode};
-use crate::sdui::{
-    HtmlBuffer, Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr, SchemaRender, Style,
-    push_style, view,
-};
+use crate::sdui::schema::{ElementKind, IntoSchemaSlot, SchemaComponent, SchemaNode, SchemaSlot};
+use crate::sdui::{Lazy, PreEscaped, RenderCtx, RenderSink, RenderSsr, Style, push_style, view};
 
 /// 页面 chrome。`heading` 是页面主标题，`title` 是文档标题：组件改不了 `<head>`，首屏 `<title>` 由宿主调用 `Layout::document` 时按 `document_title` 写入，SPA 换页时页根上的 `data-kxed-title` 带着同一份文案，宿主脚本据此同步浏览器标题。
 #[derive(Clone, Default)]
 pub struct ResourcePage {
-    title: Option<String>,
-    heading: String,
-    subheading: Option<String>,
-    status: Option<SchemaNode>,
-    meta: Vec<String>,
-    actions: Vec<SchemaNode>,
-    embedded: bool,
+    pub(super) title: Option<String>,
+    pub(super) heading: String,
+    pub(super) subheading: Option<String>,
+    pub(super) status: Option<SchemaNode>,
+    pub(super) meta: Vec<String>,
+    pub(super) actions: Vec<SchemaNode>,
+    pub(super) header_override: Option<Option<SchemaSlot>>,
+    pub(super) summary: Option<SchemaSlot>,
+    pub(super) sidebar: Option<SchemaSlot>,
+    pub(super) sidebar_start: bool,
+    pub(super) footer: Option<SchemaSlot>,
+    pub(super) embedded: bool,
 }
 
 impl ResourcePage {
@@ -32,6 +34,11 @@ impl ResourcePage {
             status: None,
             meta: Vec::new(),
             actions: Vec::new(),
+            header_override: None,
+            summary: None,
+            sidebar: None,
+            sidebar_start: false,
+            footer: None,
             embedded: false,
         }
     }
@@ -69,6 +76,63 @@ impl ResourcePage {
     {
         self.actions
             .extend(actions.into_iter().map(SchemaNode::component));
+        self
+    }
+
+    /// 替换默认页头内容（仍保留文档标题与页头前后钩子）。
+    pub fn header_slot<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
+        self.header_override = Some(Some(slot.into_schema_slot()));
+        self
+    }
+
+    /// 隐藏默认页头。
+    pub fn without_header(mut self) -> Self {
+        self.header_override = Some(None);
+        self
+    }
+
+    /// 清空并替换页头动作区。
+    pub fn replace_actions<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
+        self.actions = vec![SchemaNode::from(slot.into_schema_slot())];
+        self
+    }
+
+    /// 清空页头动作区。
+    pub fn clear_actions(mut self) -> Self {
+        self.actions.clear();
+        self
+    }
+
+    /// 在页头动作区前方插入自定义内容。
+    pub fn prepend_actions<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
+        self.actions
+            .insert(0, SchemaNode::from(slot.into_schema_slot()));
+        self
+    }
+
+    /// 设置页头下方、正文上方的摘要区块。
+    pub fn summary<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
+        self.summary = Some(slot.into_schema_slot());
+        self
+    }
+
+    /// 设置正文右侧侧栏（宽屏双栏，窄屏自动堆叠到主内容下方）。
+    pub fn sidebar<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
+        self.sidebar = Some(slot.into_schema_slot());
+        self.sidebar_start = false;
+        self
+    }
+
+    /// 设置正文左侧侧栏（宽屏双栏，窄屏自动堆叠）。
+    pub fn sidebar_start<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
+        self.sidebar = Some(slot.into_schema_slot());
+        self.sidebar_start = true;
+        self
+    }
+
+    /// 设置页面底部区块。
+    pub fn footer<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
+        self.footer = Some(slot.into_schema_slot());
         self
     }
 
@@ -126,112 +190,77 @@ impl ResourcePage {
     ) {
         let page_class = ElementKind::RESOURCE_PAGE.default_classes();
         let body_class = ElementKind::RESOURCE_PAGE_BODY.default_classes();
+        let summary_class = ElementKind::RESOURCE_PAGE_SUMMARY.default_classes();
+        let layout_class = ElementKind::RESOURCE_PAGE_LAYOUT.default_classes();
+        let main_class = ElementKind::RESOURCE_PAGE_MAIN.default_classes();
+        let sidebar_class = ElementKind::RESOURCE_PAGE_SIDEBAR.default_classes();
+        let footer_class = ElementKind::RESOURCE_PAGE_FOOTER.default_classes();
         let title = self.title.as_deref();
+        let sidebar_side = if self.sidebar_start { "start" } else { "end" };
+        let has_sidebar = with_header && self.sidebar.is_some();
+        let render_sidebar = |s: &mut RenderSink<'_>| {
+            if let Some(sidebar) = &self.sidebar {
+                let c = super::closure_ctx(ctx).with_render_ctx(ctx);
+                sidebar.render_non_empty(&c, s, |html, out| {
+                    view! {
+                        <aside class={sidebar_class} data-kxed-page-slot="sidebar">
+                            {PreEscaped(html)}
+                        </aside>
+                    }
+                    .render_to(out);
+                });
+            }
+        };
         view! {
             <section class={page_class} data-kxed-title={title}>
                 {Lazy::new(|s| {
                     ctx.render_hook_to(PageHook::PageStart, HookPayload::Page, s);
                     if with_header {
                         self.render_header(ctx, s);
+                        if let Some(summary) = &self.summary {
+                            let c = super::closure_ctx(ctx).with_render_ctx(ctx);
+                            summary.render_non_empty(&c, s, |html, out| {
+                                view! {
+                                    <div class={summary_class} data-kxed-page-slot="summary">
+                                        {PreEscaped(html)}
+                                    </div>
+                                }
+                                .render_to(out);
+                            });
+                        }
                     }
                 })}
-                <div class={body_class}>{&body}</div>
+                @if has_sidebar {
+                    <div class={layout_class} data-sidebar={sidebar_side}>
+                        @if self.sidebar_start {
+                            {Lazy::new(|s| render_sidebar(s))}
+                        }
+                        <div class={main_class}>{&body}</div>
+                        @if !self.sidebar_start {
+                            {Lazy::new(|s| render_sidebar(s))}
+                        }
+                    </div>
+                } else {
+                    <div class={body_class}>{&body}</div>
+                }
                 {Lazy::new(|s| {
+                    if with_header && let Some(footer) = &self.footer {
+                        let c = super::closure_ctx(ctx).with_render_ctx(ctx);
+                        footer.render_non_empty(&c, s, |html, out| {
+                            view! {
+                                <footer class={footer_class} data-kxed-page-slot="footer">
+                                    {PreEscaped(html)}
+                                </footer>
+                            }
+                            .render_to(out);
+                        });
+                    }
                     ctx.render_hook_to(PageHook::PageEnd, HookPayload::Page, s);
                 })}
             </section>
         }
         .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/resource.css"));
-    }
-
-    fn render_header(&self, ctx: &RenderCtx<'_>, sink: &mut RenderSink<'_>) {
-        ctx.render_hook_to(PageHook::HeaderBefore, HookPayload::Page, sink);
-        let mut before_buf = HtmlBuffer::new();
-        let has_before = {
-            let mut hook_sink = RenderSink::new(&mut before_buf, sink.assets);
-            ctx.render_hook_to(
-                PageHook::HeaderActionsBefore,
-                HookPayload::Page,
-                &mut hook_sink,
-            )
-        };
-        let mut after_buf = HtmlBuffer::new();
-        let has_after = {
-            let mut hook_sink = RenderSink::new(&mut after_buf, sink.assets);
-            ctx.render_hook_to(
-                PageHook::HeaderActionsAfter,
-                HookPayload::Page,
-                &mut hook_sink,
-            )
-        };
-        let before_html = before_buf.into_string();
-        let after_html = after_buf.into_string();
-        let before_ref = before_html.as_str();
-        let after_ref = after_html.as_str();
-        let show_actions = !self.actions.is_empty() || has_before || has_after;
-        let header_class = ElementKind::RESOURCE_PAGE_HEADER.default_classes();
-        let headings_class = ElementKind::RESOURCE_PAGE_HEADINGS.default_classes();
-        let heading_class = ElementKind::RESOURCE_PAGE_HEADING.default_classes();
-        let status_class = ElementKind::RESOURCE_PAGE_STATUS.default_classes();
-        let subheading_class = ElementKind::RESOURCE_PAGE_SUBHEADING.default_classes();
-        let meta_class = ElementKind::RESOURCE_PAGE_META.default_classes();
-        let actions_class = ElementKind::RESOURCE_PAGE_ACTIONS.default_classes();
-        let heading = self.heading.as_str();
-        let subheading = self.subheading.as_deref();
-        let has_meta = !self.meta.is_empty();
-        if self.embedded && !show_actions && !has_meta && subheading.is_none() {
-            ctx.render_hook_to(PageHook::HeaderAfter, HookPayload::Page, sink);
-            return;
-        }
-        view! {
-            <header class={header_class}>
-                @if !self.embedded {
-                    <div class={headings_class}>
-                        <h1 class={heading_class}>{heading}</h1>
-                        @if let Some(status) = &self.status {
-                            <div class={status_class}>
-                                {ctx.render_ref(status)}
-                            </div>
-                        }
-                        @if let Some(subheading) = subheading {
-                            <p class={subheading_class}>{subheading}</p>
-                        }
-                    </div>
-                }
-                // 页签面板里标题由页签承担，说明文字仍留在左侧，与右侧主操作同一行。
-                @if self.embedded {
-                    @if let Some(subheading) = subheading {
-                        <div class={headings_class}>
-                            <p class={subheading_class}>{subheading}</p>
-                        </div>
-                    }
-                }
-                @if has_meta {
-                    <p class={meta_class}>
-                        @for text in &self.meta {
-                            <span>{text.as_str()}</span>
-                        }
-                    </p>
-                }
-                @if show_actions {
-                    <div class={actions_class}>
-                        {PreEscaped(before_ref)}
-                        {Lazy::new(|s| {
-                            let actions_ctx = super::closure_ctx(ctx)
-                                .with_render_ctx(ctx)
-                                .at_position(PositionDefault::PAGE_HEADER);
-                            for action in &self.actions {
-                                action.render(&actions_ctx, s);
-                            }
-                        })}
-                        {PreEscaped(after_ref)}
-                    </div>
-                }
-            </header>
-        }
-        .render_to(sink);
-        ctx.render_hook_to(PageHook::HeaderAfter, HookPayload::Page, sink);
     }
 }
 

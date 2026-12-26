@@ -4,6 +4,11 @@ use std::sync::Arc;
 
 pub trait SchemaComponent: Send + Sync + 'static {
     fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>);
+
+    /// 声明本组件渲染所需读取的记录字段路径（支持点分路径），详情页默认投影会自动收集并保留这些字段。
+    fn projected_fields(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 pub trait SchemaComponentExt: SchemaComponent {
@@ -36,7 +41,10 @@ pub struct SchemaNode {
 impl SchemaNode {
     pub fn component(component: impl SchemaComponent) -> Self {
         Self {
-            render: Arc::new(move |ctx, sink| component.render_schema(ctx, sink)),
+            render: Arc::new(move |ctx, sink| {
+                crate::sdui::infolist::record_component_fields(&component);
+                component.render_schema(ctx, sink);
+            }),
         }
     }
 
@@ -322,15 +330,12 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-
     struct Label(&'static str);
-
     impl SchemaComponent for Label {
         fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
             sink.buf.push_escaped(&format!("{}:{}", ctx.name(), self.0));
         }
     }
-
     #[test]
     fn schema_keeps_product_nodes_until_render() {
         let schema = Schema::new()

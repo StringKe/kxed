@@ -7,6 +7,15 @@ use crate::sdui::table::SharedRecordSource;
 use serde_json::Value;
 use std::future::Future;
 
+/// 资源表单、服务端校验与提交面转换的触发场景。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormScope {
+    Create,
+    Edit,
+    InlineEdit,
+    Import,
+}
+
 /// `ResourceContract` 异步方法的返回约束：可跨线程、产出 `Result<T, ResourceError>` 的 future，实现方照常写 `async fn`。
 pub trait ResourceReply<T>: Future<Output = Result<T, ResourceError>> + Send {}
 impl<T, F: Future<Output = Result<T, ResourceError>> + Send> ResourceReply<T> for F {}

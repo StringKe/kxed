@@ -11,6 +11,7 @@ mod inline;
 mod inline_tests;
 mod presentation;
 mod query;
+mod render;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -77,6 +78,7 @@ pub struct ListPage<R: ResourceContract> {
     filter_options: serde_json::Map<String, serde_json::Value>,
     revealed_secret: Option<OneTimeSecret>,
     feedback: PageFeedback,
+    slots: Option<crate::fly::resource::page_slots::PageSlotsFn>,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -98,8 +100,11 @@ impl<R: ResourceContract> ListPage<R> {
         table.set_defaults(effective);
         let table = table.declare(capabilities);
         let page = ResourcePage::make(R::plural_label()).title(R::plural_label());
-        let actions =
+        let mut actions =
             ActionState::for_list(resource.actions()).with_row_inline_limit(R::row_inline_limit());
+        actions.merge_actions(crate::fly::resource::page_slots::probe_slot_actions(|c| {
+            resource.list_slots(c)
+        }));
         Self {
             resource: Arc::new(resource),
             routes,
@@ -128,6 +133,7 @@ impl<R: ResourceContract> ListPage<R> {
             filter_options: serde_json::Map::new(),
             revealed_secret: None,
             feedback: PageFeedback::default(),
+            slots: None,
         }
     }
 

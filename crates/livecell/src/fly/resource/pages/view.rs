@@ -4,7 +4,7 @@ use super::view_extras::{CopyableHeading, merge_styles, render_view_ready};
 use super::{record_trail, runner_of};
 use crate::fly::i18n;
 use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
-use crate::fly::resource::feedback::{header_delete, notify_error};
+use crate::fly::resource::feedback::header_delete;
 use crate::fly::resource::view_content::ViewContentState;
 use crate::fly::resource::{
     ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, OneTimeSecret, PageFeedback,
@@ -47,6 +47,7 @@ pub struct ViewPage<R: ResourceContract> {
     pub(super) view_content: ViewContentState<R::Id>,
     pub(super) revealed_secret: Option<OneTimeSecret>,
     pub(super) feedback: PageFeedback,
+    pub(super) slots: Option<crate::fly::resource::page_slots::PageSlotsFn>,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -57,7 +58,11 @@ impl<R: ResourceContract> ViewPage<R> {
     /// 关联页面的编辑与删除跳转不能脱离当前父记录。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = R::label();
-        let actions = ActionState::with_extra(resource.actions(), collect_detail_actions::<R>());
+        let mut actions =
+            ActionState::with_extra(resource.actions(), collect_detail_actions::<R>());
+        actions.merge_actions(crate::fly::resource::page_slots::probe_slot_actions(|c| {
+            resource.view_slots(c)
+        }));
         Self {
             location: routes.index(),
             list: routes.index(),
@@ -82,6 +87,7 @@ impl<R: ResourceContract> ViewPage<R> {
             view_content: ViewContentState::default(),
             revealed_secret: None,
             feedback: PageFeedback::default(),
+            slots: None,
         }
     }
 
@@ -117,14 +123,6 @@ impl<R: ResourceContract> ViewPage<R> {
         self.trail = trail;
         self.id = Some(id);
         Ok(())
-    }
-
-    fn report_error(&mut self, ctx: &mut EventCtx<'_>, error: ResourceError) {
-        if error.is_retryable() {
-            notify_error(ctx, &error);
-        } else {
-            self.fail(error);
-        }
     }
 
     pub(super) fn chrome(&self) -> ResourcePage {

@@ -22,6 +22,7 @@ enum Item {
 pub struct Infolist {
     record: Closure<Value>,
     items: Vec<Item>,
+    extra_fields: Vec<String>,
     pub(super) descriptions: Descriptions,
     assets: Assets,
 }
@@ -31,12 +32,23 @@ impl Infolist {
         Self {
             record: record.into_closure(),
             items: Vec::new(),
+            extra_fields: Vec::new(),
             descriptions: Descriptions::default(),
             assets: Assets::default(),
         }
     }
 
     component_asset_builders!(assets);
+
+    /// 就近声明本详情列表额外依赖的记录字段路径（支持点分路径），自动纳入详情默认投影。
+    pub fn needs_fields<I, S>(mut self, fields: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.extra_fields.extend(fields.into_iter().map(Into::into));
+        self
+    }
 
     pub fn entry(mut self, entry: impl InfolistEntry) -> Self {
         self.items.push(Item::Entry(Box::new(entry)));
@@ -60,21 +72,55 @@ impl Infolist {
         self
     }
 
-    /// 返回当前列表所有条目引用的字段路径（按声明顺序）。
+    /// 返回当前列表所有条目引用的字段路径（按声明顺序，含 `needs_fields` 声明）。
     pub fn entry_names(&self) -> Vec<&str> {
-        let mut names = Vec::with_capacity(self.items.len());
+        let mut names = Vec::with_capacity(self.items.len() + self.extra_fields.len());
         for item in &self.items {
             match item {
-                Item::Entry(entry) => names.push(entry.entry().name.as_str()),
+                Item::Entry(entry) => {
+                    let chrome = entry.entry();
+                    names.push(chrome.name.as_str());
+                    names.extend(chrome.extra_fields.iter().map(String::as_str));
+                }
                 Item::Form(fields) => names.extend(fields.names()),
             }
         }
+        names.extend(self.extra_fields.iter().map(String::as_str));
         names
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         if crate::sdui::schema::nested::collecting(ctx) {
             return;
+        }
+        if super::is_collecting_declared_entries() {
+            for name in self.entry_names() {
+                super::record_projected_field(name);
+            }
+            for item in &self.items {
+                if let Item::Entry(entry) = item {
+                    let slots = &entry.entry().slots;
+                    for slot in [
+                        &slots.above_label,
+                        &slots.before_label,
+                        &slots.after_label,
+                        &slots.below_label,
+                        &slots.above_content,
+                        &slots.before_content,
+                        &slots.after_content,
+                        &slots.below_content,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        slot.render(ctx, sink);
+                    }
+                }
+            }
+            return;
+        }
+        for extra in &self.extra_fields {
+            super::record_projected_field(extra);
         }
         let columns = &self.descriptions.columns;
         let _shape = shape::open(ctx, shape::Block::Terms, columns, &ColumnSpan::default());

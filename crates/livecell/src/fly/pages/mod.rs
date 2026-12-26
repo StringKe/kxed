@@ -8,8 +8,12 @@ mod runtime;
 mod runtime_actions;
 #[cfg(test)]
 mod tests;
+mod workbench;
 
 pub use body::{PageBody, PageState};
 pub use contract::PageContract;
 pub use grid::PageGrid;
 pub use runtime::FlyPage;
+pub use workbench::{
+    FormSubmitFuture, PageScope, PageTrigger, PageWorkbench, RefreshPlan, RefreshTarget,
+};

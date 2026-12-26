@@ -27,9 +27,12 @@ pub use boolean::BooleanEntry;
 pub use builders::{
     entry_builders, entry_common_builders, entry_slot_builder, entry_slot_builders,
 };
-#[cfg(feature = "fly")]
-pub(crate) use chrome::collect_rendered_entry_names;
 pub use chrome::{Entry, EntryDefault, PreparedEntry};
+#[cfg(feature = "fly")]
+pub(crate) use chrome::{collect_declared_entry_names, collect_rendered_entry_names};
+pub(crate) use chrome::{
+    is_collecting_declared_entries, record_component_fields, record_projected_field,
+};
 pub use code::CodeEntry;
 pub(crate) use code::write_language;
 pub use component::Infolist;

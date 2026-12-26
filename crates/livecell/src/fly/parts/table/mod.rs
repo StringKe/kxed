@@ -200,6 +200,19 @@ impl FlyTable {
         self.reload(ctx).await
     }
 
+    /// 切换数据源并重载数据与筛选/动作状态，但不覆写地址栏 URL（供 `PageWorkbench` 切 Tab 刷新使用，避免覆盖 `PageTabs` 的新导航地址）。
+    pub(crate) async fn reload_source_keeping_url(
+        &mut self,
+        source: impl Into<SharedRecordSource>,
+        ctx: &mut EventCtx<'_>,
+    ) -> Result<(), ResourceError> {
+        let prev = self.sync_url;
+        self.sync_url = false;
+        let res = self.reload_with_source(source, ctx).await;
+        self.sync_url = prev;
+        res
+    }
+
     /// 处理属于本表的翻页、排序、筛选、密度、列显隐等事件；非本表事件返回 `TableEvent::Ignored`。
     pub async fn handle_event(
         &mut self,

@@ -169,6 +169,17 @@ macro_rules! entry_common_builders {
                 self.entry.assets = std::mem::take(&mut self.entry.assets).scripts([script]);
                 self
             }
+            /// 就近声明本条目格式化或条件渲染额外依赖的记录字段路径（支持点分路径），自动纳入详情默认投影。
+            pub fn needs_fields<I, S>(mut self, fields: I) -> Self
+            where
+                I: IntoIterator<Item = S>,
+                S: Into<String>,
+            {
+                self.entry
+                    .extra_fields
+                    .extend(fields.into_iter().map(Into::into));
+                self
+            }
         }
     };
 }

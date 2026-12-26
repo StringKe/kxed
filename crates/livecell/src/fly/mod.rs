@@ -36,7 +36,10 @@ pub use frontend::{
     FrontendAssets, FrontendCsp, FrontendCtx, FrontendFile, FrontendPage, FrontendRequest,
     FrontendRoute,
 };
-pub use pages::{FlyPage, PageBody, PageContract, PageGrid, PageState};
+pub use pages::{
+    FlyPage, FormSubmitFuture, PageBody, PageContract, PageGrid, PageScope, PageState, PageTrigger,
+    PageWorkbench, RefreshPlan, RefreshTarget,
+};
 pub use panel::{
     AccountLinks, AppLink, AppSwitcherMode, DocumentLayout, FrameVisit, IntoLabel, Label, Layout,
     NAVIGATION_DECISION_TIMEOUT, Panel, PanelAccess, PanelBadge, PanelFrame, PanelFrameView,
@@ -59,10 +62,11 @@ pub use resource::{
     DetailFieldDiagnostic, DetailFieldStatus, DetailProjectionReport, EditPage, ExportAction,
     FormData, FormScope, ImportAction, ListPage, MAX_PENDING_FEEDBACKS, OneTimeSecret,
     OperationAction, OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview,
-    OperationRequest, OperationTargetCtx, RecordHeading, RecordTarget, RecordTrail, ResourceAccess,
-    ResourceAction, ResourceActionMap, ResourceContract, ResourceError, ResourceErrorKind,
-    ResourceFeedbackStore, ResourceOperation, ResourcePageKind, ResourceProcedures, ResourceReply,
-    ResourceRoutes, SecretReveal, SecretRevealStore, VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent,
+    OperationRequest, OperationTargetCtx, PageSlotCtx, PageSlots, RecordHeading, RecordTarget,
+    RecordTrail, ResourceAccess, ResourceAction, ResourceActionMap, ResourceContract,
+    ResourceError, ResourceErrorKind, ResourceFeedbackStore, ResourceOperation, ResourcePageKind,
+    ResourceProcedures, ResourceReply, ResourceRoutes, SecretReveal, SecretRevealStore,
+    SidebarPlacement, SlotOverride, VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent,
     ViewContentValidation, ViewPage, ViewTab, authorize_bounded, diagnose_detail_projection,
     diagnose_detail_value, field_errors_to_resource_error, plan_list_filter,
 };

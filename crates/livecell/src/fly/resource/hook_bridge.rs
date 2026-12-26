@@ -1,11 +1,7 @@
-//! Resource 页统一 RenderHook 桥接层：负责派生资源作用域 `HookAmbient`，并把
-//! `ResourceContract::render_hook`（默认 `weight = 0`）与 `RenderHookRegistry` 合并排序输出。
+//! Resource 页全局 RenderHook 桥接层：负责派生资源作用域 `HookAmbient`，并向 `RenderHookRegistry` 触发页面与资源级全局槽位。
 
 use super::ResourceContract;
-use crate::hooks::{
-    HookPayload, HookResourcePageKind, PageHook, PreRenderedHook, RenderHookCtx, RenderHookSlot,
-    ResourceHook,
-};
+use crate::hooks::{HookPayload, HookResourcePageKind, PageHook, RenderHookSlot, ResourceHook};
 use crate::sdui::{Lazy, RenderCtx, RenderSink, RenderSsr, SchemaRender, render_with_assets};
 use serde_json::Value;
 
@@ -88,50 +84,24 @@ pub(crate) fn with_parent_id<'a>(ctx: RenderCtx<'a>, parent_id: Option<&'a str>)
     ctx.with_hook_ambient(ambient)
 }
 
-/// 求值单个 `ResourceHook` 槽位：合并 `ResourceContract::render_hook`（`weight = 0`）与 `RenderHookRegistry`。
-pub(crate) fn render_slot<R: ResourceContract>(
-    resource: &R,
+/// 求值单个全局 `ResourceHook` 槽位（仅由 `RenderHookRegistry` 提供，资源自身分块定制走 `PageSlots`）。
+pub(crate) fn render_slot(
     ctx: &RenderCtx<'_>,
     hook: ResourceHook,
     record: Option<&Value>,
     sink: &mut RenderSink<'_>,
 ) -> bool {
-    let payload = HookPayload::Resource { record };
-    let ambient = ctx
-        .hook_runtime()
-        .map(|rt| rt.ambient())
-        .unwrap_or_default();
-    let hook_ctx = RenderHookCtx::new(ctx, ambient, payload);
     let Some(runtime) = ctx.hook_runtime() else {
-        let start_len = sink.buf.len();
-        resource.render_hook(hook, &hook_ctx, sink);
-        return sink.buf.len() > start_len;
+        return false;
     };
-    let (contract_html, contract_assets) =
-        render_with_assets(|s| resource.render_hook(hook, &hook_ctx, s));
+    let payload = HookPayload::Resource { record };
     let slot: RenderHookSlot = hook.into();
-    if contract_html.is_empty() && contract_assets.is_empty() {
-        runtime.render_slot_to(ctx, slot, payload, sink)
-    } else {
-        let mut pre = runtime.pre_rendered().to_vec();
-        pre.push(
-            PreRenderedHook::new(slot.clone(), 0, u64::MAX, contract_html)
-                .with_assets(contract_assets),
-        );
-        runtime
-            .registry()
-            .render_slot_to(&slot, &hook_ctx, &pre, sink)
-    }
+    runtime.render_slot_to(ctx, slot, payload, sink)
 }
 
-fn capture_slot<R: ResourceContract>(
-    resource: &R,
-    ctx: &RenderCtx<'_>,
-    hook: ResourceHook,
-    record: Option<&Value>,
-) -> RenderedSlot {
+fn capture_slot(ctx: &RenderCtx<'_>, hook: ResourceHook, record: Option<&Value>) -> RenderedSlot {
     let (html, assets) = render_with_assets(|sink| {
-        render_slot(resource, ctx, hook, record, sink);
+        render_slot(ctx, hook, record, sink);
     });
     RenderedSlot { html, assets }
 }
@@ -148,101 +118,64 @@ pub(crate) fn wrap_error_body<B: RenderSsr>(
 }
 
 /// 列表页正常态正文：`ListBefore` -> `header_widgets` -> `ListHeaderWidgetsAfter` -> `body` -> `ListAfter`。
-pub(crate) fn render_list_body<R: ResourceContract, B: RenderSsr>(
-    resource: &R,
+pub(crate) fn render_list_body<B: RenderSsr>(
     ctx: &RenderCtx<'_>,
     header_widgets: impl RenderSsr,
     body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
-    render_slot(resource, ctx, ResourceHook::ListBefore, None, sink);
+    render_slot(ctx, ResourceHook::ListBefore, None, sink);
     sink.render(header_widgets);
-    render_slot(
-        resource,
-        ctx,
-        ResourceHook::ListHeaderWidgetsAfter,
-        None,
-        sink,
-    );
+    render_slot(ctx, ResourceHook::ListHeaderWidgetsAfter, None, sink);
     sink.render(body());
-    render_slot(resource, ctx, ResourceHook::ListAfter, None, sink);
+    render_slot(ctx, ResourceHook::ListAfter, None, sink);
 }
 
 /// 新建页表单正文：`CreateFormBefore` -> `body` -> `CreateFormAfter`。
-pub(crate) fn wrap_create_body<R: ResourceContract, B: RenderSsr>(
-    resource: &R,
+pub(crate) fn wrap_create_body<B: RenderSsr>(
     ctx: &RenderCtx<'_>,
     body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
-    render_slot(resource, ctx, ResourceHook::CreateFormBefore, None, sink);
+    render_slot(ctx, ResourceHook::CreateFormBefore, None, sink);
     sink.render(body());
-    render_slot(resource, ctx, ResourceHook::CreateFormAfter, None, sink);
+    render_slot(ctx, ResourceHook::CreateFormAfter, None, sink);
 }
 
 /// 编辑页表单正文：`EditFormBefore` -> `body` -> `EditFormAfter`（载荷携带当前 `record`）。
-pub(crate) fn wrap_edit_body<R: ResourceContract, B: RenderSsr>(
-    resource: &R,
+pub(crate) fn wrap_edit_body<B: RenderSsr>(
     ctx: &RenderCtx<'_>,
     record: &Value,
     body: impl FnOnce() -> B,
     sink: &mut RenderSink<'_>,
 ) {
-    render_slot(
-        resource,
-        ctx,
-        ResourceHook::EditFormBefore,
-        Some(record),
-        sink,
-    );
+    render_slot(ctx, ResourceHook::EditFormBefore, Some(record), sink);
     sink.render(body());
-    render_slot(
-        resource,
-        ctx,
-        ResourceHook::EditFormAfter,
-        Some(record),
-        sink,
-    );
+    render_slot(ctx, ResourceHook::EditFormAfter, Some(record), sink);
 }
 
 /// 详情页正文：`ViewBefore` -> `detail` -> `ViewDetailAfter` -> `relations` -> `ViewAfter`（载荷携带当前 `record`）。
-pub(crate) fn render_view_body<R: ResourceContract, B: RenderSsr>(
-    resource: &R,
+pub(crate) fn render_view_body<B: RenderSsr>(
     ctx: &RenderCtx<'_>,
     record: &Value,
     detail: impl FnOnce() -> B,
     relations: impl RenderSsr,
     sink: &mut RenderSink<'_>,
 ) {
-    render_slot(resource, ctx, ResourceHook::ViewBefore, Some(record), sink);
+    render_slot(ctx, ResourceHook::ViewBefore, Some(record), sink);
     sink.render(detail());
-    render_slot(
-        resource,
-        ctx,
-        ResourceHook::ViewDetailAfter,
-        Some(record),
-        sink,
-    );
+    render_slot(ctx, ResourceHook::ViewDetailAfter, Some(record), sink);
     sink.render(relations);
-    render_slot(resource, ctx, ResourceHook::ViewAfter, Some(record), sink);
+    render_slot(ctx, ResourceHook::ViewAfter, Some(record), sink);
 }
 
 /// 收集详情页内嵌关联子表区域的 4 个槽位（载荷携带父记录 `record`）。
-pub(crate) fn collect_relations_hooks<R: ResourceContract>(
-    resource: &R,
-    ctx: &RenderCtx<'_>,
-    record: &Value,
-) -> RelationsHooks {
+pub(crate) fn collect_relations_hooks(ctx: &RenderCtx<'_>, record: &Value) -> RelationsHooks {
     RelationsHooks {
-        before: capture_slot(resource, ctx, ResourceHook::RelationsBefore, Some(record)),
-        tabs_start: capture_slot(
-            resource,
-            ctx,
-            ResourceHook::RelationsTabsStart,
-            Some(record),
-        ),
-        tabs_end: capture_slot(resource, ctx, ResourceHook::RelationsTabsEnd, Some(record)),
-        after: capture_slot(resource, ctx, ResourceHook::RelationsAfter, Some(record)),
+        before: capture_slot(ctx, ResourceHook::RelationsBefore, Some(record)),
+        tabs_start: capture_slot(ctx, ResourceHook::RelationsTabsStart, Some(record)),
+        tabs_end: capture_slot(ctx, ResourceHook::RelationsTabsEnd, Some(record)),
+        after: capture_slot(ctx, ResourceHook::RelationsAfter, Some(record)),
     }
 }
 

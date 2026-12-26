@@ -2,6 +2,7 @@ mod composed_workbench;
 mod settings_form;
 mod tabbed_board;
 mod unhandled_action;
+mod workbench;
 
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::Viewer;

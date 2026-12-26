@@ -3,32 +3,24 @@ mod defaults;
 pub(crate) mod diagnose;
 mod projection;
 use super::{
-    ActionTarget, EmbeddedRelation, OperationPreview as Preview, RecordHeading, ResourceAccess,
-    ResourceAction, ResourceFeedbackStore, ResourceRoutes, SecretRevealStore, ViewContent,
+    ActionTarget, EmbeddedRelation, OperationPreview as Preview, PageSlotCtx, PageSlots,
+    RecordHeading, ResourceAccess, ResourceAction, ResourceFeedbackStore, ResourceRoutes,
+    SecretRevealStore, ViewContent,
     procedures::{self as slots, ResourceProcedures, slot_write},
 };
 use crate::{
     SubmitRejection as Rejection,
     fly::parts::form::FormConfirm as Confirm,
-    hooks::{RenderHookCtx, ResourceHook},
     sdui::{
-        Dehydrator, Infolist, Link, MountReason, PageLanguage, PreEscaped, RecordPage, RenderSink,
-        Schema, SearchQuery, SharedRecordSource, Table, TableQuery, TableState, Validator, Viewer,
+        Dehydrator, Infolist, Link, MountReason, PageLanguage, PreEscaped, RecordPage, Schema,
+        SearchQuery, SharedRecordSource, Table, TableQuery, TableState, Validator, Viewer,
         table::{FilterTabs, PaginationMode},
     },
 };
-pub use defaults::ResourceReply;
+pub use defaults::{FormScope, ResourceReply};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{fmt::Display, future::Future, str::FromStr};
-/// 资源表单、服务端校验与提交面转换的触发场景。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FormScope {
-    Create,
-    Edit,
-    InlineEdit,
-    Import,
-}
 
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。实现方把数据操作写成 `async fn`；声明成 `impl ResourceReply` 是为了页面的 mount 与 event future 可跨线程。
 #[diagnostic::on_unimplemented(
@@ -143,7 +135,19 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn view_content(&self, _record: &Value) -> Option<ViewContent> {
         None
     }
-    fn render_hook(&self, _: ResourceHook, _: &RenderHookCtx<'_>, _: &mut RenderSink<'_>) {}
+    /// 列表/详情/新建/编辑四类标准页分块覆写（`header`/`actions`/`summary`/`content`/`sidebar`/`footer`），缺省全部保留默认块。
+    fn list_slots(&self, _ctx: &PageSlotCtx<'_>) -> PageSlots {
+        PageSlots::default()
+    }
+    fn view_slots(&self, _ctx: &PageSlotCtx<'_>) -> PageSlots {
+        PageSlots::default()
+    }
+    fn create_slots(&self, _ctx: &PageSlotCtx<'_>) -> PageSlots {
+        PageSlots::default()
+    }
+    fn edit_slots(&self, _ctx: &PageSlotCtx<'_>) -> PageSlots {
+        PageSlots::default()
+    }
     /// 详情页的只读视图，求值根是这条记录。默认把 `form()` 的每个顶层字段列成一条文本 entry。
     fn infolist(record: &Value) -> Infolist {
         Infolist::from_schema(record.clone(), Self::form())

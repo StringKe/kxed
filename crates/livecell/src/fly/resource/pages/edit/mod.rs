@@ -21,13 +21,12 @@ use crate::fly::resource::{
     ResourceOperation, ResourcePage, ResourceRoutes,
     access::authorize,
     actions::{ActionState, collect_schema_actions},
-    render_secret_reveal,
 };
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::FormState;
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, Language, Lazy, LiveComponent, LiveError,
-    LiveResult, MountCtx, RenderCtx, RenderSsr, Style, Text,
+    ComponentEvent, ComponentOperation, EventCtx, Language, LiveComponent, LiveError, LiveResult,
+    MountCtx, RenderCtx, RenderSsr, Style, Text,
 };
 use serde_json::Value;
 
@@ -61,6 +60,7 @@ pub struct EditPage<R: ResourceContract> {
     language: Language,
     revealed_secret: Option<OneTimeSecret>,
     feedback: PageFeedback,
+    slots: Option<crate::fly::resource::page_slots::PageSlotsFn>,
 }
 
 impl<R: ResourceContract> EditPage<R> {
@@ -71,10 +71,13 @@ impl<R: ResourceContract> EditPage<R> {
     /// 关联页面的记录参数与返回地址取自绑定后的路由。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = Self::default_heading(&Language::default());
-        let actions = ActionState::with_extra(
+        let mut actions = ActionState::with_extra(
             resource.actions(),
             collect_schema_actions(&resource.form_for(FormScope::Edit)),
         );
+        actions.merge_actions(crate::fly::resource::page_slots::probe_slot_actions(|c| {
+            resource.edit_slots(c)
+        }));
         Self {
             location: routes.index(),
             list: routes.index(),
@@ -101,13 +104,8 @@ impl<R: ResourceContract> EditPage<R> {
             language: Language::default(),
             revealed_secret: None,
             feedback: PageFeedback::default(),
+            slots: None,
         }
-    }
-
-    pub fn page(mut self, page: ResourcePage) -> Self {
-        self.page = page;
-        self.auto_heading = false;
-        self
     }
 
     /// 固定标题。不设时标题按记录算：`Edit` 加 `ResourceContract::record_label`。
@@ -313,20 +311,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             HookResourcePageKind::Edit,
             self.error.as_ref(),
             || (self.chrome(), self.list.clone(), self.location.clone()),
-            |ctx, sink| {
-                self.version.remember(&ctx, R::version_field());
-                let form = || self.render_form(ctx);
-                let body = Lazy::new(|s| {
-                    crate::store::rendered::upload_page(
-                        Some(self.routes.key().to_owned()),
-                        self.id.as_ref().map(ToString::to_string),
-                    );
-                    render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
-                    self.feedback.render(&ctx, s);
-                    hook_bridge::wrap_edit_body(&self.resource, &ctx, &self.record, form, s);
-                });
-                sink.render(self.chrome().render(ctx, body));
-            },
+            |ctx, sink| self.render_ready(ctx, sink),
         )
     }
 

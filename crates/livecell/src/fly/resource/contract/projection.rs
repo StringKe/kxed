@@ -38,9 +38,11 @@ pub(super) fn default_record_value<R: ResourceContract + ?Sized>(record: &R::Rec
     let value = serde_json::to_value(record)
         .unwrap_or_else(|error| panic!("{} record cannot be serialized: {error}", R::label()));
     let mut projected = R::form().project(&value);
+    let detail_declared = collect_detail_declared_fields::<R>();
     for name in R::infolist(&value)
         .entry_names()
         .into_iter()
+        .chain(detail_declared.iter().map(String::as_str))
         .chain(R::detail_fields().iter().copied())
     {
         if let Some(carried) = crate::sdui::schema::dehydrate::get_path(&value, name) {
@@ -55,6 +57,18 @@ pub(super) fn default_record_value<R: ResourceContract + ?Sized>(record: &R::Rec
         }
     }
     projected
+}
+
+/// 干跑 `R::detail(&empty)` 自动收集 `Infolist` 条目、`Entry::needs_fields` 与自定义组件 `projected_fields`。
+/// 传入空对象确保不会在收集期读取原始记录敏感列；若业务 `detail()` 对空记录 panic，安全退化为空集合。
+fn collect_detail_declared_fields<R: ResourceContract + ?Sized>() -> Vec<String> {
+    let empty = Value::Object(serde_json::Map::new());
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::sdui::infolist::collect_declared_entry_names(|| {
+            let _ = R::detail(&empty).render_to_string(&crate::sdui::ClosureCtx::empty());
+        })
+    }))
+    .unwrap_or_default()
 }
 
 pub(super) fn default_record_id<R: ResourceContract + ?Sized>(record: &R::Record) -> R::Id {

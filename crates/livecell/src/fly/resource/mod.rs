@@ -14,6 +14,7 @@ mod operation;
 mod operation_backend;
 mod operation_builders;
 mod operation_types;
+mod page_slots;
 mod pages;
 mod procedures;
 mod record_heading;
@@ -55,6 +56,7 @@ pub use operation::{
     OperationAction, OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview,
     OperationRequest, OperationTargetCtx, field_errors_to_resource_error,
 };
+pub use page_slots::{PageSlotCtx, PageSlots, SidebarPlacement, SlotOverride};
 pub(crate) use pages::view_return;
 pub use pages::{
     AfterCreate, AfterUpdate, CreatePage, EditPage, ListPage, RecordTarget, RecordTrail, ViewPage,

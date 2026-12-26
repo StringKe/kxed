@@ -29,6 +29,7 @@ mod operation;
 mod operation_auth_ctx;
 mod operation_unified;
 mod p0_wiring;
+mod page_slots;
 mod pages;
 mod procedure_actions;
 mod procedure_checks;

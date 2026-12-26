@@ -10,6 +10,49 @@ use crate::fly::resource::{
 use crate::sdui::{Button, Color, Link, MessageArg, PageLanguage, RenderCtx, RenderSsr};
 
 impl<R: ResourceContract> EditPage<R> {
+    /// 逐块覆写编辑页槽位（`header`/`actions`/`summary`/`content`/`sidebar`/`footer`），自动保留表单校验、乐观锁与刷新。
+    pub fn slots<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&crate::fly::resource::PageSlotCtx<'_>) -> crate::fly::resource::PageSlots
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.actions
+            .merge_actions(crate::fly::resource::page_slots::probe_slot_actions(&f));
+        self.slots = Some(std::sync::Arc::new(f));
+        self
+    }
+
+    pub(super) fn render_ready(&self, ctx: RenderCtx<'_>, sink: &mut crate::RenderSink<'_>) {
+        self.version.remember(&ctx, R::version_field());
+        let slots = crate::fly::resource::page_slots::resolve_page_slots(
+            ctx,
+            Some(&self.record),
+            self.access,
+            |slot_ctx| self.resource.edit_slots(slot_ctx),
+            self.slots.as_ref(),
+        );
+        let form = || self.render_form(ctx);
+        let body = crate::sdui::Lazy::new(|s| {
+            crate::store::rendered::upload_page(
+                Some(self.routes.key().to_owned()),
+                self.id.as_ref().map(ToString::to_string),
+            );
+            crate::fly::resource::render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
+            self.feedback.render(&ctx, s);
+            slots.render_content(
+                &ctx,
+                |cs| {
+                    crate::fly::resource::hook_bridge::wrap_edit_body(&ctx, &self.record, form, cs)
+                },
+                s,
+            );
+        });
+        let chrome = slots.apply_to_page(self.chrome());
+        sink.render(chrome.render(ctx, body));
+    }
+
     pub(super) fn edit_heading(&self, record: impl Into<MessageArg>) -> String {
         let args = [("record", record.into())];
         i18n::text(&self.language, "fly-edit-heading", &args)

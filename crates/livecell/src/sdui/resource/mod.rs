@@ -3,6 +3,7 @@
 mod chrome;
 mod dashboard;
 mod form;
+mod header;
 #[cfg(test)]
 mod tests;
 

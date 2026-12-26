@@ -4,8 +4,7 @@ use super::{ViewPage, record_trail};
 use crate::fly::i18n;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
-    ACTION_DISMISS_FEEDBACK, EmbeddedRelation, ResourceContract, ResourceOperation, ResourcePage,
-    hook_bridge,
+    ACTION_DISMISS_FEEDBACK, EmbeddedRelation, ResourceContract, ResourceOperation, hook_bridge,
 };
 use crate::sdui::actions::CopyButton;
 use crate::sdui::{
@@ -55,53 +54,65 @@ impl CopyableHeading {
     }
 }
 
-/// 详情页沿用资源作用域，先收集关联子表钩子，再渲染页头、详情和子表。
+/// 详情页沿用资源作用域，先收集关联子表钩子，再按 `PageSlots` 组装页头、摘要、正文/子表、侧栏与页脚。
 pub(super) fn render_view_ready<R: ResourceContract>(
     page: &ViewPage<R>,
     ctx: RenderCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     let owner = page.id.as_ref().map(ToString::to_string);
+    let slots = crate::fly::resource::page_slots::resolve_page_slots(
+        ctx,
+        Some(&page.record),
+        page.access,
+        |slot_ctx| page.resource.view_slots(slot_ctx),
+        page.slots.as_ref(),
+    );
     let relation_hooks = (!page.view_content.is_active() && !page.relations.is_empty())
-        .then(|| hook_bridge::collect_relations_hooks(&page.resource, &ctx, &page.record));
+        .then(|| hook_bridge::collect_relations_hooks(&ctx, &page.record));
     let body = Lazy::new(|s| {
         crate::fly::resource::render_secret_reveal(&ctx, page.revealed_secret.as_ref(), s);
         page.feedback.render(&ctx, s);
-        if page.view_content.is_active() {
-            hook_bridge::render_view_body(
-                &page.resource,
-                &ctx,
-                &page.record,
-                || {
-                    Lazy(|vc_sink: &mut crate::RenderSink<'_>| {
-                        page.view_content.render(
-                            ctx,
-                            owner.as_deref(),
-                            || detail::<R>(page),
-                            vc_sink,
-                        );
-                    })
-                },
-                Lazy(|_: &mut crate::RenderSink<'_>| {}),
-                s,
-            );
-            return;
-        }
-        hook_bridge::render_view_body(
-            &page.resource,
+        slots.render_content(
             &ctx,
-            &page.record,
-            || ctx.render(detail::<R>(page)),
-            Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
-                if let Some(hooks) = &relation_hooks {
-                    page.relations
-                        .render(ctx, owner.as_deref(), hooks, rel_sink);
+            |content_sink| {
+                if page.view_content.is_active() {
+                    hook_bridge::render_view_body(
+                        &ctx,
+                        &page.record,
+                        || {
+                            Lazy(|vc_sink: &mut crate::RenderSink<'_>| {
+                                page.view_content.render(
+                                    ctx,
+                                    owner.as_deref(),
+                                    || detail::<R>(page),
+                                    vc_sink,
+                                );
+                            })
+                        },
+                        Lazy(|_: &mut crate::RenderSink<'_>| {}),
+                        content_sink,
+                    );
+                    return;
                 }
-            }),
+                hook_bridge::render_view_body(
+                    &ctx,
+                    &page.record,
+                    || ctx.render(detail::<R>(page)),
+                    Lazy(|rel_sink: &mut crate::RenderSink<'_>| {
+                        if let Some(hooks) = &relation_hooks {
+                            page.relations
+                                .render(ctx, owner.as_deref(), hooks, rel_sink);
+                        }
+                    }),
+                    content_sink,
+                );
+            },
             s,
         );
     });
-    sink.render(page.chrome().render(ctx, body));
+    let chrome = slots.apply_to_page(page.chrome());
+    sink.render(chrome.render(ctx, body));
 }
 
 fn detail<R: ResourceContract>(page: &ViewPage<R>) -> Schema {
@@ -119,10 +130,17 @@ pub(crate) fn merge_styles(mut base: Vec<Style>, extra: Vec<Style>) -> Vec<Style
 }
 
 impl<R: ResourceContract> ViewPage<R> {
-    pub fn page(mut self, page: ResourcePage) -> Self {
-        self.page = page;
-        self.auto_heading = false;
-        self.default_title = false;
+    /// 逐块覆写详情页槽位（`header`/`actions`/`summary`/`content`/`sidebar`/`footer`），自动保留其余默认块与生命周期。
+    pub fn slots<F>(mut self, f: F) -> Self
+    where
+        F: Fn(&crate::fly::resource::PageSlotCtx<'_>) -> crate::fly::resource::PageSlots
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.actions
+            .merge_actions(crate::fly::resource::page_slots::probe_slot_actions(&f));
+        self.slots = Some(std::sync::Arc::new(f));
         self
     }
 
@@ -260,6 +278,18 @@ impl<R: ResourceContract> ViewPage<R> {
                 self.clear_pending_feedback(ctx.viewer());
                 notify_error(ctx, &error);
             }
+        }
+    }
+
+    pub(super) fn report_error(
+        &mut self,
+        ctx: &mut EventCtx<'_>,
+        error: crate::fly::resource::ResourceError,
+    ) {
+        if error.is_retryable() {
+            notify_error(ctx, &error);
+        } else {
+            self.fail(error);
         }
     }
 

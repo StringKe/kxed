@@ -1,19 +1,19 @@
-//! 市场规则：演示 `PageContract` 一等公民自定义页面与可组合积木。
+//! 市场规则：演示 `PageContract` + `PageWorkbench` + `RefreshPlan` 声明式组合自定义页面。
 //! 顶部 `PageTabs` 按市场切换（`?market=`），中部为摘要 `Infolist` 与带乐观锁的平铺 `FlyForm`，
-//! 页头挂 Popconfirm 与 Modal 动作，下方 `FlyTable` 实时展示按当前市场规则重算的商品落地价。
+//! 页头挂 Popconfirm 与 Modal 动作，下方 `FlyTable` 按一处声明式 `RefreshPlan` 自动重算商品落地价。
 
 use super::icons;
 use super::page::{PageCtx, field, text};
 use crate::shop::CURRENCY;
 use crate::shop::market_rules::{MARKETS, MarketRule};
 use kxed::plugins::livecell::fly::{
-    FlyForm, FlyFormRender, FlyTable, PageBody, PageContract, PageState, PageTabItem, PageTabs,
-    ResourceAction, ResourceError,
+    FlyForm, FlyFormRender, FlyTable, PageBody, PageContract, PageScope, PageTabItem, PageTabs,
+    PageWorkbench, RefreshPlan, RefreshTarget, ResourceAction, ResourceError,
 };
 use kxed::plugins::livecell::sdui::{
-    Badge, BadgeColumn, Color, ComponentEvent, EventCtx, Infolist, MemoryRecords, Modal, MountCtx,
-    NumberColumn, NumberInput, PageLanguage, PreEscaped, RouteSkeleton, Schema, SchemaNode,
-    Section, Table, TableQuery, TextColumn, TextEntry, TextInput, Toggle, Viewer,
+    Badge, BadgeColumn, Color, EventCtx, Infolist, MemoryRecords, Modal, MountCtx, NumberColumn,
+    NumberInput, PageLanguage, PreEscaped, RouteSkeleton, Schema, SchemaNode, Section, Table,
+    TableQuery, TextColumn, TextEntry, TextInput, Toggle, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -21,69 +21,17 @@ pub const PATH: &str = "/market-rules";
 
 pub struct MarketRules {
     ctx: PageCtx,
-    tabs: PageTabs,
-    form: FlyForm,
-    preview: FlyTable,
+    active_market: String,
     rule: MarketRule,
     products: Vec<Value>,
 }
 
 impl MarketRules {
     pub fn new(ctx: PageCtx) -> Self {
-        let items = MARKETS.iter().map(|(slug, label, _)| {
-            let item = PageTabItem::new(*slug, *label);
-            if *slug == "cn" {
-                item.badge("主力")
-            } else {
-                item
-            }
-        });
-        let tabs = PageTabs::new(items)
-            .query_key("market")
-            .reset_query_keys(["market_preview_page"]);
-        let preview = FlyTable::new("market_preview", MemoryRecords::new([]), |state| {
-            Table::make(state)
-                .searchable()
-                .search_placeholder("商品名称或编码")
-                .column(
-                    TextColumn::make("name")
-                        .label("商品")
-                        .description_below(field("code")),
-                )
-                .column(TextColumn::make("category").label("类目"))
-                .column(
-                    NumberColumn::make("base_price")
-                        .label("基准价")
-                        .currency(CURRENCY)
-                        .align_end(),
-                )
-                .column(
-                    NumberColumn::make("landed_price")
-                        .label("含税预估价")
-                        .currency(CURRENCY)
-                        .sortable()
-                        .align_end(),
-                )
-                .column(
-                    BadgeColumn::make("shipping")
-                        .label("运费政策")
-                        .color_for("包邮", Color::Success)
-                        .color_for("按单计费", Color::Gray),
-                )
-                .column(TextColumn::make("dispatch").label("发货时效"))
-                .column(TextColumn::make("batch").label("预览批次"))
-        })
-        .defaults(TableQuery::new().with_per_page(5))
-        .empty_heading("暂无商品预览")
-        .empty_description("当前市场下还没有可参与试算的商品。");
         let rule = ctx.shop.market_rules().rule("cn");
         Self {
             ctx,
-            tabs,
-            form: FlyForm::new()
-                .version_field("lock_version")
-                .success_notification("市场规则已保存，商品落地价预览已更新"),
-            preview,
+            active_market: "cn".to_owned(),
             rule,
             products: Vec::new(),
         }
@@ -139,10 +87,6 @@ impl MarketRules {
                         ),
                     ),
             )
-    }
-
-    fn active_market(&self) -> String {
-        self.tabs.active_slug().unwrap_or("cn").to_owned()
     }
 
     fn preview_source(&self, market: &str) -> MemoryRecords {
@@ -205,6 +149,109 @@ impl PageContract for MarketRules {
         self.ctx.members.admits(viewer).await
     }
 
+    fn configure(&self, wb: &mut PageWorkbench<Self>) {
+        let items = MARKETS.iter().map(|(slug, label, _)| {
+            let item = PageTabItem::new(*slug, *label);
+            if *slug == "cn" {
+                item.badge("主力")
+            } else {
+                item
+            }
+        });
+        let tabs = PageTabs::new(items)
+            .query_key("market")
+            .reset_query_keys(["market_preview_page"]);
+        let form = FlyForm::new()
+            .version_field("lock_version")
+            .success_notification("市场规则已保存，商品落地价预览已更新");
+        let preview = FlyTable::new("market_preview", MemoryRecords::new([]), |state| {
+            Table::make(state)
+                .searchable()
+                .search_placeholder("商品名称或编码")
+                .column(
+                    TextColumn::make("name")
+                        .label("商品")
+                        .description_below(field("code")),
+                )
+                .column(TextColumn::make("category").label("类目"))
+                .column(
+                    NumberColumn::make("base_price")
+                        .label("基准价")
+                        .currency(CURRENCY)
+                        .align_end(),
+                )
+                .column(
+                    NumberColumn::make("landed_price")
+                        .label("含税预估价")
+                        .currency(CURRENCY)
+                        .sortable()
+                        .align_end(),
+                )
+                .column(
+                    BadgeColumn::make("shipping")
+                        .label("运费政策")
+                        .color_for("包邮", Color::Success)
+                        .color_for("按单计费", Color::Gray),
+                )
+                .column(TextColumn::make("dispatch").label("发货时效"))
+                .column(TextColumn::make("batch").label("预览批次"))
+        })
+        .defaults(TableQuery::new().with_per_page(5))
+        .empty_heading("暂无商品预览")
+        .empty_description("当前市场下还没有可参与试算的商品。");
+
+        wb.tabs("market", tabs)
+            .form(
+                "rule",
+                form,
+                |_, _| Self::schema(),
+                |page, _| page.rule.to_form_value(),
+                |page, scope, data| {
+                    let store = page.ctx.shop.market_rules().clone();
+                    let market = scope.get_or("market", "cn").to_owned();
+                    async move { store.save(&market, &data).map(|rule| rule.to_form_value()) }
+                },
+            )
+            .table("preview", preview, |page, scope| {
+                page.preview_source(scope.get_or("market", "cn"))
+            })
+            .refresh(
+                RefreshPlan::new()
+                    .on_scope_change(
+                        "market",
+                        [
+                            RefreshTarget::State,
+                            RefreshTarget::Form("rule"),
+                            RefreshTarget::Table("preview"),
+                        ],
+                    )
+                    .on_form_saved(
+                        "rule",
+                        [RefreshTarget::State, RefreshTarget::Table("preview")],
+                    )
+                    .on_form_reloaded(
+                        "rule",
+                        [RefreshTarget::State, RefreshTarget::Table("preview")],
+                    )
+                    .on_any_action([
+                        RefreshTarget::State,
+                        RefreshTarget::Form("rule"),
+                        RefreshTarget::Table("preview"),
+                    ]),
+            );
+    }
+
+    async fn sync_state(
+        &mut self,
+        scope: &PageScope,
+        _viewer: &Viewer,
+    ) -> Result<(), ResourceError> {
+        let market = scope.get_or("market", "cn");
+        self.active_market = market.to_owned();
+        self.rule = self.ctx.shop.market_rules().rule(market);
+        Ok(())
+    }
+
     fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::page("refresh_preview")
@@ -243,107 +290,40 @@ impl PageContract for MarketRules {
         &mut self,
         action: &str,
         data: &Value,
-        ctx: &mut EventCtx<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> Result<(), ResourceError> {
-        let market = self.active_market();
         match action {
             "refresh_preview" => {
-                self.rule = self.ctx.shop.market_rules().refresh_preview(&market)?;
+                self.rule = self
+                    .ctx
+                    .shop
+                    .market_rules()
+                    .refresh_preview(&self.active_market)?;
             }
             "sync_notice" => {
                 self.ctx
                     .shop
                     .market_rules()
                     .sync_notice(&text(data, "notice"))?;
-                self.rule = self.ctx.shop.market_rules().rule(&market);
             }
             _ => return Err(ResourceError::not_found("未知的页面动作")),
         }
-        self.form
-            .reload(ctx, &Self::schema(), self.rule.to_form_value())
-            .await?;
-        let source = self.preview_source(&market);
-        self.preview.reload_with_source(source, ctx).await
-    }
-
-    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> Result<(), ResourceError> {
-        self.tabs.sync_mount(ctx);
-        self.products = self.ctx.shop.product_rows().await?;
-        let market = self.active_market();
-        self.rule = self.ctx.shop.market_rules().rule(&market);
-        self.form
-            .load(ctx, &Self::schema(), self.rule.to_form_value())
-            .await?;
-        self.preview.set_source(self.preview_source(&market));
-        self.preview.mount(ctx).await
-    }
-
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        ctx: &mut EventCtx<'_>,
-    ) -> Result<(), ResourceError> {
-        if let Some(market) = self.tabs.handle_event(&event, ctx) {
-            self.rule = self.ctx.shop.market_rules().rule(&market);
-            self.form
-                .reload(ctx, &Self::schema(), self.rule.to_form_value())
-                .await?;
-            let source = self.preview_source(&market);
-            self.preview.reload_with_source(source, ctx).await?;
-            return Ok(());
-        }
-        if self.form.handle_event(&event, ctx).is_some() {
-            return Ok(());
-        }
-        if self.form.is_submit_event(&event) {
-            let market = self.active_market();
-            let store = self.ctx.shop.market_rules().clone();
-            let outcome = self
-                .form
-                .submit_with(&Self::schema(), ctx, |data| async move {
-                    store.save(&market, &data).map(|rule| rule.to_form_value())
-                })
-                .await;
-            if outcome == kxed::plugins::livecell::fly::FlyFormOutcome::Saved {
-                let market = self.active_market();
-                self.rule = self.ctx.shop.market_rules().rule(&market);
-                let source = self.preview_source(&market);
-                self.preview.reload_with_source(source, ctx).await?;
-            }
-            return Ok(());
-        }
-        if self.form.is_reload_event(&event) {
-            let market = self.active_market();
-            let fresh = self.ctx.shop.market_rules().rule(&market);
-            if self.form.finish_reload(ctx, Ok(fresh.to_form_value())) {
-                self.rule = fresh;
-                let source = self.preview_source(&market);
-                self.preview.reload_with_source(source, ctx).await?;
-            }
-            return Ok(());
-        }
-        let _ = self.preview.handle_event(&event, ctx).await;
         Ok(())
     }
 
-    fn schema_state(&self, state: &mut PageState) {
-        state.form(&self.form).table(&self.preview);
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> Result<(), ResourceError> {
+        self.products = self.ctx.shop.product_rows().await?;
+        Ok(())
     }
 
     fn render(&self, body: &mut PageBody<'_>) {
-        body.tabs(&self.tabs)
+        body.tabs_part("market")
             .infolist(self.summary_infolist())
-            .form(
-                &self.form,
-                Self::schema(),
-                FlyFormRender::new().submit_label("保存规则"),
-            )
-            .table(&self.preview);
+            .form_part("rule", FlyFormRender::new().submit_label("保存规则"))
+            .table_part("preview");
     }
 
     fn clear_state(&mut self) {
-        self.form.clear();
-        self.preview.clear();
         self.products.clear();
     }
 }
