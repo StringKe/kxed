@@ -118,13 +118,29 @@ async fn send_commit(
         calls,
         last_applied_seq: None,
     };
-    let response = runtime.handle(message, viewer).await.unwrap();
+    let response = kxed_livecell::with_region_patch_cap(true, runtime.handle(message, viewer))
+        .await
+        .unwrap();
     *revision = response.revision;
     response
         .effects
         .into_iter()
         .find_map(|effect| match effect {
             Effect::Morph { html, .. } => Some(html),
+            Effect::Patch { frame, .. } => {
+                let mut joined = String::new();
+                for op in frame.ops {
+                    match op {
+                        kxed_livecell::PatchOp::FullSync { html }
+                        | kxed_livecell::PatchOp::RegionPatch { html, .. }
+                        | kxed_livecell::PatchOp::RegionInsert { html, .. } => {
+                            joined.push_str(&html);
+                        }
+                        _ => {}
+                    }
+                }
+                (!joined.is_empty()).then_some(joined)
+            }
             _ => None,
         })
         .unwrap_or_default()
