@@ -140,6 +140,7 @@ impl ActionState {
             self.previews.insert(
                 key.clone(),
                 PendingActionPreview {
+                    target: raw_target_of(&target),
                     data: prepared.data,
                     success_message: prepared.success_message,
                     confirm_token: preview.confirm_token.clone(),
@@ -166,6 +167,11 @@ impl ActionState {
         let Some(pending) = self.previews.get(&key).cloned() else {
             return Err(Self::denied());
         };
+        if pending.target != raw_target_of(&target) {
+            self.previews.remove(&key);
+            ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+            return Err(Self::denied());
+        }
         self.authorize_target(resource, action, &target, ctx)
             .await?;
         let prepared = PreparedSubmit {

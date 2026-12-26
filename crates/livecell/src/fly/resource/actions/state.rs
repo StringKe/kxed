@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]
 pub(super) struct PendingActionPreview {
+    pub target: RawActionTarget,
     pub data: Value,
     pub success_message: String,
     pub confirm_token: Option<String>,

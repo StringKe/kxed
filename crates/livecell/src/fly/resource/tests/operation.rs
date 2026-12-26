@@ -314,3 +314,123 @@ async fn operation_action_in_field_slots_and_section_header_actions_runs_once() 
     assert_eq!(handler.load(Ordering::SeqCst), 3);
     assert_eq!(host_run.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn bulk_preview_rejects_confirmation_when_selection_changes_after_preview() {
+    use crate::fly::{ListPage, ResourceAccess, ResourceContract, ResourceRoutes};
+    use crate::sdui::{LivecellRuntime, Record, RecordPage, Schema, TableQuery, TextInput};
+    use serde_json::Value;
+
+    #[derive(Clone)]
+    struct BulkItems {
+        previewed: Arc<AtomicUsize>,
+        executed: Arc<AtomicUsize>,
+    }
+
+    impl ResourceContract for BulkItems {
+        type Id = u64;
+        type Record = Value;
+
+        fn label() -> String {
+            "BulkItem".into()
+        }
+
+        fn routes() -> ResourceRoutes {
+            ResourceRoutes::new("/bulk-items")
+        }
+
+        fn form() -> Schema {
+            Schema::new().component(TextInput::make("name").label("Name"))
+        }
+
+        fn actions(&self) -> Vec<ResourceAction> {
+            let previewed = self.previewed.clone();
+            let executed = self.executed.clone();
+            vec![
+                OperationAction::<u64>::bulk("purge_batch")
+                    .configure(|a| a.label("PurgeBatch"))
+                    .preview(move |ctx| {
+                        let previewed = previewed.clone();
+                        Box::pin(async move {
+                            previewed.fetch_add(1, Ordering::SeqCst);
+                            let count = match ctx.target() {
+                                ActionTarget::Bulk(ids) => ids.len(),
+                                _ => 0,
+                            };
+                            Ok(OperationPreview::new(format!("Will purge {count}"))
+                                .affected_count(count))
+                        })
+                    })
+                    .handler(move |_| {
+                        let executed = executed.clone();
+                        Box::pin(async move {
+                            executed.fetch_add(1, Ordering::SeqCst);
+                            Ok(())
+                        })
+                    })
+                    .into(),
+            ]
+        }
+
+        async fn access(
+            &self,
+            _: &Viewer,
+            _: Option<&u64>,
+        ) -> Result<ResourceAccess, ResourceError> {
+            Ok(ResourceAccess::all())
+        }
+
+        async fn list(&self, _: &Viewer, _: &TableQuery) -> Result<RecordPage, ResourceError> {
+            Ok(RecordPage::new(vec![
+                Record::new("1", json!({"id": 1, "name": "One"})),
+                Record::new("2", json!({"id": 2, "name": "Two"})),
+            ]))
+        }
+    }
+
+    let previewed = Arc::new(AtomicUsize::new(0));
+    let executed = Arc::new(AtomicUsize::new(0));
+    let items = BulkItems {
+        previewed: previewed.clone(),
+        executed: executed.clone(),
+    };
+    let runtime = LivecellRuntime::default();
+    let r = items.clone();
+    runtime
+        .page("/bulk-items", move || ListPage::make(r.clone()))
+        .unwrap();
+
+    let mut list = runtime
+        .test("/bulk-items", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    let method = "$resource.action.purge_batch";
+    let preview_method = format!("{method}.preview");
+
+    // 第 1 步选 ["1"] 预览成功。
+    list.set("field:$table.bulk-items.selected", json!(["1"]))
+        .call(&preview_method, [])
+        .await
+        .unwrap();
+    assert_eq!(previewed.load(Ordering::SeqCst), 1);
+    assert_eq!(executed.load(Ordering::SeqCst), 0);
+
+    // 篡改选区为 ["1", "2"] 后直接点确认：必须拒绝且清空预览态。
+    list.set("field:$table.bulk-items.selected", json!(["1", "2"]))
+        .call(method, [])
+        .await
+        .unwrap();
+    assert_eq!(executed.load(Ordering::SeqCst), 0);
+
+    // 即使再把选区改回 ["1"] 直接确认，也因预览态已清空而拒绝；必须重新预览后才能执行。
+    list.set("field:$table.bulk-items.selected", json!(["1"]))
+        .call(method, [])
+        .await
+        .unwrap();
+    assert_eq!(executed.load(Ordering::SeqCst), 0);
+
+    list.call(&preview_method, []).await.unwrap();
+    list.call(method, []).await.unwrap();
+    assert_eq!(previewed.load(Ordering::SeqCst), 2);
+    assert_eq!(executed.load(Ordering::SeqCst), 1);
+}
