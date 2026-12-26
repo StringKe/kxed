@@ -59,7 +59,7 @@ assert_eq!(page.render_to_clean_string(), r#"<main><span class="badge">已保存
 
 ```bash
 cargo test --locked -p kxed-view --test dx_polish_regressions --test event_process
-cargo test --locked -p kxed-view-core --features http --lib compiled_view_into_response_returns_clean_utf8_html
+cargo test --locked -p kxed-core --lib compiled_view_into_response_returns_clean_utf8_html
 ```
 
 [源码仓库](https://github.com/StringKe/kxed) · [kxed 主包](https://crates.io/crates/kxed)

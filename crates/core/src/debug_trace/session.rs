@@ -77,6 +77,7 @@ pub struct DebugTraceSession {
     started_at: Instant,
     limits: DebugTraceLimits,
     thresholds: TraceThresholds,
+    inject_html: bool,
     buffer: Mutex<SessionBuffer>,
 }
 
@@ -103,6 +104,7 @@ impl DebugTraceSession {
             started_at: Instant::now(),
             limits,
             thresholds,
+            inject_html: true,
             buffer: Mutex::new(SessionBuffer {
                 status: 200,
                 route,
@@ -114,6 +116,16 @@ impl DebugTraceSession {
                 panels: BTreeMap::new(),
             }),
         }
+    }
+
+    /// 控制该会话是否允许向 HTML 响应注入调试条，旁路采集（如 Inspect）应设为 `false`。
+    pub fn with_html_injection(mut self, allow: bool) -> Self {
+        self.inject_html = allow;
+        self
+    }
+
+    pub fn allows_html_injection(&self) -> bool {
+        self.inject_html
     }
 
     pub fn trace_id(&self) -> &str {
@@ -283,10 +295,12 @@ pub fn current_session() -> Option<Arc<DebugTraceSession>> {
         .flatten()
 }
 
-/// 获取当前请求可用于 HTML 注入的调试条摘要；非调试请求返回 `None`。
+/// 获取当前请求可用于 HTML 注入的调试条摘要；非调试请求或仅旁路采集会话返回 `None`。
 #[inline]
 pub fn current_injection() -> Option<DebugBarInjection> {
-    current_session().map(|session| session.injection())
+    current_session()
+        .filter(|session| session.allows_html_injection())
+        .map(|session| session.injection())
 }
 
 /// 直接写入一条插件事件；非调试态静默跳过。

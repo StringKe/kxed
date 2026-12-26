@@ -17,6 +17,7 @@ mod http;
 mod http_assets;
 mod http_shell;
 mod intl;
+mod manifest;
 mod plugin;
 mod public_paths;
 mod rejections;
@@ -48,7 +49,6 @@ pub use cookie::{
     SsrCookiePolicy, SsrSetCookie, append_set_cookies, apply_cache_and_vary_headers,
     apply_cache_and_vary_headers_with_default,
 };
-#[cfg(feature = "security")]
 pub use error::WebSsrError;
 pub use escape_exports::{escape_html, escape_json_str, escape_script_json};
 pub use hook::{

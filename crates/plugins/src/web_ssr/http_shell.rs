@@ -63,6 +63,8 @@ pub(crate) async fn serve_index(state: &WebSsrState, parts: &Parts) -> Result<Re
     let ssr_ctx = assemble_default_context(
         &app_ctx,
         &parts.headers,
+        Some(parts.uri.path()),
+        parts.uri.query(),
         &exposed_cookies,
         csrf_token,
         &build_id,

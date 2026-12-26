@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { ResolvedConfig } from 'vite'
 import { describe, test } from 'vite-plus/test'
 import { buildDeliveryArtifacts } from '../src/delivery.ts'
+import { handleCloseBundle } from '../src/hooks.ts'
 import { kxed } from '../src/index.ts'
 import { isNativeTarget, isServiceWorkerAllowed, resolveOptions, type TypesTarget } from '../src/options.ts'
 import { validateReleaseArtifactsOnDisk, validateReleaseHostConfig, validateNativeBundleArtifacts } from '../src/safety.ts'
@@ -312,6 +313,56 @@ describe('audit gaps: SSR watch reload, pack traversal guard, nested server.url 
       const swErrors: string[] = []
       validateNativeBundleArtifacts('webview', ['index.html'], ['navigator.serviceWorker?.register("/sw.js")'], swErrors)
       assert.ok(swErrors.some((e) => e.includes('serviceWorker.register')))
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true })
+    }
+  })
+
+  test('handleCloseBundle 要求检查而缺 SSR 入口时直接报错，自定义入口名时写入清单 entry 并执行检查', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'kxed-vite-ssr-entry-'))
+    try {
+      await fs.mkdir(path.join(tmp, 'dist/server'), { recursive: true })
+      await fs.mkdir(path.join(tmp, 'dist/web'), { recursive: true })
+      await fs.writeFile(path.join(tmp, 'dist/web/index.html'), '<html><body></body></html>', 'utf8')
+      await fs.writeFile(path.join(tmp, 'dist/server/entry.js'), "export function render() { return { html: '<p>hi</p>' } }", 'utf8')
+
+      const missingOpts = resolveOptions(
+        {
+          backend: { cwd: tmp },
+          ssr: {
+            fileName: 'ssr.js',
+            check: 'full',
+            checkCommand: [process.execPath, '-e', "require('node:fs').writeFileSync('called', 'yes')"],
+          },
+        },
+        tmp,
+        tmp,
+      )
+      await assert.rejects(
+        () => handleCloseBundle(missingOpts, { root: tmp, build: { outDir: 'dist/server', ssr: true } } as unknown as ResolvedConfig),
+        /未找到预期的 SSR 入口产物/,
+      )
+
+      const customOpts = resolveOptions(
+        {
+          backend: { cwd: tmp },
+          ssr: {
+            fileName: 'entry.js',
+            check: 'full',
+            checkCommand: [process.execPath, '-e', "require('node:fs').writeFileSync('called', 'yes')"],
+          },
+        },
+        tmp,
+        tmp,
+      )
+      await handleCloseBundle(customOpts, { root: tmp, build: { outDir: 'dist/server', ssr: true } } as unknown as ResolvedConfig)
+      const manifest = JSON.parse(await fs.readFile(path.join(tmp, 'dist/server/build-id'), 'utf8')) as {
+        entry?: string
+        files: Record<string, string>
+      }
+      assert.equal(manifest.entry, 'server/entry.js')
+      assert.ok('server/entry.js' in manifest.files)
+      assert.equal(await fs.readFile(path.join(tmp, 'called'), 'utf8'), 'yes')
     } finally {
       await fs.rm(tmp, { recursive: true, force: true })
     }

@@ -153,17 +153,20 @@ pub(crate) async fn trace_middleware(
     let method = request.method().as_str().to_owned();
     let route = request.uri().path().to_owned();
     let thresholds = TraceThresholds::default();
-    let session = Arc::new(DebugTraceSession::new(
-        format!("inspect-{request_id}"),
-        "inspect:local".to_owned(),
-        "/inspect".to_owned(),
-        "en".to_owned(),
-        method,
-        route,
-        request_id,
-        DebugTraceLimits::default(),
-        thresholds,
-    ));
+    let session = Arc::new(
+        DebugTraceSession::new(
+            format!("inspect-{request_id}"),
+            "inspect:local".to_owned(),
+            "/inspect".to_owned(),
+            "en".to_owned(),
+            method,
+            route,
+            request_id,
+            DebugTraceLimits::default(),
+            thresholds,
+        )
+        .with_html_injection(false),
+    );
 
     let response = scope(Arc::clone(&session), next.run(request)).await;
     session.set_response_meta(response.status().as_u16(), 0);

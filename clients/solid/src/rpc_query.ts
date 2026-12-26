@@ -70,8 +70,6 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
     options.enabled !== undefined ? resolveMaybeAccessor(options.enabled) : true,
   )
 
-  const callKey = createMemo(() => `${options.name}:${canonicalInput()}`)
-
   const cacheKey = createMemo(() => {
     const scope = resolvedScope()
     return buildRpcCacheKey({
@@ -112,7 +110,6 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
     const input = resolvedInput()
     const serialized = canonicalInput()
     const key = cacheKey()
-    const currentCallKey = callKey()
     const allowHydrate = options.hydrate !== false
 
     if (
@@ -123,7 +120,7 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
       scopeMatches(scope, store.scope)
     ) {
       // consume 而非 get：客户端 store 是页面级单例，重新挂载的同名查询必须重新请求。
-      const hit = store.consume<TOutput>(key, currentCallKey)
+      const hit = store.consume<TOutput>(key)
       if (hit.hit) {
         hasConsumedDehydrated = true
         return hit.value as TOutput
@@ -138,7 +135,7 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
     return invokeCall(input, serialized, controller?.signal).then(
       (result) => {
         if (isServer && allowHydrate && store && scopeMatches(scope, store.scope)) {
-          store.set(key, result, currentCallKey)
+          store.set(key, result)
         }
         return result
       },
@@ -158,7 +155,7 @@ export function createRpcQuery<TInput = void, TOutput = unknown>(
     refetch: async () => {
       if (!enabled()) return undefined
       hasConsumedDehydrated = true
-      store?.delete(cacheKey(), callKey())
+      store?.delete(cacheKey())
       affects(data)
       return await refresh(data)
     },

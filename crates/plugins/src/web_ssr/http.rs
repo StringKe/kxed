@@ -159,6 +159,8 @@ pub(crate) async fn respond_ssr(state: &WebSsrState, parts: &Parts) -> Result<Re
     let mut ssr_ctx = assemble_default_context(
         &app_ctx,
         &raw_headers,
+        Some(parts.uri.path()),
+        parts.uri.query(),
         &exposed_cookies,
         csrf_token,
         &build_id,

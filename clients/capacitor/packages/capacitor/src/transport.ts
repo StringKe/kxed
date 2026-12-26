@@ -38,7 +38,20 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
   const nextCallId = () => `cap-${Date.now().toString(36)}-${(seq++).toString(36)}`
 
   const inboxes = new Map<string, StreamInbox>()
+  let activeStreams = 0
   let listenerPromise: Promise<PluginListenerHandle> | undefined
+
+  const throwIfAborted = (signal?: AbortSignal) => {
+    if (signal?.aborted) {
+      throw isRpcError(signal.reason) ? signal.reason : cancelledError()
+    }
+  }
+
+  const releaseUnusedListener = async (handle?: PluginListenerHandle) => {
+    if (activeStreams > 0 || inboxes.size > 0) return
+    listenerPromise = undefined
+    await handle?.remove().catch(() => undefined)
+  }
 
   const ensureListener = () => {
     if (!listenerPromise) {
@@ -87,10 +100,9 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
   return {
     async call(name, input, callOptions) {
       const signal = callOptions.signal
-      if (signal?.aborted) {
-        throw isRpcError(signal.reason) ? signal.reason : cancelledError()
-      }
+      throwIfAborted(signal)
       await assertOnline()
+      throwIfAborted(signal)
 
       const callId = nextCallId()
       const meta = buildRpcCallHeaders(options.headers, options.apiVersion, callOptions)
@@ -141,11 +153,30 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
 
     async stream(name, input, callOptions): Promise<FrameStream> {
       const signal = callOptions.signal
-      if (signal?.aborted) {
-        throw isRpcError(signal.reason) ? signal.reason : cancelledError()
-      }
+      throwIfAborted(signal)
       await assertOnline()
-      await ensureListener()
+      throwIfAborted(signal)
+
+      activeStreams += 1
+      let released = false
+      const releaseStream = () => {
+        if (released) return
+        released = true
+        activeStreams = Math.max(0, activeStreams - 1)
+      }
+
+      let listenerHandle: PluginListenerHandle | undefined
+      try {
+        listenerHandle = await ensureListener()
+      } catch (err) {
+        releaseStream()
+        throw err
+      }
+      if (signal?.aborted) {
+        releaseStream()
+        await releaseUnusedListener(listenerHandle)
+        throwIfAborted(signal)
+      }
 
       const callId = nextCallId()
       const inbox = createStreamInbox()
@@ -154,6 +185,7 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
       const meta = buildRpcCallHeaders(options.headers, options.apiVersion, callOptions)
       const onAbort = () => {
         inboxes.delete(callId)
+        releaseStream()
         void plugin.cancelStream({ callId }).catch(() => undefined)
         inbox.fail(isRpcError(signal?.reason) ? signal.reason : cancelledError())
       }
@@ -174,12 +206,14 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
         })
       } catch (rawErr) {
         inboxes.delete(callId)
+        releaseStream()
         signal?.removeEventListener('abort', onAbort)
         return notifyIfUpgrade(toRpcError(rawErr))
       }
 
       if (started.single) {
         inboxes.delete(callId)
+        releaseStream()
         signal?.removeEventListener('abort', onAbort)
         const singleValue = started.single.value
         return {
@@ -204,12 +238,14 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
           }
           if (frame.kind === 'done' || frame.kind === 'error') {
             inboxes.delete(callId)
+            releaseStream()
             signal?.removeEventListener('abort', onAbort)
           }
           return { value: frame, done: false }
         },
         async return() {
           inboxes.delete(callId)
+          releaseStream()
           signal?.removeEventListener('abort', onAbort)
           inbox.close()
           void plugin.cancelStream({ callId }).catch(() => undefined)

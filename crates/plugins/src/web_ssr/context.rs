@@ -156,6 +156,8 @@ pub fn extract_safe_headers(headers: &HeaderMap) -> BTreeMap<String, String> {
 pub async fn assemble_default_context(
     ctx: &AppCtx,
     headers: &HeaderMap,
+    request_path: Option<&str>,
+    query: Option<&str>,
     cookies: &BTreeMap<String, String>,
     csrf_token: Option<String>,
     build_id: &str,
@@ -167,7 +169,7 @@ pub async fn assemble_default_context(
         .map(|req| req.request_id().to_owned())
         .unwrap_or_default();
 
-    let (locale, fallback_locale) = resolve_locales(ctx, headers, cookies);
+    let (locale, fallback_locale) = resolve_locales(ctx, headers, request_path, query, cookies);
     let identity = ctx.identity();
     let tenant = ctx
         .explicit_tenant()
@@ -225,6 +227,8 @@ pub async fn assemble_default_context(
 fn resolve_locales(
     ctx: &AppCtx,
     headers: &HeaderMap,
+    request_path: Option<&str>,
+    query: Option<&str>,
     cookies: &BTreeMap<String, String>,
 ) -> (String, String) {
     #[cfg(feature = "i18n")]
@@ -233,16 +237,21 @@ fn resolve_locales(
         let viewer = ctx
             .request_context()
             .and_then(crate::i18n::PreferredLocale::from_request_context);
-        let lang =
-            crate::i18n::RequestLanguage::negotiate_with_policy(setup, headers, policy.as_deref())
-                .prefer(viewer.as_deref());
+        let lang = crate::i18n::RequestLanguage::negotiate_for_ssr(
+            setup,
+            headers,
+            request_path,
+            query,
+            policy.as_deref(),
+            viewer.as_deref(),
+        );
         return (
             lang.locale().as_str().to_owned(),
             lang.effective_default_locale().as_str().to_owned(),
         );
     }
 
-    let _ = ctx;
+    let _ = (ctx, request_path, query);
     let cookie_locale = cookies
         .get("locale")
         .or_else(|| cookies.get("kxed_locale"))

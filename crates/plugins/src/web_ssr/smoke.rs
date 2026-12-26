@@ -4,13 +4,14 @@ use crate::web_ssr::config::{
 };
 use crate::web_ssr::context::{KxedSsrContext, KxedSsrRequest, KxedSsrServerOnly, KxedSsrViewer};
 use crate::web_ssr::error::WebSsrError;
+pub(crate) use crate::web_ssr::manifest::resolve_ssr_entry_path;
+pub use crate::web_ssr::manifest::{VerifiedBuild, sha256_hex, verify_dist_artifacts};
 use crate::web_ssr::runtime::{QuickJsSsrPool, SsrRuntime};
 use kxed_core::AppCtx;
 use kxed_core::plugin::AppState;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::path::{Component, Path};
+use std::path::Path;
 use std::time::{Duration, Instant};
 use url::Url;
 
@@ -41,121 +42,12 @@ const BLACKLISTED_SPECIFIERS: &[&str] = &[
     "repl",
 ];
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct BuildIdManifest {
-    build_id: String,
-    ssr_sha256: String,
-    #[serde(default)]
-    files: BTreeMap<String, String>,
-}
-
-/// 启动期校验 `web/` 与 `server/` 产物完整性与 SHA-256 一致性。
-#[derive(Clone, Debug)]
-pub struct VerifiedBuild {
-    pub build_id: String,
-    pub index_html: String,
-    pub ssr_source: String,
-    pub ssr_sha256: String,
-}
-
 /// 构建期离线冒烟自检报告。
 #[derive(Clone, Debug)]
 pub struct SmokeCheckReport {
     pub ssr_sha256: String,
     pub html_bytes: usize,
     pub elapsed_ms: u64,
-}
-
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    const_hex::encode(Sha256::digest(bytes))
-}
-
-/// 启动期读取并校验 `dir/web/index.html`、`dir/server/ssr.js` 与 `dir/server/build-id` 的 SHA-256。
-pub fn verify_dist_artifacts(dir: &Path) -> Result<VerifiedBuild, WebSsrError> {
-    let web_dir = dir.join("web");
-    let server_dir = dir.join("server");
-    let index_bytes = std::fs::read(web_dir.join("index.html"))?;
-    let ssr_bytes = std::fs::read(server_dir.join("ssr.js"))?;
-    let build_id_raw = std::fs::read_to_string(server_dir.join("build-id"))?;
-
-    let index_html = String::from_utf8(index_bytes.clone())
-        .map_err(|err| WebSsrError::BuildMismatch(format!("web/index.html is not UTF-8: {err}")))?;
-    let ssr_source = String::from_utf8(ssr_bytes.clone())
-        .map_err(|err| WebSsrError::BuildMismatch(format!("server/ssr.js is not UTF-8: {err}")))?;
-    if ssr_source.trim().is_empty() {
-        return Err(WebSsrError::BuildMismatch(
-            "server/ssr.js must not be empty".to_owned(),
-        ));
-    }
-
-    let ssr_sha256 = sha256_hex(&ssr_bytes);
-    let trimmed = build_id_raw.trim();
-    let build_id = if trimmed.starts_with('{') {
-        let manifest: BuildIdManifest = serde_json::from_str(trimmed).map_err(|err| {
-            WebSsrError::BuildMismatch(format!("invalid server/build-id JSON: {err}"))
-        })?;
-        if !manifest.ssr_sha256.eq_ignore_ascii_case(&ssr_sha256) {
-            return Err(WebSsrError::BuildMismatch(format!(
-                "server/ssr.js SHA-256 mismatch: expected {}, got {ssr_sha256}",
-                manifest.ssr_sha256
-            )));
-        }
-        for (rel, expected) in &manifest.files {
-            verify_relative_file_hash(dir, rel, expected)?;
-        }
-        manifest.build_id
-    } else {
-        if trimmed.len() != 64 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(WebSsrError::BuildMismatch(
-                "server/build-id must be a 64-char SHA-256 hex digest or JSON manifest".to_owned(),
-            ));
-        }
-        let combined = {
-            let mut hasher = Sha256::new();
-            hasher.update(&ssr_bytes);
-            hasher.update([0]);
-            hasher.update(&index_bytes);
-            const_hex::encode(hasher.finalize())
-        };
-        if !trimmed.eq_ignore_ascii_case(&combined) && !trimmed.eq_ignore_ascii_case(&ssr_sha256) {
-            return Err(WebSsrError::BuildMismatch(format!(
-                "build-id SHA-256 mismatch: expected {trimmed}, got combined={combined} ssr={ssr_sha256}"
-            )));
-        }
-        trimmed.to_owned()
-    };
-
-    Ok(VerifiedBuild {
-        build_id,
-        index_html,
-        ssr_source,
-        ssr_sha256,
-    })
-}
-
-fn verify_relative_file_hash(root: &Path, rel: &str, expected: &str) -> Result<(), WebSsrError> {
-    let rel_path = Path::new(rel);
-    if rel_path.components().any(|c| {
-        matches!(
-            c,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
-        )
-    }) {
-        return Err(WebSsrError::BuildMismatch(format!(
-            "unsafe file path in build-id: {rel}"
-        )));
-    }
-    let bytes = std::fs::read(root.join(rel_path)).map_err(|err| {
-        WebSsrError::BuildMismatch(format!("missing build-id artifact {rel}: {err}"))
-    })?;
-    let actual = sha256_hex(&bytes);
-    if !actual.eq_ignore_ascii_case(expected) {
-        return Err(WebSsrError::BuildMismatch(format!(
-            "SHA-256 mismatch for {rel}: expected {expected}, got {actual}"
-        )));
-    }
-    Ok(())
 }
 
 /// 静态扫描 `ssr.js`，拦截 `node:fs` / `node:net` / `node:child_process` 等黑名单模块导入。

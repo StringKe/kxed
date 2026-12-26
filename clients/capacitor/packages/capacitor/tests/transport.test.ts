@@ -175,4 +175,63 @@ describe('capacitorTransport', () => {
       code: 'rpc_cancelled',
     })
   })
+
+  it('rechecks AbortSignal after async online check and listener registration without invoking native bridge', async () => {
+    // 1. call 在等待 isOnline 期间取消，不调用 plugin.call
+    {
+      const { plugin } = createMockRpcPlugin()
+      let resolveOnline!: (online: boolean) => void
+      const ac = new AbortController()
+      const transport = capacitorTransport({
+        plugin,
+        isOnline: () => new Promise<boolean>((resolve) => { resolveOnline = resolve }),
+      })
+      const pending = transport.call('orders.save', { id: 1 }, { signal: ac.signal })
+      ac.abort()
+      resolveOnline(true)
+      await expect(pending).rejects.toMatchObject({ status: 499, code: 'rpc_cancelled' })
+      expect(plugin.call).not.toHaveBeenCalled()
+    }
+
+    // 2. stream 在等待 isOnline 期间取消，不注册监听器也不调用 startStream
+    {
+      const { plugin } = createMockRpcPlugin()
+      let resolveOnline!: (online: boolean) => void
+      const ac = new AbortController()
+      const transport = capacitorTransport({
+        plugin,
+        isOnline: () => new Promise<boolean>((resolve) => { resolveOnline = resolve }),
+      })
+      const pending = transport.stream('feed.events', {}, { signal: ac.signal })
+      ac.abort()
+      resolveOnline(true)
+      await expect(pending).rejects.toMatchObject({ status: 499, code: 'rpc_cancelled' })
+      expect(plugin.addListener).not.toHaveBeenCalled()
+      expect(plugin.startStream).not.toHaveBeenCalled()
+    }
+
+    // 3. stream 在等待 addListener 期间取消，清理已装监听器且不调用 startStream
+    {
+      const { plugin } = createMockRpcPlugin()
+      const removeSpy = vi.fn(async () => undefined)
+      let markEntered!: () => void
+      const entered = new Promise<void>((resolve) => { markEntered = resolve })
+      let resolveListener!: (handle: PluginListenerHandle) => void
+      vi.mocked(plugin.addListener).mockImplementationOnce(
+        () => {
+          markEntered()
+          return new Promise<PluginListenerHandle>((resolve) => { resolveListener = resolve })
+        },
+      )
+      const ac = new AbortController()
+      const transport = capacitorTransport({ plugin, isOnline: () => true })
+      const pending = transport.stream('feed.events', {}, { signal: ac.signal })
+      await entered
+      ac.abort()
+      resolveListener({ remove: removeSpy })
+      await expect(pending).rejects.toMatchObject({ status: 499, code: 'rpc_cancelled' })
+      expect(removeSpy).toHaveBeenCalledTimes(1)
+      expect(plugin.startStream).not.toHaveBeenCalled()
+    }
+  })
 })

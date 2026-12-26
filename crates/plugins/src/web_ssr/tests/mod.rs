@@ -13,6 +13,7 @@ mod degrade;
 mod diagnostics;
 mod integration_fixes;
 mod intl;
+mod manifest_and_context;
 mod microtask_drain;
 mod origin_and_csp;
 mod rejections;

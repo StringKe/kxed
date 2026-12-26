@@ -93,14 +93,14 @@ elif [[ "$topology" == "full-stack" ]]; then
 fi
 
 if [[ "$topology" == "full-stack" ]]; then
-  compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
+  compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -eu -s <<'SCRIPT'
     for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/auth.toml /etc/kxed/environments/production/app.toml; do
       test -r "$file"
     done
 SCRIPT
 fi
 
-compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s -- \
+compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -eu -s -- \
   "$cache_backend" "$redis_status" <<'SCRIPT'
     cookie=/tmp/kxed-plugin-cookie
     # 代理拓扑的限流只按转发头取 key，绕过代理的直连请求要自带来源地址。
@@ -108,12 +108,12 @@ compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s -- \
     second="$(curl --fail --silent --header 'X-Forwarded-For: 127.0.0.1' --cookie "$cookie" http://127.0.0.1:8080/plugins)"
     # cookie 名来自 image 基础层 session.toml，缺这一层时回落到框架默认名。
     grep -Fq "kxed_full_backend" "$cookie"
-    printf "%s\n" "$first" | grep -Fq "\"visits\":1"
-    printf "%s\n" "$second" | grep -Fq "\"visits\":2"
-    printf "%s\n" "$second" | grep -Fq "\"backend\":\"$1\""
-    printf "%s\n" "$second" | grep -Fq "\"cache\":\"ready\""
-    printf "%s\n" "$second" | grep -Fq "\"database\":\"ready\""
-    printf "%s\n" "$second" | grep -Fq "\"redis\":\"$2\""
+    printf "%s\n" "$first" | grep -Eq '"visits"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'
+    printf "%s\n" "$second" | grep -Eq '"visits"[[:space:]]*:[[:space:]]*2[[:space:]]*[,}]'
+    printf "%s\n" "$second" | grep -Eq "\"backend\"[[:space:]]*:[[:space:]]*\"$1\""
+    printf "%s\n" "$second" | grep -Eq '"cache"[[:space:]]*:[[:space:]]*"ready"'
+    printf "%s\n" "$second" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"ready"'
+    printf "%s\n" "$second" | grep -Eq "\"redis\"[[:space:]]*:[[:space:]]*\"$2\""
 SCRIPT
 
 assert_nofile() {

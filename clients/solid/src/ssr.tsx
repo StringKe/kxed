@@ -37,12 +37,24 @@ export interface DehydratedPayload {
 export interface SsrDehydrationStore {
   readonly scope: RpcCacheScope
   readonly context?: KxedSsrContext
-  get<T = unknown>(key: string, legacyCallKey?: string): { hit: boolean; value: T | undefined }
-  set(key: string, value: unknown, legacyCallKey?: string): void
-  consume<T = unknown>(key: string, legacyCallKey?: string): { hit: boolean; value: T | undefined }
-  delete(key: string, legacyCallKey?: string): void
+  get<T = unknown>(key: string): { hit: boolean; value: T | undefined }
+  set(key: string, value: unknown): void
+  consume<T = unknown>(key: string): { hit: boolean; value: T | undefined }
+  delete(key: string): void
   clear(): void
   snapshot(): DehydratedPayload
+}
+
+function toScopedKeyFromCallKey(callKey: string, scope: RpcCacheScope): string {
+  const sep = callKey.indexOf(':')
+  if (sep <= 0) return callKey
+  return buildRpcCacheKey({
+    name: callKey.slice(0, sep),
+    serializedInput: callKey.slice(sep + 1),
+    tenant: scope.tenant,
+    viewerId: scope.viewerId,
+    buildId: scope.buildId,
+  })
 }
 
 export function sanitizeSsrContext(context?: KxedSsrContext): Partial<KxedSsrContext> | undefined {
@@ -66,53 +78,44 @@ export function createSsrDehydrationStore(options: {
   initialQueries?: Record<string, unknown>
   initialCalls?: Record<string, unknown>
 } = {}): SsrDehydrationStore {
-  const entries = new Map<string, unknown>(Object.entries(options.initialQueries ?? {}))
-  const calls = new Map<string, unknown>(Object.entries(options.initialCalls ?? {}))
-  const consumed = new Set<string>()
   const scope: RpcCacheScope = {
     tenant: options.scope?.tenant ?? options.context?.tenant,
     viewerId: options.scope?.viewerId ?? options.context?.viewer?.id,
     buildId: options.scope?.buildId ?? options.context?.buildId,
   }
+  const entries = new Map<string, unknown>(Object.entries(options.initialQueries ?? {}))
+  for (const [callKey, value] of Object.entries(options.initialCalls ?? {})) {
+    const scopedKey = toScopedKeyFromCallKey(callKey, scope)
+    if (!entries.has(scopedKey)) {
+      entries.set(scopedKey, value)
+    }
+  }
+  const consumed = new Set<string>()
 
   return {
     scope,
     context: options.context,
-    get<T = unknown>(key: string, legacyCallKey?: string) {
+    get<T = unknown>(key: string) {
       if (entries.has(key)) return { hit: true, value: entries.get(key) as T }
-      if (legacyCallKey && calls.has(legacyCallKey)) {
-        return { hit: true, value: calls.get(legacyCallKey) as T }
-      }
       return { hit: false, value: undefined }
     },
-    set(key: string, value: unknown, legacyCallKey?: string) {
+    set(key: string, value: unknown) {
       entries.set(key, value)
-      if (legacyCallKey) calls.set(legacyCallKey, value)
       consumed.delete(key)
-      if (legacyCallKey) consumed.delete(legacyCallKey)
     },
-    consume<T = unknown>(key: string, legacyCallKey?: string) {
+    consume<T = unknown>(key: string) {
       if (entries.has(key) && !consumed.has(key)) {
         consumed.add(key)
         return { hit: true, value: entries.get(key) as T }
       }
-      if (legacyCallKey && calls.has(legacyCallKey) && !consumed.has(legacyCallKey)) {
-        consumed.add(legacyCallKey)
-        return { hit: true, value: calls.get(legacyCallKey) as T }
-      }
       return { hit: false, value: undefined }
     },
-    delete(key: string, legacyCallKey?: string) {
+    delete(key: string) {
       entries.delete(key)
       consumed.delete(key)
-      if (legacyCallKey) {
-        calls.delete(legacyCallKey)
-        consumed.delete(legacyCallKey)
-      }
     },
     clear() {
       entries.clear()
-      calls.clear()
       consumed.clear()
     },
     snapshot(): DehydratedPayload {
@@ -120,16 +123,11 @@ export function createSsrDehydrationStore(options: {
       for (const [key, value] of entries.entries()) {
         queries[key] = value
       }
-      const callRecord: Record<string, unknown> = {}
-      for (const [key, value] of calls.entries()) {
-        callRecord[key] = value
-      }
       const safeContext = sanitizeSsrContext(options.context)
       return {
         scope,
         ...(safeContext ? { context: safeContext } : {}),
         queries,
-        calls: callRecord,
       }
     },
   }

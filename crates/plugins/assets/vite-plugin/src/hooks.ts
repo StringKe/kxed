@@ -70,7 +70,12 @@ export async function handleCloseBundle(resolved: ResolvedOptions, viteConfig: R
     const fallbackDir = path.resolve(viteConfig.root, viteConfig.build.outDir)
     const fallbackBundle = path.join(fallbackDir, resolved.ssr.fileName)
     const ssrBundlePath = fs.existsSync(configuredBundle) ? configuredBundle : fs.existsSync(fallbackBundle) ? fallbackBundle : null
-    if (!ssrBundlePath) return
+    if (!ssrBundlePath) {
+      if (resolved.ssr.enabled || resolved.ssr.check === 'full' || resolved.ssr.check === 'static') {
+        throw new Error(`[kxed] 未找到预期的 SSR 入口产物（已检查 ${configuredBundle} 与 ${fallbackBundle}），请核对 ssr.fileName 与构建输出文件名`)
+      }
+      return
+    }
 
     const env = buildBackendEnv({ baseEnv: process.env, backendEnv: resolved.backend.env, port: 0, addrFile: resolved.backend.addrFile })
     const webDir = resolved.delivery.explicitWebDir ? resolved.delivery.webDir : path.resolve(viteConfig.root, 'dist/web')

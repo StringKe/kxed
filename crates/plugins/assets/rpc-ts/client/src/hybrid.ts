@@ -164,7 +164,15 @@ export function hybridTransport(options: HybridTransportOptions): HybridTranspor
       } catch (err) {
         return notifyUpgrade(options.onUpgradeRequired, err)
       }
-      return { kind: opened.kind, single: opened.single, frames: wrapUpgradeFrames(opened.frames) }
+      return {
+        get kind() {
+          return opened.kind
+        },
+        single: opened.single,
+        unshaped: opened.unshaped,
+        noAutoReconnect: opened.noAutoReconnect,
+        frames: wrapUpgradeFrames(opened.frames),
+      }
     },
   }
 }

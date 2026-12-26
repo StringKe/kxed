@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.98.1-bookworm AS builder
+FROM rust:1.101.0-bookworm AS builder
 ARG KXED_REVISION=unknown
 ENV KXED_BUILD_REVISION=${KXED_REVISION}
 WORKDIR /src

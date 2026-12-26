@@ -1,5 +1,9 @@
 # syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
-FROM rust:1.98.1-bookworm@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e AS builder
+# Docker Hub 官方 library/rust 尚未发布 1.101.0-bookworm 时，固定最新官方 bookworm 基础镜像并用 rustup 安装与 rust-toolchain.toml 一致的 1.101.0。
+FROM rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS builder
+ARG RUST_TOOLCHAIN=1.101.0
+RUN rustup toolchain install "${RUST_TOOLCHAIN}" --profile minimal \
+    && rustup default "${RUST_TOOLCHAIN}"
 
 # kxed_build_info 的 revision label 在编译期读取 KXED_BUILD_REVISION，未传时为 unknown。
 ARG KXED_REVISION=unknown

@@ -181,3 +181,31 @@ fn redaction_cleans_sql_cookies_urls_and_secrets() {
     assert!(clean_rel.starts_with("/callback?"));
     assert!(clean_rel.contains("page=3"));
 }
+
+#[tokio::test]
+async fn passive_session_records_entries_without_html_injection() {
+    let session = Arc::new(
+        DebugTraceSession::new(
+            "inspect-01".to_owned(),
+            "inspect:local".to_owned(),
+            "/inspect".to_owned(),
+            "en".to_owned(),
+            "GET".to_owned(),
+            "/".to_owned(),
+            "req-passive".to_owned(),
+            DebugTraceLimits::default(),
+            TraceThresholds::default(),
+        )
+        .with_html_injection(false),
+    );
+
+    scope(Arc::clone(&session), async {
+        assert!(is_recording());
+        assert!(current_injection().is_none());
+        record(TraceEntry::new("web_ssr", "render", "/"));
+    })
+    .await;
+
+    let snap = session.snapshot();
+    assert_eq!(snap.panels.get("web_ssr").map(Vec::len), Some(1));
+}

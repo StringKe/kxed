@@ -87,7 +87,8 @@ export async function writeSsrBuildId(ssrBundlePath: string, outDir: string, web
     }
   }
   const buildId = ssrSha256.slice(0, 16)
-  const payload = JSON.stringify({ buildId, ssrSha256, files }, null, 2) + '\n'
+  const entry = `server/${fileName}`
+  const payload = JSON.stringify({ buildId, ssrSha256, entry, files }, null, 2) + '\n'
   await atomicWriteIfChanged(path.join(outDir, 'build-id'), payload)
   return { buildId, ssrSha256, files }
 }

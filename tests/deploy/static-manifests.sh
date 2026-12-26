@@ -24,7 +24,14 @@ for key in title source licenses version revision; do
   require_match "org\.opencontainers\.image\.$key=" examples/full-backend/Dockerfile
 done
 toolchain_channel="$(rg --no-filename --only-matching --replace '$1' '^channel = "([^"]+)"$' rust-toolchain.toml)"
-require_match "^FROM rust:${toolchain_channel//./\\.}-bookworm@sha256:" examples/full-backend/Dockerfile
+escaped_toolchain="${toolchain_channel//./\\.}"
+if ! rg -q -- "^FROM rust:${escaped_toolchain}-bookworm@sha256:" examples/full-backend/Dockerfile \
+  && ! { rg -q -- '^FROM rust:[0-9]+\.[0-9]+\.[0-9]+-bookworm@sha256:' examples/full-backend/Dockerfile \
+    && rg -q -- "^ARG RUST_TOOLCHAIN=${escaped_toolchain}$" examples/full-backend/Dockerfile \
+    && rg -q -- 'rustup toolchain install "\$\{RUST_TOOLCHAIN\}"' examples/full-backend/Dockerfile; }; then
+  echo "FAIL: examples/full-backend/Dockerfile must build with pinned Rust toolchain $toolchain_channel" >&2
+  exit 1
+fi
 echo "PASS: the image carries OCI labels and builds with the pinned Rust toolchain $toolchain_channel"
 
 dockerfile=examples/full-backend/Dockerfile

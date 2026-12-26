@@ -1369,7 +1369,7 @@ required-features = ["dns"]
 [[test]]
 name = "dns_verify"
 path = "tests/dns/verify/main.rs"
-required-features = ["dns-verify"]
+required-features = ["dns", "dns-verify"]
 
 [[test]]
 name = "site_mount"

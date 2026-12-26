@@ -170,13 +170,25 @@ impl RequestLanguage {
         self.switch_cookie(tag, self.is_https)
     }
 
-    #[cfg(any(test, feature = "web-ssr"))]
+    #[cfg(test)]
     pub(crate) fn negotiate_with_policy(
         setup: Arc<LanguageSetup>,
         headers: &HeaderMap,
         policy: Option<&SitePolicy>,
     ) -> Self {
         Self::negotiate_with_request(setup, headers, None, None, policy, None, false)
+    }
+
+    #[cfg(any(test, feature = "web-ssr"))]
+    pub(crate) fn negotiate_for_ssr(
+        setup: Arc<LanguageSetup>,
+        headers: &HeaderMap,
+        request_path: Option<&str>,
+        query: Option<&str>,
+        policy: Option<&SitePolicy>,
+        viewer: Option<&str>,
+    ) -> Self {
+        Self::negotiate_with_request(setup, headers, request_path, query, policy, viewer, false)
     }
 
     #[cfg(any(feature = "templates", feature = "debug-bar"))]

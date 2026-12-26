@@ -15,6 +15,7 @@ mod mesh_roles;
 mod outbox_batch;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_due_scan;
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_sql;
 mod relay_dlq;
 mod relay_drain;

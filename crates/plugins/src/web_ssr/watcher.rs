@@ -1,7 +1,8 @@
 use crate::web_ssr::http::WebSsrState;
+use crate::web_ssr::smoke::resolve_ssr_entry_path;
 use kxed_core::plugin::{PluginError, PluginResult};
 use notify_fs::{EventKind, RecommendedWatcher, RecursiveMode, Watcher, recommended_watcher};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot};
 
@@ -48,7 +49,9 @@ pub(crate) fn start_hot_reload_watcher(
                         break;
                     }
                     while rx.try_recv().is_ok() {}
-                    let ssr_path = dir_owned.join("server").join("ssr.js");
+                    let ssr_entry = resolve_ssr_entry_path(&dir_owned)
+                        .unwrap_or_else(|_| PathBuf::from("server/ssr.js"));
+                    let ssr_path = dir_owned.join(&ssr_entry);
                     if let Ok(new_source) = tokio::fs::read_to_string(&ssr_path).await
                         && !new_source.trim().is_empty() {
                             if let Err(err) = state_owned.runtime.reload(new_source).await {
@@ -63,7 +66,8 @@ pub(crate) fn start_hot_reload_watcher(
                                 }
                                 tracing::info!(
                                     target: "kxed::web_ssr",
-                                    "reloaded server/ssr.js into QuickJS worker pool"
+                                    entry = %ssr_entry.display(),
+                                    "reloaded SSR entry bundle into QuickJS worker pool"
                                 );
                             }
                         }
