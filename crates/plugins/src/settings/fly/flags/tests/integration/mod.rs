@@ -122,6 +122,9 @@ async fn send_commit(
         .await
         .unwrap();
     *revision = response.revision;
+    if let Some(latest) = runtime.page_last_html(&response.page).await {
+        return latest;
+    }
     response
         .effects
         .into_iter()
