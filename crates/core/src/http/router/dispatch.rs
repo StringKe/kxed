@@ -4,7 +4,7 @@ use super::method::{MethodFilter, MethodRoute};
 use crate::http::body::{Body, Request, Response};
 use crate::http::handler::Handler;
 use crate::http::middleware::{BoxHttpService, Middleware};
-use http::header::{ALLOW, CONTENT_LENGTH, HeaderValue};
+use http::header::{ALLOW, HeaderValue};
 use http::{Method, StatusCode};
 use std::sync::Arc;
 
@@ -19,6 +19,7 @@ pub(super) struct CompiledMethodTable {
     trace: Option<BoxHttpService>,
     connect: Option<BoxHttpService>,
     fallback: Option<BoxHttpService>,
+    allow_header: Option<HeaderValue>,
     not_allowed: BoxHttpService,
 }
 
@@ -65,9 +66,12 @@ impl CompiledMethodTable {
         if connect.is_some() {
             allowed.push("CONNECT");
         }
-        let allow_header = HeaderValue::from_str(&allowed.join(",")).ok();
+        let allow_header = (!allowed.is_empty())
+            .then(|| HeaderValue::from_str(&allowed.join(",")).ok())
+            .flatten();
+        let allow_for_405 = allow_header.clone();
         let mut not_allowed = BoxHttpService::from_fn(move |_req: Request| {
-            let allow_header = allow_header.clone();
+            let allow_header = allow_for_405.clone();
             async move {
                 let mut res = Response::new(Body::empty());
                 *res.status_mut() = StatusCode::METHOD_NOT_ALLOWED;
@@ -91,6 +95,7 @@ impl CompiledMethodTable {
             trace,
             connect,
             fallback,
+            allow_header,
             not_allowed,
         }
     }
@@ -102,14 +107,9 @@ impl CompiledMethodTable {
                 return svc.call(req).await;
             }
             if let Some(svc) = &self.get {
-                let res = svc.call(req).await;
-                let (mut parts, body) = res.into_parts();
-                if !parts.headers.contains_key(CONTENT_LENGTH)
-                    && let Some(len) = http_body::Body::size_hint(&body).exact()
-                {
-                    parts.headers.insert(CONTENT_LENGTH, HeaderValue::from(len));
-                }
-                return Response::from_parts(parts, Body::empty());
+                // 响应体剥离与 Content-Length 补齐由外层 `strip_head_response_body` 统一且幂等执行，
+                // 避免流式 GET 先被换成空体后被外层误补 `Content-Length: 0`。
+                return svc.call(req).await;
             }
         }
         let matched = match method {
@@ -123,8 +123,17 @@ impl CompiledMethodTable {
             Method::CONNECT => self.connect.as_ref(),
             _ => None,
         };
-        if let Some(svc) = matched.or(self.fallback.as_ref()) {
+        if let Some(svc) = matched {
             return svc.call(req).await;
+        }
+        if let Some(svc) = &self.fallback {
+            let mut res = svc.call(req).await;
+            if let Some(allow) = &self.allow_header
+                && !res.headers().contains_key(ALLOW)
+            {
+                res.headers_mut().insert(ALLOW, allow.clone());
+            }
+            return res;
         }
         self.not_allowed.call(req).await
     }

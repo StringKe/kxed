@@ -57,7 +57,7 @@ async fn main() -> kxed::Result<()> {
 
 ### User-Agent 与 Client Hints 融合识别
 
-随着主流浏览器冻结 `User-Agent` 中的机型与系统小版本，优先使用 `detect_headers(&headers)`（或 Axum 提取器 `DeviceInfo`）同时融合 `User-Agent` 与 RFC 8941 结构化 `Sec-CH-UA*` 请求头：
+随着主流浏览器冻结 `User-Agent` 中的机型与系统小版本，优先使用 `detect_headers(&headers)`（或 HTTP 提取器 `DeviceInfo`）同时融合 `User-Agent` 与 RFC 8941 结构化 `Sec-CH-UA*` 请求头：
 
 - **提取的 Client Hints 字段**：`Sec-CH-UA`（品牌列表）、`Sec-CH-UA-Full-Version-List`（优先提供完整浏览器版本）、`Sec-CH-UA-Mobile`（`?1`/`?0` 移动态）、`Sec-CH-UA-Platform`、`Sec-CH-UA-Platform-Version` 与 `Sec-CH-UA-Model`（还原被冻结为 `K` 的 Android 真实机型）。
 - **独立提取器**：`ClientHints` 实现了无失败的 `FromRequestParts`，即使未注册 `ClientMetaPlugin` 也可在 handler 中直接提取；`DeviceInfo` 提取器依赖已注册的 `ClientMetaPlugin`。

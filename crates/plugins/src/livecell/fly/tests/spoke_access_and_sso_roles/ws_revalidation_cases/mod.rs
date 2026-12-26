@@ -6,7 +6,6 @@ use crate::auth::MemoryEntityStore;
 use crate::livecell::fly::sso_stateless::{StatelessSsoClaims, StatelessSsoRuntime, now_unix};
 use crate::livecell::fly::tests::sso::{b64_key, send};
 use crate::livecell::{FlyAccountPlugin, LivecellPlugin, Tenancy, fly_access_schema_fragment};
-use crate::test_http::serve_router as serve_ws_router;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use futures_util::{SinkExt, StreamExt};
@@ -14,6 +13,7 @@ use kxed_core::http::ws::{Utf8Bytes, WsMessage, WsUpgrade};
 use kxed_core::http::{HeaderValue, Router, StatusCode, get, header};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppErr, ConnectionSink, GuardName, Reject, RequestContext, Uid, Ws};
+use kxed_runtime::http_drive::serve_http1_with_ws as serve_ws_router;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -235,7 +235,7 @@ async fn stateless_spoke_employee_websocket_stays_online_and_closes_unauthorized
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
-        serve_ws_router(listener, router).await;
+        let _ = serve_ws_router(listener, router).await;
     });
 
     let mut request = format!("ws://{addr}/_livecell")

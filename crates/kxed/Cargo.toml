@@ -183,7 +183,7 @@ inventory = { workspace = true, default-features = true }
 kxed-cli-ops.workspace = true
 kxed-core.workspace = true
 kxed-macros.workspace = true
-kxed-runtime = { workspace = true, features = ["fabric", "procedure", "task", "event", "presence", "resident"] }
+kxed-runtime = { workspace = true, features = ["fabric", "http-drive", "procedure", "task", "event", "presence", "resident"] }
 kxed-ledger = { workspace = true, optional = true }
 kxed-web-site.workspace = true
 kxed-livecell = { workspace = true, optional = true }

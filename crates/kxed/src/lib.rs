@@ -124,6 +124,7 @@ pub mod http {
         on, options, patch, post, put,
     };
     pub use kxed_core::http::Router as CoreRouter;
+    pub use kxed_core::http::extract::State;
     pub use kxed_core::http::{
         Body, BodyDataStream, BodyLimit, BodyLimitError, BodyLimitLayer, BoxError, Bytes,
         ConnectInfo, DEFAULT_BODY_LIMIT, Extensions, HeaderMap, HeaderName, HeaderValue,

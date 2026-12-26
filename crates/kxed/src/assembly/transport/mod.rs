@@ -9,6 +9,8 @@ mod pipeline_guards_tests;
 mod registrations;
 mod sockets;
 mod spawn;
+#[cfg(test)]
+pub(crate) use spawn::{bound_operations, bound_operations_with_timeout};
 pub(crate) mod startup_log;
 mod supervisor;
 pub(crate) mod systemd;

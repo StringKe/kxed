@@ -163,7 +163,7 @@ KXED_BENCH_DOCKER_IMAGE=kxed-perf-image:local cargo xtask perf-smoke --icount --
 KXED_BENCH_DOCKER_IMAGE=kxed-perf-image:local cargo xtask perf-smoke --icount --profile S4/kxed > /tmp/s4.callgrind
 ```
 
-- 探针差分：`S3/kxed`、`S3/secured`、`S4/plain`、`S4/kxed`、`S4/secured` 自动扣除同树 `S3/axum`；`dispatch/kxed` 扣除 `dispatch/tokio`；`S16/kxed` 与 `S9/kxed` 报告全进程每操作指令数，并开启 `QUIET_BACKGROUND` 静默后台 SQLite 空闲轮询。
+- 探针差分：`S3/kxed`、`S3/secured`、`S4/plain`、`S4/kxed`、`S4/secured` 自动扣除同树 `S3/raw`；`dispatch/kxed` 扣除 `dispatch/tokio`；`S16/kxed` 与 `S9/kxed` 报告全进程每操作指令数，并开启 `QUIET_BACKGROUND` 静默后台 SQLite 空闲轮询。
 - 热点剖析：`--profile <探针>` 输出带请求计数的 Callgrind 统计；因 release 无符号下分配器存在调用环，热点归因以函数独占列为准。
 
 ## 基线记录与比较

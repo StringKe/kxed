@@ -48,10 +48,29 @@ impl<S: 'static> NestedFallback<S> {
     }
 }
 
+pub(super) fn normalize_fallback_prefix(prefix: &str) -> String {
+    prefix
+        .trim_matches('/')
+        .split('/')
+        .filter(|seg| !seg.is_empty())
+        .map(|seg| if seg.starts_with('{') { "{}" } else { seg })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 struct CompiledNestedEntry {
     segment_count: usize,
+    literal_count: usize,
     matcher: matchit::Router<()>,
     service: BoxHttpService,
+}
+
+fn count_literal_segments(prefix: &str) -> usize {
+    prefix
+        .trim_matches('/')
+        .split('/')
+        .filter(|seg| !seg.is_empty() && !seg.starts_with('{'))
+        .count()
 }
 
 pub(super) struct CompiledNestedFallbacks {
@@ -69,12 +88,18 @@ impl CompiledNestedFallbacks {
             let _ = matcher.insert(format!("{prefix}/{{*{NEST_REST_PARAM}}}"), ());
             entries.push(CompiledNestedEntry {
                 segment_count: count_prefix_segments(prefix),
+                literal_count: count_literal_segments(prefix),
                 matcher,
                 service: (fb.endpoint)(()),
             });
         }
-        // 更长前缀优先匹配，保证深层嵌套兜底优先于浅层嵌套兜底。
-        entries.sort_by_key(|a| std::cmp::Reverse(a.segment_count));
+        // 更长前缀优先，同长度时静态字面量段多者优先（如 `/t/admin` 恒优先于 `/t/{tenant}`，与登记先后无关）。
+        entries.sort_by_key(|a| {
+            (
+                std::cmp::Reverse(a.segment_count),
+                std::cmp::Reverse(a.literal_count),
+            )
+        });
         Self { entries }
     }
 
@@ -116,14 +141,22 @@ pub(super) fn merge_path_params(req: &mut Request, extra: Vec<(Box<str>, Box<str
     req.extensions_mut().insert(PathParams(Arc::from(extra)));
 }
 
-/// 统一剥离 `HEAD` 请求的响应体（保留或补全 `Content-Length`），覆盖 GET 派生、显式 `head`、`any` 与所有兜底响应。
+#[derive(Clone, Copy)]
+struct HeadBodyStripped;
+
+/// 统一且幂等地剥离 `HEAD` 请求的响应体：仅在首次剥离且原响应体确知精确长度时补全 `Content-Length`，
+/// 流式响应（`size_hint().exact() == None`）不虚构 `Content-Length: 0`，经嵌套 `into_service` 二次经过时直接透传。
 pub(super) fn strip_head_response_body(res: Response) -> Response {
+    if res.extensions().get::<HeadBodyStripped>().is_some() {
+        return res;
+    }
     let (mut parts, body) = res.into_parts();
     if !parts.headers.contains_key(CONTENT_LENGTH)
         && let Some(len) = http_body::Body::size_hint(&body).exact()
     {
         parts.headers.insert(CONTENT_LENGTH, HeaderValue::from(len));
     }
+    parts.extensions.insert(HeadBodyStripped);
     Response::from_parts(parts, Body::empty())
 }
 

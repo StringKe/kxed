@@ -1,5 +1,5 @@
 use super::Router;
-use kxed_core::command::{RouteInfo, RouteKind};
+use kxed_core::command::RouteInfo;
 use kxed_core::http::Router as CoreRouter;
 use kxed_core::http::handler::Handler;
 
@@ -32,9 +32,7 @@ impl Router {
     }
 
     pub(crate) fn has_http_routes(&self) -> bool {
-        self.table
-            .iter()
-            .any(|info| !matches!(info.kind, RouteKind::Ws))
+        !format!("{:?}", self.inner).contains("routes: []")
     }
 
     /// 与组同一条规则：layer 到不了 WebSocket 路由，带 layer 的路由表不能再登记 WebSocket；没有 HTTP 路由时 layer 无处可套。

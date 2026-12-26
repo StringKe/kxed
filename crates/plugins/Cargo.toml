@@ -956,7 +956,7 @@ http-body-util = { workspace = true, default-features = true }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1"] }
 kxed-core = { workspace = true, features = ["testing"] }
-kxed-runtime = { workspace = true, features = ["procedure", "testing"] }
+kxed-runtime = { workspace = true, features = ["http-drive", "procedure", "testing"] }
 metrics-exporter-prometheus.workspace = true
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 serde = { workspace = true, default-features = true, features = ["derive"] }

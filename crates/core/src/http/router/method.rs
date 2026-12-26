@@ -181,14 +181,42 @@ impl<S> MethodRoute<S> {
         self
     }
 
-    /// 仅将中间件套到当前已登记的显式 HTTP 方法槽位上，不包裹 `fallback` 与 405。
+    /// 是否至少登记了一个显式 HTTP 方法（不含 `fallback`/`any`）。
+    pub(crate) fn has_explicit_methods(&self) -> bool {
+        self.get.is_some()
+            || self.head.is_some()
+            || self.post.is_some()
+            || self.put.is_some()
+            || self.patch.is_some()
+            || self.delete.is_some()
+            || self.options.is_some()
+            || self.trace.is_some()
+            || self.connect.is_some()
+    }
+
+    /// 仅将中间件套到当前已登记的显式 HTTP 方法槽位上，不包裹 `fallback` 与 405；
+    /// 若尚未登记任何显式方法（例如仅 `any(h)`），直接 panic，杜绝静默漏掉认证/限流层。
     pub fn route_layer<M: Middleware>(mut self, middleware: M) -> Self
     where
         S: 'static,
     {
+        assert!(
+            self.has_explicit_methods(),
+            "MethodRoute::route_layer called on a MethodRoute without any explicit HTTP methods"
+        );
         let mw: Arc<dyn Middleware> = Arc::new(middleware);
         self.wrap_explicit_methods(&mw);
         self
+    }
+
+    /// 供 `Router::nest` 下推内部去前缀层：只包裹已登记方法与兜底，不进入 `not_allowed_layers`，
+    /// 避免内部去前缀层污染 405 中间件归属或顶掉合并时后登记的 CORS 层。
+    pub(crate) fn wrap_strip_prefix(&mut self, middleware: &Arc<dyn Middleware>)
+    where
+        S: 'static,
+    {
+        self.wrap_explicit_methods(middleware);
+        wrap_slot(&mut self.fallback, middleware);
     }
 
     /// 供 `Router::layer` / `Router::route_layer` / `Router::nest` 下推：同时包裹所有已登记方法槽位、兜底与 405 响应。
@@ -257,7 +285,8 @@ impl<S> MethodRoute<S> {
         merge_slot(&mut self.trace, other.trace, "TRACE", path);
         merge_slot(&mut self.connect, other.connect, "CONNECT", path);
         merge_slot(&mut self.fallback, other.fallback, "ANY", path);
-        // 合并同路径方法时只保留单侧 405 中间件，避免限流/鉴权在同一 405 请求上重复执行两遍。
+        // 统一 405 中间件归属规则：内部去前缀层不进入此表；合并同路径方法时，
+        // 单侧带 405 层则保留该侧（后登记的 CORS 不会被空层或去前缀层顶掉），双侧都带时只留先登记侧不叠加执行。
         if self.not_allowed_layers.is_empty() {
             self.not_allowed_layers = other.not_allowed_layers;
         }

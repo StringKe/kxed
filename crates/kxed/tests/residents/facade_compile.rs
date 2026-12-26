@@ -196,7 +196,7 @@ fn http_router_composition_round_trips() {
         "fallback"
     }
 
-    use kxed_core::http::extract::State;
+    use kxed::http::State;
 
     async fn state(State(_state): State<NativeState>) -> &'static str {
         "state"

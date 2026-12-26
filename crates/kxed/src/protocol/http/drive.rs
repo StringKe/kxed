@@ -1,17 +1,10 @@
 use super::server::ConnectionScope;
 use super::signals::{Signal, Signals};
 use super::write_deadline::WriteDeadline;
-use crate::protocol::ws::plain::{map_error, split_plain_socket_with_limits};
 use crate::server::{H2Settings, HTTP_CONNECTION_BUFFER_BYTES};
-use futures_util::SinkExt;
-use hyper::body::Incoming;
 use hyper_util::rt::{TokioIo, TokioTimer};
-use kxed_core::http::middleware::BoxHttpService;
-use kxed_core::http::ws::{WebSocket, WsUpgradeDriver, WsUpgradeSpawner};
-use kxed_core::http::{Body, ConnectInfo, Response};
-use std::convert::Infallible;
+pub(super) use kxed_runtime::http_drive::HyperService;
 use std::future::Future;
-use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -19,57 +12,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
 const MAX_HTTP1_HEADERS: usize = 100;
-
-/// 直接向 `hyper` 适配原生 [`BoxHttpService`] 并在每条连接上注入 [`ConnectInfo<SocketAddr>`]。
-#[derive(Clone)]
-pub(super) struct HyperService {
-    service: BoxHttpService,
-    peer: SocketAddr,
-}
-
-impl HyperService {
-    pub(super) fn new(service: BoxHttpService, peer: SocketAddr) -> Self {
-        Self { service, peer }
-    }
-}
-
-impl hyper::service::Service<http::Request<Incoming>> for HyperService {
-    type Response = Response;
-    type Error = Infallible;
-    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
-
-    fn call(&self, req: http::Request<Incoming>) -> Self::Future {
-        let mut req = req.map(Body::new);
-        req.extensions_mut().insert(ConnectInfo(self.peer));
-        req.extensions_mut()
-            .insert(WsUpgradeDriver::from_extractor(extract_hyper_ws_upgrade));
-        let service = self.service.clone();
-        Box::pin(async move { Ok(service.call(req).await) })
-    }
-}
-
-fn extract_hyper_ws_upgrade(extensions: &mut http::Extensions) -> Option<WsUpgradeSpawner> {
-    let on_upgrade = extensions.remove::<hyper::upgrade::OnUpgrade>()?;
-    Some(WsUpgradeSpawner::new(move |config, callback| {
-        tokio::spawn(async move {
-            let Ok(upgraded) = on_upgrade.await else {
-                return;
-            };
-            let (sink, stream) = split_plain_socket_with_limits(
-                upgraded,
-                config.max_message_size,
-                config.max_frame_size,
-            )
-            .await;
-            let ws = WebSocket::new(
-                Box::pin(sink.sink_map_err(map_error)),
-                Box::pin(stream),
-                config.selected_protocol,
-            );
-            callback(ws).await;
-        });
-    }))
-}
 
 /// ConnectInfo 每连接注入，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。
 pub(super) struct Connection {

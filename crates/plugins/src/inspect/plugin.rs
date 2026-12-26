@@ -85,7 +85,7 @@ impl Plugin for InspectPlugin {
             let layer = from_fn(move |request: Request, next: Next| {
                 trace_middleware(hook_registry.clone(), hook_panels.clone(), request, next)
             });
-            graphs.map_main(|router| router.layer(layer))
+            graphs.layer_main(layer)
         })?;
         if !installed() {
             tracing::warn!(

@@ -8,6 +8,8 @@ mod prefix;
 mod tests;
 #[cfg(test)]
 mod tests_round2;
+#[cfg(test)]
+mod tests_round3;
 
 pub use dispatch::{any, connect, delete, get, head, on, options, patch, post, put, trace};
 pub use method::{MethodFilter, MethodRoute};
@@ -18,7 +20,7 @@ use super::handler::Handler;
 use super::middleware::{BoxHttpService, Middleware};
 use http::StatusCode;
 use method::{Endpoint, endpoint_from_handler};
-use nested::{NestedFallback, compile_router_service};
+use nested::{NestedFallback, compile_router_service, normalize_fallback_prefix};
 use prefix::StripPrefixMiddleware;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -66,18 +68,20 @@ pub struct Router<S = ()> {
 }
 
 #[cfg(feature = "testing")]
-static ROUTER_CLONE_COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+thread_local! {
+    static ROUTER_CLONE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
-/// 测试辅助：返回自进程启动以来 `Router::clone` 的累计调用次数，用于断言路由增量登记不触发全表克隆。
+/// 测试辅助：返回当前线程内 `Router::clone` 的累计调用次数，避免进程全局计数器在并发测试间串扰。
 #[cfg(feature = "testing")]
 pub fn router_clone_count() -> usize {
-    ROUTER_CLONE_COUNT.load(std::sync::atomic::Ordering::Relaxed)
+    ROUTER_CLONE_COUNT.with(std::cell::Cell::get)
 }
 
 impl<S> Clone for Router<S> {
     fn clone(&self) -> Self {
         #[cfg(feature = "testing")]
-        ROUTER_CLONE_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ROUTER_CLONE_COUNT.with(|c| c.set(c.get() + 1));
         Self {
             routes: self.routes.clone(),
             matcher: self.matcher.clone(),
@@ -200,7 +204,7 @@ impl<S: 'static> Router<S> {
             Vec::with_capacity(other.routes.len());
         let mut staged_matcher = self.matcher.clone();
         for (path, mut route) in other.routes {
-            route.wrap_for_router_layer(&strip_mw);
+            route.wrap_strip_prefix(&strip_mw);
             let full = if path == "/" {
                 prefix.to_owned()
             } else {
@@ -216,6 +220,35 @@ impl<S: 'static> Router<S> {
             prefixed_routes.push((full, route));
         }
 
+        let mut incoming_fallbacks: Vec<NestedFallback<S>> =
+            Vec::with_capacity(other.nested_fallbacks.len() + 1);
+        for mut nested_fb in other.nested_fallbacks {
+            nested_fb.prefix = format!("{prefix}{}", nested_fb.prefix);
+            nested_fb.wrap(&strip_mw);
+            incoming_fallbacks.push(nested_fb);
+        }
+        if let Fallback::Custom(fb) = other.fallback {
+            incoming_fallbacks.push(NestedFallback {
+                prefix: prefix.to_owned(),
+                endpoint: wrap_endpoint(fb, &strip_mw),
+            });
+        }
+        let mut seen_prefixes: Vec<String> = self
+            .nested_fallbacks
+            .iter()
+            .map(|fb| normalize_fallback_prefix(&fb.prefix))
+            .collect();
+        for fb in &incoming_fallbacks {
+            let norm = normalize_fallback_prefix(&fb.prefix);
+            if seen_prefixes.contains(&norm) {
+                return Err(format!(
+                    "conflicting nested fallback for prefix `{}`",
+                    fb.prefix
+                ));
+            }
+            seen_prefixes.push(norm);
+        }
+
         self.matcher = staged_matcher;
         for (full, route) in prefixed_routes {
             if let Some(existing) = self.routes.remove(&full) {
@@ -225,18 +258,7 @@ impl<S: 'static> Router<S> {
                 self.routes.insert(full, route);
             }
         }
-
-        for mut nested_fb in other.nested_fallbacks {
-            nested_fb.prefix = format!("{prefix}{}", nested_fb.prefix);
-            nested_fb.wrap(&strip_mw);
-            self.nested_fallbacks.push(nested_fb);
-        }
-        if let Fallback::Custom(fb) = other.fallback {
-            self.nested_fallbacks.push(NestedFallback {
-                prefix: prefix.to_owned(),
-                endpoint: wrap_endpoint(fb, &strip_mw),
-            });
-        }
+        self.nested_fallbacks.extend(incoming_fallbacks);
         Ok(())
     }
 

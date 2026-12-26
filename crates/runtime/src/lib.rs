@@ -42,5 +42,8 @@ pub mod event;
 #[cfg(feature = "presence")]
 pub mod presence;
 
+#[cfg(feature = "http-drive")]
+pub mod http_drive;
+
 #[cfg(feature = "resident")]
 pub mod resident;

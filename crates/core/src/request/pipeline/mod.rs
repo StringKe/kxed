@@ -115,7 +115,12 @@ impl PublicHttpGraphs {
         self
     }
 
-    pub fn map_main(self, transform: impl FnOnce(Router) -> Router) -> Self {
+    pub fn map_main(mut self, transform: impl FnOnce(Router) -> Router) -> Self {
+        // 在认证/授权阶段（`route_layer_http == true`）若有自定义插件经 `map_main` 挂载认证层，
+        // 先合成延迟覆盖路由，避免按 Host 挂载的后台路由漏掉自定义认证。
+        if self.route_layer_http && !self.overlays.is_empty() {
+            self = self.materialize_overlays();
+        }
         Self {
             http: transform(self.http),
             websocket: self.websocket,

@@ -79,7 +79,7 @@ async fn stateless_spoke_websocket_rejects_expired_identity_with_unauthorized_fr
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
-        serve_ws_router(listener, router).await;
+        let _ = serve_ws_router(listener, router).await;
     });
 
     let mut request = format!("ws://{addr}/_livecell")

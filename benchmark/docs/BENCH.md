@@ -175,7 +175,7 @@ flowchart LR
 | ID | 性能面 | 单次操作定义（每进程默认 16 路并发） | 对照实现 |
 | --- | --- | --- | --- |
 | S1 / S2 | Fabric 本机与回环会话 ask | `Dest::Local` 8B ask；同进程双 Fabric 回环 TCP 64B ask | 有界 `mpsc + oneshot`；裸 `TcpListener` echo |
-| S3 / S25 | HTTP GET 与带体 POST | keep-alive `GET` 回 `ok`；`POST /ingest` 发送 4KiB JSON 经请求体预算计量 | 同路由裸 `axum::serve` |
+| S3 / S25 | HTTP GET 与带体 POST | keep-alive `GET` 回 `ok`；`POST /ingest` 发送 4KiB JSON 经请求体预算计量 | 同路由裸 hyper HTTP/1 服务（`serve_raw`） |
 | S4 | HTTP 完整鉴权链 | 携带登录 cookie 执行会话读取、认证记录复查与 RBAC 路径裁决 | 同策略 JWT（`jwt`）与无鉴权（`plain`） |
 | S5 / S6 | WebSocket 回显与主题扇出 | 64B 二进制帧往返；4 组 × 16 订阅连接主题广播（8KiB 读缓冲对齐） | 裸 axum WS；axum + `tokio::sync::broadcast` |
 | S7 / S8 | 业务 TCP 与 UDP 回显 | 64B 长度前缀 TCP 往返；64B UDP 数据报往返 | 裸 `TcpListener`；裸 `UdpSocket` |
@@ -259,7 +259,7 @@ S22 的 `MORPH_RATIO` 记录计数页 200 次点击，每次只采集计数器�
 
 #### HTTP 每请求指令数
 
-通过 4s 与 12s 双窗口差分抵消启停开销，并扣除同树裸 `S3/axum` 得到纯框架净增指令数（后台 SQLite 轮询静默），硬上限如下：
+通过 4s 与 12s 双窗口差分抵消启停开销，并扣除同树裸 `S3/raw` 得到纯框架净增指令数（后台 SQLite 轮询静默），硬上限如下：
 
 | 探针 | 涵盖的框架路径 | 净 Ir 上限 | 净 I1 miss 上限 |
 | --- | --- | ---: | ---: |

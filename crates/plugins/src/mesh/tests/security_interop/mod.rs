@@ -3,7 +3,6 @@ use crate::mesh::plugin::{MeshBoundAddr, MeshPlugin};
 use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use crate::mesh::transport::dial_outbound;
 use crate::security::{SecurityMetrics, SecurityPlugin, SecurityRejectReason};
-use crate::test_http::serve_router;
 use kxed_core::http::extract::ConnectInfo;
 use kxed_core::http::header::{HOST, ORIGIN};
 use kxed_core::http::ws::WsUpgrade;
@@ -13,6 +12,7 @@ use kxed_core::plugin::{
     SealedHttpPipeline,
 };
 use kxed_core::{ConfigLoader, ProcessTopology, SecretString, WsRoutes};
+use kxed_runtime::http_drive::serve_http1_with_ws as serve_router;
 use serde_json::Value;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
@@ -142,7 +142,7 @@ async fn standalone_mesh_bind_does_not_exempt_main_http_from_cswsh_origin_guard(
     let http_addr = listener.local_addr().unwrap();
     let app = router.clone();
     let server = tokio::spawn(async move {
-        serve_router(listener, app).await;
+        let _ = serve_router(listener, app).await;
     });
 
     // 无 Origin 的 `/_mesh/v1` 与 `/ws` 升级均被主 HTTP 端口 CSWSH 守卫 403 拒绝。

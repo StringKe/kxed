@@ -3,11 +3,11 @@
 
 use crate::transport_limits::{http_get, transport_config};
 use kxed::http::Bytes;
+use kxed::http::State;
 use kxed::http::{HeaderMap, Uri};
 use kxed::logging::Logging;
 use kxed::prelude::*;
 use kxed::serde_json::{Value, json};
-use kxed_core::http::extract::State;
 use parking_lot::Mutex;
 use std::net::SocketAddr;
 use std::sync::Arc;

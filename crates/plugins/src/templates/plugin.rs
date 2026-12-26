@@ -226,7 +226,7 @@ impl Plugin for TemplatesPlugin {
         ctx.provide(templates)?;
         ctx.http_request_hook(|graphs| {
             let layer = from_fn(crate::templates::request_ctx::middleware);
-            graphs.map_main(|router| router.layer(layer))
+            graphs.layer_main(layer)
         })?;
         if self.error_pages.is_some() || has_sites {
             let pages = Arc::new(ErrorPages::new(
@@ -237,7 +237,7 @@ impl Plugin for TemplatesPlugin {
                 let layer = from_fn(move |request: Request, next: Next| {
                     ErrorPages::layer(pages.clone(), request, next)
                 });
-                graphs.map_main(|router| router.layer(layer))
+                graphs.layer_main(layer)
             })?;
         }
         Ok(())

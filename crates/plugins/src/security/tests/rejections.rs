@@ -1,12 +1,12 @@
 use super::support::{TestApp, repository, secured};
 use crate::security::{SecurityMetrics, SecurityRejectReason};
-use crate::test_http::serve_router as serve_ws_router;
 use futures_util::StreamExt;
 use kxed_core::http::header::{CONTENT_LENGTH, ORIGIN};
 use kxed_core::http::ws::WsUpgrade;
 use kxed_core::http::{
     Body, Bytes, ConnectInfo, HeaderValue, Method, Request, Router, StatusCode, get, post,
 };
+use kxed_runtime::http_drive::serve_http1_with_ws as serve_ws_router;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -194,7 +194,7 @@ async fn cross_origin_websocket_upgrades_are_counted() {
     let addr = listener.local_addr().unwrap();
     let ws_router = app.websocket.take().unwrap();
     let server = tokio::spawn(async move {
-        serve_ws_router(listener, ws_router).await;
+        let _ = serve_ws_router(listener, ws_router).await;
     });
 
     let mut evil_req = format!("ws://{addr}/ws").into_client_request().unwrap();

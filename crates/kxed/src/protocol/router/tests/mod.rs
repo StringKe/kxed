@@ -212,6 +212,32 @@ fn a_top_level_layer_refuses_websocket_routes_and_an_empty_table() {
     );
 }
 
+/// 顶层只有 `fallback`（零显式 HTTP 路由）又写了 `router.layer` 时，返回启动错误而不是在 `CoreRouter::route_layer` 中 panic。
+#[test]
+fn a_top_level_layer_with_only_fallback_returns_startup_error_without_panicking() {
+    let mut router = Router::new();
+    router
+        .fallback(|| async { "fallback" })
+        .layer(from_fn(deny));
+    let error = router
+        .top_level_layer_error()
+        .expect("fallback-only table has no HTTP routes");
+    assert!(error.contains("no HTTP routes"), "{error}");
+    let into_err = router
+        .into_http()
+        .expect_err("fallback-only table with layer must return startup error");
+    assert!(into_err.contains("no HTTP routes"), "{into_err}");
+
+    let mut reversed = Router::new();
+    reversed
+        .layer(from_fn(deny))
+        .fallback(|| async { "fallback" });
+    let reversed_err = reversed
+        .into_http()
+        .expect_err("layer before fallback must also return startup error");
+    assert!(reversed_err.contains("no HTTP routes"), "{reversed_err}");
+}
+
 #[test]
 fn route_auth_decl_strict_validation_rejects_undeclared_and_empty_routes() {
     let mut strict_router = Router::new();

@@ -284,7 +284,7 @@ async fn operations_paths_answer_during_drain() {
 }
 
 /// 经生产 `drive.rs` 驱动的 `WsUpgrade::on_upgrade`：支持双向收发（含超过 64 KiB 的默认大消息）、
-/// 遵守 `with_max_frame_size`，并在对端关闭后发送错误保留 `is_peer_departure()` 分类。
+/// 分别遵守 `with_max_frame_size` 与 `with_max_message_size`，并在对端关闭后发送错误保留 `is_peer_departure()` 分类。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn native_ws_upgrade_exchanges_messages_and_enforces_limits_through_drive() {
     use futures_util::{SinkExt, StreamExt};
@@ -292,8 +292,10 @@ async fn native_ws_upgrade_exchanges_messages_and_enforces_limits_through_drive(
     use tokio_tungstenite::tungstenite::Message;
 
     let runtime = http_shutdown_runtime().await;
-    let (limit_err_tx, limit_err_rx) = tokio::sync::oneshot::channel::<bool>();
-    let limit_err_tx = Arc::new(std::sync::Mutex::new(Some(limit_err_tx)));
+    let (frame_limit_tx, frame_limit_rx) = tokio::sync::oneshot::channel::<bool>();
+    let frame_limit_tx = Arc::new(std::sync::Mutex::new(Some(frame_limit_tx)));
+    let (message_limit_tx, message_limit_rx) = tokio::sync::oneshot::channel::<bool>();
+    let message_limit_tx = Arc::new(std::sync::Mutex::new(Some(message_limit_tx)));
     let (send_err_tx, send_err_rx) = tokio::sync::oneshot::channel::<bool>();
     let send_err_tx = Arc::new(std::sync::Mutex::new(Some(send_err_tx)));
 
@@ -314,17 +316,35 @@ async fn native_ws_upgrade_exchanges_messages_and_enforces_limits_through_drive(
             }),
         )
         .route(
-            "/ws-limited",
+            "/ws-max-frame",
             kxed_core::http::get(move |upgrade: WsUpgrade| {
-                let limit_err_tx = limit_err_tx.clone();
+                let frame_limit_tx = frame_limit_tx.clone();
                 async move {
                     upgrade
                         .with_max_frame_size(128)
-                        .with_max_message_size(128)
+                        .with_max_message_size(1024)
                         .on_upgrade(move |mut socket| async move {
                             let is_capacity =
                                 matches!(socket.recv().await, Some(Err(WsError::Capacity(_))));
-                            if let Some(tx) = limit_err_tx.lock().unwrap().take() {
+                            if let Some(tx) = frame_limit_tx.lock().unwrap().take() {
+                                let _ = tx.send(is_capacity);
+                            }
+                        })
+                }
+            }),
+        )
+        .route(
+            "/ws-max-message",
+            kxed_core::http::get(move |upgrade: WsUpgrade| {
+                let message_limit_tx = message_limit_tx.clone();
+                async move {
+                    upgrade
+                        .with_max_frame_size(1024)
+                        .with_max_message_size(256)
+                        .on_upgrade(move |mut socket| async move {
+                            let is_capacity =
+                                matches!(socket.recv().await, Some(Err(WsError::Capacity(_))));
+                            if let Some(tx) = message_limit_tx.lock().unwrap().take() {
                                 let _ = tx.send(is_capacity);
                             }
                         })
@@ -376,20 +396,36 @@ async fn native_ws_upgrade_exchanges_messages_and_enforces_limits_through_drive(
     );
     let _ = echo.close(None).await;
 
-    let (mut limited, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws-limited"))
+    let (mut max_frame, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws-max-frame"))
         .await
-        .expect("connect /ws-limited");
-    let _ = limited
+        .expect("connect /ws-max-frame");
+    let _ = max_frame
         .send(Message::Binary(vec![0x11u8; 256].into()))
         .await;
     assert!(
-        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, limit_err_rx)
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, frame_limit_rx)
             .await
-            .expect("limit error delivered")
+            .expect("frame limit error delivered")
             .expect("channel ok"),
-        "with_max_frame_size(128) must reject a 256-byte frame with WsError::Capacity"
+        "with_max_frame_size(128) with 1024B message limit must reject a 256-byte frame with WsError::Capacity"
     );
-    drop(limited);
+    drop(max_frame);
+
+    let (mut max_message, _) =
+        tokio_tungstenite::connect_async(format!("ws://{addr}/ws-max-message"))
+            .await
+            .expect("connect /ws-max-message");
+    let _ = max_message
+        .send(Message::Binary(vec![0x22u8; 300].into()))
+        .await;
+    assert!(
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, message_limit_rx)
+            .await
+            .expect("message limit error delivered")
+            .expect("channel ok"),
+        "with_max_message_size(256) with 1024B frame limit must reject a 300-byte message with WsError::Capacity"
+    );
+    drop(max_message);
 
     let (mut depart, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws-depart"))
         .await
@@ -402,6 +438,80 @@ async fn native_ws_upgrade_exchanges_messages_and_enforces_limits_through_drive(
             .expect("departure error delivered")
             .expect("channel ok"),
         "sending after peer close must preserve WsError::is_peer_departure()"
+    );
+
+    runtime.shutdown().await.expect("shutdown");
+}
+
+/// 伴生跳转端口经 `bound_operations` 保护：超过 4 KiB 的请求体返回 413，超时请求返回 408。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn redirect_listener_bound_operations_rejects_oversized_body_and_times_out() {
+    let runtime = http_shutdown_runtime().await;
+
+    #[cfg(any(feature = "tls", feature = "tls-ring"))]
+    let redirect = crate::protocol::tls::redirect_router(
+        443,
+        crate::protocol::tls::AcmeChallengeStore::default(),
+        crate::protocol::tls::RedirectHostAllowlist::from_entries(["example.com"]),
+    );
+    #[cfg(not(any(feature = "tls", feature = "tls-ring")))]
+    let redirect = AxumRouter::new().fallback(|_req: kxed_core::http::Request| async {
+        kxed_core::http::StatusCode::BAD_REQUEST
+    });
+
+    let bounded_redirect = crate::assembly::transport::bound_operations(redirect);
+    let redirect_addr = serve_http_as(
+        &runtime,
+        bounded_redirect,
+        crate::server::HttpListener::Business,
+    )
+    .await;
+
+    let mut oversized_client = tokio::net::TcpStream::connect(redirect_addr)
+        .await
+        .expect("connect redirect listener");
+    let oversized_body = vec![b'a'; 5 * 1024];
+    let header = format!(
+        "POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        oversized_body.len()
+    );
+    tokio::io::AsyncWriteExt::write_all(&mut oversized_client, header.as_bytes())
+        .await
+        .expect("write oversized header");
+    let _ = tokio::io::AsyncWriteExt::write_all(&mut oversized_client, &oversized_body).await;
+    let oversized_resp = read_until(&mut oversized_client, "\r\n\r\n").await;
+    assert!(
+        oversized_resp.starts_with("HTTP/1.1 413"),
+        "redirect listener must reject >4 KiB request body with 413, got: {oversized_resp}"
+    );
+
+    let slow_redirect = AxumRouter::new().fallback(|_req: kxed_core::http::Request| async {
+        std::future::pending::<kxed_core::http::Response>().await
+    });
+    let bounded_slow = crate::assembly::transport::bound_operations_with_timeout(
+        slow_redirect,
+        Duration::from_millis(80),
+    );
+    let slow_addr = serve_http_as(
+        &runtime,
+        bounded_slow,
+        crate::server::HttpListener::Business,
+    )
+    .await;
+
+    let mut slow_client = tokio::net::TcpStream::connect(slow_addr)
+        .await
+        .expect("connect slow redirect listener");
+    tokio::io::AsyncWriteExt::write_all(
+        &mut slow_client,
+        b"GET /slow HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n",
+    )
+    .await
+    .expect("write slow request");
+    let timeout_resp = read_until(&mut slow_client, "\r\n\r\n").await;
+    assert!(
+        timeout_resp.starts_with("HTTP/1.1 408"),
+        "redirect listener must return 408 on timeout, got: {timeout_resp}"
     );
 
     runtime.shutdown().await.expect("shutdown");

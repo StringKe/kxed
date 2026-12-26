@@ -103,7 +103,7 @@ impl Plugin for SpaHeadInjector {
         let injector = self.clone();
         async move {
             ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                graphs.map_main(|router| router.layer(injector.layer()))
+                graphs.layer_main(injector.layer())
             })
         }
     }
