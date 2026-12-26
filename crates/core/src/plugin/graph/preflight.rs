@@ -88,9 +88,37 @@ impl PluginRegistry {
         published_of(&self.entries)
     }
 
+    /// 合并框架内置与当前 registry 在 `declare` 里发布的值（按框架在前、业务在后的注册顺序），供预检 probe 与 `start` 对齐。
+    pub fn published_with(&self, framework: &PluginRegistry) -> Published {
+        Published(
+            framework
+                .entries
+                .iter()
+                .chain(&self.entries)
+                .flat_map(|entry| entry.published.iter().cloned())
+                .collect(),
+        )
+    }
+
     /// 已注册条目声明提供的能力集合，预检的 probe 经 [`ProcessLocalProbe::with_capabilities`] 装入它。
     pub fn provided_capabilities(&self) -> Vec<PluginCapabilityId> {
         capabilities_of(&self.entries).to_vec()
+    }
+
+    /// 合并框架内置与当前 registry 声明提供的能力集合（去重保序），供预检 probe 与 `start` 对齐。
+    pub fn provided_capabilities_with(
+        &self,
+        framework: &PluginRegistry,
+    ) -> Vec<PluginCapabilityId> {
+        let mut capabilities = Vec::new();
+        for entry in framework.entries.iter().chain(&self.entries) {
+            for capability in &entry.provided_capabilities {
+                if !capabilities.contains(capability) {
+                    capabilities.push(*capability);
+                }
+            }
+        }
+        capabilities
     }
 
     /// 已注册的 plugin 加上它们的 [`Plugin::embedded_plugins`](crate::plugin::Plugin::embedded_plugins)，用于判定配置 section 有没有读者。

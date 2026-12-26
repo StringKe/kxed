@@ -108,6 +108,18 @@ impl DefaultAssembly {
         registry
     }
 
+    /// 预检与启动共用的静态框架能力插件集合：在 [`Self::capability_plugins`] 基础上纳入内置 `ProcedurePlugin`，
+    /// 让预检与 `start` 看到同一组静态插件、能力与发布值。
+    pub(crate) fn preflight_framework_plugins(
+        task: kxed_runtime::task::TaskPlugin,
+        resident: kxed_runtime::resident::ResidentSettings,
+        procedure: kxed_runtime::procedure::ProcedurePlugin,
+    ) -> PluginRegistry {
+        let mut registry = Self::capability_plugins(task, resident);
+        registry.register(procedure);
+        registry
+    }
+
     /// 预检 `#[on(E, durable)]` 持久事件订阅是否具备持久 Task 存储：
     /// 内存 Task 存储与内存 SQLite 无法在重启后保留 durable 投递，在 `config check` 与 `App::start` 阶段前置拦截。
     pub(crate) fn check_durable_event_configured(

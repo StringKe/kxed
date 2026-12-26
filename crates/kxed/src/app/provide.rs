@@ -2,9 +2,25 @@ use super::App;
 use super::builder::{StateProvider, set_once};
 use crate::plugin::{PluginError, PluginManager};
 use kxed_core::crypto::{Webhook, WebhookSource, WebhookSources, WebhooksConfig};
-use kxed_core::{ConfigLoader, ConfigRepository, ConfigSection};
+use kxed_core::{ConfigError, ConfigLoader, ConfigRepository, ConfigSection};
+use serde_json::Value;
 use std::any::{TypeId, type_name};
 use std::panic::Location;
+
+/// App builder 单值 setter 覆盖的一条配置项（键路径、setter 名称与覆盖值）。
+#[derive(Clone, Debug)]
+pub(crate) struct BuilderOverride {
+    pub(crate) key: &'static str,
+    pub(crate) setter: &'static str,
+    pub(crate) value: Value,
+}
+
+/// 统一纯解析结果：保留原始配置供排查来源，同时提供合并了 App builder 覆盖后的最终生效配置。
+pub(crate) struct ResolvedAppConfig {
+    pub(crate) raw: ConfigRepository,
+    pub(crate) effective: ConfigRepository,
+    pub(crate) overrides: Vec<BuilderOverride>,
+}
 
 /// `provide_with` 的一条登记：预检与 `start` 各按已加载的配置执行一次。
 pub(crate) type ConfiguredState =
@@ -118,6 +134,69 @@ impl App {
         loader
     }
 
+    /// 收集当前 App 上显式设置的单值 builder 覆盖项，供 `config show`、`check_config` 与 `start` 共用。
+    pub(crate) fn builder_overrides(&self) -> Vec<BuilderOverride> {
+        let mut overrides = Vec::new();
+        if let Some(addr) = self.http_addr {
+            overrides.push(BuilderOverride {
+                key: "server.http.bind",
+                setter: "App::http_bind",
+                value: Value::String(addr.to_string()),
+            });
+        }
+        if let Some(addr) = self.ws_addr {
+            overrides.push(BuilderOverride {
+                key: "server.websocket.bind",
+                setter: "App::ws_bind",
+                value: Value::String(addr.to_string()),
+            });
+        }
+        if let Some(addr) = self.management_addr {
+            overrides.push(BuilderOverride {
+                key: "server.management.bind",
+                setter: "App::management_bind",
+                value: Value::String(addr.to_string()),
+            });
+        }
+        if let Some(concurrency) = self.task_concurrency {
+            overrides.push(BuilderOverride {
+                key: "tasks.concurrency",
+                setter: "App::task_concurrency",
+                value: Value::from(concurrency),
+            });
+        }
+        if let Some(timeout) = self.udp_idle_timeout {
+            overrides.push(BuilderOverride {
+                key: "server.udp.idle_timeout",
+                setter: "App::udp_idle_timeout",
+                value: Value::String(kxed_duration::format_duration(timeout).to_string()),
+            });
+        }
+        overrides
+    }
+
+    /// 统一纯解析：同时产出未叠加 builder 覆盖的原始配置与叠加后的最终生效配置，
+    /// 让 `config show`、`config_rule`、`check_config` 与 `start` 读到同一份最终生效值。
+    pub(crate) fn resolve_config(&self) -> std::result::Result<ResolvedAppConfig, ConfigError> {
+        let base = self.loader();
+        let overrides = self.builder_overrides();
+        let raw = base.clone().load()?;
+        let effective = if overrides.is_empty() {
+            raw.clone()
+        } else {
+            let mut loader = base;
+            for item in &overrides {
+                loader = loader.with_override(item.key, &item.value)?;
+            }
+            loader.load()?
+        };
+        Ok(ResolvedAppConfig {
+            raw,
+            effective,
+            overrides,
+        })
+    }
+
     /// 已登记来源之外的 `webhooks.<name>` 多半是来源名拼错；没登记的来源也能在请求时使用，所以只告警。
     pub(super) fn warn_unregistered_webhooks(&self, config: &ConfigRepository) {
         let Ok(webhooks) = config.config::<WebhooksConfig>() else {
@@ -181,10 +260,12 @@ fn provided_type<T: 'static>() -> ProvidedType {
     (TypeId::of::<T>(), type_name::<T>())
 }
 
-/// 与 `start` 里 `provide_framework_state` 注入的、应用能写出类型的 state 保持一致。
-fn framework_states() -> [ProvidedType; 13] {
+/// 与 `start` 里 `provide_framework_state`（含 kernel 注入）注入的、应用能写出类型的 state 保持一致。
+fn framework_states() -> [ProvidedType; 16] {
     [
         provided_type::<ConfigRepository>(),
+        provided_type::<kxed_core::ProcessRole>(),
+        provided_type::<kxed_core::ProcessCapabilities>(),
         provided_type::<kxed_core::crypto::AppKey>(),
         provided_type::<kxed_core::crypto::AppKeyRing>(),
         provided_type::<kxed_core::WsRoutes>(),
@@ -197,5 +278,6 @@ fn framework_states() -> [ProvidedType; 13] {
         provided_type::<kxed_core::HttpBodyLimit>(),
         provided_type::<kxed_core::HttpHandlerTimeout>(),
         provided_type::<kxed_core::ProcessTopology>(),
+        provided_type::<kxed_runtime::fabric::FabricHandle>(),
     ]
 }

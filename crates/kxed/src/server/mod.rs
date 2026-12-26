@@ -37,7 +37,7 @@ pub(crate) use config::{
     CompressionSettings, H2Settings, HTTP_BODY_BUDGET_UNIT, HttpListenerConfig, HttpServeConfig,
     ListenerBinds, MAX_HTTP_TIMEOUT_LIMIT, ShutdownSignal, ShutdownSignals, StaticMount, StaticSpa,
     TlsKeyExchangePolicy, TlsSettings, TransportLimits, is_grpc, validate_listener_name,
-    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, wait_for_watch,
+    wait_for_watch,
 };
 pub use config::{
     MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT,

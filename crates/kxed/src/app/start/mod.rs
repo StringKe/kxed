@@ -6,12 +6,11 @@ use crate::assembly::AssemblySettings;
 use crate::plugin::{PluginError, PluginManager, PluginRegistry};
 use crate::server::RuntimeConfig;
 use crate::server::{
-    APP_SLOT, FabricKernel, FabricKernelOptions, RuntimeConfigParts, RuntimeOwner, TransportLimits,
-    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout,
+    APP_SLOT, FabricKernel, FabricKernelOptions, RuntimeConfigParts, RuntimeOwner,
 };
 use kxed_core::crypto::WebhookSources;
 use kxed_runtime::fabric::FabricHandle;
-use kxed_runtime::task::{TaskService, TaskSettings};
+use kxed_runtime::task::TaskService;
 use lifecycle::{abandon_with, running_parts, schedule_crons};
 pub(super) use lifecycle::{aborted_startup, spawn_startup};
 use tokio::sync::oneshot;
@@ -45,12 +44,13 @@ impl App {
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
             guard = APP_SLOT.clone().lock_owned() => guard,
         };
-        let runtime_config = RuntimeConfig::from_repository(self.loader().load()?)?;
+        let resolved = self.resolve_config()?;
+        let runtime_config = RuntimeConfig::from_repository(resolved.effective)?;
         let RuntimeConfigParts {
             fabric: config,
             repository,
             server,
-            mut task,
+            task,
             task_storage,
             resident,
         } = runtime_config.into_parts();
@@ -90,8 +90,7 @@ impl App {
         let capabilities = config.capabilities;
         let process_role = server.role;
         let addr_file = server.addr_file;
-        let mut transport = server.limits;
-        self.apply_overrides(&mut task, &mut transport)?;
+        let transport = server.limits;
         let cron_generation = super::cron::cron_generation(task.cron_generation);
         // App 的登记错误与声明校验是预检判 78 的同一组判定，这里保留同一类别。
         crate::assembly::DefaultAssembly::validate(&self).map_err(PluginError::into_config)?;
@@ -255,21 +254,6 @@ impl App {
             management: transport.management,
             mesh: transport.mesh,
         })))
-    }
-
-    /// setter 覆盖值按对应 section 的同一范围校验，`start` 与预检共用。
-    pub(super) fn apply_overrides(
-        &self,
-        task: &mut TaskSettings,
-        transport: &mut TransportLimits,
-    ) -> Result<()> {
-        if let Some(concurrency) = self.task_concurrency {
-            task.concurrency = validate_task_concurrency(concurrency)?;
-            validate_task_settings(task)?;
-        }
-        let udp_idle_timeout = self.udp_idle_timeout.unwrap_or(transport.udp_idle_timeout);
-        transport.udp_idle_timeout = validate_udp_idle_timeout(udp_idle_timeout)?;
-        Ok(())
     }
 
     /// 只声明不注册时，预检按声明认领的 section 在 start 期没有 plugin 读取，两边结论会分叉；`plugins_with` 的实例此时已注册。

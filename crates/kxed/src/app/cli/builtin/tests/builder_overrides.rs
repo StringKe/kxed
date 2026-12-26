@@ -165,16 +165,14 @@ async fn config_show_matches_real_app_startup_bindings_and_effective_overrides()
             })
     };
 
-    // 1. 真实启动 App 拿到最终监听地址，并经同一条 `apply_overrides` 链路拿到最终任务并发与 UDP 空闲超时。
+    // 1. 真实启动 App 拿到最终监听地址，并经同一条 `resolve_config` 纯解析链路拿到最终任务并发与 UDP 空闲超时。
     let override_probe = build_app();
-    let parts = RuntimeConfig::from_repository(loader.clone().load().expect("load"))
+    let resolved = override_probe.resolve_config().expect("resolve config");
+    let parts = RuntimeConfig::from_repository(resolved.effective)
         .expect("runtime config")
         .into_parts();
-    let mut task = parts.task;
-    let mut transport = parts.server.limits;
-    override_probe
-        .apply_overrides(&mut task, &mut transport)
-        .expect("apply_overrides");
+    let task = parts.task;
+    let transport = parts.server.limits;
 
     drop(reservations);
     let running = build_app().start().await.expect("start app");

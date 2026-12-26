@@ -164,19 +164,19 @@ impl App {
         };
         let readers = self.command_readers();
         report.push_unique(super::cli::command_conflicts(&readers));
-        let repository = match self.loader().load() {
-            Ok(repository) => repository,
+        let resolved = match self.resolve_config() {
+            Ok(resolved) => resolved,
             Err(error) => {
                 report.errors.push(error.to_string());
                 return report;
             }
         };
-        report.describe(&repository);
-        let runtime = match RuntimeConfig::from_repository(repository.clone()) {
+        report.describe(&resolved.raw);
+        let runtime = match RuntimeConfig::from_repository(resolved.effective.clone()) {
             Ok(config) => config,
             Err(error) => {
                 report.errors.push(error.to_string());
-                report.cluster_consistent = cluster_fingerprints(&repository);
+                report.cluster_consistent = cluster_fingerprints(&resolved.effective);
                 return report;
             }
         };
@@ -216,7 +216,7 @@ impl App {
             report.errors.push(error.to_string());
         }
         report.push_unique(self.duplicate_states());
-        let mut parts = runtime.clone().into_parts();
+        let parts = runtime.clone().into_parts();
         // `start` 在第一条登记错误处停下，预检把 App 与路由表攒下的登记错误全部列出。
         let registrations = self
             .startup_errors
@@ -245,9 +245,6 @@ impl App {
                 .filter_map(Result::err)
                 .map(|error| error.to_string()),
         );
-        if let Err(error) = self.apply_overrides(&mut parts.task, &mut parts.server.limits) {
-            report.errors.push(error.to_string());
-        }
         report.errors.extend(plugin_checks::errors(
             repository,
             &registered,

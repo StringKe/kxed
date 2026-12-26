@@ -1,6 +1,6 @@
 use crate::App;
 use crate::assembly::{DefaultAssembly, configured_process_topology};
-use crate::plugin::{Plugin, PluginId, ProcessLocalProbe};
+use crate::plugin::{PluginId, ProcessLocalProbe};
 use crate::server::RuntimeConfigParts;
 
 impl App {
@@ -19,17 +19,20 @@ impl App {
             .unwrap_or_default()
             .into_iter()
             .for_each(|surface| topology.allow_process_local(surface));
+        let task =
+            DefaultAssembly::task_plugin(parts.task, parts.task_storage, self.task_store.clone());
+        let procedure = self.procedure_plugin();
+        let framework =
+            DefaultAssembly::preflight_framework_plugins(task, parts.resident, procedure);
         let probe = ProcessLocalProbe::new(parts.repository, registered)
+            .with_capabilities(self.plugins.provided_capabilities_with(&framework))
             .with_http_body_limit(kxed_core::HttpBodyLimit::new(
                 parts.server.limits.http_max_body_bytes,
             ))
             .with_http_handler_timeout(kxed_core::HttpHandlerTimeout::new(
                 parts.server.limits.http_timeouts.handler,
             ))
-            .with_published(self.plugins.published());
-        let task =
-            DefaultAssembly::task_plugin(parts.task, parts.task_storage, self.task_store.clone());
-        let procedure = self.procedure_plugin();
+            .with_published(self.plugins.published_with(&framework));
         let instances = self.plugins.ids();
         let declared_only = self
             .declared_plugins
@@ -40,15 +43,15 @@ impl App {
             .declared_plugins
             .iter()
             .any(|declared| !instances.contains(&declared.id));
-        let config = [
-            Plugin::check_config(&task, &probe),
-            Plugin::check_config(&procedure, &probe),
-        ]
-        .into_iter()
-        .chain(self.plugins.check_config(&probe))
-        .chain(declared_only)
-        .filter_map(|checked| checked.err().map(|error| error.to_string()));
-        let process_local = std::iter::once(Plugin::process_local_surfaces(&task, &probe))
+        let config = framework
+            .check_config(&probe)
+            .into_iter()
+            .chain(self.plugins.check_config(&probe))
+            .chain(declared_only)
+            .filter_map(|checked| checked.err().map(|error| error.to_string()));
+        let process_local = framework
+            .process_local_surfaces(&probe)
+            .into_iter()
             .chain(self.plugins.process_local_surfaces(&probe))
             .filter_map(|surfaces| {
                 surfaces
@@ -57,9 +60,8 @@ impl App {
                     .map(|error| error.to_string())
             });
         let mut errors: Vec<String> = config.chain(process_local).collect();
-        let framework = DefaultAssembly::capability_plugins(task, parts.resident);
         errors.extend(self.plugins.graph_errors(&framework, partial));
-        errors.extend(self.deferred_duplicates());
+        errors.extend(self.deferred_duplicates(&framework));
         errors
     }
 }

@@ -118,9 +118,10 @@ impl App {
         Ok(())
     }
 
-    /// 延迟构造的类型与直接注册或另一组延迟构造重名时，start 合并 registry 必然报重复，预检按类型提前报出。
-    pub(super) fn deferred_duplicates(&self) -> Vec<String> {
-        let mut seen = self.plugins.ids();
+    /// 延迟构造的类型与框架内置、直接注册或另一组延迟构造重名时，start 合并 registry 必然报重复，预检按类型提前报出。
+    pub(super) fn deferred_duplicates(&self, framework: &PluginRegistry) -> Vec<String> {
+        let mut seen = framework.ids();
+        seen.extend(self.plugins.ids());
         let mut errors = Vec::new();
         for id in self.deferred.iter().flat_map(|deferred| &deferred.ids) {
             if seen.contains(id) {
