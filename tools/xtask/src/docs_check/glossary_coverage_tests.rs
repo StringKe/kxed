@@ -67,6 +67,12 @@ fn inline_public_modules_export_but_hidden_private_and_nested_items_do_not() {
 }
 
 #[test]
+fn a_module_name_is_local_only_in_the_block_that_declares_it() {
+    let source = "pub use http::Root;\npub mod http {\n    mod route;\n    pub use http::StatusCode;\n    pub use route::Route;\n}\npub use route::External;\n";
+    assert_eq!(names(source), ["Root", "Route"]);
+}
+
+#[test]
 fn a_type_missing_from_the_glossary_is_reported_once() {
     let glossary = "| 术语 | 定义 |\n| --- | --- |\n| Plugin | `CacheConfigs` 不是同一个名字 |\n| AppCtxCache | `ctx.cache()?` |\n";
     let sources = [

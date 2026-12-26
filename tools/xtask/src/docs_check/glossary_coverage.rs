@@ -22,6 +22,8 @@ const LIB: &str = "/src/lib.rs";
 /// 路径开头是这些时导出的是本 crate 或 workspace 里的名字。
 const LOCAL: &[&str] = &["crate", "self", "super"];
 const WORKSPACE: &str = "kxed";
+/// 文件顶层的块号；行号从 1 起，不会与它相同。
+const FILE: usize = 0;
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut sources = Vec::new();
@@ -104,18 +106,18 @@ pub(super) fn check(glossary: &str, sources: &[(String, String)]) -> Vec<String>
 /// 顶层与内联 `pub mod x { .. }` 里 `pub use` 导出的类型与 trait 名（首字母大写且不全是大写）与语句所在行；
 /// `as _` 引入的 trait 取原名，别名取别名，`#[doc(hidden)]` 或 `__` 开头的模块整块不查。
 pub(super) fn exported_types(source: &str) -> Vec<(usize, String)> {
-    let modules = modules(source);
     let code = code_only(source);
+    let modules = modules(&code);
     let mut found = Vec::new();
     let mut hidden = false;
     let mut depth = 0;
     let mut braces = 0;
-    let mut public_modules: Vec<(usize, bool)> = Vec::new();
+    let mut public_modules: Vec<(usize, bool, usize)> = Vec::new();
     let mut statement: Option<(usize, String)> = None;
     for (index, (raw, code)) in source.lines().zip(code.lines()).enumerate() {
         let start = braces;
         braces = (braces + code.matches('{').count()).saturating_sub(code.matches('}').count());
-        public_modules.retain(|(inside, _)| *inside <= braces);
+        public_modules.retain(|(inside, _, _)| *inside <= braces);
         let exportable = start == public_modules.len();
         let mut rest = code.trim_start();
         if let Some((_, open)) = statement.as_mut() {
@@ -134,7 +136,7 @@ pub(super) fn exported_types(source: &str) -> Vec<(usize, String)> {
             if let Some(name) = rest.strip_prefix("pub mod ") {
                 let hidden = std::mem::take(&mut hidden) || name.starts_with("__");
                 if exportable && braces > start {
-                    public_modules.push((braces, hidden));
+                    public_modules.push((braces, hidden, index + 1));
                 }
                 continue;
             }
@@ -142,7 +144,7 @@ pub(super) fn exported_types(source: &str) -> Vec<(usize, String)> {
                 hidden = false;
                 continue;
             };
-            if !exportable || public_modules.iter().any(|(_, hidden)| *hidden) {
+            if !exportable || public_modules.iter().any(|(_, hidden, _)| *hidden) {
                 hidden = false;
                 continue;
             }
@@ -155,10 +157,11 @@ pub(super) fn exported_types(source: &str) -> Vec<(usize, String)> {
         let complete = complete.trim_end().to_owned();
         if !std::mem::take(&mut hidden) {
             let tree = complete.trim_end_matches(';');
+            let scope = public_modules.last().map_or(FILE, |(_, _, opened)| *opened);
             found.extend(
                 leaves("", tree)
                     .into_iter()
-                    .filter_map(|(path, _)| exported_name(&path, &modules))
+                    .filter_map(|(path, _)| exported_name(&path, scope, &modules))
                     .map(|name| (at, name)),
             );
         }
@@ -198,37 +201,53 @@ fn after_attributes<'a>(line: &'a str, depth: &mut usize) -> &'a str {
 }
 
 /// 一个导出路径的名字；外部 crate、glob、函数、常量与 `__` 开头的名字返回 None。
-fn exported_name(path: &str, modules: &BTreeSet<&str>) -> Option<String> {
+fn exported_name(path: &str, scope: usize, modules: &BTreeSet<(usize, &str)>) -> Option<String> {
     let (path, alias) = match path.split_once(" as ") {
         Some((path, alias)) if alias.trim() != "_" => (path.trim(), Some(alias.trim())),
         Some((path, _)) => (path.trim(), None),
         None => (path.trim(), None),
     };
     let first = path.split("::").next().unwrap_or(path);
-    let local = LOCAL.contains(&first) || first.starts_with(WORKSPACE) || modules.contains(first);
+    let local =
+        LOCAL.contains(&first) || first.starts_with(WORKSPACE) || modules.contains(&(scope, first));
     let name = alias.unwrap_or_else(|| path.rsplit("::").next().unwrap_or(path));
     let typed = name.starts_with(|first: char| first.is_ascii_uppercase())
         && name.chars().any(|character| character.is_ascii_lowercase());
     (local && typed).then(|| name.to_owned())
 }
 
-/// 文件里声明的子模块名：`pub use config::X` 的 `config` 是本 crate 的模块，不是外部 crate。
-fn modules(source: &str) -> BTreeSet<&str> {
-    source
-        .lines()
-        .filter_map(|line| {
-            let line = line.trim();
-            let line = line
-                .strip_prefix("pub(crate) ")
-                .or_else(|| line.strip_prefix("pub(super) "))
-                .or_else(|| line.strip_prefix("pub "))
-                .unwrap_or(line);
-            let rest = line.strip_prefix("mod ")?;
-            let end = rest
-                .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
-                .unwrap_or(rest.len());
-            Some(&rest[..end])
-        })
-        .filter(|name| !name.is_empty())
-        .collect()
+/// 文件里声明的子模块名与声明它的块（块首行号，文件顶层是 [`FILE`]）：`pub use config::X` 的 `config` 只在同一块里声明过才是本 crate 的模块，
+/// `pub mod http { pub use http::X; }` 里的 `http` 是外部 crate。
+fn modules(code: &str) -> BTreeSet<(usize, &str)> {
+    let mut found = BTreeSet::new();
+    let mut blocks = Vec::new();
+    for (index, line) in code.lines().enumerate() {
+        if let Some(name) = declared_module(line) {
+            found.insert((blocks.last().copied().unwrap_or(FILE), name));
+        }
+        for character in line.chars() {
+            match character {
+                '{' => blocks.push(index + 1),
+                '}' => {
+                    blocks.pop();
+                }
+                _ => {}
+            }
+        }
+    }
+    found
+}
+
+fn declared_module(line: &str) -> Option<&str> {
+    let line = line.trim();
+    let line = line
+        .strip_prefix("pub(crate) ")
+        .or_else(|| line.strip_prefix("pub(super) "))
+        .or_else(|| line.strip_prefix("pub "))
+        .unwrap_or(line);
+    let rest = line.strip_prefix("mod ")?;
+    let end = rest
+        .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .unwrap_or(rest.len());
+    Some(&rest[..end]).filter(|name| !name.is_empty())
 }

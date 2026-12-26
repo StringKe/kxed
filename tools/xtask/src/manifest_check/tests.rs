@@ -111,6 +111,7 @@ fn layered(extra: &[Fixture]) -> Vec<String> {
                 ("serde", None, false),
                 ("kxed-macros", None, false),
                 ("kxed-utils", None, false),
+                ("kxed-view-core", None, false),
             ],
         ),
         (
@@ -218,7 +219,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
         ),
         (
             ("kxed-core", "crates/core", &[("kxed-runtime", None, false)]),
-            "kxed-core -> kxed-runtime: kxed-core may depend only on [kxed-macros, kxed-duration, kxed-utils]",
+            "kxed-core -> kxed-runtime: kxed-core may depend only on [kxed-macros, kxed-duration, kxed-utils, kxed-view-core]",
         ),
         (
             (
