@@ -24,6 +24,7 @@ pub struct ResolvedGroup {
     pub(crate) groups: Vec<ResolvedGroup>,
 }
 
+#[cfg(feature = "fly")]
 impl ResolvedNavigation {
     /// 导航结构指纹（当前路径、分组键与可见项 URL/激活态），供面板外壳缓存判断权限裁决后导航是否变化。
     pub(crate) fn same_structure(&self, other: &Self) -> bool {
@@ -37,6 +38,7 @@ impl ResolvedNavigation {
     }
 }
 
+#[cfg(feature = "fly")]
 fn same_group(a: &ResolvedGroup, b: &ResolvedGroup) -> bool {
     a.key == b.key
         && a.collapsible == b.collapsible
@@ -50,6 +52,7 @@ fn same_group(a: &ResolvedGroup, b: &ResolvedGroup) -> bool {
             .all(|(x, y)| same_group(x, y))
 }
 
+#[cfg(feature = "fly")]
 fn same_item(a: &ResolvedItem, b: &ResolvedItem) -> bool {
     a.key == b.key
         && a.url == b.url
