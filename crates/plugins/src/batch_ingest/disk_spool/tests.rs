@@ -242,3 +242,98 @@ async fn sqlite_disk_spool_persists_settles_recovers_and_prunes_in_order() {
     );
     let _ = tokio::fs::remove_dir_all(&dir).await;
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn sqlite_enqueue_many_rolls_back_atomically_and_flush_propagates_query_errors() {
+    use crate::batch_ingest::pipeline::{BatchIngester, PipelineRuntime};
+    use kxed_core::{CallFailure, FailureClass};
+    use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
+
+    let dir = unique_temp_dir("sqlite-atomic");
+    let accepted = Arc::new(Mutex::new(Vec::new()));
+    let spec = BatchPipelineSpec::new(
+        "atomic_ingest",
+        PartialTestSink {
+            accepted: Arc::clone(&accepted),
+            retry_once_seen: Arc::new(AtomicUsize::new(0)),
+        },
+    )
+    .with_json_codec();
+    let options = DiskSpoolOptions::new(&dir).with_mode(DiskSpoolMode::Sqlite);
+    let pipeline = DiskSpoolPipeline::spawn(
+        BatchIngestConfig::default(),
+        options,
+        &spec,
+        AppCtx::new(kxed_core::plugin::AppState::default()),
+    )
+    .await
+    .unwrap();
+    let runtime = Arc::new(PipelineRuntime::DiskSpool(Box::new(pipeline)));
+    let handle = BatchIngester::new(Arc::clone(&runtime), None, None);
+
+    let db = Database::connect(format!("sqlite://{}/atomic_ingest.sqlite", dir.display()))
+        .await
+        .unwrap();
+    let sql = |s: &str| Statement::from_string(DbBackend::Sqlite, s.to_owned());
+    db.execute_raw(sql(
+        "CREATE TRIGGER reject_second_row BEFORE INSERT ON kxed_batch_spool \
+         WHEN (SELECT COUNT(*) FROM kxed_batch_spool) = 1 \
+         BEGIN SELECT RAISE(ABORT, 'reject second row'); END",
+    ))
+    .await
+    .unwrap();
+
+    let batch = || {
+        [
+            TestRecord {
+                id: 1,
+                kind: "ok".to_owned(),
+            },
+            TestRecord {
+                id: 2,
+                kind: "ok".to_owned(),
+            },
+        ]
+    };
+    let err = handle.enqueue_many(batch()).await.unwrap_err();
+    assert_eq!(err.class(), FailureClass::NotExecuted);
+    assert!(err.class().can_retry(false));
+
+    let count_rows = || async {
+        db.query_one_raw(sql("SELECT COUNT(*) AS n FROM kxed_batch_spool"))
+            .await
+            .unwrap()
+            .unwrap()
+            .try_get::<i64>("", "n")
+            .unwrap()
+    };
+    assert_eq!(
+        count_rows().await,
+        0,
+        "失败批次必须整批回滚，表内不得残留首条"
+    );
+
+    db.execute_raw(sql("DROP TRIGGER reject_second_row"))
+        .await
+        .unwrap();
+    handle.enqueue_many(batch()).await.unwrap();
+    handle.flush().await.unwrap();
+    assert_eq!(count_rows().await, 2);
+    assert_eq!(*accepted.lock().unwrap(), vec![1, 2]);
+
+    db.execute_raw(sql("ALTER TABLE kxed_batch_spool RENAME TO spool_offline"))
+        .await
+        .unwrap();
+    let missing = handle.flush().await.unwrap_err();
+    assert_eq!(missing.class(), FailureClass::NotExecuted);
+    db.execute_raw(sql("ALTER TABLE spool_offline RENAME TO kxed_batch_spool"))
+        .await
+        .unwrap();
+
+    runtime
+        .drain_by(std::time::Instant::now() + EVENT_LIMIT)
+        .await
+        .unwrap();
+    let _ = tokio::fs::remove_dir_all(&dir).await;
+}

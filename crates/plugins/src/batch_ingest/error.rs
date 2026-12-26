@@ -114,9 +114,12 @@ pub enum BatchIngestError {
         max_buffered_items: usize,
         max_buffered_bytes: usize,
     },
-    /// 持久化缓冲后端（如 Redis Stream）暂时不可用。
+    /// 持久化缓冲后端（如 Redis Stream）暂时不可用（确认未写入或已回滚）。
     #[error("batch ingest backend for `{pipeline}` is unavailable: {message}")]
     BackendUnavailable { pipeline: String, message: String },
+    /// 持久化缓冲后端提交或回滚结果不明，无法确认是否已落盘，禁止非幂等自动重放。
+    #[error("batch ingest backend outcome for `{pipeline}` is indeterminate: {message}")]
+    BackendIndeterminate { pipeline: String, message: String },
     /// 持久化缓冲编解码失败。
     #[error("batch ingest serialization failed for `{pipeline}`: {message}")]
     Serialization { pipeline: String, message: String },
@@ -134,7 +137,8 @@ impl BatchIngestError {
             | Self::BackendUnavailable { .. }
             | Self::Closed { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::PayloadTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-            Self::NotRegistered
+            Self::BackendIndeterminate { .. }
+            | Self::NotRegistered
             | Self::PipelineNotFound { .. }
             | Self::PipelineTypeMismatch { .. }
             | Self::Serialization { .. } => StatusCode::INTERNAL_SERVER_ERROR,
@@ -148,6 +152,7 @@ impl BatchIngestError {
             Self::DeadlineExceeded { .. } => "batch ingest wait deadline exceeded",
             Self::PayloadTooLarge { .. } => "batch ingest payload exceeds buffer limit",
             Self::BackendUnavailable { .. } => "batch ingest backend is unavailable",
+            Self::BackendIndeterminate { .. } => "batch ingest backend outcome is indeterminate",
             Self::Closed { .. } => "batch ingest pipeline is closed",
             Self::NotRegistered
             | Self::PipelineNotFound { .. }
@@ -168,6 +173,7 @@ impl CallFailure for BatchIngestError {
             Self::DeadlineExceeded { .. } => "batch_ingest_timeout",
             Self::PayloadTooLarge { .. } => "batch_ingest_too_large",
             Self::BackendUnavailable { .. } => "batch_ingest_unavailable",
+            Self::BackendIndeterminate { .. } => "batch_ingest_indeterminate",
             Self::Serialization { .. } => "encode_failed",
             Self::Closed { .. } => "batch_ingest_closed",
         }
@@ -180,6 +186,7 @@ impl CallFailure for BatchIngestError {
             | Self::DeadlineExceeded { .. }
             | Self::BackendUnavailable { .. }
             | Self::Closed { .. } => FailureClass::NotExecuted,
+            Self::BackendIndeterminate { .. } => FailureClass::Indeterminate,
             Self::NotRegistered
             | Self::PipelineNotFound { .. }
             | Self::PipelineTypeMismatch { .. }
@@ -238,6 +245,18 @@ mod tests {
         let missing = AppErr::from(BatchIngestError::NotRegistered);
         assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(missing.code(), Some("state_not_registered"));
+
+        let indeterminate = AppErr::from(BatchIngestError::BackendIndeterminate {
+            pipeline: "events".to_owned(),
+            message: "commit failed".to_owned(),
+        });
+        assert_eq!(indeterminate.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(indeterminate.code(), Some("batch_ingest_indeterminate"));
+        assert_eq!(
+            CallFailure::class(&indeterminate),
+            FailureClass::Indeterminate
+        );
+        assert!(!CallFailure::class(&indeterminate).can_retry(false));
     }
 
     #[test]

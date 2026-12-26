@@ -17,7 +17,8 @@ pub(crate) struct NamedBacklog {
     pub dead_letters: u64,
 }
 
-/// 默认表里出现过的全部索引名，按名字排序。
+/// 默认表里出现过的全部索引名，按名字排序（供测试使用）。
+#[cfg(test)]
 pub(crate) async fn backlogs<C: ConnectionTrait>(
     db: &C,
 ) -> Result<BTreeMap<String, NamedBacklog>, SearchError> {
@@ -79,11 +80,7 @@ pub(crate) struct Purged {
     pub interrupted: Option<SearchError>,
 }
 
-/// 删除默认表中一个索引名下的全部 outbox 行与 dead letter，每批一条语句；同样的参数重跑会接着删。
-pub(crate) async fn purge<C: ConnectionTrait>(db: &C, index: &str) -> Purged {
-    purge_within(db, &SearchSyncTables::default(), index).await
-}
-
+/// 删除指定表中一个索引名下的全部 outbox 行与 dead letter，每批一条语句；同样的参数重跑会接着删。
 pub(crate) async fn purge_within<C: ConnectionTrait>(
     db: &C,
     tables: &SearchSyncTables,

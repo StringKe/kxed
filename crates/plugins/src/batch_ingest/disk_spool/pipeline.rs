@@ -15,7 +15,7 @@ use crate::batch_ingest::{
 
 #[cfg(feature = "seaorm-sqlite")]
 use super::SqliteDiskSpool;
-use super::consumer::{ConsumerArgs, SpoolBackend, run_consumer};
+use super::consumer::{ConsumerArgs, SpoolAppendError, SpoolBackend, run_consumer};
 use super::{
     BatchDeliveryMode, DiskSpoolMetricsSnapshot, DiskSpoolMode, DiskSpoolOptions, JsonlDiskSpool,
 };
@@ -147,7 +147,7 @@ impl<T: Clone + Send + 'static> DiskSpoolPipeline<T> {
     }
 
     pub async fn spool_metrics(&self) -> DiskSpoolMetricsSnapshot {
-        let (pending_items, pending_bytes) = self.backend.pending_stats().await;
+        let (pending_items, pending_bytes) = self.backend.pending_stats().await.unwrap_or((0, 0));
         DiskSpoolMetricsSnapshot {
             pending_items,
             pending_bytes,
@@ -186,15 +186,29 @@ impl<T: Clone + Send + 'static> DiskSpoolPipeline<T> {
         self.backend
             .append_batch(payloads)
             .await
-            .map_err(|message| BatchIngestError::BackendUnavailable {
-                pipeline: self.name.clone(),
-                message,
+            .map_err(|error| match error {
+                SpoolAppendError::RolledBack(message) => BatchIngestError::BackendUnavailable {
+                    pipeline: self.name.clone(),
+                    message,
+                },
+                SpoolAppendError::Indeterminate(message) => {
+                    BatchIngestError::BackendIndeterminate {
+                        pipeline: self.name.clone(),
+                        message,
+                    }
+                }
             })?;
         self.counters.record_enqueue("accepted", count);
-        let (pending_items, pending_bytes) = self.backend.pending_stats().await;
-        self.counters
-            .set_buffered(pending_items as usize, pending_bytes as usize);
-        self.update_mode(pending_items);
+        match self.backend.pending_stats().await {
+            Ok((pending_items, pending_bytes)) => {
+                self.counters
+                    .set_buffered(pending_items as usize, pending_bytes as usize);
+                self.update_mode(pending_items);
+            }
+            Err(error) => {
+                tracing::warn!(pipeline = %self.name, error = %error, "disk spool pending stats failed after enqueue");
+            }
+        }
         self.wake.notify_one();
         Ok(())
     }
@@ -203,7 +217,12 @@ impl<T: Clone + Send + 'static> DiskSpoolPipeline<T> {
         self.wake.notify_one();
         let deadline = Instant::now() + self.config.drain_timeout;
         loop {
-            let (pending_items, _) = self.backend.pending_stats().await;
+            let (pending_items, _) = self.backend.pending_stats().await.map_err(|message| {
+                BatchIngestError::BackendUnavailable {
+                    pipeline: self.name.clone(),
+                    message,
+                }
+            })?;
             if pending_items == 0 {
                 return Ok(());
             }

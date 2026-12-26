@@ -5,7 +5,7 @@ use crate::analytics::{
 };
 use crate::outbox::OutboxWakeup;
 use crate::seaorm::sea_orm::{DatabaseConnection, EntityTrait};
-use crate::search::sync::SyncSettings;
+use crate::search::sync::{SearchSyncStore, SqlSearchSyncStore, SyncSettings};
 use crate::search::unprepared::Unprepared;
 use crate::search::{
     ConfiguredSearchEngine, DEFAULT_LIMIT, Engine, EngineCapabilities, IndexSchema, IndexWriter,
@@ -47,20 +47,35 @@ pub struct Search<E = ConfiguredSearchEngine> {
     db: Arc<DatabaseConnection>,
     limits: SearchLimits,
     sync: SyncSettings,
+    sync_store: Arc<dyn SearchSyncStore>,
     unprepared: Option<Unprepared<E>>,
     wakeup: OutboxWakeup,
 }
 
 impl<E: Engine> Search<E> {
     pub fn new(engine: E, db: Arc<DatabaseConnection>) -> Self {
+        let sync_store: Arc<dyn SearchSyncStore> =
+            Arc::new(SqlSearchSyncStore::with_default_tables(db.clone()));
         Self {
             engine,
             db,
             limits: SearchLimits::default(),
             sync: SyncSettings::default(),
+            sync_store,
             unprepared: None,
             wakeup: OutboxWakeup::local(),
         }
+    }
+
+    /// 绑定检索同步存储（与 [`crate::search::sync::SyncRelay`] 共享同一存储及表前缀配置）。
+    pub fn with_sync_store(mut self, store: Arc<dyn SearchSyncStore>) -> Self {
+        self.sync_store = store;
+        self
+    }
+
+    /// 返回当前绑定的检索同步存储引用。
+    pub fn sync_store(&self) -> &Arc<dyn SearchSyncStore> {
+        &self.sync_store
     }
 
     pub(crate) fn with_wakeup(mut self, wakeup: OutboxWakeup) -> Self {

@@ -419,3 +419,81 @@ async fn claim_outbox_dead_letters_exhausted_pending_poison_pill_instead_of_recl
     assert_eq!(dlq[0].status, OutboxStatus::DeadLetter);
     assert_eq!(dlq[0].attempts, 2);
 }
+
+#[tokio::test]
+async fn emit_in_tx_rejects_non_sql_store_and_writes_selected_sql_store() {
+    use crate::domain_events::error::DomainEventError;
+    use crate::domain_events::store::MemoryDomainEventStore;
+
+    let db = sqlite_db().await;
+    let sql = Arc::new(SqlDomainEventStore::new(db.clone()));
+    let mem = Arc::new(MemoryDomainEventStore::new());
+    let mem_svc = build_service(
+        "gw-orders",
+        Arc::clone(&mem) as Arc<dyn DomainEventStore>,
+        Arc::new(MockTransport::new(0)),
+        SubscriptionRegistry::new(),
+        DomainEventsConfig::default(),
+    );
+    let event = OrderCreated {
+        order_id: "ord-tx".to_owned(),
+        amount_cents: 10,
+        revoked: false,
+    };
+
+    // 非 SQL 存储调用 emit_in_tx_with 必须在写前返回 Unsupported，且不向 SQL 表写入任何行。
+    let tx = db.begin().await.unwrap();
+    let err = mem_svc
+        .emit_in_tx_with(
+            &tx,
+            &event,
+            OutboxMeta {
+                event_id: Some("evt-mem-tx".to_owned()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, DomainEventError::Unsupported(_)),
+        "got {err:?}"
+    );
+    tx.commit().await.unwrap();
+
+    let now = kxed_utils::time::now_unix_ms_i64() + 10_000;
+    assert!(
+        sql.claim_outbox("sql", now, now + 30_000, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // SQL 存储对照组：emit_in_tx_with 正常写入已选 SQL 存储。
+    let sql_svc = build_service(
+        "gw-orders",
+        Arc::clone(&sql) as Arc<dyn DomainEventStore>,
+        Arc::new(MockTransport::new(0)),
+        SubscriptionRegistry::new(),
+        DomainEventsConfig::default(),
+    );
+    let tx = db.begin().await.unwrap();
+    sql_svc
+        .emit_in_tx_with(
+            &tx,
+            &event,
+            OutboxMeta {
+                event_id: Some("evt-sql-tx".to_owned()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let claimed = sql
+        .claim_outbox("sql", now, now + 30_000, 10)
+        .await
+        .unwrap();
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].event_id, "evt-sql-tx");
+}

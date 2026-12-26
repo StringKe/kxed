@@ -309,3 +309,123 @@ async fn dispatch_explicit_missing_consumer_group_returns_error_unless_already_i
         vec![InboxOutcome::DuplicateSkipped]
     );
 }
+
+#[tokio::test]
+async fn subscription_mode_distinguishes_every_event_retry_from_latest_per_entity() {
+    use crate::domain_events::types::{InboxSkipReason, SubscriptionMode, WatermarkSnapshot};
+
+    let make_env = |event_id: &str, amount: i64, updated_at: i64| DomainEventEnvelope {
+        event_id: event_id.to_owned(),
+        source_service: "gw-orders".to_owned(),
+        event_name: "orders.created".to_owned(),
+        schema_version: 1,
+        idempotency_key: event_id.to_owned(),
+        partition_key: "ord-1".to_owned(),
+        entity_key: Some("ord-1".to_owned()),
+        payload_json: serde_json::to_string(&OrderCreated {
+            order_id: "ord-1".to_owned(),
+            amount_cents: amount,
+            revoked: false,
+        })
+        .unwrap(),
+        occurred_at_ms: updated_at,
+        source_updated_at_ms: updated_at,
+        target_consumer_group: Some("analytics-orders".to_owned()),
+        replay: false,
+        force_override: false,
+        request_id: None,
+        traceparent: None,
+    };
+
+    for latest_only in [false, true] {
+        let store: Arc<dyn DomainEventStore> = Arc::new(MemoryDomainEventStore::new());
+        let applied = Arc::new(Mutex::new(Vec::<i64>::new()));
+        let fail_once = Arc::new(AtomicBool::new(true));
+        let mut subs = SubscriptionRegistry::new();
+        let applied_ref = Arc::clone(&applied);
+        let mut sub = subs.subscribe::<OrderCreated, _, _>("analytics-orders", move |evt, _env| {
+            let fail = Arc::clone(&fail_once);
+            let seen = Arc::clone(&applied_ref);
+            async move {
+                if fail.swap(false, Ordering::SeqCst) {
+                    return Err(AppErr::internal("transient error on A"));
+                }
+                seen.lock().push(evt.amount_cents);
+                Ok(())
+            }
+        });
+        if latest_only {
+            sub.latest_per_entity();
+        }
+
+        let svc = build_service(
+            "gw-analytics",
+            Arc::clone(&store),
+            Arc::new(MockTransport::new(0)),
+            subs,
+            DomainEventsConfig::default(),
+        );
+
+        let evt_a = make_env("evt-a", 100, 1_000);
+        let evt_b = make_env("evt-b", 200, 2_000);
+
+        // 同实体 A 首次失败，B 成功，随后重试 A。
+        assert!(svc.dispatch_inbound(evt_a.clone()).await.is_err());
+        let b_receipts = svc.dispatch_inbound_with_receipts(evt_b).await.unwrap();
+        assert_eq!(b_receipts.len(), 1);
+        assert_eq!(b_receipts[0].outcome, InboxOutcome::Processed);
+
+        let a_retry = svc
+            .dispatch_inbound_with_receipts(evt_a.clone())
+            .await
+            .unwrap();
+        assert_eq!(a_retry.len(), 1);
+        let a_again = svc.dispatch_inbound_with_receipts(evt_a).await.unwrap();
+        assert_eq!(a_again[0].outcome, InboxOutcome::DuplicateSkipped);
+        assert_eq!(
+            a_again[0].skip_reason,
+            Some(InboxSkipReason::DuplicateEventId)
+        );
+
+        let stats = svc.inbox_stats().unwrap();
+        if latest_only {
+            assert_eq!(a_retry[0].mode, SubscriptionMode::LatestPerEntity);
+            assert_eq!(a_retry[0].outcome, InboxOutcome::StaleIgnored);
+            assert_eq!(
+                a_retry[0].skip_reason,
+                Some(InboxSkipReason::StaleEntityWatermark)
+            );
+            assert_eq!(
+                a_retry[0].watermark,
+                Some(WatermarkSnapshot {
+                    entity_key: "ord-1".to_owned(),
+                    schema_version: 1,
+                    source_updated_at_ms: 2_000,
+                })
+            );
+            assert_eq!(*applied.lock(), vec![200]);
+            assert_eq!(
+                (
+                    stats.processed,
+                    stats.stale_ignored,
+                    stats.duplicate_skipped
+                ),
+                (1, 1, 1)
+            );
+        } else {
+            assert_eq!(a_retry[0].mode, SubscriptionMode::EveryEvent);
+            assert_eq!(a_retry[0].outcome, InboxOutcome::Processed);
+            assert_eq!(a_retry[0].skip_reason, None);
+            assert_eq!(a_retry[0].watermark, None);
+            assert_eq!(*applied.lock(), vec![200, 100]);
+            assert_eq!(
+                (
+                    stats.processed,
+                    stats.stale_ignored,
+                    stats.duplicate_skipped
+                ),
+                (2, 0, 1)
+            );
+        }
+    }
+}

@@ -1,8 +1,8 @@
 //! 改索引名或删掉实体后旧名字下的行没有进程处理：列出各索引名的积压并标出本 binary 是否登记，再按名字清除未登记的。
 
 use super::relay;
-use crate::search::SearchPlugin;
-use crate::search::sync::{NamedBacklog, Purged, backlogs, purge};
+use crate::search::sync::{NamedBacklog, Purged, backlogs_within, purge_within};
+use crate::search::{SearchError, SearchPlugin};
 use kxed_core::command::{Cell, Command, Output, Record, Table, usage_error};
 use kxed_core::{AppCtx, AppErr};
 
@@ -23,7 +23,10 @@ struct SearchOutboxList {}
 impl Command for SearchOutboxList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let relay = relay(ctx)?;
-        let named = backlogs(&**relay.search().database()).await?;
+        let tables = relay.store().sql_tables().ok_or_else(|| {
+            SearchError::unsupported("custom SearchSyncStore does not support SQL outbox list")
+        })?;
+        let named = backlogs_within(&**relay.search().database(), tables).await?;
         let mut table = Table::new([
             "index",
             "registered",
@@ -80,7 +83,10 @@ impl Command for SearchOutboxPurge {
         if self.dry_run {
             return super::dry_run::preview_outbox_purge(&relay, self.index).await;
         }
-        let purged = purge(&**relay.search().database(), &self.index).await;
+        let tables = relay.store().sql_tables().ok_or_else(|| {
+            SearchError::unsupported("custom SearchSyncStore does not support SQL outbox purge")
+        })?;
+        let purged = purge_within(&**relay.search().database(), tables, &self.index).await;
         purge_outcome(self.index, purged)
     }
 }

@@ -218,10 +218,23 @@ pub(crate) fn install_mesh_handlers(
         move |_caller, envelope: DomainEventEnvelope| {
             let svc = inbound_svc.clone();
             async move {
-                svc.dispatch_inbound(envelope)
+                let receipts = svc
+                    .dispatch_inbound_with_receipts(envelope)
                     .await
-                    .map(|_| ())
-                    .map_err(AppErr::from)
+                    .map_err(AppErr::from)?;
+                for receipt in receipts {
+                    if let Some(reason) = receipt.skip_reason {
+                        tracing::debug!(
+                            consumer_group = %receipt.consumer_group,
+                            mode = receipt.mode.as_str(),
+                            outcome = receipt.outcome.as_str(),
+                            reason = reason.as_str(),
+                            entity_key = receipt.entity_key.as_deref().unwrap_or(""),
+                            "mesh inbound domain event skipped"
+                        );
+                    }
+                }
+                Ok(())
             }
         },
     );

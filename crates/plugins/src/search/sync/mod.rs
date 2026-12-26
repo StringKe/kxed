@@ -42,7 +42,9 @@ pub use store::{SearchSyncStore, SqlSearchSyncStore, SyncStoreFuture};
 pub use tables::{
     DEAD_LETTER_TABLE_SUFFIX, OUTBOX_TABLE_SUFFIX, PROGRESS_TABLE_SUFFIX, SearchSyncTables,
 };
-pub(crate) use unregistered::{NamedBacklog, Purged, backlogs, purge};
+#[cfg(test)]
+pub(crate) use unregistered::backlogs;
+pub(crate) use unregistered::{NamedBacklog, Purged, backlogs_within, purge_within};
 
 use crate::search::SearchError;
 use std::future::Future;

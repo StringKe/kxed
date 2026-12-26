@@ -1,7 +1,7 @@
 //! `search dead retry` / `search relay run` / `search outbox purge` 的 `--dry-run` 只读预览：零写库、不领取租约、不调用搜索引擎写入。
 
 use crate::search::SearchError;
-use crate::search::sync::{MAX_REPLAY_ROWS, SyncRelay, backlogs};
+use crate::search::sync::{MAX_REPLAY_ROWS, SyncRelay, backlogs_within};
 use kxed_core::AppErr;
 use kxed_core::command::{Cell, Output, Record};
 use std::collections::BTreeSet;
@@ -62,7 +62,10 @@ pub(super) async fn preview_outbox_purge(
     relay: &SyncRelay,
     index: String,
 ) -> Result<Output, AppErr> {
-    let named = backlogs(&**relay.search().database()).await?;
+    let tables = relay.store().sql_tables().ok_or_else(|| {
+        SearchError::unsupported("custom SearchSyncStore does not support SQL outbox purge")
+    })?;
+    let named = backlogs_within(&**relay.search().database(), tables).await?;
     let (would_purge_outbox, would_purge_dead_letters) = named
         .into_iter()
         .find(|(name, _)| name == &index)

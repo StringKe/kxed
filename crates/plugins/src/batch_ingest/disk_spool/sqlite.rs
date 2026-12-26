@@ -1,17 +1,34 @@
+use std::fmt;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
+    TransactionTrait,
 };
 use tokio::sync::{mpsc, oneshot};
 
 use super::DiskSpoolRecord;
 
+/// 磁盘 Spool 批量追加的错误分类：区分已确认回滚（未执行）与结果不明（不可非幂等重试）。
+#[derive(Debug)]
+pub(super) enum SpoolAppendError {
+    RolledBack(String),
+    Indeterminate(String),
+}
+
+impl fmt::Display for SpoolAppendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::RolledBack(message) | Self::Indeterminate(message) => f.write_str(message),
+        }
+    }
+}
+
 enum SqliteCommand {
     Append {
         payloads: Vec<String>,
-        reply: oneshot::Sender<Result<Vec<u64>, String>>,
+        reply: oneshot::Sender<Result<Vec<u64>, SpoolAppendError>>,
     },
     Peek {
         max_items: usize,
@@ -56,13 +73,23 @@ impl SqliteDiskSpool {
     }
 
     pub async fn append_batch(&self, payloads: Vec<String>) -> Result<Vec<u64>, String> {
+        self.append_batch_checked(payloads)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    pub(super) async fn append_batch_checked(
+        &self,
+        payloads: Vec<String>,
+    ) -> Result<Vec<u64>, SpoolAppendError> {
         let (reply, wait) = oneshot::channel();
         self.tx
             .send(SqliteCommand::Append { payloads, reply })
             .await
-            .map_err(|_| "sqlite spool worker exited".to_owned())?;
-        wait.await
-            .map_err(|_| "sqlite spool worker dropped reply".to_owned())?
+            .map_err(|_| SpoolAppendError::RolledBack("sqlite spool worker exited".to_owned()))?;
+        wait.await.map_err(|_| {
+            SpoolAppendError::Indeterminate("sqlite spool worker dropped reply".to_owned())
+        })?
     }
 
     pub async fn peek_batch(
@@ -173,7 +200,17 @@ fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-async fn exec_append(db: &DatabaseConnection, payloads: Vec<String>) -> Result<Vec<u64>, String> {
+async fn exec_append(
+    db: &DatabaseConnection,
+    payloads: Vec<String>,
+) -> Result<Vec<u64>, SpoolAppendError> {
+    if payloads.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tx = db
+        .begin()
+        .await
+        .map_err(|error| SpoolAppendError::RolledBack(format!("sqlite spool begin: {error}")))?;
     let created = now_ms();
     let mut seqs = Vec::with_capacity(payloads.len());
     for payload in payloads {
@@ -183,12 +220,23 @@ async fn exec_append(db: &DatabaseConnection, payloads: Vec<String>) -> Result<V
             "INSERT INTO kxed_batch_spool (payload, payload_bytes, created_at_ms) VALUES (?, ?, ?)",
             [payload.into(), bytes.into(), created.into()],
         );
-        let res = db
-            .execute_raw(stmt)
-            .await
-            .map_err(|error| format!("sqlite spool insert: {error}"))?;
-        seqs.push(res.last_insert_id());
+        match tx.execute_raw(stmt).await {
+            Ok(res) => seqs.push(res.last_insert_id()),
+            Err(error) => {
+                return match tx.rollback().await {
+                    Ok(()) => Err(SpoolAppendError::RolledBack(format!(
+                        "sqlite spool insert: {error}"
+                    ))),
+                    Err(rollback_err) => Err(SpoolAppendError::Indeterminate(format!(
+                        "sqlite spool insert failed ({error}) and rollback failed ({rollback_err})"
+                    ))),
+                };
+            }
+        }
     }
+    tx.commit().await.map_err(|error| {
+        SpoolAppendError::Indeterminate(format!("sqlite spool commit: {error}"))
+    })?;
     Ok(seqs)
 }
 

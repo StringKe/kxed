@@ -149,6 +149,26 @@ pub struct VersionedKey {
     pub force_override: bool,
 }
 
+/// 领域事件消费组处理模式：显式区分逐条处理与按实体取最新状态。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubscriptionMode {
+    /// 逐条处理（默认）：仅按 `event_id` 幂等去重，不按 `entity_key` 水位丢弃重试或乱序事件。
+    #[default]
+    EveryEvent,
+    /// 按实体取最新状态：按实体键与 `(schema_version, source_updated_at_ms)` 水位裁决，丢弃严格旧于当前水位的事件。
+    LatestPerEntity,
+}
+
+impl SubscriptionMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::EveryEvent => "every_event",
+            Self::LatestPerEntity => "latest_per_entity",
+        }
+    }
+}
+
 /// 消费端处理结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -164,6 +184,102 @@ impl InboxOutcome {
             Self::Processed => "processed",
             Self::DuplicateSkipped => "duplicate_skipped",
             Self::StaleIgnored => "stale_ignored",
+        }
+    }
+}
+
+/// 消费端跳过或丢弃事件的具体原因。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InboxSkipReason {
+    /// 同一 `(consumer_group, source_service, event_id)` 已在 Inbox 中落账。
+    DuplicateEventId,
+    /// 处于 `LatestPerEntity` 模式，且事件版本严格旧于当前实体水位。
+    StaleEntityWatermark,
+}
+
+impl InboxSkipReason {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DuplicateEventId => "duplicate_event_id",
+            Self::StaleEntityWatermark => "stale_entity_watermark",
+        }
+    }
+}
+
+/// 回执中携带的实体水位快照。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatermarkSnapshot {
+    pub entity_key: String,
+    pub schema_version: u32,
+    pub source_updated_at_ms: i64,
+}
+
+/// 单次消费组入站分发的完整回执，保留处理模式、丢弃原因与实体水位。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InboxReceipt {
+    pub consumer_group: String,
+    pub mode: SubscriptionMode,
+    pub outcome: InboxOutcome,
+    pub skip_reason: Option<InboxSkipReason>,
+    pub entity_key: Option<String>,
+    pub watermark: Option<WatermarkSnapshot>,
+}
+
+/// 消费端入站分发累计统计快照。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InboxStatsSnapshot {
+    pub processed: u64,
+    pub duplicate_skipped: u64,
+    pub stale_ignored: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct InboxStats {
+    processed: std::sync::atomic::AtomicU64,
+    duplicate_skipped: std::sync::atomic::AtomicU64,
+    stale_ignored: std::sync::atomic::AtomicU64,
+}
+
+impl InboxStats {
+    pub(crate) fn snapshot(&self) -> InboxStatsSnapshot {
+        use std::sync::atomic::Ordering;
+        InboxStatsSnapshot {
+            processed: self.processed.load(Ordering::Relaxed),
+            duplicate_skipped: self.duplicate_skipped.load(Ordering::Relaxed),
+            stale_ignored: self.stale_ignored.load(Ordering::Relaxed),
+        }
+    }
+
+    pub(crate) fn record(&self, receipt: &InboxReceipt) {
+        use std::sync::atomic::Ordering;
+        match receipt.outcome {
+            InboxOutcome::Processed => self.processed.fetch_add(1, Ordering::Relaxed),
+            InboxOutcome::DuplicateSkipped => {
+                self.duplicate_skipped.fetch_add(1, Ordering::Relaxed)
+            }
+            InboxOutcome::StaleIgnored => self.stale_ignored.fetch_add(1, Ordering::Relaxed),
+        };
+        let reason = receipt.skip_reason.map_or("none", InboxSkipReason::as_str);
+        metrics::counter!(
+            "kxed_domain_events_inbox_total",
+            "consumer_group" => receipt.consumer_group.clone(),
+            "mode" => receipt.mode.as_str(),
+            "outcome" => receipt.outcome.as_str(),
+            "reason" => reason,
+        )
+        .increment(1);
+        if receipt.outcome == InboxOutcome::StaleIgnored {
+            let wm = receipt.watermark.as_ref();
+            tracing::info!(
+                consumer_group = %receipt.consumer_group,
+                mode = receipt.mode.as_str(),
+                reason = reason,
+                entity_key = receipt.entity_key.as_deref().unwrap_or(""),
+                watermark_version = wm.map(|w| w.schema_version),
+                watermark_updated_at_ms = wm.map(|w| w.source_updated_at_ms),
+                "domain event ignored by entity watermark"
+            );
         }
     }
 }

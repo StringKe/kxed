@@ -1,4 +1,5 @@
 use crate::state_machine::StateMachineError;
+use crate::state_machine::StateMachineTables;
 use crate::state_machine::core::{
     AfterTransitionEvent, AfterTransitionHook, EventKey, FireOptions, StateKey, TransitionOutcome,
 };
@@ -13,6 +14,15 @@ where
     E: EventKey,
     C: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
 {
+    fn require_sql_tables(&self) -> Result<&StateMachineTables, StateMachineError> {
+        self.sql_tables.as_ref().ok_or_else(|| {
+            StateMachineError::Unsupported(
+                "SQL transaction API requires StateMachineHandle backed by SqlStateMachineStore"
+                    .to_owned(),
+            )
+        })
+    }
+
     /// 在外部 SeaORM 事务内创建实例。
     #[cfg_attr(
         docsrs,
@@ -27,10 +37,10 @@ where
         entity_id: impl Into<String>,
         data: C,
     ) -> Result<TypedRecord<S, C>, StateMachineError> {
+        let tables = self.require_sql_tables()?;
         let entity_id = entity_id.into();
         let record = self.initial_record(&entity_id, &data)?;
-        let res =
-            SqlStateMachineStore::create_on_with_tables(tx, &self.sql_tables, &record).await?;
+        let res = SqlStateMachineStore::create_on_with_tables(tx, tables, &record).await?;
         match res {
             CreateResult::Created(created) => self.decode_record(created),
             CreateResult::AlreadyExists(_) => Err(StateMachineError::AlreadyExists {
@@ -53,9 +63,10 @@ where
         tx: &sea_orm::DatabaseTransaction,
         entity_id: &str,
     ) -> Result<Option<TypedRecord<S, C>>, StateMachineError> {
+        let tables = self.require_sql_tables()?;
         let raw = SqlStateMachineStore::load_on_with_tables(
             tx,
-            &self.sql_tables,
+            tables,
             self.definition.name(),
             entity_id,
         )
@@ -78,14 +89,11 @@ where
         event: E,
         options: FireOptions<C>,
     ) -> Result<PendingTxTransition<S, E, C>, StateMachineError> {
+        let tables = self.require_sql_tables()?;
         let machine = self.definition.name();
         if let Some(idem_key) = options.idempotency_key.as_deref()
             && let Some(replayed) = SqlStateMachineStore::find_by_idempotency_on_with_tables(
-                tx,
-                &self.sql_tables,
-                machine,
-                entity_id,
-                idem_key,
+                tx, tables, machine, entity_id, idem_key,
             )
             .await?
         {
@@ -104,12 +112,9 @@ where
                     entity_id: entity_id.to_owned(),
                 })?;
         let prepared = self.prepare_commit(&current, event, options).await?;
-        let commit_res = SqlStateMachineStore::compare_and_swap_on_with_tables(
-            tx,
-            &self.sql_tables,
-            &prepared.request,
-        )
-        .await?;
+        let commit_res =
+            SqlStateMachineStore::compare_and_swap_on_with_tables(tx, tables, &prepared.request)
+                .await?;
         let finalized = self.finalize_commit(commit_res, prepared)?;
         Ok(PendingTxTransition {
             outcome: finalized.outcome,

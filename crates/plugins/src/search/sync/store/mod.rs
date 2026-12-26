@@ -19,6 +19,11 @@ pub type SyncStoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// 检索同步（outbox / dead letter / import progress）底层存储抽象。
 pub trait SearchSyncStore: Send + Sync {
+    /// 返回当前存储绑定的 SQL 同步物理表名；非 SQL 自定义存储返回 `None`。
+    fn sql_tables(&self) -> Option<&super::tables::SearchSyncTables> {
+        None
+    }
+
     /// 初始化或校验同步所需的存储结构（SQL 实现执行建表迁移）。
     fn migrate(&self) -> SyncStoreFuture<'_, Result<(), SearchError>>;
 

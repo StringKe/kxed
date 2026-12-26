@@ -9,7 +9,17 @@ use crate::batch_ingest::metrics::PipelineCounters;
 
 #[cfg(feature = "seaorm-sqlite")]
 use super::SqliteDiskSpool;
+#[cfg(feature = "seaorm-sqlite")]
+pub(super) use super::sqlite::SpoolAppendError;
 use super::{BatchDeliveryMode, DiskSpoolOptions, DiskSpoolRecord, JsonlDiskSpool};
+
+#[cfg(not(feature = "seaorm-sqlite"))]
+#[derive(Debug)]
+pub(super) enum SpoolAppendError {
+    RolledBack(String),
+    #[allow(dead_code)]
+    Indeterminate(String),
+}
 
 #[derive(Clone)]
 pub(super) enum SpoolBackend {
@@ -19,11 +29,17 @@ pub(super) enum SpoolBackend {
 }
 
 impl SpoolBackend {
-    pub(super) async fn append_batch(&self, payloads: Vec<String>) -> Result<Vec<u64>, String> {
+    pub(super) async fn append_batch(
+        &self,
+        payloads: Vec<String>,
+    ) -> Result<Vec<u64>, SpoolAppendError> {
         match self {
-            Self::Jsonl(spool) => spool.append_batch(payloads).await,
+            Self::Jsonl(spool) => spool
+                .append_batch(payloads)
+                .await
+                .map_err(SpoolAppendError::RolledBack),
             #[cfg(feature = "seaorm-sqlite")]
-            Self::Sqlite(spool) => spool.append_batch(payloads).await,
+            Self::Sqlite(spool) => spool.append_batch_checked(payloads).await,
         }
     }
 
@@ -47,11 +63,11 @@ impl SpoolBackend {
         }
     }
 
-    pub(super) async fn pending_stats(&self) -> (u64, u64) {
+    pub(super) async fn pending_stats(&self) -> Result<(u64, u64), String> {
         match self {
-            Self::Jsonl(spool) => (spool.pending_items(), spool.pending_bytes()),
+            Self::Jsonl(spool) => Ok((spool.pending_items(), spool.pending_bytes())),
             #[cfg(feature = "seaorm-sqlite")]
-            Self::Sqlite(spool) => spool.pending_stats().await.unwrap_or((0, 0)),
+            Self::Sqlite(spool) => spool.pending_stats().await,
         }
     }
 
@@ -79,9 +95,16 @@ pub(super) struct ConsumerArgs<T: Clone + Send + 'static> {
 
 pub(super) async fn run_consumer<T: Clone + Send + 'static>(args: ConsumerArgs<T>) {
     loop {
-        let (pending_items, pending_bytes) = args.backend.pending_stats().await;
-        args.counters
-            .set_buffered(pending_items as usize, pending_bytes as usize);
+        let pending_items = match args.backend.pending_stats().await {
+            Ok((items, bytes)) => {
+                args.counters.set_buffered(items as usize, bytes as usize);
+                items
+            }
+            Err(error) => {
+                tracing::warn!(pipeline = %args.name, error = %error, "disk spool pending stats failed");
+                0
+            }
+        };
         let mode = args.options.delivery_mode_for(pending_items);
         args.mode.store(
             u8::from(mode == BatchDeliveryMode::Backfill),
@@ -137,13 +160,23 @@ pub(super) async fn run_consumer<T: Clone + Send + 'static>(args: ConsumerArgs<T
             tracing::warn!(pipeline = %args.name, error = %error, "disk spool settle failed");
         }
 
-        let (after_items, after_bytes) = args.backend.pending_stats().await;
-        args.counters
-            .set_buffered(after_items as usize, after_bytes as usize);
-        if after_items == 0 {
-            args.flush_notify.notify_waiters();
-        }
-        if records.len() < max_items && after_items == 0 && !args.draining.load(Ordering::Acquire) {
+        let after_items = match args.backend.pending_stats().await {
+            Ok((items, bytes)) => {
+                args.counters.set_buffered(items as usize, bytes as usize);
+                if items == 0 {
+                    args.flush_notify.notify_waiters();
+                }
+                Some(items)
+            }
+            Err(error) => {
+                tracing::warn!(pipeline = %args.name, error = %error, "disk spool pending stats failed after settle");
+                None
+            }
+        };
+        if records.len() < max_items
+            && after_items == Some(0)
+            && !args.draining.load(Ordering::Acquire)
+        {
             let _ = tokio::time::timeout(interval, args.wake.notified()).await;
         }
     }

@@ -148,3 +148,60 @@ async fn custom_table_prefix_and_override_tables_work_with_plugin_and_tx() {
         .expect("must reject invalid prefix");
     assert!(err.is_configuration(), "{err}");
 }
+
+#[cfg(all(feature = "state-machine-sql", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn non_sql_handle_rejects_sql_tx_apis_before_writing() {
+    use crate::state_machine::tests::core::{OrderData, OrderEvent, order_definition};
+    use crate::state_machine::{
+        FireOptions, MemoryStateMachineStore, SqlStateMachineStore, StateMachineError,
+        StateMachineHandle,
+    };
+    use sea_orm::TransactionTrait;
+    use std::sync::{Arc, atomic::AtomicUsize};
+    use std::time::Duration;
+
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    SqlStateMachineStore::migrate(&db).await.unwrap();
+
+    // 内存存储句柄传入 SQL 事务时，必须在写前返回 Unsupported 且不落入 SQL 表。
+    let mem_handle = StateMachineHandle::new(
+        Arc::new(MemoryStateMachineStore::default()),
+        Duration::from_secs(5),
+    );
+    let mem_sm = mem_handle.bind(order_definition(Arc::new(AtomicUsize::new(0))));
+    let tx = db.begin().await.unwrap();
+    assert!(matches!(
+        mem_sm
+            .create_in_tx(&tx, "order-1", OrderData { amount_cents: 50 })
+            .await
+            .unwrap_err(),
+        StateMachineError::Unsupported(_)
+    ));
+    assert!(matches!(
+        mem_sm.load_in_tx(&tx, "order-1").await.unwrap_err(),
+        StateMachineError::Unsupported(_)
+    ));
+    assert!(matches!(
+        mem_sm
+            .fire_in_tx(&tx, "order-1", OrderEvent::Pay, FireOptions::default())
+            .await,
+        Err(StateMachineError::Unsupported(_))
+    ));
+    tx.commit().await.unwrap();
+
+    // SQL 句柄对照组：事务内写入与普通 load 读写同一套 SQL 存储。
+    let sql_handle = StateMachineHandle::with_sql(
+        SqlStateMachineStore::new(db.clone()).unwrap(),
+        Duration::from_secs(5),
+    );
+    let sql_sm = sql_handle.bind(order_definition(Arc::new(AtomicUsize::new(0))));
+    assert!(sql_sm.load("order-1").await.unwrap().is_none());
+    let tx = db.begin().await.unwrap();
+    sql_sm
+        .create_in_tx(&tx, "order-1", OrderData { amount_cents: 50 })
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(sql_sm.load("order-1").await.unwrap().is_some());
+}

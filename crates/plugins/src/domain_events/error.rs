@@ -32,6 +32,8 @@ pub enum DomainEventError {
     NotConfigured,
     #[error("domain event store or runtime is unavailable")]
     Unavailable,
+    #[error("unsupported domain event operation: {0}")]
+    Unsupported(String),
 }
 
 impl DomainEventError {
@@ -61,6 +63,7 @@ kxed_core::impl_call_failure!(DomainEventError {
     DomainEventError::InvalidArgument(_) => ("domain_event_invalid_argument", Settled, BAD_REQUEST),
     DomainEventError::NotConfigured => ("domain_event_not_configured", NotExecuted, SERVICE_UNAVAILABLE),
     DomainEventError::Unavailable => ("domain_event_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
+    DomainEventError::Unsupported(_) => ("domain_event_unsupported", Settled, NOT_IMPLEMENTED),
     DomainEventError::Serialize { .. } => ("domain_event_serialize_failed", Settled, internal),
     DomainEventError::Deserialize { .. } => ("domain_event_deserialize_failed", Settled, internal),
     DomainEventError::Store { .. } => ("domain_event_store_failed", Indeterminate, internal),
@@ -104,6 +107,12 @@ mod tests {
                 "domain_event_unavailable",
                 FailureClass::NotExecuted,
                 StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            (
+                DomainEventError::Unsupported("sql tx required".to_owned()),
+                "domain_event_unsupported",
+                FailureClass::Settled,
+                StatusCode::NOT_IMPLEMENTED,
             ),
             (
                 DomainEventError::serialize("order.created", "bad json"),

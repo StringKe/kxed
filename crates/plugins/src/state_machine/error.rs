@@ -74,6 +74,10 @@ pub enum StateMachineError {
     #[error("after-transition hook failed: {0}")]
     HookFailed(String),
 
+    /// 当前所选存储后端不支持请求的操作（如非 SQL 句柄调用 SQL 事务入口）。
+    #[error("state machine backend does not support operation: {0}")]
+    Unsupported(String),
+
     /// 底层存储适配器错误。
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -112,6 +116,10 @@ impl From<StateMachineError> for AppErr {
             | StateMachineError::Codec(_)
             | StateMachineError::HookFailed(_) => {
                 AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "state_machine_error")
+                    .with_detail("reason", error.to_string())
+            }
+            StateMachineError::Unsupported(_) => {
+                AppErr::new(StatusCode::NOT_IMPLEMENTED, "state_machine_unsupported")
                     .with_detail("reason", error.to_string())
             }
             StateMachineError::Store(store) => store.into(),

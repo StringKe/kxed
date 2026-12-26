@@ -60,6 +60,12 @@ pub struct InboxCommit {
 
 /// 跨服务领域事件 Outbox / Inbox / Watermark 存储抽象。
 pub trait DomainEventStore: Send + Sync {
+    /// 返回当前存储绑定的 SQL Outbox 物理表名；非 SQL 存储返回 `None`。
+    #[cfg(feature = "domain-events-sql")]
+    fn sql_outbox_table(&self) -> Option<&str> {
+        None
+    }
+
     fn insert_outbox(
         &self,
         record: NewOutboxRecord,

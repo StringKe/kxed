@@ -209,31 +209,32 @@ impl Plugin for SearchPlugin {
         if let Some(lake) = config.lake.engine().map_err(engine_error)? {
             ctx.provide(Search::new(lake, db.clone()).with_limits(config.limits()))?;
         }
+        let sync_store: Arc<dyn SearchSyncStore> = if let Some(custom) = self.sync_store.clone() {
+            custom
+        } else {
+            let tables = self.sync_tables.clone().unwrap_or_default();
+            Arc::new(
+                SqlSearchSyncStore::new(db.clone(), tables)
+                    .map_err(|error| PluginError::config(error.to_string()))?,
+            )
+        };
         let wakeup = crate::outbox::OutboxWakeup::from_plugin_run(&ctx, "search_sync");
         let search = ctx.provide(
             Search::new(backend, db.clone())
                 .with_limits(config.limits())
                 .with_sync_settings(config.sync.settings())
+                .with_sync_store(Arc::clone(&sync_store))
                 .with_unprepared(unprepared)
                 .with_wakeup(wakeup),
         )?;
         if let Some(registry) = registry {
-            let store: Arc<dyn SearchSyncStore> = if let Some(custom) = self.sync_store.clone() {
-                custom
-            } else {
-                let tables = self.sync_tables.clone().unwrap_or_default();
-                Arc::new(
-                    SqlSearchSyncStore::new(db.clone(), tables)
-                        .map_err(|error| PluginError::config(error.to_string()))?,
-                )
-            };
             // 只读命令进程严禁在 start() 中执行建表 DDL；正常服务进程按既有策略确保表就绪并启动后台 relay。
             if !command {
-                store.migrate().await.map_err(|error| {
+                sync_store.migrate().await.map_err(|error| {
                     PluginError::message(format!("search sync migration failed: {error}"))
                 })?;
             }
-            let relay = ctx.provide(SyncRelay::with_store(search, registry, store))?;
+            let relay = ctx.provide(SyncRelay::with_store(search, registry, sync_store))?;
             if !command {
                 ctx.spawn_worker(
                     "search-sync-relay",

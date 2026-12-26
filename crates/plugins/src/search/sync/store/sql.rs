@@ -41,6 +41,10 @@ impl SqlSearchSyncStore {
 }
 
 impl SearchSyncStore for SqlSearchSyncStore {
+    fn sql_tables(&self) -> Option<&SearchSyncTables> {
+        Some(&self.tables)
+    }
+
     fn migrate(&self) -> SyncStoreFuture<'_, Result<(), SearchError>> {
         Box::pin(async move { schema::migrate_tables(&self.db, &self.tables).await })
     }

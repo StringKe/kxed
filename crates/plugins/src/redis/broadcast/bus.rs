@@ -12,9 +12,8 @@ use super::types::{BroadcastError, BroadcastSubscribeOptions, RawBroadcastItem, 
 use crate::redis::{RedisError, RedisPool};
 use fred::interfaces::{ClientLike, PubsubInterface};
 use fred::types::Value;
-use kxed_core::crypto::AppConfig;
+use kxed_core::AppCtx;
 use kxed_core::plugin::{AppState, PluginStopToken};
-use kxed_core::{AppCtx, ConfigRepository};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
@@ -92,17 +91,9 @@ impl BroadcastBus {
         Self::from_app_state(&ctx.app_state())
     }
 
-    /// 从 [`AppState`] 获取总线：优先复用已装配的 [`BroadcastBus`]，否则按 [`RedisPool`] 与 `app.slug` 自动构造或降级。
+    /// 从 [`AppState`] 获取总线：优先复用已装配的 [`BroadcastBus`]，否则按应用级共享备用实例复用或懒创建。
     pub fn from_app_state(state: &AppState) -> Self {
-        if let Some(bus) = state.get::<Self>() {
-            return (*bus).clone();
-        }
-        let slug = state
-            .get::<ConfigRepository>()
-            .and_then(|repo| repo.config::<AppConfig>().ok())
-            .and_then(|cfg| cfg.effective_slug());
-        let pool = state.get::<RedisPool>().map(|pool| (*pool).clone());
-        Self::new(slug, pool)
+        super::ctx::resolve_from_app_state(state)
     }
 
     /// 绑定进程级停机令牌；停机时自动关闭由本总线派生的全部订阅并释放 Redis 订阅连接。

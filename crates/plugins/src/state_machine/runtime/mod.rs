@@ -164,11 +164,7 @@ impl StateMachineHandle {
                 feature = "state-machine-sql",
                 all(feature = "state-machine", feature = "seaorm")
             ))]
-            sql_tables: self
-                .sql_store
-                .as_ref()
-                .map(|store| store.tables().clone())
-                .unwrap_or_default(),
+            sql_tables: self.sql_store.as_ref().map(|store| store.tables().clone()),
             backend_timeout: self.backend_timeout,
             events: self.events.clone(),
         }
@@ -183,7 +179,7 @@ pub struct BoundMachine<S, E, C = serde_json::Value> {
         feature = "state-machine-sql",
         all(feature = "state-machine", feature = "seaorm")
     ))]
-    pub(crate) sql_tables: StateMachineTables,
+    pub(crate) sql_tables: Option<StateMachineTables>,
     pub(crate) backend_timeout: Duration,
     pub(crate) events: StateMachineEventEmitter,
 }

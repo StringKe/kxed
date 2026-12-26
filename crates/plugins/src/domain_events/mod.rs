@@ -25,7 +25,7 @@ pub const MESH_TOPIC_EVENT: &str = "_kxed.domain_event.v1";
 pub const MESH_RPC_REPLAY: &str = "_kxed.domain_event.replay.v1";
 
 pub use config::DomainEventsConfig;
-pub use consumer::{DomainEventDispatcher, SubscriptionRegistry};
+pub use consumer::{DomainEventDispatcher, SubscriptionHandle, SubscriptionRegistry};
 pub use ctx::AppCtxDomainEvents;
 pub use error::DomainEventError;
 pub use history::{HistoryCursor, MAX_HISTORY_QUERY_LIMIT, OutboxHistoryPage, OutboxHistoryQuery};
@@ -44,6 +44,8 @@ pub use tables::DomainEventTables;
 pub use transport::MeshDomainEventTransport;
 pub use transport::{BridgedTransport, DomainEventTransport, NoopTransport, WebhookBridge};
 pub use types::{
-    DomainEventEnvelope, DomainEventRoute, InboxOutcome, NewOutboxRecord, OutboxMeta, OutboxRecord,
-    OutboxStatus, RelayTickReport, ReplayReport, ReplayRequest, VersionedKey, WatermarkRecord,
+    DomainEventEnvelope, DomainEventRoute, InboxOutcome, InboxReceipt, InboxSkipReason,
+    InboxStatsSnapshot, NewOutboxRecord, OutboxMeta, OutboxRecord, OutboxStatus, RelayTickReport,
+    ReplayReport, ReplayRequest, SubscriptionMode, VersionedKey, WatermarkRecord,
+    WatermarkSnapshot,
 };

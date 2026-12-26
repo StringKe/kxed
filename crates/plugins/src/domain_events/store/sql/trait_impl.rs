@@ -23,6 +23,10 @@ use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, Value};
 
 impl DomainEventStore for SqlDomainEventStore {
+    fn sql_outbox_table(&self) -> Option<&str> {
+        Some(self.tables.outbox.as_str())
+    }
+
     fn insert_outbox(
         &self,
         record: NewOutboxRecord,

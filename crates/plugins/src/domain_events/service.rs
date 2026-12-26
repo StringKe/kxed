@@ -12,8 +12,8 @@ use crate::domain_events::store::insert_outbox_in_tx_with_table;
 use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::{
-    DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxMeta, OutboxRecord, RelayTickReport,
-    ReplayReport, ReplayRequest,
+    DomainEventEnvelope, InboxOutcome, InboxReceipt, InboxStatsSnapshot, NewOutboxRecord,
+    OutboxMeta, OutboxRecord, RelayTickReport, ReplayReport, ReplayRequest,
 };
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::MeshClient;
@@ -34,6 +34,7 @@ pub(crate) struct DomainEventsInner {
     pub(crate) wakeup: OutboxWakeup,
     pub(crate) event_bridges: Arc<std::collections::BTreeMap<&'static str, String>>,
     #[cfg(feature = "domain-events-sql")]
+    #[allow(dead_code)]
     pub(crate) tables: DomainEventTables,
     #[cfg(feature = "domain-events-mesh")]
     pub(crate) mesh: Option<MeshClient>,
@@ -64,22 +65,18 @@ impl DomainEvents {
         self.inner.as_ref().ok_or(DomainEventError::NotConfigured)
     }
 
-    fn require(&self) -> Result<&Arc<DomainEventsInner>, DomainEventError> {
-        self.require_inner()
-    }
-
     pub fn source_service(&self) -> Result<&str, DomainEventError> {
-        Ok(self.require()?.service_name.as_str())
+        Ok(self.require_inner()?.service_name.as_str())
     }
 
     /// 返回当前生效的默认 Outbox 最大投递尝试次数。
     pub fn max_attempts(&self) -> Result<u32, DomainEventError> {
-        Ok(self.require()?.config.max_attempts)
+        Ok(self.require_inner()?.config.max_attempts)
     }
 
     /// 返回当前生效的 `[domain_events]` 运行配置只读引用。
     pub fn config(&self) -> Result<&DomainEventsConfig, DomainEventError> {
-        Ok(self.require()?.config.as_ref())
+        Ok(self.require_inner()?.config.as_ref())
     }
 
     /// 只读分页查询历史 Outbox 事件（支持事件名、状态、时间半开区间 `[from, to)`、实体键前缀与游标分页），供对账补漏与只读拉取使用。
@@ -87,7 +84,7 @@ impl DomainEvents {
         &self,
         mut query: OutboxHistoryQuery,
     ) -> Result<OutboxHistoryPage, DomainEventError> {
-        let inner = self.require()?;
+        let inner = self.require_inner()?;
         if query.limit.is_none() {
             query.limit = Some(inner.config.default_replay_limit);
         }
@@ -122,9 +119,14 @@ impl DomainEvents {
         E: Event,
     {
         let started = std::time::Instant::now();
-        let inner = self.require()?;
+        let inner = self.require_inner()?;
+        let outbox_table = inner.store.sql_outbox_table().ok_or_else(|| {
+            DomainEventError::Unsupported(
+                "emit_in_tx requires DomainEvents backed by SqlDomainEventStore".to_owned(),
+            )
+        })?;
         let new_record = build_new_record(inner, event, meta)?;
-        let res = insert_outbox_in_tx_with_table(tx, &inner.tables.outbox, &new_record).await;
+        let res = insert_outbox_in_tx_with_table(tx, outbox_table, &new_record).await;
         crate::outbox::trace::record_event(
             "outbox.enqueue",
             "domain_event_tx",
@@ -150,7 +152,7 @@ impl DomainEvents {
         meta: OutboxMeta,
     ) -> Result<OutboxRecord, DomainEventError> {
         let started = std::time::Instant::now();
-        let inner = self.require()?;
+        let inner = self.require_inner()?;
         let new_record = build_new_record(inner, event, meta)?;
         let res = inner.store.insert_outbox(new_record).await;
         crate::outbox::trace::record_event(
@@ -175,7 +177,7 @@ impl DomainEvents {
 
     /// 在指定时刻确定性执行一轮 Outbox 认领与投递。
     pub async fn drain_once_at(&self, now_ms: i64) -> Result<RelayTickReport, DomainEventError> {
-        self.require()?.relay.drain_once_at(now_ms).await
+        self.require_inner()?.relay.drain_once_at(now_ms).await
     }
 
     /// 查询死信列表。
@@ -183,12 +185,12 @@ impl DomainEvents {
         &self,
         limit: u32,
     ) -> Result<Vec<OutboxRecord>, DomainEventError> {
-        self.require()?.store.list_dead_letters(limit).await
+        self.require_inner()?.store.list_dead_letters(limit).await
     }
 
     /// 将指定 `event_id` 的死信重置为待投递并唤醒 Relay。
     pub async fn retry_dead_letter(&self, event_id: &str) -> Result<bool, DomainEventError> {
-        let inner = self.require()?;
+        let inner = self.require_inner()?;
         let now_ms = kxed_utils::time::now_unix_ms_i64();
         let retried = inner.store.retry_dead_letter(event_id, now_ms).await?;
         if retried {
@@ -199,7 +201,7 @@ impl DomainEvents {
 
     /// 将全部死信批量重置为待投递并唤醒 Relay。
     pub async fn retry_all_dead_letters(&self) -> Result<u64, DomainEventError> {
-        let inner = self.require()?;
+        let inner = self.require_inner()?;
         let now_ms = kxed_utils::time::now_unix_ms_i64();
         let count = inner.store.retry_all_dead_letters(now_ms).await?;
         if count > 0 {
@@ -210,7 +212,7 @@ impl DomainEvents {
 
     /// 按 `event_name` 与时间窗口重放已发送历史事件给指定 `consumer_group`。
     pub async fn replay(&self, request: ReplayRequest) -> Result<ReplayReport, DomainEventError> {
-        let inner = self.require()?;
+        let inner = self.require_inner()?;
         if request.event_name.trim().is_empty() || request.consumer_group.trim().is_empty() {
             return Err(DomainEventError::InvalidArgument(
                 "replay event_name and consumer_group must not be empty".to_owned(),
@@ -261,7 +263,23 @@ impl DomainEvents {
         &self,
         envelope: DomainEventEnvelope,
     ) -> Result<Vec<InboxOutcome>, DomainEventError> {
-        self.require()?.dispatcher.dispatch(envelope).await
+        self.require_inner()?.dispatcher.dispatch(envelope).await
+    }
+
+    /// 经消费端管线分发入站事件并返回含订阅模式、跳过原因与水位的完整回执。
+    pub async fn dispatch_inbound_with_receipts(
+        &self,
+        envelope: DomainEventEnvelope,
+    ) -> Result<Vec<InboxReceipt>, DomainEventError> {
+        self.require_inner()?
+            .dispatcher
+            .dispatch_with_receipts(envelope)
+            .await
+    }
+
+    /// 返回本服务消费端入站分发累计统计快照。
+    pub fn inbox_stats(&self) -> Result<InboxStatsSnapshot, DomainEventError> {
+        Ok(self.require_inner()?.dispatcher.stats())
     }
 
     /// 通过 Mesh `_kxed.domain_event.replay.v1` RPC 向源服务请求历史事件重放。
@@ -271,7 +289,7 @@ impl DomainEvents {
         source_peer: &str,
         request: ReplayRequest,
     ) -> Result<ReplayReport, DomainEventError> {
-        let inner = self.require()?;
+        let inner = self.require_inner()?;
         let mesh = inner.mesh.as_ref().ok_or(DomainEventError::Unavailable)?;
         mesh.peer(source_peer)
             .call(MESH_RPC_REPLAY, &request)
@@ -290,6 +308,10 @@ fn build_new_record<E: Event>(
     Ok(build_named_record(inner, E::NAME, payload_json, meta))
 }
 
+fn non_empty(value: Option<String>) -> Option<String> {
+    value.filter(|s| !s.trim().is_empty())
+}
+
 pub(crate) fn build_named_record(
     inner: &DomainEventsInner,
     event_name: &str,
@@ -297,30 +319,14 @@ pub(crate) fn build_named_record(
     meta: OutboxMeta,
 ) -> NewOutboxRecord {
     let now_ms = kxed_utils::time::now_unix_ms_i64();
-    let event_id = meta
-        .event_id
-        .filter(|id| !id.trim().is_empty())
-        .unwrap_or_else(|| kxed_utils::id::next_id().to_string());
-    let idempotency_key = meta
-        .idempotency_key
-        .filter(|k| !k.trim().is_empty())
-        .unwrap_or_else(|| event_id.clone());
-    let partition_key = meta
-        .partition_key
-        .filter(|k| !k.trim().is_empty())
+    let event_id =
+        non_empty(meta.event_id).unwrap_or_else(|| kxed_utils::id::next_id().to_string());
+    let idempotency_key = non_empty(meta.idempotency_key).unwrap_or_else(|| event_id.clone());
+    let partition_key = non_empty(meta.partition_key)
         .or_else(|| meta.entity_key.clone())
         .unwrap_or_else(|| event_id.clone());
     let occurred_at_ms = meta.occurred_at_ms.unwrap_or(now_ms);
     let source_updated_at_ms = meta.source_updated_at_ms.unwrap_or(occurred_at_ms);
-    let request_id = meta
-        .request_id
-        .filter(|id| !id.trim().is_empty())
-        .or_else(kxed_core::audit::current_request_id);
-    let traceparent = meta
-        .traceparent
-        .filter(|tp| !tp.trim().is_empty())
-        .or_else(|| kxed_core::trace::current().map(kxed_core::TraceContext::to_traceparent));
-
     NewOutboxRecord {
         event_id,
         source_service: inner.service_name.clone(),
@@ -337,7 +343,8 @@ pub(crate) fn build_named_record(
             .unwrap_or(inner.config.max_attempts)
             .max(1),
         created_at_ms: now_ms,
-        request_id,
-        traceparent,
+        request_id: non_empty(meta.request_id).or_else(kxed_core::audit::current_request_id),
+        traceparent: non_empty(meta.traceparent)
+            .or_else(|| kxed_core::trace::current().map(kxed_core::TraceContext::to_traceparent)),
     }
 }

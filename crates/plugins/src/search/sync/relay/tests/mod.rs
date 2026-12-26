@@ -397,4 +397,68 @@ mod store_tests {
             .await;
         assert!(invalid.is_err(), "invalid sync table prefix must fail");
     }
+
+    #[tokio::test]
+    async fn search_handle_record_change_status_and_relay_share_prefixed_store() {
+        use crate::search::{Search, SearchError};
+        use sea_orm::TransactionTrait;
+
+        let mut running = PluginHarness::new()
+            .state(kxed_core::ProcessRole::Web)
+            .config_override("database.url", "sqlite::memory:")
+            .config_override("search.engine", "memory")
+            .config_override("search.sync.enabled", true)
+            .plugin(SeaOrmPlugin::new())
+            .plugin(
+                SearchPlugin::new()
+                    .with_sync(SyncRegistry::new())
+                    .with_table_prefix("tenant"),
+            )
+            .boot()
+            .await
+            .unwrap();
+
+        let db = running.app().db().unwrap();
+        let search = running.app().require_state::<Search>().unwrap();
+        let relay = running.app().require_state::<SyncRelay>().unwrap();
+
+        // 仅存在前缀表时，Search::record_change 直接写入前缀表并被状态查询与投递器共同看见。
+        let txn = db.begin().await.unwrap();
+        search.record_change(&txn, "articles", "42").await.unwrap();
+        txn.commit().await.unwrap();
+
+        assert_eq!(search.sync_status("articles").await.unwrap().pending, 1);
+        assert_eq!(
+            relay.store().sync_status("articles").await.unwrap().pending,
+            1
+        );
+        let report = relay.run_once().await.unwrap();
+        assert_eq!(report.claimed, 1);
+        running.shutdown().await.unwrap();
+
+        // 不支持 SQL 事务的自定义同步存储，调用 record_change 时必须在写前返回 Unsupported。
+        let mut custom_running = PluginHarness::new()
+            .config_override("database.url", "sqlite::memory:")
+            .config_override("search.engine", "memory")
+            .config_override("search.sync.enabled", true)
+            .plugin(SeaOrmPlugin::new())
+            .plugin(
+                SearchPlugin::new()
+                    .with_sync(SyncRegistry::new())
+                    .with_sync_store(Arc::new(MemorySearchSyncStore::default())),
+            )
+            .boot()
+            .await
+            .unwrap();
+        let custom_db = custom_running.app().db().unwrap();
+        let custom_search = custom_running.app().require_state::<Search>().unwrap();
+        let txn = custom_db.begin().await.unwrap();
+        let err = custom_search
+            .record_change(&txn, "articles", "42")
+            .await
+            .unwrap_err();
+        txn.rollback().await.unwrap();
+        assert!(matches!(err, SearchError::Unsupported(_)), "got {err:?}");
+        custom_running.shutdown().await.unwrap();
+    }
 }
