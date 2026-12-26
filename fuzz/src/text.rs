@@ -101,7 +101,7 @@ pub fn config_values(data: &[u8]) -> bool {
 /// `kxed_locale` cookie、账户偏好与 `Accept-Language` 以 0 字节分隔，handler 参数 `RequestLanguage` 与 Livecell 页面共用这一份协商。
 /// 协商结果必须在可协商集合里；能解析的标签按规范写法再解析得到同一个值；cookie 头里取到的值与原值一致。
 pub fn i18n_locale(data: &[u8]) -> bool {
-    use kxed_i18n::{cookie_locale, Locale, LocaleInputs};
+    use kxed_i18n::{Locale, LocaleInputs, cookie_locale};
     let mut parts = data
         .split(|byte| *byte == 0)
         .map(|part| std::str::from_utf8(part).ok());

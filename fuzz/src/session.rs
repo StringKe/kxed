@@ -2,13 +2,13 @@
 
 use kxed_plugins::session::tower_sessions_core::session::{Id, Record};
 use kxed_plugins::session::tower_sessions_core::session_store::Result;
-use time::{Duration, OffsetDateTime};
 use kxed_plugins::session::{
-    LoadedRecord, SessionBackend, SessionKey, SessionRecords, SessionStore, StoredRecord,
-    AUTHENTICATED_KEY,
+    AUTHENTICATED_KEY, LoadedRecord, SessionBackend, SessionKey, SessionRecords, SessionStore,
+    StoredRecord,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use time::{Duration, OffsetDateTime};
 use tokio::runtime::Runtime;
 
 const ID: Id = Id(7);

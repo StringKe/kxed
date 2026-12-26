@@ -1,8 +1,8 @@
 //! 进程边界上的入站解析：业务 TCP 的长度前缀切帧，流式 gRPC 请求的单条消息上限，HTTP 请求头里的 request id、traceparent、Bearer 凭据与 Origin，请求路径规范化，以及可信代理写入的来源地址。
 
 use bytes::{Bytes, BytesMut};
-use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 use kxed::limits::MAX_TCP_PAYLOAD;
+use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 use std::net::IpAddr;
 
 /// 把 `chunks` 依次追加进同一个缓冲并尽量切帧，返回切出的帧与是否以错误结束。
@@ -138,9 +138,10 @@ pub fn http_headers(data: &[u8]) -> bool {
     let mut accepted = false;
     if let Some(id) = kxed::fuzz_entry::request_id(&headers) {
         assert!((1..=128).contains(&id.len()));
-        assert!(id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._:/+=@-".contains(&byte)));
+        assert!(
+            id.bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._:/+=@-".contains(&byte))
+        );
         assert_eq!(
             headers.get("x-request-id").map(HeaderValue::as_bytes),
             Some(id.as_bytes())
@@ -152,9 +153,11 @@ pub fn http_headers(data: &[u8]) -> bool {
         let value = headers["traceparent"]
             .to_str()
             .expect("an accepted traceparent is text");
-        assert!(value
-            .trim()
-            .starts_with(&format!("00-{}-{}-", hex(&trace), hex(&parent))));
+        assert!(
+            value
+                .trim()
+                .starts_with(&format!("00-{}-{}-", hex(&trace), hex(&parent)))
+        );
         accepted = true;
     }
     if let Ok(Some(token)) = kxed_plugins::auth::fuzz_entry::bearer(&headers, max) {
@@ -188,9 +191,11 @@ pub fn canonical_path(data: &[u8]) -> bool {
     let segments: Vec<&str> = path[1..].split('/').collect();
     let (last, inner) = segments.split_last().expect("split yields one segment");
     assert!(!matches!(*last, "." | ".."));
-    assert!(inner
-        .iter()
-        .all(|segment| !matches!(*segment, "" | "." | "..")));
+    assert!(
+        inner
+            .iter()
+            .all(|segment| !matches!(*segment, "" | "." | ".."))
+    );
     if !path.contains('%') {
         assert_eq!(kxed_core::canonical_path(&path).as_deref(), Some(&*path));
     }
@@ -262,9 +267,11 @@ pub fn forwarded_chain(data: &[u8]) -> bool {
             .get_all("x-forwarded-for")
             .iter()
             .flat_map(|value| value.to_str().unwrap().split(','));
-        assert!(items
-            .map(|item| item.trim().parse::<IpAddr>().unwrap())
-            .all(|ip| trusted(ip.to_canonical())));
+        assert!(
+            items
+                .map(|item| item.trim().parse::<IpAddr>().unwrap())
+                .all(|ip| trusted(ip.to_canonical()))
+        );
     }
     client.is_some()
 }

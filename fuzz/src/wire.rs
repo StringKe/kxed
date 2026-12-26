@@ -4,11 +4,11 @@ use bytes::Bytes;
 use kxed_core::AppErr;
 use kxed_livecell::{ClientMessage, DEFAULT_MAX_OPERATIONS, MAX_CLIENT_MESSAGE_BYTES};
 use kxed_runtime::resident::{
-    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame,
-    ResidentReleaseReply, WIRE_MAX_PAYLOAD,
+    ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame, ResidentReleaseReply,
+    WIRE_MAX_PAYLOAD, decode_bounded, encode_bounded,
 };
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 

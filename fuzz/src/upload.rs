@@ -3,7 +3,7 @@
 use kxed_core::http::extract::FromRequest;
 use kxed_core::http::header::CONTENT_TYPE;
 use kxed_core::http::{Body, Request};
-use kxed_core::{detect_mime, AppErr, FileRule, FormPart, Multipart};
+use kxed_core::{AppErr, FileRule, FormPart, Multipart, detect_mime};
 
 const BOUNDARY: &str = "kxedfuzz";
 /// 与 `detect_mime` 的预读长度相同：之后的字节不影响判定。
