@@ -61,7 +61,9 @@ impl<R: ResourceContract> EditPage<R> {
         form::render_with_validation(
             ctx,
             FormView {
-                schema: self.resource.edit_form(),
+                schema: self
+                    .resource
+                    .form_for(crate::fly::resource::FormScope::Edit),
                 key: Some(self.version.form_key()),
                 submit,
                 cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.cancel_url())

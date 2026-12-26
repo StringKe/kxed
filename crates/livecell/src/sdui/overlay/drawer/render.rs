@@ -214,7 +214,7 @@ fn write_panel(
     });
     let footer_view = drawer.footer.as_ref().map(|footer| {
         Lazy::new(|sink: &mut RenderSink<'_>| {
-            footer.get(ctx).render(ctx, sink);
+            footer.render(ctx, sink);
         })
     });
 
@@ -236,9 +236,22 @@ fn write_panel(
 fn write_header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, sink: &mut RenderSink<'_>) {
     let heading = drawer.heading.get(ctx);
     let close_label = drawer.closable.then(|| drawer.close_label.get(ctx));
+    let header_actions = drawer.header_actions.as_ref().map(|slot| {
+        Lazy::new(|s: &mut RenderSink<'_>| {
+            slot.render_non_empty(ctx, s, |html, inner| {
+                crate::view! {
+                    <div class="kxed-drawer-header-actions">{crate::PreEscaped(html)}</div>
+                }
+                .render_to(inner);
+            });
+        })
+    });
     crate::view! {
         <header class="kxed-drawer-header">
             <h2 id={ids.heading.as_str()} class="kxed-drawer-heading">{heading}</h2>
+            @if let Some(ref actions) = header_actions {
+                {actions}
+            }
             @if let Some(ref label) = close_label {
                 {crate::sdui::close_button(
                     label.as_str(),

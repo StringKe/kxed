@@ -39,8 +39,12 @@ impl<R: ResourceContract> EditPage<R> {
             .await;
             return;
         }
-        let validator = self.resource.edit_validator();
-        let dehydrator = self.resource.edit_dehydrator();
+        let validator = self
+            .resource
+            .validator_for(crate::fly::resource::FormScope::Edit);
+        let dehydrator = self
+            .resource
+            .dehydrator_for(crate::fly::resource::FormScope::Edit);
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
             denied::rejected_on(
                 &self.resource,
@@ -249,7 +253,7 @@ impl<R: ResourceContract> EditPage<R> {
             &form_viewer,
             ACTION_DISMISS_FEEDBACK,
         );
-        let preserved = super::version::preserved_cursors::<R>(ctx, &prepared);
+        let preserved = super::version::preserved_cursors(&self.resource, ctx, &prepared);
         let previous = self.form.current(ctx.fields());
         let submitted_changed = submitted.as_object().is_some_and(|fields| {
             fields

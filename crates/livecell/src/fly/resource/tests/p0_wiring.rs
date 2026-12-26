@@ -43,17 +43,17 @@ impl ResourceContract for WiredResource {
             .component(TextInput::make("edit_only").label("仅编辑字段"))
     }
 
-    fn create_form(&self) -> Schema {
-        Schema::new()
-            .component(TextInput::make("title").label("标题"))
-            .component(TextInput::make("created_by").label("创建人"))
-            .component(TextInput::make("create_only").label("仅新建字段"))
-    }
-
-    fn edit_form(&self) -> Schema {
-        Schema::new()
-            .component(TextInput::make("title").label("标题"))
-            .component(TextInput::make("edit_only").label("仅编辑字段"))
+    fn form_for(&self, scope: crate::fly::FormScope) -> Schema {
+        match scope {
+            crate::fly::FormScope::Create => Schema::new()
+                .component(TextInput::make("title").label("标题"))
+                .component(TextInput::make("created_by").label("创建人"))
+                .component(TextInput::make("create_only").label("仅新建字段")),
+            crate::fly::FormScope::Edit => Schema::new()
+                .component(TextInput::make("title").label("标题"))
+                .component(TextInput::make("edit_only").label("仅编辑字段")),
+            _ => Self::form(),
+        }
     }
 
     fn blank_form_for(&self, viewer: &Viewer) -> Value {

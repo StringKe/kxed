@@ -14,7 +14,6 @@ mod code_editor;
 mod file_upload;
 mod form_effect;
 mod hidden;
-mod hint_action;
 mod key_value;
 mod markdown;
 mod mask_input;
@@ -171,30 +170,5 @@ crate::sdui::schema::impl_schema_render!(
     Toggle,
     ToggleButtons,
     Transfer,
-    TreeSelect
-);
-
-hint_action::field_hint_action_builders!(
-    Autocomplete,
-    Cascader,
-    CodeEditor,
-    ColorPicker,
-    DatePicker,
-    DateTimePicker,
-    MarkdownEditor,
-    MaskInput,
-    Mentions,
-    MoneyInput,
-    NumberInput,
-    PinInput,
-    RangePicker,
-    RichText,
-    SecretInput,
-    Select,
-    Slider,
-    TagsInput,
-    TextInput,
-    Textarea,
-    TimePicker,
     TreeSelect
 );

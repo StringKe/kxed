@@ -29,8 +29,8 @@ pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         bar_filter = filters::panel(frame, s) && table.toolbar.filters_layout == FiltersLayout::Bar;
     });
     let (options_html, options_assets) = render_with_assets(|s| {
-        if let Some(source) = &table.toolbar.extra {
-            source.get(&frame.ctx).render(&frame.ctx, s);
+        if let Some(slot) = &table.toolbar.extra {
+            slot.render(&frame.ctx, s);
         }
         if let Some(source) = &table.toolbar.actions {
             let ctx = frame.ctx.at_position(PositionDefault::TABLE_TOOLBAR);

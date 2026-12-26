@@ -112,7 +112,6 @@ pub struct Field {
     /// 选项类字段的取值与选项文字，派生详情据此显示文字而不是取值。不影响渲染、校验与提交面。
     pub(crate) option_labels: Option<Closure<Vec<(String, String)>>>,
     pub slots: FieldSlots,
-    pub(crate) after_label_component: Option<super::SchemaNode>,
     pub column_span: ColumnSpan,
     pub copyable: Closure<bool>,
     pub copy_label: Closure<String>,
@@ -189,7 +188,6 @@ impl Field {
             option_values: None,
             option_labels: None,
             slots: FieldSlots::default(),
-            after_label_component: None,
             column_span: ColumnSpan::default(),
             copyable: Closure::value(false),
             copy_label: crate::sdui::i18n::msg("sdui-copy"),

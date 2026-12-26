@@ -77,15 +77,13 @@ fn money_input_converts_fixed_point_strings_to_minor_units_losslessly() {
 }
 
 #[test]
-fn hint_action_mounts_server_actions_in_label_slot_across_common_fields() {
+fn slot_mounts_server_actions_across_common_fields() {
     let translate = Action::make("translateTitle").label("一键翻译");
     let text_html = TextInput::make("title")
         .label("标题")
-        .hint_action(translate)
+        .after_label(translate)
         .render_to_string();
     assert!(text_html.contains("kxed-slot-after-label"), "{text_html}");
-    assert!(text_html.contains("kxed-field-hint-action"), "{text_html}");
-    assert!(text_html.contains("data-kxed-hint-action"), "{text_html}");
     assert!(
         text_html.contains("data-livecell-click=\"translateTitle\""),
         "{text_html}"
@@ -94,8 +92,12 @@ fn hint_action_mounts_server_actions_in_label_slot_across_common_fields() {
 
     let textarea_html = Textarea::make("summary")
         .label("摘要")
-        .hint_action(Action::make("aiSummarize").label("智能润色"))
+        .after_content(Action::make("aiSummarize").label("智能润色"))
         .render_to_string();
+    assert!(
+        textarea_html.contains("kxed-slot-after-content"),
+        "{textarea_html}"
+    );
     assert!(
         textarea_html.contains("data-livecell-click=\"aiSummarize\""),
         "{textarea_html}"
@@ -104,7 +106,7 @@ fn hint_action_mounts_server_actions_in_label_slot_across_common_fields() {
     let select_html = Select::make("currency")
         .label("币种")
         .options([SelectOption::new("CNY", "人民币")])
-        .hint_action(Action::make("syncRates").label("刷新汇率"))
+        .after_label(Action::make("syncRates").label("刷新汇率"))
         .render_to_string();
     assert!(
         select_html.contains("data-livecell-click=\"syncRates\""),
@@ -114,7 +116,7 @@ fn hint_action_mounts_server_actions_in_label_slot_across_common_fields() {
     let money_html = MoneyInput::make("price")
         .label("单价")
         .currency(Currency::from_static("CNY"))
-        .hint_actions([
+        .after_label([
             Action::make("genRandom").label("生成随机值"),
             Action::make("hiddenAction").label("隐藏").visible(false),
         ])

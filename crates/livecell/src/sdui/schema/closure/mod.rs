@@ -9,8 +9,8 @@ mod value;
 pub(crate) use lookup::lookup;
 pub use value::{Closure, IntoClosure};
 
-use super::Field;
 use super::nested::{Collector, PathSink};
+use super::{Condition, Field};
 use crate::sdui::store::ItemPaths;
 use crate::sdui::{
     Catalog, Locale, MessageArg, PageLanguage, PositionDefault, RenderCtx, RenderOperation, Text,
@@ -50,6 +50,8 @@ pub struct ClosureCtx<'a> {
     record: Option<&'a Value>,
     record_fallback: bool,
     position: Option<PositionDefault>,
+    /// 外层容器传递下来的业务可见条件，收集与求值时合取到子字段的 `visible_when`。
+    inherited_condition: Option<&'a Condition>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -80,6 +82,7 @@ impl<'a> ClosureCtx<'a> {
             record: None,
             record_fallback: false,
             position: None,
+            inherited_condition: None,
         }
     }
 

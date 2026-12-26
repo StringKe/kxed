@@ -5,7 +5,7 @@ use super::chrome::{Entry, PreparedEntry};
 use crate::sdui::actions::CopyButton;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::IconPosition;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, shape};
+use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, shape};
 use crate::sdui::{
     AttrBag, AttrBagExt, RenderSink, Tooltip, push_assets, push_style, render_with_assets,
 };
@@ -323,18 +323,11 @@ fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
 
 /// 槽位与字段外壳同形：八个槽都是 `<div>`，行内槽的横排由 `.kxed-slot-*` 的 inline-flex 决定。
 fn write_slots(
-    slots: &[(ElementKind, &Option<Closure<String>>)],
+    slots: &[(ElementKind, &Option<crate::sdui::SchemaSlot>)],
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
     for &(kind, slot) in slots {
-        let Some(slot) = slot else {
-            continue;
-        };
-        let class = kind.default_classes();
-        let html = crate::PreEscaped(slot.get(ctx));
-        sink.render(crate::view! {
-            <div class={class}>{&html}</div>
-        });
+        crate::sdui::schema::render_wrapped_slot(kind.default_classes(), slot, ctx, sink);
     }
 }

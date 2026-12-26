@@ -47,11 +47,10 @@ impl ResourceContract for TrackedResource {
         Schema::new().component(TextInput::make("title").label("Title"))
     }
 
-    fn create_form(&self) -> Schema {
-        Self::form()
-    }
-
-    fn edit_form(&self) -> Schema {
+    fn form_for(&self, scope: crate::fly::FormScope) -> Schema {
+        if scope != crate::fly::FormScope::Edit {
+            return Self::form();
+        }
         let barrier = self.edit_barrier.clone();
         Schema::new()
             .component(TextInput::make("title").label("Title"))

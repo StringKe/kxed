@@ -146,6 +146,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
 
     let wrap_body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         toolbar::write_query_wrap_state(&frame, s);
+        crate::sdui::schema::render_wrapped_slot("kxed-table-header", &table.header, &frame.ctx, s);
         hooks::render(&frame, TableHook::TabsBefore, s);
         tabs::render(&frame, s);
         hooks::render(&frame, TableHook::TabsAfter, s);
@@ -164,6 +165,7 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         }
         hooks::render(&frame, TableHook::PaginationBefore, s);
         pagination::render(&frame, s);
+        crate::sdui::schema::render_wrapped_slot("kxed-table-footer", &table.footer, &frame.ctx, s);
     });
     sink.render(crate::view! {
         <div ..&wrap_attrs>{&wrap_body}</div>
@@ -196,14 +198,20 @@ fn collect_fields(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>
             filter.control(&prepared, sink);
         }
     }
-    if let Some(source) = &table.toolbar.extra {
-        source.get(ctx).render(ctx, sink);
+    if let Some(header) = &table.header {
+        header.render(ctx, sink);
+    }
+    if let Some(slot) = &table.toolbar.extra {
+        slot.render(ctx, sink);
     }
     if let Some(source) = &table.toolbar.actions {
         source.get(ctx).render(ctx, sink);
     }
     if let Some(source) = &table.rows.bulk_actions {
         source.get(ctx).render(ctx, sink);
+    }
+    if let Some(footer) = &table.footer {
+        footer.render(ctx, sink);
     }
 }
 

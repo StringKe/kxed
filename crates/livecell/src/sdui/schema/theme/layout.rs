@@ -7,6 +7,7 @@ impl ElementKind {
     pub const SECTION_HEADER: Self = Self::new("kxed-section-header");
     pub const SECTION_DESCRIPTION: Self = Self::new("kxed-section-description");
     pub const SECTION_BODY: Self = Self::new("kxed-section-body");
+    pub const SECTION_FOOTER: Self = Self::new("kxed-section-footer");
     pub const FIELDSET: Self = Self::new("kxed-fieldset");
     pub const FIELDSET_BODY: Self = Self::new("kxed-fieldset-body");
     pub const FIELDSET_COMPACT: Self = Self::new("kxed-fieldset-compact");

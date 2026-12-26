@@ -10,9 +10,10 @@ pub(crate) mod testing;
 
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, Color, IntoClosure, IntoSchema, Schema, SchemaSource,
-    field_api::component_asset_builders,
+    Closure, ClosureCtx, Color, IntoClosure, IntoSchema, IntoSchemaSlot, Schema, SchemaSlot,
+    SchemaSource, field_api::component_asset_builders,
 };
+use crate::sdui::table::escape_segment;
 use crate::sdui::{Assets, DrawerPlacement, OverlaySize, PreEscaped, RenderSink};
 
 /// modal 表单在 field store 里的顶层命名空间。它与页面字段分处不同顶层键，modal 内的 `reason` 因此不会覆盖页面上的 `reason`。
@@ -20,10 +21,7 @@ pub const MODAL_FIELD_ROOT: &str = "$modal";
 
 /// 一个 modal 的 field path 前缀，形如 `$modal:deleteUser`。整体是单个路径段，数字 key 因此不会被 store 当成数组下标而按下标扩容。
 pub fn modal_scope(key: &str) -> String {
-    format!(
-        "{MODAL_FIELD_ROOT}:{}",
-        crate::sdui::table::escape_segment(key)
-    )
+    format!("{MODAL_FIELD_ROOT}:{}", escape_segment(key))
 }
 
 /// modal 内某个字段的完整 field path，handler 用它从 store 读这次提交的输入。
@@ -37,7 +35,7 @@ pub fn modal_open_field(key: &str) -> String {
     format!(
         "{}modal:{}",
         crate::store::UI_STATE_PREFIX,
-        crate::sdui::table::escape_segment(key)
+        escape_segment(key)
     )
 }
 
@@ -60,6 +58,7 @@ pub struct Modal {
     description: Option<Closure<String>>,
     icon: Option<Closure<PreEscaped<String>>>,
     schema: SchemaSource,
+    footer: Option<SchemaSlot>,
     submit_label: Closure<String>,
     cancel_label: Closure<String>,
     close_label: Closure<String>,
@@ -87,6 +86,7 @@ impl Default for Modal {
             description: None,
             icon: None,
             schema: Schema::new().into_schema(),
+            footer: None,
             submit_label: crate::sdui::i18n::msg("sdui-confirm"),
             cancel_label: crate::sdui::i18n::msg("sdui-cancel"),
             close_label: crate::sdui::i18n::msg("sdui-close"),
@@ -124,6 +124,12 @@ impl Modal {
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
         self.schema = schema.into_schema();
         self.form = true;
+        self
+    }
+
+    /// 弹窗底部的附加内容槽（排在取消与提交按钮之前），接收文本、组件、Action 或其组合。
+    pub fn footer<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
+        self.footer = Some(content.into_schema_slot());
         self
     }
 

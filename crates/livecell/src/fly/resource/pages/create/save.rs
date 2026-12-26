@@ -15,8 +15,12 @@ impl<R: ResourceContract> CreatePage<R> {
     pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         self.form_error = None;
         self.pending_confirm = None;
-        let validator = self.resource.create_validator();
-        let dehydrator = self.resource.create_dehydrator();
+        let validator = self
+            .resource
+            .validator_for(crate::fly::resource::FormScope::Create);
+        let dehydrator = self
+            .resource
+            .dehydrator_for(crate::fly::resource::FormScope::Create);
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
             let fields = ctx.error_fields();
             denied::rejected_on(

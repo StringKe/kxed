@@ -1,12 +1,16 @@
 //! 无状态容器：`Fieldset` 给一组字段加语义边框与 legend，`Grid` 声明栅格列数。两者都只写 `--kxed-cols*` 与 `--kxed-span*` 变量，断点规则在 layout.css 里。
 
-use super::builders::layout_children_builders;
+use super::builders::{
+    layout_children_builders, layout_condition_builders, layout_visibility_builders,
+};
 use super::span::{
-    GridColumns, layouts_style, render_children, span_declarations, style_attribute,
+    GridColumns, effective_condition, layouts_style, render_children, span_declarations,
+    style_attribute,
 };
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, IntoSchema, Schema, SchemaNode,
-    SchemaSource, Surface, field_api::component_asset_builders, shape,
+    Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
+    SchemaNode, SchemaSource, Surface, field_api::component_asset_builders,
+    nested::collecting_hidden, shape,
 };
 use crate::sdui::{
     Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style,
@@ -18,6 +22,8 @@ pub struct Fieldset {
     surface: Closure<Surface>,
     schema: SchemaSource,
     children: Vec<SchemaNode>,
+    visible: Closure<bool>,
+    visible_when: Option<Condition>,
     columns: GridColumns,
     span: ColumnSpan,
     assets: Assets,
@@ -31,6 +37,8 @@ impl Fieldset {
             surface: Closure::value(Surface::default()),
             schema: Schema::new().into_schema(),
             children: Vec::new(),
+            visible: Closure::value(true),
+            visible_when: None,
             columns: GridColumns::default(),
             span: ColumnSpan::default(),
             assets: Assets::default(),
@@ -58,28 +66,47 @@ impl Fieldset {
     }
 
     layout_children_builders!();
+    layout_visibility_builders!();
+    layout_condition_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let _shape = shape::open(ctx, shape::Block::Section, &self.columns, &self.span);
+        let cond = effective_condition(ctx, self.visible_when.as_ref());
+        let child_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
+        if !self.visible.get(ctx) {
+            if collecting_hidden(ctx) {
+                render_children(&self.schema, &self.children, &child_ctx, sink);
+            }
+            return;
+        }
+        let _shape = shape::open(&child_ctx, shape::Block::Section, &self.columns, &self.span);
         let mut attrs = AttrBag::new()
             .class(ElementKind::FIELDSET.default_classes())
-            .data(Surface::DATA, self.surface.get(ctx).name());
-        let compact = self.compact.get(ctx);
+            .data(Surface::DATA, self.surface.get(&child_ctx).name());
+        let compact = self.compact.get(&child_ctx);
         if compact {
             attrs = attrs.class(ElementKind::FIELDSET_COMPACT.default_classes());
         }
-        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
+        let mut declarations = span_declarations(&self.span, &child_ctx);
+        if let Some(condition) = &self.visible_when {
+            attrs = attrs
+                .attr("x-data", "{}")
+                .attr("x-show", condition.expression(ctx));
+            if !condition.matches_for_x_show(ctx) {
+                declarations.push("display:none".to_string());
+            }
+        }
+        if let Some(style) = style_attribute(declarations) {
             attrs = attrs.attr("style", style);
         }
         let mut body_attrs = AttrBag::new().class(ElementKind::FIELDSET_BODY.default_classes());
-        if let Some(style) = style_attribute(self.columns.declarations(ctx)) {
+        if let Some(style) = style_attribute(self.columns.declarations(&child_ctx)) {
             body_attrs = body_attrs
                 .class(ElementKind::GRID.default_classes())
                 .attr("style", style);
         }
-        let legend = self.legend.get(ctx);
+        let legend = self.legend.get(&child_ctx);
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            render_children(&self.schema, &self.children, ctx, s);
+            render_children(&self.schema, &self.children, &child_ctx, s);
         });
         crate::view! {
             <fieldset ..attrs>
@@ -99,6 +126,8 @@ pub struct Grid {
     columns: GridColumns,
     schema: SchemaSource,
     children: Vec<SchemaNode>,
+    visible: Closure<bool>,
+    visible_when: Option<Condition>,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -110,6 +139,8 @@ impl Grid {
             columns: GridColumns::default(),
             schema: Schema::new().into_schema(),
             children: Vec::new(),
+            visible: Closure::value(true),
+            visible_when: None,
             span: ColumnSpan::default(),
             assets: Assets::default(),
         };
@@ -122,17 +153,35 @@ impl Grid {
     crate::sdui::layouts::layout_columns_builders!(columns);
 
     layout_children_builders!();
+    layout_visibility_builders!();
+    layout_condition_builders!();
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let _shape = shape::open(ctx, shape::Block::Grid, &self.columns, &self.span);
-        let mut declarations = self.columns.declarations(ctx);
-        declarations.extend(span_declarations(&self.span, ctx));
+        let cond = effective_condition(ctx, self.visible_when.as_ref());
+        let child_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
+        if !self.visible.get(ctx) {
+            if collecting_hidden(ctx) {
+                render_children(&self.schema, &self.children, &child_ctx, sink);
+            }
+            return;
+        }
+        let _shape = shape::open(&child_ctx, shape::Block::Grid, &self.columns, &self.span);
+        let mut declarations = self.columns.declarations(&child_ctx);
+        declarations.extend(span_declarations(&self.span, &child_ctx));
         let mut attrs = AttrBag::new().class(ElementKind::GRID.default_classes());
+        if let Some(condition) = &self.visible_when {
+            attrs = attrs
+                .attr("x-data", "{}")
+                .attr("x-show", condition.expression(ctx));
+            if !condition.matches_for_x_show(ctx) {
+                declarations.push("display:none".to_string());
+            }
+        }
         if let Some(style) = style_attribute(declarations) {
             attrs = attrs.attr("style", style);
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            render_children(&self.schema, &self.children, ctx, s);
+            render_children(&self.schema, &self.children, &child_ctx, s);
         });
         crate::view! {
             <div ..attrs>{body}</div>

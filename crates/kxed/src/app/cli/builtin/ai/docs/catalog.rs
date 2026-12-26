@@ -115,8 +115,8 @@ pub(super) const ENTRIES: &[DocEntry] = &[
             "crates/livecell/docs/SDUI-FIELDS.md",
         ],
         summary: "每个联动先写清四件事：触发项与作用范围、显示与必填条件、切换时旧值处理、最终允许提交哪些键；互相依赖的输入放同一区块，不拆到相邻页签。",
-        correct_pattern: "Section::body_visible_when(on) 仅控制折叠；业务不适用的受控字段同步加 .visible_when(on)，需保留旧值时再显式 .saved(true) 或用 FormEffect 清空。",
-        anti_pattern: "只给 Section 设 body_visible_when 而不给字段加 visible_when，导致开关关闭时隐藏必填项仍拦截提交且旧值继续进入提交数据。",
+        correct_pattern: "Section::body_visible_when(on) / Section::visible_when(on) 与 Stack/Grid/Fieldset::visible_when(on) 统一向子字段传播业务条件（隐藏即不校验不提交，需保留旧值时显式 .saved(true)）；纯视觉折叠用 collapsible()/collapsed()。",
+        anti_pattern: "把纯视觉折叠（collapsed）与业务条件可见（visible_when / body_visible_when）混用，或在不希望提交旧值的受控字段上误写 .saved(true)。",
         verify: "用 Validator::from_schema 与 Dehydrator::from_schema 分别测开关开/关、空值与旧值，覆盖编辑回填与逆向切换。",
     },
     DocEntry {

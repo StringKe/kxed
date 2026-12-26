@@ -1,9 +1,20 @@
 //! 选择类本地字段提名与读取路径登记：由渲染期收集，算出无服务端联动的字段清单。
 
-use super::{ClosureCtx, Field};
+use super::{ClosureCtx, Condition, Field};
 use crate::sdui::AttrBag;
 
-impl ClosureCtx<'_> {
+impl<'a> ClosureCtx<'a> {
+    /// 外层容器（如 `Section::body_visible_when`、`Stack::visible_when`）向子树传递业务可见条件。
+    pub(crate) const fn with_condition<'b>(&'b self, condition: &'b Condition) -> ClosureCtx<'b> {
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.inherited_condition = Some(condition);
+        ctx
+    }
+
+    pub(crate) const fn inherited_condition(&self) -> Option<&'a Condition> {
+        self.inherited_condition
+    }
+
     pub(crate) const fn with_local_choices(mut self, local: bool) -> Self {
         self.local_choices = local;
         self

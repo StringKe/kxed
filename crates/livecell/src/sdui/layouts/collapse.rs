@@ -5,8 +5,8 @@ use super::builders::layout_visibility_builders;
 use super::span::{GridColumns, layouts_style, span_declarations, state_segment, style_attribute};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaSource, Size, Surface,
-    field_api::component_asset_builders, shape,
+    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, IntoSchemaSlot, Schema, SchemaSlot,
+    SchemaSource, Size, Surface, field_api::component_asset_builders, shape,
 };
 use crate::sdui::{
     Assets, AttrBag, AttrBagExt, ComponentEvent, ComponentOperation, Lazy, PreEscaped, RenderSink,
@@ -21,8 +21,8 @@ pub struct CollapsePanel {
     key: String,
     header: Closure<String>,
     schema: SchemaSource,
-    content: Option<Closure<PreEscaped<String>>>,
-    extra: Option<Closure<PreEscaped<String>>>,
+    content: Option<SchemaSlot>,
+    extra: Option<SchemaSlot>,
     disabled: Closure<bool>,
     visible: Closure<bool>,
 }
@@ -46,14 +46,14 @@ impl CollapsePanel {
         self
     }
 
-    pub fn content(mut self, content: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.content = Some(content.into_closure());
+    pub fn content<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
+        self.content = Some(content.into_schema_slot());
         self
     }
 
     /// 标题栏右侧的操作区。它在 `<summary>` 之外渲染，里面的按钮不会触发开合。
-    pub fn extra(mut self, extra: impl IntoClosure<PreEscaped<String>>) -> Self {
-        self.extra = Some(extra.into_closure());
+    pub fn extra<M>(mut self, extra: impl IntoSchemaSlot<M>) -> Self {
+        self.extra = Some(extra.into_schema_slot());
         self
     }
 
@@ -209,6 +209,12 @@ impl Collapse {
         if collecting_hidden(ctx) {
             for panel in &self.panels {
                 panel.schema.get(ctx).render(ctx, sink);
+                if let Some(content) = &panel.content {
+                    content.render(ctx, sink);
+                }
+                if let Some(extra) = &panel.extra {
+                    extra.render(ctx, sink);
+                }
             }
             return;
         }
@@ -293,11 +299,21 @@ impl Collapse {
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             panel.schema.get(ctx).render(ctx, s);
             if let Some(content) = &panel.content {
-                let html = content.get(ctx);
-                s.buf.push_raw(&html.0);
+                content.render(ctx, s);
             }
         });
-        let extra = panel.extra.as_ref().map(|extra| extra.get(ctx));
+        let extra = panel.extra.as_ref().map(|slot| {
+            Lazy::new(|s: &mut RenderSink<'_>| {
+                slot.render_non_empty(ctx, s, |html, inner| {
+                    crate::view! {
+                        <div class="kxed-collapse-extra" data-kxed-size=size>
+                            {PreEscaped(html)}
+                        </div>
+                    }
+                    .render_to(inner);
+                });
+            })
+        });
         crate::view! {
             <div class={item_class}>
                 <details ..details_attrs>
@@ -307,10 +323,8 @@ impl Collapse {
                     </summary>
                     <div class="kxed-collapse-body">{body}</div>
                 </details>
-                @if let Some(ref html) = extra {
-                    <div class="kxed-collapse-extra" data-kxed-size=size>
-                        {PreEscaped(html.0.as_str())}
-                    </div>
+                @if let Some(ref extra) = extra {
+                    {extra}
                 }
             </div>
         }

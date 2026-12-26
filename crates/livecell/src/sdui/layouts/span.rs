@@ -1,7 +1,7 @@
 //! 布局组件共用的栅格接线与标识符规整。服务端只写 `--kxed-cols*` 与 `--kxed-span*` 变量，48rem / 62rem / 75rem 三档断点在 layout.css 里由 `@media` 与 `@container kxed` 同时消费，组件因此不必知道自己被放进多宽的位置，也不存在第二套断点机制。
 
 use crate::sdui::RenderSink;
-use crate::sdui::schema::{Closure, ClosureCtx, ColumnSpan, SchemaNode, SchemaSource};
+use crate::sdui::schema::{Closure, ClosureCtx, ColumnSpan, Condition, SchemaNode, SchemaSource};
 
 /// 栅格列数的四档取值。缺省的档由 CSS 沿断点链向上一档取值，Rust 侧不做回填。
 #[derive(Clone, Default)]
@@ -70,6 +70,18 @@ pub(super) fn state_segment(raw: &str, fallback: &'static str) -> String {
         format!("_{segment}")
     } else {
         segment
+    }
+}
+
+pub(super) fn effective_condition(
+    ctx: &ClosureCtx<'_>,
+    own: Option<&Condition>,
+) -> Option<Condition> {
+    match (ctx.inherited_condition(), own) {
+        (Some(parent), Some(own)) => Some(parent.clone().and(own.clone())),
+        (Some(parent), None) => Some(parent.clone()),
+        (None, Some(own)) => Some(own.clone()),
+        (None, None) => None,
     }
 }
 

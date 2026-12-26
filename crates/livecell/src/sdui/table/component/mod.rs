@@ -18,7 +18,9 @@ use super::query::TableCapabilities;
 use super::records::{Record, RecordPage};
 use super::state::TableState;
 use super::wire::TableEdit;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, field_api::component_asset_builders};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, IntoClosure, SchemaSlot, field_api::component_asset_builders,
+};
 use crate::sdui::{Assets, ComponentEvent, RenderOperation, RenderSink, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -30,6 +32,8 @@ pub struct Table {
     pub(super) columns: Vec<Box<dyn TableColumn>>,
     pub(super) column_groups: Vec<ColumnGroupMeta>,
     pub(super) caption: Option<Closure<String>>,
+    pub(super) header: Option<SchemaSlot>,
+    pub(super) footer: Option<SchemaSlot>,
     pub(super) toolbar: TableToolbar,
     pub(super) rows: TableRows,
     pub(super) empty: TableEmpty,
@@ -47,6 +51,8 @@ impl Table {
             columns: Vec::new(),
             column_groups: Vec::new(),
             caption: None,
+            header: None,
+            footer: None,
             toolbar: TableToolbar::new(),
             rows: TableRows::new(),
             empty: TableEmpty::new(),

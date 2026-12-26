@@ -1,4 +1,4 @@
-use super::ResourceContract;
+use super::{FormScope, ResourceContract};
 use crate::sdui::{PageLanguage, cell_text};
 use serde_json::Value;
 
@@ -23,9 +23,10 @@ pub(super) fn default_edit_record_value<R: ResourceContract + ?Sized>(
     let mut projected = R::record_value(record);
     let raw = serde_json::to_value(record)
         .unwrap_or_else(|error| panic!("{} record cannot be serialized: {error}", R::label()));
-    if let (Value::Object(dst), Value::Object(extra)) =
-        (&mut projected, resource.edit_form().project(&raw))
-    {
+    if let (Value::Object(dst), Value::Object(extra)) = (
+        &mut projected,
+        resource.form_for(FormScope::Edit).project(&raw),
+    ) {
         for (key, value) in extra {
             dst.entry(key).or_insert(value);
         }

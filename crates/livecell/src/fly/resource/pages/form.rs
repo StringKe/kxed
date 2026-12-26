@@ -22,7 +22,7 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
     form: &mut FormState,
 ) -> Result<(), ResourceError> {
     let blank = resource.blank_form_for(viewer);
-    let schema = resource.create_form();
+    let schema = resource.form_for(crate::fly::resource::FormScope::Create);
     let (prepared, options) = tokio::join!(
         resource.mount_form(viewer, reason, blank),
         crate::sdui::fields::select::async_options::load_schema_options(

@@ -104,3 +104,18 @@ macro_rules! layout_visibility_builders {
     };
 }
 pub(super) use layout_visibility_builders;
+
+/// 生成容器级业务条件可见 builder：条件为假时在浏览器端 `x-show` 隐藏，并在服务端自动向子字段传播（隐藏即不校验不提交，除非子字段显式 `.saved(true)`）。
+macro_rules! layout_condition_builders {
+    () => {
+        pub fn visible_when(mut self, condition: $crate::sdui::schema::Condition) -> Self {
+            self.visible_when = Some(condition);
+            self
+        }
+
+        pub fn hidden_when(self, condition: $crate::sdui::schema::Condition) -> Self {
+            self.visible_when(condition.not())
+        }
+    };
+}
+pub(super) use layout_condition_builders;

@@ -207,7 +207,7 @@ fn write_livecell_section(
     );
     let _ = writeln!(
         out,
-        "- **Common Pitfalls to Avoid**:\n  - Adding non-form entries in `detail()` without declaring `detail_fields()` (labels render with missing values; missing booleans falsely read as `false`).\n  - Setting `Section::body_visible_when` without matching field `visible_when` (hidden required fields still block submit and submit stale values).\n  - Declaring executable `PageContract` actions without binding a procedure or implementing `run_action`.\n  - Treating `PageGrid::table(TableWidget)` as an interactive filterable/paginated `FlyTable` or `ListPage`."
+        "- **Common Pitfalls to Avoid**:\n  - Adding non-form entries in `detail()` without declaring `detail_fields()` (labels render with missing values; missing booleans falsely read as `false`).\n  - Confusing visual collapse (`Section::collapsed()`) with business conditional visibility (`Section::body_visible_when` / `visible_when`, which propagate to child fields and skip validation/submission unless `.saved(true)` is set).\n  - Declaring executable `PageContract` actions without binding a procedure or implementing `run_action`.\n  - Treating `PageGrid::table(TableWidget)` as an interactive filterable/paginated `FlyTable` or `ListPage`."
     );
     let _ = writeln!(
         out,

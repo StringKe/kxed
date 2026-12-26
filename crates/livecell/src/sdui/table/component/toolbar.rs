@@ -2,7 +2,9 @@
 
 use super::Table;
 use crate::sdui::Size;
-use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
+use crate::sdui::schema::{
+    Closure, IntoClosure, IntoSchema, IntoSchemaSlot, SchemaSlot, SchemaSource,
+};
 use crate::sdui::table::filter::{
     AdvancedSearch, DEFAULT_VISIBLE_FILTERS, FilterBar, FilterTexts, FilterTier, FiltersLayout,
     TableFilter, wrap_tier,
@@ -22,7 +24,7 @@ pub(crate) struct TableToolbar {
     pub column_search_debounce: Duration,
     /// 工具条内置控件的尺寸档；密度只管行高，两者不联动。
     pub size: Size,
-    pub extra: Option<SchemaSource>,
+    pub extra: Option<SchemaSlot>,
     pub actions: Option<SchemaSource>,
     pub filters: Vec<Box<dyn TableFilter>>,
     pub filters_layout: FiltersLayout,
@@ -124,9 +126,21 @@ impl Table {
         self
     }
 
-    /// 工具条里的自定义控件。控件名用 `TableState::filter_path` 取，一条更新因此既写进 store 又落到查询的同一维筛选上。
-    pub fn toolbar(mut self, schema: impl IntoSchema) -> Self {
-        self.toolbar.extra = Some(schema.into_schema());
+    /// 工具条里的自定义控件或动作槽位。控件名用 `TableState::filter_path` 取，一条更新因此既写进 store 又落到查询的同一维筛选上。
+    pub fn toolbar<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
+        self.toolbar.extra = Some(content.into_schema_slot());
+        self
+    }
+
+    /// 表格上方自定义内容槽（排在工具栏之前），接收文本、组件、Action 或其组合。
+    pub fn header<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
+        self.header = Some(content.into_schema_slot());
+        self
+    }
+
+    /// 表格下方自定义内容槽（排在分页之后），接收文本、组件、Action 或其组合。
+    pub fn footer<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
+        self.footer = Some(content.into_schema_slot());
         self
     }
 

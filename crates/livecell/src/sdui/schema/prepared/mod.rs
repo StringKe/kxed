@@ -9,7 +9,7 @@ mod tests;
 pub use attributes::ChoiceControlKind;
 
 use super::field::{Field, FieldChrome};
-use super::{Closure, ClosureCtx, ElementKind, Size, shape};
+use super::{Closure, ClosureCtx, Condition, ElementKind, Size, shape};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets};
 
 /// 一次渲染中已解析好的字段：字段名已按 context 前缀限定，校验错误已就位。组件从它取控件属性，渲染完控件后交回 `wrap` 套上 label、helper 与 error 外壳。
@@ -18,13 +18,36 @@ pub struct PreparedField<'a> {
     pub name: String,
     pub(super) field: Field,
     pub(super) base: ClosureCtx<'a>,
+    own_visible_when: Option<Condition>,
     leaf: Option<shape::Leaf>,
 }
 
 impl<'a> PreparedField<'a> {
     pub(super) fn new(mut field: Field, ctx: &ClosureCtx<'a>) -> Self {
+        let own_visible_when = field.visible_when.clone();
+        if let Some(parent) = ctx.inherited_condition() {
+            field.visible_when = Some(match field.visible_when.take() {
+                Some(own) => parent.clone().and(own),
+                None => parent.clone(),
+            });
+        }
         let name = ctx.qualify(&field.name.get(ctx));
         super::nested::record(ctx, &name, &field);
+        if super::nested::collecting(ctx) && !field.slots.is_empty() {
+            let slot_ctx = ctx.for_field(&name, field.state.as_deref());
+            if field.visible.get(&slot_ctx) || super::nested::collecting_hidden(&slot_ctx) {
+                let mut buf = crate::sdui::HtmlBuffer::new();
+                let mut assets = crate::sdui::AssetCollector::new();
+                let mut sink = crate::sdui::RenderSink::new(&mut buf, &mut assets);
+                if let Some(cond) = &field.visible_when {
+                    field
+                        .slots
+                        .render_all(&slot_ctx.with_condition(cond), &mut sink);
+                } else {
+                    field.slots.render_all(&slot_ctx, &mut sink);
+                }
+            }
+        }
         if field.error.is_none() {
             field.error = ctx
                 .validation_error(&name)
@@ -34,6 +57,7 @@ impl<'a> PreparedField<'a> {
             name,
             field,
             base: *ctx,
+            own_visible_when,
             leaf: None,
         }
     }
@@ -159,7 +183,7 @@ impl<'a> PreparedField<'a> {
                 format!("field:{}", ctx.item_path(&self.name)),
             )
             .attr("x-data", self.field.wrapper_data.get(&ctx));
-        if let Some(condition) = &self.field.visible_when {
+        if let Some(condition) = &self.own_visible_when {
             attrs = attrs.attr("x-show", condition.expression(&ctx));
         }
         if resolved(&self.field.error, &ctx).is_some() {
@@ -187,8 +211,7 @@ impl<'a> PreparedField<'a> {
     fn wrapper_attributes(&self, ctx: &ClosureCtx<'_>) -> AttrBag {
         let mut attributes = AttrBag::new();
         let concealed = self
-            .field
-            .visible_when
+            .own_visible_when
             .as_ref()
             .is_some_and(|condition| !condition.matches_for_x_show(ctx));
         let declarations: Vec<String> = self

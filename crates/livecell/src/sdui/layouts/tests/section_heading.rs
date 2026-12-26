@@ -15,20 +15,13 @@ fn enabled() -> Condition {
 fn provider() -> Section {
     Section::make("SMS code")
         .description("Sign in with a one-time code")
-        .heading_suffix(
+        .header_actions(
             Toggle::make("sms_enabled")
                 .label("Enable SMS code")
                 .hidden_label(),
         )
         .body_visible_when(enabled())
-        .schema(
-            Schema::new().component(
-                TextInput::make("sms_name")
-                    .required()
-                    .visible_when(enabled())
-                    .saved(true),
-            ),
-        )
+        .schema(Schema::new().component(TextInput::make("sms_name").required().saved(true)))
 }
 
 fn render(section: &Section, state: &Value) -> String {
@@ -56,7 +49,7 @@ fn the_heading_suffix_follows_the_heading_and_help_mark_inside_the_title_row() {
     assert!(html.contains("Enable SMS code"), "{html}");
 
     let bare = render(
-        &Section::make("SMS code").heading_suffix(Toggle::make("sms_enabled")),
+        &Section::make("SMS code").header_actions(Toggle::make("sms_enabled")),
         &json!({}),
     );
     assert!(
@@ -143,12 +136,176 @@ fn the_suffix_control_and_concealed_fields_follow_the_field_rules_on_submit() {
 #[test]
 fn a_disabled_suffix_control_renders_locked_and_leaves_the_submit_surface() {
     let section =
-        || Section::make("SMS code").heading_suffix(Toggle::make("sms_enabled").disabled());
+        || Section::make("SMS code").header_actions(Toggle::make("sms_enabled").disabled());
     let html = render(&section(), &json!({"sms_enabled": true}));
     assert!(html.contains(" disabled"), "{html}");
     assert_eq!(
         Dehydrator::from_schema(Schema::new().component(section()))
             .apply(&json!({"sms_enabled": true})),
         json!({})
+    );
+}
+
+#[test]
+fn container_visible_when_propagates_to_child_validation_and_dehydration() {
+    use crate::sdui::layouts::{Fieldset, Grid, Group, Stack};
+
+    let on = || Condition::field("enabled").checked();
+    let toggle = || Toggle::make("enabled");
+    let child = |saved: bool| {
+        let field = TextInput::make("name").required();
+        if saved { field.saved(true) } else { field }
+    };
+
+    let builders: [(&str, Box<dyn Fn(bool) -> Schema>); 6] = [
+        (
+            "Section::body_visible_when",
+            Box::new(move |saved| {
+                Schema::new().component(
+                    Section::make("选项")
+                        .header_actions(toggle())
+                        .body_visible_when(on())
+                        .schema(Schema::new().component(child(saved))),
+                )
+            }),
+        ),
+        (
+            "Section::visible_when",
+            Box::new(move |saved| {
+                Schema::new().component(toggle()).component(
+                    Section::make("选项")
+                        .visible_when(on())
+                        .schema(Schema::new().component(child(saved))),
+                )
+            }),
+        ),
+        (
+            "Stack::visible_when",
+            Box::new(move |saved| {
+                Schema::new().component(toggle()).component(
+                    Stack::make()
+                        .visible_when(on())
+                        .schema(Schema::new().component(child(saved))),
+                )
+            }),
+        ),
+        (
+            "Group::visible_when",
+            Box::new(move |saved| {
+                Schema::new().component(toggle()).component(
+                    Group::make()
+                        .visible_when(on())
+                        .schema(Schema::new().component(child(saved))),
+                )
+            }),
+        ),
+        (
+            "Grid::visible_when",
+            Box::new(move |saved| {
+                Schema::new().component(toggle()).component(
+                    Grid::make(2u8)
+                        .visible_when(on())
+                        .schema(Schema::new().component(child(saved))),
+                )
+            }),
+        ),
+        (
+            "Fieldset::visible_when",
+            Box::new(move |saved| {
+                Schema::new().component(toggle()).component(
+                    Fieldset::make("选项")
+                        .visible_when(on())
+                        .schema(Schema::new().component(child(saved))),
+                )
+            }),
+        ),
+    ];
+
+    let off_blank = json!({"enabled": false, "name": ""});
+    let off_old = json!({"enabled": false, "name": "old"});
+    let on_blank = json!({"enabled": true, "name": ""});
+    let on_old = json!({"enabled": true, "name": "old"});
+
+    for (label, build) in &builders {
+        // 默认：关闭时不校验、旧值不提交。
+        let schema = build(false);
+        assert_eq!(
+            Validator::from_schema(schema.clone()).run(&off_blank).len(),
+            0,
+            "{label}"
+        );
+        assert_eq!(
+            Dehydrator::from_schema(schema.clone()).apply(&off_old),
+            json!({"enabled": false}),
+            "{label}"
+        );
+        assert_eq!(
+            Validator::from_schema(schema.clone()).run(&on_blank).len(),
+            1,
+            "{label}"
+        );
+        assert_eq!(
+            Dehydrator::from_schema(schema).apply(&on_old),
+            on_old,
+            "{label}"
+        );
+
+        // 显式 saved(true)：关闭时不校验，但旧值保留进提交面。
+        let saved_schema = build(true);
+        assert_eq!(
+            Validator::from_schema(saved_schema.clone())
+                .run(&off_blank)
+                .len(),
+            0,
+            "{label}"
+        );
+        assert_eq!(
+            Dehydrator::from_schema(saved_schema).apply(&off_old),
+            off_old,
+            "{label}"
+        );
+    }
+
+    // 多层嵌套条件合取（Section::body_visible_when(a) + Grid::visible_when(b)）。
+    let nested = Schema::new().component(
+        Section::make("外层")
+            .header_actions((Toggle::make("a"), Toggle::make("b")))
+            .body_visible_when(Condition::field("a").checked())
+            .schema(
+                Schema::new().component(
+                    Grid::make(1u8)
+                        .visible_when(Condition::field("b").checked())
+                        .schema(Schema::new().component(TextInput::make("secret").required())),
+                ),
+            ),
+    );
+    assert_eq!(
+        Validator::from_schema(nested.clone())
+            .run(&json!({"a": true, "b": false, "secret": ""}))
+            .len(),
+        0
+    );
+    assert_eq!(
+        Validator::from_schema(nested)
+            .run(&json!({"a": true, "b": true, "secret": ""}))
+            .len(),
+        1
+    );
+
+    // 纯视觉折叠：collapsed() 仍参与校验与提交。
+    let collapsed = Schema::new().component(
+        Section::make("高级")
+            .collapsed()
+            .schema(Schema::new().component(TextInput::make("token").required())),
+    );
+    assert_eq!(
+        Validator::from_schema(collapsed.clone())
+            .run(&json!({"token": ""}))
+            .len(),
+        1
+    );
+    assert_eq!(
+        Dehydrator::from_schema(collapsed).apply(&json!({"token": "abc"})),
+        json!({"token": "abc"})
     );
 }

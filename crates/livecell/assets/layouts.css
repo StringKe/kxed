@@ -42,6 +42,16 @@
   gap: var(--kxed-space-3);
 }
 
+.kxed-section-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  padding-block-start: var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-border);
+}
+
 /* <details> 保持默认的 block 盒。把它改成 grid 或 flex 会让部分浏览器不再隐藏收起时的内容，折叠因此失效；间距改由内部盒自己承担。选择器带上元素名，取值因此不依赖本表与 components.css 的加载先后。 */
 details.kxed-section-collapsible {
   display: block;

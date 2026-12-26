@@ -23,6 +23,15 @@ pub use form_change::FormChangeHandler;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{fmt::Display, future::Future, str::FromStr};
+/// 资源表单、服务端校验与提交面转换的触发场景。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormScope {
+    Create,
+    Edit,
+    InlineEdit,
+    Import,
+}
+
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。实现方把数据操作写成 `async fn`；声明成 `impl ResourceReply` 是为了页面的 mount 与 event future 可跨线程。
 #[diagnostic::on_unimplemented(
     message = "`{Self}` 未实现 `ResourceContract`",
@@ -121,12 +130,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn tree_parent() -> Option<&'static str> {
         None
     }
-    /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`，或分别覆盖 `create_form` / `edit_form`。
+    /// 新建与编辑共用的基础表单。要按场景分叉或捕获 `&self`（如 DB/service 句柄）时覆写 `form_for(&self, scope)`。
     fn form() -> Schema;
-    fn create_form(&self) -> Schema {
-        Self::form()
-    }
-    fn edit_form(&self) -> Schema {
+    /// 按场景返回对应表单：`Create` / `Edit` / `InlineEdit` / `Import` 共用这一唯一入口，默认返回 `Self::form()`。
+    fn form_for(&self, scope: FormScope) -> Schema {
+        let _ = scope;
         Self::form()
     }
     /// 详情页下方的内嵌关联子表 Tab，默认空；`Panel::resource::<R>()` 构造 `ViewPage` 时自动挂载。
@@ -146,27 +154,15 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn detail(record: &Value) -> Schema {
         Schema::new().component(Self::infolist(record))
     }
-    /// 保存前的服务端校验，默认按 `form()` 派生：字段规则在服务端执行，不可见字段不校验。增减字段写成 `Validator::from_schema(Self::form()).field(&extra).without("name")`。
-    fn validator() -> Validator {
-        Validator::from_schema(Self::form())
+    /// 保存、行内编辑与导入共用的唯一服务端校验入口，默认从 `self.form_for(scope)` 派生：字段规则在服务端执行，不可见字段不校验。
+    fn validator_for(&self, scope: FormScope) -> Validator {
+        Validator::from_schema(self.form_for(scope))
     }
-    fn create_validator(&self) -> Validator {
-        Validator::from_schema(self.create_form())
+    /// 保存、行内编辑与导入共用的唯一提交面转换入口，默认从 `self.form_for(scope)` 派生：disabled 与不可见字段不进提交面，表单外的键一律丢弃。
+    fn dehydrator_for(&self, scope: FormScope) -> Dehydrator {
+        Dehydrator::from_schema(self.form_for(scope))
     }
-    fn edit_validator(&self) -> Validator {
-        Validator::from_schema(self.edit_form())
-    }
-    /// 提交面转换，默认按 `form()` 派生：disabled 与不可见字段不进提交面，表单外的键一律丢弃，`create` 与 `update` 只收到表单字段。`create_dehydrator` / `edit_dehydrator` 分别默认从对应表单派生。
-    fn dehydrator() -> Dehydrator {
-        Dehydrator::from_schema(Self::form())
-    }
-    fn create_dehydrator(&self) -> Dehydrator {
-        Dehydrator::from_schema(self.create_form())
-    }
-    fn edit_dehydrator(&self) -> Dehydrator {
-        Dehydrator::from_schema(self.edit_form())
-    }
-    /// 编辑页回显与刷新用的记录投影：默认合并 `record_value(record)` 与 `self.edit_form()` 声明的字段，保证覆写 `edit_form(&self)` 新增的字段在编辑页加载与保存后刷新时都能正确回显。
+    /// 编辑页回显与刷新用的记录投影：默认合并 `record_value(record)` 与 `self.form_for(FormScope::Edit)` 声明的字段，保证覆写 `form_for` 新增的字段在编辑页加载与保存后刷新时都能正确回显。
     fn edit_record_value(&self, record: &Self::Record) -> Value {
         projection::default_edit_record_value(self, record)
     }

@@ -66,7 +66,7 @@ impl<R: ResourceContract> EditPage<R> {
                 }
             };
         let resource = &self.resource;
-        let schema = resource.edit_form();
+        let schema = resource.form_for(crate::fly::resource::FormScope::Edit);
         let id_str = id.to_string();
         let form_viewer = viewer.with_fresh_result();
         let load_form = async {

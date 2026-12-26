@@ -309,7 +309,9 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                     form::render(
                         ctx,
                         FormView {
-                            schema: self.resource.create_form(),
+                            schema: self
+                                .resource
+                                .form_for(crate::fly::resource::FormScope::Create),
                             key: None,
                             submit,
                             cancel,

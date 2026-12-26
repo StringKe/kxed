@@ -33,16 +33,18 @@ impl ResourceContract for SplitFormMembers {
         Schema::new().component(TextInput::make("name").label("Name").required())
     }
 
-    fn create_form(&self) -> Schema {
-        Self::form().component(
-            TextInput::make("invite_code")
-                .label("Invite Code")
-                .required(),
-        )
-    }
-
-    fn edit_form(&self) -> Schema {
-        Self::form().component(TextInput::make("edit_note").label("Edit Note").required())
+    fn form_for(&self, scope: crate::fly::FormScope) -> Schema {
+        match scope {
+            crate::fly::FormScope::Create => Self::form().component(
+                TextInput::make("invite_code")
+                    .label("Invite Code")
+                    .required(),
+            ),
+            crate::fly::FormScope::Edit => {
+                Self::form().component(TextInput::make("edit_note").label("Edit Note").required())
+            }
+            _ => Self::form(),
+        }
     }
 
     async fn access(
@@ -306,4 +308,39 @@ async fn view_page_header_demotes_extra_primary_actions_and_handles_missing_key_
         .await
         .expect("mount list with missing key_field");
     list.assert_see("MissingKey");
+}
+
+#[test]
+fn overriding_validator_for_applies_consistently_across_all_form_scopes() {
+    use crate::fly::FormScope;
+    use crate::sdui::Validator;
+
+    struct CustomValidated;
+    impl ResourceContract for CustomValidated {
+        type Id = u64;
+        type Record = Value;
+        fn label() -> String {
+            "CustomValidated".into()
+        }
+        fn form() -> Schema {
+            Schema::new().component(TextInput::make("name").required())
+        }
+        fn validator_for(&self, _scope: FormScope) -> Validator {
+            Validator::new()
+        }
+    }
+
+    let resource = CustomValidated;
+    let blank = json!({"name": ""});
+    for scope in [
+        FormScope::Create,
+        FormScope::Edit,
+        FormScope::InlineEdit,
+        FormScope::Import,
+    ] {
+        assert!(
+            resource.validator_for(scope).run(&blank).is_empty(),
+            "{scope:?}"
+        );
+    }
 }

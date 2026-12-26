@@ -3,7 +3,8 @@
 use super::{PreparedField, resolved};
 use crate::sdui::overlay::{help_mark, tooltip_id};
 use crate::sdui::schema::field::{FieldChrome, humanize};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
+use crate::sdui::schema::slot::render_wrapped_slot;
+use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, SchemaSlot};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl PreparedField<'_> {
@@ -76,14 +77,7 @@ impl PreparedField<'_> {
             FieldChrome::Boolean => self.render_titled_label(ctx, sink),
             _ => self.render_header(ctx, header_action, sink),
         }
-        if let (None, Some(component)) = (&slots.after_label, &self.field.after_label_component) {
-            let body = Lazy::new(|s| component.render(ctx, s));
-            sink.render(crate::view! {
-                <div class={ElementKind::SLOT_AFTER_LABEL.default_classes()}>{body}</div>
-            });
-        } else {
-            render_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, sink);
-        }
+        render_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, sink);
         render_slot(ElementKind::SLOT_BELOW_LABEL, &slots.below_label, ctx, sink);
     }
 
@@ -298,16 +292,9 @@ fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
 
 fn render_slot(
     kind: ElementKind,
-    slot: &Option<Closure<String>>,
+    slot: &Option<SchemaSlot>,
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    let Some(slot) = slot else {
-        return;
-    };
-    let content = slot.get(ctx);
-    crate::view! {
-        <div class={kind.default_classes()}>{PreEscaped(content.as_str())}</div>
-    }
-    .render_to(sink);
+    render_wrapped_slot(kind.default_classes(), slot, ctx, sink);
 }

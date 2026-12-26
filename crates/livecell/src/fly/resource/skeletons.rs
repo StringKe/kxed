@@ -45,9 +45,9 @@ impl PageSkeletons {
         let form = |schema| shaped("form", shape::of(&schema, &blank), "");
         Self {
             list: list(resource, routes, layout),
-            create: form(resource.create_form()),
+            create: form(resource.form_for(crate::fly::resource::FormScope::Create)),
             view: view(resource),
-            edit: form(resource.edit_form()),
+            edit: form(resource.form_for(crate::fly::resource::FormScope::Edit)),
         }
     }
 }

@@ -63,7 +63,7 @@ macro_rules! field_layout_builders {
     };
 }
 
-/// 生成 label 与控件周围八个内容槽的 builder，槽内是已转义或渲染好的 HTML 字符串。
+/// 生成 label 与控件周围八个内容槽的 builder，统一接收文本、组件、Action、元组、数组与闭包。
 #[macro_export]
 macro_rules! field_slot_builders {
     () => {
@@ -82,8 +82,8 @@ macro_rules! field_slot_builders {
 #[macro_export]
 macro_rules! field_slot_builder {
     ($slot:ident) => {
-        pub fn $slot(mut self, content: impl $crate::sdui::IntoClosure<String>) -> Self {
-            self.field.slots.$slot = Some(content.into_closure());
+        pub fn $slot<M>(mut self, content: impl $crate::sdui::IntoSchemaSlot<M>) -> Self {
+            self.field.slots.$slot = Some(content.into_schema_slot());
             self
         }
     };

@@ -1,15 +1,19 @@
 //! Group 与 Stack：照 Mantine 的同名组件，只负责把一组组件排成一行或一列，不带任何 chrome。
 //! 默认值照 Mantine：间距 md，Group 换行、竖向居中、靠起始端，Stack 横向拉伸、靠顶端。只有偏离默认的取值写进 inline 变量，默认外观全由 CSS 给出。
 
-use super::builders::layout_visibility_builders;
-use super::span::{GridColumns, layouts_style, span_declarations, style_attribute};
+use super::builders::{layout_condition_builders, layout_visibility_builders};
+use super::span::{
+    GridColumns, effective_condition, layouts_style, span_declarations, style_attribute,
+};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, IntoSchema, Schema, SchemaSource,
-    Size, field_api::component_asset_builders, shape,
+    Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
+    SchemaSource, Size, field_api::component_asset_builders, shape,
 };
 use crate::sdui::widgets::css_length;
-use crate::sdui::{Assets, Lazy, RenderSink, RenderSsr, push_assets, push_style};
+use crate::sdui::{
+    Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style,
+};
 
 /// 主轴上的排布，对应 CSS `justify-content`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +68,7 @@ macro_rules! flex_layout {
             component_asset_builders!(assets);
             crate::sdui::layouts::layout_span_builders!(span);
             layout_visibility_builders!();
+            layout_condition_builders!();
 
             pub fn schema(mut self, schema: impl IntoSchema) -> Self {
                 self.schema = schema.into_schema();
@@ -106,31 +111,49 @@ macro_rules! flex_layout {
             fn render_box(
                 &self,
                 kind: ElementKind,
-                declarations: Vec<String>,
+                mut declarations: Vec<String>,
                 grow: bool,
                 title: Option<String>,
                 ctx: &ClosureCtx<'_>,
                 sink: &mut RenderSink<'_>,
             ) {
+                let cond = effective_condition(ctx, self.visible_when.as_ref());
+                let child_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
                 if !self.visible.get(ctx) {
                     if collecting_hidden(ctx) {
-                        self.schema.get(ctx).render(ctx, sink);
+                        self.schema.get(&child_ctx).render(&child_ctx, sink);
                     }
                     return;
                 }
                 let _shape = shape::open(
-                    ctx,
+                    &child_ctx,
                     shape::Block::Grid,
                     &GridColumns::default(),
                     &self.span,
                 );
-                let style = style_attribute(declarations);
-                let grow = grow.then_some("");
+                let mut attrs = AttrBag::new().class(kind.default_classes());
+                if let Some(condition) = &self.visible_when {
+                    attrs = attrs
+                        .attr("x-data", "{}")
+                        .attr("x-show", condition.expression(ctx));
+                    if !condition.matches_for_x_show(ctx) {
+                        declarations.push("display:none".to_string());
+                    }
+                }
+                if let Some(style) = style_attribute(declarations) {
+                    attrs = attrs.attr("style", style);
+                }
+                if let Some(title) = title {
+                    attrs = attrs.attr("title", title);
+                }
+                if grow {
+                    attrs = attrs.data("grow", "");
+                }
                 let body = Lazy::new(|s: &mut RenderSink<'_>| {
-                    self.schema.get(ctx).render(ctx, s);
+                    self.schema.get(&child_ctx).render(&child_ctx, s);
                 });
                 crate::view! {
-                    <div class={kind.default_classes()} style=style title=title.as_deref() data-grow=grow>{body}</div>
+                    <div ..attrs>{body}</div>
                 }
                 .render_to(sink);
                 push_style(sink, layouts_style());
@@ -150,6 +173,7 @@ macro_rules! flex_layout {
 pub struct Group {
     schema: SchemaSource,
     visible: Closure<bool>,
+    visible_when: Option<Condition>,
     span: ColumnSpan,
     assets: Assets,
     gap: Option<Size>,
@@ -166,6 +190,7 @@ impl Group {
         Self {
             schema: Schema::new().into_schema(),
             visible: Closure::value(true),
+            visible_when: None,
             span: ColumnSpan::default(),
             assets: Assets::default(),
             gap: None,
@@ -229,6 +254,7 @@ flex_layout!(Group);
 pub struct Stack {
     schema: SchemaSource,
     visible: Closure<bool>,
+    visible_when: Option<Condition>,
     span: ColumnSpan,
     assets: Assets,
     gap: Option<Size>,
@@ -241,6 +267,7 @@ impl Stack {
         Self {
             schema: Schema::new().into_schema(),
             visible: Closure::value(true),
+            visible_when: None,
             span: ColumnSpan::default(),
             assets: Assets::default(),
             gap: None,

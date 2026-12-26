@@ -8,7 +8,7 @@ mod render_tests;
 use super::{OverlaySize, state_key};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource,
+    Closure, ClosureCtx, IntoClosure, IntoSchema, IntoSchemaSlot, Schema, SchemaSlot, SchemaSource,
     field_api::component_asset_builders,
 };
 use crate::sdui::value::boolean_state;
@@ -81,7 +81,8 @@ pub struct Drawer {
     pub(super) placement: DrawerPlacement,
     pub(super) size: Closure<OverlaySize>,
     pub(super) schema: SchemaSource,
-    pub(super) footer: Option<SchemaSource>,
+    pub(super) header_actions: Option<SchemaSlot>,
+    pub(super) footer: Option<SchemaSlot>,
     pub(super) trigger: Option<ActionChrome>,
     pub(super) open: Closure<bool>,
     pub(super) live: bool,
@@ -104,6 +105,7 @@ impl Drawer {
             placement: DrawerPlacement::default(),
             size: Closure::value(OverlaySize::default()),
             schema: Schema::new().into_schema(),
+            header_actions: None,
             footer: None,
             trigger: None,
             open: Closure::value(false),
@@ -146,9 +148,15 @@ impl Drawer {
         self
     }
 
+    /// 标题栏右侧的附加操作区（位于关闭按钮前），接收任意 `SchemaSlot`。
+    pub fn header_actions<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
+        self.header_actions = Some(content.into_schema_slot());
+        self
+    }
+
     /// 底部操作区，通常放提交与取消按钮，面板内容滚动时它保持可见。
-    pub fn footer(mut self, schema: impl IntoSchema) -> Self {
-        self.footer = Some(schema.into_schema());
+    pub fn footer<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
+        self.footer = Some(content.into_schema_slot());
         self
     }
 

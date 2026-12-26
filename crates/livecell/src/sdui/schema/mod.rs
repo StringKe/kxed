@@ -8,6 +8,7 @@ pub mod field_api;
 pub(crate) mod nested;
 mod nodes;
 pub mod prepared;
+mod slot;
 pub mod state_attrs;
 mod theme;
 pub mod validation;
@@ -22,6 +23,11 @@ pub use nodes::{
     IntoSchema, Schema, SchemaComponent, SchemaComponentExt, SchemaNode, SchemaSource,
 };
 pub use prepared::{ChoiceControlKind, PreparedField};
+pub(crate) use slot::render_wrapped_slot;
+pub use slot::{
+    ClosureMarker, ComponentMarker, IntoSchemaSlot, OptionMarker, SchemaSlot, SliceMarker,
+    TextMarker, TupleMarker,
+};
 pub use state_attrs::{
     CLASS_ATTRIBUTE, DIRTY_ATTRIBUTE, LOADING_ATTRIBUTE, OFFLINE_ATTRIBUTE, StateAttributes,
     StateAttrs, StateTrigger, TARGET_ATTRIBUTE,

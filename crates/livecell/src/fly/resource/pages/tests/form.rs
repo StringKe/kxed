@@ -81,11 +81,7 @@ impl ResourceContract for Integrations {
             )
     }
 
-    fn create_form(&self) -> Schema {
-        self.dynamic_form()
-    }
-
-    fn edit_form(&self) -> Schema {
+    fn form_for(&self, _scope: crate::fly::FormScope) -> Schema {
         self.dynamic_form()
     }
 

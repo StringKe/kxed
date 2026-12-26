@@ -117,12 +117,12 @@ fn nested_editors_and_field_actions_keep_child_assets() {
     );
 
     let custom = crate::script!(remote: "https://example.test/hint.js");
-    let field = TextInput::make("name")
-        .after_label("说明")
-        .hint_action(Action::make("first").label("确认"))
-        .hint_action(Action::make("second").modal_schema(
-            Schema::new().component(MaskInput::make("phone", "9999").script(custom)),
-        ));
+    let field = TextInput::make("name").after_label((
+        "说明",
+        Action::make("first").label("确认"),
+        Action::make("second")
+            .modal_schema(Schema::new().component(MaskInput::make("phone", "9999").script(custom))),
+    ));
     let errors = std::collections::BTreeMap::new();
     let state = crate::sdui::actions::modal_testing::open_state(&["second"]);
     let viewer = Viewer::anonymous();

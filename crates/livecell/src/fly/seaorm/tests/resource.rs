@@ -79,7 +79,9 @@ pub(super) async fn contract_crud(db: &DatabaseConnection) {
     let resource = Notes(notes(db.clone(), Arc::new(AtomicBool::new(true))));
     let (alpha, beta) = (viewer("resource-alpha"), viewer("resource-beta"));
     let submitted = json!({"displayName": "Through contract", "score": 3, "tenantId": "resource-beta", "secret": "forged"});
-    let posted = Notes::dehydrator().apply(&submitted);
+    let posted = resource
+        .dehydrator_for(crate::fly::FormScope::Create)
+        .apply(&submitted);
     assert_eq!(
         posted,
         json!({"displayName": "Through contract", "score": 3})

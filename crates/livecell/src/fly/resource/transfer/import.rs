@@ -209,8 +209,11 @@ async fn create_row<R: ResourceContract>(
     }
     let data = Value::Object(data);
     let viewer = &request.viewer;
-    ResourceError::validate_localized(&R::validator(), &data, viewer, &request.language)?;
-    let submitted = R::dehydrator().apply_as(&data, viewer, RenderOperation::Event);
+    let validator = resource.validator_for(crate::fly::resource::FormScope::Import);
+    ResourceError::validate_localized(&validator, &data, viewer, &request.language)?;
+    let submitted = resource
+        .dehydrator_for(crate::fly::resource::FormScope::Import)
+        .apply_as(&data, viewer, RenderOperation::Event);
     let id = resource.create(viewer, &submitted).await?;
     crate::fly::resource::audit::record_mutation::<R>(
         viewer,

@@ -310,6 +310,9 @@ fn write_footer(
         if let Some(rc) = ctx.render_ctx() {
             rc.render_hook_to(OverlayHook::ModalFooterBefore, payload, sink);
         }
+        if let Some(footer) = &modal.footer {
+            footer.render(ctx, sink);
+        }
         secondary.render_with_context(ctx, sink);
         submit.render_with_context(ctx, sink);
         if let Some(rc) = ctx.render_ctx() {

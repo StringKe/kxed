@@ -223,6 +223,12 @@ impl SchemaSource {
     }
 }
 
+impl SchemaComponent for SchemaSource {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.get(ctx).render(ctx, sink);
+    }
+}
+
 #[diagnostic::on_unimplemented(
     message = "`{Self}` 无法转换为 `SchemaSource`（未实现 `IntoSchema`）",
     label = "传入 `Schema`、`Vec<SchemaNode>` 或闭包 `|ctx: &ClosureCtx<'_>| -> Schema`",

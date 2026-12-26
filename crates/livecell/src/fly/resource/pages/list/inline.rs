@@ -1,13 +1,10 @@
 use super::ListPage;
 use crate::fly::i18n;
-use crate::fly::resource::access::authorize;
-use crate::fly::resource::feedback::notify_error;
-use crate::fly::resource::procedures as slots;
 use crate::fly::resource::{
-    ActionTarget, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
-    ResourceOperation,
+    ActionTarget, FormScope, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
+    ResourceOperation, access::authorize, audit, denied, feedback::notify_error,
+    procedures as slots,
 };
-use crate::fly::resource::{audit, denied};
 use crate::sdui::table::TableEdit;
 use crate::sdui::{ClosureCtx, ComponentEvent, EventCtx, RenderOperation, Table, cell_text};
 use serde_json::{Map, Value};
@@ -218,21 +215,25 @@ impl<R: ResourceContract> ListPage<R> {
             .map(|record| record.value().clone())
             .unwrap_or_else(|| Value::Object(Map::new()));
         crate::sdui::schema::dehydrate::set_path(&mut candidate, &edit.column, edit.value.clone());
-        let field_errors =
-            R::validator().run_localized(&candidate, ctx.viewer(), RenderOperation::Event, &*ctx);
-        if let Some(message) = field_errors
-            .get(&edit.column)
-            .and_then(|messages| messages.first())
-        {
+        let (r, s, op) = (
+            &self.resource,
+            FormScope::InlineEdit,
+            RenderOperation::Event,
+        );
+        let errs = r
+            .validator_for(s)
+            .run_localized(&candidate, ctx.viewer(), op, &*ctx);
+        if let Some(message) = errs.get(&edit.column).and_then(|m| m.first()) {
             self.reload(ctx).await;
             notify_error(ctx, &ResourceError::invalid(message.clone()));
             return None;
         }
-        let in_form = R::form()
+        let in_form = r
+            .form_for(s)
             .field_names()
             .iter()
-            .any(|name| name == &edit.column);
-        let dehydrated = R::dehydrator().apply_as(&candidate, ctx.viewer(), RenderOperation::Event);
+            .any(|n| n == &edit.column);
+        let dehydrated = r.dehydrator_for(s).apply_as(&candidate, ctx.viewer(), op);
         let value = match crate::store::get_path(&dehydrated, &edit.column).cloned() {
             Some(value) => value,
             None if !in_form => edit.value.clone(),
