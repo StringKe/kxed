@@ -107,6 +107,12 @@ pub fn register_metrics() {
     }
 }
 
+/// 是否登记了 reporter；没有时，失败处自己写一条 `error` 日志。
+#[doc(hidden)]
+pub fn is_reporting() -> bool {
+    ACTIVE.read().is_some()
+}
+
 /// 框架在错误产生处调用；没有 reporter 时不构造事件。
 #[doc(hidden)]
 pub fn report_error(event: impl FnOnce() -> ErrorEvent) {

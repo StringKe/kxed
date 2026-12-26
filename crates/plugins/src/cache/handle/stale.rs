@@ -112,7 +112,7 @@ impl Cache {
         let refresh = async move {
             match catch_handler_panic(("cache", "stale-refresh"), async { compute().await }).await {
                 Err(panic) => {
-                    tracing::warn!(location = ?panic.location, "cache: stale refresh panicked, serving the old value");
+                    tracing::error!(location = ?panic.location, "cache: stale refresh panicked, serving the old value");
                 }
                 Ok(Ok(value)) => {
                     if let Some(stored) = encode(&value, fresh, stale)

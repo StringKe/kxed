@@ -37,6 +37,20 @@ match client.get(url).json::<Rates>().await {
 | `Event { name, handler }` | 领域事件订阅函数返回 `Err` | `durable` 订阅每次失败尝试各报一次；panic 归入 `Panic { surface: "event" }` |
 | `Reported` | 业务代码显式调用 `ctx.report(&error)` | 取 `CallFailure::code` 与调用处 `location`，请求内调用自动附带 `request_id` |
 
+## 没有注册回调时的日志
+
+不注册 `App::report_errors` 也能在 `error` 日志里看到后台失败。
+
+| 失败 | 日志 | 字段 |
+| --- | --- | --- |
+| 任务结算为 `failed`、`dead` 或 `lost` | `Task failed`，注册回调后不写。接管次数用尽的 `lost` 另有自己的一条，始终写 | `task_id`、`name`、`status`、`code`、`error` |
+| 事件订阅函数返回 `Err` | `event subscriber returned an error`，按事件限频，始终写 | `event_name`、`handler`、`error`、`suppressed` |
+| `durable` 订阅用尽重试 | 按投递任务写 `Task failed`，`error` 里有事件名与订阅者名。中途失败的尝试不写 | 同任务 |
+| panic | 由截获处写一条，始终写 | 源码 `location`，任务另带 `task_id` 与 `name` |
+
+- `error` 取业务错误的 `CallFailure` 文本，错误类型是 `String` 时取原文，最长 1024 字节。其他没有实现 `CallFailure` 的类型只写 `business error without CallFailure`。
+- `AppErr::internal` 的原文不进这条日志，`error` 只有 `internal error`。原文在产生处的 `handler internal error` 日志里。panic 文本同样不写。
+
 ## 定位漏报
 
 1. 确认发生的是自动上报范围内的错误，或者业务已调用 `ctx.report`。例如业务返回 400 时，不能仅凭 HTTP 状态期待自动事件。

@@ -801,6 +801,10 @@
 
 ### 变更
 
+- **没有注册 `App::report_errors` 时，后台失败也写 `error` 日志（`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。字段与脱敏范围见[没有注册回调时的日志](crates/core/src/report/README.md#没有注册回调时的日志)。
+  - 任务结算为 `failed`、`dead` 或 `lost` 时写一条 `Task failed`，带 `task_id`、`name`、`status`、`code` 与 `error`。此前只计指标，日志里没有记录。注册了回调的应用不写这条。
+  - 事件订阅函数返回 `Err`、任务接管次数用尽、认证观察者 panic 与缓存后台刷新 panic 的日志由 `warn` 改为 `error`。按 `error` 级别告警的应用会开始收到它们。
+
 - **语言页签不再翻转整块面板，只有填写的内容按该语言排版（`kxed-livecell`：`sdui`）**。`LocalizedTabs` 的乌尔都语、阿拉伯语页签里，标签、提示、分栏与工具栏现在跟随后台页面的语言。`TextInput`（`type="text"`）、`Textarea` 与 `MarkdownEditor` 的输入框自己写上 `lang` 与 `dir`，`RichText` 编辑区不变。依赖面板 `dir` 的应用样式改为匹配输入框。
 
 - **HTTP 层改为自有实现，移除 axum（`kxed`、`kxed-core`、`kxed-plugins`）**。逐项迁移见[升级指南](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp)。

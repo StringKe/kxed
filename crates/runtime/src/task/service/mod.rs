@@ -14,7 +14,7 @@ mod census;
 mod chain;
 mod control;
 mod cron;
-mod dead;
+pub(crate) mod dead;
 mod error;
 mod handle;
 mod inspect;

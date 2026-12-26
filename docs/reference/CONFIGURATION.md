@@ -418,7 +418,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
   - 命令进程（`./app <command>`）：日志同步写往 stderr（把干净的 stdout 留给命令输出），默认级别 `warn`，传 `-v` / `-vv` 可切为 `info` / `debug`。
   - 用 `.logging(Logging::new().filter("info,kxed_runtime::task=debug"))` 调整过滤条件。`.layer(my_layer)` 接入采集器，`.without_logging()` 由应用初始化 subscriber。见[日志命名](../maintainers/NAMING.md#7-指标告警日志与-span)。
 - 按天自动轮转本地日志文件：在无外部日志收集器的机器上，写 `.logging(Logging::from_env()?.file("/var/log/orders", LogRotation::Daily).max_files(14))` 即可按 UTC 零点切分写出 `<程序名>.<YYYY-MM-DD>.log`（默认保留 7 天，只清理同名程序前缀的旧日志，目录不可写或 `max_files(0)` 时启动报 `LoggingError::File`）。
-- `App::report_errors(reporter)` 收集 HTTP 5xx、捕获的 panic、失败或丢失的任务、死信和订阅者错误。应用主动捕获的错误用 `ctx.report(&error)` 上报。
+- `App::report_errors(reporter)` 收集 HTTP 5xx、捕获的 panic、失败或丢失的任务、死信和订阅者错误。应用主动捕获的错误用 `ctx.report(&error)` 上报。没有注册时，失败的任务写一条 `error` 日志，见[没有注册回调时的日志](../../crates/core/src/report/README.md#没有注册回调时的日志)。
 - 报告只含错误码、源码位置、`request_id` 和 `trace_id`。`dont_report(["conflict"])` 忽略指定错误码，`report_sample(0.5)` 设置采样率。见[错误报告](../../crates/core/src/report/README.md)。
 - 阻塞文件读写的停机表现：插件托管池 `PluginTasks::spawn_blocking` 到停机时限即刻放弃等待；而直接调 `tokio::task::spawn_blocking` 或 `tokio::fs`（含静态文件与 TLS 证书热重载）若卡在慢盘 I/O 上，退出时最多额外等待 2 秒后强制结束（见 [SPEC 第 13 节](SPEC.md#13-生命周期)）。
 

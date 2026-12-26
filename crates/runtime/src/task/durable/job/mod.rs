@@ -187,7 +187,7 @@ impl Job {
                         .metrics
                         .record_terminal(target.name, mode, status, elapsed);
                     crate::task::durable::report_settled(target.name, status, false);
-                    tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
+                    tracing::error!(task_id = %admission.id, name = target.name, status = status.as_str(), attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
                     Ok(Ran::Settled)
                 }
                 Ok(Ok(false)) => Ok(Ran::Released),

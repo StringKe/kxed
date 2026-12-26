@@ -21,12 +21,12 @@ impl RuntimeShared {
             .ledger
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .cancel(entry.clone(), wire, self.settings.result_ttl);
+            .cancel(entry.clone(), wire.clone(), self.settings.result_ttl);
         if let Some(retention) = retention {
             self.idempotency
                 .mark_terminal(entry.id, retention.generation, retention.expires);
             if entry.durable.is_none() {
-                self.record_terminal(entry, TaskStatus::Cancelled);
+                self.record_terminal(entry, TaskStatus::Cancelled, &wire);
             }
         }
         self.remove_waiting(entry.id);
@@ -60,13 +60,13 @@ impl RuntimeShared {
             entry.mark_panicked();
         }
         if let Some(lease) = &entry.durable {
-            lease.offer(status, wire);
+            lease.offer(status, wire.clone());
         }
         self.idempotency
             .mark_terminal(entry.id, retention.generation, retention.expires);
         // 持久任务的本机结算仅作为候选值，待存储端 finish 提交胜出后再记录终态指标。
         if entry.durable.is_none() {
-            self.record_terminal(&entry, status);
+            self.record_terminal(&entry, status, &wire);
         }
         if entry.durable.as_ref().is_some_and(|lease| !lease.is_live()) {
             self.retire_stored(&entry);
@@ -74,7 +74,7 @@ impl RuntimeShared {
         true
     }
 
-    pub fn record_terminal(&self, entry: &Entry, status: TaskStatus) {
+    pub fn record_terminal(&self, entry: &Entry, status: TaskStatus, wire: &[u8]) {
         let elapsed = Instant::now().saturating_duration_since(entry.admitted_at);
         self.metrics
             .record_terminal(entry.name, entry.mode, status, elapsed);
@@ -94,6 +94,14 @@ impl RuntimeShared {
                 "heartbeat"
             );
         }
-        crate::task::durable::report_settled(entry.name, status, entry.has_panicked());
+        crate::task::durable::SettledTask {
+            id: entry.id,
+            name: entry.name,
+            status,
+            panicked: entry.has_panicked(),
+            runner: &*entry.runner,
+            wire,
+        }
+        .report();
     }
 }

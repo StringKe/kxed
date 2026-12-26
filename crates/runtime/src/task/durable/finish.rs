@@ -1,6 +1,10 @@
-use crate::task::TaskStatus;
+use crate::task::codec::decode_payload;
+use crate::task::registry::ErasedRunner;
+use crate::task::service::dead::describe_with;
 use crate::task::storage::{Inspection, TaskStore, TaskStoreError};
+use crate::task::{TaskId, TaskStatus};
 use bytes::Bytes;
+use std::panic::AssertUnwindSafe;
 use std::time::Duration;
 use tokio::time::error::Elapsed;
 
@@ -32,6 +36,51 @@ pub(crate) fn report_settled(name: &str, status: TaskStatus, panicked: bool) {
                 status: status.as_str(),
             })
         });
+    }
+}
+
+/// 已经提交终态的 Task，`wire` 是写下的结果。
+pub(crate) struct SettledTask<'a> {
+    pub id: TaskId,
+    pub name: &'static str,
+    pub status: TaskStatus,
+    pub panicked: bool,
+    pub runner: &'a dyn ErasedRunner,
+    pub wire: &'a [u8],
+}
+
+impl SettledTask<'_> {
+    /// 上报异常终态；没有登记 reporter 时写一条 `error` 日志。panic 的那次 attempt 已由 `TaskMetrics::record_panic` 写过，这里不再写。
+    pub fn report(&self) {
+        report_settled(self.name, self.status, self.panicked);
+        let failed = matches!(
+            self.status,
+            TaskStatus::Failed | TaskStatus::Dead | TaskStatus::Lost
+        );
+        if !failed || self.panicked || kxed_core::report::is_reporting() {
+            return;
+        }
+        // 业务错误的解码与 `Display` 是用户代码，在这里 panic 会带走调度循环。
+        let failure = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            describe_with(self.wire, |_, error| {
+                self.runner.business_failure(error).map_or_else(
+                    || (None, decode_payload::<String>(error).ok()),
+                    |(code, message)| (Some(code), Some(message)),
+                )
+            })
+        }))
+        .ok()
+        .flatten();
+        tracing::error!(
+            task_id = %self.id,
+            name = self.name,
+            status = self.status.as_str(),
+            code = failure.as_ref().map(|failure| failure.code),
+            error = failure
+                .as_ref()
+                .map_or("Task failure is unreadable", |failure| &failure.message),
+            "Task failed"
+        );
     }
 }
 

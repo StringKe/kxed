@@ -54,6 +54,8 @@ pub(crate) struct Entry {
     pub origin: TaskOrigin,
     pub priority: crate::task::TaskPriority,
     pub queue: Option<&'static str>,
+    /// `WorkItem` 在终态前已被取走，失败日志仍要用它解出业务错误的文本。
+    pub runner: Arc<dyn ErasedRunner>,
     pub durable: Option<Arc<crate::task::durable::ExecutionLease>>,
     pub cancellation: Arc<Cancellation>,
     pub changed: Notify,
@@ -156,6 +158,7 @@ impl Entry {
             origin,
             priority,
             queue,
+            runner: work.runner.clone(),
             durable,
             cancellation: Arc::new(Cancellation::new(linked_cancellation)),
             changed: Notify::new(),

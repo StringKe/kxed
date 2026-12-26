@@ -80,7 +80,7 @@ pub(crate) async fn invoke_event_on(
         Ok(EventOnOutcome::Handled) => {}
         Ok(EventOnOutcome::Failed { message, .. }) => {
             if let Some(suppressed) = metrics.admit_reject_log(handler.event, RejectLog::Failed) {
-                tracing::warn!(
+                tracing::error!(
                     event_name = handler.event,
                     handler = handler.handler,
                     error = %message,

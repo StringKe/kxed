@@ -9,6 +9,12 @@ use std::marker::PhantomData;
 
 pub(super) struct NormalRunner<T>(pub PhantomData<T>);
 
+/// 三种 Task 共用的 `ErasedRunner::business_failure`。
+pub(super) fn classified<T: TaskSpec>(error: &[u8]) -> Option<(&'static str, String)> {
+    let error = decode_payload::<T::Error>(error).ok()?;
+    T::call_failure(&error).map(|failure| (failure.code(), failure.to_string()))
+}
+
 impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
     fn mode(&self) -> TaskMode {
         TaskMode::Normal
@@ -54,8 +60,7 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
     }
 
     fn business_failure(&self, error: &[u8]) -> Option<(&'static str, String)> {
-        let error = decode_payload::<T::Error>(error).ok()?;
-        <T as TaskSpec>::call_failure(&error).map(|failure| (failure.code(), failure.to_string()))
+        classified::<T>(error)
     }
 
     fn execute_normal(

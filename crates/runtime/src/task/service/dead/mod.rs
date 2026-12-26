@@ -7,6 +7,7 @@ mod tests;
 
 pub use census::DeadCensus;
 pub(in crate::task::service) use failure::describe;
+pub(crate) use failure::describe_with;
 
 use super::TaskService;
 use crate::task::durable::DurableRuntime;

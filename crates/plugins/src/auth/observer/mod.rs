@@ -236,7 +236,7 @@ pub(crate) async fn dispatch(
             let result = match result {
                 Ok(result) => result,
                 Err(panic) => {
-                    tracing::warn!(
+                    tracing::error!(
                         target: "kxed::auth",
                         action = event.action(),
                         guard = %event.guard(),

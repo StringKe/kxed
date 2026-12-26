@@ -1,3 +1,4 @@
+use super::normal::classified;
 use super::{ChildSpec, ErasedReducer, ErasedRunner, GraphScope, encode_result};
 use crate::task::codec::{PayloadError, decode_payload, encode_payload};
 use crate::task::graph::MapperExecution;
@@ -29,6 +30,10 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
 
     fn mode(&self) -> TaskMode {
         TaskMode::Map
+    }
+
+    fn business_failure(&self, error: &[u8]) -> Option<(&'static str, String)> {
+        classified::<T>(error)
     }
 
     fn sealer(&self) -> crate::task::sealed::Sealer {
@@ -101,6 +106,10 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
 
     fn mode(&self) -> TaskMode {
         TaskMode::MapReduce
+    }
+
+    fn business_failure(&self, error: &[u8]) -> Option<(&'static str, String)> {
+        classified::<T>(error)
     }
 
     fn sealer(&self) -> crate::task::sealed::Sealer {

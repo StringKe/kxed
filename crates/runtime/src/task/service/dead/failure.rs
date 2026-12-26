@@ -18,19 +18,29 @@ pub(in crate::task::service) fn describe(
     registry: &Registry,
     wire: &[u8],
 ) -> Option<DeadLetterFailure> {
+    describe_with(wire, |kind, error| {
+        registry.business_failure(kind, error).unzip()
+    })
+}
+
+/// `business` 按 Task 类型的 `KEY` 与编码后的业务错误给出 code 与文本。
+pub(crate) fn describe_with(
+    wire: &[u8],
+    business: impl Fn(u64, &[u8]) -> (Option<&'static str>, Option<String>),
+) -> Option<DeadLetterFailure> {
     let stored = decode_bounded::<StoredResult>(wire).ok()?;
-    let business = |bytes: &[u8]| registry.business_failure(stored.kind, bytes);
+    let business = |bytes: &[u8]| business(stored.kind, bytes);
     let (failure, code): (TaskFailure<String>, Option<&'static str>) = match &stored.outcome {
         StoredOutcome::FailedBusiness(bytes) => {
-            let (code, message) = business(bytes).unzip();
+            let (code, message) = business(bytes);
             (TaskFailure::Business(shown(message)), code)
         }
         StoredOutcome::FailedMap(bytes) => {
-            let (code, message) = business(bytes).unzip();
+            let (code, message) = business(bytes);
             (TaskFailure::Map(shown(message)), code)
         }
         StoredOutcome::FailedReduce(bytes) => {
-            let (code, message) = business(bytes).unzip();
+            let (code, message) = business(bytes);
             (TaskFailure::Reduce(shown(message)), code)
         }
         StoredOutcome::FailedMapNotSealed => (TaskFailure::MapNotSealed, None),
@@ -39,7 +49,7 @@ pub(in crate::task::service) fn describe(
         }
         StoredOutcome::FailedChildren(report) => (TaskFailure::Children { report: *report }, None),
         StoredOutcome::RetryExhausted { attempts, last } => {
-            let (code, message) = business(last).unzip();
+            let (code, message) = business(last);
             let failure = TaskFailure::RetryExhausted {
                 attempts: *attempts,
                 last: shown(message),
