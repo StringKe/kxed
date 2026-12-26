@@ -655,6 +655,8 @@
   - 前端产物用 `FrontendAssets::dir` 或 `FrontendAssets::embedded` 提供，在 `{页面}/__frontend/` 下按 Panel 准入、租户与 `FrontendPage::allows` 出文件，前端路由回落到 `index.html`。
   - `__frontend/__context` 返回页面地址、路由参数、查询串、语言、viewer、CSRF 令牌与 `FrontendPage::context` 的数据。`__frontend/__rpc/{name}` 用当前会话调用 Procedure，要求 `X-CSRF-Token`，失败返回 `ErrorBody`。
   - `__frontend` 下的响应带 `frame-ancestors 'self'`，外壳仍是 `'none'`。`FrontendCsp::frame_src` 声明预览 iframe 的来源，通配来源在注册时报错。示例见 `examples/fly-tenant` 的[工作台](examples/fly-tenant/src/workbench/mod.rs)。
+  - `FrontendPage::is_full_screen` 返回 `true` 时 iframe 铺满视口，侧栏、顶栏与页头不显示，返回入口由前端应用提供。见[整屏页](crates/livecell/docs/FLY.md#整屏页)。
+  - `__frontend/__theme.css` 与 `__frontend/__theme.js` 提供后台的 `--kxed-*` 变量、`Panel::theme` 的覆写与深浅色跟随。`FrontendRoute::assets` 改为 `FrontendRoute::file`，自行挂载前端页面路由的宿主要改调用。见[使用后台主题](crates/livecell/docs/FLY.md#使用后台主题)。
 
 #### 列表、筛选和分页
 

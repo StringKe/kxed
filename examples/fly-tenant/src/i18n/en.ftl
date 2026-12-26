@@ -99,3 +99,5 @@ welcome-body = Orders of your tenant are listed under Orders
 workbench = Workbench
 workbench-description = A frontend app embedded in the admin that calls procedures with your session
 workbench-greeting = Signed in to the workbench
+workbench-open-full = Open full screen
+workbench-leave-full = Back to admin

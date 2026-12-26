@@ -21,7 +21,7 @@ pub struct FrontendFile {
 }
 
 impl FrontendFile {
-    fn new(bytes: Cow<'static, [u8]>, relative: &str) -> Self {
+    pub(super) fn new(bytes: Cow<'static, [u8]>, relative: &str) -> Self {
         Self {
             bytes,
             content_type: content_type(relative),

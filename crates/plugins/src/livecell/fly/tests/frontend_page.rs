@@ -1,5 +1,6 @@
 //! `Panel::frontend_page` 的 HTTP 合同：页面走 Fly 外壳与登录跳转，`{page}/__frontend/` 下的静态产物、上下文与 Procedure 调用桥按同一份准入裁决，调用桥要求会话 CSRF。
 
+use super::frontend_shell::{Board, LockedBoard};
 use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};
 use crate::livecell::LivecellPlugin;
 use kxed_core::http::Router;
@@ -9,13 +10,13 @@ use kxed_core::testing::RunningPluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::{
-    FrontendAssets, FrontendCsp, FrontendCtx, FrontendPage, Panel, ResourceError,
+    FrontendAssets, FrontendCsp, FrontendCtx, FrontendPage, Panel, PanelTheme, ResourceError,
 };
 use kxed_livecell::sdui::{PageLanguage, Viewer};
 use kxed_runtime::procedure::query;
 use serde_json::{Value, json};
 
-const INDEX: &[u8] = b"<!doctype html><script src=\"app.js\"></script>";
+pub(super) const INDEX: &[u8] = b"<!doctype html><script src=\"app.js\"></script>";
 const APP: &[u8] = b"console.log('editor')";
 
 #[query(name = "lc.fly.frontend_whoami")]
@@ -72,10 +73,10 @@ impl FrontendPage for Locked {
     }
 }
 
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    body: String,
+pub(super) struct Reply {
+    pub(super) status: StatusCode,
+    pub(super) headers: HeaderMap,
+    pub(super) body: String,
 }
 
 impl Reply {
@@ -91,7 +92,7 @@ impl Reply {
     }
 }
 
-async fn send(
+pub(super) async fn send(
     router: &Router,
     method: &str,
     path: &str,
@@ -123,7 +124,7 @@ async fn send(
 }
 
 /// alice 是 acme 的管理员，已登录；返回 router 与会话 Cookie。
-async fn signed_in() -> (RunningPluginHarness, Router, String) {
+pub(super) async fn signed_in() -> (RunningPluginHarness, Router, String) {
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
     let accounts = plugin().with_panels(move |ready| {
@@ -131,6 +132,9 @@ async fn signed_in() -> (RunningPluginHarness, Router, String) {
             .tenant_parameter("tenant")
             .frontend_page(|| Editor)
             .frontend_page(|| Locked)
+            .frontend_page(|| Board)
+            .frontend_page(|| LockedBoard)
+            .theme(PanelTheme::new().token("--kxed-surface", "#123456"))
             .register(&runtime)?;
         Ok(())
     });

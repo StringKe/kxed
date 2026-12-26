@@ -6,6 +6,7 @@ use super::resource::tenant_admits;
 use super::{Entry, Label, Panel, Shared, Visibility, cluster, routes};
 use crate::fly::frontend::{
     FrontendAssets, FrontendCsp, FrontendCtx, FrontendPage, FrontendRequest, FrontendRoute,
+    FrontendTheme,
 };
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::{ResourceError, ResourceErrorKind, ResourceRoutes, i18n};
@@ -150,8 +151,14 @@ pub(super) fn offer_routes(shared: &Arc<Shared>, pending: Vec<PendingFrontend>) 
                 Box::pin(async move { admit(&shared, &pattern, &allows, viewer, params).await });
             future
         });
-        let route =
-            FrontendRoute::new(item.pattern, authorize, item.context, item.assets, item.csp);
+        let route = FrontendRoute::new(
+            item.pattern,
+            authorize,
+            item.context,
+            item.assets,
+            FrontendTheme::new(shared.theme.as_ref()),
+            item.csp,
+        );
         if !crate::fly::frontend::offer(route) {
             tracing::warn!(
                 target: "kxed::livecell",
@@ -303,6 +310,12 @@ impl<P: FrontendPage> LiveComponent for FrontendFrame<P> {
                 return;
             }
             let heading = P::heading(&ctx);
+            if P::is_full_screen() {
+                sink.render(view! {
+                    <iframe class="kxed-frontend-frame" data-kxed-full-screen="true" src={self.src.clone()} title={heading.clone()}></iframe>
+                });
+                return;
+            }
             let mut page =
                 crate::sdui::ResourcePage::make(heading.clone()).title(P::document_title(&ctx));
             if let Some(subheading) = P::subheading(&ctx) {

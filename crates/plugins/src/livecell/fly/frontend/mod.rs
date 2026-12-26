@@ -217,8 +217,8 @@ async fn serve_asset(mount: &FrontendMount, incoming: Incoming, asset_path: Stri
     if let Err(response) = admit(mount, &incoming).await {
         return *response;
     }
-    let assets = mount.route.assets().clone();
-    let file = match tokio::task::spawn_blocking(move || assets.spa_file(&asset_path)).await {
+    let route = mount.route.clone();
+    let file = match tokio::task::spawn_blocking(move || route.file(&asset_path)).await {
         Ok(file) => file,
         Err(_) => return AppErr::internal("The frontend asset reader failed.").into_response(),
     };

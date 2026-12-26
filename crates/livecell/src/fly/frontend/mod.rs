@@ -6,9 +6,11 @@ use crate::sdui::{ComponentFuture, Language, PageLanguage, PreEscaped, RouteSkel
 use serde_json::Value;
 mod assets;
 mod csp;
+mod theme;
 
 pub use assets::{FrontendAssets, FrontendFile};
 pub use csp::FrontendCsp;
+pub(crate) use theme::FrontendTheme;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -58,6 +60,11 @@ pub trait FrontendPage: Send + Sync + 'static {
     /// 是否在侧栏导航中展示入口。
     fn is_in_navigation() -> bool {
         true
+    }
+
+    /// 整屏页：iframe 铺满视口，侧栏、顶栏与页头都不显示，返回入口由前端应用自己提供。403/503 结果页仍带外壳。
+    fn is_full_screen() -> bool {
+        false
     }
 
     /// 页面级权限裁决：同时驱动侧栏可见性、页面 mount 403/503，以及静态文件、上下文与 Procedure 调用桥的准入。
@@ -116,6 +123,7 @@ pub struct FrontendRoute {
     authorize: AuthorizeFn,
     context: ContextFn,
     assets: FrontendAssets,
+    theme: FrontendTheme,
     csp: String,
 }
 
@@ -125,6 +133,7 @@ impl FrontendRoute {
         authorize: AuthorizeFn,
         context: ContextFn,
         assets: FrontendAssets,
+        theme: FrontendTheme,
         csp: FrontendCsp,
     ) -> Self {
         Self {
@@ -132,6 +141,7 @@ impl FrontendRoute {
             authorize,
             context,
             assets,
+            theme,
             csp: csp.policy(),
         }
     }
@@ -141,9 +151,9 @@ impl FrontendRoute {
         &self.page_pattern
     }
 
-    /// 前端产物来源。
-    pub fn assets(&self) -> &FrontendAssets {
-        &self.assets
+    /// 读取 `{页面}/__frontend/` 下的一个文件：框架的 `__theme.css` 与 `__theme.js` 优先，其余按 [`FrontendAssets::spa_file`] 查找。
+    pub fn file(&self, path: &str) -> Option<FrontendFile> {
+        self.theme.file(path).or_else(|| self.assets.spa_file(path))
     }
 
     /// 前端页面与上下文、Procedure 响应使用的 CSP。

@@ -97,6 +97,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                         },
                     )
                     .frontend_page(|| workbench::Workbench)
+                    .frontend_page(|| workbench::FullScreenWorkbench)
                     .relation::<orders::Orders>(lines)
                     .group(
                         Label::new(|page| i18n::MESSAGES.text(page, "nav-access")),

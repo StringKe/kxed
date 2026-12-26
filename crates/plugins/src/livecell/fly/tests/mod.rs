@@ -38,6 +38,8 @@ mod failures;
 mod flows;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod frontend_page;
+#[cfg(feature = "livecell-fly-seaorm")]
+mod frontend_shell;
 mod guards;
 mod i18n;
 mod identity_login_gaps;

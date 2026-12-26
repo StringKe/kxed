@@ -1,0 +1,10 @@
+body {
+  margin: 0;
+  padding: var(--kxed-space-4);
+  color: var(--kxed-text);
+  background: var(--kxed-surface);
+}
+
+a {
+  color: var(--kxed-primary-text);
+}

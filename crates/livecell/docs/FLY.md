@@ -311,6 +311,7 @@ impl PageContract for MarketRules {
 | `assets(&self)` | `FrontendAssets::dir(path)` 每次请求从目录读取，`FrontendAssets::embedded([("index.html", bytes), ..])` 用编译期内嵌字节 |
 | `context(&self, request)` | 应用自定义的上下文，返回任意 JSON，放在上下文响应的 `data` 字段。`request` 带可信 `viewer`、页面路由参数、查询串与界面语言 |
 | `heading` / `document_title` / `subheading` | 页头主标题、文档标题与副标题，默认取 `localized_label` 与 `description` |
+| `is_full_screen()` | 返回 `true` 时 iframe 铺满视口，见[整屏页](#整屏页)。默认 `false` |
 | `csp(&self)` | 前端响应的 CSP，默认 `FrontendCsp::new()`。用 `frame_src([..])` 声明预览 iframe 可加载的来源 |
 
 <!-- 不编译：示意注册写法，完整可运行版本见 examples/fly-tenant/src/workbench/mod.rs -->
@@ -334,6 +335,28 @@ Panel::new("admin", "/t/{tenant}", ready.accounts())
     .frontend_page(|| Editor)
     .register(&runtime)?;
 ```
+
+### 整屏页
+
+编辑器这类需要整块屏幕的页面让 `is_full_screen()` 返回 `true`。iframe 铺满视口，侧栏、顶栏与页头不显示，也不能用键盘聚焦到。注册、权限与 `__frontend` 地址都不变。403/503 结果页仍带侧栏与顶栏。
+
+离开整屏页的入口由前端应用提供。链接要写 `target="_top"`，否则目标页会在 iframe 里打开。
+
+### 使用后台主题
+
+在 `index.html` 的 `<head>` 里引用框架提供的两个文件，应用的样式放在它们之后。
+
+```html
+<script src="__theme.js"></script>
+<link rel="stylesheet" href="__theme.css">
+```
+
+| 文件 | 内容 |
+| --- | --- |
+| `__theme.css` | 后台的 `--kxed-*` 变量，末尾附 `Panel::theme` 声明的主色、圆角与自定义变量。只有变量和语义色 class，不含按钮、表格等组件样式。`DocumentLayout::theme` 单独声明的变量不在其中 |
+| `__theme.js` | 在 `<html>` 上写 `data-kxed-theme`，跟随外层后台页的深浅色，切换时立即生效。直接打开 `__frontend/` 地址时读浏览器里保存的选择，没有选择就跟随系统 |
+
+`__theme.js` 不加 `defer`，首屏才不会先闪一次浅色。两个文件与其他静态文件走同一套准入与缓存，应用产物里的同名文件不会被读到。
 
 ### 前端可用的地址
 

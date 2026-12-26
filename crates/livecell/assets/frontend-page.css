@@ -9,3 +9,17 @@
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
 }
+
+.kxed-frontend-frame[data-kxed-full-screen='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kxed-z-overlay);
+  block-size: 100dvh;
+  border: 0;
+  border-radius: 0;
+}
+
+/* 外壳被整屏页盖住后不能再用键盘聚焦到。 */
+body:has(.kxed-frontend-frame[data-kxed-full-screen='true']) :is(.kxed-sr-only-focusable, .kxed-panel-sidebar, .kxed-panel-topbar) {
+  display: none;
+}
