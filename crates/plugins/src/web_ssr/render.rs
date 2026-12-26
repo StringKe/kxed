@@ -10,7 +10,7 @@ use crate::web_ssr::config::{
 };
 use crate::web_ssr::context::{KxedSsrRequest, KxedSsrResult};
 use crate::web_ssr::error::WebSsrError;
-use crate::web_ssr::runtime::WorkerPool;
+use crate::web_ssr::runtime::{WorkerPool, run_on_blocking};
 use crate::web_ssr::runtime_worker::{
     Worker, create_configured_runtime, drain_idle, execute_in_worker,
 };
@@ -137,7 +137,7 @@ impl SsrRenderer {
         };
         let workers = match &stack_exec {
             Some(exec) => exec.run(init).await??,
-            None => init.await?,
+            None => run_on_blocking(init).await??,
         };
         Ok(Self {
             inner: Arc::new(RendererInner {
@@ -175,10 +175,7 @@ impl SsrRenderer {
             drop(runtime);
             compiled
         };
-        let bundle = match workers.stack_exec() {
-            Some(exec) => exec.run(compile).await?,
-            None => compile.await,
-        }?;
+        let bundle = workers.run_on_executor(compile).await??;
         Ok(SsrTemplate {
             renderer: Arc::clone(&self.inner),
             bundle: Arc::new(bundle),

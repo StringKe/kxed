@@ -12,6 +12,22 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tracing::Instrument;
+
+pub(crate) async fn run_on_blocking<F, T>(fut: F) -> Result<T, WebSsrError>
+where
+    F: Future<Output = T> + Send + 'static,
+    T: Send + 'static,
+{
+    let handle = tokio::runtime::Handle::current();
+    let dispatch = tracing::dispatcher::get_default(Clone::clone);
+    let span = tracing::Span::current();
+    tokio::task::spawn_blocking(move || {
+        tracing::dispatcher::with_default(&dispatch, || handle.block_on(fut.instrument(span)))
+    })
+    .await
+    .map_err(|err| WebSsrError::Runtime(format!("SSR blocking task failed: {err}")))
+}
 
 /// 框架无关嵌入式 JS SSR 运行时内部 trait（严禁在公开签名暴露 `rquickjs` / `llrt_*` 类型）。
 pub(crate) trait SsrRuntime: Send + Sync + 'static {
@@ -89,10 +105,6 @@ impl WorkerPool {
         }
     }
 
-    pub(crate) fn stack_exec(&self) -> Option<&LargeStackExecutor> {
-        self.stack_exec.as_ref()
-    }
-
     pub(crate) async fn run_on_executor<F, T>(&self, fut: F) -> Result<T, WebSsrError>
     where
         F: Future<Output = T> + Send + 'static,
@@ -100,7 +112,7 @@ impl WorkerPool {
     {
         match &self.stack_exec {
             Some(exec) => exec.run(fut).await,
-            None => Ok(fut.await),
+            None => run_on_blocking(fut).await,
         }
     }
 
@@ -222,14 +234,7 @@ impl QuickJsSsrPool {
         };
         let init_out = match &stack_exec {
             Some(exec) => exec.run(init).await??,
-            None => {
-                let handle = tokio::runtime::Handle::current();
-                tokio::task::spawn_blocking(move || handle.block_on(init))
-                    .await
-                    .map_err(|err| {
-                        WebSsrError::Runtime(format!("create runtime failed: {err}"))
-                    })??
-            }
+            None => run_on_blocking(init).await??,
         };
         #[cfg(test)]
         let (workers, bundle, compile_thread) = init_out;

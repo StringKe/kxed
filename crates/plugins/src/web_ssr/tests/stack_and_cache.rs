@@ -316,3 +316,129 @@ async fn starting_the_pool_does_not_compile_on_the_async_thread() {
         "SSR 脚本编译不应在调用 async 线程上运行"
     );
 }
+
+async fn measure_max_poll<F: std::future::Future>(fut: F) -> (F::Output, std::time::Duration) {
+    struct Measure<F> {
+        inner: F,
+        max_poll: std::time::Duration,
+    }
+    impl<F: std::future::Future> std::future::Future for Measure<F> {
+        type Output = (F::Output, std::time::Duration);
+
+        fn poll(
+            self: std::pin::Pin<&mut Self>,
+            cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Self::Output> {
+            #[allow(unsafe_code)]
+            let this = unsafe { self.get_unchecked_mut() };
+            let started = std::time::Instant::now();
+            #[allow(unsafe_code)]
+            let polled = unsafe { std::pin::Pin::new_unchecked(&mut this.inner) }.poll(cx);
+            let elapsed = started.elapsed();
+            if elapsed > this.max_poll {
+                this.max_poll = elapsed;
+            }
+            match polled {
+                std::task::Poll::Ready(out) => std::task::Poll::Ready((out, this.max_poll)),
+                std::task::Poll::Pending => std::task::Poll::Pending,
+            }
+        }
+    }
+    Measure {
+        inner: fut,
+        max_poll: std::time::Duration::ZERO,
+    }
+    .await
+}
+
+fn minimal_ssr_request(url: &str) -> crate::web_ssr::KxedSsrRequest {
+    crate::web_ssr::KxedSsrRequest {
+        url: url.to_owned(),
+        method: "GET".to_owned(),
+        headers: std::collections::BTreeMap::new(),
+        cookies: std::collections::BTreeMap::new(),
+        context: crate::web_ssr::KxedSsrContext {
+            locale: "en".to_owned(),
+            fallback_locale: "en".to_owned(),
+            tenant: None,
+            viewer: crate::web_ssr::KxedSsrViewer::default(),
+            flags: std::collections::BTreeMap::new(),
+            trace_id: "slow-poll-regression".to_owned(),
+            build_id: "test-build".to_owned(),
+            api_version: 1,
+            server_only: crate::web_ssr::KxedSsrServerOnly::default(),
+            plugins: std::collections::BTreeMap::new(),
+        },
+    }
+}
+
+/// 生产默认不启用大栈线程（`use_large_stack_thread = false`）时，QuickJS 渲染与定时驱动也必须
+/// 在阻塞线程池执行，避免超过 100ms 的同步 JS 渲染占住 Tokio 异步 worker 触发 slow poll。
+#[tokio::test]
+async fn rendering_without_large_stack_thread_does_not_block_async_poll() {
+    let source = r#"
+        export async function render(req) {
+            const until = Date.now() + 130;
+            while (Date.now() < until) {}
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            return { status: 200, html: `<p>${req.url}</p>` };
+        }
+    "#
+    .to_owned();
+    let pool = QuickJsSsrPool::new_with_stack_mode(
+        source,
+        1,
+        DEFAULT_MEMORY_LIMIT_BYTES,
+        DEFAULT_STACK_LIMIT_BYTES,
+        false,
+    )
+    .await
+    .expect("pool");
+    let bridge = crate::web_ssr::bridge::SsrRequestBridge::new(
+        kxed_core::AppCtx::new(kxed_core::plugin::AppState::default()),
+        tokio::runtime::Handle::current(),
+        url::Url::parse("https://app.test/").expect("origin"),
+        "slow-poll-regression".to_owned(),
+        1,
+        4,
+    );
+    let (res, max_poll) = measure_max_poll(pool.render(
+        minimal_ssr_request("https://app.test/"),
+        bridge,
+        std::time::Duration::from_secs(2),
+    ))
+    .await;
+    let rendered = res.expect("render ok");
+    assert_eq!(rendered.html, "<p>https://app.test/</p>");
+    assert!(
+        max_poll < std::time::Duration::from_millis(50),
+        "单次 poll 耗时 {max_poll:?} 超过 50ms，QuickJS 渲染仍在阻塞异步线程"
+    );
+    pool.shutdown().await;
+}
+
+/// `SsrRenderer` 默认配置（`use_large_stack_thread = false`）的编译与渲染也不得阻塞异步线程。
+#[tokio::test]
+async fn ssr_renderer_default_compile_and_render_do_not_block_async_poll() {
+    let source = r#"
+        export async function render(req) {
+            const until = Date.now() + 130;
+            while (Date.now() < until) {}
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            return { status: 200, html: `<main>${req.url}</main>` };
+        }
+    "#;
+    let renderer = crate::web_ssr::SsrRenderer::new(crate::web_ssr::SsrRenderConfig::default())
+        .await
+        .expect("renderer");
+    let template = renderer.compile(source).await.expect("compile");
+    let (res, max_poll) =
+        measure_max_poll(template.render(minimal_ssr_request("https://site.test/home"))).await;
+    let rendered = res.expect("render ok");
+    assert_eq!(rendered.html, "<main>https://site.test/home</main>");
+    assert!(
+        max_poll < std::time::Duration::from_millis(50),
+        "SsrTemplate::render 单次 poll 耗时 {max_poll:?} 超过 50ms，仍在阻塞异步线程"
+    );
+    renderer.shutdown().await;
+}
