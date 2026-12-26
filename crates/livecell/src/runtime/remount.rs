@@ -78,14 +78,14 @@ impl LivecellRuntime {
         let limit = self.inner.config.command_timeout;
         #[cfg(feature = "fly")]
         let origin = super::recovery::Origin::from_message(&message);
+        let cap = super::current_client_region_patch_cap().unwrap_or(false);
         let turn = || {
-            let turn = MountTurn::fresh(reason, limit, locale.clone());
+            let mut t = MountTurn::fresh(reason, limit, locale.clone()).with_region_patch(cap);
             #[cfg(feature = "fly")]
-            let turn = MountTurn {
-                recovery: Some(origin.clone()),
-                ..turn
-            };
-            turn
+            {
+                t.recovery = Some(origin.clone());
+            }
+            t
         };
         let mounted = match self
             .mount_internal(path, query, viewer.clone(), session, replacing_page, turn())
@@ -310,7 +310,9 @@ impl LivecellRuntime {
         state.last_morph_patch_seq = None;
         state.patch_history.reset_evicted(0);
         let assets = mounted.assets.clone();
-        let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
+        let cap = state.supports_region_patch;
+        let descriptors =
+            super::delivery::response_descriptors(&assets, &[&rendered.view_assets], cap);
         self.inner
             .check_html(&rendered.html)
             .and_then(|()| self.inner.check_assets(&descriptors))?;

@@ -199,58 +199,65 @@ impl LivecellInbound {
     ) -> Result<(LcReply, Bytes), InboundFailure> {
         let request: LcMessage =
             serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-        let viewer = match crate::livecell::procedures::HostProcedures::app_state_of(&self.runtime)
-        {
-            Some(state) => {
-                crate::livecell::viewer_grants::enrich_viewer(&state, header.viewer(), None).await
+        let supports_region_patch = request.region_patch.unwrap_or(false);
+        kxed_livecell::with_region_patch_cap(supports_region_patch, async move {
+            let viewer =
+                match crate::livecell::procedures::HostProcedures::app_state_of(&self.runtime) {
+                    Some(state) => {
+                        crate::livecell::viewer_grants::enrich_viewer(&state, header.viewer(), None)
+                            .await
+                    }
+                    None => header.viewer(),
+                };
+            let message = self
+                .runtime
+                .decode_command(request.body.get().as_bytes())
+                .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
+            if message.kind == ClientKind::Remount {
+                // session 存在性守卫与 render 分支同源：session token 的 tag 客户端可读可伪造，owner 上查无此 session 时回 Missing 让接入节点本地重挂，防止伪造 cookie 指定承载节点。
+                if let Some(session) = request.session.as_deref()
+                    && !self.session_known(session)
+                {
+                    return Ok((LcReply::Missing, Bytes::new()));
+                }
+                let commands = self.attach.commands();
+                let session = request.session.as_deref();
+                let locale =
+                    crate::livecell::locale::from_wire(&self.runtime, request.locale.as_deref());
+                let message = message.into_message();
+                let remounted =
+                    crate::livecell::with_turn_auth_caches(crate::livecell::remount_detached(
+                        &self.runtime,
+                        commands,
+                        message,
+                        &viewer,
+                        session,
+                        locale,
+                    ))
+                    .await
+                    .inspect_err(|error| {
+                        self.metrics.record_remount(RemountOutcome::of_error(error))
+                    })?;
+                return self.remount_reply(remounted).await;
             }
-            None => header.viewer(),
-        };
-        let message = self
-            .runtime
-            .decode_command(request.body.get().as_bytes())
-            .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
-        if message.kind == ClientKind::Remount {
-            // session 存在性守卫与 render 分支同源：session token 的 tag 客户端可读可伪造，owner 上查无此 session 时回 Missing 让接入节点本地重挂，防止伪造 cookie 指定承载节点。
-            if let Some(session) = request.session.as_deref()
-                && !self.session_known(session)
-            {
-                return Ok((LcReply::Missing, Bytes::new()));
-            }
+            let query = message.kind == ClientKind::Query;
             let commands = self.attach.commands();
-            let session = request.session.as_deref();
-            let locale =
-                crate::livecell::locale::from_wire(&self.runtime, request.locale.as_deref());
-            let message = message.into_message();
-            let remounted = crate::livecell::with_turn_auth_caches(
-                crate::livecell::remount_detached(
-                    &self.runtime,
-                    commands,
-                    message,
-                    &viewer,
-                    session,
-                    locale,
-                ),
-            )
-            .await
-            .inspect_err(|error| self.metrics.record_remount(RemountOutcome::of_error(error)))?;
-            return self.remount_reply(remounted).await;
-        }
-        let query = message.kind == ClientKind::Query;
-        let commands = self.attach.commands();
-        let body = crate::livecell::with_turn_auth_caches(crate::livecell::handle_detached(
-            &self.runtime,
-            commands,
-            message,
-            &viewer,
-        ))
-        .await?
-        .bytes;
-        // 写命令已执行并记入去重：Busy 会被当成执行前被拒而重发到同样满的暂存表，Undelivered 让浏览器重挂取回已生效的状态。
-        inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(|error| match query {
-            true => InboundFailure::from(error),
-            false => InboundFailure::Undelivered,
+            let body = crate::livecell::with_turn_auth_caches(crate::livecell::handle_detached(
+                &self.runtime,
+                commands,
+                message,
+                &viewer,
+            ))
+            .await?
+            .bytes;
+            // 写命令已执行并记入去重：Busy 会被当成执行前被拒而重发到同样满的暂存表，Undelivered 让浏览器重挂取回已生效的状态。
+            inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(|error| match query
+            {
+                true => InboundFailure::from(error),
+                false => InboundFailure::Undelivered,
+            })
         })
+        .await
     }
 
     /// 回复送不出去时新 page 的 token 到不了浏览器：立即回收，接入节点据 Busy 本地重挂，避免在 owner 上留下占着 max_pages 的孤儿 page。

@@ -13,6 +13,7 @@ use crate::{
 mod authorize;
 mod budget;
 mod cacheable;
+mod capability;
 mod configuration;
 mod counters;
 mod credentials;
@@ -52,6 +53,9 @@ pub use authorize::{
     AuthorizeReason, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
 };
 pub use cacheable::DETACHED_PAGE;
+pub use capability::{
+    carry_region_patch_cap, current_client_region_patch_cap, with_region_patch_cap,
+};
 pub use delivery::EffectDelivery;
 pub use dispatch::EncodedResponse;
 pub(crate) use frames::FrameSink;
@@ -195,6 +199,8 @@ struct PageState {
     patch_history: PatchHistoryRing,
     /// 上一帧下发给浏览器的整页 HTML，用于未实现 `snapshot()` 的组件自动执行 O(N) 文本槽位 Diff。
     last_html: Option<String>,
+    /// 当前客户端是否已通过能力头或 WS 握手帧声明支持 `RegionPatch`；默认 `false`，滚动升级遇到旧脚本时安全回退 `Effect::Morph`。
+    supports_region_patch: bool,
 }
 
 impl PageState {

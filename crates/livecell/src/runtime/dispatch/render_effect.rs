@@ -96,7 +96,14 @@ impl LivecellRuntime {
                 return None;
             }
             if let Some(ops) = crate::runtime::page_render::diff_auto_slots(prev, &rendered.html)
-                .or_else(|| crate::runtime::page_render::diff_html_regions(prev, &rendered.html))
+                .or_else(|| {
+                    state
+                        .supports_region_patch
+                        .then(|| {
+                            crate::runtime::page_render::diff_html_regions(prev, &rendered.html)
+                        })
+                        .flatten()
+                })
                 .filter(|ops| {
                     crate::runtime::outbound::validate_patch_ops(ops, &self.inner.config).is_ok()
                 })

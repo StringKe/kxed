@@ -13,6 +13,7 @@ pub(super) struct MountTurn {
     pub(super) reason: MountReason,
     pub(super) deadline: Instant,
     pub(super) locale: crate::Locale,
+    pub(super) supports_region_patch: bool,
     #[cfg(feature = "fly")]
     pub(super) recovery: Option<super::recovery::Origin>,
 }
@@ -27,9 +28,15 @@ impl MountTurn {
             reason,
             deadline: Instant::now() + limit,
             locale,
+            supports_region_patch: false,
             #[cfg(feature = "fly")]
             recovery: None,
         }
+    }
+
+    pub(super) fn with_region_patch(mut self, supported: bool) -> Self {
+        self.supports_region_patch = supported;
+        self
     }
 }
 

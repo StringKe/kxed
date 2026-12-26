@@ -10,7 +10,7 @@ import { LivecellDisconnectedError, LivecellRemountError, reportError, serializa
 import { LivecellPageState } from './page-state'
 
 // 握手声明本 runtime 识别接收确认帧；未启用接收确认的对端忽略 connect 的 payload。
-const CONNECT_PAYLOAD = Object.freeze({ ack: true })
+const CONNECT_PAYLOAD = Object.freeze({ ack: true, region_patch: true })
 
 type Envelope = (command: Command, id?: string) => WireMessage
 

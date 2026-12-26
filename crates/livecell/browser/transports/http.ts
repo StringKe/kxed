@@ -29,6 +29,9 @@ export class LivecellResponseFormatError extends Error {
   }
 }
 
+export const LIVECELL_CAPS_HEADER = 'x-kxed-livecell-caps'
+export const LIVECELL_CAPS_VALUE = 'region-patch'
+
 export class HttpChannel {
   constructor(private readonly endpoint: () => string) {}
 
@@ -37,7 +40,17 @@ export class HttpChannel {
   }
 
   async send(method: 'POST' | 'QUERY', message: WireMessage, signal?: AbortSignal) {
-    return this.request({ method, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': message.csrf }, body: JSON.stringify(message), signal })
+    return this.request({
+      method,
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+        'x-csrf-token': message.csrf,
+        [LIVECELL_CAPS_HEADER]: LIVECELL_CAPS_VALUE,
+      },
+      body: JSON.stringify(message),
+      signal,
+    })
   }
 
   private async request(init: RequestInit) {

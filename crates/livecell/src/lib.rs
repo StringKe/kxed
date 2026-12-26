@@ -85,18 +85,18 @@ pub use page::{
     PushTransport, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS, StaticDocumentOptions,
 };
 pub use protocol::{
-    ClientKind, ClientMessage, CommandError, ComponentCall, ComponentUpdate,
-    DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES, DecodedMessage,
-    Dispatch, Effect, MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_ASSETS, MAX_BROWSER_DISPATCH_PARAMS,
-    MAX_BROWSER_DISPATCHES, MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_EFFECTS,
-    MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS, MAX_BROWSER_JSON_DEPTH,
-    MAX_BROWSER_JSON_NODES, MAX_BROWSER_JSON_OBJECT_PROPERTIES, MAX_BROWSER_JSON_STRING_BYTES,
-    MAX_BROWSER_OPERATIONS, MAX_BROWSER_RESPONSE_BYTES, MAX_BROWSER_RESPONSE_CHUNKS,
-    MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER, MAX_BROWSER_URL_BYTES,
-    MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH,
-    MAX_FIELD_PATH_SEGMENTS, MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION, ProtocolError,
-    RemountReason, ServerMessage, StreamAt, UpdatePart, command_ack_frame,
-    is_command_ack_requested, probe_frame_id,
+    CAP_REGION_PATCH, CAPS_HEADER, ClientKind, ClientMessage, CommandError, ComponentCall,
+    ComponentUpdate, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES,
+    DecodedMessage, Dispatch, Effect, MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_ASSETS,
+    MAX_BROWSER_DISPATCH_PARAMS, MAX_BROWSER_DISPATCHES, MAX_BROWSER_EFFECT_KIND_BYTES,
+    MAX_BROWSER_EFFECTS, MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS,
+    MAX_BROWSER_JSON_DEPTH, MAX_BROWSER_JSON_NODES, MAX_BROWSER_JSON_OBJECT_PROPERTIES,
+    MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_OPERATIONS, MAX_BROWSER_RESPONSE_BYTES,
+    MAX_BROWSER_RESPONSE_CHUNKS, MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER,
+    MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX,
+    MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS, MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
+    ProtocolError, RemountReason, ServerMessage, StreamAt, UpdatePart, command_ack_frame,
+    has_region_patch_cap, is_command_ack_requested, is_region_patch_requested, probe_frame_id,
 };
 pub use render::{RenderCtx, RenderOperation};
 pub use runtime::{
@@ -105,7 +105,8 @@ pub use runtime::{
     MAX_TOPIC_MESSAGE_BYTES, MountError, MountedPage, NavigationAuthorizeRequest,
     NavigationAuthorizer, NavigationDecision, ProcedureUsage, PushReplay, RelayFrame, RelayTarget,
     Remounted, RuntimeError, SessionFuture, SessionPush, SessionRelay, TopicMessage,
-    UploadCredentials, UploadReservation, UploadTokenKey,
+    UploadCredentials, UploadReservation, UploadTokenKey, carry_region_patch_cap,
+    current_client_region_patch_cap, with_region_patch_cap,
 };
 pub use runtime::{is_recording_procedure_uses, probe_page_uses, record_procedure_use};
 #[cfg(feature = "sdui")]

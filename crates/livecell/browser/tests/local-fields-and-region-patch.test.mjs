@@ -298,3 +298,72 @@ test('real Chromium: RegionRemove + RegionMove + RegionInsert in same frame appl
     await close()
   }
 })
+
+test('real Chromium: unknown PatchOp decode failure shows visible reload notice without wiping unsaved input', async () => {
+  const { page, close } = await openPage(
+    browser,
+    `<div id="lc-p1" data-livecell-page="p1" data-livecell-connection="c1" data-livecell-csrf="csrf1" data-livecell-revision="0" data-livecell-endpoint="/_livecell">
+      <form><input id="draft-input" name="title" value="unsaved draft" /></form>
+      <button id="act-btn" type="button" data-livecell-click="save">Save</button>
+    </div>`,
+  )
+  try {
+    const res = await page.evaluate(async () => {
+      const seenHeaders = []
+      const origFetch = window.fetch
+      window.fetch = async (input, init = {}) => {
+        const headers = new Headers(init.headers || {})
+        seenHeaders.push(headers.get('x-kxed-livecell-caps'))
+        const body = typeof init.body === 'string' ? JSON.parse(init.body) : {}
+        return new Response(
+          JSON.stringify({
+            version: 1,
+            page: 'p1',
+            event_id: body.event_id,
+            revision: 1,
+            returns: [],
+            dispatches: [],
+            assets: [],
+            effects: [
+              {
+                kind: 'patch',
+                target: 'p1',
+                frame: {
+                  base_seq: 0,
+                  next_seq: 1,
+                  templates: [],
+                  ops: [{ FutureUnknownOpV99: { target: 'x' } }],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      try {
+        const btn = document.getElementById('act-btn')
+        btn.click()
+        await new Promise((r) => setTimeout(r, 120))
+        const notice = document.getElementById('lc-livecell-version-mismatch')
+        const inputVal = document.getElementById('draft-input').value
+        const busy = btn.getAttribute('aria-busy') === 'true'
+        return {
+          seenHeaders,
+          noticeVisible: Boolean(notice && notice.textContent.trim().length > 0),
+          hasReloadBtn: Boolean(notice && notice.querySelector('button.kxed-color-primary')),
+          inputVal,
+          busy,
+        }
+      } finally {
+        window.fetch = origFetch
+      }
+    })
+    assert.ok(res.seenHeaders.includes('region-patch'), `HTTP request must send x-kxed-livecell-caps: region-patch, got ${JSON.stringify(res.seenHeaders)}`)
+    assert.equal(res.noticeVisible, true, 'unknown PatchOp must show visible version-mismatch notice')
+    assert.equal(res.hasReloadBtn, true, 'version-mismatch notice must offer Reload button')
+    assert.equal(res.inputVal, 'unsaved draft', 'unsaved input must NOT be wiped')
+    assert.equal(res.busy, false, 'button busy state must be cleared')
+  } finally {
+    await close()
+  }
+})

@@ -3,6 +3,8 @@ import { playEntrance } from '../dom/entrance'
 import type { KxedInteractions } from '../dom/interactions'
 import { KxedEffects, KxedHooks } from '../extensions'
 import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireEffect, type WirePatchFrame, type WireResponse } from '../protocol'
+import { LivecellResponseError } from '../protocol/json'
+import { showVersionMismatchNotice } from './failure-notice'
 import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
 import { beginConfirmedRender, clearDirtyFields, confirmDirtyFields, takeCommandDirtySnapshots } from './dirty-snapshots'
@@ -252,6 +254,7 @@ export class ResponseApply {
       this.pump.failActive(activeId, error)
       return
     }
+    if (error instanceof LivecellResponseError) showVersionMismatchNotice(this.state.root())
     reportError(error)
   }
 

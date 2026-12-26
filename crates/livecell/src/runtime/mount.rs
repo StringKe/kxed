@@ -238,6 +238,7 @@ impl LivecellRuntime {
                 self.inner.config.max_patch_history_bytes,
             ),
             last_html,
+            supports_region_patch: turn.supports_region_patch,
         });
         let mut loads = Some(loads);
         let mut evicted = false;

@@ -2,12 +2,36 @@
 
 use super::{ClientKind, ClientMessage};
 
+/// HTTP 请求头名：客户端按逗号分隔声明支持的协议扩展能力。
+pub const CAPS_HEADER: &str = "x-kxed-livecell-caps";
+
+/// 区域级增量补丁能力标识（对应 `PatchOp::RegionPatch` / `RegionInsert` / `RegionRemove` / `RegionMove`）。
+pub const CAP_REGION_PATCH: &str = "region-patch";
+
+/// 解析 `X-Kxed-Livecell-Caps` 请求头是否包含 `region-patch` 能力。
+pub fn has_region_patch_cap(value: Option<&str>) -> bool {
+    value.is_some_and(|raw| {
+        raw.split(',')
+            .any(|token| token.trim().eq_ignore_ascii_case(CAP_REGION_PATCH))
+    })
+}
+
 /// 只有握手帧 `payload.ack == true` 的连接才收确认帧：未声明该能力的浏览器 runtime 会把未知帧当作畸形响应。
 pub fn is_command_ack_requested(connect: &ClientMessage) -> bool {
     connect.kind == ClientKind::Connect
         && connect
             .payload
             .get("ack")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+}
+
+/// 只有握手帧 `payload.region_patch == true` 的连接才允许下发区域补丁操作。
+pub fn is_region_patch_requested(connect: &ClientMessage) -> bool {
+    connect.kind == ClientKind::Connect
+        && connect
+            .payload
+            .get("region_patch")
             .and_then(serde_json::Value::as_bool)
             == Some(true)
 }
@@ -63,6 +87,14 @@ mod tests {
         let mut event = connect(json!({ "ack": true }));
         event.kind = ClientKind::Event;
         assert!(!is_command_ack_requested(&event));
+        assert!(is_region_patch_requested(&connect(
+            json!({ "region_patch": true })
+        )));
+        assert!(!is_region_patch_requested(&connect(json!({}))));
+        assert!(has_region_patch_cap(Some("region-patch")));
+        assert!(has_region_patch_cap(Some("foo, Region-Patch ,bar")));
+        assert!(!has_region_patch_cap(None));
+        assert!(!has_region_patch_cap(Some("other")));
     }
 
     #[test]

@@ -136,6 +136,8 @@ impl LivecellRuntime {
             let page_viewer = state.viewer.clone();
             #[cfg(feature = "fly")]
             let page_viewer = page_viewer.with_result_from(viewer);
+            let supports_region_patch = crate::runtime::current_client_region_patch_cap()
+                .unwrap_or(state.supports_region_patch);
             match self
                 .mount_navigation(
                     &navigation.url,
@@ -144,6 +146,7 @@ impl LivecellRuntime {
                     &session,
                     &old_page,
                     deadline,
+                    supports_region_patch,
                 )
                 .await
             {
@@ -275,6 +278,9 @@ impl LivecellRuntime {
         state.resync_fields |= !render && !delivered.is_empty();
         // 带错误的回执里浏览器保留自己的值，改写要由下一次不带错误的渲染再同步。
         let resync_again = force_full_render && state.resync_fields;
+        if let Some(cap) = crate::runtime::current_client_region_patch_cap() {
+            state.supports_region_patch = cap;
+        }
         if render {
             if let Some(page_effect) = self.render_event_page_effect(
                 &message.page,
@@ -298,8 +304,11 @@ impl LivecellRuntime {
             state.invalidate_snapshot_baseline();
         }
         effects.splice(0..0, output.appended);
-        let asset_descriptors =
-            crate::runtime::delivery::merged_descriptors(&assets, &[&view_assets.finish()]);
+        let asset_descriptors = crate::runtime::delivery::response_descriptors(
+            &assets,
+            &[&view_assets.finish()],
+            state.supports_region_patch,
+        );
         let response = self.inner.finalize_command_response(
             ServerMessage {
                 version: PROTOCOL_VERSION,

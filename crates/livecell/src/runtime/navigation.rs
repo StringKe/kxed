@@ -37,8 +37,18 @@ impl LivecellRuntime {
         let viewer = old_state.viewer.clone();
         let session = old_state.session.clone();
         let locale = old_state.locale.clone();
+        let supports_region_patch =
+            super::current_client_region_patch_cap().unwrap_or(old_state.supports_region_patch);
         let Some(mounted) = self
-            .mount_navigation(url, viewer, locale, &session, old_page, deadline)
+            .mount_navigation(
+                url,
+                viewer,
+                locale,
+                &session,
+                old_page,
+                deadline,
+                supports_region_patch,
+            )
             .await?
         else {
             return Ok(None);
@@ -78,6 +88,7 @@ impl LivecellRuntime {
 
     /// `None` 表示宿主裁决为整页加载，没有 mount 任何页面。`deadline` 是所在命令的截止时刻。
     /// drain 中本机不新建 page，导航同样改为整页加载：事件里的写入已提交，报错会让用户重复提交。
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn mount_navigation(
         &self,
         url: &str,
@@ -86,6 +97,7 @@ impl LivecellRuntime {
         session: &str,
         old_page: &str,
         deadline: Instant,
+        supports_region_patch: bool,
     ) -> Result<Option<MountedPage>, RuntimeError> {
         let (path, query) = navigation_target(url)?;
         if self
@@ -99,6 +111,7 @@ impl LivecellRuntime {
             reason: MountReason::Navigate,
             deadline,
             locale,
+            supports_region_patch,
             #[cfg(feature = "fly")]
             recovery: None,
         };
@@ -303,13 +316,14 @@ pub(super) fn navigation_response(
     let mut assets = mounted.assets.clone();
     assets.extend(&payload.assets);
     assets.extend(&notification.assets);
-    let descriptors = super::delivery::merged_descriptors(
+    let descriptors = super::delivery::response_descriptors(
         &assets,
         &[
             &mounted.view_assets,
             &payload.view_assets,
             &notification.view_assets,
         ],
+        super::current_client_region_patch_cap().unwrap_or(false),
     );
     ServerMessage {
         version: PROTOCOL_VERSION,

@@ -149,6 +149,8 @@ pub(crate) struct LcMessage {
     pub body: Box<serde_json::value::RawValue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region_patch: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

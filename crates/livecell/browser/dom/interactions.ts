@@ -165,6 +165,7 @@ export class KxedInteractions {
     }
     if (!keep) this.pending.clear()
     for (const update of this.staged(keep)) if (update.path && update.value !== undefined) pending.set(update.path, update.value)
+    for (const update of this.local.optimistic?.pendingLocalUpdates(null) ?? []) if (!pending.has(update.path)) pending.set(update.path, update.value)
     return [...pending].map(([path, value]) => ({ path, value }))
   }
 

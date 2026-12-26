@@ -100,6 +100,8 @@ impl LivecellRuntime {
                 actual: message.revision,
             });
         }
+        // WS 握手/重连/rebind 每次按握手帧显式刷新能力标记，未声明一律按不支持处理。
+        page_state.supports_region_patch = crate::is_region_patch_requested(&message);
         // 首屏之后、本页还没有推送接收方时完成的 mount 期加载：整页渲染随 connect 回执补发。
         let loaded = if page_state.loads.is_unsent() {
             Some(

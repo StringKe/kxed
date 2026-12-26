@@ -21,6 +21,27 @@ pub(super) fn merged_descriptors(
     descriptors
 }
 
+/// 动态命令/重挂响应的资产清单：未声明新能力的旧浏览器在 Alpine 启动后无法安装新 hash 的 `before_alpine` 脚本，需过滤掉以避免滚动升级时重挂失败。
+pub(super) fn response_descriptors(
+    assets: &Assets,
+    views: &[&kxed_view::Assets],
+    supports_region_patch: bool,
+) -> Vec<AssetDescriptor> {
+    let mut descriptors = merged_descriptors(assets, views);
+    if !supports_region_patch {
+        descriptors.retain(|descriptor| {
+            !matches!(
+                descriptor,
+                AssetDescriptor::Script {
+                    order: crate::ScriptOrder::BeforeAlpine,
+                    ..
+                }
+            )
+        });
+    }
+    descriptors
+}
+
 pub(super) fn normalize_descriptors(descriptors: &mut Vec<AssetDescriptor>) {
     if descriptors.len() > 1 {
         descriptors.sort_by_key(|descriptor| match descriptor {

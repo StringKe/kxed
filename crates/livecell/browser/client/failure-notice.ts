@@ -1,8 +1,9 @@
 import { closeButton } from '../dom/close-button'
 import { node } from '../dom/node'
-import { noticeText, requestIdText } from '../dom/notice-text'
+import { noticeText, requestIdText, versionMismatchNoticeText } from '../dom/notice-text'
 import { dismissNotification, notificationStack } from '../extensions/leaving'
 import type { ActiveCommand, Command } from '../protocol'
+import { LivecellResponseError } from '../protocol/json'
 import { LivecellHttpError, LivecellResponseFormatError } from '../transports/http'
 import { COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { LivecellDisconnectedError, LivecellRemountError } from './errors'
@@ -10,6 +11,26 @@ import { recoveryAction } from './page-recovery'
 
 const FAILED_ID = 'lc-livecell-command-failed'
 const WAITING_ID = 'lc-livecell-command-waiting'
+const VERSION_MISMATCH_ID = 'lc-livecell-version-mismatch'
+
+/** 协议帧解码失败（如滚动升级遇到未知 PatchOp）：给出可见刷新提示，不自动刷新、不清空未保存内容。 */
+export function showVersionMismatchNotice(from: Element | null = null, reload: () => void = () => window.location.reload()) {
+  if (typeof document === 'undefined' || !document.body) return
+  const stack = notificationStack()
+  if (!stack) return
+  const existing = document.getElementById(VERSION_MISMATCH_ID)
+  if (existing) dismissNotification(existing)
+  const text = versionMismatchNoticeText(from)
+  const reloadBtn = node('button', { type: 'button', className: 'kxed-button kxed-color-primary', textContent: text.action }, { 'data-kxed-size': 'sm' })
+  reloadBtn.addEventListener('click', () => reload())
+  const laterBtn = node('button', { type: 'button', className: 'kxed-button kxed-button-subtle kxed-color-gray', textContent: text.dismiss }, { 'data-kxed-size': 'sm' })
+  const dismiss = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
+  const notice = node('div', { id: VERSION_MISMATCH_ID, className: 'kxed-notification kxed-version-mismatch' }, { 'data-level': 'warning', 'data-livecell-runtime': '', role: 'alert' }, content(text, node('div', { className: 'kxed-command-notice-actions' }, {}, reloadBtn, laterBtn)), dismiss)
+  const close = () => dismissNotification(notice)
+  laterBtn.addEventListener('click', close)
+  dismiss.addEventListener('click', close)
+  stack.append(notice)
+}
 // 首段期限到期后命令改走 POST 或重放，这里稍晚半秒再看，期限到点时正好结算的命令不闪一下提示。
 export const WAITING_DELAY_MS = COMMAND_TIMEOUT_MS + 500
 
@@ -43,6 +64,10 @@ export class FailureNotice {
   // 没发出的命令（重挂期间被拒）没有 eventId。
   show(command: Command, error: unknown) {
     if ('eventId' in command) this.answered((command as ActiveCommand).eventId)
+    if (error instanceof LivecellResponseError) {
+      showVersionMismatchNotice(command.loading)
+      return
+    }
     if (!isUnanswered(command, error)) return
     const requestId = error instanceof LivecellHttpError ? error.requestId : ''
     const detail = requestId ? { target: command.target, error, requestId } : { target: command.target, error }

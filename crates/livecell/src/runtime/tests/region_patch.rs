@@ -122,10 +122,12 @@ async fn composite_page_emits_region_patch_under_5kb_and_zero_effect_on_noop() {
         !String::from_utf8_lossy(&serde_json::to_vec(frame).unwrap()).contains("sidebar-nav-item")
     );
 
-    let opened = runtime
-        .handle(call_msg(&mounted, "toggle_modal", 2), &viewer)
-        .await
-        .unwrap();
+    let opened = crate::with_region_patch_cap(
+        true,
+        runtime.handle(call_msg(&mounted, "toggle_modal", 2), &viewer),
+    )
+    .await
+    .unwrap();
     let Effect::Patch {
         frame: open_frame, ..
     } = &opened.effects[0]
@@ -143,5 +145,110 @@ async fn composite_page_emits_region_patch_under_5kb_and_zero_effect_on_noop() {
         )),
         "modal open should patch only key:modal:edit, got {:?}",
         open_frame.ops
+    );
+}
+
+#[tokio::test]
+async fn without_region_patch_cap_server_emits_morph_never_region_patch() {
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/admin/demo", || CompositeAdminPage {
+            field_val: "initial".into(),
+            modal_open: false,
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/admin/demo", None, viewer.clone())
+        .await
+        .unwrap();
+
+    // 1) 未声明 region-patch 能力时，结构变更（弹窗开关）不得下发 RegionPatch，必须回退 Effect::Morph。
+    let opened_without_cap = runtime
+        .handle(call_msg(&mounted, "toggle_modal", 0), &viewer)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            opened_without_cap.effects.first(),
+            Some(Effect::Morph { .. })
+        ),
+        "without capability marker server must emit Effect::Morph, got {:?}",
+        opened_without_cap.effects
+    );
+    assert!(
+        !opened_without_cap.effects.iter().any(|e| matches!(
+            e,
+            Effect::Patch { frame, .. }
+                if frame.ops.iter().any(|op| matches!(
+                    op,
+                    PatchOp::RegionPatch { .. }
+                        | PatchOp::RegionInsert { .. }
+                        | PatchOp::RegionRemove { .. }
+                        | PatchOp::RegionMove { .. }
+                ))
+        )),
+        "server must never emit RegionPatch without client capability"
+    );
+
+    // 2) 显式声明能力后，下一次结构变更正常下发 RegionPatch。
+    let closed_with_cap = crate::with_region_patch_cap(
+        true,
+        runtime.handle(call_msg(&mounted, "toggle_modal", 1), &viewer),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(
+            closed_with_cap.effects.first(),
+            Some(Effect::Patch { frame, .. })
+                if frame.ops.iter().any(|op| matches!(op, PatchOp::RegionPatch { .. }))
+        ),
+        "with capability marker server should emit RegionPatch, got {:?}",
+        closed_with_cap.effects
+    );
+
+    // 3) 换回无能力头请求（如旧脚本连到同一页），立即降级回 Effect::Morph，不沿用旧能力。
+    let reopened_without_cap = crate::with_region_patch_cap(
+        false,
+        runtime.handle(call_msg(&mounted, "toggle_modal", 2), &viewer),
+    )
+    .await
+    .unwrap();
+    assert!(
+        matches!(
+            reopened_without_cap.effects.first(),
+            Some(Effect::Morph { .. })
+        ),
+        "missing capability header must downgrade back to Effect::Morph, got {:?}",
+        reopened_without_cap.effects
+    );
+
+    // 4) 跨版本滚动升级防退步：无能力头的动态响应必须过滤掉 BeforeAlpine 脚本，避免旧浏览器 Alpine 启动后重挂报错。
+    let mixed_assets = crate::Assets::default()
+        .scripts([crate::script!(file: "assets/kxed-sdui-components.js").before_alpine()]);
+    let legacy_descriptors =
+        crate::runtime::delivery::response_descriptors(&mixed_assets, &[], false);
+    assert!(
+        !legacy_descriptors.iter().any(|d| matches!(
+            d,
+            crate::AssetDescriptor::Script {
+                order: crate::ScriptOrder::BeforeAlpine,
+                ..
+            }
+        )),
+        "legacy client response must omit BeforeAlpine scripts, got {legacy_descriptors:?}"
+    );
+    let modern_descriptors =
+        crate::runtime::delivery::response_descriptors(&mixed_assets, &[], true);
+    assert!(
+        modern_descriptors.iter().any(|d| matches!(
+            d,
+            crate::AssetDescriptor::Script {
+                order: crate::ScriptOrder::BeforeAlpine,
+                ..
+            }
+        )),
+        "capable client response should keep BeforeAlpine scripts"
     );
 }

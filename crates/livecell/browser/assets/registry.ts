@@ -11,6 +11,11 @@ export function bundleHash(name: string) {
   return hash && /^[a-f0-9]{16}$/.test(hash) ? hash : undefined
 }
 
+function componentBundleMatch(key: string) {
+  const match = /^script:file:assets\/kxed-([a-z-]+)\.js:([0-9a-f]{16})$/.exec(key)
+  return match && isComponentBundle(match[1]) ? match : null
+}
+
 function extension(key: string) {
   const match = /^script:file:assets\/kxed-([a-z-]+)\.js:([0-9a-f]{16})$/.exec(key)
   return match && match[2] === bundleHash(match[1]) ? match : null
@@ -37,6 +42,10 @@ export class KxedAssetRegistry {
       const batch: Extract<WireAsset, { kind: 'script' }>[] = []
       for (const asset of assets) {
         if (asset.kind !== 'script' || asset.order !== order || this.known.has(asset.key) || seenScripts.has(asset.key)) continue
+        if (this.hasLoadedComponentBundle(asset.key)) {
+          this.known.add(asset.key)
+          continue
+        }
         seenScripts.add(asset.key)
         if (window.Alpine && !canInstallAfterAlpine(asset)) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
         batch.push(asset)
@@ -57,6 +66,14 @@ export class KxedAssetRegistry {
         for (const item of bundled.split(/\s+/)) if (item) this.known.add(item)
       }
     }
+  }
+
+  private hasLoadedComponentBundle(key: string) {
+    const match = componentBundleMatch(key)
+    if (!match) return false
+    const prefix = `script:file:assets/kxed-${match[1]}.js:`
+    for (const item of this.known) if (item.startsWith(prefix)) return true
+    return Boolean(document.head?.querySelector?.(`script[data-kxed-asset^="${prefix}"][data-kxed-ready]`))
   }
 
   private installOne(asset: WireAsset, endpoint: string) {
@@ -121,8 +138,8 @@ export function isComponentBundle(name: string) {
 }
 
 function canInstallAfterAlpine(asset: Extract<WireAsset, { kind: 'script' }>) {
-  const match = extension(asset.key)
-  if (!match || !isComponentBundle(match[1])) return asset.order === 'application'
+  const match = componentBundleMatch(asset.key)
+  if (!match) return asset.order === 'application'
   return asset.order === 'before_alpine' && asset.source.kind === 'file' && asset.source.url === `assets/${match[2]}/kxed-${match[1]}.js` && asset.defer && !asset.module
 }
 

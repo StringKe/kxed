@@ -5,7 +5,10 @@ mod error;
 mod limits;
 mod stream;
 
-pub use ack::{command_ack_frame, is_command_ack_requested, probe_frame_id};
+pub use ack::{
+    CAP_REGION_PATCH, CAPS_HEADER, command_ack_frame, has_region_patch_cap,
+    is_command_ack_requested, is_region_patch_requested, probe_frame_id,
+};
 pub use client::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, DecodedMessage, UpdatePart,
 };

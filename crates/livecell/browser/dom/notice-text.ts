@@ -120,6 +120,18 @@ export function optimisticRollbackText(from: Element | null = null): { title: st
   }
 }
 
+export function versionMismatchNoticeText(from: Element | null = null): { title: string; message: string; action: string; dismiss: string } {
+  const root = typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
+  const zh = isZhDocument()
+  const read = (attr: string, key: string) => (from?.closest?.<HTMLElement>(`[${attr}]`) ?? root)?.dataset?.[key]
+  return {
+    title: read('data-livecell-version-mismatch-title', 'livecellVersionMismatchTitle') || (zh ? '页面版本已更新' : 'Page updated'),
+    message: read('data-livecell-version-mismatch-message', 'livecellVersionMismatchMessage') || (zh ? '服务端已升级，当前页面暂无法处理最新响应。您填写的内容仍保留在页面上，请刷新后继续。' : 'This page has been updated and cannot apply the latest response. Your input is still on the page. Reload to continue.'),
+    action: read('data-livecell-version-mismatch-action', 'livecellVersionMismatchAction') || (zh ? '立即刷新' : 'Reload'),
+    dismiss: read('data-livecell-version-mismatch-dismiss', 'livecellVersionMismatchDismiss') || (zh ? '稍后' : 'Later'),
+  }
+}
+
 export function requestIdText(from: Element | null = null): RequestIdNoticeText {
   const root = document.querySelector<HTMLElement>('[data-livecell-page]')
   const zh = isZhDocument()

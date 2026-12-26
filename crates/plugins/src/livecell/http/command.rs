@@ -43,97 +43,105 @@ pub(super) async fn command(
     let (parts, req_body) = request.into_parts();
     let headers = parts.headers;
     let extensions = parts.extensions;
-    let peer = peer_addr(&extensions);
-    let client = proxied_client(&extensions);
-    // 准入先于读 body 与解析：来源与并发额度不依赖消息内容，被拒的请求不该再付读取与解析的代价。
-    // 此时还没有消息里的 guard，来源取请求的 primary 身份。
-    let viewer = ctx_viewer(&ctx, None).unwrap_or_default();
-    let caller = Caller {
-        client,
-        viewer: &viewer,
-        peer,
-    };
-    let local_gate = (recovery && !require_query)
-        .then_some(target.local_gate.as_deref())
-        .flatten();
-    let _admission = match admit_command(forward.as_ref(), local_gate, caller).await {
-        Ok(admission) => admission,
-        Err(rejected) => return rejection_response(&rejected),
-    };
-    let limit = runtime.config().max_request_bytes;
-    let body = match kxed_core::http::body::to_bytes(req_body, limit).await {
-        Ok(body) => Vec::from(body),
-        Err(_) => return protocol_error_response(ProtocolError::MessageTooLarge { limit }),
-    };
-    let Some(forward) = forward else {
-        if require_query && !query_probe(&body) {
+    let supports_region_patch = kxed_livecell::has_region_patch_cap(
+        headers
+            .get(kxed_livecell::CAPS_HEADER)
+            .and_then(|value| value.to_str().ok()),
+    );
+    kxed_livecell::with_region_patch_cap(supports_region_patch, async move {
+        let peer = peer_addr(&extensions);
+        let client = proxied_client(&extensions);
+        // 准入先于读 body 与解析：来源与并发额度不依赖消息内容，被拒的请求不该再付读取与解析的代价。
+        // 此时还没有消息里的 guard，来源取请求的 primary 身份。
+        let viewer = ctx_viewer(&ctx, None).unwrap_or_default();
+        let caller = Caller {
+            client,
+            viewer: &viewer,
+            peer,
+        };
+        let local_gate = (recovery && !require_query)
+            .then_some(target.local_gate.as_deref())
+            .flatten();
+        let _admission = match admit_command(forward.as_ref(), local_gate, caller).await {
+            Ok(admission) => admission,
+            Err(rejected) => return rejection_response(&rejected),
+        };
+        let limit = runtime.config().max_request_bytes;
+        let body = match kxed_core::http::body::to_bytes(req_body, limit).await {
+            Ok(body) => Vec::from(body),
+            Err(_) => return protocol_error_response(ProtocolError::MessageTooLarge { limit }),
+        };
+        let Some(forward) = forward else {
+            if require_query && !query_probe(&body) {
+                return decode_error_response(runtime.as_ref(), &body);
+            }
+            // forward 关闭时归址不存在，但 recovery 仍会把失效 page 转成 Remount 信号：Remount POST 必须走重挂路径，否则浏览器只会再次收到 Remount 信号。
+            if recovery && !require_query && local_remount_probe(&body) {
+                let commands = &target.commands;
+                return session_cookie::local_remount_command(
+                    runtime,
+                    commands,
+                    ctx,
+                    body,
+                    &headers,
+                    &extensions,
+                )
+                .await;
+            }
+            // 可缓存首屏的挂载不依赖 recovery，却同样在本机建 page 与 session：recovery 关闭时前面没有过闸，在这里补上。
+            if !require_query && attach_probe(&body) {
+                let late = Caller {
+                    client,
+                    viewer: &viewer,
+                    peer,
+                };
+                let _admission = match target.local_gate.as_deref() {
+                    Some(gate) => match gate.admit(late).await {
+                        Ok(admission) => Some(admission),
+                        Err(rejected) => return rejection_response(&rejected),
+                    },
+                    None => None,
+                };
+                let commands = &target.commands;
+                return session_cookie::local_remount_command(
+                    runtime,
+                    commands,
+                    ctx,
+                    body,
+                    &headers,
+                    &extensions,
+                )
+                .await;
+            }
+            return target.local(ctx, body).await;
+        };
+        let Ok(probe) = serde_json::from_slice::<MessageProbe>(&body) else {
+            return decode_error_response(runtime.as_ref(), &body);
+        };
+        if require_query && probe.kind != ClientKind::Query {
             return decode_error_response(runtime.as_ref(), &body);
         }
-        // forward 关闭时归址不存在，但 recovery 仍会把失效 page 转成 Remount 信号：Remount POST 必须走重挂路径，否则浏览器只会再次收到 Remount 信号。
-        if recovery && !require_query && local_remount_probe(&body) {
+        let Ok(viewer) =
+            crate::livecell::viewer_grants::ctx_viewer_async(&ctx, probe.guard.as_deref()).await
+        else {
+            return crate::livecell::identity_unavailable().into_response();
+        };
+        if probe.kind == ClientKind::Remount {
             let commands = &target.commands;
-            return session_cookie::local_remount_command(
+            return session_cookie::remount_command(
                 runtime,
                 commands,
+                forward,
                 ctx,
                 body,
-                &headers,
-                &extensions,
+                (&headers, &extensions),
+                &viewer,
             )
             .await;
         }
-        // 可缓存首屏的挂载不依赖 recovery，却同样在本机建 page 与 session：recovery 关闭时前面没有过闸，在这里补上。
-        if !require_query && attach_probe(&body) {
-            let late = Caller {
-                client,
-                viewer: &viewer,
-                peer,
-            };
-            let _admission = match target.local_gate.as_deref() {
-                Some(gate) => match gate.admit(late).await {
-                    Ok(admission) => Some(admission),
-                    Err(rejected) => return rejection_response(&rejected),
-                },
-                None => None,
-            };
-            let commands = &target.commands;
-            return session_cookie::local_remount_command(
-                runtime,
-                commands,
-                ctx,
-                body,
-                &headers,
-                &extensions,
-            )
-            .await;
-        }
-        return target.local(ctx, body).await;
-    };
-    let Ok(probe) = serde_json::from_slice::<MessageProbe>(&body) else {
-        return decode_error_response(runtime.as_ref(), &body);
-    };
-    if require_query && probe.kind != ClientKind::Query {
-        return decode_error_response(runtime.as_ref(), &body);
-    }
-    let Ok(viewer) =
-        crate::livecell::viewer_grants::ctx_viewer_async(&ctx, probe.guard.as_deref()).await
-    else {
-        return crate::livecell::identity_unavailable().into_response();
-    };
-    if probe.kind == ClientKind::Remount {
-        let commands = &target.commands;
-        return session_cookie::remount_command(
-            runtime,
-            commands,
-            forward,
-            ctx,
-            body,
-            (&headers, &extensions),
-            &viewer,
-        )
-        .await;
-    }
-    message_command(&target, forward, ctx, probe, body).await
+        message_command(&target, forward, ctx, probe, body).await
+    })
+    .await
 }
 
 async fn handle_local(
@@ -213,6 +221,7 @@ pub(crate) fn raw_message_payload(
         session: session.map(str::to_string),
         body: raw,
         locale: locale.map(ToString::to_string),
+        region_patch: kxed_livecell::current_client_region_patch_cap(),
     })
     .map_err(|_| Box::new(protocol_error_response(ProtocolError::InvalidOperations)))
 }
