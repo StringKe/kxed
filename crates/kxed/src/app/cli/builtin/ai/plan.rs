@@ -35,7 +35,7 @@ const TEMPLATES: &[PlanTemplate] = &[
     PlanTemplate {
         kind: "form",
         title: "新建与编辑表单",
-        primary_entry: "共享 form()（差异小用操作条件），结构差异大用 create_form() / edit_form()；多步强依赖才用 Wizard",
+        primary_entry: "共享 form()（差异小用操作条件），结构差异大用 form_for(FormScope::Create | Edit)；多步强依赖才用 Wizard",
         switch_when: "只改单个状态或少量字段且无需对照多组数据时，先看资源动作弹窗或 quick_edit。",
         default_position: "按一次操作分组：少于 7 项不分组，7–15 项加小标题，超过两屏拆 Section。",
         state_and_order: "默认单列，仅短且关联字段并排（Grid::make(1).columns_md(2)），长说明放网格外自然占整行；联动写清显示、必填、旧值、提交四件事。",

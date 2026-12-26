@@ -148,6 +148,14 @@ impl Section {
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             if leading_actions {
                 self.render_header_actions(ctx, s);
+                if let Some(header) = &self.header {
+                    header.render_non_empty(&ctx.shaped_if(false), s, |html, inner| {
+                        crate::view! {
+                            <div class="kxed-section-header-extra">{PreEscaped(html)}</div>
+                        }
+                        .render_to(inner);
+                    });
+                }
             }
             render_children(&self.schema, &self.children, &body_ctx, s);
         });

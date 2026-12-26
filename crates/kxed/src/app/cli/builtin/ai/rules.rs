@@ -195,7 +195,7 @@ fn write_livecell_section(
     }
     let _ = writeln!(
         out,
-        "- **Fly Page Selection Order** (state in one sentence *who* acts on *what*, sees *what*, and makes *which decision* first): `ResourceContract` (CRUD list/detail/edit) -> shared `form()` / `create_form` + `edit_form` / `Wizard` -> `infolist()` / `detail()` + `detail_fields()` -> `ResourceAction` / `quick_edit` / `FormConfirm` / `with_preview()` -> `PageContract` (`PageTabs` + `FlyForm` + `FlyTable`) or `SettingsPage<T>` -> `DashboardContract`."
+        "- **Fly Page Selection Order** (state in one sentence *who* acts on *what*, sees *what*, and makes *which decision* first): `ResourceContract` (CRUD list/detail/edit) -> shared `form()` / `form_for(FormScope::...)` / `Wizard` -> `infolist()` / `detail()` + `detail_fields()` -> `ResourceAction` / `quick_edit` / `FormConfirm` / `with_preview()` -> `PageContract` (`PageTabs` + `FlyForm` + `FlyTable`) or `SettingsPage<T>` -> `DashboardContract`."
     );
     let _ = writeln!(
         out,

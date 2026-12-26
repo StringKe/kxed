@@ -103,12 +103,30 @@ fn a_section_without_either_option_renders_as_before() {
 
 #[test]
 fn a_collapsible_section_moves_the_suffix_into_the_body() {
-    let html = render(&provider().collapsible(), &json!({"sms_enabled": true}));
+    let section = || {
+        provider()
+            .header(("头部补充", TextInput::make("header_note").required()))
+            .collapsible()
+    };
+    let html = render(&section(), &json!({"sms_enabled": true}));
     let summary_end = html.find("</summary>").expect(&html);
     let toggle = html.find("name=\"sms_enabled\"").expect(&html);
+    let header_extra = html.find("头部补充").expect(&html);
     let name = html.find("name=\"sms_name\"").expect(&html);
-    assert!(summary_end < toggle && toggle < name, "{html}");
+    assert!(
+        summary_end < toggle && toggle < header_extra && header_extra < name,
+        "{html}"
+    );
     assert!(!html.contains("kxed-section-suffix"), "{html}");
+
+    // 折叠分节的 header 槽位内字段同样参与派生收集与校验。
+    let schema = Schema::new().component(section());
+    assert!(schema.field_names().contains(&"header_note".to_owned()));
+    assert!(
+        Validator::from_schema(schema)
+            .run(&json!({"sms_enabled": true, "sms_name": "SMS", "header_note": ""}))
+            .contains_key("header_note")
+    );
 }
 
 #[test]
