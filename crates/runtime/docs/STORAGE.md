@@ -184,7 +184,7 @@ MySQL 遇到锁等待超时后，按[锁回滚规则](https://dev.mysql.com/doc/
 
 ### 连接回池
 
-[`third_party/sqlx-core` 补丁](../../../third_party/README.md#sqlx-core-090)限制回池检查时长。超时或仍有未结束的事务时，直接关闭连接。
+[`third_party/sqlx-core` 补丁](../../../third_party/README.md#sqlx-core-091)限制回池检查时长。超时或仍有未结束的事务时，直接关闭连接。
 
 - PostgreSQL 比较 `now()` 与 `statement_timestamp()`。
 - MySQL 执行 `ROLLBACK`。主从切换后遇到只读错误，淘汰旧连接。

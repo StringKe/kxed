@@ -1,6 +1,6 @@
 # 上游补丁
 
-[补丁表](#补丁表) · [chitchat](#chitchat-0140) · [fred](#fred-1010) · [sqlx-core](#sqlx-core-090) · [sqlx-sqlite](#sqlx-sqlite-090) · [object_store](#object_store-0142) · [rquickjs-sys](#rquickjs-sys-0150) · [kxed-llrt](#kxed-llrt-0100-beta) · [sea-orm](#sea-orm-204) · [sea-orm-migration](#sea-orm-migration-204)
+[补丁表](#补丁表) · [chitchat](#chitchat-0140) · [fred](#fred-1010) · [sqlx-core](#sqlx-core-091) · [sqlx-sqlite](#sqlx-sqlite-091) · [object_store](#object_store-0143) · [rquickjs-sys](#rquickjs-sys-0150) · [kxed-llrt](#kxed-llrt-0100-beta) · [sea-orm](#sea-orm-204) · [sea-orm-migration](#sea-orm-migration-204)
 
 ## 哪些包随框架发布
 
@@ -16,7 +16,7 @@
 | 改动 | 作用 |
 |---|---|
 | 副本根目录的 `rustfmt.toml`（`disable_all_formatting = true`） | 只在 fred 与 chitchat 副本中（fred 上游原有的 nightly 格式选项已删去）。副本经 path 依赖进入 `cargo fmt --all` 的范围，这个设置让 rustfmt 不改写也不报告上游源码的差异 |
-| `#![forbid(unsafe_code)]` | 只在 fred 与 chitchat 副本中；sqlx-core 0.9.0 发布包的 `src/lib.rs` 原本就有这一行，不是补丁。副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
+| `#![forbid(unsafe_code)]` | 只在 fred 与 chitchat 副本中；sqlx-core 0.9.1 发布包的 `src/lib.rs` 原本就有这一行，不是补丁。副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
 
 ## 校验来源
 
@@ -26,15 +26,15 @@
 2. 解包后与仓库副本比较。除打包元数据、标有 `kxed patch` 的改动和下述许可证外，内容应一致。
 3. 确认每个副本至少有一个超过 200 字节的 `LICENSE*` 文件。
 
-chitchat 发布包缺少许可证，副本补入上游 MIT `LICENSE`。sqlx-core 的两个许可证文件只含相对路径，副本取同版本 `sqlx-0.9.0` 发布包中的 Apache 和 MIT 正文。
+chitchat 发布包缺少许可证，副本补入上游 MIT `LICENSE`。
 
 | 发布包 | SHA-256 |
 | --- | --- |
 | `chitchat-0.14.0.crate` | `9d8f2788d4e3bdf065cf949afec8789b8e3b7912b297d2229511341b6e26111a` |
 | `fred-10.1.0.crate` | `3a7b2fd0f08b23315c13b6156f971aeedb6f75fb16a29ac1872d2eabccc1490e` |
-| `sqlx-sqlite-0.9.0.crate` | `488e99c397a62007e4229aec669a179816339afc6d2620ca6fa420dbee2e982c` |
-| `sqlx-core-0.9.0.crate` | `05b44e85bf579a8eeb4ceaa77a3a523baf2bf0e9bac7e40f405d537b5d2d5ccb` |
-| `object_store-0.14.2.crate` | `f1796bc93603f78c5760a69f2d58badc9618d22adade0a95385bb2adbae4eb94` |
+| `sqlx-sqlite-0.9.1.crate` | `88b6b78a34ddcb1db4046d462db8f79cee811019d7297b99fca8fac5de26672e` |
+| `sqlx-core-0.9.1.crate` | `c08f9787cc5aff062567dea2205f8ae37a617b04342633ab4f74944858ea6072` |
+| `object_store-0.14.3.crate` | `051c2a7c924939feca727590c50b06d1dbe6cd3842f017c5229980cfabbf9c89` |
 | `rquickjs-sys-0.15.0.crate` | `a0204d8d85764c3e52c58764a91cfcd962d4f3eeb7cba6f37f570e86d4c3a940` |
 | `sea-orm-2.0.4.crate` | `40bc08e0aa1963295a30473f98d9b4c9c2b0b3a028381e0143cb2647d0a59a32` |
 | `sea-orm-migration-2.0.4.crate` | `07970137dbbed6daf56a2429db349abfb68ed1c79206957c30d4a0e9ea808c08` |
@@ -47,18 +47,18 @@ chitchat 发布包缺少许可证，副本补入上游 MIT `LICENSE`。sqlx-core
 
 | crate | 作用范围 | 补丁作用 |
 |---|---|---|
-| `sqlx-core` | 仓库构建与容器镜像 | 连接回池、TLS 与关池的修复，数据库黑洞场景下及时释放连接池名额并保障有界停机 |
-| `sqlx-sqlite` | 仓库构建与容器镜像 | sqlx 固定在 0.9.0 时，SQLite 驱动解析到修复 RUSTSEC-2026-0459 的 `libsqlite3-sys` |
-| `object_store` | 仓库构建与容器镜像 | 时间类型换成 `time`，不依赖 chrono 与 humantime（RUSTSEC-2026-0542、RUSTSEC-2026-0543） |
+| `sqlx-core` | 仓库构建与容器镜像 | 连接回池、TLS 关断与关池的修复，数据库黑洞场景下及时释放连接池名额并保障有界停机 |
+| `sqlx-sqlite` | 仓库构建与容器镜像 | SQLite 绑定 `OffsetDateTime` 按 chrono `AutoSi`（`+00:00`）编码，保证 TEXT 时刻列字典序与迁移默认值一致 |
+| `object_store` | 仓库构建与容器镜像 | 时间类型换成 `time`，不依赖 chrono（RUSTSEC-2026-0543） |
 | `rquickjs-sys` | 仓库构建与容器镜像 | 为全部 QuickJS-NG 导出 C 符号加 `kxed_rquickjs_` 前缀，隔离与 `quickjs-jit-sys` 的链接符号碰撞 |
 
-## sqlx-sqlite 0.9.0
+## sqlx-sqlite 0.9.1
 
-副本来自 crates.io 发布包 `sqlx-sqlite-0.9.0`。`Cargo.toml` 的 `kxed patch` 将 `libsqlite3-sys` 从 `>=0.30.1, <0.38.0` 改为 `>=0.39.0, <0.40.0`，以使用修复 [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459) 的 SQLite。Rust 源码保持发布包原样。许可证正文与 sqlx-core 副本相同，取自 sqlx 0.9.0 发布包。
+副本来自 crates.io 发布包 `sqlx-sqlite-0.9.1`。上游 0.9.1 已将 `libsqlite3-sys` 放宽到 `>=0.30.1, <0.41.0`（解析到修复 [RUSTSEC-2026-0459](https://rustsec.org/advisories/RUSTSEC-2026-0459) 的 `0.39.1`），因此移除了此前 0.9.0 的 `libsqlite3-sys` 版本锁补丁；当前 `Cargo.toml` 仅保留 `[package.metadata.kxed]`。
 
-上游 [main 的依赖声明](https://github.com/transact-rs/sqlx/blob/main/sqlx-sqlite/Cargo.toml) 已将上界放宽到 `<0.40.0`，但尚无包含该声明的 0.9.1 发布包。副本将下界同时限定在安全版本，避免锁回存在漏洞的较低版本。
+**保留的源码补丁。** `src/types/time.rs` 的 `Encode<'_, Sqlite> for OffsetDateTime` 仍由上游调用 `self.format(&Rfc3339)`（零偏移输出 `Z` 且去掉小数尾零），在 SQLite TEXT 字典序比较中 `Z`（0x5A）排在 `.`（0x2E）之后，会让整秒排在带小数的同一秒之后，也与 `kxed-sea-orm` 的 `DateTimeUtc::to_rfc3339_auto_si` 和迁移默认值不一致。补丁将其编码为 chrono `AutoSi` 格式（小数位取 3/6/9 位且整秒不写小数，零偏移写 `+00:00`）。回归测试见 `crates/plugins/src/seaorm/audit/schema_tests.rs` 的 `sqlite_backfill_matches_the_bound_timestamp_encoding` 与 `sqlite_whole_second_default_matches_the_bound_timestamp_encoding`。
 
-删除条件：上游发布可解析 `libsqlite3-sys >=0.39.0` 的驱动后，升级驱动并核对锁文件仍使用安全版本，再删除副本、根与 fuzz 的补丁项，并同步本文件补丁表。验证由 advisory、fuzz-check 与 SQLite 存储测试覆盖。
+删除条件：当上游或 `kxed` 不再依赖 `sqlx-sqlite` 绑定 `OffsetDateTime` 输出 `+00:00` `AutoSi` 文本时，删除副本、根/`clients`/`fuzz` 的补丁项，并同步本文件补丁表。
 
 ## chitchat 0.14.0
 
@@ -153,17 +153,17 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 3. 运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
 4. 运行 `cargo xtask docs-check`。用 `rg -ni 'fred' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 查剩余引用，同步发布顺序、Redis 手册和注释，保留历史变更记录。
 
-## sqlx-core 0.9.0
+## sqlx-core 0.9.1
 
-副本来自 crates.io 发布包 `sqlx-core-0.9.0`，修改在 `src/net/tls/tls_rustls.rs` 的 `RustlsSocket::poll_flush` 与 `poll_shutdown`（新增 `poll_write_tls`），`src/pool/connection.rs` 的 `return_to_pool` 与两个 `Floating::close_hard`，以及 `src/pool/inner.rs` 的 `connect`（建连与退避随关池放弃、`after_connect` 失败后的关闭）。
+副本来自 crates.io 发布包 `sqlx-core-0.9.1`，修改在 `src/net/tls/tls_rustls.rs` 的 `RustlsSocket::poll_shutdown`，`src/pool/connection.rs` 的 `return_to_pool` 与两个 `Floating::close_hard`，以及 `src/pool/inner.rs` 的 `connect`（建连与退避随关池放弃、`after_connect` 失败后的关闭）。
 
 ### TLS 连接断开等服务端回包
 
-**上游缺陷。** `poll_flush` 与 `poll_shutdown` 都经 rustls 的 `complete_io`，它在没有待写数据时转去读。驱动的 `close` 与 `close_hard` 都经 `shutdown`，先 flush 再关闭，写缓冲为空也会调用 flush，于是一直等到服务端发来数据。调用方放弃的语句仍在服务端执行（MySQL 的行锁等待、长 DML）或连接黑洞时，断开不返回，连接池名额放不出。连接池的硬关闭改为直接丢弃连接（见下一节）后，经这里的是优雅关闭：回池探测判定关闭、超龄与关池时的 `close`。上游 [transact-rs/sqlx#4251](https://github.com/transact-rs/sqlx/pull/4251) 只改了 `StdSocket::poll_ready`，没有覆盖这里。
+**上游缺陷。** `sqlx-core 0.9.1` 已修复 `poll_flush`（不再经 `complete_io` 转去读，仅写出待发送 TLS 记录），但 `poll_shutdown` 仍调用 `poll_complete_io`：当内层 `socket.poll_shutdown` 返回 `Pending` 后重入时，`close_notify` 已写出且 `wants_write()` 为 `false`，`complete_io` 转去读并在黑洞连接上永久挂起。
 
-**上游跟踪。** sqlx 仓库已迁到 transact-rs/sqlx。同一缺陷的报告是 [#4449](https://github.com/transact-rs/sqlx/issues/4449)，修复 PR 是 [#4450](https://github.com/transact-rs/sqlx/pull/4450)（2026-10-19 核对时未合并）。
+**上游跟踪。** sqlx 仓库已迁到 transact-rs/sqlx。[#4449](https://github.com/transact-rs/sqlx/issues/4449) / [#4450](https://github.com/transact-rs/sqlx/pull/4450) 的 `poll_flush` 修复已合入 0.9.1；`poll_shutdown` 仍调用 `poll_complete_io`。
 
-**补丁。** flush 只在 rustls 有待写数据时写出 TLS 记录，再 flush 内层 socket；shutdown 写出 close_notify 后直接关闭内层 socket。读取仍由 `poll_read_ready` 驱动 `complete_io`。
+**补丁。** `poll_flush` 沿用上游 0.9.1 实现；`poll_shutdown` 写出 `close_notify` 后改调 `poll_flush` 再关闭内层 socket，不再调 `poll_complete_io`。读取仍由 `poll_read_ready` 驱动 `complete_io`。
 
 **回归测试**。准备 `kxed-test-netfilter:local` 镜像，执行 `cargo xtask services rounds --sql mysql --only task-sql-blackhole`。在 [blackholed.rs](../crates/runtime/tests/task/storage_sql/faults/blackholed.rs) 核对两项结果。
 
@@ -206,15 +206,15 @@ MySQL 用例断言使用 TLS，并延长会话 `wait_timeout`，避免服务端�
 
 **回归测试。** `crates/plugins/tests/seaorm/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS。
 
-**删除条件。** 触发源是上面各节的上游 issue 关闭或 PR 合并后进入 crates.io 的 sqlx-core 发布版本，没有上游跟踪的一节看 0.9.0 之后的发布版本；逐处核对的规则同 fred 一节。sqlx-core 不是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，sqlx-sqlite 与 object_store 各自独立；补丁表删到空时还要按下一节改 xtask。
+**删除条件。** 触发源是上面各节的上游 issue 关闭或 PR 合并后进入 crates.io 的 sqlx-core 发布版本，没有上游跟踪的一节看 0.9.1 之后的发布版本；逐处核对的规则同 fred 一节。sqlx-core 不是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，object_store 与 rquickjs-sys 各自独立；补丁表删到空时还要按下一节改 xtask。
 
 1. 代码与配置：删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。`tools/xtask/src/services/affected.rs` 的路径前缀常量 `SQLX` 与轮次触发表里对它的引用一并删除：留下它时编译与 `docs-check` 都通过，受影响轮次表里却多一个永远匹配不到的前缀。xtask 里其余写到副本的位置以 `rg -n 'sqlx-core|sqlx_core' tools/xtask -g '*.rs'` 的输出为准逐处处理。
 2. fuzz 锁：`fuzz/Cargo.toml` 沿用根补丁表的 `[patch.crates-io]` 里同样删掉 `sqlx-core` 一项（补丁表里没有其他项时删整张表），再运行 `cargo xtask fuzz lock` 重新派生并提交 `fuzz/Cargo.lock`，否则 fuzz workspace 的 path 补丁指向不存在的目录，gate 的 `fuzz-check` FAIL。
 3. 文档同步：改完代码后运行 `cargo xtask docs-check`，按补丁退场规则（`tools/xtask/src/docs_check/patch_retirement.rs`）清空提及该副本路径的行，并将本文件补丁表与[发布流程](../docs/maintainers/RELEASING.md#上游副本与本地补丁说明)中对应的说明一并删除。
 
-## object_store 0.14.2
+## object_store 0.14.3
 
-用 `time` 替换 chrono，内联时长解析和格式化以移除 humantime。
+用 `time` 替换 chrono（上游 0.14.3 已内联 `src/config/humantime.rs` 移除外部 `humantime` 依赖，不再需要 `config.rs` 补丁）。
 
 | 变更 | 修改位置 |
 | --- | --- |
@@ -222,15 +222,14 @@ MySQL 用例断言使用 TLS，并延长会话 `wait_timeout`，避免服务端�
 | RFC 2822 与日期格式 | [util.rs](object_store/src/util.rs)、[client/header.rs](object_store/src/client/header.rs) |
 | 条件请求头和签名 | [client/mod.rs](object_store/src/client/mod.rs)、[client/s3.rs](object_store/src/client/s3.rs)、[aws/credential.rs](object_store/src/aws/credential.rs)、[gcp/credential.rs](object_store/src/gcp/credential.rs)、[azure/credential.rs](object_store/src/azure/credential.rs)、[azure/client.rs](object_store/src/azure/client.rs) |
 | 读写与测试 | [local.rs](object_store/src/local.rs)、[memory.rs](object_store/src/memory.rs)、[http/client.rs](object_store/src/http/client.rs)、[prefix.rs](object_store/src/prefix.rs)、[integration.rs](object_store/src/integration.rs) |
-| `parse_duration` 和 `format_duration` | [config.rs](object_store/src/config.rs) |
 
-**上游缺陷。** chrono 0.4.45 命中 [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543)，humantime 2.4.0 命中 [RUSTSEC-2026-0542](https://rustsec.org/advisories/RUSTSEC-2026-0542)，两条都是 unmaintained，没有 patched 版本。两者在 object_store 里都是必选依赖，没有可以关闭的 feature；上游 main 分支（2026-11-18 核对）仍是 `chrono = "0.4.34"` 与 `humantime = "2.1"`，没有可升级的修复版。
+**上游缺陷。** chrono 0.4.45 命中 [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543)（unmaintained，没有 patched 版本）。`object_store 0.14.3` 已移除外部 `humantime` 依赖，但 `chrono = "0.4.34"` 仍是必选依赖，没有可关闭的 feature。
 
-**补丁。** 时间类型统一换成 `time::OffsetDateTime`（`ObjectMeta.last_modified`、`GetOptions` 的两处条件时刻、`Prop` 与 `BlobProperties` 的 `last_modified`）；RFC 2822 与 RFC 3339 的解析与格式化改用 `time` 的 `well_known` 格式与 `format_description!`；`ClientConfigKey` 的时长文本改用内联的 `<数字><单位>` 解析与格式化，语法与 `kxed-duration` 一致。
+**补丁。** 时间类型统一换成 `time::OffsetDateTime`（`ObjectMeta.last_modified`、`GetOptions` 的两处条件时刻、`Prop` 与 `BlobProperties` 的 `last_modified`）；RFC 2822 与 RFC 3339 的解析与格式化改用 `time` 的 `well_known` 格式与 `format_description!`。
 
 **对 kxed 的影响。** `ObjectMeta.last_modified` 的类型从 `chrono::DateTime<Utc>` 变成 `time::OffsetDateTime`，`ObjectStoreClient` 的签名不变。仓库内读取 `last_modified` 的位置只有 `crates/plugins/src/object_store/store/local_list.rs` 的构造处。
 
-**删除条件。** 触发源是 crates.io 上 object_store 出现 0.14.2 之后的版本且其中不再依赖 chrono 与 humantime。满足后删除副本、根与 fuzz `Cargo.toml` 的补丁项与 `exclude` 里的对应项，运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`，再按 `cargo xtask docs-check` 的补丁退场报告改掉仍提到 `third_party/object_store` 的 Markdown。
+**删除条件。** 触发源是 crates.io 上 object_store 出现 0.14.3 之后的版本且其中不再依赖 chrono。满足后删除副本、根与 fuzz `Cargo.toml` 的补丁项与 `exclude` 里的对应项，运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`，再按 `cargo xtask docs-check` 的补丁退场报告改掉仍提到 `third_party/object_store` 的 Markdown。
 
 ## rquickjs-sys 0.15.0
 

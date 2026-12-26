@@ -196,7 +196,7 @@ nsh-base = { version = "=0.9.0", default-features = false }
 nsh-core = { version = "=0.9.0", default-features = false }
 nsh-engine = { version = "=0.9.0", default-features = false, features = ["js-core"] }
 notify-fs = { package = "notify", version = "8", default-features = false }
-object_store = { version = "0.14.2", default-features = false }
+object_store = { version = "0.14.3", default-features = false }
 parking_lot = { version = "0.12.5", default-features = false }
 percent-encoding = { version = "2.3.2", default-features = false }
 quick-xml = { version = "0.42.0", default-features = false }
