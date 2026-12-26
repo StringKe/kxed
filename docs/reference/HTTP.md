@@ -41,7 +41,7 @@ App::new().routes(|router| {
 
 | 场景需求 | `Router` 写法 | 说明 |
 | --- | --- | --- |
-| 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转底层写 `.into_http()` |
+| 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转底层写 `.into_core()` |
 | 批量注册资源路由 | `resource("posts", ResourceRoutes::new().index(list).show(detail))` | 只挂已传的动作。该例生成 `GET /posts` 和 `GET /posts/{id}`，名称分别为 `posts.index` 和 `posts.show`。还可传 `create`、`store`、`edit`、`update`（PUT 与 PATCH）、`destroy` |
 | 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](../guide/22-openapi-http-client.md#openapi-文档) |
 | 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
@@ -196,10 +196,11 @@ App::new().routes(|router| {
 
 <!-- 不编译：在应用的 App 构造链中插入，监听地址从下方配置读取 -->
 ```rust,ignore
-use kxed::http::{CoreRouter as Router, get, HttpListenerService};
+use kxed::http::router::get;
+use kxed::http::{CoreRouter, HttpListenerService};
 use kxed::App;
 
-let internal = Router::new().route("/ping", get(|| async { "pong" }));
+let internal = CoreRouter::new().route("/ping", get(|| async { "pong" }));
 let app = App::new().http_listener(
     "internal",
     HttpListenerService::new(internal).with_loopback_only(true),
