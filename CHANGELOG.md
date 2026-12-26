@@ -27,6 +27,11 @@
 
 ### 新增
 
+- **页签可以分组，并按组筛选（`kxed-livecell`：`sdui`）**。用法见[折叠、页签与步骤](crates/livecell/docs/SDUI-DISPLAY.md#折叠页签与步骤)。
+  - `Tab::group(name)` 与 `LocalizedLocale::group(name)` 把相邻的同组页签包进一个带组名的浅底框。没有分组的页签外观和 DOM 不变。
+  - `Tabs` 与 `LocalizedTabs` 新增 `group_filter(all_label)` 和 `active_group(name)`，在页签条上方加一排筛选按钮。切换只在浏览器里进行，收起的字段照常提交，出错数显示在按钮上。不能与 `persist_tab` 同用。
+  - `LocalizedLocale` 多了公开字段 `group`，用结构体字面量构造的代码改用 `LocalizedLocale::new`。
+
 - **Livecell/SDUI/Fly 界面卡顿全面优化（`kxed-view-core`、`kxed-livecell`、`kxed-plugins`：`sdui`、`fly`、`auth`、`identity`）**。
   - 按稳定 `id` / `data-livecell-key` 最小区域补丁与零变化短路：新增 `PatchOp::{RegionPatch, RegionInsert, RegionRemove, RegionMove}` 协议操作、服务端零拷贝 HTML 区域差分（`region_diff`）与渲染零变化短路；`PanelPage` 缓存侧栏/顶栏外壳（`CachedShell`），内层表单、弹窗与表格交互仅下发最小变化区域，目标不唯一时 fail-closed 触发重同步。
   - 本地选择类字段与纯客户端交互：`FormChangeHandler` 独立 trait 替代 `ResourceContract::on_form_change`，未声明后端联动且无实时依赖的弹窗与表单选择类字段通过 `<script data-livecell-local>` 清单在浏览器端零请求当帧更新并跨局部刷新/重连保留；表格密度切换、Toast 关闭及草稿筛选输入改纯本地先行。

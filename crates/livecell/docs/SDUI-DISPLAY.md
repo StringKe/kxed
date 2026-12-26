@@ -339,8 +339,30 @@ fn steps(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | 组件 | 状态管理与常用配置 |
 | --- | --- |
 | `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）。支持 `accordion()`、`live()`（`change` 解出 `CollapseChange`）、`extra`、`disabled`、`surface` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)） |
-| `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`（`tabs.css`）。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段 |
+| `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`（`tabs.css`）。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。分组与筛选见下文 |
 | `Wizard` + `Step` | 带 `StepStatus`（`Finish`/`Process`/`Wait`/`Error`，`status_label`），支持 `vertical()`、`size`、`variant`（`Dot`/`Navigation`），键 `sdui-wizard-back`/`next` |
 | `FlowSteps` + `FlowStep` | 只读步骤条（36rem 以下自动竖排）。`FlowStep::at(iso)` 输出本地化 `<time data-livecell-local-time>`，无时刻时用 `description(text)`，当前步标 `aria-current="step"` |
+
+页签较多时用 `Tab::group(name)` 分组。相邻且同名的页签包进一个带组名的浅底框，读屏读到页签时会带上组名。再加 `group_filter(all_label)`，页签条上方会多一排按钮，可以只看一组。`LocalizedTabs` 有同名方法，分组写在 `LocalizedLocale` 上。
+
+<!-- 不编译：语言列表来自应用，片段放进表单的 Schema 里使用 -->
+```rust,ignore
+LocalizedTabs::field(
+    "title",
+    [
+        LocalizedLocale::new("hi", "印地语").group("印度"),
+        LocalizedLocale::new("ta", "泰米尔语").group("印度"),
+        LocalizedLocale::new("ur", "乌尔都语").group("巴基斯坦"),
+    ],
+    |path, _| TextInput::make(path),
+)
+.group_filter("全部")
+.active_group(Some("巴基斯坦".to_owned()))
+```
+
+- 切组不发请求，全部面板留在页面里，收起的字段照常提交。当前页签不在选中的组时，改选该组第一个可用页签。
+- 收起的组里有出错字段时，合计数显示在对应的筛选按钮上。校验失败需要打开收起的页签时，筛选会跟着切到它所在的组。
+- 没有分组的页签只在「全部」下显示。`active_group` 只决定首次显示哪一组，找不到组名时显示全部。
+- `group_filter` 不能与 `persist_tab` 同用，渲染时会 panic。
 
 - **向导校验跳步与按钮联动** 提交校验失败落在非当前步骤时，`Wizard` 自动切到首个出错步骤。表单外壳可通过 `observe_wizard(|| ...)` 读取 `WizardPosition { step, last }`，在到达末步前隐藏新建提交按钮或将编辑保存按钮降为描边次按钮。

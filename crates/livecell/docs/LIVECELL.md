@@ -160,7 +160,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | --- | --- |
 | `kxedDisclosure` / `kxedPicker({ search })` / `kxedDrawer` / `kxedHover` | 浮层、选择器浮层（含搜索聚焦、视口右边界自适应对齐、Escape 冒泡隔离及 `kxed:picker-keys` 方向键/首尾漫游委托）、弹窗与抽屉的开合、焦点归还及 Tab 陷阱（模态态向 `:root` 写入 `data-kxed-scroll-lock` 锁定背景滚动） |
 | `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择（`kxedSearch` 提供 `first()`、`last()`、`activeId()` 供 `aria-activedescendant` 绑定） |
-| `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头 |
+| `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` / `kxedTabGroups` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头、页签按组筛选 |
 | `kxedNotification` / `kxedCountdown` / `kxedScrollShadow`、`kxedSpoiler` | 通知定时关闭、倒计时、滚动阴影与行动作列测宽及内容折叠 |
 | `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传的选中列表、进度、失败重试与本地预览，标签输入、Markdown 工具栏插入、富文本编辑（Jodit，由按需加载的 `kxed-richtext.js` 再加载）、代码高亮与缩进 |
 

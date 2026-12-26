@@ -10,11 +10,12 @@ use crate::sdui::{Assets, RenderSink, push_assets};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
-/// 多语言页签的单个语种条目：语言代码（用于字段路径后缀与 URL slug）和页签展示标签。
+/// 多语言页签的单个语种条目：语言代码（用于字段路径后缀与 URL slug）、页签展示标签与可选的分组名。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalizedLocale {
     pub code: String,
     pub label: String,
+    pub group: Option<String>,
 }
 
 impl LocalizedLocale {
@@ -22,7 +23,14 @@ impl LocalizedLocale {
         Self {
             code: code.into(),
             label: label.into(),
+            group: None,
         }
+    }
+
+    /// 同 [`Tab::group`]。
+    pub fn group(mut self, name: impl Into<String>) -> Self {
+        self.group = Some(name.into());
+        self
     }
 }
 
@@ -34,10 +42,7 @@ impl From<&str> for LocalizedLocale {
 
 impl From<String> for LocalizedLocale {
     fn from(code: String) -> Self {
-        Self {
-            label: code.clone(),
-            code,
-        }
+        Self::new(code.clone(), code)
     }
 }
 
@@ -55,6 +60,8 @@ pub struct LocalizedTabs {
     locales: Vec<LocalizedLocale>,
     builder: LocaleSchemaBuilder,
     active: Closure<usize>,
+    group_filter: Option<Closure<String>>,
+    active_group: Closure<Option<String>>,
     persist: bool,
     path: String,
     query: String,
@@ -88,6 +95,8 @@ impl LocalizedTabs {
             locales,
             builder,
             active: Closure::value(0),
+            group_filter: None,
+            active_group: Closure::value(None),
             persist: false,
             path: String::new(),
             query: String::new(),
@@ -124,6 +133,18 @@ impl LocalizedTabs {
 
     pub fn active(mut self, active: impl IntoClosure<usize>) -> Self {
         self.active = active.into_closure();
+        self
+    }
+
+    /// 同 [`Tabs::group_filter`]。
+    pub fn group_filter(mut self, all_label: impl IntoClosure<String>) -> Self {
+        self.group_filter = Some(all_label.into_closure());
+        self
+    }
+
+    /// 同 [`Tabs::active_group`]。
+    pub fn active_group(mut self, name: impl IntoClosure<Option<String>>) -> Self {
+        self.active_group = name.into_closure();
         self
     }
 
@@ -224,6 +245,10 @@ impl LocalizedTabs {
             let tab = Tab::make(locale.label.clone())
                 .slug(locale.code.clone())
                 .schema(schema);
+            let tab = match &locale.group {
+                Some(group) => tab.group(group),
+                None => tab,
+            };
             match kxed_i18n::Locale::parse(&locale.code) {
                 Ok(parsed) => tab.locale(parsed),
                 Err(_) => tab,
@@ -232,10 +257,14 @@ impl LocalizedTabs {
         let mut inner = Tabs::make(self.name.get(ctx))
             .tabs(tabs)
             .active(self.active.get(ctx))
+            .active_group(self.active_group.get(ctx))
             .placement(self.placement)
             .size(self.size.get(ctx))
             .surface(self.surface.get(ctx))
             .with_span(self.span.clone());
+        if let Some(all_label) = &self.group_filter {
+            inner = inner.group_filter(all_label.get(ctx));
+        }
         if self.persist {
             inner = inner
                 .persist_tab()
@@ -272,79 +301,5 @@ fn parse_localized_map(source: &Value) -> Map<String, Value> {
             .and_then(|val| val.as_object().cloned())
             .unwrap_or_default(),
         _ => Map::new(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::sdui::{RenderOperation, TextInput, Viewer};
-    use serde_json::json;
-    use std::collections::BTreeMap;
-
-    #[test]
-    fn builder_evaluates_with_real_closure_ctx_and_handles_dotted_locale_and_null() {
-        let tabs = LocalizedTabs::make("i18n", [("zh.CN", "中文")], |locale| {
-            let path = LocalizedTabs::field_path("title", locale);
-            move |ctx: &ClosureCtx<'_>| {
-                let prefix = ctx
-                    .get("prefix")
-                    .and_then(Value::as_str)
-                    .unwrap_or("default");
-                Schema::new().component(TextInput::make(path.clone()).placeholder(prefix))
-            }
-        });
-        let mut form = Map::new();
-        LocalizedTabs::unpack_into(
-            &mut form,
-            "title",
-            &json!({"zh.CN": "首页", "en.US": null}),
-            &["zh.CN", "en.US"],
-        );
-        form.insert("prefix".to_owned(), json!("ctx-ok"));
-        let state = Value::Object(form);
-        let errors = BTreeMap::new();
-        let viewer = Viewer::anonymous();
-        let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-        let html = crate::sdui::render_to_string(|sink| tabs.render_with_context(&ctx, sink));
-        assert!(html.contains("placeholder=\"ctx-ok\""), "{html}");
-        assert!(html.contains("value=\"首页\""), "{html}");
-        let unpacked =
-            LocalizedTabs::unpack_object(&json!({"title": {"zh.CN": null}}), "title", &["zh.CN"]);
-        assert_eq!(unpacked.get("zh.CN"), Some(&json!("")));
-    }
-
-    proptest::proptest! {
-        #[test]
-        fn unpack_pack_round_trips_arbitrary_and_dotted_locales(
-            val_a in "[a-zA-Z0-9 _-]{0,20}",
-            val_b in "[a-zA-Z0-9 _-]{0,20}",
-            as_null in proptest::bool::ANY,
-        ) {
-            let locales = ["zh-CN", "en.US", "pt.BR"];
-            let mut src = Map::new();
-            src.insert("zh-CN".to_owned(), json!(val_a));
-            src.insert("en.US".to_owned(), if as_null { Value::Null } else { json!(val_b) });
-            src.insert("pt.BR".to_owned(), Value::Null);
-            let record = json!({"title": src});
-            let unpacked = LocalizedTabs::unpack_object(&record, "title", &locales);
-            proptest::prop_assert_eq!(unpacked.get("pt.BR"), Some(&json!("")));
-            let packed_obj = LocalizedTabs::pack_object(&json!({"title": unpacked}), "title", &locales);
-            let mut form = Map::new();
-            LocalizedTabs::unpack_into(&mut form, "title", &record["title"], &locales);
-            let packed_form = LocalizedTabs::pack_object(&Value::Object(form), "title", &locales);
-            proptest::prop_assert_eq!(&packed_obj, &packed_form);
-            if val_a.trim().is_empty() {
-                proptest::prop_assert!(!packed_obj.contains_key("zh-CN"));
-            } else {
-                proptest::prop_assert_eq!(packed_obj.get("zh-CN"), Some(&json!(val_a)));
-            }
-            if as_null || val_b.trim().is_empty() {
-                proptest::prop_assert!(!packed_obj.contains_key("en.US"));
-            } else {
-                proptest::prop_assert_eq!(packed_obj.get("en.US"), Some(&json!(val_b)));
-            }
-            proptest::prop_assert!(!packed_obj.contains_key("pt.BR"));
-        }
     }
 }

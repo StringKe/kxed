@@ -8,6 +8,7 @@ import { uploadStatus, type UploadStatusOptions } from './upload-status'
 import { formEffect } from './form-effect'
 import { navGroup, scrollShadow, sidebar, spoiler, type SpoilerOptions } from './layout'
 import { menu, submenu, type MenuOptions } from './menu'
+import { tabGroups, type TabGroupsOptions } from './tab-groups'
 import { tabsBar } from './tabs-bar'
 import { toolbarWrap } from './toolbar-wrap'
 import { topnav } from './topnav'
@@ -27,6 +28,7 @@ export const registerComponents: KxedComponentRegistrar = (alpine, kxed, stack) 
   alpine.data('kxedSpoiler', (options?: SpoilerOptions) => spoiler(options))
   alpine.data('kxedSidebar', () => sidebar(stack))
   alpine.data('kxedNavGroup', () => navGroup())
+  alpine.data('kxedTabGroups', (options: TabGroupsOptions) => tabGroups(options))
   alpine.data('kxedTabsBar', () => tabsBar(kxed))
   alpine.data('kxedTopnav', () => topnav(kxed))
   alpine.data('kxedToolbarWrap', () => toolbarWrap(kxed))

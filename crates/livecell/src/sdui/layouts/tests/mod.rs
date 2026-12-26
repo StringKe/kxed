@@ -2,7 +2,9 @@
 
 mod collapse;
 mod containers;
+mod localized_tabs;
 mod section_heading;
+mod tab_groups;
 mod tabs;
 mod wizard;
 

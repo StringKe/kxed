@@ -1,6 +1,7 @@
 //! Tabs：默认形态是纯客户端的 Alpine 局部状态，切换零往返但不可分享也不可回退。
 //! `persist_tab` 把当前页签换成 URL 状态，页签变成 `data-livecell-navigate` 链接，换进程重挂后仍停在同一页；两种形态都渲染全部面板，整张表单因此始终完整提交。
 
+mod group;
 mod render;
 
 use super::span::token;
@@ -16,6 +17,7 @@ pub struct Tab {
     schema: SchemaSource,
     disabled: Closure<bool>,
     closable: Closure<bool>,
+    group: Option<Closure<String>>,
     locale: Option<crate::Locale>,
 }
 
@@ -33,6 +35,7 @@ impl Tab {
             schema: Schema::new().into_schema(),
             disabled: Closure::value(false),
             closable: Closure::value(true),
+            group: None,
             locale: None,
         }
     }
@@ -45,6 +48,12 @@ impl Tab {
     /// 本页签在 URL 里的取值，也是关闭 action 收到的参数。缺省是下标，声明之后地址变成可读的 `?settings_tab=security`。
     pub fn slug(mut self, slug: impl IntoClosure<String>) -> Self {
         self.slug = Some(slug.into_closure());
+        self
+    }
+
+    /// 所属分组的名字。相邻且同名的页签包进同一个外框，组名显示在最前；空串等于不分组。
+    pub fn group(mut self, name: impl IntoClosure<String>) -> Self {
+        self.group = Some(name.into_closure());
         self
     }
 
@@ -126,6 +135,8 @@ pub struct Tabs {
     close_label: Closure<String>,
     add_action: Option<String>,
     add_label: Closure<String>,
+    group_filter: Option<Closure<String>>,
+    active_group: Closure<Option<String>>,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -148,6 +159,8 @@ impl Tabs {
             close_label: crate::sdui::i18n::msg("sdui-close"),
             add_action: None,
             add_label: crate::sdui::i18n::msg("sdui-tabs-add"),
+            group_filter: None,
+            active_group: Closure::value(None),
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }
@@ -164,6 +177,19 @@ impl Tabs {
     /// 没有 URL 取值时用哪一个页签。
     pub fn active(mut self, active: impl IntoClosure<usize>) -> Self {
         self.active = active.into_closure();
+        self
+    }
+
+    /// 在页签条上方加一排按组筛选的按钮，`all_label` 是显示全部页签的那一个。切换只在浏览器里进行，收起的页签照常提交；没有分组的页签只在「全部」下显示。
+    /// 不能与 `persist_tab` 同用：那种页签是链接，切组换页签会变成一次导航，渲染时 panic。
+    pub fn group_filter(mut self, all_label: impl IntoClosure<String>) -> Self {
+        self.group_filter = Some(all_label.into_closure());
+        self
+    }
+
+    /// 打开 `group_filter` 后首次显示哪一组；`None` 或没有这个组名时显示全部。`active` 不在这组时改选这组第一个可用页签。
+    pub fn active_group(mut self, name: impl IntoClosure<Option<String>>) -> Self {
+        self.active_group = name.into_closure();
         self
     }
 

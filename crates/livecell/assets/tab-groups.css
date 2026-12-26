@@ -1,0 +1,111 @@
+/* 分组：浅底圆角框包住组名与同组页签，比页签矮 2px，让出下沿的分隔线与 ink，切到单组时高度不变。 */
+.kxed-tab-group {
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  align-self: flex-start;
+  height: calc(var(--kxed-tab-height) - 2px);
+  margin-inline-end: var(--kxed-space-2);
+  margin-block-end: 2px;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+}
+
+.kxed-tab-group-name {
+  display: inline-flex;
+  align-items: center;
+  padding-inline-start: var(--kxed-space-3);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-tab-group :is(.kxed-tab, .kxed-tab-item) {
+  height: 100%;
+}
+
+.kxed-tab-group .kxed-tab:hover:not(:disabled) {
+  background: transparent;
+  color: var(--kxed-bright);
+}
+
+/* 只看一组时组名已经写在筛选按钮上，框与组名都收起。 */
+.kxed-tab-group[data-kxed-bare] {
+  margin-inline-end: 0;
+  background: transparent;
+}
+
+.kxed-tab-group[data-kxed-bare] > .kxed-tab-group-name,
+.kxed-tab-item:has(> .kxed-tab[hidden]),
+:is(.kxed-tab, .kxed-tab-group)[hidden] {
+  display: none;
+}
+
+.kxed-tab-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kxed-space-3);
+  min-width: 0;
+}
+
+.kxed-tab-filter {
+  display: flex;
+  gap: var(--kxed-space-1);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.kxed-tab-filter-item {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  height: var(--kxed-control-height-xs);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-3);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-tab-filter-item:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-tab-filter-item[aria-pressed="true"] {
+  background: var(--kxed-subtle);
+  color: var(--kxed-bright);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-tab-filter-item:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group {
+  flex-direction: column;
+  align-self: stretch;
+  height: auto;
+  margin-inline: 0 2px;
+  margin-block-end: var(--kxed-space-2);
+}
+
+.kxed-tabs-end .kxed-tab-group {
+  margin-inline: 2px 0;
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group :is(.kxed-tab, .kxed-tab-item) {
+  height: var(--kxed-tab-height);
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group-name {
+  padding: var(--kxed-space-2) var(--kxed-tab-px) 0;
+}

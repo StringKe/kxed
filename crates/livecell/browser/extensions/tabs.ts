@@ -15,8 +15,25 @@ function markErrors(panel: Element) {
   if (!tab) return
   const fields = new Set<Element>()
   for (const invalid of Array.from(panel.querySelectorAll('[aria-invalid="true"]'))) fields.add(invalid.closest('[data-livecell-field]') ?? invalid)
-  if (fields.size > 0) tab.setAttribute('data-kxed-errors', String(fields.size))
-  else tab.removeAttribute('data-kxed-errors')
+  writeErrors(tab, fields.size)
+  markGroup(tab)
+}
+
+function writeErrors(target: Element, count: number) {
+  if (count > 0) target.setAttribute('data-kxed-errors', String(count))
+  else target.removeAttribute('data-kxed-errors')
+}
+
+// 筛选按钮的 aria-controls 列出本组页签，组内错误数加在按钮上，页签被收起时也看得到。
+function markGroup(tab: Element) {
+  for (const button of Array.from(tab.closest('.kxed-tab-head')?.querySelectorAll('.kxed-tab-filter-item[aria-controls]') ?? [])) {
+    const ids = (button.getAttribute('aria-controls') ?? '').split(' ')
+    if (!ids.includes(tab.id)) continue
+    writeErrors(
+      button,
+      ids.reduce((sum, id) => sum + Number(document.getElementById(id)?.getAttribute('data-kxed-errors') ?? 0), 0),
+    )
+  }
 }
 
 function markAround(node: Node) {
@@ -77,7 +94,7 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
     ;(tab.nextElementSibling as HTMLElement | null)?.click()
     return
   }
-  const tabs = tabsOf(list).filter((candidate) => !candidate.hasAttribute('disabled'))
+  const tabs = tabsOf(list).filter((candidate) => !candidate.hasAttribute('disabled') && !candidate.closest('[hidden]'))
   const index = tabs.indexOf(document.activeElement as HTMLElement)
   if (index < 0) return
   const rawStep = STEPS[key] ? STEPS[key][vertical(list) ? 1 : 0] : 0
@@ -127,10 +144,11 @@ export const tabsPlugin: KxedPlugin = {
         observer.unobserve(tab)
         observed.delete(tab)
       }
-      for (const tab of lists.flatMap(tabsOf)) {
-        if (observed.has(tab)) continue
-        observed.add(tab)
-        observer.observe(tab)
+      // 切组时组名收起会推动页签而不改页签宽度，分组外框也要观察。
+      for (const item of lists.flatMap((list) => [...tabsOf(list), ...Array.from(list.querySelectorAll('.kxed-tab-group'))])) {
+        if (observed.has(item)) continue
+        observed.add(item)
+        observer.observe(item)
       }
     }
     // 客户端校验不经 morph 直接改 aria-invalid，只有观察属性才跟得上。
