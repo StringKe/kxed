@@ -4,9 +4,7 @@ use super::{
     DETACHED_PAGE, LivecellRuntime, MountError, MountedPage, PageState, RuntimeError,
     navigation_target,
 };
-use crate::{
-    ClientKind, ClientMessage, Effect, PROTOCOL_VERSION, RenderOperation, ServerMessage, Viewer,
-};
+use crate::{ClientKind, ClientMessage, PROTOCOL_VERSION, RenderOperation, ServerMessage, Viewer};
 use std::time::Instant;
 use tokio::sync::OwnedMutexGuard;
 
@@ -308,15 +306,17 @@ impl LivecellRuntime {
         state.last_morph_patch_seq = None;
         state.patch_history.reset_evicted(0);
         let assets = mounted.assets.clone();
-        let descriptors = super::delivery::remount_descriptors(
-            &assets,
-            &[&rendered.view_assets],
-            state.supports_region_patch,
-            &mut state.loaded_before_alpine_scripts,
+        self.inner.check_html(&rendered.html)?;
+        let (descriptors, effects) = super::delivery::finalize_remount_assets(
+            &self.inner,
+            &message.page,
+            mounted,
+            &mut state,
+            message.revision,
+            rendered.html,
+            &rendered.view_assets,
         );
-        self.inner
-            .check_html(&rendered.html)
-            .and_then(|()| self.inner.check_assets(&descriptors))?;
+        self.inner.check_assets(&descriptors)?;
         drop(state);
         self.inner
             .assets
@@ -338,11 +338,7 @@ impl LivecellRuntime {
             dispatches: Vec::new(),
             error: None,
             assets: descriptors,
-            // Morph 以请求携带的原 page token 为 target，匹配浏览器 DOM 根节点上的 `lc-<page>`。
-            effects: vec![Effect::Morph {
-                target: message.page.clone(),
-                html: rendered.html,
-            }],
+            effects,
         };
         self.inner.check_response(&response)?;
         Ok((response, restored))

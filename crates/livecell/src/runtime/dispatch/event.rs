@@ -295,11 +295,13 @@ impl LivecellRuntime {
         }
         state.resync_page |= bypassed;
         effects.splice(0..0, output.appended);
-        let asset_descriptors = crate::runtime::delivery::event_descriptors(
+        let asset_descriptors = crate::runtime::delivery::finalize_event_assets(
+            &self.inner,
+            &message.page,
+            state,
             &assets,
             &[&view_assets.finish()],
-            state.supports_region_patch,
-            &mut state.loaded_before_alpine_scripts,
+            &mut effects,
         );
         let response = self.inner.finalize_command_response(
             ServerMessage {

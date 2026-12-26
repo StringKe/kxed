@@ -21,6 +21,7 @@ mod delivery;
 mod dispatch;
 mod frames;
 mod i18n;
+mod legacy_assets;
 mod lifecycle;
 mod limits;
 mod metrics_snapshot;

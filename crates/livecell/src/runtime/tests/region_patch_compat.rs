@@ -198,7 +198,9 @@ async fn legacy_navigation_redirects_and_event_keeps_unloaded_before_alpine() {
         res1.effects
     );
 
-    // 2) 旧页面事件首次打开带新组件脚本的弹窗：滤掉首屏已装的 sdui-components，保留未装过的 form-widgets。
+    // 2) 旧页面事件首次打开带未装过的组件脚本（如 form-widgets）的弹窗：
+    // 不得下发新 hash 的 BeforeAlpine 脚本（旧浏览器会抛错无反应），不得替换主页面 DOM（保护半填内容），
+    // 且必须通过 livecell-notifications 下发可见「页面版本已更新」刷新提示。
     let m2 = runtime
         .mount("/nav-list", None, viewer.clone())
         .await
@@ -210,13 +212,27 @@ async fn legacy_navigation_redirects_and_event_keeps_unloaded_before_alpine() {
     .await
     .unwrap();
     assert!(
-        !has_script(&res2.assets, "kxed-sdui-components.js"),
-        "already-loaded BeforeAlpine script should be filtered for legacy client, got {:?}",
+        !has_script(&res2.assets, "kxed-sdui-components.js")
+            && !has_script(&res2.assets, "kxed-form-widgets.js"),
+        "legacy client must NOT receive unloaded BeforeAlpine script that would fail hash check, got {:?}",
         res2.assets
     );
     assert!(
-        has_script(&res2.assets, "kxed-form-widgets.js"),
-        "newly introduced BeforeAlpine script must NOT be silently dropped for legacy client, got {:?}",
-        res2.assets
+        !res2.effects.iter().any(|e| matches!(
+            e,
+            Effect::Morph { target, .. } | Effect::Patch { target, .. } if target == &m2.page
+        )),
+        "legacy client must NOT morph main page into broken widget or wipe half-filled form, got {:?}",
+        res2.effects
+    );
+    assert!(
+        res2.effects.iter().any(|e| matches!(
+            e,
+            Effect::Morph { target, html }
+                if target == "livecell-notifications"
+                    && (html.contains("页面版本已更新") || html.contains("Page updated"))
+        )),
+        "legacy client must receive visible version-update notification, got {:?}",
+        res2.effects
     );
 }
