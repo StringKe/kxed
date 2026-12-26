@@ -79,11 +79,11 @@ pub(crate) fn current_viewer() -> Option<Arc<Mutex<ViewerIdentityCache>>> {
 }
 
 /// 清空当前回合内的全部认证、授权闭包、身份与 viewer 缓存。
+#[cfg(feature = "identity")]
 pub(crate) fn invalidate_all() {
     let _ = TURN_CACHES.try_with(|caches| {
         caches.request.lock().clear();
         caches.closure.lock().invalidate();
-        #[cfg(feature = "identity")]
         caches.identity.lock().invalidate();
         #[cfg(feature = "livecell")]
         caches.viewer.lock().clear();

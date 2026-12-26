@@ -57,6 +57,7 @@ pub(crate) fn carry_turn_auth_caches<F: std::future::Future>(
 }
 
 /// 清空当前请求/回合内的全部认证、授权闭包、身份与 viewer 缓存，防止同回合写后读到陈旧权限或会话状态。
+#[cfg(feature = "identity")]
 pub(crate) fn invalidate_turn_auth_caches() {
     turn_caches::invalidate_all();
 }
