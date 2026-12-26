@@ -20,7 +20,8 @@ use super::handler::Handler;
 use super::middleware::{BoxHttpService, Middleware};
 use method::{Endpoint, endpoint_from_handler};
 use nested::{
-    NestedFallback, collect_nested_fallbacks, compile_router_service, default_not_found_response,
+    NestedFallback, check_nested_fallback_conflicts, collect_nested_fallbacks,
+    compile_router_service, default_not_found_response,
 };
 use prefix::StripPrefixMiddleware;
 use std::collections::BTreeMap;
@@ -145,6 +146,7 @@ impl<S: 'static> Router<S> {
         ) {
             return Err("cannot merge two `Router`s that both have a fallback".to_owned());
         }
+        check_nested_fallback_conflicts(&self.nested_fallbacks, &other.nested_fallbacks)?;
         let mut staged_matcher = self.matcher.clone();
         for (path, route) in &other.routes {
             if let Some(existing) = self.routes.get(path) {
@@ -197,6 +199,7 @@ impl<S: 'static> Router<S> {
 
         let mut prefixed_routes: Vec<(String, MethodRoute<S>)> =
             Vec::with_capacity(other.routes.len());
+        check_nested_fallback_conflicts(&self.nested_fallbacks, &other.nested_fallbacks)?;
         let mut staged_matcher = self.matcher.clone();
         for (path, mut route) in other.routes {
             route.wrap_strip_prefix(&strip_mw);

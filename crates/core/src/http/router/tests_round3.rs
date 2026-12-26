@@ -151,6 +151,15 @@ fn round3_b11_duplicate_nested_fallback_prefix_panics() {
     let _ = Router::<()>::new().nest("/api", a).nest("/api", b);
 }
 
+/// 四轮复核补修：`Router::merge` 合并两棵带同前缀嵌套兜底的路由树时同样启动报错，不能静默忽略后一个。
+#[test]
+#[should_panic(expected = "conflicting nested fallback")]
+fn round4_merge_duplicate_nested_fallback_prefix_panics() {
+    let left = Router::<()>::new().nest("/api", Router::new().fallback(|| async { "fb-a" }));
+    let right = Router::<()>::new().nest("/api", Router::new().fallback(|| async { "fb-b" }));
+    let _ = left.merge(right);
+}
+
 /// 乙 11(b)：嵌套兜底中静态字面量段 `/t/admin` 恒优先于参数段 `/t/{tenant}`，与登记先后无关。
 #[tokio::test]
 async fn round3_b11_static_nested_fallback_precedes_param_regardless_of_order() {

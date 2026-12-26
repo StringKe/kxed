@@ -54,6 +54,27 @@ pub(super) fn default_not_found_response() -> Response {
     res
 }
 
+pub(super) fn check_nested_fallback_conflicts<S>(
+    existing: &[NestedFallback<S>],
+    incoming: &[NestedFallback<S>],
+) -> Result<(), String> {
+    let mut seen: Vec<String> = existing
+        .iter()
+        .map(|fb| normalize_fallback_prefix(&fb.prefix))
+        .collect();
+    for fb in incoming {
+        let norm = normalize_fallback_prefix(&fb.prefix);
+        if seen.contains(&norm) {
+            return Err(format!(
+                "conflicting nested fallback for prefix `{}`",
+                fb.prefix
+            ));
+        }
+        seen.push(norm);
+    }
+    Ok(())
+}
+
 pub(super) fn collect_nested_fallbacks<S: 'static>(
     existing: &[NestedFallback<S>],
     prefix: &str,
@@ -73,20 +94,7 @@ pub(super) fn collect_nested_fallbacks<S: 'static>(
             endpoint: super::wrap_endpoint(fb, strip_mw),
         });
     }
-    let mut seen: Vec<String> = existing
-        .iter()
-        .map(|fb| normalize_fallback_prefix(&fb.prefix))
-        .collect();
-    for fb in &incoming {
-        let norm = normalize_fallback_prefix(&fb.prefix);
-        if seen.contains(&norm) {
-            return Err(format!(
-                "conflicting nested fallback for prefix `{}`",
-                fb.prefix
-            ));
-        }
-        seen.push(norm);
-    }
+    check_nested_fallback_conflicts(existing, &incoming)?;
     Ok(incoming)
 }
 
