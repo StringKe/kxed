@@ -148,7 +148,20 @@ impl ActionState {
                 ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
                 return Err(Self::denied());
             }
-            self.authorize_standalone(action, &target, ctx).await?;
+            if let ActionDispatch::Operation(backend) = &action.dispatch {
+                let req = RawOperationRequest {
+                    viewer: ctx.viewer().clone(),
+                    target: target.clone(),
+                    data: pending.data.clone(),
+                    idempotency_key: None,
+                    confirm_token: pending.confirm_token.clone(),
+                };
+                if !backend.authorize_submission(&req).await? {
+                    return Err(Self::denied());
+                }
+            } else {
+                self.authorize_standalone(action, &target, ctx).await?;
+            }
             let result = self
                 .execute_standalone_prepared(
                     action,
@@ -171,14 +184,14 @@ impl ActionState {
                 .run_standalone_each(action, ids, &key, selection, ctx)
                 .await;
         }
-        self.authorize_standalone(action, &target, ctx).await?;
+        if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
+            self.authorize_standalone(action, &target, ctx).await?;
+        }
         let Some(prepared) = self.prepare_submit(action, &key, raw_id, selection, selected, ctx)?
         else {
             return Ok((ActionOutcome::NoReload, None));
         };
-        if phase == CallPhase::Preview
-            && let Some(backend) = action.backend()
-        {
+        if let ActionDispatch::Operation(backend) = &action.dispatch {
             let req = RawOperationRequest {
                 viewer: ctx.viewer().clone(),
                 target: target.clone(),
@@ -186,7 +199,12 @@ impl ActionState {
                 idempotency_key: None,
                 confirm_token: None,
             };
-            if let Some(preview) = backend.preview(&req).await? {
+            if !backend.authorize_submission(&req).await? {
+                return Err(Self::denied());
+            }
+            if phase == CallPhase::Preview
+                && let Some(preview) = backend.preview(&req).await?
+            {
                 self.previews.insert(
                     key.clone(),
                     PendingActionPreview {

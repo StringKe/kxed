@@ -28,6 +28,30 @@ impl PageActions {
         backend.authorize(viewer, &RawActionTarget::Page).await
     }
 
+    /// 实时复核自包含 `OperationAction` 提交期权限（携带已校验的真实表单数据与确认令牌）。
+    pub async fn authorize_backend_submission(
+        &self,
+        validated: &ValidatedPageAction,
+        viewer: &Viewer,
+    ) -> Result<bool, ResourceError> {
+        let Some(backend) = self
+            .actions
+            .iter()
+            .find(|a| a.name() == validated.name())
+            .and_then(ResourceAction::backend)
+        else {
+            return Ok(false);
+        };
+        let req = RawOperationRequest {
+            viewer: viewer.clone(),
+            target: RawActionTarget::Page,
+            data: validated.data().clone(),
+            idempotency_key: None,
+            confirm_token: validated.confirm_token().map(str::to_owned),
+        };
+        backend.authorize_submission(&req).await
+    }
+
     /// 执行自包含 `OperationAction` 的预览回调。
     pub async fn preview_backend(
         &self,
@@ -97,13 +121,7 @@ impl PageActions {
         let allowed = if pending.bound_procedure().is_some() {
             self.allowed.contains(pending.name())
         } else if pending.has_backend() {
-            match self.authorize_backend(&pending, ctx.viewer()).await {
-                Ok(allowed) => allowed,
-                Err(error) => {
-                    notify_error(ctx, &error);
-                    return Some(PageActionOutcome::Failed);
-                }
-            }
+            true
         } else {
             match authorize(pending.name()).await {
                 Ok(allowed) => allowed,
@@ -124,6 +142,28 @@ impl PageActions {
                 Err(outcome) => return Some(outcome),
             }
         };
+        if validated.has_backend() {
+            match self
+                .authorize_backend_submission(&validated, ctx.viewer())
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => {
+                    notify_error(
+                        ctx,
+                        &ResourceError::builtin(
+                            crate::fly::ResourceErrorKind::Denied,
+                            "fly-action-denied",
+                        ),
+                    );
+                    return Some(PageActionOutcome::Denied);
+                }
+                Err(error) => {
+                    notify_error(ctx, &error);
+                    return Some(PageActionOutcome::Failed);
+                }
+            }
+        }
         if pending.phase() == PageActionPhase::Preview && validated.has_backend() {
             match self.preview_backend(&validated, ctx.viewer()).await {
                 Ok(Some(preview)) => return Some(self.store_preview(validated, &preview, ctx)),

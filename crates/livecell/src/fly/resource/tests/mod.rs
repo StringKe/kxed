@@ -26,6 +26,7 @@ mod modal_defaults;
 mod modal_defaults_edge;
 mod modals;
 mod operation;
+mod operation_auth_ctx;
 mod operation_unified;
 mod p0_wiring;
 mod pages;

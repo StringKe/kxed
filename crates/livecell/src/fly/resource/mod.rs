@@ -53,7 +53,7 @@ pub use error::{ResourceError, ResourceErrorKind};
 pub use form_data::FormData;
 pub use operation::{
     OperationAction, OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview,
-    OperationRequest, field_errors_to_resource_error,
+    OperationRequest, OperationTargetCtx, field_errors_to_resource_error,
 };
 pub(crate) use pages::view_return;
 pub use pages::{

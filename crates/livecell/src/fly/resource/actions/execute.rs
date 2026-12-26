@@ -164,8 +164,10 @@ impl ActionState {
         let raw_id = (action.scope == ActionScope::Record)
             .then(|| params.first().and_then(Value::as_str))
             .flatten();
-        self.authorize_target(resource, action, &target, ctx)
-            .await?;
+        if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
+            self.authorize_target(resource, action, &target, ctx)
+                .await?;
+        }
         let Some(prepared) = self.prepare_submit(action, &key, raw_id, selection, selected, ctx)?
         else {
             if matches!(action.dispatch, ActionDispatch::HostContract) {
@@ -181,6 +183,18 @@ impl ActionState {
             }
             return Ok((ActionOutcome::NoReload, None));
         };
+        if let ActionDispatch::Operation(backend) = &action.dispatch {
+            let req = RawOperationRequest {
+                viewer: ctx.viewer().clone(),
+                target: raw_target_of(&target),
+                data: prepared.data.clone(),
+                idempotency_key: None,
+                confirm_token: None,
+            };
+            if !backend.authorize_submission(&req).await? {
+                return Err(Self::denied());
+            }
+        }
         self.run_prepared(resource, action, &target, &key, prepared, None, ctx)
             .await
     }

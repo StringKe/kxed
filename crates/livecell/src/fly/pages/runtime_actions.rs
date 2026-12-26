@@ -22,13 +22,8 @@ impl<P: PageContract> FlyPage<P> {
         {
             return Some(self.handle_runtime_error(error, ctx));
         }
-        let allowed = if pending.bound_procedure().is_some() {
+        let allowed = if pending.bound_procedure().is_some() || pending.has_backend() {
             true
-        } else if pending.has_backend() {
-            match self.actions.authorize_backend(&pending, ctx.viewer()).await {
-                Ok(allowed) => allowed,
-                Err(error) => return Some(self.handle_runtime_error(error, ctx)),
-            }
         } else {
             match self
                 .page
@@ -60,6 +55,28 @@ impl<P: PageContract> FlyPage<P> {
                 Err(_) => return Some(Ok(())),
             }
         };
+        if validated.has_backend() {
+            match self
+                .actions
+                .authorize_backend_submission(&validated, ctx.viewer())
+                .await
+            {
+                Ok(true) => {}
+                Ok(false) => {
+                    crate::fly::resource::feedback::notify_error(
+                        ctx,
+                        &crate::fly::ResourceError::builtin(
+                            crate::fly::ResourceErrorKind::Denied,
+                            "fly-action-denied",
+                        ),
+                    );
+                    let runner = ctx.procedures().ok().map(|p| p.runner());
+                    let _ = self.refresh_actions(ctx.viewer(), runner).await;
+                    return Some(Ok(()));
+                }
+                Err(error) => return Some(self.handle_runtime_error(error, ctx)),
+            }
+        }
         if pending.phase() == PageActionPhase::Preview {
             let preview_result = if validated.has_backend() {
                 self.actions.preview_backend(&validated, ctx.viewer()).await

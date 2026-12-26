@@ -20,29 +20,23 @@ impl ActionState {
         selection: Option<&[String]>,
         ctx: &mut EventCtx<'_>,
     ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
-        let granted = match &action.dispatch {
-            ActionDispatch::Procedure(_) => {
-                let grants = self.allowed.get(&action.name).ok_or_else(denied)?;
-                ids.iter().all(|id| grants.contains(&Some(id.to_string())))
-            }
-            ActionDispatch::Operation(backend) => {
-                let viewer = ctx.viewer();
-                !authorize_bounded(ids.iter().map(|id| {
-                    let target = RawActionTarget::Record(id.to_string());
-                    async move { backend.authorize(viewer, &target).await }
-                }))
+        if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
+            let granted = match &action.dispatch {
+                ActionDispatch::Procedure(_) => {
+                    let grants = self.allowed.get(&action.name).ok_or_else(denied)?;
+                    ids.iter().all(|id| grants.contains(&Some(id.to_string())))
+                }
+                ActionDispatch::HostContract => !authorize_bounded(
+                    ids.iter()
+                        .map(|id| resource.authorize_action(ctx.viewer(), &action.name, Some(id))),
+                )
                 .await?
-                .contains(&false)
+                .contains(&false),
+                ActionDispatch::Operation(_) => unreachable!(),
+            };
+            if !granted {
+                return Err(Self::denied());
             }
-            ActionDispatch::HostContract => !authorize_bounded(
-                ids.iter()
-                    .map(|id| resource.authorize_action(ctx.viewer(), &action.name, Some(id))),
-            )
-            .await?
-            .contains(&false),
-        };
-        if !granted {
-            return Err(Self::denied());
         }
         let Some(prepared) = self.prepare_submit(action, key, None, selection, None, ctx)? else {
             if matches!(action.dispatch, ActionDispatch::HostContract) {
@@ -58,6 +52,25 @@ impl ActionState {
             }
             return Ok((ActionOutcome::NoReload, None));
         };
+        if let ActionDispatch::Operation(backend) = &action.dispatch {
+            let viewer = ctx.viewer();
+            let data = &prepared.data;
+            let granted = !authorize_bounded(ids.iter().map(|id| {
+                let req = RawOperationRequest {
+                    viewer: viewer.clone(),
+                    target: RawActionTarget::Record(id.to_string()),
+                    data: data.clone(),
+                    idempotency_key: None,
+                    confirm_token: None,
+                };
+                async move { backend.authorize_submission(&req).await }
+            }))
+            .await?
+            .contains(&false);
+            if !granted {
+                return Err(Self::denied());
+            }
+        }
         let (mut succeeded_ids, mut failed) = (Vec::new(), Vec::new());
         for id in ids {
             let target = ActionTarget::Record(id.clone());
@@ -127,13 +140,29 @@ impl ActionState {
         selection: Option<&[String]>,
         ctx: &mut EventCtx<'_>,
     ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
-        for id in ids {
-            self.authorize_standalone(action, &RawActionTarget::Record(id.clone()), ctx)
-                .await?;
+        if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
+            for id in ids {
+                self.authorize_standalone(action, &RawActionTarget::Record(id.clone()), ctx)
+                    .await?;
+            }
         }
         let Some(prepared) = self.prepare_submit(action, key, None, selection, None, ctx)? else {
             return Ok((ActionOutcome::NoReload, None));
         };
+        if let ActionDispatch::Operation(backend) = &action.dispatch {
+            for id in ids {
+                let req = RawOperationRequest {
+                    viewer: ctx.viewer().clone(),
+                    target: RawActionTarget::Record(id.clone()),
+                    data: prepared.data.clone(),
+                    idempotency_key: None,
+                    confirm_token: None,
+                };
+                if !backend.authorize_submission(&req).await? {
+                    return Err(Self::denied());
+                }
+            }
+        }
         let (mut succeeded, mut failed) = (0usize, Vec::new());
         for id in ids {
             let called = match &action.dispatch {

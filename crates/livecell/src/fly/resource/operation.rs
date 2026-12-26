@@ -4,6 +4,7 @@
 use super::operation_backend::OperationBackend;
 pub use super::operation_types::{
     OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview, OperationRequest,
+    OperationTargetCtx,
 };
 use crate::fly::audit::RecordAudit;
 use crate::fly::resource::{ActionScope, ResourceAction, ResourceError, ResourceErrorKind};
@@ -50,6 +51,7 @@ where
                 name,
                 scope,
                 require_idempotency: false,
+                authorize_target: None,
                 authorize: None,
                 preview: None,
                 handler: None,
@@ -90,7 +92,8 @@ where
     }
 
     fn has_inline_callbacks(&self) -> bool {
-        self.backend.authorize.is_some()
+        self.backend.authorize_target.is_some()
+            || self.backend.authorize.is_some()
             || self.backend.preview.is_some()
             || self.backend.handler.is_some()
             || self.backend.audit_hook.is_some()
@@ -104,6 +107,23 @@ where
         self
     }
 
+    /// 声明展示期/目标级授权判断（仅看 `Viewer` 与目标，不依赖尚未提交的表单数据）。
+    #[must_use]
+    pub fn authorize_target<F>(mut self, authorize: F) -> Self
+    where
+        F: for<'a> Fn(
+                &'a OperationTargetCtx<'a, I>,
+            ) -> ComponentFuture<'a, Result<bool, ResourceError>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.assert_no_procedure("authorize_target");
+        self.backend.authorize_target = Some(Arc::new(authorize));
+        self
+    }
+
+    /// 声明提交期授权判断（可读取已校验的真实表单数据；未单独设 `authorize_target` 时也用于展示判断）。
     #[must_use]
     pub fn authorize<F>(mut self, authorize: F) -> Self
     where

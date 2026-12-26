@@ -2,8 +2,36 @@
 
 use crate::fly::audit::AuditStamp;
 use crate::fly::resource::{ActionScope, ActionTarget, ResourceError};
-use crate::sdui::{Color, Viewer};
+use crate::sdui::{Color, ComponentFuture, Viewer};
 use serde_json::Value;
+use std::sync::Arc;
+
+pub(super) type TargetAuthFn<I> = Arc<
+    dyn for<'a> Fn(
+            &'a OperationTargetCtx<'a, I>,
+        ) -> ComponentFuture<'a, Result<bool, ResourceError>>
+        + Send
+        + Sync,
+>;
+pub(super) type AuthFn<I> = Arc<
+    dyn for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<bool, ResourceError>>
+        + Send
+        + Sync,
+>;
+pub(super) type PreviewFn<I> = Arc<
+    dyn for<'a> Fn(
+            &'a OperationCtx<'a, I>,
+        ) -> ComponentFuture<'a, Result<OperationPreview, ResourceError>>
+        + Send
+        + Sync,
+>;
+pub(super) type HandlerFn<I> = Arc<
+    dyn for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<(), ResourceError>>
+        + Send
+        + Sync,
+>;
+pub(super) type AuditHook<I> =
+    Arc<dyn Fn(OperationAuditEvent<I>) -> ComponentFuture<'static, ()> + Send + Sync>;
 
 /// R2 干跑影响摘要：用于高影响操作执行前的二次确认。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,7 +170,23 @@ impl<I> OperationRequest<I> {
     }
 }
 
-/// 传给权限校验、预览与执行回调的只读上下文。
+/// 传给展示期目标授权回调的只读上下文（不含尚未提交的表单数据）。
+pub struct OperationTargetCtx<'a, I> {
+    pub(crate) viewer: &'a Viewer,
+    pub(crate) target: &'a ActionTarget<I>,
+}
+
+impl<'a, I> OperationTargetCtx<'a, I> {
+    pub fn viewer(&self) -> &'a Viewer {
+        self.viewer
+    }
+
+    pub fn target(&self) -> &'a ActionTarget<I> {
+        self.target
+    }
+}
+
+/// 传给提交期权限校验、预览与执行回调的只读上下文。
 pub struct OperationCtx<'a, I> {
     pub(crate) viewer: &'a Viewer,
     pub(crate) target: &'a ActionTarget<I>,

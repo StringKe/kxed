@@ -1,7 +1,8 @@
 //! `OperationAction<I>` 的内部执行后端实现：解析强类型 ID、幂等键、授权、预览、执行与审计。
 
 use super::operation_types::{
-    OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview, OperationRequest,
+    AuditHook, AuthFn, HandlerFn, OperationAuditEvent, OperationCtx, OperationOutcome,
+    OperationPreview, OperationRequest, OperationTargetCtx, PreviewFn, TargetAuthFn,
 };
 use crate::fly::audit::RecordAudit;
 use crate::fly::resource::actions::{ActionBackend, RawActionTarget, RawOperationRequest};
@@ -12,30 +13,11 @@ use std::fmt::Display;
 use std::str::FromStr;
 use std::sync::Arc;
 
-pub(super) type AuthFn<I> = Arc<
-    dyn for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<bool, ResourceError>>
-        + Send
-        + Sync,
->;
-pub(super) type PreviewFn<I> = Arc<
-    dyn for<'a> Fn(
-            &'a OperationCtx<'a, I>,
-        ) -> ComponentFuture<'a, Result<OperationPreview, ResourceError>>
-        + Send
-        + Sync,
->;
-pub(super) type HandlerFn<I> = Arc<
-    dyn for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<(), ResourceError>>
-        + Send
-        + Sync,
->;
-pub(super) type AuditHook<I> =
-    Arc<dyn Fn(OperationAuditEvent<I>) -> ComponentFuture<'static, ()> + Send + Sync>;
-
 pub(super) struct OperationBackend<I> {
     pub(super) name: String,
     pub(super) scope: ActionScope,
     pub(super) require_idempotency: bool,
+    pub(super) authorize_target: Option<TargetAuthFn<I>>,
     pub(super) authorize: Option<AuthFn<I>>,
     pub(super) preview: Option<PreviewFn<I>>,
     pub(super) handler: Option<HandlerFn<I>>,
@@ -49,6 +31,7 @@ impl<I> Clone for OperationBackend<I> {
             name: self.name.clone(),
             scope: self.scope,
             require_idempotency: self.require_idempotency,
+            authorize_target: self.authorize_target.clone(),
             authorize: self.authorize.clone(),
             preview: self.preview.clone(),
             handler: self.handler.clone(),
@@ -122,6 +105,18 @@ where
         Ok(key)
     }
 
+    async fn check_authorize_target(
+        &self,
+        viewer: &Viewer,
+        target: &ActionTarget<I>,
+    ) -> Result<bool, ResourceError> {
+        let Some(authorize_target) = &self.authorize_target else {
+            return Ok(true);
+        };
+        let ctx = OperationTargetCtx { viewer, target };
+        authorize_target(&ctx).await
+    }
+
     async fn check_authorize(
         &self,
         viewer: &Viewer,
@@ -130,6 +125,9 @@ where
         idempotency_key: Option<&str>,
         confirm_token: Option<&str>,
     ) -> Result<bool, ResourceError> {
+        if !self.check_authorize_target(viewer, target).await? {
+            return Ok(false);
+        }
         let Some(authorize) = &self.authorize else {
             return Ok(true);
         };
@@ -261,9 +259,35 @@ where
                 Err(err) if err.kind() == ResourceErrorKind::Denied => return Ok(false),
                 Err(err) => return Err(err),
             };
+            if self.authorize_target.is_some() {
+                return self.check_authorize_target(viewer, &parsed).await;
+            }
             let empty = Value::Object(Default::default());
             self.check_authorize(viewer, &parsed, &empty, None, None)
                 .await
+        })
+    }
+
+    fn authorize_submission<'a>(
+        &'a self,
+        request: &'a RawOperationRequest,
+    ) -> ComponentFuture<'a, Result<bool, ResourceError>> {
+        Box::pin(async move {
+            let parsed = match self.parse_target(&request.target) {
+                Ok(parsed) => parsed,
+                Err(err) if err.kind() == ResourceErrorKind::Denied => return Ok(false),
+                Err(err) => return Err(err),
+            };
+            let idempotency_key =
+                self.resolve_idempotency_key(request.idempotency_key.as_deref(), &request.data)?;
+            self.check_authorize(
+                &request.viewer,
+                &parsed,
+                &request.data,
+                idempotency_key.as_deref(),
+                request.confirm_token.as_deref(),
+            )
+            .await
         })
     }
 

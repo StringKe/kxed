@@ -102,8 +102,10 @@ impl ActionState {
         let raw_id = (action.scope == ActionScope::Record)
             .then(|| params.first().and_then(Value::as_str))
             .flatten();
-        self.authorize_target(resource, action, &target, ctx)
-            .await?;
+        if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
+            self.authorize_target(resource, action, &target, ctx)
+                .await?;
+        }
         let Some(prepared) = self.prepare_submit(action, &key, raw_id, selection, selected, ctx)?
         else {
             if matches!(action.dispatch, ActionDispatch::HostContract) {
@@ -128,6 +130,9 @@ impl ActionState {
                     idempotency_key: None,
                     confirm_token: None,
                 };
+                if !backend.authorize_submission(&req).await? {
+                    return Err(Self::denied());
+                }
                 backend.preview(&req).await?
             }
             ActionDispatch::HostContract | ActionDispatch::Procedure(_) => {
@@ -172,8 +177,21 @@ impl ActionState {
             ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
             return Err(Self::denied());
         }
-        self.authorize_target(resource, action, &target, ctx)
-            .await?;
+        if let ActionDispatch::Operation(backend) = &action.dispatch {
+            let req = RawOperationRequest {
+                viewer: ctx.viewer().clone(),
+                target: raw_target_of(&target),
+                data: pending.data.clone(),
+                idempotency_key: None,
+                confirm_token: pending.confirm_token.clone(),
+            };
+            if !backend.authorize_submission(&req).await? {
+                return Err(Self::denied());
+            }
+        } else {
+            self.authorize_target(resource, action, &target, ctx)
+                .await?;
+        }
         let prepared = PreparedSubmit {
             data: pending.data,
             success_message: pending.success_message,
