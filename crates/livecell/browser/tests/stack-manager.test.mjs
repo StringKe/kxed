@@ -207,6 +207,7 @@ test('inkMetrics computes RTL offset from right edge with negative scrollLeft', 
   }
   const tab = {
     getBoundingClientRect: () => ({ left: 200, right: 270, top: 0, width: 70, height: 40 }),
+    closest: () => null,
   }
   const prev = globalThis.getComputedStyle
   globalThis.getComputedStyle = () => ({ direction: 'rtl' })

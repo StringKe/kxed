@@ -226,7 +226,7 @@ for (const name of ['sdui-components', 'form-widgets']) {
   })
 }
 
-test('application files with the same name have their own identity and cannot register after Alpine', async () => {
+test('a component bundle from a newer build registers once after Alpine and other application files cannot', async () => {
   const appended = browser()
   document.querySelector = () => ({ getAttribute: () => 'upload:0123456789abcdef sdui-components:0123456789abcdef form-widgets:0123456789abcdef' })
   const registry = new KxedAssetRegistry()
@@ -238,10 +238,16 @@ test('application files with the same name have their own identity and cannot re
     module: false,
     order,
   })
-  await assert.rejects(registry.install([app('sdui-components', 'before_alpine')], '/custom'), /after Alpine started/)
-  await assert.rejects(registry.install([app('form-widgets', 'before_alpine')], '/custom'), /after Alpine started/)
+  // 滚动升级后服务端下发新哈希的组件包要能补装；装过一个版本后，同名的另一个版本不再装。
+  for (const name of ['sdui-components', 'form-widgets']) {
+    await assert.rejects(registry.install([app(name, 'application')], '/custom'), /after Alpine started/)
+    await registry.install([app(name, 'before_alpine')], '/custom')
+    const next = app(name, 'before_alpine')
+    await registry.install([{ ...next, key: next.key.replace('1111111111111111', '2222222222222222') }], '/custom')
+  }
+  assert.equal(appended.length, 2)
   await assert.rejects(registry.install([{ ...app('upload', 'before_alpine'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom'), /after Alpine started/)
   for (let i = 0; i < 2; i++) await registry.install([app('upload', 'application')], '/custom')
-  assert.equal(appended.length, 1)
+  assert.equal(appended.length, 3)
   await assert.rejects(registry.install([{ ...app('upload', 'application'), key: 'script:file:assets/kxed-upload.js:0123456789abcdef', source: { kind: 'file', url: 'assets/0123456789abcdef/kxed-upload.js' } }], '/custom'), /failed to load/)
 })

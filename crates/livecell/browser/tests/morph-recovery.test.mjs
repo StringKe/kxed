@@ -89,6 +89,10 @@ class FakeElement {
 
   removeEventListener() {}
 
+  querySelectorAll() {
+    return []
+  }
+
   dispatchEvent(event) {
     this.events.push(event)
     return true

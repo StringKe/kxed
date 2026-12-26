@@ -27,6 +27,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
     setAttribute() {},
     addEventListener() {},
     removeEventListener() {},
+    querySelectorAll: () => [],
     dispatchEvent(event) {
       if (event.type === 'livecell:error') errors.push(event.detail)
       return true

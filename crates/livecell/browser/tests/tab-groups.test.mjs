@@ -55,7 +55,8 @@ test('filtering shows one group, moves the selection into it and keeps every fie
     assert.deepEqual(await shownTabs(page), ['t-3', 't-4'])
     assert.equal(await page.isVisible('#g-1'), false)
     assert.equal(await selected(page, '#row'), 'f-1')
-    assert.equal(await page.isVisible('#i-3'), true)
+    // Alpine 的 x-show 用 setTimeout 显示元素，面板比页签的 aria-selected 晚一拍。
+    await page.locator('#i-3').waitFor({ state: 'visible' })
     assert.equal(await page.locator('input').count(), 5)
 
     await page.click('#t-4')

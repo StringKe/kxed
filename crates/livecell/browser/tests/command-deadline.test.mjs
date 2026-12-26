@@ -177,7 +177,7 @@ test('the handshake asks for receipt acknowledgements', () => {
   const { sent, pump } = harness({ socketReady: true })
   pump.transportOpened()
   assert.equal(sent[0].message.kind, 'connect')
-  assert.deepEqual(sent[0].message.payload, { ack: true })
+  assert.deepEqual(sent[0].message.payload, { ack: true, region_patch: true })
 })
 
 test('an ack frame reaches the lifecycle and never the response decoder', () => {
