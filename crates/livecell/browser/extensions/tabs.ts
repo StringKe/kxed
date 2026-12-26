@@ -7,6 +7,8 @@ const LIST = '[data-livecell-tabs]'
 const TAB = '[role=tab]'
 const INK = '.kxed-tab-ink'
 const PANEL = '[role=tabpanel]'
+const GROUP = '.kxed-tab-group'
+const FILTER = '.kxed-tab-group-filter'
 
 // 面板里出错的字段数写到它的页签上，CSS 据此画红色计数；同一字段的多个 aria-invalid 载体只算一次。
 function markErrors(panel: Element) {
@@ -16,7 +18,7 @@ function markErrors(panel: Element) {
   const fields = new Set<Element>()
   for (const invalid of Array.from(panel.querySelectorAll('[aria-invalid="true"]'))) fields.add(invalid.closest('[data-livecell-field]') ?? invalid)
   writeErrors(tab, fields.size)
-  markGroup(tab)
+  for (const total of Array.from(document.querySelectorAll(`${FILTER} [aria-controls~="${CSS.escape(panel.id)}"]`))) markTotal(total)
 }
 
 function writeErrors(target: Element, count: number) {
@@ -24,16 +26,14 @@ function writeErrors(target: Element, count: number) {
   else target.removeAttribute('data-kxed-errors')
 }
 
-// 筛选按钮的 aria-controls 列出本组页签，组内错误数加在按钮上，页签被收起时也看得到。
-function markGroup(tab: Element) {
-  for (const button of Array.from(tab.closest('.kxed-tab-head')?.querySelectorAll('.kxed-tab-filter-item[aria-controls]') ?? [])) {
-    const ids = (button.getAttribute('aria-controls') ?? '').split(' ')
-    if (!ids.includes(tab.id)) continue
-    writeErrors(
-      button,
-      ids.reduce((sum, id) => sum + Number(document.getElementById(id)?.getAttribute('data-kxed-errors') ?? 0), 0),
-    )
-  }
+// 筛选页签的 aria-controls 列出本组全部面板，组内错误数加在一起，页签被收起时也看得到。
+function markTotal(total: Element) {
+  const panels = (total.getAttribute('aria-controls') ?? '').split(' ')
+  const count = (id: string) => Number(document.getElementById(document.getElementById(id)?.getAttribute('aria-labelledby') ?? '')?.getAttribute('data-kxed-errors') ?? 0)
+  writeErrors(
+    total,
+    panels.reduce((sum, id) => sum + count(id), 0),
+  )
 }
 
 function markAround(node: Node) {
@@ -58,8 +58,16 @@ export function inkMetrics(list: Element, tab: Element): { offset: number; lengt
   const listBox = list.getBoundingClientRect()
   const tabBox = tab.getBoundingClientRect()
   if (vertical(list)) return { offset: tabBox.top - listBox.top + list.scrollTop, length: tabBox.height }
-  if (isRtl(list)) return { offset: tabBox.right - listBox.right + list.scrollLeft, length: tabBox.width }
-  return { offset: tabBox.left - listBox.left + list.scrollLeft, length: tabBox.width }
+  const inset = frameInset(tab)
+  const length = tabBox.width - inset * 2
+  if (isRtl(list)) return { offset: tabBox.right - inset - listBox.right + list.scrollLeft, length }
+  return { offset: tabBox.left + inset - listBox.left + list.scrollLeft, length }
+}
+
+// 带框的组里 ink 只跟文字一样宽，避开外框的圆角。
+function frameInset(tab: Element): number {
+  const frame = tab.closest(GROUP)
+  return frame && !frame.hasAttribute('data-kxed-bare') ? parseFloat(getComputedStyle(tab).paddingInlineStart) : 0
 }
 
 // ink 是 1px 宽的线段，长度写成 scale 倍数，滑动因此只过渡 transform。data-kxed-ink 出现后 CSS 才隐藏逐个页签的底线，没有脚本时页签仍有选中线。
@@ -138,6 +146,8 @@ export const tabsPlugin: KxedPlugin = {
       // morph 按服务端 HTML 改回页签属性会抹掉计数，面板内容也可能整块换掉，这里统一重算。
       for (const panel of Array.from(scope.querySelectorAll(PANEL))) markErrors(panel)
       if (scope instanceof Element) markAround(scope)
+      // 筛选组件与面板分处两地，只更新筛选组件时也要补回合计。
+      for (const total of lists.filter((list) => list.matches(FILTER)).flatMap(tabsOf)) markTotal(total)
       if (!observer) return
       for (const tab of observed) {
         if (tab.isConnected) continue
@@ -145,7 +155,7 @@ export const tabsPlugin: KxedPlugin = {
         observed.delete(tab)
       }
       // 切组时组名收起会推动页签而不改页签宽度，分组外框也要观察。
-      for (const item of lists.flatMap((list) => [...tabsOf(list), ...Array.from(list.querySelectorAll('.kxed-tab-group'))])) {
+      for (const item of lists.flatMap((list) => [...tabsOf(list), ...Array.from(list.querySelectorAll(GROUP))])) {
         if (observed.has(item)) continue
         observed.add(item)
         observer.observe(item)

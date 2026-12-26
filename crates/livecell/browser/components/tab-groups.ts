@@ -1,24 +1,51 @@
 import type { Component } from './alpine'
 
-// -1 表示「全部」（group）或「没有分组」（own）。
+// 筛选那一排与页签条可以隔着别的分节，不在同一个 Alpine 作用域里，换组经 window 事件通知，按页签组的名字认领。
+const CHANGED = 'kxed:tab-group'
+
+interface Change {
+  tabs: string
+  group: number
+}
+
+// -1 表示「全部」（group）或「没有分组」（own）；first 是各组第一个可用页签，整组禁用时为 -1。筛选那一排没有自己的面板，只给 tabs 与 group。
 export interface TabGroupsOptions {
+  tabs: string
+  group: number
+  active?: number
+  own?: number
+  first?: number[]
+}
+
+interface TabGroupsState {
   active: number
   group: number
   own: number
-}
-
-interface TabGroupsState extends TabGroupsOptions {
+  init(): void
   shows(own: number): boolean
   select(index: number, own: number): void
-  filter(group: number, first: number): void
+  pick(group: number): void
+  destroy(): void
 }
 
-// 带按组筛选的页签：own 是选中页签所在的组，与 active 一起变，切组时据此判断要不要改选。
-export function tabGroups({ active, group, own }: TabGroupsOptions): Component<TabGroupsState> {
+// own 是选中页签所在的组，与 active 一起变，换组时据此判断要不要改选。
+export function tabGroups({ tabs, group, active = -1, own = -1, first = [] }: TabGroupsOptions): Component<TabGroupsState> {
+  let listener: EventListener | null = null
   return {
     active,
     group,
     own,
+    init() {
+      listener = (event) => {
+        const change = (event as CustomEvent<Change>).detail
+        if (change.tabs !== tabs) return
+        this.group = change.group
+        if (this.shows(this.own) || !(first[change.group] >= 0)) return
+        this.active = first[change.group]
+        this.own = change.group
+      }
+      window.addEventListener(CHANGED, listener)
+    },
     shows(own) {
       return this.group < 0 || this.group === own
     },
@@ -26,11 +53,14 @@ export function tabGroups({ active, group, own }: TabGroupsOptions): Component<T
     select(index, own) {
       this.active = index
       this.own = own
-      if (!this.shows(own)) this.group = own
+      if (!this.shows(own)) this.pick(own)
     },
-    filter(group, first) {
-      this.group = group
-      if (!this.shows(this.own) && first >= 0) this.select(first, group)
+    pick(group) {
+      window.dispatchEvent(new CustomEvent<Change>(CHANGED, { detail: { tabs, group } }))
+    },
+    destroy() {
+      if (listener) window.removeEventListener(CHANGED, listener)
+      listener = null
     },
   }
 }

@@ -42,18 +42,7 @@ impl Tabs {
             attrs = attrs.attr("style", style);
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            match &strip.filter {
-                Some(filter) => {
-                    let row = Lazy::new(|s: &mut RenderSink<'_>| {
-                        strip.render_filter(self, filter, ctx, s);
-                    });
-                    let bar = Lazy::new(|s: &mut RenderSink<'_>| {
-                        self.render_bar(&strip, &ids, ctx, s);
-                    });
-                    crate::view! { <div class="kxed-tab-head">{row}{bar}</div> }.render_to(s);
-                }
-                None => self.render_bar(&strip, &ids, ctx, s),
-            }
+            self.render_bar(&strip, &ids, ctx, s);
             for (index, tab) in self.tabs.iter().enumerate() {
                 self.render_panel(tab, index, active, &ids[index], ctx, s);
             }

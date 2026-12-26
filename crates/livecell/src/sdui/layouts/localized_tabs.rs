@@ -1,5 +1,6 @@
 //! 多语言字段页签组：按语言列表批量生成 `Tabs`，以 `<field>.<locale>` 嵌套路径自动回显与提交 JSON 对象。
 
+use super::tabs::FilterRow;
 use super::{Tab, TabPlacement, Tabs, TabsType};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaComponent, Size,
@@ -60,7 +61,8 @@ pub struct LocalizedTabs {
     locales: Vec<LocalizedLocale>,
     builder: LocaleSchemaBuilder,
     active: Closure<usize>,
-    group_filter: Option<Closure<String>>,
+    filtered: bool,
+    group_labels_off: Closure<bool>,
     active_group: Closure<Option<String>>,
     persist: bool,
     path: String,
@@ -95,7 +97,8 @@ impl LocalizedTabs {
             locales,
             builder,
             active: Closure::value(0),
-            group_filter: None,
+            filtered: false,
+            group_labels_off: Closure::value(false),
             active_group: Closure::value(None),
             persist: false,
             path: String::new(),
@@ -136,9 +139,33 @@ impl LocalizedTabs {
         self
     }
 
-    /// 同 [`Tabs::group_filter`]。
-    pub fn group_filter(mut self, all_label: impl IntoClosure<String>) -> Self {
-        self.group_filter = Some(all_label.into_closure());
+    /// 同 [`Tabs::with_group_filter`]。
+    pub fn with_group_filter(
+        mut self,
+        all_label: impl IntoClosure<String>,
+    ) -> (impl SchemaComponent, Self) {
+        self.filtered = true;
+        let groups = self
+            .locales
+            .iter()
+            .map(|locale| locale.group.clone().map(Closure::value));
+        let row = FilterRow {
+            name: self.name.clone(),
+            all_label: all_label.into_closure(),
+            groups: groups.collect(),
+            active_group: self.active_group.clone(),
+            span: self.span.clone(),
+        };
+        (row, self)
+    }
+
+    /// 同 [`Tabs::without_group_labels`]。
+    pub fn without_group_labels(self) -> Self {
+        self.without_group_labels_if(true)
+    }
+
+    pub fn without_group_labels_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        self.group_labels_off = off.into_closure();
         self
     }
 
@@ -261,10 +288,9 @@ impl LocalizedTabs {
             .placement(self.placement)
             .size(self.size.get(ctx))
             .surface(self.surface.get(ctx))
+            .without_group_labels_if(self.group_labels_off.get(ctx))
             .with_span(self.span.clone());
-        if let Some(all_label) = &self.group_filter {
-            inner = inner.group_filter(all_label.get(ctx));
-        }
+        inner.filtered = self.filtered;
         if self.persist {
             inner = inner
                 .persist_tab()

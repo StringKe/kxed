@@ -36,6 +36,8 @@
   --kxed-input-px-xl: calc(var(--kxed-control-height-xl) / 3);
   /* 小于控件档的点击区下限，用于星级、树节点开关这类小件，不跟 Size 换档。 */
   --kxed-hit-min: 1.5rem;
+  /* 页签分组外框与页签条分隔线之间的空隙。 */
+  --kxed-tab-group-gap: 0.375rem;
   --kxed-rating-size-xs: 0.875rem;
   --kxed-rating-size-sm: 1.125rem;
   --kxed-rating-size-md: 1.25rem;

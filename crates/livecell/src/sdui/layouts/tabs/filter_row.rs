@@ -1,0 +1,81 @@
+//! 按组筛选的那一排页签。它可以和目标页签条隔着别的分节摆放，浏览器里两边共用 `kxedTabGroups`，靠页签组的名字互相通知。
+
+use super::group::{NO_GROUP, TabGroups, group_number, panel_id};
+use crate::sdui::layouts::span::{span_declarations, style_attribute, token};
+use crate::sdui::schema::{Closure, ClosureCtx, ColumnSpan, ElementKind, SchemaComponent};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style};
+
+/// 「全部」加每个组名各一个页签。声明都从目标页签复制，组名、顺序、首屏选中项与跨列因此总与目标一致。
+pub(in crate::sdui::layouts) struct FilterRow {
+    pub(in crate::sdui::layouts) name: Closure<String>,
+    pub(in crate::sdui::layouts) all_label: Closure<String>,
+    pub(in crate::sdui::layouts) groups: Vec<Option<Closure<String>>>,
+    pub(in crate::sdui::layouts) active_group: Closure<Option<String>>,
+    pub(in crate::sdui::layouts) span: ColumnSpan,
+}
+
+impl SchemaComponent for FilterRow {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_ui_extras(sink);
+        crate::sdui::bundles::push_sdui_components(sink);
+        let name = token(&self.name.get(ctx), "tabs");
+        let groups = TabGroups::resolve(self.groups.iter().map(Option::as_ref), ctx);
+        let active = group_number(groups.position(self.active_group.get(ctx)));
+        let mut attrs = AttrBag::new()
+            .class(ElementKind::TAB_LIST.default_classes())
+            .class("kxed-tab-group-filter")
+            .role("tablist")
+            .data("livecell-tabs", "")
+            .attr(
+                "x-data",
+                format!("kxedTabGroups({{tabs:'{name}',group:{active}}})"),
+            );
+        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
+            attrs = attrs.attr("style", style);
+        }
+        let all_label = self.all_label.get(ctx);
+        let tabs = Lazy::new(|s: &mut RenderSink<'_>| {
+            render_tab(&all_label, NO_GROUP, active, None, s);
+            for (group, label) in groups.names.iter().enumerate() {
+                // 浏览器按 aria-controls 列出的面板汇总出错字段数，收起的组也看得到。
+                let panels: Vec<String> = groups
+                    .members(group)
+                    .map(|index| panel_id(&name, index))
+                    .collect();
+                let number = group_number(Some(group));
+                render_tab(label, number, active, Some(panels.join(" ")), s);
+            }
+        });
+        crate::view! {
+            <div ..attrs>
+                {tabs}
+                <span class="kxed-tab-ink" aria-hidden="true"></span>
+            </div>
+        }
+        .render_to(sink);
+        push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
+    }
+}
+
+fn render_tab(
+    label: &str,
+    group: i32,
+    active: i32,
+    panels: Option<String>,
+    sink: &mut RenderSink<'_>,
+) {
+    let selected = group == active;
+    let mut attrs = AttrBag::new()
+        .class(ElementKind::TAB.default_classes())
+        .attr("type", "button")
+        .role("tab")
+        .aria("selected", selected.to_string())
+        .tabindex(if selected { 0 } else { -1 })
+        .attr("x-bind:aria-selected", format!("group === {group}"))
+        .attr("x-bind:tabindex", format!("group === {group} ? 0 : -1"))
+        .attr("x-on:click", format!("pick({group})"));
+    if let Some(panels) = panels {
+        attrs = attrs.aria("controls", panels);
+    }
+    crate::view! { <button ..attrs>{label}</button> }.render_to(sink);
+}

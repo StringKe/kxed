@@ -106,12 +106,12 @@
 
 /* 混合表单里分节或页签容器有纸面和内边距，外侧裸字段缩进同样的内边距加 1px 边框，左右缘与容器内的字段对齐。 */
 .kxed-resource-form:not(:has(> .kxed-wizard)):has(> :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="auto"], [data-kxed-surface="card"]))
-  > :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-alert, .kxed-resource-form-actions) {
+  > :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert, .kxed-resource-form-actions) {
   padding-inline: calc(var(--kxed-space-5) + 1px);
 }
 
 .kxed-resource-form:not(:has(> :is(.kxed-wizard, .kxed-section, .kxed-fieldset))):has(> .kxed-tabs:is([data-kxed-surface="auto"], [data-kxed-surface="card"]))
-  > :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-alert, .kxed-resource-form-actions) {
+  > :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert, .kxed-resource-form-actions) {
   padding-inline: calc(var(--kxed-space-4) + 1px);
 }
 

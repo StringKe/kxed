@@ -1,15 +1,18 @@
 //! Tabs：默认形态是纯客户端的 Alpine 局部状态，切换零往返但不可分享也不可回退。
 //! `persist_tab` 把当前页签换成 URL 状态，页签变成 `data-livecell-navigate` 链接，换进程重挂后仍停在同一页；两种形态都渲染全部面板，整张表单因此始终完整提交。
 
+mod filter_row;
 mod group;
 mod render;
 
 use super::span::token;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaSource, Size, Surface,
-    field_api::component_asset_builders,
+    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaComponent,
+    SchemaSource, Size, Surface, field_api::component_asset_builders,
 };
 use crate::sdui::{Assets, PreEscaped};
+
+pub(super) use filter_row::FilterRow;
 
 pub struct Tab {
     label: Closure<String>,
@@ -51,7 +54,7 @@ impl Tab {
         self
     }
 
-    /// 所属分组的名字。相邻且同名的页签包进同一个外框，组名显示在最前；空串等于不分组。
+    /// 所属分组的名字。相邻且同名的页签包进同一个带底色的外框，颜色按组轮换；空串等于不分组。组名显示在外框最前面。
     pub fn group(mut self, name: impl IntoClosure<String>) -> Self {
         self.group = Some(name.into_closure());
         self
@@ -135,7 +138,9 @@ pub struct Tabs {
     close_label: Closure<String>,
     add_action: Option<String>,
     add_label: Closure<String>,
-    group_filter: Option<Closure<String>>,
+    /// 用 `with_group_filter` 拆出了筛选那一排。
+    pub(super) filtered: bool,
+    group_labels_off: Closure<bool>,
     active_group: Closure<Option<String>>,
     span: ColumnSpan,
     assets: Assets,
@@ -159,7 +164,8 @@ impl Tabs {
             close_label: crate::sdui::i18n::msg("sdui-close"),
             add_action: None,
             add_label: crate::sdui::i18n::msg("sdui-tabs-add"),
-            group_filter: None,
+            filtered: false,
+            group_labels_off: Closure::value(false),
             active_group: Closure::value(None),
             span: ColumnSpan::default(),
             assets: Assets::default(),
@@ -180,16 +186,36 @@ impl Tabs {
         self
     }
 
-    /// 在页签条上方加一排按组筛选的按钮，`all_label` 是显示全部页签的那一个。切换只在浏览器里进行，收起的页签照常提交；没有分组的页签只在「全部」下显示。
-    /// 不能与 `persist_tab` 同用：那种页签是链接，切组换页签会变成一次导航，渲染时 panic。
-    pub fn group_filter(mut self, all_label: impl IntoClosure<String>) -> Self {
-        self.group_filter = Some(all_label.into_closure());
+    /// 拆出按组筛选的一排普通页签，与本组页签分别放进 Schema，中间可以隔着别的分节；`all_label` 是显示全部页签的那一个。切换只在浏览器里进行，收起的页签照常提交；没有分组的页签只在「全部」下显示。
+    /// 这一排取此刻的页签、`active_group` 与跨列，因此放在链式调用的最后。不能与 `persist_tab` 同用：那种页签是链接，切组换页签会变成一次导航，渲染时 panic。
+    pub fn with_group_filter(
+        mut self,
+        all_label: impl IntoClosure<String>,
+    ) -> (impl SchemaComponent, Self) {
+        self.filtered = true;
+        let row = FilterRow {
+            name: self.name.clone(),
+            all_label: all_label.into_closure(),
+            groups: self.tabs.iter().map(|tab| tab.group.clone()).collect(),
+            active_group: self.active_group.clone(),
+            span: self.span.clone(),
+        };
+        (row, self)
+    }
+
+    /// 用了 `with_group_filter` 时首次显示哪一组；`None` 或没有这个组名时显示全部。`active` 不在这组时改选这组第一个可用页签。
+    pub fn active_group(mut self, name: impl IntoClosure<Option<String>>) -> Self {
+        self.active_group = name.into_closure();
         self
     }
 
-    /// 打开 `group_filter` 后首次显示哪一组；`None` 或没有这个组名时显示全部。`active` 不在这组时改选这组第一个可用页签。
-    pub fn active_group(mut self, name: impl IntoClosure<Option<String>>) -> Self {
-        self.active_group = name.into_closure();
+    /// 不显示组名，只靠外框底色区分；读屏仍读得到组名。
+    pub fn without_group_labels(self) -> Self {
+        self.without_group_labels_if(true)
+    }
+
+    pub fn without_group_labels_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        self.group_labels_off = off.into_closure();
         self
     }
 

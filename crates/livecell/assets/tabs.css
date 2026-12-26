@@ -79,8 +79,8 @@
   font-weight: var(--kxed-font-weight-medium);
 }
 
-/* runtime 把面板里出错的字段数写在 data-kxed-errors 上，切到别的页签也能看到哪页有错；筛选按钮上是全组合计。 */
-:is(.kxed-tab, .kxed-tab-filter-item)[data-kxed-errors]::after {
+/* runtime 把面板里出错的字段数写在 data-kxed-errors 上，切到别的页签也能看到哪页有错；筛选页签上是全组合计。 */
+.kxed-tab[data-kxed-errors]::after {
   content: attr(data-kxed-errors);
   display: inline-flex; align-items: center; justify-content: center;
   min-width: var(--kxed-pill-height-sm); height: var(--kxed-pill-height-sm);

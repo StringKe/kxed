@@ -343,11 +343,13 @@ fn steps(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Wizard` + `Step` | 带 `StepStatus`（`Finish`/`Process`/`Wait`/`Error`，`status_label`），支持 `vertical()`、`size`、`variant`（`Dot`/`Navigation`），键 `sdui-wizard-back`/`next` |
 | `FlowSteps` + `FlowStep` | 只读步骤条（36rem 以下自动竖排）。`FlowStep::at(iso)` 输出本地化 `<time data-livecell-local-time>`，无时刻时用 `description(text)`，当前步标 `aria-current="step"` |
 
-页签较多时用 `Tab::group(name)` 分组。相邻且同名的页签包进一个带组名的浅底框，读屏读到页签时会带上组名。再加 `group_filter(all_label)`，页签条上方会多一排按钮，可以只看一组。`LocalizedTabs` 有同名方法，分组写在 `LocalizedLocale` 上。
+页签较多时用 `Tab::group(name)` 分组。相邻且同名的页签包进一个浅色圆角框，颜色按组轮换，组名写在框的最前面，读屏读到页签时也会带上组名。不想显示组名时调用 `without_group_labels()`。
+
+需要只看一组时用 `with_group_filter(all_label)`。它返回两部分：一排按组筛选的普通页签，和原来的页签。两者分别放进 Schema，中间可以隔着别的分节。`LocalizedTabs` 有同名方法，分组写在 `LocalizedLocale` 上。
 
 <!-- 不编译：语言列表来自应用，片段放进表单的 Schema 里使用 -->
 ```rust,ignore
-LocalizedTabs::field(
+let (filter, titles) = LocalizedTabs::field(
     "title",
     [
         LocalizedLocale::new("hi", "印地语").group("印度"),
@@ -356,13 +358,19 @@ LocalizedTabs::field(
     ],
     |path, _| TextInput::make(path),
 )
-.group_filter("全部")
 .active_group(Some("巴基斯坦".to_owned()))
+.with_group_filter("全部");
+
+Schema::new()
+    .component(filter)
+    .component(Section::make("封面").schema(cover))
+    .component(titles)
 ```
 
 - 切组不发请求，全部面板留在页面里，收起的字段照常提交。当前页签不在选中的组时，改选该组第一个可用页签。
-- 收起的组里有出错字段时，合计数显示在对应的筛选按钮上。校验失败需要打开收起的页签时，筛选会跟着切到它所在的组。
-- 没有分组的页签只在「全部」下显示。`active_group` 只决定首次显示哪一组，找不到组名时显示全部。
-- `group_filter` 不能与 `persist_tab` 同用，渲染时会 panic。
+- 收起的组里有出错字段时，合计数显示在对应的筛选页签上。校验失败需要打开收起的页签时，筛选会跟着切到它所在的组。
+- 没有分组的页签只在「全部」下显示。`active_group` 只决定首次显示哪一组，找不到组名时显示全部。同时声明了 `active` 且它在这一组里时，首次选中的是它。
+- `with_group_filter` 取调用那一刻的页签和 `active_group`，放在链式调用的最后。
+- `with_group_filter` 不能与 `persist_tab` 同用，渲染时会 panic。
 
 - **向导校验跳步与按钮联动** 提交校验失败落在非当前步骤时，`Wizard` 自动切到首个出错步骤。表单外壳可通过 `observe_wizard(|| ...)` 读取 `WizardPosition { step, last }`，在到达末步前隐藏新建提交按钮或将编辑保存按钮降为描边次按钮。

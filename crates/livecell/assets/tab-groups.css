@@ -1,111 +1,133 @@
-/* 分组：浅底圆角框包住组名与同组页签，比页签矮 2px，让出下沿的分隔线与 ink，切到单组时高度不变。 */
+/* 页签分组：每组一个浅色底加同色细边的圆角框，按组的顺序轮换蓝、紫、青；红色只留给出错计数。必须排在 tabs.css 之后。 */
 .kxed-tab-group {
+  --kxed-tab-group-bg: light-dark(var(--kxed-blue-0), color-mix(in srgb, var(--kxed-blue-8) 20%, transparent));
+  --kxed-tab-group-name-bg: light-dark(var(--kxed-blue-1), color-mix(in srgb, var(--kxed-blue-8) 40%, transparent));
+  --kxed-tab-group-border: light-dark(var(--kxed-blue-3), var(--kxed-blue-8));
+  --kxed-tab-group-text: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
   display: inline-flex;
   flex: none;
-  align-items: stretch;
-  align-self: flex-start;
-  height: calc(var(--kxed-tab-height) - 2px);
+  height: var(--kxed-tab-height);
+  margin-block-end: var(--kxed-tab-group-gap);
   margin-inline-end: var(--kxed-space-2);
-  margin-block-end: 2px;
+  border: 1px solid var(--kxed-tab-group-border);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-subtle);
+  background: var(--kxed-tab-group-bg);
+  overflow: clip;
+}
+
+.kxed-tab-group[data-kxed-tone="1"] {
+  --kxed-tab-group-bg: light-dark(var(--kxed-violet-0), color-mix(in srgb, var(--kxed-violet-8) 20%, transparent));
+  --kxed-tab-group-name-bg: light-dark(var(--kxed-violet-1), color-mix(in srgb, var(--kxed-violet-8) 40%, transparent));
+  --kxed-tab-group-border: light-dark(var(--kxed-violet-3), var(--kxed-violet-8));
+  --kxed-tab-group-text: light-dark(var(--kxed-violet-9), var(--kxed-violet-3));
+}
+
+.kxed-tab-group[data-kxed-tone="2"] {
+  --kxed-tab-group-bg: light-dark(var(--kxed-teal-0), color-mix(in srgb, var(--kxed-teal-8) 20%, transparent));
+  --kxed-tab-group-name-bg: light-dark(var(--kxed-teal-1), color-mix(in srgb, var(--kxed-teal-8) 40%, transparent));
+  --kxed-tab-group-border: light-dark(var(--kxed-teal-3), var(--kxed-teal-8));
+  /* teal-9 在组名底色上对比度不到 4.5，压深一档。 */
+  --kxed-tab-group-text: light-dark(color-mix(in srgb, var(--kxed-teal-9), black 15%), var(--kxed-teal-3));
 }
 
 .kxed-tab-group-name {
   display: inline-flex;
   align-items: center;
-  padding-inline-start: var(--kxed-space-3);
-  color: var(--kxed-text);
+  padding-inline: var(--kxed-space-3);
+  background: var(--kxed-tab-group-name-bg);
+  color: var(--kxed-tab-group-text);
   font-size: var(--kxed-font-size-xs);
   font-weight: var(--kxed-font-weight-medium);
   white-space: nowrap;
 }
 
-.kxed-tab-group :is(.kxed-tab, .kxed-tab-item) {
-  height: 100%;
+.kxed-tab-group .kxed-tab {
+  align-self: stretch;
+  height: auto;
+  padding-inline: var(--kxed-space-3);
 }
 
-.kxed-tab-group .kxed-tab:hover:not(:disabled) {
+.kxed-tab-group:not([data-kxed-bare]) .kxed-tab:hover:not(:disabled) {
   background: transparent;
   color: var(--kxed-bright);
 }
 
-/* 只看一组时组名已经写在筛选按钮上，框与组名都收起。 */
+.kxed-tab-group:not([data-kxed-bare]) .kxed-tab:hover:not(:disabled, [aria-selected="true"]) {
+  border-color: transparent;
+}
+
+/* 没有分组的页签补上同样的空隙，文字与框内的对齐，底线仍压在分隔线上。 */
+.kxed-tab-list:has(> .kxed-tab-group) > .kxed-tab,
+.kxed-tab-list:has(> .kxed-tab-group) > .kxed-tab-item > .kxed-tab {
+  height: calc(var(--kxed-tab-height) + var(--kxed-tab-group-gap));
+  padding-block-end: var(--kxed-tab-group-gap);
+}
+
+/* 只看一组时不再需要区分，外框与组名收起，与普通页签一样。 */
 .kxed-tab-group[data-kxed-bare] {
-  margin-inline-end: 0;
+  height: calc(var(--kxed-tab-height) + var(--kxed-tab-group-gap));
+  margin: 0;
+  border: 0;
   background: transparent;
+}
+
+.kxed-tab-group[data-kxed-bare] .kxed-tab {
+  padding-inline: var(--kxed-tab-px);
+  padding-block-end: var(--kxed-tab-group-gap);
 }
 
 .kxed-tab-group[data-kxed-bare] > .kxed-tab-group-name,
 .kxed-tab-item:has(> .kxed-tab[hidden]),
-:is(.kxed-tab, .kxed-tab-group)[hidden] {
+:is(.kxed-tab, .kxed-tab-group, .kxed-tab-group-name)[hidden] {
   display: none;
 }
 
-.kxed-tab-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--kxed-space-3);
-  min-width: 0;
+/* 选中页签在框里时，指示条贴着框内沿，不落到分隔线上。 */
+.kxed-tab-list[data-kxed-ink]:has(.kxed-tab-group:not([data-kxed-bare]) .kxed-tab[aria-selected="true"]) > .kxed-tab-ink {
+  bottom: calc(var(--kxed-tab-group-gap) + 1px);
 }
 
-.kxed-tab-filter {
-  display: flex;
-  gap: var(--kxed-space-1);
-  overflow-x: auto;
-  scrollbar-width: thin;
+/* 页签条在面板下方时分隔线在上沿，空隙随之换边。 */
+.kxed-tabs-bottom .kxed-tab-group:not([data-kxed-bare]) {
+  margin-block: var(--kxed-tab-group-gap) 0;
 }
 
-.kxed-tab-filter-item {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--kxed-space-2);
-  height: var(--kxed-control-height-xs);
-  border: 0;
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
-  background: transparent;
-  color: var(--kxed-text);
-  font: inherit;
-  font-size: var(--kxed-font-size-xs);
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+.kxed-tabs-bottom .kxed-tab-list:has(> .kxed-tab-group) > .kxed-tab,
+.kxed-tabs-bottom .kxed-tab-group[data-kxed-bare] .kxed-tab {
+  padding-block: var(--kxed-tab-group-gap) 0;
 }
 
-.kxed-tab-filter-item:hover {
-  background: var(--kxed-default-hover);
+.kxed-tabs-bottom .kxed-tab-list[data-kxed-ink]:has(.kxed-tab-group:not([data-kxed-bare]) .kxed-tab[aria-selected="true"]) > .kxed-tab-ink {
+  top: calc(var(--kxed-tab-group-gap) + 1px);
+  bottom: auto;
 }
 
-.kxed-tab-filter-item[aria-pressed="true"] {
-  background: var(--kxed-subtle);
-  color: var(--kxed-bright);
-  font-weight: var(--kxed-font-weight-medium);
-}
-
-.kxed-tab-filter-item:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset-inset);
+/* 纵向页签条的分隔线在侧边，分组竖排，框与竖线错开，指示条仍压在竖线上。 */
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list {
+  --kxed-tab-group-gap: 0px;
 }
 
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group {
   flex-direction: column;
-  align-self: stretch;
   height: auto;
-  margin-inline: 0 2px;
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group:not([data-kxed-bare]) {
   margin-block-end: var(--kxed-space-2);
 }
 
-.kxed-tabs-end .kxed-tab-group {
-  margin-inline: 2px 0;
+.kxed-tabs-end .kxed-tab-group:not([data-kxed-bare]) {
+  margin-inline: var(--kxed-space-2) 0;
 }
 
-:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group :is(.kxed-tab, .kxed-tab-item) {
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group .kxed-tab {
   height: var(--kxed-tab-height);
 }
 
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list[data-kxed-ink]:has(.kxed-tab-group:not([data-kxed-bare]) .kxed-tab[aria-selected="true"]) > .kxed-tab-ink {
+  bottom: auto;
+}
+
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group-name {
-  padding: var(--kxed-space-2) var(--kxed-tab-px) 0;
+  padding-block: var(--kxed-space-1);
 }
