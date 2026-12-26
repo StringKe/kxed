@@ -60,7 +60,7 @@ pub(super) struct CountingIdentityStore {
 }
 
 impl CountingIdentityStore {
-    fn new() -> (SharedIdentityStore, Arc<QueryCounts>) {
+    fn pair() -> (SharedIdentityStore, Arc<QueryCounts>) {
         let counts = Arc::new(QueryCounts::default());
         let store: SharedIdentityStore = Arc::new(Self {
             inner: MemoryIdentityStore::new(),

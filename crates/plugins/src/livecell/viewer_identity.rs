@@ -19,6 +19,7 @@ pub(crate) struct ViewerIdentityCache {
 }
 
 impl ViewerIdentityCache {
+    #[cfg(feature = "identity")]
     pub(crate) fn clear(&mut self) {
         self.resolved = None;
     }

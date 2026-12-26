@@ -299,7 +299,7 @@ pub(super) struct Harness {
 }
 
 pub(super) async fn setup_fly_harness() -> Harness {
-    let (store, counts) = CountingIdentityStore::new();
+    let (store, counts) = CountingIdentityStore::pair();
     let raw_key: [u8; 64] = std::array::from_fn(|i| (i as u8).wrapping_mul(29).wrapping_add(13));
     let keyring = AppKeyRing::new(
         kxed_core::crypto::AppKey::from_bytes(&raw_key).unwrap(),
