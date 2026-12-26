@@ -89,3 +89,63 @@ async fn udp_rpc_client_resends_matches_correlation_id_and_cleans_waiter_on_canc
 
     server.abort();
 }
+
+#[tokio::test]
+async fn udp_window_one_reclaims_on_external_cancel_and_allows_id_reuse() {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        let server_socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let server_addr = server_socket.local_addr().unwrap();
+        let (seen_tx, seen_rx) = tokio::sync::oneshot::channel();
+        let seen_tx = Arc::new(parking_lot::Mutex::new(Some(seen_tx)));
+        let seen_tx_server = Arc::clone(&seen_tx);
+
+        let server = tokio::spawn(async move {
+            let mut buf = [0_u8; 1024];
+            loop {
+                let Ok((len, peer)) = server_socket.recv_from(&mut buf).await else {
+                    break;
+                };
+                let text = std::str::from_utf8(&buf[..len]).unwrap().to_owned();
+                let (id, payload) = text.split_once(':').unwrap();
+                if payload == "slow" {
+                    if let Some(tx) = seen_tx_server.lock().take() {
+                        let _ = tx.send(());
+                    }
+                    continue;
+                }
+                let reply = format!("{id}:ok-{payload}");
+                server_socket.send_to(reply.as_bytes(), peer).await.unwrap();
+            }
+        });
+
+        let options = UdpRpcOptions::default()
+            .with_max_in_flight(1)
+            .with_resend_interval(Duration::from_secs(2))
+            .with_max_attempts(1);
+        let client = UdpRpcClient::connect(server_addr, ColonCodec, options)
+            .await
+            .unwrap();
+
+        let first = client.clone();
+        let task = tokio::spawn(async move {
+            first
+                .call_with_id(7, &"slow".to_owned(), 1, Duration::from_secs(2))
+                .await
+        });
+        seen_rx.await.unwrap();
+        task.abort();
+        assert!(task.await.is_err());
+        assert_eq!(client.in_flight(), 0);
+
+        let reused = client
+            .call_with_id(7, &"reused".to_owned(), 1, Duration::from_secs(1))
+            .await
+            .unwrap();
+        assert_eq!(reused, "ok-reused");
+        assert_eq!(client.in_flight(), 0);
+
+        server.abort();
+    })
+    .await
+    .expect("udp test exceeded hard timeout");
+}

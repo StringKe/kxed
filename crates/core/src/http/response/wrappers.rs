@@ -1,6 +1,9 @@
 //! 常用响应包装器（`Html` / `Redirect` / `AppendHeaders`）与元组 `IntoResponse` 实现。
 
-use super::{IntoResponse, IntoResponseParts, Parts, ResponseParts};
+use super::{
+    IntoResponse, IntoResponseParts, Parts, ResponseParts, is_construction_failure,
+    mark_construction_failure,
+};
 use crate::http::body::{Body, Response};
 use http::StatusCode;
 use http::header::{self, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION};
@@ -45,6 +48,9 @@ where
 impl<R: IntoResponse> IntoResponse for (StatusCode, R) {
     fn into_response(self) -> Response {
         let mut res = self.1.into_response();
+        if is_construction_failure(&res) {
+            return res;
+        }
         *res.status_mut() = self.0;
         res
     }
@@ -53,6 +59,9 @@ impl<R: IntoResponse> IntoResponse for (StatusCode, R) {
 impl<R: IntoResponse> IntoResponse for (Parts, R) {
     fn into_response(self) -> Response {
         let mut res = self.1.into_response();
+        if is_construction_failure(&res) {
+            return res;
+        }
         *res.status_mut() = self.0.status;
         *res.version_mut() = self.0.version;
         res.headers_mut().extend(self.0.headers);
@@ -63,12 +72,14 @@ impl<R: IntoResponse> IntoResponse for (Parts, R) {
 
 impl<T1: IntoResponseParts, R: IntoResponse> IntoResponse for (T1, R) {
     fn into_response(self) -> Response {
-        let parts = ResponseParts {
-            res: self.1.into_response(),
-        };
+        let res = self.1.into_response();
+        if is_construction_failure(&res) {
+            return res;
+        }
+        let parts = ResponseParts { res };
         match self.0.into_response_parts(parts) {
             Ok(parts) => parts.res,
-            Err(err) => err.into_response(),
+            Err(err) => mark_construction_failure(err.into_response()),
         }
     }
 }

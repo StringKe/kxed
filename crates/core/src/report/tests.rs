@@ -129,6 +129,36 @@ fn the_installed_reporter_receives_caught_panics_until_replaced() {
     let location = event.location.expect("call site");
     assert!(location.starts_with(&at), "{location}");
 
+    // 动态 String 与反序列化后的 AppErr 在 ctx.report 链路中同样保留真实业务错误码。
+    let owned = crate::AppErr::internal("upstream").with_code(String::from("orders_down"));
+    let decoded: crate::AppErr =
+        serde_json::from_slice(&serde_json::to_vec(&owned).unwrap()).unwrap();
+    for error in [&owned, &decoded] {
+        ctx.report(error);
+        let event = std::iter::from_fn(|| received.recv_timeout(EVENT_LIMIT).ok())
+            .find(|event| {
+                event.source == ErrorOrigin::Reported
+                    && event.code.as_deref() == Some("orders_down")
+            })
+            .expect("owned or decoded business code must not degrade to app_error");
+        assert_eq!(event.request_id.as_deref(), Some("r-9"));
+    }
+
+    // dont_report 按业务错误码一致过滤字面量、动态 String 与反序列化值。
+    let (mut filtered_reporting, filtered_rx) = collecting();
+    filtered_reporting.dont_report(["orders_down"]);
+    filtered_reporting.install().expect("install filtered");
+    let literal = crate::AppErr::internal("upstream").with_code("orders_down");
+    let kept = crate::AppErr::internal("upstream").with_code(String::from("billing_down"));
+    ctx.report(&literal);
+    ctx.report(&owned);
+    ctx.report(&decoded);
+    ctx.report(&kept);
+    let kept_event = std::iter::from_fn(|| filtered_rx.recv_timeout(EVENT_LIMIT).ok())
+        .find(|event| event.source == ErrorOrigin::Reported)
+        .expect("non-ignored dynamic code is delivered");
+    assert_eq!(kept_event.code.as_deref(), Some("billing_down"));
+
     ErrorReporting::default().install().expect("clear");
     let mut built = false;
     report_error(|| {

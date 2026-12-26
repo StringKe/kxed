@@ -3,7 +3,7 @@
 use super::{FromRequest, OptionalFromRequest};
 use crate::handler::AppErr;
 use crate::http::body::{Body, BodyLimit, DEFAULT_BODY_LIMIT, Request};
-use crate::http::response::{IntoResponse, Response};
+use crate::http::response::{IntoResponse, Response, mark_construction_failure};
 use bytes::Bytes;
 use http::header::{CONTENT_TYPE, HeaderValue};
 use http::{HeaderMap, Method, StatusCode};
@@ -136,8 +136,10 @@ impl<T: Serialize> IntoResponse for Json<T> {
                     .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
                 res
             }
-            Err(err) => AppErr::internal(format!("failed to serialize JSON response: {err}"))
-                .into_response(),
+            Err(err) => mark_construction_failure(
+                AppErr::internal(format!("failed to serialize JSON response: {err}"))
+                    .into_response(),
+            ),
         }
     }
 }
@@ -217,8 +219,10 @@ impl<T: Serialize> IntoResponse for Form<T> {
                 );
                 res
             }
-            Err(err) => AppErr::internal(format!("failed to serialize form response: {err}"))
-                .into_response(),
+            Err(err) => mark_construction_failure(
+                AppErr::internal(format!("failed to serialize form response: {err}"))
+                    .into_response(),
+            ),
         }
     }
 }

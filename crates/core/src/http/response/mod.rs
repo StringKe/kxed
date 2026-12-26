@@ -19,6 +19,23 @@ pub trait IntoResponse {
     fn into_response(self) -> Response;
 }
 
+/// 响应构造或编码失败标记：附在 `Response::extensions` 上，阻止外层状态或响应头组合器覆盖错误响应。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResponseConstructionFailure;
+
+/// 为响应打上构造或编码失败标记，使外层 `(StatusCode, R)` 等组合器保留原错误状态与正文。
+pub fn mark_construction_failure(mut res: Response) -> Response {
+    res.extensions_mut().insert(ResponseConstructionFailure);
+    res
+}
+
+/// 判断响应是否由构造或编码失败产生。
+pub fn is_construction_failure(res: &Response) -> bool {
+    res.extensions()
+        .get::<ResponseConstructionFailure>()
+        .is_some()
+}
+
 /// 向正在构造的响应追加头或扩展的中间容器。
 #[derive(Debug)]
 pub struct ResponseParts {
@@ -236,11 +253,6 @@ where
     V::Error: std::fmt::Display,
 {
     fn into_response(self) -> Response {
-        match self.into_response_parts(ResponseParts {
-            res: Response::new(Body::empty()),
-        }) {
-            Ok(parts) => parts.res,
-            Err(err) => err.into_response(),
-        }
+        (self, ()).into_response()
     }
 }

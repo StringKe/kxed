@@ -189,8 +189,8 @@ impl AppErr {
         self.status
     }
 
-    /// 响应 JSON `error` 字段的值，含从 wire 解码的 code；没有 code 时为 `None`，响应不带该字段。
-    /// 与 [`CallFailure::code`] 不同：trait 方法只能返回 `'static` code，其余一律是 `app_error`。
+    /// 响应 JSON `error` 字段的值，含动态 `String` 与 wire 解码的 code；没有 code 时为 `None`，响应不带该字段。
+    /// 与 [`CallFailure::code`]（低基数 `'static` 指标分类）不同，报告与过滤匹配请走 [`CallFailure::error_code`]。
     pub fn code(&self) -> Option<&str> {
         self.code.as_deref()
     }
@@ -241,6 +241,10 @@ impl CallFailure for AppErr {
             Some(Cow::Borrowed(code)) => code,
             _ => UNCODED,
         }
+    }
+
+    fn error_code(&self) -> &str {
+        self.code.as_deref().unwrap_or(UNCODED)
     }
 
     fn class(&self) -> FailureClass {

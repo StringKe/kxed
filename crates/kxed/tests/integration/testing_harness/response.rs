@@ -288,3 +288,85 @@ async fn fluent_helpers_and_status_diagnoses_cover_common_failures() {
 
     app.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn response_construction_failures_propagate_500_through_status_combinators() {
+    use kxed::http::extract::Form;
+    use kxed::http::response::AppendHeaders;
+    use std::collections::BTreeMap;
+
+    fn bad_json() -> Json<BTreeMap<(i32, i32), i32>> {
+        Json(BTreeMap::from([((1, 2), 3)]))
+    }
+    fn bad_form() -> Form<BTreeMap<(i32, i32), i32>> {
+        Form(BTreeMap::from([((1, 2), 3)]))
+    }
+
+    let app = TestApp::start(App::new().routes(|r| {
+        r.get("/json-plain", || async { bad_json() });
+        r.get("/json-created", || async {
+            Ok::<_, AppErr>((StatusCode::CREATED, bad_json()))
+        });
+        r.get("/json-headers", || async {
+            (StatusCode::CREATED, [("x-custom", "yes")], bad_json())
+        });
+        r.get("/form-created", || async {
+            (StatusCode::CREATED, bad_form())
+        });
+        r.get("/bad-append-header", || async {
+            (
+                StatusCode::CREATED,
+                AppendHeaders([("bad\nname", "v")]),
+                "ok",
+            )
+        });
+        r.get("/bad-array-header", || async {
+            (StatusCode::CREATED, [("bad\nname", "v")], "ok")
+        });
+        r.get("/valid-created", || async {
+            (StatusCode::CREATED, Json(json!({ "ok": true })))
+        });
+        r.get("/redirect", || async { Redirect::to("/next") });
+        r.get("/redirect-override", || async {
+            (StatusCode::FOUND, Redirect::to("/next"))
+        });
+        r.get("/business-conflict", || async {
+            Err::<(StatusCode, Json<Value>), AppErr>(AppErr::conflict("already exists"))
+        });
+    }))
+    .await
+    .unwrap();
+
+    for path in [
+        "/json-plain",
+        "/json-created",
+        "/json-headers",
+        "/form-created",
+    ] {
+        let res = app.get(path).await;
+        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR, "{path}");
+        assert!(res.text().contains("internal error"), "{path}");
+        assert!(res.header("x-custom").is_none(), "{path}");
+    }
+    for path in ["/bad-append-header", "/bad-array-header"] {
+        let res = app.get(path).await;
+        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR, "{path}");
+    }
+    assert_eq!(
+        app.get("/valid-created").await.status(),
+        StatusCode::CREATED
+    );
+    let redir = app.get("/redirect").await;
+    assert_eq!(redir.status(), StatusCode::SEE_OTHER);
+    assert_eq!(redir.header("location"), Some("/next"));
+    assert_eq!(
+        app.get("/redirect-override").await.status(),
+        StatusCode::FOUND
+    );
+    assert_eq!(
+        app.get("/business-conflict").await.status(),
+        StatusCode::CONFLICT
+    );
+
+    app.shutdown().await.unwrap();
+}

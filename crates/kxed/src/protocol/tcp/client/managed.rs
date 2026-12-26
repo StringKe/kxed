@@ -13,7 +13,8 @@ use tokio::task::JoinHandle;
 use tokio_util::codec::{Decoder, Encoder};
 
 use super::options::{TcpClientError, TcpClientOptions, TcpFrameCorrelator, TcpSubmitOutcome};
-use super::session::{TcpClientSession, TcpSessionWriter};
+use super::session::TcpClientSession;
+use super::writer::TcpSessionWriter;
 
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 type OnConnectedHook<Req, Resp, Id> =

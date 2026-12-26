@@ -105,13 +105,37 @@ pub const fn start_of_utc_day_secs(unix_secs: i64) -> i64 {
     unix_secs.div_euclid(SECONDS_PER_DAY) * SECONDS_PER_DAY
 }
 
-/// 将 Unix 秒向下对齐到 `bucket` 整数倍刻度；步长小于 1 秒或溢出时返回 `None`。
+/// 将 Unix 秒向下对齐到整秒 `bucket` 的整数倍刻度；步长为零、含亚秒小数或溢出时返回 `None`。
 pub fn floor_bucket_secs(unix_secs: i64, bucket: Duration) -> Option<i64> {
+    if bucket.subsec_nanos() != 0 {
+        return None;
+    }
     let step = i64::try_from(bucket.as_secs()).ok()?;
     if step <= 0 {
         return None;
     }
     unix_secs.div_euclid(step).checked_mul(step)
+}
+
+/// 将 Unix 毫秒向下对齐到整毫秒 `bucket` 的整数倍刻度；步长为零、含亚毫秒小数或溢出时返回 `None`。
+pub fn floor_bucket_ms(unix_ms: i64, bucket: Duration) -> Option<i64> {
+    if bucket.subsec_nanos() % 1_000_000 != 0 {
+        return None;
+    }
+    let step = i64::try_from(bucket.as_millis()).ok()?;
+    if step <= 0 {
+        return None;
+    }
+    unix_ms.div_euclid(step).checked_mul(step)
+}
+
+/// 将 Unix 纳秒向下对齐到 `bucket` 的整数倍刻度，完整保留 `Duration` 亚秒精度；步长为零或溢出时返回 `None`。
+pub fn floor_bucket_nanos(unix_nanos: i128, bucket: Duration) -> Option<i128> {
+    let step = i128::try_from(bucket.as_nanos()).ok()?;
+    if step <= 0 {
+        return None;
+    }
+    unix_nanos.div_euclid(step).checked_mul(step)
 }
 
 /// 将 `SystemTime` 向零截断到微秒精度（与数据库 `DATETIME(6)` 精度一致）。

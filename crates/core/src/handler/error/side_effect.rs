@@ -76,6 +76,10 @@ impl CallFailure for SideEffectFailure {
         CallFailure::code(&self.0)
     }
 
+    fn error_code(&self) -> &str {
+        CallFailure::error_code(&self.0)
+    }
+
     fn class(&self) -> FailureClass {
         CallFailure::class(&self.0)
     }

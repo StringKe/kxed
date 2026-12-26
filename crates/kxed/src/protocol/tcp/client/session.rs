@@ -4,6 +4,7 @@ use std::future::Future;
 use std::hash::Hash;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use parking_lot::Mutex;
 use tokio::net::TcpStream;
@@ -12,47 +13,13 @@ use tokio::task::JoinHandle;
 use tokio_util::codec::{Decoder, Encoder, FramedRead, FramedWrite};
 
 use super::io_loop::{
-    WaiterEntry, WaiterMap, WriteCommand, WriteStatus, run_read_loop, run_write_loop,
+    SubmitGuard, WaiterEntry, WaiterMap, WaiterState, WaiterWriteLifecycle, WriteCommand,
+    WriteStatus, remove_waiter_if_token, run_read_loop, run_write_loop, spawn_waiter_reaper,
 };
 use super::options::{
     TcpClientError, TcpClientOptions, TcpFrameCorrelator, TcpLateResponse, TcpSubmitOutcome,
 };
-
-/// 供优雅退登钩子或单向控制帧使用的轻量写入面。
-pub struct TcpSessionWriter<Req> {
-    write_tx: mpsc::Sender<WriteCommand<Req>>,
-    alive: watch::Receiver<bool>,
-}
-
-impl<Req> Clone for TcpSessionWriter<Req> {
-    fn clone(&self) -> Self {
-        Self {
-            write_tx: self.write_tx.clone(),
-            alive: self.alive.clone(),
-        }
-    }
-}
-
-impl<Req: Send + 'static> TcpSessionWriter<Req> {
-    /// 发送单向帧（例如优雅退登或心跳）；写出完成才返回。
-    pub async fn send(&self, request: Req) -> Result<(), TcpClientError> {
-        if !*self.alive.borrow() {
-            return Err(TcpClientError::Closed);
-        }
-        let (status_tx, status_rx) = oneshot::channel();
-        self.write_tx
-            .send(WriteCommand {
-                request,
-                status: status_tx,
-            })
-            .await
-            .map_err(|_| TcpClientError::Closed)?;
-        match status_rx.await {
-            Ok(WriteStatus::Sent) => Ok(()),
-            _ => Err(TcpClientError::Closed),
-        }
-    }
-}
+use super::writer::TcpSessionWriter;
 
 /// 单条已建立的出站 TCP 多路复用长连会话。
 pub struct TcpClientSession<Req, Resp, Id>
@@ -63,6 +30,7 @@ where
     options: TcpClientOptions,
     window: Arc<Semaphore>,
     waiters: WaiterMap<Id, Resp>,
+    next_token: Arc<AtomicU64>,
     correlator: Arc<dyn TcpFrameCorrelator<Req, Resp, Id = Id>>,
     write_tx: mpsc::Sender<WriteCommand<Req>>,
     alive: watch::Receiver<bool>,
@@ -81,6 +49,7 @@ where
             options: self.options.clone(),
             window: Arc::clone(&self.window),
             waiters: Arc::clone(&self.waiters),
+            next_token: Arc::clone(&self.next_token),
             correlator: Arc::clone(&self.correlator),
             write_tx: self.write_tx.clone(),
             alive: self.alive.clone(),
@@ -168,6 +137,7 @@ where
             options,
             window,
             waiters,
+            next_token: Arc::new(AtomicU64::new(1)),
             correlator,
             write_tx,
             alive: alive_rx,
@@ -228,10 +198,15 @@ where
             Ok(permit) => permit,
             Err(_) => return Ok(TcpSubmitOutcome::NotSent),
         };
+        let write_permit = match self.write_tx.reserve().await {
+            Ok(permit) => permit,
+            Err(_) => return Ok(TcpSubmitOutcome::NotSent),
+        };
         if !self.is_alive() {
             return Ok(TcpSubmitOutcome::NotSent);
         }
 
+        let token = self.next_token.fetch_add(1, Ordering::Relaxed);
         let (resp_tx, resp_rx) = oneshot::channel();
         {
             let mut map = self.waiters.lock();
@@ -241,60 +216,83 @@ where
             map.insert(
                 id.clone(),
                 WaiterEntry {
-                    sender: resp_tx,
+                    token,
+                    state: WaiterState::PendingWrite(resp_tx),
                     _permit: permit,
                 },
             );
         }
 
+        let mut guard = SubmitGuard {
+            waiters: Arc::clone(&self.waiters),
+            alive: self.alive.clone(),
+            id: id.clone(),
+            token,
+            grace: self.options.late_response_grace,
+            settled: false,
+        };
+
         let (status_tx, status_rx) = oneshot::channel();
-        if self
-            .write_tx
-            .send(WriteCommand {
-                request,
-                status: status_tx,
-            })
-            .await
-            .is_err()
-        {
-            self.waiters.lock().remove(&id);
-            return Ok(TcpSubmitOutcome::NotSent);
-        }
+        write_permit.send(WriteCommand {
+            request,
+            status: status_tx,
+            lifecycle: Some(Box::new(WaiterWriteLifecycle {
+                waiters: Arc::clone(&self.waiters),
+                alive_tx: Arc::clone(&self.alive_tx),
+                id: id.clone(),
+                token,
+                grace: self.options.late_response_grace,
+            })),
+        });
 
         match status_rx.await {
             Ok(WriteStatus::Sent) => {}
             Ok(WriteStatus::NotSent) | Err(_) => {
-                self.waiters.lock().remove(&id);
+                remove_waiter_if_token(&self.waiters, &id, token);
+                guard.settled = true;
                 return Ok(TcpSubmitOutcome::NotSent);
             }
             Ok(WriteStatus::WriteError) => {
-                self.waiters.lock().remove(&id);
+                remove_waiter_if_token(&self.waiters, &id, token);
+                guard.settled = true;
                 return Ok(TcpSubmitOutcome::Unknown(None));
             }
         }
 
-        self.await_response(id, resp_rx).await
+        self.await_response(id, token, resp_rx, &mut guard).await
     }
 
     async fn await_response(
         &self,
         id: Id,
+        token: u64,
         mut resp_rx: oneshot::Receiver<Resp>,
+        guard: &mut SubmitGuard<Id, Resp>,
     ) -> Result<TcpSubmitOutcome<Resp>, TcpClientError> {
         match tokio::time::timeout(self.options.response_timeout, &mut resp_rx).await {
-            Ok(Ok(response)) => Ok(TcpSubmitOutcome::Response(response)),
-            Ok(Err(_)) => Ok(TcpSubmitOutcome::Unknown(None)),
+            Ok(Ok(response)) => {
+                guard.settled = true;
+                Ok(TcpSubmitOutcome::Response(response))
+            }
+            Ok(Err(_)) => {
+                guard.settled = true;
+                Ok(TcpSubmitOutcome::Unknown(None))
+            }
             Err(_) => {
                 if self.options.late_response_grace.is_zero() || !self.is_alive() {
-                    self.waiters.lock().remove(&id);
+                    remove_waiter_if_token(&self.waiters, &id, token);
+                    guard.settled = true;
                     return Ok(TcpSubmitOutcome::Unknown(None));
                 }
                 let grace = self.options.late_response_grace;
-                let waiters = Arc::clone(&self.waiters);
-                let reaper = tokio::spawn(async move {
-                    tokio::time::sleep(grace).await;
-                    waiters.lock().remove(&id);
-                });
+                let reaper = spawn_waiter_reaper(
+                    Arc::clone(&self.waiters),
+                    self.alive.clone(),
+                    id,
+                    token,
+                    grace,
+                );
+                guard.settled = true;
                 Ok(TcpSubmitOutcome::Unknown(Some(TcpLateResponse::new(
                     resp_rx, grace, reaper,
                 ))))

@@ -13,7 +13,7 @@ impl AppCtx {
         report_error(|| {
             let location = format!("{}:{}:{}", at.file(), at.line(), at.column());
             ErrorEvent::new(ErrorOrigin::Reported)
-                .code(Some(error.code()))
+                .code(Some(error.error_code()))
                 .location(Some(&location))
                 .request_id(self.request_context().map(RequestContext::request_id))
         });

@@ -7,10 +7,12 @@ mod options;
 mod session;
 #[cfg(test)]
 mod tests;
+mod writer;
 
 pub use managed::TcpClient;
 pub use options::{
     TcpClientError, TcpClientOptions, TcpFrameCorrelator, TcpLateResponse, TcpReconnectPolicy,
     TcpSubmitOutcome,
 };
-pub use session::{TcpClientSession, TcpSessionWriter};
+pub use session::TcpClientSession;
+pub use writer::TcpSessionWriter;

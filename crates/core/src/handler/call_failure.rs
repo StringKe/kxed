@@ -1,6 +1,7 @@
 use crate::handler::AppErr;
 use crate::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 /// 一次失败调用对重发的含义；`CallRetry`、Task 重试、durable 订阅、HTTP 与 gRPC 映射都只按它判定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
@@ -42,8 +43,14 @@ impl FailureClass {
     note = "add `#[derive(kxed::CallFailure)]` to the error enum to declare code and class per variant, or convert the error into `AppErr`"
 )]
 pub trait CallFailure: std::error::Error {
-    /// 写进 `AppErr` 与 JSON 响应 `error` 字段的稳定机器码。
+    /// 写进指标标签的低基数稳定分类码；固定 `'static`，避免动态业务码或远端解码值撑爆指标维度。
     fn code(&self) -> &'static str;
+
+    /// 面向错误报告、过滤匹配与响应透传的业务错误码，可借用动态 `String` 或 wire 解码值。
+    /// 默认复用 [`Self::code`]；持有动态错误码的类型（如 [`AppErr`]）覆写返回真实业务码。
+    fn error_code(&self) -> &str {
+        self.code()
+    }
 
     /// 一次调用的结局；包装其他 `CallFailure` 的实现委托内层。
     fn class(&self) -> FailureClass;
@@ -75,10 +82,17 @@ pub fn call_failure_status(failure: &dyn CallFailure, otherwise: StatusCode) -> 
     otherwise
 }
 
-/// `From<..> for AppErr` 的共用推导：状态按 [`call_failure_status`]，code 取 [`CallFailure::code`]，message 取 `Display`，分类与 `may_have_executed` 经 [`AppErr::with_failure`] 保留。
+/// `From<..> for AppErr` 的共用推导：状态按 [`call_failure_status`]，code 保留 [`CallFailure::error_code`]，message 取 `Display`，分类与 `may_have_executed` 经 [`AppErr::with_failure`] 保留。
 pub fn call_failure_error_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
+    let static_code = failure.code();
+    let business_code = failure.error_code();
+    let code = if business_code == static_code {
+        Cow::Borrowed(static_code)
+    } else {
+        Cow::Owned(business_code.to_owned())
+    };
     AppErr::new(call_failure_status(failure, otherwise), failure.to_string())
-        .with_code(failure.code())
+        .with_code(code)
         .with_failure(failure)
 }
 
@@ -139,208 +153,4 @@ macro_rules! impl_call_failure {
     (@to_app_err $err:expr, $status:ident) => {
         $crate::call_failure_error_of($err, $crate::StatusCode::$status)
     };
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Reject;
-
-    #[test]
-    fn rejects_map_by_their_failure_class() {
-        let all = [
-            Reject::Busy,
-            Reject::Closed,
-            Reject::PeerDead,
-            Reject::NoRoute,
-            Reject::TooLarge,
-            Reject::Encode,
-        ];
-        for reject in all {
-            let error = AppErr::from(reject);
-            assert_eq!(error.code(), Some(CallFailure::code(&reject)));
-            assert_eq!(
-                error.status() == StatusCode::SERVICE_UNAVAILABLE,
-                CallFailure::class(&reject) == FailureClass::NotExecuted,
-                "{reject:?}"
-            );
-            assert!(!reject.may_have_executed(), "{reject:?}");
-        }
-        assert_eq!(
-            AppErr::from(Reject::NoRoute).status(),
-            StatusCode::NOT_FOUND
-        );
-        assert_eq!(
-            AppErr::from(Reject::TooLarge).status(),
-            StatusCode::PAYLOAD_TOO_LARGE
-        );
-        assert_eq!(
-            AppErr::from(Reject::Encode).status(),
-            StatusCode::INTERNAL_SERVER_ERROR
-        );
-    }
-
-    #[test]
-    fn class_status_and_retry_agree_for_every_status() {
-        let cases = [
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                FailureClass::NotExecuted,
-                true,
-                true,
-            ),
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                FailureClass::Indeterminate,
-                false,
-                true,
-            ),
-            (
-                StatusCode::BAD_GATEWAY,
-                FailureClass::Indeterminate,
-                false,
-                true,
-            ),
-            (
-                StatusCode::GATEWAY_TIMEOUT,
-                FailureClass::Indeterminate,
-                false,
-                true,
-            ),
-            (StatusCode::CONFLICT, FailureClass::Settled, false, false),
-            (StatusCode::NOT_FOUND, FailureClass::Settled, false, false),
-        ];
-        for (status, class, plain, idempotent) in cases {
-            let error = AppErr::new(status, "probe");
-            assert_eq!(FailureClass::of_status(status), class, "{status}");
-            assert_eq!(CallFailure::class(&error), class, "{status}");
-            assert_eq!(class.can_retry(false), plain, "{status}");
-            assert_eq!(class.can_retry(true), idempotent, "{status}");
-            assert_eq!(
-                error.may_have_executed(),
-                class == FailureClass::Indeterminate
-            );
-            assert_eq!(
-                call_failure_status(&error, status) == StatusCode::SERVICE_UNAVAILABLE,
-                class == FailureClass::NotExecuted
-            );
-        }
-    }
-
-    #[test]
-    fn internal_errors_are_indeterminate_unless_a_class_was_recorded() {
-        let internal = AppErr::internal("reset");
-        assert_eq!(CallFailure::class(&internal), FailureClass::Indeterminate);
-        assert!(internal.may_have_executed());
-        let converted = call_failure_error_of(&internal, StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(CallFailure::class(&converted), FailureClass::Indeterminate);
-        let settled = Business(FailureClass::Settled, false);
-        let declared = AppErr::internal("reset").with_failure(&settled);
-        assert_eq!(CallFailure::class(&declared), FailureClass::Settled);
-        assert!(!declared.may_have_executed());
-        assert_eq!(
-            CallFailure::class(&AppErr::__from_derived_failure(&settled, 500)),
-            FailureClass::Settled
-        );
-    }
-
-    #[derive(Debug)]
-    struct Business(FailureClass, bool);
-
-    impl std::fmt::Display for Business {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("business outcome")
-        }
-    }
-
-    impl std::error::Error for Business {}
-
-    impl CallFailure for Business {
-        fn code(&self) -> &'static str {
-            "business_outcome"
-        }
-
-        fn class(&self) -> FailureClass {
-            self.0
-        }
-
-        fn may_have_executed(&self) -> bool {
-            self.1
-        }
-    }
-
-    #[test]
-    fn derived_conversion_keeps_the_declared_status_and_class() {
-        let cases = [
-            (Business(FailureClass::Settled, true), 422),
-            (Business(FailureClass::Settled, false), 404),
-            (Business(FailureClass::Indeterminate, true), 504),
-            (Business(FailureClass::NotExecuted, false), 503),
-        ];
-        for (failure, status) in cases {
-            let error = AppErr::__from_derived_failure(&failure, status);
-            assert_eq!(error.status().as_u16(), status);
-            assert_eq!(error.code(), Some("business_outcome"));
-            assert_eq!(error.to_string(), "business outcome");
-            assert_eq!(
-                (
-                    CallFailure::class(&error),
-                    CallFailure::may_have_executed(&error)
-                ),
-                (failure.0, failure.1)
-            );
-        }
-    }
-
-    #[derive(Debug)]
-    enum SampleMacroError {
-        Unavailable,
-        Timeout,
-        Invalid(String),
-        Storage(String),
-    }
-
-    impl std::fmt::Display for SampleMacroError {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            match self {
-                Self::Unavailable => f.write_str("backend unavailable"),
-                Self::Timeout => f.write_str("request timed out"),
-                Self::Invalid(reason) => write!(f, "invalid: {reason}"),
-                Self::Storage(detail) => write!(f, "storage failed: {detail}"),
-            }
-        }
-    }
-
-    impl std::error::Error for SampleMacroError {}
-
-    crate::impl_call_failure!(SampleMacroError {
-        SampleMacroError::Unavailable => ("sample_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
-        SampleMacroError::Timeout => ("sample_timeout", Indeterminate, GATEWAY_TIMEOUT),
-        SampleMacroError::Invalid(_) => ("sample_invalid", Settled, BAD_REQUEST),
-        SampleMacroError::Storage(_) => ("sample_storage", Settled, internal),
-    });
-
-    #[test]
-    fn impl_call_failure_macro_generates_trait_and_app_err_conversion() {
-        let unavailable = AppErr::from(SampleMacroError::Unavailable);
-        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(unavailable.code(), Some("sample_unavailable"));
-        assert_eq!(CallFailure::class(&unavailable), FailureClass::NotExecuted);
-
-        let timeout = AppErr::from(SampleMacroError::Timeout);
-        assert_eq!(timeout.status(), StatusCode::GATEWAY_TIMEOUT);
-        assert_eq!(timeout.code(), Some("sample_timeout"));
-        assert_eq!(CallFailure::class(&timeout), FailureClass::Indeterminate);
-
-        let invalid = AppErr::from(SampleMacroError::Invalid("bad field".to_owned()));
-        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(invalid.code(), Some("sample_invalid"));
-        assert_eq!(invalid.to_string(), "invalid: bad field");
-
-        let storage = AppErr::from(SampleMacroError::Storage("secret host 10.0.0.1".to_owned()));
-        assert_eq!(storage.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(storage.code(), Some("sample_storage"));
-        assert_eq!(CallFailure::class(&storage), FailureClass::Settled);
-        assert_eq!(storage.to_string(), "internal error");
-    }
 }

@@ -4,8 +4,9 @@ use kxed_utils::text::{
     slugify, truncate_bytes, truncate_chars, truncate_chars_with_ellipsis,
 };
 use kxed_utils::time::{
-    SECONDS_PER_DAY, TimeError, floor_bucket_secs, format_duration, format_timestamp,
-    parse_duration, parse_rfc3339_lenient, start_of_utc_day_secs,
+    SECONDS_PER_DAY, TimeError, floor_bucket_ms, floor_bucket_nanos, floor_bucket_secs,
+    format_duration, format_timestamp, parse_duration, parse_rfc3339_lenient,
+    start_of_utc_day_secs,
 };
 use proptest::prelude::*;
 use std::time::{Duration, UNIX_EPOCH};
@@ -21,6 +22,61 @@ fn utc_day_boundaries_and_buckets_handle_positive_and_negative_epochs() {
     assert_eq!(floor_bucket_secs(725, five_min), Some(600));
     assert_eq!(floor_bucket_secs(-1, five_min), Some(-300));
     assert_eq!(floor_bucket_secs(10, Duration::ZERO), None);
+}
+
+#[test]
+fn floor_bucket_rejects_silent_truncation_and_supports_subsecond_precision() {
+    // 秒级分桶：整秒正常，非整秒（含 2.5s / 500ms / 1ns）显式返回 None。
+    assert_eq!(floor_bucket_secs(5, parse_duration("2s").unwrap()), Some(4));
+    assert_eq!(floor_bucket_secs(-1, Duration::from_secs(2)), Some(-2));
+    assert_eq!(floor_bucket_secs(-2, Duration::from_secs(2)), Some(-2));
+    assert_eq!(floor_bucket_secs(5, parse_duration("2.5s").unwrap()), None);
+    assert_eq!(floor_bucket_secs(5, parse_duration("500ms").unwrap()), None);
+    assert_eq!(floor_bucket_secs(5, Duration::from_nanos(1)), None);
+    assert_eq!(
+        floor_bucket_secs(i64::MIN, Duration::from_secs(1)),
+        Some(i64::MIN)
+    );
+    assert_eq!(
+        floor_bucket_secs(i64::MIN, Duration::from_secs(2)),
+        Some(i64::MIN)
+    );
+    assert_eq!(floor_bucket_secs(i64::MIN, Duration::from_secs(3)), None);
+    assert_eq!(
+        floor_bucket_secs(i64::MAX, Duration::from_secs(2)),
+        Some(i64::MAX - 1)
+    );
+    assert_eq!(floor_bucket_secs(5, Duration::from_secs(u64::MAX)), None);
+
+    // 毫秒分桶：2.5s / 500ms 保留精度，亚毫秒显式返回 None。
+    let two_half = parse_duration("2.5s").unwrap();
+    assert_eq!(floor_bucket_ms(5_000, two_half), Some(5_000));
+    assert_eq!(floor_bucket_ms(4_999, two_half), Some(2_500));
+    assert_eq!(floor_bucket_ms(-1, two_half), Some(-2_500));
+    assert_eq!(
+        floor_bucket_ms(750, parse_duration("500ms").unwrap()),
+        Some(500)
+    );
+    assert_eq!(floor_bucket_ms(1_000, Duration::ZERO), None);
+    assert_eq!(floor_bucket_ms(1_000, Duration::from_micros(500)), None);
+    assert_eq!(floor_bucket_ms(1_000, Duration::from_nanos(1)), None);
+    assert_eq!(floor_bucket_ms(i64::MIN, Duration::from_millis(3)), None);
+
+    // 纳秒分桶：完整保留亚秒精度。
+    assert_eq!(
+        floor_bucket_nanos(5_000_000_000, two_half),
+        Some(5_000_000_000)
+    );
+    assert_eq!(
+        floor_bucket_nanos(-1, Duration::from_micros(500)),
+        Some(-500_000)
+    );
+    assert_eq!(
+        floor_bucket_nanos(750, Duration::from_nanos(250)),
+        Some(750)
+    );
+    assert_eq!(floor_bucket_nanos(750, Duration::ZERO), None);
+    assert_eq!(floor_bucket_nanos(i128::MIN, Duration::from_nanos(3)), None);
 }
 
 #[test]
