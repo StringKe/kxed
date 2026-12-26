@@ -446,8 +446,8 @@ async fn native_ws_upgrade_exchanges_messages_and_enforces_limits_through_drive(
 /// 伴生跳转端口经 `bound_operations` 保护：超过 4 KiB 的请求体返回 413，超时请求返回 408。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn redirect_listener_bound_operations_rejects_oversized_body_and_times_out() {
+    use tokio::io::AsyncWriteExt;
     let runtime = http_shutdown_runtime().await;
-
     #[cfg(any(feature = "tls", feature = "tls-ring"))]
     let redirect = crate::protocol::tls::redirect_router(
         443,
@@ -458,61 +458,37 @@ async fn redirect_listener_bound_operations_rejects_oversized_body_and_times_out
     let redirect = AxumRouter::new().fallback(|_req: kxed_core::http::Request| async {
         kxed_core::http::StatusCode::BAD_REQUEST
     });
-
-    let bounded_redirect = crate::assembly::transport::bound_operations(redirect);
     let redirect_addr = serve_http_as(
         &runtime,
-        bounded_redirect,
+        crate::assembly::transport::bound_operations(redirect),
         crate::server::HttpListener::Business,
     )
     .await;
-
-    let mut oversized_client = tokio::net::TcpStream::connect(redirect_addr)
-        .await
-        .expect("connect redirect listener");
-    let oversized_body = vec![b'a'; 5 * 1024];
-    let header = format!(
+    let mut c1 = tokio::net::TcpStream::connect(redirect_addr).await.unwrap();
+    let body = vec![b'a'; 5 * 1024];
+    let hdr = format!(
         "POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        oversized_body.len()
+        body.len()
     );
-    tokio::io::AsyncWriteExt::write_all(&mut oversized_client, header.as_bytes())
-        .await
-        .expect("write oversized header");
-    let _ = tokio::io::AsyncWriteExt::write_all(&mut oversized_client, &oversized_body).await;
-    let oversized_resp = read_until(&mut oversized_client, "\r\n\r\n").await;
-    assert!(
-        oversized_resp.starts_with("HTTP/1.1 413"),
-        "redirect listener must reject >4 KiB request body with 413, got: {oversized_resp}"
-    );
+    c1.write_all(hdr.as_bytes()).await.unwrap();
+    let _ = c1.write_all(&body).await;
+    let resp1 = read_until(&mut c1, "\r\n\r\n").await;
+    assert!(resp1.starts_with("HTTP/1.1 413"), "got: {resp1}");
 
-    let slow_redirect = AxumRouter::new().fallback(|_req: kxed_core::http::Request| async {
+    let slow = AxumRouter::new().fallback(|_req: kxed_core::http::Request| async {
         std::future::pending::<kxed_core::http::Response>().await
     });
-    let bounded_slow = crate::assembly::transport::bound_operations_with_timeout(
-        slow_redirect,
-        Duration::from_millis(80),
-    );
     let slow_addr = serve_http_as(
         &runtime,
-        bounded_slow,
+        crate::assembly::transport::bound_operations_for(slow, Duration::from_millis(80)),
         crate::server::HttpListener::Business,
     )
     .await;
-
-    let mut slow_client = tokio::net::TcpStream::connect(slow_addr)
+    let mut c2 = tokio::net::TcpStream::connect(slow_addr).await.unwrap();
+    c2.write_all(b"GET /slow HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n")
         .await
-        .expect("connect slow redirect listener");
-    tokio::io::AsyncWriteExt::write_all(
-        &mut slow_client,
-        b"GET /slow HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n",
-    )
-    .await
-    .expect("write slow request");
-    let timeout_resp = read_until(&mut slow_client, "\r\n\r\n").await;
-    assert!(
-        timeout_resp.starts_with("HTTP/1.1 408"),
-        "redirect listener must return 408 on timeout, got: {timeout_resp}"
-    );
-
+        .unwrap();
+    let resp2 = read_until(&mut c2, "\r\n\r\n").await;
+    assert!(resp2.starts_with("HTTP/1.1 408"), "got: {resp2}");
     runtime.shutdown().await.expect("shutdown");
 }

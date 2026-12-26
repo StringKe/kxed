@@ -15,12 +15,13 @@ pub use dispatch::{any, connect, delete, get, head, on, options, patch, post, pu
 pub use method::{MethodFilter, MethodRoute};
 pub use prefix::{count_prefix_segments, strip_prefix_segments, strip_request_uri_prefix};
 
-use super::body::{Body, Request, Response};
+use super::body::{Request, Response};
 use super::handler::Handler;
 use super::middleware::{BoxHttpService, Middleware};
-use http::StatusCode;
 use method::{Endpoint, endpoint_from_handler};
-use nested::{NestedFallback, compile_router_service, normalize_fallback_prefix};
+use nested::{
+    NestedFallback, collect_nested_fallbacks, compile_router_service, default_not_found_response,
+};
 use prefix::StripPrefixMiddleware;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -42,12 +43,6 @@ impl<S> Clone for Fallback<S> {
             Self::Custom(ep) => Self::Custom(Arc::clone(ep)),
         }
     }
-}
-
-pub(super) fn default_not_found_response() -> Response {
-    let mut res = Response::new(Body::empty());
-    *res.status_mut() = StatusCode::NOT_FOUND;
-    res
 }
 
 fn default_not_found_endpoint<S: 'static>() -> Endpoint<S> {
@@ -220,34 +215,13 @@ impl<S: 'static> Router<S> {
             prefixed_routes.push((full, route));
         }
 
-        let mut incoming_fallbacks: Vec<NestedFallback<S>> =
-            Vec::with_capacity(other.nested_fallbacks.len() + 1);
-        for mut nested_fb in other.nested_fallbacks {
-            nested_fb.prefix = format!("{prefix}{}", nested_fb.prefix);
-            nested_fb.wrap(&strip_mw);
-            incoming_fallbacks.push(nested_fb);
-        }
-        if let Fallback::Custom(fb) = other.fallback {
-            incoming_fallbacks.push(NestedFallback {
-                prefix: prefix.to_owned(),
-                endpoint: wrap_endpoint(fb, &strip_mw),
-            });
-        }
-        let mut seen_prefixes: Vec<String> = self
-            .nested_fallbacks
-            .iter()
-            .map(|fb| normalize_fallback_prefix(&fb.prefix))
-            .collect();
-        for fb in &incoming_fallbacks {
-            let norm = normalize_fallback_prefix(&fb.prefix);
-            if seen_prefixes.contains(&norm) {
-                return Err(format!(
-                    "conflicting nested fallback for prefix `{}`",
-                    fb.prefix
-                ));
-            }
-            seen_prefixes.push(norm);
-        }
+        let incoming_fallbacks = collect_nested_fallbacks(
+            &self.nested_fallbacks,
+            prefix,
+            other.nested_fallbacks,
+            other.fallback,
+            &strip_mw,
+        )?;
 
         self.matcher = staged_matcher;
         for (full, route) in prefixed_routes {

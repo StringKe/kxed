@@ -3,11 +3,11 @@
 use super::super::body::{Body, MatchedPath, OriginalUri, Request, Response};
 use super::super::extract::PathParams;
 use super::super::middleware::{BoxHttpService, Middleware};
+use super::Fallback;
 use super::method::{Endpoint, MethodRoute};
 use super::prefix::count_prefix_segments;
-use super::{Fallback, default_not_found_response};
-use http::Method;
 use http::header::{CONTENT_LENGTH, HeaderValue};
+use http::{Method, StatusCode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -46,6 +46,48 @@ impl<S: 'static> NestedFallback<S> {
             endpoint: Arc::new(move |()| svc.clone()),
         }
     }
+}
+
+pub(super) fn default_not_found_response() -> Response {
+    let mut res = Response::new(Body::empty());
+    *res.status_mut() = StatusCode::NOT_FOUND;
+    res
+}
+
+pub(super) fn collect_nested_fallbacks<S: 'static>(
+    existing: &[NestedFallback<S>],
+    prefix: &str,
+    other_nested: Vec<NestedFallback<S>>,
+    other_fallback: Fallback<S>,
+    strip_mw: &Arc<dyn Middleware>,
+) -> Result<Vec<NestedFallback<S>>, String> {
+    let mut incoming = Vec::with_capacity(other_nested.len() + 1);
+    for mut nested_fb in other_nested {
+        nested_fb.prefix = format!("{prefix}{}", nested_fb.prefix);
+        nested_fb.wrap(strip_mw);
+        incoming.push(nested_fb);
+    }
+    if let Fallback::Custom(fb) = other_fallback {
+        incoming.push(NestedFallback {
+            prefix: prefix.to_owned(),
+            endpoint: super::wrap_endpoint(fb, strip_mw),
+        });
+    }
+    let mut seen: Vec<String> = existing
+        .iter()
+        .map(|fb| normalize_fallback_prefix(&fb.prefix))
+        .collect();
+    for fb in &incoming {
+        let norm = normalize_fallback_prefix(&fb.prefix);
+        if seen.contains(&norm) {
+            return Err(format!(
+                "conflicting nested fallback for prefix `{}`",
+                fb.prefix
+            ));
+        }
+        seen.push(norm);
+    }
+    Ok(incoming)
 }
 
 pub(super) fn normalize_fallback_prefix(prefix: &str) -> String {

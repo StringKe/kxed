@@ -246,10 +246,10 @@ fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<C
 }
 
 pub(crate) fn bound_operations(router: CoreRouter) -> CoreRouter {
-    bound_operations_with_timeout(router, OPERATIONS_TIMEOUT)
+    bound_operations_for(router, OPERATIONS_TIMEOUT)
 }
 
-pub(crate) fn bound_operations_with_timeout(router: CoreRouter, timeout: Duration) -> CoreRouter {
+pub(crate) fn bound_operations_for(router: CoreRouter, timeout: Duration) -> CoreRouter {
     router
         .layer(from_fn(move |req: Request, next: Next| async move {
             match tokio::time::timeout(timeout, next.run(req)).await {

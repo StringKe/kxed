@@ -1,7 +1,9 @@
 use super::*;
+use crate::http::body::Body;
 use crate::http::middleware::{Next, from_fn};
 use crate::http::response::IntoResponse;
 use crate::http::{MatchedPath, OriginalUri, to_bytes};
+use http::StatusCode;
 use http::header::HeaderValue;
 use http::{Method, Uri};
 

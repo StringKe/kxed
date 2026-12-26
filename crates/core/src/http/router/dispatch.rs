@@ -1,12 +1,49 @@
 //! 已编译的方法转发表（`GET` 自动支持 `HEAD` 并剥离响应体；405 自动生成 `Allow` 头）与顶层快捷构造器。
 
-use super::method::{MethodFilter, MethodRoute};
+use super::method::MethodRoute;
 use crate::http::body::{Body, Request, Response};
 use crate::http::handler::Handler;
 use crate::http::middleware::{BoxHttpService, Middleware};
 use http::header::{ALLOW, HeaderValue};
 use http::{Method, StatusCode};
 use std::sync::Arc;
+
+bitflags::bitflags! {
+    /// HTTP 方法位掩码过滤器。
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub struct MethodFilter: u16 {
+        const DELETE  = 1 << 0;
+        const GET     = 1 << 1;
+        const HEAD    = 1 << 2;
+        const OPTIONS = 1 << 3;
+        const PATCH   = 1 << 4;
+        const POST    = 1 << 5;
+        const PUT     = 1 << 6;
+        const TRACE   = 1 << 7;
+        const CONNECT = 1 << 8;
+    }
+}
+
+impl MethodFilter {
+    pub const fn or(self, other: Self) -> Self {
+        self.union(other)
+    }
+
+    pub fn from_method(method: &Method) -> Option<Self> {
+        match *method {
+            Method::DELETE => Some(Self::DELETE),
+            Method::GET => Some(Self::GET),
+            Method::HEAD => Some(Self::HEAD),
+            Method::OPTIONS => Some(Self::OPTIONS),
+            Method::PATCH => Some(Self::PATCH),
+            Method::POST => Some(Self::POST),
+            Method::PUT => Some(Self::PUT),
+            Method::TRACE => Some(Self::TRACE),
+            Method::CONNECT => Some(Self::CONNECT),
+            _ => None,
+        }
+    }
+}
 
 pub(super) struct CompiledMethodTable {
     get: Option<BoxHttpService>,

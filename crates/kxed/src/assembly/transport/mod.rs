@@ -10,7 +10,7 @@ mod registrations;
 mod sockets;
 mod spawn;
 #[cfg(test)]
-pub(crate) use spawn::{bound_operations, bound_operations_with_timeout};
+pub(crate) use spawn::{bound_operations, bound_operations_for};
 pub(crate) mod startup_log;
 mod supervisor;
 pub(crate) mod systemd;

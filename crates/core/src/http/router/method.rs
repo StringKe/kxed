@@ -1,47 +1,10 @@
-//! HTTP 方法过滤器 `MethodFilter` 与方法路由器 `MethodRoute`。
+//! HTTP 方法路由器 `MethodRoute`。
 
+pub use super::dispatch::MethodFilter;
 use super::dispatch::{CompiledMethodTable, merge_slot};
 use crate::http::handler::{Handler, handler_into_service};
 use crate::http::middleware::{BoxHttpService, Middleware};
-use http::Method;
 use std::sync::Arc;
-
-bitflags::bitflags! {
-    /// HTTP 方法位掩码过滤器。
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    pub struct MethodFilter: u16 {
-        const DELETE  = 1 << 0;
-        const GET     = 1 << 1;
-        const HEAD    = 1 << 2;
-        const OPTIONS = 1 << 3;
-        const PATCH   = 1 << 4;
-        const POST    = 1 << 5;
-        const PUT     = 1 << 6;
-        const TRACE   = 1 << 7;
-        const CONNECT = 1 << 8;
-    }
-}
-
-impl MethodFilter {
-    pub const fn or(self, other: Self) -> Self {
-        self.union(other)
-    }
-
-    pub fn from_method(method: &Method) -> Option<Self> {
-        match *method {
-            Method::DELETE => Some(Self::DELETE),
-            Method::GET => Some(Self::GET),
-            Method::HEAD => Some(Self::HEAD),
-            Method::OPTIONS => Some(Self::OPTIONS),
-            Method::PATCH => Some(Self::PATCH),
-            Method::POST => Some(Self::POST),
-            Method::PUT => Some(Self::PUT),
-            Method::TRACE => Some(Self::TRACE),
-            Method::CONNECT => Some(Self::CONNECT),
-            _ => None,
-        }
-    }
-}
 
 pub(crate) type Endpoint<S> = Arc<dyn Fn(S) -> BoxHttpService + Send + Sync>;
 
