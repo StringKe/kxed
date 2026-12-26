@@ -584,7 +584,18 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
   let seq = 0
   const nextCallId = () => `cap-${Date.now().toString(36)}-${(seq++).toString(36)}`
   const inboxes = new Map<string, ReturnType<typeof frameQueue>>()
+  let activeStreams = 0
   let listenerPromise: Promise<{ remove(): Promise<void> }> | undefined
+
+  const throwIfAborted = (signal?: AbortSignal) => {
+    if (signal?.aborted) throw signal.reason ?? cancelledError()
+  }
+
+  const releaseUnusedListener = async (handle?: { remove(): Promise<void> }) => {
+    if (activeStreams > 0 || inboxes.size > 0) return
+    listenerPromise = undefined
+    await handle?.remove().catch(() => undefined)
+  }
 
   const ensureListener = () => {
     if (!plugin.addListener) return Promise.resolve(undefined)
@@ -624,8 +635,9 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
   return {
     async call(name, input, call) {
       const signal = call.signal
-      if (signal?.aborted) throw signal.reason ?? cancelledError()
+      throwIfAborted(signal)
       await assertOnline(options.isOnline)
+      throwIfAborted(signal)
       const callId = nextCallId()
       const meta = metaOf(call)
       return new Promise((resolve, reject) => {
@@ -666,14 +678,34 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
     },
     async stream(name, input, call): Promise<FrameStream> {
       const signal = call.signal
-      if (signal?.aborted) throw signal.reason ?? cancelledError()
+      throwIfAborted(signal)
       await assertOnline(options.isOnline)
-      await ensureListener()
+      throwIfAborted(signal)
+      activeStreams += 1
+      let released = false
+      const releaseStream = () => {
+        if (released) return
+        released = true
+        activeStreams = Math.max(0, activeStreams - 1)
+      }
+      let listenerHandle: { remove(): Promise<void> } | undefined
+      try {
+        listenerHandle = await ensureListener()
+      } catch (err) {
+        releaseStream()
+        throw err
+      }
+      if (signal?.aborted) {
+        releaseStream()
+        await releaseUnusedListener(listenerHandle)
+        throwIfAborted(signal)
+      }
       const callId = nextCallId()
       const queue = frameQueue()
       inboxes.set(callId, queue)
       const onAbort = () => {
         inboxes.delete(callId)
+        releaseStream()
         void plugin.cancelStream({ callId }).catch(() => undefined)
         queue.fail((signal?.reason instanceof RpcError ? signal.reason : undefined) ?? cancelledError())
       }
@@ -694,11 +726,13 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
         })
       } catch (err) {
         inboxes.delete(callId)
+        releaseStream()
         signal?.removeEventListener('abort', onAbort)
         return notifyUpgrade(options.onUpgradeRequired, err)
       }
       if (started?.single) {
         inboxes.delete(callId)
+        releaseStream()
         signal?.removeEventListener('abort', onAbort)
         return { kind: started.kind, single: started.single, frames: single(started.single.value) }
       }
@@ -713,12 +747,14 @@ export function capacitorTransport(options: CapacitorTransportOptions = {}): Tra
           if (frame.kind === 'done' || frame.kind === 'error') {
             finished = true
             inboxes.delete(callId)
+            releaseStream()
             signal?.removeEventListener('abort', onAbort)
           }
           return { value: frame, done: false }
         },
         async return() {
           inboxes.delete(callId)
+          releaseStream()
           signal?.removeEventListener('abort', onAbort)
           queue.close()
           if (!finished) void plugin.cancelStream({ callId }).catch(() => undefined)
@@ -1484,7 +1520,15 @@ export function hybridTransport(options: HybridTransportOptions): HybridTranspor
       } catch (err) {
         return notifyUpgrade(options.onUpgradeRequired, err)
       }
-      return { kind: opened.kind, single: opened.single, frames: wrapUpgradeFrames(opened.frames) }
+      return {
+        get kind() {
+          return opened.kind
+        },
+        single: opened.single,
+        unshaped: opened.unshaped,
+        noAutoReconnect: opened.noAutoReconnect,
+        frames: wrapUpgradeFrames(opened.frames),
+      }
     },
   }
 }

@@ -109,10 +109,14 @@ impl RuntimeInner {
 }
 
 impl super::LivecellRuntime {
-    /// 读取测试页最近一次整页渲染的 HTML（用于断言局部精细补丁后的最终画面）。
-    #[cfg(any(test, feature = "testing"))]
-    pub async fn page_last_html(&self, page_id: &str) -> Option<String> {
+    pub(crate) async fn page_last_html(&self, page_id: &str) -> Option<String> {
         self.inner.page_last_html(page_id).await
+    }
+
+    /// 供外部测试辅助读取页面最近一次整页渲染的 HTML（用于断言局部精细补丁后的最终画面）。
+    #[cfg(feature = "testing")]
+    pub async fn test_page_last_html(&self, page_id: &str) -> Option<String> {
+        self.page_last_html(page_id).await
     }
 }
 

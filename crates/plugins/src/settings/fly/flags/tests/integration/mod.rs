@@ -122,7 +122,7 @@ async fn send_commit(
         .await
         .unwrap();
     *revision = response.revision;
-    if let Some(latest) = runtime.page_last_html(&response.page).await {
+    if let Some(latest) = runtime.test_page_last_html(&response.page).await {
         return latest;
     }
     response

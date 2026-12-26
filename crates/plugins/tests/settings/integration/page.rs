@@ -6,9 +6,7 @@ use kxed_core::auth::{
     FilterRequest, PrincipalUid,
 };
 use kxed_core::testing::RunningPluginHarness;
-use kxed_livecell::fly::sdui::{
-    Effect, LiveErrorKind, LivecellRuntime, MountError, ServerMessage, Viewer,
-};
+use kxed_livecell::fly::sdui::{LiveErrorKind, LivecellRuntime, MountError, Viewer};
 use kxed_plugins::settings::{AppCtxSettings, SettingsPage};
 use std::sync::Arc;
 
@@ -65,17 +63,6 @@ fn runtime(running: &RunningPluginHarness) -> LivecellRuntime {
     runtime
 }
 
-fn morphed(message: &ServerMessage) -> String {
-    message
-        .effects
-        .iter()
-        .filter_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 #[tokio::test]
 async fn a_remount_keeps_the_version_the_edit_started_from_and_reports_the_conflict() {
     let db = sqlite();
@@ -97,11 +84,13 @@ async fn a_remount_keeps_the_version_the_edit_started_from_and_reports_the_confl
         .remount_on(&runtime, PATH)
         .await
         .unwrap();
-    let saved = remounted.call(SAVE, []).await.unwrap();
+    remounted.call(SAVE, []).await.unwrap();
     assert!(
-        morphed(saved).contains("Someone else saved these settings"),
+        remounted
+            .html()
+            .contains("Someone else saved these settings"),
         "{}",
-        morphed(saved)
+        remounted.html()
     );
     assert_eq!(
         running.app().settings::<Billing>().await.unwrap(),
