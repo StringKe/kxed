@@ -1,6 +1,7 @@
 use super::{
     AppState, Plugin, PluginCapability, PluginCapabilityId, PluginError, PluginId, PluginResult,
 };
+use crate::database::AppStorageDefaults;
 use crate::{ConfigLoader, ConfigRepository, ConfigSection, HttpBodyLimit, HttpHandlerTimeout};
 use std::any::Any;
 use std::sync::Arc;
@@ -15,6 +16,7 @@ pub struct ProcessLocalProbe {
     published: Published,
     http_body_limit: Option<HttpBodyLimit>,
     http_handler_timeout: Option<HttpHandlerTimeout>,
+    storage_defaults: AppStorageDefaults,
     command_process: bool,
 }
 
@@ -38,6 +40,7 @@ impl ProcessLocalProbe {
             published: Published::default(),
             http_body_limit: None,
             http_handler_timeout: None,
+            storage_defaults: AppStorageDefaults::default(),
             command_process: false,
         }
     }
@@ -71,6 +74,13 @@ impl ProcessLocalProbe {
         self
     }
 
+    /// 装入全局 [`AppStorageDefaults`]，让预检与启动解析同一套表名前缀默认值。
+    #[must_use]
+    pub fn with_storage_defaults(mut self, defaults: AppStorageDefaults) -> Self {
+        self.storage_defaults = defaults;
+        self
+    }
+
     /// 没注入 `ConfigRepository` 的自建 host 按只有缺省值的空仓库判定，`check_config` 拒绝缺省值时 build 照样失败。
     pub(crate) fn from_state(state: &AppState) -> PluginResult<Self> {
         let config = match state.get::<ConfigRepository>() {
@@ -89,6 +99,7 @@ impl ProcessLocalProbe {
             .unwrap_or_default();
         let http_body_limit = state.get::<HttpBodyLimit>().map(|limit| *limit);
         let http_handler_timeout = state.get::<HttpHandlerTimeout>().map(|timeout| *timeout);
+        let storage_defaults = AppStorageDefaults::from_state(state);
         let command_process = crate::command::CommandProcess::is_active(state);
         Ok(Self {
             config,
@@ -97,6 +108,7 @@ impl ProcessLocalProbe {
             published,
             http_body_limit,
             http_handler_timeout,
+            storage_defaults,
             command_process,
         })
     }
@@ -104,6 +116,11 @@ impl ProcessLocalProbe {
     /// 本次运行是否为一次性命令进程（`migrate up` 等 `CommandProcess`）；`config check` 校验服务配置，固定返回 `false`。
     pub fn is_command_process(&self) -> bool {
         self.command_process
+    }
+
+    /// 应用级全局存储表前缀默认值（未注入时为空默认值）。
+    pub fn storage_defaults(&self) -> &AppStorageDefaults {
+        &self.storage_defaults
     }
 
     /// 其他 plugin 在 `declare` 里发布的 `T`，按注册顺序；预检与 start 读到同一组，没有实例发布时为空。

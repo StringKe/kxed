@@ -302,11 +302,9 @@ async fn sql_stores_and_single_migration_work_with_custom_table_prefix() {
     let audit_tables = AuditTables::with_prefix("tenant_a").unwrap();
     let plugin = SettingsPlugin::new()
         .with_table_prefix("tenant_a")
-        .unwrap()
         .with_audit_table_prefix("tenant_a")
-        .unwrap()
         .with_audit_log();
-    assert_eq!(plugin.tables(), &tables);
+    assert_eq!(plugin.tables(), tables);
 
     let manager = SchemaManager::new(&*db);
     for mig in history_migrations_with(audit_tables.clone()) {

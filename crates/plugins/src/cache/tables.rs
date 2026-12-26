@@ -1,6 +1,6 @@
-use kxed_core::database::validate_table_name;
 #[cfg(feature = "cache-sql")]
 use kxed_core::database::{MAX_TABLE_NAME_LEN, derived_index_name};
+use kxed_core::database::{prefixed_table_name, validate_table_name};
 use std::collections::BTreeSet;
 
 pub const DEFAULT_ENTRIES_TABLE: &str = "kxed_cache_entries";
@@ -51,13 +51,17 @@ impl CacheTables {
         Ok(tables)
     }
 
-    /// 按统一前缀派生四张表名（如 `"app_"` -> `app_cache_entries`、`app_cache_locks`、`app_cache_meta`、`app_cache_sorted_sets`）。
+    /// 按统一前缀派生四张表名（如 `"app"` 或 `"app_"` -> `app_cache_entries`、`app_cache_locks`、`app_cache_meta`、`app_cache_sorted_sets`）。
     pub fn with_prefix(prefix: &str) -> Result<Self, String> {
+        let map = |field: &str, suffix: &str| {
+            prefixed_table_name(prefix, suffix)
+                .map_err(|error| format!("cache {field} table name: {error}"))
+        };
         Self::new(
-            format!("{prefix}{ENTRIES_SUFFIX}"),
-            format!("{prefix}{LOCKS_SUFFIX}"),
-            format!("{prefix}{META_SUFFIX}"),
-            format!("{prefix}{SORTED_SETS_SUFFIX}"),
+            map("entries", ENTRIES_SUFFIX)?,
+            map("locks", LOCKS_SUFFIX)?,
+            map("meta", META_SUFFIX)?,
+            map("sorted_sets", SORTED_SETS_SUFFIX)?,
         )
     }
 
@@ -149,10 +153,14 @@ mod tests {
     fn default_matches_kxed_prefix() {
         assert_eq!(
             CacheTables::default(),
+            CacheTables::with_prefix("kxed").unwrap()
+        );
+        assert_eq!(
+            CacheTables::default(),
             CacheTables::with_prefix("kxed_").unwrap()
         );
         assert_eq!(
-            CacheTables::with_prefix("app_").unwrap(),
+            CacheTables::with_prefix("app").unwrap(),
             CacheTables {
                 entries: "app_cache_entries".to_owned(),
                 locks: "app_cache_locks".to_owned(),
@@ -161,14 +169,10 @@ mod tests {
             }
         );
         assert_eq!(
-            CacheTables::with_prefix("").unwrap(),
-            CacheTables {
-                entries: "cache_entries".to_owned(),
-                locks: "cache_locks".to_owned(),
-                meta: "cache_meta".to_owned(),
-                sorted_sets: "cache_sorted_sets".to_owned(),
-            }
+            CacheTables::with_prefix("app").unwrap(),
+            CacheTables::with_prefix("app_").unwrap()
         );
+        assert!(CacheTables::with_prefix("").is_err());
     }
 
     #[test]

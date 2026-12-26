@@ -1,7 +1,8 @@
 mod refresh;
+mod tables_override;
 
 use crate::seaorm::SeaOrmPlugin;
-use crate::seaorm::audit::history::{AuditLogStore, AuditTables, AuditTablesError, probe_table};
+use crate::seaorm::audit::history::{AuditLogStore, AuditTables, probe_table};
 use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::sea_orm_migration::MigrationTrait;
 use crate::settings::SettingsConfig;
@@ -11,7 +12,7 @@ use crate::settings::flags::store::{FeatureFlagStore, SqlFeatureFlagStore};
 use crate::settings::flags::{FeatureMeta, FeatureRollout, FeatureSnapshot, Features};
 use crate::settings::groups::handle::Groups;
 use crate::settings::groups::store::{SettingsStore, SqlSettingsStore};
-use crate::settings::tables::{SettingsSchemaMigration, SettingsTables, SettingsTablesError};
+use crate::settings::tables::{SettingsSchemaMigration, SettingsTables};
 use crate::settings::trace::SettingsTraceContributor;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
@@ -21,6 +22,9 @@ use kxed_core::plugin::{
 use refresh::{missing_flags_table, missing_groups_table, refresh};
 use std::collections::HashMap;
 use std::sync::Arc;
+#[cfg(feature = "seaorm-migration")]
+use std::sync::Mutex;
+use tables_override::SettingsTableOverride;
 use tokio::sync::broadcast;
 
 /// 依赖运行期配置组与特性开关能力的 plugin 用 `require_capability::<SettingsCapability>()` 排在本 plugin 之后。
@@ -39,8 +43,11 @@ impl PluginCapability for SettingsCapability {
 pub struct SettingsPlugin {
     features: Vec<(String, FeatureRollout, FeatureMeta)>,
     audit_log: bool,
-    audit_tables: Option<AuditTables>,
-    tables: SettingsTables,
+    tables: SettingsTableOverride,
+    #[cfg(feature = "seaorm-migration")]
+    resolved_tables: Arc<Mutex<Option<SettingsTables>>>,
+    #[cfg(feature = "seaorm-migration")]
+    resolved_audit_tables: Arc<Mutex<Option<AuditTables>>>,
     settings_store: Option<Arc<dyn SettingsStore>>,
     feature_store: Option<Arc<dyn FeatureFlagStore>>,
     global_snapshot: FeatureSnapshot,
@@ -75,16 +82,18 @@ impl SettingsPlugin {
         self
     }
 
-    /// 指定审计日志写入与探测使用的自定义 [`AuditTables`]。
+    /// 指定审计日志写入与探测使用的自定义 [`AuditTables`]（优先级高于 [`Self::with_audit_table_prefix`] 与全局默认值）。
     #[must_use]
     pub fn with_audit_tables(mut self, tables: AuditTables) -> Self {
-        self.audit_tables = Some(tables);
+        self.tables.set_audit_tables(tables);
         self
     }
 
-    /// 按统一表前缀指定审计日志表名（如 `"app"` -> `app_audit_log`）。
-    pub fn with_audit_table_prefix(self, prefix: &str) -> Result<Self, AuditTablesError> {
-        Ok(self.with_audit_tables(AuditTables::with_prefix(prefix)?))
+    /// 按统一表前缀指定审计日志表名（如 `"app"` 或 `"app_"` -> `app_audit_log`）；非法前缀将在预检与启动阶段拒绝。
+    #[must_use]
+    pub fn with_audit_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        self.tables.set_audit_prefix(prefix.as_ref());
+        self
     }
 
     value_builders! {
@@ -94,19 +103,25 @@ impl SettingsPlugin {
         /// 注入自定义 [`FeatureFlagStore`] 实现，替代默认 [`SqlFeatureFlagStore`]。
         #[must_use]
         with_feature_store(store: Arc<dyn FeatureFlagStore>) => feature_store = Some(store);
-        /// 指定自定义 [`SettingsTables`] 表名配置（默认 `kxed_settings`、`kxed_features`、`kxed_features_write_lock`）。
-        #[must_use]
-        with_tables(tables: SettingsTables) => tables = tables;
     }
 
-    /// 按统一前缀配置 3 张设置/特性开关表名（如 `"app"` -> `app_settings`、`app_features`、`app_features_write_lock`）。
-    pub fn with_table_prefix(self, prefix: &str) -> Result<Self, SettingsTablesError> {
-        Ok(self.with_tables(SettingsTables::with_prefix(prefix)?))
+    /// 指定自定义 [`SettingsTables`] 表名配置（优先级高于 [`Self::with_table_prefix`] 与全局默认值）。
+    #[must_use]
+    pub fn with_tables(mut self, tables: SettingsTables) -> Self {
+        self.tables.set_tables(tables);
+        self
     }
 
-    /// 当前配置的表名。
-    pub fn tables(&self) -> &SettingsTables {
-        &self.tables
+    /// 按统一前缀配置 3 张设置/特性开关表名（如 `"app"` 或 `"app_"` -> `app_settings`、`app_features`、`app_features_write_lock`）；非法前缀将在预检与启动阶段拒绝。
+    #[must_use]
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        self.tables.set_prefix(prefix.as_ref());
+        self
+    }
+
+    /// 当前显式配置的表名（未覆写时返回组件默认表名）。
+    pub fn tables(&self) -> SettingsTables {
+        self.tables.preview_tables()
     }
 
     /// 声明一个特性开关与它没有覆盖时的放量。名字只用 `[a-z0-9_.-]`，1 到 `MAX_FEATURE_NAME_BYTES` 字节，不能重复；不合规的声明由预检与启动以同一条配置错误拒绝。
@@ -158,34 +173,28 @@ impl Plugin for SettingsPlugin {
         #[cfg(any(feature = "domain-events", feature = "i18n-db"))]
         dependencies.after::<kxed_runtime::event::EventPlugin>();
         #[cfg(feature = "seaorm-migration")]
-        {
-            if self.uses_sql_store() {
-                let tables = self.tables.clone();
-                dependencies.publish(crate::seaorm::PluginMigrations::new(
-                    "settings",
-                    crate::seaorm::PRIORITY_PLUGIN,
-                    move || Self::migrations_with(tables.clone()),
-                ));
-            }
-            if self.audit_log {
-                if let Some(audit_tables) = self.audit_tables.clone() {
-                    dependencies.publish(crate::seaorm::PluginMigrations::new(
-                        "settings",
-                        crate::seaorm::PRIORITY_AUDIT,
-                        move || {
-                            crate::seaorm::audit::history::history_migrations_with(
-                                audit_tables.clone(),
-                            )
-                        },
-                    ));
-                } else {
-                    dependencies.publish(crate::seaorm::PluginMigrations::audit("settings"));
-                }
-            }
-        }
+        self.tables.publish_migrations(
+            self.uses_sql_store(),
+            self.audit_log,
+            Arc::clone(&self.resolved_tables),
+            Arc::clone(&self.resolved_audit_tables),
+            dependencies,
+        );
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        #[cfg(feature = "seaorm-migration")]
+        {
+            let probe = ctx.process_local_probe()?;
+            self.tables.resolve_for_build(
+                self.uses_sql_store(),
+                self.audit_log,
+                &probe,
+                &ctx.app_state(),
+                &self.resolved_tables,
+                &self.resolved_audit_tables,
+            )?;
+        }
         ctx.register_trace_contributor(Arc::new(SettingsTraceContributor))
     }
 
@@ -200,9 +209,11 @@ impl Plugin for SettingsPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
-        self.tables.validate().map_err(PluginError::config)?;
-        if let Some(audit_tables) = &self.audit_tables {
-            audit_tables.validate().map_err(PluginError::config)?;
+        if self.uses_sql_store() {
+            self.tables.resolve_tables(probe)?;
+        }
+        if self.audit_log {
+            self.tables.resolve_audit_tables(probe, None)?;
         }
         let mut seen = std::collections::HashSet::new();
         for (name, rollout, _) in &self.features {
@@ -223,17 +234,15 @@ impl Plugin for SettingsPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SettingsConfig>()?;
-        self.tables.validate().map_err(PluginError::config)?;
+        let probe = ctx.process_local_probe()?;
+        let tables = if self.uses_sql_store() {
+            self.tables.resolve_tables(&probe)?
+        } else {
+            SettingsTables::default()
+        };
         let audit_tables = self
-            .audit_tables
-            .clone()
-            .or_else(|| {
-                ctx.app_state()
-                    .get::<AuditTables>()
-                    .map(|tables| (*tables).clone())
-            })
-            .unwrap_or_default();
-        audit_tables.validate().map_err(PluginError::config)?;
+            .tables
+            .resolve_audit_tables(&probe, Some(&ctx.app_state()))?;
 
         let db = if self.uses_sql_store() {
             Some(ctx.require_state::<DatabaseConnection>()?)
@@ -248,7 +257,7 @@ impl Plugin for SettingsPlugin {
                     PluginError::config("SettingsPlugin requires DatabaseConnection")
                 })?;
                 Arc::new(
-                    SqlSettingsStore::new(db, self.tables.clone())
+                    SqlSettingsStore::new(db, tables.clone())
                         .with_audit_log(self.audit_log)
                         .with_audit_tables(audit_tables.clone()),
                 )
@@ -283,7 +292,7 @@ impl Plugin for SettingsPlugin {
                     PluginError::config("SettingsPlugin requires DatabaseConnection")
                 })?;
                 Arc::new(
-                    SqlFeatureFlagStore::new(db, self.tables.clone())
+                    SqlFeatureFlagStore::new(db, tables.clone())
                         .with_audit_log(self.audit_log)
                         .with_audit_tables(audit_tables.clone()),
                 )

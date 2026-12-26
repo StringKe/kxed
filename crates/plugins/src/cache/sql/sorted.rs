@@ -1,7 +1,7 @@
 use super::{SqlCacheStore, active_condition, duration_ms, now_unix_ms, unavailable};
 use crate::cache::CacheError;
 use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Order, Query};
-use sea_orm::{ConnectionTrait, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
 use std::time::Duration;
 
 impl SqlCacheStore {
@@ -9,9 +9,14 @@ impl SqlCacheStore {
         format!("{}:z:{key}", self.storage_key(""))
     }
 
-    async fn purge_expired_sorted(&self, set_key: &str, now: i64) -> Result<(), CacheError> {
-        let delete = Query::delete()
-            .from_table(Alias::new(&self.tables().sorted_sets))
+    async fn purge_and_lookup_expires_at(
+        tx: &DatabaseTransaction,
+        sorted_table: &str,
+        set_key: &str,
+        now: i64,
+    ) -> Result<Option<i64>, CacheError> {
+        let purge = Query::delete()
+            .from_table(Alias::new(sorted_table))
             .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
             .cond_where(
                 Condition::all()
@@ -19,11 +24,24 @@ impl SqlCacheStore {
                     .add(Expr::col(Alias::new("expires_at")).lte(now)),
             )
             .to_owned();
-        self.database()
-            .execute(&delete)
-            .await
-            .map_err(unavailable)?;
-        Ok(())
+        tx.execute(&purge).await.map_err(unavailable)?;
+
+        let select_expiry = Query::select()
+            .column(Alias::new("expires_at"))
+            .from(Alias::new(sorted_table))
+            .and_where(Expr::col(Alias::new("set_key")).eq(set_key))
+            .cond_where(
+                Condition::all()
+                    .add(Expr::col(Alias::new("expires_at")).is_not_null())
+                    .add(Expr::col(Alias::new("expires_at")).gt(now)),
+            )
+            .limit(1)
+            .to_owned();
+        let Some(row) = tx.query_one(&select_expiry).await.map_err(unavailable)? else {
+            return Ok(None);
+        };
+        row.try_get::<Option<i64>>("", "expires_at")
+            .map_err(unavailable)
     }
 
     pub(crate) async fn sorted_add(
@@ -34,9 +52,12 @@ impl SqlCacheStore {
     ) -> Result<(), CacheError> {
         let now = now_unix_ms();
         let set_key = self.sorted_key(key);
-        self.purge_expired_sorted(&set_key, now).await?;
+        let sorted_table = &self.tables().sorted_sets;
+        let tx = self.database().begin().await.map_err(unavailable)?;
+        let set_expires_at =
+            Self::purge_and_lookup_expires_at(&tx, sorted_table, &set_key, now).await?;
         let insert = Query::insert()
-            .into_table(Alias::new(&self.tables().sorted_sets))
+            .into_table(Alias::new(sorted_table))
             .columns([
                 Alias::new("set_key"),
                 Alias::new("member"),
@@ -47,7 +68,7 @@ impl SqlCacheStore {
                 set_key.into(),
                 member.into(),
                 score.into(),
-                Option::<i64>::None.into(),
+                set_expires_at.into(),
             ])
             .on_conflict(
                 OnConflict::columns([Alias::new("set_key"), Alias::new("member")])
@@ -55,10 +76,8 @@ impl SqlCacheStore {
                     .to_owned(),
             )
             .to_owned();
-        self.database()
-            .execute(&insert)
-            .await
-            .map_err(unavailable)?;
+        tx.execute(&insert).await.map_err(unavailable)?;
+        tx.commit().await.map_err(unavailable)?;
         Ok(())
     }
 
@@ -72,16 +91,8 @@ impl SqlCacheStore {
         let set_key = self.sorted_key(key);
         let sorted_table = &self.tables().sorted_sets;
         let tx = self.database().begin().await.map_err(unavailable)?;
-        let purge = Query::delete()
-            .from_table(Alias::new(sorted_table))
-            .and_where(Expr::col(Alias::new("set_key")).eq(set_key.clone()))
-            .cond_where(
-                Condition::all()
-                    .add(Expr::col(Alias::new("expires_at")).is_not_null())
-                    .add(Expr::col(Alias::new("expires_at")).lte(now)),
-            )
-            .to_owned();
-        tx.execute(&purge).await.map_err(unavailable)?;
+        let set_expires_at =
+            Self::purge_and_lookup_expires_at(&tx, sorted_table, &set_key, now).await?;
 
         let select = Query::select()
             .column(Alias::new("score"))
@@ -106,7 +117,7 @@ impl SqlCacheStore {
                 set_key.into(),
                 member.into(),
                 next.into(),
-                Option::<i64>::None.into(),
+                set_expires_at.into(),
             ])
             .on_conflict(
                 OnConflict::columns([Alias::new("set_key"), Alias::new("member")])

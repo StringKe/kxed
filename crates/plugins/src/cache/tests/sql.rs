@@ -326,3 +326,35 @@ async fn sorted_sets_indexes_avoid_temp_btree_and_upgrade_legacy_schema() {
         "expected upgraded rank index without TEMP B-TREE, got: {upgraded_plan}"
     );
 }
+
+#[tokio::test]
+async fn sorted_set_ttl_applies_to_members_added_or_incremented_after_expire() {
+    #[cfg(feature = "identity")]
+    let _clock = crate::identity::tests::shared_clock_guard().await;
+    let (_db, sql) = sqlite_store("sorted_ttl").await;
+    let memory = super::primitives::cache_with(&[]);
+    for (name, cache) in [("local", memory), ("sql", sql)] {
+        for add_later in [false, true] {
+            let board = cache.sorted(if add_later { "late" } else { "early" });
+            board.add("a", 1).await.unwrap();
+            if !add_later {
+                board.add("b", 2).await.unwrap();
+                board.incr("c", 3).await.unwrap();
+            }
+            assert!(board.expire(Duration::from_millis(250)).await.unwrap());
+            if add_later {
+                board.add("b", 2).await.unwrap();
+                assert_eq!(board.incr("c", 3).await.unwrap(), 3);
+            }
+            assert_eq!(board.top(5).await.unwrap().len(), 3, "backend={name}");
+            tokio::time::sleep(Duration::from_millis(450)).await;
+            assert!(
+                board.top(5).await.unwrap().is_empty(),
+                "backend={name} add_later={add_later} should expire all members together"
+            );
+            // 到期后重建集合不应继承旧的已过期期限
+            board.add("fresh", 10).await.unwrap();
+            assert_eq!(board.score("fresh").await.unwrap(), Some(10));
+        }
+    }
+}

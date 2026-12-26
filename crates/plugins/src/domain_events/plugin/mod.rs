@@ -6,9 +6,7 @@ use crate::domain_events::consumer::{DomainEventDispatcher, SubscriptionRegistry
 use crate::domain_events::relay::OutboxRelay;
 use crate::domain_events::service::{DomainEvents, DomainEventsInner};
 use crate::domain_events::store::DomainEventStore;
-#[cfg(feature = "domain-events-sql")]
-use crate::domain_events::store::domain_events_migrations_with_tables;
-use crate::domain_events::tables::DomainEventTables;
+use crate::domain_events::tables::{DomainEventTableOverride, DomainEventTables};
 #[cfg(feature = "domain-events-mesh")]
 use crate::domain_events::transport::install_mesh_handlers;
 use crate::domain_events::transport::{DomainEventTransport, WebhookBridge};
@@ -16,16 +14,17 @@ use crate::domain_events::types::DomainEventRoute;
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::MeshPlugin;
 #[cfg(feature = "domain-events-sql")]
-use crate::seaorm::{PRIORITY_PLUGIN, PluginMigrations, SeaOrmPlugin};
+use crate::seaorm::SeaOrmPlugin;
 use kxed_core::command::CommandProcess;
-use kxed_core::database::TableNameError;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
-    ProcessLocalProbe,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{AppCtx, ProcessLocalSurface, ProcessLocalUse};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+#[cfg(feature = "domain-events-sql")]
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// 声明跨服务领域事件能力已注册的能力标记。
@@ -50,7 +49,9 @@ pub struct DomainEventsPlugin {
     extra_routes: BTreeMap<String, Vec<DomainEventRoute>>,
     subscriptions: SubscriptionRegistry,
     event_bridges: BTreeMap<&'static str, String>,
-    tables: Result<DomainEventTables, TableNameError>,
+    tables: DomainEventTableOverride,
+    #[cfg(feature = "domain-events-sql")]
+    resolved_tables: Arc<Mutex<Option<DomainEventTables>>>,
     relay: Option<Arc<OutboxRelay>>,
 }
 
@@ -68,7 +69,9 @@ impl DomainEventsPlugin {
             extra_routes: BTreeMap::new(),
             subscriptions: SubscriptionRegistry::new(),
             event_bridges: BTreeMap::new(),
-            tables: Ok(DomainEventTables::default()),
+            tables: DomainEventTableOverride::default(),
+            #[cfg(feature = "domain-events-sql")]
+            resolved_tables: Arc::new(Mutex::new(None)),
             relay: None,
         }
     }
@@ -76,21 +79,19 @@ impl DomainEventsPlugin {
     /// 为 SQL 领域事件存储配置统一表名前缀（`<prefix>_domain_outbox` / `<prefix>_domain_inbox` / `<prefix>_domain_watermark`）；非法前缀将在配置校验与启动阶段被拒绝。
     #[must_use]
     pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
-        self.tables = DomainEventTables::with_prefix(prefix.as_ref());
+        self.tables.set_prefix(prefix.as_ref());
         self
     }
 
-    /// 为 SQL 领域事件存储逐表覆写物理表名；非法或重复表名将在配置校验与启动阶段被拒绝。
+    /// 为 SQL 领域事件存储逐表覆写物理表名（优先级高于 [`Self::with_table_prefix`] 与全局默认值）。
     #[must_use]
     pub fn with_tables(mut self, tables: DomainEventTables) -> Self {
-        self.tables = tables.validate().map(|()| tables);
+        self.tables.set_tables(tables);
         self
     }
 
-    fn resolve_tables(&self) -> PluginResult<&DomainEventTables> {
-        self.tables
-            .as_ref()
-            .map_err(|error| PluginError::config(error.to_string()))
+    fn resolve_tables(&self, probe: &ProcessLocalProbe) -> PluginResult<DomainEventTables> {
+        self.tables.resolve(probe)
     }
 
     #[must_use]
@@ -231,14 +232,8 @@ impl Plugin for DomainEventsPlugin {
         #[cfg(feature = "domain-events-sql")]
         if self.store_override.is_none() {
             declaration.after::<SeaOrmPlugin>();
-            if let Ok(tables) = &self.tables {
-                let tables = tables.clone();
-                declaration.publish(PluginMigrations::new(
-                    "domain_events",
-                    PRIORITY_PLUGIN,
-                    move || domain_events_migrations_with_tables(tables.clone()),
-                ));
-            }
+            self.tables
+                .publish_migrations(Arc::clone(&self.resolved_tables), declaration);
         }
         #[cfg(feature = "domain-events-mesh")]
         declaration.after::<MeshPlugin>();
@@ -265,8 +260,17 @@ impl Plugin for DomainEventsPlugin {
             .map_err(|err| PluginError::config(err.to_string()))
     }
 
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        #[cfg(feature = "domain-events-sql")]
+        if self.store_override.is_none() {
+            self.tables
+                .resolve_for_build(&ctx.process_local_probe()?, &self.resolved_tables)?;
+        }
+        Ok(())
+    }
+
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        self.resolve_tables()?;
+        self.resolve_tables(probe)?;
         self.validate_bridges()?;
         if self.service_name.trim().is_empty() {
             return Err(PluginError::config(
@@ -280,7 +284,8 @@ impl Plugin for DomainEventsPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.register_trace_contributor(Arc::new(crate::outbox::trace::OutboxTraceContributor))?;
-        let tables = self.resolve_tables()?.clone();
+        let probe = ctx.process_local_probe()?;
+        let tables = self.resolve_tables(&probe)?;
         self.validate_bridges()?;
         if self.service_name.trim().is_empty() {
             return Err(PluginError::config(

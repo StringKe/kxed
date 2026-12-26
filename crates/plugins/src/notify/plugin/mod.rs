@@ -6,11 +6,13 @@ use crate::seaorm::SeaOrmPlugin;
 use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
-    ProcessLocalProbe,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
 use kxed_core::push_spi::InstalledUserPush;
 use std::sync::Arc;
+#[cfg(feature = "seaorm-migration")]
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// relay 收尾进行中的一轮只取退出窗口的一段，并为交还租约留出余量，剩余期限留给其后的 plugin。
@@ -36,7 +38,10 @@ pub struct NotifyPlugin {
     channels: ChannelRegistry,
     custom_store: Option<Arc<dyn NotifyStoreBackend>>,
     event_sink: Option<Arc<dyn NotifyEventSink>>,
-    tables: Option<Result<NotifyTables, NotifyError>>,
+    table_prefix: Option<String>,
+    explicit_tables: Option<Result<NotifyTables, NotifyError>>,
+    #[cfg(feature = "seaorm-migration")]
+    resolved_tables: Arc<Mutex<Option<NotifyTables>>>,
 }
 
 impl NotifyPlugin {
@@ -65,26 +70,36 @@ impl NotifyPlugin {
         self
     }
 
-    /// 为默认 SQL 后端设置统一表前缀（如 `"app_"` -> `app_notifications`、`app_notify_outbox`、`app_notify_dead_letter`）。
+    /// 为默认 SQL 后端设置统一表前缀（如 `"app"` 或 `"app_"` -> `app_notifications`、`app_notify_outbox`、`app_notify_dead_letter`）。
     #[must_use]
     pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
-        self.tables = Some(NotifyTables::with_prefix(prefix.as_ref()));
+        self.table_prefix = Some(prefix.as_ref().to_owned());
         self
     }
 
-    /// 为默认 SQL 后端显式指定三张表名。
+    /// 为默认 SQL 后端显式指定三张表名（优先级高于 [`Self::with_table_prefix`] 与全局默认值）。
     #[must_use]
     pub fn with_tables(mut self, tables: NotifyTables) -> Self {
-        self.tables = Some(tables.validate().map(|()| tables));
+        self.explicit_tables = Some(tables.validate().map(|()| tables));
         self
     }
 
-    fn resolve_tables(&self) -> PluginResult<NotifyTables> {
-        match &self.tables {
-            Some(Ok(tables)) => Ok(tables.clone()),
-            Some(Err(error)) => Err(PluginError::message(error.to_string())),
-            None => Ok(NotifyTables::default()),
+    /// 按「逐表指定 > 插件显式前缀 > `AppStorageDefaults` > 组件默认」顺序解析表名。
+    fn resolve_tables(&self, probe: &ProcessLocalProbe) -> PluginResult<NotifyTables> {
+        if let Some(explicit) = &self.explicit_tables {
+            return explicit
+                .clone()
+                .map_err(|error| PluginError::config(error.to_string()));
         }
+        if let Some(prefix) = &self.table_prefix {
+            return NotifyTables::with_prefix(prefix)
+                .map_err(|error| PluginError::config(error.to_string()));
+        }
+        if let Some(default_prefix) = probe.storage_defaults().table_prefix() {
+            return NotifyTables::with_prefix(default_prefix)
+                .map_err(|error| PluginError::config(error.to_string()));
+        }
+        Ok(NotifyTables::default())
     }
 }
 
@@ -95,15 +110,28 @@ impl Plugin for NotifyPlugin {
             dependencies.require::<SeaOrmPlugin>();
             #[cfg(feature = "seaorm-migration")]
             {
-                let tables = self
-                    .tables
+                let resolved = Arc::clone(&self.resolved_tables);
+                let fallback = self
+                    .explicit_tables
                     .as_ref()
                     .and_then(|res| res.as_ref().ok().cloned())
+                    .or_else(|| {
+                        self.table_prefix
+                            .as_deref()
+                            .and_then(|p| NotifyTables::with_prefix(p).ok())
+                    })
                     .unwrap_or_default();
                 dependencies.publish(crate::seaorm::PluginMigrations::new(
                     "notify",
                     crate::seaorm::PRIORITY_PLUGIN,
-                    move || SqlNotifyStore::migrations_unchecked(tables.clone()),
+                    move || {
+                        let tables = resolved
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .clone()
+                            .unwrap_or_else(|| fallback.clone());
+                        SqlNotifyStore::migrations_unchecked(tables)
+                    },
                 ));
             }
         }
@@ -112,10 +140,23 @@ impl Plugin for NotifyPlugin {
         dependencies.after::<crate::redis::RedisPlugin>();
     }
 
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        #[cfg(feature = "seaorm-migration")]
+        if self.custom_store.is_none() {
+            let probe = ctx.process_local_probe()?;
+            let tables = self.resolve_tables(&probe)?;
+            *self
+                .resolved_tables
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(tables);
+        }
+        Ok(())
+    }
+
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
         if self.custom_store.is_none() {
-            self.resolve_tables()?;
+            self.resolve_tables(probe)?;
         }
         self.channels.check().map_err(PluginError::message)
     }
@@ -141,7 +182,8 @@ impl Plugin for NotifyPlugin {
         let backend: Arc<dyn NotifyStoreBackend> = match self.custom_store.clone() {
             Some(store) => store,
             None => {
-                let tables = self.resolve_tables()?;
+                let probe = ctx.process_local_probe()?;
+                let tables = self.resolve_tables(&probe)?;
                 let db = ctx.require_state::<DatabaseConnection>()?;
                 Arc::new(
                     SqlNotifyStore::with_tables(db, tables)

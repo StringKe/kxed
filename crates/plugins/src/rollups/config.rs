@@ -194,20 +194,22 @@ impl Default for RollupsConfig {
     }
 }
 
-/// 校验表前缀仅包含 `[a-z0-9_]` 且长度不超过上限，防止拼接账本表名时出现 SQL 注入。
+/// 校验表前缀仅包含 `[a-z0-9_]` 且非空、长度不超过上限，防止拼接账本表名时出现 SQL 注入。
 pub fn validate_table_prefix(prefix: &str) -> Result<(), String> {
+    if prefix.is_empty() {
+        return Err("table_prefix must not be empty".to_owned());
+    }
     if prefix.len() > MAX_TABLE_PREFIX_BYTES {
         return Err(format!(
             "table_prefix exceeds {MAX_TABLE_PREFIX_BYTES} bytes"
         ));
     }
-    if !prefix.is_empty()
-        && !prefix
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphabetic)
+    if !prefix
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphabetic)
     {
-        return Err("table_prefix must start with an ASCII letter or be empty".to_owned());
+        return Err("table_prefix must start with an ASCII letter".to_owned());
     }
     if !prefix
         .bytes()
@@ -250,7 +252,7 @@ mod tests {
 
     #[test]
     fn table_prefix_rejects_unsafe_characters_and_overlong_values() {
-        assert!(validate_table_prefix("").is_ok());
+        assert!(validate_table_prefix("").is_err());
         assert!(validate_table_prefix("kxed_").is_ok());
         assert!(validate_table_prefix("app_v2_").is_ok());
         assert!(validate_table_prefix("1abc_").is_err());

@@ -474,3 +474,5 @@ async fn plugin_rejects_invalid_table_prefix_in_config_check() {
         .expect("invalid table prefix must fail");
     assert!(err.to_string().contains("notify"), "{err}");
 }
+
+mod batch_atomicity;

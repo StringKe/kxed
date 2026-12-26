@@ -3,11 +3,15 @@
 mod sql_wire;
 
 use crate::auth::AnonymousPaths;
-use crate::identity::config::{IdentityBackendKind, IdentityConfig};
+use crate::identity::config::IdentityConfig;
 use crate::identity::hooks::SharedIdentityHooks;
 use crate::identity::public_id::PublicIdGenerator;
 use crate::identity::routes::IdentityRoutes;
 use crate::identity::service::{IdentityHandle, IdentityService};
+#[cfg(feature = "seaorm-migration")]
+use crate::identity::store::IdentityTables;
+#[cfg(feature = "seaorm-migration")]
+use crate::identity::store::sql::IdentitySchemaOptions;
 use crate::identity::store::{MemoryIdentityStore, SharedIdentityStore};
 use crate::identity::tenancy::TenancyService;
 use kxed_core::command::CommandProcess;
@@ -21,6 +25,8 @@ pub use sql_wire::apply_runtime_overrides;
 #[cfg(feature = "settings")]
 pub use sql_wire::sync_runtime_overrides_from_settings;
 use std::sync::Arc;
+#[cfg(feature = "seaorm-migration")]
+use std::sync::Mutex;
 use std::time::Duration;
 
 const DEFAULT_CLEANUP_INTERVAL: Duration = Duration::from_secs(600);
@@ -43,7 +49,7 @@ pub enum IdentityBackend {
 
 /// 统一身份插件：自动装配四表内核服务、标准路由、匿名路径、后台清理与 `Settings` 热策略覆盖。
 pub struct IdentityPlugin {
-    backend: IdentityBackend,
+    backend_override: Option<IdentityBackend>,
     config_override: Option<IdentityConfig>,
     routes_prefix: String,
     mount_routes: bool,
@@ -54,30 +60,37 @@ pub struct IdentityPlugin {
     cleanup_interval: Duration,
     #[cfg(feature = "settings")]
     settings_sync_interval: Option<Duration>,
+    #[cfg(feature = "seaorm-migration")]
+    resolved_migrations: Arc<Mutex<Option<(IdentityTables, IdentitySchemaOptions)>>>,
 }
 
 impl Default for IdentityPlugin {
     fn default() -> Self {
-        Self::with_memory()
+        Self::new()
     }
 }
 
 impl IdentityPlugin {
+    /// 按 `[identity]` 配置选择存储后端（默认 `memory`，配置 `identity.backend = "sql"` 时自动使用 SQL）。
+    pub fn new() -> Self {
+        Self::from_backend_override(None)
+    }
+
     pub fn with_memory() -> Self {
-        Self::from_backend(IdentityBackend::Memory)
+        Self::from_backend_override(Some(IdentityBackend::Memory))
     }
 
     pub fn with_sql() -> Self {
-        Self::from_backend(IdentityBackend::Sql)
+        Self::from_backend_override(Some(IdentityBackend::Sql))
     }
 
     pub fn with_store(store: SharedIdentityStore) -> Self {
-        Self::from_backend(IdentityBackend::Custom(store))
+        Self::from_backend_override(Some(IdentityBackend::Custom(store)))
     }
 
-    fn from_backend(backend: IdentityBackend) -> Self {
+    fn from_backend_override(backend_override: Option<IdentityBackend>) -> Self {
         Self {
-            backend,
+            backend_override,
             config_override: None,
             routes_prefix: "/api/auth".to_owned(),
             mount_routes: true,
@@ -88,6 +101,8 @@ impl IdentityPlugin {
             cleanup_interval: DEFAULT_CLEANUP_INTERVAL,
             #[cfg(feature = "settings")]
             settings_sync_interval: None,
+            #[cfg(feature = "seaorm-migration")]
+            resolved_migrations: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -129,14 +144,16 @@ impl IdentityPlugin {
         "identity"
     }
 
-    fn effective_config(&self, probe: &ProcessLocalProbe) -> PluginResult<IdentityConfig> {
-        if let Some(ref cfg) = self.config_override {
-            cfg.policy
-                .validate()
-                .map_err(|e| PluginError::config(e.to_string()))?;
-            return Ok(cfg.clone());
-        }
-        Ok((*probe.config::<IdentityConfig>()?).clone())
+    fn resolve_storage(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<sql_wire::ResolvedIdentityStorage> {
+        sql_wire::resolve_storage(
+            self.backend_override.as_ref(),
+            self.config_override.as_ref(),
+            self.enable_tenancy,
+            probe,
+        )
     }
 
     fn build_routes(
@@ -156,22 +173,19 @@ impl Plugin for IdentityPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<IdentityCapability>();
         #[cfg(feature = "seaorm")]
-        if matches!(self.backend, IdentityBackend::Sql) {
-            dependencies.require::<crate::seaorm::SeaOrmPlugin>();
+        {
+            match self.backend_override {
+                Some(IdentityBackend::Sql) => {
+                    dependencies.require::<crate::seaorm::SeaOrmPlugin>();
+                }
+                None => {
+                    dependencies.after::<crate::seaorm::SeaOrmPlugin>();
+                }
+                Some(IdentityBackend::Memory | IdentityBackend::Custom(_)) => {}
+            }
             #[cfg(feature = "seaorm-migration")]
-            {
-                let (tables, opts) =
-                    sql_wire::migration_plan(self.config_override.as_ref(), self.enable_tenancy);
-                dependencies.publish(crate::seaorm::PluginMigrations::new(
-                    "identity",
-                    crate::seaorm::PRIORITY_ACCOUNTS,
-                    move || {
-                        crate::identity::store::sql::identity_migrations(
-                            tables.clone(),
-                            opts.clone(),
-                        )
-                    },
-                ));
+            if matches!(self.backend_override, None | Some(IdentityBackend::Sql)) {
+                sql_wire::publish_migrations(Arc::clone(&self.resolved_migrations), dependencies);
             }
         }
         #[cfg(feature = "settings")]
@@ -180,20 +194,32 @@ impl Plugin for IdentityPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        let probe = ctx.process_local_probe()?;
+        let resolved = self.resolve_storage(&probe)?;
+        #[cfg(feature = "seaorm-migration")]
+        {
+            let plan = resolved
+                .tables
+                .clone()
+                .map(|tables| (tables, resolved.schema_opts.clone()));
+            *self
+                .resolved_migrations
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = plan;
+        }
         if !self.mount_routes {
             return Ok(());
         }
         let Some(anonymous) = ctx.app_state().get::<AnonymousPaths>() else {
             return Ok(());
         };
-        let config = self.effective_config(&ctx.process_local_probe()?)?;
         let raw_dummy: [u8; 64] =
             std::array::from_fn(|i| (i as u8).wrapping_mul(31).wrapping_add(17));
         let dummy =
             AppKey::from_bytes(&raw_dummy).map_err(|e| PluginError::config(e.to_string()))?;
         let svc = IdentityService::new(
             Arc::new(MemoryIdentityStore::new()),
-            config,
+            resolved.config,
             AppKeyRing::new(dummy, None),
         )
         .map_err(|e| PluginError::config(e.to_string()))?;
@@ -217,10 +243,8 @@ impl Plugin for IdentityPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
-        let config = self.effective_config(probe)?;
-        if matches!(self.backend, IdentityBackend::Sql)
-            || config.backend == IdentityBackendKind::Sql
-        {
+        let resolved = self.resolve_storage(probe)?;
+        if matches!(resolved.backend, IdentityBackend::Sql) {
             #[cfg(feature = "seaorm")]
             if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
                 return Err(PluginError::config(
@@ -239,15 +263,16 @@ impl Plugin for IdentityPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        let config = self.effective_config(probe)?;
+        let resolved = self.resolve_storage(probe)?;
         let mut uses = Vec::new();
-        if matches!(self.backend, IdentityBackend::Memory) {
+        if matches!(resolved.backend, IdentityBackend::Memory) {
             uses.push(ProcessLocalUse::new(
                 ProcessLocalSurface::Identity,
                 "identity uses MemoryIdentityStore which is process-local",
             ));
         }
-        if config
+        if resolved
+            .config
             .session_read_cache_ttl_secs
             .is_some_and(|ttl| ttl > 0)
         {
@@ -260,15 +285,26 @@ impl Plugin for IdentityPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let config = self.effective_config(&ctx.process_local_probe()?)?;
+        let resolved = self.resolve_storage(&ctx.process_local_probe()?)?;
+        let config = resolved.config;
         let keyring = sql_wire::resolve_keyring(self.keyring_override.as_ref(), &ctx)?;
         let is_readonly_cmd = CommandProcess::is_active(&ctx.app_state());
-        let store: SharedIdentityStore = match &self.backend {
+        let store: SharedIdentityStore = match resolved.backend {
             IdentityBackend::Memory => Arc::new(MemoryIdentityStore::new()),
-            IdentityBackend::Custom(custom) => Arc::clone(custom),
+            IdentityBackend::Custom(custom) => custom,
             IdentityBackend::Sql => {
-                sql_wire::build_sql_store(&ctx, &config, self.enable_tenancy, is_readonly_cmd)
-                    .await?
+                #[cfg(feature = "seaorm")]
+                {
+                    let tables = resolved.tables.ok_or_else(|| {
+                        PluginError::config("identity sql backend requires resolved tables")
+                    })?;
+                    sql_wire::build_sql_store(&ctx, tables, &resolved.schema_opts, is_readonly_cmd)
+                        .await?
+                }
+                #[cfg(not(feature = "seaorm"))]
+                {
+                    sql_wire::build_sql_store(&ctx, is_readonly_cmd).await?
+                }
             }
         };
         let mut service = IdentityService::new(store, config.clone(), keyring)

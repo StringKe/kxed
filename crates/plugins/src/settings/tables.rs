@@ -6,7 +6,8 @@ use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaMana
 use crate::settings::flags::store::{create_features_statement, create_write_lock_statements};
 use crate::settings::groups::store::create_settings_statement;
 use kxed_core::database::{
-    TableNameError, derived_index_name, validate_distinct_table_names, validate_table_name,
+    TableNameError, derived_index_name, prefixed_table_name, validate_distinct_table_names,
+    validate_table_name,
 };
 use std::fmt;
 
@@ -86,14 +87,19 @@ impl SettingsTables {
 
     /// 按统一前缀生成 3 张表名（如 `"app"` 或 `"app_"` -> `app_settings` / `app_features` / `app_features_write_lock`）。
     pub fn with_prefix(prefix: &str) -> Result<Self, SettingsTablesError> {
-        if prefix.is_empty() {
-            return Err(SettingsTablesError::EmptyPrefix);
-        }
-        let sep = if prefix.ends_with('_') { "" } else { "_" };
+        let map = |field: &'static str, suffix: &str| {
+            prefixed_table_name(prefix, suffix).map_err(|err| match err {
+                TableNameError::Empty => SettingsTablesError::EmptyPrefix,
+                _ => SettingsTablesError::InvalidIdentifier {
+                    field,
+                    value: format!("{prefix}_{suffix}"),
+                },
+            })
+        };
         Self::new(
-            format!("{prefix}{sep}settings"),
-            format!("{prefix}{sep}features"),
-            format!("{prefix}{sep}features_write_lock"),
+            map("settings", "settings")?,
+            map("features", "features")?,
+            map("features_write_lock", "features_write_lock")?,
         )
     }
 

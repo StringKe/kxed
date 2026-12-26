@@ -47,31 +47,25 @@ pub trait NotifyStoreBackend: Send + Sync + 'static {
         ))))
     }
 
-    /// 批量原子写入多条通知（供 `ctx.notify_many` 使用）；默认顺序调用单条写入，SQL 后端覆写为 multi-row INSERT。
+    /// 批量原子写入多条通知（供 `ctx.notify_many` 使用）；未实现原子批量的自定义后端默认在写前拒绝，SQL 后端覆写为单事务 multi-row INSERT。
     fn insert_notification_batches(
         &self,
-        batches: Vec<NewNotification>,
+        _batches: Vec<NewNotification>,
     ) -> NotifyStoreFuture<'_, Result<(), NotifyError>> {
-        Box::pin(async move {
-            for batch in batches {
-                self.insert_notification_batch(batch).await?;
-            }
-            Ok(())
-        })
+        Box::pin(std::future::ready(Err(NotifyError::invalid(
+            "the configured notify store backend does not support atomic batch writes (notify_many)",
+        ))))
     }
 
-    /// 在调用方提供的 SQL 事务中批量写入多条通知。
+    /// 在调用方提供的 SQL 事务中批量原子写入多条通知；未实现该能力的自定义后端默认在写前拒绝。
     fn insert_notification_batches_in_txn<'a>(
         &'a self,
-        txn: &'a DatabaseTransaction,
-        batches: Vec<NewNotification>,
+        _txn: &'a DatabaseTransaction,
+        _batches: Vec<NewNotification>,
     ) -> NotifyStoreFuture<'a, Result<(), NotifyError>> {
-        Box::pin(async move {
-            for batch in batches {
-                self.insert_notification_batch_in_txn(txn, batch).await?;
-            }
-            Ok(())
-        })
+        Box::pin(std::future::ready(Err(NotifyError::invalid(
+            "the configured notify store backend does not support atomic SQL transaction batch writes (notify_many().within)",
+        ))))
     }
 
     fn page_notifications<'a>(

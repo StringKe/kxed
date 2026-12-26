@@ -43,15 +43,15 @@ impl RollupTables {
         Ok(tables)
     }
 
-    /// 按统一前缀生成两张账本表名（如 `"app"` 或 `"app_"` -> `app_rollup_windows` / `app_rollup_marks`；空串 `""` -> `rollup_windows` / `rollup_marks`）。
+    /// 按统一前缀生成两张账本表名（如 `"app"` 或 `"app_"` -> `app_rollup_windows` / `app_rollup_marks`）。
     pub fn with_prefix(prefix: &str) -> Result<Self, RollupError> {
-        if prefix.is_empty() {
-            return Self::new(WINDOWS_TABLE_SUFFIX, MARKS_TABLE_SUFFIX);
-        }
-        let sep = if prefix.ends_with('_') { "" } else { "_" };
+        let map = |field: &str, suffix: &str| {
+            kxed_core::database::prefixed_table_name(prefix, suffix)
+                .map_err(|err| RollupError::invalid(format!("rollup {field} table name: {err}")))
+        };
         Self::new(
-            format!("{prefix}{sep}{WINDOWS_TABLE_SUFFIX}"),
-            format!("{prefix}{sep}{MARKS_TABLE_SUFFIX}"),
+            map("windows", WINDOWS_TABLE_SUFFIX)?,
+            map("marks", MARKS_TABLE_SUFFIX)?,
         )
     }
 
@@ -109,9 +109,7 @@ mod tests {
         assert_eq!(p1.windows, "app_rollup_windows");
         assert_eq!(p1.marks, "app_rollup_marks");
 
-        let empty = RollupTables::with_prefix("").unwrap();
-        assert_eq!(empty.windows, "rollup_windows");
-        assert_eq!(empty.marks, "rollup_marks");
+        assert!(RollupTables::with_prefix("").is_err());
 
         assert!(RollupTables::with_prefix("1bad").is_err());
         assert!(RollupTables::with_prefix("bad-name").is_err());

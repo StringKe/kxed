@@ -39,8 +39,8 @@ pub struct RollupsPlugin {
     guard_mode_override: Option<RollupsGuardMode>,
     untracked_columns: Vec<(String, String)>,
     custom_store: Option<Arc<dyn RollupLedgerStore>>,
-    tables: Option<RollupTables>,
-    tables_error: Option<String>,
+    table_prefix: Option<String>,
+    explicit_tables: Option<Result<RollupTables, RollupError>>,
     resolved_tables: Arc<Mutex<Option<RollupTables>>>,
 }
 
@@ -98,31 +98,41 @@ impl RollupsPlugin {
     /// 为默认 SQL 账本表指定统一前缀（如 `"app"` 或 `"app_"` -> `app_rollup_windows` / `app_rollup_marks`）。
     #[must_use]
     pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
-        match RollupTables::with_prefix(prefix.as_ref()) {
-            Ok(tables) => {
-                self.tables = Some(tables);
-                self.tables_error = None;
-            }
-            Err(error) => {
-                self.tables_error = Some(error.to_string());
-            }
-        }
+        self.table_prefix = Some(prefix.as_ref().to_owned());
         self
     }
 
-    /// 显式覆写默认 SQL 账本表名配置。
+    /// 显式覆写默认 SQL 账本表名配置（优先级高于 [`Self::with_table_prefix`] 与全局默认值）。
     #[must_use]
     pub fn with_tables(mut self, tables: RollupTables) -> Self {
-        match tables.validate() {
-            Ok(()) => {
-                self.tables = Some(tables);
-                self.tables_error = None;
-            }
-            Err(error) => {
-                self.tables_error = Some(error.to_string());
-            }
-        }
+        self.explicit_tables = Some(tables.validate().map(|()| tables));
         self
+    }
+
+    fn resolve_tables(
+        &self,
+        probe: &ProcessLocalProbe,
+        config: &RollupsConfig,
+    ) -> PluginResult<RollupTables> {
+        if let Some(explicit) = &self.explicit_tables {
+            return explicit
+                .clone()
+                .map_err(|error| PluginError::config(error.to_string()));
+        }
+        if let Some(prefix) = &self.table_prefix {
+            return RollupTables::with_prefix(prefix)
+                .map_err(|error| PluginError::config(error.to_string()));
+        }
+        if probe.configured("rollups.table_prefix")? {
+            return RollupTables::with_prefix(&config.table_prefix)
+                .map_err(|error| PluginError::config(error.to_string()));
+        }
+        if let Some(default_prefix) = probe.storage_defaults().table_prefix() {
+            return RollupTables::with_prefix(default_prefix)
+                .map_err(|error| PluginError::config(error.to_string()));
+        }
+        RollupTables::with_prefix(&config.table_prefix)
+            .map_err(|error| PluginError::config(error.to_string()))
     }
 }
 
@@ -133,9 +143,17 @@ impl Plugin for RollupsPlugin {
             .provide_capability::<RollupsCapability>();
         #[cfg(feature = "cache")]
         dependencies.after::<crate::cache::CachePlugin>();
-        if self.custom_store.is_none() && self.tables_error.is_none() {
+        if self.custom_store.is_none() {
             let resolved = Arc::clone(&self.resolved_tables);
-            let explicit = self.tables.clone();
+            let fallback = self
+                .explicit_tables
+                .as_ref()
+                .and_then(|res| res.as_ref().ok().cloned())
+                .or_else(|| {
+                    self.table_prefix
+                        .as_deref()
+                        .and_then(|p| RollupTables::with_prefix(p).ok())
+                });
             dependencies.publish(crate::seaorm::PluginMigrations::new(
                 "rollups",
                 crate::seaorm::PRIORITY_PLUGIN,
@@ -143,7 +161,7 @@ impl Plugin for RollupsPlugin {
                     resolved
                         .lock()
                         .clone()
-                        .or_else(|| explicit.clone())
+                        .or_else(|| fallback.clone())
                         .map(RollupStore::migrations_unchecked)
                         .unwrap_or_default()
                 },
@@ -156,12 +174,9 @@ impl Plugin for RollupsPlugin {
             *self.resolved_tables.lock() = None;
             return Ok(());
         }
+        let probe = ctx.process_local_probe()?;
         let config = ctx.config::<RollupsConfig>()?;
-        let tables = match self.tables.clone() {
-            Some(tables) => tables,
-            None => RollupTables::with_prefix(&config.table_prefix)
-                .map_err(|error| PluginError::config(error.to_string()))?,
-        };
+        let tables = self.resolve_tables(&probe, &config)?;
         *self.resolved_tables.lock() = Some(tables);
         Ok(())
     }
@@ -186,10 +201,11 @@ impl Plugin for RollupsPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        if let Some(error) = &self.tables_error {
-            return Err(PluginError::config(error.clone()));
-        }
         Self::check_type_config(probe)?;
+        if self.custom_store.is_none() {
+            let config = probe.config::<RollupsConfig>()?;
+            self.resolve_tables(probe, &config)?;
+        }
         let mut names = std::collections::BTreeSet::new();
         for spec in &self.specs {
             if !names.insert(spec.name()) {
@@ -203,9 +219,7 @@ impl Plugin for RollupsPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        if let Some(error) = &self.tables_error {
-            return Err(PluginError::config(error.clone()));
-        }
+        let probe = ctx.process_local_probe()?;
         let mut config = (*ctx.config::<RollupsConfig>()?).clone();
         if let Some(mode) = self.guard_mode_override {
             config.write_guard_mode = mode;
@@ -220,11 +234,9 @@ impl Plugin for RollupsPlugin {
             custom
         } else {
             let db = ctx.require_state::<DatabaseConnection>()?;
-            let sql_store = if let Some(tables) = self.tables.clone() {
-                RollupStore::with_tables(db, tables).map_err(PluginError::message_from)?
-            } else {
-                RollupStore::new(db, &config.table_prefix).map_err(PluginError::message_from)?
-            };
+            let tables = self.resolve_tables(&probe, &config)?;
+            let sql_store =
+                RollupStore::with_tables(db, tables).map_err(PluginError::message_from)?;
             #[cfg(feature = "cache")]
             let sql_store = if let Some(cache) = cache.clone() {
                 sql_store.with_cache(cache)

@@ -70,6 +70,68 @@ impl<'a> NotifyMany<'a> {
             transaction: Some(transaction),
         }
     }
+
+    /// 显式按非原子方式逐条写入并返回每个收件人的独立结果（适用于未实现原子批量的自定义存储后端）。
+    pub async fn send_individually(
+        self,
+    ) -> Result<Vec<(Recipient, Result<Sent, NotifyError>)>, NotifyError> {
+        let store = self.store?;
+        let prepared = self.prepared?;
+        if prepared.is_empty() {
+            return Ok(Vec::new());
+        }
+        let now = now_ms();
+        let deliver_at_ms = self.schedule.map_or(0, |schedule| schedule.resolve_ms(now));
+        let mut results = Vec::with_capacity(prepared.len());
+        let mut should_wake = false;
+        for item in prepared {
+            let recipient = item.to.clone();
+            if item.channels.is_empty() {
+                results.push((
+                    recipient,
+                    Ok(Sent {
+                        id: item.id,
+                        channels: item.channels,
+                    }),
+                ));
+                continue;
+            }
+            let batch = item.to_batch(now, deliver_at_ms);
+            let write_res = match self.transaction {
+                Some(transaction) => {
+                    store
+                        .backend()
+                        .insert_notification_batch_in_txn(transaction, batch)
+                        .await
+                }
+                None => store.backend().insert_notification_batch(batch).await,
+            };
+            match write_res {
+                Ok(()) => {
+                    if self.transaction.is_none() {
+                        if item.has_outbox() && deliver_at_ms <= now {
+                            should_wake = true;
+                        }
+                        if item.database.is_some() && item.push.is_none() {
+                            store.refresh_inbox(&item.to, &item.id).await;
+                        }
+                    }
+                    results.push((
+                        recipient,
+                        Ok(Sent {
+                            id: item.id,
+                            channels: item.channels,
+                        }),
+                    ));
+                }
+                Err(error) => results.push((recipient, Err(error))),
+            }
+        }
+        if should_wake {
+            store.wake();
+        }
+        Ok(results)
+    }
 }
 
 impl<'a> IntoFuture for NotifyMany<'a> {

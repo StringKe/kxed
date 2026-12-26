@@ -44,12 +44,16 @@ impl NotifyTables {
         Ok(tables)
     }
 
-    /// 按统一前缀派生三张表名（如 `"app_"` -> `app_notifications`、`app_notify_outbox`、`app_notify_dead_letter`）。
+    /// 按统一前缀派生三张表名（如 `"app"` 或 `"app_"` -> `app_notifications`、`app_notify_outbox`、`app_notify_dead_letter`）。
     pub fn with_prefix(prefix: &str) -> Result<Self, NotifyError> {
+        let map = |field: &str, suffix: &str| {
+            kxed_core::database::prefixed_table_name(prefix, suffix)
+                .map_err(|err| NotifyError::invalid(format!("notify {field} table name: {err}")))
+        };
         Self::new(
-            format!("{prefix}{NOTIFICATIONS_SUFFIX}"),
-            format!("{prefix}{OUTBOX_SUFFIX}"),
-            format!("{prefix}{DEAD_LETTER_SUFFIX}"),
+            map("notifications", NOTIFICATIONS_SUFFIX)?,
+            map("outbox", OUTBOX_SUFFIX)?,
+            map("dead_letter", DEAD_LETTER_SUFFIX)?,
         )
     }
 
@@ -156,10 +160,14 @@ mod tests {
     fn default_matches_kxed_prefix() {
         assert_eq!(
             NotifyTables::default(),
+            NotifyTables::with_prefix("kxed").unwrap()
+        );
+        assert_eq!(
+            NotifyTables::default(),
             NotifyTables::with_prefix("kxed_").unwrap()
         );
         assert_eq!(
-            NotifyTables::with_prefix("app_").unwrap(),
+            NotifyTables::with_prefix("app").unwrap(),
             NotifyTables {
                 notifications: "app_notifications".to_owned(),
                 outbox: "app_notify_outbox".to_owned(),
@@ -167,13 +175,10 @@ mod tests {
             }
         );
         assert_eq!(
-            NotifyTables::with_prefix("").unwrap(),
-            NotifyTables {
-                notifications: "notifications".to_owned(),
-                outbox: "notify_outbox".to_owned(),
-                dead_letter: "notify_dead_letter".to_owned(),
-            }
+            NotifyTables::with_prefix("app").unwrap(),
+            NotifyTables::with_prefix("app_").unwrap()
         );
+        assert!(NotifyTables::with_prefix("").is_err());
     }
 
     #[test]
@@ -216,7 +221,10 @@ mod tests {
             ]
         );
 
-        let bare = NotifyStore::migrations_for(NotifyTables::with_prefix("").unwrap()).unwrap();
+        let bare = NotifyStore::migrations_for(
+            NotifyTables::new("notifications", "notify_outbox", "notify_dead_letter").unwrap(),
+        )
+        .unwrap();
         assert_eq!(bare[0].name(), "m20261013_000001_kxed_notify_tables_bare");
 
         let custom_a =

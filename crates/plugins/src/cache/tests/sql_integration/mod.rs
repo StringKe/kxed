@@ -223,7 +223,7 @@ async fn verify_long_index_names(url: &str) {
     let stem = format!("{prefix:0<62}");
     let manager = SchemaManager::new(&db);
     for tables in [
-        CacheTables::with_prefix(&format!("{prefix:0<46}")).unwrap(),
+        CacheTables::with_prefix(&format!("{prefix:0<45}")).unwrap(),
         CacheTables::new(
             format!("{stem}a"),
             format!("{stem}b"),
@@ -329,3 +329,4 @@ async fn verify_long_index_names(url: &str) {
 }
 
 mod custom_backend;
+mod storage_defaults;

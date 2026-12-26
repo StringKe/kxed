@@ -16,7 +16,7 @@ use kxed_core::plugin::{
 use kxed_core::{ProcessLocalUse, ProcessTopology};
 use std::sync::Arc;
 #[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
@@ -53,9 +53,10 @@ async fn maintain(cache: Arc<LocalCache>, stop: PluginStopToken) -> PluginResult
 pub struct CachePlugin {
     local: Option<Arc<LocalCache>>,
     custom_backend: Option<Arc<dyn CacheBackend>>,
-    tables: Option<Result<CacheTables, String>>,
+    table_prefix: Option<String>,
+    explicit_tables: Option<Result<CacheTables, String>>,
     #[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
-    sql_migrations_active: Arc<AtomicBool>,
+    sql_migration_tables: Arc<Mutex<Option<CacheTables>>>,
 }
 
 impl CachePlugin {
@@ -71,26 +72,32 @@ impl CachePlugin {
         self
     }
 
-    /// 为 SQL 缓存后端设置统一表前缀（如 `"app_"` -> `app_cache_entries`、`app_cache_locks`、`app_cache_meta`、`app_cache_sorted_sets`）。
+    /// 为 SQL 缓存后端设置统一表前缀（如 `"app"` 或 `"app_"` -> `app_cache_entries`、`app_cache_locks`、`app_cache_meta`、`app_cache_sorted_sets`）。
     #[must_use]
     pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
-        self.tables = Some(CacheTables::with_prefix(prefix.as_ref()));
+        self.table_prefix = Some(prefix.as_ref().to_owned());
         self
     }
 
-    /// 为 SQL 缓存后端显式指定四张物理表名。
+    /// 为 SQL 缓存后端显式指定四张物理表名（优先级高于 [`Self::with_table_prefix`] 与全局默认值）。
     #[must_use]
     pub fn with_tables(mut self, tables: CacheTables) -> Self {
-        self.tables = Some(tables.validate().map(|()| tables));
+        self.explicit_tables = Some(tables.validate().map(|()| tables));
         self
     }
 
-    fn resolve_tables(&self) -> PluginResult<CacheTables> {
-        match &self.tables {
-            Some(Ok(tables)) => Ok(tables.clone()),
-            Some(Err(message)) => Err(PluginError::message(message.clone())),
-            None => Ok(CacheTables::default()),
+    /// 按「逐表指定 > 插件显式前缀 > `AppStorageDefaults` > 组件默认」顺序解析表名。
+    fn resolve_tables(&self, probe: &ProcessLocalProbe) -> PluginResult<CacheTables> {
+        if let Some(explicit) = &self.explicit_tables {
+            return explicit.clone().map_err(PluginError::config);
         }
+        if let Some(prefix) = &self.table_prefix {
+            return CacheTables::with_prefix(prefix).map_err(PluginError::config);
+        }
+        if let Some(default_prefix) = probe.storage_defaults().table_prefix() {
+            return CacheTables::with_prefix(default_prefix).map_err(PluginError::config);
+        }
+        Ok(CacheTables::default())
     }
 }
 
@@ -104,21 +111,17 @@ impl Plugin for CachePlugin {
             dependencies.after::<crate::seaorm::SeaOrmPlugin>();
             #[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
             {
-                let tables = self
-                    .tables
-                    .as_ref()
-                    .and_then(|res| res.as_ref().ok().cloned())
-                    .unwrap_or_default();
-                let active = Arc::clone(&self.sql_migrations_active);
+                let resolved = Arc::clone(&self.sql_migration_tables);
                 dependencies.publish(crate::seaorm::PluginMigrations::new(
                     "cache",
                     crate::seaorm::PRIORITY_PLUGIN,
                     move || {
-                        if active.load(Ordering::Acquire) {
-                            crate::cache::sql::cache_migrations_unchecked(tables.clone())
-                        } else {
-                            Vec::new()
-                        }
+                        resolved
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .clone()
+                            .map(crate::cache::sql::cache_migrations_unchecked)
+                            .unwrap_or_default()
                     },
                 ));
             }
@@ -140,7 +143,7 @@ impl Plugin for CachePlugin {
         if self.custom_backend.is_some() {
             return Ok(());
         }
-        self.resolve_tables()?;
+        self.resolve_tables(probe)?;
         Self::check_type_config(probe)
     }
 
@@ -152,7 +155,15 @@ impl Plugin for CachePlugin {
                 choose(&probe, ctx.config::<CacheConfig>()?.backend)?,
                 Choice::Database(_)
             );
-            self.sql_migrations_active.store(is_sql, Ordering::Release);
+            let tables = if is_sql {
+                Some(self.resolve_tables(&probe)?)
+            } else {
+                None
+            };
+            *self
+                .sql_migration_tables
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = tables;
         }
         ctx.register_trace_contributor(Arc::new(crate::cache::trace::CacheTraceContributor))
     }
@@ -179,10 +190,10 @@ impl Plugin for CachePlugin {
             ctx.provide(scope)?;
             return Ok(());
         }
-        #[allow(unused_variables)]
-        let tables = self.resolve_tables()?;
         let config = ctx.config::<CacheConfig>()?;
         let probe = ctx.process_local_probe()?;
+        #[allow(unused_variables)]
+        let tables = self.resolve_tables(&probe)?;
         let choice = choose(&probe, config.backend)?;
         let scope = CacheScope::evaluate(&topology, choice.locality());
         let backend = match choice {

@@ -1,6 +1,7 @@
 #[cfg(feature = "domain-events-sql")]
 use kxed_core::database::derived_index_name;
 use kxed_core::database::{TableNameError, prefixed_table_name, validate_distinct_table_names};
+use kxed_core::plugin::{PluginError, PluginResult, ProcessLocalProbe};
 
 /// 默认事务 Outbox 表名。
 pub const DOMAIN_OUTBOX_TABLE: &str = "kxed_domain_outbox";
@@ -138,5 +139,77 @@ impl DomainEventTables {
         } else {
             derived_index_name(&self.inbox, "dedup_uq")
         }
+    }
+}
+
+/// `DomainEventsPlugin` 表名覆写状态：按「逐表指定 > 插件显式前缀 > `AppStorageDefaults` > 组件默认」解析。
+#[derive(Default)]
+pub(crate) struct DomainEventTableOverride {
+    prefix: Option<String>,
+    explicit: Option<Result<DomainEventTables, TableNameError>>,
+}
+
+impl DomainEventTableOverride {
+    pub(crate) fn set_prefix(&mut self, prefix: &str) {
+        self.prefix = Some(prefix.to_owned());
+    }
+
+    pub(crate) fn set_tables(&mut self, tables: DomainEventTables) {
+        self.explicit = Some(tables.validate().map(|()| tables));
+    }
+
+    pub(crate) fn resolve(&self, probe: &ProcessLocalProbe) -> PluginResult<DomainEventTables> {
+        let map_err = |error: TableNameError| PluginError::config(error.to_string());
+        if let Some(explicit) = &self.explicit {
+            return explicit.clone().map_err(map_err);
+        }
+        if let Some(prefix) = &self.prefix {
+            return DomainEventTables::with_prefix(prefix).map_err(map_err);
+        }
+        if let Some(default_prefix) = probe.storage_defaults().table_prefix() {
+            return DomainEventTables::with_prefix(default_prefix).map_err(map_err);
+        }
+        Ok(DomainEventTables::default())
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn resolve_for_build(
+        &self,
+        probe: &ProcessLocalProbe,
+        resolved: &std::sync::Mutex<Option<DomainEventTables>>,
+    ) -> PluginResult {
+        let tables = self.resolve(probe)?;
+        *resolved.lock().unwrap_or_else(|e| e.into_inner()) = Some(tables);
+        Ok(())
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn publish_migrations(
+        &self,
+        resolved: std::sync::Arc<std::sync::Mutex<Option<DomainEventTables>>>,
+        declaration: &mut kxed_core::plugin::PluginDeclaration,
+    ) {
+        let fallback = self
+            .explicit
+            .as_ref()
+            .and_then(|res| res.as_ref().ok().cloned())
+            .or_else(|| {
+                self.prefix
+                    .as_deref()
+                    .and_then(|p| DomainEventTables::with_prefix(p).ok())
+            })
+            .unwrap_or_default();
+        declaration.publish(crate::seaorm::PluginMigrations::new(
+            "domain_events",
+            crate::seaorm::PRIORITY_PLUGIN,
+            move || {
+                let tables = resolved
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+                    .unwrap_or_else(|| fallback.clone());
+                crate::domain_events::store::domain_events_migrations_with_tables(tables)
+            },
+        ));
     }
 }

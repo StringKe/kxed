@@ -11,6 +11,12 @@ pub mod legacy_tidb;
 pub mod roles;
 #[cfg(any(feature = "seaorm-sqlite", feature = "seaorm-mysql"))]
 pub mod sql_and_tidb;
+#[cfg(all(
+    feature = "seaorm-sqlite",
+    feature = "seaorm-migration",
+    feature = "testing"
+))]
+pub mod storage_selection;
 
 use crate::identity::compat::{AuditActorStamp, BlindIndexRing};
 use crate::identity::config::{
