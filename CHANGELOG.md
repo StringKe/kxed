@@ -1346,6 +1346,7 @@
 
 ### 修复
 
+- **新实例的首个请求不再承担加密随机源的初始化（`kxed-runtime`、`kxed`）**。aws-lc 第一次取随机数要同步初始化熵源，本机约 20 毫秒，此前由就绪后首个用到它的请求或 TLS 握手占住异步线程。启用了 aws-lc 的特性（如 `tls`、`http-client`、`redis-tls`、`task-redis-tls`、`object-store`、`aws-sigv4`、`nsh`）时，应用改在就绪前放到阻塞线程上做完。运维命令进程不做，未启用 aws-lc 的应用不受影响。
 - **IMAP `IDLE` 不再漏掉推送，短窗口也不再误报建连超时（`kxed-plugins`：`mail-imap`）**。服务端在 `+` 应答之前，或等待到时后、`DONE` 应答之前推来的新邮件与变更，以前被丢弃，`ImapClient::idle` 要等满窗口才返回 `Timeout`，现在返回 `MailboxChanged`。`idle` 的 `timeout` 只管等推送的时长，建连改为只按 `connect_timeout` 与调用方总期限，窗口比建连短时不再返回建连超时。
 - **没有 TiFlash 的 TiDB 上并发迁移不再偶发报 8028（`kxed-plugins`：`seaorm`）**。`ensure_tiflash_replica` 靠 1105 报错识别「没有 TiFlash 节点」并跳过。同一时刻全库有别的结构变化时，TiDB 会把这条报错改成 8028，迁移随之失败。现在遇到 8028 会重发这条 `ALTER TABLE ... SET TIFLASH REPLICA`，最多执行 5 次，仍是 8028 就照常返回错误。其他语句不受影响。
 - **Web SSR 嵌入式 JS 引擎升级至 `rquickjs 0.15.0` 修复 RUSTSEC-2026-0709（`kxed-plugins`：`web-ssr`）**。`rquickjs` 与带符号前缀补丁的 `third_party/rquickjs-sys` 升至 `0.15.0`（修复 `quickjs-ng` 的 `Map/Set.prototype.clear`、`FinalizationRegistry.prototype.unregister`、generator prologue、多闭包变量与空参数作用域 `eval` 及超长 substring atom 堆溢出六类内存安全漏洞），配套将上游 `llrt` 主干 17 个子包合并为 `third_party/llrt`（`kxed-llrt`），保留仅启用 `crypto-ring` 与 `quickjs-jit-sys` 的符号隔离。

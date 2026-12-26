@@ -3427,6 +3427,7 @@ dependencies = [
  "anyhow",
  "arc-swap",
  "async-trait",
+ "aws-lc-rs",
  "blake3",
  "bytes",
  "ciborium",

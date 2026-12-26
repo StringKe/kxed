@@ -11,6 +11,9 @@ pub mod capped_bytes;
 #[cfg(any(feature = "fabric", feature = "presence", feature = "resident"))]
 pub(crate) use kxed_core::sync;
 
+#[doc(hidden)]
+pub mod crypto_rng;
+
 #[cfg(feature = "http-client")]
 pub mod http_client;
 

@@ -37,6 +37,7 @@
 | `http-client` | `http_client::client_builder` 和 `build_client` 构造出站客户端。`OutboundHttpOptions` 默认建连超时 10 秒，不跟随重定向。总超时由外层或 `with_timeout` 指定。`with_protocol_retry(ProtocolRetryPolicy::Never)` 可关闭底层协议重试 |
 | `redis-script` | `redis_script::LuaScript` 支持给定脚本摘要或首次使用时在本机计算。优先执行 `EVALSHA`，遇 `NOSCRIPT` 改用 `EVAL` |
 | `tls-client`、`tls-client-ring`、`tls-client-aws-lc-rs` | 生成 TLS 配置，选择加密库 |
+| `aws-lc-rng` | 由用到 aws-lc 的特性自动打开，应用无需直接选择。主包启动时据此提前初始化加密随机源 |
 | `testing` | 启用运行时和 `kxed-core` 的测试接口 |
 | `fuzz` | 暴露模糊测试入口 |
 

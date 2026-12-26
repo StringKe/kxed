@@ -115,6 +115,9 @@ impl App {
         }
         self.check_declared()?;
         kxed_core::set_slow_poll_threshold(transport.slow_poll_threshold);
+        if !self.is_command_process {
+            kxed_runtime::crypto_rng::warm_up().await;
+        }
         self.install_error_reporting()?;
         self.register_health_checks();
         let custom_plugins = std::mem::take(&mut self.plugins);

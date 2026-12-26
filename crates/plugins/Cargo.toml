@@ -93,6 +93,7 @@ auth-postgres = ["auth-sql", "seaorm-postgres"]
 auth-mysql = ["auth-sql", "seaorm-mysql"]
 
 aws-sigv4 = [
+    "kxed-runtime/aws-lc-rng",
     "kxed-utils/crypto",
     "dep:reqwest",
     "dep:url",
@@ -479,6 +480,7 @@ notify-fcm = [
 ]
 
 object-store = [
+    "kxed-runtime/aws-lc-rng",
     "dep:async-trait",
     "dep:bytes",
     "dep:futures-util",
@@ -495,6 +497,7 @@ object-store = [
     "dep:walkdir",
 ]
 nsh = [
+    "kxed-runtime/aws-lc-rng",
     "delivery",
     "tokio/fs",
     "dep:base64",
@@ -511,7 +514,7 @@ nsh-sql = ["nsh", "delivery-sql"]
 nsh-ssr = ["nsh", "dep:getrandom", "dep:nsh-base", "dep:nsh-core", "dep:nsh-engine", "dep:url"]
 
 object-store-multipart = ["object-store"]
-object-store-s3 = ["dep:object_store", "object_store/aws"]
+object-store-s3 = ["kxed-runtime/aws-lc-rng", "dep:object_store", "object_store/aws"]
 object-store-tus = [
     "object-store",
     "cache",

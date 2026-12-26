@@ -27,7 +27,7 @@ testing = [
     "kxed-livecell?/testing",
 ]
 fuzz = []
-tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
+tls = ["kxed-runtime/aws-lc-rng", "dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 tls-acme = ["tls", "dns", "kxed-runtime/http-client", "dep:instant-acme", "dep:rcgen", "dep:reqwest", "reqwest/rustls"]
 tls-acme-route53 = ["tls-acme"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
@@ -238,6 +238,7 @@ x509-parser = { version = "0.18", default-features = false, optional = true }
 libc = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]
+aws-lc-rs = { workspace = true, features = ["aws-lc-sys"] }
 ciborium = { workspace = true, default-features = true }
 garde = { workspace = true, default-features = true }
 insta = { workspace = true, features = ["json"] }
