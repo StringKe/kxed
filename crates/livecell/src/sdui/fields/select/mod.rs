@@ -124,6 +124,7 @@ impl Select {
         self.field.async_options = Some(std::sync::Arc::new(move |input| {
             Box::pin(loader(&input.viewer))
         }));
+        self.field.async_options_needs_state = false;
         self.sync_option_values();
         self
     }
@@ -139,6 +140,7 @@ impl Select {
             + 'static,
     {
         self.field.async_options = Some(std::sync::Arc::new(move |input| Box::pin(loader(input))));
+        self.field.async_options_needs_state = true;
         self.sync_option_values();
         self
     }

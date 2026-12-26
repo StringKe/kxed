@@ -105,6 +105,8 @@ pub struct Field {
     pub(crate) clear_when_not_in_options: bool,
     #[cfg(feature = "fly")]
     pub(crate) async_options: Option<crate::sdui::fields::select::AsyncOptionsLoader>,
+    #[cfg(feature = "fly")]
+    pub(crate) async_options_needs_state: bool,
     pub reactivity: FieldReactivity,
     pub validation_attribute: Option<Closure<String>>,
     pub validation_messages: BTreeMap<&'static str, Closure<String>>,
@@ -186,6 +188,8 @@ impl Field {
             clear_when_not_in_options: false,
             #[cfg(feature = "fly")]
             async_options: None,
+            #[cfg(feature = "fly")]
+            async_options_needs_state: false,
             reactivity: FieldReactivity::default(),
             validation_attribute: None,
             validation_messages: BTreeMap::new(),

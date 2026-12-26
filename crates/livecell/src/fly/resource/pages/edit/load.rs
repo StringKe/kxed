@@ -74,8 +74,8 @@ impl<R: ResourceContract> EditPage<R> {
             let value = resource.edit_record_value(&record);
             let expected = R::version_field().map(|field| value[field].clone());
             let prepared = resource.mount_form(&form_viewer, reason, value).await?;
-            let options =
-                crate::sdui::fields::select::async_options::load_schema_options_with_state(
+            let stateful =
+                crate::sdui::fields::select::async_options::load_stateful_schema_options(
                     &schema,
                     None,
                     viewer,
@@ -83,13 +83,21 @@ impl<R: ResourceContract> EditPage<R> {
                     &prepared,
                 )
                 .await?;
-            Ok::<_, ResourceError>((prepared, expected, options))
+            Ok::<_, ResourceError>((prepared, expected, stateful))
         };
+        let load_options =
+            crate::sdui::fields::select::async_options::load_stateless_schema_options(
+                &schema,
+                None,
+                viewer,
+                &self.language,
+            );
         let refresh_actions = self
             .actions
             .refresh(resource, viewer, runner, [id_str], false);
-        let (form_res, actions_res) = tokio::join!(load_form, refresh_actions);
-        let (prepared, expected, options) = match form_res {
+        let (form_res, options_res, actions_res) =
+            tokio::join!(load_form, load_options, refresh_actions);
+        let (prepared, expected, stateful_options) = match form_res {
             Ok(triple) => triple,
             Err(error) => {
                 if let Some(store) = self.resource.feedback() {
@@ -101,6 +109,19 @@ impl<R: ResourceContract> EditPage<R> {
                 return;
             }
         };
+        let mut options = match options_res {
+            Ok(options) => options,
+            Err(error) => {
+                if let Some(store) = self.resource.feedback() {
+                    store.clear(&form_viewer);
+                    store.clear(viewer);
+                }
+                self.actions.clear();
+                self.error = Some(error);
+                return;
+            }
+        };
+        options.extend(stateful_options);
         if let Err(error) = actions_res {
             if let Some(store) = self.resource.feedback() {
                 store.clear(&form_viewer);

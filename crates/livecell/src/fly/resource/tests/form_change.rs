@@ -8,9 +8,9 @@ use crate::fly::resource::{
     ResourceError, ResourceRoutes,
 };
 use crate::sdui::{
-    ClosureCtx, Effect, FieldMutations, FieldUpdateInput, LivecellRuntime, MemoryRecords,
-    Placeholder, RecordPage, RecordSource, Repeater, Schema, Select, SelectOption, ServerMessage,
-    TableQuery, TextInput, Viewer,
+    ClosureCtx, FieldMutations, FieldUpdateInput, LivecellRuntime, MemoryRecords, Placeholder,
+    RecordPage, RecordSource, Repeater, Schema, Select, SelectOption, TableQuery, TextInput,
+    Viewer,
 };
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -174,26 +174,6 @@ fn runtime(bindings: &Bindings) -> LivecellRuntime {
     runtime
 }
 
-fn rendered(reply: &ServerMessage) -> String {
-    let mut out = String::new();
-    for effect in &reply.effects {
-        match effect {
-            Effect::Morph { html, .. } => out.push_str(html),
-            Effect::Patch { frame, .. } => {
-                for op in &frame.ops {
-                    match op {
-                        kxed_view::PatchOp::RegionPatch { html, .. }
-                        | kxed_view::PatchOp::RegionInsert { html, .. } => out.push_str(html),
-                        _ => {}
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    out
-}
-
 fn extract_local_choices(html: &str) -> Vec<String> {
     html.split_once("data-livecell-key=\"lc-local\">")
         .and_then(|(_, rest)| rest.split_once("</script>"))
@@ -215,7 +195,7 @@ async fn an_invite_link_fills_the_row_site_and_shows_a_card_without_submitting_i
         .await
         .unwrap();
     assert_eq!(reply.error, None);
-    let html = rendered(reply);
+    let html = page.html();
     assert!(html.contains("card:member ABC on site_b"), "{html}");
     assert_eq!(bindings.lookups(), ["https://b.example/invite/ABC"]);
 
@@ -244,14 +224,14 @@ async fn the_edit_page_runs_the_hook_and_display_state_alone_is_not_unsaved() {
         .sync()
         .await
         .unwrap();
-    let changed = rendered(page.response().unwrap());
+    let changed = page.html();
     assert!(changed.contains("card:member bob"), "{changed}");
     assert!(changed.contains(UNSAVED), "{changed}");
     page.set("field:rows.@r1.promoter", "alice")
         .sync()
         .await
         .unwrap();
-    let html = rendered(page.response().unwrap());
+    let html = page.html();
     assert!(html.contains("card:member alice"), "{html}");
     assert!(!html.contains(UNSAVED), "{html}");
     assert_eq!(bindings.lookups(), ["bob", "alice"]);
@@ -280,7 +260,7 @@ async fn a_failing_hook_marks_only_its_field_and_the_next_input_still_works() {
         .unwrap();
     assert_eq!(next.error, None);
     assert!(field_errors(next).is_empty());
-    assert!(rendered(next).contains("card:member carol"));
+    assert!(page.html().contains("card:member carol"));
 }
 
 #[tokio::test]
@@ -291,13 +271,13 @@ async fn successive_inputs_leave_the_last_lookup_on_screen() {
         .test("/bindings/create", Viewer::anonymous())
         .await
         .unwrap();
-    let reply = page
+    let _reply = page
         .set("field:rows.@r1.promoter", "https://b.example/invite/OLD")
         .set("field:rows.@r1.promoter", "dave")
         .sync()
         .await
         .unwrap();
-    let html = rendered(reply);
+    let html = page.html();
     assert!(html.contains("card:member dave"), "{html}");
     assert!(!html.contains("card:member OLD"), "{html}");
     assert_eq!(bindings.lookups(), ["https://b.example/invite/OLD", "dave"]);

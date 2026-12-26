@@ -22,11 +22,19 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
 ) -> Result<(), ResourceError> {
     let blank = resource.blank_form_for(viewer);
     let schema = resource.form_for(FormScope::Create);
-    let prepared = resource.mount_form(viewer, reason, blank).await?;
-    let options = crate::sdui::fields::select::async_options::load_schema_options_with_state(
+    let (prepared, stateless) = tokio::join!(
+        resource.mount_form(viewer, reason, blank),
+        crate::sdui::fields::select::async_options::load_stateless_schema_options(
+            &schema, None, viewer, page
+        ),
+    );
+    let prepared = prepared?;
+    let mut options = stateless?;
+    let stateful = crate::sdui::fields::select::async_options::load_stateful_schema_options(
         &schema, None, viewer, page, &prepared,
     )
     .await?;
+    options.extend(stateful);
     form.fill(prepared);
     form.set_async_options(options);
     Ok(())

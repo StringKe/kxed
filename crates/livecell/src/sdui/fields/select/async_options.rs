@@ -66,8 +66,44 @@ pub(crate) async fn load_schema_options(
     viewer: &Viewer,
     page: &impl PageLanguage,
 ) -> Result<Map<String, Value>, ResourceError> {
-    load_schema_options_with_state(schema, namespace, viewer, page, &Value::Object(Map::new()))
-        .await
+    load_filtered_schema_options(
+        schema,
+        namespace,
+        viewer,
+        page,
+        &Value::Object(Map::new()),
+        None,
+    )
+    .await
+}
+
+/// 仅并发加载无状态 `Select::options_async` 字段，可与记录查询和动作授权并行执行。
+pub(crate) async fn load_stateless_schema_options(
+    schema: &Schema,
+    namespace: Option<&'static str>,
+    viewer: &Viewer,
+    page: &impl PageLanguage,
+) -> Result<Map<String, Value>, ResourceError> {
+    load_filtered_schema_options(
+        schema,
+        namespace,
+        viewer,
+        page,
+        &Value::Object(Map::new()),
+        Some(false),
+    )
+    .await
+}
+
+/// 仅并发加载依赖表单状态的 `Select::options_async_with` 字段（在表单初值就绪后调用）。
+pub(crate) async fn load_stateful_schema_options(
+    schema: &Schema,
+    namespace: Option<&'static str>,
+    viewer: &Viewer,
+    page: &impl PageLanguage,
+    form_state: &Value,
+) -> Result<Map<String, Value>, ResourceError> {
+    load_filtered_schema_options(schema, namespace, viewer, page, form_state, Some(true)).await
 }
 
 /// 携带初始表单状态并发加载 `schema` 中全部异步选项字段。
@@ -78,6 +114,17 @@ pub(crate) async fn load_schema_options_with_state(
     page: &impl PageLanguage,
     form_state: &Value,
 ) -> Result<Map<String, Value>, ResourceError> {
+    load_filtered_schema_options(schema, namespace, viewer, page, form_state, None).await
+}
+
+async fn load_filtered_schema_options(
+    schema: &Schema,
+    namespace: Option<&'static str>,
+    viewer: &Viewer,
+    page: &impl PageLanguage,
+    form_state: &Value,
+    only_stateful: Option<bool>,
+) -> Result<Map<String, Value>, ResourceError> {
     let errors = BTreeMap::new();
     let ctx = ClosureCtx::for_render(&errors, form_state, viewer, RenderOperation::Direct, false)
         .with_language(page.locale(), page.catalog());
@@ -87,7 +134,7 @@ pub(crate) async fn load_schema_options_with_state(
     if let Some(namespace) = namespace {
         fields.keep_namespace(namespace);
     }
-    let loaders = collect_loaders(fields.entries(&ctx), &ctx);
+    let loaders = collect_loaders(fields.entries(&ctx), &ctx, only_stateful);
     if loaders.is_empty() {
         return Ok(Map::new());
     }
@@ -154,6 +201,7 @@ pub(crate) fn loaded(name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
 fn collect_loaders(
     initial: Vec<NestedField>,
     ctx: &ClosureCtx<'_>,
+    only_stateful: Option<bool>,
 ) -> Vec<(String, String, AsyncOptionsLoader)> {
     let mut queue: Vec<NestedField> = initial;
     let mut seen_templates = BTreeSet::new();
@@ -164,9 +212,11 @@ fn collect_loaders(
         let name = queue[idx].name.clone();
         let scope = queue[idx].scope.clone();
         let async_loader = queue[idx].field.async_options.clone();
+        let needs_state = queue[idx].field.async_options_needs_state;
         let template = queue[idx].field.template_nested.clone();
         idx += 1;
         if let Some(loader) = async_loader
+            && only_stateful.is_none_or(|want| want == needs_state)
             && seen_loaders.insert(name.clone())
         {
             loaders.push((name.clone(), scope.clone(), loader));
