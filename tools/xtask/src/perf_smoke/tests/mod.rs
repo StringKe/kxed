@@ -292,7 +292,7 @@ fn repeated_gate_runs_are_judged_by_the_median_of_each_ratio() {
 
 /// 上限至少比已知单次样本高 10%，校准主机上 B0 的单次波动不会让冒烟误报。
 const SAMPLE_MARGIN: f64 = 1.1;
-/// 各项取校准、verify-all 与锚点对照记录里已知的单次最大值：S3 1.6169 来自 `ce0ccf10` 校准的负载离群，S2-16K、S15、S25 与 S10 1.5966 来自 `0c223554` 锚点对照的 HEAD，S9 2.3673 是锚点 `87ebe624` 第 4 轮按单次 B0 归一的样本，S3-secured 与 S4-secured 是引入时 3 次的最大值；同一对照第 6 轮 S10 的 2.5898 是 tokio 对照翻倍、kxed 不慢的离群，不收为样本（`benchmark/docs/BENCH.md` 第 3.10 节）。
+/// 各项取校准、verify-all 与锚点对照记录里已知的单次最大值：S3、S3-secured、S25 取 2026-12-26 切换裸 Tokio 对照后 3 轮校准的最大值，S2-16K、S15 与 S10 1.5966 来自 `0c223554` 锚点对照的 HEAD，S9 2.3673 是锚点 `87ebe624` 第 4 轮按单次 B0 归一的样本，S4-secured 是引入时 3 次的最大值；同一对照第 6 轮 S10 的 2.5898 是 tokio 对照翻倍、kxed 不慢的离群，不收为样本（`benchmark/docs/BENCH.md` 第 3.10 节）。
 #[test]
 fn known_single_run_samples_under_host_load_stay_ten_percent_below_the_ceilings() {
     let samples = [
@@ -304,8 +304,8 @@ fn known_single_run_samples_under_host_load_stay_ten_percent_below_the_ceilings(
         ("S2-16K", 1.9410),
         ("S1", 6.5792),
         ("S2", 1.0764),
-        ("S3", 1.6169),
-        ("S3-secured", 1.2052),
+        ("S3", 1.1121),
+        ("S3-secured", 1.0028),
         ("S4-plain", 1.301),
         ("S4-secured", 1.2243),
         ("S5", 1.2423),
@@ -314,7 +314,7 @@ fn known_single_run_samples_under_host_load_stay_ten_percent_below_the_ceilings(
         ("S10", 1.5966),
         ("S13", 0.3147),
         ("S15", 3.3294),
-        ("S25", 1.3822),
+        ("S25", 1.3156),
     ];
     let ratios: Vec<_> = samples
         .iter()

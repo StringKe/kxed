@@ -156,7 +156,7 @@ fn a_full_run_fails_when_s9_or_dispatch_is_over_its_ceiling() {
     }
     let measured = [
         (DISPATCH_CONTROL, per(10_000.0, 200.0)),
-        (probe("dispatch/kxed"), per(13_901.0, 400.0)),
+        (probe("dispatch/kxed"), per(14_401.0, 400.0)),
     ];
     let error = report(&tree, &measured, true).unwrap_err().to_string();
     assert!(error.contains("dispatch/kxed"), "{error}");
