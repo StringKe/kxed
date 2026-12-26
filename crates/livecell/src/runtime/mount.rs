@@ -165,6 +165,8 @@ impl LivecellRuntime {
         };
         let render_us = super::trace::elapsed_us(render_started);
         let descriptors = super::delivery::merged_descriptors(&assets, &[&rendered.view_assets]);
+        let loaded_before_alpine_scripts =
+            super::delivery::before_alpine_script_stems(&descriptors);
         if let Some(pattern) = pattern.as_deref() {
             super::trace::record_mount(
                 path,
@@ -239,6 +241,7 @@ impl LivecellRuntime {
             ),
             last_html,
             supports_region_patch: turn.supports_region_patch,
+            loaded_before_alpine_scripts,
         });
         let mut loads = Some(loads);
         let mut evicted = false;

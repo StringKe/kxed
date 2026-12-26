@@ -80,11 +80,9 @@ impl LivecellRuntime {
         let origin = super::recovery::Origin::from_message(&message);
         let cap = super::current_client_region_patch_cap().unwrap_or(false);
         let turn = || {
-            let mut t = MountTurn::fresh(reason, limit, locale.clone()).with_region_patch(cap);
+            let t = MountTurn::fresh(reason, limit, locale.clone()).with_region_patch(cap);
             #[cfg(feature = "fly")]
-            {
-                t.recovery = Some(origin.clone());
-            }
+            let t = t.with_recovery(origin.clone());
             t
         };
         let mounted = match self
@@ -310,9 +308,12 @@ impl LivecellRuntime {
         state.last_morph_patch_seq = None;
         state.patch_history.reset_evicted(0);
         let assets = mounted.assets.clone();
-        let cap = state.supports_region_patch;
-        let descriptors =
-            super::delivery::response_descriptors(&assets, &[&rendered.view_assets], cap);
+        let descriptors = super::delivery::remount_descriptors(
+            &assets,
+            &[&rendered.view_assets],
+            state.supports_region_patch,
+            &mut state.loaded_before_alpine_scripts,
+        );
         self.inner
             .check_html(&rendered.html)
             .and_then(|()| self.inner.check_assets(&descriptors))?;

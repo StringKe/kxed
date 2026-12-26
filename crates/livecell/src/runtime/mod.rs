@@ -201,6 +201,8 @@ struct PageState {
     last_html: Option<String>,
     /// 当前客户端是否已通过能力头或 WS 握手帧声明支持 `RegionPatch`；默认 `false`，滚动升级遇到旧脚本时安全回退 `Effect::Morph`。
     supports_region_patch: bool,
+    /// 当前页面首屏、重挂或先前事件中已加载过的 `BeforeAlpine` 脚本去 hash 键集合，用于旧客户端事件回执精确过滤。
+    loaded_before_alpine_scripts: BTreeSet<String>,
 }
 
 impl PageState {

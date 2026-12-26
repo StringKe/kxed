@@ -39,6 +39,7 @@ mod recipient;
 mod reconnect_morph;
 mod redirect;
 mod region_patch;
+mod region_patch_compat;
 mod relayed;
 mod remount;
 mod render;

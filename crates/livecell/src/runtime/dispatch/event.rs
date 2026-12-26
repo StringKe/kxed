@@ -182,6 +182,7 @@ impl LivecellRuntime {
                                 &mounted,
                                 &payload,
                                 effect,
+                                supports_region_patch,
                             );
                             self.inner.check_navigation_response(&response)
                         },
@@ -195,6 +196,7 @@ impl LivecellRuntime {
                                 &mounted,
                                 &payload,
                                 &notification_effect,
+                                supports_region_patch,
                             );
                             self.inner
                                 .assets
@@ -304,10 +306,11 @@ impl LivecellRuntime {
             state.invalidate_snapshot_baseline();
         }
         effects.splice(0..0, output.appended);
-        let asset_descriptors = crate::runtime::delivery::response_descriptors(
+        let asset_descriptors = crate::runtime::delivery::event_descriptors(
             &assets,
             &[&view_assets.finish()],
             state.supports_region_patch,
+            &mut state.loaded_before_alpine_scripts,
         );
         let response = self.inner.finalize_command_response(
             ServerMessage {

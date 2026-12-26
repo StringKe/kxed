@@ -2,6 +2,7 @@ import { assetRegistry, ASSET_LOAD_TIMEOUT_MS, bundleHash, isComponentBundle } f
 import type { ModalDialog } from '../dom/modal-dialog'
 import type { AlpineRuntime, ComponentBundle } from '../globals'
 import { noticeText } from '../dom/notice-text'
+import { showVersionMismatchNotice } from '../client/failure-notice'
 
 export function prepareCarriers(scope: Element | null, trigger: HTMLElement, dialog: ModalDialog) {
   if (!scope?.querySelector) return true
@@ -41,7 +42,7 @@ export function deferMissingComponents(alpine: AlpineRuntime) {
     const pickers = bundle === 'sdui-components' && !window.Kxed?.syncDateRanges ? document.querySelectorAll(SDUI_PICKERS) : []
     if (!failed && !pickers.length) continue
     const ready = new Promise<void>((resolve) => resumeComponents.set(bundle, resolve))
-    const retry = () => void ensureBundle(bundle).catch(() => {})
+    const retry = () => void ensureBundle(bundle).catch(() => showVersionMismatchNotice())
     const controller = new AbortController()
     const options = { signal: controller.signal }
     const retryOn = (root: Element) => {

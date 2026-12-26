@@ -38,6 +38,12 @@ impl MountTurn {
         self.supports_region_patch = supported;
         self
     }
+
+    #[cfg(feature = "fly")]
+    pub(super) fn with_recovery(mut self, origin: super::recovery::Origin) -> Self {
+        self.recovery = Some(origin);
+        self
+    }
 }
 
 /// 在途 mount 占用的名额，登记完成或 mount 失败时归还。

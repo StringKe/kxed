@@ -1,4 +1,4 @@
-use super::delivery::EffectDelivery;
+pub(super) use super::delivery::navigation_response;
 use super::mount::MountTurn;
 use super::retiring::{Requeue, Tombstone};
 use super::{
@@ -61,8 +61,15 @@ impl LivecellRuntime {
             &mounted.locale,
             Vec::new(),
             |effect| {
-                let response =
-                    navigation_response(old_page, event_id, url, &mounted, &payload, effect);
+                let response = navigation_response(
+                    old_page,
+                    event_id,
+                    url,
+                    &mounted,
+                    &payload,
+                    effect,
+                    supports_region_patch,
+                );
                 self.inner.check_navigation_response(&response)
             },
         );
@@ -80,6 +87,7 @@ impl LivecellRuntime {
             &mounted,
             &payload,
             &notification_effect,
+            supports_region_patch,
         );
         self.complete_navigation(old_page, old_state, response, 0, deadline)
             .await
@@ -119,6 +127,16 @@ impl LivecellRuntime {
             .mount_internal(path, query, viewer, Some(session), Some(old_page), turn)
             .await
         {
+            Ok(mounted)
+                if !supports_region_patch
+                    && super::delivery::has_before_alpine_scripts(
+                        &mounted.assets,
+                        &[&mounted.view_assets],
+                    ) =>
+            {
+                let _ = self.drop_page(&mounted.page).await;
+                Ok(None)
+            }
             Ok(mounted) => Ok(Some(mounted)),
             Err(MountError::Draining) => Ok(None),
             Err(error) => Err(RuntimeError::Navigation(error)),
@@ -281,61 +299,5 @@ impl super::RuntimeInner {
         let removed = pages.remove(page);
         drop(pages);
         removed.is_some()
-    }
-}
-
-pub(super) fn navigation_response(
-    old_page: &str,
-    event_id: &str,
-    url: &str,
-    mounted: &MountedPage,
-    payload: &NavigationPayload,
-    notification: &EffectDelivery,
-) -> ServerMessage {
-    let mut effects = vec![
-        Effect::Morph {
-            target: old_page.to_string(),
-            html: mounted.html.clone(),
-        },
-        notification.effect.clone(),
-        Effect::Navigate {
-            url: url.to_string(),
-        },
-    ];
-    effects.extend(payload.effects.iter().filter_map(|effect| match effect {
-        Effect::Navigate { .. } | Effect::Redirect { .. } | Effect::Remount { .. } => None,
-        Effect::Morph { target, .. } | Effect::Patch { target, .. }
-            if target == old_page
-                || target == &mounted.page
-                || target == "livecell-notifications" =>
-        {
-            None
-        }
-        effect => Some(effect.clone()),
-    }));
-    let mut assets = mounted.assets.clone();
-    assets.extend(&payload.assets);
-    assets.extend(&notification.assets);
-    let descriptors = super::delivery::response_descriptors(
-        &assets,
-        &[
-            &mounted.view_assets,
-            &payload.view_assets,
-            &notification.view_assets,
-        ],
-        super::current_client_region_patch_cap().unwrap_or(false),
-    );
-    ServerMessage {
-        version: PROTOCOL_VERSION,
-        page: mounted.page.clone(),
-        connection: Some(mounted.connection.clone()),
-        csrf: Some(mounted.csrf.clone()),
-        event_id: Some(event_id.to_string()),
-        revision: mounted.revision,
-        returns: payload.returns.clone(),
-        dispatches: payload.dispatches.clone(),
-        error: payload.error.clone(),
-        assets: descriptors,
-        effects,
     }
 }
