@@ -56,6 +56,13 @@ pub(super) fn render_picker(
     crate::sdui::bundles::push_sdui_components(sink);
     crate::sdui::bundles::push_form_widgets(sink);
     let calendar = Calendar::resolve(prepared, ctx, temporal, kind, display);
+    if prepared.field().visible.get(ctx) && prepared.field().is_interactive(ctx) {
+        ctx.offer_local_choice(
+            prepared.field(),
+            &prepared.name,
+            &prepared.control_attributes(),
+        );
+    }
     let interactive = prepared.field().is_interactive(ctx);
     let step_raw = temporal
         .step

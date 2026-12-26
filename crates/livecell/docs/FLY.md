@@ -1019,25 +1019,34 @@ flowchart LR
 
 ### 字段变化后查数据
 
-填完一个字段就要查库或调远端服务，再改同一行的其他字段、在字段下方显示查询结果时，覆盖 `ResourceContract::on_form_change`。新建页和编辑页在字段值按提交语义真正变化后调用它，重复选同一个值不调用。没覆盖的资源行为不变。
+填完一个字段就要查库或调远端服务，再改同一行的其他字段、在字段下方显示查询结果时，为资源类型实现 `FormChangeHandler` 并覆写 `ResourceContract::form_change(&self) -> Option<&dyn FormChangeHandler>` 返回 `Some(self)`。新建页和编辑页在字段值按提交语义真正变化后调用它，重复选同一个值不调用；未提供 `form_change` 的资源（默认返回 `None`）可自动启用本地选择类字段优化，点选无需服务端往返。
 
-<!-- 不编译：示意 ResourceContract 实现中的一个方法，`self.members` 与 `member.card()` 由业务服务提供 -->
+<!-- 不编译：示意 FormChangeHandler 与 ResourceContract::form_change 实现，`self.members` 与 `member.card()` 由业务服务提供 -->
 ```rust,ignore
-async fn on_form_change(
-    &self,
-    viewer: &Viewer,
-    change: &FieldChange,
-    form: &mut FormChangeCtx<'_, '_>,
-) -> Result<(), ResourceError> {
-    if !change.field().ends_with(".promoter") {
-        return Ok(());
+impl FormChangeHandler for MyResource {
+    fn on_form_change<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        change: &'a FieldChange,
+        form: &'a mut FormChangeCtx<'_, '_>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), ResourceError>> + Send + 'a>> {
+        Box::pin(async move {
+            if !change.field().ends_with(".promoter") {
+                return Ok(());
+            }
+            let member = self.members.lookup(viewer, change.as_str().unwrap_or_default()).await?;
+            if let Some(site) = &member.site {
+                form.set(change.sibling("target_ref"), site.as_str());
+            }
+            form.set(change.sibling("$member_card"), member.card());
+            Ok(())
+        })
     }
-    let member = self.members.lookup(viewer, change.as_str().unwrap_or_default()).await?;
-    if let Some(site) = &member.site {
-        form.set(change.sibling("target_ref"), site.as_str());
-    }
-    form.set(change.sibling("$member_card"), member.card());
-    Ok(())
+}
+
+// 在 impl ResourceContract for MyResource 中：
+fn form_change(&self) -> Option<&dyn FormChangeHandler> {
+    Some(self)
 }
 ```
 

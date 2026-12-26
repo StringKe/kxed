@@ -1,4 +1,5 @@
 import type { WireKeyedPatchOp, WireListKey, WirePatchOp } from '../protocol'
+import { isRegionOp, validateRegionOp } from './patch-region'
 import { ELEMENT_NODE, isSafeAttrName, isSafeBoolProp, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE } from './patch-guards'
 import { createSlotScope, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, type BlockAnchor, type KeyedEntry, type SlotScope } from './patch-hydrate'
 
@@ -206,6 +207,8 @@ export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: Wir
       const block = scope.blocks.get(bid)
       if (!isLiveBlockInRoot(root, block, templateHosts)) return false
       if (!validateKeyedBlockOps(root, block, op.KeyedList.ops, templateHosts, state)) return false
+    } else if (isRegionOp(op)) {
+      if (!validateRegionOp(root, op)) return false
     } else if ('FullSync' in op) {
       if (!op.FullSync.html && root.childNodes.length > 0) return false
     } else {

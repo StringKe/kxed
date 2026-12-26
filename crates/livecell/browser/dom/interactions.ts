@@ -5,7 +5,8 @@ import type { CommandTag, KxedResult, WireUpdate } from '../protocol'
 import { batchBytes, batchLimits, longPaths, splitBatch } from './batch-split'
 import { blockedByPending } from './busy-state'
 import type { ClientValidation } from './client-validation'
-import { confirmDirtyFields, DeferredFields, snapshotDirtyFields } from './deferred-fields'
+import { confirmDirtyFields, DeferredFields, snapshotDirtyFields, stageField } from './deferred-fields'
+import { handleLocalDensityChange, tryLocalFieldClick } from './local-fields'
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
@@ -67,6 +68,7 @@ export class KxedInteractions {
       ['dblclick', 'dblclick'],
     ]) {
       document.addEventListener(native, (event) => {
+        if (native === 'change' && handleLocalDensityChange(event.target)) return
         if (native === 'input' || native === 'change') this.deferred.note(event.target)
         if (native === 'input' && event.target instanceof Element && !composing(event)) this.composition.delete(event.target)
         this.interact(event, trigger)
@@ -142,6 +144,7 @@ export class KxedInteractions {
       const metadata = this.json(action.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell action arguments')
       if (!this.passes(action)) return
+      if (tryLocalFieldClick(action, target, params, optimisticField, this.local.optimistic, (el) => this.deferred.note(el), stageField, FIELD_PREFIX)) return
       const op = optimisticField ? this.local.optimistic?.field(action, target, params) : explicitOptimistic ? this.local.optimistic?.control(action, false) : null
       this.send(action, target, params, metadata as Record<string, unknown>, op ?? null)
     } catch (error) {
@@ -170,6 +173,7 @@ export class KxedInteractions {
     this.loadLimits()
     const scope = trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]')
     const values = this.deferred.collect(scope)
+    for (const update of this.local.optimistic?.pendingLocalUpdates() ?? []) if (!values.has(update.path)) values.set(update.path, update.value)
     for (const update of this.flushPendingTimers(true)) values.set(update.path, update.value)
     // 动作自带这次写入：再回传已乐观写好的控件值，服务端会在它上面把 toggle 切回去。
     if (op) values.delete(FIELD_PREFIX + op.path)
@@ -190,6 +194,7 @@ export class KxedInteractions {
     void sent.then(
       () => {
         this.deferred.delivered(scope, updates)
+        this.local.optimistic?.confirmLocal(updates.map((u) => u.path))
         confirmDirtyFields(snaps)
         op?.done()
       },

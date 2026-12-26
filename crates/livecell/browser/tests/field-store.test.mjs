@@ -278,11 +278,29 @@ test('field reads go through the Alpine reactive signal and every write bumps it
 
   tracked.length = 0
   assert.equal(store.get('name'), 'a')
-  assert.deepEqual(tracked, ['get:revision'])
+  assert.ok(tracked.includes('get:revision'))
+  assert.ok(tracked.includes('get:name'))
 
+  // 按路径分桶：写 name 只触发 name，不触发无关路径 other
+  assert.equal(store.get('other'), undefined)
   tracked.length = 0
   store.set('name', 'b')
-  assert.ok(tracked.includes('set:revision'))
+  assert.ok(tracked.includes('set:name'))
+  assert.ok(!tracked.includes('set:other'))
+
+  // 父子路径互推（数组下标、重复条目）：rows 与 rows.0.code 互推更新
+  assert.equal(store.get('rows'), undefined)
+  assert.equal(store.get('rows.0.code'), undefined)
+  tracked.length = 0
+  store.set('rows.0.code', 'SKU-1')
+  assert.ok(tracked.includes('set:rows'))
+  assert.ok(tracked.includes('set:rows.0.code'))
+  assert.ok(!tracked.includes('set:other'))
+
+  tracked.length = 0
+  store.set('rows', [])
+  assert.ok(tracked.includes('set:rows'))
+  assert.ok(tracked.includes('set:rows.0.code'))
 
   tracked.length = 0
   documentListeners.get('input')({})

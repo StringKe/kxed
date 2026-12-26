@@ -276,15 +276,16 @@ impl LivecellRuntime {
         // 带错误的回执里浏览器保留自己的值，改写要由下一次不带错误的渲染再同步。
         let resync_again = force_full_render && state.resync_fields;
         if render {
-            let page_effect = self.render_event_page_effect(
+            if let Some(page_effect) = self.render_event_page_effect(
                 &message.page,
                 state,
                 viewer,
                 &output.validation_errors,
                 &assets,
                 &mut view_assets,
-            );
-            effects.insert(0, page_effect);
+            ) {
+                effects.insert(0, page_effect);
+            }
             state.resync_fields = resync_again;
         } else if effects.iter().any(|effect| {
             matches!(

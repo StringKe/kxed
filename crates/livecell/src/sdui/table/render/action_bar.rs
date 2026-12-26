@@ -9,10 +9,14 @@ use serde_json::json;
 
 pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition, sink: &mut RenderSink<'_>) {
     let rows = &frame.table.rows;
-    if rows.action_bar != position || frame.selected.is_empty() {
+    if rows.action_bar != position || (!rows.selectable && rows.bulk_actions.is_none()) {
         return;
     }
-    if !rows.selectable && rows.bulk_actions.is_none() {
+    let key = format!("table-action-bar:{}", frame.state.table());
+    if frame.selected.is_empty() {
+        sink.render(crate::view! {
+            <div data-livecell-key={&key} style="display:contents"></div>
+        });
         return;
     }
     let texts = ActionBarTexts {
@@ -33,5 +37,10 @@ pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition, sink: &mut 
         .position(position)
         .texts(texts)
         .with_actions(rows.bulk_actions.clone());
-    hooks::inject_selection_bar_hooks(frame, |s| bar.render_schema(&frame.ctx, s), sink);
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        hooks::inject_selection_bar_hooks(frame, |inner| bar.render_schema(&frame.ctx, inner), s);
+    });
+    sink.render(crate::view! {
+        <div data-livecell-key={&key} style="display:contents">{&body}</div>
+    });
 }

@@ -199,6 +199,12 @@ impl Action {
     }
 
     #[cfg(feature = "fly")]
+    pub(crate) fn with_local_choices(mut self) -> Self {
+        self.modal = self.modal.map(Modal::with_local_choices);
+        self
+    }
+
+    #[cfg(feature = "fly")]
     pub(crate) fn bound_record(&self) -> Option<Arc<Value>> {
         self.record.clone()
     }

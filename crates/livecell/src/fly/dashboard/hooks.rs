@@ -31,7 +31,7 @@ pub(super) fn render_dashboard_page<'a>(
             return;
         }
         let empty = serde_json::Value::Null;
-        let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
+        let closure = filters::closure_ctx(&ctx, ctx.peek_schema_state().unwrap_or(&empty));
         let filters_before = filters_before.as_str();
         let filters_after = filters_after.as_str();
         if let Some(schema) = &filter_bar.schema {

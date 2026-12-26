@@ -11,10 +11,23 @@ import { PORTAL_ATTR } from './stack-manager'
 import { writeFieldValue } from './field-write'
 import { markControlDirty, SELECTION_PATH } from './form-dirty'
 
+function fieldPathOverlaps(a: string, b: string): boolean {
+  return a === b || a.startsWith(b + '.') || b.startsWith(a + '.')
+}
+
+function eventFieldPath(target: EventTarget | null): string | null {
+  const dataset = (target as { dataset?: Record<string, string | undefined> } | null)?.dataset
+  if (!dataset) return null
+  const marker = dataset.livecellModel || dataset.livecellBind || dataset.livecellRestore || ''
+  return marker.startsWith(FIELD_PREFIX) ? marker.slice(FIELD_PREFIX.length) : null
+}
+
 // 浏览器侧的 field store 镜像，供 $get/$set 做零往返联动，不能当作计算新值的底（见 docs/LIVECELL.md 7.2）。
 // 读序是「已渲染控件 -> $set 暂存 -> 服务端 store 快照 -> 锁定控件」，快照只含客户端写过的路径，其中仍是 `$ref` 引用的值浏览器不知道全貌，读出 undefined。
+// 按字段路径分桶维护响应式版本号，并在父子路径（如 rows 与 rows.0.code）间互推更新，避免单字段输入触发全页表达式重算。
 export class KxedFieldStore implements KxedFieldState {
   private signal: { revision: number } = { revision: 0 }
+  private pathSignals: Record<string, number> = {}
   private index: Map<string, BindableElement[]> | null = null
   private snapshotText = ''
   private snapshot: Record<string, unknown> = {}
@@ -26,22 +39,25 @@ export class KxedFieldStore implements KxedFieldState {
   ) {}
 
   start() {
-    this.hooks.core('morph.updated', () => this.invalidate())
+    this.hooks.core('morph.updated', (detail) => this.invalidate((detail as { scope?: Element } | undefined)?.scope))
     this.hooks.core('page.changed', () => this.reset())
     this.hooks.core('runtime.destroyed', () => this.reset())
-    document.addEventListener('input', () => this.touch())
-    document.addEventListener('change', () => this.touch())
+    document.addEventListener('input', (event) => this.touchEvent(event))
+    document.addEventListener('change', (event) => this.touchEvent(event))
   }
 
   // Alpine 就绪后把版本号换成 reactive 对象：没有这一步，x-show="$get('kind')==='a'" 只会在挂载时求值一次，联动表达式永远停在初始结果上。
   attach(alpine: AlpineRuntime) {
     if (typeof alpine.reactive !== 'function') return
     this.signal = alpine.reactive({ revision: this.signal.revision })
+    this.pathSignals = alpine.reactive(this.pathSignals)
   }
 
   get(path: string): unknown {
-    // 读一次 revision 建立 Alpine 依赖，值变化时表达式才会重算。
+    // 读全局 reset 版本号与本路径版本号，建立细粒度 Alpine 依赖。
     void this.signal.revision
+    if (!(path in this.pathSignals)) this.pathSignals[path] = 0
+    void this.pathSignals[path]
     const segments = fieldPathSegments(path)
     if (!segments) return undefined
     const controls = this.controls(path)
@@ -70,7 +86,7 @@ export class KxedFieldStore implements KxedFieldState {
     markFormDirty(controls[0] || this.root())
     this.staged.set(path, value)
     stageField(marker)
-    this.touch()
+    this.touchPath(path)
     return true
   }
 
@@ -79,8 +95,9 @@ export class KxedFieldStore implements KxedFieldState {
     return fieldPathSegments(path) ? this.controls(path) : []
   }
 
-  bump() {
-    this.touch()
+  bump(path?: string) {
+    if (path) this.touchPath(path)
+    else this.touchAll()
   }
 
   // 交给命令批次与重挂抓取的暂存更新，取走即清空；`keep` 只读不清，供批次先核对上限。
@@ -157,9 +174,22 @@ export class KxedFieldStore implements KxedFieldState {
     return this.snapshot
   }
 
-  private invalidate() {
+  private invalidate(scope?: Element) {
     this.index = null
-    this.touch()
+    const root = this.root()
+    if (scope && root && scope !== root && typeof root.contains === 'function' && typeof scope.querySelectorAll === 'function' && root.contains(scope)) {
+      const touched = new Set<string>()
+      const elements = scope.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-bind],[data-livecell-restore]')
+      for (let i = 0; i < elements.length; i += 1) {
+        const path = eventFieldPath(elements[i])
+        if (path) touched.add(path)
+      }
+      if (touched.size > 0) {
+        for (const path of touched) this.touchPath(path)
+        return
+      }
+    }
+    this.touchAll()
   }
 
   private reset() {
@@ -168,10 +198,24 @@ export class KxedFieldStore implements KxedFieldState {
     this.index = null
     this.snapshotText = ''
     this.snapshot = {}
-    this.touch()
+    this.touchAll()
   }
 
-  private touch() {
+  private touchEvent(event: Event) {
+    const path = eventFieldPath(event.target)
+    if (path) this.touchPath(path)
+    else this.touchAll()
+  }
+
+  private touchPath(changed: string) {
+    for (const key of Object.keys(this.pathSignals)) {
+      if (fieldPathOverlaps(key, changed)) {
+        this.pathSignals[key] = (this.pathSignals[key] ?? 0) + 1
+      }
+    }
+  }
+
+  private touchAll() {
     this.signal.revision += 1
   }
 }

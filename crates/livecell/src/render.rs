@@ -242,7 +242,13 @@ impl<'a> RenderCtx<'a> {
     }
 
     /// 结构化 schema state。runtime 只搬运它，解释权在 schema 层。
-    pub const fn schema_state(&self) -> Option<&'a Value> {
+    pub fn schema_state(&self) -> Option<&'a Value> {
+        crate::store::local::read(String::new);
+        self.schema_state
+    }
+
+    /// 框架把整份 state 交给 schema 层时用它，逐字段的读取由 schema 层登记。
+    pub(crate) const fn peek_schema_state(&self) -> Option<&'a Value> {
         self.schema_state
     }
 

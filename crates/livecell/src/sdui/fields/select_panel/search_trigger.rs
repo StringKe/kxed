@@ -71,11 +71,10 @@ pub(super) fn render_search_trigger(
     sink.render(view! {
         <div ..shell>
             <input ..input>
-            @if show_clear {
-                {Lazy::new(|s| render_clear_button(ctx, target_ref, false, size, s))}
-            } else {
-                {Lazy::new(render_combobox_chevron)}
+            @if state.clearable {
+                {Lazy::new(|s| render_clear_button(ctx, target_ref, false, size, !show_clear, s))}
             }
+            {Lazy::new(render_combobox_chevron)}
         </div>
     });
 }

@@ -127,9 +127,7 @@ fn panel_option(
                     aria-hidden="true"
                     data-checked={if selected { "true" } else { "false" }}
                 >
-                    @if selected {
-                        {crate::sdui::icons::check()}
-                    }
+                    {crate::sdui::icons::check()}
                 </span>
             }
             @if let Some(lead) = lead.as_ref() {

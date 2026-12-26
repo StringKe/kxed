@@ -130,12 +130,7 @@ impl Middleware for AuthLayer {
             let runtime = Arc::clone(&runtime);
             let next = next.clone();
             async move {
-                crate::auth::stateful::request_cache::scope(
-                    crate::auth::engine::closure_cache::scope(authenticate(
-                        &runtime, request, next,
-                    )),
-                )
-                .await
+                crate::auth::scope_turn_auth_caches(authenticate(&runtime, request, next)).await
             }
         })
     }

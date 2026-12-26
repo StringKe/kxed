@@ -13,7 +13,7 @@ impl LivecellRuntime {
         validation_errors: &BTreeMap<String, Vec<String>>,
         assets: &crate::Assets,
         view_assets: &mut AssetCollector,
-    ) -> Effect {
+    ) -> Option<Effect> {
         let render_started = std::time::Instant::now();
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let mut collections = Default::default();
@@ -62,7 +62,7 @@ impl LivecellRuntime {
                     let mut ops = crate::diff_blocks(prev, curr, &mut state.diff_scratch);
                     if ops.iter().any(|op| matches!(op, PatchOp::FullSync { .. })) {
                         if rendered.html.is_empty() {
-                            return fallback_morph(page, state, rendered.html, true);
+                            return Some(fallback_morph(page, state, rendered.html, true));
                         }
                         ops = vec![PatchOp::FullSync {
                             html: rendered.html.clone(),
@@ -71,7 +71,7 @@ impl LivecellRuntime {
                     if crate::runtime::outbound::validate_patch_ops(&ops, &self.inner.config)
                         .is_ok()
                     {
-                        return commit_patch_frame(
+                        return Some(commit_patch_frame(
                             page,
                             state,
                             ops,
@@ -79,38 +79,44 @@ impl LivecellRuntime {
                             assets,
                             &rendered.view_assets,
                             true,
-                        );
+                        ));
                     }
                 }
-                return fallback_morph(page, state, rendered.html, true);
+                return Some(fallback_morph(page, state, rendered.html, true));
             }
             let effect = fallback_morph(page, state, rendered.html, false);
             state.record_snapshot_baseline(next_snap);
-            return effect;
+            return Some(effect);
         }
 
         state.invalidate_snapshot_baseline();
-        if let Some(ops) = state
-            .last_html
-            .as_deref()
-            .filter(|_| !resync)
-            .and_then(|prev| crate::runtime::page_render::diff_auto_slots(prev, &rendered.html))
-            .filter(|ops| {
-                crate::runtime::outbound::validate_patch_ops(ops, &self.inner.config).is_ok()
-            })
-        {
-            return commit_patch_frame(
-                page,
-                state,
-                ops,
-                rendered.html,
-                assets,
-                &rendered.view_assets,
-                false,
-            );
+        if !resync && let Some(prev) = state.last_html.as_deref() {
+            // 零变化短路：画面字节完全一致时不回发任何界面 Effect。
+            if prev == rendered.html {
+                return None;
+            }
+            if let Some(ops) = crate::runtime::page_render::diff_auto_slots(prev, &rendered.html)
+                .or_else(|| crate::runtime::page_render::diff_html_regions(prev, &rendered.html))
+                .filter(|ops| {
+                    crate::runtime::outbound::validate_patch_ops(ops, &self.inner.config).is_ok()
+                })
+            {
+                if ops.is_empty() {
+                    return None;
+                }
+                return Some(commit_patch_frame(
+                    page,
+                    state,
+                    ops,
+                    rendered.html,
+                    assets,
+                    &rendered.view_assets,
+                    false,
+                ));
+            }
         }
 
-        fallback_morph(page, state, rendered.html, false)
+        Some(fallback_morph(page, state, rendered.html, false))
     }
 }
 

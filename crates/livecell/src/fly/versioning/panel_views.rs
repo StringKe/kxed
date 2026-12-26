@@ -175,8 +175,7 @@ pub(super) fn render_rollback_dialog<S: VersionHistorySource>(
                 <textarea
                     class="kxed-version-rollback-textarea"
                     placeholder={&reason_placeholder}
-                    data-livecell-model={&reason_model}
-                    data-livecell-events="input,change"
+                    data-livecell-bind={&reason_model}
                 >{&confirm.reason}</textarea>
             </label>
             <div class="kxed-version-actions">

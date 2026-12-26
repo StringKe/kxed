@@ -134,11 +134,12 @@ impl DateRangeFilter {
 
     /// 两端各绑一个筛选 key。面板排布没有提交按钮，选定日期就要回传；草稿排布由「查询」统一提交。
     fn part_wire(&self, filter: &PreparedFilter<'_>, key: &str) -> AttrBag {
-        let attrs = AttrBag::new().data("livecell-model", filter.target(key));
         if filter.is_drafting() {
-            attrs
+            AttrBag::new().data("livecell-bind", filter.target(key))
         } else {
-            attrs.data("livecell-events", "change")
+            AttrBag::new()
+                .data("livecell-model", filter.target(key))
+                .data("livecell-events", "change")
         }
     }
 

@@ -23,7 +23,7 @@ export function showRouteProgress(): (immediate?: boolean) => void {
     if (finished) return
     finished = true
     if (!bar.isConnected) return
-    if (immediate) return void bar.remove()
+    if (immediate) return bar.remove()
     const scheduleRemove = () => {
       if (wait > 0) window.setTimeout(() => bar.remove(), wait)
       else bar.remove()

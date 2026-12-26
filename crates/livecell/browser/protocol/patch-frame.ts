@@ -24,6 +24,10 @@ export type WirePatchOp =
   | { ReplaceBlock: { slot: number; html: string } }
   | { PatchChild: { slot: number; ops: WirePatchOp[] } }
   | { KeyedList: { slot: number; ops: WireKeyedPatchOp[] } }
+  | { RegionPatch: { target: string; html: string } }
+  | { RegionInsert: { parent: string; before?: string | null; html: string } }
+  | { RegionRemove: { target: string } }
+  | { RegionMove: { parent: string; target: string; before?: string | null } }
   | { FullSync: { html: string } }
 
 export interface WirePatchFrame {
@@ -140,7 +144,7 @@ function decodeKeyedPatchOp(value: unknown, path: string): WireKeyedPatchOp {
 }
 
 function decodePatchOp(value: unknown, path: string): WirePatchOp {
-  const record = readRecord(value, path, ['SetText', 'SetAttr', 'RemoveAttr', 'SetBoolProp', 'ReplaceBlock', 'PatchChild', 'KeyedList', 'FullSync'], [])
+  const record = readRecord(value, path, ['SetText', 'SetAttr', 'RemoveAttr', 'SetBoolProp', 'ReplaceBlock', 'PatchChild', 'KeyedList', 'RegionPatch', 'RegionInsert', 'RegionRemove', 'RegionMove', 'FullSync'], [])
   const keys = Object.keys(record)
   if (keys.length !== 1) invalid(path, 'must be a single-variant PatchOp')
   const tag = keys[0]
@@ -210,6 +214,43 @@ function decodePatchOp(value: unknown, path: string): WirePatchOp {
       KeyedList: {
         slot: readSafeInteger(inner.slot, `${innerPath}.slot`, MAX_U32),
         ops,
+      },
+    }
+  }
+  if (tag === 'RegionPatch') {
+    const inner = readRecord(record.RegionPatch, innerPath, ['target', 'html'])
+    return {
+      RegionPatch: {
+        target: readString(inner.target, `${innerPath}.target`, MAX_WIRE_FIELD_BYTES),
+        html: readString(inner.html, `${innerPath}.html`, MAX_HTML_BYTES, true),
+      },
+    }
+  }
+  if (tag === 'RegionInsert') {
+    const inner = readRecord(record.RegionInsert, innerPath, ['parent', 'before', 'html'], ['parent', 'html'])
+    return {
+      RegionInsert: {
+        parent: readString(inner.parent, `${innerPath}.parent`, MAX_WIRE_FIELD_BYTES),
+        before: inner.before == null ? null : readString(inner.before, `${innerPath}.before`, MAX_WIRE_FIELD_BYTES),
+        html: readString(inner.html, `${innerPath}.html`, MAX_HTML_BYTES, true),
+      },
+    }
+  }
+  if (tag === 'RegionRemove') {
+    const inner = readRecord(record.RegionRemove, innerPath, ['target'])
+    return {
+      RegionRemove: {
+        target: readString(inner.target, `${innerPath}.target`, MAX_WIRE_FIELD_BYTES),
+      },
+    }
+  }
+  if (tag === 'RegionMove') {
+    const inner = readRecord(record.RegionMove, innerPath, ['parent', 'target', 'before'], ['parent', 'target'])
+    return {
+      RegionMove: {
+        parent: readString(inner.parent, `${innerPath}.parent`, MAX_WIRE_FIELD_BYTES),
+        target: readString(inner.target, `${innerPath}.target`, MAX_WIRE_FIELD_BYTES),
+        before: inner.before == null ? null : readString(inner.before, `${innerPath}.before`, MAX_WIRE_FIELD_BYTES),
       },
     }
   }

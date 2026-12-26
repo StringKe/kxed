@@ -169,13 +169,13 @@ where
     // 命令 panic 只回给发起它的调用方：转交 task group 后的 panic 不算 plugin task 失败，不让 readiness 变红。
     let left = Arc::new(AtomicBool::new(false));
     let caller_left = left.clone();
-    let work = async move {
+    let work = crate::livecell::carry_turn_auth_caches(async move {
         let outcome = AssertUnwindSafe(work).catch_unwind().await;
         if outcome.is_err() && caller_left.load(Ordering::Acquire) {
             tracing::error!(target: "kxed::livecell", "livecell command panicked after its caller left");
         }
         outcome
-    }
+    })
     .in_current_span();
     // task group 满额或已停止接纳：命令没有开始执行，回可重试的 Busy。
     let Ok(command) = tasks.detachable("livecell-command", work) else {

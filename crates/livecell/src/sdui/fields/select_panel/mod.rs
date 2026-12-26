@@ -47,8 +47,13 @@ pub(super) fn render_combobox(
 ) {
     crate::sdui::bundles::push_sdui_components(sink);
     crate::sdui::bundles::push_form_widgets(sink);
-    if state.multiple && field.field.visible.get(ctx) {
-        register_toggled(ctx, &state);
+    if field.field.visible.get(ctx) {
+        if state.multiple {
+            register_toggled(ctx, &state);
+        }
+        if state.interactive {
+            ctx.offer_local_choice(&field.field, state.name, &state.control);
+        }
     }
     let mut list_attrs = AttrBag::new()
         .id(list_id(state.name))
@@ -79,10 +84,10 @@ pub(super) fn render_combobox(
     let mut panel_attrs = AttrBag::new()
         .class(ElementKind::SELECT_PANEL.default_classes())
         .class(ROOT.default_classes())
+        .data("kxed-placeholder", &state.placeholder)
         .attr("x-data", picker_data);
-    if inline_search(&state) {
-        // 触发输入框清空后靠它还原占位，浏览器端读不到别处的占位文字。
-        panel_attrs = panel_attrs.data("kxed-placeholder", &state.placeholder);
+    if state.multiple {
+        panel_attrs = panel_attrs.boolean("data-kxed-select-multiple", true);
     }
     let panel_attrs = panel_attrs
         .attr("x-on:keydown.escape", "escape($event)")
@@ -156,7 +161,7 @@ pub(crate) const SELECT_TRIGGER: ElementKind = ElementKind::new("kxed-select-tri
 
 /// `$field.toggle` 在 store 缺值时按渲染登记建立数组：合并视图里有数组时按视图，没有取值时按展示出来的声明值，否则一次切换会丢掉页面上已选的默认项。
 fn register_toggled(ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) {
-    let collection = match ctx.get(state.name) {
+    let collection = match ctx.peek(state.name) {
         Some(Value::Array(_)) => RenderedCollection::View,
         None | Some(Value::Null) if !state.selected_values.is_empty() => {
             let items = state

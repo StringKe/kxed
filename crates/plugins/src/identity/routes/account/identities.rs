@@ -139,6 +139,7 @@ pub(in crate::identity::routes) async fn set_primary_identity(
             row.updated_by_type = actor.actor_type.clone();
             match state.handle.store().update_identity(row).await {
                 Ok(updated) => {
+                    crate::auth::invalidate_turn_auth_caches();
                     if should_be_primary {
                         chosen = Some(updated);
                     }

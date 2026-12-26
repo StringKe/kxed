@@ -9,8 +9,8 @@ use super::page::{ALL, PageCtx, field, memory_list, memory_search};
 use crate::shop::CURRENCY;
 use crate::shop::catalog::STATUSES;
 use kxed::plugins::livecell::fly::{
-    ActionScope, ActionTarget, ExportAction, ResourceAccess, ResourceAction, ResourceContract,
-    ResourceError, ResourceRoutes,
+    ActionScope, ActionTarget, ExportAction, FormChangeHandler, ResourceAccess, ResourceAction,
+    ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
     BadgeColumn, ClosureCtx, Color, DateColumn, FieldChange, FilterBar, FilterOption,
@@ -152,16 +152,8 @@ impl ResourceContract for Products {
         Ok(data)
     }
 
-    async fn on_form_change(
-        &self,
-        _viewer: &Viewer,
-        change: &FieldChange,
-        form: &mut FormChangeCtx<'_, '_>,
-    ) -> Result<(), ResourceError> {
-        if change.field().starts_with("skus.") && change.field().ends_with(".code") {
-            sku_lookup::on_code_change(&self.ctx.shop, change, form).await?;
-        }
-        Ok(())
+    fn form_change(&self) -> Option<&dyn FormChangeHandler> {
+        Some(self)
     }
 
     fn detail(record: &Value) -> Schema {

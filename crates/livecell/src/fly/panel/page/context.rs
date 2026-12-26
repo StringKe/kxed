@@ -294,6 +294,8 @@ impl super::PanelPage {
             inner_topics: Vec::new(),
             api_tokens_url: None,
             missing: false,
+            shell_epoch: 0,
+            shell_cache: std::sync::Mutex::new(None),
         }
     }
 

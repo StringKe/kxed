@@ -43,6 +43,8 @@ pub(in crate::fly::panel) async fn viewer_apps(shared: &Shared, viewer: &Viewer)
     shared.access.accessible_apps(viewer).await
 }
 
+use super::shell_cache::{SHELL_CONTENT_SLOT, ShellCacheKey};
+
 impl PanelPage {
     /// 详情、编辑与新建页不在侧栏里，只借所属列表的条目激活。面包屑补上当前页一段（`breadcrumb_label`，缺省是页头标题），所属列表那一段因此成为可点的返回路径。
     fn nested_heading(&self) -> Option<String> {
@@ -111,6 +113,20 @@ impl PanelPage {
                 Some(inner) => inner.render(ctx, inner_sink),
             })
         });
+        let tab_title = self.inner.as_ref().and_then(|inner| inner.heading());
+        let status = self.status();
+        let cache_key = ShellCacheKey::from_ctx(
+            self.shell_epoch,
+            &ctx,
+            tab_title.clone(),
+            status,
+            self.inner.is_some(),
+        );
+
+        if self.try_render_cached_shell(&cache_key, &content, sink) {
+            return;
+        }
+
         let mut live = Vec::new();
         if ctx.viewer().is_some() {
             live.extend(
@@ -130,7 +146,7 @@ impl PanelPage {
             .badges
             .as_ref()
             .map(|badges| badges.decorate(&self.navigation));
-        Shell {
+        let shell = Shell {
             shared: &self.shared,
             navigation: decorated.as_ref().unwrap_or(&self.navigation),
             sub_navigation: self.sub_navigation.as_ref(),
@@ -141,11 +157,18 @@ impl PanelPage {
             api_tokens_url: self.api_tokens_url.as_deref(),
             breadcrumb: self.breadcrumb(),
             heading: None,
-            tab_title: self.inner.as_ref().and_then(|inner| inner.heading()),
-            tracked: self.status() != Some(404),
+            tab_title,
+            tracked: status != Some(404),
             live: Some(live),
-        }
-        .render(&ctx, content, sink);
+        };
+        let (shell_html, shell_assets) = crate::sdui::render_with_assets(|shell_sink| {
+            shell.render(
+                &ctx,
+                crate::sdui::PreEscaped(SHELL_CONTENT_SLOT),
+                shell_sink,
+            );
+        });
+        self.store_shell_cache(cache_key, &shell_html, shell_assets, &content, sink);
     }
 }
 

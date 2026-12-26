@@ -8,6 +8,7 @@
 
 | 使用场景 | 需要确认的行为 | 验证入口 |
 | --- | --- | --- |
+| 资源表单覆写了 `ResourceContract::on_form_change` | 该方法拆出为独立 trait `FormChangeHandler`，通过 `ResourceContract::form_change(&self) -> Option<&dyn FormChangeHandler>` 显式声明，未声明的资源自动启用本地选择类字段优化 | [字段变化后查数据](crates/livecell/docs/FLY.md#字段变化后查数据) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
@@ -25,6 +26,13 @@
 下文按[新增](#新增)、[变更](#变更)和[修复](#修复)分类。每类按模块整理，同一功能先列接入方式，再列使用限制。
 
 ### 新增
+
+- **Livecell/SDUI/Fly 界面卡顿全面优化（`kxed-view-core`、`kxed-livecell`、`kxed-plugins`：`sdui`、`fly`、`auth`、`identity`）**。
+  - 按稳定 `id` / `data-livecell-key` 最小区域补丁与零变化短路：新增 `PatchOp::{RegionPatch, RegionInsert, RegionRemove, RegionMove}` 协议操作、服务端零拷贝 HTML 区域差分（`region_diff`）与渲染零变化短路；`PanelPage` 缓存侧栏/顶栏外壳（`CachedShell`），内层表单、弹窗与表格交互仅下发最小变化区域，目标不唯一时 fail-closed 触发重同步。
+  - 本地选择类字段与纯客户端交互：`FormChangeHandler` 独立 trait 替代 `ResourceContract::on_form_change`，未声明后端联动且无实时依赖的弹窗与表单选择类字段通过 `<script data-livecell-local>` 清单在浏览器端零请求当帧更新并跨局部刷新/重连保留；表格密度切换、Toast 关闭及草稿筛选输入改纯本地先行。
+  - 多选勾选与清除键当帧反馈：选项列表常驻勾选图标与清除键，由 `aria-selected` / `data-checked` 与 `hidden` 驱动当帧切换。
+  - 浏览器热路径渲染减负：`morph.updated` 携带局部 `scope`、缓存 `--kxed-delay-busy`、`KxedFieldStore` 拆分为按路径独立订阅信号（含父子路径重叠通知）。
+  - 服务端同轮鉴权与身份查询去重：`crates/plugins` 合并为单 `TURN_CACHES` 作用域，为身份/租户/会话查询提供 in-flight 合并与同轮去重，写操作自动失效，不跳过任何登录、撤销或权限检查。
 
 - **Fly 后台结果可信、`view_content` 主题组合、布局修复与 AI 开发入口（`kxed-livecell`、`kxed`：`fly`、`cli`）**。
   - 结果可信与漏项诊断：`PageContract::run_action` 默认不再返回 `Ok(())`，未绑定 procedure 且未覆写处理器时返回 `fly-operation-not-implemented` 错误；`BooleanEntry` 严格三态区分缺失键与显式 `false`；新增 `diagnose_detail_projection` / `diagnose_detail_value`（只报结构与原因，不泄露真实值）及 `LiveTest::layout_summary()` 有序结构摘要。

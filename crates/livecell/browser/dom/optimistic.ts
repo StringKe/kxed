@@ -11,7 +11,7 @@ import { FIELD_TOGGLE, nextFieldValue, sameValue, selectedIn } from './optimisti
 export interface OptimisticStore {
   get(path: string): unknown
   carriers(path: string): BindableElement[]
-  bump(): void
+  bump(path?: string): void
 }
 
 export interface Plan {
@@ -50,8 +50,10 @@ export class OptimisticOp implements CommandTag {
 }
 
 // 点击当帧改值与选中态，命令照常发送；回执 morph 以服务端为准，更早命令的回执 morph 不能冲掉后点的状态，所以每次 morph 后把尚未收到自己回执的操作按发出顺序重放。命令失败且没有回执 morph 时还原到点击前。
+// 本地字段（无服务端联动的选择类字段）直接写值并记在 localValues 里，不发请求；局部更新、关弹窗再开、断线重连或校验失败后自动还原，直到提交送达才清除。
 export class OptimisticFields {
   private ops: OptimisticOp[] = []
+  private readonly localValues = new Map<string, { method: string; value: unknown; label: string | undefined }>()
 
   constructor(
     private readonly store: OptimisticStore,
@@ -77,6 +79,40 @@ export class OptimisticFields {
       peers: () => clickPeers(method, path).map(([peer, own]) => [peer, selectedIn(method, value, own)]),
       trigger,
     })
+  }
+
+  // 本地字段点击：当帧写值、更新选中态与标签并记入 localValues，不创建在途命令也不发请求。
+  applyLocalField(trigger: HTMLElement, method: string, params: readonly unknown[]): { path: string; value: unknown; carriers: BindableElement[] } | null {
+    const path = params[0]
+    if (typeof path !== 'string' || !fieldPathSegments(path)) return null
+    const next = nextFieldValue(method, this.store.get(path), params)
+    if (!next) return null
+    const value = next.value
+    const label = method === FIELD_TOGGLE ? undefined : labelOf(trigger)
+    this.localValues.set(path, { method, value, label })
+    const carriers = this.store.carriers(path)
+    writeFieldValue(carriers, value)
+    for (const [peer, selected] of clickPeers(method, path).map(([peer, own]) => [peer, selectedIn(method, value, own)] as [HTMLElement, boolean])) {
+      setSelected(peer, selected, null)
+    }
+    if (label !== undefined) for (const element of labelElements(path)) writeLabel(element, label, null)
+    markFormDirty(carriers[0] || trigger)
+    this.store.bump(path)
+    this.changed(path)
+    return { path, value, carriers }
+  }
+
+  confirmLocal(paths: readonly string[]) {
+    for (const full of paths) {
+      const path = full.startsWith(FIELD_PREFIX) ? full.slice(FIELD_PREFIX.length) : full
+      this.localValues.delete(path)
+    }
+  }
+
+  pendingLocalUpdates(): Array<{ path: string; value: unknown }> {
+    const out: Array<{ path: string; value: unknown }> = []
+    for (const [path, entry] of this.localValues) out.push({ path: FIELD_PREFIX + path, value: entry.value })
+    return out
   }
 
   // `{"$toggle": 键}` 这类意图对象由服务端解析，浏览器不猜结果。
@@ -158,7 +194,7 @@ export class OptimisticFields {
     this.paint(op, op.before)
     if (!plan.apply) markFormDirty(this.store.carriers(path)[0] || null)
     else markFormDirty(plan.trigger || null)
-    this.store.bump()
+    this.store.bump(path)
     if (!plan.apply) this.changed(path)
     return op
   }
@@ -177,9 +213,23 @@ export class OptimisticFields {
 
   private replay() {
     const waiting = this.ops.filter((op) => !op.responded)
-    if (waiting.length === 0) return
-    for (const op of waiting) this.paint(op, null)
-    this.store.bump()
+    if (waiting.length === 0 && this.localValues.size === 0) return
+    let touched = false
+    for (const [path, entry] of this.localValues) {
+      const carriers = this.store.carriers(path)
+      if (carriers.length === 0) continue
+      writeFieldValue(carriers, entry.value)
+      for (const [peer, selected] of clickPeers(entry.method, path).map(([peer, own]) => [peer, selectedIn(entry.method, entry.value, own)] as [HTMLElement, boolean])) {
+        setSelected(peer, selected, null)
+      }
+      if (entry.label !== undefined) for (const element of labelElements(path)) writeLabel(element, entry.label, null)
+      touched = true
+    }
+    for (const op of waiting) {
+      this.paint(op, null)
+      touched = true
+    }
+    if (touched) this.store.bump()
   }
 
   private drop() {
@@ -187,6 +237,7 @@ export class OptimisticFields {
       if (op.plan.trigger) delete op.plan.trigger.dataset.kxedOptimisticPending
     }
     this.ops = []
+    this.localValues.clear()
   }
 }
 

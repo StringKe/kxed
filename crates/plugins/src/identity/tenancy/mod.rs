@@ -66,7 +66,11 @@ impl TenancyService {
             deleted_by_id: None,
             deleted_by_type: None,
         };
-        self.identity.store().create_tenant(record).await
+        let created = self.identity.store().create_tenant(record).await?;
+        if created {
+            crate::auth::invalidate_turn_auth_caches();
+        }
+        Ok(created)
     }
 
     /// 开通租户并写入首位管理员成员（租户已存在返回 `Ok(false)`）。
@@ -175,6 +179,7 @@ impl TenancyService {
                 "session not found or revoked".to_owned(),
             ));
         }
+        crate::auth::invalidate_turn_auth_caches();
         Ok(())
     }
 
@@ -182,7 +187,7 @@ impl TenancyService {
         &self,
         tenant_id: &str,
     ) -> Result<Option<TenantRecord>, IdentityError> {
-        self.identity.store().find_tenant(tenant_id).await
+        crate::identity::turn_cache::load_tenant(self.identity.store(), tenant_id).await
     }
 
     pub async fn list_tenants(

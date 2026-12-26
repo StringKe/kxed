@@ -7,7 +7,7 @@ use crate::sdui::{
     Alert, Button, ElementKind, Link, RenderCtx, RenderSink, Schema, SchemaComponent, SchemaNode,
     SchemaRender, observe_wizard, render_with_assets,
 };
-use kxed_view::{Lazy, PreEscaped, RenderSsr, RenderSsrExt, view};
+use kxed_view::{Lazy, PreEscaped, RenderSsr, view};
 
 /// 一次表单渲染所需的完整外壳配置，支持可选取消链接、自定义附加按钮、作用域与开关离开确认。
 pub(crate) struct FormShell<'a> {
@@ -19,6 +19,8 @@ pub(crate) struct FormShell<'a> {
     pub extra_actions: Vec<SchemaNode>,
     pub error: Option<&'a str>,
     pub unsaved: bool,
+    /// 表单没有服务端变化回调：没有联动的选择类字段只在浏览器里改值，提交时一并送达。
+    pub local_choices: bool,
     pub confirm_leave: bool,
     /// 提交按钮是否触发客户端表单校验；回读失败后的只读刷新按钮不校验，避免必填项拦住刷新。
     pub validate_submit: bool,
@@ -32,13 +34,16 @@ pub(crate) fn render_form_shell<'a>(
     ctx: RenderCtx<'a>,
     shell: FormShell<'a>,
 ) -> impl RenderSsr + 'a {
-    let ((fields_html, fields_assets), wizard) = observe_wizard(|| match shell.scope {
-        Some(scope) => render_with_assets(|sink| {
-            let base = crate::sdui::resource::closure_ctx(&ctx).with_render_ctx(&ctx);
-            let scoped = base.for_scope(scope);
-            shell.schema.render_schema(&scoped, sink);
-        }),
-        None => ctx.render(shell.schema).render_with_assets(),
+    let ((fields_html, fields_assets), wizard) = observe_wizard(|| {
+        render_with_assets(|sink| {
+            let base = crate::sdui::resource::closure_ctx(&ctx)
+                .with_render_ctx(&ctx)
+                .with_local_choices(shell.local_choices);
+            match shell.scope {
+                Some(scope) => shell.schema.render_schema(&base.for_scope(scope), sink),
+                None => shell.schema.render_schema(&base, sink),
+            }
+        })
     });
     // 未到最后一步时「下一步」是这一屏唯一的主按钮。
     let submit = match (shell.submit, wizard) {

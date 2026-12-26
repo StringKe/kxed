@@ -275,7 +275,7 @@ impl TenancyService {
             .await?;
         let mut out = Vec::with_capacity(memberships.len());
         for m in memberships {
-            if let Some(t) = self.identity.store().find_tenant(&m.tenant_id).await? {
+            if let Some(t) = self.find_tenant(&m.tenant_id).await? {
                 out.push(t);
             }
         }
@@ -287,11 +287,6 @@ impl TenancyService {
         tenant_id: &str,
         user_id: i64,
     ) -> Result<Option<String>, IdentityError> {
-        Ok(self
-            .identity
-            .store()
-            .find_active_membership(tenant_id, user_id)
-            .await?
-            .map(|m| m.role))
+        crate::identity::turn_cache::load_role(self.identity.store(), tenant_id, user_id).await
     }
 }

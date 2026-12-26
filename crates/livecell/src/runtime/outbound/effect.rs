@@ -135,6 +135,77 @@ pub(super) fn validate_patch_ops(
             crate::PatchOp::ReplaceBlock { html, .. } | crate::PatchOp::FullSync { html } => {
                 html_field(html, budget, config)?;
             }
+            crate::PatchOp::RegionPatch { target, html } => {
+                budget.field(
+                    target,
+                    depth + 1,
+                    MAX_BROWSER_WIRE_FIELD_BYTES,
+                    false,
+                    "patch region target",
+                )?;
+                html_field(html, budget, config)?;
+            }
+            crate::PatchOp::RegionInsert {
+                parent,
+                before,
+                html,
+            } => {
+                budget.field(
+                    parent,
+                    depth + 1,
+                    MAX_BROWSER_WIRE_FIELD_BYTES,
+                    false,
+                    "patch region parent",
+                )?;
+                if let Some(anchor) = before {
+                    budget.field(
+                        anchor,
+                        depth + 1,
+                        MAX_BROWSER_WIRE_FIELD_BYTES,
+                        false,
+                        "patch region before",
+                    )?;
+                }
+                html_field(html, budget, config)?;
+            }
+            crate::PatchOp::RegionRemove { target } => {
+                budget.field(
+                    target,
+                    depth + 1,
+                    MAX_BROWSER_WIRE_FIELD_BYTES,
+                    false,
+                    "patch region target",
+                )?;
+            }
+            crate::PatchOp::RegionMove {
+                parent,
+                target,
+                before,
+            } => {
+                budget.field(
+                    parent,
+                    depth + 1,
+                    MAX_BROWSER_WIRE_FIELD_BYTES,
+                    false,
+                    "patch region parent",
+                )?;
+                budget.field(
+                    target,
+                    depth + 1,
+                    MAX_BROWSER_WIRE_FIELD_BYTES,
+                    false,
+                    "patch region target",
+                )?;
+                if let Some(anchor) = before {
+                    budget.field(
+                        anchor,
+                        depth + 1,
+                        MAX_BROWSER_WIRE_FIELD_BYTES,
+                        false,
+                        "patch region before",
+                    )?;
+                }
+            }
             crate::PatchOp::PatchChild { ops: child_ops, .. } => {
                 validate_patch_ops(child_ops, depth + 1, budget, config)?;
             }

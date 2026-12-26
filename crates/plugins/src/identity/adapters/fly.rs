@@ -95,10 +95,7 @@ impl AccountService for FlyIdentityAdapter {
         security_stamp: &str,
     ) -> Result<bool, AccountError> {
         let user_id = self.guard.account_id_of(viewer)?;
-        let user = self
-            .handle
-            .store()
-            .find_user_by_id(user_id)
+        let user = crate::identity::turn_cache::load_user(self.handle.store(), user_id)
             .await
             .map_err(map_identity_to_account_err)?;
         Ok(user.is_some_and(|u| {
@@ -114,10 +111,7 @@ impl AccountService for FlyIdentityAdapter {
             Err(AccountError::Denied) => return Ok(false),
             Err(err) => return Err(err),
         };
-        let user = self
-            .handle
-            .store()
-            .find_user_by_id(user_id)
+        let user = crate::identity::turn_cache::load_user(self.handle.store(), user_id)
             .await
             .map_err(map_identity_to_account_err)?;
         if !user.is_some_and(|u| u.is_operable() && u.realm_id == self.realm_id) {
@@ -273,10 +267,7 @@ impl AccountService for FlyIdentityAdapter {
         viewer: &Viewer,
     ) -> Result<Option<AccountPrincipal>, AccountError> {
         let user_id = self.guard.account_id_of(viewer)?;
-        let user = self
-            .handle
-            .store()
-            .find_user_by_id(user_id)
+        let user = crate::identity::turn_cache::load_user(self.handle.store(), user_id)
             .await
             .map_err(map_identity_to_account_err)?;
         Ok(user.filter(User::is_operable).map(|u| AccountPrincipal {

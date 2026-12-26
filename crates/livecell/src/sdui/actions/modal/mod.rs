@@ -74,6 +74,7 @@ pub struct Modal {
     preview: bool,
     preview_submit_label: Option<Closure<String>>,
     preview_confirm_label: Option<Closure<String>>,
+    local_choices: bool,
     assets: Assets,
 }
 
@@ -100,6 +101,7 @@ impl Default for Modal {
             preview: false,
             preview_submit_label: None,
             preview_confirm_label: None,
+            local_choices: false,
             assets: Assets::default(),
         }
     }
@@ -239,12 +241,21 @@ impl Modal {
         self
     }
 
+    /// 弹窗表单由框架持有、没有服务端变化回调时开启：没有联动的选择类字段只在浏览器里改值，提交时一并送达。
+    #[cfg(feature = "fly")]
+    pub(crate) const fn with_local_choices(mut self) -> Self {
+        self.local_choices = true;
+        self
+    }
+
     pub(crate) const fn fills_from_record(&self) -> bool {
         self.fill_from_record
     }
 
     pub(super) fn form_ctx<'a>(&self, ctx: &'a ClosureCtx<'a>, scope: &'a str) -> ClosureCtx<'a> {
-        let mut form = ctx.for_page_scope(scope);
+        let mut form = ctx
+            .for_page_scope(scope)
+            .with_local_choices(self.local_choices);
         if self.fill_from_record {
             if form.record().is_none()
                 && let Some(rec) = ctx.row_record()

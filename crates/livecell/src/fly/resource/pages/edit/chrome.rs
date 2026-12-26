@@ -72,6 +72,7 @@ impl<R: ResourceContract> EditPage<R> {
                     .as_ref()
                     .map(PendingSaveConfirm::confirm),
                 unsaved: !self.refresh_pending && (self.form.is_dirty() || self.version.restored()),
+                local_choices: self.resource.form_change().is_none(),
                 submit_any_step: true,
             },
             !self.refresh_pending,

@@ -86,6 +86,7 @@ impl FlyIdentityService {
     }
 
     pub(super) async fn notify_membership(&self, change: MembershipChange) {
+        crate::auth::invalidate_turn_auth_caches();
         if let Some(hook) = &self.membership_hook {
             hook.on_change(change).await;
         }

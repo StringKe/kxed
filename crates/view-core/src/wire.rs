@@ -38,6 +38,29 @@ pub enum PatchOp {
         slot: u32,
         ops: Vec<KeyedPatchOp>,
     },
+    /// 按页内唯一稳定标识（`id:<val>` 或 `key:<val>`）局部比对更新最小区域。
+    RegionPatch {
+        target: String,
+        html: String,
+    },
+    /// 在唯一父标识内按可选锚点标识插入新区域。
+    RegionInsert {
+        parent: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+        html: String,
+    },
+    /// 移除页内唯一稳定标识对应的元素。
+    RegionRemove {
+        target: String,
+    },
+    /// 在唯一父标识内移动唯一子元素到锚点前（或末尾）。
+    RegionMove {
+        parent: String,
+        target: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        before: Option<String>,
+    },
     FullSync {
         html: String,
     },

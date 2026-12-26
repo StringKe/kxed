@@ -69,3 +69,26 @@ fn derived_spec(code: &str) -> Option<String> {
         .collect();
     (!parts.is_empty()).then(|| parts.join(" / "))
 }
+
+impl kxed::plugins::livecell::fly::FormChangeHandler for super::Products {
+    fn on_form_change<'a>(
+        &'a self,
+        _: &'a kxed::plugins::livecell::sdui::Viewer,
+        change: &'a FieldChange,
+        form: &'a mut FormChangeCtx<'_, '_>,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<(), kxed::plugins::livecell::fly::ResourceError>,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            if change.field().starts_with("skus.") && change.field().ends_with(".code") {
+                on_code_change(&self.ctx.shop, change, form).await?;
+            }
+            Ok(())
+        })
+    }
+}

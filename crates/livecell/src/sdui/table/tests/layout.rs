@@ -54,7 +54,8 @@ async fn every_density_renders_and_round_trips_through_the_url() {
         assert!(page.contains("aria-selected=\"true\" data-kxed-label="));
         assert!(page.contains(&format!("data-kxed-value=\"{}\"", density.as_str())));
         assert!(page.contains(&format!("value=\"{}\"", density.as_str())));
-        assert!(page.contains("data-livecell-model=\"field:$table.users.density\""));
+        assert!(page.contains("data-kxed-density-select=\"users_density\""));
+        assert!(!page.contains("data-livecell-model=\"field:$table.users.density\""));
     }
 
     let mut state = located(None).await;

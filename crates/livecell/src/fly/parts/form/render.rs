@@ -120,6 +120,7 @@ impl FlyForm {
                 extra_actions: options.extra_actions,
                 error: self.form_error.as_deref(),
                 unsaved: self.is_dirty(),
+                local_choices: false,
                 confirm_leave: self.confirm_leave && !options.read_only,
                 validate_submit: !self.refresh_pending,
                 submit_any_step: self.submit_any_step,

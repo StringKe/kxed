@@ -37,7 +37,7 @@ pub(super) fn issue_card<'a>(page: &'a ApiTokensPage, ctx: &'a RenderCtx<'a>) ->
                                 maxlength=&max_len
                                 autocomplete="off"
                                 data-1p-ignore="true"
-                                data-livecell-model="field:name"
+                                data-livecell-bind="field:name"
                                 disabled={page.impersonating}
                             >
                         </div>
@@ -110,7 +110,7 @@ fn render_abilities_block(page: &ApiTokensPage, ctx: &RenderCtx<'_>, sink: &mut 
                     id=input_id
                     name="abilities"
                     value=&ability.code
-                    data-livecell-model="field:abilities"
+                    data-livecell-bind="field:abilities"
                     data-livecell-value="array"
                     data-livecell-events="change"
                     checked={is_checked}

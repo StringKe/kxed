@@ -150,8 +150,13 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
     list.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     edges?.sync()
   }
-  const sync = () => {
-    self.tabs = pin(remember(readTabs(key()), currentTab(root, window.location)), homeTab(root))
+  let lastSyncKey = ''
+  const sync = (force = false) => {
+    const cur = currentTab(root, window.location)
+    const syncKey = `${key()}|${cur.path}|${cur.title}`
+    if (!force && syncKey === lastSyncKey) return
+    lastSyncKey = syncKey
+    self.tabs = pin(remember(readTabs(key()), cur), homeTab(root))
     writeTabs(key(), self.tabs)
     paint()
   }
@@ -163,8 +168,10 @@ export function tabsBar(kxed: KxedBrowser): Component<TabsBarState> {
       const host = this.$refs.edges
       const list = this.$refs.list
       if (host && list) edges = scrollEdges(host, list)
-      sync()
-      dispose = kxed.hook('morph.updated', () => {
+      sync(true)
+      dispose = kxed.hook('morph.updated', (detail) => {
+        const scope = (detail as { scope?: Element } | undefined)?.scope
+        if (scope && !scope.contains(root) && !root.contains(scope)) return
         if (root.isConnected) sync()
       })
     },

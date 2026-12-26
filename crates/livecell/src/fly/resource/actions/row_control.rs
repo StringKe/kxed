@@ -200,7 +200,8 @@ pub(super) fn build_row_control(
         .clone()
         .action(method)
         .key(key)
-        .arguments(arguments);
+        .arguments(arguments)
+        .with_local_choices();
     if action.has_preview() {
         act = act.map_modal(|modal| action.apply_preview_to_modal(modal));
     }

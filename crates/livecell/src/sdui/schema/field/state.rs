@@ -253,7 +253,7 @@ fn push_unique(messages: &mut Vec<String>, message: String) {
 }
 
 fn bind_text(prepared: &PreparedField<'_>, authored: String) -> String {
-    match prepared.ctx().get(&prepared.name) {
+    match prepared.ctx().peek(&prepared.name) {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Number(number)) => number.to_string(),
         Some(Value::Bool(flag)) => flag.to_string(),
@@ -271,14 +271,14 @@ fn scalar_text(value: &Value) -> Option<String> {
 }
 
 fn stored_values(prepared: &PreparedField<'_>) -> Option<Vec<String>> {
-    match prepared.ctx().get(&prepared.name)? {
+    match prepared.ctx().peek(&prepared.name)? {
         Value::Array(values) => Some(values.iter().filter_map(scalar_text).collect()),
         value => scalar_text(value).map(|value| vec![value]),
     }
 }
 
 fn bind_flag(prepared: &PreparedField<'_>, authored: bool) -> bool {
-    match prepared.ctx().get(&prepared.name) {
+    match prepared.ctx().peek(&prepared.name) {
         Some(value @ (Value::Bool(_) | Value::String(_) | Value::Number(_))) => {
             is_truthy(Some(value))
         }

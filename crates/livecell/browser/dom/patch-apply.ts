@@ -2,6 +2,7 @@ import type { WireKeyedPatchOp, WirePatchOp } from '../protocol'
 import { captureUnconfirmedControlsInNodes, clearControlDirty, restoreUnconfirmedControlsInNodes } from './form-dirty'
 import { atomicMoveNode, checkTemplateId, ELEMENT_NODE, isClientOpenState, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeBoolProp, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE } from './patch-guards'
 import { findUniqueNestedRef, hydrateBlockContent, insertKeyedItem, isLiveBlockInRoot, isLiveNodeInRoot, itemNodes, refNode, type SlotScope } from './patch-hydrate'
+import { applyRegionOp, isRegionOp } from './patch-region'
 import { listKeyToString } from './patch-validate'
 
 const BOOL_PROP_DOM_MAP: Record<string, string> = {
@@ -29,6 +30,7 @@ export interface PatchApplyHost {
   isProtected(el: Element, force?: boolean): boolean
   applyFullSyncOp(html: string, seq?: number, templateId?: number | string): boolean
   applyFullSyncWire(html: string): boolean
+  onRegionMutated?(el: Element): void
 }
 
 export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedViewPatchOp, allowNestedFallback = false): boolean {
@@ -270,6 +272,12 @@ export function applyWireOpInScope(host: PatchApplyHost, scope: SlotScope, op: W
     for (const keyedOp of op.KeyedList.ops) {
       if (!applyKeyedWireOp(host, scope, op.KeyedList.slot, keyedOp)) return false
     }
+    return true
+  }
+  if (isRegionOp(op)) {
+    const mutated = applyRegionOp(host.root, op)
+    if (!mutated) return false
+    host.onRegionMutated?.(mutated)
     return true
   }
   if ('FullSync' in op) return host.applyFullSyncWire(op.FullSync.html)

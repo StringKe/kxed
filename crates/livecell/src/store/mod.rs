@@ -9,6 +9,7 @@ mod date;
 mod duplicate;
 mod identity;
 mod item_paths;
+pub(crate) mod local;
 mod locked;
 mod long;
 mod merge;

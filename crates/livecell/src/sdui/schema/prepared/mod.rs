@@ -154,6 +154,10 @@ impl<'a> PreparedField<'a> {
             .wrapper_attributes(&ctx)
             .class(ElementKind::FIELD.default_classes())
             .data("livecell-field", &self.name)
+            .data(
+                "livecell-key",
+                format!("field:{}", ctx.item_path(&self.name)),
+            )
             .attr("x-data", self.field.wrapper_data.get(&ctx));
         if let Some(condition) = &self.field.visible_when {
             attrs = attrs.attr("x-show", condition.expression(&ctx));
@@ -186,7 +190,7 @@ impl<'a> PreparedField<'a> {
             .field
             .visible_when
             .as_ref()
-            .is_some_and(|condition| !condition.matches(ctx));
+            .is_some_and(|condition| !condition.matches_for_x_show(ctx));
         let declarations: Vec<String> = self
             .field
             .column_span

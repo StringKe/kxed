@@ -5,11 +5,17 @@ import { cssMilliseconds } from './css-time'
 // 点击由派发层按 data-kxed-busy 拦截；视觉旋转指示与忙碌光标由 data-kxed-busy-delayed 在 150ms（或 --kxed-delay-busy）后才挂载，短往返零闪烁且保留按下触觉反馈。
 export const BUSY_DELAY_MS = 150
 
+const cachedBusyDelayByRoot = new WeakMap<Element, number>()
+
 function busyDelayMs(target: HTMLElement): number {
   if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') return BUSY_DELAY_MS
+  const root = typeof document !== 'undefined' ? document.documentElement : null
+  if (root && cachedBusyDelayByRoot.has(root)) return cachedBusyDelayByRoot.get(root)!
   try {
-    const parsed = cssMilliseconds(window.getComputedStyle(target), '--kxed-delay-busy', BUSY_DELAY_MS)
-    return parsed >= 0 ? parsed : BUSY_DELAY_MS
+    const parsed = cssMilliseconds(window.getComputedStyle(root || target), '--kxed-delay-busy', BUSY_DELAY_MS)
+    const value = parsed >= 0 ? parsed : BUSY_DELAY_MS
+    if (root) cachedBusyDelayByRoot.set(root, value)
+    return value
   } catch {
     return BUSY_DELAY_MS
   }
@@ -75,9 +81,9 @@ export class BusyState {
       this.timers.delete(target)
       if (target.dataset.kxedBusy !== 'true' || target.isConnected === false) return
       target.dataset.kxedBusyDelayed = 'true'
-      if (!this.titles.has(target) && !target.getAttribute('title')) {
+      if (!this.titles.has(target) && (typeof target.getAttribute !== 'function' || !target.getAttribute('title'))) {
         this.titles.set(target, null)
-        target.setAttribute('title', busyTitle(target))
+        target.setAttribute?.('title', busyTitle(target))
       }
     }
     if (delay === 0) {

@@ -289,9 +289,12 @@ async fn the_toolbar_puts_search_first_and_settings_last() {
         "搜索框左侧带不参与读屏的放大镜：{html}"
     );
     let (_, settings) = html.split_at(options);
-    assert!(settings.contains("field:$table.users.density"), "{html}");
+    assert!(
+        settings.contains("data-kxed-density-select=\"users_density\""),
+        "{html}"
+    );
     assert!(settings.contains("field:$table.users.cols"), "{html}");
-    assert!(!html[search..options].contains("field:$table.users.density"));
+    assert!(!html[search..options].contains("data-kxed-density-select"));
 }
 
 #[tokio::test]

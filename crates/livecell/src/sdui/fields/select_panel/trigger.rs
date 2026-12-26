@@ -108,8 +108,9 @@ pub(super) fn render_trigger(
                         }
                     }
                 </span>
-                @if show_clear {
-                    {Lazy::new(|s| render_clear_button(ctx, target_ref, true, size, s))}
+                @if state.interactive && state.clearable {
+                    {Lazy::new(|s| render_clear_button(ctx, target_ref, true, size, !show_clear, s))}
+                    {Lazy::new(|s| render_chevron_toggle(show_clear, s))}
                 } else {
                     {Lazy::new(render_combobox_chevron)}
                 }
@@ -138,8 +139,9 @@ pub(super) fn render_trigger(
                     {Lazy::new(|s| render_placeholder_span(&state.placeholder, s))}
                 }
             </span>
-            @if show_clear {
-                {Lazy::new(|s| render_clear_button(ctx, target_ref, false, size, s))}
+            @if state.interactive && state.clearable {
+                {Lazy::new(|s| render_clear_button(ctx, target_ref, false, size, !show_clear, s))}
+                {Lazy::new(|s| render_chevron_toggle(show_clear, s))}
             } else {
                 {Lazy::new(render_combobox_chevron)}
             }
@@ -152,6 +154,7 @@ pub(super) fn render_clear_button(
     target: &str,
     multiple: bool,
     size: Size,
+    hidden: bool,
     sink: &mut RenderSink<'_>,
 ) {
     let params = if multiple {
@@ -162,12 +165,15 @@ pub(super) fn render_clear_button(
     };
     // 清除键保持可聚焦：有键盘替代操作后照 Mantine 改成 tabindex -1 加 aria-hidden。
     // 单选的替代操作是 allowDeselect（对已选项再按回车取消选中，层 2 做 Select 时补），多选是触发器上的 Backspace。
-    let extra = AttrBag::new()
+    let mut extra = AttrBag::new()
         .class("kxed-select-clear")
         .data("livecell-click", crate::sdui::FIELD_SELECT)
         .data("livecell-params", params)
         .attr("x-on:keydown.enter.stop", "")
         .attr("x-on:keydown.space.stop", "");
+    if hidden {
+        extra = extra.boolean("hidden", true);
+    }
     crate::sdui::close_button(
         ctx.sdui("sdui-clear-selection"),
         size,
@@ -175,6 +181,18 @@ pub(super) fn render_clear_button(
         extra,
     )
     .render_to(sink);
+}
+
+fn render_chevron_toggle(hidden: bool, sink: &mut RenderSink<'_>) {
+    if hidden {
+        sink.render(view! {
+            <span class="kxed-combobox-chevron" aria-hidden="true" hidden="">
+                {crate::sdui::icons::chevron_down()}
+            </span>
+        });
+    } else {
+        render_combobox_chevron(sink);
+    }
 }
 
 fn render_placeholder_span(placeholder: &str, sink: &mut RenderSink<'_>) {

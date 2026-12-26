@@ -180,6 +180,7 @@ impl FlyIdentityAdapter {
             .update_identity(target)
             .await
             .map_err(map_identity_to_account_err)?;
+        crate::auth::invalidate_turn_auth_caches();
         Ok(())
     }
 

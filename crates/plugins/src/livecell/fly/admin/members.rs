@@ -60,6 +60,7 @@ impl FlyAdmin<'_> {
         let added = self.admin.add_member_in_tenant(user, tenant, role).await;
         let added = added.map_err(|error| self.failure(error))?;
         if added {
+            crate::auth::invalidate_turn_auth_caches();
             self.record("member.add", Some(user), Some(tenant), Some(role));
         }
         Ok(added)
@@ -82,6 +83,7 @@ impl FlyAdmin<'_> {
             .update_member_in_tenant(user, tenant, role)
             .await
             .map_err(|e| self.failure(e))?;
+        crate::auth::invalidate_turn_auth_caches();
         self.emit(AccountLifecycleEvent::MemberRoleChanged {
             user_id: user,
             tenant_id: tenant.to_owned(),
@@ -103,6 +105,7 @@ impl FlyAdmin<'_> {
             .remove_member_in_tenant(user, tenant)
             .await
             .map_err(|e| self.failure(e))?;
+        crate::auth::invalidate_turn_auth_caches();
         self.emit(AccountLifecycleEvent::MemberRemoved {
             user_id: user,
             tenant_id: tenant.to_owned(),

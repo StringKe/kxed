@@ -36,8 +36,9 @@ pub(super) fn sibling_values(name: &str, ctx: &ClosureCtx<'_>) -> Vec<String> {
         return Vec::new();
     };
     let pointer = |head: &[&str]| head.iter().map(|s| format!("/{s}")).collect::<String>();
+    ctx.track(&segments[..at].join("."));
     let Some(rows) = ctx
-        .get("")
+        .peek("")
         .and_then(|root| root.pointer(&pointer(&segments[..at])))
         .and_then(Value::as_array)
     else {

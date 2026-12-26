@@ -108,8 +108,12 @@ impl NumberRangeFilter {
             )
             .attr("value", filter.text(key))
             .attr("placeholder", &label)
-            .aria("label", &label)
-            .data("livecell-model", filter.target(key));
+            .aria("label", &label);
+        if filter.is_drafting() {
+            input_attrs = input_attrs.data("livecell-bind", filter.target(key));
+        } else {
+            input_attrs = input_attrs.data("livecell-model", filter.target(key));
+        }
         let default_step = if self.integer { "1" } else { "any" };
         input_attrs = input_attrs.attr("step", step.as_deref().unwrap_or(default_step));
         if let (Ok(min), Ok(max)) = (

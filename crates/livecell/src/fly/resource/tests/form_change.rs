@@ -70,23 +70,8 @@ impl ResourceContract for Bindings {
         )
     }
 
-    async fn on_form_change(
-        &self,
-        _viewer: &Viewer,
-        change: &FieldChange,
-        form: &mut FormChangeCtx<'_, '_>,
-    ) -> Result<(), ResourceError> {
-        if !change.field().ends_with(".promoter") {
-            return Ok(());
-        }
-        let input = change.as_str().unwrap_or_default();
-        self.lookups.lock().unwrap().push(input.to_string());
-        let (site, card) = lookup(input)?;
-        if let Some(site) = site {
-            form.set(change.sibling("target_ref"), site);
-        }
-        form.set(change.sibling("$card"), card);
-        Ok(())
+    fn form_change(&self) -> Option<&dyn crate::fly::FormChangeHandler> {
+        Some(self)
     }
 
     fn record_id(record: &Value) -> u64 {
@@ -127,6 +112,30 @@ impl ResourceContract for Bindings {
     }
 }
 
+impl crate::fly::FormChangeHandler for Bindings {
+    fn on_form_change<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        change: &'a FieldChange,
+        form: &'a mut FormChangeCtx<'_, '_>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), ResourceError>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            if !change.field().ends_with(".promoter") {
+                return Ok(());
+            }
+            let input = change.as_str().unwrap_or_default();
+            self.lookups.lock().unwrap().push(input.to_string());
+            let (site, card) = lookup(input)?;
+            if let Some(site) = site {
+                form.set(change.sibling("target_ref"), site);
+            }
+            form.set(change.sibling("$card"), card);
+            Ok(())
+        })
+    }
+}
+
 fn record() -> Value {
     json!({
         "id": 1,
@@ -156,14 +165,23 @@ fn runtime(bindings: &Bindings) -> LivecellRuntime {
 }
 
 fn rendered(reply: &ServerMessage) -> String {
-    reply
-        .effects
-        .iter()
-        .filter_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .collect()
+    let mut out = String::new();
+    for effect in &reply.effects {
+        match effect {
+            Effect::Morph { html, .. } => out.push_str(html),
+            Effect::Patch { frame, .. } => {
+                for op in &frame.ops {
+                    match op {
+                        kxed_view::PatchOp::RegionPatch { html, .. }
+                        | kxed_view::PatchOp::RegionInsert { html, .. } => out.push_str(html),
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 #[tokio::test]

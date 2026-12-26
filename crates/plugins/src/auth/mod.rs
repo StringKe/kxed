@@ -37,8 +37,29 @@ mod redis;
 mod scope;
 mod stateful;
 mod trace;
-#[cfg(feature = "livecell")]
+pub(crate) mod turn_caches;
+#[cfg(all(test, feature = "livecell-fly"))]
 pub(crate) use stateful::request_cache;
+
+/// 在当前异步任务上开启请求/回合级的全部认证、授权闭包、身份与 viewer 缓存作用域，结束即释放。
+pub(crate) fn scope_turn_auth_caches<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    turn_caches::scope(future)
+}
+
+/// 将当前任务的回合级认证、授权闭包、身份与 viewer 缓存句柄带入新 spawn 的任务（仅限本回合生命周期）。
+#[cfg(feature = "livecell")]
+pub(crate) fn carry_turn_auth_caches<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    turn_caches::carry(future)
+}
+
+/// 清空当前请求/回合内的全部认证、授权闭包、身份与 viewer 缓存，防止同回合写后读到陈旧权限或会话状态。
+pub(crate) fn invalidate_turn_auth_caches() {
+    turn_caches::invalidate_all();
+}
 pub mod sync;
 mod two_factor;
 

@@ -7,18 +7,84 @@ use kxed_core::plugin::AppState;
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
 use kxed_livecell::Viewer;
 use kxed_runtime::procedure::{Credential, IdentityResolution};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(feature = "auth"))]
+use std::sync::Mutex;
 
 type Resolved = Option<(Credential, Option<Arc<Identity>>)>;
 
-tokio::task_local! {
-    static TURN: Mutex<Resolved>;
+#[derive(Default)]
+pub(crate) struct ViewerIdentityCache {
+    resolved: Resolved,
 }
 
+impl ViewerIdentityCache {
+    pub(crate) fn clear(&mut self) {
+        self.resolved = None;
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+tokio::task_local! {
+    static TURN: Arc<Mutex<ViewerIdentityCache>>;
+}
+
+#[cfg(all(test, feature = "auth"))]
 pub(crate) fn within_turn<F: std::future::Future>(
     future: F,
 ) -> impl std::future::Future<Output = F::Output> {
-    TURN.scope(Mutex::new(None), future)
+    crate::auth::turn_caches::scope_with(
+        |caches| {
+            caches.viewer = Arc::new(parking_lot::Mutex::new(ViewerIdentityCache::default()));
+        },
+        future,
+    )
+}
+
+#[cfg(not(feature = "auth"))]
+pub(crate) fn within_turn<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    TURN.scope(Arc::new(Mutex::new(ViewerIdentityCache::default())), future)
+}
+
+#[cfg(feature = "auth")]
+pub(crate) fn ensure_turn<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    if crate::auth::turn_caches::is_scoped() {
+        futures_util::future::Either::Left(future)
+    } else {
+        futures_util::future::Either::Right(crate::auth::turn_caches::scope(future))
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+pub(crate) fn ensure_turn<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    if TURN.try_with(|_| ()).is_ok() {
+        futures_util::future::Either::Left(future)
+    } else {
+        futures_util::future::Either::Right(within_turn(future))
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+pub(crate) fn carry<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    match TURN.try_with(Arc::clone) {
+        Ok(turn) => futures_util::future::Either::Left(TURN.scope(turn, future)),
+        Err(_) => futures_util::future::Either::Right(future),
+    }
+}
+
+#[cfg(feature = "auth")]
+pub(crate) fn invalidate() {
+    if let Some(cache) = crate::auth::turn_caches::current_viewer() {
+        cache.lock().clear();
+    }
 }
 
 /// 校验无 `auth_session` 的 `Viewer` 是否来自经 HMAC 验签且未吊销的 Fly 无状态 SSO Cookie。
@@ -79,17 +145,43 @@ pub(crate) async fn resolve(
         }
         Err(error) => return Err(error),
     };
-    let _ = TURN.try_with(|turn| {
-        *turn.lock().unwrap_or_else(|poison| poison.into_inner()) =
-            Some((credential, resolved.clone()))
-    });
+    store_cached(credential, resolved.clone());
     Ok(resolved)
 }
 
+#[cfg(feature = "auth")]
+fn store_cached(credential: Credential, resolved: Option<Arc<Identity>>) {
+    if let Some(cache) = crate::auth::turn_caches::current_viewer() {
+        cache.lock().resolved = Some((credential, resolved));
+    }
+}
+
+#[cfg(not(feature = "auth"))]
+fn store_cached(credential: Credential, resolved: Option<Arc<Identity>>) {
+    let _ = TURN.try_with(|turn| {
+        turn.lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .resolved = Some((credential, resolved));
+    });
+}
+
+#[cfg(feature = "auth")]
+fn cached(credential: &Credential) -> Option<Option<Arc<Identity>>> {
+    let cache = crate::auth::turn_caches::current_viewer()?;
+    let guard = cache.lock();
+    guard
+        .resolved
+        .as_ref()
+        .filter(|(seen, _)| seen == credential)
+        .map(|(_, identity)| identity.clone())
+}
+
+#[cfg(not(feature = "auth"))]
 fn cached(credential: &Credential) -> Option<Option<Arc<Identity>>> {
     TURN.try_with(|turn| {
         let turn = turn.lock().unwrap_or_else(|poison| poison.into_inner());
-        turn.as_ref()
+        turn.resolved
+            .as_ref()
             .filter(|(seen, _)| seen == credential)
             .map(|(_, identity)| identity.clone())
     })

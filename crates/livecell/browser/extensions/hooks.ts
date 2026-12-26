@@ -188,13 +188,15 @@ export class KxedHooks {
     this.emit('morph.updating', { target, element, frame })
     modalStack.suspendPortals()
     let applied = false
+    let scope: Element = element
     try {
       const result = patcher.applyFrame(frame)
       applied = result.ok
+      if (applied) scope = patcher.takeMutatedScope()
     } finally {
       modalStack.resumePortals()
     }
-    this.emit('morph.updated', { target, element })
+    this.emit('morph.updated', { target, element, scope })
     return applied
   }
 

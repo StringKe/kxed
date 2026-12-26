@@ -120,53 +120,56 @@ impl PanelAccess for FlyAccounts {
         viewer: &Viewer,
         paths: &[String],
     ) -> Result<Vec<bool>, String> {
-        if !self
-            .session_matches(viewer)
-            .await
-            .map_err(|error| error.to_string())?
-        {
-            tracing::warn!(
-                target: "kxed::livecell::access",
-                guard = viewer.guard().unwrap_or(""),
-                reason = "session_mismatch",
-                panel,
-                paths = paths.len(),
-                subject = viewer.subject().unwrap_or(""),
-                tenant = viewer.tenant().unwrap_or(""),
-                "panel paths denied"
-            );
-            return Ok(vec![false; paths.len()]);
-        }
-        if self.allows_sso_without_local_db(viewer) {
-            return authorize_bounded(
-                paths
-                    .iter()
-                    .map(|path| self.allows_mesh_iam_spoke(panel, viewer, path)),
-            )
-            .await;
-        }
-        if let Some(required) = self
-            .pending_compliance_redirect(viewer)
-            .await
-            .map_err(|error| error.to_string())?
-        {
-            tracing::warn!(
-                target: "kxed::livecell::access",
-                guard = viewer.guard().unwrap_or(""),
-                reason = "pending_compliance_redirect",
-                required = %required,
-                panel,
-                paths = paths.len(),
-                subject = viewer.subject().unwrap_or(""),
-                tenant = viewer.tenant().unwrap_or(""),
-                "panel paths blocked pending compliance"
-            );
-            return Ok(vec![false; paths.len()]);
-        }
-        let service = self.service().map_err(|error| error.to_string())?;
-        authorize_bounded(paths.iter().map(|path| service.allows(panel, viewer, path)))
-            .await
-            .map_err(|error| error.to_string())
+        crate::identity::turn_cache::ensure_scope(async {
+            if !self
+                .session_matches(viewer)
+                .await
+                .map_err(|error| error.to_string())?
+            {
+                tracing::warn!(
+                    target: "kxed::livecell::access",
+                    guard = viewer.guard().unwrap_or(""),
+                    reason = "session_mismatch",
+                    panel,
+                    paths = paths.len(),
+                    subject = viewer.subject().unwrap_or(""),
+                    tenant = viewer.tenant().unwrap_or(""),
+                    "panel paths denied"
+                );
+                return Ok(vec![false; paths.len()]);
+            }
+            if self.allows_sso_without_local_db(viewer) {
+                return authorize_bounded(
+                    paths
+                        .iter()
+                        .map(|path| self.allows_mesh_iam_spoke(panel, viewer, path)),
+                )
+                .await;
+            }
+            if let Some(required) = self
+                .pending_compliance_redirect(viewer)
+                .await
+                .map_err(|error| error.to_string())?
+            {
+                tracing::warn!(
+                    target: "kxed::livecell::access",
+                    guard = viewer.guard().unwrap_or(""),
+                    reason = "pending_compliance_redirect",
+                    required = %required,
+                    panel,
+                    paths = paths.len(),
+                    subject = viewer.subject().unwrap_or(""),
+                    tenant = viewer.tenant().unwrap_or(""),
+                    "panel paths blocked pending compliance"
+                );
+                return Ok(vec![false; paths.len()]);
+            }
+            let service = self.service().map_err(|error| error.to_string())?;
+            authorize_bounded(paths.iter().map(|path| service.allows(panel, viewer, path)))
+                .await
+                .map_err(|error| error.to_string())
+        })
+        .await
     }
 
     /// 显示名（没填时用主登录标识）与租户名取自账户 service，角色是当前租户里的成员角色；无状态或共享会话子站不依赖本地账户表。

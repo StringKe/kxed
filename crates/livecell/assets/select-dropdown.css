@@ -53,6 +53,11 @@
   margin-block: auto;
 }
 
+.kxed-select-trigger > .kxed-select-clear[hidden],
+.kxed-select-trigger > .kxed-select-clear:not([hidden]) ~ .kxed-combobox-chevron {
+  display: none;
+}
+
 .kxed-select-dropdown {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
@@ -148,7 +153,8 @@
   color: var(--kxed-primary-fg);
 }
 
-.kxed-select-option-check[data-checked="true"] {
+.kxed-select-option-check[data-checked="true"],
+.kxed-select-option[aria-selected="true"] > .kxed-select-option-check {
   border-color: var(--kxed-primary);
   background: var(--kxed-primary);
 }
@@ -156,6 +162,12 @@
 .kxed-select-option-check > svg {
   width: var(--kxed-icon-size-sm);
   height: var(--kxed-icon-size-sm);
+  opacity: 0;
+}
+
+.kxed-select-option-check[data-checked="true"] > svg,
+.kxed-select-option[aria-selected="true"] > .kxed-select-option-check > svg {
+  opacity: 1;
 }
 
 /* 表格单元格、分页条数与工具条下拉按内容定宽，浮层宽度按最长选项展开但不超视口。 */
@@ -171,7 +183,12 @@
   white-space: nowrap;
 }
 
-.kxed-select-compact > .kxed-select-dropdown {
+.kxed-select-compact > .kxed-select-trigger > .kxed-select-clear[hidden],
+.kxed-select-trigger > .kxed-select-clear:not([hidden]) ~ .kxed-combobox-chevron {
+  display: none;
+}
+
+.kxed-select-dropdown {
   width: max-content;
   min-width: 100%;
 }

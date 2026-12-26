@@ -87,6 +87,7 @@ impl FlyAdmin<'_> {
         let created = self.admin.create_tenant(id, name).await;
         let created = created.map_err(|error| self.failure(error))?;
         if created {
+            crate::auth::invalidate_turn_auth_caches();
             self.record("tenant.create", None, Some(id), None);
         }
         Ok(created)
@@ -109,6 +110,7 @@ impl FlyAdmin<'_> {
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AppErr> {
         let created = self.admin.create_user(account).await;
         let user = created.map_err(|error| self.failure(error))?;
+        crate::auth::invalidate_turn_auth_caches();
         self.record("user.create", Some(user), None, None);
         Ok(user)
     }
@@ -187,6 +189,7 @@ impl FlyAdmin<'_> {
             .set_disabled(user, disabled)
             .await
             .map_err(|e| self.failure(e))?;
+        crate::auth::invalidate_turn_auth_caches();
         let (action, event) = if disabled {
             (
                 "user.disable",
@@ -208,6 +211,7 @@ impl FlyAdmin<'_> {
             .set_password(user, password.expose_secret())
             .await
             .map_err(|e| self.failure(e))?;
+        crate::auth::invalidate_turn_auth_caches();
         self.emit(AccountLifecycleEvent::PasswordChanged { user_id: user })
             .await;
         self.record("user.password", Some(user), None, None);
@@ -221,6 +225,7 @@ impl FlyAdmin<'_> {
             .delete_user(user)
             .await
             .map_err(|e| self.failure(e))?;
+        crate::auth::invalidate_turn_auth_caches();
         self.emit(AccountLifecycleEvent::UserDeleted { user_id: user })
             .await;
         self.record("user.delete", Some(user), None, None);
@@ -261,6 +266,7 @@ impl FlyAdmin<'_> {
         let created = self.admin.provision_tenant(id, name, user, role).await;
         let created = created.map_err(|error| self.failure(error))?;
         if created {
+            crate::auth::invalidate_turn_auth_caches();
             self.record("tenant.provision", Some(user), Some(id), Some(role));
         }
         Ok(created)
@@ -269,6 +275,7 @@ impl FlyAdmin<'_> {
     pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AppErr> {
         let imported = self.admin.import_totp(user, secret).await;
         imported.map_err(|error| self.failure(error))?;
+        crate::auth::invalidate_turn_auth_caches();
         self.record("totp.import", Some(user), None, None);
         Ok(())
     }
@@ -276,6 +283,7 @@ impl FlyAdmin<'_> {
     pub async fn reset_totp(&self, user: i64) -> Result<(), AppErr> {
         let reset = self.admin.reset_totp(user).await;
         reset.map_err(|error| self.failure(error))?;
+        crate::auth::invalidate_turn_auth_caches();
         self.emit(AccountLifecycleEvent::TotpReset { user_id: user })
             .await;
         self.record("totp.reset", Some(user), None, None);

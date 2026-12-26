@@ -34,7 +34,7 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
     Ok(())
 }
 
-/// 认领字段更新；值真正变化时等 `ResourceContract::on_form_change` 写完再返回。钩子报错只标在该字段上，表单照常保留。
+/// 认领字段更新；值真正变化时等 `ResourceContract::form_change` 写完再返回。钩子报错只标在该字段上，表单照常保留。
 pub(super) async fn apply_change<R: ResourceContract>(
     resource: &R,
     form: &mut FormState,
@@ -47,11 +47,14 @@ pub(super) async fn apply_change<R: ResourceContract>(
     if !change.is_changed() {
         return true;
     }
+    let Some(handler) = resource.form_change() else {
+        return true;
+    };
     let viewer = ctx.viewer().clone();
     let mut pending = BTreeMap::new();
     let outcome = {
         let mut change_ctx = form.change_ctx(ctx, &mut pending);
-        resource
+        handler
             .on_form_change(&viewer, &change, &mut change_ctx)
             .await
     };
@@ -72,6 +75,7 @@ pub(super) struct FormView<'a> {
     pub error: Option<&'a str>,
     pub pending_confirm: Option<&'a FormConfirm>,
     pub unsaved: bool,
+    pub local_choices: bool,
     /// 分步表单在最后一步之前也能提交：编辑页能在任一步保存，新建页要走完全部步骤。
     pub submit_any_step: bool,
 }
@@ -101,6 +105,7 @@ pub(super) fn render_with_validation<'a>(
             extra_actions: Vec::new(),
             error: view.error,
             unsaved: view.unsaved,
+            local_choices: view.local_choices,
             confirm_leave: true,
             validate_submit,
             submit_any_step: view.submit_any_step,
@@ -139,6 +144,7 @@ mod tests {
             error: Some("save failed"),
             pending_confirm: None,
             unsaved: true,
+            local_choices: false,
             submit_any_step: true,
         }
     }

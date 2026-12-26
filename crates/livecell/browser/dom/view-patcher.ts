@@ -42,6 +42,7 @@ export class KxedViewPatcher {
   private closed = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private attempt = 0
+  private lastMutatedScope: Element | null = null
 
   constructor(
     private readonly root: Element,
@@ -68,6 +69,15 @@ export class KxedViewPatcher {
         return true
       },
       applyFullSyncWire: (html) => this.applyFullSyncHtml(html, this._seq),
+      onRegionMutated: (el) => {
+        if (!this.lastMutatedScope) {
+          this.lastMutatedScope = el
+        } else if (this.lastMutatedScope !== el) {
+          if (this.lastMutatedScope.contains(el)) return
+          if (el.contains(this.lastMutatedScope)) this.lastMutatedScope = el
+          else this.lastMutatedScope = this.root
+        }
+      },
     }
 
     this.hydrate()
@@ -87,6 +97,12 @@ export class KxedViewPatcher {
 
   get isDesynced(): boolean {
     return this.desynced
+  }
+
+  takeMutatedScope(): Element {
+    const scope = this.lastMutatedScope ?? this.root
+    this.lastMutatedScope = null
+    return scope
   }
 
   private readManifest(): HydrateManifest | null {
@@ -161,32 +177,39 @@ export class KxedViewPatcher {
     return applyWireOpInScope(this.host, this.rootScope, op)
   }
 
+  private markDesynced(reason: string): { ok: false; reason: string } {
+    this.desynced = true
+    if (typeof window !== 'undefined') {
+      const w = window as unknown as { __kxedPatchDesyncCount?: number; __kxedPatchDesyncLog?: Array<{ reason: string; seq: number }> }
+      w.__kxedPatchDesyncCount = (w.__kxedPatchDesyncCount ?? 0) + 1
+      ;(w.__kxedPatchDesyncLog ??= []).push({ reason, seq: this._seq })
+    }
+    return { ok: false, reason }
+  }
+
   applyFrame(frame: WirePatchFrame): { ok: true; seq: number } | { ok: false; reason: string } {
+    this.lastMutatedScope = null
     const fullSync = frame.ops.find((op): op is { FullSync: { html: string } } => 'FullSync' in op)
     if (fullSync) {
       if (!this.applyFullSyncHtml(fullSync.FullSync.html, frame.next_seq)) {
-        this.desynced = true
-        return { ok: false, reason: 'empty_full_sync' }
+        return this.markDesynced('empty_full_sync')
       }
       this.opts.onSync?.(this._seq)
       return { ok: true, seq: this._seq }
     }
-    if (this.desynced) return { ok: false, reason: 'desynced' }
-    if (frame.base_seq !== this._seq) return { ok: false, reason: 'seq_mismatch' }
+    if (this.desynced) return this.markDesynced('desynced')
+    if (frame.base_seq !== this._seq) return this.markDesynced('seq_mismatch')
     if (!validateWireOpsInScope(this.root, this.rootScope, frame.ops, this.templateHosts)) {
-      this.desynced = true
-      return { ok: false, reason: 'op_failed' }
+      return this.markDesynced('op_failed')
     }
     try {
       for (let i = 0; i < frame.ops.length; i += 1) {
         if (!applyWireOpInScope(this.host, this.rootScope, frame.ops[i])) {
-          this.desynced = true
-          return { ok: false, reason: 'op_failed' }
+          return this.markDesynced('op_failed')
         }
       }
     } catch {
-      this.desynced = true
-      return { ok: false, reason: 'op_failed' }
+      return this.markDesynced('op_failed')
     }
     this._seq = frame.next_seq
     this.opts.onPatch?.(this._seq)

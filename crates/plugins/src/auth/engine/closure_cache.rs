@@ -5,6 +5,7 @@ use crate::auth::engine::store::{EntityStore, StoredEntity};
 use kxed_core::auth::{AuthzError, EntityUid};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(test)]
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -23,12 +24,21 @@ struct StoreCache {
     in_flight: HashSet<EntityUid>,
 }
 
-struct ClosureRequestCache {
+pub(crate) struct ClosureRequestCache {
     generation: u64,
     stores: HashMap<usize, StoreCache>,
     decisions: HashSet<DecisionDedupKey>,
     signal_tx: watch::Sender<u64>,
     signal_rx: watch::Receiver<u64>,
+}
+
+impl ClosureRequestCache {
+    pub(crate) fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.stores.clear();
+        self.decisions.clear();
+        self.signal_tx.send_modify(|v| *v = v.wrapping_add(1));
+    }
 }
 
 impl Default for ClosureRequestCache {
@@ -42,10 +52,6 @@ impl Default for ClosureRequestCache {
             signal_rx,
         }
     }
-}
-
-tokio::task_local! {
-    static CACHE: Arc<Mutex<ClosureRequestCache>>;
 }
 
 struct InFlightGuard {
@@ -71,21 +77,21 @@ impl Drop for InFlightGuard {
 }
 
 /// 在当前异步任务上开启请求级闭包缓存与决策审计去重作用域，随请求 future 结束自动释放。
-pub(crate) async fn scope<F: Future>(future: F) -> F::Output {
-    CACHE
-        .scope(Arc::new(Mutex::new(ClosureRequestCache::default())), future)
-        .await
+#[cfg(test)]
+pub(crate) fn scope<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    crate::auth::turn_caches::scope_with(
+        |caches| {
+            caches.closure = Arc::new(Mutex::new(ClosureRequestCache::default()));
+        },
+        future,
+    )
 }
 
 /// 实体、边、策略或同步快照发生变更时立即清空当前请求缓存与决策去重集合。
 pub(crate) fn invalidate() {
-    let _ = CACHE.try_with(|cache| {
-        let mut guard = cache.lock();
-        guard.generation = guard.generation.wrapping_add(1);
-        guard.stores.clear();
-        guard.decisions.clear();
-        guard.signal_tx.send_modify(|v| *v = v.wrapping_add(1));
-    });
+    if let Some(cache) = crate::auth::turn_caches::current_closure() {
+        cache.lock().invalidate();
+    }
 }
 
 /// 请求作用域内对相同 `(principal, action, resource, allowed)` 去重，仅首次返回 `true`；
@@ -96,17 +102,16 @@ pub(crate) fn should_record_decision(
     resource: &EntityUid,
     allowed: bool,
 ) -> bool {
-    CACHE
-        .try_with(|cache| {
-            let mut guard = cache.lock();
-            guard.decisions.insert(DecisionDedupKey {
-                principal: principal.clone(),
-                action: action.to_owned(),
-                resource: resource.clone(),
-                allowed,
-            })
-        })
-        .unwrap_or(true)
+    let Some(cache) = crate::auth::turn_caches::current_closure() else {
+        return true;
+    };
+    let mut guard = cache.lock();
+    guard.decisions.insert(DecisionDedupKey {
+        principal: principal.clone(),
+        action: action.to_owned(),
+        resource: resource.clone(),
+        allowed,
+    })
 }
 
 fn store_key(store: &Arc<dyn EntityStore>) -> usize {
@@ -122,7 +127,7 @@ pub(crate) async fn load_closure(
     if roots.is_empty() {
         return Ok(Vec::new());
     }
-    let Ok(cache) = CACHE.try_with(Arc::clone) else {
+    let Some(cache) = crate::auth::turn_caches::current_closure() else {
         return store.load_closure(roots, now_us).await;
     };
 

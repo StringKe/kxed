@@ -1,3 +1,4 @@
+mod local;
 mod lookup;
 mod position;
 mod record;
@@ -8,6 +9,7 @@ mod value;
 pub(crate) use lookup::lookup;
 pub use value::{Closure, IntoClosure};
 
+use super::Field;
 use super::nested::{Collector, PathSink};
 use crate::sdui::store::ItemPaths;
 use crate::sdui::{
@@ -41,6 +43,8 @@ pub struct ClosureCtx<'a> {
     catalog: Option<&'a Catalog>,
     /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。
     locked: bool,
+    /// 所在表单没有服务端变化回调，选择类字段可以提名为本地字段。
+    local_choices: bool,
     item_paths: Option<&'a ItemPaths<'a>>,
     render_ctx: Option<&'a RenderCtx<'a>>,
     record: Option<&'a Value>,
@@ -70,6 +74,7 @@ impl<'a> ClosureCtx<'a> {
             locale: None,
             catalog: None,
             locked: false,
+            local_choices: false,
             item_paths: None,
             render_ctx: None,
             record: None,
@@ -202,7 +207,8 @@ impl<'a> ClosureCtx<'a> {
         self.scope
     }
 
-    pub const fn state(&self) -> Option<&'a str> {
+    pub fn state(&self) -> Option<&'a str> {
+        self.track(self.name);
         self.state
     }
 
@@ -220,6 +226,12 @@ impl<'a> ClosureCtx<'a> {
     }
 
     pub fn get(&self, path: &str) -> Option<&'a Value> {
+        self.track(path);
+        self.peek(path)
+    }
+
+    /// 框架自己的取值，结果不影响输出或由浏览器同步时用它：不算作对这个字段的依赖。
+    pub(crate) fn peek(&self, path: &str) -> Option<&'a Value> {
         self.lookup_in(self.schema_state, path)
     }
 

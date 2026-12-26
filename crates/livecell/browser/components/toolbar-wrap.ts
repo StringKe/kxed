@@ -25,7 +25,9 @@ export function toolbarWrap(kxed: KxedBrowser): Component<ToolbarWrapState> {
       root = this.$el
       observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => root.clientWidth !== width && layout()) : null
       observer?.observe(root)
-      dispose = kxed.hook('morph.updated', () => {
+      dispose = kxed.hook('morph.updated', (detail) => {
+        const scope = (detail as { scope?: Element } | undefined)?.scope
+        if (scope && !scope.contains(root) && !root.contains(scope)) return
         if (root.isConnected) layout()
       })
       layout()

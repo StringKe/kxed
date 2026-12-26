@@ -224,7 +224,7 @@ impl Section {
                 .attr("x-data", "{}")
                 .attr("x-show", condition.expression(ctx));
             // 首屏按服务端求值结果隐藏，Alpine 接管前不闪一下正文。
-            if !condition.matches(ctx) {
+            if !condition.matches_for_x_show(ctx) {
                 declarations.push("display:none".to_string());
             }
         }

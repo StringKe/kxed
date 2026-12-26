@@ -198,7 +198,7 @@ impl Alert {
         let concealed = self
             .visible_when
             .as_ref()
-            .is_some_and(|condition| !condition.matches(ctx));
+            .is_some_and(|condition| !condition.matches_for_x_show(ctx));
         let condition = self
             .visible_when
             .as_ref()

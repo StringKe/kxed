@@ -5,8 +5,11 @@
 use super::AuthSessionInfo;
 use super::{AuthKind, StoredAuthSession};
 use kxed_core::GuardName;
+#[cfg(all(test, feature = "livecell-fly"))]
 use parking_lot::Mutex;
+#[cfg(all(test, feature = "livecell-fly"))]
 use std::future::Future;
+#[cfg(all(test, feature = "livecell-fly"))]
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -17,37 +20,39 @@ pub(crate) struct CachedSession {
 }
 
 #[derive(Default)]
-struct AuthRequestCache {
+pub(crate) struct AuthRequestCache {
     entries: Vec<(GuardName, CachedSession)>,
 }
 
-tokio::task_local! {
-    static CACHE: Arc<Mutex<AuthRequestCache>>;
+impl AuthRequestCache {
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
 }
 
 /// 在当前异步任务上开启请求级认证缓存作用域，随请求 future 结束自动释放。
-pub(crate) async fn scope<F: Future>(future: F) -> F::Output {
-    CACHE
-        .scope(Arc::new(Mutex::new(AuthRequestCache::default())), future)
-        .await
+#[cfg(all(test, feature = "livecell-fly"))]
+pub(crate) fn scope<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    crate::auth::turn_caches::scope_with(
+        |caches| {
+            caches.request = Arc::new(Mutex::new(AuthRequestCache::default()));
+        },
+        future,
+    )
 }
 
 pub(crate) fn get(guard: &GuardName, id: &str) -> Option<CachedSession> {
-    CACHE
-        .try_with(|cache| {
-            cache
-                .lock()
-                .entries
-                .iter()
-                .find(|(g, entry)| g == guard && entry.record.info.id == id)
-                .map(|(_, entry)| entry.clone())
-        })
-        .ok()
-        .flatten()
+    let cache = crate::auth::turn_caches::current_request()?;
+    cache
+        .lock()
+        .entries
+        .iter()
+        .find(|(g, entry)| g == guard && entry.record.info.id == id)
+        .map(|(_, entry)| entry.clone())
 }
 
 pub(crate) fn insert(guard: &GuardName, cached: CachedSession) {
-    let _ = CACHE.try_with(|cache| {
+    if let Some(cache) = crate::auth::turn_caches::current_request() {
         let mut guard_cache = cache.lock();
         if let Some((_, existing)) = guard_cache
             .entries
@@ -60,14 +65,16 @@ pub(crate) fn insert(guard: &GuardName, cached: CachedSession) {
         } else {
             guard_cache.entries.push((guard.clone(), cached));
         }
-    });
+    }
 }
 
 /// 认证记录写入、撤销、轮换或会话解绑时立即清空当前请求缓存。
 pub(crate) fn invalidate() {
-    let _ = CACHE.try_with(|cache| {
-        cache.lock().entries.clear();
-    });
+    if let Some(cache) = crate::auth::turn_caches::current_request() {
+        cache.lock().clear();
+    }
+    #[cfg(feature = "livecell")]
+    crate::livecell::viewer_identity::invalidate();
 }
 
 /// 命中已通过完整校验（含 `AuthKind::Session` 的 Cookie 绑定核验）的缓存记录。

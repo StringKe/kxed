@@ -48,6 +48,7 @@ pub(super) fn render(
     let action_json = serde_json::to_string(action).expect("action name serializes");
     let mut root_attrs = AttrBag::new()
         .class("kxed-modal")
+        .data("livecell-key", format!("modal:{key}"))
         .data("kxed-backdrop-close", backdrop_token)
         .attr("x-show", "open")
         .attr("x-bind:data-kxed-open", "open")

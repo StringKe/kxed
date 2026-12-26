@@ -24,6 +24,33 @@ pub struct ResolvedGroup {
     pub(crate) groups: Vec<ResolvedGroup>,
 }
 
+impl ResolvedNavigation {
+    /// 导航结构指纹（当前路径、分组键与可见项 URL/激活态），供面板外壳缓存判断权限裁决后导航是否变化。
+    pub(crate) fn same_structure(&self, other: &Self) -> bool {
+        self.current_path == other.current_path
+            && self.groups.len() == other.groups.len()
+            && self
+                .groups
+                .iter()
+                .zip(&other.groups)
+                .all(|(a, b)| same_group(a, b))
+    }
+}
+
+fn same_group(a: &ResolvedGroup, b: &ResolvedGroup) -> bool {
+    a.key == b.key
+        && a.items.len() == b.items.len()
+        && a.groups.len() == b.groups.len()
+        && a.items
+            .iter()
+            .zip(&b.items)
+            .all(|(x, y)| x.key == y.key && x.url == y.url && x.active == y.active)
+        && a.groups
+            .iter()
+            .zip(&b.groups)
+            .all(|(x, y)| same_group(x, y))
+}
+
 #[derive(Clone)]
 pub struct ResolvedItem {
     pub(crate) key: String,

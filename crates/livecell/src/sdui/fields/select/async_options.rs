@@ -86,7 +86,7 @@ pub(crate) fn serialize_options(options: &[SelectOption], ctx: &ClosureCtx<'_>) 
 }
 
 pub(crate) fn loaded(name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
-    let Some(Value::Object(cache)) = ctx.get("").and_then(|root| root.get(ASYNC_OPTIONS_KEY))
+    let Some(Value::Object(cache)) = ctx.peek("").and_then(|root| root.get(ASYNC_OPTIONS_KEY))
     else {
         return Vec::new();
     };

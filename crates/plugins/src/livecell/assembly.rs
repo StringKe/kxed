@@ -270,7 +270,7 @@ fn as_settled_viewer<F: std::future::Future>(
             .ok()
             .flatten()
     });
-    crate::livecell::viewer_identity::within_turn(Box::pin(async move {
+    crate::livecell::viewer_identity::ensure_turn(Box::pin(async move {
         let actor = match actor {
             Some(actor) => actor,
             None => actor_of(state.as_ref(), &viewer).await,

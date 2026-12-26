@@ -143,7 +143,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     // 从 bfcache 恢复时服务端 page 已 drop，只能按当前 URL 整页重新加载。
     window.addEventListener('pagehide', () => this.drop())
     window.addEventListener('pageshow', (event) => {
-      if (this.state.dropped && (event as PageTransitionEvent).persisted) return void window.location.assign(window.location.href)
+      if (this.state.dropped && (event as PageTransitionEvent).persisted) return window.location.assign(window.location.href)
       clearLeaveFeedback(this.state.root(), true)
     })
     document.addEventListener('alpine:init', () => this.initializeAlpine(), { once: true })

@@ -5,6 +5,7 @@ mod attrs;
 mod attrs_tests;
 mod auto_diff;
 mod html;
+mod region_diff;
 mod scan;
 #[cfg(test)]
 mod scan_tests;
@@ -13,6 +14,7 @@ mod slots;
 mod tests;
 
 pub(in crate::runtime) use auto_diff::{auto_hydrate_manifest, diff_auto_slots};
+pub(in crate::runtime) use region_diff::diff_html_regions;
 
 use crate::store::rendered::RenderedCollections;
 use crate::{
@@ -85,17 +87,19 @@ pub(in crate::runtime) fn render_page<'a>(
     let recovery_proof = std::sync::OnceLock::new();
     let mut body_buf = HtmlBuffer::with_capacity(512);
     let mut asset_collector = AssetCollector::new();
-    let ((block_snapshot, sensitive), rendered) = crate::store::rendered::collect(|| {
-        crate::store::sensitive::collect(|| {
-            let locale_ctx = ctx.with_locale(language.locale(), language.catalog());
-            let render_ctx = locale_ctx
-                .with_schema(&schema_state, viewer, operation)
-                .with_restore(restore)
-                .with_recovery_proof(&recovery_proof);
-            with_runtime(reactive, || {
-                let mut sink = RenderSink::new(&mut body_buf, &mut asset_collector);
-                component.render(render_ctx, &mut sink);
-                component.snapshot(render_ctx)
+    let (((block_snapshot, sensitive), rendered), local) = crate::store::local::collect(|| {
+        crate::store::rendered::collect(|| {
+            crate::store::sensitive::collect(|| {
+                let locale_ctx = ctx.with_locale(language.locale(), language.catalog());
+                let render_ctx = locale_ctx
+                    .with_schema(&schema_state, viewer, operation)
+                    .with_restore(restore)
+                    .with_recovery_proof(&recovery_proof);
+                with_runtime(reactive, || {
+                    let mut sink = RenderSink::new(&mut body_buf, &mut asset_collector);
+                    component.render(render_ctx, &mut sink);
+                    component.snapshot(render_ctx)
+                })
             })
         })
     });
@@ -143,6 +147,9 @@ pub(in crate::runtime) fn render_page<'a>(
     if let Some(script) = store_script {
         out.push_raw(&script);
     }
+    if !local.is_empty() {
+        out.push_raw(&local_fields_script(&local));
+    }
     out.push_static("</div>");
 
     RenderedPage {
@@ -163,6 +170,15 @@ pub(crate) fn encode_json_script(store: &serde_json::Value, max_bytes: usize) ->
     Some(format!(
         "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">{body}</script>"
     ))
+}
+
+/// 选中后不必通知服务端的字段路径，浏览器据此决定点选是只写本地还是发命令。
+fn local_fields_script(paths: &[String]) -> String {
+    let json = serde_json::to_string(paths).expect("field paths always serialize");
+    let body = escape_raw_text(&json);
+    format!(
+        "<script type=\"application/json\" data-livecell-local data-livecell-key=\"lc-local\">{body}</script>"
+    )
 }
 
 /// script raw-text 里 `</` 会提前闭合元素、`<!--` 会切换解析状态；JSON 字符串内换成 `\u003c` 转义后 `JSON.parse` 结果不变。

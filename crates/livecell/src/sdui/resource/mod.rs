@@ -15,7 +15,7 @@ use crate::sdui::schema::ClosureCtx;
 
 /// runtime 的 `RenderCtx` 转成 schema 求值上下文。`SchemaRender::render` 按值收组件，仪表盘的 widget 存在 `self` 里搬不走，因此这里直接取一次上下文再逐块渲染。
 pub(crate) fn closure_ctx<'a>(ctx: &RenderCtx<'a>) -> ClosureCtx<'a> {
-    match (ctx.schema_state(), ctx.viewer()) {
+    match (ctx.peek_schema_state(), ctx.viewer()) {
         (Some(state), Some(viewer)) => ClosureCtx::for_render(
             ctx.validation_errors(),
             state,

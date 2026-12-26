@@ -12,9 +12,10 @@ use crate::sdui::table::state::LoadStatus;
 
 pub(in crate::sdui::table::render) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let class = ElementKind::TABLE_BODY.default_classes();
+    let body_key = format!("table-body:{}", frame.state.columns_path());
     let body = crate::Lazy::new(|s| render_rows(frame, s));
     sink.render(crate::view! {
-        <tbody class={class}>{&body}</tbody>
+        <tbody class={class} data-livecell-key={&body_key}>{&body}</tbody>
     });
 }
 

@@ -193,6 +193,7 @@ impl IdentityEventBus {
 
     /// 立即向所有已注册监听器广播单条事件。
     pub fn emit(&self, event: &IdentityEvent) {
+        crate::auth::invalidate_turn_auth_caches();
         let snapshot = self.subscribers.read().clone();
         for sub in snapshot {
             sub(event);

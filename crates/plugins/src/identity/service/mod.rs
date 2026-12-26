@@ -161,6 +161,7 @@ impl IdentityService {
     /// 运行时热覆盖策略（对接 `SettingsPlugin` / `Features` 实时生效、无需重启）。
     pub fn apply_runtime_overrides(&self, overrides: RuntimePolicyOverrides) {
         *self.runtime_overrides.write() = overrides;
+        crate::auth::invalidate_turn_auth_caches();
     }
 
     pub fn runtime_overrides(&self) -> RuntimePolicyOverrides {

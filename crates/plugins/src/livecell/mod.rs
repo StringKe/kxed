@@ -139,7 +139,7 @@ pub(crate) use crate::sync;
 mod tests;
 mod upload_scope;
 mod viewer_grants;
-mod viewer_identity;
+pub(crate) mod viewer_identity;
 #[cfg(test)]
 mod warn_count;
 
@@ -167,15 +167,34 @@ pub(crate) use assembly::{
 pub(crate) use commands::{CommandTasks, handle_detached, remount_detached};
 use error_response::{reject_app_error, runtime_app_error, runtime_error_response};
 
-/// 为脱离 HTTP `AuthLayer` 的单次 Livecell 回合（WS 命令/首帧/推送、跨节点转发命令）开启与 HTTP POST 一致的回合级认证与授权闭包缓存，回合结束即释放。
+/// 为脱离 HTTP `AuthLayer` 的单次 Livecell 回合（WS 命令/首帧/推送、跨节点转发命令）开启与 HTTP POST 一致的回合级认证、身份与授权闭包缓存，回合结束即释放。
 #[cfg(feature = "auth")]
-pub(crate) async fn with_turn_auth_caches<F: std::future::Future>(future: F) -> F::Output {
-    crate::auth::request_cache::scope(crate::auth::engine::closure_cache::scope(future)).await
+pub(crate) fn with_turn_auth_caches<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    crate::auth::scope_turn_auth_caches(future)
 }
 
 #[cfg(not(feature = "auth"))]
-pub(crate) async fn with_turn_auth_caches<F: std::future::Future>(future: F) -> F::Output {
-    future.await
+pub(crate) fn with_turn_auth_caches<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    viewer_identity::within_turn(future)
+}
+
+/// 将当前回合的认证、身份与授权闭包缓存句柄带入 `spawn_tracked` 派生任务，仅存活于本回合内。
+#[cfg(feature = "auth")]
+pub(crate) fn carry_turn_auth_caches<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    crate::auth::carry_turn_auth_caches(future)
+}
+
+#[cfg(not(feature = "auth"))]
+pub(crate) fn carry_turn_auth_caches<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    viewer_identity::carry(future)
 }
 
 pub struct LivecellPlugin {

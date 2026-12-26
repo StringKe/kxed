@@ -324,6 +324,10 @@ impl TableState {
         self.field_target(KEY_DENSITY)
     }
 
+    pub(crate) fn url_key(&self, field: &str) -> String {
+        self.url.key(field)
+    }
+
     pub fn group_target(&self) -> String {
         self.field_target(KEY_GROUP)
     }

@@ -67,7 +67,12 @@ impl Condition {
 
     /// 按 `ctx` 的合并视图求值，与浏览器端表达式的取值规则一致。
     pub fn matches(&self, ctx: &ClosureCtx<'_>) -> bool {
-        holds(&self.0, ctx)
+        holds(&self.0, ctx, true)
+    }
+
+    /// 仅用于浏览器端 `x-show` 初始显隐判断：服务端不因此增删节点或改变必填/选项，不登记为服务端联动依赖。
+    pub(crate) fn matches_for_x_show(&self, ctx: &ClosureCtx<'_>) -> bool {
+        holds(&self.0, ctx, false)
     }
 
     /// 字段根 `x-show` 的表达式。字段路径换成条目身份，与控件的 `field:` 目标同一规则。
@@ -153,20 +158,21 @@ fn number(value: Option<&Value>) -> Option<f64> {
     parsed.is_finite().then_some(parsed)
 }
 
-fn holds(node: &Node, ctx: &ClosureCtx<'_>) -> bool {
+fn holds(node: &Node, ctx: &ClosureCtx<'_>, track: bool) -> bool {
+    let read = |path: &str| if track { ctx.get(path) } else { ctx.peek(path) };
     match node {
-        Node::Eq { path, value } => loose_eq(ctx.get(path), value),
-        Node::Filled(path) => !is_empty_value(ctx.get(path)),
-        Node::Checked(path) => is_truthy(ctx.get(path)),
-        Node::Cmp { path, op, rhs } => number(ctx.get(path)).is_some_and(|actual| match *op {
+        Node::Eq { path, value } => loose_eq(read(path), value),
+        Node::Filled(path) => !is_empty_value(read(path)),
+        Node::Checked(path) => is_truthy(read(path)),
+        Node::Cmp { path, op, rhs } => number(read(path)).is_some_and(|actual| match *op {
             ">" => actual > *rhs,
             ">=" => actual >= *rhs,
             "<" => actual < *rhs,
             _ => actual <= *rhs,
         }),
-        Node::All(nodes) => nodes.iter().all(|node| holds(node, ctx)),
-        Node::Any(nodes) => nodes.iter().any(|node| holds(node, ctx)),
-        Node::Not(inner) => !holds(inner, ctx),
+        Node::All(nodes) => nodes.iter().all(|node| holds(node, ctx, track)),
+        Node::Any(nodes) => nodes.iter().any(|node| holds(node, ctx, track)),
+        Node::Not(inner) => !holds(inner, ctx, track),
     }
 }
 

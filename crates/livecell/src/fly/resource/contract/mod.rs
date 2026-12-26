@@ -1,6 +1,7 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 mod defaults;
 pub(crate) mod diagnose;
+mod form_change;
 mod projection;
 use super::{
     ActionTarget, EmbeddedRelation, OperationPreview as Preview, RecordHeading, ResourceAccess,
@@ -12,13 +13,13 @@ use crate::{
     fly::parts::form::FormConfirm as Confirm,
     hooks::{RenderHookCtx, ResourceHook},
     sdui::{
-        Dehydrator, FieldChange, FormChangeCtx as ChangeCtx, Infolist, Link, MountReason,
-        PageLanguage, PreEscaped, RecordPage, RenderSink, Schema, SearchQuery, SharedRecordSource,
-        Table, TableQuery, TableState, Validator, Viewer,
+        Dehydrator, Infolist, Link, MountReason, PageLanguage, PreEscaped, RecordPage, RenderSink,
+        Schema, SearchQuery, SharedRecordSource, Table, TableQuery, TableState, Validator, Viewer,
         table::{FilterTabs, PaginationMode},
     },
 };
 pub use defaults::ResourceReply;
+pub use form_change::FormChangeHandler;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::{fmt::Display, future::Future, str::FromStr};
@@ -295,14 +296,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn mount_form(&self, _: &Viewer, _: MountReason, form: Value) -> impl ResourceReply<Value> {
         async move { Ok(form) }
     }
-    /// 新建与编辑页字段值真正变化后调用，`form` 改同表单字段或写 `$` 开头的展示状态；同一页事件串行，查询结果总在下一次输入前写完。见 `FLY.md`「字段变化后查数据」。
-    fn on_form_change(
-        &self,
-        _: &Viewer,
-        _: &FieldChange,
-        _: &mut ChangeCtx<'_, '_>,
-    ) -> impl ResourceReply<()> {
-        async { Ok(()) }
+    /// 声明新建与编辑页的字段变化钩子；缺省返回 `None`（无服务端联动回调，无依赖的选择类字段只在浏览器本地更新）。
+    /// 需要响应字段变化时实现 [`FormChangeHandler`] 并覆写此方法返回 `Some(self)`。见 `FLY.md`「字段变化后查数据」。
+    fn form_change(&self) -> Option<&dyn FormChangeHandler> {
+        None
     }
     /// 绑定当前操作者会话的一次性密文回显存储；`create` 或 `run_action` 写入后由页面首次渲染时原子取出并销毁。
     fn secret_reveal(&self) -> Option<&SecretRevealStore> {

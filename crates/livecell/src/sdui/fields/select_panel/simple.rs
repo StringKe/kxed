@@ -41,6 +41,7 @@ pub(crate) struct SimpleSelect {
     pub compact: bool,
     pub size: Option<Size>,
     pub trigger_class: Option<&'static str>,
+    pub extra_input_attrs: AttrBag,
 }
 
 impl SimpleSelect {
@@ -57,6 +58,7 @@ impl SimpleSelect {
             compact: false,
             size: None,
             trigger_class: None,
+            extra_input_attrs: AttrBag::new(),
         }
     }
 
@@ -74,6 +76,11 @@ impl SimpleSelect {
 
     pub(crate) fn model(mut self, target: impl Into<String>) -> Self {
         self.model = Some(target.into());
+        self
+    }
+
+    pub(crate) fn extra_input_attr(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.extra_input_attrs = self.extra_input_attrs.attr(name, value.into());
         self
     }
 
@@ -133,6 +140,7 @@ impl SimpleSelect {
         if self.disabled {
             hidden = hidden.boolean("disabled", true);
         }
+        hidden = hidden.merge(&self.extra_input_attrs);
 
         // 与表单 Select 触发键同为带 tabindex 的 div combobox，筛选栏与表单里元素一致。
         let mut trigger = AttrBag::new()

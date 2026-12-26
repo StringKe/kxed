@@ -1,6 +1,7 @@
 mod context;
 mod launcher;
 mod render;
+mod shell_cache;
 
 pub(in crate::fly::panel) use launcher::resolve_app_launcher_url;
 pub(in crate::fly::panel) use render::{
@@ -55,10 +56,13 @@ pub(super) struct PanelPage {
     has_inner_page: bool,
     clear_on_forbidden_event: bool,
     forbidden_subtitle: Option<String>,
+    shell_epoch: u64,
+    shell_cache: std::sync::Mutex<Option<shell_cache::CachedShell>>,
 }
 
 impl LiveComponent for PanelPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.bump_shell_epoch();
         self.path = ctx.path().to_string();
         self.return_to = match ctx.query() {
             Some(query) if !query.is_empty() => format!("{}?{query}", self.path),
@@ -191,23 +195,32 @@ impl LiveComponent for PanelPage {
         } else {
             let Some(resolved) = self.resolve(ctx.viewer()).await? else {
                 self.clear().await?;
+                self.bump_shell_epoch();
                 ctx.render_page();
                 return Ok(());
             };
-            self.navigation = resolved;
+            if !self.navigation.same_structure(&resolved) {
+                self.navigation = resolved;
+                self.bump_shell_epoch();
+            } else {
+                self.navigation = resolved;
+            }
         }
         if let Some(search) = &mut self.search
             && search.handle_event(&event, ctx.viewer()).await.is_applied()
         {
+            self.bump_shell_epoch();
             return Ok(());
         }
         if let Some(inbox) = &mut self.inbox
             && inbox.event(&event, ctx).await
         {
+            self.bump_shell_epoch();
             return Ok(());
         }
         if let Some(tz) = context::handle_timezone_event(&self.shared, &event, ctx.viewer()).await {
             self.timezone = tz;
+            self.bump_shell_epoch();
             return Ok(());
         }
         self.dispatch_inner_event(event, ctx).await
@@ -217,6 +230,7 @@ impl LiveComponent for PanelPage {
     /// 空 topic 是内层页面 mount 期 `load_async` 的结果：取数在 mount 的授权之下发起，与在 mount 里取完同一回事，不逐条重跑导航裁决，一批结果因此不会把页锁占成「条数 × 裁决期限」。
     async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.shell_info(message, ctx).await? {
+            self.bump_shell_epoch();
             return Ok(());
         }
         match &mut self.inner {
@@ -241,6 +255,7 @@ impl LiveComponent for PanelPage {
 
     async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.shell_stream(item.key(), ctx).await? {
+            self.bump_shell_epoch();
             return Ok(());
         }
         match &mut self.inner {

@@ -83,6 +83,11 @@ export function setSelected(peer: HTMLElement, selected: boolean, snapshot: Snap
   }
   snapshot?.attribute(peer, 'data-livecell-selected')
   peer.setAttribute('data-livecell-selected', text)
+  const check = peer.querySelector<HTMLElement>(':scope > .kxed-select-option-check')
+  if (check) {
+    snapshot?.attribute(check, 'data-checked')
+    check.setAttribute('data-checked', text)
+  }
 }
 
 export function writeLabel(element: HTMLElement, label: string, snapshot: Snapshot | null) {

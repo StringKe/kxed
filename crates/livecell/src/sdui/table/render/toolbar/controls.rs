@@ -22,7 +22,7 @@ pub(super) fn refresh_button(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         .render_with_context(&frame.ctx, sink);
 }
 
-/// 密度下拉。它是视图偏好，事件返回 `Unchanged`，产品按 `matches_location` 决定是否写回 URL。
+/// 密度下拉：纯本地当帧切换 `data-density` 并经 `history.replaceState` 同步网址查询参数（保留链接分享能力），不发服务端请求。
 pub(super) fn density_select(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
     let view = &frame.table.view;
     if !view.density_select {
@@ -34,8 +34,13 @@ pub(super) fn density_select(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
         .iter()
         .zip(&view.density_labels)
         .map(|(density, text)| SimpleOption::new(density.as_str(), text.get(&frame.ctx)));
-    let control =
-        wired_select(frame.state.density_target(), &label, current.as_str()).options(options);
+    let param = frame.state.url_key(crate::sdui::table::url::KEY_DENSITY);
+    let control = SimpleSelect::new(&label, current.as_str())
+        .compact()
+        .size(crate::sdui::schema::Size::Sm)
+        .extra_input_attr("data-kxed-density-select", param)
+        .extra_input_attr("data-kxed-density-default", view.density.as_str())
+        .options(options);
     labelled_select(frame, &label, |s| control.render(s), sink);
 }
 

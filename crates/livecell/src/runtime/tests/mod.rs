@@ -38,6 +38,7 @@ mod realtime;
 mod recipient;
 mod reconnect_morph;
 mod redirect;
+mod region_patch;
 mod relayed;
 mod remount;
 mod render;

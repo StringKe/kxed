@@ -55,41 +55,42 @@ impl IdentityService {
 
     /// 汇总主体身份、密码、TOTP、Passkey 与提现 PIN 状态。
     pub async fn account_summary(&self, user_id: i64) -> Result<UserAccountSummary, IdentityError> {
-        let user = self
-            .store
-            .find_user_by_id(user_id)
-            .await?
-            .ok_or_else(|| IdentityError::NotFound("user not found".to_owned()))?;
-        let identities = self
-            .store
-            .list_identities_by_user(user_id, Some(IdentityStatus::Active))
-            .await?;
-        let creds = self
-            .store
-            .list_credentials_by_user(user_id, None, Some(CredentialStatus::Active))
-            .await?;
-        let pwd = creds
-            .iter()
-            .find(|c| c.credential_type == CredentialType::Password);
-        let totp_enabled = creds
-            .iter()
-            .any(|c| c.credential_type == CredentialType::Totp);
-        let passkey_count = creds
-            .iter()
-            .filter(|c| c.credential_type == CredentialType::Passkey)
-            .count();
-        let withdrawal_pin_enabled = creds
-            .iter()
-            .any(|c| c.credential_type == CredentialType::WithdrawalPin);
-        Ok(UserAccountSummary {
-            user,
-            identities,
-            has_password: pwd.is_some(),
-            is_must_rotate_password: pwd.is_some_and(|c| c.is_must_rotate),
-            totp_enabled,
-            passkey_count,
-            withdrawal_pin_enabled,
+        crate::identity::turn_cache::load_account_summary(&self.store, user_id, || async {
+            let user = crate::identity::turn_cache::load_user(&self.store, user_id)
+                .await?
+                .ok_or_else(|| IdentityError::NotFound("user not found".to_owned()))?;
+            let identities = self
+                .store
+                .list_identities_by_user(user_id, Some(IdentityStatus::Active))
+                .await?;
+            let creds = self
+                .store
+                .list_credentials_by_user(user_id, None, Some(CredentialStatus::Active))
+                .await?;
+            let pwd = creds
+                .iter()
+                .find(|c| c.credential_type == CredentialType::Password);
+            let totp_enabled = creds
+                .iter()
+                .any(|c| c.credential_type == CredentialType::Totp);
+            let passkey_count = creds
+                .iter()
+                .filter(|c| c.credential_type == CredentialType::Passkey)
+                .count();
+            let withdrawal_pin_enabled = creds
+                .iter()
+                .any(|c| c.credential_type == CredentialType::WithdrawalPin);
+            Ok(UserAccountSummary {
+                user,
+                identities,
+                has_password: pwd.is_some(),
+                is_must_rotate_password: pwd.is_some_and(|c| c.is_must_rotate),
+                totp_enabled,
+                passkey_count,
+                withdrawal_pin_enabled,
+            })
         })
+        .await
     }
 
     /// 分页列举用户（供后台管理页与 CLI 使用）。
