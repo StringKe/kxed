@@ -6,7 +6,7 @@ use crate::consensus::state_machine::StateMachine;
 use crate::consensus::types::{ClientRequestId, ClusterStatus, NodeId, SnapshotMeta};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 pub use raft::RaftEngine;
 pub use standalone::StandaloneEngine;
@@ -116,6 +116,66 @@ impl DedupTable {
         for (id, bytes) in entries {
             self.insert(id, bytes);
         }
+    }
+}
+
+/// 批量规划阶段对去重窗口的查找结果。
+pub(crate) enum DedupLookup<'a> {
+    Miss,
+    HitExisting(&'a [u8]),
+    HitPending(usize),
+}
+
+/// 在不提前修改已提交 [`DedupTable`] 的前提下，按单批内顺序逐项模拟 FIFO 去重窗口的推进与淘汰。
+#[derive(Default)]
+pub(crate) struct DedupWindowTracker {
+    evicted_from_existing: usize,
+    evicted_existing: HashSet<ClientRequestId>,
+    pending_order: VecDeque<ClientRequestId>,
+    pending_positions: HashMap<ClientRequestId, usize>,
+}
+
+impl DedupWindowTracker {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn lookup<'a>(&self, base: &'a DedupTable, id: ClientRequestId) -> DedupLookup<'a> {
+        if base.capacity == 0 {
+            return DedupLookup::Miss;
+        }
+        if let Some(&src_idx) = self.pending_positions.get(&id) {
+            return DedupLookup::HitPending(src_idx);
+        }
+        if !self.evicted_existing.contains(&id)
+            && let Some(bytes) = base.get(&id)
+        {
+            return DedupLookup::HitExisting(bytes);
+        }
+        DedupLookup::Miss
+    }
+
+    pub fn record_miss(&mut self, base: &DedupTable, id: ClientRequestId, batch_idx: usize) {
+        if base.capacity == 0 {
+            return;
+        }
+        let remaining_existing = base.order.len().saturating_sub(self.evicted_from_existing);
+        let mut active = remaining_existing + self.pending_order.len();
+        while active >= base.capacity {
+            if self.evicted_from_existing < base.order.len() {
+                let oldest = base.order[self.evicted_from_existing];
+                self.evicted_from_existing += 1;
+                self.evicted_existing.insert(oldest);
+                active -= 1;
+            } else if let Some(oldest) = self.pending_order.pop_front() {
+                self.pending_positions.remove(&oldest);
+                active -= 1;
+            } else {
+                break;
+            }
+        }
+        self.pending_order.push_back(id);
+        self.pending_positions.insert(id, batch_idx);
     }
 }
 

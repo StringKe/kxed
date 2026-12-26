@@ -51,6 +51,10 @@ required-features = ["storage-sql"]
 name = "ledger_runtime_regression"
 path = "tests/runtime_regression.rs"
 
+[[test]]
+name = "ledger_commit_visibility"
+path = "tests/commit_visibility.rs"
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]

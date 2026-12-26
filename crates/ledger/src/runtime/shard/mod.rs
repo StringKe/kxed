@@ -1,6 +1,7 @@
 //! 单分片状态机 Actor：冷启动重放、冷账户/冷单 Single-Flight 回查与落盘毒化保护。
 
 mod actor;
+mod pending;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,6 +16,7 @@ use crate::core::{
 use crate::store::{GroupSnapshot, LedgerStore};
 
 use self::actor::ShardActor;
+use self::pending::PendingLedgerTracker;
 use super::committer::GroupCommitter;
 use super::error::LedgerError;
 use super::events::LedgerEventSink;
@@ -78,9 +80,15 @@ impl ShardHandle {
             .claim_group(&group_id, fence)
             .await
             .map_err(|err| map_store_err(&group_id, err))?;
-        let engine = rebuild_engine(&state, options.max_linked_chain, options.policy);
+        let committed_engine = rebuild_engine(
+            &state,
+            options.max_linked_chain,
+            Arc::clone(&options.policy),
+        );
+        let pending_engine = rebuild_engine(&state, options.max_linked_chain, options.policy);
         let poisoned = Arc::new(AtomicBool::new(false));
-        let committer = GroupCommitter::spawn_with_event_sink(
+        let (ack_tx, ack_rx) = mpsc::unbounded_channel();
+        let committer = GroupCommitter::spawn_for_shard(
             group_id.clone(),
             fence,
             state.commit_seq,
@@ -89,12 +97,16 @@ impl ShardHandle {
             Arc::clone(&store),
             Arc::clone(&poisoned),
             Arc::clone(&options.event_sink),
+            ack_tx,
         );
         let (tx, rx) = mpsc::channel(options.batch_size.max(1).saturating_mul(8).max(64));
         let actor = ShardActor {
             group_id: group_id.clone(),
             fence,
-            engine,
+            committed_engine,
+            pending_engine,
+            pending: PendingLedgerTracker::new(),
+            ack_rx,
             store,
             committer,
             hot_window_limit: options.hot_window_limit,

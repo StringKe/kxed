@@ -4,15 +4,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tokio::sync::oneshot;
-
 use crate::core::{
     Account, CommittedBatch, LedgerConfig as EngineConfig, LedgerEngine, LedgerPolicy, Transfer,
     TransferFlags,
 };
 use crate::metrics::record_cold_load;
-use crate::store::{CommitReceipt, GroupState, LedgerStore, StoreError};
+use crate::store::{GroupState, LedgerStore, StoreError};
 
+use super::committer::CommitOutcomeRx;
 use super::error::LedgerError;
 
 pub(super) struct SharedPolicy(pub(super) Arc<dyn LedgerPolicy>);
@@ -29,7 +28,7 @@ impl LedgerPolicy for SharedPolicy {
 }
 
 pub(super) struct CommitWait {
-    pub(super) rx: Option<oneshot::Receiver<Result<CommitReceipt, StoreError>>>,
+    pub(super) rx: Option<CommitOutcomeRx>,
 }
 
 pub(super) fn rebuild_engine(
@@ -69,7 +68,8 @@ pub(super) fn rebuild_engine(
 
 /// 在执行转账前按 Single-Flight 去重预加载热窗口缺失的账户与关联历史单据。
 pub(super) async fn preload_cold_dependencies(
-    engine: &mut LedgerEngine,
+    pending_engine: &mut LedgerEngine,
+    committed_engine: &mut LedgerEngine,
     store: &Arc<dyn LedgerStore>,
     group_id: &str,
     transfers: &[Transfer],
@@ -78,20 +78,26 @@ pub(super) async fn preload_cold_dependencies(
     let mut missing_transfers = HashSet::new();
 
     for tx in transfers {
-        if tx.debit_account_id != 0 && engine.account(tx.debit_account_id).is_none() {
+        if tx.debit_account_id != 0 && pending_engine.account(tx.debit_account_id).is_none() {
             missing_accounts.insert(tx.debit_account_id);
         }
-        if tx.credit_account_id != 0 && engine.account(tx.credit_account_id).is_none() {
+        if tx.credit_account_id != 0 && pending_engine.account(tx.credit_account_id).is_none() {
             missing_accounts.insert(tx.credit_account_id);
         }
-        if tx.id != 0 && engine.transfer(tx.id).is_none() && !engine.has_tombstone(tx.id) {
+        if tx.id != 0
+            && pending_engine.transfer(tx.id).is_none()
+            && !pending_engine.has_tombstone(tx.id)
+        {
             missing_transfers.insert(tx.id);
         }
         let references_prior = tx.flags.contains(TransferFlags::POST_PENDING)
             || tx.flags.contains(TransferFlags::VOID_PENDING)
             || tx.flags.contains(TransferFlags::REFUND)
             || tx.flags.contains(TransferFlags::VOID_OR_TOMBSTONE);
-        if references_prior && tx.pending_id != 0 && engine.transfer(tx.pending_id).is_none() {
+        if references_prior
+            && tx.pending_id != 0
+            && pending_engine.transfer(tx.pending_id).is_none()
+        {
             missing_transfers.insert(tx.pending_id);
         }
     }
@@ -103,16 +109,26 @@ pub(super) async fn preload_cold_dependencies(
             .await
             .map_err(|err| map_store_err(group_id, err))?
         {
-            engine.inject_cold_account(acc);
+            pending_engine.inject_cold_account(acc);
+            if committed_engine.account(acc.id).is_none() {
+                committed_engine.inject_cold_account(acc);
+            }
         }
     }
 
-    load_cold_transfers(engine, store, group_id, &missing_transfers).await
+    load_cold_transfers(
+        pending_engine,
+        Some(committed_engine),
+        store,
+        group_id,
+        &missing_transfers,
+    )
+    .await
 }
 
-/// 按去重后的单据 ID 集合从冷存储回查并注入热窗口。
 pub(super) async fn load_cold_transfers(
     engine: &mut LedgerEngine,
+    mut committed_engine: Option<&mut LedgerEngine>,
     store: &Arc<dyn LedgerStore>,
     group_id: &str,
     ids: &HashSet<u128>,
@@ -125,22 +141,35 @@ pub(super) async fn load_cold_transfers(
             .map_err(|err| map_store_err(group_id, err))?;
         if let Some(tomb) = lookup.tombstone {
             engine.inject_tombstone(tomb);
+            if let Some(committed) = committed_engine.as_deref_mut() {
+                committed.inject_tombstone(tomb);
+            }
         }
         if let Some(mut stored) = lookup.transfer {
             if let Some(pending_state) = lookup.pending_state {
                 stored.pending_state = pending_state;
             }
             engine.inject_cold_transfer(stored, lookup.refunded_amount);
+            if let Some(committed) = committed_engine.as_deref_mut()
+                && committed.transfer(stored.transfer.id).is_none()
+            {
+                committed.inject_cold_transfer(stored, lookup.refunded_amount);
+            }
         } else {
             engine.mark_cold_transfer_absent(transfer_id);
+            if let Some(committed) = committed_engine.as_deref_mut() {
+                committed.mark_cold_transfer_absent(transfer_id);
+            }
         }
     }
     Ok(())
 }
 
 /// 若批次执行后仍有动态引用的冷单未命中热窗口，按 Single-Flight 去重回查并仅整链重跑包含 `NeedColdLoad` 的原子链。
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn retry_cold_transfers(
     engine: &mut LedgerEngine,
+    committed_engine: Option<&mut LedgerEngine>,
     store: &Arc<dyn LedgerStore>,
     group_id: &str,
     transfers: &[Transfer],
@@ -160,7 +189,7 @@ pub(super) async fn retry_cold_transfers(
     if missing.is_empty() {
         return Ok(());
     }
-    load_cold_transfers(engine, store, group_id, &missing).await?;
+    load_cold_transfers(engine, committed_engine, store, group_id, &missing).await?;
 
     // 按 LINKED 链边界切分，严禁跨链捞取其他已失败链的 LinkedEventFailed 残片。
     let mut start = 0;
@@ -197,16 +226,21 @@ pub(super) fn append_batch(target: &mut CommittedBatch, extra: CommittedBatch) {
 }
 
 pub(super) async fn await_commit(group_id: &str, wait: CommitWait) -> Result<(), LedgerError> {
-    let Some(rx) = wait.rx else {
+    let Some(mut rx) = wait.rx else {
         return Ok(());
     };
-    match rx.await {
-        Ok(Ok(_receipt)) => Ok(()),
-        Ok(Err(err)) => Err(map_store_err(group_id, err)),
-        Err(_) => Err(LedgerError::Indeterminate {
-            group_id: group_id.to_owned(),
-            reason: "committer dropped before acknowledging batch".to_owned(),
-        }),
+    loop {
+        if let Some(outcome) = rx.borrow().clone() {
+            return outcome
+                .map(|_| ())
+                .map_err(|err| map_store_err(group_id, err));
+        }
+        if rx.changed().await.is_err() {
+            return Err(LedgerError::Indeterminate {
+                group_id: group_id.to_owned(),
+                reason: "committer dropped before acknowledging batch".to_owned(),
+            });
+        }
     }
 }
 
@@ -253,10 +287,7 @@ mod tests {
             ],
             100,
         );
-        store
-            .commit_batch("g1", 1, &acc_batch)
-            .await
-            .expect("commit acc");
+        store.commit_batch("g1", 1, &acc_batch).await.unwrap();
         let (_, seed_batch) = engine.create_transfers(
             &[
                 Transfer::new(10, 1, 2, 100, 1, 1, TransferFlags::NONE),
@@ -264,10 +295,7 @@ mod tests {
             ],
             101,
         );
-        store
-            .commit_batch("g1", 1, &seed_batch)
-            .await
-            .expect("commit seed");
+        store.commit_batch("g1", 1, &seed_batch).await.unwrap();
         assert!(engine.evict_transfer_from_hot_window(11).is_some());
 
         // 不走 preload，直接触发链 A 失败与链 B NeedColdLoad(11) 共存。
@@ -290,6 +318,7 @@ mod tests {
         );
         retry_cold_transfers(
             &mut engine,
+            None,
             &store,
             "g1",
             &batch,

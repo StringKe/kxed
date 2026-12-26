@@ -201,3 +201,94 @@ async fn leader_crash_failover_and_minority_partition_rejection() {
 
     cluster.shutdown_all().await;
 }
+
+#[tokio::test]
+async fn raft_propose_batch_dedup_window_replicas_and_restart_replay() {
+    for cap in [0usize, 1, 2, 10_000] {
+        let mut cluster = TestCluster::start_with_dedup(&[1, 2, 3], 1000, 64 * 1024, cap).await;
+        let leader_id = cluster
+            .wait_for_leader(&[1, 2, 3], Duration::from_secs(3))
+            .await;
+        let follower_id = [1, 2, 3].into_iter().find(|&id| id != leader_id).unwrap();
+        tokio::time::sleep(Duration::from_millis(120)).await;
+
+        let expect_dedup_hit = cap >= 2;
+        let expected_value = if expect_dedup_hit { b'B' } else { b'A' };
+        let expected_third = if expect_dedup_hit {
+            KvResponse::Previous(None)
+        } else {
+            KvResponse::Previous(Some(vec![b'B']))
+        };
+
+        for batch in [false, true] {
+            let key = if batch {
+                b"batch".to_vec()
+            } else {
+                b"direct".to_vec()
+            };
+            let put = |v: u8| KvCommand::Put {
+                key: key.clone(),
+                value: vec![v],
+            };
+            let x = ClientRequestId::new(if batch { 101 } else { 1 }, 1);
+            let y = ClientRequestId::new(if batch { 102 } else { 2 }, 1);
+            let ops = vec![
+                (put(b'A'), Some(x)),
+                (put(b'B'), Some(y)),
+                (put(b'A'), Some(x)),
+            ];
+
+            let replies = if batch {
+                cluster.engines[&leader_id]
+                    .propose_batch(ops)
+                    .await
+                    .unwrap()
+            } else {
+                let mut out = Vec::with_capacity(ops.len());
+                for (op, id) in ops {
+                    out.push(cluster.engines[&leader_id].propose(op, id).await.unwrap());
+                }
+                out
+            };
+
+            assert_eq!(
+                replies,
+                vec![
+                    KvResponse::Previous(None),
+                    KvResponse::Previous(Some(vec![b'A'])),
+                    expected_third.clone(),
+                ],
+                "raft cap={cap} batch={batch}"
+            );
+
+            for node in [leader_id, follower_id] {
+                let value = cluster.engines[&node]
+                    .linearizable_read(KvQuery::Get { key: key.clone() })
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    value,
+                    KvQueryResponse::Value(Some(vec![expected_value])),
+                    "raft cap={cap} batch={batch} node={node}"
+                );
+            }
+        }
+
+        // 重启跟随节点并验证其从持久化日志重放后，线性一致读与主节点保持确定性一致。
+        cluster.restart_node(follower_id).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        for key in [b"direct".to_vec(), b"batch".to_vec()] {
+            let replayed = cluster.engines[&follower_id]
+                .linearizable_read(KvQuery::Get { key: key.clone() })
+                .await
+                .unwrap();
+            assert_eq!(
+                replayed,
+                KvQueryResponse::Value(Some(vec![expected_value])),
+                "raft restart replay cap={cap} key={key:?}"
+            );
+        }
+
+        cluster.shutdown_all().await;
+    }
+}

@@ -1,6 +1,7 @@
 use crate::consensus::config::ConsensusConfig;
 use crate::consensus::engine::{
-    ConsensusEngine, DedupTable, decode_engine_snapshot, encode_engine_snapshot,
+    ConsensusEngine, DedupLookup, DedupTable, DedupWindowTracker, decode_engine_snapshot,
+    encode_engine_snapshot,
 };
 use crate::consensus::error::ConsensusError;
 use crate::consensus::log_store::LogStore;
@@ -117,17 +118,30 @@ where
         let mut results: Vec<Option<SM::Response>> = (0..commands.len()).map(|_| None).collect();
         let mut to_append: Vec<(usize, LogEntry, SM::Command, Option<ClientRequestId>)> =
             Vec::with_capacity(commands.len());
+        let mut in_batch_dups: Vec<(usize, usize)> = Vec::new();
+        let mut tracker = DedupWindowTracker::new();
 
         let mut next_index = guard.last_index;
         for (pos, (cmd, req_id)) in commands.into_iter().enumerate() {
-            if let Some(id) = req_id
-                && let Some(cached) = guard.dedup.get(&id)
-            {
-                let resp: SM::Response = postcard::from_bytes(cached).map_err(|err| {
-                    ConsensusError::codec(format!("decode cached dedup response: {err}"))
-                })?;
-                results[pos] = Some(resp);
-                continue;
+            if let Some(id) = req_id {
+                match tracker.lookup(&guard.dedup, id) {
+                    DedupLookup::HitExisting(cached) => {
+                        let resp: SM::Response = postcard::from_bytes(cached).map_err(|err| {
+                            ConsensusError::codec(format!("decode cached dedup response: {err}"))
+                        })?;
+                        results[pos] = Some(resp);
+                        continue;
+                    }
+                    DedupLookup::HitPending(src_idx) => {
+                        in_batch_dups.push((pos, src_idx));
+                        continue;
+                    }
+                    DedupLookup::Miss => {}
+                }
+            }
+            let append_idx = to_append.len();
+            if let Some(id) = req_id {
+                tracker.record_miss(&guard.dedup, id, append_idx);
             }
             next_index += 1;
             let raw = postcard::to_stdvec(&cmd)
@@ -159,13 +173,28 @@ where
                 ));
             }
 
-            for ((pos, req_id), resp) in positions.into_iter().zip(batch_responses) {
+            let mut encoded_responses: Vec<Option<Vec<u8>>> = vec![None; positions.len()];
+            for (append_idx, ((pos, req_id), resp)) in
+                positions.into_iter().zip(batch_responses).enumerate()
+            {
                 if let Some(id) = req_id {
                     let encoded = postcard::to_stdvec(&resp).map_err(|err| {
                         ConsensusError::codec(format!("encode dedup response: {err}"))
                     })?;
-                    guard.dedup.insert(id, encoded);
+                    guard.dedup.insert(id, encoded.clone());
+                    encoded_responses[append_idx] = Some(encoded);
                 }
+                results[pos] = Some(resp);
+            }
+
+            for (pos, src_idx) in in_batch_dups {
+                let bytes = encoded_responses
+                    .get(src_idx)
+                    .and_then(|item| item.as_deref())
+                    .ok_or_else(|| ConsensusError::storage("missing in-batch dedup response"))?;
+                let resp: SM::Response = postcard::from_bytes(bytes).map_err(|err| {
+                    ConsensusError::codec(format!("decode in-batch dedup response: {err}"))
+                })?;
                 results[pos] = Some(resp);
             }
 
@@ -244,14 +273,15 @@ fn apply_entries_to_sm<SM: StateMachine>(
 ) -> Result<(), ConsensusError> {
     let mut batch: Vec<CommittedEntry<SM::Command>> = Vec::new();
     let mut req_ids: Vec<Option<ClientRequestId>> = Vec::new();
+    let mut tracker = DedupWindowTracker::new();
     for entry in entries {
         if let EntryPayload::Normal {
             command,
             request_id,
         } = &entry.payload
         {
-            if let Some(id) = request_id
-                && dedup.get(id).is_some()
+            if let Some(id) = *request_id
+                && !matches!(tracker.lookup(dedup, id), DedupLookup::Miss)
             {
                 continue;
             }
@@ -261,6 +291,10 @@ fn apply_entries_to_sm<SM: StateMachine>(
                     entry.index
                 ))
             })?;
+            let batch_idx = batch.len();
+            if let Some(id) = *request_id {
+                tracker.record_miss(dedup, id, batch_idx);
+            }
             batch.push(CommittedEntry {
                 index: entry.index,
                 term: entry.term,

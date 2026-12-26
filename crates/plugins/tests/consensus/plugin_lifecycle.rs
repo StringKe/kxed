@@ -193,3 +193,149 @@ async fn cluster_plugin_with_custom_memory_store_and_transport_lifecycle() {
     running.shutdown().await.unwrap();
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
 }
+
+#[tokio::test]
+async fn standalone_propose_batch_dedup_window_and_restart_replay() {
+    let put = |value: u8| KvCommand::Put {
+        key: b"key".to_vec(),
+        value: vec![value],
+    };
+    let x = ClientRequestId::new(1, 1);
+    let y = ClientRequestId::new(2, 1);
+
+    for cap in [0usize, 1, 2, 10_000] {
+        for batch in [false, true] {
+            let dir = TempDir::new().unwrap();
+            let mut cfg = ConsensusConfig::standalone(Some(dir.path().to_path_buf()));
+            cfg.dedup_capacity = cap;
+            cfg.snapshot_threshold = 0;
+
+            let mut running = PluginHarness::new()
+                .plugin(ConsensusPlugin::new(KvStateMachine::new()).with_config(cfg.clone()))
+                .boot()
+                .await
+                .unwrap();
+            let h = running
+                .require_state::<ConsensusHandle<KvStateMachine>>()
+                .unwrap();
+
+            let replies = if batch {
+                h.propose_batch(vec![
+                    (put(b'A'), Some(x)),
+                    (put(b'B'), Some(y)),
+                    (put(b'A'), Some(x)),
+                ])
+                .await
+                .unwrap()
+            } else {
+                vec![
+                    h.propose_idempotent(put(b'A'), x).await.unwrap(),
+                    h.propose_idempotent(put(b'B'), y).await.unwrap(),
+                    h.propose_idempotent(put(b'A'), x).await.unwrap(),
+                ]
+            };
+
+            let expect_dedup_hit = cap >= 2;
+            let expected_value = if expect_dedup_hit { b'B' } else { b'A' };
+            let expected_third_reply = if expect_dedup_hit {
+                KvResponse::Previous(None)
+            } else {
+                KvResponse::Previous(Some(vec![b'B']))
+            };
+            assert_eq!(
+                replies,
+                vec![
+                    KvResponse::Previous(None),
+                    KvResponse::Previous(Some(vec![b'A'])),
+                    expected_third_reply,
+                ],
+                "cap={cap} batch={batch}"
+            );
+            assert_eq!(
+                h.read(KvQuery::Get {
+                    key: b"key".to_vec()
+                })
+                .await
+                .unwrap(),
+                KvQueryResponse::Value(Some(vec![expected_value])),
+                "cap={cap} batch={batch}"
+            );
+            let status = h.status().unwrap();
+            assert_eq!(
+                status.last_applied,
+                if expect_dedup_hit { 2 } else { 3 },
+                "cap={cap} batch={batch}"
+            );
+            running.shutdown().await.unwrap();
+
+            // 重启并从 WAL 回放，确认状态机与去重窗口完全一致。
+            let mut restarted = PluginHarness::new()
+                .plugin(ConsensusPlugin::new(KvStateMachine::new()).with_config(cfg))
+                .boot()
+                .await
+                .unwrap();
+            let h2 = restarted
+                .require_state::<ConsensusHandle<KvStateMachine>>()
+                .unwrap();
+            assert_eq!(
+                h2.read(KvQuery::Get {
+                    key: b"key".to_vec()
+                })
+                .await
+                .unwrap(),
+                KvQueryResponse::Value(Some(vec![expected_value])),
+                "restart cap={cap} batch={batch}"
+            );
+            // 窗口内重复提交仍命中首次应答。
+            let replay = h2.propose_idempotent(put(b'C'), x).await.unwrap();
+            if expect_dedup_hit {
+                assert_eq!(replay, KvResponse::Previous(None));
+                assert_eq!(
+                    h2.read(KvQuery::Get {
+                        key: b"key".to_vec()
+                    })
+                    .await
+                    .unwrap(),
+                    KvQueryResponse::Value(Some(vec![b'B']))
+                );
+            }
+            restarted.shutdown().await.unwrap();
+        }
+    }
+
+    // 跨批淘汰：容量为 2 时，批内前两条新请求将淘汰旧窗口里的 x，因此同批第三条 x 必须重新执行。
+    let dir = TempDir::new().unwrap();
+    let mut cfg = ConsensusConfig::standalone(Some(dir.path().to_path_buf()));
+    cfg.dedup_capacity = 2;
+    let mut running = PluginHarness::new()
+        .plugin(ConsensusPlugin::new(KvStateMachine::new()).with_config(cfg))
+        .boot()
+        .await
+        .unwrap();
+    let h = running
+        .require_state::<ConsensusHandle<KvStateMachine>>()
+        .unwrap();
+    let w = ClientRequestId::new(3, 1);
+    let z = ClientRequestId::new(4, 1);
+    h.propose_batch(vec![(put(b'A'), Some(x)), (put(b'W'), Some(w))])
+        .await
+        .unwrap();
+    let replies = h
+        .propose_batch(vec![
+            (put(b'B'), Some(y)),
+            (put(b'Z'), Some(z)),
+            (put(b'A'), Some(x)),
+        ])
+        .await
+        .unwrap();
+    assert_eq!(replies[2], KvResponse::Previous(Some(vec![b'Z'])));
+    assert_eq!(
+        h.read(KvQuery::Get {
+            key: b"key".to_vec()
+        })
+        .await
+        .unwrap(),
+        KvQueryResponse::Value(Some(vec![b'A']))
+    );
+    running.shutdown().await.unwrap();
+}

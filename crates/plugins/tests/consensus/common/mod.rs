@@ -14,6 +14,10 @@ pub type TestEngine = RaftEngine<KvStateMachine, MemoryLogStore, InMemoryTranspo
 pub struct TestCluster {
     pub network: Arc<FaultNetwork>,
     pub engines: HashMap<NodeId, Arc<TestEngine>>,
+    #[allow(dead_code)]
+    pub stores: HashMap<NodeId, Arc<MemoryLogStore>>,
+    #[allow(dead_code)]
+    configs: HashMap<NodeId, ConsensusConfig>,
     stops: HashMap<NodeId, CancellationToken>,
     tasks: HashMap<NodeId, JoinHandle<()>>,
 }
@@ -24,8 +28,19 @@ impl TestCluster {
         snapshot_threshold: u64,
         snapshot_chunk_bytes: usize,
     ) -> Self {
+        Self::start_with_dedup(node_ids, snapshot_threshold, snapshot_chunk_bytes, 10_000).await
+    }
+
+    pub async fn start_with_dedup(
+        node_ids: &[NodeId],
+        snapshot_threshold: u64,
+        snapshot_chunk_bytes: usize,
+        dedup_capacity: usize,
+    ) -> Self {
         let network = FaultNetwork::new(42);
         let mut engines = HashMap::new();
+        let mut stores = HashMap::new();
+        let mut configs = HashMap::new();
         let mut stops = HashMap::new();
         let mut tasks = HashMap::new();
 
@@ -54,18 +69,26 @@ impl TestCluster {
             cfg.proposal_timeout = Duration::from_millis(1200);
             cfg.snapshot_threshold = snapshot_threshold;
             cfg.snapshot_chunk_bytes = snapshot_chunk_bytes;
+            cfg.dedup_capacity = dedup_capacity;
 
             let store = Arc::new(MemoryLogStore::new());
             let transport = network.transport(id);
             let stop = CancellationToken::new();
-            let (engine, driver) =
-                RaftEngine::build(cfg, KvStateMachine::new(), store, transport, stop.clone())
-                    .unwrap();
+            let (engine, driver) = RaftEngine::build(
+                cfg.clone(),
+                KvStateMachine::new(),
+                Arc::clone(&store),
+                transport,
+                stop.clone(),
+            )
+            .unwrap();
             let task = tokio::spawn(async move {
                 let _ = driver.run().await;
             });
 
             engines.insert(id, engine);
+            stores.insert(id, store);
+            configs.insert(id, cfg);
             stops.insert(id, stop);
             tasks.insert(id, task);
         }
@@ -73,9 +96,33 @@ impl TestCluster {
         Self {
             network,
             engines,
+            stores,
+            configs,
             stops,
             tasks,
         }
+    }
+
+    #[allow(dead_code)]
+    pub async fn restart_node(&mut self, id: NodeId) {
+        if let Some(stop) = self.stops.remove(&id) {
+            stop.cancel();
+        }
+        if let Some(task) = self.tasks.remove(&id) {
+            let _ = task.await;
+        }
+        let cfg = self.configs[&id].clone();
+        let store = Arc::clone(&self.stores[&id]);
+        let transport = self.network.transport(id);
+        let stop = CancellationToken::new();
+        let (engine, driver) =
+            RaftEngine::build(cfg, KvStateMachine::new(), store, transport, stop.clone()).unwrap();
+        let task = tokio::spawn(async move {
+            let _ = driver.run().await;
+        });
+        self.engines.insert(id, engine);
+        self.stops.insert(id, stop);
+        self.tasks.insert(id, task);
     }
 
     pub async fn wait_for_leader(&self, candidates: &[NodeId], timeout: Duration) -> NodeId {

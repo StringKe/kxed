@@ -1,5 +1,6 @@
 use super::ProposalSlot;
 use super::actor::RaftActor;
+use crate::consensus::engine::{DedupLookup, DedupWindowTracker};
 use crate::consensus::error::ConsensusError;
 use crate::consensus::log_store::LogStore;
 use crate::consensus::state_machine::StateMachine;
@@ -52,7 +53,9 @@ where
 
         let mut batch: Vec<CommittedEntry<SM::Command>> = Vec::new();
         let mut meta_list: Vec<(LogIndex, Option<ClientRequestId>)> = Vec::new();
+        let mut in_batch_dups: Vec<(LogIndex, usize)> = Vec::new();
         let mut index_responses: HashMap<LogIndex, Vec<u8>> = HashMap::new();
+        let mut tracker = DedupWindowTracker::new();
 
         for entry in &entries {
             if let EntryPayload::Normal {
@@ -60,14 +63,25 @@ where
                 request_id,
             } = &entry.payload
             {
-                if let Some(id) = request_id
-                    && let Some(cached) = self.dedup.get(id)
-                {
-                    index_responses.insert(entry.index, cached.to_vec());
-                    continue;
+                if let Some(id) = *request_id {
+                    match tracker.lookup(&self.dedup, id) {
+                        DedupLookup::HitExisting(cached) => {
+                            index_responses.insert(entry.index, cached.to_vec());
+                            continue;
+                        }
+                        DedupLookup::HitPending(src_idx) => {
+                            in_batch_dups.push((entry.index, src_idx));
+                            continue;
+                        }
+                        DedupLookup::Miss => {}
+                    }
                 }
                 match postcard::from_bytes::<SM::Command>(command) {
                     Ok(decoded) => {
+                        let apply_idx = batch.len();
+                        if let Some(id) = *request_id {
+                            tracker.record_miss(&self.dedup, id, apply_idx);
+                        }
                         batch.push(CommittedEntry {
                             index: entry.index,
                             term: entry.term,
@@ -89,12 +103,21 @@ where
 
         if !batch.is_empty() {
             let responses = self.sm.apply_batch(&batch);
-            for ((index, req_id), resp) in meta_list.into_iter().zip(responses) {
+            let mut applied_encoded: Vec<Option<Vec<u8>>> = vec![None; meta_list.len()];
+            for (apply_idx, ((index, req_id), resp)) in
+                meta_list.into_iter().zip(responses).enumerate()
+            {
                 if let Ok(encoded) = postcard::to_stdvec(&resp) {
                     if let Some(id) = req_id {
                         self.dedup.insert(id, encoded.clone());
                     }
+                    applied_encoded[apply_idx] = Some(encoded.clone());
                     index_responses.insert(index, encoded);
+                }
+            }
+            for (dup_index, src_idx) in in_batch_dups {
+                if let Some(encoded) = applied_encoded.get(src_idx).and_then(|item| item.as_ref()) {
+                    index_responses.insert(dup_index, encoded.clone());
                 }
             }
         }

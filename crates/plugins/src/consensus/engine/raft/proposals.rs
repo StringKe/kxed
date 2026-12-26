@@ -70,7 +70,10 @@ where
             let mut batch_end_index: LogIndex = 0;
 
             for (cmd_bytes, req_id) in commands {
-                if let Some(id) = req_id
+                // 仅在无任何未应用日志项领先当前指令时，才可安全走已提交去重表快路径；
+                // 否则须写入日志交由 apply_committed 按顺序推进去重窗口，避免误命中将被淘汰的旧记录。
+                if next_index == self.last_applied
+                    && let Some(id) = req_id
                     && let Some(cached) = self.dedup.get(&id)
                 {
                     slots.push(ProposalSlot::Cached(cached.to_vec()));
