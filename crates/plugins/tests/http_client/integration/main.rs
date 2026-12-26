@@ -1,3 +1,4 @@
+mod circuit_probe;
 mod classification;
 mod config;
 mod deadline;

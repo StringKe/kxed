@@ -152,9 +152,14 @@ impl DeliveryHandle {
             localized_notes: input.localized_notes,
             created_at_ms: now_unix_ms_i64(),
         };
-        self.store
-            .put_asset_blob(&input.app_id, &input.channel, &input.file_name, input.bytes)
-            .await?;
+        self.put_immutable_asset_blob(
+            &input.app_id,
+            &input.channel,
+            &input.file_name,
+            input.bytes,
+            &record.sha256,
+        )
+        .await?;
         self.store.put_bundle(record.clone()).await?;
         self.invalidate_channel_cache(&record.app_id, &record.channel);
         crate::delivery::trace::record_op(
@@ -276,15 +281,15 @@ impl DeliveryHandle {
             notes: input.notes,
             created_at_ms: now_unix_ms_i64(),
         };
-        self.store
-            .put_pack_blob(
-                &input.app_id,
-                &input.channel,
-                &input.pack_id,
-                &input.file_name,
-                input.bytes,
-            )
-            .await?;
+        self.put_immutable_pack_blob(
+            &input.app_id,
+            &input.channel,
+            &input.pack_id,
+            &input.file_name,
+            input.bytes,
+            &record.sha256,
+        )
+        .await?;
         self.store.put_pack(record.clone()).await?;
         self.invalidate_pack_cache(&record.app_id, &record.channel, &record.pack_id);
         crate::delivery::trace::record_op(

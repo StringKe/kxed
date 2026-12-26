@@ -3,6 +3,7 @@ use crate::delivery::crypto::sha256_hex;
 use crate::delivery::{BundleRelease, DeliveryError, PackRelease, RevocationList, RuntimeRelease};
 use bytes::Bytes;
 use parking_lot::RwLock;
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 
 #[derive(Clone)]
@@ -235,14 +236,9 @@ impl DeliveryStore for MemoryDeliveryStore {
         bytes: Bytes,
     ) -> DeliveryStoreFuture<'a, ()> {
         Box::pin(async move {
-            // 在锁外计算摘要，减少写锁持有时间。
-            let sha256 = sha256_hex(&bytes);
-            let mut state = self.state.write();
-            state.blobs.insert(
-                (app_id.to_owned(), channel.to_owned(), file_name.to_owned()),
-                StoredBlob { bytes, sha256 },
-            );
-            Ok(())
+            let key = (app_id.to_owned(), channel.to_owned(), file_name.to_owned());
+            let meta = (app_id, channel, file_name);
+            insert_blob(&mut self.state.write().blobs, key, bytes, meta)
         })
     }
 
@@ -285,18 +281,15 @@ impl DeliveryStore for MemoryDeliveryStore {
         bytes: Bytes,
     ) -> DeliveryStoreFuture<'a, ()> {
         Box::pin(async move {
-            let sha256 = sha256_hex(&bytes);
-            let mut state = self.state.write();
-            state.pack_blobs.insert(
-                (
-                    app_id.to_owned(),
-                    channel.to_owned(),
-                    pack_id.to_owned(),
-                    file_name.to_owned(),
-                ),
-                StoredBlob { bytes, sha256 },
+            let key = (
+                app_id.to_owned(),
+                channel.to_owned(),
+                pack_id.to_owned(),
+                file_name.to_owned(),
             );
-            Ok(())
+            let scope = format!("{channel}/packs/{pack_id}");
+            let meta = (app_id, scope.as_str(), file_name);
+            insert_blob(&mut self.state.write().pack_blobs, key, bytes, meta)
         })
     }
 
@@ -319,5 +312,28 @@ impl DeliveryStore for MemoryDeliveryStore {
                 ))
                 .map(|blob| (blob.bytes.clone(), blob.sha256.clone())))
         })
+    }
+}
+
+fn insert_blob<K: Eq + std::hash::Hash>(
+    map: &mut HashMap<K, StoredBlob>,
+    key: K,
+    bytes: Bytes,
+    (app_id, channel, file_name): (&str, &str, &str),
+) -> Result<(), DeliveryError> {
+    let sha256 = sha256_hex(&bytes);
+    match map.entry(key) {
+        Entry::Occupied(existing) if existing.get().sha256 == sha256 => Ok(()),
+        Entry::Occupied(existing) => Err(DeliveryError::AssetConflict {
+            app_id: app_id.to_owned(),
+            channel: channel.to_owned(),
+            file_name: file_name.to_owned(),
+            existing_sha256: existing.get().sha256.clone(),
+            attempted_sha256: sha256,
+        }),
+        Entry::Vacant(slot) => {
+            slot.insert(StoredBlob { bytes, sha256 });
+            Ok(())
+        }
     }
 }

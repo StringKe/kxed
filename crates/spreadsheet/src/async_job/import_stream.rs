@@ -33,7 +33,16 @@ where
         TabularFormat::Csv => open_csv_row_stream(probed, options),
         TabularFormat::Xlsx => open_xlsx_row_stream(probed, options).await?,
     };
-    consume_row_stream(stream, schema, options, mapper, apply_batch, on_progress).await
+    consume_row_stream(
+        stream,
+        schema,
+        request.mode,
+        options.batch_size,
+        mapper,
+        apply_batch,
+        on_progress,
+    )
+    .await
 }
 
 async fn open_and_probe_source(
@@ -93,7 +102,8 @@ async fn open_and_probe_source(
 async fn consume_row_stream<T, M, F, Fut, P>(
     mut stream: RowStream,
     schema: &TabularSchema,
-    options: &ImportOptions,
+    mode: ImportMode,
+    batch_size: usize,
     mapper: &M,
     mut apply_batch: F,
     mut on_progress: P,
@@ -114,7 +124,7 @@ where
         }
     };
     let resolution = schema.resolve_headers(&headers)?;
-    let chunk_size = options.batch_size.max(1);
+    let chunk_size = batch_size.max(1);
     let mut total_rows = 0_usize;
     let mut succeeded_rows = 0_usize;
     let mut errors = Vec::<ImportRowError>::new();
@@ -130,7 +140,7 @@ where
         let mapped = MappedRow::new(&raw, &resolution);
         match mapper.map_row(&mapped) {
             Ok(value) => {
-                if options.mode == ImportMode::AllOrNothing && !errors.is_empty() {
+                if mode == ImportMode::AllOrNothing && !errors.is_empty() {
                     continue;
                 }
                 pending.push(ImportedRow {
@@ -138,7 +148,7 @@ where
                     value,
                     raw_values: raw.to_text_cells(),
                 });
-                if options.mode == ImportMode::PartialCommit && pending.len() >= chunk_size {
+                if mode == ImportMode::PartialCommit && pending.len() >= chunk_size {
                     let batch = std::mem::take(&mut pending);
                     let outcome = apply_batch(batch).await?;
                     succeeded_rows += outcome.succeeded;
@@ -154,7 +164,7 @@ where
             }
             Err(issues) => {
                 errors.push(issues_to_error(raw.line, raw.to_text_cells(), issues));
-                if options.mode == ImportMode::AllOrNothing {
+                if mode == ImportMode::AllOrNothing {
                     pending.clear();
                 }
             }
@@ -163,7 +173,7 @@ where
     stream.finish_and_check().await?;
 
     let mut rolled_back = false;
-    match options.mode {
+    match mode {
         ImportMode::AllOrNothing => {
             if !errors.is_empty() {
                 rolled_back = true;

@@ -179,17 +179,17 @@ impl SqlDeliveryStore {
         let backend = self.db.get_database_backend();
         let sql = match backend {
             DbBackend::MySql => format!(
-                "INSERT INTO {} (app_id, channel, file_name, payload) VALUES (?, ?, ?, ?) \
-                 ON DUPLICATE KEY UPDATE payload = VALUES(payload)",
+                "INSERT IGNORE INTO {} (app_id, channel, file_name, payload) VALUES (?, ?, ?, ?)",
                 self.tables.blobs
             ),
             _ => format!(
                 "INSERT INTO {} (app_id, channel, file_name, payload) VALUES (?, ?, ?, ?) \
-                 ON CONFLICT (app_id, channel, file_name) DO UPDATE SET payload = EXCLUDED.payload",
+                 ON CONFLICT (app_id, channel, file_name) DO NOTHING",
                 self.tables.blobs
             ),
         };
-        self.db
+        let res = self
+            .db
             .execute_raw(statement(
                 backend,
                 &sql,
@@ -202,7 +202,26 @@ impl SqlDeliveryStore {
             ))
             .await
             .map_err(store_err)?;
-        Ok(())
+        if res.rows_affected() > 0 {
+            return Ok(());
+        }
+        let attempted_sha256 = sha256_hex(&bytes);
+        let Some(existing) = self.query_blob(app_id, channel, file_name).await? else {
+            return Err(DeliveryError::Store(format!(
+                "immutable asset insert returned 0 rows without existing entry: {app_id}/{channel}/{file_name}"
+            )));
+        };
+        let existing_sha256 = sha256_hex(&existing);
+        if existing_sha256 == attempted_sha256 {
+            return Ok(());
+        }
+        Err(DeliveryError::AssetConflict {
+            app_id: app_id.to_owned(),
+            channel: channel.to_owned(),
+            file_name: file_name.to_owned(),
+            existing_sha256,
+            attempted_sha256,
+        })
     }
 
     pub(super) async fn query_blob(
@@ -245,7 +264,22 @@ impl SqlDeliveryStore {
         bytes: Bytes,
     ) -> Result<(), DeliveryError> {
         let key = pack_blob_key(pack_id, file_name);
-        self.upsert_blob(app_id, channel, &key, bytes).await
+        self.upsert_blob(app_id, channel, &key, bytes)
+            .await
+            .map_err(|err| match err {
+                DeliveryError::AssetConflict {
+                    existing_sha256,
+                    attempted_sha256,
+                    ..
+                } => DeliveryError::AssetConflict {
+                    app_id: app_id.to_owned(),
+                    channel: format!("{channel}/packs/{pack_id}"),
+                    file_name: file_name.to_owned(),
+                    existing_sha256,
+                    attempted_sha256,
+                },
+                other => other,
+            })
     }
 
     pub(super) async fn query_pack_blob_with_sha256(

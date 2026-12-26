@@ -149,6 +149,7 @@ impl AsyncSpreadsheetRunner {
     }
 
     /// 执行异步大文件导入：分段流式读取源文件、分块校验落库、生成错误回执落盘并按需签发限时下载链接。
+    /// 提交模式严格以 `request.mode` 为准，`options` 仅提供分块大小、分隔符与解析限额等执行参数。
     pub async fn execute_import<T, M, F, Fut, P>(
         &self,
         request: &AsyncImportRequest,

@@ -21,6 +21,14 @@ pub enum DeliveryError {
         attempted: u64,
         latest: u64,
     },
+    /// 同一应用、通道与文件名下已存在不同内容的不可变资产，拒绝静默覆盖。
+    AssetConflict {
+        app_id: String,
+        channel: String,
+        file_name: String,
+        existing_sha256: String,
+        attempted_sha256: String,
+    },
     /// Ed25519 密钥解析、签名或验签失败。
     Crypto(String),
     /// 目标资源不存在。
@@ -50,6 +58,16 @@ impl fmt::Display for DeliveryError {
                 f,
                 "revocation sequence rejected for {app_id}: sequence {attempted} must be greater than latest {latest}"
             ),
+            Self::AssetConflict {
+                app_id,
+                channel,
+                file_name,
+                existing_sha256,
+                attempted_sha256,
+            } => write!(
+                f,
+                "immutable asset conflict for {app_id}/{channel}/{file_name}: existing sha256 {existing_sha256} differs from {attempted_sha256}"
+            ),
             Self::Crypto(msg) => write!(f, "delivery cryptographic error: {msg}"),
             Self::NotFound(msg) => write!(f, "delivery resource not found: {msg}"),
             Self::Store(msg) => write!(f, "delivery store error: {msg}"),
@@ -64,9 +82,8 @@ impl From<DeliveryError> for AppErr {
         match error {
             DeliveryError::InvalidInput(msg) => AppErr::bad_request(msg),
             DeliveryError::RollbackRejected { .. }
-            | DeliveryError::RevocationSequenceRejected { .. } => {
-                AppErr::conflict(error.to_string())
-            }
+            | DeliveryError::RevocationSequenceRejected { .. }
+            | DeliveryError::AssetConflict { .. } => AppErr::conflict(error.to_string()),
             DeliveryError::NotFound(_) => AppErr::not_found(),
             DeliveryError::Crypto(msg) | DeliveryError::Store(msg) => AppErr::internal(msg),
         }

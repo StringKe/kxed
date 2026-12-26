@@ -22,6 +22,14 @@ pub enum NshError {
         attempted: u64,
         latest: u64,
     },
+    /// 同一应用、通道与文件名下已存在不同内容的不可变资产，拒绝静默覆盖。
+    AssetConflict {
+        app_id: String,
+        channel: String,
+        file_name: String,
+        existing_sha256: String,
+        attempted_sha256: String,
+    },
     /// Ed25519 密钥解析、签名或验签失败。
     Crypto(String),
     /// 目标资源不存在。
@@ -56,6 +64,19 @@ impl From<DeliveryError> for NshError {
                 attempted,
                 latest,
             },
+            DeliveryError::AssetConflict {
+                app_id,
+                channel,
+                file_name,
+                existing_sha256,
+                attempted_sha256,
+            } => Self::AssetConflict {
+                app_id,
+                channel,
+                file_name,
+                existing_sha256,
+                attempted_sha256,
+            },
             DeliveryError::Crypto(msg) => Self::Crypto(msg),
             DeliveryError::NotFound(msg) => Self::NotFound(msg),
             DeliveryError::Store(msg) => Self::Store(msg),
@@ -89,6 +110,19 @@ impl From<NshError> for DeliveryError {
                 attempted,
                 latest,
             },
+            NshError::AssetConflict {
+                app_id,
+                channel,
+                file_name,
+                existing_sha256,
+                attempted_sha256,
+            } => DeliveryError::AssetConflict {
+                app_id,
+                channel,
+                file_name,
+                existing_sha256,
+                attempted_sha256,
+            },
             NshError::Crypto(msg) => DeliveryError::Crypto(msg),
             NshError::NotFound(msg) => DeliveryError::NotFound(msg),
             NshError::Store(msg) => DeliveryError::Store(msg),
@@ -117,6 +151,16 @@ impl fmt::Display for NshError {
                 f,
                 "revocation sequence rejected for {app_id}: sequence {attempted} must be greater than latest {latest}"
             ),
+            Self::AssetConflict {
+                app_id,
+                channel,
+                file_name,
+                existing_sha256,
+                attempted_sha256,
+            } => write!(
+                f,
+                "immutable asset conflict for {app_id}/{channel}/{file_name}: existing sha256 {existing_sha256} differs from {attempted_sha256}"
+            ),
             Self::Crypto(msg) => write!(f, "NSH cryptographic error: {msg}"),
             Self::NotFound(msg) => write!(f, "NSH resource not found: {msg}"),
             Self::Store(msg) => write!(f, "NSH store error: {msg}"),
@@ -131,9 +175,9 @@ impl From<NshError> for AppErr {
     fn from(error: NshError) -> Self {
         match error {
             NshError::InvalidInput(msg) | NshError::RpcCodegen(msg) => AppErr::bad_request(msg),
-            NshError::RollbackRejected { .. } | NshError::RevocationSequenceRejected { .. } => {
-                AppErr::conflict(error.to_string())
-            }
+            NshError::RollbackRejected { .. }
+            | NshError::RevocationSequenceRejected { .. }
+            | NshError::AssetConflict { .. } => AppErr::conflict(error.to_string()),
             NshError::NotFound(_) => AppErr::not_found(),
             NshError::Crypto(msg) | NshError::Store(msg) => AppErr::internal(msg),
         }

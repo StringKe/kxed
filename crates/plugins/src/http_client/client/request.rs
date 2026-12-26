@@ -5,7 +5,7 @@ use super::target_label::target_of;
 use super::{ExecutionOptions, HttpClient, HttpResponse, ProtocolRetryPolicy};
 use crate::http_client::HttpClientError;
 use crate::http_client::error::status_class;
-use crate::http_client::pacer::TargetCircuitBreaker;
+use crate::http_client::pacer::{CircuitPermit, TargetCircuitBreaker};
 use bytes::Bytes;
 use kxed_core::CallFailure;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
@@ -224,7 +224,7 @@ impl HttpRequest {
         loop {
             let permit = match &self.circuit_breaker {
                 Some((breaker, key)) => match breaker.check(key) {
-                    Ok(permit) => Some((Arc::clone(breaker), key.as_str(), permit)),
+                    Ok(permit) => Some(permit),
                     Err(retry_after) => {
                         return Err(HttpClientError::CircuitOpen {
                             target,
@@ -251,9 +251,8 @@ impl HttpRequest {
                     reason: "a streaming body cannot be replayed".to_owned(),
                 })?;
             let outcome = self.client.execute(copy, limit, &target, &options).await;
-            if let Some((breaker, key, permit)) = permit {
-                record_circuit_outcome(&breaker, key, &outcome);
-                permit.settle();
+            if let Some(permit) = permit {
+                settle_circuit_permit(permit, &outcome);
             }
             let (class, asked) = match &outcome {
                 Ok(response) => match status_class(response.status()) {
@@ -310,23 +309,19 @@ impl HttpRequest {
     }
 }
 
-fn record_circuit_outcome(
-    breaker: &TargetCircuitBreaker,
-    key: &str,
-    outcome: &Result<HttpResponse, HttpClientError>,
-) {
+fn settle_circuit_permit(permit: CircuitPermit, outcome: &Result<HttpResponse, HttpClientError>) {
     match outcome {
         Ok(resp) if resp.status().is_server_error() || resp.status().as_u16() == 429 => {
-            breaker.record_failure(key);
+            permit.record_failure();
         }
-        Ok(_) => breaker.record_success(key),
+        Ok(_) => permit.record_success(),
         Err(
             HttpClientError::Connect { .. }
             | HttpClientError::Timeout { .. }
             | HttpClientError::Transfer { .. }
             | HttpClientError::Busy { .. },
-        ) => breaker.record_failure(key),
-        Err(_) => {}
+        ) => permit.record_failure(),
+        Err(_) => permit.release(),
     }
 }
 
