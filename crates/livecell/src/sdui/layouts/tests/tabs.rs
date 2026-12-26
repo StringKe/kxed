@@ -206,29 +206,41 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
 }
 
 #[test]
-fn localized_tabs_panels_follow_the_script_direction_of_each_locale() {
-    use crate::sdui::{ClosureCtx, LocalizedTabs, RenderOperation, TextInput, Viewer};
+fn only_the_typed_content_follows_the_script_direction_of_each_locale() {
+    use crate::sdui::{
+        ClosureCtx, LocalizedTabs, MarkdownEditor, RenderOperation, Schema, TextInput, Textarea,
+        Viewer,
+    };
     use std::collections::BTreeMap;
 
-    let tabs = LocalizedTabs::field("title", ["en", "ur", "ar-SA", "zh.CN"], |path, _| {
-        TextInput::make(path)
+    let tabs = LocalizedTabs::make("title_locales", ["en", "ur", "ar-SA", "zh.CN"], |code| {
+        Schema::new()
+            .component(TextInput::make(format!("title-{code}")).helper_text("Shown in lists"))
+            .component(Textarea::make(format!("intro-{code}")))
+            .component(MarkdownEditor::make(format!("body-{code}")))
+            .component(TextInput::make(format!("link-{code}")).url())
     });
     let state = serde_json::json!({});
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
     let html = crate::sdui::render_to_string(|sink| tabs.render_with_context(&ctx, sink));
-    let panel = |index: usize| {
-        let start = html
-            .find(&format!("id=\"title_locales-panel-{index}\""))
-            .unwrap();
-        let tag_start = html[..start].rfind("<div").unwrap();
-        html[tag_start..start + html[start..].find('>').unwrap()].to_owned()
-    };
-    assert!(panel(0).contains("dir=\"ltr\""), "{}", panel(0));
-    assert!(panel(1).contains("dir=\"rtl\""), "{}", panel(1));
-    assert!(panel(2).contains("dir=\"rtl\""), "{}", panel(2));
-    assert!(!panel(3).contains("dir="), "{}", panel(3));
+    let tags: Vec<&str> = html
+        .split('<')
+        .filter_map(|tag| tag.split_once('>'))
+        .map(|(tag, _)| tag)
+        .collect();
+    for (code, dir) in [("en", "ltr"), ("ur", "rtl"), ("ar-SA", "rtl")] {
+        let expected = format!("lang=\"{code}\" dir=\"{dir}\"");
+        for name in ["title", "intro", "body"] {
+            let control = format!(" id=\"{name}-{code}\"");
+            let tag = tags.iter().find(|tag| tag.contains(&control)).unwrap();
+            assert!(tag.contains(&expected), "{tag}");
+        }
+    }
+    // 每种语言只有三个输入框和 Markdown 预览带方向，面板、标签、说明与网址输入框都不带。
+    let directed: Vec<_> = tags.iter().filter(|tag| tag.contains(" dir=")).collect();
+    assert_eq!(directed.len(), 12, "{directed:?}");
 }
 
 #[test]

@@ -142,6 +142,10 @@ impl TextInput {
             .attr("type", &input_type)
             .name(&prepared.name)
             .attr("value", &value);
+        // 网址、邮箱、数字这类输入不是正文，方向不随语言变。
+        if input_type == "text" {
+            input = crate::sdui::rich_text::content_attributes(input);
+        }
         if let Some(autocomplete) = &self.autocomplete {
             let value = autocomplete.get(&ctx);
             if value == "off" && input_type != "password" {

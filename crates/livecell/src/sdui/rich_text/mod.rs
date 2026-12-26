@@ -8,6 +8,7 @@ pub use edition::RichTextEdition;
 pub(crate) use edition::editor_assets;
 
 use crate::Locale;
+use crate::sdui::{AttrBag, AttrBagExt};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -139,7 +140,7 @@ pub(crate) fn media_urls(html: &str, template: &str) -> String {
 #[derive(Default)]
 struct Scope {
     settings: Option<Arc<Settings>>,
-    /// 外层 `LocalizedTabs` 页签的语言，编辑区文档按它设 `lang` 与方向。
+    /// 外层 `LocalizedTabs` 页签的语言，编辑区文档与文本输入框按它设 `lang` 与方向。
     language: Option<Locale>,
 }
 
@@ -187,4 +188,14 @@ pub(crate) fn current() -> Arc<Settings> {
 
 pub(crate) fn content_language() -> Option<Locale> {
     SCOPE.with(|scope| scope.borrow().language.clone())
+}
+
+/// 语言页签里承载正文的控件写上该语言的 `lang` 与 `dir`；标签、提示与布局是给后台人员看的，仍跟随页面。
+pub(crate) fn content_attributes(attrs: AttrBag) -> AttrBag {
+    match content_language() {
+        Some(language) => attrs
+            .attr("lang", language.as_str())
+            .attr("dir", language.direction().as_str()),
+        None => attrs,
+    }
 }

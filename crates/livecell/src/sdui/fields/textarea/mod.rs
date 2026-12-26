@@ -75,10 +75,12 @@ impl Textarea {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let prepared = prepared.shaped(Leaf::Area);
         let ctx = prepared.ctx();
-        let mut textarea = prepared
-            .control_attributes()
-            .id(&prepared.name)
-            .name(&prepared.name);
+        let mut textarea = crate::sdui::rich_text::content_attributes(
+            prepared
+                .control_attributes()
+                .id(&prepared.name)
+                .name(&prepared.name),
+        );
         if let Some(cols) = &self.cols {
             textarea = textarea.attr("cols", cols.get(&ctx).max(1).to_string());
         }

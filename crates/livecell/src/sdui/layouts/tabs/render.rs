@@ -298,9 +298,6 @@ impl Tabs {
             attrs = attrs.boolean("hidden", active != index);
         }
         attrs = attrs.role("tabpanel").aria("labelledby", &ids.tab);
-        if let Some(locale) = &tab.locale {
-            attrs = attrs.attr("dir", locale.direction().as_str());
-        }
         if !self.persist {
             attrs = attrs
                 .attr("x-cloak", "")

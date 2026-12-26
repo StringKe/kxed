@@ -211,9 +211,9 @@ fn resource_css_aligns_top_level_tabs_spacing_and_mixed_form_padding() {
     );
     assert!(
         css.contains(
-            "> :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-alert, .kxed-resource-form-actions)"
+            "> :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert, .kxed-resource-form-actions)"
         ),
-        "混合表单裸字段缩进规则必须排除 .kxed-tabs，避免覆写其卡片内边距"
+        "混合表单裸字段缩进规则必须排除 .kxed-tabs 与按组筛选的那一排，避免覆写卡片内边距"
     );
     assert!(
         css.contains(

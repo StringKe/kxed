@@ -25,7 +25,7 @@ pub struct Tab {
 }
 
 impl Tab {
-    /// 面板内容的语言，只给语言页签用，决定书写方向与富文本编辑区的语言：同一页里各语言的方向可以不同；代码不是合法 BCP 47（如 `zh.CN`）时不调用，继承页面的。
+    /// 面板内容的语言，只给语言页签用，决定文本输入框与富文本编辑区的语言和书写方向，面板布局不受影响；代码不是合法 BCP 47（如 `zh.CN`）时不调用，继承页面的。
     pub(crate) fn locale(mut self, locale: crate::Locale) -> Self {
         self.locale = Some(locale);
         self

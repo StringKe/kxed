@@ -170,7 +170,7 @@ fn localized_tabs_pass_groups_through_and_submit_the_filtered_out_locales() {
     let ctx = render_ctx(&errors, &state, &viewer);
     let page = tabs.render_schema_to_string(&ctx);
     assert!(page.contains("active:1,group:1,own:1"), "{page}");
-    assert!(tag(&page, "id=\"title_locales-panel-1\"").contains("dir=\"rtl\""));
+    assert!(tag(&page, "id=\"title.ur\"").contains("dir=\"rtl\""));
     let schema = Schema::new().component(tabs);
     assert_eq!(Dehydrator::from_schema(schema).apply(&state), state);
 }

@@ -92,7 +92,9 @@ impl MarkdownEditor {
         let locked = !prepared.field().is_interactive(&ctx);
         let show_preview = self.preview.get(&ctx);
         let wrap_class = ElementKind::MARKDOWN_WRAP.default_classes();
-        let preview_class = ElementKind::MARKDOWN_PREVIEW.default_classes();
+        let preview_attrs = crate::sdui::rich_text::content_attributes(
+            AttrBag::new().class(ElementKind::MARKDOWN_PREVIEW.default_classes()),
+        );
         let editor_attrs = self.editor_attributes(&prepared, &ctx);
         let field_name = prepared.name.as_str();
         let value_ref = value.as_str();
@@ -103,7 +105,7 @@ impl MarkdownEditor {
                 }
                 <textarea ..editor_attrs>{value_ref}</textarea>
                 @if show_preview {
-                    <div class=preview_class>
+                    <div ..preview_attrs>
                         {Lazy::new(|s| markdown_body(value_ref).render_to(s))}
                     </div>
                 }
@@ -120,12 +122,14 @@ impl MarkdownEditor {
     }
 
     fn editor_attributes(&self, prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>) -> AttrBag {
-        prepared
-            .control_attributes()
-            .id(&prepared.name)
-            .name(&prepared.name)
-            .attr("rows", self.rows.get(ctx).max(1).to_string())
-            .attr("x-ref", EDITOR_REF)
+        crate::sdui::rich_text::content_attributes(
+            prepared
+                .control_attributes()
+                .id(&prepared.name)
+                .name(&prepared.name),
+        )
+        .attr("rows", self.rows.get(ctx).max(1).to_string())
+        .attr("x-ref", EDITOR_REF)
     }
 }
 

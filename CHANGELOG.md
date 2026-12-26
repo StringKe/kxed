@@ -801,6 +801,8 @@
 
 ### 变更
 
+- **语言页签不再翻转整块面板，只有填写的内容按该语言排版（`kxed-livecell`：`sdui`）**。`LocalizedTabs` 的乌尔都语、阿拉伯语页签里，标签、提示、分栏与工具栏现在跟随后台页面的语言。`TextInput`（`type="text"`）、`Textarea` 与 `MarkdownEditor` 的输入框自己写上 `lang` 与 `dir`，`RichText` 编辑区不变。依赖面板 `dir` 的应用样式改为匹配输入框。
+
 - **HTTP 层改为自有实现，移除 axum（`kxed`、`kxed-core`、`kxed-plugins`）**。逐项迁移见[升级指南](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp)。
   - 删除 `kxed::axum` 与 `kxed::tower_http`，没有兼容别名。请求、响应、提取器、中间件、SSE 与 WebSocket 类型改从 `kxed::http` 导入，插件和库用 `kxed_core::http`。工具链最低版本升到 Rust 1.101.0。
   - `App::axum_router` 改为 `App::http_router`。`Router` 的 `from_axum`、`into_axum`、`map_axum`、`merge_axum`、`nest_axum` 改为同名的 `*_http`，`MethodRoute` 的三个转换方法改为 `from_core`、`into_core`、`map_core`。

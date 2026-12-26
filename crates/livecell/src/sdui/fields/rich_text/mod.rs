@@ -233,7 +233,7 @@ impl RichText {
         let mut attrs = AttrBag::new()
             .class(ElementKind::RICH_TEXT_EDITOR.default_classes())
             .attr("x-ref", "root")
-            // 语言页签把正文的书写方向写在面板上，编辑器界面跟随后台语言，不能继承它。
+            // 编辑器界面跟随后台语言；外层容器可能声明了别的方向，不能继承它。
             .attr("dir", ctx.locale().direction().as_str())
             .data("livecell-key", format!("rich-text:{name}"))
             .data("kxed-richtext", self.config(prepared, ctx, &settings))

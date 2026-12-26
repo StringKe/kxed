@@ -373,4 +373,6 @@ Schema::new()
 - `with_group_filter` 取调用那一刻的页签和 `active_group`，放在链式调用的最后。
 - `with_group_filter` 不能与 `persist_tab` 同用，渲染时会 panic。
 
+`LocalizedTabs` 的面板布局、标签与提示跟随后台页面的语言。只有填写的内容按页签的语言排版：`TextInput`（`type="text"`）、`Textarea`、`MarkdownEditor` 的输入框写上该语言的 `lang` 与 `dir`，`RichText` 用在编辑区里。语言代码不是合法 BCP 47 时不写。
+
 - **向导校验跳步与按钮联动** 提交校验失败落在非当前步骤时，`Wizard` 自动切到首个出错步骤。表单外壳可通过 `observe_wizard(|| ...)` 读取 `WizardPosition { step, last }`，在到达末步前隐藏新建提交按钮或将编辑保存按钮降为描边次按钮。
