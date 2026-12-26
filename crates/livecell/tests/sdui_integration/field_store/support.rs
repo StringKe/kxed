@@ -42,14 +42,3 @@ impl LiveComponent for OwnedFields {
         )
     }
 }
-
-pub(super) fn morph_html(message: &ServerMessage) -> &str {
-    message
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .unwrap()
-}

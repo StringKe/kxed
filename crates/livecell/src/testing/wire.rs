@@ -36,12 +36,13 @@ impl LiveTest<'_> {
 
     /// 像浏览器那样连上页面建立推送：成功返回接收端，页面已死时返回服务端给的 `Remount` 帧。
     pub async fn connect(&mut self) -> Result<ConnectOutcome, RuntimeError> {
-        let message = self.message(
+        let mut message = self.message(
             ClientKind::Connect,
             "connect".to_owned(),
             Vec::new(),
             Vec::new(),
         );
+        message.payload["region_patch"] = true.into();
         let outcome = self.runtime.connect(message, &self.viewer).await?;
         if let ConnectOutcome::Attached(connected) = &outcome {
             self.absorb(&connected.response);
@@ -65,9 +66,8 @@ impl LiveTest<'_> {
         if let Some(proof) = self.recovery_proof() {
             message.payload[crate::runtime::recovery::PAYLOAD_KEY] = proof.into();
         }
-        let remounted = runtime
-            .remount(message, &self.viewer, Some(&self.session))
-            .await?;
+        let remounting = Box::pin(runtime.remount(message, &self.viewer, Some(&self.session)));
+        let remounted = crate::with_region_patch_cap(true, remounting).await?;
         self.pending.clear();
         let mut page = LiveTest {
             runtime,

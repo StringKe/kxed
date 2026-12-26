@@ -1,6 +1,5 @@
 //! 禁用或只读的组合字段：页面上没有集合按钮，绕过页面直接发来的 `$field.*` 写入在 runtime 里不落地，同一批次里可编辑字段的写入照常生效。
 
-use super::support::morph_html;
 use kxed_livecell::sdui::*;
 use kxed_livecell::sdui::{FIELD_ADD, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT};
 use serde_json::json;
@@ -54,7 +53,7 @@ async fn locked_collections_render_no_buttons_and_drop_direct_writes() {
         .await
         .unwrap();
     assert!(reply.error.is_none());
-    let html = morph_html(reply);
+    let html = page.html();
     assert!(html.contains("name=\"open.0.qty\""), "{html}");
     for locked in [
         "name=\"lines.0.qty\"",
@@ -109,7 +108,7 @@ async fn readonly_and_disabled_fields_drop_browser_writes_and_take_server_writes
         .await
         .unwrap();
     assert!(reply.error.is_none(), "{:?}", reply.error);
-    let html = morph_html(reply);
+    let html = page.html();
     assert!(html.contains("value=\"kept\""), "{html}");
     assert!(html.contains("value=\"A-1\""), "{html}");
     for forged in ["hacked", "leaked", "forged"] {
@@ -118,7 +117,7 @@ async fn readonly_and_disabled_fields_drop_browser_writes_and_take_server_writes
 
     let reply = page.call("recalc", []).await.unwrap();
     assert!(reply.error.is_none(), "{:?}", reply.error);
-    assert!(morph_html(reply).contains("value=\"server\""));
+    assert!(page.html().contains("value=\"server\""));
 }
 
 /// 按行锁定的子字段：首行单价只读。锁定按条目身份登记，同一条消息里先 reorder 再按新位置写，或用带前导零的下标写，都不落地。
@@ -165,7 +164,7 @@ async fn row_locks_follow_the_item_through_a_reorder_and_reject_leading_zero_ind
         .await
         .unwrap();
     assert!(reply.error.is_none(), "{:?}", reply.error);
-    let html = morph_html(reply);
+    let html = page.html();
     let b = html
         .find("value=\"b-new\"")
         .unwrap_or_else(|| panic!("{html}"));
@@ -222,7 +221,7 @@ async fn row_locks_without_ids_follow_the_item_through_a_positional_remove_or_re
             .await
             .unwrap();
         assert!(reply.error.is_none(), "{method}: {:?}", reply.error);
-        let html = morph_html(reply);
+        let html = page.html();
         assert!(!html.contains("forged"), "{method}: {html}");
         assert!(html.contains("value=\"p2\""), "{method}: {html}");
         assert!(html.contains("value=\"edited\""), "{method}: {html}");

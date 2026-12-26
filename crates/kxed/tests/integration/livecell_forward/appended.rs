@@ -13,10 +13,11 @@ use kxed::plugins::livecell::{
 use kxed_runtime::fabric::{FabricHandle, KIND_PLUGIN_SESSION, NodeId};
 use serde_json::{Value, json};
 
-struct Streaming;
+struct Streaming(usize);
 
 impl LiveComponent for Streaming {
     async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.0 += 1;
         for index in 0..3 {
             ctx.append_html("log", PreEscaped(format!("<li>{index}</li>")));
         }
@@ -24,7 +25,8 @@ impl LiveComponent for Streaming {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
-        PreEscaped("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
+        let list = "<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>";
+        PreEscaped(format!("{list}<p>{} runs</p>", self.0))
     }
 }
 
@@ -57,7 +59,9 @@ async fn append_html_on_a_proxied_websocket_rides_on_the_receipt_as_one_effect()
             ("fabric.seeds", json!([seed])),
             ("fabric.placement.quorum", json!(2)),
         ]),
-        LivecellPlugin::new().page("/stream", || Streaming).unwrap(),
+        LivecellPlugin::new()
+            .page("/stream", || Streaming(0))
+            .unwrap(),
     )
     .await;
     wait_convergence(&peer, &running).await;

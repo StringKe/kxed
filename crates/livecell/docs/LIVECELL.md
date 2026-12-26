@@ -551,7 +551,8 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | 非 live 字段随动作提交 | 带 `data-livecell-bind="field:<路径>"`。动作触发时收集改过的控件值排在批次最前。一条消息最多 `128` 项，字节数不超过单条请求上限减去 2 KiB 信封（默认 `62 KiB`）。超出时拆成几条消息依次发送：前面几条只带字段更新，最后一条带动作，任何一条失败或带回校验错误，动作都不再发出。单个更新或动作参数自己装不进一条消息时，前端弹 `lc-livecell-limit` |
 | Page Root 与 Region | `<main data-livecell-page>` 为不变根。内部 `id="lc-{page}"` 为 page region（换页换 id 重置 Alpine 态）。局部区带 `id="lc-{token}"` 与 `data-livecell-id`。已登录访问者的页面根还带 `data-livecell-viewer`，值是访问者身份的带密钥哈希，密钥由 `app.key` 派生。匿名访问和可缓存首屏不输出该属性。集群各节点的 `app.key` 必须一致，轮换后已有的草稿和标签栏记录对不上 |
 | `EventCtx` 渲染控制 | 默认整页重绘。`morph(target, html)` 追加局部更新。`patch(target, html)` 仅做局部更新并关闭整页重绘。`skip_render()` 跳过页面重绘。`render_page()` 重新开启整页重绘 |
-| 错误强制权威重绘 | 一旦 handler 返回错误、调用 `add_error` 或登记 `Effect::Validation`，服务端无条件丢弃局部 `patch` 及其专属动态资产，强制输出完整 page region 以呈现真实状态 |
+| 整页重绘的回执 | 画面与上次渲染相同时不带界面更新，有变化时尽量只带局部补丁。命令、`info` 或 `realtime` 送达过局部更新之后，下一次整页重绘固定带完整 page region，浏览器不会停在局部更新留下的旧画面 |
+| 错误强制权威重绘 | 一旦 handler 返回错误、调用 `add_error` 或登记 `Effect::Validation`，服务端无条件丢弃局部 `patch` 及其专属动态资产，并重绘整页以呈现真实状态，回执按上一行的规则输出 |
 
 - **身份绑定复核** `Viewer::auth_session()`、`Viewer::guard()` 与模拟登录审计身份 `Viewer::impersonator()`（见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录) 与 [账户合同](FLY.md#账户与会话)）随版本 6 转发头全链路核对，会话轮换或跨 guard 请求一律拒绝。无状态单点登录在转发头的可选字段 `sso_session_binding` 中携带会话摘要。页面身份比对和重挂时的表单版本校验会区分同一账号的不同登录。摘要不替代 `auth_session`，要求查询本地会话的节点仍会执行原有校验。
 - **授权钩子与转义边界** `LiveComponent::authorize_query` 在构造只读查询 future 前异步验权。文本、属性、URL 与 JSON 上下文分别独立转义，未识别的 `ComponentEvent` 的 `target` 字段必须由组件显式拒绝。
@@ -649,7 +650,7 @@ fn append_message(ctx: &mut EventCtx<'_>, id: u64, body: &str) {
 | 连接路径 | 片段投递方式 |
 | --- | --- |
 | 本机直连 WebSocket | 每次调用立即独立成帧推出（单次事件上限 256 帧且总字节不超过 `max_response_bytes`，超出部分并入最终回执），确保早于事件回执到达 |
-| HTTP POST、跨节点代理 WS 与 `info` | 按 `target` 合并为单条 `append` effect，排在回执的 page region morph 之前一并送达 |
+| HTTP POST、跨节点代理 WS 与 `info` | 按 `target` 合并为单条 `append` effect，排在回执的整页更新之前一并送达 |
 
 - **状态边界** 追加片段仅存在于浏览器 DOM 中，不写入组件状态或恢复快照。handler 结束前若未调用 `skip_render()` 或局部 `patch`，默认整页重绘会用组件最终状态覆盖目标区域。
 
@@ -1331,6 +1332,8 @@ page.assert_has_errors();
 page.set("field:title", "Third note").submit(ACTION_SAVE).await?;
 page.assert_no_errors();
 ```
+
+断言画面用 `html()` 或 `assert_see`。它们在每条命令返回后都是最新的整页内容，期间由推送触发的渲染也算在内。不要在 `effects()` 里找整页 `Effect::Morph`，回执可能只带局部补丁，画面没变时什么都不带。
 
 | 方法组 | 作用 |
 | --- | --- |

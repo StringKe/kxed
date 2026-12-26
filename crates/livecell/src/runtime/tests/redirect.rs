@@ -56,16 +56,7 @@ async fn successful_action_can_return_a_browser_redirect() {
         .unwrap();
 
     assert_eq!(response.revision, 1);
-    assert!(matches!(
-        response.effects.first(),
-        Some(Effect::Morph { .. })
-    ));
-    assert!(
-        response
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Redirect { url } if url == "/done"))
-    );
+    assert!(matches!(&response.effects[..], [Effect::Redirect { url }] if url == "/done"));
 }
 
 #[tokio::test]

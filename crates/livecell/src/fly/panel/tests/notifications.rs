@@ -4,9 +4,7 @@ use super::{Access, Counter};
 use crate::fly::ResourceError;
 use crate::fly::panel::{Panel, PanelNotification, PanelNotificationPage, PanelNotificationSource};
 use crate::sdui::i18n::Builtin;
-use crate::sdui::{
-    ComponentFuture, LiveTest, LivecellRuntime, Locale, ServerMessage, Text, Viewer,
-};
+use crate::sdui::{ComponentFuture, LiveTest, LivecellRuntime, Locale, Text, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
@@ -141,14 +139,9 @@ fn alice() -> Viewer {
     Viewer::authenticated("alice")
 }
 
-fn shown(result: &ServerMessage) -> String {
-    serde_json::to_string(&result.effects)
-        .unwrap()
-        .replace("\\\"", "\"")
-}
-
 async fn toggle_drawer(page: &mut LiveTest<'_>, open: bool) -> String {
-    shown(page.set(DRAWER, open).sync().await.unwrap())
+    page.set(DRAWER, open).sync().await.unwrap();
+    page.html().to_owned()
 }
 
 #[tokio::test]
@@ -202,8 +195,8 @@ async fn notifications_mark_all_read_clears_the_badge_and_leaves_others_alone() 
         .unwrap();
     assert_eq!(inboxes.unread("bob"), 1);
 
-    let all = page.call("$fly-notifications.read-all", []).await.unwrap();
-    let cleared = shown(all);
+    page.call("$fly-notifications.read-all", []).await.unwrap();
+    let cleared = page.html();
     assert_eq!(inboxes.unread("alice"), 0);
     assert_eq!(inboxes.unread("bob"), 1);
     assert!(
@@ -319,10 +312,10 @@ async fn notification_pagination_caps_loaded_items_per_session() {
     let opened = toggle_drawer(&mut page, true).await;
     assert!(opened.contains("$fly-notifications.more"), "{opened}");
 
-    let mut latest = opened;
     for _ in 0..12 {
-        latest = shown(page.call("$fly-notifications.more", []).await.unwrap());
+        page.call("$fly-notifications.more", []).await.unwrap();
     }
+    let latest = page.html();
     assert!(latest.contains("Notice #200#"), "{latest}");
     assert!(!latest.contains("Notice #201#"), "{latest}");
     assert!(!latest.contains("$fly-notifications.more"), "{latest}");

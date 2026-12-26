@@ -20,15 +20,17 @@ proptest! {
             let viewer = Viewer::anonymous();
             let page = runtime.mount("/room", None, viewer.clone()).await.unwrap();
             let mut frames = Vec::new();
+            let revision = changes.len() as u64;
             for (i, flag) in changes.into_iter().enumerate() {
                 let target = if flag { "to_c_auto" } else { "to_b_auto" };
                 let msg = event_msg(&page, target, &format!("update-{i}"), i as u64);
                 let reply = runtime.handle(msg, &viewer).await.unwrap();
-                assert!(matches!(&reply.effects[..], [Effect::Patch { .. }]));
+                // 连续两次相同的改动第二次没有变化，回执不带补丁。
+                assert!(matches!(&reply.effects[..], [] | [Effect::Patch { .. }]));
                 frames.extend(reply.effects);
             }
             let applied = cursor as usize % frames.len();
-            let msg = connect_msg(&page, "resume", frames.len() as u64, Some(applied as u32));
+            let msg = connect_msg(&page, "resume", revision, Some(applied as u32));
             let socket = connection::connect_attached(&runtime, msg, &viewer).await;
             assert_eq!(socket.response.effects, &frames[applied..]);
             assert_eq!(socket.response.assets.len(), 1);
@@ -195,10 +197,7 @@ async fn dropped_pushed_morph_forces_full_morph_on_reconnect_for_none_and_zero_s
             )
             .await
             .unwrap();
-        assert!(matches!(
-            &noop.effects[..],
-            [Effect::Patch { frame, .. }] if frame.base_seq == 0 && frame.next_seq == 1 && frame.ops.is_empty()
-        ));
+        assert!(noop.effects.is_empty(), "{:?}", noop.effects);
 
         // 后续真实更新在 B 基线上产出精确增量 SetText("C")
         let update = rt
@@ -211,8 +210,8 @@ async fn dropped_pushed_morph_forces_full_morph_on_reconnect_for_none_and_zero_s
         assert!(matches!(
             &update.effects[..],
             [Effect::Patch { frame, .. }]
-                if frame.base_seq == 1
-                    && frame.next_seq == 2
+                if frame.base_seq == 0
+                    && frame.next_seq == 1
                     && frame.ops == vec![PatchOp::SetText { slot: 0, text: "C".into() }]
         ));
     }

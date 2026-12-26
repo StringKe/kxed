@@ -40,6 +40,7 @@ mod reconnect_morph;
 mod redirect;
 mod region_patch;
 mod region_patch_compat;
+mod region_resync;
 mod relayed;
 mod remount;
 mod render;

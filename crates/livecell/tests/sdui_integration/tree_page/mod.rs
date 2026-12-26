@@ -86,16 +86,10 @@ fn runtime(calls: Calls) -> LivecellRuntime {
     runtime
 }
 
-fn morph_html(message: &ServerMessage) -> &str {
-    assert_eq!(message.error, None);
-    message
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .expect("morph effect")
+/// 最近一条命令须成功，再取当前整页。
+fn page_html<'a>(page: &'a LiveTest<'_>) -> &'a str {
+    assert_eq!(page.response().expect("a command was sent").error, None);
+    page.html()
 }
 
 fn snapshot(html: &str) -> Value {
@@ -124,11 +118,10 @@ async fn expanding_a_lazy_node_loads_its_children_in_the_event() {
     assert!(item_tag(page.html(), "src").contains("aria-expanded=\"false\""));
     page.assert_dont_see("main.rs");
 
-    let expanded = page
-        .call("$tree.files.$toggle", [json!("src")])
+    page.call("$tree.files.$toggle", [json!("src")])
         .await
         .unwrap();
-    let html = morph_html(expanded);
+    let html = page_html(&page);
     assert!(
         item_tag(html, "src").contains("aria-expanded=\"true\""),
         "{html}"
@@ -144,17 +137,15 @@ async fn expanding_a_lazy_node_loads_its_children_in_the_event() {
     assert_eq!(snapshot(html)["$tree"]["files"]["expanded"], json!(["src"]));
     assert_eq!(*calls.lock().unwrap(), ["src"]);
 
-    let collapsed = page
-        .call("$tree.files.$toggle", [json!("src")])
+    page.call("$tree.files.$toggle", [json!("src")])
         .await
         .unwrap();
-    let html = morph_html(collapsed);
+    let html = page_html(&page);
     assert!(!html.contains("main.rs"), "折叠后子树不再渲染\n{html}");
-    let again = page
-        .call("$tree.files.$toggle", [json!("src")])
+    page.call("$tree.files.$toggle", [json!("src")])
         .await
         .unwrap();
-    assert!(morph_html(again).contains("main.rs"));
+    assert!(page_html(&page).contains("main.rs"));
     assert_eq!(calls.lock().unwrap().len(), 1, "已取回的子节点不再重复取数");
 }
 
@@ -162,11 +153,10 @@ async fn expanding_a_lazy_node_loads_its_children_in_the_event() {
 async fn a_failed_load_renders_an_alert_and_keeps_the_node_collapsed() {
     let runtime = runtime(Calls::default());
     let mut page = runtime.test("/files", Viewer::anonymous()).await.unwrap();
-    let response = page
-        .call("$tree.files.$expand", [json!("broken")])
+    page.call("$tree.files.$expand", [json!("broken")])
         .await
         .unwrap();
-    let html = morph_html(response);
+    let html = page_html(&page);
     assert!(
         item_tag(html, "broken").contains("aria-expanded=\"false\""),
         "{html}"

@@ -275,12 +275,9 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     let response = socket.next().await.unwrap().unwrap();
     let response: Value = serde_json::from_str(response.to_text().unwrap()).unwrap();
     assert_eq!(response["revision"], 3);
-    assert!(
-        response["effects"][0]["html"]
-            .as_str()
-            .unwrap()
-            .contains("Alice")
-    );
+    let update = &response["effects"][0];
+    assert_eq!(update["target"], second["page"], "{response}");
+    assert!(update.to_string().contains("Alice"), "{response}");
 
     socket.close(None).await.expect("disconnect WebSocket");
 

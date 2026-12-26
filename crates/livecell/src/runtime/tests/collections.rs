@@ -99,14 +99,7 @@ fn call(method: &str, params: Vec<Value>) -> Vec<ComponentCall> {
 async fn rendered(runtime: &LivecellRuntime, viewer: &Viewer, message: ClientMessage) -> String {
     let response = runtime.handle(message, viewer).await.unwrap();
     assert_eq!(response.error, None);
-    response
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.clone()),
-            _ => None,
-        })
-        .expect("field writes re-render the page")
+    runtime.page_last_html(&response.page).await.unwrap()
 }
 
 #[tokio::test]

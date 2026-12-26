@@ -63,12 +63,11 @@ async fn array_scoped_sensitive_fields_are_stripped_from_the_store_snapshot() {
         .sync()
         .await
         .unwrap();
-    let secret = page
-        .set("field:members.0.password", "hunter2")
+    page.set("field:members.0.password", "hunter2")
         .sync()
         .await
         .unwrap();
-    let html = morph_html(secret);
+    let html = page.html();
     let snapshot = snapshot(html);
     assert!(!snapshot.contains("hunter2"), "{snapshot}");
     assert!(snapshot.contains("\"name\":\"alice\""), "{snapshot}");
@@ -80,14 +79,13 @@ async fn sensitive_fields_stay_stripped_after_the_wizard_leaves_their_step() {
     runtime.set_recovery_enabled(true);
     runtime.page("/flow", || FlowPage).unwrap();
     let mut page = runtime.test("/flow", Viewer::anonymous()).await.unwrap();
-    let secret = page.set("field:password", "hunter2").sync().await.unwrap();
-    assert!(!snapshot(morph_html(secret)).contains("hunter2"));
+    page.set("field:password", "hunter2").sync().await.unwrap();
+    assert!(!snapshot(page.html()).contains("hunter2"));
 
-    let stepped = page
-        .call(kxed_livecell::sdui::FIELD_NEXT, [json!("flow")])
+    page.call(kxed_livecell::sdui::FIELD_NEXT, [json!("flow")])
         .await
         .unwrap();
-    let html = morph_html(stepped);
+    let html = page.html();
     assert!(html.contains("name=\"nickname\""), "{html}");
     // 第 2 步不渲染 password，本次渲染收集不到它的标记，累积集合是唯一防线。
     assert!(!snapshot(html).contains("hunter2"), "{html}");
@@ -112,11 +110,10 @@ async fn an_over_limit_field_path_is_rejected_and_the_page_survives() {
     assert_eq!(rejected.revision, 1);
 
     // page 仍存活并继续处理下一条命令，且被拒的路径没有留下任何 store 痕迹。
-    let accepted = page
-        .set("field:members.0.email", "a@b.c")
+    page.set("field:members.0.email", "a@b.c")
         .sync()
         .await
         .unwrap();
-    let html = morph_html(accepted);
+    let html = page.html();
     assert!(html.contains("value=\"a@b.c\""), "{html}");
 }

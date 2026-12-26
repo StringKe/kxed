@@ -43,17 +43,6 @@ pub(super) fn form_runtime(reasons: Arc<Mutex<Vec<MountReason>>>) -> LivecellRun
     runtime
 }
 
-pub(super) fn morph_html(message: &ServerMessage) -> &str {
-    message
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .expect("morph effect")
-}
-
 pub(super) const STORE_SCRIPT: &str =
     "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">";
 

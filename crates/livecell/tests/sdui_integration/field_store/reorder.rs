@@ -14,12 +14,11 @@ async fn repeater_reorder_moves_values_and_stable_keys() {
         .sync()
         .await
         .unwrap();
-    let bob = page
-        .set("field:members.1.email", "bob@x.test")
+    page.set("field:members.1.email", "bob@x.test")
         .sync()
         .await
         .unwrap();
-    let before = morph_html(bob);
+    let before = page.html();
     assert!(
         before.find("value=\"alice@x.test\"").unwrap()
             < before.find("value=\"bob@x.test\"").unwrap()
@@ -33,7 +32,7 @@ async fn repeater_reorder_moves_values_and_stable_keys() {
         .await
         .unwrap();
     assert!(reordered.error.is_none());
-    let after = morph_html(reordered);
+    let after = page.html();
     assert!(
         after.find("value=\"bob@x.test\"").unwrap() < after.find("value=\"alice@x.test\"").unwrap()
     );

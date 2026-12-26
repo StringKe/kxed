@@ -1,4 +1,4 @@
-//! 三个编辑器字段在真实 `LivecellRuntime` 上的往返合同：浏览器写进 field store 的值回到服务端之后，Markdown 预览按新值重新渲染，富文本与代码编辑器把同一段标记当文本送回浏览器。断言只看协议返回的 morph HTML。
+//! 三个编辑器字段在真实 `LivecellRuntime` 上的往返合同：浏览器写进 field store 的值回到服务端之后，Markdown 预览按新值重新渲染，富文本与代码编辑器把同一段标记当文本送回浏览器。断言只看页面当前的 HTML 与协议回执。
 
 use kxed_livecell::sdui::*;
 use serde_json::{Value, json};
@@ -30,15 +30,8 @@ fn runtime() -> LivecellRuntime {
 /// 浏览器写一个字段值：与 runtime 收到的 `data-livecell-model` 回传同形。
 async fn patch<'a>(page: &'a mut LiveTest<'_>, path: &str, value: impl Into<Value>) -> &'a str {
     let value: Value = value.into();
-    let response = page.set(path, value).sync().await.unwrap();
-    response
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .expect("morph effect")
+    page.set(path, value).sync().await.unwrap();
+    page.html()
 }
 
 #[tokio::test]
@@ -174,14 +167,16 @@ async fn a_long_body_arrives_in_parts_and_is_written_only_when_complete() {
             .await
             .unwrap();
         assert_eq!(response.error, None);
-        let written = response.effects.iter().any(|effect| match effect {
-            Effect::Morph { html, .. } => {
-                html.matches("&lt;p&gt;正文&lt;/p&gt;").count() == 3000 * count as usize
-            }
-            _ => false,
-        });
+        // 画面没变时回执不带更新，因此有 effects 即代表写入落地。
+        let written = !response.effects.is_empty();
         assert_eq!(written, index + 1 == count, "part {index}");
-        assert!(written || response.effects.is_empty(), "part {index}");
+        if written {
+            let sent = serde_json::to_string(&response.effects).unwrap();
+            assert_eq!(
+                sent.matches("&lt;p&gt;正文&lt;/p&gt;").count(),
+                3000 * count as usize
+            );
+        }
     }
 
     let skipped = sender.send("field:note", &chunk, part(3)).await;

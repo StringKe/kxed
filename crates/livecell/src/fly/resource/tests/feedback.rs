@@ -5,24 +5,13 @@ use super::derived::{field_errors, morphed, runtime_for};
 use super::pages::runtime_for as notes_runtime;
 use super::support::{Drafts, Notes};
 use crate::fly::resource::{ACTION_SAVE, ResourceError};
-use crate::sdui::{Effect, ServerMessage, Viewer};
+use crate::sdui::Viewer;
 use serde_json::json;
 
 const ALERT: &str = "class=\"kxed-alert";
 const TOAST: &str = "data-notification-id=";
 const CONFIRM_LEAVE: &str = "data-livecell-confirm-leave=";
 const UNSAVED: &str = "data-kxed-unsaved";
-
-fn page_html(reply: &ServerMessage) -> String {
-    reply
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } if html.contains("kxed-resource-form") => Some(html.clone()),
-            _ => None,
-        })
-        .expect("form morph")
-}
 
 #[tokio::test]
 async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
@@ -56,7 +45,9 @@ async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
         .submit(ACTION_SAVE)
         .await
         .unwrap();
-    let html = page_html(conflict);
+    assert!(!morphed(conflict, TOAST));
+    assert!(field_errors(conflict).is_empty());
+    let html = page.html();
     let alert = html.find(ALERT).expect("service error alert");
     assert!(html[alert..].contains("role=\"alert\""), "{html}");
     assert!(html[alert..].contains("Title is taken"), "{html}");
@@ -65,8 +56,6 @@ async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
         "{html}"
     );
     assert!(html.contains(UNSAVED), "{html}");
-    assert!(!morphed(conflict, TOAST));
-    assert!(field_errors(conflict).is_empty());
     assert!(drafts.data().created.is_empty());
 
     let rejected = page
@@ -75,8 +64,8 @@ async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
         .await
         .unwrap();
     assert_eq!(field_errors(rejected), ["title"]);
-    assert!(!morphed(rejected, ALERT));
     assert!(!morphed(rejected, TOAST));
+    page.assert_dont_see(ALERT);
 }
 
 #[tokio::test]
@@ -93,13 +82,10 @@ async fn a_failed_edit_save_keeps_the_error_on_the_form_and_a_saved_form_drops_t
         .submit(ACTION_SAVE)
         .await
         .unwrap();
-    let html = page_html(failed);
-    assert!(
-        html.contains(ALERT) && html.contains("Storage is unavailable"),
-        "{html}"
-    );
-    assert!(html.contains(UNSAVED), "{html}");
     assert!(!morphed(failed, TOAST));
+    page.assert_see(ALERT)
+        .assert_see("Storage is unavailable")
+        .assert_see(UNSAVED);
 
     let saved = page
         .set("field:title", "Renamed")
@@ -107,16 +93,13 @@ async fn a_failed_edit_save_keeps_the_error_on_the_form_and_a_saved_form_drops_t
         .await
         .unwrap();
     assert_eq!(drafts.data().updated, [json!({"title": "Renamed"})]);
-    let html = page_html(saved);
-    assert!(!html.contains(ALERT), "{html}");
-    assert!(
-        html.contains(CONFIRM_LEAVE) && !html.contains(UNSAVED),
-        "{html}"
-    );
     assert!(
         morphed(saved, TOAST),
         "a saved edit keeps its brief status feedback"
     );
+    page.assert_dont_see(ALERT)
+        .assert_see(CONFIRM_LEAVE)
+        .assert_dont_see(UNSAVED);
 }
 
 #[tokio::test]

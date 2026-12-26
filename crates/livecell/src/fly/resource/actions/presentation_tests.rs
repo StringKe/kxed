@@ -106,6 +106,9 @@ fn delete_stays_inline_only_when_every_row_action_fits() {
     assert!(roomy.contains("kxed-row-wide-only"), "{roomy}");
 }
 
+/// 菜单里那份删除的确认弹窗，每份弹窗的 key 在页面里唯一。
+const MENU_DELETE: &str = "emp-1:menu\" data-kxed-backdrop-close=";
+
 /// 行里因 `in_more_menu` 已经有「更多」时，删除只在菜单底部出现一次，行尾不再另放一份。
 #[test]
 fn delete_joins_an_existing_more_menu_instead_of_staying_inline() {
@@ -115,7 +118,7 @@ fn delete_joins_an_existing_more_menu_instead_of_staying_inline() {
     let html = render_row(&row);
     assert!(!html.contains("kxed-row-wide-only"), "{html}");
     assert!(!html.contains("kxed-row-narrow-only"), "{html}");
-    assert_eq!(html.matches("emp-1:menu").count(), 1, "{html}");
+    assert_eq!(html.matches(MENU_DELETE).count(), 1, "{html}");
 }
 
 /// 「More」里普通项在前、橙色其次、红色在后，删除始终在最后。
@@ -155,7 +158,7 @@ fn pinned_row_actions_keep_exactly_one_deletion_in_more() {
                     inline,
                     "{count}/{limit}/{mask}: {html}"
                 );
-                assert_eq!(html.matches("emp-1:menu").count(), 1, "{html}");
+                assert_eq!(html.matches(MENU_DELETE).count(), 1, "{html}");
             }
         }
     }

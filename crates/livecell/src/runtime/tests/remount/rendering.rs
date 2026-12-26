@@ -33,8 +33,8 @@ async fn recovery_off_keeps_the_store_snapshot_out_of_the_output() {
         calls: Vec::new(),
         last_applied_seq: None,
     };
-    let response = runtime.handle(event, &viewer).await.unwrap();
-    assert!(!morph_html(&response).contains("data-livecell-store"));
+    let html = page_after(&runtime, event).await;
+    assert!(!html.contains("data-livecell-store"));
 
     // recovery 关闭时死 page 的两条入口：connect 404、remount kind 不被服务。
     runtime.drop_page(&mounted.page).await.unwrap();
@@ -82,8 +82,7 @@ async fn recovery_on_renders_the_store_snapshot_only_after_a_client_write() {
         calls: Vec::new(),
         last_applied_seq: None,
     };
-    let response = runtime.handle(event, &viewer).await.unwrap();
-    let html = morph_html(&response);
+    let html = page_after(&runtime, event).await;
     assert!(html.contains(STORE_SCRIPT));
     assert!(html.contains("\"name\":\"alice\""));
     // field_store 的唯一写入点是客户端 update：从未写过的字段不进快照。
@@ -117,8 +116,7 @@ async fn oversized_store_snapshot_is_omitted_and_marked_truncated() {
         calls: Vec::new(),
         last_applied_seq: None,
     };
-    let response = runtime.handle(event, &viewer).await.unwrap();
-    let html = morph_html(&response);
+    let html = page_after(&runtime, event).await;
     assert!(html.contains("data-livecell-store-truncated=\"1\""));
     assert!(!html.contains("data-livecell-store "));
 }
@@ -206,12 +204,8 @@ async fn paths_marked_sensitive_during_render_stay_out_of_the_store_snapshot() {
         .handle(write(&mounted, 0, "name", "alice"), &viewer)
         .await
         .unwrap();
-    let response = runtime
-        .handle(write(&mounted, 1, "password", "hunter2"), &viewer)
-        .await
-        .unwrap();
     // 敏感路径仍然写进 field_store，被剥掉的是会持久化并在重挂时回传的 store 快照。
-    let html = morph_html(&response);
+    let html = page_after(&runtime, write(&mounted, 1, "password", "hunter2")).await;
     let snapshot = html.split_once(STORE_SCRIPT).expect("store snapshot").1;
     let snapshot = snapshot
         .split_once("</script>")
@@ -232,21 +226,15 @@ async fn host_limits_replace_the_default_store_budget() {
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
     let bulk = "a".repeat(128);
-    let baseline = runtime
-        .handle(write(&mounted, 0, "name", &bulk), &viewer)
-        .await
-        .unwrap();
-    assert!(morph_html(&baseline).contains(STORE_SCRIPT));
+    let baseline = page_after(&runtime, write(&mounted, 0, "name", &bulk)).await;
+    assert!(baseline.contains(STORE_SCRIPT));
 
     // 同一份 field_store 在注入更小的 max_store_bytes 之后必须改挂截断标记。
     assert!(runtime.set_host_limits(0, 256).is_err());
     assert!(runtime.set_host_limits(64, 0).is_err());
     runtime.set_host_limits(64, 256).unwrap();
-    let bounded = runtime
-        .handle(write(&mounted, 1, "name", &bulk), &viewer)
-        .await
-        .unwrap();
-    assert!(morph_html(&bounded).contains("data-livecell-store-truncated=\"1\""));
+    let bounded = page_after(&runtime, write(&mounted, 1, "name", &bulk)).await;
+    assert!(bounded.contains("data-livecell-store-truncated=\"1\""));
 }
 
 #[tokio::test]
@@ -281,11 +269,7 @@ async fn an_oversized_snapshot_drops_long_fields_before_giving_up() {
         .handle(write(&mounted, 0, "title", "kept"), &viewer)
         .await
         .unwrap();
-    let response = runtime
-        .handle(write(&mounted, 1, "rows.0.body", &body), &viewer)
-        .await
-        .unwrap();
-    let html = morph_html(&response);
+    let html = page_after(&runtime, write(&mounted, 1, "rows.0.body", &body)).await;
     let snapshot = html.split_once(STORE_SCRIPT).expect("store snapshot").1;
     let snapshot = snapshot
         .split_once("</script>")
@@ -298,11 +282,7 @@ async fn an_oversized_snapshot_drops_long_fields_before_giving_up() {
     assert!(html.contains("data-livecell-store-truncated=\"1\""));
 
     // 去掉长字段仍装不下时整份放弃。
-    let response = runtime
-        .handle(write(&mounted, 2, "title", &body), &viewer)
-        .await
-        .unwrap();
-    let html = morph_html(&response);
+    let html = page_after(&runtime, write(&mounted, 2, "title", &body)).await;
     assert!(!html.contains(STORE_SCRIPT), "{html}");
     assert!(html.contains("data-livecell-store-truncated=\"1\""));
 }

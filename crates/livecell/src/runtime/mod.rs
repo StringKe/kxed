@@ -178,8 +178,8 @@ struct PageState {
     written_failure: Option<dispatch::WrittenFieldFailure>,
     /// 长字段的声明与已收到的分片。
     long: crate::store::LongFields,
-    /// 刚送达的字段又被服务端改写，或字段送达后没有渲染整页，下次事件渲染必须整页同步：改回上次渲染的取值时增量 Diff 为空，浏览器会留着自己的旧值。
-    resync_fields: bool,
+    /// 浏览器画面可能与 `last_html` 不同，下次事件渲染必须整页同步：刚送达的字段又被服务端改写、字段送达后没有渲染整页，或局部更新绕过了整页渲染。这时增量 Diff 可能为空，浏览器会留着自己的旧画面。
+    resync_page: bool,
     loads: publish::PageLoads,
     /// 本页隔离的 `kxed-view` 细粒度响应式运行时。
     reactive: crate::ScopedRuntime,

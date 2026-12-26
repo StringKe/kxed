@@ -3,9 +3,7 @@
 use super::{Counter, WORK_TOPIC};
 use crate::fly::ResourceError;
 use crate::fly::panel::{Panel, PanelAccess, PanelBadge};
-use crate::sdui::{
-    Color, ConnectOutcome, ConnectedPage, LiveTest, LivecellRuntime, ServerMessage, Viewer,
-};
+use crate::sdui::{Color, ConnectOutcome, ConnectedPage, LiveTest, LivecellRuntime, Viewer};
 use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -93,12 +91,6 @@ fn panel(orders: PanelBadge, secret: PanelBadge) -> LivecellRuntime {
     runtime
 }
 
-fn shown(result: &ServerMessage) -> String {
-    serde_json::to_string(&result.effects)
-        .unwrap()
-        .replace("\\\"", "\"")
-}
-
 /// 导航角标里显示的文字，`None` 表示页面上没有角标。
 fn badges(html: &str) -> Vec<String> {
     html.split("kxed-nav-badge")
@@ -115,9 +107,10 @@ fn shows(html: &str, text: &str) -> bool {
     badges(html).iter().any(|badge| badge == text)
 }
 
-/// 页面内层事件：触发一次整页重绘，带回 info 之后的状态与本页提醒。
+/// 页面内层事件：触发一次整页渲染，返回 info 之后的整页 HTML。
 async fn refresh(page: &mut LiveTest<'_>) -> String {
-    shown(page.call("refresh", []).await.unwrap())
+    page.call("refresh", []).await.unwrap();
+    page.html().to_owned()
 }
 
 /// 等过缺省的信号合并窗口，窗口结束时的那次取数在之后的页面命令之前完成。

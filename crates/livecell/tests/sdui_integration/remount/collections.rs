@@ -73,7 +73,7 @@ async fn remount_after(
     let mut page = owner.test("/members", Viewer::anonymous()).await.unwrap();
     let edited = page.batch([edit]).await.unwrap();
     assert_eq!(edited.error, None);
-    let members = snapshot_members(morph_html(edited));
+    let members = snapshot_members(page.html());
     if save {
         let saved = page.call("save", []).await.unwrap();
         assert_eq!(saved.error, None);
@@ -127,8 +127,8 @@ async fn an_overlay_on_an_item_deleted_meanwhile_is_dropped_whole() {
     let db = record();
     let owner = process(&db);
     let mut page = owner.test("/members", Viewer::anonymous()).await.unwrap();
-    let edited = page.set("field:members.1.email", "z").sync().await.unwrap();
-    let members = snapshot_members(morph_html(edited));
+    page.set("field:members.1.email", "z").sync().await.unwrap();
+    let members = snapshot_members(page.html());
     // 另一个用户在重挂之前删掉了 b。
     *db.lock().unwrap() = json!({"members": [{"id": "a", "email": "x"}]});
     let survivor = process(&db);

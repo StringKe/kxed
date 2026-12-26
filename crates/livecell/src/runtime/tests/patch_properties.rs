@@ -66,7 +66,11 @@ fn paragraph(text: &str) -> String {
     format!("<p><!--kx:t-->{escaped}<!--/kx:t--></p>")
 }
 
-fn text_patch(effects: &[Effect], seq: u32, before: &str, after: &str) {
+/// 返回这次回执之后的补丁序号：文字没变时回执可以什么都不带，序号不动。
+fn text_patch(effects: &[Effect], seq: u32, before: &str, after: &str) -> u32 {
+    if before == after && effects.is_empty() {
+        return seq;
+    }
     let [Effect::Patch { frame, .. }] = effects else {
         panic!("应收到一帧补丁，实际收到 {effects:?}");
     };
@@ -82,6 +86,7 @@ fn text_patch(effects: &[Effect], seq: u32, before: &str, after: &str) {
             }]
         );
     }
+    seq + 1
 }
 
 proptest! {
@@ -163,17 +168,17 @@ proptest! {
             let runtime = LivecellRuntime::default();
             runtime.page("/label", Label::default).unwrap();
             let mut page = runtime.test("/label", Viewer::anonymous()).await.unwrap();
-            let mut previous = String::new();
-            for (seq, text) in edits.into_iter().enumerate() {
+            let (mut previous, mut seq) = (String::new(), 0);
+            for (round, text) in edits.into_iter().enumerate() {
                 let reply = page.call("edit", [json!({"text": text})]).await.unwrap();
                 assert!(reply.error.is_none());
-                text_patch(&reply.effects, seq as u32, &previous, &text);
+                let next = text_patch(&reply.effects, seq, &previous, &text);
                 assert!(page.html().contains(&paragraph(&text)), "当前页面为 {}", page.html());
                 let replay = page.resend().await.unwrap();
-                assert_eq!(replay.revision, seq as u64 + 1);
-                text_patch(&replay.effects, seq as u32, &previous, &text);
+                assert_eq!(replay.revision, round as u64 + 1);
+                assert_eq!(text_patch(&replay.effects, seq, &previous, &text), next);
                 assert!(page.html().contains(&paragraph(&text)));
-                previous = text;
+                (previous, seq) = (text, next);
             }
         });
     }
@@ -196,8 +201,7 @@ proptest! {
                     assert!(matches!(&reply.effects[..], [Effect::Morph { html, .. }]
                         if html.contains(&paragraph(&text))), "{:?}", reply.effects);
                 } else {
-                    text_patch(&reply.effects, seq, &previous, &text);
-                    seq += 1;
+                    seq = text_patch(&reply.effects, seq, &previous, &text);
                 }
                 previous = text;
                 baseline = snapshot;
@@ -227,17 +231,17 @@ proptest! {
             };
             let mut socket = connect(0, None).await;
             let mut before = String::new();
-            let mut seq = 0;
+            let (mut seq, mut revision) = (0, 0);
             for value in edits {
                 let text = value.to_string();
                 let mut msg = support::message(&mounted);
-                msg.event_id = format!("edit-{seq}");
-                msg.revision = u64::from(seq);
+                msg.event_id = format!("edit-{revision}");
+                msg.revision = revision;
                 msg.calls[0].params.push(json!({"text": text}));
                 let reply = runtime.handle(msg, &viewer).await.unwrap();
-                text_patch(&reply.effects, seq, &before, &text);
+                seq = text_patch(&reply.effects, seq, &before, &text);
                 before = text;
-                seq += 1;
+                revision += 1;
             }
             runtime.publish(TOPIC, "edit", json!(label)).await.unwrap();
             let push = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.receiver.recv())
@@ -247,7 +251,7 @@ proptest! {
                 if html.contains(&paragraph(&label))));
             runtime.disconnect(&socket.session, &socket.page);
             drop(socket);
-            let resumed = connect(u64::from(seq), include_seq.then_some(seq)).await;
+            let resumed = connect(revision, include_seq.then_some(seq)).await;
             assert!(matches!(&resumed.response.effects[..], [Effect::Morph { html, .. }]
                 if html.contains(&paragraph(&label))), "{:?}", resumed.response.effects);
         });

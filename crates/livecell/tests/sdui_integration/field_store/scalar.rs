@@ -9,51 +9,47 @@ async fn scalar_and_collection_fields_keep_store_values_after_morph() {
     runtime.page("/owned", || OwnedFields).unwrap();
     let mut page = runtime.test("/owned", Viewer::anonymous()).await.unwrap();
 
-    let volume = page.set("field:volume", "42").sync().await.unwrap();
-    assert!(morph_html(volume).contains("value=\"42\""));
-    let agree = page.set("field:agree", true).sync().await.unwrap();
-    assert!(morph_html(agree).contains("name=\"agree\""));
-    assert!(morph_html(agree).contains(" checked"));
-    let enabled = page.set("field:enabled", true).sync().await.unwrap();
-    assert!(morph_html(enabled).contains("role=\"switch\""));
-    assert!(morph_html(enabled).contains(" checked"));
-    let choice = page.set("field:choice", "b").sync().await.unwrap();
-    assert!(morph_html(choice).contains("value=\"b\""));
-    assert!(morph_html(choice).contains(" checked"));
+    page.set("field:volume", "42").sync().await.unwrap();
+    assert!(page.html().contains("value=\"42\""));
+    page.set("field:agree", true).sync().await.unwrap();
+    assert!(page.html().contains("name=\"agree\""));
+    assert!(page.html().contains(" checked"));
+    page.set("field:enabled", true).sync().await.unwrap();
+    assert!(page.html().contains("role=\"switch\""));
+    assert!(page.html().contains(" checked"));
+    page.set("field:choice", "b").sync().await.unwrap();
+    assert!(page.html().contains("value=\"b\""));
+    assert!(page.html().contains(" checked"));
 
-    let headers = page.call(FIELD_ADD, [json!("headers")]).await.unwrap();
-    let html = morph_html(headers);
+    page.call(FIELD_ADD, [json!("headers")]).await.unwrap();
+    let html = page.html();
     assert!(html.contains("key-value:headers:1"));
     assert!(!html.contains("name=\"headers[0][key]\"") || !html.contains("value=\"1\""));
-    let named = page
-        .set("field:headers.0.key", "accept")
+    page.set("field:headers.0.key", "accept")
         .sync()
         .await
         .unwrap();
-    assert!(morph_html(named).contains("value=\"accept\""));
-    assert!(morph_html(named).contains("key-value:headers:1"));
+    assert!(page.html().contains("value=\"accept\""));
+    assert!(page.html().contains("key-value:headers:1"));
 
-    let tagged = page
-        .set("field:tags", ["rust", "alpine"])
+    page.set("field:tags", ["rust", "alpine"])
         .sync()
         .await
         .unwrap();
-    assert!(morph_html(tagged).contains(">rust<"));
-    assert!(morph_html(tagged).contains(">alpine<"));
-    let removed = page
-        .call(FIELD_REMOVE, [json!("tags"), json!(0)])
+    assert!(page.html().contains(">rust<"));
+    assert!(page.html().contains(">alpine<"));
+    page.call(FIELD_REMOVE, [json!("tags"), json!(0)])
         .await
         .unwrap();
-    assert!(!morph_html(removed).contains(">rust<"));
-    assert!(morph_html(removed).contains(">alpine<"));
+    assert!(!page.html().contains(">rust<"));
+    assert!(page.html().contains(">alpine<"));
 
     page.call(FIELD_ADD, [json!("content"), json!("hero")])
         .await
         .unwrap();
-    let headline = page
-        .set("field:content.0.headline", "Hello")
+    page.set("field:content.0.headline", "Hello")
         .sync()
         .await
         .unwrap();
-    assert!(morph_html(headline).contains("value=\"Hello\""));
+    assert!(page.html().contains("value=\"Hello\""));
 }

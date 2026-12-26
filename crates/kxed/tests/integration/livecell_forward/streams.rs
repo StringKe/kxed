@@ -14,17 +14,20 @@ use kxed::plugins::livecell::{
 /// 单条响应远超 `LC_INLINE_BYTES`（60 KiB），必须走流式分块回复。
 const BIG_HTML_BYTES: usize = 200 * 1024;
 
-struct BigPage;
+/// 每次事件换掉整页内容，回执因此带完整页面。
+struct BigPage(bool);
 
 impl LiveComponent for BigPage {
     async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.0 = !self.0;
         Ok(())
     }
 
     fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
-        "b".repeat(BIG_HTML_BYTES)
+        if self.0 { "c" } else { "b" }.repeat(BIG_HTML_BYTES)
     }
 }
+
 /// 超过单帧上限（>64 KiB）的 owner 侧命令回复与 render 同路走流式分块传输，确保 handler 执行后的新 revision 完整送达浏览器。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn owner_side_command_replies_larger_than_one_frame_come_back_as_a_stream() {
@@ -35,7 +38,9 @@ async fn owner_side_command_replies_larger_than_one_frame_come_back_as_a_stream(
             ("fabric.seeds", serde_json::json!([seed])),
             ("fabric.placement.quorum", serde_json::json!(2)),
         ]),
-        LivecellPlugin::new().page("/big", || BigPage).unwrap(),
+        LivecellPlugin::new()
+            .page("/big", || BigPage(false))
+            .unwrap(),
     )
     .await;
     wait_convergence(&peer, &running).await;

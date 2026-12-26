@@ -1,4 +1,4 @@
-use super::{Reading, card, morphed, open, opened, reading, runtime, runtime_with, settled};
+use super::{Reading, card, open, opened, reading, runtime, runtime_with, settled};
 use crate::fly::ResourceError;
 use crate::fly::dashboard::{
     ACTION_RETRY, DashboardContract, DashboardWidget, DashboardWidgets, WIDGET_LOAD_CONCURRENCY,
@@ -30,9 +30,9 @@ async fn a_failed_card_retries_on_its_own_without_reloading_its_neighbours() {
     payouts.answer(Ok(WidgetData::new(30.0)));
     let retried = page.call(ACTION_RETRY, [json!(1)]).await.unwrap();
     assert_eq!(retried.error, None);
-    let html = morphed(retried);
-    assert!(card(&html, "Payouts").contains(">¥30.00<"), "{html}");
-    assert!(card(&html, "Revenue").contains(">¥10.00<"), "{html}");
+    let html = page.html();
+    assert!(card(html, "Payouts").contains(">¥30.00<"), "{html}");
+    assert!(card(html, "Revenue").contains(">¥10.00<"), "{html}");
     assert_eq!((revenue.loads(), payouts.loads()), (1, 2));
 
     let unknown = page.call(ACTION_RETRY, [json!(9)]).await.unwrap();

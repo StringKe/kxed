@@ -72,17 +72,6 @@ fn runtime() -> LivecellRuntime {
     runtime
 }
 
-fn morph_html(message: &ServerMessage) -> &str {
-    message
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .expect("morph effect")
-}
-
 fn navigated_url(message: &ServerMessage) -> &str {
     message
         .effects
@@ -145,7 +134,7 @@ async fn navigating_to_a_sorted_url_reloads_the_records_behind_it() {
     let moved = page.navigate(url).await.unwrap().page.clone();
     let response = page.response().unwrap();
     assert_eq!(navigated_url(response), url);
-    let html = morph_html(response);
+    let html = page.html();
     assert_eq!(rendered_rows(html), ["row 9", "row 8", "row 7"]);
     // 排序落在 id 上，Name 列头仍是未排序态，链接把 id 换成自己。
     assert!(html.contains("aria-sort=\"none\""));
@@ -174,10 +163,7 @@ async fn a_sort_event_navigates_and_the_new_url_carries_the_query() {
         navigated_url(response),
         "/users?users_sort=id&users_dir=asc"
     );
-    assert_eq!(
-        rendered_rows(morph_html(response)),
-        ["row 1", "row 2", "row 3"]
-    );
+    assert_eq!(rendered_rows(page.html()), ["row 1", "row 2", "row 3"]);
 }
 
 #[tokio::test]
@@ -235,7 +221,7 @@ async fn a_page_selection_survives_a_remount_on_a_fresh_incarnation() {
         .await
         .unwrap();
     assert_eq!(selected.error, None);
-    let html = morph_html(selected);
+    let html = page.html();
     let marker = "data-livecell-store data-livecell-key=\"lc-store\">";
     let start = html.find(marker).expect("store snapshot") + marker.len();
     let end = start + html[start..].find("</script>").expect("snapshot end");
@@ -335,10 +321,7 @@ async fn default_created_at_desc_flips_on_first_click_and_supports_multi_sort() 
         navigated_url(flipped),
         "/audit?audit_sort=created_at&audit_dir=asc"
     );
-    assert_eq!(
-        rendered_rows(morph_html(flipped)),
-        ["row 1", "row 2", "row 3"]
-    );
+    assert_eq!(rendered_rows(page.html()), ["row 1", "row 2", "row 3"]);
 
     // 再次点击回到默认倒序，URL 恢复干净无参数。
     let restored = page
@@ -347,8 +330,5 @@ async fn default_created_at_desc_flips_on_first_click_and_supports_multi_sort() 
         .await
         .unwrap();
     assert_eq!(navigated_url(restored), "/audit");
-    assert_eq!(
-        rendered_rows(morph_html(restored)),
-        ["row 4", "row 3", "row 2"]
-    );
+    assert_eq!(rendered_rows(page.html()), ["row 4", "row 3", "row 2"]);
 }

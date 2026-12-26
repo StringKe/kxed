@@ -174,15 +174,11 @@ async fn fly_form_loads_async_options_tracks_dirty_trims_and_handles_optimistic_
             .assert_dont_see("Cancel");
 
         // 修改字段触发脏态，提交时按 PanelDefaults 自动 trim 并附带乐观锁版本。
-        let dirty = page
-            .set("field:title", "  New Brand  ")
+        page.set("field:title", "  New Brand  ")
             .sync()
             .await
             .unwrap();
-        assert!(dirty.effects.iter().any(|e| matches!(
-            e,
-            Effect::Morph { html, .. } if html.contains("data-kxed-unsaved")
-        )));
+        page.assert_see("data-kxed-unsaved");
 
         // 服务端同时改写了返回值时，form_key 递增防止浏览器保留旧输入值。
         *store.server_suffix.lock().unwrap() = Some("!".to_owned());
@@ -190,11 +186,8 @@ async fn fly_form_loads_async_options_tracks_dirty_trims_and_handles_optimistic_
         assert!(saved.error.is_none());
         assert_eq!(store.current()["title"], json!("New Brand!"));
         assert_eq!(store.current()["version"], json!(2));
-        assert!(saved.effects.iter().any(|e| matches!(
-            e,
-            Effect::Morph { html, .. } if html.contains("data-livecell-key=\"fly-form-1\"")
-                && !html.contains("data-kxed-unsaved")
-        )));
+        page.assert_see("data-livecell-key=\"fly-form-1\"")
+            .assert_dont_see("data-kxed-unsaved");
 
         // 字段级与表单级错误标准化回显。
         *store.next_error.lock().unwrap() =
@@ -210,11 +203,8 @@ async fn fly_form_loads_async_options_tracks_dirty_trims_and_handles_optimistic_
         )));
 
         *store.next_error.lock().unwrap() = Some(ResourceError::conflict("Locked by admin"));
-        let form_err = page.call(ACTION_FORM_SAVE, []).await.unwrap();
-        assert!(form_err.effects.iter().any(|e| matches!(
-            e,
-            Effect::Morph { html, .. } if html.contains("Locked by admin")
-        )));
+        page.call(ACTION_FORM_SAVE, []).await.unwrap();
+        page.assert_see("Locked by admin");
     })
     .await;
 }
@@ -237,18 +227,14 @@ async fn fly_form_enters_refresh_pending_on_reload_failure_and_recovers_without_
         .await
         .unwrap();
     *store.fail_reload.lock().unwrap() = true;
-    let reply = page
-        .set("field:title", "Saved Once")
+    page.set("field:title", "Saved Once")
         .call(ACTION_FORM_SAVE, [])
         .await
         .unwrap();
     assert_eq!(store.save_count(), 1);
-    assert!(reply.effects.iter().any(|e| matches!(
-        e,
-        Effect::Morph { html, .. } if html.contains(ACTION_FORM_RELOAD)
-            && !html.contains("data-kxed-unsaved")
-            && !html.contains("data-livecell-validate=\"true\"")
-    )));
+    page.assert_see(ACTION_FORM_RELOAD)
+        .assert_dont_see("data-kxed-unsaved")
+        .assert_dont_see("data-livecell-validate=\"true\"");
 
     // 处于刷新保护态时直接再次提交会被拦截，绝不二次写库。
     let _ = page.call(ACTION_FORM_SAVE, []).await.unwrap();
@@ -256,13 +242,9 @@ async fn fly_form_enters_refresh_pending_on_reload_failure_and_recovers_without_
 
     // 恢复读库后点击只读刷新退出保护态并回到最新记录。
     *store.fail_reload.lock().unwrap() = false;
-    let reloaded = page.call(ACTION_FORM_RELOAD, []).await.unwrap();
+    page.call(ACTION_FORM_RELOAD, []).await.unwrap();
     assert_eq!(store.save_count(), 1);
-    assert!(reloaded.effects.iter().any(|e| matches!(
-        e,
-        Effect::Morph { html, .. } if html.contains("Saved Once")
-            && html.contains(ACTION_FORM_SAVE)
-    )));
+    page.assert_see("Saved Once").assert_see(ACTION_FORM_SAVE);
 }
 
 #[tokio::test]

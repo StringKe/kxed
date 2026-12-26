@@ -141,7 +141,7 @@ impl LiveTest<'_> {
         self
     }
 
-    /// 页面当前的 HTML：mount 时的首屏，之后是最近一次整页重渲染的结果。
+    /// 页面当前的 HTML：mount 时的首屏，之后每条命令返回时取最近一次整页渲染的结果，包括期间由推送触发的渲染。断言画面用它，不要在 `effects()` 里找整页 `Morph`：画面没变时回执不带更新，变了通常只带局部补丁。
     pub fn html(&self) -> &str {
         &self.html
     }
@@ -215,18 +215,15 @@ impl LiveTest<'_> {
         &mut self,
         message: ClientMessage,
     ) -> Result<&ServerMessage, RuntimeError> {
-        let response = self.runtime.handle(message, &self.viewer).await?;
-        let patched_self = response.effects.iter().any(|effect| {
-            matches!(
-                effect,
-                Effect::Patch { target, .. }
-                    if *target == self.page || *target == response.page
-            )
-        });
-        self.absorb(&response);
-        if patched_self && let Some(latest) = self.runtime.page_last_html(&response.page).await {
+        // 驱动等同本版本的浏览器脚本，与它一样声明支持区域补丁；不声明会被当成旧脚本，站内跳转退成整页加载。
+        // 命令的 future 很大，装箱后再套作用域，调试构建下测试线程的栈才放得下。
+        let handled = Box::pin(self.runtime.handle(message, &self.viewer));
+        let response = crate::with_region_patch_cap(true, handled).await?;
+        // 回执可能只带局部补丁，画面没变时什么都不带；期间的推送也不经过这里。
+        if let Some(latest) = self.runtime.page_last_html(&response.page).await {
             self.html = latest;
         }
+        self.absorb(&response);
         Ok(self.last.insert(response))
     }
 

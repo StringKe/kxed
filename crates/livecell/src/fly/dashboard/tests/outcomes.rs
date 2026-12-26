@@ -1,4 +1,4 @@
-use super::{at, card, morphed, open, opened, reading, runtime, settled};
+use super::{at, card, open, opened, reading, runtime, settled};
 use crate::fly::ResourceError;
 use crate::fly::dashboard::{ACTION_REFRESH, ACTION_RETRY, WidgetData};
 use crate::sdui::Viewer;
@@ -102,7 +102,7 @@ async fn each_card_states_its_own_outcome_without_affecting_its_neighbours() {
 async fn refreshed(page: &mut crate::sdui::LiveTest<'_>) -> String {
     let reply = page.call(ACTION_REFRESH, []).await.unwrap();
     assert_eq!(reply.error, None);
-    morphed(reply)
+    page.html().to_owned()
 }
 
 #[tokio::test]

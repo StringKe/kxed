@@ -471,7 +471,8 @@ fn clear_and_remove_buttons_allow_document_click_dispatch() {
             let mut remove = 0;
             for (tag, _) in html.split('<').filter_map(|s| s.split_once('>')) {
                 let action = if tag.contains("kxed-select-clear") {
-                    clear += 1;
+                    // 清除键一直在 DOM 里，没有选中项时用 `hidden` 收起。
+                    clear += usize::from(!tag.contains(" hidden"));
                     FIELD_SELECT
                 } else if tag.contains("data-kxed-select-remove-tag=") {
                     remove += 1;

@@ -27,16 +27,10 @@ impl LiveComponent for DefaultsPage {
     }
 }
 
-fn morph_html(message: &ServerMessage) -> String {
-    assert_eq!(message.error, None);
-    message
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.clone()),
-            _ => None,
-        })
-        .expect("morph effect")
+/// 最近一条命令须成功，再取当前整页。
+fn page_html<'a>(page: &'a LiveTest<'_>) -> &'a str {
+    assert_eq!(page.response().expect("a command was sent").error, None);
+    page.html()
 }
 
 #[tokio::test]
@@ -54,11 +48,10 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
         "{first}"
     );
 
-    let removed = page
-        .call(FIELD_REMOVE, [json!("labels"), json!(0)])
+    page.call(FIELD_REMOVE, [json!("labels"), json!(0)])
         .await
         .unwrap();
-    let html = morph_html(removed);
+    let html = page_html(&page);
     assert_eq!(
         html.matches("data-livecell-key=\"tag:labels:").count(),
         1,
@@ -66,8 +59,8 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
     );
     assert!(html.contains("value=\"b\""), "{html}");
 
-    let added = page.call(FIELD_ADD, [json!("headers")]).await.unwrap();
-    let html = morph_html(added);
+    page.call(FIELD_ADD, [json!("headers")]).await.unwrap();
+    let html = page_html(&page);
     assert_eq!(
         html.matches("data-livecell-key=\"key-value:headers:")
             .count(),
@@ -76,11 +69,10 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
     );
     assert!(html.contains("value=\"application/json\""), "{html}");
 
-    let removed_header = page
-        .call(FIELD_REMOVE, [json!("headers"), json!(0)])
+    page.call(FIELD_REMOVE, [json!("headers"), json!(0)])
         .await
         .unwrap();
-    let html = morph_html(removed_header);
+    let html = page_html(&page);
     assert_eq!(
         html.matches("data-livecell-key=\"key-value:headers:")
             .count(),
@@ -89,11 +81,10 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
     );
     assert!(!html.contains("value=\"application/json\""), "{html}");
 
-    let dropped = page
-        .call(FIELD_REMOVE, [json!("members"), json!(0)])
+    page.call(FIELD_REMOVE, [json!("members"), json!(0)])
         .await
         .unwrap();
-    let html = morph_html(dropped);
+    let html = page_html(&page);
     assert!(!html.contains("repeater:members:alice"), "{html}");
     assert!(
         html.contains("data-livecell-key=\"repeater:members:bob\""),
@@ -111,11 +102,10 @@ async fn declared_key_value_and_repeater_remove_first_still_morph() {
         .await
         .unwrap();
 
-    let removed_kv = page
-        .call(FIELD_REMOVE, [json!("headers"), json!(0)])
+    page.call(FIELD_REMOVE, [json!("headers"), json!(0)])
         .await
         .unwrap();
-    let html = morph_html(removed_kv);
+    let html = page_html(&page);
     assert_eq!(
         html.matches("data-livecell-key=\"key-value:headers:")
             .count(),
@@ -123,11 +113,10 @@ async fn declared_key_value_and_repeater_remove_first_still_morph() {
         "{html}"
     );
 
-    let removed_rep = page
-        .call(FIELD_REMOVE, [json!("members"), json!(1)])
+    page.call(FIELD_REMOVE, [json!("members"), json!(1)])
         .await
         .unwrap();
-    let html = morph_html(removed_rep);
+    let html = page_html(&page);
     assert!(
         html.contains("data-livecell-key=\"repeater:members:alice\""),
         "{html}"

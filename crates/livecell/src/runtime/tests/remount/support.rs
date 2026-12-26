@@ -103,5 +103,12 @@ pub(super) fn morph_html(message: &ServerMessage) -> &str {
         .expect("morph effect")
 }
 
+/// 处理一条命令，返回处理后浏览器应显示的整页 HTML；回执可能只带局部补丁，画面没变时什么都不带。
+pub(super) async fn page_after(runtime: &LivecellRuntime, message: ClientMessage) -> String {
+    let response = runtime.handle(message, &Viewer::anonymous()).await.unwrap();
+    assert_eq!(response.error, None);
+    runtime.page_last_html(&response.page).await.unwrap()
+}
+
 pub(super) const STORE_SCRIPT: &str =
     "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">";

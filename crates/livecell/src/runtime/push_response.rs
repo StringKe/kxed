@@ -1,4 +1,4 @@
-use super::delivery::EffectDelivery;
+use super::delivery::{EffectDelivery, bypasses_page_render};
 use super::session::SessionPush;
 use super::{LivecellRuntime, RuntimeError};
 use crate::{CommandError, Effect, PROTOCOL_VERSION, ServerMessage, Viewer};
@@ -115,6 +115,8 @@ impl LivecellRuntime {
         // 整页渲染已按送达时的状态交给连接，加载期间记下的未送达变化随之送达。
         if rendered_at.is_some() {
             state.loads.mark_sent();
+        } else {
+            state.resync_page |= bypasses_page_render(&delivery.effect);
         }
         Ok(response)
     }

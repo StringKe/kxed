@@ -50,7 +50,7 @@ impl LivecellRuntime {
         }
         view_assets.extend_assets(&rendered.view_assets);
 
-        let resync = std::mem::take(&mut state.resync_fields);
+        let resync = std::mem::take(&mut state.resync_page);
         if let Some(next_snap) = rendered.snapshot {
             if !resync && state.has_valid_snapshot_baseline() {
                 state.block_arena.begin_frame();

@@ -1,4 +1,3 @@
-use super::support::*;
 use kxed_livecell::sdui::*;
 use kxed_livecell::sdui::{FIELD_ADD, FIELD_REMOVE, FIELD_REORDER};
 use serde_json::json;
@@ -53,23 +52,22 @@ async fn nested_collection_calls_edit_the_scoped_array_in_place() {
         .await
         .unwrap();
     assert!(reordered.error.is_none());
-    let html = morph_html(reordered);
+    let html = page.html();
     let moved = html.find("value=\"555-0102\"").unwrap();
     assert!(moved < html.find("members.0.phones.1.").unwrap());
 
-    let tagged = page
-        .set("field:members.0.tags", ["rust", "alpine"])
+    page.set("field:members.0.tags", ["rust", "alpine"])
         .sync()
         .await
         .unwrap();
-    assert!(morph_html(tagged).contains("tag:members.0.tags:0"));
-    assert!(morph_html(tagged).contains(">rust<"));
+    assert!(page.html().contains("tag:members.0.tags:0"));
+    assert!(page.html().contains(">rust<"));
     let removed = page
         .call(FIELD_REMOVE, [json!("members.0.tags"), json!(0)])
         .await
         .unwrap();
     assert!(removed.error.is_none());
-    let html = morph_html(removed);
+    let html = page.html();
     assert!(!html.contains(">rust<"));
     assert!(html.contains(">alpine<"));
 }

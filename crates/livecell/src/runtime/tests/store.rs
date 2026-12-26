@@ -217,7 +217,7 @@ async fn deliveries_are_matched_by_position_and_survive_a_skipped_render() {
         }]
     };
     for (round, (updates, calls, expected)) in [
-        (typed("field:lines.@a.body"), call("keep", &[]), "patch"),
+        (typed("field:lines.@a.body"), call("keep", &[]), "none"),
         (typed("field:lines.@a.body"), call("clear", &[]), "morph"),
         (
             vec![],
@@ -227,17 +227,15 @@ async fn deliveries_are_matched_by_position_and_survive_a_skipped_render() {
         (
             vec![],
             call(crate::FIELD_SELECT, &["status", "draft"]),
-            "patch",
+            "none",
         ),
         (typed("field:note"), vec![], "none"),
         (vec![], call("quiet", &[]), "none"),
         (vec![], call("reset", &[]), "morph"),
-        (vec![], call("keep", &[]), "patch"),
-        (vec![], call("quiet", &[]), "none"),
-        (vec![], call("keep", &[]), "patch"),
+        (vec![], call("keep", &[]), "none"),
         (typed("field:lines.@a.body"), call("reject", &[]), "invalid"),
         (vec![], call("keep", &[]), "morph"),
-        (vec![], call("keep", &[]), "patch"),
+        (vec![], call("keep", &[]), "none"),
     ]
     .into_iter()
     .enumerate()
@@ -250,7 +248,6 @@ async fn deliveries_are_matched_by_position_and_survive_a_skipped_render() {
         let sent = match &response.effects[..] {
             [] => "none",
             [crate::Effect::Morph { .. }] => "morph",
-            [crate::Effect::Patch { .. }] => "patch",
             [
                 crate::Effect::Morph { .. },
                 crate::Effect::Validation { .. },

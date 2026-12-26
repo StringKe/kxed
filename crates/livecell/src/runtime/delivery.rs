@@ -172,6 +172,15 @@ pub(super) fn normalize_descriptors(descriptors: &mut Vec<AssetDescriptor>) {
     }
 }
 
+/// 组件或推送端直接改了页面里的一块，整页渲染的基线不知道这次改动。通知区不在页面渲染的范围里，不算。
+pub(super) fn bypasses_page_render(effect: &Effect) -> bool {
+    matches!(
+        effect,
+        Effect::Morph { target, .. } | Effect::Patch { target, .. }
+            if target != "livecell-notifications"
+    )
+}
+
 /// 一次 effect 投递连同它渲染所需的 assets；同时是跨节点 Relay 扇出的载荷单位。
 #[derive(Clone, Debug)]
 pub struct EffectDelivery {

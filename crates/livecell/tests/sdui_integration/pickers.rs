@@ -37,17 +37,6 @@ impl LiveComponent for Pickers {
     }
 }
 
-fn morph_html(message: &ServerMessage) -> &str {
-    message
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .unwrap()
-}
-
 #[tokio::test]
 async fn cascader_expansion_reaches_the_component_and_lazy_children_render() {
     let runtime = LivecellRuntime::default();
@@ -57,23 +46,21 @@ async fn cascader_expansion_reaches_the_component_and_lazy_children_render() {
     let mut page = runtime.test("/pickers", Viewer::anonymous()).await.unwrap();
     page.assert_see(">Shanghai<").assert_dont_see(">Pudong<");
 
-    let expanded = page
-        .set("field:region:active", ["sh"])
+    page.set("field:region:active", ["sh"])
         .sync()
         .await
         .unwrap();
-    let html = morph_html(expanded);
+    let html = page.html();
     assert!(html.contains(">Pudong<"), "{html}");
     assert!(
         html.contains("data-kxed-pick=\"[&quot;sh&quot;,&quot;pd&quot;]\""),
         "{html}"
     );
 
-    let picked = page
-        .call(FIELD_SELECT, [json!("region"), json!(["sh", "pd"])])
+    page.call(FIELD_SELECT, [json!("region"), json!(["sh", "pd"])])
         .await
         .unwrap();
-    let html = morph_html(picked);
+    let html = page.html();
     assert!(html.contains("Shanghai / Pudong"), "{html}");
 }
 
@@ -85,11 +72,10 @@ async fn transfer_moves_write_the_whole_target_list_through_field_select() {
         .unwrap();
     let mut page = runtime.test("/pickers", Viewer::anonymous()).await.unwrap();
 
-    let moved = page
-        .call(FIELD_SELECT, [json!("members"), json!(["2"])])
+    page.call(FIELD_SELECT, [json!("members"), json!(["2"])])
         .await
         .unwrap();
-    let html = morph_html(moved);
+    let html = page.html();
     assert!(html.contains("transfer:members:target:2"), "{html}");
     assert!(!html.contains("transfer:members:source:2"), "{html}");
     assert!(html.contains("transfer:members:source:1"), "{html}");

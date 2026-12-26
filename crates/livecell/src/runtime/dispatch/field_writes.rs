@@ -61,7 +61,7 @@ pub(in crate::runtime) fn write_fields(
     limit: usize,
 ) -> Result<(), FieldLimit> {
     for (path, value) in writes {
-        page.resync_fields |= delivered
+        page.resync_page |= delivered
             .iter()
             .any(|update| replaces(update, &path, &value));
         let mut event = ComponentEvent {

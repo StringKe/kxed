@@ -26,11 +26,7 @@ async fn an_access_error_rejects_one_event_without_clearing_the_page() {
     access.0.store(1, Ordering::SeqCst);
     let failed = page.call("write", []).await.unwrap();
     assert!(failed.error.is_some());
-    assert!(
-        serde_json::to_string(&failed.effects)
-            .unwrap()
-            .contains("Protected workbench")
-    );
+    page.assert_see("Protected workbench");
     assert_eq!(drops.load(Ordering::SeqCst), 0);
     let retried = page.call("write", []).await.unwrap();
     assert_eq!(retried.error, None);

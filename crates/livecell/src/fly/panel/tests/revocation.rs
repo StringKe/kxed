@@ -152,11 +152,9 @@ async fn default_inner_forbidden_event_keeps_component_and_receipt() {
         .expect("must preserve forbidden receipt");
     assert_eq!(error.code, "component_forbidden");
     assert_eq!(error.message, "Site alpha revoked");
-    let rendered = serde_json::to_string(&result.effects).unwrap();
-    assert!(
-        rendered.contains("Site alpha workbench"),
-        "default behavior must keep inner component: {rendered}"
-    );
+    // 画面没变，回执不带更新，内层组件留在页面上。
+    assert!(result.effects.is_empty(), "{:?}", result.effects);
+    page.assert_see("Site alpha workbench");
     assert_eq!(drops.load(Ordering::SeqCst), 0);
 }
 
@@ -202,14 +200,10 @@ async fn page_option_clears_inner_to_forbidden_view_and_preserves_receipt_and_na
         .expect("must preserve forbidden receipt");
     assert_eq!(error.code, "component_forbidden");
     assert_eq!(error.message, "Site alpha revoked");
-    let rendered = serde_json::to_string(&denied.effects).unwrap();
-    assert!(!rendered.contains("Site alpha workbench"), "{rendered}");
-    assert!(rendered.contains("data-status=\\\"403\\\""), "{rendered}");
-    assert!(rendered.contains("Site alpha revoked"), "{rendered}");
-    assert!(
-        rendered.contains("Other Page"),
-        "shell navigation should remain accessible: {rendered}"
-    );
+    page.assert_dont_see("Site alpha workbench")
+        .assert_see("data-status=\"403\"")
+        .assert_see("Site alpha revoked")
+        .assert_see("Other Page");
     assert_eq!(drops.load(Ordering::SeqCst), 1);
 
     // 清空后再次触发事件仍保持拒权回执且不恢复旧组件。

@@ -3,10 +3,11 @@ use super::*;
 use crate::{ComponentCall, Lazy, LiveResult, RenderSink, StreamAt, ViewAsset};
 use serde_json::json;
 
-struct Chat;
+struct Chat(usize);
 
 impl LiveComponent for Chat {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.0 += 1;
         ctx.stream_insert(
             "messages",
             "m1",
@@ -27,7 +28,8 @@ impl LiveComponent for Chat {
     }
 
     fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
-        crate::PreEscaped("<ul data-kxed-stream=\"messages\"></ul>")
+        let list = "<ul data-kxed-stream=\"messages\"></ul>";
+        crate::PreEscaped(format!("{list}<p>{} sent</p>", self.0))
     }
 }
 
@@ -60,7 +62,7 @@ fn kinds(response: &ServerMessage) -> Vec<String> {
 #[tokio::test]
 async fn stream_effects_follow_the_page_morph_and_survive_an_authoritative_render() {
     let runtime = LivecellRuntime::default();
-    runtime.page("/chat", || Chat).unwrap();
+    runtime.page("/chat", || Chat(0)).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/chat", None, viewer.clone()).await.unwrap();
 

@@ -8,7 +8,7 @@ pub use edition::RichTextEdition;
 pub(crate) use edition::editor_assets;
 
 use crate::Locale;
-use crate::sdui::{AttrBag, AttrBagExt};
+use crate::sdui::AttrBag;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::sync::Arc;

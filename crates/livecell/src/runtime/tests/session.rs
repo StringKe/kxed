@@ -166,7 +166,7 @@ async fn custom_notification_renderer_owns_the_server_html() {
         .await
         .unwrap();
     assert!(
-        matches!(&response.effects[1], Effect::Morph { html, .. } if html.contains("custom:updated"))
+        matches!(&response.effects[..], [Effect::Morph { html, .. }] if html.contains("custom:updated"))
     );
 }
 

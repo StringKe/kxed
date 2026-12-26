@@ -119,9 +119,10 @@ async fn append_html_beyond_the_frame_budget_rides_on_the_receipt() {
 
 #[tokio::test]
 async fn append_html_without_a_frame_channel_precedes_the_page_morph_on_the_receipt() {
-    struct Rendered;
+    struct Rendered(usize);
     impl LiveComponent for Rendered {
         async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+            self.0 += 1;
             ctx.append_html("log", PreEscaped("<li>a</li>"));
             ctx.append_html("other", PreEscaped("<p>x</p>"));
             ctx.append_html("log", PreEscaped("<li>b</li>"));
@@ -129,11 +130,12 @@ async fn append_html_without_a_frame_channel_precedes_the_page_morph_on_the_rece
         }
 
         fn render(&self, _ctx: RenderCtx<'_>) -> impl crate::RenderSsr {
-            crate::PreEscaped("<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>")
+            let list = "<ol data-livecell-id=\"log\" id=\"lc-log\"></ol>";
+            crate::PreEscaped(format!("{list}<p>{}</p>", self.0))
         }
     }
     let runtime = LivecellRuntime::default();
-    runtime.page("/rendered", || Rendered).unwrap();
+    runtime.page("/rendered", || Rendered(0)).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime
         .mount("/rendered", None, viewer.clone())

@@ -2,6 +2,7 @@ use super::failure::{
     WrittenFieldFailure, add_field_error, field_limit_error, runtime_command_error,
 };
 use super::{Handled, part, remember_processed, write_fields};
+use crate::runtime::delivery::bypasses_page_render;
 use crate::runtime::navigation::{NavigationPayload, navigation_response};
 use crate::runtime::{FrameSink, LivecellRuntime, PageState, RuntimeError};
 use crate::{
@@ -80,7 +81,7 @@ impl LivecellRuntime {
                 if let Some(fields) = store.as_object_mut() {
                     fields.retain(|path, _| path.starts_with('$') || preserved.contains(path));
                     state.store_bytes = crate::store::json_len(store);
-                    state.resync_fields |= updates > 0;
+                    state.resync_page |= updates > 0;
                 }
             }
             match outcome {
@@ -263,13 +264,7 @@ impl LivecellRuntime {
                 .iter()
                 .any(|effect| matches!(effect, Effect::Validation { .. }));
         if force_full_render {
-            effects.retain(|effect| {
-                !matches!(
-                    effect,
-                    Effect::Morph { target, .. } | Effect::Patch { target, .. }
-                        if target != "livecell-notifications"
-                )
-            });
+            effects.retain(|effect| !bypasses_page_render(effect));
         } else {
             assets.extend(&output.assets);
             view_assets.extend_assets(&output.view_assets);
@@ -277,9 +272,11 @@ impl LivecellRuntime {
         assets.extend(&output.retained_assets);
         view_assets.extend_assets(&output.retained_view_assets);
         let render = force_full_render || output.render_page;
-        state.resync_fields |= !render && !delivered.is_empty();
+        state.resync_page |= !render && !delivered.is_empty();
         // 带错误的回执里浏览器保留自己的值，改写要由下一次不带错误的渲染再同步。
-        let resync_again = force_full_render && state.resync_fields;
+        let resync_again = force_full_render && state.resync_page;
+        // 此刻 effects 里还没有整页渲染的结果，只有组件自己发出的局部更新。
+        let bypassed = effects.iter().any(bypasses_page_render);
         if let Some(cap) = crate::runtime::current_client_region_patch_cap() {
             state.supports_region_patch = cap;
         }
@@ -294,17 +291,9 @@ impl LivecellRuntime {
             ) {
                 effects.insert(0, page_effect);
             }
-            state.resync_fields = resync_again;
-        } else if effects.iter().any(|effect| {
-            matches!(
-                effect,
-                Effect::Morph { target, .. } | Effect::Patch { target, .. }
-                    if target == &message.page
-            )
-        }) {
-            state.advance_render_epoch();
-            state.invalidate_snapshot_baseline();
+            state.resync_page = resync_again;
         }
+        state.resync_page |= bypassed;
         effects.splice(0..0, output.appended);
         let asset_descriptors = crate::runtime::delivery::event_descriptors(
             &assets,

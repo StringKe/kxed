@@ -12,7 +12,7 @@ use crate::fly::ResourceError;
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::{
     ConnectOutcome, ConnectedPage, Effect, LiveComponent, LiveTest, LivecellRuntime, PageLanguage,
-    PreEscaped, RenderCtx, RenderSsr, ServerMessage, Stat, StatWidget, Viewer,
+    PreEscaped, RenderCtx, RenderSsr, Stat, StatWidget, Viewer,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -138,17 +138,6 @@ fn card(markup: &str, heading: &str) -> String {
     let start = clean[..at].rfind("<section").expect("card start");
     let end = at + clean[at..].find("</section>").expect("card end");
     clean[start..end].to_owned()
-}
-
-fn morphed(reply: &ServerMessage) -> String {
-    reply
-        .effects
-        .iter()
-        .filter_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .collect()
 }
 
 /// 像浏览器那样连上刚进入的页面：握手前取完的卡片随回执的 morph 到达，之后取完的经推送到达。

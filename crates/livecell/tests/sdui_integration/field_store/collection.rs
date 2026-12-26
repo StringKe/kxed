@@ -16,42 +16,33 @@ async fn collection_select_and_wizard_persist_across_render_event_render() {
 
     let added = page.call(FIELD_ADD, [json!("members")]).await.unwrap();
     assert!(added.error.is_none());
-    let html = added
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .unwrap();
+    let html = page.html();
     assert!(html.contains("name=\"members.0.email\""));
     assert!(html.contains("data-livecell-model=\"field:members.@1.email\""));
 
-    let added_headers = page.call(FIELD_ADD, [json!("headers")]).await.unwrap();
-    let html = morph_html(added_headers);
+    page.call(FIELD_ADD, [json!("headers")]).await.unwrap();
+    let html = page.html();
     assert!(html.contains("data-livecell-model=\"field:headers.@1.key\""));
 
-    let added_content = page
-        .call(FIELD_ADD, [json!("content"), json!("hero")])
+    page.call(FIELD_ADD, [json!("content"), json!("hero")])
         .await
         .unwrap();
-    let html = morph_html(added_content);
+    let html = page.html();
     assert!(html.contains("data-builder-type=\"hero\""));
     assert!(html.contains("data-livecell-model=\"field:content.@1.headline\""));
 
-    let selected = page
-        .call(FIELD_SELECT, [json!("status"), json!("open")])
+    page.call(FIELD_SELECT, [json!("status"), json!("open")])
         .await
         .unwrap();
-    let html = morph_html(selected);
+    let html = page.html();
     assert!(html.contains("aria-selected=\"true\""));
     assert!(
         html.contains("data-livecell-params=\"[&quot;status&quot;,&quot;open&quot;]\"")
             || html.contains("value=\"open\"")
     );
 
-    let stepped = page.call(FIELD_NEXT, [json!("onboarding")]).await.unwrap();
-    let html = morph_html(stepped);
+    page.call(FIELD_NEXT, [json!("onboarding")]).await.unwrap();
+    let html = page.html();
     assert!(html.contains("name=\"role\""));
     assert!(!html.contains("name=\"name\"") || html.matches("name=\"name\"").count() == 0);
 }

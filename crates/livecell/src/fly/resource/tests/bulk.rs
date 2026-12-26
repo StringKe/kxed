@@ -3,7 +3,7 @@
 use super::derived::{field_errors, morphed};
 use super::pages::runtime_for;
 use super::support::Notes;
-use crate::sdui::{Effect, LiveTest, Viewer, modal_field};
+use crate::sdui::{LiveTest, Viewer, modal_field};
 use serde_json::json;
 
 const BULK: &str = "$resource.action.rename_selected";
@@ -68,15 +68,8 @@ async fn selected_rows_show_bulk_actions_inside_the_action_bar() {
     let runtime = runtime_for(&notes);
     let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
     page.assert_dont_see("role=\"toolbar\"");
-    let reply = page.set(SELECTED, json!(["1", "2"])).sync().await.unwrap();
-    let html = reply
-        .effects
-        .iter()
-        .find_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .expect("morph effect");
+    page.set(SELECTED, json!(["1", "2"])).sync().await.unwrap();
+    let html = page.html();
     let bar = html.find("role=\"toolbar\"").expect("action bar");
     assert!(html[bar..].contains("aria-live=\"polite\""), "{html}");
     assert!(html[bar..].contains(BULK), "{html}");

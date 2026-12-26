@@ -19,8 +19,8 @@ async fn recovery_off_keeps_restore_markers_out_of_the_output() {
     assert!(!html.contains("data-livecell-bind=\"field:name\""));
     assert!(html.contains("data-livecell-value=\"array\""));
 
-    let response = page.set("field:name", "alice").sync().await.unwrap();
-    assert!(!morph_html(response).contains("data-livecell-restore"));
+    page.set("field:name", "alice").sync().await.unwrap();
+    assert!(!page.html().contains("data-livecell-restore"));
 }
 
 #[tokio::test]
@@ -49,9 +49,9 @@ async fn sensitive_fields_stay_out_of_the_store_snapshot_and_carry_no_restore_ma
 
     page.set("field:name", "alice").sync().await.unwrap();
     page.set("field:pin", "0000").sync().await.unwrap();
-    let response = page.set("field:password", "hunter2").sync().await.unwrap();
+    page.set("field:password", "hunter2").sync().await.unwrap();
     // 控件自身仍回显当前值（morph 不能把用户正在输入的框清空），被剥掉的是会被持久化并在重挂时回传的那两条：store 快照与 restore 标记。
-    let html = morph_html(response);
+    let html = page.html();
     let snapshot = html.split_once(STORE_SCRIPT).expect("store snapshot").1;
     let snapshot = snapshot
         .split_once("</script>")
