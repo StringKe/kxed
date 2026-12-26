@@ -172,14 +172,17 @@ impl<S> MethodRoute<S> {
         self
     }
 
-    /// 供 `Router::nest` 下推内部去前缀层：只包裹已登记方法与兜底，不进入 `not_allowed_layers`，
-    /// 避免内部去前缀层污染 405 中间件归属或顶掉合并时后登记的 CORS 层。
+    /// 供 `Router::nest` 下推内部去前缀层：包裹已登记方法与兜底；仅当已有 405 中间件时同步包裹 `not_allowed_layers`，
+    /// 既保证嵌套内层 405 中间件看到的路径与 200 一致，又避免空槽位被内部去前缀层占用而顶掉合并时后登记的 CORS 层。
     pub(crate) fn wrap_strip_prefix(&mut self, middleware: &Arc<dyn Middleware>)
     where
         S: 'static,
     {
         self.wrap_explicit_methods(middleware);
         wrap_slot(&mut self.fallback, middleware);
+        if !self.not_allowed_layers.is_empty() {
+            self.not_allowed_layers.push(Arc::clone(middleware));
+        }
     }
 
     /// 供 `Router::layer` / `Router::route_layer` / `Router::nest` 下推：同时包裹所有已登记方法槽位、兜底与 405 响应。

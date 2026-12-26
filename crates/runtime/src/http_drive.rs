@@ -9,13 +9,12 @@ use kxed_core::http::middleware::BoxHttpService;
 use kxed_core::http::ws::{
     CloseFrame, Utf8Bytes, WebSocket, WsError, WsMessage, WsUpgradeDriver, WsUpgradeSpawner,
 };
-use kxed_core::http::{Body, ConnectInfo, Response, Router};
+use kxed_core::http::{Body, ConnectInfo, Response};
 use std::convert::Infallible;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
-use tokio::net::TcpListener;
 use tokio_tungstenite::WebSocketStream;
 use tungstenite::error::ProtocolError;
 use tungstenite::protocol::frame::coding::CloseCode;
@@ -77,18 +76,25 @@ fn extract_hyper_ws_upgrade(
     }))
 }
 
-/// 在已绑定的 `TcpListener` 上以生产 `HyperService` + `with_upgrades()` 驱动 `Router`（支持完整 RFC 6455 WebSocket 升级）。
-pub async fn serve_http1_with_ws(listener: TcpListener, router: Router) -> std::io::Result<()> {
-    let service = router.into_service();
-    loop {
-        let (stream, peer) = listener.accept().await?;
-        let hyper_svc = HyperService::new(service.clone(), peer);
-        tokio::spawn(async move {
-            let _ = hyper::server::conn::http1::Builder::new()
-                .serve_connection(TokioIo::new(stream), hyper_svc)
-                .with_upgrades()
-                .await;
-        });
+#[cfg(any(test, feature = "testing"))]
+pub mod testing {
+    use super::{HyperService, TokioIo};
+    use kxed_core::http::Router;
+    use tokio::net::TcpListener;
+
+    /// 在已绑定的 `TcpListener` 上以生产 `HyperService` + `with_upgrades()` 驱动 `Router`（支持完整 RFC 6455 WebSocket 升级）。
+    pub async fn serve_http1_with_ws(listener: TcpListener, router: Router) -> std::io::Result<()> {
+        let service = router.into_service();
+        loop {
+            let (stream, peer) = listener.accept().await?;
+            let hyper_svc = HyperService::new(service.clone(), peer);
+            tokio::spawn(async move {
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), hyper_svc)
+                    .with_upgrades()
+                    .await;
+            });
+        }
     }
 }
 
@@ -154,18 +160,26 @@ impl Stream for PlainStream {
     }
 }
 
+fn to_tungstenite_utf8(text: Utf8Bytes) -> tungstenite::Utf8Bytes {
+    tungstenite::Utf8Bytes::try_from(text.into_bytes())
+        .expect("kxed_core::http::ws::Utf8Bytes invariant: validated at construction")
+}
+
+fn from_tungstenite_utf8(text: tungstenite::Utf8Bytes) -> Utf8Bytes {
+    Utf8Bytes::try_from(tungstenite::Bytes::from(text))
+        .expect("tungstenite::Utf8Bytes invariant: validated by tungstenite")
+}
+
 fn to_tungstenite(msg: WsMessage) -> tungstenite::Message {
     match msg {
-        WsMessage::Text(text) => {
-            tungstenite::Message::Text(tungstenite::Utf8Bytes::from(text.as_str()))
-        }
+        WsMessage::Text(text) => tungstenite::Message::Text(to_tungstenite_utf8(text)),
         WsMessage::Binary(bytes) => tungstenite::Message::Binary(bytes),
         WsMessage::Ping(bytes) => tungstenite::Message::Ping(bytes),
         WsMessage::Pong(bytes) => tungstenite::Message::Pong(bytes),
         WsMessage::Close(frame) => {
             tungstenite::Message::Close(frame.map(|f| tungstenite::protocol::CloseFrame {
                 code: CloseCode::from(f.code),
-                reason: tungstenite::Utf8Bytes::from(f.reason.as_str()),
+                reason: to_tungstenite_utf8(f.reason),
             }))
         }
     }
@@ -173,15 +187,13 @@ fn to_tungstenite(msg: WsMessage) -> tungstenite::Message {
 
 fn from_tungstenite(msg: tungstenite::Message) -> Option<WsMessage> {
     match msg {
-        tungstenite::Message::Text(text) => {
-            Some(WsMessage::Text(Utf8Bytes::from(text.as_str().to_owned())))
-        }
+        tungstenite::Message::Text(text) => Some(WsMessage::Text(from_tungstenite_utf8(text))),
         tungstenite::Message::Binary(bytes) => Some(WsMessage::Binary(bytes)),
         tungstenite::Message::Ping(bytes) => Some(WsMessage::Ping(bytes)),
         tungstenite::Message::Pong(bytes) => Some(WsMessage::Pong(bytes)),
         tungstenite::Message::Close(frame) => Some(WsMessage::Close(frame.map(|f| CloseFrame {
             code: u16::from(f.code),
-            reason: Utf8Bytes::from(f.reason.as_str().to_owned()),
+            reason: from_tungstenite_utf8(f.reason),
         }))),
         tungstenite::Message::Frame(_) => None,
     }
@@ -198,5 +210,29 @@ pub fn map_error(err: tungstenite::Error) -> WsError {
         tungstenite::Error::Utf8(e) => WsError::Utf8(e),
         tungstenite::Error::Io(e) => WsError::Io(e),
         other => WsError::Other(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{from_tungstenite, to_tungstenite};
+    use kxed_core::http::ws::{Utf8Bytes, WsMessage};
+
+    #[test]
+    fn text_round_trip_between_ws_message_and_tungstenite_is_zero_copy() {
+        let owned = String::from("zero-copy-ws-broadcast-frame");
+        let ptr = owned.as_ptr();
+
+        let ts_msg = to_tungstenite(WsMessage::Text(Utf8Bytes::from(owned)));
+        let tungstenite::Message::Text(ts_text) = ts_msg else {
+            panic!("expected tungstenite text");
+        };
+        assert_eq!(ts_text.as_str().as_ptr(), ptr);
+
+        let back = from_tungstenite(tungstenite::Message::Text(ts_text)).expect("text message");
+        let WsMessage::Text(back_text) = back else {
+            panic!("expected WsMessage::Text");
+        };
+        assert_eq!(back_text.as_str().as_ptr(), ptr);
     }
 }

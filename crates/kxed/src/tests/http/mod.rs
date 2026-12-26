@@ -5,6 +5,7 @@ mod admission;
 mod connections;
 #[cfg(feature = "inspect")]
 mod inspect;
+mod redirect_listener;
 mod request_abandon;
 mod request_log;
 mod shutdown;

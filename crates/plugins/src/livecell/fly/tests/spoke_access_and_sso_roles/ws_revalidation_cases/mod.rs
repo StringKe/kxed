@@ -13,7 +13,7 @@ use kxed_core::http::ws::{Utf8Bytes, WsMessage, WsUpgrade};
 use kxed_core::http::{HeaderValue, Router, StatusCode, get, header};
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_core::{AppErr, ConnectionSink, GuardName, Reject, RequestContext, Uid, Ws};
-use kxed_runtime::http_drive::serve_http1_with_ws as serve_ws_router;
+use kxed_runtime::http_drive::testing::serve_http1_with_ws as serve_ws_router;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;

@@ -195,14 +195,16 @@ pub(super) fn merge_path_params(req: &mut Request, extra: Vec<(Box<str>, Box<str
 struct HeadBodyStripped;
 
 /// 统一且幂等地剥离 `HEAD` 请求的响应体：仅在首次剥离且原响应体确知精确长度时补全 `Content-Length`，
-/// 流式响应（`size_hint().exact() == None`）不虚构 `Content-Length: 0`，经嵌套 `into_service` 二次经过时直接透传。
+/// 流式响应（`size_hint().exact() == None`）不虚构 `Content-Length: 0`；
+/// 若外层错误页等中间件在已剥离后二次写入非空响应体，仍继续剥离并按新响应体长度补全 `Content-Length`。
 pub(super) fn strip_head_response_body(res: Response) -> Response {
-    if res.extensions().get::<HeadBodyStripped>().is_some() {
+    let exact_len = http_body::Body::size_hint(res.body()).exact();
+    if res.extensions().get::<HeadBodyStripped>().is_some() && exact_len == Some(0) {
         return res;
     }
-    let (mut parts, body) = res.into_parts();
+    let (mut parts, _body) = res.into_parts();
     if !parts.headers.contains_key(CONTENT_LENGTH)
-        && let Some(len) = http_body::Body::size_hint(&body).exact()
+        && let Some(len) = exact_len
     {
         parts.headers.insert(CONTENT_LENGTH, HeaderValue::from(len));
     }

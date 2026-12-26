@@ -244,22 +244,29 @@ async fn round2_core8_head_strips_body_uniformly_and_method_fallback_has_no_allo
     );
 }
 
-/// 核心层退回第 9 条 / 三轮乙 15：`Utf8Bytes` 无 `unsafe`，`Clone` O(1) 零拷贝共享底层字符串缓冲区。
+/// 核心层退回第 9 条：`Utf8Bytes` 从 `String` 与 `Bytes` 构造、克隆及 `into_bytes` 均零拷贝复用底层缓冲区。
 #[test]
 fn round2_core9_utf8_bytes_zero_copy_from_string_and_bytes() {
     use crate::http::ws::Utf8Bytes;
     use bytes::Bytes;
 
-    let utf8 = Utf8Bytes::from(String::from("zero-copy-utf8-payload"));
+    let owned = String::from("zero-copy-utf8-payload");
+    let orig_ptr = owned.as_ptr();
+    let utf8 = Utf8Bytes::from(owned);
     let cloned = utf8.clone();
     assert_eq!(utf8.as_str(), "zero-copy-utf8-payload");
-    assert_eq!(utf8.as_str().as_ptr(), cloned.as_str().as_ptr());
+    assert_eq!(utf8.as_str().as_ptr(), orig_ptr);
+    assert_eq!(cloned.as_str().as_ptr(), orig_ptr);
+    assert_eq!(cloned.into_bytes().as_ptr(), orig_ptr);
 
-    let utf8_buf =
-        Utf8Bytes::try_from(Bytes::from_static(b"bytes-zero-copy-payload")).expect("valid utf8");
+    let buf = Bytes::from(String::from("bytes-zero-copy-payload"));
+    let buf_ptr = buf.as_ptr();
+    let utf8_buf = Utf8Bytes::try_from(buf).expect("valid utf8");
     let cloned_buf = utf8_buf.clone();
     assert_eq!(utf8_buf.as_str(), "bytes-zero-copy-payload");
-    assert_eq!(utf8_buf.as_str().as_ptr(), cloned_buf.as_str().as_ptr());
+    assert_eq!(utf8_buf.as_str().as_ptr(), buf_ptr);
+    assert_eq!(cloned_buf.as_str().as_ptr(), buf_ptr);
+    assert_eq!(cloned_buf.into_bytes().as_ptr(), buf_ptr);
 }
 
 /// 核心层退回第 10 条：`Router::route_layer` 套在零路由 Router 上必须 panic，杜绝静默失效。

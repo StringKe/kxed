@@ -6,7 +6,7 @@ use kxed_core::http::ws::WsUpgrade;
 use kxed_core::http::{
     Body, Bytes, ConnectInfo, HeaderValue, Method, Request, Router, StatusCode, get, post,
 };
-use kxed_runtime::http_drive::serve_http1_with_ws as serve_ws_router;
+use kxed_runtime::http_drive::testing::serve_http1_with_ws as serve_ws_router;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

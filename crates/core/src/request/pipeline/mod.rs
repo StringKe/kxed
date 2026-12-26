@@ -36,6 +36,7 @@ pub struct PublicHttpGraphs {
     http: Router,
     websocket: Option<Router>,
     route_layer_http: bool,
+    overlays_materialized: bool,
     overlays: Vec<DeferredOverlay>,
 }
 
@@ -46,59 +47,44 @@ impl PublicHttpGraphs {
             http,
             websocket,
             route_layer_http: false,
+            overlays_materialized: false,
             overlays: Vec::new(),
         }
     }
 
-    pub fn layer_all<M>(self, layer: M) -> Self
-    where
-        M: Middleware + Clone,
-    {
-        let http = if self.route_layer_http {
-            self.http.route_layer(layer.clone())
-        } else {
+    fn apply_layer<M: Middleware + Clone>(mut self, layer: M, include_ws: bool) -> Self {
+        self.http = if !self.route_layer_http {
             self.http.layer(layer.clone())
+        } else if self.http.has_routes() {
+            self.http.route_layer(layer.clone())
+        } else if self.overlays_materialized {
+            // 延迟覆盖路由已提前合成进 fallback_service，退回 `layer` 避免零路由 `route_layer` 启动 panic 且不漏认证。
+            self.http.layer(layer.clone())
+        } else {
+            // 纯 SPA 兜底且无显式路由时保持匿名可访问，不触发零路由 `route_layer` 启动 panic。
+            self.http
         };
-        let overlays = self
-            .overlays
-            .into_iter()
-            .map(|mut overlay| {
-                overlay.router = overlay.router.route_layer(layer.clone());
-                overlay
-            })
-            .collect();
-        Self {
-            http,
-            websocket: self.websocket.map(|router| router.layer(layer)),
-            route_layer_http: self.route_layer_http,
-            overlays,
+        for overlay in &mut self.overlays {
+            let router = std::mem::take(&mut overlay.router);
+            overlay.router = if router.has_routes() {
+                router.route_layer(layer.clone())
+            } else {
+                router.layer(layer.clone())
+            };
         }
+        if include_ws {
+            self.websocket = self.websocket.map(|router| router.layer(layer));
+        }
+        self
+    }
+
+    pub fn layer_all<M: Middleware + Clone>(self, layer: M) -> Self {
+        self.apply_layer(layer, true)
     }
 
     /// 仅包裹 HTTP 主路由及待合成覆盖路由，不影响独立 WebSocket 路由。
-    pub fn layer_main<M>(self, layer: M) -> Self
-    where
-        M: Middleware + Clone,
-    {
-        let http = if self.route_layer_http {
-            self.http.route_layer(layer.clone())
-        } else {
-            self.http.layer(layer.clone())
-        };
-        let overlays = self
-            .overlays
-            .into_iter()
-            .map(|mut overlay| {
-                overlay.router = overlay.router.route_layer(layer.clone());
-                overlay
-            })
-            .collect();
-        Self {
-            http,
-            websocket: self.websocket,
-            route_layer_http: self.route_layer_http,
-            overlays,
-        }
+    pub fn layer_main<M: Middleware + Clone>(self, layer: M) -> Self {
+        self.apply_layer(layer, false)
     }
 
     /// 登记延迟合成的覆盖路由（如按 Host 分发的后台路由）：在认证与授权阶段先分别套用策略，
@@ -116,26 +102,31 @@ impl PublicHttpGraphs {
     }
 
     pub fn map_main(mut self, transform: impl FnOnce(Router) -> Router) -> Self {
-        // 在认证/授权阶段（`route_layer_http == true`）若有自定义插件经 `map_main` 挂载认证层，
-        // 先合成延迟覆盖路由，避免按 Host 挂载的后台路由漏掉自定义认证。
-        if self.route_layer_http && !self.overlays.is_empty() {
+        // 无论处于 ApplicationHooks 还是认证/授权阶段，只要存在待合成覆盖路由，
+        // 执行任意 `map_main` 变换前均先合成，避免延迟覆盖路由残留漏掉外层变换。
+        if !self.overlays.is_empty() {
             self = self.materialize_overlays();
         }
         Self {
             http: transform(self.http),
             websocket: self.websocket,
             route_layer_http: self.route_layer_http,
+            overlays_materialized: self.overlays_materialized,
             overlays: self.overlays,
         }
     }
 
-    pub fn merge_main(self, router: Router) -> Self {
-        self.map_main(|current| current.merge(router))
+    pub fn merge_main(mut self, router: Router) -> Self {
+        self.http = self.http.merge(router);
+        self
     }
 
     fn materialize_overlays(mut self) -> Self {
-        for overlay in self.overlays.drain(..) {
-            self.http = (overlay.compose)(overlay.router, self.http);
+        if !self.overlays.is_empty() {
+            self.overlays_materialized = true;
+            for overlay in self.overlays.drain(..) {
+                self.http = (overlay.compose)(overlay.router, self.http);
+            }
         }
         self
     }

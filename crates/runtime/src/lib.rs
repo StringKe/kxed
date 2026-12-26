@@ -42,6 +42,7 @@ pub mod event;
 #[cfg(feature = "presence")]
 pub mod presence;
 
+#[doc(hidden)]
 #[cfg(feature = "http-drive")]
 pub mod http_drive;
 

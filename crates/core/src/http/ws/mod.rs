@@ -17,22 +17,15 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::task::{Context, Poll};
 
-/// 已校验 UTF-8 有效性的共享只读字符串；零 `unsafe`，`Clone` 与 `as_str()` 均为 O(1)。
-#[derive(Clone)]
-pub struct Utf8Bytes(Arc<str>);
-
-impl Default for Utf8Bytes {
-    fn default() -> Self {
-        Self(Arc::from(""))
-    }
-}
+/// 已校验 UTF-8 有效性的共享只读字节串；零 `unsafe`，构造、`Clone` 与 `into_bytes` 均零拷贝复用底层 `Bytes` 缓冲区。
+#[derive(Clone, Default)]
+pub struct Utf8Bytes(Bytes);
 
 impl PartialEq for Utf8Bytes {
     fn eq(&self, other: &Self) -> bool {
-        self.as_str() == other.as_str()
+        self.0 == other.0
     }
 }
 
@@ -45,20 +38,28 @@ impl Hash for Utf8Bytes {
 }
 
 impl Utf8Bytes {
-    pub fn from_static(text: &'static str) -> Self {
-        Self(Arc::from(text))
+    pub const fn from_static(text: &'static str) -> Self {
+        Self(Bytes::from_static(text.as_bytes()))
     }
 
     pub fn as_str(&self) -> &str {
-        &self.0
+        std::str::from_utf8(&self.0).expect("Utf8Bytes invariant: validated at construction")
     }
 
     pub fn as_bytes(&self) -> &[u8] {
-        self.0.as_bytes()
+        self.0.as_ref()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     pub fn into_bytes(self) -> Bytes {
-        Bytes::copy_from_slice(self.0.as_bytes())
+        self.0
     }
 }
 
@@ -84,7 +85,7 @@ impl fmt::Display for Utf8Bytes {
 
 impl From<String> for Utf8Bytes {
     fn from(text: String) -> Self {
-        Self(Arc::from(text))
+        Self(Bytes::from(text))
     }
 }
 
@@ -98,8 +99,8 @@ impl TryFrom<Bytes> for Utf8Bytes {
     type Error = std::str::Utf8Error;
 
     fn try_from(bytes: Bytes) -> Result<Self, Self::Error> {
-        let s = std::str::from_utf8(&bytes)?;
-        Ok(Self(Arc::from(s)))
+        let _ = std::str::from_utf8(&bytes)?;
+        Ok(Self(bytes))
     }
 }
 

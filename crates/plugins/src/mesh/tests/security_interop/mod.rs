@@ -12,7 +12,7 @@ use kxed_core::plugin::{
     SealedHttpPipeline,
 };
 use kxed_core::{ConfigLoader, ProcessTopology, SecretString, WsRoutes};
-use kxed_runtime::http_drive::serve_http1_with_ws as serve_router;
+use kxed_runtime::http_drive::testing::serve_http1_with_ws as serve_router;
 use serde_json::Value;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};

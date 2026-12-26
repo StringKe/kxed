@@ -111,6 +111,10 @@ impl<S: 'static> Router<S> {
         }
     }
 
+    pub(crate) fn has_routes(&self) -> bool {
+        !self.routes.is_empty()
+    }
+
     /// 原地增量注册或合并同路径方法；冲突时返回 `Err` 且保持现有路由表不变，避免外层全表 clone。
     pub fn try_route(&mut self, path: &str, method_route: MethodRoute<S>) -> Result<(), String> {
         if !path.starts_with('/') {
@@ -132,9 +136,8 @@ impl<S: 'static> Router<S> {
 
     /// 注册或合并同路径的不同 HTTP 方法；若路径语法非法、与已有参数路径冲突或方法重复则 panic。
     pub fn route(mut self, path: &str, method_route: MethodRoute<S>) -> Self {
-        if let Err(err) = self.try_route(path, method_route) {
-            panic!("{err}");
-        }
+        self.try_route(path, method_route)
+            .unwrap_or_else(|e| panic!("{e}"));
         self
     }
 
@@ -179,9 +182,7 @@ impl<S: 'static> Router<S> {
 
     /// 合并另一棵路由树；存在路由冲突或双自定义 fallback 时 panic。
     pub fn merge(mut self, other: Self) -> Self {
-        if let Err(err) = self.try_merge(other) {
-            panic!("{err}");
-        }
+        self.try_merge(other).unwrap_or_else(|e| panic!("{e}"));
         self
     }
 
@@ -241,9 +242,8 @@ impl<S: 'static> Router<S> {
 
     /// 将子路由树挂载到路径前缀下：进入子路由前剥离前缀（保留 `OriginalUri`），子路由的自定义 fallback 仅在前缀内生效。
     pub fn nest(mut self, prefix: &str, other: Self) -> Self {
-        if let Err(err) = self.try_nest(prefix, other) {
-            panic!("{err}");
-        }
+        self.try_nest(prefix, other)
+            .unwrap_or_else(|e| panic!("{e}"));
         self
     }
 
