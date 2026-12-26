@@ -43,7 +43,7 @@ pub(in crate::fly::panel) async fn viewer_apps(shared: &Shared, viewer: &Viewer)
     shared.access.accessible_apps(viewer).await
 }
 
-use super::shell_cache::{SHELL_CONTENT_SLOT, ShellCacheKey};
+use super::shell_cache::SHELL_CONTENT_SLOT;
 
 impl PanelPage {
     /// 详情、编辑与新建页不在侧栏里，只借所属列表的条目激活。面包屑补上当前页一段（`breadcrumb_label`，缺省是页头标题），所属列表那一段因此成为可点的返回路径。
@@ -115,15 +115,12 @@ impl PanelPage {
         });
         let tab_title = self.inner.as_ref().and_then(|inner| inner.heading());
         let status = self.status();
-        let cache_key = ShellCacheKey::from_ctx(
-            self.shell_epoch,
-            &ctx,
-            tab_title.clone(),
-            status,
-            self.inner.is_some(),
-        );
+        let breadcrumb = self.breadcrumb();
+        let cache_key = self.build_shell_cache_key(&ctx, tab_title.clone(), &breadcrumb, status);
 
-        if self.try_render_cached_shell(&cache_key, &content, sink) {
+        if let Some(ref key) = cache_key
+            && self.try_render_cached_shell(key, &content, sink)
+        {
             return;
         }
 
@@ -155,7 +152,7 @@ impl PanelPage {
             timezone: &self.timezone,
             return_to: &self.return_to,
             api_tokens_url: self.api_tokens_url.as_deref(),
-            breadcrumb: self.breadcrumb(),
+            breadcrumb,
             heading: None,
             tab_title,
             tracked: status != Some(404),

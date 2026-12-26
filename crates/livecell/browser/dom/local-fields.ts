@@ -57,6 +57,10 @@ export function tryLocalFieldClick(
   return true
 }
 
+export function parseJsonArg(value: string | undefined, fallback: unknown) {
+  return value ? JSON.parse(value) : fallback
+}
+
 // 表格密度纯本地当帧切换，同时用 history.replaceState 同步网址参数（保留链接分享能力），不发服务端请求。
 export function handleLocalDensityChange(target: EventTarget | null): boolean {
   const input = target as HTMLInputElement | null

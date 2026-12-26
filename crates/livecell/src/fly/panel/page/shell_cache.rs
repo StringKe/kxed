@@ -11,6 +11,7 @@ pub(super) struct ShellCacheKey {
     pub(super) epoch: u64,
     pub(super) locale: String,
     pub(super) tab_title: Option<String>,
+    pub(super) breadcrumb: Vec<(String, Option<String>)>,
     pub(super) status: Option<u16>,
     pub(super) has_inner: bool,
     pub(super) viewer_subject: Option<String>,
@@ -23,6 +24,7 @@ impl ShellCacheKey {
         epoch: u64,
         ctx: &RenderCtx<'_>,
         tab_title: Option<String>,
+        breadcrumb: Vec<(String, Option<String>)>,
         status: Option<u16>,
         has_inner: bool,
     ) -> Self {
@@ -30,6 +32,7 @@ impl ShellCacheKey {
             epoch,
             locale: ctx.locale().as_str().to_owned(),
             tab_title,
+            breadcrumb,
             status,
             has_inner,
             viewer_subject: ctx.viewer().and_then(|v| v.subject()).map(str::to_owned),
@@ -75,7 +78,7 @@ impl super::PanelPage {
 
     pub(super) fn store_shell_cache(
         &self,
-        key: ShellCacheKey,
+        key: Option<ShellCacheKey>,
         shell_html: &str,
         shell_assets: kxed_view::Assets,
         content: &RenderedFragment,
@@ -86,7 +89,9 @@ impl super::PanelPage {
             content.render_to(sink);
             sink.buf.push_raw(suffix);
             sink.merge_assets(&shell_assets);
-            if let Ok(mut guard) = self.shell_cache.lock() {
+            if let Some(key) = key
+                && let Ok(mut guard) = self.shell_cache.lock()
+            {
                 *guard = Some(CachedShell {
                     key,
                     prefix: prefix.to_owned(),
@@ -98,5 +103,31 @@ impl super::PanelPage {
             sink.buf.push_raw(shell_html);
             sink.merge_assets(&shell_assets);
         }
+    }
+
+    pub(super) fn build_shell_cache_key(
+        &self,
+        ctx: &RenderCtx<'_>,
+        tab_title: Option<String>,
+        breadcrumb: &crate::sdui::Breadcrumb,
+        status: Option<u16>,
+    ) -> Option<ShellCacheKey> {
+        if !self.shared.topbar_items.is_empty() {
+            return None;
+        }
+        let crumb_ctx = crate::sdui::resource::closure_ctx(ctx).with_render_ctx(ctx);
+        let crumbs = breadcrumb
+            .items()
+            .iter()
+            .map(|item| (item.label_text(&crumb_ctx), item.url().map(str::to_owned)))
+            .collect();
+        Some(ShellCacheKey::from_ctx(
+            self.shell_epoch,
+            ctx,
+            tab_title,
+            crumbs,
+            status,
+            self.inner.is_some(),
+        ))
     }
 }

@@ -44,6 +44,7 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
     let mut stack: Vec<(usize, String)> = Vec::new();
     let mut ref_counts: HashMap<String, usize> = HashMap::new();
     let mut root: Option<usize> = None;
+    let mut template_depth: usize = 0;
     let mut i = 0;
 
     while i < len {
@@ -73,6 +74,9 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
             if expected_tag != tag_name {
                 return None;
             }
+            if expected_tag == "template" {
+                template_depth = template_depth.saturating_sub(1);
+            }
             nodes[node_idx].close_start = close_start;
             nodes[node_idx].raw_end = close_end;
             i = close_end;
@@ -94,10 +98,20 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
             continue;
         }
         let tag_name = html[name_start..name_end].to_ascii_lowercase();
-        let (open_end, self_closing, region_ref) = scan_open_tag(html, name_end)?;
-        if let Some(ref r) = region_ref {
-            *ref_counts.entry(r.clone()).or_insert(0) += 1;
-        }
+        let (open_end, self_closing, id_ref, key_ref) = scan_open_tag(html, name_end)?;
+        // `<template>` 内部节点不在浏览器 `querySelectorAll` 可见树内，不计入页内唯一性。
+        // 同时带有 `id` 与 key 的元素两边都计数，与浏览器按 `key:` 查找时的唯一性口径一致。
+        let region_ref = if template_depth == 0 {
+            if let Some(ref r) = id_ref {
+                *ref_counts.entry(r.clone()).or_insert(0) += 1;
+            }
+            if let Some(ref r) = key_ref {
+                *ref_counts.entry(r.clone()).or_insert(0) += 1;
+            }
+            id_ref.or(key_ref)
+        } else {
+            None
+        };
         let node_idx = nodes.len();
         nodes.push(HtmlNode {
             raw_start,
@@ -140,6 +154,9 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
             continue;
         }
 
+        if tag_name == "template" {
+            template_depth += 1;
+        }
         stack.push((node_idx, tag_name));
         i = open_end;
     }
@@ -156,7 +173,10 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
     })
 }
 
-fn scan_open_tag(html: &str, start: usize) -> Option<(usize, bool, Option<String>)> {
+fn scan_open_tag(
+    html: &str,
+    start: usize,
+) -> Option<(usize, bool, Option<String>, Option<String>)> {
     let bytes = html.as_bytes();
     let len = bytes.len();
     let mut i = start;
@@ -171,16 +191,25 @@ fn scan_open_tag(html: &str, start: usize) -> Option<(usize, bool, Option<String
             return None;
         }
         if bytes[i] == b'>' {
-            let region_ref = id_val
-                .map(|v| format!("id:{v}"))
-                .or_else(|| key_val.map(|v| format!("key:{v}")));
-            return Some((i + 1, false, region_ref));
+            return Some((
+                i + 1,
+                false,
+                id_val.map(|v| format!("id:{v}")),
+                key_val.map(|v| format!("key:{v}")),
+            ));
         }
-        if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'>' {
-            let region_ref = id_val
-                .map(|v| format!("id:{v}"))
-                .or_else(|| key_val.map(|v| format!("key:{v}")));
-            return Some((i + 2, true, region_ref));
+        if bytes[i] == b'/' {
+            if i + 1 < len && bytes[i + 1] == b'>' {
+                return Some((
+                    i + 2,
+                    true,
+                    id_val.map(|v| format!("id:{v}")),
+                    key_val.map(|v| format!("key:{v}")),
+                ));
+            }
+            // 容错：`/` 后跟空白或其他字符（如 `<img src="x"/ >`）必须前进，绝不死循环。
+            i += 1;
+            continue;
         }
         let attr_start = i;
         while i < len
@@ -190,6 +219,11 @@ fn scan_open_tag(html: &str, start: usize) -> Option<(usize, bool, Option<String
             && bytes[i] != b'/'
         {
             i += 1;
+        }
+        if i == attr_start {
+            // 任何意外分隔符（如孤立的 `=`）都前进一字节，保证循环严格终止。
+            i += 1;
+            continue;
         }
         let attr_name = &html[attr_start..i];
         while i < len && bytes[i].is_ascii_whitespace() {

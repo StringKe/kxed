@@ -69,3 +69,78 @@ fn keyed_table_rows_reorder_and_update_without_full_page() {
             .any(|op| matches!(op, PatchOp::RegionPatch { target, .. } if target == "key:r1"))
     );
 }
+
+#[test]
+fn parse_tree_handles_stray_slash_before_gt_without_hanging() {
+    let old = r#"<div id="lc-p1"><div data-livecell-key="a"><img src="x"/ ></div></div>"#;
+    let new = r#"<div id="lc-p1"><div data-livecell-key="a"><img src="y"/ ></div></div>"#;
+    let ops = diff_html_regions(old, new).expect("stray slash inside open tag must parse");
+    assert_eq!(ops.len(), 1);
+    assert!(matches!(
+        &ops[0],
+        PatchOp::RegionPatch { target, html } if target == "key:a" && html.contains("src=\"y\"")
+    ));
+    let _ = parse::parse_tree(r#"<div id="a" = "b" / / ></div>"#);
+}
+
+#[test]
+fn parse_tree_terminates_on_truncated_and_fuzz_html() {
+    let sample = r#"<div id="lc-p1"><img src="x"/ ><template><span id="t1"></span></template><script>var a = "</script>";</script><p data-livecell-key="k1" =/ >hi</p></div>"#;
+    for end in 0..=sample.len() {
+        if sample.is_char_boundary(end) {
+            let _ = parse::parse_tree(&sample[..end]);
+        }
+    }
+    let alphabet = [
+        "<", ">", "/", "=", "\"", "'", " ", "a", "div", "img", "<!--", "-->", "script", "template",
+    ];
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    for _ in 0..200 {
+        let mut s = String::new();
+        for _ in 0..24 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let idx = ((seed >> 32) as usize) % alphabet.len();
+            s.push_str(alphabet[idx]);
+        }
+        let _ = parse::parse_tree(&s);
+    }
+}
+
+#[test]
+fn reorder_with_insert_and_delete_never_anchors_to_newly_inserted_key() {
+    let old = r#"<div id="lc-p1"><tbody id="tb"><tr data-livecell-key="r1"><td>1</td></tr><tr data-livecell-key="r2"><td>2</td></tr><tr data-livecell-key="r3"><td>3</td></tr></tbody></div>"#;
+    let new = r#"<div id="lc-p1"><tbody id="tb"><tr data-livecell-key="r3"><td>3</td></tr><tr data-livecell-key="r4"><td>4</td></tr><tr data-livecell-key="r1"><td>1</td></tr><tr data-livecell-key="r5"><td>5</td></tr></tbody></div>"#;
+    let ops = diff_html_regions(old, new).expect("reorder + insert + delete must succeed");
+    let pre_existing = ["key:r1", "key:r2", "key:r3"];
+    for op in &ops {
+        match op {
+            PatchOp::RegionMove {
+                before: Some(b), ..
+            }
+            | PatchOp::RegionInsert {
+                before: Some(b), ..
+            } => {
+                assert!(
+                    pre_existing.contains(&b.as_str()),
+                    "before anchor {b} must exist in pre-patch DOM, ops={ops:?}"
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn template_contents_excluded_and_dual_id_key_counted_for_uniqueness() {
+    // `<template>` 内部同 key 不应干扰可见树唯一性
+    let old_tpl = r#"<div id="lc-p1"><template><span data-livecell-key="k1">tpl</span></template><span data-livecell-key="k1">old</span></div>"#;
+    let new_tpl = r#"<div id="lc-p1"><template><span data-livecell-key="k1">tpl</span></template><span data-livecell-key="k1">new</span></div>"#;
+    let ops = diff_html_regions(old_tpl, new_tpl).expect("template key must not conflict");
+    assert_eq!(ops.len(), 1);
+    assert!(matches!(&ops[0], PatchOp::RegionPatch { target, .. } if target == "key:k1"));
+
+    // 元素 A 同时带 id="x" 和 key="k1"，元素 B 带 key="k1"：服务端必须把 key:k1 计为 2，不发出 key:k1 补丁
+    let old_dual = r#"<div id="lc-p1"><div id="x" data-livecell-key="k1">a</div><div data-livecell-key="k1">b1</div></div>"#;
+    let new_dual = r#"<div id="lc-p1"><div id="x" data-livecell-key="k1">a</div><div data-livecell-key="k1">b2</div></div>"#;
+    assert_eq!(diff_html_regions(old_dual, new_dual), None);
+}

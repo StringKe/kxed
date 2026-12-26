@@ -102,16 +102,34 @@ export class OptimisticFields {
     return { path, value, carriers }
   }
 
-  confirmLocal(paths: readonly string[]) {
-    for (const full of paths) {
-      const path = full.startsWith(FIELD_PREFIX) ? full.slice(FIELD_PREFIX.length) : full
-      this.localValues.delete(path)
+  confirmLocal(updates: readonly { path: string; value: unknown }[]) {
+    for (const item of updates) {
+      const path = item.path.startsWith(FIELD_PREFIX) ? item.path.slice(FIELD_PREFIX.length) : item.path
+      const entry = this.localValues.get(path)
+      if (entry && sameValue(entry.value, item.value)) this.localValues.delete(path)
     }
   }
 
-  pendingLocalUpdates(): Array<{ path: string; value: unknown }> {
+  // 把随命令送出的本地字段挂到 CommandTag：回执在 morph 之前调用 respond() 按值释放，避免旧选择盖掉服务端重置/新建/切换记录后的新值；在途改选新值会因值不同而保留。
+  attachLocalBatch(updates: readonly { path: string; value: unknown }[], inner: CommandTag | null = null): CommandTag {
+    const snapshot = updates.map((u) => ({ path: u.path, value: u.value }))
+    return {
+      respond: () => {
+        inner?.respond()
+        this.confirmLocal(snapshot)
+      },
+    }
+  }
+
+  pendingLocalUpdates(scope: Element | null = null): Array<{ path: string; value: unknown }> {
     const out: Array<{ path: string; value: unknown }> = []
-    for (const [path, entry] of this.localValues) out.push({ path: FIELD_PREFIX + path, value: entry.value })
+    for (const [path, entry] of this.localValues) {
+      if (scope) {
+        const carriers = this.store.carriers(path)
+        if (!carriers.some((el) => scope.contains(el))) continue
+      }
+      out.push({ path: FIELD_PREFIX + path, value: entry.value })
+    }
     return out
   }
 
@@ -217,7 +235,11 @@ export class OptimisticFields {
     let touched = false
     for (const [path, entry] of this.localValues) {
       const carriers = this.store.carriers(path)
-      if (carriers.length === 0) continue
+      if (carriers.length === 0) {
+        // 弹窗关闭后面板卸载（取消/右上角关闭/Esc/点遮罩），立即清理该弹窗的本地选择，避免重开同路径记录 2 时带入记录 1 的旧值。
+        if (path.startsWith('$modal:')) this.localValues.delete(path)
+        continue
+      }
       writeFieldValue(carriers, entry.value)
       for (const [peer, selected] of clickPeers(entry.method, path).map(([peer, own]) => [peer, selectedIn(entry.method, entry.value, own)] as [HTMLElement, boolean])) {
         setSelected(peer, selected, null)

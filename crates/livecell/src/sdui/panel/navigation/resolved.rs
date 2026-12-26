@@ -39,16 +39,31 @@ impl ResolvedNavigation {
 
 fn same_group(a: &ResolvedGroup, b: &ResolvedGroup) -> bool {
     a.key == b.key
+        && a.collapsible == b.collapsible
+        && a.collapsed == b.collapsed
         && a.items.len() == b.items.len()
         && a.groups.len() == b.groups.len()
-        && a.items
-            .iter()
-            .zip(&b.items)
-            .all(|(x, y)| x.key == y.key && x.url == y.url && x.active == y.active)
+        && a.items.iter().zip(&b.items).all(|(x, y)| same_item(x, y))
         && a.groups
             .iter()
             .zip(&b.groups)
             .all(|(x, y)| same_group(x, y))
+}
+
+fn same_item(a: &ResolvedItem, b: &ResolvedItem) -> bool {
+    a.key == b.key
+        && a.url == b.url
+        && a.active == b.active
+        && a.external == b.external
+        && a.new_tab == b.new_tab
+        && a.icon.is_some() == b.icon.is_some()
+        && a.badge.is_some() == b.badge.is_some()
+        && a.skeleton.is_some() == b.skeleton.is_some()
+        && a.children.len() == b.children.len()
+        && a.children
+            .iter()
+            .zip(&b.children)
+            .all(|(x, y)| same_item(x, y))
 }
 
 #[derive(Clone)]

@@ -269,38 +269,33 @@ fn diff_keyed_children(
         }
     }
 
-    if !needs_move {
-        for (idx, &(r, nc)) in new_order.iter().enumerate() {
-            if !old_by_ref.contains_key(r) {
-                let anchor = new_order[idx + 1..]
-                    .iter()
-                    .find(|&&(nr, _)| old_by_ref.contains_key(nr))
-                    .map(|&(nr, _)| nr)
-                    .or(tail_anchor);
-                ops.push(PatchOp::RegionInsert {
-                    parent: parent_ref.to_owned(),
-                    before: anchor.map(str::to_owned),
-                    html: new_tree.slice(nc).to_owned(),
-                });
-            }
-        }
-    } else {
-        let mut next_anchor: Option<&str> = tail_anchor;
-        for &(r, nc) in new_order.iter().rev() {
+    // 第一阶段：若留存节点有重排，仅按留存节点自身倒序发出 RegionMove，确保所有 before 锚点在原 DOM 已存在。
+    if needs_move {
+        let mut next_existing: Option<&str> = tail_anchor;
+        for &(r, _) in new_order.iter().rev() {
             if old_by_ref.contains_key(r) {
                 ops.push(PatchOp::RegionMove {
                     parent: parent_ref.to_owned(),
                     target: r.to_owned(),
-                    before: next_anchor.map(str::to_owned),
+                    before: next_existing.map(str::to_owned),
                 });
-            } else {
-                ops.push(PatchOp::RegionInsert {
-                    parent: parent_ref.to_owned(),
-                    before: next_anchor.map(str::to_owned),
-                    html: new_tree.slice(nc).to_owned(),
-                });
+                next_existing = Some(r);
             }
-            next_anchor = Some(r);
+        }
+    }
+    // 第二阶段：正序插入全部新节点，before 同样仅锚定后方首个留存节点或 tail_anchor（原 DOM 已存在）。
+    for (idx, &(r, nc)) in new_order.iter().enumerate() {
+        if !old_by_ref.contains_key(r) {
+            let anchor = new_order[idx + 1..]
+                .iter()
+                .find(|&&(nr, _)| old_by_ref.contains_key(nr))
+                .map(|&(nr, _)| nr)
+                .or(tail_anchor);
+            ops.push(PatchOp::RegionInsert {
+                parent: parent_ref.to_owned(),
+                before: anchor.map(str::to_owned),
+                html: new_tree.slice(nc).to_owned(),
+            });
         }
     }
 

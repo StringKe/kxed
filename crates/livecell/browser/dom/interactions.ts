@@ -6,7 +6,7 @@ import { batchBytes, batchLimits, longPaths, splitBatch } from './batch-split'
 import { blockedByPending } from './busy-state'
 import type { ClientValidation } from './client-validation'
 import { confirmDirtyFields, DeferredFields, snapshotDirtyFields, stageField } from './deferred-fields'
-import { handleLocalDensityChange, tryLocalFieldClick } from './local-fields'
+import { handleLocalDensityChange, parseJsonArg, tryLocalFieldClick } from './local-fields'
 import { FIELD_PREFIX } from './field-path'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
@@ -111,8 +111,8 @@ export class KxedInteractions {
     try {
       const target = form.dataset.livecellSubmit || ''
       if (!target) throw new Error('Missing Livecell submit target')
-      const params = this.json(form.dataset.livecellParams, [])
-      const metadata = this.json(form.dataset.livecellMetadata, {})
+      const params = parseJsonArg(form.dataset.livecellParams, [])
+      const metadata = parseJsonArg(form.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell submit arguments')
       this.send(form, target, params, metadata as Record<string, unknown>)
     } catch (error) {
@@ -140,8 +140,8 @@ export class KxedInteractions {
     if (action.dataset.kxedBusy === 'true' && !optimisticField && !explicitOptimistic) return
     try {
       if (!target) throw new Error('Missing Livecell action target')
-      const params = this.json(action.dataset.livecellParams, [])
-      const metadata = this.json(action.dataset.livecellMetadata, {})
+      const params = parseJsonArg(action.dataset.livecellParams, [])
+      const metadata = parseJsonArg(action.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell action arguments')
       if (!this.passes(action)) return
       if (tryLocalFieldClick(action, target, params, optimisticField, this.local.optimistic, (el) => this.deferred.note(el), stageField, FIELD_PREFIX)) return
@@ -173,7 +173,8 @@ export class KxedInteractions {
     this.loadLimits()
     const scope = trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]')
     const values = this.deferred.collect(scope)
-    for (const update of this.local.optimistic?.pendingLocalUpdates() ?? []) if (!values.has(update.path)) values.set(update.path, update.value)
+    const localUpdates = this.local.optimistic?.pendingLocalUpdates(scope) ?? []
+    for (const update of localUpdates) if (!values.has(update.path)) values.set(update.path, update.value)
     for (const update of this.flushPendingTimers(true)) values.set(update.path, update.value)
     // 动作自带这次写入：再回传已乐观写好的控件值，服务端会在它上面把 toggle 切回去。
     if (op) values.delete(FIELD_PREFIX + op.path)
@@ -190,11 +191,12 @@ export class KxedInteractions {
       scope,
       updates.map((u) => u.path),
     )
-    const sent = ahead.length > 0 ? this.host.call(method, trigger, params, metadata, [], op ?? undefined, ahead) : this.host.call(method, trigger, params, metadata, updates, ...(op ? [op] : []))
+    const tag = localUpdates.length > 0 ? this.local.optimistic?.attachLocalBatch(localUpdates, op) : (op ?? undefined)
+    const sent = ahead.length > 0 ? this.host.call(method, trigger, params, metadata, [], tag, ahead) : this.host.call(method, trigger, params, metadata, updates, ...(tag ? [tag] : []))
     void sent.then(
       () => {
         this.deferred.delivered(scope, updates)
-        this.local.optimistic?.confirmLocal(updates.map((u) => u.path))
+        this.local.optimistic?.confirmLocal(localUpdates)
         confirmDirtyFields(snaps)
         op?.done()
       },
@@ -342,9 +344,5 @@ export class KxedInteractions {
         },
       )
     })
-  }
-
-  private json(value: string | undefined, fallback: unknown) {
-    return value ? JSON.parse(value) : fallback
   }
 }

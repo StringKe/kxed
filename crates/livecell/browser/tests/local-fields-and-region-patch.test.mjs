@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
-import { KxedViewPatcher } from '../dom/view-patcher.ts'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { KxedHooks } from '../extensions/hooks.ts'
 import { isLocalChoiceField } from '../dom/local-fields.ts'
+import { OptimisticFields } from '../dom/optimistic.ts'
+import { KxedViewPatcher } from '../dom/view-patcher.ts'
+import { launchBrowser, openPage } from './support/real-browser.mjs'
+
+let browser
+beforeAll(async () => {
+  browser = await launchBrowser()
+})
+afterAll(async () => {
+  await browser?.close()
+})
 
 test('RegionPatch / RegionInsert / RegionRemove / RegionMove update minimal regions and fail closed on missing or duplicate keys', () => {
   const created = []
@@ -141,4 +152,149 @@ test('isLocalChoiceField reads data-livecell-local script and matches exact path
   assert.equal(isLocalChoiceField(anchor, '$modal:foo.bar'), true)
   assert.equal(isLocalChoiceField(anchor, 'role_ids_other'), false)
   assert.equal(isLocalChoiceField(anchor, ''), false)
+})
+
+function makeLocalHarness(initial = {}) {
+  const values = new Map(Object.entries(initial))
+  const carriersByPath = new Map()
+  const makeCarrier = (path, scopeEl = null) => {
+    const carrier = {
+      tagName: 'INPUT',
+      type: 'hidden',
+      value: String(values.get(path) ?? ''),
+      dataset: { livecellBind: `field:${path}` },
+      closest: () => scopeEl,
+      dispatchEvent() {},
+    }
+    if (scopeEl) scopeEl._nodes.add(carrier)
+    carriersByPath.set(path, [carrier])
+    return carrier
+  }
+  const makeScope = () => {
+    const nodes = new Set()
+    return { _nodes: nodes, contains: (el) => nodes.has(el), setAttribute() {} }
+  }
+  const store = {
+    get: (path) => values.get(path),
+    carriers: (path) => carriersByPath.get(path) ?? [],
+    bump() {},
+  }
+  const hooks = new KxedHooks()
+  const optimistic = new OptimisticFields(store)
+  optimistic.start(hooks)
+  globalThis.window = { dispatchEvent() {} }
+  globalThis.document = {
+    querySelectorAll: () => [],
+    addEventListener() {},
+  }
+  const trigger = { dataset: {}, closest: () => null, getAttribute: () => null }
+  return { values, carriersByPath, makeCarrier, makeScope, hooks, optimistic, trigger }
+}
+
+test('local choice values yield to server response on reset, save-and-new, and modal close/reopen for record 2', () => {
+  const { values, carriersByPath, makeCarrier, hooks, optimistic, trigger } = makeLocalHarness({
+    role: 'init',
+    '$modal:edit.role': 'r1_init',
+  })
+  const roleCarrier = makeCarrier('role')
+  const modalCarrier = makeCarrier('$modal:edit.role')
+
+  // 1) User selects 'picked', then triggers Reset/Save-and-New: tag.respond() runs BEFORE morph.updated
+  optimistic.applyLocalField(trigger, '$field.select', ['role', 'picked'])
+  values.set('role', 'picked')
+  const sent = optimistic.pendingLocalUpdates()
+  const tag = optimistic.attachLocalBatch(sent)
+  // Server responds with reset/empty value: respond() fires BEFORE morph.updated
+  tag.respond()
+  values.set('role', 'server_reset')
+  roleCarrier.value = 'server_reset'
+  hooks.emit('morph.updated', { el: roleCarrier })
+  assert.equal(roleCarrier.value, 'server_reset', 'server reset/save-and-new value must not be overwritten by stale local choice')
+  assert.equal(
+    optimistic.pendingLocalUpdates().some((u) => u.path === 'field:role'),
+    false,
+  )
+
+  // 2) Record 1 modal selection -> modal closed (Cancel/X/Esc/backdrop removes modal carrier) -> Record 2 opens with same path
+  optimistic.applyLocalField(trigger, '$field.select', ['$modal:edit.role', 'r1_picked'])
+  values.set('$modal:edit.role', 'r1_picked')
+  // Modal closes: server morph removes modal panel so carrier is gone
+  carriersByPath.set('$modal:edit.role', [])
+  hooks.emit('morph.updated', { el: {} })
+  // Record 2 opens with same modal field path and its own server value 'r2_server'
+  modalCarrier.value = 'r2_server'
+  values.set('$modal:edit.role', 'r2_server')
+  carriersByPath.set('$modal:edit.role', [modalCarrier])
+  hooks.emit('morph.updated', { el: modalCarrier })
+  assert.equal(modalCarrier.value, 'r2_server', 'record 2 modal must show its own value, not record 1 stale local choice')
+  assert.equal(
+    optimistic.pendingLocalUpdates().some((u) => u.path === 'field:$modal:edit.role'),
+    false,
+  )
+})
+
+test('in-flight local re-selection is preserved while earlier command responds, and pendingLocalUpdates respects form scope', () => {
+  const { values, makeCarrier, makeScope, hooks, optimistic, trigger } = makeLocalHarness({
+    a: 'init',
+    b: 'init',
+  })
+  const formA = makeScope()
+  const formB = makeScope()
+  const carrierA = makeCarrier('a', formA)
+  makeCarrier('b', formB)
+
+  // Select A1 in formA, select B1 in formB
+  optimistic.applyLocalField(trigger, '$field.select', ['a', 'A1'])
+  values.set('a', 'A1')
+  optimistic.applyLocalField(trigger, '$field.select', ['b', 'B1'])
+  values.set('b', 'B1')
+
+  // Scope isolation: formA only collects 'field:a', never 'field:b'
+  const scopedA = optimistic.pendingLocalUpdates(formA)
+  assert.deepEqual(scopedA, [{ path: 'field:a', value: 'A1' }])
+
+  // Send batch with A1; BEFORE response arrives, user re-selects A2
+  const tag = optimistic.attachLocalBatch(scopedA)
+  optimistic.applyLocalField(trigger, '$field.select', ['a', 'A2'])
+  values.set('a', 'A2')
+
+  // Response for A1 arrives: respond() + morph (server still has A1) + confirmLocal(scopedA)
+  tag.respond()
+  carrierA.value = 'A1'
+  hooks.emit('morph.updated', { el: carrierA })
+  optimistic.confirmLocal(scopedA)
+
+  // A2 must be preserved, NOT wiped back to A1!
+  assert.equal(carrierA.value, 'A2', 'in-flight re-selection A2 must survive response for A1')
+  assert.deepEqual(optimistic.pendingLocalUpdates(formA), [{ path: 'field:a', value: 'A2' }])
+})
+
+test('real Chromium: RegionRemove + RegionMove + RegionInsert in same frame applies with desync === 0', async () => {
+  const { page, close } = await openPage(browser, `<div id="lc-p1"><table id="tbl"><tbody id="tb"><tr data-livecell-key="r1"><td>1</td></tr><tr data-livecell-key="r2"><td>2</td></tr><tr data-livecell-key="r3"><td>3</td></tr></tbody></table></div>`)
+  try {
+    const res = await page.evaluate(() => {
+      const root = document.getElementById('lc-p1')
+      window.__kxedPatchDesyncCount = 0
+      const patcher = window.Kxed.viewPatcher(root)
+      const result = patcher.applyFrame({
+        base_seq: 0,
+        next_seq: 1,
+        templates: [],
+        ops: [
+          { RegionRemove: { target: 'key:r2' } },
+          { RegionMove: { parent: 'id:tb', target: 'key:r1', before: null } },
+          { RegionMove: { parent: 'id:tb', target: 'key:r3', before: 'key:r1' } },
+          { RegionInsert: { parent: 'id:tb', before: 'key:r1', html: '<tr data-livecell-key="r4"><td>4</td></tr>' } },
+          { RegionInsert: { parent: 'id:tb', before: null, html: '<tr data-livecell-key="r5"><td>5</td></tr>' } },
+        ],
+      })
+      const order = [...document.querySelectorAll('#tb tr')].map((tr) => tr.getAttribute('data-livecell-key'))
+      return { ok: result.ok, order, desync: window.__kxedPatchDesyncCount }
+    })
+    assert.equal(res.ok, true)
+    assert.deepEqual(res.order, ['r3', 'r4', 'r1', 'r5'])
+    assert.equal(res.desync, 0)
+  } finally {
+    await close()
+  }
 })
