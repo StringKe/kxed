@@ -9,6 +9,7 @@
 | 使用场景 | 需要确认的行为 | 验证入口 |
 | --- | --- | --- |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
+| 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
 | 数据库超时后要重试写入 | 区分调用方已超时、服务端已回滚、连接已隔离。TiDB 会话退出后仍可能有残余锁，先按业务键回查 | [回滚验证](docs/guide/33-transaction-timeout.md)与[事务说明](crates/plugins/docs/SEAORM.md#事务与冲突重试) |
 | 总台换库、切换站点或调整角色 | 先核对两端是否都支持流式快照。仅支持单次调用时要同步升级。另查授权来源、清单注册、撤权与首位成员的初始角色 | [授权同步](crates/plugins/docs/AUTH-SYNC.md)与[后台权限](crates/livecell/docs/FLY.md) |
@@ -784,6 +785,13 @@
   - 新增 `PrefixedId` / `PrefixedIdCodec` / `IdFormat`（`<prefix>_<encoded>` 类型前缀标识，支持 `Display`/`FromStr`/`Serialize`/`Deserialize`）、`ShortCodeGenerator`/`ShortCodeOptions`/`random_short_code`（CSPRNG 拒绝采样生成 6–32 位无易混淆字符短码），以及 `serde_{base36,base62,crockford32,obfuscated_base36,obfuscated_base62,sqid}` 与 `serde_opt_*` 模块。
 
 ### 变更
+
+- **HTTP 层改为自有实现，移除 axum（`kxed`、`kxed-core`、`kxed-plugins`）**。逐项迁移见[升级指南](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp)。
+  - 删除 `kxed::axum` 与 `kxed::tower_http`，没有兼容别名。请求、响应、提取器、中间件、SSE 与 WebSocket 类型改从 `kxed::http` 导入，插件和库用 `kxed_core::http`。工具链最低版本升到 Rust 1.101.0。
+  - `App::axum_router` 改为 `App::http_router`。`Router` 的 `from_axum`、`into_axum`、`map_axum`、`merge_axum`、`nest_axum` 改为同名的 `*_http`，`MethodRoute` 的三个转换方法改为 `from_core`、`into_core`、`map_core`。
+  - `layer` 只接收 `kxed::http::middleware::Middleware`，不再接收 `tower::Layer`。`Session::inner` 返回 `tower_sessions_core::Session`。
+  - 路由合并冲突的报错前缀改为 `conflicting http router:`。Procedure 路径参数不是合法 UTF-8 时，错误码由 `invalid_request_path` 改为 `invalid_path`。
+  - 同时启用 `redis-tls` 与 `redis-tls-ring` 时改用 aws-lc-rs。
 
 - **领域事件中继认领时跳过已投递的旧索引键（`kxed-plugins`：`domain-events-sql`）**。认领与死信清扫加上到期时间下界，每个实例每 2 分钟仍全量扫一次。写入时间早于下界的事件与租约最多晚 2 分钟加一次轮询间隔被取到，投递顺序不变。直接构造 `SqlLeaseTable` 的代码要补 `next_attempt_from` 字段，不用下界时填 `None`。自建外发表可用 `kxed::plugins::outbox::DueScanWindow`（`outbox-sql`）取得同样的下界。
 

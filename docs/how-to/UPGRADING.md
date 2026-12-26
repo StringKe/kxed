@@ -66,6 +66,77 @@ cargo check --locked
 kxed = { path = "../kxed/crates/kxed", features = ["client-meta", "client-meta-update"] }
 ```
 
+## 从 axum 迁移到 `kxed::http`
+
+kxed 的 HTTP 层不再依赖 axum。`kxed::axum` 和 `kxed::tower_http` 已删除，没有兼容别名。工具链至少需要 Rust 1.101.0。先在应用里找出全部旧写法。
+
+```bash
+rg -n 'axum|tower_http|tower::' --glob '*.rs' --glob 'Cargo.toml'
+```
+
+应用从 `kxed::http` 导入。只依赖 `kxed-core` 的插件和库从 `kxed_core::http` 导入，并从 `Cargo.toml` 移除 `axum`。
+
+### 替换导入路径
+
+| 原写法 | 当前写法 |
+| --- | --- |
+| `kxed::axum::http::{HeaderMap, StatusCode, ..}`、`kxed::axum::body::{Body, Bytes, to_bytes}` | `kxed::http::{HeaderMap, StatusCode, Body, Bytes, to_bytes, ..}` |
+| `kxed::axum::extract::{Path, Query, Form, Extension}`、`kxed::axum::Json` | `kxed::http::extract::{Path, Query, Form, Extension, Json}` |
+| `kxed::axum::extract::State` | `kxed::http::State` |
+| `kxed::axum::extract::Request` | `kxed::http::Request` |
+| `kxed::axum::response::{IntoResponse, Response, Html, Redirect}` | `kxed::http::response::{IntoResponse, Response, Html, Redirect}` |
+| `kxed::axum::response::sse::{Sse, Event, KeepAlive}` | `kxed::http::sse::{Sse, Event, KeepAlive}` |
+| `kxed::axum::middleware::{from_fn, from_fn_with_state, Next}` | `kxed::http::middleware::{from_fn, from_fn_with_state, Next}` |
+| `kxed::axum::extract::ws::{WebSocketUpgrade, Message}` | `kxed::http::ws::{WsUpgrade, WsMessage}` |
+| `kxed::axum::extract::DefaultBodyLimit::max(n)` | `kxed::http::BodyLimit::layer(n)` |
+| `kxed::axum::serve(listener, router)` | `kxed::http::serve(listener, router)` |
+
+### 选择路由器
+
+`kxed::http` 有两个路由器，`get`、`post` 等函数也各有一套，不能混用。
+
+| 用途 | 路由器 | 方法函数 |
+| --- | --- | --- |
+| 在 `App::routes` 中注册应用路由 | `kxed::http::Router`，方法接收 `&mut self` | `kxed::http::get` 或 prelude 中的 `get` |
+| 沿用 axum 的链式写法、`with_state`，或交给 `serve`、`HttpListenerService` | `kxed::http::CoreRouter`，即 `kxed_core::http::Router` | `kxed::http::router::get` 或 `kxed_core::http::get` |
+
+现有的 axum 路由表改用 `CoreRouter` 改动最少。
+
+<!-- 不编译：迁移片段，放进应用自己的工程里编译 -->
+```rust,ignore
+use kxed::http::router::get;
+use kxed::http::{CoreRouter, State};
+
+let routes = CoreRouter::new()
+    .route("/version", get(|State(version): State<String>| async move { version }))
+    .with_state("1.0".to_owned());
+let app = kxed::App::new().http_router(routes);
+```
+
+### 改名的方法
+
+| 原方法 | 当前方法 |
+| --- | --- |
+| `App::axum_router` | `App::http_router` |
+| `Router::from_axum`、`into_axum`、`map_axum`、`merge_axum`、`nest_axum` | `Router::from_http`、`into_http`、`map_http`、`merge_http`、`nest_http` |
+| `MethodRoute::from_axum`、`into_axum`、`map_axum` | `MethodRoute::from_core`、`into_core`、`map_core` |
+
+接收或返回 `axum::Router` 的插件接口改用 `kxed_core::http::Router`，例如 `merge_main`、`http_fallback_route` 和 `PublicHttpGraphs::new`。`Session::inner` 返回 `tower_sessions_core::Session`。
+
+### 改写中间件和测试
+
+- `layer` 只接收实现 `kxed::http::middleware::Middleware` 的类型，不再接收 `tower::Layer`。简单逻辑用 `from_fn` 改写，其余实现 `Middleware::wrap`。
+- 测试里的 `running.http().unwrap().oneshot(request).await.unwrap()` 改为 `running.http().unwrap().call_oneshot(request).await`，不再需要 `tower::ServiceExt`。
+
+### 核对行为变化
+
+- 路由合并冲突的报错前缀由 `conflicting axum router:` 改为 `conflicting http router:`。
+- Procedure 路径参数解码后不是合法 UTF-8 时，仍返回 400，错误码由 `invalid_request_path` 改为 `invalid_path`。客户端按错误码分支时要一起改。
+- WebSocket 握手不合法时返回 `invalid_websocket_upgrade`。缺少请求扩展时返回的错误码见[错误码参考](../reference/ERRORS.md)。
+- 同时启用 `redis-tls` 和 `redis-tls-ring` 时使用 aws-lc-rs，此前使用 ring。
+
+改完后运行 `cargo check --locked` 和应用自己的 HTTP 测试，再运行 `./app config check` 检查路由冲突。重点请求一遍自定义中间件、WebSocket、上传和 404 页面。
+
 ## 按业务检查新入口
 
 新接入下列能力时，按需选择对应的特性。同一行列出的特性可按用途分别启用。存储、驱动和服务的要求见各项手册。
