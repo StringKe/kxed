@@ -117,8 +117,10 @@ impl Panel {
                 }),
             });
         }
-        self.procedures.collect::<R>();
-        let kinds: Vec<ActionKind> = R::actions().iter().map(ResourceAction::kind).collect();
+        let sample = factory();
+        let actions = sample.actions();
+        self.procedures.collect::<R>(&actions);
+        let kinds: Vec<ActionKind> = actions.iter().map(ResourceAction::kind).collect();
         let (export, import) = (
             kinds.contains(&ActionKind::Export),
             kinds.contains(&ActionKind::Import),
@@ -172,11 +174,11 @@ impl ProcedureChecks {
         );
     }
 
-    fn collect<R: ResourceContract>(&mut self) {
+    fn collect<R: ResourceContract>(&mut self, actions: &[ResourceAction]) {
         let owner = format!("Resource {}", R::label());
         let mut uses = R::form().procedure_uses();
         uses.extend(
-            R::actions()
+            actions
                 .iter()
                 .filter_map(ResourceAction::bound_procedure)
                 .map(|name| (name, ProcedureUsage::Action)),

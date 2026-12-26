@@ -292,7 +292,7 @@ impl ResourceContract for ApiKeysResource {
         Ok(id)
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("rotate", ActionScope::Record)
                 .configure(|action| action.label("Rotate Secret")),

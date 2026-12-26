@@ -212,7 +212,7 @@ impl ResourceContract for QueuesResource {
         )
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let pause = ResourceAction::new(PAUSE, ActionScope::Record)
             .configure(|action| {
                 action

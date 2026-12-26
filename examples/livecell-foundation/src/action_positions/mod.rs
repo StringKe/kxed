@@ -119,7 +119,7 @@ impl ResourceContract for ActionPositions {
             .ok_or_else(|| ResourceError::not_found("Record not found"))
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         // 不用 `.run` 绑定 procedure：绑定后放行改由 procedure 的 admit 判，不再走按行的 `authorize_action`。
         vec![
             // 只有图标的动作画成 ActionIcon，行内与页头各取所在位置的图标档。

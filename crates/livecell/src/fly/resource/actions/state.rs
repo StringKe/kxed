@@ -1,12 +1,9 @@
+use super::backend::{ActionDispatch, RawActionTarget, collect_operation_checks};
 use super::procedure::Judge;
 use super::{ActionKind, ActionScope, ResourceAction};
 use crate::fly::resource::access::{authorize_bounded, settle_row};
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
-use crate::sdui::actions::modal_open_field;
-use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FormState, ProcedureRunner, Viewer, modal_field,
-    modal_scope,
-};
+use crate::sdui::{FormState, ProcedureRunner, Viewer, modal_scope};
 use futures_util::FutureExt;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) struct PendingActionPreview {
     pub data: Value,
     pub success_message: String,
+    pub confirm_token: Option<String>,
 }
 
 pub(crate) struct ActionState {
@@ -64,6 +62,12 @@ impl ActionState {
         Self::for_list(custom)
     }
 
+    pub fn with_extra(actions: Vec<ResourceAction>, extra: Vec<ResourceAction>) -> Self {
+        let mut state = Self::new(actions);
+        state.merge_actions(extra);
+        state
+    }
+
     pub fn for_list(actions: Vec<ResourceAction>) -> Self {
         Self {
             actions,
@@ -99,6 +103,16 @@ impl ActionState {
 
     pub fn action_key(&self, action: &str, record: Option<&str>) -> String {
         action_key_for_namespace(self.namespace.as_deref(), action, record)
+    }
+
+    /// 合并从 Schema 插槽/分区/抽屉收集到的嵌入动作（按名称去重，已声明动作优先）。
+    pub fn merge_actions(&mut self, extra: Vec<ResourceAction>) {
+        let mut existing: BTreeSet<String> = self.actions.iter().map(|a| a.name.clone()).collect();
+        for action in extra {
+            if action.kind == ActionKind::Custom && existing.insert(action.name.clone()) {
+                self.actions.push(action);
+            }
+        }
     }
 
     pub fn set_record_values(&mut self, values: impl IntoIterator<Item = (String, Value)>) {
@@ -163,66 +177,117 @@ impl ActionState {
                 Ok((key, id))
             })
             .collect::<Result<Vec<_>, ResourceError>>()?;
-        let mut checks = Vec::new();
+        let mut host_checks = Vec::new();
+        let mut op_checks: Vec<(&ResourceAction, Option<&String>, RawActionTarget)> = Vec::new();
         let mut keys = BTreeSet::new();
         for action in &self.actions {
-            if let Some(procedure) = action.procedure {
-                let granted = judge
-                    .procedure(procedure, action.scope, &records, bulk)
-                    .await?;
-                for key in granted {
-                    let scoped = key
-                        .as_deref()
-                        .filter(|_| action.scope == ActionScope::Record);
-                    keys.insert(self.action_key(&action.name, scoped));
-                    if action.also_bulk {
-                        keys.insert(self.action_key(&action.name, None));
-                    }
-                    if let Some(grants) = allowed.get_mut(&action.name) {
-                        grants.insert(key);
-                    }
+            match &action.dispatch {
+                ActionDispatch::Procedure(procedure) => {
+                    let granted = judge
+                        .procedure(procedure, action.scope, &records, bulk)
+                        .await?;
+                    self.record_grants(&mut keys, &mut allowed, action, granted);
                 }
-                continue;
-            }
-            match action.scope {
-                ActionScope::Page => checks.push((action, None)),
-                ActionScope::Record | ActionScope::Bulk
-                    if action.scope != ActionScope::Bulk || bulk =>
-                {
-                    checks.extend(ids.iter().map(|(key, id)| (action, Some((*key, id)))));
+                ActionDispatch::Operation(_) => {
+                    collect_operation_checks(action, &records, bulk, &mut op_checks);
                 }
-                _ => {}
+                ActionDispatch::HostContract => match action.scope {
+                    ActionScope::Page => host_checks.push((action, None)),
+                    ActionScope::Record | ActionScope::Bulk
+                        if action.scope != ActionScope::Bulk || bulk =>
+                    {
+                        host_checks.extend(ids.iter().map(|(key, id)| (action, Some((*key, id)))));
+                    }
+                    _ => {}
+                },
             }
         }
-        // 各 (动作, 记录) 裁决互相独立，限量并发发起，既不按乘积串行等待，也不一次占满连接池。
-        let decisions = authorize_bounded(checks.iter().map(|(action, record)| {
-            let row = settle_rows && record.is_some();
-            resource
-                .authorize_action(viewer, action.authorize_name(), record.map(|(_, id)| id))
-                .map(move |decision| {
+        let (host_decisions, op_decisions) = tokio::try_join!(
+            authorize_bounded(host_checks.iter().map(|(action, record)| {
+                let row = settle_rows && record.is_some();
+                resource
+                    .authorize_action(viewer, action.authorize_name(), record.map(|(_, id)| id))
+                    .map(move |decision| {
+                        if row {
+                            settle_row(decision, false)
+                        } else {
+                            decision
+                        }
+                    })
+            })),
+            authorize_bounded(op_checks.iter().map(|(action, record, target)| {
+                let backend = action.backend().expect("operation backend");
+                let row = settle_rows && record.is_some();
+                backend.authorize(viewer, target).map(move |decision| {
                     if row {
                         settle_row(decision, false)
                     } else {
                         decision
                     }
                 })
-        }))
-        .await?;
-        for ((action, record), granted) in checks.into_iter().zip(decisions) {
-            if !granted {
-                continue;
-            }
-            let key = record.map(|(key, _)| key.as_str());
-            let scoped = key.filter(|_| action.scope == ActionScope::Record);
-            keys.insert(self.action_key(&action.name, scoped));
-            // 批量栏上的 `also_bulk` 调用不带行键，弹窗表单登记在不带行键的 key 下。
-            if action.also_bulk {
-                keys.insert(self.action_key(&action.name, None));
-            }
-            if let Some(grants) = allowed.get_mut(&action.name) {
-                grants.insert(key.map(str::to_string));
+            })),
+        )?;
+        for ((action, record), granted) in host_checks.into_iter().zip(host_decisions) {
+            if granted {
+                self.record_single_grant(
+                    &mut keys,
+                    &mut allowed,
+                    action,
+                    record.map(|(k, _)| k.as_str()),
+                );
             }
         }
+        for ((action, record, _), granted) in op_checks.into_iter().zip(op_decisions) {
+            if granted {
+                self.record_single_grant(
+                    &mut keys,
+                    &mut allowed,
+                    action,
+                    record.map(String::as_str),
+                );
+            }
+        }
+        self.finish_refresh(viewer, keys, allowed, records, bulk);
+        Ok(())
+    }
+
+    pub(super) fn record_grants(
+        &self,
+        keys: &mut BTreeSet<String>,
+        allowed: &mut BTreeMap<String, BTreeSet<Option<String>>>,
+        action: &ResourceAction,
+        granted: Vec<Option<String>>,
+    ) {
+        for key in granted {
+            self.record_single_grant(keys, allowed, action, key.as_deref());
+        }
+    }
+
+    pub(super) fn record_single_grant(
+        &self,
+        keys: &mut BTreeSet<String>,
+        allowed: &mut BTreeMap<String, BTreeSet<Option<String>>>,
+        action: &ResourceAction,
+        key: Option<&str>,
+    ) {
+        let scoped = key.filter(|_| action.scope == ActionScope::Record);
+        keys.insert(self.action_key(&action.name, scoped));
+        if action.also_bulk {
+            keys.insert(self.action_key(&action.name, None));
+        }
+        if let Some(grants) = allowed.get_mut(&action.name) {
+            grants.insert(key.map(str::to_string));
+        }
+    }
+
+    pub(super) fn finish_refresh(
+        &mut self,
+        viewer: &Viewer,
+        keys: BTreeSet<String>,
+        allowed: BTreeMap<String, BTreeSet<Option<String>>>,
+        records: BTreeSet<String>,
+        bulk: bool,
+    ) {
         self.forms.retain(|key, _| keys.contains(key));
         self.previews.retain(|key, _| keys.contains(key));
         for key in keys {
@@ -236,46 +301,6 @@ impl ActionState {
             .retain(|key, _| self.records.contains(key));
         self.viewer = Some(viewer.clone());
         self.bulk = bulk;
-        Ok(())
-    }
-
-    pub fn apply(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> bool {
-        if let ComponentOperation::Update { value } = &event.operation
-            && crate::sdui::value::boolean_state(Some(value)) == Some(false)
-            && let Some(key) = self
-                .forms
-                .keys()
-                .find(|key| {
-                    event.target.strip_prefix("field:") == Some(modal_open_field(key).as_str())
-                })
-                .cloned()
-        {
-            let had_preview = self.previews.remove(&key).is_some();
-            let has_confirm = ctx
-                .fields()
-                .field_store()
-                .get(modal_scope(&key))
-                .and_then(|scope| scope.get("$confirm"))
-                .is_some_and(|v| !v.is_null());
-            if had_preview || has_confirm {
-                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
-            }
-            return true;
-        }
-        let mut matched_key = None;
-        for (key, form) in &mut self.forms {
-            if form.apply(event, ctx.fields()) {
-                matched_key = Some(key.clone());
-                break;
-            }
-        }
-        if let Some(key) = matched_key {
-            if self.previews.remove(&key).is_some() {
-                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
-            }
-            return true;
-        }
-        false
     }
 
     /// `actions()` 声明的内置导出/导入动作；按触发事件目标匹配。

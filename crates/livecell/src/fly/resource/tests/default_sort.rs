@@ -59,7 +59,7 @@ impl ResourceContract for TimestampedOrders {
             .column(DateColumn::make("created_at").label("Created").sortable())
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![ExportAction::make()]
     }
 

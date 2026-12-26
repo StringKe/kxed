@@ -220,7 +220,7 @@ async fn a_procedure_action_enforces_its_form_validator_and_file_upload_rules_be
             Ok(())
         }
 
-        fn actions() -> Vec<ResourceAction> {
+        fn actions(&self) -> Vec<ResourceAction> {
             let key = crate::sdui::UploadTokenKey::from_secret(&[9; 32]).unwrap();
             let modal = Modal::make("Upload").schema((
                 TextInput::make("note").label("Note").required(),

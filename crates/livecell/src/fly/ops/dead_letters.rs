@@ -142,7 +142,7 @@ impl ResourceContract for DeadLettersResource {
         )
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let replay = [
             "fly-dead-letters-replay",
             "fly-dead-letters-replay-heading",

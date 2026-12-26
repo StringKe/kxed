@@ -138,7 +138,7 @@ impl RowActionBindings for ActionRowBindings {
             action_key_for_namespace(self.namespace.as_deref(), &action.name, Some(record_key));
         let arguments = vec![Value::String(record_key.to_string())];
         let mut bound = resolve_mode(action, method, key, arguments, eval_ctx)?;
-        if let Some(procedure) = action.procedure {
+        if let Some(procedure) = action.bound_procedure() {
             bound = bound.procedure(procedure);
         }
         Some(bound)

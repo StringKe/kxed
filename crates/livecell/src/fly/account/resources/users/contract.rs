@@ -174,7 +174,7 @@ impl ResourceContract for UsersResource {
         Ok(user)
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         presentation::actions()
     }
 

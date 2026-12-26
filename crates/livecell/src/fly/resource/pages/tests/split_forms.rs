@@ -233,7 +233,7 @@ async fn view_page_header_demotes_extra_primary_actions_and_handles_missing_key_
             Schema::new().component(TextInput::make("name").label("Name"))
         }
 
-        fn actions() -> Vec<ResourceAction> {
+        fn actions(&self) -> Vec<ResourceAction> {
             vec![
                 ResourceAction::new("publish", ActionScope::Record)
                     .configure(|a| a.label("Publish").primary()),

@@ -117,7 +117,7 @@ impl ResourceContract for BulkItems {
         record.clone()
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("bulk_run", ActionScope::Bulk)
                 .configure(|action| action.label("Bulk Run")),

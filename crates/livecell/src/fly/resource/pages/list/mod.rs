@@ -98,6 +98,8 @@ impl<R: ResourceContract> ListPage<R> {
         table.set_defaults(effective);
         let table = table.declare(capabilities);
         let page = ResourcePage::make(R::plural_label()).title(R::plural_label());
+        let actions =
+            ActionState::for_list(resource.actions()).with_row_inline_limit(R::row_inline_limit());
         Self {
             resource: Arc::new(resource),
             routes,
@@ -116,8 +118,7 @@ impl<R: ResourceContract> ListPage<R> {
             embedded_namespace: None,
             embedded_view_tab: None,
             nested: false,
-            actions: ActionState::for_list(R::actions())
-                .with_row_inline_limit(R::row_inline_limit()),
+            actions,
             error: None,
             account_url: None,
             language: Language::default(),

@@ -1,11 +1,10 @@
 use crate::fly::audit::{AuditActorId, AuditStamp, RecordAudit};
 use crate::fly::resource::{
     ActionScope, ActionTarget, OperationAction, OperationAuditEvent, OperationOutcome,
-    OperationPreview, OperationRequest, ResourceError, ResourceErrorKind,
+    OperationPreview, OperationRequest, ResourceAction, ResourceError, ResourceErrorKind,
     field_errors_to_resource_error,
 };
-use crate::live::EventCtx;
-use crate::sdui::{FieldErrors, Viewer, modal_field};
+use crate::sdui::{FieldErrors, Viewer};
 use serde_json::json;
 use std::sync::{
     Arc, Mutex,
@@ -67,7 +66,9 @@ async fn operation_action_enforces_auth_preview_idempotency_and_audit() {
 
     assert_eq!(op.name(), "post_ledger");
     assert_eq!(op.scope(), ActionScope::Record);
-    assert_eq!(op.resource_action().name(), "post_ledger");
+    let converted: ResourceAction = op.clone().into();
+    assert_eq!(converted.name(), "post_ledger");
+    assert!(converted.has_preview());
 
     // 未授权时拒绝，不触发预览、执行与审计。
     let guest = Viewer::authenticated("guest");
@@ -108,15 +109,13 @@ async fn operation_action_enforces_auth_preview_idempotency_and_audit() {
     assert_eq!(executed.load(Ordering::Relaxed), 0);
     assert!(audited.lock().unwrap().is_empty());
 
-    // 二次确认后执行并触发 Actor 审计与成功 Toast。
-    let mut ctx = EventCtx::new(&finance);
+    // 二次确认后执行并触发 Actor 审计。
     let second = op
-        .execute_in_event(
+        .execute(
             &OperationRequest::record(finance.clone(), 7, json!({}))
                 .idempotency_key("idem-42")
                 .confirmed()
                 .confirm_token("tok-1"),
-            &mut ctx,
         )
         .await;
     assert_eq!(second, OperationOutcome::Succeeded);
@@ -129,16 +128,12 @@ async fn operation_action_enforces_auth_preview_idempotency_and_audit() {
         events[0].actor.actor_id,
         AuditActorId::Text(Arc::from("finance-1"))
     );
-    let output = ctx.into_output();
-    assert_eq!(output.notifications.len(), 1);
-    assert_eq!(output.notifications[0].level, "success");
-    assert_eq!(output.notifications[0].message, "Posted");
 }
 
 #[tokio::test]
 async fn operation_action_maps_field_errors_and_supports_page_and_bulk_scopes() {
     let viewer = Viewer::authenticated("ops-1");
-    let page_op = OperationAction::<u64>::page("reconcile").handler(|_| {
+    let page_op = OperationAction::page("reconcile").handler(|_| {
         Box::pin(async {
             let mut fields = FieldErrors::new();
             fields.insert("amount".to_string(), vec!["must be positive".to_string()]);
@@ -150,27 +145,14 @@ async fn operation_action_maps_field_errors_and_supports_page_and_bulk_scopes() 
         })
     });
 
-    let mut ctx = EventCtx::new(&viewer);
-    let modal_key = "$resource.action.reconcile";
     let outcome = page_op
-        .execute_in_event(
-            &OperationRequest::page(viewer.clone(), json!({})).modal_key(modal_key),
-            &mut ctx,
-        )
+        .execute(&OperationRequest::page(viewer.clone(), json!({})))
         .await;
     assert!(matches!(
         outcome,
-        OperationOutcome::Failed(e) if e.kind() == ResourceErrorKind::Invalid
+        OperationOutcome::Failed(e)
+            if e.kind() == ResourceErrorKind::Invalid && e.field() == Some("amount")
     ));
-    let output = ctx.into_output();
-    assert_eq!(
-        output
-            .validation_errors
-            .get(&modal_field(modal_key, "amount")),
-        Some(&vec!["must be positive".to_string()])
-    );
-    assert_eq!(output.notifications.len(), 1);
-    assert_eq!(output.notifications[0].level, "warning");
 
     // 批量场景：空选中被拒绝，非空选中通过并记录审计。
     let bulk_count = Arc::new(AtomicUsize::new(0));
@@ -214,79 +196,121 @@ async fn operation_action_maps_field_errors_and_supports_page_and_bulk_scopes() 
     assert_eq!(bulk_count.load(Ordering::Relaxed), 3);
 }
 
+#[test]
+#[should_panic(expected = "cannot mix")]
+fn mixing_run_procedure_with_inline_handler_panics() {
+    let _ = OperationAction::<u64>::record("conflict")
+        .run("items.check")
+        .handler(|_| Box::pin(async { Ok(()) }));
+}
+
 #[tokio::test]
-async fn operation_preview_writes_confirm_state_and_completes_on_second_call() {
-    let executed = Arc::new(AtomicUsize::new(0));
-    let count = executed.clone();
-    let op = OperationAction::<u64>::record("void_invoice")
-        .success_notification("Voided")
-        .preview(|_| {
-            Box::pin(async {
-                Ok(OperationPreview::new("将作废 1 张发票")
-                    .affected_count(1)
-                    .detail("不可撤销")
-                    .confirm_token("tok-void-1"))
-            })
-        })
-        .handler(move |ctx| {
-            let count = count.clone();
-            Box::pin(async move {
-                assert_eq!(ctx.confirm_token(), Some("tok-void-1"));
-                count.fetch_add(1, Ordering::Relaxed);
-                Ok(())
-            })
-        });
+async fn operation_action_in_field_slots_and_section_header_actions_runs_once() {
+    use crate::fly::{CreatePage, FormScope, ResourceAccess, ResourceContract, ResourceRoutes};
+    use crate::sdui::{LivecellRuntime, Schema, Section, TextInput};
+    use serde_json::Value;
 
-    let viewer = Viewer::authenticated("ops");
-    let mut first_ctx = EventCtx::new(&viewer);
-    let first = op
-        .execute_in_event(
-            &OperationRequest::record(viewer.clone(), 9, json!({})),
-            &mut first_ctx,
-        )
-        .await;
-    assert!(matches!(first, OperationOutcome::NeedsConfirmation(_)));
-    assert_eq!(executed.load(Ordering::Relaxed), 0);
-    let writes = first_ctx.take_field_writes();
-    let confirm_path = op.confirm_state_path(None);
-    assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].0, confirm_path);
-    assert_eq!(writes[0].1["pending"], json!(true));
-    assert_eq!(writes[0].1["confirm_token"], json!("tok-void-1"));
-    assert_eq!(writes[0].1["summary"], json!("将作废 1 张发票"));
-    let first_out = first_ctx.into_output();
-    assert_eq!(first_out.notifications.len(), 1);
-    assert_eq!(first_out.notifications[0].level, "info");
-    assert!(
-        first_out.notifications[0]
-            .message
-            .contains("将作废 1 张发票")
-    );
-    assert_eq!(first_out.dispatches.len(), 1);
-    assert_eq!(first_out.dispatches[0].name, "$operation.confirm");
+    #[derive(Clone)]
+    struct SlottedItems {
+        handler: Arc<AtomicUsize>,
+        host_run: Arc<AtomicUsize>,
+    }
 
-    // 二次携带 field_store 里的确认态与 confirm_token 自动放行并清空确认态。
-    let mut second_ctx = EventCtx::new(&viewer);
-    second_ctx.set_fields(Some((
-        Arc::new(json!({
-            "$operation": {
-                "void_invoice": {
-                    "confirm": writes[0].1.clone()
-                }
-            }
-        })),
-        Arc::new(Default::default()),
-    )));
-    let second = op
-        .execute_in_event(
-            &OperationRequest::record(viewer.clone(), 9, json!({"confirm_token": "tok-void-1"})),
-            &mut second_ctx,
-        )
-        .await;
-    assert_eq!(second, OperationOutcome::Succeeded);
-    assert_eq!(executed.load(Ordering::Relaxed), 1);
-    let cleared = second_ctx.take_field_writes();
-    assert_eq!(cleared, vec![(confirm_path, serde_json::Value::Null)]);
-    let second_out = second_ctx.into_output();
-    assert_eq!(second_out.notifications[0].level, "success");
+    impl SlottedItems {
+        fn op(&self, name: &str, label: &str) -> OperationAction {
+            let handler = self.handler.clone();
+            let label = label.to_owned();
+            OperationAction::page(name)
+                .configure(move |action| action.label(label))
+                .handler(move |_| {
+                    let handler = handler.clone();
+                    Box::pin(async move {
+                        handler.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    })
+                })
+        }
+    }
+
+    impl ResourceContract for SlottedItems {
+        type Id = u64;
+        type Record = Value;
+
+        fn label() -> String {
+            "Slotted".into()
+        }
+
+        fn routes() -> ResourceRoutes {
+            ResourceRoutes::new("/slotted")
+        }
+
+        fn form() -> Schema {
+            Schema::new().component(TextInput::make("code").label("Code"))
+        }
+
+        fn form_for(&self, _scope: FormScope) -> Schema {
+            let after_label_op = self.op("slot_after_label", "AfterLabelCheck");
+            let after_content_op = self.op("slot_after_content", "AfterContentCheck");
+            let section_op = self.op("section_header_op", "SectionHeaderRun");
+            Schema::new().component(
+                Section::make("Spec").header_actions(section_op).schema(
+                    Schema::new().component(
+                        TextInput::make("code")
+                            .label("Code")
+                            .after_label(("提示", after_label_op))
+                            .after_content(after_content_op),
+                    ),
+                ),
+            )
+        }
+
+        async fn access(
+            &self,
+            _: &Viewer,
+            _: Option<&u64>,
+        ) -> Result<ResourceAccess, ResourceError> {
+            Ok(ResourceAccess::all())
+        }
+
+        async fn run_action(
+            &self,
+            _: &Viewer,
+            _: &str,
+            _: &ActionTarget<u64>,
+            _: &Value,
+        ) -> Result<(), ResourceError> {
+            self.host_run.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    let handler = Arc::new(AtomicUsize::new(0));
+    let host_run = Arc::new(AtomicUsize::new(0));
+    let res = SlottedItems {
+        handler: handler.clone(),
+        host_run: host_run.clone(),
+    };
+    let runtime = LivecellRuntime::default();
+    let r = res.clone();
+    runtime
+        .page("/slotted/create", move || CreatePage::make(r.clone()))
+        .unwrap();
+
+    let mut page = runtime
+        .test("/slotted/create", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    page.assert_see("AfterLabelCheck")
+        .assert_see("AfterContentCheck")
+        .assert_see("SectionHeaderRun");
+
+    for method in [
+        "$resource.action.slot_after_label",
+        "$resource.action.slot_after_content",
+        "$resource.action.section_header_op",
+    ] {
+        page.call(method, []).await.unwrap();
+    }
+    assert_eq!(handler.load(Ordering::SeqCst), 3);
+    assert_eq!(host_run.load(Ordering::SeqCst), 0);
 }

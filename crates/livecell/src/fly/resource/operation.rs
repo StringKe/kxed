@@ -1,68 +1,63 @@
-//! 统一业务操作契约组合器：权限校验、可选 R2 干跑影响摘要二次确认、幂等键传递、字段错误回填、Actor 审计回调与 Toast 反馈。
+//! 统一业务操作契约组合器：声明、授权、预览、执行、审计与表单/确认一处定义，
+//! 无损进入资源页、自定义页、表格、字段插槽与弹窗。
 
+use super::operation_backend::OperationBackend;
 pub use super::operation_types::{
     OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview, OperationRequest,
 };
-use super::operation_types::{format_preview_message, resolve_confirmed_request};
 use crate::fly::audit::RecordAudit;
-use crate::fly::resource::feedback::{add_field_errors, notify_error};
-use crate::fly::resource::{
-    ActionScope, ActionTarget, ResourceAction, ResourceError, ResourceErrorKind,
-};
-use crate::sdui::{
-    Action, ComponentFuture, Dehydrator, EventCtx, FieldErrors, Text, Validator, modal_field,
-    modal_scope,
-};
-use serde_json::Value;
+use crate::fly::resource::{ActionScope, ResourceAction, ResourceError, ResourceErrorKind};
+use crate::sdui::{ClosureCtx, ComponentFuture, FieldErrors, RenderSink, SchemaComponent};
+use std::fmt::Display;
 use std::future::Future;
+use std::str::FromStr;
 use std::sync::Arc;
 
-type AuthFn<I> = Box<
-    dyn for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<bool, ResourceError>>
-        + Send
-        + Sync,
->;
-type PreviewFn<I> = Box<
-    dyn for<'a> Fn(
-            &'a OperationCtx<'a, I>,
-        ) -> ComponentFuture<'a, Result<OperationPreview, ResourceError>>
-        + Send
-        + Sync,
->;
-type HandlerFn<I> = Box<
-    dyn for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<(), ResourceError>>
-        + Send
-        + Sync,
->;
-type AuditHook<I> =
-    Box<dyn Fn(OperationAuditEvent<I>) -> ComponentFuture<'static, ()> + Send + Sync>;
-
-/// 将业务操作横切契约收口为一层的声明式组合器，支持页头、单条记录与批量三种作用域。
-pub struct OperationAction<I: Clone + Send + Sync + 'static> {
-    action: ResourceAction,
-    require_idempotency: bool,
-    authorize: Option<AuthFn<I>>,
-    preview: Option<PreviewFn<I>>,
-    handler: Option<HandlerFn<I>>,
-    audit_stamper: Option<Arc<dyn RecordAudit>>,
-    audit_hook: Option<AuditHook<I>>,
+/// 统一业务操作组合器：默认记录 ID 类型为 `String`，支持页头、单条记录与批量三种作用域。
+/// 实现 `Clone`，转换进 `ResourceAction` 或嵌入 `Schema` 时完整保留全部回调。
+pub struct OperationAction<I = String>
+where
+    I: Clone + Send + Sync + Display + FromStr + 'static,
+{
+    pub(super) action: ResourceAction,
+    backend: OperationBackend<I>,
+    uses_procedure: bool,
 }
 
-impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
-    pub fn new(name: impl Into<String>, scope: ActionScope) -> Self {
+impl<I> Clone for OperationAction<I>
+where
+    I: Clone + Send + Sync + Display + FromStr + 'static,
+{
+    fn clone(&self) -> Self {
         Self {
-            action: ResourceAction::new(name, scope),
-            require_idempotency: false,
-            authorize: None,
-            preview: None,
-            handler: None,
-            audit_stamper: None,
-            audit_hook: None,
+            action: self.action.clone(),
+            backend: self.backend.clone(),
+            uses_procedure: self.uses_procedure,
         }
     }
+}
 
-    pub fn page(name: impl Into<String>) -> Self {
-        Self::new(name, ActionScope::Page)
+impl<I> OperationAction<I>
+where
+    I: Clone + Send + Sync + Display + FromStr + 'static,
+{
+    pub fn new(name: impl Into<String>, scope: ActionScope) -> Self {
+        let name = name.into();
+        let action = ResourceAction::new(name.clone(), scope);
+        Self {
+            action,
+            backend: OperationBackend {
+                name,
+                scope,
+                require_idempotency: false,
+                authorize: None,
+                preview: None,
+                handler: None,
+                audit_stamper: None,
+                audit_hook: None,
+            },
+            uses_procedure: false,
+        }
     }
 
     pub fn record(name: impl Into<String>) -> Self {
@@ -73,31 +68,43 @@ impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
         Self::new(name, ActionScope::Bulk)
     }
 
-    pub fn configure(mut self, configure: impl FnOnce(Action) -> Action) -> Self {
-        self.action = self.action.configure(configure);
+    /// 绑定 procedure 执行源；与内联 `authorize`/`preview`/`handler`/`audit` 互斥。
+    #[must_use]
+    pub fn run(mut self, procedure: impl Into<&'static str>) -> Self {
+        assert!(
+            !self.has_inline_callbacks(),
+            "OperationAction `{}` cannot mix .run(procedure) with inline callbacks",
+            self.backend.name
+        );
+        self.uses_procedure = true;
+        self.action = self.action.run(procedure);
         self
     }
 
-    pub fn validator(mut self, validator: Validator) -> Self {
-        self.action = self.action.validator(validator);
-        self
+    fn assert_no_procedure(&self, method: &str) {
+        assert!(
+            !self.uses_procedure,
+            "OperationAction `{}` cannot mix .{method}() with .run(procedure)",
+            self.backend.name
+        );
     }
 
-    pub fn dehydrator(mut self, dehydrator: Dehydrator) -> Self {
-        self.action = self.action.dehydrator(dehydrator);
-        self
+    fn has_inline_callbacks(&self) -> bool {
+        self.backend.authorize.is_some()
+            || self.backend.preview.is_some()
+            || self.backend.handler.is_some()
+            || self.backend.audit_hook.is_some()
+            || self.backend.require_idempotency
     }
 
-    pub fn success_notification(mut self, text: impl Into<Text>) -> Self {
-        self.action = self.action.success_notification(text);
-        self
-    }
-
+    #[must_use]
     pub fn require_idempotency_key(mut self) -> Self {
-        self.require_idempotency = true;
+        self.assert_no_procedure("require_idempotency_key");
+        self.backend.require_idempotency = true;
         self
     }
 
+    #[must_use]
     pub fn authorize<F>(mut self, authorize: F) -> Self
     where
         F: for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<bool, ResourceError>>
@@ -105,10 +112,13 @@ impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
             + Sync
             + 'static,
     {
-        self.authorize = Some(Box::new(authorize));
+        self.assert_no_procedure("authorize");
+        self.backend.authorize = Some(Arc::new(authorize));
         self
     }
 
+    /// 声明预览回调并自动开启两步预览确认，无需额外调用 `.with_preview()`。
+    #[must_use]
     pub fn preview<F>(mut self, preview: F) -> Self
     where
         F: for<'a> Fn(
@@ -118,10 +128,13 @@ impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
             + Sync
             + 'static,
     {
-        self.preview = Some(Box::new(preview));
+        self.assert_no_procedure("preview");
+        self.backend.preview = Some(Arc::new(preview));
+        self.action = self.action.with_preview();
         self
     }
 
+    #[must_use]
     pub fn handler<F>(mut self, handler: F) -> Self
     where
         F: for<'a> Fn(&'a OperationCtx<'a, I>) -> ComponentFuture<'a, Result<(), ResourceError>>
@@ -129,17 +142,20 @@ impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
             + Sync
             + 'static,
     {
-        self.handler = Some(Box::new(handler));
+        self.assert_no_procedure("handler");
+        self.backend.handler = Some(Arc::new(handler));
         self
     }
 
+    #[must_use]
     pub fn audit<F, Fut>(mut self, stamper: Arc<dyn RecordAudit>, hook: F) -> Self
     where
         F: Fn(OperationAuditEvent<I>) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        self.audit_stamper = Some(stamper);
-        self.audit_hook = Some(Box::new(move |event| Box::pin(hook(event))));
+        self.assert_no_procedure("audit");
+        self.backend.audit_stamper = Some(stamper);
+        self.backend.audit_hook = Some(Arc::new(move |event| Box::pin(hook(event))));
         self
     }
 
@@ -151,159 +167,50 @@ impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
         self.action.scope()
     }
 
-    pub fn resource_action(&self) -> ResourceAction {
-        self.action.clone()
+    pub fn method(&self) -> String {
+        self.action.method()
     }
 
-    /// 执行操作契约流水线：作用域检查 -> 幂等键解析 -> 权限校验 -> 可选干跑预览 -> Actor 审计定桩 -> 业务执行 -> 审计回调。
+    pub fn key(&self, record: Option<&str>) -> String {
+        self.action.key(record)
+    }
+
+    /// 无损转换为统一 `ResourceAction`，完整保留授权、预览、执行与审计回调。
+    pub fn into_action(self) -> ResourceAction {
+        if self.uses_procedure {
+            return self.action;
+        }
+        self.action.with_backend(Arc::new(self.backend))
+    }
+
+    /// 脱离页面上下文直接执行操作流水线（供纯业务调用与单元测试）。
     pub async fn execute(&self, request: &OperationRequest<I>) -> OperationOutcome {
-        if let Err(error) = self.validate_target(&request.target) {
-            return OperationOutcome::Failed(error);
-        }
-        let idempotency_key = match self.resolve_idempotency_key(request) {
-            Ok(key) => key,
-            Err(error) => return OperationOutcome::Failed(error),
-        };
-        let base_ctx = OperationCtx {
-            viewer: &request.viewer,
-            target: &request.target,
-            data: &request.data,
-            idempotency_key: idempotency_key.as_deref(),
-            confirm_token: request.confirm_token.as_deref(),
-            actor: None,
-        };
-        if let Some(authorize) = &self.authorize {
-            match authorize(&base_ctx).await {
-                Ok(true) => {}
-                Ok(false) => {
-                    return OperationOutcome::Failed(ResourceError::builtin(
-                        ResourceErrorKind::Denied,
-                        "fly-action-denied",
-                    ));
-                }
-                Err(error) => return OperationOutcome::Failed(error),
-            }
-        }
-        if let Some(preview) = &self.preview
-            && !request.confirmed
-        {
-            return match preview(&base_ctx).await {
-                Ok(summary) => OperationOutcome::NeedsConfirmation(summary),
-                Err(error) => OperationOutcome::Failed(error),
-            };
-        }
-        let actor = match &self.audit_stamper {
-            Some(stamper) => match stamper.stamp(&request.viewer) {
-                Ok(stamp) => Some(stamp),
-                Err(error) => return OperationOutcome::Failed(error),
-            },
-            None => None,
-        };
-        let exec_ctx = OperationCtx {
-            actor: actor.as_ref(),
-            ..base_ctx
-        };
-        let result = match &self.handler {
-            Some(handler) => handler(&exec_ctx).await,
-            None => Err(ResourceError::operation(ResourceErrorKind::Failed)),
-        };
-        if let (Some(actor), Some(hook)) = (actor, &self.audit_hook) {
-            hook(OperationAuditEvent {
-                action: self.action.name().to_owned(),
-                scope: self.action.scope(),
-                target: request.target.clone(),
-                actor,
-                idempotency_key,
-                succeeded: result.is_ok(),
-                error: result.as_ref().err().map(|err| err.message().to_owned()),
-            })
-            .await;
-        }
-        match result {
-            Ok(()) => OperationOutcome::Succeeded,
-            Err(error) => OperationOutcome::Failed(error),
-        }
+        self.backend.execute_request(request).await
     }
+}
 
-    /// 确认预览状态写入 `EventCtx` field store 的路径。
-    pub fn confirm_state_path(&self, modal_key: Option<&str>) -> String {
-        match modal_key {
-            Some(key) => modal_field(key, "$confirm"),
-            None => format!("$operation.{}.confirm", self.action.name()),
-        }
+impl OperationAction<String> {
+    /// 构造页面级统一动作，无需指定记录 ID 泛型参数。
+    pub fn page(name: impl Into<String>) -> Self {
+        Self::new(name, ActionScope::Page)
     }
+}
 
-    /// 在 Livecell 事件上下文中执行操作，自动完成干跑确认态写入、二次确认执行、字段错误回填与 Toast 通知。
-    pub async fn execute_in_event(
-        &self,
-        request: &OperationRequest<I>,
-        ctx: &mut EventCtx<'_>,
-    ) -> OperationOutcome {
-        let confirm_path = self.confirm_state_path(request.modal_key.as_deref());
-        let effective = resolve_confirmed_request(request, ctx.field_store(), &confirm_path);
-        let outcome = self.execute(&effective).await;
-        match &outcome {
-            OperationOutcome::Succeeded => {
-                ctx.write_field(confirm_path, Value::Null);
-                ctx.notify("success", self.action.success_text(&*ctx));
-            }
-            OperationOutcome::NeedsConfirmation(preview) => {
-                let payload = serde_json::json!({
-                    "action": self.action.name(),
-                    "summary": preview.summary,
-                    "affected_count": preview.affected_count,
-                    "details": preview.details,
-                    "confirm_token": preview.confirm_token,
-                    "pending": true,
-                });
-                ctx.write_field(confirm_path, payload.clone());
-                ctx.dispatch("$operation.confirm", [payload]);
-                ctx.notify("info", format_preview_message(preview));
-            }
-            OperationOutcome::Failed(error) => {
-                write_error_to_event(ctx, error, request.modal_key.as_deref());
-            }
-        }
-        outcome
+impl<I> From<OperationAction<I>> for ResourceAction
+where
+    I: Clone + Send + Sync + Display + FromStr + 'static,
+{
+    fn from(op: OperationAction<I>) -> Self {
+        op.into_action()
     }
+}
 
-    fn validate_target(&self, target: &ActionTarget<I>) -> Result<(), ResourceError> {
-        match (self.action.scope(), target) {
-            (ActionScope::Page, ActionTarget::Page) => Ok(()),
-            (ActionScope::Record, ActionTarget::Record(_)) => Ok(()),
-            (ActionScope::Bulk, ActionTarget::Bulk(ids)) if !ids.is_empty() => Ok(()),
-            (ActionScope::Bulk, ActionTarget::Bulk(_)) => Err(ResourceError::builtin(
-                ResourceErrorKind::Invalid,
-                "fly-bulk-reselect",
-            )),
-            _ => Err(ResourceError::builtin(
-                ResourceErrorKind::Denied,
-                "fly-action-denied",
-            )),
-        }
-    }
-
-    fn resolve_idempotency_key(
-        &self,
-        request: &OperationRequest<I>,
-    ) -> Result<Option<String>, ResourceError> {
-        let key = request
-            .idempotency_key
-            .clone()
-            .or_else(|| {
-                request
-                    .data
-                    .get("idempotency_key")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
-            .filter(|value| !value.trim().is_empty());
-        if self.require_idempotency && key.is_none() {
-            return Err(
-                ResourceError::invalid("Missing idempotency key").on_field("idempotency_key")
-            );
-        }
-        Ok(key)
+impl<I> SchemaComponent for OperationAction<I>
+where
+    I: Clone + Send + Sync + Display + FromStr + 'static,
+{
+    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        self.clone().into_action().render_schema(ctx, sink);
     }
 }
 
@@ -314,22 +221,4 @@ pub fn field_errors_to_resource_error(
     fields: FieldErrors,
 ) -> ResourceError {
     ResourceError::from_validation(fields).unwrap_or_else(|| ResourceError::new(kind, message))
-}
-
-fn write_error_to_event(ctx: &mut EventCtx<'_>, error: &ResourceError, modal_key: Option<&str>) {
-    let message = error.localized_message(&*ctx);
-    match error.field() {
-        Some(field) => match modal_key {
-            Some(key) => {
-                add_field_errors(ctx, error, |name| modal_field(key, name), field, message)
-            }
-            None => add_field_errors(ctx, error, str::to_owned, field, message),
-        },
-        None => {
-            if let Some(key) = modal_key {
-                ctx.add_error(modal_scope(key), message);
-            }
-        }
-    }
-    notify_error(ctx, error);
 }

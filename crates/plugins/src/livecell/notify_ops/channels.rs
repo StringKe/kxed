@@ -185,7 +185,7 @@ impl ResourceContract for NotifyChannelsResource {
         record.clone()
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let replay = ResourceAction::new(ACTION_REPLAY_CHANNEL, ActionScope::Record)
             .configure(|action| {
                 action

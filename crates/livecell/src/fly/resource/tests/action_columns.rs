@@ -66,7 +66,7 @@ impl ResourceContract for ActionColumnContract {
         ResourceRoutes::new("/svc")
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let reason_modal = Modal::make("调整状态")
             .fill_from_record()
             .schema(Schema::new().component(TextInput::make("reason").required()));

@@ -9,7 +9,7 @@ use super::page::{PageCtx, field, memory_list, memory_search, text};
 use crate::shop::CURRENCY;
 use crate::shop::orders::{CARRIERS, STATUSES};
 use kxed::plugins::livecell::fly::{
-    ActionScope, ActionTarget, ExportAction, ResourceAccess, ResourceAction, ResourceContract,
+    ActionTarget, ExportAction, OperationAction, ResourceAccess, ResourceAction, ResourceContract,
     ResourceError, ResourceOperation, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
@@ -213,11 +213,11 @@ impl ResourceContract for Orders {
         Ok(order)
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let carriers = CARRIERS
             .iter()
             .map(|carrier| SelectOption::new(*carrier, *carrier));
-        let ship = Modal::make("ship").heading("发货").schema(
+        let ship_modal = Modal::make("ship").heading("发货").schema(
             Schema::new()
                 .component(
                     Select::make("carrier")
@@ -227,7 +227,7 @@ impl ResourceContract for Orders {
                 )
                 .component(TextInput::make("tracking_no").label("运单号").required()),
         );
-        let cancel = Modal::make("cancel")
+        let cancel_modal = Modal::make("cancel")
             .heading("取消订单")
             .description("已付款的订单取消后，扣减的库存会退回。")
             .schema(
@@ -238,17 +238,65 @@ impl ResourceContract for Orders {
                         .required(),
                 ),
             );
+        let ship_ctx = self.ctx.clone();
+        let complete_ctx = self.ctx.clone();
+        let cancel_ctx = self.ctx.clone();
         vec![
             ExportAction::make(),
-            ResourceAction::new("ship", ActionScope::Record)
-                .configure(|action| action.label("发货").modal(ship))
-                .success_notification("已发货"),
-            ResourceAction::new("complete", ActionScope::Record)
+            OperationAction::<i64>::record("ship")
+                .configure(|action| action.label("发货").modal(ship_modal))
+                .authorize(authorize_order_status(self.ctx.clone(), "ship"))
+                .handler(move |op| {
+                    let ctx = ship_ctx.clone();
+                    Box::pin(async move {
+                        let ActionTarget::Record(id) = op.target() else {
+                            return Err(ResourceError::invalid("请选择一笔订单"));
+                        };
+                        let actor = ctx.members.actor(op.viewer()).await;
+                        ctx.shop
+                            .ship(
+                                *id,
+                                &text(op.data(), "carrier"),
+                                &text(op.data(), "tracking_no"),
+                                &actor,
+                            )
+                            .await
+                    })
+                })
+                .success_notification("已发货")
+                .into(),
+            OperationAction::<i64>::record("complete")
                 .configure(|action| action.label("确认收货").requires_confirmation())
-                .success_notification("订单已完成"),
-            ResourceAction::new("cancel", ActionScope::Record)
-                .configure(|action| action.label("取消").modal(cancel))
-                .success_notification("订单已取消"),
+                .authorize(authorize_order_status(self.ctx.clone(), "complete"))
+                .handler(move |op| {
+                    let ctx = complete_ctx.clone();
+                    Box::pin(async move {
+                        let ActionTarget::Record(id) = op.target() else {
+                            return Err(ResourceError::invalid("请选择一笔订单"));
+                        };
+                        let actor = ctx.members.actor(op.viewer()).await;
+                        ctx.shop.complete(*id, &actor).await
+                    })
+                })
+                .success_notification("订单已完成")
+                .into(),
+            OperationAction::<i64>::record("cancel")
+                .configure(|action| action.label("取消").modal(cancel_modal))
+                .authorize(authorize_order_status(self.ctx.clone(), "cancel"))
+                .handler(move |op| {
+                    let ctx = cancel_ctx.clone();
+                    Box::pin(async move {
+                        let ActionTarget::Record(id) = op.target() else {
+                            return Err(ResourceError::invalid("请选择一笔订单"));
+                        };
+                        let actor = ctx.members.actor(op.viewer()).await;
+                        ctx.shop
+                            .cancel(*id, &text(op.data(), "reason"), &actor)
+                            .await
+                    })
+                })
+                .success_notification("订单已取消")
+                .into(),
         ]
     }
 
@@ -258,43 +306,32 @@ impl ResourceContract for Orders {
         action: &str,
         id: Option<&i64>,
     ) -> Result<bool, ResourceError> {
-        if !self.ctx.members.admits(viewer).await? {
-            return Ok(false);
-        }
-        let Some(id) = id else {
-            return Ok(action == "export");
-        };
-        let Some(order) = self.ctx.shop.order(*id).await? else {
-            return Ok(false);
-        };
-        Ok(requires(action).contains(&order["status"].as_str().unwrap_or_default()))
+        Ok(id.is_none() && action == "export" && self.ctx.members.admits(viewer).await?)
     }
+}
 
-    async fn run_action(
-        &self,
-        viewer: &Viewer,
-        action: &str,
-        target: &ActionTarget<i64>,
-        data: &Value,
-    ) -> Result<(), ResourceError> {
-        let ActionTarget::Record(id) = target else {
-            return Err(ResourceError::invalid("请选择一笔订单"));
-        };
-        let actor = self.ctx.members.actor(viewer).await;
-        let shop = &self.ctx.shop;
-        match action {
-            "ship" => {
-                shop.ship(
-                    *id,
-                    &text(data, "carrier"),
-                    &text(data, "tracking_no"),
-                    &actor,
-                )
-                .await
+fn authorize_order_status(
+    ctx: PageCtx,
+    action_name: &'static str,
+) -> impl for<'a> Fn(
+    &'a kxed::plugins::livecell::fly::OperationCtx<'a, i64>,
+) -> kxed::plugins::livecell::sdui::ComponentFuture<'a, Result<bool, ResourceError>>
++ Send
++ Sync
++ 'static {
+    move |op| {
+        let ctx = ctx.clone();
+        Box::pin(async move {
+            if !ctx.members.admits(op.viewer()).await? {
+                return Ok(false);
             }
-            "complete" => shop.complete(*id, &actor).await,
-            "cancel" => shop.cancel(*id, &text(data, "reason"), &actor).await,
-            _ => Err(ResourceError::invalid("未知的订单操作")),
-        }
+            let ActionTarget::Record(id) = op.target() else {
+                return Ok(false);
+            };
+            let Some(order) = ctx.shop.order(*id).await? else {
+                return Ok(false);
+            };
+            Ok(requires(action_name).contains(&order["status"].as_str().unwrap_or_default()))
+        })
     }
 }

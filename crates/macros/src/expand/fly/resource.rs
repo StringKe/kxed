@@ -242,7 +242,7 @@ pub(crate) fn expand(input: &DeriveInput, paths: &FlyPaths) -> syn::Result<Token
 
     let actions_fns = cfg.custom_actions.then(|| {
         quote! {
-            fn actions() -> ::std::vec::Vec<#lc::fly::ResourceAction> {
+            fn actions(&self) -> ::std::vec::Vec<#lc::fly::ResourceAction> {
                 Self::resource_actions()
             }
 

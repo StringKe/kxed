@@ -209,7 +209,7 @@ impl ResourceContract for CronSchedulesResource {
         record.clone()
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         presentation::actions()
     }
 

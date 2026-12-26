@@ -98,7 +98,7 @@ async fn custom_action_secret_reveals_on_view_page_and_never_leaks_to_edit_schem
         .expect("mount view");
     view_page.assert_dont_see("kx_rotated_secret_1");
 
-    let rotate_method = ApiKeysResource::actions()[0].method();
+    let rotate_method = keys.actions()[0].method();
     view_page
         .call(&rotate_method, [json!("1")])
         .await
@@ -151,7 +151,7 @@ async fn a_retryable_reload_keeps_the_fresh_secret_instead_of_the_old_one() {
     page.assert_see("kx_old_value");
     keys.fail_read
         .store(true, std::sync::atomic::Ordering::Relaxed);
-    let method = ApiKeysResource::actions()[0].method();
+    let method = keys.actions()[0].method();
     page.call(&method, [json!("1")]).await.unwrap();
     page.assert_dont_see("kx_old_value")
         .assert_see("kx_rotated_secret_1");
@@ -166,7 +166,7 @@ async fn two_tabs_in_one_login_reveal_only_the_result_they_submitted() {
     let viewer = operator("alice", "session");
     let mut create = runtime.test("/keys/create", viewer.clone()).await.unwrap();
     let mut rotate = runtime.test("/keys/1", viewer.clone()).await.unwrap();
-    let method = ApiKeysResource::actions()[0].method();
+    let method = keys.actions()[0].method();
     create.set("field:name", "Second");
     let (created, rotated) = tokio::join!(
         create.submit(ACTION_SAVE),

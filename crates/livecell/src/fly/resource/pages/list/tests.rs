@@ -130,7 +130,7 @@ impl<const SIMPLE: bool> ResourceContract for ReviewQueue<SIMPLE> {
         Schema::new()
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![ResourceAction::new(ACTION_APPROVE, ActionScope::Record)]
     }
 

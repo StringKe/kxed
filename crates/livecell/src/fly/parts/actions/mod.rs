@@ -1,6 +1,7 @@
 //! 脱离 `ResourceContract` 的页头与工具区动作控制器：与 `ActionState` 共用页头 3 键上限、溢出「更多」、
 //! 危险分隔线、Popconfirm、Modal 独立作用域校验与错误回显内核。
 
+mod backend;
 mod dispatch;
 mod render;
 
@@ -8,7 +9,7 @@ pub use dispatch::{PageActionOutcome, PageActionPhase, PendingPageAction, Valida
 
 use crate::fly::authorize_bounded;
 use crate::fly::resource::actions::{
-    HEADER_ACTION_LIMIT, Judge, action_key_for_namespace, method_for_namespace,
+    HEADER_ACTION_LIMIT, Judge, RawActionTarget, action_key_for_namespace, method_for_namespace,
 };
 use crate::fly::{ActionScope, ResourceAction, ResourceError};
 use crate::sdui::actions::modal_open_field;
@@ -101,6 +102,17 @@ impl PageActions {
         })
     }
 
+    /// 合并从 Schema 收集到的页面级嵌入动作（按名称去重，已声明动作优先）。
+    pub fn merge_actions(&mut self, extra: Vec<ResourceAction>) {
+        let mut existing: BTreeSet<String> =
+            self.actions.iter().map(|a| a.name().to_owned()).collect();
+        for action in extra {
+            if action.scope() == ActionScope::Page && existing.insert(action.name().to_owned()) {
+                self.actions.push(action);
+            }
+        }
+    }
+
     /// 并发裁决所有声明的页面动作并维护 Modal 独立表单状态；遇到重复动作名直接返回错误。
     pub async fn refresh<F, Fut>(
         &mut self,
@@ -122,6 +134,7 @@ impl PageActions {
         let empty_records = BTreeSet::new();
         let mut allowed = BTreeSet::new();
         let mut custom = Vec::new();
+        let mut backends = Vec::new();
         for action in &self.actions {
             if let Some(procedure) = action.bound_procedure() {
                 let granted = judge
@@ -130,12 +143,25 @@ impl PageActions {
                 if !granted.is_empty() {
                     allowed.insert(action.name().to_owned());
                 }
+            } else if let Some(backend) = action.backend() {
+                backends.push((action.name(), backend.clone()));
             } else {
                 custom.push(action.name());
             }
         }
-        let decisions = authorize_bounded(custom.iter().map(|name| authorize(name))).await?;
+        let (decisions, op_decisions) = tokio::try_join!(
+            authorize_bounded(custom.iter().map(|name| authorize(name))),
+            authorize_bounded(backends.iter().map(|(_, backend)| {
+                let target = RawActionTarget::Page;
+                async move { backend.authorize(viewer, &target).await }
+            })),
+        )?;
         for (name, granted) in custom.into_iter().zip(decisions) {
+            if granted {
+                allowed.insert(name.to_owned());
+            }
+        }
+        for ((name, _), granted) in backends.into_iter().zip(op_decisions) {
             if granted {
                 allowed.insert(name.to_owned());
             }
@@ -144,12 +170,12 @@ impl PageActions {
         Ok(())
     }
 
-    /// 当页面级授权已经覆盖全部自定义动作时显式放行（procedure 动作仍需走 `refresh`）。
+    /// 当页面级授权已经覆盖全部自定义动作时显式放行（procedure 与自包含 `OperationAction` 仍需走 `refresh`）。
     pub fn allow_all(&mut self, viewer: &Viewer) {
         let allowed = self
             .actions
             .iter()
-            .filter(|action| action.bound_procedure().is_none())
+            .filter(|action| action.bound_procedure().is_none() && action.backend().is_none())
             .map(|action| action.name().to_owned())
             .collect();
         self.sync_grants(viewer, allowed);

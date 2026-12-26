@@ -1,15 +1,19 @@
-//! 发货台：Panel 里的自定义 SDUI 页面。表格数据来自 `orders.list`，行动作「发货」与批量「取消」是 procedure，按钮只在 `admit_many` 放行的行上出现，点击时服务端再判一次；`orders.feed` 推来变化时重新取数，别人的改动不用刷新就能看到。
+//! 发货台：Panel 里的自定义 SDUI 页面。表格与订单资源页共用同一份 `OperationAction` 声明，
+//! 行动作「发货」与批量「取消」均经 `FlyTable::actions` 统一授权投影、弹窗与派发；
+//! `orders.feed` 推来变化时重新取数，别人的改动不用刷新就能看到。
 
 mod procedures;
 
 use super::CURRENCY;
 use super::procedures::list_orders;
 use crate::i18n::MESSAGES;
+use kxed::plugins::livecell::Text;
+use kxed::plugins::livecell::fly::{FlyTable, OperationAction};
 use kxed::plugins::livecell::sdui::{
-    Action, ActionOutcome, ActionSet, ClosureCtx, Color, ComponentEvent, EventCtx, IconColumn,
-    Language, LiveComponent, LiveError, LiveResult, MountCtx, NumberColumn, PreEscaped,
-    ProcedureRecordsExt, RecordPage, RenderCtx, RenderSsr, ResourcePage, SchemaRender, StreamItem,
-    StreamSpec, Style, Table, TableEvent, TableState, TextColumn, escape_text_into,
+    ClosureCtx, Color, ComponentEvent, EventCtx, IconColumn, LiveComponent, LiveError, LiveResult,
+    MemoryRecords, MountCtx, NumberColumn, PreEscaped, ProcedureRecordsExt, RenderCtx, RenderSsr,
+    ResourcePage, SchemaRender, StreamItem, StreamSpec, Style, Table, TableEvent, TableState,
+    TextColumn, Variant, escape_text_into,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
@@ -18,6 +22,27 @@ use procedures::{order_feed, ship_order};
 
 pub const PATH: &str = "/board";
 const FEED: &str = "orders.feed";
+
+/// 订单资源页与发货台看板共用的批量取消动作：声明、确认、执行 procedure 与反馈只定义一次。
+pub(super) fn cancel_orders_action() -> OperationAction<i64> {
+    OperationAction::bulk("cancel_selected")
+        .run(cancel_orders)
+        .configure(|action| {
+            action
+                .label(MESSAGES.label("order-cancel-selected"))
+                .variant(Variant::Filled)
+                .color(Color::Danger)
+                .requires_confirmation()
+        })
+        .success_notification(Text::msg("order-cancelled-notice"))
+}
+
+fn ship_order_action() -> OperationAction<i64> {
+    OperationAction::record("ship")
+        .run(ship_order)
+        .configure(|action| action.label(MESSAGES.label("order-ship")))
+        .success_notification(Text::msg("order-shipped-notice"))
+}
 
 /// 不带订单内容：收到的一方按自己的身份重新取数，推送本身不泄露哪一行变了。
 #[event]
@@ -41,39 +66,24 @@ pub(super) async fn announce(ctx: &AppCtx, tenant: &str) {
 }
 
 pub struct Board {
-    orders: TableState,
-    actions: ActionSet,
+    orders: FlyTable,
 }
 
 impl Board {
     pub fn new() -> Self {
         Self {
-            orders: TableState::preloaded("orders", RecordPage::new(Vec::new())),
-            actions: actions(&Language::default()),
+            orders: FlyTable::new("orders", MemoryRecords::new([]), table)
+                .without_url_sync()
+                .actions(vec![
+                    ship_order_action().into(),
+                    cancel_orders_action().into(),
+                ]),
         }
     }
 
-    async fn reload(&mut self, ctx: &EventCtx<'_>) -> LiveResult {
-        self.orders.load().await;
-        self.actions.collect(&self.orders, ctx.procedures()?).await
+    async fn reload(&mut self, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.orders.reload(ctx).await.map_err(LiveError::from)
     }
-}
-
-fn actions(language: &Language) -> ActionSet {
-    ActionSet::new()
-        .row(
-            Action::make("ship")
-                .label(MESSAGES.label("order-ship"))
-                .run(ship_order)
-                .success(MESSAGES.text(language, "order-shipped-notice")),
-        )
-        .bulk(
-            Action::make("cancel_selected")
-                .label(MESSAGES.label("order-cancel-selected"))
-                .color(Color::Danger)
-                .run(cancel_orders)
-                .success(MESSAGES.text(language, "order-cancelled-notice")),
-        )
 }
 
 fn status(
@@ -109,17 +119,12 @@ fn table(state: &TableState) -> Table {
                 .boolean(status("order-shipped"), status("order-awaiting")),
         )
         .selectable()
-        .stacked_on_narrow()
 }
 
 impl LiveComponent for Board {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
-        self.actions = actions(&ctx.language());
-        let orders = TableState::new("orders", ctx.records(list_orders)?);
-        let capabilities = table(&orders).capabilities();
-        self.orders = orders.declare(capabilities);
-        self.orders.load().await;
-        self.actions.collect(&self.orders, ctx.procedures()?).await
+        self.orders.set_source(ctx.records(list_orders)?);
+        self.orders.mount(ctx).await.map_err(LiveError::from)
     }
 
     fn streams(&self) -> Vec<StreamSpec> {
@@ -131,14 +136,8 @@ impl LiveComponent for Board {
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
-        match self.actions.handle(&event, ctx, &self.orders).await? {
-            ActionOutcome::Ignored => {}
-            ActionOutcome::Failed => return Ok(()),
-            _ => return self.reload(ctx).await,
-        }
-        match self.orders.handle(&event, ctx).await {
-            TableEvent::Reload => self.actions.collect(&self.orders, ctx.procedures()?).await,
-            TableEvent::Unchanged => Ok(()),
+        match self.orders.handle_event(&event, ctx).await {
+            TableEvent::Reload | TableEvent::Unchanged => Ok(()),
             TableEvent::Ignored => Err(LiveError::not_found(format!(
                 "unknown event {}",
                 event.target
@@ -151,13 +150,10 @@ impl LiveComponent for Board {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> impl RenderSsr {
-        let table = table(&self.orders)
-            .bulk_actions(self.actions.bulk_actions())
-            .row_actions(self.actions.row_actions());
         let heading = MESSAGES.text(&ctx, "order-board");
         ResourcePage::make(&heading)
             .title(&heading)
             .subheading(MESSAGES.text(&ctx, "order-board-description"))
-            .render(ctx, ctx.render(table))
+            .render(ctx, ctx.render(self.orders.table()))
     }
 }

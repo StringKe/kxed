@@ -11,7 +11,7 @@ use crate::fly::resource::{
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
     ResourceRoutes,
     access::authorize,
-    actions::{ActionState, PageHeader},
+    actions::{ActionState, PageHeader, collect_detail_actions},
 };
 use crate::sdui::ProcedureRunner;
 use crate::sdui::actions::Link;
@@ -57,6 +57,7 @@ impl<R: ResourceContract> ViewPage<R> {
     /// 关联页面的编辑与删除跳转不能脱离当前父记录。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = R::label();
+        let actions = ActionState::with_extra(resource.actions(), collect_detail_actions::<R>());
         Self {
             location: routes.index(),
             list: routes.index(),
@@ -73,7 +74,7 @@ impl<R: ResourceContract> ViewPage<R> {
             editable: true,
             deletable: true,
             access: ResourceAccess::none(),
-            actions: ActionState::new(R::actions()),
+            actions,
             error: None,
             language: Language::default(),
             copyable: CopyableHeading::default(),
@@ -340,10 +341,9 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     }
 
     fn styles(&self) -> Vec<Style> {
-        let extra = if self.view_content.is_active() {
-            self.view_content.styles()
-        } else {
-            self.relations.styles()
+        let extra = match self.view_content.is_active() {
+            true => self.view_content.styles(),
+            false => self.relations.styles(),
         };
         merge_styles(ResourcePage::styles(), extra)
     }

@@ -58,12 +58,13 @@ pub use resource::{
     AfterUpdate, BulkItemFailure, BulkReport, CreatePage, DEFAULT_FEEDBACK_TTL, DEFAULT_SECRET_TTL,
     DetailFieldDiagnostic, DetailFieldStatus, DetailProjectionReport, EditPage, ExportAction,
     FormChangeHandler, FormData, FormScope, ImportAction, ListPage, MAX_PENDING_FEEDBACKS,
-    OneTimeSecret, RecordHeading, RecordTarget, RecordTrail, ResourceAccess, ResourceAction,
-    ResourceActionMap, ResourceContract, ResourceError, ResourceErrorKind, ResourceFeedbackStore,
-    ResourceOperation, ResourcePageKind, ResourceProcedures, ResourceReply, ResourceRoutes,
-    SecretReveal, SecretRevealStore, VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent,
+    OneTimeSecret, OperationAction, OperationAuditEvent, OperationCtx, OperationOutcome,
+    OperationPreview, OperationRequest, RecordHeading, RecordTarget, RecordTrail, ResourceAccess,
+    ResourceAction, ResourceActionMap, ResourceContract, ResourceError, ResourceErrorKind,
+    ResourceFeedbackStore, ResourceOperation, ResourcePageKind, ResourceProcedures, ResourceReply,
+    ResourceRoutes, SecretReveal, SecretRevealStore, VIEW_TAB_QUERY_KEY, ViewBlock, ViewContent,
     ViewContentValidation, ViewPage, ViewTab, authorize_bounded, diagnose_detail_projection,
-    diagnose_detail_value, plan_list_filter,
+    diagnose_detail_value, field_errors_to_resource_error, plan_list_filter,
 };
 pub use versioning::{
     ACTION_VERSION_CANCEL_ROLLBACK, ACTION_VERSION_COMPARE_CURRENT,

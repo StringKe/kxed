@@ -329,7 +329,7 @@ impl ResourceContract for ManualContractResource {
             table
         }
     }
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![ResourceAction::new("flip_flag", ActionScope::Record)]
     }
     fn record_value(record: &Value) -> Value {

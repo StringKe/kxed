@@ -158,7 +158,7 @@ impl ResourceContract for NotifyDeadLettersResource {
         record.clone()
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         dead_letters_view::actions()
     }
 

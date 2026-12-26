@@ -1,5 +1,6 @@
 //! `also_bulk` 的 Record 动作在批量栏上的执行：选中的每一行各走一次单行授权与执行，授权层不必另设批量动作名。
 
+use super::backend::{ActionDispatch, RawActionTarget, RawOperationRequest};
 use super::bulk::{BulkItemFailure, BulkReport, format_bulk_report};
 use super::execute::ActionOutcome;
 use super::procedure::{self, denied};
@@ -19,12 +20,21 @@ impl ActionState {
         selection: Option<&[String]>,
         ctx: &mut EventCtx<'_>,
     ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
-        let granted = match action.procedure {
-            Some(_) => {
+        let granted = match &action.dispatch {
+            ActionDispatch::Procedure(_) => {
                 let grants = self.allowed.get(&action.name).ok_or_else(denied)?;
                 ids.iter().all(|id| grants.contains(&Some(id.to_string())))
             }
-            None => !authorize_bounded(
+            ActionDispatch::Operation(backend) => {
+                let viewer = ctx.viewer();
+                !authorize_bounded(ids.iter().map(|id| {
+                    let target = RawActionTarget::Record(id.to_string());
+                    async move { backend.authorize(viewer, &target).await }
+                }))
+                .await?
+                .contains(&false)
+            }
+            ActionDispatch::HostContract => !authorize_bounded(
                 ids.iter()
                     .map(|id| resource.authorize_action(ctx.viewer(), &action.name, Some(id))),
             )
@@ -35,7 +45,7 @@ impl ActionState {
             return Err(Self::denied());
         }
         let Some(prepared) = self.prepare_submit(action, key, None, selection, None, ctx)? else {
-            if action.procedure.is_none() {
+            if matches!(action.dispatch, ActionDispatch::HostContract) {
                 crate::fly::resource::denied::rejected_on(
                     resource,
                     ctx.viewer(),
@@ -51,17 +61,27 @@ impl ActionState {
         let (mut succeeded_ids, mut failed) = (Vec::new(), Vec::new());
         for id in ids {
             let target = ActionTarget::Record(id.clone());
-            let called = match action.procedure {
-                Some(name) => {
+            let called = match &action.dispatch {
+                ActionDispatch::Procedure(name) => {
                     let procedures = ctx.procedures().map_err(|_| procedure::missing_runner())?;
                     let input = procedure::input(prepared.data.clone(), &target);
                     procedures
-                        .call(name, input)
+                        .call(*name, input)
                         .await
                         .map(drop)
                         .map_err(ResourceError::from)
                 }
-                None => {
+                ActionDispatch::Operation(backend) => {
+                    let req = RawOperationRequest {
+                        viewer: ctx.viewer().clone(),
+                        target: RawActionTarget::Record(id.to_string()),
+                        data: prepared.data.clone(),
+                        idempotency_key: None,
+                        confirm_token: None,
+                    };
+                    backend.execute(&req).await
+                }
+                ActionDispatch::HostContract => {
                     resource
                         .run_action(ctx.viewer(), &action.name, &target, &prepared.data)
                         .await
@@ -76,7 +96,12 @@ impl ActionState {
             }
         }
         let succeeded = succeeded_ids.len();
-        if !succeeded_ids.is_empty() && action.procedure.is_none() {
+        let needs_resource_audit = match &action.dispatch {
+            ActionDispatch::HostContract => true,
+            ActionDispatch::Operation(backend) => !backend.has_audit(),
+            ActionDispatch::Procedure(_) => false,
+        };
+        if !succeeded_ids.is_empty() && needs_resource_audit {
             crate::fly::resource::audit::record_mutation::<R>(
                 ctx.viewer(),
                 &action.name,
@@ -84,6 +109,63 @@ impl ActionState {
                 &prepared.data,
             )
             .await;
+        }
+        if failed.is_empty() {
+            return Ok((ActionOutcome::Succeeded, Some(prepared.success_message)));
+        }
+        let message = format_bulk_report(&BulkReport::partial(succeeded, failed, 0), None, ctx);
+        ctx.add_error(modal_scope(key), message.clone());
+        ctx.notify("warning", message);
+        Ok((ActionOutcome::BulkCallFailed, None))
+    }
+
+    pub(super) async fn run_standalone_each(
+        &self,
+        action: &ResourceAction,
+        ids: &[String],
+        key: &str,
+        selection: Option<&[String]>,
+        ctx: &mut EventCtx<'_>,
+    ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
+        for id in ids {
+            self.authorize_standalone(action, &RawActionTarget::Record(id.clone()), ctx)
+                .await?;
+        }
+        let Some(prepared) = self.prepare_submit(action, key, None, selection, None, ctx)? else {
+            return Ok((ActionOutcome::NoReload, None));
+        };
+        let (mut succeeded, mut failed) = (0usize, Vec::new());
+        for id in ids {
+            let called = match &action.dispatch {
+                ActionDispatch::Operation(backend) => {
+                    let req = RawOperationRequest {
+                        viewer: ctx.viewer().clone(),
+                        target: RawActionTarget::Record(id.clone()),
+                        data: prepared.data.clone(),
+                        idempotency_key: None,
+                        confirm_token: None,
+                    };
+                    backend.execute(&req).await
+                }
+                ActionDispatch::Procedure(name) => {
+                    let procs = ctx.procedures().map_err(|_| procedure::missing_runner())?;
+                    let input =
+                        procedure::input(prepared.data.clone(), &ActionTarget::Record(id.clone()));
+                    procs
+                        .call(*name, input)
+                        .await
+                        .map(drop)
+                        .map_err(ResourceError::from)
+                }
+                ActionDispatch::HostContract => Err(Self::denied()),
+            };
+            match called {
+                Ok(()) => succeeded += 1,
+                Err(e) => failed.push(BulkItemFailure::new(
+                    id.clone(),
+                    Some(e.localized_message(&ctx)),
+                )),
+            }
         }
         if failed.is_empty() {
             return Ok((ActionOutcome::Succeeded, Some(prepared.success_message)));

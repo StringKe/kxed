@@ -140,7 +140,9 @@ async fn a_write_drops_the_displayed_queue_state() {
 #[test]
 fn every_queue_action_reports_its_own_result() {
     let zh = Language::parse("zh-CN").unwrap();
-    let notices: Vec<String> = QueuesResource::actions()
+    let (_, page) = seeded();
+    let notices: Vec<String> = page
+        .actions()
         .iter()
         .map(|action| action.success_text(&zh))
         .collect();

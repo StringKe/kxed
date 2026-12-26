@@ -296,7 +296,7 @@ impl ResourceContract for Products {
         self.ctx.shop.delete_product(*id).await
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let bulk = |name: &'static str, label: &'static str, notice: &'static str| {
             ResourceAction::new(name, ActionScope::Bulk)
                 .configure(move |action| action.label(label).requires_confirmation())

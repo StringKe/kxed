@@ -10,10 +10,10 @@ use crate::fly::parts::form::{
     ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, PendingSaveConfirm,
 };
 use crate::fly::resource::{
-    ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE, OneTimeSecret, PageFeedback,
-    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
+    ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE, FormScope, OneTimeSecret,
+    PageFeedback, ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
     access::authorize,
-    actions::{ActionState, PageHeader},
+    actions::{ActionState, PageHeader, collect_schema_actions},
     hook_bridge, render_secret_reveal,
 };
 use crate::hooks::HookResourcePageKind;
@@ -55,6 +55,8 @@ impl<R: ResourceContract> CreatePage<R> {
     /// 关联页面保存与取消时都返回当前父记录的地址。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = Self::default_heading(&Language::default());
+        let extra = collect_schema_actions(&resource.form_for(FormScope::Create));
+        let actions = ActionState::with_extra(resource.actions(), extra);
         Self {
             list: routes.index(),
             resource,
@@ -66,7 +68,7 @@ impl<R: ResourceContract> CreatePage<R> {
             submit_label: Text::msg("fly-create"),
             cancel_label: Text::msg("fly-cancel"),
             after_create: None,
-            actions: ActionState::new(R::actions()),
+            actions,
             error: None,
             form_error: None,
             pending_confirm: None,

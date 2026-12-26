@@ -67,7 +67,7 @@ impl ResourceContract for Notes {
         Ok(rows.len() as u64)
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![ExportAction::make(), ImportAction::make()]
     }
 

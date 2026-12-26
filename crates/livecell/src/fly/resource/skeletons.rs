@@ -63,7 +63,7 @@ fn list<R: ResourceContract>(
 ) -> RouteSkeleton {
     let state = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])));
     let mut table = resource.table_for(&state).filters_layout_or(layout);
-    let actions = R::actions();
+    let actions = resource.actions();
     // 勾选列与操作列由列表页按动作加上，不在 `table` 的声明里。
     if actions.iter().any(ResourceAction::is_bulk) {
         table = table.selectable();

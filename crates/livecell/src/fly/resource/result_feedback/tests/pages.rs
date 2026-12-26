@@ -84,7 +84,7 @@ async fn create_feedback_survives_navigation_to_list_and_isolates_sessions() {
         .assert_dont_see("渠道已创建，但部分专属账号尚未就绪 #2");
 
     // 在当前列表页执行无页面级提示的动作（unpublish）后，旧提示自动清除且正常弹该动作的 toast。
-    let unpublish = ChannelsResource::actions()[1].method();
+    let unpublish = channels.actions()[1].method();
     let unpublish_reply = page
         .call(&unpublish, [json!("2")])
         .await
@@ -151,7 +151,7 @@ async fn view_page_and_embedded_relation_isolate_feedback_and_dismiss_cleanly() 
 
     // 父详情页动作成功后，即使随后的 find() 遇到可重试错误，新反馈仍留在详情页上。
     channels.fail_read.store(true, AtomicOrdering::Relaxed);
-    let provision = ChannelsResource::actions()[0].method();
+    let provision = channels.actions()[0].method();
     view.call(&provision, [json!("1")])
         .await
         .expect("provision parent");
@@ -191,7 +191,7 @@ async fn two_tabs_in_one_login_only_see_the_feedback_they_submitted() {
         .await
         .unwrap();
     let mut view = runtime.test("/channels/1", viewer.clone()).await.unwrap();
-    let provision = ChannelsResource::actions()[0].method();
+    let provision = channels.actions()[0].method();
     create.set("field:name", "Concurrent");
 
     let (created, provisioned) = tokio::join!(

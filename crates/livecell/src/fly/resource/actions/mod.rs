@@ -1,3 +1,4 @@
+mod backend;
 mod builders;
 mod bulk;
 mod column_bindings;
@@ -5,21 +6,28 @@ mod each;
 mod execute;
 mod header;
 mod header_control;
+mod inline_slot;
 mod presentation;
 mod preview;
 mod procedure;
 mod row_control;
+mod standalone;
 mod state;
 mod submit;
+mod target;
 #[cfg(test)]
 mod tests;
 pub(crate) mod transfer;
 
+pub(crate) use backend::{
+    ActionBackend, ActionDispatch, RawActionTarget, RawOperationRequest, run_inline_backend,
+};
 use builders::PopconfirmConfig;
 pub use bulk::{BulkItemFailure, BulkReport};
 pub(crate) use execute::ActionOutcome;
 pub(crate) use header::{HEADER_ACTION_LIMIT, PageHeader, pack_header_controls};
 pub(crate) use header_control::{HeaderControl, build_header_control};
+pub(crate) use inline_slot::{collect_detail_actions, collect_schema_actions};
 pub(crate) use presentation::ROW_ACTIONS_WIDTH;
 pub(crate) use procedure::Judge;
 pub(crate) use row_control::{RowDelete, RowLink};
@@ -69,7 +77,7 @@ pub struct ResourceAction {
     dehydrator: Option<Dehydrator>,
     success: Option<Text>,
     success_with: Option<Closure<String>>,
-    procedure: Option<&'static str>,
+    dispatch: ActionDispatch,
     popconfirm: Option<PopconfirmConfig>,
     custom_popconfirm: Option<Popconfirm>,
     toggle: Option<ToggleAction>,
@@ -100,10 +108,9 @@ impl ResourceAction {
             !name.is_empty()
                 && name
                     .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')),
             "resource action name must be a nonempty identifier"
         );
-        // 不写变体：没在 `configure` 里写变体时由所在位置给默认（页头 default、表格行内小号 subtle）。
         Self {
             action: Action::make(format!("$resource.action.{name}")),
             name,
@@ -114,7 +121,7 @@ impl ResourceAction {
             dehydrator: None,
             success: None,
             success_with: None,
-            procedure: None,
+            dispatch: ActionDispatch::HostContract,
             popconfirm: None,
             custom_popconfirm: None,
             toggle: None,
@@ -135,10 +142,21 @@ impl ResourceAction {
     }
 
     /// 绑定 procedure：放行由它的 `admit` 一页判一次，执行时调用它，不再经 `authorize_action` 与 `run_action`。
-    /// input 是 modal 字段加上记录 `id`（`Record`）或 `ids`（`Bulk`），字段错误落回 modal。
     pub fn run(mut self, procedure: impl Into<&'static str>) -> Self {
-        self.procedure = Some(procedure.into());
+        self.dispatch = ActionDispatch::Procedure(procedure.into());
         self
+    }
+
+    pub(crate) fn with_backend(mut self, backend: std::sync::Arc<dyn ActionBackend>) -> Self {
+        if backend.has_preview() {
+            self.with_preview = true;
+        }
+        self.dispatch = ActionDispatch::Operation(backend);
+        self
+    }
+
+    pub(crate) fn backend(&self) -> Option<&std::sync::Arc<dyn ActionBackend>> {
+        self.dispatch.backend()
     }
 
     /// 外观复用 SDUI，事件目标、参数与 modal key 由 Fly 绑定。
@@ -265,7 +283,7 @@ impl ResourceAction {
     }
 
     pub(crate) const fn bound_procedure(&self) -> Option<&'static str> {
-        self.procedure
+        self.dispatch.bound_procedure()
     }
 
     pub(crate) const fn is_in_more_menu(&self) -> bool {
@@ -309,21 +327,15 @@ impl ResourceAction {
     pub(crate) fn preview_method(method: &str) -> String {
         format!("{method}.preview")
     }
-
     pub(crate) fn preview_back_method(method: &str) -> String {
         format!("{method}.preview_back")
     }
-
     pub fn method(&self) -> String {
         format!("$resource.action.{}", self.name)
     }
-
     /// 行级 key 带规范化后的记录身份，两个同名 modal 不会共用输入。
     pub fn key(&self, record: Option<&str>) -> String {
-        match record {
-            Some(record) => format!("{}:{record}", self.method()),
-            None => self.method(),
-        }
+        record.map_or_else(|| self.method(), |r| format!("{}:{r}", self.method()))
     }
 }
 

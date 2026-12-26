@@ -69,7 +69,8 @@ async fn only_operators_see_the_dead_letter_actions() {
 #[test]
 fn every_dead_letter_action_reports_its_own_result() {
     let zh = Language::parse("zh-CN").unwrap();
-    let notices: Vec<String> = DeadLettersResource::actions()
+    let notices: Vec<String> = page()
+        .actions()
         .iter()
         .map(|action| action.success_text(&zh))
         .collect();

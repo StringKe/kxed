@@ -4,8 +4,10 @@ use super::{ActionScope, ActionState, ResourceAction};
 use crate::fly::ResourceError;
 use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::{add_field_errors, notify_error};
+use crate::sdui::actions::modal_open_field;
 use crate::sdui::{
-    ClosureCtx, EventCtx, FormState, PageLanguage, RenderOperation, modal_field, modal_scope,
+    ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FormState, PageLanguage,
+    RenderOperation, modal_field, modal_scope,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -16,6 +18,45 @@ pub(super) struct PreparedSubmit {
 }
 
 impl ActionState {
+    pub fn apply(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> bool {
+        if let ComponentOperation::Update { value } = &event.operation
+            && crate::sdui::value::boolean_state(Some(value)) == Some(false)
+            && let Some(key) = self
+                .forms
+                .keys()
+                .find(|key| {
+                    event.target.strip_prefix("field:") == Some(modal_open_field(key).as_str())
+                })
+                .cloned()
+        {
+            let had_preview = self.previews.remove(&key).is_some();
+            let has_confirm = ctx
+                .fields()
+                .field_store()
+                .get(modal_scope(&key))
+                .and_then(|scope| scope.get("$confirm"))
+                .is_some_and(|v| !v.is_null());
+            if had_preview || has_confirm {
+                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+            }
+            return true;
+        }
+        let mut matched_key = None;
+        for (key, form) in &mut self.forms {
+            if form.apply(event, ctx.fields()) {
+                matched_key = Some(key.clone());
+                break;
+            }
+        }
+        if let Some(key) = matched_key {
+            if self.previews.remove(&key).is_some() {
+                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+            }
+            return true;
+        }
+        false
+    }
+
     pub(super) fn prepare_submit(
         &self,
         action: &ResourceAction,

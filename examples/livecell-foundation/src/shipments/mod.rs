@@ -292,7 +292,7 @@ impl ResourceContract for Shipments {
         Ok(())
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("deliver", ActionScope::Record).configure(|action| {
                 action

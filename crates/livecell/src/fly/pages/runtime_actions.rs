@@ -24,6 +24,11 @@ impl<P: PageContract> FlyPage<P> {
         }
         let allowed = if pending.bound_procedure().is_some() {
             true
+        } else if pending.has_backend() {
+            match self.actions.authorize_backend(&pending, ctx.viewer()).await {
+                Ok(allowed) => allowed,
+                Err(error) => return Some(self.handle_runtime_error(error, ctx)),
+            }
         } else {
             match self
                 .page
@@ -56,11 +61,14 @@ impl<P: PageContract> FlyPage<P> {
             }
         };
         if pending.phase() == PageActionPhase::Preview {
-            match self
-                .page
-                .preview_action(ctx.viewer(), validated.name(), validated.data())
-                .await
-            {
+            let preview_result = if validated.has_backend() {
+                self.actions.preview_backend(&validated, ctx.viewer()).await
+            } else {
+                self.page
+                    .preview_action(ctx.viewer(), validated.name(), validated.data())
+                    .await
+            };
+            match preview_result {
                 Ok(Some(preview)) => {
                     self.actions.store_preview(validated, &preview, ctx);
                     return Some(Ok(()));
@@ -74,6 +82,8 @@ impl<P: PageContract> FlyPage<P> {
         }
         let result = if validated.bound_procedure().is_some() {
             self.actions.execute_procedure(&validated, ctx).await
+        } else if validated.has_backend() {
+            self.actions.execute_backend(&validated, ctx.viewer()).await
         } else {
             self.page
                 .run_action(validated.name(), validated.data(), ctx)

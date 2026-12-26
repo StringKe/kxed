@@ -121,7 +121,7 @@ impl ResourceContract for AuditedItems {
             .component(TextInput::make("api_secret"))
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("rotate", ActionScope::Record).also_bulk(),
             ResourceAction::new("deploy", ActionScope::Record)

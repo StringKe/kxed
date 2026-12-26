@@ -43,7 +43,7 @@ impl ResourceContract for PreviewContract {
         Ok(json!({"id": 1, "title": "v1"}))
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::page("deploy")
                 .configure(|a| {

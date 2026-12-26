@@ -16,9 +16,12 @@ use crate::fly::parts::form::{
 };
 use crate::fly::resource::hook_bridge;
 use crate::fly::resource::{
-    ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE, OneTimeSecret,
-    PageFeedback, ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
-    ResourceRoutes, access::authorize, actions::ActionState, render_secret_reveal,
+    ACTION_DELETE, ACTION_DISMISS_FEEDBACK, ACTION_DISMISS_SECRET, ACTION_SAVE, FormScope,
+    OneTimeSecret, PageFeedback, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes,
+    access::authorize,
+    actions::{ActionState, collect_schema_actions},
+    render_secret_reveal,
 };
 use crate::hooks::HookResourcePageKind;
 use crate::sdui::FormState;
@@ -68,6 +71,10 @@ impl<R: ResourceContract> EditPage<R> {
     /// 关联页面的记录参数与返回地址取自绑定后的路由。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = Self::default_heading(&Language::default());
+        let actions = ActionState::with_extra(
+            resource.actions(),
+            collect_schema_actions(&resource.form_for(FormScope::Edit)),
+        );
         Self {
             location: routes.index(),
             list: routes.index(),
@@ -86,7 +93,7 @@ impl<R: ResourceContract> EditPage<R> {
             deletable: true,
             after_update: None,
             access: ResourceAccess::none(),
-            actions: ActionState::new(R::actions()),
+            actions,
             error: None,
             form_error: None,
             pending_confirm: None,

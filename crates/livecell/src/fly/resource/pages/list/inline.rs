@@ -1,9 +1,9 @@
 use super::ListPage;
+use super::auth::{call_slot_with_id, scalar_text};
 use crate::fly::i18n;
 use crate::fly::resource::{
     ActionTarget, FormScope, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
     ResourceOperation, access::authorize, audit, denied, feedback::notify_error,
-    procedures as slots,
 };
 use crate::sdui::table::TableEdit;
 use crate::sdui::{ClosureCtx, ComponentEvent, EventCtx, RenderOperation, Table, cell_text};
@@ -274,37 +274,48 @@ impl<R: ResourceContract> ListPage<R> {
         patch: &Value,
         ctx: &EventCtx<'_>,
     ) -> (Result<(), ResourceError>, Option<String>) {
-        let declared = R::actions().into_iter().find(|a| a.name() == action_name);
+        let declared = self
+            .resource
+            .actions()
+            .into_iter()
+            .find(|a| a.name() == action_name);
         let notice = declared.as_ref().map(|a| a.success_text(&ctx));
-        if let Some(proc_name) = declared.as_ref().and_then(|a| a.bound_procedure()) {
-            let res =
-                match admit_live_procedure(ctx, proc_name, std::slice::from_ref(&key.to_owned()))
-                    .await
-                {
-                    Ok(()) => call_slot_with_id(ctx, proc_name, patch, id).await,
-                    Err(error) => Err(error),
-                };
+        if let Some(backend) = declared.as_ref().and_then(|a| a.backend()).cloned() {
+            let res = crate::fly::resource::actions::run_inline_backend(
+                &backend,
+                ctx.viewer(),
+                id.to_string(),
+                patch,
+            )
+            .await;
             return (res, notice);
         }
-        let allowed = match self
+        if let Some(proc_name) = declared.as_ref().and_then(|a| a.bound_procedure()) {
+            let res = match admit_live_procedure(ctx, proc_name, &[key.to_owned()]).await {
+                Ok(()) => call_slot_with_id(ctx, proc_name, patch, id).await,
+                Err(error) => Err(error),
+            };
+            return (res, notice);
+        }
+        let res = match self
             .resource
             .authorize_action(ctx.viewer(), action_name, Some(id))
             .await
         {
-            Ok(true) => Ok(()),
+            Ok(true) => {
+                self.resource
+                    .run_action(
+                        ctx.viewer(),
+                        action_name,
+                        &ActionTarget::Record(id.clone()),
+                        patch,
+                    )
+                    .await
+            }
             Ok(false) => Err(ResourceError::builtin(
                 ResourceErrorKind::Denied,
                 "fly-action-denied",
             )),
-            Err(error) => Err(error),
-        };
-        let res = match allowed {
-            Ok(()) => {
-                let target = ActionTarget::Record(id.clone());
-                self.resource
-                    .run_action(ctx.viewer(), action_name, &target, patch)
-                    .await
-            }
             Err(error) => Err(error),
         };
         (res, notice)
@@ -327,24 +338,4 @@ pub(super) fn event_schema_ctx<'a>(ctx: &'a EventCtx<'_>) -> ClosureCtx<'a> {
         std::sync::LazyLock::new(|| Value::Object(Map::new()));
     ClosureCtx::for_render(&ERRORS, &STATE, ctx.viewer(), RenderOperation::Event, false)
         .with_language(ctx.locale(), ctx.catalog())
-}
-
-async fn call_slot_with_id<I: std::fmt::Display>(
-    ctx: &EventCtx<'_>,
-    procedure: &'static str,
-    patch: &Value,
-    id: &I,
-) -> Result<(), ResourceError> {
-    let input = slots::with_id(patch, id);
-    ctx.procedures()?.call(procedure, input).await?;
-    Ok(())
-}
-
-fn scalar_text(value: &Value) -> Option<String> {
-    match value {
-        Value::String(text) => Some(text.clone()),
-        Value::Number(number) => Some(number.to_string()),
-        Value::Bool(flag) => Some(flag.to_string()),
-        _ => None,
-    }
 }

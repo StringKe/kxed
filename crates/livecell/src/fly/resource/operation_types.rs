@@ -109,7 +109,6 @@ pub struct OperationRequest<I> {
     pub idempotency_key: Option<String>,
     pub confirmed: bool,
     pub confirm_token: Option<String>,
-    pub modal_key: Option<String>,
 }
 
 impl<I> OperationRequest<I> {
@@ -133,7 +132,6 @@ impl<I> OperationRequest<I> {
             idempotency_key: None,
             confirmed: false,
             confirm_token: None,
-            modal_key: None,
         }
     }
 
@@ -141,7 +139,6 @@ impl<I> OperationRequest<I> {
         idempotency_key(key: impl Into<String>) => idempotency_key = Some(key.into());
         confirmed() => confirmed = true;
         confirm_token(token: impl Into<String>) => confirm_token = Some(token.into());
-        modal_key(key: impl Into<String>) => modal_key = Some(key.into());
     }
 }
 
@@ -187,51 +184,4 @@ pub enum OperationOutcome {
     Succeeded,
     NeedsConfirmation(OperationPreview),
     Failed(ResourceError),
-}
-
-pub(super) fn resolve_confirmed_request<I: Clone>(
-    request: &OperationRequest<I>,
-    field_store: &Value,
-    confirm_path: &str,
-) -> OperationRequest<I> {
-    let mut resolved = request.clone();
-    if resolved.confirmed {
-        return resolved;
-    }
-    let pending = confirm_path
-        .split('.')
-        .try_fold(field_store, |cur, seg| cur.get(seg));
-    let pending_token = pending
-        .filter(|v| v.get("pending").and_then(Value::as_bool) == Some(true))
-        .and_then(|v| v.get("confirm_token"))
-        .and_then(Value::as_str);
-    let data_token = resolved
-        .data
-        .get("confirm_token")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty());
-    let req_token = resolved.confirm_token.as_deref().or(data_token);
-    if resolved.data.get("confirmed").and_then(Value::as_bool) == Some(true) {
-        resolved.confirmed = true;
-        if resolved.confirm_token.is_none() {
-            resolved.confirm_token = data_token.or(pending_token).map(str::to_owned);
-        }
-    } else if let (Some(given), Some(expected)) = (req_token, pending_token)
-        && given == expected
-    {
-        resolved.confirmed = true;
-        resolved.confirm_token = Some(given.to_owned());
-    }
-    resolved
-}
-
-pub(super) fn format_preview_message(preview: &OperationPreview) -> String {
-    let mut parts = vec![preview.summary.clone()];
-    if let Some(count) = preview.affected_count {
-        parts.push(format!("({count})"));
-    }
-    if !preview.details.is_empty() {
-        parts.push(preview.details.join("; "));
-    }
-    parts.join(" ")
 }

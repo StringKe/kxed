@@ -47,7 +47,7 @@ impl ResourceContract for Tickets {
         record.clone()
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("close", ActionScope::Record)
                 .configure(|action| action.label("Close"))

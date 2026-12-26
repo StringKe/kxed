@@ -1,9 +1,12 @@
 //! 脱离 `ResourceContract` 的嵌入式数据表积木：封装 `TableState`、`PanelDefaults` 继承、
 //! location/query 同步、异步筛选选项加载、事件分派与空态/错误渲染。
 
+mod actions;
+
 use crate::fly::ResourceError;
 use crate::fly::i18n::msg;
 use crate::fly::panel::PanelDefaults;
+use crate::fly::resource::actions::ActionState;
 use crate::fly::resource::feedback::notify_error;
 use crate::sdui::table::{
     FilterTabs, PaginationMode, SharedRecordSource, SortDirection, Table, TableEvent, TableQuery,
@@ -20,6 +23,7 @@ type TableBuilder = Arc<dyn Fn(&TableState) -> Table + Send + Sync>;
 
 /// 独立嵌入式表格积木：无需伪造 `ResourceContract` 即可在任意自定义页面挂载分页/筛选/预览表。
 pub struct FlyTable {
+    name: String,
     build: TableBuilder,
     base_defaults: TableQuery,
     table: TableState,
@@ -30,6 +34,8 @@ pub struct FlyTable {
     sync_url: bool,
     language: Language,
     filter_options: Map<String, Value>,
+    actions: Option<ActionState>,
+    key_field: &'static str,
 }
 
 impl FlyTable {
@@ -39,15 +45,17 @@ impl FlyTable {
         source: impl Into<SharedRecordSource>,
         build: impl Fn(&TableState) -> Table + Send + Sync + 'static,
     ) -> Self {
+        let name = name.into();
         let build: TableBuilder = Arc::new(build);
         let base_defaults = TableQuery::new();
-        let mut table = TableState::new(name, source).with_defaults(base_defaults.clone());
+        let mut table = TableState::new(name.clone(), source).with_defaults(base_defaults.clone());
         let capabilities = build(&table).capabilities();
         let effective = PanelDefaults::current()
             .apply_to_table_query_for_capabilities(base_defaults.clone(), &capabilities);
         table.set_defaults(effective);
         let table = table.declare(capabilities);
         Self {
+            name,
             build,
             base_defaults,
             table,
@@ -58,6 +66,8 @@ impl FlyTable {
             sync_url: true,
             language: Language::default(),
             filter_options: Map::new(),
+            actions: None,
+            key_field: "id",
         }
     }
 
@@ -156,6 +166,8 @@ impl FlyTable {
             table_def.load_async_filter_options(&viewer, &query, language, false),
         );
         self.filter_options = options?;
+        let runner = ctx.procedures().ok().map(|p| p.runner());
+        self.refresh_actions(&viewer, runner).await?;
         Ok(())
     }
 
@@ -173,6 +185,8 @@ impl FlyTable {
             .load_async_filter_options(ctx.viewer(), &query, &self.language, true)
             .await?;
         self.filter_options.extend(updated);
+        let runner = ctx.procedures().ok().map(|p| p.runner());
+        self.refresh_actions(ctx.viewer(), runner).await?;
         Ok(())
     }
 
@@ -192,6 +206,9 @@ impl FlyTable {
         event: &ComponentEvent,
         ctx: &mut EventCtx<'_>,
     ) -> TableEvent {
+        if let Some(action_event) = self.dispatch_action_event(event, ctx).await {
+            return action_event;
+        }
         self.table
             .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
         let outcome = self.table.handle(event, ctx).await;
@@ -208,6 +225,10 @@ impl FlyTable {
                 {
                     Ok(updated) => self.filter_options.extend(updated),
                     Err(error) => notify_error(ctx, &error),
+                }
+                let runner = ctx.procedures().ok().map(|p| p.runner());
+                if let Err(error) = self.refresh_actions(ctx.viewer(), runner).await {
+                    notify_error(ctx, &error);
                 }
             }
             TableEvent::Unchanged if self.sync_url && !self.table.matches_location() => {
@@ -250,7 +271,7 @@ impl FlyTable {
                 .unwrap_or_else(|| msg("fly-list-empty-readonly-description"));
             table = table.empty_heading(heading).empty_description(description);
         }
-        table
+        self.apply_actions_to_table(table)
     }
 
     /// 直接渲染为 `RenderSsr`，便于在自定义页面正文与 `FlyForm`、`PageTabs` 自由拼接。
@@ -277,6 +298,9 @@ impl FlyTable {
         self.table
             .set_source(Arc::new(crate::sdui::table::MemoryRecords::new([])));
         self.filter_options.clear();
+        if let Some(actions) = self.actions.as_mut() {
+            actions.clear();
+        }
     }
 
     fn sync_panel_defaults(&mut self) {

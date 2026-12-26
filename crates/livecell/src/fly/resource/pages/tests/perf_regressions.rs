@@ -91,7 +91,7 @@ impl ResourceContract for TrackedResource {
         )
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("ping", ActionScope::Page),
             ResourceAction::new("touch", ActionScope::Record),

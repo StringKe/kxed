@@ -74,7 +74,7 @@ impl ResourceContract for WiredResource {
             .column(TextColumn::make("created_at").label("创建时间").sortable())
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("tag", ActionScope::Page).configure(|a: Action| {
                 a.modal(Modal::make("Tag").schema(Schema::new().component(TextInput::make("note"))))

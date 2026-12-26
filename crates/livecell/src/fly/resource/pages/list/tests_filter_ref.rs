@@ -46,7 +46,7 @@ impl ResourceContract for BatchMembers {
         Schema::new()
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![ExportAction::make()]
     }
 

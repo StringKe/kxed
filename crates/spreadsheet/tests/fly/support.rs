@@ -95,7 +95,7 @@ impl ResourceContract for Items {
         Ok(rows.len() as u64)
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ExportAction::make(),
             ExportAction::with_format("xlsx", "Export Excel"),

@@ -265,7 +265,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn restore(&self, _viewer: &Viewer, id: &Self::Id) -> impl ResourceReply<()> {
         slot_write::<Self>(|p| p.restore, "restore", slots::id_input(id))
     }
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         Vec::new()
     }
     /// 缺省从动作槽位的 `admit` 派生，没有槽位时拒绝；批量动作在任何写入前逐条重新检查。

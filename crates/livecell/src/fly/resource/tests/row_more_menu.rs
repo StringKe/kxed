@@ -36,7 +36,7 @@ impl ResourceContract for Apps {
         Table::make(state).column(TextColumn::make("title"))
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let action = |name: &'static str, label: &'static str| {
             ResourceAction::new(name, ActionScope::Record).configure(move |a| a.label(label))
         };

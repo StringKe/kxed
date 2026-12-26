@@ -14,17 +14,17 @@ mod tests;
 
 use crate::db::Db;
 use crate::i18n::MESSAGES;
+use kxed::plugins::livecell::FlyAccounts;
 use kxed::plugins::livecell::fly::{
-    ActionScope, ExportAction, ImportAction, ResourceAction, ResourceContract, ResourceError,
-    ResourceErrorKind, ResourceProcedures,
+    ExportAction, ImportAction, ResourceAction, ResourceContract, ResourceError, ResourceErrorKind,
+    ResourceProcedures,
 };
 use kxed::plugins::livecell::sdui::{
-    ClosureCtx, Color, FiltersLayout, IconColumn, Infolist, Link, NumberColumn, NumberEntry,
-    PageLanguage, PreEscaped, ProcedureRecords, RecordError, RecordSource, Schema,
-    SharedRecordSource, Table, TableQuery, TableState, TernaryFilter, TextColumn, TextEntry,
-    Variant, Viewer, cell_text, current_procedures, escape_text_into, record_loader,
+    ClosureCtx, FiltersLayout, IconColumn, Infolist, Link, NumberColumn, NumberEntry, PageLanguage,
+    PreEscaped, ProcedureRecords, RecordError, RecordSource, Schema, SharedRecordSource, Table,
+    TableQuery, TableState, TernaryFilter, TextColumn, TextEntry, Viewer, cell_text,
+    current_procedures, escape_text_into, record_loader,
 };
-use kxed::plugins::livecell::{FlyAccounts, Text};
 use kxed::serde_json::{Value, json};
 use procedures::{
     create_order, delete_order, find_order, list_orders, restore_order, update_order,
@@ -229,21 +229,11 @@ impl ResourceContract for Orders {
         })
     }
 
-    fn actions() -> Vec<ResourceAction> {
-        let delete_selected = ResourceAction::new("delete_selected", ActionScope::Bulk)
-            .run(board::cancel_orders)
-            .configure(|action| {
-                action
-                    .label(MESSAGES.label("order-delete-selected"))
-                    .variant(Variant::Filled)
-                    .color(Color::Danger)
-                    .requires_confirmation()
-            })
-            .success_notification(Text::msg("order-deleted-selected-notice"));
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ExportAction::make().in_toolbar(),
             ImportAction::make(),
-            delete_selected,
+            board::cancel_orders_action().into(),
         ]
     }
 

@@ -65,7 +65,7 @@ impl ResourceContract for MockContract {
         Ok(())
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         Vec::new()
     }
 

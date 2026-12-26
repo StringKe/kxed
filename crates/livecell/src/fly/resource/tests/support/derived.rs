@@ -144,7 +144,7 @@ impl ResourceContract for Drafts {
         Err(ResourceError::denied("Drafts are kept"))
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("publish", ActionScope::Page).configure(|action| {
                 action

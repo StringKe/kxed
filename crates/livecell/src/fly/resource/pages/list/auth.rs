@@ -221,7 +221,7 @@ async fn refresh_inline_grants<R: ResourceContract>(
             procedures.insert(patch);
         }
     }
-    let declared_actions = R::actions();
+    let declared_actions = resource.actions();
     let mut manual_actions = Vec::new();
     for &(col, action_name, col_proc) in &inline_cols {
         let has_proc = col_proc.is_some()
@@ -300,5 +300,25 @@ async fn admit_procedure_rows(
         let decided = runner.admit_many(viewer, procedure, Vec::new()).await?;
         let allowed = decided.first().copied().unwrap_or(false);
         Ok(vec![allowed; keys.len()])
+    }
+}
+
+pub(super) async fn call_slot_with_id<I: std::fmt::Display>(
+    ctx: &crate::sdui::EventCtx<'_>,
+    procedure: &'static str,
+    patch: &Value,
+    id: &I,
+) -> Result<(), ResourceError> {
+    let input = crate::fly::resource::procedures::with_id(patch, id);
+    ctx.procedures()?.call(procedure, input).await?;
+    Ok(())
+}
+
+pub(super) fn scalar_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
     }
 }

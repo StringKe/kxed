@@ -223,7 +223,7 @@ impl ResourceContract for Notes {
         Ok(())
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         actions::definitions()
     }
 }

@@ -212,7 +212,7 @@ impl ResourceContract for ChildAccountResource {
         Ok(RecordPage::new(rows).with_total(total))
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("sync_attr", ActionScope::Page)
                 .configure(|action| action.label("Sync Attr")),
@@ -407,7 +407,7 @@ impl ResourceContract for ChannelsResource {
         Ok(())
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         vec![
             ResourceAction::new("provision", ActionScope::Record)
                 .configure(|action| action.label("Provision")),

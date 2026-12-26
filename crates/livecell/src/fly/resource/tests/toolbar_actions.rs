@@ -51,7 +51,7 @@ impl<const TOOLBAR: bool> ResourceContract for Ledger<TOOLBAR> {
             .column(TextColumn::make("title").sortable().searchable())
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         let exports = [
             ExportAction::make(),
             ExportAction::with_format("xlsx", "Excel"),

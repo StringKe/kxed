@@ -170,7 +170,7 @@ impl<R: MemberRoleOptions> ResourceContract for MembersWithRoles<R> {
         Err(taken.on_field("username"))
     }
 
-    fn actions() -> Vec<ResourceAction> {
+    fn actions(&self) -> Vec<ResourceAction> {
         presentation::actions::<R>()
     }
 

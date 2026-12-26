@@ -13,7 +13,6 @@ use crate::sdui::{
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::future::Future;
 
 /// 页面动作两步预览阶段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +45,7 @@ pub struct PendingPageAction {
     name: String,
     key: String,
     procedure: Option<&'static str>,
+    has_backend: bool,
     phase: PageActionPhase,
     has_preview: bool,
 }
@@ -57,6 +57,10 @@ impl PendingPageAction {
 
     pub const fn bound_procedure(&self) -> Option<&'static str> {
         self.procedure
+    }
+
+    pub const fn has_backend(&self) -> bool {
+        self.has_backend
     }
 
     pub const fn phase(&self) -> PageActionPhase {
@@ -76,6 +80,8 @@ pub struct ValidatedPageAction {
     data: Value,
     success_message: String,
     procedure: Option<&'static str>,
+    has_backend: bool,
+    confirm_token: Option<String>,
 }
 
 impl ValidatedPageAction {
@@ -93,6 +99,14 @@ impl ValidatedPageAction {
 
     pub const fn bound_procedure(&self) -> Option<&'static str> {
         self.procedure
+    }
+
+    pub const fn has_backend(&self) -> bool {
+        self.has_backend
+    }
+
+    pub(super) fn confirm_token(&self) -> Option<&str> {
+        self.confirm_token.as_deref()
     }
 }
 
@@ -124,6 +138,7 @@ impl PageActions {
                 name: action.name().to_owned(),
                 key: self.action_key(action.name()),
                 procedure: action.bound_procedure(),
+                has_backend: action.backend().is_some(),
                 phase,
                 has_preview: action.has_preview(),
             });
@@ -134,12 +149,13 @@ impl PageActions {
     /// 挂起两步预览结果并写入 `$confirm`，保持弹窗打开。
     pub fn store_preview(
         &mut self,
-        validated: ValidatedPageAction,
+        mut validated: ValidatedPageAction,
         preview: &OperationPreview,
         ctx: &mut EventCtx<'_>,
     ) -> PageActionOutcome {
         let key = validated.key.clone();
         let name = validated.name.clone();
+        validated.confirm_token = preview.confirm_token.clone();
         self.previews.insert(key.clone(), validated);
         ctx.write_field(modal_field(&key, "$confirm"), preview.to_confirm_json());
         PageActionOutcome::PreviewPending { action: name }
@@ -231,6 +247,8 @@ impl PageActions {
             data,
             success_message,
             procedure: pending.procedure,
+            has_backend: pending.has_backend,
+            confirm_token: None,
         })
     }
 
@@ -291,43 +309,6 @@ impl PageActions {
                 PageActionOutcome::Failed
             }
         }
-    }
-
-    /// 一步分派便捷入口：串接匹配、实时复核鉴权、Modal 校验、执行（或 procedure）与错误/成功反馈。
-    pub async fn dispatch<Auth, AuthFut, Run, RunFut>(
-        &mut self,
-        event: &ComponentEvent,
-        ctx: &mut EventCtx<'_>,
-        authorize: Auth,
-        run: Run,
-    ) -> Option<PageActionOutcome>
-    where
-        Auth: Fn(&str) -> AuthFut,
-        AuthFut: Future<Output = Result<bool, ResourceError>>,
-        Run: FnOnce(&str, &Value) -> RunFut,
-        RunFut: Future<Output = Result<(), ResourceError>>,
-    {
-        let pending = self.match_call(event)?;
-        let allowed = match pending.bound_procedure() {
-            Some(_) => self.allowed.contains(pending.name()),
-            None => match authorize(pending.name()).await {
-                Ok(allowed) => allowed,
-                Err(error) => {
-                    notify_error(ctx, &error);
-                    return Some(PageActionOutcome::Failed);
-                }
-            },
-        };
-        let validated = match self.validate_call(pending, allowed, ctx) {
-            Ok(validated) => validated,
-            Err(outcome) => return Some(outcome),
-        };
-        let result = if validated.bound_procedure().is_some() {
-            self.execute_procedure(&validated, ctx).await
-        } else {
-            run(validated.name(), validated.data()).await
-        };
-        Some(self.finish_call(validated, result, ctx))
     }
 }
 

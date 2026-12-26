@@ -1,18 +1,17 @@
-//! `ResourceAction::with_preview()` 两步预览确认执行逻辑。
+//! `ResourceAction::with_preview()` 与 `OperationAction::preview()` 两步预览确认执行逻辑。
 
-use super::bulk::{BulkReport, format_bulk_report};
+use super::backend::{ActionDispatch, RawOperationRequest};
 use super::execute::ActionOutcome;
-use super::procedure;
 use super::state::PendingActionPreview;
 use super::submit::PreparedSubmit;
-use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
-use crate::fly::resource::access::authorize_bounded;
+use super::target::raw_target_of;
+use super::{ActionScope, ActionState, ResourceAction};
 use crate::fly::{ResourceContract, ResourceError};
-use crate::sdui::{EventCtx, IntoClosure, modal_field, modal_scope};
+use crate::sdui::{EventCtx, IntoClosure, modal_field};
 use serde_json::Value;
 
 impl ResourceAction {
-    /// 开启原生两步预览确认：第 1 步先调用 `preview_action` 展示影响摘要，第 2 步确认后再执行 `run_action`。
+    /// 开启原生两步预览确认：第 1 步先调用预览展示影响摘要，第 2 步确认后再执行动作。
     #[must_use]
     pub fn with_preview(mut self) -> Self {
         self.with_preview = true;
@@ -107,27 +106,43 @@ impl ActionState {
             .await?;
         let Some(prepared) = self.prepare_submit(action, &key, raw_id, selection, selected, ctx)?
         else {
-            let target_ids = target_id_strings(&target);
-            crate::fly::resource::denied::rejected_on(
-                resource,
-                ctx.viewer(),
-                &action.name,
-                crate::SubmitRejectionKind::Validation,
-                target_ids,
-                ctx.error_fields(),
-            )
-            .await;
+            if matches!(action.dispatch, ActionDispatch::HostContract) {
+                crate::fly::resource::denied::rejected_on(
+                    resource,
+                    ctx.viewer(),
+                    &action.name,
+                    crate::SubmitRejectionKind::Validation,
+                    super::target_ids(&target),
+                    ctx.error_fields(),
+                )
+                .await;
+            }
             return Ok((ActionOutcome::NoReload, None));
         };
-        if let Some(preview) = resource
-            .preview_action(ctx.viewer(), &action.name, &target, &prepared.data)
-            .await?
-        {
+        let preview = match &action.dispatch {
+            ActionDispatch::Operation(backend) => {
+                let req = RawOperationRequest {
+                    viewer: ctx.viewer().clone(),
+                    target: raw_target_of(&target),
+                    data: prepared.data.clone(),
+                    idempotency_key: None,
+                    confirm_token: None,
+                };
+                backend.preview(&req).await?
+            }
+            ActionDispatch::HostContract | ActionDispatch::Procedure(_) => {
+                resource
+                    .preview_action(ctx.viewer(), &action.name, &target, &prepared.data)
+                    .await?
+            }
+        };
+        if let Some(preview) = preview {
             self.previews.insert(
                 key.clone(),
                 PendingActionPreview {
                     data: prepared.data,
                     success_message: prepared.success_message,
+                    confirm_token: preview.confirm_token.clone(),
                 },
             );
             ctx.write_field(modal_field(&key, "$confirm"), preview.to_confirm_json());
@@ -135,7 +150,7 @@ impl ActionState {
         }
         self.previews.remove(&key);
         ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
-        self.run_prepared(resource, action, &target, &key, prepared, ctx)
+        self.run_prepared(resource, action, &target, &key, prepared, None, ctx)
             .await
     }
 
@@ -153,112 +168,25 @@ impl ActionState {
         };
         self.authorize_target(resource, action, &target, ctx)
             .await?;
-        let prepared = super::submit::PreparedSubmit {
+        let prepared = PreparedSubmit {
             data: pending.data,
             success_message: pending.success_message,
         };
         let result = self
-            .run_prepared(resource, action, &target, &key, prepared, ctx)
+            .run_prepared(
+                resource,
+                action,
+                &target,
+                &key,
+                prepared,
+                pending.confirm_token,
+                ctx,
+            )
             .await?;
         if result.0 == ActionOutcome::Succeeded {
             self.previews.remove(&key);
             ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
         }
         Ok(result)
-    }
-
-    async fn authorize_target<R: ResourceContract>(
-        &self,
-        resource: &R,
-        action: &ResourceAction,
-        target: &ActionTarget<R::Id>,
-        ctx: &EventCtx<'_>,
-    ) -> Result<(), ResourceError> {
-        if action.procedure.is_some() {
-            let grants = self
-                .allowed
-                .get(&action.name)
-                .ok_or_else(super::procedure::denied)?;
-            let granted = match target {
-                ActionTarget::Page => grants.contains(&None),
-                ActionTarget::Record(id) => grants.contains(&Some(id.to_string())),
-                ActionTarget::Bulk(ids) => {
-                    ids.iter().all(|id| grants.contains(&Some(id.to_string())))
-                }
-            };
-            return granted.then_some(()).ok_or_else(super::procedure::denied);
-        }
-        let ids: Vec<Option<&R::Id>> = match target {
-            ActionTarget::Page => vec![None],
-            ActionTarget::Record(id) => vec![Some(id)],
-            ActionTarget::Bulk(ids) => ids.iter().map(Some).collect(),
-        };
-        let viewer = ctx.viewer();
-        let granted = authorize_bounded(
-            ids.into_iter()
-                .map(|id| resource.authorize_action(viewer, &action.name, id)),
-        )
-        .await?;
-        if granted.contains(&false) {
-            return Err(Self::denied());
-        }
-        Ok(())
-    }
-
-    async fn run_prepared<R: ResourceContract>(
-        &self,
-        resource: &R,
-        action: &ResourceAction,
-        target: &ActionTarget<R::Id>,
-        key: &str,
-        prepared: PreparedSubmit,
-        ctx: &mut EventCtx<'_>,
-    ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
-        if let Some(procedure) = action.procedure {
-            let input = procedure::input(prepared.data, target);
-            let procedures = ctx.procedures().map_err(|_| procedure::missing_runner())?;
-            let called = procedures
-                .call(procedure, input)
-                .await
-                .map_err(ResourceError::from);
-            return match called {
-                Ok(value) if action.scope == ActionScope::Bulk => {
-                    if let Some(report) =
-                        BulkReport::from_procedure_value(&value).filter(BulkReport::has_failure)
-                    {
-                        let message = format_bulk_report(&report, None, ctx);
-                        ctx.add_error(modal_scope(key), message.clone());
-                        ctx.notify("warning", message);
-                        return Ok((ActionOutcome::BulkCallFailed, None));
-                    }
-                    Ok((ActionOutcome::Succeeded, Some(prepared.success_message)))
-                }
-                Ok(_) => Ok((ActionOutcome::Succeeded, Some(prepared.success_message))),
-                Err(error) => Ok((Self::call_outcome(action, key, Err(error), ctx), None)),
-            };
-        }
-        let called = resource
-            .run_action(ctx.viewer(), &action.name, target, &prepared.data)
-            .await;
-        if called.is_ok() {
-            let ids = super::target_ids(target);
-            crate::fly::resource::audit::record_mutation::<R>(
-                ctx.viewer(),
-                &action.name,
-                ids,
-                &prepared.data,
-            )
-            .await;
-        }
-        let outcome = Self::call_outcome(action, key, called, ctx);
-        Ok((outcome, Some(prepared.success_message)))
-    }
-}
-
-fn target_id_strings<I: std::fmt::Display>(target: &ActionTarget<I>) -> Vec<String> {
-    match target {
-        ActionTarget::Page => Vec::new(),
-        ActionTarget::Record(id) => vec![id.to_string()],
-        ActionTarget::Bulk(ids) => ids.iter().map(ToString::to_string).collect(),
     }
 }
