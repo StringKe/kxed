@@ -10,7 +10,7 @@ use storage::{LocalPrometheusRecorder, RecorderState};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-/// 与原 exporter 自带 upkeep 相同周期；histogram 样本在 upkeep 前只追加不汇总，无人抓取 /metrics 时会无界增长。
+/// 与原 exporter 自带 upkeep 相同周期，定期将未满上限的 pending 样本归约进滚动摘要。
 const UPKEEP_INTERVAL: Duration = Duration::from_secs(5);
 
 /// 进程内全局应用指标句柄，使用 `std::time::Instant` 单调时钟，避免 `quanta` 启动期 200ms 时钟校准自旋。

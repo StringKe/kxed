@@ -152,13 +152,19 @@ pub(super) fn render_state(state: &RecorderState) -> String {
     }
 
     let now = Instant::now();
+    let histogram_entries: Vec<(Key, std::sync::Arc<super::storage::HistogramSlot>)> = state
+        .histograms
+        .read()
+        .iter()
+        .map(|(key, slot)| (key.clone(), std::sync::Arc::clone(slot)))
+        .collect();
     let mut summaries: BTreeMap<String, BTreeMap<LabelList, SummarySnapshot>> = BTreeMap::new();
-    for (key, summary) in state.summaries.lock().iter_mut() {
+    for (key, slot) in histogram_entries {
         let name = sanitize_metric_name(key.name());
         summaries
             .entry(name)
             .or_default()
-            .insert(extract_labels(key), summary.snapshot(now));
+            .insert(extract_labels(&key), slot.snapshot(now));
     }
 
     let mut out = String::new();

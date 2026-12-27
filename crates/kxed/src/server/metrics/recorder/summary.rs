@@ -43,9 +43,12 @@ impl WindowBucket {
         self.negative.clear();
     }
 
-    fn add(&mut self, value: f64) {
+    fn add_many(&mut self, value: f64, count: u64) {
+        if count == 0 {
+            return;
+        }
         self.active = true;
-        self.count += 1;
+        self.count = self.count.saturating_add(count);
         if value < self.min {
             self.min = value;
         }
@@ -53,13 +56,15 @@ impl WindowBucket {
             self.max = value;
         }
         if value.abs() < MIN_POSITIVE_LOG_VALUE {
-            self.zeros += 1;
+            self.zeros = self.zeros.saturating_add(count);
         } else if value > 0.0 {
             let index = log_index(value);
-            *self.positive.entry(index).or_insert(0) += 1;
+            let entry = self.positive.entry(index).or_insert(0);
+            *entry = entry.saturating_add(count);
         } else {
             let index = log_index(-value);
-            *self.negative.entry(index).or_insert(0) += 1;
+            let entry = self.negative.entry(index).or_insert(0);
+            *entry = entry.saturating_add(count);
         }
     }
 }
@@ -90,14 +95,19 @@ pub(super) struct RollingSummary {
 
 impl RollingSummary {
     pub(super) fn record(&mut self, value: f64, ts: Instant) {
-        if !value.is_finite() {
+        self.record_many(value, 1, ts);
+    }
+
+    pub(super) fn record_many(&mut self, value: f64, count: usize, ts: Instant) {
+        if count == 0 || !value.is_finite() {
             return;
         }
-        self.total_count += 1;
-        self.total_sum += value;
+        let count_u64 = count as u64;
+        self.total_count = self.total_count.saturating_add(count_u64);
+        self.total_sum += value * (count as f64);
         let bucket_index = self.bucket_at(ts);
         if let Some(index) = bucket_index {
-            self.buckets[index].add(value);
+            self.buckets[index].add_many(value, count_u64);
         }
     }
 

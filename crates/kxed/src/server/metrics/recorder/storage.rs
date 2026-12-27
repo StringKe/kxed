@@ -1,5 +1,5 @@
 use super::render::sanitize_metric_name;
-use super::summary::RollingSummary;
+use super::summary::{RollingSummary, SummarySnapshot};
 use metrics::{
     Counter, CounterFn, Gauge, GaugeFn, Histogram, HistogramFn, Key, KeyName, Metadata, Recorder,
     SharedString, Unit,
@@ -66,20 +66,57 @@ impl GaugeFn for GaugeSlot {
     }
 }
 
+pub(super) const MAX_PENDING_SAMPLES: usize = 4096;
+
+#[derive(Default)]
+struct HistogramSlotState {
+    pending: Vec<(f64, Instant)>,
+    summary: RollingSummary,
+}
+
+impl HistogramSlotState {
+    fn flush_pending(&mut self) {
+        for (value, ts) in self.pending.drain(..) {
+            self.summary.record(value, ts);
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct HistogramSlot {
-    buffer: Mutex<Vec<(f64, Instant)>>,
+    inner: Mutex<HistogramSlotState>,
 }
 
 impl HistogramSlot {
-    pub(super) fn drain(&self) -> Vec<(f64, Instant)> {
-        std::mem::take(&mut *self.buffer.lock())
+    pub(super) fn flush(&self) {
+        self.inner.lock().flush_pending();
+    }
+
+    pub(super) fn snapshot(&self, now: Instant) -> SummarySnapshot {
+        let mut inner = self.inner.lock();
+        inner.flush_pending();
+        inner.summary.snapshot(now)
+    }
+
+    #[cfg(test)]
+    pub(super) fn pending_len(&self) -> usize {
+        self.inner.lock().pending.len()
+    }
+
+    #[cfg(test)]
+    pub(super) fn pending_capacity(&self) -> usize {
+        self.inner.lock().pending.capacity()
     }
 }
 
 impl HistogramFn for HistogramSlot {
     fn record(&self, value: f64) {
-        self.buffer.lock().push((value, Instant::now()));
+        let now = Instant::now();
+        let mut inner = self.inner.lock();
+        if inner.pending.len() >= MAX_PENDING_SAMPLES {
+            inner.flush_pending();
+        }
+        inner.pending.push((value, now));
     }
 
     fn record_many(&self, value: f64, count: usize) {
@@ -87,9 +124,16 @@ impl HistogramFn for HistogramSlot {
             return;
         }
         let now = Instant::now();
-        let mut buffer = self.buffer.lock();
-        buffer.reserve(count);
-        buffer.extend(std::iter::repeat_n((value, now), count));
+        let mut inner = self.inner.lock();
+        if inner.pending.len().saturating_add(count) <= MAX_PENDING_SAMPLES {
+            inner.pending.reserve(count);
+            inner
+                .pending
+                .extend(std::iter::repeat_n((value, now), count));
+        } else {
+            inner.flush_pending();
+            inner.summary.record_many(value, count, now);
+        }
     }
 }
 
@@ -99,7 +143,6 @@ pub(super) struct RecorderState {
     pub(super) counters: RwLock<HashMap<Key, Arc<CounterSlot>>>,
     pub(super) gauges: RwLock<HashMap<Key, Arc<GaugeSlot>>>,
     pub(super) histograms: RwLock<HashMap<Key, Arc<HistogramSlot>>>,
-    pub(super) summaries: Mutex<HashMap<Key, RollingSummary>>,
 }
 
 impl RecorderState {
@@ -133,22 +176,9 @@ impl RecorderState {
     }
 
     pub(super) fn drain_histograms(&self) {
-        let entries: Vec<(Key, Arc<HistogramSlot>)> = self
-            .histograms
-            .read()
-            .iter()
-            .map(|(key, slot)| (key.clone(), Arc::clone(slot)))
-            .collect();
-        if entries.is_empty() {
-            return;
-        }
-        let mut summaries = self.summaries.lock();
-        for (key, slot) in entries {
-            let samples = slot.drain();
-            let summary = summaries.entry(key).or_default();
-            for (value, ts) in samples {
-                summary.record(value, ts);
-            }
+        let slots: Vec<Arc<HistogramSlot>> = self.histograms.read().values().cloned().collect();
+        for slot in slots {
+            slot.flush();
         }
     }
 }

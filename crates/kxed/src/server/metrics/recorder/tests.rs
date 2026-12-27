@@ -1,5 +1,5 @@
 use super::render::render_state;
-use super::storage::{LocalPrometheusRecorder, RecorderState};
+use super::storage::{LocalPrometheusRecorder, MAX_PENDING_SAMPLES, RecorderState};
 use super::summary::RollingSummary;
 use crate::server::boot_runtime;
 use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
@@ -151,4 +151,97 @@ fn rolling_summary_quantiles_are_monotonic_and_accurate() {
     assert_eq!(expired.count, 1000);
     assert!((expired.sum - 500_500.0).abs() < 1e-6);
     assert!(expired.quantiles.iter().all(|&(_, value)| value == 0.0));
+}
+
+#[test]
+fn histogram_slot_bounds_pending_buffer_and_preserves_snapshot_accuracy() {
+    let state = Arc::new(RecorderState::default());
+    let recorder = LocalPrometheusRecorder::new(Arc::clone(&state));
+    let metadata = Metadata::new(module_path!(), metrics::Level::INFO, None);
+    let key = Key::from_name("bounded_latency_seconds");
+    let hist = recorder.register_histogram(&key, &metadata);
+    let slot = state.get_or_register_histogram(&key);
+
+    let total = MAX_PENDING_SAMPLES * 2 + 37;
+    for i in 1..=total {
+        hist.record(i as f64);
+        assert!(
+            slot.pending_len() <= MAX_PENDING_SAMPLES,
+            "pending len exceeded bound at sample {i}: {}",
+            slot.pending_len()
+        );
+    }
+    assert_eq!(slot.pending_len(), 37);
+    assert!(
+        slot.pending_capacity() <= MAX_PENDING_SAMPLES,
+        "pending capacity exceeded bound: {}",
+        slot.pending_capacity()
+    );
+
+    let expected_sum = (total as f64) * ((total + 1) as f64) * 0.5;
+    let snap = slot.snapshot(Instant::now());
+    assert_eq!(slot.pending_len(), 0);
+    assert_eq!(snap.count, total as u64);
+    assert!((snap.sum - expected_sum).abs() < 1e-3);
+    for pair in snap.quantiles.windows(2) {
+        assert!(
+            pair[0].1 <= pair[1].1,
+            "quantiles must be monotonic: {:?}",
+            snap.quantiles
+        );
+    }
+    assert_eq!(snap.quantiles[0].1, 1.0);
+    assert_eq!(snap.quantiles[6].1, total as f64);
+    let expected_q50 = (total as f64) * 0.5;
+    let expected_q99 = (total as f64) * 0.99;
+    assert!(
+        (snap.quantiles[1].1 - expected_q50).abs() / expected_q50 < 0.02,
+        "q50={}",
+        snap.quantiles[1].1
+    );
+    assert!(
+        (snap.quantiles[4].1 - expected_q99).abs() / expected_q99 < 0.02,
+        "q99={}",
+        snap.quantiles[4].1
+    );
+
+    let rendered = render_state(&state);
+    assert!(rendered.contains(&format!("bounded_latency_seconds_count {total}\n")));
+}
+
+#[test]
+fn histogram_slot_record_many_respects_pending_bound_and_accuracy() {
+    let state = Arc::new(RecorderState::default());
+    let recorder = LocalPrometheusRecorder::new(Arc::clone(&state));
+    let metadata = Metadata::new(module_path!(), metrics::Level::INFO, None);
+    let key = Key::from_name("bounded_batch_seconds");
+    let hist = recorder.register_histogram(&key, &metadata);
+    let slot = state.get_or_register_histogram(&key);
+
+    hist.record(1.0);
+    hist.record_many(10.0, MAX_PENDING_SAMPLES * 3);
+    hist.record_many(100.0, 5);
+
+    assert!(
+        slot.pending_len() <= MAX_PENDING_SAMPLES,
+        "pending len exceeded bound: {}",
+        slot.pending_len()
+    );
+    assert!(
+        slot.pending_capacity() <= MAX_PENDING_SAMPLES,
+        "pending capacity exceeded bound: {}",
+        slot.pending_capacity()
+    );
+
+    state.drain_histograms();
+    assert_eq!(slot.pending_len(), 0);
+
+    let expected_count = (1 + MAX_PENDING_SAMPLES * 3 + 5) as u64;
+    let expected_sum = 1.0 + 10.0 * ((MAX_PENDING_SAMPLES * 3) as f64) + 500.0;
+    let snap = slot.snapshot(Instant::now());
+    assert_eq!(snap.count, expected_count);
+    assert!((snap.sum - expected_sum).abs() < 1e-3);
+    assert_eq!(snap.quantiles[0].1, 1.0);
+    assert!((snap.quantiles[1].1 - 10.0).abs() / 10.0 < 0.02);
+    assert_eq!(snap.quantiles[6].1, 100.0);
 }
