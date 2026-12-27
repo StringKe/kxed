@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **工作台混合表单事件归属路由（`kxed-livecell`：`fly`）**。`PageWorkbench` 在分发字段更新与远程选项事件前先按明确作用域与已声明字段判定归属表单，再仅调用一次现有联动入口，修复无作用域默认表单注册在前时吞掉带作用域表单联动事件的问题，同时保留默认表单合法的顶层嵌套路径且与注册和渲染顺序无关。
+
 - **停机排空预算、Redis 停领交接与临时存储拒收（`kxed`、`kxed-runtime`、`kxed-plugins`：`task`、`batch-ingest-redis`）**。`MailboxPlugin` barrier 与 `TaskPlugin::drain` 共享自停机摘流起计算的剩余排空预算，不再重复计满额排空窗口并保留独立清理时间；Redis Streams 批量消费在跨等待点后复查停领状态，停领时通过 `CLIENT UNBLOCK` 解除服务端阻塞读，挂起读取竞态拿到的消息不处理、不 `XACK` 并推进 PEL 空闲时间供其他实例接手；仅在已进入不可恢复停机且后端为无法交接的临时存储（纯内存或内存 SQLite）时拒绝新任务提交并返回可重试错误（HTTP 503），持久后端照常接收且 HTTP 照常服务。
 
 - **多进程 SQL 存储内存库检查（`kxed-plugins`、`kxed-ledger`：`seaorm`、`domain-events-sql`、`identity-sql`、`webhook-sql`、`delivery-sql`、`ledger-sql`）**。统一按已建立连接与 `SeaOrmPlugin` 主库的实际共享性判定进程内状态，多进程或拆分角色拓扑下同步拦截绑定内存 SQLite 的框架 SQL 存储（DomainEvents、Identity、Webhook、Delivery、Nsh、Ledger、OAuthProvider、Cache）与内存主库配置，同时继续允许 SQLite 文件库与显式 `fabric.allow_process_local` 放行。

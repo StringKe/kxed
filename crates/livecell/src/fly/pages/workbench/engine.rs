@@ -1,11 +1,28 @@
 //! 工作台运行时编排引擎：负责托管部件的挂载、事件路由、声明式拓扑刷新与作用域代际保护。
 
-use super::{PageTrigger, PageWorkbench, RefreshTarget};
+use super::{FormEntry, PageTrigger, PageWorkbench, RefreshTarget};
 use crate::fly::ResourceError;
 use crate::fly::pages::PageContract;
 use crate::fly::parts::FlyFormOutcome;
+use crate::sdui::schema::derived::FieldSet;
+use crate::sdui::schema::nested::{Collector, NestedField};
+use crate::sdui::schema::{ClosureCtx, IntoSchema, Schema};
 use crate::sdui::table::TableEvent;
-use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx, MountCtx, SchemaEventOutcome};
+use crate::sdui::{
+    ComponentEvent, ComponentOperation, EventCtx, MountCtx, RenderOperation, SchemaEventOutcome,
+};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::PoisonError;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum FormMatchRank {
+    UnscopedFallback = 1,
+    UnscopedWatched = 2,
+    ScopedFallback = 3,
+    UnscopedDeclared = 4,
+    ScopedDeclared = 5,
+}
 
 impl<P: PageContract> PageWorkbench<P> {
     /// 挂载全部已注册部件：先同步所有 `PageTabs` 构造初始 `PageScope`，再调 `page.sync_state`，最后挂载表单与表格。
@@ -64,29 +81,33 @@ impl<P: PageContract> PageWorkbench<P> {
             }
         }
 
-        // 3. 表单字段变更 / 远程选项搜索 / 提交 / 受保护重载。
-        for idx in 0..self.forms.len() {
-            if matches!(event.operation, ComponentOperation::Update { .. }) {
-                let schema = (self.forms[idx].schema)(page, &self.scope);
-                match self.forms[idx]
-                    .form
-                    .handle_schema_event(&schema, event, ctx)
-                    .await?
-                {
-                    SchemaEventOutcome::Ignored => {}
-                    SchemaEventOutcome::Handled => return Ok(true),
-                    SchemaEventOutcome::Changed(change) => {
-                        if change.is_changed() {
-                            let trigger = PageTrigger::FieldChanged {
-                                form: self.forms[idx].key,
-                                field: change.field().to_owned(),
-                            };
-                            self.run_refresh(page, &[trigger], false, ctx).await?;
-                        }
-                        return Ok(true);
+        // 3. 表单字段变更 / 远程选项搜索：先按作用域与已声明字段确定归属表单，再只走一次现有联动入口。
+        if matches!(event.operation, ComponentOperation::Update { .. }) {
+            let Some((idx, schema)) = self.resolve_update_form(page, event, ctx) else {
+                return Ok(false);
+            };
+            match self.forms[idx]
+                .form
+                .handle_schema_event(&schema, event, ctx)
+                .await?
+            {
+                SchemaEventOutcome::Ignored => return Ok(false),
+                SchemaEventOutcome::Handled => return Ok(true),
+                SchemaEventOutcome::Changed(change) => {
+                    if change.is_changed() {
+                        let trigger = PageTrigger::FieldChanged {
+                            form: self.forms[idx].key,
+                            field: change.field().to_owned(),
+                        };
+                        self.run_refresh(page, &[trigger], false, ctx).await?;
                     }
+                    return Ok(true);
                 }
             }
+        }
+
+        // 4. 表单提交 / 受保护重载。
+        for idx in 0..self.forms.len() {
             if self.forms[idx].form.is_submit_event(event) {
                 let entry = &mut self.forms[idx];
                 let key = entry.key;
@@ -117,6 +138,35 @@ impl<P: PageContract> PageWorkbench<P> {
         }
 
         Ok(false)
+    }
+
+    fn resolve_update_form(
+        &self,
+        page: &P,
+        event: &ComponentEvent,
+        ctx: &EventCtx<'_>,
+    ) -> Option<(usize, Schema)> {
+        let raw_path = event.target.strip_prefix("field:")?;
+        let mut best: Option<(FormMatchRank, usize, Schema)> = None;
+        for (idx, entry) in self.forms.iter().enumerate() {
+            let Some(local_path) = strip_form_scope(raw_path, entry.form.scope()) else {
+                continue;
+            };
+            if is_display_path(local_path) {
+                continue;
+            }
+            let schema = (entry.schema)(page, &self.scope);
+            let Some(rank) = classify_form_update(entry, &schema, local_path, ctx) else {
+                continue;
+            };
+            if best
+                .as_ref()
+                .is_none_or(|(best_rank, _, _)| rank > *best_rank)
+            {
+                best = Some((rank, idx, schema));
+            }
+        }
+        best.map(|(_, idx, schema)| (idx, schema))
     }
 
     /// 按 `RefreshPlan` 拓扑序（`State -> Form -> Table`）去重刷新受影响区块；
@@ -156,4 +206,132 @@ impl<P: PageContract> PageWorkbench<P> {
         }
         Ok(())
     }
+}
+
+fn strip_form_scope<'a>(raw_path: &'a str, scope: Option<&str>) -> Option<&'a str> {
+    match scope {
+        Some(scope) => match raw_path.strip_prefix(scope) {
+            Some(rest) if rest.starts_with('.') => Some(&rest[1..]),
+            _ => None,
+        },
+        None => Some(raw_path),
+    }
+}
+
+fn is_display_path(path: &str) -> bool {
+    path.split('.').any(|segment| segment.starts_with('$'))
+}
+
+fn split_control_suffix(path: &str) -> (&str, &str) {
+    let (name, control) = path.rsplit_once(':').unwrap_or((path, ""));
+    match control {
+        "search" | "page" | "mention" => (name, control),
+        _ => (path, ""),
+    }
+}
+
+fn classify_form_update<P>(
+    entry: &FormEntry<P>,
+    schema: &Schema,
+    local_path: &str,
+    ctx: &EventCtx<'_>,
+) -> Option<FormMatchRank> {
+    let scoped = entry.form.scope().is_some();
+    let (field_name, control) = split_control_suffix(local_path);
+    if !control.is_empty() {
+        let state = entry.form.form_state().current(ctx.fields());
+        let entries = collect_schema_fields(schema, &state, ctx);
+        let matched = match_field_entry(&entries, field_name)?;
+        let has_remote = matched.field.options_procedure.is_some()
+            || matched.field.remote_options_loader.is_some();
+        return has_remote.then_some(if scoped {
+            FormMatchRank::ScopedDeclared
+        } else {
+            FormMatchRank::UnscopedDeclared
+        });
+    }
+    if local_path.contains(':') {
+        return None;
+    }
+    let state = entry.form.form_state().current(ctx.fields());
+    let entries = collect_schema_fields(schema, &state, ctx);
+    if match_field_entry(&entries, local_path).is_some() {
+        return Some(if scoped {
+            FormMatchRank::ScopedDeclared
+        } else {
+            FormMatchRank::UnscopedDeclared
+        });
+    }
+    if scoped {
+        return Some(FormMatchRank::ScopedFallback);
+    }
+    if entry
+        .form
+        .form_state()
+        .watched_fields()
+        .iter()
+        .any(|watched| watched == local_path)
+    {
+        return Some(FormMatchRank::UnscopedWatched);
+    }
+    Some(FormMatchRank::UnscopedFallback)
+}
+
+fn collect_schema_fields(schema: &Schema, state: &Value, ctx: &EventCtx<'_>) -> Vec<NestedField> {
+    let errors = BTreeMap::new();
+    let closure_ctx =
+        ClosureCtx::for_render(&errors, state, ctx.viewer(), RenderOperation::Event, false)
+            .with_language(ctx.locale(), ctx.catalog());
+    let mut fields = FieldSet::default();
+    fields.source(schema.clone().into_schema());
+    fields.include_hidden_containers();
+    let mut queue = fields.entries(&closure_ctx);
+    let mut seen_templates = BTreeSet::new();
+    let mut idx = 0;
+    while idx < queue.len() {
+        let name = queue[idx].name.clone();
+        let scope = queue[idx].scope.clone();
+        let template = queue[idx].field.template_nested.clone();
+        idx += 1;
+        if let Some(template_render) = template
+            && seen_templates.insert(name)
+        {
+            let collector = Collector::default();
+            let scoped = if scope.is_empty() {
+                closure_ctx
+            } else {
+                closure_ctx.for_scope(&scope)
+            };
+            let scope_ctx = scoped.collecting_all_into(&collector);
+            template_render(&scope_ctx);
+            let nested = collector
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner);
+            queue.extend(nested);
+        }
+    }
+    queue
+}
+
+fn match_field_entry<'a>(entries: &'a [NestedField], path: &str) -> Option<&'a NestedField> {
+    if let Some(exact) = entries.iter().find(|entry| entry.name == path) {
+        return Some(exact);
+    }
+    let normalized = normalize_field_path(path);
+    (normalized != path)
+        .then(|| entries.iter().find(|entry| entry.name == normalized))
+        .flatten()
+}
+
+fn normalize_field_path(path: &str) -> String {
+    path.split('.')
+        .map(|segment| {
+            if !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit()) {
+                "*"
+            } else {
+                segment
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(".")
 }
