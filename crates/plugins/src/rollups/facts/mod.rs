@@ -4,6 +4,8 @@ mod cursor;
 mod decode;
 mod source_facts;
 mod source_spec;
+#[cfg(test)]
+mod tests;
 
 pub use cursor::{
     DEFAULT_FACT_PAGE_LIMIT, FACT_RETRY_AFTER_SECS, FactPageOptions, MAX_FACT_PAGE_LIMIT,

@@ -4742,6 +4742,7 @@ dependencies = [
  "pastey",
  "percent-encoding",
  "postcard",
+ "proptest",
  "prost",
  "prost-reflect",
  "prost-types",
