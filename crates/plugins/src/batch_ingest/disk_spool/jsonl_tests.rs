@@ -72,44 +72,46 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("kxed-k045-{tag}-{nanos}"))
 }
 
+fn event_items(ids: &[u64]) -> Vec<EventItem> {
+    ids.iter().copied().map(|id| EventItem { id }).collect()
+}
+
+async fn spawn_recording(
+    name: &'static str,
+    ids: &Arc<Mutex<Vec<u64>>>,
+    config: BatchIngestConfig,
+    options: DiskSpoolOptions,
+) -> DiskSpoolPipeline<EventItem> {
+    let spec = BatchPipelineSpec::new(
+        name,
+        RecordingSink {
+            ids: Arc::clone(ids),
+        },
+    )
+    .with_json_codec();
+    DiskSpoolPipeline::spawn(config, options, &spec, AppCtx::new(AppState::default()))
+        .await
+        .unwrap()
+}
+
 async fn run_restart_cycle(dir: &std::path::Path, mode: DiskSpoolMode) {
     let ids = Arc::new(Mutex::new(Vec::new()));
     let config = BatchIngestConfig {
         drain_timeout: Duration::from_secs(2),
         ..Default::default()
     };
+    let make_options = || {
+        DiskSpoolOptions::new(dir)
+            .with_mode(mode)
+            .with_group_commit_window(Duration::from_millis(2))
+            .with_live_pace(16, 65_536, Duration::from_millis(10))
+    };
 
     // 首实例写入 101、102、103 并正常排空停机
     {
-        let spec = BatchPipelineSpec::new(
-            "k045_restart",
-            RecordingSink {
-                ids: Arc::clone(&ids),
-            },
-        )
-        .with_json_codec();
-        let options = DiskSpoolOptions::new(dir)
-            .with_mode(mode)
-            .with_group_commit_window(Duration::from_millis(2))
-            .with_live_pace(16, 65_536, Duration::from_millis(10));
-        let pipeline = DiskSpoolPipeline::spawn(
-            config.clone(),
-            options,
-            &spec,
-            AppCtx::new(AppState::default()),
-        )
-        .await
-        .unwrap();
+        let pipeline = spawn_recording("k045_restart", &ids, config.clone(), make_options()).await;
         pipeline
-            .enqueue_batch(
-                vec![
-                    EventItem { id: 101 },
-                    EventItem { id: 102 },
-                    EventItem { id: 103 },
-                ],
-                None,
-                None,
-            )
+            .enqueue_batch(event_items(&[101, 102, 103]), None, None)
             .await
             .unwrap();
         pipeline.flush().await.unwrap();
@@ -122,25 +124,7 @@ async fn run_restart_cycle(dir: &std::path::Path, mode: DiskSpoolMode) {
 
     // 第二、第三实例零入队重启，不得重复投递
     for _ in 0..2 {
-        let spec = BatchPipelineSpec::new(
-            "k045_restart",
-            RecordingSink {
-                ids: Arc::clone(&ids),
-            },
-        )
-        .with_json_codec();
-        let options = DiskSpoolOptions::new(dir)
-            .with_mode(mode)
-            .with_group_commit_window(Duration::from_millis(2))
-            .with_live_pace(16, 65_536, Duration::from_millis(10));
-        let pipeline = DiskSpoolPipeline::spawn(
-            config.clone(),
-            options,
-            &spec,
-            AppCtx::new(AppState::default()),
-        )
-        .await
-        .unwrap();
+        let pipeline = spawn_recording("k045_restart", &ids, config.clone(), make_options()).await;
         pipeline.flush().await.unwrap();
         pipeline
             .drain_by(Instant::now() + EVENT_LIMIT)
@@ -185,38 +169,17 @@ async fn k045_jsonl_rotation_idle_and_post_rotate_append_do_not_redeliver() {
         };
 
         {
-            let spec = BatchPipelineSpec::new(
-                "k045_rotate",
-                RecordingSink {
-                    ids: Arc::clone(&ids),
-                },
-            )
-            .with_json_codec();
-            let pipeline = DiskSpoolPipeline::spawn(
-                config.clone(),
-                make_options(),
-                &spec,
-                AppCtx::new(AppState::default()),
-            )
-            .await
-            .unwrap();
+            let pipeline =
+                spawn_recording("k045_rotate", &ids, config.clone(), make_options()).await;
             pipeline
-                .enqueue_batch(
-                    vec![
-                        EventItem { id: 101 },
-                        EventItem { id: 102 },
-                        EventItem { id: 103 },
-                    ],
-                    None,
-                    None,
-                )
+                .enqueue_batch(event_items(&[101, 102, 103]), None, None)
                 .await
                 .unwrap();
             pipeline.flush().await.unwrap();
             tokio::time::sleep(Duration::from_millis(50)).await;
             if append_after_idle {
                 pipeline
-                    .enqueue_batch(vec![EventItem { id: 104 }], None, None)
+                    .enqueue_batch(event_items(&[104]), None, None)
                     .await
                     .unwrap();
                 pipeline.flush().await.unwrap();
@@ -234,21 +197,7 @@ async fn k045_jsonl_rotation_idle_and_post_rotate_append_do_not_redeliver() {
         };
         assert_eq!(*ids.lock().unwrap(), expected);
 
-        let spec = BatchPipelineSpec::new(
-            "k045_rotate",
-            RecordingSink {
-                ids: Arc::clone(&ids),
-            },
-        )
-        .with_json_codec();
-        let pipeline = DiskSpoolPipeline::spawn(
-            config,
-            make_options(),
-            &spec,
-            AppCtx::new(AppState::default()),
-        )
-        .await
-        .unwrap();
+        let pipeline = spawn_recording("k045_rotate", &ids, config, make_options()).await;
         pipeline.flush().await.unwrap();
         pipeline
             .drain_by(Instant::now() + EVENT_LIMIT)
@@ -285,24 +234,12 @@ async fn k045_jsonl_partial_settled_shutdown_redelivers_only_unsettled_records()
                 fail_ids: vec![102, 103],
                 delivered: Arc::clone(&delivered),
             });
-        let pipeline = DiskSpoolPipeline::spawn(
-            config.clone(),
-            make_options(),
-            &spec,
-            AppCtx::new(AppState::default()),
-        )
-        .await
-        .unwrap();
+        let ctx = AppCtx::new(AppState::default());
+        let pipeline = DiskSpoolPipeline::spawn(config.clone(), make_options(), &spec, ctx)
+            .await
+            .unwrap();
         pipeline
-            .enqueue_batch(
-                vec![
-                    EventItem { id: 101 },
-                    EventItem { id: 102 },
-                    EventItem { id: 103 },
-                ],
-                None,
-                None,
-            )
+            .enqueue_batch(event_items(&[101, 102, 103]), None, None)
             .await
             .unwrap();
         let err = pipeline
@@ -327,14 +264,10 @@ async fn k045_jsonl_partial_settled_shutdown_redelivers_only_unsettled_records()
                 fail_ids: Vec::new(),
                 delivered: Arc::clone(&delivered),
             });
-        let pipeline = DiskSpoolPipeline::spawn(
-            config,
-            make_options(),
-            &spec,
-            AppCtx::new(AppState::default()),
-        )
-        .await
-        .unwrap();
+        let ctx = AppCtx::new(AppState::default());
+        let pipeline = DiskSpoolPipeline::spawn(config, make_options(), &spec, ctx)
+            .await
+            .unwrap();
         pipeline.flush().await.unwrap();
         pipeline
             .drain_by(Instant::now() + EVENT_LIMIT)
@@ -475,5 +408,89 @@ async fn jsonl_compact_failure_cleans_tmp_and_preserves_original_segment() {
         .map(|r| r.payload)
         .collect();
     assert_eq!(remaining, vec!["b".to_owned(), "c".to_owned()]);
+    let _ = tokio::fs::remove_dir_all(&dir).await;
+}
+
+#[tokio::test]
+async fn jsonl_streaming_recovery_handles_large_segment_blank_lines_and_corrupted_tail() {
+    let dir = temp_dir("stream-recover");
+    tokio::fs::create_dir_all(&dir).await.unwrap();
+
+    // 1. 大段文件（超过 64 KiB 缓冲）：穿插空行、空白行、坏 JSON、坏 UTF-8 行与截断尾行
+    let mut seg1 = Vec::new();
+    let mut expected_records = Vec::new();
+    let pad = "x".repeat(512);
+    for seq in 1_u64..=1_500 {
+        let payload = format!("item-{seq:04}-{pad}");
+        let line = format!("{{\"seq\":{seq},\"payload\":\"{payload}\"}}\n");
+        seg1.extend_from_slice(line.as_bytes());
+        expected_records.push((seq, payload));
+        if seq == 250 {
+            seg1.extend_from_slice(b"\n   \r\n\t \n");
+            seg1.extend_from_slice(b"{not-valid-json}\n");
+        } else if seq == 900 {
+            seg1.extend_from_slice(b"\xff\xfeinvalid-utf8-line\n");
+        }
+    }
+    seg1.extend_from_slice(b"{\"seq\":1501,\"payload\":\"truncated-tail");
+    tokio::fs::write(dir.join("spool-0001.jsonl"), &seg1)
+        .await
+        .unwrap();
+
+    // 2. 第二段文件含合法行与截断多字节 UTF-8 尾行（无换行符）
+    let mut seg2 = Vec::new();
+    let tail_payload = "after-utf8-tail".to_owned();
+    seg2.extend_from_slice(
+        format!("{{\"seq\":1502,\"payload\":\"{tail_payload}\"}}\r\n").as_bytes(),
+    );
+    seg2.extend_from_slice(b"{\"seq\":1503,\"payload\":\"\xe4\xb8");
+    expected_records.push((1502, tail_payload));
+    tokio::fs::write(dir.join("spool-0002.jsonl"), &seg2)
+        .await
+        .unwrap();
+
+    // 3. 仅含空行与损坏行的段文件在恢复后应被自动清理
+    let orphan_bad = dir.join("spool-0003.jsonl");
+    tokio::fs::write(&orphan_bad, b"\n  \n{corrupt-only\n")
+        .await
+        .unwrap();
+
+    let options = DiskSpoolOptions::new(&dir).with_group_commit_window(Duration::from_millis(2));
+    let (spool, report) = JsonlDiskSpool::open(&options).await.unwrap();
+
+    let expected_bytes: u64 = expected_records
+        .iter()
+        .map(|(_, payload)| payload.len() as u64)
+        .sum();
+    assert_eq!(report.recovered_items, expected_records.len() as u64);
+    assert_eq!(report.corrupted_lines, 5);
+    assert_eq!(report.recovered_files, 2);
+    assert_eq!(spool.corrupted_lines(), 5);
+    assert_eq!(spool.pending_items(), expected_records.len() as u64);
+    assert_eq!(spool.pending_bytes(), expected_bytes);
+    assert!(!orphan_bad.exists());
+
+    let recovered: Vec<(u64, String)> = spool
+        .peek_batch(expected_records.len() + 10, usize::MAX)
+        .into_iter()
+        .map(|record| (record.seq, record.payload))
+        .collect();
+    assert_eq!(recovered, expected_records);
+
+    let next_seqs = spool.append_batch(vec!["next".to_owned()]).await.unwrap();
+    assert_eq!(next_seqs, vec![1503]);
+
+    // compact 后重开应无损坏行且保留全部未结清记录
+    spool.compact().await.unwrap();
+    drop(spool);
+
+    let (reopened, reopened_report) = JsonlDiskSpool::open(&options).await.unwrap();
+    assert_eq!(reopened_report.corrupted_lines, 0);
+    assert_eq!(
+        reopened_report.recovered_items,
+        (expected_records.len() + 1) as u64
+    );
+    drop(reopened);
+
     let _ = tokio::fs::remove_dir_all(&dir).await;
 }

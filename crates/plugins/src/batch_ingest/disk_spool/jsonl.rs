@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
+use tokio::io::AsyncBufReadExt;
 use tokio::sync::{mpsc, oneshot};
 
 use super::jsonl_writer::run_write_loop;
@@ -280,37 +281,68 @@ async fn recover_dir(
     }
     files.sort();
 
+    let mut line = String::new();
     for path in files {
-        let content = tokio::fs::read_to_string(&path)
-            .await
-            .map_err(|error| format!("read spool file `{}`: {error}", path.display()))?;
-        let mut file_seqs = HashSet::new();
-        let mut total_lines = 0_usize;
-        for line in content.lines().filter(|line| !line.trim().is_empty()) {
-            total_lines += 1;
-            match serde_json::from_str::<StoredLine>(line) {
-                Ok(parsed) => {
-                    *max_seq = (*max_seq).max(parsed.seq);
-                    ledger.pending_bytes = ledger
-                        .pending_bytes
-                        .saturating_add(parsed.payload.len() as u64);
-                    ledger.pending.insert(parsed.seq, parsed.payload);
-                    ledger.owner.insert(parsed.seq, path.clone());
-                    file_seqs.insert(parsed.seq);
-                    report.recovered_items += 1;
+        recover_segment_file(path, &mut line, ledger, max_seq, report).await?;
+    }
+    Ok(())
+}
+
+async fn recover_segment_file(
+    path: PathBuf,
+    line: &mut String,
+    ledger: &mut Ledger,
+    max_seq: &mut u64,
+    report: &mut JsonlRecoveryReport,
+) -> Result<(), String> {
+    let file = tokio::fs::File::open(&path)
+        .await
+        .map_err(|error| format!("read spool file `{}`: {error}", path.display()))?;
+    let mut reader = tokio::io::BufReader::with_capacity(64 * 1024, file);
+    let mut file_seqs = HashSet::new();
+    let mut total_lines = 0_usize;
+
+    loop {
+        line.clear();
+        match reader.read_line(line).await {
+            Ok(0) => break,
+            Ok(_) => {
+                if line.trim().is_empty() {
+                    continue;
                 }
-                Err(_) => {
-                    report.corrupted_lines += 1;
+                total_lines += 1;
+                match serde_json::from_str::<StoredLine>(line) {
+                    Ok(parsed) => {
+                        *max_seq = (*max_seq).max(parsed.seq);
+                        ledger.pending_bytes = ledger
+                            .pending_bytes
+                            .saturating_add(parsed.payload.len() as u64);
+                        ledger.pending.insert(parsed.seq, parsed.payload);
+                        ledger.owner.insert(parsed.seq, path.clone());
+                        file_seqs.insert(parsed.seq);
+                        report.recovered_items += 1;
+                    }
+                    Err(_) => {
+                        report.corrupted_lines += 1;
+                    }
                 }
             }
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                total_lines += 1;
+                report.corrupted_lines += 1;
+            }
+            Err(error) => {
+                return Err(format!("read spool file `{}`: {error}", path.display()));
+            }
         }
-        if file_seqs.is_empty() {
-            let _ = tokio::fs::remove_file(&path).await;
-        } else {
-            ledger.written_count.insert(path.clone(), total_lines);
-            ledger.outstanding.insert(path, file_seqs);
-            report.recovered_files += 1;
-        }
+    }
+
+    if file_seqs.is_empty() {
+        let _ = tokio::fs::remove_file(&path).await;
+    } else {
+        ledger.written_count.insert(path.clone(), total_lines);
+        ledger.outstanding.insert(path, file_seqs);
+        report.recovered_files += 1;
     }
     Ok(())
 }
