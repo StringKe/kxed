@@ -117,7 +117,11 @@ impl Command for RollupsWorkerRun {
             .field("drifted_cells", report.drifted_cells)
             .field("pruned_marks", report.pruned_marks)
             .field("paused_days", report.paused_days as u64)
-            .field("skipped_stale_schema", report.skipped_stale_schema);
+            .field("skipped_stale_schema", report.skipped_stale_schema)
+            .field(
+                "skipped_oversize_slices",
+                report.skipped_oversize_slices as u64,
+            );
         Ok(record.into())
     }
 }
@@ -171,17 +175,26 @@ impl Command for RollupsCheck {
             .field("mismatched_cells", report.mismatched_cells as u64)
             .field("missing_cells", report.missing_cells as u64)
             .field("extra_cells", report.extra_cells as u64)
+            .field(
+                "skipped_oversize_slices",
+                report.skipped_oversize_slices as u64,
+            )
             .field("clean", report.is_clean());
         if !report.is_clean() {
-            let error = AppErr::new(
-                StatusCode::CONFLICT,
-                format!(
-                    "rollup `{}` has {} drifted cells",
-                    report.rollup,
-                    report.diff_total()
+            let message = match (report.diff_total(), report.skipped_oversize_slices) {
+                (diff, skipped) if diff > 0 && skipped > 0 => format!(
+                    "rollup `{}` has {diff} drifted cells and {skipped} skipped oversized slices",
+                    report.rollup
                 ),
-            )
-            .with_code("database_mismatch");
+                (diff, _) if diff > 0 => {
+                    format!("rollup `{}` has {diff} drifted cells", report.rollup)
+                }
+                (_, skipped) => format!(
+                    "rollup `{}` skipped {skipped} oversized slices during check",
+                    report.rollup
+                ),
+            };
+            let error = AppErr::new(StatusCode::CONFLICT, message).with_code("database_mismatch");
             return Ok(Output::from(record).interrupted(error));
         }
         Ok(record.into())

@@ -50,6 +50,7 @@ impl RollupEngine {
             report.mismatched_cells += diff.mismatched_cells;
             report.missing_cells += diff.missing_cells;
             report.extra_cells += diff.extra_cells;
+            report.skipped_oversize_slices += diff.skipped_oversize_slices;
         }
         Ok(report)
     }
@@ -90,6 +91,7 @@ impl RollupEngine {
             mismatched_cells: diff.mismatched_cells,
             missing_cells: diff.missing_cells,
             extra_cells: diff.extra_cells,
+            skipped_oversize_slices: diff.skipped_oversize_slices,
         })
     }
 }

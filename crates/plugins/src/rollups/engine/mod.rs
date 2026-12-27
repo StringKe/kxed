@@ -54,7 +54,7 @@ pub struct TickReport {
 }
 
 /// 按天重算、回填与每晚重扫的工作类型。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RollupWorkKind {
     Rebuild,
@@ -84,11 +84,15 @@ pub struct CheckReport {
     pub mismatched_cells: usize,
     pub missing_cells: usize,
     pub extra_cells: usize,
+    pub skipped_oversize_slices: usize,
 }
 
 impl CheckReport {
     pub fn is_clean(&self) -> bool {
-        self.mismatched_cells == 0 && self.missing_cells == 0 && self.extra_cells == 0
+        self.mismatched_cells == 0
+            && self.missing_cells == 0
+            && self.extra_cells == 0
+            && self.skipped_oversize_slices == 0
     }
 
     pub fn diff_total(&self) -> usize {
@@ -257,6 +261,17 @@ impl RollupEngine {
             .schedule_rebuild(name, rollup.version(), from, to, rebuild_after, now)
             .await?;
         self.store.done_days().clear_range(name, from, to).await;
+        if let Some(rebuild_from) = row.rebuild_from {
+            let scope = crate::rollups::store::DoneDayScope::for_rebuild(
+                row.version,
+                rebuild_from,
+                row.rebuild_after,
+            );
+            self.store
+                .done_days()
+                .clear_range_scoped(name, &scope, from, to)
+                .await;
+        }
         Ok(row)
     }
 

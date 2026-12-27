@@ -412,7 +412,8 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 
 需要将本服务的标准化业务事实稳定暴露给下游数仓或其他服务对账时，用 `SourceFacts` 注册多张来源表 `FactSourceSpec`，并配合 `require_published_cutoff` 与 `into_fact_http_response` 挂载增量拉取与按日计数接口：
 
-- **严格水位线门控**：`list_facts` 仅返回 `updated_at < cutoff` 的记录，按 `(updated_at, fact, source_id)` 确定性归并翻页（`SinceCursor` 默认每页 `500` 条，上限 `5000` 条）；冷启动水位线未发布时 `cutoff_not_published_response()` 自动返回 503 并带 `Retry-After: 60`。
+- **严格水位线门控**：`list_facts` 仅返回 `updated_at < cutoff` 的记录，按 `(updated_at, fact, source_id)` 确定性归并翻页。通过 `FactPageOptions` 传入 `since_cursor`（`SinceCursor`）与 `limit`（默认每页 `200` 条，上限 `1000` 条）；复合游标 `SinceCursor.id`（`<fact>:<source_id>`）最长 `256` 字节，生成与接收共用同一校验规则，超限时在交付当前页前报错。冷启动水位线未发布时 `cutoff_not_published_response()` 自动返回 503 并带 `Retry-After: 60`。
+- **列类型要求**：`FactSourceSpec` 配置的 `amount_column` 支持常见整数列（`BIGINT`、`INTEGER`、`SMALLINT`、`TINYINT` 及常见无符号整数，溢出 `i64` 时报错，允许 `NULL`）；`voided_column` 支持布尔列（`BOOLEAN`）与常见整数列（非零视为已作废，允许 `NULL`）；`currency_column` 需为文本列（允许 `NULL`）。已配置列无法按上述类型解码时直接报错并指出列名，不会静默回退为有效或空值。
 - **每日对账**：`count_facts` 按 UTC 自然日与 `cutoff` 统计每日事实条数，支持为 MySQL/TiDB 配置 `.with_count_index_hint(...)`。
 
 ### 账本表迁移与测试辅助

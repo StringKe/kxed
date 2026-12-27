@@ -3,8 +3,9 @@
 use super::{RollupEngine, RollupWorkKind, WorkReport};
 use crate::rollups::clock::UtcDay;
 use crate::rollups::error::RollupError;
-use crate::rollups::store::WindowRow;
+use crate::rollups::store::{DoneDayScope, WindowRow};
 use sea_orm::prelude::DateTimeUtc;
+use std::collections::HashSet;
 
 impl RollupEngine {
     /// 手动为某张汇总表立即排期一次近 `rescan_days` 天的重扫（便于测试与运维显式触发）。
@@ -59,6 +60,7 @@ impl RollupEngine {
         &self,
         now: DateTimeUtc,
         published_at: DateTimeUtc,
+        skipped_in_run: &HashSet<(String, RollupWorkKind, UtcDay)>,
         report: &mut WorkReport,
     ) -> Result<Option<(String, RollupWorkKind, WindowRow, UtcDay)>, RollupError> {
         let windows = self.store.all_window_rows().await?;
@@ -77,6 +79,13 @@ impl RollupEngine {
                 .advance_over_done_days(&mut row, RollupWorkKind::Rebuild, now)
                 .await?
             {
+                if skipped_in_run.contains(&(
+                    rollup.name().to_owned(),
+                    RollupWorkKind::Rebuild,
+                    day,
+                )) {
+                    continue;
+                }
                 if row.crash_day == Some(day) && row.is_paused_at(now) {
                     report.paused_days += 1;
                     continue;
@@ -100,6 +109,10 @@ impl RollupEngine {
                 .advance_over_done_days(&mut row, RollupWorkKind::Rescan, now)
                 .await?
             {
+                if skipped_in_run.contains(&(rollup.name().to_owned(), RollupWorkKind::Rescan, day))
+                {
+                    continue;
+                }
                 if row.crash_day == Some(day) && row.is_paused_at(now) {
                     report.paused_days += 1;
                     continue;
@@ -121,18 +134,32 @@ impl RollupEngine {
         kind: RollupWorkKind,
         now: DateTimeUtc,
     ) -> Result<Option<UtcDay>, RollupError> {
-        let (from, mut next) = match kind {
+        let (from, mut next, scope) = match kind {
             RollupWorkKind::Rebuild => match (row.rebuild_from, row.rebuild_next) {
-                (Some(f), Some(n)) => (f, n),
+                (Some(f), Some(n)) => (
+                    f,
+                    n,
+                    DoneDayScope::for_rebuild(row.version, f, row.rebuild_after),
+                ),
                 _ => return Ok(None),
             },
             RollupWorkKind::Rescan => match (row.rescan_from, row.rescan_next) {
-                (Some(f), Some(n)) => (f, n),
+                (Some(f), Some(n)) => (
+                    f,
+                    n,
+                    DoneDayScope::for_rescan(row.version, f, row.rescanned_on),
+                ),
                 _ => return Ok(None),
             },
         };
         let mut changed = false;
-        while next >= from && self.store.done_days().is_done(&row.rollup, next).await {
+        while next >= from
+            && self
+                .store
+                .done_days()
+                .is_done_scoped(&row.rollup, &scope, next)
+                .await
+        {
             changed = true;
             match next.prev_day() {
                 Some(prev) if prev >= from => next = prev,

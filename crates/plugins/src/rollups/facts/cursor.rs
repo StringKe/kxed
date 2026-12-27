@@ -29,10 +29,23 @@ impl SinceCursor {
             && (id.is_empty() || id.len() > MAX_CURSOR_ID_BYTES)
         {
             return Err(RollupError::invalid(format!(
-                "since_cursor.id must be 1..={MAX_CURSOR_ID_BYTES} bytes"
+                "since_cursor.id must be 1..={MAX_CURSOR_ID_BYTES} bytes, got {} bytes",
+                id.len()
             )));
         }
         Ok(())
+    }
+
+    /// 构造并按与接收端相同的规则校验 `<fact>:<source_id>` 下一页游标。
+    pub(crate) fn from_fact(
+        updated_at: DateTimeUtc,
+        fact: &str,
+        source_id: &str,
+    ) -> Result<Self, RollupError> {
+        let cursor = Self::new(updated_at, Some(format!("{fact}:{source_id}")));
+        cursor.validate()?;
+        let _ = cursor.split_fact_id()?;
+        Ok(cursor)
     }
 
     /// 解析 `<fact>:<source_id>` 复合游标标识。

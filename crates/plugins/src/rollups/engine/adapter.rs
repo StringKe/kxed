@@ -6,7 +6,7 @@ use crate::rollups::clock::{UtcDay, sub_duration};
 use crate::rollups::error::RollupError;
 use crate::rollups::model::{RollupMeasures, RollupSlice, RollupSpec, WatchedTableRule};
 use crate::rollups::snapshot::SnapshotCtx;
-use crate::rollups::store::{RollupLedgerStore, WindowRow};
+use crate::rollups::store::{DoneDayScope, RollupLedgerStore, WindowRow};
 use async_trait::async_trait;
 use sea_orm::DatabaseConnection;
 use sea_orm::prelude::DateTimeUtc;
@@ -27,6 +27,7 @@ pub(crate) struct DayCheckDiff {
     pub(crate) mismatched_cells: usize,
     pub(crate) missing_cells: usize,
     pub(crate) extra_cells: usize,
+    pub(crate) skipped_oversize_slices: usize,
 }
 
 /// 快照事务释放后持有的类型擦除重算结果，用于在写锁内与数据库现值做逐格 Diff。
@@ -88,6 +89,7 @@ impl<R: RollupSpec> RecomputedPayload for TypedRecomputed<R> {
                 mismatched_cells: 0,
                 missing_cells: 0,
                 extra_cells: 0,
+                skipped_oversize_slices: self.skipped_oversize_slices,
             });
         }
         let existing =
@@ -108,6 +110,7 @@ impl<R: RollupSpec> RecomputedPayload for TypedRecomputed<R> {
             mismatched_cells,
             missing_cells,
             extra_cells,
+            skipped_oversize_slices: self.skipped_oversize_slices,
         })
     }
 }
@@ -288,11 +291,13 @@ async fn filter_rebuilding_slices<R: RollupSpec>(
     if from > next {
         return slices;
     }
+    let scope = DoneDayScope::for_rebuild(row.version, from, row.rebuild_after);
     let mut kept = Vec::with_capacity(slices.len());
     for slice in slices {
         let skip = match slice.day() {
             Some(day) if day >= from && day < next => {
-                !store.done_days().is_done(R::NAME, day).await
+                !store.done_days().is_done_scoped(R::NAME, &scope, day).await
+                    && !store.done_days().is_done(R::NAME, day).await
             }
             _ => false,
         };

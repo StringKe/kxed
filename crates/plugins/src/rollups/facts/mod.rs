@@ -1,6 +1,7 @@
 //! 跨服务增量事实流接口：`FactFeed`、`SourceFacts`、`FactSourceSpec` 与 503 + `Retry-After: 60` 水位线门控辅助。
 
 mod cursor;
+mod decode;
 mod source_facts;
 mod source_spec;
 

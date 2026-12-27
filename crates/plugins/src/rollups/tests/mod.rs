@@ -1,3 +1,9 @@
+#[cfg(feature = "seaorm-sqlite")]
+mod audit_engine;
+#[cfg(feature = "seaorm-sqlite")]
+mod audit_facts;
+#[cfg(feature = "seaorm-sqlite")]
+mod audit_support;
 mod drain_surfaces;
 
 use crate::rollups::{RollupsGuardMode, UnmarkedSourceWriteError, WatchedTableRule, WriteGuard};

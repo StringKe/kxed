@@ -1,5 +1,6 @@
 //! 账本存储：管理 `rollup_windows` 与 `rollup_marks` 两张表、写锁互斥与并发 `DoneDays` 协调。
 
+mod done_days;
 mod ledger;
 mod lock;
 mod marks;
@@ -8,8 +9,10 @@ mod sql;
 mod tables;
 mod windows;
 
+pub(crate) use done_days::DoneDayScope;
+pub use done_days::DoneDays;
 pub use ledger::RollupLedgerStore;
-pub use lock::{DoneDays, RollupWriteLock, WriteLockGuard};
+pub use lock::{RollupWriteLock, WriteLockGuard};
 pub use marks::MarkRow;
 pub use tables::RollupTables;
 pub use windows::WindowRow;

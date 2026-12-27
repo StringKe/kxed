@@ -1,14 +1,14 @@
 //! 基于多源表声明的默认 `FactFeed` 实现 `SourceFacts`：按 `(updated_at, fact, source_id)` 确定性归并翻页与逐日计数。
 
+use super::decode::{cast_text_expr, decode_fact_row, text_order_expr, text_param_expr};
 use super::source_spec::FactSourceSpec;
 use super::{FactCountEntry, FactFeed, FactPage, FactPageOptions, FactRecord, SinceCursor};
-use crate::rollups::clock::{UtcDay, datetime_to_micros, micros_to_datetime};
+use crate::rollups::clock::{UtcDay, datetime_to_micros};
 use crate::rollups::error::RollupError;
 use crate::seaorm::SqlDialect;
 use async_trait::async_trait;
 use sea_orm::prelude::DateTimeUtc;
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, QueryResult, Statement, Value};
-use serde_json::Value as JsonValue;
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement, Value};
 use std::collections::BTreeMap;
 
 /// 按事实名字典序组合多个 `FactSourceSpec` 的通用 `FactFeed`。
@@ -88,12 +88,14 @@ impl FactFeed for SourceFacts {
         let has_more = merged.len() > options.limit;
         merged.truncate(options.limit);
         let next_cursor = if has_more {
-            merged.last().map(|last| {
-                SinceCursor::new(
+            match merged.last() {
+                Some(last) => Some(SinceCursor::from_fact(
                     last.updated_at,
-                    Some(format!("{}:{}", last.fact, last.source_id)),
-                )
-            })
+                    &last.fact,
+                    &last.source_id,
+                )?),
+                None => None,
+            }
         } else {
             None
         };
@@ -192,6 +194,10 @@ async fn query_source_page(
     let p_cutoff = push_param(&mut params, Value::from(datetime_to_micros(cutoff)));
     where_parts.push(format!("{} < {p_cutoff}", spec.updated_at_column));
 
+    let source_id_select = cast_text_expr(backend, &spec.id_column);
+    let member_id_select = cast_text_expr(backend, &spec.member_id_column);
+    let source_id_order = text_order_expr(backend, &spec.id_column);
+
     if let Some((since_at, fact_id)) = cursor {
         let since_us = datetime_to_micros(since_at);
         match fact_id {
@@ -210,10 +216,10 @@ async fn query_source_page(
                     let p1 = push_param(&mut params, Value::from(since_us));
                     let p2 = push_param(&mut params, Value::from(since_us));
                     let p3 = push_param(&mut params, Value::from(cursor_source_id.to_owned()));
+                    let p3_cmp = text_param_expr(backend, &p3);
                     where_parts.push(format!(
-                        "({upd} > {p1} OR ({upd} = {p2} AND CAST({id} AS TEXT) > {p3}))",
+                        "({upd} > {p1} OR ({upd} = {p2} AND {source_id_order} > {p3_cmp}))",
                         upd = spec.updated_at_column,
-                        id = spec.id_column,
                     ));
                 }
             }
@@ -221,13 +227,11 @@ async fn query_source_page(
     }
 
     let sql = format!(
-        "SELECT CAST({id} AS TEXT) AS source_id, CAST({member} AS TEXT) AS member_id, \
+        "SELECT {source_id_select} AS source_id, {member_id_select} AS member_id, \
          {upd} AS updated_at, {occ} AS occurred_at, \
          {amount_expr} AS amount, {currency_expr} AS currency, {voided_expr} AS voided \
          FROM {table} WHERE {where_clause} \
-         ORDER BY {upd} ASC, CAST({id} AS TEXT) ASC LIMIT {limit}",
-        id = spec.id_column,
-        member = spec.member_id_column,
+         ORDER BY {upd} ASC, {source_id_order} ASC LIMIT {limit}",
         upd = spec.updated_at_column,
         occ = spec.occurred_at_column,
         table = spec.table,
@@ -241,37 +245,6 @@ async fn query_source_page(
     rows.iter()
         .map(|row| decode_fact_row(row, fact_name, spec))
         .collect()
-}
-
-fn decode_fact_row(
-    row: &QueryResult,
-    fact_name: &str,
-    spec: &FactSourceSpec,
-) -> Result<FactRecord, RollupError> {
-    let map_err = |error: sea_orm::DbErr| RollupError::database("decode fact row", &error);
-    let source_id: String = row.try_get("", "source_id").map_err(map_err)?;
-    let member_id: String = row.try_get("", "member_id").map_err(map_err)?;
-    let updated_us: i64 = row.try_get("", "updated_at").map_err(map_err)?;
-    let occurred_us: i64 = row.try_get("", "occurred_at").map_err(map_err)?;
-    let amount: Option<i64> = row.try_get("", "amount").unwrap_or(None);
-    let currency: Option<String> = row.try_get("", "currency").unwrap_or(None);
-    let voided_int: i64 = row.try_get("", "voided").unwrap_or(0);
-    let updated_at = micros_to_datetime(updated_us);
-    let occurred_at = micros_to_datetime(occurred_us);
-    Ok(FactRecord {
-        fact: fact_name.to_owned(),
-        source_id,
-        member_id,
-        occurred_at,
-        updated_at,
-        business_day: UtcDay::from_datetime(occurred_at),
-        business_line: spec.business_line.clone(),
-        amount,
-        currency,
-        voided: voided_int != 0,
-        attributes: JsonValue::Object(Default::default()),
-        version: spec.version,
-    })
 }
 
 fn placeholder(backend: DbBackend, index: usize) -> String {

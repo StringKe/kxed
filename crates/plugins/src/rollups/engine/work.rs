@@ -7,9 +7,10 @@ use super::{RegisteredRollup, RollupEngine, RollupWorkKind, WorkReport};
 use crate::rollups::clock::{UtcDay, sub_duration};
 use crate::rollups::error::RollupError;
 use crate::rollups::metrics;
-use crate::rollups::store::{APP_WINDOW_KEY, WindowRow, WriteLockGuard};
+use crate::rollups::store::{APP_WINDOW_KEY, DoneDayScope, WindowRow, WriteLockGuard};
 use kxed_utils::algo::chunk_by_count;
 use sea_orm::prelude::DateTimeUtc;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,6 +21,8 @@ struct SingleDayOutcome {
     drifted_cells: u64,
     split_batches: usize,
     skipped_oversize_slices: usize,
+    day_complete: bool,
+    stale_version: bool,
 }
 
 struct DayWorkTask {
@@ -68,10 +71,13 @@ impl RollupEngine {
         self.maybe_schedule_nightly_rescan(now).await?;
         let dialect = self.snapshot.detect_dialect(self.store.db()).await?;
         let limit = max_days.unwrap_or(usize::MAX);
+        let mut skipped_in_run: HashSet<(String, RollupWorkKind, UtcDay)> = HashSet::new();
+        let mut attempted_days = 0usize;
 
-        while report.processed_days < limit {
-            let Some((rollup_name, kind, mut window, day)) =
-                self.pick_next_day(now, published_at, &mut report).await?
+        while attempted_days < limit {
+            let Some((rollup_name, kind, mut window, day)) = self
+                .pick_next_day(now, published_at, &skipped_in_run, &mut report)
+                .await?
             else {
                 break;
             };
@@ -86,7 +92,16 @@ impl RollupEngine {
             };
             match self.process_single_day(task, &mut window).await {
                 Ok(day_outcome) => {
-                    report.processed_days += 1;
+                    if day_outcome.stale_version {
+                        skipped_in_run.insert((rollup_name, kind, day));
+                        continue;
+                    }
+                    attempted_days += 1;
+                    if day_outcome.day_complete {
+                        report.processed_days += 1;
+                    } else {
+                        skipped_in_run.insert((rollup_name, kind, day));
+                    }
                     report.written_rows =
                         report.written_rows.saturating_add(day_outcome.written_rows);
                     report.drifted_cells = report
@@ -185,11 +200,40 @@ impl RollupEngine {
                 .window_row(&window.rollup)
                 .await?
                 .unwrap_or_else(|| window.clone());
+            if fresh_row.version > rollup.version() {
+                lock.release().await;
+                tracing::warn!(
+                    rollup = rollup.name(),
+                    day = %day,
+                    ledger_version = fresh_row.version,
+                    code_version = rollup.version(),
+                    "skipping rollup day write because ledger version is newer than code"
+                );
+                *window = fresh_row;
+                return Ok(SingleDayOutcome {
+                    written_rows: 0,
+                    drifted_cells: 0,
+                    split_batches: prepared.split_batches,
+                    skipped_oversize_slices: 0,
+                    day_complete: false,
+                    stale_version: true,
+                });
+            }
             let still_valid_after = kind != RollupWorkKind::Rebuild
                 || fresh_row.rebuild_after.is_none_or(|after| cutoff >= after);
+            let day_complete = prepared.skipped_oversize_slices == 0;
+            let advance_progress = still_valid_after && day_complete;
+            let done_scope = match kind {
+                RollupWorkKind::Rebuild => fresh_row.rebuild_from.map(|from| {
+                    DoneDayScope::for_rebuild(fresh_row.version, from, fresh_row.rebuild_after)
+                }),
+                RollupWorkKind::Rescan => fresh_row.rescan_from.map(|from| {
+                    DoneDayScope::for_rescan(fresh_row.version, from, fresh_row.rescanned_on)
+                }),
+            };
 
             let mut updated = fresh_row;
-            if still_valid_after {
+            if advance_progress {
                 advance_cursor_past_day(&mut updated, kind, day);
                 if updated.crash_day == Some(day) {
                     updated.crash_count = 0;
@@ -197,16 +241,26 @@ impl RollupEngine {
                     updated.paused_until = None;
                 }
                 updated.updated_at = now;
+            } else if !day_complete {
+                tracing::warn!(
+                    rollup = rollup.name(),
+                    day = %day,
+                    skipped_oversize_slices = prepared.skipped_oversize_slices,
+                    "keeping rollup day pending because oversized slices were skipped"
+                );
             }
 
             let written = self
-                .commit_day_batches(&lock, &prepared.rows, &updated, still_valid_after)
+                .commit_day_batches(&lock, &prepared.rows, &updated, advance_progress)
                 .await;
             lock.release().await;
             let written = written?;
 
-            if still_valid_after {
-                self.store.done_days().mark_done(rollup.name(), day).await;
+            if advance_progress && let Some(scope) = done_scope {
+                self.store
+                    .done_days()
+                    .mark_done_scoped(rollup.name(), &scope, day)
+                    .await;
             }
             metrics::record_written_rows(rollup.name(), written);
             let drifted_cells = if kind == RollupWorkKind::Rescan && written > 0 {
@@ -227,6 +281,8 @@ impl RollupEngine {
                 drifted_cells,
                 split_batches: prepared.split_batches,
                 skipped_oversize_slices: prepared.skipped_oversize_slices,
+                day_complete,
+                stale_version: false,
             });
         }
     }
