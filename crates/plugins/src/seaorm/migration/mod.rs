@@ -45,6 +45,7 @@ pub(crate) async fn within_startup_auto_migrate<F: std::future::Future>(future: 
 }
 
 /// 当前是否正处于服务启动期的自动迁移路径（非显式 `migrate up` 命令或手工迁移调用）。
+#[cfg(feature = "domain-events-sql")]
 pub(crate) fn is_startup_auto_migrate() -> bool {
     STARTUP_AUTO_MIGRATE.try_with(|flag| *flag).unwrap_or(false)
 }

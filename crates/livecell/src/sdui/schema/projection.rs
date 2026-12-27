@@ -1,6 +1,8 @@
 //! Schema 记录投影与编辑页缺失字段合并：Repeater 与 Builder 按条目声明逐层过滤，仅保留必要条目身份，敏感旧值与未声明子键不进入页面状态。
 
-use super::dehydrate::{get_path, remove_path, set_path};
+#[cfg(feature = "fly")]
+use super::dehydrate::remove_path;
+use super::dehydrate::{get_path, set_path};
 use super::derived::{FieldSet, covers};
 use super::nested::NestedField;
 use super::{ClosureCtx, IntoSchema, Schema, SchemaSource};
@@ -47,15 +49,19 @@ impl Schema {
 
     /// 把当前 schema 声明的非敏感缺失字段从 `raw` 补进 `target`，保留 `target` 已有值（含显式覆写、空串、null 与脱敏）；
     /// Repeater 与 Builder 按条目声明逐层补齐并仅保留必要身份，且移除当前 schema 标为敏感的路径。
+    #[cfg(feature = "fly")]
     pub(crate) fn merge_missing_projection(&self, target: &mut Value, raw: &Value) {
         let entries = collect_projection_entries(self.clone().into_schema(), raw);
+        let secret_sentinel = crate::sdui::fields::SecretInput::existing_sentinel();
         let mut skipped: Vec<String> = Vec::new();
         for entry in entries {
             if skipped.iter().any(|prefix| covers(prefix, &entry.name)) {
                 continue;
             }
             if entry.field.sensitive {
-                remove_path(target, &entry.name);
+                if get_path(target, &entry.name) != Some(&secret_sentinel) {
+                    remove_path(target, &entry.name);
+                }
                 skipped.push(entry.name);
                 continue;
             }

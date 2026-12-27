@@ -73,9 +73,9 @@ pub use kxed_core::audit::SqlDialect;
 pub use kxed_macros::audit;
 pub use kxed_macros::lock_version;
 pub use kxed_macros::tenant;
-#[cfg(feature = "seaorm-migration")]
+#[cfg(all(feature = "seaorm-migration", feature = "domain-events-sql"))]
 pub(crate) use migration::is_startup_auto_migrate;
-#[cfg(all(test, feature = "seaorm-migration"))]
+#[cfg(all(test, feature = "seaorm-migration", feature = "domain-events-sql"))]
 pub(crate) use migration::within_startup_auto_migrate;
 
 #[cfg(feature = "seaorm-migration")]
