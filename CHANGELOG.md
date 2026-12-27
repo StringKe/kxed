@@ -1372,7 +1372,7 @@
 
 ### 修复
 
-- **修正导入按行受限列对同表其他字段条件与校验的影响（`kxed-livecell`：`fly`）**。逐行判定可写列时在移除受限列后对剩余列重新求值直至收敛，并处理自引用震荡；本行未采用的列等同于文件里没有该列，不再影响其他字段的取值、条件与校验，仅在回执中列出。
+- **修正导入按行受限列对同表其他字段条件与校验的影响（`kxed-livecell`：`fly`）**。逐行判定可写列时在移除受限列后对剩余列重新求值直至收敛，并处理自引用震荡；常规情况下本行未采用的列等同于文件里没有该列，不再影响其他字段的取值、条件与校验，仅在回执中列出。剩余限制：当某字段的只读条件引用自身（依据自身输入反复切换可写状态）时，仍可能连带丢弃同一行受它影响的其他列，并在回执中一并列为未采用，请核对导入回执（可省略该自锁列或按条件分文件导入）。
 
 - **动作两步预览确认框始终列出每个目标的记录标识（`kxed-livecell`：`fly`）**。`also_bulk` 批量预览在多条记录返回相同摘要且无明细时，以及单行与原生批量预览返回确认摘要时，确认框均完整列出受影响数量与每个目标的记录标识，避免不同选区呈现相同确认文案。
 
@@ -1394,7 +1394,7 @@
 
 - **多进程 SQL 存储内存库检查（`kxed-plugins`、`kxed-ledger`：`seaorm`、`domain-events-sql`、`identity-sql`、`webhook-sql`、`delivery-sql`、`ledger-sql`）**。统一按已建立连接与 `SeaOrmPlugin` 主库的实际共享性判定进程内状态，多进程或拆分角色拓扑下同步拦截绑定内存 SQLite 的框架 SQL 存储（DomainEvents、Identity、Webhook、Delivery、Nsh、Ledger、OAuthProvider、Cache）与内存主库配置，同时继续允许 SQLite 文件库与显式 `fabric.allow_process_local` 放行。
 
-- **领域事件 Outbox 同键保序加固（`kxed-plugins`：`domain-events-sql`、`seaorm`）**。兼容存量与滚动期空 `partition_key` 按 `entity_key` → `event_id` 回退参与同键顺序判断并保留 255 字符 `entity_key` 上限；按完整列与顺序 `(status, partition_key, id)` 核对排序索引且不自动删除同名错列索引；改用两阶段按去重键查询最早阻塞位置与安全主键水位，消除热点键和同键大积压下的读放大；服务启动期自动迁移不再为存量表建该索引，须先执行显式 `migrate up`。
+- **领域事件 Outbox 同键认领加固（`kxed-plugins`：`domain-events-sql`、`seaorm`）**。兼容存量与滚动期空 `partition_key` 按 `entity_key` → `event_id` 回退参与同键判断并保留 255 字符 `entity_key` 上限；按完整列与顺序 `(status, partition_key, id)` 核对排序索引且不自动删除同名错列索引；改用两阶段按去重键查询最早阻塞位置与安全主键水位，减少热点键重复查询（MySQL 上同键大积压时单轮读取量仍随积压增长）；服务启动期自动迁移不再为存量表建该索引，须先执行显式 `migrate up`。完整顺序承诺与边界见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 
 - **Fly 两步预览确认收紧（`kxed-livecell`：`fly`）**。声明 `.with_preview()` 的动作在预览返回 `None` 时不再直接执行，统一进入确认框并标明无预览详情、确认前零写；`also_bulk` 多行合并预览完整保留全部目标摘要、明细与受影响数量，与最终执行集合保持一致。
 - **收紧对象存储按版本读写删校验并禁止退回当前对象与「先查后删」（`kxed-plugins`：`object-store`）**。收紧 `ObjectStoreClient::head_version`、`get_version` 与 `delete_version` 语义：后端不支持版本或未确认返回元数据版本号与请求一致时明确返回 `NotSupported`，不再退回当前对象或返回当前字节；`delete_version` 彻底移除「先查后删」，仅通过原生 `VersionedDeleter`（`ObjectStoreClient::with_version_deleter`）按指定版本原子删除，不支持原生按版本删除的后端直接返回 `NotSupported` 且不再误删当前对象；不带版本的普通 `head`、`get`、`delete` 行为不变。
@@ -1422,7 +1422,7 @@
 
 - **生产 `all` 拓扑强制显式声明 `server.multi_process`，注入的内存/本机后端不再绕过本地数据面守卫（`kxed`、`kxed-plugins`、`kxed-ledger`、`kxed-runtime`）**。生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且无 Fabric 组网运行时，要求显式设置 `server.multi_process`（`true` 或 `false`），省略时在 `config check` 与启动期报错并给出填写指引（开发与测试环境保持默认）；同时将通过 `with_store` 显式注入的进程内内存或本机目录存储（`DomainEvents`、`Identity`、`Webhook`、`Delivery`、`Nsh`、`ReliablePush`、`Ledger`）统一纳入 `ProcessTopology` 本地数据面守卫，不再绕过检查。
 
-- **领域事件 Outbox 同顺序键不再越序投递，并消除 MySQL 百万已送历史行主索引扫描（`kxed-plugins`：`domain-events`、`domain-events-sql`）**。修复同一顺序键在多实例并发认领或首条失败退避时后一条越过前一条投递的问题；新增 `kxed_domain_outbox_partition (status, partition_key, id)` 在线迁移索引与缺索引 fail-closed 检查，支持同键连续多条批量认领与退避交还租约，候选查询改为 `ORDER BY o.id + 0 LIMIT ?` 避免 MySQL 8.4 沿主键扫描百万已送历史行，并在[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)明确顺序口径、死信放行与先迁移后滚动升级要求。
+- **改善领域事件 Outbox 常规同键事件的认领顺序，并消除 MySQL 百万已送历史行主索引扫描（`kxed-plugins`：`domain-events`、`domain-events-sql`）**。改善同一常规顺序键在正常情况下的多实例并发认领与首条失败退避等待表现（前一条晚提交时仍可能被后一条越过，严格先后须按业务版本号判断）；新增 `kxed_domain_outbox_partition (status, partition_key, id)` 在线迁移索引与缺索引 fail-closed 检查，支持同键连续多条批量认领与退避交还租约，候选查询改为 `ORDER BY o.id + 0 LIMIT ?` 避免 MySQL 8.4 沿主键扫描百万已送历史行，并在[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)明确顺序承诺与边界、死信放行及先迁移后滚动升级要求。
 
 - **同页多张 `FlyForm` 跨节点重挂后各自保留版本与草稿保护（`kxed-livecell`：`fly`）**。修复同页多张带乐观锁版本列的 `FlyForm` 跨节点重挂时，`MountCtx` 恢复上下文与 `RenderCtx` 恢复签章槽位被首张表单独占导致后续表单丢失版本校验、将旧草稿携带新版本提交的问题；改为按表单作用域独立签发、验证并单次消费绑定作用域的恢复证明，与表单注册顺序和渲染顺序无关。
 
