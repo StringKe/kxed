@@ -267,6 +267,17 @@ impl ObjectStoreClient {
             Err(_) => Err(ObjectStoreError::TimedOut),
         }
     }
+
+    /// 非幂等提交类写操作的限时封装：超时后请求可能已在存储端生效，映射为 [`ObjectStoreError::CommitUnknown`]（`FailureClass::Indeterminate`），防止调用方按未执行自动重试。
+    pub(crate) async fn bounded_commit<T>(
+        &self,
+        operation: impl Future<Output = object_store::Result<T>>,
+    ) -> Result<T, ObjectStoreError> {
+        match self.bounded(operation).await {
+            Err(ObjectStoreError::TimedOut) => Err(ObjectStoreError::CommitUnknown),
+            other => other,
+        }
+    }
 }
 
 fn map_store_error(error: object_store::Error) -> ObjectStoreError {

@@ -24,7 +24,7 @@ pub enum ObjectStoreError {
     /// `variant` 的原图不是支持的图片格式、解码失败，或超过字节与像素上限；输入问题，重试不会成功。
     #[error("object is not a supported image")]
     InvalidImage,
-    /// 分片上传的合并请求（`ObjectWriter::finish`）超过 `timeout`：存储端可能已经合并出对象，也可能没有。
+    /// 非幂等提交类写操作（`ObjectWriter::finish` 合并阶段、`put_create`、`rename`、TUS `complete_multipart`）超过 `timeout`：存储端可能已经生效，也可能没有。
     #[error("object store commit outcome is unknown")]
     CommitUnknown,
     #[error(transparent)]

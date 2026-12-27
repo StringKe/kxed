@@ -177,7 +177,7 @@ const WRITE_PEAK: u64 = ((PARTS_IN_FLIGHT + 1) * PART_SIZE) as u64;
 pub struct ObjectWriter {
     stores: ObjectStoreClient,
     path: Path,
-    upload: WriteMultipart,
+    upload: Option<WriteMultipart>,
     remote: Remote,
     committing: Committing,
     /// 第一次 `write` 一次取足的写缓冲额度，`finish`、`abort` 或丢弃时归还。
@@ -185,6 +185,10 @@ pub struct ObjectWriter {
     /// 调用方声明的内容字节数上限；准入额度按 `min(上限, 峰值)` 取，写入超出时报错。
     bound: Option<u64>,
     written: u64,
+    /// 写入或上限/额度校验失败后置为 `true`，拒绝后续 `write` 与 `finish`，防止提交不完整数据。
+    poisoned: bool,
+    /// 已通过 `finish` 或 `abort` 接管底层上传清理时置为 `true`，否则 `Drop` 触发后台 abort。
+    settled: bool,
 }
 
 impl ObjectWriter {
@@ -198,20 +202,40 @@ impl ObjectWriter {
         Self {
             stores,
             path,
-            upload: WriteMultipart::new_with_chunk_size(Box::new(shared), PART_SIZE),
+            upload: Some(WriteMultipart::new_with_chunk_size(
+                Box::new(shared),
+                PART_SIZE,
+            )),
             remote,
             committing,
             held: None,
             bound,
             written: 0,
+            poisoned: false,
+            settled: false,
         }
     }
 
+    fn poisoned_error(&self) -> ObjectStoreError {
+        ObjectStoreError::Store(object_store::Error::Precondition {
+            path: self.path.to_string(),
+            source: "object writer is poisoned after a previous write failure".into(),
+        })
+    }
+
     /// 首次写入按峰值 40 MiB 一次取足额度，后续写入沿用该额度，并发上传不会各占一部分互相等；创建时声明了字节数上限的，峰值取 `min(上限, 40 MiB)`；超过整个额度时按整个额度。
-    /// 额度与在途分片的等待都受 `timeout` 约束，等不到额度返回 `Busy`。某片失败或额度等不到时调用方随后 [`Self::abort`]。
+    /// 额度与在途分片的等待都受 `timeout` 约束，等不到额度返回 `Busy`。任一校验或分片写入失败后会毒化句柄，拒绝后续 `write` 与 `finish`，调用方可显式 [`Self::abort`] 或直接丢弃由后台清理。
     pub async fn write(&mut self, mut bytes: Bytes) -> Result<(), ObjectStoreError> {
-        self.written += bytes.len() as u64;
-        if self.bound.is_some_and(|bound| self.written > bound) {
+        if self.poisoned {
+            return Err(self.poisoned_error());
+        }
+        let next_written = self.written.checked_add(bytes.len() as u64);
+        if next_written.is_none()
+            || self
+                .bound
+                .is_some_and(|bound| next_written.is_some_and(|total| total > bound))
+        {
+            self.poisoned = true;
             return Err(ObjectStoreError::Store(object_store::Error::Generic {
                 store: "ObjectWriter",
                 source: "content exceeds the declared size bound".into(),
@@ -220,57 +244,79 @@ impl ObjectWriter {
         if self.held.is_none() {
             let peak = self.bound.map_or(WRITE_PEAK, |bound| bound.min(WRITE_PEAK));
             let budget = &self.stores.write_budget;
-            self.held = Some(budget.reserve(peak, self.stores.timeout).await?);
+            match budget.reserve(peak, self.stores.timeout).await {
+                Ok(permit) => self.held = Some(permit),
+                Err(error) => {
+                    self.poisoned = true;
+                    return Err(error);
+                }
+            }
         }
         // 每次至多放入一片，在途片数与缓冲因此不超过峰值，与调用方一次交来多少字节无关。
         while !bytes.is_empty() {
-            self.stores
-                .bounded(self.upload.wait_for_capacity(PARTS_IN_FLIGHT))
-                .await?;
+            let Some(upload) = self.upload.as_mut() else {
+                self.poisoned = true;
+                return Err(self.poisoned_error());
+            };
+            if let Err(error) = self
+                .stores
+                .bounded(upload.wait_for_capacity(PARTS_IN_FLIGHT))
+                .await
+            {
+                self.poisoned = true;
+                return Err(error);
+            }
             let part = bytes.split_to(bytes.len().min(PART_SIZE));
-            self.upload.put(part);
+            let part_len = part.len() as u64;
+            upload.put(part);
+            self.written += part_len;
         }
         Ok(())
     }
 
     /// 上传剩余分片并合并成对象。分片失败时底层已清理分片；还在等分片时超时返回 `TimedOut`，对象不会出现；合并请求发出后超时返回 [`ObjectStoreError::CommitUnknown`]，存储端可能已经合并。两种超时都由后台继续 abort。
+    /// 若句柄此前已因写入或超限失败而被毒化，则立即拒绝提交并由 `Drop` 触发后台清理。
     /// 具名 disk 配了 `mirror_to` 时，主存储合并成功后再把整个对象复制到镜像，镜像失败按 `mirror_policy` 处理。
-    pub async fn finish(self) -> Result<PutResult, ObjectStoreError> {
+    pub async fn finish(mut self) -> Result<PutResult, ObjectStoreError> {
         let started = Instant::now();
-        let Self {
-            stores,
-            path,
-            upload,
-            remote,
-            committing,
-            held,
-            written,
-            ..
-        } = self;
-        let merged = match stores.bounded(upload.finish()).await {
+        let upload = (!self.poisoned).then(|| self.upload.take()).flatten();
+        let Some(upload) = upload else {
+            let error = self.poisoned_error();
+            self.stores.observe_mutation(
+                ObjectStoreOperation::Put,
+                &self.path,
+                None,
+                Some(self.written),
+                started,
+                Some(&error),
+            );
+            return Err(error);
+        };
+        let merged = match self.stores.bounded(upload.finish()).await {
             Err(ObjectStoreError::TimedOut) => {
-                abort_in_background(remote);
-                if committing.load(Ordering::SeqCst) {
+                abort_in_background(self.remote.clone());
+                self.settled = true;
+                if self.committing.load(Ordering::SeqCst) {
                     Err(ObjectStoreError::CommitUnknown)
                 } else {
                     Err(ObjectStoreError::TimedOut)
                 }
             }
-            merged => merged,
+            outcome => {
+                self.settled = true;
+                outcome
+            }
         };
-        drop(held);
+        drop(self.held.take());
         let outcome = match merged {
-            Ok(merged) => match stores.mirror_object(&path).await {
-                Ok(()) => Ok(merged),
-                Err(error) => Err(error),
-            },
+            Ok(merged) => self.stores.mirror_object(&self.path).await.map(|()| merged),
             Err(error) => Err(error),
         };
-        stores.observe_mutation(
+        self.stores.observe_mutation(
             ObjectStoreOperation::Put,
-            &path,
+            &self.path,
             None,
-            Some(written),
+            Some(self.written),
             started,
             outcome.as_ref().err(),
         );
@@ -279,17 +325,24 @@ impl ObjectWriter {
 
     /// 放弃这次上传并清理已上传的分片，对象不会出现。
     /// 超过 `timeout` 返回 `TimedOut`，清理在后台继续，存储恢复后分片随之清掉。
-    pub async fn abort(self) -> Result<(), ObjectStoreError> {
-        let Self {
-            stores,
-            upload,
-            remote,
-            ..
-        } = self;
-        let aborted = stores.bounded(upload.abort()).await;
+    pub async fn abort(mut self) -> Result<(), ObjectStoreError> {
+        let Some(upload) = self.upload.take() else {
+            self.settled = true;
+            return Ok(());
+        };
+        let aborted = self.stores.bounded(upload.abort()).await;
         if matches!(aborted, Err(ObjectStoreError::TimedOut)) {
-            abort_in_background(remote);
+            abort_in_background(self.remote.clone());
         }
+        self.settled = true;
         aborted
+    }
+}
+
+impl Drop for ObjectWriter {
+    fn drop(&mut self) {
+        if !self.settled {
+            abort_in_background(self.remote.clone());
+        }
     }
 }

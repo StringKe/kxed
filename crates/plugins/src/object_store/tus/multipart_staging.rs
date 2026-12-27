@@ -114,7 +114,11 @@ pub(crate) async fn complete_multipart(
         .map(|content_id| PartId { content_id })
         .collect();
     let result = store
-        .bounded(multipart.complete_multipart(target_path, &multipart_id.to_owned(), part_ids))
+        .bounded_commit(multipart.complete_multipart(
+            target_path,
+            &multipart_id.to_owned(),
+            part_ids,
+        ))
         .await?;
     store.mirror_object(target_path).await?;
     if let Some(key) = tail_key
@@ -147,4 +151,70 @@ pub(crate) async fn abort_multipart(
         .map_err(|error| TusError::SessionFailed(format!("invalid staging key: {error}")))?;
     delete_or_ignore_not_found(store, &tail_path).await?;
     Ok(parts_count.max(1) as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::object_store::ObjectStoreError;
+    use kxed_core::{CallFailure, FailureClass};
+    use object_store::multipart::MultipartStore;
+    use object_store::{MultipartId, PutPayload};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    #[derive(Debug)]
+    struct HangingCompleteMultipart;
+
+    #[async_trait::async_trait]
+    impl MultipartStore for HangingCompleteMultipart {
+        async fn create_multipart(&self, _path: &ObjectPath) -> object_store::Result<MultipartId> {
+            Ok("mp-1".to_owned())
+        }
+
+        async fn put_part(
+            &self,
+            _path: &ObjectPath,
+            _id: &MultipartId,
+            _part_idx: usize,
+            _data: PutPayload,
+        ) -> object_store::Result<PartId> {
+            Ok(PartId {
+                content_id: "etag-0".to_owned(),
+            })
+        }
+
+        async fn complete_multipart(
+            &self,
+            _path: &ObjectPath,
+            _id: &MultipartId,
+            _parts: Vec<PartId>,
+        ) -> object_store::Result<PutResult> {
+            std::future::pending().await
+        }
+
+        async fn abort_multipart(
+            &self,
+            _path: &ObjectPath,
+            _id: &MultipartId,
+        ) -> object_store::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn complete_multipart_timeout_maps_to_indeterminate_commit_unknown() {
+        let store = ObjectStoreClient::memory()
+            .with_multipart_store(Arc::new(HangingCompleteMultipart))
+            .with_timeout(Duration::from_millis(30));
+        let path = ObjectPath::from("uploads/big.bin");
+        let error = complete_multipart(&store, &path, "mp-1", vec!["etag-0".to_owned()], None)
+            .await
+            .expect_err("hanging complete_multipart must time out");
+        assert!(
+            matches!(error, TusError::Store(ObjectStoreError::CommitUnknown)),
+            "{error:?}"
+        );
+        assert_eq!(error.class(), FailureClass::Indeterminate);
+    }
 }

@@ -109,7 +109,7 @@ impl ObjectStoreClient {
         };
         let outcome = async {
             let written = self
-                .bounded(self.store.put_opts(path, payload.clone(), options))
+                .bounded_commit(self.store.put_opts(path, payload.clone(), options))
                 .await?;
             self.mirror_put(path, payload, Attributes::new()).await?;
             Ok(written)

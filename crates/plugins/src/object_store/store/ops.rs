@@ -75,7 +75,7 @@ impl ObjectStoreClient {
     pub async fn rename(&self, from: &Path, to: &Path) -> Result<(), ObjectStoreError> {
         let started = Instant::now();
         let outcome = async {
-            self.bounded(self.store.rename(from, to)).await?;
+            self.bounded_commit(self.store.rename(from, to)).await?;
             self.mirror_rename(from, to).await
         }
         .await;
