@@ -109,6 +109,14 @@ impl SimulatedRedisStream {
         self.state.lock().pel.len()
     }
 
+    pub(crate) fn pending_owner(&self, id: &str) -> Option<String> {
+        self.state
+            .lock()
+            .pel
+            .get(id)
+            .map(|entry| entry.owner.clone())
+    }
+
     pub(crate) fn acked_count(&self) -> usize {
         self.state.lock().acked_ids.len()
     }

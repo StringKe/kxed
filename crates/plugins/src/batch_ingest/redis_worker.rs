@@ -2,7 +2,6 @@
 
 use crate::batch_ingest::flush_engine::FlushEngine;
 use crate::batch_ingest::redis_buffer::RedisPipelineInner;
-use crate::batch_ingest::redis_protocol::RedisStreamEntry;
 pub(crate) use crate::batch_ingest::redis_worker_flush::fail_flush_waiters;
 use crate::batch_ingest::redis_worker_flush::{
     PendingRecord, flush_pending_records, ingest_stream_entries, resolve_flush_waiters,
@@ -87,10 +86,8 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
                 watcher.abort();
                 match result {
                     Ok(entries) => {
-                        // 停领时还挂着的读取拿到的消息不处理、不 ACK，推进 PEL 空闲时间以便其他实例尽快接手。
-                        if is_paused(&inner) {
-                            release_unprocessed_entries(&inner, &entries).await;
-                        } else {
+                        // 停领时迟到的读取回包不处理、不 ACK，也不改动 PEL 所有者与空闲时间，留在 PEL 等空闲到期后由其他实例接手。
+                        if !is_paused(&inner) {
                             ingest_stream_entries(
                                 &inner,
                                 entries,
@@ -228,7 +225,6 @@ async fn claim_idle_entries<T: Clone + Send + 'static>(
         claimed.next_cursor
     };
     if is_paused(inner) {
-        release_unprocessed_entries(inner, &claimed.entries).await;
         return;
     }
     if !claimed.deleted_ids.is_empty() {
@@ -272,32 +268,4 @@ fn spawn_pause_cancel_watcher<T: Clone + Send + 'static>(
             }
         }
     })
-}
-
-async fn release_unprocessed_entries<T: Clone + Send + 'static>(
-    inner: &RedisPipelineInner<T>,
-    entries: &[RedisStreamEntry],
-) {
-    if entries.is_empty() {
-        return;
-    }
-    let ids: Vec<String> = entries.iter().map(|entry| entry.id.clone()).collect();
-    if let Err(error) = inner
-        .transport
-        .release_pending(
-            &inner.stream_key,
-            &inner.group,
-            &inner.consumer,
-            &ids,
-            inner.config.redis_claim_idle_timeout,
-        )
-        .await
-    {
-        tracing::warn!(
-            pipeline = %inner.pipeline,
-            count = ids.len(),
-            error = %error,
-            "failed to advance PEL idle time for unprocessed entries during drain"
-        );
-    }
 }

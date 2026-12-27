@@ -1372,6 +1372,8 @@
 
 ### 修复
 
+- **移除批量写入 Redis Streams 停机时的主动归还动作（`kxed-plugins`：`batch-ingest-redis`）**。退役实例收到迟到的读取或认领回包时不再执行 `XCLAIM ... IDLE JUSTID` 主动归还，避免覆盖已接手实例的 PEL 所有者与空闲计时；已读到但未处理的消息留在待处理列表（PEL）中，待 `batch_ingest.redis_claim_idle_timeout` 到期后由其他实例经 `XAUTOCLAIM` 接管。见[批量写入](crates/plugins/docs/BATCH-INGEST.md)。
+
 - **统一 TypeScript RPC 客户端三阶段主动取消的 `AbortError` 与 `cause` 语义（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。`abortReason` 在发送前、连接中与发送后三个阶段均统一抛出 `AbortError`，并将自定义取消原因保留到 `cause`；发送后在途取消继续保留 `requestSent` 与 `indeterminate` 元信息且不自动重发；同步刷新生成客户端与页面脚本产物。
 
 - **Fly 导入表头消歧与按行受限列处理（`kxed-livecell`：`fly`）**。导入列映射改为按「精确字段名 → 唯一归一化字段名 → 唯一标签」顺序匹配，存在重名标签、大小写歧义或与受限字段同名冲突时在写入第一行前整份拒绝并指明表头；每行按实际数据求值字段可见性与可编辑性，受限列的上传值不予采用并在回执写明，同时保留服务端默认值与既有未知列忽略行为。

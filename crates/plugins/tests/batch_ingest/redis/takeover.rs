@@ -284,8 +284,7 @@ async fn redis_stream_pipeline_pauses_and_resumes_with_background_drain() {
 }
 
 #[tokio::test]
-async fn shutdown_during_group_create_skips_autoclaim_and_in_flight_read_releases_without_processing()
- {
+async fn shutdown_during_group_create_skips_autoclaim_and_late_read_leaves_pel_untouched() {
     use async_trait::async_trait;
     use kxed_plugins::batch_ingest::redis_protocol::{
         RedisAutoClaimReply, RedisStreamEntry, RedisStreamTransport,
@@ -296,111 +295,82 @@ async fn shutdown_during_group_create_skips_autoclaim_and_in_flight_read_release
     use tokio_util::sync::CancellationToken;
 
     struct GateTransport {
+        inner: SimulatedRedisStream,
         group_blocked: Notify,
         group_allow: Notify,
         autoclaim_calls: AtomicUsize,
-        xack_calls: AtomicUsize,
-        released_ids: parking_lot::Mutex<Vec<String>>,
-        return_entry_on_cancel: bool,
+        delay_read_reply: bool,
     }
 
     #[async_trait]
     impl RedisStreamTransport for GateTransport {
         async fn xadd_capped(
             &self,
-            _k: &str,
-            _n: usize,
-            _f: Vec<(String, String)>,
+            k: &str,
+            n: usize,
+            f: Vec<(String, String)>,
         ) -> Result<String, String> {
-            Ok("1-0".to_owned())
+            self.inner.xadd_capped(k, n, f).await
         }
 
-        async fn xgroup_create_mkstream(&self, _k: &str, _g: &str) -> Result<(), String> {
-            if !self.return_entry_on_cancel {
+        async fn xgroup_create_mkstream(&self, k: &str, g: &str) -> Result<(), String> {
+            if !self.delay_read_reply {
                 self.group_blocked.notify_one();
                 self.group_allow.notified().await;
             }
-            Ok(())
+            self.inner.xgroup_create_mkstream(k, g).await
         }
 
         async fn xreadgroup(
             &self,
-            _k: &str,
-            _g: &str,
-            _c: &str,
-            _n: usize,
-            _b: Option<Duration>,
+            k: &str,
+            g: &str,
+            c: &str,
+            n: usize,
+            b: Option<Duration>,
         ) -> Result<Vec<RedisStreamEntry>, String> {
-            Ok(Vec::new())
+            self.inner.xreadgroup(k, g, c, n, b).await
         }
 
         async fn xreadgroup_cancellable(
             &self,
-            _k: &str,
-            _g: &str,
-            _c: &str,
-            _n: usize,
-            _b: Option<Duration>,
-            cancel: CancellationToken,
+            k: &str,
+            g: &str,
+            c: &str,
+            n: usize,
+            b: Option<Duration>,
+            _cancel: CancellationToken,
         ) -> Result<Vec<RedisStreamEntry>, String> {
-            if !self.return_entry_on_cancel {
+            if !self.delay_read_reply {
                 return Ok(Vec::new());
             }
-            self.group_blocked.notify_one();
-            cancel.cancelled().await;
-            let mut fields = BTreeMap::new();
-            fields.insert("v".to_owned(), "1".to_owned());
-            fields.insert("bytes".to_owned(), "32".to_owned());
-            fields.insert(
-                "payload".to_owned(),
-                serde_json::to_string(&OrderEvent {
-                    id: 909,
-                    poisoned: false,
-                })
-                .unwrap(),
-            );
-            Ok(vec![RedisStreamEntry {
-                id: "909-0".to_owned(),
-                fields,
-            }])
+            let items = self.inner.xreadgroup(k, g, c, n, b).await?;
+            if !items.is_empty() {
+                self.group_blocked.notify_one();
+                self.group_allow.notified().await;
+            }
+            Ok(items)
         }
 
         async fn xautoclaim(
             &self,
-            _k: &str,
-            _g: &str,
-            _c: &str,
-            _d: Duration,
-            _s: &str,
-            _n: usize,
+            k: &str,
+            g: &str,
+            c: &str,
+            d: Duration,
+            s: &str,
+            n: usize,
         ) -> Result<RedisAutoClaimReply, String> {
             self.autoclaim_calls.fetch_add(1, Ordering::SeqCst);
-            Ok(RedisAutoClaimReply {
-                next_cursor: "0-0".to_owned(),
-                entries: Vec::new(),
-                deleted_ids: Vec::new(),
-            })
+            self.inner.xautoclaim(k, g, c, d, s, n).await
         }
 
-        async fn release_pending(
-            &self,
-            _k: &str,
-            _g: &str,
-            _c: &str,
-            ids: &[String],
-            _min_idle: Duration,
-        ) -> Result<(), String> {
-            self.released_ids.lock().extend(ids.iter().cloned());
-            Ok(())
+        async fn xack(&self, k: &str, g: &str, i: &[String]) -> Result<u64, String> {
+            self.inner.xack(k, g, i).await
         }
 
-        async fn xack(&self, _k: &str, _g: &str, _i: &[String]) -> Result<u64, String> {
-            self.xack_calls.fetch_add(1, Ordering::SeqCst);
-            Ok(0)
-        }
-
-        async fn xlen(&self, _k: &str) -> Result<usize, String> {
-            Ok(1)
+        async fn xlen(&self, k: &str) -> Result<usize, String> {
+            self.inner.xlen(k).await
         }
     }
 
@@ -409,12 +379,11 @@ async fn shutdown_during_group_create_skips_autoclaim_and_in_flight_read_release
     let state = AppState::default();
     state.insert("test", drain.clone()).unwrap();
     let transport = Arc::new(GateTransport {
+        inner: SimulatedRedisStream::default(),
         group_blocked: Notify::new(),
         group_allow: Notify::new(),
         autoclaim_calls: AtomicUsize::new(0),
-        xack_calls: AtomicUsize::new(0),
-        released_ids: parking_lot::Mutex::new(Vec::new()),
-        return_entry_on_cancel: false,
+        delay_read_reply: false,
     });
     let sink = OrderSink::default();
     let spec = BatchPipelineSpec::new("orders", sink.clone()).with_json_codec();
@@ -438,22 +407,34 @@ async fn shutdown_during_group_create_skips_autoclaim_and_in_flight_read_release
     assert_eq!(transport.autoclaim_calls.load(Ordering::SeqCst), 0);
     assert!(sink.flushed.lock().is_empty());
 
-    // 2. 挂起的 XREADGROUP 在停领竞态瞬间拿到条目：不处理、不 ACK，并调用 release_pending 交接。
+    // 2. 退役实例迟到的 XREADGROUP 回包：不处理、不 ACK、不改动 PEL 所有者与空闲时间。
+    let shared = SimulatedRedisStream::default();
+    let payload = serde_json::to_string(&OrderEvent {
+        id: 909,
+        poisoned: false,
+    })
+    .unwrap();
+    let entry_id = shared.inject_raw(BTreeMap::from([
+        ("v".to_owned(), "1".to_owned()),
+        ("bytes".to_owned(), "32".to_owned()),
+        ("payload".to_owned(), payload),
+    ]));
+
     let drain2 = kxed_core::plugin::BackgroundDrain::new();
     let state2 = AppState::default();
     state2.insert("test", drain2.clone()).unwrap();
     let transport2 = Arc::new(GateTransport {
+        inner: shared.clone(),
         group_blocked: Notify::new(),
         group_allow: Notify::new(),
         autoclaim_calls: AtomicUsize::new(0),
-        xack_calls: AtomicUsize::new(0),
-        released_ids: parking_lot::Mutex::new(Vec::new()),
-        return_entry_on_cancel: true,
+        delay_read_reply: true,
     });
     let sink2 = OrderSink::default();
     let spec2 = BatchPipelineSpec::new("orders", sink2.clone()).with_json_codec();
+    let cfg = fast_redis_config();
     let pipeline2 = RedisStreamPipeline::spawn_with_transport(
-        fast_redis_config(),
+        cfg.clone(),
         transport2.clone(),
         Some("retiring-read".to_owned()),
         &spec2,
@@ -464,11 +445,52 @@ async fn shutdown_during_group_create_skips_autoclaim_and_in_flight_read_release
         .await
         .unwrap();
     drain2.enter_shutdown();
+    assert_eq!(
+        shared.pending_owner(&entry_id).as_deref(),
+        Some("retiring-read")
+    );
+
+    // 模拟空闲期到期后 live-peer 正常接管该条目，再放行退役实例的迟到回包。
+    shared.age_pending_entries(Duration::from_secs(5));
+    let claimed = shared
+        .xautoclaim(
+            "orders",
+            &cfg.redis_consumer_group,
+            "live-peer",
+            cfg.redis_claim_idle_timeout,
+            "0-0",
+            10,
+        )
+        .await
+        .unwrap();
+    assert_eq!(claimed.entries.len(), 1);
+    assert_eq!(
+        shared.pending_owner(&entry_id).as_deref(),
+        Some("live-peer")
+    );
+
+    transport2.group_allow.notify_one();
     pipeline2
         .drain_by(Instant::now() + Duration::from_secs(2))
         .await
         .unwrap();
+
     assert!(sink2.flushed.lock().is_empty());
-    assert_eq!(transport2.xack_calls.load(Ordering::SeqCst), 0);
-    assert_eq!(*transport2.released_ids.lock(), vec!["909-0".to_owned()]);
+    assert_eq!(shared.acked_count(), 0);
+    assert_eq!(
+        shared.pending_owner(&entry_id).as_deref(),
+        Some("live-peer")
+    );
+    let stolen = shared
+        .xautoclaim(
+            "orders",
+            &cfg.redis_consumer_group,
+            "successor",
+            cfg.redis_claim_idle_timeout,
+            "0-0",
+            10,
+        )
+        .await
+        .unwrap();
+    assert!(stolen.entries.is_empty());
 }

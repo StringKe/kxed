@@ -89,18 +89,6 @@ pub trait RedisStreamTransport: Send + Sync + 'static {
         }
     }
 
-    /// 将停领竞态下已划归本消费者但尚未处理的条目在 PEL 中的空闲时间推进至 `min_idle`，使其无需等待完整超时即可被其他实例接手，且绝不提前 `XACK`。
-    async fn release_pending(
-        &self,
-        _stream_key: &str,
-        _group: &str,
-        _consumer: &str,
-        _ids: &[String],
-        _min_idle: Duration,
-    ) -> Result<(), String> {
-        Ok(())
-    }
-
     async fn xautoclaim(
         &self,
         stream_key: &str,
@@ -220,37 +208,6 @@ impl RedisStreamTransport for FredStreamTransport {
             cancel,
         )
         .await
-    }
-
-    async fn release_pending(
-        &self,
-        stream_key: &str,
-        group: &str,
-        consumer: &str,
-        ids: &[String],
-        min_idle: Duration,
-    ) -> Result<(), String> {
-        if ids.is_empty() {
-            return Ok(());
-        }
-        let idle_ms = min_idle.as_millis().max(1) as u64;
-        let _: RedisValue = self
-            .pool
-            .xclaim(
-                stream_key,
-                group,
-                consumer,
-                0_u64,
-                ids.to_vec(),
-                Some(idle_ms),
-                None,
-                None,
-                false,
-                true,
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-        Ok(())
     }
 
     async fn xautoclaim(

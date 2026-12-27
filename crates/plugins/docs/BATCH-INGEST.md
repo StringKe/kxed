@@ -170,7 +170,7 @@ Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存�
 - 跨节点接管时启用 `batch-ingest-redis` 或 `cluster-backends`，注册 `RedisPlugin`，设置 `batch_ingest.backend = "redis"`，管道必须有编解码器。后端统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。
   - `redis_key_prefix` 与管道名均经 `escape_hash_tag` 转义，Stream 键格式为 `<escaped_prefix>{pipeline:<escaped_pipeline>}`。Lua 脚本先检查 `XLEN + count <= redis_stream_max_len`，再用 `XADD` 批量写入。
   - 超限拒绝整批或按 `BackpressurePolicy::Wait` 等待，不裁剪未消费消息。
-  - 消费组通过 `XREADGROUP` 取批，落盘后经单键原子 Lua 脚本完成 `XACK` 与 `XDEL`（按 512 条分片）。其他实例在 `redis_claim_idle_timeout` 后用 `XAUTOCLAIM` 接管。
+  - 消费组通过 `XREADGROUP` 取批，落盘后经单键原子 Lua 脚本完成 `XACK` 与 `XDEL`（按 512 条分片）。停机时已读到但未处理的消息不处理也不主动归还，会留在待处理列表（PEL）里，等 `redis_claim_idle_timeout` 空闲期到期后才被其他实例经 `XAUTOCLAIM` 接手。
 
 ## 配置
 
@@ -193,7 +193,7 @@ Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存�
 | `batch_ingest.redis_key_prefix` | `kxed:batch_ingest:` | Redis Stream 键名前缀，1..=128 字节无空白 |
 | `batch_ingest.redis_stream_max_len` | `100000` | 单管道 Redis Stream 硬上限最大积压条数（Lua 原子校验 `XLEN + count <= redis_stream_max_len`，超限拒绝整批且不裁剪未消费消息），范围 `1..=10000000` |
 | `batch_ingest.redis_consumer_group` | `kxed-batch-ingest` | Redis Streams 消费组名称，1..=64 字节无空白 |
-| `batch_ingest.redis_claim_idle_timeout` | `30s` | 崩溃节点挂起消息被 `XAUTOCLAIM` 接管前的空闲阈值，范围 `100ms..=1h` |
+| `batch_ingest.redis_claim_idle_timeout` | `30s` | 崩溃节点或停机未处理消息在待处理列表（PEL）中被 `XAUTOCLAIM` 接管前的空闲阈值，范围 `100ms..=1h` |
 | `batch_ingest.redis_poll_interval` | `100ms` | Redis Streams 后台拉取轮询间隔，范围 `10ms..=30s` |
 
 ## 错误码与 Prometheus 指标
