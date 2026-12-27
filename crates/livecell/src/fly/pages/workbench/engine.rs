@@ -5,7 +5,7 @@ use crate::fly::ResourceError;
 use crate::fly::pages::PageContract;
 use crate::fly::parts::FlyFormOutcome;
 use crate::sdui::table::TableEvent;
-use crate::sdui::{ComponentEvent, EventCtx, MountCtx};
+use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx, MountCtx, SchemaEventOutcome};
 
 impl<P: PageContract> PageWorkbench<P> {
     /// 挂载全部已注册部件：先同步所有 `PageTabs` 构造初始 `PageScope`，再调 `page.sync_state`，最后挂载表单与表格。
@@ -64,17 +64,28 @@ impl<P: PageContract> PageWorkbench<P> {
             }
         }
 
-        // 3. 表单字段变更 / 提交 / 受保护重载。
+        // 3. 表单字段变更 / 远程选项搜索 / 提交 / 受保护重载。
         for idx in 0..self.forms.len() {
-            if let Some(change) = self.forms[idx].form.handle_event(event, ctx) {
-                if change.is_changed() {
-                    let trigger = PageTrigger::FieldChanged {
-                        form: self.forms[idx].key,
-                        field: change.field().to_owned(),
-                    };
-                    self.run_refresh(page, &[trigger], false, ctx).await?;
+            if matches!(event.operation, ComponentOperation::Update { .. }) {
+                let schema = (self.forms[idx].schema)(page, &self.scope);
+                match self.forms[idx]
+                    .form
+                    .handle_schema_event(&schema, event, ctx)
+                    .await?
+                {
+                    SchemaEventOutcome::Ignored => {}
+                    SchemaEventOutcome::Handled => return Ok(true),
+                    SchemaEventOutcome::Changed(change) => {
+                        if change.is_changed() {
+                            let trigger = PageTrigger::FieldChanged {
+                                form: self.forms[idx].key,
+                                field: change.field().to_owned(),
+                            };
+                            self.run_refresh(page, &[trigger], false, ctx).await?;
+                        }
+                        return Ok(true);
+                    }
                 }
-                return Ok(true);
             }
             if self.forms[idx].form.is_submit_event(event) {
                 let entry = &mut self.forms[idx];

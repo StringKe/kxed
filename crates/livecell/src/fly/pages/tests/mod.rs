@@ -4,6 +4,7 @@ mod settings_form;
 mod tabbed_board;
 mod unhandled_action;
 mod workbench;
+mod workbench_reactivity;
 
 use crate::fly::panel::{Panel, PanelAccess};
 use crate::sdui::Viewer;

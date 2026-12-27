@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **工作台托管表单自动调度字段自声明联动与远程选项搜索（`kxed-livecell`：`fly`）**。修复 `PageWorkbench` 分发字段更新事件时未调用 `FlyForm::handle_schema_event`，导致托管表单上声明的 `after_state_updated`、`after_state_updated_async`、`depends_on` 级联刷新与 `Select::remote_options` 搜索不触发的问题；与标准资源页统一复用同一 schema 事件入口，保持作用域隔离、单次触发与既有事件顺序。
+
 - **同名 SSR 扩展覆盖时同步更新回填开关（`kxed-plugins`：`web-ssr`）**。修复多个 `SsrContributor` 写入同一 `namespace` 时，后者仅覆盖服务端上下文数据却未同步更新 `hydrate` 开关，导致后续标记 `hydrate = false` 的数据仍被写入 `#__KXED_DATA__` 的问题；保留按 `priority` 升序（同优先级按注册顺序）后写覆盖，同时让 `hydrate` 开关跟随最终写入者更新。
 
 - **收到 `SIGTERM` 摘流起不可逆停止新任务与插件消费领取，并抵扣排空时间（`kxed`、`kxed-runtime`、`kxed-plugins`）**。修复收到 `SIGTERM` 进入摘流段（含 `server.shutdown.drain_delay = 0`）后仍继续领取新任务与插件消费批次的问题；信号到达即在同一状态转换内摘除 `/readyz` 并不可逆触发 `TaskService::begin_shutdown_drain()` 与 `BackgroundDrain::enter_shutdown()`，锁定管理端恢复接口（返回 409）且杜绝并发恢复重新开门，`RedisStreamPipeline` 接入 `BackgroundDrain` 并在排空/停机时停止建组、`XAUTOCLAIM` 与 `XREADGROUP`，业务 HTTP 照常服务到摘流结束且在途工作保持续租，`TaskPlugin::drain` 自动抵扣自信号起已排空时长不重复计。
