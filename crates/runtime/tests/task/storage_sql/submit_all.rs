@@ -40,12 +40,8 @@ async fn submit_all_admits_a_batch_that_runs_to_completion() {
 #[tokio::test]
 async fn submit_all_admits_a_full_batch_within_the_admission_timeout() {
     let fixture = DatabaseFixture::new().await;
-    let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
-    let delayed = (0..1_000).map(|_| Probe {
-        wait: true,
-        failures: 0,
-    });
-    let handles = host.service.submit_all(delayed).await.unwrap();
+    let host = admitting(&fixture).await;
+    let handles = host.service.submit_all(probes(1_000)).await.unwrap();
     let ids: HashSet<_> = handles.iter().map(|handle| handle.id()).collect();
     assert_eq!(ids.len(), 1_000);
     let backlog = host.service.backlog().await.unwrap();
