@@ -39,7 +39,7 @@ jobs:
         with:
           cache_key: ci-verify
           free_disk_space: "true"
-          min_free_disk_gb: "45"
+          min_free_disk_gb: "110"
           install_nextest: "true"
 
       - name: Run Fast Gates
@@ -49,7 +49,10 @@ jobs:
           cargo xtask ci-fast --group gates
 
       - name: Run Lint (all, default & single-backend features)
-        run: cargo xtask ci-fast --group lint
+        run: |
+          set -euo pipefail
+          trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
+          cargo xtask ci-fast --group lint
 
       - name: Run core, runtime & livecell tests
         run: |
@@ -73,6 +76,12 @@ jobs:
         run: |
           set -euo pipefail
           trap 'find target/debug target/debug/deps target/debug/examples -maxdepth 1 -type f -executable ! -name "*.so" ! -name "*.so.*" -delete 2>/dev/null || true; df -h /' EXIT
+          avail_gb="$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')"
+          if [[ "${avail_gb}" -lt 20 ]]; then
+            echo "Low root disk space (${avail_gb} GiB) before examples tests; clearing target/debug."
+            rm -rf target/debug
+            df -h /
+          fi
           cargo nextest run --locked --workspace --exclude xtask --exclude kxed-core --exclude kxed-duration --exclude kxed-i18n --exclude kxed-macros --exclude kxed-livecell --exclude kxed-runtime --exclude kxed-plugins --exclude kxed --exclude kxed-smoke --all-targets --all-features
 
       - name: Dry-run topological alpha packaging
