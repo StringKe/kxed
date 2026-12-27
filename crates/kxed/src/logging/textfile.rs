@@ -1,4 +1,4 @@
-//! Prometheus textfile collector 原子导出：先写同目录临时文件、设权限再原子 `rename`。
+//! Prometheus textfile collector 原子导出：经同目录唯一临时文件写入、`sync_all`、设权限再原子 `rename`。
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -75,17 +75,14 @@ impl PrometheusSample {
 #[derive(Clone, Debug)]
 pub struct PrometheusTextfile {
     path: PathBuf,
-    staging: PathBuf,
     unix_mode: u32,
 }
 
 impl PrometheusTextfile {
-    /// `file_name` 形如 `service_metrics.prom`，暂存文件位于同目录的 `.{file_name}.tmp`。
+    /// `file_name` 形如 `service_metrics.prom`，写入时经同目录唯一临时文件原子替换。
     pub fn new(dir: impl AsRef<Path>, file_name: &str) -> Self {
-        let dir = dir.as_ref();
         Self {
-            path: dir.join(file_name),
-            staging: dir.join(format!(".{file_name}.tmp")),
+            path: dir.as_ref().join(file_name),
             unix_mode: DEFAULT_UNIX_MODE,
         }
     }
@@ -118,19 +115,12 @@ impl PrometheusTextfile {
     }
 
     pub fn write_raw_sync(&self, body: impl AsRef<[u8]>) -> std::io::Result<()> {
-        if let Some(parent) = self.path.parent() {
+        if let Some(parent) = self.path.parent()
+            && !parent.as_os_str().is_empty()
+        {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&self.staging, body.as_ref())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(
-                &self.staging,
-                std::fs::Permissions::from_mode(self.unix_mode),
-            )?;
-        }
-        std::fs::rename(&self.staging, &self.path)
+        kxed_utils::fs::atomic_write(&self.path, body.as_ref(), Some(self.unix_mode))
     }
 }
 
@@ -226,16 +216,36 @@ mod tests {
         );
     }
 
+    fn unique_dir(label: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "kxed-prom-textfile-{label}-{}-{seq}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn dir_entries(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
     #[tokio::test]
     async fn atomic_write_sets_mode_and_cleans_staging() {
-        let dir = std::env::temp_dir().join(format!("kxed-prom-textfile-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = unique_dir("basic");
         let file = PrometheusTextfile::new(&dir, "service.prom");
 
         file.write(&[PrometheusSample::new(&PENDING, 5.0)])
             .await
             .unwrap();
-        assert!(!dir.join(".service.prom.tmp").exists());
+        assert_eq!(dir_entries(&dir), vec!["service.prom".to_owned()]);
         let content = std::fs::read_to_string(file.path()).unwrap();
         assert!(content.contains("demo_spool_pending_items 5"));
 
@@ -250,6 +260,51 @@ mod tests {
             .unwrap();
         let replaced = std::fs::read_to_string(file.path()).unwrap();
         assert!(replaced.contains("demo_spool_pending_items 9"));
+        assert_eq!(dir_entries(&dir), vec!["service.prom".to_owned()]);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn concurrent_writes_succeed_without_leaving_temp_files() {
+        let dir = unique_dir("concurrent");
+        let file = PrometheusTextfile::new(&dir, "service.prom");
+
+        let mut tasks = Vec::new();
+        for worker in 0..16usize {
+            let file = file.clone();
+            tasks.push(tokio::spawn(async move {
+                for step in 0..4usize {
+                    let value = (worker * 10 + step) as f64;
+                    file.write(&[PrometheusSample::new(&PENDING, value)])
+                        .await
+                        .unwrap();
+                }
+            }));
+        }
+        for task in tasks {
+            task.await.unwrap();
+        }
+
+        assert_eq!(dir_entries(&dir), vec!["service.prom".to_owned()]);
+        let content = std::fs::read_to_string(file.path()).unwrap();
+        assert!(content.starts_with("# HELP demo_spool_pending_items "));
+        assert!(content.contains("\n# TYPE demo_spool_pending_items gauge\n"));
+        assert!(content.contains("demo_spool_pending_items "));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_rename_leaves_no_temp_files() {
+        let dir = unique_dir("rename-fail");
+        let target_dir = dir.join("service.prom");
+        std::fs::create_dir_all(&target_dir).unwrap();
+
+        let file = PrometheusTextfile::new(&dir, "service.prom");
+        let err = file.write_raw_sync(b"demo_metric 1\n").unwrap_err();
+        assert_ne!(err.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(dir_entries(&dir), vec!["service.prom".to_owned()]);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

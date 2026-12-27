@@ -2,7 +2,6 @@ use super::failure;
 use crate::task::metrics::StorageOperation;
 use crate::task::runtime::RuntimeShared;
 use crate::task::storage::{ClaimedTasks, StoredTask, TaskClaim, TaskStore, TaskStoreError};
-use futures_util::future::join_all;
 use std::sync::Arc;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -83,19 +82,18 @@ async fn claim_rounds(
         let Err(Ok(records)) = reply.send(claimed) else {
             return;
         };
+        let leases: Vec<_> = records
+            .tasks
+            .into_iter()
+            .chain(records.skipped)
+            .filter_map(|record| record.lease)
+            .collect();
         tracing::warn!(
             elapsed_ms = started.elapsed().as_millis() as u64,
-            released = records.tasks.len(),
+            released = leases.len(),
             "abandoned Task store claim finished; its leases are released"
         );
-        join_all(
-            records
-                .tasks
-                .into_iter()
-                .filter_map(|record| record.lease)
-                .map(|lease| failure::release(&owner, &*store, lease)),
-        )
-        .await;
+        super::held::release_all(&owner, &*store, leases).await;
     });
     match tokio::time::timeout(shared.settings.control_timeout(), &mut outcome).await {
         Ok(Ok(claimed)) => claimed,
@@ -127,4 +125,162 @@ async fn abandoned(shared: &RuntimeShared, task: JoinHandle<()>) -> Claimed {
         () = shared.drain_started.cancelled() => {}
     }
     Err(TaskStoreError::Unavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::held::{
+        RELEASE_CONCURRENCY,
+        tests::{MockReleaseStore, test_lease, test_shared},
+    };
+    use super::*;
+    use crate::task::TaskStatus;
+    use crate::task::storage::{StoredTaskType, TaskAdmission};
+    use bytes::Bytes;
+    use kxed_core::audit::Actor;
+    use std::collections::HashSet;
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    fn stored_task(index: u64) -> StoredTask {
+        let lease = test_lease(index);
+        StoredTask {
+            admission: TaskAdmission {
+                id: lease.id,
+                task_type: StoredTaskType {
+                    kind: 100,
+                    name: "claim_release_test".into(),
+                    version: 1,
+                },
+                input: Bytes::new(),
+                due_unix_ms: 0,
+                scheduled: false,
+                idempotency: None,
+                fingerprint: [0; 32],
+                actor: Actor::system(),
+                priority: crate::task::TaskPriority::Normal,
+                trace: None,
+                exclusive: None,
+                unique: None,
+            },
+            status: TaskStatus::Running,
+            result: None,
+            lease: Some(lease),
+        }
+    }
+
+    fn claim_request() -> TaskClaim {
+        TaskClaim {
+            owner: [1; 16],
+            declarations: vec![StoredTaskType {
+                kind: 100,
+                name: "claim_release_test".into(),
+                version: 1,
+            }],
+            limit: 16,
+            lease_for: Duration::from_secs(5),
+            limits: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn abandoned_claim_releases_tasks_and_skipped_with_bounded_concurrency() {
+        let shared = test_shared(Duration::from_millis(25));
+        let entered = Arc::new(Notify::new());
+        let gate = Arc::new(Notify::new());
+        let tasks: Vec<_> = (0..10).map(stored_task).collect();
+        let skipped: Vec<_> = (10..16).map(stored_task).collect();
+        let expected: HashSet<_> = tasks
+            .iter()
+            .chain(skipped.iter())
+            .map(|record| record.lease.unwrap().id)
+            .collect();
+
+        let mock = Arc::new(MockReleaseStore {
+            claim_gate: Some(gate.clone()),
+            claim_entered: Some(entered.clone()),
+            claim_result: std::sync::Mutex::new(Some(Ok(ClaimedTasks {
+                tasks,
+                skipped,
+                interrupted: None,
+                contended: false,
+            }))),
+            ..MockReleaseStore::new(Duration::from_millis(20))
+        });
+        let store: Arc<dyn TaskStore> = mock.clone();
+        let releases = TaskTracker::new();
+
+        let claim_task = tokio::spawn({
+            let shared = shared.clone();
+            let store = store.clone();
+            let releases = releases.clone();
+            async move { claim(&shared, &store, claim_request(), &releases).await }
+        });
+
+        entered.notified().await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        gate.notify_one();
+
+        let result = claim_task.await.unwrap();
+        assert!(matches!(result, Err(TaskStoreError::Unavailable)));
+
+        releases.close();
+        releases.wait().await;
+
+        assert_eq!(mock.released_ids(), expected);
+        let max_active = mock.max_active_releases.load(Ordering::Acquire);
+        assert!(
+            max_active > 1 && max_active <= RELEASE_CONCURRENCY,
+            "expected bounded concurrent release in 2..={RELEASE_CONCURRENCY}, got {max_active}"
+        );
+    }
+
+    #[tokio::test]
+    async fn drain_aborted_claim_releases_tasks_and_skipped() {
+        let shared = test_shared(Duration::from_millis(20));
+        let entered = Arc::new(Notify::new());
+        let gate = Arc::new(Notify::new());
+        let tasks: Vec<_> = (0..3).map(stored_task).collect();
+        let skipped: Vec<_> = (3..6).map(stored_task).collect();
+        let expected: HashSet<_> = tasks
+            .iter()
+            .chain(skipped.iter())
+            .map(|record| record.lease.unwrap().id)
+            .collect();
+
+        let mock = Arc::new(MockReleaseStore {
+            claim_gate: Some(gate.clone()),
+            claim_entered: Some(entered.clone()),
+            claim_result: std::sync::Mutex::new(Some(Ok(ClaimedTasks {
+                tasks,
+                skipped,
+                interrupted: None,
+                contended: false,
+            }))),
+            ..MockReleaseStore::new(Duration::from_millis(5))
+        });
+        let store: Arc<dyn TaskStore> = mock.clone();
+        let releases = TaskTracker::new();
+
+        let claim_task = tokio::spawn({
+            let shared = shared.clone();
+            let store = store.clone();
+            let releases = releases.clone();
+            async move { claim(&shared, &store, claim_request(), &releases).await }
+        });
+
+        entered.notified().await;
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        shared.drain_started.cancel();
+
+        let result = claim_task.await.unwrap();
+        assert!(matches!(result, Err(TaskStoreError::Unavailable)));
+
+        gate.notify_one();
+        releases.close();
+        releases.wait().await;
+
+        assert_eq!(mock.released_ids(), expected);
+    }
 }
