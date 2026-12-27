@@ -66,23 +66,18 @@ async fn variant_supports_fit_cover_quality_and_singleflight_deduplication() {
 }
 
 #[tokio::test]
-async fn version_helpers_read_and_delete_matching_object() {
+async fn version_helpers_reject_unversioned_memory_store_without_deleting() {
     let client = ObjectStoreClient::memory();
     let path = Path::from("docs/report.txt");
     let put_res = client.put(&path, "v1-body").await.unwrap();
+    assert!(put_res.version.is_none());
 
-    if let Some(version) = put_res.version.as_deref() {
-        assert_eq!(
-            client.get_version(&path, version).await.unwrap().as_ref(),
-            b"v1-body"
-        );
-        let head = client.head_version(&path, version).await.unwrap();
-        assert_eq!(head.size, 7);
-        assert!(client.delete_version(&path, "wrong-version").await.is_err());
-        client.delete_version(&path, version).await.unwrap();
-    } else {
-        client.delete_version(&path, "any").await.unwrap();
-    }
+    assert!(client.head_version(&path, "any").await.is_err());
+    assert!(client.get_version(&path, "any").await.is_err());
+    assert!(client.delete_version(&path, "any").await.is_err());
+    assert_eq!(client.get(&path).await.unwrap().as_ref(), b"v1-body");
+
+    client.delete(&path).await.unwrap();
     assert!(!client.exists(&path).await.unwrap());
 }
 

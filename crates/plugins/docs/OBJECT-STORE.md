@@ -249,11 +249,11 @@ async fn archived(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 
 ### 读取和删除指定版本
 
-`head_version(path, version_id)` 和 `get_version(path, version_id)` 将版本号传给后端，分别返回元数据和完整内容。先确认后端支持版本读取，并核对返回的版本字段。
+`head_version(path, version_id)` 和 `get_version(path, version_id)` 将版本号传给后端，并严格核对后端返回的元数据版本号与 `version_id` 一致。本机目录、内存存储、未开启版本控制的桶或忽略版本号的后端会直接返回 `NotSupported`（500 `object_store_failed`），不退回当前对象，也不返回当前字节。
 
-`delete_version` 先读取**当前对象**的元数据。后端返回版本号且不匹配时，函数返回 `NotFound`。版本相同或元数据缺少版本号时，随后执行普通路径删除。查询与删除之间可能发生并发覆盖。
+`delete_version(path, version_id)` 仅走后端原生的指定版本删除（通过 `ObjectStoreClient::with_version_deleter` 注入 `VersionedDeleter` 实现）。不支持原生按版本删除的后端（包括本机目录、内存存储以及当前未提供带 `versionId` 删除接口的内置 S3 客户端）会直接返回 `NotSupported`，不执行「先查后删」，也不会误删当前对象。
 
-若要求保留同一路径下的其他版本，请使用后端原生的指定版本操作。现有 `delete_version` 无法保证只删除某个历史版本。具体调用顺序见[版本实现](../src/object_store/store/version.rs)。
+不带版本号的普通 `head`、`get`、`delete` 行为不变。具体实现见[版本实现](../src/object_store/store/version.rs)。
 
 ### 镜像
 

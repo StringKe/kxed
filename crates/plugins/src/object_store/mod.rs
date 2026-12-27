@@ -46,7 +46,7 @@ pub use store::fuzz_entry;
 pub use store::{
     MAX_LIST_PAGE, MediaKind, MediaProbe, ObjectPage, ObjectReader, ObjectStoreClient,
     ObjectStoreError, ObjectStoreMirrorPolicy, ObjectWriter, VariantFit, VariantSpec,
-    classify_media_kind, probe_image_dimensions, sniff_media,
+    VersionedDeleter, classify_media_kind, probe_image_dimensions, sniff_media,
 };
 #[cfg(feature = "object-store-tus")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store-tus")))]

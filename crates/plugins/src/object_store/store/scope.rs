@@ -1,6 +1,6 @@
 //! 具名 disk 的两层包装：`prefix` 把全部 key 放到一个前缀之下，`read_only` 让底层存储拒绝一切写入、分片操作与写方法签名，经 [`ObjectStoreClient::store`]、[`ObjectStoreClient::signer`] 与 [`ObjectStoreClient::multipart_store`] 直接取底层对象同样被拒。
 
-use super::ObjectStoreClient;
+use super::{ObjectStoreClient, VersionedDeleter};
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::stream::{BoxStream, StreamExt};
@@ -29,6 +29,10 @@ impl ObjectStoreClient {
                 let prefix = prefix.clone();
                 Arc::new(PrefixedMultipartStore { inner, prefix }) as Arc<dyn MultipartStore>
             });
+            self.version_deleter = self.version_deleter.map(|inner| {
+                let prefix = prefix.clone();
+                Arc::new(PrefixedVersionedDeleter { inner, prefix }) as Arc<dyn VersionedDeleter>
+            });
         }
         if read_only {
             self.read_only = true;
@@ -39,6 +43,9 @@ impl ObjectStoreClient {
             self.multipart = self
                 .multipart
                 .map(|_| Arc::new(ReadOnlyMultipartStore) as Arc<dyn MultipartStore>);
+            self.version_deleter = self
+                .version_deleter
+                .map(|_| Arc::new(ReadOnlyVersionedDeleter) as Arc<dyn VersionedDeleter>);
         }
         self
     }
@@ -279,5 +286,31 @@ impl MultipartStore for ReadOnlyMultipartStore {
 
     async fn abort_multipart(&self, path: &Path, _: &MultipartId) -> Result<()> {
         Err(refused(path))
+    }
+}
+
+/// 按版本删除同样落在前缀之下，与 `PrefixStore` 的真实 key 保持一致。
+#[derive(Debug)]
+struct PrefixedVersionedDeleter {
+    inner: Arc<dyn VersionedDeleter>,
+    prefix: Path,
+}
+
+#[async_trait]
+impl VersionedDeleter for PrefixedVersionedDeleter {
+    async fn delete_version(&self, location: &Path, version_id: &str) -> Result<()> {
+        let full: Path = self.prefix.parts().chain(location.parts()).collect();
+        self.inner.delete_version(&full, version_id).await
+    }
+}
+
+/// 只读 disk 拒绝所有按版本删除。
+#[derive(Debug)]
+struct ReadOnlyVersionedDeleter;
+
+#[async_trait]
+impl VersionedDeleter for ReadOnlyVersionedDeleter {
+    async fn delete_version(&self, location: &Path, _: &str) -> Result<()> {
+        Err(refused(location))
     }
 }

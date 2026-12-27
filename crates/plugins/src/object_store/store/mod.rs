@@ -32,6 +32,7 @@ pub use s3_pool::S3ClientPool;
 pub use sniff::{MediaKind, MediaProbe, classify_media_kind, probe_image_dimensions, sniff_media};
 pub use transfer::{ObjectReader, ObjectWriter};
 pub use variant::{VariantFit, VariantSpec};
+pub use version::VersionedDeleter;
 
 #[cfg(feature = "fuzz")]
 pub mod fuzz_entry {
@@ -63,6 +64,7 @@ pub struct ObjectStoreClient {
     store: Arc<dyn ObjectStore>,
     signer: Option<Arc<dyn Signer>>,
     multipart: Option<Arc<dyn MultipartStore>>,
+    version_deleter: Option<Arc<dyn VersionedDeleter>>,
     timeout: Duration,
     process_local: bool,
     read_only: bool,
@@ -94,6 +96,7 @@ impl std::fmt::Debug for ObjectStoreClient {
             .field("store", &self.store.to_string())
             .field("signs_urls", &self.signer.is_some())
             .field("supports_multipart", &self.multipart.is_some())
+            .field("supports_version_delete", &self.version_deleter.is_some())
             .field("read_only", &self.read_only)
             .field("timeout", &self.timeout)
             .finish()
@@ -107,6 +110,7 @@ impl ObjectStoreClient {
             store,
             signer: None,
             multipart: None,
+            version_deleter: None,
             timeout: DEFAULT_TIMEOUT,
             process_local: false,
             read_only: false,
@@ -128,6 +132,9 @@ impl ObjectStoreClient {
         /// 挂接底层分片上传接口，供自建后端或测试替身透传低阶 multipart 能力。
         #[must_use]
         with_multipart_store(multipart: Arc<dyn MultipartStore>) => multipart = Some(multipart);
+        /// 挂接原生按版本删除接口，供支持对象版本控制的后端或测试替身透传指定版本删除能力。
+        #[must_use]
+        with_version_deleter(version_deleter: Arc<dyn VersionedDeleter>) => version_deleter = Some(version_deleter);
         #[must_use]
         with_timeout(timeout: Duration) => timeout = timeout;
     }
@@ -153,6 +160,11 @@ impl ObjectStoreClient {
     /// 支持低阶 S3 风格分片接口的存储才有；调用方自己用 [`Self::bounded`] 限时并映射只读错误。
     pub fn multipart_store(&self) -> Option<&Arc<dyn MultipartStore>> {
         self.multipart.as_ref()
+    }
+
+    /// 原生支持按指定 `version_id` 删除对象版本的存储才有。
+    pub fn version_deleter(&self) -> Option<&Arc<dyn VersionedDeleter>> {
+        self.version_deleter.as_ref()
     }
 
     pub fn timeout(&self) -> Duration {

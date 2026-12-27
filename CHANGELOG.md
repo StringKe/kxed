@@ -1383,6 +1383,8 @@
 - **领域事件 Outbox 同键保序加固（`kxed-plugins`：`domain-events-sql`、`seaorm`）**。兼容存量与滚动期空 `partition_key` 按 `entity_key` → `event_id` 回退参与同键顺序判断并保留 255 字符 `entity_key` 上限；按完整列与顺序 `(status, partition_key, id)` 核对排序索引且不自动删除同名错列索引；改用两阶段按去重键查询最早阻塞位置与安全主键水位，消除热点键和同键大积压下的读放大；服务启动期自动迁移不再为存量表建该索引，须先执行显式 `migrate up`。
 
 - **Fly 两步预览确认收紧（`kxed-livecell`：`fly`）**。声明 `.with_preview()` 的动作在预览返回 `None` 时不再直接执行，统一进入确认框并标明无预览详情、确认前零写；`also_bulk` 多行合并预览完整保留全部目标摘要、明细与受影响数量，与最终执行集合保持一致。
+- **收紧对象存储按版本读写删校验并禁止退回当前对象与「先查后删」（`kxed-plugins`：`object-store`）**。收紧 `ObjectStoreClient::head_version`、`get_version` 与 `delete_version` 语义：后端不支持版本或未确认返回元数据版本号与请求一致时明确返回 `NotSupported`，不再退回当前对象或返回当前字节；`delete_version` 彻底移除「先查后删」，仅通过原生 `VersionedDeleter`（`ObjectStoreClient::with_version_deleter`）按指定版本原子删除，不支持原生按版本删除的后端直接返回 `NotSupported` 且不再误删当前对象；不带版本的普通 `head`、`get`、`delete` 行为不变。
+
 - **旧结构缓存重算改为条件替换，不再覆盖并发写入的新值（`kxed-plugins`：`cache`）**。修复 `Cache::get_or_compute_json` 在读到无法解码的旧结构并重算后无条件覆盖同一键、导致计算期间其他实例写入的新值被旧结果盖掉或已删除键被复活的问题；改为复用 `compare_and_swap` 仅替换本次读到的旧值，计算期间已被并发覆盖时保留并返回新值，被删除时不回写，保留 TTL 与后端故障降级行为。
 
 - **SeaORM 批量插入按数据库实际写入行数累计返回（`kxed-plugins`：`seaorm`）**。修复 `seaorm::batch::insert_many_chunked` 按输入批次长度累加返回值、导致表定义忽略冲突（如 `ON CONFLICT IGNORE`）时把被忽略行计入成功数的问题；改为累加 `exec_without_returning` 返回的实际写入行数，保持公开签名、冲突策略与调用方事务边界不变。
