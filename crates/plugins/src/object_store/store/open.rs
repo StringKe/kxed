@@ -9,6 +9,52 @@ use kxed_core::ExposeSecret;
 use kxed_core::{ConfigError, ConfigSection};
 use object_store::local::LocalFileSystem;
 use std::sync::Arc;
+#[cfg(feature = "object-store-s3")]
+use std::time::Duration;
+
+#[cfg(feature = "object-store-s3")]
+const S3_MIN_ATTEMPT_TIMEOUT: Duration = Duration::from_millis(500);
+#[cfg(feature = "object-store-s3")]
+const S3_MAX_RETRIES: usize = 3;
+#[cfg(feature = "object-store-s3")]
+const S3_RETRY_INIT_BACKOFF: Duration = Duration::from_millis(100);
+#[cfg(feature = "object-store-s3")]
+const S3_RETRY_MAX_BACKOFF: Duration = Duration::from_secs(2);
+#[cfg(feature = "object-store-s3")]
+const S3_RETRY_MIN_BACKOFF: Duration = Duration::from_millis(1);
+
+#[cfg(feature = "object-store-s3")]
+#[derive(Debug, Clone)]
+pub(crate) struct S3LayerTimeouts {
+    pub(crate) per_attempt_timeout: Duration,
+    pub(crate) retry: object_store::RetryConfig,
+}
+
+#[cfg(feature = "object-store-s3")]
+pub(crate) fn s3_layer_timeouts(total_timeout: Duration) -> S3LayerTimeouts {
+    let per_attempt_timeout = (total_timeout / 2)
+        .max(S3_MIN_ATTEMPT_TIMEOUT)
+        .min(total_timeout);
+    let max_backoff = (total_timeout / 4)
+        .min(S3_RETRY_MAX_BACKOFF)
+        .max(S3_RETRY_MIN_BACKOFF);
+    let init_backoff = S3_RETRY_INIT_BACKOFF
+        .min(max_backoff)
+        .max(S3_RETRY_MIN_BACKOFF);
+    let retry = object_store::RetryConfig {
+        backoff: object_store::BackoffConfig {
+            init_backoff,
+            max_backoff,
+            base: 2.0,
+        },
+        max_retries: S3_MAX_RETRIES,
+        retry_timeout: total_timeout,
+    };
+    S3LayerTimeouts {
+        per_attempt_timeout,
+        retry,
+    }
+}
 
 impl ObjectStoreClient {
     /// 进程内存里的存储，供本机开发与测试使用：对象随进程退出消失，多进程之间不共享，不能签名 URL。
@@ -67,9 +113,15 @@ impl ObjectStoreClient {
     #[cfg(feature = "object-store-s3")]
     pub fn s3(settings: &S3Config) -> Result<Self, ConfigError> {
         settings.validate()?;
+        let layer_timeouts = s3_layer_timeouts(settings.timeout);
+        // Layer 顺序：外层总超时(bounded) -> 内层有限重试(RetryConfig) -> 单次尝试超时(ClientOptions)。
+        // 单次尝试超时须小于外层总超时，避免首次尝试超时直接被 bounded 截断导致内层重试失效。
         // with_client_options 整体替换客户端选项，allow_http 也存在其中，必须排在它之后设置。
         let mut builder = object_store::aws::AmazonS3Builder::new()
-            .with_client_options(object_store::ClientOptions::new().with_timeout(settings.timeout))
+            .with_client_options(
+                object_store::ClientOptions::new().with_timeout(layer_timeouts.per_attempt_timeout),
+            )
+            .with_retry(layer_timeouts.retry)
             .with_bucket_name(&settings.bucket)
             .with_region(&settings.region)
             .with_allow_http(settings.allow_http)
@@ -100,5 +152,63 @@ impl ObjectStoreClient {
             bucket: Arc::from(settings.bucket.as_str()),
             ..Self::new(s3)
         })
+    }
+}
+
+#[cfg(all(test, feature = "object-store-s3"))]
+mod tests {
+    use super::{S3_MAX_RETRIES, S3_MIN_ATTEMPT_TIMEOUT, s3_layer_timeouts};
+    use crate::object_store::{ObjectStoreClient, S3Config};
+    use std::time::Duration;
+
+    #[test]
+    fn very_short_timeouts_stay_within_outer_budget() {
+        for total in [
+            Duration::ZERO,
+            Duration::from_millis(100),
+            Duration::from_millis(300),
+            S3_MIN_ATTEMPT_TIMEOUT,
+        ] {
+            let plan = s3_layer_timeouts(total);
+            assert!(plan.per_attempt_timeout <= total, "total={total:?}");
+            assert!(plan.retry.retry_timeout <= total, "total={total:?}");
+            assert!(plan.retry.max_retries > 0);
+            assert!(plan.retry.max_retries <= S3_MAX_RETRIES);
+            assert!(!plan.retry.backoff.init_backoff.is_zero());
+            assert!(plan.retry.backoff.init_backoff <= plan.retry.backoff.max_backoff);
+        }
+    }
+
+    #[test]
+    fn normal_and_long_timeouts_leave_room_for_at_least_one_retry() {
+        for total in [
+            Duration::from_secs(1),
+            Duration::from_secs(10),
+            Duration::from_secs(60),
+            Duration::from_secs(300),
+        ] {
+            let plan = s3_layer_timeouts(total);
+            assert!(plan.per_attempt_timeout >= S3_MIN_ATTEMPT_TIMEOUT);
+            assert!(plan.per_attempt_timeout <= total / 2);
+            assert!(plan.per_attempt_timeout < total);
+            assert!(plan.retry.retry_timeout <= total);
+            assert_eq!(plan.retry.max_retries, S3_MAX_RETRIES);
+            assert!(
+                plan.per_attempt_timeout + plan.retry.backoff.init_backoff < total,
+                "first attempt timeout plus initial backoff must fit within outer budget for {total:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn s3_client_builder_applies_layer_timeouts_and_keeps_outer_timeout() {
+        let config = S3Config::default()
+            .with_bucket("demo-bucket")
+            .with_region("us-east-1")
+            .with_endpoint("http://127.0.0.1:9000")
+            .with_allow_http(true)
+            .with_timeout(Duration::from_secs(12));
+        let client = ObjectStoreClient::s3(&config).expect("s3 client should build");
+        assert_eq!(client.timeout(), Duration::from_secs(12));
     }
 }
