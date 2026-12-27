@@ -7,6 +7,11 @@ const TABLE_SCROLL = '.kxed-table-scroll'
 export function handleTableFocus(event: Event) {
   const target = event.target
   if (!(target instanceof HTMLElement)) return
+  // 在单元格文字上按下时浏览器把焦点给滚动区，之后按任意键都会让它变成 :focus-visible；记下焦点来自指针，样式据此不画整表焦点环。
+  if (target.matches(TABLE_SCROLL)) {
+    target.toggleAttribute('data-kxed-pointer-focus', !target.matches(':focus-visible'))
+    return
+  }
   const scroll = target.closest<HTMLElement>(TABLE_SCROLL)
   const cell = target.closest('td, th')
   const row = cell?.parentElement

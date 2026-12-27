@@ -1159,6 +1159,7 @@ async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> Liv
 | 维度 | 行为规则 |
 | --- | --- |
 | 首屏与重挂区分 | 仅在 `Initial` 与 `Navigate` 下异步后台执行。`Remount` 下忽略 `load_async`，重挂分支应在 `mount` 内直接 `.await` 取数以免卡在加载态 |
+| 上下文 | future 里读到的 `PanelDefaults::current()`、`ViewerTimezone::current()` 与 `current_procedures()` 和登记时一致。自己 `tokio::spawn` 的任务取不到这三项，先取值再传入 |
 | 收件箱与追平 | 结果进本页收件箱（同名 `key` 覆盖），批量调 `info` 后渲染一次。首屏推送未连接时暂存并随首次 `connect` 回执送达，异常失败计 `kxed_livecell_async_load_drop_total` |
 
 ### 组件的流

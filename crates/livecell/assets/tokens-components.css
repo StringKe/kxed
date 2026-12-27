@@ -202,8 +202,10 @@
   --kxed-tooltip-offset: 0.3125rem;
   --kxed-notification-pad-start: 1.375rem;
   --kxed-action-bar-offset: 1.875rem;
-  /* 浮动批量条在页面末尾占掉的高度：离底偏移加一行条高。 */
-  --kxed-action-bar-clearance: calc(var(--kxed-action-bar-offset) + var(--kxed-space-8));
+  /* 页面上浮动批量条的条数，由 action-bar 扩展写在根元素上。 */
+  --kxed-action-bar-count: 1;
+  /* 浮动批量条在页面末尾占掉的高度：离底偏移加每条一行的条高。 */
+  --kxed-action-bar-clearance: calc(var(--kxed-action-bar-offset) + var(--kxed-action-bar-count) * var(--kxed-space-8));
   --kxed-step-icon-xs: 2.125rem;
   --kxed-step-icon-sm: 2.25rem;
   --kxed-step-icon-md: 2.625rem;

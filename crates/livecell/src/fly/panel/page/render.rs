@@ -250,6 +250,7 @@ impl Shell<'_> {
         }
         if let Some(switcher) = crate::fly::panel::apps::render(
             ctx,
+            &self.shared.brand,
             apps,
             self.shared.app_switcher_mode,
             launcher_url.as_deref(),

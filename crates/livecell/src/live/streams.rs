@@ -1,6 +1,7 @@
 //! 组件声明的流：`LiveComponent::streams` 给出本页应有的订阅与流式 query，`EventCtx::start_stream` 启动只属于本次事件的流式 mutation。
 //! 元素按流进本页收件箱，由 `on_stream` 在页锁内消费，合同见 `plugins/livecell/engine/docs/LIVECELL.md`。
 
+use super::carried::Carried;
 use super::{EventCtx, LiveResult};
 use futures_util::Stream;
 use serde_json::Value;
@@ -13,6 +14,7 @@ pub type LiveStream = Pin<Box<dyn Stream<Item = LiveResult<Value>> + Send>>;
 pub struct StreamSpec {
     pub(crate) key: String,
     pub(crate) source: StreamSource,
+    pub(crate) carried: Carried,
 }
 
 pub(crate) enum StreamSource {
@@ -33,6 +35,7 @@ impl StreamSpec {
                 name: name.into(),
                 input,
             },
+            carried: Carried::capture(),
         }
     }
 
@@ -44,6 +47,7 @@ impl StreamSpec {
         Self {
             key: key.into(),
             source: StreamSource::Custom(std::sync::Mutex::new(Box::pin(stream))),
+            carried: Carried::capture(),
         }
     }
 

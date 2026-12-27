@@ -92,6 +92,12 @@ impl Brand {
         self.name.get(ctx)
     }
 
+    /// 单独取用 logo 的地方要自己带上 `panel-brand.css`：明暗两份图片靠它只显示一份。
+    #[cfg(feature = "fly")]
+    pub(crate) fn logo_html(&self, ctx: &ClosureCtx<'_>) -> Option<PreEscaped<String>> {
+        self.logo.as_ref().map(|logo| logo.get(ctx))
+    }
+
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let name = self.name.get(ctx);
         let hidden = self.hidden_name.get(ctx) || self.wordmark.is_some();

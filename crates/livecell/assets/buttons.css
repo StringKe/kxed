@@ -77,10 +77,10 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 禁用态与 Mantine Button、ActionIcon 相同：边框透明，底色与文字取 disabled 色，所有变体一致。 */
+/* 禁用态与 Mantine Button、ActionIcon 相同：底色与文字取 disabled 色，所有变体一致。暗色下 disabled 底色与卡片同色，边框改用 disabled 描边，否则在卡片上只剩文字。 */
 :is(.kxed-button, .kxed-action-icon):is(:disabled, [data-kxed-disabled]),
 .kxed-table-row-actions[inert] :is(.kxed-button, .kxed-action-icon) {
-  border-color: transparent;
+  border-color: light-dark(transparent, var(--kxed-disabled-border));
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
   cursor: not-allowed;

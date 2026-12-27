@@ -857,7 +857,7 @@ panel.register(&runtime)?;
 | 按用户过滤的入口 | `FlyAccountPlugin::with_accessible_apps` 或 `FlyAccounts::with_accessible_apps` 设置候选清单。`PanelAccess::accessible_apps(viewer)` 按当前用户返回可见项 |
 | 自定义授权 | 实现 `PanelAccess::accessible_apps`，返回已授权入口。动态列表非空时替代固定入口，返回空列表时会回退到 `Panel::with_apps` |
 
-**受限入口只放在动态清单里。** 否则，当用户一个应用也无权访问时，面板会显示静态清单。最终列表至少有两个入口才显示切换器。打开切换器时，当前应用会滚到弹层可视区。侧栏加载时也只滚动自身，整页位置不变。
+**受限入口只放在动态清单里。** 否则，当用户一个应用也无权访问时，面板会显示静态清单。最终列表至少有两个入口才显示切换器。列表里没有标为当前的应用时，切换器上显示面板自己的品牌名和 logo，清单照常列出。打开切换器时，当前应用会滚到弹层可视区。侧栏加载时也只滚动自身，整页位置不变。
 
 `FlyAccounts` 校验会话，按 `Fly::App.Access` 和 `Resource::"app:<slug>"` 逐项检查，没写 `slug` 时使用应用名。缺少授权器、当前用户无法识别时返回空列表，单项拒绝或判断失败时隐藏该项。无本地数据库的 SSO 子站另用 `Fly::Panel.Access` 检查 `Resource::"<panel>:<path>"`。可用 `fly_access_schema_fragment()` 声明这两个动作。进入应用后仍要检查资源和记录权限。
 

@@ -305,6 +305,32 @@ test('cell focus supports Arrow key navigation and Ctrl+C copy without overridin
   assert.deepEqual(failures, [])
 })
 
+test('dragging text out of a cell then pressing a key draws no ring around the table, while Tab still does', async () => {
+  const body = `
+    <button id="before" type="button">before</button>
+    <div id="scroll" class="kxed-table-scroll" role="region" tabindex="0" style="width: 300px">
+      <table class="kxed-table"><tbody class="kxed-table-body"><tr class="kxed-table-row"><td id="cell" class="kxed-table-cell">ORDER-0001</td></tr></tbody></table>
+    </div>
+    <p id="outside" style="margin-top: 80px">outside</p>`
+  const failures = await within(body, async (page) => {
+    const ring = () => page.evaluate(() => ({ focused: document.activeElement.id, visible: document.activeElement.matches(':focus-visible'), outline: getComputedStyle(document.getElementById('scroll')).outlineStyle }))
+    const cell = await page.locator('#cell').boundingBox()
+    const outside = await page.locator('#outside').boundingBox()
+    await page.mouse.move(cell.x + 20, cell.y + cell.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(outside.x + 40, outside.y + 5, { steps: 4 })
+    await page.mouse.up()
+    assert.notEqual(await page.evaluate(() => String(window.getSelection())), '', 'dragging still selects text')
+    await page.keyboard.press('Shift')
+    assert.deepEqual(await ring(), { focused: 'scroll', visible: true, outline: 'none' })
+
+    await page.focus('#before')
+    await page.keyboard.press('Tab')
+    assert.deepEqual(await ring(), { focused: 'scroll', visible: true, outline: 'solid' })
+  })
+  assert.deepEqual(failures, [])
+})
+
 test('selection stats bar updates selected row count and live sums of .kxed-table-number columns', async () => {
   const body = `
     <div class="kxed-table-wrap">

@@ -103,7 +103,7 @@ impl LivecellRuntime {
             reopen,
         };
         let viewer = state.viewer.clone();
-        tokio::spawn(pump.run(spec.source, viewer)).abort_handle()
+        tokio::spawn(spec.carried.run(pump.run(spec.source, viewer))).abort_handle()
     }
 }
 

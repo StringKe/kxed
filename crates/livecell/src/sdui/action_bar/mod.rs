@@ -149,7 +149,7 @@ impl ActionBar {
         self
     }
 
-    /// 浮动条之间不错开：同页有多个可勾选的数据区时用 `Top`，否则同时有选中的两条会叠在一起。
+    /// 同页有多个可勾选的数据区时，同一位置的浮动条按文档顺序往上堆叠；要让条留在各自数据区旁边时用 `Top`。
     pub fn position(mut self, position: ActionBarPosition) -> Self {
         self.position = position;
         self

@@ -1455,6 +1455,13 @@
 - **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。
 - **弹窗打开时不再自动弹出字段的问号说明（`kxed-livecell`：`browser`）**。弹窗、抽屉与侧栏的初始焦点跳过问号按钮，落到第一个控件。问号按钮仍能用 Tab 到达，聚焦时照常显示说明。
 - **数值列可以不计入选中合计（`kxed-livecell`：`sdui::table`、`browser`）**。列写 `.extra_attribute("data-numeric", "false")` 后，勾选行时不再对它求和，用于排序号、权重这类列。
+- **后台首屏异步加载按查看者时区取数（`kxed-livecell`：`fly`、`live`）**。此前 `load_async` 里的 `ViewerTimezone::current()` 回落到 UTC，仪表盘首屏按 UTC 切天，点一次刷新或筛选才变成查看者时区。现在后台加载沿用登记时的时区、`PanelDefaults` 与 `current_procedures()`，组件流沿用时区与 `PanelDefaults`。推送消息、流元素与只读查询交给内层页面时也在同一作用域里。
+- **应用切换器不再把别的应用显示成当前应用（`kxed-livecell`：`fly`）**。清单里没有登记当前应用时，切换器显示面板自己的品牌名和 logo，此前显示清单第一项的名字和图标。
+- **两张表都有选中行时批量操作条不再重叠（`kxed-livecell`：`sdui`、`browser`）**。同一位置的浮动条往上堆叠，页面末尾按条数让位。只有一条时位置不变。不支持 CSS 锚点定位的浏览器仍会重叠。
+- **鼠标拖选单元格文字后按键不再出现整表焦点框（`kxed-livecell`：`browser`）**。用 Tab 进入表格滚动区时照常显示焦点环。
+- **暗色主题下禁用的按钮、图标按钮与分页键看得出轮廓（`kxed-livecell`：`assets`）**。此前底色与卡片相同，只剩文字。亮色外观不变。
+- **账户页导航的选中项与侧栏一致（`kxed-livecell`：`assets`）**。条目为 8px 圆角，选中项加粗。
+- **图片字段的替换键换成左右互换箭头（`kxed-livecell`：`sdui::fields`、`sdui::icons`）**。此前用刷新图标，要靠悬停说明才看得懂。现在去掉悬停说明，可访问名不变。新增内置图标 `icons::arrow_left_right()`，名称为 `arrow-left-right`。
 
 - **动态 gRPC 强制字段编号基线校验与已删编号保留（`kxed-plugins`：`rpc-grpc`）**。`GrpcProceduresPlugin` 不再仅按字段名字母序隐式分配 Protobuf 字段号：默认要求通过 `.with_field_numbers_json(...)` 传入检入仓库的字段编号基线（缺失或基线不兼容时在 `check_config` 与 `build` 明确报错阻断，框架不隐式写盘），已有字段沿用旧号、已删编号自动并入 `reserved` 永不复用、新增字段从 `max + 1` 追加；提供 `export_field_numbers_json` / `.field_numbers_json()` 导出基线，仅同步替换或测试场景可显式调用 `.with_ephemeral_field_numbers()` 跳过基线校验。见[动态 gRPC](crates/plugins/docs/RPC-GRPC.md)。
 

@@ -16,6 +16,8 @@ pub(super) const ARROW_UP_BODY: &str = r#"<path d="m5 12 7-7 7 7"/><path d="M12 
 pub(super) const ARROW_DOWN_BODY: &str = r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#;
 pub(super) const ARROW_LEFT_BODY: &str = r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#;
 pub(super) const ARROW_RIGHT_BODY: &str = r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#;
+pub(super) const ARROW_LEFT_RIGHT_BODY: &str =
+    r#"<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>"#;
 pub(super) const ARROW_LEFT_TO_LINE_BODY: &str =
     r#"<path d="M3 19V5"/><path d="m13 6-6 6 6 6"/><path d="M7 12h14"/>"#;
 pub(super) const ARROW_RIGHT_TO_LINE_BODY: &str =

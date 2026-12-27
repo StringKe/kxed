@@ -110,9 +110,8 @@ impl FileList {
         let in_place = !wall.multiple && wall.pickable;
         let replace = in_place.then(|| {
             let label = ctx.sdui("sdui-upload-replace");
-            let button = ActionIcon::make(label.clone(), icons::refresh())
+            let button = ActionIcon::make(label, icons::arrow_left_right())
                 .subtle()
-                .tooltip(label)
                 .color(Color::Gray)
                 .size(icon_size(self.size));
             local_button_html(button, "pick()", &[])

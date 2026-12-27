@@ -158,6 +158,7 @@ impl<'a> MountCtx<'a> {
     }
 
     /// 首屏不等这个 future：页面登记成功后它在后台执行，完成时结果以 `name` 等于 `key`、`topic` 为空串的 `TopicMessage` 交给本页 `info`，在页锁内执行并按 `info` 的结论重渲染。
+    /// future 里读到的面板默认值、查看者时区与 `current_procedures()` 与登记时一致。
     /// 同一个 key 只采用最后一次登记；页面卸载时尚未完成的 future 被取消；`MountReason::Remount` 下不登记，future 直接丢弃。
     pub fn load_async<T: Serialize>(
         &mut self,
@@ -169,6 +170,7 @@ impl<'a> MountCtx<'a> {
         }
         let key = key.into();
         self.loads.retain(|load| load.key != key);
+        let future = super::carried::Carried::capture().run(super::procedure::carry(future));
         let future = Box::pin(async move { serde_json::to_value(future.await) });
         self.loads.push(AsyncLoad { key, future });
     }

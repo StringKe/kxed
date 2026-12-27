@@ -7,12 +7,14 @@ use crate::fly::panel::hook_runtime::RenderedFragment;
 use crate::sdui::account::dropdown::DropdownIds;
 use crate::sdui::icons;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
-use crate::sdui::{AttrBagExt, RenderCtx, RenderSink, SchemaNode, push_style};
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::{AttrBagExt, Brand, RenderCtx, RenderSink, SchemaNode, push_style};
 use items::{render_category, render_entries, render_leading};
 use kxed_view::{AttrBag, Lazy, View, view};
 
 pub(super) fn render(
     ctx: &RenderCtx<'_>,
+    brand: &Brand,
     apps: &[AppLink],
     mode: AppSwitcherMode,
     launcher_url: Option<&str>,
@@ -20,7 +22,16 @@ pub(super) fn render(
     if apps.len() <= 1 {
         return None;
     }
-    let current = apps.iter().find(|app| app.is_active()).unwrap_or(&apps[0]);
+    // 清单里没登记本应用时用面板自己的品牌，不能拿别的应用顶替。
+    let active = apps.iter().find(|app| app.is_active());
+    let own;
+    let current = match active {
+        Some(app) => app,
+        None => {
+            own = brand_link(ctx, brand);
+            &own
+        }
+    };
     let tree = build_tree(apps);
     let resolved = resolve_mode(mode, apps, tree.has_folders);
     let is_flat_menu = resolved == ResolvedMode::Menu && !tree.has_folders;
@@ -50,6 +61,9 @@ pub(super) fn render(
         crate::sdui::bundles::push_sdui_components(sink);
         push_style(sink, crate::sdui::style!(file: "assets/account-menus.css"));
         push_style(sink, crate::sdui::style!(file: "assets/app-switcher.css"));
+        if active.is_none() {
+            push_style(sink, crate::sdui::style!(file: "assets/panel-brand.css"));
+        }
 
         sink.render(view! {
             <div
@@ -136,6 +150,15 @@ pub(super) fn render(
     });
 
     Some(fragment.into_node())
+}
+
+fn brand_link(ctx: &RenderCtx<'_>, brand: &Brand) -> AppLink {
+    let ctx = ClosureCtx::empty().with_language(ctx.locale(), ctx.catalog());
+    let link = AppLink::new(brand.name_text(&ctx), "");
+    match brand.logo_html(&ctx) {
+        Some(logo) => link.icon(logo),
+        None => link,
+    }
 }
 
 fn render_heading<'a>(heading_id: &'a str, heading_text: &'a str) -> impl View + 'a {

@@ -4,7 +4,7 @@ mod launcher;
 
 use super::{Access, Counter};
 use crate::fly::panel::{AppLink, AppSwitcherMode, Panel};
-use crate::sdui::{LivecellRuntime, PreEscaped, Viewer};
+use crate::sdui::{Brand, LivecellRuntime, PreEscaped, Viewer};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -108,6 +108,40 @@ async fn app_switcher_renders_in_sidebar_with_external_links_and_active_state() 
     assert!(
         !tag.contains("data-livecell-navigate"),
         "cross-app link must not use Livecell navigation: {tag}"
+    );
+}
+
+#[tokio::test]
+async fn an_unlisted_app_shows_its_own_brand_on_the_switcher_trigger() {
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+        .brand(Brand::make("Lotto Admin").logo(PreEscaped("LOTTO-LOGO".to_owned())))
+        .page("work", "Workbench", counter)
+        .with_apps(vec![
+            AppLink::new("Orders", "https://orders.example.com/admin"),
+            AppLink::new("Billing", "https://billing.example.com/admin"),
+        ])
+        .register(&runtime)
+        .unwrap();
+    let page = runtime
+        .mount("/admin/work", None, Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    let sidebar = aside(&page.html);
+    let start = sidebar
+        .find("class=\"kxed-fly-app-switcher-trigger\"")
+        .expect("trigger");
+    let (trigger, rest) = sidebar[start..].split_once("</button>").expect("trigger");
+    assert!(
+        trigger.contains("Lotto Admin") && trigger.contains("LOTTO-LOGO"),
+        "{trigger}"
+    );
+    assert!(!trigger.contains("Orders"), "{trigger}");
+    assert!(
+        rest.contains("https://orders.example.com/admin")
+            && rest.contains("https://billing.example.com/admin")
+            && !rest.contains("kxed-fly-app-current"),
+        "{rest}"
     );
 }
 

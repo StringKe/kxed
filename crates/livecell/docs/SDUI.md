@@ -205,7 +205,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Transfer 行 | - | 32 | - | md 8 | 14，字重 400 | `--kxed-row-height-dense`，纵向内边距 0、横向 8 |
 | 树行 | - | 32 | - | md 8 | 16，字重 400 | `--kxed-row-height-dense`，横向内边距 8，层级缩进 20，展开键另算。树无悬停底色，选中行是中性底色、文字不变；树形选择下拉里字号随字段档位（12/14/16/18/20），悬停与选中随其他下拉 |
 | Slider（默认 md） | 8 | 12 | 16 | 拇指 50%、轨道 pill | - | 上列为拇指直径，lg 20、xl 24；轨道高是拇指的一半，读 `--kxed-slider-size-*`。档位只改滑块，不改字段标题。RTL 下已选段从右起画 |
-| 侧边导航项 | - | 32 | - | 0 | 14 | `--kxed-row-height-dense`，最小高；子项缩进 20，禁用项不透明度 0.4 |
+| 侧边导航项 | - | 32 | - | md 8 | 14，选中字重 600 | `--kxed-row-height-dense`，最小高；子项缩进 20，禁用项不透明度 0.4。账户页导航的圆角与选中样式相同 |
 | 表格行内操作 | - | 22 | - | md 8 | 12 | `Size::CompactXs` 的 subtle 按钮，没写变体与尺寸的行内动作取这个位置默认，删除与「更多」为灰色。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
 | Wizard 步骤序号 | 34 | 36 | 42 | 50% | xs 12、sm 14、md 16（lg 18、xl 20） | 默认 md。lg 48、xl 52，读 `--kxed-step-icon-*`；`FlowSteps` 固定 md |
 | 折叠面板标题行 | 42 | 49 | 60 | md 8 | xs 14、sm 16、md 18 | 行高 1.55 加上下内边距 `--kxed-spacing-xs/sm/md`，左右内边距 16。缺省档 sm |
@@ -311,14 +311,14 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### 交互状态
 
-所有可交互组件按适用性实现下表中的视觉样式与 ARIA 状态（纯图标按钮必带 `aria-label`。看图标就懂的控件不带 Tooltip，如全选框、列设置、行内「更多」、上下移、删除、折叠、密码显示、主题切换与侧栏收起；图标含义不通用时才加）。
+所有可交互组件按适用性实现下表中的视觉样式与 ARIA 状态（纯图标按钮必带 `aria-label`。看图标就懂的控件不带 Tooltip，如全选框、列设置、行内「更多」、上下移、删除、图片替换、折叠、密码显示、主题切换与侧栏收起；图标含义不通用时才加）。
 
 | 状态 | 规则 |
 |---|---|
 | hover | default 与 outline 用 `--kxed-default-hover`，行用同值，`--kxed-duration-fast` |
 | active | 按钮、表格工具条的筛选与列设置 summary、LightFilter 触发器下移 1px，底色深一级。其余可点控件与条目行见尺寸表说明 |
 | focus-visible | 见上文焦点规则 |
-| disabled | 输入框类边框不变，换 `--kxed-disabled` 底色与 `--kxed-disabled-color` 字色，整体 opacity 0.6，`cursor: not-allowed`。勾选、开关与按钮类另用 `--kxed-disabled-border` 边框，不用透明度 |
+| disabled | 输入框类边框不变，换 `--kxed-disabled` 底色与 `--kxed-disabled-color` 字色，整体 opacity 0.6，`cursor: not-allowed`。勾选与开关另用 disabled 边框，不用透明度。按钮与图标按钮亮色没有边框，暗色下底色与卡片相同，用 `--kxed-disabled-border` 描边。分页键保留底色与描边，整体 opacity 0.4，暗色描边换 `--kxed-border-hover` |
 | readonly | 输入框类外观与可编辑相同，只隐藏插入光标，仍可聚焦复制；要让锁定字段看得出来，改用 disabled。选择类控件渲染为 `disabled` 加 `data-kxed-readonly="true"`，未选中项换 `--kxed-readonly` 底色 |
 | busy | `aria-busy` 加 `aria-disabled`（不设原生 `disabled`），往返超 `--kxed-delay-busy` 才显示忙碌态 |
 | selected | primary-light 底加 light-color 文字。页签 2px 主色底线、字重 600。分页当前页是主色 filled。下拉选项另见下一行 |
@@ -369,7 +369,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
   - 上传字段有三种入口。普通 `FileUpload` 默认是「选择文件」按钮加文件行。大文件、批量和导入场景声明 `FileUpload::dropzone()`，入口换成整块拖放区。`ImageUpload` 与 `FileUpload::image()` 一律是图片墙，`dropzone()` 与 `panel_layout` 对它无效。
   - 三种入口的整个字段控件都接拖放，入口旁的提示由 `accept`、`max_size`、`max_files`、`dimensions_hint` 与 `aspect_ratio` 生成。上传中显示进度。传输失败时保留文件行或图片方块，写出原因，可重试或移除。选中即被拒的文件不给重试。
   - 图片墙没有图时是一个虚线加号方块和提示。方块高 96px。声明 `aspect_ratio` 时宽度按比例算且图片裁切铺满，容器放不下时整块等比缩小。不声明时方块为 96×96，图片完整显示，`avatar()` 除外，它裁切铺满。
-  - 单图字段有图后显示替换与删除键，换图成功前保留原图。多图字段的加号排在最后。多图建议同时声明 `keep_existing_files()`，只有追加模式下达到 `max_files` 后加号才消失。
+  - 单图字段有图后显示替换键（左右互换箭头）与删除键，换图成功前保留原图。多图字段的加号排在最后。多图建议同时声明 `keep_existing_files()`，只有追加模式下达到 `max_files` 后加号才消失。
   - 图片有访问地址时，点击在新标签页看大图。操作键在悬停或键盘聚焦时出现，触屏上常显。只读和禁用时没有加号、替换、删除与重排，`downloadable()` 的下载键保留。
   - 上传成功后图片墙立即用本地预览显示新图。`ImageUpload::without_local_preview()` 关闭本地预览。
   - Repeater、Builder、KeyValue 与 FileUpload 的条目按钮都是标准组件：上移、下移、复制、折叠、下载为 subtle 灰色 ActionIcon，删除为 subtle 红色 ActionIcon，档位比所在字段高一档（字段默认 sm 时为 md，字段 xl 时仍为 xl）；添加条目与添加块类型为 default 变体 Button，档位与所在字段相同（默认 sm）。可排序的 Repeater 行在操作组最前面另有 `.kxed-repeater-drag` 拖动手柄，它不是按钮。同一条目的操作键、Builder 的类型键与表格列设置里的移动键、固定方式键各自包在 `.kxed-button-group` 里：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px；当前固定方式为 light 主色。表格工具条的「筛选」与「列设置」入口仍是 `<details>` 的 `<summary>`，带 `kxed-button` default sm 的 class，开合与键盘行为由 details 提供。「列设置」入口只显示图标，名称进 `aria-label`，不带悬停说明。

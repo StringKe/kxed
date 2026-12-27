@@ -148,6 +148,7 @@
 .kxed-account-nav-link {
   display: block;
   padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-radius: var(--kxed-radius);
   color: var(--kxed-text);
   text-decoration: none;
   transition: background var(--kxed-duration-fast) var(--kxed-ease-out),
@@ -166,6 +167,7 @@
 .kxed-account-nav-link[aria-current="page"] {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-account-nav-link[aria-current="page"]:hover {
@@ -181,6 +183,7 @@
   .kxed-account-nav-link:target-current {
     background: var(--kxed-primary-light);
     color: var(--kxed-primary-light-color);
+    font-weight: var(--kxed-font-weight-medium);
   }
 
   .kxed-account-nav-link:target-current:hover {

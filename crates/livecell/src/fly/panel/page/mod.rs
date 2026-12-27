@@ -1,4 +1,5 @@
 mod context;
+mod inbound;
 mod launcher;
 mod render;
 mod shell_cache;
@@ -155,7 +156,12 @@ impl LiveComponent for PanelPage {
         }
         self.inner_topics = ctx.subscribed_topics()[subscribed..].to_vec();
         // 内层组件先订阅：角标订阅同名 topic 时 `subscribe` 去重，内层的那份因此仍记在 `inner_topics` 里。
-        self.badges = Badges::mount(&self.shared, ctx, &self.navigation, &self.language).await;
+        self.badges = context::scope_async(
+            self.shared.defaults.clone(),
+            self.timezone.clone(),
+            Badges::mount(&self.shared, ctx, &self.navigation, &self.language),
+        )
+        .await;
         Ok(())
     }
 
@@ -229,42 +235,23 @@ impl LiveComponent for PanelPage {
     /// 明确拒绝时清空内层并返回 forbidden，runtime 据此摘除本页，停止向它推送渲染。
     /// 空 topic 是内层页面 mount 期 `load_async` 的结果：取数在 mount 的授权之下发起，与在 mount 里取完同一回事，不逐条重跑导航裁决，一批结果因此不会把页锁占成「条数 × 裁决期限」。
     async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if self.shell_info(message, ctx).await? {
-            self.bump_shell_epoch();
-            return Ok(());
-        }
-        match &mut self.inner {
-            Some(inner) => inner.info(message, ctx).await,
-            None => {
-                ctx.skip_render();
-                Ok(())
-            }
-        }
+        let (defaults, timezone) = (self.shared.defaults.clone(), self.timezone.clone());
+        context::scope_async(defaults, timezone, self.route_info(message, ctx)).await
     }
 
     /// 内层页面的流：procedure 流在流期间由 core 复查授权，不再逐项重跑导航裁决。
     fn streams(&self) -> Vec<StreamSpec> {
-        let mut streams = self
-            .inner
-            .as_ref()
-            .map(ComponentBox::streams)
-            .unwrap_or_default();
+        let mut streams = context::scope_sync(&self.shared.defaults, &self.timezone, || {
+            self.inner.as_ref().map(ComponentBox::streams)
+        })
+        .unwrap_or_default();
         streams.extend(self.badges.as_ref().and_then(Badges::stream));
         streams
     }
 
     async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
-        if self.shell_stream(item.key(), ctx).await? {
-            self.bump_shell_epoch();
-            return Ok(());
-        }
-        match &mut self.inner {
-            Some(inner) => inner.on_stream(item, ctx).await,
-            None => {
-                ctx.skip_render();
-                Ok(())
-            }
-        }
+        let (defaults, timezone) = (self.shared.defaults.clone(), self.timezone.clone());
+        context::scope_async(defaults, timezone, self.route_stream(item, ctx)).await
     }
 
     async fn authorize_query(&mut self, viewer: &Viewer) -> LiveResult {
@@ -293,7 +280,11 @@ impl LiveComponent for PanelPage {
         ctx: &'a mut QueryCtx<'_>,
     ) -> impl Future<Output = LiveResult> + Send {
         let future: ComponentFuture<'a> = match &self.inner {
-            Some(inner) => inner.query(event, ctx),
+            Some(inner) => Box::pin(context::scope_async(
+                self.shared.defaults.clone(),
+                self.timezone.clone(),
+                inner.query(event, ctx),
+            )),
             None => {
                 let denied = self.denied();
                 Box::pin(async move { Err(denied) })

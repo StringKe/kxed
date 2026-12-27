@@ -100,6 +100,8 @@ test('the first Escape closes an open popconfirm and only the second clears the 
     await opened.page.waitForSelector('#bubble[data-kxed-floating="true"]')
     await opened.page.keyboard.press('Escape')
     await reaches(opened.page, '#bubble', false)
+    // 浮层标记在面板隐藏后的下一帧才摘掉，操作条按这个标记判断有没有弹层开着。
+    await opened.page.waitForSelector('#bubble:not([data-kxed-floating])', { state: 'attached' })
     assert.equal(await opened.page.evaluate(() => window.clicks), 0)
     await opened.page.keyboard.press('Escape')
     assert.equal(await opened.page.evaluate(() => window.clicks), 1)
@@ -133,6 +135,37 @@ test('the page makes room for the floating bar and hides an empty action area', 
     })
     assert.ok(layout.gap >= 0, JSON.stringify(layout))
     assert.deepEqual([layout.offset, layout.position, layout.hidden], [30, 'fixed', ['none', 'none']])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('floating bars from two tables stack upwards, keep the page end clear and drop back when one goes', async () => {
+  const popup = '<div id="popup" data-kxed-floating="true" style="position: absolute; bottom: 100%; width: 100%; height: 5rem">Sure?</div>'
+  const page = (bars) => `<div id="root"><div style="height: 60rem"></div><p id="last">pagination</p>${bars}</div>`
+  const second = bar().replace('kxed-action-bar kxed', 'kxed-action-bar second kxed')
+  const opened = await open(page(bar().replace('</span>', `</span>${popup}`) + second))
+  try {
+    await opened.page.setViewportSize({ width: 800, height: 500 })
+    await settled(opened.page)
+    const read = () =>
+      opened.page.evaluate(() => {
+        window.scrollTo(0, document.body.scrollHeight)
+        const boxes = Array.from(document.querySelectorAll('.kxed-action-bar'), (node) => node.getBoundingClientRect())
+        return { offset: window.innerHeight - boxes[0].bottom, gap: boxes[1] && boxes[0].top - boxes[1].bottom, room: boxes.at(-1).top - document.getElementById('last').getBoundingClientRect().bottom }
+      })
+    const both = await read()
+    assert.deepEqual([both.offset, both.gap], [30, 8])
+    assert.ok(both.room >= 0, JSON.stringify(both))
+    const covered = await opened.page.evaluate(() => {
+      const box = document.querySelector('.second').getBoundingClientRect()
+      return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2).id
+    })
+    assert.equal(covered, 'popup', 'a popup from the lower bar covers the upper bar')
+    await opened.page.evaluate((html) => window.kxedMorph(document.getElementById('root'), html), page('<div data-livecell-key="slot" style="display:contents"></div>' + second))
+    await opened.page.waitForFunction(() => document.querySelectorAll('.kxed-action-bar').length === 1)
+    assert.equal((await read()).offset, 30)
+    assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
   }

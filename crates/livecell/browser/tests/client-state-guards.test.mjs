@@ -30,10 +30,11 @@ test('browser-owned picker and cell attributes survive an unrelated morph', asyn
       root.setAttribute('data-kxed-range-phase', 'picking')
       root.setAttribute('data-kxed-range-month', '2026-07')
       root.setAttribute('data-kxed-cell-focused', 'true')
+      root.setAttribute('data-kxed-pointer-focus', '')
     })
     await page.evaluate((next) => window.Kxed.patchDomTree(document.getElementById('host'), next), html('data-kxed-range-month="2026-04"').replace('>a<', '>b<'))
     await nextFrame(page)
-    assert.deepEqual(await page.evaluate(() => ['data-kxed-range-phase', 'data-kxed-range-month', 'data-kxed-cell-focused'].map((name) => document.getElementById('rp').getAttribute(name))), ['picking', '2026-07', 'true'])
+    assert.deepEqual(await page.evaluate(() => ['data-kxed-range-phase', 'data-kxed-range-month', 'data-kxed-cell-focused', 'data-kxed-pointer-focus'].map((name) => document.getElementById('rp').getAttribute(name))), ['picking', '2026-07', 'true', ''])
   })
 })
 

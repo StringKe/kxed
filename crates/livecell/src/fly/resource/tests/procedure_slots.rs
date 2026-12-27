@@ -3,9 +3,11 @@
 use super::derived::field_errors;
 use crate::fly::{ACTION_SAVE, EditPage, ListPage, ResourceContract, ResourceProcedures};
 use crate::sdui::{
-    ComponentFuture, LiveError, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind,
-    ProcedureRunner, Schema, TextInput, Viewer,
+    ComponentFuture, EventCtx, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx,
+    ProcedureInfo, ProcedureKind, ProcedureRunner, RenderCtx, RenderSsr, Schema, TextInput,
+    TopicMessage, Viewer,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::{Arc, Mutex};
@@ -180,6 +182,48 @@ async fn the_list_reads_its_procedure_as_the_page_viewer_and_derives_delete_from
     let calls = slots.calls.lock().unwrap();
     assert_eq!(calls[0].0, "g.list@ann");
     assert_eq!(calls[0].1["per_page"], json!(25));
+}
+
+/// 只在后台加载里走槽位取数，读到的标题随结果回来。
+#[derive(Default)]
+struct BackgroundReader(String);
+
+impl LiveComponent for BackgroundReader {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let viewer = ctx.viewer().clone();
+        ctx.load_async("gadget", async move {
+            match Gadgets.find(&viewer, &1).await {
+                Ok(record) => record["title"].clone(),
+                Err(error) => json!(error.to_string()),
+            }
+        });
+        Ok(())
+    }
+
+    async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.0 = message.decode()?;
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        format!("gadget=[{}]", self.0)
+    }
+}
+
+#[tokio::test]
+async fn a_background_load_reads_through_slots_as_the_page_viewer() {
+    let (runtime, slots) = runtime();
+    runtime
+        .page("/background", BackgroundReader::default)
+        .unwrap();
+    let mut page = runtime
+        .test("/background", Viewer::authenticated("ann"))
+        .await
+        .unwrap();
+    page.wait_loaded(EVENT_LIMIT)
+        .await
+        .assert_see("gadget=[Lamp]");
+    assert_eq!(slots.calls.lock().unwrap()[0].0, "g.find@ann");
 }
 
 #[tokio::test]

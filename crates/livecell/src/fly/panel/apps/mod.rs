@@ -5,7 +5,7 @@
 mod render;
 mod tree;
 
-use crate::sdui::{IntoIcon, PreEscaped, RenderCtx, SchemaNode};
+use crate::sdui::{Brand, IntoIcon, PreEscaped, RenderCtx, SchemaNode};
 
 /// 多应用切换器的展示形态。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -189,9 +189,10 @@ pub(super) fn resolve_mode(
 
 pub(in crate::fly::panel) fn render(
     ctx: &RenderCtx<'_>,
+    brand: &Brand,
     apps: &[AppLink],
     mode: AppSwitcherMode,
     launcher_url: Option<&str>,
 ) -> Option<SchemaNode> {
-    render::render(ctx, apps, mode, launcher_url)
+    render::render(ctx, brand, apps, mode, launcher_url)
 }

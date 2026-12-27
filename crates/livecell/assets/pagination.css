@@ -58,8 +58,9 @@
   cursor: default;
 }
 
-/* 照 Mantine Pagination：禁用键保留白底与描边，只整体降到 0.4 不透明度。 */
+/* 照 Mantine Pagination：禁用键保留底色与描边，只整体降到 0.4 不透明度。暗色下键底与卡片同色，描边再淡到 0.4 就看不见，先提亮一档抵回来。 */
 .kxed-pagination-item:disabled {
+  border-color: light-dark(var(--kxed-border), var(--kxed-border-hover));
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -158,7 +159,7 @@
 }
 
 .kxed-pagination[data-disabled] .kxed-pagination-item[aria-current="page"] {
-  border-color: var(--kxed-disabled-border);
+  border-color: light-dark(var(--kxed-disabled-border), var(--kxed-border-hover));
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
 }

@@ -128,6 +128,7 @@ icons! {
     ArrowDown, arrow_down, "arrow-down" => render(navigation::ARROW_DOWN_BODY);
     ArrowLeft, arrow_left, "arrow-left" => render(navigation::ARROW_LEFT_BODY);
     ArrowRight, arrow_right, "arrow-right" => render(navigation::ARROW_RIGHT_BODY);
+    ArrowLeftRight, arrow_left_right, "arrow-left-right" => render(navigation::ARROW_LEFT_RIGHT_BODY);
     ArrowLeftToLine, arrow_left_to_line, "arrow-left-to-line" => render(navigation::ARROW_LEFT_TO_LINE_BODY);
     ArrowRightToLine, arrow_right_to_line, "arrow-right-to-line" => render(navigation::ARROW_RIGHT_TO_LINE_BODY);
     Menu, menu, "menu" => render(navigation::MENU_BODY);

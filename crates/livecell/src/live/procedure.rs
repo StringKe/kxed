@@ -220,9 +220,16 @@ tokio::task_local! {
 }
 
 /// 组件回调（mount、event、query、info）期间本页的句柄。签名里没有 ctx 的代码据此调用，如 Fly Resource 走 procedure 槽位的缺省数据方法；
-/// 回调之外与回调里 spawn 出去的任务取不到。
+/// `MountCtx::load_async` 登记的 future 沿用登记时的句柄；回调之外与回调里 spawn 出去的任务取不到。
 pub fn current_procedures() -> Option<OwnedProcedures> {
     CURRENT.try_with(Clone::clone).ok().flatten()
+}
+
+/// 让 `future` 换到别的任务里推进时仍取得到此刻的句柄。
+pub(crate) fn carry<F: std::future::Future>(
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    CURRENT.scope(current_procedures(), future)
 }
 
 pub(crate) async fn within<F: std::future::Future>(

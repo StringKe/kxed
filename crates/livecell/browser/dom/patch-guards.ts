@@ -94,8 +94,8 @@ export function isClientFloatingState(attrName: string): boolean {
   return CLIENT_FLOATING_ATTRS.has(attrName)
 }
 
-// 日期范围的选择阶段、当前显示月份与表格单元格焦点只由浏览器改写；服务端 HTML 没有或只带初始值，morph 照抄会让选了一半的范围回到初始状态。
-const CLIENT_OWNED_ATTRS = new Set(['data-kxed-range-phase', 'data-kxed-range-month', 'data-kxed-cell-focused'])
+// 日期范围的选择阶段、当前显示月份、表格单元格焦点与表格滚动区的焦点来源只由浏览器改写；服务端 HTML 没有或只带初始值，morph 照抄会让选了一半的范围回到初始状态。
+const CLIENT_OWNED_ATTRS = new Set(['data-kxed-range-phase', 'data-kxed-range-month', 'data-kxed-cell-focused', 'data-kxed-pointer-focus'])
 
 export function isClientOwnedAttr(attrName: string): boolean {
   return CLIENT_OWNED_ATTRS.has(attrName)

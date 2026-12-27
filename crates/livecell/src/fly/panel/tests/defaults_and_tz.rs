@@ -7,8 +7,10 @@ use crate::sdui::table::{
     FiltersLayout, SortDirection, TableCapabilities, TableDensity, TableQuery, TableSort,
 };
 use crate::sdui::{
-    LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx, RenderSsr, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, MountCtx, RenderCtx,
+    RenderSsr, StreamSpec, TopicMessage, Viewer,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -249,6 +251,89 @@ async fn panel_propagates_defaults_and_persists_topbar_timezone_switch() {
             .contains("mount-tz=Asia/Shanghai render-tz=Asia/Shanghai"),
         "{}",
         query_hit.html()
+    );
+}
+
+/// 首轮后台加载、加载结果交付、之后的事件与事件启动的流各记一次当时读到的时区与默认密度。
+struct LoadProbe {
+    loaded: String,
+    delivered: String,
+    refreshed: String,
+    streamed: tokio::sync::mpsc::UnboundedSender<String>,
+}
+
+fn panel_reading() -> String {
+    format!(
+        "{} {}",
+        ViewerTimezone::current(),
+        PanelDefaults::current().current_table_density().as_str()
+    )
+}
+
+impl LiveComponent for LoadProbe {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.load_async("reading", async { panel_reading() });
+        Ok(())
+    }
+
+    async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.loaded = message.decode()?;
+        self.delivered = panel_reading();
+        Ok(())
+    }
+
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.refreshed = panel_reading();
+        let streamed = self.streamed.clone();
+        ctx.start_stream(StreamSpec::new(
+            "reading",
+            futures_util::stream::once(async move {
+                let _ = streamed.send(panel_reading());
+                Ok(serde_json::Value::Null)
+            }),
+        ));
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> impl RenderSsr {
+        format!(
+            "loaded=[{}] delivered=[{}] refreshed=[{}]",
+            self.loaded, self.delivered, self.refreshed
+        )
+    }
+}
+
+#[tokio::test]
+async fn background_loads_read_the_same_timezone_and_defaults_as_later_events() {
+    let runtime = LivecellRuntime::default();
+    let (streamed, mut readings) = tokio::sync::mpsc::unbounded_channel();
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+        .defaults(PanelDefaults::new().compact_tables())
+        .timezone_switcher(TimezoneSwitcher::new())
+        .page("/load", "Load", move || LoadProbe {
+            loaded: String::new(),
+            delivered: String::new(),
+            refreshed: String::new(),
+            streamed: streamed.clone(),
+        })
+        .register(&runtime)
+        .expect("register panel");
+    let mut page = runtime
+        .test(
+            "/admin/load?tz=Asia%2FShanghai",
+            Viewer::authenticated("alice"),
+        )
+        .await
+        .expect("mount probe");
+    page.wait_loaded(EVENT_LIMIT)
+        .await
+        .assert_see("loaded=[Asia/Shanghai compact] delivered=[Asia/Shanghai compact]");
+    page.call("refresh", []).await.expect("refresh");
+    page.assert_see("refreshed=[Asia/Shanghai compact]");
+    let streamed = tokio::time::timeout(EVENT_LIMIT, readings.recv()).await;
+    assert_eq!(
+        streamed.expect("stream runs").as_deref(),
+        Some("Asia/Shanghai compact")
     );
 }
 
