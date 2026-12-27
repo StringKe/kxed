@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **收到 `SIGTERM` 摘流起不可逆停止新任务与插件消费领取，并抵扣排空时间（`kxed`、`kxed-runtime`、`kxed-plugins`）**。修复收到 `SIGTERM` 进入摘流段（含 `server.shutdown.drain_delay = 0`）后仍继续领取新任务与插件消费批次的问题；信号到达即在同一状态转换内摘除 `/readyz` 并不可逆触发 `TaskService::begin_shutdown_drain()` 与 `BackgroundDrain::enter_shutdown()`，锁定管理端恢复接口（返回 409）且杜绝并发恢复重新开门，`RedisStreamPipeline` 接入 `BackgroundDrain` 并在排空/停机时停止建组、`XAUTOCLAIM` 与 `XREADGROUP`，业务 HTTP 照常服务到摘流结束且在途工作保持续租，`TaskPlugin::drain` 自动抵扣自信号起已排空时长不重复计。
+
 - **任务预排空暂停期间调度器不再空转占满单核（`kxed-runtime`：`task`）**。修复任务预排空暂停或关闭外部准入期间，调度器仍将无法推进的过期 Cron 重宣告、停摆检测心跳与到期计划纳入 `select!` 定时器导致 CPU 空转占满单核的问题；暂停时仅保留仍可推进的时间源，恢复领取后重算心跳起点并按原 misfire 语义补跑。
 
 - **生产 `all` 拓扑强制显式声明 `server.multi_process`，注入的内存/本机后端不再绕过本地数据面守卫（`kxed`、`kxed-plugins`、`kxed-ledger`、`kxed-runtime`）**。生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且无 Fabric 组网运行时，要求显式设置 `server.multi_process`（`true` 或 `false`），省略时在 `config check` 与启动期报错并给出填写指引（开发与测试环境保持默认）；同时将通过 `with_store` 显式注入的进程内内存或本机目录存储（`DomainEvents`、`Identity`、`Webhook`、`Delivery`、`Nsh`、`ReliablePush`、`Ledger`）统一纳入 `ProcessTopology` 本地数据面守卫，不再绕过检查。

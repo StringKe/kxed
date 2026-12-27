@@ -197,11 +197,12 @@ async fn retire(
     signals: &mut ShutdownSignals,
     sd_notify: Option<&SdNotifier>,
 ) {
+    // 即使 drain_delay=0 也经同一入口进入不可逆退出中状态，关闭新后台领取并锁定管理端恢复。
+    running.begin_retiring();
     let delay = running.runtime.limits.shutdown.drain_delay;
     if delay.is_zero() {
         return;
     }
-    running.runtime.begin_retiring();
     if let Some(notifier) = sd_notify {
         notifier.notify_status("Draining");
     }

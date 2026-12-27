@@ -440,3 +440,32 @@ fn paused_scheduler_with_active_cron_does_not_spin_and_catches_up_on_resume() {
         .expect("scheduler with active cron spun during pause or failed to resume");
     handle.join().expect("cron pause test thread panicked");
 }
+
+#[tokio::test]
+async fn shutdown_drain_locks_resume_against_concurrent_callers() {
+    let service = TaskService::new(settings()).unwrap();
+    service.begin_task_drain();
+    let (resumed, status) = service.resume_task_drain();
+    assert!(resumed);
+    assert!(!status.draining);
+
+    service.begin_shutdown_drain();
+    assert!(service.is_task_draining());
+
+    let mut tasks = Vec::new();
+    for _ in 0..8 {
+        let svc = service.clone();
+        tasks.push(tokio::spawn(async move {
+            for _ in 0..32 {
+                let (resumed, status) = svc.resume_task_drain();
+                assert!(!resumed, "resume must stay rejected after shutdown drain");
+                assert!(status.draining);
+            }
+        }));
+    }
+    for task in tasks {
+        task.await.unwrap();
+    }
+    assert!(service.is_task_draining());
+    service.shutdown().await.unwrap();
+}

@@ -110,11 +110,25 @@ impl Running {
         }
     }
 
+    /// 收到停机信号时在同一状态转换中摘除 readiness 并不可逆关闭新后台领取，业务 HTTP 照常服务到摘流结束。
+    pub(super) fn begin_retiring(&self) {
+        self.runtime.begin_retiring();
+        if let Some(bg) = self.app.state::<crate::plugin::BackgroundDrain>() {
+            bg.enter_shutdown();
+        }
+        if let Some(tasks) = self.app.state::<kxed_runtime::task::TaskService>() {
+            tasks.begin_shutdown_drain();
+        }
+    }
+
     pub async fn shutdown(mut self) -> Result<()> {
         let mut owner = self
             .owner
             .take()
             .ok_or("runtime lifecycle is unavailable")?;
+        if let Some(tasks) = self.app.state::<kxed_runtime::task::TaskService>() {
+            tasks.begin_shutdown_drain();
+        }
         owner.begin_shutdown();
         // 只停准入：连接的收口信号由 TransportPlugin::drain 发，在此之前各 plugin 的 begin_drain 还要往已建连接写最后一帧。
         self.runtime.stop_admission();

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 const SHORT_TASK_DRAIN_UPPER_BOUND: Duration = Duration::from_secs(2);
+const DEDUCTED_SHUTDOWN_UPPER_BOUND: Duration = Duration::from_millis(900);
 
 #[derive(Default)]
 struct DrainProbe {
@@ -163,6 +164,43 @@ async fn short_drain_timeout_cancels_task_and_releases_durable_lease() {
     assert!(probe.dropped.load(Ordering::Acquire));
     let record = store.inspect(handle.id()).await.unwrap().found().unwrap();
     assert!(!record.status.is_terminal(), "{:?}", record.status);
+    assert!(
+        record.lease.is_none(),
+        "timed-out task must release its durable lease cleanly"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn retire_elapsed_time_is_deducted_from_task_drain_timeout() {
+    let (mut manager, store, probe) =
+        boot_plugin(Duration::from_millis(1_500), Duration::from_secs(10)).await;
+    let service = manager.app_state().get::<TaskService>().unwrap();
+    let handle = service
+        .submit(TimedTask { sleep_ms: 30_000 })
+        .await
+        .unwrap();
+    tokio::time::timeout(EVENT_LIMIT, probe.entered.notified())
+        .await
+        .expect("task entered before retire");
+
+    // 模拟 SIGTERM 进入摘流段：在途任务不被提前中断，且排空计时从此刻开始。
+    service.begin_shutdown_drain();
+    tokio::time::sleep(Duration::from_millis(1_600)).await;
+    assert!(
+        !probe.dropped.load(Ordering::Acquire),
+        "in-flight task must not be interrupted early during retire delay"
+    );
+
+    let start = Instant::now();
+    manager.shutdown().await.unwrap();
+    let elapsed = start.elapsed();
+
+    assert!(
+        elapsed < DEDUCTED_SHUTDOWN_UPPER_BOUND,
+        "TaskPlugin::drain must deduct elapsed retire time instead of waiting another 1.5s, took {elapsed:?}"
+    );
+    assert!(probe.dropped.load(Ordering::Acquire));
+    let record = store.inspect(handle.id()).await.unwrap().found().unwrap();
     assert!(
         record.lease.is_none(),
         "timed-out task must release its durable lease cleanly"

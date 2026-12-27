@@ -18,7 +18,7 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
     inner: Arc<RedisPipelineInner<T>>,
     engine: FlushEngine<T>,
 ) {
-    let mut group_ready = ensure_consumer_group(&inner).await;
+    let mut group_ready = false;
     let mut pending: Vec<PendingRecord<T>> = Vec::new();
     let mut pending_bytes = 0_usize;
     let mut claim_cursor = "0-0".to_owned();
@@ -28,72 +28,87 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
             fail_flush_waiters(&inner);
             return;
         }
-        if !group_ready {
-            group_ready = ensure_consumer_group(&inner).await;
-            if !group_ready {
-                if inner.draining.load(Ordering::Acquire) {
-                    fail_flush_waiters(&inner);
-                    return;
-                }
-                tokio::time::sleep(inner.config.redis_poll_interval).await;
-                continue;
-            }
-        }
 
         let draining = inner.draining.load(Ordering::Acquire);
+        let paused = draining || inner.is_background_draining();
         let flush_requested = !inner.flush_waiters.lock().is_empty();
-        let slots = inner
-            .config
-            .max_batch_items
-            .saturating_sub(pending.len())
-            .max(1);
 
-        claim_idle_entries(
-            &inner,
-            &mut claim_cursor,
-            slots,
-            &mut pending,
-            &mut pending_bytes,
-        )
-        .await;
+        // 排空或预排空暂停期间禁止创建消费组、XAUTOCLAIM 接管或 XREADGROUP 领取新消息，仅结清本机已取批次。
+        if !paused {
+            if !group_ready {
+                group_ready = ensure_consumer_group(&inner).await;
+                if !group_ready {
+                    wait_poll_or_drain(&inner, inner.config.redis_poll_interval).await;
+                    continue;
+                }
+            }
 
-        let block = if draining || flush_requested || !pending.is_empty() {
-            None
-        } else {
-            Some(inner.config.redis_poll_interval)
-        };
-        if pending.len() < inner.config.max_batch_items {
-            let to_read = inner.config.max_batch_items - pending.len();
-            match inner
-                .transport
-                .xreadgroup(
+            let slots = inner
+                .config
+                .max_batch_items
+                .saturating_sub(pending.len())
+                .max(1);
+
+            claim_idle_entries(
+                &inner,
+                &mut claim_cursor,
+                slots,
+                &mut pending,
+                &mut pending_bytes,
+            )
+            .await;
+
+            let still_active =
+                !inner.draining.load(Ordering::Acquire) && !inner.is_background_draining();
+            let block = if !still_active || flush_requested || !pending.is_empty() {
+                None
+            } else {
+                Some(inner.config.redis_poll_interval)
+            };
+            if still_active && pending.len() < inner.config.max_batch_items {
+                let to_read = inner.config.max_batch_items - pending.len();
+                let read = inner.transport.xreadgroup(
                     &inner.stream_key,
                     &inner.group,
                     &inner.consumer,
                     to_read,
                     block,
-                )
-                .await
-            {
-                Ok(entries) => {
-                    ingest_stream_entries(&inner, entries, &mut pending, &mut pending_bytes).await;
-                }
-                Err(error) => {
-                    tracing::warn!(pipeline = %inner.pipeline, error = %error, "redis XREADGROUP failed");
-                    if draining {
-                        break;
+                );
+                let result = if let Some(bg) = &inner.background_drain {
+                    tokio::select! {
+                        biased;
+                        () = bg.draining() => None,
+                        res = read => Some(res),
                     }
-                    tokio::time::sleep(inner.config.redis_poll_interval).await;
+                } else {
+                    Some(read.await)
+                };
+                match result {
+                    Some(Ok(entries)) => {
+                        ingest_stream_entries(&inner, entries, &mut pending, &mut pending_bytes)
+                            .await;
+                    }
+                    Some(Err(error)) => {
+                        tracing::warn!(pipeline = %inner.pipeline, error = %error, "redis XREADGROUP failed");
+                        if inner.draining.load(Ordering::Acquire) {
+                            break;
+                        }
+                        wait_poll_or_drain(&inner, inner.config.redis_poll_interval).await;
+                    }
+                    None => {}
                 }
             }
         }
+
+        let draining = inner.draining.load(Ordering::Acquire);
+        let paused = draining || inner.is_background_draining();
 
         inner.counters.set_buffered(pending.len(), pending_bytes);
         let timed_out = pending
             .first()
             .is_some_and(|first| first.seen_at.elapsed() >= inner.config.flush_interval);
         let should_flush = !pending.is_empty()
-            && (draining
+            && (paused
                 || flush_requested
                 || pending.len() >= inner.config.max_batch_items
                 || pending_bytes >= inner.config.max_batch_bytes
@@ -113,9 +128,19 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
 
         if pending.is_empty() {
             resolve_flush_waiters(&inner);
-            if draining {
+            if inner.draining.load(Ordering::Acquire) {
                 inner.closed.store(true, Ordering::Release);
                 return;
+            }
+            if let Some(bg) = inner
+                .background_drain
+                .as_ref()
+                .filter(|bg| bg.is_draining())
+            {
+                tokio::select! {
+                    () = bg.wait_resumed() => {}
+                    () = inner.wake.notified() => {}
+                }
             }
         } else if !should_flush {
             let wait = pending
@@ -125,14 +150,29 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
                         .saturating_duration_since(Instant::now())
                 })
                 .min(inner.config.redis_poll_interval);
-            tokio::select! {
-                () = inner.wake.notified() => {}
-                () = tokio::time::sleep(wait) => {}
-            }
+            wait_poll_or_drain(&inner, wait).await;
         }
     }
     resolve_flush_waiters(&inner);
     inner.closed.store(true, Ordering::Release);
+}
+
+async fn wait_poll_or_drain<T: Clone + Send + 'static>(
+    inner: &RedisPipelineInner<T>,
+    wait: std::time::Duration,
+) {
+    if let Some(bg) = &inner.background_drain {
+        tokio::select! {
+            () = inner.wake.notified() => {}
+            () = bg.draining() => {}
+            () = tokio::time::sleep(wait) => {}
+        }
+    } else {
+        tokio::select! {
+            () = inner.wake.notified() => {}
+            () = tokio::time::sleep(wait) => {}
+        }
+    }
 }
 
 async fn ensure_consumer_group<T: Clone + Send + 'static>(inner: &RedisPipelineInner<T>) -> bool {
@@ -246,6 +286,10 @@ async fn flush_pending_records<T: Clone + Send + 'static>(
     pending_bytes: &mut usize,
     drain_deadline: Option<Instant>,
 ) {
+    let _batch = inner
+        .background_drain
+        .as_ref()
+        .map(kxed_core::plugin::BackgroundDrain::enter_batch);
     let batch = std::mem::take(pending);
     let total_count = batch.len();
     let tracked = batch

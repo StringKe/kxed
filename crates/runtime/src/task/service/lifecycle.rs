@@ -128,6 +128,17 @@ impl TaskService {
         self.task_drain_status()
     }
 
+    /// 进入不可逆停机排空态（SIGTERM 摘流或停机启动时调用）：停止新领取、取消 `drain_token`、记录排空起点并拒绝后续恢复。
+    pub fn begin_shutdown_drain(&self) -> TaskDrainStatus {
+        self.inner.runtime.begin_shutdown_drain();
+        self.task_drain_status()
+    }
+
+    /// 返回自进入不可逆停机排空以来已经过的时间，供 `TaskPlugin::drain` 抵扣排空上限避免重复计时。
+    pub(crate) fn shutdown_drain_elapsed(&self) -> Duration {
+        self.inner.runtime.shutdown_drain_elapsed()
+    }
+
     /// 解除任务预排空：恢复本实例领取新任务与新 Cron 触发。
     /// 返回 `(resumed, status)`；若实例已进入不可逆的停机阶段，返回 `(false, status)` 且 `draining` 保持为 `true`。
     pub fn resume_task_drain(&self) -> (bool, TaskDrainStatus) {
@@ -165,7 +176,7 @@ impl TaskService {
     pub async fn drain_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::task::runtime::deadline_after(timeout);
         self.inner.runtime.set_drain_deadline(deadline);
-        self.inner.runtime.begin_task_drain();
+        self.inner.runtime.begin_shutdown_drain();
         let _ = crate::task::runtime::run_before_deadline(
             Some(deadline),
             self.handoff_owned_schedules(deadline),
@@ -197,7 +208,7 @@ impl TaskService {
 
     pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::task::runtime::deadline_after(timeout);
-        self.inner.runtime.begin_task_drain();
+        self.inner.runtime.begin_shutdown_drain();
         // completion barrier 无外层超时，此处显式约束 handoff 的最长等待时间。
         let _ = crate::task::runtime::run_before_deadline(
             Some(deadline),

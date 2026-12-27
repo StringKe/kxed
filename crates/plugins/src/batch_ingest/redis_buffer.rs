@@ -31,12 +31,21 @@ pub(crate) struct RedisPipelineInner<T: Clone + Send + 'static> {
     pub(crate) codec: Arc<dyn BatchRecordCodec<T>>,
     pub(crate) sink: Arc<dyn BatchSink<T>>,
     pub(crate) counters: Arc<PipelineCounters>,
+    pub(crate) background_drain: Option<kxed_core::plugin::BackgroundDrain>,
     pub(crate) draining: AtomicBool,
     pub(crate) closed: AtomicBool,
     pub(crate) wake: Notify,
     pub(crate) flush_waiters:
         parking_lot::Mutex<Vec<oneshot::Sender<Result<(), BatchIngestError>>>>,
     pub(crate) drain_deadline: parking_lot::Mutex<Option<Instant>>,
+}
+
+impl<T: Clone + Send + 'static> RedisPipelineInner<T> {
+    pub(crate) fn is_background_draining(&self) -> bool {
+        self.background_drain
+            .as_ref()
+            .is_some_and(kxed_core::plugin::BackgroundDrain::is_draining)
+    }
 }
 
 /// 基于共享 Redis Streams 的持久化攒批管道运行时，支持跨实例容灾与崩溃接管。
@@ -83,6 +92,9 @@ impl<T: Clone + Send + 'static> RedisStreamPipeline<T> {
         let group = config.redis_consumer_group.clone();
         let consumer = consumer_name.unwrap_or_else(default_consumer_name);
         let counters = Arc::new(PipelineCounters::new(&spec.name));
+        let background_drain = ctx
+            .state::<kxed_core::plugin::BackgroundDrain>()
+            .map(|drain| (*drain).clone());
         let engine = FlushEngine::new(
             spec.name.clone(),
             Arc::clone(&spec.sink),
@@ -101,6 +113,7 @@ impl<T: Clone + Send + 'static> RedisStreamPipeline<T> {
             codec,
             sink: Arc::clone(&spec.sink),
             counters,
+            background_drain,
             draining: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             wake: Notify::new(),

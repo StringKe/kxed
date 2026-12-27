@@ -18,6 +18,7 @@ mod admission;
 mod cleanup;
 mod cron;
 mod deadline;
+mod drain;
 mod engine;
 mod execution;
 mod graph;
@@ -37,6 +38,7 @@ pub(crate) use cron::{
     announce_owned_templates, deliver_handoff, initial_occurrence, send_handoff,
 };
 pub(crate) use deadline::{RESULT_POLL_LIMIT, deadline_after, run_before_deadline};
+use drain::TaskDrainState;
 pub(crate) use execution::ForwardedAttempts;
 use execution::RemoteTasks;
 pub(crate) use inflight::{Inflight, InflightGuard, RemoteAdmission};
@@ -80,9 +82,8 @@ pub(crate) struct RuntimeShared {
     pub draining: AtomicBool,
     /// 排空或停机启动时触发取消，通知领取通道终止未决后台拉取。
     pub drain_started: tokio_util::sync::CancellationToken,
-    /// 任务预排空与停机协作信号：与业务 `TaskHandle::cancel()` 解耦，供运行中的长任务感知并主动交还。
-    /// 使用可替换令牌支持管理端口解除预排空（`DELETE /drain/tasks` / `POST /drain/tasks/resume`）。
-    drain_token: RwLock<crate::task::CancellationToken>,
+    /// 任务预排空与不可逆停机排空状态：同一把锁串行化预排空、停机锁定与管理端恢复，防止并发恢复换入新令牌。
+    drain_state: RwLock<TaskDrainState>,
     /// 标识 `shutdown_for` 发起的正常停机；非预期退出时由退出守卫将未结算任务标为 `Lost`。
     pub shutdown_requested: AtomicBool,
     pub stopping: AtomicBool,
@@ -166,7 +167,7 @@ impl RuntimeShared {
             external_open: AtomicBool::new(true),
             draining: AtomicBool::new(false),
             drain_started: tokio_util::sync::CancellationToken::new(),
-            drain_token: RwLock::new(crate::task::CancellationToken::new()),
+            drain_state: RwLock::new(TaskDrainState::new()),
             shutdown_requested: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             lease_stop: tokio_util::sync::CancellationToken::new(),
@@ -212,46 +213,6 @@ impl RuntimeShared {
             .unwrap_or_else(|error| error.into_inner()) = Some(deadline);
     }
 
-    /// 读取当前生效的任务预排空令牌；新启动的任务拿到解除预排空后的新令牌。
-    pub(crate) fn current_drain_token(&self) -> crate::task::CancellationToken {
-        self.drain_token
-            .read()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
-    }
-
-    /// 触发任务预排空：停止本实例继续领取新任务与新 Cron 触发，并唤醒运行中任务的 `drain_token`。
-    pub(crate) fn begin_task_drain(&self) {
-        self.drain_token
-            .read()
-            .unwrap_or_else(|error| error.into_inner())
-            .cancel();
-        self.notify.notify_one();
-    }
-
-    /// 解除通过管理端口发起的任务预排空，恢复领取新任务与 Cron 触发。
-    /// 若实例已进入不可逆的停机阶段（`draining` / `stopping` / `shutdown_requested`），拒绝恢复并返回 `false`。
-    pub(crate) fn resume_task_drain(&self) -> bool {
-        if self.draining.load(std::sync::atomic::Ordering::Acquire)
-            || self.stopping.load(std::sync::atomic::Ordering::Acquire)
-            || self
-                .shutdown_requested
-                .load(std::sync::atomic::Ordering::Acquire)
-        {
-            return false;
-        }
-        let mut token = self
-            .drain_token
-            .write()
-            .unwrap_or_else(|error| error.into_inner());
-        if token.is_cancelled() {
-            *token = crate::task::CancellationToken::new();
-        }
-        drop(token);
-        self.notify.notify_one();
-        true
-    }
-
     pub(crate) fn register_cron_heartbeat(&self, id: CronScheduleId, slug: &str) {
         let slug = slug.trim();
         let mut guard = self
@@ -271,11 +232,6 @@ impl RuntimeShared {
             .unwrap_or_else(|error| error.into_inner())
             .get(&id)
             .cloned()
-    }
-
-    pub(crate) fn is_task_draining(&self) -> bool {
-        self.draining.load(std::sync::atomic::Ordering::Acquire)
-            || self.current_drain_token().is_cancelled()
     }
 
     pub(super) fn drain_deadline(&self) -> Option<Instant> {

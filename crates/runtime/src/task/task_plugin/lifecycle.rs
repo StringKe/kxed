@@ -126,7 +126,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
     ) -> kxed_core::plugin::PluginResult {
         self.supervisor_draining.cancel();
         if let Some(service) = &self.service {
-            service.begin_task_drain();
+            service.begin_shutdown_drain();
         }
         Ok(())
     }
@@ -141,12 +141,16 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR)
                 .min(ctx.remaining() / 2);
             let reserve = service.shutdown_reserve(ctx.remaining());
+            // 抵扣自 SIGTERM 摘流起已排空的时长，避免在 drain_delay 后重复计满额排空时间。
+            let remaining_drain_cap = self
+                .drain_timeout
+                .saturating_sub(service.shutdown_drain_elapsed());
             let drain = match service
                 .drain_for(drain_budget(
                     ctx.remaining(),
                     residual,
                     reserve,
-                    self.drain_timeout,
+                    remaining_drain_cap,
                 ))
                 .await
             {

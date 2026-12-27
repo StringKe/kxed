@@ -153,3 +153,132 @@ async fn redis_stream_reject_backpressure_enforces_max_stream_len() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn retiring_redis_stream_pipeline_does_not_claim_or_read_new_messages() {
+    let transport = Arc::new(SimulatedRedisStream::default());
+    let sink = OrderSink::default();
+    let spec = BatchPipelineSpec::new("orders", sink.clone()).with_json_codec();
+    let mut cfg = fast_redis_config();
+    cfg.redis_poll_interval = Duration::from_millis(10);
+    cfg.redis_claim_idle_timeout = Duration::from_millis(100);
+    let pipeline = RedisStreamPipeline::spawn_with_transport(
+        cfg,
+        transport.clone(),
+        Some("retiring".to_owned()),
+        &spec,
+        AppCtx::new(AppState::default()),
+    )
+    .unwrap();
+
+    pipeline.begin_drain();
+    assert!(pipeline.is_draining());
+    assert!(!transport.is_group_created());
+
+    for id in 1..=2 {
+        let mut fields = BTreeMap::new();
+        fields.insert("v".to_owned(), "1".to_owned());
+        fields.insert("bytes".to_owned(), "32".to_owned());
+        fields.insert(
+            "payload".to_owned(),
+            serde_json::to_string(&OrderEvent {
+                id,
+                poisoned: false,
+            })
+            .unwrap(),
+        );
+        transport.inject_raw(fields);
+    }
+    transport.simulate_crashed_consumer_read("other", 1);
+    transport.age_pending_entries(Duration::from_secs(5));
+
+    pipeline
+        .drain_by(Instant::now() + Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert!(
+        sink.flushed.lock().is_empty(),
+        "retiring pipeline must not flush newly arrived or autoclaimed entries: {:?}",
+        *sink.flushed.lock()
+    );
+    assert_eq!(
+        transport.acked_count(),
+        0,
+        "retiring pipeline must not claim or ack shared stream entries"
+    );
+}
+
+#[tokio::test]
+async fn redis_stream_pipeline_pauses_and_resumes_with_background_drain() {
+    let transport = Arc::new(SimulatedRedisStream::default());
+    let sink = OrderSink::default();
+    let drain = kxed_core::plugin::BackgroundDrain::new();
+    let state = AppState::default();
+    state.insert("test", drain.clone()).unwrap();
+
+    let spec = BatchPipelineSpec::new("orders", sink.clone()).with_json_codec();
+    let mut cfg = fast_redis_config();
+    cfg.redis_poll_interval = Duration::from_millis(10);
+    cfg.redis_claim_idle_timeout = Duration::from_millis(100);
+    let pipeline = RedisStreamPipeline::spawn_with_transport(
+        cfg,
+        transport.clone(),
+        Some("bg-drain-node".to_owned()),
+        &spec,
+        AppCtx::new(state),
+    )
+    .unwrap();
+
+    drain.begin_drain();
+    // 暂停期间外部写入新消息（且业务 enqueue 仍可用），消费循环不得领取。
+    pipeline
+        .enqueue_batch(
+            vec![OrderEvent {
+                id: 101,
+                poisoned: false,
+            }],
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert!(
+        sink.flushed.lock().is_empty(),
+        "paused pipeline must not consume while background drain is active"
+    );
+
+    // 解除预排空后恢复消费。
+    assert!(drain.cancel_drain());
+    let deadline = Instant::now() + EVENT_LIMIT;
+    while transport.acked_count() < 1 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(*sink.flushed.lock(), vec![101]);
+
+    // 不可逆停机锁定后，再次入队的新消息不再由本消费循环领取。
+    drain.enter_shutdown();
+    pipeline
+        .enqueue_batch(
+            vec![OrderEvent {
+                id: 102,
+                poisoned: false,
+            }],
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    assert_eq!(
+        *sink.flushed.lock(),
+        vec![101],
+        "shutdown-locked pipeline must not consume new messages"
+    );
+
+    pipeline
+        .drain_by(Instant::now() + Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert_eq!(*sink.flushed.lock(), vec![101]);
+}
