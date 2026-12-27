@@ -238,8 +238,13 @@ async fn webhook_plugin_skips_ddl_in_command_process_and_reports_process_local_s
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::TaskStorage);
 
+    let file_repo = ConfigLoader::testing()
+        .with_override("database.url", "sqlite:webhook_probe.db?mode=rwc")
+        .unwrap()
+        .load()
+        .unwrap();
     let probe_sql = ProcessLocalProbe::new(
-        ConfigLoader::testing().load().unwrap(),
+        file_repo,
         vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
     );
     assert!(
@@ -247,6 +252,22 @@ async fn webhook_plugin_skips_ddl_in_command_process_and_reports_process_local_s
             .process_local_surfaces(&probe_sql)
             .unwrap()
             .is_empty()
+    );
+    let mem_repo = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .load()
+        .unwrap();
+    let probe_mem_sql = ProcessLocalProbe::new(
+        mem_repo,
+        vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
+    );
+    assert_eq!(
+        WebhookPlugin::new()
+            .process_local_surfaces(&probe_mem_sql)
+            .unwrap()
+            .len(),
+        1
     );
     <WebhookPlugin as Plugin>::check_type_config(&probe_mem).unwrap();
 }
