@@ -48,6 +48,11 @@ path = "tests/integration/main.rs"
 required-features = ["storage-sql"]
 
 [[test]]
+name = "ledger_multiprocess_sql_ownership"
+path = "tests/multiprocess_sql_ownership.rs"
+required-features = ["storage-sql"]
+
+[[test]]
 name = "ledger_runtime_regression"
 path = "tests/runtime_regression.rs"
 

@@ -119,6 +119,8 @@ balanced=true credits=500
 
 单机跨重启保留流水时，在 `ledger.toml` 设置 `backend = "wal"` 并为 `wal_dir` 准备可持久化的目录。重启后复用相同目录，先查账户累计入账，再重试原流水号。多实例使用共享 SQL 或[共识账本](../../examples/consensus-ledger/README.md)。局内结算与存储配置见[账本参考](../../crates/ledger/docs/LEDGER.md)。
 
+多实例共用 `backend = "sql"` 时，同一 `group_id` 必须有唯一所有者处理全部分片调用。多个未组网实例都会自认所有者，非所有者直接调用 `account` 或 `trial_balance` 也会推进 `fence`，导致当前写者报 `FenceStale`；跨实例只读对账应改用不抢权的 `events_since`。其余实例应不装载 `LedgerPlugin`，或通过 `LedgerPlugin::with_placement` 返回 `Foreign` 并将请求转发给唯一所有者。完整的归属前提、读取路径区别与安全交接步骤见[共享 SQL 的单写者与安全交接](../../crates/ledger/docs/LEDGER.md#共享-sql-的单写者与安全交接)，多进程示例见[共享 SQL 归属与交接测试](../../crates/ledger/tests/multiprocess_sql_ownership.rs)。
+
 示例公开了开户和转账接口。正式接入前应限制账户创建权限，按登录身份和业务单据判断谁能转账。开户和转账的批量调用都要逐条处理返回结果。本例的 `/setup` 没有逐条检查开户结果，不能仅凭 `ready` 判断所有账户都已创建。
 
 ## 常见排错
@@ -126,6 +128,7 @@ balanced=true credits=500
 | 现象 | 原因 | 解决方法 |
 | --- | --- | --- |
 | 多实例启动被拒并提示 `ledger` 为本地后端 | 集群模式下 `ledger.backend` 仍为 `"memory"` 或本地 `"wal"` | 开启 `ledger-sql` 切至共享 SQL 数据库；无外部数据库时改用 `ConsensusPlugin` 复制账本 |
+| 写入返回 `FenceStale`，其他实例退出后仍未恢复 | 多个未组网实例共用 SQL 账本时，其他实例调用了 `account`、`trial_balance` 或写入接口，推进了该组 `fence` | 保证同一 `group_id` 只有唯一所有者执行分片调用，非所有者用 `LedgerPlacement` 返回 `Foreign` 并转发请求，只读对账改用 `events_since`；交接时按[安全交接步骤](../../crates/ledger/docs/LEDGER.md#共享-sql-的单写者与安全交接)停写、排空并分配更高 `fence` |
 | 转账返回 `rejected` 且提示余额或账户错误 | 账户设置了 `DEBITS_MUST_NOT_EXCEED_CREDITS` 导致超支，或两账户所属 `ledger` 币种编号不一致 | 核对双方账户币种编号与可用余额，避免透支受保护账户 |
 | 直接请求 `/balance` 失败 | 示例假定账户 2 已存在，查不到时 `expect` 会触发 panic | 先执行 `/setup`。实际接口应显式处理账户不存在的情况 |
 

@@ -97,4 +97,26 @@ assert!(engine.trial_balance(1).balanced);
 | `Indeterminate` | 503 `ledger_commit_indeterminate` | 提交结果未知，先按原单号与提交记录对账。重提时保持相同 ID 和内容，避免产生第二笔 |
 | `Shutdown` | 503 `ledger_closed` | 当前服务正在关闭，切换到已就绪且具有执行权的节点 |
 
-核对故障恢复时，可按[放置测试](../tests/integration/placement.rs)切换所有权，按[运行时回归测试](../tests/runtime_regression.rs)检查并发换代和原子链回查。集群示例见[共识账本](../../../examples/consensus-ledger/README.md)。
+### 共享 SQL 的单写者与安全交接
+
+`ledger.backend = "sql"` 只提供共享持久化存储与基于 `fence`（代次令牌）的并发守卫，不自带选主或跨进程归属仲裁。多个未组网实例共用同一 SQL 库时，每个进程都会把同一 `group_id` 视为 `Owned` 并各自推进 `fence`。进程角色（如 `worker`）、队列白名单、关闭任务调度或共用同一数据库，都不等价于指定账本所有者。
+
+并非所有只读接口都对当前写者无害，调用前须区分是否触发分片认领：
+
+| `LedgerService` 接口 | 是否触发 `claim_group` | 对共享 SQL 当前写者的影响 |
+| --- | --- | --- |
+| `create_accounts`、`create_transfers`、`save_snapshot`、`evict_hot_transfer` | 是 | 装载分片并推进 `fence`，旧写者后续提交返回 `FenceStale` |
+| `account`、`trial_balance` | 是 | 同样经过 `ensure_shard` 推进 `fence`，仅查询账户也会令旧写者失权，且抢权进程退出后旧写者不会自动恢复 |
+| `events_since` | 否 | 直接读取持久化事件流，不抢占 `fence`，可供非所有者安全对账或驱动 Outbox |
+
+同一 `group_id` 在同一时刻应仅由唯一所有者执行分片调用。推荐由独立账本服务持有该组，其余实例不装载 `LedgerPlugin`；确需多实例装载时，通过 `LedgerPlugin::with_placement` 注入自定义 `LedgerPlacement`，令非所有者返回 `LedgerOwnership::Foreign`（状态不确定时返回 `LedgerOwnership::Unavailable`），并通过应用 RPC 将读写请求转发给当前所有者。`SqlLedgerStore` 的 `claim_group` 与 `commit_batch` 允许相等 `fence` 通过，因此 `fence` 的唯一性与严格单调递增必须由集群选主或持久化仲裁保证，不可把硬编码静态数值直接用于生产选主。
+
+切换某一组的所有者时，按以下顺序交接：
+
+1. 停止旧所有者接收该组的新请求（切走入口流量，或令其 `LedgerPlacement` 返回 `Foreign`）。
+2. 排空旧所有者在途攒批（等待 `drain` 或优雅停机结束），记录最后 `commit_seq`。
+3. 通过持久化仲裁为新所有者分配严格大于旧值且永不复用的 `fence`；回退到旧节点时同样必须申请更高代次，禁止复用旧 `fence`。
+4. 新所有者装载分片，核对账户状态、事件流与 `commit_seq` 一致后再放行写流量。
+5. 交接期间若遇到 `Indeterminate` 或结果未明的写入，先按原业务流水号查证，重试时保持相同 ID 与内容，禁止换号盲目重发。
+
+核对故障恢复时，可按[放置测试](../tests/integration/placement.rs)切换所有权，按[多进程共享 SQL 归属与交接测试](../tests/multiprocess_sql_ownership.rs)验证三进程单写者隔离、只读事件流与代次交接，按[运行时回归测试](../tests/runtime_regression.rs)检查并发换代和原子链回查。集群示例见[共识账本](../../../examples/consensus-ledger/README.md)。

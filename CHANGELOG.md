@@ -28,6 +28,8 @@
 
 ### 新增
 
+- **共享 SQL 复式账本单写者指引与多进程归属用例（`kxed-ledger`）**。补充共享 SQL 的归属前提、只读路径区分（`events_since` 不抢占 `fence`，`account`/`trial_balance` 会触发分片认领）与安全交接步骤，并新增三进程共享 SQL 归属与交接集成测试 `ledger_multiprocess_sql_ownership`。见[共享 SQL 的单写者与安全交接](crates/ledger/docs/LEDGER.md#共享-sql-的单写者与安全交接)与[账本教程](docs/guide/27-ledger.md)。
+
 - **页签可以分组，并按组筛选（`kxed-livecell`：`sdui`）**。用法见[折叠、页签与步骤](crates/livecell/docs/SDUI-DISPLAY.md#折叠页签与步骤)。
   - `Tab::group(name)` 与 `LocalizedLocale::group(name)` 把相邻的同组页签包进一个浅色圆角框，颜色按蓝、紫、青轮换。组名写在框的最前面，`without_group_labels()` 不显示它。没有分组的页签外观和 DOM 不变。
   - `Tabs` 与 `LocalizedTabs` 新增 `with_group_filter(all_label)`，拆出一排按组筛选的普通页签，可以放在页面的其他位置。`active_group(name)` 决定首次显示哪一组。切换只在浏览器里进行，收起的字段照常提交，出错数显示在筛选页签上。不能与 `persist_tab` 同用。
