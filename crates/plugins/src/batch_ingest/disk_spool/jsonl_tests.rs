@@ -383,3 +383,97 @@ async fn k045_jsonl_compact_and_crash_recovery_preserve_unsettled_and_clean_tmp(
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
 }
+
+async fn list_tmp_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let mut entries = tokio::fs::read_dir(dir).await.unwrap();
+    while let Some(entry) = entries.next_entry().await.unwrap() {
+        let path = entry.path();
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with(".jsonl.tmp"))
+        {
+            out.push(path);
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn jsonl_compact_failure_cleans_tmp_and_preserves_original_segment() {
+    use super::jsonl_writer::rewrite_segment_atomic;
+
+    let dir = temp_dir("compact-fail-cleanup");
+    let options = DiskSpoolOptions::new(&dir).with_group_commit_window(Duration::from_millis(2));
+    let (spool, _) = JsonlDiskSpool::open(&options).await.unwrap();
+    let seqs = spool
+        .append_batch(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()])
+        .await
+        .unwrap();
+    spool.settle(&seqs[..1]).await.unwrap();
+
+    let mut entries = tokio::fs::read_dir(&dir).await.unwrap();
+    let mut segment_path = None;
+    while let Some(entry) = entries.next_entry().await.unwrap() {
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "jsonl") {
+            segment_path = Some(path);
+            break;
+        }
+    }
+    let segment_path = segment_path.expect("active jsonl segment should exist");
+    let original_bytes = tokio::fs::read(&segment_path).await.unwrap();
+    let rows = vec![(seqs[1], "b".to_owned()), (seqs[2], "c".to_owned())];
+
+    for (fail_stage, expected_err) in [
+        ("write", "write compact temp"),
+        ("flush", "flush compact temp"),
+        ("sync", "sync compact temp"),
+        ("rename", "replace compacted spool"),
+    ] {
+        let err = rewrite_segment_atomic(&segment_path, &rows, Some(fail_stage))
+            .await
+            .unwrap_err();
+        assert!(
+            err.contains(expected_err),
+            "unexpected error for {fail_stage}: {err}"
+        );
+        assert!(
+            list_tmp_files(&dir).await.is_empty(),
+            "leftover .jsonl.tmp after {fail_stage}"
+        );
+        assert_eq!(
+            tokio::fs::read(&segment_path).await.unwrap(),
+            original_bytes,
+            "original segment changed after {fail_stage}"
+        );
+    }
+
+    // 真实文件系统 rename 失败（目标路径为目录），验证同样零残留 .jsonl.tmp
+    let blocked_target = dir.join("spool-blocked.jsonl");
+    tokio::fs::create_dir_all(&blocked_target).await.unwrap();
+    let marker = blocked_target.join("keep");
+    tokio::fs::write(&marker, b"ok").await.unwrap();
+    let err = rewrite_segment_atomic(&blocked_target, &rows, None)
+        .await
+        .unwrap_err();
+    assert!(err.contains("replace compacted spool"), "unexpected: {err}");
+    assert!(list_tmp_files(&dir).await.is_empty());
+    assert_eq!(tokio::fs::read(&marker).await.unwrap(), b"ok");
+    tokio::fs::remove_dir_all(&blocked_target).await.unwrap();
+
+    // 原段完好且后续正常 compact 与重启恢复均正确
+    spool.compact().await.unwrap();
+    drop(spool);
+    assert!(list_tmp_files(&dir).await.is_empty());
+
+    let (reopened, _) = JsonlDiskSpool::open(&options).await.unwrap();
+    let remaining: Vec<String> = reopened
+        .peek_batch(10, 4096)
+        .into_iter()
+        .map(|r| r.payload)
+        .collect();
+    assert_eq!(remaining, vec!["b".to_owned(), "c".to_owned()]);
+    let _ = tokio::fs::remove_dir_all(&dir).await;
+}

@@ -19,21 +19,22 @@ pub(super) async fn run_write_loop(
     let mut active: Option<(PathBuf, tokio::fs::File, tokio::time::Instant)> = None;
     let mut file_seq = 0_u64;
 
-    while let Some(command) = rx.recv().await {
+    let mut pending = None;
+    while let Some(command) = match pending.take() {
+        Some(cmd) => Some(cmd),
+        None => rx.recv().await,
+    } {
         match command {
             WriterCommand::RetireIfEmpty { path, done } => {
-                let res = retire_if_empty(&dir, &mut active, &ledger, &path).await;
-                let _ = done.send(res);
+                let _ = done.send(retire_if_empty(&dir, &mut active, &ledger, &path).await);
             }
             WriterCommand::Compact { done } => {
-                let res = compact_segments(&dir, &mut active, &ledger).await;
-                let _ = done.send(res);
+                let _ = done.send(compact_segments(&dir, &mut active, &ledger).await);
             }
             WriterCommand::Append(first) => {
                 let deadline = tokio::time::Instant::now() + group_window;
                 let mut item_count = first.entries.len();
                 let mut group = vec![first];
-                let mut deferred: Option<WriterCommand> = None;
 
                 while item_count < max_group_items {
                     match tokio::time::timeout_at(deadline, rx.recv()).await {
@@ -42,7 +43,7 @@ pub(super) async fn run_write_loop(
                             group.push(req);
                         }
                         Ok(Some(other)) => {
-                            deferred = Some(other);
+                            pending = Some(other);
                             break;
                         }
                         Ok(None) | Err(_) => break,
@@ -58,20 +59,6 @@ pub(super) async fn run_write_loop(
                     group,
                 )
                 .await;
-
-                if let Some(other) = deferred {
-                    match other {
-                        WriterCommand::RetireIfEmpty { path, done } => {
-                            let res = retire_if_empty(&dir, &mut active, &ledger, &path).await;
-                            let _ = done.send(res);
-                        }
-                        WriterCommand::Compact { done } => {
-                            let res = compact_segments(&dir, &mut active, &ledger).await;
-                            let _ = done.send(res);
-                        }
-                        WriterCommand::Append(_) => {}
-                    }
-                }
             }
         }
     }
@@ -89,14 +76,13 @@ async fn flush_append_group(
 ) {
     if active
         .as_ref()
-        .is_some_and(|(_, _, opened)| opened.elapsed() >= rotate_interval)
+        .is_some_and(|(_, _, t)| t.elapsed() >= rotate_interval)
     {
         *active = None;
     }
 
     let outcome = write_group(dir, active, file_seq, &group).await;
     let mut retired = None;
-
     if outcome.is_ok() {
         if let Some((path, _, _)) = active.as_ref() {
             let mut guard = ledger.lock().unwrap_or_else(|e| e.into_inner());
@@ -127,11 +113,9 @@ async fn flush_append_group(
     } else {
         *active = None;
     }
-
     if let Some(prev) = retired {
         let _ = tokio::fs::remove_file(&prev).await;
     }
-
     for req in group {
         let _ = req.done.send(outcome.clone());
     }
@@ -145,7 +129,8 @@ async fn retire_if_empty(
 ) -> Result<(), String> {
     let should_remove = {
         let mut guard = ledger.lock().unwrap_or_else(|e| e.into_inner());
-        if guard.outstanding.get(path).is_some_and(HashSet::is_empty) {
+        let empty = guard.outstanding.get(path).is_some_and(HashSet::is_empty);
+        if empty {
             if active.as_ref().is_some_and(|(p, _, _)| p == path) {
                 *active = None;
             }
@@ -154,10 +139,8 @@ async fn retire_if_empty(
             }
             guard.outstanding.remove(path);
             guard.written_count.remove(path);
-            true
-        } else {
-            false
         }
+        empty
     };
 
     if should_remove {
@@ -192,12 +175,10 @@ async fn compact_segments(
             if seqs.len() < written {
                 let mut sorted: Vec<u64> = seqs.into_iter().collect();
                 sorted.sort_unstable();
-                let mut rows = Vec::with_capacity(sorted.len());
-                for seq in sorted {
-                    if let Some(payload) = guard.pending.get(&seq) {
-                        rows.push((seq, payload.clone()));
-                    }
-                }
+                let rows: Vec<_> = sorted
+                    .into_iter()
+                    .filter_map(|seq| guard.pending.get(&seq).map(|p| (seq, p.clone())))
+                    .collect();
                 to_rewrite.push((path, rows));
             }
         }
@@ -209,7 +190,6 @@ async fn compact_segments(
         remove_file_if_exists(&path).await?;
         dir_changed = true;
     }
-
     for (path, rows) in to_rewrite {
         if rows.is_empty() {
             remove_file_if_exists(&path).await?;
@@ -220,59 +200,102 @@ async fn compact_segments(
             continue;
         }
         let rewritten_count = rows.len();
-        rewrite_segment_atomic(&path, &rows).await?;
+        rewrite_segment_atomic(
+            &path,
+            &rows,
+            #[cfg(test)]
+            None,
+        )
+        .await?;
         let mut guard = ledger.lock().unwrap_or_else(|e| e.into_inner());
         if guard.outstanding.contains_key(&path) {
             guard.written_count.insert(path, rewritten_count);
         }
         dir_changed = true;
     }
-
     if dir_changed {
         sync_dir_best_effort(dir).await;
     }
     Ok(())
 }
 
-async fn rewrite_segment_atomic(path: &Path, rows: &[(u64, String)]) -> Result<(), String> {
+struct TempFileGuard(Option<PathBuf>);
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        if let Some(path) = self.0.take() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+#[cfg(test)]
+fn check_fail(at: Option<&str>, step: &str, msg: &str) -> Result<(), String> {
+    (at != Some(step))
+        .then_some(())
+        .ok_or_else(|| format!("{msg}: injected failure"))
+}
+
+fn io_err(action: &str, path: &Path, error: std::io::Error) -> String {
+    format!("{action} `{}`: {error}", path.display())
+}
+
+pub(super) async fn rewrite_segment_atomic(
+    path: &Path,
+    rows: &[(u64, String)],
+    #[cfg(test)] fail_stage: Option<&str>,
+) -> Result<(), String> {
     let tmp = PathBuf::from(format!("{}.tmp", path.display()));
     let mut bytes = Vec::new();
     for (seq, payload) in rows {
-        let line = serde_json::to_vec(&StoredLine {
+        let row = StoredLine {
             seq: *seq,
             payload: payload.clone(),
-        })
-        .map_err(|error| format!("serialize compacted spool line: {error}"))?;
-        bytes.extend_from_slice(&line);
+        };
+        serde_json::to_writer(&mut bytes, &row)
+            .map_err(|error| format!("serialize compacted spool line: {error}"))?;
         bytes.push(b'\n');
     }
-    let mut file = tokio::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&tmp)
-        .await
-        .map_err(|error| format!("open compact temp `{}`: {error}", tmp.display()))?;
-    file.write_all(&bytes)
-        .await
-        .map_err(|error| format!("write compact temp `{}`: {error}", tmp.display()))?;
-    file.sync_data()
-        .await
-        .map_err(|error| format!("sync compact temp `{}`: {error}", tmp.display()))?;
-    drop(file);
+    let mut guard = TempFileGuard(None);
+    {
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&tmp)
+            .await
+            .map_err(|e| io_err("open compact temp", &tmp, e))?;
+        guard.0 = Some(tmp.clone());
+        #[cfg(test)]
+        check_fail(fail_stage, "write", "write compact temp")?;
+        file.write_all(&bytes)
+            .await
+            .map_err(|e| io_err("write compact temp", &tmp, e))?;
+        #[cfg(test)]
+        check_fail(fail_stage, "flush", "flush compact temp")?;
+        file.flush()
+            .await
+            .map_err(|e| io_err("flush compact temp", &tmp, e))?;
+        #[cfg(test)]
+        check_fail(fail_stage, "sync", "sync compact temp")?;
+        file.sync_data()
+            .await
+            .map_err(|e| io_err("sync compact temp", &tmp, e))?;
+    }
+    #[cfg(test)]
+    check_fail(fail_stage, "rename", "replace compacted spool")?;
     tokio::fs::rename(&tmp, path)
         .await
-        .map_err(|error| format!("replace compacted spool `{}`: {error}", path.display()))
+        .map_err(|e| io_err("replace compacted spool", path, e))?;
+    guard.0 = None;
+    Ok(())
 }
 
 async fn remove_file_if_exists(path: &Path) -> Result<(), String> {
     if let Err(error) = tokio::fs::remove_file(path).await
         && error.kind() != std::io::ErrorKind::NotFound
     {
-        return Err(format!(
-            "remove settled spool `{}`: {error}",
-            path.display()
-        ));
+        return Err(io_err("remove settled spool", path, error));
     }
     Ok(())
 }
@@ -300,25 +323,24 @@ async fn write_group(
             .append(true)
             .open(&path)
             .await
-            .map_err(|error| format!("open `{}`: {error}", path.display()))?;
+            .map_err(|e| io_err("open", &path, e))?;
         *active = Some((path, handle, tokio::time::Instant::now()));
     }
 
     let Some((path, handle, _)) = active.as_mut() else {
         return Err("spool file not open".to_owned());
     };
-    let mut bytes = Vec::new();
-    for req in group {
-        for (_, _, line) in &req.entries {
-            bytes.extend_from_slice(line);
-        }
-    }
+    let bytes: Vec<u8> = group
+        .iter()
+        .flat_map(|req| req.entries.iter().flat_map(|(_, _, line)| line))
+        .copied()
+        .collect();
     handle
         .write_all(&bytes)
         .await
-        .map_err(|error| format!("write `{}`: {error}", path.display()))?;
+        .map_err(|e| io_err("write", path, e))?;
     handle
         .sync_data()
         .await
-        .map_err(|error| format!("sync `{}`: {error}", path.display()))
+        .map_err(|e| io_err("sync", path, e))
 }
