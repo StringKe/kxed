@@ -56,6 +56,12 @@ impl FenceTimer {
         }
     }
 
+    /// 暂停领取后恢复调度时重算心跳起点，避免把主动预排空误判为进程停摆。
+    pub fn reset(&mut self, now: Instant) {
+        self.next = now + HEARTBEAT;
+        self.was_armed = false;
+    }
+
     /// 仍有存疑记录待收敛时保持心跳定时器激活，按拍推进确认批次直至清零。
     pub fn deadline(&self, shared: &RuntimeShared) -> Option<Instant> {
         (self.armed(shared) || shared.cron.has_suspects()).then_some(self.next)

@@ -178,6 +178,7 @@ async fn start_instance(
 }
 
 const FAST_HANDOFF_BOUND: Duration = Duration::from_secs(2);
+const SCHEDULER_IDLE_WAIT_BOUND: Duration = Duration::from_secs(3);
 
 #[tokio::test]
 async fn dual_instance_yield_for_handoff_resumes_in_subsecond_without_consuming_attempt() {
@@ -321,4 +322,121 @@ async fn consecutive_yield_for_handoff_hitting_max_handoffs_falls_back_to_retry_
         "{metrics}"
     );
     inst.shutdown().await.unwrap();
+}
+
+#[test]
+fn paused_scheduler_does_not_spin_past_announce_interval() {
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .expect("build paused runtime");
+        rt.block_on(async {
+            let service = TaskService::new(settings()).unwrap();
+            // 先让调度器启动并初始化 next_announce = t0 + 30s，再暂停并跨过该时刻。
+            tokio::task::yield_now().await;
+            service.begin_task_drain();
+            tokio::time::advance(Duration::from_secs(35)).await;
+            // 若调度器未空转，虚拟时钟会自动推进 1s 并迅速完成；若计时器空转，auto-advance 将无法前进。
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let _ = done_tx.send(());
+            service.shutdown().await.unwrap();
+        });
+    });
+
+    done_rx
+        .recv_timeout(SCHEDULER_IDLE_WAIT_BOUND)
+        .expect("scheduler spun instead of sleeping during task drain pause");
+    handle
+        .join()
+        .expect("paused scheduler test thread panicked");
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct PausedCronTickJob;
+
+impl TaskSpec for PausedCronTickJob {
+    type Output = ();
+    type Error = AppErr;
+    const KEY: u64 = 44_905;
+    const NAME: &'static str = "test.rolling-drain.paused-cron-tick";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl NormalTask for PausedCronTickJob {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        ctx.require_state::<CronTickCounter>()?
+            .0
+            .fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+}
+
+struct CronTickCounter(Arc<AtomicUsize>);
+
+#[test]
+fn paused_scheduler_with_active_cron_does_not_spin_and_catches_up_on_resume() {
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let handle = std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .expect("build paused runtime");
+        rt.block_on(async {
+            let counter = Arc::new(AtomicUsize::new(0));
+            let state = AppState::default();
+            state
+                .insert("test", CronTickCounter(counter.clone()))
+                .unwrap();
+            let service = TaskService::with_app_state(settings(), state).unwrap();
+            service.register_normal::<PausedCronTickJob>().unwrap();
+            let schedule = kxed_runtime::task::CronSchedule::parse("* * * * * *").unwrap();
+            service
+                .schedule_cron(schedule, PausedCronTickJob)
+                .await
+                .unwrap();
+
+            tokio::task::yield_now().await;
+            service.begin_task_drain();
+            tokio::time::advance(Duration::from_secs(35)).await;
+            // 暂停期间即使已跨过 fence 心跳、next_announce 与 Cron 到期时刻，调度器仍保持空闲不空转。
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(
+                counter.load(Ordering::Acquire),
+                0,
+                "paused cron must not fire while draining"
+            );
+
+            let (resumed, status) = service.resume_task_drain();
+            assert!(resumed);
+            assert!(!status.draining);
+
+            // 恢复后按原 misfire 语义补跑到期计划。
+            for _ in 0..20 {
+                if counter.load(Ordering::Acquire) > 0 {
+                    break;
+                }
+                tokio::time::advance(Duration::from_millis(50)).await;
+                tokio::task::yield_now().await;
+            }
+            assert!(
+                counter.load(Ordering::Acquire) >= 1,
+                "cron should resume and fire after drain pause is lifted"
+            );
+
+            let _ = done_tx.send(());
+            service.shutdown().await.unwrap();
+        });
+    });
+
+    done_rx
+        .recv_timeout(SCHEDULER_IDLE_WAIT_BOUND)
+        .expect("scheduler with active cron spun during pause or failed to resume");
+    handle.join().expect("cron pause test thread panicked");
 }

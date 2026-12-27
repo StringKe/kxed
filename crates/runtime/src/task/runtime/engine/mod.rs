@@ -35,6 +35,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
     let mut fence = FenceTimer::new(Instant::now());
     let background = CronBackground::new();
     let mut child_streak = 0;
+    let mut was_scheduling_active = true;
     loop {
         let now = Instant::now();
         shared.expire_results(now);
@@ -71,7 +72,12 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             .settings
             .cron_scan_limit
             .saturating_sub(cron_admissions.len());
-        if shared.external_open.load(Ordering::Acquire) && !shared.is_task_draining() {
+        let scheduling_active =
+            shared.external_open.load(Ordering::Acquire) && !shared.is_task_draining();
+        if scheduling_active {
+            if !was_scheduling_active {
+                fence.reset(now);
+            }
             // 停摆检测排在本轮触发之前，避免恢复首轮按过期认知触发。
             if let Some(stalled) = fence.tick(now, &shared) {
                 background.on_heartbeat(stalled, &shared, &mut cron_handoffs);
@@ -98,6 +104,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 background.on_announce(&shared, &mut cron_handoffs);
             }
         }
+        was_scheduling_active = scheduling_active;
         while let Some(execution) = shared.try_execution() {
             match launch(&shared, execution, now, &mut child_streak) {
                 Launch::Worker(worker) => workers.push(worker),
@@ -105,10 +112,14 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 Launch::Idle => break,
             }
         }
+        // 暂停期间仅保留仍可推进的时间源，避免过期定时源在 select! 中空转占满 CPU。
         let timer = [
-            shared.next_timer(promotion.is_none(), cron_admissions.is_empty()),
-            Some(next_announce),
-            fence.deadline(&shared),
+            shared.next_timer(
+                promotion.is_none(),
+                scheduling_active && cron_admissions.is_empty(),
+            ),
+            scheduling_active.then_some(next_announce),
+            scheduling_active.then(|| fence.deadline(&shared)).flatten(),
         ]
         .into_iter()
         .flatten()
