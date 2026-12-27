@@ -156,17 +156,6 @@ impl Schema {
             .filter(|label| !label.is_empty());
         Some(declared.unwrap_or_else(|| humanize(name)))
     }
-
-    /// 从一条记录里只取 `field_names` 列出的字段，记录里的其他键不进结果。
-    pub fn project(&self, record: &Value) -> Value {
-        let mut output = Value::Object(Map::new());
-        for name in self.field_names() {
-            if let Some(value) = get_path(record, &name) {
-                set_path(&mut output, &name, value.clone());
-            }
-        }
-        output
-    }
 }
 
 /// 顶层且非敏感的字段：记录投影与派生表格列都不能带出密码这类字段。

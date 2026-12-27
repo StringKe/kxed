@@ -8,6 +8,7 @@ pub mod field_api;
 pub(crate) mod nested;
 mod nodes;
 pub mod prepared;
+mod projection;
 mod reactivity;
 mod slot;
 pub mod state_attrs;

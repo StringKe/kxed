@@ -34,7 +34,17 @@ impl Builder {
         let state = serde_json::to_string(&identities).expect("builder identities serialize");
         let prepared = prepared.with_state(state);
         if !self.field.visible.get(&prepared.ctx()) {
-            prepared.lock();
+            if crate::sdui::schema::nested::collecting_hidden(ctx) {
+                let ctx = prepared.ctx();
+                let locked = !self.field.is_interactive(&ctx);
+                for (index, block) in blocks.iter().enumerate() {
+                    let scope = format!("{}.{}", prepared.name, index);
+                    let block_ctx = ctx.for_scope(&scope).locked_if(locked);
+                    block.schema.get(&block_ctx).render(&block_ctx, sink);
+                }
+            } else {
+                prepared.lock();
+            }
             return;
         }
         if let Some(collection) = rendered {

@@ -40,11 +40,11 @@ fn project_keeps_only_form_fields_of_a_record() {
         "note": "n",
         "password": "hash",
         "tenant_id": "t1",
-        "lines": [{"qty": 2, "price": 9}],
+        "lines": [{"id": "l1", "qty": 2, "price": 9}],
     });
     assert_eq!(
         form().project(&record),
-        json!({"title": "Ship", "address": {"city": "Oslo"}, "note": "n", "lines": [{"qty": 2, "price": 9}]})
+        json!({"title": "Ship", "address": {"city": "Oslo"}, "note": "n", "lines": [{"id": "l1", "qty": 2}]})
     );
     assert_eq!(
         form().project(&json!({"title": "Only"})),

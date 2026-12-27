@@ -323,6 +323,30 @@ impl ResourceContract for Articles {
 }
 ```
 
+`update(viewer, id, data)` 收到的 `data` 只包含本次允许提交的脱水字段：隐藏（`.visible(false)`）、只读（`.readonly()`）、禁用（`.disabled()`）、未填新值的敏感/密码字段，以及未声明在当前编辑表单里的字段都会省略。若存储层按整个嵌套对象或整条记录落库（例如整列写回一个 JSON 对象），不要直接用 `data` 覆盖原对象，否则会被省略的旧值清掉；应在服务端先读出原记录（必要时连同乐观锁版本一起核对），再把 `data` 里出现且允许修改的键合并进去：
+
+<!-- 不编译：在服务端与原记录合并后再整对象写回，避免隐藏/只读/禁用/敏感旧值丢失 -->
+```rust,ignore
+async fn update(&self, viewer: &Viewer, id: &i64, data: &Value) -> Result<(), ResourceError> {
+    let tenant = self.tenant(viewer).await?;
+    let mut current = self.store.find(&tenant, *id).await?.ok_or_else(not_found)?;
+    if let (Some(dst), Some(src)) = (
+        current.get_mut("profile").and_then(Value::as_object_mut),
+        data.get("profile").and_then(Value::as_object),
+    ) {
+        for key in ["name", "note"] {
+            if let Some(value) = src.get(key) {
+                dst.insert(key.to_owned(), value.clone());
+            }
+        }
+        if let Some(pin) = src.get("pin").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            dst.insert("pin_hash".to_owned(), Value::String(hash_pin(pin)));
+        }
+    }
+    self.store.replace(&tenant, *id, current).await
+}
+```
+
 这里用 `MemoryRecords` 在内存中搜索和分页。文章较多时让 [SeaOrmStore](FLY.md#可选-seaorm-数据服务) 在数据库分页。若业务表有 `created_at` 列并在表格里加上 `.sortable()`，后台列表会自动按创建时间倒序展示（详见[全局默认值与默认排序](FLY.md#全局默认值与默认排序)）。
 
 已接入 [Cedar](../../plugins/docs/AUTHZ.md) 时，在 `access` 中把策略声明的查看、修改和删除动作传给 `record_access`。

@@ -23,13 +23,9 @@ pub(super) fn default_edit_record_value<R: ResourceContract + ?Sized>(
     let mut projected = R::record_value(record);
     let raw = serde_json::to_value(record)
         .unwrap_or_else(|error| panic!("{} record cannot be serialized: {error}", R::label()));
-    for name in resource.form_for(FormScope::Edit).field_names() {
-        if crate::sdui::schema::dehydrate::get_path(&projected, &name).is_none()
-            && let Some(carried) = crate::sdui::schema::dehydrate::get_path(&raw, &name)
-        {
-            crate::sdui::schema::dehydrate::set_path(&mut projected, &name, carried.clone());
-        }
-    }
+    resource
+        .form_for(FormScope::Edit)
+        .merge_missing_projection(&mut projected, &raw);
     projected
 }
 
@@ -44,7 +40,9 @@ pub(super) fn default_record_value<R: ResourceContract + ?Sized>(record: &R::Rec
         .chain(detail_declared.iter().map(String::as_str))
         .chain(R::detail_fields().iter().copied())
     {
-        if let Some(carried) = crate::sdui::schema::dehydrate::get_path(&value, name) {
+        if crate::sdui::schema::dehydrate::get_path(&projected, name).is_none()
+            && let Some(carried) = crate::sdui::schema::dehydrate::get_path(&value, name)
+        {
             crate::sdui::schema::dehydrate::set_path(&mut projected, name, carried.clone());
         }
     }

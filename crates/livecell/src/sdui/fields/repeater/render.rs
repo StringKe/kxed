@@ -6,7 +6,7 @@ use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::sdui::schema::{
     ClosureCtx, ElementKind, SchemaComponent,
     field::FieldChrome,
-    nested::{RenderedPaths, register_copies, register_rendered},
+    nested::{RenderedPaths, collecting, collecting_hidden, register_copies, register_rendered},
     prepared::PreparedField,
     shape::Leaf,
 };
@@ -19,17 +19,17 @@ impl Repeater {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let prepared = self.field.prepare(ctx).shaped(Leaf::Area);
         let (items, rendered) = self.resolve_items(&prepared.ctx(), &prepared.name);
-        let keys: Vec<String> = {
-            let ctx = prepared.ctx();
-            items.iter().map(|item| item.key.get(&ctx)).collect()
-        };
+        let keys: Vec<String> = items.iter().map(|i| i.key.get(&prepared.ctx())).collect();
         let prepared = prepared.with_state(keys.join(","));
-        if !self.field.visible.get(&prepared.ctx()) {
-            prepared.lock();
+        let visible = self.field.visible.get(&prepared.ctx());
+        if collecting(ctx) {
+            if visible || collecting_hidden(ctx) {
+                self.collect_items(&prepared, &items, sink);
+            }
             return;
         }
-        if crate::sdui::schema::nested::collecting(ctx) {
-            self.collect_items(&prepared, &items, sink);
+        if !visible {
+            prepared.lock();
             return;
         }
         if let Some(collection) = rendered {

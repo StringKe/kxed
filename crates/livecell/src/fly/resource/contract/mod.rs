@@ -245,6 +245,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         defaults::create::<Self>(data.clone())
     }
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
+    /// `data` 只包含本次允许提交的脱水字段（隐藏、只读、禁用、未填新值的敏感字段与未声明子键默认省略）；若落库采用整对象替换，业务必须在服务端先读原记录再按本次允许提交的字段合并，切勿直接用 `data` 覆盖整个父对象或整条记录。
     fn update(&self, _viewer: &Viewer, id: &Self::Id, data: &Value) -> impl ResourceReply<()> {
         slot_write::<Self>(|p| p.update, "update", slots::with_id(data, id))
     }

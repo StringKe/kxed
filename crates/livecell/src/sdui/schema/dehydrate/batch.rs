@@ -125,6 +125,14 @@ fn apply_one(store: &Value, output: &mut Value, field: &Field, ctx: &ClosureCtx<
     let raw = get_path(store, &name).cloned();
     match field.dehydrated(raw.as_ref(), ctx) {
         Some(Value::Null) if raw.is_none() => true,
+        Some(Value::Array(items)) if field.nested.is_some() => {
+            let skeleton = field
+                .container_kind
+                .map(|kind| kind.skeleton_items(&items))
+                .unwrap_or_default();
+            set_path(output, &name, Value::Array(skeleton));
+            true
+        }
         Some(value) => {
             set_path(output, &name, value);
             true
@@ -195,7 +203,7 @@ fn descend<'a>(store: &'a mut Value, segment: &str, numeric: bool) -> Option<&'a
 }
 
 /// 数组元素置 Null 而不是 remove：整体前移会让后续下标与浏览器 DOM 的 index 语义脱节。
-fn remove_path(store: &mut Value, path: &str) {
+pub(crate) fn remove_path(store: &mut Value, path: &str) {
     let Some((head, rest)) = path.split_once('.') else {
         match store {
             Value::Object(entries) => {

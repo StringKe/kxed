@@ -154,3 +154,60 @@ fn the_schema_dehydrator_keeps_only_submitted_form_fields() {
         .apply(&store);
     assert_eq!(without, json!({"name": "Ada"}));
 }
+
+#[test]
+fn repeater_and_builder_dehydrator_strips_undeclared_subkeys_and_preserves_identity() {
+    use crate::sdui::{Builder, BuilderType, Repeater};
+
+    let form = Schema::new()
+        .component(
+            Repeater::make("contacts").schema(
+                Schema::new()
+                    .component(TextInput::make("display"))
+                    .component(TextInput::make("pin").password())
+                    .component(
+                        Repeater::make("tags")
+                            .schema(Schema::new().component(TextInput::make("name"))),
+                    ),
+            ),
+        )
+        .component(
+            Builder::make("blocks").types([BuilderType::new("Contact", "Contact").schema(
+                Schema::new()
+                    .component(TextInput::make("display"))
+                    .component(TextInput::make("secret").sensitive()),
+            )]),
+        );
+    let store = json!({
+        "contacts": [{
+            "id": "1",
+            "display": "sandy",
+            "internal": "PRIVATE00",
+            "tags": [{"id": "t1", "name": "vip", "extra": "drop"}]
+        }],
+        "blocks": [{
+            "id": "3",
+            "kind": "Contact",
+            "display": "sandy",
+            "secret": "NEW_SECRET",
+            "internal": "PRIVATE00"
+        }]
+    });
+    let submitted = Dehydrator::from_schema(form).apply(&store);
+    assert_eq!(
+        submitted,
+        json!({
+            "contacts": [{
+                "id": "1",
+                "display": "sandy",
+                "tags": [{"id": "t1", "name": "vip"}]
+            }],
+            "blocks": [{
+                "id": "3",
+                "kind": "Contact",
+                "display": "sandy",
+                "secret": "NEW_SECRET"
+            }]
+        })
+    );
+}

@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **Repeater 与 Builder 逐层投影与脱水过滤（`kxed-livecell`：`sdui`、`fly`）**。基础表单与编辑页专有表单中的 `Repeater`、`Builder` 均按条目声明逐层递归过滤，仅保留必要条目身份（`id` 与 Builder `kind`），敏感与密码旧值不再进入首屏 HTML、快照、同步、错误、保存响应与重挂，未声明子键不再进入 `update` 回调；同步补充 `ResourceContract::update` 在整对象写回时由服务端与原记录合并的文档与示例。
+
 - **工作台混合表单事件归属路由（`kxed-livecell`：`fly`）**。`PageWorkbench` 在分发字段更新与远程选项事件前先按明确作用域与已声明字段判定归属表单，再仅调用一次现有联动入口，修复无作用域默认表单注册在前时吞掉带作用域表单联动事件的问题，同时保留默认表单合法的顶层嵌套路径且与注册和渲染顺序无关。
 
 - **停机排空预算、Redis 停领交接与临时存储拒收（`kxed`、`kxed-runtime`、`kxed-plugins`：`task`、`batch-ingest-redis`）**。`MailboxPlugin` barrier 与 `TaskPlugin::drain` 共享自停机摘流起计算的剩余排空预算，不再重复计满额排空窗口并保留独立清理时间；Redis Streams 批量消费在跨等待点后复查停领状态，停领时通过 `CLIENT UNBLOCK` 解除服务端阻塞读，挂起读取竞态拿到的消息不处理、不 `XACK` 并推进 PEL 空闲时间供其他实例接手；仅在已进入不可恢复停机且后端为无法交接的临时存储（纯内存或内存 SQLite）时拒绝新任务提交并返回可重试错误（HTTP 503），持久后端照常接收且 HTTP 照常服务。

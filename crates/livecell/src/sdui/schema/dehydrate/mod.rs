@@ -5,7 +5,7 @@ mod batch;
 mod tests;
 
 pub use batch::Dehydrator;
-pub(crate) use batch::{get_path, set_path};
+pub(crate) use batch::{get_path, remove_path, set_path};
 
 use super::{Closure, ClosureCtx};
 use crate::sdui::value::cell_text;

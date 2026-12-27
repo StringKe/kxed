@@ -57,6 +57,46 @@ pub(crate) enum DerivedEntryKind {
     DateTime,
 }
 
+/// 集合容器字段类型：投影与提交面脱水据此只保留必要条目身份，未声明子键与敏感旧值一律剥离。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ContainerKind {
+    Repeater,
+    Builder,
+}
+
+impl ContainerKind {
+    pub(crate) fn skeleton_items(self, items: &[serde_json::Value]) -> Vec<serde_json::Value> {
+        items
+            .iter()
+            .map(|item| match item {
+                serde_json::Value::Object(entries) => {
+                    let mut kept = serde_json::Map::new();
+                    if let Some(id) = entries.get("id")
+                        && is_item_id(id)
+                    {
+                        kept.insert("id".to_string(), id.clone());
+                    }
+                    if self == Self::Builder
+                        && let Some(kind @ serde_json::Value::String(_)) = entries.get("kind")
+                    {
+                        kept.insert("kind".to_string(), kind.clone());
+                    }
+                    serde_json::Value::Object(kept)
+                }
+                _ => serde_json::Value::Null,
+            })
+            .collect()
+    }
+}
+
+fn is_item_id(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(_) => true,
+        serde_json::Value::Number(number) => number.is_i64() || number.is_u64(),
+        _ => false,
+    }
+}
+
 /// 字段的通用 chrome 载体，本身不是字段：它只持有 label、helper、校验、live 绑定与可见性这类所有字段共用的状态，控件 HTML 由持有它的组件自己渲染。自定义字段把它作为名为 `field` 的成员，再用 `field_builders!` 生成链式 builder。
 #[derive(Clone)]
 #[non_exhaustive]
@@ -126,6 +166,7 @@ pub struct Field {
     pub(crate) nested: Option<NestedRender>,
     /// 容器字段的模板行收集入口，用于在空表单或新增/复制行时收集行内异步选项与自声明联动。
     pub(crate) template_nested: Option<NestedRender>,
+    pub(crate) container_kind: Option<ContainerKind>,
     pub(crate) derived_entry: DerivedEntryKind,
 }
 
@@ -143,6 +184,13 @@ impl Field {
             DerivedEntryKind::Boolean
         } else {
             DerivedEntryKind::Text
+        };
+        let container_kind = if kind == ElementKind::REPEATER {
+            Some(ContainerKind::Repeater)
+        } else if kind == ElementKind::BUILDER {
+            Some(ContainerKind::Builder)
+        } else {
+            None
         };
         Self {
             name: name.into_closure(),
@@ -204,6 +252,7 @@ impl Field {
             copy_label: crate::sdui::i18n::msg("sdui-copy"),
             nested: None,
             template_nested: None,
+            container_kind,
             derived_entry,
         }
     }
