@@ -74,7 +74,9 @@ if op == 'cancel' then
     if request.pending and (record.state > 1 or record.parent) then return {record.state, woken_corrupt} end
     local expires = add(now_text, request.retention)
     local graph, graph_audit = graph_closure(record, 8, expires, request.by)
-    settle(record, 8, ARGV[3], expires, stamp(task_key(record.id), request.by))
+    -- 已有活跃持有者时保留互斥键与全局并发名额，等原持有者退出交还或租约到期再让出。
+    local active = record.owner ~= '' and record.lease_until > now
+    settle(record, 8, ARGV[3], expires, stamp(task_key(record.id), request.by), active)
     close_graph(record, graph, graph_audit)
     return {8, woken_corrupt}
 end
@@ -149,8 +151,30 @@ if op == 'unfinished' then
     return {found, #ids}
 end
 
+-- 记录已被直接取消或因所属图关闭而连带取消时，按实例与领取代次释放原持有者仍占有的互斥键与全局并发名额。
+local function release_cancelled(lease)
+    local record = load(task_key(lease.id))
+    if not record or record.incarnation ~= lease.incarnation or record.generation ~= lease.generation then
+        return
+    end
+    local graph = parent(record)
+    local closed_child = record.state < 6 and graph and graph.closed
+    if record.state ~= 8 and not closed_child then return end
+    if closed_child and record.owner ~= lease.owner then return end
+    exclusive_release(record)
+    if record.slots then
+        slot_release(record)
+        save(task_key(record.id), record)
+    end
+end
+
 local record = leased(request.lease)
-if not record then return false end
+if not record then
+    if op == 'release' or op == 'finish' then
+        release_cancelled(request.lease)
+    end
+    return false
+end
 
 if op == 'observe' then
     return {task_reply(record, true), record.lease_until - now}

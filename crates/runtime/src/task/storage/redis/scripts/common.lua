@@ -265,9 +265,11 @@ local function insert_task(record, input)
     queued(record)
 end
 
-local function settle(record, status, result, expires, audit)
-    exclusive_release(record)
-    slot_release(record)
+local function settle(record, status, result, expires, audit, keep_holds)
+    if not keep_holds then
+        exclusive_release(record)
+        slot_release(record)
+    end
     record.state, record.owner, record.lease_until, record.expires = status, '', 0, expires
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result, 'a', audit)
     queued(record)

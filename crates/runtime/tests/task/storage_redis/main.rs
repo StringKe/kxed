@@ -2,6 +2,7 @@
 
 mod audit;
 mod blackhole;
+mod cancel_holds;
 mod clock_jump;
 mod config;
 mod config_persistence;
