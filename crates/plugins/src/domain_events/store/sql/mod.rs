@@ -1,8 +1,10 @@
+mod blocking;
 mod claim;
 mod trait_impl;
 
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::store::effective_ordering_key;
+use crate::domain_events::store::partition_migration::verify_partition_index_definition;
 use crate::domain_events::store::schema::{self, DOMAIN_OUTBOX_TABLE, probes};
 use crate::domain_events::store::sql_inbox::execute_inbox_tx_sql;
 use crate::domain_events::store::sql_query::{OUTBOX_SELECT_COLS, decode_outbox_row};
@@ -12,7 +14,7 @@ use crate::domain_events::types::{
 };
 use crate::outbox::sql::DueScanWindow;
 use crate::seaorm::sql::statement;
-use crate::seaorm::{dialect, index_exists, schema_current};
+use crate::seaorm::{dialect, schema_current};
 use claim::{claim_outbox_sql, release_claimed_leases_sql, surrender_leases_sql};
 use futures_util::future::BoxFuture;
 use kxed_core::AppErr;
@@ -104,19 +106,10 @@ impl SqlDomainEventStore {
         if self.partition_index_ready.load(Ordering::Acquire) {
             return Ok(());
         }
-        let index_name = self.tables.outbox_partition_index();
-        let exists = index_exists(&self.db, &self.tables.outbox, &index_name)
+        let [_, _, _, _, partition, _] = schema::specs(&self.tables);
+        verify_partition_index_definition(&self.db, &partition)
             .await
             .map_err(|err| DomainEventError::store("check_partition_index", err))?;
-        if !exists {
-            return Err(DomainEventError::store(
-                "check_partition_index",
-                format!(
-                    "missing required ordering index `{index_name}` on `{}`; run database migrations before starting the new relay",
-                    self.tables.outbox
-                ),
-            ));
-        }
         self.partition_index_ready.store(true, Ordering::Release);
         Ok(())
     }
@@ -239,13 +232,27 @@ pub async fn insert_outbox_batch_in_tx_with_table<C: ConnectionTrait>(
     Ok(())
 }
 
-fn outbox_insert_values(record: &NewOutboxRecord) -> [Value; 16] {
-    let partition_key = effective_ordering_key(
+/// `partition_key` 列定义为 `VARCHAR(128)`；超长回退实体键（129..=255 字符）保留在 `entity_key` 中，不截断、不报错。
+pub(super) const PARTITION_KEY_MAX_CHARS: usize = 128;
+
+fn normalized_partition_key_for_column(record: &NewOutboxRecord) -> String {
+    if !record.partition_key.trim().is_empty() {
+        return record.partition_key.clone();
+    }
+    let effective = effective_ordering_key(
         &record.partition_key,
         record.entity_key.as_deref(),
         &record.event_id,
-    )
-    .to_owned();
+    );
+    if effective.chars().count() <= PARTITION_KEY_MAX_CHARS {
+        effective.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+fn outbox_insert_values(record: &NewOutboxRecord) -> [Value; 16] {
+    let partition_key = normalized_partition_key_for_column(record);
     [
         Value::from(kxed_utils::id::next_id_i64()),
         Value::from(record.event_id.clone()),

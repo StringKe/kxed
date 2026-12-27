@@ -120,7 +120,12 @@ impl Plugin for SeaOrmPlugin {
         #[cfg(feature = "seaorm-migration")]
         if run_startup_migration
             && let Some((lock, ops)) = resolved_migration.clone()
-            && let Err(error) = ops.run_up(&connection, lock, None).await
+            && let Err(error) = crate::seaorm::migration::within_startup_auto_migrate(ops.run_up(
+                &connection,
+                lock,
+                None,
+            ))
+            .await
         {
             cause::warn_migration("database migration failed", None, Some("up"), &error);
             let error = PluginError::message(format!("database migration failed: {error}"));
@@ -130,7 +135,12 @@ impl Plugin for SeaOrmPlugin {
             return Err(self.abandon(&connection, rollback(), error).await);
         }
         #[cfg(feature = "seaorm-migration")]
-        if run_startup_migration && let Err(error) = self.named_ops.migrate(&self.named).await {
+        if run_startup_migration
+            && let Err(error) = crate::seaorm::migration::within_startup_auto_migrate(
+                self.named_ops.migrate(&self.named),
+            )
+            .await
+        {
             return Err(self.abandon(&connection, rollback(), error).await);
         }
         let provided = ctx

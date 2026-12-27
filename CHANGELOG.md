@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **领域事件 Outbox 同键保序加固（`kxed-plugins`：`domain-events-sql`、`seaorm`）**。兼容存量与滚动期空 `partition_key` 按 `entity_key` → `event_id` 回退参与同键顺序判断并保留 255 字符 `entity_key` 上限；按完整列与顺序 `(status, partition_key, id)` 核对排序索引且不自动删除同名错列索引；改用两阶段按去重键查询最早阻塞位置与安全主键水位，消除热点键和同键大积压下的读放大；服务启动期自动迁移不再为存量表建该索引，须先执行显式 `migrate up`。
+
 - **Fly 两步预览确认收紧（`kxed-livecell`：`fly`）**。声明 `.with_preview()` 的动作在预览返回 `None` 时不再直接执行，统一进入确认框并标明无预览详情、确认前零写；`also_bulk` 多行合并预览完整保留全部目标摘要、明细与受影响数量，与最终执行集合保持一致。
 
 - **修复 Fly 编辑页投影丢失同父级嵌套新字段导致整对象保存清掉旧值的问题（`kxed-livecell`：`fly`）**。`ResourceContract::edit_record_value` 默认实现改为按 `form_for(FormScope::Edit).field_names()` 逐路径补齐 `record_value` 中缺失的声明叶子字段，避免与基础表单共享父对象时漏回填编辑专有子字段并在整对象保存时覆写丢失，同时保持未声明与敏感字段排除以及 `record_value` 显式覆写、空值与脱敏优先。

@@ -276,7 +276,7 @@ async fn tidb_online_history_index_migration_and_cursor_feed() {
 
     // 1. 模拟存量老表（无 history 索引），写入一条旧数据后执行增量在线索引迁移。
     let migrations = domain_events_migrations_with_tables(tables.clone());
-    assert_eq!(migrations.len(), 2);
+    assert_eq!(migrations.len(), 4);
     assert_eq!(
         migrations[1].name(),
         "m20261216_000001_e2_tidb_domain_outbox_history_index"

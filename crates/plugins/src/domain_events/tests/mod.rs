@@ -18,6 +18,12 @@ mod outbox_due_scan;
 mod outbox_ordering;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_ordering_processes;
+#[cfg(all(
+    feature = "domain-events-sql",
+    feature = "seaorm-sqlite",
+    feature = "seaorm-migration"
+))]
+mod outbox_ordering_rework;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_sql;
 mod relay_dlq;

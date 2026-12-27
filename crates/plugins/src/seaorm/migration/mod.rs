@@ -35,6 +35,20 @@ use std::time::Duration;
 pub(super) const MAX_LOCK_NAME: usize = 64;
 const DEFAULT_WAIT: Duration = Duration::from_secs(60);
 
+tokio::task_local! {
+    static STARTUP_AUTO_MIGRATE: bool;
+}
+
+/// 标记当前异步作用域处于服务启动期的自动迁移路径（`SeaOrmPlugin::start`），供存量大表索引迁移拒绝隐式建索引。
+pub(crate) async fn within_startup_auto_migrate<F: std::future::Future>(future: F) -> F::Output {
+    STARTUP_AUTO_MIGRATE.scope(true, future).await
+}
+
+/// 当前是否正处于服务启动期的自动迁移路径（非显式 `migrate up` 命令或手工迁移调用）。
+pub(crate) fn is_startup_auto_migrate() -> bool {
+    STARTUP_AUTO_MIGRATE.try_with(|flag| *flag).unwrap_or(false)
+}
+
 /// 全集群一致的迁移锁：名字同时是 MySQL/TiDB 的 `GET_LOCK` 锁名与 PostgreSQL advisory lock 键的来源。
 #[derive(Clone, Debug)]
 pub struct MigrationLock {

@@ -74,6 +74,9 @@ pub use kxed_macros::audit;
 pub use kxed_macros::lock_version;
 pub use kxed_macros::tenant;
 #[cfg(feature = "seaorm-migration")]
+pub(crate) use migration::{is_startup_auto_migrate, within_startup_auto_migrate};
+
+#[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use migration::{
     MigrationLock, MigrationState, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN,
