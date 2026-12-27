@@ -3,12 +3,14 @@ use kxed_view::{
     render::{DispatchOutcome, Event},
 };
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::cell::Cell;
 
 struct CountingAlloc;
 
-static TRACKING: AtomicBool = AtomicBool::new(false);
-static ALLOC_CALLS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    static TRACKING: Cell<bool> = const { Cell::new(false) };
+    static ALLOC_CALLS: Cell<usize> = const { Cell::new(0) };
+}
 
 #[global_allocator]
 static GLOBAL: CountingAlloc = CountingAlloc;
@@ -16,9 +18,11 @@ static GLOBAL: CountingAlloc = CountingAlloc;
 #[allow(unsafe_code)]
 unsafe impl GlobalAlloc for CountingAlloc {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if TRACKING.load(Ordering::Relaxed) {
-            ALLOC_CALLS.fetch_add(1, Ordering::Relaxed);
-        }
+        TRACKING.with(|tracking| {
+            if tracking.get() {
+                ALLOC_CALLS.with(|calls| calls.set(calls.get() + 1));
+            }
+        });
         unsafe { System.alloc(layout) }
     }
 
@@ -27,23 +31,30 @@ unsafe impl GlobalAlloc for CountingAlloc {
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        if TRACKING.load(Ordering::Relaxed) {
-            ALLOC_CALLS.fetch_add(1, Ordering::Relaxed);
-        }
+        TRACKING.with(|tracking| {
+            if tracking.get() {
+                ALLOC_CALLS.with(|calls| calls.set(calls.get() + 1));
+            }
+        });
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 }
 
 fn measure_allocs(f: impl FnOnce()) -> usize {
-    ALLOC_CALLS.store(0, Ordering::SeqCst);
-    TRACKING.store(true, Ordering::SeqCst);
+    ALLOC_CALLS.with(|calls| calls.set(0));
+    TRACKING.with(|tracking| tracking.set(true));
     f();
-    TRACKING.store(false, Ordering::SeqCst);
-    ALLOC_CALLS.load(Ordering::SeqCst)
+    TRACKING.with(|tracking| tracking.set(false));
+    ALLOC_CALLS.with(Cell::get)
 }
 
 #[test]
 fn string_keyed_plain_list_ssr_performs_zero_heap_allocations() {
+    assert!(
+        measure_allocs(|| {
+            std::hint::black_box(vec![1u8; 64]);
+        }) > 0
+    );
     let n = 1_000usize;
     let rows: Vec<(u64, String)> = (0..n).map(|id| (id as u64, id.to_string())).collect();
     let rows = rows.as_slice();
