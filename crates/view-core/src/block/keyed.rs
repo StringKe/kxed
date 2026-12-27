@@ -1,9 +1,9 @@
 use super::diff::{diff_blocks_into, is_full_sync_ops};
 use super::slot::write_list_key_anchor;
-use super::{DiffScratch, KeyedItemSnapshot, ListKey};
+use super::{DiffScratch, DynamicSlot, KeyedItemSnapshot, ListKey};
 use crate::HtmlBuffer;
 use crate::render::{EventPathSegment, EventRegistry};
-use crate::wire::KeyedPatchOp;
+use crate::wire::{KeyedPatchOp, PatchOp};
 use smallvec::SmallVec;
 use std::collections::HashMap;
 
@@ -116,59 +116,121 @@ pub fn diff_keyed_list(
     diff_keyed_list_scoped(old, new, 0, &mut event_path, None, scratch)
 }
 
+struct KeyedDiffCtx<'a> {
+    slot_id: u32,
+    event_path: &'a mut SmallVec<[EventPathSegment; 4]>,
+    registry: Option<&'a mut EventRegistry>,
+    scratch: &'a mut DiffScratch,
+    ops: Vec<KeyedPatchOp>,
+}
+
+impl KeyedDiffCtx<'_> {
+    #[inline]
+    fn insert_before(&mut self, item: &KeyedItemSnapshot, before_key: Option<ListKey>) {
+        self.event_path.push(EventPathSegment::Keyed {
+            slot_id: self.slot_id,
+            key: item.key.clone(),
+        });
+        let html =
+            item.resolve_html_at_path_opt_registry(self.event_path, self.registry.as_deref_mut());
+        self.event_path.pop();
+        self.ops.push(KeyedPatchOp::InsertBefore {
+            before_key,
+            key: item.key.clone(),
+            html,
+        });
+    }
+
+    #[inline]
+    fn patch_item(&mut self, old: &KeyedItemSnapshot, new: &KeyedItemSnapshot) {
+        if !old.snapshot.has_same_layout(&new.snapshot) {
+            self.event_path.push(EventPathSegment::Keyed {
+                slot_id: self.slot_id,
+                key: new.key.clone(),
+            });
+            let html = new
+                .resolve_html_at_path_opt_registry(self.event_path, self.registry.as_deref_mut());
+            self.event_path.pop();
+            self.ops.push(KeyedPatchOp::Replace {
+                key: new.key.clone(),
+                html,
+            });
+            return;
+        }
+
+        let push_event_path = !matches!(new.key, ListKey::Str(_))
+            || needs_event_path_for_diff(&old.snapshot.slots, &new.snapshot.slots);
+        if push_event_path {
+            self.event_path.push(EventPathSegment::Keyed {
+                slot_id: self.slot_id,
+                key: new.key.clone(),
+            });
+        }
+
+        let mut sub = Vec::new();
+        diff_blocks_into(
+            &old.snapshot,
+            &new.snapshot,
+            self.event_path,
+            self.registry.as_deref_mut(),
+            self.scratch,
+            &mut sub,
+        );
+        if push_event_path {
+            self.event_path.pop();
+        }
+
+        if is_full_sync_ops(&sub) {
+            let html = if !new.html.is_empty() {
+                new.html.clone()
+            } else if let Some(PatchOp::FullSync { html }) = sub.pop() {
+                html
+            } else {
+                unreachable!()
+            };
+            self.ops.push(KeyedPatchOp::Replace {
+                key: new.key.clone(),
+                html,
+            });
+        } else if !sub.is_empty() {
+            self.ops.push(KeyedPatchOp::Patch {
+                key: new.key.clone(),
+                ops: sub,
+            });
+        }
+    }
+}
+
 pub(super) fn diff_keyed_list_scoped(
     old: &[KeyedItemSnapshot],
     new: &[KeyedItemSnapshot],
     list_slot_id: u32,
     event_path: &mut SmallVec<[EventPathSegment; 4]>,
-    mut registry: Option<&mut EventRegistry>,
+    registry: Option<&mut EventRegistry>,
     scratch: &mut DiffScratch,
 ) -> Vec<KeyedPatchOp> {
-    let mut ops = Vec::new();
+    let mut ctx = KeyedDiffCtx {
+        slot_id: list_slot_id,
+        event_path,
+        registry,
+        scratch,
+        ops: Vec::new(),
+    };
     let mut i = 0usize;
-    let l2 = new.len();
     let mut e1 = old.len() as isize - 1;
-    let mut e2 = l2 as isize - 1;
+    let mut e2 = new.len() as isize - 1;
 
     // 1. 头部同 key 同步
-    while i as isize <= e1 && i as isize <= e2 {
-        let o = &old[i];
-        let n = &new[i];
-        if o.key == n.key {
-            patch_keyed_item(
-                o,
-                n,
-                list_slot_id,
-                event_path,
-                registry.as_deref_mut(),
-                scratch,
-                &mut ops,
-            );
-            i += 1;
-        } else {
-            break;
-        }
+    while i as isize <= e1 && i as isize <= e2 && old[i].key == new[i].key {
+        ctx.patch_item(&old[i], &new[i]);
+        i += 1;
     }
 
     // 2. 尾部同 key 同步
-    while i as isize <= e1 && i as isize <= e2 {
-        let o = &old[e1 as usize];
-        let n = &new[e2 as usize];
-        if o.key == n.key {
-            patch_keyed_item(
-                o,
-                n,
-                list_slot_id,
-                event_path,
-                registry.as_deref_mut(),
-                scratch,
-                &mut ops,
-            );
-            e1 -= 1;
-            e2 -= 1;
-        } else {
-            break;
-        }
+    while i as isize <= e1 && i as isize <= e2 && old[e1 as usize].key == new[e2 as usize].key {
+        ctx.patch_item(&old[e1 as usize], &new[e2 as usize]);
+        e1 -= 1;
+        e2 -= 1;
     }
 
     // 3. 仅剩新增节点
@@ -176,28 +238,18 @@ pub(super) fn diff_keyed_list_scoped(
         if i as isize <= e2 {
             let anchor = new.get((e2 + 1) as usize).map(|it| it.key.clone());
             for n in &new[i..=e2 as usize] {
-                event_path.push(EventPathSegment::Keyed {
-                    slot_id: list_slot_id,
-                    key: n.key.clone(),
-                });
-                let html = n.resolve_html_at_path_opt_registry(event_path, registry.as_deref_mut());
-                event_path.pop();
-                ops.push(KeyedPatchOp::InsertBefore {
-                    before_key: anchor.clone(),
-                    key: n.key.clone(),
-                    html,
-                });
+                ctx.insert_before(n, anchor.clone());
             }
         }
-        return ops;
+        return ctx.ops;
     }
 
     // 4. 仅剩删除节点
     if i as isize > e2 {
         for o in &old[i..=e1 as usize] {
-            ops.push(KeyedPatchOp::Remove { key: o.key.clone() });
+            ctx.ops.push(KeyedPatchOp::Remove { key: o.key.clone() });
         }
-        return ops;
+        return ctx.ops;
     }
 
     // 5. 乱序未知区间：先用局部 map（避免递归 diff 子项时污染 scratch）
@@ -210,7 +262,9 @@ pub(super) fn diff_keyed_list_scoped(
         key_to_new.insert(&item.key, idx);
     }
 
-    let mut new_to_old = vec![0usize; to_be_patched];
+    let mut new_to_old = std::mem::take(&mut ctx.scratch.new_to_old);
+    new_to_old.clear();
+    new_to_old.resize(to_be_patched, 0);
     let mut moved = false;
     let mut max_new_index_so_far = 0usize;
 
@@ -222,51 +276,34 @@ pub(super) fn diff_keyed_list_scoped(
             } else {
                 moved = true;
             }
-            patch_keyed_item(
-                o,
-                &new[new_idx],
-                list_slot_id,
-                event_path,
-                registry.as_deref_mut(),
-                scratch,
-                &mut ops,
-            );
+            ctx.patch_item(o, &new[new_idx]);
         } else {
-            ops.push(KeyedPatchOp::Remove { key: o.key.clone() });
+            ctx.ops.push(KeyedPatchOp::Remove { key: o.key.clone() });
         }
     }
 
-    let increasing_seq = if moved {
+    if moved {
         lis_into(
             &new_to_old,
-            &mut scratch.lis_predecessors,
-            &mut scratch.lis_result,
+            &mut ctx.scratch.lis_predecessors,
+            &mut ctx.scratch.lis_result,
         );
-        scratch.lis_result.clone()
+    }
+    let mut j = if moved {
+        ctx.scratch.lis_result.len() as isize - 1
     } else {
-        Vec::new()
+        -1
     };
-    let mut j = increasing_seq.len() as isize - 1;
 
     for rel in (0..to_be_patched).rev() {
         let next_idx = s2 + rel;
-        let anchor = new.get(next_idx + 1).map(|it| it.key.clone());
         if new_to_old[rel] == 0 {
-            let item = &new[next_idx];
-            event_path.push(EventPathSegment::Keyed {
-                slot_id: list_slot_id,
-                key: item.key.clone(),
-            });
-            let html = item.resolve_html_at_path_opt_registry(event_path, registry.as_deref_mut());
-            event_path.pop();
-            ops.push(KeyedPatchOp::InsertBefore {
-                before_key: anchor,
-                key: item.key.clone(),
-                html,
-            });
+            let anchor = new.get(next_idx + 1).map(|it| it.key.clone());
+            ctx.insert_before(&new[next_idx], anchor);
         } else if moved {
-            if j < 0 || rel != increasing_seq[j as usize] {
-                ops.push(KeyedPatchOp::MoveBefore {
+            if j < 0 || rel != ctx.scratch.lis_result[j as usize] {
+                let anchor = new.get(next_idx + 1).map(|it| it.key.clone());
+                ctx.ops.push(KeyedPatchOp::MoveBefore {
                     before_key: anchor,
                     key: new[next_idx].key.clone(),
                 });
@@ -276,59 +313,28 @@ pub(super) fn diff_keyed_list_scoped(
         }
     }
 
-    ops
+    if new_to_old.capacity() >= ctx.scratch.new_to_old.capacity() {
+        ctx.scratch.new_to_old = new_to_old;
+    }
+
+    ctx.ops
 }
 
 #[inline]
-fn patch_keyed_item(
-    old: &KeyedItemSnapshot,
-    new: &KeyedItemSnapshot,
-    list_slot_id: u32,
-    event_path: &mut SmallVec<[EventPathSegment; 4]>,
-    mut registry: Option<&mut EventRegistry>,
-    scratch: &mut DiffScratch,
-    ops: &mut Vec<KeyedPatchOp>,
-) {
-    if !old.snapshot.has_same_layout(&new.snapshot) {
-        event_path.push(EventPathSegment::Keyed {
-            slot_id: list_slot_id,
-            key: new.key.clone(),
-        });
-        let html = new.resolve_html_at_path_opt_registry(event_path, registry);
-        event_path.pop();
-        ops.push(KeyedPatchOp::Replace {
-            key: new.key.clone(),
-            html,
-        });
-    } else if old.snapshot.slots != new.snapshot.slots {
-        event_path.push(EventPathSegment::Keyed {
-            slot_id: list_slot_id,
-            key: new.key.clone(),
-        });
-        let mut sub = Vec::new();
-        diff_blocks_into(
-            &old.snapshot,
-            &new.snapshot,
-            event_path,
-            registry.as_deref_mut(),
-            scratch,
-            &mut sub,
-        );
-        if is_full_sync_ops(&sub) {
-            let html = new.resolve_html_at_path_opt_registry(event_path, registry);
-            event_path.pop();
-            ops.push(KeyedPatchOp::Replace {
-                key: new.key.clone(),
-                html,
-            });
-        } else {
-            event_path.pop();
-            if !sub.is_empty() {
-                ops.push(KeyedPatchOp::Patch {
-                    key: new.key.clone(),
-                    ops: sub,
-                });
-            }
-        }
-    }
+fn needs_event_path_for_diff(old: &[DynamicSlot], new: &[DynamicSlot]) -> bool {
+    use DynamicSlot::*;
+    old.len() != new.len()
+        || old.iter().zip(new.iter()).any(|pair| {
+            !matches!(
+                pair,
+                (
+                    Text(_) | UIntText(_) | IntText(_),
+                    Text(_) | UIntText(_) | IntText(_)
+                ) | (Attr { .. }, Attr { .. })
+                    | (AttrUInt { .. }, AttrUInt { .. })
+                    | (AttrInt { .. }, AttrInt { .. })
+                    | (BoolAttr { .. }, BoolAttr { .. })
+                    | (Spread(_), Spread(_))
+            )
+        })
 }
