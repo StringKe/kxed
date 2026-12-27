@@ -116,7 +116,7 @@ async fn p1_06_empty_body_fills_optional_struct_defaults_across_rpc_and_rest() {
         assert_eq!(body_json(&rpc), expected);
     }
 
-    for body in ["", "{}", "null"] {
+    for body in ["", "{}"] {
         let rest_post = send(
             &anon,
             Request::post("/api/filter-defaults")
@@ -136,8 +136,7 @@ async fn p1_06_empty_body_fills_optional_struct_defaults_across_rpc_and_rest() {
     let rest_url_input = send(
         &anon,
         Request::post("/api/filter-defaults?tag=historic")
-            .header("content-type", "application/json")
-            .body(Body::from("null"))
+            .body(Body::empty())
             .unwrap(),
     )
     .await;
@@ -151,17 +150,29 @@ async fn p1_06_empty_body_fills_optional_struct_defaults_across_rpc_and_rest() {
         let rpc_rejected = post(&anon, "test.filter_defaults", &[], bad_body).await;
         assert_eq!(rpc_rejected.0, StatusCode::BAD_REQUEST, "{bad_body}");
         assert_eq!(body_json(&rpc_rejected)["error"], "invalid_json");
+
+        let rest_rejected = send(
+            &anon,
+            Request::post("/api/filter-defaults")
+                .header("content-type", "application/json")
+                .body(Body::from(bad_body))
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(rest_rejected.0, StatusCode::BAD_REQUEST, "{bad_body}");
+        assert_eq!(body_json(&rest_rejected)["error"], "invalid_json");
     }
-    let rest_rejected = send(
+
+    let rest_url_null_rejected = send(
         &anon,
-        Request::post("/api/filter-defaults")
+        Request::post("/api/filter-defaults?tag=historic")
             .header("content-type", "application/json")
-            .body(Body::from(r#"["not-a-number"]"#))
+            .body(Body::from("null"))
             .unwrap(),
     )
     .await;
-    assert_eq!(rest_rejected.0, StatusCode::BAD_REQUEST);
-    assert_eq!(body_json(&rest_rejected)["error"], "invalid_json");
+    assert_eq!(rest_url_null_rejected.0, StatusCode::BAD_REQUEST);
+    assert_eq!(body_json(&rest_url_null_rejected)["error"], "invalid_json");
 
     let required_empty = post(&ann, "test.echo", &[], "").await;
     assert_eq!(required_empty.0, StatusCode::BAD_REQUEST);
