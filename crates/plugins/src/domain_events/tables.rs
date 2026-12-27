@@ -83,7 +83,16 @@ impl DomainEventTables {
     }
 
     #[cfg(feature = "domain-events-sql")]
-    pub(crate) fn outbox_indexes(&self) -> [(String, &'static str); 4] {
+    pub(crate) fn outbox_partition_index(&self) -> String {
+        if self.outbox == DOMAIN_OUTBOX_TABLE {
+            "kxed_domain_outbox_partition".to_owned()
+        } else {
+            derived_index_name(&self.outbox, "partition")
+        }
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn outbox_indexes(&self) -> [(String, &'static str); 5] {
         let claim = if self.outbox == DOMAIN_OUTBOX_TABLE {
             "kxed_domain_outbox_claim".to_owned()
         } else {
@@ -105,6 +114,7 @@ impl DomainEventTables {
                 self.outbox_history_index(),
                 "event_name, occurred_at_ms, id",
             ),
+            (self.outbox_partition_index(), "status, partition_key, id"),
         ]
     }
 

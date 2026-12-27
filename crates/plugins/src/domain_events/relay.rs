@@ -135,7 +135,8 @@ impl OutboxRelay {
         records: Vec<OutboxRecord>,
     ) -> Result<RelayTickReport, DomainEventError> {
         let mut report = RelayTickReport::default();
-        for record in records {
+        let mut iter = records.into_iter();
+        while let Some(record) = iter.next() {
             let envelope = record.to_envelope();
             let deliver_span = envelope
                 .traceparent
@@ -165,6 +166,9 @@ impl OutboxRelay {
                 Ok(()) => {
                     if self.store.mark_sent(lease_token, record.id, now_ms).await? {
                         report.sent += 1;
+                    } else {
+                        self.release_remaining(lease_token, iter).await?;
+                        break;
                     }
                 }
                 Err(err) => {
@@ -176,6 +180,9 @@ impl OutboxRelay {
                             .await?
                         {
                             report.dead_lettered += 1;
+                        } else {
+                            self.release_remaining(lease_token, iter).await?;
+                            break;
                         }
                     } else {
                         let next_at =
@@ -187,11 +194,25 @@ impl OutboxRelay {
                         {
                             report.retried += 1;
                         }
+                        self.release_remaining(lease_token, iter).await?;
+                        break;
                     }
                 }
             }
         }
         Ok(report)
+    }
+
+    async fn release_remaining(
+        &self,
+        lease_token: &str,
+        remaining: impl Iterator<Item = OutboxRecord>,
+    ) -> Result<(), DomainEventError> {
+        let ids: Vec<i64> = remaining.map(|r| r.id).collect();
+        if !ids.is_empty() {
+            let _ = self.store.release_claimed_leases(lease_token, &ids).await?;
+        }
+        Ok(())
     }
 }
 
@@ -203,17 +224,7 @@ fn group_by_ordering_key(records: Vec<OutboxRecord>) -> Vec<Vec<OutboxRecord>> {
     let mut index_by_key: HashMap<String, usize> = HashMap::new();
     let mut groups: Vec<Vec<OutboxRecord>> = Vec::new();
     for record in records {
-        let key = if !record.partition_key.trim().is_empty() {
-            record.partition_key.clone()
-        } else if let Some(entity) = record
-            .entity_key
-            .as_deref()
-            .filter(|k| !k.trim().is_empty())
-        {
-            entity.to_owned()
-        } else {
-            record.event_id.clone()
-        };
+        let key = record.ordering_key().to_owned();
         if let Some(&idx) = index_by_key.get(&key) {
             groups[idx].push(record);
         } else {

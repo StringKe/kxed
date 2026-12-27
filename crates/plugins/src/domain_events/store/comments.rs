@@ -88,8 +88,8 @@ fn comment_specs(tables: &DomainEventTables) -> Vec<TableComments<'_>> {
             .collect::<Vec<_>>()
     };
     let unique_indexes = specs(tables);
-    let [claim, owner, replay, history, inbox_processed] = &unique_indexes[..] else {
-        unreachable!("specs returns five indexes")
+    let [claim, owner, replay, history, partition, inbox_processed] = &unique_indexes[..] else {
+        unreachable!("specs returns six indexes")
     };
     vec![
         TableComments {
@@ -107,6 +107,7 @@ fn comment_specs(tables: &DomainEventTables) -> Vec<TableComments<'_>> {
                 commented(owner),
                 commented(replay),
                 commented(history),
+                commented(partition),
             ],
         },
         TableComments {

@@ -1,6 +1,8 @@
+mod claim;
 mod trait_impl;
 
 use crate::domain_events::error::DomainEventError;
+use crate::domain_events::store::effective_ordering_key;
 use crate::domain_events::store::schema::{self, DOMAIN_OUTBOX_TABLE, probes};
 use crate::domain_events::store::sql_inbox::execute_inbox_tx_sql;
 use crate::domain_events::store::sql_query::{OUTBOX_SELECT_COLS, decode_outbox_row};
@@ -8,16 +10,16 @@ use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey,
 };
-use crate::outbox::sql::{DueScanWindow, SqlLeaseTable};
+use crate::outbox::sql::DueScanWindow;
 use crate::seaorm::sql::statement;
-use crate::seaorm::{dialect, schema_current};
+use crate::seaorm::{dialect, index_exists, schema_current};
+use claim::{claim_outbox_sql, release_claimed_leases_sql, surrender_leases_sql};
 use futures_util::future::BoxFuture;
 use kxed_core::AppErr;
 use kxed_core::database::{TableNameError, validate_table_name};
-use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, QueryResult, Value,
-};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, Value};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 基于 SeaORM 的跨方言（SQLite / PG / MySQL / TiDB）领域事件存储。
 #[derive(Clone, Debug)]
@@ -25,6 +27,7 @@ pub struct SqlDomainEventStore {
     db: DatabaseConnection,
     tables: DomainEventTables,
     due_scan: Arc<DueScanWindow>,
+    partition_index_ready: Arc<AtomicBool>,
 }
 
 impl SqlDomainEventStore {
@@ -33,6 +36,7 @@ impl SqlDomainEventStore {
             db,
             tables: DomainEventTables::default(),
             due_scan: Arc::default(),
+            partition_index_ready: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -41,6 +45,7 @@ impl SqlDomainEventStore {
         tables.validate()?;
         self.tables = tables;
         self.due_scan = Arc::default();
+        self.partition_index_ready = Arc::new(AtomicBool::new(false));
         Ok(self)
     }
 
@@ -84,7 +89,7 @@ impl SqlDomainEventStore {
         Self::migrate_with_tables(&self.db, &self.tables).await
     }
 
-    /// 探测三张托管表与列是否就绪。
+    /// 探测三张托管表、列与同键顺序索引是否就绪（只读检查，绝不在启动期执行 DDL）。
     pub async fn check_tables(&self) -> Result<(), DomainEventError> {
         for sql in probes(&self.tables) {
             self.db
@@ -92,6 +97,27 @@ impl SqlDomainEventStore {
                 .await
                 .map_err(|err| DomainEventError::store("check_tables", err))?;
         }
+        self.ensure_partition_index_ready().await
+    }
+
+    pub(super) async fn ensure_partition_index_ready(&self) -> Result<(), DomainEventError> {
+        if self.partition_index_ready.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let index_name = self.tables.outbox_partition_index();
+        let exists = index_exists(&self.db, &self.tables.outbox, &index_name)
+            .await
+            .map_err(|err| DomainEventError::store("check_partition_index", err))?;
+        if !exists {
+            return Err(DomainEventError::store(
+                "check_partition_index",
+                format!(
+                    "missing required ordering index `{index_name}` on `{}`; run database migrations before starting the new relay",
+                    self.tables.outbox
+                ),
+            ));
+        }
+        self.partition_index_ready.store(true, Ordering::Release);
         Ok(())
     }
 
@@ -214,6 +240,12 @@ pub async fn insert_outbox_batch_in_tx_with_table<C: ConnectionTrait>(
 }
 
 fn outbox_insert_values(record: &NewOutboxRecord) -> [Value; 16] {
+    let partition_key = effective_ordering_key(
+        &record.partition_key,
+        record.entity_key.as_deref(),
+        &record.event_id,
+    )
+    .to_owned();
     [
         Value::from(kxed_utils::id::next_id_i64()),
         Value::from(record.event_id.clone()),
@@ -221,7 +253,7 @@ fn outbox_insert_values(record: &NewOutboxRecord) -> [Value; 16] {
         Value::from(record.event_name.clone()),
         Value::from(i32::try_from(record.schema_version).unwrap_or(i32::MAX)),
         Value::from(record.idempotency_key.clone()),
-        Value::from(record.partition_key.clone()),
+        Value::from(partition_key),
         Value::from(record.entity_key.clone()),
         Value::from(record.payload_json.clone()),
         Value::from(record.occurred_at_ms),
@@ -232,72 +264,4 @@ fn outbox_insert_values(record: &NewOutboxRecord) -> [Value; 16] {
         Value::from(record.request_id.clone()),
         Value::from(record.traceparent.clone()),
     ]
-}
-
-fn outbox_lease_table(outbox_table: &str, next_attempt_from: Option<i64>) -> SqlLeaseTable<'_> {
-    SqlLeaseTable {
-        table: outbox_table,
-        lease_until_col: "lease_until_ms",
-        lease_until_nullable: false,
-        next_attempt_col: Some("next_attempt_at_ms"),
-        next_attempt_from,
-        pending_status: Some("pending"),
-        extra_due_predicate: Some("attempts < max_attempts"),
-        increment_attempts_on_claim: true,
-        order_by: "id",
-    }
-}
-
-async fn claim_outbox_sql(
-    db: &DatabaseConnection,
-    outbox_table: &str,
-    due_scan: &DueScanWindow,
-    owner: &str,
-    now_ms: i64,
-    lease_until_ms: i64,
-    limit: u32,
-) -> Result<Vec<QueryResult>, DbErr> {
-    if limit == 0 {
-        return Ok(Vec::new());
-    }
-    let backend = db.get_database_backend();
-    let from_ms = due_scan.lower_bound(now_ms);
-    let due_from = from_ms.map_or("", |_| " AND next_attempt_at_ms >= ?");
-    let dead_letter_sql = format!(
-        "UPDATE {outbox_table} \
-         SET status = ?, lease_owner = NULL, lease_until_ms = 0, \
-             last_error = COALESCE(last_error, ?) \
-         WHERE status = ? AND lease_until_ms <= ? AND attempts >= max_attempts{due_from}"
-    );
-    let mut dead_letter_vals = vec![
-        Value::from("dead_letter"),
-        Value::from("max delivery attempts exhausted after lease expiry"),
-        Value::from("pending"),
-        Value::from(now_ms),
-    ];
-    dead_letter_vals.extend(from_ms.map(Value::from));
-    db.execute_raw(statement(backend, &dead_letter_sql, dead_letter_vals))
-        .await?;
-
-    let lease = outbox_lease_table(outbox_table, from_ms);
-    let ids = lease.candidate_ids_i64(db, now_ms, limit).await?;
-    let drained = ids.len() < limit as usize;
-    let claimed = lease
-        .claim_selected_ids(db, OUTBOX_SELECT_COLS, owner, now_ms, lease_until_ms, ids)
-        .await?;
-    if drained {
-        due_scan.drained(from_ms, now_ms, lease_until_ms.saturating_sub(now_ms));
-    }
-    Ok(claimed)
-}
-
-async fn surrender_leases_sql(
-    db: &DatabaseConnection,
-    outbox_table: &str,
-    owner: &str,
-) -> Result<u64, DbErr> {
-    let owners = [owner.to_owned()];
-    outbox_lease_table(outbox_table, None)
-        .surrender_leases(db, &owners, Value::from(0_i64), true)
-        .await
 }

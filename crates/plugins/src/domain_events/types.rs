@@ -93,6 +93,15 @@ pub struct OutboxRecord {
 }
 
 impl OutboxRecord {
+    /// 返回事件的有效顺序键：`partition_key`（非空）→ `entity_key`（非空）→ `event_id`。
+    pub fn ordering_key(&self) -> &str {
+        crate::domain_events::store::effective_ordering_key(
+            &self.partition_key,
+            self.entity_key.as_deref(),
+            &self.event_id,
+        )
+    }
+
     /// 转换为跨服务传输信封。
     pub fn to_envelope(&self) -> DomainEventEnvelope {
         DomainEventEnvelope {

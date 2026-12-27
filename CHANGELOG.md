@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **领域事件 Outbox 同顺序键不再越序投递，并消除 MySQL 百万已送历史行主索引扫描（`kxed-plugins`：`domain-events`、`domain-events-sql`）**。修复同一顺序键在多实例并发认领或首条失败退避时后一条越过前一条投递的问题；新增 `kxed_domain_outbox_partition (status, partition_key, id)` 在线迁移索引与缺索引 fail-closed 检查，支持同键连续多条批量认领与退避交还租约，候选查询改为 `ORDER BY o.id + 0 LIMIT ?` 避免 MySQL 8.4 沿主键扫描百万已送历史行，并在[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)明确顺序口径、死信放行与先迁移后滚动升级要求。
+
 - **同页多张 `FlyForm` 跨节点重挂后各自保留版本与草稿保护（`kxed-livecell`：`fly`）**。修复同页多张带乐观锁版本列的 `FlyForm` 跨节点重挂时，`MountCtx` 恢复上下文与 `RenderCtx` 恢复签章槽位被首张表单独占导致后续表单丢失版本校验、将旧草稿携带新版本提交的问题；改为按表单作用域独立签发、验证并单次消费绑定作用域的恢复证明，与表单注册顺序和渲染顺序无关。
 
 - **`also_bulk` 动作多行预览不再误执行写操作，标准列表页与独立表行为统一（`kxed-livecell`：`fly`）**。修复 `ActionScope::Record` 动作搭配 `.also_bulk()` 开启两步预览（`.with_preview()` 或 `OperationAction::preview()`）时，独立表（`FlyTable`）多行预览误直接执行写处理器、标准列表页（`ListPage`）多行预览因目标类型不匹配而失败的问题；统一按阶段隔离预览与执行，批量栏改为逐行只读预览并汇总确认摘要及逐行 `confirm_token`，确认后再逐行授权执行并在执行或部分失败后作废旧预览态。

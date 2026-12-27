@@ -27,6 +27,10 @@ pub fn domain_events_migrations_with_tables(
         crate::domain_events::store::history_migration::DomainEventsHistoryIndexMigration::new(
             tables.clone(),
         );
+    let partition_migration =
+        crate::domain_events::store::partition_migration::DomainEventsPartitionIndexMigration::new(
+            tables.clone(),
+        );
     let comments_migration = DomainEventsCommentsMigration::new(tables.clone());
     vec![
         Box::new(DomainEventsTablesMigration {
@@ -34,6 +38,7 @@ pub fn domain_events_migrations_with_tables(
             tables,
         }),
         Box::new(history_migration),
+        Box::new(partition_migration),
         Box::new(comments_migration),
     ]
 }
@@ -77,14 +82,15 @@ impl MigrationTrait for DomainEventsTablesMigration {
     }
 }
 
-pub(super) fn specs(tables: &DomainEventTables) -> [Index<'_>; 5] {
+pub(super) fn specs(tables: &DomainEventTables) -> [Index<'_>; 6] {
     let index_comments = [
         "按状态与到期时刻扫描可投递事件",
         "按租约持有者查询该实例正在处理的事件",
         "按事件名与发生时刻重放尚未处理完的事件",
         "按事件名与发生时刻查询历史事件",
+        "按状态与顺序键定位同键最早未完成事件",
     ];
-    let [claim, owner, replay, history] = tables
+    let [claim, owner, replay, history, partition] = tables
         .outbox_indexes()
         .map(|(name, cols)| Index::new(&tables.outbox, name, cols));
     let [(name, cols)] = tables.inbox_indexes();
@@ -93,6 +99,7 @@ pub(super) fn specs(tables: &DomainEventTables) -> [Index<'_>; 5] {
         owner.with_comment(index_comments[1]),
         replay.with_comment(index_comments[2]),
         history.with_comment(index_comments[3]),
+        partition.with_comment(index_comments[4]),
         Index::new(&tables.inbox, name, cols).with_comment("按消费组与处理时刻清理过期幂等记录"),
     ]
 }
@@ -167,7 +174,7 @@ mod tests {
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let stmts = create_statements(dialect, &defaults);
-            assert_eq!(stmts.len(), 8, "{dialect:?}");
+            assert_eq!(stmts.len(), 9, "{dialect:?}");
             assert!(!stmts.iter().any(|s| s.contains("COMMENT")));
             assert!(
                 stmts[3..]
@@ -175,7 +182,7 @@ mod tests {
                     .all(|s| s.starts_with("CREATE INDEX IF NOT EXISTS"))
             );
         }
-        assert_eq!(domain_events_migrations().len(), 3);
+        assert_eq!(domain_events_migrations().len(), 4);
     }
 
     #[test]

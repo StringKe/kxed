@@ -6,6 +6,8 @@ mod comments;
 mod history_migration;
 mod memory;
 #[cfg(feature = "domain-events-sql")]
+mod partition_migration;
+#[cfg(feature = "domain-events-sql")]
 mod schema;
 #[cfg(feature = "domain-events-sql")]
 mod sql;
@@ -107,6 +109,16 @@ pub trait DomainEventStore: Send + Sync {
         now_ms: i64,
     ) -> BoxFuture<'_, Result<u64, DomainEventError>>;
 
+    /// 释放指定记录中仍由 `owner` 持有的租约并退回 `attempts`，供同顺序键前序失败时立即让出后续记录使用。
+    fn release_claimed_leases(
+        &self,
+        owner: &str,
+        ids: &[i64],
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let _ = (owner, ids);
+        Box::pin(async { Ok(0) })
+    }
+
     fn list_dead_letters(
         &self,
         limit: u32,
@@ -163,6 +175,21 @@ pub trait DomainEventStore: Send + Sync {
         _business_write: InboxTxBusinessWrite<'a>,
     ) -> BoxFuture<'a, Result<InboxOutcome, DomainEventError>> {
         Box::pin(async { Err(DomainEventError::Unavailable) })
+    }
+}
+
+/// 计算事件的有效顺序键：`partition_key`（非空）→ `entity_key`（非空）→ `event_id`。
+pub(crate) fn effective_ordering_key<'a>(
+    partition_key: &'a str,
+    entity_key: Option<&'a str>,
+    event_id: &'a str,
+) -> &'a str {
+    if !partition_key.trim().is_empty() {
+        partition_key
+    } else if let Some(entity) = entity_key.filter(|k| !k.trim().is_empty()) {
+        entity
+    } else {
+        event_id
     }
 }
 

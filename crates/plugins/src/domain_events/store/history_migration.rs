@@ -37,7 +37,7 @@ impl MigrationTrait for DomainEventsHistoryIndexMigration {
         self.tables
             .validate()
             .map_err(|err| DbErr::Custom(err.to_string()))?;
-        let [_, _, replay, history, _] = specs(&self.tables);
+        let [_, _, replay, history, _, _] = specs(&self.tables);
         ensure_missing(manager.get_connection(), &[replay, history]).await
     }
 
@@ -46,7 +46,7 @@ impl MigrationTrait for DomainEventsHistoryIndexMigration {
             .validate()
             .map_err(|err| DbErr::Custom(err.to_string()))?;
         let db = manager.get_connection();
-        let [_, _, _, history, _] = specs(&self.tables);
+        let [_, _, _, history, _, _] = specs(&self.tables);
         if !indexes::definition_matches(db, &history).await? {
             return Ok(());
         }

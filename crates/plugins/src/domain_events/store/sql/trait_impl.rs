@@ -1,5 +1,6 @@
 use super::{
-    SqlDomainEventStore, claim_outbox_sql, insert_outbox_in_tx_with_table, surrender_leases_sql,
+    SqlDomainEventStore, claim_outbox_sql, insert_outbox_in_tx_with_table,
+    release_claimed_leases_sql, surrender_leases_sql,
 };
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::history::{
@@ -10,7 +11,7 @@ use crate::domain_events::store::sql_inbox::{
     commit_inbox_sql, execute_inbox_tx_sql, get_watermark_sql, has_inbox_sql,
 };
 use crate::domain_events::store::sql_query::{
-    decode_outbox_row, list_dead_letters_sql, list_sent_for_replay_sql, retry_all_dead_letters_sql,
+    list_dead_letters_sql, list_sent_for_replay_sql, retry_all_dead_letters_sql,
     retry_dead_letter_sql,
 };
 use crate::domain_events::store::{DomainEventStore, InboxCommit, InboxTxBusinessWrite};
@@ -45,7 +46,8 @@ impl DomainEventStore for SqlDomainEventStore {
     ) -> BoxFuture<'_, Result<Vec<OutboxRecord>, DomainEventError>> {
         let owner = owner.to_owned();
         Box::pin(async move {
-            let claimed = claim_outbox_sql(
+            self.ensure_partition_index_ready().await?;
+            claim_outbox_sql(
                 &self.db,
                 &self.tables.outbox,
                 &self.due_scan,
@@ -55,8 +57,6 @@ impl DomainEventStore for SqlDomainEventStore {
                 limit,
             )
             .await
-            .map_err(|err| DomainEventError::store("claim_outbox", err))?;
-            claimed.iter().map(decode_outbox_row).collect()
         })
     }
 
@@ -132,6 +132,20 @@ impl DomainEventStore for SqlDomainEventStore {
             surrender_leases_sql(&self.db, &self.tables.outbox, &owner)
                 .await
                 .map_err(|err| DomainEventError::store("surrender_leases", err))
+        })
+    }
+
+    fn release_claimed_leases(
+        &self,
+        owner: &str,
+        ids: &[i64],
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let owner = owner.to_owned();
+        let ids = ids.to_vec();
+        Box::pin(async move {
+            release_claimed_leases_sql(&self.db, &self.tables.outbox, &owner, &ids)
+                .await
+                .map_err(|err| DomainEventError::store("release_claimed_leases", err))
         })
     }
 

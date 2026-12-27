@@ -1,10 +1,11 @@
+mod claim;
 mod history;
 
 use crate::domain_events::error::DomainEventError;
 use crate::domain_events::history::{
     MAX_HISTORY_QUERY_LIMIT, OutboxHistoryPage, OutboxHistoryQuery,
 };
-use crate::domain_events::store::{DomainEventStore, InboxCommit};
+use crate::domain_events::store::{DomainEventStore, InboxCommit, effective_ordering_key};
 use crate::domain_events::types::{
     InboxOutcome, NewOutboxRecord, OutboxRecord, OutboxStatus, WatermarkRecord,
 };
@@ -52,6 +53,12 @@ impl DomainEventStore for MemoryDomainEventStore {
             }
             state.next_id += 1;
             let id = state.next_id;
+            let partition_key = effective_ordering_key(
+                &record.partition_key,
+                record.entity_key.as_deref(),
+                &record.event_id,
+            )
+            .to_owned();
             let row = OutboxRecord {
                 id,
                 event_id: record.event_id.clone(),
@@ -59,7 +66,7 @@ impl DomainEventStore for MemoryDomainEventStore {
                 event_name: record.event_name,
                 schema_version: record.schema_version,
                 idempotency_key: record.idempotency_key,
-                partition_key: record.partition_key,
+                partition_key,
                 entity_key: record.entity_key,
                 payload_json: record.payload_json,
                 occurred_at_ms: record.occurred_at_ms,
@@ -92,25 +99,13 @@ impl DomainEventStore for MemoryDomainEventStore {
         let owner = owner.to_owned();
         Box::pin(async move {
             let mut state = self.state.lock();
-            let mut claimed = Vec::new();
-            for row in state
-                .outbox
-                .values_mut()
-                .filter(|r| r.status == OutboxStatus::Pending && r.lease_until_ms <= now_ms)
-            {
-                if row.attempts >= row.max_attempts {
-                    row.status = OutboxStatus::DeadLetter;
-                    (row.lease_owner, row.lease_until_ms) = (None, 0);
-                    row.last_error.get_or_insert_with(|| {
-                        "max delivery attempts exhausted after lease expiry".to_owned()
-                    });
-                } else if claimed.len() < limit as usize && row.next_attempt_at_ms <= now_ms {
-                    (row.lease_owner, row.lease_until_ms) = (Some(owner.clone()), lease_until_ms);
-                    row.attempts = row.attempts.saturating_add(1);
-                    claimed.push(row.clone());
-                }
-            }
-            Ok(claimed)
+            Ok(claim::claim_memory_outbox(
+                &mut state,
+                &owner,
+                now_ms,
+                lease_until_ms,
+                limit,
+            ))
         })
     }
 
@@ -181,6 +176,19 @@ impl DomainEventStore for MemoryDomainEventStore {
                 count += 1;
             }
             Ok(count)
+        })
+    }
+
+    fn release_claimed_leases(
+        &self,
+        owner: &str,
+        ids: &[i64],
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let owner = owner.to_owned();
+        let ids = ids.to_vec();
+        Box::pin(async move {
+            let mut state = self.state.lock();
+            Ok(claim::release_memory_leases(&mut state, &owner, &ids))
         })
     }
 

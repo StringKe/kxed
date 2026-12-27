@@ -99,7 +99,20 @@ async fn a_backlog_keeps_its_order_when_newer_events_arrive() {
         .unwrap();
 
     let first_poll = NOW_MS + 60 * SECOND_MS;
-    assert_eq!(claim(&store, first_poll, 2).await, ["e1", "e2"]);
+    let first_batch = store
+        .claim_outbox("relay-first", first_poll, first_poll + LEASE_MS, 2)
+        .await
+        .unwrap();
+    let first_ids: Vec<&str> = first_batch.iter().map(|r| r.event_id.as_str()).collect();
+    assert_eq!(first_ids, ["e1", "e2"]);
+    for row in &first_batch {
+        assert!(
+            store
+                .mark_sent("relay-first", row.id, first_poll)
+                .await
+                .unwrap()
+        );
+    }
     insert_outbox_batch_in_tx(&db, &[record("e4", first_poll)])
         .await
         .unwrap();
