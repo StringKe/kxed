@@ -5,10 +5,10 @@ mod support;
 use kxed_core::http::{StatusCode, header, to_bytes};
 use kxed_spreadsheet::{
     BatchApplyOutcome, CellValue, ColumnFormat, ColumnSpec, CursorPage, ExportAuditEvent,
-    ExportOptions, ExportSheet, FieldIssue, ImportMode, ImportOptions, MappedRow, SpreadsheetError,
-    StreamingExport, TabularFormat, TabularReadOptions, TabularReader, TabularSchema,
-    TabularWriteOptions, TabularWriter, XlsxOptions, XlsxReader, XlsxWriter, inspect_zip_bytes,
-    run_import,
+    ExportOptions, ExportSheet, FieldIssue, ImportMode, ImportOptions, MappedRow, ReceiptColumns,
+    SpreadsheetError, StreamingExport, TabularFormat, TabularReadOptions, TabularReader,
+    TabularSchema, TabularWriteOptions, TabularWriter, XlsxOptions, XlsxReader, XlsxWriter,
+    inspect_zip_bytes, run_import,
 };
 use std::sync::{Arc, Mutex};
 use support::{forged_zip_bomb, ledger_schema};
@@ -319,8 +319,9 @@ async fn xlsx_error_receipt_and_streaming_multi_sheet_export_round_trip() {
         TabularReadOptions::default(),
     )
     .unwrap();
-    assert_eq!(parsed.headers[0], "行号");
-    assert_eq!(parsed.headers[1], "错误原因");
+    let defaults = ReceiptColumns::default();
+    assert_eq!(parsed.headers[0], defaults.line_header);
+    assert_eq!(parsed.headers[1], defaults.error_header);
     assert_eq!(parsed.rows.len(), 1);
     assert_eq!(parsed.rows[0].cells[0], CellValue::Integer(3));
     assert_eq!(parsed.rows[0].to_text_cells()[2], "SKU-BAD");

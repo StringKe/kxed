@@ -3,9 +3,9 @@ mod export;
 use kxed_core::http::StatusCode;
 use kxed_spreadsheet::{
     BatchApplyOutcome, CellValue, ColumnFormat, ColumnSpec, CsvOptions, CsvReader, CsvWriter,
-    FieldIssue, ImportMode, ImportOptions, ImportRowError, MappedRow, SpreadsheetError,
-    TabularFormat, TabularReadOptions, TabularReader, TabularSchema, TabularWriteOptions,
-    TabularWriter, run_import,
+    FieldIssue, ImportMode, ImportOptions, ImportRowError, MappedRow, ReceiptColumns,
+    SpreadsheetError, TabularFormat, TabularReadOptions, TabularReader, TabularSchema,
+    TabularWriteOptions, TabularWriter, run_import,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -272,9 +272,16 @@ async fn import_all_or_nothing_and_partial_commit_produce_reuploadable_error_rec
     let parsed_receipt =
         TabularReader::read_bytes(Some("errors.csv"), &receipt, TabularReadOptions::default())
             .unwrap();
+    let defaults = ReceiptColumns::default();
     assert_eq!(
         parsed_receipt.headers,
-        vec!["行号", "错误原因", "Order Code", "Amount", "Notes"]
+        vec![
+            defaults.line_header.clone(),
+            defaults.error_header.clone(),
+            "Order Code".to_owned(),
+            "Amount".to_owned(),
+            "Notes".to_owned(),
+        ]
     );
     assert_eq!(parsed_receipt.rows.len(), 2);
     assert_eq!(parsed_receipt.rows[0].to_text_cells()[0], "3");
@@ -282,5 +289,8 @@ async fn import_all_or_nothing_and_partial_commit_produce_reuploadable_error_rec
     assert_eq!(parsed_receipt.rows[1].to_text_cells()[0], "4");
 
     let resolved = schema.resolve_headers(&parsed_receipt.headers).unwrap();
-    assert_eq!(resolved.ignored, vec!["行号", "错误原因"]);
+    assert_eq!(
+        resolved.ignored,
+        vec![defaults.line_header, defaults.error_header]
+    );
 }

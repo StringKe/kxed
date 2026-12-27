@@ -1,4 +1,6 @@
 mod receipt;
+#[cfg(test)]
+mod tests;
 
 pub use receipt::{ImportReport, ImportRowError, ReceiptColumns};
 

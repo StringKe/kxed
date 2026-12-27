@@ -177,7 +177,8 @@ impl TabularSchema {
         self
     }
 
-    /// 规范化原始表头（去 BOM、NFKC、忽略大小写与必填标记 `*`）并映射至 schema 列键；拦截空列名、重复列与缺失必填列。
+    /// 规范化原始表头（去 BOM、NFKC、忽略大小写与必填标记 `*`）并映射至 schema 列键；
+    /// 按「精确字段名 -> 唯一归一化字段名 -> 唯一标题或别名」消歧，拦截空列名、重复列、多字段歧义列与缺失必填列。
     pub fn resolve_headers(
         &self,
         raw_headers: &[String],
@@ -185,14 +186,7 @@ impl TabularSchema {
         if raw_headers.is_empty() {
             return Err(SpreadsheetError::EmptyHeader);
         }
-        let mut lookup: BTreeMap<String, String> = BTreeMap::new();
-        for column in &self.columns {
-            lookup.insert(normalize_header_token(&column.key), column.key.clone());
-            lookup.insert(normalize_header_token(&column.title), column.key.clone());
-            for alias in &column.aliases {
-                lookup.insert(normalize_header_token(alias), column.key.clone());
-            }
-        }
+        let lookup = HeaderLookup::from_columns(&self.columns);
         let mut seen_raw = BTreeSet::new();
         let mut seen_keys = BTreeSet::new();
         let mut mapped = Vec::with_capacity(raw_headers.len());
@@ -209,13 +203,19 @@ impl TabularSchema {
                     name: trimmed.to_owned(),
                 });
             }
-            match lookup.get(&normalized) {
+            if is_reserved_receipt_header(&normalized) {
+                ignored.push(trimmed.to_owned());
+                mapped.push(None);
+                continue;
+            }
+            let exact = strip_required_suffix(trimmed);
+            match lookup.resolve(trimmed, exact, &normalized, &self.columns)? {
                 Some(key) => {
                     if !seen_keys.insert(key.clone()) {
-                        return Err(SpreadsheetError::DuplicateHeaderColumn { name: key.clone() });
+                        return Err(SpreadsheetError::DuplicateHeaderColumn { name: key });
                     }
                     key_indices.insert(key.clone(), index);
-                    mapped.push(Some(key.clone()));
+                    mapped.push(Some(key));
                 }
                 None => {
                     ignored.push(trimmed.to_owned());
@@ -240,14 +240,104 @@ impl TabularSchema {
     }
 }
 
+pub(crate) const RECEIPT_HEADER_PREFIX: &str = "__kxed_receipt_";
+pub(crate) const RECEIPT_LINE_HEADER_PREFIX: &str = "__kxed_receipt_line__";
+pub(crate) const RECEIPT_ERROR_HEADER_PREFIX: &str = "__kxed_receipt_error__";
+
+pub(crate) fn is_reserved_receipt_header(normalized: &str) -> bool {
+    normalized.starts_with(RECEIPT_HEADER_PREFIX)
+}
+
+struct HeaderLookup {
+    exact_keys: BTreeMap<String, BTreeSet<usize>>,
+    normalized_keys: BTreeMap<String, BTreeSet<usize>>,
+    titles_and_aliases: BTreeMap<String, BTreeSet<usize>>,
+}
+
+impl HeaderLookup {
+    fn from_columns(columns: &[ColumnSpec]) -> Self {
+        let mut exact_keys: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+        let mut normalized_keys: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+        let mut titles_and_aliases: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+        for (index, column) in columns.iter().enumerate() {
+            exact_keys
+                .entry(column.key.clone())
+                .or_default()
+                .insert(index);
+            normalized_keys
+                .entry(normalize_header_token(&column.key))
+                .or_default()
+                .insert(index);
+            titles_and_aliases
+                .entry(normalize_header_token(&column.title))
+                .or_default()
+                .insert(index);
+            for alias in &column.aliases {
+                titles_and_aliases
+                    .entry(normalize_header_token(alias))
+                    .or_default()
+                    .insert(index);
+            }
+        }
+        Self {
+            exact_keys,
+            normalized_keys,
+            titles_and_aliases,
+        }
+    }
+
+    fn resolve(
+        &self,
+        raw_trimmed: &str,
+        exact: &str,
+        normalized: &str,
+        columns: &[ColumnSpec],
+    ) -> Result<Option<String>, SpreadsheetError> {
+        let matches = self
+            .exact_keys
+            .get(exact)
+            .or_else(|| self.normalized_keys.get(normalized))
+            .or_else(|| self.titles_and_aliases.get(normalized));
+        match matches {
+            Some(indices) => resolve_candidates(raw_trimmed, indices, columns),
+            None => Ok(None),
+        }
+    }
+}
+
+fn resolve_candidates(
+    raw_trimmed: &str,
+    matches: &BTreeSet<usize>,
+    columns: &[ColumnSpec],
+) -> Result<Option<String>, SpreadsheetError> {
+    if matches.len() == 1 {
+        let index = *matches.iter().next().expect("single match");
+        return Ok(Some(columns[index].key.clone()));
+    }
+    let mut keys: Vec<&str> = matches
+        .iter()
+        .map(|&index| columns[index].key.as_str())
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    Err(SpreadsheetError::InvalidInput(format!(
+        "ambiguous header column `{raw_trimmed}` matches multiple schema columns: {}",
+        keys.join(", ")
+    )))
+}
+
+fn strip_required_suffix(raw: &str) -> &str {
+    let mut text = raw.trim_start_matches('\u{feff}').trim();
+    for suffix in ["(必填)", "(required)", "（必填）", "*"] {
+        if let Some(stripped) = text.strip_suffix(suffix) {
+            text = stripped.trim();
+        }
+    }
+    text
+}
+
 /// 规范化表头名称：去 BOM、NFKC、去首尾空白、去常见必填后缀标注，并转为小写。
 pub fn normalize_header_token(raw: &str) -> String {
     let cleaned = normalize_nfkc(raw.trim_start_matches('\u{feff}').trim());
-    let mut text = cleaned.trim().to_owned();
-    for suffix in ["(必填)", "(required)", "（必填）", "*"] {
-        if let Some(stripped) = text.strip_suffix(suffix) {
-            text = stripped.trim().to_owned();
-        }
-    }
-    text.to_lowercase()
+    strip_required_suffix(&cleaned).to_lowercase()
 }
