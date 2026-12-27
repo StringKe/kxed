@@ -1,8 +1,12 @@
 //! 由 describe 的 schema 生成 protobuf 描述：一个 package、一个 service，每个对外 procedure 一个 method。
 //! method 名由 procedure 名逐段首字母大写得到，稳定且客户端可预测；重名的 procedure 在启动期报错。
 
+pub(crate) mod baseline;
+#[cfg(test)]
+mod baseline_tests;
 mod types;
 
+use self::baseline::{FieldNumbersBaseline, apply_baseline};
 use kxed_runtime::procedure::public_list;
 use prost_types::{
     DescriptorProto, FieldDescriptorProto, FileDescriptorProto, MethodDescriptorProto,
@@ -13,14 +17,15 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const PACKAGE: &str = "kxed.rpc";
 pub const SERVICE: &str = "Kxed";
 
-/// 生成结果：文件描述、每个 method 两侧是否包了 `value` 字段，以及可省略 repeated 字段表。
+/// 生成结果：文件描述、每个 method 两侧是否包了 `value` 字段、可省略 repeated 字段表及规范化基线 JSON。
 pub(crate) struct Generated {
     pub file: FileDescriptorProto,
     pub wrapped: BTreeMap<String, (bool, bool)>,
     pub omittable_repeated: BTreeMap<String, BTreeSet<String>>,
+    pub field_numbers_json: String,
 }
 
-pub(crate) fn generate() -> Result<Generated, String> {
+pub(crate) fn generate(baseline: Option<&FieldNumbersBaseline>) -> Result<Generated, String> {
     let mut messages: Vec<DescriptorProto> = Vec::new();
     let mut methods = Vec::new();
     let mut seen = BTreeMap::new();
@@ -56,27 +61,31 @@ pub(crate) fn generate() -> Result<Generated, String> {
             server_streaming: Some(descriptor.stream),
         });
     }
-    Ok(Generated {
-        file: FileDescriptorProto {
-            name: Some("kxed/rpc.proto".to_owned()),
-            package: Some(PACKAGE.to_owned()),
-            dependency: Vec::new(),
-            message_type: messages,
-            enum_type: Vec::new(),
-            service: vec![ServiceDescriptorProto {
-                name: Some(SERVICE.to_owned()),
-                method: methods,
-                options: None,
-            }],
+    let mut file = FileDescriptorProto {
+        name: Some("kxed/rpc.proto".to_owned()),
+        package: Some(PACKAGE.to_owned()),
+        dependency: Vec::new(),
+        message_type: messages,
+        enum_type: Vec::new(),
+        service: vec![ServiceDescriptorProto {
+            name: Some(SERVICE.to_owned()),
+            method: methods,
             options: None,
-            source_code_info: None,
-            syntax: Some("proto3".to_owned()),
-            extension: Vec::new(),
-            public_dependency: Vec::new(),
-            weak_dependency: Vec::new(),
-        },
+        }],
+        options: None,
+        source_code_info: None,
+        syntax: Some("proto3".to_owned()),
+        extension: Vec::new(),
+        public_dependency: Vec::new(),
+        weak_dependency: Vec::new(),
+    };
+    apply_baseline(&mut file, baseline)?;
+    let field_numbers_json = FieldNumbersBaseline::from_file(&file, baseline)?.to_pretty_json()?;
+    Ok(Generated {
+        file,
         wrapped,
         omittable_repeated,
+        field_numbers_json,
     })
 }
 

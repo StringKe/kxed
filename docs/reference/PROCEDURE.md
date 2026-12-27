@@ -161,7 +161,7 @@ pub async fn refund_order(ctx: &AppCtx, input: Id<i64>) -> Result<String, AppErr
 | TypeScript / Web 客户端 | `rpc-ts` | 运行 `./app rpc ts server.json src/rpc.ts` 生成零依赖强类型客户端（支持 Fetch、`/_rpc/ws` 实时流与 Tauri IPC），或浏览器直引 `/_rpc/_client.js`，见 [TypeScript 客户端生成](../../crates/plugins/docs/RPC-TS.md) |
 | Java 21 客户端 | `rpc-java` | 运行 `./app rpc java` 生成基于标准库 `HttpClient` 与 `Record` 的单文件强类型客户端，见 [Java 客户端生成](../../crates/plugins/docs/RPC-JAVA.md) |
 | PHP 8.2 客户端 | `rpc-php` | 运行 `./app rpc php` 生成基于 `readonly class` 与 `ext-curl` 的单文件客户端，见 [PHP 客户端生成](../../crates/plugins/docs/RPC-PHP.md) |
-| gRPC 服务与 `.proto` | `rpc-grpc` + `GrpcProceduresPlugin::new()` | 自动挂载 `POST /kxed.rpc.Kxed/{Method}`（含服务端流订阅）并导出 `.proto` 定义，见 [Procedure 的 gRPC 导出](../../crates/plugins/docs/RPC-GRPC.md) |
+| gRPC 服务与 `.proto` | `rpc-grpc` + `GrpcProceduresPlugin::new().with_field_numbers_json(...)` | 自动挂载 `POST /kxed.rpc.Kxed/{Method}`（含服务端流订阅）、校验字段编号基线并导出 `.proto` 定义，见 [Procedure 的 gRPC 导出](../../crates/plugins/docs/RPC-GRPC.md) |
 | JSON-RPC 2.0 双向桥接 | `rpc-jsonrpc` + `JsonRpcPlugin::new()` | 默认挂载 `POST /jsonrpc`（支持单条/批量、Notification、方法别名与前缀映射），另开 `http-client` 可用 `JsonRpcClient` 发起带 SSRF 防护的出站调用，见 [JSON-RPC 2.0 桥接](../../crates/plugins/docs/RPC-JSONRPC.md) |
 | AI MCP 工具服务与治理模式 | `rpc-mcp` + `McpPlugin::new()`，当前源码另见[编译依赖](../../crates/plugins/docs/RPC-MCP.md#快速接入) | 在 `POST /mcp` 暴露平铺工具列表，或切至 `.with_governance_mode()` / `McpGovernanceConfig` 收敛为 `search_tools` 与 `execute_tools` 双元工具，按调用者权限过滤、高危 `risk = "high"` 引导 `dry_run` 并支持批量调用，见 [Procedure 的 MCP 工具导出](../../crates/plugins/docs/RPC-MCP.md) |
 

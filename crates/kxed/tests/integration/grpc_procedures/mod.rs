@@ -1,6 +1,7 @@
 //! procedure 的 gRPC 适配器：method 名由 procedure 名生成，protobuf 按 descriptor 动态编解码。
 
 mod consistency;
+mod evolution;
 
 use super::grpc_codec::Raw;
 use bytes::Bytes;
@@ -181,7 +182,7 @@ pub(super) async fn start() -> kxed::app::Running {
         .provide(bearer)
         .provide(id_res)
         .provide(authorizer)
-        .plugin(GrpcProceduresPlugin::new())
+        .plugin(GrpcProceduresPlugin::new().with_ephemeral_field_numbers())
         .start()
         .await
         .expect("start")

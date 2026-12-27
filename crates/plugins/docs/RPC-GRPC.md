@@ -44,17 +44,29 @@ pub async fn send_message(_ctx: &AppCtx, input: SendMessage) -> Result<String, A
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .plugin(GrpcProceduresPlugin::new())
+        .plugin(
+            GrpcProceduresPlugin::new()
+                .with_field_numbers_json(include_str!("../grpc-field-numbers.json")),
+        )
         .run()
         .await
 }
 ```
 
-## 调用与 `.proto` 导出
+## 调用、基线与 `.proto` 导出
 
 1. 过程名按分段转换成方法名。`chat.send_message` 对应 `POST /kxed.rpc.Kxed/ChatSendMessage`。标记为 `internal` 的过程不导出。两个名字映射为同一个方法时启动失败，需要修改其中一个契约名。
-2. [插件构建](../src/rpc/grpc/mod.rs)时生成描述符和服务方法表。只有已经完成构建的同一个插件实例才能通过 `proto()` 取到 `Some(&str)`。单独新建的实例返回 `None`。
+2. [插件构建](../src/rpc/grpc/mod.rs)时生成描述符和服务方法表。只有已经完成构建的同一个插件实例才能通过 `proto()` 取到 `Some(&str)`、通过 `field_numbers_json()` 取到当前规范化基线 JSON。单独新建的实例返回 `None`。
 3. 取得描述文本后保存为 `.proto`，交给 `grpcurl -proto` 或 `protoc`。过程名、输入或输出改动后，用新描述重新生成客户端。普通 `rpc describe` 的 JSON 文件不能直接当作 Protobuf 描述。
+
+### 字段编号基线与跨版本演进
+
+Protobuf 线缆格式按字段编号而非字段名解码。为了避免同一 API 世代内新增或删除字段导致字段号错位，`GrpcProceduresPlugin` 默认要求显式传入检入应用仓库的字段编号基线，且框架不隐式写盘：
+
+- **生产接入**：调用 `.with_field_numbers_json(include_str!("../grpc-field-numbers.json"))` 传入基线。已有字段沿用旧号，已删字段的编号写入 `reserved` 且不再复用，新增字段从历史最大号加 1 追加。
+- **不兼容阻断**：缺基线、基线编号冲突、或已有字段的 Protobuf 类型或 `repeated` 属性发生变化时，配置预检与构建直接报错，阻止带错位描述符上线。破坏性改动应递增 API 世代或改用新过程名。
+- **导出与更新基线**：首次接入时调用 `GrpcProceduresPlugin::export_field_numbers_json(None)` 生成初始基线检入仓库；后续增删字段后传入旧基线 `export_field_numbers_json(Some(old_json))` 更新基线文件。
+- **不做跨版本演进**：仅限本地测试、原型或客户端与服务端严格同步替换的场景，可显式调用 `.with_ephemeral_field_numbers()` 跳过基线校验。
 
 ### 长连接与消息大小
 

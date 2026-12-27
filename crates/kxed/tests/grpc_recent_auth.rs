@@ -123,7 +123,7 @@ async fn recent_auth_matches_between_valid_and_corrupt_protobuf_payloads() {
         .provide(bearer)
         .provide(id_res)
         .provide(Arc::new(OnlyFresh) as Arc<dyn RecentAuthVerifier>)
-        .plugin(GrpcProceduresPlugin::new())
+        .plugin(GrpcProceduresPlugin::new().with_ephemeral_field_numbers())
         .start()
         .await
         .expect("start");

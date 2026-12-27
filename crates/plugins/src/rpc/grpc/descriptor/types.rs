@@ -286,7 +286,7 @@ fn nested_name(parent: &str, field: &str) -> String {
     name
 }
 
-/// `.proto` 文本里的 message：字段名与类型名，repeated 写在类型前。
+/// `.proto` 文本里的 message：字段名与类型名，repeated 写在类型前，保留号写入 `reserved`。
 pub(crate) fn write_message(text: &mut String, message: &DescriptorProto, depth: usize) {
     let indent = "  ".repeat(depth);
     text.push_str(&format!(
@@ -294,6 +294,27 @@ pub(crate) fn write_message(text: &mut String, message: &DescriptorProto, depth:
         indent,
         message.name.as_deref().unwrap_or("")
     ));
+    if !message.reserved_range.is_empty() {
+        let parts: Vec<String> = message
+            .reserved_range
+            .iter()
+            .filter_map(|range| {
+                let start = range.start?;
+                let end = range.end?;
+                if end <= start {
+                    return None;
+                }
+                if end == start + 1 {
+                    Some(start.to_string())
+                } else {
+                    Some(format!("{start} to {}", end - 1))
+                }
+            })
+            .collect();
+        if !parts.is_empty() {
+            text.push_str(&format!("{indent}  reserved {};\n", parts.join(", ")));
+        }
+    }
     for field in &message.field {
         let prefix = if field.label() == Label::Repeated {
             "repeated "
@@ -310,7 +331,7 @@ pub(crate) fn write_message(text: &mut String, message: &DescriptorProto, depth:
     text.push_str(&format!("{indent}}}\n\n"));
 }
 
-fn short_type(field: &FieldDescriptorProto) -> String {
+pub(super) fn short_type(field: &FieldDescriptorProto) -> String {
     if let Some(name) = &field.type_name {
         return name.rsplit('.').next().unwrap_or_default().to_owned();
     }
