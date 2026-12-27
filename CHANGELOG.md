@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **修复 Fly 编辑页投影丢失同父级嵌套新字段导致整对象保存清掉旧值的问题（`kxed-livecell`：`fly`）**。`ResourceContract::edit_record_value` 默认实现改为按 `form_for(FormScope::Edit).field_names()` 逐路径补齐 `record_value` 中缺失的声明叶子字段，避免与基础表单共享父对象时漏回填编辑专有子字段并在整对象保存时覆写丢失，同时保持未声明与敏感字段排除以及 `record_value` 显式覆写、空值与脱敏优先。
+
 - **修复 Fly CSV 导入丢失 `Import` 场景字段与点分路径字段的问题（`kxed-livecell`：`fly`）**。导入上传页、模板下载、表头映射、校验与提交统一复用 `form_for(FormScope::Import)` 的可写字段清单并按点分路径写入嵌套对象；排除只读、禁用、隐藏、不保存、敏感及不可表示路径列，拒绝路径冲突、重复映射列以及提交面无法保留的非空列，避免静默丢列后创建不完整记录。
 
 - **工作台托管表单自动调度字段自声明联动与远程选项搜索（`kxed-livecell`：`fly`）**。修复 `PageWorkbench` 分发字段更新事件时未调用 `FlyForm::handle_schema_event`，导致托管表单上声明的 `after_state_updated`、`after_state_updated_async`、`depends_on` 级联刷新与 `Select::remote_options` 搜索不触发的问题；与标准资源页统一复用同一 schema 事件入口，保持作用域隔离、单次触发与既有事件顺序。

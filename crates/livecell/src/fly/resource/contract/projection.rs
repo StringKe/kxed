@@ -23,12 +23,11 @@ pub(super) fn default_edit_record_value<R: ResourceContract + ?Sized>(
     let mut projected = R::record_value(record);
     let raw = serde_json::to_value(record)
         .unwrap_or_else(|error| panic!("{} record cannot be serialized: {error}", R::label()));
-    if let (Value::Object(dst), Value::Object(extra)) = (
-        &mut projected,
-        resource.form_for(FormScope::Edit).project(&raw),
-    ) {
-        for (key, value) in extra {
-            dst.entry(key).or_insert(value);
+    for name in resource.form_for(FormScope::Edit).field_names() {
+        if crate::sdui::schema::dehydrate::get_path(&projected, &name).is_none()
+            && let Some(carried) = crate::sdui::schema::dehydrate::get_path(&raw, &name)
+        {
+            crate::sdui::schema::dehydrate::set_path(&mut projected, &name, carried.clone());
         }
     }
     projected

@@ -10,6 +10,7 @@ mod default_sort;
 mod denied;
 mod derived;
 mod detail_diagnose;
+mod edit_projection;
 mod edit_save;
 mod embedded_relations;
 mod empty_states;
