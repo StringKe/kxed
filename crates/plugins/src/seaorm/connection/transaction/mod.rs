@@ -5,9 +5,9 @@ mod drain;
 mod failure;
 mod mysql_session;
 mod session;
-#[cfg(all(test, feature = "seaorm-mysql"))]
-mod session_tests;
 mod terminate;
+#[cfg(all(test, feature = "seaorm-mysql"))]
+mod tests;
 mod timed;
 mod timeout;
 
@@ -39,7 +39,7 @@ pub async fn begin_transaction(db: &DatabaseConnection) -> Result<DatabaseTransa
     begin_with_isolation(db, None).await
 }
 
-/// 按 `options` 开启单个数据库事务；若 `db` 是已激活并校验通过 TiDB 会话预设（`READ COMMITTED` + `fair_locking = OFF`）的命名连接池，
+/// 按 `options` 开启单个数据库事务；若 `db` 是已激活并校验通过 TiDB 会话预设（`READ COMMITTED`，公平锁可用时为 `fair_locking = OFF`）的命名连接池，
 /// 且仅请求 `IsolationLevel::ReadCommitted`（无额外 `access_mode`），则省略逐笔 `SET TRANSACTION` 往返；预设降级时自动退回逐笔发送。
 pub async fn begin_transaction_with_options(
     db: &DatabaseConnection,

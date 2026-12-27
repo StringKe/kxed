@@ -1,16 +1,38 @@
-//! TiDB 专用命名连接池的会话预设（建连与重连时设置并读回校验 `READ COMMITTED` 与 `tidb_pessimistic_txn_fair_locking = OFF`）。
+//! TiDB 专用命名连接池的会话预设（建连与重连时设置并读回校验 `READ COMMITTED`；`tidb_pessimistic_txn_fair_locking` 无权限或不存在时只预设隔离级别）。
 //! 不修改任何数据库全局变量；校验失败时按配置明确拒绝连接或退回逐笔设置。
 
 use super::dialect::{
-    MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB, MYSQL_DIALECT_UNKNOWN, classify_mysql_dialect,
+    MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB, MYSQL_DIALECT_TIDB_NO_FAIR_LOCKING,
+    MYSQL_DIALECT_UNKNOWN, classify_mysql_dialect,
 };
 use crate::seaorm::config::{TiDbSessionPresetConfig, TiDbSessionPresetFailurePolicy};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, Ordering};
 
-pub(crate) const TIDB_PRESET_SET_SQL: &str = "SET SESSION transaction_isolation = 'READ-COMMITTED', SESSION tidb_pessimistic_txn_fair_locking = OFF";
+pub(crate) const TIDB_PRESET_ISOLATION_SET_SQL: &str =
+    "SET SESSION transaction_isolation = 'READ-COMMITTED'";
+pub(crate) const TIDB_PRESET_FAIR_LOCKING_SET_SQL: &str =
+    "SET SESSION tidb_pessimistic_txn_fair_locking = OFF";
 pub(crate) const TIDB_PRESET_VERIFY_SQL: &str = "SELECT CAST(@@version AS CHAR) AS version, CAST(@@SESSION.transaction_isolation AS CHAR) AS isolation, CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking";
+pub(crate) const TIDB_PRESET_VERIFY_ISOLATION_SQL: &str = "SELECT CAST(@@version AS CHAR) AS version, CAST(@@SESSION.transaction_isolation AS CHAR) AS isolation";
 const MYSQL_DIALECT_PROBE_SQL: &str = "SELECT CAST(@@version AS CHAR)";
+const MYSQL_UNKNOWN_SYSTEM_VARIABLE: u16 = 1193;
+const MYSQL_RESTRICTED_VARIABLE: u16 = 1227;
+
+/// TiDB Cloud 等环境的普通账号没有 `RESTRICTED_VARIABLES_ADMIN`，公平锁变量既读不到也设不了，预设只保留隔离级别。
+fn fair_locking_restricted(error: &sea_orm::SqlxError) -> bool {
+    match error {
+        sea_orm::SqlxError::Database(db) => db
+            .try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>()
+            .is_some_and(|e| {
+                matches!(
+                    e.number(),
+                    MYSQL_UNKNOWN_SYSTEM_VARIABLE | MYSQL_RESTRICTED_VARIABLE
+                )
+            }),
+        _ => false,
+    }
+}
 
 const STATE_DISABLED: u8 = 0;
 const STATE_PENDING: u8 = 1;
@@ -115,7 +137,7 @@ pub(crate) async fn apply_and_verify(
     let Some(policy) = runtime.policy else {
         return Ok(());
     };
-    if let Err(error) = sea_orm::sqlx::raw_sql(TIDB_PRESET_SET_SQL)
+    if let Err(error) = sea_orm::sqlx::raw_sql(TIDB_PRESET_ISOLATION_SET_SQL)
         .execute(&mut *connection)
         .await
     {
@@ -126,15 +148,38 @@ pub(crate) async fn apply_and_verify(
                     dialect,
                     runtime,
                     policy,
-                    format!("SET SESSION failed: {db_err}"),
+                    format!("SET SESSION transaction_isolation failed: {db_err}"),
                 )
                 .await
             }
             other => Err(other),
         };
     }
+    let fair_locking_set = match sea_orm::sqlx::raw_sql(TIDB_PRESET_FAIR_LOCKING_SET_SQL)
+        .execute(&mut *connection)
+        .await
+    {
+        Ok(_) => true,
+        Err(error) if fair_locking_restricted(&error) => false,
+        Err(sea_orm::SqlxError::Database(db_err)) => {
+            return handle_failure(
+                connection,
+                dialect,
+                runtime,
+                policy,
+                format!("SET SESSION tidb_pessimistic_txn_fair_locking failed: {db_err}"),
+            )
+            .await;
+        }
+        Err(other) => return Err(other),
+    };
 
-    let row = match sea_orm::sqlx::raw_sql(TIDB_PRESET_VERIFY_SQL)
+    let verify_sql = if fair_locking_set {
+        TIDB_PRESET_VERIFY_SQL
+    } else {
+        TIDB_PRESET_VERIFY_ISOLATION_SQL
+    };
+    let row = match sea_orm::sqlx::raw_sql(verify_sql)
         .fetch_one(&mut *connection)
         .await
     {
@@ -154,15 +199,23 @@ pub(crate) async fn apply_and_verify(
 
     let version = row.try_get::<String, _>(0)?;
     let isolation = row.try_get::<String, _>(1)?;
-    let fair_locking = row.try_get::<i64, _>(2)?;
+    let fair_locking = if fair_locking_set {
+        Some(row.try_get::<i64, _>(2)?)
+    } else {
+        None
+    };
     let classified = classify_mysql_dialect(&version);
     if classified == MYSQL_DIALECT_TIDB {
-        let _ = dialect.compare_exchange(
-            MYSQL_DIALECT_UNKNOWN,
-            MYSQL_DIALECT_TIDB,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
+        if fair_locking_set {
+            let _ = dialect.compare_exchange(
+                MYSQL_DIALECT_UNKNOWN,
+                MYSQL_DIALECT_TIDB,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
+        } else {
+            dialect.store(MYSQL_DIALECT_TIDB_NO_FAIR_LOCKING, Ordering::Release);
+        }
     } else {
         dialect.store(MYSQL_DIALECT_MYSQL, Ordering::Release);
     }
@@ -189,7 +242,9 @@ pub(crate) async fn apply_and_verify(
         )
         .await;
     }
-    if fair_locking != 0 {
+    if let Some(fair_locking) = fair_locking
+        && fair_locking != 0
+    {
         return handle_failure(
             connection,
             dialect,

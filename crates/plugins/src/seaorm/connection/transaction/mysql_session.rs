@@ -13,6 +13,7 @@ use std::time::Duration;
 const MIN_INNODB_LOCK_WAIT_SECS: u64 = 1;
 const MAX_INNODB_LOCK_WAIT_SECS: u64 = 3600;
 const MYSQL_UNKNOWN_SYSTEM_VARIABLE: u16 = 1193;
+const MYSQL_RESTRICTED_VARIABLE: u16 = 1227;
 const MYSQL_SESSION_BASE_SQL: &str =
     "SELECT CAST(CONNECTION_ID() AS UNSIGNED) AS session_id, CAST(@@version AS CHAR) AS version";
 const TIDB_SESSION_COMBINED_SQL: &str = "SELECT CAST(CONNECTION_ID() AS UNSIGNED) AS session_id, CAST(@@version AS CHAR) AS version, CAST(@@SESSION.tidb_pessimistic_txn_fair_locking AS SIGNED) AS fair_locking";
@@ -32,17 +33,19 @@ pub(super) fn mysql_lock_wait_secs(timeout: Duration) -> u64 {
     rounded.clamp(MIN_INNODB_LOCK_WAIT_SECS, MAX_INNODB_LOCK_WAIT_SECS)
 }
 
-fn is_unknown_system_variable(error: &DbErr) -> bool {
+/// 公平锁变量不存在（`1193`）或账号没有 `RESTRICTED_VARIABLES_ADMIN`（`1227`，如 TiDB Cloud）时按不可用处理。
+fn fair_locking_unavailable(error: &DbErr) -> bool {
     let (DbErr::Query(sea_orm::RuntimeErr::SqlxError(sqlx))
     | DbErr::Exec(sea_orm::RuntimeErr::SqlxError(sqlx))) = error
     else {
         return false;
     };
     is_mysql_error(sqlx.as_ref(), MYSQL_UNKNOWN_SYSTEM_VARIABLE)
+        || is_mysql_error(sqlx.as_ref(), MYSQL_RESTRICTED_VARIABLE)
 }
 
 /// 已识别为 TiDB 的连接池在单次查询中合并读取 `CONNECTION_ID()`、`@@version` 与本会话 `fair_locking`；
-/// 仍按本次实际返回的 `@@version` 判定取消语义，遇 `1193` 未知变量时自动回退基础查询并降级缓存。
+/// 仍按本次实际返回的 `@@version` 判定取消语义，遇 `1193` 未知变量或 `1227` 受限变量时自动回退基础查询并降级缓存。
 pub(super) async fn prepare_mysql_session(
     db: &DatabaseConnection,
     txn: &DatabaseTransaction,
@@ -54,7 +57,7 @@ pub(super) async fn prepare_mysql_session(
     let (row, fair_locking_read) = if try_combined {
         match txn.query_one_raw(query(TIDB_SESSION_COMBINED_SQL)).await {
             Ok(row) => (row, FairLockingRead::Combined),
-            Err(ref error) if is_unknown_system_variable(error) => {
+            Err(ref error) if fair_locking_unavailable(error) => {
                 let row = txn.query_one_raw(query(MYSQL_SESSION_BASE_SQL)).await?;
                 (row, FairLockingRead::Unavailable)
             }
@@ -122,7 +125,7 @@ async fn disable_tidb_fair_locking_best_effort(
     let current = match txn.query_one_raw(stmt).await {
         Ok(Some(row)) => row.try_get::<i64>("", "fair_locking").ok(),
         Ok(None) => None,
-        Err(ref error) if is_unknown_system_variable(error) => return false,
+        Err(ref error) if fair_locking_unavailable(error) => return false,
         Err(_) => None,
     };
     disable_tidb_fair_locking_if_enabled(txn, restore, current).await;

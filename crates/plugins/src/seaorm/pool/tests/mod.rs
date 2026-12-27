@@ -1,7 +1,10 @@
 mod mock_server;
 mod wire;
 
-use super::tidb_preset::{TIDB_PRESET_SET_SQL, TIDB_PRESET_VERIFY_SQL};
+use super::tidb_preset::{
+    TIDB_PRESET_FAIR_LOCKING_SET_SQL, TIDB_PRESET_ISOLATION_SET_SQL,
+    TIDB_PRESET_VERIFY_ISOLATION_SQL, TIDB_PRESET_VERIFY_SQL,
+};
 use crate::seaorm::{
     CancellableTransaction, TransactionTimeoutOptions, begin_transaction_with_options,
     transaction_for,
@@ -28,7 +31,16 @@ async fn preset_named_pool_elides_three_round_trips_and_leaves_plain_pool_unchan
         .await
         .unwrap();
     let connect_sqls = server.sqls_since(connect_mark);
-    assert!(connect_sqls.iter().any(|s| s == TIDB_PRESET_SET_SQL));
+    assert!(
+        connect_sqls
+            .iter()
+            .any(|s| s == TIDB_PRESET_ISOLATION_SET_SQL)
+    );
+    assert!(
+        connect_sqls
+            .iter()
+            .any(|s| s == TIDB_PRESET_FAIR_LOCKING_SET_SQL)
+    );
     assert!(connect_sqls.iter().any(|s| s == TIDB_PRESET_VERIFY_SQL));
     assert!(
         connect_sqls
@@ -191,17 +203,25 @@ async fn preset_reapplies_and_verifies_after_reconnect() {
         .filter(|(cid, _)| *cid == latest_conn)
         .map(|(_, s)| s.as_str())
         .collect();
-    assert!(new_conn_sqls.contains(&TIDB_PRESET_SET_SQL));
+    assert!(new_conn_sqls.contains(&TIDB_PRESET_ISOLATION_SET_SQL));
+    assert!(new_conn_sqls.contains(&TIDB_PRESET_FAIR_LOCKING_SET_SQL));
     assert!(new_conn_sqls.contains(&TIDB_PRESET_VERIFY_SQL));
     assert!(
         new_conn_sqls
             .iter()
             .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION"))
     );
+    assert_eq!(
+        new_conn_sqls
+            .iter()
+            .filter(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF"))
+            .count(),
+        1
+    );
     assert!(
         new_conn_sqls
             .iter()
-            .all(|s| !s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = OFF"))
+            .all(|s| !s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON"))
     );
     db.close().await.unwrap();
 }
@@ -366,4 +386,62 @@ async fn fallback_policy_reverts_to_per_tx_on_initial_and_reconnect_failure() {
             .any(|s| s.contains("SET SESSION tidb_pessimistic_txn_fair_locking = ON"))
     );
     db2.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn preset_degrades_to_isolation_when_fair_locking_is_restricted() {
+    let server = PresetMockServer::start("8.0.11-TiDB-v8.5.8").await;
+    server
+        .state
+        .restrict_fair_locking
+        .store(1227, Ordering::Release);
+
+    let connect_mark = server.mark();
+    let db = server
+        .connect_named("admission", true, Some("reject"))
+        .await
+        .unwrap();
+    let connect_sqls = server.sqls_since(connect_mark);
+    assert!(
+        connect_sqls
+            .iter()
+            .any(|s| s == TIDB_PRESET_ISOLATION_SET_SQL)
+    );
+    assert!(
+        connect_sqls
+            .iter()
+            .any(|s| s == TIDB_PRESET_FAIR_LOCKING_SET_SQL)
+    );
+    assert!(
+        connect_sqls
+            .iter()
+            .any(|s| s == TIDB_PRESET_VERIFY_ISOLATION_SQL)
+    );
+    assert!(connect_sqls.iter().all(|s| s != TIDB_PRESET_VERIFY_SQL));
+    assert_eq!(
+        super::dialect::lookup_mysql(&db),
+        super::dialect::MYSQL_DIALECT_TIDB_NO_FAIR_LOCKING
+    );
+
+    let mark = server.mark();
+    let raw = begin_transaction_with_options(&db, rc_options())
+        .await
+        .unwrap();
+    let mut tx = CancellableTransaction::register(&db, raw).await.unwrap();
+    assert!(tx.supports_cancel());
+    tx.commit().await.unwrap();
+    let tx_sqls = server.sqls_since(mark);
+    assert!(
+        tx_sqls
+            .iter()
+            .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION")),
+        "degraded preset pool must still skip per-tx RC: {tx_sqls:?}"
+    );
+    assert!(
+        tx_sqls
+            .iter()
+            .all(|s| !s.to_ascii_lowercase().contains("fair_locking")),
+        "degraded preset pool must not read or toggle fair_locking: {tx_sqls:?}"
+    );
+    db.close().await.unwrap();
 }

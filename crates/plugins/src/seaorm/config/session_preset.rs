@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 /// TiDB 专用命名连接池的会话预设配置（`database.connections.<name>.tidb_session_preset`）。
-/// 启用后在建连与重连时设置并读回校验 `READ COMMITTED` 与 `tidb_pessimistic_txn_fair_locking = OFF`；不改任何库全局变量，默认关闭。
+/// 启用后在建连与重连时设置并读回校验 `READ COMMITTED`；公平锁变量无权限（`1227`）或不存在（`1193`）时只预设隔离级别。不改任何库全局变量，默认关闭。
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TiDbSessionPresetConfig {

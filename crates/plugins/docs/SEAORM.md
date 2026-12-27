@@ -376,7 +376,7 @@ async fn self_managed_step_timeout(
 | --- | --- |
 | 已识别为 TiDB 且未发现变量不受支持 | 一条 `SELECT` 同时读取 `CONNECTION_ID()`、`@@version` 和 `@@SESSION.tidb_pessimistic_txn_fair_locking`，省去一次查询往返 |
 | 尚未识别方言 | 先读连接 ID 和版本。确认为 TiDB 后再尝试读取公平锁设置，后续登记复用探测结果 |
-| 合并查询返回未知系统变量错误 `1193` | 在同一事务内改查连接 ID 和版本，记录该池不支持此变量，后续登记跳过该变量。合并查询的其他错误直接返回 |
+| 合并查询返回未知系统变量 `1193` 或受限变量 `1227` | 在同一事务内改查连接 ID 和版本，记录该池不支持此变量，后续登记跳过该变量。合并查询的其他错误直接返回 |
 | 本次版本表明是 MySQL | 按 MySQL 处理并修正池缓存。PostgreSQL 和 SQLite 不走这条查询路径 |
 
 这里合并的是读取会话信息的查询。临时关闭和恢复公平锁仍可能需要额外语句。若无法恢复原值，框架会隔离该连接。各分支的验证见[会话登记用例](../src/seaorm/connection/transaction/session_tests.rs)。
@@ -669,7 +669,7 @@ url = "postgres://app@replica/app"
 
 ### TiDB 专用连接池会话预设
 
-面向高频短事务的 TiDB 专用具名连接，可按池开启会话预设，在每次建连与重连时自动执行 `SET SESSION transaction_isolation = 'READ-COMMITTED', SESSION tidb_pessimistic_txn_fair_locking = OFF` 并读回校验 `@@version`、`@@SESSION.transaction_isolation` 与 `@@SESSION.tidb_pessimistic_txn_fair_locking`。该能力默认关闭，只作用于显式配置的具名连接，绝不修改任何 `GLOBAL` 变量，也不改变主库及其他未启用连接池的默认行为。
+面向高频短事务的 TiDB 专用具名连接，可按池开启会话预设，在每次建连与重连时自动执行 `SET SESSION transaction_isolation = 'READ-COMMITTED'` 与 `SET SESSION tidb_pessimistic_txn_fair_locking = OFF` 并读回校验 `@@version`、`@@SESSION.transaction_isolation` 与 `@@SESSION.tidb_pessimistic_txn_fair_locking`。公平锁变量不存在（`1193`）或账号没有 `RESTRICTED_VARIABLES_ADMIN`（`1227`，如 TiDB Cloud 普通账号）时，预设只保留隔离级别并跳过公平锁的设置与读回校验，该池按无公平锁状态登记。该能力默认关闭，只作用于显式配置的具名连接，绝不修改任何 `GLOBAL` 变量，也不改变主库及其他未启用连接池的默认行为。
 
 ```toml
 # config/database.toml
@@ -828,7 +828,7 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 | `database.connections.<name>.min_connections` | 沿用 `database.min_connections` | 该具名连接的最小连接数 |
 | `database.connections.<name>.require_writable` | `false` | 该具名连接是否要求可写主节点 |
 | `database.connections.<name>.sqlite_journal_mode` | `null` | 该具名连接的 SQLite 日志模式 |
-| `database.connections.<name>.tidb_session_preset.enabled` | `false` | 是否为该具名 `mysql://` 连接开启 TiDB 会话预设（建连与重连设置并读回校验 `READ COMMITTED` 与 `tidb_pessimistic_txn_fair_locking = OFF`） |
+| `database.connections.<name>.tidb_session_preset.enabled` | `false` | 是否为该具名 `mysql://` 连接开启 TiDB 会话预设（建连与重连设置并读回校验 `READ COMMITTED`；公平锁变量无权限或不存在时只预设隔离级别） |
 | `database.connections.<name>.tidb_session_preset.on_failure` | `reject` | TiDB 会话预设设置或读回校验失败时的策略：`reject` 拒绝连接入池，`fallback` 告警并退回逐笔设置 |
 
 ### 数据库错误

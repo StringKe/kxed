@@ -14,6 +14,7 @@ use tokio::sync::Notify;
 pub(super) struct PresetMockState {
     pub(super) version: Mutex<String>,
     pub(super) reject_set_code: AtomicU16,
+    pub(super) restrict_fair_locking: AtomicU16,
     pub(super) ignore_isolation_set: AtomicBool,
     pub(super) ignore_fair_locking_set: AtomicBool,
     pub(super) next_session_id: AtomicU32,
@@ -141,6 +142,11 @@ fn row_for_sql(sql: &str, state: &PresetMockState, sess: &ConnSession) -> Vec<Co
             ColSpec::Str("isolation", sess.isolation.clone()),
             ColSpec::I64("fair_locking", sess.fair_locking),
         ]
+    } else if lower.contains("transaction_isolation") {
+        vec![
+            ColSpec::Str("version", version),
+            ColSpec::Str("isolation", sess.isolation.clone()),
+        ]
     } else if lower.contains("connection_id") && lower.contains("fair_locking") {
         vec![
             ColSpec::U64("session_id", u64::from(sess.session_id)),
@@ -165,22 +171,28 @@ fn row_for_sql(sql: &str, state: &PresetMockState, sess: &ConnSession) -> Vec<Co
 
 fn apply_set(sql: &str, state: &PresetMockState, sess: &mut ConnSession) -> Option<u16> {
     let upper = sql.trim().to_ascii_uppercase();
-    if upper.contains("TRANSACTION_ISOLATION") && upper.contains("FAIR_LOCKING") {
+    if upper.contains("TRANSACTION_ISOLATION = 'READ-COMMITTED'") {
         let code = state.reject_set_code.load(Ordering::Acquire);
         if code != 0 {
             return Some(code);
         }
+        if !state.ignore_isolation_set.load(Ordering::Acquire) {
+            sess.isolation = "READ-COMMITTED".to_owned();
+        }
     }
-    if upper.contains("TRANSACTION_ISOLATION = 'READ-COMMITTED'")
-        && !state.ignore_isolation_set.load(Ordering::Acquire)
-    {
-        sess.isolation = "READ-COMMITTED".to_owned();
-    }
-    if upper.contains("FAIR_LOCKING = OFF")
-        && !state.ignore_fair_locking_set.load(Ordering::Acquire)
-    {
-        sess.fair_locking = 0;
+    if upper.contains("FAIR_LOCKING = OFF") {
+        let code = state.restrict_fair_locking.load(Ordering::Acquire);
+        if code != 0 {
+            return Some(code);
+        }
+        if !state.ignore_fair_locking_set.load(Ordering::Acquire) {
+            sess.fair_locking = 0;
+        }
     } else if upper.contains("FAIR_LOCKING = ON") {
+        let code = state.restrict_fair_locking.load(Ordering::Acquire);
+        if code != 0 {
+            return Some(code);
+        }
         sess.fair_locking = 1;
     }
     if let Some(pos) = upper.find("INNODB_LOCK_WAIT_TIMEOUT = ") {
@@ -235,6 +247,16 @@ async fn handle_conn(mut stream: TcpStream, state: Arc<PresetMockState>) -> std:
                     let pkt = apply_set(&sql, &state, &mut sess)
                         .map_or_else(|| ok_pkt(sess.in_tx), |c| err_pkt(c, "denied"));
                     write_pkt(&mut stream, seq.wrapping_add(1), &pkt).await?;
+                } else if sql.to_ascii_lowercase().contains("fair_locking")
+                    && state.restrict_fair_locking.load(Ordering::Acquire) != 0
+                {
+                    let code = state.restrict_fair_locking.load(Ordering::Acquire);
+                    write_pkt(
+                        &mut stream,
+                        seq.wrapping_add(1),
+                        &err_pkt(code, "restricted variable"),
+                    )
+                    .await?;
                 } else {
                     let cols = row_for_sql(&sql, &state, &sess);
                     send_resultset(&mut stream, seq, &cols, false, sess.in_tx).await?;
@@ -264,8 +286,20 @@ async fn handle_conn(mut stream: TcpStream, state: Arc<PresetMockState>) -> std:
                     .lock()
                     .unwrap()
                     .push((session_id, sql.clone()));
-                let cols = row_for_sql(&sql, &state, &sess);
-                send_resultset(&mut stream, seq, &cols, true, sess.in_tx).await?;
+                if sql.to_ascii_lowercase().contains("fair_locking")
+                    && state.restrict_fair_locking.load(Ordering::Acquire) != 0
+                {
+                    let code = state.restrict_fair_locking.load(Ordering::Acquire);
+                    write_pkt(
+                        &mut stream,
+                        seq.wrapping_add(1),
+                        &err_pkt(code, "restricted variable"),
+                    )
+                    .await?;
+                } else {
+                    let cols = row_for_sql(&sql, &state, &sess);
+                    send_resultset(&mut stream, seq, &cols, true, sess.in_tx).await?;
+                }
             }
             0x19 if body.len() >= 4 => {
                 stmts.remove(&u32::from_le_bytes(body[..4].try_into().unwrap()));

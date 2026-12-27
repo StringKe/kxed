@@ -1455,6 +1455,8 @@
 
 ### 修复
 
+- **TiDB 会话预设与事务登记在受限变量账号下可用（`kxed-plugins`：`seaorm`）**。TiDB Cloud 普通账号没有 `RESTRICTED_VARIABLES_ADMIN`，设置或读取 `tidb_pessimistic_txn_fair_locking` 返回 `1227`。会话预设改为分开设置隔离级别与公平锁，公平锁返回 `1193` 或 `1227` 时只预设并校验 `READ COMMITTED`，该池按无公平锁状态登记；事务登记遇到 `1227` 与 `1193` 一样退回基础查询并缓存降级，不再把错误抛给调用方。
+
 - **写句柄兜底清理、Spool 失败清理与任务/指标释放竞态修复（`kxed-plugins`、`kxed-runtime`、`kxed`：`object-store`、`batch-ingest`、`search-typesense`、`task`、`logging`）**。对象存储毒化写句柄在释放时兜底清理并修正非幂等写超时分类；JSONL 磁盘 Spool 压缩写入失败时自动清理残留 `.jsonl.tmp`；Typesense 批写按输入连续段顺序执行并直接写入单缓冲 JSONL；任务放弃领取时一并有界释放跳过租约，指标文本文件改用原子替换消除并发写竞态。
 
 - **S3 超时与重试层级预算、出站 HTTP 零克隆直发与有界抖动退避（`kxed-core`、`kxed-plugins`：`object-store`、`http-client`、`search`）**。修正 S3 单次请求超时与内置重试的层级预算，防止单次超时提前截断重试；出站 HTTP 单次请求零克隆直发并改用有界抖动指数退避；搜索批写重试耗尽不再二分拆批并修复 `search-typesense` 独立编译；`CallRetry` 升级为带抖动有界指数退避并消除 `retry_idempotent` 中间 `Value` 分配。

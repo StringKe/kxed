@@ -9,6 +9,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+mod restricted;
+
 #[derive(Default)]
 struct MockState {
     version: Mutex<String>,
