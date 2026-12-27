@@ -30,7 +30,7 @@ impl Cache {
         .await
     }
 
-    /// [`Self::get_or_compute`] 的 JSON 版本。读到解不开的值（结构改过）按未命中处理并覆盖它；值编码失败时返回它但不写入。
+    /// [`Self::get_or_compute`] 的 JSON 版本。读到解不开的值（结构改过）按未命中重算，但仅条件替换读到的那一份旧值：计算期间若已被并发写成新值则保留并返回新值，若已被删除则不回写；值编码失败时返回它但不写入。
     ///
     /// ```
     /// use kxed_core::AppErr;
@@ -91,24 +91,24 @@ impl Cache {
         let stale = match self.get(&key).await {
             Ok(Some(bytes)) => match decode(&bytes) {
                 Some(value) => return Ok(value),
-                None => true,
+                None => Some(bytes),
             },
-            Ok(None) => false,
+            Ok(None) => None,
             Err(error) => {
                 tolerate::<E>(error)?;
-                false
+                None
             }
         };
         let value = compute().await?;
         let Some(bytes) = encode(&value) else {
             return Ok(value);
         };
-        let written = if stale {
-            self.insert_with_ttl(key.clone(), bytes, ttl)
-                .await
-                .map(|()| true)
-        } else {
-            self.insert_if_absent(key.clone(), bytes, ttl).await
+        let written = match stale.as_deref() {
+            Some(expected) => {
+                self.compare_and_swap(key.clone(), Some(expected), bytes, ttl)
+                    .await
+            }
+            None => self.insert_if_absent(key.clone(), bytes, ttl).await,
         };
         match written {
             Ok(true) => Ok(value),

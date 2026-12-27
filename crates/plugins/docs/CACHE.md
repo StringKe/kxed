@@ -67,7 +67,7 @@ async fn main() -> kxed::Result<()> {
 | 场景分类 | 方法 | 行为说明 |
 | --- | --- | --- |
 | 基础读写与失效 | `get(key)`、`insert(key, val)`、`insert_with_ttl(key, val, ttl)`、`touch(key, ttl)`、`invalidate(key)`、`invalidate_all()` | 读写字节切片或调整存活期；`invalidate_all()` 在 Redis 上通过递增代次键瞬间使旧键全集群失效 |
-| 读穿与旧值后台刷新 | `get_or_compute(key, ttl, f)`、`get_or_compute_json(key, ttl, f)`、`get_or_compute_stale(key, fresh, stale, f)` | 未命中时执行闭包回填（缓存后端故障时自动降级直算返回，不阻断读请求）；`stale` 在 `fresh..stale` 窗口内立即返回旧值并单飞后台异步重算 |
+| 读穿与旧值后台刷新 | `get_or_compute(key, ttl, f)`、`get_or_compute_json(key, ttl, f)`、`get_or_compute_stale(key, fresh, stale, f)` | 未命中时执行闭包回填（缓存后端故障时自动降级直算返回，不阻断读请求）；`get_or_compute_json` 遇到无法解码的旧结构时仅条件替换读到的那一份，计算期间已被并发覆盖的新值会保留并返回，被删除时不会回写旧结果；`stale` 在 `fresh..stale` 窗口内立即返回旧值并单飞后台异步重算 |
 | 按标签批量失效 | `tags(&["user:7", ..])` | 返回 `TaggedCache`（含 `get`、`insert`、`get_or_compute_json` 与 `invalidate()`），调用 `invalidate()` 一键使该标签下全部缓存失效 |
 | 原子计数与条件占位 | `increment(key, delta, ttl)`、`insert_if_absent(key, val, ttl)`、`once(&hook, future)` | 固定窗口限额计数、表单时间窗防重提交，以及按 `VerifiedWebhook` 自动去重执行一次（失败自动回滚占位） |
 | 互斥锁 | `run_exclusive(key, ttl, work)`、`try_lock(key, ttl)`、`block(key, ttl, wait)` | 同一 key 同一时刻仅运行一份任务（如 CLI 命令单实例执行）；`CacheLock` 支持 `release()` 或跨内部通道 `into_owner` / `restore_lock` |
