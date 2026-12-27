@@ -268,6 +268,9 @@ impl SqlTaskStore {
                 config.max_connections as usize - 1,
             ))
         });
+        if config.locality() == crate::task::storage::TaskStoreLocality::SqliteInMemory {
+            store.ephemeral = true;
+        }
         let initialized = tokio::time::timeout_at(deadline, async {
             if super::driver::sqlite::is_memory(config.url.expose_secret()) {
                 let keepalive = super::driver::sqlite::hold(&store.database).await?;

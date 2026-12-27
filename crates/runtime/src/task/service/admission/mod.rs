@@ -211,7 +211,28 @@ impl TaskService {
         if !self.inner.runtime.external_open.load(Ordering::Acquire) {
             return Err(TaskSubmitError::Closed);
         }
+        // 已进入不可恢复停机且后端是无法交接的临时存储时拒收，返回可重试错误；持久后端照常接收。
+        if self.inner.runtime.is_shutdown_draining() && self.is_ephemeral_storage() {
+            return Err(TaskSubmitError::Closed);
+        }
         Ok(())
+    }
+
+    fn is_ephemeral_storage(&self) -> bool {
+        if let Some(scope) = self.inner.store_scope.get() {
+            match scope.locality() {
+                crate::task::storage::TaskStoreLocality::Memory
+                | crate::task::storage::TaskStoreLocality::SqliteInMemory => return true,
+                crate::task::storage::TaskStoreLocality::SqliteRelativePath
+                | crate::task::storage::TaskStoreLocality::SqliteAbsolutePath
+                | crate::task::storage::TaskStoreLocality::Shared => return false,
+                crate::task::storage::TaskStoreLocality::CallerDefined => {}
+            }
+        }
+        match self.inner.durable.get() {
+            None => true,
+            Some(durable) => durable.store.is_ephemeral(),
+        }
     }
 
     pub(super) fn check_linked_cancellation(

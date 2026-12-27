@@ -61,6 +61,9 @@ macro_rules! metered {
 }
 
 impl TaskStore for MeteredStore {
+    fn is_ephemeral(&self) -> bool {
+        self.inner.is_ephemeral()
+    }
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         self.inner.admit(task)
     }

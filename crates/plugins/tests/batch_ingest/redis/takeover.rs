@@ -282,3 +282,193 @@ async fn redis_stream_pipeline_pauses_and_resumes_with_background_drain() {
         .unwrap();
     assert_eq!(*sink.flushed.lock(), vec![101]);
 }
+
+#[tokio::test]
+async fn shutdown_during_group_create_skips_autoclaim_and_in_flight_read_releases_without_processing()
+ {
+    use async_trait::async_trait;
+    use kxed_plugins::batch_ingest::redis_protocol::{
+        RedisAutoClaimReply, RedisStreamEntry, RedisStreamTransport,
+    };
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::sync::Notify;
+    use tokio_util::sync::CancellationToken;
+
+    struct GateTransport {
+        group_blocked: Notify,
+        group_allow: Notify,
+        autoclaim_calls: AtomicUsize,
+        xack_calls: AtomicUsize,
+        released_ids: parking_lot::Mutex<Vec<String>>,
+        return_entry_on_cancel: bool,
+    }
+
+    #[async_trait]
+    impl RedisStreamTransport for GateTransport {
+        async fn xadd_capped(
+            &self,
+            _k: &str,
+            _n: usize,
+            _f: Vec<(String, String)>,
+        ) -> Result<String, String> {
+            Ok("1-0".to_owned())
+        }
+
+        async fn xgroup_create_mkstream(&self, _k: &str, _g: &str) -> Result<(), String> {
+            if !self.return_entry_on_cancel {
+                self.group_blocked.notify_one();
+                self.group_allow.notified().await;
+            }
+            Ok(())
+        }
+
+        async fn xreadgroup(
+            &self,
+            _k: &str,
+            _g: &str,
+            _c: &str,
+            _n: usize,
+            _b: Option<Duration>,
+        ) -> Result<Vec<RedisStreamEntry>, String> {
+            Ok(Vec::new())
+        }
+
+        async fn xreadgroup_cancellable(
+            &self,
+            _k: &str,
+            _g: &str,
+            _c: &str,
+            _n: usize,
+            _b: Option<Duration>,
+            cancel: CancellationToken,
+        ) -> Result<Vec<RedisStreamEntry>, String> {
+            if !self.return_entry_on_cancel {
+                return Ok(Vec::new());
+            }
+            self.group_blocked.notify_one();
+            cancel.cancelled().await;
+            let mut fields = BTreeMap::new();
+            fields.insert("v".to_owned(), "1".to_owned());
+            fields.insert("bytes".to_owned(), "32".to_owned());
+            fields.insert(
+                "payload".to_owned(),
+                serde_json::to_string(&OrderEvent {
+                    id: 909,
+                    poisoned: false,
+                })
+                .unwrap(),
+            );
+            Ok(vec![RedisStreamEntry {
+                id: "909-0".to_owned(),
+                fields,
+            }])
+        }
+
+        async fn xautoclaim(
+            &self,
+            _k: &str,
+            _g: &str,
+            _c: &str,
+            _d: Duration,
+            _s: &str,
+            _n: usize,
+        ) -> Result<RedisAutoClaimReply, String> {
+            self.autoclaim_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(RedisAutoClaimReply {
+                next_cursor: "0-0".to_owned(),
+                entries: Vec::new(),
+                deleted_ids: Vec::new(),
+            })
+        }
+
+        async fn release_pending(
+            &self,
+            _k: &str,
+            _g: &str,
+            _c: &str,
+            ids: &[String],
+            _min_idle: Duration,
+        ) -> Result<(), String> {
+            self.released_ids.lock().extend(ids.iter().cloned());
+            Ok(())
+        }
+
+        async fn xack(&self, _k: &str, _g: &str, _i: &[String]) -> Result<u64, String> {
+            self.xack_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(0)
+        }
+
+        async fn xlen(&self, _k: &str) -> Result<usize, String> {
+            Ok(1)
+        }
+    }
+
+    // 1. 建组挂起期间进入停机：放行后不再发起 XAUTOCLAIM。
+    let drain = kxed_core::plugin::BackgroundDrain::new();
+    let state = AppState::default();
+    state.insert("test", drain.clone()).unwrap();
+    let transport = Arc::new(GateTransport {
+        group_blocked: Notify::new(),
+        group_allow: Notify::new(),
+        autoclaim_calls: AtomicUsize::new(0),
+        xack_calls: AtomicUsize::new(0),
+        released_ids: parking_lot::Mutex::new(Vec::new()),
+        return_entry_on_cancel: false,
+    });
+    let sink = OrderSink::default();
+    let spec = BatchPipelineSpec::new("orders", sink.clone()).with_json_codec();
+    let pipeline = RedisStreamPipeline::spawn_with_transport(
+        fast_redis_config(),
+        transport.clone(),
+        Some("retiring-group".to_owned()),
+        &spec,
+        AppCtx::new(state),
+    )
+    .unwrap();
+    tokio::time::timeout(EVENT_LIMIT, transport.group_blocked.notified())
+        .await
+        .unwrap();
+    drain.enter_shutdown();
+    transport.group_allow.notify_one();
+    pipeline
+        .drain_by(Instant::now() + Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert_eq!(transport.autoclaim_calls.load(Ordering::SeqCst), 0);
+    assert!(sink.flushed.lock().is_empty());
+
+    // 2. 挂起的 XREADGROUP 在停领竞态瞬间拿到条目：不处理、不 ACK，并调用 release_pending 交接。
+    let drain2 = kxed_core::plugin::BackgroundDrain::new();
+    let state2 = AppState::default();
+    state2.insert("test", drain2.clone()).unwrap();
+    let transport2 = Arc::new(GateTransport {
+        group_blocked: Notify::new(),
+        group_allow: Notify::new(),
+        autoclaim_calls: AtomicUsize::new(0),
+        xack_calls: AtomicUsize::new(0),
+        released_ids: parking_lot::Mutex::new(Vec::new()),
+        return_entry_on_cancel: true,
+    });
+    let sink2 = OrderSink::default();
+    let spec2 = BatchPipelineSpec::new("orders", sink2.clone()).with_json_codec();
+    let pipeline2 = RedisStreamPipeline::spawn_with_transport(
+        fast_redis_config(),
+        transport2.clone(),
+        Some("retiring-read".to_owned()),
+        &spec2,
+        AppCtx::new(state2),
+    )
+    .unwrap();
+    tokio::time::timeout(EVENT_LIMIT, transport2.group_blocked.notified())
+        .await
+        .unwrap();
+    drain2.enter_shutdown();
+    pipeline2
+        .drain_by(Instant::now() + Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert!(sink2.flushed.lock().is_empty());
+    assert_eq!(transport2.xack_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(*transport2.released_ids.lock(), vec!["909-0".to_owned()]);
+}

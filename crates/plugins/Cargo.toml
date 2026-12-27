@@ -113,7 +113,7 @@ batch-ingest = [
     "dep:tracing",
     "tokio/fs",
 ]
-batch-ingest-redis = ["batch-ingest", "redis", "dep:fred", "fred/i-streams"]
+batch-ingest-redis = ["batch-ingest", "redis", "dep:fred", "fred/i-client", "fred/i-streams"]
 
 cache = [
     "dep:kxed-duration",

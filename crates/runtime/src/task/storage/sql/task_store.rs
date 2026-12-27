@@ -9,6 +9,10 @@ use kxed_core::audit::Actor;
 use std::time::Duration;
 
 impl TaskStore for SqlTaskStore {
+    fn is_ephemeral(&self) -> bool {
+        self.ephemeral
+    }
+
     fn sql_store(&self) -> Option<SqlTaskStore> {
         Some(self.clone())
     }

@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **停机排空预算、Redis 停领交接与临时存储拒收（`kxed`、`kxed-runtime`、`kxed-plugins`：`task`、`batch-ingest-redis`）**。`MailboxPlugin` barrier 与 `TaskPlugin::drain` 共享自停机摘流起计算的剩余排空预算，不再重复计满额排空窗口并保留独立清理时间；Redis Streams 批量消费在跨等待点后复查停领状态，停领时通过 `CLIENT UNBLOCK` 解除服务端阻塞读，挂起读取竞态拿到的消息不处理、不 `XACK` 并推进 PEL 空闲时间供其他实例接手；仅在已进入不可恢复停机且后端为无法交接的临时存储（纯内存或内存 SQLite）时拒绝新任务提交并返回可重试错误（HTTP 503），持久后端照常接收且 HTTP 照常服务。
+
 - **多进程 SQL 存储内存库检查（`kxed-plugins`、`kxed-ledger`：`seaorm`、`domain-events-sql`、`identity-sql`、`webhook-sql`、`delivery-sql`、`ledger-sql`）**。统一按已建立连接与 `SeaOrmPlugin` 主库的实际共享性判定进程内状态，多进程或拆分角色拓扑下同步拦截绑定内存 SQLite 的框架 SQL 存储（DomainEvents、Identity、Webhook、Delivery、Nsh、Ledger、OAuthProvider、Cache）与内存主库配置，同时继续允许 SQLite 文件库与显式 `fabric.allow_process_local` 放行。
 
 - **领域事件 Outbox 同键保序加固（`kxed-plugins`：`domain-events-sql`、`seaorm`）**。兼容存量与滚动期空 `partition_key` 按 `entity_key` → `event_id` 回退参与同键顺序判断并保留 255 字符 `entity_key` 上限；按完整列与顺序 `(status, partition_key, id)` 核对排序索引且不自动删除同名错列索引；改用两阶段按去重键查询最早阻塞位置与安全主键水位，消除热点键和同键大积压下的读放大；服务启动期自动迁移不再为存量表建该索引，须先执行显式 `migrate up`。

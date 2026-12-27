@@ -134,9 +134,14 @@ impl TaskService {
         self.task_drain_status()
     }
 
-    /// 返回自进入不可逆停机排空以来已经过的时间，供 `TaskPlugin::drain` 抵扣排空上限避免重复计时。
-    pub(crate) fn shutdown_drain_elapsed(&self) -> Duration {
+    /// 返回自进入不可逆停机排空以来已经过的时间，供 `MailboxPlugin` barrier 与 `TaskPlugin::drain` 共用同一份排空预算。
+    pub fn shutdown_drain_elapsed(&self) -> Duration {
         self.inner.runtime.shutdown_drain_elapsed()
+    }
+
+    /// 抵扣自停机摘流起已经过的排空时间，返回当前仍剩余的任务排空上限。
+    pub fn remaining_drain_cap(&self, cap: Duration) -> Duration {
+        cap.saturating_sub(self.shutdown_drain_elapsed())
     }
 
     /// 解除任务预排空：恢复本实例领取新任务与新 Cron 触发。

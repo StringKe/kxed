@@ -1,17 +1,19 @@
 //! Redis Streams 消费组后台协程：负责 `XGROUP CREATE`、`XAUTOCLAIM` 崩溃接管、`XREADGROUP` 攒批落库与 `XACK` 确认。
 
-use crate::batch_ingest::flush_engine::{FlushEngine, TrackedItem};
+use crate::batch_ingest::flush_engine::FlushEngine;
 use crate::batch_ingest::redis_buffer::RedisPipelineInner;
-use crate::batch_ingest::redis_protocol::{RedisStreamEntry, RedisStreamEnvelope};
-use crate::batch_ingest::{BatchIngestError, DeadLetterKind, DeadLetterPolicy};
+use crate::batch_ingest::redis_protocol::RedisStreamEntry;
+pub(crate) use crate::batch_ingest::redis_worker_flush::fail_flush_waiters;
+use crate::batch_ingest::redis_worker_flush::{
+    PendingRecord, flush_pending_records, ingest_stream_entries, resolve_flush_waiters,
+};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+use tokio_util::sync::CancellationToken;
 
-struct PendingRecord<T> {
-    id: String,
-    item: T,
-    seen_at: Instant,
+fn is_paused<T: Clone + Send + 'static>(inner: &RedisPipelineInner<T>) -> bool {
+    inner.draining.load(Ordering::Acquire) || inner.is_background_draining()
 }
 
 pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
@@ -29,8 +31,7 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
             return;
         }
 
-        let draining = inner.draining.load(Ordering::Acquire);
-        let paused = draining || inner.is_background_draining();
+        let paused = is_paused(&inner);
         let flush_requested = !inner.flush_waiters.lock().is_empty();
 
         // 排空或预排空暂停期间禁止创建消费组、XAUTOCLAIM 接管或 XREADGROUP 领取新消息，仅结清本机已取批次。
@@ -43,23 +44,25 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
                 }
             }
 
-            let slots = inner
-                .config
-                .max_batch_items
-                .saturating_sub(pending.len())
-                .max(1);
+            // 等待建组返回期间可能已进入停领/停机，跨等待点必须复查，避免退出后仍发起 XAUTOCLAIM。
+            if !is_paused(&inner) {
+                let slots = inner
+                    .config
+                    .max_batch_items
+                    .saturating_sub(pending.len())
+                    .max(1);
 
-            claim_idle_entries(
-                &inner,
-                &mut claim_cursor,
-                slots,
-                &mut pending,
-                &mut pending_bytes,
-            )
-            .await;
+                claim_idle_entries(
+                    &inner,
+                    &mut claim_cursor,
+                    slots,
+                    &mut pending,
+                    &mut pending_bytes,
+                )
+                .await;
+            }
 
-            let still_active =
-                !inner.draining.load(Ordering::Acquire) && !inner.is_background_draining();
+            let still_active = !is_paused(&inner);
             let block = if !still_active || flush_requested || !pending.is_empty() {
                 None
             } else {
@@ -67,41 +70,50 @@ pub(crate) async fn run_redis_consumer<T: Clone + Send + 'static>(
             };
             if still_active && pending.len() < inner.config.max_batch_items {
                 let to_read = inner.config.max_batch_items - pending.len();
-                let read = inner.transport.xreadgroup(
-                    &inner.stream_key,
-                    &inner.group,
-                    &inner.consumer,
-                    to_read,
-                    block,
-                );
-                let result = if let Some(bg) = &inner.background_drain {
-                    tokio::select! {
-                        biased;
-                        () = bg.draining() => None,
-                        res = read => Some(res),
-                    }
-                } else {
-                    Some(read.await)
-                };
+                let cancel = CancellationToken::new();
+                let watcher = spawn_pause_cancel_watcher(Arc::clone(&inner), cancel.clone());
+                let result = inner
+                    .transport
+                    .xreadgroup_cancellable(
+                        &inner.stream_key,
+                        &inner.group,
+                        &inner.consumer,
+                        to_read,
+                        block,
+                        cancel.clone(),
+                    )
+                    .await;
+                cancel.cancel();
+                watcher.abort();
                 match result {
-                    Some(Ok(entries)) => {
-                        ingest_stream_entries(&inner, entries, &mut pending, &mut pending_bytes)
+                    Ok(entries) => {
+                        // 停领时还挂着的读取拿到的消息不处理、不 ACK，推进 PEL 空闲时间以便其他实例尽快接手。
+                        if is_paused(&inner) {
+                            release_unprocessed_entries(&inner, &entries).await;
+                        } else {
+                            ingest_stream_entries(
+                                &inner,
+                                entries,
+                                &mut pending,
+                                &mut pending_bytes,
+                            )
                             .await;
+                        }
                     }
-                    Some(Err(error)) => {
+                    Err(error) => {
                         tracing::warn!(pipeline = %inner.pipeline, error = %error, "redis XREADGROUP failed");
                         if inner.draining.load(Ordering::Acquire) {
                             break;
                         }
-                        wait_poll_or_drain(&inner, inner.config.redis_poll_interval).await;
+                        if !is_paused(&inner) {
+                            wait_poll_or_drain(&inner, inner.config.redis_poll_interval).await;
+                        }
                     }
-                    None => {}
                 }
             }
         }
 
-        let draining = inner.draining.load(Ordering::Acquire);
-        let paused = draining || inner.is_background_draining();
+        let paused = is_paused(&inner);
 
         inner.counters.set_buffered(pending.len(), pending_bytes);
         let timed_out = pending
@@ -215,6 +227,10 @@ async fn claim_idle_entries<T: Clone + Send + 'static>(
     } else {
         claimed.next_cursor
     };
+    if is_paused(inner) {
+        release_unprocessed_entries(inner, &claimed.entries).await;
+        return;
+    }
     if !claimed.deleted_ids.is_empty() {
         let _ = inner
             .transport
@@ -224,123 +240,64 @@ async fn claim_idle_entries<T: Clone + Send + 'static>(
     ingest_stream_entries(inner, claimed.entries, pending, pending_bytes).await;
 }
 
-async fn ingest_stream_entries<T: Clone + Send + 'static>(
-    inner: &RedisPipelineInner<T>,
-    entries: Vec<RedisStreamEntry>,
-    pending: &mut Vec<PendingRecord<T>>,
-    pending_bytes: &mut usize,
-) {
-    let mut bad_ids = Vec::new();
-    let now = Instant::now();
-    for entry in entries {
-        match RedisStreamEnvelope::from_fields(&entry.fields)
-            .and_then(|env| Ok((inner.codec.decode(&env.payload)?, env.estimated_bytes)))
-        {
-            Ok((item, bytes)) => {
-                *pending_bytes = pending_bytes.saturating_add(bytes);
-                pending.push(PendingRecord {
-                    id: entry.id,
-                    item,
-                    seen_at: now,
-                });
-            }
-            Err(error) => match inner.config.dead_letter_policy {
-                DeadLetterPolicy::LogAndDrop => {
-                    inner.counters.record_dead_letter(1);
-                    tracing::error!(
-                        pipeline = %inner.pipeline,
-                        stream_key = %inner.stream_key,
-                        stream_id = %entry.id,
-                        kind = ?DeadLetterKind::Corrupted,
-                        error = %error,
-                        "corrupted redis stream record skipped and acknowledged"
-                    );
-                    bad_ids.push(entry.id);
-                }
-                DeadLetterPolicy::RequireSink => {
-                    // 防丢策略下禁止静默确认无法解码的损坏记录，保留在 PEL 供人工排查。
-                    tracing::error!(
-                        pipeline = %inner.pipeline,
-                        stream_key = %inner.stream_key,
-                        stream_id = %entry.id,
-                        kind = ?DeadLetterKind::Corrupted,
-                        error = %error,
-                        "corrupted redis stream record left unacknowledged (dead_letter_policy = require_sink)"
-                    );
-                }
-            },
+fn spawn_pause_cancel_watcher<T: Clone + Send + 'static>(
+    inner: Arc<RedisPipelineInner<T>>,
+    cancel: CancellationToken,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        if is_paused(&inner) {
+            cancel.cancel();
+            return;
         }
-    }
-    if !bad_ids.is_empty() {
-        let _ = inner
-            .transport
-            .xack(&inner.stream_key, &inner.group, &bad_ids)
-            .await;
-    }
+        let wake_paused = async {
+            loop {
+                inner.wake.notified().await;
+                if is_paused(&inner) {
+                    break;
+                }
+            }
+        };
+        if let Some(bg) = &inner.background_drain {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => {}
+                () = bg.draining() => cancel.cancel(),
+                () = wake_paused => cancel.cancel(),
+            }
+        } else {
+            tokio::select! {
+                biased;
+                () = cancel.cancelled() => {}
+                () = wake_paused => cancel.cancel(),
+            }
+        }
+    })
 }
 
-async fn flush_pending_records<T: Clone + Send + 'static>(
+async fn release_unprocessed_entries<T: Clone + Send + 'static>(
     inner: &RedisPipelineInner<T>,
-    engine: &FlushEngine<T>,
-    pending: &mut Vec<PendingRecord<T>>,
-    pending_bytes: &mut usize,
-    drain_deadline: Option<Instant>,
+    entries: &[RedisStreamEntry],
 ) {
-    let _batch = inner
-        .background_drain
-        .as_ref()
-        .map(kxed_core::plugin::BackgroundDrain::enter_batch);
-    let batch = std::mem::take(pending);
-    let total_count = batch.len();
-    let tracked = batch
-        .into_iter()
-        .enumerate()
-        .map(|(index, record)| TrackedItem {
-            index,
-            record_id: Some(record.id),
-            item: record.item,
-        })
-        .collect();
-    let outcome = engine.flush_tracked(tracked, drain_deadline).await;
-    *pending_bytes = 0;
-    inner.counters.set_buffered(0, 0);
-    if outcome.unacked_dead_letter_items > 0 {
-        tracing::warn!(
-            pipeline = %inner.pipeline,
-            stream_key = %inner.stream_key,
-            total_count,
-            acked_count = outcome.ackable_ids.len(),
-            unacked_count = outcome.unacked_dead_letter_items,
-            "leaving redis stream records unacknowledged in PEL after dead letter failure or policy refusal"
-        );
-    }
-    if outcome.ackable_ids.is_empty() {
+    if entries.is_empty() {
         return;
     }
+    let ids: Vec<String> = entries.iter().map(|entry| entry.id.clone()).collect();
     if let Err(error) = inner
         .transport
-        .xack(&inner.stream_key, &inner.group, &outcome.ackable_ids)
+        .release_pending(
+            &inner.stream_key,
+            &inner.group,
+            &inner.consumer,
+            &ids,
+            inner.config.redis_claim_idle_timeout,
+        )
         .await
     {
         tracing::warn!(
             pipeline = %inner.pipeline,
-            count = outcome.ackable_ids.len(),
+            count = ids.len(),
             error = %error,
-            "redis XACK after batch flush failed"
+            "failed to advance PEL idle time for unprocessed entries during drain"
         );
-    }
-}
-
-pub(crate) fn resolve_flush_waiters<T: Clone + Send + 'static>(inner: &RedisPipelineInner<T>) {
-    for waiter in inner.flush_waiters.lock().drain(..) {
-        let _ = waiter.send(Ok(()));
-    }
-}
-
-pub(crate) fn fail_flush_waiters<T: Clone + Send + 'static>(inner: &RedisPipelineInner<T>) {
-    for waiter in inner.flush_waiters.lock().drain(..) {
-        let _ = waiter.send(Err(BatchIngestError::Closed {
-            pipeline: inner.pipeline.clone(),
-        }));
     }
 }

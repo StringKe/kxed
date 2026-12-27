@@ -141,10 +141,8 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR)
                 .min(ctx.remaining() / 2);
             let reserve = service.shutdown_reserve(ctx.remaining());
-            // 抵扣自 SIGTERM 摘流起已排空的时长，避免在 drain_delay 后重复计满额排空时间。
-            let remaining_drain_cap = self
-                .drain_timeout
-                .saturating_sub(service.shutdown_drain_elapsed());
+            // 抵扣自 SIGTERM 摘流起已排空的时长，与 MailboxPlugin barrier 共用同一份排空预算，避免重复计时。
+            let remaining_drain_cap = service.remaining_drain_cap(self.drain_timeout);
             let drain = match service
                 .drain_for(drain_budget(
                     ctx.remaining(),

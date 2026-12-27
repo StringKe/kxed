@@ -496,7 +496,7 @@ Normal worker 原地轮询业务 future 免逐任务 spawn；Map 分块接纳见
 
 ### 9.6 双 admission gate、drain 和恢复
 
-收到 `SIGTERM` 进入摘流段（即使 `server.shutdown.drain_delay = 0`）时，同一状态转换会摘除 `/readyz`、关闭 `work_intake`，并不可逆地触发 `TaskService::begin_shutdown_drain()` 与 `BackgroundDrain::enter_shutdown()`：本实例立刻停止领取新任务、Cron 触发与受管插件批次，`GET /drain/tasks` 报告 `draining=true`，恢复接口返回 409；业务 HTTP 照常服务到摘流结束，在途任务保持续租并收到协作排空信号。进入完整停机时，`TaskPlugin::drain` 会抵扣自信号起已排空的时长（不重复计满额排空窗口），并从[插件停机预算](../../../docs/reference/LIMITS.md)中预留归还租约和后续清理的时间，单次等待任务结束最多 3 秒。排空或关闭超时但取消、租约清理成功时只记警告，其他错误会报告给插件宿主。关闭连接池排在清理任务之后。
+收到 `SIGTERM` 进入摘流段（即使 `server.shutdown.drain_delay = 0`）时，同一状态转换会摘除 `/readyz`、关闭 `work_intake`，并不可逆地触发 `TaskService::begin_shutdown_drain()` 与 `BackgroundDrain::enter_shutdown()`：本实例立刻停止领取新任务、Cron 触发与受管插件批次，`GET /drain/tasks` 报告 `draining=true`，恢复接口返回 409；业务 HTTP 照常服务到摘流结束，在途任务保持续租并收到协作排空信号。此时若后端是无法交接的临时存储（纯内存或内存 SQLite），新任务提交会返回可重试错误 `TaskSubmitError::Closed`（HTTP 503），而文件 SQLite、MySQL/PostgreSQL/TiDB、Redis 等持久存储照常接收提交。摘流与排空共用同一份时间预算：进入完整停机时，`MailboxPlugin` barrier 与 `TaskPlugin::drain` 均会抵扣自信号起已排空的时长（不重复计满额排空窗口），并保留独立的取消、租约归还与后续清理预算，单次等待任务结束默认最多 3 秒。排空或关闭超时但取消、租约清理成功时只记警告，其他错误会报告给插件宿主。关闭连接池排在清理任务之后。
 
 内网管理端口提供两阶段任务排空，不在业务端口挂载。
 

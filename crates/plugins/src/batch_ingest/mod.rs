@@ -20,6 +20,8 @@ mod redis_enqueue;
 pub mod redis_protocol;
 #[cfg(feature = "batch-ingest-redis")]
 mod redis_worker;
+#[cfg(feature = "batch-ingest-redis")]
+mod redis_worker_flush;
 pub mod service;
 pub mod sink;
 

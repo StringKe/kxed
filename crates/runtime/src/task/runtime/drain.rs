@@ -61,6 +61,13 @@ impl RuntimeShared {
             .map_or(Duration::ZERO, |since| since.elapsed())
     }
 
+    pub(crate) fn is_shutdown_draining(&self) -> bool {
+        self.drain_state
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .shutdown_locked
+    }
+
     /// 解除通过管理端口发起的任务预排空，恢复领取新任务与 Cron 触发。
     /// 若实例已进入不可逆的停机阶段，拒绝恢复并返回 `false`。
     pub(crate) fn resume_task_drain(&self) -> bool {

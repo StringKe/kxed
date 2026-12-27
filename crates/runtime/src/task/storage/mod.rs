@@ -107,6 +107,11 @@ pub(crate) const RESUME_BUDGET: Duration = Duration::from_millis(250);
 
 /// 持久化任务存储后端契约。实现方必须在存储端原子比对租约围栏，防止失效 owner 续租或提交终态；审计操作者仅取自 `TaskAdmission.actor` 与方法参数。
 pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
+    /// 存储是否为无法跨进程或跨重启交接的进程内临时后端（如内存 SQLite）。
+    fn is_ephemeral(&self) -> bool {
+        false
+    }
+
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     /// 在 `deadline` 前完成接纳。到期时默认返回 `CommitUnknown`；实现方能确定写入尚未开始时应返回 `Overloaded`。
     fn admit_by(

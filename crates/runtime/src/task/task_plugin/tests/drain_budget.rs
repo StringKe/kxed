@@ -206,3 +206,70 @@ async fn retire_elapsed_time_is_deducted_from_task_drain_timeout() {
         "timed-out task must release its durable lease cleanly"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn ephemeral_storage_rejects_submit_with_retryable_error_only_during_shutdown() {
+    use crate::task::TaskSubmitError;
+    use kxed_core::{CallFailure, FailureClass};
+
+    let (mut manager, _store, _probe) =
+        boot_plugin(Duration::from_secs(1), Duration::from_secs(5)).await;
+    let service = manager.app_state().get::<TaskService>().unwrap();
+
+    // 手工预排空可恢复，临时存储仍允许接收提交。
+    service.begin_task_drain();
+    assert!(
+        service.submit(TimedTask { sleep_ms: 10 }).await.is_ok(),
+        "recoverable manual drain must not reject submissions on ephemeral storage"
+    );
+
+    // 进入不可恢复停机后，无法交接的内存 SQLite 必须拒收并返回可重试错误。
+    service.begin_shutdown_drain();
+    let error = service
+        .submit(TimedTask { sleep_ms: 10 })
+        .await
+        .expect_err("irrecoverable shutdown on in-memory SQLite must reject new submissions");
+    assert_eq!(error, TaskSubmitError::Closed);
+    assert_eq!(error.class(), FailureClass::NotExecuted);
+
+    manager.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn durable_file_sqlite_continues_accepting_submit_during_shutdown_drain() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("tasks.sqlite");
+    let config = SqlTaskStoreConfig {
+        url: format!("sqlite://{}?mode=rwc", db_path.display()).into(),
+        ..Default::default()
+    };
+    let settings = TaskSettings {
+        control_timeout: Some(Duration::from_secs(1)),
+        storage_poll_interval: Some(Duration::from_millis(50)),
+        ..Default::default()
+    };
+    settings.validate_durable().unwrap();
+    let mut manager = PluginManager::new();
+    manager.set_shutdown_timeout(Duration::from_secs(5));
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager
+        .provide_framework_state(DrainProbe::default())
+        .unwrap();
+    manager
+        .register(TaskPlugin::new(settings).with_sql_storage(config))
+        .unwrap();
+    manager.boot().await.unwrap();
+    let service = manager.app_state().get::<TaskService>().unwrap();
+    service.register_normal::<TimedTask>().unwrap();
+
+    // 文件 SQLite 属于可交接的持久存储，不可恢复停机摘流期间照常接收提交。
+    service.begin_shutdown_drain();
+    assert!(
+        service.submit(TimedTask { sleep_ms: 10 }).await.is_ok(),
+        "durable file SQLite must keep accepting submissions during shutdown drain"
+    );
+
+    manager.shutdown().await.unwrap();
+}

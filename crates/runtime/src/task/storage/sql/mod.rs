@@ -71,6 +71,7 @@ pub struct SqlTaskStore {
     /// 带期限的接纳同时至多占 `max_connections - 1` 条连接，接纳洪峰下续租、领取与结算仍有连接。
     admission_gate: Option<Arc<tokio::sync::Semaphore>>,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
+    ephemeral: bool,
 }
 
 #[derive(Default)]
@@ -100,6 +101,7 @@ impl SqlTaskStore {
             ));
         }
         let driver = driver::detect(&database, driver::pool_size(&database)).await?;
+        let ephemeral = detect_sqlite_in_memory(&database).await;
         let audit = audit::Audit {
             dialect: driver.dialect().audit,
             kind: actor_id,
@@ -117,6 +119,7 @@ impl SqlTaskStore {
             gate_background: false,
             admission_gate: None,
             keepalive: None,
+            ephemeral,
         })
     }
 
@@ -289,4 +292,19 @@ fn backend(database: &DatabaseConnection) -> Result<DbBackend, TaskStoreError> {
         return Err(TaskStoreError::Unavailable);
     }
     Ok(database.get_database_backend())
+}
+
+async fn detect_sqlite_in_memory(database: &DatabaseConnection) -> bool {
+    if database.get_database_backend() != DbBackend::Sqlite {
+        return false;
+    }
+    let statement = Statement::from_string(DbBackend::Sqlite, "PRAGMA database_list");
+    let Ok(rows) = database.query_all_raw(statement).await else {
+        return false;
+    };
+    rows.into_iter().any(|row| {
+        let name = row.try_get::<String>("", "name").ok();
+        let file = row.try_get::<String>("", "file").ok();
+        name.as_deref() == Some("main") && file.as_deref() == Some("")
+    })
 }

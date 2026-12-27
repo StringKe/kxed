@@ -20,7 +20,8 @@ pub(super) async fn run_task_barrier(ctx: &PluginStop) -> PluginResult {
     };
     let residual = residual(ctx);
     let reserve = service.shutdown_reserve(ctx.remaining());
-    let drain_cap = view.runtime.limits.shutdown.task_drain;
+    // 摘流与排空共用同一份时间预算，抵扣自停机摘流起已过去的时间，保留独立的取消与租约归还清理预算。
+    let drain_cap = service.remaining_drain_cap(view.runtime.limits.shutdown.task_drain);
     let drain = service
         .drain_for(drain_budget(ctx.remaining(), residual, reserve, drain_cap))
         .await;

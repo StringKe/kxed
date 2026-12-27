@@ -1,6 +1,7 @@
 //! Redis Streams 传输接口与共享 [`RedisPool`] 实现。
 
 mod batch_script;
+mod blocking;
 mod codec;
 
 pub use codec::{
@@ -14,6 +15,7 @@ use crate::redis::fred::types::Value as RedisValue;
 use crate::redis::fred::types::streams::{XCapKind, XCapTrim, XID};
 use async_trait::async_trait;
 use std::time::Duration;
+use tokio_util::sync::CancellationToken;
 
 /// 原子批量写入 Redis Stream 的返回结果：容量充足时返回写入的全部条目 ID，超限时拒绝整批并返回当前长度。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +68,38 @@ pub trait RedisStreamTransport: Send + Sync + 'static {
         count: usize,
         block: Option<Duration>,
     ) -> Result<Vec<RedisStreamEntry>, String>;
+
+    /// 支持取消信号的 `XREADGROUP`：停领时底层实现应主动解除服务端阻塞读，避免丢弃本地 Future 后服务端仍将新消息划归旧消费者。
+    async fn xreadgroup_cancellable(
+        &self,
+        stream_key: &str,
+        group: &str,
+        consumer: &str,
+        count: usize,
+        block: Option<Duration>,
+        cancel: CancellationToken,
+    ) -> Result<Vec<RedisStreamEntry>, String> {
+        if cancel.is_cancelled() {
+            return Ok(Vec::new());
+        }
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => Ok(Vec::new()),
+            res = self.xreadgroup(stream_key, group, consumer, count, block) => res,
+        }
+    }
+
+    /// 将停领竞态下已划归本消费者但尚未处理的条目在 PEL 中的空闲时间推进至 `min_idle`，使其无需等待完整超时即可被其他实例接手，且绝不提前 `XACK`。
+    async fn release_pending(
+        &self,
+        _stream_key: &str,
+        _group: &str,
+        _consumer: &str,
+        _ids: &[String],
+        _min_idle: Duration,
+    ) -> Result<(), String> {
+        Ok(())
+    }
 
     async fn xautoclaim(
         &self,
@@ -139,8 +173,9 @@ impl RedisStreamTransport for FredStreamTransport {
         block: Option<Duration>,
     ) -> Result<Vec<RedisStreamEntry>, String> {
         let block_ms = block.map(|duration| duration.as_millis().max(1) as u64);
-        let value: RedisValue = self
-            .pool
+        let client = self.pool.next().clone();
+        let mut guard = block.map(|_| blocking::UnblockOnDrop::new(client.clone()));
+        let value: RedisValue = client
             .xreadgroup(
                 group,
                 consumer,
@@ -152,7 +187,70 @@ impl RedisStreamTransport for FredStreamTransport {
             )
             .await
             .map_err(|error| error.to_string())?;
+        if let Some(guard) = guard.as_mut() {
+            guard.disarm();
+        }
         parse_xreadgroup_value(value)
+    }
+
+    async fn xreadgroup_cancellable(
+        &self,
+        stream_key: &str,
+        group: &str,
+        consumer: &str,
+        count: usize,
+        block: Option<Duration>,
+        cancel: CancellationToken,
+    ) -> Result<Vec<RedisStreamEntry>, String> {
+        if cancel.is_cancelled() {
+            return Ok(Vec::new());
+        }
+        let Some(block_duration) = block else {
+            return self
+                .xreadgroup(stream_key, group, consumer, count, None)
+                .await;
+        };
+        blocking::xreadgroup_blocking(
+            self.pool.next().clone(),
+            stream_key,
+            group,
+            consumer,
+            count,
+            block_duration,
+            cancel,
+        )
+        .await
+    }
+
+    async fn release_pending(
+        &self,
+        stream_key: &str,
+        group: &str,
+        consumer: &str,
+        ids: &[String],
+        min_idle: Duration,
+    ) -> Result<(), String> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let idle_ms = min_idle.as_millis().max(1) as u64;
+        let _: RedisValue = self
+            .pool
+            .xclaim(
+                stream_key,
+                group,
+                consumer,
+                0_u64,
+                ids.to_vec(),
+                Some(idle_ms),
+                None,
+                None,
+                false,
+                true,
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(())
     }
 
     async fn xautoclaim(
