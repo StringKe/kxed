@@ -30,7 +30,10 @@ impl Flow {
                 .ok_or_else(|| FlowError::UnknownStep {
                     step: step.step.clone(),
                 })?;
-            if step.effect.can_auto_retry() && step.budget_used < def.max_attempts {
+            let current_effect = def.effective_effect();
+            let can_auto_retry = step.effect.can_auto_retry() && current_effect.can_auto_retry();
+            if can_auto_retry && step.budget_used < def.max_attempts {
+                step.effect = current_effect;
                 step.status = StepStatus::Pending;
             } else {
                 step.status = StepStatus::Failed;
@@ -92,6 +95,7 @@ impl Flow {
                 .ok_or_else(|| FlowError::UnknownStep {
                     step: step.step.clone(),
                 })?;
+            let current_effect = def.effective_effect();
             let Some(mut ctx) = self.step_ctx(&rec, index) else {
                 return Err(self.lease_lost(run_id));
             };
@@ -100,6 +104,7 @@ impl Flow {
             let started = now_unix_ms();
             self.commit_owner(run_id, FlowEvent::Progress, token, |data| {
                 let record = &mut data.steps[index];
+                record.effect = current_effect;
                 record.status = StepStatus::Running;
                 record.attempts += 1;
                 record.started_at_unix_ms = Some(started);
@@ -150,7 +155,7 @@ impl Flow {
                     .await?;
                 }
                 Err(failure) => {
-                    let can_retry = def.effect.can_auto_retry()
+                    let can_retry = current_effect.can_auto_retry()
                         && rec.data.steps[index].budget_used.saturating_add(1) < def.max_attempts;
                     if can_retry {
                         self.commit_owner(run_id, FlowEvent::Progress, token, |data| {

@@ -117,16 +117,19 @@ impl StepDef {
         }
     }
 
-    pub(super) fn record(&self, id: String, target: Option<String>) -> StepRecord {
-        let effect = match self.kind {
+    pub(super) fn effective_effect(&self) -> StepEffect {
+        match self.kind {
             StepKind::FanOut { .. } => StepEffect::ReadOnly,
             StepKind::Plain(_) => self.effect,
-        };
+        }
+    }
+
+    pub(super) fn record(&self, id: String, target: Option<String>) -> StepRecord {
         StepRecord {
             id,
             step: self.name.clone(),
             target,
-            effect,
+            effect: self.effective_effect(),
             status: StepStatus::Pending,
             attempts: 0,
             budget_used: 0,

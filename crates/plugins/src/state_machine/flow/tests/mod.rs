@@ -3,6 +3,7 @@ mod lease;
 #[cfg(feature = "state-machine-sqlite")]
 mod sqlite;
 mod steps;
+mod takeover;
 
 use super::definition::{FlowDefinition, StepDone, StepFailure};
 use super::runner::Flow;
