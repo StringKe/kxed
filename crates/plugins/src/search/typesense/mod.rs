@@ -8,6 +8,8 @@ mod config;
 pub(crate) mod filter;
 mod search;
 pub(crate) mod write;
+#[cfg(test)]
+mod write_tests;
 
 pub use config::TypesenseConfig;
 

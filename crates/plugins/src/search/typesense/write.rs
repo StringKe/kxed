@@ -1,12 +1,14 @@
 use super::{ID_FIELD, TypesenseEngine, filter, missing_index};
 use crate::search::http::Reply;
 use crate::search::{
-    FieldType, FilterValue, IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError,
+    FieldType, IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError,
 };
 use kxed_core::server_version::Server;
 use reqwest::{Method, StatusCode, header};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+const ESTIMATED_DOC_BYTES: usize = 128;
 
 #[derive(Serialize)]
 struct FieldSchema<'a> {
@@ -85,7 +87,7 @@ impl IndexWriter for TypesenseEngine {
         Ok(outcomes.pop().unwrap_or(OperationOutcome::Applied))
     }
 
-    /// 导入与删除两个请求合计以 `timeout` 为界，与同步配置校验的单次写入期限一致。
+    /// 整批导入与删除请求合计以 `timeout` 为界，与同步配置校验的单次写入期限一致。
     async fn upsert_batch(
         &self,
         index: &str,
@@ -123,39 +125,67 @@ impl IndexWriter for TypesenseEngine {
 }
 
 /// Typesense 的写入是同步的：导入与删除请求返回时改动已生效，不需要像 Meilisearch 那样轮询 task。
+/// 按原始输入顺序分连续段执行 upsert 与 delete，保证同批同 key 的先后顺序语义不被打乱。
 async fn write_ops(
     engine: &TypesenseEngine,
     index: &str,
-    ops: Vec<IndexOperation>,
+    mut ops: Vec<IndexOperation>,
 ) -> Result<Vec<OperationOutcome>, SearchError> {
     let mut outcomes = vec![OperationOutcome::Applied; ops.len()];
-    let mut upsert_positions = Vec::new();
-    let mut upsert_lines = Vec::new();
-    let mut delete_ids = Vec::new();
-    for (position, op) in ops.into_iter().enumerate() {
-        match op {
-            IndexOperation::Upsert { key, document, .. } => match document {
-                Value::Object(mut object) => {
-                    object.insert(ID_FIELD.to_owned(), Value::String(key));
-                    upsert_positions.push(position);
-                    upsert_lines.push(Value::Object(object).to_string());
-                }
-                _ => {
-                    outcomes[position] =
-                        OperationOutcome::Failed("a document must be a JSON object".to_owned());
-                }
-            },
-            IndexOperation::Delete { key, .. } => delete_ids.push(key),
+    let mut offset = 0;
+    for segment in ops.chunk_by_mut(|a, b| {
+        matches!(a, IndexOperation::Upsert { .. }) == matches!(b, IndexOperation::Upsert { .. })
+    }) {
+        if matches!(segment[0], IndexOperation::Upsert { .. }) {
+            flush_upserts(engine, index, segment, offset, &mut outcomes).await?;
+        } else {
+            let delete_ids: Vec<&str> = segment
+                .iter()
+                .filter_map(|op| match op {
+                    IndexOperation::Delete { key, .. } => Some(key.as_str()),
+                    IndexOperation::Upsert { .. } => None,
+                })
+                .collect();
+            delete_by_ids(engine, index, &delete_ids).await?;
         }
-    }
-    if !upsert_lines.is_empty() {
-        let results = import(engine, index, upsert_lines.join("\n")).await?;
-        settle_imports(&mut outcomes, &upsert_positions, &results)?;
-    }
-    if !delete_ids.is_empty() {
-        delete_by_ids(engine, index, &delete_ids).await?;
+        offset += segment.len();
     }
     Ok(outcomes)
+}
+
+async fn flush_upserts(
+    engine: &TypesenseEngine,
+    index: &str,
+    segment: &mut [IndexOperation],
+    offset: usize,
+    outcomes: &mut [OperationOutcome],
+) -> Result<(), SearchError> {
+    let mut positions = Vec::with_capacity(segment.len());
+    let mut ndjson = Vec::with_capacity(segment.len().saturating_mul(ESTIMATED_DOC_BYTES));
+    for (idx, op) in segment.iter_mut().enumerate() {
+        let position = offset + idx;
+        let IndexOperation::Upsert { key, document, .. } = op else {
+            continue;
+        };
+        let Value::Object(mut object) = std::mem::take(document) else {
+            outcomes[position] =
+                OperationOutcome::Failed("a document must be a JSON object".to_owned());
+            continue;
+        };
+        object.insert(ID_FIELD.to_owned(), Value::String(std::mem::take(key)));
+        if !ndjson.is_empty() {
+            ndjson.push(b'\n');
+        }
+        serde_json::to_writer(&mut ndjson, &object).map_err(|_| {
+            SearchError::Engine("failed to serialize typesense document".to_owned())
+        })?;
+        positions.push(position);
+    }
+    if !positions.is_empty() {
+        let results = import(engine, index, ndjson).await?;
+        settle_imports(outcomes, &positions, &results)?;
+    }
+    Ok(())
 }
 
 /// 结果行与提交的文档逐一对应；行数不符时无法知道哪些文档落了地，整批按失败返回，relay 不结算这批 outbox。
@@ -185,7 +215,7 @@ pub(crate) fn settle_imports(
 async fn import(
     engine: &TypesenseEngine,
     index: &str,
-    ndjson: String,
+    ndjson: Vec<u8>,
 ) -> Result<Vec<ImportResult>, SearchError> {
     let path = format!("collections/{index}/documents/import");
     let builder = engine
@@ -220,11 +250,11 @@ pub(crate) fn import_results(text: &str) -> Result<Vec<ImportResult>, SearchErro
 async fn delete_by_ids(
     engine: &TypesenseEngine,
     index: &str,
-    ids: &[String],
+    ids: &[&str],
 ) -> Result<(), SearchError> {
     let items = ids
         .iter()
-        .map(|id| filter::literal(&FilterValue::Text(id.clone())))
+        .map(|id| filter::quote(id))
         .collect::<Result<Vec<_>, _>>()?;
     let filter_by = format!("{ID_FIELD}:=[{}]", items.join(","));
     let path = format!("collections/{index}/documents");
@@ -307,27 +337,4 @@ fn fields_of<'a>(
         locale: "",
     });
     Ok(fields)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ImportResult, settle_imports};
-    use crate::search::{OperationOutcome, SearchError};
-
-    #[test]
-    fn import_results_must_cover_every_submitted_document() {
-        let mut outcomes = vec![OperationOutcome::Applied; 3];
-        let short = [ImportResult { success: true }];
-        assert!(matches!(
-            settle_imports(&mut outcomes, &[0, 2], &short),
-            Err(SearchError::Engine(_))
-        ));
-        let full = [
-            ImportResult { success: true },
-            ImportResult { success: false },
-        ];
-        settle_imports(&mut outcomes, &[0, 2], &full).unwrap();
-        assert_eq!(outcomes[0], OperationOutcome::Applied);
-        assert!(matches!(outcomes[2], OperationOutcome::Failed(_)));
-    }
 }
