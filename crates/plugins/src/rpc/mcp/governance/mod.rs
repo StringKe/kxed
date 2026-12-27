@@ -2,6 +2,7 @@
 
 mod config;
 mod execute;
+mod execute_input;
 mod search;
 
 pub use config::{

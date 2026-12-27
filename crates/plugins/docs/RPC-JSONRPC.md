@@ -239,7 +239,7 @@ let result: kxed::serde_json::Value = client
 
 `with_direct_internal_transport()` 禁止重定向、跳过系统代理并禁用底层协议重试。超时、响应体预算和 `only_public_targets()` 仍然生效。需要分开控制时用 `with_redirect`、`with_no_proxy` 和 `with_protocol_retry`。参见[HTTP 客户端](HTTP-CLIENT.md)与[直连重发测试](../tests/rpc_jsonrpc/integration/direct_retry.rs)。
 
-`notify` 只检查 HTTP 2xx。`batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`，需逐项处理。两种调用都要确认服务端允许相应请求类型。
+`notify` 只检查 HTTP 2xx。`batch` 按原始顺序返回 `Result`、`Error` 或 `Notified`，需逐项处理。整批全是通知且服务端返回 HTTP 204（或空正文）时返回全部 `Notified`；若服务端明确拒绝整批通知（如超批上限、禁用批量或禁用通知时在 HTTP 200 正文返回 `-32600` 错误），`batch` 会返回 `JsonRpcClientError::Remote` 而不是 `Notified`。两种调用都要确认服务端允许相应请求类型。
 
 ### 客户端错误分类
 

@@ -1,5 +1,6 @@
 //! `rpc-mcp` 后台治理模式集成测试：覆盖默认平铺模式兼容、两步工具发现、风险档位、`dry_run`、幂等键与 SeaORM `#[lock_version]` 乐观锁。
 
+mod batch_dry_run;
 mod consistency;
 mod discovery;
 mod execution;

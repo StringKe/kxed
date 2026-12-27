@@ -174,6 +174,8 @@ async fn main() -> kxed::Result<()> {
 
 - `group` 必须非空，`risk` 默认 `low`。`dry_run` 或 `supports_dry_run` 声明支持预演，订阅不能声明此属性。
 - 预演时用 `ctx.is_dry_run()` 跳过写入，嵌套的 `ctx.call` 继承该标记。变更不支持预演时返回 `rpc_dry_run_unsupported`。
+- 批量调用 `{"calls":[...]}` 可在顶层传 `"dry_run": true` 约束整批：省略 `dry_run` 的条目一律按预演执行；若任一条目显式写了 `"dry_run": false`，服务端会在执行任何一条之前整批拒绝（零写入）。顶层省略 `dry_run` 或传 `"dry_run": false` 时，各条目按自身 `dry_run` 设置执行。
+- 批量调用时不得在顶层携带 `expected_version`、`idempotency_key` 或 `arguments`，否则会在执行前整批拒绝；这些字段必须写在 `calls` 的各个条目内。
 - `ctx.expected_version()` 返回 `Option<i64>`。写入时由应用校验版本，避免覆盖并发修改。
 - [批量执行器](../src/rpc/mcp/governance/execute.rs)按输入顺序逐项调用，不会因某一项失败回滚整个批次。结果包含 `succeeded`、`failed` 和逐项的 `results`。任何一项失败都会置 `isError: true`，先检查各项 `ok` 再决定是否重试。
 

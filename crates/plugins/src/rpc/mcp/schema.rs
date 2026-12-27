@@ -64,35 +64,81 @@ pub(crate) fn governance_tools(config: &McpGovernanceConfig) -> Value {
             },
             {
                 "name": EXECUTE_TOOLS_NAME,
-                "description": "Execute one or more tools discovered via search_tools, with optional dry_run preview, idempotency_key and optimistic-lock expected_version.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": {
-                        "calls": {
-                            "type": "array",
-                            "minItems": 1,
-                            "maxItems": max_calls,
-                            "items": {
-                                "type": "object",
-                                "required": ["name"],
-                                "properties": {
-                                    "name": { "type": "string" },
-                                    "arguments": { "type": "object" },
-                                    "dry_run": { "type": "boolean" },
-                                    "idempotency_key": { "type": "string" },
-                                    "expected_version": { "type": "integer" }
-                                },
-                                "additionalProperties": false
-                            }
-                        },
-                        "name": { "type": "string" },
-                        "arguments": { "type": "object" },
-                        "dry_run": { "type": "boolean" },
-                        "idempotency_key": { "type": "string" },
-                        "expected_version": { "type": "integer" }
-                    },
-                    "additionalProperties": false
-                }
+                "description": "Execute one tool (top-level name) or a batch (calls array) discovered via search_tools. In batch mode, top-level dry_run=true forces dry-run preview across all calls and rejects any item with dry_run=false; expected_version, idempotency_key and arguments must be set per call.",
+                "inputSchema": execute_tools_input_schema(max_calls)
+            }
+        ]
+    })
+}
+
+fn execute_tools_input_schema(max_calls: usize) -> Value {
+    let call_item_schema = json!({
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+            "name": { "type": "string" },
+            "arguments": { "type": "object" },
+            "dry_run": { "type": "boolean" },
+            "idempotency_key": { "type": "string" },
+            "expected_version": { "type": "integer" }
+        },
+        "additionalProperties": false
+    });
+    let calls_property = json!({
+        "type": "array",
+        "minItems": 1,
+        "maxItems": max_calls,
+        "description": "Batch invocations. Do not combine with top-level name, arguments, idempotency_key or expected_version.",
+        "items": call_item_schema
+    });
+    let top_dry_run_property = json!({
+        "type": "boolean",
+        "description": "Preview without executing writes. When used with calls and set to true, every item runs in dry_run mode and any item with dry_run=false rejects the whole batch."
+    });
+    json!({
+        "type": "object",
+        "properties": {
+            "calls": calls_property,
+            "name": {
+                "type": "string",
+                "description": "Single-call tool name. Mutually exclusive with calls."
+            },
+            "arguments": {
+                "type": "object",
+                "description": "Single-call arguments. For batch mode, set arguments on each item inside calls."
+            },
+            "dry_run": top_dry_run_property,
+            "idempotency_key": {
+                "type": "string",
+                "description": "Single-call idempotency key. For batch mode, set idempotency_key on each item inside calls."
+            },
+            "expected_version": {
+                "type": "integer",
+                "description": "Single-call optimistic-lock version. For batch mode, set expected_version on each item inside calls."
+            }
+        },
+        "additionalProperties": false,
+        "oneOf": [
+            {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                    "name": { "type": "string" },
+                    "arguments": { "type": "object" },
+                    "dry_run": { "type": "boolean" },
+                    "idempotency_key": { "type": "string" },
+                    "expected_version": { "type": "integer" }
+                },
+                "additionalProperties": false
+            },
+            {
+                "type": "object",
+                "required": ["calls"],
+                "properties": {
+                    "calls": calls_property,
+                    "dry_run": top_dry_run_property
+                },
+                "additionalProperties": false
             }
         ]
     })

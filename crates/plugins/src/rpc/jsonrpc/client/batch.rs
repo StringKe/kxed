@@ -107,21 +107,16 @@ impl JsonRpcClient {
             return Err(from_http_status(http_response, None));
         }
         if expected_slots.is_empty() {
-            return Ok(vec![JsonRpcBatchOutcome::Notified; items.len()]);
+            if http_response.bytes().iter().all(u8::is_ascii_whitespace) {
+                return Ok(vec![JsonRpcBatchOutcome::Notified; items.len()]);
+            }
+            let payload: Value = http_response.json()?;
+            return Err(parse_notification_batch_rejection(payload));
         }
         let payload: Value = http_response.json()?;
         // 批量本身被服务端拒绝时（如超批上限 -32600）按规范返回单个错误对象。
         if payload.is_object() {
-            let single: JsonRpcResponse =
-                serde_json::from_value(payload).map_err(|error| JsonRpcClientError::Protocol {
-                    reason: format!("invalid JSON-RPC error object for batch: {error}"),
-                })?;
-            if let Some(error) = single.error {
-                return Err(JsonRpcClientError::Remote(error));
-            }
-            return Err(JsonRpcClientError::Protocol {
-                reason: "expected batch response array from server".to_owned(),
-            });
+            return Err(parse_batch_single_error(payload));
         }
         let entries: Vec<JsonRpcResponse> =
             serde_json::from_value(payload).map_err(|error| JsonRpcClientError::Protocol {
@@ -162,5 +157,69 @@ impl JsonRpcClient {
             .into_iter()
             .map(|slot| slot.unwrap_or(JsonRpcBatchOutcome::Notified))
             .collect())
+    }
+}
+
+fn parse_batch_single_error(payload: Value) -> JsonRpcClientError {
+    let single: JsonRpcResponse = match serde_json::from_value(payload) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            return JsonRpcClientError::Protocol {
+                reason: format!("invalid JSON-RPC error object for batch: {error}"),
+            };
+        }
+    };
+    if let Err(error) = validate_response(&single, None) {
+        return error;
+    }
+    match (single.result, single.error) {
+        (None, Some(error)) => JsonRpcClientError::Remote(error),
+        _ => JsonRpcClientError::Protocol {
+            reason: "expected batch response array from server".to_owned(),
+        },
+    }
+}
+
+fn parse_notification_batch_rejection(payload: Value) -> JsonRpcClientError {
+    if payload.is_object() {
+        return parse_batch_single_error(payload);
+    }
+    let entries: Vec<JsonRpcResponse> = match serde_json::from_value(payload) {
+        Ok(entries) => entries,
+        Err(error) => {
+            return JsonRpcClientError::Protocol {
+                reason: format!("unexpected response body for notification-only batch: {error}"),
+            };
+        }
+    };
+    if entries.is_empty() {
+        return JsonRpcClientError::Protocol {
+            reason: "unexpected empty response array for notification-only batch".to_owned(),
+        };
+    }
+    let mut first_error = None;
+    for entry in entries {
+        if let Err(error) = validate_response(&entry, None) {
+            return error;
+        }
+        match (entry.result, entry.error) {
+            (None, Some(error)) => {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+            _ => {
+                return JsonRpcClientError::Protocol {
+                    reason: "unexpected non-error entry in notification-only batch reply"
+                        .to_owned(),
+                };
+            }
+        }
+    }
+    match first_error {
+        Some(error) => JsonRpcClientError::Remote(error),
+        None => JsonRpcClientError::Protocol {
+            reason: "unexpected response array for notification-only batch".to_owned(),
+        },
     }
 }

@@ -1,5 +1,6 @@
 //! `execute_tools` 实现：支持单条与批量调用、`dry_run` 演练拦截、幂等键与乐观锁版本透传。
 
+use super::execute_input::{ResolvedExecuteCall, parse_execute_calls};
 use super::{
     EXECUTE_TOOLS_NAME, GovernanceOutcome, SEARCH_TOOLS_NAME, format_app_error, invalid_arguments,
 };
@@ -14,41 +15,9 @@ use kxed_runtime::procedure::{
     CONFIRMATION_HEADER, CallMeta, CallRequest, Capabilities, ProcedureDescriptor, ProcedureKind,
     ProcedureRisk, Session, TRANSPORT_UNSUPPORTED, WireOutput, find,
 };
-use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ExecuteCallInput {
-    name: String,
-    #[serde(default)]
-    arguments: Option<Value>,
-    #[serde(default)]
-    dry_run: bool,
-    #[serde(default)]
-    idempotency_key: Option<String>,
-    #[serde(default)]
-    expected_version: Option<i64>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ExecuteToolsInput {
-    #[serde(default)]
-    calls: Option<Vec<ExecuteCallInput>>,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    arguments: Option<Value>,
-    #[serde(default)]
-    dry_run: bool,
-    #[serde(default)]
-    idempotency_key: Option<String>,
-    #[serde(default)]
-    expected_version: Option<i64>,
-}
 
 enum SingleOutcome {
     Ok(Value),
@@ -172,7 +141,7 @@ pub(crate) async fn execute_tools(
 
 async fn run_single_call(
     session: &Session,
-    call: &ExecuteCallInput,
+    call: &ResolvedExecuteCall,
     header_idempotency: Option<Arc<str>>,
     api_version: Option<u32>,
     confirmation: Option<Arc<str>>,
@@ -262,37 +231,4 @@ fn check_dry_run_support(descriptor: &ProcedureDescriptor, dry_run: bool) -> Opt
         "supports_dry_run": false,
         "hint": "dry_run is not supported by this mutation; invoke without dry_run to execute directly",
     }))
-}
-
-fn parse_execute_calls(
-    arguments: Value,
-    max_calls: usize,
-) -> Result<Vec<ExecuteCallInput>, String> {
-    let parsed: ExecuteToolsInput = serde_json::from_value(arguments)
-        .map_err(|error| format!("invalid execute_tools arguments: {error}"))?;
-    match (parsed.calls, parsed.name) {
-        (Some(_), Some(_)) => {
-            Err("provide either `calls` array or a single top-level `name`, not both".to_owned())
-        }
-        (Some(calls), None) => {
-            if calls.is_empty() {
-                return Err("`calls` must contain at least one tool invocation".to_owned());
-            }
-            if calls.len() > max_calls {
-                return Err(format!(
-                    "`calls` count {} exceeds governance limit {max_calls}",
-                    calls.len()
-                ));
-            }
-            Ok(calls)
-        }
-        (None, Some(name)) => Ok(vec![ExecuteCallInput {
-            name,
-            arguments: parsed.arguments,
-            dry_run: parsed.dry_run,
-            idempotency_key: parsed.idempotency_key,
-            expected_version: parsed.expected_version,
-        }]),
-        (None, None) => Err("execute_tools requires `calls` or a tool `name`".to_owned()),
-    }
 }
