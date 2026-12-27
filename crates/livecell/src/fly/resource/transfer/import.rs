@@ -3,14 +3,16 @@
 
 use super::document::{self, Exit};
 use super::format::TransferFormats;
-use super::import_fields::{ImportField, fields, fields_from_schema, set_import_path};
+use super::import_fields::{
+    ColumnTarget, FieldStatus, ImportField, all_fields_from_schema, fields, map_headers,
+    prepare_row_data,
+};
 use super::receipt;
 use super::sheet::{MAX_IMPORT_ROWS, Sheet, SheetError, SheetRow};
 use super::{Head, TransferFailure, TransferRequest};
 use crate::fly::i18n;
 use crate::fly::panel::PanelFrame;
 use crate::fly::resource::{FormScope, ResourceContract, ResourceError, ResourceRoutes};
-use crate::sdui::schema::dehydrate::get_path;
 use crate::sdui::schema::derived::covers;
 use crate::sdui::{Language, MessageArg, RenderOperation, Schema};
 use serde_json::{Map, Value};
@@ -22,6 +24,12 @@ pub(super) struct Failure {
     pub cells: Vec<String>,
 }
 
+/// 某一行里因当前行条件受限而未采用的上传列。
+pub(super) struct RowRestricted {
+    pub line: u64,
+    pub columns: Vec<String>,
+}
+
 #[derive(Default)]
 pub(super) struct Report {
     pub created: usize,
@@ -29,6 +37,9 @@ pub(super) struct Report {
     pub failures: Vec<Failure>,
     pub stopped: Option<u64>,
     pub ignored: Vec<String>,
+    pub restricted_columns: Vec<String>,
+    pub unsupported_columns: Vec<String>,
+    pub row_restricted: Vec<RowRestricted>,
 }
 
 /// 导入的一次出页：绑定后的地址、请求事实与 Panel 外壳（挂在 Panel 里时才有）。
@@ -109,32 +120,17 @@ pub(super) async fn run<R: ResourceContract>(
         }
     };
     let form = resource.form_for(FormScope::Import);
-    let import_fields = fields_from_schema(resource, &form, request);
-    let labels: Vec<(String, &str)> = import_fields
+    let declared_fields = all_fields_from_schema(resource, &form, request);
+    let mapped = map_headers(&sheet.header, &declared_fields)
+        .map_err(|message| custom_rejection(page, message))?;
+    if !mapped
         .iter()
-        .map(|field| (normalize_col(&field.label), field.name.as_str()))
-        .collect();
-    let mapped: Vec<Option<String>> = sheet
-        .header
-        .iter()
-        .map(|name| {
-            let cleaned = normalize_col(name);
-            import_fields
-                .iter()
-                .find(|field| field.name == *name || normalize_col(&field.name) == cleaned)
-                .map(|field| field.name.clone())
-                .or_else(|| {
-                    labels
-                        .iter()
-                        .find(|(label, _)| *label == cleaned)
-                        .map(|(_, field)| (*field).to_owned())
-                })
-        })
-        .collect();
-    if mapped.iter().all(Option::is_none) {
+        .any(|target| matches!(target, ColumnTarget::Importable(_)))
+    {
         let names = MessageArg::from(
-            import_fields
+            declared_fields
                 .iter()
+                .filter(|field| field.status == FieldStatus::Importable)
                 .map(|field| field.name.as_str())
                 .collect::<Vec<_>>()
                 .join(", "),
@@ -142,8 +138,8 @@ pub(super) async fn run<R: ResourceContract>(
         return rejected("fly-import-no-columns", &[("fields", names)]);
     }
     let mut seen_fields: Vec<(&str, &str)> = Vec::new();
-    for (header, field) in sheet.header.iter().zip(&mapped) {
-        let Some(field) = field.as_deref() else {
+    for (header, target) in sheet.header.iter().zip(&mapped) {
+        let ColumnTarget::Importable(field) = target else {
             continue;
         };
         for &(prev_header, prev_field) in &seen_fields {
@@ -162,35 +158,45 @@ pub(super) async fn run<R: ResourceContract>(
                 ));
             }
         }
-        seen_fields.push((header.as_str(), field));
+        seen_fields.push((header.as_str(), field.as_str()));
     }
     let mut report = Report {
         headers: sheet.header.clone(),
-        ignored: unmapped(&sheet, &mapped),
+        ignored: columns_matching(&sheet, &mapped, |t| matches!(t, ColumnTarget::Unknown)),
+        restricted_columns: columns_matching(&sheet, &mapped, |t| {
+            matches!(t, ColumnTarget::Restricted)
+        }),
+        unsupported_columns: columns_matching(&sheet, &mapped, |t| {
+            matches!(t, ColumnTarget::UnsupportedPath)
+        }),
         ..Report::default()
     };
     for row in &sheet.rows {
-        match create_row(resource, request, &sheet, &mapped, row).await {
-            Ok(()) => report.created += 1,
+        match create_row(resource, &form, request, &sheet, &mapped, row).await {
+            Ok(skipped) => {
+                report.created += 1;
+                if !skipped.is_empty() {
+                    report.row_restricted.push(RowRestricted {
+                        line: row.line,
+                        columns: skipped,
+                    });
+                }
+            }
             Err(error) if error.is_retryable() => {
                 report.stopped = Some(row.line);
                 report
                     .failures
-                    .push(failure(row, &error, &import_fields, &form, language));
+                    .push(failure(row, &error, &declared_fields, &form, language));
                 break;
             }
             Err(error) => {
                 report
                     .failures
-                    .push(failure(row, &error, &import_fields, &form, language))
+                    .push(failure(row, &error, &declared_fields, &form, language))
             }
         }
     }
     Ok(receipt::outcome::<R>(&report, page))
-}
-
-fn normalize_col(raw: &str) -> String {
-    raw.trim().trim_end_matches('*').trim().to_ascii_lowercase()
 }
 
 /// 状态码保持 413：host 准入层与 SecurityPlugin 只保留 handler 自己给出的 413，其余状态在请求体超限时换成裸 413。
@@ -215,55 +221,47 @@ fn custom_rejection(page: &Page<'_>, message: String) -> TransferFailure {
     document::failure(language, &error, Some(again), page.frame, page.head)
 }
 
-fn unmapped(sheet: &Sheet, mapped: &[Option<String>]) -> Vec<String> {
+fn columns_matching(
+    sheet: &Sheet,
+    mapped: &[ColumnTarget],
+    predicate: impl Fn(&ColumnTarget) -> bool,
+) -> Vec<String> {
     sheet
         .header
         .iter()
         .zip(mapped)
-        .filter(|(_, field)| field.is_none())
+        .filter(|(_, target)| predicate(target))
         .map(|(name, _)| name.clone())
         .collect()
 }
 
-/// 单元格按文本写入导入路径后交给 `FormScope::Import` 校验与提交面转换，拒绝路径冲突或被静默丢弃的非空列。
+/// 单元格按当前实际行的可写性写入导入路径后交给 `FormScope::Import` 校验与提交面转换；受限列不采纳上传值并保留服务端默认值。
 async fn create_row<R: ResourceContract>(
     resource: &R,
+    form: &Schema,
     request: &TransferRequest,
     sheet: &Sheet,
-    mapped: &[Option<String>],
+    mapped: &[ColumnTarget],
     row: &SheetRow,
-) -> Result<(), ResourceError> {
+) -> Result<Vec<String>, ResourceError> {
     if row.cells.len() != sheet.header.len() {
         let message = i18n::text(&request.language, "fly-import-row-width", &[]);
         return Err(ResourceError::invalid(message));
     }
     let viewer = &request.viewer;
-    let mut data = match resource.blank_form_for(viewer) {
+    let base = match resource.blank_form_for(viewer) {
         value @ Value::Object(_) => value,
         _ => Value::Object(Map::new()),
     };
-    for (field, cell) in mapped.iter().zip(&row.cells) {
-        if let Some(field) = field {
-            set_import_path(&mut data, field, Value::String(cell.clone()))
-                .map_err(ResourceError::invalid)?;
-        }
-    }
+    let (data, restricted) =
+        prepare_row_data(form, request, &base, &sheet.header, mapped, &row.cells)
+            .map_err(ResourceError::invalid)?;
     let validator = resource.validator_for(FormScope::Import);
     ResourceError::validate_localized(&validator, &data, viewer, &request.language)?;
     let submitted =
         resource
             .dehydrator_for(FormScope::Import)
             .apply_as(&data, viewer, RenderOperation::Event);
-    for (field, cell) in mapped.iter().zip(&row.cells) {
-        if let Some(field) = field
-            && !cell.is_empty()
-            && get_path(&submitted, field).is_none()
-        {
-            return Err(ResourceError::invalid(format!(
-                "column `{field}` cannot be represented in submitted record"
-            )));
-        }
-    }
     let id = resource.create(viewer, &submitted).await?;
     crate::fly::resource::audit::record_mutation::<R>(
         viewer,
@@ -272,7 +270,7 @@ async fn create_row<R: ResourceContract>(
         &submitted,
     )
     .await;
-    Ok(())
+    Ok(restricted)
 }
 
 /// 字段错误写成「称呼：文案」，每个字段只取第一条：`required` 在前、其余按声明顺序，后面的规则多半是同一处输入的连带结果。

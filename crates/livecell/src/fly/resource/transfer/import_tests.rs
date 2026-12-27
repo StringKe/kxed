@@ -369,13 +369,16 @@ async fn import_rejects_unrepresentable_paths_conflicts_and_dropped_columns() {
                 "title": "Normal",
                 "locked_saved": "server-default",
             }),
+            json!({
+                "title": "Normal",
+                "locked_saved": "server-default",
+            }),
         ],
         "{html}"
     );
-    assert!(html.contains("2 records imported"), "{html}");
-    assert!(html.contains("1 row was not imported"), "{html}");
+    assert!(html.contains("3 records imported"), "{html}");
     assert!(
-        html.contains("Row 4:") && html.contains("vip_code"),
+        html.contains("Row 4: uploaded values for restricted columns were not adopted: vip_code"),
         "{html}"
     );
 }

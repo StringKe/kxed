@@ -9,6 +9,8 @@ pub mod fuzz_entry;
 mod import;
 mod import_fields;
 #[cfg(test)]
+mod import_fields_tests;
+#[cfg(test)]
 mod import_tests;
 mod receipt;
 mod resource;

@@ -114,9 +114,28 @@ pub(super) fn outcome<R: ResourceContract>(report: &Report, page: &Page<'_>) -> 
     if let Some(at) = report.stopped {
         notes.push(t("fly-import-stopped", &[("line", line(at))]));
     }
+    if !report.restricted_columns.is_empty() {
+        notes.push(format!(
+            "These columns are restricted and their uploaded values were not adopted: {}",
+            report.restricted_columns.join(", ")
+        ));
+    }
+    if !report.unsupported_columns.is_empty() {
+        notes.push(format!(
+            "These columns use unsupported paths and were ignored: {}",
+            report.unsupported_columns.join(", ")
+        ));
+    }
     if !report.ignored.is_empty() {
         let columns = MessageArg::from(report.ignored.join(", "));
         notes.push(t("fly-import-ignored-columns", &[("columns", columns)]));
+    }
+    for entry in &report.row_restricted {
+        notes.push(format!(
+            "Row {}: uploaded values for restricted columns were not adopted: {}",
+            entry.line,
+            entry.columns.join(", ")
+        ));
     }
     if !notes.is_empty() {
         blocks.push(bullet_list(notes));
