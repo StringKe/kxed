@@ -1,7 +1,5 @@
-//! K-006 返工回归测试：
-//! 1. 五种框架 SQL 存储（DomainEvents、Identity、Webhook、Delivery、Ledger）绑定内存 SQLite（含多种 URL 写法）时在多进程下预检与启动均被拦截；
-//! 2. 经由 `SeaOrmPlugin` 主库装配（`database.url = "sqlite::memory:"`）时同样被拦截；
-//! 3. SQLite 文件库不禁，显式 `fabric.allow_process_local` 放行，真正单进程（`server.multi_process = false`）放行。
+//! 多进程下五类框架 SQL 存储与 SeaORM 主库绑定内存 SQLite 的拦截回归测试。
+//! 覆盖多种内存 SQLite URL、文件 SQLite 放行、显式 `fabric.allow_process_local` 与单进程放行。
 
 #![cfg(all(
     feature = "seaorm-sqlite",
