@@ -4,6 +4,8 @@ mod emit;
 mod error;
 mod key;
 pub(crate) mod publication;
+#[cfg(test)]
+mod publication_tests;
 pub mod startup_scan;
 mod task;
 #[cfg(test)]

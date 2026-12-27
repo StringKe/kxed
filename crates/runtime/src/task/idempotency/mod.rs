@@ -11,6 +11,8 @@ mod chain;
 #[cfg(all(test, feature = "task-sqlite"))]
 mod chain_tests;
 mod fingerprint;
+#[cfg(test)]
+mod fingerprint_tests;
 mod reservation;
 
 pub(crate) use fingerprint::Fingerprint;
