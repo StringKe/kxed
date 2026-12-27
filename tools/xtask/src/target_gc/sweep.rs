@@ -1,8 +1,15 @@
-use anyhow::{Context, Result};
+use super::budget::{
+    BudgetItem, PRIORITY_AUX_SCOPE, PRIORITY_PRIMARY_HEX, PRIORITY_PRIMARY_INC, entry_mtime,
+    remove_entry,
+};
+use super::incremental::{clean_profile_incremental_dirs, is_incremental_dir_name};
+use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+
+const MAX_PROFILE_DEPTH: usize = 4;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Report {
@@ -19,80 +26,123 @@ pub(crate) struct Policy {
 
 pub(crate) fn clean_target(
     target_dir: &Path,
+    excluded_roots: &HashSet<PathBuf>,
     live_hashes: &HashSet<String>,
     policy: Policy,
-) -> Result<Report> {
+    is_primary: bool,
+) -> Result<(Report, Vec<BudgetItem>)> {
     let mut report = Report::default();
-    for profile_dir in discover_profile_dirs(target_dir)? {
+    let mut candidates = Vec::new();
+    let hex_priority = if is_primary {
+        PRIORITY_PRIMARY_HEX
+    } else {
+        PRIORITY_AUX_SCOPE
+    };
+    let inc_priority = if is_primary {
+        PRIORITY_PRIMARY_INC
+    } else {
+        PRIORITY_AUX_SCOPE
+    };
+
+    for profile_dir in discover_profile_dirs(target_dir, excluded_roots)? {
         clean_hex_dir(
             &profile_dir.join("deps"),
             live_hashes,
             policy,
             true,
+            hex_priority,
             &mut report,
+            &mut candidates,
         )?;
         clean_hex_dir(
             &profile_dir.join("examples"),
             live_hashes,
             policy,
             true,
+            hex_priority,
             &mut report,
+            &mut candidates,
         )?;
         clean_hex_dir(
             &profile_dir.join("build"),
             live_hashes,
             policy,
             false,
+            hex_priority,
             &mut report,
+            &mut candidates,
         )?;
         clean_hex_dir(
             &profile_dir.join(".fingerprint"),
             live_hashes,
             policy,
             false,
+            hex_priority,
             &mut report,
+            &mut candidates,
         )?;
-        clean_incremental_dir(
-            &profile_dir.join("incremental"),
+        clean_profile_incremental_dirs(
+            &profile_dir,
             policy.keep,
             policy.dry_run,
+            inc_priority,
             &mut report,
+            &mut candidates,
         )?;
     }
-    Ok(report)
+    Ok((report, candidates))
 }
 
-fn discover_profile_dirs(target_dir: &Path) -> Result<Vec<PathBuf>> {
+fn discover_profile_dirs(
+    target_dir: &Path,
+    excluded_roots: &HashSet<PathBuf>,
+) -> Result<Vec<PathBuf>> {
     let mut profiles = Vec::new();
-    let Ok(entries) = fs::read_dir(target_dir) else {
-        return Ok(profiles);
+    collect_profile_dirs(target_dir, excluded_roots, 0, &mut profiles);
+    profiles.sort();
+    Ok(profiles)
+}
+
+fn collect_profile_dirs(
+    dir: &Path,
+    excluded_roots: &HashSet<PathBuf>,
+    depth: usize,
+    profiles: &mut Vec<PathBuf>,
+) {
+    if depth >= MAX_PROFILE_DEPTH {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if !path.is_dir() {
+        if !path.is_dir() || excluded_roots.contains(&path) {
             continue;
         }
         if is_profile_dir(&path) {
             profiles.push(path);
             continue;
         }
-        let Ok(nested) = fs::read_dir(&path) else {
-            continue;
-        };
-        for child in nested.flatten() {
-            let child_path = child.path();
-            if child_path.is_dir() && is_profile_dir(&child_path) {
-                profiles.push(child_path);
-            }
-        }
+        collect_profile_dirs(&path, excluded_roots, depth + 1, profiles);
     }
-    Ok(profiles)
 }
 
 fn is_profile_dir(dir: &Path) -> bool {
-    dir.join("deps").is_dir()
-        || dir.join("incremental").is_dir()
-        || dir.join(".fingerprint").is_dir()
+    if dir.join("deps").is_dir() || dir.join(".fingerprint").is_dir() {
+        return true;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        path.is_dir()
+            && path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(is_incremental_dir_name)
+    })
 }
 
 fn clean_hex_dir(
@@ -100,7 +150,9 @@ fn clean_hex_dir(
     live_hashes: &HashSet<String>,
     policy: Policy,
     apply_bin_limit: bool,
+    budget_priority: u8,
     report: &mut Report,
+    candidates: &mut Vec<BudgetItem>,
 ) -> Result<()> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Ok(());
@@ -145,9 +197,17 @@ fn clean_hex_dir(
             policy.keep
         };
         stale.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-        for (_, paths) in stale.into_iter().skip(limit) {
-            for path in paths {
-                remove_entry(&path, policy.dry_run, report)?;
+        for (idx, (mtime, paths)) in stale.into_iter().enumerate() {
+            if idx < limit {
+                candidates.push(BudgetItem {
+                    priority: budget_priority,
+                    mtime,
+                    paths,
+                });
+            } else {
+                for path in paths {
+                    remove_entry(&path, policy.dry_run, report)?;
+                }
             }
         }
     }
@@ -165,43 +225,6 @@ fn has_executable_artifact(paths: &[PathBuf]) -> bool {
         };
         !name.contains('.') || name.ends_with(".exe")
     })
-}
-
-fn clean_incremental_dir(
-    dir: &Path,
-    keep: usize,
-    dry_run: bool,
-    report: &mut Report,
-) -> Result<()> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Ok(());
-    };
-    let mut by_crate: HashMap<String, Vec<(SystemTime, PathBuf)>> = HashMap::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            continue;
-        }
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
-        };
-        let Some((crate_name, _)) = split_incremental_name(name) else {
-            continue;
-        };
-        let mtime = entry_mtime(&path);
-        by_crate
-            .entry(crate_name.to_owned())
-            .or_default()
-            .push((mtime, path));
-    }
-
-    for (_, mut generations) in by_crate {
-        generations.sort_by_key(|entry| std::cmp::Reverse(entry.0));
-        for (_, path) in generations.into_iter().skip(keep) {
-            remove_entry(&path, dry_run, report)?;
-        }
-    }
-    Ok(())
 }
 
 /// 从文件路径或文件名提取 `(<stem>, <16位hex>)`，兼容 `.rlib`、`.rmeta`、`.rcgu.o`、`.dSYM` 与无后缀可执行文件。
@@ -234,74 +257,10 @@ fn strip_known_suffixes(mut name: &str) -> &str {
     name
 }
 
-/// `incremental/` 目录命名为 `<crate>-<base36_svh>`，后缀至少 10 位小写字母数字。
-pub(crate) fn split_incremental_name(name: &str) -> Option<(&str, &str)> {
-    let (stem, svh) = name.rsplit_once('-')?;
-    if stem.is_empty()
-        || svh.len() < 10
-        || !svh
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-    {
-        return None;
-    }
-    Some((stem, svh))
-}
-
 fn max_mtime(paths: &[PathBuf]) -> SystemTime {
     paths
         .iter()
         .map(|p| entry_mtime(p))
         .max()
         .unwrap_or(SystemTime::UNIX_EPOCH)
-}
-
-fn entry_mtime(path: &Path) -> SystemTime {
-    let mut latest = fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .unwrap_or(SystemTime::UNIX_EPOCH);
-    if path.is_dir()
-        && let Ok(entries) = fs::read_dir(path)
-    {
-        for entry in entries.flatten() {
-            if let Ok(modified) = entry.metadata().and_then(|meta| meta.modified())
-                && modified > latest
-            {
-                latest = modified;
-            }
-        }
-    }
-    latest
-}
-
-fn remove_entry(path: &Path, dry_run: bool, report: &mut Report) -> Result<()> {
-    let bytes = entry_size(path);
-    if !dry_run {
-        if path.is_dir() {
-            fs::remove_dir_all(path)
-                .with_context(|| format!("could not remove directory {}", path.display()))?;
-        } else if path.exists() {
-            fs::remove_file(path)
-                .with_context(|| format!("could not remove file {}", path.display()))?;
-        }
-    }
-    report.bytes += bytes;
-    report.entries += 1;
-    Ok(())
-}
-
-fn entry_size(path: &Path) -> u64 {
-    let Ok(meta) = fs::symlink_metadata(path) else {
-        return 0;
-    };
-    if !meta.is_dir() {
-        return meta.len();
-    }
-    let mut total = 0;
-    if let Ok(entries) = fs::read_dir(path) {
-        for entry in entries.flatten() {
-            total += entry_size(&entry.path());
-        }
-    }
-    total
 }
