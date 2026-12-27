@@ -86,11 +86,13 @@ impl<P: PageContract> FlyPage<P> {
                     .await
             };
             match preview_result {
-                Ok(Some(preview)) => {
+                Ok(preview) => {
+                    let preview = preview.unwrap_or_else(|| {
+                        crate::fly::resource::actions::each_preview::fallback_page_preview(ctx)
+                    });
                     self.actions.store_preview(validated, &preview, ctx);
                     return Some(Ok(()));
                 }
-                Ok(None) => {}
                 Err(error) => {
                     self.actions.finish_call(validated, Err(error), ctx);
                     return Some(Ok(()));

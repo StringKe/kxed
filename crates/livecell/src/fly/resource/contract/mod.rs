@@ -319,7 +319,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl ResourceReply<Option<Confirm>> {
         async { Ok(None) }
     }
-    /// 声明了 `.with_preview()` 的动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 直接执行 `run_action`。
+    /// 声明了 `.with_preview()` 的动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 仍进入确认框并写明没有预览详情，确认前绝不执行 `run_action`。
     fn preview_action(
         &self,
         _: &Viewer,

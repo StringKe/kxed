@@ -380,10 +380,18 @@ async fn preview_action_records_auto_audit_on_confirm_and_passthrough() {
     assert_eq!(mutations[0].subject_ids, vec!["1"]);
     assert_eq!(mutations[0].payload["api_secret"], json!("[REDACTED]"));
 
-    // preview_action 返回 None 直通执行时同样写自动审计
+    // preview_action 返回 None 时仍须经确认：第 1 步零写不写审计，第 2 步确认后执行并写自动审计
     list.set(&open_field, true).sync().await.unwrap();
     list.set(&secret_field, "passthrough").sync().await.unwrap();
     list.call("$resource.action.deploy.preview", [json!("1")])
+        .await
+        .unwrap();
+    assert!(
+        recorded.take().is_empty(),
+        "preview returning None must not write or emit audit before confirmation"
+    );
+    assert!(list.html().contains("data-kxed-preview-pending=\"true\""));
+    list.call("$resource.action.deploy", [json!("1")])
         .await
         .unwrap();
     let mutations = recorded.take();

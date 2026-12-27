@@ -44,9 +44,10 @@ impl ActionState {
         if !backend.authorize_submission(&req).await? {
             return Err(Self::denied());
         }
-        let Some(preview) = backend.preview(&req).await? else {
-            return Err(Self::denied());
-        };
+        let preview = backend
+            .preview(&req)
+            .await?
+            .unwrap_or_else(|| super::each_preview::fallback_preview_for_raw_target(&target, ctx));
         self.previews.insert(
             key.clone(),
             PendingActionPreview {

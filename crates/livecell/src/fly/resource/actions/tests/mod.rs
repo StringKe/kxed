@@ -3,6 +3,7 @@ mod bindings;
 mod execution;
 mod modal_record;
 mod preview;
+mod preview_none_and_summary;
 mod support;
 
 use super::*;

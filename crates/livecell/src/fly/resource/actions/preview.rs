@@ -147,27 +147,22 @@ impl ActionState {
                     .await?
             }
         };
-        if let Some(preview) = preview {
-            self.previews.insert(
-                key.clone(),
-                PendingActionPreview {
-                    target: raw_target_of(&target),
-                    data: prepared.data,
-                    success_message: prepared.success_message,
-                    confirm_token: preview.confirm_token.clone(),
-                    confirm_tokens: BTreeMap::new(),
-                },
-            );
-            ctx.write_field(modal_field(&key, "$confirm"), preview.to_confirm_json());
-            return Ok((ActionOutcome::NoReload, None));
-        }
-        if matches!(action.dispatch, ActionDispatch::Operation(_)) {
-            return Err(Self::denied());
-        }
-        self.previews.remove(&key);
-        ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
-        self.run_prepared(resource, action, &target, &key, prepared, None, ctx)
-            .await
+        let raw_target = raw_target_of(&target);
+        let preview = preview.unwrap_or_else(|| {
+            super::each_preview::fallback_preview_for_raw_target(&raw_target, ctx)
+        });
+        self.previews.insert(
+            key.clone(),
+            PendingActionPreview {
+                target: raw_target,
+                data: prepared.data,
+                success_message: prepared.success_message,
+                confirm_token: preview.confirm_token.clone(),
+                confirm_tokens: BTreeMap::new(),
+            },
+        );
+        ctx.write_field(modal_field(&key, "$confirm"), preview.to_confirm_json());
+        Ok((ActionOutcome::NoReload, None))
     }
 
     pub(super) async fn execute_confirmed_preview<R: ResourceContract>(

@@ -3,7 +3,7 @@ mod builders;
 mod bulk;
 mod column_bindings;
 mod each;
-mod each_preview;
+pub(crate) mod each_preview;
 mod execute;
 mod header;
 mod header_control;

@@ -1151,7 +1151,7 @@ impl ResourceContract for ChannelsResource {
 - **`ActionScope::Page`** 显示在列表、新建、详情、编辑页的页头（无目标记录 ID）。
 - **`ActionScope::Record`** 显示在列表行尾操作列，以及详情、编辑页头。
 - **`ActionScope::Bulk`** 列表勾选记录后出现在底部浮动 `ActionBar` 中（单批上限 100 条）。
-- **`.also_bulk()`** 让 `Record` 动作同时进 `ActionBar`。Fly 对选中的每一行各调一次同名 `authorize_action` 与 `run_action`，目标是 `ActionTarget::Record`，授权层不用另设批量动作名；若动作同时开启了两步预览（`.with_preview()` 或 `OperationAction::preview()`），批量栏先逐行执行只读预览并汇总确认摘要，确认后再逐行执行，预览阶段不执行写操作。一行失败不影响后面的行，结束后提示「成功 N 条，失败 M 条」并列出每条失败原因。
+- **`.also_bulk()`** 让 `Record` 动作同时进 `ActionBar`。Fly 对选中的每一行各调一次同名 `authorize_action` 与 `run_action`，目标是 `ActionTarget::Record`，授权层不用另设批量动作名；若动作同时开启了两步预览（`.with_preview()` 或 `OperationAction::preview()`），批量栏先逐行执行只读预览并汇总确认摘要，确认后再逐行执行，预览阶段确认前一律不执行写操作。即使部分或全部目标的 `preview_action` 返回 `None`，这些目标也会列进确认框并写明没有预览详情，确认框展示的摘要、数量和目标与最终执行集合保持一致。一行失败不影响后面的行，结束后提示「成功 N 条，失败 M 条」并列出每条失败原因。
 
 声明一个带弹窗输入与多语言成功通知的行级动作（成功文案用 `Text::msg(key)` 或字面量传给 `.success_notification(..)`，详见 [FLY-DESIGN](FLY-DESIGN.md)）。
 

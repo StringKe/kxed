@@ -186,17 +186,35 @@ async fn resource_action_two_step_preview_back_confirm_forged_and_direct_passthr
     assert_eq!(runs[0].1["note"], json!("hotfix-42"));
     assert!(!page.html().contains("kxed-modal-panel"));
 
-    // preview_action 返回 None 时直通执行并关闭弹窗。
+    // preview_action 返回 None 时仍挂起确认框，确认前零写，确认后再执行并关闭弹窗。
     *contract.skip_preview.lock().unwrap() = true;
     page.set(&open_field, true).sync().await.unwrap();
-    page.set(&note_field, "direct-run").sync().await.unwrap();
+    page.set(&note_field, "none-preview-run")
+        .sync()
+        .await
+        .unwrap();
     page.call("$resource.action.deploy.preview", [])
         .await
         .unwrap();
+    assert_eq!(
+        contract.run_calls.lock().unwrap().len(),
+        1,
+        "preview_action 返回 None 时确认前不得执行写操作"
+    );
+    let fallback_html = page.html();
+    assert!(
+        fallback_html.contains("data-kxed-preview-pending=\"true\""),
+        "{fallback_html}"
+    );
+    assert!(
+        fallback_html.contains("No preview details available"),
+        "{fallback_html}"
+    );
+    page.call("$resource.action.deploy", []).await.unwrap();
     assert_eq!(contract.run_calls.lock().unwrap().len(), 2);
     assert_eq!(
         contract.run_calls.lock().unwrap()[1].1["note"],
-        json!("direct-run")
+        json!("none-preview-run")
     );
     assert!(!page.html().contains("kxed-modal-panel"));
 }
@@ -204,6 +222,7 @@ async fn resource_action_two_step_preview_back_confirm_forged_and_direct_passthr
 #[derive(Clone, Default)]
 struct PreviewFlyPage {
     runs: Arc<Mutex<Vec<Value>>>,
+    skip_preview: Arc<Mutex<bool>>,
 }
 
 impl PageContract for PreviewFlyPage {
@@ -232,6 +251,9 @@ impl PageContract for PreviewFlyPage {
         _: &str,
         data: &Value,
     ) -> Result<Option<OperationPreview>, ResourceError> {
+        if *self.skip_preview.lock().unwrap() {
+            return Ok(None);
+        }
         Ok(Some(
             OperationPreview::new(format!(
                 "清理原因：{}",
@@ -288,6 +310,23 @@ async fn fly_page_actions_support_two_step_preview_and_reject_forged_step2() {
     page.call("$resource.action.purge", []).await.unwrap();
     assert_eq!(runs.lock().unwrap().len(), 1);
     assert_eq!(runs.lock().unwrap()[0]["reason"], json!("expired"));
+
+    // 页头动作 preview_action 返回 None 时，确认前同样零写并展示兜底确认框。
+    *inner.skip_preview.lock().unwrap() = true;
+    page.set(&open_field, true).sync().await.unwrap();
+    page.set(&reason_field, "none-preview")
+        .sync()
+        .await
+        .unwrap();
+    page.call("$resource.action.purge.preview", [])
+        .await
+        .unwrap();
+    assert_eq!(runs.lock().unwrap().len(), 1);
+    assert!(page.html().contains("data-kxed-preview-pending=\"true\""));
+    assert!(page.html().contains("No preview details available"));
+    page.call("$resource.action.purge", []).await.unwrap();
+    assert_eq!(runs.lock().unwrap().len(), 2);
+    assert_eq!(runs.lock().unwrap()[1]["reason"], json!("none-preview"));
 }
 
 #[tokio::test]

@@ -4,10 +4,10 @@ use super::backend::{ActionDispatch, RawActionTarget, RawOperationRequest};
 use super::execute::ActionOutcome;
 use super::state::PendingActionPreview;
 use super::{ActionState, ActionTarget, ResourceAction};
+use crate::fly::i18n;
 use crate::fly::resource::OperationPreview;
 use crate::fly::{ResourceContract, ResourceError};
-use crate::sdui::{Color, EventCtx, modal_field};
-use serde_json::Value;
+use crate::sdui::{Color, EventCtx, MessageArg, PageLanguage, modal_field};
 use std::collections::BTreeMap;
 
 fn color_rank(color: Color) -> u8 {
@@ -22,50 +22,162 @@ fn color_rank(color: Color) -> u8 {
     }
 }
 
+fn count_arg(count: usize) -> MessageArg {
+    MessageArg::from(i64::try_from(count).unwrap_or_default())
+}
+
+pub(crate) fn fallback_page_preview(page: &impl PageLanguage) -> OperationPreview {
+    OperationPreview::new(i18n::text(page, "fly-preview-none-page", &[]))
+}
+
+pub(super) fn fallback_preview_for_raw_target(
+    target: &RawActionTarget,
+    page: &impl PageLanguage,
+) -> OperationPreview {
+    match target {
+        RawActionTarget::Page => fallback_page_preview(page),
+        RawActionTarget::Record(id) => OperationPreview::new(i18n::text(
+            page,
+            "fly-preview-none-record",
+            &[("id", MessageArg::from(id.as_str()))],
+        ))
+        .affected_count(1)
+        .detail(i18n::text(
+            page,
+            "fly-preview-target-no-details",
+            &[("id", MessageArg::from(id.as_str()))],
+        )),
+        RawActionTarget::Bulk(ids) => {
+            let mut preview = OperationPreview::new(i18n::text(
+                page,
+                "fly-preview-bulk-no-details",
+                &[("count", count_arg(ids.len()))],
+            ))
+            .affected_count(ids.len());
+            for id in ids {
+                preview = preview.detail(i18n::text(
+                    page,
+                    "fly-preview-target-no-details",
+                    &[("id", MessageArg::from(id.as_str()))],
+                ));
+            }
+            preview
+        }
+    }
+}
+
 pub(super) fn merge_each_previews(
-    previews: Vec<(String, OperationPreview)>,
+    entries: Vec<(String, Option<OperationPreview>)>,
+    page: &impl PageLanguage,
 ) -> (OperationPreview, BTreeMap<String, String>) {
     let mut tokens = BTreeMap::new();
-    for (id, preview) in &previews {
-        if let Some(token) = &preview.confirm_token {
+    for (id, preview) in &entries {
+        if let Some(token) = preview.as_ref().and_then(|p| p.confirm_token.as_ref()) {
             tokens.insert(id.clone(), token.clone());
         }
     }
-    if previews.len() == 1 {
-        let (_, single) = previews.into_iter().next().unwrap();
-        return (single, tokens);
+    if entries.len() == 1 {
+        let (id, single) = entries.into_iter().next().unwrap();
+        let preview = single
+            .unwrap_or_else(|| fallback_preview_for_raw_target(&RawActionTarget::Record(id), page));
+        return (preview, tokens);
     }
-    let total = previews.len();
-    let has_explicit_count = previews.iter().any(|(_, p)| p.affected_count.is_some());
-    let affected_count = if has_explicit_count {
-        previews
-            .iter()
-            .map(|(_, p)| p.affected_count.unwrap_or(1))
-            .sum()
-    } else {
-        total
-    };
-    let title = previews.iter().find_map(|(_, p)| p.title.clone());
-    let confirm_label = previews.iter().find_map(|(_, p)| p.confirm_label.clone());
-    let color = previews
+    let total = entries.len();
+    let missing_count = entries.iter().filter(|(_, p)| p.is_none()).count();
+    let affected_count = entries
         .iter()
-        .filter_map(|(_, p)| p.color)
+        .map(|(_, p)| p.as_ref().and_then(|p| p.affected_count).unwrap_or(1))
+        .sum();
+    let title = entries
+        .iter()
+        .find_map(|(_, p)| p.as_ref().and_then(|p| p.title.clone()));
+    let confirm_label = entries
+        .iter()
+        .find_map(|(_, p)| p.as_ref().and_then(|p| p.confirm_label.clone()));
+    let color = entries
+        .iter()
+        .filter_map(|(_, p)| p.as_ref().and_then(|p| p.color))
         .max_by_key(|c| color_rank(*c));
-    let first_summary = previews
+    let first_summary = entries
         .first()
-        .map(|(_, p)| p.summary.clone())
+        .and_then(|(_, p)| p.as_ref())
+        .map(|p| p.summary.as_str())
         .unwrap_or_default();
-    let all_same_summary = previews.iter().all(|(_, p)| p.summary == first_summary);
-    let mut details = Vec::new();
-    for (_, preview) in previews {
-        if !all_same_summary && preview.details.is_empty() && !preview.summary.is_empty() {
-            details.push(preview.summary);
+    let all_same_nonempty_summary = missing_count == 0
+        && !first_summary.is_empty()
+        && entries
+            .iter()
+            .all(|(_, p)| p.as_ref().is_some_and(|p| p.summary == first_summary));
+
+    let (summary, details) = if all_same_nonempty_summary {
+        let summary = first_summary.to_owned();
+        let mut details = Vec::new();
+        for (_, preview) in entries {
+            if let Some(preview) = preview {
+                details.extend(preview.details);
+            }
         }
-        details.extend(preview.details);
-    }
+        (summary, details)
+    } else {
+        let summary = if missing_count == total {
+            i18n::text(
+                page,
+                "fly-preview-bulk-no-details",
+                &[("count", count_arg(total))],
+            )
+        } else if missing_count > 0 {
+            i18n::text(
+                page,
+                "fly-preview-bulk-partial-no-details",
+                &[
+                    ("count", count_arg(total)),
+                    ("missing", count_arg(missing_count)),
+                ],
+            )
+        } else {
+            i18n::text(
+                page,
+                "fly-preview-bulk-summary",
+                &[("count", count_arg(total))],
+            )
+        };
+        let mut details = Vec::new();
+        for (id, preview) in entries {
+            match preview {
+                Some(preview) => {
+                    if !preview.summary.is_empty() {
+                        details.push(i18n::text(
+                            page,
+                            "fly-preview-target-summary",
+                            &[
+                                ("id", MessageArg::from(id.as_str())),
+                                ("summary", MessageArg::from(preview.summary.as_str())),
+                            ],
+                        ));
+                    } else if preview.details.is_empty() {
+                        details.push(i18n::text(
+                            page,
+                            "fly-preview-target-no-details",
+                            &[("id", MessageArg::from(id.as_str()))],
+                        ));
+                    }
+                    details.extend(preview.details);
+                }
+                None => {
+                    details.push(i18n::text(
+                        page,
+                        "fly-preview-target-no-details",
+                        &[("id", MessageArg::from(id.as_str()))],
+                    ));
+                }
+            }
+        }
+        (summary, details)
+    };
+
     let merged = OperationPreview {
         title,
-        summary: first_summary,
+        summary,
         affected_count: Some(affected_count),
         details,
         color,
@@ -101,7 +213,7 @@ impl ActionState {
             }
             return Ok((ActionOutcome::NoReload, None));
         };
-        let mut previews = Vec::new();
+        let mut entries = Vec::with_capacity(ids.len());
         match &action.dispatch {
             ActionDispatch::Operation(backend) => {
                 self.authorize_each_operation_submission(
@@ -121,47 +233,35 @@ impl ActionState {
                         idempotency_key: None,
                         confirm_token: None,
                     };
-                    if let Some(preview) = backend.preview(&req).await? {
-                        previews.push((raw_id, preview));
-                    }
+                    let preview = backend.preview(&req).await?;
+                    entries.push((raw_id, preview));
                 }
             }
             ActionDispatch::HostContract | ActionDispatch::Procedure(_) => {
                 for id in ids {
                     let target = ActionTarget::Record(id.clone());
-                    if let Some(preview) = resource
+                    let preview = resource
                         .preview_action(ctx.viewer(), &action.name, &target, &prepared.data)
-                        .await?
-                    {
-                        previews.push((id.to_string(), preview));
-                    }
+                        .await?;
+                    entries.push((id.to_string(), preview));
                 }
             }
         }
-        if !previews.is_empty() {
-            let (merged, confirm_tokens) = merge_each_previews(previews);
-            let confirm_token = merged.confirm_token.clone();
-            let confirm_json = merged.to_confirm_json();
-            self.previews.insert(
-                key.to_owned(),
-                PendingActionPreview {
-                    target: RawActionTarget::Bulk(ids.iter().map(ToString::to_string).collect()),
-                    data: prepared.data,
-                    success_message: prepared.success_message,
-                    confirm_token,
-                    confirm_tokens,
-                },
-            );
-            ctx.write_field(modal_field(key, "$confirm"), confirm_json);
-            return Ok((ActionOutcome::NoReload, None));
-        }
-        if matches!(action.dispatch, ActionDispatch::Operation(_)) {
-            return Err(Self::denied());
-        }
-        self.previews.remove(key);
-        ctx.write_field(modal_field(key, "$confirm"), Value::Null);
-        self.run_each_prepared(resource, action, ids, key, prepared, &BTreeMap::new(), ctx)
-            .await
+        let (merged, confirm_tokens) = merge_each_previews(entries, ctx);
+        let confirm_token = merged.confirm_token.clone();
+        let confirm_json = merged.to_confirm_json();
+        self.previews.insert(
+            key.to_owned(),
+            PendingActionPreview {
+                target: RawActionTarget::Bulk(ids.iter().map(ToString::to_string).collect()),
+                data: prepared.data,
+                success_message: prepared.success_message,
+                confirm_token,
+                confirm_tokens,
+            },
+        );
+        ctx.write_field(modal_field(key, "$confirm"), confirm_json);
+        Ok((ActionOutcome::NoReload, None))
     }
 
     pub(super) async fn preview_standalone_each(
@@ -186,7 +286,7 @@ impl ActionState {
             ctx,
         )
         .await?;
-        let mut previews = Vec::new();
+        let mut entries = Vec::with_capacity(ids.len());
         for id in ids {
             let req = RawOperationRequest {
                 viewer: ctx.viewer().clone(),
@@ -195,14 +295,10 @@ impl ActionState {
                 idempotency_key: None,
                 confirm_token: None,
             };
-            if let Some(preview) = backend.preview(&req).await? {
-                previews.push((id.clone(), preview));
-            }
+            let preview = backend.preview(&req).await?;
+            entries.push((id.clone(), preview));
         }
-        if previews.is_empty() {
-            return Err(Self::denied());
-        }
-        let (merged, confirm_tokens) = merge_each_previews(previews);
+        let (merged, confirm_tokens) = merge_each_previews(entries, ctx);
         let confirm_token = merged.confirm_token.clone();
         let confirm_json = merged.to_confirm_json();
         self.previews.insert(
