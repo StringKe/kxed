@@ -220,10 +220,7 @@ impl SqlEntityStore {
     }
 
     pub(super) fn placeholder(backend: DbBackend, idx: usize) -> String {
-        match backend {
-            DbBackend::Postgres => format!("${idx}"),
-            _ => "?".to_owned(),
-        }
+        crate::seaorm::sql::placeholder(backend, idx)
     }
 
     pub(super) async fn current_revision_on<C: ConnectionTrait>(

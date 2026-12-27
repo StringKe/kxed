@@ -30,7 +30,6 @@ pub use types::{
 use kxed_core::audit::Actor;
 use kxed_core::auth::{AuthzError, BoxFuture, EntityUid};
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 统一实体、策略、策略模板与清单存储契约（支持 Memory / SQL / Redis 后端）。
 pub trait EntityStore: Send + Sync + 'static {
@@ -307,8 +306,5 @@ pub(crate) fn validate_edge_mutation(
 
 /// 返回当前 UTC 微秒时间戳。
 pub fn now_utc_us() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_micros().min(i64::MAX as u128) as i64)
-        .unwrap_or(0)
+    kxed_utils::time::now_unix_micros_i64()
 }

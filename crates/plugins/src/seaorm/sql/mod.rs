@@ -61,6 +61,14 @@ pub fn statement(backend: DbBackend, sql: &str, values: Vec<Value>) -> Statement
 }
 
 #[allow(dead_code)]
+pub(crate) fn placeholder(backend: DbBackend, index: usize) -> String {
+    match backend {
+        DbBackend::Postgres => format!("${index}"),
+        _ => "?".to_owned(),
+    }
+}
+
+#[allow(dead_code)]
 pub(crate) fn placeholders(count: usize) -> String {
     vec!["?"; count].join(", ")
 }

@@ -11,7 +11,6 @@ use kxed_core::request::RequestContext;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 单个诊断面板快照（与 `DebugBar` 使用同一套 `TracePanelDescriptor` / `TracePanelSnapshot` 契约）。
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -84,9 +83,7 @@ pub(crate) fn seal_panels(
     registry: &TraceRegistry,
     thresholds: &TraceThresholds,
 ) -> InspectedPanelTrace {
-    let recorded_at_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    let recorded_at_ms = kxed_utils::time::now_unix_ms_u64();
     let mut panels = Vec::new();
     let mut seen = BTreeSet::new();
 

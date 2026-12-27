@@ -1,7 +1,6 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use sea_orm::{
     ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
@@ -208,12 +207,6 @@ async fn run_worker(db: DatabaseConnection, mut rx: mpsc::Receiver<SqliteCommand
     }
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
-}
-
 async fn exec_append(
     db: &DatabaseConnection,
     payloads: Vec<String>,
@@ -225,7 +218,7 @@ async fn exec_append(
         .begin()
         .await
         .map_err(|error| SpoolAppendError::RolledBack(format!("sqlite spool begin: {error}")))?;
-    let created = now_ms();
+    let created = kxed_utils::time::now_unix_ms_i64();
     let mut seqs = Vec::with_capacity(payloads.len());
     for payload in payloads {
         let bytes = i64::try_from(payload.len()).unwrap_or(i64::MAX);
@@ -305,7 +298,7 @@ async fn exec_peek(
 }
 
 async fn exec_settle(db: &DatabaseConnection, seqs: &[u64]) -> Result<(), String> {
-    let delivered = now_ms();
+    let delivered = kxed_utils::time::now_unix_ms_i64();
     for &seq in seqs {
         let stmt = Statement::from_sql_and_values(
             DbBackend::Sqlite,

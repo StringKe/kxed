@@ -5,9 +5,7 @@ use crate::cache::http::policy::{
     CacheableRequest, RequestDecision, inspect_request, is_response_cacheable,
 };
 use crate::cache::http::singleflight::{FlightGuard, FlightResult, FlightRole, wait_for_leader};
-use crate::cache::http::store::{
-    CachedResponse, attach_status_header, declared_content_length, now_epoch_ms,
-};
+use crate::cache::http::store::{CachedResponse, attach_status_header, declared_content_length};
 use http_body_util::BodyExt;
 use kxed_core::http::middleware::{BoxHttpService, HttpService, Middleware};
 use kxed_core::http::{Body, Request, Response, StatusCode, to_bytes};
@@ -114,7 +112,7 @@ async fn handle_request(
     };
     let mut stale_entry = None;
     if let Some(entry) = cache.fetch_cached(&key).await {
-        if entry.is_fresh(now_epoch_ms()) {
+        if entry.is_fresh(kxed_utils::time::now_unix_ms_u64()) {
             record_outcome(CacheOutcome::Hit);
             return entry.to_http_response(
                 meta.is_head,

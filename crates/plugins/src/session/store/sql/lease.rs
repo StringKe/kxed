@@ -3,12 +3,7 @@ use crate::session::SessionKey;
 use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::time::Duration;
-use time::OffsetDateTime;
 use tower_sessions_core::session_store;
-
-pub(super) fn now_unix_ms() -> i64 {
-    i64::try_from(OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000).unwrap_or(i64::MAX)
-}
 
 impl SqlSessionStore {
     /// 先清理该键上已到期的租约再按主键冲突插入；并发竞争下仅一方影响行数为 1。
@@ -18,7 +13,7 @@ impl SqlSessionStore {
         owner: u128,
         lease_duration: Duration,
     ) -> session_store::Result<bool> {
-        let now = now_unix_ms();
+        let now = kxed_utils::time::now_unix_ms_i64();
         let storage_id = self.storage_id(key);
         let expired = Query::delete()
             .from_table(self.tables.leases.clone())
@@ -26,7 +21,7 @@ impl SqlSessionStore {
             .and_where(Expr::col("expires_unix_ms").lte(now))
             .to_owned();
         self.database.execute(&expired).await.map_err(unavailable)?;
-        let lease_ms = i64::try_from(lease_duration.as_millis()).unwrap_or(i64::MAX);
+        let lease_ms = kxed_utils::time::duration_ms_i64(lease_duration);
         let values = [
             storage_id.into(),
             owner_text(owner).into(),

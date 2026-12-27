@@ -73,6 +73,11 @@ pub fn now_unix_secs_u64() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
+/// 返回当前系统时钟对应的 Unix 秒时间戳（`i64`），早于纪元时返回 `0`。
+pub fn now_unix_secs_i64() -> i64 {
+    i64::try_from(now_unix_secs_u64()).unwrap_or(i64::MAX)
+}
+
 /// 时间解析、时区或分桶参数错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -325,20 +330,4 @@ fn unix_nanos_to_system_time(total_nanos: i128) -> Option<SystemTime> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn iana_timezone_validation_and_normalization_work_for_common_zones() {
-        assert_eq!(normalize_iana_timezone("Asia/Dubai").unwrap(), "Asia/Dubai");
-        assert_eq!(normalize_iana_timezone("  UTC  ").unwrap(), "UTC");
-        assert_eq!(
-            normalize_iana_timezone("America/New_York").unwrap(),
-            "America/New_York"
-        );
-        assert!(is_valid_iana_timezone("Asia/Kolkata"));
-        assert!(!is_valid_iana_timezone(""));
-        assert!(!is_valid_iana_timezone("   "));
-        assert!(!is_valid_iana_timezone("Mars/Phobos"));
-    }
-}
+mod tests;

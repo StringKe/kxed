@@ -86,9 +86,7 @@ fn json_error(status: StatusCode, code: &'static str, message: impl Into<String>
     )
 }
 
-fn now_unix() -> i64 {
-    time::OffsetDateTime::now_utc().unix_timestamp()
-}
+use kxed_utils::time::now_unix_secs_i64 as now_unix;
 
 async fn require_register_viewer(
     accounts: &FlyAccounts,

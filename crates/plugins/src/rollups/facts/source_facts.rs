@@ -188,7 +188,7 @@ async fn query_source_page(
     let mut where_parts: Vec<String> = Vec::new();
     let push_param = |params: &mut Vec<Value>, val: Value| -> String {
         params.push(val);
-        placeholder(backend, params.len())
+        crate::seaorm::sql::placeholder(backend, params.len())
     };
 
     let p_cutoff = push_param(&mut params, Value::from(datetime_to_micros(cutoff)));
@@ -245,13 +245,6 @@ async fn query_source_page(
     rows.iter()
         .map(|row| decode_fact_row(row, fact_name, spec))
         .collect()
-}
-
-fn placeholder(backend: DbBackend, index: usize) -> String {
-    match backend {
-        DbBackend::Postgres => format!("${index}"),
-        _ => "?".to_owned(),
-    }
 }
 
 fn placeholders_4(backend: DbBackend) -> (&'static str, &'static str, &'static str, &'static str) {

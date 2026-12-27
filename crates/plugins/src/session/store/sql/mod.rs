@@ -138,9 +138,10 @@ impl SqlSessionStore {
     }
 
     async fn sweep(&self) -> session_store::Result<()> {
+        let now_ms = kxed_utils::time::now_unix_ms_i64();
         self.sweep_table(&self.tables.records, "expires_at", now())
             .await?;
-        self.sweep_table(&self.tables.leases, "expires_unix_ms", lease::now_unix_ms())
+        self.sweep_table(&self.tables.leases, "expires_unix_ms", now_ms)
             .await
     }
 

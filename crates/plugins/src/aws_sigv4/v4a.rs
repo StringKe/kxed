@@ -5,7 +5,6 @@ use super::{AwsCredentials, AwsSigV4Error, AwsSigV4Headers, AwsSigV4Options, Aws
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair};
 use kxed_utils::crypto::{hmac_sha256, sha256_hex};
-use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 const ALGORITHM: &str = "AWS4-ECDSA-P256-SHA256";
@@ -107,10 +106,7 @@ impl AwsSigV4aSigner {
         headers: &[(&str, &str)],
         body: Vec<u8>,
     ) -> Result<reqwest::RequestBuilder, AwsSigV4Error> {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
+        let now = kxed_utils::time::now_unix_secs_i64();
         let signed = self.sign_at(
             &AwsSigV4Request {
                 method: method.as_str(),

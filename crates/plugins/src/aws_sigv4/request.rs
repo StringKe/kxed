@@ -2,7 +2,6 @@ use super::{
     AwsCredentials, AwsSigV4Body, AwsSigV4Error, AwsSigV4Headers, AwsSigV4Options, AwsSigV4Request,
     AwsSigV4Scope, sign,
 };
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 固定凭据、区域与服务的签名器，可直接签 `reqwest` 请求。
 #[derive(Clone, Debug)]
@@ -63,7 +62,7 @@ impl AwsSigner {
         &self,
         request: &AwsSigV4Request<'_>,
     ) -> Result<AwsSigV4Headers, AwsSigV4Error> {
-        self.sign_at(request, now_unix_secs())
+        self.sign_at(request, kxed_utils::time::now_unix_secs_i64())
     }
 
     /// 构造已签名的 `reqwest` 请求：附带 `headers`、签名头与请求体，发送前不要再改这些头或请求体。
@@ -93,11 +92,4 @@ impl AwsSigner {
         }
         Ok(builder)
     }
-}
-
-fn now_unix_secs() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }

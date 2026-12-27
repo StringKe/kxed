@@ -8,7 +8,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// 单个面板发往前端的完整载荷（描述元数据 + 聚合快照）。
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -173,9 +173,7 @@ pub(crate) fn seal_snapshot(
     registry: &TraceRegistry,
     thresholds: &TraceThresholds,
 ) -> DebugTraceRecord {
-    let recorded_at_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    let recorded_at_ms = kxed_utils::time::now_unix_ms_u64();
 
     let descriptors = registry.panels();
     let mut panels = Vec::with_capacity(descriptors.len());

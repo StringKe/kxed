@@ -63,7 +63,8 @@ impl CachedResponse {
         }
 
         let fresh_until_ms = stale_if_error.map(|_| {
-            now_epoch_ms().saturating_add(ttl.as_millis().min(u128::from(u64::MAX)) as u64)
+            kxed_utils::time::now_unix_ms_u64()
+                .saturating_add(ttl.as_millis().min(u128::from(u64::MAX)) as u64)
         });
 
         Self {
@@ -141,8 +142,4 @@ pub(crate) fn declared_content_length(headers: &HeaderMap) -> Option<usize> {
         .get(CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|raw| raw.trim().parse::<usize>().ok())
-}
-
-pub(crate) fn now_epoch_ms() -> u64 {
-    kxed_utils::time::now_unix_ms_u64()
 }

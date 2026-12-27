@@ -197,7 +197,7 @@ impl SqlFeatureFlagStore {
                 return Err(FeaturesError::OverridesExhausted);
             }
         }
-        let now = now_ms();
+        let now = kxed_utils::time::now_unix_ms_i64();
         let (sql, values) = if exists {
             (
                 format!(
@@ -322,8 +322,4 @@ impl FeatureFlagStore for SqlFeatureFlagStore {
 
 fn failed(operation: &'static str) -> impl Fn(DbErr) -> FeaturesError {
     move |error| FeaturesError::database(operation, &error)
-}
-
-fn now_ms() -> i64 {
-    kxed_utils::time::now_unix_ms_i64()
 }

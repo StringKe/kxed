@@ -158,20 +158,7 @@ fn resolve_sparkle_url(url: &str, base_url: Option<&str>) -> String {
     }
 }
 
-fn escape_xml(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            _ => out.push(ch),
-        }
-    }
-    out
-}
+use kxed_utils::text::escape_xml;
 
 fn format_rfc2822_utc(unix_secs: i64) -> String {
     let days = unix_secs.div_euclid(86_400);

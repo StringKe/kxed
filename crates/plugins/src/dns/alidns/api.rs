@@ -4,7 +4,6 @@ use crate::dns::DnsError;
 use kxed_core::ExposeSecret;
 use kxed_utils::crypto::{random_bytes, sha256_hex};
 use serde::Deserialize;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) const DEFAULT_ENDPOINT: &str = "https://alidns.aliyuncs.com";
 const API_VERSION: &str = "2015-01-09";
@@ -66,7 +65,7 @@ impl AliDns {
             (Some(h), None) => h.to_owned(),
             _ => return Err(DnsError::Invalid("AliDNS endpoint has no host".into())),
         };
-        let date = iso_date(now_unix());
+        let date = iso_date(kxed_utils::time::now_unix_secs_i64());
         let nonce = random_bytes(16)
             .map(const_hex::encode)
             .map_err(|_| DnsError::Unavailable("random source unavailable".into()))?;
@@ -261,13 +260,6 @@ fn classify(status: u16, code: &str, message: String) -> DnsError {
         return DnsError::Unavailable(message);
     }
     DnsError::Failed(message)
-}
-
-fn now_unix() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
 }
 
 fn iso_date(unix_secs: i64) -> String {

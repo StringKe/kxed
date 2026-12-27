@@ -158,7 +158,7 @@ impl SqlSettingsStore {
     ) -> Result<i64, SettingsError> {
         let conflict = || SettingsError::VersionConflict(name.to_owned());
         let table = &self.tables.settings;
-        let now = now_ms();
+        let now = kxed_utils::time::now_unix_ms_i64();
         if expected == 0 {
             let insert = format!(
                 "INSERT INTO {table} (name, payload, version, updated_at) VALUES (?, ?, 1, ?)"
@@ -224,8 +224,4 @@ impl SettingsStore for SqlSettingsStore {
 
 fn failed(operation: &'static str) -> impl Fn(DbErr) -> SettingsError {
     move |error| SettingsError::database(operation, &error)
-}
-
-fn now_ms() -> i64 {
-    kxed_utils::time::now_unix_ms_i64()
 }
