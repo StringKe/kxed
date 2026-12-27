@@ -22,6 +22,8 @@
 | 使用前端 npm 包的接口 | 搜索被删除或改名的名字：`texturePolicy`、`restoreGsapTickerOnDestroy`、`resubscribeDelayMs`、`fetchAssetManifest`，并核对 `AudioBackendAdapter`、`ssrTransport` 和 OTA 更新的 `remote` 实现 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 小游戏使用 `createGameI18n` 或 `GameShell` 文案 | 文案改用 Fluent，字典、占位符和键名都要改写 | [前端包接口替换](docs/how-to/UPGRADING.md#前端包接口替换) |
 | 发布站点或原生应用 | 检查 SPA 缓存规则、SSR 回退、资源签名与启动确认。Solid 调用 Tauri 时要接入宿主更新桥 | [前端包](docs/how-to/NPM-PACKAGES.md)和[宿主选择](clients/README.md) |
+| 使用 `GrpcProceduresPlugin` 导出动态 gRPC 服务 | 插件现默认强制校验检入仓库的字段编号基线（防止新增可选字段重排编号）；生产服务需用 `export_field_numbers_json` 导出基线并通过 `.with_field_numbers_json(...)` 传入，仅同步替换或测试环境可显式调用 `.with_ephemeral_field_numbers()` | [动态 gRPC](crates/plugins/docs/RPC-GRPC.md#字段编号基线与跨版本演进) |
+| 通用表格导入的错行回执需要修正后重传 | 错误回执默认附列改为保留前缀 `__kxed_receipt_line__(行号)` / `__kxed_receipt_error__(错误原因)`（英文为 `Row` / `Error`）并在导入时自动忽略；升级前生成的旧版回执若模式含同名业务列，重传前先删除前两列 | [导入校验与批量导出](crates/plugins/docs/SPREADSHEET.md#导入管线双事务与错误回执) |
 | 拆分服务或滚动升级 | 分别验证后台预排空、解除排空和进程停机。换版本前核对节点和页面协议能否混跑 | [故障与恢复测试](docs/maintainers/RELIABILITY.md)与[部署恢复](deploy/RECOVERY.md) |
 
 下文按[新增](#新增)、[变更](#变更)和[修复](#修复)分类。每类按模块整理，同一功能先列接入方式，再列使用限制。
@@ -1371,6 +1373,26 @@
 - **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
+
+- **动态 gRPC 强制字段编号基线校验与已删编号保留（`kxed-plugins`：`rpc-grpc`）**。`GrpcProceduresPlugin` 不再仅按字段名字母序隐式分配 Protobuf 字段号：默认要求通过 `.with_field_numbers_json(...)` 传入检入仓库的字段编号基线（缺失或基线不兼容时在 `check_config` 与 `build` 明确报错阻断，框架不隐式写盘），已有字段沿用旧号、已删编号自动并入 `reserved` 永不复用、新增字段从 `max + 1` 追加；提供 `export_field_numbers_json` / `.field_numbers_json()` 导出基线，仅同步替换或测试场景可显式调用 `.with_ephemeral_field_numbers()` 跳过基线校验。见[动态 gRPC](crates/plugins/docs/RPC-GRPC.md)。
+
+- **事务内逐条通知按收件人 savepoint 隔离并透传外层失败结果（`kxed-plugins`：`notify`）**。`NotifyMany::send_individually` 在 SQL 事务内为每个收件人独立开启嵌套事务（`SAVEPOINT`），失败者站内信与待投递记录全部回滚零残留、成功者与外层业务写入不受影响，不支持事务内单收件人隔离的后端写前拒绝该组合；存在任意失败项时返回外层 `NotifyError::BatchFailed { outcomes }`，保留逐人结果。
+
+- **批量写入 JSONL 正常停机去重与内存/磁盘死信有界退避重试（`kxed-plugins`：`batch-ingest`）**。JSONL 磁盘管道正常停机排空后安全删除已全结清活动段或原子压缩保留未结清项，重启不再重投已确认记录且强杀不丢；内存管道启用 `require_sink` 时保留死信失败项并计入容量受背压约束，仅退避重试死信不重调已 `Fatal` 的主写入，`flush`/`shutdown` 超时返回 `BatchIngestError::UndeliveredDeadlineExceeded` 并给出未交付数量；磁盘管道进程内区分等待死信与等待主写入，按有界退避仅重试死信。
+
+- **汇总核对超限判定、重建待办保留、分版本完成标记与事实流多方言解码校验（`kxed-plugins`：`rollups`）**。`CheckReport` 与 `DayCheckDiff` 显式记录 `skipped_oversize_slices`，存在未核对切片时 `is_clean()` 返回 `false`；按天重建遇到超限切片时保留待办游标且单次有界退出；按口径版本与工作范围隔离 `DoneDays` 完成标记，避免旧版重扫跳过新版重建；事实流按声明类型支持布尔与常见整数、解码失败明确报错指明列名，按数据库方言生成文本转换与字节序排序（修复 MySQL/TiDB `CAST AS TEXT` 1064 语法错），生成与接收共用 256 字节游标校验，并修正 `ROLLUPS.md` 事实分页默认 200、上限 1000 说明。
+
+- **SQL 任务幂等与唯一键顺序、任务链幂等摘要与批量确认回查文档（`kxed-runtime`：`task`）**。SQL 接纳改为先核幂等键（命中原样返回零写入、异内容报 `IdempotencyConflict` 零副作用）再对真正新请求执行唯一键处置，修复 MySQL/TiDB/SQLite 下重试与事务旧快照/冲突提交分支误取消原任务的问题；幂等摘要纳入整条任务链（`then`/`catch` 业务内容、顺序与分支，忽略追踪 ID 等无关字段，无链记录保持字节兼容）；同步明确 `submit_all` 的 `CommitUnknown` 回查承诺（优先给出无键候选号，查不到不等于未执行，不得据此直接重发）。
+
+- **Redis 运行中任务取消延迟释放互斥键与并发名额（`kxed-runtime`：`task-redis`）**。取消处于活跃租约中的任务时可先写取消终态，但保留互斥键与全局并发名额至原持有者按任务实例与领取代次确认退出或租约到期再释放；排队中或已过期任务取消时仍立即释放。
+
+- **持久事件逐条接纳混合失败优先级修复（`kxed-runtime`：`event`）**。`submit_each` 在无明确成功且存在 `CommitUnknown` 等确认未知错误时一律保留 `Indeterminate`（`may_have_executed=true`），不再被排在前面的 `NotExecuted` 过载错误遮盖，未声明幂等的自动重试不再重复执行；全部拒收才报 `NotExecuted`，已有明确成功时保留部分接纳名单。
+
+- **MCP 批量预演约束与 JSON-RPC 纯通知批拒绝错误透传（`kxed-plugins`：`rpc-mcp`、`rpc-jsonrpc`）**。MCP `execute_tools` 顶层 `dry_run=true` 约束整批（条目省略一律预演，任意条目显式 `false` 写前整批拒绝零写入），顶层 `expected_version`/`idempotency_key`/`arguments` 与 `calls` 混用整批拒绝，同步更新公开 schema 与文档；JSON-RPC 客户端纯通知批收到服务端明确拒绝响应体时按 `JsonRpcClientError::Remote` 返回，不再误报全部 `Notified`。
+
+- **表格 1904 日期制、切表与半行回滚、空页续翻、导出审计、表头消歧与回执附列隔离（`kxed-spreadsheet`）**。XLSX 读取按工作簿自身 1900/1904 日期制换算；切表失败保留原列映射与表集合不留空表，XLSX 写行失败整行零残留；CSV/XLSX/异步分页导出遇空页按游标续翻、游标停滞或成环报错；导出响应流完整读完才记一次成功，提前释放、读失败与 CSV 首分页失败均记一次失败；通用导入表头按精确字段名 → 唯一归一化字段名 → 唯一标题/别名消歧，歧义整份拒绝并指明表头；错误回执改用保留前缀附列并在导入时自动忽略，已有同名列不重复加。
+
+- **注册期 SQLite 探测超时释放后重探、流程接管外部写入防护与嵌套设置解析失败拒写（`kxed-plugins`：`seaorm`、`state-machine`、`settings`）**。注入连接在注册期探测为 `Indeterminate` 时不锁死结论，连接释放后在预检/启动重新探测并保留 fail-closed 语义；流程驱动在待执行落库前同步步骤副作用类型，租约接管结果未知步骤时新旧任一方为 `ExternalWrite` 则停在人工处理不自动重做；设置组嵌套对象解析失败时读取照旧默认并告警，保存拒绝覆盖写入并报出失败键名（`SettingsError::NestedDecodeFailed`）。
 
 - **修正导入按行受限列对同表其他字段条件与校验的影响（`kxed-livecell`：`fly`）**。逐行判定可写列时在移除受限列后对剩余列重新求值直至收敛，并处理自引用震荡；常规情况下本行未采用的列等同于文件里没有该列，不再影响其他字段的取值、条件与校验，仅在回执中列出。剩余限制：当某字段的只读条件引用自身（依据自身输入反复切换可写状态）时，仍可能连带丢弃同一行受它影响的其他列，并在回执中一并列为未采用，请核对导入回执（可省略该自锁列或按条件分文件导入）。
 

@@ -91,7 +91,7 @@ async fn main() -> kxed::Result<()> {
 
 1. 用 `ColumnSpec` 定义 `key`、`title`、`aliases`、`required` 和 `sensitive`。用 `ColumnFormat`、`width`、`example` 控制格式、列宽与示例值。
 2. 用 `schema.render_template(TabularFormat::Xlsx)` 生成模板。必填列高亮，`description` 生成批注，`allowed_values` 生成下拉选项。用 `TemplateOptions` 调整「填写说明」工作表。只需表头可选 `TabularFormat::Csv`。
-3. 调用 `schema.resolve_headers(&raw_headers)`。它去除 UTF-8 BOM、按 NFKC 规范化，忽略大小写及 `*`、`(必填)`、`（必填）`、`(required)` 后缀，再按键、标题和别名匹配。
+3. 调用 `schema.resolve_headers(&raw_headers)`。它去除 UTF-8 BOM、按 NFKC 规范化，忽略大小写及 `*`、`(必填)`、`（必填）`、`(required)` 后缀，按「精确字段名 → 唯一归一化字段名 → 唯一标题或别名」依次匹配；单表头对应多个不同字段时在写入前整份拒绝并指明表头，与字段声明顺序无关。带内部保留前缀 `__kxed_receipt_` 的错误回执附列在导入时一律忽略，不映射到业务字段。
 
 示例里「商品编码」「SKU」「编码」对应同一列。空表头、重复列或缺必填列时拒绝导入。额外列见 `HeaderResolution::ignored`。
 
@@ -118,7 +118,7 @@ XLSX 导出会去掉工作表名中的禁用字符和首尾单引号，保留最
 
 检查 `ImportReport` 的总行数、成功数、失败数、`rolled_back`、忽略列和逐行错误。部分提交时成功行已写入，修正后只重传错行，或按稳定的业务键去重。整批模式下 `rolled_back` 表示导入器对本次处理的判断，自定义回调需要实际实现对应的事务语义。
 
-`report.render_error_receipt(TabularFormat::Xlsx)` 或 CSV 会保留原始值并加上「行号」「错误原因」。用 `render_error_receipt_with` 和 `ReceiptColumns::english()` 可换成英文列名。
+`report.render_error_receipt(TabularFormat::Xlsx)` 或 CSV 会保留原始值并默认前置保留前缀附列 `__kxed_receipt_line__(行号)` 与 `__kxed_receipt_error__(错误原因)`（`ReceiptColumns::english()` 为 `__kxed_receipt_line__(Row)` 与 `__kxed_receipt_error__(Error)`），重传时自动忽略且不与业务列冲突。原文件已有同名列时不再重复添加。升级前生成的旧版错误回执若包含普通列名「行号」「错误原因」且模式含同名业务列，重传前需先删除前两列。
 
 **错行回执可能包含敏感原值。** `ColumnSpec::sensitive()` 只标记列，[回执生成器](../../spreadsheet/src/import/receipt.rs)不会按这个标记自动遮盖 `raw_values`。分享回执前先处理不应外发的字段并限制下载权限。公式转义不能替代脱敏。
 
