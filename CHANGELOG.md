@@ -1392,7 +1392,7 @@
 
 - **按传输能力在执行处理器前拒绝 UDP 流式 procedure（`kxed`、`kxed-runtime`：`procedure`、`udp`）**。`Capabilities::UDP` 改为 `server_push: false`，UDP procedure 适配器在执行业务处理器前按能力拒绝流式调用（返回 `400 procedure_not_supported_on_transport`，处理器零执行），现有单值、鉴权、错误隐藏、普通 UDP 数据报推送与其他流式适配器不受影响。
 
-- **修复 TypeScript RPC 客户端单值流协议错误、在途取消 `AbortError` 与 HTTP 读体/JSON 统一错误处理（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。WebSocket 单值调用收到第二条 `item` 帧立即报 `rpc_stream_expected` 并取消当前调用而不影响同连接其他调用；WebSocket 请求发出后主动取消统一抛带送达不确定元信息的 `AbortError` 且不自动重发；HTTP 客户端读体断流与非法 JSON 统一包装为保留 `cause` 的 `RpcError`（`rpc_disconnected` / `rpc_invalid_response`），同时保留主动取消 `AbortError`、业务错误与 204/null 合法空响应。
+- **修复 TypeScript RPC 客户端单值流协议错误、在途取消 `AbortError` 与 HTTP 读体/JSON 统一错误处理（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。WebSocket 单值调用收到第二条 `item` 帧立即返回流式预期协议错误并取消当前调用而不影响同连接其他调用；WebSocket 请求发出后主动取消统一抛带送达不确定元信息的 `AbortError` 且不自动重发；HTTP 客户端读体断流与非法 JSON 统一包装为保留 `cause` 的 `RpcError`（区分断连与非法响应），同时保留主动取消 `AbortError`、业务错误与 204/null 合法空响应。
 
 - **修复 Fly 编辑页投影丢失同父级嵌套新字段导致整对象保存清掉旧值的问题（`kxed-livecell`：`fly`）**。`ResourceContract::edit_record_value` 默认实现改为按 `form_for(FormScope::Edit).field_names()` 逐路径补齐 `record_value` 中缺失的声明叶子字段，避免与基础表单共享父对象时漏回填编辑专有子字段并在整对象保存时覆写丢失，同时保持未声明与敏感字段排除以及 `record_value` 显式覆写、空值与脱敏优先。
 
