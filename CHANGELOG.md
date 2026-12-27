@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **`also_bulk` 动作多行预览不再误执行写操作，标准列表页与独立表行为统一（`kxed-livecell`：`fly`）**。修复 `ActionScope::Record` 动作搭配 `.also_bulk()` 开启两步预览（`.with_preview()` 或 `OperationAction::preview()`）时，独立表（`FlyTable`）多行预览误直接执行写处理器、标准列表页（`ListPage`）多行预览因目标类型不匹配而失败的问题；统一按阶段隔离预览与执行，批量栏改为逐行只读预览并汇总确认摘要及逐行 `confirm_token`，确认后再逐行授权执行并在执行或部分失败后作废旧预览态。
+
 - **框架核心正确性、取消回收与交付检查修复（`kxed-ledger`、`kxed-core`、`kxed-runtime`、`kxed-plugins`、`kxed`、`@kxed/capacitor`、`@kxed/rpc-client`）**。
   - **Ledger 待提交可见性（F01）**：分片内拆分已确认与待确认引擎，落盘回执前读请求只见已确认余额、重复请求共享等待回执不再提前返回 `Exists`，等待时不持提交器锁，失败唤醒全部等待者并隔离失败分片。
   - **BatchIngest SQLite 原子入队（F02）**：`enqueue_many` 放入单一事务，确认回滚后才报 `NotExecuted`（结果不明报 `BackendIndeterminate`），`flush()` 向上传播积压查询错误。

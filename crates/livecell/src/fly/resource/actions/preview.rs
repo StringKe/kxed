@@ -5,10 +5,11 @@ use super::execute::ActionOutcome;
 use super::state::PendingActionPreview;
 use super::submit::PreparedSubmit;
 use super::target::raw_target_of;
-use super::{ActionScope, ActionState, ResourceAction};
+use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::{ResourceContract, ResourceError};
 use crate::sdui::{EventCtx, IntoClosure, modal_field};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 impl ResourceAction {
     /// 开启原生两步预览确认：第 1 步先调用预览展示影响摘要，第 2 步确认后再执行动作。
@@ -99,6 +100,11 @@ impl ActionState {
         selection: Option<&[String]>,
     ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
         let (target, key, selected) = self.target::<R>(action, params, selection)?;
+        if let (ActionScope::Record, ActionTarget::Bulk(ids)) = (action.scope, &target) {
+            return self
+                .preview_each(resource, action, ids, &key, selection, ctx)
+                .await;
+        }
         let raw_id = (action.scope == ActionScope::Record)
             .then(|| params.first().and_then(Value::as_str))
             .flatten();
@@ -149,10 +155,14 @@ impl ActionState {
                     data: prepared.data,
                     success_message: prepared.success_message,
                     confirm_token: preview.confirm_token.clone(),
+                    confirm_tokens: BTreeMap::new(),
                 },
             );
             ctx.write_field(modal_field(&key, "$confirm"), preview.to_confirm_json());
             return Ok((ActionOutcome::NoReload, None));
+        }
+        if matches!(action.dispatch, ActionDispatch::Operation(_)) {
+            return Err(Self::denied());
         }
         self.previews.remove(&key);
         ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
@@ -177,6 +187,35 @@ impl ActionState {
             ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
             return Err(Self::denied());
         }
+        let prepared = PreparedSubmit {
+            data: pending.data.clone(),
+            success_message: pending.success_message.clone(),
+        };
+        if let (ActionScope::Record, ActionTarget::Bulk(ids)) = (action.scope, &target) {
+            if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
+                self.authorize_target(resource, action, &target, ctx)
+                    .await?;
+            }
+            let result = self
+                .run_each_prepared(
+                    resource,
+                    action,
+                    ids,
+                    &key,
+                    prepared,
+                    &pending.confirm_tokens,
+                    ctx,
+                )
+                .await?;
+            if matches!(
+                result.0,
+                ActionOutcome::Succeeded | ActionOutcome::BulkCallFailed
+            ) {
+                self.previews.remove(&key);
+                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+            }
+            return Ok(result);
+        }
         if let ActionDispatch::Operation(backend) = &action.dispatch {
             let req = RawOperationRequest {
                 viewer: ctx.viewer().clone(),
@@ -192,10 +231,6 @@ impl ActionState {
             self.authorize_target(resource, action, &target, ctx)
                 .await?;
         }
-        let prepared = PreparedSubmit {
-            data: pending.data,
-            success_message: pending.success_message,
-        };
         let result = self
             .run_prepared(
                 resource,

@@ -4,12 +4,72 @@ use super::backend::{ActionDispatch, RawActionTarget, RawOperationRequest};
 use super::bulk::{BulkItemFailure, BulkReport, format_bulk_report};
 use super::execute::ActionOutcome;
 use super::procedure::{self, denied};
+use super::submit::PreparedSubmit;
 use super::{ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
 use crate::fly::{ResourceContract, ResourceError};
 use crate::sdui::{EventCtx, modal_scope};
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 impl ActionState {
+    pub(super) async fn authorize_each_non_operation<R: ResourceContract>(
+        &self,
+        resource: &R,
+        action: &ResourceAction,
+        ids: &[R::Id],
+        ctx: &EventCtx<'_>,
+    ) -> Result<(), ResourceError> {
+        if matches!(action.dispatch, ActionDispatch::Operation(_)) {
+            return Ok(());
+        }
+        let granted = match &action.dispatch {
+            ActionDispatch::Procedure(_) => {
+                let grants = self.allowed.get(&action.name).ok_or_else(denied)?;
+                ids.iter().all(|id| grants.contains(&Some(id.to_string())))
+            }
+            ActionDispatch::HostContract => !authorize_bounded(
+                ids.iter()
+                    .map(|id| resource.authorize_action(ctx.viewer(), &action.name, Some(id))),
+            )
+            .await?
+            .contains(&false),
+            ActionDispatch::Operation(_) => unreachable!(),
+        };
+        if !granted {
+            return Err(Self::denied());
+        }
+        Ok(())
+    }
+
+    pub(super) async fn authorize_each_operation_submission(
+        &self,
+        backend: &std::sync::Arc<dyn super::ActionBackend>,
+        ids: impl IntoIterator<Item = String>,
+        data: &Value,
+        confirm_tokens: &BTreeMap<String, String>,
+        ctx: &EventCtx<'_>,
+    ) -> Result<(), ResourceError> {
+        let viewer = ctx.viewer();
+        let granted = !authorize_bounded(ids.into_iter().map(|id| {
+            let confirm_token = confirm_tokens.get(&id).cloned();
+            let req = RawOperationRequest {
+                viewer: viewer.clone(),
+                target: RawActionTarget::Record(id),
+                data: data.clone(),
+                idempotency_key: None,
+                confirm_token,
+            };
+            async move { backend.authorize_submission(&req).await }
+        }))
+        .await?
+        .contains(&false);
+        if !granted {
+            return Err(Self::denied());
+        }
+        Ok(())
+    }
+
     /// 一行失败不拦后面的行，回执写明成功数与每条失败原因。
     pub(super) async fn run_each<R: ResourceContract>(
         &self,
@@ -20,24 +80,8 @@ impl ActionState {
         selection: Option<&[String]>,
         ctx: &mut EventCtx<'_>,
     ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
-        if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
-            let granted = match &action.dispatch {
-                ActionDispatch::Procedure(_) => {
-                    let grants = self.allowed.get(&action.name).ok_or_else(denied)?;
-                    ids.iter().all(|id| grants.contains(&Some(id.to_string())))
-                }
-                ActionDispatch::HostContract => !authorize_bounded(
-                    ids.iter()
-                        .map(|id| resource.authorize_action(ctx.viewer(), &action.name, Some(id))),
-                )
-                .await?
-                .contains(&false),
-                ActionDispatch::Operation(_) => unreachable!(),
-            };
-            if !granted {
-                return Err(Self::denied());
-            }
-        }
+        self.authorize_each_non_operation(resource, action, ids, ctx)
+            .await?;
         let Some(prepared) = self.prepare_submit(action, key, None, selection, None, ctx)? else {
             if matches!(action.dispatch, ActionDispatch::HostContract) {
                 crate::fly::resource::denied::rejected_on(
@@ -52,27 +96,34 @@ impl ActionState {
             }
             return Ok((ActionOutcome::NoReload, None));
         };
+        self.run_each_prepared(resource, action, ids, key, prepared, &BTreeMap::new(), ctx)
+            .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn run_each_prepared<R: ResourceContract>(
+        &self,
+        resource: &R,
+        action: &ResourceAction,
+        ids: &[R::Id],
+        key: &str,
+        prepared: PreparedSubmit,
+        confirm_tokens: &BTreeMap<String, String>,
+        ctx: &mut EventCtx<'_>,
+    ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
         if let ActionDispatch::Operation(backend) = &action.dispatch {
-            let viewer = ctx.viewer();
-            let data = &prepared.data;
-            let granted = !authorize_bounded(ids.iter().map(|id| {
-                let req = RawOperationRequest {
-                    viewer: viewer.clone(),
-                    target: RawActionTarget::Record(id.to_string()),
-                    data: data.clone(),
-                    idempotency_key: None,
-                    confirm_token: None,
-                };
-                async move { backend.authorize_submission(&req).await }
-            }))
-            .await?
-            .contains(&false);
-            if !granted {
-                return Err(Self::denied());
-            }
+            self.authorize_each_operation_submission(
+                backend,
+                ids.iter().map(ToString::to_string),
+                &prepared.data,
+                confirm_tokens,
+                ctx,
+            )
+            .await?;
         }
         let (mut succeeded_ids, mut failed) = (Vec::new(), Vec::new());
         for id in ids {
+            let raw_id = id.to_string();
             let target = ActionTarget::Record(id.clone());
             let called = match &action.dispatch {
                 ActionDispatch::Procedure(name) => {
@@ -87,10 +138,10 @@ impl ActionState {
                 ActionDispatch::Operation(backend) => {
                     let req = RawOperationRequest {
                         viewer: ctx.viewer().clone(),
-                        target: RawActionTarget::Record(id.to_string()),
+                        target: RawActionTarget::Record(raw_id.clone()),
                         data: prepared.data.clone(),
                         idempotency_key: None,
-                        confirm_token: None,
+                        confirm_token: confirm_tokens.get(&raw_id).cloned(),
                     };
                     backend.execute(&req).await
                 }
@@ -101,9 +152,9 @@ impl ActionState {
                 }
             };
             match called {
-                Ok(()) => succeeded_ids.push(id.to_string()),
+                Ok(()) => succeeded_ids.push(raw_id),
                 Err(error) => failed.push(BulkItemFailure::new(
-                    id.to_string(),
+                    raw_id,
                     Some(error.localized_message(&ctx)),
                 )),
             }
@@ -149,19 +200,28 @@ impl ActionState {
         let Some(prepared) = self.prepare_submit(action, key, None, selection, None, ctx)? else {
             return Ok((ActionOutcome::NoReload, None));
         };
+        self.run_standalone_each_prepared(action, ids, key, prepared, &BTreeMap::new(), ctx)
+            .await
+    }
+
+    pub(super) async fn run_standalone_each_prepared(
+        &self,
+        action: &ResourceAction,
+        ids: &[String],
+        key: &str,
+        prepared: PreparedSubmit,
+        confirm_tokens: &BTreeMap<String, String>,
+        ctx: &mut EventCtx<'_>,
+    ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
         if let ActionDispatch::Operation(backend) = &action.dispatch {
-            for id in ids {
-                let req = RawOperationRequest {
-                    viewer: ctx.viewer().clone(),
-                    target: RawActionTarget::Record(id.clone()),
-                    data: prepared.data.clone(),
-                    idempotency_key: None,
-                    confirm_token: None,
-                };
-                if !backend.authorize_submission(&req).await? {
-                    return Err(Self::denied());
-                }
-            }
+            self.authorize_each_operation_submission(
+                backend,
+                ids.iter().cloned(),
+                &prepared.data,
+                confirm_tokens,
+                ctx,
+            )
+            .await?;
         }
         let (mut succeeded, mut failed) = (0usize, Vec::new());
         for id in ids {
@@ -172,7 +232,7 @@ impl ActionState {
                         target: RawActionTarget::Record(id.clone()),
                         data: prepared.data.clone(),
                         idempotency_key: None,
-                        confirm_token: None,
+                        confirm_token: confirm_tokens.get(id).cloned(),
                     };
                     backend.execute(&req).await
                 }

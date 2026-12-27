@@ -14,6 +14,7 @@ pub(super) struct PendingActionPreview {
     pub data: Value,
     pub success_message: String,
     pub confirm_token: Option<String>,
+    pub confirm_tokens: BTreeMap<String, String>,
 }
 
 pub(crate) struct ActionState {

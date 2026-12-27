@@ -259,7 +259,7 @@ impl DashboardWidget for TenantOrders {
 
 | 积木 | 核心能力与常用方法 |
 | --- | --- |
-| `FlyForm` | 有状态表单控制器：`new()` / `scoped(name)` 支持同页多表单隔离；`version_field` 开启乐观锁与断线重挂恢复（`DraftVersion`）；`load` / `reload` 预取 `Select::options_async`；`submit_with` / `save_and_reload` / `prepare_submit` / `finish_save` / `finish_reload` 处理校验、脱水、文本 trim、字段错与受保护刷新态（`FlyFormOutcome`、`FlyFormSubmitRejection`）；`on_change` 接服务端回调，`upload_page` 绑上传上下文，`without_confirm_leave()` 关离开确认；渲染传 `FlyFormRender`（默认无强制取消键，支持 `.with_read_only()`、`.submit_label()` 与 `.cancel()`）。默认动作名 `ACTION_FORM_SAVE` / `ACTION_FORM_RELOAD` |
+| `FlyForm` | 有状态表单控制器：`new()` / `scoped(name)` 支持同页多表单隔离；`version_field` 开启乐观锁与断线重挂恢复（`DraftVersion`），同页多表单按各自作用域独立保留记录、版本与恢复签章，与注册和渲染顺序无关；`load` / `reload` 预取 `Select::options_async`；`submit_with` / `save_and_reload` / `prepare_submit` / `finish_save` / `finish_reload` 处理校验、脱水、文本 trim、字段错与受保护刷新态（`FlyFormOutcome`、`FlyFormSubmitRejection`）；`on_change` 接服务端回调，`upload_page` 绑上传上下文，`without_confirm_leave()` 关离开确认；渲染传 `FlyFormRender`（默认无强制取消键，支持 `.with_read_only()`、`.submit_label()` 与 `.cancel()`）。默认动作名 `ACTION_FORM_SAVE` / `ACTION_FORM_RELOAD` |
 | `PageTabs` | URL 同步的顶部维度切换栏：以 `PageTabItem` 声明项（支持 `.badge()`、`.icon()`、`.with_disabled()`）；`query_key` 定制参数名（默认 `"tab"`），`without_single_tab_bar()` 在仅剩一项时隐藏，`reset_query_keys` 切换时清附属表分页键；`sync_mount` / `sync_location` 解析当前项（未知或禁用项自动回退），`handle_event` 处理 `ACTION_SELECT_PAGE_TAB`；无外框渲染且带 `data-livecell-navigate="true"` 协同离开确认。辅以 `parse_tab_query` / `with_tab_query` |
 | `PageActions` | 独立页头与工具区动作控制器：仅接收 `ResourceAction::page(name)`，默认 fail-closed；`refresh` 并发裁决权限并支持 `.run(procedure)`（`bound_procedures()` 供面板注册期核验），`allow_all` 供已由页面级授权覆盖的自定义动作放行；复用页头 3 键上限、溢出「更多」、危险分隔线、Popconfirm 与 Modal 独立作用域校验；支持 `match_call` / `validate_call` / `execute_procedure` / `finish_call` 两步分派避免借用冲突，也可一步调用 `dispatch`（返回 `PageActionOutcome`） |
 | `FlyTable` | 独立嵌入式数据表：封装 `TableState`、`PanelDefaults` 继承、URL 同步（`.without_url_sync()` 可关闭）、异步筛选选项与空态/无匹配渲染；提供 `defaults`、`default_sort`、`pagination_mode`、`filter_tabs`、`set_source`、`mount`、`reload`、`reload_with_source`、`handle_event` 与 `schema_state` |
@@ -1151,7 +1151,7 @@ impl ResourceContract for ChannelsResource {
 - **`ActionScope::Page`** 显示在列表、新建、详情、编辑页的页头（无目标记录 ID）。
 - **`ActionScope::Record`** 显示在列表行尾操作列，以及详情、编辑页头。
 - **`ActionScope::Bulk`** 列表勾选记录后出现在底部浮动 `ActionBar` 中（单批上限 100 条）。
-- **`.also_bulk()`** 让 `Record` 动作同时进 `ActionBar`。Fly 对选中的每一行各调一次同名 `authorize_action` 与 `run_action`，目标是 `ActionTarget::Record`，授权层不用另设批量动作名。一行失败不影响后面的行，结束后提示「成功 N 条，失败 M 条」并列出每条失败原因。
+- **`.also_bulk()`** 让 `Record` 动作同时进 `ActionBar`。Fly 对选中的每一行各调一次同名 `authorize_action` 与 `run_action`，目标是 `ActionTarget::Record`，授权层不用另设批量动作名；若动作同时开启了两步预览（`.with_preview()` 或 `OperationAction::preview()`），批量栏先逐行执行只读预览并汇总确认摘要，确认后再逐行执行，预览阶段不执行写操作。一行失败不影响后面的行，结束后提示「成功 N 条，失败 M 条」并列出每条失败原因。
 
 声明一个带弹窗输入与多语言成功通知的行级动作（成功文案用 `Text::msg(key)` 或字面量传给 `.success_notification(..)`，详见 [FLY-DESIGN](FLY-DESIGN.md)）。
 

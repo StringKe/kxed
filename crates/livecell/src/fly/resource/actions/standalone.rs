@@ -7,7 +7,6 @@ use super::bulk::{BulkReport, format_bulk_report};
 use super::execute::ActionOutcome;
 use super::preview::CallPhase;
 use super::procedure::{self, Judge, denied};
-use super::state::PendingActionPreview;
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::ResourceError;
 use crate::fly::resource::access::{authorize_bounded, settle_row};
@@ -135,55 +134,39 @@ impl ActionState {
         ctx: &mut EventCtx<'_>,
         selection: Option<&[String]>,
     ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
-        let (target, key, selected) = self.raw_target(action, params, selection)?;
-        let raw_id = (action.scope == ActionScope::Record)
-            .then(|| params.first().and_then(Value::as_str))
-            .flatten();
-        if phase == CallPhase::Execute && action.has_preview() {
-            let Some(pending) = self.previews.get(&key).cloned() else {
-                return Err(Self::denied());
-            };
-            if pending.target != target {
-                self.previews.remove(&key);
-                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
-                return Err(Self::denied());
+        match phase {
+            CallPhase::Preview => {
+                self.run_standalone_preview(action, params, ctx, selection)
+                    .await
             }
-            if let ActionDispatch::Operation(backend) = &action.dispatch {
-                let req = RawOperationRequest {
-                    viewer: ctx.viewer().clone(),
-                    target: target.clone(),
-                    data: pending.data.clone(),
-                    idempotency_key: None,
-                    confirm_token: pending.confirm_token.clone(),
-                };
-                if !backend.authorize_submission(&req).await? {
-                    return Err(Self::denied());
-                }
-            } else {
-                self.authorize_standalone(action, &target, ctx).await?;
+            CallPhase::Execute if action.has_preview() => {
+                self.run_standalone_confirmed(action, params, ctx, selection)
+                    .await
             }
-            let result = self
-                .execute_standalone_prepared(
-                    action,
-                    &target,
-                    &key,
-                    pending.data,
-                    pending.success_message,
-                    pending.confirm_token,
-                    ctx,
-                )
-                .await?;
-            if result.0 == ActionOutcome::Succeeded {
-                self.previews.remove(&key);
-                ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
+            CallPhase::Execute => {
+                self.run_standalone_execute(action, params, ctx, selection)
+                    .await
             }
-            return Ok(result);
+            CallPhase::PreviewBack => unreachable!(),
         }
+    }
+
+    async fn run_standalone_execute(
+        &mut self,
+        action: &ResourceAction,
+        params: &[Value],
+        ctx: &mut EventCtx<'_>,
+        selection: Option<&[String]>,
+    ) -> Result<(ActionOutcome, Option<String>), ResourceError> {
+        let (target, key, selected) = self.raw_target(action, params, selection)?;
         if let (ActionScope::Record, RawActionTarget::Bulk(ids)) = (action.scope, &target) {
             return self
                 .run_standalone_each(action, ids, &key, selection, ctx)
                 .await;
         }
+        let raw_id = (action.scope == ActionScope::Record)
+            .then(|| params.first().and_then(Value::as_str))
+            .flatten();
         if !matches!(action.dispatch, ActionDispatch::Operation(_)) {
             self.authorize_standalone(action, &target, ctx).await?;
         }
@@ -201,21 +184,6 @@ impl ActionState {
             };
             if !backend.authorize_submission(&req).await? {
                 return Err(Self::denied());
-            }
-            if phase == CallPhase::Preview
-                && let Some(preview) = backend.preview(&req).await?
-            {
-                self.previews.insert(
-                    key.clone(),
-                    PendingActionPreview {
-                        target: target.clone(),
-                        data: prepared.data,
-                        success_message: prepared.success_message,
-                        confirm_token: preview.confirm_token.clone(),
-                    },
-                );
-                ctx.write_field(modal_field(&key, "$confirm"), preview.to_confirm_json());
-                return Ok((ActionOutcome::NoReload, None));
             }
         }
         self.execute_standalone_prepared(
@@ -259,7 +227,7 @@ impl ActionState {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn execute_standalone_prepared(
+    pub(super) async fn execute_standalone_prepared(
         &self,
         action: &ResourceAction,
         target: &RawActionTarget,
