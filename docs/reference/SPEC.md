@@ -428,6 +428,7 @@ flowchart TD
 | `IpError` | `Lookup`：MMDB 记录损坏无法解码 | 500 | `ip_lookup_failed` |
 | `SettingsError` | `VersionConflict`：乐观锁版本号不匹配，未写入（`Settled`） | 409 | `settings_version_conflict` |
 | `SettingsError` | `TooLarge`：序列化后超出 `MAX_SETTINGS_BYTES` | 422 | `settings_too_large` |
+| `SettingsError` | `NestedDecodeFailed`：存储中的嵌套对象无法按当前类型解析，拒绝保存并保留原版本（`Settled`，消息指明失败键名） | 422 | `settings_nested_decode_failed` |
 | `SettingsError` | `Unavailable`：连接获取失败或被锁等待/死锁拒绝，未生效（`NotExecuted`） | 503 | `settings_unavailable` |
 | `SettingsError` | `Indeterminate`：保存语句发出后断连，需重读核对版本后再决定是否重试 | 504 | `settings_indeterminate` |
 | `SettingsError` | `Storage`（响应体固定为 `internal error`） | 500 | `settings_failed` |

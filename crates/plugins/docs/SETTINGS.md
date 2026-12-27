@@ -122,8 +122,9 @@ async fn read_trial_days(ctx: AppCtx) -> Result<u32, AppErr> {
 
 | 变更 | 读写行为 |
 | --- | --- |
-| 给设置组增加字段 | 旧记录缺少的字段取默认值 |
-| 删除或重命名字段 | 保存时保留未知 JSON 键。重命名还需自行迁移旧值 |
+| 给设置组增加顶层字段 | 旧记录缺少的顶层字段取默认值 |
+| 删除或重命名顶层字段 | 仅保留顶层未知 JSON 键，不做递归合并。重命名还需自行迁移旧值 |
+| 嵌套结构体增删或重命名字段 | 为嵌套类型加上 `#[serde(default)]`（或在字段上加默认值），或先迁移旧数据。嵌套对象解析失败时，读取按该字段的默认值回退并告警，保存会返回 422 `settings_nested_decode_failed`（指明失败的键名）并保留原版本。带 `#[serde(default)]` 时删去的子键不会自动保留，改名或需保留旧子键须先迁移或显式承接；数组与动态映射（如 `Vec`、`HashMap`）按整字段整体替换 |
 | 同一程序把两个类型声明成同名设置组 | `config check` 和启动都会报错。参见[派生宏](../../macros/README.md) |
 
 开启 `SettingsPlugin::new().with_audit_log()` 后，插件会一并声明审计表迁移。上面的手动迁移示例关闭了自动聚合，需自行加入 `audit::history_migrations()`。成功保存会在同一事务写入 `kxed_audit_log`，记录组名、新版本和变化的字段名，省略字段值。详见[审计变更历史](../../../docs/reference/AUDIT.md#变更历史)。
@@ -173,6 +174,7 @@ fn billing_panel(panel: Panel, app: AppCtx) -> Panel {
 | `SettingsError` 变体 | HTTP 状态码与错误码 | 重试与处置建议 |
 |---|---|---|
 | 版本号不匹配 | 409 `settings_version_conflict` | `Settled`：重新调用 `ctx.settings::<T>()` 读取最新值修改后再保存 |
+| 嵌套对象无法按当前类型解析 | 422 `settings_nested_decode_failed` | `Settled`：错误信息指明解析失败的键名，原版本未被覆盖；为嵌套类型补 `#[serde(default)]` 或先迁移旧数据 |
 | 数据库借池失败、读断连或锁冲突 | 503 `settings_unavailable` | `NotExecuted`：写入未生效，可直接重试 |
 | 保存语句发出后连接中断 | 504 `settings_indeterminate` | `Indeterminate`：可能已落库，先重读核对版本与字段值，勿盲目原样重发 |
 | 其他存储异常 | 500 `settings_failed` | 错误详情仅写服务端日志，响应体脱敏 |

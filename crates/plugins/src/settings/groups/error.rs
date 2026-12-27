@@ -10,6 +10,11 @@ pub enum SettingsError {
     VersionConflict(String),
     /// 整组序列化后超过 `MAX_SETTINGS_BYTES`。
     TooLarge(String),
+    /// 存储中的嵌套对象无法按当前类型解析，拒绝保存以免用默认值覆盖原有子字段。
+    NestedDecodeFailed {
+        group: String,
+        fields: Vec<String>,
+    },
     /// 设置表所在的数据库暂时不可达，语句没有执行；调用方可重试。
     Unavailable,
     /// 保存的语句发出后断连，这次保存可能已经写入：重读后核对版本与取值，不要原样重发。
@@ -61,6 +66,13 @@ impl fmt::Display for SettingsError {
                 "settings `{group}` were saved by someone else; read them again and retry"
             ),
             Self::TooLarge(group) => write!(f, "settings `{group}` are larger than the limit"),
+            Self::NestedDecodeFailed { group, fields } => {
+                let keys = fields.join(", ");
+                write!(
+                    f,
+                    "settings `{group}` cannot be saved because stored nested object key(s) failed to decode: {keys}; add #[serde(default)] or migrate stored data first"
+                )
+            }
             Self::Unavailable => f.write_str("settings storage is unavailable"),
             Self::Indeterminate => f.write_str(
                 "the settings database connection was lost during the save; it may have been written",
@@ -76,6 +88,11 @@ impl std::error::Error for SettingsError {}
 kxed_core::impl_call_failure!(SettingsError {
     SettingsError::VersionConflict(_) => ("settings_version_conflict", Settled, CONFLICT),
     SettingsError::TooLarge(_) => ("settings_too_large", Settled, UNPROCESSABLE_ENTITY),
+    SettingsError::NestedDecodeFailed { .. } => (
+        "settings_nested_decode_failed",
+        Settled,
+        UNPROCESSABLE_ENTITY
+    ),
     SettingsError::Unavailable => ("settings_unavailable", NotExecuted, SERVICE_UNAVAILABLE),
     SettingsError::Indeterminate => ("settings_indeterminate", Indeterminate, GATEWAY_TIMEOUT),
     SettingsError::Storage(_) => ("settings_failed", Settled, internal),

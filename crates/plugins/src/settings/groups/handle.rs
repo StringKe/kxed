@@ -66,7 +66,8 @@ impl Groups {
     }
 
     /// 写入以 `version` 为条件；重读失败不改变已确定的写入或冲突结果。
-    /// 新值叠在这一版本的存储值上，`T` 不认识的键（字段改名或删掉之前写下的）原样留着。
+    /// 新值只按顶层键叠在这一版本的存储值上，`T` 不认识的顶层键（字段改名或删掉之前写下的）原样留着；
+    /// 若存储中即将被覆盖的嵌套对象无法按 `T` 解析，拒绝保存并保留原版本。
     pub(crate) async fn save<T: SettingsGroup>(
         &self,
         value: Value,
@@ -82,6 +83,21 @@ impl Groups {
         };
         let mut changed = Vec::new();
         if let Value::Object(fields) = value {
+            let unreadable = unreadable_nested_fields::<T>(&stored, &fields);
+            if !unreadable.is_empty() {
+                record_op(
+                    "group.save",
+                    T::NAME,
+                    "nested decode failed",
+                    started,
+                    "error",
+                    true,
+                );
+                return Err(SettingsError::NestedDecodeFailed {
+                    group: T::NAME.to_owned(),
+                    fields: unreadable,
+                });
+            }
             changed = fields
                 .iter()
                 .filter(|(key, value)| stored.get(*key) != Some(*value))
@@ -231,9 +247,45 @@ pub(crate) fn decode<T: SettingsGroup>(stored: &Value) -> T {
             tracing::warn!(
                 group = T::NAME,
                 field = key.as_str(),
-                "a stored setting no longer matches its field; reading the default for it until the next save"
+                "a stored setting no longer matches its field; reading the default for it"
             );
         }
     }
     serde_json::from_value(Value::Object(readable)).unwrap_or_default()
+}
+
+/// 找出 `stored` 中本次保存会覆盖、且当前类型 `T` 无法解析的嵌套对象键。
+/// 整组能正常解析时返回空；仅检查存储为 JSON 对象的键，不做递归合并。
+fn unreadable_nested_fields<T: SettingsGroup>(
+    stored: &Map<String, Value>,
+    incoming: &Map<String, Value>,
+) -> Vec<String> {
+    if stored.is_empty() {
+        return Vec::new();
+    }
+    let Value::Object(base) = serde_json::to_value(T::default()).unwrap_or(Value::Null) else {
+        return Vec::new();
+    };
+    let mut merged = base.clone();
+    merged.extend(
+        stored
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
+    if serde_json::from_value::<T>(Value::Object(merged)).is_ok() {
+        return Vec::new();
+    }
+    let mut failed = Vec::new();
+    for (key, value) in stored {
+        if !value.is_object() || !incoming.contains_key(key) {
+            continue;
+        }
+        let mut candidate = base.clone();
+        candidate.insert(key.clone(), value.clone());
+        if serde_json::from_value::<T>(Value::Object(candidate)).is_err() {
+            failed.push(key.clone());
+        }
+    }
+    failed.sort();
+    failed
 }

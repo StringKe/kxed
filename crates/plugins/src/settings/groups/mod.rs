@@ -6,6 +6,8 @@ mod error;
 mod error_tests;
 mod group;
 pub(crate) mod handle;
+#[cfg(test)]
+mod handle_tests;
 pub(crate) mod registry;
 pub(crate) mod store;
 

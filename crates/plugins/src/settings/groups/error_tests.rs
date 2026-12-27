@@ -20,6 +20,14 @@ fn errors_map_to_their_status_and_code() {
             "settings_too_large",
         ),
         (
+            SettingsError::NestedDecodeFailed {
+                group: "reports".to_owned(),
+                fields: vec!["limits".to_owned()],
+            },
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "settings_nested_decode_failed",
+        ),
+        (
             SettingsError::Unavailable,
             StatusCode::SERVICE_UNAVAILABLE,
             "settings_unavailable",
@@ -58,6 +66,14 @@ fn errors_map_to_their_status_and_code() {
         SettingsError::VersionConflict("billing".to_owned()).class(),
         FailureClass::Settled
     );
+    let nested = SettingsError::NestedDecodeFailed {
+        group: "reports".to_owned(),
+        fields: vec!["limits".to_owned(), "quota".to_owned()],
+    };
+    assert_eq!(nested.class(), FailureClass::Settled);
+    let nested_app = AppErr::from(nested);
+    assert!(nested_app.to_string().contains("limits"), "{nested_app}");
+    assert!(nested_app.to_string().contains("quota"), "{nested_app}");
 }
 
 /// 服务端拒绝语句的错误码，SQLSTATE 40001 是序列化冲突。
