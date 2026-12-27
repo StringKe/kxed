@@ -21,7 +21,9 @@
 }
 
 /* 选中的是空值项（筛选的「全部」）时文字是占位，与输入框 ::placeholder 同色；服务端渲染与前端选中都维护 aria-selected，不必另设状态。 */
-.kxed-select-panel:has(> .kxed-select-dropdown [role="option"][data-kxed-value=""][aria-selected="true"]) > .kxed-select-trigger > .kxed-select-trigger-text {
+.kxed-select-panel:has(> .kxed-select-dropdown [role="option"][data-kxed-value=""][aria-selected="true"]) > .kxed-select-trigger > .kxed-select-trigger-text,
+.kxed-select-trigger .kxed-tree-select-placeholder {
+  /* 多选与可搜索下拉的占位不依赖 tree.css：页面上没有树控件时它不加载。 */
   color: var(--kxed-placeholder);
 }
 

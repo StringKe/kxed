@@ -232,7 +232,7 @@ impl MoneyInput {
             .attr("autocomplete", "off")
             .name(&prepared.name)
             .attr("value", &display)
-            .attr("style", MONEY_STYLE)
+            .base_style(MONEY_STYLE)
             .data("kxed-money", "")
             .data("kxed-money-scale", scale.to_string())
             .data("kxed-tabular-nums", "true");

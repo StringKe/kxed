@@ -16,8 +16,17 @@ export function stageField(marker: string) {
   staged.add(marker)
 }
 
+export function unstageField(marker: string) {
+  staged.delete(marker)
+}
+
 export function clearStagedFields() {
   staged.clear()
+}
+
+// 暂存的开合服务端还不知道，重绘仍按旧状态渲染 `open`：折叠层以浏览器侧为准。
+export function keepsClientOpen(element: Element, name: string): boolean {
+  return name === 'open' && staged.has(FIELD_PREFIX + element.getAttribute('data-kxed-fold'))
 }
 
 // 服务端不知道非 live 字段与尚未发出的 $set 暂存的当前值，morph 会把改过的 hidden 载体打回渲染值；hooks.morph 据此保留浏览器侧的值。
@@ -83,9 +92,10 @@ export class DeferredFields {
     }
     const values = new Map<string, unknown>()
     for (const [marker, elements] of groups) {
-      if (!elements.some((element) => touched.has(element) || isControlDirty(element))) continue
-      // 单选组与多选勾选框组由 fieldValue 在同一绑定内收集整组，读任一成员即可。
-      const value = fieldValue(elements[0])
+      // 同一路径可能摆了两份控件（基础筛选与高级搜索面板同键），要读改过的那一份；单选组与多选勾选框组由 fieldValue 收集整组。
+      const edited = elements.find((element) => touched.has(element) || isControlDirty(element))
+      if (!edited) continue
+      const value = fieldValue(edited)
       if (value !== undefined) values.set(marker, value)
     }
     return values

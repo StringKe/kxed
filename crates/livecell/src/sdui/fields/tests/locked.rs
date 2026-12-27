@@ -48,7 +48,10 @@ const ITEM_BUTTONS: [&str; 4] = [
 const TAG_REMOVE: &str = "class=\"kxed-close-button kxed-tag-close\"";
 
 fn assert_no_collection_buttons(html: &str) {
-    for button in ITEM_BUTTONS.iter().chain([&TAG_REMOVE]) {
+    for button in ITEM_BUTTONS
+        .iter()
+        .chain([&TAG_REMOVE, &"data-livecell-reorder-params"])
+    {
         assert!(!html.contains(button), "{button} in {html}");
     }
 }

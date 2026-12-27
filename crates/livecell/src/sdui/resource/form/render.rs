@@ -42,8 +42,9 @@ fn render_form_shell<'a>(
     };
     let form_class = ElementKind::RESOURCE_FORM.default_classes();
     let actions_class = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
+    let columns = fields.columns_style();
     view! {
-        <div class={form_class} data-livecell-validate-scope="true">
+        <div class={form_class} style=columns.as_deref() data-livecell-validate-scope="true">
             {Lazy::new(|s| {
                 ctx.render_hook_to(FormHook::FieldsBefore, payload, s);
                 s.render(ctx.render_ref(&fields));

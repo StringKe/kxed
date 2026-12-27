@@ -67,6 +67,17 @@ impl Render {
     }
 }
 
+/// 顶部筛选栏主行的字段段落；抽屉里的草稿副本排在按钮区之后。
+pub fn bar_row(html: &str) -> &str {
+    let (_, rest) = html
+        .split_once("class=\"kxed-bar-filter-fields\"")
+        .expect("bar fields");
+    let (row, _) = rest
+        .split_once("class=\"kxed-bar-filter-actions\"")
+        .expect("bar actions");
+    row
+}
+
 /// 展开态的开始标签；table-view.css 只在 `[aria-haspopup][aria-expanded="true"]` 时把固定格抬到浮层层级。
 pub fn expanded_tags(html: &str) -> Vec<&str> {
     html.split('<')

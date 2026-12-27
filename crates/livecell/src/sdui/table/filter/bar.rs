@@ -9,7 +9,7 @@ use crate::sdui::table::query::TableCapabilities;
 
 /// 一站式筛选栏配置：组合基础/折叠筛选器、排布与可选业务高级搜索表单。
 pub struct FilterBar {
-    /// `None` 表示没显式选排布：表格取 `Bar`，宿主默认值可以改写。
+    /// `None` 表示没显式选排布：跟随表格缺省（`Bar`），宿主默认值可以改写。
     pub(crate) layout: Option<FiltersLayout>,
     pub(crate) filters: Vec<Box<dyn TableFilter>>,
     pub(crate) visible_count: usize,
@@ -96,6 +96,7 @@ impl FilterBar {
         let mut cap =
             TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()));
         for filter in &self.filters {
+            cap = cap.multi_filters(filter.multi_keys());
             let off_url = filter.off_url_keys();
             if !off_url.is_empty() {
                 cap = cap.off_url_filters(off_url);
@@ -132,6 +133,10 @@ impl TableFilter for TierOverride {
         self.inner.off_url_keys()
     }
 
+    fn multi_keys(&self) -> Vec<String> {
+        self.inner.multi_keys()
+    }
+
     fn label(&self, ctx: &ClosureCtx<'_>) -> String {
         self.inner.label(ctx)
     }
@@ -146,6 +151,10 @@ impl TableFilter for TierOverride {
 
     fn placeholder_hint(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
         self.inner.placeholder_hint(ctx)
+    }
+
+    fn has_draft(&self) -> bool {
+        self.inner.has_draft()
     }
 
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {

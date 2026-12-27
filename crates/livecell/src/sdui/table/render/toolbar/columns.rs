@@ -41,6 +41,7 @@ fn pin_button(
         _ => icons::pin_off(),
     };
     let mut button = setting_icon(frame, column, label, icon)
+        .tooltip(label.to_owned())
         .extra_attribute("data-pin-action", side.to_owned())
         .action(frame.state.pin_column_action())
         .arguments(vec![json!(column.name), json!(side)]);

@@ -217,7 +217,7 @@ async fn profile_page(
                     false,
                 ))
                 .input(
-                    password("password", "fly-account-new-password", "password", true).helper(
+                    password("password", "fly-account-new-password", "password", true).tooltip(
                         words.t_or(
                             "fly-account-password-hint",
                             "至少 12 个字符",

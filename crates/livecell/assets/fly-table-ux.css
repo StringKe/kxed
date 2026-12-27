@@ -1,12 +1,13 @@
 /* 表格 UX 增强：表行点击高亮、多级表头 ColumnGroup、紧凑表格与多列固定交互。 */
 
-/* 表行点击高亮：方便核对超宽财务/报表行，垫实色 surface 防止横向滚动时固定列透底。 */
-.kxed-table:not([data-kxed-row-highlight="false"]) .kxed-table-body .kxed-table-row:is([data-row-key], [data-livecell-key]) {
+/* 手型只给点了会进记录的格子；带控件的格子、展开格与操作格不算，与 table-row-link.ts 的判断一致。 */
+.kxed-table-row:has(> .kxed-table-cell [data-kxed-row-link]) > .kxed-table-cell:not(.kxed-table-expand-cell, :has(input, select, textarea, [role="combobox"], [role="switch"], .kxed-action-select, > .kxed-table-row-actions)) {
   cursor: pointer;
 }
 
-.kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell {
-  background: var(--kxed-subtle);
+/* 表行点击高亮：方便核对超宽财务/报表行。 */
+.kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) {
+  --kxed-table-row-bg: var(--kxed-subtle);
 }
 
 /* 多级表头 ColumnGroup：基于表头底色轻度分层，明暗主题均不与固定列表头色块撕裂。 */
@@ -39,7 +40,7 @@
   border-inline-end: 0;
 }
 
-.kxed-repeater-table > table,
+.kxed-repeater-table-scroll > table,
 .kxed-repeatable-table > table {
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);

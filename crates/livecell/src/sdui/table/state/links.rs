@@ -15,6 +15,31 @@ impl TableState {
         }
     }
 
+    /// 把 `base` 接上表格当前的查询串：与 [`Self::url_for`] 同一套键，不带页码、游标与每页条数。下载与报表地址用它拿到列表此刻的范围。`base` 里已有的键以 `base` 为准。与默认值相同的条件不写出，读这个地址的一方要带同一份默认值解析。
+    pub fn url_with_query(&self, base: &str) -> String {
+        let mut query = self.query.clone();
+        query.set_per_page(self.defaults.per_page());
+        let fixed = base.split_once('?').map_or("", |(_, fixed)| fixed);
+        // 解析端同名键取最后一个值，接在后面的重复键会盖掉固定参数。
+        let repeats_fixed = |pair: &str| {
+            form_urlencoded::parse(pair.as_bytes()).any(|(key, _)| {
+                form_urlencoded::parse(fixed.as_bytes()).any(|(taken, _)| taken == key)
+            })
+        };
+        let encoded = self
+            .url
+            .encode(&self.location_query, &query, &self.defaults)
+            .split('&')
+            .filter(|pair| !repeats_fixed(pair))
+            .collect::<Vec<_>>()
+            .join("&");
+        match (encoded.is_empty(), base.contains('?')) {
+            (true, _) => base.to_owned(),
+            (false, true) => format!("{base}&{encoded}"),
+            (false, false) => format!("{base}?{encoded}"),
+        }
+    }
+
     /// 当前查询与地址栏是否一致。列显隐、列顺序与密度这类事件返回 `Unchanged`，但同样要写回 URL；产品据此在 `Unchanged` 时决定要不要调用 `sync_url`。
     pub fn matches_location(&self) -> bool {
         self.url.decode(&self.location_query, &self.defaults) == self.query
@@ -181,6 +206,16 @@ impl TableState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_parameters_of_the_base_beat_same_named_location_keys() {
+        let mut state = TableState::new("orders", crate::sdui::table::MemoryRecords::new([]));
+        state.read_location("/orders", Some("export_tz=UTC&keep=1"));
+        assert_eq!(
+            state.url_with_query("/export?export_tz=Asia/Dubai"),
+            "/export?export_tz=Asia/Dubai&keep=1"
+        );
+    }
 
     #[test]
     fn table_source_filters_follow_the_highlight_after_tab_set_changes() {

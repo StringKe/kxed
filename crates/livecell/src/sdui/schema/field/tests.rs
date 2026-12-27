@@ -136,6 +136,36 @@ fn column_span_reaches_the_wrapper_as_responsive_custom_properties() {
 }
 
 #[test]
+fn extra_attribute_style_and_class_join_the_framework_values() {
+    let html = render(|field| {
+        field
+            .column_span_full()
+            .extra_attribute("style", "color:red")
+            .extra_attribute("class", "own")
+    });
+    assert!(
+        html.contains("style=\"--kxed-span-full:1 / -1;color:red\""),
+        "{html}"
+    );
+    assert!(html.contains("class=\"own kxed-field\""), "{html}");
+
+    // 控件上的框架声明写在调用方之后，仍要排在前面。
+    let textarea = crate::sdui::Textarea::make("note")
+        .autosize()
+        .min_rows(2u16)
+        .extra_input_attribute("style", "color:red");
+    let errors = BTreeMap::new();
+    let state = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, true);
+    let html = textarea.render_schema_to_string(&ctx);
+    assert!(
+        html.contains("style=\"--kxed-textarea-min-rows: 2;color:red\""),
+        "{html}"
+    );
+}
+
+#[test]
 fn tooltip_joins_the_describedby_list_instead_of_replacing_it() {
     let html = render(|field| {
         field

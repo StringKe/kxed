@@ -117,6 +117,8 @@ fn a_collapsible_section_moves_the_suffix_into_the_body() {
         summary_end < toggle && toggle < header_extra && header_extra < name,
         "{html}"
     );
+    // 默认两列的正文里，后缀独占一行而不是和第一个字段同排。
+    assert!(html.contains("<div><div class=\"kxed-field "), "{html}");
     assert!(!html.contains("kxed-section-suffix"), "{html}");
 
     // 折叠分节的 header 槽位内字段同样参与派生收集与校验。

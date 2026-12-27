@@ -4,6 +4,7 @@ import { applyCopyFeedback, writeClipboardText } from './copy'
 import type { KxedPlugin } from './hooks'
 import { applyColumnWidth, measureAutoFitWidth, MIN_COL_WIDTH, resizeColumnByKey, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
 import { preparePinnedColumns, syncPinnedColumns } from './table-grid-pin'
+import { rowLinkFor } from './table-row-link'
 
 export { syncPinnedColumns }
 
@@ -253,7 +254,7 @@ export const tableGridPlugin: KxedPlugin = {
       const cell = event.target.closest<HTMLTableCellElement>('tbody td')
       if (!cell) return
       const hit = event.target.closest(INTERACTIVE)
-      if (hit && cell.contains(hit)) return
+      if ((hit && cell.contains(hit)) || rowLinkFor(event.target)) return
       setFocusedCell(cell)
     }
 

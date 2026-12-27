@@ -118,6 +118,37 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
   }
 })
 
+test('opening a tooltip at the edge of a scroll container never lays it out as overflow', async () => {
+  const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
+  const head = `<style>body{margin:0}${css('tokens')}${css('tokens-components')}${css('overlay')}</style>`
+  const body = `
+    <div id="scroll" style="width: 200px; overflow-x: auto; text-align: right; padding-top: 60px">
+      <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" data-kxed-open-delay="0">
+        <button id="edge" type="button">...</button>
+        <span id="edge-panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="" style="white-space: nowrap">A long explanation</span>
+      </div>
+    </div>`
+  const { page, failures, close } = await openPage(browser, body, { head })
+  try {
+    // 只在布局被读取的时刻出现的溢出肉眼看不到，却会让滚动区留下滚动条；逐次读布局时记下。
+    await page.evaluate(() => {
+      window.__overflow = []
+      const scroll = document.getElementById('scroll')
+      const original = Element.prototype.getClientRects
+      Element.prototype.getClientRects = function () {
+        if (scroll.scrollWidth > scroll.clientWidth) window.__overflow.push(scroll.scrollWidth)
+        return original.call(this)
+      }
+    })
+    await page.hover('#edge')
+    await page.waitForSelector('#edge-panel[data-kxed-placement]', { timeout: 1_000 })
+    assert.deepEqual(await page.evaluate(() => window.__overflow), [])
+    assert.deepEqual(await failures(), [])
+  } finally {
+    await close()
+  }
+})
+
 test('inline data-kxed-tooltip-text reuses a single global tooltip panel with aria-describedby, hover switching, focus and Escape', async () => {
   const body = `
     <div id="host" style="--kxed-delay-hover-open: 0ms; --kxed-delay-hover-close: 40ms">

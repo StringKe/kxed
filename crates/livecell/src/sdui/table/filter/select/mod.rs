@@ -1,4 +1,4 @@
-//! 下拉筛选器：单选或多选，支持可搜索下拉与高级分层。选项值一律按字符串比对，回解成什么 JSON 形状由 `TableState::defaults` 决定。
+//! 下拉筛选器：单选或多选，支持可搜索下拉与高级分层。选项值一律按字符串比对，回解成什么 JSON 形状由 `TableState::defaults` 决定，多选一律是数组。
 
 mod control;
 
@@ -260,6 +260,13 @@ impl SelectFilter {
 impl TableFilter for SelectFilter {
     fn keys(&self) -> Vec<String> {
         vec![self.key.clone()]
+    }
+
+    fn multi_keys(&self) -> Vec<String> {
+        self.multiple
+            .then(|| self.key.clone())
+            .into_iter()
+            .collect()
     }
 
     fn label(&self, ctx: &ClosureCtx<'_>) -> String {

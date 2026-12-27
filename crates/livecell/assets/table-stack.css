@@ -1,5 +1,7 @@
-/* 窄屏堆叠：`data-stack="narrow"` 的表格在 40rem 以下把每行排成一张卡片。标题列通栏，其余列两列并排并带列名，行操作排在卡片底部，选择框贴在卡片右上角。行操作里同一个动作可以写成宽屏与窄屏两份：宽屏只显示 kxed-row-wide-only，卡片里只显示 kxed-row-narrow-only。 */
+/* 窄屏堆叠：`data-stack="narrow"` 的表格在 36rem 以下把每行排成一张卡片。标题列通栏，其余列两列并排并带列名，行操作排在卡片底部，选择框贴在卡片右上角。行操作里同一个动作可以写成宽屏与窄屏两份：宽屏只显示 kxed-row-wide-only，卡片里只显示 kxed-row-narrow-only。 */
+/* 菜单触发键另写一条：要压过 menu.css 里图标触发键的 display: inline-flex。 */
 .kxed-row-narrow-only,
+.kxed-table .kxed-menu > .kxed-row-narrow-only,
 .kxed-table:not([data-stack="narrow"]) .kxed-menu-row:has(> .kxed-popconfirm > .kxed-row-narrow-only) {
   display: none;
 }
@@ -12,6 +14,12 @@
 }
 
 @media (width < 36rem) {
+  /* 卡片里每列都带列名排开，不提供列设置。右侧区只剩它时整块收起，空 flex 项会占掉一份列间距。 */
+  .kxed-table-wrap:has(> .kxed-table-scroll > .kxed-table[data-stack="narrow"]) > .kxed-table-toolbar > .kxed-table-toolbar-options > .kxed-table-column-toggle,
+  .kxed-table-wrap:has(> .kxed-table-scroll > .kxed-table[data-stack="narrow"]) > .kxed-table-toolbar > .kxed-table-toolbar-options:has(> .kxed-table-column-toggle:only-child) {
+    display: none;
+  }
+
   .kxed-table[data-stack="narrow"] .kxed-row-wide-only {
     display: none;
   }
@@ -25,6 +33,11 @@
     min-width: 0 !important;
   }
 
+  /* 表格排成块后 caption 仍是 table-caption，会缩成最窄内容宽、一行两个字。 */
+  .kxed-table[data-stack="narrow"] > caption {
+    display: block;
+  }
+
   /* 表头收成一排排序链接：卡片没有列头，排序入口不能随之消失。 */
   .kxed-table[data-stack="narrow"] > .kxed-table-head {
     display: block;
@@ -35,6 +48,11 @@
     flex-wrap: wrap;
     gap: var(--kxed-space-2) var(--kxed-space-4);
     padding: var(--kxed-space-2) var(--kxed-space-4);
+  }
+
+  /* 没有排序列时整行不占位，卡片上方不留空条。 */
+  .kxed-table[data-stack="narrow"] > .kxed-table-head > .kxed-table-row:not(:has(.kxed-table-sort)) {
+    display: none;
   }
 
   .kxed-table[data-stack="narrow"] > .kxed-table-head .kxed-table-header-cell {

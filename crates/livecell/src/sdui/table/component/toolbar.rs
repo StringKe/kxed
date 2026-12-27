@@ -71,7 +71,7 @@ impl TableToolbar {
             extra: None,
             actions: None,
             filters: Vec::new(),
-            filters_layout: FiltersLayout::Panel,
+            filters_layout: FiltersLayout::Bar,
             filters_layout_explicit: false,
             visible_filter_count: DEFAULT_VISIBLE_FILTERS,
             bar_columns: None,
@@ -180,16 +180,10 @@ impl Table {
     /// 整组注入声明式筛选栏配置（布局、基础/高级筛选器、条件构建器与胶囊开关）。
     pub fn filter_bar(mut self, bar: FilterBar) -> Self {
         self.toolbar.filters.extend(bar.filters);
-        // 没写排布的筛选栏取 `Bar`，但不算显式声明，宿主（如 Fly 的 `PanelDefaults`）仍可经 `filters_layout_or` 改写。
-        match bar.layout {
-            Some(layout) => {
-                self.toolbar.filters_layout = layout;
-                self.toolbar.filters_layout_explicit = true;
-            }
-            None if !self.toolbar.filters_layout_explicit => {
-                self.toolbar.filters_layout = FiltersLayout::Bar;
-            }
-            None => {}
+        // 没写排布的筛选栏不算显式声明，宿主（如 Fly 的 `PanelDefaults`）仍可经 `filters_layout_or` 改写。
+        if let Some(layout) = bar.layout {
+            self.toolbar.filters_layout = layout;
+            self.toolbar.filters_layout_explicit = true;
         }
         self.toolbar.visible_filter_count = bar.visible_count;
         if let Some(columns) = bar.columns {
@@ -221,7 +215,7 @@ impl Table {
         self
     }
 
-    /// 筛选区排布，缺省是折叠面板。多种排布共用同一组筛选器、URL 键与 wire 路径。
+    /// 筛选区排布，缺省是顶部筛选栏（`Bar`）。多种排布共用同一组筛选器、URL 键与 wire 路径。
     pub fn filters_layout(mut self, layout: FiltersLayout) -> Self {
         self.toolbar.filters_layout = layout;
         self.toolbar.filters_layout_explicit = true;

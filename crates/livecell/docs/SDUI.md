@@ -151,6 +151,8 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 断点只有 36rem、48rem、62rem、75rem、88rem 五档，单位统一写 `rem`。窄屏布局以 36rem 为界（表格堆叠成卡片、筛选抽屉、通知滑入方向），导航收进抽屉以 48rem 为界。栅格 `_sm`、`_md`、`_lg` 分别从 48rem、62rem、75rem 起生效。`@media` 与 `@container` 的宽度条件只写 `(width < N)` 和 `(width >= N)`，同一档上的两条规则不会同时命中。
 
+[表单默认的两列](SDUI-FORMS.md#表单列数)不按断点切换：容器放得下两个 18rem 宽的列就排两列，否则一列。
+
 ### Token 分层
 
 组件样式仅允许引用语义层与组件层变量，禁止手写颜色、几何尺寸、字号、时长或层级字面量，也不得自建 `@keyframes`（门禁细则见 [CSS token 检查](#css-token-检查)）。
@@ -201,7 +203,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | Combobox 选项、Transfer 行 | - | 32 | - | md 8 | 14，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
 | 树行 | - | 32 | - | md 8 | 14，字重 400 | `--kxed-row-height-dense`，横向内边距 8，缩进与展开键另算 |
 | Slider | 16 | 20 | 24 | 拇指 50%、轨道 pill | - | 拇指读 `--kxed-check-size`，轨道高为拇指 3/10。RTL 下已选段从右起画 |
-| 侧边导航项 | - | 40 | - | md 8 | 14 | `--kxed-row-height-default` |
+| 侧边导航项 | - | 32 | - | md 8 | 14 | `--kxed-row-height-dense`，最小高 |
 | 表格行内操作 | - | 22 | - | md 8 | 12 | `Size::CompactXs` 的 subtle 按钮，没写变体与尺寸的行内动作取这个位置默认，删除与「更多」为灰色。空态与报错区动作（`.kxed-table-state-actions`）按自身档位显示 |
 | Wizard 步骤序号 | 24 | 32 | 40 | 50% | xs 12、sm 14、md 16 | `--kxed-step-icon` |
 | 折叠面板标题行 | 30 | 32 | 40 | 外框 md 8 | xs 12、sm 14、md 16 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default` |
@@ -260,7 +262,8 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 |---|---|---|
 | 控件、Popover、Menu、Combobox、Notification、Tooltip | 默认 md 8 | 贴地无阴影。浮层 shadow-md。Notification shadow-lg |
 | Card、Widget、列表卡片、查询区、表单 Section、Fieldset、折叠面板、Fly 详情纸面、Stat 指标卡 | md 8 | 无，只靠边框区分 |
-| Modal、会话过期弹窗 | md 8 | shadow-xl |
+| Modal | lg 16 | shadow-xl |
+| 会话过期弹窗 | md 8 | shadow-xl |
 | Drawer | 0 | shadow-xl |
 
 - 输入框、选择器和编辑器共用 `--kxed-control-border`，可编辑时悬停用 `--kxed-control-border-hover`。按钮和浮层外框用 `--kxed-border`，卡片、分组和导航分隔线用 `--kxed-divider`。
@@ -305,7 +308,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### 交互状态
 
-所有可交互组件按适用性实现下表中的视觉样式与 ARIA 状态（纯图标按钮必带 `aria-label` 与 Tooltip）。
+所有可交互组件按适用性实现下表中的视觉样式与 ARIA 状态（纯图标按钮必带 `aria-label` 与 Tooltip；图标含义明确的「列设置」与行内「更多」只带 `aria-label`）。
 
 | 状态 | 规则 |
 |---|---|
@@ -355,6 +358,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 使用原生 CSS、语义类或 `style!` 声明样式。渲染视图时，框架按需收集 `Style` 和 `Script`。
 
+- **附加属性** 字段、只读条目、表格列与操作的 `extra_attribute`（含 `extra_input_attribute`、`extra_header_attribute`）写 `class` 与 `style` 时接在框架的值后面，跨列与列宽照常生效，同名 style 声明以调用方为准。其他属性名整值覆盖。自定义字段自己拼 `AttrBag` 时用 `AttrBagExt::base_style` 写框架声明。
 - **按需样式与专属类**
   - `Slider`（`slider.css`）、`Repeater` 与 `KeyValue`（`collection.css`）等低频样式仅在渲染对应字段时下发。
   - `KeyValue` 行操作统一收入 `kxed-key-value-actions` 保持列数对齐，`FileUpload` 的删除键是 subtle 红色 ActionIcon。
@@ -364,7 +368,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
   - 单图字段有图后显示替换与删除键，换图成功前保留原图。多图字段的加号排在最后。多图建议同时声明 `keep_existing_files()`，只有追加模式下达到 `max_files` 后加号才消失。
   - 图片有访问地址时，点击在新标签页看大图。操作键在悬停或键盘聚焦时出现，触屏上常显。只读和禁用时没有加号、替换、删除与重排，`downloadable()` 的下载键保留。
   - 上传成功后图片墙立即用本地预览显示新图。`ImageUpload::without_local_preview()` 关闭本地预览。
-  - Repeater、Builder、KeyValue 与 FileUpload 的条目按钮都是标准组件：上移、下移、复制、折叠、下载为 subtle 灰色 ActionIcon，删除为 subtle 红色 ActionIcon，档位比所在字段高一档（字段默认 sm 时为 md，字段 xl 时仍为 xl）；添加条目与添加块类型为 default 变体 Button，档位与所在字段相同（默认 sm）。同一条目的操作键、Builder 的类型键与表格列设置里的移动键、固定方式键各自包在 `.kxed-button-group` 里：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px；当前固定方式为 light 主色。表格工具条的「筛选」与「列设置」入口仍是 `<details>` 的 `<summary>`，带 `kxed-button` default sm 的 class，开合与键盘行为由 details 提供。
+  - Repeater、Builder、KeyValue 与 FileUpload 的条目按钮都是标准组件：上移、下移、复制、折叠、下载为 subtle 灰色 ActionIcon，删除为 subtle 红色 ActionIcon，档位比所在字段高一档（字段默认 sm 时为 md，字段 xl 时仍为 xl）；添加条目与添加块类型为 default 变体 Button，档位与所在字段相同（默认 sm）。可排序的 Repeater 行在操作组最前面另有 `.kxed-repeater-drag` 拖动手柄，它不是按钮。同一条目的操作键、Builder 的类型键与表格列设置里的移动键、固定方式键各自包在 `.kxed-button-group` 里：组内间距为 0，首尾只留外侧圆角，相邻描边拼成 1px；当前固定方式为 light 主色。表格工具条的「筛选」与「列设置」入口仍是 `<details>` 的 `<summary>`，带 `kxed-button` default sm 的 class，开合与键盘行为由 details 提供。「列设置」入口只显示图标，名称进 `aria-label`，不带悬停说明。
 
 ### 配色与对比度
 

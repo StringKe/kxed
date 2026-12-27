@@ -30,16 +30,17 @@
   margin-inline-start: auto;
 }
 
+/* 吸底条自成叠放上下文，条上弹出的气泡与菜单随它定层：须高于表格从 z-sticky 起叠到 +5 的表头与刷新指示，又要低于固定格展开浮层时的 z-topbar - 1。 */
 .kxed-action-bar-bottom {
   position: sticky;
-  z-index: var(--kxed-z-sticky);
+  z-index: calc(var(--kxed-z-sticky) + 6);
   inset-block-end: var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-md);
 }
 
-/* 吸底条自成叠放上下文，条上动作的 Modal 显示期间把它抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
+/* 条上动作的 Modal 显示期间把吸底条抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
 .kxed-action-bar-bottom:has(.kxed-modal:is([data-kxed-open], .kxed-modal-leave)) {
   z-index: var(--kxed-z-overlay);
 }

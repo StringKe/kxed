@@ -78,7 +78,8 @@
 }
 
 /* 禁用态与 Mantine Button、ActionIcon 相同：边框透明，底色与文字取 disabled 色，所有变体一致。 */
-:is(.kxed-button, .kxed-action-icon):is(:disabled, [data-kxed-disabled]) {
+:is(.kxed-button, .kxed-action-icon):is(:disabled, [data-kxed-disabled]),
+.kxed-table-row-actions[inert] :is(.kxed-button, .kxed-action-icon) {
   border-color: transparent;
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);

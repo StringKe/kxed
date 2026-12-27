@@ -199,7 +199,7 @@ fn write_livecell_section(
     );
     let _ = writeln!(
         out,
-        "- **Grouping & Layout**: Group inputs by one user task; default to single column and place only short related fields side-by-side (`Section` + `Grid::make(1).columns_md(2)`), keeping long `Textarea` outside the inner grid. Distinguish `Tabs` (content), `PageTabs` (URL dimensions), and `EmbeddedRelation` (parent-child list)."
+        "- **Grouping & Layout**: Group inputs by one user task; forms default to two columns on wide screens and one on narrow ones, so do not set a column count; long-content fields span the full row, and `Schema::columns(1)` makes a whole form single-column. Distinguish `Tabs` (content), `PageTabs` (URL dimensions), and `EmbeddedRelation` (parent-child list)."
     );
     let _ = writeln!(
         out,

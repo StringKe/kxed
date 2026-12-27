@@ -96,7 +96,7 @@ impl Textarea {
                 .class(ElementKind::TEXTAREA_AUTOSIZE.default_classes())
                 .attr("rows", "1");
             if !limits.is_empty() {
-                textarea = textarea.attr("style", limits.join("; "));
+                textarea = textarea.base_style(limits.join("; "));
             }
         } else {
             textarea = textarea.attr("rows", self.rows.get(&ctx).max(1).to_string());

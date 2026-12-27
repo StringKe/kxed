@@ -7,9 +7,12 @@ import { failingMessage, parseRules } from './validation-rules'
 const RULES = '[data-livecell-rules]'
 const FIELD = '[data-livecell-field]'
 const INVALID = 'kxed-field-invalid'
+const INVALID_CONTROL = '[aria-invalid="true"]'
 const FOCUSABLE = 'input:not([type="hidden"]):not([hidden]):not([data-kxed-carrier]),select,textarea,button,[tabindex]'
 const MODAL = '[role="dialog"][aria-modal="true"]'
-const TABPANEL = '[role="tabpanel"]'
+const FOLDS = 'details,[role="tabpanel"],.kxed-repeater-body,.kxed-builder-body'
+const ITEM_BODY = '.kxed-repeater-body,.kxed-builder-body'
+const ITEM_TOGGLE = ':scope > :is(.kxed-repeater-header, .kxed-builder-header) button[aria-expanded]'
 
 const detached = (carrier: HTMLElement) => carrier.hasAttribute('data-kxed-carrier') || (carrier instanceof HTMLInputElement && carrier.type === 'hidden')
 
@@ -42,19 +45,52 @@ function focusTarget(carrier: HTMLElement): HTMLElement | null {
   return declared ?? field?.querySelector<HTMLElement>(FOCUSABLE) ?? null
 }
 
-// 由外到内点开错误所在的各层未选中页签。只点按钮页签：URL 持久化的页签是导航链接，点了会离开当前填写状态。
-export function revealTab(candidate: HTMLElement): boolean {
-  const panels: HTMLElement[] = []
-  for (let panel = candidate.closest<HTMLElement>(TABPANEL); panel; panel = panel.parentElement?.closest<HTMLElement>(TABPANEL) ?? null) panels.unshift(panel)
+// 同一手风琴的全部面板，浏览器只让其中一个开着；不成组时就是自己。
+const accordion = (details: HTMLDetailsElement) => (details.name ? Array.from(document.querySelectorAll<HTMLDetailsElement>(`details[name="${CSS.escape(details.name)}"]`)) : [details])
+
+// 标记两个用途：跳过高度过渡，让焦点与滚动位置立即落定；让 live Collapse 这次只暂存开合、不发请求，否则重绘会抹掉刚显示的错误。
+// 手风琴里被浏览器收起的同名面板也触发 toggle，所以整组打标记；toggle 异步派发，隔两帧再删。
+function openDetails(details: HTMLDetailsElement) {
+  const group = accordion(details)
+  for (const member of group) member.dataset.kxedReopened = '1'
+  details.open = true
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      for (const member of group) delete member.dataset.kxedReopened
+    }),
+  )
+}
+
+// 由外到内打开错误所在的各层：未选中的页签、收起的 details、收起的 Repeater / Builder 条目。只点按钮页签：URL 持久化的页签是导航链接，点了会离开当前填写状态。
+// `toggled` 记下点过的条目：条目由 Alpine 异步展开，同一轮里再点一次会收回去。`additive` 用于逐个打开一批错误，只开互不排斥的层：不切页签，也不为一个错误收起手风琴里另一个有错的面板。
+// 返回 true 表示这次打开之后 `candidate` 会显示出来。
+export function reveal(candidate: HTMLElement, toggled = new Set<HTMLElement>(), additive = false): boolean {
+  const layers: HTMLElement[] = []
+  for (let layer = candidate.parentElement?.closest<HTMLElement>(FOLDS); layer; layer = layer.parentElement?.closest<HTMLElement>(FOLDS)) layers.unshift(layer)
   let revealed = false
-  for (const panel of panels) {
-    if (!panel.hidden && getComputedStyle(panel).display !== 'none') continue
-    const tab = document.getElementById(panel.getAttribute('aria-labelledby') || '')
-    if (!(tab instanceof HTMLButtonElement) || tab.disabled) return false
-    tab.click()
+  let covered = false
+  for (const layer of layers) {
+    if (layer instanceof HTMLDetailsElement) {
+      if (layer.open) continue
+      // 禁用的 CollapsePanel 拦掉了标题点击，打开后用户收不回去。
+      if (layer.classList.contains('kxed-collapse-disabled')) return false
+      if (additive && accordion(layer).some((member) => member.open && member.querySelector(INVALID_CONTROL))) return false
+      openDetails(layer)
+    } else if (!toggled.has(layer)) {
+      const item = layer.matches(ITEM_BODY)
+      if ((item || !layer.hidden) && getComputedStyle(layer).display !== 'none') continue
+      if (additive && !item) {
+        covered = true
+        continue
+      }
+      const toggle = item ? layer.parentElement?.querySelector(ITEM_TOGGLE) : document.getElementById(layer.getAttribute('aria-labelledby') || '')
+      if (!(toggle instanceof HTMLButtonElement) || toggle.disabled) return false
+      toggle.click()
+      toggled.add(layer)
+    }
     revealed = true
   }
-  return revealed
+  return revealed && !covered
 }
 
 function focusInvalid(target: HTMLElement | null) {
@@ -63,6 +99,18 @@ function focusInvalid(target: HTMLElement | null) {
     target.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }
   target.focus({ preventScroll: true })
+}
+
+function nextFrame(run: () => void) {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
+  else queueMicrotask(run)
+}
+
+// 页签与条目由 Alpine 异步切换，打开后最多再等几帧才接得住焦点；`first` 另有条件藏着它时改聚焦看得见的第一个。
+function focusShown(first: HTMLElement, candidates: HTMLElement[], waits: number) {
+  const shown = visible(first) ? first : waits > 0 ? undefined : candidates.find((candidate) => visible(candidate) && focusTarget(candidate))
+  if (shown) focusInvalid(focusTarget(shown))
+  else if (waits > 0) nextFrame(() => focusShown(first, candidates, waits - 1))
 }
 
 // 浏览器先判一遍常见规则，服务端结论始终为准：回执 morph 带回的错误位文字覆盖这里写的，这里只撤销自己写的（`data-livecell-client-error`），服务端渲染的错误留给下一次 morph。
@@ -76,32 +124,21 @@ export class ClientValidation {
     document.addEventListener('input', (event) => this.edit(event))
     document.addEventListener('change', (event) => this.edit(event))
     document.addEventListener('focusout', (event) => this.blur(event))
-    window.addEventListener('livecell:validation', () => this.scheduleFocusFirstInvalid())
+    window.addEventListener('livecell:validation', () => nextFrame(() => this.focusFirstInvalid()))
     hooks.core('morph.updated', () => this.reapply())
     hooks.core('page.changed', () => this.reset())
     hooks.core('runtime.destroyed', () => this.reset())
   }
 
-  private scheduleFocusFirstInvalid(reveal = true, waits = 0) {
-    const run = () => this.focusFirstInvalid(reveal, waits)
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
-    else queueMicrotask(run)
-  }
-
-  // 当前看得见的错误优先；全在未选中的页签里时，点开第一个所在的页签。页签由 Alpine 异步切换，点开后最多再等几帧才聚焦。
-  private focusFirstInvalid(reveal: boolean, waits: number) {
+  // 先打开全部含错误的折叠与条目，再聚焦其中第一个错误；错误全在未选中的页签里时才切页签，切到第一个出错的。
+  private focusFirstInvalid() {
     const modals = Array.from(document.querySelectorAll<HTMLElement>(MODAL)).filter(showing)
     const scope: ParentNode = modals.length > 0 ? modals[modals.length - 1] : document
-    const candidates = Array.from(scope.querySelectorAll<HTMLElement>('[aria-invalid="true"]'))
-    for (const candidate of candidates) {
-      if (!visible(candidate)) continue
-      const target = focusTarget(candidate)
-      if (!target) continue
-      focusInvalid(target)
-      return
-    }
-    if (reveal && candidates.some(revealTab)) this.scheduleFocusFirstInvalid(false, 5)
-    else if (waits > 0) this.scheduleFocusFirstInvalid(false, waits - 1)
+    const candidates = Array.from(scope.querySelectorAll<HTMLElement>(INVALID_CONTROL))
+    const toggled = new Set<HTMLElement>()
+    const opened = new Set(candidates.filter((candidate) => reveal(candidate, toggled, true)))
+    const first = candidates.find((candidate) => (opened.has(candidate) || visible(candidate)) && focusTarget(candidate)) ?? candidates.find((candidate) => reveal(candidate, toggled))
+    if (first) focusShown(first, candidates, 5)
   }
 
   // 值被程序改过（乐观选择、回滚）：与键入一样，正在显示的客户端错误随之重判。

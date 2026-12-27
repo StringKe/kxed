@@ -10,6 +10,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome, OptionsTrigger},
     field_api::field_builders,
+    shape::Leaf,
 };
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
@@ -162,6 +163,7 @@ impl Mentions {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let (prepared, text) = self.field.bind(&self.value, ctx);
+        let prepared = prepared.shaped(Leaf::Area);
         let list_id = listbox::list_id(&prepared.name);
         let (textarea_attrs, root_attrs, query_input_attrs, popup_data) = {
             let ctx = prepared.ctx();

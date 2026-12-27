@@ -1,7 +1,7 @@
 //! 一个 Resource 四个页面的跳转占位。`Panel::resource` 注册时按真实声明推一次，随 `ResourceRoutes` 带到各页的链接上；只读声明，不取数。
 
-use super::actions::ActionScope;
-use super::{ResourceAction, ResourceContract, ResourceRoutes};
+use super::actions::{ActionScope, HEADER_ACTION_LIMIT};
+use super::{FormScope, ResourceAction, ResourceContract, ResourceRoutes};
 use crate::sdui::RouteSkeleton;
 use crate::sdui::schema::shape;
 use crate::sdui::table::{FiltersLayout, MemoryRecords, TableState};
@@ -35,20 +35,31 @@ impl PageSkeletons {
         if edit { &self.edit } else { &self.view }.clone()
     }
 
-    /// shortcut: `layout` 是注册资源那一刻的面板默认排布，`Panel::defaults` 写在 `resource` 之后时占位仍按 `Panel` 排布；需要不依赖顺序时改到生成导航时推导。
+    /// shortcut: `layout` 是注册资源那一刻的面板默认排布，`Panel::defaults` 写在 `resource` 之后时占位仍按 `Bar` 排布；需要不依赖顺序时改到生成导航时推导。
     pub fn of<R: ResourceContract>(
         resource: &R,
         routes: &ResourceRoutes,
         layout: FiltersLayout,
     ) -> Self {
         let blank = resource.blank_form();
-        let form = |schema| shaped("form", shape::of(&schema, &blank), "");
+        let form = |scope| shape::of(&resource.form_for(scope), &blank);
         Self {
             list: list(resource, routes, layout),
-            create: form(resource.form_for(crate::fly::resource::FormScope::Create)),
+            create: shaped("form", form(FormScope::Create), ""),
             view: view(resource),
-            edit: form(resource.form_for(crate::fly::resource::FormScope::Edit)),
+            edit: shaped("form", edit_buttons(resource) + &form(FormScope::Edit), ""),
         }
+    }
+}
+
+/// 编辑页页头的按钮数，0 个不写。窄屏放不下时按钮折到标题下一行，表单整体下移，占位要跟着留这一行。
+/// shortcut: 占位按钮取固定宽、不看权限，按钮文字长或无权限时页头行数可能差一行（只影响纵向）；需要时按标签长度估宽。
+fn edit_buttons<R: ResourceContract>(resource: &R) -> String {
+    let actions = resource.actions();
+    let actions = actions.iter().filter(|action| action.in_record_header());
+    match actions.count() + usize::from(resource.supports_delete()) {
+        0 => String::new(),
+        count => count.min(HEADER_ACTION_LIMIT).to_string(),
     }
 }
 

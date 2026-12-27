@@ -103,7 +103,7 @@ pub(super) async fn load_context<D: DashboardContract>(
     }
 }
 
-/// 每块卡片一个 `load_async`，共用一个 `OnceCell` 确保 `load_context` 整轮只执行一次，并共用一个按 `concurrency` 限流的名额池。
+/// 每块卡片一个 `load_async`，共用 `shared_context` 确保 `load_context` 整轮只执行一次，并共用一个按 `concurrency` 限流的名额池。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn schedule<D: DashboardContract>(
     ctx: &mut MountCtx<'_>,
@@ -111,18 +111,18 @@ pub(super) fn schedule<D: DashboardContract>(
     widgets: Vec<(usize, Arc<dyn ErasedWidget>)>,
     filters: DashboardFilters,
     arrivals: &Arrivals,
+    shared_context: &Arc<OnceCell<ContextOutcome>>,
     concurrency: usize,
     limit: Duration,
     round: Instant,
 ) {
     let gate = Arc::new(Semaphore::new(concurrency.max(1)));
-    let shared_context: Arc<OnceCell<ContextOutcome>> = Arc::new(OnceCell::new());
     let viewer = ctx.viewer().clone();
     let filters = Arc::new(filters);
     for (index, widget) in widgets {
         let gate = Arc::clone(&gate);
         let contract = Arc::clone(&contract);
-        let shared_context = Arc::clone(&shared_context);
+        let shared_context = Arc::clone(shared_context);
         let viewer = viewer.clone();
         let filters = Arc::clone(&filters);
         let arrivals = Arc::clone(arrivals);

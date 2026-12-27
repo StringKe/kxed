@@ -2,10 +2,10 @@
 //! 删除在「More」菜单末尾，用分隔线隔开，菜单里只会有它一项时直接平铺；总数超过上限时主入口与切换保持平铺，其余动作补满名额，剩下的也收进「More」。
 
 use super::header_control::{HeaderControl, WithRecord, build_header_control};
-use super::{ActionScope, ActionState};
+use super::{ActionKind, ActionScope, ActionState, ResourceAction};
 use crate::sdui::{
     Action, Closure, ClosureCtx, Color, Link, Menu, MenuItem, RenderOperation, ResourcePage,
-    Schema, SchemaNode, Variant, Viewer,
+    Schema, SchemaNode, TableState, Variant, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -15,11 +15,27 @@ use std::sync::Arc;
 pub(crate) const HEADER_ACTION_LIMIT: usize = 3;
 
 /// 页面自己决定的页头操作：列表的新建、详情的编辑是主入口，详情与编辑页带删除；`toggle` 是列表与回收站之间的切换。
+/// `table` 是 `query_link` 动作取查询串的表格。
 #[derive(Default)]
-pub(crate) struct PageHeader {
+pub(crate) struct PageHeader<'a> {
     pub primary: Option<Link>,
     pub toggle: Option<Link>,
     pub delete: Option<Action>,
+    pub table: Option<&'a TableState>,
+}
+
+impl ResourceAction {
+    /// 开关只属于列；仅供列内选值且无独立弹窗的动作也不能作为裸页头按钮渲染。
+    fn is_column_control(&self) -> bool {
+        self.column_only
+            && (self.toggle.is_some()
+                || (self.value_field.is_some() && self.effective_modal().is_none()))
+    }
+
+    /// 单条记录的页头会放这个动作；放行与按记录的可见性另判。
+    pub(crate) fn in_record_header(&self) -> bool {
+        self.scope == ActionScope::Record && !self.in_toolbar && !self.is_column_control()
+    }
 }
 
 impl ActionState {
@@ -28,22 +44,36 @@ impl ActionState {
         &self,
         page: ResourcePage,
         record: Option<(&str, &Value)>,
-        header: PageHeader,
+        header: PageHeader<'_>,
     ) -> ResourcePage {
-        page.actions(self.controls(record, header, false, "resource-page-header"))
+        page.actions(self.controls(record, header, Some(false), "resource-page-header"))
     }
 
     /// 列表页表格工具条里 `in_toolbar` 的 Page 动作；放行、可见与「More」溢出和页头同一套，没有一个放行时是 `None`。
-    pub(crate) fn toolbar(&self) -> Option<Schema> {
-        let controls = self.controls(None, PageHeader::default(), true, "resource-table-toolbar");
+    pub(crate) fn toolbar(&self, table: &TableState) -> Option<Schema> {
+        let header = PageHeader {
+            table: Some(table),
+            ..PageHeader::default()
+        };
+        self.toolbar_schema(header, Some(true))
+    }
+
+    /// 嵌入式列表没有自己的页头行：主入口、回收站切换与全部 Page 动作合成一组进表格工具条。
+    pub(crate) fn embedded_toolbar(&self, header: PageHeader<'_>) -> Option<Schema> {
+        self.toolbar_schema(header, None)
+    }
+
+    fn toolbar_schema(&self, header: PageHeader<'_>, in_toolbar: Option<bool>) -> Option<Schema> {
+        let controls = self.controls(None, header, in_toolbar, "resource-table-toolbar");
         (!controls.is_empty()).then(|| Schema::new().components(controls))
     }
 
+    /// `in_toolbar` 为 `None` 时不分位置，取全部动作。
     pub(super) fn controls(
         &self,
         record: Option<(&str, &Value)>,
-        header: PageHeader,
-        toolbar: bool,
+        header: PageHeader<'_>,
+        in_toolbar: Option<bool>,
         menu_key: &str,
     ) -> Vec<SchemaNode> {
         let projection = record.map(|(_, value)| Arc::new(value.clone()));
@@ -60,7 +90,13 @@ impl ActionState {
         if let Some((_, value)) = record {
             eval_ctx = eval_ctx.with_record(value);
         }
-        let actions = self.page_actions(record, &eval_ctx, projection.clone(), toolbar);
+        let actions = self.page_actions(
+            record,
+            &eval_ctx,
+            projection.clone(),
+            in_toolbar,
+            header.table,
+        );
         pack_header_controls(
             header,
             actions,
@@ -76,20 +112,17 @@ impl ActionState {
         record: Option<(&str, &Value)>,
         eval_ctx: &ClosureCtx<'_>,
         projection: Option<Arc<Value>>,
-        toolbar: bool,
+        in_toolbar: Option<bool>,
+        table: Option<&TableState>,
     ) -> Vec<(bool, HeaderControl)> {
         let mut bound = Vec::new();
         // 详情页头第一个平铺的主色动作画成实心，其余保持描边，主次一眼可辨。
         let mut solid_free = record.is_some();
         for action in &self.actions {
-            if action.in_toolbar != toolbar {
+            if in_toolbar.is_some_and(|wanted| action.in_toolbar != wanted) {
                 continue;
             }
-            // 开关只属于列；仅供列内选值且无独立弹窗的动作也不能作为裸页头按钮渲染。
-            if action.column_only
-                && (action.toggle.is_some()
-                    || (action.value_field.is_some() && action.effective_modal().is_none()))
-            {
+            if action.is_column_control() {
                 continue;
             }
             let id = match action.scope {
@@ -113,7 +146,14 @@ impl ActionState {
             let record_arc = (action.scope == ActionScope::Record)
                 .then(|| projection.clone())
                 .flatten();
-            let mut control = build_header_control(action, method, key, arguments, record_arc);
+            let mut control = if action.kind == ActionKind::QueryLink {
+                match action.query_link_control(table, eval_ctx) {
+                    Some(control) => control,
+                    None => continue,
+                }
+            } else {
+                build_header_control(action, method, key, arguments, record_arc)
+            };
             // 可见性上面已按记录裁决过。页头渲染时 ctx 的 state 是页面而不是记录，`visible` 再求一次读不到记录字段，
             // 会把已放行的动作又藏起来，「More」里没有可见项时整个菜单都不出。
             control.chrome_mut().visible = Closure::value(true);
@@ -134,7 +174,7 @@ impl ActionState {
 
 /// 统一页头/工具区排版：平铺至多 `inline_limit` 个操作，放不下的收进「更多」菜单，危险项放在分隔线之后。
 pub(crate) fn pack_header_controls(
-    header: PageHeader,
+    header: PageHeader<'_>,
     actions: Vec<(bool, HeaderControl)>,
     eval_ctx: &ClosureCtx<'_>,
     projection: Option<Arc<Value>>,

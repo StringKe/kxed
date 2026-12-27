@@ -294,7 +294,7 @@ impl TableColumn for ActionSelectColumn {
             .map(|option| option.label.get(ctx))
             .unwrap_or_else(|| cell.display_text());
         let current_color = self.option_color(&state);
-        let items: Vec<MenuItem> = if self.disabled.get(ctx) {
+        let items: Vec<MenuItem> = if cell.is_selection_locked() || self.disabled.get(ctx) {
             Vec::new()
         } else {
             options
@@ -309,7 +309,15 @@ impl TableColumn for ActionSelectColumn {
                 .collect()
         };
         if items.is_empty() {
-            render_readonly_badge(cell, &state, &current_label, current_color, sink);
+            let badge = Lazy::new(|s: &mut RenderSink<'_>| {
+                render_readonly_badge(cell, &state, &current_label, current_color, s);
+            });
+            // 有选中行时菜单只是暂时收起：外壳留着，这一格照旧不算整行点击区。
+            if cell.is_selection_locked() {
+                sink.render(crate::view! { <div class="kxed-action-select">{badge}</div> });
+            } else {
+                sink.render(badge);
+            }
             return;
         }
         let menu = Menu::make(current_label.clone())

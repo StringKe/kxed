@@ -4,15 +4,12 @@ use super::Frame;
 use super::fixed::Sticky;
 use super::head_groups;
 use super::precompute::sort_header_link;
-use crate::sdui::overlay::hashed_key;
-use crate::sdui::schema::{ElementKind, SchemaComponent};
+use crate::sdui::schema::ElementKind;
 use crate::sdui::table::column::Column;
 use crate::sdui::table::inline::inline_button_attrs;
 use crate::sdui::table::query::SortDirection;
 use crate::sdui::table::state::{SELECT_PAGE, SET_ALL};
-use crate::sdui::{
-    AttrBag, AttrBagExt, MessageArg, OverlayPlacement, RenderSink, Tooltip, render_to_string,
-};
+use crate::sdui::{AttrBag, AttrBagExt, MessageArg, RenderSink};
 use serde_json::json;
 
 pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {
@@ -283,7 +280,10 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
     let label = if all_selected {
         frame.table.rows.clear_selection_label.get(&frame.ctx)
     } else {
-        frame.table.rows.select_all_label.get(&frame.ctx)
+        match &frame.table.rows.select_all_label {
+            Some(label) => label.get(&frame.ctx),
+            None => frame.ctx.sdui("sdui-table-select-page"),
+        }
     };
     let partial = !all_selected && frame.any_selected;
     let state = if all_selected {
@@ -305,26 +305,15 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>, sink: &mut Ren
     if empty {
         control_attrs = control_attrs.boolean("disabled", true);
     }
-    let control_html = render_to_string(|s| {
-        let inner = crate::Lazy::new(|inner_sink: &mut RenderSink<'_>| sr_only(&label, inner_sink));
-        s.render(crate::view! {
-            <button ..&control_attrs>{&inner}</button>
-        });
-    });
     let mut attrs = frame
         .lead(lead, ElementKind::TABLE_HEADER_CELL)
         .attr("scope", "col");
     if let Some(span) = rowspan {
         attrs = attrs.attr("rowspan", span.to_string());
     }
-    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        Tooltip::raw_html(label.clone(), control_html.clone())
-            .key(format!("select-all-{}", hashed_key(&frame.field_root)))
-            .placement(OverlayPlacement::End)
-            .render_schema(&frame.ctx, s);
-    });
+    let inner = crate::Lazy::new(|s: &mut RenderSink<'_>| sr_only(&label, s));
     sink.render(crate::view! {
-        <th ..&attrs>{&body}</th>
+        <th ..&attrs><button ..&control_attrs>{&inner}</button></th>
     });
 }
 

@@ -218,20 +218,42 @@ export function captureViewport(root: HTMLElement | null): CapturedViewport {
   }
 }
 
-// 换页会整根替换 DOM，正在输入的字段（如表格搜索框）没有 key 或 id，只能按 model 路径认回。
-export function captureFieldFocus(root: HTMLElement | null): { model: string; selection: { start: number; end: number } | null } | null {
-  const active = document.activeElement as HTMLElement | null
+// 换页会整根替换 DOM，正在输入的字段（如表格搜索框）没有 key 或 id，只能按绑定路径认回。
+// number 输入没有光标区间；它按组延后提交（`data-livecell-bind`），未提交的值要一并带到新根。
+type CapturedFocus = { model: string; selection: { start: number; end: number } | null; value?: string } | { popups: string[] }
+
+export function captureFieldFocus(root: HTMLElement | null): CapturedFocus | null {
+  const active = document.activeElement as HTMLInputElement | null
   if (!active || !root?.contains(active)) return null
-  const model = active.getAttribute('data-livecell-model')
-  if (!model || !selectionApplies(active)) return null
-  const input = active as HTMLInputElement
-  return { model, selection: { start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 } }
+  const number = active.type === 'number'
+  const model = active.getAttribute('data-livecell-model') || (number ? active.getAttribute('data-livecell-bind') : null)
+  if (model && number) return { model, selection: null, value: active.value === active.defaultValue ? undefined : active.value }
+  if (model && selectionApplies(active)) return { model, selection: { start: active.selectionStart ?? 0, end: active.selectionEnd ?? 0 } }
+  return capturePopupFocus(root, active)
 }
 
-export function restoreFieldFocus(root: HTMLElement | null, captured: ReturnType<typeof captureFieldFocus>): void {
+// 弹层触发键与弹层里的按钮没有绑定路径，换页后弹层又是收起的：按 aria-controls 认回触发键，由内到外记下，里层触发键跟着外层弹层藏起来时交给外层。
+function capturePopupFocus(root: HTMLElement, active: HTMLElement): { popups: string[] } | null {
+  const popups: string[] = []
+  const controls = active.getAttribute('aria-controls')
+  if (controls && active.getAttribute('aria-haspopup')) popups.push(controls)
+  for (let node = active.parentElement; node && node !== root; node = node.parentElement) if (node.id) popups.push(node.id)
+  return popups.length ? { popups } : null
+}
+
+export function restoreFieldFocus(root: HTMLElement | null, captured: CapturedFocus | null): void {
   if (!captured || !root || (document.activeElement && document.activeElement !== document.body)) return
-  const target = root.querySelector<HTMLInputElement>('[data-livecell-model="' + escapeSelector(captured.model) + '"]')
-  if (!target || !selectionApplies(target)) return
+  if ('popups' in captured) {
+    for (const id of captured.popups) {
+      const trigger = root.querySelector<HTMLElement>('[aria-haspopup][aria-controls="' + escapeSelector(id) + '"]')
+      if (trigger && trigger.getClientRects().length > 0) return trigger.focus({ preventScroll: true })
+    }
+    return
+  }
+  const path = escapeSelector(captured.model)
+  const target = root.querySelector<HTMLInputElement>('[data-livecell-model="' + path + '"],[data-livecell-bind="' + path + '"]')
+  if (!target || !(target.type === 'number' || selectionApplies(target))) return
+  if (captured.value !== undefined) target.value = captured.value
   target.focus({ preventScroll: true })
   if (captured.selection) target.setSelectionRange(captured.selection.start, captured.selection.end)
 }

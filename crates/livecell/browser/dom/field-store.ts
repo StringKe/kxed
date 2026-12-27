@@ -3,7 +3,7 @@ import type { KxedHooks } from '../extensions'
 import type { KxedFieldState } from '../extensions'
 import type { AlpineRuntime } from '../globals'
 import type { WireUpdate } from '../protocol'
-import { clearStagedFields, stageField } from './deferred-fields'
+import { clearStagedFields, stageField, unstageField } from './deferred-fields'
 import { FIELD_PREFIX, fieldPathSegments, holdsReference, readFieldPath } from './field-path'
 import { fieldValue, type BindableElement } from './field-value'
 import { isFormControl } from './patch-guards'
@@ -114,6 +114,14 @@ export class KxedFieldStore implements KxedFieldState {
       clearStagedFields()
     }
     return updates
+  }
+
+  // 显式发出的更新取代同一路径上尚未发出的 $set 暂存，否则下一批动作会把旧值再发一遍。
+  unstage(updates: readonly { path: string }[]) {
+    for (const { path } of updates) {
+      this.staged.delete(path.slice(FIELD_PREFIX.length))
+      unstageField(path)
+    }
   }
 
   private controls(path: string): BindableElement[] {

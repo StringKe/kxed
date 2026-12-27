@@ -210,7 +210,7 @@
   background: var(--kxed-surface);
 }
 
-/* 卡片自己就是分组，表单不再画分隔线与上下留白；输入框限宽，长卡片里的单行输入不被拉成通栏。 */
+/* 卡片自己就是分组，表单不再画分隔线与上下留白。 */
 .kxed-account-workspace .kxed-account-card .kxed-account-form {
   min-width: 0;
   padding-block: 0;
@@ -219,10 +219,6 @@
 
 .kxed-account-workspace .kxed-account-card .kxed-account-form-continued {
   padding-block-start: var(--kxed-space-2);
-}
-
-.kxed-account-workspace .kxed-account-card .kxed-field {
-  max-width: 30rem;
 }
 
 .kxed-account-workspace .kxed-account-card .kxed-account-form:only-of-type button[type="submit"] {

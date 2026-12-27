@@ -49,6 +49,12 @@ pub(super) const APP_LAUNCHER_BODY: &str = concat!(
     r#"<circle cx="19" cy="19" r="1.75"/>"#,
 );
 
+const GRIP_VERTICAL_BODY: &str = r#"<circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/>"#;
+
 pub fn chevrons_up_down() -> PreEscaped<String> {
     render(CHEVRONS_UP_DOWN_BODY)
+}
+
+pub fn grip_vertical() -> PreEscaped<String> {
+    render(GRIP_VERTICAL_BODY)
 }

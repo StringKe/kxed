@@ -135,19 +135,29 @@
   margin-block-start: var(--kxed-space-2);
 }
 
-/* 混合表单里分节或页签容器有纸面和内边距，外侧裸字段缩进同样的内边距加 1px 边框，左右缘与容器内的字段对齐。 */
-.kxed-resource-form:not(:has(> .kxed-wizard)):has(> :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="auto"], [data-kxed-surface="card"]))
-  > :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert, .kxed-resource-form-actions) {
-  padding-inline: calc(var(--kxed-space-5) + 1px);
+/* 混合表单里分节或页签容器有纸面和内边距，整张表单缩进同样的内边距加 1px 边框，外侧裸字段与容器内的字段因此同宽同列；容器与提示条用等量负外边距退回原宽，底栏留在缩进里与字段同列。缩进写在表单上而不是逐个字段上，两列裸字段的列缘才能对齐。 */
+.kxed-resource-form {
+  --kxed-form-inset: 0px;
 }
 
-.kxed-resource-form:not(:has(> :is(.kxed-wizard, .kxed-section, .kxed-fieldset))):has(> .kxed-tabs:is([data-kxed-surface="auto"], [data-kxed-surface="card"]))
-  > :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert, .kxed-resource-form-actions) {
-  padding-inline: calc(var(--kxed-space-4) + 1px);
+.kxed-resource-form:not(:has(> .kxed-wizard)):has(> :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="auto"], [data-kxed-surface="card"])) {
+  --kxed-form-inset: calc(var(--kxed-space-5) + 1px);
+  padding-inline: var(--kxed-form-inset);
 }
 
-.kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(:is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs)) {
-  padding-inline: 0;
+/* 分节全是 compact 时内边距小一档，缩进跟着小，字段与底栏才仍在同一列。 */
+.kxed-resource-form:not(:has(> .kxed-wizard, > :is(.kxed-section, .kxed-fieldset):not(.kxed-section-compact, .kxed-fieldset-compact))):has(> :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="auto"], [data-kxed-surface="card"])) {
+  --kxed-form-inset: calc(var(--kxed-space-4) + 1px);
+}
+
+.kxed-resource-form:not(:has(> :is(.kxed-wizard, .kxed-section, .kxed-fieldset))):has(> .kxed-tabs:is([data-kxed-surface="auto"], [data-kxed-surface="card"])) {
+  --kxed-form-inset: calc(var(--kxed-space-4) + 1px);
+  padding-inline: var(--kxed-form-inset);
+}
+
+.kxed-resource-form > :is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]), .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert),
+.kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(:is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]), .kxed-wizard, .kxed-tabs)) {
+  margin-inline: calc(-1 * var(--kxed-form-inset));
 }
 
 /* 主按钮在前、取消在后，从左起排，与字段左缘对齐，阅读路径的终点就是提交。底栏跟在表单末尾，不吸底：吸底的底栏在长表单里会盖住最后几个字段。 */

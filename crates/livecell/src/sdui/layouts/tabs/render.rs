@@ -20,7 +20,8 @@ impl Tabs {
         }
         let active = strip.active;
         let block = shape::Block::Tabs(self.tabs.len());
-        let _shape = shape::open(ctx, block, &GridColumns::default(), &self.span);
+        let look = (self.surface.get(ctx), false);
+        let _shape = shape::open_as(ctx, block, look, &GridColumns::default(), &self.span);
         let ids = Ids::all(&strip);
         let mut attrs = AttrBag::new()
             .class(ElementKind::TABS.default_classes())

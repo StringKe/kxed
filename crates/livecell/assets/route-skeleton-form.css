@@ -5,22 +5,34 @@
   min-width: 0;
 }
 
-.kxed-sk-form > :is(.kxed-section, .kxed-tabs) + :is(.kxed-section, .kxed-tabs) {
+.kxed-sk-form > :is(.kxed-section, .kxed-fieldset, .kxed-tabs) + :is(.kxed-section, .kxed-fieldset, .kxed-tabs) {
   margin-block-start: var(--kxed-space-2);
 }
 
-.kxed-sk-paper {
-  padding: var(--kxed-space-6);
+/* 目标页的 collapse.css、layouts.css 与 wizard.css 在来源页上不一定已加载，下面这几处间距取它们的值。 */
+.kxed-collapse > .kxed-sk-panels {
+  display: grid;
+  gap: var(--kxed-space-3);
+  padding: 0 var(--kxed-space-4) var(--kxed-space-4);
+}
+
+.kxed-sk-panels > .kxed-sk-toggle {
+  min-height: var(--kxed-row-height-dense);
+  margin-block-end: calc(var(--kxed-space-1) - var(--kxed-space-3));
+}
+
+.kxed-sk-form :is(.kxed-section-compact > .kxed-section-body, .kxed-fieldset-compact, .kxed-fieldset-compact > .kxed-fieldset-body) {
+  gap: var(--kxed-space-3);
+}
+
+.kxed-sk-form .kxed-fieldset-compact {
+  --kxed-surface-pad: var(--kxed-space-3) var(--kxed-space-4);
 }
 
 .kxed-sk-form-actions {
   display: flex;
   gap: var(--kxed-space-2);
   padding-block: var(--kxed-space-3);
-}
-
-.kxed-sk-paper > .kxed-sk-form-actions {
-  border-top: 1px solid var(--kxed-divider);
 }
 
 /* 标题与标签的色块只有字高，上下留白补足真实行高。 */
@@ -63,12 +75,10 @@
   height: calc(var(--kxed-control-height-xl) * 3.5);
 }
 
-.kxed-sk-steps {
+/* 带上 .kxed-sk-form：后加载的 collections.css 与 wizard.css 也写 .kxed-wizard-list，同特异度会把步骤条改成横排栅格。 */
+.kxed-sk-form .kxed-sk-steps {
   display: flex;
   justify-content: space-between;
-  height: calc(var(--kxed-control-height-sm) * 2);
-  margin-block-end: var(--kxed-space-3);
-  border-bottom: 1px solid var(--kxed-divider);
 }
 
 .kxed-sk-steps > div {
@@ -82,10 +92,26 @@
   flex: 1 1 auto;
 }
 
+/* 竖排的间距写在步骤上而不是 gap：已加载的 wizard.css 把步骤条的 gap 归零。 */
+@media (width < 36rem) {
+  .kxed-sk-form .kxed-sk-steps {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .kxed-sk-steps > div {
+    flex: none;
+  }
+
+  .kxed-sk-steps > div:not(:last-child) {
+    padding-block-end: var(--kxed-space-5);
+  }
+}
+
 .kxed-sk-dot {
   flex: none;
-  width: var(--kxed-control-height-xs);
-  height: var(--kxed-control-height-xs);
+  width: var(--kxed-step-icon-md);
+  height: var(--kxed-step-icon-md);
   border-radius: var(--kxed-radius-pill);
 }
 

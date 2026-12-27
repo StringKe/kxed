@@ -4,7 +4,7 @@ use super::filter_parse::{
     as_f64, compare_num, parse_f64_or_text, parse_naive_dt, parse_timestamp,
     parse_timestamp_or_utc_midnight,
 };
-use super::order::{filter_matches, scalar_text, value_at};
+use super::order::{filter_matches, scalar_eq, scalar_text, value_at};
 use jiff::civil::Date;
 use jiff::tz::Offset;
 use serde_json::Value;
@@ -52,7 +52,7 @@ fn values_eq(actual: Option<&Value>, expected: &Value) -> bool {
     if let (Some(left), Some(right)) = (as_f64(actual), as_f64(expected)) {
         return compare_num(actual, expected, left, right) == Ordering::Equal;
     }
-    actual == expected
+    scalar_eq(actual, expected)
 }
 
 fn ne_matches(actual: Option<&Value>, expected: &Value) -> bool {

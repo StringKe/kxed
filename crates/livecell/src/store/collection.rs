@@ -298,10 +298,20 @@ pub(super) fn pin(
         .map_or(0, identity::max_raw))
 }
 
+/// `direction` 是移动偏移量：按钮给 ±1，拖动给任意值，中间的条目整体让位。
 fn reorder_item(items: &mut [Value], index: usize, direction: i64) {
-    let next = index as i64 + direction;
-    if next < 0 || next >= items.len() as i64 || index >= items.len() {
+    let Some(next) = isize::try_from(direction)
+        .ok()
+        .and_then(|by| index.checked_add_signed(by))
+    else {
+        return;
+    };
+    if index >= items.len() || next >= items.len() {
         return;
     }
-    items.swap(index, next as usize);
+    if index < next {
+        items[index..=next].rotate_left(1);
+    } else {
+        items[next..=index].rotate_right(1);
+    }
 }

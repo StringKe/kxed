@@ -1,4 +1,4 @@
-import type { KxedPlugin } from './hooks'
+import type { KxedBrowser, KxedPlugin } from './hooks'
 
 const FORM_SELECTOR = '[data-kxed-filter-form]'
 const SUBMIT_SELECTOR = '[data-kxed-filter-submit]'
@@ -48,6 +48,23 @@ export function handleFilterFormKeydown(form: Element, event: KeyboardEvent): bo
   return true
 }
 
+// 即时生效的数值区间在回车或焦点离开整组时两端一次提交：逐端提交时第一端的回执会换页，另一端正在输入的值丢失。
+export function commitNumberRange(group: Element, event: Event, kxed: KxedBrowser) {
+  if (event.type === 'keydown') {
+    const { key, isComposing } = event as KeyboardEvent
+    if (key !== 'Enter' || isComposing) return
+  } else {
+    const next = (event as FocusEvent).relatedTarget
+    if (next instanceof Node && group.contains(next)) return
+  }
+  const inputs = Array.from(group.querySelectorAll<HTMLInputElement>('input[data-livecell-bind]'))
+  if (!inputs.some((input) => input.value !== input.defaultValue)) return
+  const updates = inputs.map((input) => ({ path: input.dataset.livecellBind!, value: input.value }))
+  // 记为已提交：回车后再失焦、换页移除焦点输入时都会再触发 focusout。
+  for (const input of inputs) input.defaultValue = input.value
+  void kxed.request.batch({ updates, calls: [] }).catch(() => {})
+}
+
 // 筛选表单内的文本与数字输入框按 Enter 时触发提交按钮，保证 Livecell 防抖草稿在提交前自动刷出。
 export const filterFormPlugin: KxedPlugin = {
   name: 'kxed:filter-form',
@@ -58,6 +75,7 @@ export const filterFormPlugin: KxedPlugin = {
             handleFilterFormKeydown(element, event as KeyboardEvent)
           })
         : () => {}
+    const disposeRange = typeof kxed?.directive === 'function' ? kxed.directive('number-range', ['focusout', 'keydown'], (group, event) => commitNumberRange(group, event, kxed)) : () => {}
     const onKeydown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !(event.target instanceof Element)) return
       const form = event.target.closest(FORM_SELECTOR)
@@ -69,6 +87,7 @@ export const filterFormPlugin: KxedPlugin = {
     }
     return () => {
       disposeDirective()
+      disposeRange()
       if (canListen) {
         document.removeEventListener('keydown', onKeydown)
       }

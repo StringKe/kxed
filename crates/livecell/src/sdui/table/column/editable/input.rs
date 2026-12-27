@@ -87,7 +87,7 @@ impl TableColumn for TextInputColumn {
         if let Some(step) = &self.step {
             attrs = attrs.attr("step", step.get(ctx));
         }
-        if self.edit.is_disabled_in(cell) {
+        if self.edit.renders_disabled_in(cell) {
             attrs = attrs.bool_attr("disabled", true);
         }
         sink.render(crate::view! {
@@ -187,7 +187,7 @@ impl TableColumn for NumberInputColumn {
             None if self.integer => attrs = attrs.attr("step", "1"),
             None => attrs = attrs.attr("step", "any"),
         }
-        if self.edit.is_disabled_in(cell) {
+        if self.edit.renders_disabled_in(cell) {
             attrs = attrs.bool_attr("disabled", true);
         }
         let prefix = self

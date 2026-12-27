@@ -105,6 +105,37 @@ fn reveal_toggle_is_the_shared_action_icon() {
     );
 }
 
+#[test]
+fn tooltip_renders_a_labelled_question_mark_instead_of_visible_text() {
+    let doc = AccountPage::new("账户")
+        .lang("zh-CN")
+        .form(
+            AccountForm::new("/account/password", "改密").input(
+                AccountInput::new_password("password", "新密码")
+                    .required()
+                    .tooltip("至少 12 个字符"),
+            ),
+        )
+        .document("csrf");
+
+    let mark = tag_containing(&doc, "kxed-field-tooltip\"");
+    assert!(
+        mark.contains("type=\"button\"") && mark.contains("aria-label=\"更多说明\""),
+        "{mark}"
+    );
+    let panel = tag_containing(&doc, "role=\"tooltip\"");
+    assert!(
+        panel.contains("id=\"kxed-tooltip-kxed-account-0-password\"") && panel.contains("hidden"),
+        "{panel}"
+    );
+    assert!(
+        tag_containing(&doc, "name=\"password\"")
+            .contains("aria-describedby=\"kxed-tooltip-kxed-account-0-password\""),
+        "{doc}"
+    );
+    assert!(!doc.contains("class=\"kxed-helper\""), "{doc}");
+}
+
 fn tag_containing<'a>(doc: &'a str, needle: &str) -> &'a str {
     let idx = doc
         .find(needle)

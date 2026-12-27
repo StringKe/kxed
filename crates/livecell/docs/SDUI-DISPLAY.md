@@ -338,7 +338,7 @@ fn steps(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | 组件 | 状态管理与常用配置 |
 | --- | --- |
-| `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）。支持 `accordion()`、`live()`（`change` 解出 `CollapseChange`）、`extra`、`disabled`、`surface` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)） |
+| `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）。支持 `accordion()`、`live()`（`change` 解出 `CollapseChange`）、`extra`、`disabled`、`surface` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)）。服务端校验失败时，自动展开所有含错误的面板并聚焦第一个出错字段；`accordion()` 只展开第一个有错误的面板，`disabled` 面板保持原样。可折叠分节与收起的 Repeater、Builder 条目同样处理。面板与可折叠分节的开合还没送到服务端时，重绘保留浏览器里的状态 |
 | `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`（`tabs.css`）。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。分组与筛选见下文 |
 | `Wizard` + `Step` | 带 `StepStatus`（`Finish`/`Process`/`Wait`/`Error`，`status_label`），支持 `vertical()`、`size`、`variant`（`Dot`/`Navigation`），键 `sdui-wizard-back`/`next` |
 | `FlowSteps` + `FlowStep` | 只读步骤条（36rem 以下自动竖排）。`FlowStep::at(iso)` 输出本地化 `<time data-livecell-local-time>`，无时刻时用 `description(text)`，当前步标 `aria-current="step"` |

@@ -1,9 +1,10 @@
 import type { KxedPlugin } from './hooks'
+import { isInteractiveTarget, rowLinkFor } from './table-row-link'
 
 const HIGHLIGHT_ATTR = 'data-kxed-highlighted'
 const HIGHLIGHT_CLASS = 'kxed-table-row-highlighted'
-const INTERACTIVE =
-  'a,button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="checkbox"],[role="menuitem"],[role="switch"],[role="option"],[role="combobox"],[role="dialog"],.kxed-menu-panel,.kxed-overlay-panel,.kxed-modal,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[data-kxed-copy],[data-livecell-copy],[data-livecell-click],[data-livecell-update],[data-livecell-navigate]'
+// 点别处才收起的浮层；悬停打开的提示与预览卡片不算，指针停在格子上时它们本来就开着。
+const OPEN_POPUP = '[data-kxed-floating="true"]:not([role="tooltip"], .kxed-hover-card-panel)'
 const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]'
 const OPEN_OVERLAY = '.kxed-modal:not([x-cloak], .kxed-modal-leave, [hidden]), .kxed-drawer:not([x-cloak], .kxed-drawer-leave, [hidden]), [role="dialog"][aria-modal="true"]:not([hidden])'
 
@@ -18,12 +19,6 @@ function tableKeyOf(table: Element): string | null {
 
 function isRowHighlightDisabled(table: Element): boolean {
   return table.getAttribute('data-kxed-row-highlight') === 'false' || table.closest('[data-kxed-row-highlight="false"]') !== null
-}
-
-function isInteractiveTarget(target: EventTarget | null, row: Element): boolean {
-  if (!(target instanceof Element)) return false
-  const hit = target.closest(INTERACTIVE)
-  return hit !== null && row.contains(hit)
 }
 
 function hasTextSelection(): boolean {
@@ -51,6 +46,7 @@ function setRowHighlight(row: Element, active: boolean) {
   }
 }
 
+// 点行内非交互区域：有记录链接的行触发标题列那一个链接或动作，键盘与读屏因此只有一个入口；没有的行切换高亮。
 // 表行点击高亮：按 data-row-key（回退 data-livecell-key）跨 Livecell/Alpine DOM Morph 保持高亮，Esc 清除，不干扰行内交互控件。
 export const tableRowHighlightPlugin: KxedPlugin = {
   name: 'kxed:table-row-highlight',
@@ -109,9 +105,20 @@ export const tableRowHighlightPlugin: KxedPlugin = {
       }
     }
 
+    // 浮层在 click 冒泡期间就收起了，要在按下时记住它开着：这一下只是收起浮层，不进详情。
+    let dismissing = false
+    const onPointerDown = () => {
+      dismissing = document.querySelector(OPEN_POPUP) !== null
+    }
+
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       if (!(event.target instanceof Element)) return
+      const link = rowLinkFor(event.target)
+      if (link) {
+        if (!dismissing && !hasTextSelection()) link.click()
+        return
+      }
       const row = event.target.closest('tbody tr.kxed-table-row, tbody tr[data-row-key], tbody tr[data-livecell-key]')
       if (!row) return
       const table = row.closest('table')
@@ -133,11 +140,13 @@ export const tableRowHighlightPlugin: KxedPlugin = {
       clearAll()
     }
 
+    document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('click', onClick)
     window.addEventListener('keydown', onKeydown)
     const disposers = [kxed.hook('morph.updated', (detail) => restore((detail as { element?: Element } | undefined)?.element || document)), kxed.hook('page.changed', () => clearAll())]
 
     return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('click', onClick)
       window.removeEventListener('keydown', onKeydown)
       for (const dispose of disposers) dispose()

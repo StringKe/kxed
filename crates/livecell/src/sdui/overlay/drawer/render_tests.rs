@@ -99,6 +99,23 @@ fn drawer_produces_identical_dom_with_no_hooks() {
     );
 }
 
+#[test]
+fn drawer_body_carries_the_declared_form_columns() {
+    let render = |schema: Schema| {
+        let schema = schema.component(TextInput::make("query"));
+        RenderCtx::new("orders", 1).render_to_string(Drawer::make("ship").schema(schema))
+    };
+
+    let plain = render(Schema::new());
+    assert!(!plain.contains("--kxed-form-cols"), "{plain}");
+
+    let single = render(Schema::new().columns(1));
+    assert!(
+        single.contains("class=\"kxed-drawer-body\" style=\"--kxed-form-cols:1\""),
+        "{single}"
+    );
+}
+
 /// 打开的抽屉整块移进 Portal，脱离页面根；`.kxed-drawer` 自带提交作用域，底部按钮的动作批次才会带上抽屉里改过的非 live 字段。
 #[test]
 fn the_portaled_drawer_root_carries_its_own_submit_scope() {

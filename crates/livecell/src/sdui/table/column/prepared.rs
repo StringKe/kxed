@@ -21,6 +21,7 @@ pub struct PreparedColumn<'a> {
     record_link: Option<&'a RecordLink>,
     filter_url: Option<String>,
     row_editable: bool,
+    selection_locked: bool,
     row_action_bindings: Option<&'a dyn RowActionBindings>,
     row_title: Option<&'a str>,
     title: bool,
@@ -42,6 +43,7 @@ impl<'a> PreparedColumn<'a> {
             record_link: None,
             filter_url: None,
             row_editable: true,
+            selection_locked: false,
             row_action_bindings: None,
             row_title: None,
             title: false,
@@ -86,6 +88,16 @@ impl<'a> PreparedColumn<'a> {
 
     pub const fn is_row_editable(&self) -> bool {
         self.row_editable
+    }
+
+    pub(crate) const fn with_selection_locked(mut self, locked: bool) -> Self {
+        self.selection_locked = locked;
+        self
+    }
+
+    /// 表格有选中行：单行写入的控件渲染成禁用，单行操作不与批量范围混在一起。只管呈现，`Table::edit` 的复核不看它。
+    pub(crate) const fn is_selection_locked(&self) -> bool {
+        self.selection_locked
     }
 
     pub const fn with_row_action_bindings(mut self, bindings: &'a dyn RowActionBindings) -> Self {

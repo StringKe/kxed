@@ -267,8 +267,8 @@ async fn list_page_keeps_tabs_on_empty_non_default_tab_and_distinguishes_filtere
     );
     assert!(empty_tab.contains("<table"), "{empty_tab}");
     assert!(
-        !empty_tab.contains("kxed-table-filter-count"),
-        "无激活筛选时不显示 0 徽标：{empty_tab}"
+        !empty_tab.contains("kxed-filter-chips"),
+        "无激活筛选时不显示胶囊条：{empty_tab}"
     );
     assert!(
         !empty_tab.contains("Clear filters"),
@@ -292,8 +292,9 @@ async fn list_page_keeps_tabs_on_empty_non_default_tab_and_distinguishes_filtere
         "{filtered_empty}"
     );
     assert!(filtered_empty.contains("Clear filters"), "{filtered_empty}");
-    assert!(
-        filtered_empty.contains("<span class=\"kxed-table-filter-count\">1</span>"),
+    assert_eq!(
+        filtered_empty.matches("class=\"kxed-filter-chip\"").count(),
+        1,
         "{filtered_empty}"
     );
 }

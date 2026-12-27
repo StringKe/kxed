@@ -175,6 +175,7 @@ fn issue_form(
             <div class="kxed-fly-pat-inline-fields">
                 <div class="kxed-field">
                     <label class="kxed-label" for="kxed-fly-pat-name">
+                        <span class="kxed-required" aria-hidden="true">"* "</span>
                         {name_label.as_str()}
                     </label>
                     <div class="kxed-input-wrap">

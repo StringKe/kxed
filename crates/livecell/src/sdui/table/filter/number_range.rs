@@ -109,11 +109,7 @@ impl NumberRangeFilter {
             .attr("value", filter.text(key))
             .attr("placeholder", &label)
             .aria("label", &label);
-        if filter.is_drafting() {
-            input_attrs = input_attrs.data("livecell-bind", filter.target(key));
-        } else {
-            input_attrs = input_attrs.data("livecell-model", filter.target(key));
-        }
+        input_attrs = input_attrs.data("livecell-bind", filter.target(key));
         let default_step = if self.integer { "1" } else { "any" };
         input_attrs = input_attrs.attr("step", step.as_deref().unwrap_or(default_step));
         if let (Ok(min), Ok(max)) = (
@@ -122,9 +118,6 @@ impl NumberRangeFilter {
         ) && min > max
         {
             input_attrs = input_attrs.aria("invalid", "true");
-        }
-        if !filter.is_drafting() {
-            input_attrs = input_attrs.data("livecell-events", "change");
         }
         let prefix_ref = prefix.as_deref();
         let suffix_ref = suffix.as_deref();
@@ -159,7 +152,13 @@ impl TableFilter for NumberRangeFilter {
     }
 
     fn control(&self, filter: &PreparedFilter<'_>, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_sdui_components(sink);
         push_style(sink, filter_advanced_style());
+        let mut group_attrs = AttrBag::new().class("kxed-filter-number-range");
+        if !filter.is_drafting() {
+            // 两端按一组提交（见 `browser/extensions/filter-form.ts`）。
+            group_attrs = group_attrs.data("livecell-number-range", "");
+        }
         let min_key = self.min_key();
         let max_key = self.max_key();
         let sep = filter.ctx().sdui("sdui-range-to");
@@ -173,7 +172,7 @@ impl TableFilter for NumberRangeFilter {
             self.bound_input(filter, &max_key, self.max_placeholder.clone(), s);
         });
         sink.render(crate::view! {
-            <div class="kxed-filter-number-range">
+            <div ..&group_attrs>
                 <div class="kxed-filter-number-range-inputs">
                     {&min_view}
                     <span class="kxed-number-range-separator" aria-hidden="true">{&sep}</span>

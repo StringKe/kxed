@@ -1,8 +1,8 @@
 use super::ResourceAction;
 use super::row_control::{ResolvedControl, resolve_toggle_control};
 use crate::sdui::{
-    Action, ActionChrome, ClosureCtx, Color, MenuItem, OverlayPlacement, Popconfirm, RenderSink,
-    SchemaComponent, ToggleAction,
+    Action, ActionChrome, ClosureCtx, Color, Link, MenuItem, OverlayPlacement, Popconfirm,
+    RenderSink, SchemaComponent, ToggleAction,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -17,6 +17,7 @@ pub(crate) enum HeaderControl {
         Vec<Value>,
         Option<Arc<Value>>,
     ),
+    Link(Box<Link>),
 }
 
 impl HeaderControl {
@@ -25,6 +26,7 @@ impl HeaderControl {
             Self::Action(action) => action.chrome(),
             Self::Popconfirm(pop, _) => &pop.chrome,
             Self::Toggle(toggle, ..) => toggle.chrome(),
+            Self::Link(link) => link.chrome(),
         }
     }
 
@@ -33,6 +35,7 @@ impl HeaderControl {
             Self::Action(action) => action.chrome_mut(),
             Self::Popconfirm(pop, _) => &mut pop.chrome,
             Self::Toggle(toggle, ..) => toggle.chrome_mut(),
+            Self::Link(link) => link.chrome_mut(),
         }
     }
 
@@ -71,6 +74,7 @@ impl HeaderControl {
                 };
                 item.for_record(record)
             }
+            Self::Link(link) => MenuItem::link(*link),
         }
     }
 }
@@ -109,6 +113,7 @@ impl SchemaComponent for HeaderControl {
                     ResolvedControl::Popconfirm(pop) => pop.render_schema(eval_ctx, sink),
                 }
             }
+            Self::Link(link) => link.render_schema(ctx, sink),
         }
     }
 }

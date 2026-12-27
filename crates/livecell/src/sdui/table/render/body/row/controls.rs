@@ -9,6 +9,9 @@ use crate::sdui::table::state::{RowCheckState, SET_TOGGLE};
 use crate::sdui::{AttrBagExt, HtmlBuffer, Lazy, RenderSink};
 use serde_json::{Value, json};
 
+/// 展开格整格不算整行点击区，浏览器靠第二个类认它。
+const EXPAND_CELL: ElementKind = ElementKind::new("kxed-table-cell kxed-table-expand-cell");
+
 /// 展开意图 `{"$toggle": key}` 发到给定的展开集合；服务端在应用时解析并写回数组。
 fn toggle_button(
     frame: &Frame<'_>,
@@ -63,7 +66,7 @@ pub(super) fn expand_cell(
     sink: &mut RenderSink<'_>,
 ) {
     let open = frame.state.is_detail_open(record.key());
-    write_lead_td_open(frame, lead, ElementKind::TABLE_CELL, sink.buf);
+    write_lead_td_open(frame, lead, EXPAND_CELL, sink.buf);
     toggle_button(frame, &frame.details_target, record.key(), open, sink);
     sink.buf.push_static("</td>");
 }
@@ -78,7 +81,9 @@ pub(super) fn record_link(frame: &Frame<'_>, ctx: &ClosureCtx<'_>, record: &Reco
                 Some(by) => Some(by.get(ctx)),
                 None => rows.record_skeleton.clone(),
             };
-            return RecordLink::url(&url, rows.record_url_new_tab).with_skeleton(skeleton);
+            return RecordLink::url(&url, rows.record_url_new_tab)
+                .with_skeleton(skeleton)
+                .for_row();
         }
     }
     let Some(action) = &rows.record_action else {
@@ -92,7 +97,7 @@ pub(super) fn record_link(frame: &Frame<'_>, ctx: &ClosureCtx<'_>, record: &Reco
         Some(arguments) => arguments.get(ctx),
         None => vec![Value::from(record.key())],
     };
-    RecordLink::action(action, &params)
+    RecordLink::action(action, &params).for_row()
 }
 
 /// 落点由 runtime 的 `data-livecell-reorder` 在 drop 时读出，以与上下移按钮相同的 `[起点, 落点, key]` 调用重排动作；服务端按 key 在应用时的这一页里找行。

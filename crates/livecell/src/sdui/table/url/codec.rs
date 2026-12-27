@@ -1,4 +1,4 @@
-//! query string 的字符编码与筛选值的形状回解。URL 上只有字符串，筛选值回解成 bool、数字还是数组由 defaults 里那一维的 JSON 形状决定。
+//! query string 的字符编码与筛选值的形状回解。URL 上只有字符串，筛选值回解成 bool、数字还是数组由 `TableCapabilities::filter_shape` 给的 JSON 形状决定。
 
 use crate::sdui::value::text_state;
 use serde_json::Value;

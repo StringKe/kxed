@@ -4,6 +4,8 @@
 
 use super::TableState;
 use super::expansion::{SET_TOGGLE, key_text};
+#[cfg(feature = "fly")]
+use crate::sdui::EventCtx;
 use crate::sdui::table::records::{Record, tree};
 use fnv::{FnvHashMap, FnvHashSet};
 use serde_json::Value;
@@ -148,6 +150,24 @@ impl TableState {
         self.write_back(self.selected_path(), keys.clone());
         self.selection_base = keys.clone();
         self.selected_page = Some(keys);
+    }
+
+    /// 批量动作执行、列表重新取数之后只留下 `keys` 里仍在表中的勾选，同时改写重挂会回放的字段值。没有勾选过时不在快照里新增字段。
+    #[cfg(feature = "fly")]
+    pub(crate) fn retain_selection(&mut self, keys: &[String], ctx: &mut EventCtx<'_>) {
+        let loaded = self.loaded_keys();
+        let kept: Vec<String> = keys
+            .iter()
+            .filter(|key| loaded.contains(key))
+            .cloned()
+            .collect();
+        self.selection_stale = kept.is_empty();
+        self.selected_page = None;
+        self.selection_base.clone_from(&kept);
+        let path = self.selected_path();
+        if crate::store::get_path(ctx.field_store(), &path).is_some() {
+            ctx.write_field(path, Value::from(kept));
+        }
     }
 
     fn selection_base(&self) -> Vec<String> {

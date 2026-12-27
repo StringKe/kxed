@@ -66,6 +66,21 @@ fn page() -> impl View {
 }
 ```
 
+### 表单列数
+
+表单默认两列，容器放不下两个 18rem 宽的列时回落一列，下游不用写列数。生效范围是资源新建、编辑与设置表单、`render_form`、动作弹窗与抽屉、`Drawer` 正文及对应的跳转占位，包括其中直接放字段的 `Section`、`Fieldset`、页签面板、向导步骤、折叠面板、`Repeater` 条目与 `Builder` 块。详情、`Infolist`、登录与账户页、筛选栏与筛选抽屉、表格行内编辑和表单外的 `Schema` 不受影响。
+
+非字段子元素（分节、栅格、分组、提示条、操作区）占整行。`Textarea`、`RichText`、`CodeEditor`、`Markdown`、`FileUpload`、`ImageUpload`、`KeyValue`、`Repeater`、`Builder`、`CheckboxList`、`Transfer` 和 `Mentions` 也占整行，其余字段占一格。长说明的 `Placeholder` 按普通字段占一格，需要整行时写 `.column_span_full()`。`Stack` 里的字段保持单列。
+
+| 想改什么 | 写法 |
+| --- | --- |
+| 整张表单单列或三列 | `Schema::new().columns(1)`，资源表单在 `ResourceContract::form()` 里写。只认表单与弹窗直接渲染的那一层 `Schema`，嵌套 `Schema` 上写了无效。内部分节跟随。三列放不下时降到两列或一列 |
+| 单个区块 | `Section::columns(n)`、`columns_md(n)`、`Fieldset::columns(n)` 或 `Grid::make(n)`，列数按声明。里面没写跨列的长内容字段仍占整行 |
+| 单个字段占整行 | `.column_span_full()` |
+| 长内容字段改回半宽 | `.column_span(1)` |
+
+默认两列里跨列只有一格与整行两种结果：任一档写到 2 及以上等于整行。声明了列数的 `Grid`、分节和字段组里，`column_span(n)` 仍按 n 列计。
+
 ### 按钮和动作
 
 用 `Button` 或 `Action` 将参数和元数据分开传入。
@@ -461,7 +476,7 @@ if !filters::validator().report(&self.form, ctx) {
 
 - **仅服务端判定** `size`、`multiple_of`、`starts_with`/`ends_with`、`in_values`/`not_in`、`confirmed`/`same`/`different`、`accepted`/`declined`、自定义规则、超子集的 `regex` 与条件必填（`required_if*`）不下发浏览器。
 - **错误节点** 字段固定渲染 `<p id="{name}-error" class="kxed-error" data-livecell-error-for="{字段路径}" role="alert" hidden>`，非载体触发器挂 `data-livecell-invalid-for` 同步 `aria-invalid`。
-- **触发时机** 字段聚焦过再失焦就校验该字段，不要求输入过，Tab 扫过空的必填字段也会报错；已显示错误的字段在输入时随时重判。带 `data-livecell-validate` 的提交键（`render_form` 自动输出，作用域取 `<form>` 或 `data-livecell-validate-scope`）发送前校验可见字段并聚焦首个报错项，最终结论以服务端为准。
+- **触发时机** 字段聚焦过再失焦就校验该字段，不要求输入过，Tab 扫过空的必填字段也会报错；已显示错误的字段在输入时随时重判。带 `data-livecell-validate` 的提交键（`render_form` 自动输出，作用域取 `<form>` 或 `data-livecell-validate-scope`）发送前校验可见字段并聚焦首个报错项，最终结论以服务端为准。收起的折叠和未选中页签里的字段提交前不判，由服务端判定后[展开定位](SDUI-DISPLAY.md#折叠页签与步骤)。
 
 ### 本地先行的渲染属性
 
@@ -554,7 +569,10 @@ let schema = schema.component(
 | `TotpDisableForm` | 关闭两步验证表单，校验当前密码或验证码二选一（错误统一挂在密码字段上） |
 | `SimplePage` | 登录等非侧栏页面的居中窄面板外壳（`wide()` 放宽至 44rem）。上述四个表单均提供 `schema()`、`validator()` 与 `submit(Action)` |
 | `AccountPage` | 原生账户页：`document(csrf)` 注入令牌。支持 `brand`、`Layout::theme_script()`、`headless()`、`user` 与 `workspace` + `card(label, html)` |
-| `AccountForm` / `AccountInput` | 组装原生 POST 表单与字段，`AccountInput` 区分 `new_password`、`current_password`（默认带可访问显隐切换）、`checkbox`、`helper` 与 `error` |
+| `AccountForm` / `AccountInput` | 组装原生 POST 表单与字段，`AccountInput` 区分 `new_password`、`current_password`（默认带可访问显隐切换）、`checkbox`、`helper`、`tooltip` 与 `error` |
+
+- **账户卡片里的字段排布** 两个及以上字段的表单与[其他表单](#表单列数)一样默认两列、放不下时一列，标题、说明与提交键占整行。字段数为奇数时首个字段占整行，其余两两成行。只有一个字段时不分列，字段限宽 30rem。API 令牌页的名称与有效期同样两列。登录等单页表单保持单列。
+- **账户字段的说明** `AccountInput::tooltip` 把说明收进 label 后的问号，悬停或键盘聚焦时显示，账户卡片里的字段用它。`helper` 一直显示在字段旁，内置的注册页与首次设密页用它提示密码要求。
 
 - **账户页 hook 里的表单卡片** `AccountHook` 槽位的渲染闭包里调用 `AccountForm::render_card_to(key, hook, sink)`，输出与内置账户卡片同标记的 `section.kxed-account-card`，表单原生 POST 到 `AccountForm::new` 给的 action，CSRF 与语言取自 hook 上下文。`key` 在页面内须唯一，用于生成卡片与字段 id；非 `AccountHook` 槽位调用会 panic。
 

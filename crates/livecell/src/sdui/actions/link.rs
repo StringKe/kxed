@@ -41,6 +41,15 @@ impl Link {
         self
     }
 
+    #[cfg(feature = "fly")]
+    pub(crate) fn chrome(&self) -> &ActionChrome {
+        &self.chrome
+    }
+
+    pub(crate) fn chrome_mut(&mut self) -> &mut ActionChrome {
+        &mut self.chrome
+    }
+
     pub(crate) fn is_danger(&self, ctx: &ClosureCtx<'_>) -> bool {
         self.chrome.is_danger(ctx)
     }

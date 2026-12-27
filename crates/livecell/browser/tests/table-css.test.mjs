@@ -275,18 +275,10 @@ test('表格每一行高度相同，悬停行有底色', async () => {
       assert.equal(heights.length, count)
       assert.ok(heights[0] > 0 && new Set(heights).size === 1, String(heights))
     }
-    const idle = await page
-      .locator('tbody td')
-      .nth(2)
-      .evaluate((td) => getComputedStyle(td).backgroundColor)
-    await page.locator('tbody tr').nth(1).hover()
-    await page.waitForFunction(() => getComputedStyle(document.querySelectorAll('tbody td')[2]).backgroundColor !== 'rgba(0, 0, 0, 0)')
-    const hover = await page
-      .locator('tbody td')
-      .nth(2)
-      .evaluate((td) => getComputedStyle(td).backgroundColor)
-    assert.notEqual(hover, idle)
-    assert.notEqual(hover, 'rgb(255, 255, 255)')
+    const row = page.locator('tbody tr').nth(1)
+    const idle = await row.evaluate((tr) => getComputedStyle(tr).backgroundColor)
+    await row.hover()
+    await page.waitForFunction((idle) => getComputedStyle(document.querySelectorAll('tbody tr')[1]).backgroundColor !== idle, idle)
   })
 })
 
@@ -298,5 +290,19 @@ test('宽表格没有记录时空态落在可见区域正中，不出现横向�
     assert.equal(await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
     const box = await page.locator('.kxed-table-empty p').boundingBox()
     assert.ok(Math.abs(box.x + box.width / 2 - 300) < 4, `空态偏离中心：${box.x}`)
+  })
+})
+
+test('窄屏副本的菜单触发键宽屏隐藏、卡片里显示，列设置入口只在宽屏出现', async () => {
+  const body = `<div class="kxed-table-wrap">
+    <div class="kxed-table-toolbar"><div class="kxed-table-toolbar-options"><details class="kxed-table-column-toggle"><summary>列</summary></details></div></div>
+    <div class="kxed-table-scroll"><table class="kxed-table" data-stack="narrow"><tbody><tr class="kxed-table-row"><td class="kxed-table-cell">
+      <div class="kxed-menu"><button type="button" class="kxed-menu-trigger kxed-action-icon kxed-row-narrow-only" aria-label="更多">…</button></div>
+    </td></tr></tbody></table></div></div>`
+  await within(body, ['table-stack', 'menu'], async (page) => {
+    const shown = () => page.locator('.kxed-menu-trigger, details').evaluateAll((nodes) => nodes.map((node) => node.checkVisibility()))
+    assert.deepEqual(await shown(), [true, false])
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.deepEqual(await shown(), [false, true])
   })
 })

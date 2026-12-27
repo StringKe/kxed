@@ -1,4 +1,4 @@
-//! 功能开关页的单个开关：一张子卡片，上部左侧开关、右侧名称与说明，底栏左侧是生效态徽标与说明、右侧是范围覆写与恢复默认键，展开区在最下。
+//! 功能开关页的单个开关：一张子卡片，上部左侧名称与说明、右侧开关，底栏左侧是生效态徽标与说明、右侧是范围覆写与恢复默认键，展开区在最下。
 
 use super::render::{messages, text};
 use super::scopes::render_expanded_row;
@@ -35,8 +35,8 @@ pub(super) fn render_feature<'a>(
     kxed_view::view! {
         <div class="kxed-features-item" data-feature={item.name.as_str()}>
             <div class="kxed-features-main">
-                {switch}
                 {identity}
+                {switch}
             </div>
             {rollout}
             {panel}

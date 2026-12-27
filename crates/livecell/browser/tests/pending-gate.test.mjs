@@ -56,6 +56,19 @@ test('a pending element on an unselected tab is revealed before it takes focus',
   })
 })
 
+test('a pending element inside a closed details is opened before it takes focus', async () => {
+  const body = `<form data-livecell-submit="save">
+    <details id="section"><summary>Attachments</summary><p id="status" tabindex="-1" data-kxed-pending>uploading</p></details>
+    <button id="go" type="submit">go</button>
+  </form>`
+  await within(body, async (page) => {
+    await page.click('#go')
+    await reaches(page, '', 'status')
+    assert.equal(await page.evaluate(() => document.getElementById('section').open), true)
+    assert.deepEqual(await calls(page), [])
+  })
+})
+
 test('an action that validates the form is held, while other clicks and other forms go through', async () => {
   const other = '<form data-livecell-submit="search"><button id="search" type="submit">search</button></form>'
   const body = form('', '<button id="save" type="button" data-livecell-click="save" data-livecell-validate>save</button><button id="preview" type="button" data-livecell-click="preview">preview</button>') + other

@@ -107,6 +107,7 @@ impl TableState {
                 self.missing_filter_ref = false;
                 let coerced = self.filter_value(name, value);
                 self.query.set_filter(name, coerced);
+                self.supersede(name);
             }
             return true;
         }
@@ -159,9 +160,10 @@ impl TableState {
         true
     }
 
-    /// wire 上的筛选值与 URL 上的走同一条形状回解：同一个控件状态不会因为来路不同而变成字符串或布尔两种筛选值。形状来自 `defaults` 里那一维的默认值。
+    /// wire 上的筛选值与 URL 上的走同一条形状回解：同一个控件状态不会因为来路不同而变成字符串或布尔两种筛选值。形状来自 `TableCapabilities::filter_shape`。
     pub(super) fn filter_value(&self, name: &str, value: &Value) -> Value {
-        let shape = self.defaults.filter(name);
+        let shape = self.capabilities().filter_shape(name, &self.defaults);
+        let shape = shape.as_deref();
         match value {
             Value::String(raw) => decode_filter_value(raw, shape).unwrap_or(Value::Null),
             Value::Array(items) => Value::Array(

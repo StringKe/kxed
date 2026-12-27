@@ -200,6 +200,14 @@ impl<'a> PreparedField<'a> {
         if let Some(extra_class) = extra_class {
             attrs = attrs.class(extra_class);
         }
+        // 表单默认两列里要占整行的字段：写了跨列就按取值定，没写时比一行输入框高的长内容控件占整行。
+        let long = matches!(
+            self.leaf,
+            Some(shape::Leaf::Area | shape::Leaf::Media | shape::Leaf::Editor | shape::Leaf::Rich)
+        );
+        if self.field.column_span.wide(&ctx).unwrap_or(long) {
+            attrs = attrs.class("kxed-field-wide");
+        }
         if let Some(size) = self.field.size.get(&ctx).data_value() {
             attrs = attrs.data(Size::DATA, size);
         }
@@ -244,7 +252,7 @@ pub(super) fn apply_attrs(
     ctx: &ClosureCtx<'_>,
 ) -> AttrBag {
     for (name, value) in extra {
-        attributes = attributes.attr(name.get(ctx), value.get(ctx));
+        attributes = attributes.extra(name.get(ctx), value.get(ctx));
     }
     attributes
 }

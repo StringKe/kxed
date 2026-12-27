@@ -199,7 +199,7 @@ impl Repeater {
         self
     }
 
-    /// 关掉上移下移，默认开启。
+    /// 关掉排序（拖动与上移下移），默认开启。
     pub fn without_reordering(self) -> Self {
         self.without_reordering_if(true)
     }

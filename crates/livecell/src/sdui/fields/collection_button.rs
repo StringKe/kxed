@@ -103,6 +103,25 @@ pub(super) fn render_collection_action_button(
     );
 }
 
+/// 上移、下移：多于一条时每条都画两个键，到头的一个禁用而不是省掉，各行按钮列位一致。
+pub(super) fn render_collection_step_button(
+    label: &str,
+    direction: i8,
+    disabled: bool,
+    field_size: Size,
+    action: &str,
+    params: &serde_json::Value,
+    sink: &mut RenderSink<'_>,
+) {
+    let icon = if direction < 0 {
+        CollectionIcon::Up
+    } else {
+        CollectionIcon::Down
+    };
+    let button = wire(icon_button(label, icon, field_size), action, params);
+    render_button(&button.disabled_if(disabled), sink);
+}
+
 /// 折叠开关只切 Alpine 局部状态，不发请求：Repeater 与 Builder 共用。
 pub(super) fn render_collection_toggle_button(
     aria_label_key: &str,

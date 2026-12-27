@@ -6,7 +6,8 @@ use serde_json::json;
 
 #[test]
 fn table_mode_swaps_the_dom_and_keeps_item_scoped_field_names() {
-    let html = with_state(json!({"rows": [{"id": "1"}]}), |ctx: &ClosureCtx<'_>| {
+    let state = json!({"rows": [{"id": "1"}]});
+    let html = strip_kx_anchors(&with_state(state, |ctx: &ClosureCtx<'_>| {
         Repeater::make("rows")
             .table([
                 RepeaterColumn::new("Email")
@@ -18,14 +19,15 @@ fn table_mode_swaps_the_dom_and_keeps_item_scoped_field_names() {
                     .align(ColumnAlign::End),
             ])
             .render_schema_to_string(ctx)
-    });
+    }));
     assert!(
         html.contains("class=\"kxed-repeater kxed-repeater-table\""),
         "{html}"
     );
     assert!(
-        html.contains("<thead>") && html.contains("<tbody>"),
-        "{html}"
+        html.contains("<div class=\"kxed-repeater-table-scroll\"><table><thead>")
+            && html.contains("</tbody></table></div><button"),
+        "only the table scrolls, the add button stays outside: {html}"
     );
     assert!(html.contains("style=\"width:60%\""), "{html}");
     assert!(html.contains("style=\"text-align:end\""), "{html}");
@@ -144,6 +146,72 @@ fn compact_table_renders_dense_grid_headers_and_inline_editable_cells() {
         html.contains("data-livecell-model=\"field:tiers.@t1.rate\""),
         "{html}"
     );
+}
+
+#[test]
+fn every_layout_offers_a_drag_handle_per_row_only_when_rows_can_move() {
+    let state = |rows: usize, simple: bool| {
+        let items: Vec<_> = (1..=rows)
+            .map(|id| match simple {
+                true => json!(format!("v{id}")),
+                false => json!({"id": id.to_string()}),
+            })
+            .collect();
+        json!({ "rows": items })
+    };
+    let layouts: [(bool, fn() -> Repeater); 3] = [
+        (false, || {
+            Repeater::make("rows")
+                .schema(crate::sdui::Schema::new().component(TextInput::make("title")))
+        }),
+        (false, || {
+            Repeater::make("rows")
+                .table([RepeaterColumn::new("Email").component(TextInput::make("email"))])
+        }),
+        (true, || {
+            Repeater::make("rows").simple(|name: &str| TextInput::make(name))
+        }),
+    ];
+    for (simple, make) in layouts {
+        let render = |rows, repeater: Repeater| {
+            with_state(state(rows, simple), |ctx: &ClosureCtx<'_>| {
+                repeater.render_schema_to_string(ctx)
+            })
+        };
+        let html = render(2, make());
+        assert!(
+            html.contains("data-livecell-reorder=\"$field.reorder\""),
+            "{html}"
+        );
+        assert_eq!(
+            html.matches("class=\"kxed-repeater-drag\"").count(),
+            2,
+            "{html}"
+        );
+        for index in 0..2 {
+            let row = format!("data-livecell-reorder-index=\"{index}\"");
+            let params = format!("data-livecell-reorder-params=\"[&quot;rows&quot;,{index},0");
+            assert!(html.contains(&row) && html.contains(&params), "{html}");
+        }
+        // 首行的上移、末行的下移禁用而不省掉，各行按钮列位一致。
+        let steps: Vec<(bool, bool)> = html
+            .split("<button")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('>').map(|(tag, _)| tag))
+            .filter(|tag| tag.contains("aria-label=\"Move "))
+            .map(|tag| (tag.contains("Move up"), tag.contains(" disabled")))
+            .collect();
+        assert_eq!(
+            steps,
+            [(true, true), (false, false), (true, false), (false, true)],
+            "{html}"
+        );
+        for still in [render(2, make().without_reordering()), render(1, make())] {
+            assert!(!still.contains("data-livecell-reorder"), "{still}");
+            assert!(!still.contains("kxed-repeater-drag"), "{still}");
+            assert!(!still.contains("aria-label=\"Move "), "{still}");
+        }
+    }
 }
 
 #[test]

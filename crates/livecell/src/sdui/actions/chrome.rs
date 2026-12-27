@@ -119,7 +119,7 @@ impl ActionChrome {
             attributes = attributes.aria("label", self.label.get(ctx));
         }
         for (name, value) in &self.extra_attributes {
-            attributes = attributes.attr(name.get(ctx), value.get(ctx));
+            attributes = attributes.extra(name.get(ctx), value.get(ctx));
         }
         for (directive, expression) in &self.alpine {
             attributes = attributes.attr(directive.get(ctx), expression.get(ctx));

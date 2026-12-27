@@ -33,7 +33,7 @@ async fn the_list_skeleton_follows_the_columns_selection_and_filters_the_table_r
                 .column(ImageColumn::make("avatar"))
                 .selectable()
                 .filter(filter("status")),
-            "list/p0.2kmc",
+            "list/b1.2kmc",
         ),
         (table().searchable(), "list/n0.1fc"),
         (filtered(FiltersLayout::Bar).searchable(), "list/b4.1fc"),

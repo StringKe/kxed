@@ -2,6 +2,7 @@
 
 use crate::sdui::fields::{
     CollectionIcon, collection_located_params, render_collection_action_button,
+    render_collection_step_button,
 };
 use crate::sdui::{RenderSink, Size};
 use serde_json::{Value, json};
@@ -23,6 +24,7 @@ impl BlockTarget<'_> {
         action: &str,
         label: &str,
         direction: i8,
+        edge: bool,
         sink: &mut RenderSink<'_>,
     ) {
         let params = if action.starts_with("$field.") {
@@ -35,12 +37,7 @@ impl BlockTarget<'_> {
         } else {
             json!([self.index, self.key, self.kind, direction])
         };
-        let icon = if direction < 0 {
-            CollectionIcon::Up
-        } else {
-            CollectionIcon::Down
-        };
-        render_collection_action_button(label, icon, self.size, action, &params, sink);
+        render_collection_step_button(label, direction, edge, self.size, action, &params, sink);
     }
 
     pub(super) fn render_remove(&self, action: &str, label: &str, sink: &mut RenderSink<'_>) {

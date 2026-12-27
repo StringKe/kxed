@@ -1,8 +1,11 @@
 //! Table 的批量操作条：只在选中非空时出现，全选发整页意图，清除选择经 `handle_event` 后集合为空，批量动作按选中数禁用或先弹确认。
 
 use super::support::{Render, update, users};
-use crate::sdui::table::{Table, TextColumn};
-use crate::sdui::{Action, ActionBarPosition, ClosureCtx, Color, SchemaComponentExt};
+use crate::sdui::table::{
+    ActionSelectColumn, ColumnOption, NumberInputColumn, SelectColumn, Table, TextColumn,
+    TextInputColumn, ToggleColumn,
+};
+use crate::sdui::{Action, ActionBarPosition, ClosureCtx, Color, SchemaComponentExt, SelectOption};
 use serde_json::{Value, json};
 
 fn tag_around<'a>(html: &'a str, needle: &str) -> &'a str {
@@ -77,6 +80,88 @@ async fn the_bar_announces_the_count_and_selects_the_page_by_intent() {
     );
     let bar = &full[full.find("class=\"kxed-action-bar").expect("bar")..];
     assert!(!bar.contains("{&quot;$page&quot;:true}"));
+}
+
+/// 可编辑下拉、输入列与 `ActionSelectColumn` 和开关同一口径：有选中行时停用，但服务端复核照常放行。
+#[tokio::test]
+async fn a_selection_locks_select_and_input_columns_without_rejecting_edits() {
+    let state = users(1).await;
+    let table = || {
+        Table::make(&state)
+            .column(SelectColumn::make("level").options([ColumnOption::new("a", "A")]))
+            .column(TextInputColumn::make("note"))
+            .column(NumberInputColumn::make("rank"))
+            .column(
+                ActionSelectColumn::make("role")
+                    .options([SelectOption::new("a", "A")])
+                    .action_for("a", "set_role"),
+            )
+            .selectable()
+    };
+    let disabled_inputs = |html: &str, kind: &str| {
+        html.split("<input")
+            .skip(1)
+            .map(|tag| &tag[..tag.find('>').expect("tag end")])
+            .any(|tag| tag.contains(kind) && tag.contains(" disabled"))
+    };
+    let kinds = ["data-kxed-select-input", "type=\"text\"", "type=\"number\""];
+
+    let idle = render(table(), json!({}));
+    assert!(kinds.iter().all(|kind| !disabled_inputs(&idle, kind)));
+    assert!(idle.contains("kxed-action-select-trigger"));
+
+    let picked = json!({"$table": {"users": {"selected": ["1"]}}});
+    let html = render(table(), picked.clone());
+    assert!(kinds.iter().all(|kind| disabled_inputs(&html, kind)));
+    assert!(!html.contains("kxed-action-select-trigger"));
+    // 降级成徽章后外壳还在，浏览器靠它认出这一格不能整行跳转。
+    assert!(html.contains("class=\"kxed-action-select\""), "{html}");
+
+    let context = Render::new(picked);
+    let target = "field:$table.users.$edit.note:1";
+    let edit = table().edit(&context.ctx(), &update(target, json!("x")));
+    assert!(edit.is_some(), "选中行只改呈现");
+}
+
+/// 有选中行时只留批量操作：每一行的行内操作整组 `inert`，点一下即写入的开关禁用；缺省文案写明范围是本页。
+#[tokio::test]
+async fn a_selection_is_page_scoped_and_locks_every_row_control() {
+    let state = users(2).await;
+    let table = || {
+        Table::make(&state)
+            .column(TextColumn::make("name"))
+            .column(ToggleColumn::make("active"))
+            .selectable()
+            .row_actions([Action::make("edit").label("Edit")])
+    };
+    let switches = |html: &str| -> Vec<bool> {
+        html.split("<input")
+            .filter(|tag| tag.contains("role=\"switch\""))
+            .map(|tag| tag[..tag.find('>').expect("tag end")].contains(" disabled"))
+            .collect()
+    };
+
+    let idle = render(table(), json!({}));
+    assert!(idle.contains("aria-label=\"Select all on this page\""));
+    let wrapper = tag_around(&idle, "class=\"kxed-table-row-actions\"");
+    assert!(!wrapper.contains("inert"), "{wrapper}");
+    assert_eq!(switches(&idle), [false, false]);
+
+    let picked = render(table(), json!({"$table": {"users": {"selected": ["1"]}}}));
+    let wrappers: Vec<&str> = picked
+        .match_indices("class=\"kxed-table-row-actions\"")
+        .map(|(at, _)| &picked[at..at + picked[at..].find('>').expect("tag end")])
+        .collect();
+    assert_eq!(wrappers.len(), 2);
+    assert!(
+        wrappers
+            .iter()
+            .all(|tag| tag.contains(" inert") && tag.contains("aria-disabled=\"true\"")),
+        "{wrappers:?}"
+    );
+    assert_eq!(switches(&picked), [true, true]);
+    assert!(picked.contains("1 selected on this page"), "{picked}");
+    assert!(picked.contains("Select all 2 on this page"), "{picked}");
 }
 
 #[tokio::test]

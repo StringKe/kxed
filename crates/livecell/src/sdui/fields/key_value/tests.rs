@@ -76,12 +76,14 @@ fn locked_keys_stay_readonly_while_values_keep_taking_input() {
 #[test]
 fn reordering_targets_the_owning_array_and_stops_at_the_edges() {
     let html = headers().reorderable().render_to_string();
-    assert_eq!(html.matches("aria-label=\"Move up\"").count(), 1, "{html}");
+    // 两行各有两个键，首行的上移与末行的下移禁用。
+    assert_eq!(html.matches("aria-label=\"Move up\"").count(), 2, "{html}");
     assert_eq!(
         html.matches("aria-label=\"Move down\"").count(),
-        1,
+        2,
         "{html}"
     );
+    assert_eq!(html.matches(" disabled").count(), 2, "{html}");
     assert!(
         html.contains(
             "data-livecell-params=\"[&quot;headers&quot;,0,1,{&quot;id&quot;:&quot;1&quot;}]\""

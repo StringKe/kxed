@@ -27,7 +27,7 @@ class FakeElement {
 const body = {}
 const root = (...inputs) => ({
   contains: (node) => inputs.includes(node),
-  querySelector: (selector) => inputs.find((input) => selector === `[data-livecell-model="${input.model}"]`) ?? null,
+  querySelector: (selector) => inputs.find((input) => selector.includes(`[data-livecell-model="${input.model}"]`)) ?? null,
 })
 
 globalThis.HTMLElement = FakeElement
@@ -44,6 +44,51 @@ test('换页后按 model 路径把焦点和光标还给新根里的同名输入'
   restoreFieldFocus(root(after), captured)
   assert.equal(document.activeElement, after)
   assert.deepEqual(after.range, [2, 2])
+})
+
+test('number 输入换页后带回未提交的值', () => {
+  const before = Object.assign(new FakeElement('field:$table.users.filters.amount_max'), { type: 'number', value: '500', defaultValue: '' })
+  document.activeElement = before
+  const captured = captureFieldFocus(root(before))
+  document.activeElement = body
+  const after = Object.assign(new FakeElement(before.model), { type: 'number', value: '', defaultValue: '' })
+  restoreFieldFocus(root(after), captured)
+  assert.equal(document.activeElement, after)
+  assert.equal(after.value, '500')
+  assert.equal(after.range, null)
+})
+
+// 弹层触发键与弹层里的按钮：按 aria-controls 认回触发键。
+const node = (attributes, parentElement = null, visible = true) =>
+  Object.assign(new FakeElement(null), {
+    id: attributes.id ?? '',
+    type: 'button',
+    parentElement,
+    getAttribute: (name) => attributes[name] ?? null,
+    getClientRects: () => (visible ? [{}] : []),
+  })
+const popupRoot = (...triggers) => ({
+  contains: () => true,
+  querySelector: (selector) => triggers.find((trigger) => selector === `[aria-haspopup][aria-controls="${trigger.getAttribute('aria-controls')}"]`) ?? null,
+})
+
+test('换页后焦点还给弹层触发键，触发键藏在收起的弹层里时交给外层触发键', () => {
+  const drawer = node({ id: 'drawer' })
+  const trigger = node({ 'aria-haspopup': 'dialog', 'aria-controls': 'calendar' }, drawer)
+  const submit = node({}, drawer)
+  const opener = node({ 'aria-haspopup': 'dialog', 'aria-controls': 'drawer' })
+  for (const [active, inner, expected] of [
+    [trigger, true, 'calendar'],
+    [trigger, false, 'drawer'],
+    [submit, false, 'drawer'],
+  ]) {
+    document.activeElement = active
+    const captured = captureFieldFocus(popupRoot())
+    document.activeElement = body
+    const next = node({ 'aria-haspopup': 'dialog', 'aria-controls': 'calendar' }, null, inner)
+    restoreFieldFocus(popupRoot(next, opener), captured)
+    assert.equal(document.activeElement, expected === 'calendar' ? next : opener)
+  }
 })
 
 test('焦点已落在别处时不抢焦点', () => {

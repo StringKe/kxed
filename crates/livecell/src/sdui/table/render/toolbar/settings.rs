@@ -23,7 +23,7 @@ pub(super) fn summary_attrs() -> AttrBag {
 /// 收起的列也要渲染出自己的勾选框：浏览器按 array 形状收集同一条 model 上全部勾中的 value，缺席的列会被当成「取消勾选」而永远回不来。
 pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let table = frame.table;
-    if !table.view.column_settings {
+    if table.view.column_settings == Some(false) {
         return false;
     }
     let reorder = table.view.reorderable_columns;
@@ -83,9 +83,14 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
             });
         }
     });
+    let trigger_attrs = summary_attrs()
+        .class("kxed-table-columns-trigger")
+        .aria("label", &columns_label);
     sink.render(crate::view! {
         <details class={details_class}>
-            <summary ..summary_attrs()>{&columns_label}</summary>
+            <summary ..&trigger_attrs>
+                <span class={ElementKind::BUTTON_SECTION.default_classes()} aria-hidden="true">{icons::columns_3()}</span>
+            </summary>
             <div ..&body_attrs>
                 <div class="kxed-table-column-head">{&head}</div>
                 <div class="kxed-table-column-list">{&rows}</div>
@@ -236,7 +241,7 @@ fn move_button(
     button.render_schema(&frame.ctx.without_position(), sink);
 }
 
-/// 列设置里的动作键只有图标（subtle 灰色 ActionIcon，与条目的上移下移同一画法），窄屏下一行放得下；文字进可访问名与悬停说明。
+/// 列设置里的动作键只有图标（subtle 灰色 ActionIcon，与条目的上移下移同一画法），窄屏下一行放得下；文字进可访问名。
 pub(super) fn setting_icon(
     frame: &Frame<'_>,
     column: &Column,
@@ -249,5 +254,4 @@ pub(super) fn setting_icon(
     )
     .subtle()
     .color(Color::Gray)
-    .tooltip(label.to_owned())
 }

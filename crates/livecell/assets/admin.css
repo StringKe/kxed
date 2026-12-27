@@ -97,7 +97,7 @@
   inset-inline-end: var(--kxed-section-bar-x);
 }
 
-/* 后台页只用四档字阶：页面标题 20、区块标题 16、正文 14、辅助 12。 */
+/* 后台页只用四档字阶：页面标题 18、区块标题 16、正文 14、辅助 12。 */
 .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading, .kxed-result-title) {
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
@@ -132,7 +132,7 @@
 .kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :last-child { border-start-end-radius: var(--kxed-radius-md-inner); }
 .kxed-fly .kxed-resource-page-body .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :first-child { border-end-start-radius: var(--kxed-radius-md-inner); }
 .kxed-fly .kxed-resource-page-body .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :last-child { border-end-end-radius: var(--kxed-radius-md-inner); }
-.kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child { border-end-start-radius: var(--kxed-radius-md-inner); border-end-end-radius: var(--kxed-radius-md-inner); }
+.kxed-fly .kxed-resource-page-body :is(.kxed-table:not(:has(> tfoot)) > tbody, .kxed-table > tfoot) > tr:last-child { border-end-start-radius: var(--kxed-radius-md-inner); border-end-end-radius: var(--kxed-radius-md-inner); }
 .kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child > :first-child { border-end-start-radius: var(--kxed-radius-md-inner); }
 .kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child > :last-child { border-end-end-radius: var(--kxed-radius-md-inner); }
 .kxed-fly .kxed-table-pagination:has(.kxed-pagination-total) { justify-content: space-between; }

@@ -124,7 +124,7 @@ async fn a_record_url_wraps_display_cells_but_never_an_editable_control() {
     })
     .await;
     assert!(html.contains(
-        "<a class=\"kxed-link\" data-livecell-navigate=\"\" href=\"/users/current\">row 1</a>"
+        "<a class=\"kxed-link\" data-kxed-row-link=\"\" data-livecell-navigate=\"\" href=\"/users/current\">row 1</a>"
     ));
     assert!(!html.contains("href=\"/users/current\"><input"));
     assert!(html.contains("data-livecell-model=\"field:$table.users.$edit.status:1\""));
@@ -143,10 +143,11 @@ async fn record_title_moves_the_row_link_off_the_first_column() {
     .await;
     assert!(
         html.contains(
-            "<a class=\"kxed-link\" data-livecell-navigate=\"\" href=\"/users/current\">row 1</a>"
+            "<a class=\"kxed-link\" data-kxed-row-link=\"\" data-livecell-navigate=\"\" href=\"/users/current\">row 1</a>"
         ),
         "{html}"
     );
+    assert_eq!(html.matches("data-kxed-row-link").count(), 2, "{html}");
     assert_eq!(html.matches("href=\"/users/current\"").count(), 2, "{html}");
     assert_eq!(html.matches("data-stack-title=\"\"").count(), 2, "{html}");
     assert!(
@@ -183,7 +184,7 @@ async fn a_record_skeleton_can_differ_per_row() {
 async fn a_record_action_sends_the_row_key_and_yields_to_a_record_url() {
     let clicked =
         render(|table| table.record_action("open").column(TextColumn::make("name"))).await;
-    assert!(clicked.contains("data-livecell-click=\"open\""));
+    assert!(clicked.contains("data-kxed-row-link=\"\" data-livecell-click=\"open\""));
     assert!(clicked.contains("data-livecell-params=\"[&quot;1&quot;]\""));
 
     let navigated = render(|table| {

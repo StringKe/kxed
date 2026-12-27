@@ -6,7 +6,7 @@ use crate::fly::{ResourceAction, ResourceError};
 use crate::sdui::panel::HelpAction;
 use crate::sdui::{
     ComponentEvent, EventCtx, LiveResult, MountCtx, PageLanguage, PreEscaped, QueryCtx, RenderCtx,
-    RouteSkeleton, SchemaNode, Script, Style, Viewer,
+    RouteSkeleton, SchemaNode, Script, Style, TableState, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -74,6 +74,11 @@ pub trait PageContract: Send + Sync + 'static {
     /// 授权过滤、Popconfirm、Modal 独立作用域校验与 3 键溢出「更多」菜单由 `FlyPage` 自动托管。
     fn actions(&self) -> Vec<ResourceAction> {
         Vec::new()
+    }
+
+    /// 页头 `ResourceAction::query_link` 动作取查询串的表格，写 `Some(self.table.state())`；缺省 `None` 时这类动作不显示。
+    fn query_link_table(&self) -> Option<&TableState> {
+        None
     }
 
     /// 裁决单个页头动作权限（仅在页面 `allows` 放行后调用，默认放行）。

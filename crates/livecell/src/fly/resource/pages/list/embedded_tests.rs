@@ -1,6 +1,6 @@
 use super::ListPage;
 use crate::fly::resource::{
-    ACTION_DELETE, EmbeddedRelation, ResourceAccess, ResourceContract, ResourceError,
+    ACTION_DELETE, EmbeddedRelation, PageSlots, ResourceAccess, ResourceContract, ResourceError,
     ResourceOperation, ResourceRoutes, ViewPage,
 };
 use crate::sdui::{
@@ -185,6 +185,63 @@ async fn embedded_relation_isolates_delete_namespace_preserves_relation_query_an
     view.call("fly_delete:notes", [json!("2")]).await.unwrap();
     assert_eq!(notes.rows.lock().unwrap().len(), 1);
     assert_eq!(parent.rows.lock().unwrap().len(), 2);
+}
+
+/// 页签里的子表上方只有工具条一行：新建并进工具条，页头不渲染；没有搜索与筛选时也不放列设置。
+#[tokio::test]
+async fn embedded_relation_puts_header_actions_in_the_table_toolbar() {
+    let parent = ChildItems::seeded();
+    let notes = ChildItems::seeded();
+    let rt = LivecellRuntime::default();
+    rt.page("/projects/{id}", move || {
+        let n_rel = notes.clone();
+        ViewPage::with_routes(parent.clone(), ResourceRoutes::new("/projects")).relation(
+            EmbeddedRelation::new("notes", "Notes", move |_| n_rel.clone()),
+        )
+    })
+    .unwrap();
+
+    let view = rt.test("/projects/1", Viewer::anonymous()).await.unwrap();
+    let html = crate::fly::strip_kx_anchors(view.html());
+    let panel = &html[html
+        .find("data-kxed-relation-panel=\"notes\"")
+        .expect("relation panel")..];
+    assert!(!panel.contains("kxed-resource-page-header"), "{panel}");
+    let toolbar = panel
+        .find("class=\"kxed-table-toolbar-options\"")
+        .expect("table toolbar");
+    let create = panel.find("New Note").expect("create link");
+    assert!(toolbar < create, "{panel}");
+    assert!(!panel.contains("kxed-table-column-toggle"), "{panel}");
+}
+
+/// 槽位覆写动作区时，默认动作留在页头并受覆写约束，工具条里不再另放一份。
+#[tokio::test]
+async fn embedded_relation_action_slots_still_govern_the_default_actions() {
+    let render = |slots: fn() -> PageSlots| async move {
+        let (parent, notes) = (ChildItems::seeded(), ChildItems::seeded());
+        let rt = LivecellRuntime::default();
+        rt.page("/projects/{id}", move || {
+            let n_rel = notes.clone();
+            ViewPage::with_routes(parent.clone(), ResourceRoutes::new("/projects")).relation(
+                EmbeddedRelation::configured("notes", "Notes", move |_| {
+                    ListPage::make(n_rel.clone()).slots(move |_| slots())
+                }),
+            )
+        })
+        .unwrap();
+        let view = rt.test("/projects/1", Viewer::anonymous()).await.unwrap();
+        view.html().to_owned()
+    };
+
+    let hidden = render(|| PageSlots::new().without_actions()).await;
+    assert!(!hidden.contains("New Note"), "{hidden}");
+
+    let after = render(|| PageSlots::new().after_actions("Extra note")).await;
+    let create = after.find("New Note").expect("create link");
+    let extra = after.find("Extra note").expect("slot content");
+    assert!(create < extra, "{after}");
+    assert_eq!(after.matches("New Note").count(), 1, "{after}");
 }
 
 /// 页签里的子表不出 H1，但作者给的说明文字仍显示在页头左侧。

@@ -1,5 +1,5 @@
 use super::backend::{ActionDispatch, RawOperationRequest};
-use super::bulk::{BulkReport, format_bulk_report};
+use super::bulk::BulkReport;
 use super::preview::CallPhase;
 use super::procedure::{self, denied};
 use super::submit::PreparedSubmit;
@@ -8,17 +8,17 @@ use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::{ResourceContract, ResourceError};
-use crate::sdui::actions::modal_open_field;
-use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FormState, modal_field, modal_scope,
-};
+use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx, modal_scope};
 use serde_json::Value;
 
 #[derive(PartialEq, Eq)]
 pub(crate) enum ActionOutcome {
     Succeeded,
     NoReload,
-    BulkCallFailed,
+    /// 批量动作执行过但没有整批成功：弹窗关闭、列表重新取数，只保留 `failed` 的勾选。
+    BulkCallFailed {
+        failed: Vec<String>,
+    },
 }
 
 impl ActionState {
@@ -104,14 +104,8 @@ impl ActionState {
             Ok((ActionOutcome::Succeeded, message)) => {
                 let completed = message.unwrap_or_else(|| action.success_text(&ctx));
                 if let Some(key) = modal_key {
-                    let scope = modal_scope(&key);
-                    if let Some(form) = self.forms.get_mut(&key) {
-                        *form = FormState::scoped(scope.clone());
-                    }
-                    self.previews.remove(&key);
-                    ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
-                    ctx.write_field(modal_open_field(&key), Value::Bool(false));
-                    ctx.write_field(scope, Value::Object(Default::default()));
+                    self.close_modal(&key, ctx);
+                    self.reset_modal_input(&key, ctx);
                 }
                 let has_feedback = resource
                     .feedback()
@@ -121,7 +115,12 @@ impl ActionState {
                 }
                 ActionOutcome::Succeeded
             }
-            Ok((outcome, _)) => outcome,
+            Ok((outcome, _)) => {
+                if let (ActionOutcome::BulkCallFailed { .. }, Some(key)) = (&outcome, modal_key) {
+                    self.close_modal(&key, ctx);
+                }
+                outcome
+            }
             Err(error) => {
                 if let Some(key) = modal_key {
                     super::apply_action_call_error(&action, &key, &error, ctx, true);
@@ -269,10 +268,7 @@ impl ActionState {
                         if let Some(report) =
                             BulkReport::from_procedure_value(&value).filter(BulkReport::has_failure)
                         {
-                            let message = format_bulk_report(&report, None, ctx);
-                            ctx.add_error(modal_scope(key), message.clone());
-                            ctx.notify("warning", message);
-                            return Ok((ActionOutcome::BulkCallFailed, None));
+                            return Ok((Self::bulk_failed(&report, None, ctx), None));
                         }
                         Ok((ActionOutcome::Succeeded, Some(prepared.success_message)))
                     }

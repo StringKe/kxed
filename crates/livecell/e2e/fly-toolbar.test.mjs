@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, describe, test } from 'vite-plus/test'
 import { launch } from './support.mjs'
 
-// 订单列表用顶部筛选栏（FiltersLayout::Bar）：一行放得下时搜索框、筛选、「重置 / 查询」和右侧按钮同一行；
+// 订单列表用顶部筛选栏（FiltersLayout::Bar）：一行放得下时搜索框、筛选、「重置」和右侧按钮同一行；
 // 放不下时只退成两行，第一行搜索框和右侧按钮，第二行筛选栏铺满工具条，按钮紧跟最后一个字段。
 const BASE = process.env.KXED_TEST_FLY_BASE_URL?.replace(/\/$/, '')
 const PASSWORD = process.env.KXED_TEST_FLY_SEED_PASSWORD
@@ -97,6 +97,36 @@ describe('fly-tenant list toolbar with a bar filter', () => {
         if (boxes.mode === 'stack') continue
         for (const name of ['lastField', 'actions', 'options']) assert.equal(boxes[name].top, boxes.search.top, `${width}px: ${name} wrapped without stacking: ${JSON.stringify(boxes)}`)
       }
+    } finally {
+      await close()
+    }
+  })
+
+  // 36rem 以下筛选收进底部抽屉：栏里只留「筛选」键，抽屉里改完点「查询」才生效。
+  test('a phone width keeps the search box and a filters button, and filters apply on query', async () => {
+    const { page, close } = await ordersAt(390)
+    try {
+      const bar = page.locator('.kxed-table-toolbar .kxed-bar-filter')
+      const trigger = bar.getByRole('button', { name: 'Filters' })
+      await trigger.waitFor()
+      assert.equal(await bar.locator('.kxed-bar-filter-fields > .kxed-field').first().isVisible(), false)
+      assert.equal(await bar.getByRole('button', { name: 'Reset' }).isVisible(), false)
+      assert.equal(await page.locator('details.kxed-table-column-toggle').isVisible(), false)
+
+      const url = page.url()
+      await trigger.click()
+      const drawer = page.locator('.kxed-bar-filter-drawer[role="dialog"]')
+      await drawer.waitFor()
+      await page.waitForFunction(() => document.documentElement.hasAttribute('data-kxed-scroll-lock'))
+      await drawer.getByRole('combobox').click()
+      await page.getByRole('option', { name: 'Shipped', exact: true }).click()
+      assert.equal(page.url(), url, 'a drawer change waits for Query')
+      assert.equal(await drawer.isVisible(), true)
+
+      await drawer.getByRole('button', { name: 'Query' }).click()
+      await drawer.waitFor({ state: 'hidden' })
+      await page.locator('.kxed-filter-chip').waitFor()
+      assert.match(await trigger.innerText(), /1/)
     } finally {
       await close()
     }

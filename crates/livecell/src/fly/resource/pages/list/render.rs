@@ -23,9 +23,11 @@ impl<R: ResourceContract> ListPage<R> {
                     self.slots.as_ref(),
                 )
             });
+            let header_in_toolbar = self.header_in_toolbar(slots.as_ref());
             let body = Lazy::new(|s| {
+                let default_body = || ctx.render(self.body(header_in_toolbar));
                 if self.error.is_some() {
-                    hook_bridge::wrap_error_body(&ctx, || ctx.render(self.body()), s);
+                    hook_bridge::wrap_error_body(&ctx, default_body, s);
                     return;
                 }
                 render_secret_reveal(&ctx, self.revealed_secret.as_ref(), s);
@@ -34,7 +36,7 @@ impl<R: ResourceContract> ListPage<R> {
                     hook_bridge::render_list_body(
                         &ctx,
                         self.render_header_widgets(ctx),
-                        || ctx.render(self.body()),
+                        default_body,
                         content_sink,
                     );
                 };
@@ -44,9 +46,10 @@ impl<R: ResourceContract> ListPage<R> {
                     render_default(s);
                 }
             });
+            let chrome = self.chrome(header_in_toolbar);
             let chrome = match &slots {
-                Some(slots) => slots.apply_to_page(self.chrome()),
-                None => self.chrome(),
+                Some(slots) => slots.apply_to_page(chrome),
+                None => chrome,
             };
             sink.render(chrome.render(ctx, body));
         })

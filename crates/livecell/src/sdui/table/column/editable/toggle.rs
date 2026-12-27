@@ -236,7 +236,7 @@ impl TableColumn for ToggleColumn {
     }
 
     fn cell(&self, cell: &PreparedColumn<'_>, sink: &mut RenderSink<'_>) {
-        let disabled = self.edit.is_disabled_in(cell);
+        let disabled = self.edit.renders_disabled_in(cell);
         let current = is_truthy(cell.value());
         let confirm_title = if disabled {
             None
@@ -305,7 +305,7 @@ impl TableColumn for CheckboxColumn {
         if is_truthy(cell.value()) {
             attrs = attrs.bool_attr("checked", true);
         }
-        if self.edit.is_disabled_in(cell) {
+        if self.edit.renders_disabled_in(cell) {
             attrs = attrs.bool_attr("disabled", true);
         }
         sink.render(crate::view! {

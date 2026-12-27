@@ -46,7 +46,11 @@ impl Section {
         let style = style_attribute(declarations);
         let modifiers = self.modifiers(&section_ctx, collapsible);
         let block = shape::Block::section(self.show_heading, collapsible, collapsed);
-        let _shape = shape::open(&section_ctx, block, &self.columns, &self.span);
+        let look = (
+            self.surface.get(&section_ctx),
+            self.compact.get(&section_ctx),
+        );
+        let _shape = shape::open_as(&section_ctx, block, look, &self.columns, &self.span);
         let active_ctx = &section_ctx.shaped_if(!collapsed);
         if collapsible {
             self.render_disclosure(active_ctx, &modifiers, style, collapsed, sink);
@@ -121,7 +125,7 @@ impl Section {
         }
     }
 
-    /// `leading_actions` 为真时标题后的操作区排在正文最前面，折叠分节用它。
+    /// `leading_actions` 为真时标题后的操作区排在正文最前面，折叠分节用它；包一层是为了在默认两列的正文里独占一行。
     fn render_body(&self, ctx: &ClosureCtx<'_>, leading_actions: bool, sink: &mut RenderSink<'_>) {
         let body_cond = effective_condition(ctx, self.body_visible_when.as_ref());
         let body_ctx = body_cond
@@ -147,9 +151,14 @@ impl Section {
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             if leading_actions {
-                self.render_header_actions(ctx, s);
+                let slot_ctx = &ctx.shaped_if(false);
+                if let Some(actions) = &self.header_actions {
+                    actions.render_non_empty(slot_ctx, s, |html, inner| {
+                        crate::view! { <div>{PreEscaped(html)}</div> }.render_to(inner);
+                    });
+                }
                 if let Some(header) = &self.header {
-                    header.render_non_empty(&ctx.shaped_if(false), s, |html, inner| {
+                    header.render_non_empty(slot_ctx, s, |html, inner| {
                         crate::view! {
                             <div class="kxed-section-header-extra">{PreEscaped(html)}</div>
                         }
@@ -274,6 +283,7 @@ impl Section {
         }
         attrs = attrs
             .attr("x-data", "{}")
+            .data("kxed-fold", &path)
             .attr("x-on:toggle", format!("$set('{path}', $el.open)"));
         let summary = Lazy::new(|s: &mut RenderSink<'_>| self.render_summary(ctx, s));
         let body = Lazy::new(|s: &mut RenderSink<'_>| self.render_body(ctx, true, s));

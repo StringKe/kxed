@@ -1,6 +1,8 @@
 //! 浏览器可以驱动的查询维度白名单。URL 与 wire 只落在声明过的键上，否则未展示的字段可以被拿来逐字符筛选、搜索或排序，从结果集变化反推出隐藏列的值。
 
 use super::TableQuery;
+use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 一张表向浏览器开放的查询能力，默认全部关闭。`Table::capabilities` 按列与筛选器的声明生成它；工具条里不经 `TableFilter` 注册的自定义筛选控件需要在这里另外补上键。
@@ -11,6 +13,7 @@ pub struct TableCapabilities {
     searchable: BTreeSet<String>,
     filters: BTreeSet<String>,
     off_url_filters: BTreeSet<String>,
+    multi_filters: BTreeSet<String>,
     groups: BTreeSet<String>,
     tabs: BTreeSet<String>,
     columns: Vec<String>,
@@ -71,6 +74,30 @@ impl TableCapabilities {
         self.off_url_filters.contains(name)
     }
 
+    /// 标记取值是数组的筛选键：地址上的 `a,b` 与控件回传都读成数组，不要求 `defaults` 给出数组默认值。
+    pub fn multi_filters(mut self, keys: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        for key in keys.into_iter().map(Into::into) {
+            self.filters.insert(key.clone());
+            self.multi_filters.insert(key);
+        }
+        self
+    }
+
+    /// 回解一维筛选值用的 JSON 形状：`defaults` 里那一维的默认值，多选键一律是数组。
+    pub(crate) fn filter_shape<'a>(
+        &self,
+        name: &str,
+        defaults: &'a TableQuery,
+    ) -> Option<Cow<'a, Value>> {
+        let default = defaults.filter(name);
+        if self.multi_filters.contains(name) && !default.is_some_and(Value::is_array) {
+            return Some(Cow::Owned(Value::Array(
+                default.cloned().into_iter().collect(),
+            )));
+        }
+        default.map(Cow::Borrowed)
+    }
+
     /// 表格声明的列名，按声明顺序。列设置的顺序与 URL 上的 `<表>_order` 只能排列这些列，未声明的名字被丢弃。
     pub fn columns(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
         for name in names.into_iter().map(Into::into) {
@@ -91,6 +118,17 @@ impl TableCapabilities {
         self.composite_groups.get(id).map(Vec::as_slice)
     }
 
+    /// 与 `key` 同在一个复合条件格、但属于其他维度的筛选键。
+    pub(crate) fn composite_siblings(&self, key: &str) -> Vec<String> {
+        let holds = |keys: &Vec<String>| keys.iter().any(|k| k == key);
+        self.composite_groups
+            .values()
+            .filter(|options| options.iter().any(holds))
+            .flat_map(|options| options.iter().filter(|keys| !holds(keys)).flatten())
+            .cloned()
+            .collect()
+    }
+
     /// 合并另一份声明，自定义筛选控件的键可以这样并入 `Table::capabilities` 的结果。
     pub fn merge(mut self, other: Self) -> Self {
         self.global_search |= other.global_search;
@@ -98,6 +136,7 @@ impl TableCapabilities {
         self.searchable.extend(other.searchable);
         self.filters.extend(other.filters);
         self.off_url_filters.extend(other.off_url_filters);
+        self.multi_filters.extend(other.multi_filters);
         self.groups.extend(other.groups);
         self.tabs.extend(other.tabs);
         self.composite_groups.extend(other.composite_groups);

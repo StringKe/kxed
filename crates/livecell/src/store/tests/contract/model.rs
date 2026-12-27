@@ -130,7 +130,8 @@ pub(super) fn model(
         (FIELD_REORDER, Some(mut items), Some(at)) => {
             let to = at as i64 + params[2].as_i64().expect("direction");
             if at < items.len() && (0..items.len() as i64).contains(&to) {
-                items.swap(at, to as usize);
+                let item = items.remove(at);
+                items.insert(to as usize, item);
             }
             Value::Array(items)
         }

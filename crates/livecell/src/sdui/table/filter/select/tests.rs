@@ -114,6 +114,9 @@ fn multiple_select_filter_trigger_is_a_combobox_owning_its_popup() {
             }
             let target = checklist_target(&html);
             assert_eq!(html.matches(&target).count(), 1, "{html}");
+            // 非草稿的多选不逐项回传，收起时一次提交。
+            assert!(html.contains("data-kxed-commit-on-close="), "{html}");
+            assert!(!html.contains("data-livecell-model="), "{html}");
         }
     }
 }
@@ -324,13 +327,16 @@ fn multiple_select_filter_caps_the_inner_list_and_keeps_all_choices() {
             assert!(opening.contains("kxed-select-checklist"), "{opening}");
             let (list, _) = rest.split_once("</div>").expect("checklist");
             assert_eq!(list.matches("type=\"checkbox\"").count(), count, "{list}");
-            assert_eq!(
-                list.split_ascii_whitespace()
-                    .filter(|attr| *attr == "checked" || attr.starts_with("checked="))
-                    .count(),
-                mask.count_ones() as usize,
-                "{list}"
-            );
+            let checked = list
+                .split("<input ")
+                .skip(1)
+                .map(|s| s.split_once('>').unwrap().0)
+                .filter(|tag| {
+                    tag.split_ascii_whitespace()
+                        .any(|attr| attr == "checked" || attr.starts_with("checked="))
+                })
+                .count();
+            assert_eq!(checked, mask.count_ones() as usize, "{list}");
         }
     }
 }

@@ -66,6 +66,11 @@ pub trait TableFilter: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// 取值是数组的筛选键（多选）。地址上只有逗号分隔的文字，靠它读回数组。
+    fn multi_keys(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// 面板里这一格的标题。
     fn label(&self, ctx: &ClosureCtx<'_>) -> String;
 
@@ -89,6 +94,11 @@ pub trait TableFilter: Send + Sync + 'static {
     /// 是否归属高级筛选区。
     fn is_advanced(&self) -> bool {
         self.tier() == FilterTier::Advanced
+    }
+
+    /// 控件认不认 `PreparedFilter::drafting`。返回 false 的筛选器在窄屏留在顶部筛选栏里，不进抽屉。
+    fn has_draft(&self) -> bool {
+        true
     }
 
     /// 面板里的控件。控件绑到 `PreparedFilter::target`，一条更新既写进 store 又落到查询。
@@ -183,7 +193,7 @@ impl<'a> PreparedFilter<'a> {
     }
 
     /// 草稿模式：控件绑到 `draft_<键>`，显示草稿值，没动过的维度显示已生效的值。
-    /// 查询表单、顶部筛选栏与浮层筛选用它，改动要等「查询」或「应用」才进入查询。
+    /// 查询表单、浮层筛选与高级面板用它，改动要等「查询」或「应用」才进入查询。
     pub fn drafting(mut self) -> Self {
         self.drafting = true;
         self
@@ -233,6 +243,10 @@ impl<'a> PreparedFilter<'a> {
         } else {
             self.state.filter_path(key)
         }
+    }
+
+    pub(crate) fn filters_action(&self) -> String {
+        self.state.filters_action()
     }
 
     /// 本筛选器是否有任何一维生效。

@@ -136,13 +136,13 @@ impl Stocktake {
     fn table(&self) -> Table {
         let range = Schema::new()
             .component(
-                NumberInput::make("stock_min")
+                NumberInput::make(self.table.filter_path("stock_min"))
                     .label("最少")
                     .integer()
                     .min("0"),
             )
             .component(
-                NumberInput::make("stock_max")
+                NumberInput::make(self.table.filter_path("stock_max"))
                     .label("最多")
                     .integer()
                     .min("0"),

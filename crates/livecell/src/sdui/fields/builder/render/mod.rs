@@ -268,11 +268,10 @@ impl Builder {
                     if !plan.interactive {
                         return;
                     }
-                    if index > 0 {
-                        target.render_step(&reorder, &ctx.sdui("sdui-move-up"), -1, s);
-                    }
-                    if index + 1 < plan.count {
-                        target.render_step(&reorder, &ctx.sdui("sdui-move-down"), 1, s);
+                    if plan.count > 1 {
+                        let (up, down) = (ctx.sdui("sdui-move-up"), ctx.sdui("sdui-move-down"));
+                        target.render_step(&reorder, &up, -1, index == 0, s);
+                        target.render_step(&reorder, &down, 1, index + 1 == plan.count, s);
                     }
                     if plan.cloneable {
                         target.render_clone(&self.add_name(ctx), &ctx.sdui("sdui-clone"), s);

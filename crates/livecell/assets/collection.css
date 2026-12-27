@@ -1,4 +1,4 @@
-/* Repeater 与 KeyValue：可编辑列表。条目卡片用分隔线色边框与 sm 圆角，行内按钮是 subtle 形态，新增入口是撑满列表宽度的虚线按钮，删除类按钮取 danger 文字色。 */
+/* Repeater 与 KeyValue：可编辑列表。条目卡片用分隔线色边框与 sm 圆角，行内按钮是 subtle 形态，新增入口是取自然宽度的默认按钮，删除类按钮取 danger 文字色。 */
 
 .kxed-repeater {
   display: grid;
@@ -19,6 +19,11 @@
   align-items: center;
   gap: var(--kxed-space-2);
   min-height: var(--kxed-icon-button-md);
+}
+
+/* 只有一行且不能删、不能复制时操作区是空的，不为它留一条栏。 */
+.kxed-repeater-header:not(:has(> :not(.kxed-repeater-actions:empty))) {
+  display: none;
 }
 
 .kxed-repeater-label {
@@ -42,8 +47,48 @@
   margin-inline-start: auto;
 }
 
+/* 拖动手柄排在上移之前，占一个图标键的位置；它不是按钮，紧随其后的键仍按组首保留圆角。 */
+.kxed-repeater-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
+  color: var(--kxed-gray-text);
+  cursor: grab;
+  user-select: none;
+}
+
+.kxed-repeater-actions.kxed-button-group > .kxed-repeater-drag + .kxed-action-icon,
+.kxed-repeater-actions.kxed-button-group > .kxed-repeater-drag + * > .kxed-action-icon {
+  border-start-start-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius);
+}
+
+/* 拖动中的行与落点线，属性由浏览器端 reorder 扩展写入，外观与数据表格的拖动行相同。 */
+:is(.kxed-repeater-item, .kxed-repeater-simple-item)[data-kxed-dragging="true"],
+.kxed-repeater-row[data-kxed-dragging="true"] > td {
+  opacity: 0.5;
+}
+
+:is(.kxed-repeater-item, .kxed-repeater-simple-item)[data-kxed-drop-position="before"] {
+  box-shadow: 0 -2px 0 var(--kxed-primary);
+}
+
+:is(.kxed-repeater-item, .kxed-repeater-simple-item)[data-kxed-drop-position="after"] {
+  box-shadow: 0 2px 0 var(--kxed-primary);
+}
+
+.kxed-repeater-row[data-kxed-drop-position="before"] > td {
+  box-shadow: inset 0 2px 0 var(--kxed-primary);
+}
+
+.kxed-repeater-row[data-kxed-drop-position="after"] > td {
+  box-shadow: inset 0 -2px 0 var(--kxed-primary);
+}
+
 /* 添加键是标准 Button，在网格里取自然宽度而不是拉满整行。 */
-:is(.kxed-repeater-body, .kxed-key-value) > .kxed-button {
+:is(.kxed-repeater, .kxed-repeater-body, .kxed-key-value) > .kxed-button {
   justify-self: start;
 }
 
@@ -59,11 +104,13 @@
   min-width: 0;
 }
 
-.kxed-repeater-simple-item > .kxed-repeater-actions {
+/* 行内容顶对齐（错误文字只向下长），操作区撑到输入框高度，图标键与输入框同一条中线。 */
+.kxed-repeater-simple-item > .kxed-repeater-actions,
+.kxed-repeater-table .kxed-repeater-actions {
   min-height: var(--kxed-input-height);
 }
 
-.kxed-repeater-table > table {
+.kxed-repeater-table-scroll > table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--kxed-font-size-sm);
@@ -85,6 +132,17 @@
 
 .kxed-repeater-table-head {
   width: 1%;
+}
+
+/* 窄屏放不下时只有表格这一层横向滚动，新增按钮不跟着移动；输入框不压到读不出值；下拉浮层是 fixed 定位，不受滚动容器裁切。 */
+@media (width < 48rem) {
+  .kxed-repeater-table-scroll {
+    overflow-x: auto;
+  }
+
+  .kxed-repeater-table td > :not(.kxed-repeater-actions) {
+    min-width: 7rem;
+  }
 }
 
 /* 表头与每行都是 display: contents，三格统一落在容器的网格列上，列宽因此逐行一致。 */

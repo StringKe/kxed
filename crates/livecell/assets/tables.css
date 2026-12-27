@@ -113,7 +113,8 @@
 }
 
 .kxed-table > caption {
-  padding-block-end: var(--kxed-space-2);
+  padding-block: var(--kxed-table-cell-y);
+  padding-inline: var(--kxed-table-cell-x);
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-medium);
@@ -229,24 +230,24 @@
   border-top-color: transparent;
 }
 
-.kxed-table-body .kxed-table-row .kxed-table-cell {
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+/* 行底色画在 tr 上，单元格透明。Chrome 把 tr 的 background 也拆成逐格画，列边落在半像素上会透出下层颜色，成一道竖线；内阴影是整行一笔画，盖住这道线。
+   --kxed-table-row-bg 是各状态的底色，主题可以给半透明色；--kxed-table-row-fill 是它叠在 surface 上得到的不透明色（算式按 alpha 反推 color-mix 的权重），叠画不会加深，固定列也用它盖住滚过去的内容。登记成颜色才能过渡。 */
+@property --kxed-table-row-bg { syntax: "<color>"; inherits: true; initial-value: transparent; }
+.kxed-table { --kxed-table-row-bg: transparent; }
+.kxed-table-body .kxed-table-row {
+  --kxed-table-row-fill: rgb(from color-mix(in srgb, rgb(from var(--kxed-table-row-bg) r g b / calc(alpha / (1000 - 999 * alpha))) 99.9%, var(--kxed-surface)) r g b / 1);
+  background: var(--kxed-table-row-fill);
+  box-shadow: inset 0 0 0 100vh var(--kxed-table-row-fill);
+  transition: --kxed-table-row-bg var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-/* 行本身不进 tab 序，键盘焦点落在行内控件上时整行取 hover 底色，焦点所在的记录一眼可辨。 */
-.kxed-table-body .kxed-table-row:is(:hover, :has(:focus-visible)) .kxed-table-cell {
-  background: var(--kxed-default-hover);
-}
+/* 行本身不进 tab 序，键盘焦点落在行内控件上时整行取 hover 底色，焦点所在的记录一眼可辨。空态、错误这类整行提示不是记录，不变色。 */
+.kxed-table-body .kxed-table-row:where(:not([data-state])):is(:hover, :has(:focus-visible)) { --kxed-table-row-bg: var(--kxed-default-hover); }
 
-/* 选中行保留正文色、叠一层主色 light 底并垫 surface；悬停时加深一档。 */
-.kxed-table-body .kxed-table-row[aria-selected="true"] .kxed-table-cell {
-  background: linear-gradient(var(--kxed-primary-light), var(--kxed-primary-light)) var(--kxed-surface);
-  color: var(--kxed-text);
-}
-
-.kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) .kxed-table-cell {
-  background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
-}
+/* 选中行保留正文色、叠一层主色 light 底；悬停时加深一档。 */
+.kxed-table-body .kxed-table-row[aria-selected="true"] { --kxed-table-row-bg: var(--kxed-primary-light); }
+.kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) { --kxed-table-row-bg: var(--kxed-primary-light-hover); }
+.kxed-table-body .kxed-table-row[aria-selected="true"] .kxed-table-cell { color: var(--kxed-text); }
 
 .kxed-table-cell > time,
 .kxed-table-cell > .kxed-tag {

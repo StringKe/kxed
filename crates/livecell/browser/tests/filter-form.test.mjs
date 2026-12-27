@@ -31,8 +31,8 @@ async function within(body, run, options = {}) {
 test('filterFormPlugin 在文本/数字输入框按 Enter 时优先点击可见提交按钮并跳过隐藏、禁用与非文本控件', async () => {
   const body = `
     <div id="outside-wrap"><input id="outside-input" type="text"></div>
-    <div id="form-a" class="kxed-bar-filter" data-kxed-filter-form>
-      <div class="kxed-bar-filter-fields">
+    <div id="form-a" class="kxed-query-filter" data-kxed-filter-form>
+      <div class="kxed-query-filter-fields">
         <div class="kxed-field"><div class="kxed-input-wrap"><input id="kw" type="text" class="kxed-input"></div></div>
         <div class="kxed-field"><div class="kxed-filter-number-range"><div class="kxed-filter-number-range-inputs"><div class="kxed-input-wrap"><input id="min-price" type="number" class="kxed-input"></div><span class="kxed-number-range-separator">~</span><div class="kxed-input-wrap"><input id="max-price" type="number" class="kxed-input"></div></div></div></div>
         <input id="chk" type="checkbox" class="kxed-checkbox">
@@ -41,7 +41,7 @@ test('filterFormPlugin 在文本/数字输入框按 Enter 时优先点击可见�
         <input id="sub-in" type="submit" value="NativeSub">
         <textarea id="ta" class="kxed-textarea"></textarea>
       </div>
-      <div class="kxed-bar-filter-actions">
+      <div class="kxed-query-filter-actions">
         <button id="submit-hidden" type="button" hidden data-kxed-filter-submit>隐藏提交</button>
         <button id="submit-disabled" type="button" disabled data-kxed-filter-submit>禁用提交</button>
         <button id="submit-visible" type="button" class="kxed-button" data-kxed-filter-submit>查询</button>
@@ -140,7 +140,7 @@ test('filterFormPlugin 放行输入法组合、修饰键与展开中的 combobox
 test('filterFormPlugin 在按 Enter 提交前自动 flush Livecell 防抖草稿并发送 $filters 查询', async () => {
   const body = `
     <main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">
-      <div class="kxed-bar-filter" data-kxed-filter-form>
+      <div class="kxed-query-filter" data-kxed-filter-form>
         <input id="q" type="text" data-livecell-model="field:t.draft_name" data-livecell-debounce="5000">
         <button id="go" type="button" data-kxed-filter-submit data-livecell-click="t.$filters" data-livecell-params='["submit"]'>查询</button>
       </div>
@@ -169,6 +169,117 @@ test('filterFormPlugin 在按 Enter 提交前自动 flush Livecell 防抖草稿�
       requests[0].calls.map(({ method, params }) => ({ method, params })),
       [{ method: 't.$filters', params: ['submit'] }],
     )
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('即时排布的多选在下拉收起时提交一次，数值区间在焦点离开整组时两端一次提交', async () => {
+  const picker = `x-data="kxedPicker()" x-on:click.outside="open = false"`
+  const trigger = 'class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open"'
+  const body = `
+    <main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">
+      <div class="kxed-picker-root" ${picker}>
+        <div id="status" ${trigger}>状态</div>
+        <div class="kxed-select-dropdown" x-show="open" x-cloak>
+          <div class="kxed-select-checklist" data-kxed-commit-on-close="field:t.status"><input id="a" type="checkbox" role="option" value="a"><input id="b" type="checkbox" role="option" value="b"></div>
+        </div>
+      </div>
+      <div class="kxed-select-panel kxed-picker-root" ${picker}>
+        <input type="hidden" data-livecell-bind="field:t.tag" data-livecell-value="array" data-kxed-commit-on-close="field:t.tag" value="">
+        <div id="tag" ${trigger}><span class="kxed-select-trigger-text">标签</span></div>
+        <div class="kxed-select-dropdown" x-show="open" x-cloak>
+          <button id="vip" type="button" role="option" aria-selected="false" data-kxed-value="vip" data-livecell-click="$field.toggle" data-livecell-params='["t.tag","vip"]'>VIP</button>
+        </div>
+      </div>
+      <div data-livecell-number-range><input id="min" type="number" data-livecell-bind="field:t.min"><input id="max" type="number" data-livecell-bind="field:t.max"></div>
+      <button id="elsewhere" type="button">别处</button>
+    </main>`
+  const opened = await openPage(browser, body, {
+    head: STYLES,
+    files: { '/live': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['post'] }) } },
+  })
+  try {
+    const { page } = opened
+    const requests = []
+    await page.route('**/live', (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { protocol: 1, transport: ['post'] } })
+      const payload = route.request().postDataJSON()
+      requests.push(payload)
+      return route.fulfill({ json: { version: 1, page: 'p', revision: 1 + requests.length, event_id: payload.event_id, returns: [], assets: [], effects: [] } })
+    })
+    const settled = (revision) => page.locator(`[data-livecell-revision="${revision}"]`).waitFor()
+
+    await page.click('#status')
+    await page.check('#a')
+    await page.check('#b')
+    assert.equal(requests.length, 0)
+    await page.click('#elsewhere')
+    await settled(2)
+    assert.deepEqual(requests[0].updates, [{ path: 'field:t.status', value: ['a', 'b'] }])
+
+    await page.click('#tag')
+    await page.click('#vip')
+    assert.equal(await page.getAttribute('#vip', 'aria-selected'), 'true')
+    assert.equal(requests.length, 1)
+    await page.click('#elsewhere')
+    await settled(3)
+    assert.deepEqual(requests[1].updates, [{ path: 'field:t.tag', value: ['vip'] }])
+
+    await page.fill('#min', '100')
+    await page.press('#min', 'Tab')
+    await page.fill('#max', '500')
+    assert.equal(requests.length, 2)
+    await page.click('#elsewhere')
+    await settled(4)
+    assert.deepEqual(requests[2].updates, [
+      { path: 'field:t.min', value: '100' },
+      { path: 'field:t.max', value: '500' },
+    ])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('多选下拉点选项文字或行内空白都是勾选，焦点落到可聚焦的祖先时下拉不收起', async () => {
+  const option = (id) => `<label id="${id}-row" class="kxed-select-check" style="display:block;width:200px"><input id="${id}" type="checkbox" role="option" value="${id}"><span id="${id}-text">${id}</span></label>`
+  const body = `
+    <main id="lc-p" tabindex="-1" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">
+      <div class="kxed-picker-root" x-data="kxedPicker()" x-on:click.outside="open = false">
+        <div id="cycle" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">结算周期</div>
+        <div id="panel" class="kxed-select-dropdown" x-show="open" x-cloak>
+          <div class="kxed-select-checklist" data-kxed-commit-on-close="field:t.cycle">${option('weekly')}${option('monthly')}</div>
+        </div>
+      </div>
+      <button id="elsewhere" type="button">别处</button>
+    </main>`
+  const opened = await openPage(browser, body, {
+    head: STYLES,
+    files: { '/live': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['post'] }) } },
+  })
+  try {
+    const { page } = opened
+    const requests = []
+    await page.route('**/live', (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { protocol: 1, transport: ['post'] } })
+      const payload = route.request().postDataJSON()
+      requests.push(payload)
+      return route.fulfill({ json: { version: 1, page: 'p', revision: 1 + requests.length, event_id: payload.event_id, returns: [], assets: [], effects: [] } })
+    })
+    await page.click('#cycle')
+    await page.waitForFunction(() => document.activeElement?.id === 'weekly')
+    await page.click('#weekly-text')
+    await page.click('#monthly-row', { position: { x: 190, y: 5 } })
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#panel input')].map((input) => input.checked)), [true, true])
+    assert.equal(await page.isVisible('#panel'), true)
+    assert.equal(requests.length, 0)
+
+    await page.focus('#monthly')
+    await page.keyboard.press('Tab')
+    await page.locator('[data-livecell-revision="2"]').waitFor()
+    assert.deepEqual(requests[0].updates, [{ path: 'field:t.cycle', value: ['weekly', 'monthly'] }])
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
@@ -210,12 +321,11 @@ test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无
         </div>
         <div class="kxed-query-filter-toggle-wrap"><button type="button" class="kxed-query-filter-toggle">展开</button></div>
       </div>
-      <div id="bar" class="kxed-bar-filter" data-kxed-filter-form>
+      <div id="bar" class="kxed-bar-filter">
         <div class="kxed-bar-filter-fields">
           <div class="kxed-field"><span class="kxed-label">关键词</span><div class="kxed-input-wrap"><input class="kxed-input" value="test"></div></div>
         </div>
         <div class="kxed-bar-filter-actions">
-          <button type="button" class="kxed-button kxed-color-primary" data-kxed-filter-submit>查询</button>
           <button type="button" class="kxed-button kxed-button-default kxed-bar-filter-advanced-trigger" data-kxed-active="true">
             高级筛选 <span class="kxed-query-filter-hidden-count">2</span>
           </button>

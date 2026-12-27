@@ -15,6 +15,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::field_builders,
+    shape::Leaf,
     validation::Rule,
 };
 use crate::sdui::{Lazy, RenderSink};
@@ -177,6 +178,7 @@ impl Transfer {
         let (prepared, values) = self.field.bind_values(ctx, |ctx| {
             self.values.iter().map(|value| value.get(ctx)).collect()
         });
+        let prepared = prepared.shaped(Leaf::Area);
         let (control_html, control_assets) = crate::sdui::render_with_assets(|s| {
             render::render(self, &prepared, &values, s);
         });

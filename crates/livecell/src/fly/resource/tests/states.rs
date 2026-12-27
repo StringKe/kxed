@@ -244,12 +244,15 @@ async fn rows_beyond_the_inline_limit_fold_the_rest_into_a_menu() {
         html.matches("data-livecell-key=\"menu:row-narrow-").count(),
         1
     );
-    let menu = &html[html
+    let haspopup = html
         .find("aria-haspopup=\"menu\"")
-        .expect("row menu trigger")..];
-    // 触发键文字后跟着向下箭头，标明点开是下拉菜单。
-    let trigger = &menu[..menu.find("</button>").expect("trigger end")];
-    assert!(trigger.contains(">More<"), "{html}");
+        .expect("row menu trigger");
+    let menu = &html[haspopup..];
+    // 行内触发键只有图标，名称在 aria-label 上。
+    let start = html[..haspopup].rfind("<button").expect("trigger start");
+    let trigger = &html[start..haspopup + menu.find("</button>").expect("trigger end")];
+    assert!(trigger.contains("aria-label=\"More\""), "{html}");
+    assert!(!trigger.contains(">More<"), "{html}");
     assert_eq!(markers(&html, "delete").len(), 3, "{html}");
     assert!(!html.contains("role=\"alertdialog\""), "{html}");
     // 行内与页头的「More」是同一个 Menu 组件，不经 ActionGroup 外壳。

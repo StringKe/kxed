@@ -10,7 +10,7 @@ use crate::sdui::schema::{ClosureCtx, IntoSchema, SchemaComponent, SchemaSource}
 use crate::sdui::widgets::{Widget, render_widget};
 use crate::sdui::{
     Alert, AssetCollector, HtmlBuffer, Infolist, RenderCtx, RenderSink, RenderSsr, Schema,
-    SchemaRender,
+    SchemaRender, TableState,
 };
 use serde_json::Value;
 
@@ -18,6 +18,7 @@ use serde_json::Value;
 pub struct PageBody<'a> {
     ctx: RenderCtx<'a>,
     parts: Option<&'a dyn WorkbenchParts>,
+    query_table: Option<&'a TableState>,
     buf: HtmlBuffer,
     assets: AssetCollector,
     emit_anchors: bool,
@@ -27,11 +28,13 @@ impl<'a> PageBody<'a> {
     pub(super) fn new(
         ctx: RenderCtx<'a>,
         parts: Option<&'a dyn WorkbenchParts>,
+        query_table: Option<&'a TableState>,
         emit_anchors: bool,
     ) -> Self {
         Self {
             ctx,
             parts,
+            query_table,
             buf: HtmlBuffer::new(),
             assets: AssetCollector::new(),
             emit_anchors,
@@ -90,9 +93,9 @@ impl<'a> PageBody<'a> {
         self.render(view)
     }
 
-    /// 渲染页内工具区动作栏（仅输出标记 `.in_toolbar()` 且已放行的动作）。
+    /// 渲染页内工具区动作栏（仅输出标记 `.in_toolbar()` 且已放行的动作）。`query_link` 动作取 `query_link_table` 的查询。
     pub fn toolbar(&mut self, actions: &PageActions) -> &mut Self {
-        if let Some(toolbar) = actions.toolbar() {
+        if let Some(toolbar) = actions.toolbar_with(self.query_table) {
             self.schema(toolbar);
         }
         self

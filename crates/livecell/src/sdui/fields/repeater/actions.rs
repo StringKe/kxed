@@ -3,10 +3,12 @@
 use super::RepeaterLayout;
 use crate::sdui::fields::{
     CollectionIcon, collection_located_params, render_button, render_collection_action_button,
-    render_collection_toggle_button, text_button, wire,
+    render_collection_step_button, render_collection_toggle_button, text_button, wire,
 };
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaSource, Size};
-use crate::sdui::{Lazy, RenderSink, view};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ElementKind, SchemaSource, Size, prepared::PreparedField,
+};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use serde_json::{Value, json};
 
 impl super::Repeater {
@@ -39,6 +41,34 @@ pub(super) struct ItemPlan {
     pub target: String,
 }
 
+impl ItemPlan {
+    /// 条数不足两条时没有可换的位置，手柄与拖放属性都不输出。
+    pub(super) fn draggable(&self) -> bool {
+        self.reorderable && self.count > 1
+    }
+}
+
+/// 条目外壳。折叠开关只切 Alpine 局部状态，因此 `x-data` 挂在条目而不是整个字段上。
+pub(super) fn item_shell_attrs(
+    kind: ElementKind,
+    prepared: &PreparedField<'_>,
+    key: &str,
+    index: usize,
+    plan: &ItemPlan,
+) -> AttrBag {
+    let mut shell = AttrBag::new()
+        .class(kind.default_classes())
+        .data("livecell-key", format!("repeater:{}:{key}", prepared.name));
+    if plan.draggable() {
+        shell = shell.data("livecell-reorder-index", index.to_string());
+    }
+    if !plan.collapsible {
+        return shell;
+    }
+    let open = if plan.collapsed { "false" } else { "true" };
+    shell.attr("x-data", format!("{{open:{open}}}"))
+}
+
 pub(super) fn item_count(value: Option<&Value>) -> usize {
     value.and_then(Value::as_array).map_or(0, Vec::len)
 }
@@ -53,7 +83,7 @@ pub(super) fn action_name(
         .map_or_else(|| default.to_string(), |action| action.get(ctx))
 }
 
-/// 一条 item 的全部按钮。上移下移在边界处自动消失，删除受 `min_items` 约束。
+/// 一条 item 的全部按钮。上移下移在边界处禁用，删除受 `min_items` 约束。
 /// `$field.*` 按钮带条目身份，服务端按身份在应用时的合并视图里找条目，同一次渲染上的第二次点击不会落到移了位的别条上。
 pub(super) struct ItemActions<'a> {
     pub reorder: String,
@@ -77,15 +107,13 @@ impl ItemActions<'_> {
         custom: Option<&SchemaSource>,
         sink: &mut RenderSink<'_>,
     ) {
-        let can_up = plan.reorderable && self.index > 0;
-        let can_down = plan.reorderable && self.index + 1 < plan.count;
+        let (first, last) = (self.index == 0, self.index + 1 == plan.count);
         sink.render(view! {
             <div class={kind.default_classes()}>
-                @if can_up {
-                    {Lazy::new(|s| self.render_step(-1, &ctx.sdui("sdui-move-up"), s))}
-                }
-                @if can_down {
-                    {Lazy::new(|s| self.render_step(1, &ctx.sdui("sdui-move-down"), s))}
+                @if plan.draggable() {
+                    {Lazy::new(|s| self.render_drag_handle(s))}
+                    {Lazy::new(|s| self.render_step(-1, first, &ctx.sdui("sdui-move-up"), s))}
+                    {Lazy::new(|s| self.render_step(1, last, &ctx.sdui("sdui-move-down"), s))}
                 }
                 @if plan.cloneable {
                     {Lazy::new(|s| self.render_clone_button(&ctx.sdui("sdui-clone"), s))}
@@ -100,8 +128,20 @@ impl ItemActions<'_> {
         });
     }
 
-    fn render_step(&self, direction: i8, label: &str, sink: &mut RenderSink<'_>) {
-        let params = if self.reorder.starts_with("$field.") {
+    /// 只给指针用：键盘与读屏走上移下移。参数里的偏移由 `kxed:reorder` 在落下时改写。
+    fn render_drag_handle(&self, sink: &mut RenderSink<'_>) {
+        crate::sdui::bundles::push_ui_extras(sink);
+        let params = self.step_params(0).to_string();
+        sink.render(view! {
+            <span class="kxed-repeater-drag" draggable="true" aria-hidden="true" data-livecell-reorder-params={&params}>
+                {crate::sdui::icons::grip_vertical()}
+            </span>
+        });
+    }
+
+    /// 两种动作的参数形状不同，偏移量都在下标 2。
+    fn step_params(&self, direction: i64) -> Value {
+        if self.reorder.starts_with("$field.") {
             collection_located_params(
                 self.name,
                 self.index,
@@ -110,13 +150,20 @@ impl ItemActions<'_> {
             )
         } else {
             json!([self.index, self.key, direction])
-        };
-        let icon = if direction < 0 {
-            CollectionIcon::Up
-        } else {
-            CollectionIcon::Down
-        };
-        render_collection_action_button(label, icon, self.size, &self.reorder, &params, sink);
+        }
+    }
+
+    fn render_step(&self, direction: i8, edge: bool, label: &str, sink: &mut RenderSink<'_>) {
+        let params = self.step_params(direction.into());
+        render_collection_step_button(
+            label,
+            direction,
+            edge,
+            self.size,
+            &self.reorder,
+            &params,
+            sink,
+        );
     }
 
     fn render_remove(&self, label: &str, sink: &mut RenderSink<'_>) {

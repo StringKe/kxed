@@ -3,7 +3,7 @@
 use super::FlyTable;
 use crate::fly::ResourceError;
 use crate::fly::resource::ResourceAction;
-use crate::fly::resource::actions::ActionState;
+use crate::fly::resource::actions::{ActionOutcome, ActionState};
 use crate::sdui::table::{Table, TableEvent};
 use crate::sdui::{ComponentEvent, EventCtx, ProcedureRunner, Viewer, cell_text};
 
@@ -71,11 +71,14 @@ impl FlyTable {
         let outcome = actions
             .dispatch_standalone(event, ctx, Some(&selection))
             .await?;
-        if outcome {
-            let _ = self.reload(ctx).await;
-            return Some(TableEvent::Reload);
-        }
-        Some(TableEvent::Unchanged)
+        let kept = match outcome {
+            ActionOutcome::NoReload => return Some(TableEvent::Unchanged),
+            ActionOutcome::Succeeded => Vec::new(),
+            ActionOutcome::BulkCallFailed { failed } => failed,
+        };
+        let _ = self.reload(ctx).await;
+        self.table.retain_selection(&kept, ctx);
+        Some(TableEvent::Reload)
     }
 
     pub(super) fn apply_actions_to_table(&self, mut table: Table) -> Table {
@@ -83,7 +86,7 @@ impl FlyTable {
             return table;
         };
         table = actions.table(table, self.key_field, Vec::new, Vec::new(), None);
-        if let Some(toolbar) = actions.toolbar() {
+        if let Some(toolbar) = actions.toolbar(&self.table) {
             table = table.toolbar(toolbar);
         }
         table

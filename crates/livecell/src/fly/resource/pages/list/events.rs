@@ -67,15 +67,6 @@ impl<R: ResourceContract> ListPage<R> {
         self.refresh_header_widgets(ctx.viewer()).await;
     }
 
-    /// 清掉当前选择和重挂会回放的字段值。没有勾选过时不在快照里新增字段。
-    pub(super) fn clear_bulk_selection(&mut self, ctx: &mut EventCtx<'_>) {
-        self.table.clear_selection();
-        let path = self.table.selected_path();
-        if crate::store::get_path(ctx.field_store(), &path).is_some() {
-            ctx.write_field(path, Value::Array(Vec::new()));
-        }
-    }
-
     /// 删除一条记录，成功后重新取数。id 解析不出来时按未知事件报错，表明按钮参数与 `key_field` 不一致。
     async fn delete(&mut self, params: &[Value], ctx: &mut EventCtx<'_>) -> bool {
         let raw = params.first().map(|value| cell_text(Some(value)));
@@ -182,13 +173,13 @@ impl<R: ResourceContract> ListPage<R> {
             match outcome {
                 ActionOutcome::Succeeded => {
                     self.reload(ctx).await;
-                    self.clear_bulk_selection(ctx);
+                    self.table.retain_selection(&[], ctx);
                     self.take_revealed_secret(ctx.viewer());
                     self.take_operation_feedback(ctx.viewer());
                 }
-                ActionOutcome::BulkCallFailed => {
+                ActionOutcome::BulkCallFailed { failed } => {
                     self.reload(ctx).await;
-                    self.clear_bulk_selection(ctx);
+                    self.table.retain_selection(&failed, ctx);
                     self.take_operation_feedback(ctx.viewer());
                 }
                 ActionOutcome::NoReload => {

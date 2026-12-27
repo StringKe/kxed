@@ -8,7 +8,8 @@ mod choice;
 mod collection_button;
 use collection_button::{
     CollectionIcon, button_html, icon_size, local_button_html, render_button,
-    render_collection_action_button, render_collection_toggle_button, text_button, wire,
+    render_collection_action_button, render_collection_step_button,
+    render_collection_toggle_button, text_button, wire,
 };
 mod code_editor;
 mod file_upload;

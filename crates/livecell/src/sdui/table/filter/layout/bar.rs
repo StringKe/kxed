@@ -1,9 +1,11 @@
-//! 顶部单行筛选栏：和搜索框、列设置同在工具条一行，基础筛选常显，次高频筛选与业务高级搜索共用一个右侧抽屉。
+//! 顶部单行筛选栏：和搜索框、列设置同在工具条一行，基础筛选常显且改动即生效，次高频筛选与业务高级搜索共用一个右侧抽屉、攒草稿后应用。
+//! 36rem 以下基础筛选也进这个抽屉（底部弹出），栏里只留「筛选」键。
 
-use super::query_drawer::{drawer_scope_attrs, write_scope_state};
+use super::query_drawer::{drawer_scope_attrs, scope_attrs, write_scope_state};
 use super::{
-    FilterArea, filter_advanced_style, filter_layout_style, modal, write_action_button,
-    write_field, write_hinted_field, write_submit_button,
+    FilterArea, NARROW_ONLY, WIDE_ONLY, filter_advanced_style, filter_layout_style, modal,
+    sheet_only, write_action_button, write_draft_fields, write_hinted_field, write_sheet_basic,
+    write_sized_label, write_sized_title, write_submit_button,
 };
 use crate::sdui::icons;
 use crate::sdui::overlay::drawer_field;
@@ -69,25 +71,33 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
         .advanced_search
         .filter(|search| !search.is_empty())
         .filter(|search| search.current_presentation() != AdvancedSearchPresentation::Inline);
-    let has_drawer = !advanced_filters.is_empty() && merged.is_none();
+    let filters = BarFilters {
+        sheet_basic: basic_filters
+            .iter()
+            .copied()
+            .filter(|f| f.has_draft())
+            .collect(),
+        basic: basic_filters,
+        advanced: advanced_filters,
+    };
+    let has_drawer = merged.is_none()
+        && !(sheet_only(area, &filters.sheet_basic).is_empty() && filters.advanced.is_empty());
     let mut scope = AttrBag::new().class("kxed-bar-filter-scope");
     if has_drawer {
-        scope = drawer_scope_attrs(area, scope, None);
+        // 没有高级筛选时抽屉只在窄屏出现，宽屏不能按模态拦 Escape 与 Tab。
+        scope = if filters.advanced.is_empty() {
+            scope_attrs(area, scope)
+        } else {
+            drawer_scope_attrs(area, scope, None)
+        };
     }
     let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         if has_drawer {
             write_scope_state(area, s);
         }
-        write_bar(
-            area,
-            &basic_filters,
-            &advanced_filters,
-            has_drawer,
-            merged,
-            s,
-        );
+        write_bar(area, &filters, has_drawer, merged, s);
         if has_drawer {
-            write_drawer(area, &advanced_filters, s);
+            write_drawer(area, &filters, s);
         }
     });
     sink.render(crate::view! {
@@ -96,50 +106,56 @@ pub(crate) fn render(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) -> bool {
     true
 }
 
+struct BarFilters<'a> {
+    basic: Vec<&'a dyn TableFilter>,
+    /// `basic` 里能绑草稿、窄屏收进抽屉的部分。
+    sheet_basic: Vec<&'a dyn TableFilter>,
+    advanced: Vec<&'a dyn TableFilter>,
+}
+
 fn write_bar(
     area: &FilterArea<'_>,
-    basic_filters: &[&dyn TableFilter],
-    advanced_filters: &[&dyn TableFilter],
+    filters: &BarFilters<'_>,
     has_drawer: bool,
     merged: Option<&AdvancedSearch>,
     sink: &mut RenderSink<'_>,
 ) {
     let bar_id = area.id("bar-filter");
+    // 主行不挂 `data-kxed-filter-form`：挂了之后在主行按回车会点到嵌在栏内的高级面板的「应用」，把没确认的草稿一起提交。
     let mut bar_attrs = AttrBag::new()
         .id(&bar_id)
         .class("kxed-bar-filter")
         .role("search")
         .aria("label", area.text(&area.texts.label))
-        .data("kxed-filter-form", "")
         .data("livecell-key", format!("bar-filter:{}", area.state.table()));
     if let Some(cols) = area.columns.filter(|c| *c > 0) {
         bar_attrs = bar_attrs.data("columns", cols.to_string());
     }
-    let adv_active = advanced_filters
+    let adv_active = filters
+        .advanced
         .iter()
         .filter(|f| f.summary(&area.prepared(**f)).is_some())
         .count();
     let fields_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        for filter in basic_filters {
-            let prepared = area.prepared(*filter).drafting().label_as_placeholder();
+        for filter in &filters.basic {
+            let prepared = area.prepared(*filter).label_as_placeholder();
             let label = filter.label(&area.ctx);
             let hint = filter.placeholder_hint(&area.ctx);
             let control = |inner: &mut RenderSink<'_>| filter.control(&prepared, inner);
-            write_hinted_field(&label, hint.as_deref(), control, s);
+            write_hinted_field(&label, hint.as_deref(), !filter.has_draft(), control, s);
         }
     });
-    // 没有基础筛选时栏里只剩高级入口，「重置」「查询」在抽屉底部。
-    let has_fields = !basic_filters.is_empty();
+    // 没有基础筛选时栏里只剩高级入口，「重置」在面板底部。
+    let has_fields = !filters.basic.is_empty();
     let actions_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         if has_fields {
             write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
-            write_submit_button(area, &area.text(&area.texts.submit), s);
         }
         if has_drawer {
-            write_drawer_trigger(area, adv_active, s);
+            write_drawer_trigger(area, adv_active, filters.advanced.is_empty(), s);
         }
         if let Some(search) = merged {
-            modal::render_with(area, search, advanced_filters, s);
+            modal::render_with(area, search, &filters.sheet_basic, &filters.advanced, s);
         } else if area.show_advanced_modal()
             && let Some(search) = area.advanced_search
         {
@@ -148,7 +164,7 @@ fn write_bar(
     });
     sink.render(crate::view! {
         <div ..&bar_attrs>
-            @if !basic_filters.is_empty() {
+            @if has_fields {
                 <div class="kxed-bar-filter-fields">{&fields_view}</div>
             }
             <div class="kxed-bar-filter-actions">{&actions_view}</div>
@@ -156,7 +172,13 @@ fn write_bar(
     });
 }
 
-fn write_drawer_trigger(area: &FilterArea<'_>, adv_active: usize, sink: &mut RenderSink<'_>) {
+/// 一个按钮、两份文字与条数：宽屏是高级入口，窄屏是全部筛选的入口。`narrow_only` 时宽屏没有它。
+fn write_drawer_trigger(
+    area: &FilterArea<'_>,
+    adv_active: usize,
+    narrow_only: bool,
+    sink: &mut RenderSink<'_>,
+) {
     let open = drawer_open(area);
     let mut attrs = AttrBag::new()
         .class(ElementKind::BUTTON.default_classes())
@@ -172,38 +194,39 @@ fn write_drawer_trigger(area: &FilterArea<'_>, adv_active: usize, sink: &mut Ren
     if adv_active > 0 {
         attrs = attrs.data("kxed-active", "true");
     }
-    let label = area.text(&area.texts.advanced);
+    if narrow_only {
+        attrs = attrs.class("kxed-bar-filter-narrow-only");
+    }
     let icon = icons::filter();
+    let labels = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        if !narrow_only {
+            let advanced = area.text(&area.texts.advanced);
+            write_sized_label(WIDE_ONLY, &advanced, adv_active, s);
+        }
+        let filters = area.text(&area.texts.label);
+        write_sized_label(NARROW_ONLY, &filters, area.active_count(), s);
+    });
     sink.render(crate::view! {
-        <button ..&attrs>
-            {&icon}
-            <span>{&label}</span>
-            @if adv_active > 0 {
-                <span class="kxed-query-filter-count">{adv_active}</span>
-            }
-        </button>
+        <button ..&attrs>{&icon}{&labels}</button>
     });
 }
 
-fn write_drawer(
-    area: &FilterArea<'_>,
-    advanced_filters: &[&dyn TableFilter],
-    sink: &mut RenderSink<'_>,
-) {
+fn write_drawer(area: &FilterArea<'_>, filters: &BarFilters<'_>, sink: &mut RenderSink<'_>) {
     let open = drawer_open(area);
-    let backdrop_attrs = drawer_shown(AttrBag::new(), open)
+    let narrow_only = filters.advanced.is_empty();
+    let mut backdrop_attrs = drawer_shown(AttrBag::new(), open)
         .class("kxed-bar-filter-backdrop")
         .attr("x-on:click", "kxedSet(false)");
     let drawer_id = area.id("bar-filter-drawer");
-    let title = area.text(&area.texts.advanced);
-    let drawer_attrs = drawer_shown(
+    let title_id = format!("{drawer_id}-title");
+    let mut drawer_attrs = drawer_shown(
         AttrBag::new()
             .id(&drawer_id)
             .class("kxed-bar-filter-drawer")
             .tabindex(-1)
             .role("dialog")
             .aria("modal", "true")
-            .aria("label", &title),
+            .aria("labelledby", &title_id),
         open,
     )
     .attr("x-ref", PANEL_REF)
@@ -214,6 +237,24 @@ fn write_drawer(
         "livecell-key",
         format!("bar-filter-drawer:{}", area.state.table()),
     );
+    if narrow_only {
+        backdrop_attrs = backdrop_attrs.class("kxed-bar-filter-narrow-only");
+        drawer_attrs = drawer_attrs.class("kxed-bar-filter-narrow-only");
+    }
+    let title_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        let filters = area.text(&area.texts.label);
+        if narrow_only {
+            // `view!` 按值捕获，闭包要能重复调用，这里只交出引用。
+            let id = title_id.as_str();
+            s.render(crate::view! {
+                <span class="kxed-bar-filter-drawer-title" id={id}>{&filters}</span>
+            });
+        } else {
+            let advanced = area.text(&area.texts.advanced);
+            let class = "kxed-bar-filter-drawer-title";
+            write_sized_title(class, &title_id, &advanced, &filters, s);
+        }
+    });
     let close = crate::sdui::close_button(
         area.text(&area.texts.close),
         crate::sdui::Size::Md,
@@ -221,11 +262,8 @@ fn write_drawer(
         AttrBag::new().attr("x-on:click", "kxedSet(false)"),
     );
     let body_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        for filter in advanced_filters {
-            let prepared = area.prepared(*filter).drafting();
-            let label = filter.label(&area.ctx);
-            write_field(&label, false, |inner| filter.control(&prepared, inner), s);
-        }
+        write_sheet_basic(area, &filters.sheet_basic, s);
+        write_draft_fields(area, &filters.advanced, s);
     });
     let footer_view = crate::Lazy::new(|s: &mut RenderSink<'_>| {
         write_action_button(area, &area.text(&area.texts.reset), FILTER_RESET, false, s);
@@ -235,7 +273,7 @@ fn write_drawer(
         <div ..&backdrop_attrs></div>
         <div ..&drawer_attrs>
             <div class="kxed-bar-filter-drawer-head">
-                <span class="kxed-bar-filter-drawer-title">{&title}</span>
+                {&title_view}
                 {&close}
             </div>
             <div class="kxed-bar-filter-drawer-body">{&body_view}</div>

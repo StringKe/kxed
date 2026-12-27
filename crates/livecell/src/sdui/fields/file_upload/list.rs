@@ -3,7 +3,9 @@
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
 use crate::sdui::actions::Link;
-use crate::sdui::fields::{CollectionIcon, icon_size, render_collection_action_button};
+use crate::sdui::fields::{
+    CollectionIcon, icon_size, render_collection_action_button, render_collection_step_button,
+};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Size};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use serde_json::Value;
@@ -180,8 +182,7 @@ impl FileList {
         href: Option<&str>,
         sink: &mut RenderSink<'_>,
     ) {
-        let can_up = self.reorderable && self.listed && index > 0;
-        let can_down = self.reorderable && self.listed && index + 1 < count;
+        let movable = self.reorderable && self.listed && count > 1;
         let download_href = self.downloadable.then_some(href).flatten();
         if !self.has_actions(count, href) {
             return;
@@ -191,22 +192,24 @@ impl FileList {
         let actions_class = ElementKind::FILE_ACTIONS.default_classes();
         sink.render(view! {
             <div class=actions_class>
-                @if can_up {
+                @if movable {
                     {Lazy::new(|s: &mut RenderSink<'_>| {
-                        let params = serde_json::json!([self.target, index, -1, identity_ref]);
-                        self.render_wire(&self.labels.move_up, CollectionIcon::Up, crate::sdui::FIELD_REORDER, params, s);
-                    })}
-                }
-                @if can_down {
-                    {Lazy::new(|s: &mut RenderSink<'_>| {
-                        let params = serde_json::json!([self.target, index, 1, identity_ref]);
-                        self.render_wire(
-                            &self.labels.move_down,
-                            CollectionIcon::Down,
-                            crate::sdui::FIELD_REORDER,
-                            params,
-                            s,
-                        );
+                        let steps = [
+                            (&self.labels.move_up, -1, index == 0),
+                            (&self.labels.move_down, 1, index + 1 == count),
+                        ];
+                        for (label, direction, edge) in steps {
+                            let params = serde_json::json!([self.target, index, direction, identity_ref]);
+                            render_collection_step_button(
+                                label,
+                                direction,
+                                edge,
+                                self.size,
+                                crate::sdui::FIELD_REORDER,
+                                &params,
+                                s,
+                            );
+                        }
                     })}
                 }
                 @match download_href {

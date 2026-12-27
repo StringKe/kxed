@@ -25,7 +25,8 @@ impl TableUrl {
             let Some(raw) = pairs.get(&self.filter_key(name)) else {
                 continue;
             };
-            match decode_filter_value(raw, defaults.filter(name)) {
+            let shape = self.capabilities.filter_shape(name, defaults);
+            match decode_filter_value(raw, shape.as_deref()) {
                 Some(value) => result.set_filter(name, value),
                 None => result.clear_filter(name),
             }

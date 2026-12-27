@@ -1,7 +1,9 @@
 //! 业务高级搜索容器：按 `AdvancedSearchPresentation` 渲染为居中宽弹窗、右侧抽屉或内联独立卡片，底部固定「重置」「搜索」。
 
 use super::{
-    FilterArea, filter_advanced_style, write_action_button, write_field, write_submit_button,
+    FilterArea, NARROW_ONLY, WIDE_ONLY, filter_advanced_style, write_action_button,
+    write_draft_fields, write_sheet_basic, write_sized_label, write_sized_title,
+    write_submit_button,
 };
 use crate::sdui::icons;
 use crate::sdui::overlay::{drawer_field, write_state_input};
@@ -43,13 +45,15 @@ fn modal_shown(attrs: AttrBag, open: bool) -> AttrBag {
 }
 
 pub(crate) fn render(area: &FilterArea<'_>, search: &AdvancedSearch, sink: &mut RenderSink<'_>) {
-    render_with(area, search, &[], sink);
+    render_with(area, search, &[], &[], sink);
 }
 
 /// `leading` 是 Bar 排布里 `.advanced(..)` 的筛选，排在业务表单前面，与它共用一个入口和一个面板。
+/// `basic` 是 Bar 的基础筛选，只在窄屏进面板；非空时入口与标题在窄屏改叫「筛选」。
 pub(crate) fn render_with(
     area: &FilterArea<'_>,
     search: &AdvancedSearch,
+    basic: &[&dyn TableFilter],
     leading: &[&dyn TableFilter],
     sink: &mut RenderSink<'_>,
 ) {
@@ -125,24 +129,27 @@ pub(crate) fn render_with(
     let backdrop_attrs = modal_shown(AttrBag::new(), open)
         .class(backdrop_class)
         .attr("x-on:click", "kxedSet(false)");
-    let panel_attrs = modal_shown(
-        AttrBag::new()
-            .id(&modal_id)
-            .class(panel_class)
-            .tabindex(-1)
-            .role("dialog")
-            .aria("modal", "true")
-            .aria("label", &label),
-        open,
-    )
-    .attr("x-ref", PANEL_REF)
-    .attr("x-on:keydown.escape.window", "kxedEscape($event)")
-    .attr("x-on:keydown.tab.window", "kxedTrap($event)")
-    .data("kxed-filter-form", "")
-    .data(
-        "livecell-key",
-        format!("advanced-filter-modal:{}", area.state.table()),
-    );
+    let title_id = format!("{modal_id}-title");
+    let mut panel_attrs = AttrBag::new()
+        .id(&modal_id)
+        .class(panel_class)
+        .tabindex(-1)
+        .role("dialog")
+        .aria("modal", "true");
+    panel_attrs = if basic.is_empty() {
+        panel_attrs.aria("label", &label)
+    } else {
+        panel_attrs.aria("labelledby", &title_id)
+    };
+    let panel_attrs = modal_shown(panel_attrs, open)
+        .attr("x-ref", PANEL_REF)
+        .attr("x-on:keydown.escape.window", "kxedEscape($event)")
+        .attr("x-on:keydown.tab.window", "kxedTrap($event)")
+        .data("kxed-filter-form", "")
+        .data(
+            "livecell-key",
+            format!("advanced-filter-modal:{}", area.state.table()),
+        );
 
     let close = crate::sdui::close_button(
         area.text(&area.texts.close),
@@ -167,15 +174,38 @@ pub(crate) fn render_with(
 
     let reset_label = area.text(&area.texts.reset);
     let body_view = Lazy::new(|s: &mut RenderSink<'_>| {
-        for filter in leading {
-            let prepared = area.prepared(*filter).drafting();
-            let label = filter.label(&area.ctx);
-            write_field(&label, false, |inner| filter.control(&prepared, inner), s);
-        }
+        write_sheet_basic(area, basic, s);
+        write_draft_fields(area, leading, s);
         search.render(area, s);
     });
     let reset_view = Lazy::new(|s: &mut RenderSink<'_>| {
         write_action_button(area, &reset_label, FILTER_RESET, false, s);
+    });
+    let trigger_labels = Lazy::new(|s: &mut RenderSink<'_>| {
+        if basic.is_empty() {
+            let label = label.as_str();
+            s.render(crate::view! {
+                <span>{label}</span>
+                @if active_count > 0 {
+                    <span class="kxed-query-filter-count">{active_count}</span>
+                }
+            });
+        } else {
+            let filters = area.text(&area.texts.label);
+            write_sized_label(WIDE_ONLY, &label, active_count, s);
+            write_sized_label(NARROW_ONLY, &filters, area.active_count(), s);
+        }
+    });
+    let title_view = Lazy::new(|s: &mut RenderSink<'_>| {
+        if basic.is_empty() {
+            let label = label.as_str();
+            s.render(crate::view! {
+                <span class={title_class}>{label}</span>
+            });
+        } else {
+            let filters = area.text(&area.texts.label);
+            write_sized_title(title_class, &title_id, &label, &filters, s);
+        }
     });
 
     sink.render(crate::view! {
@@ -183,15 +213,12 @@ pub(crate) fn render_with(
             {&state_view}
             <button ..&trigger_attrs>
                 {&trigger_icon}
-                <span>{&label}</span>
-                @if active_count > 0 {
-                    <span class="kxed-query-filter-count">{active_count}</span>
-                }
+                {&trigger_labels}
             </button>
             <div ..&backdrop_attrs></div>
             <div ..&panel_attrs>
                 <div class={head_class}>
-                    <span class={title_class}>{&label}</span>
+                    {&title_view}
                     {&close}
                 </div>
                 <div class={body_class}>{&body_view}</div>

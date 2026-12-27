@@ -78,7 +78,7 @@ async fn links_to_every_resource_page_carry_the_shape_that_page_declares() {
     for (href, shape) in [
         ("/admin/notes/create", "form/i"),
         ("/admin/notes/1", "detail/l(x)"),
-        ("/admin/notes/1/edit", "form/i"),
+        ("/admin/notes/1/edit", "form/3i"),
     ] {
         let declared = format!("data-kxed-skeleton=\"{shape}\"");
         assert!(link(&notes, href).contains(&declared), "{href}: {notes}");

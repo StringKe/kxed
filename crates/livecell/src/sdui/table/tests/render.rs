@@ -292,8 +292,7 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
         .find(|tag| tag.contains("kxed-table-select-all"))
         .expect("select-all button");
     assert!(
-        select_all.contains("data-kxed-tooltip-text=")
-            && select_all.contains("data-kxed-tooltip-placement=\"end\""),
+        select_all.contains("aria-label=") && !select_all.contains("data-kxed-tooltip-text="),
         "{select_all}"
     );
     crate::sdui::csp_subset::assert_csp_subset(&html);

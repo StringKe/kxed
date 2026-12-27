@@ -195,7 +195,6 @@ impl ActionState {
                     resource,
                     action,
                     ids,
-                    &key,
                     prepared,
                     &pending.confirm_tokens,
                     ctx,
@@ -203,7 +202,7 @@ impl ActionState {
                 .await?;
             if matches!(
                 result.0,
-                ActionOutcome::Succeeded | ActionOutcome::BulkCallFailed
+                ActionOutcome::Succeeded | ActionOutcome::BulkCallFailed { .. }
             ) {
                 self.previews.remove(&key);
                 ctx.write_field(modal_field(&key, "$confirm"), Value::Null);

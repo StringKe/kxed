@@ -2,7 +2,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
     field_api::{
-        field_alpine_builders, field_asset_builders, field_class_builders,
+        field_alpine_builders, field_asset_builders, field_class_builders, field_layout_builders,
         field_visibility_builders,
     },
 };
@@ -16,6 +16,7 @@ pub struct Placeholder {
 impl Placeholder {
     field_class_builders!();
     field_visibility_builders!();
+    field_layout_builders!();
     field_alpine_builders!();
     field_asset_builders!();
 

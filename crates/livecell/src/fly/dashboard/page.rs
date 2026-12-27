@@ -11,6 +11,7 @@ use crate::sdui::{
 use futures_util::stream::{self, StreamExt};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::OnceCell;
 use tokio::time::Instant;
 
 /// 页头刷新按钮发出的动作：全部卡片按同一个 viewer 重新取数。
@@ -39,6 +40,8 @@ pub struct DashboardPage<D> {
     default_filters: DashboardFilters,
     filters: DashboardFilters,
     last_context: Option<DashboardLoadCtx>,
+    /// 首轮后台取数写入的上下文，只供页头链接读；重试仍按 `last_context` 决定要不要重新加载。
+    first_context: Arc<OnceCell<fetch::ContextOutcome>>,
     /// `title` 与 `heading` 没有 ctx，名字按 mount 存下的语言取。
     language: Language,
     /// Panel 按 `command_timeout` 给出的一轮取数上限，与 `D::round_timeout()` 取较小的一个。
@@ -70,6 +73,7 @@ impl<D: DashboardContract> DashboardPage<D> {
             default_filters,
             filters,
             last_context: None,
+            first_context: Arc::default(),
             language: Language::default(),
             round_cap: Duration::MAX,
         }
@@ -111,6 +115,7 @@ impl<D: DashboardContract> DashboardPage<D> {
                     }
                     Err(failure) => {
                         self.last_context = None;
+                        self.first_context = Arc::default();
                         for index in picked {
                             let loaded = match &failure {
                                 Some(err) => Loaded::Done(Err(err.clone())),
@@ -152,6 +157,14 @@ impl<D: DashboardContract> DashboardPage<D> {
         self.slots[index].settle(outcome, &self.language, std::any::type_name::<D>(), index);
     }
 
+    fn context(&self) -> DashboardLoadCtx {
+        self.last_context
+            .as_ref()
+            .or_else(|| self.first_context.get()?.as_ref().ok())
+            .cloned()
+            .unwrap_or_default()
+    }
+
     fn all(&self) -> Vec<usize> {
         (0..self.slots.len()).collect()
     }
@@ -183,6 +196,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
             widgets,
             self.filters.clone(),
             &self.arrivals,
+            &self.first_context,
             concurrency,
             limit,
             self.round(),
@@ -256,6 +270,9 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         }
         if let Some(help) = self.contract.help_action(&ctx) {
             page = page.action(help);
+        }
+        for link in self.contract.header_links(&self.filters, &self.context()) {
+            page = page.action(link.button());
         }
         if let Some(refresh) = D::refresh_label(&ctx) {
             page = page.action(

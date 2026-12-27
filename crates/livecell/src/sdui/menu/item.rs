@@ -64,10 +64,11 @@ impl MenuItem {
 
     /// 导航菜单项，沿用 `Link` 的 scheme 白名单与 `data-livecell-navigate`。
     pub fn link(link: Link) -> Self {
-        let link = link
+        let mut link = link
             .extra_attribute("role", "menuitem")
             .extra_attribute("tabindex", "-1")
             .class(ITEM_CLASS);
+        link.chrome_mut().menu_item = true;
         Self::new(Kind::Link(Box::new(link)))
     }
 

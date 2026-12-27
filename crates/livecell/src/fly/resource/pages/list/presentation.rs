@@ -1,13 +1,12 @@
 use super::{ListPage, RecordTarget};
-use crate::fly::i18n::{msg, msg_with};
+use crate::fly::i18n::msg;
 use crate::fly::panel::PanelDefaults;
-use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
+use crate::fly::resource::actions::{RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
-use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation, ResourcePage};
+use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation};
 use crate::sdui::actions::Link;
 use crate::sdui::{
-    Closure, ClosureCtx, Color, MessageArg, Schema, StatusView, Table, TableQuery, Text, Variant,
-    ViewState, cell_text,
+    Closure, ClosureCtx, Schema, StatusView, Table, TableQuery, Text, ViewState, cell_text,
 };
 
 /// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。
@@ -72,7 +71,7 @@ impl<R: ResourceContract> ListPage<R> {
 
     /// 页面主体：终局失败换成结果页并给出回上一级的出路，其余交给表格。
     /// 没有数据、筛选后为空、读取失败与服务拒绝都留在表格里，页签、工具条、筛选与页头新建仍可操作。
-    pub(super) fn body(&self) -> StatusView {
+    pub(super) fn body(&self, header_in_toolbar: bool) -> StatusView {
         if let Some(error) = &self.error {
             return failure_view(
                 error,
@@ -81,7 +80,8 @@ impl<R: ResourceContract> ListPage<R> {
                 false,
             );
         }
-        StatusView::make(ViewState::Ready).content(Schema::new().component(self.table()))
+        StatusView::make(ViewState::Ready)
+            .content(Schema::new().component(self.table(header_in_toolbar)))
     }
 
     /// 无权与终局失败的出口：上一级；列表就在根路径时去账户页，措辞与账户结论页的出口相同。
@@ -126,7 +126,7 @@ impl<R: ResourceContract> ListPage<R> {
         (title, description)
     }
 
-    pub(super) fn table(&self) -> Table {
+    fn table(&self, header_in_toolbar: bool) -> Table {
         let mut table = self
             .resource
             .table_for(&self.table)
@@ -134,11 +134,19 @@ impl<R: ResourceContract> ListPage<R> {
             .pagination_mode(R::pagination_mode())
             .filters_layout_or(PanelDefaults::current().current_filters_layout())
             .per_page_options_or([10, 25, 50, 100]);
-        if let Some(actions) = self.actions.toolbar() {
+        let actions = if header_in_toolbar {
+            self.actions.embedded_toolbar(self.page_header())
+        } else {
+            self.actions.toolbar(&self.table)
+        };
+        if let Some(actions) = actions {
             table = table.toolbar_actions(actions);
         }
         if !self.tabs.is_empty() && !self.trash {
             table = table.filter_tabs(self.tabs.clone());
+        }
+        if self.embedded_namespace.is_some() {
+            table = table.column_settings_only_when_useful();
         }
         if self.trash {
             if let Some(back) = self.back_link() {
@@ -268,54 +276,8 @@ impl<R: ResourceContract> ListPage<R> {
         view.into_iter().chain(edit).collect()
     }
 
-    pub(super) fn chrome(&self) -> ResourcePage {
-        let mut page = self.page.clone();
-        if self.embedded_namespace.is_some() {
-            page = page.embedded();
-        }
-        if self.error.is_some() {
-            return page;
-        }
-        let mut header = PageHeader {
-            toggle: self.trash_toggle(),
-            ..PageHeader::default()
-        };
-        // 回收站里不新建。
-        let creates = self.create_link
-            && self.resource.supports_create()
-            && self.access.allows(ResourceOperation::Create);
-        if creates && !self.trash {
-            header.primary = Some(
-                Link::make(self.create_label(), self.create_url())
-                    .variant(Variant::Filled)
-                    .color(Color::Primary)
-                    .skeleton(self.routes.skeletons().create.clone()),
-            );
-        }
-        self.actions.page(page, None, header)
-    }
-
     /// 列表此刻的地址，带着筛选、排序与分页，进入子页时记作 `return_to`。
     pub(super) fn list_url(&self) -> String {
         self.attach_embedded_relation(self.table.url_for(self.table.query()))
-    }
-
-    fn create_url(&self) -> String {
-        super::embedded::child_url(
-            &self.routes,
-            self.routes.create(),
-            &self.list_url(),
-            self.embedded_namespace.as_deref(),
-        )
-    }
-
-    fn create_label(&self) -> Closure<String> {
-        msg_with(
-            "fly-create-heading",
-            vec![(
-                "resource",
-                MessageArg::from(R::localized_label(&self.language)),
-            )],
-        )
     }
 }

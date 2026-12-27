@@ -35,6 +35,7 @@ pub(crate) use procedure::Judge;
 pub(crate) use row_control::{RowDelete, RowLink};
 pub(crate) use state::{ActionState, action_key_for_namespace, method_for_namespace};
 pub(crate) use submit::{apply_action_call_error, apply_preset_values};
+pub(crate) use transfer::ActionKind;
 pub use transfer::{ExportAction, ImportAction};
 
 use crate::fly::ResourceError;
@@ -60,20 +61,13 @@ pub enum ActionTarget<I> {
     Bulk(Vec<I>),
 }
 
-/// 内置导出与导入不经 `run_action`：列表页把它们转成去 host 下载与导入路由的整页跳转。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ActionKind {
-    Custom,
-    Export,
-    Import,
-}
-
 #[derive(Clone)]
 pub struct ResourceAction {
     name: String,
     scope: ActionScope,
     kind: ActionKind,
     export_format: Option<String>,
+    query_link: Option<Closure<String>>,
     action: Action,
     validator: Option<Validator>,
     dehydrator: Option<Dehydrator>,
@@ -119,6 +113,7 @@ impl ResourceAction {
             scope,
             kind: ActionKind::Custom,
             export_format: None,
+            query_link: None,
             validator: None,
             dehydrator: None,
             success: None,
@@ -261,7 +256,7 @@ impl ResourceAction {
         match self.kind {
             ActionKind::Export => transfer::EXPORT,
             ActionKind::Import => transfer::IMPORT,
-            ActionKind::Custom => &self.name,
+            ActionKind::Custom | ActionKind::QueryLink => &self.name,
         }
     }
 

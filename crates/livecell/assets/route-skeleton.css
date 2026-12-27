@@ -8,11 +8,11 @@
   display: none;
 }
 
-/* 占位与页面内容区同宽同间距，形状由 runtime 按 data-kxed-skeleton 选定：块的高度取字号与控件高度，卡片外观沿用 data-kxed-surface。所有块共用一条流动的高光（kxed-shimmer），减少动态效果时 --kxed-loop-shimmer 为 0，停在底色。 */
+/* 占位与页面内容区同宽同间距（块间距取 .kxed-resource-page 的值，不随窄屏的面板间距收紧），形状由 runtime 按 data-kxed-skeleton 选定：块的高度取字号与控件高度，卡片外观沿用 data-kxed-surface。所有块共用一条流动的高光（kxed-shimmer），减少动态效果时 --kxed-loop-shimmer 为 0，停在底色。 */
 .kxed-route-skeleton {
   display: flex;
   flex-direction: column;
-  gap: var(--kxed-panel-gap, var(--kxed-space-5));
+  gap: var(--kxed-space-5);
   max-width: var(--kxed-content-max, 72rem);
   margin-inline: auto;
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
@@ -110,6 +110,17 @@
 
 .kxed-sk-page-head > :is(.kxed-sk-head, .kxed-sk-titled) {
   flex: 1 1 auto;
+}
+
+/* 表单页的页头与实页同样折行：标题的基准宽取 .kxed-resource-page-headings 的值，按钮按两个汉字的宽度算。 */
+.kxed-resource-page-header > .kxed-sk-head {
+  flex: 1 1 16rem;
+  justify-content: center;
+  min-height: var(--kxed-control-height-sm);
+}
+
+.kxed-resource-page-actions > .kxed-sk-button {
+  width: 4rem;
 }
 
 .kxed-sk-titled {
@@ -213,7 +224,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(var(--kxed-skeleton-min-width), 1fr));
   gap: var(--kxed-space-4);
-  margin-block-end: calc(var(--kxed-space-4) - var(--kxed-panel-gap, var(--kxed-space-5)));
+  margin-block-end: calc(var(--kxed-space-4) - var(--kxed-space-5));
 }
 
 @media (width >= 62rem) {
@@ -277,8 +288,8 @@
 }
 
 /* 表单上方独立的页签条与正文的间距取真实页签的值，比页面分块的间距小。 */
-.kxed-sk-tabs + .kxed-sk-form {
-  margin-block-start: calc(var(--kxed-space-4) - var(--kxed-panel-gap, var(--kxed-space-5)));
+.kxed-sk-tabs + .kxed-resource-page-body {
+  margin-block-start: calc(var(--kxed-space-4) - var(--kxed-space-5));
 }
 
 .kxed-sk-tab {
@@ -296,6 +307,13 @@
   width: var(--kxed-control-height-xl);
   height: var(--kxed-font-size-sm);
   margin-inline: auto;
+}
+
+/* 窄屏筛选栏只有一个「筛选」键，占位也只留一个。 */
+@media (width < 36rem) {
+  .kxed-sk-toolbar > .kxed-sk-filter ~ .kxed-sk-filter {
+    display: none;
+  }
 }
 
 @media (width < 48rem) {

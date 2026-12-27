@@ -70,7 +70,7 @@ impl Table {
             .enumerate()
             .map(|(index, row)| Record::new(index.to_string(), row));
         let mut table = Self::make(&TableState::preloaded(name, RecordPage::new(records)));
-        table.view.column_settings = false;
+        table.view.column_settings = Some(false);
         table
     }
 
@@ -212,6 +212,7 @@ impl Table {
             capabilities = capabilities.global_search();
         }
         for filter in &self.toolbar.filters {
+            capabilities = capabilities.multi_filters(filter.multi_keys());
             let off_url = filter.off_url_keys();
             if !off_url.is_empty() {
                 capabilities = capabilities.off_url_filters(off_url);

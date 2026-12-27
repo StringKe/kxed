@@ -46,18 +46,93 @@ test('each tab counts the invalid fields in its panel and follows later aria-inv
   }
 })
 
-test('a server validation error inside an unselected tab opens that tab before focusing the field', async () => {
+// 派发服务端校验事件，等焦点落到指定字段后跑断言。
+async function reportErrors(markup, focused, run) {
   const entry = await bundle('browser/tests/support/local-first-entry.mjs')
-  const opened = await openPage(browser, body, { runtime: false, application: '<script defer src="/local.js"></script>', files: { '/local.js': { type: 'text/javascript', body: entry } } })
+  const opened = await openPage(browser, markup, { runtime: false, application: '<script defer src="/local.js"></script>', files: { '/local.js': { type: 'text/javascript', body: entry } } })
   const { page } = opened
   try {
     await page.waitForFunction(() => window.kxedLocal !== undefined)
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('livecell:validation')))
-    await page.waitForFunction(() => document.activeElement?.id === 'quota', undefined, { timeout: 3000 })
-    assert.equal(await page.getAttribute('#t-1', 'aria-selected'), 'true')
-    assert.equal(await page.isVisible('#quota'), true)
+    await page.waitForFunction((id) => document.activeElement?.id === id, focused, { timeout: 3000 })
+    await run(page)
     assert.deepEqual(await opened.failures(), [])
   } finally {
     await opened.close()
   }
+}
+
+test('a server validation error inside an unselected tab opens that tab before focusing the field', async () => {
+  await reportErrors(body, 'quota', async (page) => {
+    assert.equal(await page.getAttribute('#t-1', 'aria-selected'), 'true')
+    assert.equal(await page.isVisible('#quota'), true)
+  })
+})
+
+test('every collapsed layer around the only invalid field is opened, outermost first', async () => {
+  const folded = body.replace(
+    '<div data-livecell-field><input id="burst" type="text"></div>',
+    `<details id="section"><summary>Advanced</summary>
+      <div class="kxed-repeater-item" x-data="{open:false}">
+        <div class="kxed-repeater-header"><button type="button" x-on:click="open = !open" :aria-expanded="open">toggle</button></div>
+        <div class="kxed-repeater-body" x-show="open"><div data-livecell-field><input id="deep" type="text" aria-invalid="true"></div></div>
+      </div>
+    </details>`,
+  )
+  await reportErrors(folded.replace('<input id="quota" type="text" aria-invalid="true"><input type="hidden" aria-invalid="true">', '<input id="quota" type="text">'), 'deep', async (page) => {
+    assert.equal(await page.getAttribute('#t-1', 'aria-selected'), 'true')
+    assert.equal(await page.evaluate(() => document.getElementById('section').open), true)
+    assert.equal(await page.isVisible('#deep'), true)
+  })
+})
+
+const invalid = (id) => `<div data-livecell-field><input id="${id}" type="text" aria-invalid="true"></div>`
+const item = (id, fields) => `
+  <div class="kxed-repeater-item" x-data="{open:false}">
+    <div class="kxed-repeater-header"><button id="${id}" type="button" x-on:click="open = !open" :aria-expanded="open">toggle</button></div>
+    <div class="kxed-repeater-body" x-show="open">${fields}</div>
+  </div>`
+
+test('one submit opens every collapsed layer that holds an error and focuses the first error', async () => {
+  const markup = `${item('row', invalid('row-a') + invalid('row-b'))}
+    <details id="section" class="kxed-section"><summary>Advanced</summary>${invalid('in-section')}</details>
+    <div class="kxed-collapse"><details id="panel" class="kxed-collapse-panel"><summary>More</summary>${invalid('in-panel')}</details></div>
+    <details id="clean"><summary>No error</summary><input type="text"></details>
+    ${invalid('shown')}`
+  await reportErrors(markup, 'row-a', async (page) => {
+    for (const id of ['row-a', 'row-b', 'in-section', 'in-panel']) assert.equal(await page.isVisible(`#${id}`), true, id)
+    assert.equal(await page.evaluate(() => document.getElementById('clean').open), false)
+  })
+})
+
+test('a visible error keeps the current tab, and folds inside the other tab are open once it is selected', async () => {
+  const markup = body.replace('<input id="quota" type="text" aria-invalid="true"><input type="hidden" aria-invalid="true">', '') + invalid('shown')
+  await reportErrors(markup.replace('<div data-livecell-field><input id="burst" type="text"></div>', item('row', invalid('deep'))), 'shown', async (page) => {
+    assert.equal(await page.getAttribute('#t-0', 'aria-selected'), 'true')
+    await page.click('#t-1')
+    await page.locator('#deep').waitFor()
+  })
+})
+
+test('two errors in one accordion open only the first panel', async () => {
+  const markup = `<details id="first" name="faq"><summary>One</summary>${invalid('one')}</details><details id="second" name="faq"><summary>Two</summary>${invalid('two')}</details>`
+  await reportErrors(markup, 'one', async (page) => {
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('first').open, document.getElementById('second').open]), [true, false])
+  })
+})
+
+test('a disabled collapse panel stays closed and the next invalid field is revealed instead', async () => {
+  const markup = `<details id="locked" class="kxed-collapse-panel kxed-collapse-disabled"><summary aria-disabled="true">Locked</summary><div data-livecell-field><input type="text" aria-invalid="true"></div></details>
+    <details id="other"><summary>Other</summary><div data-livecell-field><input id="answer" type="text" aria-invalid="true"></div></details>`
+  await reportErrors(markup, 'answer', async (page) => {
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('locked').open, document.getElementById('other').open]), [false, true])
+  })
+})
+
+test('an error in the second accordion panel opens it and lets the first one close', async () => {
+  const markup = `<details id="first" name="faq" open><summary>One</summary><div data-livecell-field><input type="text"></div></details>
+    <details id="second" name="faq"><summary>Two</summary><div data-livecell-field><input id="answer" type="text" aria-invalid="true"></div></details>`
+  await reportErrors(markup, 'answer', async (page) => {
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('first').open, document.getElementById('second').open]), [false, true])
+  })
 })

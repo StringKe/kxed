@@ -180,7 +180,7 @@ Fly 内置 `en`、`hi`、`zh-CN`。[示例](../../../examples/fly-tenant/README.
 
 ## 仪表盘
 
-`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。默认显示本地化的刷新按钮。覆写 `refresh_label` 可改文案，返回 `None` 隐藏按钮。卡片栅格缺省按卡片最小宽度自动排布；覆写 `columns()` 返回列数时宽屏固定为该列数，平板 2 列、手机 1 列，一卡一指标的统计页可返回 `Some(3)`。卡片跨度以当前屏幕下的实际列数为上限，见[卡片和图表](SDUI-CHARTS.md#统计卡片和图表)。`filters_schema` 里的 `Select::options_async` 在页面 mount 时按当前 viewer 预取，取数失败时页面按错误挂载。
+`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。默认显示本地化的刷新按钮。覆写 `refresh_label` 可改文案，返回 `None` 隐藏按钮。覆写 `header_links` 在它前面放链接，例如[按当前筛选导出](#下载走自己的地址)。卡片栅格缺省按卡片最小宽度自动排布；覆写 `columns()` 返回列数时宽屏固定为该列数，平板 2 列、手机 1 列，一卡一指标的统计页可返回 `Some(3)`。卡片跨度以当前屏幕下的实际列数为上限，见[卡片和图表](SDUI-CHARTS.md#统计卡片和图表)。`filters_schema` 里的 `Select::options_async` 在页面 mount 时按当前 viewer 预取，取数失败时页面按错误挂载。
 
 `DashboardWidget::load` 异步返回 `WidgetData<Self::Data>`。`build` 同步生成卡片，参数为 `None` 时只渲染外壳。
 
@@ -245,6 +245,7 @@ impl DashboardWidget for TenantOrders {
 | `allows(&self, viewer)` | 同时驱动侧栏可见性、挂载 403/503 及每次事件与查询的实时权限复核。默认返回 `Ok(true)` |
 | `mount(&mut self, ctx)` | 仅在 `allows` 放行后执行，适合同步维度 Tab 并加载表单、摘要与附属表 |
 | `actions()` / `authorize_action` / `run_action` | 声明并执行 `ActionScope::Page` 页头动作；授权过滤、Popconfirm、Modal 校验与溢出「更多」由 `FlyPage` 自动托管 |
+| `query_link_table()` | 页头 `query_link` 动作取查询串的表格，默认 `None`，此时这类动作不显示。见[下载走自己的地址](#下载走自己的地址) |
 | `event` / `query` | 处理托管页头动作之外的页面事件（`FlyForm`、`PageTabs`、`FlyTable` 或自定义事件）与只读查询 |
 | `heading` / `document_title` / `subheading` / `header_status` / `help_action` | 动态覆写页头主标题、文档标题、副标题、标题旁状态徽标与帮助弹窗 |
 | `header_meta(&self, page)` | 返回页头右侧的次要信息，每项一条文字（例如「更新时间 2026-12-23 01:49」「更新人 张三」）。有动作按钮时排在按钮左边，窄屏折到标题下方，随页面重渲染更新 |
@@ -262,7 +263,7 @@ impl DashboardWidget for TenantOrders {
 | `FlyForm` | 有状态表单控制器：`new()` / `scoped(name)` 支持同页多表单隔离；`version_field` 开启乐观锁与断线重挂恢复（`DraftVersion`），同页多表单按各自作用域独立保留记录、版本与恢复签章，与注册和渲染顺序无关；`load` / `reload` 预取 `Select::options_async`；`submit_with` / `save_and_reload` / `prepare_submit` / `finish_save` / `finish_reload` 处理校验、脱水、文本 trim、字段错与受保护刷新态（`FlyFormOutcome`、`FlyFormSubmitRejection`）；`on_change` 接服务端回调，`upload_page` 绑上传上下文，`without_confirm_leave()` 关离开确认；渲染传 `FlyFormRender`（默认无强制取消键，支持 `.with_read_only()`、`.submit_label()` 与 `.cancel()`）。默认动作名 `ACTION_FORM_SAVE` / `ACTION_FORM_RELOAD` |
 | `PageTabs` | URL 同步的顶部维度切换栏：以 `PageTabItem` 声明项（支持 `.badge()`、`.icon()`、`.with_disabled()`）；`query_key` 定制参数名（默认 `"tab"`），`without_single_tab_bar()` 在仅剩一项时隐藏，`reset_query_keys` 切换时清附属表分页键；`sync_mount` / `sync_location` 解析当前项（未知或禁用项自动回退），`handle_event` 处理 `ACTION_SELECT_PAGE_TAB`；无外框渲染且带 `data-livecell-navigate="true"` 协同离开确认。辅以 `parse_tab_query` / `with_tab_query` |
 | `PageActions` | 独立页头与工具区动作控制器：仅接收 `ResourceAction::page(name)`，默认 fail-closed；`refresh` 并发裁决权限并支持 `.run(procedure)`（`bound_procedures()` 供面板注册期核验），`allow_all` 供已由页面级授权覆盖的自定义动作放行；复用页头 3 键上限、溢出「更多」、危险分隔线、Popconfirm 与 Modal 独立作用域校验；支持 `match_call` / `validate_call` / `execute_procedure` / `finish_call` 两步分派避免借用冲突，也可一步调用 `dispatch`（返回 `PageActionOutcome`） |
-| `FlyTable` | 独立嵌入式数据表：封装 `TableState`、`PanelDefaults` 继承、URL 同步（`.without_url_sync()` 可关闭）、异步筛选选项与空态/无匹配渲染；提供 `defaults`、`default_sort`、`pagination_mode`、`filter_tabs`、`set_source`、`mount`、`reload`、`reload_with_source`、`handle_event` 与 `schema_state` |
+| `FlyTable` | 独立嵌入式数据表：封装 `TableState`、`PanelDefaults` 继承、URL 同步（`.without_url_sync()` 可关闭）、异步筛选选项与空态/无匹配渲染；提供 `defaults`、`default_sort`、`pagination_mode`、`without_pagination`、`filter_tabs`、`set_source`、`mount`、`reload`、`reload_with_source`、`handle_event` 与 `schema_state`。几行的小表用 `.without_pagination()` 去掉分页条与每页条数选择器，一次最多取回 `MAX_PER_PAGE`（100）条，超出时仍显示上一页、下一页。关了分页且没有搜索、筛选、筛选标签和默认隐藏列时不放列设置，要放写 `with_column_settings()` |
 | `PageGrid` | 12 列响应式栅格容器（实现 `SchemaComponent`）：通过 `columns`、`span` 排布 `stat`、`stat_widget`、`chart`、`table`、`alert`、`tabs`、`widget`、`schema` 与 `component`，经 CSS 变量 `--kxed-span` 在窄屏（390px）自动降为单列 |
 
 完整可运行示例见[市场规则页](../../../examples/full-admin/src/admin/market_rules.rs)，包含顶部 `PageTabs`、摘要 `Infolist`、带乐观锁的 `FlyForm`、页头 Popconfirm/Modal 动作与下方实时重算的 `FlyTable`。
@@ -996,7 +997,7 @@ flowchart LR
   - `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 经 `ResourceRoutes` 生成 URL（记录 ID 若恰为 `create` 自动转义首字母避免撞路由。业务主键切勿使用会被 URL 标准与 `canonical_path` 拦截的 `.` 或 `..`）。
   - 带查询条件的列表会经 `ResourceRoutes::append_return_to` 把列表地址传给子页（详情进编辑另带 `from=view`），取消、删除或 `AfterCreate::Index` 经 `ResourceRoutes::return_to(query)` 安全跳回原列表（限本资源路径、`<= 2048` 字节）。
 - **列表声明白名单、全局默认筛选布局与树形表格**
-  - `PanelDefaults::new().filters_layout(FiltersLayout::Query | Bar)` 可为整套后台面板设定默认列表筛选布局；资源自身用 `Table::filters_layout` 或带排布（`.bar()`、`.query()`、`.light()`、`.panel()`）的 `FilterBar` 显式指定时优先生效，没写排布的 `FilterBar` 跟随面板默认值（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
+  - 列表筛选布局缺省是顶部筛选栏（`Bar`），`PanelDefaults::new().filters_layout(FiltersLayout::Query)` 等写法可为整套后台面板换一种默认；资源自身用 `Table::filters_layout` 或带排布（`.bar()`、`.query()`、`.light()`、`.panel()`）的 `FilterBar` 显式指定时优先生效，没写排布的 `FilterBar` 跟随面板默认值（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
   - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（含 `AdvancedSearch` 中的所有子筛选与 `off_url` 标记，自定义筛选用 `CustomFilter`）及分组列，并绑定 `viewer_scope` 以隔离 `<表>_fref` 非 URL 筛选快照；未声明参数一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。`TableState` 与 `ListPage` 检测到 `TableState::has_missing_filter_ref()`（`fref` 过期、切换实例槽位或跨用户）时默认 fail-closed：列表直接渲染 `sdui-record-error-filter-expired` 错误与重置链接且不调 `list` / 页头汇总，列表导出动作与导出路由均以 `fly-export-filter-expired` 拒绝，绝不退化为未筛选列表或全表导出。
   - `table_defaults()` 中未登记筛选器的条件作为不可篡改的服务端固定范围。
   - 每次表格查询变化均写回 URL 并重新 `mount` 整页（参考吞吐见 [BENCH 第 3.9 节](../../../benchmark/docs/BENCH.md#39-性能面)）。
@@ -1157,7 +1158,7 @@ impl ResourceContract for ChannelsResource {
 
 <!-- 不编译：ResourceContract 实现里的一个方法 -->
 ```rust,ignore
-fn actions() -> Vec<ResourceAction> {
+fn actions(&self) -> Vec<ResourceAction> {
     let title = TextInput::make("title").rule(Rule::required()).trim().live();
     vec![ResourceAction::new("rename", ActionScope::Record)
         .configure(|action| action.label("Rename").modal(Modal::make("Rename").schema([title])))
@@ -1175,13 +1176,14 @@ fn actions() -> Vec<ResourceAction> {
 | `.toggle(field)` / `.from_toggle(ToggleAction)` / `.configure_toggle(..)` | 绑定 `ToggleAction` 二态切换；服务端按列表快照重算目标值写入 `.value_field(field)`（同时用于 `ActionSelectColumn` 单动作模式的写入字段名） |
 | `.quick_edit(fields)` | 构造紧凑弹窗（`OverlaySize::Sm`）、开启 `Modal::fill_from_record()` 预填并使用「保存」提交按钮 |
 | `.bulk_set(field, value)` | 向提交面注入固定字段值，常用于无弹窗批量设值动作 |
+| `.query_link(url)` | `Page` 动作渲染成链接，地址带上表格当前的筛选、搜索与排序，用法见[下载走自己的地址](#下载走自己的地址)。对其他作用域调用会 panic |
 | `.column_only()` / `.also_in_row_actions()` | `.column_only()` 仅隐藏列表行尾 `RowActions`，开关动作也不进详情/编辑页头 `PageHeader`，弹窗与确认动作仍保留；`.also_in_row_actions()` 在被表格列认领时仍保留于行尾 `RowActions` |
 | `.success_notification_with(\|ctx\| ...)` | 按当前记录/求值上下文动态生成成功通知文案（覆盖 `.success_notification` 与 `ToggleAction` 成功文案） |
 | `.visible_if(..)` / `.hidden_if(..)` / `.when_field_eq(..)` / `.when_field_in(..)` | 条件显隐与**前后端双重强制校验**：前端渲染过滤无资格记录，服务端提交前基于快照记录再次求值校验（`Bulk` 动作逐条校验所选记录），不满足返回 `Denied` |
 
 ### 弹窗读取所属记录
 
-资源动作成功提交后，页面关闭本次操作的弹窗，清空其中的输入和勾选项。再次打开时，表单显示默认值或记录的最新值，可以继续填写和提交。校验失败、权限检查暂时出错、业务操作失败或批量操作部分失败时，弹窗保留输入，便于修正后重试。已失去操作权限时，页面隐藏相应动作。其他记录和其他动作的表单不受影响。
+资源动作成功提交后，页面关闭本次操作的弹窗，清空其中的输入和勾选项。再次打开时，表单显示默认值或记录的最新值，可以继续填写和提交。校验失败、权限检查暂时出错或单条业务操作失败时，弹窗不关闭并保留输入，便于修正后重试。批量动作执行过但没有整批成功时，弹窗关闭，输入留到下次打开，见[批量动作的返回值](#批量动作的返回值)。已失去操作权限时，页面隐藏相应动作。其他记录和其他动作的表单不受影响。
 
 弹窗字段的 `ctx.get` 只读弹窗自己的输入，读不到记录。`Record` 动作的弹窗要按当前记录算选项或文案时，用 `ctx.record()` 读这条记录的投影。列表行读该行的列表投影，详情页读 `view_record_value` 的结果，编辑页读表单填充值。`Page` 和 `Bulk` 动作里为 `None`。
 
@@ -1214,7 +1216,7 @@ Select::make("role").options_with(|ctx| {
 | 同时保留行尾入口 | 列已绑定的动作默认不占行尾名额。`.also_in_row_actions()` 保留两处入口，`.column_only()` 隐藏行尾入口。弹窗与确认动作仍可出现在详情和编辑页头 |
 | 放入「更多」 | 给 `Record` 动作标 `.in_more_menu()`。行尾、详情和编辑页头都会折叠该动作，「更多」里只会有它一项时直接平铺 |
 
-**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行链接只落在只读单元格上，列全是可编辑列的表要返回 `true`，否则没有入口进详情。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。
+**行尾排布** 在整行默认进入详情（`RecordTarget::View`）时，`Table::fixed_actions` 依次放「编辑」、`ResourceContract::row_links()` 的灰色导航链接、按声明顺序排列的已授权动作和需要弹窗确认的删除。整行已能点进详情，行尾不放「查看」；`ResourceContract::should_show_view_row_action()` 返回 `true` 时在最前面加上。整行可点靠标题列里的链接，标题列只能是只读列，列全是可编辑列的表要返回 `true`，否则没有入口进详情。全表没有可用行操作时隐藏操作列。`Table::row_action` 添加的自定义控件不计入名额。
 
 每行最多平铺 `ResourceContract::row_inline_limit()` 个控件，缺省 2 个，「更多」按钮不计入。全部放得下时都平铺，例如只有「编辑」和删除；放不下时平铺前 2 个，其余收进「更多」。按这一行实际可见的项数算，「更多」里只剩一项时直接平铺，包括 `.in_more_menu()` 声明的项。「更多」里普通项在前、`Color::Warning` 项其次、`Color::Danger` 项排在分隔线后，删除始终在最后。窄屏卡片始终折叠删除。
 
@@ -1226,18 +1228,37 @@ Select::make("role").options_with(|ctx| {
 
 | 接入方式 | 权限裁决 | 执行与错误回填 |
 | --- | --- | --- |
-| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`（默认返回 `false`。批量动作须选中集合全部通过） | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值。弹窗内的 `.on_field` 错误贴在字段下方，其余失败显示在弹窗顶部，都不再弹通知。没有弹窗、字段不在弹窗里或批量动作失败时弹通知。成功刷新页面或列表 |
+| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`（默认返回 `false`。批量动作须选中集合全部通过） | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值。弹窗内的 `.on_field` 错误贴在字段下方，其余失败显示在弹窗顶部，都不再弹通知。没有弹窗或字段不在弹窗里时弹通知。成功刷新页面或列表。批量动作见[返回值](#批量动作的返回值) |
 | `ResourceAction::run(procedure)` | 自动委托 procedure 的 `admit`（列表页整页调一次 `admit_many`），不再走 `authorize_action` | 自动将 modal 脱水值拼上 `id` 或 `ids` 调用 procedure。`AppErr` 的 `field_errors`（含 garde 规则）自动回填至弹窗字段（示例见 [便签 procedure](../../../examples/livecell-foundation/src/notes/procedures.rs)） |
 
 - 构造服务时保存 `LivecellPlugin::app_ctx()` 的返回值。通过 `LivecellAppCtx::call` 调用 [Task、Event 和 Resident](LIVECELL.md#页面动作调用-kxed-能力)，用 `into_resource_error` 映射错误。
 - **批量事务自理**
   - 框架不会把批量动作自动包进单事务。
   - 使用 `SeaOrmStore` 时请调用 [`store.bulk`](#批量写入)，自定义 service 请自行控制事务与幂等去重（参考 [SeaORM 动作 consumer](../../../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)）。
-- **批量失败后的重试** 调用批量服务出错时，列表重新查询并清除选中记录，原始错误仍显示。重试前从刷新后的列表重新选择记录。执行前被 Fly 拒绝的操作保留原选择。批量成功后也会清空勾选及其恢复快照。
-- **逐条回执**
-  - 自定义动作可用 `ResourceError::with_bulk_report` 附带已确认的成功数、失败记录和未尝试数。
-  - 批量 procedure 可返回带 `"$kxed_bulk_report": true` 的 JSON 对象，包含 `succeeded` 和 `failed`，可额外提供 `unattempted` 与 `rolled_back`。
-  - `failed` 中的每项包含 `id`，可额外提供 `message`。
+
+#### 批量动作的返回值
+
+逐条执行时常有几条被跳过或失败。确认框（气泡或弹窗）、勾选和提示按 `run_action` 的返回值处理。
+
+`FlyTable::actions` 里的批量动作按 handler 或 procedure 的返回值处理，确认框、勾选和刷新与下表相同。它没有页面提示，返回 `Ok` 一律弹成功通知。要报告跳过数，返回不带回执的 `Err(ResourceError::invalid(summary))`。
+
+| 返回 | 确认框 | 勾选 | 列表 | 提示 |
+| --- | --- | --- | --- | --- |
+| `Ok(())` | 关闭，清空输入 | 清空 | 重新取数 | 成功通知。写过 `ResourceFeedbackStore` 时改为页面顶部的提示 |
+| `Err`，不带字段 | 关闭，保留输入 | 清空 | 重新取数 | 通知显示错误原文 |
+| `Err` 加 `with_bulk_report` | 关闭，保留输入 | 只留 `failed` 里的记录。有未尝试的记录或整批回滚时清空 | 重新取数 | 通知由回执生成，列出成功数与失败原因，不显示错误原文 |
+| `Err` 加 `on_field`，出错字段都是弹窗里的顶层字段 | 不关闭 | 不变 | 不取数 | 错误贴在字段下方 |
+
+- **只有跳过，没有失败** 返回 `Ok(())`，把「成功 N 条，跳过 M 条」写进 `ResourceFeedbackStore`。声明了 `audit_entity()` 的资源例外：`Ok` 会给每条选中的记录写操作审计，跳过的也算。这时返回 `Err(ResourceError::invalid(summary))`。
+- **有失败** 返回 `Err`。带上 `BulkReport::partial(succeeded, failed, 0)`，失败的行保持勾选，用户可以直接重试。回执没有跳过数，要显示跳过数就不带回执，把条数写进错误文案。
+- **操作审计** 返回 `Err` 时框架不写操作审计，带不带回执都一样。声明了 `audit_entity()` 的资源要自己给执行成功的记录补审计。`also_bulk` 动作例外，框架按成功的行写。
+- **输入不合格** 在写入任何记录之前检查，用 `on_field` 指出弹窗里的字段。不带字段的错误和 `items.0.qty` 这类嵌套路径按已经执行处理，确认框会关闭。
+- **写入中途出错** 带 `on_field` 且不带回执的错误按没有执行处理，列表不重新取数，勾选全部保留。已经写过记录时返回回执（`SeaOrmStore` 用 [`update_with_report` 或 `delete_with_report`](#批量写入)），回执优先于字段错误。
+- **`also_bulk` 动作** 逐行调用 `run_action`。某一行的 `on_field` 错误计入失败回执，确认框照样关闭。各行共用的输入用表单规则校验，提交前就能拦住。
+- **执行前被拒绝** 表单校验失败或没有权限时动作没有执行，勾选不变。
+- **批量 procedure** 返回带 `"$kxed_bulk_report": true` 的 JSON 对象，效果同 `with_bulk_report`。对象包含 `succeeded` 和 `failed`，可额外提供 `unattempted` 与 `rolled_back`。`failed` 中的每项包含 `id`，可额外提供 `message`。
+
+各种返回值的行为见[批量确认框用例](../src/fly/resource/tests/bulk_dialog.rs)。
 
 ## 回收站
 
@@ -1262,6 +1283,7 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
   - 放行、可见与跳转和页头一致，导出照旧带当前筛选、排序、搜索与 `format`；工具条里的动作超过 3 个时同样收进「More」菜单。
   - 没写 `size` 时随 `Table::toolbar_size` 取档；`Table::toolbar(schema)` 的自定义控件保留并排在它们前面，窄屏随工具条一起换行。
   - `in_toolbar()` 适用于任意 `ActionScope::Page` 动作，对 `Record`、`Bulk` 动作调用会 panic；详情与编辑页没有表格，这类自定义 Page 动作仍在页头。
+  - 嵌入式列表（[详情页内嵌关联子表](#关联-crud-页面)）不用写 `in_toolbar()`：新建、回收站切换和全部 Page 动作默认就在工具条里。
 
 | 路由 | 权限要求 | 核心处理逻辑与限制 |
 | --- | --- | --- |
@@ -1278,6 +1300,32 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
   - 记录 ID 若恰为 `export` 或 `import`，详情路由会自动转义首字母避免冲突。
 - **可选导出审计** 在 `FlyAccountPlugin::seaorm` 或 `database` 上链式调用 `.with_export_audit()`（需在应用 Migrator 中合入 `audit::history_migrations()` 创建 `kxed_audit_log` 表），每次完整下载后自动调用 `audit::record` 写入一条 `entity = "fly_export"` 的业务审计记录。
 
+### 下载走自己的地址
+
+下载由应用自己的路由生成时（例如要按时区换算、另查明细），不用 `ExportAction`，给 `Page` 动作写 `query_link`。
+
+<!-- 不编译：ResourceContract 实现里的两个方法，can_export 代表应用的权限判断 -->
+```rust,ignore
+fn actions(&self) -> Vec<ResourceAction> {
+    vec![ResourceAction::page("export")
+        .configure(|action| action.label("Export").icon(icons::download()))
+        .query_link(|_: &ClosureCtx<'_>| {
+            format!("/payouts/export?export_tz={}", ViewerTimezone::current().as_str())
+        })]
+}
+
+async fn authorize_action(&self, viewer: &Viewer, action: &str, _: Option<&u64>) -> Result<bool, ResourceError> {
+    Ok(action == "export" && can_export(viewer).await?)
+}
+```
+
+- **查询串** 固定参数写在 `url` 里，表格查询接在后面，键与列表地址栏相同，例如 `/payouts/export?export_tz=Asia/Dubai&payouts_f_status=paid`。页码、游标与每页条数不带。地址栏里与固定参数同名的键丢掉，以 `url` 里的为准。与 `table_defaults` 相同的条件和默认页签的附加筛选不写进地址，下载路由不能只按参数过滤：要用同一份默认查询、表格能力与页签声明建 `TableState`，`read_location` 后取 `source_query()`。筛选、搜索或排序一变，页面重渲染时 `href` 一起变，点击、复制链接和中键打开拿到的都是列表此刻的范围。
+- **打开方式** 默认新标签页，路由返回 `Content-Disposition: attachment` 时浏览器直接下载，返回错误时能看到原因，列表页不受影响。不想开标签页时加 `.configure(|action| action.extra_attribute("download", ""))`，失败时浏览器只提示下载失败，看不到原因。
+- **显示条件** `authorize_action`、`visible_if`、`in_toolbar` 与「More」照常生效，动作不进 `run_action`。没有表格的新建、详情和编辑页不显示。地址里的筛选快照已过期时也不显示，以免下载整表。目标路由要自己复核权限。
+- **自定义页面** 实现 `PageContract::query_link_table`，返回 `Some(self.table.state())`，页头与 `PageBody::toolbar` 里的 `query_link` 就取这张 `FlyTable` 的查询。
+- **仪表盘** 没有表格地址，覆写 `DashboardContract::header_links(filters, context)`，按当前筛选拼好 `Link`，显示在刷新按钮前。权限在 `load_context` 里判断，写进 `context` 后在这里读。首轮取数完成前和 `load_context` 失败后 `context` 是空的。
+- **其他位置** `TableState::url_with_query(base)` 给出同一个地址，可以用在自己的 `Link` 里。
+
 ## 关联 CRUD 页面
 
 用 `RelationPages::new(routes, owner_param, factory)` 给父记录挂载子资源的列表、新建、详情和编辑页。以[订单明细](../../../examples/fly-tenant/src/orders/lines/mod.rs)为例，第一个参数传 `OrderLines::routes()`，也可以直接传 `ResourceRoutes::new("/orders/{order}/lines")`。第二个参数 `"order"` 对应父订单 ID，不能与子记录的 `id_param` 重名。第三个参数是接收父订单 ID、返回子资源的闭包。
@@ -1286,7 +1334,7 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
   - 调用 `Panel::relation::<P>(pages)`（`P` 为父 Resource 类型。路径缺父参数时 `Panel::register` 返回 `InvalidPath`）。
   - 四张子页面自动继承 Panel 侧栏、顶栏、准入与租户校验，侧栏保持高亮父资源，面包屑自动生成「父列表 / 父详情 / 当前子页」返回链（独立调用 `RelationPages::register(&runtime)` 则不套 Panel 外壳）。
 - **详情页内嵌关联子表（`EmbeddedRelation`）**
-  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方挂载按 Tab 懒加载的关联子表（支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标）。子表页头不出标题，左侧显示 `ListPage::subheading` 的说明（用 `configured` 设置），右侧是新建等主操作；子资源的 `table_for` 里调 `Table::without_column_settings()` 可去掉列设置。
+  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方挂载按 Tab 懒加载的关联子表（支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标）。子表不出标题，新建、回收站切换和全部 Page 动作并成一组放在表格工具条右侧，超过 3 个时收进「More」；用 `configured` 写了 `ListPage::subheading` 时才渲染页头。用 `PageSlots` 覆写了 `header`、`actions` 或整块替换 `content` 的子表，默认动作留在页头，覆写照常作用于它们。子表没有搜索和筛选时默认也不放[列设置](SDUI-TABLES.md#工具栏和列)，既没有动作也没有这些控件时表格上方不留空行。
   - `EmbeddedRelation` 自动对子列表调用 `ListPage::with_embedded_namespace(slug)`：将子表动作方法名隔离为 `fly_action:<slug>:<action>`（表单 key 为 `fly-action:<slug>:<action>[:<id>]`），将行内删除动作隔离为 `fly_delete:<slug>`，并在表格同步、清除筛选及跳转链接中保留 `?relation=<slug>`（`RELATION_QUERY_KEY`）上下文，避免多 Tab 或父子页事件串位。
 - **归属校验不变量**
   - 每次 `mount` 从 URL 重新解析父 ID（解析失败直接渲染 404 页），`factory` 仅构造轻量句柄。

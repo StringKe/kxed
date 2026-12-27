@@ -1,6 +1,8 @@
 use super::super::RowPlan;
 use super::Row;
-use crate::sdui::fields::{CollectionIcon, render_collection_action_button};
+use crate::sdui::fields::{
+    CollectionIcon, render_collection_action_button, render_collection_step_button,
+};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use serde_json::json;
@@ -34,6 +36,7 @@ pub(super) fn render_step(
     name: &str,
     row: &Row<'_>,
     direction: i8,
+    edge: bool,
     sink: &mut RenderSink<'_>,
 ) {
     let params = if action.starts_with("$field.") {
@@ -41,12 +44,7 @@ pub(super) fn render_step(
     } else {
         json!([row.index, row.entry.0, direction])
     };
-    let icon = if direction < 0 {
-        CollectionIcon::Up
-    } else {
-        CollectionIcon::Down
-    };
-    render_collection_action_button(label, icon, row.size, action, &params, sink);
+    render_collection_step_button(label, direction, edge, row.size, action, &params, sink);
 }
 
 pub(super) fn render_delete_button(

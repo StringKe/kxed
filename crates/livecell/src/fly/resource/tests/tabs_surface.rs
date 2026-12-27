@@ -211,9 +211,9 @@ fn resource_css_aligns_top_level_tabs_spacing_and_mixed_form_padding() {
     );
     assert!(
         css.contains(
-            "> :not(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert, .kxed-resource-form-actions)"
+            ".kxed-resource-form > :is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface=\"auto\"], [data-kxed-surface=\"card\"], [data-kxed-surface=\"filled\"]), .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert)"
         ),
-        "混合表单裸字段缩进规则必须排除 .kxed-tabs 与按组筛选的那一排，避免覆写卡片内边距"
+        "混合表单缩进后，.kxed-tabs 与按组筛选的那一排等容器必须用等量负外边距退回原宽"
     );
     assert!(
         css.contains(
@@ -315,8 +315,8 @@ fn grid_wrapped_section_form_excludes_outer_bare_form_card_border() {
     let resource_css = include_str!("../../../../assets/resource.css");
     assert!(
         resource_css.contains(
-            ".kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(:is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))"
+            ".kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(:is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface=\"auto\"], [data-kxed-surface=\"card\"], [data-kxed-surface=\"filled\"]), .kxed-wizard, .kxed-tabs))"
         ),
-        "含分组容器的透明布局容器不应被混合表单裸字段规则额外缩进"
+        "含分组容器的透明布局容器应与分组容器一样退回原宽，不被混合表单缩进"
     );
 }

@@ -12,7 +12,7 @@ use crate::sdui::{
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-const LINK: &str = "<a class=\"kxed-link kxed-table-empty-link\" aria-label=\"Open row: 7\" data-livecell-navigate=\"\" href=\"/orders/7\"><span class=\"kxed-cell-empty\">—</span></a>";
+const LINK: &str = "<a class=\"kxed-link kxed-table-empty-link\" aria-label=\"Open row: 7\" data-kxed-row-link=\"\" data-livecell-navigate=\"\" href=\"/orders/7\"><span class=\"kxed-cell-empty\">—</span></a>";
 
 async fn table(record: Value, build: impl FnOnce(Table) -> Table) -> String {
     let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(vec![record])));
@@ -164,7 +164,10 @@ async fn only_the_title_column_carries_the_link() {
 /// 列自己的地址优先于行链接，与有取值时一致；没有行链接的表同样保留。
 #[tokio::test]
 async fn an_empty_title_keeps_the_link_of_its_own_column() {
-    let own = LINK.replace("/orders/7", "/players/9");
+    // 列自己的地址不是整行的入口。
+    let own = LINK
+        .replace("/orders/7", "/players/9")
+        .replace(" data-kxed-row-link=\"\"", "");
     for with_row_link in [false, true] {
         let build = |t: Table| if with_row_link { linked(t) } else { t };
         let columns: Vec<(&str, Box<dyn TableColumn>)> = vec![

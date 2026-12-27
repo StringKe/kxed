@@ -1,14 +1,14 @@
 //! `also_bulk` 的 Record 动作在批量栏上的执行：选中的每一行各走一次单行授权与执行，授权层不必另设批量动作名。
 
 use super::backend::{ActionDispatch, RawActionTarget, RawOperationRequest};
-use super::bulk::{BulkItemFailure, BulkReport, format_bulk_report};
+use super::bulk::{BulkItemFailure, BulkReport};
 use super::execute::ActionOutcome;
 use super::procedure::{self, denied};
 use super::submit::PreparedSubmit;
 use super::{ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
 use crate::fly::{ResourceContract, ResourceError};
-use crate::sdui::{EventCtx, modal_scope};
+use crate::sdui::EventCtx;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -96,17 +96,15 @@ impl ActionState {
             }
             return Ok((ActionOutcome::NoReload, None));
         };
-        self.run_each_prepared(resource, action, ids, key, prepared, &BTreeMap::new(), ctx)
+        self.run_each_prepared(resource, action, ids, prepared, &BTreeMap::new(), ctx)
             .await
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) async fn run_each_prepared<R: ResourceContract>(
         &self,
         resource: &R,
         action: &ResourceAction,
         ids: &[R::Id],
-        key: &str,
         prepared: PreparedSubmit,
         confirm_tokens: &BTreeMap<String, String>,
         ctx: &mut EventCtx<'_>,
@@ -177,10 +175,8 @@ impl ActionState {
         if failed.is_empty() {
             return Ok((ActionOutcome::Succeeded, Some(prepared.success_message)));
         }
-        let message = format_bulk_report(&BulkReport::partial(succeeded, failed, 0), None, ctx);
-        ctx.add_error(modal_scope(key), message.clone());
-        ctx.notify("warning", message);
-        Ok((ActionOutcome::BulkCallFailed, None))
+        let report = BulkReport::partial(succeeded, failed, 0);
+        Ok((Self::bulk_failed(&report, None, ctx), None))
     }
 
     pub(super) async fn run_standalone_each(
@@ -200,7 +196,7 @@ impl ActionState {
         let Some(prepared) = self.prepare_submit(action, key, None, selection, None, ctx)? else {
             return Ok((ActionOutcome::NoReload, None));
         };
-        self.run_standalone_each_prepared(action, ids, key, prepared, &BTreeMap::new(), ctx)
+        self.run_standalone_each_prepared(action, ids, prepared, &BTreeMap::new(), ctx)
             .await
     }
 
@@ -208,7 +204,6 @@ impl ActionState {
         &self,
         action: &ResourceAction,
         ids: &[String],
-        key: &str,
         prepared: PreparedSubmit,
         confirm_tokens: &BTreeMap<String, String>,
         ctx: &mut EventCtx<'_>,
@@ -259,9 +254,7 @@ impl ActionState {
         if failed.is_empty() {
             return Ok((ActionOutcome::Succeeded, Some(prepared.success_message)));
         }
-        let message = format_bulk_report(&BulkReport::partial(succeeded, failed, 0), None, ctx);
-        ctx.add_error(modal_scope(key), message.clone());
-        ctx.notify("warning", message);
-        Ok((ActionOutcome::BulkCallFailed, None))
+        let report = BulkReport::partial(succeeded, failed, 0);
+        Ok((Self::bulk_failed(&report, None, ctx), None))
     }
 }

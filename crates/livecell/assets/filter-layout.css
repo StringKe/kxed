@@ -38,13 +38,13 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-@container kxed-query-filter (max-width: 62rem) {
+@container kxed-query-filter (width < 62rem) {
   .kxed-query-filter-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@container kxed-query-filter (max-width: 40rem) {
+@container kxed-query-filter (width < 36rem) {
   .kxed-query-filter-fields {
     grid-template-columns: minmax(0, 1fr);
   }

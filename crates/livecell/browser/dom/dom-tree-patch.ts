@@ -1,3 +1,4 @@
+import { keepsClientOpen } from './deferred-fields'
 import { clearDirtyFields, ensureFormDirtyTracking, formIdentityChanged, isControlUnconfirmed } from './form-dirty'
 import { atomicMoveNode, COMMENT_NODE, ELEMENT_NODE, ensureGlobalImeTracking, isClearedCloak, isClientFloatingState, isClientOpenState, isClientOwnedAttr, isFormControl, isIllegalFileInputValue, isSafeAttrName, isSafeUrl, isUrlAttr, parseHtmlFragment, TEXT_NODE, withLiveTransitionClasses } from './patch-guards'
 
@@ -36,12 +37,12 @@ function syncAttributes(from: Element, to: Element) {
   const formProtected = isProtectedLiveControl(from)
   for (const name of from.getAttributeNames()) {
     if (formProtected && (name === 'value' || name === 'checked' || name === 'selected')) continue
-    if (isClientOpenState(from, name) || isClientFloatingState(name) || isClientOwnedAttr(name)) continue
+    if (isClientOpenState(from, name) || keepsClientOpen(from, name) || isClientFloatingState(name) || isClientOwnedAttr(name)) continue
     if (!toNames.has(name) && !(alpineManaged && alpineManaged.has(name))) from.removeAttribute(name)
   }
   for (const name of toNames) {
     if (formProtected && name === 'checked') continue
-    if (!isSafeAttrName(name)) continue
+    if (!isSafeAttrName(name) || keepsClientOpen(from, name)) continue
     if (isClientOwnedAttr(name) && from.hasAttribute(name)) continue
     if (isClearedCloak(from, name)) continue
     if (alpineManaged && alpineManaged.has(name)) continue

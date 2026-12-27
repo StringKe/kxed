@@ -1,6 +1,8 @@
 //! 原生账户表单的输入项。标记与 SDUI 字段外壳同构：`.kxed-field` 包住 label、`.kxed-input-wrap` 与下方错误，勾选项是 `input.kxed-checkbox` 在前、label 在后，样式全部复用字段规则。
 
-use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, RenderSsr, view};
+use crate::sdui::overlay::{help_mark, tooltip_id};
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, view};
 
 pub struct AccountInput {
     name: String,
@@ -16,6 +18,7 @@ pub struct AccountInput {
     revealable: bool,
     reveal_labels: Option<(String, String)>,
     helper: Option<String>,
+    tooltip: Option<String>,
     error: Option<String>,
 }
 
@@ -40,6 +43,7 @@ impl AccountInput {
             revealable: false,
             reveal_labels: None,
             helper: None,
+            tooltip: None,
             error: None,
         }
     }
@@ -90,8 +94,10 @@ impl AccountInput {
     }
 
     value_builders! {
-        /// 输入框下方的辅助说明，并经 `aria-describedby` 关联给读屏。
+        /// 一直显示的辅助说明，用于输入前就要看到的格式要求，并经 `aria-describedby` 关联给读屏。
         helper(text: impl Into<String>) => helper = Some(text.into());
+        /// 解释性说明收进 label 后的问号，悬停或键盘聚焦时显示，并经 `aria-describedby` 关联给读屏。
+        tooltip(text: impl Into<String>) => tooltip = Some(text.into());
         /// 校验错误就近显示在输入框下方，并经 aria-describedby 关联给读屏。
         error(message: impl Into<String>) => error = Some(message.into());
         /// 显式设置初始值（含密码框，用于本地开发登录页自动预填；未调用时密码框默认不输出 `value` 属性）。
@@ -147,7 +153,11 @@ impl AccountInput {
         }
         let helper_id = format!("{id}-helper");
         let error_id = format!("{id}-error");
+        let panel_id = tooltip_id(&id);
         let mut described_by = Vec::new();
+        if self.tooltip.is_some() {
+            described_by.push(panel_id.as_str());
+        }
         if self.helper.is_some() {
             described_by.push(helper_id.as_str());
         }
@@ -167,8 +177,6 @@ impl AccountInput {
             field_class.push_str(" kxed-field-inline kxed-checkbox-field");
         }
         let id_ref = id.as_str();
-        let label_ref = self.label.as_str();
-        let required = self.required;
         let input_ref = &input;
         let reveal_toggle = (!checkbox && self.kind == "password" && self.revealable).then(|| {
             let (show, hide) = self
@@ -192,19 +200,9 @@ impl AccountInput {
             <div class={&field_class}>
                 @if checkbox {
                     <input ..input_ref>
-                    <label for={id_ref} class="kxed-label">
-                        @if required {
-                            <span class="kxed-required" aria-hidden="true">"* "</span>
-                        }
-                        {label_ref}
-                    </label>
+                    {Lazy::new(|sink| self.render_title(id_ref, lang, sink))}
                 } else {
-                    <label for={id_ref} class="kxed-label">
-                        @if required {
-                            <span class="kxed-required" aria-hidden="true">"* "</span>
-                        }
-                        {label_ref}
-                    </label>
+                    {Lazy::new(|sink| self.render_title(id_ref, lang, sink))}
                     @if let Some(text) = helper_ref {
                         <p id={helper_id_ref} class="kxed-helper">{text}</p>
                     }
@@ -224,6 +222,33 @@ impl AccountInput {
             </div>
         }
         .render_to(sink);
+    }
+
+    /// label 与问号说明，标记与 schema 字段的标题同构。
+    fn render_title(&self, id: &str, lang: &str, sink: &mut RenderSink<'_>) {
+        let required = self.required;
+        let text = self.label.as_str();
+        let label = Lazy::new(|sink: &mut RenderSink<'_>| {
+            view! {
+                <label for={id} class="kxed-label">
+                    @if required {
+                        <span class="kxed-required" aria-hidden="true">"* "</span>
+                    }
+                    {text}
+                </label>
+            }
+            .render_to(sink);
+        });
+        let Some(tooltip) = &self.tooltip else {
+            label.render_to(sink);
+            return;
+        };
+        let locale = crate::Locale::parse(lang).unwrap_or_default();
+        let ctx = ClosureCtx::empty().with_language(&locale, None);
+        let mark = Lazy::new(|sink: &mut RenderSink<'_>| {
+            help_mark(tooltip.clone(), id.to_owned(), &ctx).render_with_context(&ctx, sink);
+        });
+        view! { <span class="kxed-field-title">{label}{mark}</span> }.render_to(sink);
     }
 }
 

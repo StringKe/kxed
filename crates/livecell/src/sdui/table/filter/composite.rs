@@ -92,6 +92,13 @@ impl TableFilter for CompositeFilter {
             .collect()
     }
 
+    fn multi_keys(&self) -> Vec<String> {
+        self.options
+            .iter()
+            .flat_map(|opt| opt.multi_keys())
+            .collect()
+    }
+
     fn label(&self, ctx: &ClosureCtx<'_>) -> String {
         if let Some(label) = &self.label {
             return label.get(ctx);
@@ -109,6 +116,10 @@ impl TableFilter for CompositeFilter {
 
     fn tier(&self) -> FilterTier {
         self.tier
+    }
+
+    fn has_draft(&self) -> bool {
+        self.options.iter().all(|opt| opt.has_draft())
     }
 
     fn is_outer_label_hidden(&self) -> bool {
@@ -142,11 +153,13 @@ impl TableFilter for CompositeFilter {
             active_opt.control(&sub_prepared, s);
         });
         if self.selector == CompositeSelector::Radio {
+            // 窄屏抽屉里还有同一路径的草稿版：同名的两组 radio 在浏览器里只能选中一个。
             let group_name = format!(
-                "kxed-composite-{}",
+                "kxed-composite-{}{}",
                 filter
                     .composite_dim_target(&self.id)
-                    .replace([':', '$', '.'], "-")
+                    .replace([':', '$', '.'], "-"),
+                if filter.is_drafting() { "-draft" } else { "" }
             );
             let model = filter.composite_dim_target(&self.id);
             let radios = crate::Lazy::new(|s: &mut RenderSink<'_>| {
@@ -170,7 +183,7 @@ impl TableFilter for CompositeFilter {
             });
             sink.render(crate::view! {
                 <div class="kxed-filter-composite-radio">
-                    <div class="kxed-filter-composite-radio-group" role="radiogroup" aria-label={&dim_label}>
+                    <div class="kxed-filter-composite-radio-group" role="radiogroup" aria-label={&dim_label} data-livecell-field="">
                         {&radios}
                     </div>
                     <div class="kxed-filter-composite-radio-control">{&sub_control}</div>

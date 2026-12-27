@@ -141,12 +141,15 @@ fn write_panel(
     let preview = PreviewState::from_scope(ctx, &scope);
     let form = modal.form_ctx(ctx, &scope);
     let mut body_buf = HtmlBuffer::new();
+    let mut columns = None;
     {
         let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
         if let Some(ref preview) = preview {
             preview.render_card(ctx, &scope, &mut body_sink);
         } else {
-            modal.schema.get(&form).render(&form, &mut body_sink);
+            let schema = modal.schema.get(&form);
+            columns = schema.columns_style();
+            schema.render(&form, &mut body_sink);
         }
     }
     let body_html = body_buf.into_string();
@@ -173,7 +176,7 @@ fn write_panel(
         write_header(modal, ctx, &heading_id, heading, sink);
     });
     let body_view = Lazy::new(|sink: &mut RenderSink<'_>| {
-        write_body(ctx, key, &body_html, sink);
+        write_body(ctx, key, &body_html, columns.as_deref(), sink);
     });
     let footer_view = Lazy::new(|sink: &mut RenderSink<'_>| {
         write_footer(
@@ -244,7 +247,13 @@ fn write_header(
 }
 
 /// 表单节点在 modal 自己的作用域下渲染：字段名前缀是 `$modal:<key>`，两个 modal 同时声明 `reason` 也各写各的 store 键。
-fn write_body(ctx: &ClosureCtx<'_>, key: &str, body_html: &str, sink: &mut RenderSink<'_>) {
+fn write_body(
+    ctx: &ClosureCtx<'_>,
+    key: &str,
+    body_html: &str,
+    columns: Option<&str>,
+    sink: &mut RenderSink<'_>,
+) {
     let payload = HookPayload::Overlay {
         id: Some(key),
         kind: "modal",
@@ -259,7 +268,7 @@ fn write_body(ctx: &ClosureCtx<'_>, key: &str, body_html: &str, sink: &mut Rende
         }
     });
     crate::view! {
-        <div class="kxed-modal-body">{content}</div>
+        <div class="kxed-modal-body" style=columns>{content}</div>
     }
     .render_to(sink);
 }

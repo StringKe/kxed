@@ -440,6 +440,27 @@ fn tracked_field_operation_captures_previous_value_from_state_store_and_declared
     );
 }
 
+/// 偏移可以跨多条，中间的条目整体让位；越出两端的偏移不改动。
+#[test]
+fn reorder_moves_an_item_by_any_offset_within_bounds() {
+    for (at, by, expected) in [
+        (0, 3, ["b", "c", "d", "a"]),
+        (3, -3, ["d", "a", "b", "c"]),
+        (1, 3, ["a", "b", "c", "d"]),
+        (1, -2, ["a", "b", "c", "d"]),
+        (1, i64::MAX, ["a", "b", "c", "d"]),
+        (4, -1, ["a", "b", "c", "d"]),
+    ] {
+        let mut store = json!({"rows": ["a", "b", "c", "d"]});
+        let event = call(FIELD_REORDER, vec![json!("rows"), json!(at), json!(by)]);
+        assert_eq!(
+            apply_field_operation(&mut store, &event),
+            FieldApply::Written
+        );
+        assert_eq!(store["rows"], json!(expected), "{at} by {by}");
+    }
+}
+
 /// 选中独占取值清掉其余，选中其余任一项清掉独占取值；取消选中只去掉自己。
 #[test]
 fn an_exclusive_value_and_the_others_replace_each_other() {

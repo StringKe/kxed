@@ -99,7 +99,7 @@ impl PanelDefaults {
         Self {
             table_density: PanelTableDensity::Comfortable,
             pagination_mode: PaginationMode::Page,
-            filters_layout: FiltersLayout::Panel,
+            filters_layout: FiltersLayout::Bar,
             per_page: 25,
             default_sort: Some(TableSort::descending("created_at")),
             trim_text_inputs: false,

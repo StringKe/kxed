@@ -172,9 +172,11 @@ export const tooltipPlugin: KxedPlugin = {
         entry.open = true
         active.add(anchor)
         anchor.setAttribute(OPEN_ATTR, 'true')
+        // resolveTrigger 读布局：面板放开 hidden 后、切到 fixed 前不能量，否则绝对定位的面板会把祖先滚动区顶出滚动条，且不再收回。
+        const trigger = resolveTrigger(anchor, panel)
         panel.hidden = false
         entry.floating?.stop(true)
-        entry.floating = attachFloating(resolveTrigger(anchor, panel), panel, panel.querySelector(ARROW_SELECTOR) ? ARROW_FLOATING : {})
+        entry.floating = attachFloating(trigger, panel, panel.querySelector(ARROW_SELECTOR) ? ARROW_FLOATING : {})
         queueMicrotask(() => {
           if (entry.open && anchor.isConnected) entry.floating?.update()
         })

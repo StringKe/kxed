@@ -117,7 +117,7 @@ impl TableColumn for SelectColumn {
         let mut select = SimpleSelect::new(cell.control_label(), state.clone())
             .model(cell.field_target())
             .debounce_ms(self.edit.debounce.as_millis().to_string())
-            .disabled_if(self.edit.is_disabled_in(cell))
+            .disabled_if(self.edit.renders_disabled_in(cell))
             .compact()
             .options(options);
         if let Some((_, color)) = self.colors.iter().find(|(value, _)| value == &state) {

@@ -8,6 +8,8 @@ use crate::sdui::table::filter::{PreparedFilter, TableFilter, contains_option};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
+/// 值是要写入的字段路径。
+const COMMIT_ON_CLOSE: &str = "data-kxed-commit-on-close";
 
 impl SelectFilter {
     /// 没选值时的文字：默认「全部」，顶部筛选栏主行换成标题。
@@ -86,7 +88,12 @@ impl SelectFilter {
             };
         }
         if !filter.is_drafting() {
-            select = select.live_with(LiveBinding::new().on_change());
+            select = if self.multiple {
+                // 不挂 live：勾选只改浏览器，下拉收起时整组一次提交（见 `browser/components/picker.ts`）。
+                select.extra_input_attribute(COMMIT_ON_CLOSE, filter.target(&self.key))
+            } else {
+                select.live_with(LiveBinding::new().on_change())
+            };
         }
         Schema::new().component(select).render(ctx, sink);
     }
@@ -105,10 +112,15 @@ impl SelectFilter {
         let value = filter.value(&self.key);
         let label = TableFilter::label(self, ctx);
         let target = filter.target(&self.key);
+        let drafting = filter.is_drafting();
         let resolved = self.resolved_options(filter);
-        let summary = self
-            .summary(filter)
-            .unwrap_or_else(|| self.idle_text(filter));
+        let summary = self.summary(filter);
+        let mut summary_attrs = AttrBag::new().class("kxed-select-trigger-text");
+        if summary.is_none() {
+            summary_attrs =
+                summary_attrs.class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes());
+        }
+        let summary = summary.unwrap_or_else(|| self.idle_text(filter));
 
         let root_attrs = AttrBag::new()
             .class("kxed-picker-root")
@@ -156,24 +168,30 @@ impl SelectFilter {
                 if contains_option(value, &option_value) {
                     input_attrs = input_attrs.bool_attr("checked", true);
                 }
-                input_attrs = input_attrs
-                    .data("livecell-debounce", "0")
-                    .data("livecell-events", "change")
-                    .data("livecell-model", &target)
-                    .data("livecell-value", "array");
+                if drafting {
+                    input_attrs = input_attrs
+                        .data("livecell-debounce", "0")
+                        .data("livecell-events", "change")
+                        .data("livecell-model", &target)
+                        .data("livecell-value", "array");
+                }
                 (input_attrs, option_label)
             })
             .collect();
+        let mut checklist_attrs = AttrBag::new().class("kxed-select-checklist");
+        if !drafting {
+            checklist_attrs = checklist_attrs.attr(COMMIT_ON_CLOSE, &target);
+        }
 
         sink.render(crate::view! {
             <div ..&root_attrs>
                 <div ..&trigger_attrs>
-                    {&summary}
+                    <span ..&summary_attrs>{&summary}</span>
                     {crate::sdui::Lazy::new(crate::sdui::fields::render_combobox_chevron)}
                 </div>
                 <div ..&dropdown_attrs>
                     // 限高放在内层：浮层定位会把浮层自身的 max-height 写成可用视口高，盖掉样式表。
-                    <div class="kxed-select-checklist">
+                    <div ..&checklist_attrs>
                         @for (idx, (input_attrs, option_label)) in items.iter().enumerate() key=idx {
                             <label class={label_class}>
                                 <input ..input_attrs>

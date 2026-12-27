@@ -217,8 +217,12 @@ fn permitted(in_menu: bool) -> ActionState {
 }
 
 fn header(in_menu: bool, record: &Value, page: &Value) -> String {
-    let controls =
-        permitted(in_menu).controls(Some(("1", record)), PageHeader::default(), false, "header");
+    let controls = permitted(in_menu).controls(
+        Some(("1", record)),
+        PageHeader::default(),
+        Some(false),
+        "header",
+    );
     render_in(&Schema::new().components(controls), page)
 }
 

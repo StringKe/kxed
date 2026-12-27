@@ -7,6 +7,12 @@
   width: fit-content;
 }
 
+/* 列设置入口只有图标：按钮收成正方形，高度仍随工具条取档。 */
+.kxed-button.kxed-table-columns-trigger {
+  width: var(--kxed-button-height);
+  padding-inline: 0;
+}
+
 /* 展开与收起是与 Collapse 同一种高度过渡（mid），::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；只在收起时裁切，展开后面板里的下拉不被裁掉；减少动态效果时时长 token 归零。淡入淡出放在面板 div 上而不是 ::details-content：opacity 小于 1 会让 ::details-content 成为层叠上下文，把面板的 z-index 困在里面，过渡期间被后面的 .kxed-table-scroll 盖住。 */
 :is(details.kxed-table-column-toggle, details.kxed-table-filter-panel) {
   interpolate-size: allow-keywords;

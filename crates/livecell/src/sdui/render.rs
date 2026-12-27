@@ -167,7 +167,16 @@ pub fn push_assets(sink: &mut RenderSink<'_>, assets: &Assets) {
     }
 }
 
-/// 为 `kxed_view::AttrBag` 提供的 SDUI 语义化扩展方法，支持空格合并 `class`、常见 `data-*`/`aria-*` 与属性集合合并。
+fn value_of<'a>(attributes: &'a AttrBag, name: &str) -> Option<&'a str> {
+    let (_, value) = attributes.entries().iter().find(|(key, _)| key == name)?;
+    value.as_deref().filter(|value| !value.is_empty())
+}
+
+fn join_style(first: &str, second: &str) -> String {
+    format!("{};{second}", first.trim_end().trim_end_matches(';'))
+}
+
+/// 为 `kxed_view::AttrBag` 提供的 SDUI 语义化扩展方法，支持合并 `class` 与 `style`、常见 `data-*`/`aria-*` 与属性集合合并。
 pub trait AttrBagExt: Sized {
     fn class(self, classes: impl AsRef<str>) -> Self;
     fn data(self, key: &str, value: impl Into<String>) -> Self;
@@ -179,6 +188,10 @@ pub trait AttrBagExt: Sized {
     fn title(self, title: impl Into<String>) -> Self;
     fn boolean(self, name: impl Into<String>, enabled: bool) -> Self;
     fn merge(self, other: &AttrBag) -> Self;
+    /// 写入调用方给的属性：`class` 与 `style` 接在已有值后面，其余同名覆盖。
+    fn extra(self, name: impl Into<String>, value: impl Into<String>) -> Self;
+    /// 写入框架自己的 style 声明，排在已有声明之前，调用方的同名声明因此仍然生效。
+    fn base_style(self, declarations: impl AsRef<str>) -> Self;
 }
 
 impl AttrBagExt for AttrBag {
@@ -187,14 +200,9 @@ impl AttrBagExt for AttrBag {
         if added.is_empty() {
             return self;
         }
-        let existing = self
-            .entries()
-            .iter()
-            .find(|(k, _)| k == "class")
-            .and_then(|(_, v)| v.as_deref());
-        let merged = match existing {
-            Some(prev) if !prev.is_empty() => format!("{prev} {added}"),
-            _ => added.to_owned(),
+        let merged = match value_of(&self, "class") {
+            Some(prev) => format!("{prev} {added}"),
+            None => added.to_owned(),
         };
         self.attr("class", merged)
     }
@@ -233,18 +241,35 @@ impl AttrBagExt for AttrBag {
 
     fn merge(mut self, other: &AttrBag) -> Self {
         for (k, v) in other.entries() {
-            match v {
-                Some(val) if k == "class" => {
-                    self = self.class(val);
-                }
-                Some(val) => {
-                    self.push_attr(k.clone(), val.clone());
-                }
-                None => {
-                    self = self.bool_attr(k.clone(), true);
-                }
-            }
+            self = match v {
+                Some(val) => self.extra(k.clone(), val.clone()),
+                None => self.bool_attr(k.clone(), true),
+            };
         }
         self
+    }
+
+    fn extra(self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        let (name, value) = (name.into(), value.into());
+        match name.as_str() {
+            "class" => self.class(value),
+            "style" => {
+                let style = match value_of(&self, "style") {
+                    Some(prev) => join_style(prev, &value),
+                    None => value,
+                };
+                self.attr(name, style)
+            }
+            _ => self.attr(name, value),
+        }
+    }
+
+    fn base_style(self, declarations: impl AsRef<str>) -> Self {
+        let declarations = declarations.as_ref();
+        let style = match value_of(&self, "style") {
+            Some(next) => join_style(declarations, next),
+            None => declarations.to_owned(),
+        };
+        self.attr("style", style)
     }
 }

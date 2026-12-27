@@ -2,7 +2,7 @@
 
 本规范适用于 Fly 默认页面、主题和[后台示例](../../../examples/full-admin/README.md)。单独使用 SDUI 时按[组件设计系统](SDUI.md#设计系统)实现。
 
-[导航](#panel-与导航) · [列表](#列表页) · [表单](#新建与编辑页) · [详情](#详情页) · [仪表盘](#仪表盘与工作台) · [自定义页](#自定义页面与直达配置页) · [账户](#账户租户与管理设置) · [反馈](#动作反馈和状态) · [验收](#整页验收清单)
+[导航](#panel-与导航) · [列表](#列表页) · [表单](#新建与编辑页) · [详情](#详情页) · [仪表盘](#仪表盘与工作台) · [自定义页](#自定义页面与直达配置页) · [配方](#页面配方) · [账户](#账户租户与管理设置) · [反馈](#动作反馈和状态) · [验收](#整页验收清单)
 
 ## 依据与分层
 
@@ -24,7 +24,7 @@
 | 颜色 | 蓝色用于主操作。成功、警告、错误、信息分别用绿、橙、红、青，配文字或图标。深浅色共用语义变量，`data-kxed-theme` 可指定主题 |
 | 容器 | 默认圆角 `--kxed-radius` 引用 `--kxed-radius-md`（0.5rem）。浅色下页面底色取 `--kxed-canvas`（gray-0），卡片、查询区、表单与详情是白色纸面加 1px 边框，不加阴影；深色下两者本就不同色。最外层带边框的 `Section` 把标题画成通栏标题栏，标题栏与正文之间一条分隔线；嵌套的、`plain` 的和不出标题的 `Section` 不画标题栏。内层分组用分隔线或浅底。浮层用 md 阴影，模态框用 xl |
 | 焦点 | 非文本控件用 2px 主色轮廓，偏移 2px，容器会裁切时改为内偏移。输入框用主题焦点边框 |
-| 图标 | 同一套图标与尺寸。纯图标按钮有可访问名和 Tooltip |
+| 图标 | 同一套图标与尺寸。纯图标按钮有可访问名和 Tooltip，含义明确的「列设置」与行内「更多」只有可访问名 |
 | 数量与金额 | 数字等宽、右对齐。`NumberColumn` 与 `NumberEntry` 共用货币格式。缺值显示「—」或指定占位符，保留真实的 0 |
 | 时间 | 发生时刻输出 UTC，按用户时区显示。账期、营业日、截止日由应用按业务时区输出文本 |
 
@@ -52,19 +52,19 @@
 
 ## 页面模板
 
-每页一个 `h1`。页头左侧放标题，右侧放主操作、次要操作和「更多」。页头与行内的菜单按钮带向下箭头，危险操作放在菜单分隔线后。每组至多一个主按钮，导航链接用 `Link::button()`。页头与正文之间只留间距，不画分割线。
+每页一个 `h1`。页头左侧放标题，右侧放主操作、次要操作和「更多」。页头的菜单按钮带向下箭头，行内的「更多」只显示横向三点图标（名称只进可访问名，不带悬停说明）。危险操作放在菜单分隔线后。每组至多一个主按钮，导航链接用 `Link::button()`。页头与正文之间只留间距，不画分割线。
 
 ### 列表页
 
-1. 页头放「新建」。在工具栏放筛选、刷新和列设置。导出等页面动作可用 `.in_toolbar()` 移到表格上方。筛选条件改变后回第一页。
+1. 页头放「新建」。在工具栏放筛选、刷新和列设置。导出等页面动作可用 `.in_toolbar()` 移到表格上方。筛选条件改变后回第一页。详情页页签里的子表没有自己的页头行，新建和页面动作都在工具条。
 2. 只有 `created_at` 列允许排序且页面没有指定其他排序时，才应用[默认创建时间倒序](FLY.md#全局默认值与默认排序)。多列排序用 Shift 加点击或 `Shift+Enter` 叠加，列头角标标明优先级。
 3. 文本左对齐，数值右对齐，时间、状态和操作保持单行。主标识列用 `.record_title()`，兼作详情入口和窄屏卡片标题。次要列用 `.hidden_by_default()`，不允许用户收起的列用 `.always_visible()`。敏感字段须由服务端裁剪。
-4. 行操作默认最多平铺三个，其余收进「更多」。[开关和选择列](SDUI-TABLES.md#动作驱动列与行内编辑)已绑定的动作默认从行尾移除。选中后才显示批量操作和数量，执行时逐条复核权限。删除弹窗的选择与焦点见[二次确认](SDUI-LAYOUT.md#操作按钮的颜色与二次确认)。
+4. 行操作默认最多平铺两个，其余收进「更多」。[开关和选择列](SDUI-TABLES.md#动作驱动列与行内编辑)已绑定的动作默认从行尾移除。选中后才显示批量操作和数量，范围写明是本页，行内操作与单行写入的列控件（开关、勾选框、下拉、输入和 `ActionSelectColumn`）同时停用，执行时逐条复核权限。删除弹窗的选择与焦点见[二次确认](SDUI-LAYOUT.md#操作按钮的颜色与二次确认)。
 5. 页码分页显示记录范围、实际总数和页码窗口。简单分页与游标分页显示范围、当前序号和上下页，不查询总数。游标模式下序号由链接递推，期间有增删时范围是估计值。按[取数要求](SDUI-TABLES.md#数据源和分页)选择模式。
 
 ### 新建与编辑页
 
-- 普通表单默认单列，铺满内容区，与列表、详情同宽。仅短且关联的字段可以并排。少于 7 项不分组，7 到 15 项加小标题，超过两屏拆成 Section。线性长流程用 Wizard。
+- 表单默认[宽屏两列、窄屏一列](SDUI-FORMS.md#表单列数)，铺满内容区，与列表、详情同宽。长内容字段占整行，字段顺序要让同一行的两项相关，整张需要单列时写 `Schema::columns(1)`。少于 7 项不分组，7 到 15 项加小标题，超过两屏拆成 Section。线性长流程用 Wizard。
 - 标签、必填标记、单位和格式在输入前可见。占位文字避免复述标签。密码设置 `autocomplete`，禁止回显和写入恢复快照。
 - 少量互斥项用单选按钮，多选用选择器。设置页统一选择立即生效的开关或提交生效的复选框。
 - 同名页签内用 `Section::without_heading()` 去掉重复标题。表单顶层直接放 `Tabs` 时，由 `Tabs` 自己承载单层卡片外框，内嵌 `Section`、`Fieldset` 与 `LocalizedTabs` 自动降级；纯裸字段表单保留外层纸面框。依赖其他选项才出现的分组，用[表单条件](SDUI-FORMS.md)同时控制显示、校验和提交。
@@ -100,6 +100,150 @@
 ### 结果页与异常页
 
 流程结束时写明对象、动作与结果，提供至多两个后续操作。面板内记录缺失时保留外壳，提供返回列表的入口。首次打开就无权访问时，403 页不渲染受保护导航。账户登录用 `return_to` 返回原页，跨租户拒绝时引导切换租户。
+
+## 页面配方
+
+四类页面照下面的写法起步，默认行为不用声明。上一节给出页面结构规则，这里只写用哪些组件、默认得到什么、什么时候才自己写排布。代码是截取的函数，类型从 `kxed::plugins::livecell::{fly, sdui}` 引入，`EmbeddedRelation` 在 `fly::resource` 下。
+
+### 配方一：列表页
+
+组件是 `ResourceContract` 的 `table()` 与 `actions()`，下面两个函数写在应用的 `impl ResourceContract` 里。
+
+| 要点 | 默认行为 |
+| --- | --- |
+| 筛选 | [`Bar` 排布](SDUI-TABLES.md#筛选器)：基础下拉选完即生效，`.advanced(..)` 进抽屉。窄屏只留搜索框和「筛选」键，全部筛选进抽屉，点「查询」生效 |
+| 行内动作 | 平铺一两个，其余收进图标「更多」，危险项在分隔线后。名额与排序见[自定义动作](FLY.md#自定义动作) |
+| 启停 | [开关列](SDUI-TABLES.md#动作驱动列与行内编辑)绑定动作，行尾不再重复放按钮 |
+| 进详情 | [整行可点](SDUI-TABLES.md#工具栏和列)，链接只写在标题列上，`.record_title()` 指定标题列 |
+| 批量 | 声明 `ActionScope::Bulk` 动作即有多选，文案「已选本页 N 项」，有选中时行内写入停用 |
+| 页头 | 「新建」在前，导出与它并列。导出写 `ExportAction::make()` |
+
+分页分三档。小表用默认的页码分页，显示总数。大表把 `ResourceContract::pagination_mode()` 设为 `Simple`，只给上一页、下一页，不做 `COUNT(*)`。只有几行的表放进自定义页，用 `FlyTable::without_pagination()` 关掉分页。
+
+需要自己排布的情况：查大表要先攒齐条件再查时改 `FiltersLayout::Query`。参见[商品列表](../../../examples/full-admin/src/admin/products/mod.rs)和[逐行开关](../../../examples/full-admin/src/admin/quick_edit.rs)。
+
+<!-- 不编译：截取的函数，省略 use，动作与列要接进应用自己的 ResourceContract -->
+```rust,ignore
+fn table(state: &TableState) -> Table {
+    let status = SelectFilter::make("status")
+        .label("状态")
+        .options([FilterOption::new("open", "营业中")]);
+    Table::make(state)
+        .searchable()
+        .filter_bar(FilterBar::new().basic(status).advanced(SelectFilter::make("city")))
+        .column(TextColumn::make("name").label("名称").record_title())
+        .column(
+            ActionToggleColumn::make("enabled")
+                .action("toggle_enabled")
+                .confirm_off("确认停用？"),
+        )
+        .stacked_on_narrow()
+}
+
+fn actions(&self) -> Vec<ResourceAction> {
+    vec![
+        ExportAction::make(),
+        ResourceAction::new("toggle_enabled", ActionScope::Record).toggle("enabled"),
+        ResourceAction::new("close", ActionScope::Bulk)
+            .configure(|action| action.label("批量停用").requires_confirmation()),
+        ResourceAction::new("remove", ActionScope::Record)
+            .configure(|action| action.label("清除").danger().requires_confirmation()),
+    ]
+}
+```
+
+### 配方二：详情页
+
+组件是 `detail()`、`Infolist`、`Section` 与 `embedded_relations()`。页头最多占三个位置：放得下就平铺三个按钮，放不下时两个按钮加文字「更多」。每张详情卡片是一个占整行的 `Section`。[关联子表](FLY.md#关联-crud-页面)放进页签，子表上方只有工具条一行：新建与页面动作并进工具条，没有搜索和筛选时不出列设置。
+
+需要自己排布的情况：页签里要混排摘要和多张子表时覆写 `view_content()`。参见[商品详情](../../../examples/full-admin/src/admin/products/mod.rs)。
+
+<!-- 不编译：截取的函数，省略 use，子资源由应用实现 -->
+```rust,ignore
+fn detail(record: &Value) -> Schema {
+    Schema::new()
+        .component(Section::make("概览").child(
+            Infolist::make(record.clone()).entry(TextEntry::make("name").label("名称")),
+        ))
+        .component(Section::make("结算").child(
+            Infolist::make(record.clone()).entry(TextEntry::make("currency").label("币种")),
+        ))
+}
+
+// 写在父资源的 `embedded_relations()` 里，`lines` 按父记录 ID 返回子资源。
+fn relations<C: ResourceContract>(lines: fn(i64) -> C) -> Vec<EmbeddedRelation<i64>> {
+    vec![EmbeddedRelation::new("lines", "明细", lines)]
+}
+```
+
+### 配方三：表单页
+
+组件是 `ResourceContract::form()`。[默认两列、窄屏一列](SDUI-FORMS.md#表单列数)，不写列数。长内容字段和区块自动占整行，整张要单列时写 `Schema::columns(1)`。
+
+- 开关单独成组时放进 `Section`。
+- 解释性说明写 `tooltip`，收进问号。输入前要看到的格式要求写 `helper_text`，留在字段下方。账户卡片是例外：密码长度要求与恢复码说明也收进问号。
+- 长表单用 `Tabs` 分段。可增删的子行用 `Repeater`，默认可拖动排序。
+- 可折叠区块里的字段报错时自动展开，有几个展开几个，焦点落在第一个出错字段。
+- 底栏主按钮在前，左缘与字段对齐，跟在表单末尾，不吸底。
+
+需要自己排布的情况：同一行的两项需要固定并排时用 `Grid`，前一步决定后一步时用 `Wizard`。参见[分页签表单](../../../examples/full-admin/src/admin/coupons.rs)和[子表下单页](../../../examples/full-admin/src/admin/place.rs)。
+
+<!-- 不编译：截取的函数，省略 use -->
+```rust,ignore
+fn form() -> Schema {
+    let basic = Schema::new()
+        .component(TextInput::make("name").label("名称").required())
+        .component(TextInput::make("code").label("编码").helper_text("大写字母与数字"))
+        .component(Textarea::make("note").label("备注").tooltip("只在后台显示"))
+        .component(Section::make("开放范围").child(Toggle::make("public").label("对外可见")));
+    let lines = Schema::new().component(
+        Repeater::make("lines")
+            .label("明细")
+            .schema(Schema::new().component(TextInput::make("sku"))),
+    );
+    Schema::new().component(Tabs::make("shop").tabs([
+        Tab::make("基本信息").schema(basic),
+        Tab::make("明细").schema(lines),
+    ]))
+}
+```
+
+### 配方四：设置与自定义页
+
+组件是 [`PageContract`](FLY.md#自定义页面)、`Section`、`FlyForm`、`FlyTable` 与 `EmptyState`。整块功能的开关用 `Section::header_actions(..)` 放在区块标题行尾。几行的附属表用 `FlyTable::without_pagination()`。空状态写明原因和下一步动作：独立区块用 `EmptyState`，表格用 `empty_heading` 与 `empty_description`。
+
+需要自己排布的情况：指标与图表自由拼装时用 `PageGrid`。参见[市场规则页](../../../examples/full-admin/src/admin/market_rules.rs)。
+
+<!-- 不编译：截取的函数，省略 use，数据源由应用提供 -->
+```rust,ignore
+fn section() -> Section {
+    Section::make("自动结算")
+        .header_actions(Toggle::make("auto_settle").label("启用").hidden_label())
+        .child(TextInput::make("hour").label("结算时刻"))
+}
+
+fn preview(source: SharedRecordSource) -> FlyTable {
+    FlyTable::new("rates", source, |state| {
+        Table::make(state).column(TextColumn::make("market").label("市场"))
+    })
+    .without_pagination()
+    .empty_heading("还没有费率")
+    .empty_description("先在上方填写默认费率并保存。")
+}
+
+fn empty() -> EmptyState {
+    EmptyState::make()
+        .description("还没有接入渠道。")
+        .actions(Schema::new().component(Action::make("connect").label("接入渠道")))
+}
+```
+
+### 不要做
+
+- 侧边详情面板。看详情进详情页。
+- 列表上方的视图页签或保存视图。
+- 按状态分的预设页签。用状态下拉筛选。
+- 给页面里的面加阴影。阴影只用于浮层，见[全局视觉](#全局视觉)。
 
 ## 动作、反馈和状态
 

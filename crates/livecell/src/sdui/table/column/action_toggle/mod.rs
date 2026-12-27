@@ -192,7 +192,8 @@ impl TableColumn for ActionToggleColumn {
             action_name.unwrap_or(""),
             cell.key()
         );
-        let blocked = self.disabled.get(ctx)
+        let blocked = cell.is_selection_locked()
+            || self.disabled.get(ctx)
             || (current_on && self.disabled_when_on)
             || (!current_on && self.disabled_when_off);
         let resolved = (!blocked)

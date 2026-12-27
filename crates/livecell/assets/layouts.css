@@ -75,6 +75,11 @@ details.kxed-section-collapsible {
   opacity: 1;
 }
 
+/* 脚本为定位出错字段而展开时不过渡：滚动与焦点要按展开后的位置计算。 */
+:is(details.kxed-collapse-panel, details.kxed-section-collapsible)[data-kxed-reopened]::details-content {
+  transition: none;
+}
+
 /* 用内边距而不是外边距隔开标题：外边距会从高度过渡中的 ::details-content 顶部塌出去。 */
 .kxed-section-collapsible > .kxed-section-body {
   display: grid;

@@ -161,7 +161,8 @@ impl RowTemplates {
                 let mut b = HtmlBuffer::with_capacity(220);
                 b.push_static("<input class=\"");
                 b.push_raw(ElementKind::CHECKBOX.default_classes());
-                b.push_static("\"");
+                // 浏览器的选中合计靠它区分行选择框与开关列的勾选框。
+                b.push_static("\" data-kxed-row-select=\"\"");
                 if tree && mixed {
                     b.push_static(" aria-checked=\"mixed\"");
                 }

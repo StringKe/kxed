@@ -1,4 +1,4 @@
-use super::bulk::format_bulk_report;
+use super::bulk::{BulkReport, format_bulk_report};
 use super::execute::ActionOutcome;
 use super::{ActionScope, ActionState, ResourceAction};
 use crate::fly::ResourceError;
@@ -175,20 +175,49 @@ impl ActionState {
         let Err(error) = called else {
             return ActionOutcome::Succeeded;
         };
-        let scope = action.scope;
-        if scope == ActionScope::Bulk
-            && let Some(report) = error.bulk_report()
-        {
-            let message = format_bulk_report(report, Some(&error), ctx);
-            ctx.add_error(modal_scope(key), message.clone());
-            ctx.notify(error.level(), message);
-            return ActionOutcome::BulkCallFailed;
+        if action.scope == ActionScope::Bulk {
+            if let Some(report) = error.bulk_report() {
+                return Self::bulk_failed(report, Some(&error), ctx);
+            }
+            // 弹窗里的字段没通过业务校验等于还没执行，留着弹窗让用户改；其余错误可能已经写入了一部分。
+            if error.field().is_none() || !action.modal_shows(&error) {
+                notify_error(ctx, &error);
+                return ActionOutcome::BulkCallFailed { failed: Vec::new() };
+            }
         }
-        apply_action_call_error(action, key, &error, ctx, scope == ActionScope::Bulk);
-        match scope {
-            ActionScope::Bulk => ActionOutcome::BulkCallFailed,
-            _ => ActionOutcome::NoReload,
+        apply_action_call_error(action, key, &error, ctx, false);
+        ActionOutcome::NoReload
+    }
+
+    /// 只发通知，不登记校验错误：浏览器收到校验错误就不收起气泡与弹窗。
+    pub(super) fn bulk_failed(
+        report: &BulkReport,
+        error: Option<&ResourceError>,
+        ctx: &mut EventCtx<'_>,
+    ) -> ActionOutcome {
+        let message = format_bulk_report(report, error, ctx);
+        ctx.notify(error.map_or("warning", ResourceError::level), message);
+        // 回滚或中途停下时，没生效的记录不止 `failed` 这几条，只勾着它们会误导，整份清空。
+        let failed = match report.rolled_back || report.unattempted > 0 {
+            true => Vec::new(),
+            false => report.failed.iter().map(|item| item.id.clone()).collect(),
+        };
+        ActionOutcome::BulkCallFailed { failed }
+    }
+
+    /// 填过的内容留在 store 里，批量没有整批成功时重试不用重填；整批成功再调 `reset_modal_input`。
+    pub(super) fn close_modal(&mut self, key: &str, ctx: &mut EventCtx<'_>) {
+        self.previews.remove(key);
+        ctx.write_field(modal_field(key, "$confirm"), Value::Null);
+        ctx.write_field(modal_open_field(key), Value::Bool(false));
+    }
+
+    pub(super) fn reset_modal_input(&mut self, key: &str, ctx: &mut EventCtx<'_>) {
+        let scope = modal_scope(key);
+        if let Some(form) = self.forms.get_mut(key) {
+            *form = FormState::scoped(scope.clone());
         }
+        ctx.write_field(scope, Value::Object(Default::default()));
     }
 }
 

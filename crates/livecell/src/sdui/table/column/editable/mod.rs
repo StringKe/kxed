@@ -56,4 +56,9 @@ impl ColumnEdit {
     pub fn is_disabled_in(&self, cell: &PreparedColumn<'_>) -> bool {
         !cell.is_row_editable() || self.disabled.get(cell.ctx())
     }
+
+    /// 控件是否渲染成禁用。比 `is_disabled_in` 多一条「表格有选中行」，它只管呈现，不进 `accepts_edit` 的复核。
+    fn renders_disabled_in(&self, cell: &PreparedColumn<'_>) -> bool {
+        cell.is_selection_locked() || self.is_disabled_in(cell)
+    }
 }

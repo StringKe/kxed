@@ -354,6 +354,10 @@ async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
         open[cell..toggle].contains("kxed-table-fixed-start"),
         "{open}"
     );
+    assert!(
+        open[cell..toggle].contains("kxed-table-expand-cell"),
+        "{open}"
+    );
     let expanded = expanded_tags(&open);
     assert!(!expanded.is_empty(), "{open}");
     assert!(

@@ -57,7 +57,7 @@ impl Toggle {
             .name(&prepared.name)
             .role("switch");
         if let Some(track) = self.track_style() {
-            input = input.attr("style", track);
+            input = input.base_style(track);
         }
         if checked {
             input = input.boolean("checked", true);

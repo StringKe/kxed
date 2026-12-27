@@ -23,13 +23,35 @@ try {
           if (state === 'hover') await control.hover()
           if (state === 'pressed') await page.mouse.down()
           const { width, height } = await control.boundingBox()
-          assert.equal(width, font * 2.25, [name, font, state, width].join(' '))
+          assert.equal(width, font * 2.375, [name, font, state, width].join(' '))
           assert.equal(height, font * 1.25, [name, font, state, height].join(' '))
         }
         await page.mouse.up()
       }
     }
     await page.evaluate(() => { document.documentElement.style.fontSize = '16px' })
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      const placed = await page.evaluate(() => {
+        const rect = el => el.getBoundingClientRect()
+        return {
+          rows: [...document.querySelectorAll('.kxed-features-main')].map(row => {
+            const identity = rect(row.querySelector('.kxed-features-identity'))
+            const toggle = rect(row.querySelector('[role="switch"]'))
+            return [rect(row).right - toggle.right, identity.left - rect(row).left, toggle.left - identity.right]
+          }),
+          titles: [...document.querySelectorAll('.kxed-features-group-title')].map(title => {
+            const style = getComputedStyle(title)
+            return style.borderBottomStyle + ' ' + style.borderBottomWidth
+          }),
+        }
+      })
+      assert.equal(placed.rows.length, 5)
+      for (const [end, start, between] of placed.rows) {
+        assert.ok(Math.abs(end) <= 1 && Math.abs(start) <= 1 && between >= 0, JSON.stringify({ width, placed }))
+      }
+      assert.deepEqual(placed.titles, ['solid 1px', 'solid 1px', 'solid 1px'])
+    }
     for (const width of [320, 375, 430, 540, 639, 640]) {
       await page.setViewportSize({ width, height: 800 })
       for (const length of [4, 20, 56, 100]) {

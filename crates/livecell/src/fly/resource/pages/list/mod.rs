@@ -9,6 +9,7 @@ mod header_widgets;
 mod inline;
 #[cfg(test)]
 mod inline_tests;
+mod page_header;
 mod presentation;
 mod query;
 mod render;

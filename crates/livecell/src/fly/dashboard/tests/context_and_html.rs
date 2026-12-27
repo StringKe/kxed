@@ -1,7 +1,9 @@
 use super::*;
 use crate::fly::dashboard::{
-    ACTION_REFRESH, DashboardFilters, DashboardLoadCtx, TableWidget, TableWidgetColumn,
+    ACTION_FILTER_APPLY, ACTION_REFRESH, DashboardFilters, DashboardLoadCtx, TableWidget,
+    TableWidgetColumn,
 };
+use crate::sdui::Link;
 use serde_json::json;
 
 #[derive(Clone)]
@@ -58,6 +60,18 @@ impl DashboardContract for SharedContextBoard {
 
     fn refresh_label(_page: &impl PageLanguage) -> Option<String> {
         Some("Refresh".to_owned())
+    }
+
+    fn header_links(&self, filters: &DashboardFilters, context: &DashboardLoadCtx) -> Vec<Link> {
+        let day = filters.get_str("day").unwrap_or("all");
+        context
+            .get::<SharedMetrics>()
+            .map(|metrics| {
+                let url = format!("/export?day={day}&orders={}", metrics.orders);
+                Link::make("Export CSV", url).external()
+            })
+            .into_iter()
+            .collect()
     }
 
     async fn load_context(
@@ -152,6 +166,38 @@ async fn dashboard_load_ctx_runs_once_per_round_and_renders_safe_html_cells() {
         2,
         "refresh must invoke load_context once more for the entire round"
     );
+}
+
+#[tokio::test]
+async fn header_links_follow_the_filters_and_leave_when_the_context_fails() {
+    let fail_context = Arc::new(AtomicBool::new(false));
+    let board = SharedContextBoard {
+        context_loads: Arc::default(),
+        fail_context: Arc::clone(&fail_context),
+    };
+    let runtime = runtime_with(move || board.clone(), open());
+    let mut page = runtime
+        .test("/admin", Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    page.assert_dont_see("href=\"/export");
+
+    let html = settled(&mut page).await;
+    assert!(
+        html.contains("href=\"/export?day=all&amp;orders=19\""),
+        "{html}"
+    );
+    let link = html.find("href=\"/export").unwrap();
+    assert!(link < html.find(ACTION_REFRESH).unwrap(), "{html}");
+
+    page.call(ACTION_FILTER_APPLY, [json!({ "day": "today" })])
+        .await
+        .unwrap();
+    page.assert_see("href=\"/export?day=today&amp;orders=19\"");
+
+    fail_context.store(true, Ordering::SeqCst);
+    page.call(ACTION_REFRESH, []).await.unwrap();
+    page.assert_dont_see("href=\"/export");
 }
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-/* 功能开关分组卡片：每个分类一张卡片，每个开关一张子卡片，开关在左、名称与说明在右，底栏是生效态与操作，最下是范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
+/* 功能开关分组卡片：每个分类一张卡片，每个开关一张子卡片，名称与说明在左、开关靠右，底栏是生效态与操作，最下是范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
 
 .kxed-features-groups {
   display: grid;
@@ -16,6 +16,8 @@
 
 .kxed-features-group-title {
   margin: 0;
+  border-bottom: 1px solid var(--kxed-divider);
+  padding-bottom: var(--kxed-space-3);
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-medium);
@@ -39,18 +41,19 @@
 .kxed-features-main {
   display: flex;
   align-items: flex-start;
+  justify-content: space-between;
   gap: var(--kxed-space-3);
 }
 
-/* 开关由 Button 承载，覆盖按钮自带的尺寸与配色；轨道和圆点用 CSS 绘制。 */
+/* 开关由 Button 承载，覆盖按钮自带的尺寸与配色；轨道和圆点用 CSS 绘制，尺寸与表单 Switch 读同一组变量。 */
 .kxed-features-switch[role="switch"],
 .kxed-features-switch[role="switch"]:hover,
 .kxed-features-switch[role="switch"]:active {
   position: relative;
   flex: none;
   box-sizing: border-box;
-  inline-size: 2.25rem;
-  block-size: 1.25rem;
+  inline-size: var(--kxed-switch-width);
+  block-size: var(--kxed-check-size);
   min-inline-size: 0;
   /* 按钮自带 min-height 是按钮档位高度，不清掉会把轨道撑成正方形、药丸圆角变成正圆。 */
   min-block-size: 0;
@@ -67,9 +70,9 @@
   content: "";
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-start: 1px;
-  inline-size: 1rem;
-  block-size: 1rem;
+  inset-inline-start: calc(var(--kxed-switch-pad) - 1px);
+  inline-size: var(--kxed-switch-thumb);
+  block-size: var(--kxed-switch-thumb);
   border-radius: 50%;
   background: var(--kxed-white);
   box-shadow: var(--kxed-shadow-xs);
@@ -84,11 +87,11 @@
 }
 
 .kxed-features-switch[role="switch"][aria-checked="true"]::after {
-  transform: translate(1rem, -50%);
+  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)), -50%);
 }
 
 .kxed-features-switch[role="switch"][aria-checked="true"]:dir(rtl)::after {
-  transform: translate(-1rem, -50%);
+  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-switch-thumb) - 2 * var(--kxed-switch-pad)) * -1), -50%);
 }
 
 .kxed-features-switch[role="switch"]:focus-visible {
@@ -108,17 +111,20 @@
   align-items: center;
   gap: var(--kxed-space-2);
   min-width: 0;
+  min-block-size: var(--kxed-check-size);
 }
 
 .kxed-features-label {
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-sm);
   font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-check-size);
 }
 
 .kxed-features-key {
   display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border-radius: var(--kxed-radius-sm, var(--kxed-radius));
   padding: 0.0625rem 0.375rem;
   background: var(--kxed-gray-1);
@@ -258,10 +264,5 @@
 
   .kxed-features-scope-row {
     align-items: flex-start;
-  }
-
-  .kxed-features-key {
-    max-width: 100%;
-    overflow-wrap: anywhere;
   }
 }

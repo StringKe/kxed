@@ -179,8 +179,43 @@ body.kxed-account-body {
   padding-block-start: var(--kxed-space-2);
 }
 
-.kxed-account-card .kxed-field {
+/* 与其他表单同一套列数：默认两列，放不下两个 18rem 时回落一列。只有一个字段的表单不分列，按单列限宽。 */
+.kxed-account-card .kxed-account-form:has(> .kxed-field ~ .kxed-field) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, (100% - var(--kxed-space-4)) / 2)), 1fr));
+}
+
+/* 字段数为奇数时首个字段也占整行：不留落单的半行，后面成对的字段仍排在同一行。 */
+.kxed-account-card .kxed-account-form > :not(.kxed-field),
+.kxed-account-card .kxed-account-form > .kxed-field:nth-child(1 of .kxed-field):nth-last-child(odd of .kxed-field) {
+  grid-column: 1 / -1;
+}
+
+.kxed-account-card .kxed-account-form:not(:has(> .kxed-field ~ .kxed-field)) > .kxed-field {
   max-width: 30rem;
+}
+
+/* 独立账户文档不加载 runtime，tooltipPlugin 不执行：问号说明由 CSS 打开，也没有 Floating UI 把面板推回视口，所以以整个字段定位、从行首展开且不超过字段宽。 */
+.kxed-account-page .kxed-tooltip:is(:hover, :focus-within) > .kxed-tooltip-panel[hidden] {
+  display: block;
+}
+
+.kxed-account-page .kxed-field {
+  position: relative;
+}
+
+.kxed-account-page .kxed-field .kxed-tooltip {
+  position: static;
+}
+
+.kxed-account-page .kxed-tooltip > .kxed-tooltip-panel {
+  left: auto;
+  inset-inline-start: 0;
+  max-width: min(18rem, 100%);
+  translate: none;
+}
+
+.kxed-account-page .kxed-tooltip-panel > .kxed-tooltip-arrow {
+  display: none;
 }
 
 .kxed-account-card button[type="submit"],

@@ -89,6 +89,7 @@ pub(super) fn regenerate_form(
     let input = AccountInput::text("code", words.t("fly-account-code"), "")
         .autocomplete("one-time-code")
         .inputmode("numeric")
+        // 说明里有不可撤销的后果（旧恢复码作废），提交前必须看得到，不收进问号。
         .helper(words.t("fly-account-recovery-codes-regenerate-hint"))
         .required();
     let input = match issue {

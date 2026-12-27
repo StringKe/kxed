@@ -1,4 +1,4 @@
-use super::ClosureCtx;
+use super::{ClosureCtx, IntoSchema};
 use crate::sdui::{ProcedureUsage, RenderSink, RenderSsr, render_to_string, render_with_assets};
 use std::sync::Arc;
 
@@ -76,6 +76,7 @@ impl SchemaComponent for SchemaNode {
 pub struct Schema {
     nodes: Vec<SchemaNode>,
     procedure: Option<&'static str>,
+    columns: Option<u8>,
 }
 
 impl Schema {
@@ -83,17 +84,28 @@ impl Schema {
         Self {
             nodes: Vec::new(),
             procedure: None,
+            columns: None,
         }
+    }
+
+    /// 表单默认两列、放不下时一列；写 1 整张单列。只认资源表单、弹窗与抽屉直接渲染的那一层，嵌套 Schema 上写了无效。
+    pub fn columns(mut self, columns: u8) -> Self {
+        self.columns = Some(columns.max(1));
+        self
+    }
+
+    /// 写在表单宿主上的 style；没声明时不写。
+    pub(crate) fn columns_style(&self) -> Option<String> {
+        self.columns.map(|n| format!("--kxed-form-cols:{n}"))
     }
 
     /// 表单绑定一个 mutation：提交与即时校验都经它，规则只写在它的 input 上，字段不写 `.rule(..)`。
     pub fn bind(procedure: impl Into<&'static str>) -> Self {
         let name = procedure.into();
         crate::sdui::record_procedure_use(name, ProcedureUsage::Form);
-        Self {
-            nodes: Vec::new(),
-            procedure: Some(name),
-        }
+        let mut schema = Self::new();
+        schema.procedure = Some(name);
+        schema
     }
 
     pub fn procedure(&self) -> Option<&'static str> {
@@ -135,7 +147,7 @@ impl Schema {
         };
         let added = Self {
             nodes: self.nodes[from..].to_vec(),
-            procedure: None,
+            ..Self::new()
         };
         if super::Validator::from_schema(added).has_rules() {
             panic!(
@@ -213,117 +225,6 @@ impl SchemaComponent for Schema {
 impl RenderSsr for Schema {
     fn render_to(&self, sink: &mut RenderSink<'_>) {
         self.render(&ClosureCtx::empty(), sink);
-    }
-}
-
-#[derive(Clone)]
-pub struct SchemaSource {
-    resolve: Arc<dyn Fn(&ClosureCtx<'_>) -> Schema + Send + Sync>,
-}
-
-impl SchemaSource {
-    pub fn view_in<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
-        crate::Lazy::new(move |sink| self.get(ctx).render(ctx, sink))
-    }
-
-    pub fn get(&self, ctx: &ClosureCtx<'_>) -> Schema {
-        (self.resolve)(ctx)
-    }
-}
-
-impl SchemaComponent for SchemaSource {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        self.get(ctx).render(ctx, sink);
-    }
-}
-
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` 无法转换为 `SchemaSource`（未实现 `IntoSchema`）",
-    label = "传入 `Schema`、`Vec<SchemaNode>` 或闭包 `|ctx: &ClosureCtx<'_>| -> Schema`",
-    note = "表单/详情容器的子节点可使用 `Schema::new().component(...)` 或动态返回 `Schema` 的闭包"
-)]
-pub trait IntoSchema {
-    fn into_schema(self) -> SchemaSource;
-}
-
-impl IntoSchema for Schema {
-    fn into_schema(self) -> SchemaSource {
-        SchemaSource {
-            resolve: Arc::new(move |_| self.clone()),
-        }
-    }
-}
-
-impl IntoSchema for SchemaSource {
-    fn into_schema(self) -> SchemaSource {
-        self
-    }
-}
-
-impl<C, const N: usize> IntoSchema for [C; N]
-where
-    C: SchemaComponent,
-{
-    fn into_schema(self) -> SchemaSource {
-        Schema::new().components(self).into_schema()
-    }
-}
-
-impl<C> IntoSchema for Vec<C>
-where
-    C: SchemaComponent,
-{
-    fn into_schema(self) -> SchemaSource {
-        Schema::new().components(self).into_schema()
-    }
-}
-
-macro_rules! tuple_into_schema {
-    (($type:ident, $value:ident)) => {
-        impl<$type: SchemaComponent> IntoSchema for ($type,) {
-            fn into_schema(self) -> SchemaSource {
-                Schema::new().component(self.0).into_schema()
-            }
-        }
-    };
-    (($first_t:ident, $first_v:ident), $(($type:ident, $value:ident)),+) => {
-        tuple_into_schema!($(($type, $value)),+);
-        impl<$first_t, $($type),+> IntoSchema for ($first_t, $($type),+)
-        where
-            $first_t: SchemaComponent,
-            $($type: SchemaComponent),+
-        {
-            fn into_schema(self) -> SchemaSource {
-                let ($first_v, $($value),+) = self;
-                Schema::new().component($first_v)$(.component($value))+.into_schema()
-            }
-        }
-    };
-}
-
-tuple_into_schema!(
-    (A, a),
-    (B, b),
-    (C, c),
-    (D, d),
-    (E, e),
-    (F, f),
-    (G, g),
-    (H, h),
-    (I, i),
-    (J, j),
-    (K, k),
-    (L, l)
-);
-
-impl<F> IntoSchema for F
-where
-    F: Fn(&ClosureCtx<'_>) -> Schema + Send + Sync + 'static,
-{
-    fn into_schema(self) -> SchemaSource {
-        SchemaSource {
-            resolve: Arc::new(self),
-        }
     }
 }
 

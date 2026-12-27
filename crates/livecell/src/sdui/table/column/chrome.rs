@@ -316,7 +316,7 @@ impl Column {
             attributes = attributes.attr("style", declarations.join(";"));
         }
         for (name, value) in extra {
-            attributes = attributes.attr(name.get(ctx), value.get(ctx));
+            attributes = attributes.extra(name.get(ctx), value.get(ctx));
         }
         attributes
     }

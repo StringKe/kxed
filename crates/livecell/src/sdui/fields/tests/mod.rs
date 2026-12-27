@@ -167,6 +167,8 @@ fn repeater_scopes_static_child_field_names_and_emits_stable_item_actions() {
     assert!(html.contains("data-livecell-click=\"addMember\""));
     assert!(html.contains("data-livecell-click=\"deleteMember\""));
     assert!(html.contains("data-livecell-click=\"reorderMember\""));
+    assert!(html.contains("data-livecell-reorder=\"reorderMember\""));
+    assert!(html.contains("data-livecell-reorder-params=\"[1,&quot;bob&quot;,0]\""));
 }
 
 #[test]

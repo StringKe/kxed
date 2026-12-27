@@ -28,15 +28,15 @@ pub(super) fn render(
     let preview = PreviewState::from_scope(ctx, &scope_name);
     let form_ctx = modal.form_ctx(ctx, &scope_name);
     let mut form_buf = HtmlBuffer::new();
+    let mut columns = None;
     {
         let mut form_sink = RenderSink::new(&mut form_buf, sink.assets);
         if let Some(ref preview) = preview {
             preview.render_card(ctx, &scope_name, &mut form_sink);
         } else {
-            modal
-                .schema
-                .get(&form_ctx)
-                .render(&form_ctx, &mut form_sink);
+            let schema = modal.schema.get(&form_ctx);
+            columns = schema.columns_style();
+            schema.render(&form_ctx, &mut form_sink);
         }
     }
     let form_html = form_buf.into_string();
@@ -51,7 +51,7 @@ pub(super) fn render(
     {
         let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
         crate::view! {
-            <div class="kxed-modal-body">
+            <div class="kxed-modal-body" style=columns.as_deref()>
                 @if let Some(error) = error {
                     <p class="kxed-modal-error" role="alert">{error}</p>
                 }

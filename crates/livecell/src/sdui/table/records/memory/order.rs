@@ -1,6 +1,7 @@
 //! 内存数据源的取值、比较与匹配规则。列闭包、筛选与排序看到的是同一套路径规则，筛选路径与列路径因此可以写同一个字符串。
 
 use crate::sdui::table::query::SortDirection;
+use crate::sdui::value::text_state;
 use jiff::Timestamp;
 use serde_json::{Number, Value};
 use std::cmp::Ordering;
@@ -9,13 +10,30 @@ use std::cmp::Ordering;
 const I64_MAX_PLUS_ONE_F64: f64 = 9_223_372_036_854_775_808.0;
 const U64_MAX_PLUS_ONE_F64: f64 = 18_446_744_073_709_551_616.0;
 
-/// 数组筛选值表示「取值属于这个集合」，其余按 JSON 值相等判断；URL 解码已经按 defaults 的形状对齐过类型，这里不做二次转换。
+/// 数组筛选值表示「取值属于这个集合」，其余比单个值。
 pub(super) fn filter_matches(actual: Option<&Value>, expected: &Value) -> bool {
     match expected {
         Value::Array(options) => {
-            options.is_empty() || actual.is_some_and(|value| options.contains(value))
+            options.is_empty()
+                || actual.is_some_and(|value| options.iter().any(|item| scalar_eq(value, item)))
         }
-        _ => actual == Some(expected),
+        _ => actual.is_some_and(|value| scalar_eq(value, expected)),
+    }
+}
+
+/// 控件与地址给出的都是字符串，`defaults` 里没有这一维时也没有形状可回解：记录里是布尔或数字时，按记录的类型解读这段文字。
+pub(super) fn scalar_eq(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::Bool(flag), Value::String(text)) => text_state(text) == Some(*flag),
+        (Value::Number(_), Value::String(text)) => serde_json::from_str::<Number>(text.trim())
+            .is_ok_and(|number| {
+                order(
+                    Some(actual),
+                    Some(&Value::Number(number)),
+                    SortDirection::Ascending,
+                ) == Ordering::Equal
+            }),
+        _ => actual == expected,
     }
 }
 

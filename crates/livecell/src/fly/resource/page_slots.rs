@@ -196,6 +196,13 @@ impl PageSlots {
         }
     }
 
+    /// 没有覆写页头与动作区，默认正文也还在。
+    pub(crate) fn keeps_default_actions(&self) -> bool {
+        self.header.is_keep()
+            && self.actions.is_keep()
+            && !matches!(self.content, SlotOverride::Hide | SlotOverride::Replace(_))
+    }
+
     /// 将 `header`/`actions`/`summary`/`sidebar`/`footer` 应用到 `ResourcePage`。
     pub(crate) fn apply_to_page(&self, mut page: ResourcePage) -> ResourcePage {
         page = match &self.header {

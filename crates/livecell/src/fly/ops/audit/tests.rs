@@ -103,9 +103,9 @@ async fn tenant_column_stays_in_column_settings_and_view_row_action_is_enabled()
     assert!(AuditLogResource::should_show_view_row_action());
 }
 
-/// 面板排布没有提交按钮：文本与起止日期输入框均须绑定 change 回传；日历点选与预设经双键区间控件写入双端并由 `dateRangePlugin` 批量提交。
+/// 主行的起止日期输入框绑定 change 回传，日历点选与预设经双键区间控件写入双端并由 `dateRangePlugin` 批量提交；高级文本筛选写草稿，点提交键才查。
 #[tokio::test]
-async fn panel_filter_inputs_send_their_value_on_change() {
+async fn bar_date_inputs_apply_on_change_and_advanced_text_filters_stay_drafts() {
     use crate::sdui::table::MemoryRecords;
 
     let mut state = TableState::new("audit_logs", MemoryRecords::new([json!({"id": "1"})]));
@@ -116,13 +116,16 @@ async fn panel_filter_inputs_send_their_value_on_change() {
         .skip(1)
         .filter_map(|rest| rest.split('>').next())
         .collect();
-    for key in [
-        "entity",
-        "subject_id",
-        "actor_id",
-        "created_at_from",
-        "created_at_to",
-    ] {
+    for key in ["entity", "subject_id", "actor_id"] {
+        assert!(
+            inputs
+                .iter()
+                .any(|tag| tag.contains(&format!("name=\"$table.audit_logs.draft_{key}\""))),
+            "{key} draft input missing in: {html}"
+        );
+        assert!(!html.contains(&format!("field:$table.audit_logs.f_{key}")));
+    }
+    for key in ["created_at_from", "created_at_to"] {
         let model = format!("data-livecell-model=\"field:$table.audit_logs.f_{key}\"");
         let tag = inputs
             .iter()
@@ -158,9 +161,9 @@ async fn panel_filter_inputs_send_their_value_on_change() {
     );
 }
 
-/// 面板文本筛选回显已生效的值：框里有值，删空回车才会触发 change 并去掉筛选。
+/// 文本筛选回显已生效的值：框里有值，删空提交才能去掉筛选。
 #[tokio::test]
-async fn panel_text_filters_show_the_applied_value() {
+async fn advanced_text_filters_show_the_applied_value() {
     use crate::sdui::table::MemoryRecords;
 
     let state = TableState::new("audit_logs", MemoryRecords::new([json!({"id": "1"})]));
@@ -176,7 +179,7 @@ async fn panel_text_filters_show_the_applied_value() {
                 .split("<input")
                 .skip(1)
                 .filter_map(|rest| rest.split('>').next())
-                .find(|tag| tag.contains(&format!("name=\"$table.audit_logs.f_{key}\"")))
+                .find(|tag| tag.contains(&format!("name=\"$table.audit_logs.draft_{key}\"")))
                 .unwrap_or_else(|| panic!("missing {key} filter"));
             assert!(input.contains(&format!("value=\"{value}\"")), "{input}");
         }

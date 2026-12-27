@@ -86,7 +86,7 @@ pub(super) fn render(
     if frame.table.rows.selectable {
         select_cell(frame, lead, record, check, sink);
     }
-    // 整行点击行为只落在标题列上：其余列是正文色的纯文本，不是一整行蓝色链接。
+    // 整行可点，但链接只写在标题列上：键盘与读屏每行只有一个入口，其余列是正文色的纯文本；点其余格子由浏览器转给这个链接。
     let title = frame.stack_title();
     let plain = RecordLink::default();
     let row_title = title.map(|position| {
@@ -118,13 +118,17 @@ pub(super) fn render(
         let attributes = frame
             .actions_sticky()
             .styled(AttrBag::new().class(ElementKind::TABLE_CELL.default_classes()));
-        let actions_class = ElementKind::TABLE_ROW_ACTIONS.default_classes();
+        let mut wrapper = AttrBag::new().class(ElementKind::TABLE_ROW_ACTIONS.default_classes());
+        // 有选中行时整组停用：`inert` 同时挡住鼠标与键盘，任意行内控件（含自定义的）都在内。
+        if !frame.selected.is_empty() {
+            wrapper = wrapper.boolean("inert", true).aria("disabled", "true");
+        }
         let actions_body = Lazy::new(|inner: &mut RenderSink<'_>| {
             source.get(&actions_ctx).render(&actions_ctx, inner);
         });
         sink.render(crate::view! {
             <td ..&attributes>
-                <div class={actions_class}>{&actions_body}</div>
+                <div ..&wrapper>{&actions_body}</div>
             </td>
         });
     }
@@ -152,7 +156,8 @@ fn cell(
         .with_row_title(row_title)
         .with_record_link(link)
         .with_title(frame.stack_title() == Some(position))
-        .with_row_editable(row_editable);
+        .with_row_editable(row_editable)
+        .with_selection_locked(!frame.selected.is_empty());
     if let Some(bindings) = frame.row_action_bindings() {
         prepared = prepared.with_row_action_bindings(bindings);
     }

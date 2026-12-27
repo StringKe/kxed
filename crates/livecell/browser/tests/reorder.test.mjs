@@ -7,17 +7,47 @@ afterEach(() => {
 })
 
 class Row {
-  constructor(container, index, key) {
+  constructor(container, index, key, parentElement = null) {
     this.container = container
+    this.parentElement = parentElement
     this.dataset = { livecellReorderIndex: String(index), livecellReorderKey: key }
   }
+  getAttribute(name) {
+    return name === 'draggable' ? 'true' : null
+  }
   closest(selector) {
-    return selector === '[data-livecell-reorder-index]' ? this : this.container
+    if (selector === '[data-livecell-reorder-index]') return this
+    return selector === '[data-livecell-reorder]' ? this.container : null
+  }
+}
+
+// 表单行本身不可拖，行内元素沿 closest 找到所在行，只有手柄匹配手柄选择器。
+class Inside {
+  constructor(row, params) {
+    this.row = row
+    this.dataset = params ? { livecellReorderParams: params } : {}
+    this.clicks = []
+  }
+  closest(selector) {
+    if (selector === '[data-livecell-reorder-params]') return this.dataset.livecellReorderParams ? this : null
+    return this.row.closest(selector)
+  }
+  click() {
+    this.clicks.push({ ...this.dataset })
+  }
+}
+
+class FormRow extends Row {
+  getAttribute() {
+    return null
+  }
+  getBoundingClientRect() {
+    return { left: 0, top: 0 }
   }
 }
 
 function mountReorder() {
-  vi.stubGlobal('Element', Row)
+  vi.stubGlobal('Element', Object)
   let handler
   const calls = []
   reorderPlugin.setup({
@@ -80,4 +110,24 @@ test('leaving, dropping and ending a drag clear every mark', () => {
   fire('dragend', rows[2])
   assert.equal(rows[2].dataset.kxedDragging, undefined)
   assert.equal(rows[0].dataset.kxedDropPosition, undefined)
+})
+
+test('dragging a form row by its handle clicks the handle with the move offset', () => {
+  const { calls, fire, table } = mountReorder()
+  const rows = [0, 1, 2].map((index) => new FormRow(table, index, ''))
+  const handle = new Inside(rows[2], '["lines",2,0,{"id":"c"}]')
+  fire('dragstart', new Inside(rows[2]))
+  assert.equal(fire('dragover', rows[0]).prevented, false, '手柄之外起拖不算拖行')
+
+  fire('dragstart', handle)
+  // 嵌套列表里的行：容器是内层的，它没有匹配起拖容器的下标，落点向外层行找。
+  const inner = {}
+  const nested = new FormRow(inner, 1, '', { closest: () => rows[0] })
+  assert.equal(fire('dragover', nested, inner).prevented, true)
+  assert.equal(rows[0].dataset.kxedDropPosition, 'before')
+  fire('drop', nested, inner)
+
+  assert.deepEqual(handle.clicks, [{ livecellReorderParams: '["lines",2,0,{"id":"c"}]', livecellClick: '$table.reorder', livecellParams: '["lines",2,-2,{"id":"c"}]' }])
+  assert.deepEqual(Object.keys(handle.dataset), ['livecellReorderParams'])
+  assert.deepEqual(calls, [])
 })

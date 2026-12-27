@@ -46,13 +46,13 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
 
     let write_drawer = |sink: &mut RenderSink<'_>| {
         let mut body_buf = HtmlBuffer::new();
+        let columns;
         {
             let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
             let body_ctx = ctx.without_position();
-            drawer
-                .schema
-                .get(&body_ctx)
-                .render(&body_ctx, &mut body_sink);
+            let schema = drawer.schema.get(&body_ctx);
+            columns = schema.columns_style();
+            schema.render(&body_ctx, &mut body_sink);
         }
         let body_html = body_buf.into_string();
         let backdrop_close = drawer.resolve_backdrop_close(ctx, &body_html);
@@ -95,7 +95,7 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
                     &ctx.without_position(),
                     &key,
                     &ids,
-                    &body_html,
+                    (&body_html, columns.as_deref()),
                     sink,
                 );
             });
@@ -170,7 +170,7 @@ fn write_panel(
     ctx: &ClosureCtx<'_>,
     key: &str,
     ids: &Ids,
-    body_html: &str,
+    (body_html, columns): (&str, Option<&str>),
     sink: &mut RenderSink<'_>,
 ) {
     let description = drawer
@@ -224,7 +224,7 @@ fn write_panel(
             @if let Some(ref description) = description {
                 <p id={ids.description.as_str()} class="kxed-drawer-description">{description}</p>
             }
-            <div class="kxed-drawer-body">{body_content}</div>
+            <div class="kxed-drawer-body" style=columns>{body_content}</div>
             @if let Some(ref footer_view) = footer_view {
                 <footer class="kxed-drawer-footer">{footer_view}</footer>
             }

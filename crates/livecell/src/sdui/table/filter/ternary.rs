@@ -1,4 +1,4 @@
-//! 三态筛选器：真 / 假 / 全部。控件回传 `true` 与 `false` 两个字符串，`TableState::defaults` 里给这一维一个布尔默认值就会回解成真正的 JSON 布尔。
+//! 三态筛选器：真 / 假 / 全部。控件回传 `true` 与 `false` 两个字符串，`TableState::defaults` 里给这一维一个布尔默认值就会回解成真正的 JSON 布尔；没给时查询里是字符串，内置数据源照样按布尔列比对，自己取数用 `TableQuery::filter_bool`。
 
 use super::{FilterTier, PreparedFilter, TableFilter};
 use crate::sdui::RenderSink;

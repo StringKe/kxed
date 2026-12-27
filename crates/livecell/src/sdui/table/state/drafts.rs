@@ -2,7 +2,9 @@
 //! 草稿只在 field store 与组件 state 里，不进 URL，重挂时 store 回放把草稿重新送回 `apply_event`。
 
 use super::TableState;
+use crate::sdui::table::url::KEY_SEARCH;
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// 草稿键的命名空间，完整路径形如 `$table.users.draft_status`。
 pub const DRAFT_PREFIX: &str = "draft_";
@@ -81,6 +83,21 @@ impl TableState {
         !self.drafts.is_empty() || self.draft_search.is_some()
     }
 
+    /// 一维筛选被直接写入：它的草稿作废；复合条件格里同组的其他维度退出查询，切了维度再填值不会与旧条件叠加。
+    pub(super) fn supersede(&mut self, name: &str) {
+        self.drafts.remove(name);
+        if self.query.filter(name).is_none() {
+            return;
+        }
+        for sibling in self.capabilities().composite_siblings(name) {
+            if self.query.filter(&sibling).is_some() {
+                self.query.clear_filter(&sibling);
+                self.pending_writes
+                    .push((self.filter_path(&sibling), Value::Null));
+            }
+        }
+    }
+
     /// 只收已声明的筛选键，浏览器因此不能借草稿在组件 state 里写任意键。
     fn apply_draft(&mut self, name: &str, value: &Value) {
         if self.capabilities().allows_filter(name) {
@@ -124,12 +141,26 @@ impl TableState {
             self.pending_writes
                 .push((self.composite_dim_path(&group_id), Value::Null));
         }
+        let touched: BTreeSet<String> = self
+            .query
+            .filters()
+            .keys()
+            .chain(self.defaults.filters().keys())
+            .cloned()
+            .collect();
         self.query.clear_filters();
         for (name, value) in self.defaults.filters().clone() {
             self.query.set_filter(name, value);
         }
+        // 即时排布的控件把值直接写在 store 的 `f_<键>` 与 `search` 里，不一起改写，重挂回放会把重置掉的条件带回来。
+        for name in touched {
+            let value = self.query.filter(&name).cloned().unwrap_or(Value::Null);
+            self.pending_writes.push((self.filter_path(&name), value));
+        }
         let default_search = self.defaults.search().to_owned();
         if self.query.search() != default_search {
+            self.pending_writes
+                .push((self.field_path(KEY_SEARCH), default_search.clone().into()));
             self.query.set_search(default_search);
         }
         self.query.set_sorts(self.defaults.sorts().to_vec());

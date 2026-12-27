@@ -48,9 +48,14 @@ proptest! {
             let p2 = runtime.test("/items", Viewer::anonymous()).await.unwrap();
             (p1.html().to_owned(), p2.html().to_owned())
         });
+        // 缺省筛选栏把控件渲染两份（主行即时、窄屏抽屉草稿），各自查重。
+        let (row, drawer) = filter_html
+            .split_once("kxed-bar-filter-backdrop")
+            .expect("narrow drawer");
         for values in [
             extract_non_empty_values(&select_html),
-            extract_non_empty_values(&filter_html),
+            extract_non_empty_values(row),
+            extract_non_empty_values(drawer),
         ] {
             let unique: HashSet<&String> = values.iter().collect();
             prop_assert_eq!(unique.len(), values.len());

@@ -23,7 +23,7 @@ pub use table_widget_column::{TableWidgetAlign, TableWidgetColumn};
 use crate::fly::ResourceError;
 use crate::sdui::panel::HelpAction;
 use crate::sdui::{
-    ComponentFuture, PageLanguage, PreEscaped, Schema, Stat, StatWidget, Viewer, Widget,
+    ComponentFuture, Link, PageLanguage, PreEscaped, Schema, Stat, StatWidget, Viewer, Widget,
 };
 use std::any::Any;
 use std::fmt::Display;
@@ -75,6 +75,12 @@ pub trait DashboardContract: Send + Sync + 'static {
     /// 可选的页头帮助/使用说明弹窗入口；缺省 `None`。
     fn help_action(&self, _page: &impl PageLanguage) -> Option<HelpAction> {
         None
+    }
+
+    /// 页头刷新按钮前的链接，例如按当前筛选导出；每次渲染求值，地址随筛选变化。
+    /// `context` 是最近一轮 [`Self::load_context`] 的结果，权限判断放在那里取；首轮取数完成前与取数失败时是空的，此时返回空列表。
+    fn header_links(&self, _filters: &DashboardFilters, _context: &DashboardLoadCtx) -> Vec<Link> {
+        Vec::new()
     }
 
     /// 可选的全局筛选栏 Schema（如日期范围、租户、维度）；缺省 `None` 不渲染筛选栏。

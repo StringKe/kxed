@@ -14,9 +14,16 @@ pub struct RecordLink {
     params: Option<String>,
     open_in_new_tab: bool,
     skeleton: Option<RouteSkeleton>,
+    row: bool,
 }
 
 impl RecordLink {
+    /// 标成整行的入口：浏览器在点到行内非交互区域时触发它（`browser/extensions/table-row-link.ts`）。
+    pub(crate) fn for_row(mut self) -> Self {
+        self.row = true;
+        self
+    }
+
     pub(crate) fn with_skeleton(mut self, skeleton: Option<RouteSkeleton>) -> Self {
         self.skeleton = skeleton;
         self
@@ -30,6 +37,7 @@ impl RecordLink {
             params: None,
             open_in_new_tab,
             skeleton: None,
+            row: false,
         }
     }
 
@@ -41,6 +49,7 @@ impl RecordLink {
             params: serde_json::to_string(params).ok(),
             open_in_new_tab: false,
             skeleton: None,
+            row: false,
         }
     }
 
@@ -59,9 +68,16 @@ impl RecordLink {
         content: impl RenderSsr,
         sink: &mut RenderSink<'_>,
     ) {
-        let named = |attrs: AttrBag| match name {
-            Some(name) => attrs.class(EMPTY_LINK).aria("label", name),
-            None => attrs,
+        let named = |attrs: AttrBag| {
+            let attrs = match name {
+                Some(name) => attrs.class(EMPTY_LINK).aria("label", name),
+                None => attrs,
+            };
+            if self.row {
+                attrs.data("kxed-row-link", "")
+            } else {
+                attrs
+            }
         };
         if let Some(url) = &self.url {
             let attrs = named(AttrBag::new().class(ElementKind::LINK.default_classes()));

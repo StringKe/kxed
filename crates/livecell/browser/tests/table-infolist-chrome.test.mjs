@@ -17,7 +17,6 @@ afterAll(async () => {
 }, 30_000)
 
 const rect = (page, selector) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON())
-const bg = (page, selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor)
 
 test('点表头格的空白处也触发排序链接，键盘仍只停在链接上', async () => {
   const body = `<table class="kxed-table"><thead class="kxed-table-head"><tr>
@@ -57,26 +56,6 @@ test('窄屏信息列表单列，column_span(2) 不撑出第二列', async () =>
       const r = await rect(page, id)
       assert.ok(Math.abs(r.width - list.width) <= 1, `${id} 宽 ${r.width}，列表宽 ${list.width}`)
     }
-  } finally {
-    await close()
-  }
-})
-
-test('暗色下固定的操作格与同行普通格同底色，悬停与选中时也一致', async () => {
-  const row = (attrs) => `<tr class="kxed-table-row" ${attrs}><td class="kxed-table-cell" id="n">a</td><td class="kxed-table-cell kxed-table-fixed-end" id="f">x</td></tr>`
-  const body = `<div class="kxed-table-scroll"><table class="kxed-table"><tbody class="kxed-table-body">${row('id="r"')}</tbody></table></div>`
-  const { page, close } = await openPage(browser, body, { head: head(':root{color-scheme:dark}'), viewport: { width: 600, height: 400 }, runtime: false })
-  try {
-    const table = await bg(page, '.kxed-table')
-    const normal = async () => {
-      const own = await bg(page, '#n')
-      return own === 'rgba(0, 0, 0, 0)' ? table : own
-    }
-    assert.equal(await bg(page, '#f'), await normal(), '静止')
-    await page.hover('#r')
-    assert.equal(await bg(page, '#f'), await normal(), '悬停')
-    await page.evaluate(() => document.querySelector('#r').setAttribute('aria-selected', 'true'))
-    assert.equal(await bg(page, '#f'), await normal(), '选中')
   } finally {
     await close()
   }

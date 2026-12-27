@@ -11,6 +11,7 @@ pub mod prepared;
 mod projection;
 mod reactivity;
 mod slot;
+mod source;
 pub mod state_attrs;
 mod theme;
 pub mod validation;
@@ -21,9 +22,7 @@ pub(crate) use closure::{lookup, shape};
 pub use condition::Condition;
 pub use dehydrate::{Dehydrate, Dehydrator, TextTransform};
 pub use field::{AsField, ColumnSpan, Field, FieldChrome, FieldSlots, OptionsTrigger};
-pub use nodes::{
-    IntoSchema, Schema, SchemaComponent, SchemaComponentExt, SchemaNode, SchemaSource,
-};
+pub use nodes::{Schema, SchemaComponent, SchemaComponentExt, SchemaNode};
 pub use prepared::{ChoiceControlKind, PreparedField};
 pub use reactivity::{
     AsyncFieldHook, FieldHookError, FieldMutations, FieldReactivity, FieldUpdateCtx,
@@ -35,6 +34,7 @@ pub use slot::{
     ClosureMarker, ComponentMarker, IntoSchemaSlot, OptionMarker, SchemaSlot, SliceMarker,
     TextMarker, TupleMarker,
 };
+pub use source::{IntoSchema, SchemaSource};
 pub use state_attrs::{
     CLASS_ATTRIBUTE, DIRTY_ATTRIBUTE, LOADING_ATTRIBUTE, OFFLINE_ATTRIBUTE, StateAttributes,
     StateAttrs, StateTrigger, TARGET_ATTRIBUTE,

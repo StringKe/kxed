@@ -122,7 +122,8 @@ impl<P: PageContract> FlyPage<P> {
         if let Some(help) = self.page.help_action(ctx) {
             page = page.action(help);
         }
-        self.actions.apply_to_page(page)
+        self.actions
+            .apply_to_page_with(page, self.page.query_link_table())
     }
 }
 
@@ -272,7 +273,12 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
                 let parts = view
                     .as_ref()
                     .map(|v| v as &dyn super::workbench::WorkbenchParts);
-                let mut builder = PageBody::new(ctx, parts, inner_sink.emit_anchors);
+                let mut builder = PageBody::new(
+                    ctx,
+                    parts,
+                    self.page.query_link_table(),
+                    inner_sink.emit_anchors,
+                );
                 self.page.render(&mut builder);
                 builder.finish_into(inner_sink);
             });

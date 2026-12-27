@@ -120,6 +120,7 @@ fn feature_panel(panel: Panel, app: AppCtx) -> Panel {
 ```
 
 - `with_category` 决定所属卡片。分类按首次出现顺序排列，空白或未配置分类的开关放在最后的「其他」组。页面传入的元数据可以覆盖开关本身的分类。
+- 每个开关行名称与说明在左、开关靠右，窄屏下文字换行、开关仍在右。分组标题下有一条 1px 分隔线。
 - 有业务名称时，`with_hidden_key` 将原始键移入名称的悬停提示。隐藏键只改变显示，命令、分桶和已保存的覆盖仍使用原键。
 - 需要「范围覆写」入口时，用 `with_scope_options` 提供固定候选项，`with_scope_loader` 异步加载候选项，或 `with_custom_scope_input` 允许输入范围键。未声明时页面只提供全局管理。
 - 导航和保存都通过 `Authorizer` 检查 `Features::Action::"ManageFeatures"`。可在克隆页面前用 `with_action` 指定已有动作。确认切换后，本节点刷新结果。开启 `with_audit_log()` 时，当前运维账号作为审计主体写入同一事务。参见[挂载示例](../../livecell/docs/FLY-GUIDE.md#侧栏多应用切换器与运维管理页)。

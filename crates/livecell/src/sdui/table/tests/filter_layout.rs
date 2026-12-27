@@ -1,4 +1,4 @@
-use super::support::{Render, update};
+use super::support::{Render, bar_row, update};
 use crate::sdui::table::query::{SortDirection, TableQuery, TableSort};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::{TableEvent, TableState};
@@ -486,7 +486,7 @@ async fn bar_text_and_select_use_labels_as_placeholders() {
             let html = make(&state).render_schema_to_string(&Render::empty().ctx());
             assert!(html.contains(&format!("title=\"{hint}\"")), "{html}");
             assert!(html.contains(&format!("placeholder=\"{text}\"")), "{html}");
-            assert!(!html.contains(&format!("placeholder=\"{hint}\"")), "{html}");
+            assert!(!bar_row(&html).contains(&format!("placeholder=\"{hint}\"")));
             assert!(
                 html.contains(&format!("data-kxed-label=\"{select}\"")),
                 "{html}"

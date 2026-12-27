@@ -38,7 +38,7 @@ pub struct ClosureCtx<'a> {
     defaults_merged: bool,
     has_record_root: bool,
     paths: Option<&'a PathSink>,
-    shape: Option<&'a shape::ShapeSink>,
+    shape: Option<shape::ShapeSink<'a>>,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
     /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。

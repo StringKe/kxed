@@ -88,6 +88,9 @@ async fn groups_follow_first_appearance_with_uncategorized_last_and_badges_show_
     assert!(forced_off.contains("Forced off"), "{forced_off}");
     assert!(forced_off.contains("kxed-color-warning"), "{forced_off}");
 
+    // 名称在前、开关在后，视觉顺序与读屏顺序一致
+    assert!(percent.find("kxed-features-identity") < percent.find("role=\"switch\""));
+
     // 恢复默认放量只在存在全局覆盖时可用
     for row in [percent, all, none] {
         assert!(row.contains("disabled"), "{row}");

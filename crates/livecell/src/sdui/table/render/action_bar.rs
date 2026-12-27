@@ -2,6 +2,8 @@
 
 use super::{Frame, hooks};
 use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
+use crate::sdui::i18n::number_arg;
+use crate::sdui::schema::Closure;
 use crate::sdui::table::query::MAX_PER_PAGE;
 use crate::sdui::table::state::SELECT_PAGE;
 use crate::sdui::{RenderSink, SchemaComponent};
@@ -23,7 +25,14 @@ pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition, sink: &mut 
         label: rows.action_bar_label.clone(),
         selected: rows.selected_count_label.clone(),
         clear: rows.clear_selection_label.clone(),
-        select_all: rows.select_all_label.clone(),
+        select_all: rows.select_all_label.clone().unwrap_or_else(|| {
+            Closure::new(|ctx| {
+                ctx.sdui_with(
+                    "sdui-table-select-page-count",
+                    &[("count", number_arg(ctx.get("available")))],
+                )
+            })
+        }),
     };
     // 选中集合最多 MAX_PER_PAGE 条，可选总数取同一上限，已选满时全选按钮才会隐藏。
     let available = frame.loaded_count.min(MAX_PER_PAGE as usize);

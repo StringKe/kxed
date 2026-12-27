@@ -13,6 +13,8 @@ cargo run -- ai page plan --kind resource --goal "运营在订单页核对状态
 - 修订号为 `unknown` 或 `-dirty` 时，以当前锁定的本地检出源码与测试为准。
 - 完整 API 与分层边界见[界面参考](../../references/livecell.md)、[Fly 设计规范](../../../crates/livecell/docs/FLY-DESIGN.md)、[Fly 手册](../../../crates/livecell/docs/FLY.md)与[表单手册](../../../crates/livecell/docs/SDUI-FORMS.md)。
 
+列表、详情、表单、设置与自定义页的起步写法见 [Fly 设计规范的页面配方](../../../crates/livecell/docs/FLY-DESIGN.md#页面配方)。
+
 ## 页面选型顺序
 
 动手前先用一句话答出：**谁在什么对象上，看到什么后，要做哪一个决定**。这句话决定第一屏，再按下面顺序选择入口：
@@ -57,16 +59,14 @@ cargo run -- ai page plan --kind resource --goal "运营在订单页核对状态
 
 ### 第 1 课：加字段与布局分组
 
-- **原则**：在原分组找业务邻居。普通表单默认单列，仅短且关联字段并排，长说明放网格外自然占整行。少于 7 项不分组，7–15 项加小标题，超过两屏拆 `Section`。复杂配置放独立编辑页，不硬塞默认窄弹窗。
+- **原则**：在原分组找业务邻居。表单默认宽屏两列、窄屏一列，不写列数；长内容字段自动占整行，长说明的 `Placeholder` 写 `.column_span_full()`，整张单列写 `Schema::columns(1)`。少于 7 项不分组，7–15 项加小标题，超过两屏拆 `Section`。复杂配置放独立编辑页，不硬塞默认窄弹窗。
 - **最小正确写法**：
 
 <!-- 不编译：示意最小分组写法，完整工程需在 ResourceContract::form 内引入 kxed::plugins::livecell::sdui::* -->
 ```rust,ignore
 Section::make("联系人").schema(schema![
-    Grid::make(1).columns_md(2).schema(schema![
-        TextInput::make("name").label("姓名").required(),
-        TextInput::make("role").label("职务"),
-    ]),
+    TextInput::make("name").label("姓名").required(),
+    TextInput::make("role").label("职务"),
     Textarea::make("note").label("备注"),
 ])
 ```

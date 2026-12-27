@@ -174,7 +174,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | `data-livecell-hide-broken` / `data-livecell-indeterminate` | 图片加载失败时隐藏（含 runtime 启动前已失败图片）。同步 checkbox 的 `indeterminate` 半选态 |
 | `data-livecell-local-time="datetime\|date"` | 将带 `Z` 或时区偏移的 `<time>` 按浏览器本地时区与 `<html lang>` 改写为 `YYYY-MM-DD[ HH:mm:ss]`（无时区文本保留原样） |
 | `data-livecell-shortcut='["mod+s"]'` / `data-livecell-tabs` | 全局快捷键拦截并触发按钮点击。tablist 方向键、Home/End 移焦及 Delete 关闭标签 |
-| `data-livecell-reorder="<动作>"` / `data-livecell-submit="<动作>"` | 表格拖拽排序（释放时调用 `request.call(动作, [起点, 落点, key])`）。拦截 `<form>` 提交并传入 `params` 与 `metadata` |
+| `data-livecell-reorder="<动作>"` / `data-livecell-submit="<动作>"` | 拖拽排序。数据表格整行可拖，释放时调用 `request.call(动作, [起点, 落点, key])`。`Repeater` 行从带 `data-livecell-reorder-params` 的手柄起拖，释放时把参数下标 2 改成移动偏移量，再按点击动作发出，未送出的输入值同批带上。拦截 `<form>` 提交并传入 `params` 与 `metadata` |
 | `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline` | 连接态指示元素：分别在命令在途、存在未确认修改、WebSocket 断开时取消 `hidden` |
 | `data-livecell-field="<字段名>"` / `data-livecell-tag-remove="<容器 id>"` | 字段外壳分组与焦点归还。多选触发器按 Backspace 点击末尾未禁用的 `.kxed-tag-close` |
 | `data-kxed-pending` | 组件写在自己的状态元素上，表示还有没结束的本地工作，例如富文本的图片上传与转存。作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）里有它时，表单提交与带 `data-livecell-validate` 的动作不发请求，焦点移到该元素；不带校验的普通点击不受影响 |
@@ -927,7 +927,7 @@ impl LiveComponent for Slugger {
 | --- | --- | --- |
 | `add` / `append` | `add` 取当前数字 `id` 最大值加一新增。`append` 将参数数组接在末尾 | `id` 达 `u64::MAX`。`append` 参数非数组 |
 | `toggle [name, value]` | 数组含等值标量（`1` 与 `"1"` 等同）则移除，否则追加 | `value` 非标量 |
-| `remove` / `reorder` / `duplicate` | 按合并视图下标定位。若带 `{"id": ...}` 身份且下标处不匹配，则自动按身份查找目标条目。`duplicate` 仅复制 `copyable` 登记过的可见子字段 | 按身份找不到条目、方向非整数或未登记可复制字段 |
+| `remove` / `reorder` / `duplicate` | 按合并视图下标定位。若带 `{"id": ...}` 身份且下标处不匹配，则自动按身份查找目标条目。`reorder` 的第三个参数是移动偏移量，条目移到「下标 + 偏移」处，中间的条目依次让位，越界不改动。`duplicate` 仅复制 `copyable` 登记过的可见子字段 | 按身份找不到条目、方向非整数或未登记可复制字段 |
 | `date [name, date, time]` | 仅替换日期部分，保留当前值 `T` 后的时刻（无则取 `time` 或 `00:00`） | `date` 非 `YYYY-MM-DD` |
 | `next` / `prev` / `loadMore` | `next`/`prev` 基于 `Cursor { shown, read }` 起算非负步数（如 Wizard 步进与日历翻月）。`loadMore` 递增 `{name}:page` 并触发组件加载下一页远程选项 | 路径下标越界 |
 | `@` 身份段寻址 | `ClosureCtx::item_path` 将条目内字段目标编码为 `members.@2.email`，服务端应用时动态换算为当前真实下标（Repeater/Builder/KeyValue 通过 `ItemPaths` 单次建表加速） | 身份不存在、重复或目标非数组 |

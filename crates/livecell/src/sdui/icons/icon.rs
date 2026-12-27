@@ -72,6 +72,7 @@ icons! {
     Refresh, refresh, "refresh" | "refresh-cw" => render(actions::REFRESH_BODY);
     Filter, filter, "filter" => render(actions::FILTER_BODY);
     Sliders, sliders, "sliders" => render(actions::SLIDERS_BODY);
+    Columns3, columns_3, "columns-3" => render(actions::COLUMNS_3_BODY);
     Settings, settings, "settings" => render(actions::SETTINGS_BODY);
     MoreHorizontal, more_horizontal, "more-horizontal" => render(actions::MORE_HORIZONTAL_BODY);
     MoreVertical, more_vertical, "more-vertical" => render(actions::MORE_VERTICAL_BODY);

@@ -2,6 +2,7 @@
 
 use super::Table;
 use crate::sdui::action_bar::{ActionBarPosition, ActionBarTexts};
+use crate::sdui::i18n::number_arg;
 use crate::sdui::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
 };
@@ -14,7 +15,8 @@ pub(crate) type ColumnEditable = Arc<dyn Fn(&str, &ClosureCtx<'_>) -> bool + Sen
 
 pub(crate) struct TableRows {
     pub selectable: bool,
-    pub select_all_label: Closure<String>,
+    /// 表头全选框与批量条全选键共用的覆盖值；`None` 时两处各取默认文案。
+    pub select_all_label: Option<Closure<String>>,
     pub clear_selection_label: Closure<String>,
     pub select_row_label: Closure<String>,
     pub selected_count_label: Closure<String>,
@@ -42,17 +44,20 @@ pub(crate) struct TableRows {
 
 impl TableRows {
     pub(super) fn new() -> Self {
-        static SELECT_ALL: LazyLock<Closure<String>> =
-            LazyLock::new(|| crate::sdui::i18n::msg("sdui-select-all"));
+        static SELECTED_COUNT: LazyLock<Closure<String>> = LazyLock::new(|| {
+            Closure::new(|ctx| {
+                ctx.sdui_with(
+                    "sdui-table-selected-page",
+                    &[("count", number_arg(ctx.get("count")))],
+                )
+            })
+        });
         static CLEAR_SELECTION: LazyLock<Closure<String>> =
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-clear-selection"));
         static SELECT_ROW: LazyLock<Closure<String>> =
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-table-select-row"));
-        static ACTION_BAR_TEXTS: LazyLock<(Closure<String>, Closure<String>)> =
-            LazyLock::new(|| {
-                let d = ActionBarTexts::default();
-                (d.selected, d.label)
-            });
+        static ACTION_BAR_LABEL: LazyLock<Closure<String>> =
+            LazyLock::new(|| ActionBarTexts::default().label);
         static ACTIONS: LazyLock<Closure<String>> =
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-actions"));
         static REORDER: LazyLock<Closure<String>> =
@@ -61,14 +66,13 @@ impl TableRows {
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-move-up"));
         static MOVE_DOWN: LazyLock<Closure<String>> =
             LazyLock::new(|| crate::sdui::i18n::msg("sdui-move-down"));
-        let (selected_count_label, action_bar_label) = &*ACTION_BAR_TEXTS;
         Self {
             selectable: false,
-            select_all_label: SELECT_ALL.clone(),
+            select_all_label: None,
             clear_selection_label: CLEAR_SELECTION.clone(),
             select_row_label: SELECT_ROW.clone(),
-            selected_count_label: selected_count_label.clone(),
-            action_bar_label: action_bar_label.clone(),
+            selected_count_label: SELECTED_COUNT.clone(),
+            action_bar_label: ACTION_BAR_LABEL.clone(),
             action_bar: ActionBarPosition::Bottom,
             bulk_actions: None,
             actions: None,
@@ -119,8 +123,9 @@ impl Table {
         self
     }
 
+    /// 同时替换表头全选框与批量条全选键的文案；缺省分别是「全选本页」与「全选本页 n 项」。
     pub fn select_all_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.rows.select_all_label = label.into_closure();
+        self.rows.select_all_label = Some(label.into_closure());
         self
     }
 
@@ -134,7 +139,7 @@ impl Table {
         self
     }
 
-    /// 选中数的文案，求值根是 `{"selected": [...], "count": n, "available": m}`，缺省是 `n selected`。
+    /// 选中数的文案，求值根是 `{"selected": [...], "count": n, "available": m}`，缺省是「已选本页 n 项」。
     pub fn selected_count_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.rows.selected_count_label = label.into_closure();
         self

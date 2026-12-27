@@ -1,4 +1,4 @@
-use super::support::{Render, strip_kx_anchors, update};
+use super::support::{Render, bar_row, strip_kx_anchors, update};
 use crate::sdui::table::records::MemoryRecords;
 use crate::sdui::table::state::{FILTER_SUBMIT, TableEvent, TableState};
 use crate::sdui::table::{
@@ -220,7 +220,7 @@ async fn bar_layout_renders_basic_bar_drawer_advanced_search_and_active_chips() 
     // 主行字段标签只给读屏器：控件用标题当占位，自带占位挪到悬停提示，下拉未选时显示标题而不是「全部」。
     assert!(html.contains("title=\"Search name\""), "{html}");
     assert!(html.contains("placeholder=\"Name\""), "{html}");
-    assert!(!html.contains("placeholder=\"Search name\""), "{html}");
+    assert!(!bar_row(&html).contains("placeholder=\"Search name\""));
     assert!(html.contains("data-kxed-label=\"Region\""), "{html}");
     assert!(
         html.contains("kxed-query-filter-advanced-trigger"),

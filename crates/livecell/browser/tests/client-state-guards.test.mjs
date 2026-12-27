@@ -64,6 +64,29 @@ test('a morph does not re-cloak an initialized panel, so the page keeps its heig
   )
 })
 
+test('a staged fold survives a morph, and an explicit update of the same path drops the staged value', async () => {
+  const fold = '<details id="faq" data-kxed-fold="$collapse.faq.billing"><summary>Billing</summary></details>'
+  const body = `<main data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="0" data-livecell-push="none"><div id="host">${fold}</div></main>`
+  const capabilities = JSON.stringify({ protocol: 1, transport: ['post'] })
+  await within(
+    body,
+    async (page) => {
+      // 发出的更新不回应：这里只看它发出时暂存与重绘的行为。
+      await page.route('**/live', (route) => (route.request().method() === 'GET' ? route.fulfill({ contentType: 'application/json', body: capabilities }) : undefined))
+      const morph = () => page.evaluate((next) => (window.Kxed.patchDomTree(document.getElementById('host'), next), document.getElementById('faq').open), `<div id="host">${fold}</div>`)
+      await page.evaluate(() => {
+        document.getElementById('faq').open = true
+        window.$kxed.fields.set('$collapse.faq.billing', true)
+      })
+      assert.equal(await morph(), true)
+      await page.evaluate(() => void window.$kxed.request.update('field:$collapse.faq.billing', false))
+      assert.deepEqual(await page.evaluate(() => window.$kxed.fields.flushStaged(true)), [])
+      assert.equal(await morph(), false)
+    },
+    { files: { '/live': { type: 'application/json', body: capabilities } } },
+  )
+})
+
 test('patch guards treat object data and svg animation targets as urls', () => {
   const el = (tagName, localName, namespaceURI = 'http://www.w3.org/1999/xhtml') => ({ tagName, localName, namespaceURI })
   assert.equal(isUrlAttr(el('OBJECT', 'object'), 'data'), true)
@@ -93,7 +116,7 @@ test('table cell keys ignore focus that left the table', async () => {
 
 test('selection stats region is not rewritten when its text is unchanged', async () => {
   const body = `<div class="kxed-table-wrap"><table class="kxed-table"><tbody>
-    <tr><td><input id="chk" type="checkbox"></td><td class="kxed-table-number">5</td></tr></tbody></table>
+    <tr><td><input id="chk" type="checkbox" data-kxed-row-select></td><td class="kxed-table-number">5</td></tr></tbody></table>
     <div id="stats" data-kxed-selection-stats aria-live="polite"></div></div>`
   await within(body, async (page) => {
     await page.click('#chk')

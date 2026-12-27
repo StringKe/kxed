@@ -173,6 +173,18 @@ test('a hidden value carrier is sent once its input event was seen, and a form s
   assert.deepEqual(calls[1][4], [{ path: 'field:body', value: '<p>Rich</p>' }])
 })
 
+test('two controls bound to one path send the one the user edited', () => {
+  const { calls, fire } = setup()
+  const page = new Node({ livecellPage: 'page-a' })
+  new Control({ livecellBind: 'field:day' }, page, { value: '2026-01-01' })
+  const panel = new Control({ livecellBind: 'field:day' }, page, { value: '2026-01-01' })
+  const search = new Node({ livecellClick: 'search' }, page, 'button')
+
+  panel.value = '2026-02-02'
+  fire('click', search)
+  assert.deepEqual(calls[0][4], [{ path: 'field:day', value: '2026-02-02' }])
+})
+
 test('a morph keeps a touched non-live hidden value and patches the rest', () => {
   const { fire } = setup()
   let options

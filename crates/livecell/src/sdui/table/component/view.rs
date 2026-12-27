@@ -29,8 +29,8 @@ pub(crate) struct TableView {
     pub density_select: bool,
     pub density_label: Closure<String>,
     pub density_labels: [Closure<String>; 3],
-    /// 只读静态表不接事件，列设置面板因此关闭。
-    pub column_settings: bool,
+    /// `None` 是作者没写，渲染时按开启算，嵌入式列表可改成关闭。只读静态表不接事件，建表时就关闭。
+    pub column_settings: Option<bool>,
     pub reorderable_columns: bool,
     pub pinnable_columns: bool,
     pub stack_narrow: bool,
@@ -88,7 +88,7 @@ impl TableView {
                 DENSITY_MIDDLE.clone(),
                 DENSITY_SMALL.clone(),
             ],
-            column_settings: true,
+            column_settings: None,
             reorderable_columns: false,
             pinnable_columns: false,
             stack_narrow: false,
@@ -171,9 +171,35 @@ impl Table {
         self
     }
 
-    /// 工具条不放「列设置」面板。列少、嵌在页签里的小表用它，列显隐与顺序固定为作者声明的样子。
+    /// 工具条放「列设置」面板。独立列表本来就有；嵌入式子表没有搜索、筛选和默认隐藏列时缺省不放，要放就写它。
+    pub fn with_column_settings(mut self) -> Self {
+        self.view.column_settings = Some(true);
+        self
+    }
+
+    /// 工具条不放「列设置」面板，列显隐与顺序固定为作者声明的样子。
     pub fn without_column_settings(mut self) -> Self {
-        self.view.column_settings = false;
+        self.view.column_settings = Some(false);
+        self
+    }
+
+    /// 嵌入式子表与关了分页的 `FlyTable` 的缺省：没有搜索、筛选和默认隐藏列时不放列设置，免得工具条只为它多占一行。
+    /// 作者写过的开关、列排序与列固定（都靠这个面板操作）保持原样。
+    #[cfg(feature = "fly")]
+    pub(crate) fn column_settings_only_when_useful(mut self) -> Self {
+        let useful = self.view.reorderable_columns
+            || self.view.pinnable_columns
+            || self.toolbar.searchable
+            || self.toolbar.advanced_search.is_some()
+            || !self.toolbar.filters.is_empty()
+            || !self.toolbar.tabs.items().is_empty()
+            || self.columns.iter().any(|column| {
+                let column = column.column();
+                column.searchable || column.hidden_by_default
+            });
+        if !useful {
+            self.view.column_settings.get_or_insert(false);
+        }
         self
     }
 

@@ -49,6 +49,7 @@ fn panels_render_as_details_with_their_own_store_path_and_extra_outside_the_summ
         3
     );
     assert!(html.contains("x-on:toggle=\"$set(&#39;$collapse.faq.billing&#39;, $el.open)\""));
+    assert!(html.contains("data-kxed-fold=\"$collapse.faq.billing\""));
     assert!(html.contains("$collapse.faq._2024"));
     assert!(html.contains("<summary class=\"kxed-collapse-header\">"));
     assert!(html.contains("<span class=\"kxed-collapse-title\">Billing</span>"));
@@ -144,9 +145,8 @@ fn disabled_panels_ignore_the_store_and_cannot_be_toggled() {
 fn live_mode_changes_only_its_own_markup() {
     let live = faq().live().render_to_string();
     assert!(live.contains(
-        "x-on:toggle=\"$kxed.request.update(&#39;field:$collapse.faq.billing&#39;, $el.open)\""
+        "x-on:toggle=\"$el.dataset.kxedReopened ? $set(&#39;$collapse.faq.billing&#39;, $el.open) : $kxed.request.update(&#39;field:$collapse.faq.billing&#39;, $el.open)\""
     ));
-    assert!(!live.contains("$set("));
     crate::sdui::csp_subset::assert_csp_subset(&live);
 }
 

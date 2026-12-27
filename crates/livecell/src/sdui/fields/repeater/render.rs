@@ -1,6 +1,6 @@
 //! Repeater 的竖排与一维数组渲染。表格骨架在 `table` module，三者共用同一份条目解析。
 
-use super::actions::{ItemActions, render_add_button, render_toggle_button};
+use super::actions::{ItemActions, item_shell_attrs, render_add_button, render_toggle_button};
 use super::item::{owned_items, simple_items, stored_items};
 use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::sdui::schema::{
@@ -143,6 +143,9 @@ impl Repeater {
             RepeaterLayout::Simple => attrs.class(ElementKind::REPEATER_SIMPLE.default_classes()),
             RepeaterLayout::Stacked => attrs,
         };
+        if plan.draggable() {
+            attrs = attrs.data("livecell-reorder", self.reorder_name(ctx));
+        }
         sink.render(view! {
             <div ..attrs>
                 {body}
@@ -220,7 +223,8 @@ impl Repeater {
                         item.schema.get(item_ctx).render(item_ctx, s);
                     })
                 });
-            let shell_attrs = item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, plan);
+            let shell_attrs =
+                item_shell_attrs(ElementKind::REPEATER_ITEM, prepared, key, index, plan);
             let actions = self.build_item_actions(prepared, ctx, index, key, rendered, plan);
             sink.render(view! {
                 <div ..shell_attrs>
@@ -297,8 +301,13 @@ impl Repeater {
             let item_name = format!("{}.{index}", prepared.name);
             let item_name_ref = item_name.as_str();
             let action_ctx = ctx.for_scope(item_name_ref).locked_if(!plan.interactive);
-            let shell_attrs =
-                item_shell_attrs(ElementKind::REPEATER_SIMPLE_ITEM, prepared, key, plan);
+            let shell_attrs = item_shell_attrs(
+                ElementKind::REPEATER_SIMPLE_ITEM,
+                prepared,
+                key,
+                index,
+                plan,
+            );
             let actions =
                 self.build_item_actions(prepared, ctx, index, key, RenderedPaths::default(), plan);
             sink.render(view! {
@@ -318,23 +327,6 @@ impl Repeater {
             });
         }
     }
-}
-
-/// 条目外壳。折叠开关只切 Alpine 局部状态，因此 `x-data` 挂在条目而不是整个字段上。
-fn item_shell_attrs(
-    kind: ElementKind,
-    prepared: &PreparedField<'_>,
-    key: &str,
-    plan: &ItemPlan,
-) -> AttrBag {
-    let shell = AttrBag::new()
-        .class(kind.default_classes())
-        .data("livecell-key", format!("repeater:{}:{key}", prepared.name));
-    if !plan.collapsible {
-        return shell;
-    }
-    let open = if plan.collapsed { "false" } else { "true" };
-    shell.attr("x-data", format!("{{open:{open}}}"))
 }
 
 /// 折叠体只在可折叠时外包容器，不可折叠时直接输出条目内容，不改变外层选择器结构。

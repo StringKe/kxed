@@ -3,7 +3,9 @@ use crate::hooks::{
     RenderHookRuntime,
 };
 use crate::sdui::actions::Action;
-use crate::sdui::{RenderCtx, RenderOperation, Schema, SchemaRender, TextInput, Viewer};
+use crate::sdui::{
+    Placeholder, RenderCtx, RenderOperation, Schema, SchemaRender, TextInput, Textarea, Viewer,
+};
 
 #[test]
 fn modal_renders_all_four_overlay_hooks_in_exact_positions() {
@@ -69,6 +71,52 @@ fn modal_renders_all_four_overlay_hooks_in_exact_positions() {
             && submit_at < footer_after,
         "unexpected modal hook order: {html}"
     );
+}
+
+#[test]
+fn modal_body_carries_the_declared_columns_and_marks_fields_that_take_the_row() {
+    let state = super::testing::open_state(&["deleteOrder"]);
+    let viewer = Viewer::anonymous();
+    let render = |schema: Schema| {
+        let action = Action::make("deleteOrder").modal_schema(schema);
+        RenderCtx::new("orders", 1)
+            .with_schema(&state, &viewer, RenderOperation::Direct)
+            .render_to_string(action)
+    };
+
+    let plain = render(
+        Schema::new()
+            .component(TextInput::make("sku"))
+            .component(Textarea::make("note"))
+            .component(Textarea::make("short").column_span(1))
+            .component(TextInput::make("title").column_span_md(2)),
+    );
+    assert!(!plain.contains("--kxed-form-cols"), "{plain}");
+    assert_eq!(plain.matches("kxed-field-wide").count(), 2, "{plain}");
+
+    let single = render(Schema::new().columns(0).component(TextInput::make("sku")));
+    assert!(
+        single.contains("class=\"kxed-modal-body\" style=\"--kxed-form-cols:1\""),
+        "{single}"
+    );
+}
+
+#[test]
+fn a_placeholder_takes_the_form_row_only_when_asked() {
+    let state = super::testing::open_state(&["deleteOrder"]);
+    let viewer = Viewer::anonymous();
+    let render = |placeholder: Placeholder| {
+        let action = Action::make("deleteOrder").modal_schema(Schema::new().component(placeholder));
+        RenderCtx::new("orders", 1)
+            .with_schema(&state, &viewer, RenderOperation::Direct)
+            .render_to_string(action)
+    };
+
+    let plain = render(Placeholder::make("note"));
+    assert!(!plain.contains("--kxed-span-full"), "{plain}");
+
+    let full = render(Placeholder::make("note").column_span_full());
+    assert!(full.contains("--kxed-span-full:1 / -1"), "{full}");
 }
 
 #[test]

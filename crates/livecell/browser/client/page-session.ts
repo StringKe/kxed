@@ -174,6 +174,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   dispatch(request: DispatchRequest) {
     const target = request.calls[0]?.method || request.updates[0]?.path || '$batch'
     const replace = request.updates.length === 1 && request.calls.length === 0
+    this.fields.unstage(request.updates)
     return this.pump.enqueue({ scope: this.state.page, target, payload: EMPTY, kind: request.kind, loading: this.state.root(), replace, operation: 'batch', dispatch: request, preferredTransport: request.transport })
   }
 
@@ -204,6 +205,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   update(scope: string, target: string, value: unknown, loading: HTMLElement, tag?: CommandTag) {
+    this.fields.unstage([{ path: target }])
     const raw = loading?.dataset?.livecellTransport
     const transport = raw === 'websocket' || raw === 'post' ? raw : 'auto'
     const long = loading?.dataset?.livecellParts !== undefined

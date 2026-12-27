@@ -1,4 +1,4 @@
-import { revealTab } from './client-validation'
+import { reveal } from './client-validation'
 import { cssMilliseconds } from './css-time'
 
 // 忙碌不设原生 disabled：disabled 会让按钮立即换成禁用灰并丢掉焦点。
@@ -32,11 +32,11 @@ function busyTitle(target: HTMLElement): string {
 export function blockedByPending(scope: Element | null): boolean {
   const pending = scope?.querySelector?.<HTMLElement>('[data-kxed-pending]')
   if (!pending) return false
-  focusPending(pending, revealTab(pending) ? 5 : 0)
+  focusPending(pending, reveal(pending) ? 5 : 0)
   return true
 }
 
-// 状态元素在没选中的页签里时先点开那个页签；页签由 Alpine 异步切换，多等几帧才接得住焦点。
+// 状态元素在页签、折叠或收起的条目里时先打开它们；页签与条目由 Alpine 异步切换，多等几帧才接得住焦点。
 function focusPending(pending: HTMLElement, waits: number) {
   pending.scrollIntoView({ block: 'center', behavior: 'smooth' })
   pending.focus({ preventScroll: true })

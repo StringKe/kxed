@@ -2,7 +2,9 @@ mod controls;
 
 use super::{CheckboxGroup, CheckboxList, CheckboxOption};
 use crate::sdui::fields::choice::apply_grid;
-use crate::sdui::schema::{ClosureCtx, ElementKind, field::FieldChrome, prepared::PreparedField};
+use crate::sdui::schema::{
+    ClosureCtx, ElementKind, field::FieldChrome, prepared::PreparedField, shape::Leaf,
+};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 use controls::{render_bulk_toggle_button, render_option, show_expression};
 
@@ -11,6 +13,7 @@ impl CheckboxList {
         let (prepared, values) = self.field.bind_values(ctx, |ctx| {
             self.values.iter().map(|value| value.get(ctx)).collect()
         });
+        let prepared = prepared.shaped(Leaf::Area);
         let ctx = prepared.ctx();
         let searchable = self.searchable.get(&ctx);
         let bulk = self.bulk_toggleable.get(&ctx);

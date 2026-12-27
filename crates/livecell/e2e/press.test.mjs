@@ -59,7 +59,7 @@ test('the press token is one pixel', async () => {
 
 test('toolbar summaries and every pagination item, the current page included, move down one pixel when pressed', async () => {
   await within(await open(browser, '/users', LIGHT), async (page) => {
-    await assertPressedAll(page, ['details.kxed-table-column-toggle > summary', 'details.kxed-table-filter-panel > summary', '.kxed-pagination-item:not([aria-current="page"]):not(:disabled)', '.kxed-pagination-item[aria-current="page"]'], true)
+    await assertPressedAll(page, ['details.kxed-table-column-toggle > summary', '.kxed-bar-filter-actions > .kxed-button', '.kxed-pagination-item:not([aria-current="page"]):not(:disabled)', '.kxed-pagination-item[aria-current="page"]'], true)
   })
 })
 

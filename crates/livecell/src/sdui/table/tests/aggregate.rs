@@ -92,6 +92,7 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
                 FilterOption::plain("edge"),
             ]))
             .filter(TernaryFilter::make("archived").label("Archived"))
+            .filters_layout(crate::sdui::table::FiltersLayout::Panel)
     };
     let state = TableState::new("users", source());
     let capabilities = table(&state).capabilities();

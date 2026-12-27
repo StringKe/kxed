@@ -131,7 +131,7 @@ impl<R: ResourceContract> ListPage<R> {
         self.reload(ctx).await;
         match restored {
             Ok(()) => {
-                self.clear_bulk_selection(ctx);
+                self.table.retain_selection(&[], ctx);
                 if !self.take_operation_feedback(ctx.viewer()) {
                     let resource = R::localized_label(&ctx).into();
                     let count = MessageArg::from(i64::try_from(ids.len()).unwrap_or_default());
@@ -144,7 +144,7 @@ impl<R: ResourceContract> ListPage<R> {
                 }
             }
             Err(RestoreFailure { index, error }) if params.is_empty() => {
-                self.clear_bulk_selection(ctx);
+                self.table.retain_selection(&[], ctx);
                 self.clear_pending_feedback(ctx.viewer());
                 let remaining = ids.len() - index - 1;
                 let message = i18n::text(

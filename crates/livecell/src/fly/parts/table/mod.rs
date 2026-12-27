@@ -9,8 +9,8 @@ use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::actions::ActionState;
 use crate::fly::resource::feedback::notify_error;
 use crate::sdui::table::{
-    FilterTabs, PaginationMode, SharedRecordSource, SortDirection, Table, TableEvent, TableQuery,
-    TableSort, TableState,
+    FilterTabs, MAX_PER_PAGE, PaginationMode, SharedRecordSource, SortDirection, Table, TableEvent,
+    TableQuery, TableSort, TableState,
 };
 use crate::sdui::{
     Closure, ComponentEvent, EventCtx, Language, Link, MountCtx, RenderCtx, SchemaRender, Text,
@@ -32,6 +32,7 @@ pub struct FlyTable {
     empty_heading: Option<Text>,
     empty_description: Option<Text>,
     sync_url: bool,
+    paginated: bool,
     language: Language,
     filter_options: Map<String, Value>,
     actions: Option<ActionState>,
@@ -64,6 +65,7 @@ impl FlyTable {
             empty_heading: None,
             empty_description: None,
             sync_url: true,
+            paginated: true,
             language: Language::default(),
             filter_options: Map::new(),
             actions: None,
@@ -111,6 +113,15 @@ impl FlyTable {
     pub fn pagination_mode(mut self, mode: PaginationMode) -> Self {
         self.pagination_mode = mode;
         self.base_defaults = self.base_defaults.clone().with_pagination_mode(mode);
+        self.sync_panel_defaults();
+        self
+    }
+
+    /// 几行的小表用：一次取回全部行，不渲染分页条与每页条数选择器。
+    // shortcut: 取数接口一次最多 `MAX_PER_PAGE` 条，超出时保留上一页、下一页，免得其余行无处可看；要真正不限条数得先给 `TableQuery` 加不分页的查询。
+    #[must_use]
+    pub fn without_pagination(mut self) -> Self {
+        self.paginated = false;
         self.sync_panel_defaults();
         self
     }
@@ -257,10 +268,18 @@ impl FlyTable {
         let mut table = (self.build)(&self.table)
             .stacked_on_narrow()
             .pagination_mode(self.pagination_mode)
-            .filters_layout_or(PanelDefaults::current().current_filters_layout())
-            .per_page_options_or([10, 25, 50, 100]);
+            .filters_layout_or(PanelDefaults::current().current_filters_layout());
+        table = if self.paginated {
+            table.per_page_options_or([10, 25, 50, 100])
+        } else {
+            table.per_page_options([])
+        };
         if !self.tabs.is_empty() {
             table = table.filter_tabs(self.tabs.clone());
+        }
+        // 分页表列多，用户要靠列设置收起；判定还要看筛选标签，所以放在它之后。
+        if !self.paginated {
+            table = table.column_settings_only_when_useful();
         }
         if self.table.has_active_filters() {
             table = table
@@ -317,10 +336,13 @@ impl FlyTable {
     }
 
     fn sync_panel_defaults(&mut self) {
-        let effective = PanelDefaults::current().apply_to_table_query_for_capabilities(
+        let mut effective = PanelDefaults::current().apply_to_table_query_for_capabilities(
             self.base_defaults.clone(),
             self.table.capabilities(),
         );
+        if !self.paginated {
+            effective.set_per_page(MAX_PER_PAGE);
+        }
         self.table.set_defaults(effective);
     }
 }

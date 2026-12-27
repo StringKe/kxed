@@ -20,6 +20,9 @@ export function nextFrame(callback: () => void) {
 
 const ACTIVE_MODALS = ['.kxed-modal:not([x-cloak], .kxed-modal-leave)', '.kxed-drawer:has(> .kxed-drawer-backdrop):not([x-cloak], .kxed-drawer-leave)', '.kxed-panel[data-kxed-drawer="open"] > .kxed-panel-backdrop:not([x-cloak], .kxed-motion-fade-leave)', '.kxed-expired'].join(',')
 
+// 只在窄屏盖住页面的底部抽屉。
+const NARROW_SHEETS = '.kxed-query-filter:not([x-cloak], .kxed-query-leave), .kxed-bar-filter-drawer:not([x-cloak], .kxed-bar-drawer-leave, .kxed-filter-modal-leave)'
+
 let mediaBound = false
 
 function bindScrollLockMedia() {
@@ -37,7 +40,7 @@ function hasVisible(selector: string): boolean {
 export function syncScrollLock() {
   if (typeof document === 'undefined' || !document.documentElement?.toggleAttribute) return
   bindScrollLockMedia()
-  const narrowFilter = typeof window !== 'undefined' && window.matchMedia?.('(width < 36rem)').matches === true && hasVisible('.kxed-query-filter:not([x-cloak], .kxed-query-leave)')
+  const narrowFilter = typeof window !== 'undefined' && window.matchMedia?.('(width < 36rem)').matches === true && hasVisible(NARROW_SHEETS)
   document.documentElement.toggleAttribute('data-kxed-scroll-lock', narrowFilter || hasVisible(ACTIVE_MODALS))
 }
 

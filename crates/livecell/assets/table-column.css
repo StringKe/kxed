@@ -100,12 +100,21 @@
   border-color: var(--kxed-ring);
 }
 
-/* 开关列：滑块旁写出当前状态的文字，两段文案按 :checked 只留一段。 */
+/* 开关列：滑块旁写出当前状态的文字，两段文案按 :checked 只留一段。
+   按文字基线对齐：居中排布时整块的基线落在滑块下沿，在单元格里会比同行文字高出几像素。 */
 .kxed-toggle-cell {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--kxed-space-2);
   white-space: nowrap;
+}
+
+.kxed-toggle-cell > .kxed-toggle {
+  align-self: center;
+}
+
+.kxed-table-cell > input.kxed-toggle {
+  vertical-align: middle;
 }
 
 .kxed-toggle-cell > .kxed-toggle:checked ~ .kxed-toggle-off,

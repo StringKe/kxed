@@ -114,7 +114,7 @@ async fn all_non_empty_table_hooks_render_in_exact_order_with_payload() {
         "class=\"kxed-table-toolbar-options\"",
         "data-hook=\"toolbar-end\"",
         "data-hook=\"indicators-before\"",
-        "class=\"kxed-table-filter-indicator\"",
+        "class=\"kxed-filter-chips\"",
         "data-hook=\"indicators-after\"",
         "data-hook=\"content-before\"",
         "class=\"kxed-table-scroll\"",

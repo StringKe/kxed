@@ -32,16 +32,18 @@ impl Repeater {
                 .data("kxed-compact-table", "true");
         }
         sink.render(view! {
-            <table ..table>
-                {Lazy::new(|s| self.render_table_head(ctx, s))}
-                <tbody>
-                    {Lazy::new(|s| {
-                        for (index, (item, key)) in items.iter().zip(keys).enumerate() {
-                            self.render_table_row(prepared, ctx, item, key, index, plan, s);
-                        }
-                    })}
-                </tbody>
-            </table>
+            <div class="kxed-repeater-table-scroll">
+                <table ..table>
+                    {Lazy::new(|s| self.render_table_head(ctx, s))}
+                    <tbody>
+                        {Lazy::new(|s| {
+                            for (index, (item, key)) in items.iter().zip(keys).enumerate() {
+                                self.render_table_row(prepared, ctx, item, key, index, plan, s);
+                            }
+                        })}
+                    </tbody>
+                </table>
+            </div>
         });
     }
 
@@ -94,6 +96,9 @@ impl Repeater {
         let mut row = AttrBag::new()
             .class(ElementKind::REPEATER_ROW.default_classes())
             .data("livecell-key", format!("repeater:{}:{key}", prepared.name));
+        if plan.draggable() {
+            row = row.data("livecell-reorder-index", index.to_string());
+        }
         if let Some(label) = self.item_label_for(item, &item_ctx) {
             row = row.data("repeater-label", label);
         }

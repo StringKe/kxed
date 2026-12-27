@@ -226,6 +226,45 @@
   }
 }
 
+/* 表单默认两列、放不下时一列。只在表单宿主（资源表单、弹窗与抽屉正文、跳转占位）及其内部直接放字段的容器上生效。选择器包在 :where() 里保持零特异度，[hidden]、紧凑间距、向导底栏与应用样式因此自然优先。 */
+/* 每个宿主重置列数，外层表单写的 Schema::columns 不会继承进弹窗。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) {
+  --kxed-form-cols: 2;
+}
+
+/* 18rem 是一列字段的最小宽度：容器窄于两列加间距时自动回落一列。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) {
+  display: grid;
+  gap: var(--kxed-space-4);
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, (100% - (var(--kxed-form-cols) - 1) * var(--kxed-space-4)) / var(--kxed-form-cols))), 1fr));
+}
+
+/* 非字段子元素整行，字段占一格，长字段整行。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) > :where(*) {
+  grid-column: var(--kxed-span-full, 1 / -1);
+  min-width: 0;
+}
+
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) > :where(.kxed-field) {
+  grid-column: var(--kxed-span-full, auto);
+}
+
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) > :where(.kxed-field-wide) {
+  grid-column: var(--kxed-span-full, 1 / -1);
+}
+
+/* 与 livecell.css 的栅格开关对齐同一条：开关沉到格底，与同排输入框的控件行对齐。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field:not(.kxed-field-inline))) > :where(.kxed-field-inline) {
+  min-height: var(--kxed-input-height);
+  align-self: end;
+}
+
+/* 表单里声明了列数的栅格，长字段没写跨列时占整行。 */
+:where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) .kxed-grid > .kxed-field-wide:not([style*="--kxed-span"]) {
+  grid-column: 1 / -1;
+}
+
 .kxed-sr-only-focusable {
   position: absolute;
   width: 1px;

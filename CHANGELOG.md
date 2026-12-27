@@ -10,6 +10,11 @@
 | --- | --- | --- |
 | 后台资源用了 `OperationAction`、`FormChangeHandler`、`create_form`/`edit_form`、`render_hook`、`hint_action` 或 `Section::heading_suffix` | 已统一为 `OperationAction::into_action()` + `ResourceContract::actions(&self)`、字段自声明 `.depends_on`/`.after_state_updated*`、`FormScope` + `form_for`/`validator_for`/`dehydrator_for`、`PageSlots` 与统一 `SchemaSlot`；容器 `visible_when`/`body_visible_when` 隐藏即不校验不提交 | [Livecell / SDUI / Fly 升级](docs/how-to/UPGRADING.md#livecell--sdui--fly-统一组合与契约升级) |
 | 插件表前缀、Identity 存储、Notify 批量、DomainEvents 订阅、事务或前端 SSR 脱水 | 统一走 `AppStorageDefaults` 与 `_` 表前缀；`IdentityPlugin::default()` 跟随 `identity.backend`；`Notify` 自定义后端须显式实现原子批量；`DomainEvents` 默认逐条投递（按实体水位须显式 `.latest_per_entity()`）；非 SQL 句柄写前拒绝 SQL 事务 | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
+| 表单、动作弹窗与抽屉没有写列数 | 默认变成宽屏两列、窄屏一列。要单列时写 `Schema::columns(1)`，长说明的 `Placeholder` 加 `.column_span_full()`。按单列位置做的截图和走查要重做 | [表单列数](crates/livecell/docs/SDUI-FORMS.md#表单列数) |
+| 列表没有显式指定筛选排布 | 默认由折叠面板改为顶部筛选栏，主行改动即生效、没有「查询」按钮。查大表想先攒条件时改用 `FiltersLayout::Query` | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
+| 列表在手机宽度（36rem 以下）使用 | `Bar` 筛选收进底部抽屉，改完要点「查询」。转成卡片的表格不显示列设置，默认隐藏的列在手机上打不开。窄屏走查与用例要改 | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
+| 详情页有关联子表，或表格开了多选 | 子表的新建和页面动作移到表格工具条，简单子表与自定义页关了分页的简单 `FlyTable` 不再有列设置。选中行后行内操作和单行写入的列控件停用，多选文案写明本页。按页头位置、「全选」或「n selected」查找的测试要改 | [关联子表](crates/livecell/docs/FLY.md#关联-crud-页面)和[批量操作条](crates/livecell/docs/SDUI-TABLES.md#批量操作条) |
+| `Repeater` 写了自定义 `reorder_action` | 参数 `[index, key, 偏移]` 里的偏移现在可能是任意非零整数，组件要按移动处理，不能只认 ±1。内置的 `$field.reorder` 也从互换改为移动 | [条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
@@ -31,6 +36,10 @@
 ### 新增
 
 - **共享 SQL 复式账本单写者指引与多进程归属用例（`kxed-ledger`）**。补充共享 SQL 的归属前提、只读路径区分（`events_since` 不抢占 `fence`，`account`/`trial_balance` 会触发分片认领）与安全交接步骤，并新增三进程共享 SQL 归属与交接集成测试 `ledger_multiprocess_sql_ownership`。见[共享 SQL 的单写者与安全交接](crates/ledger/docs/LEDGER.md#共享-sql-的单写者与安全交接)与[账本教程](docs/guide/27-ledger.md)。
+
+- **页头可以放带当前查询的链接（`kxed-livecell`：`fly`、`sdui::table`）**。`ResourceAction::page("export").query_link(url)` 渲染成链接，地址带上表格此刻的筛选、搜索与排序，不带分页，用于下载走应用自己路由的列表。自定义页面用 `PageContract::query_link_table` 指定表格，仪表盘用 `DashboardContract::header_links` 按当前筛选给出链接。`TableState::url_with_query(base)` 是同一个地址的取法。用法见[下载走自己的地址](crates/livecell/docs/FLY.md#下载走自己的地址)。
+
+- **Repeater 支持拖动排序（`kxed-livecell`：`sdui::fields`、`browser`）**。卡片、表格与一维数组三种布局的每一行，操作区里多一个拖动手柄，上移、下移按钮保留给键盘与读屏。`without_reordering()` 时没有手柄。用法见[条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序)。
 
 - **页签可以分组，并按组筛选（`kxed-livecell`：`sdui`）**。用法见[折叠、页签与步骤](crates/livecell/docs/SDUI-DISPLAY.md#折叠页签与步骤)。
   - `Tab::group(name)` 与 `LocalizedLocale::group(name)` 把相邻的同组页签包进一个浅色圆角框，颜色按蓝、紫、青轮换。组名写在框的最前面，`without_group_labels()` 不显示它。没有分组的页签外观和 DOM 不变。
@@ -100,7 +109,10 @@
   - 选项类字段（`Select`、`Radio`、`ToggleButtons`、`SegmentedControl`、`CheckboxList`、`ChipGroup` 等）在声明选项时登记选项文字，`from_schema` 与 `form_fields` 显示的条目据此把取值换成选项文字；不在选项里的存量取值原样显示。`from_schema` 的布尔与日期字段改用对应条目，默认 `columns_md(2)`。用法见[表单投影](crates/livecell/docs/SDUI-CHARTS.md#从表单生成详情和列)。
 - **`Section` 标题后可以放控件，正文可以按字段值收起（`kxed-livecell`：`sdui::layouts`）**。
   - 现已统一由 `Section::header_actions(slot)` 与 `Section::body_visible_when(Condition)` 承载，且容器条件统一向子字段传播（隐藏即不校验不提交，`.saved(true)` 显式保留；纯视觉折叠用 `collapsed()`）。用法见[分节](crates/livecell/docs/SDUI-LAYOUT.md)。
+  - `header_actions` 里的控件靠标题栏行尾对齐，与标题垂直居中，例如启用开关。折叠分节里控件改排在正文最前面并独占一行。
   - 没用这些方法的 `Section` 输出不变。
+- **自定义页面的小表可以关分页（`kxed-livecell`：`fly`）**。`FlyTable::without_pagination()` 一次取回全部行，不渲染分页条与每页条数选择器。一次最多 100 条，超出时仍显示上一页、下一页。
+- **表格标题带内边距（`kxed-livecell`：`sdui::table`）**。`caption` 的内边距与单元格一致，随密度变化。
 - **小游戏社交竞技与裂变协议扩展及分享返回修复（2026-12-22，`@kxed/solid@0.0.19-alpha.2`、`@kxed/game-core@0.0.19-alpha.6`）**：
   - `@kxed/solid`：`SubAppLifecycleEvent` 新增 `SubAppRewardGrantedEvent`（`type: 'reward_granted'`），`SubAppPlayerInfo.avatarNo` 收紧为正整数 `number`。
   - `@kxed/game-core`：修复 `invokeGameShare` 忽略宿主返回值导致取消分享或旧宿主无返回被误判为成功的问题，取消返回 `{ shared: false, method: 'cancelled' }`，旧宿主无返回按 fail-closed 返回 `{ shared: false, method: 'none' }`，且不透传发放凭证；新增 `getDailyConfig`、`queryLeaderboard`（真实玩家与不占名次的系统目标分判别联合）、`setRegionState`、`getRewardPolicy`、`requestReward`（必填 `idempotencyKey` 且仅认后端有效 `grantToken`）、`checkRewardStatus`、`openAuth`、`onRewardGranted` 及对应类型与常量；扩展 `getSessionTicket`（支持 `mode`/`periodId` 隔离缓存）、`submitScore` 与 `reportMilestone` 服务端回执解析，扩充 `DEFAULT_ALLOWED_GAME_EVENTS` 社交营销白名单，独立运行（`standalone`）全部安全降级且保持旧游戏兼容。
@@ -689,7 +701,7 @@
 - **列级 `record_title()`（`kxed-livecell`：`sdui::Table` 各列）**。标了它的列承接整行点击（`record_url` / `record_action`）并做窄屏卡片标题；没有列标它时仍取第一个未被 `hidden_on_narrow` 收起的列。首列是徽标、状态这类辅助列、主标识在后面时使用。
 
 - **`Table::without_column_settings()`；内嵌关联子表显示说明文字（`kxed-livecell`：`sdui::table`、`fly`）**。
-  - `without_column_settings()` 让工具条不放列设置面板。`EmbeddedRelation` 子表页头原本只在有动作时出现，现在 `ListPage::subheading(..)` 设了说明也会出页头，说明在左、主操作在右，仍不出标题。
+  - `without_column_settings()` 让工具条不放列设置面板。`EmbeddedRelation` 子表设了 `ListPage::subheading(..)` 就出页头显示说明，仍不出标题。
 
 - **游标分页显示当前页码与条数范围（`kxed-livecell`：`sdui::table`）**。
   - 游标模式的分页条在上一页、下一页之间显示当前页序号，左侧写「第 a-b 条」（新文案键 `sdui-pagination-range`），仍不数总数。
@@ -807,6 +819,11 @@
 
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 
+- **账户卡片改两列，字段说明收进问号（`kxed-livecell`：`sdui::account`；`kxed-plugins`：`livecell::fly`）**。账户页里两个及以上字段的表单宽屏两列、窄屏一列，字段数为奇数时首个字段占整行（改密即「当前密码」整行、两个新密码同行），单字段表单仍是单列，API 令牌页的名称与有效期同样改两列并补上必填星号。新增 `AccountInput::tooltip`，账户页改密的密码要求与重新生成恢复码的说明改用它。注册页与首次设密页仍用 `helper` 一直显示。
+- **功能开关页开关靠右（`kxed-plugins`：`settings`）**。名称与说明在左、开关在右，开关尺寸与表单 `Toggle` 相同，分组标题下加 1px 分隔线。按旧位置做的截图和走查要重做。
+
+- **条目的上移、下移到头时禁用而不是隐藏（`kxed-livecell`：`sdui::fields`）**。`Repeater`、`Builder`、`KeyValue` 与 `FileUpload` 有两条及以上时，每条都带两个键，首条的上移与末条的下移是禁用态，各行按钮列位一致。按 `aria-label` 数这两个键的用例要重数。
+
 - **Livecell / SDUI / Fly 统一动作、Schema 插槽、字段联动与页面组合（`kxed-livecell`、`kxed-macros`、`kxed-plugins`、`kxed-spreadsheet`）**。逐项替换对照见[升级指南](docs/how-to/UPGRADING.md#livecell--sdui--fly-统一组合与契约升级)。
   - **统一 Action**：删除丢弃闭包的 `OperationAction::resource_action(&self)` 与孤立 `$operation.<name>.confirm` 路径，改为无损 `into_action()` / `From<OperationAction<I>> for ResourceAction`；`ResourceContract::actions(&self)` 改为实例方法；`OperationAction` / `ResourceAction` 实现 `SchemaComponent` 可直接嵌入字段与分区插槽并自动收集；`PageActions` 与 `FlyTable::actions` 原生支持自包含执行；Bulk 两步预览强制校验目标绑定；新增 `OperationTargetCtx` 与 `authorize_target(...)` 分离渲染期目标可见性判断与提交期带已校验表单数据的 `authorize(...)`。
   - **统一 Schema 组合与清晰可见性/校验语义**：新增 `SchemaSlot` / `IntoSchemaSlot<M>` 统一接入 8 个字段/条目插槽与 `Section::{header, header_actions, footer}`、`CollapsePanel::{content, extra}`、`Drawer::{header_actions, footer}`、`Modal::footer`、`Table::{toolbar, header, footer}`（默认 HTML 转义并在收集模式穿透）；删除 `hint_action.rs`、`Field::after_label_component`、`Section::heading_suffix`；容器 `visible_when` / `body_visible_when` 统一向子字段传播（隐藏即不校验不提交，`.saved(true)` 显式保留；纯视觉折叠用 `collapsed()`）；`ResourceContract` 删除 8 个拆分表单/校验/脱水方法，统一为 `FormScope` + `form_for` / `validator_for` / `dehydrator_for`。
@@ -822,6 +839,40 @@
   - **Spreadsheet 异步导入模式**：`execute_streaming_import` 严格按 `AsyncImportRequest.mode` 执行提交与回滚，忽略冲突的 `ImportOptions.mode`。
   - **Resident 错误分类与 Task/Cron 策略**：处理器执行后出站应答解码失败改报 `ResidentCallError::ReplyUndeliverable`（`Indeterminate`，`may_have_executed() == true`）并在解码后统计指标；`TaskSpec` 唯一键与互斥策略由统一提交策略解析作用于直接/批量/`.then`/`.catch`/定时触发，内存模式在注册前拒绝声明互斥或唯一键的定时计划。
   - **错误码、时间分桶与客户端/SSR 契约**：`CallFailure` 新增 `error_code(&self) -> &str` 保留动态业务错误码（`code()` 继续作低基数指标分类）；`floor_bucket_secs` 对非整秒 `Duration` 返回 `None`（新增 `floor_bucket_ms` / `floor_bucket_nanos`）；`@kxed/solid` 的 `createSsrDehydrationStore` 仅保留单一作用域键；Vite 与 `WebSsrPlugin` 共享 `server/build-id` 入口清单契约；`InspectPlugin` 默认旁路采集不再向 HTML 注入 DebugBar 脚本。
+
+- **表单默认宽屏两列、窄屏一列（`kxed-livecell`：`sdui`、`fly`）**。
+  - 资源表单、`render_form`、动作弹窗与抽屉里直接放字段的容器，放得下两个 18rem 的列时排两列。详情、`Infolist`、账户页、筛选、行内编辑与表单外的 `Schema` 不变。
+  - 新增 `Schema::columns(n)`：整张改单列写 `columns(1)`。单个字段占整行用 `column_span_full()`，长内容字段改回半宽用 `column_span(1)`。
+  - `Textarea`、`RichText`、`CodeEditor`、`Markdown`、`FileUpload`、`ImageUpload`、`KeyValue`、`Repeater`、`Builder`、`CheckboxList`、`Transfer` 与 `Mentions` 占整行，在声明了列数的 `Grid`、分节和字段组里没写跨列时同样占整行。跳转占位按同一规则画，`FusedGroup` 与折叠面板标题不再画成两列并排。
+  - 弹窗与抽屉正文里直接放的多个字段之间新增 16px 行距。
+  - `Placeholder` 按普通字段占一格，长说明要自己加 `column_span_full()`。
+
+- **表格默认筛选排布改为顶部筛选栏，主行改动即生效（`kxed-livecell`：`sdui::table`、`fly`）**。
+  - `FiltersLayout` 与 `PanelDefaults` 的缺省值由 `Panel` 改为 `Bar`。要折叠面板时写 `filters_layout(FiltersLayout::Panel)` 或 `FilterBar::panel()`。
+  - `Bar` 主行不再渲染「查询」。单选、三态、日期与日期范围一选就查，文本按回车或失焦提交，批量文本失焦提交。
+  - `Bar` 主行与 `Panel` 里的多选（含可搜索多选）在下拉收起时整组提交一次；数值区间在回车或焦点离开整组时两端一次提交。
+  - 「重置」保留；高级抽屉与高级搜索仍攒草稿，点抽屉底部的提交键生效。`BarFilter` 同此。
+  - `CustomFilter` 在 `Bar` 主行与 `Panel` 里不用给字段声明回传，change 即生效。
+  - 复合条件格里某一维直接写入值后，同组其他维度的旧条件退出查询。「重置」同时改写 field store 里的即时筛选值与搜索词，重挂回放不再带回旧条件。
+  - 按「查询」按钮驱动 `Bar` 主行的测试要改成改值或回车。
+
+- **手机宽度上 `Bar` 筛选收进一个底部抽屉（`kxed-livecell`：`sdui::table`）**。用法见[筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器)。
+  - 36rem 以下栏里只常显搜索框和带已生效条数的「筛选」键。基础与高级筛选在同一个抽屉里，改完点「查询」一次生效并收起；宽屏主行仍选完即生效。
+  - 新增 `TableFilter::has_draft`，返回 `false` 的筛选器窄屏留在栏里。`CustomFilter::make` 属于这种，要进抽屉改用 `CustomFilter::bound`。
+  - `Table::stacked_on_narrow()` 的表格转成卡片后不显示列设置。
+  - `Query` 查询卡的列数改在卡片宽度 62rem 与 36rem 处切换（原为 62rem 与 40rem），36 到 40rem 的卡片从一列变为两列。
+
+- **嵌入式子表默认只占工具条一行（`kxed-livecell`：`fly::resource`、`sdui::table`）**。
+  - 详情页页签里的列表把新建、回收站切换和全部 `Page` 动作并成一组放在表格工具条右侧，不用写 `in_toolbar()`，超过 3 个时收进「More」。页头只在有说明时渲染。用 `PageSlots` 覆写了 `header`、`actions` 或整块替换 `content` 的列表，默认动作仍在页头。独立列表页不变。
+  - 子表与自定义页关了分页的 `FlyTable` 没有搜索、筛选器、高级搜索、筛选标签和 `hidden_by_default()` 列时默认不放列设置。要放就写新增的 `Table::with_column_settings()`，`reorderable_columns()` 与 `pinnable_columns()` 也照常放。
+
+- **表格多选写明范围是本页，选中时停用单行操作（`kxed-livecell`：`sdui::table`）**。
+  - 缺省文案改为「已选本页 n 项」「全选本页 n 项」，表头全选框的可访问名称改为「全选本页」。新增键 `sdui-table-selected-page`、`sdui-table-select-page`、`sdui-table-select-page-count`；覆盖过 `sdui-select-all`、`sdui-action-bar-selected` 来改 `Table` 文案的应用改覆盖新键。`List` 与 `CheckboxList` 不变。
+  - 有选中行时每一行的行操作区整组 `inert`，`ToggleColumn`、`CheckboxColumn`、`ActionToggleColumn`、`SelectColumn`、`TextInputColumn` 与 `NumberInputColumn` 禁用，`ActionSelectColumn` 降级为只读徽章，清除选择后恢复。行选择框与进详情不受影响。
+
+- **有记录入口的表格整行可点（`kxed-livecell`：`sdui::table`、`browser`）**。用法见[工具栏和列](crates/livecell/docs/SDUI-TABLES.md#工具栏和列)。
+  - 声明了 `record_url` 或 `record_action` 的行，此前只有标题列的链接文字能点，其余格子点了只高亮。现在点行内任意非交互区域都触发这个链接。按钮和别的链接不受影响；选择格、展开格、操作格与带开关、输入框、下拉的格子整格不跳转。DOM 里仍只有标题列一个链接，它多了 `data-kxed-row-link` 属性。
+  - 这些行点单元格不再聚焦单元格和高亮整行。没有记录入口的表保留这两种行为，但不再显示手型指针。
 
 - **没有注册 `App::report_errors` 时，后台失败也写 `error` 日志（`kxed-core`、`kxed-runtime`、`kxed-plugins`）**。字段与脱敏范围见[没有注册回调时的日志](crates/core/src/report/README.md#没有注册回调时的日志)。
   - 任务结算为 `failed`、`dead` 或 `lost` 时写一条 `Task failed`，带 `task_id`、`name`、`status`、`code` 与 `error`。此前只计指标，日志里没有记录。注册了回调的应用不写这条。
@@ -944,12 +995,12 @@
 - **文件上传改为虚线拖放框（`kxed-livecell`：`sdui::fields`）**。`FileUpload` 与图片上传的选择区画成虚线框，里面依次是上传图标、浏览器的文件状态文字与图片尺寸提示，原生「选择文件」按钮隐藏，点击与拖放仍落在 file input 上。
 - **详情复制键缩小并与首行文字对齐（`kxed-livecell`：`sdui::infolist`）**。条目复制图标改为 12px，键的中线与值首行文字的中线重合。
 - **功能开关页每项改为子卡片（`kxed-plugins`：`settings`）**。每个开关画成描边子卡片，底栏左侧是生效态徽标与说明，右侧是范围覆写与「恢复默认放量」。删除「放量与生效态」标签及其文案键 `features-status-label`。
-- **行内「更多」改为描边下拉键，操作列显示表头（`kxed-livecell`：`fly::resource`、`sdui::table`）**。行内「More」从 subtle 灰色文字键改为 default 变体的描边小键，箭头小一档、取占位灰。操作列表头不再只对读屏可见，直接显示 `row_actions_label`（缺省「操作」）。
+- **行内「更多」与「列设置」改为图标键，操作列显示表头（`kxed-livecell`：`fly::resource`、`sdui::table`）**。行内「更多」只显示横向三点（subtle sm ActionIcon），表格工具条的列设置入口只显示分栏图标（新增 `icons::columns_3()`，名称 `columns-3`）；两者只保留可访问名、不带悬停说明，页头「更多」仍是文字键。按可见文字查找这两个按钮的测试要改用可访问名。操作列表头不再只对读屏可见，直接显示 `row_actions_label`（缺省「操作」）。
 - **行内状态下拉显示药丸底色（`kxed-livecell`：`sdui::table`）**。`ActionSelectColumn` 的触发键由 subtle 改为 light 变体，与只读降级徽章同形。
 - **表单底栏不再吸底（`kxed-livecell`：`sdui`、`fly`）**。新建、编辑页与分步表单的提交区跟在表单末尾，上方一条分隔线，长表单里不再盖住最后几个字段。
 - **`NumberInput::without_controls()` 与日期范围连接词改色（`kxed-livecell`：`sdui::fields`）**。新增 `without_controls()` 去掉加减键，同 Mantine `hideControls`，缺省仍显示。日期范围的「至」改为常规字重与占位色。
 - **分页禁用键保留白底与描边（`kxed-livecell`：`sdui::pagination`）**。上一页、下一页禁用时只把不透明度降到 0.4，不再换成灰底。
-- **筛选栏字段不足一行时按钮靠右（`kxed-livecell`：`sdui::table`）**。字段保持 20rem 定宽靠左，查询、重置按钮留在右侧，不再紧跟最后一个字段。
+- **筛选栏字段不足一行时按钮靠右（`kxed-livecell`：`sdui::table`）**。字段保持 20rem 定宽靠左，重置按钮留在右侧，不再紧跟最后一个字段。
 - **统计卡下钻箭头改为向右箭头，文字链可带图标（`kxed-livecell`：`sdui::widgets`、`sdui::actions`）**。可点的 `Stat` 标签后的 `>` 换成 Lucide `arrow-right`。文字链 `Link` 的 `.icon(..)` 图标比正文小一档、与文字同行居中。
 
 - **Fly 审计日志列表与详情重排（`kxed-livecell`：`fly::ops`；`kxed-plugins`：审计存储）**。
@@ -985,7 +1036,7 @@
   - 这个入口只链到 Hub 根地址，不是应用列表；顶栏按钮、窄屏抽屉底部入口与应用切换器底部链接的图标由 9 点网格改为主页图标，文案由「应用启动器」改为「工作台」（en `Workspace`）。
   - i18n 键 `fly-app-launcher`、`fly-app-launcher-open` 改名为 `fly-workspace`、`fly-workspace-open`，覆盖了旧键的应用改用新键。
   - `Layout::app_launcher(url, label)` 传入的 `label` 照旧优先。
-  - 表格筛选文档新增布局选用规则：筛选条件超过 3 个或查询大表用 `FiltersLayout::Query`，其余用 `FiltersLayout::Panel`。
+  - 表格筛选文档新增布局选用规则：筛选条件超过 3 个或查询大表用 `FiltersLayout::Query`，其余用默认的 `FiltersLayout::Bar`。
 
 - **`Action` 的 Modal 关着时不再预渲染面板（`kxed-livecell`：`sdui::actions`、`store`）**。
   - 弹窗只渲染开合隐藏 input 与遮罩外壳；打开时把 `$ui:modal:<action key>` 记为打开并立即回传，服务端整页重绘只给这一个弹窗渲染面板，关闭后面板随下一次重绘卸下。
@@ -1011,8 +1062,8 @@
 - **单行筛选栏主行的控件用字段标题当占位（`kxed-livecell`：`sdui::table`）**。标签只给读屏器后，文本、数字区间、日期、批量文本的占位改为字段标题，下拉与三态未选时显示标题而不是「全部」，日期区间两端都空时只显示标题。筛选器自带的 `.placeholder(..)` 挪到这一格的悬停提示。抽屉和其他排布不变。
 - **可清除 `Select` 的清除键点了能清空值，并占箭头的槽位（`kxed-livecell`：`sdui::fields`）**。清除键和多选标签的移除键不再拦住 click 冒泡，runtime 能收到并派发清空事件；触发器跳过来自这两个键的点击，清空时不会展开浮层。清除键贴右、垂直居中，和箭头在同一位置。
 - **单行筛选栏并入工具条，高级搜索默认右侧抽屉，详情页头主动作实心（`kxed-livecell`：`sdui::table`、`fly::resource`）**。
-  - `FiltersLayout::Bar` 的筛选栏和搜索框、列设置排在工具条同一行，去掉卡片边框，字段标签只给读屏器；生效胶囊条移到工具条下方。没有基础筛选时栏里只放高级入口，不出「重置」「查询」。
-  - 工具条按自然宽度排不下一行时只退成两行：第一行搜索框和右侧按钮，第二行筛选栏铺满工具条；「重置 / 查询 / 高级搜索」紧跟最后一个字段，同一行有位置就不单独掉行。36rem 以下的窄屏排布不变。
+  - `FiltersLayout::Bar` 的筛选栏和搜索框、列设置排在工具条同一行，去掉卡片边框，字段标签只给读屏器；生效胶囊条移到工具条下方。没有基础筛选时栏里只放高级入口，不出「重置」。
+  - 工具条按自然宽度排不下一行时只退成两行：第一行搜索框和右侧按钮，第二行筛选栏铺满工具条；「重置 / 高级搜索」紧跟最后一个字段，同一行有位置就不单独掉行。36rem 以下的窄屏排布不变。
   - 内置审计日志页的「动作」筛选收进高级筛选，工具条主行只留类型和记录时间，1440 宽下排得进一行。
   - `AdvancedSearch` 默认呈现从居中弹窗改为右侧抽屉，要弹窗写 `.modal()`。`Bar` 下同时有 `.advanced(..)` 筛选和 `.advanced_search(..)` 时并成一个入口、一个面板，`.advanced(..)` 的字段排在业务表单前面。
   - 详情页头第一个平铺的 `Color::Primary` 动作（没写变体时）画成实心按钮，其余保持描边。
@@ -1050,7 +1101,7 @@
   - 删除 `data-kxed-scroll-end`。自定义样式读它的，改读 `data-shadow-end`；没有固定列的表格不再写任何阴影属性。
 
 - **没写排布的 `FilterBar` 跟随宿主默认（`kxed-livecell`：`sdui::table`、`fly`）**。
-  - `FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Panel`），Fly 之外的表格仍是 `Bar`；显式选了排布的照旧优先。
+  - `FilterBar::new()` 不再固定为显式 `Bar`：没调 `.bar()`、`.query()`、`.light()`、`.panel()` 或 `.layout(..)` 时，Fly 列表页按 `PanelDefaults::filters_layout` 排布（缺省 `Bar`），Fly 之外的表格是 `Bar`；显式选了排布的照旧优先。
 
 - **Livecell 浮层定位改用 `@floating-ui/dom`（`kxed-livecell`：浏览器运行时）**。
   - Tooltip、Select 与日期等选择器、Menu、子菜单、Disclosure、表格列设置与筛选面板、提及、应用切换器共用的 JS 定位从自写计算换成 Floating UI 1.8.0 的 `computePosition` 与 `autoUpdate`（`offset`、`flip`、`shift`、`size`、`arrow`），方向、对齐、贴边留白 8px、朝上不压住 sticky 顶栏、与触发器等宽、放不下时限高出滚动条等行为不变。
@@ -1450,6 +1501,18 @@
 
 - **`also_bulk` 动作多行预览不再误执行写操作，标准列表页与独立表行为统一（`kxed-livecell`：`fly`）**。修复 `ActionScope::Record` 动作搭配 `.also_bulk()` 开启两步预览（`.with_preview()` 或 `OperationAction::preview()`）时，独立表（`FlyTable`）多行预览误直接执行写处理器、标准列表页（`ListPage`）多行预览因目标类型不匹配而失败的问题；统一按阶段隔离预览与执行，批量栏改为逐行只读预览并汇总确认摘要及逐行 `confirm_token`，确认后再逐行授权执行并在执行或部分失败后作废旧预览态。
 
+- **批量条的气泡确认与菜单不再被表头盖住（`kxed-livecell`：`assets`）**。行数少时，吸底批量条向上弹出的 `Popconfirm` 和「更多」菜单被吸顶表头遮住。吸底条的层级现在高于表头，仍低于顶栏与固定列里展开的行菜单。
+
+- **批量动作有跳过或失败时收起确认弹窗（`kxed-livecell`：`fly`）**。批量动作返回错误后，弹窗的打开状态没有清掉，重新勾选任意一行它会自己弹出来。现在动作执行过就关闭弹窗并刷新列表，结果用通知显示，填过的内容留到下次打开。
+  - 带 `BulkReport` 且逐条列出失败记录时，失败的行保持勾选，其余情况清空。
+  - 错误用 `on_field` 指向弹窗里的字段时视为没有执行，弹窗和勾选都保留。原来勾选会被清空，弹窗随之消失。
+  - `FlyTable::actions` 的批量动作失败后同样关闭弹窗并刷新表格。它的任何动作成功后都清空勾选，包括行动作，与列表页一致。
+  - 回执里只有一条失败、带着自己的原因且没有未尝试记录时，通知写成功数与失败数，不再写「后续 0 条未尝试」。
+  - 该返回什么见[批量动作的返回值](crates/livecell/docs/FLY.md#批量动作的返回值)。
+
+- **Repeater 排布与表单跳转占位（`kxed-livecell`：`assets`、`browser`）**。「新增」按钮取自然宽度，不再拉满整行。没有任何按钮的单行卡片不再留一条空按钮栏。表格布局的行按钮与输入框同一条中线，窄屏放不下时只有表格横向滚动，不再把输入框压到读不出值。表单页的跳转占位与实页同列位、同纵向起点，混合表单、`Grid` 里放分组的表单、`plain` 与 `compact` 分节、`Fieldset`、`Grid` 里只有 Repeater 条目或收起的 `Collapse` 面板才带分组的表单、窄屏的步骤条和折行的编辑页页头都一样。编辑页页头是否折行按固定按钮宽估算，按钮文字很长时可能差一行。
+- **整页表单底栏与字段左缘对齐（`kxed-livecell`：`assets`）**。顶层有带框分节或页签的表单，底栏按钮从字段那一列排起，不再退到页面内容边。分节全是 `compact()` 时，裸字段与底栏按 compact 的内边距缩进。
+
 - **框架核心正确性、取消回收与交付检查修复（`kxed-ledger`、`kxed-core`、`kxed-runtime`、`kxed-plugins`、`kxed`、`@kxed/capacitor`、`@kxed/rpc-client`）**。
   - **Ledger 待提交可见性（F01）**：分片内拆分已确认与待确认引擎，落盘回执前读请求只见已确认余额、重复请求共享等待回执不再提前返回 `Exists`，等待时不持提交器锁，失败唤醒全部等待者并隔离失败分片。
   - **BatchIngest SQLite 原子入队（F02）**：`enqueue_many` 放入单一事务，确认回滚后才报 `NotExecuted`（结果不明报 `BackendIndeterminate`），`flush()` 向上传播积压查询错误。
@@ -1461,6 +1524,19 @@
   - **TCP 取消窗口回收与 HTTP 半开探测归还（F16/F17）**：TCP 连接接管请求四态生命周期，外层取消按同宽限规则回收窗口并吸收迟到回包；HTTP Client 解耦半开探测名额归还与上游失败计数，`TooLarge`/取消/早退不再锁死半开状态。
   - **Cache SQLite `SortedSet` 集合级 TTL（F32）**：新增与累加成员在同一事务内继承集合期限，与内存后端一致。
   - **前端传输取消与混合重连、SSR 语言协商、特性导出与交付检查（F18/F19/F22/F24/F28–F31）**：Capacitor 传输每次异步等待后重检 `AbortSignal`；`hybridTransport` 保留 `noAutoReconnect`；Web SSR 共用完整 `RequestLanguage` 协商（含 `?locale=`）；补齐 `identity-*`/`dns`/`web-ssr`/`domain-events` 特性导出与测试声明；对齐 Dockerfile 1.101.0、`deploy/compose/smoke.sh` 严格错误传播与精确 JSON 数值比较、`crates/view/README.md` 测试命令及 `clients/Cargo.lock`。
+- **折叠里的字段出错时自动展开（`kxed-livecell`：`sdui`）**。此前服务端返回的错误字段如果都在收起的可折叠分节、`Collapse` 面板、Repeater 或 Builder 条目里，页面不展开也不聚焦，看上去像提交没有反应。现在一次提交后，所有含错误的收起区块都由外到内展开，焦点落在第一个出错字段。手风琴只能开一个面板，展开其中第一个有错误的。错误都在未选中的局部页签里时才切页签。上传未完成时的定位同样会展开。`disabled` 的 `Collapse` 面板保持原样，改为定位下一个错误。`live()` 的 `Collapse` 因此展开时只暂存开合，随下一批次提交。开合还没送到服务端时（含手动开合可折叠分节与面板），重绘保留浏览器里的状态。同一路径随后有显式更新时，丢掉暂存的旧值。
+- **`extra_attribute` 写 `style` 或 `class` 不再顶掉框架的值（`kxed-livecell`：`sdui`）**。此前字段或详情条目同时写 `column_span_full()` 与 `extra_attribute("style", ..)` 时跨列失效，写 `class` 时组件自己的类名整个被换掉；表格列与操作同样如此。现在两者合并，框架的值在前。自定义字段可用新增的 `AttrBagExt::extra` 与 `AttrBagExt::base_style` 得到同样的合并。见[样式与资产](crates/livecell/docs/SDUI.md#样式与资产)。
+- **同一个字段摆了两份草稿控件时，提交用户改过的那一份（`kxed-livecell`：`sdui::table`、`browser`）**。基础筛选与高级搜索声明同一个键（或同页另放一个同键的 `AdvancedSearchPanel`）时，此前只读页面上靠前的那份，在高级搜索里填的值被旧值顶掉。`Bar` 抽屉与面板也不再为表单已声明的键另放一份基础控件。
+- **多选筛选选两项以上不再查不到数据（`kxed-livecell`：`sdui::table`）**。`SelectFilter::multiple` 的键在 `with_defaults` 里没有数组默认值时，此前从地址 `f_<键>=a,b` 读回的是一整个字符串，`MemoryRecords` 与 `SeaOrmStore` 都按单个值去比，结果为空，控件也显示成没选。现在多选键一律读成数组，只选一项时也是单元素数组。自己读 `query.filter(..)` 的数据源改用 `TableQuery::filter_strings`。自定义多选筛选器覆写新增的 `TableFilter::multi_keys`，手写 `TableCapabilities` 的用 `multi_filters`。
+- **`MemoryRecords` 的布尔与数字列能按三态和下拉筛选（`kxed-livecell`：`sdui::table`）**。此前没给类型化默认值时，拿字符串 `"true"`、`"1"` 与记录里的布尔、数字直接比，`TernaryFilter` 选「是」「否」都是 0 条。现在按记录的类型解读，`_ne` 后缀同样，与 `SeaOrmStore` 一致。
+- **表格与筛选的排布和焦点（`kxed-livecell`：`sdui::table`、`browser`）**。
+  - `Table::stacked_on_narrow()` 在 36rem 以下：表格标题不再竖排成一行两个字；没有排序列时卡片上方不再留空条；悬停、高亮与选中填整张卡片，不再逐格成块。
+  - 宽屏开关列的滑块与状态文字同其他单元格对齐。
+  - 选中、悬停与高亮的底色画在整行上，单元格透明，非整数缩放时列边不再有竖线，固定列与同行同色。应用样式按单元格改这些底色的，改为在 `.kxed-table-row` 上设 `--kxed-table-row-bg`。空态、错误与加载行悬停不变色。窄屏卡片同时高亮又选中时，与宽屏一样显示高亮色。
+  - 多选与可搜索下拉未选时的占位文字按占位色显示，页面上没有树控件时此前是正文色。
+  - 悬停说明贴着横向滚动区右缘时不再撑出滚动条、挤动表格。
+  - 日期区间应用、弹层里提交后换页，焦点回到打开弹层的按钮，不再落到页面根。
+- **表格选中合计不再把开关列算进去（`kxed-livecell`：`sdui::table`）**。此前行里任何打勾的框都算选中，带开关列的表格什么都没勾也显示「已选 N 行」。现在只认行选择框与 `aria-selected` 行；合计条只显示各数值列合计，已选行数由批量操作条显示。
 
 - **局部更新之后，浏览器不再停在旧画面（`kxed-livecell`）**。用 `ctx.patch`、`ctx.morph` 或 `realtime` 改过页面的一块后，如果下一次整页渲染与更早那次相同，服务端此前会认为没有变化，浏览器一直显示局部更新的内容。例如卡片先打开再关闭，页面仍显示打开。现在局部更新送达后的下一次整页渲染固定带完整页面，返回错误或校验失败时也一样。
   - `LiveTest::html()` 在每条命令返回后都是最新的整页内容，包括期间由推送触发的渲染。应用测试断言画面时用它或 `assert_see`，不要在 `effects()` 里找整页 `Effect::Morph`：画面没变时回执不带更新，有变化时通常只带局部补丁。
@@ -1811,7 +1887,7 @@
 - **表格面板筛选里的文本框与日期区间不生效（`kxed-livecell`：`sdui`；`kxed`：`livecell-fly`）**。
   - `Panel` 排布没有提交按钮，操作日志页的对象、记录标识、操作者筛选和 `DateRangeFilter` 的起止日期以前改了也不回传，表格不刷新。
   - 现在它们按 change（回车或失焦）回传；三个文本框回显已生效的值，包括直接打开带筛选参数的地址，删空后回车即去掉该筛选。
-  - 即时回传的日期字段在月历上选日改走 `field:` 更新，表格能收到。自己用 `CustomFilter::bound` 写的面板筛选需在 `is_drafting()` 为假时给字段加 `live_with(LiveBinding::new().on_change())`。
+  - 即时回传的日期字段在月历上选日改走 `field:` 更新，表格能收到。
 
 - **Livecell 表格与列表**。基础表格按密度设置表头和单元格间距。搜索框与筛选入口、全选框与行复选框分别同色。空状态、读取失败和无权限提示在窄屏上也占满一行。列宽拖拽区不再撑出横向滚动条。`Descriptions` 的紧凑和中等间距设置生效，`List` 和 `Descriptions` 无需额外加载表格视图样式。
 

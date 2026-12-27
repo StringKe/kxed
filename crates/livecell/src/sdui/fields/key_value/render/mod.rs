@@ -160,7 +160,7 @@ impl KeyValue {
         if plan.value_money {
             value_attrs = value_attrs
                 .attr("inputmode", "decimal")
-                .attr("style", MONEY_VALUE_STYLE);
+                .base_style(MONEY_VALUE_STYLE);
         }
         let row_class = ElementKind::KEY_VALUE_ROW.default_classes();
         let row_key = format!("key-value:{name}:{}", row.morph);
@@ -177,14 +177,11 @@ impl KeyValue {
                 <input ..value_attrs>
                 <div class=KEY_VALUE_ACTIONS>
                     {Lazy::new(|s2: &mut RenderSink<'_>| {
-                        if plan.reorderable {
+                        if plan.reorderable && plan.count > 1 {
                             let reorder = self.reorder_name(ctx);
-                            if index > 0 {
-                                render_step(&reorder, &ctx.sdui("sdui-move-up"), target, row, -1, s2);
-                            }
-                            if index + 1 < plan.count {
-                                render_step(&reorder, &ctx.sdui("sdui-move-down"), target, row, 1, s2);
-                            }
+                            let (up, down) = (ctx.sdui("sdui-move-up"), ctx.sdui("sdui-move-down"));
+                            render_step(&reorder, &up, target, row, -1, index == 0, s2);
+                            render_step(&reorder, &down, target, row, 1, index + 1 == plan.count, s2);
                         }
                         if plan.interactive {
                             render_delete_button(&self.delete_name(ctx), target, row, ctx, s2);

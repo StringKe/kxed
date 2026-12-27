@@ -238,7 +238,7 @@ impl RecordSource for Users {
 | `<表>_page` | 1-based 页码（`TableQuery::offset()` 返回 0-based 偏移）。游标模式下是翻页链接累计的页序号（`TableQuery::cursor_page()`），只用于显示，不参与取数 |
 | `<表>_cursor` | 仅游标模式使用。当前游标与默认值相同时省略，通常首页没有这个参数。若默认游标非空，回到首页时用 `<表>_cursor=` 显式清空它 |
 | `<表>_per_page` | 每页条数，限制在 `1..=MAX_PER_PAGE` |
-| `<表>_f_<名>` | 单维筛选值，空串表示清除 |
+| `<表>_f_<名>` | 单维筛选值，空串表示清除。多选写成逗号分隔，读回来是数组（自定义筛选器用 `TableFilter::multi_keys` 声明）。其余没有默认值时是字符串，`MemoryRecords` 与 `SeaOrmStore` 按列的布尔或数字类型比对 |
 | `<表>_fref` | 非 URL 筛选条件（如 `BatchTextFilter` 或单值超过 2048 字节的筛选项）的服务端快照短句柄（32 位十六进制，按 `viewer_scope` 隔离、30 分钟 TTL）。旧书签中的废弃 `<表>_fc` 与 `<表>_fm` 会被静默忽略，并在下一次翻页、排序或查询时自动清除 |
 | `<表>_tab` | 选中的筛选标签。读取旧链接时也接受 `tab`，有前缀的键优先 |
 | `<表>_s_<列>` | 单列搜索词 |
@@ -250,7 +250,8 @@ impl RecordSource for Users {
 - **Store 查询路径** 控件写 `field:$table.<表>.<键>`（含 `search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`tab`、`f_<名>`、`s_<列>`、`group`、`group_dir`。纯数字表名补前缀如 `$table._2024`）。
 - **Store 视图路径** 同命名域还保存 `cols`、`order`、`pin`、`density`、`selected`、`expanded`、`details`、`draft_<名>` 与 `filters_open`。全选、展开、列移动按钮经 `data-livecell-update` 与 `data-livecell-update-value` 发送。
 - **拖拽重排** 容器写 `data-livecell-reorder="$table.<表>.$reorder"`，行带 `draggable="true"`、`data-livecell-reorder-index`/`key`，落定后由 `TableState::reorder` 返回 `Option<TableReorder>`。
-- **行选择与失效** `selectable()` 开启勾选与整页全选（发 `{"$page": true}` 写回 `$table.<表>.selected`，上限 `MAX_PER_PAGE`）。查询变化默认置位 `selection_stale` 清空选中（`keep_selection_on_reload` 保留）。
+- **行选择与失效** `selectable()` 开启勾选与整页全选（发 `{"$page": true}` 写回 `$table.<表>.selected`，上限 `MAX_PER_PAGE`）。查询变化默认置位 `selection_stale` 清空选中（`keep_selection_on_reload` 保留）。表格下方的选中合计只认行选择框与 `aria-selected` 行（开关列的勾选框不算），只显示各数值列合计，已选行数由批量操作条显示。
+- **有选中行时停用单行操作** 每一行的行操作区整组写 `inert` 与 `aria-disabled="true"`（平铺动作、「更多」触发键和 `row_actions` 里的自定义控件，鼠标与键盘都进不去，按钮取禁用态），`ToggleColumn`、`CheckboxColumn`、`ActionToggleColumn`、`SelectColumn`、`TextInputColumn` 与 `NumberInputColumn` 渲染成禁用，`ActionSelectColumn` 降级为只读徽章。行选择框与标题列进详情照常，清除选择后恢复。这只改页面呈现，动作与编辑照常在服务端授权和复核。
 - **批量与行动作求值** 服务端应从 `TableState::selection(ctx.field_store())` 读取选中主键。`bulk_actions` 求值根为 `{"selected": [...], "count": n, "available": m}`，`row_actions` 求值根为单行记录。
 - **行内编辑** 可编辑列绑定至转义后的 `$table.<表>.$edit.<列>:<行 key>`，在 `event` 中调用 `Table::edit(ctx, event)` 解析并复核，返回 `Option<TableEdit { column, key, value }>`（业务层仍须按 `Viewer` 校验权限）。`Table::row_editable_if` 与 `Table::column_editable_if` 的判定在渲染禁用态与 `Table::edit` 服务端复核间共用；`Table::column_inline_action`、`Table::column_inline_procedure` 与 `Table::inline_columns` 用于读取列声明的动作与 procedure 绑定。
 
@@ -262,9 +263,25 @@ impl RecordSource for Users {
 
 ### 筛选器
 
-`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。单行筛选栏（`Bar`）和搜索框、列设置排在工具条同一行（排不下时筛选栏整块挪到第二行铺满工具条，按钮紧跟最后一个字段），不画卡片，字段标签只给读屏器，控件改用字段标题当占位（下拉与三态未选时显示标题而不是「全部」，日期区间两端都空时只显示标题），筛选器自带的 `.placeholder(..)` 挪到这一格的悬停提示；没有基础筛选时只放高级入口，不出「重置」「查询」。
+`TableFilter` 定义单个筛选维度，`FilterBar` 与 `Table::filter_bar` / `filters_layout(FiltersLayout)` 组织顶部 3 列查询卡片、单行筛选栏与已选筛选 Chips。单行筛选栏（`Bar`）和搜索框、列设置排在工具条同一行（排不下时筛选栏整块挪到第二行铺满工具条，按钮紧跟最后一个字段），不画卡片，字段标签只给读屏器，控件改用字段标题当占位（下拉与三态未选时显示标题而不是「全部」，日期区间两端都空时只显示标题），筛选器自带的 `.placeholder(..)` 挪到这一格的悬停提示；没有基础筛选时只放高级入口，不出「重置」。
 
-筛选条件较多或每次查询成本较高时用 `FiltersLayout::Query`，先编辑草稿，点「查询」才提交。只有几个快捷条件时可用 `Light`。普通表格默认 `Panel`。传入没指定布局的 `FilterBar` 时独立表格取 `Bar`，Fly 可用 `PanelDefaults::filters_layout` 统一设置。显式调用 `.query()`、`.bar()`、`.light()`、`.panel()` 或 `Table::filters_layout` 的选择优先。
+缺省排布是 `Bar`，没指定布局的 `FilterBar` 同样取它，Fly 可用 `PanelDefaults::filters_layout` 统一改。显式调用 `.query()`、`.bar()`、`.light()`、`.panel()` 或 `Table::filters_layout` 的选择优先。筛选条件较多或每次查询成本较高时用 `FiltersLayout::Query`，先编辑草稿，点「查询」才提交。只有几个快捷条件时可用 `Light`。
+
+`Bar` 主行没有「查询」按钮，改动即进查询：
+
+| 主行控件 | 提交时机 |
+| --- | --- |
+| `SelectFilter` 单选（含可搜索）、`TernaryFilter`、`CompositeFilter` 的维度下拉 | 选中值变化 |
+| `SelectFilter` 多选（含可搜索） | 下拉收起时整组一次（`Panel` 同此）；收起状态下移除标签立即提交 |
+| `DateFilter`、`DateRangeFilter` | 选定日期；区间的两端一次提交 |
+| `TextFilter` | 回车或失焦 |
+| `NumberRangeFilter` | 回车或焦点离开整组，两端一次提交（`Panel` 同此） |
+| `BatchTextFilter` | 失焦（回车是换行） |
+| `CustomFilter` | 任一字段 change |
+
+`Table::searchable()` 的搜索框不分排布（`Query` 除外），停止输入后自动查询。「重置」把筛选、搜索与排序恢复成默认值。右侧抽屉与高级搜索里的字段仍写草稿，点抽屉底部的提交键（缺省「查询」）生效。
+
+36rem 以下 `Bar` 栏里只常显搜索框和带已生效条数的「筛选」键，基础筛选与高级筛选进同一个底部抽屉（基础在前），改完点「查询」一次生效并收起，已生效条件标签仍在筛选栏下方。声明了 `AdvancedSearch` 时基础筛选并进它的面板（`.modal()` 仍是居中弹窗）；`.inline()` 的表单卡片留在表格上方，基础筛选另进抽屉。筛选键已在表单里声明的基础筛选，窄屏只用表单里那一份。其余基础控件在栏里与抽屉里各渲染一份，绑不了草稿的筛选器由 `TableFilter::has_draft` 返回 `false`，窄屏留在栏里、改动即生效。`CustomFilter::make` 属于这种，要进抽屉改用 `CustomFilter::bound`。
 
 - **预设筛选器**
   - `SelectFilter` 默认单选，`multiple()` 启用多选，`searchable()` 在下拉内显示搜索框。可搜索单选有值时可清除并回到「全部」。用 `without_empty()` 或 `without_empty_if(...)` 隐藏空选项及清除键。同字段名的 `SelectFilter`（含放在 `AdvancedSearch` 中的控件）共享 `$async_filter_options` 缓存。三态条件可用 `TernaryFilter`（是、否、全部）。
@@ -272,7 +289,7 @@ impl RecordSource for Users {
   - `DateFilter` 为单日选择器（如会员生日、账期日），URL 参数为 `<表>_f_<键>`（`YYYY-MM-DD`）。`DateRangeFilter` 用单个按钮式输入框显示 `开始 至 结束`，点击打开与 `RangePicker` 相同的[月历弹层](SDUI-FIELDS.md#日期字段)。URL 参数为 `<表>_f_<键>_from` 和 `<表>_f_<键>_to`，占位键为 `sdui-date-from-placeholder` 和 `sdui-date-to-placeholder`。左侧栏提供今日、昨日、近 7 天、近 30 天、本月和上月等快捷预设。
   - `NumberRangeFilter`：单行双端数值输入（`<键>_min`/`_max`），支持 `integer()`、`step()`、`unit(...)`（或 `suffix(...)`）与 `prefix()`。
   - `BatchTextFilter`：多行文本框，用于逗号或换行分隔的批量账号、ID、手机号查询，支持 `.max_items(10_000)`、`.rows(n)` 与 `.placeholder(...)`。默认不将原始大文本写入 URL，改由服务端 `<表>_fref` 短句柄在翻页、排序、回退与导出间携带同一批条件（见下文「批量条件与 `<表>_fref` 句柄」）。
-  - `CompositeFilter`：单格切换多个互斥维度（如「订单号 / 客户姓名」或「账号 / 会员 ID / 手机号」）。默认下拉切换，调 `.radio()` 可改为上方单选行 + 下方全宽控件（常与 `BatchTextFilter` 组合）；切换维度时服务端自动清理兄弟维度草稿。
+  - `CompositeFilter`：单格切换多个互斥维度（如「订单号 / 客户姓名」或「账号 / 会员 ID / 手机号」）。默认下拉切换，调 `.radio()` 可改为上方单选行 + 下方全宽控件（常与 `BatchTextFilter` 组合）；切换维度时服务端自动清理兄弟维度草稿；即时排布里新维度填上值后，兄弟维度已生效的条件随之退出查询。
   - **基础/高级分层与首格搜索**：所有预设筛选器均可调用 `.advanced()` 或 `.tier(FilterTier::Advanced)` 归入折叠行（默认 `FilterTier::Basic` 留在首行）。`FilterBar` 可用 `.basic(..)`、`.advanced(..)` 与 `.with_visible_count(n)` 控制展开/收起；`Query` 下启用 `Table::searchable()` 时搜索框自动并入查询卡片第 0 格（可用 `Table::search_label(...)` 定制标签），工具条下方展示可单项清除的 Active Chips，输入框按回车即提交。
 - **业务高级搜索表单（`AdvancedSearch` 与 `AdvancedSearchPanel`）**
   - **选型原则**：多数常规列表只需顶部简单筛选（`FilterBar::basic` / `FilterBar::advanced` 与 `Table::searchable()`），不必为每个列表套一张高级搜索表单；只有会员、转化、存款、订单等确实需要多维组合、按业务域分组、分页签或批量查询的列表才声明 `AdvancedSearch`，控件按业务语义与排查习惯摆放，而不是照搬数据表列。
@@ -289,13 +306,13 @@ impl RecordSource for Users {
   - **批量条件与 `<表>_fref` 句柄**：`BatchTextFilter`（或单值超过 2048 字节的普通筛选）不拼明文进 URL，框架在编码链接时自动把非 URL 条件写入服务端进程内快照仓（按 `viewer_scope` = `tenant + subject` 隔离、30 分钟 TTL、`blake3` 去重），地址栏、翻页、排序与导出链接只附带 `<表>_fref=<32位十六进制>`。`TableState::read_location` / `TableState::load` 与 `ListPage` 遇到已过期、跨实例缺失或他人的 `fref` 默认 fail-closed：置为永久错误 `sdui-record-error-filter-expired`（清空快照与页头汇总、不调用数据源，并在错误区提供重置筛选链接），重新筛选或重置后恢复；列表导出按钮与 Fly 导出路由遇到缺失 `fref` 均按 `fly-export-filter-expired` 拒绝，绝不退化为全表列表或全表导出；多副本部署需启用会话粘滞。旧书签中的废弃 `<表>_fc` / `<表>_fm` 会被静默忽略，并在下一次翻页或查询时自动从地址栏清除。
 - **自定义筛选器与兼容声明**
   - 既有 `Table::filter(..)`、`Table::filters(..)` 与 `Table::filters_layout(..)` 写法保持完全兼容；`Table::advanced_filter(..)` 可直接向旧式声明追加折叠层筛选器。
-  - `CustomFilter::make` 接收用 `TableState::filter_path` 命名的即时生效 Schema；`CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。`Panel` 没有提交按钮，`PreparedFilter::is_drafting()` 为假时字段须自行即时回传（如 `live_with(LiveBinding::new().on_change())`），否则改动进不了查询；`TextFilter`、`NumberRangeFilter`、`DateRangeFilter` 与 `CompositeFilter` 已内置处理。
+  - `CustomFilter::make` 接收用 `TableState::filter_path` 命名的 Schema；`CustomFilter::bound(label, keys, build)` 按 `PreparedFilter::field_name(key)` 适配草稿并用 `PreparedFilter::value`/`text` 赋初值。`PreparedFilter::is_drafting()` 为假（`Panel` 与 `Bar` 主行）时框架在字段外层接住 change，字段不用声明回传，改动即生效；为真时等「查询」或「应用」。
 
 | `FiltersLayout` | 展示位置与窄屏响应 | 生效方式 |
 | --- | --- | --- |
-| `Panel`（默认） | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
-| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载业务 `AdvancedSearch`（弹窗/抽屉/内联）与 Active Chips；992px 以下 2 列，576px 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
-| `Bar` | 顶部常显单行高频筛选栏，右侧按需挂载高级维度抽屉或 `AdvancedSearch`，下方同步渲染 Active Chips；36rem 以下收进筛选抽屉 | 基础项即时或回车提交，抽屉或弹窗内按「搜索 / 应用」生效 |
+| `Panel` | 工具条折叠面板，已生效项额外展示指示条与清除链接 | 控件改动立即生效 |
+| `Query` | 上方 `role="search"` 3 列左标签栅格查询卡（合并 `Table::searchable()` 至首格，右侧固定「查询」「重置」（「重置」同时把筛选、搜索与排序恢复成默认值），底部居中原地「展开 / 收起」写 `filters_open`），按需挂载业务 `AdvancedSearch`（弹窗/抽屉/内联）与 Active Chips；卡片宽度 62rem 以下 2 列、36rem 以下 1 列，视口 36rem 以下收为抽屉 `$drawer.<表>-filters` | 草稿写 `draft_<键>`，回车或点「查询」/「重置」发 `$table.<表>.$filters` |
+| `Bar`（默认） | 顶部常显单行高频筛选栏，右侧按需挂载高级维度抽屉或 `AdvancedSearch`，下方同步渲染 Active Chips；36rem 以下只留搜索框和「筛选」键，全部筛选进底部抽屉 | 基础项即时或回车提交（36rem 以下点提交键），抽屉或弹窗内点提交键（缺省「查询」）生效 |
 | `Light` | 工具条内一行摘要标签（取 `TableFilter::summary`），点击展开 `kxedDisclosure` 浮层。`.advanced()` 的筛选收进行末「展开」键，已生效的照常露出；`SelectFilter::without_empty()` 不选时标签上用弱化色显示占位（`TableFilter::idle_summary`），交代默认范围 | 草稿写 `draft_<键>`，浮层内点「应用」生效 |
 
 在 `Light` 布局区分两个入口。`FilterBar::advanced(filter)` 把不常用条件收进「展开」。`Table::advanced_search(search)` 或 `FilterBar::advanced_search(search)` 增加「高级搜索」入口，打开业务高级搜索表单。可用[筛选布局测试](../src/sdui/table/tests/filter_layout.rs)检查已生效条件和默认范围，用[高级搜索测试](../src/sdui/table/tests/filter_bar.rs)检查表单与 `<表>_fref` 句柄。
@@ -371,23 +388,28 @@ Table::make(state)
   - `FilterTabs::reset_filters_on_switch()` 时筛选、全局搜索与单列搜索回到 `with_defaults` 的取值（默认查询里的固定范围不丢），排序、分组、每页条数与列设置保留，点当前标签不清空。
 - **汇总与分组** 数据源通过 `RecordPage::with_summaries` 提供整表汇总、通过 `RecordGroup` 提供分组头与组汇总。列通过 `summarize()`、`summarize_with(...)` 与 `summary_label(...)` 声明汇总渲染。
 - **列显隐与密度**
+  - 工具条上的列设置入口只显示图标，名称（`columns_label`）只进可访问名，不带悬停说明。
   - 列设置默认列出全部数据列（选择列与操作列除外），勾选写 `<表>_cols`（`Table::visible_column_names` 读取）。`hidden_by_default()` 让列初始收起，`always_visible()` 让列常显、不给勾选框。
   - 列设置顶栏固定显示「已显示 N / M 列」与「全选」「重置」，列表区限高 18rem、在区内滚动。「全选」勾上全部列，「重置」回到 `hidden_by_default()` 声明的默认列，各写一次 `<表>_cols`；已经全选或已经是默认列时对应按钮置灰。整张表只剩一列可见时，它的勾选框禁用。
   - `<表>_cols` 一旦存在即是完整的可见集合：未列入的非常显列收起，旧链接只带部分列时其余列随之收起。
   - `reorderable_columns()` 增加移动按钮，顺序写入 `<表>_order`。`pinnable_columns()` 增加固定到两端或取消固定的按钮。用户的 `<表>_pin` 设置优先于列声明，生效后各组内沿用用户指定的顺序。见[固定、取消与重新打开链接的测试](../src/sdui/table/tests/grid.rs)。
+  - Fly 的嵌入式列表（详情页页签里的子表）与自定义页关了分页的 `FlyTable` 在没有全局搜索、单列搜索、筛选器、高级搜索、筛选标签和 `hidden_by_default()` 列时默认不放列设置，上方因此不会为它单独占一行。写 `with_column_settings()`、`reorderable_columns()` 或 `pinnable_columns()` 仍然放。
   - `without_column_settings()` 隐藏列设置面板。要限制哪些列可见，还要在列声明中按权限设置 `visible`，并在数据源限制返回字段。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
-- **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 36rem 以下将每行转为堆叠卡片。
+- **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 36rem 以下将每行转为堆叠卡片，此时不显示列设置，`hidden_by_default()` 的列在这个宽度打不开。
 - **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../browser/extensions/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。分享地址不带列宽。
-- **单元格操作** 点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../browser/extensions/table-grid.ts)。
+- **单元格操作** 没有记录入口的行里，点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../browser/extensions/table-grid.ts)。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮（文案由 `Table::refresh_label` 定制；`FiltersLayout::Query` 且有查询控件时改排在表单操作行「查询」「重置」之后），点击发送 `TableState::reload_action()`（`$table.<表>.$reload`）。
-- **标题列** `record_url` 与 `record_action` 的入口只落在标题列上，窄屏卡片也用该列作标题。默认取第一个未标 `hidden_on_narrow` 的列。首列是状态徽章时，给名称列加 `.record_title()`。主标识始终要可见时一并设置 `.always_visible()`。标题列取值为空时显示占位文字并保留入口（列自己的 `.url()` 优先），整格可点，读屏读到的是行主键。
+- **整行可点** 声明了 `record_url` 或 `record_action` 的行，点行内任意非交互区域都进入记录，指针显示手型。链接只写在标题列上，键盘与读屏每行只有这一个入口，点其余格子由[浏览器](../browser/extensions/table-row-link.ts)触发它。
+  - 按钮、开关、复选框和别的链接各做各的事。选择格、展开格、操作格，以及开关、勾选框、输入框、下拉所在的格子，空白处和状态文字也不跳转；`ActionSelectColumn` 有选中行时降级成徽章，这一格同样不跳转。拖选文字、按着修饰键点击，以及点一下只为收起打开的下拉时都不跳转。有选中行时点其余格子照常进入记录。
+  - 标题列自己写了 `.url()` 或关闭了 `record_link` 时没有整行入口。
+- **标题列** 承接记录入口的列，窄屏卡片也用该列作标题。默认取第一个未标 `hidden_on_narrow` 的列。首列是状态徽章时，给名称列加 `.record_title()`。主标识始终要可见时一并设置 `.always_visible()`。标题列取值为空时显示占位文字并保留入口（列自己的 `.url()` 优先），整格可点，读屏读到的是行主键。
 - **跳转和动作** `record_url` 优先于 `record_action` 与 `record_arguments`。站内跳转用 `record_skeleton(RouteSkeleton)` 或 `record_skeleton_by(|ctx| ..)` 声明骨架。可编辑列、动作列和快捷筛选列默认关闭 `record_link`。
 - **展示单元格优先级** 先看 `.url(..)`（可配 `.open_in_new_tab()`、`.skeleton(..)`），再看 `.quick_filter()`、`.filter_link(key)` 或 `.filter_link_value(key, value)`，然后看 `.action(name)` 与 `.action_arguments(args)`（默认 `[row_key]`），最后用记录链接。快捷筛选须声明对应能力，筛选值不能为空。
 - **固定列与滚动**
   - `fixed_start()`、`fixed_end()` 可把多列固定在起始侧或末尾侧。行操作列默认固定在末尾，`fixed_actions(width)` 指定列宽，`without_sticky_actions()` 取消固定。未指定数值宽度时，浏览器测量操作列并写入 `--kxed-table-actions-width`。
   - 可见数据列达到 6 列时默认开启横向滚动。用 `without_scroll_x()` 关闭按列数自动开启的行为，存在固定列时仍会开启。`scroll_x(min_width)` 指定最小宽度，`max_height(height)` 限制纵向高度。大数据集使用服务端分页。
-  - `sticky_header()` 让表头随页面滚动吸顶（默认关闭），`sticky_header_offset(css)` 指定距视口顶部的距离（缺省 0，Panel 内缺省为顶栏高度 `--kxed-topbar-height`，表头停在顶栏下沿）。横向滚动区（`scroll_x`、固定列、窄屏溢出）里同样生效：整个表头纵向贴住页面，横向随表体滚动并逐列对齐，固定列表头格压在滑过的表头格与表体固定格之上，顶栏压在表头之上。设了 `max_height` 的表格仍在自己的滚动区里吸顶；`stacked_on_narrow()` 的表格在 40rem 以下转成卡片后，排序链接条不吸顶。
+  - `sticky_header()` 让表头随页面滚动吸顶（默认关闭），`sticky_header_offset(css)` 指定距视口顶部的距离（缺省 0，Panel 内缺省为顶栏高度 `--kxed-topbar-height`，表头停在顶栏下沿）。横向滚动区（`scroll_x`、固定列、窄屏溢出）里同样生效：整个表头纵向贴住页面，横向随表体滚动并逐列对齐，固定列表头格压在滑过的表头格与表体固定格之上，顶栏压在表头之上。设了 `max_height` 的表格仍在自己的滚动区里吸顶；`stacked_on_narrow()` 的表格在 36rem 以下转成卡片后，排序链接条不吸顶。
   - 页面吸顶依赖浏览器的单轴滚动容器（`@supports named-feature(single-axis-scroll-container)`）；不支持的浏览器里表头随页面滚走，Panel 的默认吸顶同样只在支持时生效。
   - 列设置与筛选面板的开合只存在浏览器里，勾选列后的重绘不会收起面板。Fly 列表把列集合写进地址时会换页，runtime 按面板绑定的字段路径重新展开原本开着的面板，焦点回到刚点的勾选框。
   - 表格比容器宽时，末端固定列在初始位置盖住它下面的内容列，固定列左缘出现阴影提示后面还有内容，向右滚动即可完整看到被盖的列；Tab 键聚焦到被盖住的控件时滚动区自动滚开，不让焦点留在固定列下面。
@@ -451,7 +473,7 @@ Table::make(state)
 
 ## 批量操作条
 
-`ActionBar` 在存在已选记录时展示已选计数、「全选」、「清除选择」与批量操作按钮。选中集合为空时不输出任何 DOM。批量操作按钮没写变体与尺寸时取和页头相同的位置默认（`Default`、sm 36px，危险色为 `Outline`，只有图标的为 input-sm ActionIcon）；「全选」「清除选择」为灰色 subtle sm。
+`ActionBar` 在存在已选记录时展示已选计数、「全选」、「清除选择」与批量操作按钮。`Table` 的缺省文案写明范围是本页：「已选本页 n 项」「全选本页 n 项」（n 为本页可选行数），表头全选框读作「全选本页」。选中集合为空时不输出任何 DOM。批量操作按钮没写变体与尺寸时取和页头相同的位置默认（`Default`、sm 36px，危险色为 `Outline`，只有图标的为 input-sm ActionIcon）；「全选」「清除选择」为灰色 subtle sm。
 
 沿用[成员表格](#表格)。勾选任意一行后，底部应出现「预览归档」按钮。再勾选一行，点按钮应提示「将归档 2 名成员」。实际写入前，还要逐条校验当前用户的权限。
 
@@ -461,7 +483,7 @@ Table::make(state)
 2. 「全选」提交当前页的选择意图。服务端在处理事件时解析，翻页后以新页为准。修改筛选条件、翻页或权限变化后，请重新核对有效选择。
 3. 完成批量操作后重新加载数据，用 `self.table.clear_selection()` 作废选择。如果字段存储中已有 `self.table.selected_path()`，再用 `ctx.write_field` 将它写成空数组，避免重挂时回放旧值。
 
-[Fly 列表事件](../src/fly/resource/pages/list/events.rs)展示了成功与批量调用失败后的重载和清理。[选中记录测试](../src/sdui/table/tests/wire.rs)和[树形表格测试](../src/sdui/table/tests/tree.rs)覆盖翻页与选择上限。
+[Fly 列表事件](../src/fly/resource/pages/list/events.rs)展示了成功与批量调用失败后的重载和清理。Fly 资源的批量动作有跳过或失败时该返回什么，见[批量动作的返回值](FLY.md#批量动作的返回值)。[选中记录测试](../src/sdui/table/tests/wire.rs)和[树形表格测试](../src/sdui/table/tests/tree.rs)覆盖翻页与选择上限。
 
 | 方法 | 说明 |
 | --- | --- |
@@ -472,7 +494,7 @@ Table::make(state)
 | `.texts(ActionBarTexts)` | 替换 `label`（默认 `Bulk actions`）、`selected`、`clear` 与 `select_all` 文案 |
 
 - **无障碍与样式** 外壳为 `role="toolbar"`，计数位于 `aria-live="polite"` 区域。样式见 `action-bar.css`（槽位 `kxed-action-bar`、`-count`、`-actions`、`-top`、`-bottom`），全选与清除经 `$kxed.request.update` 发送。
-- **`Table` 集成** 默认取 `ActionBarPosition::Bottom` 避免勾选时挤压表体，全选发送 `{"$page": true}`（上限 100），通过 `selected_count_label`、`action_bar_label`、`action_bar_position`、`select_all_label` 与 `clear_selection_label` 定制。
+- **`Table` 集成** 默认取 `ActionBarPosition::Bottom` 避免勾选时挤压表体，全选发送 `{"$page": true}`（上限 100），通过 `selected_count_label`、`action_bar_label`、`action_bar_position`、`select_all_label` 与 `clear_selection_label` 定制。`select_all_label` 同时替换表头全选框和批量条全选键两处。
 - **`List` 集成**
   - 未选中时显示等高的「全选」工具条。
   - 默认取 `Top`（选中后原位替换为 `ActionBar`，设为 `Bottom` 时保留顶部条并在列表末尾浮动），通过 `ListTexts::selected_count`（默认 `sdui-action-bar-selected`「已选 { $count } 项」）、`List::action_bar_position` 与 `action_bar_label` 定制。

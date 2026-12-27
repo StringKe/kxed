@@ -64,6 +64,15 @@ impl ColumnSpan {
         self.full.as_ref().is_some_and(|full| full.get(ctx))
     }
 
+    /// 写过数值跨列时，是否有任一档不止一列；一档都没写时返回 None，由字段类型决定默认宽度。
+    pub(crate) fn wide(&self, ctx: &ClosureCtx<'_>) -> Option<bool> {
+        [&self.base, &self.small, &self.medium, &self.large]
+            .into_iter()
+            .flatten()
+            .map(|span| span.get(ctx) >= 2)
+            .reduce(|any, step| any || step)
+    }
+
     /// 求值成一段 inline style 声明，全部断点缺省时返回 None，wrapper 因此不写 style 属性。
     pub fn style(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
         if self.is_full(ctx) {

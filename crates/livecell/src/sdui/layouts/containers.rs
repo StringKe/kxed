@@ -78,11 +78,13 @@ impl Fieldset {
             }
             return;
         }
-        let _shape = shape::open(&child_ctx, shape::Block::Section, &self.columns, &self.span);
+        let surface = self.surface.get(&child_ctx);
+        let compact = self.compact.get(&child_ctx);
+        let (block, look) = (shape::Block::Fieldset, (surface, compact));
+        let _shape = shape::open_as(&child_ctx, block, look, &self.columns, &self.span);
         let mut attrs = AttrBag::new()
             .class(ElementKind::FIELDSET.default_classes())
-            .data(Surface::DATA, self.surface.get(&child_ctx).name());
-        let compact = self.compact.get(&child_ctx);
+            .data(Surface::DATA, surface.name());
         if compact {
             attrs = attrs.class(ElementKind::FIELDSET_COMPACT.default_classes());
         }

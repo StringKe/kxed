@@ -54,13 +54,10 @@
 }
 .kxed-fly-pat-inline-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, (100% - var(--kxed-space-4)) / 2)), 1fr));
   gap: var(--kxed-space-4);
   align-items: start;
-  max-inline-size: 42rem;
 }
-.kxed-fly-pat-form .kxed-field { max-inline-size: 28rem; }
-.kxed-fly-pat-inline-fields .kxed-field { max-inline-size: none; }
 .kxed-fly-pat-form button[type="submit"] { justify-self: start; width: auto; }
 .kxed-fly-pat-form-hint {
   margin: 0;
@@ -253,6 +250,5 @@
 
 @media (width < 48rem) {
   .kxed-fly-pat-card { padding: var(--kxed-space-4); }
-  .kxed-fly-pat-inline-fields { grid-template-columns: minmax(0, 1fr); }
   .kxed-fly-pat-ability-grid { grid-template-columns: minmax(0, 1fr); }
 }

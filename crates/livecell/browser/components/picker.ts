@@ -1,3 +1,4 @@
+import { FIELD_TOGGLE, nextFieldValue } from '../dom/optimistic-value'
 import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import type { KxedBrowser } from '../extensions/hooks'
 import { readSelectPlaceholder, selectFieldPath, selectHiddenInput, syncSelectPanelUi } from '../extensions/select-sync'
@@ -52,11 +53,56 @@ function valueSignature(value: unknown): string {
   return `v:${String(value)}`
 }
 
+const CHOSEN = 'input[role="option"]:checked,button[role="option"][aria-selected="true"]'
+
+// 非草稿的多选筛选：打开期间勾选只改本地，收起时整组一次提交。逐项提交会换页，下拉随之关闭，连勾的选项丢失。
+function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBrowser) {
+  const path = () => root.querySelector?.('[data-kxed-commit-on-close]')?.getAttribute('data-kxed-commit-on-close')
+  const chosen = () => Array.from(root.querySelectorAll<HTMLInputElement>(CHOSEN), (option) => option.dataset.kxedValue ?? option.value)
+  let opened: string | null = null
+  // 可搜索多选的选项、标签移除键都是 `$field.toggle` 按钮：捕获阶段拦下，runtime 见 defaultPrevented 就不发命令。
+  const onToggle = (event: Event) => {
+    if (!scope.open || !path() || !(event.target instanceof Element)) return
+    const toggle = event.target.closest<HTMLElement>('[data-livecell-click="$field.toggle"]')
+    if (!toggle) return
+    const next = nextFieldValue(FIELD_TOGGLE, chosen(), JSON.parse(toggle.dataset.livecellParams || '[]'))
+    if (!next) return
+    event.preventDefault()
+    syncSelectPanelUi(root, next.value)
+  }
+  // Tab 走出控件不会触发 click.outside，不收起就一直不提交。
+  // 按下选项文字时浏览器把焦点交给最近的可聚焦祖先（如 `<main tabindex="-1">`），那不是离开控件。
+  const onLeave = (event: FocusEvent) => {
+    const next = event.relatedTarget
+    if (scope.open && path() && next instanceof Node && !root.contains(next) && !next.contains(root)) scope.open = false
+  }
+  root.addEventListener?.('click', onToggle, true)
+  root.addEventListener?.('focusout', onLeave)
+  return {
+    toggled(open: boolean) {
+      const target = path()
+      if (!target) return
+      if (open) {
+        opened = JSON.stringify(chosen())
+        return
+      }
+      const value = chosen()
+      if (opened !== null && JSON.stringify(value) !== opened) void kxed.request.batch({ updates: [{ path: target, value }], calls: [] }).catch(() => {})
+      opened = null
+    },
+    stop: () => {
+      root.removeEventListener?.('click', onToggle, true)
+      root.removeEventListener?.('focusout', onLeave)
+    },
+  }
+}
+
 export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Component<PickerState> {
   let self: PickerState & AlpineMagics
   let floating: FloatingHandle | null = null
   let stopEffect: (() => void) | null = null
   let stopInputSync: (() => void) | null = null
+  let commit: ReturnType<typeof commitOnClose> | null = null
   return {
     open: false,
     search: options.search ?? '',
@@ -101,7 +147,9 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
           }
         }
       }
+      commit = kxed ? commitOnClose(root, self, kxed) : null
       self.$watch('open', (value) => {
+        commit?.toggled(Boolean(value))
         const popup = root.querySelector<HTMLElement>(POPUPS)
         if (value) {
           floating?.stop(true)
@@ -155,6 +203,8 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
       stopEffect = null
       stopInputSync?.()
       stopInputSync = null
+      commit?.stop()
+      commit = null
     },
     escape(event) {
       if (!self.open) return

@@ -253,9 +253,26 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 基础筛选在抽屉里的副本与窄屏文字只在 36rem 以下出现。 */
+@media (width >= 36rem) {
+  .kxed-bar-filter-drawer-basic,
+  .kxed-bar-filter-narrow,
+  .kxed-bar-filter-narrow-only { display: none !important; }
+}
+
 @media (width < 36rem) {
-  .kxed-bar-filter-fields > .kxed-field { flex: 1 1 100%; min-width: 0; }
-  .kxed-bar-filter-actions { width: 100%; justify-content: flex-end; margin-inline-start: 0; }
+  /* 栏里只剩「筛选」键，和搜索框同排；进不了抽屉的字段与内联高级卡片仍占整行。 */
+  .kxed-bar-filter { flex: 0 0 auto; }
+  /* 换行按 flex-basis 判断：搜索框用较小的起点分剩余宽度，「筛选」带上条数变宽也不会掉到下一行。 */
+  .kxed-table-toolbar-search:has(.kxed-bar-filter) > .kxed-table-search-wrap { flex-basis: 8rem; max-width: none; }
+  .kxed-bar-filter:has(.kxed-bar-filter-pinned, .kxed-advanced-search-card) { flex: 1 1 100%; }
+  .kxed-bar-filter:has(.kxed-advanced-search-card) > .kxed-bar-filter-actions { width: 100%; }
+  .kxed-bar-filter-fields > .kxed-field:not(.kxed-bar-filter-pinned) { display: none; }
+  .kxed-bar-filter-fields > .kxed-bar-filter-pinned { flex: 1 1 100%; min-width: 0; }
+  /* 有抽屉或面板时栏里的「重置」让位给底部那一个。 */
+  .kxed-bar-filter-actions:has(> .kxed-bar-filter-advanced-trigger, > .kxed-filter-modal-scope) > [data-livecell-click] { display: none; }
+  .kxed-bar-filter-wide { display: none !important; }
+  .kxed-bar-filter-drawer-basic { display: contents; }
   .kxed-bar-filter-drawer {
     inset-block-start: auto;
     inset-block-end: 0;

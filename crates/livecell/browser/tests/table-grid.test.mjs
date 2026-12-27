@@ -320,14 +320,14 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
           </thead>
           <tbody class="kxed-table-body">
             <tr class="kxed-table-row">
-              <td class="kxed-table-cell"><input id="chk-1" type="checkbox" /></td>
-              <td class="kxed-table-cell">ORD-1</td>
+              <td class="kxed-table-cell"><input id="chk-1" type="checkbox" data-kxed-row-select /></td>
+              <td class="kxed-table-cell">ORD-1<input type="checkbox" role="switch" checked /></td>
               <td class="kxed-table-cell kxed-table-number">¥1,200.50</td>
               <td class="kxed-table-cell kxed-table-number">3</td>
             </tr>
             <tr class="kxed-table-row">
-              <td class="kxed-table-cell"><input id="chk-2" type="checkbox" /></td>
-              <td class="kxed-table-cell">ORD-2</td>
+              <td class="kxed-table-cell"><input id="chk-2" type="checkbox" data-kxed-row-select /></td>
+              <td class="kxed-table-cell">ORD-2<input type="checkbox" role="switch" checked /></td>
               <td class="kxed-table-cell kxed-table-number">¥300.25</td>
               <td class="kxed-table-cell kxed-table-number">2</td>
             </tr>
@@ -349,12 +349,13 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
       return { count: el.getAttribute('data-selected-count'), text: el.textContent }
     })
     assert.equal(state.count, '2')
-    assert.match(state.text, /已选\s*2\s*行/)
+    assert.doesNotMatch(state.text, /已选/)
     assert.match(state.text, /1,500\.75/)
     assert.match(state.text, /5/)
 
     await page.uncheck('#chk-1')
     await page.uncheck('#chk-2')
+    // 开关列仍是打开的，不算选中。
     assert.equal(await page.textContent('#stats'), '')
     assert.equal(await page.getAttribute('#stats', 'data-selected-count'), null)
   })

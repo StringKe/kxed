@@ -160,6 +160,7 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
     ));
     assert!(closed.contains("data-livecell-key=\"section:Billing_details\""));
     assert!(closed.contains("x-on:toggle=\"$set(&#39;$section.Billing_details&#39;, $el.open)\""));
+    assert!(closed.contains("data-kxed-fold=\"$section.Billing_details\""));
     assert!(closed.contains("<summary class=\"kxed-section-header kxed-section-toggle\""));
     assert!(
         crate::sdui::strip_kx_anchors(&closed)

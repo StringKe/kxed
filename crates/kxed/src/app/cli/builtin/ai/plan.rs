@@ -38,7 +38,7 @@ const TEMPLATES: &[PlanTemplate] = &[
         primary_entry: "共享 form()（差异小用操作条件），结构差异大用 form_for(FormScope::Create | Edit)；多步强依赖才用 Wizard",
         switch_when: "只改单个状态或少量字段且无需对照多组数据时，先看资源动作弹窗或 quick_edit。",
         default_position: "按一次操作分组：少于 7 项不分组，7–15 项加小标题，超过两屏拆 Section。",
-        state_and_order: "默认单列，仅短且关联字段并排（Grid::make(1).columns_md(2)），长说明放网格外自然占整行；联动写清显示、必填、旧值、提交四件事。",
+        state_and_order: "默认宽屏两列、窄屏一列，不写列数；长内容字段自动占整行，整张单列写 Schema::columns(1)；联动写清显示、必填、旧值、提交四件事。",
         data_boundary: "由 Dehydrator 按表单 Schema 过滤提交键；服务端校验权限与业务约束，保存前高危变更走 FormConfirm。",
         usability_criteria: "取消/返回不触发提交，未保存离开先确认；字段错误贴近控件，服务端错误在提交区上方；编辑回填与逆向切换正确。",
         gaps_and_questions: "确认隐藏字段旧值是清空、保留原值还是继续提交；确认异步选项失效时的提示与回退。",

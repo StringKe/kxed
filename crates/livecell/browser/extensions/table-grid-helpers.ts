@@ -278,11 +278,13 @@ function clearStatsTarget(target: HTMLElement) {
   if (target.hasAttribute('data-selected-count')) target.removeAttribute('data-selected-count')
 }
 
+const ROW_SELECTED = 'input[data-kxed-row-select]:checked'
+
 export function updateSelectionStats(table: HTMLTableElement) {
   const target = findStatsTarget(table)
   if (!target) return
-  // 无选中控件或没有任何勾选/aria-selected 行时提前退出，避免每次 morph.updated 全量扫描 tbody.rows。
-  if (typeof table.querySelector === 'function' && table.querySelector('tbody tr[aria-selected="true"], tbody input[type="checkbox"]:checked') === null) {
+  // 只认行的选择状态：开关列等单元格里的勾选框不算选中。没有选中行时提前退出，避免每次 morph.updated 全量扫描 tbody.rows。
+  if (typeof table.querySelector === 'function' && table.querySelector(`tbody tr[aria-selected="true"], tbody ${ROW_SELECTED}`) === null) {
     clearStatsTarget(target)
     return
   }
@@ -290,7 +292,7 @@ export function updateSelectionStats(table: HTMLTableElement) {
   for (const tbody of Array.from(table.tBodies)) {
     for (let i = 0; i < tbody.rows.length; i += 1) {
       const row = tbody.rows[i]
-      if (row.getAttribute('aria-selected') === 'true' || row.querySelector('input[type="checkbox"]:checked') !== null) {
+      if (row.getAttribute('aria-selected') === 'true' || row.querySelector(ROW_SELECTED) !== null) {
         selectedRows.push(row)
       }
     }
@@ -316,24 +318,14 @@ export function updateSelectionStats(table: HTMLTableElement) {
       }
     }
   }
-  const hasActionBar = table.closest('.kxed-table-wrap')?.querySelector('.kxed-action-bar') !== null
-  if (sums.size === 0 && hasActionBar) {
+  // 已选条数由批量操作条显示，这里只写合计。
+  if (sums.size === 0) {
     clearStatsTarget(target)
     return
   }
   const isZh = (document.documentElement.lang || '').toLowerCase().startsWith('zh')
   // 先写进离屏容器再比对：aria-live 区域内容没变就不动，读屏器不会重复播报。
   const next = document.createElement('div')
-  const countSpan = document.createElement('span')
-  countSpan.setAttribute('data-kxed-stats-count', '')
-  const countStrong = document.createElement('strong')
-  countStrong.textContent = String(selectedRows.length)
-  if (isZh) {
-    countSpan.append('已选 ', countStrong, ' 行')
-  } else {
-    countSpan.append(countStrong, ' selected')
-  }
-  next.append(countSpan)
   for (const [colIdx, entry] of sums.entries()) {
     const sumSpan = document.createElement('span')
     sumSpan.setAttribute('data-kxed-stats-sum', String(colIdx))

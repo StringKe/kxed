@@ -191,7 +191,7 @@ fn wrapper_attributes(entry: &Entry, ctx: &ClosureCtx<'_>, span: Option<&str>) -
         attributes = attributes.attr("style", style);
     }
     for (name, value) in &entry.extra_attributes {
-        attributes = attributes.attr(name.get(ctx), value.get(ctx));
+        attributes = attributes.extra(name.get(ctx), value.get(ctx));
     }
     attributes
 }

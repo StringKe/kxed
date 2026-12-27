@@ -262,15 +262,12 @@ pub(super) fn resolve_toggle_control(
     ResolvedControl::Action(Box::new(act))
 }
 
-/// 不设 size：触发按钮取所在位置的默认档，菜单项与页头「更多」同为 md 档。
+/// 只有横向三点的图标键，名称进 aria-label；尺寸与变体取行内默认，菜单面板同页头「更多」。
 pub(super) fn more(id: &str, prefix: &str) -> Menu {
-    // 描边的 default 变体：与平铺的 subtle 文字键区分开，一眼看出这是下拉而不是又一个动作。
     Menu::make(crate::fly::i18n::msg("fly-more"))
         .key(format!("{prefix}-{id}"))
-        .class("kxed-row-more")
-        .variant_default()
-        .icon(crate::sdui::icons::chevron_down())
-        .icon_after()
+        .hidden_label()
+        .icon(crate::sdui::icons::more_horizontal())
 }
 
 /// 行内删除的触发按钮用 subtle 红色，破坏性动作一眼可辨，实心红只留给确认弹窗里的确认键。

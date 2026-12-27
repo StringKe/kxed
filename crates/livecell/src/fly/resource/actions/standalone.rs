@@ -3,7 +3,7 @@
 use super::backend::{
     ActionDispatch, RawActionTarget, RawOperationRequest, collect_operation_checks,
 };
-use super::bulk::{BulkReport, format_bulk_report};
+use super::bulk::BulkReport;
 use super::execute::ActionOutcome;
 use super::preview::CallPhase;
 use super::procedure::{self, Judge, denied};
@@ -11,11 +11,7 @@ use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::ResourceError;
 use crate::fly::resource::access::{authorize_bounded, settle_row};
 use crate::fly::resource::feedback::notify_error;
-use crate::sdui::actions::modal_open_field;
-use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, FormState, ProcedureRunner, Viewer, modal_field,
-    modal_scope,
-};
+use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx, ProcedureRunner, Viewer};
 use futures_util::FutureExt;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,46 +80,44 @@ impl ActionState {
         event: &ComponentEvent,
         ctx: &mut EventCtx<'_>,
         selection: Option<&[String]>,
-    ) -> Option<bool> {
+    ) -> Option<ActionOutcome> {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return None;
         };
         let (idx, phase) = self.match_action_call(&event.target)?;
         let action = self.actions[idx].clone();
         if phase == CallPhase::PreviewBack {
-            self.handle_preview_back(&action, params, ctx);
-            return Some(false);
+            return Some(self.handle_preview_back(&action, params, ctx));
         }
         let modal_key = self.modal_key(&action, params);
         let result = self
             .run_standalone_phase(&action, phase, params, ctx, selection)
             .await;
-        match result {
+        Some(match result {
             Ok((ActionOutcome::Succeeded, message)) => {
                 let completed = message.unwrap_or_else(|| action.success_text(&ctx));
                 if let Some(key) = modal_key {
-                    let scope = modal_scope(&key);
-                    if let Some(form) = self.forms.get_mut(&key) {
-                        *form = FormState::scoped(scope.clone());
-                    }
-                    self.previews.remove(&key);
-                    ctx.write_field(modal_field(&key, "$confirm"), Value::Null);
-                    ctx.write_field(modal_open_field(&key), Value::Bool(false));
-                    ctx.write_field(scope, Value::Object(Default::default()));
+                    self.close_modal(&key, ctx);
+                    self.reset_modal_input(&key, ctx);
                 }
                 ctx.notify("success", completed);
-                Some(true)
+                ActionOutcome::Succeeded
             }
-            Ok((_, _)) => Some(false),
+            Ok((outcome, _)) => {
+                if let (ActionOutcome::BulkCallFailed { .. }, Some(key)) = (&outcome, modal_key) {
+                    self.close_modal(&key, ctx);
+                }
+                outcome
+            }
             Err(error) => {
                 if let Some(key) = modal_key {
                     super::apply_action_call_error(&action, &key, &error, ctx, true);
                 } else {
                     notify_error(ctx, &error);
                 }
-                Some(false)
+                ActionOutcome::NoReload
             }
-        }
+        })
     }
 
     async fn run_standalone_phase(
@@ -269,10 +263,7 @@ impl ActionState {
                         if let Some(report) =
                             BulkReport::from_procedure_value(&value).filter(BulkReport::has_failure)
                         {
-                            let message = format_bulk_report(&report, None, ctx);
-                            ctx.add_error(modal_scope(key), message.clone());
-                            ctx.notify("warning", message);
-                            return Ok((ActionOutcome::BulkCallFailed, None));
+                            return Ok((Self::bulk_failed(&report, None, ctx), None));
                         }
                         Ok((ActionOutcome::Succeeded, Some(success_message)))
                     }

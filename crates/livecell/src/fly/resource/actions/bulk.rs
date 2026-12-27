@@ -161,7 +161,10 @@ pub(crate) fn format_bulk_report(
             &[("error", fallback_error.into())],
         );
     }
-    if report.failed.len() == 1 && (report.unattempted > 0 || error.is_some()) {
+    // 单条失败且自带原因、又没有未尝试记录的回执是整批跑完了，不能写成中途停下。
+    if report.failed.len() == 1
+        && (report.unattempted > 0 || (error.is_some() && report.failed[0].message.is_none()))
+    {
         let first = &report.failed[0];
         let detail = first.message.as_deref().unwrap_or(&fallback_error);
         return i18n::text(

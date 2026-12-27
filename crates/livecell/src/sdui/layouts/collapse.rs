@@ -219,12 +219,8 @@ impl Collapse {
             return;
         }
         let open = self.open_panels(ctx);
-        let _shape = shape::open(
-            ctx,
-            shape::Block::Headless,
-            &GridColumns::default(),
-            &self.span,
-        );
+        let (block, look) = (shape::Block::Panels, (self.surface.get(ctx), false));
+        let _shape = shape::open_as(ctx, block, look, &GridColumns::default(), &self.span);
         let mut attrs = AttrBag::new()
             .class("kxed-collapse")
             .data(Surface::DATA, self.surface.get(ctx).name())
@@ -256,8 +252,12 @@ impl Collapse {
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
-        // 面板标题占一行，收起的面板只有标题。
-        shape::leaf(ctx, shape::Leaf::Toggle, &ColumnSpan::default());
+        // 面板标题占一行，收起的面板只有标题。标题记成开关字段，跨列写 full 才不会在默认两列里并排。
+        let row = ColumnSpan {
+            full: Some(Closure::value(true)),
+            ..ColumnSpan::default()
+        };
+        shape::leaf(ctx, shape::Leaf::Toggle, &row);
         let ctx = &ctx.shaped_if(open);
         let disabled = panel.disabled.get(ctx);
         let size = self.size.get(ctx).data_value();
@@ -281,6 +281,7 @@ impl Collapse {
         } else {
             details_attrs = details_attrs
                 .attr("x-data", "{}")
+                .data("kxed-fold", self.state_path(&panel.key))
                 .attr("x-on:toggle", self.toggle_script(&panel.key));
         }
         let mut summary_attrs = AttrBag::new().class("kxed-collapse-header");
@@ -302,8 +303,8 @@ impl Collapse {
                 content.render(ctx, s);
             }
         });
-        let extra = panel.extra.as_ref().map(|slot| {
-            Lazy::new(|s: &mut RenderSink<'_>| {
+        let extra = Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(slot) = &panel.extra {
                 slot.render_non_empty(ctx, s, |html, inner| {
                     crate::view! {
                         <div class="kxed-collapse-extra" data-kxed-size=size>
@@ -312,7 +313,7 @@ impl Collapse {
                     }
                     .render_to(inner);
                 });
-            })
+            }
         });
         crate::view! {
             <div class={item_class}>
@@ -323,9 +324,7 @@ impl Collapse {
                     </summary>
                     <div class="kxed-collapse-body">{body}</div>
                 </details>
-                @if let Some(ref extra) = extra {
-                    {extra}
-                }
+                {extra}
             </div>
         }
         .render_to(sink);
@@ -335,7 +334,10 @@ impl Collapse {
     fn toggle_script(&self, panel: &str) -> String {
         let path = self.state_path(panel);
         if self.live {
-            format!("$kxed.request.update('field:{path}', $el.open)")
+            // 浏览器为定位校验错误而展开时只暂存：此刻发请求，重绘会抹掉刚显示的错误。
+            format!(
+                "$el.dataset.kxedReopened ? $set('{path}', $el.open) : $kxed.request.update('field:{path}', $el.open)"
+            )
         } else {
             format!("$set('{path}', $el.open)")
         }

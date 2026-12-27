@@ -2,7 +2,9 @@
 //! 熔接把多个控件呈现为一个控件，屏幕阅读器需要一个 group 名字才说得清它们是一组，`label` 因此写成 `aria-label`，没有 label 时不写空属性。
 
 use super::builders::{layout_children_builders, layout_visibility_builders};
-use super::span::{layouts_style, render_children, span_declarations, style_attribute};
+use super::span::{
+    GridColumns, layouts_style, render_children, span_declarations, style_attribute,
+};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, IntoSchema, Schema, SchemaNode,
@@ -50,8 +52,9 @@ impl FusedGroup {
             }
             return;
         }
-        // 几个控件熔接成一行，占位也只画一个输入框。
-        shape::leaf(ctx, shape::Leaf::Input, &self.span);
+        // 几个控件熔接成一行，占位也只画一个输入框。外层记成栅格：它不是 `.kxed-field`，表单默认两列里占整行、声明了列数的 `Grid` 里占一格，与实页一致。
+        let _shape = shape::open(ctx, shape::Block::Grid, &GridColumns::default(), &self.span);
+        shape::leaf(ctx, shape::Leaf::Input, &ColumnSpan::default());
         let ctx = &ctx.shaped_if(false);
         let aria_label = self
             .label

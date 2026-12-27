@@ -91,18 +91,11 @@ impl ActionState {
                 success_message: pending.success_message,
             };
             let result = self
-                .run_standalone_each_prepared(
-                    action,
-                    ids,
-                    &key,
-                    prepared,
-                    &pending.confirm_tokens,
-                    ctx,
-                )
+                .run_standalone_each_prepared(action, ids, prepared, &pending.confirm_tokens, ctx)
                 .await?;
             if matches!(
                 result.0,
-                ActionOutcome::Succeeded | ActionOutcome::BulkCallFailed
+                ActionOutcome::Succeeded | ActionOutcome::BulkCallFailed { .. }
             ) {
                 self.previews.remove(&key);
                 ctx.write_field(modal_field(&key, "$confirm"), Value::Null);

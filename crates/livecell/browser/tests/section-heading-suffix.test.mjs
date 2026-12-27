@@ -17,7 +17,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-// 与 `Section::make(..).heading_suffix(Toggle::make(..).hidden_label()).body_visible_when(Condition::field(..).checked())` 的服务端输出一致，开关关着，正文首屏带 display:none。
+// 与 `Section::make(..).header_actions(Toggle::make(..).hidden_label()).body_visible_when(Condition::field(..).checked())` 的服务端输出一致，开关关着，正文首屏带 display:none。
 const checked = (name) => `($get(&#39;${name}&#39;) === &#39;true&#39; || $get(&#39;${name}&#39;) === &#39;on&#39; || $get(&#39;${name}&#39;) === &#39;yes&#39; || +$get(&#39;${name}&#39;) &gt; 0 || +$get(&#39;${name}&#39;) &lt; 0)`
 const provider = (id, heading) => `
   <section id="${id}" class="kxed-section" data-kxed-surface="auto">
@@ -62,9 +62,10 @@ test('a toggle in the section title bar sits beside the heading and the body ope
           return {
             headerHeight: box(header).height,
             rootHeight: box(root).height,
-            // 开关与标题垂直居中，并紧跟在标题后面。
+            // 开关与标题垂直居中，并靠标题栏行尾。
             centerDelta: toggle ? Math.abs((box(toggle).top + box(toggle).bottom) / 2 - (heading.top + heading.bottom) / 2) : 0,
             gap: toggle ? box(toggle).left - heading.right : 0,
+            endGap: toggle ? box(header).right - parseFloat(getComputedStyle(header).paddingRight) - box(toggle.closest('.kxed-section-suffix')).right : 0,
             inside: toggle ? box(toggle).right <= box(header).right - 1 : true,
             overflow: root.scrollWidth - root.clientWidth,
             bodyShown: body.checkVisibility(),
@@ -79,7 +80,7 @@ test('a toggle in the section title bar sits beside the heading and the body ope
       for (const id of ['sms', 'long']) {
         assert.ok(got[id].centerDelta <= 1, `${id} toggle is vertically centred on the heading; ${dump}`)
         assert.ok(got[id].inside && got[id].overflow <= 0, `${id} keeps the toggle inside the title bar; ${dump}`)
-        assert.ok(got[id].gap >= 8 && got[id].gap <= 16, `${id} toggle follows the heading; ${dump}`)
+        assert.ok(got[id].gap >= 8 && Math.abs(got[id].endGap) <= 0.5, `${id} toggle sits at the end of the title bar; ${dump}`)
       }
       assert.ok(got.page <= 0, `no horizontal page scroll; ${dump}`)
       return { got, dump }

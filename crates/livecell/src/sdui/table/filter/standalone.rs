@@ -103,6 +103,7 @@ impl FilterSet {
         let mut cap =
             TableCapabilities::new().filters(self.filters.iter().flat_map(|filter| filter.keys()));
         for filter in &self.filters {
+            cap = cap.multi_filters(filter.multi_keys());
             let off_url = filter.off_url_keys();
             if !off_url.is_empty() {
                 cap = cap.off_url_filters(off_url);

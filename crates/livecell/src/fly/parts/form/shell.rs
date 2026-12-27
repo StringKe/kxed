@@ -87,12 +87,14 @@ pub(crate) fn render_form_shell<'a>(
     let actions_classes = ElementKind::RESOURCE_FORM_ACTIONS.default_classes();
     let confirm_leave_attr = shell.confirm_leave.then_some("");
     let unsaved_attr = (shell.confirm_leave && shell.unsaved).then_some("");
+    let columns = shell.schema.columns_style();
     let error = shell.error;
     let show_actions =
         has_actions || ctx.has_hook(FormHook::ActionsStart) || ctx.has_hook(FormHook::ActionsEnd);
     let form = view! {
         <div
             class=form_classes
+            style=columns.as_deref()
             data-livecell-confirm-leave=confirm_leave_attr
             data-livecell-validate-scope="true"
             data-livecell-limit-message=&limit_message
