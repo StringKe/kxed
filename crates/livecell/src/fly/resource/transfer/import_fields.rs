@@ -203,7 +203,7 @@ fn normalize_col(raw: &str) -> String {
     exact_col(raw).to_ascii_lowercase()
 }
 
-/// 按当前实际行求值每个可导入列的可见性、可编辑性与保存开关；受限列不写入上传值，保留 `base` 里的服务端默认值。
+/// 按当前实际行求值每个可导入列的可见性、可编辑性与保存开关；本行不采用的列等同于文件里没有这一列，不参与其他字段的取值、条件和校验，只在回执里写明。
 pub(super) fn prepare_row_data(
     form: &Schema,
     request: &TransferRequest,
@@ -212,16 +212,27 @@ pub(super) fn prepare_row_data(
     mapped: &[ColumnTarget],
     cells: &[String],
 ) -> Result<(Value, Vec<String>), String> {
+    let mut blocked = vec![false; mapped.len()];
     let mut active: Vec<bool> = mapped
         .iter()
-        .map(|target| matches!(target, ColumnTarget::Importable(_)))
+        .map(|t| matches!(t, ColumnTarget::Importable(_)))
         .collect();
-    let mut restricted_headers = Vec::new();
+    let mut seen: Vec<Vec<bool>> = Vec::new();
     let errors = BTreeMap::new();
     let mut field_set = FieldSet::default();
     field_set.source(form.clone().into_schema());
+    let restricted = |adopted: &[bool]| -> Vec<String> {
+        mapped
+            .iter()
+            .enumerate()
+            .filter_map(|(i, t)| {
+                (matches!(t, ColumnTarget::Importable(_)) && !adopted[i] && !cells[i].is_empty())
+                    .then(|| headers[i].clone())
+            })
+            .collect()
+    };
 
-    for _ in 0..=mapped.len() {
+    for _ in 0..(mapped.len() + 1).saturating_mul(mapped.len() + 2) {
         let mut data = base.clone();
         for (idx, (target, cell)) in mapped.iter().zip(cells).enumerate() {
             if active[idx]
@@ -239,27 +250,33 @@ pub(super) fn prepare_row_data(
         )
         .with_language(request.language.locale(), request.language.catalog());
         let entries = field_set.entries(&ctx);
-        let mut removed_any = false;
-        for (idx, (target, cell)) in mapped.iter().zip(cells).enumerate() {
-            if !active[idx] {
-                continue;
-            }
-            let ColumnTarget::Importable(field) = target else {
-                continue;
-            };
-            if !is_writable_on_row(&entries, field, &ctx) {
-                active[idx] = false;
-                removed_any = true;
-                if !cell.is_empty() {
-                    restricted_headers.push(headers[idx].clone());
+        let next_active: Vec<bool> = mapped
+            .iter()
+            .enumerate()
+            .map(|(i, t)| {
+                !blocked[i]
+                    && matches!(t, ColumnTarget::Importable(f) if is_writable_on_row(&entries, f, &ctx))
+            })
+            .collect();
+        if next_active == active {
+            return Ok((data, restricted(&active)));
+        }
+        seen.push(active);
+        if let Some(cycle_start) = seen.iter().position(|state| state == &next_active) {
+            for (idx, flag) in blocked.iter_mut().enumerate() {
+                if !seen[cycle_start..].iter().all(|state| state[idx]) {
+                    *flag = true;
                 }
             }
-        }
-        if !removed_any {
-            return Ok((data, restricted_headers));
+            active = (0..mapped.len())
+                .map(|i| !blocked[i] && matches!(mapped[i], ColumnTarget::Importable(_)))
+                .collect();
+            seen.clear();
+        } else {
+            active = next_active;
         }
     }
-    Ok((base.clone(), restricted_headers))
+    Ok((base.clone(), restricted(&vec![false; mapped.len()])))
 }
 
 fn is_writable_on_row(entries: &[NestedField], field_name: &str, ctx: &ClosureCtx<'_>) -> bool {

@@ -1,6 +1,6 @@
 use super::{Head, TransferFormats, TransferRequest, import};
 use crate::fly::resource::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
-use crate::sdui::{ClosureCtx, Condition, Language, Schema, TextInput, Viewer};
+use crate::sdui::{ClosureCtx, Condition, Language, Rule, Schema, TextInput, Viewer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -259,6 +259,148 @@ async fn import_evaluates_conditional_restrictions_per_row_and_keeps_server_defa
     );
     assert!(
         html.contains("Row 3: uploaded values for restricted columns were not adopted: gated"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn unadopted_restricted_columns_behave_as_absent_for_conditions_values_and_validation() {
+    let routes = ResourceRoutes::new("/rows");
+    let req = request();
+    let head = Head::default();
+    let formats = TransferFormats::csv_only();
+    let page = import::Page {
+        routes: &routes,
+        request: &req,
+        frame: None,
+        head: &head,
+        formats: &formats,
+    };
+
+    let dependent = CustomSchemaRows {
+        schema: Schema::new()
+            .component(TextInput::make("title").required())
+            .component(
+                TextInput::make("profile.note").visible(|c: &ClosureCtx<'_>| {
+                    c.get("gated").and_then(Value::as_str) == Some("SERVER_DEFAULT")
+                }),
+            )
+            .component(
+                TextInput::make("gated")
+                    .readonly_if(|c: &ClosureCtx<'_>| {
+                        c.get("title").and_then(Value::as_str) == Some("lock")
+                    })
+                    .rule(Rule::min_length(4))
+                    .saved(true),
+            )
+            .component(TextInput::make("reason").rule(Rule::required_if_equals("gated", "Changed")))
+            .component(
+                TextInput::make("derived")
+                    .dehydrate_state_using(|c: &ClosureCtx<'_>| {
+                        let g = c.get("gated").and_then(Value::as_str).unwrap_or("");
+                        Value::String(format!("from:{g}"))
+                    })
+                    .saved(true),
+            ),
+        blank: json!({"gated": "SERVER_DEFAULT"}),
+        created: Default::default(),
+    };
+
+    for (name, csv, expected_row, expected_receipt, forbidden_receipt) in [
+        (
+            "control",
+            "title,profile.note\nlock,Memo\n",
+            json!({"title": "lock", "profile": {"note": "Memo"}, "gated": "SERVER_DEFAULT", "derived": "from:SERVER_DEFAULT"}),
+            None,
+            Some("restricted columns were not adopted"),
+        ),
+        (
+            "locked",
+            "title,profile.note,gated\nlock,Memo,Changed\n",
+            json!({"title": "lock", "profile": {"note": "Memo"}, "gated": "SERVER_DEFAULT", "derived": "from:SERVER_DEFAULT"}),
+            Some("Row 2: uploaded values for restricted columns were not adopted: gated"),
+            Some("profile.note"),
+        ),
+        (
+            "locked_short_invalid",
+            "title,profile.note,gated\nlock,Memo,x\n",
+            json!({"title": "lock", "profile": {"note": "Memo"}, "gated": "SERVER_DEFAULT", "derived": "from:SERVER_DEFAULT"}),
+            Some("Row 2: uploaded values for restricted columns were not adopted: gated"),
+            Some("profile.note"),
+        ),
+        (
+            "locked_rev",
+            "title,gated,profile.note\nlock,Changed,Memo\n",
+            json!({"title": "lock", "profile": {"note": "Memo"}, "gated": "SERVER_DEFAULT", "derived": "from:SERVER_DEFAULT"}),
+            Some("Row 2: uploaded values for restricted columns were not adopted: gated"),
+            Some("profile.note"),
+        ),
+        (
+            "blank",
+            "title,profile.note,gated\nlock,Memo,\n",
+            json!({"title": "lock", "profile": {"note": "Memo"}, "gated": "SERVER_DEFAULT", "derived": "from:SERVER_DEFAULT"}),
+            None,
+            Some("restricted columns were not adopted"),
+        ),
+        (
+            "explicit_default",
+            "title,profile.note,gated\nlock,Memo,SERVER_DEFAULT\n",
+            json!({"title": "lock", "profile": {"note": "Memo"}, "gated": "SERVER_DEFAULT", "derived": "from:SERVER_DEFAULT"}),
+            Some("Row 2: uploaded values for restricted columns were not adopted: gated"),
+            Some("profile.note"),
+        ),
+        (
+            "open",
+            "title,profile.note,gated,reason\nopen,Memo,Changed,Needed\n",
+            json!({"title": "open", "gated": "Changed", "reason": "Needed", "derived": "from:Changed"}),
+            Some("Row 2: uploaded values for restricted columns were not adopted: profile.note"),
+            Some("not adopted: gated"),
+        ),
+    ] {
+        let html = crate::fly::strip_kx_anchors(
+            &import::run(&dependent, &page, Some("a.csv"), csv.as_bytes())
+                .await
+                .unwrap_or_else(|e| panic!("{name}: {} {}", e.status, e.document)),
+        );
+        let created = std::mem::take(&mut *dependent.created.lock().unwrap());
+        assert_eq!(created, vec![expected_row], "{name}: {html}");
+        if let Some(expected) = expected_receipt {
+            assert!(html.contains(expected), "{name}: {html}");
+        }
+        if let Some(forbidden) = forbidden_receipt {
+            assert!(!html.contains(forbidden), "{name}: {html}");
+        }
+    }
+
+    let oscillating = CustomSchemaRows {
+        schema: Schema::new()
+            .component(TextInput::make("title").required())
+            .component(
+                TextInput::make("self_lock")
+                    .readonly_if(|c: &ClosureCtx<'_>| {
+                        c.get("self_lock").and_then(Value::as_str) == Some("BAD")
+                    })
+                    .saved(true),
+            ),
+        blank: json!({"self_lock": "SAFE"}),
+        created: Default::default(),
+    };
+    let html = crate::fly::strip_kx_anchors(
+        &import::run(
+            &oscillating,
+            &page,
+            Some("a.csv"),
+            b"title,self_lock\nA,BAD\n",
+        )
+        .await
+        .unwrap_or_else(|e| panic!("oscillating: {} {}", e.status, e.document)),
+    );
+    assert_eq!(
+        *oscillating.created.lock().unwrap(),
+        vec![json!({"title": "A", "self_lock": "SAFE"})]
+    );
+    assert!(
+        html.contains("Row 2: uploaded values for restricted columns were not adopted: self_lock"),
         "{html}"
     );
 }
