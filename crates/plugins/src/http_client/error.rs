@@ -143,6 +143,18 @@ impl HttpClientError {
     }
 }
 
+/// 建连阶段（含 DNS、TLS）失败时请求确定没有发出；之后的失败都可能已被对方执行。
+pub(crate) fn sent_failure(target: &str, error: &reqwest::Error) -> HttpClientError {
+    let target = target.to_owned();
+    if error.is_connect() {
+        HttpClientError::Connect { target }
+    } else if error.is_timeout() {
+        HttpClientError::Timeout { target }
+    } else {
+        HttpClientError::Transfer { target }
+    }
+}
+
 /// 上游状态码的分类，`send` 的重试与 `HttpClientError` 共用：503、429、408 表示请求没有被处理，其余 5xx 结果未知，2xx、3xx 与其余 4xx 不重试（返回 `None`）。
 pub(crate) fn status_class(status: StatusCode) -> Option<FailureClass> {
     match status {

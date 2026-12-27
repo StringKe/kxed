@@ -4,7 +4,10 @@ mod redirect;
 #[cfg(test)]
 mod redirect_tests;
 mod request;
+#[cfg(test)]
+mod request_tests;
 mod response;
+mod retry;
 mod target_label;
 mod targets;
 
@@ -281,7 +284,7 @@ impl HttpClient {
             if targets::rejected(&error) {
                 self.not_public(target)
             } else {
-                sent_failure(target, &error)
+                crate::http_client::error::sent_failure(target, &error)
             }
         })?;
         let deadline = started + timeout;
@@ -323,18 +326,6 @@ impl HttpClient {
             public_only,
         };
         self.shared.variants.get_or_build(key, target)
-    }
-}
-
-/// 建连阶段（含 DNS、TLS）失败时请求确定没有发出；之后的失败都可能已被对方执行。
-fn sent_failure(target: &str, error: &reqwest::Error) -> HttpClientError {
-    let target = target.to_owned();
-    if error.is_connect() {
-        HttpClientError::Connect { target }
-    } else if error.is_timeout() {
-        HttpClientError::Timeout { target }
-    } else {
-        HttpClientError::Transfer { target }
     }
 }
 

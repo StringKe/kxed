@@ -1,11 +1,12 @@
 use super::multipart::MultipartForm;
 use super::redirect::RedirectPolicy;
 use super::response::BodyPolicy;
+use super::retry::{jittered_backoff, retry_jitter_seed, settle_circuit_permit, take_outbound};
 use super::target_label::target_of;
 use super::{ExecutionOptions, HttpClient, HttpResponse, ProtocolRetryPolicy};
 use crate::http_client::HttpClientError;
 use crate::http_client::error::status_class;
-use crate::http_client::pacer::{CircuitPermit, TargetCircuitBreaker};
+use crate::http_client::pacer::TargetCircuitBreaker;
 use bytes::Bytes;
 use kxed_core::CallFailure;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
@@ -119,6 +120,11 @@ impl HttpRequest {
         self.map(|builder| builder.body(body))
     }
 
+    #[cfg(test)]
+    pub(super) fn streaming_body(self, body: reqwest::Body) -> Self {
+        self.map(|builder| builder.body(body))
+    }
+
     /// 覆写本次请求的重定向策略（默认 [`RedirectPolicy::SameOrigin`]）。
     pub fn redirect(mut self, policy: RedirectPolicy) -> Self {
         self.redirect = policy;
@@ -178,7 +184,7 @@ impl HttpRequest {
         self
     }
 
-    /// 与 `CallRetry::new(attempts).backoff(backoff)` 同一规则：`attempts` 含第一次，第 n 次失败后等 `backoff × n`，上游 `Retry-After` 更长时等它。
+    /// 与 `CallRetry::new(attempts).backoff(backoff)` 同一重试判定规则：`attempts` 含第一次，第 n 次失败后按带等抖动的有界指数退避（`backoff × 2^(n-1)` 封顶 30s，落在上限的 50%..=100%）等待，上游 `Retry-After` 更长时等它。
     /// 连接失败与 503、429、408 总是重发，超时与其余 5xx 只在幂等时重发，其余 4xx 不重发；剩余期限不够等下一次时停止。
     pub fn retry(mut self, attempts: u32, backoff: Duration) -> Self {
         self.attempts = attempts.max(1);
@@ -195,6 +201,8 @@ impl HttpRequest {
     /// 返回任何状态码的回包（含没有跟随的 3xx）；只有请求没能完成时返回错误。要把非 2xx 当错误用
     /// [`HttpRequest::receive_json`]，或在回包上调用 [`HttpResponse::error_for_status`]。
     pub async fn send(self) -> Result<HttpResponse, HttpClientError> {
+        // 出站请求 Layer 顺序（由外到内）：
+        // 并发/熔断 -> 仅幂等重试 -> 单次超时 -> 指标/日志 -> 传输
         let method = self.method.clone();
         let mut request =
             self.builder
@@ -220,6 +228,7 @@ impl HttpRequest {
             protocol_retry: self.protocol_retry,
             connect_timeout: self.connect_timeout,
         };
+        let mut request = Some(request);
         let mut attempt = 1;
         loop {
             let permit = match &self.circuit_breaker {
@@ -244,13 +253,12 @@ impl HttpRequest {
                 );
                 return Err(HttpClientError::DeadlineExceeded { target });
             };
-            let copy = request
-                .try_clone()
-                .ok_or_else(|| HttpClientError::InvalidRequest {
-                    target: target.clone(),
-                    reason: "a streaming body cannot be replayed".to_owned(),
-                })?;
-            let outcome = self.client.execute(copy, limit, &target, &options).await;
+            // 单次发送（attempts == 1）或最后一次尝试直接移交原始 Request，跳过 try_clone() 并允许流式 body 直发。
+            let outbound = take_outbound(&mut request, attempt >= self.attempts, &target)?;
+            let outcome = self
+                .client
+                .execute(outbound, limit, &target, &options)
+                .await;
             if let Some(permit) = permit {
                 settle_circuit_permit(permit, &outcome);
             }
@@ -271,10 +279,8 @@ impl HttpRequest {
                 Err(error) => (error.class(), None),
             };
             // 上游 Retry-After 比退避长时照它等；比一次尝试的期限还长时交给 Task 级重试，不在本次调用里干等。
-            let pause = self
-                .backoff
-                .saturating_mul(attempt)
-                .max(asked.unwrap_or_default());
+            let backoff = jittered_backoff(self.backoff, attempt, retry_jitter_seed(attempt));
+            let pause = backoff.max(asked.unwrap_or_default());
             if attempt >= self.attempts
                 || asked.is_some_and(|asked| asked > limit)
                 || !class.can_retry(self.idempotent)
@@ -306,22 +312,6 @@ impl HttpRequest {
     /// 发出、要求 2xx 并返回文本回包。
     pub async fn receive_text(self) -> Result<String, HttpClientError> {
         Ok(self.send().await?.require_success()?.text())
-    }
-}
-
-fn settle_circuit_permit(permit: CircuitPermit, outcome: &Result<HttpResponse, HttpClientError>) {
-    match outcome {
-        Ok(resp) if resp.status().is_server_error() || resp.status().as_u16() == 429 => {
-            permit.record_failure();
-        }
-        Ok(_) => permit.record_success(),
-        Err(
-            HttpClientError::Connect { .. }
-            | HttpClientError::Timeout { .. }
-            | HttpClientError::Transfer { .. }
-            | HttpClientError::Busy { .. },
-        ) => permit.record_failure(),
-        Err(_) => permit.release(),
     }
 }
 
