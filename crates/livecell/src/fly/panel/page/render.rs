@@ -54,7 +54,12 @@ impl PanelPage {
             return None;
         }
         let inner = self.inner.as_ref()?;
-        inner.breadcrumb_label().or_else(|| inner.heading())
+        // 页签页的标题常与所属菜单同名，用页签名才分得清是哪一个。
+        let tab = || self.sub_navigation.as_ref()?.current_label();
+        inner
+            .breadcrumb_label()
+            .or_else(tab)
+            .or_else(|| inner.heading())
     }
 
     /// 本页 `return_to` 记着的所属列表地址，面包屑的列表段据此带回列表原有的筛选、排序与分页。

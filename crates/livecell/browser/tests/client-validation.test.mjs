@@ -75,6 +75,22 @@ test('a field is judged when it loses focus, edited or not, and cleared as soon 
   })
 })
 
+test('leaving an empty required field by mouse keeps the click on the control below it', async () => {
+  const below = '<button id="below" type="button" style="display:block;height:12px;padding:0">below</button>'
+  await within(form(below), async (page) => {
+    await page.evaluate(() => document.getElementById('below').addEventListener('click', (event) => (event.currentTarget.dataset.clicked = '1')))
+    await page.focus('#name')
+    const box = await page.locator('#below').boundingBox()
+    await page.mouse.move(box.x + 5, box.y + 6)
+    await page.mouse.down()
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'below', 'the press already moved the focus')
+    assert.equal((await error(page, 'name')).hidden, true, 'nothing moves while the button is held')
+    await page.mouse.up()
+    await page.waitForFunction(() => document.getElementById('name-error').textContent === 'Name required')
+    assert.equal(await page.getAttribute('#below', 'data-clicked'), '1')
+  })
+})
+
 test('a validated action stops at the first error, shows every visible one and focuses the first field', async () => {
   await within(form(), async (page) => {
     await page.click('#save')

@@ -7,7 +7,7 @@ use crate::fly::dashboard::DashboardContract;
 use crate::fly::frontend::FrontendPage;
 use crate::fly::pages::PageContract;
 use crate::fly::{ResourceContract, ResourceRoutes};
-use crate::sdui::panel::{NavigationItem, SubNavigation, SubNavigationPosition};
+use crate::sdui::panel::{NavigationActive, NavigationItem, SubNavigation, SubNavigationPosition};
 use crate::sdui::{IntoIcon, Language, LiveComponent, Viewer};
 use std::future::Future;
 use std::sync::Arc;
@@ -315,6 +315,7 @@ pub(super) async fn build_subnav<'a>(
         }
     }))
     .await?;
+    let paths: Vec<_> = bound_items.iter().map(|(_, path)| path.clone()).collect();
     let items: Vec<_> = bound_items
         .into_iter()
         .zip(decisions)
@@ -322,7 +323,15 @@ pub(super) async fn build_subnav<'a>(
             if !allowed {
                 return None;
             }
-            let mut nav = NavigationItem::make(item.label.text(language), path);
+            // 首个页签常挂在 Cluster 根地址上，是其余页签地址的前缀：命中更深的页签时让给它。
+            let under = |current: &str, url: &str| NavigationActive::Prefix.matches(current, url);
+            let mut deeper = paths.clone();
+            deeper.retain(|other| *other != path && under(other, &path));
+            let own = path.clone();
+            let mut nav =
+                NavigationItem::make(item.label.text(language), path).active_with(move |current| {
+                    under(current, &own) && !deeper.iter().any(|other| under(current, other))
+                });
             if let Some(icon) = &item.label.icon {
                 nav = nav.icon(icon.clone());
             }

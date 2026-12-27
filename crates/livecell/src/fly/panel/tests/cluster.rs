@@ -94,6 +94,47 @@ async fn cluster_groups_routes_under_prefix_renders_shared_subnav_and_enforces_g
 }
 
 #[tokio::test]
+async fn a_tab_at_the_cluster_root_yields_to_the_deeper_tab_being_viewed() {
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+        .cluster(
+            Cluster::new("outbox", "Outbox")
+                .page("/", "Provider", || StaticPage("Outbox"))
+                .page("/table", "Table", || StaticPage("Outbox")),
+        )
+        .register(&runtime)
+        .expect("register panel with a root tab");
+
+    for (path, current, other) in [
+        ("/admin/outbox", "Provider", "Table"),
+        ("/admin/outbox/table", "Table", "Provider"),
+    ] {
+        let page = runtime
+            .test(path, Viewer::authenticated("alice"))
+            .await
+            .expect("mount tab");
+        let html = crate::fly::strip_kx_anchors(page.html());
+        let tabs = &html[html.find("data-kxed-subnav-position").expect("tabs")..];
+        let tabs = &tabs[..tabs.find("</nav>").expect("tabs end")];
+        let active = |label: &str| {
+            let end = tabs.find(&format!(">{label}</a>")).expect("tab");
+            let start = tabs[..end].rfind("<a").expect("tab start");
+            tabs[start..end].contains("data-kxed-active")
+        };
+        assert!(active(current), "{path}: {tabs}");
+        assert!(!active(other), "{path}: {tabs}");
+        if current == "Table" {
+            let trail = &html[html.find("kxed-breadcrumbs").expect("breadcrumb")..];
+            let trail = &trail[..trail.find("</nav>").expect("breadcrumb end")];
+            assert!(
+                trail.contains("Outbox") && trail.contains("Table"),
+                "{trail}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn cluster_subnav_authorizes_items_concurrently_and_preserves_order() {
     use std::sync::atomic::AtomicUsize;
     use tokio::sync::Barrier;

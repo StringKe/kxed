@@ -119,8 +119,13 @@ export class ClientValidation {
   private readonly marked = new WeakSet<Element>()
   private readonly classed = new WeakSet<Element>()
   private readonly described = new WeakMap<Element, Set<string>>()
+  // 鼠标按住期间失焦的字段；非 null 表示正按着。
+  private pressed: Set<string> | null = null
 
   start(hooks: KxedHooks) {
+    document.addEventListener('mousedown', () => (this.pressed ??= new Set()), true)
+    // 原生下拉与拖拽可能收不到 mouseup，下一次按键或拖拽结束时补判。
+    for (const type of ['mouseup', 'dragend', 'keydown']) document.addEventListener(type, () => this.release(), true)
     document.addEventListener('input', (event) => this.edit(event))
     document.addEventListener('change', (event) => this.edit(event))
     document.addEventListener('focusout', (event) => this.blur(event))
@@ -198,7 +203,15 @@ export class ClientValidation {
     const next = (event as FocusEvent).relatedTarget
     const field = event.target instanceof Element ? event.target.closest(FIELD) : null
     if (field && next instanceof Node && field.contains(next)) return
-    this.validate(path)
+    if (this.pressed) this.pressed.add(path)
+    else this.validate(path)
+  }
+
+  // 错误行会把下方内容顶开，按住时插入会让松手落在别的元素上、丢掉这次点击，所以等 click 派发完再判。
+  private release() {
+    const paths = this.pressed
+    this.pressed = null
+    if (paths?.size) setTimeout(() => paths.forEach((path) => this.validate(path)))
   }
 
   private pathOf(target: EventTarget | null): string | null {
