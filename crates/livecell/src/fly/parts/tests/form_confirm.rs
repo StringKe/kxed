@@ -1,3 +1,4 @@
+use crate::LiveTest;
 use crate::fly::parts::{
     ACTION_FORM_SAVE, ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FlyForm, FlyFormOutcome,
     FlyFormRender, FormConfirm,
@@ -196,6 +197,102 @@ async fn create_page_form_confirm_holds_and_commits_on_confirm() {
     assert_eq!(resource.creates.lock().unwrap()[0]["title"], json!("risky"));
 }
 
+fn expired_notice() -> String {
+    crate::fly::i18n::text(
+        &crate::sdui::Language::default(),
+        "fly-confirm-expired",
+        &[],
+    )
+}
+
+async fn pending_edit<'a>(
+    runtime: &'a LivecellRuntime,
+    resource: &ConfirmResource,
+) -> LiveTest<'a> {
+    let r = resource.clone();
+    runtime
+        .page("/sites/{id}/edit", move || {
+            EditPage::with_routes(r.clone(), ResourceRoutes::new("sites"))
+        })
+        .unwrap();
+    let mut page = runtime
+        .test("/sites/1/edit", Viewer::anonymous())
+        .await
+        .unwrap();
+    page.set("field:title", "prod-main").sync().await.unwrap();
+    page.call(ACTION_SAVE, []).await.unwrap();
+    assert!(page.html().contains("data-kxed-form-confirm=\"true\""));
+    page
+}
+
+async fn pending_create<'a>(
+    runtime: &'a LivecellRuntime,
+    resource: &ConfirmResource,
+) -> LiveTest<'a> {
+    let r = resource.clone();
+    runtime
+        .page("/sites/create", move || {
+            CreatePage::with_routes(r.clone(), ResourceRoutes::new("sites"))
+        })
+        .unwrap();
+    let mut page = runtime
+        .test("/sites/create", Viewer::anonymous())
+        .await
+        .unwrap();
+    page.set("field:title", "risky").sync().await.unwrap();
+    page.call(ACTION_SAVE, []).await.unwrap();
+    assert!(page.html().contains("data-kxed-form-confirm=\"true\""));
+    page
+}
+
+#[tokio::test]
+async fn edit_page_confirm_with_unchanged_update_still_saves() {
+    let resource = ConfirmResource::new("staging", 1);
+    let runtime = LivecellRuntime::default();
+    let mut page = pending_edit(&runtime, &resource).await;
+    page.set("field:title", "prod-main");
+    page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
+    let updates = resource.updates.lock().unwrap();
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0]["title"], json!("prod-main"));
+}
+
+#[tokio::test]
+async fn edit_page_confirm_after_value_change_writes_nothing_and_says_so() {
+    let resource = ConfirmResource::new("staging", 1);
+    let runtime = LivecellRuntime::default();
+    let mut page = pending_edit(&runtime, &resource).await;
+    page.set("field:title", "prod-next");
+    page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
+    assert!(resource.updates.lock().unwrap().is_empty());
+    assert!(!page.html().contains("data-kxed-form-confirm"));
+    assert!(page.html().contains(&expired_notice()), "{}", page.html());
+}
+
+#[tokio::test]
+async fn create_page_confirm_with_unchanged_update_still_creates() {
+    let resource = ConfirmResource::new("init", 1);
+    let runtime = LivecellRuntime::default();
+    let mut page = pending_create(&runtime, &resource).await;
+    page.set("field:title", "risky");
+    page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
+    let creates = resource.creates.lock().unwrap();
+    assert_eq!(creates.len(), 1);
+    assert_eq!(creates[0]["title"], json!("risky"));
+}
+
+#[tokio::test]
+async fn create_page_confirm_after_value_change_writes_nothing_and_says_so() {
+    let resource = ConfirmResource::new("init", 1);
+    let runtime = LivecellRuntime::default();
+    let mut page = pending_create(&runtime, &resource).await;
+    page.set("field:title", "risky-next");
+    page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
+    assert!(resource.creates.lock().unwrap().is_empty());
+    assert!(!page.html().contains("data-kxed-form-confirm"));
+    assert!(page.html().contains(&expired_notice()), "{}", page.html());
+}
+
 struct FlyConfirmPage {
     form: FlyForm,
     saved: Arc<Mutex<Vec<Value>>>,
@@ -268,7 +365,10 @@ impl LiveComponent for FlyConfirmPage {
                     || async { Ok(json!({"title": "danger"})) },
                 )
                 .await;
-            assert_eq!(outcome, FlyFormOutcome::Saved);
+            assert!(matches!(
+                outcome,
+                FlyFormOutcome::Saved | FlyFormOutcome::Failed
+            ));
         }
         Ok(())
     }
@@ -306,4 +406,11 @@ async fn fly_form_confirm_helpers_suspend_and_commit() {
     page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
     assert!(!page.html().contains("data-kxed-form-confirm"));
     assert_eq!(saved.lock().unwrap().len(), 1);
+
+    // 确认之前值变了：旧内容不写入，表单错给出提示。
+    page.call(ACTION_FORM_SAVE, []).await.unwrap();
+    page.set("field:title", "safe");
+    page.call(ACTION_SAVE_CONFIRM, []).await.unwrap();
+    assert_eq!(saved.lock().unwrap().len(), 1);
+    assert!(page.html().contains(&expired_notice()), "{}", page.html());
 }

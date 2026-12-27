@@ -1,5 +1,6 @@
 use super::EditPage;
 use crate::fly::i18n;
+use crate::fly::parts::form::expired_confirm_message;
 use crate::fly::resource::feedback::form_write_error;
 use crate::fly::resource::{
     ACTION_DISMISS_FEEDBACK, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
@@ -12,6 +13,7 @@ use serde_json::Value;
 impl<R: ResourceContract> EditPage<R> {
     pub(super) async fn confirm_save(&mut self, ctx: &mut EventCtx<'_>) {
         let Some(pending) = self.pending_confirm.take() else {
+            self.form_error = Some(expired_confirm_message(ctx));
             return;
         };
         let Some(id) = self.id.clone() else {

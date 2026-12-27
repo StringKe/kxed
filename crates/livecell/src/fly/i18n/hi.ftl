@@ -44,6 +44,7 @@ fly-saved = { $resource } सहेजा गया
 fly-changes-saved = परिवर्तन सहेजे गए
 fly-saved-reload-failed = बदलाव सहेजे गए, लेकिन अपडेट किया गया रिकॉर्ड लोड नहीं हो सका। दोबारा सहेजने से पहले रीलोड करें।
 fly-reload-record = रिकॉर्ड रीलोड करें
+fly-confirm-expired = यह पुष्टि अब मान्य नहीं है। अपने बदलाव जाँचें और दोबारा सबमिट करें।
 fly-deleted = { $resource } हटाया गया
 fly-restored = { $count ->
     [one] { $resource } बहाल किया गया

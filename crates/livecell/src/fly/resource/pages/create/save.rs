@@ -4,7 +4,7 @@ use super::CreatePage;
 use crate::SubmitRejectionKind;
 use crate::fly::i18n;
 use crate::fly::panel::PanelDefaults;
-use crate::fly::parts::form::PendingSaveConfirm;
+use crate::fly::parts::form::{PendingSaveConfirm, expired_confirm_message};
 use crate::fly::resource::feedback::{form_write_error, notify_error};
 use crate::fly::resource::pages::{AfterCreate, can_view};
 use crate::fly::resource::{ResourceContract, audit, denied};
@@ -100,6 +100,7 @@ impl<R: ResourceContract> CreatePage<R> {
 
     pub(super) async fn confirm_save(&mut self, ctx: &mut EventCtx<'_>) {
         let Some(pending) = self.pending_confirm.take() else {
+            self.form_error = Some(expired_confirm_message(ctx));
             return;
         };
         self.form_error = None;

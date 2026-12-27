@@ -1451,6 +1451,7 @@
 
 ### 修复
 
+- **保存确认后内容不再被静默丢掉（`kxed-livecell`：`fly`）**。浏览器随确认事件重发的未变字段、远程选项搜索此前会清掉 `EditPage` 与 `CreatePage` 的待确认内容，点确认后弹窗关闭却没有写入。现在只有字段值真的变了才作废待确认内容。确认到达时没有待确认内容，`EditPage`、`CreatePage` 与 `FlyForm::confirm_save_and_reload` 在表单错误处提示重新提交（文案键 `fly-confirm-expired`）。
 - **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。
 
 - **动态 gRPC 强制字段编号基线校验与已删编号保留（`kxed-plugins`：`rpc-grpc`）**。`GrpcProceduresPlugin` 不再仅按字段名字母序隐式分配 Protobuf 字段号：默认要求通过 `.with_field_numbers_json(...)` 传入检入仓库的字段编号基线（缺失或基线不兼容时在 `check_config` 与 `build` 明确报错阻断，框架不隐式写盘），已有字段沿用旧号、已删编号自动并入 `reserved` 永不复用、新增字段从 `max + 1` 追加；提供 `export_field_numbers_json` / `.field_numbers_json()` 导出基线，仅同步替换或测试场景可显式调用 `.with_ephemeral_field_numbers()` 跳过基线校验。见[动态 gRPC](crates/plugins/docs/RPC-GRPC.md)。

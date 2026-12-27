@@ -44,6 +44,7 @@ fly-saved = 已保存{ $resource_gap }{ $resource }
 fly-changes-saved = 已保存更改
 fly-saved-reload-failed = 改动已保存，但暂时无法读取最新记录。请先刷新记录后再继续保存。
 fly-reload-record = 刷新记录
+fly-confirm-expired = 确认已失效，请核对内容后重新提交。
 fly-deleted = 已删除{ $resource_gap }{ $resource }
 fly-restored = 已恢复 { $count } 条{ $resource_gap }{ $resource }
 fly-bulk-restore-stopped = 已恢复 { $restored } 条。记录 { $id } 报错，后续 { $unattempted } 条未尝试。{ $error }

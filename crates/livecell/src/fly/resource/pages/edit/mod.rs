@@ -240,12 +240,12 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             &self.resource,
             crate::fly::resource::FormScope::Edit,
             &mut self.form,
+            &mut self.pending_confirm,
             &event,
             ctx,
         )
         .await?
         {
-            self.pending_confirm = None;
             self.feedback.replace_if_taken(
                 self.resource.feedback(),
                 ctx.viewer(),

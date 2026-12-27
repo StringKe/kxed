@@ -3,6 +3,7 @@
 
 use crate::fly::parts::form::confirm::{
     ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FormConfirm, FormConfirmView,
+    PendingSaveConfirm, discard_stale_confirm,
 };
 use crate::fly::parts::form::shell::{FormShell, render_form_shell};
 use crate::fly::resource::{FormScope, ResourceContract, ResourceError};
@@ -40,16 +41,18 @@ pub(super) async fn mount_create_form<R: ResourceContract>(
     Ok(())
 }
 
-/// 认领表单事件并调度字段自声明联动、远程选项搜索与 `depends_on` 级联刷新。
+/// 认领表单事件并调度字段自声明联动、远程选项搜索与 `depends_on` 级联刷新；字段值变了才作废挂起的确认。
 pub(super) async fn apply_change<R: ResourceContract>(
     resource: &R,
     scope: FormScope,
     form: &mut FormState,
+    pending_confirm: &mut Option<PendingSaveConfirm>,
     event: &ComponentEvent,
     ctx: &mut EventCtx<'_>,
 ) -> LiveResult<bool> {
     let schema = resource.form_for(scope);
     let outcome = form.handle_schema_event(&schema, event, ctx).await?;
+    discard_stale_confirm(pending_confirm, outcome.change());
     Ok(outcome.is_handled())
 }
 

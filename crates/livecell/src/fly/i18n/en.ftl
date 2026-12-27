@@ -44,6 +44,7 @@ fly-saved = { $resource } saved
 fly-changes-saved = Changes saved
 fly-saved-reload-failed = Changes were saved, but the updated record could not be loaded. Reload before saving again.
 fly-reload-record = Reload record
+fly-confirm-expired = This confirmation is no longer valid. Review your changes and submit again.
 fly-deleted = { $resource } deleted
 fly-restored = { $count ->
     [one] { $resource } restored

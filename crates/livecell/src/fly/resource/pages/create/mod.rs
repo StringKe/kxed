@@ -240,12 +240,12 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             &self.resource,
             FormScope::Create,
             &mut self.form,
+            &mut self.pending_confirm,
             &event,
             ctx,
         )
         .await?
         {
-            self.pending_confirm = None;
             self.feedback.replace_if_taken(
                 self.resource.feedback(),
                 ctx.viewer(),

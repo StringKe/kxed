@@ -6,7 +6,7 @@ use crate::fly::i18n;
 use crate::sdui::schema::{Color, ElementKind};
 use crate::sdui::{
     AttrBag, AttrBagExt, Button, ComponentEvent, ComponentOperation, Dehydrator, EventCtx,
-    RenderCtx, RenderSink, RenderSsr, Schema, SchemaRender, Validator,
+    FieldChange, RenderCtx, RenderSink, RenderSsr, Schema, SchemaRender, Validator,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -109,6 +109,21 @@ impl PendingSaveConfirm {
     }
 }
 
+/// 只有字段值真的变了，挂起的确认才作废；浏览器随确认事件重发的未变字段与远程选项搜索不算变化。
+pub(crate) fn discard_stale_confirm(
+    pending: &mut Option<PendingSaveConfirm>,
+    change: Option<&FieldChange>,
+) {
+    if change.is_some_and(FieldChange::is_changed) {
+        *pending = None;
+    }
+}
+
+/// 确认事件到达时已没有挂起内容的提示，避免弹窗关闭后什么都不发生。
+pub(crate) fn expired_confirm_message(ctx: &EventCtx<'_>) -> String {
+    i18n::text(&ctx, "fly-confirm-expired", &[])
+}
+
 impl FlyForm {
     pub fn is_confirm_event(&self, event: &ComponentEvent) -> bool {
         matches!(event.operation, ComponentOperation::Call { .. })
@@ -198,6 +213,7 @@ impl FlyForm {
         RFut: Future<Output = Result<Value, ResourceError>>,
     {
         let Some(pending) = self.take_pending_confirm() else {
+            self.form_error = Some(expired_confirm_message(ctx));
             return FlyFormOutcome::Failed;
         };
         if self.refresh_pending {

@@ -7,6 +7,7 @@ mod render;
 pub(crate) mod shell;
 pub(crate) mod version;
 
+pub(crate) use confirm::expired_confirm_message;
 pub use confirm::{
     ACTION_SAVE_CANCEL_CONFIRM, ACTION_SAVE_CONFIRM, FormConfirm, PendingSaveConfirm,
 };
@@ -229,9 +230,7 @@ impl FlyForm {
         ctx: &mut EventCtx<'_>,
     ) -> Option<FieldChange> {
         let change = self.form.handle_event(event, ctx)?;
-        if change.is_changed() {
-            self.pending_confirm = None;
-        }
+        confirm::discard_stale_confirm(&mut self.pending_confirm, Some(&change));
         Some(change)
     }
 
@@ -243,9 +242,7 @@ impl FlyForm {
         ctx: &mut EventCtx<'_>,
     ) -> LiveResult<SchemaEventOutcome> {
         let outcome = self.form.handle_schema_event(schema, event, ctx).await?;
-        if outcome.change().is_some_and(FieldChange::is_changed) {
-            self.pending_confirm = None;
-        }
+        confirm::discard_stale_confirm(&mut self.pending_confirm, outcome.change());
         Ok(outcome)
     }
 
