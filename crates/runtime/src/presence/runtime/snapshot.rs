@@ -2,83 +2,66 @@ use super::{FrameRetry, PresenceRuntime, SyncFailure};
 use crate::fabric::{AckError, Dest, KIND_PRESENCE_SYNC, NodeId, Reject, Uid};
 use crate::presence::types::{END_ACK_DEADLINE, FRAME_RETRY_LIMIT, SyncFrame};
 use bytes::Bytes;
-use futures_util::stream::{FuturesUnordered, StreamExt};
+use futures_util::stream::{self, StreamExt};
 use std::time::Instant;
 
+const MAX_SNAPSHOT_CONCURRENCY: usize = 8;
+
+struct EncodedSnapshot {
+    begin: Bytes,
+    entries: Vec<Bytes>,
+    end: Bytes,
+}
+
 impl PresenceRuntime {
-    pub(super) async fn send_snapshot(
+    pub(in crate::presence) async fn send_snapshot(
         &self,
         peers: &[(NodeId, u64)],
         revision: u64,
         entries: &[(Uid, u64)],
     ) -> Vec<(NodeId, u64)> {
-        let node = self.fabric.local_id().0;
-        let generation = self.fabric.local_generation();
-        let count = entries.len() as u64;
-        let Some(begin) = encode_sync_frame(&SyncFrame::Begin {
-            node,
-            generation,
-            revision,
-            count,
-        }) else {
+        if peers.is_empty() {
             return Vec::new();
-        };
-        let mut active = peers.to_vec();
-        let mut scratch = Vec::with_capacity(peers.len());
-        self.retain_sync_peers(&mut active, &mut scratch, &begin, FrameAck::Begin)
-            .await;
-        for (uid, seq) in entries {
-            if active.is_empty() {
-                return active;
-            }
-            let Some(payload) = encode_sync_frame(&SyncFrame::Entry {
-                node,
-                generation,
-                revision,
-                uid: uid.clone(),
-                seq: *seq,
-            }) else {
-                return Vec::new();
-            };
-            self.retain_sync_peers(&mut active, &mut scratch, &payload, FrameAck::None)
-                .await;
         }
-        let Some(end) = encode_sync_frame(&SyncFrame::End {
-            node,
-            generation,
+        let Some(snapshot) = encode_snapshot(
+            self.fabric.local_id().0,
+            self.fabric.local_generation(),
             revision,
-            count,
-        }) else {
+            entries,
+        ) else {
             return Vec::new();
         };
-        self.retain_sync_peers(&mut active, &mut scratch, &end, FrameAck::End)
-            .await;
-        active
+        let snapshot = &snapshot;
+        stream::iter(peers.iter().copied())
+            .map(|(peer, generation)| async move {
+                match self.send_peer_snapshot(peer, snapshot).await {
+                    Ok(()) => Some((peer, generation)),
+                    Err(Some(reason)) => {
+                        self.sync_health.record_failure(peer, generation, reason);
+                        None
+                    }
+                    Err(None) => None,
+                }
+            })
+            .buffer_unordered(MAX_SNAPSHOT_CONCURRENCY)
+            .filter_map(|completed| async move { completed })
+            .collect()
+            .await
     }
 
-    async fn retain_sync_peers(
+    async fn send_peer_snapshot(
         &self,
-        peers: &mut Vec<(NodeId, u64)>,
-        scratch: &mut Vec<(NodeId, u64)>,
-        payload: &Bytes,
-        ack: FrameAck,
-    ) {
-        scratch.clear();
-        let mut sends = FuturesUnordered::new();
-        for (peer, generation) in peers.drain(..) {
-            sends.push(async move {
-                let sent = self.send_sync_payload(peer, payload, ack).await;
-                (peer, generation, sent)
-            });
+        peer: NodeId,
+        snapshot: &EncodedSnapshot,
+    ) -> Result<(), Option<SyncFailure>> {
+        self.send_sync_payload(peer, &snapshot.begin, FrameAck::Begin)
+            .await?;
+        for payload in &snapshot.entries {
+            self.send_sync_payload(peer, payload, FrameAck::None)
+                .await?;
         }
-        while let Some((peer, generation, sent)) = sends.next().await {
-            match sent {
-                Ok(()) => scratch.push((peer, generation)),
-                Err(Some(reason)) => self.sync_health.record_failure(peer, generation, reason),
-                Err(None) => {}
-            }
-        }
-        std::mem::swap(peers, scratch);
+        self.send_sync_payload(peer, &snapshot.end, FrameAck::End)
+            .await
     }
 
     /// `Err(None)` 是本机正在关闭，不算对端同步失败。
@@ -151,6 +134,42 @@ enum FrameAck {
     None,
     Begin,
     End,
+}
+
+fn encode_snapshot(
+    node: u128,
+    generation: u64,
+    revision: u64,
+    entries: &[(Uid, u64)],
+) -> Option<EncodedSnapshot> {
+    let count = entries.len() as u64;
+    let begin = encode_sync_frame(&SyncFrame::Begin {
+        node,
+        generation,
+        revision,
+        count,
+    })?;
+    let mut encoded_entries = Vec::with_capacity(entries.len());
+    for (uid, seq) in entries {
+        encoded_entries.push(encode_sync_frame(&SyncFrame::Entry {
+            node,
+            generation,
+            revision,
+            uid: uid.clone(),
+            seq: *seq,
+        })?);
+    }
+    let end = encode_sync_frame(&SyncFrame::End {
+        node,
+        generation,
+        revision,
+        count,
+    })?;
+    Some(EncodedSnapshot {
+        begin,
+        entries: encoded_entries,
+        end,
+    })
 }
 
 fn encode_sync_frame(frame: &SyncFrame) -> Option<Bytes> {

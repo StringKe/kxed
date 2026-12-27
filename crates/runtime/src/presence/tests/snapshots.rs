@@ -252,4 +252,115 @@ async fn mutations_newer_than_a_snapshot_do_not_void_it() {
     c_fabric.shutdown().await;
 }
 
+/// 单个慢对端触发 500ms 帧重试期间，健康对端独立完成整份快照投递，不被逐帧全局屏障拖住。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn slow_peer_does_not_block_healthy_peer_snapshot_delivery() {
+    let (a_fabric, a_presence, _) = boot_network_presence_without_reconcile(
+        FabricSettings::with_isolated_ephemeral_ports().unwrap(),
+    )
+    .await;
+    let seeded = || {
+        let mut config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
+        config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+        config.placement_quorum = 2;
+        config
+    };
+    let (slow_fabric, slow_presence, slow_mailbox) =
+        boot_network_presence_without_reconcile(seeded()).await;
+    let (healthy_fabric, healthy_presence, _) =
+        boot_network_presence_without_reconcile(seeded()).await;
+
+    let owner = a_fabric.local_id();
+    let owner_gen = a_fabric.local_generation();
+    let slow_id = slow_fabric.local_id();
+    let slow_gen = slow_fabric.local_generation();
+    let healthy_id = healthy_fabric.local_id();
+    let healthy_gen = healthy_fabric.local_generation();
+
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while [&a_fabric, &slow_fabric, &healthy_fabric]
+            .iter()
+            .any(|fabric| fabric.session_count() != 2)
+            || a_fabric.outbound_credit(slow_id) == 0
+            || a_fabric.outbound_credit(healthy_id) == 0
+            || !a_fabric.is_peer_accepting(slow_id)
+            || !a_fabric.is_peer_accepting(healthy_id)
+            || slow_fabric.live_node_generation(owner) != Some(owner_gen)
+            || healthy_fabric.live_node_generation(owner) != Some(owner_gen)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric trio did not converge");
+
+    slow_mailbox.refuse_sync_frames(Reject::Busy);
+
+    let entries: Vec<(Uid, u64)> = (0..6)
+        .map(|index| {
+            (
+                Uid(Bytes::from(format!("fanout-user-{index}"))),
+                a_presence.next_sequence(),
+            )
+        })
+        .collect();
+    let revision = a_presence.next_sequence();
+    let peers = vec![(slow_id, slow_gen), (healthy_id, healthy_gen)];
+
+    let started = std::time::Instant::now();
+    let sender = {
+        let presence = a_presence.clone();
+        let entries = entries.clone();
+        let peers = peers.clone();
+        tokio::spawn(async move { presence.send_snapshot(&peers, revision, &entries).await })
+    };
+
+    tokio::time::timeout(crate::presence::types::FRAME_RETRY_LIMIT, async {
+        while entries
+            .iter()
+            .any(|(uid, _)| healthy_fabric.presence().get_owner(uid, owner).is_none())
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("healthy peer was blocked behind the slow peer's retry window");
+    let healthy_elapsed = started.elapsed();
+    assert!(
+        healthy_elapsed < crate::presence::types::FRAME_RETRY_LIMIT,
+        "healthy peer finished too late: {healthy_elapsed:?}"
+    );
+    assert!(
+        !sender.is_finished(),
+        "slow peer should still be retrying while healthy peer already finished"
+    );
+
+    let completed = sender.await.expect("send_snapshot task panicked");
+    assert_eq!(completed, vec![(healthy_id, healthy_gen)]);
+    for (uid, seq) in &entries {
+        assert_eq!(
+            healthy_fabric
+                .presence()
+                .get_owner(uid, owner)
+                .map(|route| route.seq),
+            Some(*seq)
+        );
+        assert!(slow_fabric.presence().get_owner(uid, owner).is_none());
+    }
+    assert_eq!(
+        support::metric(
+            &a_presence,
+            "kxed_presence_sync_failure_total{reason=\"busy\"}"
+        ),
+        1
+    );
+
+    slow_presence.shutdown().await.unwrap();
+    healthy_presence.shutdown().await.unwrap();
+    a_presence.shutdown().await.unwrap();
+    slow_fabric.shutdown().await;
+    healthy_fabric.shutdown().await;
+    a_fabric.shutdown().await;
+}
+
 use super::*;
