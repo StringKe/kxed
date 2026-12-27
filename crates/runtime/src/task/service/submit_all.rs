@@ -11,8 +11,8 @@ const MAX_SUBMIT_ALL: usize = 1_000;
 
 impl TaskService {
     /// 一次立即接纳同一类型的一批 Task，返回同序的 handle，选项取声明缺省值；至多 1000 条，超过返回 [`TaskSubmitError::TooLarge`]。
-    /// SQL 存储一个事务、Redis 存储一次脚本，全成或全不成；结论未知时返回 `Storage(CommitUnknown(id))`，`id` 是第一条不带唯一键的记录，读它即知整批是否写入。
-    /// 显式内存模式逐条接纳，中途失败时已接纳的不撤回，不保证原子。
+    /// SQL 一个事务、Redis 一次脚本原子接纳；结论未知返回 `Storage(CommitUnknown(id))`，`id` 优先取首条无键候选记录（查到即确认整批落库），全批带键时回退首条候选 ID（复用存量时该 ID 不落库）。
+    /// 按 `id` 查不到不代表未执行，结果未知时不得直接重发，须按业务结果核对；显式内存模式逐条接纳，中途失败不撤回。
     pub async fn submit_all<T: TaskSpec>(
         &self,
         tasks: impl IntoIterator<Item = T>,

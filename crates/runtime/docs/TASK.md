@@ -84,7 +84,7 @@ MapReduce 在 `seal` 后把修改过的 `self` 存为检查点，供 `reduce` �
 
 - 一批最多 1000 条。空批返回空列表，超出上限整批返回 `TaskSubmitError::TooLarge`。拆成多批时每批独立提交。
 - 任务立即入队，保留声明里的优先级、唯一键与互斥键等选项。需要给每条指定 `.key(..)`、延迟时间或加入业务事务时，改用单条 `submit`。
-- 内置 SQL 和 Redis 后端[整批原子接纳](STORAGE.md#接纳与幂等)。显式内存模式逐条处理，中途失败时已入队的项继续执行。切勿直接重发整批非幂等任务。
+- 内置 SQL 和 Redis 后端[整批原子接纳](STORAGE.md#接纳与幂等)。确认丢失时返回 `TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id))`：`id` 优先取第一条不带唯一键与幂等键的候选任务号，查到该记录即确认整批已落库；若全批任务都带唯一键或幂等键，则回退为第一条的候选任务号，当该条复用存量任务时该号不会落库。按 `id` 查不到记录不等于整批未执行，整批结果仍为未知；此时不得直接重发，应按业务结果或既有任务记录核对。显式内存模式逐条处理，中途失败时已入队的项继续执行。
 
 核对[内存模式及数量上限](../tests/task/integration/submit_all.rs)和[SQL 批量提交与唯一键](../tests/task/storage_sql/submit_all.rs)。
 
@@ -278,7 +278,9 @@ impl NormalTask for BackfillJob {
 
 `IdempotencyKeyHeader` 对登录请求使用 `<guard>:<len>:<subject>:<key>`，匿名请求用 `-:<key>`。格式非法返回 400 `task_invalid_idempotency_key`，认证不可用返回 503 `authentication_unavailable`。
 
-使用 `.key(..)` 后，保留期内同键、同声明、同摘要复用句柄。内容不同返回 `IdempotencyConflict`。
+使用 `.key(..)` 后，保留期内同键、同声明、同摘要复用句柄，同时带唯一键时也先核对幂等键，命中或冲突均零写入且不取消已有任务。摘要包含整条任务链（每环的业务内容、顺序及 `.then`/`.catch` 分支），忽略追踪 ID、请求号和加密随机密文等无关字段；任一环变动均返回 `IdempotencyConflict`，原链保持不变且只执行一次。
+
+新旧进程混跑时，不带后继链的旧记录仍按原摘要规则比对并正常复用；带后继链的记录在新旧版本间摘要口径不同，跨版本以同键重提会返回 `IdempotencyConflict`，已接纳的原链只执行一次，不会重复执行或被替换。升级后给同一幂等键新增后继同样触发 `IdempotencyConflict`。
 
 SQL 事务内提交 `.within(&txn)` 时，写入前[核对数据库](STORAGE.md#事务内接纳)的[身份](../../../docs/reference/GLOSSARY.md#db-identity)。SQLite 用 `db.begin_write()` 开启 IMMEDIATE 事务，避免升级锁时返回 503 `task_storage_unavailable`。
 

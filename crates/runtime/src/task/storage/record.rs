@@ -57,7 +57,7 @@ impl TaskAdmission {
     }
 }
 
-/// `admit_all` 结论未知时用于探测整批是否落库的见证任务 ID：优先取首条不含唯一键与幂等键的新记录，全批均带键时回退取首条并靠重提收敛。
+/// `admit_all` 结论未知时用于探测整批是否落库的候选任务 ID：优先取首条不含唯一键与幂等键的记录（整批落库时它必然存在）；全批均带键时回退取首条候选 ID，但若该项复用存量记录则此 ID 不会落库，查不到不等于未执行，须按业务结果核对。
 #[cfg(any(feature = "task-sql", feature = "task-redis"))]
 pub(crate) fn batch_witness(tasks: &[TaskAdmission]) -> Option<TaskId> {
     let fresh = tasks
@@ -93,4 +93,50 @@ pub struct TaskSnapshot {
     pub lease: Option<TaskLease>,
     /// 终态保留的代次用于确认应答丢失的提交；自定义存储无法提供时填 `None`，沿用结果比对。
     pub settled_generation: Option<u64>,
+}
+
+#[cfg(all(test, any(feature = "task-sql", feature = "task-redis")))]
+mod tests {
+    use super::*;
+    use crate::task::UniquePolicy;
+
+    fn sample(keyed: bool, unique: bool) -> TaskAdmission {
+        TaskAdmission {
+            id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
+            task_type: StoredTaskType {
+                kind: 100,
+                name: "test.witness".into(),
+                version: 1,
+            },
+            input: Bytes::new(),
+            due_unix_ms: 0,
+            scheduled: false,
+            idempotency: keyed.then_some([1; 32]),
+            fingerprint: [2; 32],
+            actor: Actor::system(),
+            priority: crate::task::TaskPriority::Normal,
+            trace: None,
+            exclusive: None,
+            unique: unique.then_some(UniqueKey {
+                digest: [3; 32],
+                policy: UniquePolicy::UntilStarted,
+                period: None,
+                replace: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn batch_witness_prefers_unkeyed_entry_and_falls_back_to_first() {
+        assert_eq!(batch_witness(&[]), None);
+
+        let keyed = sample(true, false);
+        let unique = sample(false, true);
+        let plain = sample(false, false);
+        assert_eq!(
+            batch_witness(&[keyed.clone(), unique.clone(), plain.clone()]),
+            Some(plain.id)
+        );
+        assert_eq!(batch_witness(&[keyed.clone(), unique]), Some(keyed.id));
+    }
 }
