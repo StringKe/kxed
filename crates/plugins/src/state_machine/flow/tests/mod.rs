@@ -1,3 +1,4 @@
+mod exhaustive;
 mod fanout;
 mod lease;
 #[cfg(feature = "state-machine-sqlite")]
