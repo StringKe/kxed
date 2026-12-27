@@ -4,8 +4,8 @@ pub use kxed_plugins::object_store::{
     ObjectStoreCapability, ObjectStoreClient, ObjectStoreConfig, ObjectStoreError,
     ObjectStoreEvent, ObjectStoreEventBus, ObjectStoreMirrorPolicy, ObjectStoreOperation,
     ObjectStorePlugin, ObjectWriter, S3ClientPool, S3Config, SignedUrlOptions, StoredFile,
-    VariantFit, VariantSpec, classify_media_kind, object_store, probe_image_dimensions,
-    redact_path_summary, sniff_media,
+    VariantFit, VariantSpec, VersionedDeleter, classify_media_kind, object_store,
+    probe_image_dimensions, redact_path_summary, sniff_media,
 };
 #[cfg(feature = "object-store-tus")]
 pub use kxed_plugins::object_store::{
