@@ -585,7 +585,7 @@ SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件�
 
 | 任务 | 调用 | 结果 |
 | --- | --- | --- |
-| 批量插入 | `insert_many_chunked(&*db, models, DEFAULT_INSERT_CHUNK_SIZE)` | 每批 200 个 ActiveModel，返回累计行数 |
+| 批量插入 | `insert_many_chunked(&*db, models, DEFAULT_INSERT_CHUNK_SIZE)` | 每批 200 个 ActiveModel，按数据库实际写入行数累计返回 |
 | 拆分大 `IN` 查询 | `query_in_chunks(&keys, DEFAULT_QUERY_IN_CHUNK_SIZE, fetch)` | 每批 500 个键，按批次拼接回调结果，不自动重排或去重 |
 | 定期清理 | `prune_in_batches(PruneOptions::default(), delete_batch)` | 每批向回调传入 500 行的上限，默认间隔 50 毫秒 |
 

@@ -24,7 +24,7 @@ pub const DEFAULT_PRUNE_BATCH_SIZE: u64 = 500;
 /// 保守默认清理批间让渡停顿：每批间隔 50ms 保护在线业务流量。
 pub const DEFAULT_PRUNE_PAUSE: Duration = Duration::from_millis(50);
 
-/// 分批插入 ActiveModel 集合，返回累计插入行数；空集合不发 SQL，兼容 SQLite / PostgreSQL / MySQL / TiDB。
+/// 分批插入 ActiveModel 集合，按数据库返回累计实际写入行数；空集合不发 SQL，兼容 SQLite / PostgreSQL / MySQL / TiDB。
 pub async fn insert_many_chunked<A, C, I>(
     db: &C,
     models: I,
@@ -51,14 +51,13 @@ where
                 None => break,
             }
         }
-        let batch_len = chunk.len() as u64;
-        if batch_len == 0 {
+        if chunk.is_empty() {
             break;
         }
-        <A::Entity as EntityTrait>::insert_many(chunk.drain(..))
+        let affected = <A::Entity as EntityTrait>::insert_many(chunk.drain(..))
             .exec_without_returning(db)
             .await?;
-        inserted = inserted.saturating_add(batch_len);
+        inserted = inserted.saturating_add(affected);
     }
     Ok(inserted)
 }

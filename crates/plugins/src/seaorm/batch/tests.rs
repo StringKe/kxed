@@ -251,6 +251,96 @@ async fn sqlite_insert_many_chunked_query_and_prune_round_trip() {
     assert_eq!(report.batches, 4);
 }
 
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn sqlite_insert_many_chunked_counts_actual_inserted_rows_and_preserves_tx_boundaries() {
+    use sea_orm::{ConnectionTrait, Database, PaginatorTrait, TransactionTrait};
+
+    let make_rows = |ids: &[i64]| -> Vec<item::ActiveModel> {
+        ids.iter()
+            .map(|id| item::ActiveModel {
+                id: Set(*id),
+                label: Set(format!("row-{id}")),
+            })
+            .collect()
+    };
+
+    // ON CONFLICT IGNORE：单批重复 ID 只计实际插入行
+    let ignore_db = Database::connect("sqlite::memory:").await.unwrap();
+    ignore_db
+        .execute_unprepared(
+            "CREATE TABLE e4_batch_items (id BIGINT PRIMARY KEY ON CONFLICT IGNORE, label TEXT NOT NULL)",
+        )
+        .await
+        .unwrap();
+    let inserted_dup = insert_many_chunked(&ignore_db, make_rows(&[1, 1]), 2)
+        .await
+        .unwrap();
+    assert_eq!(inserted_dup, 1);
+    assert_eq!(item::Entity::find().count(&ignore_db).await.unwrap(), 1);
+
+    // 跨批混合重复与新行不漏不重（批次 [1, 2] -> 1, [3, 2] -> 1, [4, 4] -> 1, [1] -> 0）
+    let inserted_cross = insert_many_chunked(&ignore_db, make_rows(&[1, 2, 3, 2, 4, 4, 1]), 2)
+        .await
+        .unwrap();
+    assert_eq!(inserted_cross, 3);
+    assert_eq!(item::Entity::find().count(&ignore_db).await.unwrap(), 4);
+
+    // 空集合返回 0
+    let inserted_empty =
+        insert_many_chunked(&ignore_db, std::iter::empty::<item::ActiveModel>(), 2)
+            .await
+            .unwrap();
+    assert_eq!(inserted_empty, 0);
+    assert_eq!(item::Entity::find().count(&ignore_db).await.unwrap(), 4);
+
+    // 普通主键表：不同 ID 返回 2
+    let normal_db = Database::connect("sqlite::memory:").await.unwrap();
+    normal_db
+        .execute_unprepared(
+            "CREATE TABLE e4_batch_items (id BIGINT PRIMARY KEY, label TEXT NOT NULL)",
+        )
+        .await
+        .unwrap();
+    let inserted_normal = insert_many_chunked(&normal_db, make_rows(&[1, 2]), 2)
+        .await
+        .unwrap();
+    assert_eq!(inserted_normal, 2);
+    assert_eq!(item::Entity::find().count(&normal_db).await.unwrap(), 2);
+
+    // 跨批冲突直连保留首批并上抛写入错误
+    let partial_db = Database::connect("sqlite::memory:").await.unwrap();
+    partial_db
+        .execute_unprepared(
+            "CREATE TABLE e4_batch_items (id BIGINT PRIMARY KEY, label TEXT NOT NULL)",
+        )
+        .await
+        .unwrap();
+    assert!(
+        insert_many_chunked(&partial_db, make_rows(&[1, 2, 1]), 2)
+            .await
+            .is_err()
+    );
+    assert_eq!(item::Entity::find().count(&partial_db).await.unwrap(), 2);
+
+    // 显式事务中失败由调用方回滚，保留调用方事务边界
+    let tx_db = Database::connect("sqlite::memory:").await.unwrap();
+    tx_db
+        .execute_unprepared(
+            "CREATE TABLE e4_batch_items (id BIGINT PRIMARY KEY, label TEXT NOT NULL)",
+        )
+        .await
+        .unwrap();
+    let tx = tx_db.begin().await.unwrap();
+    assert!(
+        insert_many_chunked(&tx, make_rows(&[1, 2, 1]), 2)
+            .await
+            .is_err()
+    );
+    tx.rollback().await.unwrap();
+    assert_eq!(item::Entity::find().count(&tx_db).await.unwrap(), 0);
+}
+
 #[cfg(feature = "seaorm-mysql")]
 #[tokio::test]
 #[ignore = "需要设置 KXED_TEST_SEAORM_DATABASE_URL 指向真实 TiDB/MySQL 实例"]
