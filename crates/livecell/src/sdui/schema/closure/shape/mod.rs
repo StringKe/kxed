@@ -193,7 +193,8 @@ pub(crate) fn open_as<'a>(
         ),
     };
     let surface = match look.0 {
-        Surface::Auto | Surface::Card => "",
+        // Separated 的每一块与带框面板同样的左右内边距，占位按带框画即可对齐。
+        Surface::Auto | Surface::Card | Surface::Separated => "",
         Surface::Plain => "-",
         Surface::Filled => "_",
     };

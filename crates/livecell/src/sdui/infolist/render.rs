@@ -306,7 +306,7 @@ fn write_helper(entry: &Entry, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) 
     });
 }
 
-/// 复制按钮是纯客户端行为：它自带 `x-data` 作用域，因此不依赖祖先上是否已有 Alpine 组件，也不回传服务端；复制的是记录原文，不是 entry 格式化之后的展示文本。
+/// 复制按钮是纯客户端行为：点击由 document 上的委托处理，不依赖祖先组件，也不回传服务端；复制的是记录原文，不是 entry 格式化之后的展示文本。
 fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
     let text = prepared.state();
     if text.is_empty() {

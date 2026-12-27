@@ -39,7 +39,10 @@ fn renders_one_cell_per_character_and_a_hidden_carrier() {
     assert_eq!(cells.len(), 6, "{html}");
     assert!(html.contains("role=\"group\""), "{html}");
     assert!(html.contains("aria-label=\"Code\""), "{html}");
-    assert!(html.contains("data-livecell-pin=\"number\""), "{html}");
+    assert!(
+        html.contains("data-livecell-pin=\"alphanumeric\""),
+        "{html}"
+    );
     assert!(html.contains("for=\"code\""), "{html}");
     assert!(cells[0].contains("id=\"code\""), "{}", cells[0]);
     assert!(cells[5].contains("id=\"code-5\""), "{}", cells[5]);
@@ -54,7 +57,7 @@ fn renders_one_cell_per_character_and_a_hidden_carrier() {
             cell.contains("class=\"kxed-input kxed-pin-cell\""),
             "{cell}"
         );
-        assert!(cell.contains("inputmode=\"numeric\""), "{cell}");
+        assert!(cell.contains("inputmode=\"text\""), "{cell}");
         assert!(cell.contains("type=\"text\""), "{cell}");
         assert!(cell.contains(" required"), "{cell}");
         assert!(!cell.contains("name="), "{cell}");
@@ -141,7 +144,7 @@ fn stored_values_round_trip_through_render_validation_and_dehydration() {
 
 #[test]
 fn the_server_rejects_wrong_length_and_characters_regardless_of_the_browser() {
-    let field = PinInput::make("code").label("Code").length(4);
+    let field = PinInput::make("code").label("Code").length(4).numeric();
     assert_eq!(
         errors(&field, json!({"code": "12"})),
         vec!["The Code field must be 4 characters".to_string()]

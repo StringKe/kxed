@@ -110,10 +110,8 @@ pub(super) fn render_trigger(
                 </span>
                 @if state.interactive && state.clearable {
                     {Lazy::new(|s| render_clear_button(ctx, target_ref, true, size, !show_clear, s))}
-                    {Lazy::new(|s| render_chevron_toggle(show_clear, s))}
-                } else {
-                    {Lazy::new(render_combobox_chevron)}
                 }
+                {Lazy::new(render_combobox_chevron)}
             </div>
         });
         return;
@@ -141,10 +139,8 @@ pub(super) fn render_trigger(
             </span>
             @if state.interactive && state.clearable {
                 {Lazy::new(|s| render_clear_button(ctx, target_ref, false, size, !show_clear, s))}
-                {Lazy::new(|s| render_chevron_toggle(show_clear, s))}
-            } else {
-                {Lazy::new(render_combobox_chevron)}
             }
+            {Lazy::new(render_combobox_chevron)}
         </div>
     });
 }
@@ -181,18 +177,6 @@ pub(super) fn render_clear_button(
         extra,
     )
     .render_to(sink);
-}
-
-fn render_chevron_toggle(hidden: bool, sink: &mut RenderSink<'_>) {
-    if hidden {
-        sink.render(view! {
-            <span class="kxed-combobox-chevron" aria-hidden="true" hidden="">
-                {crate::sdui::icons::chevron_down()}
-            </span>
-        });
-    } else {
-        render_combobox_chevron(sink);
-    }
 }
 
 fn render_placeholder_span(placeholder: &str, sink: &mut RenderSink<'_>) {

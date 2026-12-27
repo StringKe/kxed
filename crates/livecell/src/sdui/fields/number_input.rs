@@ -89,6 +89,7 @@ impl NumberInput {
         }
         let ctx = prepared.ctx();
         let interactive = prepared.field().is_interactive(&ctx);
+        let readonly = prepared.field().readonly.get(&ctx);
         let authored_step = self.step.as_ref().map(|step| step.get(&ctx));
         let effective_step = authored_step
             .clone()
@@ -177,7 +178,7 @@ impl NumberInput {
                 {suffix.as_deref().map(|s| view! {
                     <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(s)}</span>
                 })}
-                @if self.controls {
+                @if self.controls && !readonly {
                     <div class={NUMBER_CONTROLS.default_classes()}>
                         <button ..&up_attrs>{chevron(true)}</button>
                         <button ..&down_attrs>{chevron(false)}</button>

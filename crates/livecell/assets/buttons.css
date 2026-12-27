@@ -4,6 +4,8 @@
   --kxed-button-height: var(--kxed-control-height-sm);
   --kxed-button-px: var(--kxed-button-px-sm);
   position: relative;
+  /* 加载圈从上沿外滑入，超出部分裁掉。 */
+  overflow: clip;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -20,7 +22,6 @@
   text-decoration: none;
   cursor: pointer;
   user-select: none;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 /* 档位取 Mantine Button：xs 到 xl 的高度、左右内边距与同名字号；compact-* 同档字号，高度与内边距更小。 */
@@ -47,9 +48,8 @@
   transform: translateY(var(--kxed-press-shift));
 }
 
-/* 按下下移 1px 只给 Mantine 9.9.1 里带全局 active 类的组件：CloseButton、Pagination 控件（含当前页），以及层 1 要并入 Button、ActionIcon 的图标键与文字键；按下不换底色，保持 hover 色。页签、分段、Chip、日历、触发器与条目行在 Mantine 里没有按下反馈。位移组另声明与 Button 同档的过渡（fast、ease-out），压过各组件自带的 transition。 */
+/* 按下下移 1px 只给 Mantine 9.9.1 里带全局 active 类的组件：CloseButton、Pagination 控件（含当前页），以及层 1 要并入 Button、ActionIcon 的图标键与文字键；按下不换底色，保持 hover 色。页签、分段、Chip、日历、触发器与条目行在 Mantine 里没有按下反馈。CloseButton 与 Button 一样即时切换，其余几个另声明过渡（fast、ease-out），压过各组件自带的 transition。 */
 :is(
-  .kxed-close-button,
   .kxed-pagination-item,
   .kxed-tab-add,
   .kxed-transfer-actions button,
@@ -121,10 +121,10 @@
 .kxed-action-icon > .kxed-button-section > svg { width: var(--kxed-action-icon-glyph); height: var(--kxed-action-icon-glyph); }
 /* section 里的图标键（密码显示键、字段复制键）边长与图标随字段档位，键在 section 里居中；默认档 sm 不写属性。 */
 :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-sm); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-sm); }
-[data-kxed-size="xs"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-xs); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-xs); }
-[data-kxed-size="md"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-md); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-md); }
-[data-kxed-size="lg"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-lg); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-lg); }
-[data-kxed-size="xl"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-xl); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-xl); }
+.kxed-field[data-kxed-size="xs"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-xs); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-xs); }
+.kxed-field[data-kxed-size="md"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-md); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-md); }
+.kxed-field[data-kxed-size="lg"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-lg); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-lg); }
+.kxed-field[data-kxed-size="xl"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon { --kxed-action-icon-size: var(--kxed-section-action-size-xl); --kxed-action-icon-glyph: var(--kxed-section-action-glyph-xl); }
 
 /* 未读数这类 badge 压在右上角，不改变方块的边长。 */
 .kxed-action-icon > .kxed-action-badge {
@@ -221,7 +221,6 @@
 .kxed-link {
   font-weight: inherit;
   text-decoration: none;
-  text-underline-offset: 0.15em;
 }
 
 .kxed-link:hover {

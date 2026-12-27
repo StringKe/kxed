@@ -105,7 +105,7 @@ impl Timeline {
         self
     }
 
-    /// 圆点边长、字号与条目间距的档位，xs 与 sm 同档；内容里的控件不跟着变档。
+    /// 圆点边长、字号与条目间距的档位，md、lg 与 xl 同档；内容里的控件不跟着变档。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.size = size.into_closure();
         self

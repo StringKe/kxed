@@ -261,7 +261,7 @@ impl UserMenu {
         crate::sdui::media::decorative_avatar(
             &initials,
             src.as_deref(),
-            Size::Xs,
+            Size::Sm,
             ElementKind::USER_MENU_AVATAR,
             sink,
         );

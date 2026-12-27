@@ -42,7 +42,6 @@ async fn an_empty_selection_renders_no_action_bar() {
     let state = users(2).await;
     let html = render(table(&state), json!({}));
     assert!(!html.contains("kxed-action-bar"));
-    assert!(!html.contains("role=\"toolbar\""));
     assert!(!html.contains("data-livecell-click=\"merge\""));
 }
 
@@ -62,7 +61,7 @@ async fn the_bar_announces_the_count_and_selects_the_page_by_intent() {
             .action_bar_position(ActionBarPosition::Top),
         json!({"$table": {"users": {"selected": ["1"]}}}),
     );
-    assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"toolbar\""));
+    assert!(tag_around(&html, "class=\"kxed-action-bar").contains("role=\"group\""));
     assert!(tag_around(&html, "kxed-action-bar-count").contains("aria-live=\"polite\""));
     assert!(html.contains("><!--kx:t-->1 of 2 chosen<!--/kx:t--></span>"));
     let bar = &html[html.find("class=\"kxed-action-bar").expect("bar")..];
@@ -181,6 +180,59 @@ async fn clearing_the_selection_through_the_event_empties_the_state() {
 }
 
 #[tokio::test]
+async fn the_floating_position_chooses_the_side_of_the_viewport() {
+    let state = users(2).await;
+    let picked = json!({"$table": {"users": {"selected": ["1"]}}});
+    let classes = |position| {
+        let html = render(table(&state).action_bar_position(position), picked.clone());
+        tag_around(&html, "class=\"kxed-action-bar").to_string()
+    };
+    assert!(classes(ActionBarPosition::Bottom).contains("kxed-action-bar-bottom\""));
+    assert!(
+        classes(ActionBarPosition::BottomStart)
+            .contains("kxed-action-bar-bottom kxed-action-bar-start\"")
+    );
+    assert!(
+        classes(ActionBarPosition::BottomEnd)
+            .contains("kxed-action-bar-bottom kxed-action-bar-end\"")
+    );
+}
+
+/// 关闭键与 Escape 走同一个键：它向选中路径写空数组，不显示关闭键时只留一个隐藏的。
+#[tokio::test]
+async fn the_close_button_clears_the_selection_and_backs_escape() {
+    let state = users(2).await;
+    let picked = json!({"$table": {"users": {"selected": ["1"]}}});
+    let clears =
+        "data-livecell-update=\"field:$table.users.selected\" data-livecell-update-value=\"[]\"";
+
+    let shown = render(table(&state), picked.clone());
+    let close = tag_around(&shown, "kxed-action-bar-close");
+    assert!(
+        close.contains("kxed-close-button") && close.contains(clears),
+        "{close}"
+    );
+    assert!(close.contains("aria-label=\"Clear selection\""), "{close}");
+    assert!(!shown.contains("data-kxed-close-on-escape"));
+
+    let hidden = render(
+        table(&state)
+            .without_action_bar_close_button()
+            .action_bar_close_on_escape(),
+        picked.clone(),
+    );
+    assert!(tag_around(&hidden, "class=\"kxed-action-bar").contains("data-kxed-close-on-escape"));
+    let close = tag_around(&hidden, "kxed-action-bar-close");
+    assert!(
+        close.contains(" hidden") && close.contains(clears),
+        "{close}"
+    );
+
+    let none = render(table(&state).without_action_bar_close_button(), picked);
+    assert!(!none.contains("kxed-action-bar-close"));
+}
+
+#[tokio::test]
 async fn bulk_actions_disable_by_count_and_confirm_before_running() {
     let state = users(2).await;
     let floating = |store: Value| render(table(&state), store);
@@ -209,10 +261,7 @@ async fn bulk_actions_take_the_toolbar_defaults_and_danger_stays_red() {
     let actions = &html[html.find("kxed-action-bar-actions").expect("actions")..];
     let merge = tag_around(actions, "data-livecell-click=\"merge\"");
     assert!(merge.contains("kxed-button-default"), "{merge}");
-    assert!(
-        !merge.contains("data-kxed-size"),
-        "默认 sm 档不写属性：{merge}"
-    );
+    assert!(merge.contains("data-kxed-size=\"compact-sm\""), "{merge}");
     let purge = tag_around(actions, "kxed-color-danger");
     assert!(purge.contains("kxed-button-outline"), "{purge}");
 }

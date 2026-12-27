@@ -12,7 +12,7 @@ afterAll(async () => {
 })
 
 const styles = ['tokens', 'tokens-components', 'motion', 'menu', 'account-menus'].map((name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')).join('\n')
-const slide = 'x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave"'
+const slide = 'x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave"'
 const submenu = `
   <div x-data="kxedSubmenu()">
     <button id="more" role="menuitem" tabindex="-1" aria-haspopup="menu" x-on:keydown.arrow-right.prevent="expand($event)" x-bind:aria-expanded="sub ? 'true' : 'false'">More</button>

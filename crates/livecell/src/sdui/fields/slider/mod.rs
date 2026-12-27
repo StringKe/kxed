@@ -2,7 +2,7 @@
 //! 值通过隐藏 `<input type="hidden">` 载体随表单提交并与 Livecell 双向同步，拖拽与键盘步进由 `custom-slider-number.ts` 负责。
 
 use crate::sdui::schema::{
-    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
+    ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure, Size,
     field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
 };
@@ -43,6 +43,7 @@ impl Slider {
         let min = Closure::value("0".to_string());
         let max = Closure::value("100".to_string());
         let step = Closure::value("1".to_string());
+        field.size = Closure::value(Size::Md);
         field.set_constraint(FieldConstraint::Numeric);
         field.set_constraint(FieldConstraint::MinValue(min.clone()));
         field.set_constraint(FieldConstraint::MaxValue(max.clone()));
@@ -153,7 +154,11 @@ impl Slider {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let (prepared, value) = self.field.bind_with_fallback(self.value.as_ref(), "0", ctx);
+        // 尺寸只落在滑块上：字段外壳固定 sm，标题与说明不随滑块档位缩放。
+        let size = self.field.size.get(ctx);
+        let mut field = self.field.clone();
+        field.size = Closure::value(Size::Sm);
+        let (prepared, value) = field.bind_with_fallback(self.value.as_ref(), "0", ctx);
         let ctx = prepared.ctx();
         let (min, max, step) = (self.min.get(&ctx), self.max.get(&ctx), self.step.get(&ctx));
         let disabled = prepared.field().is_disabled(&ctx);
@@ -194,6 +199,7 @@ impl Slider {
             .data("max", &max)
             .data("step", &step)
             .attr("style", format!("--kxed-slider-fill:{fill_pct}%"));
+        root_attrs = size.apply(root_attrs);
         if self.fill_track.get(&ctx) {
             root_attrs = root_attrs.class(ElementKind::SLIDER_FILLED.default_classes());
         }

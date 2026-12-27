@@ -190,13 +190,13 @@ const TOPBAR = `
   <div class="kxed-fly">
     <div id="switcher" class="kxed-fly-app-switcher" data-kxed-switcher-mode="panel" x-data="kxedAppSwitcher()" x-on:click.outside="close()" x-on:keydown.escape="escape($event)">
       <button id="sw-trigger" type="button" x-ref="trigger" x-on:click="toggle()">apps</button>
-      <div id="sw-panel" class="kxed-fly-app-switcher-panel" role="dialog" tabindex="-1" x-ref="panel" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+      <div id="sw-panel" class="kxed-fly-app-switcher-panel" role="dialog" tabindex="-1" x-ref="panel" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
         <a id="app" class="kxed-fly-app-item" href="/hub" data-kxed-app-item="">Hub</a>
       </div>
     </div>
     <div id="menu" class="kxed-menu" data-livecell-menu x-data="kxedMenu({trigger:'kxedMenuTrigger', panel:'kxedMenuPanel'})" x-on:click.outside="close()" x-on:click="select($event)" x-on:keydown.escape="escape($event)" x-on:keydown.tab="tab($event)">
       <button id="menu-trigger" type="button" x-ref="kxedMenuTrigger" x-on:click="toggle()">user</button>
-      <div id="menu-panel" class="kxed-menu-panel" role="menu" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+      <div id="menu-panel" class="kxed-menu-panel" role="menu" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
         <button role="menuitem" type="button" class="kxed-menu-item">item</button>
       </div>
     </div>

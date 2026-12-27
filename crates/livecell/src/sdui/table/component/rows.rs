@@ -22,6 +22,8 @@ pub(crate) struct TableRows {
     pub selected_count_label: Closure<String>,
     pub action_bar_label: Closure<String>,
     pub action_bar: ActionBarPosition,
+    pub action_bar_without_close_button: Closure<bool>,
+    pub action_bar_close_on_escape: Closure<bool>,
     pub bulk_actions: Option<SchemaSource>,
     pub actions: Option<SchemaSource>,
     pub actions_label: Closure<String>,
@@ -74,6 +76,8 @@ impl TableRows {
             selected_count_label: SELECTED_COUNT.clone(),
             action_bar_label: ACTION_BAR_LABEL.clone(),
             action_bar: ActionBarPosition::Bottom,
+            action_bar_without_close_button: Closure::value(false),
+            action_bar_close_on_escape: Closure::value(false),
             bulk_actions: None,
             actions: None,
             actions_label: ACTIONS.clone(),
@@ -151,9 +155,29 @@ impl Table {
         self
     }
 
-    /// 批量操作条贴视口底边浮动（缺省）还是放在表格上方。放在上方时，勾选后整张表会下移一条的高度。
+    /// 批量操作条浮在视口底部（缺省居中，也可靠行首或行尾）还是放在表格上方。放在上方时，勾选后整张表会下移一条的高度。
     pub fn action_bar_position(mut self, position: ActionBarPosition) -> Self {
         self.rows.action_bar = position;
+        self
+    }
+
+    /// 去掉批量操作条行尾清除选择的关闭键。
+    pub fn without_action_bar_close_button(self) -> Self {
+        self.without_action_bar_close_button_if(true)
+    }
+
+    pub fn without_action_bar_close_button_if(mut self, without: impl IntoClosure<bool>) -> Self {
+        self.rows.action_bar_without_close_button = without.into_closure();
+        self
+    }
+
+    /// 按 Escape 清除选择并收起批量操作条。
+    pub fn action_bar_close_on_escape(self) -> Self {
+        self.action_bar_close_on_escape_if(true)
+    }
+
+    pub fn action_bar_close_on_escape_if(mut self, close: impl IntoClosure<bool>) -> Self {
+        self.rows.action_bar_close_on_escape = close.into_closure();
         self
     }
 

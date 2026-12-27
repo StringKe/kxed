@@ -86,8 +86,9 @@ impl AvatarGroup {
         let size = self
             .avatars
             .first()
-            .map_or(Size::Sm, |avatar| avatar.size.get(ctx))
-            .data_value();
+            .map_or(Size::Md, |avatar| avatar.size.get(ctx))
+            .regular()
+            .name();
         let circle = self.avatars.first().is_none_or(|avatar| avatar.circle);
         let mut badge_class = format!(
             "{} {}",

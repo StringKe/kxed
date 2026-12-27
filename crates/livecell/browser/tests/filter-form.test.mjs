@@ -194,7 +194,7 @@ test('即时排布的多选在下拉收起时提交一次，数值区间在焦�
         </div>
       </div>
       <div data-livecell-number-range><input id="min" type="number" data-livecell-bind="field:t.min"><input id="max" type="number" data-livecell-bind="field:t.max"></div>
-      <button id="elsewhere" type="button">别处</button>
+      <button id="elsewhere" type="button" style="position:fixed;inset:auto 0 0 auto">别处</button>
     </main>`
   const opened = await openPage(browser, body, {
     head: STYLES,

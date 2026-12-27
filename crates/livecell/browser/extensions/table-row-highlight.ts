@@ -8,6 +8,16 @@ const OPEN_POPUP = '[data-kxed-floating="true"]:not([role="tooltip"], .kxed-hove
 const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]'
 const OPEN_OVERLAY = '.kxed-modal:not([x-cloak], .kxed-modal-leave, [hidden]), .kxed-drawer:not([x-cloak], .kxed-drawer-leave, [hidden]), [role="dialog"][aria-modal="true"]:not([hidden])'
 
+/** 有浮层或模态层开着时，Escape 归它们。 */
+export function hasOpenOverlay(): boolean {
+  return document.querySelector(OPEN_POPUP) !== null || Array.from(document.querySelectorAll(OPEN_OVERLAY)).some(isVisibleOverlay)
+}
+
+/** 摘掉 root 内的浮层与模态层节点（含打开的气泡与菜单）。 */
+export function removeOverlays(root: Element): void {
+  for (const node of root.querySelectorAll(OPEN_POPUP + ', .kxed-modal, .kxed-drawer')) node.remove()
+}
+
 export function rowKeyOf(row: Element): string | null {
   const key = row.getAttribute('data-row-key') || row.getAttribute('data-livecell-key')
   return key && key.length > 0 ? key : null

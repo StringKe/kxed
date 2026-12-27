@@ -49,7 +49,7 @@ impl RingProgress {
             center: None,
             thickness: 10,
             round_caps: false,
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
         }
     }
 
@@ -59,7 +59,7 @@ impl RingProgress {
         self
     }
 
-    /// 环心内容，例如一个图标。缺省写各段合计的百分比，环心不留空；它是可见内容，读屏另有汇总文字，要留空时传 `PreEscaped(String::new())`。
+    /// 环心内容，例如一个图标或百分比，缺省留空；它是可见内容，读屏另有汇总文字。
     pub fn center(mut self, center: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.center = Some(center.into_closure());
         self
@@ -111,13 +111,9 @@ impl RingProgress {
             .class("kxed-ring-progress")
             .role("img")
             .aria("label", summary);
-        if let Some(size) = self.size.get(ctx).data_value() {
-            attrs = attrs.data(Size::DATA, size);
-        }
+        attrs = attrs.data(Size::DATA, self.size.get(ctx).regular().name());
         let rail = ring.arc(0.0, 100.0, "kxed-progress-rail");
         let center_html = self.center.as_ref().map(|center| center.get(ctx));
-        let default_center =
-            (center_html.is_none() && used > 0.0).then(|| format!("{}%", svg_number(used)));
         let body = crate::view! {
             <div ..attrs>
                 <svg ..svg_attrs>
@@ -129,8 +125,6 @@ impl RingProgress {
                 <div class="kxed-ring-progress-center" aria-hidden="true">
                     @if let Some(ref html) = center_html {
                         {PreEscaped(html.0.as_str())}
-                    } else if let Some(pct) = default_center.as_deref() {
-                        {pct}
                     }
                 </div>
             </div>

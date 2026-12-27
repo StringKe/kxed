@@ -65,8 +65,8 @@
 }
 
 .kxed-breadcrumb-separator {
-  margin-inline: var(--kxed-space-2);
-  color: var(--kxed-muted);
+  margin-inline: var(--kxed-spacing-xs);
+  color: light-dark(var(--kxed-gray-7), var(--kxed-dark-2));
 }
 
 /* 二级导航与默认 Tabs 同一套外观：2px 底线，当前项换成主色线。 */
@@ -94,7 +94,7 @@
 }
 
 a.kxed-sub-nav-item:hover {
-  background: var(--kxed-default-hover);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
 }
 
 a.kxed-sub-nav-item:focus-visible {
@@ -109,7 +109,6 @@ span.kxed-sub-nav-item {
 
 .kxed-sub-nav-item[data-kxed-active='true'] {
   border-bottom-color: var(--kxed-primary);
-  font-weight: var(--kxed-font-weight-medium);
 }
 
 @media (width < 36rem) {

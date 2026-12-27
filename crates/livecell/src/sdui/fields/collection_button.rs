@@ -46,11 +46,15 @@ pub(super) fn icon_size(field_size: Size) -> Size {
 }
 
 pub(super) fn icon_button(label: &str, icon: CollectionIcon, field_size: Size) -> Button {
-    ActionIcon::make(label.to_string(), icon.svg())
+    let button = ActionIcon::make(label.to_string(), icon.svg())
         .subtle()
-        .tooltip(label.to_string())
         .color(icon.color())
-        .size(icon_size(field_size))
+        .size(icon_size(field_size));
+    // 上下移、删除、折叠看图标就懂；复制图标和「复制到剪贴板」同形，靠说明区分。
+    match icon {
+        CollectionIcon::Clone => button.tooltip(label.to_string()),
+        _ => button,
+    }
 }
 
 /// 文字键（添加条目、添加块类型）：default 变体，档位取所在字段的档，与同字段的输入同高。

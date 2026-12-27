@@ -1,4 +1,4 @@
-//! `CardSection`：贴满卡片宽度的分区。默认用负外边距抵消 `Card` 正文的内边距，贴满卡片宽度，`inherit_padding` 保留内边距，`divided` 在上下加分隔线。
+//! `CardSection`：贴满卡片宽度的分区。用负外边距抵消 `Card` 正文的内边距，自身不带内边距；`inherit_padding` 补回卡片的左右内边距，`divided` 在上下加分隔线。
 
 use super::card_style;
 use crate::sdui::schema::{
@@ -9,7 +9,7 @@ use crate::sdui::{AttrBag, AttrBagExt, RenderSsr, stylesheet};
 
 const CARD_SECTION: ElementKind = ElementKind::new("kxed-card-section");
 const CARD_SECTION_DIVIDED: ElementKind = ElementKind::new("kxed-card-section-divided");
-const CARD_SECTION_INSET: ElementKind = ElementKind::new("kxed-card-section-inset");
+const CARD_SECTION_PADDED: ElementKind = ElementKind::new("kxed-card-section-padded");
 
 pub struct CardSection {
     schema: SchemaSource,
@@ -55,7 +55,7 @@ impl CardSection {
         self
     }
 
-    /// 保留卡片正文的内边距，不贴满卡片宽度。
+    /// 分区仍贴满卡片宽度，内容按卡片的左右内边距缩进。
     pub fn inherit_padding(mut self) -> Self {
         self.inherit_padding = true;
         self
@@ -67,7 +67,7 @@ impl CardSection {
             attrs = attrs.class(CARD_SECTION_DIVIDED.default_classes());
         }
         if self.inherit_padding {
-            attrs = attrs.class(CARD_SECTION_INSET.default_classes());
+            attrs = attrs.class(CARD_SECTION_PADDED.default_classes());
         }
 
         let body = crate::view! {

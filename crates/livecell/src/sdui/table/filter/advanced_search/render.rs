@@ -150,10 +150,7 @@ fn render_tabs(
     });
     sink.render(crate::view! {
         <div ..&root_attrs>
-            <div ..&list_attrs>
-                {&nav}
-                <span class="kxed-tab-ink" aria-hidden="true"></span>
-            </div>
+            <div ..&list_attrs>{&nav}</div>
             {&panels}
         </div>
     });

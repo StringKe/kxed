@@ -78,9 +78,13 @@ fn remote_options_are_rendered_as_returned_and_empty_results_announce_status() {
     assert!(html.contains(">Remote hit<"), "{html}");
     assert!(html.contains("&quot;abc-remote&quot;"), "{html}");
 
-    let empty = render_with(&cities(), json!({"city": "zzz"}));
+    let silent = render_with(&cities(), json!({"city": "zzz"}));
+    assert!(!silent.contains("role=\"status\""), "{silent}");
+    assert!(silent.contains(" hidden"), "{silent}");
+
+    let empty = render_with(&cities().empty_message("Nothing"), json!({"city": "zzz"}));
     assert!(empty.contains("role=\"status\""), "{empty}");
-    assert!(empty.contains("No suggestions"), "{empty}");
+    assert!(empty.contains("Nothing"), "{empty}");
 }
 
 #[test]

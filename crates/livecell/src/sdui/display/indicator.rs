@@ -1,4 +1,4 @@
-//! Indicator：在子元素角落显示圆点或数字。数字超过 `max` 显示 `<max>+`，取值为 0 时默认隐藏，`with_zero` 可以强制显示；纯展示，不取数、不轮询。
+//! Indicator：在子元素角落显示圆点或数字，默认主色。数字超过 `max` 显示 `<max>+`，取值为 0 时默认照常显示，`without_zero` 可以隐藏；纯展示，不取数、不轮询。
 
 use super::display_style;
 use crate::sdui::schema::{
@@ -41,10 +41,10 @@ impl Indicator {
     pub fn make(content: impl SchemaComponent) -> Self {
         Self {
             content: SchemaNode::component(content),
-            color: Closure::value(Color::Danger),
+            color: Closure::value(Color::Primary),
             value: None,
             max: 99,
-            show_zero: false,
+            show_zero: true,
             position: IndicatorPosition::default(),
             label: None,
         }
@@ -71,9 +71,9 @@ impl Indicator {
         self
     }
 
-    /// 取值为 0 时仍然显示，默认隐藏。
-    pub fn with_zero(mut self) -> Self {
-        self.show_zero = true;
+    /// 取值为 0 时不画角标，默认显示 0。
+    pub fn without_zero(mut self) -> Self {
+        self.show_zero = false;
         self
     }
 

@@ -4,7 +4,7 @@ use super::calendar::icons;
 use super::civil::{self, CivilDate, CivilMonth};
 use super::picker_input::{DATE_INPUT_PLACEHOLDER, DATE_INPUT_TEXT, tab_stop, tabindex};
 use super::range_value::DateRange;
-use crate::sdui::fields::autocomplete::listbox::slide_motion;
+use crate::sdui::fields::autocomplete::listbox::popover_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
@@ -38,8 +38,8 @@ pub(crate) fn month_key(month: CivilMonth) -> String {
     format!("{:04}-{:02}", month.year, month.month)
 }
 
-pub(crate) fn calendar_slide_motion(attrs: AttrBag) -> AttrBag {
-    slide_motion(attrs)
+pub(crate) fn calendar_popover_motion(attrs: AttrBag) -> AttrBag {
+    popover_motion(attrs)
 }
 
 pub(crate) fn month_names(ctx: &ClosureCtx<'_>) -> Vec<String> {
@@ -78,13 +78,7 @@ pub(crate) fn render_calendar_core(
         })
         .collect();
 
-    let first = month.day(1).map(CivilDate::weekday).unwrap_or(0);
-    let lead = (first + 7 - 1) % 7;
-    let mut slots: Vec<Option<u32>> = vec![None; lead as usize];
-    slots.extend((1..=month.length()).map(Some));
-    while !slots.len().is_multiple_of(7) {
-        slots.push(None);
-    }
+    let slots = month.grid(1);
     let selected = [range.start.as_deref(), range.end.as_deref()]
         .into_iter()
         .flatten()
@@ -126,7 +120,7 @@ pub(crate) fn render_calendar_core(
                                 {Lazy::new(|s| {
                                     for slot in week {
                                         match slot {
-                                            Some(day) => render_cell(month, *day, range, min, max, interactive, stop, s),
+                                            Some(date) => render_cell(month, *date, range, min, max, interactive, stop, s),
                                             None => render_blank(s),
                                         }
                                     }
@@ -152,7 +146,7 @@ pub(super) fn render_panel(
     presets: impl Fn(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
-    let mut panel_attrs = slide_motion(AttrBag::new())
+    let mut panel_attrs = popover_motion(AttrBag::new())
         .id(panel_id)
         .class(RANGE_CALENDAR.default_classes())
         .data("kxed-calendar-view", "day")
@@ -164,7 +158,9 @@ pub(super) fn render_panel(
     sink.render(view! {
         <div ..panel_attrs>
             {Lazy::new(|s| presets(s))}
-            {Lazy::new(|s| render_calendar_core(ctx, month, range, min, max, interactive, s))}
+            <div class="kxed-range-calendar-main">
+                {Lazy::new(|s| render_calendar_core(ctx, month, range, min, max, interactive, s))}
+            </div>
         </div>
     });
 }
@@ -191,7 +187,7 @@ fn out_of_bounds(iso: &str, min: Option<&str>, max: Option<&str>) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn render_cell(
     month: CivilMonth,
-    day: u32,
+    date: CivilDate,
     range: &DateRange,
     min: Option<&str>,
     max: Option<&str>,
@@ -199,10 +195,6 @@ fn render_cell(
     stop: Option<CivilDate>,
     sink: &mut RenderSink<'_>,
 ) {
-    let Some(date) = month.day(day) else {
-        render_blank(sink);
-        return;
-    };
     let iso = date.iso();
     let is_start = range.start.as_deref() == Some(iso.as_str());
     let is_end = range.end.as_deref() == Some(iso.as_str());
@@ -232,10 +224,16 @@ fn render_cell(
     if date == civil::today() {
         button = button.data("today", "true");
     }
+    if date.is_weekend() {
+        button = button.data("weekend", "true");
+    }
+    if CivilMonth::of(date) != month {
+        button = button.data("kxed-outside", "true");
+    }
     if !interactive || blocked {
         button = button.boolean("disabled", true);
     }
-    let day_text = day.to_string();
+    let day_text = date.day.to_string();
     sink.render(view! {
         <td class={ElementKind::CALENDAR_CELL.default_classes()}>
             <button ..button>{&day_text}</button>

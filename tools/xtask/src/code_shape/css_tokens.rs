@@ -79,7 +79,7 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
 pub(super) fn line_problems(code: &str) -> Vec<String> {
     let mut problems = Vec::new();
     if code.contains("@keyframes") {
-        problems.push("defines @keyframes; reuse kxed-fade, kxed-zoom, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from engine/assets/motion.css".to_owned());
+        problems.push("defines @keyframes; reuse kxed-fade, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from engine/assets/motion.css".to_owned());
     }
     for declaration in code.split(['{', '}', ';']) {
         let Some((property, value)) = declaration.split_once(':') else {

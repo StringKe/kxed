@@ -2,11 +2,10 @@
 
 use crate::sdui::fields::pin_input::carrier;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PreparedField};
-use crate::sdui::{AttrBag, AttrBagExt, PreEscaped, RenderSink, view};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, view};
 
 const DATE_INPUT: ElementKind = ElementKind::new("kxed-date-input");
 pub(super) const DATE_INPUT_TEXT: ElementKind = ElementKind::new("kxed-date-input-text");
-const DATE_INPUT_SECTION: ElementKind = ElementKind::new("kxed-date-input-section");
 pub(super) const DATE_INPUT_PLACEHOLDER: ElementKind =
     ElementKind::new("kxed-date-input-placeholder");
 
@@ -82,17 +81,14 @@ pub(super) fn trigger_attributes(
     trigger_base(attrs, panel_id, interactive)
 }
 
-/// 按钮本体：内容之后是右侧图标区，图标不接指针，点击落在按钮上。
 pub(crate) fn render_trigger(
     attrs: &AttrBag,
-    icon: PreEscaped<String>,
     content: impl Fn(&mut RenderSink<'_>),
     sink: &mut RenderSink<'_>,
 ) {
     sink.render(view! {
         <button ..attrs>
             {crate::sdui::Lazy::new(|s| content(s))}
-            <span class={DATE_INPUT_SECTION.default_classes()} aria-hidden="true">{icon}</span>
         </button>
     });
 }

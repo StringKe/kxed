@@ -18,7 +18,7 @@ afterAll(async () => {
 const rect = (page, selector) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON())
 
 test('长值条目的复制键紧跟在值后面，与值首行同排，不另起一行', async () => {
-  const copy = '<span class="kxed-action-tooltip"><button type="button" class="kxed-button kxed-action-icon kxed-button-subtle" data-kxed-copy-button aria-label="Copy">c</button></span>'
+  const copy = '<button type="button" class="kxed-button kxed-action-icon kxed-button-subtle" data-kxed-copy-button aria-label="Copy">c</button>'
   const long = 'sig=' + 'abcdef0123456789'.repeat(12)
   const body = `<dl class="kxed-infolist" style="width:420px"><div class="kxed-infolist-entry" id="e"><dt class="kxed-infolist-entry-label">Sig</dt><dd class="kxed-infolist-entry-value"><span id="v">${long}</span>${copy}</dd></div></dl>`
   const opened = await openPage(browser, body, { head: `<style>${sheets.map(css).join('\n')}</style>`, viewport: { width: 600, height: 600 } })

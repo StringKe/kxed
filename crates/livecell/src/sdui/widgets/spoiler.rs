@@ -8,7 +8,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::{RenderSink, push_style};
 
-const DEFAULT_MAX_HEIGHT: &str = "6rem";
+const DEFAULT_MAX_HEIGHT: &str = "100px";
 
 pub struct Spoiler {
     key: String,
@@ -44,7 +44,7 @@ impl Spoiler {
         self
     }
 
-    /// 折叠时的最大高度。只接受「数字加单位」的 CSS 长度，其余取值退回 6rem。
+    /// 折叠时的最大高度。只接受「数字加单位」的 CSS 长度，其余取值退回缺省的 100px。
     pub fn max_height(mut self, height: impl Into<String>) -> Self {
         let height = height.into();
         self.max_height = css_length(&height)

@@ -15,8 +15,9 @@ const RESET_MS = 1000
 const feedbackTimers = new WeakMap<Element, number>()
 const savedLabels = new WeakMap<Element, { read: () => string; write: (text: string) => void; text: string }>()
 
-// 完成文案的落点：有悬停说明面板的换面板文字，只带 title 的图标键换 title（换文字会抹掉图标），其余按钮换自己的文字。
-function labelSlot(element: Element): { read: () => string; write: (text: string) => void } {
+// 完成文案的落点：有悬停说明面板的换面板文字，只带 title 的图标键换 title，有可见文字的按钮换自己的文字。
+// 纯图标键没有落点（换文字会抹掉图标），完成文案交给通知栈。
+function labelSlot(element: Element): { read: () => string; write: (text: string) => void } | null {
   const panel = document.getElementById(element.getAttribute('aria-describedby') ?? '')
   if (panel?.getAttribute('role') === 'tooltip') {
     return { read: () => panel.textContent ?? '', write: (text) => (panel.textContent = text) }
@@ -24,6 +25,7 @@ function labelSlot(element: Element): { read: () => string; write: (text: string
   if (element.hasAttribute('title') && (element.textContent ?? '').trim() === '') {
     return { read: () => element.getAttribute('title') ?? '', write: (text) => element.setAttribute('title', text) }
   }
+  if ((element.textContent ?? '').trim() === '') return null
   return { read: () => element.textContent ?? '', write: (text) => (element.textContent = text) }
 }
 
@@ -69,14 +71,15 @@ export function applyCopyFeedback(element: Element, ok: boolean) {
   if (prev !== undefined) window.clearTimeout(prev)
   element.setAttribute(COPIED_ATTR, ok ? 'true' : 'false')
   const doneLabel = ok ? element.getAttribute(COPY_DONE_ATTR) : null
-  if (doneLabel && !savedLabels.has(element)) {
-    const slot = labelSlot(element)
+  const slot = doneLabel ? labelSlot(element) : null
+  if (doneLabel && slot && !savedLabels.has(element)) {
     savedLabels.set(element, { ...slot, text: slot.read() })
     slot.write(doneLabel)
   }
   const copy = noticeText('copy', element)
-  announceCopy(ok ? copy.done : copy.failed)
-  showCopyResult(element, ok)
+  const done = (!slot && doneLabel) || copy.done
+  announceCopy(ok ? done : copy.failed)
+  showCopyResult(element, ok, done)
   const timer = window.setTimeout(() => {
     element.removeAttribute(COPIED_ATTR)
     const original = savedLabels.get(element)

@@ -87,7 +87,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     const target = resolvePanel()
     if (open && isFloatingDisclosure(target)) {
       floating?.stop(true)
-      floating = attachFloating(self.$refs[trigger] || self.$el, target)
+      floating = attachFloating(self.$refs[trigger] || self.$el, target, { gap: 8 })
       return
     }
     floating?.stop()
@@ -157,6 +157,8 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     show(focus) {
       returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
       self.open = true
+      // $watch 的回调晚于下面的微任务：上次离场还没结束就重开时弹窗仍可见，要先搬进 body，否则焦点落下后又因搬动丢失。
+      enterStack()
       // 面板还没从服务端取回：落点交给面板挂上时的 panelReady。
       if (focus && path && !resolvePanel()) pendingFocus = focus
       else if (focus) {

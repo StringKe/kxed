@@ -231,10 +231,10 @@ fn steps_number_themselves_and_expose_layout_variants() {
 
     let nav = Wizard::make("setup")
         .variant(StepsVariant::Navigation)
-        .size(Size::Md)
+        .size(Size::Sm)
         .steps([Step::make("One")])
         .render_to_string();
     assert!(nav.contains("class=\"kxed-wizard kxed-wizard-navigation\""));
-    assert!(nav.contains("data-kxed-size=\"md\""), "{nav}");
+    assert!(nav.contains("data-kxed-size=\"sm\""), "{nav}");
     assert!(!plain.contains("data-kxed-size"), "{plain}");
 }

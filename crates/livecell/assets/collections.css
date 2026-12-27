@@ -1,21 +1,20 @@
 .kxed-select-list {
   display: grid;
-  gap: var(--kxed-space-half);
-  max-height: var(--kxed-dropdown-max-height);
+  gap: 0;
+  max-height: var(--kxed-combobox-max-height);
   overflow: auto;
 }
 
 .kxed-select-option {
-  min-height: var(--kxed-row-height-dense);
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
+  padding: var(--kxed-option-py) var(--kxed-option-px);
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-option-font-size);
   font-weight: var(--kxed-font-weight-regular);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-line-height-md);
   text-align: start;
   cursor: pointer;
 }
@@ -27,24 +26,65 @@
   }
 }
 
-.kxed-select-option:hover:not(:disabled, [aria-selected="true"]) {
+/* 下拉选项的状态照 Mantine Combobox 与 Cascader：已选中不换底色与字重，只靠勾；键盘当前项主色实心，级联已展开的上级浅灰。Select 一类是真实焦点，picker 一类由 combobox 插件写 data-kxed-active。 */
+.kxed-select-option:hover:not(:disabled, :focus-visible),
+.kxed-picker-option:hover:not([aria-disabled="true"], [data-kxed-active]) {
   background: var(--kxed-default-hover);
 }
 
-.kxed-select-option:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset-inset);
+.kxed-picker-option[data-kxed-expanded] {
+  background: var(--kxed-menu-item-hover);
 }
 
-.kxed-select-option[aria-selected="true"] {
-  background: var(--kxed-primary-light);
-  color: var(--kxed-primary-light-color);
-  font-weight: var(--kxed-font-weight-medium);
+/* 透明描边在强制色模式下仍会画出来，底色被替换时高亮项还认得出。 */
+.kxed-select-option:focus-visible,
+.kxed-picker-option[data-kxed-active],
+.kxed-select-check:has(> input:focus-visible) {
+  outline: var(--kxed-focus-width) solid transparent;
+  outline-offset: var(--kxed-focus-offset-inset);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-cascader-popup .kxed-picker-option[data-kxed-active]:hover {
+  background: var(--kxed-primary-hover);
+}
+
+.kxed-picker-option[data-kxed-active] > .kxed-cascader-chevron,
+.kxed-select-option:focus-visible .kxed-option-description {
+  color: inherit;
+}
+
+/* 主色底上已勾选的框与底同色，换白边分开。 */
+.kxed-select-option:focus-visible > .kxed-select-option-check[data-checked="true"],
+.kxed-picker-option[data-kxed-active] > .kxed-cascader-check:is([data-kxed-mark="true"], [data-kxed-mark="mixed"]),
+.kxed-select-check > input:checked:focus-visible {
+  border-color: var(--kxed-primary-fg);
+}
+
+/* 单选的选中项在行尾画勾；多选行首已有复选框，不再重复。 */
+.kxed-select-panel .kxed-select-option[aria-selected="true"]:not(:has(> .kxed-select-option-check))::after,
+.kxed-picker-option[aria-selected="true"]:not(:has(> .kxed-cascader-check))::after,
+.kxed-tree-select-panel .kxed-tree-item[aria-selected="true"]:not([aria-checked]) > .kxed-tree-row::after {
+  content: "";
+  flex: none;
+  width: var(--kxed-space-1);
+  height: var(--kxed-space-2);
+  margin-top: calc(-1 * var(--kxed-space-half));
+  margin-inline-start: auto;
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  transform: rotate(45deg);
+}
+
+/* 级联可选任意一级时，带箭头的选中项由箭头占住行尾，勾紧随其后。 */
+.kxed-picker-option[aria-selected="true"]:has(> .kxed-cascader-chevron)::after {
+  margin-inline-start: 0;
 }
 
 .kxed-select-option:disabled {
   background: transparent;
-  color: var(--kxed-disabled-color);
+  opacity: 0.35;
   cursor: not-allowed;
 }
 

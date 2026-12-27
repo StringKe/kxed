@@ -63,7 +63,6 @@ fn a_button_trigger_shows_both_dates_and_hidden_state_feeds_one_carrier() {
     );
     assert!(button.contains("-->2026-01-05<!--"), "{button}");
     assert!(button.contains("-->2026-01-10<!--"), "{button}");
-    assert!(button.contains("kxed-date-input-section"), "{button}");
     let start = input(&html, "data-kxed-range-part=\"start\"");
     let end = input(&html, "data-kxed-range-part=\"end\"");
     let carrier = input(&html, "data-kxed-carrier");

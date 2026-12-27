@@ -67,13 +67,35 @@ async fn selected_rows_show_bulk_actions_inside_the_action_bar() {
     }
     let runtime = runtime_for(&notes);
     let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
-    page.assert_dont_see("role=\"toolbar\"");
+    page.assert_dont_see("class=\"kxed-action-bar-count\"");
     page.set(SELECTED, json!(["1", "2"])).sync().await.unwrap();
     let html = page.html();
-    let bar = html.find("role=\"toolbar\"").expect("action bar");
+    let bar = html
+        .find("class=\"kxed-action-bar-count\"")
+        .expect("action bar");
     assert!(html[bar..].contains("aria-live=\"polite\""), "{html}");
     assert!(html[bar..].contains(BULK), "{html}");
     assert!(!html[..bar].contains(BULK), "{html}");
+}
+
+/// 动作区只剩渲染锚点注释时 `:empty` 才成立，样式靠它收起分隔线。
+#[tokio::test]
+async fn a_selection_without_permission_leaves_the_action_area_empty() {
+    let notes = Notes::seed();
+    notes.allow_action("rename_selected", Some(1), true);
+    let runtime = runtime_for(&notes);
+    let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    page.set(SELECTED, json!(["1", "2"])).sync().await.unwrap();
+    let html = page.html();
+    let at = html
+        .find("class=\"kxed-action-bar-actions\"")
+        .expect("action area");
+    let area = &html[at + html[at..].find('>').expect("tag end") + 1..];
+    let mut rest = &area[..area.find("</div>").expect("closed")];
+    while let Some(comment) = rest.strip_prefix("<!--") {
+        rest = &comment[comment.find("-->").expect("comment end") + 3..];
+    }
+    assert_eq!(rest, "", "{html}");
 }
 
 #[tokio::test]
@@ -139,7 +161,7 @@ async fn bulk_partial_failure_reloads_the_list_and_requires_reselection() {
         assert_eq!(notes.titles(), [survivor]);
         page.assert_dont_see(deleted)
             .assert_see(survivor)
-            .assert_dont_see("role=\"toolbar\"")
+            .assert_dont_see("class=\"kxed-action-bar-count\"")
             .assert_see("\"selected\":[]");
 
         let replay = page.submit(BULK).await.unwrap();
@@ -161,7 +183,7 @@ async fn bulk_partial_failure_reloads_the_list_and_requires_reselection() {
         let replacement = runtime_for(&notes);
         replacement.set_recovery_enabled(true);
         let mut restored = page.remount_on(&replacement, "/notes").await.unwrap();
-        restored.assert_dont_see("role=\"toolbar\"");
+        restored.assert_dont_see("class=\"kxed-action-bar-count\"");
         title(&mut restored, "Should not run");
         let replay = restored.submit(BULK).await.unwrap();
         assert!(morphed(replay, "Select the records again to retry."));

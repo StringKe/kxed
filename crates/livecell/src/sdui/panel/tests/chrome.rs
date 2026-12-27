@@ -64,9 +64,9 @@ fn theme_switch_is_one_icon_button_opening_a_menu_of_modes() {
     let html = ThemeSwitch::make().render_to_string();
     assert_eq!(html.matches("aria-haspopup=\"menu\"").count(), 1, "{html}");
     assert!(html.contains("aria-label=\"Theme: Auto\""), "{html}");
-    assert!(html.contains("title=\"Theme: Auto\""), "{html}");
+    assert!(!html.contains(" title="), "{html}");
     assert!(
-        html.contains("x-bind:title=\"mode === &#39;light&#39; ? &quot;Theme: Light&quot; : mode === &#39;dark&#39; ? &quot;Theme: Dark&quot; : mode === &#39;system&#39; ? &quot;Theme: Auto&quot; : &quot;Theme&quot;\""),
+        html.contains("x-bind:aria-label=\"mode === &#39;light&#39; ? &quot;Theme: Light&quot; : mode === &#39;dark&#39; ? &quot;Theme: Dark&quot; : mode === &#39;system&#39; ? &quot;Theme: Auto&quot; : &quot;Theme&quot;\""),
         "按钮名称随当前档位改：{html}"
     );
     assert!(html.contains("role=\"menu\""));

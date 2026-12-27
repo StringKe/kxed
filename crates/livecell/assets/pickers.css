@@ -15,8 +15,10 @@
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
+/* 多行输入与 Textarea 同一套上下内边距与行高。 */
 .kxed-picker-root > textarea.kxed-input {
-  padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2);
+  padding-block: var(--kxed-textarea-py);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-picker-root > .kxed-input:is(:disabled, [aria-disabled="true"]) {
@@ -38,14 +40,13 @@
 .kxed-picker-popup {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
-  top: calc(100% + var(--kxed-space-1));
+  top: calc(100% + var(--kxed-space-2));
   inset-inline-start: 0;
   min-width: 100%;
   max-width: calc(100vw - 2 * var(--kxed-space-4));
   display: grid;
   gap: var(--kxed-space-half);
-  transform-origin: top;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
   background: var(--kxed-surface-elevated);
@@ -57,29 +58,10 @@
   inset-inline-end: 0;
 }
 .kxed-picker-popup[data-kxed-floating="true"] { min-width: auto; }
-.kxed-picker-popup[data-kxed-placement="top"] { transform-origin: bottom; }
 
 /* Mentions 没有查询词时由服务端写 hidden，display: grid 会压过 UA 的 hidden 规则。 */
 .kxed-picker-popup[hidden] {
   display: none;
-}
-
-/* Mentions 的显隐只由服务端的 hidden 决定，不经 x-show：与下拉面板同一种 slide，展开 mid、收回 fast，收回期间靠 display 的 allow-discrete 过渡留在屏上；减少动态效果时时长 token 归零。 */
-[data-livecell-mentions] > .kxed-picker-popup {
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out-quint), transform var(--kxed-duration-mid) var(--kxed-ease-out-quint), display var(--kxed-duration-mid) allow-discrete;
-}
-
-[data-livecell-mentions] > .kxed-picker-popup[hidden] {
-  opacity: 0;
-  transform: translateY(var(--kxed-motion-slide-shift)) scale(var(--kxed-motion-slide-scale-from));
-  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out-quint), transform var(--kxed-duration-fast) var(--kxed-ease-out-quint), display var(--kxed-duration-fast) allow-discrete;
-}
-
-@starting-style {
-  [data-livecell-mentions] > .kxed-picker-popup:not([hidden]) {
-    opacity: 0;
-    transform: translateY(var(--kxed-motion-slide-shift)) scale(var(--kxed-motion-slide-scale-from));
-  }
 }
 
 .kxed-picker-list,
@@ -87,39 +69,37 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: var(--kxed-dropdown-max-height);
+  max-height: var(--kxed-combobox-max-height);
   overflow-y: auto;
+}
+
+.kxed-transfer-list {
+  max-height: var(--kxed-dropdown-max-height);
 }
 
 .kxed-picker-option {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
-  min-height: var(--kxed-row-height-dense);
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
-  font-size: var(--kxed-font-size-sm);
+  padding: var(--kxed-option-py) var(--kxed-option-px);
+  font-size: var(--kxed-option-font-size);
   font-weight: var(--kxed-font-weight-regular);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-line-height-md);
   cursor: pointer;
-}
-
-.kxed-picker-option:hover,
-.kxed-picker-option[data-kxed-active] {
-  background: var(--kxed-default-hover);
-}
-
-.kxed-picker-option[aria-selected="true"],
-.kxed-picker-option[data-kxed-expanded] {
-  background: var(--kxed-primary-light);
-  color: var(--kxed-primary-light-color);
-  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-picker-option[aria-disabled="true"] {
   background: transparent;
-  color: var(--kxed-disabled-color);
+  opacity: 0.35;
   cursor: not-allowed;
+}
+
+.kxed-cascader-popup .kxed-picker-list { max-height: var(--kxed-cascader-max-height); }
+
+.kxed-cascader-popup .kxed-picker-option[aria-disabled="true"] {
+  color: var(--kxed-muted);
+  opacity: 0.5;
 }
 
 .kxed-picker-status {
@@ -131,12 +111,12 @@
 }
 
 .kxed-mentions {
-  resize: vertical;
+  resize: none;
 }
 
-/* 占位是普通文字节点，不像 ::placeholder 那样免于 4.5:1 对比度要求，取 muted。 */
+/* 与输入框 ::placeholder 和 TreeSelect 占位同色。 */
 .kxed-cascader-placeholder {
-  color: var(--kxed-muted);
+  color: var(--kxed-placeholder);
 }
 
 .kxed-tag-list {
@@ -157,11 +137,20 @@
 }
 
 .kxed-cascader-columns > .kxed-picker-list {
-  min-width: 9rem;
+  width: var(--kxed-cascader-column-width);
+  min-width: var(--kxed-cascader-column-width);
+}
+
+/* 列宽固定，长标签截断。 */
+.kxed-cascader-columns .kxed-picker-option > span:not(.kxed-cascader-chevron, .kxed-cascader-check) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kxed-cascader-columns > .kxed-picker-list + .kxed-picker-list {
-  border-inline-start: 1px solid var(--kxed-border);
+  border-inline-start: 1px solid var(--kxed-popover-border);
   padding-inline-start: var(--kxed-space-1);
 }
 
@@ -184,7 +173,7 @@
   width: var(--kxed-check-size);
   height: var(--kxed-check-size);
   border: 1px solid var(--kxed-control-border);
-  border-radius: var(--kxed-radius);
+  border-radius: var(--kxed-radius-sm);
   background: var(--kxed-surface);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }

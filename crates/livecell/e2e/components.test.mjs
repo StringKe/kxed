@@ -203,14 +203,14 @@ test('multiple tree select values share the tag pill: tier height and font, a re
   const opened = await open(browser, PATH, LIGHT)
   await within(opened, async (page) => {
     for (const [name, height, size] of [
-      ['picked_sm', 18, '12px'],
+      ['picked_sm', 18, '10px'],
       ['picked_md', 22, '12px'],
-      ['picked_lg', 26, '14px'],
+      ['picked_lg', 25, '14px'],
     ]) {
       const tag = page.locator(`#${name}-tags > .kxed-tag`).first()
       assert.equal(await tag.evaluate((element) => element.getBoundingClientRect().height), height, `${name} tag height`)
       assert.equal(await computed(tag, 'font-size'), size, `${name} tag font size`)
-      assert.equal(await computed(tag, 'font-weight'), '600')
+      assert.equal(await computed(tag, 'font-weight'), '400')
     }
     const tags = page.locator('#picked_md-tags > .kxed-tag')
     // 照 Mantine Pill：移除键不进 Tab 序、对读屏隐藏，键盘经触发器上的 Backspace 移除。
@@ -243,8 +243,8 @@ test('a single chip and a chip group share the tier font size, helper text sits 
     const optionBox = await option.boundingBox()
     assert.deepEqual(
       [pillBox, optionBox, invalidPill].map((box) => Math.round(box.height)),
-      [30, 30, 36],
-      'chips sit on the 30/36/42 control height ladder',
+      [23, 23, 28],
+      'chips take their own 23/28/32 height ladder',
     )
     const channel = page.locator('[data-livecell-field="channels"] .kxed-checkbox-list label').first()
     assert.equal(await computed(channel, 'font-size'), '16px')

@@ -6,10 +6,9 @@ mod columns;
 pub(crate) use columns::render_presets;
 
 use super::temporal::Temporal;
-use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind, PreparedField};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, view};
-use columns::{render_columns, render_footer};
+use columns::render_columns;
 
 const TIME_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-time-picker");
 const TIME_PANEL: ElementKind = ElementKind::new("kxed-picker-popup kxed-time-panel");
@@ -83,7 +82,7 @@ pub(super) fn render_picker(
         .map(|v| v.get(ctx))
         .filter(|s| !s.is_empty());
     let spec = TimeStep::parse(step_raw.as_deref());
-    let panel_attrs = slide_motion(AttrBag::new())
+    let panel_attrs = AttrBag::new()
         .id(panel_id)
         .class(TIME_PANEL.default_classes())
         .attr("x-show", "open")
@@ -146,7 +145,6 @@ pub(super) fn render_picker(
                         s,
                     );
                 })}
-                {Lazy::new(|s| render_footer(ctx, interactive, s))}
             </div>
         </div>
     });

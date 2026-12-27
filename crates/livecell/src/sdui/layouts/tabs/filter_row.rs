@@ -47,10 +47,7 @@ impl SchemaComponent for FilterRow {
             }
         });
         crate::view! {
-            <div ..attrs>
-                {tabs}
-                <span class="kxed-tab-ink" aria-hidden="true"></span>
-            </div>
+            <div ..attrs>{tabs}</div>
         }
         .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));

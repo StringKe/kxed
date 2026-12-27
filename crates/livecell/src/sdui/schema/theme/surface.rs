@@ -12,6 +12,8 @@ pub enum Surface {
     Plain,
     /// 浅底填充：无描边，浅色底与圆角。
     Filled,
+    /// 分块：只用于 `Collapse`，每个面板单独成块。其他容器上没有描边与底色。
+    Separated,
 }
 
 impl Surface {
@@ -24,6 +26,7 @@ impl Surface {
             Self::Card => "card",
             Self::Plain => "plain",
             Self::Filled => "filled",
+            Self::Separated => "separated",
         }
     }
 }

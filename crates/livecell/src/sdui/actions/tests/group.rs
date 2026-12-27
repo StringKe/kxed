@@ -47,8 +47,8 @@ fn dropdown_group_items_are_menu_items_with_the_slide_transition() {
     assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
     assert!(html.contains("aria-haspopup=\"menu\""), "{html}");
     assert!(html.contains("data-placement=\"bottom-end\""), "{html}");
-    assert!(html.contains("x-transition:enter=\"kxed-motion-slide-enter\""));
-    assert!(html.contains("x-transition:leave=\"kxed-motion-slide-leave\""));
+    assert!(html.contains("x-transition:enter=\"kxed-motion-pop-enter\""));
+    assert!(html.contains("x-transition:leave=\"kxed-motion-pop-leave\""));
 }
 
 #[test]

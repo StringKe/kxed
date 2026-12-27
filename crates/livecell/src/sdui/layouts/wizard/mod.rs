@@ -58,7 +58,7 @@ impl Wizard {
             next_label: crate::sdui::i18n::msg("sdui-wizard-next"),
             previous_label: crate::sdui::i18n::msg("sdui-wizard-back"),
             vertical: false,
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
             variant: StepsVariant::Default,
             status_labels: StatusLabels::default(),
             span: ColumnSpan::default(),
@@ -106,7 +106,7 @@ impl Wizard {
         self
     }
 
-    /// 步骤条尺寸，写进步骤条 `kxed-wizard-list` 的 `data-kxed-size`：xs 与 sm 收紧序号与字号，lg 放大，md 不写；各步面板里的控件不跟着变。
+    /// 步骤条尺寸，默认 `Md`。其余档写进步骤条 `kxed-wizard-list` 的 `data-kxed-size`，xs 到 xl 的序号圈与字号逐档变大；各步面板里的控件不跟着变。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.size = size.into_closure();
         self

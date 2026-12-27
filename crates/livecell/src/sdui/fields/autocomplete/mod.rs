@@ -79,11 +79,11 @@ impl Autocomplete {
             value: Closure::value(String::new()),
             suggestions: Vec::new(),
             options_resolver: None,
-            limit: Closure::value(10),
-            min_chars: Closure::value(1),
+            limit: Closure::value(usize::MAX),
+            min_chars: Closure::value(0),
             loading: Closure::value(false),
             loading_message: crate::sdui::i18n::msg("sdui-autocomplete-loading"),
-            empty_message: crate::sdui::i18n::msg("sdui-autocomplete-empty"),
+            empty_message: Closure::value(String::new()),
             list_label: crate::sdui::i18n::msg("sdui-autocomplete-list"),
         }
     }
@@ -126,11 +126,13 @@ impl Autocomplete {
     }
 
     closure_builders! {
+        /// 最多展示多少条建议，默认不限。
         limit(limit: usize);
-        /// 文本少于这么多字符时不展示建议，默认 1。
+        /// 文本少于这么多字符时不展示建议，默认 0。
         min_chars(min_chars: usize);
         loading(loading: bool);
         loading_message(message: String);
+        /// 没有匹配时的提示；默认空，没有匹配时浮层直接收起。
         empty_message(message: String);
         /// listbox 的可访问名称。
         list_label(label: String);
@@ -146,6 +148,9 @@ impl Autocomplete {
             if interactive {
                 control = listbox::combobox(control, &list_id)
                     .aria("autocomplete", "list")
+                    .attr("x-on:focus", "open = true")
+                    .attr("x-on:click", "open = true")
+                    .attr("x-on:blur", "open = false")
                     .attr("x-on:input", "open = true")
                     .attr("x-on:keydown.down", "open = true");
             }
@@ -204,7 +209,7 @@ impl Autocomplete {
         let status = if self.loading.get(ctx) {
             Some(self.loading_message.get(ctx))
         } else if enough && options.is_empty() {
-            Some(self.empty_message.get(ctx))
+            Some(self.empty_message.get(ctx)).filter(|message| !message.is_empty())
         } else {
             None
         };
@@ -257,11 +262,16 @@ fn render_popup(
     text: &str,
     sink: &mut RenderSink<'_>,
 ) {
-    let attrs = listbox::slide_motion(AttrBag::new())
+    // 按下浮层时焦点留在输入框，输入框失焦才能放心当作离开控件。
+    let mut attrs = AttrBag::new()
         .class(POPUP.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "")
+        .attr("x-on:mousedown.prevent", "")
         .attr("x-on:click", CLOSE_ON_PICK);
+    if popup.options.is_empty() && popup.status.is_none() {
+        attrs = attrs.boolean("hidden", true);
+    }
     sink.render(view! {
         <div ..attrs>
             {Lazy::new(|s: &mut RenderSink<'_>| {

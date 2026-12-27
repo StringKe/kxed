@@ -12,13 +12,13 @@ use super::civil::{self, CivilDate, CivilMonth};
 use super::level::{CalendarLevel, PanelView, parse_bound};
 use super::temporal::{Temporal, TemporalKind};
 use super::time_panel;
-use crate::sdui::fields::autocomplete::listbox::slide_motion;
+use crate::sdui::fields::autocomplete::listbox::popover_motion;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, PreparedField, SchemaComponent, nested::register_rendered,
 };
 use crate::sdui::store::rendered::RenderedCollection;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, Tooltip, view};
-use options::{MONTHS, WEEKDAYS, labels};
+use options::{MONTHS, SHORT_MONTHS, WEEKDAYS, labels};
 use serde_json::{Value, json};
 
 const CALENDAR_TITLE_TOOLTIP: ElementKind = ElementKind::new("kxed-calendar-title-tooltip");
@@ -35,6 +35,7 @@ struct Calendar {
     disabled: Vec<String>,
     first_column: u32,
     months: Vec<String>,
+    short_months: Vec<String>,
     weekdays: Vec<String>,
     time: Option<String>,
     close_on_select: bool,
@@ -156,10 +157,14 @@ impl Calendar {
             max: bound(&temporal.max, ctx, true),
             disabled: options.disabled_dates.get(ctx),
             first_column: u32::from(options.first_day_of_week.get(ctx).clamp(1, 7)) % 7,
-            months: labels(options.month_labels.get(ctx), &MONTHS, ctx),
+            months: labels(options.authored_months(ctx), &MONTHS, ctx),
+            short_months: labels(options.authored_months(ctx), &SHORT_MONTHS, ctx),
             weekdays: labels(options.weekday_labels.get(ctx), &WEEKDAYS, ctx),
             time: (kind == TemporalKind::DateTime).then(|| clock(display)),
-            close_on_select: options.close_on_date_selection.get(ctx),
+            close_on_select: options
+                .close_on_date_selection
+                .as_ref()
+                .map_or(kind == TemporalKind::Date, |close| close.get(ctx)),
             live: prepared.field().live.is_some(),
         }
     }
@@ -186,7 +191,7 @@ impl Calendar {
             PanelView::Months(_) => "month",
             PanelView::Years(_) => "year",
         };
-        let mut panel_attrs = slide_motion(AttrBag::new())
+        let mut panel_attrs = popover_motion(AttrBag::new())
             .id(panel_id)
             .class(ElementKind::CALENDAR.default_classes())
             .data("kxed-calendar-view", view)

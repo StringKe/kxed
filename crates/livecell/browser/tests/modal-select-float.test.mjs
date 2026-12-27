@@ -28,7 +28,7 @@ const BODY = `
         <div class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open=false">
           <input type="hidden" value="csv">
           <div id="trigger" aria-labelledby="fl" class="kxed-input kxed-select-trigger" role="combobox" aria-haspopup="listbox" aria-controls="lb" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open"><span>CSV</span></div>
-          <div id="dropdown" class="kxed-select-dropdown" x-show="open" x-cloak="" x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+          <div id="dropdown" class="kxed-select-dropdown" x-show="open" x-cloak="" x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
             <div id="lb" class="kxed-select-list" role="listbox" aria-labelledby="fl">
               <button class="kxed-select-option" type="button" role="option" aria-selected="true" x-on:click="open = false">CSV</button>
               <button id="xlsx" class="kxed-select-option" type="button" role="option" aria-selected="false" x-on:click="open = false">Excel</button>

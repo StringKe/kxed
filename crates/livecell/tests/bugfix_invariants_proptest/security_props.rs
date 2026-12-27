@@ -241,16 +241,16 @@ proptest! {
     fn indicator_enforces_max_cap_and_zero_visibility_contract(
         count in 0_u64..=5000,
         max in 1_u64..=500,
-        show_zero in any::<bool>(),
+        without_zero in any::<bool>(),
     ) {
         let mut indicator = Indicator::make(Badge::make("Inbox"))
             .value(count)
             .max(max);
-        if show_zero {
-            indicator = indicator.with_zero();
+        if without_zero {
+            indicator = indicator.without_zero();
         }
         let html = indicator.render_to_string();
-        if count == 0 && !show_zero {
+        if count == 0 && without_zero {
             prop_assert!(!html.contains("kxed-indicator-badge"), "html={html}");
         } else {
             prop_assert!(html.contains("kxed-indicator-badge"), "html={html}");

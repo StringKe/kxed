@@ -170,7 +170,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | --- | --- |
 | `data-livecell-update="<路径>"` + `data-livecell-update-value="<JSON>"` | 表单控件在 `change`、普通元素在 `click` 时乐观写入并发送更新（表单控件 busy 时照常排队，普通元素忽略） |
 | `data-livecell-bind="field:<路径>"` | 挂在非 `.live()` 控件上，修改过的值随下一次表单动作批次一并提交 |
-| `data-livecell-copy="<文本>"` | 点击写入剪贴板并弹出 2 秒自动收起的 `copy` 组通知（失败为 danger 并派发 `livecell:error`）。`Code` 块、表格列、Infolist entry、字段、`JsonView` 与 Fly 详情页标题的 `copyable` 共用同一个复制键：subtle gray 的 ActionIcon（表格单元格 sm、JsonView xs，其余默认 md）加悬停说明，`copy_label` 同时是说明文字与可访问名。复制成功后按钮带 `data-kxed-copied="true"` 共 1 秒，期间图标换成对勾、颜色换成 teal、说明换成「已复制」，并向 `aria-live` 状态区播报 |
+| `data-livecell-copy="<文本>"` | 点击写入剪贴板并弹出 2 秒自动收起的 `copy` 组通知（失败为 danger 并派发 `livecell:error`）。`Code` 块、表格列、Infolist entry、字段、`JsonView` 与 Fly 详情页标题的 `copyable` 共用同一个复制键：subtle gray 的 ActionIcon（表格单元格 sm、JsonView xs，其余默认 md），不带悬停说明，`copy_label` 是可访问名。复制成功后按钮带 `data-kxed-copied="true"` 共 1 秒，期间图标换成对勾、颜色换成 teal，通知与 `aria-live` 状态区给出「已复制」 |
 | `data-livecell-hide-broken` / `data-livecell-indeterminate` | 图片加载失败时隐藏（含 runtime 启动前已失败图片）。同步 checkbox 的 `indeterminate` 半选态 |
 | `data-livecell-local-time="datetime\|date"` | 将带 `Z` 或时区偏移的 `<time>` 按浏览器本地时区与 `<html lang>` 改写为 `YYYY-MM-DD[ HH:mm:ss]`（无时区文本保留原样） |
 | `data-livecell-shortcut='["mod+s"]'` / `data-livecell-tabs` | 全局快捷键拦截并触发按钮点击。tablist 方向键、Home/End 移焦及 Delete 关闭标签 |
@@ -193,15 +193,16 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | 圆角、阴影与字阶 | `--kxed-radius-{xs,sm,md,xl,pill}`（2/4/8/32/999px）、`--kxed-shadow-xs..xl`、`--kxed-font-size-xs..h1`（12-38px） | 正文 `14px/22px`，行高为字号加 8px，字重分 regular/medium/bold（400/600/700） |
 | 间距与控件尺寸 | `--kxed-space-half`、`--kxed-space-1..8`（2-64px）。`--kxed-control-height-compact..lg`（22-42px） | 8px 网格。按钮、输入框、开关、头像、缩略图、环形图与行高均按 `data-kxed-size` 分档（见 [SDUI 尺寸体系](SDUI.md#尺寸体系)） |
 | 容器上限与叠放层级 | `--kxed-{dropdown,panel,editor}-max-height`（16/24/32rem）。`--kxed-z-sticky..expired`（10..2147483000） | 桌面侧栏低于顶栏 1 级。吸顶内 Modal 与固定格内展开菜单动态抬升层级，避免被顶栏遮挡 |
-| 动效时长与曲线 | `--kxed-duration-{fast,mid,slow}`（0.1/0.2/0.3s）、`--kxed-delay-{busy,progress}`（0.1/0.15s）、`--kxed-ease-*`、`--kxed-loop-*` | `prefers-reduced-motion: reduce` 下缩放、位移与闪烁循环归零，`loop-spin` 放慢至 `1.6s` |
+| 动效时长与曲线 | `--kxed-duration-{fast,mid,slow}`（0.1/0.2/0.3s）、`--kxed-duration-{popover,drawer,notification}`（0.15/0.2/0.25s）、`--kxed-delay-{busy,progress}`（0.1/0.15s）、`--kxed-ease-*`、`--kxed-loop-*` | `prefers-reduced-motion: reduce` 下缩放、位移与闪烁循环归零，`loop-spin` 放慢至 `2.4s` |
 
 浮层复用 `motion.css` 的过渡类。
 
 | 过渡类对 | 关键帧与曲线 | 适用组件 |
 | --- | --- | --- |
-| `kxed-motion-zoom-enter` / `-leave` | `kxed-zoom`（进入 mid ease-out-circ，离开 fast ease-in-back） | Popover、Popconfirm、HoverCard、Tooltip 进入 |
-| `kxed-motion-fade-enter` / `-leave` | `kxed-fade`（进入 mid ease-out，离开 mid ease-in） | 窄屏侧栏遮罩、Tooltip 离开 |
-| `kxed-motion-slide-enter` / `-leave` | `kxed-slide`（顶边原点 `scaleY(0.8)`，进入 mid ease-out-quint，离开 fast ease-in-quint） | Dropdown、Menu、Select、Picker、Cascader、TreeSelect、日期面板、搜索与导航分组 |
+| `kxed-motion-pop-enter` / `-leave` | `kxed-fade`（进出均为 `--kxed-duration-popover`，ease。Tooltip 为 fast） | Popover、Popconfirm、HoverCard、Tooltip、菜单、日期面板、搜索结果与账户顶栏面板 |
+| `kxed-motion-fade-enter` / `-leave` | `kxed-fade`（进入 mid ease-out，离开 mid ease-in） | 窄屏侧栏遮罩 |
+
+下拉列表面板（选择器、自动补全、级联、树形选择、取色、时间、Mentions）没有开合过渡。
 
 - **独立过渡组件** Modal（`kxed-modal-*`）、Drawer（`kxed-drawer-*`，RTL 自动翻转方向）、通知（`@starting-style` 移入、移除前写 `data-state="leaving"` 收拢高度）及集合条目折叠（`kxed-item-body-*` 配合 `interpolate-size`）使用原生 CSS `transition`。
 - **明暗与角色色** `:root` 设 `color-scheme: light dark` 并由 `[data-kxed-theme]` 切档，动态变量统一用 `light-dark()`。`.kxed-color-<name>` 注入 `--kxed-role-*` 角色变量，消费处以 `var(--kxed-role-*, fallback)` 读取。

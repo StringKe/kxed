@@ -4,11 +4,12 @@ use crate::sdui::layouts::{Collapse, CollapsePanel, Fieldset, Section, Tab, Tabs
 use crate::sdui::{Card, Infolist, Surface, TextEntry, render_with_assets};
 use serde_json::json;
 
-const ALL: [Surface; 4] = [
+const ALL: [Surface; 5] = [
     Surface::Auto,
     Surface::Card,
     Surface::Plain,
     Surface::Filled,
+    Surface::Separated,
 ];
 
 fn surface_of(html: &str) -> &str {
@@ -28,7 +29,7 @@ fn expect_each(render: impl Fn(Surface) -> String) {
 #[test]
 fn surface_names_are_the_wire_values() {
     let names: Vec<_> = ALL.iter().map(|surface| surface.name()).collect();
-    assert_eq!(names, ["auto", "card", "plain", "filled"]);
+    assert_eq!(names, ["auto", "card", "plain", "filled", "separated"]);
     assert_eq!(Surface::default(), Surface::Auto);
 }
 
@@ -72,7 +73,7 @@ fn collapse_writes_each_surface() {
     let default = Collapse::make("faq")
         .panel(CollapsePanel::make("a", "A"))
         .render_to_string();
-    assert_eq!(surface_of(&default), "auto");
+    assert_eq!(surface_of(&default), "plain");
 }
 
 #[test]

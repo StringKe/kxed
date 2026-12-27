@@ -128,7 +128,7 @@
 }
 
 /* 单元格里的复制按钮跟着取值走，不占满整格。 */
-.kxed-table-cell > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
+.kxed-table-cell > [data-kxed-copy-button] {
   margin-inline-start: var(--kxed-space-2);
   vertical-align: middle;
 }
@@ -231,13 +231,22 @@
 }
 
 .kxed-action-toggle-switch:is(:disabled, [aria-disabled="true"]) {
-  border-color: var(--kxed-disabled);
-  background: var(--kxed-disabled);
+  border-color: var(--kxed-switch-disabled-border);
+  background: var(--kxed-switch-disabled);
   cursor: not-allowed;
 }
 
 .kxed-action-toggle-switch:is(:disabled, [aria-disabled="true"])::after {
-  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-3));
+  background: var(--kxed-switch-disabled-knob);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--kxed-switch-disabled-on);
+  background: var(--kxed-switch-disabled-on);
+}
+
+.kxed-action-toggle-switch[aria-checked="true"]:is(:disabled, [aria-disabled="true"])::after {
+  background: var(--kxed-switch-disabled-on-knob);
 }
 
 .kxed-action-toggle-label {
@@ -257,12 +266,13 @@
 }
 
 .kxed-action-select .kxed-menu-trigger.kxed-action-select-trigger {
-  min-height: var(--kxed-control-height-compact-xs);
+  /* 与只读降级的徽章同档，同一列里可改与不可改的行等大。 */
+  min-height: var(--kxed-badge-height-md);
   height: auto;
   gap: var(--kxed-space-1);
   border-radius: var(--kxed-radius-pill);
-  padding: 0 var(--kxed-space-2);
-  font-size: var(--kxed-font-size-xs);
+  padding: 0 var(--kxed-badge-px-md);
+  font-size: var(--kxed-badge-font-size-md);
   font-weight: var(--kxed-font-weight-medium);
 }
 

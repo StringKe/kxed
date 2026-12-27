@@ -1,79 +1,126 @@
-/* 折叠面板：外框由 surface.css 的 data-kxed-surface 规则提供，plain 与嵌套的 auto 去掉外框并在每个条目下方画分隔线。每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
+/* 折叠面板，取值对齐 Mantine 9.9.1 的 Accordion.module.css。variant 由 data-kxed-surface 表达：plain 是 default（只有下边线），card 是 contained（外框加条目分隔线，展开的条目铺底），filled 只给展开的条目铺底，separated 让每个条目单独成块；auto 最外层同 contained，嵌套时同 default。每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
+/* 变量在每个折叠组上重新声明，嵌套组不继承外层的取值。 */
 .kxed-collapse {
+  --kxed-collapse-pad-x: var(--kxed-spacing-md);
+  --kxed-collapse-column-gap: var(--kxed-space-3);
+  --kxed-collapse-filled: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  --kxed-collapse-open-bg: transparent;
+  --kxed-collapse-radius: 0;
+  --kxed-collapse-rule: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-/* 不用 overflow: hidden 裁圆角：面板正文里的下拉与浮层会被一起裁掉，改由首尾标题行自己带圆角。 */
+/* contained：描边与圆角来自 surface.css，Mantine 的这一档没有底色。圆角取描边内侧。 */
+.kxed-collapse:is([data-kxed-surface="card"], [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)) {
+  --kxed-collapse-open-bg: var(--kxed-collapse-filled);
+  --kxed-collapse-radius: var(--kxed-radius-md-inner);
+  --kxed-collapse-rule: 1px;
+  background: transparent;
+}
+
+.kxed-collapse[data-kxed-surface="filled"] {
+  --kxed-collapse-open-bg: var(--kxed-collapse-filled);
+  --kxed-collapse-radius: var(--kxed-radius-md);
+  background: transparent;
+}
+
+/* default 与嵌套的 auto。 */
+.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item {
+  border-block-end: 1px solid var(--kxed-divider);
+}
+
+/* 不用 overflow: hidden 裁圆角：面板正文里的下拉与浮层会被一起裁掉，首尾条目与标题行自己带圆角。 */
 .kxed-collapse-item {
   position: relative;
+  transition: background-color calc(var(--kxed-duration-fast) * 1.5) ease;
 }
 
-.kxed-collapse-item:first-child .kxed-collapse-header {
-  border-start-start-radius: var(--kxed-radius-md);
-  border-start-end-radius: var(--kxed-radius-md);
-}
-
-.kxed-collapse-item:last-child .kxed-collapse-panel:not([open]) > .kxed-collapse-header {
-  border-end-start-radius: var(--kxed-radius-md);
-  border-end-end-radius: var(--kxed-radius-md);
+.kxed-collapse-item:has(> .kxed-collapse-panel[open]) {
+  background: var(--kxed-collapse-open-bg);
 }
 
 .kxed-collapse-item + .kxed-collapse-item {
-  border-block-start: 1px solid var(--kxed-divider);
+  border-block-start: var(--kxed-collapse-rule) solid var(--kxed-divider);
+}
+
+.kxed-collapse-item:first-child,
+.kxed-collapse-item:first-child > .kxed-collapse-panel > .kxed-collapse-header {
+  border-start-start-radius: var(--kxed-collapse-radius);
+  border-start-end-radius: var(--kxed-collapse-radius);
+}
+
+.kxed-collapse-item:last-child,
+.kxed-collapse-item:last-child > .kxed-collapse-panel > .kxed-collapse-header {
+  border-end-start-radius: var(--kxed-collapse-radius);
+  border-end-end-radius: var(--kxed-collapse-radius);
+}
+
+.kxed-collapse[data-kxed-surface="filled"] > .kxed-collapse-item {
+  border-radius: var(--kxed-radius-md);
+  transition: none;
+}
+
+.kxed-collapse[data-kxed-surface="separated"] > .kxed-collapse-item {
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-collapse-filled);
+}
+
+.kxed-collapse[data-kxed-surface="separated"] > .kxed-collapse-item + .kxed-collapse-item {
+  margin-block-start: var(--kxed-spacing-md);
+}
+
+.kxed-collapse[data-kxed-surface="separated"] > .kxed-collapse-item:has(> .kxed-collapse-panel[open]) {
+  border-color: var(--kxed-divider);
+  background: var(--kxed-body);
 }
 
 details.kxed-collapse-panel {
   display: block;
 }
 
-/* 标题行与额外操作区按自身的 data-kxed-size 取档，面板正文不继承：xs 取 --kxed-control-height-xs 与 12/20 字阶，sm 是条目行的 --kxed-row-height-dense，md 取 --kxed-row-height-default 与 16/24 字阶。 */
+/* 标题行与额外操作区按自身的 data-kxed-size 取档，面板正文不继承。缺省档是 Mantine 的 16px 字与 12px 上下内边距；xs 取 14 与 10，md 取 18 与 16。行高给额外操作区对齐用。 */
 .kxed-collapse-header,
 .kxed-collapse-extra {
-  --kxed-collapse-row: var(--kxed-row-height-dense);
+  --kxed-collapse-font: var(--kxed-font-size-md);
+  --kxed-collapse-label-pad: var(--kxed-spacing-sm);
+  --kxed-collapse-row: calc(var(--kxed-collapse-font) * var(--kxed-line-height-md) + 2 * var(--kxed-collapse-label-pad));
 }
 
 :is(.kxed-collapse-header, .kxed-collapse-extra)[data-kxed-size="xs"] {
-  --kxed-collapse-row: var(--kxed-control-height-xs);
+  --kxed-collapse-font: var(--kxed-font-size-sm);
+  --kxed-collapse-label-pad: var(--kxed-spacing-xs);
 }
 
 :is(.kxed-collapse-header, .kxed-collapse-extra):is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
-  --kxed-collapse-row: var(--kxed-row-height-default);
+  --kxed-collapse-font: var(--kxed-font-size-lg);
+  --kxed-collapse-label-pad: var(--kxed-spacing-md);
 }
 
 .kxed-collapse-header {
   display: flex;
   align-items: center;
-  gap: var(--kxed-space-3);
-  min-height: var(--kxed-collapse-row);
-  padding: var(--kxed-space-1) var(--kxed-space-4);
-  line-height: var(--kxed-line-height-sm);
+  padding-inline: var(--kxed-collapse-pad-x);
+  font-size: var(--kxed-collapse-font);
+  line-height: var(--kxed-line-height-md);
   color: var(--kxed-bright);
-  font-weight: var(--kxed-font-weight-medium);
+  font-weight: var(--kxed-font-weight-regular);
   cursor: pointer;
   list-style: none;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-collapse-header[data-kxed-size="xs"] {
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
-}
-
-.kxed-collapse-header:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
-  font-size: var(--kxed-font-size-md);
-  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-collapse-header::-webkit-details-marker {
   display: none;
 }
 
-.kxed-collapse-panel:not(.kxed-collapse-disabled) > .kxed-collapse-header:hover {
-  background: var(--kxed-default-hover);
+/* 只有 default 与 contained 有悬停底色。 */
+.kxed-collapse:not([data-kxed-surface="filled"], [data-kxed-surface="separated"]) > .kxed-collapse-item > .kxed-collapse-panel:not(.kxed-collapse-disabled) > .kxed-collapse-header:hover {
+  background: var(--kxed-collapse-filled);
 }
 
-.kxed-collapse-has-extra .kxed-collapse-header {
-  padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-7));
+.kxed-collapse-has-extra > .kxed-collapse-panel > .kxed-collapse-header {
+  padding-inline-end: calc(var(--kxed-collapse-extra-width, calc(var(--kxed-space-8) + var(--kxed-space-7) - var(--kxed-space-4) - var(--kxed-space-2))) + var(--kxed-space-2) + var(--kxed-collapse-pad-x));
 }
 
 .kxed-collapse-header:focus-visible {
@@ -81,38 +128,51 @@ details.kxed-collapse-panel {
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-/* 折角：收起朝行尾，展开朝下，与正文的高度过渡同用 mid 时长。 */
 .kxed-collapse-icon {
-  display: inline-block;
-  flex: 0 0 auto;
-  width: var(--kxed-chevron-size);
-  height: var(--kxed-chevron-size);
-  margin-inline: var(--kxed-space-half);
-  border-right: var(--kxed-icon-stroke) solid currentcolor;
-  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
-  color: var(--kxed-muted);
-  rotate: -45deg;
-  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-end: var(--kxed-spacing-sm);
 }
 
-[dir="rtl"] .kxed-collapse-icon {
-  rotate: 135deg;
+.kxed-collapse-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-block: var(--kxed-collapse-label-pad);
 }
 
-.kxed-collapse-panel[open] > .kxed-collapse-header .kxed-collapse-icon {
-  rotate: 45deg;
+/* 15px 的盒里放 16px 图标；展开时整体转 180 度。 */
+.kxed-collapse-chevron {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  width: var(--kxed-collapse-chevron-size);
+  transition: rotate var(--kxed-duration-mid) ease;
+}
+
+.kxed-collapse-chevron > svg {
+  flex: none;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+}
+
+.kxed-collapse-panel[open] > .kxed-collapse-header > .kxed-collapse-chevron {
+  rotate: 180deg;
 }
 
 .kxed-collapse-body {
   display: grid;
-  gap: var(--kxed-space-3);
-  padding: var(--kxed-space-1) var(--kxed-space-4) var(--kxed-space-4);
+  gap: var(--kxed-space-3) var(--kxed-collapse-column-gap);
+  padding: calc(var(--kxed-spacing-xs) / 2) var(--kxed-collapse-pad-x) var(--kxed-spacing-md);
+  overflow-wrap: break-word;
 }
 
 .kxed-collapse-extra {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: var(--kxed-space-4);
+  inset-inline-end: var(--kxed-collapse-pad-x);
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -120,14 +180,6 @@ details.kxed-collapse-panel {
 }
 
 .kxed-collapse-disabled > .kxed-collapse-header {
-  color: var(--kxed-disabled-color);
+  opacity: 0.4;
   cursor: not-allowed;
-}
-
-.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item {
-  border-block-end: 1px solid var(--kxed-divider);
-}
-
-.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item + .kxed-collapse-item {
-  border-block-start: 0;
 }

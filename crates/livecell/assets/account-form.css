@@ -287,8 +287,8 @@ body.kxed-account-body {
 }
 
 .kxed-account-redirect-icon > svg {
-  width: var(--kxed-step-icon-md);
-  height: var(--kxed-step-icon-md);
+  width: var(--kxed-space-6);
+  height: var(--kxed-space-6);
 }
 
 .kxed-account-redirect-copy {
@@ -304,7 +304,6 @@ body.kxed-account-body {
   font-size: var(--kxed-font-size-xl);
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-xl);
-  letter-spacing: var(--kxed-tracking-tight);
   text-wrap: balance;
 }
 

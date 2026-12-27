@@ -75,7 +75,7 @@ impl Skeleton {
             title: true,
             rows: 3,
             blocks: Vec::new(),
-            active: false,
+            active: true,
             round: false,
             size: Closure::value(Size::Sm),
             label: crate::sdui::i18n::msg("sdui-loading"),
@@ -132,9 +132,9 @@ impl Skeleton {
         self
     }
 
-    /// 占位块带扫光动画。系统开启「减少动态效果」时 CSS 关掉动画。
-    pub fn active(mut self) -> Self {
-        self.active = true;
+    /// 占位块默认带呼吸动画（系统开启「减少动态效果」时停在不透明态），这里整个关掉。
+    pub fn without_animation(mut self) -> Self {
+        self.active = false;
         self
     }
 

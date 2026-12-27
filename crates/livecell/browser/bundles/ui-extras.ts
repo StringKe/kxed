@@ -1,6 +1,8 @@
+import { actionBarPlugin } from '../extensions/action-bar'
 import { affordancesPlugin } from '../extensions/affordances'
 import { anchorPlugin } from '../extensions/anchor'
 import { backdropGuardPlugin } from '../extensions/backdrop-guard'
+import { collapsePlugin } from '../extensions/collapse'
 import { copyPlugin, performCopy } from '../extensions/copy'
 import { detailsFloatingPlugin } from '../extensions/details-floating'
 import { localizeTimes, localTimePlugin } from '../extensions/local-time'
@@ -13,7 +15,7 @@ import { withKxed } from './register'
 
 withKxed((api) => {
   api.copy = performCopy
-  for (const plugin of [affordancesPlugin, anchorPlugin, backdropGuardPlugin, copyPlugin, detailsFloatingPlugin, localTimePlugin, menuPlugin, reorderPlugin, tabsPlugin, tooltipPlugin, treePlugin]) {
+  for (const plugin of [actionBarPlugin, affordancesPlugin, anchorPlugin, backdropGuardPlugin, collapsePlugin, copyPlugin, detailsFloatingPlugin, localTimePlugin, menuPlugin, reorderPlugin, tabsPlugin, tooltipPlugin, treePlugin]) {
     api.use?.(plugin)
   }
 })

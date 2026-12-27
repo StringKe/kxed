@@ -4,14 +4,14 @@
   --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-md);
   --kxed-timeline-line: var(--kxed-space-1);
   --kxed-timeline-row: var(--kxed-row-height-default);
-  --kxed-timeline-gap: var(--kxed-space-5);
+  --kxed-timeline-gap: var(--kxed-space-6);
   --kxed-timeline-label-size: var(--kxed-font-size-xs);
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
 }
 
 /* 档位写在 <ol> 上，只改圆点、字号与条目间距；livecell.css 在条目上把控件变量重置回 sm。 */
@@ -26,10 +26,9 @@
 .kxed-timeline:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
   --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-lg);
   --kxed-timeline-row: var(--kxed-row-height-comfortable);
-  --kxed-timeline-gap: var(--kxed-space-6);
   --kxed-timeline-label-size: var(--kxed-font-size-sm);
-  font-size: var(--kxed-font-size-md);
-  line-height: var(--kxed-line-height-md);
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
 }
 
 .kxed-timeline-item {
@@ -78,8 +77,6 @@
   content: "";
   flex: 1 1 auto;
   width: var(--kxed-timeline-line);
-  margin-block: var(--kxed-space-1);
-  border-radius: var(--kxed-radius-pill);
   background: var(--kxed-divider);
 }
 
@@ -94,11 +91,10 @@
   justify-content: center;
   width: var(--kxed-timeline-bullet);
   height: var(--kxed-timeline-bullet);
-  margin-block-start: calc(var(--kxed-space-half) / 2);
-  border: var(--kxed-timeline-line) solid var(--kxed-dot, var(--kxed-role-bg, var(--kxed-primary)));
+  border: var(--kxed-timeline-line) solid var(--kxed-dot, var(--kxed-role-bg, var(--kxed-divider)));
   border-radius: 50%;
   background: var(--kxed-surface);
-  color: var(--kxed-dot, var(--kxed-role-bg, var(--kxed-primary)));
+  color: var(--kxed-dot, var(--kxed-role-bg, var(--kxed-text)));
 }
 
 /* 色阶色（Gray、Red 等）的 filled 底色在暗色下压到 8、9 档，落在深色卡片上看不见；圆点只描边，改取中间的 6 档。语义色没有 tone-6，--kxed-dot 在那里无效，落回 role-bg。 */
@@ -130,7 +126,9 @@
 }
 
 .kxed-timeline-title {
+  margin-block-end: calc(var(--kxed-timeline-title-gap) - var(--kxed-space-1));
   font-weight: var(--kxed-font-weight-medium);
+  line-height: 1;
 }
 
 .kxed-timeline-pending > .kxed-timeline-content {

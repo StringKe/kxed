@@ -45,7 +45,7 @@ test('窄屏固定操作列不盖住相邻列，点击相邻列的排序键命�
 })
 
 test('带复制键的条目与普通条目等高，值的位置一致', async () => {
-  const copy = '<span class="kxed-action-tooltip"><button type="button" class="kxed-button kxed-action-icon kxed-button-subtle" data-kxed-copy-button aria-label="Copy">c</button></span>'
+  const copy = '<button type="button" class="kxed-button kxed-action-icon kxed-button-subtle" data-kxed-copy-button aria-label="Copy">c</button>'
   const entry = (id, value, extra = '') => `<div class="kxed-infolist-entry" id="${id}"><dt class="kxed-infolist-entry-label">L</dt><dd class="kxed-infolist-entry-value"><span class="v" style="display:block">${value}</span>${extra}</dd></div>`
   const body = `<dl class="kxed-infolist">${entry('plain', 'Ada')}${entry('copy', 'ada@example.com', copy)}</dl>`
   await within(body, { width: 1440, height: 800 }, async (page) => {

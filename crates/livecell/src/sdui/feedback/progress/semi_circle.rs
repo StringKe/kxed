@@ -12,7 +12,8 @@ const HEIGHT: f64 = WIDTH / 2.0;
 const MAX_THICKNESS: u8 = 25;
 const MIN_SIZE: u16 = 40;
 const MAX_SIZE: u16 = 800;
-const FONT_SIZE: f64 = 14.0;
+/// 标签的屏幕字号（CSS 像素），换算进 viewBox 后不随组件宽度缩放。
+const FONT_PX: f64 = 16.0;
 /// 贴边标签的基线与直径之间的距离，文字不压住弧线端点。
 const EDGE_GAP: f64 = 2.0;
 
@@ -56,7 +57,7 @@ impl SemiCircleProgress {
             right_to_left: false,
             fill: Color::Primary,
             empty: None,
-            thickness: 8,
+            thickness: 6,
             size: 200,
         }
     }
@@ -139,15 +140,19 @@ impl SemiCircleProgress {
         )
     }
 
+    fn font_size(&self) -> f64 {
+        FONT_PX * WIDTH / f64::from(self.size)
+    }
+
     fn label_y(&self) -> f64 {
         let inset = match self.label_position {
             SemiCircleLabelPosition::Bottom => EDGE_GAP,
-            SemiCircleLabelPosition::Center => self.radius() / 2.0 - FONT_SIZE / 3.0,
+            SemiCircleLabelPosition::Center => self.radius() / 2.0 - self.font_size() / 3.0,
         };
         if self.up() {
             self.center_y() - inset
         } else {
-            self.center_y() + inset + FONT_SIZE * 0.75
+            self.center_y() + inset + self.font_size() * 0.75
         }
     }
 
@@ -166,7 +171,7 @@ impl SemiCircleProgress {
         let arc_class = format!("kxed-progress-arc {}", self.fill.class());
         let text_x = svg_number(CENTER);
         let text_y = svg_number(self.label_y());
-        let font_size = svg_number(FONT_SIZE);
+        let font_size = svg_number(self.font_size());
         crate::view! {
             <svg
                 class="kxed-semi-circle-progress-svg"

@@ -31,8 +31,7 @@
 }
 
 .kxed-section-compact > .kxed-section-header,
-.kxed-section-compact > .kxed-section-toggle,
-.kxed-fieldset-compact > legend {
+.kxed-section-compact > .kxed-section-toggle {
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
@@ -92,7 +91,7 @@ details.kxed-section-collapsible {
   padding-block-start: var(--kxed-space-3);
 }
 
-/* summary 同时带 section-header，不能继承 legend 的浮动：正文是 grid（BFC），会被挤到 100% 宽的浮动旁边、宽度变 0。 */
+/* summary 同时带 section-header，不能继承它的浮动：正文是 grid（BFC），会被挤到 100% 宽的浮动旁边、宽度变 0。 */
 .kxed-section-toggle {
   float: none;
   cursor: pointer;
@@ -103,7 +102,7 @@ details.kxed-section-collapsible {
   display: none;
 }
 
-/* 与折叠面板、导航分组同一个折角：收起朝下，展开朝上，垂直光学居中；右缘与标题起点同在内容边界上，两侧留白对称。 */
+/* 与导航分组同一个折角：收起朝下，展开朝上，垂直光学居中；右缘与标题起点同在内容边界上，两侧留白对称。 */
 .kxed-section-toggle::after {
   content: "";
   position: absolute;

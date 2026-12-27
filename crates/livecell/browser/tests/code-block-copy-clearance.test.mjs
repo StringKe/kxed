@@ -16,7 +16,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-const block = `<div style="display:flex"><div class="kxed-code-block"><pre class="kxed-code-pre"><code id="code">http://localhost:18040</code></pre><span class="kxed-action-tooltip"><button type="button" class="kxed-action-icon" id="copy" data-kxed-copy-button aria-label="Copy">c</button></span></div></div>`
+const block = `<div style="display:flex"><div class="kxed-code-block"><pre class="kxed-code-pre"><code id="code">http://localhost:18040</code></pre><button type="button" class="kxed-action-icon" id="copy" data-kxed-copy-button aria-label="Copy">c</button></div></div>`
 
 for (const dir of ['ltr', 'rtl']) {
   test(`可复制代码块的复制键不压住短内容末尾（${dir}）`, async () => {

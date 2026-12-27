@@ -129,7 +129,6 @@
   border-color: var(--kxed-button-bd);
   background: var(--kxed-button-bg);
   color: var(--kxed-button-color);
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 /* 菜单项借用了按钮 class，悬停底色归各自菜单的样式表（Mantine Menu.Item 是 gray-1 / dark-4），这里排除，否则特异度更高的按钮悬停会盖成实心主色。 */

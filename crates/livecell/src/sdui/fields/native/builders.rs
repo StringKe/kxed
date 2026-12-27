@@ -74,6 +74,7 @@ macro_rules! temporal_builders {
                 self
             }
 
+            /// 点选日期后关闭浮层。`DatePicker` 缺省开启，`DateTimePicker` 缺省关闭。
             pub fn close_on_date_selection(self) -> Self {
                 self.close_on_date_selection_if(true)
             }
@@ -82,7 +83,7 @@ macro_rules! temporal_builders {
                 mut self,
                 close: impl $crate::sdui::IntoClosure<bool>,
             ) -> Self {
-                self.temporal.calendar.close_on_date_selection = close.into_closure();
+                self.temporal.calendar.close_on_date_selection = Some(close.into_closure());
                 self
             }
 
@@ -100,7 +101,7 @@ macro_rules! temporal_builders {
                 mut self,
                 labels: impl $crate::sdui::IntoClosure<Vec<String>>,
             ) -> Self {
-                self.temporal.calendar.month_labels = labels.into_closure();
+                self.temporal.calendar.month_labels = Some(labels.into_closure());
                 self
             }
 

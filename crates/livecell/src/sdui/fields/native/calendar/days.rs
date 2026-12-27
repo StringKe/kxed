@@ -103,20 +103,13 @@ impl Calendar {
     }
 
     fn render_weeks(&self, month: CivilMonth, stop: Option<CivilDate>, sink: &mut RenderSink<'_>) {
-        let first = month.day(1).map(CivilDate::weekday).unwrap_or(0);
-        let lead = (first + 7 - self.first_column) % 7;
-        let mut slots: Vec<Option<u32>> = vec![None; lead as usize];
-        slots.extend((1..=month.length()).map(Some));
-        while !slots.len().is_multiple_of(7) {
-            slots.push(None);
-        }
-        for week in slots.chunks(7) {
+        for week in month.grid(self.first_column).chunks(7) {
             sink.render(view! {
                 <tr>
                     {Lazy::new(|s| {
                         for slot in week {
                             match slot {
-                                Some(day) => self.render_cell(month, *day, stop, s),
+                                Some(date) => self.render_cell(month, *date, stop, s),
                                 None => render_blank(s),
                             }
                         }
@@ -129,14 +122,10 @@ impl Calendar {
     fn render_cell(
         &self,
         month: CivilMonth,
-        day: u32,
+        date: CivilDate,
         stop: Option<CivilDate>,
         sink: &mut RenderSink<'_>,
     ) {
-        let Some(date) = month.day(day) else {
-            render_blank(sink);
-            return;
-        };
         let iso = date.iso();
         let selected = self.selected == Some(date);
         let blocked = self.day_blocked(date);
@@ -161,6 +150,12 @@ impl Calendar {
         if date == civil::today() {
             button = button.data("today", "true");
         }
+        if date.is_weekend() {
+            button = button.data("weekend", "true");
+        }
+        if CivilMonth::of(date) != month {
+            button = button.data("kxed-outside", "true");
+        }
         if blocked {
             button = button.boolean("disabled", true);
         } else {
@@ -179,7 +174,7 @@ impl Calendar {
                 button = button.attr("x-on:click", "open = false");
             }
         }
-        let day_text = day.to_string();
+        let day_text = date.day.to_string();
         sink.render(view! {
             <td class={ElementKind::CALENDAR_CELL.default_classes()}>
                 <button ..button>{&day_text}</button>

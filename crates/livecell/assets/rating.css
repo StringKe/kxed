@@ -2,7 +2,8 @@
 
 /* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，默认档 sm 不写属性，字段外壳回到 sm，md 容器里的 xs 字段因此仍是 xs。 */
 :root,
-.kxed-field {
+.kxed-field,
+:is(.kxed-card, .kxed-timeline)[data-kxed-size] > :not([data-kxed-size]) {
   --kxed-rating-size: var(--kxed-rating-size-sm);
 }
 

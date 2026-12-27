@@ -17,7 +17,7 @@ fn dot_indicator_wraps_content_and_carries_no_visible_text() {
 }
 
 #[test]
-fn numeric_indicator_caps_at_max_and_hides_on_zero_unless_shown() {
+fn numeric_indicator_caps_at_max_and_shows_zero_unless_hidden() {
     let over = Indicator::make(SchemaNode::view("Bell"))
         .value(150u64)
         .max(99)
@@ -26,6 +26,7 @@ fn numeric_indicator_caps_at_max_and_hides_on_zero_unless_shown() {
 
     let zero_hidden = Indicator::make(SchemaNode::view("Bell"))
         .value(0u64)
+        .without_zero()
         .render_to_string();
     assert!(
         zero_hidden.starts_with("<span class=\"kxed-indicator\"><!--kx:t-->Bell<!--/kx:t-->"),
@@ -38,7 +39,6 @@ fn numeric_indicator_caps_at_max_and_hides_on_zero_unless_shown() {
 
     let zero_shown = Indicator::make(SchemaNode::view("Bell"))
         .value(0u64)
-        .with_zero()
         .render_to_string();
     assert!(
         zero_shown.contains("<!--kx:t-->0<!--/kx:t--></span>"),

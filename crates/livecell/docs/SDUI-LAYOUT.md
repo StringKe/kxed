@@ -50,6 +50,9 @@ fn surfaces(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Plain` | 无边框分组 | 没有描边、底色、阴影与外围内边距，标题与内容之间保留分组间距，相邻分组之间用细分隔线区分 |
 | `Filled` | 浅底填充 | 没有描边，`--kxed-subtle` 浅底、md 圆角与内边距 |
 | `Auto`（默认） | 自动 | 最外层按 `Card` 渲染，嵌在 `card`、`filled` 或 `auto` 容器里按 `Plain` 渲染 |
+| `Separated` | 分块 | 只用于 `Collapse`，每个面板单独成块；其他容器上没有描边与底色 |
+
+`Collapse` 的缺省是 `Plain`，另有 `Card`、`Filled` 与 `Separated`，外观见[折叠面板](SDUI-DISPLAY.md#折叠页签与步骤)。
 
 `Section`、`Group`、`Stack`、`FusedGroup` 可由 `visible(condition)`、`hidden()` 或 `hidden_if(condition)` 控制整组内容。可见条件在服务端求值，依赖字段变化时要让字段回传。普通渲染和校验会跳过隐藏组。挂载时的[异步选项](SDUI-FIELDS.md#选择器字段)仍会预取，授权检查放在加载器内。
 
@@ -116,7 +119,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | 组件 / 能力 | 关键配置与运行行为 |
 | --- | --- |
 | `PanelLayout` 外壳 | `width(ContentWidth)`。含 `topbar_start`/`end`、`sidebar_header`/`footer`、`header_action`、`without_fixed_header`、`fixed_sidebar`、`without_sidebar` |
-| 侧栏折叠 | 桌面点侧栏底部的「收起侧边栏」，收起后只留图标，悬停提示「展开侧边栏」。它排在 `sidebar_footer` 与启动器之后，不随菜单滚动。`fixed_sidebar()` 时不出现。展开 256px、折叠 64px、顶栏 56px（`kxedSidebar` 写 `data-kxed-sidebar` 存 `SIDEBAR_STORAGE_KEY`/`sidebar_scope`，窄屏写 `data-kxed-drawer`） |
+| 侧栏折叠 | 桌面点侧栏底部的「收起侧边栏」，收起后只留图标，不带悬停说明。它排在 `sidebar_footer` 与启动器之后，不随菜单滚动。`fixed_sidebar()` 时不出现。展开 256px、折叠 64px、顶栏 56px（`kxedSidebar` 写 `data-kxed-sidebar` 存 `SIDEBAR_STORAGE_KEY`/`sidebar_scope`，窄屏写 `data-kxed-drawer`） |
 | 首字徽记与分组折叠 | 折叠态生成 `kxed-nav-initial` 与 `sdui-navigation-badge` 说明。`NavigationGroup::collapsible()`/`collapsed()` 由 `kxedNavGroup` 持久化 |
 | `Brand` 与骨架 | `Brand` 含 `logo_image*`、`wordmark_image*`。`NavigationItem`/`Link::skeleton` 写 `data-kxed-skeleton`（`RouteSkeleton`），`Table::route_skeleton()` 按表格声明给出形状。启用 `fly` 特性时，`RouteSkeleton::form(&schema)` 与 `form_with_tabs(页签数, &schema)` 按表单声明给出形状 |
 | `tabs_bar()` 多标签栏 | 由 `kxedTabsBar` 在 `TABS_STORAGE_KEY`（`kxed-tabs` 或 `tabs_bar_scope`）记录访问路径并切换（不保活实例）。已登录时记录按登录身份分开保存，key 为 `<data-kxed-tabs-key>:<viewer>`，读回地址时只接受同源的站内路径，首个导航项固定为不可关闭的首页，溢出显示横向滚动箭头 |
@@ -194,17 +197,17 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 | 组件 | 常用配置与行为细节 |
 | --- | --- |
-| `Alert` | 支持 `Success`、`Info`、`Warning`、`Error` 四类及 `description`、`actions`、`banner`、`without_icon`。`Alert::info(..)` 等写法的文字是标题（加粗、语义色）；只有一段说明时用 `Alert::message(AlertKind::Info, ..)`，不出标题行，正文常规字重、正文色。`closable()` 用局部状态隐藏，`close_action(name)` 额外通知服务端。`visible_when(Condition)` 按字段值显隐，见[本地联动](SDUI-FORMS.md#本地联动-visible_when) |
+| `Alert` | 支持 `Success`、`Info`、`Warning`、`Error` 四类及 `description`、`actions`、`banner`、`icon`（默认不画图标）。`Alert::info(..)` 等写法的文字是标题（加粗、语义色）；只有一段说明时用 `Alert::message(AlertKind::Info, ..)`，不出标题行，正文常规字重、正文色。`closable()` 用局部状态隐藏，`close_action(name)` 额外通知服务端。`visible_when(Condition)` 按字段值显隐，见[本地联动](SDUI-FORMS.md#本地联动-visible_when) |
 | `EmptyState` | 提供图标、标题、说明与 `actions` 引导下一步，`simple()` 切换紧凑形态 |
-| `Skeleton` | 默认标题加三行段落，支持 `with_avatar`、`rows`（<= 12）、`round`、`active`、`size(Size)`、`loading(false)` 与自由组合块 `Skeleton::blocks` |
-| `Progress` / `RingProgress` | `Progress` 支持线形、`Progress::circle` 与 `Progress::dashboard`（钳制 `0..=100`，满百默认 `Success`，支持 `steps(n)` 与多段 `section`）。`RingProgress` 渲染多段圆环与 `center` 内容 |
-| `Spin` / `LoadingOverlay` | 服务端由 `Spin::spinning(bool)` / `LoadingOverlay::visible(bool)` 控制，客户端在途由 `while_loading(targets)` 控制。`Spin` 支持 `label`、`tip`、`silent()` |
+| `Skeleton` | 默认标题加三行段落，支持 `with_avatar`、`rows`（<= 12）、`round`、`without_animation`（默认带呼吸动画）、`size(Size)`、`loading(false)` 与自由组合块 `Skeleton::blocks` |
+| `Progress` / `RingProgress` | `Progress` 支持线形、`Progress::circle` 与 `Progress::dashboard`（钳制 `0..=100`，满百默认 `Success`，支持 `steps(n)` 与多段 `section`）。`RingProgress` 渲染多段圆环与 `center` 内容（缺省环心留空）。两者缺省 `Size::Md` |
+| `Spin` / `LoadingOverlay` | 服务端由 `Spin::spinning(bool)` / `LoadingOverlay::visible(bool)` 控制，客户端在途由 `while_loading(targets)` 控制。`Spin` 支持 `size`（默认 md）、`tip`（可见说明，默认不显示）与 `label`（读屏文案） |
 | `ResultView` | `ResultStatus` 含 `Success`/`Error`/`Info`/`Warning`/`Forbidden`/`NotFound`/`ServerError`（带 `kxed-result-code`），支持 `extra`、`content`、`page_heading()` 与 `request_id()`（在副文本下显示 `Viewer::request_id()` 并带复制键；Fly 的 403、404 与读取失败结果页默认开启，编号为空时不显示） |
 | `StatusView` | 将 `ViewState`（`Ready`/`Loading`/`Empty`/`Error`/`Forbidden`/`NotFound`，`result_status()` 转 `ResultStatus`）映射为对应视图，支持 `retry` 与 `retry_label` |
 | `OfflineNotice` | 带 `OFFLINE_ATTRIBUTE`（`data-livecell-offline`），文案键 `sdui-offline`/`sdui-offline-detail`（应用用 `with_messages` 注册同名 key 即可覆盖，内置 `fly-*` 与 `sdui-*` 文案同理；`offline-notice.css`，固定在视口底部） |
 | `Notification` | 调 `send` 或 `notify`（见[事件之外通知用户](LIVECELL.md#事件之外通知用户)），由 `notification_renderer()`/`NotificationTheme` 渲染 |
 
-- **`Notification` 级别与存活** 含 `LEVEL_INFO`、`success`、`warning`、`danger`（`danger` 常驻，其余 5 秒消失，可用 `duration` 或 `persistent()` 调整）。同屏上限 `DEFAULT_NOTIFICATION_LIMIT`（5 条，`NotificationTheme::limit(n)` 可改）。
+- **`Notification` 级别与存活** 含 `LEVEL_INFO`、`success`、`warning`、`danger`（`danger` 常驻，其余 4 秒消失，可用 `duration` 或 `persistent()` 调整；指针或焦点停在通知栈上时全部暂停，离开后按完整时长重新计）。同屏上限 `DEFAULT_NOTIFICATION_LIMIT`（5 条，`NotificationTheme::limit(n)` 可改）。
 - **通知位置** `NotificationPosition` 有 `TopStart`、`TopCenter`、`TopEnd`（默认）、`BottomStart`、`BottomCenter`、`BottomEnd` 六个取值，`Start` 与 `End` 跟随书写方向。整个应用改默认位置时用 `LivecellPlugin::with_notification_renderer(NotificationTheme::new().position(NotificationPosition::BottomEnd).renderer())`，只改一条时用 `Notification::position(..)`。窄屏铺满一行，只区分上下，同一边的不同位置同时有通知时会重叠。底部的通知遇到断线条或会话过期提示会上移。
 - **通知无障碍与多节点** 关闭键读屏名取 `sdui-notification-close`（见[界面语言](SDUI.md#界面语言)）。多节点集群下经 relay 校验封印并扇出（见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)）。
 
@@ -304,9 +307,9 @@ fn order_overlays(id: u64) {
 | `Drawer::make(key)` | `DrawerPlacement`、`OverlaySize`。存 `$drawer.<key>`（`DRAWER_FIELD_ROOT`/`drawer_field`），含 `live()`、`open_in`/`close_in`、`close_after`、`non_modal()` |
 | `Popconfirm::make(action)` | 低风险操作就地 `alertdialog` 确认（选用见[操作按钮的颜色与二次确认](#操作按钮的颜色与二次确认)），动作参数仅挂在确认按钮上，同页重复时用 `key` 区分，仅在目标匹配且校验通过时收起 |
 | `Popover` | 点击展开非模态 `role="dialog"` 面板，失焦、点击外部或按 Escape 收起 |
-| `HoverCard::make(key, target)` | 悬停或聚焦展开预览卡，默认延时 `--kxed-delay-hover-open`/`close`（100 ms），可用 `open_delay`/`close_delay` 覆盖 |
+| `HoverCard::make(key, target)` | 悬停或聚焦展开预览卡，默认延时 `--kxed-delay-hover-open`/`close`（0 与 150 ms），可用 `open_delay`/`close_delay` 覆盖 |
 | `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::html`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
-| `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd` |
+| `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd`（默认），固定模式在 `overlay` 层 |
 
 - **滚动与焦点** 把选择器放进有横向滚动条的表格，或放进带滚动区的弹窗后，滚到边缘再打开。验证菜单、气泡与提示箭头仍指向触发器，按 Esc 后焦点回到触发器。自定义外壳不要额外裁切浮层。
 - **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 用 Floating UI 定位成 `position: fixed`，越出 `overflow` 裁切，空间不够时翻转或沿视口边平移。
@@ -378,4 +381,4 @@ fn toc() -> Anchor {
 
 - **节点与配置**
   - `AnchorLink::new(id, title)` 支持 `child`/`children` 嵌套。
-  - `Anchor` 支持 `direction(AnchorDirection)`（`horizontal()`）、`variant(AnchorVariant)`、`offset(px)`、`sticky()`、`active(id)` 与 `key`。
+  - `Anchor` 支持 `direction(AnchorDirection)`（`horizontal()`）、`variant(AnchorVariant)`、`offset(px)`、`sticky()`、`active(id)` 与 `key`。默认 `AnchorVariant::Filled`，当前项填充主色。

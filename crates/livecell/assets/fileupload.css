@@ -84,13 +84,13 @@
 .kxed-file-upload[data-accept] > .kxed-file-dropzone {
   border-color: var(--kxed-primary-light);
   background: var(--kxed-primary-light);
-  color: var(--kxed-primary-text);
+  color: var(--kxed-primary-light-color);
 }
 
 .kxed-file-upload[data-reject] > .kxed-file-dropzone {
   border-color: var(--kxed-danger-light);
   background: var(--kxed-danger-light);
-  color: var(--kxed-danger-text);
+  color: var(--kxed-danger-light-color);
 }
 
 .kxed-field-invalid .kxed-file-upload:not([data-accept], [data-reject]) > .kxed-file-dropzone {

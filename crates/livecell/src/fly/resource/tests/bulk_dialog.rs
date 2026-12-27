@@ -250,7 +250,7 @@ async fn an_executed_bulk_action_closes_its_confirmation_and_reports_skips_and_f
             }
 
             page.set(SELECTED, json!(["2"])).sync().await.unwrap();
-            page.assert_see("role=\"toolbar\"")
+            page.assert_see("class=\"kxed-action-bar-count\"")
                 .assert_dont_see("role=\"dialog\"");
         }
     }

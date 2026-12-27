@@ -1,4 +1,4 @@
-/* 卡片外壳与嵌套指标块。Stat 放进已有外框的容器时转为紧凑微底色指标格，字号克制且按列宽自适应，避免窄卡片把大数字劈成两半。 */
+/* 卡片外壳与嵌套指标块。Stat 放进已有外框的容器时转为微底色指标格，字号与独立指标卡相同。 */
 :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat {
   border: 0;
   border-radius: var(--kxed-radius);
@@ -6,20 +6,12 @@
   background: color-mix(in srgb, var(--kxed-subtle) 55%, transparent);
 }
 
-:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-label {
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
-}
-
-:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-value {
-  font-size: var(--kxed-font-size-md);
-  line-height: var(--kxed-line-height-md);
-  letter-spacing: -0.015em;
+:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat:has(> .kxed-stat-icon) {
+  padding-inline-start: calc(var(--kxed-space-3) + var(--kxed-stat-icon-size) + var(--kxed-spacing-sm));
 }
 
 :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid), [data-kxed-bare]), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-icon {
-  top: 0;
-  inset-inline-end: 0;
+  inset-inline-start: var(--kxed-space-3);
 }
 
 /* 无框指标块没有可着色的底面，可点的指标在悬停时只把标签换成链接色。 */

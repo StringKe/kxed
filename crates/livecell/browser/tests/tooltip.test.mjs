@@ -19,7 +19,7 @@ test('delegated tooltipPlugin opens on hover delay, closes on leave delay, suppo
         <button id="tip-trigger" type="button" aria-describedby="kxed-tooltip-t1">Info</button>
         <span id="kxed-tooltip-t1" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="">Helpful tip</span>
       </div>
-      <div id="token-anchor" class="kxed-overlay-anchor kxed-tooltip" style="--kxed-delay-hover-open: 0s; --kxed-delay-hover-close: 50ms" data-kxed-tooltip="">
+      <div id="token-anchor" class="kxed-overlay-anchor kxed-tooltip" style="--kxed-delay-tooltip-open: 0s; --kxed-delay-tooltip-close: 50ms" data-kxed-tooltip="">
         <button id="token-trigger" type="button" aria-describedby="kxed-tooltip-t2">Token</button>
         <span id="kxed-tooltip-t2" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="">Token tip</span>
       </div>
@@ -65,7 +65,7 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
   const css = (name) => readFileSync(new URL(`../../assets/${name}.css`, import.meta.url), 'utf8')
   const head = `<style>${css('tokens')}${css('tokens-components')}${css('overlay')}</style>`
   const body = `
-    <div id="host" style="--kxed-delay-hover-open: 0ms; --kxed-delay-hover-close: 0ms">
+    <div id="host" style="--kxed-delay-tooltip-open: 0ms; --kxed-delay-tooltip-close: 0ms">
       ${tip('left', 'left: 12px; top: 300px')}
       ${tip('middle', 'left: 392px; top: 300px')}
       ${tip('right', 'right: 12px; top: 300px')}
@@ -101,11 +101,11 @@ test('arrow tooltip centers on its trigger, shifts inside the viewport with the 
       assert.ok(Math.abs(m.arrowCenter - m.triggerCenter) <= 1, `${id} arrow points at the trigger: ${JSON.stringify(m)}`)
       if (id === 'flip') {
         assert.equal(m.placement, 'bottom')
-        assert.equal(Math.round(m.top - m.triggerBottom), 9)
+        assert.equal(Math.round(m.top - m.triggerBottom), 7)
         assert.ok(m.arrowTop < m.top, `flipped arrow sits on the top edge: ${JSON.stringify(m)}`)
       } else {
         assert.equal(m.placement, 'top')
-        assert.equal(Math.round(m.triggerTop - m.bottom), 9)
+        assert.equal(Math.round(m.triggerTop - m.bottom), 7)
         assert.ok(m.arrowBottom > m.bottom, `arrow sits on the bottom edge: ${JSON.stringify(m)}`)
       }
       if (id === 'middle') assert.ok(Math.abs((m.left + m.right) / 2 - m.triggerCenter) <= 1, `middle panel is centered: ${JSON.stringify(m)}`)
@@ -151,7 +151,7 @@ test('opening a tooltip at the edge of a scroll container never lays it out as o
 
 test('inline data-kxed-tooltip-text reuses a single global tooltip panel with aria-describedby, hover switching, focus and Escape', async () => {
   const body = `
-    <div id="host" style="--kxed-delay-hover-open: 0ms; --kxed-delay-hover-close: 40ms">
+    <div id="host" style="--kxed-delay-tooltip-open: 0ms; --kxed-delay-tooltip-close: 40ms">
       <button id="cell-a" type="button" data-kxed-tooltip-text="authz_change" aria-describedby="existing-note">权限变更</button>
       <button id="cell-b" type="button" data-kxed-tooltip-text="entity_updated" data-kxed-tooltip-placement="bottom">更新实体</button>
       <span id="existing-note" hidden>existing</span>

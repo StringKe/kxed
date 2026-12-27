@@ -29,8 +29,10 @@ const page = `
       <div class="kxed-section-header"><h2>Details</h2></div>
       <div class="kxed-section-body">${field('inside')}</div>
     </section>
-    <div class="kxed-collapse" data-kxed-surface="auto"><div class="kxed-collapse-item">more</div></div>
-    <div class="kxed-collapse" data-kxed-surface="plain"><div class="kxed-collapse-item">more</div></div>
+    <div class="kxed-collapse" data-kxed-surface="auto"><div class="kxed-collapse-item"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('panel')}</div></details></div></div>
+    <div class="kxed-stack"><div class="kxed-collapse" data-kxed-surface="filled"><div class="kxed-collapse-item"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('stacked')}</div></details></div></div></div>
+    <div class="kxed-collapse" data-kxed-surface="plain"><div class="kxed-collapse-item"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('unframed')}</div></details></div></div>
+    <div class="kxed-collapse" data-kxed-surface="separated"><div class="kxed-collapse-item" data-kxed-surface="filled"><details class="kxed-collapse-panel" open><summary class="kxed-collapse-header">more</summary><div class="kxed-collapse-body">${field('blocks')}</div></details></div></div>
     <div class="kxed-card" data-kxed-surface="plain">card</div>
     <dl class="kxed-infolist" data-kxed-surface="plain"><dt>k</dt></dl>
     <div class="kxed-stack"><div class="kxed-card" data-kxed-surface="plain">card</div></div>
@@ -39,7 +41,7 @@ const page = `
 
 // 服务端对每种表单形状的真实输出：进入该页的链接上的占位声明与整块内容区，由 src/fly/resource/tests/form_shapes.rs 生成并守住。
 const PAGES = JSON.parse(readFileSync(new URL('./fixtures/form-pages.json', import.meta.url), 'utf8'))
-// 首个字段不在表单的缩进列上，底栏不跟它对齐：浅底分节与折叠面板自带内边距而表单不缩进，退回原宽的栅格排在缩进列外面。
+// 首个字段不在表单的缩进列上，底栏不跟它对齐：浅底分节与带框折叠面板自带内边距而表单不缩进，退回原宽的栅格排在缩进列外面。
 const BOXED_FIRST_FIELD = new Set(['section-filled', 'collapse', 'grid-repeater-panels-then-section'].map((name) => `/admin/${name}/create`))
 // 前面一段与服务端 `core_styles` 同名同序：同特异度时后加载的胜出，缺一份就测不出占位样式被顶掉。
 const BASE = [
@@ -131,7 +133,7 @@ test('fields outside a Section line up with the fields inside it in a mixed form
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'surface.css', 'resource.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'collapse.css', 'surface.css', 'resource.css'),
       },
     },
   })
@@ -145,12 +147,18 @@ test('fields outside a Section line up with the fields inside it in a mixed form
         const edge = form.dir === 'ltr' ? 'left' : 'right'
         const section = document.querySelector('.kxed-section').getBoundingClientRect()
         const collapse = document.querySelector('.kxed-collapse').getBoundingClientRect()
-        const plain = Array.from(document.querySelectorAll('[data-kxed-surface="plain"]'), (el) => Math.abs(el.getBoundingClientRect()[edge] - rect('bare')[edge]))
-        return { bare: rect('bare'), inside: rect('inside'), inset: Math.abs(rect('save')[edge] - rect('bare')[edge]), collapse: Math.abs(collapse.left - section.left) + Math.abs(collapse.right - section.right), plain }
+        // 无框折叠面板自己向外扩，只比里面的字段。
+        const plain = Array.from(document.querySelectorAll('[data-kxed-surface="plain"]:not(.kxed-collapse)'), (el) => Math.abs(el.getBoundingClientRect()[edge] - rect('bare')[edge]))
+        const panels = ['panel', 'stacked', 'unframed', 'blocks'].flatMap((id) => [rect(id).left - rect('bare').left, rect(id).right - rect('bare').right])
+        return { panels, bare: rect('bare'), inside: rect('inside'), inset: Math.abs(rect('save')[edge] - rect('bare')[edge]), collapse: Math.abs(collapse.left - section.left) + Math.abs(collapse.right - section.right), plain }
       })
     })
     for (const box of boxes) {
       assert.ok(box.collapse <= 1, JSON.stringify(box))
+      assert.ok(
+        box.panels.every((delta) => Math.abs(delta) < 0.5),
+        JSON.stringify(box),
+      )
       assert.ok(Math.max(...box.plain) <= 1, JSON.stringify(box))
       assert.ok(Math.abs(box.bare.left - box.inside.left) <= 1, JSON.stringify(box))
       assert.ok(Math.abs(box.bare.right - box.inside.right) <= 1, JSON.stringify(box))

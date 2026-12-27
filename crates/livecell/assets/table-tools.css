@@ -54,7 +54,7 @@
 .kxed-table-filter-panel > div {
   position: absolute;
   inset-inline-end: 0;
-  top: calc(100% + var(--kxed-space-1));
+  top: calc(100% + var(--kxed-space-2));
   z-index: var(--kxed-z-dropdown);
   min-width: 15rem;
   max-width: calc(100vw - 2 * var(--kxed-space-4));
@@ -63,7 +63,7 @@
   display: grid;
   gap: var(--kxed-space-2);
   padding: var(--kxed-space-3);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-lg);
@@ -92,7 +92,7 @@
   justify-content: space-between;
   gap: var(--kxed-space-3);
   padding: var(--kxed-space-2) var(--kxed-space-3);
-  border-block-end: 1px solid var(--kxed-border);
+  border-block-end: 1px solid var(--kxed-popover-border);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
   white-space: nowrap;

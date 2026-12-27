@@ -76,7 +76,6 @@ impl TableFilter for DateFilter {
             .unwrap_or_else(|| ctx.sdui("sdui-date-pick"));
         let mut picker = DatePicker::make(filter.field_name(&self.key))
             .calendar()
-            .close_on_date_selection()
             .label(TableFilter::label(self, ctx))
             .hidden_label()
             .placeholder(placeholder)

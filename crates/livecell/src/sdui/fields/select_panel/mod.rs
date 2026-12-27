@@ -8,7 +8,7 @@ mod trigger;
 use self::options::{no_match_expression, render_options};
 use self::search_trigger::{inline_search, render_search_trigger};
 use self::trigger::render_trigger;
-use super::autocomplete::listbox::{ROOT, list_id, picker_style, slide_motion};
+use super::autocomplete::listbox::{ROOT, list_id, picker_style};
 use super::select::{Select, SelectOption};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, nested::register_rendered};
 use crate::sdui::store::rendered::RenderedCollection;
@@ -92,7 +92,7 @@ pub(super) fn render_combobox(
     let panel_attrs = panel_attrs
         .attr("x-on:keydown.escape", "escape($event)")
         .attr("x-on:click.outside", "open=false");
-    let dropdown_attrs = slide_motion(AttrBag::new())
+    let dropdown_attrs = AttrBag::new()
         .class(SELECT_DROPDOWN.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "");

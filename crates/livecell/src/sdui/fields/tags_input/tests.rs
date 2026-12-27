@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 #[test]
 fn scripts_follow_split_keys_and_removable_tags() {
     for (tags, expected) in [
-        (TagsInput::make("tags"), (false, false)),
+        (TagsInput::make("tags"), (false, true)),
+        (TagsInput::make("tags").readonly(), (false, false)),
         (TagsInput::make("tags").split_keys(["Enter"]), (false, true)),
         (TagsInput::make("tags").tags(["a", "b"]), (false, true)),
         (
@@ -63,8 +64,12 @@ fn split_keys_configure_the_runtime_tags_component() {
     assert!(html.contains("&quot;max&quot;:null"), "{html}");
 
     let plain = TagsInput::make("tags").render_to_string();
-    assert!(!plain.contains("x-on:keydown"), "{plain}");
-    assert!(!plain.contains("kxedTagsInput"), "{plain}");
+    assert!(
+        plain.contains("&quot;keys&quot;:[&quot;Enter&quot;]"),
+        "{plain}"
+    );
+    let readonly = TagsInput::make("tags").readonly().render_to_string();
+    assert!(!readonly.contains("kxedTagsInput"), "{readonly}");
 }
 
 #[test]

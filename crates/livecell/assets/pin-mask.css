@@ -23,6 +23,11 @@
   color: var(--kxed-placeholder);
 }
 
+.kxed-field-invalid .kxed-pin-input > .kxed-pin-cell,
+.kxed-field-invalid .kxed-pin-input > .kxed-pin-cell::placeholder {
+  color: var(--kxed-danger);
+}
+
 .kxed-pin-input > .kxed-pin-cell:focus::placeholder {
   color: transparent;
 }
@@ -45,4 +50,9 @@ input[data-kxed-carrier] {
 
 .kxed-mask-input {
   font-variant-numeric: tabular-nums;
+}
+
+/* 掩码占位只在聚焦时显示；作者写的 placeholder 不带这个属性。 */
+.kxed-mask-input[data-kxed-mask-hint]:not(:focus)::placeholder {
+  color: transparent;
 }

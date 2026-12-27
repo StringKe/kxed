@@ -113,7 +113,7 @@ fn circle_and_dashboard_render_hidden_svg_with_finite_geometry() {
 }
 
 #[test]
-fn ring_progress_writes_its_total_in_the_center_unless_told_otherwise() {
+fn ring_progress_leaves_the_center_empty_unless_content_is_given() {
     let ring = || {
         RingProgress::make([
             RingSection::new(40.0, Color::Primary, "Used"),
@@ -121,16 +121,21 @@ fn ring_progress_writes_its_total_in_the_center_unless_told_otherwise() {
         ])
     };
     let html = ring().render_to_string();
-    assert!(html.contains("<!--kx:t-->60%<!--/kx:t-->"), "{html}");
+    let center = html
+        .split_once("<div class=\"kxed-ring-progress-center\" aria-hidden=\"true\">")
+        .and_then(|(_, rest)| rest.split_once("</div>"))
+        .map_or_else(|| panic!("center in {html}"), |(inner, _)| inner);
+    // 只剩模板的注释锚点，没有可见内容。
+    assert!(
+        center
+            .split_inclusive("-->")
+            .all(|part| part.starts_with("<!--")),
+        "{html}"
+    );
     let custom = ring()
         .center(crate::sdui::PreEscaped("Full".to_owned()))
         .render_to_string();
-    assert!(
-        custom.contains("<!--kx:t-->Full<!--/kx:t-->") && !custom.contains("60%"),
-        "{custom}"
-    );
-    let empty = RingProgress::make([]).render_to_string();
-    assert!(!empty.contains('%'), "{empty}");
+    assert!(custom.contains("Full"), "{custom}");
 }
 
 #[test]

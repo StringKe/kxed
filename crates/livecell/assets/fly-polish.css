@@ -27,7 +27,6 @@
 .kxed-fly .kxed-nav-item {
   min-height: var(--kxed-row-height-dense);
   padding: var(--kxed-space-1) var(--kxed-space-3);
-  border-radius: var(--kxed-radius);
   font-weight: var(--kxed-font-weight-regular);
 }
 
@@ -35,9 +34,8 @@
   font-weight: var(--kxed-font-weight-medium);
 }
 
-/* 页头标题收紧字距，卡片与表格容器靠清晰边线区分，不用阴影。 */
+/* 页头标题均衡换行，卡片与表格容器靠清晰边线区分，不用阴影。 */
 .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
-  letter-spacing: var(--kxed-tracking-tight);
   text-wrap: balance;
   color: var(--kxed-bright);
 }
@@ -58,7 +56,6 @@
 }
 
 .kxed-fly .kxed-widget-heading {
-  letter-spacing: -0.01em;
   color: var(--kxed-bright);
 }
 

@@ -17,7 +17,8 @@ pub struct TextInput {
     minlength: Option<Closure<usize>>,
     maxlength: Option<Closure<usize>>,
     datalist: Vec<Closure<String>>,
-    revealable: Closure<bool>,
+    /// `None` 表示没有显式声明，由 `password()` 决定。
+    revealable: Option<Closure<bool>>,
     monospace: bool,
 }
 
@@ -35,7 +36,7 @@ impl TextInput {
             minlength: None,
             maxlength: None,
             datalist: Vec::new(),
-            revealable: Closure::value(false),
+            revealable: None,
             monospace: false,
         }
     }
@@ -56,8 +57,12 @@ impl TextInput {
     }
     /// password 默认按敏感字段处理：明文不进 store 快照，也不带 restore 标记。
     /// 需要保留恢复行为时在 `.password()` 之后显式调用 `.restorable()`。
+    /// 自带显示密码键，`revealable_if(false)` 关掉。
     pub fn password(mut self) -> Self {
         self.field.sensitive = true;
+        if self.revealable.is_none() {
+            self = self.revealable();
+        }
         self.input_type("password")
     }
     pub fn numeric(self) -> Self {
@@ -123,7 +128,7 @@ impl TextInput {
         self.revealable_if(true)
     }
     pub fn revealable_if(mut self, revealable: impl IntoClosure<bool>) -> Self {
-        self.revealable = revealable.into_closure();
+        self.revealable = Some(revealable.into_closure());
         self.field.wrapper_data = Closure::value("{reveal:false}".to_string());
         self
     }
@@ -177,7 +182,7 @@ impl TextInput {
         if self.monospace {
             input = input.data("kxed-monospace", "");
         }
-        let revealable = self.revealable.get(&ctx);
+        let revealable = self.revealable.as_ref().is_some_and(|on| on.get(&ctx));
         let datalist = self
             .datalist
             .iter()
@@ -253,7 +258,7 @@ mod tests {
             assert!(tag.contains(needle), "{needle}: {tag}");
         }
         assert!(html.contains(":aria-pressed="), "{html}");
-        assert!(!tag.contains("tabindex"), "{tag}");
+        assert!(tag.contains("tabindex=\"-1\""), "{tag}");
         assert!(html.contains("x-on:mousedown.prevent"), "{html}");
 
         let disabled = TextInput::make("secret")

@@ -227,5 +227,13 @@ pub const UNMAPPED: &[(&str, &str)] = &[
     ("--kxed-duration-* / --kxed-ease-*", "动效时长，层 0 不动"),
     ("--kxed-press-shift", "按下下移 1px，Mantine 全局 active 类"),
     ("--kxed-radius-pill", "胶囊形 999px"),
-    ("--kxed-tracking-tight / --kxed-line-box-*", "kxed 排版辅助"),
+    ("--kxed-line-box-*", "kxed 排版辅助"),
+    (
+        "--kxed-popover-border",
+        "浮层外框与菜单分隔线，取 Mantine Popover 内部的 gray-2 / dark-4",
+    ),
+    (
+        "--kxed-loading-backdrop",
+        "局部加载遮罩，取 Mantine LoadingOverlay 的 white / dark-5 75%",
+    ),
 ];

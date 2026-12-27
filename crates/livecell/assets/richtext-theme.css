@@ -69,7 +69,7 @@
 
 /* 以下是 Jodit 写死了颜色的地方。它的样式表后加载，选择器带两层类才能盖过。 */
 :is(.jodit-box, .jodit.jodit-dialog) .jodit-popup__content {
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
 }
 
 .jodit-dialog .jodit-dialog__panel {

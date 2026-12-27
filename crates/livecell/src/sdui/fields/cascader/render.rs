@@ -239,7 +239,7 @@ fn render_tag_list(
 fn render_popup(view: &View<'_>, name: &str, target: &str, sink: &mut RenderSink<'_>) {
     let ctx = &view.ctx;
     let search = listbox::store_text(ctx, &format!("{name}:search"));
-    let popup_attrs = listbox::slide_motion(AttrBag::new())
+    let popup_attrs = AttrBag::new()
         .id(&view.popup_id)
         .class(POPUP.default_classes())
         .class("kxed-cascader-popup")

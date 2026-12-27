@@ -24,13 +24,3 @@ const AVATAR_FALLBACK: ElementKind = ElementKind::new("kxed-avatar-fallback");
 const AVATAR_IMAGE: ElementKind = ElementKind::new("kxed-avatar-image");
 const AVATAR_GROUP: ElementKind = ElementKind::new("kxed-avatar-group");
 const AVATAR_MORE: ElementKind = ElementKind::new("kxed-avatar-more");
-
-/// 名字的稳定哈希，FNV-1a 64 位。只用于头像取色，不追求密码学强度，手写几行即可，不必新增依赖。
-pub(crate) fn stable_hash(text: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in text.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    hash
-}

@@ -2,7 +2,7 @@
 
 use super::status::{self, ListView};
 use super::{List, list_style};
-use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
+use crate::sdui::action_bar::{ActionBar, ActionBarTexts};
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, SchemaComponent, SchemaComponentExt, Variant,
 };
@@ -29,7 +29,11 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_
     let state_name = view.name();
     let livecell_field = (list.selectable && view.shows_records()).then(|| state.selected_path());
     let shows_records = view.shows_records();
-    let floating = list.action_bar == ActionBarPosition::Bottom;
+    let floating = list.action_bar.is_floating();
+    if list.selectable {
+        // 批量操作条的 Escape 与离场在这个脚本里，要在第一次勾选前就装上。
+        crate::sdui::bundles::push_ui_extras(sink);
+    }
     view! {
         <div
             class="kxed-list-wrap"
@@ -41,8 +45,15 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_
             @if shows_records {
                 {Lazy::new(|s| {
                     if list.selectable {
-                        let top = if floating { &[][..] } else { selected };
-                        render_toolbar(list, ctx, top, s);
+                        let complete = !selected.is_empty()
+                            && list.state.records().iter().all(|r| selected.iter().any(|k| k == r.key()));
+                        if floating && complete {
+                            // 浮动模式全选完只留占位，列表项不跳动，也不再给无效的全选键。
+                            view! { <div class="kxed-list-toolbar"></div> }.render_to(s);
+                        } else {
+                            let top = if floating { &[][..] } else { selected };
+                            render_toolbar(list, ctx, top, s);
+                        }
                     }
                     render_items(list, ctx, selected, s);
                     if list.selectable && floating && !selected.is_empty() {
@@ -230,6 +241,8 @@ fn render_toolbar(
         ActionBar::make(list.state.selected_target(), selected.to_vec())
             .select_all(json!(keys), keys.len())
             .position(list.action_bar)
+            .without_close_button_if(list.action_bar_without_close_button.get(ctx))
+            .close_on_escape_if(list.action_bar_close_on_escape.get(ctx))
             .texts(texts)
             .with_actions(list.bulk_actions.clone())
             .render_schema(ctx, sink);

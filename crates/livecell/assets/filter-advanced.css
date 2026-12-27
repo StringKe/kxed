@@ -131,7 +131,6 @@
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
-  letter-spacing: var(--kxed-tracking-tight);
 }
 
 .kxed-bar-filter-drawer-body,

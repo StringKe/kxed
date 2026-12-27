@@ -1,6 +1,6 @@
 //! 日期时间字段的共享实现：输入框是打开浮层的按钮，浮层是自定义月历或时间面板，不产出浏览器原生日期/时间控件。
 
-use super::calendar::{self, CalendarOptions, icons};
+use super::calendar::{self, CalendarOptions};
 use super::level::CalendarLevel;
 use super::picker_input;
 use super::time_panel;
@@ -103,13 +103,8 @@ pub(super) fn render(
         // 日期时间选日的乐观文字要带上当前时刻，由浏览器按载体值重画，不按渲染时刻覆盖。
         let label_path = (kind == TemporalKind::Date).then(|| ctx.item_path(&prepared.name));
         let render_input = |s: &mut RenderSink<'_>| {
-            let icon = match kind {
-                TemporalKind::Time => icons::clock(),
-                TemporalKind::Date | TemporalKind::DateTime => icons::open(),
-            };
             picker_input::render_trigger(
                 &trigger,
-                icon,
                 |s| picker_input::render_text(&text, &placeholder, label_path.as_deref(), s),
                 s,
             );

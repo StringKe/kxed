@@ -2,7 +2,7 @@
 
 use crate::sdui::{AttrBag, AttrBagExt};
 
-/// 组件尺寸，档名与 Mantine 相同。默认 `Sm`，各组件按自己的几何解释同一档：`Xs` 到 `Xl` 全部组件认，按钮与输入控件高 30/36/42/50/60px，ActionIcon 与关闭键边长 18/22/28/34/44px。已知限制：`Lg`、`Xl` 目前只有按钮、输入控件、ActionIcon、关闭键、Checkbox、Radio 与 Switch 有专属几何，其余组件回落到 `Md`，各组件对齐 Mantine 时补齐。
+/// 组件尺寸。枚举默认 `Sm`，组件的默认档由各组件决定；各组件按自己的几何解释同一档，按钮与输入控件 `Xs` 到 `Xl` 高 30/36/42/50/60px，ActionIcon 与关闭键边长 18/22/28/34/44px。
 /// - `CompactXs` 到 `CompactXl`：只有 Button 认（高 22/26/30/34/40px），表格行内这类紧凑位置用；ActionIcon 与关闭键取同名常规档，其余组件当默认档。
 /// - `InputXs` 到 `InputXl`：只有 ActionIcon 认（边长 30/36/42/50/60px，与同名按钮、输入等高）；关闭键取同名常规档，其余组件当默认档。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -127,8 +127,12 @@ impl PositionDefault {
         size: Size::Sm,
         icon_size: Size::InputSm,
     };
-    /// 批量操作栏的动作区：和页头同是工具栏，取同一套默认，不比行内动作更重。
-    pub const ACTION_BAR: Self = Self::PAGE_HEADER;
+    /// 批量操作条的动作区：中性紧凑按钮，只有图标的取 lg ActionIcon。
+    pub const ACTION_BAR: Self = Self {
+        variant: Variant::Default,
+        size: Size::CompactSm,
+        icon_size: Size::Lg,
+    };
     /// 表格工具条的产品动作：取页头默认，`Sm` 不写尺寸属性，按钮因此随工具条 `toolbar_size` 取档。
     pub const TABLE_TOOLBAR: Self = Self::PAGE_HEADER;
 

@@ -1,8 +1,8 @@
 /* Anchor：当前项由 aria-current="location" 表达，服务端初始项与 browser 扩展的滚动高亮共用同一组选择器。 */
 
 .kxed-anchor {
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-anchor[data-sticky] {
@@ -23,17 +23,16 @@
 .kxed-anchor-link {
   display: block;
   border-radius: var(--kxed-radius);
-  padding-block: var(--kxed-space-1);
-  padding-inline: calc(var(--kxed-space-3) + var(--kxed-anchor-depth, 0) * var(--kxed-space-4)) var(--kxed-space-3);
-  color: var(--kxed-muted);
+  padding-block: var(--kxed-anchor-pad-y);
+  padding-inline: max(calc(var(--kxed-anchor-depth, 0) * var(--kxed-anchor-pad-x)), var(--kxed-anchor-pad-x)) var(--kxed-anchor-pad-x);
+  color: var(--kxed-text);
   text-decoration: none;
   overflow-wrap: anywhere;
   transition: color var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-anchor-link:hover {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
+  background: var(--kxed-subtle);
 }
 
 .kxed-anchor-link:focus-visible {
@@ -53,10 +52,6 @@
 .kxed-anchor[data-variant="light"] .kxed-anchor-link[aria-current="location"] {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
-}
-
-.kxed-anchor[data-variant="light"] .kxed-anchor-link[aria-current="location"]:hover {
-  background: var(--kxed-primary-light-hover);
 }
 
 /* line 形态只靠指示线与文字色区分，悬停不铺底色，免得和当前项混淆。 */
@@ -88,7 +83,7 @@
 }
 
 .kxed-anchor[data-direction="horizontal"] .kxed-anchor-link {
-  padding-inline: var(--kxed-space-3);
+  padding-inline: var(--kxed-anchor-pad-x);
 }
 
 .kxed-anchor[data-direction="horizontal"][data-variant="line"] > .kxed-anchor-list {

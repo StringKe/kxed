@@ -246,6 +246,61 @@ let app = kxed::App::new().http_router(routes);
 | `kxed_core::handler::CallFailure` 与 `kxed_utils::time::floor_bucket_secs` | `CallFailure` 新增 `error_code(&self) -> &str` 保留动态业务错误码；`floor_bucket_secs` 拒绝非整秒 `Duration` 返回 `None` | 按业务码匹配/上报改用 `error_code()`；亚秒分桶改用 `floor_bucket_ms` / `floor_bucket_nanos` |
 | `@kxed/solid` SSR 脱水、`WebSsr` 清单与 `InspectPlugin` | Solid 脱水仅保留单一作用域键；`WebSsr` 与 Vite 插件共用 `server/build-id` 入口清单；仅启用 `InspectPlugin` 默认不再向 HTML 注入 DebugBar | 重建前端产物以写入 `server/build-id` 入口；需要页面调试条时显式启用 `DebugBarPlugin` |
 | 生产 `all` 拓扑声明与注入内存存储守卫 | 生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且无 Fabric 组网运行时，不再静默回退 `server.multi_process = false`；显式注入的内存或本机目录后端同样参与 `ProcessTopology` 本地数据面检查 | 单实例生产 `all` 显式写入 `server.multi_process = false`（多实例写 `true`）；多进程部署下注入的后端切换为共享实现或写入 `fabric.allow_process_local` |
+| `Collapse` 默认行为与外观 | 缺省同一时刻只展开一个面板，缺省外观是没有外框的 `Surface::Plain`，`accordion()` 已删除，新增 `Surface::Separated` | 删除 `.accordion()`；要同时展开多个写 `.multiple()`；要保留原来的外框写 `.surface(Surface::Auto)`；对 `Surface` 穷尽匹配处补 `Separated`；按类名写的样式与脚本把箭头改为 `.kxed-collapse-chevron`，删掉针对单开修饰类的选择器 |
+
+## 组件缺省值与尺寸档变更
+
+`kxed-livecell` 的一批组件改了缺省值、尺寸档和状态外观。先在应用里搜索下表第一列的组件、接口和类名，再按第三列改。改完重做按旧外观写的截图和浏览器用例。
+
+| 组件与接口 | 现在的行为 | 迁移 |
+| --- | --- | --- |
+| `PinInput` | 缺省接受字母与数字，服务端不再拒绝字母 | 纯数字验证码写 `.numeric()` |
+| `TextInput::password()`、`SecretInput` | 缺省带显示密码键；显示键不进 Tab 序 | 不要显示键时写 `.revealable_if(false)` |
+| `TagsInput` | 缺省按 Enter 成标签，`split_keys` 在此基础上追加；没有草稿时 Enter 照常提交表单 | 删掉重复声明的 `Enter` |
+| `Autocomplete` | 聚焦即展开，`min_chars` 缺省 0、`limit` 缺省不限，没有匹配时收起浮层 | 要旧行为写 `.min_chars(1)`、`.limit(10)`；要无匹配提示写 `.empty_message(...)`，覆盖过 `sdui-autocomplete-empty` 的翻译删掉该键 |
+| `TreeSelect` | 缺省画连接线 | 不要连接线写 `.with_lines_if(false)` |
+| `Indicator` | 取值 0 缺省显示；缺省主色、无描边 | 删掉 `.with_zero()`，要隐藏 0 写 `.without_zero()` |
+| `Spin` | 缺省只向读屏播报文案 | 删掉 `.silent()`，要可见说明写 `.tip(...)` |
+| `Skeleton` | 缺省带呼吸动画 | 删掉 `.active()`，不要动画写 `.without_animation()` |
+| `Alert` | 缺省不画图标 | 删掉 `.without_icon()`，要图标写 `.icon(...)` |
+| 通知 | 缺省停留 4 秒，指针停在任意一条上时全部暂停，焦点只暂停所在的那一条，离开后重新计时 | 需要更久时显式设置停留时长 |
+| `ActionBar`、`List` 批量操作条 | 缺省固定在视口底部浮动 | 要内联在数据区上方时，`ActionBar` 写 `.position(ActionBarPosition::Top)`，`List` 写 `.action_bar_position(ActionBarPosition::Top)` |
+| 批量操作条的结构 | 「清除选择」文字按钮改为行尾关闭键，外壳由 `role="toolbar"` 改为 `role="group"`，动作前加竖分隔线 | 按文字点清除的用例改按可访问名称「清除选择」点关闭键，按 `role="toolbar"` 查找的改查 `.kxed-action-bar` |
+| 批量操作条的动作默认值 | 从 filled 36px 改为 `Default` compact-sm（26px），只有图标的为 lg ActionIcon；`PositionDefault::ACTION_BAR` 不再等于 `PAGE_HEADER` | 保持原外观时动作写 `.variant(Variant::Filled)` 与 `.size(Size::Sm)` |
+| `ActionBar` 的 `sticky()` | 已删除 | 删掉调用，默认就是底部浮动 |
+| `ActionBarPosition` | 新增 `BottomStart`、`BottomEnd` | 穷尽匹配它的代码补两个分支 |
+| `Affix` | 缺省 `AffixPosition::FixedEnd(0)` | 要吸顶写 `.position(AffixPosition::StickyTop(0))` |
+| `Anchor` | 缺省变体 `AnchorVariant::Filled` | 要侧边指示线写 `.variant(AnchorVariant::Line)` |
+| `DatePicker` | 选完日期自动关闭浮层；`DateTimePicker` 不关 | 要保持打开写 `.close_on_date_selection_if(false)` |
+| `Select`、`Cascader`、`TreeSelect` 等下拉 | 选中项不再铺浅主色底、不加粗，单选在行尾画勾；键盘当前项主色实心 | 依赖选中底色区分选项的样式与截图基线要更新 |
+| `CardSection` | 缺省不带内边距，`inherit_padding()` 只补左右内边距 | 需要内边距处显式声明；样式里的 `kxed-card-section-inset` 改为 `kxed-card-section-padded` |
+| `RingProgress` | 环心缺省留空 | 要显示合计百分比时传 `.center(...)` |
+| `SemiCircleProgress` | 缺省线宽 6 | 要旧线宽写 `.thickness(8)` |
+| 日期与时间字段 | 输入框没有日历或时钟图标；时间面板没有列头和确认按钮，点面板外或按 Esc 关闭 | 删掉依赖 `kxed-date-input-section`、`kxed-time-col-head`、`kxed-time-footer`、`kxed-time-done` 的样式与用例步骤 |
+| `Tabs` | 没有滑动指示条 | 删掉针对 `.kxed-tab-ink` 的样式 |
+| 过渡与 token | `kxed-motion-zoom-*`、`kxed-motion-slide-*` 与标题收紧字距的 token 已删除；`Tooltip` 延时改读 `--kxed-delay-tooltip-open`、`--kxed-delay-tooltip-close` | 过渡 class 改为 `kxed-motion-pop-*`；靠覆盖 `--kxed-delay-hover-*` 调 `Tooltip` 的主题改覆盖新名字 |
+
+尺寸档按下表改写。「保持原大小」一列写的是最接近原几何的档位。
+
+| 组件 | 原来（缺省档与各档） | 现在 | 保持原大小 |
+| --- | --- | --- | --- |
+| `Badge` | 缺省 sm；高 18/22/26/26/26px | 缺省 md；高 16/18/20/26/32px | 原 xs 写 `Sm`；原 sm 或不写的写 `Md`；原 md、lg、xl 写 `Lg` |
+| `Tag` | 缺省 sm；高 18/22/26/26/26px | 缺省 sm；高 18/22/25/28/32px | xs、sm 不变（xs 字号变为 10px）；原 md、lg、xl 写 `Md` |
+| `TagsInput`、`Cascader`、`TreeSelect` 的已选项 | 随字段档位 18/22/26/26/26px | 随字段档位 18/22/25/28/32px | 已选项没有单独档位 |
+| `Chip`、`ChipGroup` | 缺省 sm；高 30/36/42/50/60px | 缺省 sm；高 23/28/32/36/40px | 原 xs 写 `Md`，原 sm 写 `Lg`，原 md、lg、xl 写 `Xl` |
+| `Slider` | 缺省 sm；拇指 16/20/24/30/36px，字段标题随档位 | 缺省 md；拇指 8/12/16/20/24px，字段标题不随档位 | 原 xs 写 `Md`，原 sm 写 `Lg`，原 md、lg、xl 写 `Xl` |
+| `ColorPicker` | 浮层各档 248px 宽 | 缺省 sm，取色区宽 180/200/240/280/320px | 写 `Md` |
+| 日期与时间面板 | 缺省 sm；日格 lg 50px、xl 60px；时间单元高 30px | 缺省 sm；日格 lg 48px、xl 54px；时间单元高随档 24/28/32/36/40px | 档名不用改 |
+| `Pagination` | 缺省 sm（36px）；30/36/42/42/42px | 缺省 md（32px）；22/26/32/38/44px | 原 xs 写 `Md`，原 sm 写 `Lg`，原 md、lg、xl 写 `Xl` |
+| `Avatar` | 缺省 sm（38px）；26/38/56/56/56px | 缺省 md（38px）；16/26/38/56/84px | 原 xs 写 `Sm`，原 sm 写 `Md` 或不写，原 md、lg、xl 写 `Lg` |
+| `Card` | 缺省 sm；内边距 12/16/24/24/24px | 缺省 md；内边距 10/12/16/20/32px | 原 xs 写 `Xs`，原 sm 写 `Md`，原 md、lg、xl 写 `Lg` |
+| `Progress`（线型） | 缺省 sm；轨道 4/8/12/12/12px | 缺省 md；轨道 3/5/8/12/16px | 原 xs 写 `Sm` 或 `Xs`，原 sm 写 `Md`，原 md、lg、xl 写 `Lg` |
+| `Progress`（环形）、`RingProgress` | 缺省 120px；80/120/160/160/160px | 缺省 md（120px）；80/100/120/140/160px | 原 xs 写 `Xs`，原 sm 写 `Md`，原 md、lg、xl 写 `Xl` |
+| `Spin` | 缺省 sm；22/36/44/44/44px | 缺省 md；18/22/36/44/58px | 原 xs 写 `Sm`，原 sm 写 `Md` 或不写，原 md、lg、xl 写 `Lg` |
+| `LoadingOverlay` | 加载圈 44px | 加载圈 36px | 没有尺寸参数 |
+| `Timeline` | 缺省 sm；字号 14px、条目间距 24px | 缺省 sm；字号 16px、条目间距 32px | 原字号没有对应档 |
+| `Wizard` | 缺省 sm；序号圈 24/32/40/40/40px | 缺省 md；序号圈 34/36/42/48/52px | 原 xs 写 `Xs`，原 sm 写 `Xs` 或 `Sm`，原 md、lg、xl 写 `Md` |
+| `FlowSteps` | 序号圈 32px | 序号圈 42px | 没有尺寸参数 |
 
 ## 部署前如何判断能否继续
 

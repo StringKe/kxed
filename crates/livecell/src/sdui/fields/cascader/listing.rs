@@ -81,7 +81,8 @@ fn render_column(
                 for (index, node) in nodes.iter().enumerate() {
                     let mut path = prefix.to_vec();
                     path.push(node.value.clone());
-                    let expanded = active.get(..path.len()) == Some(path.as_slice());
+                    let expanded =
+                        node.is_expandable() && active.get(..path.len()) == Some(path.as_slice());
                     let id = listbox::option_id(list_id_ref, index);
                     if node.disabled {
                         render_option_disabled(id, &path, &node.label, s);

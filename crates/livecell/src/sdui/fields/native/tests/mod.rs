@@ -122,7 +122,8 @@ fn calendar_mode_keeps_the_server_rendered_month_and_wire_actions() {
     assert!(html.contains("aria-label=\"Previous month\""));
     assert!(html.contains("aria-label=\"Next month\""));
     assert!(!html.contains("January 2026") && !html.contains("March 2026"));
-    assert_eq!(html.matches("class=\"kxed-calendar-day\"").count(), 28);
+    assert_eq!(html.matches("class=\"kxed-calendar-day\"").count(), 35);
+    assert_eq!(html.matches("data-kxed-outside=\"true\"").count(), 7);
     assert!(html.contains("data-livecell-click=\"$field.prev\""));
     assert!(html.contains("data-livecell-click=\"$field.next\""));
     assert_eq!(
@@ -137,7 +138,7 @@ fn calendar_mode_keeps_the_server_rendered_month_and_wire_actions() {
 }
 
 #[test]
-fn first_day_of_week_moves_the_leading_blanks_and_the_header_order() {
+fn first_day_of_week_moves_the_leading_days_and_the_header_order() {
     let monday = strip_kx_anchors(&render(
         json!({"born": "2026-02-11"}),
         DatePicker::make("born").first_day_of_week(1_u8),
@@ -146,11 +147,11 @@ fn first_day_of_week_moves_the_leading_blanks_and_the_header_order() {
         json!({"born": "2026-02-11"}),
         DatePicker::make("born").first_day_of_week(7_u8),
     ));
-    let blank = "<td class=\"kxed-calendar-cell\"></td>";
-    assert_eq!(monday.matches(blank).count(), 7);
-    assert_eq!(sunday.matches(blank).count(), 0);
-    assert!(monday.contains(">Mon</th>"));
-    assert!(sunday.contains(">Sun</th>"));
+    let outside = "data-kxed-outside=\"true\"";
+    assert_eq!(monday.matches(outside).count(), 7);
+    assert_eq!(sunday.matches(outside).count(), 0);
+    assert!(monday.contains(">Mo</th>"));
+    assert!(sunday.contains(">Su</th>"));
 }
 
 #[test]
@@ -193,14 +194,15 @@ fn the_displayed_month_comes_from_wire_state_before_the_field_value() {
         DatePicker::make("born"),
     );
     assert!(html.contains("May 2026"));
-    assert_eq!(html.matches("class=\"kxed-calendar-day\"").count(), 31);
+    assert_eq!(html.matches("class=\"kxed-calendar-day\"").count(), 35);
+    assert_eq!(html.matches("data-kxed-outside=\"true\"").count(), 4);
 
     let stepped = render(
         json!({"born": "2026-02-11", "born:month": 2026 * 12 + 5}),
         DatePicker::make("born"),
     );
     assert!(stepped.contains("June 2026"), "{stepped}");
-    assert_eq!(stepped.matches("class=\"kxed-calendar-day\"").count(), 30);
+    assert_eq!(stepped.matches("data-kxed-outside=\"true\"").count(), 5);
 }
 
 #[test]
@@ -245,18 +247,19 @@ fn short_label_lists_fall_back_to_the_builtin_names() {
             .weekday_labels(strings(["Sun", "Mon"])),
     );
     assert!(html.contains("February 2026"));
-    assert!(html.contains("><!--kx:t-->Mon<!--/kx:t--></th>"));
+    assert!(html.contains("><!--kx:t-->Mo<!--/kx:t--></th>"));
 }
 
 #[test]
-fn close_on_date_selection_is_opt_in() {
-    let default = render(json!({"born": "2026-02-11"}), DatePicker::make("born"));
-    let closing = render(
-        json!({"born": "2026-02-11"}),
-        DatePicker::make("born").close_on_date_selection(),
-    );
-    assert!(!default.contains("x-on:click=\"open = false\""));
-    assert!(closing.contains("x-on:click=\"open = false\""));
+fn only_date_pickers_close_after_a_date_is_picked_by_default() {
+    const CLOSE: &str = "x-on:click=\"open = false\"";
+    let state = || json!({"born": "2026-02-11", "at": "2026-02-11T09:30"});
+    assert!(render(state(), DatePicker::make("born")).contains(CLOSE));
+    let kept = DatePicker::make("born").close_on_date_selection_if(false);
+    assert!(!render(state(), kept).contains(CLOSE));
+    assert!(!render(state(), DateTimePicker::make("at")).contains(CLOSE));
+    let closing = DateTimePicker::make("at").close_on_date_selection();
+    assert!(render(state(), closing).contains(CLOSE));
 }
 
 #[test]

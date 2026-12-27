@@ -19,7 +19,7 @@ const asset = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url
 test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', async () => {
   const body = (topbar, anchor) => `
     ${topbar ? `<header class="kxed-panel-topbar" style="position:fixed;inset:0 0 auto 0;height:${topbar}px"></header>` : ''}
-    <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:absolute;left:100px;top:${anchor}px;--kxed-delay-hover-open:0ms">
+    <div class="kxed-overlay-anchor kxed-tooltip" data-kxed-tooltip="" style="position:absolute;left:100px;top:${anchor}px;--kxed-delay-tooltip-open:0ms">
       <button id="trigger" type="button" style="width:200px;height:32px">trigger</button>
       <span id="panel" class="kxed-tooltip-panel" data-placement="top" role="tooltip" hidden="" style="width:200px;height:400px">tall</span>
     </div>`
@@ -43,7 +43,7 @@ test('朝上展开的面板限高出滚动条，且不越过 sticky 顶栏', asy
     const topbar = i * 14
     const anchor = 300 + (i % 3) * 20
     const top = topbar + 8
-    const bottom = anchor - 4
+    const bottom = anchor - 5
     assert.deepEqual(await measure(topbar, anchor), { placement: 'top', maxHeight: `${bottom - top}px`, overflowY: 'auto', top, bottom })
   }
 })

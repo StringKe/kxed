@@ -11,7 +11,7 @@ pub enum NotificationDuration {
 
 impl NotificationDuration {
     /// 未显式声明时长时的默认值。
-    pub const DEFAULT: Duration = Duration::from_secs(5);
+    pub const DEFAULT: Duration = Duration::from_secs(4);
 
     /// 零时长折算成常驻；wire 上按整数毫秒传，不足 1 毫秒的部分舍去。
     pub const fn after(duration: Duration) -> Self {

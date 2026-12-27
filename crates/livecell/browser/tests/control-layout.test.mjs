@@ -59,7 +59,7 @@ test('表格使用细滚动条，仅当内容更宽时横向溢出', async () =>
 })
 
 test('信息列表里短代码和长代码都铺满值所在的列，长行只在代码框内滚动', async () => {
-  const body = ['A', 'x'.repeat(400)].map((code) => `<div class="kxed-infolist-entry-value" style="width:320px"><pre class="kxed-infolist-code">${code}</pre><span class="kxed-infolist-copy kxed-action-tooltip"><button data-kxed-copy-button>Copy</button></span></div>`).join('')
+  const body = ['A', 'x'.repeat(400)].map((code) => `<div class="kxed-infolist-entry-value" style="width:320px"><pre class="kxed-infolist-code">${code}</pre><button data-kxed-copy-button>Copy</button></div>`).join('')
   const rows = await layout('infolist', body, () =>
     Array.from(document.querySelectorAll('pre'), (code) => {
       const outer = code.parentElement
@@ -75,7 +75,7 @@ test('信息列表里短代码和长代码都铺满值所在的列，长行只�
 test('双列详情中的代码块在普通条目前后都独占整行', async () => {
   const entry = (value) => `<div class="kxed-infolist-entry"><dd class="kxed-infolist-entry-value">${value}</dd></div>`
   const code = entry('<pre class="kxed-infolist-code">{"key":true}</pre>')
-  const body = [code + entry('A'), entry('B') + code].map((items) => `<dl class="kxed-infolist" style="width:640px">${items}</dl>`).join('')
+  const body = [code + entry('A'), entry('B') + code].map((items) => `<dl class="kxed-infolist kxed-infolist-columns" style="width:640px;grid-template-columns:repeat(2,minmax(0,1fr))">${items}</dl>`).join('')
   const rows = await layout('infolist', body, () => Array.from(document.querySelectorAll('pre'), (code) => code.closest('.kxed-infolist-entry').offsetWidth))
   assert.deepEqual(rows, [640, 640])
 })
@@ -294,7 +294,7 @@ test('全宽内容区的普通表单和分步表单都随页面铺满', async ()
   )
 })
 
-test('预设日期在窄屏能折行且当前项与其他项底色不同', async () => {
+test('预设日期在窄屏能折行且当前项不另铺底色', async () => {
   const presets = ['Last month', 'Last week', 'Today']
   const body = presets.map((picked) => `<div class="kxed-range-presets-sidebar" style="width:145px">${presets.map((preset) => `<button class="kxed-range-preset-item" aria-pressed="${picked === preset}">${preset}</button>`).join('')}</div>`).join('')
   const rows = await layout(
@@ -307,10 +307,9 @@ test('预设日期在窄屏能折行且当前项与其他项底色不同', async
       }),
     { width: 390, height: 720 },
   )
-  for (const [index, [inside, wrapped, colors]] of rows.entries()) {
+  for (const [inside, wrapped, colors] of rows) {
     assert.ok(inside && wrapped)
-    assert.notEqual(colors[index], colors[(index + 1) % colors.length])
-    assert.equal(new Set(colors).size, 2)
+    assert.equal(new Set(colors).size, 1)
   }
 })
 

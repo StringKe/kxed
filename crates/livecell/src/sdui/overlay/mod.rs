@@ -57,7 +57,7 @@ where
     }
 }
 
-/// Tooltip 与 HoverCard 的 `x-data`：只写显式设置的延时（runtime 读毫秒），其余由 runtime 读 `--kxed-delay-hover-open/close`，主题改 token 就能统一调整。
+/// Tooltip 与 HoverCard 的 `x-data`：只写显式设置的延时（runtime 读毫秒），其余由 runtime 读 `--kxed-delay-tooltip-*`（Tooltip）或 `--kxed-delay-hover-*`（HoverCard），主题改 token 就能统一调整。
 pub(crate) fn hover_data(open_delay: Option<Duration>, close_delay: Option<Duration>) -> String {
     let options: Vec<String> = [("openDelay", open_delay), ("closeDelay", close_delay)]
         .into_iter()
@@ -74,17 +74,14 @@ pub(crate) fn hover_data(open_delay: Option<Duration>, close_delay: Option<Durat
 /// 组件逐项写成属性；Modal 与 Drawer 靠 CSS transition 的隐藏态开合，各自另有阶段表。
 pub(crate) type Transition = [(&'static str, &'static str); 2];
 
-/// 下拉类面板：Menu、ActionGroup 菜单、字段下拉、LightFilter 与账户顶栏面板共用的 slide 一对。
+/// 菜单类面板：Menu、ActionGroup 菜单、日历面板、LightFilter 与账户顶栏面板的淡入淡出；下拉列表面板没有开合过渡。
 pub(crate) const DROPDOWN_TRANSITION: Transition = [
-    ("x-transition:enter", "kxed-motion-slide-enter"),
-    ("x-transition:leave", "kxed-motion-slide-leave"),
+    ("x-transition:enter", "kxed-motion-pop-enter"),
+    ("x-transition:leave", "kxed-motion-pop-leave"),
 ];
 
-/// 锚点浮层：Popover、Popconfirm、HoverCard 与 Tooltip 的 zoom 一对，各自时长档在 overlay.css。
-pub(crate) const ANCHORED_TRANSITION: Transition = [
-    ("x-transition:enter", "kxed-motion-zoom-enter"),
-    ("x-transition:leave", "kxed-motion-zoom-leave"),
-];
+/// 锚点浮层：Popover、Popconfirm、HoverCard 与 Tooltip，与菜单类面板同一对 class，Tooltip 在 overlay.css 里更快一档。
+pub(crate) const ANCHORED_TRANSITION: Transition = DROPDOWN_TRANSITION;
 
 /// 浮层面板相对锚点的方向。取值写进 `data-placement`，定位全部由 overlay.css 完成。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

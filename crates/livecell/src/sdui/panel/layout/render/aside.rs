@@ -7,7 +7,7 @@ use crate::sdui::panel::hook_slots::{
     render_shell_hook, shell_hook_string, wrap_brand_in_sidebar, wrap_shell,
 };
 use crate::sdui::panel::layout::PanelLayout;
-use crate::sdui::panel::navigation::{collapsed_tooltip, render_navigation};
+use crate::sdui::panel::navigation::render_navigation;
 use crate::sdui::panel::page_layout::render_slots_with_assets;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, render_with_assets, view};
@@ -187,22 +187,14 @@ impl PanelLayout {
                 format!("sidebar ? {} : {}", quoted(&collapse), quoted(&expand)),
             )
             .attr("x-on:click", "toggle()");
-        let button = crate::sdui::render_to_string(|s| {
-            view! {
+        view! {
+            <div class={ElementKind::PANEL_SIDEBAR_COLLAPSE.default_classes()}>
                 <button ..&attrs>
                     <span class={ElementKind::NAV_ITEM_ICON.default_classes()} aria-hidden="true">
                         {crate::sdui::icons::panel_left()}
                     </span>
                     <span class={ElementKind::NAV_ITEM_LABEL.default_classes()}>{&collapse}</span>
                 </button>
-            }
-            .render_to(s);
-        });
-        let tooltip =
-            collapsed_tooltip(expand, Some("panel-collapse".to_owned()), button).described_inside();
-        view! {
-            <div class={ElementKind::PANEL_SIDEBAR_COLLAPSE.default_classes()}>
-                {Lazy::new(|s| tooltip.render_with_context(ctx, s))}
             </div>
         }
         .render_to(sink);

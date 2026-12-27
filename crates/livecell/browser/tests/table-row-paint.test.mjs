@@ -99,7 +99,10 @@ test('rows carry the tint, cells stay clear, and only the focused cell and recor
 
     for (const position of [1, 2]) {
       const target = `#selected > :nth-child(${position})`
-      await page.locator(target).evaluate((el) => (el.dataset.kxedCellFocused = 'true'))
+      await page.locator(target).evaluate((el) => {
+        Object.assign(el, { tabIndex: -1 }).dataset.kxedCellFocused = 'true'
+        el.focus()
+      })
       assert.ok(![CLEAR, await paint('#selected')].includes(await paint(target)), 'the focused cell keeps its own color')
     }
   })

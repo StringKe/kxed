@@ -25,7 +25,20 @@ async function within(body, run, options) {
 
 const value = (page, selector) => page.locator(selector).inputValue()
 
-const NOTE = `<div id="note" x-data="kxedNotification({ms:500})" x-on:mouseenter="stop()" x-on:mouseleave="start()"><p>saved</p><button type="button" data-kxed-notification-dismiss x-data="{clicks:0}" x-on:click="clicks = clicks + 1" x-text="clicks"></button></div>`
+const NOTE = `<div id="note" x-data="kxedNotification({ms:500})"><p>saved</p><button type="button" data-kxed-notification-dismiss x-data="{clicks:0}" x-on:click="clicks = clicks + 1" x-text="clicks"></button></div>`
+
+test('closing a focused notification leaves the others running', async () => {
+  await within('<div class="kxed-notifications" id="host"></div>', async (page) => {
+    await page.evaluate((note) => {
+      const host = document.getElementById('host')
+      host.innerHTML = note.replace('id="note"', 'id="closed"') + note
+      window.Alpine.initTree(host)
+      document.querySelector('#closed button').focus()
+      document.getElementById('closed').remove()
+    }, NOTE)
+    await page.waitForFunction(() => document.querySelector('#note [data-kxed-notification-dismiss]').textContent === '1', null, { timeout: 4_000 })
+  })
+})
 
 test('kxedNotification pauses while hovered and clicks its dismiss control when the time runs out', async () => {
   await within('<div id="host"></div>', async (page) => {
@@ -258,6 +271,15 @@ test('kxedTagsInput closes the draft with the separator, drops duplicates and re
     await page.keyboard.type('go')
     await page.keyboard.press('Enter')
     assert.equal(await value(page, '#tags'), 'rust,go')
+  })
+})
+
+test('kxedTagsInput accepts the draft when the input loses focus', async () => {
+  const body = `<input id="tags" x-data="kxedTagsInput({keys:['Enter'], separator:','})" x-on:blur="blur($event)">`
+  await within(body, async (page) => {
+    await page.fill('#tags', 'rust')
+    await page.locator('#tags').blur()
+    assert.equal(await value(page, '#tags'), 'rust,')
   })
 })
 

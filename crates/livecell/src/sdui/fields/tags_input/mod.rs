@@ -33,7 +33,7 @@ impl TagsInput {
             values: Closure::value(Vec::new()),
             separator: Closure::value(",".to_string()),
             suggestions: Vec::new(),
-            split_keys: Vec::new(),
+            split_keys: vec!["Enter".to_string()],
             max_tags: None,
             unique: false,
             clearable: Closure::value(false),
@@ -66,9 +66,13 @@ impl TagsInput {
         self
     }
 
-    /// 按下这些键就把当前输入断成一个 tag。写成 Alpine 表达式补一个分隔符再派发 input，因为 runtime 只在 document 上监听 input 一类事件，keydown 到不了 model handler。
+    /// 按下这些键就把当前输入断成一个 tag，默认已有 `Enter`，这里追加。写成 Alpine 表达式补一个分隔符再派发 input，因为 runtime 只在 document 上监听 input 一类事件，keydown 到不了 model handler。
     pub fn split_keys(mut self, keys: impl IntoIterator<Item = impl Into<String>>) -> Self {
-        self.split_keys.extend(keys.into_iter().map(Into::into));
+        for key in keys.into_iter().map(Into::into) {
+            if !self.split_keys.contains(&key) {
+                self.split_keys.push(key);
+            }
+        }
         self
     }
 
@@ -200,11 +204,13 @@ impl TagsInput {
         if self.unique {
             input = input.data("livecell-unique", "");
         }
-        let split_options = self.split_options(&separator);
+        let split_options = editable.then(|| self.split_options(&separator));
         if let Some(options) = &split_options {
+            // 不可编辑时不挂按键处理，也不为它加载脚本。
             input = input
                 .attr("x-data", format!("kxedTagsInput({options})"))
-                .attr("x-on:keydown", "keydown($event)");
+                .attr("x-on:keydown", "keydown($event)")
+                .attr("x-on:blur", "blur($event)");
         }
         let clear_label = (editable && !tags.is_empty() && self.clearable.get(&ctx))
             .then(|| self.clear_label.get(&ctx));
@@ -246,16 +252,13 @@ impl TagsInput {
     }
 
     /// 按分隔键把草稿收成 tag 的 `kxedTagsInput` 参数；上限与去重由组件在按键时判断。
-    fn split_options(&self, separator: &str) -> Option<serde_json::Value> {
-        if self.split_keys.is_empty() {
-            return None;
-        }
-        Some(serde_json::json!({
+    fn split_options(&self, separator: &str) -> serde_json::Value {
+        serde_json::json!({
             "keys": self.split_keys,
             "separator": separator,
             "max": self.max_tags,
             "unique": self.unique,
-        }))
+        })
     }
 }
 

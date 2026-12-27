@@ -19,7 +19,7 @@ const item = (name) => `<div class="kxed-menu-row" role="none"><button class="kx
 const items = `${item('Confirm pickup')}${item('Reschedule')}${item('Cancel pickup')}`
 const menu = (key) => `<div class="kxed-menu" id="${key}" data-livecell-key="menu:${key}" x-data="kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})" x-on:click.outside="close()" x-on:keydown.escape="escape($event)">
   <button class="kxed-button kxed-button-default kxed-menu-trigger" type="button" id="${key}-trigger" aria-haspopup="menu" aria-controls="${key}-panel" x-ref="kxedMenuTrigger" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="toggle()">Pickup actions</button>
-  <div id="${key}-panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" aria-labelledby="${key}-trigger" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">${items}</div>
+  <div id="${key}-panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" aria-labelledby="${key}-trigger" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">${items}</div>
 </div>`
 const body = `<div style="padding: 200px 40px 1200px; display: flex; justify-content: flex-end">${menu('pickup')}</div>
   <div style="display: flex; justify-content: flex-end; padding: 0 40px">${menu('row-1')}</div>`
@@ -59,12 +59,12 @@ test('收起途中的服务端重绘不掐断菜单的淡出', async () => {
     await reaches(page, '#pickup-panel', true)
     await page.waitForFunction(() => document.getElementById('pickup-panel').getAnimations().length === 0)
     await page.click('#pickup-trigger')
-    await page.waitForFunction(() => document.getElementById('pickup-panel').classList.contains('kxed-motion-slide-leave'))
+    await page.waitForFunction(() => document.getElementById('pickup-panel').classList.contains('kxed-motion-pop-leave'))
     const leaving = await page.evaluate(
       (html) =>
         [1, 2, 3].map(() => {
           window.Kxed.patchDomTree(document.getElementById('pickup'), html)
-          return document.getElementById('pickup-panel').classList.contains('kxed-motion-slide-leave')
+          return document.getElementById('pickup-panel').classList.contains('kxed-motion-pop-leave')
         }),
       menu('pickup'),
     )

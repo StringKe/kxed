@@ -12,7 +12,7 @@ fn avatar_with_image_renders_fallback_and_image() {
     assert!(html.starts_with("<span class=\"kxed-avatar"), "{html}");
     assert_eq!(attribute(&html, "role"), Some("img"));
     assert_eq!(attribute(&html, "aria-label"), Some("Ada Lovelace"));
-    assert_eq!(attribute(&html, "data-kxed-size"), None);
+    assert_eq!(attribute(&html, "data-kxed-size"), Some("md"));
     assert!(
         html.contains("<span class=\"kxed-avatar-fallback\" aria-hidden=\"true\">AL</span>"),
         "{html}"
@@ -64,10 +64,10 @@ fn avatar_empty_name_falls_back_to_question_mark_and_gray() {
 #[test]
 fn avatar_size_and_shape_toggle_attributes() {
     let large_square = Avatar::make("Ada")
-        .size(Size::Md)
+        .size(Size::Lg)
         .square()
         .render_to_string();
-    assert_eq!(attribute(&large_square, "data-kxed-size"), Some("md"));
+    assert_eq!(attribute(&large_square, "data-kxed-size"), Some("lg"));
     assert!(
         large_square.contains("kxed-avatar-square"),
         "{large_square}"
@@ -77,10 +77,9 @@ fn avatar_size_and_shape_toggle_attributes() {
 }
 
 #[test]
-fn avatar_color_is_stable_for_the_same_name_and_overridable() {
+fn avatar_color_defaults_to_gray_and_is_overridable() {
     let first = Avatar::make("Repeatable Name").render_to_string();
-    let second = Avatar::make("Repeatable Name").render_to_string();
-    assert_eq!(first, second);
+    assert!(first.contains("kxed-color-gray"), "{first}");
     let overridden = Avatar::make("Repeatable Name")
         .color(Color::Danger)
         .render_to_string();

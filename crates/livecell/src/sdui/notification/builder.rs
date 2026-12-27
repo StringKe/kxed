@@ -23,7 +23,7 @@ pub struct Notification {
 }
 
 impl Notification {
-    /// 唯一构造入口，默认 level 是 `info`、时长 5 秒、不带语义色。
+    /// 唯一构造入口，默认 level 是 `info`、时长 4 秒、不带语义色。
     pub fn make(title: impl Into<String>) -> Self {
         Self {
             level: LEVEL_INFO.to_string(),

@@ -143,11 +143,7 @@ impl SelectFilter {
             .attr("x-on:keydown.enter.prevent", "open = !open")
             .attr("x-on:keydown.space.prevent", "open = !open")
             .attr("x-on:keydown.arrow-down.prevent", "open = true");
-        let dropdown_attrs = crate::sdui::overlay::DROPDOWN_TRANSITION
-            .into_iter()
-            .fold(AttrBag::new(), |panel, (name, value)| {
-                panel.attr(name, value)
-            })
+        let dropdown_attrs = AttrBag::new()
             .attr("id", &list_id)
             .class("kxed-select-dropdown")
             .role("listbox")

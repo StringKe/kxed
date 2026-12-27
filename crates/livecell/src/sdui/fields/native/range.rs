@@ -1,7 +1,6 @@
 //! RangePicker：显示起止两段文字的触发按钮、自定义区间月历浮层与一个承载整值的隐藏载体。
 //! browser runtime 的 date-range 插件负责翻月、两次点选区间并把两端拼成 `start/end` 写进载体后派发 input/change；顺序、完整性与边界由服务端规则复核。
 
-use super::calendar::icons;
 use super::picker_input;
 use super::range_calendar::{self, Part};
 use super::range_presets::{self, RangePreset};
@@ -242,7 +241,7 @@ impl RangePicker {
                         {prefix.as_deref().map(|p| view! {
                             <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(p)}</span>
                         })}
-                        {Lazy::new(|s| picker_input::render_trigger(&trigger, icons::open(), |s| {
+                        {Lazy::new(|s| picker_input::render_trigger(&trigger, |s| {
                             range_calendar::render_range_text(start_ref, separator_ref, end_ref, s);
                         }, s))}
                         {clear_btn.as_ref()}

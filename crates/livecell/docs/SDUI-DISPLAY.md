@@ -55,7 +55,7 @@ fn json_view() -> impl View {
 | `JsonView` / `render_json` | 只读 JSON 树（供 `JsonEntry`/`JsonColumn` 复用）。支持 `expand_depth`、`max_depth`/`max_items`/`max_string`/`max_nodes` 与 `data-json-path` 复制（`without_copy_paths()` 关） |
 | `Kbd` | `Kbd::make("K")` 或组合键 `Kbd::keys(["Ctrl", "K"])`，渲染嵌套 `<kbd>` |
 | `Highlight` / `highlight` | 转义前按字符不区分大小写匹配词组并包裹 `<mark>` |
-| `Spoiler::make(key)` | 超出 `max_height` 时折叠内容并显示带 `aria-expanded` / `aria-controls` 的展开按钮 |
+| `Spoiler::make(key)` | 超出 `max_height`（缺省 100px）时折叠内容并显示带 `aria-expanded` / `aria-controls` 的展开按钮 |
 
 ### 列表
 
@@ -85,13 +85,13 @@ fn badges(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | 组件 | 常用配置与行为 |
 | --- | --- |
-| `Badge::make(text)` | 支持 `color(Color)`、`size(Size)`（18/22/26px）与 `variant`（`BadgeVariant::Filled`/`Light`/`Outline`/`Dot`，`dot()` 为简写） |
+| `Badge::make(text)` | 支持 `color(Color)`、`size(Size)`（xs 到 xl 高 16/18/20/26/32px，默认 md）与 `variant`（`BadgeVariant::Filled`/`Light`/`Outline`/`Dot`，`dot()` 为简写） |
 | `Burger::make(aria_label)` | 三线菜单键：无底色、无 hover 底，`opened()` 或 `opened_if(bool)` 时中线消失、上下两线转成 X。`size(Size)` 的线条宽 12/18/24/34/42px（默认 md），点击区是线宽加 `--kxed-spacing-xs`（10px）。线色亮色为黑、暗色为白，过渡 300ms（`--kxed-duration-slow`）、ease 缓动。Panel 顶栏在窄屏用它的 sm 档开合抽屉，X 形与 `aria-expanded` 绑同一个 Alpine 状态 |
 | `Tag::make(text)` | 复用 `kxed-tag` 样式，支持 `color`、`size`。调用 `close_action(action)`、`close_arguments(values)`、`close_label`（默认 `Remove tag`）后渲染可点击移除按钮 |
-| `Indicator::make(content)` | 在四角（`IndicatorPosition::TopEnd`/`TopStart`/`BottomEnd`/`BottomStart`）叠圆点或 `value(n)` 数字（超 `max` 99 显 `99+`，0 隐藏，`with_zero()` 显示，`label` 给读屏名） |
+| `Indicator::make(content)` | 在四角（`IndicatorPosition::TopEnd`/`TopStart`/`BottomEnd`/`BottomStart`）叠 10px 圆点或 `value(n)` 数字，默认主色（超 `max` 99 显 `99+`，0 照常显示，`without_zero()` 隐藏，`label` 给读屏名） |
 | `Divider` | `Divider::make()` 水平线（支持 `label` 与 `DividerLabelPosition::Left`/`Center`/`Right`）。`Divider::vertical()` 输出带 `aria-orientation="vertical"` 的垂直分隔线 |
 | `Code` | `Code::inline(text)` 与 `Code::block(text)`（纯文本转义，`syntax(name)` 写 `data-language`，`copyable()` 加统一的复制键，见 `LIVECELL.md` 的 `data-livecell-copy`；行内形态用 `weight(TextWeight)` 取字重档） |
-| `CopyButton::make(text)` | 点击把 `text` 写进剪贴板的灰色图标键，复制成功后换勾并显示「已复制」。`label(..)` 改悬停说明与可访问名（默认 i18n `sdui-copy`），`copied_label(..)` 改复制成功后的文案（默认 i18n `sdui-copied`），`size(Size)` 指定档位。自带所需脚本与样式 |
+| `CopyButton::make(text)` | 点击把 `text` 写进剪贴板的灰色图标键，复制成功后换勾并显示「已复制」。不带悬停说明。`label(..)` 改可访问名（默认 i18n `sdui-copy`），`copied_label(..)` 改复制成功后通知与状态区的文案（默认 i18n `sdui-copied`），`size(Size)` 指定档位。自带所需脚本与样式 |
 | `TextBlock::make(text)` | 排版文本，默认 `<p>`，文本转义。`size(Size)`（`Xs` 到 `Xl`，默认 `Md`）、`weight(TextWeight::Regular/Medium/Bold)`、`dimmed()` 次要色、`span()` 改行内、`truncate()` 单行省略，全部走 token，自定义页面不必写内联样式 |
 | `MoneyValue::make(value)` | 独立金额文本，`value` 是最小货币单位整数或数字字符串，格式化与表格 `MoneyColumn`、`MoneyEntry` 一致：`currency(Currency)`、`signed()`、`colored()`；无法解析时显示 `EmptyValue` |
 | `MoneyValue::decimal(amount, code)` | `amount` 是已格式化的十进制字符串（如 `"1234.50"`），`code` 是币种代码字符串，其余 builder 同上。代码不合法或无法识别时不报错，按两位小数输出数字并在后面带上转义后的原代码（标记带 `data-kxed-money-unknown-currency`） |
@@ -144,7 +144,7 @@ fn order_card(view_all_link: PreEscaped<String>, cover_image_html: PreEscaped<St
 ```
 
 - **外观与尺寸** `surface(Surface)` 控制外框（见[容器外观](SDUI-LAYOUT.md#容器外观)），`hoverable()` 悬停时边框加深，`href(url)` 让整张卡片渲染成 `<a href>`（`is_safe_href` 校验，被拒时退回普通卡片；HTML 不允许 `<a>` 嵌套链接或按钮，设了 href 的卡片里不要放 `extra`、正文或 `footer` 交互控件），`size(Size)` 切换头部高度、字号与内边距（见[尺寸表](SDUI.md#尺寸体系)），`loading(closure)` 为真时仅将正文替换为 `Skeleton`。
-- **分区排版** `extra` 始终贴头部行尾。正文为单列 grid（头像组、浮层锚点等块级元素勿放进 `<p>`）。`CardSection` 默认抵消内边距贴满卡片左右边缘，`inherit_padding()` 保留内边距，`divided()` 添加上下分隔线。
+- **分区排版** `extra` 始终贴头部行尾。正文为单列 grid（头像组、浮层锚点等块级元素勿放进 `<p>`）。`CardSection` 抵消内边距贴满卡片边缘且自身不带内边距，`inherit_padding()` 补回卡片的左右内边距，`divided()` 添加上下分隔线（贴着卡片边的那条省略）。
 
 ### Avatar 与 Image
 
@@ -188,8 +188,8 @@ fn media(members: &[Member], product: &Product) {
 }
 ```
 
-- **`Avatar` 与 `AvatarGroup`** `Avatar::make(name)` 提取首字母、`alt` 与哈希底色（`color` 覆盖），支持 `src`、`size`、`square()`。`AvatarGroup` 超 `max` 折为 `+k` 徽标，Tooltip 用 `sdui-avatar-more` 列出余项。
-- **`Image::make(src, alt)`** `alt` 必填，默认带 `loading="lazy"`。`src` 放行 `is_safe_href` 通过的地址与 `data:image/` 开头的地址（含 `data:image/svg+xml;base64,...`，`<img>` 里的 SVG 不执行脚本），其他 `data:` 仍拒绝；应用的 CSP 须允许 `img-src data:`。支持 `fit(ImageFit)`、`dimensions(width, height)`（宽容器内保持设定尺寸，父宽更窄时按比例等比收缩，图片本体与占位均锁在框内不溢出）、带单位长度的 `radius(...)`、`rounded()`、`circle()`、包裹 `<figure>` 的 `caption(...)` 与失败占位 `fallback(...)`。
+- **`Avatar` 与 `AvatarGroup`** `Avatar::make(name)` 提取首字母与 `alt`，底色缺省灰色（`color` 覆盖），尺寸缺省 `Size::Md`，支持 `src`、`size`、`square()`。`AvatarGroup` 超 `max` 折为 `+k` 徽标，Tooltip 用 `sdui-avatar-more` 列出余项。
+- **`Image::make(src, alt)`** `alt` 必填，默认带 `loading="lazy"`。`src` 放行 `is_safe_href` 通过的地址与 `data:image/` 开头的地址（含 `data:image/svg+xml;base64,...`，`<img>` 里的 SVG 不执行脚本），其他 `data:` 仍拒绝；应用的 CSP 须允许 `img-src data:`。支持 `fit(ImageFit)`、`dimensions(width, height)`（宽容器内保持设定尺寸，父宽更窄时按比例等比收缩，图片本体与占位均锁在框内不溢出）、带单位长度的 `radius(...)`、`rounded()`、`circle()`、包裹 `<figure>` 的 `caption(...)` 与失败占位 `fallback(...)`。没给 `dimensions` 时图片铺满所在容器宽度。
 
 ### 分页
 
@@ -272,7 +272,7 @@ ctx.render(Pagination::make(&self.pager).with_edges().with_total_count())
 
 `Collapse`、`Tabs`、`Wizard` 与 `FlowSteps` 用于组织分组折叠、多页签切换、分步表单向导与只读业务进度。
 
-手风琴折叠面板（同时仅展开一项）。
+折叠面板缺省同一时刻只展开一项，箭头在标题行末端、展开时旋转 180 度，缺省外观只有面板下边线。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -281,6 +281,7 @@ fn collapse(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
         Collapse::make("faq")
             .panel(
                 CollapsePanel::make("billing", "计费是怎么算的？")
+                    .icon(Icon::Receipt)
                     .schema(Schema::new().view(view! { "按席位、按月计费。" })),
             )
             .panel(
@@ -288,10 +289,21 @@ fn collapse(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
                     .schema(Schema::new().view(view! { "可以，支持 CSV 或 JSON。" })),
             )
             .open(vec!["billing".to_owned()])
-            .accordion(),
+            .surface(Surface::Separated),
     )
 }
 ```
+
+| `surface` | 外观 |
+| --- | --- |
+| `Surface::Plain`（缺省） | 没有外框，每个面板只有下边线，悬停标题有底色 |
+| `Surface::Card` | 外框加圆角，面板间共用分隔线，展开的面板铺底，悬停标题有底色 |
+| `Surface::Filled` | 没有线条，展开的面板铺底并带圆角 |
+| `Surface::Separated` | 每个面板单独铺底成块、块间距 16px，展开的块换成页面底色加描边 |
+
+`Surface::Auto` 在最外层同 `Card`，嵌在 `card`、`filled` 或 `auto` 容器里同 `Plain`。
+
+默认同一时刻只展开一项，`.multiple()` 允许多项同时展开。焦点在标题上时，上下方向键在同一组的标题间移动并循环，Home 与 End 跳到首尾，禁用的面板跳过。
 
 支持方向键、Home 与 End 切换的页签。
 
@@ -338,8 +350,8 @@ fn steps(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | 组件 | 状态管理与常用配置 |
 | --- | --- |
-| `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）。支持 `accordion()`、`live()`（`change` 解出 `CollapseChange`）、`extra`、`disabled`、`surface` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)）。服务端校验失败时，自动展开所有含错误的面板并聚焦第一个出错字段；`accordion()` 只展开第一个有错误的面板，`disabled` 面板保持原样。可折叠分节与收起的 Repeater、Builder 条目同样处理。面板与可折叠分节的开合还没送到服务端时，重绘保留浏览器里的状态 |
-| `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`（`tabs.css`）。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。分组与筛选见下文 |
+| `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）；Repeater、Builder 条目与弹窗里的组各自互斥，路径在组名后多一段条目或弹窗作用域。单开时用户展开的面板优先于默认展开项。支持 `multiple()`、`live()`（`change` 解出 `CollapseChange`）、面板的 `icon`、`extra` 与 `disabled`、`surface` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)）。服务端校验失败时，单开的组只展开第一个有错误的面板，`multiple()` 的组展开所有含错误的面板，并聚焦第一个出错字段；`disabled` 面板保持原样。可折叠分节与收起的 Repeater、Builder 条目同样处理。面板与可折叠分节的开合还没送到服务端时，重绘保留浏览器里的状态 |
+| `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`（`tabs.css`）。页签多于容器宽度时换行，带分组的页签条改为横向滚动。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。分组与筛选见下文 |
 | `Wizard` + `Step` | 带 `StepStatus`（`Finish`/`Process`/`Wait`/`Error`，`status_label`），支持 `vertical()`、`size`、`variant`（`Dot`/`Navigation`），键 `sdui-wizard-back`/`next` |
 | `FlowSteps` + `FlowStep` | 只读步骤条（36rem 以下自动竖排）。`FlowStep::at(iso)` 输出本地化 `<time data-livecell-local-time>`，无时刻时用 `description(text)`，当前步标 `aria-current="step"` |
 

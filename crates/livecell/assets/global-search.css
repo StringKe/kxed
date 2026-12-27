@@ -116,12 +116,12 @@
 .kxed-global-search-panel {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
-  top: calc(100% + var(--kxed-space-1));
+  top: calc(100% + var(--kxed-space-2));
   inset-inline: 0;
   max-height: var(--kxed-panel-max-height);
   transform-origin: top;
   overflow-y: auto;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
   background: var(--kxed-surface-elevated);

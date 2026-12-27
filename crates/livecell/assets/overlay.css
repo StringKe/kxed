@@ -1,4 +1,4 @@
-/* 锚点浮层：Popconfirm、Popover、HoverCard、Tooltip 与 Affix。开合由 Alpine 的 x-show 加 x-transition 控制，进入与离开都按 motion.css 的 zoom、fade 一对播放；锚点型浮层以 .kxed-overlay-anchor 为定位上下文。Drawer 样式在 drawer.css。 */
+/* 锚点浮层：Popconfirm、Popover、HoverCard、Tooltip 与 Affix。开合由 Alpine 的 x-show 加 x-transition 控制，进入与离开都按 motion.css 的 pop 播放；锚点型浮层以 .kxed-overlay-anchor 为定位上下文。Drawer 样式在 drawer.css。 */
 
 .kxed-overlay-anchor {
   position: relative;
@@ -7,12 +7,14 @@
 
 /* 锚点浮层常挂在不折行的表格行操作与按钮里，面板正文不继承 nowrap。 */
 .kxed-overlay-panel {
+  --kxed-anchor-gap: var(--kxed-space-2);
   position: absolute;
   z-index: var(--kxed-z-dropdown);
   white-space: normal;
 }
 
 .kxed-tooltip-panel {
+  --kxed-anchor-gap: var(--kxed-tooltip-offset);
   position: absolute;
   z-index: var(--kxed-z-tooltip);
   white-space: normal;
@@ -30,7 +32,7 @@
 /* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。缩放原点指向触发器。 */
 .kxed-overlay-panel[data-placement="bottom"],
 .kxed-tooltip-panel[data-placement="bottom"] {
-  top: calc(100% + var(--kxed-space-2));
+  top: calc(100% + var(--kxed-anchor-gap));
   left: 50%;
   translate: -50% 0;
   transform-origin: top center;
@@ -38,7 +40,7 @@
 
 .kxed-overlay-panel[data-placement="top"],
 .kxed-tooltip-panel[data-placement="top"] {
-  bottom: calc(100% + var(--kxed-space-2));
+  bottom: calc(100% + var(--kxed-anchor-gap));
   left: 50%;
   translate: -50% 0;
   transform-origin: bottom center;
@@ -54,13 +56,13 @@
 
 .kxed-overlay-panel[data-placement="start"],
 .kxed-tooltip-panel[data-placement="start"] {
-  inset-inline-end: calc(100% + var(--kxed-space-2));
+  inset-inline-end: calc(100% + var(--kxed-anchor-gap));
   transform-origin: center right;
 }
 
 .kxed-overlay-panel[data-placement="end"],
 .kxed-tooltip-panel[data-placement="end"] {
-  inset-inline-start: calc(100% + var(--kxed-space-2));
+  inset-inline-start: calc(100% + var(--kxed-anchor-gap));
   transform-origin: center left;
 }
 
@@ -105,7 +107,7 @@
 .kxed-overlay-panel {
   width: max-content;
   max-width: min(22rem, calc(100vw - 2 * var(--kxed-space-4)));
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-3) var(--kxed-space-4);
   background: var(--kxed-surface-elevated);
@@ -117,16 +119,16 @@
   outline: none;
 }
 
-/* 锚点浮层进入 mid、离开 fast，Tooltip 两头都是 fast；无论 motion.css 用 transition 还是 animation 实现都按这里定档。 */
-.kxed-overlay-panel.kxed-motion-zoom-enter {
-  transition-duration: var(--kxed-duration-mid);
-  animation-duration: var(--kxed-duration-mid);
+/* Popover 与 HoverCard 正文沿用页面正文字号；确认气泡仍用小一号。 */
+.kxed-popover-panel,
+.kxed-hover-card-panel {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
 }
 
-.kxed-overlay-panel.kxed-motion-zoom-leave,
-.kxed-tooltip-panel.kxed-motion-zoom-enter,
-.kxed-tooltip-panel.kxed-motion-zoom-leave {
-  transition-duration: var(--kxed-duration-fast);
+/* Tooltip 比其它锚点浮层快一档（Mantine Tooltip 100ms）。 */
+.kxed-tooltip-panel.kxed-motion-pop-enter,
+.kxed-tooltip-panel.kxed-motion-pop-leave {
   animation-duration: var(--kxed-duration-fast);
 }
 
@@ -164,12 +166,12 @@
   width: max-content;
   max-width: 18rem;
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-1) var(--kxed-space-2);
+  padding: calc(var(--kxed-spacing-xs) / 2) var(--kxed-spacing-xs);
   background: var(--kxed-tooltip-bg);
   color: var(--kxed-tooltip-fg);
   box-shadow: var(--kxed-shadow-md);
   font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-line-height-md);
   pointer-events: none;
 }
 
@@ -177,7 +179,7 @@
   display: inline-block;
 }
 
-/* 箭头照 Mantine 的 FloatingArrow：转 45° 的方块一半伸出面板，clip-path 只留伸出的三角，尖角带圆角。水平位置由 Floating UI 的 arrow 中间件算好写进 left，面板贴视口边平移后箭头仍对准触发器；朝向按实际落点 data-kxed-placement 取，翻到下方后箭头跟着换到上沿。 */
+/* 箭头照 Mantine 的 FloatingArrow：转 45° 的方块一半伸出面板，clip-path 只留伸出的三角。水平位置由 Floating UI 的 arrow 中间件算好写进 left，面板贴视口边平移后箭头仍对准触发器；朝向按实际落点 data-kxed-placement 取，翻到下方后箭头跟着换到上沿。 */
 .kxed-tooltip-arrow {
   position: absolute;
   width: var(--kxed-tooltip-arrow-size);
@@ -188,13 +190,11 @@
 
 .kxed-tooltip-panel[data-kxed-placement="top"] > .kxed-tooltip-arrow {
   bottom: calc(var(--kxed-tooltip-arrow-size) / -2);
-  border-bottom-right-radius: var(--kxed-tooltip-arrow-radius);
   clip-path: polygon(0 100%, 100% 100%, 100% 0);
 }
 
 .kxed-tooltip-panel[data-kxed-placement="bottom"] > .kxed-tooltip-arrow {
   top: calc(var(--kxed-tooltip-arrow-size) / -2);
-  border-top-left-radius: var(--kxed-tooltip-arrow-radius);
   clip-path: polygon(0 100%, 0 0, 100% 0);
 }
 
@@ -221,6 +221,7 @@
 .kxed-affix-container[data-affix="fixed-end"],
 .kxed-affix-container[data-affix="fixed-start"] {
   position: fixed;
+  z-index: var(--kxed-z-overlay);
   bottom: var(--kxed-affix-offset, 0);
 }
 

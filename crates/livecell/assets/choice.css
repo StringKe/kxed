@@ -50,16 +50,26 @@
 
 .kxed-select-group {
   display: grid;
-  gap: var(--kxed-space-half);
+  gap: 0;
 }
 
 .kxed-select-group-label {
+  display: flex;
+  align-items: center;
   margin: 0;
-  padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-1);
+  padding: var(--kxed-option-py) var(--kxed-option-px);
   color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-xs);
+  font-size: calc(var(--kxed-option-font-size) * var(--kxed-option-group-font-scale));
   font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-xs);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-select-group-label::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-inline-start: var(--kxed-spacing-xs);
+  background: var(--kxed-popover-border);
 }
 
 .kxed-toggle-on,

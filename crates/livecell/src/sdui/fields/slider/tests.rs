@@ -103,3 +103,18 @@ fn plain_disabled_and_readonly_sliders_set_state_attributes() {
     assert!(readonly.contains("aria-readonly=\"true\""), "{readonly}");
     assert!(readonly.contains("tabindex=\"-1\""), "{readonly}");
 }
+
+#[test]
+fn slider_size_lands_on_the_control_and_defaults_to_md() {
+    let default = Slider::make("volume").render_to_string();
+    assert_eq!(
+        default.matches("data-kxed-size=\"md\"").count(),
+        1,
+        "{default}"
+    );
+
+    let small = Slider::make("volume")
+        .size(crate::sdui::Size::Sm)
+        .render_to_string();
+    assert!(!small.contains("data-kxed-size"), "{small}");
+}

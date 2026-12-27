@@ -19,7 +19,8 @@ export interface FloatingHandle {
   stop(immediate?: boolean): void
 }
 
-const DEFAULT_GAP = 4
+// 浮层离触发元素 8px，即 Mantine Popover 与 Menu 的默认 offset，各处静态定位的 CSS 取同一值。
+const DEFAULT_GAP = 8
 const DEFAULT_MARGIN = 8
 const HIDE_TIMEOUT_MS = 350
 /** 面板里的箭头元素；样式在 overlay.css，位置由 Floating UI 的 arrow 中间件算。 */

@@ -1,7 +1,6 @@
 //! 自定义取色器：Mantine 风格圆角色块触发器、可编辑 `#RRGGBB` 文本框与 2D 色板/色相滑轨/预设色卡浮层。
 //! 彻底不渲染浏览器原生 `<input type="color">`，由 `custom-color-time.ts` 维护 HSV <-> HEX 双向同步。
 
-use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
     field::{Field, FieldChrome},
@@ -127,7 +126,7 @@ impl ColorPicker {
                 ),
             );
 
-        let popover = slide_motion(AttrBag::new())
+        let popover = AttrBag::new()
             .id(&popover_id)
             .class(COLOR_POPOVER.default_classes())
             .attr("x-show", "open")

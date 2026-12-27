@@ -91,7 +91,7 @@ test('状态点徽标明暗两档底色与描边取 gray-4 与 dark-5', async ()
 })
 
 test('带复制键的单行代码块不比悬浮的复制键矮', async () => {
-  const copy = '<span class="kxed-action-tooltip"><button type="button" class="kxed-button kxed-action-icon kxed-button-subtle" data-kxed-copy-button aria-label="Copy">c</button></span>'
+  const copy = '<button type="button" class="kxed-button kxed-action-icon kxed-button-subtle" data-kxed-copy-button aria-label="Copy">c</button>'
   const body = `<dl class="kxed-infolist" style="width:360px"><div class="kxed-infolist-entry"><dt class="kxed-infolist-entry-label">J</dt><dd class="kxed-infolist-entry-value"><pre class="kxed-infolist-code"><code>{}</code></pre>${copy}</dd></div></dl>`
   const { page, close } = await openPage(browser, body, { head: head(), viewport: { width: 600, height: 400 }, runtime: false })
   try {

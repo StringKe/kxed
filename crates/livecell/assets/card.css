@@ -2,7 +2,7 @@
 
 /* 列宽下限取 0：单行截断的长标题不把卡片撑宽，卡片宽度只由所在容器决定。 */
 .kxed-card {
-  --kxed-card-pad: var(--kxed-space-4);
+  --kxed-card-pad: var(--kxed-spacing-md);
   display: grid;
   /* 被栅格拉到与同行等高时，头部与正文各留自身高度，不把多出的高度分摊给每一行。 */
   align-content: start;
@@ -14,11 +14,19 @@
 
 /* 档位写在卡片根上，只改头部高度、标题字号与内边距；livecell.css 在根的直接子元素上把控件变量重置回 sm。 */
 .kxed-card[data-kxed-size="xs"] {
-  --kxed-card-pad: var(--kxed-space-3);
+  --kxed-card-pad: var(--kxed-spacing-xs);
 }
 
-.kxed-card:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
-  --kxed-card-pad: var(--kxed-space-5);
+.kxed-card[data-kxed-size="sm"] {
+  --kxed-card-pad: var(--kxed-spacing-sm);
+}
+
+.kxed-card[data-kxed-size="lg"] {
+  --kxed-card-pad: var(--kxed-spacing-lg);
+}
+
+.kxed-card[data-kxed-size="xl"] {
+  --kxed-card-pad: var(--kxed-spacing-xl);
 }
 
 .kxed-card:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
@@ -66,23 +74,19 @@
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-md);
-  letter-spacing: var(--kxed-tracking-tight);
 }
 
-.kxed-card[data-kxed-size="xs"] > .kxed-card-header {
-  min-height: var(--kxed-card-header-height-sm);
-}
+.kxed-card[data-kxed-size="xs"] > .kxed-card-header { min-height: var(--kxed-card-header-height-xs); }
+.kxed-card[data-kxed-size="sm"] > .kxed-card-header { min-height: var(--kxed-card-header-height-sm); }
+.kxed-card[data-kxed-size="lg"] > .kxed-card-header { min-height: var(--kxed-card-header-height-lg); }
+.kxed-card[data-kxed-size="xl"] > .kxed-card-header { min-height: var(--kxed-card-header-height-xl); }
 
-.kxed-card:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) > .kxed-card-header {
-  min-height: var(--kxed-card-header-height-lg);
-}
-
-.kxed-card[data-kxed-size="xs"] > .kxed-card-header > .kxed-card-title {
+.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header > .kxed-card-title {
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
 
-.kxed-card:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) > .kxed-card-header > .kxed-card-title {
+.kxed-card:is([data-kxed-size="lg"], [data-kxed-size="xl"]) > .kxed-card-header > .kxed-card-title {
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
 }
@@ -123,18 +127,31 @@
   padding: var(--kxed-space-3) var(--kxed-card-pad);
 }
 
-/* 负外边距抵消 .kxed-card-body 的内边距，让分区贴满卡片宽度；inherit_padding 取消这层抵消。 */
+/* 负外边距抵消 .kxed-card-body 的内边距，让分区贴满卡片宽度；首尾分区连上下内边距一起抵消，并省掉贴着卡片边的分隔线。 */
 .kxed-card-section {
   margin-inline: calc(-1 * var(--kxed-card-pad));
-  padding-inline: var(--kxed-card-pad);
 }
 
-.kxed-card-section-inset {
-  margin-inline: 0;
-  padding-inline: 0;
+.kxed-card-section-padded {
+  padding-inline: var(--kxed-card-pad);
 }
 
 .kxed-card-section-divided {
   border-block: 1px solid var(--kxed-divider);
-  padding-block: var(--kxed-space-3);
+}
+
+.kxed-card-body > .kxed-card-section:first-child {
+  margin-block-start: calc(-1 * var(--kxed-card-pad));
+  border-block-start: 0;
+}
+
+.kxed-card-body > .kxed-card-section:last-child {
+  margin-block-end: calc(-1 * var(--kxed-card-pad));
+  border-block-end: 0;
+}
+
+/* 相邻分区之间只留一条线：抵掉正文的 gap，后一个不再画上边线。 */
+.kxed-card-body > .kxed-card-section-divided + .kxed-card-section-divided {
+  margin-block-start: calc(-1 * var(--kxed-space-3));
+  border-block-start: 0;
 }

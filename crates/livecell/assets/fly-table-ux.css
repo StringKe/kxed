@@ -75,12 +75,7 @@
   border-bottom: 0;
 }
 
-.kxed-repeater-table .kxed-repeater-row:hover > td,
-.kxed-repeatable-table tbody > tr:hover > td {
-  background: var(--kxed-default-hover);
-}
-
-/* Dashboard TableWidget 卡片表格：与主表格保持同一表头底色、字阶、等宽数字与柔和悬停反馈。 */
+/* Dashboard TableWidget 卡片表格：与主表格保持同一表头底色、字阶与等宽数字。 */
 .kxed-table-widget-scroll {
   overflow-x: auto;
   min-width: 0;
@@ -123,10 +118,6 @@
 
 .kxed-table-widget[data-striped="true"] tbody tr:nth-child(even) > .kxed-table-widget-td {
   background: color-mix(in srgb, var(--kxed-subtle) 45%, var(--kxed-surface));
-}
-
-.kxed-table-widget tbody tr:hover > .kxed-table-widget-td {
-  background: var(--kxed-default-hover);
 }
 
 :is(.kxed-table-widget-th, .kxed-table-widget-td)[data-align="center"] {
@@ -183,8 +174,8 @@
   background: var(--kxed-primary);
 }
 
-/* 单元格焦点态特异性高于行 hover/selected/highlighted/pinned，确保方向键导航清晰可见。 */
-.kxed-table .kxed-table-body .kxed-table-row .kxed-table-cell[data-kxed-cell-focused="true"] {
+/* 单元格焦点态特异性高于行 hover/selected/highlighted/pinned，确保方向键导航清晰可见。指针点击也会聚焦单元格（供方向键与复制起步），只在键盘操作时画出来。 */
+.kxed-table .kxed-table-body .kxed-table-row .kxed-table-cell[data-kxed-cell-focused="true"]:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
   background: color-mix(in srgb, var(--kxed-ring) 18%, var(--kxed-surface));

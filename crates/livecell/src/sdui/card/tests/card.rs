@@ -27,7 +27,9 @@ fn card_renders_header_body_and_footer() {
             .render_to_string(),
     );
     assert!(
-        html.starts_with("<div class=\"kxed-card\" data-kxed-surface=\"auto\">"),
+        html.starts_with(
+            "<div class=\"kxed-card\" data-kxed-size=\"md\" data-kxed-surface=\"auto\">"
+        ),
         "{html}"
     );
     assert!(html.contains("<div class=\"kxed-card-header\">"), "{html}");
@@ -109,10 +111,10 @@ fn card_size_marks_the_root_only() {
         "{small}"
     );
     assert!(small.contains("<div class=\"kxed-card-body\">"), "{small}");
-    let large = card(crate::sdui::Size::Md);
-    assert!(large.contains("data-kxed-size=\"md\""), "{large}");
-    let md = card(crate::sdui::Size::Sm);
-    assert!(!md.contains("data-kxed-size"), "{md}");
+    let large = card(crate::sdui::Size::Lg);
+    assert!(large.contains("data-kxed-size=\"lg\""), "{large}");
+    let sm = card(crate::sdui::Size::Sm);
+    assert!(sm.contains("data-kxed-size=\"sm\""), "{sm}");
 }
 
 #[test]

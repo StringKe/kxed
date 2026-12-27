@@ -1,17 +1,14 @@
 use super::TimeStep;
 use crate::sdui::fields::native::picker_input::tab_stop;
-use crate::sdui::schema::{ClosureCtx, ElementKind};
+use crate::sdui::schema::ElementKind;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
 const TIME_PRESETS: ElementKind = ElementKind::new("kxed-time-presets");
 const TIME_PRESET: ElementKind = ElementKind::new("kxed-time-preset");
 const TIME_COLUMNS: ElementKind = ElementKind::new("kxed-time-columns");
 const TIME_COL: ElementKind = ElementKind::new("kxed-time-col");
-const TIME_COL_HEAD: ElementKind = ElementKind::new("kxed-time-col-head");
 const TIME_COL_LIST: ElementKind = ElementKind::new("kxed-time-col-list");
 const TIME_CELL: ElementKind = ElementKind::new("kxed-time-cell");
-const TIME_FOOTER: ElementKind = ElementKind::new("kxed-time-footer");
-const TIME_DONE: ElementKind = ElementKind::new("kxed-time-done");
 
 /// 声明了候选列表时渲染快捷芯片条；越界项禁用，空列表不输出任何节点。
 pub(crate) fn render_presets(
@@ -102,10 +99,10 @@ pub(super) fn render_columns(
     sink.render(view! {
         <div class={TIME_COLUMNS.default_classes()}>
             {Lazy::new(|s| {
-                render_column("HH", "hour", &hours, cur_h, s);
-                render_column("MM", "minute", &minutes, cur_m, s);
+                render_column("hour", &hours, cur_h, s);
+                render_column("minute", &minutes, cur_m, s);
                 if spec.seconds {
-                    render_column("SS", "second", &seconds, cur_s, s);
+                    render_column("second", &seconds, cur_s, s);
                 }
             })}
         </div>
@@ -114,7 +111,6 @@ pub(super) fn render_columns(
 
 /// 每列各有一个 Tab 停靠点（已选或第一个可用），列内由方向键移动。
 fn render_column(
-    heading: &str,
     part: &str,
     cells: &[(u32, bool)],
     current: Option<u32>,
@@ -123,7 +119,6 @@ fn render_column(
     let stop = tab_stop(cells.iter().copied(), current, None);
     sink.render(view! {
         <div class={TIME_COL.default_classes()}>
-            <span class={TIME_COL_HEAD.default_classes()} aria-hidden="true">{heading}</span>
             <div class={TIME_COL_LIST.default_classes()}>
                 {Lazy::new(|s| {
                     for (value, blocked) in cells {
@@ -158,22 +153,6 @@ fn render_cell(
         >
             {&text}
         </button>
-    });
-}
-
-pub(super) fn render_footer(ctx: &ClosureCtx<'_>, interactive: bool, sink: &mut RenderSink<'_>) {
-    let label = ctx.sdui("sdui-confirm");
-    sink.render(view! {
-        <div class={TIME_FOOTER.default_classes()}>
-            <button
-                type="button"
-                class={TIME_DONE.default_classes()}
-                x-on:click="open = false"
-                disabled={!interactive}
-            >
-                {&label}
-            </button>
-        </div>
     });
 }
 

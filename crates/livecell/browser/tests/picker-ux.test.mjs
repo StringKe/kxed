@@ -35,7 +35,7 @@ test('DatePicker closes reliably on Escape during enter transition, after settle
         <button id="date-btn" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span class="kxed-date-input-text" data-kxed-date-text>2026-04-03</span></button>
         <input type="text" hidden data-kxed-carrier value="2026-04-03">
       </div>
-      <div id="cal" class="kxed-calendar" data-kxed-calendar-view="day" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">${days}</div>
+      <div id="cal" class="kxed-calendar" data-kxed-calendar-view="day" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">${days}</div>
     </div>`
   await within(body, async (page) => {
     await page.click('#date-btn')

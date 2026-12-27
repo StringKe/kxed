@@ -62,18 +62,16 @@ fn number_input_renders_custom_stepper_without_native_number_type() {
     assert!(html.contains("data-step=\"0.5\""), "{html}");
     assert!(html.contains("data-kxed-number-step=\"up\""), "{html}");
     assert!(html.contains("data-kxed-number-step=\"down\""), "{html}");
-    for locked in [
-        NumberInput::make("qty").disabled().render_to_string(),
-        NumberInput::make("qty").readonly().render_to_string(),
+    let locked = NumberInput::make("qty").disabled().render_to_string();
+    for marker in [
+        "data-kxed-number-step=\"up\"",
+        "data-kxed-number-step=\"down\"",
     ] {
-        for marker in [
-            "data-kxed-number-step=\"up\"",
-            "data-kxed-number-step=\"down\"",
-        ] {
-            let at = locked.find(marker).expect("stepper button");
-            let start = locked[..at].rfind('<').unwrap();
-            let end = at + locked[at..].find('>').unwrap();
-            assert!(locked[start..end].contains(" disabled"), "{locked}");
-        }
+        let at = locked.find(marker).expect("stepper button");
+        let start = locked[..at].rfind('<').unwrap();
+        let end = at + locked[at..].find('>').unwrap();
+        assert!(locked[start..end].contains(" disabled"), "{locked}");
     }
+    let readonly = NumberInput::make("qty").readonly().render_to_string();
+    assert!(!readonly.contains("data-kxed-number-step"), "{readonly}");
 }

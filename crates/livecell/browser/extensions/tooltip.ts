@@ -6,8 +6,9 @@ const TOOLTIP_SELECTOR = '[data-kxed-tooltip-text], [data-kxed-tooltip]'
 const PANEL_SELECTOR = ':scope > .kxed-tooltip-panel'
 const OPEN_ATTR = 'data-open'
 const SINGLETON_ID = 'kxed-tooltip-singleton'
-// 带箭头的面板照 Mantine Tooltip：与触发器居中对齐，间距是默认 offset 5px 加箭头边长（--kxed-tooltip-arrow-size，8px）的一半。
-const ARROW_FLOATING: FloatingOptions = { preferAlign: 'center', gap: 9 }
+// 间距照 Mantine Tooltip 的 offset 5px（CSS 侧是 --kxed-tooltip-offset）；带箭头时与触发器居中对齐，再加箭头边长（--kxed-tooltip-arrow-size，4px）的一半。
+const PLAIN_FLOATING: FloatingOptions = { gap: 5 }
+const ARROW_FLOATING: FloatingOptions = { preferAlign: 'center', gap: 7 }
 
 interface TooltipEntry {
   open: boolean
@@ -110,8 +111,8 @@ export const tooltipPlugin: KxedPlugin = {
       const attrClose = parseDelayAttr(anchor, 'data-kxed-close-delay')
       const style = attrOpen === undefined || attrClose === undefined ? getComputedStyle(anchor) : null
       entry.delays = {
-        open: attrOpen ?? cssMilliseconds(style!, '--kxed-delay-hover-open'),
-        close: attrClose ?? cssMilliseconds(style!, '--kxed-delay-hover-close'),
+        open: attrOpen ?? cssMilliseconds(style!, '--kxed-delay-tooltip-open'),
+        close: attrClose ?? cssMilliseconds(style!, '--kxed-delay-tooltip-close'),
       }
       return entry.delays
     }
@@ -161,7 +162,7 @@ export const tooltipPlugin: KxedPlugin = {
           panel.dataset.placement = anchor.getAttribute('data-kxed-tooltip-placement') || 'top'
           panel.hidden = false
           entry.floating?.stop(true)
-          entry.floating = attachFloating(anchor, panel)
+          entry.floating = attachFloating(anchor, panel, PLAIN_FLOATING)
           queueMicrotask(() => {
             if (entry.open && singletonOwner === anchor && anchor.isConnected) entry.floating?.update()
           })
@@ -176,7 +177,7 @@ export const tooltipPlugin: KxedPlugin = {
         const trigger = resolveTrigger(anchor, panel)
         panel.hidden = false
         entry.floating?.stop(true)
-        entry.floating = attachFloating(trigger, panel, panel.querySelector(ARROW_SELECTOR) ? ARROW_FLOATING : {})
+        entry.floating = attachFloating(trigger, panel, panel.querySelector(ARROW_SELECTOR) ? ARROW_FLOATING : PLAIN_FLOATING)
         queueMicrotask(() => {
           if (entry.open && anchor.isConnected) entry.floating?.update()
         })

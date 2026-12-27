@@ -3,7 +3,7 @@
 use super::{SemiCircleLabelPosition, SemiCircleOrientation, SemiCircleProgress};
 use crate::sdui::Color;
 
-const FULL_UP: &str = "M 4 50 A 46 46 0 0 1 96 50";
+const FULL_UP: &str = "M 3 50 A 47 47 0 0 1 97 50";
 
 fn render(progress: SemiCircleProgress) -> String {
     progress.render_to_string()
@@ -27,9 +27,9 @@ fn half_way_ends_the_arc_at_the_top_of_the_semicircle() {
     assert_eq!(attribute(&html, "aria-valuetext"), Some("50%"));
     assert_eq!(attribute(&html, "data-orientation"), Some("up"));
     assert!(html.contains("viewBox=\"0 0 100 50\""));
-    assert!(html.contains("stroke-width=\"8\""));
+    assert!(html.contains("stroke-width=\"6\""));
     assert!(html.contains(&format!("d=\"{FULL_UP}\"")));
-    assert!(html.contains("d=\"M 4 50 A 46 46 0 0 1 50 4\""));
+    assert!(html.contains("d=\"M 3 50 A 47 47 0 0 1 50 3\""));
     assert!(html.contains("width:200px"));
     assert!(
         html.contains("<!--kx:t-->50%<!--/kx:t--></text>"),
@@ -73,11 +73,11 @@ fn orientation_and_fill_direction_move_the_endpoints_and_flip_the_sweep() {
     );
 
     assert_eq!(attribute(&down, "data-orientation"), Some("down"));
-    assert!(down.contains("d=\"M 4 0 A 46 46 0 0 0 96 0\""));
-    assert!(down.contains("d=\"M 4 0 A 46 46 0 0 0 50 46\""));
-    assert!(mirrored.contains("d=\"M 96 50 A 46 46 0 0 0 4 50\""));
-    assert!(mirrored.contains("d=\"M 96 50 A 46 46 0 0 0 50 4\""));
-    assert_eq!(both.matches("d=\"M 96 0 A 46 46 0 0 1 4 0\"").count(), 2);
+    assert!(down.contains("d=\"M 3 0 A 47 47 0 0 0 97 0\""));
+    assert!(down.contains("d=\"M 3 0 A 47 47 0 0 0 50 47\""));
+    assert!(mirrored.contains("d=\"M 97 50 A 47 47 0 0 0 3 50\""));
+    assert!(mirrored.contains("d=\"M 97 50 A 47 47 0 0 0 50 3\""));
+    assert_eq!(both.matches("d=\"M 97 0 A 47 47 0 0 1 3 0\"").count(), 2);
 }
 
 #[test]
@@ -151,6 +151,6 @@ fn the_visible_label_is_escaped_positioned_and_reused_as_value_text() {
         Some("&lt;b&gt;60%&lt;/b&gt;")
     );
     assert!(bottom.contains("y=\"48\""));
-    assert!(center.contains("y=\"31.67\""));
-    assert!(bowl.contains("y=\"12.5\""));
+    assert!(center.contains("y=\"29.17\""));
+    assert!(bowl.contains("y=\"8\""));
 }

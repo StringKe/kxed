@@ -68,8 +68,13 @@ function calendarNavButton(calendar: HTMLElement, direction: -1 | 1): HTMLButton
   return button && !button.disabled ? button : null
 }
 
+// 键盘只在本月的格子里走，越过月首月末翻月；焦点已经在相邻月的格子上时把它算进来。
+function monthCells(calendar: HTMLElement, current?: HTMLElement): HTMLButtonElement[] {
+  return Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day')).filter((cell) => !cell.dataset.kxedOutside || cell === current)
+}
+
 function focusCalendarEdge(calendar: HTMLElement, edge: CalendarFocusEdge): boolean {
-  const cells = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day'))
+  const cells = monthCells(calendar)
   const enabled = cells.filter((cell) => !cell.disabled)
   if (enabled.length === 0) return false
   const target = edge === 'first' ? enabled[0] : edge === 'last' ? enabled[enabled.length - 1] : enabled[Math.max(0, Math.min(enabled.length - 1, edge.index))]
@@ -105,7 +110,7 @@ function handleCalendar(target: HTMLElement, event: KeyboardEvent, deferFocus: (
     entry.focus()
     return true
   }
-  const cells = Array.from(calendar.querySelectorAll<HTMLButtonElement>('.kxed-calendar-day'))
+  const cells = monthCells(calendar, target)
   const enabled = cells.filter((cell) => !cell.disabled)
   if (enabled.length === 0) return false
   if (event.key === 'Home' || event.key === 'End') {

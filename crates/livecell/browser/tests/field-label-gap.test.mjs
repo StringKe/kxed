@@ -30,7 +30,7 @@ const page = `
     <div class="kxed-field kxed-field-inline kxed-toggle-field"><input id="inline" class="kxed-toggle" type="checkbox" role="switch">${label('inline')}</div>
   </form>`
 
-test('a form label row sits 4px above the next row and leaves the other field gaps alone', async () => {
+test('a form label row sits flush on the next row and leaves the other field gaps alone', async () => {
   const opened = await openPage(browser, page, {
     runtime: false,
     head: '<link rel="stylesheet" href="/ux.css">',
@@ -54,10 +54,14 @@ test('a form label row sits 4px above the next row and leaves the other field ga
         header: between('header-label', 'header-control'),
         bar: between('bar-label', 'bar-control'),
         inlineMargin: getComputedStyle(document.getElementById('inline-label')).marginBlockEnd,
+        titledText: rect('titled-label').bottom - document.querySelector('#titled-label > label').getBoundingClientRect().bottom,
+        headerText: rect('header-label').bottom - document.querySelector('#header-label > label').getBoundingClientRect().bottom,
       }
     })
     const near = (actual, expected, name) => assert.ok(Math.abs(actual - expected) <= 0.5, `${name}: ${actual}, expected ${expected}; ${JSON.stringify(gaps)}`)
-    for (const name of ['plain', 'labelToHelper', 'titled', 'header', 'bar']) near(gaps[name], 4, name)
+    for (const name of ['plain', 'labelToHelper', 'titled', 'header']) near(gaps[name], 0, name)
+    for (const name of ['titledText', 'headerText']) near(gaps[name], 0, name)
+    near(gaps.bar, 4, 'bar')
     near(gaps.helperToControl, 5, 'helperToControl')
     near(gaps.controlToError, 5, 'controlToError')
     assert.equal(gaps.inlineMargin, '0px')

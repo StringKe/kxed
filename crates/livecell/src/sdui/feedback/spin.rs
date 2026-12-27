@@ -37,10 +37,10 @@ impl Visibility {
 }
 
 fn indicator(size: Size, label: String, tip: Option<String>) -> impl crate::View {
-    let mut attrs = AttrBag::new().class("kxed-spin");
-    if let Some(size) = size.data_value() {
-        attrs = attrs.data(Size::DATA, size);
-    }
+    // 默认档是 md，不能省略 sm 的属性。
+    let attrs = AttrBag::new()
+        .class("kxed-spin")
+        .data(Size::DATA, size.data_value().unwrap_or("sm"));
     crate::view! {
         <span role="status" aria-live="polite" ..attrs>
             <span class="kxed-spin-dot" aria-hidden="true"></span>
@@ -57,7 +57,6 @@ pub struct Spin {
     visibility: Visibility,
     label: Closure<String>,
     tip: Option<Closure<String>>,
-    silent: bool,
     size: Closure<Size>,
     content: Option<SchemaSource>,
 }
@@ -75,16 +74,9 @@ impl Spin {
             visibility: Visibility::Server(Closure::value(true)),
             label: crate::sdui::i18n::msg("sdui-loading"),
             tip: None,
-            silent: false,
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
             content: None,
         }
-    }
-
-    /// 只画转动的圆点，`label` 仍读给读屏。缺省会把 `label` 写在圆点旁，孤立的圆点读不出在等什么；上下文已经说明在加载的地方（按钮内、行内）才用它。
-    pub fn silent(mut self) -> Self {
-        self.silent = true;
-        self
     }
 
     /// 由服务端判定是否在加载，例如 `TableState` 的加载状态。
@@ -100,9 +92,9 @@ impl Spin {
     }
 
     closure_builders! {
-        /// 圆点旁的说明与读屏文案，默认 `Loading`；设置了 `tip` 时说明以 tip 为准。
+        /// 只读给读屏的文案，默认 `Loading`；设置了 `tip` 时以 tip 为准。
         label(label: String);
-        /// 指示器下方的可见说明。
+        /// 指示器下方的可见说明，默认不显示。
         tip(tip: String) => Some;
         size(size: Size);
     }
@@ -114,12 +106,8 @@ impl Spin {
     }
 
     fn spinner(&self, ctx: &ClosureCtx<'_>) -> impl crate::View {
-        let label = self.label.get(ctx);
-        let tip = match &self.tip {
-            Some(tip) => Some(tip.get(ctx)),
-            None => (!self.silent).then(|| label.clone()),
-        };
-        indicator(self.size.get(ctx), label, tip)
+        let tip = self.tip.as_ref().map(|tip| tip.get(ctx));
+        indicator(self.size.get(ctx), self.label.get(ctx), tip)
     }
 
     fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {

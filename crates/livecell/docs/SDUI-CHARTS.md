@@ -120,7 +120,8 @@ fn order(record: &serde_json::Value) -> Infolist {
 - **自定义 Entry** 结构体持有 `Entry::new(name, kind)` 并实现 `InfolistEntry`，调用 `entry_builders!` 或 `entry_common_builders!` 生成链式方法。
 - **描述外观**
   - `surface(Surface)` 见[容器外观](SDUI-LAYOUT.md#容器外观)。
-  - 支持 `horizontal()`（`DescriptionsLayout::Horizontal`）、`label_width`、`size`、`density(TableDensity)` 与 `columns*`（写 `--kxed-cols*`、`--kxed-infolist-label-width`）。
+  - 缺省两列、label 在值上方（`DescriptionsLayout::Vertical`），窄屏折成一列；`horizontal()` 改为 label 在值左侧（列宽 7.5rem）。
+  - 支持 `label_width`、`size`（字号档位，缺省 sm）、`density(TableDensity)` 与 `columns*`（写 `--kxed-cols*`、`--kxed-infolist-label-width`）。
 
 ### 统计卡片和图表
 
@@ -152,7 +153,7 @@ fn summary(trend: &[f64]) -> Widgets {
 ```
 
 - **卡片外壳与扩展** `WidgetChrome` 管理 `h2` 标题、说明、`extra`、`footer`、跨度与可见性。标题 16px、600 字重，下方不画分隔线；body 里的表格不论外壳是否画框都自带 1px 圆角外框与浅色表头。`bare()` 去掉卡片边框、背景与内边距，标题成为 body 上方的普通区块标题（Fly `TableWidget::bare()` 同义）；body 直接是统计卡组时外壳自动无框。统计卡组按 `auto-fit` 均分整行，卡片少于可放列数时拉宽填满。自定义部件实现 `Widget` 并调 `widget_chrome_builders!`，入口链接组放入 `kxed-widget-links`。
-- **`StatWidget` 与迷你图** `Stat` 排布标签、`--kxed-font-size-xl` 主数值与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
+- **`StatWidget` 与迷你图** `Stat` 排布标签、30px 字重 700 的主数值（图标在内容左侧垂直居中）与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
 - **`Stat` 数值与趋势** `Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。
 - **倒计时指标** `Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。每个新截止时间归零时都触发一次到期动作。
 - **图表** `ChartWidget` 通过 `JsIsland` 加载 Apache ECharts 6.1.0。数据为空时显示 `empty_message`，不加载 ECharts。

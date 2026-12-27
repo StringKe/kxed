@@ -26,7 +26,7 @@ pub(crate) use picker_input::{render_trigger, trigger_base};
 pub use pickers::{DatePicker, DateTimePicker, TimePicker};
 pub use range::RangePicker;
 pub(crate) use range_calendar::{
-    Part as RangePart, calendar_slide_motion, initial_month, month_key, month_names,
+    Part as RangePart, calendar_popover_motion, initial_month, month_key, month_names,
     render_calendar_core, render_range_text,
 };
 pub use range_presets::RangePreset;

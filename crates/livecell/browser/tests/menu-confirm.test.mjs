@@ -31,7 +31,7 @@ const MENU = `
 <div data-livecell-page style="padding: 40px 300px 0 0; text-align: right">
 <div class="kxed-menu" data-livecell-menu="" x-data="kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})" x-on:click.outside="close()" x-on:click="select($event)" x-on:keydown.escape="escape($event)" x-on:keydown.tab="tab($event)">
   <button id="more" class="kxed-button kxed-color-primary kxed-button-filled kxed-menu-trigger" type="button" aria-haspopup="menu" aria-controls="panel" x-ref="kxedMenuTrigger" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="toggle()" x-on:keydown.arrow-down.prevent="openAt(false)" x-on:keydown.arrow-up.prevent="openAt(true)">More</button>
-  <div id="panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" aria-labelledby="more" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak="" x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+  <div id="panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" aria-labelledby="more" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak="" x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
     <div class="kxed-menu-row" role="none">
       <div class="kxed-action" x-data="kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})">
         <button id="rotate" class="kxed-button kxed-menu-item kxed-color-primary" role="menuitem" tabindex="-1" x-ref="kxedActionTrigger" x-on:click="show('entry')" type="button">Rotate</button>
@@ -48,7 +48,7 @@ const MENU = `
     <div class="kxed-menu-row" role="none">
       <div class="kxed-overlay-anchor kxed-popconfirm" x-data="kxedDisclosure({trigger: 'kxedPopconfirmTrigger', panel: 'kxedPopconfirmPanel'})" x-on:click.outside="release()" x-on:keydown.escape="escape($event)">
         <button id="delete" class="kxed-button kxed-button-subtle kxed-menu-item kxed-color-danger" role="menuitem" tabindex="-1" aria-haspopup="dialog" x-ref="kxedPopconfirmTrigger" x-on:click="toggle('kxedPopconfirmCancel')" x-bind:aria-expanded="open ? 'true' : 'false'" type="button">Delete</button>
-        <div id="bubble" class="kxed-overlay-panel kxed-popconfirm-panel" data-placement="top" role="alertdialog" aria-labelledby="bt" tabindex="-1" x-ref="kxedPopconfirmPanel" x-show="open" x-cloak="" x-on:keydown.tab="trap($event)" x-transition:enter="kxed-motion-zoom-enter" x-transition:leave="kxed-motion-zoom-leave">
+        <div id="bubble" class="kxed-overlay-panel kxed-popconfirm-panel" data-placement="top" role="alertdialog" aria-labelledby="bt" tabindex="-1" x-ref="kxedPopconfirmPanel" x-show="open" x-cloak="" x-on:keydown.tab="trap($event)" x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
           <p id="bt" class="kxed-popconfirm-title">Delete?</p>
           <div class="kxed-popconfirm-actions"><button id="bcancel" class="kxed-button kxed-color-primary kxed-button-default" x-ref="kxedPopconfirmCancel" x-on:click="dismiss()" data-kxed-size="xs" type="button">Cancel</button><button class="kxed-button kxed-color-danger kxed-button-filled" data-kxed-size="xs" type="button">Confirm</button></div>
         </div>

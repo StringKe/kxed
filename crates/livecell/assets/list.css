@@ -153,13 +153,13 @@
   }
 }
 
-/* 与 `kxed-action-bar` 同高：勾选后工具条换成批量操作条，下方列表项不跟着移动。 */
+/* 与 `kxed-action-bar` 同高：批量条设在顶部时勾选后它替换工具条，下方列表项不跟着移动。 */
 .kxed-list-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-2);
-  min-height: var(--kxed-row-height-comfortable);
+  min-height: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-spacing-xs) + 2px);
 }
 
 .kxed-list-state {

@@ -1,8 +1,8 @@
 /* Button 与 ActionIcon 的加载态，几何照 Mantine Button、ActionIcon 的 loading：内容（文字与取 currentColor 的图标）只变透明不移除，按钮宽度不变；
    加载圈叠在正中，颜色取按钮文字色，Button 边长是按钮高度的 1/1.8，ActionIcon 是方块边长的 0.55，环宽是边长的 1/8，外加一层明暗遮罩。
    runtime 立即写 aria-busy、aria-disabled 与 data-kxed-busy 并拦下重复点击，往返超过 --kxed-delay-busy 才挂 data-kxed-busy-delayed 显示加载圈，短往返不闪；服务端直出的 aria-busy 由 CSS 延时显示。 */
-.kxed-button { --kxed-loader-size: calc(var(--kxed-button-height) / 1.8); }
-.kxed-action-icon { --kxed-loader-size: calc(var(--kxed-action-icon-size) * 0.55); }
+.kxed-button { --kxed-loader-size: calc(var(--kxed-button-height) / 1.8); --kxed-loader-enter: -150%; --kxed-loader-rest: 1px; }
+.kxed-action-icon { --kxed-loader-size: calc(var(--kxed-action-icon-size) * 0.55); --kxed-loader-enter: calc(-1 * var(--kxed-action-icon-size)); --kxed-loader-rest: 0; }
 
 :is(.kxed-button, .kxed-action-icon)::before {
   content: "";
@@ -15,6 +15,10 @@
   border-inline-start-color: transparent;
   border-radius: 50%;
   visibility: hidden;
+  opacity: 0;
+  /* 进退场用 translate：transform 归旋转动画。 */
+  translate: 0 var(--kxed-loader-enter);
+  transition: opacity var(--kxed-duration-popover) ease, translate var(--kxed-duration-popover) ease, visibility var(--kxed-duration-popover);
   pointer-events: none;
 }
 
@@ -23,11 +27,16 @@
   box-shadow: inset 0 0 0 100vmax var(--kxed-loading-overlay);
   color: transparent;
   cursor: not-allowed;
+  transition: color var(--kxed-duration-fast) ease, box-shadow var(--kxed-duration-fast) ease;
 }
 
 :is(.kxed-button, .kxed-action-icon)[data-kxed-busy-delayed="true"]::before,
 :is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy])::before {
   visibility: visible;
+  opacity: 1;
+  translate: 0 var(--kxed-loader-rest);
+  /* 进场时立即可见，只让淡入与滑入过渡；退场沿用基础规则，淡出结束才隐藏。 */
+  transition: opacity var(--kxed-duration-popover) ease, translate var(--kxed-duration-popover) ease;
   animation: kxed-spin var(--kxed-loop-loader) linear infinite;
 }
 
@@ -37,11 +46,13 @@
   visibility: hidden;
 }
 
-/* 服务端直出的忙碌态没有 runtime 计时，靠零时长过渡的延迟起点推迟到 --kxed-delay-busy 之后才变。 */
+/* 服务端直出的忙碌态没有 runtime 计时，靠过渡的延迟起点推迟到 --kxed-delay-busy 之后才变。 */
 :is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy]) {
-  transition: color 0s var(--kxed-delay-busy), box-shadow 0s var(--kxed-delay-busy);
+  transition: color var(--kxed-duration-fast) ease var(--kxed-delay-busy), box-shadow var(--kxed-duration-fast) ease var(--kxed-delay-busy);
 }
-:is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy])::before,
+:is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy])::before {
+  transition: opacity var(--kxed-duration-popover) ease var(--kxed-delay-busy), translate var(--kxed-duration-popover) ease var(--kxed-delay-busy), visibility 0s var(--kxed-delay-busy);
+}
 :is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy]) > .kxed-button-section {
   transition: visibility 0s var(--kxed-delay-busy);
 }

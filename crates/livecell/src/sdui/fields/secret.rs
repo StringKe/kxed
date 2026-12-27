@@ -32,12 +32,13 @@ impl SecretInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, ElementKind::TEXT_INPUT);
         field.sensitive = true;
+        field.wrapper_data = Closure::value("{reveal:false}".to_string());
         field.dehydrate.state_using = Some(Closure::new(dehydrate_secret));
         Self {
             field,
             has_existing: None,
             existing_placeholder: None,
-            revealable: Closure::value(false),
+            revealable: Closure::value(true),
             autocomplete: Closure::value("new-password".to_string()),
             minlength: None,
             maxlength: None,
@@ -67,7 +68,7 @@ impl SecretInput {
         self
     }
 
-    /// 启用明文显示/隐藏切换按钮。
+    /// 明文显示/隐藏切换按钮默认开启，`revealable_if(false)` 关掉。
     pub fn revealable(self) -> Self {
         self.revealable_if(true)
     }

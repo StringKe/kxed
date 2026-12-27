@@ -82,7 +82,7 @@ test('real 25-row Fly list page scrolled to bottom flips pagination dropdown upw
                         <div id="fly-page-size" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select data-kxed-size="sm" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
                           <input type="hidden" data-kxed-select-input value="25">
                           <button id="fly-size-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" aria-haspopup="listbox" aria-expanded="false" x-bind:aria-expanded="open" x-on:click="open = !open"><span class="kxed-select-trigger-text" data-kxed-select-label>25 条/页</span></button>
-                          <div id="fly-size-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+                          <div id="fly-size-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
                             <div class="kxed-picker-list" role="listbox">${options}</div>
                           </div>
                         </div>
@@ -216,7 +216,7 @@ test('bottom light-filter disclosure panel flips upward without growing document
     <div class="kxed-light-filter" style="padding:8px 16px">
       <div class="kxed-light-filter-item" x-data="kxedDisclosure({trigger:'kxedLightTrigger', panel:'kxedLightPanel'})" x-on:click.outside="close()" x-on:keydown.escape="escape($event)">
         <button id="lf-trigger" type="button" class="kxed-light-filter-trigger" x-ref="kxedLightTrigger" x-on:click="toggle('first')">状态</button>
-        <div id="lf-panel" class="kxed-light-filter-panel" role="dialog" tabindex="-1" x-ref="kxedLightPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+        <div id="lf-panel" class="kxed-light-filter-panel" role="dialog" tabindex="-1" x-ref="kxedLightPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
           <div style="height:120px">Filter controls</div>
           <div class="kxed-light-filter-footer"><button type="button">Apply</button></div>
         </div>
@@ -298,7 +298,7 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
             <div id="form-sel-trigger" class="kxed-input kxed-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open">
               <span data-livecell-selected-label="platform">Meta CAPI v25.0</span>
             </div>
-            <div id="form-sel-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+            <div id="form-sel-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
               <div class="kxed-picker-list" role="listbox">
                 <button type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="true">Meta CAPI v25.0</button>
                 <button type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="false">TikTok Events API v2 — Extremely Long Option Label That Should Never Stretch The Dropdown Wider Than Its Select Trigger</button>
@@ -346,7 +346,7 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
           const label = JSON.stringify({ id, width, anchor, panel })
           assert.equal(await popup.getAttribute('data-kxed-width-locked'), 'true', label)
           assert.ok(anchor.x > 240 && Math.abs(panel.x - anchor.x) <= 2, label)
-          assert.ok(Math.abs(panel.y - (anchor.y + anchor.height + 4)) <= 2, label)
+          assert.ok(Math.abs(panel.y - (anchor.y + anchor.height + 8)) <= 2, label)
           assert.ok(Math.abs(panel.width - anchor.width) <= 2, label)
         }
         await page.keyboard.press('Escape')

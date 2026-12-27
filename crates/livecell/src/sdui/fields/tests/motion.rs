@@ -1,7 +1,8 @@
 use super::size::boxed;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{
-    Autocomplete, Cascader, DatePicker, TreeNode, TreeSelect, TreeState, render_to_string,
+    Autocomplete, AutocompleteOption, Cascader, DatePicker, TreeNode, TreeSelect, TreeState,
+    render_to_string,
 };
 
 fn panel_tag<'a>(html: &'a str, class: &str) -> &'a str {
@@ -14,27 +15,39 @@ fn panel_tag<'a>(html: &'a str, class: &str) -> &'a str {
 }
 
 #[test]
-fn dropdown_panels_open_with_x_show_and_the_slide_class_pair() {
+fn dropdown_panels_open_instantly_and_the_calendar_fades() {
     let tree = TreeState::new("folders", Vec::<TreeNode>::new());
     let panels = [
-        ("kxed-picker-popup", boxed(Autocomplete::make("city"))),
-        ("kxed-picker-popup", boxed(Cascader::make("region"))),
+        (
+            "kxed-picker-popup",
+            // 没有建议项的浮层带 `hidden` 收起。
+            boxed(Autocomplete::make("city").suggestions([AutocompleteOption::new("Harbin")])),
+            false,
+        ),
+        ("kxed-picker-popup", boxed(Cascader::make("region")), false),
         (
             "kxed-tree-select-panel",
             boxed(TreeSelect::make("folder", &tree)),
+            false,
         ),
-        ("kxed-calendar", boxed(DatePicker::make("due").calendar())),
+        (
+            "kxed-calendar",
+            boxed(DatePicker::make("due").calendar()),
+            true,
+        ),
     ];
-    for (class, field) in panels {
+    for (class, field, fades) in panels {
         let html = render_to_string(|sink| field.render_schema(&ClosureCtx::empty(), sink));
         let tag = panel_tag(&html, class);
         assert!(tag.contains("x-show=\"open\""), "{tag}");
-        assert!(
-            tag.contains("x-transition:enter=\"kxed-motion-slide-enter\""),
+        assert_eq!(
+            tag.contains("x-transition:enter=\"kxed-motion-pop-enter\""),
+            fades,
             "{tag}"
         );
-        assert!(
-            tag.contains("x-transition:leave=\"kxed-motion-slide-leave\""),
+        assert_eq!(
+            tag.contains("x-transition:leave=\"kxed-motion-pop-leave\""),
+            fades,
             "{tag}"
         );
         assert!(!tag.contains(" hidden"), "{tag}");

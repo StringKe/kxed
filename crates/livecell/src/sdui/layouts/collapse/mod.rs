@@ -1,12 +1,16 @@
-//! Collapse / Accordion：一组可折叠面板。每个面板是原生 `<details>`，开合写进 field store 的 `$collapse.<组>.<面板>`，服务端据此渲染 `open`，morph 与重挂之后开合不丢。
-//! 手风琴模式由三层保证互斥：浏览器的 `<details name>`、切换脚本收起同组其他面板、服务端只认第一个展开项。
+//! Collapse：一组可折叠面板。每个面板是原生 `<details>`，开合写进 field store 的 `$collapse.<组>.<面板>`，服务端据此渲染 `open`，morph 与重挂之后开合不丢。
+//! 缺省单开，由两层保证互斥：浏览器的 `<details name>` 与服务端只认第一个展开项。
 
-use super::builders::layout_visibility_builders;
+mod panel;
+
+pub use panel::CollapsePanel;
+
 use super::span::{GridColumns, layouts_style, span_declarations, state_segment, style_attribute};
+use crate::sdui::icons::chevron_down;
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, IntoSchemaSlot, Schema, SchemaSlot,
-    SchemaSource, Size, Surface, field_api::component_asset_builders, shape,
+    Closure, ClosureCtx, ColumnSpan, IntoClosure, Size, Surface,
+    field_api::component_asset_builders, shape,
 };
 use crate::sdui::{
     Assets, AttrBag, AttrBagExt, ComponentEvent, ComponentOperation, Lazy, PreEscaped, RenderSink,
@@ -17,63 +21,6 @@ use serde_json::Value;
 /// 面板开合在 field store 里的顶层命名空间。它是 UI 状态，不进任何表单的提交面。
 pub const COLLAPSE_FIELD_ROOT: &str = "$collapse";
 
-pub struct CollapsePanel {
-    key: String,
-    header: Closure<String>,
-    schema: SchemaSource,
-    content: Option<SchemaSlot>,
-    extra: Option<SchemaSlot>,
-    disabled: Closure<bool>,
-    visible: Closure<bool>,
-}
-
-impl CollapsePanel {
-    /// `key` 是面板在 store 与 DOM 里的身份，规整成只含字母、数字、`-` 与 `_` 的标识符。
-    pub fn make(key: impl Into<String>, header: impl IntoClosure<String>) -> Self {
-        Self {
-            key: state_segment(&key.into(), "panel"),
-            header: header.into_closure(),
-            schema: Schema::new().into_schema(),
-            content: None,
-            extra: None,
-            disabled: Closure::value(false),
-            visible: Closure::value(true),
-        }
-    }
-
-    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
-        self
-    }
-
-    pub fn content<M>(mut self, content: impl IntoSchemaSlot<M>) -> Self {
-        self.content = Some(content.into_schema_slot());
-        self
-    }
-
-    /// 标题栏右侧的操作区。它在 `<summary>` 之外渲染，里面的按钮不会触发开合。
-    pub fn extra<M>(mut self, extra: impl IntoSchemaSlot<M>) -> Self {
-        self.extra = Some(extra.into_schema_slot());
-        self
-    }
-
-    /// 禁用的面板不能开合，store 里的取值也被忽略，只按声明的默认开合渲染。
-    pub fn disabled(self) -> Self {
-        self.disabled_if(true)
-    }
-
-    pub fn disabled_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
-        self.disabled = disabled.into_closure();
-        self
-    }
-
-    layout_visibility_builders!();
-
-    pub fn key(&self) -> &str {
-        &self.key
-    }
-}
-
 /// 一次开合变化，供 `live` 模式的 handler 把开合写进产品自己的偏好存储。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CollapseChange {
@@ -82,10 +29,17 @@ pub struct CollapseChange {
     pub open: bool,
 }
 
+fn panel_path(group: &str, panel: &str) -> String {
+    format!(
+        "{COLLAPSE_FIELD_ROOT}.{group}.{}",
+        state_segment(panel, "panel")
+    )
+}
+
 pub struct Collapse {
     name: String,
     panels: Vec<CollapsePanel>,
-    accordion: bool,
+    multiple: bool,
     surface: Closure<Surface>,
     live: bool,
     open: Closure<Vec<String>>,
@@ -99,8 +53,8 @@ impl Collapse {
         Self {
             name: state_segment(&name.into(), "collapse"),
             panels: Vec::new(),
-            accordion: false,
-            surface: Closure::value(Surface::default()),
+            multiple: false,
+            surface: Closure::value(Surface::Plain),
             live: false,
             open: Closure::value(Vec::new()),
             size: Closure::value(Size::Sm),
@@ -122,13 +76,13 @@ impl Collapse {
         self
     }
 
-    /// 手风琴：同一时刻最多展开一个面板。
-    pub fn accordion(mut self) -> Self {
-        self.accordion = true;
+    /// 允许同时展开多个面板；缺省同一时刻最多展开一个。
+    pub fn multiple(mut self) -> Self {
+        self.multiple = true;
         self
     }
 
-    /// 容器外观，缺省 `Surface::Auto`：最外层是带框卡片，嵌在其他容器里去掉外框，只留面板之间的分隔线。
+    /// 外观：缺省 `Surface::Plain`（只有下边线），`Card`（外框加分隔线）、`Filled`（展开的面板铺底）、`Separated`（每个面板单独成块）。`Auto` 在最外层同 `Card`，嵌在其他容器里同 `Plain`。
     pub fn surface(mut self, surface: impl IntoClosure<Surface>) -> Self {
         self.surface = surface.into_closure();
         self
@@ -146,7 +100,7 @@ impl Collapse {
         self
     }
 
-    /// 标题行与额外操作区的高度和字号档位；面板正文不受影响。
+    /// 标题行与额外操作区的内边距和字号档位，缺省 `Sm`；面板正文不受影响。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.size = size.into_closure();
         self
@@ -156,33 +110,48 @@ impl Collapse {
         &self.name
     }
 
-    /// 某个面板开合在 store 里的路径，形如 `$collapse.faq.billing`。
+    /// 某个面板开合在 store 里的路径，形如 `$collapse.faq.billing`。Repeater、Builder 条目与弹窗里渲染的组在组名后多一段条目或弹窗作用域，不由这里给出。
     pub fn state_path(&self, panel: &str) -> String {
-        format!(
-            "{COLLAPSE_FIELD_ROOT}.{}.{}",
-            self.name,
-            state_segment(panel, "panel")
-        )
+        panel_path(&self.name, panel)
     }
 
-    /// 本次渲染展开的面板。手风琴模式下只保留第一个；禁用面板忽略 store 里的取值。
+    /// 本次渲染的组段。每个条目与弹窗各成一组，互斥与开合互不影响；取条目身份，条目移位后开合仍跟着它。
+    fn group_in(&self, ctx: &ClosureCtx<'_>) -> String {
+        match ctx.scope() {
+            "" => self.name.clone(),
+            scope => format!(
+                "{}.{}",
+                self.name,
+                state_segment(&ctx.item_path(scope), "scope")
+            ),
+        }
+    }
+
+    /// 本次渲染展开的面板。单开时只保留一个，store 里明确展开的优先于默认展开；禁用面板忽略 store 里的取值。
     pub fn open_panels(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
         let defaults = self.open.get(ctx);
+        let group = self.group_in(ctx);
         let mut open = Vec::new();
+        let mut chosen = None;
         for panel in self.panels.iter().filter(|panel| panel.visible.get(ctx)) {
             let fallback = defaults
                 .iter()
                 .any(|key| state_segment(key, "panel") == panel.key);
             let stored = ctx
-                .get(&self.state_path(&panel.key))
-                .and_then(Value::as_bool);
-            let is_open = if panel.disabled.get(ctx) {
-                fallback
-            } else {
-                stored.unwrap_or(fallback)
-            };
-            if is_open && !(self.accordion && !open.is_empty()) {
+                .get(&panel_path(&group, &panel.key))
+                .and_then(Value::as_bool)
+                .filter(|_| !panel.disabled.get(ctx));
+            if stored == Some(true) && chosen.is_none() {
+                chosen = Some(panel.key.clone());
+            }
+            if stored.unwrap_or(fallback) {
                 open.push(panel.key.clone());
+            }
+        }
+        if !self.multiple {
+            match chosen {
+                Some(key) => open = vec![key],
+                None => open.truncate(1),
             }
         }
         open
@@ -194,7 +163,8 @@ impl Collapse {
             return None;
         };
         let prefix = format!("field:{COLLAPSE_FIELD_ROOT}.{}.", self.name);
-        let panel = event.target.strip_prefix(&prefix)?;
+        // 条目里的组多一段作用域，面板键总在末段且不含点号。
+        let panel = event.target.strip_prefix(&prefix)?.rsplit('.').next()?;
         self.panels
             .iter()
             .find(|candidate| candidate.key == panel)?;
@@ -225,9 +195,6 @@ impl Collapse {
             .class("kxed-collapse")
             .data(Surface::DATA, self.surface.get(ctx).name())
             .data("livecell-key", format!("collapse:{}", self.name));
-        if self.accordion {
-            attrs = attrs.class("kxed-collapse-accordion");
-        }
         if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
             attrs = attrs.attr("style", style);
         }
@@ -242,6 +209,8 @@ impl Collapse {
         .render_to(sink);
         push_style(sink, layouts_style());
         push_style(sink, crate::sdui::style!(file: "assets/collapse.css"));
+        // 标题间的方向键在这个脚本里。
+        crate::sdui::bundles::push_ui_extras(sink);
         push_assets(sink, &self.assets);
     }
 
@@ -270,9 +239,13 @@ impl Collapse {
             "livecell-key",
             format!("collapse:{}:{}", self.name, panel.key),
         );
-        if self.accordion {
-            details_attrs = details_attrs.attr("name", format!("kxed-collapse-{}", self.name));
+        let group = self.group_in(ctx);
+        let path = panel_path(&group, &panel.key);
+        if !self.multiple {
+            details_attrs = details_attrs.attr("name", format!("kxed-collapse-{group}"));
         }
+        // separated 的每一块自成一个浅底表面，里面的 auto 容器据此按嵌套处理。
+        let item_surface = (self.surface.get(ctx) == Surface::Separated).then_some("filled");
         if open {
             details_attrs = details_attrs.boolean("open", true);
         }
@@ -281,8 +254,8 @@ impl Collapse {
         } else {
             details_attrs = details_attrs
                 .attr("x-data", "{}")
-                .data("kxed-fold", self.state_path(&panel.key))
-                .attr("x-on:toggle", self.toggle_script(&panel.key));
+                .data("kxed-fold", path.clone())
+                .attr("x-on:toggle", self.toggle_script(&path));
         }
         let mut summary_attrs = AttrBag::new().class("kxed-collapse-header");
         if let Some(size) = size {
@@ -303,6 +276,14 @@ impl Collapse {
                 content.render(ctx, s);
             }
         });
+        let icon = Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(icon) = &panel.icon {
+                crate::view! {
+                    <span class="kxed-collapse-icon">{PreEscaped(icon.0.clone())}</span>
+                }
+                .render_to(s);
+            }
+        });
         let extra = Lazy::new(|s: &mut RenderSink<'_>| {
             if let Some(slot) = &panel.extra {
                 slot.render_non_empty(ctx, s, |html, inner| {
@@ -316,11 +297,12 @@ impl Collapse {
             }
         });
         crate::view! {
-            <div class={item_class}>
+            <div class={item_class} data-kxed-surface=item_surface>
                 <details ..details_attrs>
                     <summary ..summary_attrs>
-                        <span class="kxed-collapse-icon" aria-hidden="true"></span>
+                        {icon}
                         <span class="kxed-collapse-title">{header}</span>
+                        <span class="kxed-collapse-chevron" aria-hidden="true">{chevron_down()}</span>
                     </summary>
                     <div class="kxed-collapse-body">{body}</div>
                 </details>
@@ -330,9 +312,8 @@ impl Collapse {
         .render_to(sink);
     }
 
-    /// 路径只含规整后的标识符，嵌进 Alpine 字符串字面量不需要再转义。手风琴的互斥由同名 `<details name>` 交给浏览器，被收起的面板各自触发 toggle 写回自己的状态。
-    fn toggle_script(&self, panel: &str) -> String {
-        let path = self.state_path(panel);
+    /// 路径只含规整后的标识符，嵌进 Alpine 字符串字面量不需要再转义。单开时的互斥由同名 `<details name>` 交给浏览器，被收起的面板各自触发 toggle 写回自己的状态。
+    fn toggle_script(&self, path: &str) -> String {
         if self.live {
             // 浏览器为定位校验错误而展开时只暂存：此刻发请求，重绘会抹掉刚显示的错误。
             format!(

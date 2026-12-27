@@ -24,10 +24,10 @@ impl Stat {
     /// 带 `trend_label` 的趋势是一行可见的对比文字：三角加文字取趋势色，`trend_inverse` 照样对调。
     pub(super) fn write_compare(&self, trend: StatTrend, label: &str, sink: &mut RenderSink<'_>) {
         let color = trend.color(self.trend_inverse);
-        let style = format!("color:{}", color.text_var());
+        let compare_class = format!("kxed-stat-compare {}", color.class());
         let trend_class = format!("kxed-stat-trend {}", trend.class());
         sink.render(crate::view! {
-            <span class="kxed-stat-compare" style={&style}>
+            <span class={&compare_class}>
                 <span class={&trend_class} aria-hidden="true"></span>
                 {label}
             </span>

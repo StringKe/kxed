@@ -48,7 +48,6 @@ pub struct Alert {
     title: Option<Closure<String>>,
     description: Option<Closure<String>>,
     icon: Option<Closure<PreEscaped<String>>>,
-    show_icon: bool,
     actions: Option<SchemaSource>,
     closable: bool,
     close_label: Closure<String>,
@@ -65,7 +64,6 @@ impl Alert {
             title: Some(title.into_closure()),
             description: None,
             icon: None,
-            show_icon: true,
             actions: None,
             closable: false,
             close_label: crate::sdui::i18n::msg("sdui-close"),
@@ -105,14 +103,9 @@ impl Alert {
         self
     }
 
-    /// 替换默认图标。
+    /// 左侧图标，默认不画；语义图标取 `sdui::icons`，颜色随提示的语义色。
     pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.icon = Some(icon.into_closure());
-        self
-    }
-
-    pub fn without_icon(mut self) -> Self {
-        self.show_icon = false;
         self
     }
 
@@ -220,15 +213,7 @@ impl Alert {
         if concealed {
             attrs = attrs.attr("style", "display:none");
         }
-        let icon = if self.show_icon {
-            Some(
-                self.icon
-                    .as_ref()
-                    .map_or_else(|| glyph(self.kind), |icon| icon.get(ctx)),
-            )
-        } else {
-            None
-        };
+        let icon = self.icon.as_ref().map(|icon| icon.get(ctx));
         let title = self.title.as_ref().map(|t| t.get(ctx));
         let description = self.description.as_ref().map(|d| d.get(ctx));
         let actions_view = self.actions.as_ref().map(|actions| actions.view_in(ctx));
@@ -257,13 +242,3 @@ impl Alert {
 }
 
 crate::sdui::schema::impl_schema_render!(view Alert);
-
-/// 默认图标：统一使用 `sdui::icons` 的语义线性图标，颜色随当前角色色渲染。
-fn glyph(kind: AlertKind) -> PreEscaped<String> {
-    match kind {
-        AlertKind::Success => crate::sdui::icons::check_circle(),
-        AlertKind::Info => crate::sdui::icons::info(),
-        AlertKind::Warning => crate::sdui::icons::alert_triangle(),
-        AlertKind::Error => crate::sdui::icons::x_circle(),
-    }
-}

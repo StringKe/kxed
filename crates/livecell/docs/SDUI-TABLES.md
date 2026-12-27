@@ -380,7 +380,7 @@ Table::make(state)
 ### 工具栏和列
 
 - **区域顺序与吸顶**
-  - 自上而下依次为查询表单、工具条（起始侧 `kxed-table-toolbar-search` 放搜索与筛选，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置）、生效筛选条、批量操作条、表格（带键盘可聚焦横向滚动区，由 `caption` 提供可访问名）与分页条。
+  - 自上而下依次为查询表单、工具条（起始侧 `kxed-table-toolbar-search` 放搜索与筛选，末尾侧 `kxed-table-toolbar-options` 放 `toolbar` 动作、分组、密度与列设置）、生效筛选条、表格（带键盘可聚焦横向滚动区，由 `caption` 提供可访问名）与分页条。批量操作条默认浮在视口底部，内联时排在表格之前。
   - Panel 内的表格（含 `scroll_x`、`min_width` 与固定列）在 48rem 以上默认将表头吸顶于顶栏下方；Panel 外与窄屏用 `sticky_header()` 开启，`max_height` 表格在自己的滚动区里吸顶，固定列表头格压在滑过的表头格之上。
 - **顶部筛选标签**
   - `Table::filter_tabs(FilterTabs)` 渲染标签栏，`TableState::declare_tabs` 登记标签键与附加筛选（每次登记整体替换，标签组可动态生成）。
@@ -398,7 +398,7 @@ Table::make(state)
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列，`Table::stacked_on_narrow()` 则在 36rem 以下将每行转为堆叠卡片，此时不显示列设置，`hidden_by_default()` 的列在这个宽度打不开。
 - **调整列宽** 拖动表头分隔条可调宽，双击按内容调整。分隔条获得焦点后，左右键每次调整 16px，按住 Shift 每次调整 48px。列宽最小 72px。用 `without_resizable()` 关闭某列的调宽手柄。[浏览器](../browser/extensions/table-grid-helpers.ts)按表格标识在 `localStorage` 保存列宽，存储不可用时刷新后可能丢失。分享地址不带列宽。
-- **单元格操作** 没有记录入口的行里，点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../browser/extensions/table-grid.ts)。
+- **单元格操作** 没有记录入口的行里，点击普通单元格后，用方向键移动焦点，按 Ctrl+C 或 ⌘C 复制单元格文本。指针点击不画焦点框与底色，开始用键盘操作后才显示。已有文本选区时保留浏览器的复制操作。输入框、按钮和链接保留自己的交互。见[表格键盘处理](../browser/extensions/table-grid.ts)。
 - **工具条刷新按钮** `Table::refreshable()` 在工具条右侧选项区渲染刷新按钮（文案由 `Table::refresh_label` 定制；`FiltersLayout::Query` 且有查询控件时改排在表单操作行「查询」「重置」之后），点击发送 `TableState::reload_action()`（`$table.<表>.$reload`）。
 - **整行可点** 声明了 `record_url` 或 `record_action` 的行，点行内任意非交互区域都进入记录，指针显示手型。链接只写在标题列上，键盘与读屏每行只有这一个入口，点其余格子由[浏览器](../browser/extensions/table-row-link.ts)触发它。
   - 按钮、开关、复选框和别的链接各做各的事。选择格、展开格、操作格，以及开关、勾选框、输入框、下拉所在的格子，空白处和状态文字也不跳转；`ActionSelectColumn` 有选中行时降级成徽章，这一格同样不跳转。拖选文字、按着修饰键点击，以及点一下只为收起打开的下拉时都不跳转。有选中行时点其余格子照常进入记录。
@@ -473,11 +473,16 @@ Table::make(state)
 
 ## 批量操作条
 
-`ActionBar` 在存在已选记录时展示已选计数、「全选」、「清除选择」与批量操作按钮。`Table` 的缺省文案写明范围是本页：「已选本页 n 项」「全选本页 n 项」（n 为本页可选行数），表头全选框读作「全选本页」。选中集合为空时不输出任何 DOM。批量操作按钮没写变体与尺寸时取和页头相同的位置默认（`Default`、sm 36px，危险色为 `Outline`，只有图标的为 input-sm ActionIcon）；「全选」「清除选择」为灰色 subtle sm。
+`ActionBar` 在存在已选记录时出现，是一条随内容定宽的圆角描边卡片，从行首起依次为已选计数、「全选」按钮、竖分隔线、批量动作和清除选择的关闭键（`aria-label` 是「清除选择」）。默认浮在视口底部、在主内容区内水平居中（后台骨架有侧栏时让开侧栏当前宽度，没有骨架时按视口居中）、距底 30px、带阴影，进场与浮动条离场有 200ms 的缩放过渡；浮动条在场时页面末尾让出它的高度，条不超过两行时分页与页尾操作不会被盖住。窄屏下动作换到第二行。选中行没有任何动作权限时只剩计数与关闭键。
+
+- **弹窗与抽屉** 正文里的浮动条改为贴在正文底部，不盖页脚。弹窗或抽屉打开期间 Escape 归它们，条上的 `close_on_escape` 不生效。
+- **同页多个可勾选数据区** 浮动条之间不错开，两边都有选中时会叠在一起，各数据区写 `Top`。宽屏下也可以一个 `BottomStart`、一个 `BottomEnd`，窄屏下两者仍会居中重叠。叠在一起时一次 Escape 只清除画在上面的那条。
+
+`Table` 的缺省文案写明范围是本页：「已选本页 n 项」「全选本页 n 项」（n 为本页可选行数），表头全选框读作「全选本页」。选中集合为空时不输出批量条。批量操作按钮没写变体与尺寸时为 `Default` compact-sm（26px），危险色为 `Outline`，只有图标的为 lg ActionIcon；「全选」为灰色 subtle compact-sm。
 
 沿用[成员表格](#表格)。勾选任意一行后，底部应出现「预览归档」按钮。再勾选一行，点按钮应提示「将归档 2 名成员」。实际写入前，还要逐条校验当前用户的权限。
 
-表格、树形表格和列表都按服务端确认的结果显示勾选状态。点「清除选择」后，手动勾选过的行也会取消勾选。等待回执时又勾选了其他行，或用 `$set` 暂存了新选择，先前的回执会保留这些改动。
+表格、树形表格和列表都按服务端确认的结果显示勾选状态。点关闭键清除选择后，手动勾选过的行也会取消勾选。等待回执时又勾选了其他行，或用 `$set` 暂存了新选择，先前的回执会保留这些改动。
 
 1. 将 `self.table.selection(ctx.field_store())` 的返回值交给批量动作。它只保留当前页实际加载的主键，包含已加载的树形子行，去重并限制数量。空集合表示没有可操作的记录。
 2. 「全选」提交当前页的选择意图。服务端在处理事件时解析，翻页后以新页为准。修改筛选条件、翻页或权限变化后，请重新核对有效选择。
@@ -490,14 +495,16 @@ Table::make(state)
 | `ActionBar::make(target, selected)` | 绑定选中数组所在的 `field:` 目标路径与当前有效主键列表 |
 | `.select_all(value, available)` | 声明全选写入值与当前页可选总数（限当前已加载记录，已选满时自动隐藏按钮） |
 | `.actions(schema)` | 挂载 `Action`、`Button` 或 `ActionGroup`。求值根为 `{"selected": [...], "count": n, "available": m}` |
-| `.position(ActionBarPosition)` / `.sticky()` | `Top`（独立使用时的默认）内联在数据区上方。`Bottom` 或 `sticky()` 吸底浮动，随数据区滚出视口离开 |
-| `.texts(ActionBarTexts)` | 替换 `label`（默认 `Bulk actions`）、`selected`、`clear` 与 `select_all` 文案 |
+| `.position(ActionBarPosition)` | `Bottom`（默认）浮在底部、主内容区内居中；`BottomStart`、`BottomEnd` 浮在主内容区底部行首或行尾、距边 30px，窄屏下居中；`Top` 内联在数据区上方，只有边框没有阴影 |
+| `.without_close_button()` / `.without_close_button_if(..)` | 去掉行尾关闭键，默认显示 |
+| `.close_on_escape()` / `.close_on_escape_if(..)` | 按 Escape 清除选择，默认不响应。有浮层、弹窗或抽屉打开时这一下只归它们 |
+| `.texts(ActionBarTexts)` | 替换 `label`（默认 `Bulk actions`）、`selected`、`clear`（关闭键的可访问名称）与 `select_all` 文案 |
 
-- **无障碍与样式** 外壳为 `role="toolbar"`，计数位于 `aria-live="polite"` 区域。样式见 `action-bar.css`（槽位 `kxed-action-bar`、`-count`、`-actions`、`-top`、`-bottom`），全选与清除经 `$kxed.request.update` 发送。
-- **`Table` 集成** 默认取 `ActionBarPosition::Bottom` 避免勾选时挤压表体，全选发送 `{"$page": true}`（上限 100），通过 `selected_count_label`、`action_bar_label`、`action_bar_position`、`select_all_label` 与 `clear_selection_label` 定制。`select_all_label` 同时替换表头全选框和批量条全选键两处。
+- **无障碍与样式** 外壳为 `role="group"`，可访问名称取 `label`；计数位于 `aria-live="polite"` 区域，分隔线为竖向 `separator`。样式见 `action-bar.css`（槽位 `kxed-action-bar`、`-count`、`-divider`、`-actions`、`-close`、`-top`、`-bottom`、`-start`、`-end`），全选与清除经 `$kxed.request.update` 发送。
+- **`Table` 集成** 默认取 `ActionBarPosition::Bottom` 避免勾选时挤压表体，全选发送 `{"$page": true}`（上限 100），通过 `selected_count_label`、`action_bar_label`、`action_bar_position`、`without_action_bar_close_button`、`action_bar_close_on_escape`、`select_all_label` 与 `clear_selection_label` 定制。`select_all_label` 同时替换表头全选框和批量条全选键两处。
 - **`List` 集成**
   - 未选中时显示等高的「全选」工具条。
-  - 默认取 `Top`（选中后原位替换为 `ActionBar`，设为 `Bottom` 时保留顶部条并在列表末尾浮动），通过 `ListTexts::selected_count`（默认 `sdui-action-bar-selected`「已选 { $count } 项」）、`List::action_bar_position` 与 `action_bar_label` 定制。
+  - 默认取 `Bottom`（保留顶部条，`ActionBar` 固定在视口底部浮动；设为 `Top` 时选中后原位替换为 `ActionBar`），通过 `ListTexts::selected_count`（默认 `sdui-action-bar-selected`「已选 { $count } 项」）、`List::action_bar_position`、`without_action_bar_close_button`、`action_bar_close_on_escape` 与 `action_bar_label` 定制。
 
 ### 列表 procedure 作为表格数据源
 

@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 type Form = fn() -> Schema;
 
-const SHAPES: [(&str, Form); 16] = [
+const SHAPES: [(&str, Form); 17] = [
     ("/bare", || pair("")),
     ("/grid", || Schema::new().component(grid())),
     ("/grid-groups", || {
@@ -64,10 +64,17 @@ const SHAPES: [(&str, Form); 16] = [
             .component(grid().child(lines(Schema::new().component(collapse(pair("a"))))))
             .component(Section::make("Details").schema(pair("s")))
     }),
+    ("/collapse-plain", || {
+        let panel = collapse(pair("a")).surface(Surface::Plain);
+        Schema::new().component(panel.open(vec!["a".to_owned()]))
+    }),
 ];
 
+/// 带框的面板；缺省外观另有 `/collapse-plain`。
 fn collapse(schema: Schema) -> Collapse {
-    Collapse::make("more").panel(CollapsePanel::make("a", "A").schema(schema))
+    Collapse::make("more")
+        .surface(Surface::Auto)
+        .panel(CollapsePanel::make("a", "A").schema(schema))
 }
 
 fn lines(schema: Schema) -> Repeater {
@@ -198,6 +205,7 @@ async fn the_browser_fixture_is_what_every_form_shape_renders() {
         .resource(Shaped::<13>)
         .resource(Shaped::<14>)
         .resource(Shaped::<15>)
+        .resource(Shaped::<16>)
         .register(&runtime)
         .expect("register panel");
 

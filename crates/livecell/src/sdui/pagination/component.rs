@@ -84,7 +84,7 @@ impl Pagination {
             total_count: false,
             size_changer: true,
             hidden_on_single_page: false,
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
             texts: PaginationTexts::default(),
             assets: Assets::default(),
         }
@@ -119,7 +119,7 @@ impl Pagination {
         hidden_on_single_page() => hidden_on_single_page = true;
     }
 
-    /// 页码、每页条数下拉与跳页输入同取这一档；表格分页条固定取 `Size::Sm`。
+    /// 页码、每页条数下拉与跳页输入同取这一档，缺省 `Size::Md`；表格分页条与列表翻页固定取缺省档。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.size = size.into_closure();
         self

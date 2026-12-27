@@ -24,12 +24,11 @@ const frame = ([name, members], group) => `<span class="kxed-tab-group" role="pr
 const pick = (label, group, controls) =>
   `<button id="f-${group}" class="kxed-tab" type="button" role="tab" aria-selected="${group === -1}" tabindex="${group === -1 ? 0 : -1}" x-bind:aria-selected="group === ${group}" x-bind:tabindex="group === ${group} ? 0 : -1" x-on:click="pick(${group})"${controls ? ` aria-controls="${controls}"` : ''}>${label}</button>`
 const panel = (index) => `<div id="p-${index}" class="kxed-tab-panel" role="tabpanel" aria-labelledby="t-${index}" x-cloak x-show="active === ${index}"><div data-livecell-field><input id="i-${index}" name="n${index}"></div></div>`
-const INK = '<span class="kxed-tab-ink" aria-hidden="true"></span>'
-const row = `<div id="row" class="kxed-tab-list kxed-tab-group-filter" role="tablist" data-livecell-tabs x-data="kxedTabGroups({tabs:'lang',group:-1})">${pick('All', -1)}${GROUPS.map(([name, members], group) => pick(name, group, members.map((index) => `p-${index}`).join(' '))).join('')}${INK}</div>`
+const row = `<div id="row" class="kxed-tab-list kxed-tab-group-filter" role="tablist" data-livecell-tabs x-data="kxedTabGroups({tabs:'lang',group:-1})">${pick('All', -1)}${GROUPS.map(([name, members], group) => pick(name, group, members.map((index) => `p-${index}`).join(' '))).join('')}</div>`
 // 与 SDUI Tabs::with_group_filter 的输出同构：页签 0 不分组，1、2 与 3、4 各一组，筛选那一排隔着别的内容。
 const html = (note = '') => `<div id="host" style="width:320px"><div id="top">${row}</div><p>${note}</p>
   <div class="kxed-tabs" x-data="kxedTabGroups({tabs:'lang',active:0,group:-1,own:-1,first:[1, 3]})">
-    <div id="strip" class="kxed-tab-list" role="tablist" data-livecell-tabs>${tab(0)}${GROUPS.map(frame).join('')}${INK}</div>
+    <div id="strip" class="kxed-tab-list" role="tablist" data-livecell-tabs>${tab(0)}${GROUPS.map(frame).join('')}</div>
     ${[0, 1, 2, 3, 4].map(panel).join('')}
   </div></div>`
 
@@ -83,23 +82,12 @@ test('arrow keys, Home and End stay on the visible tabs', async () => {
   })
 })
 
-test('the ink sits under the label inside a frame and under the whole tab elsewhere, and the strip keeps its height', async () => {
+test('the strip keeps its height while the selection and the group filter change', async () => {
   await within(async (page) => {
     const height = await page.evaluate(() => document.getElementById('strip').clientHeight)
     for (const target of ['#t-1', '#f-0', '#f-1', '#f--1', '#t-0', '#f-0']) {
       await page.click(target)
-      await page.waitForFunction(() => {
-        const list = document.getElementById('strip')
-        const ink = list.querySelector('.kxed-tab-ink').getBoundingClientRect()
-        const tab = list.querySelector('[role=tab][aria-selected=true]')
-        const box = tab.getBoundingClientRect()
-        const framed = tab.closest('.kxed-tab-group:not([data-kxed-bare])')
-        const inset = framed ? 12 : 0
-        const floor = framed ? framed.getBoundingClientRect().bottom - 1 : list.getBoundingClientRect().bottom
-        return Math.abs(ink.left - box.left - inset) < 1 && Math.abs(ink.width - box.width + inset * 2) < 1 && Math.abs(ink.bottom - floor) < 1
-      })
-      // 指示条接手后页签自己的底线要收起，否则组内页签会有两条线。
-      await page.waitForFunction(() => getComputedStyle(document.querySelector('#strip [aria-selected=true]')).borderBottomColor === 'rgba(0, 0, 0, 0)')
+      await nextFrame(page)
       assert.equal(await page.evaluate(() => document.getElementById('strip').clientHeight), height)
     }
   })

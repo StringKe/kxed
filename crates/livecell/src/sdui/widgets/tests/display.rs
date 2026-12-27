@@ -80,7 +80,7 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
             .trend_inverse()
             .trend_label("Slower"),
     );
-    assert!(latency.contains("color:var(--kxed-danger-text)"));
+    assert!(latency.contains("class=\"kxed-stat-compare kxed-color-danger\""));
     assert!(latency.contains(">Slower</span>"));
 
     let pinned = markup(
@@ -99,7 +99,7 @@ fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
         compared.contains("<div class=\"kxed-stat\"><"),
         "{compared}"
     );
-    assert!(compared.contains("<span class=\"kxed-stat-value\">56</span><span class=\"kxed-stat-compare\" style=\"color:var(--kxed-danger-text)\"><span class=\"kxed-stat-trend kxed-stat-trend-down\" aria-hidden=\"true\"></span>vs last week -8%</span>"), "{compared}");
+    assert!(compared.contains("<span class=\"kxed-stat-value\">56</span><span class=\"kxed-stat-compare kxed-color-danger\"><span class=\"kxed-stat-trend kxed-stat-trend-down\" aria-hidden=\"true\"></span>vs last week -8%</span>"), "{compared}");
 
     let flat = markup(Stat::make("Churn", "2%").trend(StatTrend::Flat));
     assert!(flat.contains("style=\"color:var(--kxed-muted)\""));
@@ -220,7 +220,7 @@ fn spoiler_clips_long_content_behind_an_accessible_toggle() {
             .max_height("1rem;position:fixed")
             .render_to_string(),
     );
-    assert!(open.contains("--kxed-spoiler-max:6rem"));
+    assert!(open.contains("--kxed-spoiler-max:100px"));
     assert!(!open.contains("position:fixed"));
     assert!(open.contains("aria-expanded=\"true\""));
     assert!(open.contains(">Show less</button>"));

@@ -71,8 +71,8 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
     assert!(html.contains("x-on:keydown.tab=\"tab($event)\""));
     assert!(html.contains("x-on:click=\"toggle()\""));
     for (name, class) in [
-        ("enter", "kxed-motion-slide-enter"),
-        ("leave", "kxed-motion-slide-leave"),
+        ("enter", "kxed-motion-pop-enter"),
+        ("leave", "kxed-motion-pop-leave"),
     ] {
         assert!(
             panel.contains(&format!("x-transition:{name}=\"{class}\"")),

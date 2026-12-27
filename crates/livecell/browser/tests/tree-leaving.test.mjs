@@ -78,7 +78,7 @@ test('a collapsed group is put back to leave and removed when its own animation 
   assert.equal(group.parentElement, item, 'put back under its item')
   assert.equal(group.dataset.state, 'leaving')
   assert.equal(group.inert, true, 'the leaving copy takes no focus or clicks')
-  assert.equal(group.style.height, '0px', 'height collapses from its measured start')
+  assert.equal(group.style.height, '64px', 'height collapses from its measured start')
   group.fire(new FakeNode())
   assert.equal(group.isConnected, true, 'an animation of a child does not end the group')
   group.fire()

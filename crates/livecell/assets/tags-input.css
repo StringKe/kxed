@@ -38,6 +38,11 @@ div.kxed-tags-input:has(> input:disabled) {
   color: var(--kxed-placeholder);
 }
 
+.kxed-field-invalid .kxed-tags-input input,
+.kxed-field-invalid .kxed-tags-input input::placeholder {
+  color: var(--kxed-danger);
+}
+
 /* 已选项的标签与移除键取 components.css 的 .kxed-tag 与 buttons.css 的 .kxed-tag-close，与 Cascader、TreeSelect 同一份。 */
 .kxed-tags-clear {
   margin-inline-start: auto;

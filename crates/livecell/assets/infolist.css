@@ -2,7 +2,7 @@
 .kxed-infolist {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--kxed-space-4) var(--kxed-space-5);
+  gap: var(--kxed-spacing-sm) var(--kxed-space-5);
   margin: 0;
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
@@ -25,7 +25,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--kxed-space-1);
   min-width: 0;
 }
 
@@ -55,27 +54,24 @@
 }
 
 /* 可复制的值与「复制」按钮同排时留出间距；代码块独占整行，复制按钮悬浮在右上角避免把代码框压窄。 */
-.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) {
+.kxed-infolist-entry-value:has(> [data-kxed-copy-button]) {
   display: flex;
   align-items: flex-start;
   gap: var(--kxed-space-2);
 }
 
 /* 长值在自己这一列内折行，复制键始终紧跟在值后面，不另起一行。 */
-.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > :not(.kxed-action-tooltip) {
+.kxed-infolist-entry-value:has(> [data-kxed-copy-button]) > :not([data-kxed-copy-button]) {
   min-width: 0;
 }
 
-.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-action-tooltip {
-  flex: none;
-}
-
 /* 复制键比一行值高：负外边距抵到正好一行高，键的中线与值首行文字的中线重合，也不撑高这一行。图标比正文小，12px。 */
-.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-action-tooltip {
+.kxed-infolist-entry-value > [data-kxed-copy-button] {
+  flex: none;
   margin-block: calc((1lh - var(--kxed-icon-button-md)) / 2);
 }
 
-.kxed-infolist-entry-value > .kxed-action-tooltip > [data-kxed-copy-button] > .kxed-button-section > svg {
+.kxed-infolist-entry-value > [data-kxed-copy-button] > .kxed-button-section > svg {
   width: var(--kxed-icon-size-xs);
   height: var(--kxed-icon-size-xs);
 }
@@ -91,7 +87,7 @@
 }
 
 /* 顶行：左端语言标签，右端复制键，两者都悬浮在块内，块的上内边距给这一行留高。 */
-.kxed-infolist-entry-value:has(> :is(.kxed-infolist-code, .kxed-json)) > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
+.kxed-infolist-entry-value:has(> :is(.kxed-infolist-code, .kxed-json)) > [data-kxed-copy-button] {
   position: absolute;
   top: var(--kxed-space-2);
   inset-inline-end: var(--kxed-space-2);
@@ -214,7 +210,6 @@
 
 .kxed-infolist-url:hover {
   text-decoration: underline;
-  text-underline-offset: 0.15em;
 }
 
 /* 长行保留原样，在代码块自身里横向滚动，不撑宽页面。 */
@@ -231,7 +226,7 @@
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-infolist-entry-value:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-infolist-code {
+.kxed-infolist-entry-value:has(> [data-kxed-copy-button]) > .kxed-infolist-code {
   padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-2));
   /* 单行代码块也要装得下悬浮的复制键，键不伸出灰底。 */
   min-height: calc(var(--kxed-icon-button-md) + 2 * var(--kxed-space-2));

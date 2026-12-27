@@ -86,7 +86,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
         const panelEl = self.$refs[panel]
         if (value) {
           floating?.stop(true)
-          floating = attachFloating(self.$refs[trigger] || self.$el, panelEl)
+          floating = attachFloating(self.$refs[trigger] || self.$el, panelEl, { gap: 8 })
           self.$nextTick(() => floating?.update())
           return
         }
@@ -175,7 +175,7 @@ export function submenu(): Component<SubmenuState> {
         const { trigger, panel } = resolvePair()
         if (value && trigger && panel) {
           floating?.stop(true)
-          floating = attachFloating(trigger, panel, { preferPlacement: 'end', preferAlign: 'start' })
+          floating = attachFloating(trigger, panel, { preferPlacement: 'end', preferAlign: 'start', gap: 0 })
           self.$nextTick(() => floating?.update())
           return
         }

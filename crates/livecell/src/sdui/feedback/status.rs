@@ -47,7 +47,7 @@ impl StatusView {
         Self {
             state: state.into_closure(),
             content: None,
-            loading: SchemaNode::component(Skeleton::make().active()),
+            loading: SchemaNode::component(Skeleton::make()),
             empty: SchemaNode::component(EmptyState::make()),
             error: None,
             retry: None,

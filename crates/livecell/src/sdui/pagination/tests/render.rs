@@ -54,7 +54,7 @@ fn strip_kx_s(html: &str) -> String {
 #[test]
 fn the_current_page_is_marked_and_the_edges_disable_at_the_boundaries() {
     let html = Pagination::make(&orders()).with_edges().render_to_string();
-    assert!(html.contains("<nav class=\"kxed-pagination\" aria-label=\"Pagination\" data-livecell-key=\"pagination:orders\""), "{html}");
+    assert!(html.contains("<nav class=\"kxed-pagination\" aria-label=\"Pagination\" data-kxed-size=\"md\" data-livecell-key=\"pagination:orders\""), "{html}");
     assert_eq!(
         strip_kx_s(control_tag(&html, "Page 1")),
         "<button class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" type=\"button\""
@@ -200,12 +200,9 @@ fn single_pages_can_be_hidden_and_texts_are_replaceable() {
 #[test]
 fn the_size_is_one_attribute_shared_by_the_pages_and_the_size_changer() {
     let md = Pagination::make(&orders()).render_to_string();
-    assert!(
-        !md.contains("data-kxed-size"),
-        "sm 是缺省档，不写属性：{md}"
-    );
+    assert!(md.contains("data-kxed-size=\"md\""), "缺省档是 md：{md}");
 
-    for (size, token) in [(Size::Xs, "xs"), (Size::Md, "md")] {
+    for (size, token) in [(Size::Xs, "xs"), (Size::Lg, "lg")] {
         let html = Pagination::make(&orders()).size(size).render_to_string();
         let attribute = format!("data-kxed-size=\"{token}\"");
         assert!(

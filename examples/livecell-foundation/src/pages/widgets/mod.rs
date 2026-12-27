@@ -6,7 +6,7 @@ mod parts;
 use kxed::plugins::livecell::sdui::{
     Action, Alert, Avatar, Code, ComponentEvent, ComponentOperation, EventCtx, GlobalSearch,
     GlobalSearchState, Image, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
-    Notification, RenderCtx, RenderSsr, SchemaRender, Stat, StatWidget,
+    Notification, RenderCtx, RenderSsr, SchemaRender, Stat, StatWidget, icons,
 };
 use kxed::serde_json::{Value, json};
 use kxed::view::view;
@@ -152,8 +152,8 @@ impl LiveComponent for WidgetsPage {
                 )}
                 <h2>"Alerts"</h2>
                 {(
-                    ctx.render(Alert::info("Plain alert")),
-                    ctx.render(Alert::info("Closable alert").closable()),
+                    ctx.render(Alert::info("Plain alert").icon(icons::info())),
+                    ctx.render(Alert::info("Closable alert").icon(icons::info()).closable()),
                 )}
                 {super::state_dump("widget-state", &self.log)}
             </section>

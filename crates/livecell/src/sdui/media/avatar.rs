@@ -1,18 +1,9 @@
 //! `Avatar`：图片头像，图片缺失或加载失败时回退到首字母。图片与首字母同时渲染在同一个 grid 单元格里，`data-livecell-hide-broken` 只是把失败的 `<img>` 藏起来，底下的首字母自然露出。
 
+use super::media_style;
 use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
-use super::{media_style, stable_hash};
 use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
 use crate::sdui::{RenderSink, RenderSsr, push_style, view};
-
-/// 首字母背景色的候选语义色，不含 `Gray`：灰色专留给取不出任何字母的空名字。
-const PALETTE: [Color; 5] = [
-    Color::Primary,
-    Color::Success,
-    Color::Warning,
-    Color::Danger,
-    Color::Info,
-];
 
 pub struct Avatar {
     src: Option<Closure<String>>,
@@ -24,14 +15,14 @@ pub struct Avatar {
 }
 
 impl Avatar {
-    /// `name` 同时是首字母、默认 `alt` 与取色哈希的来源。
+    /// `name` 同时是首字母与默认 `alt` 的来源。
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
             src: None,
             name: name.into_closure(),
             alt: None,
             color: None,
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
             circle: true,
         }
     }
@@ -49,7 +40,7 @@ impl Avatar {
         self
     }
 
-    /// 覆盖按名字哈希得到的首字母背景色。
+    /// 首字母背景色，缺省灰色。
     pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
         self.color = Some(color.into_closure());
         self
@@ -62,13 +53,14 @@ impl Avatar {
         let color = self
             .color
             .as_ref()
-            .map_or_else(|| avatar_color(&name), |color| color.get(ctx));
+            .map_or(Color::Gray, |color| color.get(ctx));
         let mut class = format!("{} {}", AVATAR.default_classes(), color.class());
         if !self.circle {
             class.push(' ');
             class.push_str(AVATAR_SQUARE.default_classes());
         }
-        let size = self.size.get(ctx).data_value();
+        // 样式的基础规则是默认的 md 档，sm 也要写出属性才能与它区分。
+        let size = self.size.get(ctx).regular().name();
         let fallback_class = AVATAR_FALLBACK.default_classes();
         let fallback_text = initials(&name);
         let image_src = self
@@ -110,7 +102,7 @@ pub(crate) fn decorative(
     sink: &mut RenderSink<'_>,
 ) {
     let class = format!("{} {}", AVATAR.default_classes(), slot.default_classes());
-    let size = size.data_value();
+    let size = size.regular().name();
     let fallback_class = AVATAR_FALLBACK.default_classes();
     let safe_src = src.filter(|src| !src.is_empty() && crate::sdui::url::is_safe_href(src));
     if safe_src.is_some() {
@@ -144,13 +136,4 @@ fn initials(name: &str) -> String {
     } else {
         letters
     }
-}
-
-/// 空名字没有稳定可言，统一退回中性色；其余按哈希取余落进语义色候选表。
-fn avatar_color(name: &str) -> Color {
-    if name.trim().is_empty() {
-        return Color::Gray;
-    }
-    let index = (stable_hash(name) % PALETTE.len() as u64) as usize;
-    PALETTE[index]
 }

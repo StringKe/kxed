@@ -35,7 +35,6 @@ impl MaskInput {
         let mask = Mask::parse(&pattern);
         let mut field = Field::new(name, MASK_INPUT);
         field.assets = std::mem::take(&mut field.assets).styles([carrier::style()]);
-        field.placeholder = Some(Closure::value(mask.placeholder('_')));
         let mut input = Self {
             field,
             value: Closure::value(String::new()),
@@ -83,6 +82,11 @@ impl MaskInput {
             .attr("value", &display)
             .attr("maxlength", self.mask.width().to_string())
             .data("livecell-mask", &self.pattern);
+        if self.field.placeholder.is_none() {
+            input_attrs = input_attrs
+                .attr("placeholder", self.mask.placeholder('_'))
+                .data("kxed-mask-hint", "");
+        }
         if self.mask.numeric() {
             input_attrs = input_attrs.attr("inputmode", "numeric");
         }

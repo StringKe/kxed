@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 const ASSETS = resolve(import.meta.dirname, '../../assets')
-const STYLE = ['tokens.css', 'tokens-components.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('')
+const STYLE = ['tokens.css', 'tokens-components.css', 'components.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('')
 
 let browser
 
@@ -19,13 +19,14 @@ afterAll(async () => {
 
 const row = (id, name) => `
   <tr id="row-${id}" class="kxed-table-row" data-livecell-key="row:${id}">
-    <td id="pick-${id}" class="kxed-table-cell" style="width:80px"><input id="check-${id}" type="checkbox" data-kxed-row-select></td>
+    <td id="pick-${id}" class="kxed-table-cell" style="width:80px"><input id="check-${id}" class="kxed-checkbox" type="checkbox" data-kxed-row-select></td>
     <td id="name-${id}" class="kxed-table-cell" style="width:200px">${name}</td>
     <td id="toggle-${id}" class="kxed-table-cell" style="width:200px"><span id="switch-${id}" class="kxed-toggle-cell"><input type="checkbox" role="switch" class="kxed-toggle"><span class="kxed-toggle-on">开</span><span class="kxed-toggle-off">关</span></span></td>
     <td id="contact-${id}" class="kxed-table-cell"><span id="text-${id}">联系人${id}</span></td>
     <td id="actions-${id}" class="kxed-table-cell" style="width:200px"><div class="kxed-table-row-actions"><button id="edit-${id}" type="button">编辑</button></div></td>
   </tr>`
-const table = (id, rows) => `<div class="kxed-table-wrap"><table id="${id}" class="kxed-table" style="width:900px"><tbody class="kxed-table-body">${rows}</tbody></table></div>`
+// 滚动区与服务端输出一样可聚焦：指针点单元格先把焦点落在这里，脚本再聚焦单元格时浏览器才判为指针焦点。
+const table = (id, rows) => `<div class="kxed-table-wrap"><div class="kxed-table-scroll" tabindex="0"><table id="${id}" class="kxed-table" style="width:900px"><tbody class="kxed-table-body">${rows}</tbody></table></div></div>`
 
 // 带控件的格子与展开格，结构照服务端输出：文本输入、点击即执行的开关、有选中行时降级成徽章的状态列、行详情展开键。
 const CONTROLS = {
@@ -107,6 +108,24 @@ test('点行内非交互区域触发标题列的链接或动作一次，控件�
 
     await page.click('#text-2')
     assert.equal(await page.getAttribute('#link-2', 'data-opened'), '1')
+  })
+})
+
+test('点勾选框旁的留白不画单元格焦点框，键盘移动与 Tab 到勾选框时焦点可见', async () => {
+  await within(async (page) => {
+    const outline = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).outlineStyle)
+    await page.click('#pick-3', { position: { x: 70, y: 10 } })
+    assert.equal(await page.getAttribute('#pick-3', 'data-kxed-cell-focused'), 'true')
+    assert.equal(await outline('#pick-3'), 'none')
+    assert.equal(await page.isChecked('#check-3'), false)
+
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await outline('#name-3'), 'solid')
+    await page.focus('.kxed-table-scroll:has(#plain)')
+    await page.keyboard.press('Tab')
+    assert.equal(await outline('#check-3'), 'solid')
+    assert.equal(await outline('#pick-3'), 'none')
+    assert.equal(await outline('#name-3'), 'none')
   })
 })
 

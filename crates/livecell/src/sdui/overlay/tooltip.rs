@@ -125,9 +125,9 @@ impl Tooltip {
         placement(placement: OverlayPlacement) => placement = placement;
         /// 目标根元素本身不可聚焦（图标、文本）时给它补 `tabindex="0"`，键盘用户才能触发说明。
         focusable() => focusable = true;
-        /// 覆盖 `--kxed-delay-hover-open`。
+        /// 覆盖 `--kxed-delay-tooltip-open`。
         open_delay(delay: Duration) => open_delay = Some(delay);
-        /// 覆盖 `--kxed-delay-hover-close`。
+        /// 覆盖 `--kxed-delay-tooltip-close`。
         close_delay(delay: Duration) => close_delay = Some(delay);
     }
 

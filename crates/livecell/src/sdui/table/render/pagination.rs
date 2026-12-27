@@ -1,4 +1,4 @@
-//! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 sm 档：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口，游标与简单分页显示当前页序号与「第 a-b 条」，不数总数。
+//! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 md 档：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口，游标与简单分页显示当前页序号与「第 a-b 条」，不数总数。
 
 use super::Frame;
 use super::toolbar::per_page_select;
@@ -12,7 +12,7 @@ use crate::sdui::{AttrBagExt, MessageArg, RenderSink, push_style};
 const EDGE: u32 = 1;
 const AROUND: u32 = 1;
 
-pub(in crate::sdui::table::render) const SIZE: Size = Size::Xs;
+pub(in crate::sdui::table::render) const SIZE: Size = Size::Md;
 
 /// 内容不足一页时不渲染分页条；声明了每页条数时只要有记录就保留，用户才能把条数改回去。
 pub(super) fn render(frame: &Frame<'_>, sink: &mut RenderSink<'_>) {

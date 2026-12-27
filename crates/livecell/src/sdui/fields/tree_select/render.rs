@@ -1,6 +1,6 @@
 use super::TreeSelect;
 use crate::sdui::fields::autocomplete::listbox::{
-    ROOT, TAG_LIST, render_combobox_chevron, slide_motion, tag_list_id,
+    ROOT, TAG_LIST, render_combobox_chevron, tag_list_id,
 };
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size, field::FieldChrome};
 use crate::sdui::tree::{TreeIndex, TreeMarkup, TreeView, ValueBinding, ValueMode, render_tree};
@@ -235,7 +235,7 @@ impl TreeSelect {
         if markup.show_line {
             tree_attrs = tree_attrs.class(ElementKind::TREE_SHOW_LINE.default_classes());
         }
-        let panel_attrs = slide_motion(AttrBag::new())
+        let panel_attrs = AttrBag::new()
             .id(panel_id)
             .class(ElementKind::TREE_SELECT_PANEL.default_classes())
             .attr("x-show", "open")

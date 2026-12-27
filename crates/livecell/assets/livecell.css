@@ -38,12 +38,12 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、内边距与字号，默认档 sm 不写属性。:root 给一份 sm，不在字段外壳里的控件同样取默认档；Card 与 Timeline 的档位只管自身，直接子元素回到 sm。勾选与开关档位在 components.css。 */
-/* 已知限制：pill 只有三档，lg、xl 沿用 md 的 pill 尺寸；做到 Pill 组件时按 Mantine 补齐。 */
+/* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、内边距与字号，默认档 sm 不写属性。:root 给一份 sm，不在字段外壳里的控件同样取默认档；Card 与 Timeline 的档位只管自身，没写档位的直接子元素回到 sm。勾选与开关档位在 components.css。 */
 :root,
 .kxed-field,
-:is(.kxed-card, .kxed-timeline)[data-kxed-size] > * {
+:is(.kxed-card, .kxed-timeline)[data-kxed-size] > :not([data-kxed-size]) {
   --kxed-input-height: var(--kxed-control-height-sm);
+  --kxed-day-size: var(--kxed-day-size-sm); --kxed-calendar-weekday-pb: var(--kxed-calendar-weekday-pb-sm);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-sm);
   --kxed-input-px: var(--kxed-input-px-sm);
   --kxed-textarea-py: var(--kxed-textarea-py-sm);
@@ -52,13 +52,14 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-input-font-size: var(--kxed-font-size-sm);
   --kxed-input-line-height: var(--kxed-line-height-sm);
   --kxed-number-stepper-width: var(--kxed-number-stepper-width-sm); --kxed-number-chevron: var(--kxed-number-chevron-sm); --kxed-mono-font-size: var(--kxed-font-size-xs);
-  --kxed-pill-height: var(--kxed-pill-height-md);
+  --kxed-pill-height: var(--kxed-tag-height-sm);
   --kxed-pill-group-gap: var(--kxed-pill-group-gap-sm);
-  --kxed-pill-px: var(--kxed-space-2);
+  --kxed-pill-px: 0.8em;
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
 [data-kxed-size="xs"] {
   --kxed-input-height: var(--kxed-control-height-xs);
+  --kxed-day-size: var(--kxed-day-size-xs); --kxed-calendar-weekday-pb: var(--kxed-calendar-weekday-pb-xs);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-xs);
   --kxed-input-px: var(--kxed-input-px-xs);
   --kxed-textarea-py: var(--kxed-textarea-py-xs);
@@ -67,15 +68,15 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-input-font-size: var(--kxed-font-size-xs);
   --kxed-input-line-height: var(--kxed-line-height-xs);
   --kxed-number-stepper-width: var(--kxed-number-stepper-width-xs); --kxed-number-chevron: var(--kxed-number-chevron-xs); --kxed-mono-font-size: var(--kxed-font-size-3xs);
-  --kxed-pill-height: var(--kxed-pill-height-sm);
+  --kxed-pill-height: var(--kxed-tag-height-xs);
   --kxed-pill-group-gap: var(--kxed-pill-group-gap-xs);
-  --kxed-pill-px: calc(var(--kxed-space-1) + var(--kxed-space-half));
-  --kxed-pill-font-size: var(--kxed-font-size-xs);
+  --kxed-pill-font-size: var(--kxed-font-size-3xs);
 }
 [data-kxed-size="md"],
 [data-kxed-size="lg"],
 [data-kxed-size="xl"] {
   --kxed-input-height: var(--kxed-control-height-md);
+  --kxed-day-size: var(--kxed-day-size-md); --kxed-calendar-weekday-pb: var(--kxed-calendar-weekday-pb-md);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-md);
   --kxed-input-px: var(--kxed-input-px-md);
   --kxed-textarea-py: var(--kxed-textarea-py-md);
@@ -84,13 +85,13 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-input-font-size: var(--kxed-font-size-md);
   --kxed-input-line-height: var(--kxed-line-height-md);
   --kxed-number-stepper-width: var(--kxed-number-stepper-width-md); --kxed-number-chevron: var(--kxed-number-chevron-md); --kxed-mono-font-size: var(--kxed-font-size-sm);
-  --kxed-pill-height: var(--kxed-pill-height-lg);
+  --kxed-pill-height: var(--kxed-tag-height-md);
   --kxed-pill-group-gap: var(--kxed-pill-group-gap-md);
-  --kxed-pill-px: var(--kxed-space-3);
   --kxed-pill-font-size: var(--kxed-font-size-sm);
 }
 [data-kxed-size="lg"] {
   --kxed-input-height: var(--kxed-control-height-lg);
+  --kxed-day-size: var(--kxed-day-size-lg); --kxed-calendar-weekday-pb: var(--kxed-calendar-weekday-pb-lg);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-lg);
   --kxed-input-px: var(--kxed-input-px-lg);
   --kxed-textarea-py: var(--kxed-textarea-py-lg);
@@ -99,10 +100,12 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-input-font-size: var(--kxed-font-size-lg);
   --kxed-input-line-height: var(--kxed-line-height-lg);
   --kxed-number-stepper-width: var(--kxed-number-stepper-width-lg); --kxed-number-chevron: var(--kxed-number-chevron-lg); --kxed-mono-font-size: var(--kxed-font-size-md);
-  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
-}
+  --kxed-pill-height: var(--kxed-tag-height-lg);
+  --kxed-pill-font-size: var(--kxed-font-size-md);
+  --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);}
 [data-kxed-size="xl"] {
   --kxed-input-height: var(--kxed-control-height-xl);
+  --kxed-day-size: var(--kxed-day-size-xl); --kxed-calendar-weekday-pb: var(--kxed-calendar-weekday-pb-xl);
   --kxed-combobox-chevron-size: var(--kxed-combobox-chevron-size-xl);
   --kxed-input-px: var(--kxed-input-px-xl);
   --kxed-textarea-py: var(--kxed-textarea-py-xl);
@@ -111,8 +114,19 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
   --kxed-input-font-size: var(--kxed-font-size-xl);
   --kxed-input-line-height: var(--kxed-line-height-xl);
   --kxed-number-stepper-width: var(--kxed-number-stepper-width-xl); --kxed-number-chevron: var(--kxed-number-chevron-xl); --kxed-mono-font-size: var(--kxed-font-size-lg);
+  --kxed-pill-height: var(--kxed-tag-height-xl);
+  --kxed-pill-font-size: var(--kxed-font-size-lg);
   --kxed-pill-group-gap: var(--kxed-pill-group-gap-lg);
 }
+
+/* 下拉选项随字段档位换内边距与字号，下拉列表在字段外壳里，靠继承读到。 */
+:root,
+.kxed-field,
+:is(.kxed-card, .kxed-timeline)[data-kxed-size] > :not([data-kxed-size]) { --kxed-option-py: var(--kxed-option-py-sm); --kxed-option-px: var(--kxed-option-px-sm); --kxed-option-font-size: var(--kxed-font-size-sm); }
+[data-kxed-size="xs"] { --kxed-option-py: var(--kxed-option-py-xs); --kxed-option-px: var(--kxed-option-px-xs); --kxed-option-font-size: var(--kxed-font-size-xs); }
+[data-kxed-size="md"] { --kxed-option-py: var(--kxed-option-py-md); --kxed-option-px: var(--kxed-option-px-md); --kxed-option-font-size: var(--kxed-font-size-md); }
+[data-kxed-size="lg"] { --kxed-option-py: var(--kxed-option-py-lg); --kxed-option-px: var(--kxed-option-px-lg); --kxed-option-font-size: var(--kxed-font-size-lg); }
+[data-kxed-size="xl"] { --kxed-option-py: var(--kxed-option-py-xl); --kxed-option-px: var(--kxed-option-px-xl); --kxed-option-font-size: var(--kxed-font-size-xl); }
 
 .kxed-input-wrap {
   display: flex;

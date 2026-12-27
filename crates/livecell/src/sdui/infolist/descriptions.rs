@@ -87,7 +87,7 @@ impl Infolist {
         self
     }
 
-    /// 无边框时条目之间的间距档位；带边框的格子没有间距，疏密用 `density`。
+    /// 字号与行高档位，缺省 `Size::Sm`；带边框格子的疏密用 `density`。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.descriptions.size = Some(size.into_closure());
         self

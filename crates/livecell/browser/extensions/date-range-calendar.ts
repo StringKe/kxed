@@ -11,15 +11,25 @@ export function shiftYearMonth(ym: string, delta: number): { year: number; month
   return { year, month, key: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}` }
 }
 
+// 与服务端同一网格：首尾用相邻月份的日期补满整周，超出 1..=9999 年的格子为 null。
 export function monthDays(year: number, month: number, firstColumn = 1): Array<string | null> {
-  const total = new Date(Date.UTC(year, month, 0)).getUTCDate()
-  const firstWeekday = new Date(Date.UTC(year, month - 1, 1)).getUTCDay()
-  const lead = (firstWeekday + 7 - (firstColumn % 7)) % 7
-  const cells: Array<string | null> = Array.from({ length: lead }, () => null)
-  const ym = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`
-  for (let day = 1; day <= total; day += 1) cells.push(`${ym}-${String(day).padStart(2, '0')}`)
-  while (cells.length % 7 !== 0) cells.push(null)
-  return cells
+  // setUTCFullYear 不把 0..99 当成 1900 年代。
+  const at = (day: number) => {
+    const date = new Date(0)
+    date.setUTCFullYear(year, month - 1, day)
+    return date
+  }
+  const total = new Date(at(1).setUTCMonth(month, 0)).getUTCDate()
+  const lead = (at(1).getUTCDay() + 7 - (firstColumn % 7)) % 7
+  return Array.from({ length: Math.ceil((lead + total) / 7) * 7 }, (_, cell) => {
+    const date = at(cell - lead + 1)
+    const full = date.getUTCFullYear()
+    return full >= 1 && full <= 9999 ? date.toISOString().slice(0, 10) : null
+  })
+}
+
+function isWeekend(iso: string): boolean {
+  return new Date(`${iso}T00:00:00Z`).getUTCDay() % 6 === 0
 }
 
 function parseMonthNames(root: HTMLElement): string[] {
@@ -48,7 +58,7 @@ export function markToday(scope: ParentNode) {
       if (day.dataset.kxedDay === today) day.dataset.today = 'true'
       else delete day.dataset.today
     }
-    const target = days.find((day) => day.dataset.kxedDay === today && !day.disabled)
+    const target = days.find((day) => day.dataset.kxedDay === today && !day.disabled && !day.dataset.kxedOutside)
     if (!target || days.some((day) => day.getAttribute('aria-selected') === 'true')) continue
     for (const day of days) day.tabIndex = day === target ? 0 : -1
   }
@@ -84,7 +94,7 @@ export function refreshHighlights(root: HTMLElement, start: string, end: string,
 // 与服务端同一规则的唯一 Tab 停靠点：已选的一端、今天、第一个可用日。
 function roveRange(root: HTMLElement) {
   const cells = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-date]'))
-  const enabled = cells.filter((cell) => !cell.disabled)
+  const enabled = cells.filter((cell) => !cell.disabled && !cell.dataset.kxedOutside)
   const today = calendarToday(root)
   const stop = enabled.find((cell) => cell.getAttribute('aria-selected') === 'true') ?? enabled.find((cell) => cell.dataset.kxedRangeDate === today) ?? enabled[0]
   for (const cell of cells) cell.tabIndex = cell === stop ? 0 : -1
@@ -136,6 +146,8 @@ export function renderMonth(root: HTMLElement, ym: string, start: string, end: s
         button.className = 'kxed-calendar-day'
         button.dataset.kxedRangeDate = iso
         button.dataset.kxedDay = iso
+        if (isWeekend(iso)) button.dataset.weekend = 'true'
+        if (!iso.startsWith(key)) button.dataset.kxedOutside = 'true'
         button.textContent = String(Number(iso.slice(8, 10)))
         paintDayButton(button, iso, start, end, min, max, locked, today)
         td.append(button)

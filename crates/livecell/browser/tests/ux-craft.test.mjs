@@ -118,13 +118,13 @@ test('perceived latency: slow >150ms busy round trip reveals the loader, the bus
         ariaBusy: btn.getAttribute('aria-busy'),
         delayed: btn.dataset.kxedBusyDelayed ?? null,
         title: btn.getAttribute('title'),
-        visibility: getComputedStyle(btn, '::before').visibility,
       }
     })
     assert.equal(done.ariaBusy, 'false')
     assert.equal(done.delayed, null)
     assert.equal(done.title, null)
-    assert.equal(done.visibility, 'hidden')
+    // 加载圈淡出结束才隐藏。
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('save'), '::before').visibility === 'hidden')
   })
 })
 

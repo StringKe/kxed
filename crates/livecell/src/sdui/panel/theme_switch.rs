@@ -58,9 +58,7 @@ impl ThemeSwitch {
             AttrBag::new()
                 .class(ElementKind::THEME_SWITCH_TRIGGER.default_classes())
                 .aria("label", &names.initial)
-                .title(&names.initial)
-                .attr("x-bind:aria-label", &names.expression)
-                .attr("x-bind:title", &names.expression),
+                .attr("x-bind:aria-label", &names.expression),
             &ids,
         );
         let panel_attrs = dropdown::panel(
@@ -110,7 +108,7 @@ struct CurrentNames {
 }
 
 impl ThemeSwitch {
-    /// 按钮只露出一枚图标，名称与悬停说明写出当前档位（「主题：跟随系统」）。首帧按 Auto 写，接管后随 `mode` 改。
+    /// 按钮只露出一枚图标，可访问名写出当前档位（「主题：跟随系统」）。首帧按 Auto 写，接管后随 `mode` 改。
     fn current_names(&self, ctx: &ClosureCtx<'_>, label: &str) -> CurrentNames {
         let name = |text: String| {
             ctx.sdui_with(

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { KxedAssetRegistry } from '../assets/registry.ts'
 import { ModalStack } from '../dom/stack-manager.ts'
-import { inkMetrics } from '../extensions/tabs.ts'
 
 class MiniNode {
   constructor(tag) {
@@ -195,25 +194,4 @@ test('KxedAssetRegistry seeds data-kxed-bundle keys and loads missing styles in 
   head.children[2].listeners.get('load')()
   head.children[1].listeners.get('load')()
   await installPromise
-})
-
-test('inkMetrics computes RTL offset from right edge with negative scrollLeft', () => {
-  const list = {
-    scrollTop: 0,
-    scrollLeft: -50,
-    getAttribute: () => null,
-    getBoundingClientRect: () => ({ left: 0, right: 300, top: 0, width: 300, height: 40 }),
-    closest: (sel) => (sel === '[dir="rtl"]' ? {} : null),
-  }
-  const tab = {
-    getBoundingClientRect: () => ({ left: 200, right: 270, top: 0, width: 70, height: 40 }),
-    closest: () => null,
-  }
-  const prev = globalThis.getComputedStyle
-  globalThis.getComputedStyle = () => ({ direction: 'rtl' })
-  try {
-    assert.deepEqual(inkMetrics(list, tab), { offset: -80, length: 70 })
-  } finally {
-    globalThis.getComputedStyle = prev
-  }
 })

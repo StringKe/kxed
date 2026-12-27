@@ -26,10 +26,10 @@ const MEASURES = [
   ['action-icon', '.kxed-action-icon', 'height', [18, 22, 28, 34, 44]],
   ['action-icon-input', '.kxed-action-icon', 'height', [30, 36, 42, 50, 60]],
   ['input', '.kxed-input-wrap', 'height', CONTROL],
-  ['pagination', '.kxed-pagination-item', 'height', [30, 36, 42]],
+  ['pagination', '.kxed-pagination-item', 'height', [22, 26, 32, 38, 44]],
   ['skeleton', '.kxed-skeleton-input', 'height', CONTROL],
   ['segmented', '.kxed-segmented', 'height', CONTROL],
-  ['wizard', '.kxed-wizard-step-icon', 'width', [24, 32, 40]],
+  ['wizard', '.kxed-wizard-step-icon', 'width', [34, 36, 42, 48, 52]],
   ['rating', '.kxed-rating-star', 'font-size', [14, 18, 20, 28, 32]],
   ['select-chevron', '.kxed-combobox-chevron svg', 'width', [14, 18, 20, 24, 28]],
   ['tabs', '.kxed-tab', 'height'],
@@ -38,15 +38,15 @@ const MEASURES = [
   ['burger', '.kxed-burger', 'width', [22, 28, 34, 44, 52]],
   ['close-button', '.kxed-close-button', 'height', [18, 22, 28, 34, 44]],
   ['close-button-transparent', '.kxed-close-button', 'height', [18, 22, 28, 34, 44]],
-  ['badge', '.kxed-badge', 'height'],
-  ['tag', '.kxed-tag', 'height'],
-  ['avatar', '.kxed-avatar', 'width'],
+  ['badge', '.kxed-badge', 'height', [16, 18, 20, 26, 32]],
+  ['tag', '.kxed-tag', 'height', [18, 22, 25, 28, 32]],
+  ['avatar', '.kxed-avatar', 'width', [16, 26, 38, 56, 84]],
   ['spin', '.kxed-spin-dot', 'width'],
   ['progress-line', '.kxed-progress-track', 'height'],
   ['progress-circle', '.kxed-progress', 'width'],
   ['progress-dashboard', '.kxed-progress', 'width'],
   ['ring', '.kxed-ring-progress', 'width'],
-  ['descriptions', '.kxed-infolist', 'row-gap'],
+  ['descriptions', '.kxed-infolist', 'font-size', [12, 14, 16, 18, 20]],
   ['card', '.kxed-card-header', 'height'],
   ['card', '.kxed-card-body', 'padding-top'],
   ['card-extra', '.kxed-card-header', 'height'],
@@ -112,7 +112,7 @@ test('card and timeline sizes do not reach the controls inside them', async () =
   })
 })
 
-// 头部外框等于所在档的 --kxed-card-header-height-*（xs、sm、md 档分别取 token 的 sm、md、lg），extra 里的默认档按钮不撑高头部：同一档带不带 extra 按钮一样高。
+// 头部外框等于所在档的 --kxed-card-header-height-*，extra 里的默认档按钮不撑高头部：同一档带不带 extra 按钮一样高。
 test('a default button in the card extra keeps the header at the height of its tier', async () => {
   await within(await open(browser, '/sizes', LIGHT), async (page) => {
     const heights = await page.evaluate(() => {
@@ -124,7 +124,7 @@ test('a default button in the card extra keeps the header at the height of its t
         probe.remove()
         return height
       }
-      const tokens = { xs: 'sm', sm: 'md', md: 'lg' }
+      const tokens = { xs: 'xs', sm: 'sm', md: 'md' }
       return Object.fromEntries(
         Object.entries(tokens).map(([tier, step]) => {
           const header = (component) => document.querySelector(`[data-size-sample="${component}-${tier}"] .kxed-card-header`)?.getBoundingClientRect().height
@@ -270,7 +270,7 @@ test('a long card title is cut to one line and keeps the header at the height of
         probe.remove()
         return height
       }
-      const tokens = { xs: 'sm', sm: 'md', md: 'lg' }
+      const tokens = { xs: 'xs', sm: 'sm', md: 'md' }
       return Object.entries(tokens).flatMap(([tier, step]) =>
         ['card', 'card-extra'].map((component) => {
           const title = document.querySelector(`[data-size-sample="${component}-${tier}"] .kxed-card-title`)

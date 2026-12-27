@@ -283,15 +283,10 @@ fn with_timer(
     }
     crate::sdui::bundles::push_sdui_components(sink);
     let milliseconds = payload.duration.wire();
-    attrs
-        .attr(
-            "x-data",
-            format!("kxedNotification({{ms: {milliseconds}}})"),
-        )
-        .attr("x-on:mouseenter", "stop()")
-        .attr("x-on:mouseleave", "start()")
-        .attr("x-on:focusin", "stop()")
-        .attr("x-on:focusout", "start()")
+    attrs.attr(
+        "x-data",
+        format!("kxedNotification({{ms: {milliseconds}}})"),
+    )
 }
 
 /// 图标与动作是服务端自己渲染好的 HTML，转义在产出时已经做过，这里按可信内容原样输出。

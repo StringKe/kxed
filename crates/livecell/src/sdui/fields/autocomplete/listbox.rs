@@ -30,8 +30,8 @@ pub(in crate::sdui::fields) fn picker_style() -> Style {
     crate::sdui::style!(file: "assets/pickers.css")
 }
 
-/// 字段下拉面板挂上 `DROPDOWN_TRANSITION`，与 Menu 共用同一对 class。
-pub(crate) fn slide_motion(panel: AttrBag) -> AttrBag {
+/// 日历这类面板式浮层挂上 `DROPDOWN_TRANSITION`；下拉列表面板不挂，打开即出现。
+pub(crate) fn popover_motion(panel: AttrBag) -> AttrBag {
     crate::sdui::overlay::DROPDOWN_TRANSITION
         .into_iter()
         .fold(panel, |panel, (name, value)| panel.attr(name, value))

@@ -89,7 +89,7 @@ impl Progress {
             show_info: true,
             steps: 0,
             sections: Vec::new(),
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
         }
     }
 
@@ -222,9 +222,8 @@ impl Progress {
             .aria("valuemax", "100")
             .aria("valuenow", svg_number(percent))
             .aria("valuetext", text.clone());
-        if let Some(size) = self.size.get(ctx).data_value() {
-            attrs = attrs.data(Size::DATA, size);
-        }
+        // 样式的基础规则是默认的 md 档，sm 也要写出属性才能与它区分。
+        attrs = attrs.data(Size::DATA, self.size.get(ctx).regular().name());
         let body = crate::view! {
             <div ..attrs>
                 @if self.kind == ProgressKind::Line {

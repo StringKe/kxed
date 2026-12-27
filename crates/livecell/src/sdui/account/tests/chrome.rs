@@ -21,7 +21,7 @@ fn user_menu_shows_identity_and_marks_every_entry_as_a_menu_item() {
 
     assert!(html.contains("src=\"https://cdn.example/ada.png\""));
     assert!(html.contains(
-        "<span class=\"kxed-avatar kxed-user-menu-avatar\" aria-hidden=\"true\" data-kxed-size=\"xs\">"
+        "<span class=\"kxed-avatar kxed-user-menu-avatar\" aria-hidden=\"true\" data-kxed-size=\"sm\">"
     ), "{html}");
     assert!(html.contains("class=\"kxed-avatar-image\""), "{html}");
     assert!(html.contains("data-livecell-hide-broken"), "{html}");
@@ -94,11 +94,11 @@ fn account_dropdowns_open_and_close_with_the_menu_slide() {
     for html in [menu().render_to_string(), switcher] {
         let panel = &html[html.find("role=\"menu\"").unwrap()..];
         assert!(
-            panel.contains("x-transition:enter=\"kxed-motion-slide-enter\""),
+            panel.contains("x-transition:enter=\"kxed-motion-pop-enter\""),
             "{html}"
         );
         assert!(
-            panel.contains("x-transition:leave=\"kxed-motion-slide-leave\""),
+            panel.contains("x-transition:leave=\"kxed-motion-pop-leave\""),
             "{html}"
         );
     }

@@ -33,8 +33,8 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
     assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
     assert!(html.contains("x-on:click=\"toggle(&#39;first&#39;)\""));
     for (name, class) in [
-        ("enter", "kxed-motion-zoom-enter"),
-        ("leave", "kxed-motion-zoom-leave"),
+        ("enter", "kxed-motion-pop-enter"),
+        ("leave", "kxed-motion-pop-leave"),
     ] {
         assert!(
             html.contains(&format!("x-transition:{name}=\"{class}\"")),
@@ -74,7 +74,7 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
     assert!(html.contains("aria-label=\"Ada Lovelace\""));
     assert!(html.contains("Mathematician"));
     assert!(html.contains("href=\"/users/7\""));
-    assert!(html.contains("x-transition:leave=\"kxed-motion-zoom-leave\""));
+    assert!(html.contains("x-transition:leave=\"kxed-motion-pop-leave\""));
     let default = HoverCard::view("author-8", "Grace").render_to_string();
     assert!(
         default.contains("x-data=\"kxedHover()\""),
@@ -185,7 +185,11 @@ fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
 
 #[test]
 fn affix_writes_only_a_numeric_offset() {
-    let sticky = Affix::make(Schema::new().view("toolbar")).render_to_string();
+    let bare = Affix::make(Schema::new().view("toolbar")).render_to_string();
+    assert!(bare.contains("data-affix=\"fixed-end\""), "{bare}");
+    let sticky = Affix::make(Schema::new().view("toolbar"))
+        .position(AffixPosition::StickyTop(0))
+        .render_to_string();
     assert!(
         sticky.contains("class=\"kxed-affix-container\""),
         "{sticky}"

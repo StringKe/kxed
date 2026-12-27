@@ -82,17 +82,13 @@ impl LoginForm {
     }
 
     pub fn password_field(&self) -> TextInput {
-        let field = TextInput::make(FIELD_PASSWORD)
+        TextInput::make(FIELD_PASSWORD)
             .password()
+            .revealable_if(self.revealable)
             .label(self.password_label.clone())
             .autocomplete("current-password")
             .rule(Rule::required())
-            .rules(self.password_rules.clone());
-        if self.revealable {
-            field.revealable()
-        } else {
-            field
-        }
+            .rules(self.password_rules.clone())
     }
 
     pub fn remember_field(&self) -> Checkbox {

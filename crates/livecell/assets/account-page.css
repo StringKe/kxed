@@ -58,7 +58,6 @@ body.kxed-account-body {
   font-size: var(--kxed-font-size-xl);
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-xl);
-  letter-spacing: var(--kxed-tracking-tight);
   text-align: center;
   text-wrap: balance;
 }

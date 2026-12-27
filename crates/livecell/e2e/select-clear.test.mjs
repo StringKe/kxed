@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, launch, open, within } from './support.mjs'
 
-// 可清除 Select 的清除键：点击要冒泡到 document 由 runtime 发出 FIELD_SELECT，服务端清空值后重渲染也保持为空；清除键占箭头的槽位。
+// 可清除 Select 的清除键：点击要冒泡到 document 由 runtime 发出 FIELD_SELECT，服务端清空值后重渲染也保持为空；清除键与箭头并排。
 const [LIGHT] = MODES
 const FIELD = '[data-livecell-field="plan"]'
 let browser
@@ -74,7 +74,7 @@ test('a searchable select stays closed after an option is clicked and opens agai
 test('a multiple select filter caps its checklist height and scrolls inside the dropdown', async () => {
   await within(await open(browser, '/shipments', LIGHT), async (page) => {
     // 五个选项放得下默认上限，把上限压到 3rem 才能看出是否真的限高。
-    await page.evaluate(() => document.documentElement.style.setProperty('--kxed-dropdown-max-height', '3rem'))
+    await page.evaluate(() => document.documentElement.style.setProperty('--kxed-combobox-max-height', '3rem'))
     const root = page.locator('.kxed-picker-root:has(.kxed-select-checklist)').first()
     await root.locator('.kxed-select-trigger').click()
     const list = root.locator('.kxed-select-checklist')
@@ -91,7 +91,7 @@ test('a multiple select filter caps its checklist height and scrolls inside the 
 
 const label = (page) => page.evaluate((field) => document.querySelector(`${field} [data-livecell-selected-label]`)?.textContent.trim(), FIELD)
 
-test('the clear button of a clearable select sits in the chevron slot and clears the value on the server', async () => {
+test('the clear button of a clearable select sits beside the chevron and clears the value on the server', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     const trigger = page.locator(`${FIELD} .kxed-select-trigger`)
     const clear = page.locator(`${FIELD} .kxed-select-clear`)
@@ -100,8 +100,12 @@ test('the clear button of a clearable select sits in the chevron slot and clears
 
     const [box, slot] = await Promise.all([clear.boundingBox(), trigger.boundingBox()])
     const height = await trigger.evaluate((el) => el.getBoundingClientRect().height)
-    assert.ok(slot.x + slot.width - (box.x + box.width) < height / 2, `the clear button hugs the right edge: ${JSON.stringify({ box, slot })}`)
+    const chevron = await page.locator(`${FIELD} .kxed-combobox-chevron > svg`).boundingBox()
+    assert.ok(box.x + box.width <= chevron.x + 1, `the clear button sits before the chevron: ${JSON.stringify({ box, chevron })}`)
+    assert.ok(slot.x + slot.width - (box.x + box.width) < height, `the clear button stays next to the chevron: ${JSON.stringify({ box, slot })}`)
     assert.ok(Math.abs(box.y + box.height / 2 - (slot.y + slot.height / 2)) <= 1, 'the clear button is vertically centred')
+    const padding = await trigger.evaluate((el) => parseFloat(getComputedStyle(el).paddingInlineEnd))
+    assert.ok(slot.x + slot.width - padding <= box.x + 1, `the selected label stops before the clear button: ${JSON.stringify({ padding, box, slot })}`)
 
     await clear.click()
     await page.waitForFunction((field) => !document.querySelector(`${field} .kxed-select-clear`), FIELD)

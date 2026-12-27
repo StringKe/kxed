@@ -50,7 +50,7 @@
   max-width: calc(100vw - 1.5rem);
   max-height: var(--kxed-panel-max-height);
   overflow: hidden;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface-elevated);
   box-shadow: var(--kxed-shadow-lg);
@@ -59,7 +59,7 @@
 .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel { width: 20.5rem; }
 .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-switcher-panel { width: min(42rem, calc(100vw - 2rem)); max-height: var(--kxed-panel-max-height); }
 .kxed-panel-topbar .kxed-fly-app-switcher-panel {
-  top: calc(var(--kxed-topbar-height) + var(--kxed-space-1));
+  top: calc(var(--kxed-topbar-height) + var(--kxed-space-2));
   inset-inline-start: var(--kxed-space-3);
   max-width: calc(100vw - 2 * var(--kxed-space-3));
   max-height: min(var(--kxed-panel-max-height), calc(100dvh - var(--kxed-topbar-height) - var(--kxed-space-4)));
@@ -281,7 +281,7 @@
   .kxed-fly-app-switcher-panel,
   .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel,
   .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-switcher-panel {
-    position: static; width: 100%; min-width: 0; max-width: 100%; max-height: 60dvh; margin-top: var(--kxed-space-1); box-shadow: var(--kxed-shadow-sm);
+    position: static; width: 100%; min-width: 0; max-width: 100%; max-height: 60dvh; margin-top: var(--kxed-space-2); box-shadow: var(--kxed-shadow-sm);
   }
   .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-panel-sidebar:has(.kxed-fly-app-switcher[data-kxed-switcher-open="true"]) { overflow: hidden; }
   .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-panel-sidebar-header > .kxed-fly-app-switcher { position: static; }
@@ -298,7 +298,7 @@
   .kxed-panel-topbar .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel,
   .kxed-panel-topbar .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-switcher-panel {
     position: fixed;
-    top: calc(var(--kxed-topbar-height) + var(--kxed-space-1));
+    top: calc(var(--kxed-topbar-height) + var(--kxed-space-2));
     inset-inline: var(--kxed-space-2);
     width: auto;
     max-width: calc(100vw - 2 * var(--kxed-space-2));

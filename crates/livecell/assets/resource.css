@@ -35,7 +35,6 @@
   font-size: var(--kxed-font-size-xl);
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-line-height-xl);
-  letter-spacing: var(--kxed-tracking-tight);
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -145,6 +144,11 @@
   padding-inline: var(--kxed-form-inset);
 }
 
+/* 只有分组、没有分节时缩进取分组自己的左右内边距；与分节混排时保留分节的缩进，列缘才对齐。 */
+.kxed-resource-form:not(:has(> .kxed-wizard, > .kxed-section)):has(> .kxed-fieldset:is([data-kxed-surface="auto"], [data-kxed-surface="card"])) {
+  --kxed-form-inset: calc(var(--kxed-spacing-lg) + 1px);
+}
+
 /* 分节全是 compact 时内边距小一档，缩进跟着小，字段与底栏才仍在同一列。 */
 .kxed-resource-form:not(:has(> .kxed-wizard, > :is(.kxed-section, .kxed-fieldset):not(.kxed-section-compact, .kxed-fieldset-compact))):has(> :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="auto"], [data-kxed-surface="card"])) {
   --kxed-form-inset: calc(var(--kxed-space-4) + 1px);
@@ -158,6 +162,37 @@
 .kxed-resource-form > :is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]), .kxed-wizard, .kxed-tabs, .kxed-tab-group-filter, .kxed-alert),
 .kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(:is(.kxed-section, .kxed-fieldset, :is(.kxed-collapse, .kxed-card, .kxed-infolist):is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]), .kxed-wizard, .kxed-tabs)) {
   margin-inline: calc(-1 * var(--kxed-form-inset));
+}
+
+/* 分组的左右内边距跟表单缩进走（扣掉 1px 描边），组内字段才与裸字段、底栏同列。 */
+.kxed-resource-form:not(:has(> .kxed-wizard)) > .kxed-fieldset:is([data-kxed-surface="auto"], [data-kxed-surface="card"]) {
+  padding-inline: calc(var(--kxed-form-inset) - 1px);
+}
+
+/* 退回原宽的折叠面板自己补回缩进，面板内字段才与表单其它字段同列；描边占掉 1px，filled 没有描边。 */
+.kxed-resource-form > .kxed-collapse[data-kxed-surface="separated"],
+.kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split):has(.kxed-collapse[data-kxed-surface="separated"]) {
+  margin-inline: calc(-1 * var(--kxed-form-inset));
+}
+
+.kxed-resource-form > .kxed-collapse:is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="separated"]),
+.kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) .kxed-collapse:is([data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="separated"]):not(:is(.kxed-wizard, [data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]) *) {
+  --kxed-collapse-pad-x: max(var(--kxed-space-4), calc(var(--kxed-form-inset) - 1px));
+  /* 有缩进时两列字段的列间距取表单的 16，列缘才对得上；没有缩进时保持 12。 */
+  --kxed-collapse-column-gap: clamp(var(--kxed-space-3), var(--kxed-form-inset), var(--kxed-space-4));
+}
+
+.kxed-resource-form > .kxed-collapse[data-kxed-surface="filled"],
+.kxed-resource-form > :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) .kxed-collapse[data-kxed-surface="filled"]:not(:is(.kxed-wizard, [data-kxed-surface="auto"], [data-kxed-surface="card"], [data-kxed-surface="filled"]) *) {
+  --kxed-collapse-pad-x: max(var(--kxed-space-4), var(--kxed-form-inset));
+  --kxed-collapse-column-gap: clamp(var(--kxed-space-3), var(--kxed-form-inset), var(--kxed-space-4));
+}
+
+/* default variant 没有外框，左右内边距却有 16：直接放在表单里时整组向两侧外扩同样的量，面板内字段才与裸字段同列。表单没有缩进时，分隔线与悬停底色比字段列两侧各宽 16。 */
+.kxed-resource-form > .kxed-collapse[data-kxed-surface="plain"] {
+  --kxed-collapse-pad-x: max(var(--kxed-space-4), var(--kxed-form-inset));
+  --kxed-collapse-column-gap: var(--kxed-space-4);
+  margin-inline: calc(-1 * var(--kxed-collapse-pad-x));
 }
 
 /* 主按钮在前、取消在后，从左起排，与字段左缘对齐，阅读路径的终点就是提交。底栏跟在表单末尾，不吸底：吸底的底栏在长表单里会盖住最后几个字段。 */

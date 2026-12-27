@@ -103,14 +103,10 @@ fn urgency_can_be_declared_against_the_level() {
 }
 
 #[test]
-fn an_auto_dismissing_notification_pauses_on_hover_and_focus() {
+fn an_auto_dismissing_notification_starts_a_timer() {
     let html = render_one(&Notification::success("Saved").duration(Duration::from_secs(3)));
     assert!(html.contains("x-data=\"kxedNotification({ms: 3000})\""));
     assert!(!html.contains("x-init"), "{html}");
-    assert!(html.contains("x-on:mouseenter=\"stop()\""));
-    assert!(html.contains("x-on:mouseleave=\"start()\""));
-    assert!(html.contains("x-on:focusin=\"stop()\""));
-    assert!(html.contains("x-on:focusout=\"start()\""));
     assert!(html.contains("data-kxed-notification-dismiss"));
 }
 
@@ -118,7 +114,6 @@ fn an_auto_dismissing_notification_pauses_on_hover_and_focus() {
 fn a_persistent_notification_never_starts_a_timer() {
     let html = render_one(&Notification::warning("Deploy delayed").persistent());
     assert!(!html.contains("x-data="));
-    assert!(!html.contains("x-on:mouseenter"));
     assert!(html.contains("aria-label=\"Close notification\""));
 }
 
@@ -224,7 +219,7 @@ fn a_plain_text_message_still_renders_as_a_title() {
         )
     );
     assert!(html.contains("data-level=\"info\""));
-    assert!(html.contains("x-data=\"kxedNotification({ms: 5000})\""));
+    assert!(html.contains("x-data=\"kxedNotification({ms: 4000})\""));
 }
 
 #[test]

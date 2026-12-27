@@ -47,23 +47,35 @@
   max-width: 100%;
 }
 
-/* 清除键接替箭头的槽位：贴右、垂直居中，落在触发器为箭头留的内边距里。 */
+/* 清除键与箭头并排，紧贴箭头图标左缘；有值时右内边距照 Mantine clearSectionOffset，五档 41/50/60/72/89px。 */
 .kxed-select-trigger > .kxed-select-clear {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: calc((var(--kxed-input-height) - 2px - var(--kxed-close-size)) / 2);
+  inset-inline-end: calc((var(--kxed-input-height) - 2px + var(--kxed-combobox-chevron-size)) / 2);
   margin-block: auto;
 }
 
-.kxed-select-trigger > .kxed-select-clear[hidden],
-.kxed-select-trigger > .kxed-select-clear:not([hidden]) ~ .kxed-combobox-chevron {
+.kxed-select-trigger > .kxed-select-clear[hidden] {
   display: none;
+}
+
+/* 清除键的边长只定义在按钮自身上，触发器读不到，按档位另给一份。 */
+:root,
+.kxed-field,
+:is(.kxed-card, .kxed-timeline)[data-kxed-size] > :not([data-kxed-size]) { --kxed-select-clear-size: var(--kxed-icon-button-sm); }
+[data-kxed-size="xs"] { --kxed-select-clear-size: var(--kxed-icon-button-xs); }
+[data-kxed-size="md"] { --kxed-select-clear-size: var(--kxed-icon-button-md); }
+[data-kxed-size="lg"] { --kxed-select-clear-size: var(--kxed-icon-button-lg); }
+[data-kxed-size="xl"] { --kxed-select-clear-size: var(--kxed-icon-button-xl); }
+
+.kxed-select-trigger:has(> .kxed-select-clear:not([hidden])) {
+  padding-inline-end: calc((var(--kxed-input-height) + var(--kxed-combobox-chevron-size)) / 2 + var(--kxed-select-clear-size) + 1px);
 }
 
 .kxed-select-dropdown {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
-  top: calc(100% + var(--kxed-space-1));
+  top: calc(100% + var(--kxed-space-2));
   inset-inline-start: 0;
   min-width: 100%;
   max-width: calc(100vw - 2 * var(--kxed-space-4));
@@ -71,7 +83,7 @@
   gap: var(--kxed-space-2);
   transform-origin: top;
   padding: var(--kxed-space-1);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface-elevated);
   box-shadow: var(--kxed-shadow-md);
@@ -97,7 +109,7 @@
 }
 
 .kxed-select-dropdown > :is([role="listbox"], .kxed-select-checklist) {
-  max-height: var(--kxed-dropdown-max-height);
+  max-height: var(--kxed-combobox-max-height);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -121,26 +133,10 @@
   justify-content: space-between;
   gap: var(--kxed-space-2);
   width: 100%;
-  padding-block: var(--kxed-space-1);
-}
-
-.kxed-select-panel .kxed-select-option[aria-selected="true"]::after {
-  content: "";
-  flex: none;
-  width: var(--kxed-space-1);
-  height: var(--kxed-space-2);
-  margin-top: calc(-1 * var(--kxed-space-half));
-  border-right: var(--kxed-icon-stroke) solid currentcolor;
-  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
-  transform: rotate(45deg);
 }
 
 .kxed-select-panel .kxed-select-option:has(> .kxed-select-option-check) {
   justify-content: flex-start;
-}
-
-.kxed-select-panel .kxed-select-option:has(> .kxed-select-option-check)[aria-selected="true"]::after {
-  display: none;
 }
 
 .kxed-select-option-check {
@@ -185,11 +181,6 @@
   white-space: nowrap;
 }
 
-.kxed-select-compact > .kxed-select-trigger > .kxed-select-clear[hidden],
-.kxed-select-trigger > .kxed-select-clear:not([hidden]) ~ .kxed-combobox-chevron {
-  display: none;
-}
-
 .kxed-select-dropdown {
   width: max-content;
   min-width: 100%;
@@ -218,7 +209,17 @@
   width: var(--kxed-dot-size-md);
   height: var(--kxed-dot-size-md);
   border-radius: 50%;
-  background: var(--kxed-role-bg, var(--kxed-primary));
+  /* 色阶色的圆点取 6 档：filled 底色在暗色下压到 8 档，与浮层几乎同色；语义色没有 tone 档，落回 role-bg。 */
+  background: var(--kxed-tone-6, var(--kxed-role-bg, var(--kxed-primary)));
+}
+
+/* :where 特异度为零，只挡掉祖先继承来的 tone 档。 */
+:where(.kxed-select-lead) {
+  --kxed-tone-6: initial;
+}
+
+.kxed-select-lead.kxed-color-dark {
+  --kxed-tone-6: light-dark(var(--kxed-dark-6), var(--kxed-dark-2));
 }
 
 .kxed-select-lead[data-kxed-select-lead="icon"] > svg {
@@ -237,7 +238,7 @@
   cursor: pointer;
 }
 
-.kxed-select-check:hover {
+.kxed-select-check:hover:not(:has(> input:focus-visible)) {
   background: var(--kxed-default-hover);
 }
 

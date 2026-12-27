@@ -66,7 +66,7 @@ test('action group menu opens above the page, keeps a confirming modal on top an
     assert.equal(await zIndex(menu), await zToken(page, '--kxed-z-dropdown'))
     const rows = await page.getByRole('menuitem').evaluateAll((items) => items.filter((item) => item.getClientRects().length > 0).map((item) => item.offsetHeight))
     assert.ok(rows.length > 0 && rows.every((height) => height === rows[0]), `menu rows share one height: ${rows}`)
-    assert.deepEqual(await escapeMidway(page, '.kxed-menu-panel[role=menu]', 'kxed-motion-slide-leave'), { leaving: true, visible: true })
+    assert.deepEqual(await escapeMidway(page, '.kxed-menu-panel[role=menu]', 'kxed-motion-pop-leave'), { leaving: true, visible: true })
     await menu.waitFor({ state: 'hidden' })
 
     await trigger.click()

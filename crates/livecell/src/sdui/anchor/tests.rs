@@ -127,12 +127,12 @@ fn active_link_carries_aria_current_location() {
 #[test]
 fn variant_offset_sticky_and_key_are_exposed() {
     let html = guide()
-        .variant(AnchorVariant::Filled)
+        .variant(AnchorVariant::Line)
         .offset(64)
         .sticky()
         .key("docs-toc")
         .render_to_string();
-    assert!(html.contains("data-variant=\"filled\""), "{html}");
+    assert!(html.contains("data-variant=\"line\""), "{html}");
     assert!(html.contains("data-offset=\"64\""), "{html}");
     assert!(html.contains("--kxed-anchor-offset: 64px"), "{html}");
     assert!(html.contains("data-sticky=\"\""), "{html}");
@@ -140,7 +140,7 @@ fn variant_offset_sticky_and_key_are_exposed() {
         html.contains("data-livecell-key=\"anchor:docs-toc\""),
         "{html}"
     );
-    let line = guide().render_to_string();
-    assert!(line.contains("data-variant=\"line\""), "{line}");
-    assert!(line.contains("data-offset=\"0\""), "{line}");
+    let plain = guide().render_to_string();
+    assert!(plain.contains("data-variant=\"filled\""), "{plain}");
+    assert!(plain.contains("data-offset=\"0\""), "{plain}");
 }

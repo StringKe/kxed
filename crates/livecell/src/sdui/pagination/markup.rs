@@ -48,13 +48,11 @@ pub(crate) fn pagination_style() -> Style {
 
 /// 页码、下拉与跳页输入读同一个 `data-kxed-size`。
 pub(crate) fn nav_attrs(size: Size, label: &str) -> AttrBag {
-    let attrs = AttrBag::new()
+    // 样式的基础规则是默认的 md 档，sm 也要写出属性才能与它区分。
+    AttrBag::new()
         .class(PAGINATION.default_classes())
-        .aria("label", label);
-    match size.data_value() {
-        Some(size) => attrs.data(Size::DATA, size),
-        None => attrs,
-    }
+        .aria("label", label)
+        .data(Size::DATA, size.regular().name())
 }
 
 pub(crate) fn render_list(sink: &mut RenderSink<'_>, body: impl FnOnce(&mut RenderSink<'_>)) {

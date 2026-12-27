@@ -1,4 +1,4 @@
-/* 设计系统唯一来源，分基础、语义、组件三层：基础与语义两层在本文件，组件层在 tokens-components.css，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。取值以 Mantine 9.9.1 的默认主题为准（packages/@mantine/core/src/core/MantineProvider），变量对照见 docs/SDUI.md#mantine-变量对照；每条随配色变化的 token 只写一行 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
+/* 设计系统唯一来源，分基础、语义、组件三层：基础与语义两层在本文件，组件层在 tokens-components.css，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。取值以 Mantine 9.9.1 的默认主题为准（packages/@mantine/core/src/core/MantineProvider），每条随配色变化的 token 只写一行 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
 :root {
   color-scheme: light dark;
 
@@ -110,6 +110,8 @@
   --kxed-table-head-bg: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
   --kxed-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-border-hover: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
+  /* 浮层外框与菜单分隔线比按钮边框浅两档（Mantine Popover 的 --popover-border-color）。 */
+  --kxed-popover-border: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   --kxed-control-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-control-border-hover: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-divider: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
@@ -133,11 +135,18 @@
   --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-readonly: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
+  /* 禁用的 Switch 暗色下比其他禁用控件亮：--kxed-disabled 与卡片、表格行同色，轨道会消失。开与关的轨道、滑块各差一档。 */
+  --kxed-switch-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  --kxed-switch-disabled-border: light-dark(var(--kxed-gray-2), var(--kxed-dark-3));
+  --kxed-switch-disabled-knob: light-dark(var(--kxed-gray-0), var(--kxed-dark-2));
+  --kxed-switch-disabled-on: light-dark(var(--kxed-gray-2), var(--kxed-dark-3));
+  --kxed-switch-disabled-on-knob: light-dark(var(--kxed-gray-0), var(--kxed-dark-0));
   --kxed-tooltip-bg: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
   --kxed-tooltip-fg: light-dark(var(--kxed-white), var(--kxed-black));
-  --kxed-tooltip-arrow-size: 0.5rem;
-  --kxed-tooltip-arrow-radius: 0.1875rem;
+  --kxed-tooltip-arrow-size: 0.25rem;
   --kxed-overlay: rgb(0 0 0 / 0.6);
+  /* 局部加载遮罩：75% 不透明，深色取 dark-5（Mantine LoadingOverlay）。 */
+  --kxed-loading-backdrop: light-dark(rgb(255 255 255 / 0.75), color-mix(in srgb, var(--kxed-dark-5) 75%, transparent));
 
   /* 焦点环与 Mantine 的 .mantine-focus-auto 相同：主色实心 2px outline，偏移 2px；会裁切的容器里改用向内偏移。 */
   --kxed-ring: var(--kxed-primary);
@@ -155,8 +164,8 @@
   --kxed-z-sidebar: 100;
   --kxed-z-overlay: 1000;
   --kxed-z-dropdown: 1100;
-  --kxed-z-notification: 1200;
-  --kxed-z-tooltip: 1300;
+  --kxed-z-tooltip: 1200;
+  --kxed-z-notification: 1300;
   --kxed-z-expired: 2147483000;
 
   /* 阴影与 Mantine theme.shadows 相同，亮暗共用一套。 */
@@ -199,7 +208,6 @@
   --kxed-font-size-h6: 0.875rem;
   /* 正文取 md：控件、表格、导航、标签页与菜单项各自写 sm，不靠继承正文字号。 */
   --kxed-font-size-body: var(--kxed-font-size-md);
-  --kxed-tracking-tight: -0.02em;
   --kxed-line-height-tight: 1.2;
   --kxed-line-height-xs: 1.4;
   --kxed-line-height-sm: 1.45;
@@ -241,11 +249,17 @@
   --kxed-duration-fast: 0.1s;
   --kxed-duration-mid: 0.2s;
   --kxed-duration-slow: 0.3s;
+  /* 锚点浮层淡入淡出、Drawer 滑动与通知进出场，取 Mantine Popover、ModalBase 与 Notifications 的默认时长。 */
+  --kxed-duration-popover: 0.15s;
+  --kxed-duration-drawer: 0.2s;
+  --kxed-duration-notification: 0.25s;
   --kxed-delay-busy: 0.15s;
   --kxed-delay-progress: 0.15s;
   --kxed-duration-progress: 8s;
-  --kxed-delay-hover-open: 0.1s;
-  --kxed-delay-hover-close: 0.1s;
+  --kxed-delay-hover-open: 0s;
+  --kxed-delay-hover-close: 0.15s;
+  --kxed-delay-tooltip-open: 0s;
+  --kxed-delay-tooltip-close: 0s;
   --kxed-ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
   --kxed-ease-in: cubic-bezier(0.55, 0.055, 0.675, 0.19);
   --kxed-ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
@@ -258,19 +272,22 @@
   --kxed-motion-slide-shift: calc(-1 * var(--kxed-space-1));
   --kxed-motion-shift: 0.5rem;
   --kxed-motion-shift-lg: 2rem;
-  --kxed-loop-spin: 0.8s;
+  --kxed-loop-spin: 1.2s;
   --kxed-loop-loader: 1.2s;
   --kxed-loop-pulse: 1.5s;
   --kxed-loop-shimmer: 1.4s;
   --kxed-loop-stripes: 1s;
 }
 
-/* 减少动态效果只靠 token 归零；旋转指示保留 1.6s 慢转，加载态仍可辨认。忙碌延时不归零，短往返照样不闪。 */
+/* 减少动态效果只靠 token 归零；旋转指示保留 2.4s 慢转，加载态仍可辨认。忙碌延时不归零，短往返照样不闪。 */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --kxed-duration-fast: 0s;
     --kxed-duration-mid: 0s;
     --kxed-duration-slow: 0s;
+    --kxed-duration-popover: 0s;
+    --kxed-duration-drawer: 0s;
+    --kxed-duration-notification: 0s;
     --kxed-duration-progress: 0s;
     --kxed-motion-scale-from: 1;
     --kxed-motion-scale-y-from: 1;
@@ -280,19 +297,18 @@
     --kxed-motion-shift-lg: 0;
     --kxed-loop-pulse: 0s;
     --kxed-loop-shimmer: 0s;
-    --kxed-loop-spin: 1.6s;
+    --kxed-loop-spin: 2.4s;
     --kxed-loop-loader: 2.4s;
     --kxed-loop-stripes: 0s;
   }
 }
 
-/* 按页面语言切系统字体栈，不加载任何网页字体；非拉丁文字归零负字距。 */
+/* 按页面语言切系统字体栈，不加载任何网页字体。 */
 :root:lang(zh),
 :root:lang(zh-Hans),
 :root:lang(zh-CN),
 :root:lang(zh-SG) {
   --kxed-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans SC", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  --kxed-tracking-tight: 0;
 }
 
 :root:lang(zh-Hant),
@@ -300,17 +316,14 @@
 :root:lang(zh-HK),
 :root:lang(zh-MO) {
   --kxed-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  --kxed-tracking-tight: 0;
 }
 
 :root:lang(hi),
 :root:lang(mr) {
   --kxed-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Kohinoor Devanagari", "Nirmala UI", "Noto Sans Devanagari", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  --kxed-tracking-tight: 0;
 }
 
 :root:lang(ar),
 :root:lang(ur) {
   --kxed-font: "Geeza Pro", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, "Noto Naskh Arabic", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  --kxed-tracking-tight: 0;
 }

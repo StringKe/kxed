@@ -1,18 +1,19 @@
 /* Avatar、AvatarGroup 与 Image 共用的展示样式。主内容与占位叠在同一个 grid 单元格里，图片加载失败时 onerror 只隐藏 <img>，占位自然露出，不需要额外脚本参与。 */
 
-/* 默认档 sm 是基础规则，不写 data-kxed-size。 */
+/* 默认档 md 是基础规则；首字母字号按边长缩放。 */
 .kxed-avatar {
+  --kxed-avatar-size: var(--kxed-avatar-size-md);
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: var(--kxed-avatar-size-md);
-  height: var(--kxed-avatar-size-md);
+  width: var(--kxed-avatar-size);
+  height: var(--kxed-avatar-size);
   overflow: hidden;
   border-radius: 50%;
   background: var(--kxed-role-light, var(--kxed-subtle));
   color: var(--kxed-role-light-color, var(--kxed-text));
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
+  font-size: calc(var(--kxed-avatar-size) / var(--kxed-avatar-font-ratio));
+  font-weight: var(--kxed-font-weight-bold);
   line-height: 1;
   vertical-align: middle;
   user-select: none;
@@ -22,17 +23,10 @@
   border-radius: var(--kxed-radius);
 }
 
-.kxed-avatar[data-kxed-size="xs"] {
-  width: var(--kxed-avatar-size-sm);
-  height: var(--kxed-avatar-size-sm);
-  font-size: var(--kxed-font-size-xs);
-}
-
-.kxed-avatar:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
-  width: var(--kxed-avatar-size-lg);
-  height: var(--kxed-avatar-size-lg);
-  font-size: var(--kxed-font-size-lg);
-}
+.kxed-avatar[data-kxed-size="xs"] { --kxed-avatar-size: var(--kxed-avatar-size-xs); }
+.kxed-avatar[data-kxed-size="sm"] { --kxed-avatar-size: var(--kxed-avatar-size-sm); }
+.kxed-avatar[data-kxed-size="lg"] { --kxed-avatar-size: var(--kxed-avatar-size-lg); }
+.kxed-avatar[data-kxed-size="xl"] { --kxed-avatar-size: var(--kxed-avatar-size-xl); }
 
 .kxed-avatar-fallback,
 .kxed-avatar-image {
@@ -51,7 +45,7 @@
 }
 
 .kxed-avatar-group > * {
-  margin-inline-start: calc(-1 * var(--kxed-space-2));
+  margin-inline-start: calc(-1 * var(--kxed-spacing-sm));
   border: 2px solid var(--kxed-surface);
 }
 
@@ -71,6 +65,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
+  width: 100%;
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
@@ -111,7 +106,7 @@
   position: relative;
   z-index: 1;
   display: block;
-  max-width: 100%;
+  width: 100%;
   height: auto;
   background: var(--kxed-subtle);
 }

@@ -73,6 +73,18 @@ test('Descriptions 和 List 的显式密度无需加载 Table 就能生效', asy
   })
 })
 
+test('详情缺省两列，label 在值上方', async () => {
+  const entry = '<div class="kxed-infolist-entry"><dt class="kxed-infolist-entry-label">姓名</dt><dd class="kxed-infolist-entry-value">张三</dd></div>'
+  await within(`<dl class="kxed-infolist" style="width:600px">${entry}${entry}</dl>`, ['infolist'], async (page) => {
+    const boxes = await page.locator('dt, dd').evaluateAll((nodes) => nodes.map((node) => [node.getBoundingClientRect().x, node.getBoundingClientRect().y]))
+    const [label, value, nextLabel] = boxes
+    assert.equal(value[0], label[0])
+    assert.ok(value[1] > label[1], '值排在 label 下方')
+    assert.equal(nextLabel[1], label[1])
+    assert.ok(nextLabel[0] > label[0], '第二条在同一行的第二列')
+  })
+})
+
 test('横排详情里隐藏 label 的条目，值占满整行', async () => {
   const label = (cls) => `<div class="kxed-infolist-entry"><dt class="kxed-infolist-entry-label ${cls}">目标</dt><dd class="kxed-infolist-entry-value">值</dd></div>`
   const body = `<dl class="kxed-infolist kxed-infolist-horizontal" style="width:600px">${label('')}${label('kxed-sr-only')}</dl>`
@@ -103,20 +115,54 @@ test('搜索框、筛选下拉和普通输入框共用边框色，展开筛选�
   })
 })
 
-test('表头全选与行复选框在可选和禁用时分别同色', async () => {
-  const body = '<button class="kxed-table-select-all" aria-checked="false"></button><input type="checkbox" class="kxed-checkbox">'
-  await within(body, ['table-view'], async (page) => {
+test('同一张表的表头全选框与行勾选框在亮暗两套主题的各状态下外观一致', async () => {
+  const body = `
+    <table class="kxed-table">
+      <thead><tr><th class="kxed-table-header-cell"><button type="button" role="checkbox" class="kxed-table-select-all"></button></th></tr></thead>
+      <tbody><tr><td class="kxed-table-cell"><input type="checkbox" class="kxed-checkbox"></td></tr></tbody>
+    </table>`
+  // color.css 提供 data-kxed-theme 切换 color-scheme。
+  await within(body, ['color', 'table-view'], async (page) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    for (const disabled of [false, true]) {
-      const borders = await page.locator('button,input').evaluateAll(
-        (nodes, disabled) =>
-          nodes.map((node) => {
-            node.disabled = disabled
-            return getComputedStyle(node).borderColor
-          }),
-        disabled,
-      )
-      assert.equal(borders[0], borders[1])
+    const head = page.locator('button')
+    const row = page.locator('input')
+    const look = (control) =>
+      control.evaluate((el) => {
+        for (const animation of el.getAnimations({ subtree: true })) animation.finish()
+        const box = getComputedStyle(el)
+        const mark = getComputedStyle(el, '::before')
+        // outline 为 none 时 outlineColor 跟随各自的文字色，不可见，不参与比较。
+        return [
+          box.outlineStyle === 'none' ? 'none' : `${box.outlineStyle} ${box.outlineColor} ${box.outlineOffset}`,
+          ...['width', 'height', 'borderRadius', 'borderWidth', 'borderColor', 'backgroundColor', 'cursor'].map((key) => box[key]),
+          ...['width', 'height', 'borderColor', 'borderWidth', 'transform'].map((key) => mark[key]),
+        ]
+      })
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((theme) => document.documentElement.setAttribute('data-kxed-theme', theme), theme)
+      for (const state of ['false', 'true', 'mixed']) {
+        for (const disabled of [false, true]) {
+          await head.evaluate((el, [state, disabled]) => Object.assign(el, { ariaChecked: state, disabled }), [state, disabled])
+          await row.evaluate((el, [state, disabled]) => Object.assign(el, { checked: state === 'true', indeterminate: state === 'mixed', disabled }), [state, disabled])
+          const label = `${theme} ${state} disabled=${disabled}`
+          await page.mouse.move(500, 500)
+          assert.deepEqual(await look(head), await look(row), label)
+          await head.hover()
+          const hovered = await look(head)
+          await row.hover()
+          assert.deepEqual(hovered, await look(row), `${label} hover`)
+        }
+      }
+      await head.evaluate((el) => (el.disabled = false))
+      await row.evaluate((el) => (el.disabled = false))
+      await page.mouse.move(500, 500)
+      await head.focus()
+      await page.keyboard.press('Shift')
+      const focused = await look(head)
+      await row.focus()
+      assert.deepEqual(focused, await look(row), `${theme} focus-visible`)
+      assert.match(focused[0], /^solid /)
+      await row.blur()
     }
   })
 })
@@ -165,7 +211,7 @@ test('独立 EmptyState 的默认和紧凑图标保持各自尺寸并居中', as
   const body = `<div class="kxed-empty">${icon}</div><div class="kxed-empty kxed-empty-simple">${icon}</div>`
   await within(body, ['feedback'], async (page) => {
     const states = page.locator('.kxed-empty')
-    await checkIcon(states.first().locator('svg'), await states.first().boundingBox(), 64)
+    await checkIcon(states.first().locator('svg'), await states.first().boundingBox(), 48)
     await checkIcon(states.last().locator('svg'), await states.last().boundingBox(), 40)
   })
 })
@@ -195,7 +241,7 @@ test('无数据和筛选无结果时，图标均在整行居中，不依赖其�
       const table = await page.locator('table').boundingBox()
       const icons = await page.locator('.kxed-empty-icon').all()
       assert.equal(icons.length, 2)
-      for (const icon of icons) await checkIcon(icon, table, 64)
+      for (const icon of icons) await checkIcon(icon, table, 48)
       const cells = await page.locator('.kxed-table-error, .kxed-table-forbidden').all()
       assert.equal(cells.length, 2)
       for (const cell of cells) {
@@ -259,7 +305,7 @@ for (const dir of ['ltr', 'rtl']) {
 const rows = (count) => Array.from({ length: count }, (_, i) => `<tr class="kxed-table-row"><td class="kxed-table-cell">行 ${i}</td><td class="kxed-table-cell">数据 ${i}</td></tr>`).join('')
 const head = `<thead class="kxed-table-head"><tr class="kxed-table-row"><th class="kxed-table-header-cell">${'很长的表头'.repeat(12)}</th><th class="kxed-table-header-cell" style="min-width:60rem">第二列</th></tr></thead>`
 
-test('表格每一行高度相同，悬停行有底色', async () => {
+test('表格每一行高度相同，只有整行可点的行悬停有底色', async () => {
   const body = `<div style="width:600px"><div class="kxed-table-scroll"><table class="kxed-table">${head}<tbody class="kxed-table-body">${rows(3)}</tbody></table></div></div>`
   await within(body, [], async (page) => {
     const table = page.locator('table')
@@ -278,6 +324,8 @@ test('表格每一行高度相同，悬停行有底色', async () => {
     const row = page.locator('tbody tr').nth(1)
     const idle = await row.evaluate((tr) => getComputedStyle(tr).backgroundColor)
     await row.hover()
+    assert.equal(await row.evaluate((tr) => getComputedStyle(tr).backgroundColor), idle)
+    await row.evaluate((tr) => tr.cells[0].insertAdjacentHTML('beforeend', '<a href="#row" data-kxed-row-link></a>'))
     await page.waitForFunction((idle) => getComputedStyle(document.querySelectorAll('tbody tr')[1]).backgroundColor !== idle, idle)
   })
 })
@@ -290,6 +338,39 @@ test('宽表格没有记录时空态落在可见区域正中，不出现横向�
     assert.equal(await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
     const box = await page.locator('.kxed-table-empty p').boundingBox()
     assert.ok(Math.abs(box.x + box.width / 2 - 300) < 4, `空态偏离中心：${box.x}`)
+  })
+})
+
+test('排序链接与全选框不撑高表头行，和同密度数据行等高', async () => {
+  const body = `<div><table class="kxed-table">
+    <thead class="kxed-table-head"><tr class="kxed-table-row"></tr></thead>
+    <tbody class="kxed-table-body"><tr class="kxed-table-row"><td class="kxed-table-cell">张三</td></tr></tbody>
+  </table></div>`
+  const th = (inner, attrs = '') => `<th class="kxed-table-header-cell" ${attrs}>${inner}</th>`
+  const sort = '<a href="#s" class="kxed-table-sort">客户 Name</a>'
+  const heads = {
+    plain: th('客户 Name'),
+    sort: th(sort),
+    sorted: th(sort, 'aria-sort="ascending"'),
+    end: th(sort, 'aria-sort="descending" data-align="end"'),
+    all: th('<button type="button" role="checkbox" class="kxed-table-select-all"></button>') + th(sort),
+  }
+  await within(body, ['table-view'], async (page) => {
+    for (const [density, theme] of [['middle', ''], ['large', ''], ['small', ''], ['small', 'kxed-density-compact']]) {
+      const got = await page.locator('table').evaluate((table, [value, name, cases]) => {
+        table.dataset.density = value
+        table.parentElement.className = name
+        return Object.entries(cases).map(([label, html]) => {
+          table.tHead.rows[0].innerHTML = html
+          return [label, table.rows[0].getBoundingClientRect().height, table.rows[1].getBoundingClientRect().height]
+        })
+      }, [density, theme, heads])
+      for (const [label, head, row] of got) {
+        // 高密度主题的行盒比 20px 的勾选框矮，带全选框的行本就随勾选框撑高。
+        if (label === 'all' && theme) continue
+        assert.ok(Math.abs(head - row) <= 0.5, `${density} ${theme} ${label}: ${head} / ${row}`)
+      }
+    }
   })
 })
 

@@ -22,7 +22,7 @@ function bulkPage(flags, popup) {
   return `<div class="kxed-panel"><aside class="kxed-panel-sidebar"></aside><div class="kxed-panel-main"><header class="kxed-panel-topbar">Top</header>
     <div style="height: 8rem"></div>
     <div class="kxed-table-wrap"><div class="kxed-table-scroll" data-overflow="auto">${table}</div></div>
-    <div class="kxed-action-bar kxed-action-bar-bottom" role="toolbar"><div class="kxed-action-bar-actions" style="margin-inline-end: 12rem">${popup}</div></div>
+    <div class="kxed-action-bar kxed-action-bar-bottom" role="group"><div class="kxed-action-bar-actions" style="margin-inline-end: 12rem">${popup}</div></div>
   </div></div>`
 }
 
@@ -43,7 +43,8 @@ for (const [head, flags] of [
       const opened = await openPage(browser, bulkPage(flags, popup), {
         runtime: false,
         head: `<style>${sheets.map(css).join('\n')}</style>`,
-        viewport: { width: 1280, height: 800 },
+        // 浮动条固定在视口底部，视口要矮到向上弹出的浮层能伸进表头。
+        viewport: { width: 1280, height: 340 },
       })
       try {
         const m = await opened.page.evaluate(() => {

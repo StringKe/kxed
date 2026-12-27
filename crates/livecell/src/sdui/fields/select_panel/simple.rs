@@ -2,9 +2,7 @@
 //! 通过 `data-livecell-custom-select` 交由浏览器扩展同步隐藏输入与派发 `input`/`change`，服务端协议与原生 `<select>` 保持一致。
 
 use super::{SELECT_DROPDOWN, SELECT_TRIGGER};
-use crate::sdui::fields::autocomplete::listbox::{
-    ROOT, picker_style, render_combobox_chevron, slide_motion,
-};
+use crate::sdui::fields::autocomplete::listbox::{ROOT, picker_style, render_combobox_chevron};
 use crate::sdui::schema::{ElementKind, Size};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style, view};
 
@@ -169,7 +167,7 @@ impl SimpleSelect {
                 .attr("x-on:keydown.arrow-down.prevent", "open = true")
         };
 
-        let dropdown_attrs = slide_motion(AttrBag::new())
+        let dropdown_attrs = AttrBag::new()
             .class(SELECT_DROPDOWN.default_classes())
             .attr("x-show", "open")
             .attr("x-cloak", "");

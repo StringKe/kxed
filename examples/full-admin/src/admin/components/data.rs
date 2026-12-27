@@ -5,10 +5,10 @@ use crate::seed::catalog::CATEGORIES;
 use crate::shop::entity::{product, sku};
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::sdui::{
-    Action, ActionGroup, Affix, CheckboxColumn, ClosureCtx, ColorColumn, CustomFilter, Grid,
-    LoadingOverlay, NumberColumn, NumberInput, RatingColumn, ResourcePage, Schema, SchemaRender,
-    Section, SharedRecordSource, Surface, Table, TableEvent, TableQuery, TableState, TextColumn,
-    Tree, TreeEvent, TreeNode, TreeState, record_loader,
+    Action, ActionGroup, Affix, AffixPosition, CheckboxColumn, ClosureCtx, ColorColumn,
+    CustomFilter, Grid, LoadingOverlay, NumberColumn, NumberInput, RatingColumn, ResourcePage,
+    Schema, SchemaRender, Section, SharedRecordSource, Surface, Table, TableEvent, TableQuery,
+    TableState, TextColumn, Tree, TreeEvent, TreeNode, TreeState, record_loader,
 };
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, RenderSsr,
@@ -268,7 +268,8 @@ impl LiveComponent for Stocktake {
         ])
         .variant_default()
         .inline();
-        let bar = Affix::make(Schema::new().component(actions));
+        let bar =
+            Affix::make(Schema::new().component(actions)).position(AffixPosition::StickyTop(0));
         let tree = Section::make("类目")
             .surface(Surface::Auto)
             .schema(Schema::new().component(Tree::make(&self.tree).label("商品类目").with_lines()));

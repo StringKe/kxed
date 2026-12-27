@@ -36,9 +36,9 @@
 }
 
 .kxed-infolist-horizontal > .kxed-infolist-entry {
-  grid-template-columns: var(--kxed-infolist-label-width, 8rem) minmax(0, 1fr);
+  grid-template-columns: var(--kxed-infolist-label-width, 7.5rem) minmax(0, 1fr);
   align-items: baseline;
-  column-gap: var(--kxed-space-3);
+  column-gap: var(--kxed-spacing-xs);
 }
 
 /* 隐藏的 label 脱离文档流，不占列；不改成单列，值会落进 label 那一窄列。 */
@@ -94,15 +94,23 @@
   background: var(--kxed-subtle);
 }
 
-/* 无格子时 size 只调条目间距；card 与 filled 的格子没有间距，疏密由 data-density 决定。 */
+/* size 只调字号与行高，条目间距各档相同。 */
 .kxed-infolist[data-kxed-size="xs"] {
-  gap: var(--kxed-space-2) var(--kxed-space-4);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-infolist:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
-  gap: var(--kxed-space-5) var(--kxed-space-6);
+.kxed-infolist[data-kxed-size="md"] {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
 }
 
-.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"])[data-kxed-size] {
-  gap: 0;
+.kxed-infolist[data-kxed-size="lg"] {
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+}
+
+.kxed-infolist[data-kxed-size="xl"] {
+  font-size: var(--kxed-font-size-xl);
+  line-height: var(--kxed-line-height-xl);
 }

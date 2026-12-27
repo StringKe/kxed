@@ -15,6 +15,8 @@
 | 列表在手机宽度（36rem 以下）使用 | `Bar` 筛选收进底部抽屉，改完要点「查询」。转成卡片的表格不显示列设置，默认隐藏的列在手机上打不开。窄屏走查与用例要改 | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
 | 详情页有关联子表，或表格开了多选 | 子表的新建和页面动作移到表格工具条，简单子表与自定义页关了分页的简单 `FlyTable` 不再有列设置。选中行后行内操作和单行写入的列控件停用，多选文案写明本页。按页头位置、「全选」或「n selected」查找的测试要改 | [关联子表](crates/livecell/docs/FLY.md#关联-crud-页面)和[批量操作条](crates/livecell/docs/SDUI-TABLES.md#批量操作条) |
 | `Repeater` 写了自定义 `reorder_action` | 参数 `[index, key, 偏移]` 里的偏移现在可能是任意非零整数，组件要按移动处理，不能只认 ±1。内置的 `$field.reorder` 也从互换改为移动 | [条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序) |
+| 页面用了 `Collapse` | 缺省改为同一时刻只展开一个、没有外框；`.accordion()` 已删除，要多开写 `.multiple()`，保留原外观写 `.surface(Surface::Auto)`，总要外框写 `.surface(Surface::Card)` | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
+| 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
 | 内部 RPC 与公网接口分开部署 | 检查主口能否访问内部路由、回环地址、进程角色和两个端口的请求体上限 | [独立端口教程](docs/guide/32-jsonrpc-listener.md) |
@@ -649,7 +651,7 @@
   - 新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀。
   - 新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰。
   - `Repeater::max_items` 改为接受常量或闭包。
-  - Repeater、Builder、KeyValue 与上传列表的图标按钮补上 tooltip。
+  - Repeater、Builder 的复制键补上 tooltip。看图标就懂的控件不带悬停说明，只留可访问名：表头全选框、列设置里的左右移动键、条目的上下移、删除与折叠键、密码显示键、主题切换、通知铃铛和侧栏收起键。
 
 - **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。
   - 新增公开 `TextBlock` 与 `TextWeight`（`size`、`weight`、`dimmed`、`span`、`truncate`，字号与字重走 token），并把 `CopyButton::copied()` 改名为公开的 `copied_label()`，不保留旧名。
@@ -819,6 +821,32 @@
 
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 
+- **批量操作条换成随内容定宽的卡片（`kxed-livecell`：`sdui`、`assets`、`browser`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更)。
+  - 依次为已选数量、「全选」、竖分隔线、动作与清除选择的关闭键。外壳为 `role="group"`。动作默认从 filled 36px 改为 `Default` compact-sm（26px），危险色为 `Outline`，只有图标的为 lg ActionIcon。进场与浮动条离场有 200ms 缩放过渡。浮动条在场时页面末尾让出它的高度，在弹窗与抽屉正文里改为贴正文底部。浮动条在后台主内容区内定位（居中、行首或行尾），让开侧栏当前宽度。
+  - 删除 `ActionBar::sticky()`，默认就是底部浮动。
+  - 新增 `ActionBarPosition::BottomStart` / `BottomEnd`、`ActionBar::without_close_button` / `close_on_escape`，`Table` 与 `List` 新增 `without_action_bar_close_button` / `action_bar_close_on_escape`（各带 `_if` 版本）。Escape 清除选择默认关闭。
+- **组件缺省值、尺寸档与状态外观调整（`kxed-livecell`：`sdui`、`assets`、`browser`），破坏性变更**。迁移步骤与保持原大小的写法见[升级指南](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更)。
+  - 尺寸档：`Badge`、`Spin`、`Slider`、`Pagination`、`Avatar`、`Card`、`Progress`（含 `RingProgress`）与 `Wizard` 的缺省档改为 `Md`，并与 `Tag`、`Chip`、字段里的已选项、取色与日期时间面板、`Infolist`、`Timeline`、`FlowSteps` 一起调整各档几何。表格分页条与列表翻页固定取 `Md`。
+  - 浮层与过渡：下拉列表面板（选择器、自动补全、级联、树形选择、取色、时间、Mentions、筛选多选）打开即出现，没有开合过渡。`Popover`、`Popconfirm`、`HoverCard`、菜单、日期面板与账户顶栏面板改为 150ms 淡入淡出，不再缩放或位移，`Tooltip` 为 100ms。过渡 class `kxed-motion-zoom-*` 与 `kxed-motion-slide-*` 已删除，改用 `kxed-motion-pop-*`。新增 `--kxed-duration-popover`、`--kxed-duration-drawer`。浮层外框与菜单分隔线改用 `--kxed-popover-border`。通知栈的层级高于 `Tooltip`。
+  - 弹窗与抽屉：`Modal` 圆角 8px、内边距 16px、标题栏 60px，进出场为 200ms 淡入加下滑；`Drawer` 内边距 16px，开合 200ms。两者标题为常规字重，去掉边框与背景模糊。
+  - 悬停浮层：`Popover`、`HoverCard` 正文为 md 字号；`Popover`、`HoverCard`、`Popconfirm` 与菜单距触发器 8px。`HoverCard` 缺省打开延时 0、关闭延时 150ms。`Tooltip` 改读 `--kxed-delay-tooltip-open`、`--kxed-delay-tooltip-close`（缺省 0），内边距、行高、箭头与间距调整。菜单禁用项加 0.6 不透明度，危险项与警告项固定用 red-6 与 orange-6。
+  - 反馈：`Spin` 缺省只向读屏播报文案，删除 `Spin::silent()`，需要可见说明时调 `tip()`。加载圈一圈 1.2s，`LoadingOverlay` 不再淡入，局部加载遮罩改读 `--kxed-loading-backdrop`。`Skeleton` 缺省带呼吸动画，删除 `Skeleton::active()`，新增 `without_animation()`。`Alert` 缺省不画图标，删除 `Alert::without_icon()`，边框透明、标题加粗。通知缺省停留 4 秒、宽 440px、无边框，指针停在任意一条上时全部暂停，焦点只暂停所在的那一条，离开后按完整时长重新计。通知关闭时整条滑出并淡出，视口边缘不再留下色条，下面的通知平滑补位。`ActionBar` 与 `List` 的批量操作条缺省固定在视口底部浮动。`Affix` 缺省位置为 `FixedEnd(0)`，固定模式层级提到 overlay。
+  - 操作与标识：`Badge` 的 `light` 变体不画描边，`dot` 变体的圆点与间距随高度缩放。缺省 gray 的 `Tag` 改为浅灰底黑字。`Indicator` 缺省用主色、无描边，角标圆心压在角上，取值为 0 时也显示；删除 `Indicator::with_zero()`，新增 `without_zero()`。行内代码与代码块圆角 4px、行高 1.55；`Kbd` 为 700 字重、不设最小宽。`Divider` 标签靠边时靠边一侧不画短线。`Link` 下划线用浏览器缺省偏移。`Button`、`ActionIcon` 与关闭键的悬停和按下不再过渡，忙碌时加载圈滑入淡入。
+  - 输入框：`TextInput::password()` 与 `SecretInput` 缺省带显示密码键。`PinInput` 缺省接受字母与数字，服务端校验随之放宽，纯数字验证码要写 `numeric()`。`MaskInput` 的掩码占位聚焦时才显示。`TagsInput` 缺省按 Enter 或输入框失焦成标签。`Autocomplete` 聚焦即展开、失焦收起，`min_chars` 缺省 0、`limit` 缺省不限，没有匹配时收起浮层，删除文案键 `sdui-autocomplete-empty`。只读 `NumberInput` 不画步进按钮。字段 label 下方不再有 4px 间距。`Mentions` 的内边距与行高同 `Textarea`，不能拖拽改高。
+  - 选择与开关：`Select`、`Cascader`、`TreeSelect` 下拉最高 220px，前两者的选项内边距和字号随字段档位；悬停底色更浅，禁用选项不透明度 0.35，分组标题右侧带分隔线。可清除的 `Select` 有值时清除键在下拉箭头左侧。`Cascader` 每列固定 200px。`TreeSelect` 缺省画连接线。`Toggle` 拇指中心带圆点。禁用的 `Checkbox`、`Radio`、`Toggle` 连文字一起换禁用色。`Chip` 选中项为主色实心。表格表头全选框与行勾选框共用同一套样式，圆角从 8px 改为 4px，去掉表头独有的悬停边框色。`Slider` 的 `size` 只作用于滑块，禁用时隐藏拇指。`SegmentedControl` 相邻未选项之间有分隔线。`FileUpload` 拖入时的文字颜色调整。
+  - 日期与时间：日期类输入框与日期区间筛选不再带日历或时钟图标，删除 `kxed-date-input-section`。时间面板去掉 HH/MM 列头与确认按钮，点面板外或按 Esc 关闭。月历用相邻月份的日期补满整周且可点选，周末为红色，今天不画边框，年面板只列本十年。星期标题英文改为两字母。浮层离输入框 8px。区间快捷预设不再用底色和加粗标出当前项。
+  - 下拉选项：已选中的选项不再铺浅主色底、不加粗，单选、自动补全、树形选择与级联末级在行尾画勾，多选仍在行首画复选框。键盘当前项为主色实心白字，级联已展开的上级为浅灰底。`DatePicker` 选完日期缺省关闭浮层，`DateTimePicker` 不关，要保持打开写 `close_on_date_selection_if(false)`。
+  - 数据展示：`Infolist` 的 `size` 控制字号与行高。`Stat` 主数值 30px、图标在内容左侧。`Avatar` 缺省灰底，不再按名字取色。`CardSection` 缺省不带内边距，`inherit_padding()` 只补左右内边距，class `kxed-card-section-inset` 改名为 `kxed-card-section-padded`。`RingProgress` 环心缺省留空，`SemiCircleProgress` 缺省线宽 6、标签固定 16px。`Spoiler` 缺省折叠高度 100px、收起态不渐隐。表格表头行与同密度的数据行等高，只有整行可点的行有悬停底色，`caption` 在表格下方。`Tree` 选中行为中性底色、无悬停底色。空状态图标 48px、标题 18px。`Image` 没给尺寸时铺满容器宽度。`Highlight` 与树搜索命中在暗色下用黑字。`Timeline` 缺省圆点为分隔线色。
+  - 导航与布局：`Tabs` 删除滑动指示条 `.kxed-tab-ink`，超宽时换行（带分组的页签条仍横向滚动），选中页签不加粗。`Anchor` 缺省变体改为 `AnchorVariant::Filled`，链接为 16px 正文色。侧边导航项保留圆角、选中项加粗，去掉内描边，子项缩进 20px。后台侧栏、顶栏与页头为实色背景。`Fieldset` 标题 14px 常规字重并骑在外框线上。`FlowSteps`、`Wizard` 的序号圈与连线、面包屑分隔符外观调整。标题不再收紧字距，删除 `--kxed-tracking-tight`。
+
+- **折叠面板对齐 Mantine Accordion（`kxed-livecell`：`sdui::layouts`、`assets`），破坏性变更**。迁移步骤见[升级指南](docs/how-to/UPGRADING.md#框架一致性与行为语义变更)。
+  - 缺省同一时刻只展开一个面板。`Collapse::accordion()` 已删除，要同时展开多个时写 `.multiple()`。
+  - 缺省外观从 `Surface::Auto` 改为 `Surface::Plain`，没有外框。`Card`、`Filled` 与新增的 `Surface::Separated` 对应 Mantine 的 contained、filled 与 separated。对 `Surface` 做穷尽匹配的代码要补 `Separated` 分支。
+  - 标题行改为 16px 常规字重、上下内边距 12px，展开的面板按外观铺底；箭头是 Lucide chevron-down，在标题行末端，展开时旋转 180 度。新增 `CollapsePanel::icon` 放标题左侧图标。
+  - 焦点在标题上时，上下方向键在同一组内移动并循环，Home 与 End 跳首尾。
+  - 类名变化：箭头是 `.kxed-collapse-chevron`，`.kxed-collapse-icon` 改指标题左侧图标，`.kxed-collapse-accordion` 已删除。
+  - Repeater、Builder 条目与弹窗里的折叠组各自互斥、各记开合，状态路径在组名后多一段条目或弹窗作用域。
+  - 整页表单里，直接放在表单中的缺省外观面板内字段总与其它字段左缘同列；带框与 `Filled` 外观只在表单含带框分节、字段组或页签时对齐。按旧外观做的截图要重做。
 - **账户卡片改两列，字段说明收进问号（`kxed-livecell`：`sdui::account`；`kxed-plugins`：`livecell::fly`）**。账户页里两个及以上字段的表单宽屏两列、窄屏一列，字段数为奇数时首个字段占整行（改密即「当前密码」整行、两个新密码同行），单字段表单仍是单列，API 令牌页的名称与有效期同样改两列并补上必填星号。新增 `AccountInput::tooltip`，账户页改密的密码要求与重新生成恢复码的说明改用它。注册页与首次设密页仍用 `helper` 一直显示。
 - **功能开关页开关靠右（`kxed-plugins`：`settings`）**。名称与说明在左、开关在右，开关尺寸与表单 `Toggle` 相同，分组标题下加 1px 分隔线。按旧位置做的截图和走查要重做。
 
@@ -898,7 +926,7 @@
   - 新增 `NotificationPosition`，上下各有行首、居中、行尾三个取值。`NotificationTheme::position(..)` 改整个应用的默认位置，`Notification::position(..)` 只改一条。
   - 没有顶栏的页面（如登录页）贴视口顶，RTL 时在左上角。窄屏铺满一行，从所在的上边或下边滑入。右上角的通知会短暂盖住页头右侧的操作键。
   - 每个位置各渲染一个 `.kxed-notifications`，用 `data-position` 区分，默认位置的排在最前。按这个 class 取元素的脚本要加上位置。
-- **侧栏收起键移到侧栏底部（`kxed-livecell`：`sdui`）**。桌面在侧栏最底部显示「收起侧边栏」，图标和文字与菜单项对齐，贴底固定，不随菜单滚动。收起后只留图标，悬停提示「展开侧边栏」。桌面顶栏不再显示三线键，窄屏仍用它开合抽屉。`fixed_sidebar()` 与顶部导航布局没有收起键。用 `.kxed-panel-toggle` 在桌面折叠侧栏的脚本改点 `.kxed-panel-sidebar-collapse button`。
+- **侧栏收起键移到侧栏底部（`kxed-livecell`：`sdui`）**。桌面在侧栏最底部显示「收起侧边栏」，图标和文字与菜单项对齐，贴底固定，不随菜单滚动。收起后只留图标，不带悬停说明。桌面顶栏不再显示三线键，窄屏仍用它开合抽屉。`fixed_sidebar()` 与顶部导航布局没有收起键。用 `.kxed-panel-toggle` 在桌面折叠侧栏的脚本改点 `.kxed-panel-sidebar-collapse button`。
 - **Fly 应用切换器的选择器不再带 `.kxed-fly` 前缀（`kxed-livecell`：`fly`）**。`app-switcher.css` 里的规则权重各降一级，外观不变。自定义样式用一个类就能改写切换器；原先靠同样的前缀压过框架规则的写法仍然生效。
 - **Livecell 组件层 token 搬到 `tokens-components.css`（`kxed-livecell`）**。名字和取值不变。自己拼样式清单的应用要把 `tokens-components.css` 加在 `tokens.css` 之后、`motion.css` 之前。
 - **Livecell 删掉没有读者的 token 和没有渲染方的 SVG 图表样式（`kxed-livecell`）**。删除 `--kxed-ease-in-back`、`--kxed-motion-from-scale-y`、`--kxed-gauge-ink`、`--kxed-gauge-axis`、`--kxed-gauge-linecap`、`--kxed-gauge-value-weight`、`--kxed-icon-size-xl`、`--kxed-role-border` 和 `--kxed-role-soft`。`widget.css` 里 `.kxed-chart-svg`、`.kxed-chart-grid`、`.kxed-chart-axis`、`.kxed-chart-series`、`.kxed-chart-legend*` 和 `data-series` 序列色规则一并删除，图表卡片的样式只读 `chart.css`。自定义颜色不再需要补 `--kxed-role-border`、`--kxed-role-soft`。
@@ -1112,9 +1140,9 @@
   - 顶栏入口列表无论浏览器都按 `overflow-x: clip` 裁掉 runtime 量宽前的溢出，不再折行。
 
 - **字段问号提示改为上方居中并带箭头（`kxed-livecell`：`sdui`）**。
-  - `.tooltip()` 的问号说明照 Mantine Tooltip 的 `position="top"`、`withArrow`、`arrowSize={8}`、`arrowRadius={3}`：面板在问号上方居中，与问号相隔 9px。
-  - 贴视口左右边时面板水平平移，箭头仍对准问号；上方放不下时翻到下方，箭头随之换到上沿。箭头尺寸来自新 token `--kxed-tooltip-arrow-size`、`--kxed-tooltip-arrow-radius`。
-  - 其他 Tooltip 的默认值不变（上方、无箭头）。
+  - `.tooltip()` 的问号说明在问号上方居中并带箭头，与问号相隔 7px。
+  - 贴视口左右边时面板水平平移，箭头仍对准问号；上方放不下时翻到下方，箭头随之换到上沿。箭头尺寸来自新 token `--kxed-tooltip-arrow-size`。
+  - 其他 Tooltip 缺省在上方、无箭头。
 
 - **表单必填星号移到 label 左侧（`kxed-livecell`：`sdui`、`fly`）**。字段 label、Repeater 表格表头、账户原生表单与 Fly API Token 表单的必填星号统一显示成「* 组织名称」。与 Mantine 默认的右侧星号不同，全局生效，不提供配置项。
 
@@ -1189,18 +1217,16 @@
 
 - **Livecell 密码显示键统一为一个部件（`kxed-livecell`：`sdui`）**。
   - SDUI 的 `revealable` 与账户页 `AccountInput` 共用同一个 subtle gray 正方形 ActionIcon，边长按字段档位 xs 到 xl 为 22/26/28/32/40px，图标 16/20/22/24/28px，放在输入框外框以内的 section 里居中，无底色。
-  - 显示键默认可聚焦，不再写 `tabindex="-1"`，这是 kxed 的选择，对应 Mantine 的 `visibilityToggleFocusable=true`（Mantine 自己默认 `-1`）。
+  - 显示键不进 Tab 序（`tabindex="-1"`），Tab 从密码框直接走到下一个控件。
   - 鼠标点击后焦点留在输入框。输入框禁用时不再渲染显示键。删除 `ElementKind::PASSWORD_REVEAL`、`.kxed-password-reveal`、`.kxed-password-toggle` 与 `.kxed-affix > .kxed-button` 规则。
 
-- **Livecell 批量操作条取页头的位置默认，危险色动作在 default 位置改取 outline（`kxed-livecell`：`sdui`、`fly`）**。
-  - `ActionBar` 里没写变体与尺寸的批量动作（含 Fly 资源批量动作）从 filled 改为 default 变体 sm 36px，只有图标的为 input-sm ActionIcon。
+- **Livecell 危险色动作在 default 位置改取 outline（`kxed-livecell`：`sdui`、`fly`）**。
   - 页头与批量操作条这类默认 `Default` 的位置上，写了 `Color::Danger` 却没写变体的动作改画 red outline，以前是不带颜色的中性按钮。
   - 危险动作只认 `Color::Danger`，框架不按动作名推断。
 
   | 旧外观 | 新外观 | 要保持旧外观 |
   | --- | --- | --- |
   | 页头、`ActionBar` 里只写 `.color(Color::Danger)` 的动作：灰色 default | red outline | 显式写 `.variant_default()` |
-  | `ActionBar` 里不写变体的批量动作：filled 36px | default 36px，危险色为 red outline | 显式写 `.variant(Variant::Filled)` |
 
 - **Livecell 字段外壳照 Mantine Input.Wrapper（`kxed-livecell`：`sdui`、`fly`）**。
   - 字段的说明文字（`helper_text`）从输入框下方挪到 label 与输入框之间，顺序为 label、说明、输入框、错误。
@@ -1333,7 +1359,7 @@
 
 - **Livecell 下拉触发器右侧改为上下箭头图标（`kxed-livecell`：`sdui`）**。
   - `Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉不再用 CSS 画实心三角，改在右侧渲染 `.kxed-combobox-chevron`（新增 `icons::chevrons_up_down()`），边长 xs 到 xl 为 14/18/20/24/28px，灰色，字段出错时变为 danger 色。
-  - 右侧留出一个控件高的位置，可清空且已有值时清除键取代箭头。key-value 的原生 `<select>` 外面多了一层 `.kxed-native-select`。
+  - 右侧留出一个控件高的位置，可清空且已有值时清除键显示在箭头左侧。key-value 的原生 `<select>` 外面多了一层 `.kxed-native-select`。
 
 - **Livecell `Group` 改为 Mantine Group，新增 `Stack`（`kxed-livecell`：`sdui`）**。
   - `Group` 现在把子组件横排：默认换行、竖向居中、间距 16px，可用 `gap(Size)`、`justify(FlexJustify)`、`align(FlexAlign)`、`nowrap()`、`grow()` 调整。
@@ -1371,15 +1397,15 @@
 
 - **Livecell 复制键的可访问名带上复制对象，行内开关改为 sm 档，金额输入改为左对齐（`kxed-livecell`：`sdui`）**。
   - 表单字段、Infolist entry 与表格复制列的复制键 `aria-label` 从「Copy」改为「Copy: 字段名」（列表里是列名），同页多个复制键读屏能分清。
-  - 悬停说明仍是 `copy_label`。带输入外框的字段，复制键从输入框外面挪进外框以内的右侧 section（排在 `suffix` 之后），边长随字段档位，与密码显示键共用 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`（原 `--kxed-reveal-size-*`、`--kxed-reveal-glyph-*`）。
+  - 带输入外框的字段，复制键从输入框外面挪进外框以内的右侧 section（排在 `suffix` 之后），边长随字段档位，与密码显示键共用 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`（原 `--kxed-reveal-size-*`、`--kxed-reveal-glyph-*`）。
   - `ActionToggleColumn` 的开关从 32×16 改为 38×20，与表单里的 Switch 同档。
   - `MoneyInput` 的输入文字改为左对齐，与 `NumberInput` 一致，仍用等宽数字。
   - 表格里的金额列照旧右对齐。`NumberInput::integer()` 输出 `inputmode="numeric"`，手机上弹纯数字键盘。
 
 - **Livecell 复制键统一为一个部件（`kxed-livecell`：`sdui`、`browser`、`fly`）**。
-  - `Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标）加悬停说明。
-  - 表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal、说明换成「已复制」，1 秒后复原。
-  - `copy_label` 现在是悬停说明与可访问名，不再是按钮上的可见文字。`JsonView` 只有根节点的复制键挂悬停说明部件，其余节点的说明写在 `title` 上，复制后同样换成「已复制」。
+  - `Code` 块、表格复制列、Infolist entry、表单字段、`JsonView` 与 Fly 详情页标题的复制键都画成 subtle 灰色 ActionIcon（复制图标），不带悬停说明。
+  - 表格单元格为 sm（22px），`JsonView` 为 xs，其余为 md。复制成功后图标换成勾、颜色换成 teal，1 秒后复原，同时弹出「已复制」通知。
+  - `copy_label` 现在是可访问名，不再是按钮上的可见文字。复制键外层不再有 `kxed-action-tooltip` 容器，针对它写的样式改选 `[data-kxed-copy-button]`。
   - 新增 i18n key `sdui-copied`。
 
   | 旧写法 | 新写法 |
@@ -1500,6 +1526,10 @@
 - **同页多张 `FlyForm` 跨节点重挂后各自保留版本与草稿保护（`kxed-livecell`：`fly`）**。修复同页多张带乐观锁版本列的 `FlyForm` 跨节点重挂时，`MountCtx` 恢复上下文与 `RenderCtx` 恢复签章槽位被首张表单独占导致后续表单丢失版本校验、将旧草稿携带新版本提交的问题；改为按表单作用域独立签发、验证并单次消费绑定作用域的恢复证明，与表单注册顺序和渲染顺序无关。
 
 - **`also_bulk` 动作多行预览不再误执行写操作，标准列表页与独立表行为统一（`kxed-livecell`：`fly`）**。修复 `ActionScope::Record` 动作搭配 `.also_bulk()` 开启两步预览（`.with_preview()` 或 `OperationAction::preview()`）时，独立表（`FlyTable`）多行预览误直接执行写处理器、标准列表页（`ListPage`）多行预览因目标类型不匹配而失败的问题；统一按阶段隔离预览与执行，批量栏改为逐行只读预览并汇总确认摘要及逐行 `confirm_token`，确认后再逐行授权执行并在执行或部分失败后作废旧预览态。
+
+- **暗色下看不清的几处配色（`kxed-livecell`：`assets`）**。禁用的 Switch 轨道、下拉与级联里已展开和悬停的选项、禁用的 Chip 与卡片底色分不开，灰色圆点徽标和选项前的灰色圆点看不见。现在这几处在暗色下单独提亮，色阶色的圆点统一取 6 档，亮色不变。
+
+- **点击表格单元格不再留下焦点框（`kxed-livecell`：`assets`）**。点单元格留白（例如勾选框旁）后整格出现主色描边和底色。指针点击仍然聚焦单元格，描边与底色只在键盘操作时显示。
 
 - **批量条的气泡确认与菜单不再被表头盖住（`kxed-livecell`：`assets`）**。行数少时，吸底批量条向上弹出的 `Popconfirm` 和「更多」菜单被吸顶表头遮住。吸底条的层级现在高于表头，仍低于顶栏与固定列里展开的行菜单。
 

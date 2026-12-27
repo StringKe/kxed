@@ -28,13 +28,13 @@
 }
 
 /* 复制键：复制与完成两枚图标叠在同一格，客户端复制成功后写 data-kxed-copied，换图标并把颜色换成 teal。 */
-.kxed-action-tooltip:has(> [data-kxed-copy-button]) {
+[data-kxed-copy-button] {
   justify-self: start;
 }
 
 /* 表格单元格里的复制键只有图标，按基线对齐会落在键底边、把同行文字挤偏。外边距抵掉自身高度，不撑高行；
    middle 对齐的是小写字母中线，再上移到大写字母中线，与文字框中线重合。 */
-.kxed-table-cell > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
+.kxed-table-cell > [data-kxed-copy-button] {
   vertical-align: middle;
   margin-block: calc(var(--kxed-icon-button-sm) / -2);
   translate: 0 calc(0.5ex - 0.5cap);
@@ -101,4 +101,17 @@
 .kxed-toggle:not(:checked) ~ .kxed-toggle-off {
   color: var(--kxed-text);
   font-weight: var(--kxed-font-weight-medium);
+}
+
+/* 只读的勾选与开关，旁边的文字不显示为可点。 */
+:is(.kxed-checkbox-field, .kxed-toggle-field):has([data-kxed-readonly="true"]) > .kxed-label,
+:is(.kxed-radio-group, .kxed-checkbox-list) label:has([data-kxed-readonly="true"]) {
+  cursor: default;
+}
+
+/* 禁用的勾选与开关，旁边的文字一起换禁用色。 */
+:is(.kxed-checkbox-field, .kxed-toggle-field):has(input:disabled:not([data-kxed-readonly="true"])) > .kxed-label,
+:is(.kxed-radio-group, .kxed-checkbox-list) label:has(input:disabled:not([data-kxed-readonly="true"])) {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }

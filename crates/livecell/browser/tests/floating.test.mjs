@@ -69,7 +69,7 @@ async function sampleClose(leave) {
       <div id="pick" class="kxed-select-panel kxed-picker-root" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
         <input type="hidden" data-kxed-select-input value="1">
         <button id="pick-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="open = !open"><span data-kxed-select-label>a</span></button>
-        <div id="pick-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" ${leave ? 'x-transition:leave="kxed-motion-slide-leave"' : ''}>
+        <div id="pick-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" ${leave ? 'x-transition:leave="kxed-motion-pop-leave"' : ''}>
           <div class="kxed-picker-list" role="listbox"><button type="button" class="kxed-picker-option kxed-select-option" role="option" data-kxed-value="1" data-kxed-label="a">a</button></div>
         </div>
       </div>
@@ -121,19 +121,19 @@ test('bottom panel flips upward with end alignment near the bottom-right corner,
   assert.equal(flipped.placement, 'top')
   assert.equal(flipped.align, 'end')
   assert.equal(flipped.left, 700 - 220)
-  assert.equal(flipped.bottom, 540 - 4)
+  assert.equal(flipped.bottom, 540 - 5)
   assert.equal(flipped.overflowY, '')
 
   const below = await placeBelow({ viewport: { width: 800, height: 600 }, trigger: { left: 24, top: 40, width: 200, height: 32 }, panel: { width: 200, height: 160 } })
   assert.equal(below.placement, 'bottom')
   assert.equal(below.align, null)
   assert.equal(below.left, 24)
-  assert.equal(below.top, 76)
+  assert.equal(below.top, 77)
   assert.equal(below.overflowY, '')
 
   const clamped = await placeBelow({ viewport: { width: 320, height: 300 }, trigger: { left: 2, top: 140, width: 58, height: 32 }, panel: { width: 240, height: 500 } })
   assert.equal(clamped.placement, 'top')
-  assert.equal(clamped.maxHeight, '128px')
+  assert.equal(clamped.maxHeight, '127px')
   assert.equal(clamped.overflowY, 'auto')
   assert.equal(clamped.left, 8)
 })
@@ -147,7 +147,7 @@ test('bottom pagination size picker flips upward without growing document scroll
         <div id="page-size" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
           <input type="hidden" data-kxed-select-input value="1">
           <button id="size-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" x-on:click="open = !open"><span data-kxed-select-label>25 条/页</span></button>
-          <div id="size-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+          <div id="size-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
             <div class="kxed-picker-list" role="listbox">${options}</div>
           </div>
         </div>
@@ -228,7 +228,7 @@ test('table row More menu inside scrolled .kxed-table-scroll escapes overflow, f
             <td class="kxed-table-cell" style="text-align:right">
               <div id="row-menu" class="kxed-menu" data-livecell-menu x-data="kxedMenu({trigger:'kxedMenuTrigger', panel:'kxedMenuPanel'})" x-on:click.outside="close()" x-on:click="select($event)" x-on:keydown.escape="escape($event)" x-on:keydown.tab="tab($event)">
                 <button id="row-more" type="button" class="kxed-menu-trigger" x-ref="kxedMenuTrigger" x-on:click="toggle()">更多</button>
-                <div id="row-menu-panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-slide-enter" x-transition:leave="kxed-motion-slide-leave">
+                <div id="row-menu-panel" class="kxed-menu-panel" data-placement="bottom-end" role="menu" tabindex="-1" x-ref="kxedMenuPanel" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
                   ${menuItems}
                 </div>
               </div>
@@ -330,7 +330,7 @@ test('top Select opens downward and follows scroll while bottom Select flips upw
           const label = JSON.stringify({ id, y, metrics })
           assert.equal(metrics.placement, upward ? 'top' : 'bottom', label)
           assert.ok(metrics.top >= 0 && metrics.bottom <= 600, label)
-          assert.ok(Math.abs((upward ? metrics.above : metrics.below) - 4) <= 2, label)
+          assert.ok(Math.abs((upward ? metrics.above : metrics.below) - 8) <= 2, label)
         }
         await page.keyboard.press('Escape')
         await reaches(page, `#${id}-panel`, false)

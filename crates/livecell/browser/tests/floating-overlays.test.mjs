@@ -71,19 +71,19 @@ test('side panels flip between start and end, clamp vertically, and RTL maps sta
   // LTR 右侧空间不足时从 end 翻到 start，靠近底部时向上贴边。
   const sub = await placeTip({ trigger: { left: 660, top: 540, width: 120, height: 32 }, panel: { width: 200, height: 180 }, placement: 'end' })
   assert.equal(sub.placement, 'start')
-  assert.equal(sub.left, 660 - 4 - 200)
+  assert.equal(sub.left, 660 - 5 - 200)
   assert.equal(sub.top, 600 - 180 - 8)
 
   // LTR 左侧空间不足时从 start 翻到 end，并垂直居中。
   const tip = await placeTip({ trigger: { left: 10, top: 200, width: 80, height: 32 }, panel: { width: 160, height: 40 }, placement: 'start' })
   assert.equal(tip.placement, 'end')
-  assert.equal(tip.left, 90 + 4)
+  assert.equal(tip.left, 90 + 5)
   assert.equal(tip.top, 196)
 
   // RTL 下 end 在物理左侧；靠近左缘时翻到物理右侧（placement=start）。
   const rtlSide = await placeTip({ trigger: { left: 20, top: 120, width: 100, height: 32 }, panel: { width: 180, height: 80 }, placement: 'end', dir: 'rtl' })
   assert.equal(rtlSide.placement, 'start')
-  assert.equal(rtlSide.left, 120 + 4)
+  assert.equal(rtlSide.left, 120 + 5)
 
   // RTL 下拉的 start 对齐是右对齐，靠左缘放不下时换成 end 对齐（左对齐）。
   const rtlDrop = await placeTip({ trigger: { left: 12, top: 40, width: 80, height: 32 }, panel: { width: 220, height: 120 }, placement: 'bottom', dir: 'rtl' })

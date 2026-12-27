@@ -12,13 +12,14 @@
 /* 目标页的 collapse.css、layouts.css 与 wizard.css 在来源页上不一定已加载，下面这几处间距取它们的值。 */
 .kxed-collapse > .kxed-sk-panels {
   display: grid;
-  gap: var(--kxed-space-3);
-  padding: 0 var(--kxed-space-4) var(--kxed-space-4);
+  gap: var(--kxed-space-3) var(--kxed-collapse-column-gap, var(--kxed-space-3));
+  padding: 0 var(--kxed-collapse-pad-x, var(--kxed-space-4)) var(--kxed-space-4);
 }
 
+/* 标题行高是一行 16px 字加上下各 12，正文上内边距是 5。 */
 .kxed-sk-panels > .kxed-sk-toggle {
-  min-height: var(--kxed-row-height-dense);
-  margin-block-end: calc(var(--kxed-space-1) - var(--kxed-space-3));
+  min-height: calc(var(--kxed-font-size-md) * var(--kxed-line-height-md) + 2 * var(--kxed-spacing-sm));
+  margin-block-end: calc(var(--kxed-spacing-xs) / 2 - var(--kxed-space-3));
 }
 
 .kxed-sk-form :is(.kxed-section-compact > .kxed-section-body, .kxed-fieldset-compact, .kxed-fieldset-compact > .kxed-fieldset-body) {
@@ -40,6 +41,13 @@
   width: 22%;
   height: var(--kxed-font-size-md);
   margin-block: calc((1lh - var(--kxed-font-size-md)) / 2);
+}
+
+/* legend 按内容收缩，百分比宽会塌成零；字号与真实 legend 相同。 */
+.kxed-sk-form .kxed-fieldset > legend > .kxed-sk-heading {
+  width: 6rem;
+  height: var(--kxed-font-size-sm);
+  margin-block: calc((1lh - var(--kxed-font-size-sm)) / 2);
 }
 
 .kxed-sk-caption {
@@ -104,7 +112,8 @@
   }
 
   .kxed-sk-steps > div:not(:last-child) {
-    padding-block-end: var(--kxed-space-5);
+    min-height: calc(var(--kxed-step-icon-md) + var(--kxed-spacing-xl) + var(--kxed-spacing-xs));
+    padding-block-end: var(--kxed-spacing-xs);
   }
 }
 

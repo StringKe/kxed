@@ -1,13 +1,12 @@
 use crate::sdui::actions::CopyButton;
 use crate::sdui::{ClosureCtx, RenderSink, Size, render_to_string};
 
-fn render(size: Option<Size>, tooltip: bool) -> String {
+fn render(size: Option<Size>) -> String {
     render_to_string(move |sink: &mut RenderSink<'_>| {
         let mut button = CopyButton::make("a\"b")
             .label("Copy")
             .aria_label("Copy token")
-            .copied_label("Copied")
-            .tooltip(tooltip);
+            .copied_label("Copied");
         if let Some(size) = size {
             button = button.size(size);
         }
@@ -17,7 +16,7 @@ fn render(size: Option<Size>, tooltip: bool) -> String {
 
 #[test]
 fn idle_copy_button_is_a_subtle_gray_action_icon_with_the_clipboard_contract() {
-    let html = render(Some(Size::Sm), true);
+    let html = render(Some(Size::Sm));
     assert!(html.contains("kxed-action-icon"), "{html}");
     assert!(html.contains("kxed-color-gray"), "{html}");
     assert!(html.contains("kxed-button-subtle"), "{html}");
@@ -28,15 +27,7 @@ fn idle_copy_button_is_a_subtle_gray_action_icon_with_the_clipboard_contract() {
     assert!(html.contains("data-kxed-copy-done=\"Copied\""), "{html}");
     assert!(!html.contains("data-kxed-copied"), "{html}");
     assert_eq!(html.matches("<svg").count(), 2, "{html}");
-    assert!(html.contains("kxed-tooltip-panel"), "{html}");
+    // 只留可访问名，不挂任何悬停说明。
+    assert!(!html.contains("kxed-tooltip"), "{html}");
     assert!(!html.contains(" title="), "{html}");
-}
-
-#[test]
-fn a_copy_button_without_tooltip_carries_its_hint_in_title() {
-    let html = render(None, false);
-    assert!(!html.contains("kxed-tooltip-panel"), "{html}");
-    assert!(html.contains("title=\"Copy\""), "{html}");
-    assert!(html.contains("aria-label=\"Copy token\""), "{html}");
-    assert!(html.contains("data-kxed-copy-done=\"Copied\""), "{html}");
 }

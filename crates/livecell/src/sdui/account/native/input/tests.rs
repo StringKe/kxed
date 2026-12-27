@@ -64,10 +64,10 @@ fn onepassword_attributes_and_reveal_button_focus_semantics() {
     // 用户名与密码框不带 data-1p-ignore
     let user_tag = tag_containing(&doc, "name=\"username\"");
     assert!(!user_tag.contains("data-1p-ignore"), "{user_tag}");
-    // 密码显隐按钮是 type="button" 的 ActionIcon，默认可聚焦。
+    // 密码显隐按钮是 type="button" 的 ActionIcon，不进 Tab 序。
     let toggle_tag = tag_containing(&doc, "data-kxed-password-toggle=");
     assert!(
-        toggle_tag.contains("type=\"button\"") && !toggle_tag.contains("tabindex"),
+        toggle_tag.contains("type=\"button\"") && toggle_tag.contains("tabindex=\"-1\""),
         "{toggle_tag}"
     );
 }

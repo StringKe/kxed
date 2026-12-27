@@ -5,8 +5,14 @@
   display: grid;
   gap: var(--kxed-space-2);
   min-width: 0;
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+/* 下拉面板里的树是选项列表，字号与悬停、选中样式随其他下拉。 */
+.kxed-tree-select-panel .kxed-tree {
+  font-size: var(--kxed-option-font-size);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-tree-list,
@@ -18,7 +24,7 @@
 
 /* 子列表只在展开时由服务端渲染，新插入的一层按下拉同款 slide 展开；收起后 tree 扩展把服务端移除的一层放回原处，与下拉收回同档反向播放并收拢高度，animationend 后移除。 */
 .kxed-tree-group {
-  padding-inline-start: var(--kxed-space-5);
+  padding-inline-start: var(--kxed-spacing-lg);
   transform-origin: top;
   animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out-quint);
 }
@@ -26,8 +32,7 @@
 .kxed-tree-group[data-state="leaving"] {
   overflow: hidden;
   pointer-events: none;
-  animation: kxed-slide var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
-  transition: height var(--kxed-duration-fast) var(--kxed-ease-in);
+  animation: kxed-slide var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both, kxed-collapse var(--kxed-duration-fast) var(--kxed-ease-in) both;
 }
 
 .kxed-tree-item {
@@ -51,13 +56,28 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-.kxed-tree-row:hover {
+.kxed-tree-select-panel .kxed-tree-item:not([aria-disabled="true"], :focus-visible) > .kxed-tree-row:hover {
   background: var(--kxed-default-hover);
 }
 
-.kxed-tree-item[aria-selected="true"] > .kxed-tree-row {
-  background: var(--kxed-primary-light);
-  color: var(--kxed-primary-light-color);
+/* 下拉里的选中项不换底色，靠行尾的勾（collections.css）。 */
+.kxed-tree-item[aria-selected="true"] > .kxed-tree-row:not(.kxed-tree-select-panel *) {
+  background: var(--kxed-subtle);
+}
+
+/* 键盘当前项与其他下拉一致：主色实心。 */
+.kxed-tree-select-panel .kxed-tree-item:focus-visible > .kxed-tree-row {
+  outline-color: transparent;
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-tree-select-panel .kxed-tree-item:focus-visible > .kxed-tree-row > :is(.kxed-tree-toggle, .kxed-tree-icon) {
+  color: inherit;
+}
+
+.kxed-tree-select-panel .kxed-tree-item:focus-visible > .kxed-tree-row > .kxed-tree-checkbox:is([data-state="true"], [data-state="mixed"]) {
+  border-color: var(--kxed-primary-fg);
 }
 
 .kxed-tree-item[aria-disabled="true"] > .kxed-tree-row {
@@ -113,7 +133,7 @@
   width: var(--kxed-check-size);
   height: var(--kxed-check-size);
   border: 1px solid var(--kxed-control-border);
-  border-radius: var(--kxed-radius);
+  border-radius: var(--kxed-radius-sm);
   background: var(--kxed-surface);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -190,9 +210,8 @@
 
 .kxed-tree-mark {
   padding: 0;
-  border-radius: var(--kxed-radius-xs);
   background: var(--kxed-mark-bg);
-  color: inherit;
+  color: var(--kxed-black);
 }
 
 .kxed-tree-status {
@@ -211,15 +230,16 @@
 
 /* 连接线：每一层子列表画一条竖线，行首再画一小段横线接到节点上。 */
 .kxed-tree-show-line .kxed-tree-group {
-  margin-inline-start: calc(var(--kxed-space-3) + var(--kxed-space-half));
-  padding-inline-start: calc(var(--kxed-space-2) + var(--kxed-space-half));
+  margin-inline-start: calc(var(--kxed-spacing-lg) / 2);
+  padding-inline-start: calc(var(--kxed-spacing-lg) / 2 - 1px);
   border-inline-start: 1px solid var(--kxed-tree-line);
 }
 
+/* 横线从竖线接到行首，外边距抵掉它占的宽度与行内 gap，文字起点不动。 */
 .kxed-tree-show-line .kxed-tree-group > .kxed-tree-item > .kxed-tree-row::before {
   content: "";
-  width: var(--kxed-space-2);
-  margin-inline-start: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half)));
+  width: calc(var(--kxed-spacing-lg) / 2);
+  margin-inline: calc(-1 * (var(--kxed-space-2) + var(--kxed-spacing-lg) / 2)) var(--kxed-space-1);
   border-block-start: 1px solid var(--kxed-tree-line);
 }
 
@@ -237,7 +257,7 @@
 }
 
 .kxed-tree-item[data-kxed-dragging="true"] > .kxed-tree-row {
-  opacity: 0.5;
+  opacity: 0.4;
 }
 
 /* 根节点带 kxed-picker-root，与 Cascader、Autocomplete 共用外框和交互状态。 */
@@ -262,18 +282,23 @@
 .kxed-tree-select-panel {
   position: absolute;
   z-index: var(--kxed-z-dropdown);
-  top: calc(100% + var(--kxed-space-1));
+  top: calc(100% + var(--kxed-space-2));
   inset-inline-start: 0;
   min-width: 100%;
   max-width: calc(100vw - 2 * var(--kxed-space-4));
   transform-origin: top;
   padding: var(--kxed-space-1);
-  max-height: var(--kxed-dropdown-max-height);
-  overflow: auto;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-md);
+}
+
+/* 限高放在内层列表上：浮层定位会把浮层自身的 max-height 写成可用视口高。 */
+.kxed-tree-select-panel .kxed-tree-list {
+  max-height: var(--kxed-combobox-max-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .kxed-tree-select-panel[data-kxed-align="end"] {

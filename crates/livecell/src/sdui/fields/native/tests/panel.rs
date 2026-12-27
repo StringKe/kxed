@@ -63,14 +63,9 @@ fn year_level_picks_a_year_from_a_decade_page() {
     );
     assert!(trigger(&empty).contains(">Select year<"), "{empty}");
     assert!(html.contains(">2020-2029<"), "{html}");
-    assert_eq!(html.matches("kxed-calendar-period\"").count(), 12, "{html}");
-    assert_eq!(
-        html.matches("data-kxed-outside=\"true\"").count(),
-        2,
-        "{html}"
-    );
+    assert_eq!(html.matches("kxed-calendar-period\"").count(), 10, "{html}");
     assert!(html.contains(&params(&["founded", "2024"])), "{html}");
-    assert!(html.contains(&params(&["founded", "2019"])), "{html}");
+    assert!(!html.contains(&params(&["founded", "2019"])), "{html}");
     assert!(
         html.contains(&params(&["founded:month", "year:2010"])),
         "{html}"

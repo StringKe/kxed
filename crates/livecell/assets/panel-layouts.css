@@ -3,6 +3,7 @@
 /* 没有侧栏的骨架只有主列一列：Side 的 without_sidebar、Top 的桌面态与当前一级没有条目的 Mix。 */
 .kxed-panel:not([data-kxed-sidebar]),
 .kxed-panel[data-kxed-layout='top'][data-kxed-sidebar] {
+  --kxed-panel-main-start: 0px;
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -173,8 +174,7 @@
   top: 0;
   z-index: var(--kxed-z-topbar);
   border-bottom: 1px solid var(--kxed-divider);
-  background: color-mix(in srgb, var(--kxed-surface) 84%, transparent);
-  backdrop-filter: saturate(180%) blur(12px);
+  background: var(--kxed-body);
 }
 
 .kxed-page-layout[data-kxed-header='static'] .kxed-page-header {
@@ -220,7 +220,7 @@
 
 .kxed-page-footer {
   border-top: 1px solid var(--kxed-divider);
-  background: var(--kxed-surface);
+  background: var(--kxed-body);
 }
 
 .kxed-page-footer-inner {

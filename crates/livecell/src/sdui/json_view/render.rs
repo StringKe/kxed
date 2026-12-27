@@ -76,7 +76,7 @@ impl Walker<'_, '_> {
         self.nodes += 1;
         let mut copy_buf = HtmlBuffer::new();
         if self.view.copy_paths {
-            self.copy_button(path, depth, &mut copy_buf);
+            self.copy_button(path, &mut copy_buf);
         }
         let copy_html = copy_buf.into_string();
         let mut line_buf = HtmlBuffer::new();
@@ -260,9 +260,8 @@ impl Walker<'_, '_> {
         );
     }
 
-    /// 可见文字保持简短，完整路径写进可访问名称：读屏用户能听到复制的是哪一个节点。
-    /// 只有整段（根节点）的复制键挂 Tooltip，其余节点的说明写进 title，节点多时 DOM 不随之膨胀。
-    fn copy_button(&self, path: &str, depth: usize, buf: &mut HtmlBuffer) {
+    /// 完整路径写进可访问名称：读屏用户能听到复制的是哪一个节点。
+    fn copy_button(&self, path: &str, buf: &mut HtmlBuffer) {
         let slot_class = JSON_COPY.default_classes();
         let label = shown(&self.view.copy_label);
         let aria_label = format!("{label} {path}");
@@ -273,7 +272,6 @@ impl Walker<'_, '_> {
                 .aria_label(aria_label.as_str())
                 .copied_label(copied.as_str())
                 .size(Size::Xs)
-                .tooltip(depth == 0)
                 .render_with_context(self.ctx, sink)
         });
         render_to_buf(buf, view! { <span class={slot_class}>{button}</span> });

@@ -106,7 +106,7 @@ fn blocks_that_are_not_fields_never_pair_up_as_columns() {
             Collapse::make("faq")
                 .panels([CollapsePanel::make("a", "A"), CollapsePanel::make("b", "B")]),
         );
-    assert_eq!(shape(schema), "g(i)g:2(i)d(b:fullb:full)");
+    assert_eq!(shape(schema), "g(i)g:2(i)d-(b:fullb:full)");
 }
 
 #[test]

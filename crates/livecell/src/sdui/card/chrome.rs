@@ -46,7 +46,7 @@ impl Card {
             children: Vec::new(),
             footer: None,
             loading: Closure::value(false),
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
             surface: Closure::value(Surface::default()),
             hoverable: false,
             href: None,
@@ -85,7 +85,7 @@ impl Card {
     closure_builders! {
         /// 加载中时正文换成骨架屏，标题、封面与 extra 不受影响。
         loading(loading: bool);
-        /// 头部高度、标题字号与内边距的档位，xs 与 sm 同档；正文、底部与分区里的控件不跟着变档。
+        /// 头部高度、标题字号与内边距的档位；正文、底部与分区里的控件不跟着变档。
         size(size: Size);
         /// 容器外观，缺省 `Surface::Auto`：最外层是卡片，嵌在其他容器里是无边框分组。
         surface(surface: Surface);
@@ -102,9 +102,8 @@ impl Card {
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let mut attrs = AttrBag::new().class(CARD.default_classes());
-        if let Some(size) = self.size.get(ctx).data_value() {
-            attrs = attrs.data(Size::DATA, size);
-        }
+        // 样式的基础规则是默认的 md 档，sm 也要写出属性才能与它区分。
+        attrs = attrs.data(Size::DATA, self.size.get(ctx).regular().name());
         attrs = attrs.data(Surface::DATA, self.surface.get(ctx).name());
         if self.hoverable {
             attrs = attrs.class(CARD_HOVERABLE.default_classes());

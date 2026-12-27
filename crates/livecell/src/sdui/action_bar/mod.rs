@@ -14,22 +14,33 @@ use serde_json::Value;
 pub const ACTION_BAR: ElementKind = ElementKind::new("kxed-action-bar");
 pub const ACTION_BAR_COUNT: ElementKind = ElementKind::new("kxed-action-bar-count");
 pub const ACTION_BAR_ACTIONS: ElementKind = ElementKind::new("kxed-action-bar-actions");
+pub const ACTION_BAR_DIVIDER: ElementKind = ElementKind::new("kxed-action-bar-divider");
 
-/// 操作条的位置。
+/// 操作条的位置。`Top` 在页面流内，其余三个固定在视口底部、距边 30px 浮动，窄屏下一律居中。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ActionBarPosition {
     /// 内联在数据区上方，随内容滚动。
-    #[default]
     Top,
-    /// 贴在视口底边浮动，长列表滚到中段也能直接操作。
+    /// 底部水平居中，长列表滚到中段也能直接操作。
+    #[default]
     Bottom,
+    /// 底部靠行首。
+    BottomStart,
+    /// 底部靠行尾。
+    BottomEnd,
 }
 
 impl ActionBarPosition {
+    pub(crate) fn is_floating(self) -> bool {
+        self != Self::Top
+    }
+
     pub(crate) const fn class(self) -> &'static str {
         match self {
             Self::Top => "kxed-action-bar-top",
             Self::Bottom => "kxed-action-bar-bottom",
+            Self::BottomStart => "kxed-action-bar-bottom kxed-action-bar-start",
+            Self::BottomEnd => "kxed-action-bar-bottom kxed-action-bar-end",
         }
     }
 }
@@ -70,24 +81,56 @@ pub struct ActionBar {
     actions: Option<SchemaSource>,
     position: ActionBarPosition,
     texts: ActionBarTexts,
+    without_close_button: Closure<bool>,
+    close_on_escape: Closure<bool>,
+    /// 放在动作区前后的现成 HTML，Table 的渲染钩子用。
+    around_actions: [String; 2],
     assets: Assets,
 }
 
 impl ActionBar {
-    /// `target` 是选中集合的 wire 目标（例如 `TableState::selected_target`），清除选择向它写空数组；`selected` 是渲染期已经过滤的 key，集合为空时整条不渲染。
+    /// `target` 是选中集合的 wire 目标（例如 `TableState::selected_target`），关闭键向它写空数组清除选择；`selected` 是渲染期已经过滤的 key，集合为空时整条不渲染。
     pub fn make(target: impl Into<String>, selected: Vec<String>) -> Self {
         Self {
             target: target.into(),
             selected,
             select_all: None,
             actions: None,
-            position: ActionBarPosition::Top,
+            position: ActionBarPosition::Bottom,
             texts: ActionBarTexts::default(),
+            without_close_button: Closure::value(false),
+            close_on_escape: Closure::value(false),
+            around_actions: Default::default(),
             assets: Assets::default(),
         }
     }
 
     component_asset_builders!(assets);
+
+    /// 去掉行尾清除选择的关闭键。
+    pub fn without_close_button(self) -> Self {
+        self.without_close_button_if(true)
+    }
+
+    pub fn without_close_button_if(mut self, without: impl IntoClosure<bool>) -> Self {
+        self.without_close_button = without.into_closure();
+        self
+    }
+
+    /// 按 Escape 清除选择并收起操作条。有弹层打开时这一下只关弹层。
+    pub fn close_on_escape(self) -> Self {
+        self.close_on_escape_if(true)
+    }
+
+    pub fn close_on_escape_if(mut self, close: impl IntoClosure<bool>) -> Self {
+        self.close_on_escape = close.into_closure();
+        self
+    }
+
+    pub(crate) fn around_actions(mut self, html: [String; 2]) -> Self {
+        self.around_actions = html;
+        self
+    }
 
     /// 「全选」按钮向 `target` 写入的值与可选总数。Table 写意图 `{"$page": true}`，List 写当前页 key 数组；已选数达到 `available` 时按钮隐藏，范围只到当前已取回的记录，跨页全选不在合同内。
     pub fn select_all(mut self, value: impl Into<Value>, available: usize) -> Self {
@@ -106,14 +149,10 @@ impl ActionBar {
         self
     }
 
+    /// 浮动条之间不错开：同页有多个可勾选的数据区时用 `Top`，否则同时有选中的两条会叠在一起。
     pub fn position(mut self, position: ActionBarPosition) -> Self {
         self.position = position;
         self
-    }
-
-    /// 贴在视口底边浮动，等同 `position(ActionBarPosition::Bottom)`。
-    pub fn sticky(self) -> Self {
-        self.position(ActionBarPosition::Bottom)
     }
 
     pub fn texts(mut self, texts: ActionBarTexts) -> Self {
@@ -121,7 +160,7 @@ impl ActionBar {
         self
     }
 
-    /// 工具条的可访问名称，同页有多个操作条时要给出能区分它们的名字。
+    /// 操作条分组的可访问名称，同页有多个操作条时要给出能区分它们的名字。
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
         self.texts.label = label.into_closure();
         self

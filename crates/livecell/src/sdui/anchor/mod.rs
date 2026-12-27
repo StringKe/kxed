@@ -31,9 +31,9 @@ impl AnchorDirection {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AnchorVariant {
     /// 侧边指示线。
-    #[default]
     Line,
     /// 当前项填充主色。
+    #[default]
     Filled,
     /// 当前项浅色底。
     Light,

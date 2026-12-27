@@ -11,7 +11,7 @@ pub enum AffixPosition {
     StickyTop(u16),
     /// 滚动到距视口底部 `offset` 时吸底。
     StickyBottom(u16),
-    /// 固定在视口右下角（跟随书写方向）。
+    /// 固定在视口右下角（跟随书写方向），默认。
     FixedEnd(u16),
     FixedStart(u16),
 }
@@ -36,7 +36,7 @@ impl Affix {
     pub fn make(schema: impl IntoSchema) -> Self {
         Self {
             schema: schema.into_schema(),
-            position: AffixPosition::StickyTop(0),
+            position: AffixPosition::FixedEnd(0),
         }
     }
 

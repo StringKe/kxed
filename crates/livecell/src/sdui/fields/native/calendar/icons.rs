@@ -2,14 +2,6 @@
 
 use crate::sdui::{PreEscaped, icons};
 
-pub(in crate::sdui::fields::native) fn open() -> PreEscaped<String> {
-    icons::calendar()
-}
-
-pub(in crate::sdui::fields::native) fn clock() -> PreEscaped<String> {
-    icons::clock()
-}
-
 /// 翻页箭头：往回翻朝左，往后翻朝右。
 pub(in crate::sdui::fields::native) fn step(backward: bool) -> PreEscaped<String> {
     if backward {

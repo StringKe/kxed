@@ -45,6 +45,11 @@
   line-height: var(--kxed-line-height-xs);
 }
 
+/* 高密度主题的正文本就是 xs 行盒，表头跟它走。 */
+.kxed-density-compact .kxed-table-header-cell {
+  line-height: var(--kxed-line-height-xs);
+}
+
 .kxed-density-compact .kxed-panel-content-inner,
 .kxed-density-compact .kxed-resource-page,
 .kxed-density-compact .kxed-resource-page-body > .kxed-resource-form {

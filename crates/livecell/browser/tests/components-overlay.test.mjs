@@ -233,23 +233,23 @@ async function closesThroughLeave(page, panel, leaveClass, close) {
 }
 
 test('closing a popover, a menu and a drawer keeps the leave class on until the transition hides the panel', async () => {
-  const popover = `<div id="root" x-data="kxedDisclosure({trigger:'t', panel:'p'})"><button id="trigger" type="button" x-ref="t" x-on:click="toggle()">pop</button><div id="panel" x-ref="p" x-show="open" ${leaving('zoom')}>pop</div></div>`
+  const popover = `<div id="root" x-data="kxedDisclosure({trigger:'t', panel:'p'})"><button id="trigger" type="button" x-ref="t" x-on:click="toggle()">pop</button><div id="panel" x-ref="p" x-show="open" ${leaving('pop')}>pop</div></div>`
   await within(
     popover,
     async (page) => {
       await page.click('#trigger')
       await shown(page, '#panel', true)
-      await closesThroughLeave(page, 'panel', 'kxed-motion-zoom-leave', 'root')
+      await closesThroughLeave(page, 'panel', 'kxed-motion-pop-leave', 'root')
     },
     { head: MOTION },
   )
-  const menu = MENU.replace('x-ref="kxedMenuPanel" x-show="open"', `x-ref="kxedMenuPanel" x-show="open" ${leaving('slide')}`)
+  const menu = MENU.replace('x-ref="kxedMenuPanel" x-show="open"', `x-ref="kxedMenuPanel" x-show="open" ${leaving('pop')}`)
   await within(
     menu,
     async (page) => {
       await page.click('#trigger')
       await shown(page, '#panel', true)
-      await closesThroughLeave(page, 'panel', 'kxed-motion-slide-leave', 'menu')
+      await closesThroughLeave(page, 'panel', 'kxed-motion-pop-leave', 'menu')
     },
     { head: MOTION },
   )

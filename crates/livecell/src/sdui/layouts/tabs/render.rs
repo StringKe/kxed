@@ -90,15 +90,8 @@ impl Tabs {
                 }
             }
         });
-        // 卡片形态靠外框标出选中项，只有下划线形态带滑动的 ink。
-        let show_ink = self.kind == TabsType::Line;
         crate::view! {
-            <div ..attrs>
-                {items}
-                @if show_ink {
-                    <span class="kxed-tab-ink" aria-hidden="true"></span>
-                }
-            </div>
+            <div ..attrs>{items}</div>
         }
         .render_to(sink);
     }

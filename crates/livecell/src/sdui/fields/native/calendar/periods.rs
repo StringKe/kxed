@@ -1,5 +1,5 @@
 //! 月面板与年面板。字段粒度等于面板粒度时格子直接选值，比面板更细时格子下钻到下一级面板。
-//! 年面板按十年页排出 12 格，首尾两格属于相邻十年，带 `data-kxed-outside` 标记。
+//! 年面板按十年页只列本十年的 10 年。
 
 use super::days::render_blank;
 use super::{
@@ -96,7 +96,7 @@ impl Calendar {
     fn render_month_cell(&self, month: CivilMonth, stop: bool, sink: &mut RenderSink<'_>) {
         let blocked = self.month_blocked(month);
         let selected = self.selected.map(CivilMonth::of) == Some(month);
-        let content = &self.months[(month.month - 1) as usize];
+        let content = &self.short_months[(month.month - 1) as usize];
         let attrs = if self.level == CalendarLevel::Month {
             let value = format!("{:04}-{:02}", month.year, month.month);
             self.pick_button_attrs(CALENDAR_PERIOD, &value, selected, blocked, stop)
@@ -147,19 +147,17 @@ impl Calendar {
 
     pub(super) fn render_years_grid(&self, year: i32, sink: &mut RenderSink<'_>) {
         let start = decade_start(year);
-        let years =
-            (start - 1..=start + 10).filter(|entry| (FIRST_YEAR..=LAST_YEAR).contains(entry));
+        let years = (start..=start + 9).filter(|entry| (FIRST_YEAR..=LAST_YEAR).contains(entry));
         let stop = tab_stop(
             years.map(|entry| (entry, self.year_blocked(entry))),
             self.selected.map(|date| date.year),
             Some(civil::today().year),
         );
-        let cells: Vec<String> = (start - 1..=start + 10)
+        let cells: Vec<String> = (start..=start + 9)
             .map(|entry| {
                 render_to_string(|s| {
                     if (FIRST_YEAR..=LAST_YEAR).contains(&entry) {
-                        let outside = entry < start || entry > start + 9;
-                        self.render_year_cell(entry, outside, stop == Some(entry), s);
+                        self.render_year_cell(entry, stop == Some(entry), s);
                     } else {
                         render_blank(s);
                     }
@@ -173,11 +171,11 @@ impl Calendar {
         self.min.is_some_and(|min| year < min.year) || self.max.is_some_and(|max| year > max.year)
     }
 
-    fn render_year_cell(&self, year: i32, outside: bool, stop: bool, sink: &mut RenderSink<'_>) {
+    fn render_year_cell(&self, year: i32, stop: bool, sink: &mut RenderSink<'_>) {
         let blocked = self.year_blocked(year);
         let selected = self.selected.is_some_and(|date| date.year == year);
         let content = format!("{year:04}");
-        let mut attrs = if self.level == CalendarLevel::Year {
+        let attrs = if self.level == CalendarLevel::Year {
             self.pick_button_attrs(CALENDAR_PERIOD, &content, selected, blocked, stop)
         } else {
             self.drill_attrs(
@@ -187,9 +185,6 @@ impl Calendar {
                 stop,
             )
         };
-        if outside {
-            attrs = attrs.data("kxed-outside", "true");
-        }
         sink.render(view! {
             <td class={ElementKind::CALENDAR_CELL.default_classes()}>
                 <button ..attrs>{&content}</button>

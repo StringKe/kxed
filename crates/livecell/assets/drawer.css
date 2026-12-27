@@ -15,7 +15,6 @@
   position: absolute;
   inset: 0;
   background: var(--kxed-overlay);
-  backdrop-filter: blur(4px);
   pointer-events: auto;
 }
 
@@ -27,7 +26,7 @@
   max-height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
-  background: var(--kxed-surface-elevated);
+  background: var(--kxed-body);
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-xl);
   pointer-events: auto;
@@ -42,12 +41,10 @@
 
 .kxed-drawer[data-placement="start"] .kxed-drawer-panel {
   inset-inline-start: 0;
-  border-inline-end: 1px solid var(--kxed-divider);
 }
 
 .kxed-drawer[data-placement="end"] .kxed-drawer-panel {
   inset-inline-end: 0;
-  border-inline-start: 1px solid var(--kxed-divider);
 }
 
 .kxed-drawer[data-placement="top"] .kxed-drawer-panel,
@@ -58,25 +55,23 @@
 
 .kxed-drawer[data-placement="top"] .kxed-drawer-panel {
   inset-block-start: 0;
-  border-block-end: 1px solid var(--kxed-divider);
 }
 
 .kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
   inset-block-end: 0;
-  border-block-start: 1px solid var(--kxed-divider);
 }
 
 /* x-show 在根上，Alpine 按根的 transition-duration 结束阶段；根自身不变色，只承载与面板同档的时长。 */
 .kxed-drawer-enter,
 .kxed-drawer-enter > .kxed-drawer-backdrop,
 .kxed-drawer-enter > .kxed-drawer-panel {
-  transition: opacity var(--kxed-duration-slow) var(--kxed-ease-out), translate var(--kxed-duration-slow) var(--kxed-ease-out);
+  transition: opacity var(--kxed-duration-drawer) ease, translate var(--kxed-duration-drawer) ease;
 }
 
 .kxed-drawer-leave,
 .kxed-drawer-leave > .kxed-drawer-backdrop,
 .kxed-drawer-leave > .kxed-drawer-panel {
-  transition: opacity var(--kxed-duration-slow) var(--kxed-ease-in), translate var(--kxed-duration-slow) var(--kxed-ease-in);
+  transition: opacity var(--kxed-duration-drawer) ease, translate var(--kxed-duration-drawer) ease;
 }
 
 .kxed-drawer-hidden > .kxed-drawer-backdrop {
@@ -107,29 +102,29 @@
   position: sticky;
   top: 0;
   z-index: var(--kxed-z-sticky);
-  background: var(--kxed-surface-elevated);
+  background: var(--kxed-body);
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
   min-height: var(--kxed-drawer-header-height);
-  padding: var(--kxed-space-4) var(--kxed-space-5);
+  padding: var(--kxed-space-4);
+  padding-inline-end: calc(var(--kxed-space-4) - var(--kxed-modal-header-end-pull));
 }
 
 .kxed-drawer-heading {
   flex: 1;
   min-width: 0;
   margin: 0;
-  color: var(--kxed-bright);
+  color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-md);
-  letter-spacing: var(--kxed-tracking-tight);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: 1;
   text-wrap: balance;
 }
 
 .kxed-drawer-description {
   margin: 0;
-  padding: 0 var(--kxed-space-5);
+  padding: 0 var(--kxed-space-4) var(--kxed-space-4);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
@@ -137,7 +132,12 @@
 
 .kxed-drawer-body {
   flex: 1 0 auto;
-  padding: var(--kxed-space-4) var(--kxed-space-5) var(--kxed-space-5);
+  padding: var(--kxed-space-4);
+}
+
+/* 有标题栏时它的下内边距已经给出间距。 */
+.kxed-drawer-header ~ .kxed-drawer-body {
+  padding-top: 0;
 }
 
 /* 操作区与内容分隔，内容滚动时按钮始终在视口内。 */
@@ -145,20 +145,11 @@
   position: sticky;
   bottom: 0;
   z-index: var(--kxed-z-sticky);
-  background: var(--kxed-surface-elevated);
+  background: var(--kxed-body);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--kxed-space-2);
   border-top: 1px solid var(--kxed-divider);
-  padding: var(--kxed-space-3) var(--kxed-space-5);
-}
-
-@media (width < 36rem) {
-  .kxed-drawer-header,
-  .kxed-drawer-description,
-  .kxed-drawer-body,
-  .kxed-drawer-footer {
-    padding-inline: var(--kxed-space-4);
-  }
+  padding: var(--kxed-space-3) var(--kxed-space-4);
 }

@@ -22,8 +22,9 @@ impl Wizard {
             attrs = attrs.aria("orientation", "vertical");
         }
         // 档位只写在步骤条上：写在根上会传进各步面板，改掉面板里搜索框与筛选这类控件的高度。
-        if let Some(size) = self.size.get(ctx).data_value() {
-            attrs = attrs.data(crate::sdui::Size::DATA, size);
+        let size = self.size.get(ctx).regular();
+        if size != crate::sdui::Size::Md {
+            attrs = attrs.data(crate::sdui::Size::DATA, size.name());
         }
         let target = ctx.item_path(name);
         let steps = Lazy::new(|s: &mut RenderSink<'_>| {

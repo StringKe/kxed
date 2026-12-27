@@ -1,9 +1,8 @@
 use super::DateRangeFilter;
 use crate::sdui::fields::native::{
-    DateRange, RangePart, calendar_slide_motion, initial_month, month_key, month_names,
+    DateRange, RangePart, calendar_popover_motion, initial_month, month_key, month_names,
     render_calendar_core, render_range_text, render_trigger, trigger_base,
 };
-use crate::sdui::icons;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::filter::{PreparedFilter, TableFilter};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
@@ -62,7 +61,7 @@ impl DateRangeFilter {
             .attr("x-on:click.outside", "open = false")
             .attr("x-on:keydown.escape", "escape($event)");
 
-        let mut panel_attrs = calendar_slide_motion(AttrBag::new())
+        let mut panel_attrs = calendar_popover_motion(AttrBag::new())
             .id(&panel_id)
             .class("kxed-calendar kxed-range-calendar")
             .data("kxed-calendar-view", "day")
@@ -96,7 +95,6 @@ impl DateRangeFilter {
         let trigger_view = Lazy::new(|s: &mut RenderSink<'_>| {
             render_trigger(
                 &trigger_attrs,
-                icons::calendar(),
                 |s| render_range_text(&from, &sep_text, &to, s),
                 s,
             );

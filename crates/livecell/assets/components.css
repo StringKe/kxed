@@ -57,8 +57,9 @@
 :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="lg"] { --kxed-check-size: var(--kxed-check-size-lg); --kxed-radio-dot: var(--kxed-radio-dot-lg); --kxed-switch-width: var(--kxed-switch-width-lg); --kxed-switch-thumb: var(--kxed-switch-thumb-lg); --kxed-switch-pad: var(--kxed-switch-pad-lg); }
 :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="xl"] { --kxed-check-size: var(--kxed-check-size-xl); --kxed-radio-dot: var(--kxed-radio-dot-xl); --kxed-switch-width: var(--kxed-switch-width-xl); --kxed-switch-thumb: var(--kxed-switch-thumb-xl); --kxed-switch-pad: var(--kxed-switch-pad-xl); }
 
+/* 表头全选是 button（要发 TableState 意图），外观与行复选框共用下列规则，状态由 aria-checked 表达。 */
 input.kxed-checkbox,
-input.kxed-radio {
+input.kxed-radio, .kxed-table-select-all {
   appearance: none;
   display: inline-grid;
   flex: none;
@@ -77,7 +78,7 @@ input.kxed-radio {
   border-radius: 50%;
 }
 
-input.kxed-checkbox::before {
+:is(input.kxed-checkbox, .kxed-table-select-all)::before {
   content: "";
   width: calc(var(--kxed-check-size) / 4);
   height: calc(var(--kxed-check-size) / 2);
@@ -98,12 +99,12 @@ input.kxed-radio::before {
   transition: transform var(--kxed-duration-fast) var(--kxed-ease-out-back);
 }
 
-:is(input.kxed-checkbox, input.kxed-radio):checked {
+:is(input.kxed-checkbox, input.kxed-radio):checked, .kxed-table-select-all[aria-checked="true"] {
   border-color: var(--kxed-primary);
   background: var(--kxed-primary);
 }
 
-input.kxed-checkbox:checked::before {
+input.kxed-checkbox:checked::before, .kxed-table-select-all[aria-checked="true"]::before {
   transform: rotate(45deg) scale(1);
 }
 
@@ -111,18 +112,18 @@ input.kxed-radio:checked::before {
   transform: scale(1);
 }
 
-:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):focus-visible {
+:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle, .kxed-table-select-all):focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
 }
 
-:is(input.kxed-checkbox, input.kxed-radio):disabled:not([data-kxed-readonly="true"]) {
+:is(input.kxed-checkbox, input.kxed-radio, .kxed-table-select-all):disabled:not([data-kxed-readonly="true"]) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   cursor: not-allowed;
 }
 
-input.kxed-checkbox:disabled:not([data-kxed-readonly="true"])::before {
+:is(input.kxed-checkbox, .kxed-table-select-all):disabled:not([data-kxed-readonly="true"])::before {
   border-color: var(--kxed-disabled-color);
 }
 
@@ -136,12 +137,16 @@ input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
 }
 
 :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-readonly="true"]:not(:checked) {
+  --kxed-switch-bg: var(--kxed-readonly);
   background: var(--kxed-readonly);
 }
 
 /* Switch：拇指边距取 --kxed-switch-pad，开合位移是轨道宽减拇指减两侧边距；关闭轨道取 Mantine 的 gray-3 与 dark-5，开关色可由字段注入。 */
 input.kxed-toggle {
   --kxed-switch-off: light-dark(var(--kxed-gray-3), var(--kxed-dark-5));
+  /* 轨道当前底色，同时是滑块中心指示点的颜色。 */
+  --kxed-switch-bg: var(--kxed-toggle-off, var(--kxed-switch-off));
+  --kxed-switch-knob: var(--kxed-white);
   appearance: none;
   position: relative;
   flex: none;
@@ -150,9 +155,9 @@ input.kxed-toggle {
   margin: 0;
   border: 1px solid transparent;
   border-radius: var(--kxed-radius-pill);
-  background: var(--kxed-toggle-off, var(--kxed-switch-off));
+  background: var(--kxed-switch-bg);
   cursor: pointer;
-  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), border-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  transition: background-color var(--kxed-duration-popover) ease, border-color var(--kxed-duration-popover) ease;
 }
 
 input.kxed-toggle::after {
@@ -164,15 +169,16 @@ input.kxed-toggle::after {
   height: var(--kxed-switch-thumb);
   border: 0;
   border-radius: 50%;
-  background: var(--kxed-white);
+  /* 指示点直径是滑块的 40%。 */
+  background: radial-gradient(circle closest-side, var(--kxed-switch-bg) 40%, var(--kxed-switch-knob) calc(40% + 0.5px));
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
   transform: translateY(-50%);
-  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  transition: transform var(--kxed-duration-popover) ease;
 }
 
 input.kxed-toggle:checked {
-  border-color: var(--kxed-toggle-on, var(--kxed-primary));
-  background: var(--kxed-toggle-on, var(--kxed-primary));
+  --kxed-switch-bg: var(--kxed-toggle-on, var(--kxed-primary));
+  border-color: var(--kxed-switch-bg);
 }
 
 input.kxed-toggle:checked::after {
@@ -185,21 +191,19 @@ input.kxed-toggle:dir(rtl):checked::after {
 }
 
 input.kxed-toggle:disabled:not([data-kxed-readonly="true"]) {
-  border-color: var(--kxed-disabled);
-  background: var(--kxed-disabled);
+  --kxed-switch-bg: var(--kxed-switch-disabled);
+  --kxed-switch-knob: var(--kxed-switch-disabled-knob);
+  border-color: var(--kxed-switch-disabled-border);
   cursor: not-allowed;
 }
-
-input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
-  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-3));
-}
+input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-switch-bg: var(--kxed-switch-disabled-on); --kxed-switch-knob: var(--kxed-switch-disabled-on-knob); border-color: var(--kxed-switch-disabled-on); }
 
 /* 错误态只换未勾选控件的外框，Switch 即轨道边框；勾选后的主色与禁用态不被覆盖。 */
 .kxed-field-invalid :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):not(:checked, :disabled) {
   border-color: var(--kxed-danger);
 }
 
-/* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。控件旁的文字与选项文字随档位取 --kxed-input-font-size，字段标题 label 固定 14。 */
+/* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。控件旁的文字、选项文字与字段标题 label 随档位取 --kxed-input-font-size。 */
 .kxed-checkbox-field,
 .kxed-toggle-field {
   display: flex;
@@ -248,34 +252,26 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   cursor: pointer;
 }
 
-:is(.kxed-checkbox-field, .kxed-toggle-field):has([data-kxed-readonly="true"]) > .kxed-label,
-:is(.kxed-radio-group, .kxed-checkbox-list) label:has([data-kxed-readonly="true"]) {
-  cursor: default;
-}
-
-/* 标签的唯一几何：Tag、Badge、计数徽章与 TagsInput、Cascader、TreeSelect 的已选项同取 18/22/26 三档高度。档位变量在 livecell.css：写了 data-kxed-size 的 Tag 与 Badge 取自己的档，没写的回到 sm；字段里的已选项不写档位，继承字段外壳。 */
+/* Tag 与 TagsInput、Cascader、TreeSelect 的已选项同一套几何，照 Mantine Pill default。档位变量在 livecell.css：写了 data-kxed-size 的 Tag 取自己的档，没写的回到 sm；字段里的已选项不写档位，继承字段外壳。 */
 .kxed-tag {
   display: inline-flex;
   align-items: center;
   min-height: var(--kxed-pill-height);
   border-radius: var(--kxed-radius-pill);
   padding: 0 var(--kxed-pill-px);
-  background: var(--kxed-subtle);
+  background: light-dark(var(--kxed-gray-1), var(--kxed-dark-7));
+  color: var(--kxed-text);
   font-size: var(--kxed-pill-font-size);
-  font-weight: var(--kxed-font-weight-medium);
   line-height: 1;
 }
 
-.kxed-tag:not([data-kxed-size]),
-.kxed-badge:not([data-kxed-size]) {
-  --kxed-pill-height: var(--kxed-pill-height-md);
-  --kxed-pill-px: var(--kxed-space-2);
+.kxed-tag:not([data-kxed-size]) {
+  --kxed-pill-height: var(--kxed-tag-height-sm);
   --kxed-pill-font-size: var(--kxed-font-size-xs);
 }
 
 .kxed-field .kxed-tag:not([data-kxed-size]) {
   --kxed-pill-height: inherit;
-  --kxed-pill-px: inherit;
   --kxed-pill-font-size: inherit;
 }
 
@@ -292,8 +288,13 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   padding: 0;
 }
 
-.kxed-section-header,
+/* legend 保留原生渲染，落在外框线上。 */
 .kxed-fieldset legend {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-section-header {
   float: inline-start;
   display: grid;
   gap: var(--kxed-space-1);

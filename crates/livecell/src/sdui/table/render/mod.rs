@@ -20,7 +20,6 @@ pub(super) use precompute::{ColumnRenderMeta, RowTemplates};
 use super::column::css_length;
 use super::component::Table;
 use crate::hooks::TableHook;
-use crate::sdui::action_bar::ActionBarPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style, push_assets, push_style};
 use std::collections::HashSet;
@@ -155,11 +154,11 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<
         hooks::render(&frame, TableHook::FilterIndicatorsBefore, s);
         toolbar::indicators(&frame, s);
         hooks::render(&frame, TableHook::FilterIndicatorsAfter, s);
-        action_bar::render(&frame, ActionBarPosition::Top, s);
+        action_bar::render(&frame, false, s);
         hooks::render(&frame, TableHook::ContentBefore, s);
         scroll_region(&frame, s);
         hooks::render(&frame, TableHook::ContentAfter, s);
-        action_bar::render(&frame, ActionBarPosition::Bottom, s);
+        action_bar::render(&frame, true, s);
         if frame.table.rows.selectable {
             selection_stats(s);
         }

@@ -34,6 +34,8 @@ pub struct List {
     selectable: bool,
     action_bar: ActionBarPosition,
     action_bar_label: Closure<String>,
+    action_bar_without_close_button: Closure<bool>,
+    action_bar_close_on_escape: Closure<bool>,
     grid: GridColumns,
     bordered: bool,
     density: TableDensity,
@@ -97,8 +99,10 @@ impl List {
             actions: None,
             bulk_actions: None,
             selectable: false,
-            action_bar: ActionBarPosition::Top,
+            action_bar: ActionBarPosition::Bottom,
             action_bar_label: ActionBarTexts::default().label,
+            action_bar_without_close_button: Closure::value(false),
+            action_bar_close_on_escape: Closure::value(false),
             grid: GridColumns::default(),
             bordered: false,
             density: TableDensity::Middle,
@@ -158,9 +162,29 @@ impl List {
         self
     }
 
-    /// 批量操作条放在列表上方（缺省）还是贴视口底边浮动。
+    /// 批量操作条浮在视口底部（缺省居中，也可靠行首或行尾）还是放在列表上方。
     pub fn action_bar_position(mut self, position: ActionBarPosition) -> Self {
         self.action_bar = position;
+        self
+    }
+
+    /// 去掉批量操作条行尾清除选择的关闭键。
+    pub fn without_action_bar_close_button(self) -> Self {
+        self.without_action_bar_close_button_if(true)
+    }
+
+    pub fn without_action_bar_close_button_if(mut self, without: impl IntoClosure<bool>) -> Self {
+        self.action_bar_without_close_button = without.into_closure();
+        self
+    }
+
+    /// 按 Escape 清除选择并收起批量操作条。
+    pub fn action_bar_close_on_escape(self) -> Self {
+        self.action_bar_close_on_escape_if(true)
+    }
+
+    pub fn action_bar_close_on_escape_if(mut self, close: impl IntoClosure<bool>) -> Self {
+        self.action_bar_close_on_escape = close.into_closure();
         self
     }
 

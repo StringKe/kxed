@@ -35,6 +35,10 @@ impl CivilDate {
         format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
 
+    pub(super) fn is_weekend(self) -> bool {
+        matches!(self.weekday(), 0 | 6)
+    }
+
     pub(super) fn shift_days(self, delta: i64) -> Self {
         from_epoch_days(self.to_epoch_days() + delta)
     }
@@ -105,6 +109,22 @@ impl CivilMonth {
     }
 
     /// 自公元 0 年 1 月起的月序号，翻月的 `$field.next` / `$field.prev` 在它上面加减。
+    /// 按周排版的整月格子，首尾用相邻月份的日期补满整周；超出 1..=9999 年的格子为 `None`。
+    /// `first_column` 是首列的星期，0 表示周日。
+    pub(super) fn grid(self, first_column: u32) -> Vec<Option<CivilDate>> {
+        let Some(first) = self.day(1) else {
+            return Vec::new();
+        };
+        let lead = (first.weekday() + 7 - first_column) % 7;
+        let cells = (lead + self.length()).div_ceil(7) * 7;
+        (0..cells)
+            .map(|cell| {
+                let date = first.shift_days(i64::from(cell) - i64::from(lead));
+                (1..=9999).contains(&date.year).then_some(date)
+            })
+            .collect()
+    }
+
     pub(super) fn ordinal(self) -> i64 {
         i64::from(self.year) * 12 + i64::from(self.month) - 1
     }

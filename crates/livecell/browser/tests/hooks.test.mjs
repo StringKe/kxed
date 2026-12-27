@@ -113,7 +113,7 @@ test('a notification the server removed leaves in place first and is detached wh
   hooks.morph('livecell-notifications', root, only('b'))
   assert.deepEqual(list.children, [first, second], 'put back in its own place')
   assert.equal(first.dataset.state, 'leaving')
-  assert.equal(first.style.height, '0px')
+  assert.equal(first.style.height, '48px', 'the collapse starts from the measured height')
   first.animations[0].currentTime = 120
   hooks.morph('livecell-notifications', root, only('b'))
   assert.deepEqual(list.children, [first, second], 'a second morph keeps one leaving copy')

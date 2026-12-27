@@ -1,20 +1,28 @@
 /* Badge、Tag、Indicator、Divider、Code 与 NumberFormatter 的展示样式。颜色一律读 .kxed-color-* 写出的 --kxed-role-* 变量，深浅主题因此不需要第二套规则。 */
 
-/* Badge 高度、内边距与字号读 livecell.css 按档位赋值的 --kxed-pill-*，与 Tag 同源；xs、sm 与 md 只靠高度区分。 */
+/* Badge 几何照 Mantine：不写 data-kxed-size 的徽章取默认档 md。 */
 .kxed-badge {
+  --kxed-badge-height: var(--kxed-badge-height-md);
+  --kxed-badge-font-size: var(--kxed-badge-font-size-md);
+  --kxed-badge-px: var(--kxed-badge-px-md);
   display: inline-flex;
   align-items: center;
-  gap: var(--kxed-space-1);
-  height: var(--kxed-pill-height);
+  gap: calc(var(--kxed-spacing-xs) / 2);
+  height: var(--kxed-badge-height);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius-pill);
-  padding: 0 var(--kxed-pill-px);
-  font-size: var(--kxed-pill-font-size);
+  padding: 0 var(--kxed-badge-px);
+  font-size: var(--kxed-badge-font-size);
   font-weight: var(--kxed-font-weight-medium);
   letter-spacing: 0.01em;
   line-height: 1;
   white-space: nowrap;
 }
+
+.kxed-badge[data-kxed-size="xs"] { --kxed-badge-height: var(--kxed-badge-height-xs); --kxed-badge-font-size: var(--kxed-badge-font-size-xs); --kxed-badge-px: var(--kxed-badge-px-xs); }
+.kxed-badge[data-kxed-size="sm"] { --kxed-badge-height: var(--kxed-badge-height-sm); --kxed-badge-font-size: var(--kxed-badge-font-size-sm); --kxed-badge-px: var(--kxed-badge-px-sm); }
+.kxed-badge[data-kxed-size="lg"] { --kxed-badge-height: var(--kxed-badge-height-lg); --kxed-badge-font-size: var(--kxed-badge-font-size-lg); --kxed-badge-px: var(--kxed-badge-px-lg); }
+.kxed-badge[data-kxed-size="xl"] { --kxed-badge-height: var(--kxed-badge-height-xl); --kxed-badge-font-size: var(--kxed-badge-font-size-xl); --kxed-badge-px: var(--kxed-badge-px-xl); }
 
 .kxed-badge[data-variant="filled"] {
   background: var(--kxed-role-bg, var(--kxed-primary));
@@ -22,7 +30,6 @@
 }
 
 .kxed-badge[data-variant="light"] {
-  border-color: color-mix(in srgb, currentcolor 16%, transparent);
   background: var(--kxed-role-light, var(--kxed-primary-light));
   color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
 }
@@ -38,22 +45,32 @@
   border-color: light-dark(var(--kxed-gray-4), var(--kxed-dark-5));
   background: var(--kxed-white);
   background: light-dark(var(--kxed-white), var(--kxed-dark-5));
-  color: var(--kxed-text);
+  color: var(--kxed-bright);
 }
 
+/* 圆点直径与到文字的间距都是高度的 1/3.4。 */
+.kxed-badge[data-variant="dot"] { gap: calc(var(--kxed-badge-height) / 3.4); }
+
 .kxed-badge-dot {
-  width: var(--kxed-dot-size-sm);
-  height: var(--kxed-dot-size-sm);
+  width: calc(var(--kxed-badge-height) / 3.4);
+  height: calc(var(--kxed-badge-height) / 3.4);
   border-radius: 50%;
-  background: var(--kxed-role-bg, var(--kxed-primary));
+  /* 色阶色的圆点取 6 档：filled 底色在暗色下压到 8 档，灰色与胶囊底几乎同色；语义色没有 tone 档，落回 role-bg。 */
+  background: var(--kxed-tone-6, var(--kxed-role-bg, var(--kxed-primary)));
   flex: none;
 }
 
-/* .kxed-tag 的底色写死在 components.css，这里靠更高特指度的组合选择器覆盖成 light variant。 */
-.kxed-tag[class*="kxed-color-"] {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--kxed-space-1);
+/* :where 特异度为零，只挡掉祖先继承来的 tone 档。 */
+:where(.kxed-badge) {
+  --kxed-tone-6: initial;
+}
+
+.kxed-badge.kxed-color-dark {
+  --kxed-tone-6: light-dark(var(--kxed-dark-6), var(--kxed-dark-2));
+}
+
+/* 带语义色的 Tag 覆盖成 light variant；gray 是默认色，保持 components.css 的 Pill default 配色。 */
+.kxed-tag[class*="kxed-color-"]:not(.kxed-color-gray) {
   background: var(--kxed-role-light, var(--kxed-subtle));
   color: var(--kxed-role-light-color, var(--kxed-text));
 }
@@ -68,58 +85,53 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--kxed-pill-height-sm);
-  height: var(--kxed-pill-height-sm);
-  border: 2px solid var(--kxed-surface);
+  min-width: var(--kxed-dot-size-md);
+  height: var(--kxed-dot-size-md);
   border-radius: var(--kxed-radius-pill);
-  padding: 0 var(--kxed-space-1);
-  background: var(--kxed-role-bg, var(--kxed-danger));
-  color: var(--kxed-role-fg, var(--kxed-danger-fg));
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  color: var(--kxed-role-fg, var(--kxed-primary-fg));
   font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-medium);
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  white-space: nowrap;
   pointer-events: none;
 }
 
-.kxed-indicator-dot {
-  min-width: 0;
-  width: var(--kxed-dot-size-md);
-  height: var(--kxed-dot-size-md);
-  padding: 0;
+.kxed-indicator-badge:not(.kxed-indicator-dot) {
+  padding-inline: calc(var(--kxed-spacing-xs) / 2);
 }
 
-/* 角标贴在 start 或 end 角，向外挪出的横向位移随书写方向取反。 */
+/* 角标圆心压在 start 或 end 角上，横向位移随书写方向取反。 */
 .kxed-indicator-badge {
-  --kxed-badge-x: 35%;
+  --kxed-badge-x: 50%;
 }
 
 .kxed-indicator-badge:dir(rtl) {
-  --kxed-badge-x: -35%;
+  --kxed-badge-x: -50%;
 }
 
 .kxed-indicator-badge[data-placement="top-end"] {
   top: 0;
   inset-inline-end: 0;
-  transform: translate(var(--kxed-badge-x), -35%);
+  transform: translate(var(--kxed-badge-x), -50%);
 }
 
 .kxed-indicator-badge[data-placement="top-start"] {
   top: 0;
   inset-inline-start: 0;
-  transform: translate(calc(-1 * var(--kxed-badge-x)), -35%);
+  transform: translate(calc(-1 * var(--kxed-badge-x)), -50%);
 }
 
 .kxed-indicator-badge[data-placement="bottom-end"] {
   bottom: 0;
   inset-inline-end: 0;
-  transform: translate(var(--kxed-badge-x), 35%);
+  transform: translate(var(--kxed-badge-x), 50%);
 }
 
 .kxed-indicator-badge[data-placement="bottom-start"] {
   bottom: 0;
   inset-inline-start: 0;
-  transform: translate(calc(-1 * var(--kxed-badge-x)), 35%);
+  transform: translate(calc(-1 * var(--kxed-badge-x)), 50%);
 }
 
 .kxed-divider {
@@ -139,7 +151,7 @@
 .kxed-divider-labelled {
   display: flex;
   align-items: center;
-  gap: var(--kxed-space-3);
+  gap: var(--kxed-spacing-xs);
   border-block-start: 0;
 }
 
@@ -149,19 +161,16 @@
   background: var(--kxed-divider);
 }
 
-.kxed-divider[data-label-position="left"] .kxed-divider-line:first-child {
-  flex-grow: 0.15;
-}
-
+/* 标签靠边时那一侧不画线，文字贴边。 */
+.kxed-divider[data-label-position="left"] .kxed-divider-line:first-child,
 .kxed-divider[data-label-position="right"] .kxed-divider-line:last-child {
-  flex-grow: 0.15;
+  display: none;
 }
 
 .kxed-divider-text {
   flex: none;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-code,
@@ -172,9 +181,10 @@
 }
 
 .kxed-code {
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-half) var(--kxed-space-1);
+  border-radius: var(--kxed-radius-sm);
+  padding: var(--kxed-space-half) calc(var(--kxed-spacing-xs) / 2);
   font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-code-block {
@@ -185,20 +195,20 @@
 .kxed-code-pre {
   margin: 0;
   overflow-x: auto;
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-3) var(--kxed-space-4);
+  border-radius: var(--kxed-radius-sm);
+  padding: var(--kxed-spacing-xs);
   font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
+  line-height: var(--kxed-line-height-md);
 }
 
-.kxed-code-block > .kxed-action-tooltip:has(> [data-kxed-copy-button]) {
+.kxed-code-block > [data-kxed-copy-button] {
   position: absolute;
   top: var(--kxed-space-2);
   inset-inline-end: var(--kxed-space-2);
 }
 
 /* 复制键浮在行尾，短内容的末尾会被它盖住；给它让出键宽加两侧间距。 */
-.kxed-code-block:has(> .kxed-action-tooltip > [data-kxed-copy-button]) > .kxed-code-pre {
+.kxed-code-block:has(> [data-kxed-copy-button]) > .kxed-code-pre {
   padding-inline-end: calc(var(--kxed-space-2) * 2 + var(--kxed-icon-button-md));
 }
 

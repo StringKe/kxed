@@ -66,7 +66,7 @@ impl Tree {
         self
     }
 
-    /// 不画节点图标，默认画；与 `Alert::without_icon` 同名同义。
+    /// 不画节点图标，默认画。
     pub fn without_icon(self) -> Self {
         self.without_icon_if(true)
     }

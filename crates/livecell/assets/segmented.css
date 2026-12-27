@@ -1,5 +1,13 @@
 /* SegmentedControl 字段：共享底槽包住一组原生 radio，选中态靠 `input:checked + span` 相邻兄弟选择器点亮。 */
 
+:root,
+.kxed-field,
+:is(.kxed-card, .kxed-timeline)[data-kxed-size] > :not([data-kxed-size]) { --kxed-segmented-px: var(--kxed-segmented-px-sm); }
+[data-kxed-size="xs"] { --kxed-segmented-px: var(--kxed-segmented-px-xs); }
+[data-kxed-size="md"] { --kxed-segmented-px: var(--kxed-segmented-px-md); }
+[data-kxed-size="lg"] { --kxed-segmented-px: var(--kxed-segmented-px-lg); }
+[data-kxed-size="xl"] { --kxed-segmented-px: var(--kxed-segmented-px-xl); }
+
 .kxed-segmented {
   --kxed-segmented-root: var(--kxed-segmented-bg);
   --kxed-segmented-indicator: var(--kxed-segmented-thumb);
@@ -7,7 +15,6 @@
   align-items: stretch;
   max-width: 100%;
   overflow-x: auto;
-  gap: var(--kxed-space-half);
   height: var(--kxed-input-height);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
@@ -28,7 +35,23 @@
 }
 
 .kxed-segmented label {
+  position: relative;
   display: inline-flex;
+}
+
+/* 相邻两项之间的分隔线，选中项两侧不画。 */
+.kxed-segmented label + label::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  background: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+}
+
+.kxed-segmented label:has(input:checked)::before,
+.kxed-segmented label:has(input:checked) + label::before {
+  background: transparent;
 }
 
 /* 指示块比外壳矮上下两份内边距，外壳与同一行的输入框等高。 */
@@ -39,19 +62,19 @@
   gap: var(--kxed-space-2);
   width: 100%;
   height: calc(var(--kxed-input-height) - 2 * var(--kxed-space-1));
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-input-px);
-  color: var(--kxed-muted);
+  border-radius: var(--kxed-radius-sm);
+  padding: 0 var(--kxed-segmented-px);
+  color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
   font-size: var(--kxed-input-font-size);
   font-weight: var(--kxed-font-weight-medium);
   line-height: var(--kxed-input-line-height);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), color var(--kxed-duration-mid) var(--kxed-ease-in-out), box-shadow var(--kxed-duration-mid) var(--kxed-ease-in-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: background-color var(--kxed-duration-mid) ease, color var(--kxed-duration-mid) ease, box-shadow var(--kxed-duration-mid) ease, transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-segmented input:not(:checked):not(:disabled) + .kxed-segmented-item:hover {
-  color: var(--kxed-text);
+  color: var(--kxed-bright);
 }
 
 .kxed-segmented input:checked + .kxed-segmented-item {

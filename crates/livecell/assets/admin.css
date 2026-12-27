@@ -9,9 +9,7 @@
   line-height: var(--kxed-line-height-sm);
   color: var(--kxed-text);
   font-variant-numeric: tabular-nums;
-  caret-color: var(--kxed-primary);
-  text-underline-offset: 0.2em;
-}
+  caret-color: var(--kxed-primary);}
 
 .kxed-fly ::selection {
   background: color-mix(in srgb, var(--kxed-primary) 20%, transparent);
@@ -107,7 +105,7 @@
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
-.kxed-fly :is(.kxed-section-header, .kxed-fieldset legend, .kxed-account-form > h2) {
+.kxed-fly :is(.kxed-section-header, .kxed-account-form > h2) {
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
   font-weight: var(--kxed-font-weight-medium);
@@ -210,13 +208,6 @@
   align-self: end;
   border-top: 1px solid var(--kxed-divider);
 }
-
-.kxed-fly .kxed-action-bar {
-  gap: var(--kxed-space-2) var(--kxed-space-4);
-  border-radius: var(--kxed-radius-md);
-  padding: var(--kxed-space-2) var(--kxed-space-4);
-}
-.kxed-fly .kxed-action-bar-count { font-weight: var(--kxed-font-weight-medium); }
 
 /* 登录、注册、两步验证与确认页只有一个表单：去掉顶部分隔线，主提交按钮占满宽度，单列账户页补齐首字头像行样式。 */
 .kxed-fly .kxed-simple-page .kxed-account-form:only-of-type { padding-top: 0; border-top: 0; }

@@ -17,25 +17,22 @@
   display: flex;
   flex: 1;
   gap: var(--kxed-space-half);
-  height: var(--kxed-space-2);
+  height: var(--kxed-progress-size-md);
   overflow: hidden;
   border-radius: var(--kxed-radius);
   background: var(--kxed-progress-track);
 }
 
-.kxed-progress[data-kxed-size="xs"] .kxed-progress-track {
-  height: var(--kxed-space-1);
-}
-
-.kxed-progress:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) .kxed-progress-track {
-  height: var(--kxed-space-3);
-}
+.kxed-progress[data-kxed-size="xs"] .kxed-progress-track { height: var(--kxed-progress-size-xs); }
+.kxed-progress[data-kxed-size="sm"] .kxed-progress-track { height: var(--kxed-progress-size-sm); }
+.kxed-progress[data-kxed-size="lg"] .kxed-progress-track { height: var(--kxed-progress-size-lg); }
+.kxed-progress[data-kxed-size="xl"] .kxed-progress-track { height: var(--kxed-progress-size-xl); }
 
 .kxed-progress-bar {
   flex: none;
   width: var(--kxed-progress, 0%);
   background: var(--kxed-role-bg, var(--kxed-primary));
-  transition: width var(--kxed-duration-slow) var(--kxed-ease-in-out);
+  transition: width var(--kxed-duration-fast) ease;
 }
 
 /* 进行中用斜纹流动表达进度推进；时长读 --kxed-loop-stripes，减少动态效果时为 0s。 */
@@ -84,9 +81,18 @@
   width: var(--kxed-ring-size-sm);
 }
 
-.kxed-progress[data-kind="circle"]:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]),
-.kxed-progress[data-kind="dashboard"]:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]),
-.kxed-ring-progress:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
+.kxed-progress:is([data-kind="circle"], [data-kind="dashboard"])[data-kxed-size="sm"],
+.kxed-ring-progress[data-kxed-size="sm"] {
+  width: 6.25rem;
+}
+
+.kxed-progress:is([data-kind="circle"], [data-kind="dashboard"])[data-kxed-size="lg"],
+.kxed-ring-progress[data-kxed-size="lg"] {
+  width: 8.75rem;
+}
+
+.kxed-progress:is([data-kind="circle"], [data-kind="dashboard"])[data-kxed-size="xl"],
+.kxed-ring-progress[data-kxed-size="xl"] {
   width: var(--kxed-ring-size-lg);
 }
 
@@ -105,8 +111,8 @@
 .kxed-ring-progress-center {
   grid-area: 1 / 1;
   min-width: 0;
-  font-size: var(--kxed-font-size-lg);
-  line-height: var(--kxed-line-height-lg);
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
   text-align: center;
 }
 
@@ -133,7 +139,7 @@
 }
 
 .kxed-semi-circle-progress-label {
-  font-weight: var(--kxed-semi-circle-label-weight, var(--kxed-font-weight-medium));
+  font-weight: var(--kxed-semi-circle-label-weight, var(--kxed-font-weight-regular));
   font-variant-numeric: tabular-nums;
 }
 
@@ -150,11 +156,19 @@
 }
 
 .kxed-spin[data-kxed-size="xs"] {
+  --kxed-spin-size: var(--kxed-spin-size-xs);
+}
+
+.kxed-spin[data-kxed-size="sm"] {
   --kxed-spin-size: var(--kxed-spin-size-sm);
 }
 
-.kxed-spin:is([data-kxed-size="md"], [data-kxed-size="lg"], [data-kxed-size="xl"]) {
+.kxed-spin[data-kxed-size="lg"] {
   --kxed-spin-size: var(--kxed-spin-size-lg);
+}
+
+.kxed-spin[data-kxed-size="xl"] {
+  --kxed-spin-size: var(--kxed-spin-size-xl);
 }
 
 /* 环宽取尺寸的 1/8，缺口为透明边；减少动态效果时 --kxed-loop-spin 放慢而不停，保持加载态可辨认。 */
@@ -195,6 +209,9 @@
   z-index: var(--kxed-z-sticky);
   display: grid;
   place-items: center;
+}
+
+.kxed-spin-overlay {
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
@@ -207,7 +224,7 @@
 .kxed-loading-overlay-backdrop {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--kxed-body) 75%, transparent);
+  background: var(--kxed-loading-backdrop);
 }
 
 .kxed-loading-overlay > .kxed-spin {

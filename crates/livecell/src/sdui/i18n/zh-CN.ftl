@@ -293,7 +293,6 @@ sdui-key-value-remove = 移除此行
 sdui-tags-clear = 清除标签
 sdui-select-loading = 选项加载中
 sdui-autocomplete-loading = 建议加载中
-sdui-autocomplete-empty = 没有建议
 sdui-autocomplete-list = 建议
 sdui-mentions = 提及
 sdui-mentions-empty = 没有匹配项
@@ -381,6 +380,18 @@ sdui-month-september = 九月
 sdui-month-october = 十月
 sdui-month-november = 十一月
 sdui-month-december = 十二月
+sdui-month-short-january = 1月
+sdui-month-short-february = 2月
+sdui-month-short-march = 3月
+sdui-month-short-april = 4月
+sdui-month-short-may = 5月
+sdui-month-short-june = 6月
+sdui-month-short-july = 7月
+sdui-month-short-august = 8月
+sdui-month-short-september = 9月
+sdui-month-short-october = 10月
+sdui-month-short-november = 11月
+sdui-month-short-december = 12月
 
 ## 校验规则（`:attribute` 替换为字段名）
 

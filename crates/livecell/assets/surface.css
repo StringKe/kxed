@@ -1,7 +1,11 @@
 /* 容器外观：Section、Fieldset、Card、Collapse、Tabs 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边与 md 圆角，无阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled 或 auto 容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 components.css 之后。 */
-.kxed-section,
-.kxed-fieldset {
+.kxed-section {
   --kxed-surface-pad: var(--kxed-space-5);
+}
+
+/* 上内边距小一档：标题骑在上边框线上，已经占了一行。 */
+.kxed-fieldset {
+  --kxed-surface-pad: var(--kxed-spacing-xs) var(--kxed-spacing-lg) var(--kxed-spacing-lg);
 }
 
 .kxed-tabs {
@@ -22,6 +26,21 @@
 [data-kxed-surface="filled"] {
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-subtle);
+}
+
+.kxed-fieldset[data-kxed-surface="card"],
+.kxed-fieldset[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *) {
+  background: var(--kxed-body);
+}
+
+.kxed-fieldset[data-kxed-surface="filled"] {
+  border: 1px solid var(--kxed-divider);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+}
+
+/* 无框分组没有上内边距，标题与正文的间隔由 legend 自己给。 */
+.kxed-fieldset:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > legend {
+  margin-block-end: var(--kxed-spacing-sm);
 }
 
 /* 根元素自带内边距的容器：有外框时才留白，各组件用 --kxed-surface-pad 调整。 */

@@ -193,41 +193,11 @@ button.kxed-table-tree-toggle:hover { background: var(--kxed-default-hover); col
 }
 .kxed-table-forbidden > .kxed-label { margin: 0 0 var(--kxed-space-1); color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); }
 
-/* 表头全选画成与行复选框同一外观，mixed 显示横杠对应部分选中；勾号与半选横线的伪元素高度不同，按基线对齐会让表头行随选中状态变高，因此用 inline-grid 居中。 */
-.kxed-table-select-all {
-  display: inline-grid;
-  place-content: center;
-  vertical-align: middle;
-  width: var(--kxed-check-size);
-  height: var(--kxed-check-size);
-  padding: 0;
-  border: 1px solid var(--kxed-control-border);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
-  font: inherit;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-.kxed-table-select-all:disabled {
-  border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
-  cursor: not-allowed;
-}
-@media (hover: hover) {
-  .kxed-table-select-all[aria-checked="false"]:hover:not(:disabled, :focus) { border-color: var(--kxed-control-border-hover); }
-}
-.kxed-table-select-all::before {
-  content: "";
-  width: calc(var(--kxed-check-size) / 4);
-  height: calc(var(--kxed-check-size) / 2);
-  margin-top: calc(var(--kxed-space-half) * -1);
-  border: solid var(--kxed-primary-fg);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg) scale(0);
-}
-.kxed-table-select-all:is([aria-checked="true"], [aria-checked="mixed"]),
+/* 全选按钮只清掉按钮自带内边距；按基线对齐会让表头行随勾号与横线的高度变高，因此居中对齐。 */
+.kxed-table-select-all { vertical-align: middle; padding: 0; }
+/* 半选：树表父行的 indeterminate 与表头的 mixed 同一条横线。 */
+.kxed-table-select-all[aria-checked="mixed"],
 input.kxed-checkbox:indeterminate { border-color: var(--kxed-primary); background: var(--kxed-primary); }
-.kxed-table-select-all[aria-checked="true"]::before { transform: rotate(45deg) scale(1); }
 .kxed-table-select-all[aria-checked="mixed"]::before,
 input.kxed-checkbox:indeterminate::before {
   width: calc(var(--kxed-check-size) / 2);
@@ -236,7 +206,6 @@ input.kxed-checkbox:indeterminate::before {
   border-width: 0 0 2px;
   transform: none;
 }
-.kxed-table-select-all:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 
 /* 无数据行时列宽不再由内容撑开：表格收回容器宽度，空态才能居中且不留横向滚动条。 */
 .kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) { table-layout: fixed; }

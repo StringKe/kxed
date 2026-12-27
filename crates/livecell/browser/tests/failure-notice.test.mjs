@@ -211,7 +211,7 @@ test('dismissing plays the leaving animation before the notice is removed', () =
   const item = shown()
   item.find('kxed-close-button').listeners.get('click')()
   assert.equal(item.dataset.state, 'leaving')
-  assert.equal(item.style.height, '0px')
+  assert.equal(item.style.height, '48px', 'the collapse starts from the measured height')
   assert.ok(item.parent, 'kept until the animation ends')
   item.listeners.get('animationend')({ target: item })
   assert.equal(item.parent, null)

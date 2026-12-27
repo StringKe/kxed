@@ -122,6 +122,22 @@ test('an icon copy button swaps its tooltip text to the done label and restores 
   )
 }, 20_000)
 
+test('an icon-only copy button keeps its icons and shows the done label as a notification', async () => {
+  const body = '<button id="copy" type="button" aria-label="Copy" data-livecell-copy="token-123" data-kxed-copy-done="Copied!"><svg></svg></button>'
+  const granted = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } })
+  await within(
+    body,
+    async (page) => {
+      await page.click('#copy')
+      await page.waitForFunction(() => document.querySelector('.kxed-notification')?.textContent?.includes('Copied!'))
+      assert.equal(await page.locator('#copy > svg').count(), 1)
+      assert.equal(await page.getAttribute('#copy', 'aria-label'), 'Copy')
+      assert.equal(await page.getAttribute('#copy', 'title'), null)
+    },
+    { init: granted },
+  )
+}, 20_000)
+
 test('copy falls back to execCommand in non-secure contexts where navigator.clipboard is unavailable', async () => {
   const body = '<button id="copy" type="button" data-livecell-copy="lan-http-token" data-kxed-copy-done="Copied!">copy</button>'
   const init = () => {

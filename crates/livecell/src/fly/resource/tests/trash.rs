@@ -278,7 +278,7 @@ async fn bulk_restore_partial_failure_reloads_trash_and_requires_reselection() {
     page.assert_dont_see("Item 2")
         .assert_see("Item 3")
         .assert_see("Item 4")
-        .assert_dont_see("role=\"toolbar\"")
+        .assert_dont_see("class=\"kxed-action-bar-count\"")
         .assert_see("\"selected\":[]");
 
     bin.shelf().restore_failure = None;

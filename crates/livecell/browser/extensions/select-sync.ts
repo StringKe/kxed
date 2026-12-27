@@ -136,12 +136,9 @@ function syncTagCapsules(root: Element, selectedValues: string[], labelByValue: 
   return true
 }
 
-function syncClearAndChevron(root: Element, hasSelection: boolean) {
+function syncClear(root: Element, hasSelection: boolean) {
   const clearBtn = Array.from(root.querySelectorAll<HTMLElement>('.kxed-select-clear')).find((el) => el.closest('.kxed-select-panel') === root)
-  if (!clearBtn) return
-  clearBtn.hidden = !hasSelection
-  const chevron = Array.from(root.querySelectorAll<HTMLElement>('.kxed-combobox-chevron')).find((el) => el.closest('.kxed-select-panel') === root)
-  if (chevron) chevron.hidden = hasSelection
+  if (clearBtn) clearBtn.hidden = !hasSelection
 }
 
 export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlaceholder?: string) {
@@ -185,7 +182,7 @@ export function syncSelectPanelUi(root: Element, rawValue: unknown, explicitPlac
     if (empty.hasAttribute('data-livecell-selected')) empty.setAttribute('data-livecell-selected', String(isSelected))
   }
 
-  syncClearAndChevron(root, selectedValues.length > 0)
+  syncClear(root, selectedValues.length > 0)
 
   if (multiple && syncTagCapsules(root, selectedValues, labelByValue, placeholder, fieldPath)) return
 

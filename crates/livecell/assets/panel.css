@@ -3,6 +3,8 @@
   --kxed-sidebar-width: 16rem;
   --kxed-sidebar-collapsed: 4rem;
   --kxed-panel-gap: var(--kxed-space-5);
+  /* 主列起始边离视口的距离，随下面的栅格列宽一起改；固定在视口上的浮层据此让开侧栏。 */
+  --kxed-panel-main-start: var(--kxed-sidebar-width);
   display: grid;
   grid-template-columns: var(--kxed-sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
@@ -13,7 +15,7 @@
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
-.kxed-panel[data-kxed-sidebar='collapsed'] { grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr); }
+.kxed-panel[data-kxed-sidebar='collapsed'] { --kxed-panel-main-start: var(--kxed-sidebar-collapsed); grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr); }
 
 /* 过渡只在 Alpine 接管之后生效，使用利落的指数减速曲线避免迟钝黏滞。 */
 .kxed-panel[data-kxed-sidebar-ready='true'] { transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-out-quint); }
@@ -30,7 +32,7 @@
   padding: var(--kxed-space-3);
   overflow: hidden auto;
   border-inline-end: 1px solid var(--kxed-divider);
-  background: var(--kxed-surface);
+  background: var(--kxed-body);
   position: sticky;
   top: 0;
   z-index: calc(var(--kxed-z-topbar) - 1);
@@ -92,7 +94,7 @@
 /* 收起键是套用菜单项 class 的按钮，这里只清掉按钮外观，颜色比菜单项弱一档。 */
 .kxed-panel-sidebar-collapse { flex: none; }
 .kxed-panel-sidebar-collapse .kxed-nav-item { width: 100%; border: 0; background: none; color: var(--kxed-muted); font-family: inherit; text-align: start; cursor: pointer; }
-.kxed-panel-sidebar-collapse .kxed-nav-item:hover { background: var(--kxed-default-hover); }
+.kxed-panel-sidebar-collapse .kxed-nav-item:hover { background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6)); }
 .kxed-panel-main { display: flex; flex-direction: column; min-width: 0; }
 
 /* border-box 让外框正好等于 --kxed-topbar-height：扣掉上下 8px 与 1px 底边仍放得下 36px 的控件，窄屏换行时各行也保留这层内边距。 */
@@ -104,8 +106,7 @@
   min-height: var(--kxed-topbar-height);
   padding: var(--kxed-space-2) var(--kxed-space-4);
   border-bottom: 1px solid var(--kxed-divider);
-  background: color-mix(in srgb, var(--kxed-surface) 84%, transparent);
-  backdrop-filter: saturate(180%) blur(12px);
+  background: var(--kxed-body);
   position: sticky;
   top: 0;
   z-index: var(--kxed-z-topbar);
@@ -189,7 +190,6 @@
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
   font-weight: var(--kxed-font-weight-medium);
-  letter-spacing: var(--kxed-tracking-tight);
   text-wrap: balance;
 }
 .kxed-panel-subheading {
@@ -225,8 +225,8 @@
   .kxed-panel-topbar-brand { display: inline-flex; }
   .kxed-topbar-divider:has(+ .kxed-panel-topbar-brand:last-child) { display: inline-block; }
   .kxed-panel,
-  .kxed-panel[data-kxed-sidebar='collapsed'] { grid-template-columns: minmax(0, 1fr); }
-  .kxed-panel { --kxed-panel-gap: var(--kxed-space-4); }
+  .kxed-panel[data-kxed-sidebar='collapsed'] { --kxed-panel-main-start: 0px; grid-template-columns: minmax(0, 1fr); }
+  .kxed-panel { --kxed-panel-main-start: 0px; --kxed-panel-gap: var(--kxed-space-4); }
 
   /* 左侧至少留出折叠键和品牌位，租户切换器等工具放不下时整组换行。 */
   .kxed-panel-topbar { flex-wrap: wrap; gap: var(--kxed-space-2); padding-inline: var(--kxed-space-3); }

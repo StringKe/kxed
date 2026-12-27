@@ -9,7 +9,6 @@ fn skeleton_announces_loading_and_hides_its_placeholder_blocks() {
     let html = Skeleton::make()
         .with_avatar()
         .rows(20)
-        .active()
         .round()
         .label("Loading orders")
         .render_to_string();
@@ -51,6 +50,8 @@ fn skeleton_blocks_clamp_widths_and_loaded_skeleton_renders_its_content() {
     assert!(html.contains("kxed-skeleton-button"));
     assert!(!html.contains("kxed-skeleton-title"));
     assert_eq!(attribute(&html, "data-kxed-size"), None);
+    let still = Skeleton::input().without_animation().render_to_string();
+    assert!(!still.contains("kxed-skeleton-active"), "{still}");
     let small = Skeleton::input().size(Size::Xs).render_to_string();
     assert_eq!(attribute(&small, "data-kxed-size"), Some("xs"));
     let loaded = Skeleton::make()
@@ -101,15 +102,11 @@ fn spin_follows_server_state_or_the_runtime_in_flight_state() {
     assert!(Spin::make().spinning(false).render_to_string().is_empty());
     let bare = Spin::make().render_to_string();
     assert!(
-        bare.contains("<span class=\"kxed-spin-tip\"><!--kx:t-->Loading<!--/kx:t--></span>"),
-        "a lone spinner says what it waits for: {bare}"
+        bare.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Loading<!--/kx:t--></span>")
+            && !bare.contains("kxed-spin-tip"),
+        "{bare}"
     );
-    let silent = Spin::make().silent().render_to_string();
-    assert!(
-        silent.contains("<span class=\"kxed-sr-only\"><!--kx:t-->Loading<!--/kx:t--></span>")
-            && !silent.contains("kxed-spin-tip"),
-        "{silent}"
-    );
+    assert_eq!(attribute(&bare, "data-kxed-size"), Some("md"));
 
     let in_flight = Spin::make()
         .while_loading(["save", "publish"])
@@ -206,8 +203,11 @@ fn alert_kinds_map_to_roles_colors_and_optional_dismissal() {
     assert!(html.contains(
         "<p class=\"kxed-alert-description\"><!--kx:t-->Retry in a minute<!--/kx:t--></p>"
     ));
-    let bare = Alert::info("Note").without_icon().render_to_string();
-    assert!(!bare.contains("kxed-alert-icon"));
+    assert!(!html.contains("kxed-alert-icon"), "{html}");
+    let iconed = Alert::info("Note")
+        .icon(crate::sdui::icons::info())
+        .render_to_string();
+    assert!(iconed.contains("kxed-alert-icon"), "{iconed}");
 }
 
 /// 只有正文的提示不出标题行，文字按说明样式渲染（常规字重、正文色），语义色与读屏角色仍随类型。

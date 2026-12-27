@@ -36,7 +36,7 @@ impl TreeSelect {
             strategy: ShowChecked::default(),
             searchable: Closure::value(false),
             search_placeholder: crate::sdui::i18n::msg("sdui-search"),
-            show_line: Closure::value(false),
+            show_line: Closure::value(true),
             empty_message: crate::sdui::i18n::msg("sdui-no-items"),
             no_match_message: crate::sdui::i18n::msg("sdui-no-matching-items"),
         }

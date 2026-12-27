@@ -108,49 +108,47 @@
 .kxed-empty {
   display: grid;
   justify-items: center;
+  gap: var(--kxed-spacing-xs);
   padding: var(--kxed-space-6) var(--kxed-space-4);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-line-height-md);
   text-align: center;
+}
+
+.kxed-empty > .kxed-empty-icon {
+  margin-bottom: 0;
 }
 
 .kxed-empty-title {
   margin: 0;
-  color: var(--kxed-text);
-  font-size: var(--kxed-font-size-md);
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-lg);
   font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-md);
-}
-
-.kxed-empty-title + .kxed-empty-description {
-  margin-top: var(--kxed-space-1);
+  line-height: var(--kxed-line-height-h1);
+  text-wrap: balance;
 }
 
 .kxed-empty-description {
   max-width: 32rem;
   margin: 0;
+  text-wrap: pretty;
 }
 
 .kxed-empty-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: var(--kxed-space-2);
-  margin-top: var(--kxed-space-4);
+  gap: var(--kxed-spacing-sm);
 }
 
 .kxed-empty-simple {
+  gap: var(--kxed-space-2);
   padding: var(--kxed-space-3);
 }
 
 .kxed-empty-simple .kxed-empty-icon {
   width: var(--kxed-empty-icon-sm);
-  margin-bottom: var(--kxed-space-1);
-}
-
-.kxed-empty-simple .kxed-empty-actions {
-  margin-top: var(--kxed-space-2);
 }
 
 .kxed-skeleton-body {
@@ -217,7 +215,7 @@
 
 /* 减少动态效果时 --kxed-loop-pulse 为 0s，呼吸停在不透明态。 */
 .kxed-skeleton-active .kxed-skeleton-block {
-  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+  animation: kxed-pulse var(--kxed-loop-pulse) linear infinite;
 }
 
 .kxed-alert {
@@ -225,13 +223,13 @@
   display: flex;
   align-items: flex-start;
   gap: var(--kxed-space-4);
-  border: 1px solid color-mix(in srgb, currentcolor 18%, transparent);
+  border: 1px solid transparent;
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-4);
   background: var(--kxed-role-light, var(--kxed-subtle));
   color: var(--kxed-role-light-color, var(--kxed-text));
   font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-line-height-md);
 }
 
 .kxed-alert-banner {
@@ -256,7 +254,7 @@
   flex: none;
   width: var(--kxed-icon-size-lg);
   height: var(--kxed-icon-size-lg);
-  margin-top: calc((var(--kxed-line-box-sm) - var(--kxed-icon-size-lg)) / 2);
+  margin-top: calc((var(--kxed-font-size-sm) * var(--kxed-line-height-md) - var(--kxed-icon-size-lg)) / 2);
 }
 
 .kxed-alert-icon > svg {
@@ -268,14 +266,14 @@
 .kxed-alert-body {
   display: grid;
   flex: 1;
-  gap: var(--kxed-space-1);
+  gap: var(--kxed-spacing-xs);
   min-width: 0;
 }
 
 /* break-word 不计入最小内容宽度之外的断点：动作挤占空间时整词换行，只有超长的单个词才在词中折断。 */
 .kxed-alert-title {
   margin: 0;
-  font-weight: var(--kxed-font-weight-medium);
+  font-weight: var(--kxed-font-weight-bold);
   overflow-wrap: break-word;
 }
 
@@ -318,6 +316,6 @@
 .kxed-alert-close {
   --kxed-close-size: var(--kxed-alert-close-size);
   --kxed-close-icon-size: var(--kxed-icon-size-md);
-  margin-block: calc((var(--kxed-line-box-sm) - var(--kxed-close-size)) / 2);
+  margin-block: calc((var(--kxed-font-size-sm) * var(--kxed-line-height-md) - var(--kxed-close-size)) / 2);
   color: inherit;
 }

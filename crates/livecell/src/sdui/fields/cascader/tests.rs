@@ -210,6 +210,17 @@ fn trigger_is_a_combobox_and_columns_follow_the_active_path() {
 }
 
 #[test]
+fn only_expanded_parents_join_the_trail() {
+    let html = render_with(&region(), json!({"region": ["zj", "hz"]}));
+    let trail: Vec<_> = html
+        .split("<li")
+        .filter(|item| item.contains("data-kxed-expanded"))
+        .collect();
+    assert_eq!(trail.len(), 1, "{html}");
+    assert!(trail[0].contains(">Zhejiang<"), "{html}");
+}
+
+#[test]
 fn display_can_show_only_the_last_level() {
     let html = render_with(
         &region().display_last_level(),

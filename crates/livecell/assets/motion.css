@@ -1,4 +1,4 @@
-/* 全仓唯一的 @keyframes 与 x-transition class 对，组件只引用这里的名字与 tokens.css 的时长、曲线，不另建关键帧。class 对用于 Alpine CSP 的 class 写法 x-transition:enter="kxed-motion-zoom-enter"；Alpine 先读 transition-duration，所以 class 里写 transition: none，让它按动画时长收尾。 */
+/* 全仓唯一的 @keyframes 与 x-transition class 对，组件只引用这里的名字与 tokens.css 的时长、曲线，不另建关键帧。class 对用于 Alpine CSP 的 class 写法 x-transition:enter="kxed-motion-pop-enter"；Alpine 先读 transition-duration，所以 class 里写 transition: none，让它按动画时长收尾。 */
 
 @keyframes kxed-fade {
   from {
@@ -6,18 +6,11 @@
   }
 }
 
-@keyframes kxed-zoom {
-  from {
-    opacity: 0;
-    transform: scale(var(--kxed-motion-scale-from));
-  }
-}
-
-/* 下拉面板与树的子层用轻微纵向位移加等比微缩放展开，避免 scaleY 造成的文字纵向压扁。 */
+/* 树的子层用轻微纵向位移加等比微缩放展开，避免 scaleY 造成的文字纵向压扁。 */
 @keyframes kxed-slide {
   from {
     opacity: 0;
-    transform: translateY(var(--kxed-motion-from-y, var(--kxed-motion-slide-shift))) scale(var(--kxed-motion-from-scale, var(--kxed-motion-slide-scale-from)));
+    transform: translateY(var(--kxed-motion-slide-shift)) scale(var(--kxed-motion-slide-scale-from));
   }
 }
 
@@ -29,6 +22,38 @@
 
   50% {
     opacity: 0.4;
+  }
+}
+
+/* 批量操作条的进场与离场（Mantine 的 pop 过渡）。离场另起名字：同名动画只改方向不会重播。 */
+@keyframes kxed-pop {
+  from {
+    opacity: 0;
+    transform: translateY(var(--kxed-spacing-xs)) scale(0.9);
+  }
+}
+
+@keyframes kxed-pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--kxed-spacing-xs)) scale(0.9);
+  }
+}
+
+/* 通知离场：滑回进场的起点并淡出。 */
+@keyframes kxed-notification-out {
+  to {
+    opacity: 0;
+    translate: var(--kxed-notification-from);
+  }
+}
+
+/* 离场时收拢高度，起点是 runtime 写在行内的实测高度。--kxed-collapse-gap 是要一并抵掉的父级间距。 */
+@keyframes kxed-collapse {
+  to {
+    height: 0;
+    margin-block-end: calc(-1 * var(--kxed-collapse-gap, 0px));
+    padding-block: 0;
   }
 }
 
@@ -68,10 +93,8 @@
 
 .kxed-motion-fade-enter,
 .kxed-motion-fade-leave,
-.kxed-motion-zoom-enter,
-.kxed-motion-zoom-leave,
-.kxed-motion-slide-enter,
-.kxed-motion-slide-leave {
+.kxed-motion-pop-enter,
+.kxed-motion-pop-leave {
   transition: none;
 }
 
@@ -84,33 +107,13 @@
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
 }
 
-.kxed-motion-zoom-enter {
-  animation: kxed-zoom var(--kxed-duration-mid) var(--kxed-ease-out-quint) both;
+/* 锚点浮层与菜单只淡入淡出，不位移不缩放；下拉列表面板没有开合过渡。 */
+.kxed-motion-pop-enter {
+  animation: kxed-fade var(--kxed-duration-popover) ease both;
 }
 
-.kxed-motion-zoom-leave {
-  animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
-}
-
-.kxed-motion-slide-enter,
-.kxed-motion-slide-leave {
-  --kxed-motion-from-y: var(--kxed-motion-slide-shift);
-  --kxed-motion-from-scale: var(--kxed-motion-slide-scale-from);
-  transform-origin: top;
-}
-
-.kxed-motion-slide-enter[data-kxed-placement="top"],
-.kxed-motion-slide-leave[data-kxed-placement="top"] {
-  --kxed-motion-from-y: calc(-1 * var(--kxed-motion-slide-shift));
-  transform-origin: bottom;
-}
-
-.kxed-motion-slide-enter {
-  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out-quint) both;
-}
-
-.kxed-motion-slide-leave {
-  animation: kxed-slide var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
+.kxed-motion-pop-leave {
+  animation: kxed-fade var(--kxed-duration-popover) ease reverse both;
 }
 
 /* 跨页导航或普通同源全页跳转触发后 runtime 立即在 body 末尾放这条视口顶端的主色进度条；页面根被 morph 时它不受影响。响应到达后 runtime 先把当前进度写进行内 transform 再写 data-done，从原位补满整行并淡出。 */

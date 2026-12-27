@@ -82,9 +82,12 @@
   display: none;
 }
 
-/* 选中页签在框里时，指示条贴着框内沿，不落到分隔线上。 */
-.kxed-tab-list[data-kxed-ink]:has(.kxed-tab-group:not([data-kxed-bare]) .kxed-tab[aria-selected="true"]) > .kxed-tab-ink {
-  bottom: calc(var(--kxed-tab-group-gap) + 1px);
+/* 分组框整框不可拆行，带分组的横排页签条因此不换行，改为横向滚动。 */
+.kxed-tab-list:has(> .kxed-tab-group) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--kxed-muted) 60%, transparent) transparent;
 }
 
 /* 页签条在面板下方时分隔线在上沿，空隙随之换边。 */
@@ -97,12 +100,7 @@
   padding-block: var(--kxed-tab-group-gap) 0;
 }
 
-.kxed-tabs-bottom .kxed-tab-list[data-kxed-ink]:has(.kxed-tab-group:not([data-kxed-bare]) .kxed-tab[aria-selected="true"]) > .kxed-tab-ink {
-  top: calc(var(--kxed-tab-group-gap) + 1px);
-  bottom: auto;
-}
-
-/* 纵向页签条的分隔线在侧边，分组竖排，框与竖线错开，指示条仍压在竖线上。 */
+/* 纵向页签条的分隔线在侧边，分组竖排，框与竖线错开。 */
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list {
   --kxed-tab-group-gap: 0px;
 }
@@ -122,10 +120,6 @@
 
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group .kxed-tab {
   height: var(--kxed-tab-height);
-}
-
-:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list[data-kxed-ink]:has(.kxed-tab-group:not([data-kxed-bare]) .kxed-tab[aria-selected="true"]) > .kxed-tab-ink {
-  bottom: auto;
 }
 
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-group-name {

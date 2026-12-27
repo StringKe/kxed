@@ -111,10 +111,10 @@ button.kxed-nav-group-header[aria-expanded='false']::after {
   margin-top: var(--kxed-space-1);
 }
 
-/* 每深一层缩进 24px，层级只靠缩进表达，不再叠竖线。 */
+/* 每深一层缩进 20px，层级只靠缩进表达，不再叠竖线。 */
 .kxed-nav-children {
   margin-top: var(--kxed-space-1);
-  padding-inline-start: var(--kxed-space-5);
+  padding-inline-start: var(--kxed-spacing-lg);
 }
 
 .kxed-nav-item {
@@ -138,12 +138,13 @@ span.kxed-nav-item {
 
 /* 没有目标也没有子项的条目点不动，按禁用态呈现；带子项的容器条目仍是普通的次要文字。 */
 li:not(:has(> .kxed-nav-children)) > .kxed-nav-tooltip > span.kxed-nav-item {
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
+  color: var(--kxed-text);
+  opacity: 0.4;
+  pointer-events: none;
 }
 
 a.kxed-nav-item:hover {
-  background: var(--kxed-default-hover);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
 }
 
 .kxed-nav-item[data-kxed-trail='true'] {
@@ -154,7 +155,6 @@ a.kxed-nav-item:hover {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-weight: var(--kxed-font-weight-medium);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kxed-primary) 14%, transparent);
 }
 
 .kxed-nav-item[data-kxed-active='true']:hover {

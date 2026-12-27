@@ -1,4 +1,4 @@
-//! Badge：独立展示型徽标。纯展示，不取数、不响应事件；颜色统一走 `Color` 语义色，外观由 `data-variant` 与 `data-kxed-size` 驱动样式表。
+//! Badge：独立展示型徽标，默认 md 档。纯展示，不取数、不响应事件；颜色统一走 `Color` 语义色，外观由 `data-variant` 与 `data-kxed-size` 驱动样式表。
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, Size};
@@ -38,7 +38,7 @@ impl Badge {
             content: content.into_closure(),
             color: Closure::value(Color::Primary),
             variant: BadgeVariant::default(),
-            size: Closure::value(Size::Sm),
+            size: Closure::value(Size::Md),
         }
     }
 
@@ -67,7 +67,8 @@ impl Badge {
         let color = self.color.get(ctx);
         let class = format!("kxed-badge {}", color.class());
         let variant = self.variant.token();
-        let size = self.size.get(ctx).data_value();
+        // 各档都写属性：样式表里不带属性的徽章取默认档 md，与通用 `Size::data_value` 的 sm 默认不同。
+        let size = self.size.get(ctx).regular().name();
         let is_dot = self.variant == BadgeVariant::Dot;
         let content = self.content.get(ctx);
         let body = view! {

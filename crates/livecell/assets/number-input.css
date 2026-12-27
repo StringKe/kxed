@@ -9,8 +9,12 @@
   flex: none;
   flex-direction: column;
   width: var(--kxed-number-stepper-width);
-  border-inline-start: 1px solid var(--kxed-border);
+  border-inline-start: 1px solid var(--kxed-control-border);
 }
+
+/* 分隔线与外框同色：聚焦取主色，错误取 error 色。 */
+.kxed-input-wrap:focus-within > .kxed-number-controls { border-color: var(--kxed-ring); }
+.kxed-field-invalid .kxed-input-wrap > .kxed-number-controls { border-color: var(--kxed-danger); }
 
 .kxed-number-step {
   display: inline-flex;
@@ -26,14 +30,16 @@
 }
 
 .kxed-number-step:hover:not(:disabled) {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-4));
 }
 
 .kxed-number-step:disabled {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
 }
+
+/* 整框禁用时 opacity 已经给在外框上，按键不再叠一层。 */
+.kxed-input-wrap:not(:has(> .kxed-input:disabled)) .kxed-number-step:disabled { opacity: 0.6; }
 
 .kxed-number-step:focus-visible {
   outline: var(--kxed-focus-outline);
@@ -48,8 +54,4 @@
 
 .kxed-field-invalid .kxed-number-step:not(:disabled) {
   color: var(--kxed-danger);
-}
-
-.kxed-input-wrap:has(> .kxed-input[readonly]) .kxed-number-step:disabled {
-  cursor: default;
 }

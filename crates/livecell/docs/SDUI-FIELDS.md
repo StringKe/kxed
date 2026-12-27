@@ -266,12 +266,13 @@ fn pickers() {
 }
 ```
 
-- **占位与颜色** `Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉在右侧画向下箭头 `.kxed-combobox-chevron`（`icons::chevron_down()`），边长 xs 到 xl 为 14/18/20/24/28px，取 `--kxed-combobox-chevron-color`，字段出错时取 danger 色；`Select` 调用 `clearable()` 且已有值、可编辑时清除键取代箭头，不调用就没有清空入口，选项列表里也没有「未选择」空项；`searchable()` 默认关闭，选项多时由调用方打开，本地搜索词随下拉收起清空；没有任何选项时 `Select` 的浮层显示 `EmptyState` 的 `simple` 形态（开了搜索也一样），`Cascader` 显示 `sdui-no-options`；箭头列宽为控件高减 2px，占位文字取 `--kxed-placeholder`。多选 `Select` 的触发器至少一个档位高，标签换行后随内容增高。只读的 `Select` 可 Tab 聚焦、带 `aria-readonly="true"`，点击与键盘都不展开，外观与可编辑时相同。`ColorPicker::make(name)` 渲染带圆形色块预览（边长 16/18/22/28/36px）与自定义色板浮层的 `#rrggbb` 取色器，文本框用正文字体。
+- **占位与颜色** `Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉在右侧画向下箭头 `.kxed-combobox-chevron`（`icons::chevron_down()`），边长 xs 到 xl 为 14/18/20/24/28px，取 `--kxed-combobox-chevron-color`，字段出错时取 danger 色；`Select` 调用 `clearable()` 且已有值、可编辑时清除键显示在箭头左侧，不调用就没有清空入口，选项列表里也没有「未选择」空项；`searchable()` 默认关闭，选项多时由调用方打开，本地搜索词随下拉收起清空；没有任何选项时 `Select` 的浮层显示 `EmptyState` 的 `simple` 形态（开了搜索也一样），`Cascader` 显示 `sdui-no-options`；箭头列宽为控件高减 2px，占位文字取 `--kxed-placeholder`。多选 `Select` 的触发器至少一个档位高，标签换行后随内容增高。只读的 `Select` 可 Tab 聚焦、带 `aria-readonly="true"`，点击与键盘都不展开，外观与可编辑时相同。
+- **取色器** `ColorPicker::make(name)` 渲染带圆形色块预览（边长 16/18/22/28/36px）与自定义色板浮层的 `#rrggbb` 取色器，取色区宽随档位为 180/200/240/280/320px，文本框用正文字体。
 - **可搜索单选** 触发器本身就是 `role="combobox"` 输入框，点击或按 Tab 进入即展开（脚本放回的焦点不展开）、打字即在本地过滤（远程搜索照旧回传搜索词），浮层里只有选项，无匹配时显示 `sdui-no-matching-options`。上下键移到选项、回车选中第一个可见项、Esc 收起；已选项标签写在输入框的占位上，失焦或选中后搜索词清空、输入框回到已选项标签。可搜索多选仍在浮层顶部放搜索框。
 - **`Transfer` 与 `Cascader`**
   - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
   - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。
-- **`Mentions` 与 `Autocomplete`** `Mentions` 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 解析候选。`Autocomplete` 将服务端候选渲染为支持键盘导航、加载与空状态（`role="status"`）的 `role="listbox"`。
+- **`Mentions` 与 `Autocomplete`** `Mentions` 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 解析候选。`Autocomplete` 将服务端候选渲染为支持键盘导航与加载状态（`role="status"`）的 `role="listbox"`，聚焦即展开，失焦收起；`min_chars` 默认 0，`limit` 默认不限；没有匹配时浮层收起，要提示文字写 `empty_message(...)`。
 
 ### 上游字段变化后清掉失效的选择
 
@@ -330,12 +331,12 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 - **`PinInput::make(name)`**
   - `role="group"` 内渲染 `length(n)` 格（默认 4，读屏名取 `sdui-pin-cell` 或 `cell_label`）。
-  - 支持 `numeric()`、`alphanumeric()`、`mask()` 与 `without_one_time_code()`，内置 `pin_length` 与 `pin_charset` 规则。
+  - 默认接受字母与数字（`alphanumeric()`），纯数字验证码写 `numeric()`；支持 `mask()` 与 `without_one_time_code()`，内置 `pin_length` 与 `pin_charset` 规则。
   - 格子是边长等于 `--kxed-input-height` 的方格（xs 到 xl 为 30/36/42/50/60px），间距 12px。空格默认显示 `○` 占位符（`placeholder()` 可改），获得焦点的格子隐藏占位符。
-- **`NumberInput` 步进列** 画在输入框右端，宽度 xs 到 xl 为 17/24/27/31/34px，上下箭头为 Lucide chevron（10/14/16/18/20px），两键各占半高、之间没有分隔线，只有列左侧一条边线。`suffix` 紧跟输入文字，位于步进列左侧。步进键 `tabindex="-1"`，键盘用上下方向键步进。`without_controls()` 去掉步进列，方向键步进仍然有效。
+- **`NumberInput` 步进列** 画在输入框右端，宽度 xs 到 xl 为 17/24/27/31/34px，上下箭头为 Lucide chevron（10/14/16/18/20px），两键各占半高、之间没有分隔线，只有列左侧一条边线，颜色跟随外框（聚焦主色，出错 error 色）。`suffix` 紧跟输入文字，位于步进列左侧。步进键 `tabindex="-1"`，键盘用上下方向键步进。`without_controls()` 去掉步进列，方向键步进仍然有效；只读字段不渲染步进列。
 - **`TextInput` 等宽字** `monospace()` 让输入文字用 `--kxed-font-mono`，适合项目标识、事件编码、目录前缀与文件路径这类逐字符核对的值。
 - **`CodeEditor` 外观** 字号取输入字号减 2px（xs 到 xl 为 10/12/14/16/18px），行高 1.55，上下内边距同多行输入，左右内边距同输入框。
-- **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符、`\` 转义字面量。服务端自动注册 `mask` 规则，默认提交格式化字符串，`unmasked()` 改为仅提交槽位字符（占用 `dehydrate_state_using`）。`.on(...)` 绑定在可见输入框上，`$set` 更新载体后于下次渲染同步可见格。
+- **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符、`\` 转义字面量。服务端自动注册 `mask` 规则，没写 `placeholder()` 时，掩码占位（如 `(___) ___-____`）在聚焦时显示。默认提交格式化字符串，`unmasked()` 改为仅提交槽位字符（占用 `dehydrate_state_using`）。`.on(...)` 绑定在可见输入框上，`$set` 更新载体后于下次渲染同步可见格。
 
 ### Rating、SegmentedControl 与 Chip
 
@@ -387,7 +388,8 @@ fn choices() {
 - **`Rating`** 渲染 `role="radiogroup"`，字段值为分数字符串（如 `"3.5"`）。支持 `count(u16)`（默认 5）、`allow_half()`、`allow_clear()`、`color(Color)`、`size(Size)`，设为 `readonly()` 时输出静态 `role="img"`。`allow_half()` 把同一颗星裁成两半：每颗星的起始一半取 n - 0.5，结束一半取 n，悬停任一半整颗星放大；只读态的半颗星是空星上叠一颗只露起始一半的实心星。
 - **`SegmentedControl`** 单选分段控件，支持 `SegmentedOption::icon(PreEscaped<String>)`、单项 `disabled()`/`disabled_if(...)`、`full_width()` 与 `size(Size)`。
 - **`Toggle` 与 `Checkbox` 在多列 `Grid` 里** 没有顶部标题，与带标题的输入框同排时沉到格底并撑到输入框高度，控件行与输入框垂直居中对齐，行间距与普通字段相同。
-- **`Chip` 与 `ChipGroup`** 药丸开关与选项组（样式见 `chip.css`）。`Chip` 为单个布尔勾选，`ChipGroup` 默认单选，`multiple()` 切换为多选。
+- **`Chip` 与 `ChipGroup`** 药丸开关与选项组（样式见 `chip.css`），选中项为主色实心。`Chip` 为单个布尔勾选，`ChipGroup` 默认单选，`multiple()` 切换为多选。
+- **`TreeSelect` 连接线** 默认绘制，`with_lines_if(false)` 关掉。`Tree` 默认不画。
 
 ### 日期字段
 
@@ -424,7 +426,7 @@ fn dates(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 use kxed_livecell::sdui::{CalendarLevel, DatePicker, DateRange, RangePicker};
 
 fn dates(value: String) {
-    DatePicker::make("born").calendar().min("2020-01-01").close_on_date_selection();
+    DatePicker::make("born").calendar().min("2020-01-01");
     DatePicker::make("period").level(CalendarLevel::Month).max("2026-12");
     DatePicker::make("founded").level(CalendarLevel::Year);
     RangePicker::make("stay").label("Stay").min("2026-01-01").clearable();
@@ -433,12 +435,13 @@ fn dates(value: String) {
 }
 ```
 
-- **输入框是按钮** `DatePicker`、`DateTimePicker`、`TimePicker` 与 `RangePicker` 的整个输入框是 `<button type="button" class="kxed-date-input">`（`id` 取字段名，`aria-haspopup="dialog"`、`aria-controls` 指向浮层），点击、Enter 或 Space 打开浮层，不能键入。按钮里显示格式化文字，空值显示占位（字段 `placeholder`，缺省取「选择日期」等文案键）。真实值在 `id="{name}-value"` 的隐藏载体 `data-kxed-carrier` 里提交。右侧图标区宽 `calc(var(--kxed-input-height) - 2px)`，取 `--kxed-muted`，不接指针：`TimePicker` 画时钟，其余画日历。
+- **输入框是按钮** `DatePicker`、`DateTimePicker`、`TimePicker` 与 `RangePicker` 的整个输入框是 `<button type="button" class="kxed-date-input">`（`id` 取字段名，`aria-haspopup="dialog"`、`aria-controls` 指向浮层），点击、Enter 或 Space 打开浮层，不能键入。按钮里显示格式化文字，空值显示占位（字段 `placeholder`，缺省取「选择日期」等文案键）。真实值在 `id="{name}-value"` 的隐藏载体 `data-kxed-carrier` 里提交。按钮右侧没有默认图标，需要时用 `suffix`。
 - **显示格式** 显示文字由服务端按时间显示规则生成：`DateTimePicker` 显示 `2026-09-05 14:30`（`T` 换成空格，`Z` 显示为 `UTC`），`DatePicker` 与 `TimePicker` 原样显示值，`RangePicker` 显示「开始 至 结束」，空的一端显示 `start_placeholder`/`end_placeholder`。浏览器本地选值时用同一规则改写文字。
 - **禁用与只读** 禁用的按钮带 `disabled`，套字段外壳的禁用外观。只读的按钮带 `data-kxed-readonly="true"`，外观不变、光标恢复默认，点击不打开浮层。
 - **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。每组格子（日、月、年、区间月历、时间面板每一列）只有一个 `tabindex="0"` 的停靠格，按已选、今天（UTC 日历日）、第一个可用的顺序取。方向键、Home、End 在组内移动焦点并带走停靠格，跳过禁用格；日历的 PageUp/PageDown 翻月。Esc 关闭浮层，焦点回到按钮。
-- **三级日历面板** 状态存 `{name}:month`（日、月 `month:YYYY`、年 `year:YYYY` 跨界格标 `data-kxed-outside`），选日发 `$field.select`/`$field.date`，翻页发 `$field.prev`/`next`。
-- **粒度与边界** `level(CalendarLevel)` 切换月/年粒度，支持 `min`/`max`、`close_on_date_selection()`。
+- **三级日历面板** 状态存 `{name}:month`（日、月 `month:YYYY`、年 `year:YYYY`）。日面板首尾用相邻月份的日期补满整周，这些格子标 `data-kxed-outside`，可以点选；周末格子标 `data-weekend`。年面板列本十年的 10 年。选日发 `$field.select`/`$field.date`，翻页发 `$field.prev`/`next`。时间面板只有时、分（步长小于 60 秒时加秒）数字列与快捷项，点面板外或按 Esc 关闭。
+- **粒度与边界** `level(CalendarLevel)` 切换月/年粒度，支持 `min`/`max`。
+- **选完关闭** `DatePicker` 点选日期后写入输入框并关闭浮层，`RangePicker` 在选完结束日期后关闭，`DateTimePicker` 保持打开以便接着选时间。用 `close_on_date_selection_if(..)` 改缺省。
 - **日历面板文案** 支持替换 `month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`、`month_labels` 与 `previous_month_label`。
 - **`RangePicker`**
   - `YYYY-MM-DD/YYYY-MM-DD`（`DateRange::parse`），经 `dateRangePlugin` 写 `data-kxed-carrier`。
@@ -461,7 +464,7 @@ fn tags(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 | 能力 | 声明 |
 | --- | --- |
-| 按键把输入断成标签 | `split_keys(["Enter"])` |
+| 按键把输入断成标签 | 默认 `Enter`，`split_keys([...])` 追加其他键；没有草稿时 `Enter` 照常提交表单 |
 | 移除单个标签 | 默认，`$field.remove` 带下标与 tag 本身 |
 | 数量上限 | `max_tags(n)`，分隔键到上限失效，服务端规则 `max_tags` |
 | 去重 | `unique()`，浏览器取值去重，分隔键丢弃重复草稿，服务端规则 `distinct_tags` |

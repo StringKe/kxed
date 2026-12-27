@@ -84,7 +84,7 @@ impl PinInput {
             field,
             value: Closure::value(String::new()),
             length: 4,
-            input_type: PinInputType::Number,
+            input_type: PinInputType::Alphanumeric,
             masked: false,
             one_time_code: Closure::value(true),
             cell_label: None,
