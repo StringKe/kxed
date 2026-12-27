@@ -67,7 +67,7 @@ for (const state of ['fresh', 'disconnected', 'terminal', 'disposed']) {
     }
     const socketsBefore = opened.length
     for (const signal of [AbortSignal.abort(), AbortSignal.abort(new Error('cancelled'))]) {
-      const aborted = (error: unknown) => error === signal.reason
+      const aborted = (error: unknown) => error instanceof Error && error.name === 'AbortError' && (error as { cause?: unknown }).cause === signal.reason
       await assert.rejects(transport.call('orders.read', 1, { signal }), aborted)
       await assert.rejects(transport.stream('orders.feed', 1, { signal }), aborted)
     }

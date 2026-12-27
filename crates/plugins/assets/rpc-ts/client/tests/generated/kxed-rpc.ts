@@ -122,10 +122,12 @@ export function streamExpected(name: string): RpcError {
   return new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
 }
 
-export function abortReason(signal: AbortSignal): unknown {
-  if (signal.reason !== undefined) return signal.reason
-  if (typeof DOMException === 'function') return new DOMException('The operation was aborted.', 'AbortError')
-  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+export function abortReason(signal: AbortSignal, message = 'The operation was aborted.'): Error {
+  const error: Error = typeof DOMException === 'function' ? new DOMException(message, 'AbortError') : Object.assign(new Error(message), { name: 'AbortError' })
+  if (signal.reason !== undefined) {
+    Object.defineProperty(error, 'cause', { value: signal.reason, configurable: true, enumerable: false, writable: true })
+  }
+  return error
 }
 
 export function isAbortError(error: unknown): boolean {
@@ -1742,11 +1744,7 @@ export function terminalClose(event: { code: number; reason?: string }): RpcErro
 const MAY_HAVE_BEEN_SENT = { class: 'indeterminate', executed: false } as const
 
 export function inFlightAbortError(signal: AbortSignal): Error {
-  const message = 'The operation was aborted after the request was sent; the request may have been delivered.'
-  const error: Error = typeof DOMException === 'function' ? new DOMException(message, 'AbortError') : Object.assign(new Error(message), { name: 'AbortError' })
-  if (signal.reason !== undefined) {
-    Object.defineProperty(error, 'cause', { value: signal.reason, configurable: true, enumerable: false, writable: true })
-  }
+  const error = abortReason(signal, 'The operation was aborted after the request was sent; the request may have been delivered.')
   return Object.assign(error, { requestSent: true, failure: MAY_HAVE_BEEN_SENT })
 }
 

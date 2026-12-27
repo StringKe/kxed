@@ -1372,6 +1372,8 @@
 
 ### 修复
 
+- **统一 TypeScript RPC 客户端三阶段主动取消的 `AbortError` 与 `cause` 语义（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。`abortReason` 在发送前、连接中与发送后三个阶段均统一抛出 `AbortError`，并将自定义取消原因保留到 `cause`；发送后在途取消继续保留 `requestSent` 与 `indeterminate` 元信息且不自动重发；同步刷新生成客户端与页面脚本产物。
+
 - **Fly 导入表头消歧与按行受限列处理（`kxed-livecell`：`fly`）**。导入列映射改为按「精确字段名 → 唯一归一化字段名 → 唯一标签」顺序匹配，存在重名标签、大小写歧义或与受限字段同名冲突时在写入第一行前整份拒绝并指明表头；每行按实际数据求值字段可见性与可编辑性，受限列的上传值不予采用并在回执写明，同时保留服务端默认值与既有未知列忽略行为。
 
 - **Repeater 与 Builder 逐层投影与脱水过滤（`kxed-livecell`：`sdui`、`fly`）**。基础表单与编辑页专有表单中的 `Repeater`、`Builder` 均按条目声明逐层递归过滤，仅保留必要条目身份（`id` 与 Builder `kind`），敏感与密码旧值不再进入首屏 HTML、快照、同步、错误、保存响应与重挂，未声明子键不再进入 `update` 回调；同步补充 `ResourceContract::update` 在整对象写回时由服务端与原记录合并的文档与示例。

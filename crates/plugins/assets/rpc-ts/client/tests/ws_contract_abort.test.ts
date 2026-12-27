@@ -209,3 +209,43 @@ test('ws call handles completion-vs-abort and disconnect-vs-abort races without 
   assert.equal(ws.sent.filter((frame) => frame.kind === 'cancel' && frame.corr === corr3).length, 0)
   assert.equal(dropFirst.listeners(), 0)
 })
+
+test('aborting before send, while connecting, or after send always throws AbortError with custom reason in cause', async () => {
+  const reasons: Array<unknown> = [undefined, 'stop', new Error('stop')]
+  for (const reason of reasons) {
+    for (const stage of ['before', 'connecting', 'after'] as const) {
+      const { opened, socket } = sockets()
+      const transport = wsTransport('ws://test/_rpc/ws', { socket })
+      const controller = new AbortController()
+      if (stage === 'before') controller.abort(reason)
+
+      const pending = transport.call('orders.get', { id: 1 }, { signal: controller.signal }).then(
+        () => assert.fail(`expected AbortError for stage=${stage}`),
+        (err: unknown) => err as Error & { cause?: unknown; requestSent?: boolean; failure?: { class: string; executed: boolean } },
+      )
+      await tick()
+      if (stage === 'connecting') controller.abort(reason)
+      const ws = opened[0]
+      if (ws) {
+        ws.open()
+        await tick()
+      }
+      if (stage === 'after') controller.abort(reason)
+
+      const error = await pending
+      assert.equal(error.name, 'AbortError')
+      assert.equal(isRpcError(error), false)
+      assert.equal(error.cause, controller.signal.reason)
+      if (stage === 'after') {
+        assert.equal(error.requestSent, true)
+        assert.deepEqual(error.failure, { class: 'indeterminate', executed: false })
+        assert.equal(ws.sent.filter((frame) => frame.kind === 'cancel').length, 1)
+      } else {
+        assert.equal(error.requestSent, undefined)
+        assert.equal(error.failure, undefined)
+        assert.equal(ws?.sent.length ?? 0, 0)
+      }
+      transport.dispose()
+    }
+  }
+})

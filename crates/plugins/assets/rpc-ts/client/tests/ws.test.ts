@@ -306,7 +306,10 @@ test('a call whose signal times out during a delayed handshake rejects immediate
   const transport = wsTransport('ws://test/_rpc/ws', { socket })
   const timedOut = transport.call('orders.slow_open', { id: 1 }, { signal: AbortSignal.timeout(20) })
   const survivor = transport.call('orders.keep', { id: 2 }, {})
-  await assert.rejects(timedOut, (error: unknown) => error instanceof DOMException && error.name === 'TimeoutError')
+  await assert.rejects(timedOut, (error: unknown) => {
+    const cause = (error as { cause?: unknown }).cause
+    return error instanceof DOMException && error.name === 'AbortError' && cause instanceof DOMException && cause.name === 'TimeoutError'
+  })
   assert.equal(opened.length, 1)
   assert.equal(opened[0].sent.length, 0)
   opened[0].open()
