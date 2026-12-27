@@ -1,6 +1,6 @@
 //! 认领扫描的到期下界：平时跳过早已投递完的索引键，定期全量兜底。
 
-use parking_lot::Mutex;
+use kxed_core::sync::Mutex;
 
 const LOOKBACK_MS: i64 = 120_000;
 /// 落在下界之前的待办最多等这么久就会被全量扫描捞到。

@@ -1,4 +1,4 @@
-//! 批写失败处理集成测试：Retryable 指数退避成功、Poisoned 二分精准隔离坏条、重试耗尽拆批与 Fatal 直入死信。
+//! 批写失败处理集成测试：Retryable 指数退避成功、Poisoned 二分精准隔离坏条、重试耗尽直入死信与 Fatal 直入死信。
 
 use crate::support::{FlakySink, RecordingDeadLetter, TrackEvent};
 use async_trait::async_trait;
@@ -23,6 +23,7 @@ enum PoisonMode {
 struct SelectiveFailSink {
     mode: PoisonMode,
     flushed: Arc<Mutex<Vec<u64>>>,
+    calls: Arc<Mutex<Vec<usize>>>,
 }
 
 impl SelectiveFailSink {
@@ -30,17 +31,23 @@ impl SelectiveFailSink {
         Self {
             mode,
             flushed: Arc::new(Mutex::new(Vec::new())),
+            calls: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
     fn flushed_ids(&self) -> Vec<u64> {
         self.flushed.lock().clone()
     }
+
+    fn call_sizes(&self) -> Vec<usize> {
+        self.calls.lock().clone()
+    }
 }
 
 #[async_trait]
 impl BatchSink<TrackEvent> for SelectiveFailSink {
     async fn flush(&self, _ctx: &AppCtx, batch: Vec<TrackEvent>) -> Result<(), BatchFlushError> {
+        self.calls.lock().push(batch.len());
         if batch.iter().any(|item| item.poisoned) {
             return Err(match self.mode {
                 PoisonMode::Poisoned => BatchFlushError::poisoned("constraint violation"),
@@ -138,7 +145,7 @@ async fn poisoned_batch_bisects_precisely_to_dead_letter_only_bad_items() {
 }
 
 #[tokio::test]
-async fn exhausted_retries_with_isolation_enabled_saves_all_good_items() {
+async fn exhausted_retries_with_isolation_enabled_dead_letters_batch_without_bisecting() {
     let sink = SelectiveFailSink::new(PoisonMode::AlwaysRetryable);
     let dead_letter = RecordingDeadLetter::new();
     let spec = BatchPipelineSpec::new("events", sink.clone())
@@ -171,12 +178,13 @@ async fn exhausted_retries_with_isolation_enabled_saves_all_good_items() {
     ingester.enqueue_many(batch).await.unwrap();
     ingester.flush().await.unwrap();
 
-    let expected_good: Vec<u64> = (1..=8).filter(|id| *id != 6).collect();
-    assert_eq!(sink.flushed_ids(), expected_good);
+    assert_eq!(sink.call_sizes(), vec![8, 8]);
+    assert!(sink.flushed_ids().is_empty());
     let dlq = dead_letter.records();
-    assert_eq!(dlq.len(), 1);
-    assert_eq!(dlq[0].0.id, 6);
-    assert_eq!(dlq[0].1.kind, DeadLetterKind::RetriesExhausted);
+    assert_eq!(dlq.len(), 8);
+    assert!(dlq.iter().all(
+        |(_, reason)| reason.kind == DeadLetterKind::RetriesExhausted && reason.attempts == 2
+    ));
 
     running.shutdown().await.unwrap();
 }

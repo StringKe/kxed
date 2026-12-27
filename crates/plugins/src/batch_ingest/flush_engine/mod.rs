@@ -4,6 +4,8 @@ mod dead_letter;
 #[cfg(test)]
 mod dead_letter_tests;
 mod partial;
+#[cfg(test)]
+mod tests;
 
 use crate::batch_ingest::metrics::PipelineCounters;
 use crate::batch_ingest::{
@@ -61,7 +63,7 @@ enum SubBatchResult<T> {
     },
 }
 
-/// 负责将一批记录安全落盘：遇 `Retryable` 按指数退避重试，遇 `Poisoned` 或重试耗尽按配置二分拆条并送死信。
+/// 负责将一批记录安全落盘：遇 `Retryable` 按指数退避重试，遇 `Poisoned` 按配置二分拆条并送死信，`RetriesExhausted` 与 `Fatal` 直接送死信。
 pub(crate) struct FlushEngine<T: Clone + Send + 'static> {
     pipeline: String,
     sink: Arc<dyn BatchSink<T>>,
@@ -114,20 +116,15 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
         if batch.is_empty() {
             return (outcome, failed_dead_letters);
         }
-        let mut stack: Vec<(Vec<TrackedItem<T>>, bool)> = vec![(batch, false)];
-        while let Some((items, split_probe)) = stack.pop() {
+        let mut stack: Vec<Vec<TrackedItem<T>>> = vec![batch];
+        while let Some(items) = stack.pop() {
             if items.is_empty() {
                 continue;
             }
-            let max_retries = if split_probe {
-                0
-            } else {
-                self.config.max_retries
-            };
             match self
                 .flush_sub_batch(
                     items,
-                    max_retries,
+                    self.config.max_retries,
                     drain_deadline,
                     &mut outcome,
                     &mut failed_dead_letters,
@@ -150,8 +147,8 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                             error = %message,
                             "splitting poisoned batch to isolate bad records"
                         );
-                        stack.push((right, false));
-                        stack.push((items, false));
+                        stack.push(right);
+                        stack.push(items);
                     } else {
                         self.dead_letter_tracked(
                             items,
@@ -165,33 +162,20 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                     }
                 }
                 SubBatchResult::RetriesExhausted {
-                    mut items,
+                    items,
                     message,
                     attempts,
                 } => {
-                    if self.config.isolate_poisoned && items.len() > 1 {
-                        let total = items.len();
-                        let right = items.split_off(total / 2);
-                        outcome.split_count += 1;
-                        tracing::warn!(
-                            pipeline = %self.pipeline,
-                            batch_items = total,
-                            error = %message,
-                            "splitting batch after retry exhaustion to isolate failing records"
-                        );
-                        stack.push((right, true));
-                        stack.push((items, true));
-                    } else {
-                        self.dead_letter_tracked(
-                            items,
-                            DeadLetterKind::RetriesExhausted,
-                            &message,
-                            attempts,
-                            &mut outcome,
-                            &mut failed_dead_letters,
-                        )
-                        .await;
-                    }
+                    // 下游持续过载或瞬时错误重试耗尽时不再二分拆批，避免雪崩放大与非幂等重放风险。
+                    self.dead_letter_tracked(
+                        items,
+                        DeadLetterKind::RetriesExhausted,
+                        &message,
+                        attempts,
+                        &mut outcome,
+                        &mut failed_dead_letters,
+                    )
+                    .await;
                 }
                 SubBatchResult::Fatal {
                     items,
