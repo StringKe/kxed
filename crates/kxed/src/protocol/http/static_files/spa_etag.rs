@@ -106,49 +106,9 @@ fn decode_relative_path(uri_path: &str) -> Option<PathBuf> {
     }
     let mut out = PathBuf::new();
     for segment in trimmed.split('/') {
-        let decoded = percent_decode(segment)?;
-        if decoded.is_empty()
-            || decoded == "."
-            || decoded == ".."
-            || decoded.contains('/')
-            || decoded.contains('\\')
-            || decoded.contains('\0')
-        {
-            return None;
-        }
-        out.push(decoded);
+        out.push(super::decode_path_segment(segment)?);
     }
     Some(out)
-}
-
-fn percent_decode(input: &str) -> Option<String> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if i + 2 >= bytes.len() {
-                return None;
-            }
-            let hi = hex_val(bytes[i + 1])?;
-            let lo = hex_val(bytes[i + 2])?;
-            out.push((hi << 4) | lo);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-fn hex_val(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
 }
 
 pub(super) fn matches_if_none_match(headers: &HeaderMap, etag: &HeaderValue) -> bool {

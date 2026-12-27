@@ -348,3 +348,24 @@ async fn serve_dir_if_range_matches_strong_etag_and_http_date_or_falls_back_to_2
     assert_eq!(body, "console.log(1);");
     assert!(content_range.is_none());
 }
+
+#[test]
+fn decode_path_segment_strictly_decodes_and_rejects_traversal_or_malformed_escapes() {
+    use super::super::decode_path_segment;
+    use super::super::serve_dir_io::decode_path;
+    use std::path::PathBuf;
+
+    assert_eq!(decode_path_segment("a%20b+c").as_deref(), Some("a b+c"));
+    assert_eq!(decode_path_segment("%E4%B8%ad").as_deref(), Some("中"));
+    assert_eq!(
+        decode_path("/docs/a%20b/%E4%B8%ad.txt"),
+        Some(PathBuf::from("docs/a b/中.txt"))
+    );
+    assert_eq!(decode_path("/"), Some(PathBuf::new()));
+
+    for bad in [
+        "", ".", "..", "%2e", "%2e%2e", "a%2fb", "a%5cb", "a%00b", "%", "%2", "%zz", "%ff",
+    ] {
+        assert_eq!(decode_path_segment(bad), None, "{bad}");
+    }
+}

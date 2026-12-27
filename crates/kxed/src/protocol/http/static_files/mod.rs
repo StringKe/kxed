@@ -172,6 +172,19 @@ fn strip_mount_prefix(uri: &kxed_core::http::Uri, prefix: &str) -> Option<kxed_c
     kxed_core::http::Uri::from_parts(parts).ok()
 }
 
+#[cfg(feature = "static-files")]
+pub(super) fn decode_path_segment(segment: &str) -> Option<String> {
+    let decoded = kxed_utils::codec::decode_url_component_strict(segment).ok()?;
+    if decoded.is_empty()
+        || decoded == "."
+        || decoded == ".."
+        || decoded.contains(['/', '\\', '\0'])
+    {
+        return None;
+    }
+    Some(decoded)
+}
+
 /// 打开与取元数据前先解析出真实路径，落在根外按不存在处理（404），预压缩变体与目录 index 走同一判定。
 #[cfg(feature = "static-files")]
 #[derive(Clone)]
