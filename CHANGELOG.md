@@ -803,6 +803,8 @@
 
 ### 变更
 
+- **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
+
 - **Livecell / SDUI / Fly 统一动作、Schema 插槽、字段联动与页面组合（`kxed-livecell`、`kxed-macros`、`kxed-plugins`、`kxed-spreadsheet`）**。逐项替换对照见[升级指南](docs/how-to/UPGRADING.md#livecell--sdui--fly-统一组合与契约升级)。
   - **统一 Action**：删除丢弃闭包的 `OperationAction::resource_action(&self)` 与孤立 `$operation.<name>.confirm` 路径，改为无损 `into_action()` / `From<OperationAction<I>> for ResourceAction`；`ResourceContract::actions(&self)` 改为实例方法；`OperationAction` / `ResourceAction` 实现 `SchemaComponent` 可直接嵌入字段与分区插槽并自动收集；`PageActions` 与 `FlyTable::actions` 原生支持自包含执行；Bulk 两步预览强制校验目标绑定；新增 `OperationTargetCtx` 与 `authorize_target(...)` 分离渲染期目标可见性判断与提交期带已校验表单数据的 `authorize(...)`。
   - **统一 Schema 组合与清晰可见性/校验语义**：新增 `SchemaSlot` / `IntoSchemaSlot<M>` 统一接入 8 个字段/条目插槽与 `Section::{header, header_actions, footer}`、`CollapsePanel::{content, extra}`、`Drawer::{header_actions, footer}`、`Modal::footer`、`Table::{toolbar, header, footer}`（默认 HTML 转义并在收集模式穿透）；删除 `hint_action.rs`、`Field::after_label_component`、`Section::heading_suffix`；容器 `visible_when` / `body_visible_when` 统一向子字段传播（隐藏即不校验不提交，`.saved(true)` 显式保留；纯视觉折叠用 `collapsed()`）；`ResourceContract` 删除 8 个拆分表单/校验/脱水方法，统一为 `FormScope` + `form_for` / `validator_for` / `dehydrator_for`。
