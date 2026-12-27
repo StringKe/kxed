@@ -51,16 +51,7 @@ impl ClusterNodes {
 }
 
 pub fn build_example() -> Result<PathBuf> {
-    let root = support::workspace_root();
-    support::run(Command::new("cargo").current_dir(&root).args([
-        "build",
-        "--locked",
-        "-p",
-        "kxed-example-livecell-cluster",
-    ]))?;
-    Ok(support::target_directory(&root)?
-        .join("debug")
-        .join("kxed-example-livecell-cluster"))
+    support::build_debug_binary("kxed-example-livecell-cluster")
 }
 
 /// 两个节点在 `KXED_SMOKE_PORT_BASE` 下占第 1、2 个槽位。

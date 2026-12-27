@@ -13,7 +13,6 @@ use crate::protocol::http::Response;
 use crate::support;
 use anyhow::{Context, Result, bail, ensure};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 const SAVE: &str = "$resource.save";
@@ -23,16 +22,7 @@ const REFRESH: &str = "$dashboard.refresh";
 const POLL: Duration = Duration::from_millis(250);
 
 pub fn build() -> Result<PathBuf> {
-    let root = support::workspace_root();
-    support::run(Command::new("cargo").current_dir(&root).args([
-        "build",
-        "--locked",
-        "-p",
-        "kxed-example-fly-tenant",
-    ]))?;
-    Ok(support::target_directory(&root)?
-        .join("debug")
-        .join("kxed-example-fly-tenant"))
+    support::build_debug_binary("kxed-example-fly-tenant")
 }
 
 pub fn run(

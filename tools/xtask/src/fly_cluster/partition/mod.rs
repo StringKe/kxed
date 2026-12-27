@@ -51,11 +51,11 @@ pub fn linux_build() -> Result<String> {
 }
 
 fn run(image: &str, netfilter: &str) -> Result<()> {
-    let password = super::random_hex::<18>()?;
+    let password = support::random_hex(18)?;
     let env: Vec<(String, String)> = [
         ("KXED__FLY_TENANT__SEED_PASSWORD", password.clone()),
-        ("KXED__FLY__ACCOUNTS__TOTP_KEY", super::random_hex::<32>()?),
-        ("KXED__FABRIC__PSK", super::random_hex::<32>()?),
+        ("KXED__FLY__ACCOUNTS__TOTP_KEY", support::random_hex(32)?),
+        ("KXED__FABRIC__PSK", support::random_hex(32)?),
         ("KXED__FABRIC__ALLOW_PROCESS_LOCAL", "rate_limit".to_owned()),
         ("KXED__FABRIC__PLACEMENT__QUORUM", "2".to_owned()),
         ("KXED__LIVECELL__FORWARD__GONE_GRACE", "500ms".to_owned()),

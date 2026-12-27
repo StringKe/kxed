@@ -209,13 +209,7 @@ pub fn classify(status: Option<u16>, body: &[u8]) -> Result<Scored> {
 }
 
 pub fn series(text: &str, name: &str) -> Result<f64> {
-    let prefix = format!("{name} ");
-    text.lines()
-        .find_map(|line| line.strip_prefix(&prefix))
-        .with_context(|| format!("metric {name} is absent"))?
-        .trim()
-        .parse()
-        .with_context(|| format!("metric {name} is not a number"))
+    crate::support::metric_value(text, name)
 }
 
 #[cfg(test)]

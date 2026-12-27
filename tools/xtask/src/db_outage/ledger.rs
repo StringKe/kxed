@@ -3,14 +3,13 @@
 use super::bounds;
 use super::client::Probe;
 use super::run::{BASELINE_READY, POLL, Run};
-use anyhow::{Context, Result, anyhow, bail, ensure};
-use std::collections::BTreeMap;
+use crate::upgrade_mix::ledger as shared_ledger;
+use anyhow::{Context, Result, anyhow, ensure};
 use std::time::{Duration, Instant};
 
 /// 恢复后的增长期限：tick 每秒到期，Cron 扫描在恢复后的下一轮就接纳新 occurrence，留出多轮扫描与租约接手的余量。
 const CRON_GROWTH: Duration = Duration::from_secs(45);
 const ACCEPTED: &str = "kxed_task_cron_occurrence_total{outcome=\"accepted\"}";
-const SUBSCRIBERS: [&str; 2] = ["ledger", "archive"];
 
 /// 跨故障延续的账本状态：tick 计划 id 与已发出过的 audit key。
 #[derive(Default)]
@@ -62,7 +61,7 @@ impl Run<'_> {
             })?;
         Ok(CronMark {
             accepted: 0.0,
-            runs: runs.len(),
+            runs,
         })
     }
 
@@ -127,21 +126,18 @@ impl Run<'_> {
         let since = Instant::now();
         loop {
             let accepted = self.cron_accepted()?;
-            let runs = self.cron_runs()?.unwrap_or_default();
-            if accepted > mark.accepted && runs.len() > mark.runs {
+            let runs = self.cron_runs()?.unwrap_or(0);
+            if accepted > mark.accepted && runs > mark.runs {
                 return Ok(format!(
-                    "cron_accepted={accepted} (restored at {}) cron_runs={} (before {})",
-                    mark.accepted,
-                    runs.len(),
-                    mark.runs
+                    "cron_accepted={accepted} (restored at {}) cron_runs={runs} (before {})",
+                    mark.accepted, mark.runs
                 ));
             }
             ensure!(
                 since.elapsed() <= CRON_GROWTH,
-                "Cron did not resume within {}s: accepted {accepted} vs {} at restore, {} runs vs {} before the outage",
+                "Cron did not resume within {}s: accepted {accepted} vs {} at restore, {runs} runs vs {} before the outage",
                 CRON_GROWTH.as_secs(),
                 mark.accepted,
-                runs.len(),
                 mark.runs
             );
             std::thread::sleep(POLL);
@@ -149,35 +145,15 @@ impl Run<'_> {
     }
 
     /// 每个 occurrence 只能对应一个 TaskId；账本按 TaskId 去重，同一 occurrence 两行就是重复接纳。读不到账本时返回 `None`。
-    fn cron_runs(&self) -> Result<Option<Vec<String>>> {
+    fn cron_runs(&self) -> Result<Option<usize>> {
         let path = format!("/cron/{}/runs", self.ledger.schedule);
         let probe = self.client.get(self.ports()[0].1, &path);
         if probe.status != Some(200) {
             return Ok(None);
         }
-        let runs = probe.body["runs"]
-            .as_array()
-            .with_context(|| format!("GET {path}: {}", probe.body))?;
-        let mut tasks: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for run in runs {
-            let occurrence = run["occurrence"]
-                .as_str()
-                .context("run without occurrence")?;
-            let task = run["task_id"].as_str().context("run without task_id")?;
-            tasks.entry(occurrence).or_default().push(task);
-        }
-        if let Some((occurrence, ids)) = tasks.iter().find(|(_, ids)| ids.len() > 1) {
-            bail!(
-                "Cron occurrence {occurrence} was admitted as {} Tasks: {ids:?}",
-                ids.len()
-            );
-        }
-        Ok(Some(
-            tasks
-                .keys()
-                .map(|occurrence| (*occurrence).to_owned())
-                .collect(),
-        ))
+        shared_ledger::unique_occurrences(&probe.body)
+            .with_context(|| format!("GET {path}: {}", probe.body))
+            .map(Some)
     }
 
     /// 每个 key 按原样重发到 200，再等两个 durable 订阅者各恰好一行；任何一行以上都是同一投递被接纳了两次。
@@ -232,31 +208,12 @@ fn delivered_once(key: &str, probe: &Probe) -> Result<bool> {
     if probe.status != Some(200) {
         return Ok(false);
     }
-    let mut complete = true;
-    for subscriber in SUBSCRIBERS {
-        let rows = probe.body[subscriber]
-            .as_u64()
-            .with_context(|| format!("audit {key}: {}", probe.body))?;
-        ensure!(
-            rows <= 1,
-            "audit {key} reached {subscriber} as {rows} separate deliveries: {}",
-            probe.body
-        );
-        complete &= rows == 1;
-    }
-    Ok(complete)
+    shared_ledger::delivered_once(key, &probe.body)
 }
 
 /// 没有接纳过的进程可能还没导出这条序列，按 0 计。
 fn counter(text: &str, name: &str) -> Result<f64> {
-    let prefix = format!("{name} ");
-    match text.lines().find_map(|line| line.strip_prefix(&prefix)) {
-        Some(value) => value
-            .trim()
-            .parse()
-            .map_err(|error| anyhow!("{name}: {error}")),
-        None => Ok(0.0),
-    }
+    Ok(crate::support::metric_optional(text, name)?.unwrap_or(0.0))
 }
 
 #[cfg(test)]

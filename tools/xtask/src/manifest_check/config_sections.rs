@@ -51,38 +51,17 @@ pub(crate) fn workspace_violations(root: &Path) -> Vec<String> {
     for entry in entries.flatten() {
         let src_dir = entry.path().join("src");
         if src_dir.is_dir() {
-            collect_prod_rs(root, &src_dir, &mut files);
+            super::walk_prod_rs(&src_dir, &mut |path, text| {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap_or(path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                files.insert(rel, text);
+            });
         }
     }
     violations(&files)
-}
-
-fn collect_prod_rs(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if path.is_dir() {
-            if name != "tests" {
-                collect_prod_rs(root, &path, out);
-            }
-            continue;
-        }
-        if name.ends_with(".rs")
-            && name != "tests.rs"
-            && !name.ends_with("_tests.rs")
-            && let Ok(text) = std::fs::read_to_string(&path)
-        {
-            let rel = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            out.insert(rel, text);
-        }
-    }
 }
 
 /// 去掉行注释与块注释（保留换行与字符串字面量），避免文档注释示例误触发。

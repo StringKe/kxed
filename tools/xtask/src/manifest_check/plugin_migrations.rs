@@ -44,38 +44,18 @@ pub(crate) fn workspace_violations(root: &Path) -> Vec<String> {
             continue;
         };
         let mut combined = String::new();
-        collect_prod_rs(&path, &mut combined);
+        let mut append = |_: &Path, text: String| {
+            combined.push_str(&text);
+            combined.push('\n');
+        };
+        super::walk_prod_rs(&path, &mut append);
         let companion_crate_src = root.join("crates").join(name).join("src");
         if companion_crate_src.is_dir() {
-            collect_prod_rs(&companion_crate_src, &mut combined);
+            super::walk_prod_rs(&companion_crate_src, &mut append);
         }
         sources.insert(name.to_owned(), combined);
     }
     violations(&sources)
-}
-
-fn collect_prod_rs(dir: &Path, out: &mut String) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if path.is_dir() {
-            if name != "tests" {
-                collect_prod_rs(&path, out);
-            }
-            continue;
-        }
-        if name.ends_with(".rs")
-            && name != "tests.rs"
-            && !name.ends_with("_tests.rs")
-            && let Ok(text) = std::fs::read_to_string(&path)
-        {
-            out.push_str(&text);
-            out.push('\n');
-        }
-    }
 }
 
 #[cfg(test)]

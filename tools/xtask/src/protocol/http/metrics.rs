@@ -1,6 +1,6 @@
 use super::{contains, ok, operations};
 use crate::protocol::{Options, retry};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use std::time::Duration;
 
 const AUDIT_COUNTER: &str = "full_backend_audit_events_total";
@@ -104,21 +104,11 @@ pub fn check_cron(options: &Options) -> Result<()> {
 }
 
 fn metric_value(payload: &[u8], name: &str) -> Result<f64> {
-    match optional_metric(payload, name)? {
-        Some(value) => Ok(value),
-        None => bail!("metric {name} is absent"),
-    }
+    crate::support::metric_value(std::str::from_utf8(payload)?, name)
 }
 
 fn optional_metric(payload: &[u8], name: &str) -> Result<Option<f64>> {
-    let payload = std::str::from_utf8(payload)?;
-    let prefix = format!("{name} ");
-    for line in payload.lines() {
-        if let Some(value) = line.strip_prefix(&prefix) {
-            return Ok(Some(value.trim().parse()?));
-        }
-    }
-    Ok(None)
+    crate::support::metric_optional(std::str::from_utf8(payload)?, name)
 }
 
 #[cfg(test)]

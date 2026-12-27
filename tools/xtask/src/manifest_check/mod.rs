@@ -29,6 +29,29 @@ use toml::{Table, Value};
 
 const SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 
+pub(super) fn walk_prod_rs(dir: &Path, visit: &mut impl FnMut(&Path, String)) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if name != "tests" {
+                walk_prod_rs(&path, visit);
+            }
+            continue;
+        }
+        if name.ends_with(".rs")
+            && name != "tests.rs"
+            && !name.ends_with("_tests.rs")
+            && let Ok(text) = std::fs::read_to_string(&path)
+        {
+            visit(&path, text);
+        }
+    }
+}
+
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
     let manifest =

@@ -230,13 +230,7 @@ fn assert_single_node_metrics(port: u16) -> Result<()> {
 }
 
 fn metric(payload: &[u8], name: &str) -> Result<f64> {
-    let text = std::str::from_utf8(payload)?;
-    for line in text.lines() {
-        if let Some(value) = line.strip_prefix(&format!("{name} ")) {
-            return Ok(value.parse()?);
-        }
-    }
-    bail!("metric {name} is absent")
+    support::metric_value(std::str::from_utf8(payload)?, name)
 }
 
 fn assert_tcp_bound(port: u16) -> Result<()> {

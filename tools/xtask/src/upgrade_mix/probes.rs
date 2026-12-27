@@ -152,7 +152,7 @@ pub fn settle(client: &Client, cluster: &Cluster, batch: Batch) -> Result<(usize
         resubmitted.push(id);
     }
     accepted.extend(resubmitted.iter().cloned());
-    tasks_succeeded(client, &ports, &accepted)?;
+    tasks_succeeded(client, &ports, &accepted, SETTLE_WITHIN, PAUSE)?;
     let mut tally = Tally::default();
     for (entry, id) in batch.unconfirmed.iter().zip(&resubmitted) {
         let settled = idempotent::resolve(&entry.candidate, id, SETTLE_WITHIN, |candidate| {
@@ -165,8 +165,14 @@ pub fn settle(client: &Client, cluster: &Cluster, batch: Batch) -> Result<(usize
 }
 
 /// 基线与 HEAD 任一版本写下、另一版本领取的 Task 都必须终止于 succeeded；lost、failed 等终态或超时都判失败。
-fn tasks_succeeded(client: &Client, ports: &[u16], ids: &[String]) -> Result<()> {
-    let deadline = Instant::now() + SETTLE_WITHIN;
+pub(crate) fn tasks_succeeded(
+    client: &Client,
+    ports: &[u16],
+    ids: &[String],
+    timeout: Duration,
+    pause: Duration,
+) -> Result<()> {
+    let deadline = Instant::now() + timeout;
     for (turn, id) in ids.iter().enumerate() {
         let mut attempt = turn;
         loop {
@@ -183,10 +189,10 @@ fn tasks_succeeded(client: &Client, ports: &[u16], ids: &[String]) -> Result<()>
             ensure!(
                 Instant::now() < deadline,
                 "task {id} did not succeed within {}s",
-                SETTLE_WITHIN.as_secs()
+                timeout.as_secs()
             );
             attempt += 1;
-            std::thread::sleep(PAUSE);
+            std::thread::sleep(pause);
         }
     }
     Ok(())

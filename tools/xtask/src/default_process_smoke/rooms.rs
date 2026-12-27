@@ -1,6 +1,6 @@
 use crate::protocol::{http, retry};
 use crate::support::jwt::Signer;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use std::time::Duration;
 
 const HOST: &str = "127.0.0.1";
@@ -76,11 +76,5 @@ fn request(
 }
 
 fn series(payload: &[u8], name: &str) -> Result<f64> {
-    let text = std::str::from_utf8(payload)?;
-    for line in text.lines() {
-        if let Some(value) = line.strip_prefix(&format!("{name} ")) {
-            return Ok(value.trim().parse()?);
-        }
-    }
-    bail!("metric {name} is absent")
+    crate::support::metric_value(std::str::from_utf8(payload)?, name)
 }

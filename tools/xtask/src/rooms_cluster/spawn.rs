@@ -1,6 +1,9 @@
-use crate::support::config_layer::{FULL_BACKEND_PROCESS_LOCAL, PROCESS_LOCAL_KEY};
-use crate::support::ports::Ports;
-use crate::support::process::{ChildGuard, force_cleanup};
+use crate::support::{
+    self,
+    config_layer::{FULL_BACKEND_PROCESS_LOCAL, PROCESS_LOCAL_KEY},
+    ports::Ports,
+    process::{ChildGuard, force_cleanup},
+};
 use anyhow::{Context, Result, ensure};
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -165,16 +168,7 @@ impl Cluster {
     }
 
     pub fn logs(&self) -> Vec<PathBuf> {
-        let mut logs: Vec<PathBuf> = std::fs::read_dir(&self.directory)
-            .map(|entries| {
-                entries
-                    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-                    .filter(|path| path.extension().is_some_and(|extension| extension == "log"))
-                    .collect()
-            })
-            .unwrap_or_default();
-        logs.sort();
-        logs
+        support::log_files(&self.directory)
     }
 
     pub fn cleanup(&mut self) {

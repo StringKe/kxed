@@ -1,6 +1,6 @@
 //! Gateway API 与 Ingress overlay 在真实 kind 集群、真实 controller 上的全协议运行：app、split、两阶段 N=1 rollback 各跑一遍，步骤与判据见 `tests/deploy/README.md` 与 `deploy/k8s/README.md`。
 
-mod cluster;
+pub(crate) mod cluster;
 mod controllers;
 mod traefik;
 mod traefik_limits;

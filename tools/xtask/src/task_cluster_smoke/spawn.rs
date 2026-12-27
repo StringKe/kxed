@@ -36,16 +36,7 @@ pub struct ClusterNodes {
 }
 
 pub fn build_example() -> Result<PathBuf> {
-    let root = support::workspace_root();
-    support::run(Command::new("cargo").current_dir(&root).args([
-        "build",
-        "--locked",
-        "-p",
-        "kxed-example-full-backend",
-    ]))?;
-    Ok(support::target_directory(&root)?
-        .join("debug")
-        .join("kxed-example-full-backend"))
+    support::build_debug_binary("kxed-example-full-backend")
 }
 
 /// 两个节点在 `KXED_SMOKE_PORT_BASE` 下占第 3、4 个槽位。
@@ -79,7 +70,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let log_a = log_dir.join("node_a.log");
     let log_b = log_dir.join("node_b.log");
     let (signer, key) = Signer::random()?;
-    let session_key = random_session_key()?;
+    let session_key = crate::rooms_cluster::session_key()?;
     let _ = OPERATOR_TOKEN.set(signer.operator()?);
     let [a, b] = ports()?;
     let shared = [
@@ -101,14 +92,6 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
         log_a,
         log_b,
     })
-}
-
-/// full-backend 只在 local overlay 带演示 cookie 密钥，testing 环境必须像部署一样注入。
-pub(crate) fn random_session_key() -> Result<String> {
-    use base64::{Engine as _, engine::general_purpose::STANDARD};
-    let mut key = vec![0; 64];
-    getrandom::fill(&mut key).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
-    Ok(STANDARD.encode(key))
 }
 
 fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, String)]) -> Result<ChildGuard> {

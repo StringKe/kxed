@@ -29,15 +29,7 @@ const ERROR_STATE: &str = "data-state=\"error\"";
 const LOADING_STATE: &str = "data-state=\"loading\"";
 
 pub fn build() -> Result<PathBuf> {
-    let root = support::workspace_root();
-    support::run(
-        Command::new("cargo")
-            .current_dir(&root)
-            .args(["build", "--locked", "-p", PACKAGE]),
-    )?;
-    Ok(support::target_directory(&root)?
-        .join("debug")
-        .join(PACKAGE))
+    support::build_debug_binary(PACKAGE)
 }
 
 pub fn run(

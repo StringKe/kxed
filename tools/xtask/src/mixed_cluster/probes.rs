@@ -3,7 +3,7 @@ use crate::protocol::ws_client::WsClient;
 use crate::rooms_cluster::client::{Client, series};
 use crate::rooms_cluster::spawn::Cluster;
 use crate::support::jwt::Signer;
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
@@ -190,29 +190,13 @@ pub fn tasks_succeeded(client: &Client, cluster: &Cluster, ids: &[String]) -> Re
         .filter(|node| node.serving())
         .map(|node| node.http)
         .collect();
-    let deadline = Instant::now() + Duration::from_secs(60);
-    for (turn, id) in ids.iter().enumerate() {
-        let mut attempt = turn;
-        loop {
-            let port = ports[attempt % ports.len()];
-            if let Ok(response) = client.request(port, "GET", &format!("/tasks/{id}"), None) {
-                let status: serde_json::Value =
-                    serde_json::from_slice(&response.body).unwrap_or_default();
-                match (response.status, status["status"].as_str()) {
-                    (200, Some("succeeded")) => break,
-                    (200, Some("scheduled" | "queued" | "running")) | (503, _) => {}
-                    (code, state) => bail!("task {id} on {port}: HTTP {code} status {state:?}"),
-                }
-            }
-            ensure!(
-                Instant::now() < deadline,
-                "task {id} did not succeed within 60s"
-            );
-            attempt += 1;
-            std::thread::sleep(Duration::from_millis(100));
-        }
-    }
-    Ok(())
+    crate::upgrade_mix::probes::tasks_succeeded(
+        client,
+        &ports,
+        ids,
+        Duration::from_secs(60),
+        Duration::from_millis(100),
+    )
 }
 
 pub fn no_panics(cluster: &Cluster) -> Result<()> {

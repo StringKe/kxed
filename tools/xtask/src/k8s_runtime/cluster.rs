@@ -6,7 +6,7 @@ use std::process::Command;
 pub const IMAGE: &str = "kxed-full-backend:local";
 const READY_WINDOW: &str = "180s";
 
-pub fn build_image() -> Result<()> {
+pub(crate) fn build_full_backend_image(tag: &str) -> Result<()> {
     support::run(
         Command::new("docker")
             .current_dir(support::workspace_root())
@@ -15,10 +15,48 @@ pub fn build_image() -> Result<()> {
                 "-f",
                 "examples/full-backend/Dockerfile",
                 "-t",
-                IMAGE,
+                tag,
                 ".",
             ]),
     )
+}
+
+pub fn build_image() -> Result<()> {
+    build_full_backend_image(IMAGE)
+}
+
+#[allow(unsafe_code)]
+pub(crate) fn prepare_kind_cluster(
+    label: &str,
+    prefix: &str,
+    cluster: &str,
+) -> Result<tempfile::TempDir> {
+    let kubeconfig = tempfile::Builder::new().prefix(prefix).tempdir()?;
+    // 临时 kubeconfig 让 kind、kubectl 与 helm 都不改动用户默认 kubeconfig 的 current-context。
+    // SAFETY: xtask 在单线程创建集群阶段设置 KUBECONFIG，无并发环境读写。
+    unsafe {
+        std::env::set_var("KUBECONFIG", kubeconfig.path().join("config"));
+    }
+    let clusters = support::output(Command::new("kind").args(["get", "clusters"]))?;
+    if String::from_utf8_lossy(&clusters.stdout)
+        .lines()
+        .any(|line| line == cluster)
+    {
+        println!("{label}: removing leftover kind cluster {cluster}");
+        delete_kind_cluster(label, cluster);
+    }
+    Ok(kubeconfig)
+}
+
+pub(crate) fn delete_kind_cluster(label: &str, name: &str) {
+    match Command::new("kind")
+        .args(["delete", "cluster", "--name", name])
+        .status()
+    {
+        Ok(status) if status.success() => println!("{label}: kind cluster {name} deleted"),
+        Ok(status) => eprintln!("FAIL: kind delete cluster --name {name} returned {status}"),
+        Err(error) => eprintln!("FAIL: could not run kind delete cluster: {error}"),
+    }
 }
 
 /// 集群名只属于本命令；存在即视为上次中断的残留，删掉重建。Drop 时删除集群，失败路径同样清理。
@@ -29,24 +67,8 @@ pub struct Kind {
 }
 
 impl Kind {
-    #[allow(unsafe_code)]
     pub fn create(name: &'static str) -> Result<Self> {
-        let kubeconfig = tempfile::Builder::new()
-            .prefix("kxed-runtime-kube-")
-            .tempdir()?;
-        // 临时 kubeconfig 让 kind、kubectl 与 helm 都不改动用户默认 kubeconfig 的 current-context。
-        // SAFETY: xtask k8s-runtime 在单线程创建集群阶段设置 KUBECONFIG，无并发环境读写。
-        unsafe {
-            std::env::set_var("KUBECONFIG", kubeconfig.path().join("config"));
-        }
-        let clusters = support::output(Command::new("kind").args(["get", "clusters"]))?;
-        if String::from_utf8_lossy(&clusters.stdout)
-            .lines()
-            .any(|line| line == name)
-        {
-            println!("k8s-runtime: removing leftover kind cluster {name}");
-            delete(name);
-        }
+        let kubeconfig = prepare_kind_cluster("k8s-runtime", "kxed-runtime-kube-", name)?;
         let kind = Self {
             name,
             context: format!("kind-{name}"),
@@ -185,17 +207,6 @@ impl Kind {
 
 impl Drop for Kind {
     fn drop(&mut self) {
-        delete(self.name);
-    }
-}
-
-fn delete(name: &str) {
-    match Command::new("kind")
-        .args(["delete", "cluster", "--name", name])
-        .status()
-    {
-        Ok(status) if status.success() => println!("k8s-runtime: kind cluster {name} deleted"),
-        Ok(status) => eprintln!("FAIL: kind delete cluster --name {name} returned {status}"),
-        Err(error) => eprintln!("FAIL: could not run kind delete cluster: {error}"),
+        delete_kind_cluster("k8s-runtime", self.name);
     }
 }

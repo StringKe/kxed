@@ -3,7 +3,7 @@
 use crate::support;
 use anyhow::{Context, Result, bail, ensure};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 const PLUGIN_DIR: &str = "crates/plugins/assets/vite-plugin";
@@ -25,7 +25,7 @@ pub fn plugin_check() -> Result<()> {
 
 pub fn emit() -> Result<()> {
     let root = support::workspace_root();
-    let binary = build_web_spa(&root)?;
+    let binary = support::build_debug_binary_in(&root, EXAMPLE)?;
 
     for target in [
         "examples/web-spa/web/kxed-vite.ts",
@@ -58,7 +58,7 @@ pub fn integration() -> Result<()> {
         bail!("vite-integration requires POSIX SIGTERM semantics");
     }
     let root = support::workspace_root();
-    let binary = build_web_spa(&root)?;
+    let binary = support::build_debug_binary_in(&root, EXAMPLE)?;
     support::run(
         Command::new("vp")
             .current_dir(root.join(PLUGIN_DIR))
@@ -67,15 +67,6 @@ pub fn integration() -> Result<()> {
     )?;
     println!("PASS: vite-integration real process E2E against {EXAMPLE}");
     Ok(())
-}
-
-fn build_web_spa(root: &Path) -> Result<PathBuf> {
-    support::run(
-        Command::new("cargo")
-            .current_dir(root)
-            .args(["build", "--locked", "-p", EXAMPLE]),
-    )?;
-    Ok(support::target_directory(root)?.join("debug").join(EXAMPLE))
 }
 
 fn check_rpc_ts_stdin(root: &Path, binary: &Path, describe_json: &[u8], out: &str) -> Result<()> {

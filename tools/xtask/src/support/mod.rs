@@ -1,4 +1,5 @@
 pub mod config_layer;
+pub mod derived_lock;
 pub mod evidence;
 pub mod freeze;
 pub mod idempotent;
@@ -183,6 +184,48 @@ pub fn metadata_target_directory(metadata: &Value) -> Result<PathBuf> {
 
 pub fn target_directory(root: &Path) -> Result<PathBuf> {
     metadata_target_directory(&cargo_metadata(root)?)
+}
+
+pub fn build_debug_binary(package: &str) -> Result<PathBuf> {
+    build_debug_binary_in(&workspace_root(), package)
+}
+
+pub fn build_debug_binary_in(root: &Path, package: &str) -> Result<PathBuf> {
+    run(Command::new("cargo")
+        .current_dir(root)
+        .args(["build", "--locked", "-p", package]))?;
+    Ok(target_directory(root)?.join("debug").join(package))
+}
+
+pub fn log_files(directory: &Path) -> Vec<PathBuf> {
+    let mut logs: Vec<PathBuf> = std::fs::read_dir(directory)
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|path| path.extension().is_some_and(|extension| extension == "log"))
+                .collect()
+        })
+        .unwrap_or_default();
+    logs.sort();
+    logs
+}
+
+pub fn metric_optional(text: &str, name: &str) -> Result<Option<f64>> {
+    match text
+        .lines()
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix(' '))
+    {
+        Some(value) => {
+            Ok(Some(value.trim().parse().with_context(|| {
+                format!("metric {name} is not a number")
+            })?))
+        }
+        None => Ok(None),
+    }
+}
+
+pub fn metric_value(text: &str, name: &str) -> Result<f64> {
+    metric_optional(text, name)?.with_context(|| format!("metric {name} is absent"))
 }
 
 /// 仓库外的独立 workspace 运行次数少、每次接近全量构建，incremental 缓存只占磁盘不提速。

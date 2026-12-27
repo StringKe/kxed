@@ -1,4 +1,5 @@
 use super::{APP_SELECTOR, CLUSTER, CONTEXT, IMAGE, NAMESPACE, NODE_PORT};
+use crate::k8s_runtime::cluster as k8s_shared;
 use crate::kustomize::prepare;
 use crate::shutdown_load::load::{Outcome, exchange};
 use crate::support::{self, jwt::Signer};
@@ -19,15 +20,7 @@ pub fn kube() -> Command {
 }
 
 pub fn build_image() -> Result<()> {
-    let root = support::workspace_root();
-    support::run(Command::new("docker").current_dir(&root).args([
-        "build",
-        "-f",
-        "examples/full-backend/Dockerfile",
-        "-t",
-        IMAGE,
-        ".",
-    ]))
+    k8s_shared::build_full_backend_image(IMAGE)
 }
 
 /// 集群名只属于本命令；存在即视为上次中断的残留，删掉重建。Drop 时删除集群，失败路径同样清理。
@@ -36,24 +29,9 @@ pub struct Kind {
 }
 
 impl Kind {
-    #[allow(unsafe_code)]
     pub fn create(host_port: u16) -> Result<Self> {
-        let kubeconfig = tempfile::Builder::new()
-            .prefix("kxed-rolling-kube-")
-            .tempdir()?;
-        // 临时 kubeconfig 让 kind 与 kubectl 不改动用户默认 kubeconfig 的 current-context。
-        // SAFETY: xtask k8s-rolling 在单线程创建集群阶段设置 KUBECONFIG，无并发环境读写。
-        unsafe {
-            std::env::set_var("KUBECONFIG", kubeconfig.path().join("config"));
-        }
-        let clusters = support::output(Command::new("kind").args(["get", "clusters"]))?;
-        if String::from_utf8_lossy(&clusters.stdout)
-            .lines()
-            .any(|name| name == CLUSTER)
-        {
-            println!("k8s-rolling: removing leftover kind cluster {CLUSTER}");
-            delete_cluster();
-        }
+        let kubeconfig =
+            k8s_shared::prepare_kind_cluster("k8s-rolling", "kxed-rolling-kube-", CLUSTER)?;
         let mut config = tempfile::NamedTempFile::new()?;
         write!(
             config,
@@ -95,18 +73,7 @@ impl Kind {
 
 impl Drop for Kind {
     fn drop(&mut self) {
-        delete_cluster();
-    }
-}
-
-fn delete_cluster() {
-    let status = Command::new("kind")
-        .args(["delete", "cluster", "--name", CLUSTER])
-        .status();
-    match status {
-        Ok(status) if status.success() => println!("k8s-rolling: kind cluster {CLUSTER} deleted"),
-        Ok(status) => eprintln!("FAIL: kind delete cluster --name {CLUSTER} returned {status}"),
-        Err(error) => eprintln!("FAIL: could not run kind delete cluster: {error}"),
+        k8s_shared::delete_kind_cluster("k8s-rolling", CLUSTER);
     }
 }
 

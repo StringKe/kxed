@@ -4,6 +4,7 @@
 
 use super::{Tracked, read};
 use crate::manifest_check::version::LAYER_ZERO_DIRS;
+use crate::publish::topology::{declared_dependencies, resolve_layer};
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -11,7 +12,6 @@ use toml::{Table, Value};
 
 pub(super) const RELEASING: &str = "docs/maintainers/RELEASING.md";
 const CRATE_ROOTS: &[&str] = &["crates/"];
-const SECTIONS: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
 const COUNT_PREFIX: &str = "没有 `publish = false` 的 ";
 const COUNT_SUFFIX: &str = " 个 crate";
 
@@ -39,8 +39,8 @@ pub(super) fn check(releasing: &str, manifests: &[(String, String)]) -> Vec<Stri
     };
     let mut expected = BTreeMap::new();
     for name in graph.keys() {
-        if let Err(cycle) = layer(name, &graph, &mut expected, &mut Vec::new()) {
-            return vec![format!("{RELEASING}: workspace dependency cycle {cycle}")];
+        if let Err(error) = resolve_layer(name, &graph, &mut expected, &mut Vec::new()) {
+            return vec![format!("{RELEASING}: {error}")];
         }
     }
     let listed = rows(releasing);
@@ -111,7 +111,7 @@ fn graph(manifests: &[(String, String)]) -> Result<Graph, Vec<String>> {
             .and_then(|package| package.get("name"))
             .and_then(Value::as_str);
         if let (Some(name), false) = (name, publish == Some(&Value::Boolean(false))) {
-            packages.push((name.to_owned(), dependencies(&table)));
+            packages.push((name.to_owned(), declared_dependencies(&table)));
         }
     }
     if !failures.is_empty() {
@@ -127,49 +127,6 @@ fn graph(manifests: &[(String, String)]) -> Result<Graph, Vec<String>> {
         graph.insert(name, internal);
     }
     Ok(graph)
-}
-
-/// 依赖表里的 package 名：改名依赖取 `package` 键。
-fn dependencies(table: &Table) -> BTreeSet<String> {
-    let mut scopes = vec![table];
-    if let Some(targets) = table.get("target").and_then(Value::as_table) {
-        scopes.extend(targets.values().filter_map(Value::as_table));
-    }
-    let mut names = BTreeSet::new();
-    for scope in scopes {
-        for section in SECTIONS {
-            let Some(entries) = scope.get(*section).and_then(Value::as_table) else {
-                continue;
-            };
-            for (key, value) in entries {
-                let renamed = value.get("package").and_then(Value::as_str);
-                names.insert(renamed.unwrap_or(key.as_str()).to_owned());
-            }
-        }
-    }
-    names
-}
-
-fn layer(
-    name: &str,
-    graph: &Graph,
-    memo: &mut BTreeMap<String, usize>,
-    path: &mut Vec<String>,
-) -> Result<usize, String> {
-    if let Some(row) = memo.get(name) {
-        return Ok(*row);
-    }
-    if path.iter().any(|visiting| visiting == name) {
-        return Err(format!("{} -> {name}", path.join(" -> ")));
-    }
-    path.push(name.to_owned());
-    let mut row = 1;
-    for dependency in graph.get(name).into_iter().flatten() {
-        row = row.max(layer(dependency, graph, memo, path)? + 1);
-    }
-    path.pop();
-    memo.insert(name.to_owned(), row);
-    Ok(row)
 }
 
 /// 「没有 `publish = false` 的 N 个 crate」里的 （行号, N）。

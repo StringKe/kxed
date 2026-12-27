@@ -11,7 +11,7 @@ use crate::rooms_cluster::session_key;
 use crate::rooms_cluster::spawn::Cluster;
 use crate::support::{self, jwt::Signer, process};
 use anyhow::{Context, Result, bail, ensure};
-use std::process::{Child, Command};
+use std::process::Child;
 use std::time::{Duration, Instant};
 
 /// 部署资产给进程的退出窗口，含 SIGTERM 后的摘流等待，见 docs/reference/SPEC.md 第 13 节。
@@ -28,16 +28,7 @@ pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("shutdown-load requires POSIX signals");
     }
-    let root = support::workspace_root();
-    support::run(Command::new("cargo").current_dir(&root).args([
-        "build",
-        "--locked",
-        "-p",
-        "kxed-example-full-backend",
-    ]))?;
-    let binary = support::target_directory(&root)?
-        .join("debug")
-        .join("kxed-example-full-backend");
+    let binary = support::build_debug_binary("kxed-example-full-backend")?;
     let scenarios: [(usize, ScenarioFn); 2] = [(1, single::run), (3, rolling::run)];
     for (count, scenario) in scenarios {
         let temporary = tempfile::Builder::new()

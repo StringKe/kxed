@@ -21,7 +21,7 @@ pub fn run() -> Result<()> {
     }
     let root = support::workspace_root();
     let binary = build()?;
-    let fly_binary = build_example(&root, FLY_TENANT)?;
+    let fly_binary = support::build_debug_binary_in(&root, FLY_TENANT)?;
     let port = support::ports::Ports::new()?.tcp()?;
     let temporary = tempfile::Builder::new()
         .prefix("kxed-browser-regression-")
@@ -39,7 +39,7 @@ pub fn run() -> Result<()> {
         .with_context(|| format!("could not launch {}", binary.display()))?;
     let fly_directory = temporary.path().join("fly-tenant");
     std::fs::create_dir(&fly_directory)?;
-    let fly_password = fly_cluster::random_hex::<18>()?;
+    let fly_password = support::random_hex(18)?;
     let mut fly = None;
     let result = (|| {
         let cluster = fly.insert(start_fly_tenant(
@@ -100,7 +100,7 @@ fn start_fly_tenant(binary: &Path, directory: &Path, password: &str) -> Result<s
         ),
         (
             "KXED__FLY__ACCOUNTS__TOTP_KEY".to_owned(),
-            fly_cluster::random_hex::<32>()?,
+            support::random_hex(32)?,
         ),
     ];
     let database = spawn::sqlite_url(directory);
@@ -109,14 +109,5 @@ fn start_fly_tenant(binary: &Path, directory: &Path, password: &str) -> Result<s
 }
 
 pub(super) fn build() -> Result<PathBuf> {
-    build_example(&support::workspace_root(), EXAMPLE)
-}
-
-fn build_example(root: &Path, package: &str) -> Result<PathBuf> {
-    support::run(
-        Command::new("cargo")
-            .current_dir(root)
-            .args(["build", "--locked", "-p", package]),
-    )?;
-    Ok(support::target_directory(root)?.join("debug").join(package))
+    support::build_debug_binary(EXAMPLE)
 }

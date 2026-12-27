@@ -214,13 +214,7 @@ fn metric(placement: &Placement, name: &str) -> Result<f64> {
         "metrics returned {}",
         response.status
     );
-    let text = std::str::from_utf8(&response.body)?;
-    text.lines()
-        .find_map(|line| line.strip_prefix(name)?.strip_prefix(' '))
-        .with_context(|| format!("missing metric {name}"))?
-        .trim()
-        .parse()
-        .context("invalid metric")
+    crate::support::metric_value(std::str::from_utf8(&response.body)?, name)
 }
 
 fn wait(within: Duration, mut probe: impl FnMut() -> Result<()>) -> Result<()> {

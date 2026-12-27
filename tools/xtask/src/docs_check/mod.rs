@@ -166,7 +166,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     bail!("docs check found {} problems", failures.len())
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec<String>> {
     check_with_options(root, tracked, known, true)
 }

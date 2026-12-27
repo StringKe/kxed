@@ -150,14 +150,7 @@ fn scrape(port: u16, name: &str) -> Result<Option<f64>> {
         "metrics on {port} returned {}",
         response.status
     );
-    let text = body_text(&response)?;
-    let prefix = format!("{name} ");
-    for line in text.lines() {
-        if let Some(value) = line.strip_prefix(&prefix) {
-            return Ok(Some(value.trim().parse()?));
-        }
-    }
-    Ok(None)
+    support::metric_optional(&body_text(&response)?, name)
 }
 
 fn print_log(name: &str, path: &Path) {

@@ -62,11 +62,14 @@ pub(super) fn run() -> Result<()> {
 }
 
 fn execute(image: &str, netfilter: &str) -> Result<()> {
-    let password = super::random_hex::<18>()?;
+    let password = crate::support::random_hex(18)?;
     let env: Vec<(String, String)> = [
         ("KXED__FLY_TENANT__SEED_PASSWORD", password.clone()),
-        ("KXED__FLY__ACCOUNTS__TOTP_KEY", super::random_hex::<32>()?),
-        ("KXED__FABRIC__PSK", super::random_hex::<32>()?),
+        (
+            "KXED__FLY__ACCOUNTS__TOTP_KEY",
+            crate::support::random_hex(32)?,
+        ),
+        ("KXED__FABRIC__PSK", crate::support::random_hex(32)?),
         ("KXED__FABRIC__ALLOW_PROCESS_LOCAL", "rate_limit".to_owned()),
         ("KXED__FABRIC__PLACEMENT__QUORUM", "2".to_owned()),
         (

@@ -164,7 +164,7 @@ pub(crate) fn compute_workspace_layers(
     Ok(ordered)
 }
 
-fn declared_dependencies(table: &Table) -> BTreeSet<String> {
+pub(crate) fn declared_dependencies(table: &Table) -> BTreeSet<String> {
     let mut scopes = vec![table];
     if let Some(targets) = table.get("target").and_then(Value::as_table) {
         scopes.extend(targets.values().filter_map(Value::as_table));
@@ -184,7 +184,7 @@ fn declared_dependencies(table: &Table) -> BTreeSet<String> {
     names
 }
 
-fn resolve_layer(
+pub(crate) fn resolve_layer(
     name: &str,
     graph: &BTreeMap<String, BTreeSet<String>>,
     memo: &mut BTreeMap<String, usize>,

@@ -19,7 +19,6 @@ use crate::support::freeze::stop_outside_write_lock;
 use crate::support::{self, jwt::Signer};
 use anyhow::{Result, bail, ensure};
 use load::{Load, Serving};
-use std::process::Command;
 use std::time::Instant;
 
 struct Run<'a> {
@@ -41,16 +40,7 @@ pub fn run() -> Result<()> {
         crate::doctor::probe(&[&["sqlite3", "--version"]]).is_some(),
         "mixed-cluster needs the sqlite3 command-line shell on PATH to hold the shared write lock"
     );
-    let root = support::workspace_root();
-    support::run(Command::new("cargo").current_dir(&root).args([
-        "build",
-        "--locked",
-        "-p",
-        "kxed-example-full-backend",
-    ]))?;
-    let binary = support::target_directory(&root)?
-        .join("debug")
-        .join("kxed-example-full-backend");
+    let binary = support::build_debug_binary("kxed-example-full-backend")?;
     for count in [1, 3] {
         let temporary = tempfile::Builder::new()
             .prefix("kxed-mixed-cluster-")

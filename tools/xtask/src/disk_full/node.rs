@@ -1,10 +1,10 @@
 use crate::protocol::http::{self, Response};
+use crate::rooms_cluster::session_key;
 use crate::support::{
     jwt::Signer,
     ports::Ports,
     process::{ChildGuard, ensure_running},
 };
-use crate::task_cluster_smoke::spawn::random_session_key;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use std::fs::File;
@@ -51,10 +51,7 @@ impl Node {
             .current_dir(log_dir)
             .env_clear()
             .env("KXED__AUTH__JWT__SECRET", key)
-            .env(
-                "KXED__SESSION__COOKIE__PROTECTION__KEY",
-                random_session_key()?,
-            )
+            .env("KXED__SESSION__COOKIE__PROTECTION__KEY", session_key()?)
             .env("KXED__SERVER__HTTP__BIND", format!("127.0.0.1:{http}"))
             .env("KXED__SERVER__TCP__BIND", format!("127.0.0.1:{tcp}"))
             .env("KXED__SERVER__UDP__BIND", format!("127.0.0.1:{udp}"))

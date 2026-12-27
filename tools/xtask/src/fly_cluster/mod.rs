@@ -15,7 +15,6 @@ use crate::protocol::http;
 use crate::support::{self, evidence::Evidence};
 use anyhow::{Result, bail, ensure};
 use spawn::Cluster;
-use std::process::Command;
 use std::time::Duration;
 
 pub const USAGE: &str = "fly-cluster [host|partition|notify-relay|linux-build]";
@@ -55,21 +54,12 @@ fn host() -> Result<()> {
     if !cfg!(unix) {
         bail!("fly-cluster requires POSIX signals");
     }
-    let root = support::workspace_root();
-    support::run(Command::new("cargo").current_dir(&root).args([
-        "build",
-        "--locked",
-        "-p",
-        "kxed-example-fly-tenant",
-    ]))?;
-    let binary = support::target_directory(&root)?
-        .join("debug")
-        .join("kxed-example-fly-tenant");
+    let binary = support::build_debug_binary("kxed-example-fly-tenant")?;
     for count in [1, 3] {
         let temporary = tempfile::Builder::new()
             .prefix("kxed-fly-cluster-")
             .tempdir()?;
-        let password = random_hex::<18>()?;
+        let password = support::random_hex(18)?;
         let mut env = vec![
             (
                 "KXED__FLY_TENANT__SEED_PASSWORD".to_owned(),
@@ -77,7 +67,7 @@ fn host() -> Result<()> {
             ),
             (
                 "KXED__FLY__ACCOUNTS__TOTP_KEY".to_owned(),
-                random_hex::<32>()?,
+                support::random_hex(32)?,
             ),
         ];
         if count == 1 {
@@ -190,13 +180,6 @@ pub fn wait_ready(cluster: &Cluster, live: usize) -> Result<()> {
         }
         Ok(())
     })
-}
-
-/// 种子账户的密码与 TOTP 加密密钥每轮随机生成，只经环境变量交给被测进程，同一轮的节点共用一份。
-pub(crate) fn random_hex<const N: usize>() -> Result<String> {
-    let mut bytes = [0u8; N];
-    getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 #[cfg(test)]

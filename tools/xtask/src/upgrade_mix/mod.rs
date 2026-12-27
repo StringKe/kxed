@@ -5,9 +5,9 @@
 mod cluster;
 mod fly;
 mod image;
-mod ledger;
+pub(crate) mod ledger;
 mod notify;
-mod probes;
+pub(crate) mod probes;
 mod verdict;
 
 use crate::doctor;

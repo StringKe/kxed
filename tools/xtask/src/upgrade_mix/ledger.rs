@@ -143,7 +143,7 @@ fn post_audit(client: &Client, port: u16, key: &str) -> Option<u16> {
 }
 
 /// 读不到账本时继续等；读到超过一行立即失败。
-fn delivered_once(key: &str, rows: &Value) -> Result<bool> {
+pub(crate) fn delivered_once(key: &str, rows: &Value) -> Result<bool> {
     if rows.is_null() {
         return Ok(false);
     }
@@ -154,14 +154,14 @@ fn delivered_once(key: &str, rows: &Value) -> Result<bool> {
             .with_context(|| format!("audit {key}: {rows}"))?;
         ensure!(
             count <= 1,
-            "audit {key} reached {subscriber} as {count} separate deliveries"
+            "audit {key} reached {subscriber} as {count} separate deliveries: {rows}"
         );
         complete &= count == 1;
     }
     Ok(complete)
 }
 
-fn unique_occurrences(body: &Value) -> Result<usize> {
+pub(crate) fn unique_occurrences(body: &Value) -> Result<usize> {
     let runs = body["runs"]
         .as_array()
         .context("cron runs without a runs array")?;

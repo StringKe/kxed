@@ -227,16 +227,7 @@ impl Cluster {
     }
 
     pub fn logs(&self) -> Vec<PathBuf> {
-        let mut logs: Vec<PathBuf> = std::fs::read_dir(&self.directory)
-            .map(|entries| {
-                entries
-                    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-                    .filter(|path| path.extension().is_some_and(|extension| extension == "log"))
-                    .collect()
-            })
-            .unwrap_or_default();
-        logs.sort();
-        logs
+        support::log_files(&self.directory)
     }
 
     pub fn shutdown(&mut self) -> Result<()> {

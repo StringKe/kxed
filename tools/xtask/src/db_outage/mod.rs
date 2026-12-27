@@ -26,7 +26,6 @@ use cell::run_cell;
 use docker::{Kind, Placement};
 use outage::Fault;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 use suspension::{Suspended, settle};
 
@@ -113,16 +112,7 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
         .iter()
         .filter(|cell| names.is_empty() || names.iter().any(|name| name == cell.name))
         .collect();
-    let root = support::workspace_root();
-    support::run(Command::new("cargo").current_dir(&root).args([
-        "build",
-        "--locked",
-        "-p",
-        "kxed-example-full-backend",
-    ]))?;
-    let binary = support::target_directory(&root)?
-        .join("debug")
-        .join("kxed-example-full-backend");
+    let binary = support::build_debug_binary("kxed-example-full-backend")?;
     let fly_binary = match selected.iter().any(|cell| cell.fly) {
         true => Some(fly::build()?),
         false => None,
