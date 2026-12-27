@@ -4,8 +4,8 @@ mod subscriber;
 
 use crate::event::metrics::EventMetrics;
 use crate::event::{Bytes, EventOn, EventPropagation, OnDelivery, current_event_propagation};
+use kxed_core::sync::RwLock;
 use kxed_core::{AppCtx, ExecutionOrigin, TraceContext};
-use parking_lot::Mutex;
 pub(crate) use report::report_failure;
 pub(crate) use runner::SubscriberRunner;
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 const EVENT_FANOUT_SHARDS: usize = 64;
 const EVENT_PROCESS_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
 
-type EventFanoutShard = Mutex<HashMap<&'static str, EventRoute>>;
+type EventFanoutShard = RwLock<HashMap<&'static str, EventRoute>>;
 
 #[derive(Clone)]
 pub(crate) struct EventRoute {
@@ -103,15 +103,13 @@ impl EventFanout {
         metrics: Arc<EventMetrics>,
     ) -> Self {
         let hash = std::collections::hash_map::RandomState::new();
-        let shards: Box<[EventFanoutShard]> = (0..EVENT_FANOUT_SHARDS)
-            .map(|_| Mutex::new(HashMap::new()))
-            .collect();
+        let mut buckets: Vec<HashMap<&'static str, EventRoute>> =
+            (0..EVENT_FANOUT_SHARDS).map(|_| HashMap::new()).collect();
         for (name, subscribers) in subscribers {
-            let index = hash.hash_one(name) as usize % shards.len();
-            shards[index]
-                .lock()
-                .insert(name, EventRoute::new(subscribers));
+            let index = hash.hash_one(name) as usize % buckets.len();
+            buckets[index].insert(name, EventRoute::new(subscribers));
         }
+        let shards: Box<[EventFanoutShard]> = buckets.into_iter().map(RwLock::new).collect();
         Self {
             inner: Arc::new(EventFanoutRegistry {
                 shards,
@@ -123,7 +121,7 @@ impl EventFanout {
     }
 
     pub(crate) fn route(&self, name: &str) -> Option<EventRoute> {
-        self.shard(name).lock().get(name).cloned()
+        self.shard(name).read().get(name).cloned()
     }
 
     /// 返回是否至少一个 subscriber 接纳了这次投递；handler 以 emit 处的 trace 上下文为父节点。
@@ -199,7 +197,7 @@ impl EventFanout {
 
     pub(crate) fn clear(&self) {
         for shard in &self.inner.shards {
-            shard.lock().clear();
+            shard.write().clear();
         }
     }
 
@@ -279,7 +277,7 @@ impl EventFanout {
     }
 
     fn prune_closed(&self, name: &str) {
-        let mut shard = self.shard(name).lock();
+        let mut shard = self.shard(name).write();
         let Some((key, current)) = shard.get_key_value(name) else {
             return;
         };

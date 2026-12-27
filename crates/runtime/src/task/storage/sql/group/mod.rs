@@ -78,6 +78,8 @@ struct State {
     bytes: usize,
     admit_items: usize,
     admit_bytes: usize,
+    /// 正在锁外分批的条数，避免分批窗口期绕过队列上限。
+    in_flight_take_items: usize,
     running: usize,
     /// 用例的进度见证：drain 已从队列取走的写入总数。
     #[cfg(test)]
@@ -305,8 +307,9 @@ impl SqlTaskStore {
         let admit = write.admits();
         let start = {
             let mut state = group.state.lock().unwrap_or_else(PoisonError::into_inner);
-            let queue_full = state.queue.len() >= QUEUE_ITEMS
-                || (!state.queue.is_empty() && state.bytes + weight > QUEUE_BYTES);
+            let total_items = state.queue.len() + state.in_flight_take_items;
+            let queue_full = total_items >= QUEUE_ITEMS
+                || (total_items > 0 && state.bytes + weight > QUEUE_BYTES);
             let admit_full = admit
                 && (state.admit_items >= ADMIT_ITEMS
                     || (state.admit_items > 0 && state.admit_bytes + weight > ADMIT_BYTES));

@@ -330,3 +330,76 @@ async fn a_write_abandoned_before_its_batch_runs_is_never_committed() {
     assert!(store.get(id).await.unwrap().is_none());
     store.close().await.unwrap();
 }
+
+/// 多线程并发写入超过单批上限时，锁外排序分批与并发入队保持所有写入完成且队列计数归零。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_admits_across_multiple_batches_drain_cleanly() {
+    let (store, group, _directory) = store().await;
+    let stalled = group.serial_writer().await.unwrap();
+    let wave_one = GROUP_LIMIT * 2 + 19;
+    let wave_two = GROUP_LIMIT + 13;
+
+    let mut handles = Vec::with_capacity(wave_one + wave_two);
+    for _ in 0..wave_one {
+        let store = store.clone();
+        handles.push(tokio::spawn(
+            async move { store.admit(admission(16)).await },
+        ));
+    }
+    until(
+        || observe(&group, |state| state.queue.len() + state.dequeued) == wave_one,
+        "first wave queued or waiting at write gate",
+    )
+    .await;
+
+    let finish = {
+        let store = store.clone();
+        tokio::spawn(async move {
+            store
+                .finish(
+                    stale_lease(),
+                    TaskStatus::Succeeded,
+                    Bytes::new(),
+                    Duration::from_secs(60),
+                )
+                .await
+        })
+    };
+    until(
+        || {
+            observe(&group, |state| {
+                state
+                    .queue
+                    .iter()
+                    .any(|queued| matches!(&queued.write, Write::Finish(..)))
+            })
+        },
+        "settlement queued ahead of remaining admits",
+    )
+    .await;
+
+    drop(stalled);
+    for _ in 0..wave_two {
+        let store = store.clone();
+        handles.push(tokio::spawn(
+            async move { store.admit(admission(24)).await },
+        ));
+    }
+
+    assert_eq!(finish.await.unwrap(), Ok(false));
+    let mut ids = Vec::with_capacity(handles.len());
+    for handle in handles {
+        ids.push(handle.await.unwrap().unwrap());
+    }
+    for id in ids {
+        assert!(store.get(id).await.unwrap().is_some());
+    }
+    observe(&group, |state| {
+        assert!(state.queue.is_empty());
+        assert_eq!(state.bytes, 0);
+        assert_eq!(state.admit_items, 0);
+        assert_eq!(state.admit_bytes, 0);
+        assert_eq!(state.in_flight_take_items, 0);
+    });
+    store.close().await.unwrap();
+}

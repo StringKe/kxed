@@ -217,3 +217,46 @@ fn a_remote_frame_over_the_process_budget_is_rejected_before_it_is_copied() {
     assert_eq!(metrics.snapshot(0).process_byte_reject_total, 1);
     drop(held);
 }
+
+#[test]
+fn concurrent_publishers_route_and_prune_without_losing_live_subscribers() {
+    let (live_a, mut live_a_rx) = EventSubscriber::channel(OnDelivery::EveryProcess);
+    let (live_b, mut live_b_rx) = EventSubscriber::channel(OnDelivery::EveryProcess);
+    let (closing, closing_rx) = EventSubscriber::channel(OnDelivery::EveryProcess);
+    let (fanout, _, _) = fanout(vec![
+        ("event::hot", live_a, mpsc::channel(1).1),
+        ("event::hot", closing, mpsc::channel(1).1),
+        ("event::peer", live_b, mpsc::channel(1).1),
+    ]);
+    drop(closing_rx);
+
+    let threads = 4;
+    let per_thread = 32;
+    std::thread::scope(|scope| {
+        for worker in 0..threads {
+            let fanout = fanout.clone();
+            scope.spawn(move || {
+                for seq in 0..per_thread {
+                    let payload = Bytes::from(vec![worker as u8, seq as u8]);
+                    dispatch(&fanout, "event::hot", payload.clone());
+                    dispatch(&fanout, "event::peer", payload);
+                }
+            });
+        }
+    });
+
+    let expected = threads * per_thread;
+    let mut received_a = 0;
+    while live_a_rx.try_recv().is_ok() {
+        received_a += 1;
+    }
+    let mut received_b = 0;
+    while live_b_rx.try_recv().is_ok() {
+        received_b += 1;
+    }
+    assert_eq!(received_a, expected);
+    assert_eq!(received_b, expected);
+    assert_eq!(fanout.route("event::hot").unwrap().local().len(), 1);
+    assert_eq!(fanout.route("event::peer").unwrap().local().len(), 1);
+    assert_eq!(fanout.in_flight_bytes(), 0);
+}
