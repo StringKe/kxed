@@ -7,6 +7,9 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
+mod chain;
+#[cfg(all(test, feature = "task-sqlite"))]
+mod chain_tests;
 mod fingerprint;
 mod reservation;
 

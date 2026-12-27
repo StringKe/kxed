@@ -113,8 +113,9 @@ impl TaskService {
             origin.clone(),
             options,
         );
-        let fingerprint =
-            postcard::to_stdvec(&fingerprint).map_err(|_| TaskSubmitError::Serialization)?;
+        let fingerprint = fingerprint
+            .admission_digest()
+            .map_err(|_| TaskSubmitError::Serialization)?;
         let idempotency = options
             .idempotency_key()
             .map(|key| {
@@ -143,7 +144,7 @@ impl TaskService {
             due_unix_ms: unix_ms(timing.stored_due).map_err(TaskSubmitError::Storage)?,
             scheduled: timing.scheduled,
             idempotency,
-            fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),
+            fingerprint,
             actor,
             priority: options.priority().unwrap_or(T::PRIORITY),
             trace: kxed_core::trace::current(),
