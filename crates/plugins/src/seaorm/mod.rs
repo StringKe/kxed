@@ -89,6 +89,7 @@ pub use migration::{
 pub use paginate::fuzz_entry;
 pub use paginate::{PaginateJson, SortColumns};
 pub use plugin::{SeaOrmPlugin, close_budget};
+pub use pool::memory::{database_is_process_local, is_connection_process_local};
 #[cfg(feature = "rollups")]
 pub(crate) use pool::mysql_release::TidbSnapshotDirtyGuard;
 pub use pool::release::bound_release;

@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **多进程 SQL 存储内存库检查（`kxed-plugins`、`kxed-ledger`：`seaorm`、`domain-events-sql`、`identity-sql`、`webhook-sql`、`delivery-sql`、`ledger-sql`）**。统一按已建立连接与 `SeaOrmPlugin` 主库的实际共享性判定进程内状态，多进程或拆分角色拓扑下同步拦截绑定内存 SQLite 的框架 SQL 存储（DomainEvents、Identity、Webhook、Delivery、Nsh、Ledger、OAuthProvider、Cache）与内存主库配置，同时继续允许 SQLite 文件库与显式 `fabric.allow_process_local` 放行。
+
 - **领域事件 Outbox 同键保序加固（`kxed-plugins`：`domain-events-sql`、`seaorm`）**。兼容存量与滚动期空 `partition_key` 按 `entity_key` → `event_id` 回退参与同键顺序判断并保留 255 字符 `entity_key` 上限；按完整列与顺序 `(status, partition_key, id)` 核对排序索引且不自动删除同名错列索引；改用两阶段按去重键查询最早阻塞位置与安全主键水位，消除热点键和同键大积压下的读放大；服务启动期自动迁移不再为存量表建该索引，须先执行显式 `migrate up`。
 
 - **Fly 两步预览确认收紧（`kxed-livecell`：`fly`）**。声明 `.with_preview()` 的动作在预览返回 `None` 时不再直接执行，统一进入确认框并标明无预览详情、确认前零写；`also_bulk` 多行合并预览完整保留全部目标摘要、明细与受影响数量，与最终执行集合保持一致。

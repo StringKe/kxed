@@ -9,6 +9,10 @@ use crate::auth::provider::{
 };
 
 impl OAuthProviderStore for SqlOAuthProviderStore {
+    fn is_process_local(&self) -> bool {
+        crate::seaorm::is_connection_process_local(&self.db)
+    }
+
     fn upsert_client<'a>(&'a self, client: StoredClient) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move { clients::upsert_client(&self.db, &self.tables, client).await })
     }

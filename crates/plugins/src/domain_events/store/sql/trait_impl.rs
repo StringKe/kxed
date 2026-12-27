@@ -24,6 +24,10 @@ use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, Value};
 
 impl DomainEventStore for SqlDomainEventStore {
+    fn is_process_local(&self) -> bool {
+        crate::seaorm::is_connection_process_local(&self.db)
+    }
+
     fn sql_outbox_table(&self) -> Option<&str> {
         Some(self.tables.outbox.as_str())
     }

@@ -23,6 +23,11 @@ use tokio::time::{sleep, timeout};
 impl Plugin for SeaOrmPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<DatabaseCapability>();
+        if let Some(connection) = &self.supplied {
+            dependencies.publish(memory::SuppliedDatabaseProcessLocal(
+                memory::is_connection_process_local(connection),
+            ));
+        }
     }
 
     /// 预检对无配置值的段跳过默认校验，显式读取一次以确保漏配 `database.url` 与启动阶段同结论。
@@ -73,7 +78,8 @@ impl Plugin for SeaOrmPlugin {
         };
         // 先登记连接句柄，后续任一 await 取消触发 shutdown 回滚时可正常关池。
         self.connection = Some(Arc::new(connection.clone()));
-        let process_local = config.is_process_local();
+        let process_local =
+            memory::is_connection_process_local(&connection) || config.is_process_local();
         if process_local {
             let remaining = startup_timeout.saturating_sub(started.elapsed());
             match memory::hold(&connection, remaining).await {

@@ -205,9 +205,7 @@ impl Plugin for DeliveryPlugin {
         #[cfg(feature = "delivery-sql")]
         if self.use_sql_store {
             if probe.is_registered::<crate::seaorm::SeaOrmPlugin>()
-                && probe
-                    .config::<crate::seaorm::DatabaseConfig>()?
-                    .is_process_local()
+                && crate::seaorm::database_is_process_local(probe)?
             {
                 return Ok(vec![ProcessLocalUse::new(
                     ProcessLocalSurface::ObjectStore,

@@ -320,3 +320,30 @@ pub(crate) fn resolve_keyring(
             PluginError::config("IdentityPlugin requires app.key (AppKeyRing) to be configured")
         })
 }
+
+pub(crate) fn process_local_reason(
+    backend: &super::IdentityBackend,
+    probe: &kxed_core::plugin::ProcessLocalProbe,
+) -> PluginResult<Option<&'static str>> {
+    match backend {
+        super::IdentityBackend::Memory => Ok(Some(
+            "identity uses MemoryIdentityStore which is process-local",
+        )),
+        super::IdentityBackend::Custom(s) if s.is_process_local() => Ok(Some(
+            "identity uses a process-local store (in-memory store or in-memory SQLite) injected via IdentityPlugin::with_store(...)",
+        )),
+        super::IdentityBackend::Sql => {
+            #[cfg(feature = "seaorm")]
+            if probe.is_registered::<crate::seaorm::SeaOrmPlugin>()
+                && crate::seaorm::database_is_process_local(probe)?
+            {
+                return Ok(Some(
+                    "identity sql backend uses SeaOrmPlugin backed by an in-memory SQLite database, which is process-local",
+                ));
+            }
+            let _ = probe;
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}

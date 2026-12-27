@@ -105,6 +105,10 @@ impl SqlWebhookOutboxStore {
 }
 
 impl WebhookOutboxStore for SqlWebhookOutboxStore {
+    fn is_process_local(&self) -> bool {
+        crate::seaorm::is_connection_process_local(&self.database)
+    }
+
     fn delivery_batch(&self) -> Option<Box<dyn WebhookOutboxStore + '_>> {
         Some(Box::new(Self {
             batch: Some(OnceLock::new()),

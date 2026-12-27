@@ -14,14 +14,14 @@ fn domain_events_uses_memory_store_detection() {
     let bare_probe = ProcessLocalProbe::new(repo.clone(), Vec::new());
 
     let default_plugin = DomainEventsPlugin::new("billing");
-    assert!(default_plugin.uses_memory_store(&bare_probe));
+    assert!(default_plugin.uses_memory_store(&bare_probe).unwrap());
     let surfaces = default_plugin.process_local_surfaces(&bare_probe).unwrap();
     assert_eq!(surfaces.len(), 1);
     assert_eq!(surfaces[0].surface, ProcessLocalSurface::DomainEvents);
 
     let custom_plugin =
         DomainEventsPlugin::new("billing").with_store(Arc::new(MemoryDomainEventStore::new()));
-    assert!(custom_plugin.uses_memory_store(&bare_probe));
+    assert!(custom_plugin.uses_memory_store(&bare_probe).unwrap());
     let injected_surfaces = custom_plugin.process_local_surfaces(&bare_probe).unwrap();
     assert_eq!(injected_surfaces.len(), 1);
     assert_eq!(
@@ -29,20 +29,45 @@ fn domain_events_uses_memory_store_detection() {
         ProcessLocalSurface::DomainEvents
     );
 
-    #[cfg(feature = "domain-events-sql")]
+    #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
     {
-        let sql_probe =
-            ProcessLocalProbe::new(repo, vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()]);
-        assert!(!default_plugin.uses_memory_store(&sql_probe));
+        let file_repo = ConfigLoader::testing()
+            .with_override("database.url", "sqlite:domain_events_probe.db?mode=rwc")
+            .unwrap()
+            .load()
+            .unwrap();
+        let sql_probe = ProcessLocalProbe::new(
+            file_repo,
+            vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
+        );
+        assert!(!default_plugin.uses_memory_store(&sql_probe).unwrap());
         assert!(
             default_plugin
                 .process_local_surfaces(&sql_probe)
                 .unwrap()
                 .is_empty()
         );
+
+        let mem_repo = ConfigLoader::testing()
+            .with_override("database.url", "sqlite::memory:")
+            .unwrap()
+            .load()
+            .unwrap();
+        let mem_sql_probe = ProcessLocalProbe::new(
+            mem_repo,
+            vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
+        );
+        assert!(default_plugin.uses_memory_store(&mem_sql_probe).unwrap());
+        assert_eq!(
+            default_plugin
+                .process_local_surfaces(&mem_sql_probe)
+                .unwrap()
+                .len(),
+            1
+        );
     }
-    #[cfg(not(feature = "domain-events-sql"))]
-    let _ = PluginId::of::<DomainEventsPlugin>();
+    #[cfg(not(all(feature = "domain-events-sql", feature = "seaorm-sqlite")))]
+    let _ = (repo, PluginId::of::<DomainEventsPlugin>());
 }
 
 #[tokio::test]

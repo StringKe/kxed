@@ -113,9 +113,7 @@ fn database_is_process_local(probe: &ProcessLocalProbe) -> PluginResult<bool> {
     if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
         return Err(database_missing());
     }
-    Ok(probe
-        .config::<crate::seaorm::DatabaseConfig>()?
-        .is_process_local())
+    crate::seaorm::database_is_process_local(probe)
 }
 
 #[cfg(not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))]

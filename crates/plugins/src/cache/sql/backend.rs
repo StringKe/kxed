@@ -121,6 +121,14 @@ impl SqlCacheStore {
 }
 
 impl CacheBackend for SqlCacheStore {
+    fn locality(&self) -> crate::cache::CacheLocality {
+        if crate::seaorm::is_connection_process_local(self.database()) {
+            crate::cache::CacheLocality::ProcessLocal
+        } else {
+            crate::cache::CacheLocality::Shared
+        }
+    }
+
     fn get<'a>(&'a self, key: &'a str) -> CacheFuture<'a, Result<Option<CacheValue>, CacheError>> {
         Box::pin(Self::get(self, key))
     }

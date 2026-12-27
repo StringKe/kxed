@@ -145,7 +145,18 @@ impl Plugin for LedgerPlugin {
                 ProcessLocalSurface::Ledger,
                 PROCESS_LOCAL_WAL,
             )],
-            LedgerBackendKind::Sql => Vec::new(),
+            LedgerBackendKind::Sql => {
+                #[cfg(feature = "storage-sql")]
+                if probe.is_registered::<kxed_plugins::seaorm::SeaOrmPlugin>()
+                    && kxed_plugins::seaorm::database_is_process_local(probe)?
+                {
+                    return Ok(vec![ProcessLocalUse::new(
+                        ProcessLocalSurface::Ledger,
+                        PROCESS_LOCAL_MEMORY,
+                    )]);
+                }
+                Vec::new()
+            }
         })
     }
 

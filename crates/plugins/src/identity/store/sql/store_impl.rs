@@ -11,6 +11,10 @@ use crate::identity::store::{IdentityStore, PageResult, UserSortBy};
 use kxed_core::auth::BoxFuture;
 
 impl IdentityStore for SqlIdentityStore {
+    fn is_process_local(&self) -> bool {
+        crate::seaorm::is_connection_process_local(&self.db)
+    }
+
     fn ping(&self) -> BoxFuture<'_, Result<(), IdentityError>> {
         Box::pin(self.ping_db())
     }

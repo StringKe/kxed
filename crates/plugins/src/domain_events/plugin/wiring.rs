@@ -23,35 +23,43 @@ use std::sync::Arc;
 const MISSING_OUTBOUND_TRANSPORT: &str = "domain_events has outbound routes configured while enabled, but no delivery transport is active (neither MeshPlugin, transport_override nor webhook_bridges); register and enable MeshPlugin (feature `domain-events-mesh`), pass DomainEventsPlugin::with_transport(...)/with_webhook_bridge(...), or set domain_events.enabled = false";
 
 impl DomainEventsPlugin {
-    /// 判定当前配置与已注册插件组合是否使用进程内内存存储（含显式注入的 `MemoryDomainEventStore`）。
-    pub(crate) fn uses_memory_store(&self, probe: &ProcessLocalProbe) -> bool {
+    /// 判定当前配置与已注册插件组合是否使用进程内存储（含显式注入的进程内 store 与内存 SQLite 主库）。
+    pub(crate) fn uses_memory_store(&self, probe: &ProcessLocalProbe) -> PluginResult<bool> {
         if let Some(store) = &self.store_override {
-            return store.is_process_local();
+            return Ok(store.is_process_local());
         }
         #[cfg(feature = "domain-events-sql")]
         if probe.is_registered::<SeaOrmPlugin>() {
-            return false;
+            return crate::seaorm::database_is_process_local(probe);
         }
         let _ = probe;
-        true
+        Ok(true)
     }
 
     pub(super) fn process_local_use(
         &self,
         probe: &ProcessLocalProbe,
-    ) -> Option<kxed_core::ProcessLocalUse> {
-        if !self.uses_memory_store(probe) {
-            return None;
+    ) -> PluginResult<Option<kxed_core::ProcessLocalUse>> {
+        if !self.uses_memory_store(probe)? {
+            return Ok(None);
         }
         let reason = if self.store_override.is_some() {
-            "domain_events uses a process-local in-memory outbox/inbox store injected via DomainEventsPlugin::with_store(...); pass a shared store such as SqlDomainEventStore (with domain-events-sql) for multi-process safety, or set fabric.allow_process_local = [\"domain_events\"]"
+            "domain_events uses a process-local store (in-memory store or in-memory SQLite) injected via DomainEventsPlugin::with_store(...); pass a shared store such as SqlDomainEventStore on a shared database (with domain-events-sql) for multi-process safety, or set fabric.allow_process_local = [\"domain_events\"]"
         } else {
-            "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass a shared DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"domain_events\"]"
+            #[cfg(feature = "domain-events-sql")]
+            let uses_seaorm = probe.is_registered::<SeaOrmPlugin>();
+            #[cfg(not(feature = "domain-events-sql"))]
+            let uses_seaorm = false;
+            if uses_seaorm {
+                "domain_events uses SeaOrmPlugin backed by an in-memory SQLite database, which is process-local; point database.url at a shared database for multi-process safety, or set fabric.allow_process_local = [\"domain_events\"]"
+            } else {
+                "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass a shared DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"domain_events\"]"
+            }
         };
-        Some(kxed_core::ProcessLocalUse::new(
+        Ok(Some(kxed_core::ProcessLocalUse::new(
             kxed_core::ProcessLocalSurface::DomainEvents,
             reason,
-        ))
+        )))
     }
 
     /// 预检阶段拦截「启用且配了出站路由却无任何投递通道」的配置，防止静默退回 `NoopTransport` 丢事件。

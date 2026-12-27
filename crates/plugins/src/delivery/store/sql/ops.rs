@@ -4,6 +4,10 @@ use crate::delivery::{BundleRelease, PackRelease, RevocationList, RuntimeRelease
 use bytes::Bytes;
 
 impl DeliveryStore for SqlDeliveryStore {
+    fn is_process_local(&self) -> bool {
+        crate::seaorm::is_connection_process_local(&self.db)
+    }
+
     fn put_bundle(&self, record: BundleRelease) -> DeliveryStoreFuture<'_, ()> {
         Box::pin(self.insert_bundle(record))
     }

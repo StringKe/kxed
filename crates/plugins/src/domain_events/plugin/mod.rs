@@ -245,7 +245,7 @@ impl Plugin for DomainEventsPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        Ok(self.process_local_use(probe).into_iter().collect())
+        Ok(self.process_local_use(probe)?.into_iter().collect())
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {

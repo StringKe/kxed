@@ -91,6 +91,10 @@ impl SqlLedgerStore {
 }
 
 impl LedgerStore for SqlLedgerStore {
+    fn is_process_local(&self) -> bool {
+        kxed_plugins::seaorm::is_connection_process_local(&self.database)
+    }
+
     fn claim_group<'a>(
         &'a self,
         group_id: &'a str,
