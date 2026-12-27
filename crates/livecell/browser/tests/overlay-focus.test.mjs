@@ -156,6 +156,16 @@ test('advanced search modal traps Tab, preserves draft across client tabs, and h
   })
 })
 
+test('opening a dialog skips the help mark before the first control, and Tab still reaches it', async () => {
+  const body = MODAL.replace('<input id="v0">', '<button id="help" type="button" class="kxed-field-tooltip">?</button><input id="v0">')
+  await within(body, async (page) => {
+    await page.click('#trigger')
+    await focused(page, 'v0')
+    await press(page, 'Shift+Tab')
+    await focused(page, 'help')
+  })
+})
+
 const SIDEBAR = `
   <div id="layout" class="kxed-panel" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true" x-data="kxedSidebar()" x-on:keydown.escape.window="close()" x-on:keydown.tab.window="trap($event)" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
     <button id="toggle" type="button" x-ref="toggle" x-on:click="toggle()">menu</button>

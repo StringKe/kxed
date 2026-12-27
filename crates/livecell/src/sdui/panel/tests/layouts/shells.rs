@@ -83,7 +83,7 @@ fn app_layout_renders_app_launcher_divider_and_rejects_unsafe_href() {
     let trigger = region(topbar, "class=\"kxed-launcher-trigger\"", "</a>");
     assert!(trigger.contains("href=\"/apps\""), "{trigger}");
     assert!(trigger.contains("aria-label=\"应用启动器\""), "{trigger}");
-    assert!(trigger.contains("title=\"应用启动器\""), "{trigger}");
+    assert!(!trigger.contains(" title="), "{trigger}");
     assert!(
         trigger.contains("data-livecell-external=\"true\""),
         "{trigger}"

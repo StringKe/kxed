@@ -28,7 +28,6 @@ macro_rules! theme_script_with_default {
     var label = btn.getAttribute(showing ? 'data-kxed-hide-label' : 'data-kxed-show-label') || (showing ? 'Hide' : 'Show')
     btn.setAttribute('aria-pressed', showing ? 'true' : 'false')
     btn.setAttribute('aria-label', label)
-    btn.setAttribute('title', label)
   })
   // 鼠标点显示键时焦点留在输入框，键盘 Tab 仍能聚焦到它。
   document.addEventListener('mousedown', function (event) {

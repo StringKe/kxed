@@ -356,15 +356,23 @@ test('排序链接与全选框不撑高表头行，和同密度数据行等高',
     all: th('<button type="button" role="checkbox" class="kxed-table-select-all"></button>') + th(sort),
   }
   await within(body, ['table-view'], async (page) => {
-    for (const [density, theme] of [['middle', ''], ['large', ''], ['small', ''], ['small', 'kxed-density-compact']]) {
-      const got = await page.locator('table').evaluate((table, [value, name, cases]) => {
-        table.dataset.density = value
-        table.parentElement.className = name
-        return Object.entries(cases).map(([label, html]) => {
-          table.tHead.rows[0].innerHTML = html
-          return [label, table.rows[0].getBoundingClientRect().height, table.rows[1].getBoundingClientRect().height]
-        })
-      }, [density, theme, heads])
+    for (const [density, theme] of [
+      ['middle', ''],
+      ['large', ''],
+      ['small', ''],
+      ['small', 'kxed-density-compact'],
+    ]) {
+      const got = await page.locator('table').evaluate(
+        (table, [value, name, cases]) => {
+          table.dataset.density = value
+          table.parentElement.className = name
+          return Object.entries(cases).map(([label, html]) => {
+            table.tHead.rows[0].innerHTML = html
+            return [label, table.rows[0].getBoundingClientRect().height, table.rows[1].getBoundingClientRect().height]
+          })
+        },
+        [density, theme, heads],
+      )
       for (const [label, head, row] of got) {
         // 高密度主题的行盒比 20px 的勾选框矮，带全选框的行本就随勾选框撑高。
         if (label === 'all' && theme) continue

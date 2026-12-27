@@ -225,8 +225,7 @@ pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> String {
         .alpine("x-on:click", "reveal=!reveal")
         .alpine("x-on:mousedown.prevent", "reveal")
         .alpine(":aria-pressed", "reveal ? 'true' : 'false'")
-        .alpine(":aria-label", toggle_label.clone())
-        .alpine(":title", toggle_label);
+        .alpine(":aria-label", toggle_label);
     super::reveal::html(&button)
 }
 

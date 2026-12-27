@@ -104,12 +104,12 @@ export function focusLost(event: Event): boolean {
   return event.target === document.body || event.target === document.documentElement
 }
 
-// 打开时的落点：[data-autofocus]，否则面板内第一个可见的可聚焦元素（标题栏的关闭键不算），都没有时落在面板自己。
+// 打开时的落点：[data-autofocus]，否则面板内第一个可见的可聚焦元素，都没有时落在面板自己。标题栏关闭键与问号说明不算：问号一聚焦就弹出说明，会盖住弹窗标题。
 export function entryTarget(panel: HTMLElement | undefined): HTMLElement | undefined {
   if (!panel) return undefined
   const marked = panel.querySelector<HTMLElement>('[data-autofocus]')
   if (marked && painted(marked)) return marked
-  return visibleFocusables(panel).find((item) => !item.classList.contains('kxed-close-button')) ?? panel
+  return visibleFocusables(panel).find((item) => !item.matches('.kxed-close-button, .kxed-field-tooltip')) ?? panel
 }
 
 // 只处理本面板（或焦点丢到 body）的 Tab，嵌套浮层的 Tab 交给内层。

@@ -217,7 +217,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 - Alpine CSP 组件包括 `kxedDisclosure`、`kxedPicker`、`kxedDrawer`、`kxedHover`、`kxedMenu` 和 `kxedSubmenu`。选择器委托 `kxed:picker-keys` 处理键盘交互。
 - 模态打开时，`:root[data-kxed-scroll-lock]` 锁定背景滚动。
-- 模态浮层（`Modal`、`Drawer`、高级筛选弹窗与抽屉、576px 以下的查询抽屉、窄屏主导航侧栏）打开时焦点落在 `[data-autofocus]` 元素，没有则落在第一个可见的可聚焦元素（标题栏关闭键除外）；Tab 在浮层内首尾相接；Esc 在焦点于浮层内或已落到 `body` 时都关闭浮层，关闭后焦点回到触发键。
+- 模态浮层（`Modal`、`Drawer`、高级筛选弹窗与抽屉、576px 以下的查询抽屉、窄屏主导航侧栏）打开时焦点落在 `[data-autofocus]` 元素，没有则落在第一个可见的可聚焦元素（标题栏关闭键与问号说明除外，两者仍能用 Tab 到达）；Tab 在浮层内首尾相接；Esc 在焦点于浮层内或已落到 `body` 时都关闭浮层，关闭后焦点回到触发键。
 - 顶栏下拉（应用切换器、时区、用户菜单、主题）同一时间只开一个，后开的立即收起前一个，不播离场过渡。
 - 样式见 `overlay.css` 和 `menu.css`，进出场动画见[动效表](SDUI.md#动效)。
 
@@ -313,7 +313,7 @@ fn order_overlays(id: u64) {
 
 - **滚动与焦点** 把选择器放进有横向滚动条的表格，或放进带滚动区的弹窗后，滚到边缘再打开。验证菜单、气泡与提示箭头仍指向触发器，按 Esc 后焦点回到触发器。自定义外壳不要额外裁切浮层。
 - **方位定位** `OverlayPlacement`（`Bottom`/`Top`/`Start`/`End`）写 `data-placement`，打开后由 runtime 用 Floating UI 定位成 `position: fixed`，越出 `overflow` 裁切，空间不够时翻转或沿视口边平移。
-- `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
+- `Action` 的 Modal 打开时焦点落在第一个输入或按钮（标题栏关闭键与问号说明除外）；点遮罩默认关闭，表单值与本次打开时的快照不同就拦截并抖动提示（服务端回写确认改值后仍拦截，提交成功或取消后下次打开重新取快照），`close_on_backdrop_click()` 显式允许则不拦截，`without_close_on_backdrop_click()` 显式禁止。侧滑抽屉形态仍默认不关含输入字段的表单。
 - 确认气泡 `Popconfirm` 的按钮与 Modal 页脚同一档，面板有统一最小宽度（`--kxed-popconfirm-min-width`）；`width("20rem")` 指定面板宽度（只放行数字加单位的 CSS 长度），设置后不再受最小宽度约束。
 - 通知栈默认在视口右上角、顶栏下方，没有顶栏的页面贴视口顶。它会短暂盖住页头右侧的操作键，通知之间的空隙可以点穿。改位置见[反馈](#反馈)的「通知位置」。
 - **关闭控制** Drawer（事件由 `DrawerToggle::from_event` 解析）与 Modal 均支持 `without_close_on_escape`、`without_close_on_backdrop` 与 `without_close_button`。

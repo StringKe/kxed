@@ -316,6 +316,7 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
               <th class="kxed-table-header-cell">订单</th>
               <th class="kxed-table-header-cell">金额</th>
               <th class="kxed-table-header-cell">数量</th>
+              <th class="kxed-table-header-cell">排序</th>
             </tr>
           </thead>
           <tbody class="kxed-table-body">
@@ -324,12 +325,14 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
               <td class="kxed-table-cell">ORD-1<input type="checkbox" role="switch" checked /></td>
               <td class="kxed-table-cell kxed-table-number">¥1,200.50</td>
               <td class="kxed-table-cell kxed-table-number">3</td>
+              <td class="kxed-table-cell kxed-table-number" data-numeric="false">10</td>
             </tr>
             <tr class="kxed-table-row">
               <td class="kxed-table-cell"><input id="chk-2" type="checkbox" data-kxed-row-select /></td>
               <td class="kxed-table-cell">ORD-2<input type="checkbox" role="switch" checked /></td>
               <td class="kxed-table-cell kxed-table-number">¥300.25</td>
               <td class="kxed-table-cell kxed-table-number">2</td>
+              <td class="kxed-table-cell kxed-table-number" data-numeric="false">20</td>
             </tr>
           </tbody>
         </table>
@@ -352,6 +355,7 @@ test('selection stats bar updates selected row count and live sums of .kxed-tabl
     assert.doesNotMatch(state.text, /已选/)
     assert.match(state.text, /1,500\.75/)
     assert.match(state.text, /5/)
+    assert.doesNotMatch(state.text, /排序/)
 
     await page.uncheck('#chk-1')
     await page.uncheck('#chk-2')

@@ -90,8 +90,7 @@ impl TimezoneSwitch {
         let trigger_attrs = dropdown::trigger(
             AttrBag::new()
                 .class("kxed-timezone-switch-trigger")
-                .aria("label", &aria)
-                .title(current_label),
+                .aria("label", &aria),
             &ids,
         );
         let panel_attrs = dropdown::panel(

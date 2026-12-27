@@ -110,7 +110,6 @@ impl PanelLayout {
                                 crate::sdui::CloseVariant::Subtle,
                                 AttrBag::new()
                                     .class(close_class)
-                                    .title(close_label_ref)
                                     .attr("x-on:click", "close()"),
                             )}
                         }

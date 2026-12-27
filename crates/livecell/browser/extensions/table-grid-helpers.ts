@@ -306,7 +306,8 @@ export function updateSelectionStats(table: HTMLTableElement) {
   for (const row of selectedRows) {
     for (let colIdx = 0; colIdx < row.cells.length; colIdx += 1) {
       const cell = row.cells[colIdx]
-      if (!cell.matches('.kxed-table-number, [data-numeric="true"]')) continue
+      // data-numeric="false" 用于排序号这类相加没有意义的数值列。
+      if (!cell.matches('.kxed-table-number:not([data-numeric="false"]), [data-numeric="true"]')) continue
       const parsed = parseNumericCell(extractPrimaryCellText(cell))
       if (!parsed) continue
       const existing = sums.get(colIdx)

@@ -217,7 +217,6 @@ impl AppLayout {
                 class="kxed-launcher-trigger"
                 href={url}
                 aria-label={label}
-                title={label}
                 data-livecell-external="true"
             >
                 {crate::sdui::icons::grid()}

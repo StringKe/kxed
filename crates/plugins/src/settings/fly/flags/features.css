@@ -127,7 +127,7 @@
   overflow-wrap: anywhere;
   border-radius: var(--kxed-radius-sm, var(--kxed-radius));
   padding: 0.0625rem 0.375rem;
-  background: var(--kxed-gray-1);
+  background: var(--kxed-code-bg);
   color: var(--kxed-muted);
   font-family: var(--kxed-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--kxed-font-size-xs);

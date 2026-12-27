@@ -651,7 +651,7 @@
   - 新增 `SelectOption::dot(Color)`、`SelectOption::icon(..)`，选中后触发键沿用同一个前缀。
   - 新增 `Select::unique_across_items()`，Repeater 里别的条目已选的值在本条面板置灰。
   - `Repeater::max_items` 改为接受常量或闭包。
-  - Repeater、Builder 的复制键补上 tooltip。看图标就懂的控件不带悬停说明，只留可访问名：表头全选框、列设置里的左右移动键、条目的上下移、删除与折叠键、密码显示键、主题切换、通知铃铛和侧栏收起键。
+  - Repeater、Builder 的复制键补上 tooltip。看图标就懂的控件不带悬停说明，只留可访问名：表头全选框、列设置里的左右移动键、条目的上下移、删除与折叠键、密码显示键、主题切换、通知铃铛、侧栏收起键、窄屏抽屉关闭键、顶栏工作台入口和时区切换键。
 
 - **Livecell 自定义页面可渲染排版文本并改写复制键「已复制」文案（`kxed-livecell`：`sdui::display`、`sdui::actions`）**。
   - 新增公开 `TextBlock` 与 `TextWeight`（`size`、`weight`、`dimmed`、`span`、`truncate`，字号与字重走 token），并把 `CopyButton::copied()` 改名为公开的 `copied_label()`，不保留旧名。
@@ -1453,6 +1453,8 @@
 
 - **保存确认后内容不再被静默丢掉（`kxed-livecell`：`fly`）**。浏览器随确认事件重发的未变字段、远程选项搜索此前会清掉 `EditPage` 与 `CreatePage` 的待确认内容，点确认后弹窗关闭却没有写入。现在只有字段值真的变了才作废待确认内容。确认到达时没有待确认内容，`EditPage`、`CreatePage` 与 `FlyForm::confirm_save_and_reload` 在表单错误处提示重新提交（文案键 `fly-confirm-expired`）。
 - **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。
+- **弹窗打开时不再自动弹出字段的问号说明（`kxed-livecell`：`browser`）**。弹窗、抽屉与侧栏的初始焦点跳过问号按钮，落到第一个控件。问号按钮仍能用 Tab 到达，聚焦时照常显示说明。
+- **数值列可以不计入选中合计（`kxed-livecell`：`sdui::table`、`browser`）**。列写 `.extra_attribute("data-numeric", "false")` 后，勾选行时不再对它求和，用于排序号、权重这类列。
 
 - **动态 gRPC 强制字段编号基线校验与已删编号保留（`kxed-plugins`：`rpc-grpc`）**。`GrpcProceduresPlugin` 不再仅按字段名字母序隐式分配 Protobuf 字段号：默认要求通过 `.with_field_numbers_json(...)` 传入检入仓库的字段编号基线（缺失或基线不兼容时在 `check_config` 与 `build` 明确报错阻断，框架不隐式写盘），已有字段沿用旧号、已删编号自动并入 `reserved` 永不复用、新增字段从 `max + 1` 追加；提供 `export_field_numbers_json` / `.field_numbers_json()` 导出基线，仅同步替换或测试场景可显式调用 `.with_ephemeral_field_numbers()` 跳过基线校验。见[动态 gRPC](crates/plugins/docs/RPC-GRPC.md)。
 
