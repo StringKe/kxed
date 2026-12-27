@@ -1,6 +1,6 @@
 //! 零拷贝 HTML 元素树解析器，提取 `id` 与 `data-livecell-key`/`data-kx-key` 供区域增量 Diff 使用。
 
-use super::super::html::html_unescape;
+use super::super::html::{html_unescape, is_void_tag};
 use std::collections::HashMap;
 
 #[derive(Debug)]
@@ -41,7 +41,7 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
     let bytes = html.as_bytes();
     let len = bytes.len();
     let mut nodes: Vec<HtmlNode> = Vec::new();
-    let mut stack: Vec<(usize, String)> = Vec::new();
+    let mut stack: Vec<(usize, &str)> = Vec::new();
     let mut ref_counts: HashMap<String, usize> = HashMap::new();
     let mut root: Option<usize> = None;
     let mut template_depth: usize = 0;
@@ -68,13 +68,13 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
         if bytes[i + 1] == b'/' {
             let close_start = i;
             let end = html[i + 2..].find('>')?;
-            let tag_name = html[i + 2..i + 2 + end].trim().to_ascii_lowercase();
+            let close_name = html[i + 2..i + 2 + end].trim();
             let close_end = i + 2 + end + 1;
             let (node_idx, expected_tag) = stack.pop()?;
-            if expected_tag != tag_name {
+            if !expected_tag.eq_ignore_ascii_case(close_name) {
                 return None;
             }
-            if expected_tag == "template" {
+            if expected_tag.eq_ignore_ascii_case("template") {
                 template_depth = template_depth.saturating_sub(1);
             }
             nodes[node_idx].close_start = close_start;
@@ -97,7 +97,7 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
             i += 1;
             continue;
         }
-        let tag_name = html[name_start..name_end].to_ascii_lowercase();
+        let tag_name = &html[name_start..name_end];
         let (open_end, self_closing, id_ref, key_ref) = scan_open_tag(html, name_end)?;
         // `<template>` 内部节点不在浏览器 `querySelectorAll` 可见树内，不计入页内唯一性。
         // 同时带有 `id` 与 key 的元素两边都计数，与浏览器按 `key:` 查找时的唯一性口径一致。
@@ -130,16 +130,22 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
             root = Some(node_idx);
         }
 
-        if self_closing || is_void_tag(&tag_name) {
+        if self_closing || is_void_tag(tag_name) {
             i = open_end;
             continue;
         }
 
-        if tag_name == "script" || tag_name == "style" {
-            let close_tag = format!("</{tag_name}");
+        let raw_close = if tag_name.eq_ignore_ascii_case("script") {
+            Some("</script")
+        } else if tag_name.eq_ignore_ascii_case("style") {
+            Some("</style")
+        } else {
+            None
+        };
+        if let Some(close_tag) = raw_close {
             let mut search = open_end;
             let found = loop {
-                let rel_pos = find_ascii_case_insensitive(&html[search..], &close_tag)?;
+                let rel_pos = find_ascii_case_insensitive(&html[search..], close_tag)?;
                 let abs = search + rel_pos;
                 let after = abs + close_tag.len();
                 if after < len && (bytes[after] == b'>' || bytes[after].is_ascii_whitespace()) {
@@ -154,7 +160,7 @@ pub(super) fn parse_tree(html: &str) -> Option<ParsedTree<'_>> {
             continue;
         }
 
-        if tag_name == "template" {
+        if tag_name.eq_ignore_ascii_case("template") {
             template_depth += 1;
         }
         stack.push((node_idx, tag_name));
@@ -272,26 +278,6 @@ fn scan_open_tag(
         }
     }
     None
-}
-
-fn is_void_tag(tag: &str) -> bool {
-    matches!(
-        tag,
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
 }
 
 fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {

@@ -273,10 +273,10 @@ pub(super) fn next_scan_event<'a>(
             let Some(gt) = find_tag_end(rest) else {
                 return ScanEvent::Abort;
             };
-            let tag_lower = rest[2..gt].trim().to_ascii_lowercase();
-            if tag_lower == "template" {
+            let close_name = rest[2..gt].trim();
+            if close_name.eq_ignore_ascii_case("template") {
                 state.template_depth = state.template_depth.saturating_sub(1);
-            } else if tag_lower == "svg" {
+            } else if close_name.eq_ignore_ascii_case("svg") {
                 state.svg_depth = state.svg_depth.saturating_sub(1);
             }
             cursor = pos + gt + 1;
@@ -289,12 +289,11 @@ pub(super) fn next_scan_event<'a>(
                 return ScanEvent::Abort;
             };
             let tag_open = &rest[..=open_gt];
-            let tag_lower = tag_name.to_ascii_lowercase();
             let self_closing = tag_open[..open_gt].trim_end().ends_with('/');
             if !self_closing {
-                if tag_lower == "template" {
+                if tag_name.eq_ignore_ascii_case("template") {
                     state.template_depth = state.template_depth.saturating_add(1);
-                } else if tag_lower == "svg" {
+                } else if tag_name.eq_ignore_ascii_case("svg") {
                     state.svg_depth = state.svg_depth.saturating_add(1);
                 }
             }
@@ -307,7 +306,7 @@ pub(super) fn next_scan_event<'a>(
                         return ScanEvent::Abort;
                     }
                 }
-                state.pending_raw_close = raw_text_close_tag(&tag_lower);
+                state.pending_raw_close = raw_text_close_tag(tag_name);
                 return ScanEvent::ElementSlot {
                     static_end: pos,
                     slot_ids,
@@ -316,7 +315,7 @@ pub(super) fn next_scan_event<'a>(
                     in_template: state.template_depth > 0,
                 };
             }
-            if let Some(close_needle) = raw_text_close_tag(&tag_lower) {
+            if let Some(close_needle) = raw_text_close_tag(tag_name) {
                 let Some(after_raw) = skip_raw_text_body(html, pos + open_gt + 1, close_needle)
                 else {
                     return ScanEvent::Abort;

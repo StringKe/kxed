@@ -115,24 +115,21 @@ pub(super) fn raw_text_close_tag(tag: &str) -> Option<&'static str> {
     }
 }
 
-pub(super) fn is_void_tag(tag_lower: &str) -> bool {
-    matches!(
-        tag_lower,
-        "area"
-            | "base"
-            | "br"
-            | "col"
-            | "embed"
-            | "hr"
-            | "img"
-            | "input"
-            | "link"
-            | "meta"
-            | "param"
-            | "source"
-            | "track"
-            | "wbr"
-    )
+pub(super) fn is_void_tag(tag: &str) -> bool {
+    tag.eq_ignore_ascii_case("area")
+        || tag.eq_ignore_ascii_case("base")
+        || tag.eq_ignore_ascii_case("br")
+        || tag.eq_ignore_ascii_case("col")
+        || tag.eq_ignore_ascii_case("embed")
+        || tag.eq_ignore_ascii_case("hr")
+        || tag.eq_ignore_ascii_case("img")
+        || tag.eq_ignore_ascii_case("input")
+        || tag.eq_ignore_ascii_case("link")
+        || tag.eq_ignore_ascii_case("meta")
+        || tag.eq_ignore_ascii_case("param")
+        || tag.eq_ignore_ascii_case("source")
+        || tag.eq_ignore_ascii_case("track")
+        || tag.eq_ignore_ascii_case("wbr")
 }
 
 pub(super) fn find_case_insensitive(haystack: &str, needle_lower: &str) -> Option<usize> {
@@ -247,13 +244,12 @@ pub(super) fn find_matching_text_end(
             let tag_name = read_tag_name(html, pos + 1);
             let open_gt = find_tag_end(rest)?;
             let tag_open = &rest[..=open_gt];
-            let tag_lower = tag_name.to_ascii_lowercase();
             let self_closing = tag_open[..open_gt].trim_end().ends_with('/');
-            if let Some(close_needle) = raw_text_close_tag(&tag_lower) {
+            if let Some(close_needle) = raw_text_close_tag(tag_name) {
                 cursor = skip_raw_text_body(html, pos + open_gt + 1, close_needle)?;
                 continue;
             }
-            if !self_closing && !is_void_tag(&tag_lower) {
+            if !self_closing && !is_void_tag(tag_name) {
                 el_depth += 1;
             }
             cursor = pos + open_gt + 1;

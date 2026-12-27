@@ -283,20 +283,22 @@ fn diff_keyed_children(
             }
         }
     }
-    // 第二阶段：正序插入全部新节点，before 同样仅锚定后方首个留存节点或 tail_anchor（原 DOM 已存在）。
-    for (idx, &(r, nc)) in new_order.iter().enumerate() {
-        if !old_by_ref.contains_key(r) {
-            let anchor = new_order[idx + 1..]
-                .iter()
-                .find(|&&(nr, _)| old_by_ref.contains_key(nr))
-                .map(|&(nr, _)| nr)
-                .or(tail_anchor);
-            ops.push(PatchOp::RegionInsert {
-                parent: parent_ref.to_owned(),
-                before: anchor.map(str::to_owned),
-                html: new_tree.slice(nc).to_owned(),
-            });
+    // 第二阶段：O(N) 倒序计算后方首个留存锚点，再正序发出全部新节点插入指令，保持与原 DOM 锚点语义一致。
+    let mut pending_inserts: Vec<(Option<&str>, usize)> = Vec::new();
+    let mut next_existing: Option<&str> = tail_anchor;
+    for &(r, nc) in new_order.iter().rev() {
+        if old_by_ref.contains_key(r) {
+            next_existing = Some(r);
+        } else {
+            pending_inserts.push((next_existing, nc));
         }
+    }
+    for (anchor, nc) in pending_inserts.into_iter().rev() {
+        ops.push(PatchOp::RegionInsert {
+            parent: parent_ref.to_owned(),
+            before: anchor.map(str::to_owned),
+            html: new_tree.slice(nc).to_owned(),
+        });
     }
 
     for &(r, nc) in &new_order {

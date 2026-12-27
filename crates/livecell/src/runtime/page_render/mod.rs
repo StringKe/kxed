@@ -85,7 +85,20 @@ pub(in crate::runtime) fn render_page<'a>(
     let page = ctx.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
     let recovery_proofs = std::sync::Mutex::new(std::collections::BTreeMap::new());
-    let mut body_buf = HtmlBuffer::with_capacity(512);
+    let mut out = HtmlBuffer::with_capacity(512);
+    out.push_static("<div id=\"lc-");
+    out.push_attr_escaped(page);
+    out.push_static("\" data-livecell-id=\"");
+    out.push_attr_escaped(page);
+    out.push_static("\"");
+    if let Some(push) = push_transport {
+        out.push_static(" data-livecell-push-override=\"");
+        out.push_static(push.as_str());
+        out.push_static("\"");
+    }
+    let open_tag_insert_pos = out.len();
+    out.push_static(">");
+
     let mut asset_collector = AssetCollector::new();
     let (((block_snapshot, sensitive), rendered), local) = crate::store::local::collect(|| {
         crate::store::rendered::collect(|| {
@@ -96,7 +109,7 @@ pub(in crate::runtime) fn render_page<'a>(
                     .with_restore(restore)
                     .with_recovery_proofs(&recovery_proofs);
                 with_runtime(reactive, || {
-                    let mut sink = RenderSink::new(&mut body_buf, &mut asset_collector);
+                    let mut sink = RenderSink::new(&mut out, &mut asset_collector);
                     component.render(render_ctx, &mut sink);
                     component.snapshot(render_ctx)
                 })
@@ -108,60 +121,50 @@ pub(in crate::runtime) fn render_page<'a>(
     *collections = rendered;
 
     let mut store_truncated = false;
-    let store_script = if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
+    if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
         let paths: Vec<String> = known_sensitive.iter().cloned().collect();
         let redacted = crate::store::sensitive::redact(field_store, &paths);
         let store = redacted.as_ref().unwrap_or(field_store);
         let unpinned = crate::store::snapshot(store);
         let store = unpinned.as_ref().unwrap_or(store);
-        encode_json_script(store, max_store_bytes).or_else(|| {
+        if !push_json_script(&mut out, store, max_store_bytes) {
             store_truncated = true;
-            let stripped = long.strip(store)?;
-            encode_json_script(&stripped, max_store_bytes)
-        })
-    } else {
-        None
-    };
-
-    let mut out = HtmlBuffer::with_capacity(body_buf.len() + 128);
-    out.push_static("<div id=\"lc-");
-    out.push_attr_escaped(page);
-    out.push_static("\" data-livecell-id=\"");
-    out.push_attr_escaped(page);
-    out.push_static("\"");
-    if let Some(push) = push_transport {
-        out.push_static(" data-livecell-push-override=\"");
-        out.push_static(push.as_str());
-        out.push_static("\"");
-    }
-    let proofs = recovery_proofs
-        .into_inner()
-        .unwrap_or_else(|e| e.into_inner());
-    if !proofs.is_empty() {
-        let encoded = proofs
-            .into_iter()
-            .map(|(scope, proof)| format!("{scope}={proof}"))
-            .collect::<Vec<_>>()
-            .join(",");
-        out.push_static(" data-livecell-recovery-proof=\"");
-        out.push_attr_escaped(&encoded);
-        out.push_static("\"");
-    }
-    if store_truncated {
-        out.push_static(" data-livecell-store-truncated=\"1\"");
-    }
-    out.push_static(">");
-    out.push_raw(body_buf.as_str());
-    if let Some(script) = store_script {
-        out.push_raw(&script);
+            if let Some(stripped) = long.strip(store) {
+                let _ = push_json_script(&mut out, &stripped, max_store_bytes);
+            }
+        }
     }
     if !local.is_empty() {
-        out.push_raw(&local_fields_script(&local));
+        push_local_fields_script(&mut out, &local);
     }
     out.push_static("</div>");
 
+    let proofs = recovery_proofs
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner());
+    let mut html = out.into_string();
+    if !proofs.is_empty() || store_truncated {
+        let mut extra = HtmlBuffer::with_capacity(64);
+        if !proofs.is_empty() {
+            extra.push_static(" data-livecell-recovery-proof=\"");
+            for (idx, (scope, proof)) in proofs.into_iter().enumerate() {
+                if idx > 0 {
+                    extra.push_static(",");
+                }
+                extra.push_attr_escaped(&scope);
+                extra.push_static("=");
+                extra.push_attr_escaped(&proof);
+            }
+            extra.push_static("\"");
+        }
+        if store_truncated {
+            extra.push_static(" data-livecell-store-truncated=\"1\"");
+        }
+        html.insert_str(open_tag_insert_pos, extra.as_str());
+    }
+
     RenderedPage {
-        html: out.into_string(),
+        html,
         view_assets: asset_collector.finish(),
         snapshot: block_snapshot,
     }
@@ -169,30 +172,38 @@ pub(in crate::runtime) fn render_page<'a>(
 
 /// 把 `field_store` 序列化成浏览器可 `JSON.parse` 的 raw-text script 节点。
 /// 返回 `None` 表示超出预算：调用方剔除长字段再试，仍超出则省略该块；两种情况都标记 truncated 让恢复 fail-loud。
+#[cfg(test)]
 pub(crate) fn encode_json_script(store: &serde_json::Value, max_bytes: usize) -> Option<String> {
+    let mut buf = HtmlBuffer::with_capacity(128);
+    push_json_script(&mut buf, store, max_bytes).then(|| buf.into_string())
+}
+
+fn push_json_script(out: &mut HtmlBuffer, store: &serde_json::Value, max_bytes: usize) -> bool {
     let json = serde_json::to_string(store).expect("field store always serializes");
     if json.len() > max_bytes {
-        return None;
+        return false;
     }
-    let body = escape_raw_text(&json);
-    Some(format!(
-        "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">{body}</script>"
-    ))
+    out.push_static(
+        "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">",
+    );
+    push_escaped_raw_text(out, &json);
+    out.push_static("</script>");
+    true
 }
 
 /// 选中后不必通知服务端的字段路径，浏览器据此决定点选是只写本地还是发命令。
-fn local_fields_script(paths: &[String]) -> String {
+fn push_local_fields_script(out: &mut HtmlBuffer, paths: &[String]) {
     let json = serde_json::to_string(paths).expect("field paths always serialize");
-    let body = escape_raw_text(&json);
-    format!(
-        "<script type=\"application/json\" data-livecell-local data-livecell-key=\"lc-local\">{body}</script>"
-    )
+    out.push_static(
+        "<script type=\"application/json\" data-livecell-local data-livecell-key=\"lc-local\">",
+    );
+    push_escaped_raw_text(out, &json);
+    out.push_static("</script>");
 }
 
 /// script raw-text 里 `</` 会提前闭合元素、`<!--` 会切换解析状态；JSON 字符串内换成 `\u003c` 转义后 `JSON.parse` 结果不变。
-fn escape_raw_text(content: &str) -> String {
+fn push_escaped_raw_text(out: &mut HtmlBuffer, content: &str) {
     let bytes = content.as_bytes();
-    let mut output = String::with_capacity(content.len());
     let mut cursor = 0;
     while let Some(relative) = content[cursor..].find('<') {
         let index = cursor + relative;
@@ -201,16 +212,15 @@ fn escape_raw_text(content: &str) -> String {
             || (next == Some(b'!')
                 && bytes.get(index + 2) == Some(&b'-')
                 && bytes.get(index + 3) == Some(&b'-'));
-        output.push_str(&content[cursor..index]);
+        out.push_raw(&content[cursor..index]);
         if hazardous {
-            output.push_str("\\u003c");
+            out.push_static("\\u003c");
         } else {
-            output.push('<');
+            out.push_static("<");
         }
         cursor = index + 1;
     }
-    output.push_str(&content[cursor..]);
-    output
+    out.push_raw(&content[cursor..]);
 }
 
 /// 单页有界增量 Patch 历史环：支持断线重连按 `last_applied_seq` 精准补发，超出容量或字节预算时淘汰旧帧并由调用方回退 `FullSync`。

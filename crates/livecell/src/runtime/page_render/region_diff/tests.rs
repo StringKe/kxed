@@ -144,3 +144,50 @@ fn template_contents_excluded_and_dual_id_key_counted_for_uniqueness() {
     let new_dual = r#"<div id="lc-p1"><div id="x" data-livecell-key="k1">a</div><div data-livecell-key="k1">b2</div></div>"#;
     assert_eq!(diff_html_regions(old_dual, new_dual), None);
 }
+
+#[test]
+fn large_batch_interleaved_inserts_preserve_forward_order_and_surviving_anchors() {
+    let mut old = String::from(r#"<div id="lc-p1"><ul id="list">"#);
+    old.push_str(r#"<li data-livecell-key="s0">s0</li>"#);
+    old.push_str(r#"<li data-livecell-key="s1">s1</li>"#);
+    old.push_str(r#"<li data-livecell-key="s2">s2</li>"#);
+    old.push_str("</ul></div>");
+
+    let mut new = String::from(r#"<div id="lc-p1"><ul id="list">"#);
+    for i in 0..200 {
+        new.push_str(&format!(r#"<li data-livecell-key="a{i}">a{i}</li>"#));
+    }
+    new.push_str(r#"<li data-livecell-key="s0">s0</li>"#);
+    for i in 0..200 {
+        new.push_str(&format!(r#"<li data-livecell-key="b{i}">b{i}</li>"#));
+    }
+    new.push_str(r#"<li data-livecell-key="s1">s1</li>"#);
+    for i in 0..200 {
+        new.push_str(&format!(r#"<li data-livecell-key="c{i}">c{i}</li>"#));
+    }
+    new.push_str(r#"<li data-livecell-key="s2">s2</li>"#);
+    new.push_str("</ul></div>");
+
+    let ops = diff_html_regions(&old, &new).expect("batch insert diff must succeed");
+    assert_eq!(ops.len(), 600);
+    for (idx, op) in ops.iter().enumerate() {
+        let (expected_before, expected_key) = if idx < 200 {
+            ("key:s0", format!("a{idx}"))
+        } else if idx < 400 {
+            ("key:s1", format!("b{}", idx - 200))
+        } else {
+            ("key:s2", format!("c{}", idx - 400))
+        };
+        assert!(
+            matches!(
+                op,
+                PatchOp::RegionInsert {
+                    parent,
+                    before: Some(b),
+                    html,
+                } if parent == "id:list" && b == expected_before && html.contains(&expected_key)
+            ),
+            "unexpected op at {idx}: {op:?}"
+        );
+    }
+}
