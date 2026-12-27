@@ -4,6 +4,7 @@ use super::{CursorPage, ExportAuditEvent, ExportOptions};
 use crate::{CellValue, SpreadsheetError, TabularFormat, TabularSchema};
 use futures_util::stream::BoxStream;
 use kxed_core::http::{Body, HeaderValue, Response, header};
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
@@ -64,18 +65,103 @@ where
     }
 }
 
-pub(super) fn audit_event(
-    options: &ExportOptions,
-    row_count: u64,
+pub(crate) struct CursorTracker {
+    current: Option<String>,
+    seen: HashSet<String>,
+}
+
+impl CursorTracker {
+    pub(crate) fn new(initial: Option<String>) -> Self {
+        let mut seen = HashSet::new();
+        if let Some(cursor) = &initial {
+            seen.insert(cursor.clone());
+        }
+        Self {
+            current: initial,
+            seen,
+        }
+    }
+
+    pub(crate) fn take_current(&mut self) -> Option<String> {
+        self.current.take()
+    }
+
+    pub(crate) fn advance(&mut self, next: Option<String>) -> Result<bool, SpreadsheetError> {
+        match next {
+            Some(cursor) => {
+                if !self.seen.insert(cursor.clone()) {
+                    return Err(SpreadsheetError::InvalidInput(format!(
+                        "export pagination cursor did not advance: `{cursor}`"
+                    )));
+                }
+                self.current = Some(cursor);
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+}
+
+pub(super) struct ExportAuditGuard<Audit>
+where
+    Audit: Fn(ExportAuditEvent),
+{
+    format: TabularFormat,
+    filename: String,
     started: Instant,
-    succeeded: bool,
-) -> ExportAuditEvent {
-    ExportAuditEvent {
-        format: options.format,
-        filename: options.filename.clone(),
-        row_count,
-        elapsed_ms: started.elapsed().as_millis() as u64,
-        succeeded,
+    row_count: u64,
+    on_audit: Arc<Audit>,
+    emitted: bool,
+}
+
+impl<Audit> ExportAuditGuard<Audit>
+where
+    Audit: Fn(ExportAuditEvent),
+{
+    pub(super) fn new(options: &ExportOptions, started: Instant, on_audit: Arc<Audit>) -> Self {
+        Self {
+            format: options.format,
+            filename: options.filename.clone(),
+            started,
+            row_count: 0,
+            on_audit,
+            emitted: false,
+        }
+    }
+
+    pub(super) fn set_row_count(&mut self, row_count: u64) {
+        self.row_count = row_count;
+    }
+
+    pub(super) fn finish_ok(&mut self) {
+        self.emit(true);
+    }
+
+    pub(super) fn finish_err(&mut self) {
+        self.emit(false);
+    }
+
+    fn emit(&mut self, succeeded: bool) {
+        if self.emitted {
+            return;
+        }
+        self.emitted = true;
+        (self.on_audit)(ExportAuditEvent {
+            format: self.format,
+            filename: self.filename.clone(),
+            row_count: self.row_count,
+            elapsed_ms: self.started.elapsed().as_millis() as u64,
+            succeeded,
+        });
+    }
+}
+
+impl<Audit> Drop for ExportAuditGuard<Audit>
+where
+    Audit: Fn(ExportAuditEvent),
+{
+    fn drop(&mut self) {
+        self.emit(false);
     }
 }
 

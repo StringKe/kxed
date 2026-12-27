@@ -1,3 +1,4 @@
+use super::stream::{CursorTracker, ExportAuditGuard, download_response};
 use super::{CursorPage, ExportAuditEvent, ExportOptions};
 use crate::csv::{CsvOptions, CsvWriter};
 use crate::{CellValue, SpreadsheetError, TabularFormat, TabularSchema};
@@ -6,8 +7,6 @@ use kxed_core::http::Response;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Instant;
-
-use super::stream::{audit_event, download_response};
 
 pub(super) async fn export_csv_bytes<T, Fetch, FetchFut, Map>(
     options: &ExportOptions,
@@ -28,10 +27,10 @@ where
     let mut writer = CsvWriter::new(Vec::new(), csv_options);
     let headers: Vec<String> = schema.columns.iter().map(|c| c.title.clone()).collect();
     writer.write_header(&headers)?;
-    let mut cursor = initial_cursor;
+    let mut tracker = CursorTracker::new(initial_cursor);
     let mut total = 0_u64;
     loop {
-        let page = fetch_page(cursor, options.page_size).await?;
+        let page = fetch_page(tracker.take_current(), options.page_size).await?;
         let count = page.items.len() as u64;
         total += count;
         if total > options.max_rows {
@@ -42,9 +41,8 @@ where
         for item in &page.items {
             writer.write_row(&map_row(item))?;
         }
-        match page.next_cursor {
-            Some(next) if count > 0 => cursor = Some(next),
-            _ => break,
+        if !tracker.advance(page.next_cursor)? {
+            break;
         }
     }
     Ok((writer.into_inner()?, total))
@@ -66,18 +64,17 @@ where
     Audit: Fn(ExportAuditEvent) + Send + Sync + 'static,
 {
     let started = Instant::now();
-    let first = fetch_page(initial_cursor, options.page_size).await?;
-    if first.items.len() as u64 > options.max_rows {
-        on_audit(audit_event(
-            &options,
-            first.items.len() as u64,
-            started,
-            false,
-        ));
+    let mut audit = ExportAuditGuard::new(&options, started, on_audit);
+    let mut tracker = CursorTracker::new(initial_cursor);
+    let first = fetch_page(tracker.take_current(), options.page_size).await?;
+    let first_count = first.items.len() as u64;
+    if first_count > options.max_rows {
+        audit.set_row_count(first_count);
         return Err(SpreadsheetError::ExportLimitExceeded {
             max_rows: options.max_rows,
         });
     }
+    let has_more = tracker.advance(first.next_cursor)?;
     let headers: Vec<String> = schema.columns.iter().map(|c| c.title.clone()).collect();
     let header_chunk = encode_csv_header(&headers, &options)?;
     let filename = options.filename.clone();
@@ -85,17 +82,16 @@ where
         options,
         fetch_page,
         map_row,
-        on_audit,
-        started,
-        pending: Some(first),
-        cursor: None,
+        audit,
+        header_chunk: Some(header_chunk),
+        pending_items: Some(first.items),
+        tracker,
+        has_more,
         total_rows: 0,
-        done: false,
+        failed: false,
     };
     let body_stream: BoxStream<'static, Result<Vec<u8>, std::io::Error>> =
-        stream::once(async move { Ok(header_chunk) })
-            .chain(stream::unfold(state, next_csv_chunk))
-            .boxed();
+        stream::unfold(state, next_csv_chunk).boxed();
     Ok(download_response(
         TabularFormat::Csv,
         &filename,
@@ -103,16 +99,20 @@ where
     ))
 }
 
-struct CsvStreamState<T, Fetch, Map, Audit> {
+struct CsvStreamState<T, Fetch, Map, Audit>
+where
+    Audit: Fn(ExportAuditEvent),
+{
     options: ExportOptions,
     fetch_page: Fetch,
     map_row: Map,
-    on_audit: Arc<Audit>,
-    started: Instant,
-    pending: Option<CursorPage<T>>,
-    cursor: Option<String>,
+    audit: ExportAuditGuard<Audit>,
+    header_chunk: Option<Vec<u8>>,
+    pending_items: Option<Vec<T>>,
+    tracker: CursorTracker,
+    has_more: bool,
     total_rows: u64,
-    done: bool,
+    failed: bool,
 }
 
 async fn next_csv_chunk<T, Fetch, FetchFut, Map, Audit>(
@@ -127,63 +127,69 @@ where
     Map: Fn(&T) -> Vec<CellValue>,
     Audit: Fn(ExportAuditEvent),
 {
-    if state.done {
+    if state.failed {
         return None;
     }
-    let page = match state.pending.take() {
-        Some(page) => page,
-        None => match (state.fetch_page)(state.cursor.take(), state.options.page_size).await {
-            Ok(page) => page,
+    if let Some(header) = state.header_chunk.take()
+        && !header.is_empty()
+    {
+        return Some((Ok(header), state));
+    }
+    loop {
+        let items = match state.pending_items.take() {
+            Some(items) => items,
+            None => {
+                if !state.has_more {
+                    state.audit.finish_ok();
+                    return None;
+                }
+                let page =
+                    match (state.fetch_page)(state.tracker.take_current(), state.options.page_size)
+                        .await
+                    {
+                        Ok(page) => page,
+                        Err(error) => {
+                            state.failed = true;
+                            state.audit.finish_err();
+                            return Some((Err(std::io::Error::other(error.to_string())), state));
+                        }
+                    };
+                let count = page.items.len() as u64;
+                if state.total_rows.saturating_add(count) > state.options.max_rows {
+                    state.total_rows = state.total_rows.saturating_add(count);
+                    state.audit.set_row_count(state.total_rows);
+                    state.failed = true;
+                    state.audit.finish_err();
+                    let err = std::io::Error::other(format!(
+                        "export exceeded {} rows",
+                        state.options.max_rows
+                    ));
+                    return Some((Err(err), state));
+                }
+                match state.tracker.advance(page.next_cursor) {
+                    Ok(has_more) => state.has_more = has_more,
+                    Err(error) => {
+                        state.failed = true;
+                        state.audit.finish_err();
+                        return Some((Err(std::io::Error::other(error.to_string())), state));
+                    }
+                }
+                page.items
+            }
+        };
+        if items.is_empty() {
+            continue;
+        }
+        state.total_rows = state.total_rows.saturating_add(items.len() as u64);
+        state.audit.set_row_count(state.total_rows);
+        match encode_csv_rows(&items, &state.map_row, &state.options) {
+            Ok(bytes) if bytes.is_empty() => continue,
+            Ok(bytes) => return Some((Ok(bytes), state)),
             Err(error) => {
-                state.done = true;
-                (state.on_audit)(audit_event(
-                    &state.options,
-                    state.total_rows,
-                    state.started,
-                    false,
-                ));
+                state.failed = true;
+                state.audit.finish_err();
                 return Some((Err(std::io::Error::other(error.to_string())), state));
             }
-        },
-    };
-    let count = page.items.len() as u64;
-    state.total_rows += count;
-    if state.total_rows > state.options.max_rows {
-        state.done = true;
-        (state.on_audit)(audit_event(
-            &state.options,
-            state.total_rows,
-            state.started,
-            false,
-        ));
-        let err = std::io::Error::other(format!("export exceeded {} rows", state.options.max_rows));
-        return Some((Err(err), state));
-    }
-    match page.next_cursor {
-        Some(next) if count > 0 => state.cursor = Some(next),
-        _ => state.done = true,
-    }
-    match encode_csv_rows(&page.items, &state.map_row, &state.options) {
-        Ok(bytes) => {
-            if state.done {
-                (state.on_audit)(audit_event(
-                    &state.options,
-                    state.total_rows,
-                    state.started,
-                    true,
-                ));
-            }
-            Some((Ok(bytes), state))
-        }
-        Err(error) => {
-            state.done = true;
-            (state.on_audit)(audit_event(
-                &state.options,
-                state.total_rows,
-                state.started,
-                false,
-            ));
-            Some((Err(std::io::Error::other(error.to_string())), state))
         }
     }
 }

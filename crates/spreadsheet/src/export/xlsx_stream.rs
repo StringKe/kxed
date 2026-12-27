@@ -1,4 +1,5 @@
-use super::stream::{audit_event, download_response};
+#[cfg(feature = "xlsx")]
+use super::stream::{CursorTracker, ExportAuditGuard, download_response};
 use super::{CursorPage, ExportAuditEvent, ExportOptions};
 #[cfg(feature = "xlsx")]
 use crate::TabularFormat;
@@ -126,6 +127,16 @@ where
 }
 
 #[cfg(feature = "xlsx")]
+struct XlsxStreamState<Audit>
+where
+    Audit: Fn(ExportAuditEvent),
+{
+    reader: TempFileChunkReader,
+    audit: ExportAuditGuard<Audit>,
+    failed: bool,
+}
+
+#[cfg(feature = "xlsx")]
 pub(super) async fn export_xlsx_response<T, Fetch, FetchFut, Map, Audit>(
     options: ExportOptions,
     schema: TabularSchema,
@@ -141,29 +152,32 @@ where
     Audit: Fn(ExportAuditEvent) + Send + Sync + 'static,
 {
     let started = Instant::now();
-    let built = build_xlsx_workbook(&options, &schema, initial_cursor, fetch_page, map_row).await;
-    let (writer, total_rows) = match built {
-        Ok(result) => result,
-        Err(error) => {
-            on_audit(audit_event(&options, 0, started, false));
-            return Err(error);
-        }
+    let mut audit = ExportAuditGuard::new(&options, started, on_audit);
+    let (writer, total_rows) =
+        build_xlsx_workbook(&options, &schema, initial_cursor, fetch_page, map_row).await?;
+    audit.set_row_count(total_rows);
+    let temp = writer.finish_tempfile()?;
+    let state = XlsxStreamState {
+        reader: TempFileChunkReader::new(temp),
+        audit,
+        failed: false,
     };
-    let temp = match writer.finish_tempfile() {
-        Ok(file) => file,
-        Err(error) => {
-            on_audit(audit_event(&options, total_rows, started, false));
-            return Err(error);
-        }
-    };
-    on_audit(audit_event(&options, total_rows, started, true));
-    let reader = TempFileChunkReader::new(temp);
     let body_stream: BoxStream<'static, Result<Vec<u8>, std::io::Error>> =
-        stream::unfold(reader, |mut reader| async move {
-            match reader.next_chunk().await {
-                Ok(Some(chunk)) => Some((Ok(chunk), reader)),
-                Ok(None) => None,
-                Err(error) => Some((Err(error), reader)),
+        stream::unfold(state, |mut state| async move {
+            if state.failed {
+                return None;
+            }
+            match state.reader.next_chunk().await {
+                Ok(Some(chunk)) => Some((Ok(chunk), state)),
+                Ok(None) => {
+                    state.audit.finish_ok();
+                    None
+                }
+                Err(error) => {
+                    state.failed = true;
+                    state.audit.finish_err();
+                    Some((Err(error), state))
+                }
             }
         })
         .boxed();
@@ -189,7 +203,6 @@ where
     Map: Fn(&T) -> Vec<CellValue>,
     Audit: Fn(ExportAuditEvent) + Send + Sync + 'static,
 {
-    let _ = (audit_event, download_response);
     Err(SpreadsheetError::UnsupportedFormat(
         "xlsx export requires the `spreadsheet-xlsx` feature".to_owned(),
     ))
@@ -219,10 +232,10 @@ where
         }
     }
     writer.begin_sheet(schema)?;
-    let mut cursor = initial_cursor;
+    let mut tracker = CursorTracker::new(initial_cursor);
     let mut total_rows = 0_u64;
     loop {
-        let page = fetch_page(cursor, options.page_size).await?;
+        let page = fetch_page(tracker.take_current(), options.page_size).await?;
         let count = page.items.len() as u64;
         total_rows += count;
         if total_rows > options.max_rows {
@@ -233,9 +246,8 @@ where
         for item in &page.items {
             writer.write_row(&map_row(item))?;
         }
-        match page.next_cursor {
-            Some(next) if count > 0 => cursor = Some(next),
-            _ => break,
+        if !tracker.advance(page.next_cursor)? {
+            break;
         }
     }
     for sheet in &options.trailing_sheets {

@@ -1,9 +1,13 @@
 mod csv_stream;
 mod stream;
+#[cfg(test)]
+mod stream_tests;
 mod xlsx_stream;
 
 #[cfg(feature = "object-store")]
 pub(crate) use csv_stream::{encode_csv_header, encode_csv_rows};
+#[cfg(feature = "object-store")]
+pub(crate) use stream::CursorTracker;
 #[cfg(all(feature = "xlsx", feature = "object-store"))]
 pub(crate) use xlsx_stream::{TempFileChunkReader, export_xlsx_tempfile};
 

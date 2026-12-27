@@ -1,5 +1,9 @@
 mod reader;
+#[cfg(test)]
+mod reader_tests;
 mod writer;
+#[cfg(test)]
+mod writer_tests;
 mod zip_guard;
 #[cfg(test)]
 mod zip_guard_tests;

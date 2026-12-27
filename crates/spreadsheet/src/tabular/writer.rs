@@ -133,17 +133,24 @@ impl TabularWriter {
 
     /// 切换并追加一张新的工作表（仅 XLSX 支持多 Sheet）。
     pub fn add_sheet(&mut self, schema: &TabularSchema) -> Result<(), SpreadsheetError> {
-        self.active_keys = schema
-            .columns
-            .iter()
-            .map(|column| column.key.clone())
-            .collect();
         match &mut self.inner {
-            WriterBackend::Csv(_) => Err(SpreadsheetError::InvalidInput(
-                "CSV format supports only a single sheet".to_owned(),
-            )),
+            WriterBackend::Csv(_) => {
+                let _ = schema;
+                Err(SpreadsheetError::InvalidInput(
+                    "CSV format supports only a single sheet".to_owned(),
+                ))
+            }
             #[cfg(feature = "xlsx")]
-            WriterBackend::Xlsx(writer) => writer.begin_sheet(schema),
+            WriterBackend::Xlsx(writer) => {
+                let next_keys: Vec<String> = schema
+                    .columns
+                    .iter()
+                    .map(|column| column.key.clone())
+                    .collect();
+                writer.begin_sheet(schema)?;
+                self.active_keys = next_keys;
+                Ok(())
+            }
         }
     }
 

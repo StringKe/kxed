@@ -8,6 +8,15 @@ use tempfile::NamedTempFile;
 
 const MIN_COL_WIDTH: f64 = 12.0;
 const MAX_COL_WIDTH: f64 = 48.0;
+const EXCEL_MAX_ROWS: u32 = 1_048_576;
+const EXCEL_MAX_COLS: usize = 16_384;
+const EXCEL_MAX_STRING_UTF16_LEN: usize = 32_767;
+
+enum PreparedCell {
+    Number(f64),
+    Bool(bool),
+    Text(String),
+}
 
 struct ActiveSheet {
     index: usize,
@@ -66,38 +75,35 @@ impl XlsxWriter {
         formats: &[ColumnFormat],
         widths: &[f64],
     ) -> Result<(), SpreadsheetError> {
+        let prepared_headers = prepare_headers(headers, widths, self.options.sanitize_formulas)?;
         let sheet_name = self.names.reserve(name);
-        let worksheet = if self.options.constant_memory {
-            self.workbook
-                .add_worksheet_with_constant_memory()
-                .map_err(write_error)?
-        } else {
-            self.workbook.add_worksheet()
-        };
-        worksheet.set_name(&sheet_name).map_err(write_error)?;
-        if self.options.freeze_header {
-            worksheet.set_freeze_panes(1, 0).map_err(write_error)?;
-        }
-        let header_format = header_style(self.options.bold_header);
-        for (col_index, title) in headers.iter().enumerate() {
-            let col = u16::try_from(col_index).map_err(|_| {
-                SpreadsheetError::WorkbookWrite("column index exceeds Excel u16 limit".to_owned())
-            })?;
-            let width = widths
-                .get(col_index)
-                .copied()
-                .unwrap_or_else(|| estimate_width(title, None));
-            worksheet
-                .set_column_width(col, width)
-                .map_err(write_error)?;
-            let safe_title = if self.options.sanitize_formulas {
-                sanitize_spreadsheet_cell(title)
+        let prev_sheet_count = self.workbook.worksheets().len();
+        let write_result = (|| -> Result<(), SpreadsheetError> {
+            let worksheet = if self.options.constant_memory {
+                self.workbook
+                    .add_worksheet_with_constant_memory()
+                    .map_err(write_error)?
             } else {
-                title.clone()
+                self.workbook.add_worksheet()
             };
-            worksheet
-                .write_string_with_format(0, col, &safe_title, &header_format)
-                .map_err(write_error)?;
+            worksheet.set_name(&sheet_name).map_err(write_error)?;
+            if self.options.freeze_header {
+                worksheet.set_freeze_panes(1, 0).map_err(write_error)?;
+            }
+            let header_format = header_style(self.options.bold_header);
+            for (col, width, safe_title) in &prepared_headers {
+                worksheet
+                    .set_column_width(*col, *width)
+                    .map_err(write_error)?;
+                worksheet
+                    .write_string_with_format(0, *col, safe_title, &header_format)
+                    .map_err(write_error)?;
+            }
+            Ok(())
+        })();
+        if let Err(error) = write_result {
+            self.workbook.worksheets_mut().truncate(prev_sheet_count);
+            return Err(error);
         }
         let column_formats = formats
             .iter()
@@ -124,20 +130,17 @@ impl XlsxWriter {
             )
         })?;
         let row = active.next_row;
-        let sanitize = self.options.sanitize_formulas;
+        let prepared = prepare_row(row, cells, self.options.sanitize_formulas)?;
         let worksheet = self
             .workbook
             .worksheet_from_index(active.index)
             .map_err(write_error)?;
-        for (col_index, cell) in cells.iter().enumerate() {
-            let col = u16::try_from(col_index).map_err(|_| {
-                SpreadsheetError::WorkbookWrite("column index exceeds Excel u16 limit".to_owned())
-            })?;
+        for (col, cell) in prepared {
             let format = active
                 .column_formats
-                .get(col_index)
+                .get(usize::from(col))
                 .and_then(Option::as_ref);
-            write_cell(worksheet, row, col, cell, format, sanitize)?;
+            write_prepared_cell(worksheet, row, col, &cell, format)?;
         }
         active.next_row = active.next_row.checked_add(1).ok_or_else(|| {
             SpreadsheetError::WorkbookWrite("Excel row index overflow".to_owned())
@@ -175,37 +178,91 @@ impl XlsxWriter {
     }
 }
 
-fn write_cell(
+fn prepare_headers(
+    headers: &[String],
+    widths: &[f64],
+    sanitize: bool,
+) -> Result<Vec<(u16, f64, String)>, SpreadsheetError> {
+    if headers.len() > EXCEL_MAX_COLS {
+        return Err(write_error(XlsxError::RowColumnLimitError));
+    }
+    let mut prepared = Vec::with_capacity(headers.len());
+    for (col_index, title) in headers.iter().enumerate() {
+        let col = u16::try_from(col_index).map_err(|_| {
+            SpreadsheetError::WorkbookWrite("column index exceeds Excel u16 limit".to_owned())
+        })?;
+        let width = widths
+            .get(col_index)
+            .copied()
+            .unwrap_or_else(|| estimate_width(title, None));
+        let safe_title = cell_text(title, sanitize);
+        validate_excel_string(&safe_title)?;
+        prepared.push((col, width, safe_title));
+    }
+    Ok(prepared)
+}
+
+fn prepare_row(
+    row: u32,
+    cells: &[CellValue],
+    sanitize: bool,
+) -> Result<Vec<(u16, PreparedCell)>, SpreadsheetError> {
+    if row >= EXCEL_MAX_ROWS || cells.len() > EXCEL_MAX_COLS {
+        return Err(write_error(XlsxError::RowColumnLimitError));
+    }
+    let mut prepared = Vec::with_capacity(cells.len());
+    for (col_index, cell) in cells.iter().enumerate() {
+        let col = u16::try_from(col_index).map_err(|_| {
+            SpreadsheetError::WorkbookWrite("column index exceeds Excel u16 limit".to_owned())
+        })?;
+        let next = match cell {
+            CellValue::Empty => continue,
+            CellValue::Integer(n) if (*n as f64) as i128 != i128::from(*n) => {
+                PreparedCell::Text(n.to_string())
+            }
+            CellValue::Integer(n) => PreparedCell::Number(*n as f64),
+            CellValue::Float(n) if !n.is_finite() => {
+                let text = cell_text(&n.to_string(), sanitize);
+                validate_excel_string(&text)?;
+                PreparedCell::Text(text)
+            }
+            CellValue::Float(n) => PreparedCell::Number(*n),
+            CellValue::Bool(flag) => PreparedCell::Bool(*flag),
+            CellValue::Text(text) | CellValue::Date(text) | CellValue::DateTime(text) => {
+                let safe = cell_text(text, sanitize);
+                validate_excel_string(&safe)?;
+                PreparedCell::Text(safe)
+            }
+        };
+        prepared.push((col, next));
+    }
+    Ok(prepared)
+}
+
+fn validate_excel_string(text: &str) -> Result<(), SpreadsheetError> {
+    if text.encode_utf16().count() > EXCEL_MAX_STRING_UTF16_LEN {
+        return Err(write_error(XlsxError::MaxStringLengthExceeded));
+    }
+    Ok(())
+}
+
+fn write_prepared_cell(
     worksheet: &mut Worksheet,
     row: u32,
     col: u16,
-    cell: &CellValue,
+    cell: &PreparedCell,
     format: Option<&Format>,
-    sanitize: bool,
 ) -> Result<(), SpreadsheetError> {
     let written = match (cell, format) {
-        (CellValue::Empty, _) => return Ok(()),
-        (CellValue::Integer(n), _) if (*n as f64) as i128 != i128::from(*n) => {
-            return write_text_cell(worksheet, row, col, &n.to_string(), format);
+        (PreparedCell::Number(n), Some(fmt)) => {
+            worksheet.write_number_with_format(row, col, *n, fmt)
         }
-        (CellValue::Integer(n), Some(fmt)) => {
-            worksheet.write_number_with_format(row, col, *n as f64, fmt)
-        }
-        (CellValue::Integer(n), None) => worksheet.write_number(row, col, *n as f64),
-        (CellValue::Float(n), _) if !n.is_finite() => {
-            let text = cell_text(&n.to_string(), sanitize);
-            return write_text_cell(worksheet, row, col, &text, format);
-        }
-        (CellValue::Float(n), Some(fmt)) => worksheet.write_number_with_format(row, col, *n, fmt),
-        (CellValue::Float(n), None) => worksheet.write_number(row, col, *n),
-        (CellValue::Bool(flag), Some(fmt)) => {
+        (PreparedCell::Number(n), None) => worksheet.write_number(row, col, *n),
+        (PreparedCell::Bool(flag), Some(fmt)) => {
             worksheet.write_boolean_with_format(row, col, *flag, fmt)
         }
-        (CellValue::Bool(flag), None) => worksheet.write_boolean(row, col, *flag),
-        (CellValue::Text(text) | CellValue::Date(text) | CellValue::DateTime(text), _) => {
-            let safe = cell_text(text, sanitize);
-            return write_text_cell(worksheet, row, col, &safe, format);
-        }
+        (PreparedCell::Bool(flag), None) => worksheet.write_boolean(row, col, *flag),
+        (PreparedCell::Text(text), _) => return write_text_cell(worksheet, row, col, text, format),
     };
     written.map(|_| ()).map_err(write_error)
 }

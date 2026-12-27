@@ -5,13 +5,12 @@ use crate::xlsx::zip_guard::inspect_zip_reader;
 use crate::{CellValue, RawRow, SpreadsheetError};
 #[cfg(feature = "object-store")]
 use calamine::open_workbook_auto;
-use calamine::{Data, Range, Reader, Sheets, open_workbook_auto_from_rs};
+use calamine::{Data, ExcelDateTime, Range, Reader, Sheets, open_workbook_auto_from_rs};
 use std::io::Cursor;
 #[cfg(feature = "object-store")]
 use std::io::{Read, Seek, SeekFrom};
 #[cfg(feature = "object-store")]
 use tempfile::NamedTempFile;
-use time::{Date, Duration, Month, PrimitiveDateTime, Time};
 
 const ZIP_SIGNATURES: &[&[u8]] = &[b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"];
 
@@ -232,7 +231,7 @@ fn convert_cell(cell: &Data) -> CellValue {
             .map(CellValue::Integer)
             .unwrap_or(CellValue::Float(*number)),
         Data::Bool(flag) => CellValue::Bool(*flag),
-        Data::DateTime(dt) => format_excel_serial(dt.as_f64()),
+        Data::DateTime(dt) => format_excel_datetime(*dt),
         Data::DateTimeIso(text) => {
             if text.contains('T') || text.contains(' ') {
                 CellValue::DateTime(text.clone())
@@ -245,34 +244,17 @@ fn convert_cell(cell: &Data) -> CellValue {
     }
 }
 
-fn format_excel_serial(serial: f64) -> CellValue {
+pub(super) fn format_excel_datetime(dt: ExcelDateTime) -> CellValue {
+    let serial = dt.as_f64();
     if !serial.is_finite() || serial < 0.0 || serial > 2_958_465.0 {
         return CellValue::Float(serial);
     }
-    let Ok(epoch) = Date::from_calendar_date(1899, Month::December, 30) else {
-        return CellValue::Float(serial);
-    };
-    let whole_days = serial.trunc() as i64;
-    let frac_seconds = ((serial - serial.trunc()) * 86_400.0).round() as i64;
-    let total_seconds = whole_days * 86_400 + frac_seconds;
-    let base = PrimitiveDateTime::new(epoch, Time::MIDNIGHT);
-    let dt = base + Duration::seconds(total_seconds);
-    if frac_seconds == 0 {
-        CellValue::Date(format!(
-            "{:04}-{:02}-{:02}",
-            dt.year(),
-            u8::from(dt.month()),
-            dt.day()
-        ))
+    let (year, month, day, hour, minute, second, milli) = dt.to_ymd_hms_milli();
+    if hour == 0 && minute == 0 && second == 0 && milli == 0 {
+        CellValue::Date(format!("{year:04}-{month:02}-{day:02}"))
     } else {
         CellValue::DateTime(format!(
-            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
-            dt.year(),
-            u8::from(dt.month()),
-            dt.day(),
-            dt.hour(),
-            dt.minute(),
-            dt.second()
+            "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}"
         ))
     }
 }

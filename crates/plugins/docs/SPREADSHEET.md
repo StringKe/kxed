@@ -158,7 +158,7 @@ async fn import_orders(
 
 先调用 `classify_transfer_size(bytes, estimated_rows, &config)`。默认只要文件超过 2 MiB 或预计超过 1000 行就返回 `Async`。行数传 `None` 时只比较字节数，实际读入后仍可能触发同步上限。该函数只给出建议，任务由应用投递。
 
-**同步导出**用 `StreamingExport::response`。分页回调返回 `CursorPage<T>`，每页用唯一、稳定的排序键生成下一个游标，最后一页返回 `next_cursor: None`。CSV 分块输出，XLSX 使用 `constant_memory` 模式。用 `with_leading_sheet` 或 `with_trailing_sheet` 追加静态工作表。响应开始后仍可能中断，要从 `ExportAuditEvent` 确认最终行数和成功状态。
+**同步导出**用 `StreamingExport::response`。分页回调返回 `CursorPage<T>`，每页用唯一、稳定的排序键生成下一个游标，最后一页返回 `next_cursor: None`；遇到空页但 `next_cursor` 仍有效时会继续翻页，若游标重复或不前进则停止并报失败。CSV 分块输出，XLSX 使用 `constant_memory` 模式。用 `with_leading_sheet` 或 `with_trailing_sheet` 追加静态工作表。`ExportAuditEvent` 仅在响应流完整读完时记一次成功；响应创建前取页失败、读流失败或响应体提前释放中断时仅记一次失败。
 
 **后台导入和导出**需要启用 `object-store`，注册[对象存储](OBJECT-STORE.md)，在应用任务中使用 `AsyncSpreadsheetRunner`。可参考[编排器](../../spreadsheet/src/async_job/mod.rs)和[异步导出测试](../../spreadsheet/tests/seaorm/async_streaming/export.rs)。
 
