@@ -1,9 +1,17 @@
 use super::call_failure::CallFailure;
+use kxed_utils::retry::BackoffPolicy;
+use std::collections::hash_map::RandomState;
 use std::future::Future;
+use std::hash::BuildHasher;
 use std::num::NonZeroU32;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-/// 按 [`FailureClass::can_retry`](crate::FailureClass::can_retry) 重发跨进程调用：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发。第 n 次失败后等 `backoff × n` 再发下一次。
+const DEFAULT_MAX_BACKOFF: Duration = Duration::from_secs(30);
+const GOLDEN_GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// 按 [`FailureClass::can_retry`](crate::FailureClass::can_retry) 重发跨进程调用：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发。第 n 次失败后按带半程抖动的有界指数退避等待再发下一次。
 /// ```
 /// use kxed_core::{CallFailure, CallRetry, FailureClass};
 /// use std::time::Duration;
@@ -39,6 +47,7 @@ use std::time::Duration;
 pub struct CallRetry {
     attempts: NonZeroU32,
     backoff: Duration,
+    max_backoff: Option<Duration>,
     idempotent: bool,
 }
 
@@ -65,6 +74,7 @@ impl CallRetry {
                 None => NonZeroU32::MIN,
             },
             backoff: Duration::ZERO,
+            max_backoff: None,
             idempotent: false,
         }
     }
@@ -72,6 +82,13 @@ impl CallRetry {
     #[must_use]
     pub const fn backoff(mut self, backoff: Duration) -> Self {
         self.backoff = backoff;
+        self
+    }
+
+    /// 限制单次重试退避的上限时长；未设置时默认封顶为 `max(30s, backoff)`。
+    #[must_use]
+    pub const fn max_backoff(mut self, max_backoff: Duration) -> Self {
+        self.max_backoff = Some(max_backoff);
         self
     }
 
@@ -103,6 +120,7 @@ impl CallRetry {
         Fut: Future<Output = Result<T, E>>,
     {
         let mut attempts = 0;
+        let mut entropy = None;
         loop {
             attempts += 1;
             let error = match call().await {
@@ -115,165 +133,56 @@ impl CallRetry {
                     attempts,
                 });
             }
-            tokio::time::sleep(self.backoff.saturating_mul(attempts)).await;
+            let wait = if self.backoff.is_zero() {
+                Duration::ZERO
+            } else {
+                let seed = *entropy.get_or_insert_with(next_entropy);
+                self.delay_for(attempts, seed)
+            };
+            tokio::time::sleep(wait).await;
         }
     }
+
+    fn effective_bounds(&self) -> (Duration, Duration) {
+        match self.max_backoff {
+            Some(limit) => (self.backoff.min(limit), limit),
+            None => (self.backoff, DEFAULT_MAX_BACKOFF.max(self.backoff)),
+        }
+    }
+
+    fn delay_for(&self, attempt: u32, entropy: u64) -> Duration {
+        let (initial, max) = self.effective_bounds();
+        if initial.is_zero() || max.is_zero() {
+            return Duration::ZERO;
+        }
+        let base = BackoffPolicy::new(initial, max)
+            .raw_delay(attempt.saturating_sub(1))
+            .min(max);
+        half_jitter(base, entropy, attempt)
+    }
+}
+
+fn next_entropy() -> u64 {
+    static SEED: OnceLock<u64> = OnceLock::new();
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let seed = *SEED.get_or_init(|| RandomState::new().hash_one(0u64));
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut z = seq.wrapping_mul(GOLDEN_GAMMA).wrapping_add(GOLDEN_GAMMA);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    seed ^ (z ^ (z >> 31))
+}
+
+fn half_jitter(base: Duration, entropy: u64, attempt: u32) -> Duration {
+    if base.is_zero() {
+        return Duration::ZERO;
+    }
+    let mix = entropy.rotate_left(attempt % 64) ^ u64::from(attempt);
+    let nanos = u64::try_from(base.as_nanos()).unwrap_or(u64::MAX);
+    let half = nanos / 2;
+    Duration::from_nanos(nanos - half + mix % (half + 1))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::FailureClass;
-    use std::cell::Cell;
-
-    #[derive(Debug)]
-    struct Failed(FailureClass);
-
-    impl std::fmt::Display for Failed {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            write!(f, "{:?}", self.0)
-        }
-    }
-
-    impl std::error::Error for Failed {}
-
-    impl CallFailure for Failed {
-        fn code(&self) -> &'static str {
-            "failed"
-        }
-
-        fn class(&self) -> FailureClass {
-            self.0
-        }
-    }
-
-    /// 前 `failures` 次以 `class` 失败，之后成功；返回调用次数计数器。
-    fn flaky(
-        class: FailureClass,
-        failures: u32,
-        calls: &Cell<u32>,
-    ) -> impl FnMut() -> std::future::Ready<Result<u32, Failed>> + '_ {
-        move || {
-            calls.set(calls.get() + 1);
-            let call = calls.get();
-            std::future::ready(if call <= failures {
-                Err(Failed(class))
-            } else {
-                Ok(call)
-            })
-        }
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn not_executed_failures_retry_until_success_with_linear_backoff() {
-        let calls = Cell::new(0);
-        let started = tokio::time::Instant::now();
-        let retried = CallRetry::new(5)
-            .backoff(Duration::from_secs(1))
-            .run_counted(flaky(FailureClass::NotExecuted, 2, &calls))
-            .await;
-        assert_eq!(
-            retried.ok(),
-            Some(Retried {
-                value: 3,
-                attempts: 3
-            })
-        );
-        assert_eq!(started.elapsed(), Duration::from_secs(1 + 2));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn indeterminate_failures_retry_only_when_idempotent() {
-        let calls = Cell::new(0);
-        let once = CallRetry::new(3)
-            .run_counted(flaky(FailureClass::Indeterminate, 1, &calls))
-            .await;
-        let error = once.expect_err("a non-idempotent call is not resent");
-        assert_eq!(
-            (error.value.0, error.attempts, calls.get()),
-            (FailureClass::Indeterminate, 1, 1)
-        );
-
-        let calls = Cell::new(0);
-        let resent = CallRetry::new(3)
-            .idempotent()
-            .run_counted(flaky(FailureClass::Indeterminate, 1, &calls))
-            .await;
-        assert_eq!(
-            resent.ok(),
-            Some(Retried {
-                value: 2,
-                attempts: 2
-            })
-        );
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn settled_failures_are_never_resent() {
-        let calls = Cell::new(0);
-        let settled = CallRetry::new(3)
-            .idempotent()
-            .run_counted(flaky(FailureClass::Settled, 5, &calls))
-            .await;
-        assert_eq!(settled.expect_err("settled").attempts, 1);
-        assert_eq!(calls.get(), 1);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn exhausted_attempts_return_the_last_error_and_the_count() {
-        let calls = Cell::new(0);
-        let exhausted = CallRetry::new(3)
-            .run_counted(flaky(FailureClass::NotExecuted, 10, &calls))
-            .await;
-        let error = exhausted.expect_err("every attempt failed");
-        assert_eq!(
-            (error.value.0, error.attempts, calls.get()),
-            (FailureClass::NotExecuted, 3, 3)
-        );
-        let zero = CallRetry::new(0)
-            .run_counted(flaky(FailureClass::NotExecuted, 10, &Cell::new(0)))
-            .await;
-        assert_eq!(zero.expect_err("one attempt").attempts, 1);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_failed_retry_propagates_the_last_error_with_question_mark() {
-        async fn handler() -> Result<u32, crate::AppErr> {
-            let taken = || {
-                crate::AppErr::new(crate::StatusCode::CONFLICT, "name is taken").with_code("taken")
-            };
-            let counted = CallRetry::new(2)
-                .run_counted(|| async { Err::<u32, _>(taken()) })
-                .await?;
-            Ok(counted.value)
-        }
-        let error = handler().await.unwrap_err();
-        assert_eq!(error.status(), crate::StatusCode::CONFLICT);
-        assert_eq!(error.code(), Some("taken"));
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn run_returns_the_value_and_keeps_the_callers_error_type() {
-        async fn handler(calls: &Cell<u32>, failures: u32) -> Result<u32, Failed> {
-            let value = CallRetry::new(3)
-                .run(flaky(FailureClass::NotExecuted, failures, calls))
-                .await?;
-            Ok(value)
-        }
-        assert_eq!(handler(&Cell::new(0), 2).await.ok(), Some(3));
-        let calls = Cell::new(0);
-        let error = handler(&calls, 10).await.expect_err("every attempt failed");
-        assert_eq!((error.0, calls.get()), (FailureClass::NotExecuted, 3));
-    }
-
-    #[test]
-    fn failure_classes_serialize_in_snake_case() {
-        let encoded = serde_json::to_string(&[
-            FailureClass::NotExecuted,
-            FailureClass::Indeterminate,
-            FailureClass::Settled,
-        ])
-        .expect("json");
-        assert_eq!(encoded, r#"["not_executed","indeterminate","settled"]"#);
-    }
-}
+#[path = "retry_tests.rs"]
+mod retry_tests;

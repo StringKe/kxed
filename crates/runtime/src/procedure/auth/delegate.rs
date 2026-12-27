@@ -141,16 +141,17 @@ where
     F: FnMut(I) -> Fut,
     Fut: Future<Output = Result<T, AppErr>>,
 {
-    let raw = serde_json::to_value(&input).map_err(AppErr::internal)?;
+    let raw = serde_json::to_vec(&input).map_err(AppErr::internal)?;
     let mut first = Some(input);
     let retry = CallRetry::new(3)
         .backoff(Duration::from_millis(100))
+        .max_backoff(Duration::from_secs(1))
         .idempotent();
     retry
         .run(|| {
             let next = match first.take() {
                 Some(input) => Ok(input),
-                None => serde_json::from_value(raw.clone()).map_err(AppErr::internal),
+                None => serde_json::from_slice(&raw).map_err(AppErr::internal),
             };
             let attempt = next.map(&mut call);
             async move { attempt?.await }
@@ -161,4 +162,101 @@ where
 fn unix(at: SystemTime) -> u64 {
     at.duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::StatusCode;
+    use serde::{Deserialize, Serialize};
+    use std::cell::Cell;
+
+    #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+    struct QueryInput {
+        id: u64,
+        tag: String,
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn retry_idempotent_returns_immediately_on_first_success() {
+        let calls = Cell::new(0);
+        let started = tokio::time::Instant::now();
+        let output = retry_idempotent(
+            QueryInput {
+                id: 7,
+                tag: "fast".into(),
+            },
+            |input| {
+                calls.set(calls.get() + 1);
+                async move { Ok((input.id, input.tag)) }
+            },
+        )
+        .await
+        .expect("first attempt succeeds");
+
+        assert_eq!(output, (7, "fast".to_string()));
+        assert_eq!(calls.get(), 1);
+        assert_eq!(started.elapsed(), Duration::ZERO);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn retry_idempotent_replays_input_across_transient_and_indeterminate_errors() {
+        let calls = Cell::new(0);
+        let started = tokio::time::Instant::now();
+        let output = retry_idempotent(
+            QueryInput {
+                id: 42,
+                tag: "replay".into(),
+            },
+            |input| {
+                let attempt = calls.get() + 1;
+                calls.set(attempt);
+                async move {
+                    assert_eq!(
+                        input,
+                        QueryInput {
+                            id: 42,
+                            tag: "replay".into(),
+                        }
+                    );
+                    match attempt {
+                        1 => Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy")),
+                        2 => Err(AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "unknown")),
+                        _ => Ok(input.id),
+                    }
+                }
+            },
+        )
+        .await
+        .expect("third attempt succeeds");
+
+        assert_eq!(output, 42);
+        assert_eq!(calls.get(), 3);
+        // 第 1 次失败等 [50ms, 100ms]，第 2 次失败等 [100ms, 200ms]
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(150) && elapsed <= Duration::from_millis(300),
+            "unexpected elapsed: {elapsed:?}"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn retry_idempotent_does_not_retry_settled_errors() {
+        let calls = Cell::new(0);
+        let err = retry_idempotent(
+            QueryInput {
+                id: 9,
+                tag: "settled".into(),
+            },
+            |_input| {
+                calls.set(calls.get() + 1);
+                async { Err::<(), _>(AppErr::new(StatusCode::BAD_REQUEST, "invalid")) }
+            },
+        )
+        .await
+        .expect_err("settled error must stop immediately");
+
+        assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(calls.get(), 1);
+    }
 }
