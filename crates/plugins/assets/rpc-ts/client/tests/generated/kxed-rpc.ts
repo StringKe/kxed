@@ -107,14 +107,28 @@ export const WS_CONNECT_TIMEOUT = 'rpc_ws_connect_timeout'
 /** 每消费这么多帧确认一次，与 Rust 侧 256 帧的未确认窗口配合。 */
 export const ACK_EVERY = 32
 
+function errorMessage(reason: unknown): string {
+  if (reason instanceof Error) return reason.message
+  if (typeof reason === 'object' && reason !== null && typeof (reason as { message?: unknown }).message === 'string') {
+    return (reason as { message: string }).message
+  }
+  return String(reason)
+}
+
+function errorCause(reason: unknown): unknown {
+  if (reason instanceof Error) return reason
+  if (typeof reason === 'object' && reason !== null && typeof (reason as { name?: unknown }).name === 'string') return reason
+  return undefined
+}
+
 /** 连接中途断开：所有传输都用同一个码，`iterate` 据此决定重连。 */
-export function disconnected(reason: unknown): RpcError {
-  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) }, reason instanceof Error ? reason : undefined)
+export function disconnected(reason: unknown, status = 0): RpcError {
+  return new RpcError(status, { error: DISCONNECTED, message: errorMessage(reason) }, errorCause(reason))
 }
 
 /** 服务端响应无法按协议解析（如非法 JSON）时抛出，与网络断线区分，不自动重连。 */
-export function invalidResponse(name: string, reason: unknown): RpcError {
-  return new RpcError(0, { error: INVALID_RESPONSE, message: `${name}: invalid JSON response: ${reason instanceof Error ? reason.message : String(reason)}` }, reason)
+export function invalidResponse(name: string, reason: unknown, status = 0): RpcError {
+  return new RpcError(status, { error: INVALID_RESPONSE, message: `${name}: invalid JSON response: ${errorMessage(reason)}` }, reason)
 }
 
 /** 单值调用收到流式响应（SSE 或多条 item 帧）时的统一协议错误。 */
@@ -393,10 +407,10 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
       // 名字整体编码成一个路径段：含 `/` 或 `..` 的名字不能被浏览器归一化成另一个 procedure 的路径。
       response = await send(`${baseUrl}/_rpc/${encodeURIComponent(name)}`, init)
     } catch (error) {
-      if (call.signal?.aborted) throw isAbortError(error) ? error : abortReason(call.signal)
+      if (call.signal?.aborted) throw abortReason(call.signal)
       throw isAbortError(error) ? error : disconnected(error)
     }
-    if (!response.ok) throw new RpcError(response.status, await readBody(response))
+    if (!response.ok) throw await readErrorResponse(name, response, call.signal)
     return response
   }
   const isStream = (response: Response) => (response.headers.get('content-type') ?? '').startsWith('text/event-stream')
@@ -421,15 +435,18 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
   }
 }
 
-async function readJsonResponse(name: string, response: Response, signal?: AbortSignal): Promise<unknown> {
-  let text: string
+async function readResponseText(response: Response, signal: AbortSignal | undefined, status: number): Promise<string> {
   try {
-    text = await response.text()
+    return await response.text()
   } catch (error) {
-    if (signal?.aborted) throw isAbortError(error) ? error : abortReason(signal)
+    if (signal?.aborted) throw abortReason(signal)
     if (isAbortError(error)) throw error
-    throw disconnected(error)
+    throw disconnected(error, status)
   }
+}
+
+async function readJsonResponse(name: string, response: Response, signal?: AbortSignal): Promise<unknown> {
+  const text = await readResponseText(response, signal, 0)
   if (text.trim().length === 0 && (response.status === 204 || response.status === 205)) return null
   try {
     return JSON.parse(text) as unknown
@@ -438,12 +455,17 @@ async function readJsonResponse(name: string, response: Response, signal?: Abort
   }
 }
 
-async function readBody(response: Response): Promise<ErrorBody | null> {
+async function readErrorResponse(name: string, response: Response, signal?: AbortSignal): Promise<RpcError> {
+  const text = await readResponseText(response, signal, response.status)
+  if (text.trim().length === 0) return new RpcError(response.status, null)
+  let parsed: unknown
   try {
-    return (await response.json()) as ErrorBody
-  } catch {
-    return null
+    parsed = JSON.parse(text) as unknown
+  } catch (error) {
+    throw invalidResponse(name, error, response.status)
   }
+  const body = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as ErrorBody) : null
+  return new RpcError(response.status, body)
 }
 
 // Tauri 2 IPC 传输实现。

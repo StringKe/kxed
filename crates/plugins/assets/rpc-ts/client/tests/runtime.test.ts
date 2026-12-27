@@ -323,19 +323,95 @@ test('fetchTransport normalizes body read failures and malformed JSON into RpcEr
   assert.equal(await okRpc.orders.delete({ id: 2 }), null)
   await assert.rejects(okRpc.orders.delete({ id: 3 }), (error: unknown) => isRpcError(error, 'order_shipped') && error.status === 409)
 
-  // 读体期间主动取消仍是 AbortError，不包装成 RpcError
-  const controller = new AbortController()
-  const { fetch: abortBodyFetch } = server([
+  // 读体期间主动取消仍是 AbortError，不包装成 RpcError（含自定义取消原因）
+  for (const customReason of [undefined, 'stop', new Error('stop')]) {
+    const controller = new AbortController()
+    const { fetch: abortBodyFetch } = server([
+      () =>
+        new Response(
+          new ReadableStream({
+            pull() {
+              controller.abort(customReason)
+              return Promise.reject(controller.signal.reason)
+            },
+          }),
+        ),
+    ])
+    const abortRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: abortBodyFetch }) }, { 'orders.get': { kind: 'query', stream: false } })
+    const abortErr = await abortRpc.orders.get({ id: 1 }, { signal: controller.signal }).then(
+      () => assert.fail('expected AbortError on body abort'),
+      (error: unknown) => error as Error & { cause?: unknown },
+    )
+    assert.equal(abortErr.name, 'AbortError')
+    assert.equal(isRpcError(abortErr), false)
+    assert.equal(abortErr.cause, controller.signal.reason)
+  }
+})
+
+test('fetchTransport distinguishes abort, disconnect, and malformed JSON when reading non-ok responses while preserving HTTP status and cause', async () => {
+  // 1) 非成功响应读体断流：保留 HTTP status 与 cause，码为 rpc_disconnected
+  const dropCause = new TypeError('409 body dropped')
+  const { sent: dropSent, fetch: dropFetch } = server([
     () =>
       new Response(
         new ReadableStream({
-          pull() {
-            controller.abort()
-            return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
+          start(controller) {
+            controller.error(dropCause)
           },
         }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
       ),
   ])
-  const abortRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: abortBodyFetch }) }, { 'orders.get': { kind: 'query', stream: false } })
-  await assert.rejects(abortRpc.orders.get({ id: 1 }, { signal: controller.signal }), (error: unknown) => error instanceof Error && error.name === 'AbortError' && !isRpcError(error))
+  const dropRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: dropFetch }) }, { 'orders.create': { kind: 'mutation', stream: false } })
+  const dropErr = await dropRpc.orders.create({ sku: 'A-1' }).then(
+    () => assert.fail('expected RpcError on 409 body disconnect'),
+    (error: unknown) => error,
+  )
+  assert.ok(isRpcError(dropErr, 'rpc_disconnected'))
+  assert.equal(dropErr.status, 409)
+  assert.equal(dropErr.cause, dropCause)
+  assert.equal(dropSent.length, 1)
+
+  // 2) 非成功响应返回坏 JSON：保留 HTTP status 与 SyntaxError cause，码为 rpc_invalid_response
+  const { sent: badSent, fetch: badFetch } = server([() => new Response('{', { status: 409, headers: { 'content-type': 'application/json' } })])
+  const badRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: badFetch }) }, { 'orders.create': { kind: 'mutation', stream: false } })
+  const badErr = await badRpc.orders.create({ sku: 'A-1' }).then(
+    () => assert.fail('expected RpcError on 409 bad JSON'),
+    (error: unknown) => error,
+  )
+  assert.ok(isRpcError(badErr, 'rpc_invalid_response'))
+  assert.equal(badErr.status, 409)
+  assert.ok(badErr.cause instanceof SyntaxError)
+  assert.equal(badSent.length, 1)
+
+  // 3) 非成功响应读体期间主动取消（含默认与自定义原因）：抛 AbortError 并保留 cause
+  for (const reason of [undefined, 'cancel-409', new Error('cancel-409')]) {
+    const controller = new AbortController()
+    const { sent: abortSent, fetch: abortFetch } = server([
+      () =>
+        new Response(
+          new ReadableStream({
+            pull() {
+              controller.abort(reason)
+              return Promise.reject(controller.signal.reason)
+            },
+          }),
+          { status: 409, headers: { 'content-type': 'application/json' } },
+        ),
+    ])
+    const abortRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: abortFetch }) }, { 'orders.create': { kind: 'mutation', stream: false } })
+    const abortErr = await abortRpc.orders.create({ sku: 'A-1' }, { signal: controller.signal }).then(
+      () => assert.fail('expected AbortError on 409 body abort'),
+      (error: unknown) => error as Error & { cause?: unknown },
+    )
+    assert.equal(abortErr.name, 'AbortError')
+    assert.equal(isRpcError(abortErr), false)
+    assert.equal(abortErr.cause, controller.signal.reason)
+    assert.equal(abortSent.length, 1)
+  }
+
+  // 4) 完整的 409 错误响应照旧保留业务错误码与状态
+  const { fetch: fullFetch } = server([() => new Response(JSON.stringify({ error: 'conflict', message: 'x' }), { status: 409, headers: { 'content-type': 'application/json' } })])
+  const fullRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: fullFetch }) }, { 'orders.create': { kind: 'mutation', stream: false } })
+  await assert.rejects(fullRpc.orders.create({ sku: 'A-1' }), (error: unknown) => isRpcError(error, 'conflict') && error.status === 409)
 })

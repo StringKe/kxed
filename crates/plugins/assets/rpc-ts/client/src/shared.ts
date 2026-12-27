@@ -56,14 +56,28 @@ export const WS_CONNECT_TIMEOUT = 'rpc_ws_connect_timeout'
 /** 每消费这么多帧确认一次，与 Rust 侧 256 帧的未确认窗口配合。 */
 export const ACK_EVERY = 32
 
+function errorMessage(reason: unknown): string {
+  if (reason instanceof Error) return reason.message
+  if (typeof reason === 'object' && reason !== null && typeof (reason as { message?: unknown }).message === 'string') {
+    return (reason as { message: string }).message
+  }
+  return String(reason)
+}
+
+function errorCause(reason: unknown): unknown {
+  if (reason instanceof Error) return reason
+  if (typeof reason === 'object' && reason !== null && typeof (reason as { name?: unknown }).name === 'string') return reason
+  return undefined
+}
+
 /** 连接中途断开：所有传输都用同一个码，`iterate` 据此决定重连。 */
-export function disconnected(reason: unknown): RpcError {
-  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) }, reason instanceof Error ? reason : undefined)
+export function disconnected(reason: unknown, status = 0): RpcError {
+  return new RpcError(status, { error: DISCONNECTED, message: errorMessage(reason) }, errorCause(reason))
 }
 
 /** 服务端响应无法按协议解析（如非法 JSON）时抛出，与网络断线区分，不自动重连。 */
-export function invalidResponse(name: string, reason: unknown): RpcError {
-  return new RpcError(0, { error: INVALID_RESPONSE, message: `${name}: invalid JSON response: ${reason instanceof Error ? reason.message : String(reason)}` }, reason)
+export function invalidResponse(name: string, reason: unknown, status = 0): RpcError {
+  return new RpcError(status, { error: INVALID_RESPONSE, message: `${name}: invalid JSON response: ${errorMessage(reason)}` }, reason)
 }
 
 /** 单值调用收到流式响应（SSE 或多条 item 帧）时的统一协议错误。 */
