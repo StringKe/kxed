@@ -114,9 +114,7 @@ pub(super) fn database_is_process_local(probe: &ProcessLocalProbe) -> PluginResu
                 "oauth_provider.backend=database requires SeaOrmPlugin",
             ));
         }
-        Ok(probe
-            .config::<crate::seaorm::DatabaseConfig>()?
-            .is_process_local())
+        crate::seaorm::database_is_process_local(probe)
     }
     #[cfg(not(any(feature = "auth-sql", feature = "seaorm")))]
     {

@@ -93,9 +93,9 @@ impl Named {
                 writable: named.require_writable,
                 keepalive: None,
             });
-            if named.is_process_local() {
+            let pool = self.pools.last_mut().expect("the pool was just registered");
+            if memory::is_connection_process_local_async(&pool.connection).await {
                 let left = deadline.saturating_duration_since(Instant::now());
-                let pool = self.pools.last_mut().expect("the pool was just registered");
                 pool.keepalive = Some(memory::hold(&pool.connection, left).await?);
             }
         }

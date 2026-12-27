@@ -384,3 +384,104 @@ async fn injected_memory_stores_across_plugins_are_blocked_in_multi_process() {
         "{lg_report}"
     );
 }
+
+#[cfg(all(
+    feature = "seaorm-sqlite",
+    feature = "domain-events-sql",
+    feature = "identity-sql",
+    feature = "webhook-sql",
+    feature = "delivery-sql",
+    feature = "ledger-sql"
+))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn encoded_in_memory_sqlite_is_blocked_across_injected_sql_stores_and_seaorm() {
+    use kxed::plugins::delivery::{DeliveryPlugin, SqlDeliveryStore};
+    use kxed::plugins::domain_events::{DomainEventsPlugin, SqlDomainEventStore};
+    use kxed::plugins::identity::{IdentityPlugin, IdentityTables, SqlIdentityStore};
+    use kxed::plugins::ledger::{LedgerPlugin, SqlLedgerStore};
+    use kxed::plugins::seaorm::{
+        SeaOrmPlugin,
+        sea_orm::{ConnectOptions, Database},
+    };
+    use kxed::plugins::webhook::{SqlWebhookOutboxStore, WebhookPlugin};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let loader = base_loader(&dir)
+        .with_override("server.multi_process", true)
+        .unwrap();
+
+    for url in ["sqlite:%3Amemory%3A", "sqlite://%3Amemory%3A"] {
+        let mut opts = ConnectOptions::new(url);
+        opts.max_connections(1).min_connections(1);
+        let db = Database::connect(opts).await.expect(url);
+
+        let id_app =
+            App::new()
+                .without_logging()
+                .config(loader.clone())
+                .plugin(IdentityPlugin::with_store(Arc::new(SqlIdentityStore::new(
+                    db.clone(),
+                    IdentityTables::with_prefix("kxed").unwrap(),
+                ))));
+        assert!(!id_app.check_config().is_ok(), "identity {url}");
+        assert!(id_app.start().await.is_err(), "identity start {url}");
+
+        let wh_app = App::new().without_logging().config(loader.clone()).plugin(
+            WebhookPlugin::new().with_store(Arc::new(SqlWebhookOutboxStore::new(db.clone()))),
+        );
+        assert!(!wh_app.check_config().is_ok(), "webhook {url}");
+        assert!(wh_app.start().await.is_err(), "webhook start {url}");
+
+        let dl_app = App::new()
+            .without_logging()
+            .config(loader.clone())
+            .plugin(DeliveryPlugin::new().with_store(Arc::new(SqlDeliveryStore::new(db.clone()))));
+        assert!(!dl_app.check_config().is_ok(), "delivery {url}");
+        assert!(dl_app.start().await.is_err(), "delivery start {url}");
+
+        let lg_app = App::new().without_logging().config(loader.clone()).plugin(
+            LedgerPlugin::new().with_store(Arc::new(SqlLedgerStore::new(db.clone()).unwrap())),
+        );
+        assert!(!lg_app.check_config().is_ok(), "ledger {url}");
+        assert!(lg_app.start().await.is_err(), "ledger start {url}");
+
+        let de_app = App::new().without_logging().config(loader.clone()).plugin(
+            DomainEventsPlugin::new("orders")
+                .with_store(Arc::new(SqlDomainEventStore::new(db.clone()))),
+        );
+        assert!(!de_app.check_config().is_ok(), "domain_events {url}");
+        assert!(de_app.start().await.is_err(), "domain_events start {url}");
+
+        let seaorm_cfg = loader
+            .clone()
+            .with_override("database.url", url)
+            .unwrap()
+            .with_override("database.max_connections", 1)
+            .unwrap();
+        let seaorm_app = App::new()
+            .without_logging()
+            .config(seaorm_cfg)
+            .plugin(SeaOrmPlugin::new())
+            .plugin(DomainEventsPlugin::new("orders"));
+        assert!(!seaorm_app.check_config().is_ok(), "seaorm {url}");
+        assert!(seaorm_app.start().await.is_err(), "seaorm start {url}");
+
+        db.close().await.expect("close");
+    }
+
+    // 文件库 SQLite 仍正常放行
+    let file_url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("shared_domain.db").display()
+    );
+    let mut opts = ConnectOptions::new(file_url);
+    opts.max_connections(1).min_connections(1);
+    let file_db = Database::connect(opts).await.expect("connect file sqlite");
+    SqlDomainEventStore::migrate(&file_db).await.unwrap();
+    let ok_app = App::new().without_logging().config(loader).plugin(
+        DomainEventsPlugin::new("orders").with_store(Arc::new(SqlDomainEventStore::new(file_db))),
+    );
+    assert!(ok_app.check_config().is_ok());
+    let running = ok_app.start().await.expect("file sqlite should start");
+    running.shutdown().await.expect("shutdown");
+}

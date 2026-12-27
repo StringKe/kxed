@@ -3,6 +3,9 @@ use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use sea_orm::DatabaseConnection;
 use std::time::Duration;
 
+#[cfg(feature = "seaorm-sqlite")]
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// `SeaOrmPlugin::from_connection(...)` 在 `declare` 阶段发布的实际连接共享性标记。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SuppliedDatabaseProcessLocal(pub(crate) bool);
@@ -14,20 +17,46 @@ pub(crate) type Keepalive = sea_orm::sqlx::SqliteConnection;
 #[derive(Debug)]
 pub(crate) struct Keepalive;
 
-/// 与 sqlx 解析规则一致：库名为空、`:memory:` 或带 `mode=memory` 参数。
+/// 通过真实 SQLite 连接查询 `pragma_database_list` 判断 `url` 是否打开无文件内存/临时库（只读且不创建磁盘文件）。
 pub(crate) fn is_sqlite_memory(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("sqlite:") else {
-        return false;
-    };
-    let rest = rest.strip_prefix("//").unwrap_or(rest);
-    let (database, params) = rest.split_once('?').unwrap_or((rest, ""));
-    cfg!(feature = "seaorm-sqlite")
-        && (database.is_empty()
-            || database == ":memory:"
-            || params.split('&').any(|pair| pair == "mode=memory"))
+    #[cfg(feature = "seaorm-sqlite")]
+    {
+        if !url.starts_with("sqlite:") {
+            return false;
+        }
+        let Ok(options) = url.parse::<sea_orm::sqlx::sqlite::SqliteConnectOptions>() else {
+            return false;
+        };
+        probe_sqlite_options_is_memory(options)
+    }
+    #[cfg(not(feature = "seaorm-sqlite"))]
+    {
+        let _ = url;
+        false
+    }
 }
 
-/// 同步判定已建立的 [`DatabaseConnection`] 是否绑定进程内内存 SQLite 数据库。
+/// 异步查询已建立的 [`DatabaseConnection`] 的真实数据库文件，判断是否为进程内内存 SQLite 数据库。
+/// SQLite 文件库、PostgreSQL、MySQL、TiDB 以及未连接占位句柄均返回 `false`。
+pub(crate) async fn is_connection_process_local_async(database: &DatabaseConnection) -> bool {
+    #[cfg(feature = "seaorm-sqlite")]
+    if matches!(
+        database.inner,
+        sea_orm::DatabaseConnectionType::SqlxSqlitePoolConnection(_)
+    ) {
+        return match kxed_core::database::database_identity(database).await {
+            Ok(identity) => identity.is_none(),
+            Err(error) => {
+                tracing::debug!(error = %error, "sqlite pragma_database_list probe failed");
+                false
+            }
+        };
+    }
+    let _ = database;
+    false
+}
+
+/// 同步判定已建立的 [`DatabaseConnection`] 是否绑定进程内内存 SQLite 数据库（直接查 `pragma_database_list` 的真实 `file`）。
 /// SQLite 文件库、PostgreSQL、MySQL、TiDB 以及未连接占位句柄均返回 `false`。
 pub fn is_connection_process_local(database: &DatabaseConnection) -> bool {
     #[cfg(feature = "seaorm-sqlite")]
@@ -35,24 +64,83 @@ pub fn is_connection_process_local(database: &DatabaseConnection) -> bool {
         database.inner,
         sea_orm::DatabaseConnectionType::SqlxSqlitePoolConnection(_)
     ) {
-        use sea_orm::sqlx::ConnectOptions as _;
-        let options = database.get_sqlite_connection_pool().connect_options();
-        if options.get_filename().as_os_str().is_empty() {
-            return true;
+        if let Ok(handle) = tokio::runtime::Handle::try_current()
+            && handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
+        {
+            return tokio::task::block_in_place(|| {
+                handle.block_on(async {
+                    tokio::time::timeout(PROBE_TIMEOUT, is_connection_process_local_async(database))
+                        .await
+                        .unwrap_or(false)
+                })
+            });
         }
-        // sqlx 对 `:memory:` 生成 `file:sqlx-in-memory-<n>` 占位文件名，直接调 `to_url_lossy()` 会因含冒号触发 URL 解析 panic；
-        // 替换为无特殊字符的占位文件名不会改动 `in_memory` 标志，从而安全读取 `mode=memory`。
-        let url = options
-            .as_ref()
-            .clone()
-            .filename("kxed_probe.db")
-            .to_url_lossy();
-        return url
-            .query_pairs()
-            .any(|(key, value)| key == "mode" && value == "memory");
+        let pool = database.get_sqlite_connection_pool();
+        if let Some(mut conn) = pool.try_acquire() {
+            return run_isolated_probe(async move {
+                use sea_orm::sqlx::Row as _;
+                let row = sea_orm::sqlx::query(
+                    "SELECT file FROM pragma_database_list WHERE name = 'main'",
+                )
+                .fetch_optional(&mut *conn)
+                .await
+                .ok()
+                .flatten();
+                drop(conn);
+                tokio::task::yield_now().await;
+                row.and_then(|row| row.try_get::<Option<String>, _>(0).ok().flatten())
+                    .is_none_or(|file| file.is_empty())
+            });
+        }
+        let options = pool.connect_options().as_ref().clone();
+        return probe_sqlite_options_is_memory(options);
     }
     let _ = database;
     false
+}
+
+#[cfg(feature = "seaorm-sqlite")]
+fn probe_sqlite_options_is_memory(options: sea_orm::sqlx::sqlite::SqliteConnectOptions) -> bool {
+    let options = options.read_only(true).create_if_missing(false);
+    run_isolated_probe(async move {
+        use sea_orm::sqlx::{Connection as _, Row as _};
+        let Ok(mut conn) = sea_orm::sqlx::SqliteConnection::connect_with(&options).await else {
+            return false;
+        };
+        let row = sea_orm::sqlx::query("SELECT file FROM pragma_database_list WHERE name = 'main'")
+            .fetch_optional(&mut conn)
+            .await
+            .ok()
+            .flatten();
+        let _ = conn.close().await;
+        row.and_then(|row| row.try_get::<Option<String>, _>(0).ok().flatten())
+            .is_none_or(|file| file.is_empty())
+    })
+}
+
+#[cfg(feature = "seaorm-sqlite")]
+fn run_isolated_probe<F>(future: F) -> bool
+where
+    F: std::future::Future<Output = bool> + Send + 'static,
+{
+    let run = move || -> bool {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            return false;
+        };
+        rt.block_on(async move {
+            tokio::time::timeout(PROBE_TIMEOUT, future)
+                .await
+                .unwrap_or(false)
+        })
+    };
+    if tokio::runtime::Handle::try_current().is_ok() {
+        std::thread::spawn(run).join().unwrap_or(false)
+    } else {
+        run()
+    }
 }
 
 /// 统一判定已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库是否进程内（优先看注入连接的实际共享性，否则看 `database.url`）。
@@ -110,6 +198,9 @@ mod tests {
             "sqlite://:memory:",
             "sqlite://?mode=memory",
             "sqlite:app?cache=shared&mode=memory",
+            "sqlite:%3Amemory%3A",
+            "sqlite://%3Amemory%3A",
+            "sqlite:mem?mode=memory&cache=private",
         ] {
             assert_eq!(is_sqlite_memory(url), sqlite, "{url}");
         }
@@ -120,12 +211,20 @@ mod tests {
         ] {
             assert!(!is_sqlite_memory(url), "{url}");
         }
+        let dir = tempfile::tempdir().expect("tempdir");
+        let absent = dir.path().join("absent.db");
+        let absent_url = format!("sqlite://{}?mode=rwc", absent.display());
+        assert!(!is_sqlite_memory(&absent_url));
+        assert!(
+            !absent.exists(),
+            "probing an absent sqlite file URL must not create it"
+        );
     }
 
     #[cfg(feature = "seaorm-sqlite")]
     #[tokio::test]
     async fn connection_locality_detects_in_memory_sqlite_variants_and_allows_file_sqlite() {
-        use sea_orm::{ConnectOptions, Database};
+        use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement};
 
         for url in [
             "sqlite::memory:",
@@ -133,14 +232,32 @@ mod tests {
             "sqlite://?mode=memory",
             "sqlite:k006_unit?cache=shared&mode=memory",
             "sqlite:file:k006_named?mode=memory&cache=shared",
+            "sqlite:%3Amemory%3A",
+            "sqlite://%3Amemory%3A",
+            "sqlite:mem?mode=memory&cache=private",
         ] {
             let mut opts = ConnectOptions::new(url);
             opts.max_connections(1).min_connections(1);
             let db = Database::connect(opts).await.expect(url);
+            let row = db
+                .query_one_raw(Statement::from_string(
+                    DbBackend::Sqlite,
+                    "PRAGMA database_list",
+                ))
+                .await
+                .expect("pragma")
+                .expect("main row");
+            let file: String = row.try_get("", "file").expect("file");
+            assert!(file.is_empty(), "expected empty file for {url}");
             assert!(
                 is_connection_process_local(&db),
                 "expected in-memory sqlite connection to be process-local: {url}"
             );
+            // 连续探测后单连接池仍可正常执行查询（无连接泄露）
+            assert!(is_connection_process_local(&db));
+            db.query_one_raw(Statement::from_string(DbBackend::Sqlite, "SELECT 1"))
+                .await
+                .expect("pool usable after probe");
             db.close().await.expect("close");
         }
 
@@ -157,5 +274,19 @@ mod tests {
             "file-backed sqlite connection must not be treated as process-local: {file_url}"
         );
         file_db.close().await.expect("close");
+    }
+
+    #[cfg(feature = "seaorm-sqlite")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn connection_locality_works_on_multi_thread_runtime() {
+        use sea_orm::{ConnectOptions, Database};
+
+        for url in ["sqlite:%3Amemory%3A", "sqlite://%3Amemory%3A"] {
+            let mut opts = ConnectOptions::new(url);
+            opts.max_connections(1).min_connections(1);
+            let db = Database::connect(opts).await.expect(url);
+            assert!(is_connection_process_local(&db), "{url}");
+            db.close().await.expect("close");
+        }
     }
 }

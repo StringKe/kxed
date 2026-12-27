@@ -1372,6 +1372,8 @@
 
 ### 修复
 
+- **SQLite 内存库判定改为查询真实数据库文件（`kxed-plugins`：`seaorm-sqlite`）**。`is_connection_process_local`、连接启动判定与配置预检不再通过解析 URL 或选项字符串猜测内存库，改为直接查询 `pragma_database_list` 检查主库 `file` 是否为空（预检以只读且不建文件方式探活），拦截 `sqlite:%3Amemory%3A`、`sqlite://%3Amemory%3A` 等编码变体注入各 SQL 存储或 `SeaOrmPlugin` 主库，文件库 SQLite 照常放行。
+
 - **统一 TypeScript RPC HTTP 传输非成功响应读体与自定义取消错误处理（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。非成功 HTTP 响应读体期间区分主动取消、网络断流与非法 JSON：主动取消（含成功与非成功响应的自定义原因取消）统一抛保留 `cause` 的 `AbortError`，断流与非法 JSON 保留 HTTP 状态码与原始 `cause` 并区分断连与协议错误，完整错误响应照旧；同步刷新生成客户端与页面脚本产物。
 
 - **移除批量写入 Redis Streams 停机时的主动归还动作（`kxed-plugins`：`batch-ingest-redis`）**。退役实例收到迟到的读取或认领回包时不再执行 `XCLAIM ... IDLE JUSTID` 主动归还，避免覆盖已接手实例的 PEL 所有者与空闲计时；已读到但未处理的消息留在待处理列表（PEL）中，待 `batch_ingest.redis_claim_idle_timeout` 到期后由其他实例经 `XAUTOCLAIM` 接管。见[批量写入](crates/plugins/docs/BATCH-INGEST.md)。
