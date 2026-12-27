@@ -1,5 +1,6 @@
 //! 唯一键控制行以 `(namespace, UNIQUE, 摘要)` 为主键并在 `payload` 记录持有者 `TaskId`；准入阻塞仅由持有者当前状态与窗口截止时刻决定，结算或取消无需回写控制行。
 
+use crate::task::storage::sql::admission::note_deadlock;
 use crate::task::storage::sql::audit::UpdatedBy;
 use crate::task::storage::sql::outbox::On;
 use crate::task::storage::sql::{FORMAT, SqlTaskStore};
@@ -8,6 +9,7 @@ use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Expr, ExprTrait, LockType, Order, Query};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -20,6 +22,54 @@ fn corrupt<E>(_: E) -> TaskStoreError {
 }
 
 impl SqlTaskStore {
+    /// 仅对已占住幂等键的新插入记录执行唯一键处置；被已有持有者挡住或调用方事务内出错时删回该新行。
+    pub(in crate::task::storage::sql) async fn take_unique_for_inserted<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: &TaskAdmission,
+        by: &Stamp,
+        on: On,
+        deadlock: &AtomicBool,
+    ) -> Result<TaskId, TaskStoreError> {
+        let Some(unique) = &task.unique else {
+            return Ok(task.id);
+        };
+        match self.take_unique(connection, task, unique, by, on).await {
+            Ok(None) => Ok(task.id),
+            Ok(Some(holder)) => {
+                self.delete_admitted(connection, task.id, on, deadlock)
+                    .await?;
+                Ok(holder)
+            }
+            Err(error) => {
+                if on == On::Caller {
+                    let _ = self
+                        .delete_admitted(connection, task.id, on, deadlock)
+                        .await;
+                }
+                Err(error)
+            }
+        }
+    }
+
+    async fn delete_admitted<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        id: TaskId,
+        on: On,
+        deadlock: &AtomicBool,
+    ) -> Result<(), TaskStoreError> {
+        let delete = Query::delete()
+            .from_table(self.records_table())
+            .cond_where(self.by_id(id))
+            .to_owned();
+        connection.execute(&delete).await.map_err(|error| {
+            note_deadlock(&error, deadlock);
+            on.failed(error, |error| self.acquire_or_unavailable(error))
+        })?;
+        Ok(())
+    }
+
     /// 若同键持有者仍处于阻塞阶段且窗口未到期则返回其 `TaskId`；否则将控制行更新为 `task` 持有（`UniqueConflict::Replace` 会先取消待执行的原持有者）。
     pub(in crate::task::storage::sql) async fn take_unique<C: ConnectionTrait>(
         &self,

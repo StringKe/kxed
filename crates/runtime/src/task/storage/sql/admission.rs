@@ -109,14 +109,11 @@ impl SqlTaskStore {
         on: On,
         deadlock: &AtomicBool,
     ) -> Result<TaskId, TaskStoreError> {
-        if let Some(unique) = &task.unique
-            && let Some(holder) = self.take_unique(connection, task, unique, by, on).await?
-        {
-            return Ok(holder);
-        }
-        // 先直接尝试插入；仅在命中相同 ID 或幂等键冲突时才清理已过期记录并比对（避免常规路径在 MySQL REPEATABLE READ 事务中引入间隙锁）。
+        // 先核幂等键再处理唯一键：同幂等键命中或冲突时零写入，不触碰唯一键控制行也不取消已有持有者。
         if self.insert_new(connection, task, by, on, deadlock).await? {
-            return Ok(task.id);
+            return self
+                .take_unique_for_inserted(connection, task, by, on, deadlock)
+                .await;
         }
         let mut identity = Cond::any().add(Expr::col("id").eq(task.id.to_string()));
         let expired = Cond::all()
@@ -151,7 +148,9 @@ impl SqlTaskStore {
             on.failed(error, |error| self.acquire_or_unavailable(error))
         })?;
         if self.insert_new(connection, task, by, on, deadlock).await? {
-            return Ok(task.id);
+            return self
+                .take_unique_for_inserted(connection, task, by, on, deadlock)
+                .await;
         }
         let rows = self
             .read_identity(connection, task, identity, on, deadlock)

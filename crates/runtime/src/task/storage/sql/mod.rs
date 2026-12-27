@@ -13,6 +13,8 @@ use std::time::Duration;
 
 mod acquire;
 mod admission;
+#[cfg(all(test, feature = "task-sqlite"))]
+mod admission_tests;
 mod audit;
 mod batch;
 mod census;
