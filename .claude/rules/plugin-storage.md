@@ -1,6 +1,8 @@
 ---
 paths:
   - "crates/plugins/**"
+  - "crates/ledger/**"
+  - "crates/spreadsheet/**"
   - "crates/kxed/Cargo.toml"
   - "crates/kxed/src/plugins/**"
   - "crates/core/src/topology.rs"

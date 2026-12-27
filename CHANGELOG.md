@@ -37,6 +37,10 @@
 
 ### 新增
 
+- **会话后端服务端回读能力探测（`kxed-plugins`：`session`）**。`SessionStore` 补齐服务端回读能力探测接口并锁定 Cookie 后端兼容行为，依赖服务端回读的会话操作在写前按后端真实能力判定。
+
+- **`xtask target-gc` 增量目录与全量构建目录盘点及预算回收（`xtask`）**。补齐 `target-gc` 对增量编译目录与全量构建目录的盘点统计与按预算回收能力。
+
 - **共享 SQL 复式账本单写者指引与多进程归属用例（`kxed-ledger`）**。补充共享 SQL 的归属前提、只读路径区分（`events_since` 不抢占 `fence`，`account`/`trial_balance` 会触发分片认领）与安全交接步骤，并新增三进程共享 SQL 归属与交接集成测试 `ledger_multiprocess_sql_ownership`。见[共享 SQL 的单写者与安全交接](crates/ledger/docs/LEDGER.md#共享-sql-的单写者与安全交接)与[账本教程](docs/guide/27-ledger.md)。
 
 - **页头可以放带当前查询的链接（`kxed-livecell`：`fly`、`sdui::table`）**。`ResourceAction::page("export").query_link(url)` 渲染成链接，地址带上表格此刻的筛选、搜索与排序，不带分页，用于下载走应用自己路由的列表。自定义页面用 `PageContract::query_link_table` 指定表格，仪表盘用 `DashboardContract::header_links` 按当前筛选给出链接。`TableState::url_with_query(base)` 是同一个地址的取法。用法见[下载走自己的地址](crates/livecell/docs/FLY.md#下载走自己的地址)。
@@ -1450,6 +1454,14 @@
 - **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
+
+- **写句柄兜底清理、Spool 失败清理与任务/指标释放竞态修复（`kxed-plugins`、`kxed-runtime`、`kxed`：`object-store`、`batch-ingest`、`search-typesense`、`task`、`logging`）**。对象存储毒化写句柄在释放时兜底清理并修正非幂等写超时分类；JSONL 磁盘 Spool 压缩写入失败时自动清理残留 `.jsonl.tmp`；Typesense 批写按输入连续段顺序执行并直接写入单缓冲 JSONL；任务放弃领取时一并有界释放跳过租约，指标文本文件改用原子替换消除并发写竞态。
+
+- **S3 超时与重试层级预算、出站 HTTP 零克隆直发与有界抖动退避（`kxed-core`、`kxed-plugins`：`object-store`、`http-client`、`search`）**。修正 S3 单次请求超时与内置重试的层级预算，防止单次超时提前截断重试；出站 HTTP 单次请求零克隆直发并改用有界抖动指数退避；搜索批写重试耗尽不再二分拆批并修复 `search-typesense` 独立编译；`CallRetry` 升级为带抖动有界指数退避并消除 `retry_idempotent` 中间 `Value` 分配。
+
+- **热路径锁竞争、渲染与 Diff 分配及有序集合复杂度优化（`kxed-runtime`、`kxed-view-core`、`kxed-livecell`、`kxed-plugins`：`event`、`cache`、`sdui`）**。降低事件路由与分组提交热路径锁竞争；`kxed-view-core` 消除 keyed diff 双重子树遍历与热点堆分配；`kxed-livecell` 消除页面渲染双缓冲、增量 Diff 冗余分配与 `O(N^2)` 锚点查找；缓存有序集合改用顺序统计 B+ 树并按需采样热路径调试计时。
+
+- **流式有界并发、背压保护与阻塞卸载（`kxed-runtime`、`kxed-spreadsheet`、`kxed-plugins`、`kxed-core`：`presence`、`batch-ingest`、`livecell`、`web-ssr`、`metrics`）**。Presence 快照改为按对端节点独立流水线有界并发发送；异步 XLSX 写入与封包卸载至阻塞线程池，CSV 改为按块扫描；`HistogramSlot` 样本缓冲加上界并即时归约到滚动摘要；JSONL 磁盘 Spool 重启恢复改为流式逐行读取；Livecell 流式帧通道与 WebSSR 大栈执行器补充上界与背压保护。
 
 - **保存确认后内容不再被静默丢掉（`kxed-livecell`：`fly`）**。浏览器随确认事件重发的未变字段、远程选项搜索此前会清掉 `EditPage` 与 `CreatePage` 的待确认内容，点确认后弹窗关闭却没有写入。现在只有字段值真的变了才作废待确认内容。确认到达时没有待确认内容，`EditPage`、`CreatePage` 与 `FlyForm::confirm_save_and_reload` 在表单错误处提示重新提交（文案键 `fly-confirm-expired`）。
 - **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。

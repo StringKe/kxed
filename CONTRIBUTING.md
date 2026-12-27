@@ -16,7 +16,7 @@
 ## 仓库规则
 
 - 先按[仓库布局](docs/maintainers/LAYOUT.md)选择模块。应用通过 `kxed` 接入，集群节点、连接和放置细节保留在运行时内部。
-- 使用根 `target/`，不改调试配置。改根锁后运行 `cargo xtask fuzz lock` 并同步提交 `fuzz/Cargo.lock`。
+- 使用根 `target/`，各工作区以自身 `Cargo.toml` 的调试配置为准。改根锁后运行 `cargo xtask fuzz lock` 并同步提交 `fuzz/Cargo.lock`。
 - 代码与配置每文件最多 350 行，连续注释最多 3 行。按职责拆模块，含子模块时用 `mod.rs`。禁止用编号分片。
 - 按[命名规范](docs/maintainers/NAMING.md)命名。工作区拒绝不安全代码和失效的 rustdoc 内链。FFI 例外限定在最小范围，说明原因。
 - 提交使用 `type(scope): 简体中文说明`，每次提交只包含一项可独立验证的改动。行为变化同次更新测试、文档和变更记录。
@@ -73,7 +73,7 @@
 
 ## 本地门禁
 
-首次检出先运行 `cargo xtask hooks install`，用 `cargo xtask hooks status` 确认钩子已启用。提交时钩子分批检查暂存的 Rust 文件，不启动 Cargo。推送时，纯文档只跑 `cargo xtask docs-check --strict-prose`。其他推送检查改动的 Rust 文件格式，并用 `cargo check --locked` 检查直接改动的包。改动人另跑受影响的行为测试。选包和失败处理见[推送前快检](tools/xtask/README.md#推送前快检)。
+首次检出先运行 `cargo xtask hooks install`，用 `cargo xtask hooks status` 确认钩子已启用。提交与推送钩子范围见[提交和推送检查](AGENTS.md#提交和推送检查)与[推送前快检](tools/xtask/README.md#推送前快检)，改动人另跑受影响的行为测试。
 
 远端 CI 执行 `ci-fast`，需要在本地复现时可手动运行。发版前执行完整门禁 `cargo xtask gate`。两条命令均支持 `--list`、`--only <step>` 与 `--from <step>`。
 
@@ -124,7 +124,7 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugins --features seaorm --test 
 
 对已提交的版本执行 `cargo xtask verify-all`。默认要求 `git status --porcelain` 没有输出。临时排查可以加 `--allow-dirty`，报告会注明有未提交改动。
 
-依次检查 `gate`、`release`、`bench`、`deploy`、`services-up`、`rounds`、`fuzz`、`reliability`、`readme-consumer`。报告写入 `docs/verification/`。出现 `FAIL` 或 `UNKNOWN` 时返回非零退出码。
+依次检查 `gate`、`release`、`bench`、`deploy`、`services-up`、`rounds`、`fuzz`、`reliability`、`readme-consumer`。运行中状态写入 `target/verify-all/`，全部阶段结束后按需生成至被 git 忽略的本机目录 `docs/verification/`。出现 `FAIL` 或 `UNKNOWN` 时返回非零退出码。
 
 用 `--only` 或 `--skip` 缩小范围后，结果只覆盖所选阶段。用 `--sql`、`--kv` 选择后端，`--fuzz-seconds` 控制模糊测试时长。
 

@@ -4,6 +4,10 @@ paths:
   - "crates/plugins/src/livecell/**"
   - "examples/livecell-foundation/**"
   - "examples/livecell-cluster/**"
+  - "examples/livecell-custom-field/**"
+  - "examples/fly-tenant/**"
+  - "examples/full-admin/**"
+  - "examples/identity-staff-oidc/**"
   - "crates/kxed/tests/integration/livecell*"
 description: kxed-livecell 渲染时机、授权边界、多进程一致与样式约束
 ---
