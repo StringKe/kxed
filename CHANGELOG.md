@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **修复 Fly CSV 导入丢失 `Import` 场景字段与点分路径字段的问题（`kxed-livecell`：`fly`）**。导入上传页、模板下载、表头映射、校验与提交统一复用 `form_for(FormScope::Import)` 的可写字段清单并按点分路径写入嵌套对象；排除只读、禁用、隐藏、不保存、敏感及不可表示路径列，拒绝路径冲突、重复映射列以及提交面无法保留的非空列，避免静默丢列后创建不完整记录。
+
 - **工作台托管表单自动调度字段自声明联动与远程选项搜索（`kxed-livecell`：`fly`）**。修复 `PageWorkbench` 分发字段更新事件时未调用 `FlyForm::handle_schema_event`，导致托管表单上声明的 `after_state_updated`、`after_state_updated_async`、`depends_on` 级联刷新与 `Select::remote_options` 搜索不触发的问题；与标准资源页统一复用同一 schema 事件入口，保持作用域隔离、单次触发与既有事件顺序。
 
 - **同名 SSR 扩展覆盖时同步更新回填开关（`kxed-plugins`：`web-ssr`）**。修复多个 `SsrContributor` 写入同一 `namespace` 时，后者仅覆盖服务端上下文数据却未同步更新 `hydrate` 开关，导致后续标记 `hydrate = false` 的数据仍被写入 `#__KXED_DATA__` 的问题；保留按 `priority` 升序（同优先级按注册顺序）后写覆盖，同时让 `hydrate` 开关跟随最终写入者更新。

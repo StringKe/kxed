@@ -3,12 +3,15 @@
 
 use super::document::{self, Exit};
 use super::format::TransferFormats;
+use super::import_fields::{ImportField, fields, fields_from_schema, set_import_path};
 use super::receipt;
 use super::sheet::{MAX_IMPORT_ROWS, Sheet, SheetError, SheetRow};
 use super::{Head, TransferFailure, TransferRequest};
 use crate::fly::i18n;
 use crate::fly::panel::PanelFrame;
-use crate::fly::resource::{ResourceContract, ResourceError, ResourceRoutes};
+use crate::fly::resource::{FormScope, ResourceContract, ResourceError, ResourceRoutes};
+use crate::sdui::schema::dehydrate::get_path;
+use crate::sdui::schema::derived::covers;
 use crate::sdui::{Language, MessageArg, RenderOperation, Schema};
 use serde_json::{Map, Value};
 
@@ -37,10 +40,14 @@ pub(super) struct Page<'a> {
     pub formats: &'a TransferFormats,
 }
 
-pub(super) fn form<R: ResourceContract>(page: &Page<'_>) -> String {
+pub(super) fn form<R: ResourceContract>(resource: &R, page: &Page<'_>) -> String {
     let (routes, request) = (page.routes, page.request);
     let language = &request.language;
-    let fields = R::form().field_names().join(", ");
+    let fields = fields(resource, request)
+        .into_iter()
+        .map(|field| field.name)
+        .collect::<Vec<_>>()
+        .join(", ");
     let note = i18n::text(
         language,
         "fly-import-help",
@@ -101,35 +108,61 @@ pub(super) async fn run<R: ResourceContract>(
             return rejected(key, &args);
         }
     };
-    let form = R::form();
-    let fields = form.field_names();
-    let labels: Vec<(String, String)> = fields
+    let form = resource.form_for(FormScope::Import);
+    let import_fields = fields_from_schema(resource, &form, request);
+    let labels: Vec<(String, &str)> = import_fields
         .iter()
-        .filter_map(|field| {
-            form.field_label(field, language)
-                .map(|label| (normalize_col(&label), field.clone()))
-        })
+        .map(|field| (normalize_col(&field.label), field.name.as_str()))
         .collect();
     let mapped: Vec<Option<String>> = sheet
         .header
         .iter()
         .map(|name| {
             let cleaned = normalize_col(name);
-            fields
+            import_fields
                 .iter()
-                .find(|field| *field == name || normalize_col(field) == cleaned)
-                .cloned()
+                .find(|field| field.name == *name || normalize_col(&field.name) == cleaned)
+                .map(|field| field.name.clone())
                 .or_else(|| {
                     labels
                         .iter()
                         .find(|(label, _)| *label == cleaned)
-                        .map(|(_, field)| field.clone())
+                        .map(|(_, field)| (*field).to_owned())
                 })
         })
         .collect();
     if mapped.iter().all(Option::is_none) {
-        let names = MessageArg::from(fields.join(", "));
+        let names = MessageArg::from(
+            import_fields
+                .iter()
+                .map(|field| field.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
         return rejected("fly-import-no-columns", &[("fields", names)]);
+    }
+    let mut seen_fields: Vec<(&str, &str)> = Vec::new();
+    for (header, field) in sheet.header.iter().zip(&mapped) {
+        let Some(field) = field.as_deref() else {
+            continue;
+        };
+        for &(prev_header, prev_field) in &seen_fields {
+            if prev_field == field {
+                return rejected(
+                    "fly-import-duplicate-column",
+                    &[("column", MessageArg::from(header.clone()))],
+                );
+            }
+            if covers(prev_field, field) || covers(field, prev_field) {
+                return Err(custom_rejection(
+                    page,
+                    format!(
+                        "columns `{prev_header}` and `{header}` conflict on path `{prev_field}` / `{field}`"
+                    ),
+                ));
+            }
+        }
+        seen_fields.push((header.as_str(), field));
     }
     let mut report = Report {
         headers: sheet.header.clone(),
@@ -141,10 +174,16 @@ pub(super) async fn run<R: ResourceContract>(
             Ok(()) => report.created += 1,
             Err(error) if error.is_retryable() => {
                 report.stopped = Some(row.line);
-                report.failures.push(failure(row, &error, &form, language));
+                report
+                    .failures
+                    .push(failure(row, &error, &import_fields, &form, language));
                 break;
             }
-            Err(error) => report.failures.push(failure(row, &error, &form, language)),
+            Err(error) => {
+                report
+                    .failures
+                    .push(failure(row, &error, &import_fields, &form, language))
+            }
         }
     }
     Ok(receipt::outcome::<R>(&report, page))
@@ -186,7 +225,7 @@ fn unmapped(sheet: &Sheet, mapped: &[Option<String>]) -> Vec<String> {
         .collect()
 }
 
-/// 单元格按文本交给与新建页同一组字段规则，再按表单派生的提交面去掉表单外与不可写的字段。
+/// 单元格按文本写入导入路径后交给 `FormScope::Import` 校验与提交面转换，拒绝路径冲突或被静默丢弃的非空列。
 async fn create_row<R: ResourceContract>(
     resource: &R,
     request: &TransferRequest,
@@ -198,22 +237,33 @@ async fn create_row<R: ResourceContract>(
         let message = i18n::text(&request.language, "fly-import-row-width", &[]);
         return Err(ResourceError::invalid(message));
     }
-    let mut data = match resource.blank_form() {
-        Value::Object(map) => map,
-        _ => Map::new(),
+    let viewer = &request.viewer;
+    let mut data = match resource.blank_form_for(viewer) {
+        value @ Value::Object(_) => value,
+        _ => Value::Object(Map::new()),
     };
     for (field, cell) in mapped.iter().zip(&row.cells) {
         if let Some(field) = field {
-            data.insert(field.clone(), Value::String(cell.clone()));
+            set_import_path(&mut data, field, Value::String(cell.clone()))
+                .map_err(ResourceError::invalid)?;
         }
     }
-    let data = Value::Object(data);
-    let viewer = &request.viewer;
-    let validator = resource.validator_for(crate::fly::resource::FormScope::Import);
+    let validator = resource.validator_for(FormScope::Import);
     ResourceError::validate_localized(&validator, &data, viewer, &request.language)?;
-    let submitted = resource
-        .dehydrator_for(crate::fly::resource::FormScope::Import)
-        .apply_as(&data, viewer, RenderOperation::Event);
+    let submitted =
+        resource
+            .dehydrator_for(FormScope::Import)
+            .apply_as(&data, viewer, RenderOperation::Event);
+    for (field, cell) in mapped.iter().zip(&row.cells) {
+        if let Some(field) = field
+            && !cell.is_empty()
+            && get_path(&submitted, field).is_none()
+        {
+            return Err(ResourceError::invalid(format!(
+                "column `{field}` cannot be represented in submitted record"
+            )));
+        }
+    }
     let id = resource.create(viewer, &submitted).await?;
     crate::fly::resource::audit::record_mutation::<R>(
         viewer,
@@ -226,15 +276,24 @@ async fn create_row<R: ResourceContract>(
 }
 
 /// 字段错误写成「称呼：文案」，每个字段只取第一条：`required` 在前、其余按声明顺序，后面的规则多半是同一处输入的连带结果。
-fn failure(row: &SheetRow, error: &ResourceError, form: &Schema, language: &Language) -> Failure {
+fn failure(
+    row: &SheetRow,
+    error: &ResourceError,
+    import_fields: &[ImportField],
+    form: &Schema,
+    language: &Language,
+) -> Failure {
     let message = match error.field_errors().is_empty() {
         true => error.localized_message(language),
         false => error
             .field_errors()
             .iter()
             .filter_map(|(field, messages)| {
-                let label = form
-                    .field_label(field, language)
+                let label = import_fields
+                    .iter()
+                    .find(|entry| entry.name == *field)
+                    .map(|entry| entry.label.clone())
+                    .or_else(|| form.field_label(field, language))
                     .unwrap_or_else(|| field.clone());
                 let args = [
                     ("field", MessageArg::from(label)),

@@ -215,18 +215,21 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         formats: TransferFormats,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>> {
         Box::pin(async move {
-            let (_, routes, frame) = self
+            let (resource, routes, frame) = self
                 .enter(&request, ResourceOperation::Create, IMPORT, true)
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
             let frame = frame.map(|frame| frame.with_head(head.tags.clone()));
-            Ok(import::form::<R>(&import::Page {
-                routes: &routes,
-                request: &request,
-                frame: frame.as_ref(),
-                head: &head,
-                formats: &formats,
-            }))
+            Ok(import::form(
+                resource.as_ref(),
+                &import::Page {
+                    routes: &routes,
+                    request: &request,
+                    frame: frame.as_ref(),
+                    head: &head,
+                    formats: &formats,
+                },
+            ))
         })
     }
 
