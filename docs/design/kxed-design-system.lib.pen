@@ -2190,6 +2190,50 @@
                       "textGrowth": "fixed-width"
                     }
                   ]
+                },
+                {
+                  "type": "frame",
+                  "id": "SGnpT",
+                  "name": "row",
+                  "width": "fill_container",
+                  "stroke": "$kxed-divider",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "strokeAlignment": "inner",
+                  "gap": "$kxed-space-3",
+                  "padding": [
+                    "$kxed-space-2",
+                    "$kxed-space-4"
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "K5ikMH",
+                      "name": "cell",
+                      "width": 240,
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-bold",
+                      "lineHeight": "$kxed-line-height-xs",
+                      "content": "取值不同的变量",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "GhNK4",
+                      "name": "cell",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-xs",
+                      "content": "kxed-font、kxed-font-mono。代码是系统字体栈，设计稿用 Inter 与 JetBrains Mono 替代，因为 pen 画不出系统字体，见 11.1。",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
                 }
               ]
             }
@@ -15592,7 +15636,7 @@
                       "fontSize": "$kxed-font-size-xs",
                       "fontWeight": "$kxed-font-weight-regular",
                       "lineHeight": "$kxed-line-height-xs",
-                      "content": "批量操作条改为底部悬浮，补 bottom 全选变体；分页 30 个变体组件改名（按名字找组件需用新名）；表头线统一；灰色标签衬底规则；个人中心页签移到标题上方；清理多余的边框宽度覆盖。暗色下看不清的几处一并修正：禁用开关改用新增的 5 个 kxed-switch-disabled 变量，下拉悬停项与级联已展开项的底色提亮，灰色圆点取 gray-6，禁用的 Chip 加描边。侧栏导航项恢复 8px 圆角，选中项加粗。表头行高与数据行一致。密度 small 中文名改为「小号」；一眼能看明白的控件不加悬停提示。去掉全部隐藏占位框：撑尺寸的改为固定数值或内边距，推开内容的改为两端对齐或填满剩余空间；12.3 新增改高度变量时的同步清单。",
+                      "content": "批量操作条改为底部悬浮，补 bottom 全选变体；分页 30 个变体组件改名（按名字找组件需用新名）；表头线统一；灰色标签衬底规则；个人中心页签移到标题上方；清理多余的边框宽度覆盖。暗色下看不清的几处一并修正：禁用开关改用新增的 5 个 kxed-switch-disabled 变量，下拉悬停项与级联已展开项的底色提亮，灰色圆点取 gray-6，禁用的 Chip 加描边。侧栏导航项恢复 8px 圆角，选中项加粗。表头行高与数据行一致。密度 small 中文名改为「小号」；一眼能看明白的控件不加悬停提示。去掉全部隐藏占位框：撑尺寸的改为固定数值或内边距，推开内容的改为两端对齐或填满剩余空间；12.3 新增改高度变量时的同步清单。11.1 字族说明补全代码的系统字体栈，并注明稿内的 Inter 与 JetBrains Mono 是替代字体。",
                       "textGrowth": "fixed-width"
                     }
                   ]
@@ -39946,7 +39990,7 @@
                   "fontSize": "$kxed-font-size-sm",
                   "fontWeight": "$kxed-font-weight-regular",
                   "lineHeight": "$kxed-line-height-sm",
-                  "content": "字族 kxed-font / kxed-font-mono。代码里是系统字体栈；Pen 只支持 Google 字体，这里用 Inter 与 JetBrains Mono 代表，中文由 Pen 自动回退。行高变量是倍数，直接绑定 lineHeight。",
+                  "content": "字号、行高、字重与字族变量。行高变量是倍数，直接绑定 lineHeight。字族变量是 kxed-font 与 kxed-font-mono，代码用系统字体，稿内是替代字体，见底部「系统字体栈与稿内替代字体」。",
                   "textGrowth": "fixed-width"
                 }
               ]
@@ -41569,7 +41613,7 @@
                       "fontSize": "$kxed-font-size-sm",
                       "fontWeight": "$kxed-font-weight-regular",
                       "lineHeight": "$kxed-line-height-sm",
-                      "content": "kxed-font · Inter  按钮 保存 取消 0123456789"
+                      "content": "kxed-font · Inter（替代字体）  按钮 保存 取消 0123456789"
                     },
                     {
                       "type": "text",
@@ -41580,7 +41624,349 @@
                       "fontSize": "$kxed-font-size-sm",
                       "fontWeight": "$kxed-font-weight-regular",
                       "lineHeight": "$kxed-line-height-xs",
-                      "content": "kxed-font-mono · JetBrains Mono  GET /api/v1 0O1lI"
+                      "content": "kxed-font-mono · JetBrains Mono（替代字体）  GET /api/v1 0O1lI"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "NUJIB",
+              "name": "系统字体栈与稿内替代字体",
+              "width": "fill_container",
+              "stroke": "$kxed-divider",
+              "strokeWidth": 1,
+              "strokeAlignment": "inner",
+              "fill": "$kxed-surface",
+              "cornerRadius": "$kxed-radius",
+              "layout": "vertical",
+              "gap": "$kxed-space-3",
+              "padding": "$kxed-space-4",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "ystEk",
+                  "name": "card title",
+                  "fill": "$kxed-bright",
+                  "fontFamily": "$kxed-font",
+                  "fontSize": "$kxed-font-size-md",
+                  "fontWeight": "$kxed-font-weight-medium",
+                  "lineHeight": "$kxed-line-height-md",
+                  "content": "系统字体栈与稿内替代字体"
+                },
+                {
+                  "type": "frame",
+                  "id": "lI2n3",
+                  "name": "row 代码字体",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "EMtoA",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "代码字体",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q97PD",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "代码用系统字体栈，不加载任何网页字体。",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ZwP8b",
+                  "name": "row 正文栈 kxed-font",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "g4J1b8",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "正文栈 kxed-font",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "BEt4S",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font-mono",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\"",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "wboQ2",
+                  "name": "row 简体中文页面",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "dhcn5",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "简体中文页面",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "oLdPk",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font-mono",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "在 Arial 之后追加：\"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei UI\", \"Microsoft YaHei\", \"Noto Sans CJK SC\", \"Noto Sans SC\"",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "JTWhK",
+                  "name": "row 等宽栈 kxed-font-mono",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "XHkEH",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "等宽栈 kxed-font-mono",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "hU3uU",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font-mono",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \"Liberation Mono\", \"Courier New\", monospace",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sgpOz",
+                  "name": "row macOS 实际字体",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "xl5rV",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "macOS 实际字体",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "C00ur",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "正文是 San Francisco 加苹方，等宽是 SF Mono。",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "M1ijI",
+                  "name": "row Windows 实际字体",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "azysf",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "Windows 实际字体",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "t4pPow",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "正文是 Segoe UI 加微软雅黑，等宽是 Consolas。",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Qi3NF",
+                  "name": "row 稿内替代字体",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pf68t",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "稿内替代字体",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "OIAx2",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "稿里的 Inter 与 JetBrains Mono 是 pen 的替代字体，不是代码所用字体。pen 只认内置的 Google 字体和手动导入的字体文件，读不到本机的系统字体。",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rSaUZ",
+                  "name": "row 宽度偏差",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "V1k69F",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "宽度偏差",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Zt5LM",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "14px 正文里 Inter 比 San Francisco 宽约 0 到 4%，大字号差到约 10%。稿里的文字宽度只作参考，以实际页面为准。",
+                      "textGrowth": "fixed-width"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "SblZ1",
+                  "name": "row 换字体",
+                  "width": "fill_container",
+                  "gap": "$kxed-space-3",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "IGuwM",
+                      "name": "label",
+                      "width": 200,
+                      "fill": "$kxed-muted",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "换字体",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "text",
+                      "id": "FYDEF",
+                      "name": "value",
+                      "width": "fill_container",
+                      "fill": "$kxed-text",
+                      "fontFamily": "$kxed-font",
+                      "fontSize": "$kxed-font-size-xs",
+                      "fontWeight": "$kxed-font-weight-regular",
+                      "lineHeight": "$kxed-line-height-sm",
+                      "content": "只改 kxed-font 与 kxed-font-mono 两个变量，全稿文字都绑定在它们上面。",
+                      "textGrowth": "fixed-width"
                     }
                   ]
                 }
@@ -41592,7 +41978,7 @@
           "type": "frame",
           "id": "M1xl4",
           "x": 0,
-          "y": 1698,
+          "y": 2040,
           "name": "11.2 图标尺寸",
           "theme": {
             "mode": "light"
@@ -43120,7 +43506,7 @@
           "type": "frame",
           "id": "PBicO",
           "x": 0,
-          "y": 1559,
+          "y": 1901,
           "name": "行标题 / 图标",
           "theme": {
             "mode": "light"
