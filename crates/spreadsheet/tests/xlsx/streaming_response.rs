@@ -1,9 +1,10 @@
 use http_body_util::BodyExt;
 use kxed_core::http::header;
 use kxed_spreadsheet::{
-    CellValue, ColumnSpec, CursorPage, ExportAuditEvent, ExportOptions, StreamingExport,
-    TabularFormat, TabularReadOptions, TabularReader, TabularSchema,
+    CellValue, ColumnSpec, CursorPage, ExportAuditEvent, ExportOptions, ExportSheet,
+    StreamingExport, TabularFormat, TabularReadOptions, TabularReader, TabularSchema,
 };
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 const CHUNK_LIMIT: usize = 64 * 1024;
@@ -149,4 +150,100 @@ async fn sync_xlsx_response_supports_early_drop_after_first_chunk() {
     assert!(!first.is_empty());
     assert!(first.len() <= CHUNK_LIMIT);
     drop(body);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn xlsx_export_offloads_pages_and_finish_without_starving_current_thread_worker() {
+    let schema = payload_schema();
+    let leading = ExportSheet::new(
+        TabularSchema::new("Overview").column(ColumnSpec::new("k", "Key")),
+        vec![vec![CellValue::Text("lead".to_owned())]],
+    );
+    let trailing = ExportSheet::new(
+        TabularSchema::new("Notes").column(ColumnSpec::new("n", "Note")),
+        vec![vec![CellValue::Text("tail".to_owned())]],
+    );
+
+    let done = Arc::new(AtomicBool::new(false));
+    let ticks = Arc::new(AtomicUsize::new(0));
+    let done_bg = done.clone();
+    let ticks_bg = ticks.clone();
+    let heartbeat = tokio::spawn(async move {
+        while !done_bg.load(Ordering::Relaxed) {
+            ticks_bg.fetch_add(1, Ordering::Relaxed);
+            tokio::task::yield_now().await;
+        }
+    });
+
+    let audits = Arc::new(Mutex::new(Vec::<ExportAuditEvent>::new()));
+    let capture = audits.clone();
+    let response = StreamingExport::response(
+        ExportOptions::default()
+            .with_format(TabularFormat::Xlsx)
+            .with_filename("offloaded.xlsx")
+            .with_page_size(200)
+            .with_leading_sheet(leading)
+            .with_trailing_sheet(trailing),
+        schema,
+        None,
+        |cursor, _| async move {
+            match cursor.as_deref() {
+                None => Ok(CursorPage {
+                    items: (0..200).map(synthetic_row).collect(),
+                    next_cursor: Some("empty".to_owned()),
+                }),
+                Some("empty") => Ok(CursorPage {
+                    items: Vec::new(),
+                    next_cursor: Some("tail".to_owned()),
+                }),
+                Some("tail") => Ok(CursorPage {
+                    items: (200..400).map(synthetic_row).collect(),
+                    next_cursor: None,
+                }),
+                other => panic!("unexpected cursor: {other:?}"),
+            }
+        },
+        |(id, code, digest)| {
+            vec![
+                CellValue::Integer(*id),
+                CellValue::Text(code.clone()),
+                CellValue::Text(digest.clone()),
+            ]
+        },
+        move |event| capture.lock().unwrap().push(event),
+    )
+    .await
+    .unwrap();
+
+    done.store(true, Ordering::Relaxed);
+    heartbeat.await.unwrap();
+    assert!(
+        ticks.load(Ordering::Relaxed) >= 4,
+        "expected concurrent async task to make progress during blocking xlsx offload"
+    );
+
+    let mut body = response.into_body();
+    let mut bytes = Vec::new();
+    while let Some(frame) = body.frame().await {
+        bytes.extend_from_slice(&frame.unwrap().into_data().unwrap());
+    }
+    let sheets = TabularReader::list_sheets(
+        Some("offloaded.xlsx"),
+        &bytes,
+        TabularReadOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(sheets, vec!["Overview", "LargeExport", "Notes"]);
+    let data = TabularReader::read_sheet_by_name(
+        Some("offloaded.xlsx"),
+        &bytes,
+        "LargeExport",
+        TabularReadOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(data.rows.len(), 400);
+    let recorded = audits.lock().unwrap();
+    assert_eq!(recorded.len(), 1);
+    assert!(recorded[0].succeeded);
+    assert_eq!(recorded[0].row_count, 400);
 }

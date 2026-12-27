@@ -151,15 +151,15 @@ impl<R: BufRead> CsvReader<R> {
         let mut fields = Vec::new();
         let delimiter = self.options.delimiter;
         loop {
-            let field = self.parse_field(start_line, delimiter)?;
-            fields.push(field.text);
+            let (text, ended_by) = self.parse_field(start_line, delimiter)?;
+            fields.push(text);
             if fields.len() > self.options.max_columns {
                 return Err(SpreadsheetError::TooManyColumns {
                     count: fields.len(),
                     max: self.options.max_columns,
                 });
             }
-            match field.ended_by {
+            match ended_by {
                 FieldEnd::Delimiter => continue,
                 FieldEnd::Record | FieldEnd::Eof => return Ok(fields),
             }
@@ -170,86 +170,70 @@ impl<R: BufRead> CsvReader<R> {
         &mut self,
         start_line: u64,
         delimiter: u8,
-    ) -> Result<ParsedField, SpreadsheetError> {
+    ) -> Result<(String, FieldEnd), SpreadsheetError> {
         let Some(first) = self.read_byte()? else {
-            return Ok(ParsedField::empty(FieldEnd::Eof));
+            return Ok((String::new(), FieldEnd::Eof));
         };
         if first == b'"' {
             return self.parse_quoted_field(start_line, delimiter);
         }
         if first == delimiter {
-            return Ok(ParsedField::empty(FieldEnd::Delimiter));
+            return Ok((String::new(), FieldEnd::Delimiter));
         }
         if self.advance_if_line_break(first)? {
-            return Ok(ParsedField::empty(FieldEnd::Record));
+            return Ok((String::new(), FieldEnd::Record));
         }
         let mut raw = vec![first];
-        while let Some(byte) = self.read_byte()? {
+        loop {
+            self.consume_until_any(&mut raw, |b| {
+                b == delimiter || b == b'\n' || b == b'\r' || b == b'"'
+            })?;
+            let Some(byte) = self.read_byte()? else {
+                break;
+            };
             if byte == delimiter {
-                return Ok(ParsedField::new(
-                    decode_utf8(raw, start_line)?,
-                    FieldEnd::Delimiter,
-                ));
+                return finish_field(raw, start_line, FieldEnd::Delimiter);
             }
             if self.advance_if_line_break(byte)? {
-                return Ok(ParsedField::new(
-                    decode_utf8(raw, start_line)?,
-                    FieldEnd::Record,
-                ));
+                return finish_field(raw, start_line, FieldEnd::Record);
             }
             if byte == b'"' {
-                return Err(SpreadsheetError::MalformedCsv {
-                    line: start_line,
-                    detail: "unexpected quote inside unquoted field".to_owned(),
-                });
+                return Err(malformed(
+                    start_line,
+                    "unexpected quote inside unquoted field",
+                ));
             }
             raw.push(byte);
         }
-        Ok(ParsedField::new(
-            decode_utf8(raw, start_line)?,
-            FieldEnd::Eof,
-        ))
+        finish_field(raw, start_line, FieldEnd::Eof)
     }
 
     fn parse_quoted_field(
         &mut self,
         start_line: u64,
         delimiter: u8,
-    ) -> Result<ParsedField, SpreadsheetError> {
+    ) -> Result<(String, FieldEnd), SpreadsheetError> {
         let mut raw = Vec::new();
         loop {
+            self.consume_until_any(&mut raw, |b| b == b'"' || b == b'\n' || b == b'\r')?;
             let Some(byte) = self.read_byte()? else {
-                return Err(SpreadsheetError::MalformedCsv {
-                    line: start_line,
-                    detail: "unclosed quoted field".to_owned(),
-                });
+                return Err(malformed(start_line, "unclosed quoted field"));
             };
             if byte == b'"' {
                 match self.read_byte()? {
                     Some(b'"') => raw.push(b'"'),
                     Some(next) if next == delimiter => {
-                        return Ok(ParsedField::new(
-                            decode_utf8(raw, start_line)?,
-                            FieldEnd::Delimiter,
-                        ));
+                        return finish_field(raw, start_line, FieldEnd::Delimiter);
                     }
                     Some(next) if self.advance_if_line_break(next)? => {
-                        return Ok(ParsedField::new(
-                            decode_utf8(raw, start_line)?,
-                            FieldEnd::Record,
-                        ));
+                        return finish_field(raw, start_line, FieldEnd::Record);
                     }
-                    None => {
-                        return Ok(ParsedField::new(
-                            decode_utf8(raw, start_line)?,
-                            FieldEnd::Eof,
-                        ));
-                    }
+                    None => return finish_field(raw, start_line, FieldEnd::Eof),
                     Some(_) => {
-                        return Err(SpreadsheetError::MalformedCsv {
-                            line: start_line,
-                            detail: "unexpected character after closing quote".to_owned(),
-                        });
+                        return Err(malformed(
+                            start_line,
+                            "unexpected character after closing quote",
+                        ));
                     }
                 }
                 continue;
@@ -258,6 +242,49 @@ impl<R: BufRead> CsvReader<R> {
                 self.current_line += 1;
             }
             raw.push(byte);
+        }
+    }
+
+    fn consume_until_any(
+        &mut self,
+        raw: &mut Vec<u8>,
+        stop: impl Fn(u8) -> bool,
+    ) -> Result<(), SpreadsheetError> {
+        if !self.pending.is_empty() || self.eof {
+            return Ok(());
+        }
+        loop {
+            let buf = self.reader.fill_buf()?;
+            if buf.is_empty() {
+                self.eof = true;
+                return Ok(());
+            }
+            let pos = buf.iter().position(|&byte| stop(byte));
+            let run_len = pos.unwrap_or(buf.len());
+            let remaining = self.options.max_bytes.saturating_sub(self.bytes_read);
+            if run_len > remaining {
+                let over = remaining + 1;
+                self.reader.consume(over);
+                self.bytes_read += over;
+                return Err(self.sync_limit_exceeded());
+            }
+            if run_len > 0 {
+                raw.extend_from_slice(&buf[..run_len]);
+                self.reader.consume(run_len);
+                self.bytes_read += run_len;
+            }
+            if pos.is_some() {
+                return Ok(());
+            }
+        }
+    }
+
+    fn sync_limit_exceeded(&self) -> SpreadsheetError {
+        SpreadsheetError::SyncLimitExceeded {
+            bytes: self.bytes_read,
+            max_bytes: self.options.max_bytes,
+            rows: Some(self.rows_emitted),
+            max_rows: self.options.max_rows,
         }
     }
 
@@ -277,12 +304,7 @@ impl<R: BufRead> CsvReader<R> {
         self.reader.consume(1);
         self.bytes_read += 1;
         if self.bytes_read > self.options.max_bytes {
-            return Err(SpreadsheetError::SyncLimitExceeded {
-                bytes: self.bytes_read,
-                max_bytes: self.options.max_bytes,
-                rows: Some(self.rows_emitted),
-                max_rows: self.options.max_rows,
-            });
+            return Err(self.sync_limit_exceeded());
         }
         Ok(Some(byte))
     }
@@ -303,30 +325,24 @@ impl<R: BufRead> CsvReader<R> {
     }
 }
 
-struct ParsedField {
-    text: String,
-    ended_by: FieldEnd,
-}
-
-impl ParsedField {
-    fn new(text: String, ended_by: FieldEnd) -> Self {
-        Self { text, ended_by }
-    }
-
-    fn empty(ended_by: FieldEnd) -> Self {
-        Self {
-            text: String::new(),
-            ended_by,
-        }
-    }
-}
-
 enum FieldEnd {
     Delimiter,
     Record,
     Eof,
 }
 
-fn decode_utf8(raw: Vec<u8>, line: u64) -> Result<String, SpreadsheetError> {
-    String::from_utf8(raw).map_err(|_| SpreadsheetError::InvalidUtf8 { line })
+fn finish_field(
+    raw: Vec<u8>,
+    line: u64,
+    ended_by: FieldEnd,
+) -> Result<(String, FieldEnd), SpreadsheetError> {
+    let text = String::from_utf8(raw).map_err(|_| SpreadsheetError::InvalidUtf8 { line })?;
+    Ok((text, ended_by))
+}
+
+fn malformed(line: u64, detail: &str) -> SpreadsheetError {
+    SpreadsheetError::MalformedCsv {
+        line,
+        detail: detail.to_owned(),
+    }
 }

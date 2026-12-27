@@ -1,4 +1,6 @@
 #[cfg(feature = "xlsx")]
+use super::ExportSheet;
+#[cfg(feature = "xlsx")]
 use super::stream::{CursorTracker, ExportAuditGuard, download_response};
 use super::{CursorPage, ExportAuditEvent, ExportOptions};
 #[cfg(feature = "xlsx")]
@@ -87,7 +89,8 @@ where
 {
     let (writer, total) =
         build_xlsx_workbook(options, schema, initial_cursor, fetch_page, map_row).await?;
-    Ok((writer.finish_tempfile()?, total))
+    let temp = finish_xlsx_tempfile(writer).await?;
+    Ok((temp, total))
 }
 
 #[cfg(feature = "xlsx")]
@@ -105,7 +108,8 @@ where
 {
     let (writer, total) =
         build_xlsx_workbook(options, schema, initial_cursor, fetch_page, map_row).await?;
-    Ok((writer.finish_bytes()?, total))
+    let bytes = finish_xlsx_bytes(writer).await?;
+    Ok((bytes, total))
 }
 
 #[cfg(not(feature = "xlsx"))]
@@ -156,7 +160,7 @@ where
     let (writer, total_rows) =
         build_xlsx_workbook(&options, &schema, initial_cursor, fetch_page, map_row).await?;
     audit.set_row_count(total_rows);
-    let temp = writer.finish_tempfile()?;
+    let temp = finish_xlsx_tempfile(writer).await?;
     let state = XlsxStreamState {
         reader: TempFileChunkReader::new(temp),
         audit,
@@ -224,14 +228,8 @@ where
     let xlsx_options = XlsxOptions::default()
         .with_formula_sanitization(options.sanitize_formulas)
         .with_constant_memory(true);
-    let mut writer = XlsxWriter::new(xlsx_options);
-    for sheet in &options.leading_sheets {
-        writer.begin_sheet(&sheet.schema)?;
-        for row in &sheet.rows {
-            writer.write_row(row)?;
-        }
-    }
-    writer.begin_sheet(schema)?;
+    let mut writer =
+        init_xlsx_writer(xlsx_options, options.leading_sheets.clone(), schema.clone()).await?;
     let mut tracker = CursorTracker::new(initial_cursor);
     let mut total_rows = 0_u64;
     loop {
@@ -243,18 +241,90 @@ where
                 max_rows: options.max_rows,
             });
         }
-        for item in &page.items {
-            writer.write_row(&map_row(item))?;
+        if !page.items.is_empty() {
+            let rows: Vec<Vec<CellValue>> = page.items.iter().map(&map_row).collect();
+            writer = write_xlsx_page(writer, rows).await?;
         }
         if !tracker.advance(page.next_cursor)? {
             break;
         }
     }
-    for sheet in &options.trailing_sheets {
-        writer.begin_sheet(&sheet.schema)?;
-        for row in &sheet.rows {
-            writer.write_row(row)?;
-        }
+    if !options.trailing_sheets.is_empty() {
+        writer = write_xlsx_trailing_sheets(writer, options.trailing_sheets.clone()).await?;
     }
     Ok((writer, total_rows))
+}
+
+#[cfg(feature = "xlsx")]
+async fn run_blocking_xlsx<R, F>(op: &'static str, f: F) -> Result<R, SpreadsheetError>
+where
+    R: Send + 'static,
+    F: FnOnce() -> Result<R, SpreadsheetError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|error| SpreadsheetError::Task(format!("xlsx {op} task aborted: {error}")))?
+}
+
+#[cfg(feature = "xlsx")]
+async fn init_xlsx_writer(
+    xlsx_options: XlsxOptions,
+    leading_sheets: Vec<ExportSheet>,
+    schema: TabularSchema,
+) -> Result<XlsxWriter, SpreadsheetError> {
+    run_blocking_xlsx("init", move || {
+        let mut writer = XlsxWriter::new(xlsx_options);
+        for sheet in &leading_sheets {
+            writer.begin_sheet(&sheet.schema)?;
+            for row in &sheet.rows {
+                writer.write_row(row)?;
+            }
+        }
+        writer.begin_sheet(&schema)?;
+        Ok(writer)
+    })
+    .await
+}
+
+#[cfg(feature = "xlsx")]
+async fn write_xlsx_page(
+    mut writer: XlsxWriter,
+    rows: Vec<Vec<CellValue>>,
+) -> Result<XlsxWriter, SpreadsheetError> {
+    run_blocking_xlsx("write page", move || {
+        for row in &rows {
+            writer.write_row(row)?;
+        }
+        Ok(writer)
+    })
+    .await
+}
+
+#[cfg(feature = "xlsx")]
+async fn write_xlsx_trailing_sheets(
+    mut writer: XlsxWriter,
+    trailing_sheets: Vec<ExportSheet>,
+) -> Result<XlsxWriter, SpreadsheetError> {
+    run_blocking_xlsx("write trailing sheets", move || {
+        for sheet in &trailing_sheets {
+            writer.begin_sheet(&sheet.schema)?;
+            for row in &sheet.rows {
+                writer.write_row(row)?;
+            }
+        }
+        Ok(writer)
+    })
+    .await
+}
+
+#[cfg(feature = "xlsx")]
+async fn finish_xlsx_tempfile(
+    writer: XlsxWriter,
+) -> Result<tempfile::NamedTempFile, SpreadsheetError> {
+    run_blocking_xlsx("finish tempfile", move || writer.finish_tempfile()).await
+}
+
+#[cfg(feature = "xlsx")]
+async fn finish_xlsx_bytes(writer: XlsxWriter) -> Result<Vec<u8>, SpreadsheetError> {
+    run_blocking_xlsx("finish bytes", move || writer.finish_bytes()).await
 }

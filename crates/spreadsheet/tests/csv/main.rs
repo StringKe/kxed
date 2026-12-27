@@ -294,3 +294,55 @@ async fn import_all_or_nothing_and_partial_commit_produce_reuploadable_error_rec
         vec![defaults.line_header, defaults.error_header]
     );
 }
+
+#[test]
+fn csv_reader_chunked_scan_handles_small_buffers_utf8_and_max_bytes_boundary() {
+    use std::io::{BufReader, Cursor};
+
+    // 极小缓冲区强制跨块扫描普通字段、多字节 UTF-8、引号转义与 CRLF
+    let csv = "name,note\r\n\"张三\",\"第一行\r\n含\"\"引号\"\"与逗号,完\"\r\n李四,普通文本内容很长跨越多个小块\r\n";
+    let reader = BufReader::with_capacity(5, Cursor::new(csv.as_bytes()));
+    let (headers, rows) = CsvReader::new(reader, CsvOptions::default())
+        .read_all()
+        .unwrap();
+    assert_eq!(headers, vec!["name", "note"]);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].line, 2);
+    assert_eq!(
+        rows[0].to_text_cells(),
+        vec!["张三", "第一行\r\n含\"引号\"与逗号,完"]
+    );
+    assert_eq!(rows[1].line, 4);
+    assert_eq!(
+        rows[1].to_text_cells(),
+        vec!["李四", "普通文本内容很长跨越多个小块"]
+    );
+
+    // 精确等于 max_bytes 应通过，少 1 字节在普通字段中间触发 SyncLimitExceeded
+    let payload = b"a,b\nhello,world";
+    let exact_reader = BufReader::with_capacity(4, Cursor::new(&payload[..]));
+    let (_, exact_rows) = CsvReader::new(
+        exact_reader,
+        CsvOptions::default().with_max_bytes(payload.len()),
+    )
+    .read_all()
+    .unwrap();
+    assert_eq!(exact_rows.len(), 1);
+    assert_eq!(exact_rows[0].to_text_cells(), vec!["hello", "world"]);
+
+    let over_reader = BufReader::with_capacity(4, Cursor::new(&payload[..]));
+    let err = CsvReader::new(
+        over_reader,
+        CsvOptions::default().with_max_bytes(payload.len() - 1),
+    )
+    .read_all()
+    .unwrap_err();
+    assert!(matches!(
+        err,
+        SpreadsheetError::SyncLimitExceeded {
+            bytes,
+            max_bytes,
+            ..
+        } if bytes == payload.len() && max_bytes == payload.len() - 1
+    ));
+}
