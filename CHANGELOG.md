@@ -1388,6 +1388,8 @@
 - **旧结构缓存重算改为条件替换，不再覆盖并发写入的新值（`kxed-plugins`：`cache`）**。修复 `Cache::get_or_compute_json` 在读到无法解码的旧结构并重算后无条件覆盖同一键、导致计算期间其他实例写入的新值被旧结果盖掉或已删除键被复活的问题；改为复用 `compare_and_swap` 仅替换本次读到的旧值，计算期间已被并发覆盖时保留并返回新值，被删除时不回写，保留 TTL 与后端故障降级行为。
 
 - **SeaORM 批量插入按数据库实际写入行数累计返回（`kxed-plugins`：`seaorm`）**。修复 `seaorm::batch::insert_many_chunked` 按输入批次长度累加返回值、导致表定义忽略冲突（如 `ON CONFLICT IGNORE`）时把被忽略行计入成功数的问题；改为累加 `exec_without_returning` 返回的实际写入行数，保持公开签名、冲突策略与调用方事务边界不变。
+- **统一 TCP、UDP 与 REST 对省略入参与显式 `null` 的处理（`kxed`、`kxed-runtime`：`procedure`、`tcp`、`udp`）**。TCP 与 UDP procedure 适配器复用 `FrameInput` 区分省略 `input` 与显式 `null`，省略输入时与 HTTP 一致按对象默认值补齐 `{}`、显式 `null` 仍返回 `400 invalid_json`；同步收紧 REST 路由输入组装，避免显式 `null` 在无参或路径参数路由上被当作空体。
+
 - **按传输能力在执行处理器前拒绝 UDP 流式 procedure（`kxed`、`kxed-runtime`：`procedure`、`udp`）**。`Capabilities::UDP` 改为 `server_push: false`，UDP procedure 适配器在执行业务处理器前按能力拒绝流式调用（返回 `400 procedure_not_supported_on_transport`，处理器零执行），现有单值、鉴权、错误隐藏、普通 UDP 数据报推送与其他流式适配器不受影响。
 
 - **修复 TypeScript RPC 客户端单值流协议错误、在途取消 `AbortError` 与 HTTP 读体/JSON 统一错误处理（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。WebSocket 单值调用收到第二条 `item` 帧立即报 `rpc_stream_expected` 并取消当前调用而不影响同连接其他调用；WebSocket 请求发出后主动取消统一抛带送达不确定元信息的 `AbortError` 且不自动重发；HTTP 客户端读体断流与非法 JSON 统一包装为保留 `cause` 的 `RpcError`（`rpc_disconnected` / `rpc_invalid_response`），同时保留主动取消 `AbortError`、业务错误与 204/null 合法空响应。

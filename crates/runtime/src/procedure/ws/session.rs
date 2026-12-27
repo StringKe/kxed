@@ -1,6 +1,6 @@
 //! 一条 `/_rpc/ws` 连接的读循环：解析上行帧、为每个 `corr` 开一个写协程、取消与重新认证。
 
-use super::frames::{self, ClientFrame, FrameInput};
+use super::frames::{self, ClientFrame};
 use crate::procedure::registry::find_raw;
 use crate::procedure::{
     self as procedure, BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Frame,
@@ -92,10 +92,7 @@ pub(crate) async fn serve(mut ws: Ws, capabilities: Capabilities) -> Result<(), 
                     confirmation: confirmation.map(Into::into),
                     transport: "ws",
                 };
-                let (input, input_omitted) = match input {
-                    FrameInput::Omitted => (serde_json::Value::Null, true),
-                    FrameInput::Present(value) => (value, false),
-                };
+                let (input, input_omitted) = input.into_parts();
                 let request = CallRequest::new(name, input)
                     .with_omitted_input(input_omitted)
                     .with_meta(meta)

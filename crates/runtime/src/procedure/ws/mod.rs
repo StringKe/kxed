@@ -8,7 +8,7 @@ use kxed_core::http::StatusCode;
 use kxed_core::http::response::IntoResponse;
 use kxed_core::plugin::PluginResult;
 
-pub use frames::encode_value;
+pub use frames::{FrameInput, encode_value};
 pub use session::CAPABILITIES;
 
 pub(crate) fn mount(routes: &WsRoutes) -> PluginResult {

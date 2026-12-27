@@ -5,12 +5,22 @@ use kxed_core::AppErr;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-/// 区分 WS 帧里省略 `input` 与显式传入 `null`。
+/// 区分上行帧里省略 `input` 与显式传入 `null`。
 #[derive(Debug, Default)]
 pub enum FrameInput {
     #[default]
     Omitted,
     Present(Value),
+}
+
+impl FrameInput {
+    /// 返回 `(input, input_omitted)`：省略字段时为 `(Value::Null, true)`，显式传值（含 `null`）时为 `(value, false)`。
+    pub fn into_parts(self) -> (Value, bool) {
+        match self {
+            Self::Omitted => (Value::Null, true),
+            Self::Present(value) => (value, false),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for FrameInput {

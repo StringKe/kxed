@@ -5,11 +5,11 @@ use super::Tcp;
 use crate::AppErr;
 use bytes::Bytes;
 use futures_util::StreamExt;
+use kxed_runtime::procedure::ws::FrameInput;
 use kxed_runtime::procedure::{
     BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Frame, Origin, Session,
 };
 use serde::Deserialize;
-use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::task::JoinHandle;
@@ -30,7 +30,7 @@ enum ClientFrame {
         corr: u64,
         name: String,
         #[serde(default)]
-        input: Value,
+        input: FrameInput,
         #[serde(default)]
         idempotency_key: Option<String>,
         #[serde(default)]
@@ -132,7 +132,9 @@ pub(crate) async fn serve(mut socket: Tcp) -> Result<(), AppErr> {
                         confirmation: confirmation.map(Arc::from),
                         transport: "tcp",
                     };
+                    let (input, input_omitted) = input.into_parts();
                     let request = CallRequest::new(name, input)
+                        .with_omitted_input(input_omitted)
                         .with_meta(meta)
                         .resume_from(resume_from)
                         .resume_epoch(resume_epoch);

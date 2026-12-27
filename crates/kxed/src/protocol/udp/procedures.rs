@@ -4,11 +4,11 @@
 use super::Udp;
 use crate::AppErr;
 use bytes::Bytes;
+use kxed_runtime::procedure::ws::FrameInput;
 use kxed_runtime::procedure::{
     CallMeta, CallRequest, Capabilities, Frame, Origin, Session, WireOutput,
 };
 use serde::Deserialize;
-use serde_json::Value;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
@@ -33,7 +33,7 @@ struct Datagram {
     corr: u64,
     name: String,
     #[serde(default)]
-    input: Value,
+    input: FrameInput,
 }
 
 const MAX_UDP_REPLY: usize = 65_507;
@@ -61,10 +61,13 @@ pub(crate) async fn serve(datagram: Udp, window: Arc<Window>) -> Result<(), AppE
         None,
         CAPABILITIES,
     )?;
-    let request = CallRequest::new(call.name, call.input).with_meta(CallMeta {
-        transport: "udp",
-        ..CallMeta::default()
-    });
+    let (input, input_omitted) = call.input.into_parts();
+    let request = CallRequest::new(call.name, input)
+        .with_omitted_input(input_omitted)
+        .with_meta(CallMeta {
+            transport: "udp",
+            ..CallMeta::default()
+        });
     let frame = match session.call(request).await {
         Ok(WireOutput::Value(value)) => Frame::Item {
             value,

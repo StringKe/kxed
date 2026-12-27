@@ -168,10 +168,10 @@ fn assemble_input(
         .with_code("invalid_json"));
     }
     // `transport_checks` 已拦截跨站 Cookie 写请求，无请求体（如 `POST /orders/{id}/cancel`）时不强制要求 Content-Type。
-    let base = if is_get {
-        Value::Null
+    let (base, body_omitted) = if is_get {
+        (Value::Null, true)
     } else {
-        decode_body(headers, body, cookie, false)?.0
+        decode_body(headers, body, cookie, false)?
     };
     let mut query_pairs = Vec::new();
     if let Some(query) = uri.query().filter(|query| !query.is_empty()) {
@@ -185,12 +185,12 @@ fn assemble_input(
     }
     if query_pairs.is_empty() && path_pairs.is_empty() {
         return Ok(match base {
-            Value::Null if fields.expects_object => Value::Object(Map::new()),
+            Value::Null if body_omitted && fields.expects_object => Value::Object(Map::new()),
             other => other,
         });
     }
     let mut merged = match base {
-        Value::Null => Map::new(),
+        Value::Null if body_omitted => Map::new(),
         Value::Object(map) => map,
         _ => {
             return Err(AppErr::new(
