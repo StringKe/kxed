@@ -8,13 +8,13 @@ mod partial;
 use crate::batch_ingest::metrics::PipelineCounters;
 use crate::batch_ingest::{
     BatchDeadLetterSink, BatchFlushError, BatchIngestConfig, BatchOutcome, BatchSink,
-    DeadLetterKind,
+    DeadLetterKind, DeadLetterReason,
 };
 use kxed_core::AppCtx;
 use kxed_utils::retry::{BackoffPolicy, JitterMode, Retryable};
 use partial::{record_accepted, split_partial_outcomes};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::time::{Duration, Instant};
 
 /// 携带批次序号与可选持久化记录标识（如 Redis Stream ID）的待刷盘条目。
@@ -22,6 +22,14 @@ pub(crate) struct TrackedItem<T> {
     pub(crate) index: usize,
     pub(crate) record_id: Option<String>,
     pub(crate) item: T,
+}
+
+/// 死信接收器写入失败后待退避重试的记录及其原始死信上下文。
+pub(crate) struct PendingDeadLetter<T> {
+    pub(crate) index: usize,
+    pub(crate) record_id: Option<String>,
+    pub(crate) item: T,
+    pub(crate) reason: DeadLetterReason,
 }
 
 /// 单批刷盘执行汇总。
@@ -87,31 +95,24 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
         }
     }
 
-    pub(crate) async fn flush_batch(
-        &self,
-        batch: Vec<T>,
-        drain_deadline: Option<Instant>,
-    ) -> FlushOutcome {
-        let tracked = batch
-            .into_iter()
-            .enumerate()
-            .map(|(index, item)| TrackedItem {
-                index,
-                record_id: None,
-                item,
-            })
-            .collect();
-        self.flush_tracked(tracked, drain_deadline).await
-    }
-
+    #[cfg(any(test, feature = "batch-ingest-redis"))]
     pub(crate) async fn flush_tracked(
         &self,
         batch: Vec<TrackedItem<T>>,
         drain_deadline: Option<Instant>,
     ) -> FlushOutcome {
+        self.flush_tracked_detailed(batch, drain_deadline).await.0
+    }
+
+    pub(crate) async fn flush_tracked_detailed(
+        &self,
+        batch: Vec<TrackedItem<T>>,
+        drain_deadline: Option<Instant>,
+    ) -> (FlushOutcome, Vec<PendingDeadLetter<T>>) {
         let mut outcome = FlushOutcome::default();
+        let mut failed_dead_letters = Vec::new();
         if batch.is_empty() {
-            return outcome;
+            return (outcome, failed_dead_letters);
         }
         let mut stack: Vec<(Vec<TrackedItem<T>>, bool)> = vec![(batch, false)];
         while let Some((items, split_probe)) = stack.pop() {
@@ -124,7 +125,13 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                 self.config.max_retries
             };
             match self
-                .flush_sub_batch(items, max_retries, drain_deadline, &mut outcome)
+                .flush_sub_batch(
+                    items,
+                    max_retries,
+                    drain_deadline,
+                    &mut outcome,
+                    &mut failed_dead_letters,
+                )
                 .await
             {
                 SubBatchResult::Ok(flushed) => record_accepted(flushed, &mut outcome),
@@ -152,6 +159,7 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                             &message,
                             attempts,
                             &mut outcome,
+                            &mut failed_dead_letters,
                         )
                         .await;
                     }
@@ -180,6 +188,7 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                             &message,
                             attempts,
                             &mut outcome,
+                            &mut failed_dead_letters,
                         )
                         .await;
                     }
@@ -195,12 +204,13 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                         &message,
                         attempts,
                         &mut outcome,
+                        &mut failed_dead_letters,
                     )
                     .await;
                 }
             }
         }
-        outcome
+        (outcome, failed_dead_letters)
     }
 
     async fn flush_sub_batch(
@@ -209,6 +219,7 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
         max_retries: u32,
         drain_deadline: Option<Instant>,
         outcome: &mut FlushOutcome,
+        failed_dead_letters: &mut Vec<PendingDeadLetter<T>>,
     ) -> SubBatchResult<T> {
         let backoff = BackoffPolicy::new(self.config.initial_backoff, self.config.max_backoff)
             .with_jitter(JitterMode::Equal);
@@ -239,6 +250,7 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                             &message,
                             attempt + 1,
                             outcome,
+                            failed_dead_letters,
                         )
                         .await;
                     }
@@ -318,16 +330,6 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                 }
             }
         }
-    }
-
-    fn next_unit_random(&self) -> f64 {
-        let mut value = self
-            .jitter_state
-            .fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed);
-        value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        value ^= value >> 31;
-        ((value >> 11) as f64) / ((1_u64 << 53) as f64)
     }
 }
 

@@ -10,14 +10,25 @@ use super::jsonl_writer::run_write_loop;
 use super::{DiskSpoolOptions, DiskSpoolRecord};
 
 #[derive(Serialize, Deserialize)]
-struct StoredLine {
-    seq: u64,
-    payload: String,
+pub(super) struct StoredLine {
+    pub(super) seq: u64,
+    pub(super) payload: String,
 }
 
 pub(super) struct AppendRequest {
     pub(super) entries: Vec<(u64, String, Vec<u8>)>,
     pub(super) done: oneshot::Sender<Result<(), String>>,
+}
+
+pub(super) enum WriterCommand {
+    Append(AppendRequest),
+    RetireIfEmpty {
+        path: PathBuf,
+        done: oneshot::Sender<Result<(), String>>,
+    },
+    Compact {
+        done: oneshot::Sender<Result<(), String>>,
+    },
 }
 
 #[derive(Default)]
@@ -26,6 +37,7 @@ pub(super) struct Ledger {
     pub(super) pending_bytes: u64,
     pub(super) owner: HashMap<u64, PathBuf>,
     pub(super) outstanding: HashMap<PathBuf, HashSet<u64>>,
+    pub(super) written_count: HashMap<PathBuf, usize>,
     pub(super) current: Option<PathBuf>,
 }
 
@@ -40,7 +52,7 @@ pub struct JsonlRecoveryReport {
 /// Group-commit JSONL 磁盘 Spool：合并短窗口写入一次 `sync_data`，轮换后按条销账并自动清理旧段文件。
 #[derive(Clone)]
 pub struct JsonlDiskSpool {
-    tx: mpsc::Sender<AppendRequest>,
+    tx: mpsc::Sender<WriterCommand>,
     ledger: Arc<Mutex<Ledger>>,
     next_seq: Arc<AtomicU64>,
     corrupted_lines: Arc<AtomicU64>,
@@ -103,7 +115,7 @@ impl JsonlDiskSpool {
 
         let (done, wait) = oneshot::channel();
         self.tx
-            .send(AppendRequest { entries, done })
+            .send(WriterCommand::Append(AppendRequest { entries, done }))
             .await
             .map_err(|_| "disk spool writer task exited".to_owned())?;
         wait.await
@@ -113,10 +125,22 @@ impl JsonlDiskSpool {
 
     /// 按 `seq` 升序取出待投递批次，受条数与字节双上限约束（至少取一条）。
     pub fn peek_batch(&self, max_items: usize, max_bytes: usize) -> Vec<DiskSpoolRecord> {
+        self.peek_batch_excluding(max_items, max_bytes, &HashSet::new())
+    }
+
+    pub(super) fn peek_batch_excluding(
+        &self,
+        max_items: usize,
+        max_bytes: usize,
+        excluded: &HashSet<u64>,
+    ) -> Vec<DiskSpoolRecord> {
         let ledger = self.ledger.lock().unwrap_or_else(|e| e.into_inner());
         let mut batch = Vec::new();
         let mut bytes = 0_usize;
         for (&seq, payload) in &ledger.pending {
+            if excluded.contains(&seq) {
+                continue;
+            }
             if batch.len() >= max_items {
                 break;
             }
@@ -134,9 +158,9 @@ impl JsonlDiskSpool {
         batch
     }
 
-    /// 按 `seq` 销账，并删除已轮换且所有记录均已核销的历史段文件。
+    /// 按 `seq` 销账，并清理所有记录均已核销的段文件（包括已全部确认的当前活动段）。
     pub async fn settle(&self, seqs: &[u64]) -> Result<(), String> {
-        let finished = {
+        let (finished_retired, empty_current) = {
             let mut ledger = self.ledger.lock().unwrap_or_else(|e| e.into_inner());
             let mut touched = HashSet::new();
             for &seq in seqs {
@@ -152,20 +176,24 @@ impl JsonlDiskSpool {
                 }
             }
             let current = ledger.current.clone();
-            let finished: Vec<PathBuf> = touched
-                .into_iter()
-                .filter(|path| {
-                    Some(path) != current.as_ref()
-                        && ledger.outstanding.get(path).is_some_and(HashSet::is_empty)
-                })
-                .collect();
-            for path in &finished {
-                ledger.outstanding.remove(path);
+            let mut finished_retired = Vec::new();
+            let mut empty_current = None;
+            for path in touched {
+                if !ledger.outstanding.get(&path).is_some_and(HashSet::is_empty) {
+                    continue;
+                }
+                if Some(&path) == current.as_ref() {
+                    empty_current = Some(path);
+                } else {
+                    ledger.outstanding.remove(&path);
+                    ledger.written_count.remove(&path);
+                    finished_retired.push(path);
+                }
             }
-            finished
+            (finished_retired, empty_current)
         };
 
-        for path in finished {
+        for path in finished_retired {
             if let Err(error) = tokio::fs::remove_file(&path).await
                 && error.kind() != std::io::ErrorKind::NotFound
             {
@@ -175,7 +203,31 @@ impl JsonlDiskSpool {
                 ));
             }
         }
+
+        if let Some(path) = empty_current {
+            let (done, wait) = oneshot::channel();
+            if self
+                .tx
+                .send(WriterCommand::RetireIfEmpty { path, done })
+                .await
+                .is_ok()
+            {
+                wait.await
+                    .map_err(|_| "disk spool writer task dropped retire reply".to_owned())??;
+            }
+        }
         Ok(())
+    }
+
+    /// 正常停机时安全清理已全部核销的活动段，并将部分核销段原子压缩为仅保留未结清记录。
+    pub async fn compact(&self) -> Result<(), String> {
+        let (done, wait) = oneshot::channel();
+        self.tx
+            .send(WriterCommand::Compact { done })
+            .await
+            .map_err(|_| "disk spool writer task exited".to_owned())?;
+        wait.await
+            .map_err(|_| "disk spool writer task dropped compact reply".to_owned())?
     }
 
     pub fn pending_items(&self) -> u64 {
@@ -214,6 +266,14 @@ async fn recover_dir(
         .map_err(|error| format!("iterate spool dir `{}`: {error}", dir.display()))?
     {
         let path = entry.path();
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with(".jsonl.tmp"))
+        {
+            let _ = tokio::fs::remove_file(&path).await;
+            continue;
+        }
         if path.extension().is_some_and(|ext| ext == "jsonl") {
             files.push(path);
         }
@@ -225,7 +285,9 @@ async fn recover_dir(
             .await
             .map_err(|error| format!("read spool file `{}`: {error}", path.display()))?;
         let mut file_seqs = HashSet::new();
+        let mut total_lines = 0_usize;
         for line in content.lines().filter(|line| !line.trim().is_empty()) {
+            total_lines += 1;
             match serde_json::from_str::<StoredLine>(line) {
                 Ok(parsed) => {
                     *max_seq = (*max_seq).max(parsed.seq);
@@ -245,6 +307,7 @@ async fn recover_dir(
         if file_seqs.is_empty() {
             let _ = tokio::fs::remove_file(&path).await;
         } else {
+            ledger.written_count.insert(path.clone(), total_lines);
             ledger.outstanding.insert(path, file_seqs);
             report.recovered_files += 1;
         }

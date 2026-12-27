@@ -218,7 +218,10 @@ impl Plugin for BatchIngestPlugin {
         if let Some(service) = self.service.take() {
             let budget = service.max_drain_timeout().min(ctx.remaining());
             let deadline = Instant::now() + budget;
-            let _ = service.drain_by(deadline).await;
+            service
+                .drain_by(deadline)
+                .await
+                .map_err(|error| PluginError::message(error.to_string()))?;
         }
         Ok(())
     }

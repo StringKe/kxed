@@ -113,7 +113,7 @@ let spec = BatchPipelineSpec::new("audit", AuditSink)
     );
 ```
 
-- JSONL 默认合并 5 ms 内的写入，最多 1000 条，文件轮换间隔 60 秒。重启时从同一目录恢复积压，跳过损坏行。文件内记录全部结清后才删除旧文件。不同进程和管道不要共用一个 JSONL 目录。
+- JSONL 默认合并 5 ms 内的写入，最多 1000 条，文件轮换间隔 60 秒。重启时从同一目录恢复积压，跳过损坏行。段内记录全部结清后自动安全清理（包含最后一段）；正常停机时，已全部确认的最后一段不再重投，段内仍有未结清记录时仅重投未结清项。进程强杀等异常中断仍按至少一次语义恢复未结清记录。不同进程和管道不要共用一个 JSONL 目录。
 - 改用 SQLite WAL 时另开 `seaorm-sqlite` 特性，并对 `DiskSpoolOptions` 调用 `with_mode(DiskSpoolMode::Sqlite)`。文件名为 `<管道名>.sqlite`。
 - 积压不超过 10,000 条时用 `Live`，默认每批最多 500 条、1 MiB，间隔 200 ms。超过时切换到 `Backfill`，默认每批最多 2000 条、4 MiB，间隔 20 ms。分别用 `with_live_pace`、`with_backfill_pace` 和 `with_backfill_threshold_items` 调整。
 - 现有[磁盘入队实现](../src/batch_ingest/disk_spool/pipeline.rs)会等待写入本地缓冲，未用请求截止时刻、取消信号或内存水位限制这次追加。监控磁盘余量并给目录设置容量预算。解码失败的记录会记日志、跳过并结清，变更编解码器前先处理旧积压。
@@ -138,8 +138,8 @@ let spec = BatchPipelineSpec::new("audit", AuditSink)
 
 | 缓冲后端 | `flush()` 何时返回 | 仍需核对 |
 | --- | --- | --- |
-| [内存](../src/batch_ingest/memory_pipeline/worker.rs) | 记下调用时最后的入队序号，等后台任务处理到该序号 | 后台任务执行完本批就会推进序号，包括已进入失败处理的记录。检查下游结果和死信接收器 |
-| [本地磁盘](../src/batch_ingest/disk_spool/pipeline.rs) | 等待本地待处理计数归零，最长等 `drain_timeout`，到期返回 `DeadlineExceeded` | 排空还包括跳过损坏记录或交给死信处理的情况。持续入队也可能拖长等待时间 |
+| [内存](../src/batch_ingest/memory_pipeline/worker.rs) | 记下调用时最后的入队序号，等后台任务处理到该序号；启用 `require_sink` 时会等待该序号及之前的失败死信完成交付，最长等 `drain_timeout`，到期仍有未交付项返回 `UndeliveredDeadlineExceeded`（含未交付数量） | 启用 `require_sink` 时未交付死信留在内存并计入容量，进程退出后不保留；未启用时按原策略记错放行，仍需核对下游结果和死信接收器 |
+| [本地磁盘](../src/batch_ingest/disk_spool/pipeline.rs) | 等待本地待处理计数归零，最长等 `drain_timeout`，到期仍有未交付项返回 `UndeliveredDeadlineExceeded`（含未交付数量） | 排空还包括跳过损坏记录或交给死信处理的情况。持续入队也可能拖长等待时间 |
 | [Redis Streams](../src/batch_ingest/redis_worker.rs) | 触发一次消费循环，当前进程的待处理批次为空时通知等待者。每轮只读取本批容量以内的记录 | 流里可能还有未读消息。读失败、死信写入失败或 `XACK` 失败时，`flush()` 仍可能返回成功 |
 
 Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存储和下游实际写入结果。检查日志中的 `XREADGROUP`、`XACK` 和死信错误。待确认记录可能在租约空闲超时后被其他实例接管，补发时复用同一业务标识。
@@ -162,11 +162,16 @@ Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存�
 | `Poisoned { message }` | 开启 `isolate_poisoned = true`（默认）时自动二分拆批重试，放行所有正常记录，将定位到的坏记录交 `BatchDeadLetterSink`（`DeadLetterKind::Poisoned`） |
 | `Fatal { message }` | 永久错误（权限失效、表缺失），立即停止重试并整批交 `BatchDeadLetterSink`（`DeadLetterKind::Fatal`） |
 
-默认 `dead_letter_policy = "log_and_drop"`，没有死信接收器时会记错并丢弃。需要追查或重放时，注册 `BatchDeadLetterSink` 并设 `require_sink`。可参考[磁盘恢复、损坏行与部分成功测试](../src/batch_ingest/disk_spool/tests.rs)。
+默认 `dead_letter_policy = "log_and_drop"`，没有死信接收器时会记错并丢弃。需要追查或重放时，注册 `BatchDeadLetterSink` 并设 `require_sink`：
+
+- 内存管道启用 `require_sink` 后，死信写入失败的记录会留在内存缓冲区并计入条数/字节容量（容量满时按既有 `reject` / `wait` 背压生效，不静默丢弃），按 `initial_backoff` 至 `max_backoff` 有界退避仅重试死信接收器，不再重调已返回 `Fatal` 的主写入，已交付记录不重送。`flush()` 与停机排空到期仍有未交付项时返回失败并给出未交付数量；**内存管道在进程退出后不保留任何缓冲记录**，不承诺跨崩溃恢复。
+- 本地磁盘管道（JSONL 与 SQLite）在进程内区分「待主写入」与「待重试死信」：死信写入失败后按 `initial_backoff` 至 `max_backoff` 有界退避仅重试死信，不再重调主写入；未结清记录留在磁盘上，重启后仍可恢复。
+
+可参考[磁盘恢复、损坏行与部分成功测试](../src/batch_ingest/disk_spool/tests.rs)。
 
 ### 优雅停机排空与多实例 Redis Streams
 
-- `begin_drain` 拒绝新入队，返回 503 `batch_ingest_draining`。`drain` 在 `drain_timeout` 和剩余停机时间内等待排空。内存管道超时时记录剩余条数和字节数，中止后台任务并返回 `BatchIngestError::DeadlineExceeded`，未写出的内存记录可能丢失。
+- `begin_drain` 拒绝新入队，返回 503 `batch_ingest_draining`。`drain` 在 `drain_timeout` 和剩余停机时间内等待排空。内存管道超时时记录剩余条数和字节数，中止后台任务并返回 `BatchIngestError::UndeliveredDeadlineExceeded`（`require_sink` 且有未交付项时，携带未交付数量）或 `BatchIngestError::DeadlineExceeded`，未写出的内存记录在进程退出后不会保留。
 - 跨节点接管时启用 `batch-ingest-redis` 或 `cluster-backends`，注册 `RedisPlugin`，设置 `batch_ingest.backend = "redis"`，管道必须有编解码器。后端统一支持单机、主备、Sentinel 和 Cluster 四类拓扑。
   - `redis_key_prefix` 与管道名均经 `escape_hash_tag` 转义，Stream 键格式为 `<escaped_prefix>{pipeline:<escaped_pipeline>}`。Lua 脚本先检查 `XLEN + count <= redis_stream_max_len`，再用 `XADD` 批量写入。
   - 超限拒绝整批或按 `BackpressurePolicy::Wait` 等待，不裁剪未消费消息。
@@ -205,6 +210,7 @@ Redis 下应分别核对消费组积压、待确认列表（PEL）、死信存�
 | `Overloaded` | 503 | `batch_ingest_busy` | 缓冲区已满且策略为 `reject`（`NotExecuted`，可退避重试） |
 | `Draining` | 503 | `batch_ingest_draining` | 管道正处于停机排空阶段（`NotExecuted`） |
 | `DeadlineExceeded` | 503 | `batch_ingest_timeout` | `wait` 模式下等待缓冲释放超时或取消（`NotExecuted`） |
+| `UndeliveredDeadlineExceeded` | 503 | `batch_ingest_timeout` | 刷批或停机排空超时且仍有未交付记录，携带 `undelivered_items` 数量（`Indeterminate`） |
 | `BackendUnavailable` | 503 | `batch_ingest_unavailable` | Redis Stream 后端不可达或不支持同步非阻塞入队（`NotExecuted`） |
 | `Closed` | 503 | `batch_ingest_closed` | 后台刷批协程已退出（`NotExecuted`） |
 | `PayloadTooLarge` | 413 | `batch_ingest_too_large` | 单次提交体超过缓冲区最大容量上限（`Settled`） |

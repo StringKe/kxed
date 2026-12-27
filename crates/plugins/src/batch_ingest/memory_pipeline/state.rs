@@ -1,7 +1,7 @@
 //! 有界内存缓冲区的内部状态机与三触发切批决策。
 
 use crate::batch_ingest::metrics::PipelineCounters;
-use crate::batch_ingest::{BatchIngestConfig, BatchIngestError, BatchSink};
+use crate::batch_ingest::{BatchIngestConfig, BatchIngestError, BatchSink, DeadLetterReason};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
@@ -13,12 +13,25 @@ pub(super) struct BufferedEntry<T> {
     pub(super) enqueued_at: Instant,
 }
 
+pub(super) struct RetryDeadLetterEntry<T> {
+    pub(super) item: T,
+    pub(super) bytes: usize,
+    pub(super) seq: u64,
+    pub(super) reason: DeadLetterReason,
+    pub(super) retry_attempt: u32,
+    pub(super) next_retry_at: Instant,
+}
+
 pub(super) struct BufferState<T> {
     pub(super) queue: VecDeque<BufferedEntry<T>>,
     pub(super) queued_items: usize,
     pub(super) queued_bytes: usize,
+    pub(super) dead_letter_queue: VecDeque<RetryDeadLetterEntry<T>>,
+    pub(super) dead_letter_items: usize,
+    pub(super) dead_letter_bytes: usize,
     pub(super) in_flight_items: usize,
     pub(super) in_flight_bytes: usize,
+    pub(super) in_flight_seqs: Vec<u64>,
     pub(super) draining: bool,
     pub(super) closed: bool,
     pub(super) drain_deadline: Option<Instant>,
@@ -33,8 +46,12 @@ impl<T> BufferState<T> {
             queue: VecDeque::new(),
             queued_items: 0,
             queued_bytes: 0,
+            dead_letter_queue: VecDeque::new(),
+            dead_letter_items: 0,
+            dead_letter_bytes: 0,
             in_flight_items: 0,
             in_flight_bytes: 0,
+            in_flight_seqs: Vec::new(),
             draining: false,
             closed: false,
             drain_deadline: None,
@@ -45,11 +62,25 @@ impl<T> BufferState<T> {
     }
 
     pub(super) fn total_items(&self) -> usize {
-        self.queued_items + self.in_flight_items
+        self.queued_items + self.in_flight_items + self.dead_letter_items
     }
 
     pub(super) fn total_bytes(&self) -> usize {
-        self.queued_bytes + self.in_flight_bytes
+        self.queued_bytes + self.in_flight_bytes + self.dead_letter_bytes
+    }
+
+    pub(super) fn undelivered_through(&self, target: u64) -> usize {
+        self.queue.iter().filter(|e| e.seq <= target).count()
+            + self.in_flight_seqs.iter().filter(|&&s| s <= target).count()
+            + self
+                .dead_letter_queue
+                .iter()
+                .filter(|e| e.seq <= target)
+                .count()
+    }
+
+    pub(super) fn is_settled_through(&self, target: u64) -> bool {
+        self.undelivered_through(target) == 0
     }
 
     pub(super) fn has_capacity(
@@ -63,10 +94,9 @@ impl<T> BufferState<T> {
     }
 
     pub(super) fn resolve_waiters(&mut self) {
-        let flushed = self.flushed_seq;
         let mut pending = Vec::new();
-        for (target, waiter) in self.flush_waiters.drain(..) {
-            if target <= flushed {
+        for (target, waiter) in std::mem::take(&mut self.flush_waiters) {
+            if self.is_settled_through(target) {
                 let _ = waiter.send(Ok(()));
             } else {
                 pending.push((target, waiter));
@@ -86,23 +116,63 @@ impl<T> BufferState<T> {
 
 pub(super) enum NextStep<T> {
     Flush {
-        items: Vec<T>,
+        entries: Vec<BufferedEntry<T>>,
         bytes: usize,
         max_seq: u64,
         drain_deadline: Option<Instant>,
+    },
+    RetryDeadLetters {
+        entries: Vec<RetryDeadLetterEntry<T>>,
+        bytes: usize,
     },
     WaitForData,
     WaitUntil(Instant),
     Exit,
 }
 
-/// 按条数、估算字节、最大滞留窗口、显式 `flush` 与 `draining` 状态决定下一步刷批动作。
+/// 按条数、估算字节、最大滞留窗口、显式 `flush`、待重试死信与 `draining` 状态决定下一步刷批动作。
 pub(super) fn decide_next_step<T>(
     state: &mut BufferState<T>,
     config: &BatchIngestConfig,
 ) -> NextStep<T> {
+    let now = Instant::now();
+
+    if !state.dead_letter_queue.is_empty() {
+        let mut due = Vec::new();
+        let mut due_bytes = 0_usize;
+        let mut remaining = VecDeque::with_capacity(state.dead_letter_queue.len());
+        while let Some(entry) = state.dead_letter_queue.pop_front() {
+            if entry.next_retry_at <= now {
+                due_bytes += entry.bytes;
+                due.push(entry);
+            } else {
+                remaining.push_back(entry);
+            }
+        }
+        state.dead_letter_queue = remaining;
+        if !due.is_empty() {
+            state.dead_letter_items = state.dead_letter_items.saturating_sub(due.len());
+            state.dead_letter_bytes = state.dead_letter_bytes.saturating_sub(due_bytes);
+            state.in_flight_items += due.len();
+            state.in_flight_bytes += due_bytes;
+            state.in_flight_seqs.extend(due.iter().map(|e| e.seq));
+            return NextStep::RetryDeadLetters {
+                entries: due,
+                bytes: due_bytes,
+            };
+        }
+    }
+
     if state.queue.is_empty() {
         state.resolve_waiters();
+        if let Some(earliest_retry) = state
+            .dead_letter_queue
+            .iter()
+            .map(|entry| entry.next_retry_at)
+            .min()
+        {
+            return NextStep::WaitUntil(earliest_retry);
+        }
         if state.draining || state.closed {
             state.closed = true;
             return NextStep::Exit;
@@ -110,7 +180,6 @@ pub(super) fn decide_next_step<T>(
         return NextStep::WaitForData;
     }
 
-    let now = Instant::now();
     let oldest_deadline = state
         .queue
         .front()
@@ -121,15 +190,24 @@ pub(super) fn decide_next_step<T>(
         || state.queued_bytes >= config.max_batch_bytes
         || now >= oldest_deadline;
     if !ready {
-        return NextStep::WaitUntil(oldest_deadline);
+        let earliest_retry = state
+            .dead_letter_queue
+            .iter()
+            .map(|entry| entry.next_retry_at)
+            .min();
+        let wait_until = match earliest_retry {
+            Some(retry_at) => oldest_deadline.min(retry_at),
+            None => oldest_deadline,
+        };
+        return NextStep::WaitUntil(wait_until);
     }
 
-    let mut items = Vec::with_capacity(state.queued_items.min(config.max_batch_items));
+    let mut entries = Vec::with_capacity(state.queued_items.min(config.max_batch_items));
     let mut batch_bytes = 0_usize;
     let mut max_seq = state.flushed_seq;
     while let Some(front) = state.queue.front() {
-        if !items.is_empty()
-            && (items.len() >= config.max_batch_items
+        if !entries.is_empty()
+            && (entries.len() >= config.max_batch_items
                 || batch_bytes.saturating_add(front.bytes) > config.max_batch_bytes)
         {
             break;
@@ -139,14 +217,15 @@ pub(super) fn decide_next_step<T>(
         };
         batch_bytes += entry.bytes;
         max_seq = max_seq.max(entry.seq);
-        items.push(entry.item);
+        entries.push(entry);
     }
-    state.queued_items = state.queued_items.saturating_sub(items.len());
+    state.queued_items = state.queued_items.saturating_sub(entries.len());
     state.queued_bytes = state.queued_bytes.saturating_sub(batch_bytes);
-    state.in_flight_items += items.len();
+    state.in_flight_items += entries.len();
     state.in_flight_bytes += batch_bytes;
+    state.in_flight_seqs.extend(entries.iter().map(|e| e.seq));
     NextStep::Flush {
-        items,
+        entries,
         bytes: batch_bytes,
         max_seq,
         drain_deadline: state.drain_deadline,

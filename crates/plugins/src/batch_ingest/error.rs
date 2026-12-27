@@ -103,6 +103,14 @@ pub enum BatchIngestError {
     /// 在 `BackpressurePolicy::Wait` 下等待背压释放时超过请求剩余期限、超时或被取消。
     #[error("batch ingest pipeline `{pipeline}` wait deadline exceeded")]
     DeadlineExceeded { pipeline: String },
+    /// 刷批或停机排空超过时限，仍有未完成交付的记录（例如死信接收器持续不可用）。
+    #[error(
+        "batch ingest pipeline `{pipeline}` deadline exceeded with {undelivered_items} undelivered items"
+    )]
+    UndeliveredDeadlineExceeded {
+        pipeline: String,
+        undelivered_items: usize,
+    },
     /// 单次提交的数据条数或估算字节数超过缓冲区最大容量上限，永远无法入队。
     #[error(
         "batch ingest payload for `{pipeline}` ({item_bytes} bytes, {item_count} items) exceeds buffer capacity ({max_buffered_bytes} bytes, {max_buffered_items} items)"
@@ -134,6 +142,7 @@ impl BatchIngestError {
             Self::Overloaded { .. }
             | Self::Draining { .. }
             | Self::DeadlineExceeded { .. }
+            | Self::UndeliveredDeadlineExceeded { .. }
             | Self::BackendUnavailable { .. }
             | Self::Closed { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::PayloadTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
@@ -150,6 +159,9 @@ impl BatchIngestError {
             Self::Overloaded { .. } => "batch ingest buffer is overloaded",
             Self::Draining { .. } => "batch ingest pipeline is draining",
             Self::DeadlineExceeded { .. } => "batch ingest wait deadline exceeded",
+            Self::UndeliveredDeadlineExceeded { .. } => {
+                "batch ingest flush or drain deadline exceeded with undelivered items"
+            }
             Self::PayloadTooLarge { .. } => "batch ingest payload exceeds buffer limit",
             Self::BackendUnavailable { .. } => "batch ingest backend is unavailable",
             Self::BackendIndeterminate { .. } => "batch ingest backend outcome is indeterminate",
@@ -170,7 +182,9 @@ impl CallFailure for BatchIngestError {
             Self::PipelineTypeMismatch { .. } => "batch_ingest_mismatch",
             Self::Overloaded { .. } => "batch_ingest_busy",
             Self::Draining { .. } => "batch_ingest_draining",
-            Self::DeadlineExceeded { .. } => "batch_ingest_timeout",
+            Self::DeadlineExceeded { .. } | Self::UndeliveredDeadlineExceeded { .. } => {
+                "batch_ingest_timeout"
+            }
             Self::PayloadTooLarge { .. } => "batch_ingest_too_large",
             Self::BackendUnavailable { .. } => "batch_ingest_unavailable",
             Self::BackendIndeterminate { .. } => "batch_ingest_indeterminate",
@@ -186,7 +200,9 @@ impl CallFailure for BatchIngestError {
             | Self::DeadlineExceeded { .. }
             | Self::BackendUnavailable { .. }
             | Self::Closed { .. } => FailureClass::NotExecuted,
-            Self::BackendIndeterminate { .. } => FailureClass::Indeterminate,
+            Self::BackendIndeterminate { .. } | Self::UndeliveredDeadlineExceeded { .. } => {
+                FailureClass::Indeterminate
+            }
             Self::NotRegistered
             | Self::PipelineNotFound { .. }
             | Self::PipelineTypeMismatch { .. }

@@ -227,8 +227,9 @@ impl<T: Clone + Send + 'static> DiskSpoolPipeline<T> {
                 return Ok(());
             }
             let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
-                return Err(BatchIngestError::DeadlineExceeded {
+                return Err(BatchIngestError::UndeliveredDeadlineExceeded {
                     pipeline: self.name.clone(),
+                    undelivered_items: pending_items as usize,
                 });
             };
             self.wake.notify_one();
@@ -248,15 +249,35 @@ impl<T: Clone + Send + 'static> DiskSpoolPipeline<T> {
     pub async fn drain_by(&self, deadline: Instant) -> Result<(), BatchIngestError> {
         self.begin_drain();
         let handle = self.worker.write().await.take();
-        if let Some(handle) = handle {
+        let mut timed_out = false;
+        if let Some(mut handle) = handle {
             let remaining = deadline
                 .checked_duration_since(Instant::now())
                 .unwrap_or(Duration::ZERO);
-            if tokio::time::timeout(remaining, handle).await.is_err() {
-                return Err(BatchIngestError::DeadlineExceeded {
+            if tokio::time::timeout(remaining, &mut handle).await.is_err() {
+                handle.abort();
+                let _ = handle.await;
+                timed_out = true;
+            }
+        }
+        if let Err(error) = self.backend.compact_settled().await {
+            tracing::warn!(pipeline = %self.name, error = %error, "disk spool compact during drain failed");
+        }
+        if timed_out {
+            let pending_items = self
+                .backend
+                .pending_stats()
+                .await
+                .map_or(0, |(items, _)| items as usize);
+            if pending_items > 0 {
+                return Err(BatchIngestError::UndeliveredDeadlineExceeded {
                     pipeline: self.name.clone(),
+                    undelivered_items: pending_items,
                 });
             }
+            return Err(BatchIngestError::DeadlineExceeded {
+                pipeline: self.name.clone(),
+            });
         }
         Ok(())
     }

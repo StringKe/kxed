@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -33,6 +34,7 @@ enum SqliteCommand {
     Peek {
         max_items: usize,
         max_bytes: usize,
+        excluded: HashSet<u64>,
         reply: oneshot::Sender<Result<Vec<DiskSpoolRecord>, String>>,
     },
     Settle {
@@ -97,11 +99,22 @@ impl SqliteDiskSpool {
         max_items: usize,
         max_bytes: usize,
     ) -> Result<Vec<DiskSpoolRecord>, String> {
+        self.peek_batch_excluding(max_items, max_bytes, HashSet::new())
+            .await
+    }
+
+    pub(super) async fn peek_batch_excluding(
+        &self,
+        max_items: usize,
+        max_bytes: usize,
+        excluded: HashSet<u64>,
+    ) -> Result<Vec<DiskSpoolRecord>, String> {
         let (reply, wait) = oneshot::channel();
         self.tx
             .send(SqliteCommand::Peek {
                 max_items,
                 max_bytes,
+                excluded,
                 reply,
             })
             .await
@@ -177,9 +190,10 @@ async fn run_worker(db: DatabaseConnection, mut rx: mpsc::Receiver<SqliteCommand
             SqliteCommand::Peek {
                 max_items,
                 max_bytes,
+                excluded,
                 reply,
             } => {
-                let _ = reply.send(exec_peek(&db, max_items, max_bytes).await);
+                let _ = reply.send(exec_peek(&db, max_items, max_bytes, &excluded).await);
             }
             SqliteCommand::Settle { seqs, reply } => {
                 let _ = reply.send(exec_settle(&db, &seqs).await);
@@ -244,8 +258,10 @@ async fn exec_peek(
     db: &DatabaseConnection,
     max_items: usize,
     max_bytes: usize,
+    excluded: &HashSet<u64>,
 ) -> Result<Vec<DiskSpoolRecord>, String> {
-    let limit = i64::try_from(max_items.max(1)).unwrap_or(i64::MAX);
+    let fetch_limit = max_items.max(1).saturating_add(excluded.len());
+    let limit = i64::try_from(fetch_limit).unwrap_or(i64::MAX);
     let stmt = Statement::from_sql_and_values(
         DbBackend::Sqlite,
         "SELECT seq, payload, payload_bytes FROM kxed_batch_spool WHERE delivered_at_ms IS NULL ORDER BY seq ASC LIMIT ?",
@@ -255,12 +271,19 @@ async fn exec_peek(
         .query_all_raw(stmt)
         .await
         .map_err(|error| format!("sqlite spool query: {error}"))?;
-    let mut records = Vec::with_capacity(rows.len());
+    let mut records = Vec::with_capacity(rows.len().min(max_items.max(1)));
     let mut total_bytes = 0_usize;
     for row in rows {
         let seq: i64 = row
             .try_get("", "seq")
             .map_err(|error| format!("sqlite spool seq: {error}"))?;
+        let seq_u64 = u64::try_from(seq).unwrap_or(0);
+        if excluded.contains(&seq_u64) {
+            continue;
+        }
+        if records.len() >= max_items.max(1) {
+            break;
+        }
         let payload: String = row
             .try_get("", "payload")
             .map_err(|error| format!("sqlite spool payload: {error}"))?;
@@ -273,7 +296,7 @@ async fn exec_peek(
         }
         total_bytes = total_bytes.saturating_add(len);
         records.push(DiskSpoolRecord {
-            seq: u64::try_from(seq).unwrap_or(0),
+            seq: seq_u64,
             payload,
             payload_bytes: len,
         });
@@ -308,12 +331,9 @@ async fn exec_pending(db: &DatabaseConnection) -> Result<(u64, u64), String> {
     else {
         return Ok((0, 0));
     };
-    let cnt: i64 = row.try_get("", "cnt").unwrap_or(0);
-    let bytes: i64 = row.try_get("", "bytes").unwrap_or(0);
-    Ok((
-        u64::try_from(cnt).unwrap_or(0),
-        u64::try_from(bytes).unwrap_or(0),
-    ))
+    let cnt = u64::try_from(row.try_get::<i64>("", "cnt").unwrap_or(0)).unwrap_or(0);
+    let bytes = u64::try_from(row.try_get::<i64>("", "bytes").unwrap_or(0)).unwrap_or(0);
+    Ok((cnt, bytes))
 }
 
 async fn exec_prune(db: &DatabaseConnection) -> Result<u64, String> {

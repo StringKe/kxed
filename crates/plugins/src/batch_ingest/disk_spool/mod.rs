@@ -2,7 +2,11 @@
 //! 并内置按积压水位驱动的 Live / Backfill 双速投递切换。
 
 mod consumer;
+#[cfg(test)]
+mod consumer_tests;
 mod jsonl;
+#[cfg(test)]
+mod jsonl_tests;
 mod jsonl_writer;
 mod pipeline;
 #[cfg(feature = "seaorm-sqlite")]

@@ -4,11 +4,14 @@ mod state;
 #[cfg(test)]
 mod state_tests;
 mod worker;
+#[cfg(test)]
+mod worker_tests;
 
 use crate::batch_ingest::flush_engine::FlushEngine;
 use crate::batch_ingest::metrics::{BatchIngestMetricsSnapshot, PipelineCounters};
 use crate::batch_ingest::{
     BackpressurePolicy, BatchDeadLetterSink, BatchIngestConfig, BatchIngestError, BatchSink,
+    DeadLetterPolicy,
 };
 use kxed_core::AppCtx;
 use parking_lot::Mutex;
@@ -197,28 +200,53 @@ impl<T: Clone + Send + 'static> MemoryPipeline<T> {
     }
 
     pub(crate) async fn flush(&self) -> Result<(), BatchIngestError> {
-        let rx = {
+        let (target, rx) = {
             let mut state = self.inner.state.lock();
             if state.closed {
                 return Err(BatchIngestError::Closed {
                     pipeline: self.inner.pipeline.clone(),
                 });
             }
-            if state.next_seq <= state.flushed_seq
-                && state.queue.is_empty()
-                && state.in_flight_items == 0
-            {
+            let target = state.next_seq;
+            if state.is_settled_through(target) {
                 return Ok(());
             }
-            let target = state.next_seq;
             let (tx, rx) = oneshot::channel();
             state.flush_waiters.push((target, tx));
-            rx
+            (target, rx)
         };
         self.inner.has_data.notify_one();
-        rx.await.map_err(|_| BatchIngestError::Closed {
-            pipeline: self.inner.pipeline.clone(),
-        })?
+
+        if self.inner.config.dead_letter_policy == DeadLetterPolicy::RequireSink {
+            match tokio::time::timeout(self.inner.config.drain_timeout, rx).await {
+                Ok(received) => received.map_err(|_| BatchIngestError::Closed {
+                    pipeline: self.inner.pipeline.clone(),
+                })?,
+                Err(_) => {
+                    let undelivered_items = {
+                        let mut state = self.inner.state.lock();
+                        state.flush_waiters.retain(|(_, tx)| !tx.is_closed());
+                        state.undelivered_through(target)
+                    };
+                    if undelivered_items == 0 {
+                        return Ok(());
+                    }
+                    tracing::error!(
+                        pipeline = %self.inner.pipeline,
+                        undelivered_items,
+                        "memory batch ingest flush timed out with undelivered items (memory buffer is not preserved after process exit)"
+                    );
+                    Err(BatchIngestError::UndeliveredDeadlineExceeded {
+                        pipeline: self.inner.pipeline.clone(),
+                        undelivered_items,
+                    })
+                }
+            }
+        } else {
+            rx.await.map_err(|_| BatchIngestError::Closed {
+                pipeline: self.inner.pipeline.clone(),
+            })?
+        }
     }
 
     pub(crate) fn begin_drain(&self) {
@@ -256,8 +284,16 @@ impl<T: Clone + Send + 'static> MemoryPipeline<T> {
                     pipeline = %self.inner.pipeline,
                     remaining_items,
                     remaining_bytes,
-                    "batch ingest drain timed out before buffer emptied"
+                    "batch ingest memory pipeline drain timed out before buffer emptied; remaining in-memory items will not be preserved after process exit"
                 );
+                if self.inner.config.dead_letter_policy == DeadLetterPolicy::RequireSink
+                    && remaining_items > 0
+                {
+                    return Err(BatchIngestError::UndeliveredDeadlineExceeded {
+                        pipeline: self.inner.pipeline.clone(),
+                        undelivered_items: remaining_items,
+                    });
+                }
                 Err(BatchIngestError::DeadlineExceeded {
                     pipeline: self.inner.pipeline.clone(),
                 })

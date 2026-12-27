@@ -32,16 +32,17 @@ fn inv28_bmc_buffer_state_capacity_and_seq_conservation() {
         assert_state_invariants(&state, &config);
 
         if let NextStep::Flush {
-            items,
+            entries,
             bytes,
             max_seq,
             ..
         } = decide_next_step(&mut state, &config)
         {
-            assert!(!items.is_empty());
+            assert!(!entries.is_empty());
             assert_state_invariants(&state, &config);
-            state.in_flight_items = state.in_flight_items.saturating_sub(items.len());
+            state.in_flight_items = state.in_flight_items.saturating_sub(entries.len());
             state.in_flight_bytes = state.in_flight_bytes.saturating_sub(bytes);
+            state.in_flight_seqs.clear();
             state.flushed_seq = state.flushed_seq.max(max_seq);
             assert_state_invariants(&state, &config);
         }
@@ -51,16 +52,20 @@ fn inv28_bmc_buffer_state_capacity_and_seq_conservation() {
     loop {
         match decide_next_step(&mut state, &config) {
             NextStep::Flush {
-                items,
+                entries,
                 bytes,
                 max_seq,
                 ..
             } => {
                 assert_state_invariants(&state, &config);
-                state.in_flight_items = state.in_flight_items.saturating_sub(items.len());
+                state.in_flight_items = state.in_flight_items.saturating_sub(entries.len());
                 state.in_flight_bytes = state.in_flight_bytes.saturating_sub(bytes);
+                state.in_flight_seqs.clear();
                 state.flushed_seq = state.flushed_seq.max(max_seq);
                 assert_state_invariants(&state, &config);
+            }
+            NextStep::RetryDeadLetters { .. } => {
+                panic!("测试未注入失败死信，不应出现 RetryDeadLetters")
             }
             NextStep::Exit => break,
             NextStep::WaitForData | NextStep::WaitUntil(_) => {
