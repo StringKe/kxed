@@ -1,7 +1,7 @@
 use super::support::{body, counter_with_id, request};
 use crate::session::{
-    Session, SessionError, SessionMetrics, SessionPlugin, SessionStoreLocality, SessionStoreScope,
-    session_block,
+    Session, SessionBackendOperation, SessionError, SessionKey, SessionMetrics, SessionPlugin,
+    SessionReader, SessionStoreLocality, SessionStoreScope, session_block,
 };
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -309,4 +309,67 @@ async fn cookie_backend_rejects_session_block_and_supports_partitioned_override(
     assert!(header.contains("Secure"), "{header}");
     assert!(header.contains("Partitioned"), "{header}");
     running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cookie_backend_reports_no_server_lookup_and_preserves_reader_compat() {
+    let mut cookie_app = PluginHarness::new()
+        .config_override("session.backend", "cookie")
+        .config_override("app.key", key_b64(12))
+        .plugin(SessionPlugin::new())
+        .boot_http(Router::new().route("/", get(counter_with_id)), None)
+        .await
+        .unwrap();
+    let reader = cookie_app.state::<SessionReader>().unwrap();
+    let metrics = cookie_app.state::<SessionMetrics>().unwrap();
+    assert_eq!(reader.backend(), "CookieSessionStore");
+    assert!(!reader.supports_server_lookup());
+
+    let res = cookie_app.http().unwrap().call_oneshot(request(None)).await;
+    let cookie = cookie_pair(&res).unwrap();
+    let res = cookie_app
+        .http()
+        .unwrap()
+        .call_oneshot(request(Some(&cookie)))
+        .await;
+    let updated_cookie = cookie_pair(&res).unwrap();
+    let body_text = body(res.into_body()).await;
+    let (count, raw_id) = body_text.split_once('|').unwrap();
+    assert_eq!(count, "1");
+    let id: tower_sessions_core::session::Id = raw_id.parse().unwrap();
+
+    // 锁定兼容行为：read 返回 Ok(None)、delete 空操作返回 Ok(()) 且不计入后端错误指标；
+    // 客户端已持有的加密 Cookie 无法通过 SessionReader::delete 单点吊销。
+    assert_eq!(
+        reader.read(SessionKey::of(&id), "counter").await.unwrap(),
+        None
+    );
+    assert_eq!(reader.delete(id).await, Ok(()));
+    assert_eq!(
+        metrics.backend_error_total(SessionBackendOperation::Load),
+        0
+    );
+    assert_eq!(
+        metrics.backend_error_total(SessionBackendOperation::Delete),
+        0
+    );
+
+    let res = cookie_app
+        .http()
+        .unwrap()
+        .call_oneshot(request(Some(&updated_cookie)))
+        .await;
+    assert!(body(res.into_body()).await.starts_with("2|"));
+    cookie_app.shutdown().await.unwrap();
+
+    // 对照：服务端存储后端声明支持服务端回读与单点吊销。
+    let mut memory_app = PluginHarness::new()
+        .plugin(SessionPlugin::new())
+        .boot_http(Router::new().route("/", get(counter_with_id)), None)
+        .await
+        .unwrap();
+    let memory_reader = memory_app.state::<SessionReader>().unwrap();
+    assert_eq!(memory_reader.backend(), "MemorySessionStore");
+    assert!(memory_reader.supports_server_lookup());
+    memory_app.shutdown().await.unwrap();
 }

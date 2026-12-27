@@ -69,6 +69,12 @@ pub trait SessionBackend: Debug + Send + Sync + 'static {
         async { Ok(None) }
     }
 
+    /// 声明后端是否支持服务端按 [`SessionKey`] 回读与单点吊销（如 `SessionReader::read` 与 `SessionReader::delete`）。
+    /// 服务端存储后端默认返回 `true`；客户端加密 Cookie 后端无服务端状态，覆写为 `false`。
+    fn supports_server_lookup(&self) -> bool {
+        true
+    }
+
     /// 声明后端是否实现 [`try_lease`](Self::try_lease) 与 [`release_lease`](Self::release_lease)；未实现而路由挂载 [`crate::session::session_block`] 时启动失败。
     fn supports_lease(&self) -> bool {
         false
@@ -108,6 +114,7 @@ pub(crate) trait ErasedBackend: Debug + Send + Sync + 'static {
     fn load(&self, key: SessionKey, max_bytes: usize) -> Boxed<'_, LoadedRecord>;
     fn delete(&self, key: SessionKey) -> Boxed<'_, ()>;
     fn count(&self) -> Boxed<'_, Option<u64>>;
+    fn supports_server_lookup(&self) -> bool;
     fn supports_lease(&self) -> bool;
     fn try_lease(&self, key: SessionKey, owner: u128, lease_duration: Duration) -> Boxed<'_, bool>;
     fn release_lease(&self, key: SessionKey, owner: u128) -> Boxed<'_, ()>;
@@ -133,6 +140,10 @@ impl<B: SessionBackend> ErasedBackend for B {
 
     fn count(&self) -> Boxed<'_, Option<u64>> {
         Box::pin(SessionBackend::count(self))
+    }
+
+    fn supports_server_lookup(&self) -> bool {
+        SessionBackend::supports_server_lookup(self)
     }
 
     fn supports_lease(&self) -> bool {

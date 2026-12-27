@@ -174,6 +174,11 @@ impl SessionRecords {
         self.backend.kind()
     }
 
+    /// 返回底层后端是否支持服务端按 [`SessionKey`] 回读与单点吊销（Cookie 后端返回 `false`）。
+    pub fn supports_server_lookup(&self) -> bool {
+        self.backend.supports_server_lookup()
+    }
+
     pub(crate) fn supports_lease(&self) -> bool {
         self.backend.supports_lease()
     }

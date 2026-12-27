@@ -20,7 +20,8 @@ use tower_sessions_core::session::{Id, Record};
 use tower_sessions_core::session_store::{self, Error as StoreError};
 use tower_sessions_core::{Expiry, SessionStore};
 
-/// 供 `SessionReader` 与 `Leases::of` 使用的轻量后端标识；Cookie 模式无服务端存储且不支持租约锁。
+/// 供 `SessionReader` 与 `Leases::of` 使用的轻量后端标识；Cookie 模式无服务端存储，不支持服务端回读、单点吊销与租约锁。
+/// 需先检查 [`SessionReader::supports_server_lookup`]；为兼容既有轮换清理与回读路径并避免误报后端错误，`load` 返 `Missing`、`delete` 返 `Ok(())`。
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CookieSessionStore;
 
@@ -53,6 +54,10 @@ impl SessionBackend for CookieSessionStore {
 
     async fn delete(&self, _key: SessionKey) -> session_store::Result<()> {
         Ok(())
+    }
+
+    fn supports_server_lookup(&self) -> bool {
+        false
     }
 }
 
