@@ -8,7 +8,7 @@ use kxed_core::http::header::{CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use kxed_core::http::response::{IntoResponse, Response};
 use kxed_core::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use kxed_core::{AppCtx, AppErr};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path as StdPath, PathBuf};
 use std::sync::Arc;
 
@@ -87,7 +87,7 @@ pub(crate) async fn run_contributors(
     ),
     AppErr,
 > {
-    let mut hydrated = Vec::new();
+    let mut hydrated = BTreeSet::new();
     let mut extra_headers = Vec::new();
     let mut extra_cookies = Vec::new();
 
@@ -103,13 +103,15 @@ pub(crate) async fn run_contributors(
         let out = contrib.contribute(&contribute_ctx).await?;
         let ns = contrib.namespace().to_owned();
         if out.hydrate {
-            hydrated.push(ns.clone());
+            hydrated.insert(ns.clone());
+        } else {
+            hydrated.remove(&ns);
         }
         ssr_ctx.plugins.insert(ns, out.data);
         extra_headers.extend(out.headers);
         extra_cookies.extend(out.cookies);
     }
-    Ok((hydrated, extra_headers, extra_cookies))
+    Ok((hydrated.into_iter().collect(), extra_headers, extra_cookies))
 }
 
 pub(crate) async fn run_document_hooks(

@@ -6,6 +6,7 @@ use tempfile::TempDir;
 
 mod bench;
 mod bridge;
+mod contributor_hydration;
 mod cookie;
 #[cfg(feature = "session")]
 mod csrf;

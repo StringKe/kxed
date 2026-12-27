@@ -181,7 +181,7 @@ Error: boom
 
 ### 扩展上下文和文档
 
-`SsrContributor` 按优先级向 `context.plugins[namespace]`、响应头和 Cookie 提供数据。`SsrDocumentHook` 支持 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 五个插入位置。要在跳过 SSR 或失败后的入口页也运行，覆写 `apply_to_unrendered` 返回 `true`，或使用 `with_unrendered_document_hook`。
+`SsrContributor` 按 `priority` 升序（同优先级按注册顺序）向 `context.plugins[namespace]`、响应头和 Cookie 提供数据；多个贡献者写入同一 `namespace` 时，后者同时覆盖数据和 `hydrate` 开关（最终 `hydrate = false` 的命名空间不会写入 `__KXED_DATA__`）。`SsrDocumentHook` 支持 `HtmlAttrs`、`HeadStart`、`HeadEnd`、`BodyStart`、`BodyEnd` 五个插入位置。要在跳过 SSR 或失败后的入口页也运行，覆写 `apply_to_unrendered` 返回 `true`，或使用 `with_unrendered_document_hook`。
 
 `req.url` 和同源重定向校验优先使用本次请求的 `RequestOrigin`，包括 [SecurityPlugin](SECURITY.md) 信任的协议和转发主机信息。无法取得有效 Host 时才使用 `origin`。设置 `with_csp_nonce_header(true)` 后，响应头会加入本次请求的 nonce。可用 `with_csp_policy` 设置带 `{nonce}` 的模板，未提供时继承站点的 CSP。
 
