@@ -58,7 +58,7 @@ impl Capabilities {
         reliable: false,
         ordered: false,
         multiplex: false,
-        server_push: true,
+        server_push: false,
         resume: false,
     };
 

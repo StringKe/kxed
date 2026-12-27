@@ -4,6 +4,9 @@ use crate::procedure::{
 };
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde_json::Value;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static LOSSY_STARTED: AtomicUsize = AtomicUsize::new(0);
 
 #[mutation(name = "test.session_charge")]
 async fn session_charge(_ctx: &AppCtx) -> Result<u32, AppErr> {
@@ -27,6 +30,7 @@ async fn session_ticks(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
 
 #[subscription(name = "test.session_samples", delivery = "lossy")]
 async fn session_samples(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
+    LOSSY_STARTED.fetch_add(1, Ordering::SeqCst);
     Ok(Streamed::new(futures_util::stream::pending()))
 }
 
@@ -58,7 +62,8 @@ fn unsupported(result: Result<(), AppErr>) -> bool {
 }
 
 #[tokio::test]
-async fn lossy_transports_carry_only_idempotent_calls_and_lossy_streams() {
+async fn udp_rejects_streams_before_execution_while_lossy_push_transports_carry_lossy_streams() {
+    let before = LOSSY_STARTED.load(Ordering::SeqCst);
     assert!(unsupported(
         carried(Capabilities::UDP, "test.session_charge").await
     ));
@@ -69,12 +74,32 @@ async fn lossy_transports_carry_only_idempotent_calls_and_lossy_streams() {
     assert!(unsupported(
         carried(Capabilities::UDP, "test.session_ticks").await
     ));
+    assert!(unsupported(
+        carried(Capabilities::UDP, "test.session_samples").await
+    ));
     assert_eq!(
-        carried(Capabilities::UDP, "test.session_samples").await,
-        Ok(())
+        LOSSY_STARTED.load(Ordering::SeqCst),
+        before,
+        "UDP must reject lossy stream before invoking the handler"
     );
     assert!(unsupported(
         carried(Capabilities::UDP, "test.session_ledger").await
+    ));
+
+    let lossy_push = Capabilities {
+        name: "lossy_push",
+        server_push: true,
+        ..Capabilities::UDP
+    };
+    assert!(unsupported(
+        carried(lossy_push, "test.session_charge").await
+    ));
+    assert_eq!(carried(lossy_push, "test.session_rename").await, Ok(()));
+    assert!(unsupported(carried(lossy_push, "test.session_ticks").await));
+    assert_eq!(carried(lossy_push, "test.session_samples").await, Ok(()));
+    assert_eq!(LOSSY_STARTED.load(Ordering::SeqCst), before + 1);
+    assert!(unsupported(
+        carried(lossy_push, "test.session_ledger").await
     ));
 }
 

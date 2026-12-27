@@ -98,7 +98,7 @@ pub enum Position {
     Resident,
 }
 
-/// 流的交付语义：缺省 `ordered` 不丢不重、跟不上时以 `topic_lagged` 结束；`lossy` 允许丢帧，可走 UDP；`reliable` 每帧带序号、断线按序号续订，要求传输能续订。
+/// 流的交付语义：缺省 `ordered` 不丢不重、跟不上时以 `topic_lagged` 结束；`lossy` 允许丢帧，可供支持流推送的不可靠传输承载；`reliable` 每帧带序号、断线按序号续订，要求传输能续订。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Delivery {

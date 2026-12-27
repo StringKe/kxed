@@ -67,7 +67,7 @@ impl UdpService {
         self
     }
 
-    /// procedure 适配器：一个数据报一个调用，只承载 `idempotent` 的 procedure，订阅只允许 `lossy`。
+    /// procedure 适配器：一个数据报一个调用，只承载 `idempotent` 的非流式 procedure。
     /// 无票据的数据报按匿名处理，只能调 `public`；客户端按 `corr` 重发时回同一份响应。
     #[must_use]
     pub fn procedures() -> Self {
