@@ -84,7 +84,7 @@ pub(in crate::runtime) fn render_page<'a>(
     let _rich_text = crate::sdui::rich_text::enter_page(rich_text);
     let page = ctx.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
-    let recovery_proof = std::sync::OnceLock::new();
+    let recovery_proofs = std::sync::Mutex::new(std::collections::BTreeMap::new());
     let mut body_buf = HtmlBuffer::with_capacity(512);
     let mut asset_collector = AssetCollector::new();
     let (((block_snapshot, sensitive), rendered), local) = crate::store::local::collect(|| {
@@ -94,7 +94,7 @@ pub(in crate::runtime) fn render_page<'a>(
                 let render_ctx = locale_ctx
                     .with_schema(&schema_state, viewer, operation)
                     .with_restore(restore)
-                    .with_recovery_proof(&recovery_proof);
+                    .with_recovery_proofs(&recovery_proofs);
                 with_runtime(reactive, || {
                     let mut sink = RenderSink::new(&mut body_buf, &mut asset_collector);
                     component.render(render_ctx, &mut sink);
@@ -134,9 +134,17 @@ pub(in crate::runtime) fn render_page<'a>(
         out.push_static(push.as_str());
         out.push_static("\"");
     }
-    if let Some(proof) = recovery_proof.into_inner() {
+    let proofs = recovery_proofs
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner());
+    if !proofs.is_empty() {
+        let encoded = proofs
+            .into_iter()
+            .map(|(scope, proof)| format!("{scope}={proof}"))
+            .collect::<Vec<_>>()
+            .join(",");
         out.push_static(" data-livecell-recovery-proof=\"");
-        out.push_attr_escaped(&proof);
+        out.push_attr_escaped(&encoded);
         out.push_static("\"");
     }
     if store_truncated {

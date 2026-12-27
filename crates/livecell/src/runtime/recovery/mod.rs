@@ -1,4 +1,6 @@
 mod proof;
+#[cfg(test)]
+mod tests;
 
 pub(super) use proof::Keys;
 #[cfg(feature = "fly")]

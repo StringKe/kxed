@@ -72,8 +72,8 @@ impl<'a> MountCtx<'a> {
     }
 
     #[cfg(feature = "fly")]
-    pub(crate) fn take_recovery(&mut self) -> Option<crate::runtime::recovery::MountRecovery> {
-        self.recovery.take()
+    pub(crate) fn recovery_mut(&mut self) -> Option<&mut crate::runtime::recovery::MountRecovery> {
+        self.recovery.as_mut()
     }
 
     pub(crate) fn with_language(mut self, language: crate::Language) -> Self {

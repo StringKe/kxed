@@ -1,4 +1,5 @@
 mod composed_workbench;
+mod multi_form_recovery;
 mod settings_form;
 mod tabbed_board;
 mod unhandled_action;

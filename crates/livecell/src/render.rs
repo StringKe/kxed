@@ -3,7 +3,7 @@ use crate::i18n::{Catalog, Locale, MessageArg, PageLanguage};
 use crate::{AssetCollector, HtmlBuffer, RenderSink, Viewer, ViewerProfile};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::Mutex;
 
 static EMPTY_VALIDATION_ERRORS: BTreeMap<String, Vec<String>> = BTreeMap::new();
 static EMPTY_PROFILE: ViewerProfile = ViewerProfile {
@@ -32,7 +32,7 @@ pub struct RenderCtx<'a> {
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
     restore: bool,
-    recovery_proof: Option<&'a OnceLock<String>>,
+    recovery_proofs: Option<&'a Mutex<BTreeMap<String, String>>>,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
     profile: Option<&'a ViewerProfile>,
@@ -49,7 +49,7 @@ impl<'a> RenderCtx<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
-            recovery_proof: None,
+            recovery_proofs: None,
             locale: None,
             catalog: None,
             profile: None,
@@ -70,7 +70,7 @@ impl<'a> RenderCtx<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
-            recovery_proof: None,
+            recovery_proofs: None,
             locale: None,
             catalog: None,
             profile: None,
@@ -92,7 +92,7 @@ impl<'a> RenderCtx<'a> {
             viewer: Some(viewer),
             operation,
             restore: self.restore,
-            recovery_proof: self.recovery_proof,
+            recovery_proofs: self.recovery_proofs,
             locale: self.locale,
             catalog: self.catalog,
             profile: self.profile,
@@ -105,17 +105,21 @@ impl<'a> RenderCtx<'a> {
         self
     }
 
-    pub(crate) fn with_recovery_proof(mut self, proof: &'a OnceLock<String>) -> Self {
+    pub(crate) fn with_recovery_proofs(
+        mut self,
+        proofs: &'a Mutex<BTreeMap<String, String>>,
+    ) -> Self {
         if self.restore {
-            self.recovery_proof = Some(proof);
+            self.recovery_proofs = Some(proofs);
         }
         self
     }
 
     #[cfg(feature = "fly")]
-    pub(crate) fn remember_recovery_proof(&self, proof: impl FnOnce() -> String) {
-        if let Some(slot) = self.recovery_proof {
-            slot.get_or_init(proof);
+    pub(crate) fn remember_recovery_proof(&self, scope: &str, proof: impl FnOnce() -> String) {
+        if let Some(slot) = self.recovery_proofs {
+            let mut map = slot.lock().unwrap_or_else(|e| e.into_inner());
+            map.entry(scope.to_owned()).or_insert_with(proof);
         }
     }
 
@@ -187,7 +191,7 @@ impl<'a> RenderCtx<'a> {
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
-            recovery_proof: self.recovery_proof,
+            recovery_proofs: self.recovery_proofs,
             locale: self.locale,
             catalog: self.catalog,
             profile: Some(profile),

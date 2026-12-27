@@ -32,12 +32,14 @@ impl DraftVersion {
         let Some(field) = version_field else {
             return;
         };
-        let Some(recovery) = ctx.take_recovery() else {
+        let Some((updates, signer)) = ctx
+            .recovery_mut()
+            .map(|recovery| (recovery.updates_arc(), recovery.take_signer(scope)))
+        else {
             return;
         };
-        self.signer = recovery.signer;
-        self.restored =
-            restores_form_values(ctx, schema, dehydrator, record, scope, &recovery.updates);
+        self.signer = signer;
+        self.restored = restores_form_values(ctx, schema, dehydrator, record, scope, &updates);
         let valid = self
             .signer
             .as_mut()
@@ -51,7 +53,7 @@ impl DraftVersion {
             return;
         }
         if let (Some(signer), Some(field)) = (&self.signer, version_field) {
-            ctx.remember_recovery_proof(|| signer.sign(field, &self.expected));
+            ctx.remember_recovery_proof(signer.form_scope(), || signer.sign(field, &self.expected));
         }
     }
 
