@@ -12,9 +12,9 @@ use kxed_ledger::{
 use kxed_plugins::seaorm::SeaOrmPlugin;
 use tempfile::TempDir;
 
-const ENV_DB_URL: &str = "KXED_LEDGER_MP_DB_URL";
-const ENV_GROUP: &str = "KXED_LEDGER_MP_GROUP";
-const ENV_INITIAL_FENCE: &str = "KXED_LEDGER_MP_FENCE";
+const ENV_DB_URL: &str = "KXED_TEST_LEDGER_CHILD_DB_URL";
+const ENV_GROUP: &str = "KXED_TEST_LEDGER_CHILD_GROUP";
+const ENV_INITIAL_FENCE: &str = "KXED_TEST_LEDGER_CHILD_FENCE";
 const LEDGER_USD: u32 = 1;
 const GROUP_ID: &str = "shared-sql-wallet";
 
@@ -48,10 +48,10 @@ impl LedgerPlacement for SwitchableFencePlacement {
 #[tokio::test]
 #[ignore = "child process entrypoint for ledger_multiprocess_sql_ownership"]
 async fn mp_worker_entrypoint() {
-    let db_url = std::env::var(ENV_DB_URL).expect("KXED_LEDGER_MP_DB_URL");
-    let group = std::env::var(ENV_GROUP).expect("KXED_LEDGER_MP_GROUP");
+    let db_url = std::env::var(ENV_DB_URL).expect("KXED_TEST_LEDGER_CHILD_DB_URL");
+    let group = std::env::var(ENV_GROUP).expect("KXED_TEST_LEDGER_CHILD_GROUP");
     let initial_fence: u64 = std::env::var(ENV_INITIAL_FENCE)
-        .expect("KXED_LEDGER_MP_FENCE")
+        .expect("KXED_TEST_LEDGER_CHILD_FENCE")
         .parse()
         .expect("valid fence u64");
 
