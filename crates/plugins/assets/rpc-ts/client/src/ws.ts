@@ -1,9 +1,9 @@
 // procedure 的 WebSocket 传输：一条连接按 corr 多路复用调用，支持握手超时、单流首帧超时、首条数据总预算、无 seq 流显式策略与 dispose 零发送守卫。
 import { isRpcError, RpcError } from './errors'
-import { disconnected, invalidStreamCursor, RECONNECT } from './shared'
+import { abortReason, disconnected, invalidStreamCursor, RECONNECT, streamExpected } from './shared'
 import type { CallOptions, FrameStream, ProcedureKind, Transport } from './shared'
 import { runWsSubscription } from './ws_subscription'
-import { abortReason, connectFailedError, connectTimeoutError, createFirstItemBudget, disposedError, firstFrameTimeoutError, firstItemTimeoutError, Inbox, isConnectFailure, isWsStreamTimeoutError, normalizeErrorBody, raceConnect, resolveUnsequencedPolicy, terminalClose, wsMeta } from './ws_support'
+import { connectFailedError, connectTimeoutError, createFirstItemBudget, disposedError, firstFrameTimeoutError, firstItemTimeoutError, Inbox, inFlightAbortError, isConnectFailure, isWsStreamTimeoutError, normalizeErrorBody, raceConnect, resolveUnsequencedPolicy, terminalClose, wsMeta } from './ws_support'
 import type { WsCloseEvent, WsOptions, WsSubscriptionStateEvent, WsTransport } from './ws_support'
 
 // kxed:reexports-begin
@@ -78,6 +78,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       return
     }
     inbox.push({ kind: 'error', payload: normalizeErrorBody(message.payload) })
+    inbox.end()
   }
 
   const connect = (): Promise<WebSocket> => {
@@ -195,14 +196,14 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
         // 连接已关闭时忽略单流取消帧。
       }
     }
-    const cancelInFlight = (error: RpcError) => {
+    const cancelInFlight = (error: unknown) => {
       if (!pending.delete(id)) return
       clearFirstFrameTimer()
       budget?.clear()
       inbox.fail(error)
       sendCancel()
     }
-    const onAbort = () => cancelInFlight(disconnected('the call was cancelled'))
+    const onAbort = () => cancelInFlight(inFlightAbortError(call.signal!))
     const inbox = new Inbox(
       () => {
         clearFirstFrameTimer()
@@ -249,12 +250,18 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
   const transport: WsTransport = {
     async call(name, input, call) {
       let value: unknown = undefined
+      let items = 0
       for await (const frame of await start(name, input, call)) {
-        if (frame.kind === 'item') value = frame.payload
-        else if (frame.kind === 'error') throw new RpcError(frame.payload.status ?? 0, frame.payload)
-        else return value
+        if (frame.kind === 'item') {
+          if (++items > 1) throw streamExpected(name)
+          value = frame.payload
+        } else if (frame.kind === 'error') {
+          throw new RpcError(frame.payload.status ?? 0, frame.payload)
+        } else {
+          return value
+        }
       }
-      return value
+      throw disconnected(`${name}: the stream ended before done`)
     },
     async stream(name, input, call): Promise<FrameStream> {
       const firstFrameMs = options.streamFirstFrameTimeoutMs

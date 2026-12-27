@@ -29,8 +29,9 @@ export class RpcError extends Error {
   readonly details: Record<string, string>
   readonly retryAfter?: number
   readonly failure?: { class: FailureClass; executed: boolean }
+  readonly cause?: unknown
 
-  constructor(status: number, body: ErrorBody | null | undefined) {
+  constructor(status: number, body: ErrorBody | null | undefined, cause?: unknown) {
     super(body?.message ?? `rpc failed with ${status}`)
     this.name = 'RpcError'
     this.status = body?.status ?? status
@@ -40,6 +41,7 @@ export class RpcError extends Error {
     this.details = body?.details ?? {}
     this.retryAfter = body?.retry_after
     this.failure = body?.failure
+    if (cause !== undefined) this.cause = cause
   }
 }
 

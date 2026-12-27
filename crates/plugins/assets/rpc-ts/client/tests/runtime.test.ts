@@ -275,3 +275,67 @@ test('the tauri transport streams Channel frames, acks every 32 and cancels on a
   }
   assert.ok(endless.calls.some((call) => call.command === 'kxed_rpc_cancel'))
 })
+
+test('fetchTransport normalizes body read failures and malformed JSON into RpcError with cause while preserving AbortError, domain errors, and valid empty responses', async () => {
+  const readCause = new TypeError('body interrupted')
+  const { sent: readSent, fetch: readFetch } = server([
+    () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(readCause)
+          },
+        }),
+      ),
+  ])
+  const readRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: readFetch }) }, { 'orders.create': { kind: 'mutation', stream: false } })
+  const readErr = await readRpc.orders.create({ sku: 'A-1' }).then(
+    () => assert.fail('expected RpcError on body read failure'),
+    (error: unknown) => error,
+  )
+  assert.ok(isRpcError(readErr, 'rpc_disconnected'))
+  assert.equal(readErr.status, 0)
+  assert.equal(readErr.cause, readCause)
+  assert.equal(readSent.length, 1, 'a sent write must not be replayed on body read failure')
+
+  const { sent: badJsonSent, fetch: badJsonFetch } = server([() => new Response('{"x"'), () => new Response('')])
+  const badJsonRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: badJsonFetch }) }, { 'orders.create': { kind: 'mutation', stream: false } })
+  for (let i = 0; i < 2; i++) {
+    const err = await badJsonRpc.orders.create({ sku: 'A-1' }).then(
+      () => assert.fail('expected RpcError on bad JSON'),
+      (error: unknown) => error,
+    )
+    assert.ok(isRpcError(err, 'rpc_invalid_response'))
+    assert.equal(err.status, 0)
+    assert.ok(err.cause instanceof SyntaxError)
+  }
+  assert.equal(badJsonSent.length, 2)
+
+  // 未描述调用走 stream() 非 SSE 分支同样统一包装
+  const { fetch: undescribedFetch } = server([() => new Response('{"broken"')])
+  const undescribedRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: undescribedFetch }) })
+  await assert.rejects(undescribedRpc.orders.get({ id: 1 }), (error: unknown) => isRpcError(error, 'rpc_invalid_response') && error.cause instanceof SyntaxError)
+
+  // 合法空响应（204 No Content 与 200 null）和业务错误（409）照常工作
+  const { fetch: okFetch } = server([() => new Response(null, { status: 204 }), () => new Response('null', { status: 200, headers: { 'content-type': 'application/json' } }), () => new Response(JSON.stringify({ error: 'order_shipped', message: 'shipped' }), { status: 409 })])
+  const okRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: okFetch }) }, { 'orders.delete': { kind: 'mutation', stream: false } })
+  assert.equal(await okRpc.orders.delete({ id: 1 }), null)
+  assert.equal(await okRpc.orders.delete({ id: 2 }), null)
+  await assert.rejects(okRpc.orders.delete({ id: 3 }), (error: unknown) => isRpcError(error, 'order_shipped') && error.status === 409)
+
+  // 读体期间主动取消仍是 AbortError，不包装成 RpcError
+  const controller = new AbortController()
+  const { fetch: abortBodyFetch } = server([
+    () =>
+      new Response(
+        new ReadableStream({
+          pull() {
+            controller.abort()
+            return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'))
+          },
+        }),
+      ),
+  ])
+  const abortRpc = createRpcClient<any>({ transport: fetchTransport('', { fetch: abortBodyFetch }) }, { 'orders.get': { kind: 'query', stream: false } })
+  await assert.rejects(abortRpc.orders.get({ id: 1 }, { signal: controller.signal }), (error: unknown) => error instanceof Error && error.name === 'AbortError' && !isRpcError(error))
+})

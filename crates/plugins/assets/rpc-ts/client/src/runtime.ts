@@ -1,12 +1,12 @@
 // kxed procedure 客户端运行时核心：`createRpcClient`、重连迭代与全端传输再导出。
 import { isRpcError, RpcError } from './errors'
-import { disconnected, isReconnectable, RECONNECT, reconnectDelay, sleep } from './shared'
+import { disconnected, isReconnectable, RECONNECT, reconnectDelay, sleep, streamExpected } from './shared'
 import type { CallOptions, Frame, FrameStream, ProcedureInfo, ProcedureKind, Reconnect, Transport } from './shared'
 
 // kxed:reexports-begin
 export { RpcError, isRpcError } from './errors'
 export type { ErrorBody, FailureClass, Violation } from './errors'
-export { DISCONNECTED, canonicalJson, cancelledError, disconnected, isUpgradeRequired, offlineError } from './shared'
+export { DISCONNECTED, INVALID_RESPONSE, canonicalJson, cancelledError, disconnected, isUpgradeRequired, offlineError } from './shared'
 export type { CallOptions, Frame, FrameStream, ProcedureInfo, ProcedureKind, Reconnect, Transport, WsUnsequencedDoneMode, WsUnsequencedErrorMode, WsUnsequencedStreamPolicy, WsUnsequencedTimeoutMode } from './shared'
 export { fetchTransport } from './fetch'
 export type { FetchOptions } from './fetch'
@@ -94,8 +94,6 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
     if (call.signal?.aborted) return
   }
 }
-
-const streamExpected = (name: string) => new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
 
 /** 响应形状未知时按帧取值：一条 `item` 后接 `done` 是值，`done` 前出现第二条 `item` 是流。 */
 async function unaryValue(name: string, frames: AsyncIterator<Frame>): Promise<unknown> {

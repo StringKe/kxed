@@ -30,8 +30,9 @@ export class RpcError extends Error {
   readonly details: Record<string, string>
   readonly retryAfter?: number
   readonly failure?: { class: FailureClass; executed: boolean }
+  readonly cause?: unknown
 
-  constructor(status: number, body: ErrorBody | null | undefined) {
+  constructor(status: number, body: ErrorBody | null | undefined, cause?: unknown) {
     super(body?.message ?? `rpc failed with ${status}`)
     this.name = 'RpcError'
     this.status = body?.status ?? status
@@ -41,6 +42,7 @@ export class RpcError extends Error {
     this.details = body?.details ?? {}
     this.retryAfter = body?.retry_after
     this.failure = body?.failure
+    if (cause !== undefined) this.cause = cause
   }
 }
 
@@ -100,13 +102,34 @@ export interface Transport {
 }
 
 export const DISCONNECTED = 'rpc_disconnected'
+export const INVALID_RESPONSE = 'rpc_invalid_response'
 export const WS_CONNECT_TIMEOUT = 'rpc_ws_connect_timeout'
 /** 每消费这么多帧确认一次，与 Rust 侧 256 帧的未确认窗口配合。 */
 export const ACK_EVERY = 32
 
 /** 连接中途断开：所有传输都用同一个码，`iterate` 据此决定重连。 */
 export function disconnected(reason: unknown): RpcError {
-  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) })
+  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) }, reason instanceof Error ? reason : undefined)
+}
+
+/** 服务端响应无法按协议解析（如非法 JSON）时抛出，与网络断线区分，不自动重连。 */
+export function invalidResponse(name: string, reason: unknown): RpcError {
+  return new RpcError(0, { error: INVALID_RESPONSE, message: `${name}: invalid JSON response: ${reason instanceof Error ? reason.message : String(reason)}` }, reason)
+}
+
+/** 单值调用收到流式响应（SSE 或多条 item 帧）时的统一协议错误。 */
+export function streamExpected(name: string): RpcError {
+  return new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
+}
+
+export function abortReason(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) return signal.reason
+  if (typeof DOMException === 'function') return new DOMException('The operation was aborted.', 'AbortError')
+  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+}
+
+export function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
 }
 
 /** 断线、握手超时和 503 `unavailable`（服务端排空或离线）都是暂时的：订阅与 query 流据此重连，mutation 由调用方排除。 */
@@ -368,7 +391,8 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
       // 名字整体编码成一个路径段：含 `/` 或 `..` 的名字不能被浏览器归一化成另一个 procedure 的路径。
       response = await send(`${baseUrl}/_rpc/${encodeURIComponent(name)}`, init)
     } catch (error) {
-      throw call.signal?.aborted ? error : disconnected(error)
+      if (call.signal?.aborted) throw isAbortError(error) ? error : abortReason(call.signal)
+      throw isAbortError(error) ? error : disconnected(error)
     }
     if (!response.ok) throw new RpcError(response.status, await readBody(response))
     return response
@@ -379,19 +403,36 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
       const response = await request(name, input, call)
       if (isStream(response)) {
         await response.body?.cancel()
-        throw new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
+        throw streamExpected(name)
       }
-      return response.json()
+      return readJsonResponse(name, response, call.signal)
     },
     async stream(name, input, call) {
       const response = await request(name, input, call)
       if (!isStream(response)) {
-        const value: unknown = await response.json()
+        const value: unknown = await readJsonResponse(name, response, call.signal)
         return { single: { value }, frames: single(value) }
       }
       const kind = response.headers.get('x-kxed-kind')
       return { kind: (kind ?? undefined) as ProcedureKind | undefined, frames: sseFrames(response) }
     },
+  }
+}
+
+async function readJsonResponse(name: string, response: Response, signal?: AbortSignal): Promise<unknown> {
+  let text: string
+  try {
+    text = await response.text()
+  } catch (error) {
+    if (signal?.aborted) throw isAbortError(error) ? error : abortReason(signal)
+    if (isAbortError(error)) throw error
+    throw disconnected(error)
+  }
+  if (text.trim().length === 0 && (response.status === 204 || response.status === 205)) return null
+  try {
+    return JSON.parse(text) as unknown
+  } catch (error) {
+    throw invalidResponse(name, error)
   }
 }
 
@@ -1599,7 +1640,8 @@ export interface WsTransport extends Transport {
 export const Inbox = class implements AsyncIterator<Frame> {
   frames: Frame[] = []
   waiting: { resolve: (result: IteratorResult<Frame>) => void; reject: (error: unknown) => void }[] = []
-  failure: RpcError | undefined
+  failure: unknown = undefined
+  hasFailure = false
   ended = false
   readonly onEnd?: () => void
   readonly onFrame?: (frame: Frame) => void
@@ -1624,9 +1666,10 @@ export const Inbox = class implements AsyncIterator<Frame> {
     this.close()
   }
 
-  fail(error: RpcError) {
+  fail(error: unknown) {
     if (this.ended) return
     this.failure = error
+    this.hasFailure = true
     this.close()
   }
 
@@ -1636,7 +1679,7 @@ export const Inbox = class implements AsyncIterator<Frame> {
     this.onEnd?.()
     while (this.waiting.length) {
       const waiter = this.waiting.shift()!
-      if (this.failure) waiter.reject(this.failure)
+      if (this.hasFailure) waiter.reject(this.failure)
       else waiter.resolve({ value: undefined, done: true })
     }
   }
@@ -1644,7 +1687,7 @@ export const Inbox = class implements AsyncIterator<Frame> {
   next(): Promise<IteratorResult<Frame>> {
     const frame = this.frames.shift()
     if (frame) return Promise.resolve({ value: frame, done: false })
-    if (this.failure) return Promise.reject(this.failure)
+    if (this.hasFailure) return Promise.reject(this.failure)
     if (this.ended) return Promise.resolve({ value: undefined, done: true })
     return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }))
   }
@@ -1696,10 +1739,15 @@ export function terminalClose(event: { code: number; reason?: string }): RpcErro
   return new RpcError(spec.status, { error: spec.error, message: event.reason ? `${spec.message}: ${event.reason}` : spec.message })
 }
 
-export function abortReason(signal: AbortSignal): unknown {
-  if (signal.reason !== undefined) return signal.reason
-  if (typeof DOMException === 'function') return new DOMException('The operation was aborted.', 'AbortError')
-  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+const MAY_HAVE_BEEN_SENT = { class: 'indeterminate', executed: false } as const
+
+export function inFlightAbortError(signal: AbortSignal): Error {
+  const message = 'The operation was aborted after the request was sent; the request may have been delivered.'
+  const error: Error = typeof DOMException === 'function' ? new DOMException(message, 'AbortError') : Object.assign(new Error(message), { name: 'AbortError' })
+  if (signal.reason !== undefined) {
+    Object.defineProperty(error, 'cause', { value: signal.reason, configurable: true, enumerable: false, writable: true })
+  }
+  return Object.assign(error, { requestSent: true, failure: MAY_HAVE_BEEN_SENT })
 }
 
 function wsError(code: string, message: string, failure?: ErrorBody['failure']): RpcError {
@@ -2022,6 +2070,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
       return
     }
     inbox.push({ kind: 'error', payload: normalizeErrorBody(message.payload) })
+    inbox.end()
   }
 
   const connect = (): Promise<WebSocket> => {
@@ -2139,14 +2188,14 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
         // 连接已关闭时忽略单流取消帧。
       }
     }
-    const cancelInFlight = (error: RpcError) => {
+    const cancelInFlight = (error: unknown) => {
       if (!pending.delete(id)) return
       clearFirstFrameTimer()
       budget?.clear()
       inbox.fail(error)
       sendCancel()
     }
-    const onAbort = () => cancelInFlight(disconnected('the call was cancelled'))
+    const onAbort = () => cancelInFlight(inFlightAbortError(call.signal!))
     const inbox = new Inbox(
       () => {
         clearFirstFrameTimer()
@@ -2193,12 +2242,18 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): WsTransp
   const transport: WsTransport = {
     async call(name, input, call) {
       let value: unknown = undefined
+      let items = 0
       for await (const frame of await start(name, input, call)) {
-        if (frame.kind === 'item') value = frame.payload
-        else if (frame.kind === 'error') throw new RpcError(frame.payload.status ?? 0, frame.payload)
-        else return value
+        if (frame.kind === 'item') {
+          if (++items > 1) throw streamExpected(name)
+          value = frame.payload
+        } else if (frame.kind === 'error') {
+          throw new RpcError(frame.payload.status ?? 0, frame.payload)
+        } else {
+          return value
+        }
       }
-      return value
+      throw disconnected(`${name}: the stream ended before done`)
     },
     async stream(name, input, call): Promise<FrameStream> {
       const firstFrameMs = options.streamFirstFrameTimeoutMs
@@ -2356,8 +2411,6 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
     if (call.signal?.aborted) return
   }
 }
-
-const streamExpected = (name: string) => new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
 
 /** 响应形状未知时按帧取值：一条 `item` 后接 `done` 是值，`done` 前出现第二条 `item` 是流。 */
 async function unaryValue(name: string, frames: AsyncIterator<Frame>): Promise<unknown> {

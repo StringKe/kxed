@@ -51,13 +51,34 @@ export interface Transport {
 }
 
 export const DISCONNECTED = 'rpc_disconnected'
+export const INVALID_RESPONSE = 'rpc_invalid_response'
 export const WS_CONNECT_TIMEOUT = 'rpc_ws_connect_timeout'
 /** 每消费这么多帧确认一次，与 Rust 侧 256 帧的未确认窗口配合。 */
 export const ACK_EVERY = 32
 
 /** 连接中途断开：所有传输都用同一个码，`iterate` 据此决定重连。 */
 export function disconnected(reason: unknown): RpcError {
-  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) })
+  return new RpcError(0, { error: DISCONNECTED, message: reason instanceof Error ? reason.message : String(reason) }, reason instanceof Error ? reason : undefined)
+}
+
+/** 服务端响应无法按协议解析（如非法 JSON）时抛出，与网络断线区分，不自动重连。 */
+export function invalidResponse(name: string, reason: unknown): RpcError {
+  return new RpcError(0, { error: INVALID_RESPONSE, message: `${name}: invalid JSON response: ${reason instanceof Error ? reason.message : String(reason)}` }, reason)
+}
+
+/** 单值调用收到流式响应（SSE 或多条 item 帧）时的统一协议错误。 */
+export function streamExpected(name: string): RpcError {
+  return new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
+}
+
+export function abortReason(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) return signal.reason
+  if (typeof DOMException === 'function') return new DOMException('The operation was aborted.', 'AbortError')
+  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+}
+
+export function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
 }
 
 /** 断线、握手超时和 503 `unavailable`（服务端排空或离线）都是暂时的：订阅与 query 流据此重连，mutation 由调用方排除。 */

@@ -2,7 +2,7 @@
 // 这里不声明内部类型名：生成物把全部源码拼进一个模块，模块顶层的类型名都会和用户 schema 的类型名冲突。
 import { isRpcError, RpcError } from './errors'
 import type { ErrorBody } from './errors'
-import { DISCONNECTED, invalidStreamCursor, isReconnectable, parseStreamCursor, WS_CONNECT_TIMEOUT } from './shared'
+import { abortReason, DISCONNECTED, invalidStreamCursor, isReconnectable, parseStreamCursor, WS_CONNECT_TIMEOUT } from './shared'
 import type { Frame, ProcedureKind, Reconnect, Transport, WsUnsequencedStreamPolicy } from './shared'
 
 export const DISPOSED = 'rpc_disposed'
@@ -68,7 +68,8 @@ export interface WsTransport extends Transport {
 export const Inbox = class implements AsyncIterator<Frame> {
   frames: Frame[] = []
   waiting: { resolve: (result: IteratorResult<Frame>) => void; reject: (error: unknown) => void }[] = []
-  failure: RpcError | undefined
+  failure: unknown = undefined
+  hasFailure = false
   ended = false
   readonly onEnd?: () => void
   readonly onFrame?: (frame: Frame) => void
@@ -93,9 +94,10 @@ export const Inbox = class implements AsyncIterator<Frame> {
     this.close()
   }
 
-  fail(error: RpcError) {
+  fail(error: unknown) {
     if (this.ended) return
     this.failure = error
+    this.hasFailure = true
     this.close()
   }
 
@@ -105,7 +107,7 @@ export const Inbox = class implements AsyncIterator<Frame> {
     this.onEnd?.()
     while (this.waiting.length) {
       const waiter = this.waiting.shift()!
-      if (this.failure) waiter.reject(this.failure)
+      if (this.hasFailure) waiter.reject(this.failure)
       else waiter.resolve({ value: undefined, done: true })
     }
   }
@@ -113,7 +115,7 @@ export const Inbox = class implements AsyncIterator<Frame> {
   next(): Promise<IteratorResult<Frame>> {
     const frame = this.frames.shift()
     if (frame) return Promise.resolve({ value: frame, done: false })
-    if (this.failure) return Promise.reject(this.failure)
+    if (this.hasFailure) return Promise.reject(this.failure)
     if (this.ended) return Promise.resolve({ value: undefined, done: true })
     return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }))
   }
@@ -165,10 +167,15 @@ export function terminalClose(event: { code: number; reason?: string }): RpcErro
   return new RpcError(spec.status, { error: spec.error, message: event.reason ? `${spec.message}: ${event.reason}` : spec.message })
 }
 
-export function abortReason(signal: AbortSignal): unknown {
-  if (signal.reason !== undefined) return signal.reason
-  if (typeof DOMException === 'function') return new DOMException('The operation was aborted.', 'AbortError')
-  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+const MAY_HAVE_BEEN_SENT = { class: 'indeterminate', executed: false } as const
+
+export function inFlightAbortError(signal: AbortSignal): Error {
+  const message = 'The operation was aborted after the request was sent; the request may have been delivered.'
+  const error: Error = typeof DOMException === 'function' ? new DOMException(message, 'AbortError') : Object.assign(new Error(message), { name: 'AbortError' })
+  if (signal.reason !== undefined) {
+    Object.defineProperty(error, 'cause', { value: signal.reason, configurable: true, enumerable: false, writable: true })
+  }
+  return Object.assign(error, { requestSent: true, failure: MAY_HAVE_BEEN_SENT })
 }
 
 function wsError(code: string, message: string, failure?: ErrorBody['failure']): RpcError {

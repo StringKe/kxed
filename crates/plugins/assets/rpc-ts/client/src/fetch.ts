@@ -1,7 +1,7 @@
 // 浏览器 HTTP / SSE 传输实现。
 import { RpcError } from './errors'
 import type { ErrorBody } from './errors'
-import { disconnected, mergeHeaders, single, sseFrames } from './shared'
+import { abortReason, disconnected, invalidResponse, isAbortError, mergeHeaders, single, sseFrames, streamExpected } from './shared'
 import type { CallOptions, ProcedureKind, Transport } from './shared'
 
 export interface FetchOptions {
@@ -24,7 +24,8 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
       // 名字整体编码成一个路径段：含 `/` 或 `..` 的名字不能被浏览器归一化成另一个 procedure 的路径。
       response = await send(`${baseUrl}/_rpc/${encodeURIComponent(name)}`, init)
     } catch (error) {
-      throw call.signal?.aborted ? error : disconnected(error)
+      if (call.signal?.aborted) throw isAbortError(error) ? error : abortReason(call.signal)
+      throw isAbortError(error) ? error : disconnected(error)
     }
     if (!response.ok) throw new RpcError(response.status, await readBody(response))
     return response
@@ -35,19 +36,36 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
       const response = await request(name, input, call)
       if (isStream(response)) {
         await response.body?.cancel()
-        throw new RpcError(0, { error: 'rpc_stream_expected', message: `${name} returns a stream; iterate it with for await` })
+        throw streamExpected(name)
       }
-      return response.json()
+      return readJsonResponse(name, response, call.signal)
     },
     async stream(name, input, call) {
       const response = await request(name, input, call)
       if (!isStream(response)) {
-        const value: unknown = await response.json()
+        const value: unknown = await readJsonResponse(name, response, call.signal)
         return { single: { value }, frames: single(value) }
       }
       const kind = response.headers.get('x-kxed-kind')
       return { kind: (kind ?? undefined) as ProcedureKind | undefined, frames: sseFrames(response) }
     },
+  }
+}
+
+async function readJsonResponse(name: string, response: Response, signal?: AbortSignal): Promise<unknown> {
+  let text: string
+  try {
+    text = await response.text()
+  } catch (error) {
+    if (signal?.aborted) throw isAbortError(error) ? error : abortReason(signal)
+    if (isAbortError(error)) throw error
+    throw disconnected(error)
+  }
+  if (text.trim().length === 0 && (response.status === 204 || response.status === 205)) return null
+  try {
+    return JSON.parse(text) as unknown
+  } catch (error) {
+    throw invalidResponse(name, error)
   }
 }
 
