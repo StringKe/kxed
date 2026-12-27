@@ -9,19 +9,29 @@ use std::time::Duration;
 const POLL_STEP: Duration = Duration::from_millis(10);
 
 #[test]
-fn domain_events_uses_memory_store_detection() {
+fn domain_events_check_memory_store_detection() {
     let repo = ConfigLoader::testing().load().unwrap();
     let bare_probe = ProcessLocalProbe::new(repo.clone(), Vec::new());
 
     let default_plugin = DomainEventsPlugin::new("billing");
-    assert!(default_plugin.uses_memory_store(&bare_probe).unwrap());
+    assert!(
+        default_plugin
+            .check_memory_store(&bare_probe)
+            .unwrap()
+            .unwrap()
+    );
     let surfaces = default_plugin.process_local_surfaces(&bare_probe).unwrap();
     assert_eq!(surfaces.len(), 1);
     assert_eq!(surfaces[0].surface, ProcessLocalSurface::DomainEvents);
 
     let custom_plugin =
         DomainEventsPlugin::new("billing").with_store(Arc::new(MemoryDomainEventStore::new()));
-    assert!(custom_plugin.uses_memory_store(&bare_probe).unwrap());
+    assert!(
+        custom_plugin
+            .check_memory_store(&bare_probe)
+            .unwrap()
+            .unwrap()
+    );
     let injected_surfaces = custom_plugin.process_local_surfaces(&bare_probe).unwrap();
     assert_eq!(injected_surfaces.len(), 1);
     assert_eq!(
@@ -40,7 +50,12 @@ fn domain_events_uses_memory_store_detection() {
             file_repo,
             vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
         );
-        assert!(!default_plugin.uses_memory_store(&sql_probe).unwrap());
+        assert!(
+            !default_plugin
+                .check_memory_store(&sql_probe)
+                .unwrap()
+                .unwrap()
+        );
         assert!(
             default_plugin
                 .process_local_surfaces(&sql_probe)
@@ -57,7 +72,12 @@ fn domain_events_uses_memory_store_detection() {
             mem_repo,
             vec![PluginId::of::<crate::seaorm::SeaOrmPlugin>()],
         );
-        assert!(default_plugin.uses_memory_store(&mem_sql_probe).unwrap());
+        assert!(
+            default_plugin
+                .check_memory_store(&mem_sql_probe)
+                .unwrap()
+                .unwrap()
+        );
         assert_eq!(
             default_plugin
                 .process_local_surfaces(&mem_sql_probe)

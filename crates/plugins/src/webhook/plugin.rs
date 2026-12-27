@@ -119,23 +119,39 @@ impl Plugin for WebhookPlugin {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         if let Some(custom) = &self.custom_store {
-            if !custom.is_process_local() {
-                return Ok(Vec::new());
-            }
+            let reason = match custom.check_process_local() {
+                Ok(false) => return Ok(Vec::new()),
+                Ok(true) => "webhook uses a process-local outbox store (in-memory store or in-memory SQLite) injected via WebhookPlugin::with_store(...); pass a shared store such as SqlWebhookOutboxStore on a shared database (with webhook-sql) for multi-process safety, or set fabric.allow_process_local = [\"task_storage\"]".to_string(),
+                Err(reason) => format!(
+                    "webhook is unable to verify whether its SQLite database is a process-local in-memory database ({reason}); switch to a shared database, ensure an idle connection is available for preflight probing, or set fabric.allow_process_local = [\"task_storage\"]"
+                ),
+            };
             return Ok(vec![ProcessLocalUse::new(
                 ProcessLocalSurface::TaskStorage,
-                "webhook uses a process-local outbox store (in-memory store or in-memory SQLite) injected via WebhookPlugin::with_store(...); pass a shared store such as SqlWebhookOutboxStore on a shared database (with webhook-sql) for multi-process safety, or set fabric.allow_process_local = [\"task_storage\"]",
+                reason,
             )]);
         }
         #[cfg(feature = "webhook-sql")]
         if probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
-            if crate::seaorm::database_is_process_local(probe)? {
-                return Ok(vec![ProcessLocalUse::new(
-                    ProcessLocalSurface::TaskStorage,
-                    "webhook uses SeaOrmPlugin backed by an in-memory SQLite database, which is process-local; point database.url at a shared database for multi-process safety, or set fabric.allow_process_local = [\"task_storage\"]",
-                )]);
+            match crate::seaorm::check_database_process_local(probe)? {
+                Ok(false) => return Ok(Vec::new()),
+                Ok(true) => {
+                    return Ok(vec![ProcessLocalUse::new(
+                        ProcessLocalSurface::TaskStorage,
+                        "webhook uses SeaOrmPlugin backed by an in-memory SQLite database, which is process-local; point database.url at a shared database for multi-process safety, or set fabric.allow_process_local = [\"task_storage\"]",
+                    )]);
+                }
+                Err(reason) => {
+                    return Ok(vec![ProcessLocalUse::new(
+                        ProcessLocalSurface::TaskStorage,
+                        crate::seaorm::format_indeterminate_reason(
+                            "webhook",
+                            "task_storage",
+                            &reason,
+                        ),
+                    )]);
+                }
             }
-            return Ok(Vec::new());
         }
         let _ = probe;
         Ok(vec![ProcessLocalUse::new(

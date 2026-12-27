@@ -49,9 +49,14 @@ impl DatabaseConfig {
         }
     }
 
-    /// 判断 `url` 是否指向进程内 SQLite 内存库。
+    /// 探测 `url` 是否指向进程内 SQLite 内存库（区分共享、进程内与无法确认）。
+    pub fn locality(&self) -> memory::ConnectionLocality {
+        self::memory::sqlite_url_locality(self.url.expose_secret())
+    }
+
+    /// 判断 `url` 在多进程下是否应被视为进程内 SQLite 内存库（fail-closed）。
     pub fn is_process_local(&self) -> bool {
-        self::memory::is_sqlite_memory(self.url.expose_secret())
+        self.locality().blocks_multi_process()
     }
 }
 

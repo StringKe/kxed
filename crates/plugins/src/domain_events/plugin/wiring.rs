@@ -24,36 +24,57 @@ const MISSING_OUTBOUND_TRANSPORT: &str = "domain_events has outbound routes conf
 
 impl DomainEventsPlugin {
     /// 判定当前配置与已注册插件组合是否使用进程内存储（含显式注入的进程内 store 与内存 SQLite 主库）。
-    pub(crate) fn uses_memory_store(&self, probe: &ProcessLocalProbe) -> PluginResult<bool> {
+    pub(crate) fn check_memory_store(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Result<bool, String>> {
         if let Some(store) = &self.store_override {
-            return Ok(store.is_process_local());
+            return Ok(store.check_process_local());
         }
         #[cfg(feature = "domain-events-sql")]
         if probe.is_registered::<SeaOrmPlugin>() {
-            return crate::seaorm::database_is_process_local(probe);
+            return crate::seaorm::check_database_process_local(probe);
         }
         let _ = probe;
-        Ok(true)
+        Ok(Ok(true))
     }
 
     pub(super) fn process_local_use(
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Option<kxed_core::ProcessLocalUse>> {
-        if !self.uses_memory_store(probe)? {
-            return Ok(None);
-        }
-        let reason = if self.store_override.is_some() {
-            "domain_events uses a process-local store (in-memory store or in-memory SQLite) injected via DomainEventsPlugin::with_store(...); pass a shared store such as SqlDomainEventStore on a shared database (with domain-events-sql) for multi-process safety, or set fabric.allow_process_local = [\"domain_events\"]"
-        } else {
-            #[cfg(feature = "domain-events-sql")]
-            let uses_seaorm = probe.is_registered::<SeaOrmPlugin>();
-            #[cfg(not(feature = "domain-events-sql"))]
-            let uses_seaorm = false;
-            if uses_seaorm {
-                "domain_events uses SeaOrmPlugin backed by an in-memory SQLite database, which is process-local; point database.url at a shared database for multi-process safety, or set fabric.allow_process_local = [\"domain_events\"]"
-            } else {
-                "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass a shared DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"domain_events\"]"
+        let reason: String = match self.check_memory_store(probe)? {
+            Ok(false) => return Ok(None),
+            Err(reason) => {
+                #[cfg(feature = "domain-events-sql")]
+                {
+                    crate::seaorm::format_indeterminate_reason(
+                        "domain_events",
+                        "domain_events",
+                        &reason,
+                    )
+                }
+                #[cfg(not(feature = "domain-events-sql"))]
+                {
+                    format!(
+                        "domain_events is unable to verify whether its database is process-local ({reason}); set fabric.allow_process_local = [\"domain_events\"]"
+                    )
+                }
+            }
+            Ok(true) => {
+                if self.store_override.is_some() {
+                    "domain_events uses a process-local store (in-memory store or in-memory SQLite) injected via DomainEventsPlugin::with_store(...); pass a shared store such as SqlDomainEventStore on a shared database (with domain-events-sql) for multi-process safety, or set fabric.allow_process_local = [\"domain_events\"]".to_string()
+                } else {
+                    #[cfg(feature = "domain-events-sql")]
+                    let uses_seaorm = probe.is_registered::<SeaOrmPlugin>();
+                    #[cfg(not(feature = "domain-events-sql"))]
+                    let uses_seaorm = false;
+                    if uses_seaorm {
+                        "domain_events uses SeaOrmPlugin backed by an in-memory SQLite database, which is process-local; point database.url at a shared database for multi-process safety, or set fabric.allow_process_local = [\"domain_events\"]".to_string()
+                    } else {
+                        "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass a shared DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"domain_events\"]".to_string()
+                    }
+                }
             }
         };
         Ok(Some(kxed_core::ProcessLocalUse::new(

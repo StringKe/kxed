@@ -28,6 +28,10 @@ impl DomainEventStore for SqlDomainEventStore {
         crate::seaorm::is_connection_process_local(&self.db)
     }
 
+    fn check_process_local(&self) -> Result<bool, String> {
+        crate::seaorm::check_connection_process_local(&self.db)
+    }
+
     fn sql_outbox_table(&self) -> Option<&str> {
         Some(self.tables.outbox.as_str())
     }

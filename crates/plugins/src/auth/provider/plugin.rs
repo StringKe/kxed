@@ -216,23 +216,28 @@ impl Plugin for OAuthProviderPlugin {
         if !config.enabled {
             return Ok(Vec::new());
         }
-        let is_process_local = match &self.store {
-            Some(store) => store.is_process_local(),
+        let check = match &self.store {
+            Some(store) => store.check_process_local(),
             None => match config.backend {
-                OAuthProviderBackendKind::Memory => true,
-                OAuthProviderBackendKind::Redis => false,
+                OAuthProviderBackendKind::Memory => Ok(true),
+                OAuthProviderBackendKind::Redis => Ok(false),
                 OAuthProviderBackendKind::Database => {
-                    plugin_store::database_is_process_local(probe)?
+                    plugin_store::check_database_process_local(probe)?
                 }
             },
         };
-        if is_process_local {
-            Ok(vec![ProcessLocalUse::new(
+        match check {
+            Ok(false) => Ok(Vec::new()),
+            Ok(true) => Ok(vec![ProcessLocalUse::new(
                 ProcessLocalSurface::Auth,
                 "oauth_provider uses process-local storage (in-memory store or in-memory SQLite); switch oauth_provider.backend to `sql` (shared DB) or `redis` for multi-node deployments",
-            )])
-        } else {
-            Ok(Vec::new())
+            )]),
+            Err(reason) => Ok(vec![ProcessLocalUse::new(
+                ProcessLocalSurface::Auth,
+                format!(
+                    "oauth_provider is unable to verify whether its SQLite database is a process-local in-memory database ({reason}); switch to a shared database or set fabric.allow_process_local = [\"auth\"]"
+                ),
+            )]),
         }
     }
 

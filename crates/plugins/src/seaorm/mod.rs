@@ -74,7 +74,9 @@ pub use kxed_macros::audit;
 pub use kxed_macros::lock_version;
 pub use kxed_macros::tenant;
 #[cfg(feature = "seaorm-migration")]
-pub(crate) use migration::{is_startup_auto_migrate, within_startup_auto_migrate};
+pub(crate) use migration::is_startup_auto_migrate;
+#[cfg(all(test, feature = "seaorm-migration"))]
+pub(crate) use migration::within_startup_auto_migrate;
 
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
@@ -89,7 +91,11 @@ pub use migration::{
 pub use paginate::fuzz_entry;
 pub use paginate::{PaginateJson, SortColumns};
 pub use plugin::{SeaOrmPlugin, close_budget};
-pub use pool::memory::{database_is_process_local, is_connection_process_local};
+pub use pool::memory::{
+    ConnectionLocality, check_connection_process_local, check_database_process_local,
+    connection_locality, database_is_process_local, database_locality, format_indeterminate_reason,
+    is_connection_process_local,
+};
 #[cfg(feature = "rollups")]
 pub(crate) use pool::mysql_release::TidbSnapshotDirtyGuard;
 pub use pool::release::bound_release;

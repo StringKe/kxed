@@ -25,7 +25,7 @@ impl Plugin for SeaOrmPlugin {
         dependencies.provide_capability::<DatabaseCapability>();
         if let Some(connection) = &self.supplied {
             dependencies.publish(memory::SuppliedDatabaseProcessLocal(
-                memory::is_connection_process_local(connection),
+                memory::connection_locality(connection),
             ));
         }
     }
@@ -78,7 +78,9 @@ impl Plugin for SeaOrmPlugin {
         };
         // 先登记连接句柄，后续任一 await 取消触发 shutdown 回滚时可正常关池。
         self.connection = Some(Arc::new(connection.clone()));
-        let process_local = memory::is_connection_process_local_async(&connection).await;
+        let process_local = memory::connection_locality_async(&connection)
+            .await
+            .is_process_local();
         if process_local {
             let remaining = startup_timeout.saturating_sub(started.elapsed());
             match memory::hold(&connection, remaining).await {

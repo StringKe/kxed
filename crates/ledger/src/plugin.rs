@@ -128,32 +128,27 @@ impl Plugin for LedgerPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
+        let local =
+            |reason: String| vec![ProcessLocalUse::new(ProcessLocalSurface::Ledger, reason)];
+        let from_check = |res: Result<bool, String>| match res {
+            Ok(false) => Vec::new(),
+            Ok(true) => local(PROCESS_LOCAL_MEMORY.to_string()),
+            Err(r) => local(format!(
+                "ledger is unable to verify whether its SQLite database is a process-local in-memory database ({r}); switch to a shared database or set fabric.allow_process_local = [\"ledger\"]"
+            )),
+        };
         if let Some(store) = &self.store {
-            return Ok(store
-                .is_process_local()
-                .then(|| ProcessLocalUse::new(ProcessLocalSurface::Ledger, PROCESS_LOCAL_MEMORY))
-                .into_iter()
-                .collect());
+            return Ok(from_check(store.check_process_local()));
         }
-        let config = probe.config::<LedgerConfig>()?;
-        Ok(match config.backend {
-            LedgerBackendKind::Memory => vec![ProcessLocalUse::new(
-                ProcessLocalSurface::Ledger,
-                PROCESS_LOCAL_MEMORY,
-            )],
-            LedgerBackendKind::Wal => vec![ProcessLocalUse::new(
-                ProcessLocalSurface::Ledger,
-                PROCESS_LOCAL_WAL,
-            )],
+        Ok(match probe.config::<LedgerConfig>()?.backend {
+            LedgerBackendKind::Memory => local(PROCESS_LOCAL_MEMORY.to_string()),
+            LedgerBackendKind::Wal => local(PROCESS_LOCAL_WAL.to_string()),
             LedgerBackendKind::Sql => {
                 #[cfg(feature = "storage-sql")]
-                if probe.is_registered::<kxed_plugins::seaorm::SeaOrmPlugin>()
-                    && kxed_plugins::seaorm::database_is_process_local(probe)?
-                {
-                    return Ok(vec![ProcessLocalUse::new(
-                        ProcessLocalSurface::Ledger,
-                        PROCESS_LOCAL_MEMORY,
-                    )]);
+                if probe.is_registered::<kxed_plugins::seaorm::SeaOrmPlugin>() {
+                    return Ok(from_check(
+                        kxed_plugins::seaorm::check_database_process_local(probe)?,
+                    ));
                 }
                 Vec::new()
             }

@@ -94,7 +94,10 @@ impl Named {
                 keepalive: None,
             });
             let pool = self.pools.last_mut().expect("the pool was just registered");
-            if memory::is_connection_process_local_async(&pool.connection).await {
+            if memory::connection_locality_async(&pool.connection)
+                .await
+                .is_process_local()
+            {
                 let left = deadline.saturating_duration_since(Instant::now());
                 pool.keepalive = Some(memory::hold(&pool.connection, left).await?);
             }

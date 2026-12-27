@@ -106,7 +106,9 @@ pub(super) fn check_backend_dependencies(
     }
 }
 
-pub(super) fn database_is_process_local(probe: &ProcessLocalProbe) -> PluginResult<bool> {
+pub(super) fn check_database_process_local(
+    probe: &ProcessLocalProbe,
+) -> PluginResult<Result<bool, String>> {
     #[cfg(any(feature = "auth-sql", feature = "seaorm"))]
     {
         if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
@@ -114,7 +116,7 @@ pub(super) fn database_is_process_local(probe: &ProcessLocalProbe) -> PluginResu
                 "oauth_provider.backend=database requires SeaOrmPlugin",
             ));
         }
-        crate::seaorm::database_is_process_local(probe)
+        crate::seaorm::check_database_process_local(probe)
     }
     #[cfg(not(any(feature = "auth-sql", feature = "seaorm")))]
     {

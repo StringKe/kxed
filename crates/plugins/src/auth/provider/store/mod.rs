@@ -91,6 +91,11 @@ pub trait OAuthProviderStore: Send + Sync + 'static {
         false
     }
 
+    /// 进程内存储判定：`Ok(true)` 确定进程内，`Ok(false)` 确定共享，`Err(reason)` 无法确认。
+    fn check_process_local(&self) -> Result<bool, String> {
+        Ok(self.is_process_local())
+    }
+
     /// 写入或更新客户端记录（静态配置同步、控制台管理或 RFC 7591 动态注册）。
     fn upsert_client<'a>(&'a self, client: StoredClient) -> ProviderStoreFuture<'a, ()>;
 

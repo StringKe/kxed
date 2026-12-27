@@ -1,4 +1,4 @@
-// facade-omit: database_is_process_local, is_connection_process_local
+// facade-omit: ConnectionLocality, check_connection_process_local, check_database_process_local, connection_locality, database_is_process_local, database_locality, format_indeterminate_reason, is_connection_process_local
 // 供框架内置插件判定内存 SQLite 进程本地共享性，非业务应用公开接口。
 #[cfg(feature = "seaorm-object-store")]
 pub use kxed_plugins::seaorm::Attachment;

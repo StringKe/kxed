@@ -249,3 +249,188 @@ async fn sql_stores_bound_to_in_memory_sqlite_are_blocked_while_file_sqlite_is_a
         .expect("file-backed sqlite SqlDomainEventStore must start");
     file_running.shutdown().await.expect("shutdown");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn busy_single_connection_sqlite_blocks_in_memory_and_fails_closed_on_probe_timeout() {
+    use kxed::plugins::seaorm::sea_orm::TransactionTrait as _;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let multi_loader = base_loader(&dir)
+        .with_override("server.multi_process", true)
+        .unwrap();
+    let allowed_loader = multi_loader
+        .clone()
+        .with_override("fabric.allow_process_local", ["domain_events"])
+        .unwrap();
+
+    // 1) 普通内存库：即使唯一连接被事务占满，连接选项也能直接识别并拦截，不等待探测超时。
+    let mut plain_opts = ConnectOptions::new("sqlite::memory:");
+    plain_opts.max_connections(1).min_connections(1);
+    let plain_db = Database::connect(plain_opts).await.expect("plain mem");
+    SqlDomainEventStore::migrate(&plain_db)
+        .await
+        .expect("migrate plain");
+    let plain_tx = plain_db.begin().await.expect("hold sole plain connection");
+    let plain_store = Arc::new(SqlDomainEventStore::new(plain_db.clone()));
+
+    let plain_report = App::new()
+        .config(multi_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(plain_store.clone()))
+        .check_config();
+    assert!(
+        !plain_report.is_ok(),
+        "busy plain sqlite::memory: must fail config check: {plain_report}"
+    );
+    assert!(
+        plain_report
+            .errors
+            .iter()
+            .any(|err| err.contains("fabric.allow_process_local = [\"domain_events\"]")),
+        "plain busy report should hint allow_process_local: {plain_report}"
+    );
+    let plain_start = App::new()
+        .without_logging()
+        .config(multi_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(plain_store.clone()))
+        .start()
+        .await
+        .err()
+        .expect("busy plain sqlite::memory: must fail start")
+        .to_string();
+    assert!(
+        plain_start.contains("fabric.allow_process_local = [\"domain_events\"]"),
+        "plain busy start should hint allow_process_local: {plain_start}"
+    );
+    let plain_allowed = App::new()
+        .without_logging()
+        .config(allowed_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(plain_store))
+        .start()
+        .await
+        .expect("explicit allow_process_local must allow busy plain sqlite::memory:");
+    plain_tx.rollback().await.expect("release plain tx");
+    plain_allowed.shutdown().await.expect("shutdown");
+    plain_db.close().await.expect("close plain");
+
+    // 2) 编码内存库：连接选项看不出，唯一连接被事务占满导致 pragma_database_list 探测超时，
+    // 必须 fail-closed 报错说明无法确认并提示 fabric.allow_process_local，check 与 start 一致。
+    let mut enc_opts = ConnectOptions::new("sqlite:%3Amemory%3A");
+    enc_opts.max_connections(1).min_connections(1);
+    let enc_db = Database::connect(enc_opts).await.expect("encoded mem");
+    SqlDomainEventStore::migrate(&enc_db)
+        .await
+        .expect("migrate encoded");
+    let enc_tx = enc_db.begin().await.expect("hold sole encoded connection");
+    let enc_store = Arc::new(SqlDomainEventStore::new(enc_db.clone()));
+
+    let enc_report = App::new()
+        .config(multi_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(enc_store.clone()))
+        .check_config();
+    assert!(
+        !enc_report.is_ok(),
+        "busy encoded sqlite:%3Amemory%3A must fail config check: {enc_report}"
+    );
+    assert!(
+        enc_report.errors.iter().any(|err| {
+            err.contains("unable to verify")
+                && err.contains("fabric.allow_process_local = [\"domain_events\"]")
+        }),
+        "busy encoded report must explain inability to verify and hint allow_process_local: {enc_report}"
+    );
+    let enc_start = App::new()
+        .without_logging()
+        .config(multi_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(enc_store.clone()))
+        .start()
+        .await
+        .err()
+        .expect("busy encoded sqlite:%3Amemory%3A must fail start")
+        .to_string();
+    assert!(
+        enc_start.contains("unable to verify")
+            && enc_start.contains("fabric.allow_process_local = [\"domain_events\"]"),
+        "busy encoded start must explain inability to verify and hint allow_process_local: {enc_start}"
+    );
+    let enc_allowed_report = App::new()
+        .config(allowed_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(enc_store.clone()))
+        .check_config();
+    assert!(
+        enc_allowed_report.is_ok(),
+        "allow_process_local must allow busy encoded check: {enc_allowed_report}"
+    );
+    let enc_allowed = App::new()
+        .without_logging()
+        .config(allowed_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(enc_store))
+        .start()
+        .await
+        .expect("allow_process_local must allow busy encoded start");
+    enc_tx.rollback().await.expect("release enc tx");
+    enc_allowed.shutdown().await.expect("shutdown");
+    enc_db.close().await.expect("close enc");
+
+    // 3) 文件库：连接被占满无法确认时同样 fail-closed，释放后 check 与 start 都放行。
+    let file_url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("busy_file.db").display()
+    );
+    let mut file_opts = ConnectOptions::new(file_url);
+    file_opts.max_connections(1).min_connections(1);
+    let file_db = Database::connect(file_opts).await.expect("file db");
+    SqlDomainEventStore::migrate(&file_db)
+        .await
+        .expect("migrate file");
+    let file_tx = file_db.begin().await.expect("hold sole file connection");
+    let file_store = Arc::new(SqlDomainEventStore::new(file_db.clone()));
+
+    let busy_file_report = App::new()
+        .config(multi_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(file_store.clone()))
+        .check_config();
+    assert!(
+        !busy_file_report.is_ok(),
+        "busy file sqlite with exhausted pool must fail closed: {busy_file_report}"
+    );
+    assert!(
+        busy_file_report.errors.iter().any(|err| {
+            err.contains("unable to verify")
+                && err.contains("fabric.allow_process_local = [\"domain_events\"]")
+        }),
+        "{busy_file_report}"
+    );
+    file_tx.rollback().await.expect("release file tx");
+
+    let idle_file_report = App::new()
+        .config(multi_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(file_store.clone()))
+        .check_config();
+    assert!(idle_file_report.is_ok(), "{idle_file_report}");
+    let idle_file_running = App::new()
+        .without_logging()
+        .config(multi_loader.clone())
+        .plugin(DomainEventsPlugin::new("orders").with_store(file_store))
+        .start()
+        .await
+        .expect("idle file sqlite must start");
+    idle_file_running.shutdown().await.expect("shutdown");
+    file_db.close().await.expect("close file");
+
+    // 4) 共享 MySQL URL 经 SeaOrmPlugin 装配时，预检直接放行。
+    #[cfg(feature = "seaorm-mysql")]
+    {
+        let mysql_loader = multi_loader
+            .with_override("database.url", "mysql://root@127.0.0.1:3306/app")
+            .unwrap();
+        let mysql_report = App::new()
+            .config(mysql_loader)
+            .plugin(SeaOrmPlugin::new())
+            .plugin(DomainEventsPlugin::new("orders"))
+            .check_config();
+        assert!(
+            mysql_report.is_ok(),
+            "shared MySQL URL must pass multi-process config check: {mysql_report}"
+        );
+    }
+}

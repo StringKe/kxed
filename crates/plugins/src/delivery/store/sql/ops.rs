@@ -8,6 +8,10 @@ impl DeliveryStore for SqlDeliveryStore {
         crate::seaorm::is_connection_process_local(&self.db)
     }
 
+    fn check_process_local(&self) -> Result<bool, String> {
+        crate::seaorm::check_connection_process_local(&self.db)
+    }
+
     fn put_bundle(&self, record: BundleRelease) -> DeliveryStoreFuture<'_, ()> {
         Box::pin(self.insert_bundle(record))
     }

@@ -32,6 +32,11 @@ pub trait LedgerStore: Send + Sync {
         false
     }
 
+    /// 进程内存储判定：`Ok(true)` 确定进程内，`Ok(false)` 确定共享，`Err(reason)` 无法确认。
+    fn check_process_local(&self) -> Result<bool, String> {
+        Ok(self.is_process_local())
+    }
+
     /// 以 `fence >= current` 条件认领分片归属，返回当前 `commit_seq` 及待重放快照与尾部事件。
     fn claim_group<'a>(
         &'a self,

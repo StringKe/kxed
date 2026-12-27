@@ -1,5 +1,6 @@
 //! 统一身份框架插件装配（`IdentityPlugin`）、能力标记、`Settings` 运行时热策略桥接与后台清理任务。
 
+mod process_local;
 mod sql_wire;
 
 use crate::auth::AnonymousPaths;
@@ -265,7 +266,7 @@ impl Plugin for IdentityPlugin {
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         let resolved = self.resolve_storage(probe)?;
         let mut uses = Vec::new();
-        if let Some(reason) = sql_wire::process_local_reason(&resolved.backend, probe)? {
+        if let Some(reason) = process_local::process_local_reason(&resolved.backend, probe)? {
             uses.push(ProcessLocalUse::new(ProcessLocalSurface::Identity, reason));
         }
         if resolved

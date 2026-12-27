@@ -15,6 +15,10 @@ impl IdentityStore for SqlIdentityStore {
         crate::seaorm::is_connection_process_local(&self.db)
     }
 
+    fn check_process_local(&self) -> Result<bool, String> {
+        crate::seaorm::check_connection_process_local(&self.db)
+    }
+
     fn ping(&self) -> BoxFuture<'_, Result<(), IdentityError>> {
         Box::pin(self.ping_db())
     }

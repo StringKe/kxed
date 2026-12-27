@@ -194,23 +194,38 @@ impl Plugin for DeliveryPlugin {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         if let Some(store) = &self.store {
-            return Ok(store
-                .is_process_local()
-                .then(|| {
-                    ProcessLocalUse::new(ProcessLocalSurface::ObjectStore, PROCESS_LOCAL_MEMORY)
-                })
-                .into_iter()
-                .collect());
+            return Ok(match store.check_process_local() {
+                Ok(false) => Vec::new(),
+                Ok(true) => vec![ProcessLocalUse::new(
+                    ProcessLocalSurface::ObjectStore,
+                    PROCESS_LOCAL_MEMORY,
+                )],
+                Err(reason) => vec![ProcessLocalUse::new(
+                    ProcessLocalSurface::ObjectStore,
+                    format!(
+                        "delivery is unable to verify whether its SQLite database is a process-local in-memory database ({reason}); switch to a shared database or set fabric.allow_process_local = [\"object_store\"]"
+                    ),
+                )],
+            });
         }
         #[cfg(feature = "delivery-sql")]
         if self.use_sql_store {
-            if probe.is_registered::<crate::seaorm::SeaOrmPlugin>()
-                && crate::seaorm::database_is_process_local(probe)?
-            {
-                return Ok(vec![ProcessLocalUse::new(
-                    ProcessLocalSurface::ObjectStore,
-                    PROCESS_LOCAL_DATABASE,
-                )]);
+            if probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+                return Ok(match crate::seaorm::check_database_process_local(probe)? {
+                    Ok(false) => Vec::new(),
+                    Ok(true) => vec![ProcessLocalUse::new(
+                        ProcessLocalSurface::ObjectStore,
+                        PROCESS_LOCAL_DATABASE,
+                    )],
+                    Err(reason) => vec![ProcessLocalUse::new(
+                        ProcessLocalSurface::ObjectStore,
+                        crate::seaorm::format_indeterminate_reason(
+                            "delivery",
+                            "object_store",
+                            &reason,
+                        ),
+                    )],
+                });
             }
             return Ok(Vec::new());
         }

@@ -55,6 +55,11 @@ pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
         false
     }
 
+    /// 进程内存储判定：`Ok(true)` 确定进程内，`Ok(false)` 确定共享，`Err(reason)` 无法确认。
+    fn check_process_local(&self) -> Result<bool, String> {
+        Ok(self.is_process_local())
+    }
+
     /// 健康探测（供 `auth_outage` readiness 探测使用）。
     fn ping(&self) -> BoxFuture<'_, Result<(), IdentityError>>;
 

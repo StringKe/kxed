@@ -13,6 +13,10 @@ impl OAuthProviderStore for SqlOAuthProviderStore {
         crate::seaorm::is_connection_process_local(&self.db)
     }
 
+    fn check_process_local(&self) -> Result<bool, String> {
+        crate::seaorm::check_connection_process_local(&self.db)
+    }
+
     fn upsert_client<'a>(&'a self, client: StoredClient) -> ProviderStoreFuture<'a, ()> {
         Box::pin(async move { clients::upsert_client(&self.db, &self.tables, client).await })
     }

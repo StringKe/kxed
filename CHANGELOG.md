@@ -1376,7 +1376,7 @@
 
 - **动作两步预览确认框始终列出每个目标的记录标识（`kxed-livecell`：`fly`）**。`also_bulk` 批量预览在多条记录返回相同摘要且无明细时，以及单行与原生批量预览返回确认摘要时，确认框均完整列出受影响数量与每个目标的记录标识，避免不同选区呈现相同确认文案。
 
-- **SQLite 内存库判定改为查询真实数据库文件（`kxed-plugins`：`seaorm-sqlite`）**。`is_connection_process_local`、连接启动判定与配置预检不再通过解析 URL 或选项字符串猜测内存库，改为直接查询 `pragma_database_list` 检查主库 `file` 是否为空（预检以只读且不建文件方式探活），拦截 `sqlite:%3Amemory%3A`、`sqlite://%3Amemory%3A` 等编码变体注入各 SQL 存储或 `SeaOrmPlugin` 主库，文件库 SQLite 照常放行。
+- **SQLite 内存库判定合并连接选项与实库文件探测并按 fail-closed 处理探测失败（`kxed-plugins`：`seaorm-sqlite`）**。`connection_locality`、`is_connection_process_local`、连接启动判定与配置预检先通过连接选项识别内存库（无需等待空闲连接），连接选项无法判断时再查询 `pragma_database_list` 检查主库 `file` 是否为空（配置 URL 预检以只读且不建文件方式探活），拦截常规与 `sqlite:%3Amemory%3A`、`sqlite://%3Amemory%3A` 等编码变体注入各 SQL 存储或 `SeaOrmPlugin` 主库；当唯一连接被占满、连接池已关闭或探测超时/失败导致无法确认是否为进程本地内存库时，多进程预检与启动按 fail-closed 报错拒绝（说明无法确认并提示 `fabric.allow_process_local` 显式放行写法），不再将探测失败视作共享数据库放行；文件库 SQLite 与共享 MySQL 照常放行。
 
 - **统一 TypeScript RPC HTTP 传输非成功响应读体与自定义取消错误处理（`kxed-plugins`、`kxed-runtime`：`rpc-ts`）**。非成功 HTTP 响应读体期间区分主动取消、网络断流与非法 JSON：主动取消（含成功与非成功响应的自定义原因取消）统一抛保留 `cause` 的 `AbortError`，断流与非法 JSON 保留 HTTP 状态码与原始 `cause` 并区分断连与协议错误，完整错误响应照旧；同步刷新生成客户端与页面脚本产物。
 

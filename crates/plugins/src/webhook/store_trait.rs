@@ -24,6 +24,11 @@ pub trait WebhookOutboxStore: Send + Sync {
         false
     }
 
+    /// 进程内存储判定：`Ok(true)` 确定进程内，`Ok(false)` 确定共享，`Err(reason)` 无法确认。
+    fn check_process_local(&self) -> Result<bool, String> {
+        Ok(self.is_process_local())
+    }
+
     /// 为一次领取及其后续回写提供独立的存储句柄。默认直接使用原存储。
     /// 调度器只在该句柄上调用一次 `claim_due`，再用同一句柄结算或归还该批记录。
     fn delivery_batch(&self) -> Option<Box<dyn WebhookOutboxStore + '_>> {
@@ -72,6 +77,10 @@ pub trait WebhookOutboxStore: Send + Sync {
 impl<T: WebhookOutboxStore + ?Sized> WebhookOutboxStore for std::sync::Arc<T> {
     fn is_process_local(&self) -> bool {
         (**self).is_process_local()
+    }
+
+    fn check_process_local(&self) -> Result<bool, String> {
+        (**self).check_process_local()
     }
 
     fn delivery_batch(&self) -> Option<Box<dyn WebhookOutboxStore + '_>> {

@@ -67,6 +67,11 @@ pub trait DomainEventStore: Send + Sync {
         false
     }
 
+    /// 进程内存储判定：`Ok(true)` 确定进程内，`Ok(false)` 确定共享，`Err(reason)` 无法确认（如 SQLite 探测超时）。
+    fn check_process_local(&self) -> Result<bool, String> {
+        Ok(self.is_process_local())
+    }
+
     /// 返回当前存储绑定的 SQL Outbox 物理表名；非 SQL 存储返回 `None`。
     #[cfg(feature = "domain-events-sql")]
     fn sql_outbox_table(&self) -> Option<&str> {
