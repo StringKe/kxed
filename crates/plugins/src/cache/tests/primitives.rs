@@ -252,3 +252,52 @@ async fn a_counter_window_ends_even_while_it_keeps_counting() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn debug_trace_records_get_set_and_invalidate_only_inside_active_scope() {
+    use kxed_core::debug_trace::{DebugTraceLimits, DebugTraceSession, TraceThresholds, scope};
+    use std::sync::Arc;
+
+    let cache = cache_with(&[]);
+    assert!(cache.get("outside").await.unwrap().is_none());
+    cache.insert("outside", &b"v0"[..]).await.unwrap();
+    cache.invalidate("outside").await.unwrap();
+
+    let session = Arc::new(DebugTraceSession::new(
+        "trace-cache".into(),
+        "dev".into(),
+        "/_debug_bar".into(),
+        "en".into(),
+        "GET".into(),
+        "/cache".into(),
+        "req-cache".into(),
+        DebugTraceLimits::default(),
+        TraceThresholds::default(),
+    ));
+    scope(Arc::clone(&session), async {
+        assert!(cache.get("k1").await.unwrap().is_none());
+        cache.insert("k1", &b"v1"[..]).await.unwrap();
+        assert_eq!(cache.get("k1").await.unwrap().as_deref(), Some(&b"v1"[..]));
+        cache.invalidate("k1").await.unwrap();
+    })
+    .await;
+
+    let snap = session.snapshot();
+    let entries = snap.panels.get("cache").expect("cache trace entries");
+    let ops: Vec<&str> = entries
+        .iter()
+        .map(|entry| entry.event_type.as_ref())
+        .collect();
+    assert_eq!(
+        ops,
+        vec!["cache.get", "cache.set", "cache.get", "cache.invalidate"]
+    );
+    let hits: Vec<Option<&str>> = entries
+        .iter()
+        .map(|entry| entry.fields.get("hit").and_then(|v| v.as_str()))
+        .collect();
+    assert_eq!(
+        hits,
+        vec![Some("miss"), Some("ok"), Some("hit"), Some("ok")]
+    );
+}

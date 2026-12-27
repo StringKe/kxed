@@ -185,3 +185,39 @@ async fn rank_reads_preserve_capacity_and_failed_writes_preserve_ranks() {
     assert_eq!(board.rank("b").await.unwrap(), Some(0));
     assert_eq!(board.rank("a").await.unwrap(), Some(1));
 }
+
+#[tokio::test]
+async fn multi_level_order_tree_splits_merges_and_drains_cleanly() {
+    let cache = cache_with(&[("cache.max_capacity_bytes", "4194304")]);
+    let board = cache.sorted("large");
+    let n = 1_500usize;
+    let mut model = BTreeMap::<String, i64>::new();
+    for i in 0..n {
+        let member = format!("p:{i:04}");
+        let score = ((i * 7919) % 500) as i64 - 250;
+        board.add(&member, score).await.unwrap();
+        model.insert(member, score);
+    }
+    for i in (0..n).step_by(3) {
+        let member = format!("p:{i:04}");
+        let next = board.incr(&member, 137).await.unwrap();
+        model.insert(member, next);
+    }
+    for i in (0..n).step_by(2) {
+        let member = format!("p:{i:04}");
+        assert!(board.remove(&member).await.unwrap());
+        model.remove(&member);
+    }
+    let mut expected: Vec<_> = model.iter().map(|(k, &v)| (k.clone(), v)).collect();
+    expected.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    assert_eq!(board.top(25).await.unwrap(), expected[..25]);
+    for (rank, (member, score)) in expected.iter().enumerate() {
+        assert_eq!(board.score(member).await.unwrap(), Some(*score));
+        assert_eq!(board.rank(member).await.unwrap(), Some(rank));
+    }
+    for (member, _) in &expected {
+        assert!(board.remove(member).await.unwrap());
+    }
+    assert!(board.top(10).await.unwrap().is_empty());
+    assert_eq!(board.rank("p:0001").await.unwrap(), None);
+}

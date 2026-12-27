@@ -89,7 +89,7 @@ impl Cache {
 
     pub async fn get(&self, key: &str) -> Result<Option<CacheValue>, CacheError> {
         check_key(key)?;
-        let started = std::time::Instant::now();
+        let started = kxed_core::debug_trace::is_recording().then(std::time::Instant::now);
         let res = match &self.backend {
             Backend::Local(local) => Ok(local.get(key).await),
             #[cfg(feature = "cache-redis")]
@@ -98,19 +98,21 @@ impl Cache {
             Backend::Sql(sql) => sql.get(key).await,
             Backend::Custom(custom) => custom.get(key).await,
         };
-        let outcome = match &res {
-            Ok(Some(_)) => "hit",
-            Ok(None) => "miss",
-            Err(_) => "error",
-        };
-        crate::cache::trace::record_op(
-            "get",
-            self.backend_name(),
-            key,
-            outcome,
-            started,
-            res.is_err(),
-        );
+        if let Some(started) = started {
+            let outcome = match &res {
+                Ok(Some(_)) => "hit",
+                Ok(None) => "miss",
+                Err(_) => "error",
+            };
+            crate::cache::trace::record_op(
+                "get",
+                self.backend_name(),
+                key,
+                outcome,
+                started,
+                res.is_err(),
+            );
+        }
         res
     }
 
@@ -140,8 +142,8 @@ impl Cache {
         ttl: Option<Duration>,
     ) -> Result<(), CacheError> {
         check_key(&key)?;
-        let started = std::time::Instant::now();
-        let key_str = kxed_core::debug_trace::is_recording().then(|| key.to_string());
+        let trace = kxed_core::debug_trace::is_recording()
+            .then(|| (std::time::Instant::now(), key.to_string()));
         let res = match &self.backend {
             Backend::Local(local) => local.insert(key, value, ttl).await,
             #[cfg(feature = "cache-redis")]
@@ -150,11 +152,11 @@ impl Cache {
             Backend::Sql(sql) => sql.insert(&key, &value, ttl).await,
             Backend::Custom(custom) => custom.insert(key, value, ttl).await,
         };
-        if let Some(key_str) = key_str.as_deref() {
+        if let Some((started, key_str)) = trace {
             crate::cache::trace::record_op(
                 "set",
                 self.backend_name(),
-                key_str,
+                &key_str,
                 if res.is_ok() { "ok" } else { "error" },
                 started,
                 res.is_err(),
@@ -228,7 +230,7 @@ impl Cache {
 
     pub async fn invalidate(&self, key: &str) -> Result<(), CacheError> {
         check_key(key)?;
-        let started = std::time::Instant::now();
+        let started = kxed_core::debug_trace::is_recording().then(std::time::Instant::now);
         let res = match &self.backend {
             Backend::Local(local) => {
                 local.invalidate(key).await;
@@ -240,14 +242,16 @@ impl Cache {
             Backend::Sql(sql) => sql.invalidate(key).await,
             Backend::Custom(custom) => custom.invalidate(key).await,
         };
-        crate::cache::trace::record_op(
-            "invalidate",
-            self.backend_name(),
-            key,
-            if res.is_ok() { "ok" } else { "error" },
-            started,
-            res.is_err(),
-        );
+        if let Some(started) = started {
+            crate::cache::trace::record_op(
+                "invalidate",
+                self.backend_name(),
+                key,
+                if res.is_ok() { "ok" } else { "error" },
+                started,
+                res.is_err(),
+            );
+        }
         res
     }
 
