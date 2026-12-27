@@ -191,10 +191,18 @@ impl MemoryIdentityStore {
         batch_size: u64,
     ) -> Result<u64, IdentityError> {
         let mut guard = self.write_state()?;
+        let now = UtcTimestamp::now();
         let target_ids: Vec<i64> = guard
             .users
             .values()
-            .filter(|u| u.kind == UserKind::Guest && u.created_at < created_before)
+            .filter(|u| {
+                u.kind == UserKind::Guest
+                    && u.created_at < created_before
+                    && !guard
+                        .sessions
+                        .values()
+                        .any(|s| s.user_id == u.id && s.revoked_at.is_none() && s.expires_at > now)
+            })
             .take(batch_size as usize)
             .map(|u| u.id)
             .collect();

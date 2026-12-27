@@ -6,6 +6,7 @@ pub mod cases_09_12;
 pub mod cases_13_14;
 pub mod cases_15_16;
 pub mod cli_and_utils;
+pub mod guest_purge;
 #[cfg(feature = "seaorm-mysql")]
 pub mod legacy_tidb;
 pub mod roles;

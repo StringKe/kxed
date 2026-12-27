@@ -167,9 +167,12 @@ impl SqlIdentityStore {
             return Ok(0);
         }
         let backend = conn.get_database_backend();
+        let now = UtcTimestamp::now();
         let select_sql = format!(
-            "SELECT id FROM {} WHERE kind = ? AND created_at < ? ORDER BY id ASC LIMIT ?",
-            self.tables.users
+            "SELECT u.id FROM {} u WHERE u.kind = ? AND u.created_at < ? \
+             AND NOT EXISTS (SELECT 1 FROM {} s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > ?) \
+             ORDER BY u.id ASC LIMIT ?",
+            self.tables.users, self.tables.user_sessions
         );
         let rows = conn
             .query_all_raw(statement(
@@ -178,6 +181,7 @@ impl SqlIdentityStore {
                 vec![
                     UserKind::Guest.as_str().into(),
                     ts_val(backend, created_before),
+                    ts_val(backend, now),
                     i64::try_from(batch_size).unwrap_or(i64::MAX).into(),
                 ],
             ))
