@@ -1451,6 +1451,8 @@
 
 ### 修复
 
+- **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。
+
 - **动态 gRPC 强制字段编号基线校验与已删编号保留（`kxed-plugins`：`rpc-grpc`）**。`GrpcProceduresPlugin` 不再仅按字段名字母序隐式分配 Protobuf 字段号：默认要求通过 `.with_field_numbers_json(...)` 传入检入仓库的字段编号基线（缺失或基线不兼容时在 `check_config` 与 `build` 明确报错阻断，框架不隐式写盘），已有字段沿用旧号、已删编号自动并入 `reserved` 永不复用、新增字段从 `max + 1` 追加；提供 `export_field_numbers_json` / `.field_numbers_json()` 导出基线，仅同步替换或测试场景可显式调用 `.with_ephemeral_field_numbers()` 跳过基线校验。见[动态 gRPC](crates/plugins/docs/RPC-GRPC.md)。
 
 - **事务内逐条通知按收件人 savepoint 隔离并透传外层失败结果（`kxed-plugins`：`notify`）**。`NotifyMany::send_individually` 在 SQL 事务内为每个收件人独立开启嵌套事务（`SAVEPOINT`），失败者站内信与待投递记录全部回滚零残留、成功者与外层业务写入不受影响，不支持事务内单收件人隔离的后端写前拒绝该组合；存在任意失败项时返回外层 `NotifyError::BatchFailed { outcomes }`，保留逐人结果。

@@ -136,6 +136,8 @@
   --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-readonly: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
   /* 禁用的 Switch 暗色下比其他禁用控件亮：--kxed-disabled 与卡片、表格行同色，轨道会消失。开与关的轨道、滑块各差一档。 */
+  /* 关闭态轨道定义在全局：button 承载的开关（功能开关页）也要取得到。 */
+  --kxed-switch-off: light-dark(var(--kxed-gray-3), var(--kxed-dark-5));
   --kxed-switch-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   --kxed-switch-disabled-border: light-dark(var(--kxed-gray-2), var(--kxed-dark-3));
   --kxed-switch-disabled-knob: light-dark(var(--kxed-gray-0), var(--kxed-dark-2));

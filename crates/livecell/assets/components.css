@@ -143,7 +143,6 @@ input.kxed-radio:disabled:not([data-kxed-readonly="true"])::before {
 
 /* Switch：拇指边距取 --kxed-switch-pad，开合位移是轨道宽减拇指减两侧边距；关闭轨道取 Mantine 的 gray-3 与 dark-5，开关色可由字段注入。 */
 input.kxed-toggle {
-  --kxed-switch-off: light-dark(var(--kxed-gray-3), var(--kxed-dark-5));
   /* 轨道当前底色，同时是滑块中心指示点的颜色。 */
   --kxed-switch-bg: var(--kxed-toggle-off, var(--kxed-switch-off));
   --kxed-switch-knob: var(--kxed-white);
