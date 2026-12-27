@@ -18,7 +18,8 @@ pub enum EmitError {
     Emit(Reject),
     /// durable 投递的 Task 接纳错误；在 `every_process` 订阅里发布时是 `ForbiddenOrigin`（500 `task_origin_forbidden`）。
     Submit(TaskSubmitError),
-    /// `admitted` 里的订阅者已接纳、会执行，其余订阅者接纳失败；带同一个 `.key(..)` 重发只补投其余订阅者，不带 key 的重发会让已接纳的再执行一次。
+    /// `admitted` 里的订阅者已明确接纳、会执行，其余订阅者可能未接纳、结果未知或尚未提交；
+    /// 带同一个 `.key(..)` 重发会对已接纳者去重并补投未接纳者，不带 key 的重发会让已接纳的再执行一次。
     PartiallyAdmitted {
         admitted: Vec<String>,
         error: TaskSubmitError,
@@ -68,7 +69,7 @@ impl std::fmt::Display for EmitError {
             ),
             Self::PartiallyAdmitted { admitted, error } => write!(
                 formatter,
-                "durable event was admitted for {} before another subscriber failed: {error}; resend with the same .key(..) to deliver only the rest",
+                "durable event was confirmed admitted for {} while another subscriber did not confirm admission ({error}); other subscribers may still have been admitted or left unsubmitted; resend with the same .key(..) to deduplicate admitted deliveries and submit the rest",
                 admitted.join(", ")
             ),
             Self::MaxHopsExceeded {

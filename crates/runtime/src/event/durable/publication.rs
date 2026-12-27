@@ -9,7 +9,7 @@ use crate::fabric::Reject;
 use crate::task::storage::{TaskStoreError, TaskStoreLocality, TaskStoreScope};
 use crate::task::{AppCtxTasks as _, IdempotencyKey, TaskService, TaskSubmitError};
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use kxed_core::{AppCtx, ExecutionOrigin, execution_origin};
+use kxed_core::{AppCtx, CallFailure as _, ExecutionOrigin, FailureClass, execution_origin};
 use std::future::Future;
 
 /// 每条投递记录与它的幂等键；键由事件 id 与订阅者名派生，同时是订阅者看到的投递键。
@@ -186,7 +186,8 @@ pub(crate) async fn submit_batch(app: &AppCtx, deliveries: Prepared) -> Result<(
 const MAX_IN_FLIGHT: usize = 8;
 
 /// 各订阅者的记录分别提交，不在同一事务里：任何一条失败都不撤销已接纳的。
-/// 记录并发提交，首条失败后停止派发尚未启动的记录并等待在途提交收尾：`admitted` 按订阅顺序列出全部已接纳者，错误取订阅顺序里第一条失败。
+/// 记录并发提交，首条失败后停止派发尚未启动的记录并等待在途提交收尾：`admitted` 按订阅顺序列出全部明确接纳者，
+/// 失败按严重度优先保留可能已执行（如 `CommitUnknown`）的错误，其次保留已定终局（`Settled`）错误，全部明确拒收时才返回 `NotExecuted`。
 pub async fn submit_each<F, Fut>(deliveries: Prepared, mut submit: F) -> Result<(), EmitError>
 where
     F: FnMut(DurableEventDelivery, String) -> Fut,
@@ -213,21 +214,36 @@ where
     }
     settled.sort_by_key(|(index, ..)| *index);
     let mut admitted = Vec::new();
-    let mut first_failure = None;
+    let mut selected_failure: Option<TaskSubmitError> = None;
     for (_, handler, outcome) in settled {
         match outcome {
             Ok(()) => admitted.push(handler),
             Err(error) => {
-                first_failure.get_or_insert(error);
+                let replace = selected_failure
+                    .as_ref()
+                    .is_none_or(|current| failure_priority(&error) > failure_priority(current));
+                if replace {
+                    selected_failure = Some(error);
+                }
             }
         }
     }
-    match first_failure.map(submit_error) {
+    match selected_failure.map(submit_error) {
         None => Ok(()),
         Some(EmitError::Submit(error)) if !admitted.is_empty() => {
             Err(EmitError::PartiallyAdmitted { admitted, error })
         }
         Some(error) => Err(error),
+    }
+}
+
+fn failure_priority(error: &TaskSubmitError) -> u8 {
+    if error.may_have_executed() || error.class() == FailureClass::Indeterminate {
+        2
+    } else if error.class() == FailureClass::Settled {
+        1
+    } else {
+        0
     }
 }
 

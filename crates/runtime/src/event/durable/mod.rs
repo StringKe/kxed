@@ -6,6 +6,8 @@ mod key;
 pub(crate) mod publication;
 pub mod startup_scan;
 mod task;
+#[cfg(test)]
+mod tests;
 
 pub use emit::{AppCtxEvent, Emit};
 pub use error::EmitError;
