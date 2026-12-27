@@ -26,6 +26,43 @@ fn count_arg(count: usize) -> MessageArg {
     MessageArg::from(i64::try_from(count).unwrap_or_default())
 }
 
+fn target_summary_line(page: &impl PageLanguage, id: &str, summary: &str) -> String {
+    i18n::text(
+        page,
+        "fly-preview-target-summary",
+        &[
+            ("id", MessageArg::from(id)),
+            ("summary", MessageArg::from(summary)),
+        ],
+    )
+}
+
+fn target_no_details_line(page: &impl PageLanguage, id: &str) -> String {
+    i18n::text(
+        page,
+        "fly-preview-target-no-details",
+        &[("id", MessageArg::from(id))],
+    )
+}
+
+fn push_target_details(
+    details: &mut Vec<String>,
+    id: &str,
+    summary: &str,
+    existing: Vec<String>,
+    page: &impl PageLanguage,
+) {
+    if !summary.is_empty() {
+        details.push(target_summary_line(page, id, summary));
+        details.extend(existing);
+    } else if let Some((first, rest)) = existing.split_first() {
+        details.push(target_summary_line(page, id, first));
+        details.extend(rest.iter().cloned());
+    } else {
+        details.push(target_no_details_line(page, id));
+    }
+}
+
 pub(crate) fn fallback_page_preview(page: &impl PageLanguage) -> OperationPreview {
     OperationPreview::new(i18n::text(page, "fly-preview-none-page", &[]))
 }
@@ -42,11 +79,7 @@ pub(super) fn fallback_preview_for_raw_target(
             &[("id", MessageArg::from(id.as_str()))],
         ))
         .affected_count(1)
-        .detail(i18n::text(
-            page,
-            "fly-preview-target-no-details",
-            &[("id", MessageArg::from(id.as_str()))],
-        )),
+        .detail(target_no_details_line(page, id)),
         RawActionTarget::Bulk(ids) => {
             let mut preview = OperationPreview::new(i18n::text(
                 page,
@@ -55,12 +88,43 @@ pub(super) fn fallback_preview_for_raw_target(
             ))
             .affected_count(ids.len());
             for id in ids {
-                preview = preview.detail(i18n::text(
-                    page,
-                    "fly-preview-target-no-details",
-                    &[("id", MessageArg::from(id.as_str()))],
-                ));
+                preview = preview.detail(target_no_details_line(page, id));
             }
+            preview
+        }
+    }
+}
+
+pub(super) fn finalize_preview_for_raw_target(
+    preview: Option<OperationPreview>,
+    target: &RawActionTarget,
+    page: &impl PageLanguage,
+) -> OperationPreview {
+    let Some(mut preview) = preview else {
+        return fallback_preview_for_raw_target(target, page);
+    };
+    match target {
+        RawActionTarget::Page => preview,
+        RawActionTarget::Record(id) => {
+            preview.affected_count.get_or_insert(1);
+            let mut details = Vec::with_capacity(preview.details.len() + 1);
+            let existing = std::mem::take(&mut preview.details);
+            push_target_details(&mut details, id, &preview.summary, existing, page);
+            preview.details = details;
+            preview
+        }
+        RawActionTarget::Bulk(ids) => {
+            preview.affected_count.get_or_insert(ids.len());
+            let mut details = Vec::with_capacity(ids.len() + preview.details.len());
+            for id in ids {
+                details.push(if preview.summary.is_empty() {
+                    target_no_details_line(page, id)
+                } else {
+                    target_summary_line(page, id, &preview.summary)
+                });
+            }
+            details.extend(preview.details);
+            preview.details = details;
             preview
         }
     }
@@ -78,8 +142,7 @@ pub(super) fn merge_each_previews(
     }
     if entries.len() == 1 {
         let (id, single) = entries.into_iter().next().unwrap();
-        let preview = single
-            .unwrap_or_else(|| fallback_preview_for_raw_target(&RawActionTarget::Record(id), page));
+        let preview = finalize_preview_for_raw_target(single, &RawActionTarget::Record(id), page);
         return (preview, tokens);
     }
     let total = entries.len();
@@ -109,71 +172,37 @@ pub(super) fn merge_each_previews(
             .iter()
             .all(|(_, p)| p.as_ref().is_some_and(|p| p.summary == first_summary));
 
-    let (summary, details) = if all_same_nonempty_summary {
-        let summary = first_summary.to_owned();
-        let mut details = Vec::new();
-        for (_, preview) in entries {
-            if let Some(preview) = preview {
-                details.extend(preview.details);
-            }
-        }
-        (summary, details)
+    let summary = if all_same_nonempty_summary {
+        first_summary.to_owned()
+    } else if missing_count == total {
+        i18n::text(
+            page,
+            "fly-preview-bulk-no-details",
+            &[("count", count_arg(total))],
+        )
+    } else if missing_count > 0 {
+        i18n::text(
+            page,
+            "fly-preview-bulk-partial-no-details",
+            &[
+                ("count", count_arg(total)),
+                ("missing", count_arg(missing_count)),
+            ],
+        )
     } else {
-        let summary = if missing_count == total {
-            i18n::text(
-                page,
-                "fly-preview-bulk-no-details",
-                &[("count", count_arg(total))],
-            )
-        } else if missing_count > 0 {
-            i18n::text(
-                page,
-                "fly-preview-bulk-partial-no-details",
-                &[
-                    ("count", count_arg(total)),
-                    ("missing", count_arg(missing_count)),
-                ],
-            )
-        } else {
-            i18n::text(
-                page,
-                "fly-preview-bulk-summary",
-                &[("count", count_arg(total))],
-            )
-        };
-        let mut details = Vec::new();
-        for (id, preview) in entries {
-            match preview {
-                Some(preview) => {
-                    if !preview.summary.is_empty() {
-                        details.push(i18n::text(
-                            page,
-                            "fly-preview-target-summary",
-                            &[
-                                ("id", MessageArg::from(id.as_str())),
-                                ("summary", MessageArg::from(preview.summary.as_str())),
-                            ],
-                        ));
-                    } else if preview.details.is_empty() {
-                        details.push(i18n::text(
-                            page,
-                            "fly-preview-target-no-details",
-                            &[("id", MessageArg::from(id.as_str()))],
-                        ));
-                    }
-                    details.extend(preview.details);
-                }
-                None => {
-                    details.push(i18n::text(
-                        page,
-                        "fly-preview-target-no-details",
-                        &[("id", MessageArg::from(id.as_str()))],
-                    ));
-                }
-            }
-        }
-        (summary, details)
+        i18n::text(
+            page,
+            "fly-preview-bulk-summary",
+            &[("count", count_arg(total))],
+        )
     };
+    let mut details = Vec::with_capacity(total);
+    for (id, preview) in entries {
+        match preview {
+            Some(p) => push_target_details(&mut details, &id, &p.summary, p.details, page),
+            None => details.push(target_no_details_line(page, &id)),
+        }
+    }
 
     let merged = OperationPreview {
         title,

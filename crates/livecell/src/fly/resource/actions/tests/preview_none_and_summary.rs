@@ -92,16 +92,21 @@ impl ResourceContract for HostNoneAndSummaryItems {
         target: &ActionTarget<u64>,
         _: &Value,
     ) -> Result<Option<OperationPreview>, ResourceError> {
+        let mode = *self.mode.lock().unwrap();
         if action == "bulk_check" {
-            return Ok(None);
+            return Ok((mode == 3).then(|| OperationPreview::new("SAME_SUMMARY")));
         }
         let ActionTarget::Record(id) = target else {
             panic!("unexpected target {target:?}");
         };
         self.previews.lock().unwrap().push(*id);
-        let mode = *self.mode.lock().unwrap();
         if mode == 0 || (mode == 1 && *id == 2) {
             return Ok(None);
+        }
+        if mode == 3 {
+            return Ok(Some(
+                OperationPreview::new("SAME_SUMMARY").affected_count(1),
+            ));
         }
         Ok(Some(
             OperationPreview::new(format!("SUMMARY_{id}_END"))
@@ -132,6 +137,8 @@ impl ResourceContract for HostNoneAndSummaryItems {
         let rows = vec![
             json!({"id": 1, "name": "甲"}),
             json!({"id": 2, "name": "乙"}),
+            json!({"id": 91, "name": "丙"}),
+            json!({"id": 92, "name": "丁"}),
         ];
         Ok(MemoryRecords::new(rows).load(query).await?)
     }
@@ -359,4 +366,127 @@ async fn standalone_operation_also_bulk_preserves_every_summary_and_detail() {
 
     page.call("fly_action:items:check", []).await.unwrap();
     assert_eq!(*handlers.lock().unwrap(), vec![1, 2]);
+}
+
+#[tokio::test]
+async fn same_summary_lists_every_target_id_across_selections_single_and_native_bulk() {
+    let items = HostNoneAndSummaryItems::new(3);
+    let runtime = LivecellRuntime::default();
+    let c = items.clone();
+    runtime
+        .page(
+            HostNoneAndSummaryItems::routes().index_pattern(),
+            move || ListPage::make(c.clone()),
+        )
+        .unwrap();
+    let mut page = runtime.test("/items", Viewer::anonymous()).await.unwrap();
+
+    // 1. also_bulk 选 [1, 2] 与 [91, 92] 返回相同摘要 SAME_SUMMARY 且无明细：必须分别列出目标标识。
+    for (selected, expected) in [
+        (json!(["1", "2"]), [1_u64, 2]),
+        (json!(["91", "92"]), [91, 92]),
+    ] {
+        page.set("field:$table.items.selected", selected)
+            .sync()
+            .await
+            .unwrap();
+        page.set(
+            format!("field:{}", modal_open_field("$resource.action.check")),
+            true,
+        )
+        .sync()
+        .await
+        .unwrap();
+        page.call("$resource.action.check.preview", [])
+            .await
+            .unwrap();
+        let html = page.html();
+        assert!(
+            html.contains("SAME_SUMMARY") && html.contains("(2)"),
+            "{html}"
+        );
+        for id in expected {
+            assert!(
+                html.contains(&format!("Record {id}: SAME_SUMMARY")),
+                "{html}"
+            );
+        }
+        if expected == [91, 92] {
+            assert!(!html.contains("Record 1: SAME_SUMMARY"), "{html}");
+        }
+        page.call("$resource.action.check", []).await.unwrap();
+    }
+    assert_eq!(*items.runs.lock().unwrap(), vec![1, 2, 91, 92]);
+
+    // 2. 单行 Record 与原生 Bulk 返回 SAME_SUMMARY 且无明细时，同样列出目标记录标识。
+    let open_one = format!("field:{}", modal_open_field("$resource.action.check:1"));
+    page.set(&open_one, true).sync().await.unwrap();
+    page.call("$resource.action.check.preview", [json!("1")])
+        .await
+        .unwrap();
+    let html = page.html();
+    assert!(
+        html.contains("Record 1: SAME_SUMMARY") && html.contains("(1)"),
+        "{html}"
+    );
+
+    let open_bulk = format!("field:{}", modal_open_field("$resource.action.bulk_check"));
+    page.set("field:$table.items.selected", json!(["1", "91"]))
+        .sync()
+        .await
+        .unwrap();
+    page.set(&open_bulk, true).sync().await.unwrap();
+    page.call("$resource.action.bulk_check.preview", [])
+        .await
+        .unwrap();
+    let html = page.html();
+    assert!(
+        html.contains("(2)")
+            && html.contains("Record 1: SAME_SUMMARY")
+            && html.contains("Record 91: SAME_SUMMARY"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn standalone_same_summary_lists_all_twelve_target_ids() {
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/board", || {
+            let op = OperationAction::<u64>::record("check")
+                .configure(|a| a.label("核对").modal(Modal::make("核对")))
+                .also_bulk()
+                .preview(|_| {
+                    Box::pin(async { Ok(OperationPreview::new("SAME_SUMMARY").affected_count(1)) })
+                })
+                .handler(|_| Box::pin(async { Ok(()) }));
+            let rows =
+                MemoryRecords::new((1..=12).map(|id| json!({"id": id, "name": format!("项{id}")})));
+            let table = FlyTable::new("items", rows, |s| {
+                Table::make(s).column(TextColumn::make("name"))
+            })
+            .without_url_sync()
+            .actions(vec![op.into()]);
+            FlyPage::new(SummaryBoard(table))
+        })
+        .unwrap();
+    let mut page = runtime.test("/board", Viewer::anonymous()).await.unwrap();
+    let ids: Vec<String> = (1..=12).map(|id| id.to_string()).collect();
+    let open = format!("field:{}", modal_open_field("fly-action:items:check"));
+    page.set("field:$table.items.selected", json!(ids))
+        .sync()
+        .await
+        .unwrap();
+    page.set(&open, true).sync().await.unwrap();
+    page.call("fly_action:items:check.preview", [])
+        .await
+        .unwrap();
+    let html = page.html();
+    assert!(html.contains("(12)"), "{html}");
+    for id in 1..=12 {
+        assert!(
+            html.contains(&format!("Record {id}: SAME_SUMMARY")),
+            "{html}"
+        );
+    }
 }

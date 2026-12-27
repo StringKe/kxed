@@ -148,9 +148,8 @@ impl ActionState {
             }
         };
         let raw_target = raw_target_of(&target);
-        let preview = preview.unwrap_or_else(|| {
-            super::each_preview::fallback_preview_for_raw_target(&raw_target, ctx)
-        });
+        let preview =
+            super::each_preview::finalize_preview_for_raw_target(preview, &raw_target, ctx);
         self.previews.insert(
             key.clone(),
             PendingActionPreview {
