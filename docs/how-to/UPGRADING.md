@@ -245,6 +245,7 @@ let app = kxed::App::new().http_router(routes);
 | `TaskSpec` 唯一键与互斥策略 | 统一由任务声明的提交策略作用于直接、批量、`.then`/`.catch` 与定时触发；内存模式注册前拒绝声明互斥或唯一键的定时计划 | 核对后继与定时任务上的 `UNIQUE`/`EXCLUSIVE_POLICY` 声明，内存模式移除冲突声明或改用持久存储 |
 | `kxed_core::handler::CallFailure` 与 `kxed_utils::time::floor_bucket_secs` | `CallFailure` 新增 `error_code(&self) -> &str` 保留动态业务错误码；`floor_bucket_secs` 拒绝非整秒 `Duration` 返回 `None` | 按业务码匹配/上报改用 `error_code()`；亚秒分桶改用 `floor_bucket_ms` / `floor_bucket_nanos` |
 | `@kxed/solid` SSR 脱水、`WebSsr` 清单与 `InspectPlugin` | Solid 脱水仅保留单一作用域键；`WebSsr` 与 Vite 插件共用 `server/build-id` 入口清单；仅启用 `InspectPlugin` 默认不再向 HTML 注入 DebugBar | 重建前端产物以写入 `server/build-id` 入口；需要页面调试条时显式启用 `DebugBarPlugin` |
+| 生产 `all` 拓扑声明与注入内存存储守卫 | 生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且无 Fabric 组网运行时，不再静默回退 `server.multi_process = false`；显式注入的内存或本机目录后端同样参与 `ProcessTopology` 本地数据面检查 | 单实例生产 `all` 显式写入 `server.multi_process = false`（多实例写 `true`）；多进程部署下注入的后端切换为共享实现或写入 `fabric.allow_process_local` |
 
 ## 部署前如何判断能否继续
 

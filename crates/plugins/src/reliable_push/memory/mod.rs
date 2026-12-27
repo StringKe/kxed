@@ -185,6 +185,10 @@ fn prune_expired(log: &mut Log, now: Instant) {
 }
 
 impl ReliablePush for MemoryPush {
+    fn is_process_local(&self) -> bool {
+        true
+    }
+
     fn append(
         &self,
         _ctx: AppCtx,

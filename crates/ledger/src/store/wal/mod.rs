@@ -59,6 +59,10 @@ impl LocalWalStore {
 }
 
 impl LedgerStore for LocalWalStore {
+    fn is_process_local(&self) -> bool {
+        true
+    }
+
     fn claim_group<'a>(
         &'a self,
         group_id: &'a str,

@@ -20,7 +20,7 @@ use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
 };
-use kxed_core::{AppCtx, ProcessLocalSurface, ProcessLocalUse};
+use kxed_core::{AppCtx, ProcessLocalUse};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 #[cfg(feature = "domain-events-sql")]
@@ -245,13 +245,7 @@ impl Plugin for DomainEventsPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        if !self.uses_memory_store(probe) {
-            return Ok(Vec::new());
-        }
-        Ok(vec![ProcessLocalUse::new(
-            ProcessLocalSurface::DomainEvents,
-            "domain_events uses an in-memory outbox/inbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with domain-events-sql or pass DomainEventsPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"domain_events\"]",
-        )])
+        Ok(self.process_local_use(probe).into_iter().collect())
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {

@@ -128,8 +128,12 @@ impl Plugin for LedgerPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        if self.store.is_some() {
-            return Ok(Vec::new());
+        if let Some(store) = &self.store {
+            return Ok(store
+                .is_process_local()
+                .then(|| ProcessLocalUse::new(ProcessLocalSurface::Ledger, PROCESS_LOCAL_MEMORY))
+                .into_iter()
+                .collect());
         }
         let config = probe.config::<LedgerConfig>()?;
         Ok(match config.backend {

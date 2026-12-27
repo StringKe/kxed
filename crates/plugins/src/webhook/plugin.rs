@@ -118,8 +118,14 @@ impl Plugin for WebhookPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        if self.custom_store.is_some() {
-            return Ok(Vec::new());
+        if let Some(custom) = &self.custom_store {
+            if !custom.is_process_local() {
+                return Ok(Vec::new());
+            }
+            return Ok(vec![ProcessLocalUse::new(
+                ProcessLocalSurface::TaskStorage,
+                "webhook uses a process-local in-memory outbox store injected via WebhookPlugin::with_store(...); pass a shared store such as SqlWebhookOutboxStore (with webhook-sql) for multi-process safety, or set fabric.allow_process_local = [\"task_storage\"]",
+            )]);
         }
         #[cfg(feature = "webhook-sql")]
         if probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
@@ -128,7 +134,7 @@ impl Plugin for WebhookPlugin {
         let _ = probe;
         Ok(vec![ProcessLocalUse::new(
             ProcessLocalSurface::TaskStorage,
-            "webhook uses an in-memory outbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with webhook-sql or pass WebhookPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"task_storage\"]",
+            "webhook uses an in-memory outbox store when SeaOrmPlugin is not registered; register SeaOrmPlugin with webhook-sql or pass a shared WebhookPlugin::with_store(...) for cluster safety, or set fabric.allow_process_local = [\"task_storage\"]",
         )])
     }
 

@@ -26,6 +26,10 @@ impl MemoryWebhookOutboxStore {
 }
 
 impl WebhookOutboxStore for MemoryWebhookOutboxStore {
+    fn is_process_local(&self) -> bool {
+        true
+    }
+
     fn enqueue(
         &self,
         record: WebhookOutboxRecord,

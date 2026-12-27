@@ -155,6 +155,11 @@ pub(crate) fn pack_blob_key(pack_id: &str, file_name: &str) -> String {
 
 /// 通用交付与吊销控制面持久化存储契约（Trait 一等公民，宿主可用内存、默认 SQL、业务自有表或对象存储替换）。
 pub trait DeliveryStore: Send + Sync + 'static {
+    /// 是否为进程内存储（例如 [`MemoryDeliveryStore`]）；多进程拓扑下由 `object_store` 本地数据面守卫拦截。
+    fn is_process_local(&self) -> bool {
+        false
+    }
+
     /// 写入一条热更新包发布记录（须保证同 `(app_id, channel)` 下 `build` 严格递增）。
     fn put_bundle(&self, record: BundleRelease) -> DeliveryStoreFuture<'_, ()>;
 

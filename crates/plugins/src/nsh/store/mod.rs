@@ -135,6 +135,11 @@ impl NshTables {
 
 /// Native Shell 服务端持久化存储契约（Trait 一等公民，宿主可用内存、默认 SQL、业务自有表或对象存储完全替换）。
 pub trait NshStore: Send + Sync + 'static {
+    /// 是否为进程内存储（例如 [`MemoryNshStore`]）；多进程拓扑下由 `object_store` 本地数据面守卫拦截。
+    fn is_process_local(&self) -> bool {
+        false
+    }
+
     /// 写入一条 `.nshpkg` 发布记录（须保证同 `(app_id, channel)` 下 `build` 严格递增）。
     fn put_package(&self, record: NshPackageRecord) -> NshStoreFuture<'_, ()>;
 

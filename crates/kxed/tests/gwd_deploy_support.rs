@@ -163,7 +163,7 @@ fn env_overrides_production_server_bind_and_config_check_validates_override() {
     std::fs::create_dir_all(&env_dir).unwrap();
     std::fs::write(
         env_dir.join("server.toml"),
-        "[http]\nbind = \"127.0.0.1:8080\"\n[management]\nbind = \"127.0.0.1:9090\"\n",
+        "multi_process = false\n[http]\nbind = \"127.0.0.1:8080\"\n[management]\nbind = \"127.0.0.1:9090\"\n",
     )
     .unwrap();
     std::fs::write(

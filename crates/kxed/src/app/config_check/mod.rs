@@ -225,6 +225,11 @@ impl App {
         report.push_unique(registrations.cloned());
         let assembly = [
             DefaultAssembly::validate_declarations(self),
+            crate::assembly::check_production_multi_process(
+                repository,
+                parts.server.role,
+                parts.fabric.starts_clustered(),
+            ),
             crate::assembly::peer_discovery::check_configured(
                 parts.fabric.discovery_mode,
                 &parts.task_storage,

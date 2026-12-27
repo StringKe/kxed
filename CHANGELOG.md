@@ -1368,6 +1368,8 @@
 
 ### 修复
 
+- **生产 `all` 拓扑强制显式声明 `server.multi_process`，注入的内存/本机后端不再绕过本地数据面守卫（`kxed`、`kxed-plugins`、`kxed-ledger`、`kxed-runtime`）**。生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且无 Fabric 组网运行时，要求显式设置 `server.multi_process`（`true` 或 `false`），省略时在 `config check` 与启动期报错并给出填写指引（开发与测试环境保持默认）；同时将通过 `with_store` 显式注入的进程内内存或本机目录存储（`DomainEvents`、`Identity`、`Webhook`、`Delivery`、`Nsh`、`ReliablePush`、`Ledger`）统一纳入 `ProcessTopology` 本地数据面守卫，不再绕过检查。
+
 - **领域事件 Outbox 同顺序键不再越序投递，并消除 MySQL 百万已送历史行主索引扫描（`kxed-plugins`：`domain-events`、`domain-events-sql`）**。修复同一顺序键在多实例并发认领或首条失败退避时后一条越过前一条投递的问题；新增 `kxed_domain_outbox_partition (status, partition_key, id)` 在线迁移索引与缺索引 fail-closed 检查，支持同键连续多条批量认领与退避交还租约，候选查询改为 `ORDER BY o.id + 0 LIMIT ?` 避免 MySQL 8.4 沿主键扫描百万已送历史行，并在[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)明确顺序口径、死信放行与先迁移后滚动升级要求。
 
 - **同页多张 `FlyForm` 跨节点重挂后各自保留版本与草稿保护（`kxed-livecell`：`fly`）**。修复同页多张带乐观锁版本列的 `FlyForm` 跨节点重挂时，`MountCtx` 恢复上下文与 `RenderCtx` 恢复签章槽位被首张表单独占导致后续表单丢失版本校验、将旧草稿携带新版本提交的问题；改为按表单作用域独立签发、验证并单次消费绑定作用域的恢复证明，与表单注册顺序和渲染顺序无关。

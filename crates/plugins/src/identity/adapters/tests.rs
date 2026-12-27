@@ -361,12 +361,9 @@ async fn plugin_process_local_surfaces_and_runtime_overrides_work() {
 
     let custom_plugin = IdentityPlugin::with_store(Arc::new(MemoryIdentityStore::new()))
         .with_config(IdentityConfig::default());
-    assert!(
-        custom_plugin
-            .process_local_surfaces(&probe)
-            .unwrap()
-            .is_empty()
-    );
+    let injected_surfaces = custom_plugin.process_local_surfaces(&probe).unwrap();
+    assert_eq!(injected_surfaces.len(), 1);
+    assert_eq!(injected_surfaces[0].surface, ProcessLocalSurface::Identity);
 
     let (handle, _) = mk_handle();
     let ov = RuntimePolicyOverrides {

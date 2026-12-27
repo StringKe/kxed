@@ -223,11 +223,11 @@ impl Plugin for NshPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        if self.shared_delivery || self.store.is_some() {
+        if self.shared_delivery || self.store.as_ref().is_some_and(|s| !s.is_process_local()) {
             return Ok(Vec::new());
         }
         #[cfg(feature = "nsh-sql")]
-        if self.use_sql_store {
+        if self.store.is_none() && self.use_sql_store {
             if probe.is_registered::<crate::seaorm::SeaOrmPlugin>()
                 && probe
                     .config::<crate::seaorm::DatabaseConfig>()?

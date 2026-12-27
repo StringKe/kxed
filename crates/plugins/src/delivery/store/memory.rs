@@ -35,6 +35,10 @@ impl MemoryDeliveryStore {
 }
 
 impl DeliveryStore for MemoryDeliveryStore {
+    fn is_process_local(&self) -> bool {
+        true
+    }
+
     fn put_bundle(&self, record: BundleRelease) -> DeliveryStoreFuture<'_, ()> {
         Box::pin(async move {
             let mut state = self.state.write();

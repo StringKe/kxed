@@ -265,7 +265,9 @@ impl Plugin for IdentityPlugin {
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         let resolved = self.resolve_storage(probe)?;
         let mut uses = Vec::new();
-        if matches!(resolved.backend, IdentityBackend::Memory) {
+        if matches!(&resolved.backend, IdentityBackend::Memory)
+            || matches!(&resolved.backend, IdentityBackend::Custom(s) if s.is_process_local())
+        {
             uses.push(ProcessLocalUse::new(
                 ProcessLocalSurface::Identity,
                 "identity uses MemoryIdentityStore which is process-local",

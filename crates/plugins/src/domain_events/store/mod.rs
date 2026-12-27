@@ -62,6 +62,11 @@ pub struct InboxCommit {
 
 /// 跨服务领域事件 Outbox / Inbox / Watermark 存储抽象。
 pub trait DomainEventStore: Send + Sync {
+    /// 是否为进程内存储（例如 [`MemoryDomainEventStore`]）；多进程拓扑下由 `domain_events` 本地数据面守卫拦截。
+    fn is_process_local(&self) -> bool {
+        false
+    }
+
     /// 返回当前存储绑定的 SQL Outbox 物理表名；非 SQL 存储返回 `None`。
     #[cfg(feature = "domain-events-sql")]
     fn sql_outbox_table(&self) -> Option<&str> {

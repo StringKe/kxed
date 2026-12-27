@@ -39,6 +39,10 @@ impl MemoryDomainEventStore {
 }
 
 impl DomainEventStore for MemoryDomainEventStore {
+    fn is_process_local(&self) -> bool {
+        true
+    }
+
     fn insert_outbox(
         &self,
         record: NewOutboxRecord,

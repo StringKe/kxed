@@ -24,7 +24,7 @@ fn delivery_preflight_and_process_local_surfaces_stay_consistent() {
     assert!(DeliveryPlugin::check_type_config(&bad_probe).is_err());
     assert!(DeliveryPlugin::new().check_config(&bad_probe).is_err());
 
-    // 默认内存后端必须登记进程内拓扑面；自定义存储不登记。
+    // 默认内存后端与显式注入的内存存储都必须登记进程内拓扑面。
     let ok_probe = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
     let uses = DeliveryPlugin::new()
         .process_local_surfaces(&ok_probe)
@@ -36,7 +36,8 @@ fn delivery_preflight_and_process_local_surfaces_stay_consistent() {
         .with_store(Arc::new(MemoryDeliveryStore::new()))
         .process_local_surfaces(&ok_probe)
         .unwrap();
-    assert!(custom.is_empty());
+    assert_eq!(custom.len(), 1);
+    assert_eq!(custom[0].surface, ProcessLocalSurface::ObjectStore);
 }
 
 #[tokio::test]

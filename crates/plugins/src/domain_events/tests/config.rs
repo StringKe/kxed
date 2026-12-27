@@ -98,20 +98,19 @@ async fn bridge_event_forwards_registered_event_and_reports_process_local_surfac
     use kxed_core::{ProcessLocalSurface, ProcessTopology};
     use std::sync::Arc;
 
-    // 预检与进程内面：无 SeaOrmPlugin 且无 custom store 时报告 DomainEvents；有 custom store 时不报告。
+    // 预检与进程内面：无 SeaOrmPlugin 且无共享 store 时报告 DomainEvents；显式注入 MemoryDomainEventStore 同样报告。
     let probe_mem = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
     let uses = DomainEventsPlugin::new("billing")
         .process_local_surfaces(&probe_mem)
         .unwrap();
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::DomainEvents);
-    assert!(
-        DomainEventsPlugin::new("billing")
-            .with_store(Arc::new(MemoryDomainEventStore::new()))
-            .process_local_surfaces(&probe_mem)
-            .unwrap()
-            .is_empty()
-    );
+    let injected_uses = DomainEventsPlugin::new("billing")
+        .with_store(Arc::new(MemoryDomainEventStore::new()))
+        .process_local_surfaces(&probe_mem)
+        .unwrap();
+    assert_eq!(injected_uses.len(), 1);
+    assert_eq!(injected_uses[0].surface, ProcessLocalSurface::DomainEvents);
     <DomainEventsPlugin as Plugin>::check_type_config(&probe_mem).unwrap();
 
     // 声明式桥接：已登记事件写入 Outbox 并映射为目标事件名，未登记事件忽略。

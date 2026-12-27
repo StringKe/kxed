@@ -11,6 +11,10 @@ use std::sync::Arc;
 pub(crate) struct NshToDeliveryStoreAdapter(pub Arc<dyn NshStore>);
 
 impl DeliveryStore for NshToDeliveryStoreAdapter {
+    fn is_process_local(&self) -> bool {
+        self.0.is_process_local()
+    }
+
     fn put_bundle(&self, record: BundleRelease) -> DeliveryStoreFuture<'_, ()> {
         Box::pin(async move {
             self.0
@@ -198,6 +202,10 @@ pub(in crate::nsh) fn wrap_delivery_store(inner: Arc<dyn DeliveryStore>) -> Arc<
 macro_rules! delegate_delivery {
     ($store:ty) => {
         impl NshStore for $store {
+            fn is_process_local(&self) -> bool {
+                self.inner.is_process_local()
+            }
+
             fn put_package(&self, record: NshPackageRecord) -> NshStoreFuture<'_, ()> {
                 Box::pin(async move {
                     self.inner

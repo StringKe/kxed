@@ -27,6 +27,11 @@ pub type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// 复式账本分组持久化存储契约：支持 Fencing 认领、原子批提交、冷数据回查、事件拉取与快照检查点。
 pub trait LedgerStore: Send + Sync {
+    /// 是否为进程内存储（例如 [`MemoryLedgerStore`] 或 [`LocalWalStore`]）；多进程拓扑下由 `ledger` 本地数据面守卫拦截。
+    fn is_process_local(&self) -> bool {
+        false
+    }
+
     /// 以 `fence >= current` 条件认领分片归属，返回当前 `commit_seq` 及待重放快照与尾部事件。
     fn claim_group<'a>(
         &'a self,

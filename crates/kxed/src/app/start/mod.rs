@@ -101,6 +101,12 @@ impl App {
         )
         .map_err(PluginError::into_config)?;
         if !self.is_command_process {
+            crate::assembly::check_production_multi_process(
+                &repository,
+                process_role,
+                config.starts_clustered(),
+            )
+            .map_err(PluginError::into_config)?;
             crate::assembly::DefaultAssembly::check_durable_event_configured(
                 &task_storage,
                 self.task_store.is_some(),

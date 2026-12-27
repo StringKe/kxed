@@ -115,6 +115,11 @@ pub type EventStream = BoxStream<'static, Result<TopicEvent, AppErr>>;
 
 /// 可靠推送的序号与保留日志，由官方插件提供；`delivery = reliable` 的订阅与发布方经它补发。
 pub trait ReliablePush: Send + Sync {
+    /// 是否为进程内存储（例如内存实现）；多进程拓扑下由 `reliable_push` 本地数据面守卫拦截。
+    fn is_process_local(&self) -> bool {
+        false
+    }
+
     /// 分配 topic 的下一个序号，并把这条事件写进保留日志。
     fn append(
         &self,

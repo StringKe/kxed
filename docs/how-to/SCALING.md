@@ -10,7 +10,7 @@
 
 | 组合 | 适用条件 | 关键配置 | 必需共享存储与配套要求 |
 | --- | --- | --- | --- |
-| `1x all` | 单机、开发或中小流量单体部署 | `server.role = "all"`、`server.multi_process = false`（默认） | 本地 SQLite 或单库即可；若需重启免重载 Livecell，可显式设 `livecell.recovery.enabled = true` |
+| `1x all` | 单机、开发或中小流量单体部署 | `server.role = "all"`、`server.multi_process = false`（开发与测试默认，生产须显式声明） | 本地 SQLite 或单库即可；若需重启免重载 Livecell，可显式设 `livecell.recovery.enabled = true` |
 | `Nx all` | 无独立队列扩缩诉求的多副本部署（ALB 直挂或 Fabric 集群） | `server.role = "all"`，无 Fabric 时必设 `server.multi_process = true`；跨节点转发或 Resident 另配 Fabric | 全实例共用业务库、共享 Task 存储、共享 Session/Auth/Cache/限流/对象存储与同一份 `app.key`；`livecell.recovery.enabled = "auto"` 自动开启 |
 | `Nx web + 1x worker` | 需要入口水平扩容，后台任务、Cron、Outbox 与清理集中到单一工作进程 | 入口设 `server.role = "web"`；后台设 `server.role = "worker"`；推荐 `database.auto_migrate = "worker_only"` 或 `"off"` | 共享业务库与任务库、统一 `app.key` 及所有已启用的共享后端；若启用 `OAuthProviderPlugin`，必须保留至少 1 个 `worker` 承担登出投递与清理 |
 | `Nx web + Mx worker` | 高吞吐异步队列或高可用后台，要求入口与后台各自独立扩缩与滚动发布 | 入口 `server.role = "web"`；多台后台 `server.role = "worker"`；推荐 `database.auto_migrate = "off"`（流水线跑 `migrate up`）或 `"worker_only"` | 在 `Nx web + 1x worker` 基础上接入 Redis/Valkey 供共享锁与跨进程 `RedisWakeupBus` 自动唤醒；`RollupsPlugin` 多 worker 须启用共享 Cache 锁 |
@@ -99,7 +99,7 @@
 
 ## 进程内数据的判定
 
-配置了 `fabric.seeds`、选择 `"multicast"` / `"storage"` / `"seeds"` 发现方式、设置了 `server.multi_process = true`，或使用拆分角色 `server.role = "web"` / `"worker"` 时，启动预检与正式启动都会检查下表中的 13 项本地数据面。命中时切换为共享后端；确实允许各实例保有独立数据时，才在 `fabric.allow_process_local` 数组中写入对应名字。
+配置了 `fabric.seeds`、选择 `"multicast"` / `"storage"` / `"seeds"` 发现方式、设置了 `server.multi_process = true`，或使用拆分角色 `server.role = "web"` / `"worker"` 时，启动预检与正式启动都会检查下表中的 13 项本地数据面（含通过 `with_store` / `with_backend` 等显式注入的内存或本机目录实现）。命中时切换为共享后端；确实允许各实例保有独立数据时，才在 `fabric.allow_process_local` 数组中写入对应名字。
 
 | 名字 | 进程内实现 | 按实例分裂的后果 | 生产共享方案 |
 | --- | --- | --- | --- |

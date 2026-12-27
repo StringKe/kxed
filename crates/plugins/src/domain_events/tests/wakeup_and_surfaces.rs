@@ -21,12 +21,12 @@ fn domain_events_uses_memory_store_detection() {
 
     let custom_plugin =
         DomainEventsPlugin::new("billing").with_store(Arc::new(MemoryDomainEventStore::new()));
-    assert!(!custom_plugin.uses_memory_store(&bare_probe));
-    assert!(
-        custom_plugin
-            .process_local_surfaces(&bare_probe)
-            .unwrap()
-            .is_empty()
+    assert!(custom_plugin.uses_memory_store(&bare_probe));
+    let injected_surfaces = custom_plugin.process_local_surfaces(&bare_probe).unwrap();
+    assert_eq!(injected_surfaces.len(), 1);
+    assert_eq!(
+        injected_surfaces[0].surface,
+        ProcessLocalSurface::DomainEvents
     );
 
     #[cfg(feature = "domain-events-sql")]

@@ -50,6 +50,11 @@ pub struct PageResult<T> {
 
 /// 身份存储后端核心异步契约（继承 [`TenancyStore`]）：显式列投影零 `SELECT *`，所有写操作均携带审计操作人戳。
 pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
+    /// 是否为进程内存储（例如 [`MemoryIdentityStore`]）；多进程拓扑下由 `identity` 本地数据面守卫拦截。
+    fn is_process_local(&self) -> bool {
+        false
+    }
+
     /// 健康探测（供 `auth_outage` readiness 探测使用）。
     fn ping(&self) -> BoxFuture<'_, Result<(), IdentityError>>;
 

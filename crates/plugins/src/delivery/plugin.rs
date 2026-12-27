@@ -193,8 +193,14 @@ impl Plugin for DeliveryPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        if self.store.is_some() {
-            return Ok(Vec::new());
+        if let Some(store) = &self.store {
+            return Ok(store
+                .is_process_local()
+                .then(|| {
+                    ProcessLocalUse::new(ProcessLocalSurface::ObjectStore, PROCESS_LOCAL_MEMORY)
+                })
+                .into_iter()
+                .collect());
         }
         #[cfg(feature = "delivery-sql")]
         if self.use_sql_store {

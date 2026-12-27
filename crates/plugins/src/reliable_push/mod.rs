@@ -207,8 +207,14 @@ impl Plugin for ReliablePushPlugin {
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        if self.custom_store.is_some() {
-            return Ok(Vec::new());
+        if let Some(store) = &self.custom_store {
+            return Ok(store
+                .is_process_local()
+                .then(|| {
+                    ProcessLocalUse::new(ProcessLocalSurface::ReliablePush, PROCESS_LOCAL_MEMORY)
+                })
+                .into_iter()
+                .collect());
         }
         let config = probe.config::<ReliablePushConfig>()?;
         let detail = match choose(probe, config.backend)? {

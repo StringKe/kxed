@@ -33,13 +33,12 @@ fn nsh_preflight_and_process_local_surfaces_stay_consistent() {
             .unwrap()
             .is_empty()
     );
-    assert!(
-        NshPlugin::new()
-            .with_store(Arc::new(MemoryNshStore::new()))
-            .process_local_surfaces(&ok_probe)
-            .unwrap()
-            .is_empty()
-    );
+    let injected = NshPlugin::new()
+        .with_store(Arc::new(MemoryNshStore::new()))
+        .process_local_surfaces(&ok_probe)
+        .unwrap();
+    assert_eq!(injected.len(), 1);
+    assert_eq!(injected[0].surface, ProcessLocalSurface::ObjectStore);
 }
 
 #[tokio::test]

@@ -176,7 +176,7 @@
 满足以下任一条件时，服务进程在预检与启动阶段都会触发多进程本地存储守卫（一次性 CLI 命令进程跳过）：配置了 `fabric.seeds`、开启了 `fabric.discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`）、设置了 `server.multi_process = true`，或使用拆分角色 `server.role = "web"` / `"worker"`。单机内存或本地目录在多进程间互不相通，未在 `fabric.allow_process_local` 中显式放行时直接报错拦截：
 
 - 受控的 13 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`、`batch_ingest`、`identity`、`domain_events`（共享替代方案见[进程内数据的判定](../how-to/SCALING.md#进程内数据的判定)）。
-- 判定方式：各插件根据当前配置汇报自己是否落在了单机内存或本地目录上（例如 `session.backend` 默认是 `memory`，仅注册 `RedisPlugin` 而不改 `session.backend = "redis"` 仍算本地数据面）。
+- 判定方式：各插件根据当前配置及通过 `with_store` / `with_backend` 等显式注入的后端实现汇报自己是否落在了单机内存或本地目录上（例如 `session.backend` 默认是 `memory`，仅注册 `RedisPlugin` 而不改 `session.backend = "redis"` 仍算本地数据面；显式注入 `MemoryDomainEventStore`、`MemoryIdentityStore`、`MemoryWebhookOutboxStore`、`MemoryDeliveryStore`、`MemoryPush`、`MemoryLedgerStore` 或 `LocalWalStore` 同样会被拦截）。
 - 运行期动态入网例外：启动时处于单进程模式、运行中途才被其他实例拉进 Fabric 集群的节点不在启动预检范围内，入网后会打印 warn 日志并置降级指标。
 
 ### section 的归属
@@ -462,7 +462,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
 | `server.role` | `KXED__SERVER__ROLE` | 默认 `"all"`。`"web"` 禁用任务执行、Cron 调度与存储清理，`"worker"` 关闭业务入口；设为 `"web"` 或 `"worker"` 时自动激活多进程本地状态面守卫。见[进程角色与监听](#进程角色与监听) |
-| `server.multi_process` | `KXED__SERVER__MULTI_PROCESS` | `false`；设为 `true` 时声明当前进程运行在无 Fabric 集群的多副本拓扑（如 ALB 后多实例 `role = "all"`），与拆分角色一起触发 `ProcessTopology` 本地数据面拦截，并在 `livecell.recovery.enabled = "auto"` 时自动开启页面恢复 |
+| `server.multi_process` | `KXED__SERVER__MULTI_PROCESS` | `false`（开发与测试环境默认）；设为 `true` 时声明当前进程运行在无 Fabric 集群的多副本拓扑（如 ALB 后多实例 `role = "all"`），与拆分角色一起触发 `ProcessTopology` 本地数据面拦截，并在 `livecell.recovery.enabled = "auto"` 时自动开启页面恢复。生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且未启用 Fabric 组网运行时，必须显式写明 `true` 或 `false`，省略会在 `config check` 与启动期报错 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。关闭后不接收主端口业务请求、WebSocket、业务 TCP 或 UDP。内部监听另按[绑定策略](HTTP.md#独立-http-监听)判断 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 `1..=65536`；单实例并发处理的 HTTP 请求上限（handler 等数据库或任务入队期间一直占用名额） |

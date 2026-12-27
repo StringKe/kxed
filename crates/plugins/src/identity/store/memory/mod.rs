@@ -19,6 +19,10 @@ use crate::identity::model::{
 use kxed_core::auth::BoxFuture;
 
 impl IdentityStore for MemoryIdentityStore {
+    fn is_process_local(&self) -> bool {
+        true
+    }
+
     fn ping(&self) -> BoxFuture<'_, Result<(), IdentityError>> {
         Box::pin(async move { self.check_available() })
     }
