@@ -4953,6 +4953,7 @@ dependencies = [
  "kxed-plugins",
  "kxed-sea-orm",
  "kxed-utils",
+ "proptest",
  "rust_xlsxwriter",
  "serde",
  "serde_json",

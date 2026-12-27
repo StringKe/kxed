@@ -47,6 +47,7 @@ tokio = { workspace = true, default-features = true, features = ["io-util", "mac
 http-body-util = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["testing"] }
 kxed-plugins = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration", "object-store", "notify", "livecell-fly-seaorm"] }
+proptest = { workspace = true, default-features = true }
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
@@ -69,6 +70,10 @@ required-features = ["xlsx", "seaorm", "object-store", "notify"]
 name = "spreadsheet_fly"
 path = "tests/fly/main.rs"
 required-features = ["xlsx", "fly", "seaorm"]
+
+[[test]]
+name = "prop_bugs"
+path = "tests/prop_bugs.rs"
 
 [package.metadata.docs.rs]
 all-features = true
