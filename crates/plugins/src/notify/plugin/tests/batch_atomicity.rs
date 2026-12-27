@@ -191,12 +191,13 @@ async fn custom_backend_without_atomic_batch_rejects_notify_many_before_writing(
         0
     );
 
-    // 2. 显式逐条非原子入口返回每人独立结果，不隐藏部分写入事实。
-    let outcomes = store
+    // 2. 显式逐条非原子入口在存在失败项时返回外层 Err(BatchFailed)，同时保留每人独立结果。
+    let err = store
         .notify_many([first.clone(), second.clone()], Ping)
         .send_individually()
         .await
-        .unwrap();
+        .unwrap_err();
+    let outcomes = err.into_batch_outcomes().expect("batch failed outcomes");
     assert_eq!(outcomes.len(), 2);
     assert_eq!(outcomes[0].0, first);
     assert!(outcomes[0].1.is_ok());

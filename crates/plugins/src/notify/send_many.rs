@@ -71,12 +71,18 @@ impl<'a> NotifyMany<'a> {
         }
     }
 
-    /// 显式按非原子方式逐条写入并返回每个收件人的独立结果（适用于未实现原子批量的自定义存储后端）。
+    /// 显式按单收件人隔离单元逐条写入（事务外各自独立事务，事务内使用 savepoint 隔离；不支持单收件人事务隔离的后端会在写入前拒绝）。
+    /// 全部收件人成功时返回 `Ok(outcomes)`；任一收件人失败时返回 `Err(NotifyError::BatchFailed { outcomes })`，按原顺序保留每人结果以便仅重试失败项。
     pub async fn send_individually(
         self,
     ) -> Result<Vec<(Recipient, Result<Sent, NotifyError>)>, NotifyError> {
         let store = self.store?;
         let prepared = self.prepared?;
+        if self.transaction.is_some() && !store.backend().supports_isolated_txn_writes() {
+            return Err(NotifyError::invalid(
+                "the configured notify store backend does not support isolated per-recipient writes within a SQL transaction (notify_many().within().send_individually())",
+            ));
+        }
         if prepared.is_empty() {
             return Ok(Vec::new());
         }
@@ -84,6 +90,7 @@ impl<'a> NotifyMany<'a> {
         let deliver_at_ms = self.schedule.map_or(0, |schedule| schedule.resolve_ms(now));
         let mut results = Vec::with_capacity(prepared.len());
         let mut should_wake = false;
+        let mut has_failure = false;
         for item in prepared {
             let recipient = item.to.clone();
             if item.channels.is_empty() {
@@ -101,7 +108,7 @@ impl<'a> NotifyMany<'a> {
                 Some(transaction) => {
                     store
                         .backend()
-                        .insert_notification_batch_in_txn(transaction, batch)
+                        .insert_notification_batch_isolated_in_txn(transaction, batch)
                         .await
                 }
                 None => store.backend().insert_notification_batch(batch).await,
@@ -124,11 +131,17 @@ impl<'a> NotifyMany<'a> {
                         }),
                     ));
                 }
-                Err(error) => results.push((recipient, Err(error))),
+                Err(error) => {
+                    has_failure = true;
+                    results.push((recipient, Err(error)));
+                }
             }
         }
         if should_wake {
             store.wake();
+        }
+        if has_failure {
+            return Err(NotifyError::BatchFailed { outcomes: results });
         }
         Ok(results)
     }

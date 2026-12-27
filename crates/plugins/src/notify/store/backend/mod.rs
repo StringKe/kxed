@@ -47,6 +47,22 @@ pub trait NotifyStoreBackend: Send + Sync + 'static {
         ))))
     }
 
+    /// 是否支持在调用方提供的 SQL 事务内按单收件人隔离写入（如 savepoint）；默认返回 `false`。
+    fn supports_isolated_txn_writes(&self) -> bool {
+        false
+    }
+
+    /// 在调用方提供的 SQL 事务内以单收件人隔离单元（如 savepoint）写入通知批次：失败时不得留下该收件人的站内信或待投递记录；不支持隔离的后端默认拒绝。
+    fn insert_notification_batch_isolated_in_txn<'a>(
+        &'a self,
+        _txn: &'a DatabaseTransaction,
+        _batch: NewNotification,
+    ) -> NotifyStoreFuture<'a, Result<(), NotifyError>> {
+        Box::pin(std::future::ready(Err(NotifyError::invalid(
+            "the configured notify store backend does not support isolated per-recipient writes within a SQL transaction (notify_many().within().send_individually())",
+        ))))
+    }
+
     /// 批量原子写入多条通知（供 `ctx.notify_many` 使用）；未实现原子批量的自定义后端默认在写前拒绝，SQL 后端覆写为单事务 multi-row INSERT。
     fn insert_notification_batches(
         &self,

@@ -434,7 +434,7 @@ flowchart TD
 | `SettingsError` | `Storage`（响应体固定为 `internal error`） | 500 | `settings_failed` |
 | `NotifyError` | `Unavailable` | 503 | `notify_unavailable` |
 | `NotifyError` | `InvalidRequest` | 400 | `notify_invalid_request` |
-| `NotifyError` | `Storage`、`NotRegistered` | 500 | `notify_failed`、`state_not_registered` |
+| `NotifyError` | `Storage`、`BatchFailed`、`NotRegistered` | 500 | `notify_failed`、`state_not_registered` |
 | `WebPushError` | `InvalidConfig`、`InvalidSubscription`、`InvalidRequest`、`PayloadTooLarge`、`CryptoFailed`、`Rejected` | 422、413、500、502 | `notify_invalid_config`、`notify_invalid_subscription`、`notify_invalid_request`、`notify_webpush_too_large`、`notify_webpush_failed`、`notify_webpush_rejected` |
 | `WebPushError` | `RateLimited`、`Unavailable`（`NotExecuted`）、`Timeout`（`Indeterminate`） | 503、504 | `notify_webpush_rate_limited`、`notify_webpush_unavailable`、`notify_webpush_timeout` |
 | `FcmError` | `InvalidConfig`、`InvalidRequest`、`Denied`、`Rejected`、`CryptoFailed` | 422、502、500 | `notify_invalid_config`、`notify_invalid_request`、`notify_fcm_denied`、`notify_fcm_rejected`、`notify_fcm_failed` |

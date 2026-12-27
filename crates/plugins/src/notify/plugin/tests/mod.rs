@@ -1,4 +1,5 @@
 mod drain_wakeup;
+mod individual_isolation;
 
 use super::*;
 use crate::notify::store::{

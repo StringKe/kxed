@@ -6,7 +6,9 @@ use crate::notify::store::{
     outbox, schema,
 };
 use crate::notify::{DatabaseNotification, NotifyError, Recipient};
-use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction};
+use crate::seaorm::sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, TransactionTrait,
+};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -31,6 +33,38 @@ impl NotifyStoreBackend for SqlNotifyStore {
         batch: NewNotification,
     ) -> NotifyStoreFuture<'a, Result<(), NotifyError>> {
         Box::pin(async move { self.write_batch(txn, &batch).await })
+    }
+
+    fn supports_isolated_txn_writes(&self) -> bool {
+        true
+    }
+
+    fn insert_notification_batch_isolated_in_txn<'a>(
+        &'a self,
+        txn: &'a DatabaseTransaction,
+        batch: NewNotification,
+    ) -> NotifyStoreFuture<'a, Result<(), NotifyError>> {
+        Box::pin(async move {
+            let savepoint = txn
+                .begin()
+                .await
+                .map_err(failed("notification savepoint begin"))?;
+            match self.write_batch(&savepoint, &batch).await {
+                Ok(()) => savepoint
+                    .commit()
+                    .await
+                    .map_err(failed("notification savepoint release")),
+                Err(err) => {
+                    if let Err(rollback_err) = savepoint.rollback().await {
+                        return Err(NotifyError::database(
+                            "notification savepoint rollback",
+                            &rollback_err,
+                        ));
+                    }
+                    Err(err)
+                }
+            }
+        })
     }
 
     fn insert_notification_batches(
