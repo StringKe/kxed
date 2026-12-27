@@ -225,10 +225,10 @@ pub(super) fn prepare_row_data(
         mapped
             .iter()
             .enumerate()
-            .filter_map(|(i, t)| {
-                (matches!(t, ColumnTarget::Importable(_)) && !adopted[i] && !cells[i].is_empty())
-                    .then(|| headers[i].clone())
+            .filter(|(i, t)| {
+                matches!(t, ColumnTarget::Importable(_)) && !adopted[*i] && !cells[*i].is_empty()
             })
+            .map(|(i, _)| headers[i].clone())
             .collect()
     };
 

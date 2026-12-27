@@ -13,10 +13,12 @@ use crate::sdui::{
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
+type HandlerCalls = Arc<Mutex<Vec<(u64, Option<String>)>>>;
+
 #[derive(Clone, Default)]
 struct OpLog {
     previews: Arc<Mutex<Vec<u64>>>,
-    handlers: Arc<Mutex<Vec<(u64, Option<String>)>>>,
+    handlers: HandlerCalls,
     fail_on: Arc<Mutex<Option<u64>>>,
 }
 

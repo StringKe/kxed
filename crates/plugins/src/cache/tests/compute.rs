@@ -309,7 +309,7 @@ impl CacheBackend for FaultyStaleBackend {
         _new: CacheValue,
         _ttl: Duration,
     ) -> CacheFuture<'a, Result<bool, CacheError>> {
-        Box::pin(std::future::ready(self.cas_result.clone()))
+        Box::pin(std::future::ready(self.cas_result))
     }
 
     fn invalidate_all(&self) -> CacheFuture<'_, Result<(), CacheError>> {
