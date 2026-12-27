@@ -24,8 +24,8 @@ impl Plugin for SeaOrmPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<DatabaseCapability>();
         if let Some(connection) = &self.supplied {
-            dependencies.publish(memory::SuppliedDatabaseProcessLocal(
-                memory::connection_locality(connection),
+            dependencies.publish(memory::SuppliedDatabaseProcessLocal::new(
+                connection.clone(),
             ));
         }
     }

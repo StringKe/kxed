@@ -7,6 +7,7 @@ pub(crate) mod quarantine;
 pub(crate) mod query_metrics;
 pub(crate) mod relative;
 pub(crate) mod release;
+pub(crate) mod supplied;
 #[cfg(feature = "seaorm-mysql")]
 pub(crate) mod tidb_preset;
 

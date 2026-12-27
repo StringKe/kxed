@@ -44,8 +44,7 @@ pub fn format_indeterminate_reason(component: &str, surface: &str, reason: &str)
     )
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct SuppliedDatabaseProcessLocal(pub(crate) ConnectionLocality);
+pub(crate) use super::supplied::SuppliedDatabaseProcessLocal;
 
 #[cfg(feature = "seaorm-sqlite")]
 pub(crate) type Keepalive = sea_orm::sqlx::SqliteConnection;
@@ -294,7 +293,7 @@ where
 /// 统一判定已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库共享性（优先看注入连接的实际共享性，否则看 `database.url`）。
 pub fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<ConnectionLocality> {
     if let Some(supplied) = probe.published::<SuppliedDatabaseProcessLocal>().last() {
-        return Ok(supplied.0.clone());
+        return Ok(supplied.locality());
     }
     Ok(probe.config::<DatabaseConfig>()?.locality())
 }

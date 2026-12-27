@@ -184,3 +184,94 @@ async fn mysql_connection_is_always_shared_even_when_sole_connection_is_busy() {
     let _ = tx.rollback().await;
     let _ = db.close().await;
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn supplied_database_reprobes_indeterminate_after_release_and_never_allows_memory() {
+    use super::SuppliedDatabaseProcessLocal;
+    use sea_orm::{ConnectOptions, Database, TransactionTrait};
+
+    // 1) 文件库：构造时与首次探测均被占满 -> Indeterminate；释放后重探 -> Shared 并缓存。
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file_url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("reprobe.db").display()
+    );
+    let mut file_opts = ConnectOptions::new(file_url);
+    file_opts.max_connections(1).min_connections(1);
+    let file_db = Database::connect(file_opts).await.expect("connect file");
+    let held = file_db.begin().await.expect("hold sole file connection");
+    let supplied_file = SuppliedDatabaseProcessLocal::new(file_db.clone());
+    assert!(
+        matches!(
+            supplied_file.locality(),
+            ConnectionLocality::Indeterminate(_)
+        ),
+        "busy file pool must fail closed as Indeterminate"
+    );
+    held.rollback().await.expect("release sole file connection");
+    assert_eq!(
+        supplied_file.locality(),
+        ConnectionLocality::Shared,
+        "released file pool must recover to Shared on re-probe"
+    );
+    // 已确认 Shared 后缓存生效，即使后续再次占满也不再回退到 Indeterminate。
+    let held_again = file_db.begin().await.expect("re-hold file connection");
+    assert_eq!(supplied_file.locality(), ConnectionLocality::Shared);
+    held_again.rollback().await.expect("release again");
+    file_db.close().await.expect("close file");
+
+    // 2) 编码内存库：占满时返回 Indeterminate，释放后重探确认 ProcessLocal（始终拒绝）。
+    let mut enc_opts = ConnectOptions::new("sqlite:%3Amemory%3A");
+    enc_opts.max_connections(1).min_connections(1);
+    let enc_db = Database::connect(enc_opts).await.expect("connect encoded");
+    let enc_held = enc_db.begin().await.expect("hold encoded connection");
+    let supplied_enc = SuppliedDatabaseProcessLocal::new(enc_db.clone());
+    assert!(
+        matches!(
+            supplied_enc.locality(),
+            ConnectionLocality::Indeterminate(_)
+        ),
+        "busy encoded memory pool must fail closed as Indeterminate"
+    );
+    enc_held
+        .rollback()
+        .await
+        .expect("release encoded connection");
+    assert_eq!(
+        supplied_enc.locality(),
+        ConnectionLocality::ProcessLocal,
+        "released encoded memory pool must resolve to ProcessLocal"
+    );
+    enc_db.close().await.expect("close encoded");
+
+    // 3) 普通内存库：即便占满也经连接选项快速确认 ProcessLocal。
+    let mut plain_opts = ConnectOptions::new("sqlite::memory:");
+    plain_opts.max_connections(1).min_connections(1);
+    let plain_db = Database::connect(plain_opts).await.expect("connect plain");
+    let plain_held = plain_db.begin().await.expect("hold plain connection");
+    let supplied_plain = SuppliedDatabaseProcessLocal::new(plain_db.clone());
+    assert_eq!(supplied_plain.locality(), ConnectionLocality::ProcessLocal);
+    plain_held
+        .rollback()
+        .await
+        .expect("release plain connection");
+    plain_db.close().await.expect("close plain");
+
+    // 4) 已关闭文件库池：持续返回 Indeterminate（不放行）。
+    let closed_url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("closed_supplied.db").display()
+    );
+    let mut closed_opts = ConnectOptions::new(closed_url);
+    closed_opts.max_connections(1).min_connections(1);
+    let closed_db = Database::connect(closed_opts)
+        .await
+        .expect("connect closed");
+    closed_db.close_by_ref().await.expect("close pool");
+    let supplied_closed = SuppliedDatabaseProcessLocal::new(closed_db);
+    assert!(matches!(
+        supplied_closed.locality(),
+        ConnectionLocality::Indeterminate(_)
+    ));
+}
