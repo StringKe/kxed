@@ -27,6 +27,35 @@
   line-height: var(--kxed-line-height-xs);
 }
 
+/* 表单字段网格 gap 归零，直接子槽位自行留出 4px 垂直间距；同行行容器里的槽位不是直接子元素，不受影响。 */
+:where(.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label))) > :is(
+  .kxed-slot-above-label,
+  .kxed-slot-before-label,
+  .kxed-slot-after-label,
+  .kxed-slot-below-label,
+  .kxed-slot-above-content,
+  .kxed-slot-before-content
+) {
+  margin-block-end: var(--kxed-space-1);
+}
+
+:where(.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label))) > :is(
+  .kxed-slot-after-content,
+  .kxed-slot-below-content
+) {
+  margin-block-start: var(--kxed-space-1);
+}
+
+/* 布尔字段采用 flex 换行布局，上下槽位独占整行，避免与勾选框或开关挤在同一行。 */
+:is(.kxed-checkbox-field, .kxed-toggle-field) > :is(
+  .kxed-slot-above-label,
+  .kxed-slot-below-label,
+  .kxed-slot-above-content,
+  .kxed-slot-below-content
+) {
+  flex-basis: 100%;
+}
+
 /* 复制键：复制与完成两枚图标叠在同一格，客户端复制成功后写 data-kxed-copied，换图标并把颜色换成 teal。 */
 [data-kxed-copy-button] {
   justify-self: start;
@@ -105,12 +134,14 @@
 
 /* 只读的勾选与开关，旁边的文字不显示为可点。 */
 :is(.kxed-checkbox-field, .kxed-toggle-field):has([data-kxed-readonly="true"]) > .kxed-label,
+:is(.kxed-checkbox-field, .kxed-toggle-field):has([data-kxed-readonly="true"]) > .kxed-field-title > .kxed-label,
 :is(.kxed-radio-group, .kxed-checkbox-list) label:has([data-kxed-readonly="true"]) {
   cursor: default;
 }
 
 /* 禁用的勾选与开关，旁边的文字一起换禁用色。 */
 :is(.kxed-checkbox-field, .kxed-toggle-field):has(input:disabled:not([data-kxed-readonly="true"])) > .kxed-label,
+:is(.kxed-checkbox-field, .kxed-toggle-field):has(input:disabled:not([data-kxed-readonly="true"])) > .kxed-field-title > .kxed-label,
 :is(.kxed-radio-group, .kxed-checkbox-list) label:has(input:disabled:not([data-kxed-readonly="true"])) {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;

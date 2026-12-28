@@ -116,6 +116,7 @@
   --kxed-control-border-hover: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-divider: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-tab-rule: inset 0 -2px 0 var(--kxed-divider);
+  --kxed-tab-rule-thin: inset 0 -1px 0 var(--kxed-divider);
   --kxed-code-bg: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
   --kxed-track: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   --kxed-mark-bg: light-dark(var(--kxed-yellow-2), var(--kxed-yellow-5));

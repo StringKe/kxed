@@ -24,12 +24,8 @@ body { margin: 0; font-size: var(--kxed-font-size-body); line-height: var(--kxed
 }
 [x-cloak] { display: none !important; }
 .kxed-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 
 /* 非文本控件的缺省焦点环。:where 让特指度为 0，页签、菜单项与导航项这类组件写的内偏移总能覆盖它；文本输入、select 与 textarea 的焦点由外框换主色表达，不叠加 outline。 */

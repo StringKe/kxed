@@ -1,22 +1,26 @@
 /* 字段外壳：label、说明、错误与问号提示。输入框本体与前后缀在 livecell.css。 */
 
 /* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */
-.kxed-field { display: grid; align-content: start; gap: var(--kxed-space-1); }
+.kxed-field { position: relative; display: grid; align-content: start; gap: var(--kxed-space-1); }
 
-/* 表单字段外壳各行间距不等，所以网格 gap 归零、逐行给外边距：label 行（单独的 label、带问号的标题、带提示或动作的表头）之下留 4px，行高至少一个正文行盒、文字贴底；description 之下、error 之上各留 spacing-xs 的一半；筛选栏与工具条用 span 作 label，保留 4px 的网格 gap。 */
+/* 表单字段外壳各行间距不等，所以网格 gap 归零、逐行给外边距：可见 label 行与控件隔 --kxed-field-label-gap（6px），description 紧接 label 并与控件隔 6px，error 与控件隔 --kxed-field-meta-gap（4px）；隐藏标签排除在外避免占高；筛选栏与工具条用 span 作 label，保留 4px 的网格 gap。 */
 .kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) { gap: 0; line-height: var(--kxed-line-height-md); }
-.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > :is(label.kxed-label, .kxed-field-title, .kxed-field-header) { min-block-size: var(--kxed-line-box-md); margin-block-end: var(--kxed-space-1); }
-.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > label.kxed-label { padding-block-start: max(0px, var(--kxed-line-box-md) - 1lh); }
-/* 带问号或带提示、动作的 label 行同样让文字贴底，同排相邻字段的标题才等高。 */
-.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > :is(.kxed-field-title, .kxed-field-header) { align-items: end; }
+.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > :is(label.kxed-label:not(.kxed-sr-only), .kxed-field-title, .kxed-field-header, .kxed-field-label-row) { margin-block-end: var(--kxed-field-label-gap); }
+.kxed-field > label.kxed-label.kxed-sr-only { min-block-size: 0; padding: 0; margin: 0; }
+.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > :is(.kxed-field-title, .kxed-field-header) { align-items: center; }
 :is(.kxed-field-title, .kxed-field-header) > .kxed-field-tooltip { align-self: center; }
-.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > .kxed-helper { margin-block-end: calc(var(--kxed-spacing-xs) / 2); }
-.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > .kxed-error { margin-block-start: calc(var(--kxed-spacing-xs) / 2); }
+.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > .kxed-helper { margin-block: calc(-1 * var(--kxed-space-half)) var(--kxed-field-label-gap); }
+.kxed-field:not(.kxed-field-inline, :has(> span.kxed-label)) > .kxed-error:not([hidden]) { margin-block-start: var(--kxed-field-meta-gap); }
 .kxed-field-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);
+}
+.kxed-field-header > .kxed-hint,
+.kxed-field-header > .kxed-field-header-actions,
+.kxed-field-header > :last-child:not(label.kxed-label, .kxed-field-title, .kxed-field-label-row) {
+  margin-inline-start: auto;
 }
 .kxed-field-header-actions {
   display: inline-flex;
@@ -24,9 +28,74 @@
   gap: var(--kxed-space-3);
   margin-inline-start: auto;
 }
+.kxed-field-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+.kxed-field-label-row > .kxed-field-header {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kxed-field-label-row > .kxed-slot-after-label {
+  margin-inline-start: auto;
+}
+.kxed-field-content-row {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+.kxed-field-content-row > :not(.kxed-slot-before-content, .kxed-slot-after-content) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kxed-field-inline-label {
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
+  column-gap: var(--kxed-form-col-gap);
+  align-items: start;
+}
+.kxed-field-inline-label > :is(label.kxed-label:not(.kxed-sr-only), .kxed-field-title, .kxed-field-header, .kxed-field-label-row) {
+  grid-column: 1;
+  margin-block-end: 0;
+  min-block-size: var(--kxed-input-height);
+  align-content: center;
+}
+.kxed-field-inline-label > :not(label.kxed-label, .kxed-field-title, .kxed-field-header, .kxed-field-label-row, .kxed-slot-above-label) {
+  grid-column: 2;
+}
+.kxed-field-inline-label > .kxed-slot-above-label {
+  grid-column: 1 / -1;
+}
+@media (width < 36rem) {
+  .kxed-field-inline-label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kxed-field-inline-label > * {
+    grid-column: 1;
+  }
+  .kxed-field-inline-label > :is(label.kxed-label:not(.kxed-sr-only), .kxed-field-title, .kxed-field-header, .kxed-field-label-row) {
+    min-block-size: 0;
+    margin-block-end: var(--kxed-field-label-gap);
+  }
+}
+@container kxed (width < 36rem) {
+  .kxed-field-inline-label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kxed-field-inline-label > * {
+    grid-column: 1;
+  }
+  .kxed-field-inline-label > :is(label.kxed-label:not(.kxed-sr-only), .kxed-field-title, .kxed-field-header, .kxed-field-label-row) {
+    min-block-size: 0;
+    margin-block-end: var(--kxed-field-label-gap);
+  }
+}
 .kxed-label { font-size: var(--kxed-font-size-sm); font-weight: var(--kxed-font-weight-medium); line-height: var(--kxed-line-height-sm); }
 /* 表单 label 是 <label> 元素，字号随字段档位；表格工具条、筛选与空态里的 span、p 不变。 */
-label.kxed-label { font-size: var(--kxed-input-font-size); line-height: var(--kxed-line-height-md); }
+label.kxed-label { font-size: var(--kxed-input-font-size); line-height: var(--kxed-line-height-sm); }
 .kxed-required { color: var(--kxed-danger); font-weight: var(--kxed-font-weight-medium); }
 
 /* 字段说明文字由外层 SDUI Tooltip 在悬停或聚焦问号图标时给出。 */

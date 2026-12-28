@@ -235,9 +235,10 @@
 /* 18rem 是一列字段的最小宽度：容器窄于两列加间距时自动回落一列。 */
 :where(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form, :is(.kxed-resource-form, .kxed-modal-body, .kxed-drawer-body, .kxed-sk-form) :is(.kxed-section-body:not(.kxed-grid), .kxed-fieldset-body:not(.kxed-grid), .kxed-tab-panel, .kxed-wizard-panel, .kxed-collapse-body, .kxed-repeater-item, .kxed-repeater-body, .kxed-builder-block, .kxed-builder-body)):where(:has(> .kxed-field)) {
   display: grid;
-  gap: var(--kxed-space-4);
+  row-gap: var(--kxed-form-row-gap);
+  column-gap: var(--kxed-form-col-gap);
   align-content: start;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, (100% - (var(--kxed-form-cols) - 1) * var(--kxed-space-4)) / var(--kxed-form-cols))), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(18rem, (100% - (var(--kxed-form-cols) - 1) * var(--kxed-form-col-gap)) / var(--kxed-form-cols))), 1fr));
 }
 
 /* 非字段子元素整行，字段占一格，长字段整行。 */

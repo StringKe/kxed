@@ -1,8 +1,8 @@
 /* Fly / Livecell UI 与 UX 增强：单层卡片去重框、高密度 Compact 主题、tabular-nums、防误触遮罩微抖动、FilterTabs、顶栏时区时钟、MoneyInput 与一键复制成功态。 */
 
-/* 1. 嵌套次级卡片视觉分层：嵌套在 Section / Fieldset / Tabs / Card 内部的显式卡片去掉重阴影，保留柔和次级底色、细边框与紧凑内边距；显式 plain 与 auto 交由 surface.css 走嵌套无框契约。 */
+/* 1. 嵌套次级卡片视觉分层：嵌套在 Section / Fieldset / Tabs / Card 内部的显式卡片去掉重阴影，保留柔和次级底色、细边框与紧凑内边距；显式 plain、auto 与 contained 页签交由各自契约处理。 */
 :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card)
-  :is(.kxed-card, .kxed-section, .kxed-fieldset, .kxed-tabs, [data-kxed-surface="card"]):not([data-kxed-surface-force="card"], [data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+  :is(.kxed-card, .kxed-section, .kxed-fieldset, .kxed-tabs, [data-kxed-surface="card"]):not([data-kxed-surface-force="card"], [data-kxed-surface="plain"], [data-kxed-surface="auto"], .kxed-tabs-contained) {
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
   background: var(--kxed-default-hover);
@@ -12,7 +12,7 @@
 }
 
 :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card)
-  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):not([data-kxed-surface-force="card"], [data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):not([data-kxed-surface-force="card"], [data-kxed-surface="plain"], [data-kxed-surface="auto"], .kxed-tabs-contained) {
   padding: var(--kxed-space-3);
 }
 
@@ -26,6 +26,7 @@
 .kxed-density-compact {
   --kxed-surface-pad: var(--kxed-space-3);
   --kxed-card-pad: var(--kxed-space-3);
+  --kxed-form-row-gap: var(--kxed-space-3);
   --kxed-table-cell-x: var(--kxed-space-2);
   --kxed-table-cell-y: var(--kxed-space-1);
   --kxed-input-height: var(--kxed-control-height-xs);
@@ -57,8 +58,6 @@
 }
 
 .kxed-density-compact .kxed-table-wrap,
-.kxed-density-compact .kxed-section-body,
-.kxed-density-compact .kxed-fieldset-body,
 .kxed-density-compact .kxed-card-body {
   gap: var(--kxed-space-2);
 }

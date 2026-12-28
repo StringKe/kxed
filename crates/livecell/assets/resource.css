@@ -123,10 +123,11 @@
   text-align: center;
 }
 
-/* 直接放在表单里的字段与分节内的字段同为 16；相邻两个分节是区块，补到 24。 */
+/* 直接放在表单里的字段与分节内的字段同读 --kxed-form-row-gap / --kxed-form-col-gap；相邻两个分节是区块，补到 32px。 */
 .kxed-resource-form {
   display: grid;
-  gap: var(--kxed-space-4);
+  row-gap: var(--kxed-form-row-gap);
+  column-gap: var(--kxed-form-col-gap);
   min-width: 0;
 }
 

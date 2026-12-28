@@ -213,11 +213,9 @@ input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-swi
   gap: var(--kxed-space-1) var(--kxed-space-3);
 }
 
-:is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-label {
-  font-size: var(--kxed-input-font-size);
-  font-weight: var(--kxed-font-weight-regular);
-  line-height: var(--kxed-check-size);
-  cursor: pointer;
+:is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-label,
+:is(.kxed-checkbox-field, .kxed-toggle-field) > .kxed-field-title > .kxed-label {
+  font-size: var(--kxed-input-font-size); font-weight: var(--kxed-font-weight-regular); line-height: var(--kxed-check-size); cursor: pointer;
 }
 
 .kxed-checkbox-field > :is(.kxed-helper, .kxed-error) {
@@ -329,21 +327,8 @@ input.kxed-toggle:checked:disabled:not([data-kxed-readonly="true"]) { --kxed-swi
   line-height: var(--kxed-line-height-sm);
 }
 
-/* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都隔 --kxed-space-4，同一张表单不出现两种疏密。 */
-.kxed-section-body,
-.kxed-fieldset-body {
-  display: grid;
-  gap: var(--kxed-space-4);
-}
-
-.kxed-grid {
-  display: grid;
-  gap: var(--kxed-space-4);
-  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
-}
-
-/* 页签的条与页签本身只在 sdui/assets/tabs.css 定义一份，这里只排 Tabs 与面板里的字段。 */
-:is(.kxed-tabs, .kxed-tab-panel) {
-  display: grid;
-  gap: var(--kxed-space-4);
-}
+/* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都按 --kxed-form-row-gap / --kxed-form-col-gap 排布，同一张表单不出现两种疏密。 */
+.kxed-section-body, .kxed-fieldset-body, .kxed-tab-panel { display: grid; row-gap: var(--kxed-form-row-gap); column-gap: var(--kxed-form-col-gap); }
+.kxed-grid { display: grid; row-gap: var(--kxed-form-row-gap); column-gap: var(--kxed-form-col-gap); grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr)); }
+/* 页签的条与页签本身只在 sdui/assets/tabs.css 定义一份，这里只排 Tabs 容器。 */
+.kxed-tabs { display: grid; gap: var(--kxed-space-4); }
