@@ -855,6 +855,8 @@
   - 运行时与 SDK 的内部成员改为 `#` 私有，页面脚本读不到，例如 `$kxed.hooks`。`$kxed`、`$kxed.request` 与 `$kxed.fields` 不能再添加或改写属性，`window.Kxed.viewPatcher` 返回的实例不能再添加属性。
   - `$kxed` 可以直接写进 `x-data`，此前会报 `Maximum call stack size exceeded`。Alpine 不再代理 `$kxed`、视图补丁器和 `window.Kxed.clients` 的实例，界面要随客户端状态变化时用 `onState` 订阅。
 
+- **远端 CI 检查客户端 npm 包和 Vite 插件产物（仓库 CI）**。`@kxed/fluent`、`@kxed/solid` 与 `@kxed/game-*` 在 CI 里构建、类型检查并跑测试。Vite 插件另检查格式、lint 和测试，并核对重新打包的结果与仓库一致。使用框架的应用无需改动。
+
 - **内置样式写进 `@layer`，应用样式总是优先（`kxed-livecell`：`web`、`assets`；`kxed-plugins`：`settings`；`xtask`）**。迁移见[升级指南](docs/how-to/UPGRADING.md#内置样式进入层叠层)。
   - 层顺序为 `foundation, components, patterns, shell`。类名、文件名和页面外观不变。
   - 应用样式不进层，普通声明不论选择器权重和加载先后都优先于内置样式。`a {}`、`button {}` 这类宽选择器会改到内置组件，要限定范围。带 `!important` 时相反，内置样式里的会赢。
@@ -1494,17 +1496,14 @@
 
 ### 修复
 
-- **Fly 面板流撤权检查、角标合并窗口防死锁、`BoundPage` 全透传与表格列设置自动隐藏（`kxed-livecell`：`fly`、`sdui::table`）**。
-  - 面板与版本流撤权及角标防死锁：修复 `PanelPage` 与版本面板流式更新期间撤权检查绕过问题，确保撤销权限后立即停止后续流推送；修复导航角标与站内通知合并窗口下的死锁风险；`BoundPage` 补齐流订阅与 topic 消息全透传。
-  - 表格列设置按需显示：移除「超过 8 列强制显示列设置」的硬阈值，全部列默认显示且未开启列排序/固定、地址未带 `<表>_cols` 时自动隐藏列设置按钮，需强制保留时使用 `Table::with_column_settings()`。
+- **`vite plugin` 导出的 `kxed-vite.ts` 与插件源码一致（`kxed-plugins`：`vite`）**。内嵌的文件此前没有包含最新源码。现在 `server/build-id` 清单会写入 `entry`。启用 SSR 或要求 SSR 检查时，找不到入口产物会让构建报错，此前是静默跳过。已经导出过 `kxed-vite.ts` 的工程要重新运行 `vite plugin` 命令。
 
-- **SDUI 全站六路组件样式、布局、RTL、无障碍修复与正交能力补齐（`kxed-livecell`：`sdui`、`assets`）**。
-  - 布局与卡片容器（`Section`、`Card`、`Collapse`、`Wizard`、`Fieldset`）：`Card`/`CardSection` 省略空头尾并补齐显隐条件与列跨度；`Collapse` 修复 `separated` 根外观冲突与空 `extra` 槽位；`Section` 与 `Fieldset` 跳过空头槽位与空 `legend`；`Wizard` 补齐 `surface(...)`、显隐条件与步骤列数；`surface.css` 扩充嵌套 `auto` 容器降级范围。
-  - 详情页与只读展示（`Infolist`、`JsonView`、`Markdown`、`Timeline`）：`Infolist` 新增 `hint(...)` 并修复 `hidden_label` 槽位保留与可复制值行排版；`Markdown` 补齐代码块键盘滚动与表格横向滚动包裹；`Code` 复制按钮透传语种、`Tag` 关闭按钮带入标签文本，补齐 `Timeline`、RTL 与无障碍细节。
-  - 重型交互表单控件（`Repeater`、`KeyValue`、`Slider`、`CheckboxList` 及选择器/上传样式）：`Repeater` 表格模式无行动作时省略操作列；`Slider` 修复刻度标签渲染；修复 `KeyValue`、`CheckboxList` 及选择器、标签输入、时间选择、上传与图片墙样式。
-  - 表格、筛选与分页（`Table`、`Pagination`）：修复分组行、行控件、筛选弹窗/抽屉状态与数值区间筛选的字段级 `aria-label`，同步修复表格工具栏、筛选栏与分页样式和无障碍。
-  - 操作、菜单、弹窗与反馈（`Modal`、`SlideOver`、`Menu`、`Drawer`）：`SlideOver` 透传图标、页脚钩子与弹窗路径并固定校验错误区；`Drawer` 补齐 `icon(...)`；修复 `HoverCard`、菜单溢出、按钮加载态与通知反馈样式及无障碍。
-  - 导航、仪表盘、树、列表、媒体、版本对比与资源页：修复子导航、页头、语种与主题切换、图表驱动、`Tree`、`List`、`Avatar`/`Image` 及版本对比分栏/统一视图的样式与读屏无障碍缺口。
+- **Solid 应用模板和 Capacitor 示例可以用 npm 安装（`clients/solid`、`clients/capacitor`）**。两者此前用 `workspace:*` 声明依赖，npm 装不上。
+  - 模板改为依赖 npm 上的 `@kxed/solid`，Vite 插件从 `vite plugin` 命令导出的 `kxed-vite.ts` 导入，安装依赖前先导出它。步骤见 [`@kxed/solid` 说明](clients/solid/README.md)。
+  - 模板的服务端产物现在打进全部 npm 依赖，Web SSR 沙箱只能解析少数内置模块。照旧模板建的工程要在 `vite.config.ts` 里加上 `ssr.noExternal: true` 与 `ssr.target: 'webworker'`。
+  - Capacitor 示例经 `file:` 引用本地桥接包，安装前先构建桥接包。步骤见 [Capacitor 说明](clients/capacitor/README.md)。
+
+- **`createRpcQuery` 的 SSR 脱水数据不会再被读第二次（`@kxed/solid@0.0.19-alpha.3`）**。此前同名查询重新挂载时，可能再次拿到服务端渲染时的旧结果。`SsrDehydrationStore` 的 `get`、`set`、`consume`、`delete` 去掉了第二个参数 `legacyCallKey`，`snapshot()` 的结果不再带 `calls`。直接调用这些方法或读 `calls` 的代码要改。`initialCalls` 和页面里已有的 `calls` 数据照常读取。
 
 - **TiDB 会话预设与事务登记在受限变量账号下可用（`kxed-plugins`：`seaorm`）**。TiDB Cloud 普通账号没有 `RESTRICTED_VARIABLES_ADMIN`，设置或读取 `tidb_pessimistic_txn_fair_locking` 返回 `1227`。会话预设改为分开设置隔离级别与公平锁，公平锁返回 `1193` 或 `1227` 时只预设并校验 `READ COMMITTED`，该池按无公平锁状态登记；事务登记遇到 `1227` 与 `1193` 一样退回基础查询并缓存降级，不再把错误抛给调用方。
 
