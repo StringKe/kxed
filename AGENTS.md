@@ -21,7 +21,7 @@
 
 ## 远端 CI
 
-推送 `main` 后，GitHub Actions 运行 `CI` 与 `CI Fast (Shadow)`，覆盖全仓格式、Clippy、后端组合、跨包测试、示例、Livecell 前端和打包演练。需要在本地复现时，按[检查定义](tools/xtask/src/ci_fast/mod.rs)选择对应的 `cargo xtask ci-fast` 步骤。提交方无需阻塞等待全量结束。若远端报红，提交方须在当轮拉取日志、定位并修复，直到检查通过。
+推送 `main` 后，GitHub Actions 运行 `CI` 与 `CI Fast (Shadow)`，覆盖全仓格式、Clippy、后端组合、跨包测试、示例、Livecell 前端、客户端 npm 包、Vite 插件产物和打包演练。需要在本地复现时，按[检查定义](tools/xtask/src/ci_fast/mod.rs)选择对应的 `cargo xtask ci-fast` 步骤。提交方无需阻塞等待全量结束。若远端报红，提交方须在当轮拉取日志、定位并修复，直到检查通过。
 
 ## 启用本地 Git 钩子
 

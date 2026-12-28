@@ -191,6 +191,40 @@ jobs:
           echo "${changes}"
           test -z "${changes}"
 
+  vite-plugin:
+    name: Verify Vite Plugin Bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: crates/plugins/assets/vite-plugin/package-lock.json
+
+      - name: Install dependencies
+        working-directory: crates/plugins/assets/vite-plugin
+        run: npm ci
+
+      - name: Check formatting, lint, tests, and bundle
+        working-directory: crates/plugins/assets/vite-plugin
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/vp check
+          ./node_modules/.bin/vp test run
+          ./node_modules/.bin/vp pack
+
+      - name: Verify vite-plugin dist is up to date
+        run: |
+          set -euo pipefail
+          changes="$(git status --porcelain --untracked-files=all -- crates/plugins/assets/vite-plugin/dist)"
+          echo "${changes}"
+          test -z "${changes}"
+
   client-packages:
     name: Verify Client NPM Packages
     runs-on: ubuntu-latest

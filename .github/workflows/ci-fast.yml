@@ -296,6 +296,37 @@ jobs:
           echo "${changes}"
           test -z "${changes}"
 
+  vite-plugin:
+    name: Verify Vite Plugin Bundle
+    needs: fast-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: crates/plugins/assets/vite-plugin/package-lock.json
+      - name: Install dependencies
+        working-directory: crates/plugins/assets/vite-plugin
+        run: npm ci
+      - name: Check formatting, lint, tests, and bundle
+        working-directory: crates/plugins/assets/vite-plugin
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/vp check
+          ./node_modules/.bin/vp test run
+          ./node_modules/.bin/vp pack
+      - name: Verify vite-plugin dist is up to date
+        run: |
+          set -euo pipefail
+          changes="$(git status --porcelain --untracked-files=all -- crates/plugins/assets/vite-plugin/dist)"
+          echo "${changes}"
+          test -z "${changes}"
+
   client-packages:
     name: Verify Client NPM Packages
     needs: fast-gates
@@ -356,6 +387,7 @@ jobs:
       - rpc-ts-client
       - livecell-web
       - client-packages
+      - vite-plugin
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -374,6 +406,7 @@ jobs:
           RESULT_RPC_TS_CLIENT: ${{ needs.rpc-ts-client.result }}
           RESULT_LIVECELL_WEB: ${{ needs.livecell-web.result }}
           RESULT_CLIENT_PACKAGES: ${{ needs.client-packages.result }}
+          RESULT_VITE_PLUGIN: ${{ needs.vite-plugin.result }}
         run: |
           set -euo pipefail
           REQUIRED_JOBS=(
@@ -390,6 +423,7 @@ jobs:
             "rpc-ts-client:RESULT_RPC_TS_CLIENT"
             "livecell-web:RESULT_LIVECELL_WEB"
             "client-packages:RESULT_CLIENT_PACKAGES"
+            "vite-plugin:RESULT_VITE_PLUGIN"
           )
           failed=0
           {
