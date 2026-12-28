@@ -11,7 +11,7 @@ pub struct Tag {
     size: Closure<Size>,
     close_action: Option<Closure<String>>,
     close_arguments: Closure<Vec<Value>>,
-    close_label: Closure<String>,
+    close_label: Option<Closure<String>>,
 }
 
 impl Tag {
@@ -22,7 +22,7 @@ impl Tag {
             size: Closure::value(Size::Sm),
             close_action: None,
             close_arguments: Closure::value(Vec::new()),
-            close_label: crate::sdui::i18n::msg("sdui-remove-tag"),
+            close_label: None,
         }
     }
 
@@ -39,12 +39,12 @@ impl Tag {
     }
 
     pub fn close_label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.close_label = label.into_closure();
+        self.close_label = Some(label.into_closure());
         self
     }
 
     /// 移除键几何照 Mantine Pill，但保持可 Tab 聚焦：独立 Tag 不在输入框里，没有 Backspace 这类键盘替代操作。
-    fn close_button(&self, action: &str, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
+    fn close_button(&self, action: &str, content: &str, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
         let mut extra = AttrBag::new()
             .class(ElementKind::TAG_CLOSE.default_classes())
             .data("livecell-click", action);
@@ -53,8 +53,19 @@ impl Tag {
             let params = serde_json::to_string(&arguments).expect("tag close arguments serialize");
             extra = extra.data("livecell-params", params);
         }
+        let aria_label = match &self.close_label {
+            Some(label) => label.get(ctx),
+            None => {
+                let base = ctx.sdui("sdui-remove-tag");
+                if content.is_empty() {
+                    base
+                } else {
+                    format!("{base}: {content}")
+                }
+            }
+        };
         crate::sdui::close_button(
-            self.close_label.get(ctx),
+            aria_label,
             Size::Md,
             crate::sdui::CloseVariant::Transparent,
             extra,
@@ -70,7 +81,7 @@ impl Tag {
             <span class={&class} data-kxed-size={size}>
                 {&content}
                 @if let Some(action) = &action {
-                    {self.close_button(action, ctx)}
+                    {self.close_button(action, &content, ctx)}
                 }
             </span>
         };

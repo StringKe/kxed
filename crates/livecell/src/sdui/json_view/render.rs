@@ -47,7 +47,7 @@ pub(crate) fn render_json_in(
     let truncated = walker.truncated;
     let truncated_label = shown(&view.truncated_label);
     view! {
-        <div class={view_class} role="group" aria-label={label}>
+        <div class={view_class} role="group" aria-label={label} dir="ltr">
             <ul class={tree_class}>{PreEscaped(&root_html)}</ul>
             @if truncated {
                 <p class={note_class} data-json-truncated="true">{truncated_label}</p>
@@ -121,8 +121,8 @@ impl Walker<'_, '_> {
             buf,
             view! {
                 <li class={node_class} data-json-path={path}>
-                    {PreEscaped(&copy_html)}
                     <div class="kxed-json-line">{PreEscaped(&line_html)}</div>
+                    {PreEscaped(&copy_html)}
                 </li>
             },
         );

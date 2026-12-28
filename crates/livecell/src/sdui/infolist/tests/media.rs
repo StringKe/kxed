@@ -93,7 +93,7 @@ fn color_entries_render_a_swatch_only_for_allowlisted_colours() {
         infolist.entry(ColorEntry::make("brand"))
     });
     assert!(safe.contains(concat!(
-        "<span class=\"kxed-infolist-color\" role=\"img\" aria-label=\"#ff0000\" ",
+        "<span class=\"kxed-infolist-color\" aria-hidden=\"true\" ",
         "style=\"background:#ff0000\"></span> #ff0000"
     )));
 

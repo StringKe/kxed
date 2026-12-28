@@ -30,7 +30,7 @@ fn code_block_carries_its_language_and_escapes_content() {
         html.starts_with("<div class=\"kxed-code-block\">"),
         "{html}"
     );
-    assert!(html.contains("<pre class=\"kxed-code-pre\" data-language=\"html\">"));
+    assert!(html.contains("<pre class=\"kxed-code-pre\" tabindex=\"0\" data-language=\"html\">"));
     assert!(
         html.contains("<code>&lt;img src=x onerror=alert(1)&gt;</code>"),
         "{html}"
@@ -48,4 +48,18 @@ fn copyable_block_carries_the_raw_text_for_the_clipboard_and_skips_when_empty() 
 
     let empty = Code::block("").copyable().render_to_string();
     assert!(!empty.contains("data-kxed-copy-button"));
+}
+
+#[test]
+fn copyable_block_forwards_locale_context_to_copy_button() {
+    use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::{RenderCtx, SchemaComponentExt};
+
+    let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();
+    let page = RenderCtx::new("p", 0).with_locale(&zh, None);
+    let ctx = ClosureCtx::empty().with_page_language(page);
+    let html = Code::block("fn main() {}")
+        .copyable()
+        .render_schema_to_string(&ctx);
+    assert!(html.contains("data-kxed-copy-done=\"已复制\""), "{html}");
 }

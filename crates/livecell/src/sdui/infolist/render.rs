@@ -1,14 +1,12 @@
-//! 把一个 entry 渲染成 `<dl>` 里的一组：wrapper 承载 chrome 与排版，`<dt>` 是 label 与它的四个槽，`<dd>` 是值、装饰、四个内容槽、复制按钮与 helper，tooltip 是包在值外的 SDUI Tooltip。
+//! 把一个 entry 渲染成 `<dl>` 里的一组：wrapper 承载 chrome 与排版，`<dt>` 是 label、tooltip、hint 与它的四个槽，`<dd>` 是值、装饰、四个内容槽、复制按钮与 helper。
 
 use super::InfolistEntry;
 use super::chrome::{Entry, PreparedEntry};
 use crate::sdui::actions::CopyButton;
-use crate::sdui::overlay::hashed_key;
+use crate::sdui::overlay::{hashed_key, help_mark};
 use crate::sdui::schema::IconPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, shape};
-use crate::sdui::{
-    AttrBag, AttrBagExt, RenderSink, Tooltip, push_assets, push_style, render_with_assets,
-};
+use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_assets, push_style, render_with_assets};
 
 /// inline 是每个 entry 一个布尔开关，与 `EntryAlign` 同理写成 inline style，不为它新增 utility class；CSS 只保留 label 堆叠在值上方这一种默认排版。
 const INLINE_STYLE: &str = "display:flex;flex-wrap:wrap;align-items:baseline;column-gap:0.5rem";
@@ -50,7 +48,7 @@ pub(super) fn entry_content(
         return;
     }
     write_decorated(chrome, ctx, |s| entry.value(&prepared, s), sink);
-    if chrome.copyable.get(ctx) {
+    if !entry.has_own_copy_button() && chrome.copyable.get(ctx) {
         write_copy_button(&prepared, sink);
     }
     push_assets(sink, &chrome.assets);
@@ -61,32 +59,47 @@ fn write_value(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>, sink: &m
     let ctx = prepared.ctx();
     let slots = &chrome.slots;
     let attrs = value_attributes(chrome, ctx);
+    let has_copy =
+        !entry.has_own_copy_button() && chrome.copyable.get(ctx) && !prepared.state().is_empty();
+    let has_value_row = slots.before_content.is_some() || slots.after_content.is_some() || has_copy;
     let body = crate::Lazy::new(|sink: &mut RenderSink<'_>| {
-        write_slots(
-            &[
-                (ElementKind::SLOT_ABOVE_CONTENT, &slots.above_content),
-                (ElementKind::SLOT_BEFORE_CONTENT, &slots.before_content),
-            ],
+        write_slot(
+            ElementKind::SLOT_ABOVE_CONTENT,
+            &slots.above_content,
             ctx,
             sink,
         );
-        write_with_tooltip(
-            chrome,
-            ctx,
-            |s| write_decorated(chrome, ctx, |inner| entry.value(prepared, inner), s),
-            sink,
-        );
-        write_slots(
-            &[
-                (ElementKind::SLOT_AFTER_CONTENT, &slots.after_content),
-                (ElementKind::SLOT_BELOW_CONTENT, &slots.below_content),
-            ],
-            ctx,
-            sink,
-        );
-        if chrome.copyable.get(ctx) {
-            write_copy_button(prepared, sink);
+        if has_value_row {
+            let row = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+                write_slot(
+                    ElementKind::SLOT_BEFORE_CONTENT,
+                    &slots.before_content,
+                    ctx,
+                    s,
+                );
+                write_decorated(chrome, ctx, |inner| entry.value(prepared, inner), s);
+                if has_copy {
+                    write_copy_button(prepared, s);
+                }
+                write_slot(
+                    ElementKind::SLOT_AFTER_CONTENT,
+                    &slots.after_content,
+                    ctx,
+                    s,
+                );
+            });
+            sink.render(crate::view! {
+                <div class="kxed-infolist-entry-value-row">{&row}</div>
+            });
+        } else {
+            write_decorated(chrome, ctx, |inner| entry.value(prepared, inner), sink);
         }
+        write_slot(
+            ElementKind::SLOT_BELOW_CONTENT,
+            &slots.below_content,
+            ctx,
+            sink,
+        );
         write_helper(chrome, ctx, sink);
     });
     sink.render(crate::view! {
@@ -226,70 +239,60 @@ fn value_attributes(entry: &Entry, ctx: &ClosureCtx<'_>) -> AttrBag {
 
 fn write_label(entry: &Entry, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
     let slots = &entry.slots;
-    // `<dl>` 要求每个 dd 都有配对的 dt，隐藏 label 因此只做视觉隐藏，不删节点。
     let base = ElementKind::INFOLIST_ENTRY_LABEL.default_classes();
-    let class = if entry.hidden_label.get(ctx) {
-        format!("{base} kxed-sr-only")
-    } else {
-        base.to_string()
-    };
+    let hidden = entry.hidden_label.get(ctx);
     let label_text = entry.label_text(ctx);
-    let before = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        write_slots(
-            &[
-                (ElementKind::SLOT_ABOVE_LABEL, &slots.above_label),
-                (ElementKind::SLOT_BEFORE_LABEL, &slots.before_label),
-            ],
-            ctx,
-            s,
-        );
-    });
-    let after = crate::Lazy::new(|s: &mut RenderSink<'_>| {
-        write_slots(
-            &[
-                (ElementKind::SLOT_AFTER_LABEL, &slots.after_label),
-                (ElementKind::SLOT_BELOW_LABEL, &slots.below_label),
-            ],
-            ctx,
-            s,
-        );
-    });
-    sink.render(crate::view! {
-        <dt class={&class}>{&before}{&label_text}{&after}</dt>
-    });
-}
-
-/// tooltip 包在 `<dd>` 里的值外：`<dl>` 的分组 div 只能放 dt 与 dd，说明面板不能挂在 wrapper 上；值是链接时说明关联到链接，否则包一层补了 `tabindex` 的 span 让键盘用户也能触发。
-/// id 由 entry 名、作用域与说明导出，同一段说明挂在几个 entry 上时 id 不重复。
-fn write_with_tooltip(
-    entry: &Entry,
-    ctx: &ClosureCtx<'_>,
-    render_content: impl FnOnce(&mut RenderSink<'_>),
-    sink: &mut RenderSink<'_>,
-) {
-    let Some(text) = entry.tooltip.as_ref().map(|tooltip| tooltip.get(ctx)) else {
-        render_content(sink);
-        return;
+    let non_empty = |c: &Option<crate::sdui::schema::Closure<String>>| {
+        c.as_ref().map(|v| v.get(ctx)).filter(|t| !t.is_empty())
     };
-    if text.is_empty() {
-        render_content(sink);
+    let (tooltip, hint) = (non_empty(&entry.tooltip), non_empty(&entry.hint));
+    let has_extras = tooltip.is_some()
+        || hint.is_some()
+        || slots.above_label.is_some()
+        || slots.before_label.is_some()
+        || slots.after_label.is_some()
+        || slots.below_label.is_some();
+    if !has_extras {
+        let class = if hidden {
+            format!("{base} kxed-sr-only")
+        } else {
+            base.to_string()
+        };
+        sink.render(crate::view! { <dt class={&class}>{&label_text}</dt> });
         return;
     }
-    let (val_html, val_assets) = render_with_assets(render_content);
-    let key = format!(
-        "entry-{}",
-        hashed_key(&format!("{}\u{0}{}\u{0}{text}", ctx.scope(), entry.name))
-    );
-    let tooltip = if val_html.starts_with("<a ") {
-        Tooltip::raw_html(text, val_html)
-    } else {
-        Tooltip::raw_html(text, format!("<span>{val_html}</span>")).focusable()
-    };
-    tooltip
-        .key(key)
-        .class(ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes())
-        .render_schema(ctx, sink);
-    sink.assets.extend_assets(&val_assets);
+    let (label_text, tooltip, hint) = (label_text.as_str(), tooltip.as_deref(), hint.as_deref());
+    let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+        write_slot(ElementKind::SLOT_ABOVE_LABEL, &slots.above_label, ctx, s);
+        let row = crate::Lazy::new(|rs: &mut RenderSink<'_>| {
+            write_slot(ElementKind::SLOT_BEFORE_LABEL, &slots.before_label, ctx, rs);
+            if hidden {
+                rs.render(crate::view! { <span class="kxed-sr-only">{label_text}</span> });
+            } else {
+                rs.buf.push_escaped(label_text);
+            }
+            if let Some(text) = tooltip {
+                let key = format!(
+                    "entry-{}",
+                    hashed_key(&format!("{}\u{0}{}\u{0}{text}", ctx.scope(), entry.name))
+                );
+                help_mark(text.to_owned(), key, ctx)
+                    .class(ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes())
+                    .render_schema(ctx, rs);
+            }
+            write_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, rs);
+            if let Some(hint) = hint {
+                let hint_class = format!(
+                    "{} kxed-infolist-entry-hint",
+                    ElementKind::HINT.default_classes()
+                );
+                rs.render(crate::view! { <span class={&hint_class}>{hint}</span> });
+            }
+        });
+        s.render(crate::view! { <div class="kxed-infolist-entry-label-row">{&row}</div> });
+        write_slot(ElementKind::SLOT_BELOW_LABEL, &slots.below_label, ctx, s);
+    });
+    sink.render(crate::view! { <dt class={base}>{&body}</dt> });
 }
 
 /// helper 是值的说明而不是 entry 的独立内容，因此跟着值留在 `<dd>` 里，屏幕阅读器读完值就接着读到它。
@@ -307,7 +310,7 @@ fn write_helper(entry: &Entry, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) 
 }
 
 /// 复制按钮是纯客户端行为：点击由 document 上的委托处理，不依赖祖先组件，也不回传服务端；复制的是记录原文，不是 entry 格式化之后的展示文本。
-fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
+pub(crate) fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
     let text = prepared.state();
     if text.is_empty() {
         return;
@@ -321,13 +324,11 @@ fn write_copy_button(prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         .render_with_context(prepared.ctx(), sink);
 }
 
-/// 槽位与字段外壳同形：八个槽都是 `<div>`，行内槽的横排由 `.kxed-slot-*` 的 inline-flex 决定。
-fn write_slots(
-    slots: &[(ElementKind, &Option<crate::sdui::SchemaSlot>)],
+fn write_slot(
+    kind: ElementKind,
+    slot: &Option<crate::sdui::SchemaSlot>,
     ctx: &ClosureCtx<'_>,
     sink: &mut RenderSink<'_>,
 ) {
-    for &(kind, slot) in slots {
-        crate::sdui::schema::render_wrapped_slot(kind.default_classes(), slot, ctx, sink);
-    }
+    crate::sdui::schema::render_wrapped_slot(kind.default_classes(), slot, ctx, sink);
 }

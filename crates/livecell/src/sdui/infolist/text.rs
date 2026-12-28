@@ -217,7 +217,12 @@ impl InfolistEntry for TextEntry {
             return;
         }
         if self.markdown {
-            crate::sdui::markdown_body(&text).render_to(sink);
+            let body = crate::sdui::markdown_body(&text);
+            if body.is_empty() {
+                prepared.placeholder(sink);
+            } else {
+                body.render_to(sink);
+            }
             return;
         }
         if self.viewer_time_zone && self.text.is_none() {

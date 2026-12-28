@@ -18,6 +18,11 @@ macro_rules! entry_common_builders {
                 self.entry.hidden_label = hidden.into_closure();
                 self
             }
+            /// 显示在 label 行尾的次要提示文字，与表单 `Field::hint` 对齐。
+            pub fn hint(mut self, hint: impl $crate::sdui::IntoClosure<String>) -> Self {
+                self.entry.hint = Some(hint.into_closure());
+                self
+            }
             pub fn helper_text(mut self, text: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.entry.helper_text = Some(text.into_closure());
                 self

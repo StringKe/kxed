@@ -238,7 +238,7 @@ impl InfolistEntry for ColorEntry {
         let class = ElementKind::INFOLIST_COLOR.default_classes();
         let style = format!("background:{color}");
         sink.render(crate::view! {
-            <span class={class} role="img" aria-label={color} style={&style}></span>
+            <span class={class} aria-hidden="true" style={&style}></span>
             " "
             {color}
         });

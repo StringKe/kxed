@@ -77,12 +77,12 @@
   align-items: stretch;
 }
 
-.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-label,
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-label:not(.kxed-sr-only),
 .kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-value {
   padding: var(--kxed-infolist-pad);
 }
 
-.kxed-infolist[data-kxed-surface="card"].kxed-infolist-horizontal .kxed-infolist-entry-label {
+.kxed-infolist[data-kxed-surface="card"].kxed-infolist-horizontal .kxed-infolist-entry-label:not(.kxed-sr-only) {
   border-inline-end: 1px solid var(--kxed-divider);
 }
 

@@ -46,6 +46,7 @@ pub use list::ListEntry;
 pub use media::{ColorEntry, IconEntry, ImageEntry};
 pub use money::MoneyEntry;
 pub use number::NumberEntry;
+pub(crate) use render::write_copy_button;
 pub use repeatable::{RepeatableColumn, RepeatableEntry};
 pub use split::Split;
 pub use text::TextEntry;
@@ -57,6 +58,11 @@ pub trait InfolistEntry: Send + Sync + 'static {
     fn entry(&self) -> &Entry;
 
     fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>);
+
+    /// 条目自己把复制键放进内部相对定位容器（如代码块、JSON 块）时返回 `true`，外壳不再在值行外额外追加复制键。
+    fn has_own_copy_button(&self) -> bool {
+        false
+    }
 }
 
 impl InfolistEntry for Box<dyn InfolistEntry> {
@@ -66,6 +72,10 @@ impl InfolistEntry for Box<dyn InfolistEntry> {
 
     fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         (**self).value(prepared, sink);
+    }
+
+    fn has_own_copy_button(&self) -> bool {
+        (**self).has_own_copy_button()
     }
 }
 

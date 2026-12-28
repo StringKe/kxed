@@ -45,14 +45,15 @@ fn tooltips_ride_with_the_value_and_urls_pass_the_scheme_allowlist() {
     });
 
     let tooltip = ElementKind::INFOLIST_ENTRY_TOOLTIP.default_classes();
-    let value = html
-        .split("<dd ")
-        .find(|dd| dd.contains("a@b.c"))
-        .expect("email value");
-    assert!(value.contains(tooltip), "{value}");
-    assert!(value.contains("tabindex=\"0\">a@b.c</span>"), "{value}");
-    assert!(value.contains(">Primary address</span>"), "{value}");
-    assert!(value.contains("role=\"tooltip\""), "{value}");
+    let label = html
+        .split("<dt ")
+        .find(|dt| dt.contains("Email"))
+        .expect("email label");
+    assert!(label.contains("kxed-infolist-entry-label-row"), "{label}");
+    assert!(label.contains(tooltip), "{label}");
+    assert!(label.contains("kxed-field-tooltip"), "{label}");
+    assert!(label.contains(">Primary address<"), "{label}");
+    assert!(label.contains("role=\"tooltip\""), "{label}");
     assert!(
         html.contains("<a class=\"kxed-link\" data-livecell-navigate=\"\" href=\"/docs\">x</a>")
     );
@@ -190,28 +191,107 @@ fn the_eight_content_slots_render_inside_the_label_and_the_value() {
         )
     });
 
-    assert!(html.contains(&format!(
-        concat!(
-            "<dt class=\"kxed-infolist-entry-label\">",
-            "<div class=\"{}\">AL</div><div class=\"{}\">BL</div>Id",
-            "<div class=\"{}\">FL</div><div class=\"{}\">UL</div></dt>"
-        ),
-        ElementKind::SLOT_ABOVE_LABEL.default_classes(),
-        ElementKind::SLOT_BEFORE_LABEL.default_classes(),
-        ElementKind::SLOT_AFTER_LABEL.default_classes(),
-        ElementKind::SLOT_BELOW_LABEL.default_classes(),
-    )));
-    assert!(html.contains(&format!(
-        concat!(
-            "<dd class=\"kxed-infolist-entry-value\">",
-            "<div class=\"{}\">AC</div><div class=\"{}\">BC</div>7",
-            "<div class=\"{}\">FC</div><div class=\"{}\">UC</div></dd>"
-        ),
-        ElementKind::SLOT_ABOVE_CONTENT.default_classes(),
-        ElementKind::SLOT_BEFORE_CONTENT.default_classes(),
-        ElementKind::SLOT_AFTER_CONTENT.default_classes(),
-        ElementKind::SLOT_BELOW_CONTENT.default_classes(),
-    )));
+    assert!(
+        html.contains(&format!(
+            concat!(
+                "<dt class=\"kxed-infolist-entry-label\">",
+                "<div class=\"{}\">AL</div>",
+                "<div class=\"kxed-infolist-entry-label-row\">",
+                "<div class=\"{}\">BL</div>Id<div class=\"{}\">FL</div>",
+                "</div>",
+                "<div class=\"{}\">UL</div></dt>"
+            ),
+            ElementKind::SLOT_ABOVE_LABEL.default_classes(),
+            ElementKind::SLOT_BEFORE_LABEL.default_classes(),
+            ElementKind::SLOT_AFTER_LABEL.default_classes(),
+            ElementKind::SLOT_BELOW_LABEL.default_classes(),
+        )),
+        "{html}"
+    );
+    assert!(
+        html.contains(&format!(
+            concat!(
+                "<dd class=\"kxed-infolist-entry-value\">",
+                "<div class=\"{}\">AC</div>",
+                "<div class=\"kxed-infolist-entry-value-row\">",
+                "<div class=\"{}\">BC</div>7<div class=\"{}\">FC</div>",
+                "</div>",
+                "<div class=\"{}\">UC</div></dd>"
+            ),
+            ElementKind::SLOT_ABOVE_CONTENT.default_classes(),
+            ElementKind::SLOT_BEFORE_CONTENT.default_classes(),
+            ElementKind::SLOT_AFTER_CONTENT.default_classes(),
+            ElementKind::SLOT_BELOW_CONTENT.default_classes(),
+        )),
+        "{html}"
+    );
+}
+
+#[test]
+fn hidden_label_preserves_label_slots_and_hint_renders_in_label_row() {
+    let html = render(json!({"id": 7}), |infolist| {
+        infolist.entry(
+            TextEntry::make("id")
+                .hidden_label()
+                .above_label("AL")
+                .before_label("BL")
+                .after_label("FL")
+                .below_label("UL")
+                .hint("Optional"),
+        )
+    });
+
+    assert!(
+        html.contains("<dt class=\"kxed-infolist-entry-label\">"),
+        "{html}"
+    );
+    assert!(
+        !html.contains("<dt class=\"kxed-infolist-entry-label kxed-sr-only\">"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-sr-only\">Id</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-hint kxed-infolist-entry-hint\">Optional</span>"),
+        "{html}"
+    );
+    assert!(html.contains(">AL</div>"), "{html}");
+    assert!(html.contains(">BL</div>"), "{html}");
+    assert!(html.contains(">FL</div>"), "{html}");
+    assert!(html.contains(">UL</div>"), "{html}");
+}
+
+#[test]
+fn copyable_value_row_keeps_block_slots_and_helper_outside_the_row() {
+    let html = render(json!({"token": "abc"}), |infolist| {
+        infolist.entry(
+            TextEntry::make("token")
+                .above_content("AC")
+                .before_content("BC")
+                .after_content("FC")
+                .below_content("UC")
+                .copyable()
+                .helper_text("Keep secret"),
+        )
+    });
+
+    let ac = html.find(">AC</div>").expect("above_content");
+    let row_start = html
+        .find("<div class=\"kxed-infolist-entry-value-row\">")
+        .expect("value row");
+    let bc = html.find(">BC</div>").expect("before_content");
+    let copy = html.find("data-kxed-copy-button").expect("copy button");
+    let fc = html.find(">FC</div>").expect("after_content");
+    let uc = html.find(">UC</div>").expect("below_content");
+    let helper = html
+        .find("<p class=\"kxed-infolist-entry-helper\">Keep secret</p>")
+        .expect("helper");
+    assert!(
+        ac < row_start && row_start < bc && bc < copy && copy < fc && fc < uc && uc < helper,
+        "{html}"
+    );
 }
 
 /// 跨列只写自定义属性，`grid-column` 留给断点规则，否则 inline 声明会盖掉整条断点链。

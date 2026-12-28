@@ -44,3 +44,11 @@ fn closable_tag_reports_its_action_and_arguments_and_escapes_text() {
     // 独立 Tag 不在输入框里，移除键留在 Tab 序中。
     assert!(!html.contains("tabindex=\"-1\""), "{html}");
 }
+
+#[test]
+fn default_closable_tag_includes_tag_text_in_close_aria_label() {
+    let html = Tag::make("Urgent")
+        .close_action("removeTag")
+        .render_to_string();
+    assert!(html.contains("aria-label=\"Remove tag: Urgent\""), "{html}");
+}

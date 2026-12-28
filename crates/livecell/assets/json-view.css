@@ -1,12 +1,12 @@
 /* 只读 JSON 树。等宽排版，嵌套层靠左侧缩进与细线区分；复制键靠右常显，Tab 顺序不受影响。取值颜色读语义 text token。 */
 
 .kxed-json {
-  position: relative;
   display: grid;
   gap: var(--kxed-space-1);
   min-width: 0;
-  padding-inline-end: calc(var(--kxed-icon-button-xs) + var(--kxed-space-2));
   overflow-x: auto;
+  direction: ltr;
+  unicode-bidi: isolate;
   font-family: var(--kxed-font-mono);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
@@ -27,7 +27,10 @@
 }
 
 .kxed-json-node {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--kxed-space-2);
 }
 
 .kxed-json-line {
@@ -97,8 +100,8 @@
   color: var(--kxed-warning-text);
 }
 
-/* 复制键常显（触屏没有悬停），槽位只负责把它放到行尾。 */
+/* 复制键常显（触屏没有悬停），通过行内 Grid 排在行尾，横滚时不遮挡正文，Tab 顺序与视觉一致。 */
 .kxed-json-copy {
-  position: absolute;
-  inset-inline-end: 0;
+  justify-self: end;
+  align-self: start;
 }

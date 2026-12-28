@@ -46,12 +46,12 @@ fn boolean_entries_pick_an_icon_and_a_semantic_colour_per_state() {
     );
 
     assert!(html.contains(&format!(
-        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><svg",
+        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><span aria-hidden=\"true\"><svg",
         Color::Success.class()
     )));
     assert!(html.contains("<span>true</span></span>"), "{html}");
     assert!(html.contains(&format!(
-        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><svg",
+        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><span aria-hidden=\"true\"><svg",
         Color::Gray.class()
     )));
     assert!(html.contains("<span>false</span></span>"), "{html}");
@@ -71,7 +71,7 @@ fn boolean_entries_take_product_icons_labels_and_colours() {
     });
 
     assert!(html.contains(&format!(
-        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\">Y<span>Enabled</span></span>",
+        "<span class=\"kxed-badge kxed-infolist-boolean {}\" data-variant=\"light\"><span aria-hidden=\"true\">Y</span><span>Enabled</span></span>",
         Color::Primary.class()
     )));
 }
@@ -125,6 +125,7 @@ fn code_entries_keep_whitespace_and_still_escape_the_record() {
     );
 
     assert!(html.contains(concat!(
+        "<div class=\"kxed-infolist-code-box\">",
         "<span class=\"kxed-infolist-code-language\">html</span>",
         "<pre class=\"kxed-infolist-code\" tabindex=\"0\" data-language=\"html\">",
         "<code>&lt;script&gt;\n  alert(1)</code></pre>"

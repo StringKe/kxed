@@ -23,6 +23,7 @@ fn numeric_indicator_caps_at_max_and_shows_zero_unless_hidden() {
         .max(99)
         .render_to_string();
     assert!(over.contains("<!--kx:t-->99+<!--/kx:t--></span>"), "{over}");
+    assert_eq!(attribute(&over, "aria-hidden"), None, "{over}");
 
     let zero_hidden = Indicator::make(SchemaNode::view("Bell"))
         .value(0u64)
@@ -55,5 +56,6 @@ fn accessible_label_is_screen_reader_only_and_escaped() {
         .render_to_string();
     assert!(html.contains("kxed-sr-only"));
     assert!(html.contains("3 &lt;unread&gt;"));
+    assert_eq!(attribute(&html, "aria-hidden"), Some("true"), "{html}");
     assert_eq!(attribute(&html, "data-placement"), Some("bottom-start"));
 }

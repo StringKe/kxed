@@ -57,7 +57,7 @@ impl Code {
         self
     }
 
-    pub(super) fn view(&self, ctx: &ClosureCtx<'_>) -> impl RenderSsr {
+    pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let text = self.text.get(ctx);
         let block = self.block;
         let syntax = self
@@ -76,13 +76,13 @@ impl Code {
                         CopyButton::make(text.as_str())
                             .label(label.as_str())
                             .copied_label(copied.as_str())
-                            .render_with_context(&ClosureCtx::empty(), sink)
+                            .render_with_context(ctx, sink)
                     }))
                 });
                 let (text, syntax) = (&text, syntax.as_deref());
                 sink.render(view! {
                     <div class="kxed-code-block">
-                        <pre class="kxed-code-pre" data-language={syntax}>
+                        <pre class="kxed-code-pre" tabindex="0" data-language={syntax}>
                             <code>{text.as_str()}</code>
                         </pre>
                         @if let Some(button) = &button {

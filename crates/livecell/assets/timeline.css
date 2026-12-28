@@ -97,6 +97,12 @@
   color: var(--kxed-dot, var(--kxed-role-bg, var(--kxed-text)));
 }
 
+/* :where 特异度为零，挡掉祖先 .kxed-color-* 继承来的色阶与角色变量，不影响圆点自身的 .kxed-color-*。 */
+:where(.kxed-timeline-dot) {
+  --kxed-tone-6: initial;
+  --kxed-role-bg: initial;
+}
+
 /* 色阶色（Gray、Red 等）的 filled 底色在暗色下压到 8、9 档，落在深色卡片上看不见；圆点只描边，改取中间的 6 档。语义色没有 tone-6，--kxed-dot 在那里无效，落回 role-bg。 */
 .kxed-timeline-dot {
   --kxed-dot: var(--kxed-tone-6);
@@ -125,6 +131,10 @@
   overflow-wrap: anywhere;
 }
 
+.kxed-timeline-item:last-child > .kxed-timeline-content {
+  padding-block-end: 0;
+}
+
 .kxed-timeline-title {
   margin-block-end: calc(var(--kxed-timeline-title-gap) - var(--kxed-space-1));
   font-weight: var(--kxed-font-weight-medium);
@@ -142,7 +152,8 @@
     grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
   }
 
-  .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-content {
+  .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-content,
+  .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-label {
     text-align: start;
   }
 }

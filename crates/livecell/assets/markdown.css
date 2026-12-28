@@ -141,8 +141,8 @@ textarea.kxed-markdown-editor {
   line-height: var(--kxed-line-height-lg);
 }
 
-/* 详情卡片里的正文挂在分节标题之下，正文自己的一二级标题不能比卡片标题大。 */
-.kxed-infolist .kxed-markdown-body :is(h1, h2) {
+/* 详情卡片里的正文挂在分节标题之下，正文各级标题同步收敛到 sm，避免 h3 大于 h1/h2。 */
+.kxed-infolist .kxed-markdown-body :is(h1, h2, h3) {
   border-bottom: 0;
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
@@ -208,28 +208,45 @@ textarea.kxed-markdown-editor {
 
 .kxed-markdown-body code {
   padding: var(--kxed-space-half) var(--kxed-space-1);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-subtle);
+  background: var(--kxed-code-bg);
   font-family: var(--kxed-font-mono);
   font-size: var(--kxed-font-size-xs);
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .kxed-markdown-body pre {
   margin: 0 0 var(--kxed-space-3);
   overflow-x: auto;
   padding: var(--kxed-space-3) var(--kxed-space-4);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-subtle);
+  background: var(--kxed-code-bg);
   line-height: var(--kxed-line-height-xs);
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 .kxed-markdown-body pre code {
   display: block;
   padding: 0;
+  border: 0;
   border-radius: 0;
   background: none;
   font-size: var(--kxed-font-size-xs);
   white-space: pre;
+}
+
+.kxed-markdown-table-wrap {
+  max-width: 100%;
+  margin: 0 0 var(--kxed-space-3);
+  overflow-x: auto;
+}
+
+.kxed-markdown-table-wrap > table {
+  margin-bottom: 0;
 }
 
 .kxed-markdown-body table {

@@ -34,6 +34,10 @@ impl InfolistEntry for CodeEntry {
         &self.entry
     }
 
+    fn has_own_copy_button(&self) -> bool {
+        true
+    }
+
     fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let text = prepared.state();
         if text.is_empty() {
@@ -46,11 +50,22 @@ impl InfolistEntry for CodeEntry {
             .as_ref()
             .map(|syntax| syntax.get(prepared.ctx()))
             .filter(|syntax| !syntax.is_empty());
-        if let Some(syntax) = &syntax {
-            write_language(syntax, sink);
-        }
+        let copyable = prepared.entry().copyable.get(prepared.ctx());
+        let text = text.as_str();
+        let syntax = syntax.as_deref();
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(syntax) = syntax {
+                write_language(syntax, s);
+            }
+            s.render(crate::view! {
+                <pre class={class} tabindex="0" data-language={syntax}><code>{text}</code></pre>
+            });
+            if copyable {
+                super::write_copy_button(prepared, s);
+            }
+        });
         sink.render(crate::view! {
-            <pre class={class} tabindex="0" data-language={syntax.as_deref()}><code>{&text}</code></pre>
+            <div class="kxed-infolist-code-box">{&body}</div>
         });
     }
 }

@@ -101,14 +101,20 @@ impl Indicator {
                 format!("kxed-indicator-badge {}", color.class())
             };
             let label = self.label.as_ref().map(|label| label.get(ctx));
-            (class, text, label)
+            // 纯圆点或已提供显式无障碍 label 时屏蔽角标节点，有数字无 label 时保留给读屏。
+            let badge_hidden = text.is_none() || label.is_some();
+            (class, text, label, badge_hidden)
         });
         let placement = self.position.token();
         let body = view! {
             <span class="kxed-indicator">
                 {self.content.view_in(ctx)}
-                @if let Some((class, text, label)) = &badge {
-                    <span class={class} data-placement={placement} aria-hidden="true">
+                @if let Some((class, text, label, badge_hidden)) = &badge {
+                    <span
+                        class={class}
+                        data-placement={placement}
+                        aria-hidden={badge_hidden.then_some("true")}
+                    >
                         {text}
                     </span>
                     @if let Some(label) = label {

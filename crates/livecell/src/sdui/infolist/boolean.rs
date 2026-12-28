@@ -72,7 +72,7 @@ impl InfolistEntry for BooleanEntry {
         );
         sink.render(crate::view! {
             <span class={&class} data-variant="light">
-                {&icon_html}
+                <span aria-hidden="true">{&icon_html}</span>
                 <span>{&text}</span>
             </span>
         });

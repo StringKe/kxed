@@ -57,19 +57,23 @@ impl Burger {
     }
 
     pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
-        let root = self
+        let mut root = self
             .size
             .get(ctx)
             .apply(AttrBag::new().class("kxed-burger"))
             .attr("type", "button")
-            .aria("label", self.label.get(ctx))
-            .merge(&self.root);
+            .aria("label", self.label.get(ctx));
+        let static_opened = self.opened_binding.is_none().then(|| self.opened.get(ctx));
+        if let Some(opened) = static_opened {
+            root = root.aria("expanded", if opened { "true" } else { "false" });
+        }
+        let root = root.merge(&self.root);
         let lines = AttrBag::new()
             .class("kxed-burger-lines")
             .aria("hidden", "true");
         let lines = match self.opened_binding {
             Some(expression) => lines.attr("x-bind:data-opened", expression),
-            None => lines.boolean("data-opened", self.opened.get(ctx)),
+            None => lines.boolean("data-opened", static_opened.unwrap_or(false)),
         };
         let body = view! {
             <button ..&root>

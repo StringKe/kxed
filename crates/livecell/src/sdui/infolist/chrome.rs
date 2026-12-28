@@ -146,6 +146,7 @@ pub struct Entry {
     pub label: Option<Closure<String>>,
     /// label 只做视觉隐藏而不删节点：`<dl>` 要求每个 dd 都有配对的 dt。
     pub hidden_label: Closure<bool>,
+    pub hint: Option<Closure<String>>,
     pub helper_text: Option<Closure<String>>,
     /// 取值为空时显示的文字，默认是 `-`；设成空串时 `<dd>` 留空。
     pub placeholder: Closure<String>,
@@ -186,6 +187,7 @@ impl Entry {
             name: name.into(),
             label: None,
             hidden_label: Closure::value(false),
+            hint: None,
             helper_text: None,
             placeholder: Closure::new(|_| crate::sdui::display::empty_text().into()),
             default: None,

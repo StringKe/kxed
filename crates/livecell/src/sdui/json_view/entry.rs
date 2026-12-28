@@ -3,7 +3,9 @@
 use super::JsonView;
 use super::render::render_json_in;
 use crate::sdui::RenderSink;
-use crate::sdui::infolist::{Entry, InfolistEntry, PreparedEntry, entry_builders, write_language};
+use crate::sdui::infolist::{
+    Entry, InfolistEntry, PreparedEntry, entry_builders, write_copy_button, write_language,
+};
 use crate::sdui::schema::{Closure, ElementKind};
 
 /// 缺省带整块复制键，复制紧凑 JSON 原文；不要时写 `copyable_if(false)`。
@@ -31,22 +33,35 @@ impl InfolistEntry for JsonEntry {
         &self.entry
     }
 
+    fn has_own_copy_button(&self) -> bool {
+        true
+    }
+
     fn value(&self, prepared: &PreparedEntry<'_>, sink: &mut RenderSink<'_>) {
         let Some(value) = prepared.resolved() else {
             prepared.placeholder(sink);
             return;
         };
-        write_language("JSON", sink);
-        match &self.view {
-            Some(view) => render_json_in(&value, view, prepared.ctx(), sink),
-            // 缺省时树与 `<dt>` 同名，读屏软件听到的名字与看到的 label 一致。
-            None => render_json_in(
-                &value,
-                &JsonView::make().label(self.entry.label_text(prepared.ctx())),
-                prepared.ctx(),
-                sink,
-            ),
-        }
+        let copyable = prepared.entry().copyable.get(prepared.ctx());
+        let body = crate::Lazy::new(|s: &mut RenderSink<'_>| {
+            write_language("JSON", s);
+            match &self.view {
+                Some(view) => render_json_in(&value, view, prepared.ctx(), s),
+                // 缺省时树与 `<dt>` 同名，读屏软件听到的名字与看到的 label 一致。
+                None => render_json_in(
+                    &value,
+                    &JsonView::make().label(self.entry.label_text(prepared.ctx())),
+                    prepared.ctx(),
+                    s,
+                ),
+            }
+            if copyable {
+                write_copy_button(prepared, s);
+            }
+        });
+        sink.render(crate::view! {
+            <div class="kxed-infolist-code-box">{&body}</div>
+        });
     }
 }
 

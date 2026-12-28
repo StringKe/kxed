@@ -12,10 +12,29 @@ pub fn markdown_to_html(source: &str) -> String {
     let mut filter = SafeEvents::default();
     let events = Parser::new_ext(source, extensions())
         .filter(move |event| filter.keep(event))
-        .map(namespaced_footnote);
+        .map(namespaced_footnote)
+        .flat_map(wrap_table_scroll);
     let mut output = String::new();
     html::push_html(&mut output, events);
-    output
+    // SafeEvents 已丢弃原始 HTML，`<pre><code` 仅来自代码块事件，补 tabindex="0" 支持键盘横向滚动。
+    output.replace("<pre><code", "<pre tabindex=\"0\"><code")
+}
+
+fn wrap_table_scroll<'a>(event: Event<'a>) -> impl Iterator<Item = Event<'a>> {
+    let (before, after) = match &event {
+        Event::Start(Tag::Table(_)) => (
+            Some(Event::Html(
+                "<div class=\"kxed-markdown-table-wrap\">".into(),
+            )),
+            None,
+        ),
+        Event::End(TagEnd::Table) => (None, Some(Event::Html("</div>".into()))),
+        _ => (None, None),
+    };
+    before
+        .into_iter()
+        .chain(std::iter::once(event))
+        .chain(after)
 }
 
 /// Markdown 只读展示视图：渲染进 `.kxed-markdown-body` 并自动上浮 `assets/markdown.css`。内容为空时不输出容器。
@@ -187,5 +206,19 @@ mod tests {
         assert!(is_safe_url("./notes/a:b"));
         assert!(is_safe_url("#section"));
         assert!(is_safe_url("//cdn.example.com/x.png"));
+    }
+
+    #[test]
+    fn code_blocks_are_keyboard_scrollable_and_tables_get_scroll_wrappers() {
+        let html = markdown_to_html("```rs\nlet x = 1;\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |");
+        assert!(
+            html.contains("<pre tabindex=\"0\"><code class=\"language-rs\">"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<div class=\"kxed-markdown-table-wrap\"><table>"),
+            "{html}"
+        );
+        assert!(html.contains("</table>\n</div>"), "{html}");
     }
 }

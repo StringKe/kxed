@@ -36,6 +36,14 @@ fn nodes_render_as_nested_disclosures_with_copyable_paths() {
     assert!(html.contains("class=\"kxed-json\""));
     assert!(html.contains("role=\"group\""));
     assert!(html.contains("aria-label=\"JSON\""));
+    assert!(html.contains("dir=\"ltr\""));
+    let line_pos = html
+        .find("<div class=\"kxed-json-line\">")
+        .expect("json line");
+    let copy_pos = html
+        .find("<span class=\"kxed-json-copy\">")
+        .expect("json copy");
+    assert!(line_pos < copy_pos, "{html}");
     assert!(html.contains("<details open"));
     assert!(html.contains("data-livecell-copy=\"$.user.tags[0]\""));
     assert!(html.contains("aria-label=\"Copy path $.user.tags[3]\""));
@@ -132,7 +140,7 @@ fn the_entry_reuses_the_viewer_and_falls_back_to_the_placeholder() {
     assert!(html.contains("aria-label=\"Meta\""));
     assert!(html.contains("data-livecell-copy=\"$.k\""));
     assert!(html.contains(
-        "<span class=\"kxed-infolist-code-language\">JSON</span><div class=\"kxed-json\""
+        "<div class=\"kxed-infolist-code-box\"><span class=\"kxed-infolist-code-language\">JSON</span><div class=\"kxed-json\""
     ));
     // 整块复制键复制紧凑 JSON 原文；取值为空的条目只显示占位，不出复制键。
     assert!(
