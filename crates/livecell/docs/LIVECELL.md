@@ -77,15 +77,15 @@ fn browser() -> impl View {
 
 | 机制 | 规则与接口 |
 | --- | --- |
-| 统一视图与响应式渲染（`kxed-view`） | 使用 `view!` 过程宏与 `RenderSsr` trait 直接向 `RenderSink`（内部含 `HtmlBuffer` 与 `AssetCollector`）流式写入 HTML 与静态资产。支持基于 `Signal`/`Memo` 的细粒度响应式求值与 `KxedViewPatcher` 差量补丁 |
-| 链接协议过滤 | `href`/`src`/`action` 默认做属性转义。外部输入须先经 `kxed_livecell::url::is_safe_href` 放行相对路径与 `http`/`https`（SDUI `Link` 已内置），配合 CSP 双重防护 |
+| 统一视图与响应式渲染（`kxed-view`） | `view!` 过程宏与 `RenderSsr` trait 把 HTML 和静态资产写入 `RenderSink`（内部含 `HtmlBuffer` 与 `AssetCollector`）。用 `Signal`/`Memo` 声明的值变化时，只重算依赖它的部分。浏览器端可用 `KxedViewPatcher` 应用差量补丁 |
+| 链接协议过滤 | `href`/`src`/`action` 默认只做属性转义。外部输入须先用 `kxed_livecell::url::is_safe_href` 检查，它只放行相对路径与 `http`/`https`。SDUI `Link` 已内置这项检查 |
 | 静态资产宏 | `style!` 与 `script!` 接受编译期 `file:` 和 `remote:`。Alpine 启动后允许加载 `Application` 脚本，以及与页面资源清单匹配的内置 SDUI 组件和表单脚本。同名远程脚本不能替代内置脚本 |
 | 脚本加载顺序 | `Assets::livecell()` 固定按 `1. theme.js -> 2. runtime.js（内置 KxedViewPatcher 与 patchDomTree） -> 3. before_alpine -> 4. alpine-csp.min.js (3.17.5) -> 5. application` 输出 |
 | 浏览器 `$kxed` API | `alpine:init` 注入 `$kxed`/`$get`/`$set`（同 `is_truthy`）/`$theme`（`kxed:theme.changed`）。含 `send`、`navigate`、`request.*` 与 `use` |
 | 命令错误回执 | 终局错误先应用 `revision`/`assets`/`morph`，再以 `KxedCommandError`（含 `code`/`operationIndex`/`target`/`field`/`returns`/`revision`）拒绝 Promise。字段 `Err` 保留 store 并写校验信息 |
-| 忙碌态（Busy） | 在途命令写 `aria-busy="true"`、`data-kxed-busy="true"`（按钮加 `aria-disabled="true"` 保焦点），超 `--kxed-delay-busy` 后按钮内容变透明、正中显示加载圈，见 [SDUI 状态反馈](SDUI.md)。乐观动作与表单控件照常排队 |
-| 跨页导航反馈 | 超 `--kxed-delay-progress` 显示进度条与 `.kxed-route-skeleton`（`list`/`form`/`detail`/`dashboard` 各预设，或 Resource 与表格按自己的声明推出的形状），完成后播 `kxed-fade` |
-| 页内与菜单高亮 | 跨页点击当下乐观高亮 `nav` 与 `.kxed-panel-tabs`。仅改查询串的链接按页内局部刷新处理，不触发顶栏进度条与淡入 |
+| 忙碌态（Busy） | 命令在途时，触发元素带 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另加 `aria-disabled="true"` 以保留焦点。超过 `--kxed-delay-busy` 后按钮内容变透明、正中显示加载圈，见 [SDUI 状态反馈](SDUI.md)。乐观动作与表单控件照常排队 |
+| 跨页导航反馈 | 超过 `--kxed-delay-progress` 显示进度条与骨架屏 `.kxed-route-skeleton`，完成后播 `kxed-fade`。骨架屏有 `list`/`form`/`detail`/`dashboard` 四种预设，Resource 与表格按自己的声明推出形状 |
+| 页内与菜单高亮 | 点击跨页链接时，不等响应就高亮 `nav` 与 `.kxed-panel-tabs` 里的目标项。只改查询串的链接按页内局部刷新处理，不触发顶栏进度条与淡入 |
 
 #### 脚本依赖与失败恢复
 
@@ -158,11 +158,13 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 
 | 组件 | 用途 |
 | --- | --- |
-| `kxedDisclosure` / `kxedPicker({ search })` / `kxedDrawer` / `kxedHover` | 浮层、选择器浮层（含搜索聚焦、视口右边界自适应对齐、Escape 冒泡隔离及 `kxed:picker-keys` 方向键/首尾漫游委托）、弹窗与抽屉的开合、焦点归还及 Tab 陷阱（模态态向 `:root` 写入 `data-kxed-scroll-lock` 锁定背景滚动） |
-| `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择（`kxedSearch` 提供 `first()`、`last()`、`activeId()` 供 `aria-activedescendant` 绑定） |
+| `kxedDisclosure` / `kxedPicker({ search })` / `kxedDrawer` / `kxedHover` | 浮层、选择器浮层、弹窗与抽屉的开合、焦点归还及 Tab 陷阱。模态层打开时向 `:root` 写入 `data-kxed-scroll-lock`，锁定背景滚动。`kxedPicker` 的额外行为见表后 |
+| `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择。`kxedSearch` 提供 `first()`、`last()`、`activeId()`，供 `aria-activedescendant` 绑定 |
 | `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` / `kxedTabGroups` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头、页签按组筛选 |
 | `kxedNotification` / `kxedCountdown` / `kxedScrollShadow`、`kxedSpoiler` | 通知定时关闭、倒计时、滚动阴影与行动作列测宽及内容折叠 |
 | `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传的选中列表、进度、失败重试与本地预览，标签输入、Markdown 工具栏插入、富文本编辑（Jodit，由按需加载的 `kxed-richtext.js` 再加载）、代码高亮与缩进 |
+
+`kxedPicker` 打开后聚焦搜索框，面板按视口右边界调整对齐，按 Escape 不会连带关闭外层浮层。方向键与跳到首尾项由 `kxed:picker-keys` 处理。
 
 #### 全局委托属性
 
@@ -170,15 +172,21 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | --- | --- |
 | `data-livecell-update="<路径>"` + `data-livecell-update-value="<JSON>"` | 表单控件在 `change`、普通元素在 `click` 时乐观写入并发送更新（表单控件 busy 时照常排队，普通元素忽略） |
 | `data-livecell-bind="field:<路径>"` | 挂在非 `.live()` 控件上，修改过的值随下一次表单动作批次一并提交 |
-| `data-livecell-copy="<文本>"` | 点击写入剪贴板并弹出 2 秒自动收起的 `copy` 组通知（失败为 danger 并派发 `livecell:error`）。`Code` 块、表格列、Infolist entry、字段、`JsonView` 与 Fly 详情页标题的 `copyable` 共用同一个复制键：subtle gray 的 ActionIcon（表格单元格 sm、JsonView xs，其余默认 md），不带悬停说明，`copy_label` 是可访问名。复制成功后按钮带 `data-kxed-copied="true"` 共 1 秒，期间图标换成对勾、颜色换成 teal，通知与 `aria-live` 状态区给出「已复制」 |
+| `data-livecell-copy="<文本>"` | 点击写入剪贴板，并弹出 2 秒自动收起的 `copy` 组通知。失败时通知为 danger，并派发 `livecell:error`。复制键的外观见表后 |
 | `data-livecell-hide-broken` / `data-livecell-indeterminate` | 图片加载失败时隐藏（含 runtime 启动前已失败图片）。同步 checkbox 的 `indeterminate` 半选态 |
 | `data-livecell-local-time="datetime\|date"` | 将带 `Z` 或时区偏移的 `<time>` 按浏览器本地时区与 `<html lang>` 改写为 `YYYY-MM-DD[ HH:mm:ss]`（无时区文本保留原样） |
 | `data-livecell-shortcut='["mod+s"]'` / `data-livecell-tabs` | 全局快捷键拦截并触发按钮点击。tablist 方向键、Home/End 移焦及 Delete 关闭标签 |
-| `data-livecell-reorder="<动作>"` / `data-livecell-submit="<动作>"` | 拖拽排序。数据表格整行可拖，释放时调用 `request.call(动作, [起点, 落点, key])`。`Repeater` 行从带 `data-livecell-reorder-params` 的手柄起拖，释放时把参数下标 2 改成移动偏移量，再按点击动作发出，未送出的输入值同批带上。拦截 `<form>` 提交并传入 `params` 与 `metadata` |
+| `data-livecell-reorder="<动作>"` / `data-livecell-submit="<动作>"` | 前者拖拽排序，释放时发出的参数见表后。后者拦截 `<form>` 提交，并传入 `params` 与 `metadata` |
 | `data-livecell-loading`、`data-livecell-dirty`、`data-livecell-offline` | 连接态指示元素：分别在命令在途、存在未确认修改、WebSocket 断开时取消 `hidden` |
 | `data-livecell-field="<字段名>"` / `data-livecell-tag-remove="<容器 id>"` | 字段外壳分组与焦点归还。多选触发器按 Backspace 点击末尾未禁用的 `.kxed-tag-close` |
-| `data-kxed-pending` | 组件写在自己的状态元素上，表示还有没结束的本地工作，例如富文本的图片上传与转存。作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）里有它时，表单提交与带 `data-livecell-validate` 的动作不发请求，焦点移到该元素；不带校验的普通点击不受影响 |
-| `data-livecell-confirm-leave` | 挂在新建/编辑表单上：存在未获回执的改动或服务端 `data-kxed-unsaved` 时拦截站内跳转与浏览器后退、前进，弹出 `id="lc-livecell-leave"` 确认框（标题栏右上角有关闭键，效果同 Esc；后退被取消时历史恢复到表单页；关页签走 `beforeunload`） |
+| `data-kxed-pending` | 组件写在自己的状态元素上，表示还有没结束的本地工作，例如富文本的图片上传与转存。它在场时拦下提交，范围见表后 |
+| `data-livecell-confirm-leave` | 挂在新建/编辑表单上。存在未获回执的改动或服务端 `data-kxed-unsaved` 时，拦截站内跳转与浏览器后退、前进，弹出 `id="lc-livecell-leave"` 确认框。关页签走 `beforeunload` |
+
+- `Code` 块、表格列、Infolist entry、字段、`JsonView` 与 Fly 详情页标题的 `copyable` 共用同一个复制键。它是 subtle gray 的 ActionIcon，表格单元格用 sm，JsonView 用 xs，其余默认 md。它不带悬停说明，`copy_label` 是可访问名。
+- 复制成功后按钮带 `data-kxed-copied="true"` 共 1 秒，期间图标换成对勾、颜色换成 teal。通知与 `aria-live` 状态区给出「已复制」。
+- 数据表格整行可拖，释放时调用 `request.call(动作, [起点, 落点, key])`。`Repeater` 行从带 `data-livecell-reorder-params` 的手柄起拖，释放时把参数下标 2 改成移动偏移量，再按点击动作发出，未送出的输入值同批带上。
+- `data-kxed-pending` 按作用域生效，即最近的 `form`、`[data-livecell-validate-scope]` 或页面根。作用域里有它时，表单提交与带 `data-livecell-validate` 的动作不发请求，焦点移到该元素。不带校验的普通点击不受影响。
+- 离开确认框的标题栏右上角有关闭键，效果同 Esc。取消后退时，历史恢复到表单页。
 
 组件参数只在初始化时读取一次，动态值用 `data-*`。`x-ref` 只在最近的 `x-data` 内有效。带点的全局事件写 `.dot.window`。自定义控件请使用[公开扩展点](LIVECELL-COMPONENT.md#103-可用的扩展点)。
 
@@ -204,8 +212,12 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 
 下拉列表面板（选择器、自动补全、级联、树形选择、取色、时间、Mentions）没有开合过渡。
 
-- **独立过渡组件** Modal（`kxed-modal-*`）、Drawer（`kxed-drawer-*`，RTL 自动翻转方向）、通知（`@starting-style` 移入、移除前写 `data-state="leaving"` 收拢高度）及集合条目折叠（`kxed-item-body-*` 配合 `interpolate-size`）使用原生 CSS `transition`。
-- **明暗与角色色** `:root` 设 `color-scheme: light dark` 并由 `[data-kxed-theme]` 切档，动态变量统一用 `light-dark()`。`.kxed-color-<name>` 注入 `--kxed-role-*` 角色变量，消费处以 `var(--kxed-role-*, fallback)` 读取。
+- 以下组件不用上表的过渡类，直接写原生 CSS `transition`：
+  - Modal 用 `kxed-modal-*`，Drawer 用 `kxed-drawer-*`，Drawer 在 RTL 下自动翻转方向。
+  - 通知用 `@starting-style` 移入，移除前写 `data-state="leaving"` 收拢高度。
+  - 集合条目折叠用 `kxed-item-body-*` 配合 `interpolate-size`。
+- `:root` 设 `color-scheme: light dark`，由 `[data-kxed-theme]` 切换明暗，随明暗变化的变量统一用 `light-dark()`。
+- `.kxed-color-<name>` 设置 `--kxed-role-*` 角色变量，组件用 `var(--kxed-role-*, fallback)` 读取。
 
 ### 界面语言
 
@@ -219,8 +231,8 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | 同步取文案与 `Text` | 四类 `*Ctx` 实现 `PageLanguage`（`ctx.t` / `t_with`）。声明期用 `Text::msg(key)`、`Text::literal("...")`（`const`）或 `.into()` |
 | 缺词回退与切换 | 缺词按 `default_locale -> en -> key` 回退（计 `kxed_livecell_i18n_miss_total{locale}`）。`$kxed.setLocale(tag)` 调 `POST {endpoint}/locale` 写 cookie 并重挂 |
 
-- **更多细节** 内置组件多语言见 [SDUI 界面语言](SDUI.md#界面语言)，缺词回退规则见 [kxed-i18n 的回退规则](../../i18n/README.md#回退规则)。
-- **无 ctx 场景（如同步 `title` 方法）** 组件可在 `mount` 时保存 `MountCtx::language()`（`Language` 值类型），测试中可用 `Language::from(locale)` 或 `Language::parse(tag)?`。
+- 内置组件多语言见 [SDUI 界面语言](SDUI.md#界面语言)，缺词回退规则见 [kxed-i18n 的回退规则](../../i18n/README.md#回退规则)。
+- 同步 `title` 这类方法拿不到 ctx，组件可在 `mount` 时保存 `MountCtx::language()` 返回的 `Language` 值。测试中可用 `Language::from(locale)` 或 `Language::parse(tag)?`。
 
 ### 页面之外的界面语言
 
@@ -241,7 +253,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | `ctx.livecell()?.language(locale)` | 供 Task 与命令按记录下的语言标签构造 `Language`，不在 `i18n.supported` 中时回退默认语言 |
 | `RequestViewer` | 按 `auth.guard_paths` 读取当前 guard 的身份。未登录返回带 guard 的匿名 viewer，认证存储故障返回 503 `authentication_unavailable`。无状态 SSO 子站的 `roles()` 见[租户成员角色与应用岗位](FLY-GUIDE.md#区分租户成员角色与应用岗位) |
 
-- **账户语言偏好** 应用自行持久化用户语言时，可在 handler 中调用 `language.prefer(Some(tag))`（优先级变为 `cookie > 账户语言 > Accept-Language`），或在登录时调用 `kxed_livecell::i18n::locale_set_cookie` 下发 cookie。
+应用自己保存用户语言时，可在 handler 中调用 `language.prefer(Some(tag))`，优先级变为 `cookie > 账户语言 > Accept-Language`。也可在登录时调用 `kxed_livecell::i18n::locale_set_cookie` 下发 cookie。
 
 ### 内置提示的文案
 
@@ -249,7 +261,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 
 | 组 | 提示场景 | 包含的文案项 |
 | --- | --- | --- |
-| `expired` | 页面失效阻断模态框（仅读 page root） | `title`、`message`、`action` |
+| `expired` | 页面失效提示条（仅读 page root） | `title`、`message`、`action` |
 | `leave` | 离开未保存表单确认框 | `title`、`message`、`stay`、`discard` |
 | `limit` | 单批动作超限拦截框 | `title`、`message`、`dismiss` |
 | `command-failed` / `command-waiting` | 命令无结论失败通知 / 超首段期限等待提示 | `title`、`message`、`retry`、`dismiss` / `title`、`message` |
@@ -257,7 +269,8 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | `copy` | 剪贴板复制结果通知 | `done`、`failed`、`dismiss` |
 
 - `builtin_text` 先查应用当前语言的同名键，再查内置语言目录，最后回退到内置英文。通知关闭按钮遵循同一顺序。
-- **局部特化与语言切换** 除 `expired` 外，浏览器从触发元素向上查找最近的同名属性，可在局部容器上覆写单项。`$kxed.setLocale` 原地重挂成功后会用响应中的 `notices` 刷新 page root 属性。
+- 除 `expired` 外，浏览器从触发元素向上查找最近的同名属性，可在局部容器上覆写单项。
+- `$kxed.setLocale` 原地重挂成功后，用响应中的 `notices` 刷新 page root 属性。
 
 ### 资产交付
 
@@ -269,9 +282,10 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | `livecell.assets.publish_dir` | 静态导出目录：启动时通过临时文件加 `fs::rename` 幂等写出 `<hash>/<public path>`（保留历史 hash 目录以兼容滚动发布） |
 | `livecell.assets.base_url` | 外部引用前缀（仅限站内绝对路径或 `http`/`https` URL）：改写 Layout 导出的 `<link>` 与 `<script>` 地址 |
 
-- **缓存策略** 页面引用带 16 位 hex hash 的 `immutable` URL（不带 hash 的 `{endpoint}/runtime.js` 与 `style.css` 仅回内置版并设 `no-cache`）。
-- **动态资产回退** 渲染期动态带入的 `style!(file:)`/`script!(file:)` 未进 `publish_dir`，继续走任一节点均可响应的 `/_livecell/assets/<hash>/<path>` 路由。
-- **安全与集群约束** 仅已注册 logical path 参与磁盘拼接（严拒 `..`、空段与控制字符），非法目录或非 UTF-8 启动即报错。多节点下 `local_dir` 必须全集群一致，改后重启生效。
+- 页面引用带 16 位 hex hash 的 `immutable` URL。不带 hash 的 `{endpoint}/runtime.js` 与 `style.css` 只返回内置版，并设 `no-cache`。
+- 渲染时才由组件带入的 `style!(file:)`/`script!(file:)` 不在 `publish_dir` 里，仍走 `/_livecell/assets/<hash>/<path>` 路由，任一节点都能响应。
+- 只用已注册的 logical path 拼磁盘路径，含 `..`、空段或控制字符的一律拒绝。目录非法或文件不是 UTF-8 时启动报错。
+- 多节点下各节点的 `local_dir` 内容必须一致，修改后重启生效。
 
 ## 4. Transport 合同
 
@@ -287,7 +301,7 @@ async fn import(viewer: RequestViewer, language: RequestLanguage, Json(data): Js
 | `GET /_livecell` | 返回协议版本与可用传输列表 `get/query/post/websocket` 及 `limits`，不触发组件回调 |
 | `QUERY /_livecell` | 只读组件查询（传入不可变 `&self` 与 `QueryCtx`），禁止携带 `updates`、产生副作用或递增 `revision`。非 `query` 消息回 400 |
 | `POST /_livecell` | HTTP 通道的事件、字段更新、站内导航、页面 `drop` 与重挂请求 |
-| `POST /_livecell/upload` | 上传原始文件字节（不进 JSON/WS 帧），返回的 `UploadedFile` 描述符经 `$kxed.request.update`（或追加模式 `$field.append`）写入字段。单文件字段的值逐键叠在组件 state 上，写回时带 `url: null`，免得留下旧文件的地址 |
+| `POST /_livecell/upload` | 上传原始文件字节，不进 JSON/WS 帧。返回的 `UploadedFile` 描述符经 `$kxed.request.update`（追加模式用 `$field.append`）写入字段。单文件字段的值逐键叠在组件 state 上，写回时带 `url: null`，避免留下旧文件的地址 |
 | `POST /_livecell/upload/import` | 按地址转存外部图片，请求体是 `{"url": "..."}`，响应与上传相同，见[转存外部图片](#转存外部图片) |
 | `POST /_livecell/upload/direct` 与 `/direct/complete` | `FileUpload::direct()` 申请对象存储预签名 PUT 授权与完成核对，见 [直传对象存储](#直传对象存储) |
 | `GET /_livecell/stream` | 建立 SSE 推送。请求头带 `X-Livecell-Page`、`X-Livecell-Connection` 和 `X-Livecell-CSRF`，响应头返回 `X-Livecell-Stream-Id` |
@@ -411,12 +425,20 @@ let handler = UploadHandler::new_with_ctx(|request, context| async move {
 | --- | --- |
 | Token 真伪校验 | `FileUpload` 默认拒绝未挂 `verify_token` 的条目（官方用 `ObjectStoreUploads::verifier()`）。仅单机演示显式调 `.unverified_tokens()` |
 | 错误与耗时指标 | `Unavailable` 回 503（计 `upload_handler_unavailable`）。其余计 `kxed_livecell_upload_handler_total`，耗时计 `kxed_livecell_upload_handler_seconds_total` |
-| 取消与放弃回收 | 请求断开或 commit 失败交 `on_discard` 清理（计 `kxed_livecell_upload_discard_total`。任务槽满回退普通 tokio task 并计 `kxed_livecell_upload_cleanup_fallback_total`） |
-| 集群存储作用域 | `UploadHandler::locality` 在集群下声明 `ProcessLocal` 会阻断启动或置 `kxed_livecell_upload_store_degraded = 1`（`Unspecified` 记 warn，`Shared` 正常） |
-| 客户端重试与超时 | 对 429 与 503 最多重试 3 次（单次 <= 10s，总计 <= 30s。504 不重试）。上传期间有命令推进了 revision 时，服务端回 409 `revision_conflict`，handler 已写入的字节交 `on_discard` 清理。浏览器等页面 revision 变化（<= 10s）后，对该文件或直传的这一步重传一次；第二次冲突或 revision 一直不变时失败。`UploadRaced` 等其他 409 不重传。上传途中页面变了（导航或重挂）时，已传完的文件不写进新页面的字段，剩下的文件不再发送，旧页面回 Gone 时不在新页面重试，`upload.failed` 照常触发。中止的上传可能留下无人引用的对象，等存储回收。多文件上传中途失败先提交已成功项再发 `upload.failed`。超时默认 40s / 330s |
-| 进程上传预算 | 预留 `max_in_flight_upload_bytes`（最低 4096B）与 `max_in_flight_uploads`（<= 256），超限回 503（计 `kxed_livecell_upload_budget_reject_total` 与 `_in_flight_bytes`） |
+| 取消与放弃回收 | 请求断开或 commit 失败时，文件交 `on_discard` 清理，计 `kxed_livecell_upload_discard_total`。任务槽满时改用普通 tokio task 清理，计 `kxed_livecell_upload_cleanup_fallback_total` |
+| 集群存储作用域 | 集群下 `UploadHandler::locality` 应声明 `Shared`。声明 `ProcessLocal` 时，启动时已在集群中的进程启动失败。运行期才加入集群的 `ProcessLocal` 记 error，`Unspecified` 记 warn，两者都置 `kxed_livecell_upload_store_degraded = 1` |
+| 客户端重试与超时 | 对 429 与带 `Retry-After` 的 503 最多重试 3 次，单次等待 <= 10s，总计 <= 30s。504 不重试。发送期两次进度间隔默认最长 40s，字节交完后等响应默认最长 330s |
+| 进程上传预算 | 每个上传预留 `max_in_flight_upload_bytes` 里的字节（最低 4096B）和 `max_in_flight_uploads`（<= 256）里的一个名额。超限回 503，计 `kxed_livecell_upload_budget_reject_total` 与 `_in_flight_bytes` |
 
-- **会话与首屏缓存** 首屏默认返回 `Cache-Control: no-store`（[可缓存的匿名首屏](#可缓存的匿名首屏)除外），并通过 `HttpOnly`、`SameSite=Lax`、默认 `Secure`（`livecell.session_cookie.secure`）的 cookie 在同一浏览器多标签页间共享 session 通知邮箱，token 不暴露给 DOM。
+浏览器遇到 409 或页面变化时按下面的规则处理：
+
+- 上传期间有命令推进了 revision，服务端回 409 `revision_conflict`，handler 已写入的字节交 `on_discard` 清理。浏览器等页面 revision 变化（<= 10s）后，对该文件或直传的这一步重传一次。第二次冲突或 revision 一直不变时失败。
+- `UploadRaced` 等其他 409 不重传。
+- 上传途中页面变了（导航或重挂），已传完的文件不写进新页面的字段，剩下的文件不再发送。旧页面回 Gone 时不在新页面重试，`upload.failed` 照常触发。
+- 中止的上传可能留下无人引用的对象，等存储回收。
+- 多文件上传中途失败时，先提交已成功的文件，再发 `upload.failed`。
+
+首屏默认返回 `Cache-Control: no-store`，[可缓存的匿名首屏](#可缓存的匿名首屏)除外。session token 放在 `HttpOnly`、`SameSite=Lax` 的 cookie 里，不暴露给 DOM，默认带 `Secure`（`livecell.session_cookie.secure`）。同一浏览器的多个标签页靠它共享 session 通知。
 
 ### 直传对象存储
 
@@ -424,11 +446,15 @@ let handler = UploadHandler::new_with_ctx(|request, context| async move {
 
 | 阶段 | 端点与操作 | 安全校验规则 |
 | --- | --- | --- |
-| 1. 申请授权 | `POST /_livecell/upload/direct`（带 `X-Kxed-Upload-Size` 与 `X-Kxed-Upload-Field`） | 核对凭据与可见 `direct()` 登记（否则 403），超 `livecell.uploads.direct_max_bytes`（`100 MiB`）回 413。签发 10 分钟 `<prefix>/_staging/...` PUT URL 与 MAC 暂存 token |
+| 1. 申请授权 | `POST /_livecell/upload/direct`（带 `X-Kxed-Upload-Size` 与 `X-Kxed-Upload-Field`） | 核对凭据，并要求字段可见且登记过 `direct()`，否则回 403。超过 `livecell.uploads.direct_max_bytes`（`100 MiB`）回 413。通过后签发 10 分钟有效的 `<prefix>/_staging/...` PUT URL 与 MAC 暂存 token |
 | 2. 直传存储 | 浏览器直接 `PUT` 到预签名 URL | 不携带站点 cookie，锁定 `application/octet-stream`，进度与超时同普通上传。存储拒绝时不重试 |
-| 3. 回报提交 | `POST /_livecell/upload/direct/complete`（带 `X-Kxed-Upload-Token`） | 校验 MAC、租户与暂存对象（不符回 404），复制到最终路径并删暂存对象后复核真实体积（超限删文件回 422），嗅探前 8 KiB MIME 返回上传 token |
+| 3. 回报提交 | `POST /_livecell/upload/direct/complete`（带 `X-Kxed-Upload-Token`） | MAC、租户或暂存对象不符回 404。复制到最终路径前后各核对一次体积，与申报不符或超限时删文件并回 422。通过后按前 8 KiB 内容判定 MIME，返回上传 token |
 
-- **运维配置** 存储桶须为 `<prefix>/_staging/` 单独配置过期自动清理规则（切勿覆盖 `<prefix>/` 正式目录），在桶 CORS 中放行应用源的 `PUT` 与 `Content-Type`，并将存储域名加入 `livecell.content_security_policy` 的 `connect-src`。
+上线前配置存储：
+
+- 为 `<prefix>/_staging/` 单独配置过期自动清理规则，不要覆盖正式目录 `<prefix>/`。
+- 在桶 CORS 中放行应用源的 `PUT` 与 `Content-Type`。
+- 将存储域名加入 `livecell.content_security_policy` 的 `connect-src`。
 
 ## 5. Wire protocol
 
@@ -490,17 +516,17 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 
 | 机制 | 行为与指标 |
 | --- | --- |
-| 凭据与单步去重 | `connection`/`csrf` 为 32 hex 随机串，`page` 为 32 hex（集群前置 16 hex pinned tag）。批次中途失败不回滚前序写入，推进 `revision`、morph 真实状态并按 `event_id` 缓存结果 |
-| 受管任务与停机 | 写命令登记为 `livecell-command`。等待在途命令时为后续清理预留 50% 窗口（下限 1s）。见[生命周期](../../../docs/reference/SPEC.md#13-生命周期) |
+| 凭据与单步去重 | `connection`/`csrf` 为 32 hex 随机串，`page` 为 32 hex（集群前置 16 hex pinned tag）。批次中途失败时不回滚前面的写入，照常推进 `revision` 并 morph 出当前状态。结果按 `event_id` 缓存 |
+| 受管任务与停机 | 写命令登记为 `livecell-command`。停机等待在途命令时，为后续清理预留 50% 窗口（下限 1s）。见[生命周期](../../../docs/reference/SPEC.md#13-生命周期) |
 | 传输层排空 | 停止接收新的 HTTP 连接后排空在途请求。`server.shutdown.http_drain` 默认 5s，WebSocket、TCP 和 UDP 共用的 `server.shutdown.connection_drain` 默认 3s。两个窗口同时起算，均受剩余停机预算限制 |
-| 两级排队与 Busy | 等页锁前校验 `max_queued_commands_per_page` 与 `_per_session`，满额回 Busy（HTTP 503 / WS `code = "busy"`，计 `kxed_livecell_command_busy_reject_total`），原连接退避重发 |
-| 锁与执行期限 | 共享 `command_timeout`（+100ms）。获锁余量不足一半回 Busy（`kxed_livecell_command_lock_timeout_total`），超时计 `command_timeout_total` / `mount_timeout_total` |
-| Panic 捕获 | 所有组件入口均拦截 panic：命令期 panic 摘页回组件错误（重发得 `page_gone`）。`mount`/首屏/remount 渲染 panic 不登记页面。`drop_component` panic 照常清索引 |
+| 两级排队与 Busy | 等页锁前检查 `max_queued_commands_per_page` 与 `_per_session`。满额回 Busy（HTTP 503 / WS `code = "busy"`），计 `kxed_livecell_command_busy_reject_total`。浏览器在原连接上退避重发 |
+| 锁与执行期限 | 等页锁与执行共用一个 `command_timeout`。拿到锁时剩余不足一半回 Busy，计 `kxed_livecell_command_lock_timeout_total`。执行超时计 `command_timeout_total` / `mount_timeout_total` |
+| Panic 捕获 | 所有组件入口都捕获 panic。命令期间 panic 时摘除页面并回组件错误，重发得到 `page_gone`。`mount`、首屏与 remount 渲染 panic 时不登记页面，`drop_component` panic 时照常清理索引 |
 
-`command_timeout` 是引擎侧的响应上界：等页锁与执行共享它，超时摘页再加 100ms 判定余量。宿主经 HTTP 返回时，`server.http.handler_timeout` 与反向代理读超时都要更大，见 [Livecell 宿主超时层次](../../plugins/docs/LIVECELL.md#超时层次)。
+命令超时后摘除页面，另留 100ms 判定余量，所以引擎最迟在 `command_timeout` 加 100ms 时响应。宿主经 HTTP 返回时，`server.http.handler_timeout` 与反向代理读超时都要更大，见 [Livecell 宿主超时层次](../../plugins/docs/LIVECELL.md#超时层次)。
 
-- **保留 Effect** 内置 `morph`、`redirect`、`navigate`、`validation`、`event`、`append`、`stream_insert`、`stream_delete` 与 `remount`。第三方用 `Effect::custom`（交 `$kxed.effect` 或 `kxed:effect`）。
-- **请求 Guard** 可选 `guard` 字段（1-32B）仅在请求已认证的身份集合间选择对应 guard。
+- `morph`、`redirect`、`navigate`、`validation`、`event`、`append`、`stream_insert`、`stream_delete` 与 `remount` 是内置 Effect，名字保留。第三方用 `Effect::custom`，浏览器侧由 `$kxed.effect` 或 `kxed:effect` 处理。
+- 请求的可选字段 `guard`（1-32B）只能在该请求已认证的身份里选一个 guard。
 
 ### 组件错误
 
@@ -516,13 +542,13 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | `Unavailable` | `component_unavailable` | 固定文案 `livecell page dependency unavailable` | `503`（带 `Retry-After`） | 窗口合并 `warn` |
 | `Internal` | `component_internal` | 固定文案 `livecell component failed` | `500` | 窗口合并 `error` |
 
-- **构造与扩展**
-  - `Unavailable` 与 `Internal` 的入参原因只写日志不上 wire。
-  - 可通过 `.with_code(code)` 细化机器码，通过 `LiveResultExt::or_unavailable()` 转换外部依赖错误。
-  - 字段级错误上限为 64 个字段、每字段 8 条、总计 16 KiB，运行时会自动同步为 `Effect::Validation`。
-- **首屏错误渲染** 浏览器直开失败（`Accept` 含 `text/html`）返回结果页（`livecell-failure-*`：未登录给 `login?return_to=..`，跨租户 403 给切租户入口）。探针返回 JSON `ErrorBody`。
-- **认证与会话关联** 登录跳回与账户结论页规则详见 [AUTH 的签发与使用](../../plugins/docs/AUTH.md#签发与使用) 与 [FLY 的账户与会话](FLY.md#账户与会话)。
-- **重试与默认实现** 事件阶段的 `Unavailable` 不自动重试（防重复副作用），仅 `mount` 与只读 `query` 可重试。未实现 `event` 或 `query` 时默认返回 404 `component_not_found`。
+- `Unavailable` 与 `Internal` 的入参原因只写日志，不发给客户端。
+- 可通过 `.with_code(code)` 细化机器码，通过 `LiveResultExt::or_unavailable()` 转换外部依赖错误。
+- 字段级错误上限为 64 个字段、每字段 8 条、总计 16 KiB，运行时会自动同步为 `Effect::Validation`。
+- 浏览器直接打开页面失败时（`Accept` 含 `text/html`）返回结果页，文案键为 `livecell-failure-*`。未登录时给出 `login?return_to=..` 链接，跨租户 403 时给出切租户入口。探针等其他请求返回 JSON `ErrorBody`。
+- 登录跳回与账户结论页规则见 [AUTH 的签发与使用](../../plugins/docs/AUTH.md#签发与使用) 与 [FLY 的账户与会话](FLY.md#账户与会话)。
+- 事件阶段的 `Unavailable` 不自动重试，避免重复副作用。只有 `mount` 与只读 `query` 可重试。
+- 未实现 `event` 或 `query` 时默认返回 404 `component_not_found`。
 
 ### 调用 procedure
 
@@ -530,7 +556,7 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 
 | 接口 | 用途 |
 | --- | --- |
-| 启动期探测与 `procedure_uses()` | 注册时调 `factory()` 试渲染并校验登记的 procedure 存在性及类型（不符时返回 `MountError::ProcedureMismatch`）。`mount` 后动态构造的集合用 `LiveComponent::procedure_uses()` 补报 |
+| 启动期探测与 `procedure_uses()` | 注册时调 `factory()` 试渲染，核对引用的 procedure 是否存在、类型是否一致，不符时返回 `MountError::ProcedureMismatch`。`mount` 后动态构造的集合用 `LiveComponent::procedure_uses()` 补报 |
 | `ctx.procedures().call(name, input)` | 以当前页面不可篡改的 `Viewer` 执行与 `/_rpc` 相同的调用管线。字段类型转换失败同 garde 违例返回 422 `type` 规则错误 |
 | `admit_many` / `admit` / `validate` / `describe` | 批量或单次预判身份与记录权限、仅校验入参不执行、查询元信息 |
 | `procedures().owned()` / `current_procedures()` | 导出 `OwnedProcedures` 供异步数据源持有，或在无 `ctx` 回调期内获取句柄（见 [Livecell 宿主接入插件](../../plugins/docs/LIVECELL.md#调用-procedure)） |
@@ -549,14 +575,26 @@ JSON 消息携带协议版本和单调递增的 `revision`。同批 `updates` �
 | 机制 | 行为规则 |
 | --- | --- |
 | 原生事件绑定 | 支持 `click`、`submit`、`input`、`change`、`focus`、`blur`、`keydown`、`keyup` 和 `dblclick`。属性中的 JSON 必须包含非空 `method`、数组 `params` 和对象 `metadata`。`self` 仅允许元素自身触发，`prevent` 阻止默认行为 |
-| 非 live 字段随动作提交 | 带 `data-livecell-bind="field:<路径>"`。动作触发时收集改过的控件值排在批次最前。一条消息最多 `128` 项，字节数不超过单条请求上限减去 2 KiB 信封（默认 `62 KiB`）。超出时拆成几条消息依次发送：前面几条只带字段更新，最后一条带动作，任何一条失败或带回校验错误，动作都不再发出。单个更新或动作参数自己装不进一条消息时，前端弹 `lc-livecell-limit` |
-| Page Root 与 Region | `<main data-livecell-page>` 为不变根。内部 `id="lc-{page}"` 为 page region（换页换 id 重置 Alpine 态）。局部区带 `id="lc-{token}"` 与 `data-livecell-id`。已登录访问者的页面根还带 `data-livecell-viewer`，值是访问者身份的带密钥哈希，密钥由 `app.key` 派生。匿名访问和可缓存首屏不输出该属性。集群各节点的 `app.key` 必须一致，轮换后已有的草稿和标签栏记录对不上 |
-| `EventCtx` 渲染控制 | 默认整页重绘。`morph(target, html)` 追加局部更新。`patch(target, html)` 仅做局部更新并关闭整页重绘。`skip_render()` 跳过页面重绘。`render_page()` 重新开启整页重绘 |
+| 非 live 字段随动作提交 | 带 `data-livecell-bind="field:<路径>"`。动作触发时收集改过的控件值，排在批次最前。装不进一条消息时的拆分规则见表后 |
+| Page Root 与 Region | `<main data-livecell-page>` 是不变的页面根。内部 `id="lc-{page}"` 为 page region，换页时换 id，Alpine 状态随之重置。局部区带 `id="lc-{token}"` 与 `data-livecell-id` |
+| `EventCtx` 渲染控制 | 默认整页重绘，`morph(target, html)` 在此之外追加局部更新。`patch(target, html)` 只做局部更新，`skip_render()` 不重绘。`render_page()` 重新开启整页重绘 |
 | 整页重绘的回执 | 画面与上次渲染相同时不带界面更新，有变化时尽量只带局部补丁。命令、`info` 或 `realtime` 送达过局部更新之后，下一次整页重绘固定带完整 page region，浏览器不会停在局部更新留下的旧画面 |
-| 错误强制权威重绘 | 一旦 handler 返回错误、调用 `add_error` 或登记 `Effect::Validation`，服务端无条件丢弃局部 `patch` 及其专属动态资产，并重绘整页以呈现真实状态，回执按上一行的规则输出 |
+| 错误强制权威重绘 | handler 返回错误、调用 `add_error` 或登记 `Effect::Validation` 时，服务端丢弃局部 `patch` 及其专属动态资产，改为整页重绘。回执按上一行的规则输出 |
 
-- **身份绑定复核** `Viewer::auth_session()`、`Viewer::guard()` 与模拟登录审计身份 `Viewer::impersonator()`（见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录) 与 [账户合同](FLY.md#账户与会话)）随版本 6 转发头全链路核对，会话轮换或跨 guard 请求一律拒绝。无状态单点登录在转发头的可选字段 `sso_session_binding` 中携带会话摘要。页面身份比对和重挂时的表单版本校验会区分同一账号的不同登录。摘要不替代 `auth_session`，要求查询本地会话的节点仍会执行原有校验。
-- **授权钩子与转义边界** `LiveComponent::authorize_query` 在构造只读查询 future 前异步验权。文本、属性、URL 与 JSON 上下文分别独立转义，未识别的 `ComponentEvent` 的 `target` 字段必须由组件显式拒绝。
+非 live 字段的批次按以下规则拆分：
+
+- 一条消息最多 `128` 项，字节数不超过单条请求上限减去 2 KiB 信封（默认 `62 KiB`）。
+- 超出时拆成几条消息依次发送，前面几条只带字段更新，最后一条带动作。任何一条失败或带回校验错误，动作都不再发出。
+- 单个更新或动作参数自己装不进一条消息时，前端弹 `lc-livecell-limit`。
+
+已登录访问者的页面根还带 `data-livecell-viewer`，值是访问者身份的带密钥哈希，密钥由 `app.key` 派生。匿名访问和可缓存首屏不输出该属性。集群各节点的 `app.key` 必须一致，轮换后已有的草稿和标签栏记录对不上。
+
+身份与授权：
+
+- 跨节点转发时，版本 6 的转发头带上 `Viewer::auth_session()`、`Viewer::guard()` 与模拟登录审计身份 `Viewer::impersonator()`，沿途各节点都核对。会话轮换后或跨 guard 的请求一律拒绝。模拟登录见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录) 与 [账户合同](FLY.md#账户与会话)。
+- 无状态单点登录在转发头的可选字段 `sso_session_binding` 中携带会话摘要。页面身份比对和重挂时的表单版本校验会区分同一账号的不同登录。摘要不替代 `auth_session`，要求查询本地会话的节点仍会执行原有校验。
+- `LiveComponent::authorize_query` 在构造只读查询 future 前异步验权。
+- 文本、属性、URL 与 JSON 各按自己的上下文转义。收到 `target` 无法识别的 `ComponentEvent` 时，组件必须显式拒绝。
 
 ### 列表差量
 
@@ -641,8 +679,8 @@ fn append_message(ctx: &mut EventCtx<'_>, id: u64, body: &str) {
 | `.limit(n)` | 插入后保留至多 `n` 项（`0` 按 `1` 计），超出部分从插入方向的另一端裁剪 |
 | `stream_delete` / 容器缺席 | 移除指定 key 节点。当前页无同名容器或 key 不存在时静默跳过 |
 
-- **与整页 morph 共存** 常规整页重绘不会清空容器内已有流式子节点，仅将 `render` 输出中带 `data-kxed-stream-key` 的项按 key 合并。跨导航或重挂更换 `page` id 时容器重建，需保留的初始项在 `mount` 中拉取渲染。
-- **集群广播** 事件外可构造 `Effect::StreamInsert` / `StreamDelete` 经 `broadcast` 推送，跨节点 relay 时同样执行 [第 9 节](#9-安全合同) 的安全 HTML 结构检查。
+- 整页重绘不会清空容器里已有的列表项，只把 `render` 输出中带 `data-kxed-stream-key` 的项按 key 合并进去。导航或重挂更换 `page` id 时容器重建，需要保留的初始项在 `mount` 中取数并渲染。
+- 事件之外可构造 `Effect::StreamInsert` / `StreamDelete` 经 `broadcast` 推送，跨节点 relay 时同样执行 [第 9 节](#9-安全合同) 的安全 HTML 结构检查。
 
 ### 事件中途追加片段
 
@@ -650,10 +688,10 @@ fn append_message(ctx: &mut EventCtx<'_>, id: u64, body: &str) {
 
 | 连接路径 | 片段投递方式 |
 | --- | --- |
-| 本机直连 WebSocket | 每次调用立即独立成帧推出（单次事件上限 256 帧且总字节不超过 `max_response_bytes`，超出部分并入最终回执），确保早于事件回执到达 |
+| 本机直连 WebSocket | 每次调用立即单独发一帧，早于事件回执到达。单次事件最多 256 帧，总字节不超过 `max_response_bytes`，超出部分并入最终回执 |
 | HTTP POST、跨节点代理 WS 与 `info` | 按 `target` 合并为单条 `append` effect，排在回执的整页更新之前一并送达 |
 
-- **状态边界** 追加片段仅存在于浏览器 DOM 中，不写入组件状态或恢复快照。handler 结束前若未调用 `skip_render()` 或局部 `patch`，默认整页重绘会用组件最终状态覆盖目标区域。
+追加的片段只在浏览器 DOM 中，不写入组件状态或恢复快照。handler 结束前若未调用 `skip_render()` 或局部 `patch`，默认的整页重绘会用组件最终状态覆盖目标区域。
 
 ### 渲染钩子
 
@@ -830,20 +868,26 @@ impl LiveComponent for Region {
 
 | 服务端响应 | 浏览器处置 |
 | --- | --- |
-| HTTP 401/403，或 WS `code = "unauthorized"` | 冻结命令队列并断开连接，派发可取消的 `livecell:unauthorized`，默认整页重载（30s 内再次被拒改为派发 `livecell:expired` 防死循环） |
-| HTTP 404 `page_gone`，或 WS `code = "page_gone"` | `recovery` 关闭时页面已销毁：冻结队列，派发 `livecell:expired`（`reason: "gone"`），弹出阻断式重新加载对话框 |
-| HTTP 409，或 WS connect `code = "revision_conflict"` | 发起重挂切换新 page（若因在途 HTTP 命令导致握手分叉，先等结算再重试握手至多 3 次）。有命令经 HTTP 在途时，SSE 重连遇到 revision 冲突只停止推送，不重挂，POST 结算后按当时的 revision 重开推送 |
+| HTTP 401/403，或 WS `code = "unauthorized"` | 冻结命令队列并断开连接，派发可取消的 `livecell:unauthorized`，默认整页重载。30s 内再次被拒时不再重载，改为派发 `livecell:expired`，避免循环 |
+| HTTP 404 `page_gone`，或 WS `code = "page_gone"` | `recovery` 关闭且页面已销毁时出现。冻结队列，派发可取消的 `livecell:expired`（`reason: "gone"`），默认按表后的规则重载或提示 |
+| HTTP 409，或 WS connect `code = "revision_conflict"` | 发起重挂，换成新 page。有命令经 HTTP 在途时不立即重挂，处理见表后 |
 | 重挂预算耗尽（60s 内 3 次结构性失败） | 派发 `livecell:expired`（`reason: "remount"`）。429/502/503/504/断网等暂时故障不扣预算，按 `0.5s..30s` full jitter 持续退避重挂 |
+
+- 派发 `livecell:expired` 后，页面没有未保存或正在填写的表单时，浏览器自动整页重载，15s 内只重载一次。有这类表单、15s 内已重载过或认证持续被拒时，浏览器暂存草稿并显示不阻断操作的提示条，由用户点击重新加载。
+- 有命令经 HTTP 在途时遇到 revision 冲突，WebSocket 等命令结算后重试握手，至多 3 次，仍冲突才重挂。SSE 只停止推送，不重挂，POST 结算后按当时的 revision 重开推送。
 
 ### 探活与响应期限
 
 | 机制 | 行为规则 |
 | --- | --- |
-| 命令等待与失败提示 | 发出 8.5s 未决显示 info 级 `lc-livecell-command-waiting`。无结论失败时派发 `livecell:command-failed` 并切换为带「重试」的 `lc-livecell-command-failed`。重挂期间，在途命令提示操作结果未确认（沿用 `command-failed`），排队命令提示操作未发出（`command-unsent`），两者都不自动重放。迟到的重挂信号不会把进行中的重挂命令判为失败。命令期限按单调时钟计时 |
+| 命令等待与失败提示 | 命令发出 8.5s 仍无结论时，显示 info 级 `lc-livecell-command-waiting`。失败且服务端没有给出结论时，派发 `livecell:command-failed` 并换成带「重试」的 `lc-livecell-command-failed`。重挂期间的提示见表后 |
 | 断线提示条 | `[data-livecell-offline]`（如 SDUI `OfflineNotice`，见 [SDUI 反馈](SDUI.md#反馈)）仅在已建连 WS 断开超 1s 至重连成功之间浮现 |
 | 客户端命令预算 | 单条命令总预算为 `2 × command_timeout_ms + 2s`（默认 42s，未取到时 QUERY 8s / POST 16s / WS 24s）。外来转发另受 `livecell.forward.timeout`（默认 5s）约束 |
-| `ack` 确认与 `ping` 探活 | 握手带 `{"ack": true}` 时收帧即回 `ack`。`auto` 命令 8s 无 `ack` 视为半开，同 `event_id` 改走 POST 并重连。回到可见且空闲时发 `ping` 探活 |
-| 周期身份复核 | WS 逐轮查认证存储（推送每秒查一次），失效回 `unauthorized` 断连。非 required 路径遇认证存储故障回 503（见 [`AUTH.md`](../../plugins/docs/AUTH.md)） |
+| `ack` 确认与 `ping` 探活 | 握手带 `{"ack": true}` 时，服务端收到命令帧即回 `ack`。`auto` 命令 8s 无 `ack` 时按连接半开处理，用同一 `event_id` 改走 POST 并重连。页面回到可见且空闲时发 `ping` 探活 |
+| 周期身份复核 | WS 每条命令都查认证存储，推送最多每秒查一次，身份失效回 `unauthorized` 并断连。非 required 路径遇认证存储故障回 503（见 [`AUTH.md`](../../plugins/docs/AUTH.md)） |
+
+- 重挂期间，在途命令提示操作结果未确认，沿用 `command-failed`。排队命令提示操作未发出，用 `command-unsent`。两者都不自动重放。
+- 迟到的重挂信号不会把进行中的重挂命令判为失败。命令期限按单调时钟计时。
 
 ### 页面和会话容量
 
@@ -858,10 +902,11 @@ impl LiveComponent for Region {
 | `max_notifications_per_session` / `notification_channel_capacity` | `128` / `128` | `max_session_push_bytes` / 接入节点 WS 回推常量 | `16 MiB` / `32 MiB` |
 | `resume_idle_timeout` / `unconnected_idle_timeout` | `300 s` / `60 s` | `connection_idle_timeout` / `sweep_interval` | `30 s` / `30 s` |
 
-- **页面销毁** 浏览器在 `pagehide` 发 `drop` beacon（bfcache 恢复整页重载）。无凭据首屏按 `min(resume_idle_timeout, unconnected_idle_timeout)` 快速回收。
-- **异步清理** `livecell-page-sweep` 周期执行 `drop_component`（队列长度见 `kxed_livecell_retiring_components`，超时计 `kxed_livecell_drop_timeout_total`，溢出计 `retiring_overflow_total`）。
-- **推送通道背压** 单会话未消费推送超出 `max_session_push_bytes` 时投递 `topic_lagged` 触发整页重挂，计入 `kxed_livecell_session_push_lag_total`。
-- **导航与挂载原子性** `mount` 前在锁内原子预留 `max_pages` 名额，失败时确保调用 `drop_component` 释放已申请资源。站内导航切换历史栈并在返回原地址时单次恢复离开前的滚动位置（每标签页记 32 条）。
+- 浏览器在 `pagehide` 发 `drop` beacon 销毁页面，从 bfcache 恢复时整页重载。无凭据首屏按 `min(resume_idle_timeout, unconnected_idle_timeout)` 回收。
+- `livecell-page-sweep` 周期执行 `drop_component`。队列长度见 `kxed_livecell_retiring_components`，超时计 `kxed_livecell_drop_timeout_total`，溢出计 `retiring_overflow_total`。
+- 单会话未消费的推送超出 `max_session_push_bytes` 时，投递 `topic_lagged` 触发整页重挂，计入 `kxed_livecell_session_push_lag_total`。
+- `mount` 前在锁内预留 `max_pages` 名额。`mount` 失败时调用 `drop_component`，释放已申请的资源。
+- 站内导航回到原地址时，恢复一次离开前的滚动位置。每个标签页记 32 条。
 
 ### 可缓存的匿名首屏
 
@@ -869,10 +914,10 @@ impl LiveComponent for Region {
 
 | 阶段 / 检查 | 行为规则 |
 | --- | --- |
-| 首屏 `GET` 响应 | 匿名挂载渲染后即销毁，不发 `Set-Cookie`。回 `Cache-Control: public, max-age=<n>`（默认 `300s`）、强 `ETag` 与 `Vary: Accept-Language`，凭据写 `detached` 及 `data-livecell-detached` |
+| 首屏 `GET` 响应 | 匿名挂载，渲染后即销毁，不发 `Set-Cookie`。响应头为 `Cache-Control: public, max-age=<n>`（默认 `300s`）、强 `ETag` 与 `Vary: Accept-Language`。凭据写成占位值 `detached`，页面根带 `data-livecell-detached` |
 | 静态浏览状态 | 浏览器识别 `data-livecell-detached` 后不建立推送连接、不发 `drop`，站内链接走常规整页跳转以命中 HTTP 缓存 |
-| 首次交互延迟挂载 | 用户首次触发事件、更新、查询或上传前，runtime 自动发 `page = "detached"` 的 `remount` 请求，服务端以真实 viewer 建立 session 与 page、下发 cookie 并 morph 升级为常规交互页 |
-| 缓存一致性护栏 | 首屏禁止调用 `subscribe` 或 `load_async`（违者回 500 `MountError::CacheViolation`）。`debug` 构建额外用已登录身份二次渲染比对，若 HTML 因身份或随机数变化则直接报错 |
+| 首次交互延迟挂载 | 用户首次触发事件、更新、查询或上传前，runtime 自动发 `page = "detached"` 的 `remount` 请求。服务端以真实 viewer 建立 session 与 page，下发 cookie。morph 之后它就是常规交互页 |
+| 缓存一致性护栏 | 首屏禁止调用 `subscribe` 或 `load_async`，否则回 500 `MountError::CacheViolation`。`debug` 构建再用已登录身份渲染一遍，HTML 因身份或随机数不同就报错 |
 
 ### 7.1 field store 与集合引用
 
@@ -915,45 +960,53 @@ impl LiveComponent for Slugger {
 
 | 机制 | 行为规则 |
 | --- | --- |
-| 渲染登记与 `$ref` 形态 | 由 `store::rendered::show` 或 `declare` 登记。组件对象存为 `{"$ref": {"key": 绑定键}}` 或 BLAKE3 指纹 `{"$ref": {"fp": 指纹}}`，未渲染私有字段不下发 |
-| 身份对齐与过期回退 | 合并与重挂按 `key`/`fp` 匹配组件数组条目并叠加覆写（跨进程重挂需条目带 `id`/`key`）。任一引用失效或重复时整份 store 数组自动让位给最新组件 state |
-| 引用安全与容量计账 | 客户端回传的 `$ref` 仅在已登记集合内单次有效，引用按原条目序列化体积计入 `max_field_store_bytes`。提交面通过 `FieldView::merge` 补齐未改动的声明值集合 |
-| 只读与禁用锁定（`:locked`） | 经 `store::rendered::locked` 按身份路径（如 `lines.@a.price`）登记。命中它、覆盖其祖先、改其 `id` 或含前导零下标的写入整条丢弃（`Dropped`），仅 `EventCtx::write_field` 可写 |
+| 渲染登记与 `$ref` 形态 | 由 `store::rendered::show` 或 `declare` 登记。组件对象存为 `{"$ref": {"key": 绑定键}}` 或 BLAKE3 指纹 `{"$ref": {"fp": 指纹}}`。没有渲染的私有字段不下发 |
+| 身份对齐与过期回退 | 合并与重挂按 `key`/`fp` 匹配组件数组条目，再叠加覆写。跨进程重挂要求条目带 `id`/`key`。任一引用失效或重复时，放弃整份 store 数组，改用最新的组件 state |
+| 引用安全与容量计账 | 客户端回传的 `$ref` 只在已登记集合内有效，且只能用一次。引用按原条目的序列化体积计入 `max_field_store_bytes`。提交时由 `FieldView::merge` 补上未改动的声明值集合 |
+| 只读与禁用锁定（`:locked`） | 经 `store::rendered::locked` 按身份路径（如 `lines.@a.price`）登记，只有 `EventCtx::write_field` 可写。命中它、覆盖其祖先、改其 `id` 或含前导零下标的写入整条丢弃（`Dropped`） |
 
 ### 7.2 字段值读写合同
 
-所有依赖现有值计算新值的集合与步进操作，客户端只发送相对操作意图（`$field.*` 或 `@` 身份路径），由服务端在应用时刻基于权威合并视图 `merge_schema(schema_state(), field_store)` 顺序求值，确保同一批次内连续点击互不覆盖。
+增删、排序、步进这类要在现有值上计算的操作，客户端只发送做什么（`$field.*` 或 `@` 身份路径），不发送算好的结果。服务端按顺序在合并视图 `merge_schema(schema_state(), field_store)` 上计算，同一批次内的连续点击因此互不覆盖。
 
 | `$field.*` 操作 | 服务端求值行为 | 整条丢弃（`Dropped`）条件 |
 | --- | --- | --- |
 | `add` / `append` | `add` 取当前数字 `id` 最大值加一新增。`append` 将参数数组接在末尾 | `id` 达 `u64::MAX`。`append` 参数非数组 |
 | `toggle [name, value]` | 数组含等值标量（`1` 与 `"1"` 等同）则移除，否则追加 | `value` 非标量 |
-| `remove` / `reorder` / `duplicate` | 按合并视图下标定位。若带 `{"id": ...}` 身份且下标处不匹配，则自动按身份查找目标条目。`reorder` 的第三个参数是移动偏移量，条目移到「下标 + 偏移」处，中间的条目依次让位，越界不改动。`duplicate` 仅复制 `copyable` 登记过的可见子字段 | 按身份找不到条目、方向非整数或未登记可复制字段 |
+| `remove` / `reorder` / `duplicate` | 按合并视图下标定位。带 `{"id": ...}` 身份且下标处不匹配时，按身份查找目标条目。`reorder` 与 `duplicate` 的细则见表后 | 按身份找不到条目、偏移量非整数或未登记可复制字段 |
 | `date [name, date, time]` | 仅替换日期部分，保留当前值 `T` 后的时刻（无则取 `time` 或 `00:00`） | `date` 非 `YYYY-MM-DD` |
 | `next` / `prev` / `loadMore` | `next`/`prev` 基于 `Cursor { shown, read }` 起算非负步数（如 Wizard 步进与日历翻月）。`loadMore` 递增 `{name}:page` 并触发组件加载下一页远程选项 | 路径下标越界 |
-| `@` 身份段寻址 | `ClosureCtx::item_path` 将条目内字段目标编码为 `members.@2.email`，服务端应用时动态换算为当前真实下标（Repeater/Builder/KeyValue 通过 `ItemPaths` 单次建表加速） | 身份不存在、重复或目标非数组 |
+| `@` 身份段寻址 | `ClosureCtx::item_path` 将条目内字段目标编码为 `members.@2.email`，服务端应用时换算为当前下标。Repeater/Builder/KeyValue 用 `ItemPaths` 一次建好对照表 | 身份不存在、重复或目标非数组 |
 
-- **整组选项控件例外**
-  - `CheckboxList`、`ToggleButtons` 多选、原生多选 `Select`、表格多选筛选/行勾选/列显隐（`data-livecell-value="array"`）及 `TagsInput` 文本框直接提交 DOM 收集的绝对值。
+- `reorder` 的第三个参数是移动偏移量，条目移到「下标 + 偏移」处，中间的条目依次让位，越界不改动。
+- `duplicate` 只复制 `copyable` 登记过的可见子字段。
+- 整组选项控件提交完整取值，不发相对操作：
+  - `CheckboxList`、`ToggleButtons` 多选、原生多选 `Select`、表格多选筛选/行勾选/列显隐（`data-livecell-value="array"`）及 `TagsInput` 文本框直接提交从 DOM 收集的全部值。
   - 没有 `data-livecell-value` 的原生 `<select multiple>` 同样提交全部选中值的数组，没有选中时是空数组。服务端回推数组时多项都会选中。
   - 前三者经 `store::rendered::options` 登记可见选项，合并时保留未渲染成选项的已有引用值。
-- **长字段分片** 带 `data-livecell-parts="<字节上限>"` 的字段，取值装不进一条消息时拆成多条连续消息，每条只有一个更新，形如 `{"path": "field:body", "value": "...", "part": {"index": 0, "count": 3}}`。服务端按顺序暂存，收齐后才写入字段。动作调用在最后一片之后的消息里。顺序不对或累计超过字段上限时整条命令失败。这类字段的长度在 `max_field_store_bytes` 之外另计，整页另计部分合计不超过 `LivecellLimits::max_long_field_bytes`（默认 16 MiB），超出的部分占 `max_field_store_bytes`，装不下时整条写入被拒。目前只有 `RichText` 使用。恢复快照超过 `livecell.recovery.max_store_bytes` 时先去掉全部长字段再编码，仍超限才整份放弃。
-- **服务端改写刚送达的字段** 组件在同一次动作里用 `EventCtx::write_field` 改写了本条消息送来的字段，或它的上层、下层路径，这次回执按整页同步。非 live 字段的隐藏载体（`type="hidden"` 加 `data-livecell-bind`）会换成服务端的值，即使改回的值与上次渲染相同；送出后用户又改过时保留浏览器里的值；回执带错误或校验错误时也先保留，下一次不带错误的整页渲染再同步。可见的输入框、选择框与勾选框仍显示用户输入的内容，要重置它们就换一个 form key。
-- **非 store 动作** `TableState` 的全页勾选 `{"$page": true}`、行拖拽 `[from, to, key]` 与 Fly 批量动作均在服务端按执行时刻的真实状态求值，并通过 `EventCtx::write_field` 写回。
+- 带 `data-livecell-parts="<字节上限>"` 的长字段可以分片提交，目前只有 `RichText` 使用：
+  - 取值装不进一条消息时，拆成多条连续消息，每条只有一个更新，形如 `{"path": "field:body", "value": "...", "part": {"index": 0, "count": 3}}`。动作调用在最后一片之后的消息里。
+  - 服务端按顺序暂存，收齐后才写入字段。顺序不对或累计超过字段上限时整条命令失败。
+  - 长字段的长度在 `max_field_store_bytes` 之外另计，整页合计不超过 `LivecellLimits::max_long_field_bytes`（默认 16 MiB）。超出的部分占用 `max_field_store_bytes`，装不下时整条写入被拒。
+- 组件在同一次动作里用 `EventCtx::write_field` 改写了本条消息送来的字段，或它的上层、下层路径时，这次回执按整页同步：
+  - 非 live 字段的隐藏载体（`type="hidden"` 加 `data-livecell-bind`）换成服务端的值，即使改回的值与上次渲染相同。
+  - 送出后用户又改过时，保留浏览器里的值。回执带错误或校验错误时也先保留，下一次不带错误的整页渲染再同步。
+  - 可见的输入框、选择框与勾选框仍显示用户输入的内容，要重置它们就换一个 form key。
+- `TableState` 的全页勾选 `{"$page": true}`、行拖拽 `[from, to, key]` 与 Fly 批量动作也由服务端按执行时的状态计算，再通过 `EventCtx::write_field` 写回。
 
 ### 7.3 乐观字段动作
 
-`$field.select`、`$field.toggle`、`$field.date` 与 `data-livecell-update` 在点击当帧即同步更新本地控件、选中属性与展示文本，同时后台排队发送相对意图，兼顾零延迟手感与服务端最终一致性。
+点击触发 `$field.select`、`$field.toggle`、`$field.date` 或 `data-livecell-update` 时，浏览器当帧就更新本地控件、选中属性与展示文本，命令照常排队发送，最终以服务端的结果为准。没有服务端联动的选择类字段只改本地，不发请求，取值随下一次提交送出。
 
 | 步骤 / 阶段 | 浏览器本地行为 |
 | --- | --- |
 | 1. 当帧本地写入 | 写入绑定载体并递增 store revision（触发 `$get`）。同步同组 `aria-selected`/`checked`/`pressed`、`data-livecell-selected` 及 `[data-livecell-selected-label]` |
 | 2. 在途重放保护 | 在收到本条命令自身的回执前，任何更早命令或推送触发的 morph 完成后都会按序重放尚未结算的乐观写入，防止界面闪烁回退 |
-| 3. 结算与失败回滚 | 收到回执后交还服务端 DOM。若未获回执而失败，自动还原至点击前快照。在途 busy 不吞点击，表单批次自动跳过该路径防二次翻转 |
+| 3. 结算与失败回滚 | 收到回执后按服务端 DOM 显示。没有收到回执就失败时，还原到点击前的快照。命令在途期间的点击照常生效，表单批次不再重复提交该路径，避免翻转两次 |
 
-- **改值动作通知组件** 落地后改了字段值的 `$field.*` 调用（含 `add`、`remove`、`reorder`、`duplicate`、`append`）会以 `field:<path>` 更新转发给组件，值取 store 里的新值，表单因此计入未保存；`$field.next`、`$field.prev` 与向导步骤这类只移动视图位置的调用不转发。
-- **界面状态不通知组件** 顶层键以 `$ui:` 开头的 `field:` 更新（`Action` 弹窗开合 `$ui:modal:<key>`）只落地 store 并照常整页重绘，不交给组件 `event`；重挂回放时同样落地。
-- **显式关闭** 元素设置 `data-livecell-optimistic="false"`，或 `update` 目标非 `field:`、值为服务端解析对象（如 `{"$toggle": key}`）时，跳过本地乐观写入仅发命令。
+- `$field.*` 调用改了字段值时（含 `add`、`remove`、`reorder`、`duplicate`、`append`），以 `field:<path>` 更新转发给组件，值取 store 里的新值，表单因此计入未保存。`$field.next`、`$field.prev` 与向导步骤这类只移动视图位置的调用不转发。
+- 顶层键以 `$ui:` 开头的 `field:` 更新是界面状态，例如 `Action` 弹窗开合 `$ui:modal:<key>`。它写入 store 并照常整页重绘，不交给组件 `event`。只有关闭弹窗时写入的 `false` 会作为字段更新交给 `event`。重挂回放时同样写入。
+- 元素设置 `data-livecell-optimistic="false"` 时，跳过本地写入，只发命令。`update` 的目标不是 `field:`，或值由服务端解析（如 `{"$toggle": key}`）时也一样。
 
 ### 7.4 客户端校验
 
@@ -966,8 +1019,9 @@ impl LiveComponent for Slugger {
 | `min` / `max` / `integer` / `numeric` | 十进制数值比较与格式判定（支持 `+1`/`.5`/`1e3`，拒绝十六进制与 `Infinity`） |
 | `pattern` / `email` / `url` | `pattern` 按 `^(?:源码)$`（`u` 标志）全串匹配（无法编译则放行）。`email` 与 `url` 与服务端同算法 |
 
-- **触发与焦点** 字段失焦时单字段校验，聚焦后未键入就离开也会校验。正在报错的字段键入时实时重判消除。带 `data-livecell-validate` 的提交按钮或表单发送前校验作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）内所有可见字段，有错则拦截请求并将焦点移至首个出错控件。
-- **样式与优先级** 错误写入 `<p id="<name>-error" data-livecell-error-for="<路径>">`（标记 `data-livecell-client-error="true"` 与字段根 `kxed-field-invalid`）。若当前已展示服务端错误则不覆盖文案，待下次 morph 由服务端刷新。
+- 字段失焦时校验该字段，聚焦后未键入就离开也会校验。正在报错的字段在键入时重新判断，改对后错误消失。
+- 带 `data-livecell-validate` 的提交按钮或表单，发送前校验作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）内所有可见字段。有错时不发请求，焦点移到首个出错控件。
+- 错误写入 `<p id="<name>-error" data-livecell-error-for="<路径>">`（标记 `data-livecell-client-error="true"` 与字段根 `kxed-field-invalid`）。若当前已展示服务端错误则不覆盖文案，待下次 morph 由服务端刷新。
 
 ## 8. 多进程与部署
 
@@ -982,8 +1036,9 @@ impl LiveComponent for Slugger {
 | `false`，或 `auto` 且不接公开连接（如后台 worker） | 不建转发器，不输出 `kxed_livecell_streams` 等流指标。`recovery = auto` 单独随集群成员激活 |
 | 显式 `true` 但不接公开连接 | 服务进程在 `build` 与 `config check` 时直接报错。CLI 启动档命令（`./app <command>`）自动按 `false` 忽略，无需拆分配置文件 |
 
-- **归址非认证** pinned tag 仅用于路由定位，owner 仍严格校验 session、connection、CSRF 与 Viewer。重挂成功后通过携带 session cookie 的尽力而为 Retire 消息通知旧节点幂等释放旧页。
-- **唯一性边界** 网络分区下新旧页面可能短暂并存，组件 `mount` 不可用于独占全局锁，业务写入幂等由 service 保证，单实例有状态实体请使用 [Resident 合同](../../runtime/docs/RESIDENT.md)。
+- pinned tag 只用来找到负责节点，不是凭据。owner 仍校验 session、connection、CSRF 与 Viewer。
+- 重挂成功后，向旧节点发一条带 session cookie 的 Retire 消息，请它释放旧页。这条消息可能送不到，重复收到也无副作用。
+- 网络分区时新旧页面可能短暂并存。不要在组件 `mount` 里占用全局独占锁，业务写入的幂等由 service 保证。需要全局唯一的有状态实体时用 [Resident](../../runtime/docs/RESIDENT.md)。
 
 ### 8.2 跨节点透明代理与集群扇出
 
@@ -1004,20 +1059,28 @@ flowchart LR
 
 | 机制 | 跨节点行为与容错规则 |
 | --- | --- |
-| 1. HTTP 转发与分块暂存 | 经 `ask_owner` 与独立 `livecell.forward.stream_budget_bytes` 分块拉取。预算耗尽时已执行写命令回 409 重挂，重挂遇 Busy/Draining 改本机重挂（`outcome="session_forked"`） |
-| 2. WebSocket 双向代理 | 接入节点每 `connection_idle_timeout / 3` 发 keepalive，退出必发 `Detach`（留墓碑防悬挂）。owner 失联、超时或 drain 时摘除并触发 `unavailable` 重挂或 `page_gone` |
-| 3. 三段式文件上传 | 接入节点带 128 位 nonce 发 `UploadAuth` -> 本机 `UploadHandler` 直写共享存储 -> 发 `UploadCommit`（失败发 `UploadRelease`），文件字节永不经过 mesh |
-| 4. 集群 Relay 扇出 | `broadcast`/`broadcast_all`/`publish`/`notify` 带 `(NodeId, Topic)` 递增 `seq` 扇出。丢帧、乱序或通道满（计 `kxed_livecell_push_drop_total`）即发 `topic_lagged` 重挂 |
-| 5. 并发与来源限流闸 | 4096 桶随机密钥限流（`source_requests_per_second`）：依次取 `ClientIp`（IPv6 `/64`）-> `guard + subject` -> 对端 IP。集群未配 `trusted_proxy.policy` 记 security warn |
+| 1. HTTP 转发与分块暂存 | 经 `ask_owner` 转发，大回复按块拉取，暂存占用 `livecell.forward.stream_budget_bytes`。预算耗尽时，已执行的写命令回 409，由浏览器重挂。重挂遇 Busy/Draining 时改在本机重挂（`outcome="session_forked"`） |
+| 2. WebSocket 双向代理 | 接入节点每 `connection_idle_timeout / 3` 发 keepalive，退出时发 `Detach`。`Detach` 先于 `Connect` 处理完时，owner 留下记录并拒绝随后的附着。owner 失联、超时或 drain 时断开代理，触发 `unavailable` 重挂或 `page_gone` |
+| 3. 三段式文件上传 | 接入节点带 128 位 nonce 发 `UploadAuth` -> 本机 `UploadHandler` 直写共享存储 -> 发 `UploadCommit`（失败发 `UploadRelease`）。文件字节不经过 mesh |
+| 4. 集群 Relay 扇出 | `broadcast`/`broadcast_all`/`publish`/`notify` 扇出时带 `(NodeId, Topic)` 递增的 `seq`。丢帧、乱序或通道满时发 `topic_lagged` 触发重挂。推送被整条丢弃时计 `kxed_livecell_push_drop_total` |
+| 5. 并发与来源限流闸 | 按来源限流（`source_requests_per_second`），来源用随机密钥哈希到 4096 个桶。来源依次取 `ClientIp`（IPv6 `/64`）-> `guard + subject` -> 对端 IP。集群未配 `trusted_proxy.policy` 记 security warn |
 
-- **放置面解耦** Pinned 归址按精确 `(NodeId, generation)` 路由，不受 `fabric.placement.quorum` 影响（见 [`RESIDENT.md` 第 5 节](../../runtime/docs/RESIDENT.md#5-放置)），客户端 IP 还原见 [SECURITY.md](../../../SECURITY.md)。
-- **公平排队** 所有命令在 owner 统一受每页与每会话两级队列约束，单个慢会话无法耗尽全局 1024 个 plugin task 名额。
+- 页面请求按精确的 `(NodeId, generation)` 路由，不受 `fabric.placement.quorum` 影响，见 [`RESIDENT.md` 第 5 节](../../runtime/docs/RESIDENT.md#5-放置)。客户端 IP 还原见 [SECURITY.md](../../../SECURITY.md)。
+- 所有命令都在 owner 上受每页与每会话两级队列限制，单个慢会话占不满全局 1024 个 plugin task 名额。
 
 ### 8.3 状态恢复
 
 原节点离线或重启时，开启 `livecell.recovery` 后可触发 `Effect::Remount`。浏览器合并 `data-livecell-store` 快照与尚未提交的输入，在存活节点重建页面。
 
-默认值 `auto` 只在集群下开启：启动配置声明了组网时立即开启，否则在运行期首次发现集群成员时开启。单进程部署要在重启后无刷新恢复页面，需设 `livecell.recovery.enabled = true`。不开启时，重启后旧页面一律返回 `page_gone`。页面上没有正在填写的表单时，浏览器整页重载；有的话，先暂存草稿并显示提示条。草稿只保存用户改过的字段。用 hidden 控件存值的组件（如自定义 Select）仍保存全部字段。验证码（`autocomplete="one-time-code"`）和银行卡（`cc-*`）字段不保存。草稿只回填给保存它的同一登录身份，换账号后打开同一路径，草稿被丢弃。身份标识见[渲染与 morph](#6-render-和-morph)。开启后，首屏和每次命令响应都附带签名的 store 快照，单页体积受 `max_store_bytes` 限制。
+默认值 `auto` 在多进程部署下开启。启动配置声明了组网、`server.role = "web"` 或 `server.multi_process = true` 时立即开启，否则在运行期首次发现集群成员时开启。单进程部署要在重启后无刷新恢复页面，需设 `livecell.recovery.enabled = true`。开启后，首屏和每次命令响应都附带签名的 store 快照，单页体积受 `max_store_bytes` 限制。
+
+不开启时，重启后旧页面一律返回 `page_gone`，浏览器按[断线与失败恢复](#断线与失败恢复)的规则重载，或暂存草稿并显示提示条。草稿规则如下：
+
+- 只保存用户改过的字段。用 hidden 控件存值的组件（如自定义 Select）仍保存全部字段。
+- 验证码（`autocomplete="one-time-code"`）和银行卡（`cc-*`）字段不保存。
+- 只回填给保存它的同一登录身份，换账号后打开同一路径，草稿被丢弃。身份标识见[渲染与 morph](#6-render-和-morph)。
+
+重挂的应用与失败规则：
 
 - 响应需包含新凭据和指向原页面的 `Morph`。原 ID 缺失时，运行时通过 `data-livecell-id` 定位唯一外层渲染区。
 - 原页面已切换、候选不唯一、ID 被占用或缺少 `Morph` 时，保留旧凭据且不发出 `livecell:remounted`。
@@ -1025,9 +1088,9 @@ flowchart LR
 
 | 机制 | 约束与行为 |
 | --- | --- |
-| 路径结构与体积上限 | 写入前限路径 `<= 32` 段、下标 `<= 4095`、新建总量与单数组 `<= 4096` 项。快照超 `livecell.recovery.max_store_bytes` 时先去掉[长字段](#72-字段值读写合同)，仍超限则整份不进页面；两种情况都标 `data-livecell-store-truncated`，重挂时派发 `livecell:restore-truncated` |
-| 优雅下线 | `begin_drain` 停建新页，导航改 `Redirect`。[SSE 收到停机信号](#sse-重连与停机)后结束。`drain` 回收远端连接，`shutdown` 用 25% 的停机窗口（下限 500 ms）并发调用 `drop_component` |
-| 幂等重挂与容错回放 | 重挂信号回显 `event_id` 复位前端队列。服务端按 `(旧 page token, event_id)` 幂等去重，回放时单条超限仅丢弃该字段而不中断整页恢复，成功重挂后派发 `livecell:remounted` |
+| 路径结构与体积上限 | 写入前限路径 `<= 32` 段、下标 `<= 4095`、新建总量与单数组 `<= 4096` 项。快照超 `livecell.recovery.max_store_bytes` 时先去掉[长字段](#72-字段值读写合同)，仍超限则整份不进页面。两种情况都标 `data-livecell-store-truncated`，重挂时派发 `livecell:restore-truncated` |
+| 优雅下线 | `begin_drain` 起不再建新页，导航改为 `Redirect`，[SSE 收到停机信号](#sse-重连与停机)后结束。`drain` 回收远端连接。`shutdown` 用 25% 的停机窗口（下限 500 ms）并发调用 `drop_component` |
+| 幂等重挂与容错回放 | 重挂信号带回 `event_id`，前端据此复位队列。服务端按 `(旧 page token, event_id)` 去重，回放时单条超限只丢弃该字段，其余照常恢复。重挂成功后派发 `livecell:remounted` |
 
 #### 恢复范围
 
@@ -1038,11 +1101,11 @@ flowchart LR
 | **能保** | 页面 URL、路由与 Query | 浏览器携带当前真实路径与查询参数发起重挂 |
 | **不能保** | Rust 组件 struct 私有内存字段 | 纯内存字段不持久化，重挂时执行全新 `mount` 重新初始化 |
 | **不能保** | Alpine 局部前端态 | 纯前端 UI 状态（如模态框展开态 `x-data="{open:true}"`）重置为初始默认值 |
-| **不能保** | 进行中的文件上传进度 | 重挂中止在途上传，`request.upload` 在重挂完成后对新 page 自动从头重传一次。提交时撞上旧页消失则回 409 `UploadRaced` 交 `on_discard` 清理 |
+| **不能保** | 进行中的文件上传进度 | 重挂中止在途上传，`request.upload` 在重挂完成后对新 page 自动从头重传一次。提交时旧页已消失则回 409 `UploadRaced`，文件交 `on_discard` 清理 |
 | **不能保** | `.sensitive()` 与 `password()` 输入 | 默认不进快照且不带 `data-livecell-restore`，重挂后为空（需恢复可显式调 `.restorable()`） |
-| **不能保** | 历史 `event_id` 去重环与崩溃瞬间未达通知 | 新实例启用全新去重环，旧进程内存中未送达的瞬时通知随进程退出清空 |
+| **不能保** | 历史 `event_id` 去重环与崩溃瞬间未达通知 | 新实例从空的去重环开始，旧进程内存中未送达的通知随进程退出丢失 |
 
-- **Resident 独立性** page 归属与 Resident HRW 归属互不联动，实体迁移时组件通过捕获 `ResidentCallError::Unavailable` 给出重试或刷新提示。
+页面所在节点与 Resident 实体所在节点互不影响。实体迁移时，组件捕获 `ResidentCallError::Unavailable`，提示用户重试或刷新。
 
 ### 8.4 部署硬约束
 
@@ -1050,23 +1113,25 @@ flowchart LR
 
 | 约束项 | 生产配置与安全要求 |
 | --- | --- |
-| 1. 共享上传存储 | 多节点 `UploadHandler` 必须写共享存储。`LivecellPlugin::with_object_store_uploads()` 复用 S3 并用 `livecell-upload-late-write` 清理超时落盘对象（镜像失败回 `object_store_mirror_failed`） |
-| 上传 Token 与安全下载 | 签发绑定租户的 BLAKE3 MAC token（密钥取 `app.key` 或 `livecell.uploads.token_key`，保留 `previous_keys`）。下载走 `download`/`inline` 或强制 `attachment` + `nosniff` 防存储型 XSS |
+| 1. 共享上传存储 | 多节点 `UploadHandler` 必须写共享存储。`LivecellPlugin::with_object_store_uploads()` 复用 S3，由 `livecell-upload-late-write` 清理超时后才写完的对象。镜像失败回 `object_store_mirror_failed` |
+| 上传 Token 与安全下载 | 签发绑定租户的 BLAKE3 MAC token，密钥取 `app.key` 或 `livecell.uploads.token_key`，轮换时保留 `previous_keys`。下载走 `download`/`inline`，或强制 `attachment` + `nosniff`，防止存储型 XSS |
 | 2. 集群规模与协议版本 | 节点总数加 `maxSurge` 不超过 `32`（Fabric `MAX_NODES`）。路由头 `LC_VERSION` 当前为 `6`，跨版本帧会被拒收并计入 `kxed_livecell_relay_total{outcome="rejected"}` |
 | 3. 公开连接能力 | 启用跨节点转发的节点必须开启 `server.public.enabled: true`（`PUBLIC_CONNECTIONS`），否则启动报错 |
 | 4. 页面 CSP 与请求体上限 | 下发 `REQUIRED_CSP`（`script-src 'self'`、样式放行 `'unsafe-inline'`）。`server.http.max_body_bytes` 与 `security.max_body_bytes` 须 `>= max_upload_bytes` |
 | 5. 集群共享密钥 | `fabric.psk` 用于加密节点间 mesh 通信与成员准入，不替代服务端对浏览器 page token 的会话与权限校验 |
 
-- **存储与预检参考** 镜像与安全下载见 [镜像](../../plugins/docs/OBJECT-STORE.md#镜像) 与 [object-store README 的下载与内联显示](../../plugins/docs/OBJECT-STORE.md#下载与内联显示)，体积一致性检查见 [配置预检](../../../docs/reference/CONFIGURATION.md#配置预检)。
+镜像与安全下载见 [镜像](../../plugins/docs/OBJECT-STORE.md#镜像) 与 [object-store README 的下载与内联显示](../../plugins/docs/OBJECT-STORE.md#下载与内联显示)，体积一致性检查见 [配置预检](../../../docs/reference/CONFIGURATION.md#配置预检)。
 
 ## 9. 安全合同
 
-- **身份** HTTP 请求和 WebSocket 升级经过宿主配置的中间件。升级时确定身份。POST 与重连以常量时间比对 `connection` 和 `csrf`，导航、重挂、命令与上传前复查路径权限。
-- **跨节点身份复核** 集群 owner 按本机 `AuthGuards` 复核转发头中的 guard、subject、tenant 与会话记录，入站 relay 帧严格白名单校验资产哈希。
-- **Relay HTML 净化** 拦截跨节点 `morph`/`append`/`stream_insert` 中的 `<script>`/`<iframe>`/`<object>`/`<meta>`/`<link>`、`on*`、`javascript:`/`vbscript:`、`srcdoc` 与 `x-html`（拒收计 `kxed_livecell_relay_total`）。
-- **HTML 与链接** 使用 Alpine CSP 构建。外部输入作为链接前，通过 `kxed_livecell::url::is_safe_href` 校验相对地址或 `http`、`https` 地址，再做属性转义。
-- **上传与多租户隔离** 客户端申报的文件名、大小、MIME 与字段内 token 均不可信，服务端按前 8 KiB 字节嗅探真实类型并校验绑定租户的签名 token。框架负责路径级租户拦截，行级数据隔离由业务 service 强制过滤（见 [Fly 租户合同](FLY.md#租户与页面恢复)）。
-- **幂等重试与错误脱敏** 超时补偿重放必须复用原 `event_id`。客户端仅对明确未执行业务的 429、带 `Retry-After` 的 503 与 WS `busy` 做有界退避重试，其余 5xx/408 直接报错不重发。所有对外错误响应严禁泄露密钥、CSRF、session ID 或内部堆栈。
+- HTTP 请求和 WebSocket 升级经过宿主配置的中间件，WebSocket 在升级时确定身份。POST 与重连以常量时间比对 `connection` 和 `csrf`。导航、重挂、命令与上传前复查路径权限。
+- 集群 owner 按本机 `AuthGuards` 复核转发头中的 guard、subject、tenant 与会话记录。入站 relay 帧的资产哈希必须在白名单内。
+- 跨节点的 `morph`/`append`/`stream_insert` 含以下内容时拒收，计 `kxed_livecell_relay_total`：`<script>`/`<iframe>`/`<object>`/`<meta>`/`<link>`、`on*`、`javascript:`/`vbscript:`、`srcdoc` 与 `x-html`。
+- 页面使用 Alpine CSP 构建。外部输入作为链接前先过滤协议，见[渲染和脚本加载](#渲染和脚本加载)。
+- 客户端申报的文件名、大小、MIME 与字段内 token 都不可信。服务端按前 8 KiB 字节判定真实类型，并校验绑定租户的签名 token。
+- 框架只在路径级拦截跨租户访问，行级数据由业务 service 过滤，见 [Fly 租户合同](FLY.md#租户与页面恢复)。
+- 超时后重放命令必须复用原 `event_id`。客户端只对确知未执行的 429、带 `Retry-After` 的 503 与 WS `busy` 做有限次退避重试，其余 5xx/408 直接报错不重发。
+- 对外错误响应不得包含密钥、CSRF、session ID 或内部堆栈。
 
 ### 批量检查与过滤候选项
 
@@ -1112,24 +1177,24 @@ async fn visible_sites<'a>(
 
 | 推送方法 | 载荷与渲染方式 |
 | --- | --- |
-| `LivecellRuntime::realtime(topic, target, view)` | 直接将实现 `RenderSsr` 的局部视图（连同经 `AssetCollector` 收集的动态 `Assets`）作为 `morph` 推送给订阅了该 topic 的所有在线页面 |
-| `LivecellRuntime::publish(topic, name, payload)` | 广播最大 `32 KiB` 的结构化消息（经集群 relay 扇出），每个订阅页面在自身页锁与自身 `Viewer` 下执行 `LiveComponent::info` 并按各自状态重绘，渲染产物绝不跨节点共享 |
+| `LivecellRuntime::realtime(topic, target, view)` | 将实现 `RenderSsr` 的局部视图作为 `morph` 推送给订阅了该 topic 的所有在线页面，连同经 `AssetCollector` 收集的动态 `Assets` |
+| `LivecellRuntime::publish(topic, name, payload)` | 广播最大 `32 KiB` 的结构化消息，经集群 relay 扇出。每个订阅页面在自己的页锁与 `Viewer` 下执行 `LiveComponent::info`，再按自己的状态重绘。渲染结果不跨节点共享 |
 | `broadcast(topic, effect)` / `broadcast_all(effect)` | 向指定 topic 或全集群所有打开的页面扇出通用 `Effect`（如受限前端事件或列表差量） |
-| `NotificationRenderer` | 基于不可变快照在通知锁外渲染会话通知列表（支持 `new_localized` 多语言），默认条目通过 `$notifications.read` 与 `$notifications.close` 结构化调用交互 |
+| `NotificationRenderer` | 在通知锁外按不可变快照渲染会话通知列表，多语言用 `new_localized`。默认条目用 `$notifications.read` 与 `$notifications.close` 标记已读和关闭 |
 
 ### 发布与重连
 
-- **排队与隔离**
-  - 占用页面与会话命令队列名额（满额丢弃计 `command_busy_reject_total`）并受 `command_timeout` 与路径授权复查约束（无权仅摘除该页，普通错误放弃本次渲染）。
-  - 不递增 `revision`，支持 `effect`/`morph`/`patch`/`notify`/`write_field`（换页请用 `redirect`）。
-- **断线追平** 推送不持久化。[SSE 重连](#sse-重连与停机)可补发最近的推送。WebSocket 重连时通过握手回执中的整页 HTML 更新页面。
+- `publish` 触发的 `info` 占用页面与会话的命令队列名额，满额时丢弃，计 `command_busy_reject_total`。
+- `info` 受 `command_timeout` 限制，执行前复查路径授权。无权时只摘除该页，普通错误放弃本次渲染。
+- `info` 不递增 `revision`，可用 `effect`/`morph`/`patch`/`notify`/`write_field`，换页用 `redirect`。
+- 推送不持久化。[SSE 重连](#sse-重连与停机)可补发最近的推送。WebSocket 重连时通过握手回执中的整页 HTML 更新页面。
 
 ### topic 订阅
 
-页面在 `mount` 中通过 `ctx.subscribe("...")` 声明广播频道名（每连接上限 256 个 topic，超限回 429 `topic_limit_exceeded`）。
+页面在 `mount` 中通过 `ctx.subscribe("...")` 声明广播频道名。每页最多 `max_topics_per_page` 个（默认 64），超出时挂载失败，首屏回 500。
 
-- **频道名不含隐式权限** 框架不对 topic 字符串（包括 `private:` 前缀）做权限拦截。业务必须在 `mount`/`event`/`info` 中基于 `Viewer` 校验租户与记录权限后再订阅或渲染数据。
-- **自动退订** 页面显式 `drop`、超过 `resume_idle_timeout` 闲置回收或进程停机时自动清理全部 topic 订阅，重连时仅恢复服务端记录的订阅集合。
+- 框架不按 topic 名判断权限，`private:` 前缀也不例外。业务必须在 `mount`/`event`/`info` 中基于 `Viewer` 校验租户与记录权限，再订阅或渲染数据。
+- 页面显式 `drop`、闲置超过 `resume_idle_timeout` 被回收或进程停机时，自动退订全部 topic。重连时只恢复服务端记录的订阅。
 
 ### mount 期异步加载
 
@@ -1158,9 +1223,9 @@ async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> Liv
 
 | 维度 | 行为规则 |
 | --- | --- |
-| 首屏与重挂区分 | 仅在 `Initial` 与 `Navigate` 下异步后台执行。`Remount` 下忽略 `load_async`，重挂分支应在 `mount` 内直接 `.await` 取数以免卡在加载态 |
+| 首屏与重挂区分 | 只在 `Initial` 与 `Navigate` 下后台执行。`Remount` 下忽略 `load_async`，重挂分支要在 `mount` 内直接 `.await` 取数，否则页面停在加载态 |
 | 上下文 | future 里读到的 `PanelDefaults::current()`、`ViewerTimezone::current()` 与 `current_procedures()` 和登记时一致。自己 `tokio::spawn` 的任务取不到这三项，先取值再传入 |
-| 收件箱与追平 | 结果进本页收件箱（同名 `key` 覆盖），批量调 `info` 后渲染一次。首屏推送未连接时暂存并随首次 `connect` 回执送达，异常失败计 `kxed_livecell_async_load_drop_total` |
+| 收件箱与追平 | 同一个 `key` 只采用最后一次登记。结果进本页收件箱，逐条调 `info` 后合并渲染一次；推送尚未连接时，随首次 `connect` 回执送达。future panic 或结果丢弃时计 `kxed_livecell_async_load_drop_total` |
 
 ### 组件的流
 
@@ -1216,31 +1281,36 @@ impl LiveComponent for Ticker {
 }
 ```
 
-当 `StreamItem::Reset` 表示需要重建状态时，重新读取快照。
+用 `StreamSpec::procedure` 订阅应用的 subscription。
 
-<!-- 不编译：组件方法片段，order_feed 是应用的 subscription -->
+<!-- 不编译：组件方法片段，order_feed 是应用的 subscription，shop_board 是应用的 query，board 存 JSON 快照，orders 存收到的 JSON 元素 -->
 ```rust,ignore
+async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+    self.board = ctx.procedures()?.call(shop_board, json!({ "id": self.shop })).await?;
+    Ok(())
+}
+
 fn streams(&self) -> Vec<StreamSpec> {
     let key = format!("orders:{}", self.shop);
     vec![StreamSpec::procedure(key, order_feed, json!({ "id": self.shop }))]
 }
 
-async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
-    if let StreamItem::Reset { .. } = item {
-        self.board = ctx.procedures()?.call(shop_board, json!({ "id": self.shop })).await?;
-    }
+async fn on_stream(&mut self, item: StreamItem, _ctx: &mut EventCtx<'_>) -> LiveResult {
+    let (_key, order) = item.into_parts();
+    self.orders.push(order);
     Ok(())
 }
 ```
 
-- **对账与一次性流** 将决定流范围的参数（如 `shop` ID、租户）编入 `key` 可在切换时自动换流。一次性流式 mutation 在事件内调用 `ctx.start_stream(spec)`（重挂后不自动重启）。
-- **背压、恢复与鉴权**
-  - 单条流缓冲上限 32 项，溢出或流报错时向 `on_stream` 投递 `StreamItem::Reset`（`unavailable`/`topic_lagged` 类错误自动重开，权限或 404 错误停流）。
-  - procedure 流持续受 core 权限复查约束（见 [SPEC 第 4.2 节](../../../docs/reference/SPEC.md#42-对外传输-_rpc)），页面销毁时自动取消全部流。
+- 把决定流范围的参数（如 `shop` ID、租户）编入 `key`，参数变化时自动换流。
+- 一次性流式 mutation 在事件内调用 `ctx.start_stream(spec)`，重挂后不自动重启。
+- 单条流最多缓冲 32 项。溢出或流报错时不再调用 `on_stream`，运行时向本页发 `topic_lagged`，浏览器重挂整页，组件在 `mount` 中重新读取快照。
+- 溢出和 `Unavailable` 错误后，声明在 `streams()` 里的流自动重开。权限或 404 等其他错误停流。
+- procedure 流持续受 core 权限复查约束，见 [SPEC 第 4.2 节](../../../docs/reference/SPEC.md#42-对外传输-_rpc)。页面销毁时自动取消全部流。
 
 ### 在 handler 与 Task 里投递
 
-HTTP handler、Task、`#[on]` 订阅与命令统一通过 `ctx.livecell()?` 获取类型安全的 `Livecell` 句柄（返回 `AppErr`，`Uid` 与 `topic` 分型防误传）。
+HTTP handler、Task、`#[on]` 订阅与命令通过 `ctx.livecell()?` 获取 `Livecell` 句柄，出错时返回 `AppErr`。用户用 `Uid`、频道用字符串，两者类型不同，传错时编译不通过。
 
 | 句柄方法 | 投递目标 | 调用形态 |
 | --- | --- | --- |
@@ -1250,9 +1320,8 @@ HTTP handler、Task、`#[on]` 订阅与命令统一通过 `ctx.livecell()?` 获�
 | `publish(topic, name, payload)` | 全集群订阅该 `topic` 的页面各自执行 `info` 并重绘 | `async`（`.await?`） |
 | `language(locale)` | 构造页面外同源 `Language`，见 [页面之外的界面语言](#页面之外的界面语言) | 同步 |
 
-- **底层访问**
-  - 返回值仅统计本进程命中数。
-  - 组件或插件若需调用 `realtime`、`notification_action` 或 `notify_viewer(&viewer, notice)`，可通过 `ctx.require_state::<LivecellRuntime>()?` 获取底层运行时并用 `.map_err(runtime_error_of)?` 转换错误。
+- 投递方法的返回值只统计本进程命中数。
+- 组件或插件要调用 `realtime`、`notification_action` 或 `notify_viewer(&viewer, notice)`，可通过 `ctx.require_state::<LivecellRuntime>()?` 获取底层运行时并用 `.map_err(runtime_error_of)?` 转换错误。
 
 ### 事件之外通知用户
 
@@ -1268,12 +1337,13 @@ ctx.livecell()?.notify(Uid::of(&ctx.default_guard()?, &self.user), ("success", "
 ctx.livecell()?.notify(identity.uid(), &Notification::success("Export ready").body("3 files")).await?;
 ```
 
-- **会话匹配** 匹配同一 `guard + subject` 的全部在线会话并按各页 locale 渲染。不带 guard 的裸连接 UID 回 400 `notify_invalid_request`。
-- **体积与持久化** 单条上限 `32 KiB`（转义后内联上限 `LC_INLINE_BYTES = 60 KiB`，超限计 `kxed_livecell_relay_total{target="notify",outcome="rejected"}`）。不落库，离线留存见站内信插件，富通知见 [SDUI 的反馈](SDUI.md#反馈)。
+- 通知发给同一 `guard + subject` 的全部在线会话，按各页 locale 渲染。不带 guard 的裸连接 UID 回 400 `notify_invalid_request`。
+- 单条上限 `32 KiB`。跨节点时转义后的内联上限为 `LC_INLINE_BYTES = 60 KiB`，超限计 `kxed_livecell_relay_total{target="notify",outcome="rejected"}`。
+- 通知不落库。离线留存见站内信插件，富通知见 [SDUI 的反馈](SDUI.md#反馈)。
 
 ### 运行期错误转成 AppErr 与 LiveError
 
-`kxed::plugins::livecell::runtime_error_of` 将底层 `RuntimeError`（`#[non_exhaustive]`）按是否可能已产生副作用映射为标准 `AppErr`，组件内部则可直接用 `?` 转为 `LiveError`。
+`kxed::plugins::livecell::runtime_error_of` 把 `RuntimeError`（`#[non_exhaustive]`）转成 `AppErr`，按是否可能已产生副作用分类。组件内部可直接用 `?` 转为 `LiveError`。
 
 | 错误分类与状态码 | 包含的 `RuntimeError` 变体与机器码 |
 | --- | --- |
@@ -1283,14 +1353,17 @@ ctx.livecell()?.notify(identity.uid(), &Notification::success("Export ready").bo
 
 ### 通知动作的转交
 
-已读与关闭通知调用 `notification_action` 按 session token 的 pinned tag 单跳 `ask` 归属节点（不做集群广播）。
+标记已读与关闭通知时，`notification_action` 按 session token 的 pinned tag 找到负责节点，用一次 `ask` 转交，不做集群广播。
 
-- **错误与结果未知边界** session 已离线时直接回 `SessionNotFound`。对端不可达、繁忙或 draining 等确知未执行状态回可重试的 `Addressing`。若 `ask` 超时中断或已提交但回复超出 `LC_INLINE_BYTES`（`60 KiB`），统一返回 409 `OutcomeUnknown` 且内部原因仅留存 owner 日志。
+- session 已离线时直接回 `SessionNotFound`。
+- 对端不可达、繁忙或 draining 时确知没有执行，回可重试的 `Addressing`。
+- `ask` 超时、中断，或已提交但回复超出 `LC_INLINE_BYTES`（`60 KiB`）时，返回 409 `OutcomeUnknown`，内部原因只写入 owner 日志。
 
 ## 11. 宿主接口
 
-1. 在 Transport 路由图封口前通过 `WsRoutes::ws_with_get` 注册受完整管线、准入预算与优雅停机管理的 WebSocket 路由。
-2. 通过 `Ws` 读取升级时捕获的 `request_context()`、`identity()` 与类型化 `state::<T>()`，并通过 `LivecellMesh` SPI 解耦 Fabric 集群通信（`NodeId` 不进入公开 API）。
+1. 在 Transport 路由图封口前，用 `WsRoutes::ws_with_get` 注册 WebSocket 路由。这样注册的路由经过完整管线，受准入预算和优雅停机管理。
+2. 用 `Ws` 读取升级时捕获的 `request_context()`、`identity()` 与类型化 `state::<T>()`。
+3. 集群通信通过 `LivecellMesh` 接口接入，`NodeId` 不进入公开 API。
 
 ### 页面动作调用 kxed 能力
 
@@ -1298,7 +1371,7 @@ ctx.livecell()?.notify(identity.uid(), &Notification::success("Export ready").bo
 
 | `LivecellAppCtx` 方法 | 作用与返回类型 |
 | --- | --- |
-| `call(\|app\| async move { .. })` | 获取进程 `AppCtx`（无请求作用域，当前用户取 `EventCtx::viewer()`）执行异步闭包，返回 `Result<T, PageCallError>`。在页面 `event` 中直接 `?` 转为 `LiveError`，在 Fly service 中 `?` 转为 `ResourceError` |
+| `call(\|app\| async move { .. })` | 用进程级 `AppCtx` 执行异步闭包，返回 `Result<T, PageCallError>`。它没有请求作用域，当前用户取 `EventCtx::viewer()`。在页面 `event` 中 `?` 转为 `LiveError`，在 Fly service 中 `?` 转为 `ResourceError` |
 | `authorize(viewer, action, &res)` / `can(...)` | 根据 `Viewer` 的身份执行授权，`can` 在拒绝或匿名时返回 `false` |
 | `record_access(viewer, &record, view, update, delete)`（`fly`） | 传入三个动作名，分别判定后返回 Fly `ResourceAccess` |
 
@@ -1310,17 +1383,29 @@ ctx.livecell()?.notify(identity.uid(), &Notification::success("Export ready").bo
 | `Indeterminate`（如 `CommitUnknown`）或可能已执行的 5xx | `Unconfirmed` / `Unconfirmed` | warning 通知，提示先核对业务结果再决定是否重提 |
 | `Settled` 404/410、401/403、409/412、其余 4xx | 对应 `NotFound`、`Forbidden`/`Denied`、`Conflict`、`Invalid` | 409/422 与带业务 code 的 4xx 透传消息与字段错误，其余只展示脱敏固定文案 |
 
-- **异步任务解耦** 耗时操作在 `call` 中 `app.submit(task)` 后立即返回，切勿在 `event` 内阻塞等待 `TaskHandle::output`。任务完成后在 Task 内通过 `ctx.livecell()?.publish(...)` 或 `notify(...)` 回推结果，且多节点下任务读写的数据必须位于共享存储。
+耗时操作在 `call` 中 `app.submit(task)` 后立即返回，不要在 `event` 内等待 `TaskHandle::output`。任务完成后在 Task 内用 `ctx.livecell()?.publish(...)` 或 `notify(...)` 推送结果。多节点下，任务读写的数据必须放在共享存储。
 
 ## 12. 运行时测试
 
 | 验收域 | 核心验证项 |
 | --- | --- |
-| 单机交互与路由 | A/B 页站内切换与后退保留状态。`live` 校验错误原页 morph。保存重定向与同 `event_id` 幂等防重。导航在 `mount` 预裁决隐藏无权子树。`Remount` 不重放 `Initial` 一次性副作用 |
-| 推送、会话与资产 | topic 局部刷新保留焦点。页面通知不跨页残留而会话通知跨页可达。`drop` 与 sweep（区分 `unconnected_idle_timeout` 与 `resume_idle_timeout`）退订释放。动态资产按需加载且 `local_dir` 自动换哈希 |
-| 扩展与集群容错 | 第三方零侵入扩展字段与 `ElementKind`。`livecell_forward`/`fanout`/`publish`、`livecell-cluster-smoke` 与 `fly-cluster` 验证跨节点代理、三段上传、SIGKILL/SIGTERM 重挂与异地登出吊销 |
+| 单机交互与路由 | 站内切换与后退、校验错误、保存重定向、导航授权和重挂，逐项见表后 |
+| 推送、会话与资产 | 局部刷新、两类通知、页面释放和动态资产，逐项见表后 |
+| 扩展与集群容错 | 第三方不改框架即可扩展字段与 `ElementKind`。`livecell_forward`/`fanout`/`publish`、`livecell-cluster-smoke` 与 `fly-cluster` 验证跨节点代理、三段上传、SIGKILL/SIGTERM 重挂与异地登出吊销 |
 
-- 多节点可靠性套件详情见 [RELIABILITY 的 C3](../../../docs/maintainers/RELIABILITY.md#c3-fly-多租户后台)。
+- 单机交互与路由：
+  - A/B 页站内切换与后退保留状态。
+  - `live` 校验错误在原页 morph。
+  - 保存后重定向，同一 `event_id` 不重复执行。
+  - 导航在 `mount` 时先判断权限，隐藏无权子树。
+  - `Remount` 不重放 `Initial` 的一次性副作用。
+- 推送、会话与资产：
+  - topic 局部刷新保留焦点。
+  - 页面通知不带到其他页面，会话通知在其他页面仍可见。
+  - `drop` 与 sweep 退订并释放页面，sweep 区分 `unconnected_idle_timeout` 与 `resume_idle_timeout`。
+  - 动态资产按需加载，`local_dir` 覆盖后哈希随之改变。
+
+多节点可靠性套件详情见 [RELIABILITY 的 C3](../../../docs/maintainers/RELIABILITY.md#c3-fly-多租户后台)。
 
 ### 组件测试驱动
 

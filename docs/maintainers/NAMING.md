@@ -218,7 +218,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | `Watchdog` | 告警名以 `Kxed` 开头 | Alertmanager 死人开关心跳告警的行业标准命名 |
 | `app_error` | 错误码不以 `_error` 结尾 | HTTP 通用白名单中表示未分类应用错误的兜底码 |
 | `cache.time_to_idle` | 闲置期限写 `*_idle_timeout` | 沿用底层 Moka `time_to_live` 与 `time_to_idle` 的成对术语 |
-| `seaorm` | 不用底层库名；存储写 `Sql*Store` | `SeaOrmPlugin`、`SeaOrmAccounts`、`SeaOrmStore` 与 `SeaOrmAccountService` 直接暴露 SeaORM 实体与连接模型 |
+| `seaorm` | 不用底层库名；存储写 `Sql*Store` | `SeaOrmPlugin` 与 `SeaOrmStore` 直接暴露 SeaORM 实体与连接模型 |
 | `authz` | 单包单一域名词 | 授权相关标识可用 `authz`。Cedar 配置由 `auth` 负责，见[授权参考](../../crates/plugins/docs/AUTHZ.md) |
 | `tasks`、`residents`、`health_checks`、`webhooks`、`templates`、`static_files` | 配置段名取单数域词 | 已稳定发布的复数配置段名 |
 | `kxed_placement_`、`kxed_fabric_placement_`、`KxedPlacement` | 指标与告警域取包名 | `placement` 为横跨 Fabric 与 Resident 的独立可观测域 |

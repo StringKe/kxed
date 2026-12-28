@@ -22,7 +22,7 @@ flowchart TD
 `DebugBarPlugin` 启用后，调试路由并入主 HTTP 路由，采集中间件覆盖已构建的请求路由图。访问调试端点本身时跳过采集，避免每次查询又产生一条记录。诊断独立监听时，应从提供调试路由的地址取详情。
 
 - `kxed-core` 提供[会话与上报接口](../../crates/core/src/debug_trace/mod.rs)。业务插件只依赖这些接口，采集和展示可以分别启用。
-- `DebugGate` 负责[选择请求及处理响应](../../crates/plugins/src/debug_bar/gate.rs)。请求进入作用域后，普通插件事件、`tracing` 的 span 和日志可以汇入同一会话。
+- `DebugGateLayer` 负责[选择请求及处理响应](../../crates/plugins/src/debug_bar/gate.rs)。请求进入作用域后，普通插件事件、`tracing` 的 span 和日志可以汇入同一会话。
 - [调试存储](../../crates/plugins/src/debug_bar/store.rs)在响应处理阶段保存快照。它不等待每个流式响应把最后一个字节写入网络。要分析连接存续时间或断线原因，还需查协议日志。
 
 ## 先判定身份，再判定是否采集

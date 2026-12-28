@@ -113,7 +113,7 @@ fn order(record: &serde_json::Value) -> Infolist {
 | `ColorEntry` / `ImageEntry` / `UrlEntry` | 颜色走 `css_color` 白名单，图片与链接走 `is_safe_href` 白名单，不合法值回退为纯文本或占位 |
 | `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。对象渲染为键值表 |
 | `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，36rem 以下每行自动堆叠为卡片 |
-| `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树，同一张 1px 描边圆角纸面。顶行左端是语言标签（`CodeEntry::syntax(..)` 的值，JSON 固定写 `JSON`），右端是整块复制键；复制键缺省开启，`copyable_if(false)` 关掉 |
+| `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树，同一张 1px 描边圆角纸面。顶行左端是语言标签（`CodeEntry::syntax(..)` 的值，JSON 固定写 `JSON`），右端是整块复制键；复制键缺省开启，`copyable_if(false)` 关掉。`CodeEntry` 可用 Tab 聚焦后左右滚动，鼠标点按或拖选文字时不显示焦点环 |
 | `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（48rem 起分列，`no_wrap` 强制单行） |
 
 - **通用装饰** `Entry` 含 `tooltip`、`url`/`open_in_new_tab`、`align`、`hidden_label`、`default`、`placeholder`、`column_span*`、`copyable`、`text_size(Size)`、`weight`、`color`、`icon`、`badge`（`ToggleColumn` 用 `sdui-toggle-on`/`off`）。

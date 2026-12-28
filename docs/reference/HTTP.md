@@ -45,7 +45,7 @@ App::new().routes(|router| {
 | 批量注册资源路由 | `resource("posts", ResourceRoutes::new().index(list).show(detail))` | 只挂已传的动作。该例生成 `GET /posts` 和 `GET /posts/{id}`，名称分别为 `posts.index` 和 `posts.show`。还可传 `create`、`store`、`edit`、`update`（PUT 与 PATCH）、`destroy` |
 | 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](../guide/22-openapi-http-client.md#openapi-文档) |
 | 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
-| 接入底层 `CoreMethodRoute` | `route(path, kxed::http::MethodRoute::from_core(r))` | 直接传底层方法路由时用该转换写法 |
+| 接入底层 `kxed_core::http::MethodRoute` | `route(path, kxed::http::MethodRoute::from_core(r))` | 直接传底层方法路由时用该转换写法 |
 | 路由分组与局部中间件 | `group("/admin", \|g\| { g.layer(..).route(..); })` | 组内路径拼接在前缀后，`g.layer(..)` 仅作用于该组 |
 | 按域名隔离的路由子树 | `host("ingest.example.com", \|h\| ..)` / `host_from_config("routing.ingest_host", \|h\| ..)` | 按规范化请求 `Host` 分发独立 HTTP/WS 路由与中间件，命中域名后未匹配路由直接返 `404`，绝不回退默认路由树 |
 | 挂载或合并底层 `CoreRouter` | `nest_http(prefix, r)` / `merge_http(r)` / `map_http(\|r\| ..)` | `App::http_router(r)` 会丢弃传入 Router 自带的 fallback（如 tonic 的 `UNIMPLEMENTED`），`merge_http` 则保留它作为全局兜底 |
@@ -68,7 +68,7 @@ App::new().routes(|router| {
 | --- | --- | --- |
 | `AppErr::bad_request(m)` / `conflict(m)` / `unprocessable(m)` | `400` / `409` / `422` | 原样向客户端输出消息 `m` |
 | `AppErr::unauthorized()` / `AppErr::forbidden()` | `401 unauthorized` / `403 forbidden` | 业务「未登录」与「无权限」标准响应 |
-| `AppErr::not_found()` | `404 not_found` | 消息固定为 `not found`（与 `Decision::NotFound` 逐字节一致）；需自定义文案写 `AppErr::new(StatusCode::NOT_FOUND, m)` |
+| `AppErr::not_found()` | `404 not_found` | 消息固定为 `not found`（procedure 的 `can` 拒绝且调用者没有 `view` 权限时，响应与它逐字节一致）；需自定义文案写 `AppErr::new(StatusCode::NOT_FOUND, m)` |
 | `AppErr::internal(d)` / `?` 传播 `io::Error` 等 | `500`（消息固定 `internal error`） | 详细原因 `d` 仅写服务端日志；分类为结果未知，幂等调用与持久订阅会触发重试 |
 | `AppErr::wiring(d)` / `AppErr::invariant(d)` | `500`（消息固定 `internal error`） | 分别表示「缺少插件/接线错误」与「库内数据违反不变量」；重试结果不变，分类为已决（不重发） |
 | `.with_code(c)` / `.with_detail(k, v)` / `.with_field_error(f, m)` / `.with_retry_after(d)` | 保持原状态码 | 附加机器错误码、`details` 扩展键值、字段级错误映射或 `Retry-After` 响应头 |

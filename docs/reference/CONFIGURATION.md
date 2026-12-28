@@ -33,10 +33,10 @@
 
 | 部署拓扑 | 必填配置键 | 原因 |
 |---|---|---|
-| 单实例，绑定公网地址 | `server.http.bind`、`server.management.bind`、注册 `SecurityPlugin`、设 `security.trusted_proxy.policy` 与 `KXED_ENV`（如 `production`） | 暴露非回环端口时必须隔离运维端口、开启安全插件并声明代理策略；未设 `KXED_ENV` 会误读本地开发配置而被拦截 |
-| 多实例，同机部署 | 各实例不同的 `server.http.bind`，以及同一份 `config/fabric.toml`（设 `fabric.discovery.mode = "multicast"` 或 `"seeds"` 搭配 `fabric.seeds`，并设 `fabric.placement.expected_nodes`）与共享任务存储（`tasks.storage.url` 或共享 SQL `database.url`） | `multicast` 省去逐实例手写 `cluster.bind` 与 `seeds`；必须根据 `expected_nodes` 计算多数派（quorum） |
-| 多实例，跨机器 / 云 VPC 部署 | 同一份配置文件设 `fabric.psk`（至少 32 字节）、`fabric.cluster.bind = "0.0.0.0:7900"`、`fabric.advertise_cidr`（如 `"private"` 或 `"10.0.0.0/8"` 自动选取本机私网网卡单播 IP），搭配 `fabric.discovery.mode = "storage"` 或 `"seeds"` + `fabric.seeds` | 跨机通信强制全程加密；网卡网段推导与共享存储发现消除逐台机器注入 `POD_IP` 与 `SEEDS` 环境变量 |
-| 多实例且启用了内存默认后端的插件（含无 Fabric 多副本或拆分 `web`/`worker`） | 开启 `cluster-backends` feature，注册 `RedisPlugin` 并设 `redis.url`，把用到的 `session`、`cache`、`security.rate_limit`、`reliable_push`、`state_machine` 等 `backend` 设为 `redis`（或按需走 SQL / S3，或显式写入 `fabric.allow_process_local`）；无 Fabric 多副本需设 `server.multi_process = true` | 进程内数据面在多实例或分角色下互不相通，未切换共享后端或未显式放行时拒绝启动 |
+| 单实例，绑定公网地址 | `server.http.bind`、`server.management.bind`、注册 `SecurityPlugin`、设 `security.trusted_proxy.policy` 与 `KXED_ENV`（如 `production`） | 绑定非回环地址时，运维端口要单独绑定，还要注册安全插件并声明代理策略。未设 `KXED_ENV` 却读到了默认 `local` 环境的覆盖配置时，启动被拒绝 |
+| 多实例，同机部署 | 各实例不同的 `server.http.bind`，以及同一份 `config/fabric.toml`（设 `fabric.discovery.mode = "multicast"` 或 `"seeds"` 搭配 `fabric.seeds`，并设 `fabric.placement.expected_nodes`）与共享任务存储（`tasks.storage.url` 或共享 SQL `database.url`） | 用 `multicast` 时不必给每个实例写 `cluster.bind` 与 `seeds`。框架按 `expected_nodes` 计算多数派（quorum） |
+| 多实例，跨机器 / 云 VPC 部署 | 同一份配置文件设 `fabric.psk`（至少 32 字节）、`fabric.cluster.bind = "0.0.0.0:7900"`、`fabric.advertise_cidr`（如 `"private"` 或 `"10.0.0.0/8"` 自动选取本机私网网卡单播 IP），搭配 `fabric.discovery.mode = "storage"` 或 `"seeds"` + `fabric.seeds` | 跨机通信必须加密，所以要配 `fabric.psk`。宣告地址按网段从网卡选取，对端可从共享存储发现，不用逐台注入 `POD_IP` 与 `SEEDS` 环境变量 |
+| 多实例且启用了内存默认后端的插件（含无 Fabric 多副本或拆分 `web`/`worker`） | 开启 `cluster-backends` feature，注册 `RedisPlugin` 并设 `redis.url`，把用到的 `session`、`cache`、`security.rate_limit`、`reliable_push`、`state_machine` 等 `backend` 设为 `redis`（或按需走 SQL / S3，或显式写入 `fabric.allow_process_local`）；无 Fabric 多副本需设 `server.multi_process = true` | 进程内数据在各进程之间不共享。既没换成共享后端、也没显式放行时拒绝启动 |
 
 不使用 Cookie 的服务需要跳过安全插件检查时，先核对[安全边界](../../SECURITY.md#公网暴露检查与运维端口隔离)。生产部署时显式指定环境。启用公开连接的 release 构建如果隐式读取了默认环境的覆盖层，即使绑定回环也会被拒绝。
 
@@ -49,7 +49,7 @@
 | 需要的行为 | 配置和验证 |
 | --- | --- |
 | 接收请求，把任务交给其他进程 | 选 `web` 并使用共享任务存储。`App::crons` 声明保留展示元信息但不推进调度；把同一队列的执行端设为 `worker` 或启用了任务执行的 `all`，确认任务状态发生变化 |
-| 无 Fabric 集群的 ALB 多副本部署 | 为 `role = "all"` 副本设 `server.multi_process = true`（`web`/`worker` 自动生效），在预检和启动期拦截进程内存储并自动激活 `livecell.recovery.enabled = "auto"` |
+| 无 Fabric 集群的 ALB 多副本部署 | 为 `role = "all"` 副本设 `server.multi_process = true`（`web`/`worker` 自动生效）。预检和启动会拒绝进程内存储，`livecell.recovery.enabled = "auto"` 时页面恢复随之开启 |
 | 关闭业务入口，保留探针 | 选 `worker` 或关闭 `server.public.enabled`。没有专门的管理监听时，HTTP 主地址仍提供探针。配置独立管理监听且未继承 HTTP 套接字时，进程跳过主地址绑定 |
 | 只在 Worker 进程开放内部方法 | 给独立服务调用 `with_worker_only()`，地址选回环。仅将 `all` 的公开开关关闭不会触发这项策略 |
 | 主端口和内部端口接受不同大小的请求 | 对独立服务设置 `with_max_body_bytes` 或写入命名监听配置。代码优先。用[两个边界请求](../guide/32-jsonrpc-listener.md#验证)确认生效值，另查全进程在途预算 |
@@ -77,8 +77,11 @@
 
 输出会自动遮盖敏感信息。
 
-- 显式声明的密钥字段显示 `<redacted>`：包括类型为 `Secret`、`SecretString` 或标了 `#[config(secret)]` 的字段（含 `#[serde(alias = "..")]` 别名），以及外层标了 `#[config(secret_keys = ["provider.api_key"])]`（支持 `disks.*.s3.secret_access_key` 通配）的嵌套字段。
-- 未声明的字段按名称兜底脱敏（仅遮盖字符串，数字与布尔原样显示）：
+- 声明过的密钥字段显示 `<redacted>`，按 `#[serde(alias = "..")]` 别名写的键也一样。声明方式有三种：
+  - 字段类型为 `Secret` 或 `SecretString`。
+  - 字段标了 `#[config(secret)]`。
+  - 外层标了 `#[config(secret_keys = ["provider.api_key"])]`，用来声明嵌套字段，支持 `disks.*.s3.secret_access_key` 通配。
+- 没有声明的字段按名称判断，只遮盖字符串，数字与布尔原样显示：
   - 字段名以 `password`、`passwd`、`pwd`、`pass`、`secret`、`psk`、`token`、`credential`、`apikey`、`secretkey`、`privkey`、`accesskey`、`passphrase`、`authorization`、`bearer`、`dsn` 结尾。
   - 对字段名或两个相邻字段拼成的名字，去掉末尾的 `base64`、`b64`、`pem`、`hex` 或复数 `s`，再检查下列后缀。
 
@@ -88,10 +91,9 @@
 | 签名和加密 | `signing_key`、`encryption_key`、`app_key`、`master_key`、`hmac_key`、`protection_key` |
 | 会话和轮换 | `session_key`、`cookie_key`、`token_key`、`totp_key`、`previous_key`、`key_base` |
 
-`key`、`cache_key`、`sort_key` 默认可见。用它们保存密钥时必须显式标注。
+`key`、`cache_key`、`sort_key` 默认可见，用它们保存密钥时必须显式标注。`key` 带编码后缀时（如 `key_base64`）会遮盖。
 
-
-- 连接串与 URL 内嵌凭据自动擦除：URL 里的 `user:pass@host` 或单段 `https://TOKEN@host`、字符串里的 `password=..` 以及查询参数 `key`、`sig`、`signature` 的值都会被遮盖为 `<redacted>`。
+连接串与 URL 里的凭据同样显示为 `<redacted>`，包括 `user:pass@host` 的密码、`https://TOKEN@host` 的整段令牌、字符串里 `password=..` 的值，以及查询参数 `key`、`sig`、`signature` 的值。
 
 ### 报告格式
 
@@ -108,10 +110,11 @@
 | `cluster_consistent: <key> <fingerprint>` | 集群各节点必须一致的配置键及其取值哈希指纹，见[集群一致键](#集群一致键) |
 | `name:` | 当前二进制注册的全部 `#[task]`、`#[dispatch]`、`#[event]`、`#[on(E, durable)]`、`#[resident]` 及消息名称清单 |
 
-关于 `error:` 与 `name:` 行的实用说明：
+`error:` 与 `name:` 行的用法：
 
-- 一次报全登记冲突：`error:` 会一次性查出重复调用单值 setter、占用框架保留路径、重复 WebSocket 路由、HTTP 路由冲突、定时任务重名以及 CLI 子命令重名（正式启动遇到第一条即停，预检会全部列出）。
-- 发布前对比 `name:` 防止存量任务失联：未显式写 `name = ".."` 的声明标记为 `derived`（随函数或类型名变化），写了的标记为 `explicit`（有别名时附带 `aliases=<a,b>`）。持久化的后台任务与事件按名字寻找处理函数，改名发版前对比新旧二进制的 `name:` 输出，可提前发现存量记录找不到处理函数的问题，详见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)。
+- `error:` 一次列出全部登记冲突：重复调用单值 setter、占用框架保留路径、重复 WebSocket 路由、HTTP 路由冲突、定时任务重名以及 CLI 子命令重名。正式启动遇到第一条就停。
+- `name:` 标出名字的来源。没写 `name = ".."` 的声明标记为 `derived`，名字随函数或类型名变化。写了的标记为 `explicit`，有别名时附带 `aliases=<a,b>`。
+- 持久化的后台任务与事件按名字寻找处理函数，改名后存量记录会找不到处理函数。发版前对比新旧二进制的 `name:` 输出就能发现，详见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)。
 
 ### 检查项
 
@@ -121,8 +124,8 @@
 |---|---|
 | `App` 构建器参数 | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 超出允许范围 |
 | 路由与监听定义 | 业务路由占用 `/healthz`、`/readyz`、`/metrics`；HTTP 或 WebSocket 路由冲突、路径漏写前导 `/`、空路由组挂中间件或 `App::routes` 闭包 panic；具名 TCP/UDP 监听重名或帧长越出 `1..=MAX_TCP_FRAME_LEN` |
-| 监听端口撞车 | 本进程即将绑定的 HTTP、独立 WebSocket、运维端口及业务 TCP/UDP 落在了相同协议、相同字面 IP 与相同非 0 端口上 |
-| 静态目录与 TLS 证书 | `static_files.mounts[*].dir`、`static_files.spa.dir` 或 `static_files.spas[*].dir` 不存在或不可读、入口 `index` 缺失、重复 `(host, route)`、禁用后缀、`mounts` 与业务路由冲突或 SPA 与应用 `fallback` 冲突；TLS 证书读取失败或公私钥不匹配 |
+| 监听端口重复 | 本进程即将绑定的 HTTP、独立 WebSocket、运维端口及业务 TCP/UDP 落在了相同协议、相同字面 IP 与相同非 0 端口上 |
+| 静态目录与 TLS 证书 | `static_files.mounts[*].dir`、`static_files.spa.dir` 或 `static_files.spas[*].dir` 不存在或不可读，或入口 `index` 缺失。`(host, route)` 重复、写了禁用后缀，或 `mounts` 与业务路由、SPA 与应用 `fallback` 冲突。TLS 证书读取失败或公私钥不匹配 |
 | 公网暴露安全门禁 | 对外服务端口绑定非回环地址时，漏配 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或未设 `KXED_ENV` 误读了 `local` 环境配置 |
 | Livecell 跨节点转发 | 注册了 `LivecellPlugin` 且设了 `livecell.forward.enabled = true`，但当前进程关闭了公开连接（`server.public.enabled = false`） |
 | 配置段对应的插件未注册 | 配置文件里写了某个插件的配置，但 `App` 既没注册该插件，也没用 `App::uses_config` 声明自用（`config.strict = false` 时降级为 warn），见 [section 的归属](#section-的归属) |
@@ -136,9 +139,13 @@
 
 路由与端口冲突的常见报错细节：
 
-- HTTP 路由冲突：同一路径重复注册相同方法、同一位置路径参数命名不同（如 `/notes/{id}` 与 `/notes/{note}`），或合入底层 `CoreRouter` 冲突时，报 `conflicting HTTP route <path>: <原因>`（原生路由合并冲突报 `conflicting http router: <原因>`）；路径漏写 `/` 开头时报 `path "<path>" must start with '/'`。
-- 路由分组与中间件限制：`Router::group` 非空前缀必须以 `/` 开头且不以 `/` 结尾；挂了 `layer` 的分组内不能注册 WebSocket，也不能没有任何 HTTP 路由（否则报 `route group <prefix> has a layer but no routes`）；分组冲突报 `conflicting route group <prefix>: <原因>`；`App::routes` 内发生 panic 时报 `App::routes panicked: <panic 原文>`。
-- 端口撞车判定口径：独立 `server.websocket.bind` 仅在确实注册了 WebSocket 路由时参与比对；端口号 `0`（系统随机分配）不判撞车；IP 按字面文本比对（`0.0.0.0:8080` 与 `127.0.0.1:8080` 在预检不判重复，留给启动绑定时由操作系统裁决）；注册两个未单独指定地址的 `App::tcp` 会因共用默认 `server.tcp.bind` 被预检拦下。
+- 同一路径重复注册相同方法，或同一位置的路径参数命名不同（如 `/notes/{id}` 与 `/notes/{note}`）时，报 `conflicting HTTP route <path>: <原因>`。合入底层 `CoreRouter` 时冲突，报 `conflicting http router: <原因>`。
+- 路径漏写开头的 `/` 时报 `path "<path>" must start with '/'`。
+- `Router::group` 的非空前缀必须以 `/` 开头且不以 `/` 结尾。分组冲突报 `conflicting route group <prefix>: <原因>`。
+- 挂了 `layer` 的分组不能注册 WebSocket，也不能没有 HTTP 路由，后者报 `route group <prefix> has a layer but no routes`。
+- `App::routes` 内发生 panic 时报 `App::routes panicked: <panic 原文>`。
+- 端口比对时，IP 按字面文本比较。`0.0.0.0:8080` 与 `127.0.0.1:8080` 在预检不算重复，启动绑定时由操作系统裁决。端口号 `0` 由系统随机分配，也不算重复。
+- 独立的 `server.websocket.bind` 只在注册了 WebSocket 路由时参与比对。两个没单独指定地址的 `App::tcp` 共用默认的 `server.tcp.bind`，会被预检拦下。
 
 ### 不在预检范围的项
 
@@ -146,9 +153,9 @@
 
 - 宿主机端口已被其他进程占用，或同端口 `0.0.0.0` 与具体 IP 的绑定冲突。
 - 插件在启动阶段动态挂载的路由冲突（经 `http_transform` 或 `WsRoutes` 动态注入的路由）。
-- 放在 `App::plugins_with` 异步闭包内构造的插件实例级检查（如连接 SQLite 后才能确认是否为内存库，或闭包内构造的 `FlyAccountPlugin` 路由与 `with_panels` 面板角色检查）；不需要连库的插件（如 `SecurityPlugin`、`LivecellPlugin`）直接用 `App::plugin` 注册即可纳入预检。
+- 在 `App::plugins_with` 异步闭包内构造的插件的实例级检查。例如连接 SQLite 后才能确认是否为内存库，`FlyAccountPlugin` 的路由与 `with_panels` 面板角色也要等构造后才能检查。不需要连库的插件（如 `SecurityPlugin`、`LivecellPlugin`）直接用 `App::plugin` 注册即可纳入预检。
 - 只调了 `App::declare_plugin::<P>()` 声明类型，却忘了用 `App::plugin` 或 `App::plugins_with` 实际注册实例（启动时报 `App::declare_plugin declared ... but the App does not register it`）。
-- 外部存储连通性、目录创建与磁盘写权限（如创建 `object_store.local.root` 目录、校验 `livecell.assets.publish_dir` 写权限、写出 `server.addr_file`、校验定时任务存储可用性）。容器挂载的 TLS 证书与静态目录应在容器启动入口带着真实挂载卷执行预检，不要在镜像构建阶段跑。
+- 外部存储连通性、目录创建与磁盘写权限（如创建 `object_store.local.root` 目录、校验 `livecell.assets.publish_dir` 写权限、写出 `server.addr_file`、校验定时任务存储可用性）。TLS 证书与静态目录由容器挂载时，在容器启动入口带着真实挂载卷执行预检，不要在镜像构建阶段跑。
 - 未配置 `fabric.seeds` 且未开启 `fabric.discovery.mode` 的单机节点在运行中途被其他节点拉入集群时的本地存储检查。
 - 收到首个请求才触发的两项配置缺失（返回 500）：未用 `App::webhook::<S>()` 预登记的 Webhook 来源缺少密钥，以及多参数路由上 `Found<E>` 未指明绑定哪个路径参数（见 [路由模型绑定](../../crates/plugins/docs/SEAORM.md#路由模型绑定)）。
 
@@ -166,18 +173,27 @@
 
 - `SeaOrmPlugin`：检查 `database.url` 必填，并核对编译期注册的 `#[audit]` 实体主键类型与 `audit.actor_id_type` 一致。
 - `SessionPlugin`：使用内存后端时，校验 `(session.memory.max_entries + session.memory.max_anonymous_entries) × session.max_record_bytes` 总上限不超过 256 MiB（默认值 `(12288 + 4096) × 16384` 刚好占满，调大一项需调小另一项，见 [Session 配置](../../crates/plugins/docs/SESSION.md#config)）。
-- `AuthPlugin` 与 `FlyAccountPlugin`：启用会话认证时要求 Session Cookie 开启 HTTP-only 且 `path=/`；校验登录页、插件登记的匿名路径与账户公开路由未被 `auth.required_paths` 锁死，并在挂接内置 Cedar 授权时核对策略与存储配置。
+- `AuthPlugin` 与 `FlyAccountPlugin`：启用会话认证时，Session Cookie 必须开启 HTTP-only 且 `path=/`。登录页、插件登记的匿名路径与账户公开路由不能被 `auth.required_paths` 设成必须登录。挂接内置 Cedar 授权时，还会核对策略与存储配置。
 - `CachePlugin` 与 `SearchPlugin`：Cache 选 `redis` 后端时要求至少配置 `cache.time_to_live` 或 `cache.time_to_idle` 之一；`search.sync.enabled = true` 时要求注册 `SearchPlugin::with_sync`。
 - `ObjectStorePlugin`：校验默认存储（`object_store.local` 与 `object_store.s3` 二选一）及具名 `object_store.disks.<name>.*` 的名称、前缀、读写缓冲区范围与 `mirror_to` 镜像目标合法性。
-- `LivecellPlugin`、`TemplatesPlugin` 与 `I18nPlugin`：检查模板目录、多语言 FTL 目录与静态覆盖目录存在且合法；校验 CSP 安全头、多语言列表、`server.http.max_body_bytes` / `security.max_body_bytes` 不小于上传体积上限 `max_upload_bytes`，以及 `server.http.handler_timeout` 不小于 Livecell 的 `command_timeout` 加 100ms；开启对象存储上传时校验 `livecell.uploads` 与密钥。
+- `LivecellPlugin`、`TemplatesPlugin` 与 `I18nPlugin`：检查模板目录、多语言 FTL 目录与静态覆盖目录是否存在且合法，并校验 CSP 安全头与多语言列表。
+- `LivecellPlugin` 另外核对请求体上限与 handler 超时，条件见[键间约束](#推导默认值与键间约束)。开启对象存储上传时还会校验 `livecell.uploads` 与密钥。
 
 ### 进程内数据面的集群判定
 
-满足以下任一条件时，服务进程在预检与启动阶段都会触发多进程本地存储守卫（一次性 CLI 命令进程跳过）：配置了 `fabric.seeds`、开启了 `fabric.discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`）、设置了 `server.multi_process = true`，或使用拆分角色 `server.role = "web"` / `"worker"`。单机内存或本地目录在多进程间互不相通，未在 `fabric.allow_process_local` 中显式放行时直接报错拦截：
+满足以下任一条件时，服务进程在预检与启动阶段由 `ProcessTopology` 检查进程内数据面。一次性 CLI 命令进程跳过这项检查。
 
-- 受控的 13 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`、`batch_ingest`、`identity`、`domain_events`（共享替代方案见[进程内数据的判定](../how-to/SCALING.md#进程内数据的判定)）。
-- 判定方式：各插件根据当前配置及通过 `with_store` / `with_backend` 等显式注入的后端实现汇报自己是否落在了单机内存或本地目录上（例如 `session.backend` 默认是 `memory`，仅注册 `RedisPlugin` 而不改 `session.backend = "redis"` 仍算本地数据面；显式注入 `MemoryDomainEventStore`、`MemoryIdentityStore`、`MemoryWebhookOutboxStore`、`MemoryDeliveryStore`、`MemoryPush`、`MemoryLedgerStore` 或 `LocalWalStore` 同样会被拦截）。
-- 运行期动态入网例外：启动时处于单进程模式、运行中途才被其他实例拉进 Fabric 集群的节点不在启动预检范围内，入网后会打印 warn 日志并置降级指标。
+- 配置了 `fabric.seeds`。
+- 开启了 `fabric.discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`）。
+- 设置了 `server.multi_process = true`。
+- 使用拆分角色 `server.role = "web"` / `"worker"`。
+
+单机内存和本地目录在进程之间不共享。用到它们又没在 `fabric.allow_process_local` 中放行时，报错并拒绝启动。
+
+- 受检查的数据面有 13 个：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`、`batch_ingest`、`identity`、`domain_events`（共享替代方案见[进程内数据的判定](../how-to/SCALING.md#进程内数据的判定)）。
+- 每个插件按当前配置，报告自己是否用了单机内存或本地目录。例如 `session.backend` 默认是 `memory`，只注册 `RedisPlugin` 而不改 `session.backend = "redis"` 仍算进程内数据。
+- 通过 `with_store` / `with_backend` 等显式注入的后端同样检查。注入 `MemoryDomainEventStore`、`MemoryIdentityStore`、`MemoryWebhookOutboxStore`、`MemoryDeliveryStore`、`MemoryPush`、`MemoryLedgerStore` 或 `LocalWalStore` 都会被拒绝。
+- 启动时是单进程、运行中途才被其他实例拉进 Fabric 集群的节点不在预检范围内。入网后会打印 warn 日志并置降级指标。
 
 ### section 的归属
 
@@ -212,8 +228,8 @@
 | 键 | 各节点不一致时的后果 |
 |---|---|
 | `fabric.cluster.id` | 节点之间拒绝互相入网 |
-| `fabric.discovery.mode`、`fabric.discovery.multicast_addr` | 部分实例按不同组网发现模式（`"none"` / `"seeds"` / `"multicast"` / `"storage"`）或监听不同组播地址寻址，无法汇合进同一成员视图 |
-| `fabric.membership.backend` | 部分节点走 chitchat UDP gossip、部分节点走静态成员列表，节点间无法收敛出一致的成员视图 |
+| `fabric.discovery.mode`、`fabric.discovery.multicast_addr` | 各实例按不同方式（`"none"` / `"seeds"` / `"multicast"` / `"storage"`）寻找对端，或监听不同组播地址，组不成同一个集群 |
+| `fabric.membership.backend` | 部分节点走 chitchat UDP gossip、部分节点走静态成员列表，各节点看到的成员不一致 |
 | `fabric.placement.quorum`、`fabric.placement.expected_nodes` | 各节点按不同多数派计算放置视图，网络分区时两侧可能同时选出主节点（各节点须统一只写 `expected_nodes` 或同时写 `quorum`） |
 | `residents.placement.lease_renew_interval`、`residents.placement.lease_duration`、`residents.placement.claim_grace`、`residents.placement.release_timeout`、`residents.placement.max_redirects`、`residents.placement.claim_concurrency`、`residents.call_timeout`、`residents.capacity.instances` | 故障接管等待窗口计算不一致，可能导致同一有状态实体在两台机器上同时激活，见 [RESIDENT 第 6 节](../../crates/runtime/docs/RESIDENT.md#6-接管门控) |
 | `app.key`、`app.previous_keys`、`app.url`、`app.name`、`app.slug` | 各节点签发的 Token、签名 URL、加密数据、Cookie 名称或应用级 Redis/Task 命名空间前缀不一致，导致跨节点验签失败或读写错位。Livecell 页面的访问者标识 `data-livecell-viewer` 也由 `app.key` 派生，不一致时跨节点的草稿和标签栏记录对不上 |
@@ -243,12 +259,17 @@
 
 自定义配置段如需加入指纹比对，可在结构体上标注 `#[config(cluster_consistent = ["key"])]`。运维排查时还需注意以下几点：
 
-- 运行期自动巡检告警：集群运行期间各节点通过 gossip 持续比对一致键摘要，发现不一致会累加 `kxed_fabric_cluster_consistent_mismatch_total`（持续 15 分钟触发 `KxedFabricClusterConsistentMismatched` 告警，但不会断开节点连接，扩缩容滚动期间 `expected_nodes` 短暂不同属正常现象，多机比对脚本见 [扩容指南](../how-to/SCALING.md)）。
-- 指纹未覆盖但仍需一致的项：`residents.deactivate_timeout` 默认由公式推导，若手动配置则全集群需填相同值；`fabric.psk` 在[密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)期间允许新旧并存；模板与静态资源目录的指纹只比对路径字符串，文件内容需靠同一份发布制品保证一致；`webhooks.<name>.secret` 因来源名在运行期确定，同样靠统一分发配置保证一致。
+- 集群运行期间，各节点通过 gossip 持续比对一致键摘要。发现不一致会累加 `kxed_fabric_cluster_consistent_mismatch_total`，持续 15 分钟触发 `KxedFabricClusterConsistentMismatched` 告警，但不会断开节点连接。
+- 扩缩容滚动期间 `expected_nodes` 短暂不同属正常现象。多机比对脚本见 [扩容指南](../how-to/SCALING.md)。
+- 以下几项指纹覆盖不到，仍要各节点一致：
+  - `residents.deactivate_timeout` 默认由公式推导。手动配置时全集群填相同值。
+  - `fabric.psk` 只在[密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)期间允许新旧并存。
+  - 模板与静态资源目录的指纹只比对路径字符串，文件内容靠同一份发布制品保证一致。
+  - `webhooks.<name>.secret` 的来源名在运行期确定，靠统一分发配置保证一致。
 
 ## 推导默认值与键间约束
 
-部分配置键未显式填写时，框架会根据关联配置自动推导合理默认值；若手动填写，则必须满足下表约束，违反时拒绝启动并指明冲突键名：
+部分配置键不填时，框架按关联配置推导默认值。手动填写时必须满足下表约束，否则拒绝启动并指出冲突的键名：
 
 | 配置键 | 自动推导的默认值 | 手动配置时的约束 |
 |---|---|---|
@@ -265,10 +286,13 @@
 
 其他跨配置段的联动要求：
 
-- Resident 托管依赖后台任务执行面：二进制包含 `#[resident]` 声明且 `residents.hosting.enabled = true`（默认）时，必须保持 `tasks.execution.enabled = true`；否则预检与启动均失败，错误信息以 `residents.hosting.enabled requires tasks.execution.enabled` 开头。纯网关转发节点若不托管实体，请显式设 `residents.hosting.enabled = false`。
-- 请求体与上传体积、HTTP/2 流式 gRPC：`server.http.max_body_bytes` 与 `security.max_body_bytes` 都不能小于 Livecell 的 `max_upload_bytes`；开启 `server.http.grpc.streaming = true` 时必须同时开启 `server.http.h2.enabled = true`。
-- Livecell 超时层次：`server.http.handler_timeout` 不能小于 Livecell 的 `command_timeout` 加 100ms（超时摘页的判定余量），否则 `config check` 与启动都失败；反向代理的读超时应大于 `server.http.handler_timeout`。见 [Livecell 宿主超时层次](../../crates/plugins/docs/LIVECELL.md#超时层次)。
-- 任务并发、接管超时与 Redis 地址：`tasks.map.per_root_in_flight` 不能超过 `tasks.concurrency`；`residents.placement.release_timeout` 必须小于 `call_timeout` 与接管窗口；Session、Cache 或限流任一后端设为 `redis` 时必须配置非空的 `redis.url`。
+- 二进制包含 `#[resident]` 声明且 `residents.hosting.enabled = true`（默认）时，必须保持 `tasks.execution.enabled = true`。否则预检与启动均失败，错误信息以 `residents.hosting.enabled requires tasks.execution.enabled` 开头。只转发请求、不托管实体的网关节点设 `residents.hosting.enabled = false`。
+- `server.http.max_body_bytes` 与 `security.max_body_bytes` 都不能小于 Livecell 的 `max_upload_bytes`。
+- 开启 `server.http.grpc.streaming = true` 时必须同时开启 `server.http.h2.enabled = true`。
+- `server.http.handler_timeout` 不能小于 Livecell 的 `command_timeout` 加 100ms（超时摘页的判定余量），否则 `config check` 与启动都失败。反向代理的读超时应大于 `server.http.handler_timeout`。见 [Livecell 宿主超时层次](../../crates/plugins/docs/LIVECELL.md#超时层次)。
+- `tasks.map.per_root_in_flight` 不能超过 `tasks.concurrency`。
+- `residents.placement.release_timeout` 必须小于 `call_timeout` 与接管窗口。
+- Session、Cache 或限流任一后端设为 `redis` 时必须配置非空的 `redis.url`。
 
 ## 来源与优先级
 
@@ -297,12 +321,14 @@ flowchart TD
 
 合并与环境选择规则：
 
-- 字典深合并、数组整替：嵌套表按字段逐层合并，标量值与数组（包括空数组 `[]`）一律整体替换低层数组，不按下标拼接。
+- 嵌套表按字段逐层合并。标量与数组（包括空数组 `[]`）整体替换低层的值，不按下标拼接。
 - `KXED_CONFIG_DIR` 和 `KXED_ENV` 依次读取 `ConfigLoader` 显式设置、进程环境、`.env`、默认值。环境默认 `local`。
 - `ConfigLoader::new()` 先查工作目录的 `./config`，找不到再查可执行文件旁的 `config`。部署时不要用 `env!("CARGO_MANIFEST_DIR")` 固定编译机路径。
 - 在 `.env.<环境名>` 里指定目录或环境会触发 `ConfigError::EnvironmentSelector`。
-- 文件路径如何映射为配置段：相对配置目录的路径即配置段前缀，例如 `config/server.toml` 对应 `server` 段，`config/plugins/mail.toml` 对应 `plugins.mail` 段（深层子文件后合并，会覆盖 `config/plugins.toml` 里的 `[mail]` 表）。`.` 开头的隐藏文件与 Kubernetes 挂载产生的 `..data` 目录自动跳过。
-- 测试隔离与替换底层默认值：`ConfigLoader::testing()` 固定环境为 `test` 且不读任何外部文件与环境变量；`ConfigLoader::with_section_default(path, value)` 用于在不触发「已显式配置」判定的前提下替换结构体字段缺省值。
+- 相对配置目录的路径就是配置段前缀，例如 `config/server.toml` 对应 `server` 段，`config/plugins/mail.toml` 对应 `plugins.mail` 段。深层子文件后合并，会覆盖 `config/plugins.toml` 里的 `[mail]` 表。
+- `.` 开头的隐藏文件与 Kubernetes 挂载产生的 `..data` 目录自动跳过。
+- `ConfigLoader::testing()` 固定环境为 `test`，不读任何外部文件与环境变量。
+- `ConfigLoader::with_section_default(path, value)` 替换结构体字段的缺省值，替换后不算「已显式配置」。
 
 常见目录与环境文件缺失时的处理方式：
 
@@ -352,9 +378,9 @@ url = "postgres://app:secret@db/app"
 
 密钥生成与安全边界：
 
-- 生成与注入主密钥：运行 `openssl rand 64 | base64 | tr -d '\n'` 生成至少 64 字节的随机密钥，通过进程环境变量 `KXED_CREDENTIALS_KEY`（或代码 `ConfigLoader::credentials_key`）传入。写在 `.env` 文件里的 `KXED_CREDENTIALS_KEY` 会被忽略。
-- 密文绑定环境名：密文采用单行 base64url 的 AES-256-GCM 封装（明文上限 49119 字节）并与环境名绑定，把 `production.toml.enc` 直接改名为 `staging.toml.enc` 会解密失败，防止跨环境误用凭据。
-- 全量脱敏保护：加密文件内的所有键值在 `./app config show` 中一律显示为 `<redacted>`。
+- 主密钥至少 64 字节，用 `openssl rand 64 | base64 | tr -d '\n'` 生成，通过进程环境变量 `KXED_CREDENTIALS_KEY`（或代码 `ConfigLoader::credentials_key`）传入。写在 `.env` 文件里的 `KXED_CREDENTIALS_KEY` 会被忽略。
+- 密文是单行 base64url 的 AES-256-GCM 封装，明文上限 49119 字节。它与环境名绑定，把 `production.toml.enc` 直接改名为 `staging.toml.enc` 会解密失败。
+- 加密文件内的所有键值在 `./app config show` 中都显示为 `<redacted>`。
 
 | 异常情况 | 启动与预检行为 |
 |---|---|
@@ -385,7 +411,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 ## 启动日志
 
-服务启动时会打印一条 `target: "kxed::config"` 的 INFO 日志 `configuration loaded`。排查「为什么改了配置没生效」时先看这行日志，它列出所有实际读取的来源，绝不打印配置值：
+服务启动时会打印一条 `target: "kxed::config"` 的 INFO 日志 `configuration loaded`。排查「为什么改了配置没生效」时先看这行日志，它列出所有实际读取的来源，不打印配置值：
 
 | 日志字段 | 含义 |
 |---|---|
@@ -408,8 +434,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `main` 入口 | `#[kxed::main] async fn main() -> kxed::Result<()>` 自建多线程 Tokio 运行时，退出后最多等待 2 秒回收后台阻塞线程 | 保持默认；仅不启动 `App` 的独立小工具才用 `kxed::tokio::main` |
 | `kxed::Result<T>` | 等价于 `Result<T, Box<dyn std::error::Error + Send + Sync>>`，仅用于 `main` 与组装函数，不进入 `prelude` | 业务函数照常使用标准库 `Result<T, AppErr>` |
 | 应用版本号 | 默认为空 | 写 `App::new().version(env!("CARGO_PKG_VERSION"))`，版本号会写入启动日志与 `kxed_build_info{app_version}` 指标 |
-| 默认监听端口 | HTTP 绑 `127.0.0.1:8080`；Fabric 未配 `fabric.cluster.bind` 且未配 `fabric.seeds` 时默认取 `127.0.0.1:0`（免同机端口冲突），配了 `fabric.seeds` 时默认绑 `127.0.0.1:7900`（TCP）与 `7901`（UDP）；业务 TCP/UDP 注册后才监听 | 修改下方 [配置键](#配置键) 中的对应 `bind` 项 |
-| Panic 隔离策略 | 单个请求 handler 发生 panic 时会被捕获并转为 500 响应或关闭当前连接，不会拖垮整进程 | **严禁**在 `Cargo.toml` 的 `[profile.*]` 中设置 `panic = "abort"`，否则任一 panic 会直接杀死整个进程 |
+| 默认监听端口 | HTTP 绑 `127.0.0.1:8080`。Fabric 未配 `fabric.cluster.bind` 和 `fabric.seeds` 时取 `127.0.0.1:0`，避免同机端口冲突；只配了 `fabric.seeds` 时绑 `127.0.0.1:7900`（TCP）与 `7901`（UDP）。业务 TCP/UDP 注册后才监听 | 修改下方 [配置键](#配置键) 中的对应 `bind` 项 |
+| Panic 隔离策略 | 单个请求 handler 发生 panic 时会被捕获并转为 500 响应或关闭当前连接，进程继续运行 | 不要在 `Cargo.toml` 的 `[profile.*]` 中设置 `panic = "abort"`，否则任一 panic 会直接终止整个进程 |
 
 日志输出、按天轮转与错误上报规则：
 
@@ -417,10 +443,11 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
   - 服务进程（`run()` / `supervise()`）：默认级别 `info`（由 `RUST_LOG` 控制），默认格式 `text`（设 `KXED_LOG_FORMAT=json` 切换 JSON），非阻塞写入 stdout（缓冲 8192 行，写满丢弃新行并累加 `kxed_log_line_drop_total`）。
   - 命令进程（`./app <command>`）：日志同步写往 stderr（把干净的 stdout 留给命令输出），默认级别 `warn`，传 `-v` / `-vv` 可切为 `info` / `debug`。
   - 用 `.logging(Logging::new().filter("info,kxed_runtime::task=debug"))` 调整过滤条件。`.layer(my_layer)` 接入采集器，`.without_logging()` 由应用初始化 subscriber。见[日志命名](../maintainers/NAMING.md#7-指标告警日志与-span)。
-- 按天自动轮转本地日志文件：在无外部日志收集器的机器上，写 `.logging(Logging::from_env()?.file("/var/log/orders", LogRotation::Daily).max_files(14))` 即可按 UTC 零点切分写出 `<程序名>.<YYYY-MM-DD>.log`（默认保留 7 天，只清理同名程序前缀的旧日志，目录不可写或 `max_files(0)` 时启动报 `LoggingError::File`）。
+- 机器上没有外部日志收集器时，写 `.logging(Logging::from_env()?.file("/var/log/orders", LogRotation::Daily).max_files(14))` 改为按天写本地文件。文件在 UTC 零点切分，名为 `<程序名>.<YYYY-MM-DD>.log`。
+- 日志文件默认保留 7 份，含正在写的一份，只清理同名程序前缀的旧日志。目录不可写或 `max_files(0)` 时启动报 `LoggingError::File`。
 - `App::report_errors(reporter)` 收集 HTTP 5xx、捕获的 panic、失败或丢失的任务、死信和订阅者错误。应用主动捕获的错误用 `ctx.report(&error)` 上报。没有注册时，失败的任务写一条 `error` 日志，见[没有注册回调时的日志](../../crates/core/src/report/README.md#没有注册回调时的日志)。
 - 报告只含错误码、源码位置、`request_id` 和 `trace_id`。`dont_report(["conflict"])` 忽略指定错误码，`report_sample(0.5)` 设置采样率。见[错误报告](../../crates/core/src/report/README.md)。
-- 阻塞文件读写的停机表现：插件托管池 `PluginTasks::spawn_blocking` 到停机时限即刻放弃等待；而直接调 `tokio::task::spawn_blocking` 或 `tokio::fs`（含静态文件与 TLS 证书热重载）若卡在慢盘 I/O 上，退出时最多额外等待 2 秒后强制结束（见 [SPEC 第 13 节](SPEC.md#13-生命周期)）。
+- 插件托管池 `PluginTasks::spawn_blocking` 到停机时限就放弃等待。直接调 `tokio::task::spawn_blocking` 或 `tokio::fs`（含静态文件与 TLS 证书热重载）时，如果卡在慢盘 I/O 上，退出时最多额外等待 2 秒后强制结束（见 [SPEC 第 13 节](SPEC.md#13-生命周期)）。
 
 ## 取值写法
 
@@ -435,7 +462,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 环境变量写数组时的注意事项：
 
-- 逗号分隔列表会自动去掉每项首尾空格，空字符串解析为空数组 `[]`；禁止出现连续逗号或末尾逗号（如 `a,,b` 会报 `list elements must not be empty`）；若元素自身包含逗号，请改用 `__0`、`__1` 下标写法。
+- 逗号分隔列表会自动去掉每项首尾空格，空字符串解析为空数组 `[]`。不能出现连续逗号或末尾逗号（如 `a,,b` 会报 `list elements must not be empty`）。元素自身包含逗号时改用 `__0`、`__1` 下标写法。
 - 对象数组下标必须从 `0` 开始连续递增，跳号会报 `list indices must be contiguous from 0`；环境变量给出的数组会整体替换配置文件里的同名数组。
 
 ## 配置键
@@ -443,26 +470,30 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 环境变量名统一把配置键的点号 `.` 换成双下划线 `__` 并转为大写，前缀为 `KXED__`（即 `KXED__<NAMESPACE>__<PATH>`）。所有来源的值都会按目标字段的 Rust 类型严格解析：
 
 - 布尔字段支持不区分大小写的 `true` / `false`、`1` / `0`、`on` / `off`、`yes` / `no`；整数字段与浮点字段接受对应数字或数字字符串；字符串字段保留原始文本（如 `"01"` 或 `"1.10"` 不会被截断前导零或末尾零）。
-- 类型严格校验（fail-closed）：把小数传给整数字段、或把 `2` 传给布尔字段都会直接报错拒绝启动，绝不悄悄四舍五入或强转。自定义 `Deserialize` 若使用 `deserialize_any` 或无标签枚举，需兼容字符串形态的输入。
+- 把小数传给整数字段、或把 `2` 传给布尔字段都会报错并拒绝启动，不会四舍五入或强转。自定义 `Deserialize` 若使用 `deserialize_any` 或无标签枚举，需兼容字符串形态的输入。
 
 ### `app.*` 与 `webhooks.*`
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `app.key` | `KXED__APP__KEY` | 未设置；标准 base64 编码（可带 `base64:` 前缀，解码后至少 64 字节），用作 `Crypto`、`Signer`、签名/加密 Cookie 及派生子密钥的主密钥（见 [密钥派生](../../crates/core/src/crypto/README.md#密钥派生)）；未配时调用加密接口返回 500 `app_key_missing`；集群内必须一致（`app` 段归框架保留） |
+| `app.key` | `KXED__APP__KEY` | 未设置；标准 base64 编码，可带 `base64:` 前缀，解码后至少 64 字节。用作 `Crypto`、`Signer`、签名/加密 Cookie 及派生子密钥的主密钥（见 [密钥派生](../../crates/core/src/crypto/README.md#密钥派生)）。集群内必须一致 |
 | `app.previous_keys` | `KXED__APP__PREVIOUS_KEYS` | `[]`；密钥轮换期间保留的旧主密钥列表（逗号分隔），仅用于解密和验签；配置此项时必须同时设有 `app.key` |
 | `app.url` | `KXED__APP__URL` | 未设置；站点对外公开的 `http://` 或 `https://` 根地址，`sign_url` 凭此拼接完整链接（不信请求 `Host` 头），未配时返回站内相对路径 |
-| `app.name` | `KXED__APP__NAME` | 未设置（trim 后 1..=128 字节）；应用名，未配 `app.slug` 时按确定性规则派生前缀（纯 ASCII 转 `[a-z0-9_]` 截 32 字节，含非 ASCII 拼 8 位 blake3 哈希防同域碰撞）；统一作用于 Cookie 与 Redis/Task 默认前缀；集群内必须一致 |
-| `app.slug` | `KXED__APP__SLUG` | 未设置（1..=32 字节 `[a-z0-9_]`，首尾非 `_`）；显式应用机器前缀，优先级高于 `app.name`，统一用于 Cookie（`__Host-`/`__Secure-` 保持置顶）、Session/Cache/Task/OTP/Push/Batch 等默认前缀及 `prefixed_key`；集群内必须一致 |
+| `app.name` | `KXED__APP__NAME` | 未设置（trim 后 1..=128 字节）；应用名，未配 `app.slug` 时用它派生机器前缀，规则见表后。集群内必须一致 |
+| `app.slug` | `KXED__APP__SLUG` | 未设置（1..=32 字节 `[a-z0-9_]`，首尾非 `_`）；显式指定应用的机器前缀，优先级高于 `app.name`，用途见表后。集群内必须一致 |
 | `webhooks.<name>.secret` | `KXED__WEBHOOKS__<NAME>__SECRET` | 未设置；第三方入站 Webhook 的验签密钥（`standard_webhooks` 自动剥除 `whsec_` 后解码 base64，其余按原文字节做 HMAC，见 [加密与签名](SPEC.md#加密与签名)）；除 `kxed` 自有格式外必填，各进程须配同一值 |
 | `webhooks.<name>.previous_secrets` | `KXED__WEBHOOKS__<NAME>__PREVIOUS_SECRETS` | `[]`；Webhook 密钥轮换过渡期的旧密钥列表，仅用于验签，配置此项时必须同时设有 `secret` |
+
+- 没配 `app.key` 时，调用加密接口返回 500 `app_key_missing`。`app` 段归框架保留。
+- 从 `app.name` 派生前缀时，纯 ASCII 的名字转成 `[a-z0-9_]` 并截到 32 字节。含非 ASCII 字符的名字在末尾加 8 位 blake3 哈希，避免同域碰撞。
+- 机器前缀用于 Cookie 名、Session/Cache/Task/OTP/Push/Batch 等的默认前缀及 `prefixed_key`。Cookie 名里的 `__Host-`/`__Secure-` 仍排在最前。
 
 ### `server.*`、`dispatch.*`、`health_checks.*`、`config.*` 与 `presence.*`
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `server.role` | `KXED__SERVER__ROLE` | 默认 `"all"`。`"web"` 禁用任务执行、Cron 调度与存储清理，`"worker"` 关闭业务入口；设为 `"web"` 或 `"worker"` 时自动激活多进程本地状态面守卫。见[进程角色与监听](#进程角色与监听) |
-| `server.multi_process` | `KXED__SERVER__MULTI_PROCESS` | `false`（开发与测试环境默认）；设为 `true` 时声明当前进程运行在无 Fabric 集群的多副本拓扑（如 ALB 后多实例 `role = "all"`），与拆分角色一起触发 `ProcessTopology` 本地数据面拦截，并在 `livecell.recovery.enabled = "auto"` 时自动开启页面恢复。生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 且未启用 Fabric 组网运行时，必须显式写明 `true` 或 `false`，省略会在 `config check` 与启动期报错 |
+| `server.role` | `KXED__SERVER__ROLE` | 默认 `"all"`。`"web"` 禁用任务执行、Cron 调度与存储清理，`"worker"` 关闭业务入口，见[进程角色与监听](#进程角色与监听)。两者都会触发[进程内数据面检查](#进程内数据面的集群判定) |
+| `server.multi_process` | `KXED__SERVER__MULTI_PROCESS` | `false`（生产环境有时必须显式写明，见表后）；设为 `true` 表示应用有多个副本但没有 Fabric 集群，如 ALB 后多实例 `role = "all"`。此时触发[进程内数据面检查](#进程内数据面的集群判定)，`livecell.recovery.enabled = "auto"` 也会开启页面恢复 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。关闭后不接收主端口业务请求、WebSocket、业务 TCP 或 UDP。内部监听另按[绑定策略](HTTP.md#独立-http-监听)判断 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 `1..=65536`；单实例并发处理的 HTTP 请求上限（handler 等数据库或任务入队期间一直占用名额） |
@@ -480,7 +511,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空（默认与 HTTP 共用端口升级连接） |
 | `server.websocket.read_idle_timeout` | `KXED__SERVER__WEBSOCKET__READ_IDLE_TIMEOUT` | `60s`，范围 `1s..=24h`；超时无入站帧关闭连接，服务端每 `min(15s, read_idle_timeout / 4)` 自动发 Ping 保活 |
 | `server.addr_file` | `KXED__SERVER__ADDR_FILE` | `null`；配置路径后，就绪时将各监听器实际绑定的端口与 PID 以 JSON 原子写入该文件（适合绑 `:0` 随机端口时由 `AddrFile::read` 读回） |
-| `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`（`0s` 关闭），范围 `1ms..=60s`；异步任务单次轮询阻塞超过该时长时累加 `kxed_handler_slow_polls_total{surface}` 并记录 `warn`，日志带 `surface`、`handler`（插件写 `<插件>/<任务或阶段>`，HTTP 写路由模板，其余写任务、事件或常驻实体名）与 `elapsed_ms`，定位卡住异步线程的同步调用 |
+| `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`（`0s` 关闭），范围 `1ms..=60s`；异步任务单次轮询阻塞超过该时长时，累加 `kxed_handler_slow_polls_total{surface}` 并记录 `warn`，用来定位卡住异步线程的同步调用。日志字段见表后 |
 | `server.http.grpc.streaming` | `KXED__SERVER__HTTP__GRPC__STREAMING` | `false`；开启后流式 gRPC 请求不受单次 `handler_timeout`、`body_timeout` 与总 `max_body_bytes` 限制，要求开启 `server.http.h2.enabled = true` |
 | `server.http.grpc.max_message_bytes` | `KXED__SERVER__HTTP__GRPC__MAX_MESSAGE_BYTES` | `4194304`（4MiB），范围 `1..=1073741824`；gRPC 单条消息体积上限（非流式超限回 413，流式超限回 `grpc-status: 8`） |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443`；业务具名 TCP 监听器的默认地址（未调 `App::tcp` 注册时不绑定） |
@@ -507,6 +538,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `config.strict` | `KXED__CONFIG__STRICT` | `true`；遇到无人认领的未知顶层配置段时拒绝启动（设为 `false` 仅打印 warn） |
 | `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；设为 `true` 时同一用户新连接上线会自动踢掉旧连接（WebSocket 关闭码 4002 `session_replaced`），集群内必须一致 |
 | `presence.max_owner_routes` | `KXED__PRESENCE__MAX_OWNER_ROUTES` | `8192`，范围 `1..=262144`；单节点持有的不同在线用户路由上限，集群内必须一致 |
+
+- 生产环境（`KXED_ENV=production` / `prod`）以 `server.role = "all"` 运行且未启用 Fabric 组网时，必须把 `server.multi_process` 显式写成 `true` 或 `false`。省略时 `config check` 与启动都报错。
+- 慢轮询日志带 `surface`、`handler` 与 `elapsed_ms`。`handler` 的写法按来源区分：插件写 `<插件>/<任务或阶段>`，HTTP 写路由模板，其余写任务、事件或常驻实体名。
 
 ### 任务存储的选择顺序
 
@@ -542,7 +576,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `tasks.cron.occurrences` | `KXED__TASKS__CRON__OCCURRENCES` | `1024`，范围 `1..=1024`；内存模式已触发待结算是次上限 |
 | `tasks.cron.resume_fence` | `KXED__TASKS__CRON__RESUME_FENCE` | `3s`，不低于 `1s`（`MIN_TASK_CRON_RESUME_FENCE`）；调度心跳停顿超过该时长后先冻结本地计划再向对端核对 |
 | `tasks.cron.misfire_grace` | `KXED__TASKS__CRON__MISFIRE_GRACE` | `1m`（非零）；`CronMisfire::Skip` 计划落后当前时钟在此宽限期内仍补跑，超出则跳过；集群内必须一致 |
-| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`（自动取编译时刻秒数）；回退上一版本二进制并需让其 `App::cron` 计划覆盖库内高代次记录时手动设为当前时间戳（见 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)） |
+| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`（自动取编译时刻秒数）；回退到上一版本二进制后，库内记录的代次更高。要让旧版的 `App::cron` 计划覆盖这些记录，手动设为当前时间戳（见 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)） |
 | `tasks.map.child_items` | `KXED__TASKS__MAP__CHILD_ITEMS` | `4096`，范围 `1..=u32::MAX`；Map/MapReduce 全局子任务条数上限 |
 | `tasks.map.child_payload_bytes` | `KXED__TASKS__MAP__CHILD_PAYLOAD_BYTES` | `134217728`（128MiB），不超过 `map.total_bytes` |
 | `tasks.map.child_result_items` | `KXED__TASKS__MAP__CHILD_RESULT_ITEMS` | `4096`，范围 `1..=u32::MAX` |
@@ -582,13 +616,13 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `fabric.gossip.advertise` | `KXED__FABRIC__GOSSIP__ADVERTISE` | 默认按 `gossip.bind`、`pod_ip` 或 `advertise_cidr` 推导 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空列表；集群内对端 gossip 地址或内网多记录域名列表（如 `["app.internal:7901"]`，静态列表含本机地址时自动跳过本机） |
 | `fabric.pod_ip` | `KXED__FABRIC__POD_IP` | 空；Kubernetes 下通过 Downward API 注入 Pod 单播 IP，自动推导两个 `advertise` 地址 |
-| `fabric.advertise_cidr` | `KXED__FABRIC__ADVERTISE_CIDR` | `null`；填入 `"private"`（匹配 RFC 1918 / RFC 4193 唯一私网地址）或子网 CIDR（如 `"10.0.0.0/8"`）后，监听 `0.0.0.0` 时自动从本机启用网卡选取唯一匹配单播地址作为 `advertise`，命中零个或多个地址时拒绝启动 |
+| `fabric.advertise_cidr` | `KXED__FABRIC__ADVERTISE_CIDR` | `null`；可填 `"private"`（匹配 RFC 1918 / RFC 4193 私网地址）或子网 CIDR（如 `"10.0.0.0/8"`）。监听 `0.0.0.0` 时，从本机启用的网卡里选取唯一匹配的单播地址作为 `advertise`。命中零个或多个地址时拒绝启动 |
 | `fabric.discovery.mode` | `KXED__FABRIC__DISCOVERY__MODE` | `null`（省略时按 `seeds` 推导：有 `seeds` 归入 `"seeds"`，否则 `"none"`）；可选 `"none"`（显式单实例，不可配 `seeds`）、`"seeds"`（必填 `fabric.seeds`）、`"multicast"`（本机或局域网加密 UDP 组播）、`"storage"`（云 VPC 复用共享 SQL/Redis 控制表），集群内必须一致 |
 | `fabric.discovery.multicast_addr` | `KXED__FABRIC__DISCOVERY__MULTICAST_ADDR` | `"239.255.77.88:7901"`；`discovery.mode = "multicast"` 使用的组播地址与非零端口，集群内必须一致 |
-| `fabric.membership.backend` | `KXED__FABRIC__MEMBERSHIP__BACKEND` | `"chitchat"`；成员面实现后端：`"chitchat"`（默认，加密 UDP gossip）或 `"static"`（固定节点列表、无 UDP，适合受限网络与 StatefulSet），集群内必须一致 |
+| `fabric.membership.backend` | `KXED__FABRIC__MEMBERSHIP__BACKEND` | `"chitchat"`；维护集群成员列表的方式：`"chitchat"`（默认，加密 UDP gossip）或 `"static"`（固定节点列表、无 UDP，适合受限网络与 StatefulSet），集群内必须一致 |
 | `fabric.node_id` | `KXED__FABRIC__NODE_ID` | 空；稳定节点标识，须与 `fabric.generation` 同时省略或同时设置 |
 | `fabric.generation` | `KXED__FABRIC__GENERATION` | 空；正整数，配置固定 `node_id` 时每次进程重启必须严格递增 |
-| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；部署的目标节点总数（配置 `fabric.seeds` 或开启 `fabric.discovery.mode` 时必填，用于推导多数派 quorum），集群内必须一致 |
+| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；部署的目标节点总数，用于推导多数派 quorum。配置 `fabric.seeds` 或开启 `fabric.discovery.mode`、又没写 `fabric.placement.quorum` 时必填。集群内必须一致 |
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `null`（自动按 `expected_nodes / 2 + 1` 推导，单机无 `seeds` 时为 `1`）；集群内必须一致 |
 | `fabric.detector.phi_threshold` | `KXED__FABRIC__DETECTOR__PHI_THRESHOLD` | `8.0`，范围 `> 0` 且 `<= 64.0`；故障检测器判定节点失联的灵敏度阈值 |
 | `fabric.detector.gossip_interval` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL` | `500ms`，范围 `50ms..=5s`；节点间交换成员心跳状态的周期 |
@@ -656,7 +690,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `auth.stateful.*` | `KXED__AUTH__STATEFUL__*` | 有状态 Token 与登录会话的有效期、闲置超时及容量设置，完整列表见 [认证配置](../../crates/plugins/docs/AUTH.md#配置) |
 | `auth.stateful.remember_lifetime` | `KXED__AUTH__STATEFUL__REMEMBER_LIFETIME` | `30d`，范围 `session_lifetime..=365d`；勾选「记住我」时的登录会话有效期（期间免除闲置超时） |
 | `auth.password.hash_memory_kib`、`auth.password.hash_iterations`、`auth.password.hash_parallelism` | `KXED__AUTH__PASSWORD__HASH_MEMORY_KIB` 等 | `19456`、`2`、`1`；Argon2id 密码哈希计算参数，不得超过对应的 `auth.password.max_*` |
-| `fly.default_timezone` | `KXED__FLY__DEFAULT_TIMEZONE` | 可选（默认 `"UTC"`）；Fly 面板默认业务展示时区，启动时校验内置 IANA tzdb 并自动归一化旧别名（如 `PRC` -> `Asia/Shanghai`），经 `FlyAccountPlugin` 自动继承给 `Panel` |
+| `fly.default_timezone` | `KXED__FLY__DEFAULT_TIMEZONE` | 可选（默认 `"UTC"`）；Fly 面板默认的业务展示时区，经 `FlyAccountPlugin` 传给 `Panel`。启动时按内置 IANA tzdb 校验，旧别名转成标准名（如 `PRC` -> `Asia/Shanghai`） |
 | `fly.pinned_timezones` | `KXED__FLY__PINNED_TIMEZONES` | `[]`；Fly 顶栏时区切换器置顶展示的 IANA 时区列表（逐项校验并自动归一化去重），配置后由 `TimezoneSwitcher::from_config` 与 `Panel` 自动继承 |
 | `fly.accounts.force_password_change_on_reset` | `KXED__FLY__ACCOUNTS__FORCE_PASSWORD_CHANGE_ON_RESET` | `false`。开启后重置密码要求用户改密 |
 | `fly.accounts.require_totp`、`fly.accounts.protected_usernames` | `KXED__FLY__ACCOUNTS__REQUIRE_TOTP`、`KXED__FLY__ACCOUNTS__PROTECTED_USERNAMES` | 默认不强制 TOTP，受保护用户名列表为空。见 [Fly 账户](../../crates/livecell/docs/FLY.md) |
@@ -666,12 +700,12 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `fly.accounts.challenge_lifetime` | `KXED__FLY__ACCOUNTS__CHALLENGE_LIFETIME` | `5m`，范围 `30s..=15m`；密码通过后等待输入两步验证码的有效期 |
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`，范围 `1024..=65536`；Fly 登录与账户表单请求体字节上限 |
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`，范围 `64..=4096` 且不超过 `max_form_bytes / 10`；单个密码或用户名输入字节上限 |
-| `fly.accounts.tenancy` | `KXED__FLY__ACCOUNTS__TENANCY` | `"single"`；租户模式（`"single"` 或 `"multi"`）：默认单组织无租户感，隐藏顶栏租户切换器、个人账户页 Tenants 卡片、403 无权页切换租户按钮与多租户管理页，启动时自动确保默认组织存在并静默绑定；设为 `"multi"` 显式开启多租户 |
-| `fly.accounts.min_password_chars` | `KXED__FLY__ACCOUNTS__MIN_PASSWORD_CHARS` | 可选（默认 `12`，范围 `1..=256`）；Fly 账户开户、注册、改密与重置密码的最短字符数；低于 `12` 仅允许在 `KXED_ENV=local` 且 debug 构建中使用，非 `local` 环境或 release 构建在 `config check` 与启动期硬拦截报错 |
-| `fly.accounts.dev_login.username`、`fly.accounts.dev_login.password` | `KXED__FLY__ACCOUNTS__DEV_LOGIN__USERNAME`、`KXED__FLY__ACCOUNTS__DEV_LOGIN__PASSWORD` | 可选（默认关闭）；本地开发登录页自动预填凭据（`FlyDevLoginConfig`，`Debug` 脱敏 `[REDACTED]` 且 `password` 登记为 `secret_keys`）；仅允许在 `KXED_ENV=local` 且 debug 构建中启用，打开 `/account/login` 时自动预填用户名与密码，非 `local` 或 release 构建硬拦截报错 |
-| `fly.accounts.sso.login_url` | `KXED__FLY__ACCOUNTS__SSO__LOGIN_URL` | 可选；Spoke 未登录跳转总台登录地址，支持静态 URL 或 `{host}`、`{scheme}` 占位符（如 `http://{host}:18000/account/login`），展开前严格校验 `allowed_redirect_hosts`；`cookie_domain` 留空时 Hub 对异 Host `next` 优先同 Host 改写否则降级回本 Hub 默认落点 |
-| `fly.accounts.sso.allowed_redirect_hosts` | `KXED__FLY__ACCOUNTS__SSO__ALLOWED_REDIRECT_HOSTS` | `[]`；SSO 回跳与 `{host}` 展开白名单（支持域名、`*.example.com`、IPv4/IPv6）；在 `KXED_ENV=local` 下额外支持 `"private"`（`localhost`/`127.0.0.0/8`/`::1`/RFC 1918/Tailscale `100.64.0.0/10`）与 CIDR（如 `192.168.0.0/16`），非 `local` 环境硬拦截报错 |
-| `fly.accounts.sso.revocation.mode` | `KXED__FLY__ACCOUNTS__SSO__REVOCATION__MODE` | `"auto"`。启用 Mesh 时向 Hub 核对吊销，退出时请求结束 Hub 会话。未启用时只警告。`mesh` 要求 Mesh 可用，`off` 仅用于无 Hub 测试。Hub 失联且缓存过期时，`on_hub_unavailable` 默认 `fail_closed`，受保护页面返回 503，保留 Cookie 且不跳转。`fail_open` 则放行 |
+| `fly.accounts.tenancy` | `KXED__FLY__ACCOUNTS__TENANCY` | `"single"`；租户模式。`"single"` 只用一个默认组织，启动时没有就自动创建，并隐藏租户相关界面（见表后）。`"multi"` 开启多租户 |
+| `fly.accounts.min_password_chars` | `KXED__FLY__ACCOUNTS__MIN_PASSWORD_CHARS` | 可选（默认 `12`，范围 `1..=256`）；Fly 账户开户、注册、改密与重置密码的最短字符数。低于 `12` 只能用于 `KXED_ENV=local` 且 debug 构建，否则 `config check` 与启动都报错 |
+| `fly.accounts.dev_login.username`、`fly.accounts.dev_login.password` | `KXED__FLY__ACCOUNTS__DEV_LOGIN__USERNAME`、`KXED__FLY__ACCOUNTS__DEV_LOGIN__PASSWORD` | 可选（默认关闭）；打开 `/account/login` 时自动预填用户名与密码。只能用于 `KXED_ENV=local` 且 debug 构建，否则报错。`password` 登记为 `secret_keys`，`FlyDevLoginConfig` 的 `Debug` 输出显示 `[REDACTED]` |
+| `fly.accounts.sso.login_url` | `KXED__FLY__ACCOUNTS__SSO__LOGIN_URL` | 可选；Spoke 未登录时跳转的总台登录地址，支持静态 URL 或 `{host}`、`{scheme}` 占位符（如 `http://{host}:18000/account/login`）。展开 `{host}` 前先按 `allowed_redirect_hosts` 校验请求主机 |
+| `fly.accounts.sso.allowed_redirect_hosts` | `KXED__FLY__ACCOUNTS__SSO__ALLOWED_REDIRECT_HOSTS` | `[]`；SSO 回跳与 `{host}` 展开的白名单，支持域名、`*.example.com`、IPv4/IPv6。`KXED_ENV=local` 下还支持 CIDR（如 `192.168.0.0/16`）与 `"private"`（范围见表后），其他环境写这两种会报错 |
+| `fly.accounts.sso.revocation.mode` | `KXED__FLY__ACCOUNTS__SSO__REVOCATION__MODE` | `"auto"`。启用 Mesh 时向 Hub 核对吊销，退出时请求结束 Hub 会话；未启用时只警告。`mesh` 要求 Mesh 可用，`off` 仅用于无 Mesh 的单机测试。Hub 失联时的处理见表后 |
 | `livecell.command_transport` | `KXED__LIVECELL__COMMAND_TRANSPORT` | `"http"`。可选 `"websocket"`，连接尚未建立时仍使用 HTTP |
 | `livecell.push_transport` | `KXED__LIVECELL__PUSH_TRANSPORT` | `"sse"`。可选 `"websocket"`、`"webtransport"`，或用 `"none"` 关闭推送。见[传输方式](../../crates/livecell/docs/LIVECELL.md#4-transport-合同) |
 | `livecell.content_security_policy` | `KXED__LIVECELL__CONTENT_SECURITY_POLICY` | `REQUIRED_CSP`；Livecell 页面的默认安全头，禁止放开内联脚本或缺少 `base-uri` / `frame-ancestors` |
@@ -679,7 +713,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串（不导出）；指定已存在目录后，启动时自动导出带内容哈希前缀的静态资源供 CDN 托管 |
 | `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串（默认走 `/_livecell/assets/`）；CDN 或自定义静态前缀 URL |
 | `livecell.session_cookie.secure` | `KXED__LIVECELL__SESSION_COOKIE__SECURE` | `true`；未显式配置且 `app.url` 为 `http://` 时自动省略 `Secure`，也可在本地纯 HTTP 调试时显式设为 `false` |
-| `livecell.recovery.enabled` | `KXED__LIVECELL__RECOVERY__ENABLED` | `auto`，可选 `true` / `false`；节点切换或重启后浏览器携带状态快照原地重挂页面的开关。`auto` 在 Fabric 集群、`server.role = "web"` 或 `server.multi_process = true` 时自动开启（优先由 `app.key` 派生共享恢复密钥，缺少 `app.key` 时告警）；单进程 `role = "all"` 需重启免重载时设 `true`，设为 `false` 显式关闭 |
+| `livecell.recovery.enabled` | `KXED__LIVECELL__RECOVERY__ENABLED` | `auto`，可选 `true` / `false`；节点切换或重启后，浏览器带着状态快照原地重挂页面。`auto` 在 Fabric 集群、`server.role = "web"` 或 `server.multi_process = true` 时开启。单进程 `role = "all"` 要在重启后免重载时设 `true` |
 | `livecell.recovery.max_store_bytes` | `KXED__LIVECELL__RECOVERY__MAX_STORE_BYTES` | `262144`（256KiB），范围 `4096..=4194304`（4KiB..=4MiB）；单页可恢复状态快照体积上限 |
 | `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`；多实例下将落到非持有节点的请求透明代理到页面持有节点（见 [LIVECELL.md 第 8.2 节](../../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)） |
 | `livecell.forward.timeout` | `KXED__LIVECELL__FORWARD__TIMEOUT` | `5s`，范围 `100ms..=30s` 且须小于前端 8s 超时 |
@@ -697,6 +731,12 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `livecell.uploads.direct_max_bytes` | `KXED__LIVECELL__UPLOADS__DIRECT_MAX_BYTES` | `104857600`（100MiB），范围 `1..=5368709120`（5GiB）；浏览器直传对象存储单文件上限（见 [直传对象存储](../../crates/livecell/docs/LIVECELL.md#直传对象存储)），集群内必须一致 |
 | `livecell.uploads.token_key` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY` | 可选（base64，至少 32 字节），省略时从 `app.key` 派生；上传令牌签名密钥，集群内必须一致 |
 | `livecell.uploads.previous_token_keys` | `KXED__LIVECELL__UPLOADS__PREVIOUS_TOKEN_KEYS` | `[]`；显式 `token_key` 轮换前的旧密钥列表，仅用于验签旧令牌，集群内必须一致 |
+
+- `fly.accounts.tenancy = "single"` 时，隐藏顶栏租户切换器、个人账户页 Tenants 卡片、403 无权页切换租户按钮与多租户管理页。
+- SSO 的 `cookie_domain` 留空时，如果 `next` 指向其他 Host，Hub 先把它改写成当前请求的 Host。改写后仍不合法就回到本 Hub 的默认落点。
+- SSO 白名单里的 `"private"` 匹配 `localhost`、`127.0.0.0/8`、`::1`、RFC 1918、`100.64.0.0/10`（Tailscale 使用的网段）、IPv6 ULA 与链路本地地址。
+- Hub 失联且缓存过期时，按 `on_hub_unavailable` 处理。默认 `fail_closed`，受保护页面返回 503，保留 Cookie 且不跳转。`fail_open` 则放行。
+- 页面恢复的共享密钥由 `app.key` 派生。`auto` 已开启而缺少 `app.key` 时会告警，各进程改用随机密钥，跨节点恢复校验会失败。
 
 #### 子站对账周期
 
@@ -723,7 +763,7 @@ require_manifest_registered = true
 | `mesh.listen_in_worker` | `false` | `worker` 角色默认跳过 `mesh.bind` 仅保留出站拨号；设为 `true` 时在 `worker` 角色也绑定监听 |
 | `mesh.path` | `"/_mesh/v1"` | 独立监听器上的 WebSocket 精确升级路径；非匹配路径返回 `404`，非 WS GET 返回 `426` |
 | `mesh.psk`、`mesh.previous_psks` | 未设置、`[]` | 启用时提供至少 32 字节的共享密钥。旧密钥只用于握手验签，支持零停机轮转 |
-| `mesh.allow_peers`、`mesh.allow_ips` | `[]` | 分别限制对端 `app.slug` 与来源 IP/CIDR；`allow_ips` 在 TCP 层按内核 `peer_addr` 判定，绝不采信转发头 |
+| `mesh.allow_peers`、`mesh.allow_ips` | `[]` | 分别限制对端 `app.slug` 与来源 IP/CIDR；`allow_ips` 在 TCP 层按内核 `peer_addr` 判定，不采信转发头 |
 | `mesh.require_tls`、`mesh.tls_ca_pem` | `false`、未设置 | 强制 TLS（出站禁 `ws://`，配 `mesh.bind` 时须启用 `mesh.tls.enabled`）；按需为出站添加自定义 PEM 根证书 |
 | `mesh.tls.enabled`、`mesh.tls.cert_path`、`mesh.tls.key_path` | `false`、未设置 | 独立监听器原生服务端 TLS 开关与 PEM 证书链/私钥路径；启用时两路径必填并在预检校对配对 |
 | `mesh.e2e_mode` | `"preferred"` | 应用层 ChaCha20-Poly1305 端到端加密协商策略：`off`、`preferred` 或 `required` |
@@ -794,15 +834,16 @@ require_manifest_registered = true
 | `domain_events.max_backoff` | `KXED__DOMAIN_EVENTS__MAX_BACKOFF` | `60s`；失败指数退避上限 |
 | `domain_events.default_replay_limit` | `KXED__DOMAIN_EVENTS__DEFAULT_REPLAY_LIMIT` | `500`，须大于 `0`；历史事件重放单次默认条数上限 |
 | `domain_events.instance_id` | `KXED__DOMAIN_EVENTS__INSTANCE_ID` | 空（默认自动生成唯一租约持有者标识）；显式指定 Relay 租约持有者 ID |
-| `domain_events.routes.<event_name>` | — | `[]`；事件名（`"*"` 匹配全部事件）到目标 `consumer_group` 与 Mesh `target_peer` 的路由表，仅支持在 `.toml` 配置文件声明 |
+| `domain_events.routes.<event_name>` | 无 | `[]`；事件名（`"*"` 匹配全部事件）到目标 `consumer_group` 与 Mesh `target_peer` 的路由表，仅支持在 `.toml` 配置文件声明 |
 
 重点配置项补充说明：
 
-- 大并发上传与长连接调优：并发上传总流量超过 64MiB 时，请按「并发上传数 × `max_body_bytes`」调大 `server.http.max_in_flight_body_bytes`；调大 `server.connections.max` 时，建议同步调大 `presence.max_owner_routes`（单节点 topic 订阅关系上限自动按 `connections.max × 16` 放大，见 [LIMITS 第 1 节](LIMITS.md#1-有界资源)）。
-- 队列名与任务名用环境变量覆盖的限制：环境变量加载时会统一转为小写，因此带大写字母或点号 `.` 的任务名与队列名只能写在 `.toml` 配置文件里；全用小写字母、数字和下划线 `_` 的名字在配置文件和环境变量中都能配。
+- 并发上传总流量超过 64MiB 时，按「并发上传数 × `max_body_bytes`」调大 `server.http.max_in_flight_body_bytes`。
+- 调大 `server.connections.max` 时，建议同步调大 `presence.max_owner_routes`。单节点 topic 订阅关系上限自动按 `connections.max × 16` 放大，见 [LIMITS 第 1 节](LIMITS.md#1-有界资源)。
+- 环境变量加载时统一转为小写，因此带大写字母或点号 `.` 的任务名与队列名只能写在 `.toml` 配置文件里。只含小写字母、数字和下划线 `_` 的名字在两处都能配。
 - 监听或宣告地址离开回环时，`fabric.psk` 至少 32 字节。轮换用的 `fabric.psk_accept` 需要主密钥，也至少 32 字节，且不能与主密钥相同。见[滚动轮换](../../SECURITY.md#fabricpsk-的安全属性)。
-- `auth.jwt.secret` 冲突报错：与 `auth.jwt.keys` 同时设置时报 `jwt.secret and jwt.keys are both set; keep jwt.secret for a single HS256 key, or move it into jwt.keys for RS256 and key rotation`。
-- SQLite 高频写负载拆分：默认复用 SQLite 业务库跑后台任务时，业务连接池与任务连接池会争用同一把文件写锁（见 [BENCH 的 S27](../../benchmark/docs/BENCH.md#39-性能面)），高并发写入建议单独指定 `tasks.storage.url` 拆成两个库文件或换 PostgreSQL/Redis。
+- `auth.jwt.secret` 与 `auth.jwt.keys` 同时设置时报 `jwt.secret and jwt.keys are both set; keep jwt.secret for a single HS256 key, or move it into jwt.keys for RS256 and key rotation`。
+- 复用 SQLite 业务库跑后台任务时，业务连接池与任务连接池会争用同一把文件写锁（见 [BENCH 的 S27](../../benchmark/docs/BENCH.md#39-性能面)）。写入并发高时，单独指定 `tasks.storage.url` 拆成两个库文件，或换 PostgreSQL/Redis。
 - 插件的全部配置键在[各插件手册](#官方插件)中。
 
 ## 可选 feature 的配置
@@ -958,8 +999,8 @@ require_manifest_registered = true
 | `server.tls.enabled` | `false` |
 | `server.tls.cert_path`、`server.tls.key_path` | `enabled = true` 且未开启 `acme.enabled` 时必填；PEM 格式默认兜底证书链（首张为叶子证书）与私钥路径 |
 | `server.tls.certs` | `[]`；多域名 SNI 证书列表，每项包含 `domains`（精确域名或单层泛域名 `*.example.com`）、`cert_path` 与 `key_path`，按「精确 -> 泛域名 -> 默认证书」选证并随 `reload_interval` 热重载 |
-| `server.tls.client_ca_path` | `null`；可选 mTLS 客户端根 CA 证书束（PEM），配置后对 HTTP/WebSocket/TCP TLS 监听启用客户端证书双向认证（适用于外置 WAF/CDN 如 Cloudflare Authenticated Origin Pulls 回源，运维端口始终明文） |
-| `server.tls.http_redirect_bind` | `null`（如 `"0.0.0.0:80"`）；仅在 `enabled = true` 时生效，启动伴生明文 HTTP 监听：优先应答 `GET /.well-known/acme-challenge/<token>`，其余 `GET`/`HEAD` 严格校验 `Host` 后返回 `308` 跳转 HTTPS，非 `GET`/`HEAD` 返回 `400` |
+| `server.tls.client_ca_path` | `null`；可选 mTLS 客户端根 CA 证书束（PEM）。配置后，HTTP/WebSocket/TCP TLS 监听启用客户端证书双向认证，运维端口始终明文。适用于外置 WAF/CDN 回源，如 Cloudflare Authenticated Origin Pulls |
+| `server.tls.http_redirect_bind` | `null`（如 `"0.0.0.0:80"`）；仅在 `enabled = true` 时生效，另开一个明文 HTTP 监听。它优先应答 `GET /.well-known/acme-challenge/<token>`，其余 `GET`/`HEAD` 校验 `Host` 后返回 `308` 跳转 HTTPS，非 `GET`/`HEAD` 返回 `400` |
 | `server.tls.acme.enabled` | `false`；需同时开启 `tls-acme` feature，启用内置 ACME（HTTP-01 / DNS-01）自动签发与续期，允许省略手动 `cert_path`/`key_path` |
 | `server.tls.acme.domains` | `[]`；`acme.enabled = true` 时必填，待自动签发证书的域名列表（`challenge = "http-01"` 仅支持精确域名，`challenge = "dns-01"` 支持 `*.example.com` 泛域名） |
 | `server.tls.acme.email` | `null`；可选 ACME 账户联系邮箱 |
@@ -976,8 +1017,16 @@ require_manifest_registered = true
 | `server.tls.reload_interval` | `30s`，范围 `1s..=1h`；后台轮询证书文件变更并无损热重载的间隔 |
 | `server.tls.handshake_timeout` | `10s`，范围 `100ms..=60s`；TLS 握手超时（业务 TCP 取它与 `first_frame_timeout` 的较小值） |
 | `server.tls.min_version` | `"1.2"`，可选 `"1.3"` |
-| `server.tls.key_exchange_policy` | `"hybrid_preferred"`，可选 `"hybrid_only"`、`"classic"`；`hybrid_preferred` 在 `tls`（aws-lc-rs）下优先协商 `X25519MLKEM768` 并保留经典 ECDHE 回退，`hybrid_only` 仅允许混合后量子密钥交换且要求同时开启 `tls` 与 `min_version = "1.3"`，`classic` 仅保留经典 ECDHE；开启 TLS 但未同时满足 `tls`、`min_version = "1.3"` 与非 `classic` 时，`config check` 输出非阻断后量子就绪提示 |
+| `server.tls.key_exchange_policy` | `"hybrid_preferred"`，可选 `"hybrid_only"`、`"classic"`；各取值的行为见表后 |
 | `server.tls.listeners.http`、`.websocket`、`.tcp` | 分别为 `true`、`true`、`false`（运维端口始终保持明文） |
+
+`server.tls.key_exchange_policy` 的取值：
+
+- `hybrid_preferred` 在 `tls`（aws-lc-rs）下优先协商 `X25519MLKEM768`，并保留经典 ECDHE 回退。
+- `hybrid_only` 只允许混合后量子密钥交换，要求同时开启 `tls` 与 `min_version = "1.3"`。
+- `classic` 只保留经典 ECDHE。
+
+开启 TLS 后，如果没用 `tls` 构建、`min_version` 不是 `"1.3"` 或选了 `classic`，`config check` 会输出一条后量子就绪提示，不阻止启动。
 
 ### HTTP/2
 
@@ -1019,24 +1068,27 @@ require_manifest_registered = true
 | `static_files.mounts[].precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
 | `static_files.spa.dir` | 未设（不启用）；SPA 产物根目录（如 `vite build` 的 `dist`），设置即启用，目录不存在或不可读启动失败，多节点部署时目录内文件须一致 |
 | `static_files.spa.index` | `index.html`；相对 `dir` 的入口文件路径，必须存在于 `dir` 内且可读，否则启动失败 |
-| `static_files.spa.immutable` | `["assets/**"]`；相对 `dir`、不带前导 `/` 的 glob 列表（`*`、`?` 不跨 `/`，`**` 跨目录，大小写敏感），命中的文件及其预压缩变体返回 `Cache-Control: public, max-age=31536000, immutable`；其余文件（含 `index.html`）返回 `no-cache` 并以 blake3 内容哈希作为 ETag；规则命中 `index` 入口时启动失败。根目录带内容哈希的产物可写 `["assets/**", "*.*.js", "chunk.*/**"]` 这类规则 |
-| `static_files.spa.api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，这些前缀下未命中业务路由的请求恒返回 404，绝不回退 `index.html` |
+| `static_files.spa.immutable` | `["assets/**"]`；相对 `dir`、不带前导 `/` 的 glob 列表（`*`、`?` 不跨 `/`，`**` 跨目录，大小写敏感）。命中的文件及其预压缩变体返回 `Cache-Control: public, max-age=31536000, immutable`，其余文件（含 `index.html`）返回 `no-cache` 并以 blake3 内容哈希作为 ETag。规则命中 `index` 入口时启动失败 |
+| `static_files.spa.api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，这些前缀下未命中业务路由的请求固定返回 404，不回退 `index.html` |
 | `static_files.spa.csp` | 空串；留空时对 SPA 响应写入默认 CSP（`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`），不改变业务路由全局 `default-src 'none'` |
 | `static_files.spa.precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
 | `static_files.spa.clean_urls` | `false`；是否启用伪静态探测（按顺序查找 `<rel>.html` 与 `<rel>/index.html`，经符号链接边界校验） |
-| `static_files.spa.fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（以 `.` 开头、2..=16 位 ASCII 字母数字，拒绝 `.js`/`.css`/`.json`/`.wasm`/图片/字体/音视频等静态资源后缀） |
-| `static_files.spa.navigation_accept_any` | `false`；为 `true` 时，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index`（服务链接预览与广告审核爬虫）；末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404。开启后前端 `fetch` 访问不存在的无扩展名路径会得到 200 HTML 而不是 404 |
+| `static_files.spa.fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（以 `.` 开头、后接 1..=15 位 ASCII 字母数字，拒绝 `.js`/`.css`/`.json`/`.wasm`/图片/字体/音视频等静态资源后缀） |
+| `static_files.spa.navigation_accept_any` | `false`；为 `true` 时，`Accept` 缺失或含 `*/*` 的 `GET`/`HEAD` 访问站点根与末段不含 `.` 的路径也回退 `index`，供链接预览与广告审核爬虫使用。末段带扩展名的路径仍只认 `text/html`，`api_prefixes` 下照旧 404 |
 | `static_files.spas[].route` | `/`；以 `/` 开头的字面路径前缀（不能含 `..` 或空白，非根自动去尾斜杠）；与 `static_files.spa` 合并后 `(host, route)` 必须唯一 |
-| `static_files.spas[].host` | 未设；可选域名绑定（规范化为小写，不含协议/路径/端口/空白），支持不同域名挂同一 `route` |
+| `static_files.spas[].host` | 未设；可选域名绑定（规范化为小写，不含协议/路径/端口/通配符/空白），支持不同域名挂同一 `route` |
 | `static_files.spas[].dir` | 必填；该 SPA 产物根目录，不存在或不可读启动失败，多节点部署时目录内文件须一致 |
 | `static_files.spas[].index` | `index.html`；相对 `dir` 的入口文件路径，必须存在于 `dir` 内且可读 |
 | `static_files.spas[].immutable` | `["assets/**"]`；相对该 SPA 内部路径的 glob 列表，命中时返回 `public, max-age=31536000, immutable`（与 `static_files.spa.immutable` 规则一致） |
-| `static_files.spas[].api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，命中时恒返回 404 且绝不穿透到其他 SPA |
+| `static_files.spas[].api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，命中时固定返回 404，不转给其他 SPA |
 | `static_files.spas[].csp` | 空串；留空时写入默认 SPA CSP，不改变业务路由全局 `default-src 'none'` |
 | `static_files.spas[].precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
 | `static_files.spas[].clean_urls` | `false`；是否启用伪静态探测（`<rel>.html` 与 `<rel>/index.html`） |
 | `static_files.spas[].fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（与 `static_files.spa.fallback_extensions` 校验规则一致） |
 | `static_files.spas[].navigation_accept_any` | `false`；与 `static_files.spa.navigation_accept_any` 行为一致，非根子 SPA 精确无尾斜杠路径的 308 补尾斜杠同样适用 |
+
+- 产物在根目录且文件名带内容哈希时，`immutable` 可写 `["assets/**", "*.*.js", "chunk.*/**"]` 这类规则。
+- 开启 `navigation_accept_any` 后，前端 `fetch` 访问不存在的无扩展名路径会得到 200 HTML，不是 404。
 
 ### OpenTelemetry 遥测导出
 
@@ -1290,24 +1342,24 @@ require_manifest_registered = true
 
 ## 资产与代理
 
-Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖目录优先于编译内置资产：
+Livecell 前端静态资产在插件构建阶段解析一次，本地覆盖目录优先于编译内置资产：
 
-- 内容哈希强缓存：所有静态资产 URL 均带内容哈希，用 `livecell.assets.local_dir` 替换本地文件后会自动算出新哈希，浏览器长效 `immutable` 缓存不会读到旧文件。
-- 修改后重启生效：磁盘文件只在进程启动时读取一次，更新覆盖文件后需重启进程，且集群各节点的覆盖目录内容必须一致。
-- 路径拼接安全：只有框架已登记的资产逻辑路径会参与本地文件读取，浏览器发来的 URL 路径绝不直接拼接磁盘路径，杜绝目录穿越。
+- 所有静态资产 URL 都带内容哈希，浏览器按 `immutable` 长期缓存。用 `livecell.assets.local_dir` 替换本地文件后哈希随之改变，浏览器不会读到旧文件。
+- 磁盘文件只在进程启动时读取一次，更新覆盖文件后需重启进程。集群各节点的覆盖目录内容必须一致。
+- 只有框架已登记的资产逻辑路径会参与本地文件读取。浏览器发来的 URL 路径不会拼接成磁盘路径，因此无法穿越目录。
 
 跨节点透明代理的并发与按源限流细节见 [LIVECELL.md 第 8.2 节](../../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
 
 ## 校验与错误
 
-配置加载与校验全程遵循「有问题立即报错停机（fail-closed）」原则，绝不带着错误配置静默回退运行：
+配置有问题时，加载与校验立即报错并拒绝启动，不会回退到其他值继续运行：
 
-- 只认 `KXED__*` 环境变量：不带前缀的普通环境变量（如 `PORT`、`POD_IP`、`NODE_ID`）一律忽略。
-- 拒绝未知字段与空密钥：任何被读取的配置段中出现拼错的未知字段、越界数值或空的必填密钥，立即拦截启动；错误提示只打印配置键名、文件来源与期望类型，绝不把用户填错的敏感值原样打印到日志里。
-- 自定义内部标签枚举的注意事项：Rust 的 `#[serde(tag = "...")]` 枚举反序列化时会绕过外层未知字段检查，业务自定义此类配置枚举时请加上 `#[serde(deny_unknown_fields)]`，防止枚举内部拼错字段被悄悄忽略。
+- 配置键只从 `KXED__*` 环境变量读取，不带前缀的普通环境变量（如 `PORT`、`POD_IP`、`NODE_ID`）一律忽略。
+- 被读取的配置段里出现拼错的未知字段、越界数值或空的必填密钥时，拒绝启动。错误提示只打印配置键名、文件来源与期望类型，不打印填错的敏感值。
+- Rust 的 `#[serde(tag = "...")]` 枚举反序列化时会绕过外层未知字段检查。业务自定义此类配置枚举时加上 `#[serde(deny_unknown_fields)]`，枚举内部拼错的字段才会报错。
 - 多实例绑定 `0.0.0.0` 时，其他节点必须知道可拨号的地址。设置 `fabric.cluster.advertise`、`fabric.pod_ip` 或 `fabric.advertise_cidr` 之一。`gossip` 同理。
-- 种子节点支持域名异步解析：`fabric.seeds` 填入域名时启动期只校验格式、不阻塞等 DNS；运行期后台每轮限时 5 秒并发解析（入网后每 60 秒刷新一次，解析失败计入 `kxed_fabric_seed_resolve_failure_total`）。
-- 固定常量不设开关：Cron 每轮最多推进 32 次到期触发（`cron_catch_up_limit`），`fabric.node_id` 与 `fabric.generation` 必须成对配置或成对省略。
+- `fabric.seeds` 填入域名时，启动期只校验格式，不等 DNS。运行期在后台并发解析，每轮限时 5 秒，入网后每 60 秒刷新一次。解析失败计入 `kxed_fabric_seed_resolve_failure_total`。
+- 每条 Cron 计划每轮最多推进 32 次到期触发（`cron_catch_up_limit`），这个值不能配置。
 
 ## 官方插件
 
@@ -1318,7 +1370,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | Config key | 默认值 | 作用说明 | 详细文档 |
 |---|---|---|---|
 | `security.cors.allow_origins` | `[]` | 允许跨域访问的前端 Origin 列表（最多 128 项；填 `["*"]` 时不可同时开启 `allow_credentials`） | [Security](../../crates/plugins/docs/SECURITY.md) |
-| `security.cors.exempt_path_prefixes` | `[]` | 跳过 CORS 的非根路径前缀，最多 64 项。按路径段匹配，无法规范化时不豁免。命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于带内容哈希的静态目录（启用 `WebSsrPlugin` 时自动豁免其静态子目录） | [Security](../../crates/plugins/docs/SECURITY.md) |
+| `security.cors.exempt_path_prefixes` | `[]` | 跳过 CORS 的非根路径前缀，最多 64 项，按路径段匹配，无法规范化时不豁免。命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于带内容哈希的静态目录。启用 `WebSsrPlugin` 时自动豁免其静态子目录 | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.exempt_paths` | `[]` | 跳过 CORS 的非根规范精确路径，最多 64 项。仅精确匹配，命中后不添加 `Vary: Origin` 和 `Access-Control-Allow-*`，适用于 `/sw.js`、`/manifest.webmanifest` 等根目录静态单文件（启用 `WebSsrPlugin` 时自动豁免） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.allow_credentials` | `false` | 跨域请求是否允许携带 Cookie 与认证头（返回 `Access-Control-Allow-Credentials: true`） | [Security](../../crates/plugins/docs/SECURITY.md) |
 | `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 跨域预检允许的请求头白名单（不支持 `*`，配置后整体替换默认列表） | [Security](../../crates/plugins/docs/SECURITY.md) |
@@ -1343,11 +1395,12 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `database.slow_statement_threshold` | `0s` | 慢 SQL 日志阈值（`0s` 关闭，范围 `1ms..=1m`，超过时记录 SQL 形状但不打印绑定参数值） | [SeaORM](../../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |
 | `database.slow_statement_level` | `warn` | 慢 SQL 日志级别（可选 `trace`、`debug`、`info`、`warn`、`error`） | [SeaORM](../../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |
 | `database.connections.<name>.url` | 无 | 配置额外的具名数据库连接池（业务代码通过 `ctx.db_of(name)` 获取） | [SeaORM](../../crates/plugins/docs/SEAORM.md#具名连接) |
-| `database.read_connection` | 无 | 指定某个具名连接作为只读从库（调 `ctx.read_db()` 读取；同一请求一旦调过主库 `ctx.db()` 后自动切回主库防读写延迟） | [SeaORM](../../crates/plugins/docs/SEAORM.md#读写分离) |
+| `database.read_connection` | 无 | 指定某个具名连接作为只读从库，调 `ctx.read_db()` 读取。同一请求调过主库 `ctx.db()` 后，之后的读取也走主库，避免读到从库的旧数据 | [SeaORM](../../crates/plugins/docs/SEAORM.md#读写分离) |
 | `search.engine` | `database` | 全文检索引擎（设为 `memory` 且多实例部署时需列入 `fabric.allow_process_local`） | [检索与分析](../../crates/plugins/docs/SEARCH.md) |
 
 常见跨层配合提示：
 
-- 反向代理真实 IP 还原：开启 `forwarded_headers` 后，框架按 `X-Forwarded-For` -> `Forwarded` -> `X-Real-IP` 顺序还原唯一 `ClientIp`，限流、连接配额与登录审计均使用该地址；若应用绑在 `127.0.0.1` 配合本机 Nginx 反代但保持 `policy = "unset"`，启动会打印 warn 提醒所有外部用户将共用 `127.0.0.1` 的限流桶。
+- 开启 `forwarded_headers` 后，框架按 `X-Forwarded-For` -> `Forwarded` -> `X-Real-IP` 顺序还原唯一 `ClientIp`，限流、连接配额与登录审计都用这个地址。
+- 应用绑在 `127.0.0.1`、由本机 Nginx 反代，却保持 `policy = "unset"` 时，所有外部用户共用 `127.0.0.1` 的限流桶。启动会打印 warn 提醒。
 - 上传大文件时按最小限制排查。依次检查[前置网关](../../deploy/k8s/README.md)、`server.http.max_body_bytes`、`security.max_body_bytes` 和 `LivecellLimits::max_upload_bytes`。后三项默认均为 2 MiB。
-- 示例工程专属配置：仓库内演示工程各自声明独立配置段，例如 [fly-tenant](../../examples/fly-tenant/README.md) 使用 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，仅 `db seed` 命令读取）。
+- 仓库内演示工程各自声明独立配置段，例如 [fly-tenant](../../examples/fly-tenant/README.md) 使用 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，仅 `db seed` 命令读取）。

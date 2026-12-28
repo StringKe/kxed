@@ -1075,7 +1075,7 @@
 - **`Action` 的 Modal 关着时不再预渲染面板（`kxed-livecell`：`sdui::actions`、`store`）**。
   - 弹窗只渲染开合隐藏 input 与遮罩外壳；打开时把 `$ui:modal:<action key>` 记为打开并立即回传，服务端整页重绘只给这一个弹窗渲染面板，关闭后面板随下一次重绘卸下。
   - 表格每行的行内动作弹窗因此不再各带一整套面板：foundation `/shipments` 表格区域由 502 个节点、73682 字节降到 425 个节点、66863 字节。
-  - 新增 store 保留前缀 `$ui:`：这类写入只落地并重绘，不作为字段更新交给组件 `event`。
+  - 新增 store 保留前缀 `$ui:`：这类写入只落地并重绘，不作为字段更新交给组件 `event`，关闭弹窗写入的 `false` 除外。
   - 面板取回前显示加载圈，遮罩照常拦截。面板不再带 `x-ref="kxedModalPanel"`，`kxedDisclosure` 新增 `path` 选项。
   - `slide_over()` 形态与页面帮助弹窗仍预渲染。
 

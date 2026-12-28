@@ -46,10 +46,15 @@ fn main() {
 
 | 字段 | 架构与常用配置 |
 | --- | --- |
-| `RichText` | 最上面一行切换「富文本」与「HTML」，下面一次只显示一种。`kxedRichtext` 组件在单独的 `kxed-richtext.js` 里，它再加载 Jodit。HTML 模式是 Jodit 自带的 Ace 代码框。配置见[富文本正文](#富文本正文) |
-| `CodeEditor` | `kxedCodeEditor` + Prism 1.30.0 管高亮、`with_line_numbers()` 与缩进。`CodeSyntax` 含 `PlainText`（`language-none`）及 `Rust`/`Json`/`Bash`/`Sql`/`Python`/`Yaml`/`Toml` |
-| `Textarea` | `rows(n)` 定高（默认 4 行），不可拖拽。`autosize()` 让高度随内容伸缩，`min_rows`（默认 1）与 `max_rows`（默认不限）限定行数，超出上限出滚动条，开启后 `rows` 不生效。伸缩靠 CSS `field-sizing: content`，不跑测量脚本 |
-| `MarkdownEditor` | `.kxed-markdown-wrap` 带 400 ms 防抖 `LiveBinding::input()`，服务端用 pulldown-cmark（含表格、删除线、任务列表与 `kxed-fn-` 脚注）渲染预览。`markdown_to_html` 与 `markdown_body` 可独立展示 |
+| `RichText` | 最上面一行切换「富文本」与「HTML」，下面一次只显示一种。HTML 模式是 Jodit 自带的 Ace 代码框。配置见[富文本正文](#富文本正文) |
+| `CodeEditor` | `kxedCodeEditor` 用 Prism 1.30.0 高亮代码，并处理缩进。`with_line_numbers()` 显示行号，`syntax` 选择语言 |
+| `Textarea` | `rows(n)` 定高（默认 4 行），不可拖拽。`autosize()` 让高度随内容伸缩，开启后 `rows` 不生效 |
+| `MarkdownEditor` | 停止输入 400 ms 后把内容发给服务端，由服务端渲染预览。只展示不编辑时，用 `markdown_to_html` 或 `markdown_body` |
+
+- `RichText` 的 `kxedRichtext` 组件在单独的 `kxed-richtext.js` 里，它再加载 Jodit。
+- `CodeSyntax` 的取值有 `PlainText`（`language-none`）、`Markup`、`Css`、`Clike`、`JavaScript`、`Rust`、`Json`、`Bash`、`Sql`、`Python`、`Yaml` 与 `Toml`。
+- `Textarea` 开启 `autosize()` 后，用 `min_rows`（默认 1）与 `max_rows`（默认不限）限定行数，超出上限出滚动条。伸缩靠 CSS `field-sizing: content`，不跑测量脚本。
+- `MarkdownEditor` 的外层是 `.kxed-markdown-wrap`，默认绑定 `LiveBinding::input()`。预览用 pulldown-cmark 渲染，支持表格、删除线、任务列表与脚注，脚注的 id 以 `kxed-fn-` 开头。
 
 ### 富文本正文
 
@@ -98,7 +103,7 @@ RichText::make("body")
 
 `options` 收 Jodit 的全部原生选项，框架只给默认值。三层按顺序叠加，后一层覆盖前一层：对象递归合并，数组与标量整个替换。
 
-1. 预设：`RichTextPreset::PreserveHtml`（默认）关掉会改写已有内容的行为，包括自动套段落、去掉脚本与 `on*` 属性，并隐藏 Jodit 标识与「关于」按钮，`JoditDefault` 是 Jodit 原厂默认。
+1. 预设：`RichTextPreset::PreserveHtml`（默认）关掉会改写已有内容的行为，包括自动套段落、去掉脚本与 `on*` 属性。它还隐藏 Jodit 标识与「关于」按钮。`JoditDefault` 是 Jodit 原厂默认。
 2. 应用级：启动时用 `LivecellRuntime::set_rich_text_defaults` 登记一次。
 3. 字段级：`RichText::preset` 与 `RichText::options`。
 
@@ -131,15 +136,15 @@ runtime.set_rich_text_defaults(RichTextDefaults {
 
 #### 详情页展示
 
-`TextEntry::make("body").rich_text(ARTICLE_CSS, "/media/{token}")` 展示同一份正文，两个参数与字段的 `content_css`、`image_url` 相同。正文放在 Shadow DOM 里，它的样式与页面互不影响，外面再套一层框，正文里的 `position: fixed` 盖不住页面。`Infolist::from_schema` 派生的条目显示 HTML 源文本，`RichText` 字段要显式声明这一条。
+`TextEntry::make("body").rich_text(ARTICLE_CSS, "/media/{token}")` 展示同一份正文，两个参数与字段的 `content_css`、`image_url` 相同。正文放在 Shadow DOM 里，它的样式与页面互不影响。外面再套一层框，正文里的 `position: fixed` 盖不住页面。`Infolist::from_schema` 派生的条目显示 HTML 源文本，`RichText` 字段要显式声明这一条。
 
 正文的语言与页面不同时，用 `content_language("ur")` 与 `content_direction("rtl")` 声明，两者分别写到正文宿主元素的 `lang` 与 `dir` 上，都接受读记录的闭包。不设时不输出，沿用页面的语言与方向。
 
 ### 输出过滤
 
-- **HTML 白名单** `sanitize_html`、`TextEntry::html()`、`Select::option_html()` 经 ammonia 仅留 `div`/`br`/`strong`/`em`/`del`/`a`/`h1`/`blockquote`/`pre`/`ul`/`ol`/`li`（`a` 限安全协议并剥离样式与脚本）。
-- **Markdown 过滤** 丢弃全部原始 HTML 块与行内 HTML 标签，链接与图片仅放行 `http`、`https`、`mailto` 与无 scheme 相对路径（拦截 `javascript:` 与 `data:`）。
-- **代码纯文本隔离** 代码高亮始终写入 `textContent` 而非 `innerHTML`，并在 `kxed:morph.updated` 时重绘，杜绝脚本注入。
+- **HTML** `sanitize_html`、`TextEntry::html()` 与 `Select::option_html()` 用 ammonia 过滤，只保留 `div`/`br`/`strong`/`em`/`del`/`a`/`h1`/`blockquote`/`pre`/`ul`/`ol`/`li`。`a` 的 `href` 只放行 `http`、`https` 与 `mailto`，相对地址会被去掉。`script` 与 `style` 连内容一起删除，`class`、`style`、`id` 等属性不保留。
+- **Markdown** 丢弃全部原始 HTML 块与行内 HTML 标签。链接与图片只放行 `http`、`https`、`mailto` 与无 scheme 的相对路径，`javascript:` 与 `data:` 会被拦下。
+- **代码** 高亮时把代码写进 `textContent`，不用 `innerHTML`，代码里的标签只当文本显示。收到 `kxed:morph.updated` 后重新高亮。
 
 ## 选择器字段
 
@@ -152,11 +157,11 @@ runtime.set_rich_text_defaults(RichTextDefaults {
 | 进入页面时可以一次取全 | 启用 `fly`，调用 `Select::options_async` | Fly 新建、编辑和仪表盘筛选器挂载时，按 `Viewer` 并发加载并缓存在 `$async_options`。加载器返回 `Result<Vec<SelectOption>, ResourceError>`，出错会影响页面挂载 |
 | 搜索或分批加载 | `Select::remote` | 绑定查询并开启远程搜索。由 `FormState::options` 转交 `OptionsInput { search, page, values }`，结果是含 `value` 和 `label` 的 `Collection`，写入 `<name>:options` |
 
-**隐藏分组也会预取。** 挂载时即使 `Section`、`Group`、`Stack`、`FusedGroup` 或 `Collapse` 暂时不可见，内部的异步下拉仍会加载。空 `Repeater` 也会为之后新增的行预取候选项。这样首次显示时就能选择。不要把可见性当成数据权限。可对照[选择器测试](../src/sdui/fields/tests/select.rs)。
+挂载时即使 `Section`、`Group`、`Stack`、`FusedGroup` 或 `Collapse` 暂时不可见，内部的异步下拉仍会加载。空 `Repeater` 也会为之后新增的行预取候选项。这样首次显示时就能选择。不要把可见性当成数据权限。可对照[选择器测试](../src/sdui/fields/tests/select.rs)。
 
 `Select` 默认没有清空按钮，也不会追加「未选择」选项。对可选字段调用 `.clearable()`，有值且可以编辑时才显示清空按钮。条件清空用 `.clearable_if(...)`。
 
-`Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 在服务端完成候选求值与过滤，共用 `pickers.css` 与 `.kxed-picker-root` 外壳，浏览器（`combobox.ts`）仅处理浮层开合、键盘漫游与写回选中值。
+`Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选由服务端计算和过滤，样式都在 `pickers.css` 里。后三个字段带浮层，外壳是 `.kxed-picker-root`。浏览器只负责开合浮层、用键盘移动当前项（`combobox.ts`）和写回选中值。
 
 级联选择、穿梭框、提及与自动补全。
 
@@ -244,7 +249,7 @@ fn choices(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | `Mentions` | 纯文本 | `{name}:mention` | 无额外规则 |
 | `Autocomplete` | 自由文本 | 无 | 无额外规则 |
 
-动态远程候选与校验钩子写法。
+下面的例子用闭包提供候选，并自定义校验。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -266,13 +271,28 @@ fn pickers() {
 }
 ```
 
-- **占位与颜色** `Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`。`Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉在右侧画向下箭头 `.kxed-combobox-chevron`（`icons::chevron_down()`），边长 xs 到 xl 为 14/18/20/24/28px，取 `--kxed-combobox-chevron-color`，字段出错时取 danger 色；`Select` 调用 `clearable()` 且已有值、可编辑时清除键显示在箭头左侧，不调用就没有清空入口，选项列表里也没有「未选择」空项；`searchable()` 默认关闭，选项多时由调用方打开，本地搜索词随下拉收起清空；没有任何选项时 `Select` 的浮层显示 `EmptyState` 的 `simple` 形态（开了搜索也一样），`Cascader` 显示 `sdui-no-options`；箭头列宽为控件高减 2px，占位文字取 `--kxed-placeholder`。多选 `Select` 的触发器至少一个档位高，标签换行后随内容增高。只读的 `Select` 可 Tab 聚焦、带 `aria-readonly="true"`，点击与键盘都不展开，外观与可编辑时相同。
-- **取色器** `ColorPicker::make(name)` 渲染带圆形色块预览（边长 16/18/22/28/36px）与自定义色板浮层的 `#rrggbb` 取色器，取色区宽随档位为 180/200/240/280/320px，文本框用正文字体。
-- **可搜索单选** 触发器本身就是 `role="combobox"` 输入框，点击或按 Tab 进入即展开（脚本放回的焦点不展开）、打字即在本地过滤（远程搜索照旧回传搜索词），浮层里只有选项，无匹配时显示 `sdui-no-matching-options`。上下键移到选项、回车选中第一个可见项、Esc 收起；已选项标签写在输入框的占位上，失焦或选中后搜索词清空、输入框回到已选项标签。可搜索多选仍在浮层顶部放搜索框。
+- **占位** `Select`、`TreeSelect`、`Cascader` 空值默认显示 `sdui-select-placeholder`，文字颜色取 `--kxed-placeholder`。
+- **向下箭头** `Select`、`TreeSelect`、表格筛选下拉与 key-value 的键下拉在右侧画 `.kxed-combobox-chevron`（`icons::chevron_down()`）。
+  - 边长 xs 到 xl 为 14/18/20/24/28px，箭头列宽为控件高减 2px。
+  - 颜色取 `--kxed-combobox-chevron-color`，字段出错时取 danger 色。
+  - `Select` 的清除键显示在箭头左侧。
+- **没有选项时** `Select` 的浮层显示 `EmptyState` 的 `simple` 形态，开了搜索也一样。`Cascader` 显示 `sdui-no-options`。
+- **多选高度** 多选 `Select` 的触发器至少一个档位高，标签换行后随内容增高。
+- **只读** 只读的 `Select` 可 Tab 聚焦、带 `aria-readonly="true"`，点击与键盘都不展开，外观与可编辑时相同。
+- **取色器** `ColorPicker::make(name)` 的取值是 `#rrggbb`。文本框用正文字体，旁边的圆形色块显示当前颜色，取色在自定义色板浮层里进行。色块边长 xs 到 xl 为 16/18/22/28/36px，取色区宽为 180/200/240/280/320px。
+- **搜索** `searchable()` 默认关闭，选项多时由调用方打开。本地搜索词随下拉收起清空。可搜索多选在浮层顶部放搜索框，可搜索单选的触发器本身就是 `role="combobox"` 输入框，行为如下。
+  - 点击或按 Tab 进入即展开，脚本放回的焦点不展开。
+  - 打字即在本地过滤，远程搜索照旧回传搜索词。浮层里只有选项，无匹配时显示 `sdui-no-matching-options`。
+  - 上下键移到选项，回车选中第一个可见项，Esc 收起。
+  - 已选项标签写在输入框的占位上。失焦或选中后搜索词清空，输入框回到已选项标签。
 - **`Transfer` 与 `Cascader`**
   - `Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`。
   - `Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。
-- **`Mentions` 与 `Autocomplete`** `Mentions` 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 解析候选。`Autocomplete` 将服务端候选渲染为支持键盘导航与加载状态（`role="status"`）的 `role="listbox"`，聚焦即展开，失焦收起；`min_chars` 默认 0，`limit` 默认不限；没有匹配时浮层收起，要提示文字写 `empty_message(...)`。
+- **`Mentions`** 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 读出触发符和查询词，据此给出候选。
+- **`Autocomplete`** 候选列表是 `role="listbox"`，可用键盘选择，加载提示是 `role="status"`。
+  - 聚焦即展开，失焦收起。
+  - `min_chars` 默认 0，`limit` 默认不限。
+  - 没有匹配时浮层收起，要提示文字写 `empty_message(...)`。
 
 ### 上游字段变化后清掉失效的选择
 
@@ -316,7 +336,7 @@ Repeater::make("games")
 
 ### PinInput 与 MaskInput
 
-`PinInput` 与 `MaskInput` 由可见编辑框加一个带 `hidden` 与 `data-kxed-carrier` 的文本 input 值载体组成，由 browser runtime 的 `pinMaskPlugin` 负责跳格、格式化并向载体派发 `input`/`change`。
+用户在 `PinInput` 与 `MaskInput` 的可见编辑框里输入，完整的值放在一个带 `hidden` 与 `data-kxed-carrier` 的文本 input 里，下文称它为载体。浏览器端的 `pinMaskPlugin` 负责跳格和格式化，并在载体上派发 `input`/`change`。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -331,16 +351,25 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 
 - **`PinInput::make(name)`**
   - `role="group"` 内渲染 `length(n)` 格（默认 4，读屏名取 `sdui-pin-cell` 或 `cell_label`）。
-  - 默认接受字母与数字（`alphanumeric()`），纯数字验证码写 `numeric()`；支持 `mask()` 与 `without_one_time_code()`，内置 `pin_length` 与 `pin_charset` 规则。
-  - 格子是边长等于 `--kxed-input-height` 的方格（xs 到 xl 为 30/36/42/50/60px），间距 12px。空格默认显示 `○` 占位符（`placeholder()` 可改），获得焦点的格子隐藏占位符。
-- **`NumberInput` 步进列** 画在输入框右端，宽度 xs 到 xl 为 17/24/27/31/34px，上下箭头为 Lucide chevron（10/14/16/18/20px），两键各占半高、之间没有分隔线，只有列左侧一条边线，颜色跟随外框（聚焦主色，出错 error 色）。`suffix` 紧跟输入文字，位于步进列左侧。步进键 `tabindex="-1"`，键盘用上下方向键步进。`without_controls()` 去掉步进列，方向键步进仍然有效；只读字段不渲染步进列。
+  - 默认接受字母与数字（`alphanumeric()`），纯数字验证码写 `numeric()`。服务端用 `pin_length` 与 `pin_charset` 规则校验长度和字符。
+  - `mask()` 把每格显示成密码。`without_one_time_code()` 去掉首格的 `autocomplete="one-time-code"`，系统不再自动填充短信验证码。
+  - 格子是边长等于 `--kxed-input-height` 的方格（xs 到 xl 为 30/36/42/50/60px），间距 12px。没填的格子默认显示 `○` 占位符（`placeholder()` 可改），获得焦点的格子隐藏占位符。
+- **`NumberInput` 步进列** 画在输入框右端，`suffix` 紧跟输入文字，位于步进列左侧。
+  - 列宽 xs 到 xl 为 17/24/27/31/34px，上下箭头为 Lucide chevron（10/14/16/18/20px）。
+  - 两键各占半高，之间没有分隔线。列左侧有一条边线，颜色跟随外框（聚焦主色，出错 error 色）。
+  - 步进键 `tabindex="-1"`，键盘用上下方向键步进。
+  - `without_controls()` 去掉步进列，方向键仍能步进。只读字段不渲染步进列。
 - **`TextInput` 等宽字** `monospace()` 让输入文字用 `--kxed-font-mono`，适合项目标识、事件编码、目录前缀与文件路径这类逐字符核对的值。
 - **`CodeEditor` 外观** 字号取输入字号减 2px（xs 到 xl 为 10/12/14/16/18px），行高 1.55，上下内边距同多行输入，左右内边距同输入框。
-- **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符、`\` 转义字面量。服务端自动注册 `mask` 规则，没写 `placeholder()` 时，掩码占位（如 `(___) ___-____`）在聚焦时显示。默认提交格式化字符串，`unmasked()` 改为仅提交槽位字符（占用 `dehydrate_state_using`）。`.on(...)` 绑定在可见输入框上，`$set` 更新载体后于下次渲染同步可见格。
+- **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符，`\` 把下一个字符当字面量。
+  - 服务端自动注册 `mask` 规则，要求值匹配掩码。
+  - 没写 `placeholder()` 时，掩码占位（如 `(___) ___-____`）在聚焦时显示。
+  - 默认提交格式化字符串，`unmasked()` 改为只提交槽位字符。两种提交方式都占用 `dehydrate_state_using`，不要再自己声明它。
+  - `.on(...)` 绑定在可见输入框上。`$set` 更新的是载体，可见框到下次渲染才同步。
 
 ### Rating、SegmentedControl 与 Chip
 
-`Rating`、`SegmentedControl`、`Chip` 与 `ChipGroup` 均基于原生 radio 或 checkbox 组配合纯 CSS 实现，无需额外前端脚本可获得完整键盘操作与 `Field` 状态支持。
+`Rating`、`SegmentedControl`、`Chip` 与 `ChipGroup` 用原生 radio 或 checkbox 加 CSS 实现，不需要额外的前端脚本。键盘操作由浏览器提供，`Field` 的各种状态也都支持。
 
 窄屏下，半星评分按分值顺序折行并保留触控区域。暗色主题使用独立的只读底色，便于区分可编辑、只读和禁用状态。
 
@@ -385,7 +414,9 @@ fn choices() {
 }
 ```
 
-- **`Rating`** 渲染 `role="radiogroup"`，字段值为分数字符串（如 `"3.5"`）。支持 `count(u16)`（默认 5）、`allow_half()`、`allow_clear()`、`color(Color)`、`size(Size)`，设为 `readonly()` 时输出静态 `role="img"`。`allow_half()` 把同一颗星裁成两半：每颗星的起始一半取 n - 0.5，结束一半取 n，悬停任一半整颗星放大；只读态的半颗星是空星上叠一颗只露起始一半的实心星。
+- **`Rating`** 渲染 `role="radiogroup"`，字段值为分数字符串（如 `"3.5"`）。支持 `count(u16)`（默认 5）、`allow_half()`、`allow_clear()`、`color(Color)`、`size(Size)`。
+  - `allow_half()` 把同一颗星裁成两半，起始一半取 n - 0.5，结束一半取 n。悬停任一半，整颗星放大。
+  - 设为 `readonly()` 时输出静态 `role="img"`，半颗星是空星上叠一颗只露起始一半的实心星。
 - **`SegmentedControl`** 单选分段控件，支持 `SegmentedOption::icon(PreEscaped<String>)`、单项 `disabled()`/`disabled_if(...)`、`full_width()` 与 `size(Size)`。
 - **`Toggle` 与 `Checkbox` 在多列 `Grid` 里** 没有顶部标题，与带标题的输入框同排时沉到格底并撑到输入框高度，控件行与输入框垂直居中对齐，行间距与普通字段相同。
 - **`Chip` 与 `ChipGroup`** 药丸开关与选项组（样式见 `chip.css`），选中项为主色实心。`Chip` 为单个布尔勾选，`ChipGroup` 默认单选，`multiple()` 切换为多选。
@@ -426,7 +457,7 @@ fn dates(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 use kxed_livecell::sdui::{CalendarLevel, DatePicker, DateRange, RangePicker};
 
 fn dates(value: String) {
-    DatePicker::make("born").calendar().min("2020-01-01");
+    DatePicker::make("born").min("2020-01-01");
     DatePicker::make("period").level(CalendarLevel::Month).max("2026-12");
     DatePicker::make("founded").level(CalendarLevel::Year);
     RangePicker::make("stay").label("Stay").min("2026-01-01").clearable();
@@ -435,21 +466,32 @@ fn dates(value: String) {
 }
 ```
 
-- **输入框是按钮** `DatePicker`、`DateTimePicker`、`TimePicker` 与 `RangePicker` 的整个输入框是 `<button type="button" class="kxed-date-input">`（`id` 取字段名，`aria-haspopup="dialog"`、`aria-controls` 指向浮层），点击、Enter 或 Space 打开浮层，不能键入。按钮里显示格式化文字，空值显示占位（字段 `placeholder`，缺省取「选择日期」等文案键）。真实值在 `id="{name}-value"` 的隐藏载体 `data-kxed-carrier` 里提交。按钮右侧没有默认图标，需要时用 `suffix`。
+- **输入框** `DatePicker`、`DateTimePicker`、`TimePicker` 与 `RangePicker` 的整个输入框是 `<button type="button" class="kxed-date-input">`，点击、Enter 或 Space 打开浮层，不能键入。
+  - 按钮的 `id` 取字段名，带 `aria-haspopup="dialog"`，`aria-controls` 指向浮层。
+  - 按钮里显示格式化文字。空值显示字段的 `placeholder`，没设时取「选择日期」等文案键。
+  - 真实值由 `id="{name}-value"` 的隐藏载体 `data-kxed-carrier` 提交。
+  - 按钮右侧没有默认图标，需要时用 `suffix`。
 - **显示格式** 显示文字由服务端按时间显示规则生成：`DateTimePicker` 显示 `2026-09-05 14:30`（`T` 换成空格，`Z` 显示为 `UTC`），`DatePicker` 与 `TimePicker` 原样显示值，`RangePicker` 显示「开始 至 结束」，空的一端显示 `start_placeholder`/`end_placeholder`。浏览器本地选值时用同一规则改写文字。
 - **禁用与只读** 禁用的按钮带 `disabled`，套字段外壳的禁用外观。只读的按钮带 `data-kxed-readonly="true"`，外观不变、光标恢复默认，点击不打开浮层。
-- **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。每组格子（日、月、年、区间月历、时间面板每一列）只有一个 `tabindex="0"` 的停靠格，按已选、今天（UTC 日历日）、第一个可用的顺序取。方向键、Home、End 在组内移动焦点并带走停靠格，跳过禁用格；日历的 PageUp/PageDown 翻月。Esc 关闭浮层，焦点回到按钮。
-- **三级日历面板** 状态存 `{name}:month`（日、月 `month:YYYY`、年 `year:YYYY`）。日面板首尾用相邻月份的日期补满整周，这些格子标 `data-kxed-outside`，可以点选；周末格子标 `data-weekend`。年面板列本十年的 10 年。选日发 `$field.select`/`$field.date`，翻页发 `$field.prev`/`next`。时间面板只有时、分（步长小于 60 秒时加秒）数字列与快捷项，点面板外或按 Esc 关闭。
+- **键盘** Tab 进入按钮，Enter 或 Space 打开浮层并聚焦停靠格。Esc 关闭浮层，焦点回到按钮。
+  - 每组格子（日、月、年、区间月历、时间面板每一列）只有一个 `tabindex="0"` 的停靠格，按已选、今天、第一个可用的顺序取。时间列没有「今天」这一档。
+  - 「今天」按页面设置的查看者时区算。页面没设时，服务端先按 UTC 标，浏览器再按本地时区改标日面板和区间月历。
+  - 方向键、Home、End 在组内移动焦点并带走停靠格，跳过禁用格。日历的 PageUp/PageDown 翻月。
+- **三级日历面板** 状态存 `{name}:month`（日、月 `month:YYYY`、年 `year:YYYY`）。
+  - 日面板首尾用相邻月份的日期补满整周，这些格子标 `data-kxed-outside`，可以点选。周末格子标 `data-weekend`。
+  - 年面板列本十年的 10 年。
+  - `DatePicker` 选日发 `$field.select`，声明了 `live()` 时改发 `field:{name}` 更新，组件能收到。`DateTimePicker` 选日发 `$field.date`。日面板翻月发 `$field.prev`/`$field.next`，月、年面板翻页发 `$field.select`。
+- **时间面板** 只有时、分（步长小于 60 秒时加秒）数字列与快捷项，点面板外或按 Esc 关闭。
 - **粒度与边界** `level(CalendarLevel)` 切换月/年粒度，支持 `min`/`max`。
 - **选完关闭** `DatePicker` 点选日期后写入输入框并关闭浮层，`RangePicker` 在选完结束日期后关闭，`DateTimePicker` 保持打开以便接着选时间。用 `close_on_date_selection_if(..)` 改缺省。
-- **日历面板文案** 支持替换 `month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`、`month_labels` 与 `previous_month_label`。
+- **日历面板文案** 支持替换 `month_view_label`、`year_view_label`、`previous_year_label`、`next_year_label`、`previous_decade_label`、`next_decade_label`、`month_labels`、`weekday_labels`、`previous_month_label` 与 `next_month_label`。
 - **`RangePicker`**
-  - `YYYY-MM-DD/YYYY-MM-DD`（`DateRange::parse`），经 `dateRangePlugin` 写 `data-kxed-carrier`。
-  - 含 `date_range*` 规则，支持 `start_placeholder`/`end_placeholder`、`disabled_start_if`/`end_if`、`clearable()`。两端都禁用时按钮禁用，只禁用一端时浮层里只改另一端。
+  - 字段值写成 `YYYY-MM-DD/YYYY-MM-DD`，用 `DateRange::parse` 解析。浏览器端的 `dateRangePlugin` 把它写进 `data-kxed-carrier` 载体，服务端用 `date_range*` 规则校验。
+  - 支持 `start_placeholder`/`end_placeholder`、`disabled_start_if`/`disabled_end_if` 与 `clearable()`。两端都禁用时按钮禁用，只禁用一端时浮层里只改另一端。
 
 ### TagsInput 与 PillsInput
 
-标签与药丸数组输入统一由 `TagsInput` 提供，字段值为字符串数组，每个标签渲染为带 `kxed-tag-close` 移除按钮的 `kxed-tag`。
+标签和药丸样式的多值输入都用 `TagsInput`，字段值为字符串数组。每个标签渲染成 `kxed-tag`，带 `kxed-tag-close` 移除按钮。
 
 <!-- 不编译：省略了 use 导入与外层页面上下文的用法示例 -->
 ```rust,ignore
@@ -532,7 +574,7 @@ impl LiveComponent for Files {
 
 勾选联动遇到禁用节点就停止。取消子节点的勾选时，禁用的父节点和它上方的节点保持原样。搜索会临时展开命中节点的祖先，清空搜索词后恢复原来的展开状态。
 
-结合异步 `TreeLoader` 懒加载子节点与拖拽移动持久化。
+下面的例子在展开节点时用 `TreeLoader` 加载子节点，拖动后先保存新位置，再更新页面上的树。
 
 <!-- 不编译：`event` 与 `render` 是 `LiveComponent` 的方法，引用所在组件的 `self.files`、`self.service` 与应用的 service -->
 ```rust,ignore
@@ -621,9 +663,13 @@ regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
 | 类型 | 关键配置与状态协议 |
 | --- | --- |
 | `TreeNode` | `new(id, label)`（重复 id 保留首个）、`icon(PreEscaped<String>)`、`disabled`、`leaf()`、`children(...)` 与未加载标记 `lazy()` |
-| `TreeState` | `$tree.<名>`。含 `default_expand_all`/`default_expanded`、`loader(TreeLoader)`、`multiple()`、`without_selection()`、`checkable()`/`check_strictly()`、`draggable()` |
-| `Tree` | 仅渲染已展开子树。支持 `searchable()`（写 `field:$tree.<名>.search`，上限 256 字符，命中词包裹 `kxed-tree-mark`）、`with_lines()`、`without_icon()`、`empty_message` 与 `no_match_message` |
-| `TreeSelect` | `kxed-picker-root`（`role="combobox"`），含 `tree_select` 规则。支持 `show_checked_strategy(ShowChecked)`（`SHOW_ALL`/`SHOW_PARENT`/`SHOW_CHILD`）与 `kxed-tag-close` 标签 |
+| `TreeState` | 状态存在 `$tree.<名>` 下。可配置 `default_expand_all`/`default_expanded`、`loader(TreeLoader)`、`multiple()`、`without_selection()`、`checkable()`/`check_strictly()`、`draggable()` |
+| `Tree` | 只渲染已展开的子树。支持 `searchable()`、`with_lines()`、`without_icon()`、`empty_message` 与 `no_match_message` |
+| `TreeSelect` | 外壳是 `kxed-picker-root`，触发器是 `role="combobox"`。`tree_select` 规则只接受树里存在的 id。勾选多选时，`show_checked_strategy(ShowChecked)` 决定提交哪些节点，可选 `ShowChecked::All`（默认）、`ShowChecked::Parent` 与 `ShowChecked::Child` |
 
-- **动作与持久化** 点击与手势发 `$tree.<名>.$toggle`、`$expand`、`$collapse`、`$select`、`$check` 或 `$move`（经 `validate_move` 返回 `TreeEvent::Move(TreeMove)`，落库后调 `apply_move` 与 `sync(ctx)`），状态按先序写回 `expanded`/`selected`/`checked`。
-- **键盘与 ARIA** 渲染标准 `role="tree"`、`role="treeitem"` 与 `role="group"`（单焦点 `tabindex="0"`），由 `kxed:tree` 扩展处理方向键、Home/End、Enter 选择、Space 勾选及按行高四分之一/二分之一划分的 `before`/`inside`/`after` 拖拽落点。
+- **搜索** `Tree` 的搜索词写入 `field:$tree.<名>.search`，上限 256 字符，命中词包在 `kxed-tree-mark` 里。
+- **已选标签** `TreeSelect` 多选时，每个已选标签带 `kxed-tag-close` 移除按钮。
+- **动作** 点击与手势发 `$tree.<名>.$toggle`、`$expand`、`$collapse`、`$select`、`$check` 或 `$move`。状态按先序写回 `expanded`/`selected`/`checked`。
+- **保存拖动结果** `$move` 先经 `validate_move` 复核，再返回 `TreeEvent::Move(TreeMove)`，此时树还没变。应用落库后调 `apply_move` 与 `sync(ctx)`。
+- **键盘与 ARIA** 树用 `role="tree"`、`role="treeitem"` 与 `role="group"`，同一时刻只有一个节点是 `tabindex="0"`。`kxed:tree` 扩展处理方向键与 Home/End，Enter 选择，Space 勾选。
+- **拖拽落点** 落在目标行上方四分之一是 `before`，下方四分之一是 `after`，中间二分之一是 `inside`。

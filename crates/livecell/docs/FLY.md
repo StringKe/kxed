@@ -24,7 +24,7 @@
 | `page(path, label, factory)` | 注册手写 `LiveComponent` 的自定义页面。`factory` 只做组件构造与共享句柄克隆，禁止执行 SQL 或一次性副作用 |
 | `authorized_page(path, label, factory, authorize)` | 按当前 `Viewer` 动态裁剪导航项（返回 `Ok(false)` 或超时隐藏）。隐藏导航不替代页面自身的 `mount` / 事件授权（如 `SettingsPage::allows` 直接打开仍返回 403） |
 | `hidden_page(path, factory)` | 注册不出现在导航栏中的内部页面 |
-| `dashboard(path, factory)` | 注册带导航入口的仪表盘页，挂载在 `"/"` 时仅在精确路径高亮，不污染子路由（见[仪表盘](#仪表盘)） |
+| `dashboard(path, factory)` | 注册带导航入口的仪表盘页，挂载在 `"/"` 时只在精确路径高亮，访问子路由时不高亮（见[仪表盘](#仪表盘)） |
 | `resource(resource)` | 接收实现 `Clone` 的 `ResourceContract` 实例，一次注册列表、新建、详情、编辑四张页面 |
 | `relation::<P>(pages)` | 在父资源 `P` 下挂载关联 CRUD 页面，侧栏保持高亮父资源条目（见[关联 CRUD 页面](#关联-crud-页面)） |
 | `group(label, \|panel\| ..)` | 将闭包内注册的页面归入同一导航分组。`side` / `top` 下渲染分组标题，`mix` 下作为顶栏一级入口 |
@@ -47,7 +47,7 @@
 
 `Panel::defaults(PanelDefaults::new()...)` 下发面板级默认配置，自动作用于子页面与列表导出。
 
-- **默认按创建时间倒序** `PanelDefaults::new()` 缺省配置 `created_at` 降序（`TableSort::descending("created_at")`），仅当列表页的 `Table` 声明了可排序的 `created_at` 列（`TableCapabilities::allows_sort`）时生效；未声明该列的资源自动跳过，不会触发查询拒绝。
+- **默认排序** `PanelDefaults::new()` 按 `created_at` 降序（`TableSort::descending("created_at")`）。列表页的 `Table` 声明了可排序的 `created_at` 列（`TableCapabilities::allows_sort`）时才生效。没有声明该列的资源跳过这个排序，查询不会被拒绝。
 - **优先级** 地址栏参数 > `ListPage::default_sort` / `default_sort_asc` / `default_sort_desc` / `ResourceContract::table_defaults()` > `PanelDefaults::default_sort`。
 - **显式关闭** 全站关闭调用 `PanelDefaults::without_default_sort()`；单个资源关闭在 `table_defaults()` 返回 `TableQuery::without_default_sort()` 或在列表页调用 `ListPage::without_default_sort()`。
 - **导出一致** 列表 CSV/XLSX 导出继承当前面板生效的默认排序，导出行序与页面列表一致。
@@ -94,7 +94,7 @@
 
 - 每次挂载通过授权后读取一次 `profile`。失败时记录警告并使用空资料。组件用 `ctx.viewer_profile()` 读取同一份数据。
 - 子站从单点登录票据读取资料时，姓名取票据中的显示名，账号取非空邮箱。没有邮箱时，账号显示用户 ID。
-- `tenants_capped` 最多读 6 个租户，菜单最多显示 5 个。超过上限时显示「View all tenants」。
+- `tenants_capped` 最多读 6 个租户，菜单最多显示 5 个。超过上限时显示「查看全部租户」。
 - 账户页走 HTTP。组件中的链接要加 `.external()`，退出和切换租户通过带 CSRF 的确认页 POST 提交。
 - `find_member_tenant` 检查新旧租户的成员资格。`find_tenant` 只查询租户。回跳用 `local_return_path` 校验并排除账户路径。
 - [后台主题](FLY-DESIGN.md#全局视觉)只作用于 `.kxed-fly`。布局可参考 [full-admin](../../../examples/full-admin/README.md)。
@@ -108,9 +108,12 @@
 | 阶段 | 执行规则 |
 | --- | --- |
 | 触发与并发 | 去首尾空白后满 2 个字符且输入静默 300ms 触发。并发查询最多 `AUTHORIZE_CONCURRENCY`（8）个 Resource，按注册顺序分组展示 |
-| Panel 与列表准入 | 先校验路径租户并执行一次 `PanelAccess::allows_paths`（失败或超时写合并 warn 且整次无分组），放行后再调 `access(viewer, None)` 核对 `List`。无权或超时整组隐藏。若有可重试故障或超时未确认的资源，面板末尾追加不可选提示「部分结果可能缺失」 |
+| Panel 与列表准入 | 先校验路径租户，再用一次 `PanelAccess::allows_paths` 检查全部列表。放行后逐个调 `access(viewer, None)` 核对 `List`。无权或超时的资源整组隐藏 |
 | 记录级复核与链接 | 每条命中结果再经 `access(viewer, Some(id))` 并发（上限 8）核对 `View`。标题取 `record_label`（空则用 id），分组名取 `localized_plural_label`，点击直达保留本页路径参数的详情页 |
 | 单组故障与键盘 | 单组查询报错或超时仅在该组内显示失败说明（不暴露内部错误），整次搜索受 `command_timeout / 2` 限制。支持上下键跨组移动（自动跳过提示行）、回车打开、Escape 收起 |
+
+- `PanelAccess::allows_paths` 失败或超时时，整次搜索没有分组，只显示「部分结果可能缺失」，日志合并记一条 warn。
+- 某个资源的权限检查遇到可重试故障或超时未确认时，结果末尾追加同一条提示。这条提示不可选。
 
 ### 通知中心
 
@@ -180,7 +183,13 @@ Fly 内置 `en`、`hi`、`zh-CN`。[示例](../../../examples/fly-tenant/README.
 
 ## 仪表盘
 
-`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。默认显示本地化的刷新按钮。覆写 `refresh_label` 可改文案，返回 `None` 隐藏按钮。覆写 `header_links` 在它前面放链接，例如[按当前筛选导出](#下载走自己的地址)。卡片栅格缺省按卡片最小宽度自动排布；覆写 `columns()` 返回列数时宽屏固定为该列数，平板 2 列、手机 1 列，一卡一指标的统计页可返回 `Some(3)`。卡片跨度以当前屏幕下的实际列数为上限，见[卡片和图表](SDUI-CHARTS.md#统计卡片和图表)。`filters_schema` 里的 `Select::options_async` 在页面 mount 时按当前 viewer 预取，取数失败时页面按错误挂载。
+`Panel::dashboard(path, factory)` 每次进入页面时创建 `DashboardContract`。用 `widgets()` 排列卡片，`localized_label`、`icon`、`description` 定义标题和导航。
+
+- 默认显示本地化的刷新按钮。覆写 `refresh_label` 可改文案，返回 `None` 隐藏按钮。
+- 覆写 `header_links` 在刷新按钮前面放链接，例如[按当前筛选导出](#下载走自己的地址)。
+- 卡片栅格缺省按卡片最小宽度自动排布。覆写 `columns()` 返回列数时，宽屏固定为该列数，平板 2 列、手机 1 列。一卡一指标的统计页可返回 `Some(3)`。
+- 卡片跨度以当前屏幕下的实际列数为上限，见[卡片和图表](SDUI-CHARTS.md#统计卡片和图表)。
+- `filters_schema` 里的 `Select::options_async` 在页面 mount 时按当前 viewer 预取，取数失败时页面按错误挂载。
 
 `DashboardWidget::load` 异步返回 `WidgetData<Self::Data>`。`build` 同步生成卡片，参数为 `None` 时只渲染外壳。
 
@@ -217,8 +226,10 @@ impl DashboardWidget for TenantOrders {
 | `Ok(WidgetData::empty())` | 渲染「暂无数据」空态，与真实的数值 `0` 明确区分 |
 | `Err`（`Denied` 或 `NotFound`） | 仅当前卡片显示无权或不存在状态，不渲染读数，也不提供重试按钮 |
 | `Err`（`Failed` 或 `Unconfirmed`） | 显示通用读取失败提示与单卡重试按钮（`ACTION_RETRY` / `$dashboard.retry`），内部错误仅记合并日志。刷新失败时保留旧读数并标过期 |
-| 单卡超过 `load_timeout()` 或整轮超过 `round_timeout()` | 显示「加载超时」与单卡重试按钮。刷新超时同样保留旧读数并标过期。每张超时卡片记录 `warn`（`Fly dashboard widget failed to load`），字段 `dashboard`、`widget`（卡片标题）、`index`、`elapsed_ms`、`timed_out_in`（`context` / `queue` / `load`）与 `suppressed`，同一卡片 60 秒合并一条 |
+| 单卡超过 `load_timeout()` 或整轮超过 `round_timeout()` | 显示「加载超时」与单卡重试按钮。刷新超时同样保留旧读数并标过期。日志字段见表后 |
 | `Err`（`Invalid` 或 `Conflict`） | 显示 `localized_message` 与重试按钮，撤下旧读数且不标过期 |
+
+每张超时卡片记录一条 `warn`（`Fly dashboard widget failed to load`），同一卡片 60 秒合并一条。日志字段有 `dashboard`、`widget`（卡片标题）、`index`、`elapsed_ms`、`timed_out_in`（`context` / `queue` / `load`）与 `suppressed`。
 
 首次打开和站内跳转先显示加载占位，随后通过 [load_async](LIVECELL.md#mount-期异步加载) 逐卡更新。重挂时先取数再出页。手动刷新后丢弃较早的返回值。
 
@@ -232,7 +243,7 @@ impl DashboardWidget for TenantOrders {
 
 ## 自定义页面
 
-非 CRUD 的直达配置页、分维度规则页与自由组合工作台实现 `PageContract`，经 `Panel::fly_page`、`Panel::fly_page_at` 或 `Cluster::fly_page`、`Cluster::fly_page_at` 注册。运行时由 `FlyPage<P>` 包装为 `LiveComponent`，统一托管实时鉴权、403/503 错误页、`ResourcePage` 页头与 `PageActions`。
+配置页、带页签的规则页、由多个部件拼成的工作台这类非 CRUD 页面，实现 `PageContract`，经 `Panel::fly_page`、`Panel::fly_page_at` 或 `Cluster::fly_page`、`Cluster::fly_page_at` 注册。`FlyPage<P>` 把它包装成 `LiveComponent`，并处理实时鉴权、403/503 错误页、`ResourcePage` 页头与 `PageActions`。
 
 ### PageContract 与运行时壳层
 
@@ -244,27 +255,55 @@ impl DashboardWidget for TenantOrders {
 | `description(page)` / `skeleton()` | 静态默认副标题与站内跳转骨架屏。表单页返回 `RouteSkeleton::form(&schema)`，分节、栏数与字段高度按 `schema` 画。表单上方有 `PageTabs` 时用 `RouteSkeleton::form_with_tabs(页签数, &schema)`，页签来自数据库时写常见个数 |
 | `allows(&self, viewer)` | 同时驱动侧栏可见性、挂载 403/503 及每次事件与查询的实时权限复核。默认返回 `Ok(true)` |
 | `mount(&mut self, ctx)` | 仅在 `allows` 放行后执行，适合同步维度 Tab 并加载表单、摘要与附属表 |
-| `actions()` / `authorize_action` / `run_action` | 声明并执行 `ActionScope::Page` 页头动作；授权过滤、Popconfirm、Modal 校验与溢出「更多」由 `FlyPage` 自动托管 |
+| `actions()` / `authorize_action` / `run_action` | 声明并执行 `ActionScope::Page` 页头动作。`FlyPage` 负责授权过滤、Popconfirm、Modal 校验，并把放不下的动作收进「更多」 |
 | `query_link_table()` | 页头 `query_link` 动作取查询串的表格，默认 `None`，此时这类动作不显示。见[下载走自己的地址](#下载走自己的地址) |
 | `event` / `query` | 处理托管页头动作之外的页面事件（`FlyForm`、`PageTabs`、`FlyTable` 或自定义事件）与只读查询 |
 | `heading` / `document_title` / `subheading` / `header_status` / `help_action` | 动态覆写页头主标题、文档标题、副标题、标题旁状态徽标与帮助弹窗 |
 | `header_meta(&self, page)` | 返回页头右侧的次要信息，每项一条文字（例如「更新时间 2026-12-23 01:49」「更新人 张三」）。有动作按钮时排在按钮左边，窄屏折到标题下方，随页面重渲染更新 |
 | `schema_state(&self, state: &mut PageState)` | 调用 `state.form(&form)`、`state.table(&table)` 与 `state.value(..)` 汇总页内状态，底层由 `merge_schema_states` 合并异步选项 |
-| `render(&self, body: &mut PageBody<'_>)` | 同步链式编排正文，支持 `tabs`、`form`、`table`、`toolbar`、`grid`、`infolist`、`schema`、`component`、`alert`、`alert_some`、`widget`、`render`、`when` 与 `with_sink` |
+| `render(&self, body: &mut PageBody<'_>)` | 同步渲染正文，可链式调用 `tabs`、`form`、`table`、`toolbar`、`grid`、`infolist`、`schema`、`component`、`alert`、`alert_some`、`widget`、`render`、`when` 与 `with_sink` |
 | `clear_state()` / `should_clear_on_forbidden_event()` | 权限撤销、终局失败或卸载时清理敏感状态；返回 `true` 时内页拒权还会清空外层挂载实例 |
 | `styles()` / `scripts()` | 追加页面自定义样式与脚本（`ResourcePage::styles()` 由 `FlyPage` 自动附带） |
 
 ### 四大可组合积木与 PageGrid
 
-四大正交积木在 `kxed::plugins::livecell::fly::*` 扁平导出，可在 `PageContract` 或普通 `LiveComponent` 中按需组合。
+下表的类型都从 `kxed::plugins::livecell::fly::*` 导出，可在 `PageContract` 或普通 `LiveComponent` 中按需组合。
 
 | 积木 | 核心能力与常用方法 |
 | --- | --- |
-| `FlyForm` | 有状态表单控制器：`new()` / `scoped(name)` 支持同页多表单隔离；`version_field` 开启乐观锁与断线重挂恢复（`DraftVersion`），同页多表单按各自作用域独立保留记录、版本与恢复签章，与注册和渲染顺序无关；`load` / `reload` 预取 `Select::options_async`；`submit_with` / `save_and_reload` / `prepare_submit` / `finish_save` / `finish_reload` 处理校验、脱水、文本 trim、字段错与受保护刷新态（`FlyFormOutcome`、`FlyFormSubmitRejection`）；`on_change` 接服务端回调，`upload_page` 绑上传上下文，`without_confirm_leave()` 关离开确认；渲染传 `FlyFormRender`（默认无强制取消键，支持 `.with_read_only()`、`.submit_label()` 与 `.cancel()`）。默认动作名 `ACTION_FORM_SAVE` / `ACTION_FORM_RELOAD` |
-| `PageTabs` | URL 同步的顶部维度切换栏：以 `PageTabItem` 声明项（支持 `.badge()`、`.icon()`、`.with_disabled()`）；`query_key` 定制参数名（默认 `"tab"`），`without_single_tab_bar()` 在仅剩一项时隐藏，`reset_query_keys` 切换时清附属表分页键；`sync_mount` / `sync_location` 解析当前项（未知或禁用项自动回退），`handle_event` 处理 `ACTION_SELECT_PAGE_TAB`；无外框渲染且带 `data-livecell-navigate="true"` 协同离开确认。辅以 `parse_tab_query` / `with_tab_query` |
-| `PageActions` | 独立页头与工具区动作控制器：仅接收 `ResourceAction::page(name)`，默认 fail-closed；`refresh` 并发裁决权限并支持 `.run(procedure)`（`bound_procedures()` 供面板注册期核验），`allow_all` 供已由页面级授权覆盖的自定义动作放行；复用页头 3 键上限、溢出「更多」、危险分隔线、Popconfirm 与 Modal 独立作用域校验；支持 `match_call` / `validate_call` / `execute_procedure` / `finish_call` 两步分派避免借用冲突，也可一步调用 `dispatch`（返回 `PageActionOutcome`） |
-| `FlyTable` | 独立嵌入式数据表：封装 `TableState`、`PanelDefaults` 继承、URL 同步（`.without_url_sync()` 可关闭）、异步筛选选项与空态/无匹配渲染；提供 `defaults`、`default_sort`、`pagination_mode`、`without_pagination`、`filter_tabs`、`set_source`、`mount`、`reload`、`reload_with_source`、`handle_event` 与 `schema_state`。几行的小表用 `.without_pagination()` 去掉分页条与每页条数选择器，一次最多取回 `MAX_PER_PAGE`（100）条，超出时仍显示上一页、下一页。关了分页且没有搜索、筛选、筛选标签和默认隐藏列时不放列设置，要放写 `with_column_settings()` |
-| `PageGrid` | 12 列响应式栅格容器（实现 `SchemaComponent`）：通过 `columns`、`span` 排布 `stat`、`stat_widget`、`chart`、`table`、`alert`、`tabs`、`widget`、`schema` 与 `component`，经 CSS 变量 `--kxed-span` 在窄屏（390px）自动降为单列 |
+| `FlyForm` | 有状态的表单控制器。`load` / `reload` 装载取值并预取 `Select::options_async`，`submit_with` / `save_and_reload` 一步完成校验、保存和更新表单。默认动作名是 `ACTION_FORM_SAVE` / `ACTION_FORM_RELOAD` |
+| `PageTabs` | 页面顶部的页签栏，当前项写在 URL 里。每一项用 `PageTabItem` 声明，可加 `.badge()`、`.icon()`、`.with_disabled()`。URL 参数名默认 `"tab"`，用 `query_key` 修改 |
+| `PageActions` | 页头和工具区的动作控制器，只接收 `ResourceAction::page(name)`。`refresh` 并发检查权限，没有放行的动作不显示也不执行。事件交给 `dispatch` 处理，返回 `PageActionOutcome` |
+| `FlyTable` | 可嵌入页面的数据表，封装 `TableState` 并继承 `PanelDefaults`。查询条件默认写入 URL，用 `.without_url_sync()` 关闭。异步筛选选项、空表和无匹配的显示都由它处理 |
+| `PageGrid` | 12 列响应式栅格容器，实现 `SchemaComponent`。用 `columns`、`span` 排布 `stat`、`stat_widget`、`chart`、`table`、`alert`、`tabs`、`widget`、`schema` 与 `component`。跨度写在 CSS 变量 `--kxed-span` 里，窄屏（390px）自动降为单列 |
+
+`FlyForm` 的其他用法：
+
+- 单个表单用 `new()`，同页多个表单用 `scoped(name)`。每个表单按自己的作用域保存记录、版本与恢复签章，与注册和渲染顺序无关。
+- `version_field` 开启乐观锁。断线重挂恢复草稿时用 `DraftVersion` 核对版本。
+- 要自己控制提交步骤时，用 `prepare_submit` 校验、脱水和 trim 文本，保存后调 `finish_save`。保存成功但回读失败时表单转为只读，重新读取后调 `finish_reload` 恢复。结果类型是 `FlyFormOutcome` 和 `FlyFormSubmitRejection`。
+- `on_change` 注册字段变化的服务端回调，`upload_page` 绑定上传上下文，`without_confirm_leave()` 关闭离开确认。
+- 渲染时传 `FlyFormRender`，默认没有取消键，支持 `.with_read_only()`、`.submit_label()` 与 `.cancel()`。
+
+`PageTabs` 的其他用法：
+
+- `sync_mount` / `sync_location` 解析当前项，遇到未知或禁用的项时改选第一个可用项。`handle_event` 处理 `ACTION_SELECT_PAGE_TAB`。
+- `without_single_tab_bar()` 在只剩一项时隐藏页签栏，`reset_query_keys` 在切换时清掉附属表的分页键。
+- 页签栏没有外框，链接带 `data-livecell-navigate="true"`，表单有未保存内容时会先弹离开确认。
+- 需要自己读写查询串时用 `parse_tab_query` / `with_tab_query`。
+
+`PageActions` 的其他用法：
+
+- 动作可用 `.run(procedure)` 绑定 procedure，`bound_procedures()` 列出这些名称，供面板注册时核对。
+- 页面级授权已经覆盖自定义动作时，用 `allow_all` 直接放行。绑定 procedure 的动作和 `OperationAction` 仍要走 `refresh`。
+- 默认最多平铺 3 个动作，其余收进「更多」，危险动作排在分隔线后。Popconfirm 与 Modal 的写法同资源页头，每个 Modal 单独校验。
+- `dispatch` 遇到借用冲突时，改为依次调用 `match_call` / `validate_call` / `execute_procedure` / `finish_call`。
+
+`FlyTable` 的其他用法：
+
+- 配置用 `defaults`、`default_sort`、`pagination_mode`、`without_pagination`、`filter_tabs` 与 `set_source`。
+- 页面回调里用 `mount`、`reload`、`reload_with_source`、`handle_event` 与 `schema_state`。
+- 几行的小表用 `.without_pagination()` 去掉分页条与每页条数选择器。一次最多取回 `MAX_PER_PAGE`（100）条，超出时仍显示上一页、下一页。
 
 完整可运行示例见[市场规则页](../../../examples/full-admin/src/admin/market_rules.rs)，包含顶部 `PageTabs`、摘要 `Infolist`、带乐观锁的 `FlyForm`、页头 Popconfirm/Modal 动作与下方实时重算的 `FlyTable`。
 
@@ -435,7 +474,7 @@ previewFrame.contentWindow.postMessage({ type: "draft", body }, PREVIEW_ORIGIN);
 
 ## 账户与会话
 
-`AccountService` 负责登录、凭据、账户资料与成员关系。使用内置 [SeaOrmAccountService](#参考实现-seaormaccountservice) 或接入现有账户系统。框架无默认账户，初始开户和密码重置见[运维命令](#账户运维命令)。
+`AccountService` 负责登录、凭据、账户资料与成员关系。使用内置 [FlyIdentityService](#参考实现-flyidentityservice) 或接入现有账户系统。框架无默认账户，初始开户和密码重置见[运维命令](#账户运维命令)。
 
 ### 三种装配入口
 
@@ -484,7 +523,7 @@ App::new()
 JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理。
 
 1. `ctx.fly_two_factor()?.login(username, password, Some(tenant)).await?` 返回 `Authenticated(principal)` 或 `Challenge(challenge)`。
-2. 收到挑战时调用 `verify(challenge, code)`。验证码错误返回 401 `invalid_two_factor`，挑战失效返回 401 `invalid_login_challenge`。与网页共用 300 秒内 5 次的失败额度，超限返回 429 `rate_limited`。
+2. 收到挑战时调用 `verify(challenge, code)`。验证码错误返回 401 `invalid_two_factor`，挑战失效返回 401 `invalid_login_challenge`。失败次数与网页共用同一份[账户退避](#数据表与密码安全参数)，退避期间返回 429 `rate_limited`。
 3. 用 `auth_sessions().issue_token(principal, options)` 签发。签发时才核对成员资格，之前不能信任 `principal.tenant`。未指定租户的令牌无角色。
 
 ### 网页端账户路由与会话流转
@@ -515,7 +554,8 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 | --- | --- |
 | 登录失败 | 未知用户名执行同等成本的密码哈希。按用户名和来源、来源、账户分别限流。账户满额时只拒绝已出错来源 |
 | 会话 | `is_session_valid` 核对启用状态、安全戳与租户成员资格。改密、启停 TOTP 同时更新安全戳 |
-| 两步验证 | 各验证入口共享失败计数。停用前验密不得清零计数。时间步和加盐恢复码在共享存储中原子消费一次 |
+| 失败计数 | 登录、`challenge`、`change_password`、`confirm_password`、`begin_totp`、`confirm_totp`、`disable_totp` 与 `regenerate_recovery_codes` 输错凭据时计入同一份账户计数。等待期内返回 `RateLimited`，不再校验凭据。验对清零 |
+| 两步验证 | 停用前验密不得清零失败计数。时间步和加盐恢复码在共享存储中原子消费一次 |
 | 敏感操作 | 先用 `confirm_password` 验证本人。该方法和 `register` 默认返回 `Denied` |
 | 租户 | 用 `tenants_capped` 限制返回数量，`find_member_tenant` 检查目标成员关系 |
 | Guard | 将 `set_guard` 与 `clear_guard` 委托给 `GuardBinding`。用 `account_id_of(viewer)` 检查身份。跨 guard 拒绝，解绑后返回 503 `fly_account_unavailable` |
@@ -524,7 +564,7 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 
 调用 `.with_registration()` 才会注册 `{base}/register` 并显示登录页入口。
 
-- 提交用户名、密码与确认密码，校验 CSRF。格式错误返回 422，不扣额度。进入 `register` 后与登录失败共用 300 秒内同来源 20 次的额度。超限返回 429，`Retry-After: 30`。
+- 提交用户名、密码与确认密码，校验 CSRF。格式错误返回 422，不扣额度。进入 `register` 后与登录共用[登录限流](#数据表与密码安全参数)的额度。超限返回 429，`Retry-After: 30`。
 - 成功后轮换会话 ID 并登录。新账户默认不加入租户，需另行邀请。重名返回 409 `username_taken`，密码过短返回 422 `password_too_short`，名称非法返回 422 `fly_invalid_name`。
 - **JSON 注册接口** SPA 或移动端可在自定义匿名路由（列入 `auth.anonymous_paths`）中调用 `FlyAccounts::register(&session, source, username, password)`，完整示例见 [`examples/fly-tenant/src/signup.rs`](../../../examples/fly-tenant/src/signup.rs)。
 
@@ -551,7 +591,7 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 | `Unavailable` | 503（`Retry-After: 1`） | 503，code `fly_account_unavailable`（`Retry-After: 1`，CLI 退出码 69） | `Failed` |
 | `WrongDatabase` | 500 | 500，code `account_transaction_database_mismatch`（接线错误 `AppErr::wiring`） | `Failed` |
 
-### 参考实现 SeaOrmAccountService
+### 参考实现 FlyIdentityService
 
 单独依赖 `kxed-livecell` 时用 `fly-seaorm` 及[数据库驱动](#可选-seaorm-数据服务)。主包用 `livecell-fly-seaorm`。
 
@@ -561,23 +601,23 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 
 #### 数据表与密码安全参数
 
-`AccountTables` 指定表名。账户主键由应用生成。
+实际表名只由 `AccountTables::users` 决定。它去掉结尾的 `_users` 后作为前缀，没有这个结尾时整个名字作为前缀。`tenants`、`memberships`、`login_limits` 与 `recovery_codes` 只校验格式和重名。账户主键由应用生成。
 
-| `AccountTables` 字段 | 用途说明 |
+| 迁移创建的表（`<p>` 是前缀） | 内容 |
 | --- | --- |
-| `AccountTables::users` | 用户名、显示名、argon2id 哈希、安全戳、停用标记、两步验证失败计数、加密的 TOTP 密钥与待启用密钥 |
-| `AccountTables::tenants` | 租户 ID 与显示名称 |
-| `AccountTables::memberships` | `（用户, 租户）` 关联与成员角色 |
-| `AccountTables::login_limits` | 登录失败按三个维度分桶计数。并发初始化同一个桶时保留已有次数 |
-| `AccountTables::recovery_codes` | 恢复码随机盐与 HMAC-SHA256 摘要（`pending` 标记待启用） |
+| `<p>_users` | 账户状态与安全戳 |
+| `<p>_user_identities` | 用户名等登录标识与显示名 |
+| `<p>_user_credentials` | argon2id 密码哈希、加密的 TOTP 密钥、恢复码的随机盐与 HMAC-SHA256 摘要。待启用的密钥与恢复码状态为 `pending` |
+| `<p>_user_sessions` | 身份内核签发的会话 |
+| `<p>_tenants` / `<p>_memberships` / `<p>_tenant_invitations` | 租户、成员角色与邀请 |
 
 | 机制 | 默认规则与可调入口 |
 | --- | --- |
-| 密码哈希 | argon2id（默认 `PasswordParams::default()`，可用 `with_password_params` 替换并在下次登录自动无感升级哈希）。阻塞线程并发上限默认取核数 `1..=8`（`with_password_concurrency` 可调，满额返回 `AccountError::Unavailable`） |
-| 登录限流 | 300 秒窗口内：同来源同用户名 5 次、同来源全账户 20 次（含自助注册）、全来源同账户 50 次。来源按 IPv4 单地址或 IPv6 `/64` 计。账户桶满额仅拦截出错来源 |
-| 两步验证与复核 | 挑战码、确认码与停用码共享每账户 300 秒 5 次额度。改密与启停 TOTP 的密码复核使用独立的 5 次桶 |
-| TOTP 与密钥存储 | RFC 6238（HMAC-SHA1、30 秒步长、6 位、前后容忍 1 步、单调防重放）。待启用密钥 600 秒有效。由 `TotpSealer`（AES-256-GCM 绑定用户 ID）加密落库 |
-| 恢复码与安全戳 | 每次生成 8 个 80-bit 恢复码（`xxxxx-xxxxx-xxxxx-xxxxx`），单次消费即删。改密、`set_password`、启停/`import_totp`/`reset_totp` 及 `set_disabled(user, true)` 均原子更换安全戳 |
+| 密码哈希 | argon2id，内存 19456 KiB、迭代 2 次、并行度 1。存量哈希的参数不同时，用户下次登录成功后按这组参数重算 |
+| 登录限流 | 300 秒窗口内同来源 60 次、同来源同用户名 10 次，登录与自助注册合计，成功的也算。来源按 IPv4 单地址或 IPv6 `/64` 计。计数在进程内存里，各节点分开计，重启清零 |
+| 账户退避 | 登录、两步验证、改密、确认当前密码、启停 TOTP 与重新生成恢复码合计连续输错 5 次密码或验证码后，该账户的这些操作先停 2 秒，每再错一次加倍，最长 300 秒。验对一次清零，停用 TOTP 要密码与验证码都对才清零。首次强制改密不核对旧密码，不受影响。同样只在本进程计数 |
+| TOTP 与密钥存储 | RFC 6238（HMAC-SHA1、30 秒步长、6 位、前后容忍 1 步、单调防重放）。待启用密钥 600 秒有效。用 AES-256-GCM 绑定用户 ID 加密落库 |
+| 恢复码与安全戳 | 每次生成 8 个 80-bit 恢复码（`xxxxx-xxxxx-xxxxx-xxxxx`），用过一次即失效。改密、`set_password`、启停/`import_totp`/`reset_totp` 及 `set_disabled(user, true)` 均更换安全戳 |
 
 用户名与名称规整规则。
 
@@ -599,7 +639,7 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 
 - **查询返回与外键约束**
   - 用户查询返回 `AccountRecord`，成员查询返回 `MemberRecord`。
-  - `delete_user` 在单事务内清理账户、成员、恢复码与限流计数（`fly user delete` 另按 `RevokeScope::All` 撤销认证记录）。
+  - `delete_user` 在单事务内清理账户、登录标识、凭据、身份会话与成员（`fly user delete` 另按 `RevokeScope::All` 撤销认证记录）。
   - 若业务表有外键引用该账户，返回 `Referenced`（409 `account_referenced`）。
 - **同事务连带删号（`delete_user_within`）**
   - 需在同一数据库事务中先删业务数据再删账户时，开启 `livecell-fly-seaorm` 后调用 `admin_of(&viewer).await?.delete_user_within(&txn, user).await?`（或 `admin()?.delete_user_within(..)`）。
@@ -629,20 +669,21 @@ JSON 登录由 [FlyTwoFactor](../../../examples/fly-tenant/src/login.rs) 处理�
 | `fly totp reset <username>` | 清除 TOTP 密钥与恢复码并失效会话，退回纯密码登录（破坏性命令） | 无 |
 | `fly totp rekey` | 将轮换前密钥加密或无版本前缀的 TOTP 密文批量重加密为当前密钥，输出 `rekeyed` 与 `unreadable` | 无 |
 
-`fly member update` 和 `fly member remove` 默认不预设管理员角色。显式传入 `--manager-role admin` 时，命令会检查本次变更是否会移除最后一名持有指定角色的成员。可重复传入 `--manager-role`，保留其中任一角色可。`--allow-no-manager` 显式跳过检查，与 `--manager-role` 互斥。
+`fly member update` 和 `fly member remove` 默认不预设管理员角色。显式传入 `--manager-role admin` 时，命令会检查本次变更是否会移除最后一名持有指定角色的成员。可重复传入 `--manager-role`，保留其中任一角色即可。`--allow-no-manager` 显式跳过检查，与 `--manager-role` 互斥。
 
 `--dry-run` 预演和实际执行使用相同的检查。检查和写入分两步进行，多个进程并发操作时无法保证至少留下一名管理员。
 
 - **定位目标与终端防误触**
   - 凡接收 `<username>` 的单账户/成员/TOTP 命令均可改传 `--id <ID>`（二选一。`fly member` 固定租户在前、账户在后、角色走 `--role`）。
-  - 密码与 TOTP 密钥严禁通过命令行参数传入：终端交互下自动关闭回显并清空提示前预输入的缓冲（自动化伪终端如 `expect` 须等提示出现后再写入。若 stdin 为终端但 stderr 被重定向则以 64 退出）。
+  - 密码与 TOTP 密钥不能写在命令行参数里。在终端中运行时，命令关闭回显，并清空提示出现前预输入的内容。
+  - 自动化伪终端（如 `expect`）要等提示出现后再写入。stdin 是终端而 stderr 被重定向时，命令以 64 退出。
 
 ```bash
 ./app fly user create alice
 ./app fly user password alice
 ```
 
-- **脚本与 CI 非交互输入** stdin 非终端时读取首行（切勿用 `echo <密码> |` 以免写入 shell 历史），破坏性命令须显式加 `--force`（例如 `./app fly totp import alice --force < secret.txt`）。
+- **脚本与 CI 非交互输入** stdin 非终端时读取首行。不要用 `echo <密码> |`，密码会写入 shell 历史。破坏性命令须显式加 `--force`（例如 `./app fly totp import alice --force < secret.txt`）。
 
 ```bash
 ./app fly user create alice < password.txt
@@ -682,9 +723,21 @@ Fly 提供成员、用户和租户三张管理页。默认使用单组织模式 
 
 | 资源 | 默认动作 | 示例中的操作范围 |
 | --- | --- | --- |
-| `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员（默认 `id DESC`，支持按 `id`、`username`、`role` 排序）、添加已有用户、改角色和移除成员；使用 `MembersWithRoles` 配置角色选项后，角色列通过 `ActionSelectColumn` 行内切换角色（详情页头保留弹窗入口），移出操作采用就地 `Popconfirm` 确认 |
-| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户（默认 `id DESC`，支持按 `id`、`username` 排序）和新建用户；列表的显示名是用户名下的副行，状态列是只读徽标，启停在行内「更多」与详情页头（本人行不提供）；详情页标题旁显示状态徽标、标题下显示显示名，正文为「用户概览」卡；停用、启用、重置密码、重置两步验证和删除均需要再次确认操作者本人的密码 |
-| `TenantsResource` | `Account::Action::ManageTenants` | 示例显式指定首位成员的角色为 `admin`，运维人员可在多租户模式下开通租户（默认 `id ASC`，支持按 `id`、`name` 排序） |
+| `MembersResource` | `Account::Action::ManageMembers` | 业务租户管理员可以列出本租户成员、添加已有用户、改角色和移除成员。默认 `id DESC`，支持按 `id`、`username`、`role` 排序 |
+| `UsersResource` | `Account::Action::ManageUsers` | 运维租户的 operator 可以搜索全站账户、新建用户和管理账户状态。默认 `id DESC`，支持按 `id`、`username` 排序 |
+| `TenantsResource` | `Account::Action::ManageTenants` | 运维人员可在多租户模式下开通租户，示例把首位成员的角色指定为 `admin`。默认 `id ASC`，支持按 `id`、`name` 排序 |
+
+成员页：
+
+- 用 `MembersWithRoles` 配置角色选项后，角色列变成 `ActionSelectColumn`，可在行内切换角色。详情页头保留弹窗入口。
+- 移出成员用气泡确认（`Popconfirm`）。
+
+用户页：
+
+- 列表把显示名写在用户名下一行，状态列是只读徽标。启用和停用在行内「更多」与详情页头。
+- 详情页标题旁是状态徽标，标题下是显示名，正文是「用户概览」卡。
+- 停用、重置密码、重置两步验证、撤销会话和删除要输入操作者本人的密码。启用只需确认，不用输密码。
+- 操作者自己的账户不提供这些动作，请在账户页修改。
 
 三张表默认用页码分页，显示记录范围、总数和页码窗口。自定义 `AccountAdmin` 时，取数和计数必须使用相同条件。按当前排序跳过 `offset` 条，最多取 `limit` 条，并返回筛选后的总数。
 
@@ -727,7 +780,7 @@ let tenants = accounts.tenants_resource()?.with_initial_role("admin");
 ./app fly member add ops olivia --role operator
 ```
 
-审计与被操作方会话失效时机（每次权限变更均写一条 `target = "kxed::livecell::admin"` 的 info 审计日志，详见 [SECURITY.md 的 Fly 账户](../../../SECURITY.md#fly-账户)）。
+每次权限变更都写一条 `target = "kxed::livecell::admin"` 的 info 审计日志，详见 [SECURITY.md 的 Fly 账户](../../../SECURITY.md#fly-账户)。被操作方已打开的页面按下表失效。
 
 | 执行动作 | 被操作方已打开页面的会话结局 |
 | --- | --- |
@@ -745,8 +798,10 @@ let tenants = accounts.tenants_resource()?.with_initial_role("admin");
 | --- | --- |
 | 授权通过并提交 | 经 `AuthSessions::impersonate` 切换为目标账户，跳往无租户后台首页供选择目标租户 |
 | 授权被拒绝、已在模拟中或目标是自己 | 统一返回 403 结论页（防借 404 枚举账户）。仅在授权通过后目标不存在或已停用时返回 404 |
-| 模拟操作期间 | 所有 Panel 页面与账户页顶部常驻警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，附退出链接 `{base}/stop-impersonating`（`AccountLinks::stop_impersonating`）。权限按目标账户裁决，但审计列、认证事件与资源写入统一记录真实操作者（`Identity::impersonator()` / `Viewer::impersonator()`，管理日志同时记 `actor` 与 `impersonator`） |
+| 模拟操作期间 | 所有 Panel 页面与账户页顶部一直显示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，附退出链接。权限按目标账户裁决。审计列、认证事件与资源写入都记录真实操作者 |
 | 退出模拟或凭据变更 | 撤销模拟记录并将原操作者认证记录绑回 Cookie，跳回无租户后台首页。任一方改密、停用或被 `revoke` 时模拟会话立即终止（见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录)） |
+
+退出链接是 `{base}/stop-impersonating`（`AccountLinks::stop_impersonating`）。代码里用 `Identity::impersonator()` / `Viewer::impersonator()` 读取真实操作者，管理日志同时记 `actor` 与 `impersonator`。
 
 ### 个人 API Token 自助管理页
 
@@ -781,12 +836,13 @@ let fly = FlyAccountPlugin::seaorm("/account", "/admin", db::account_tables())?
   - `FlyAccountPlugin::with_api_tokens(...)`（含 `FlyDatabaseAccountPlugin::with_api_tokens(...)`）启用账户中心 `{base}/tokens` 并在服务端以 `FlyAccounts` 实现 `ApiTokenService`。
   - `Panel::with_api_tokens(...)` 挂载后台面板内嵌的 Livecell 页 `{panel}/account/tokens`（自定义后端可调 `Panel::with_api_tokens_service(abilities, service)`）。
 - **输入约束与有效期** 能力目录须为 1..=64 项且能力码唯一、非空无空白控制字符。令牌名称 1..=64 字符（<= 128 字节）。页面提供 7 / 30 / 90 / 365 天预设有效期，自动按所属 guard 的 `auth.stateful.token_lifetime` 与 `MAX_API_TOKEN_DAYS`（365 天）截断上限。
+- 令牌列表的横向滚动区可用键盘聚焦。用 Tab 进入时显示焦点环，鼠标点按或拖选文字时不显示。
 - 只接受本人 Cookie 登录。模拟登录签发返回 `ApiTokenError::ImpersonationForbidden`。明文仅展示一次，禁止记录日志。
 - 撤销按 `(guard, subject, AuthKind::Token)` 隔离。`with_audit_log()` 将签发与撤销写入 `kxed_audit_log` 和 `kxed::livecell::admin`。
 
 ## 队列页与死信页
 
-`ops::QueuesResource` 挂载在 `{panel}/queues`，`ops::DeadLettersResource` 挂载在 `{panel}/dead-letters`。
+`ops::QueuesResource` 挂载在 `{panel}/queues`，`ops::DeadLettersResource` 挂载在 `{panel}/dead-letters`。定时计划页 `CronSchedulesResource` 从 `kxed::plugins::livecell` 导出，挂载在 `{panel}/cron-schedules`。
 
 开启 `livecell-fly` 后，`TaskService` 实现 `ops::QueueAdmin`。从 `FlyPanels::queue_admin()` 获取。手动注册时在后续插件的 `start` 里调用 `ctx.require_state::<Arc<dyn QueueAdmin>>()`。
 
@@ -804,19 +860,27 @@ Panel::new("ops", "/ops", ready.accounts())
 
 | Resource | 展示字段 | 支持的运维动作 |
 | --- | --- | --- |
-| `QueuesResource` | 单页列全已声明队列（默认 `name ASC`，支持按 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished` 排序，工具栏带刷新按钮）：队列名、运行状态（`ActionToggleColumn` 行内开关）、自动恢复时间、定时待领、排队中、执行中、等待子任务（Map / MapReduce）与未完成总数 | 行内开关与详情页头支持「暂停」（就地 `Popconfirm` 确认）与「恢复」（一个轮询周期内跨节点生效，在途任务照常跑完。定时暂停与改并发走 CLI `task queue pause --for`、`task queue resume`、`task queue update`） |
-| `DeadLettersResource` | 游标分页（默认 `failed_at DESC`，支持按 `failed_at`、`name` 排序，工具栏带刷新按钮）：任务名、失败时间（查看者时区）、错误码、末次错误摘要与可复制任务 ID | 「重放」（`requeue_dead`）行内用 `Popconfirm` 就地确认，「清除」（`purge_dead`）行内用 Modal 确认；两者批量（单批上限 100 条）都用 Modal 确认 |
-| `CronSchedulesResource` | 列出已声明及持久化的定时计划（默认 `next_fire_at ASC` 且未调度项排后，支持按 `name`、`task`、`paused`、`declared`、`next_fire_at` 排序，工具栏带刷新按钮）：计划名、运行状态（`ActionToggleColumn` 行内开关：`运行中`/`已暂停`）、任务、Cron 表达式（识别每分钟、每小时第 N 分、每天 HH:MM、每周几 HH:MM 时在下方给出可读周期，其余只显示原文）、错峰/并发策略、声明状态与下次触发时间（详情页同步展示状态徽章，计划名与说明取 `register_crons` 给的 label、description） | 运维确认后可「立即执行」单次任务，或通过行内开关与详情页头执行运行期「暂停」（`Popconfirm` 确认，走 `TaskService::pause_cron`）与「恢复」（`TaskService::resume_cron`），暂停期间不按既定排期触发、在途实例照常完成 |
+| `QueuesResource` | 队列名、运行状态、自动恢复时间、定时待领、排队中、执行中、等待子任务（Map / MapReduce）与未完成总数。单页列全已声明队列，默认 `name ASC`。支持按 `name`、`paused`、`scheduled`、`queued`、`running`、`waiting`、`unfinished` 排序 | 「暂停」用 `Popconfirm` 确认，「恢复」直接执行。一个轮询周期内跨节点生效，在途任务照常跑完 |
+| `DeadLettersResource` | 任务名、失败时间（查看者时区）、错误码、末次错误摘要与可复制任务 ID。游标分页，默认 `failed_at DESC`，支持按 `failed_at`、`name` 排序 | 「重放」（`requeue_dead`）行内用 `Popconfirm` 确认，「清除」（`purge_dead`）行内用 Modal 确认。两者都可批量执行，单批上限 100 条，用 Modal 确认 |
+| `CronSchedulesResource` | 计划名、运行状态、任务、Cron 表达式、错峰/并发策略、声明状态与下次触发时间，包含已声明和持久化的计划。默认 `next_fire_at ASC`，未调度项排后。支持按 `name`、`task`、`paused`、`declared`、`next_fire_at` 排序 | 「立即执行」用 Modal 确认，执行一次任务。「暂停」（`TaskService::pause_cron`）用 `Popconfirm` 确认，「恢复」（`TaskService::resume_cron`）直接执行。暂停期间不按排期触发，在途实例照常完成 |
+
+- 三页的工具栏都带刷新按钮。队列页和定时计划页的运行状态是 `ActionToggleColumn` 行内开关，暂停和恢复也可在详情页头操作。
+- 队列的定时暂停与改并发走 CLI `task queue pause --for`、`task queue resume`、`task queue update`。
+- 定时计划的开关显示 `运行中`/`已暂停`，详情页用徽章显示同一状态。计划名与说明取 `register_crons` 给的 label、description。
+- Cron 表达式是每分钟、每小时第 N 分、每天 HH:MM 或每周几 HH:MM 时，下方显示可读周期，其余只显示原文。
 
 | 检查对象 | 默认动作 |
 | --- | --- |
 | 运维 procedure 的访问、查询与写入 | `Ops::Action::"ManageOps"` |
 | 队列页的操作 | `Ops::Action::ManageQueues` |
 | 死信页的操作 | `Ops::Action::ManageDeadLetters` |
+| 定时计划页的访问与操作 | `Ops::Action::"ManageCron"` |
 
 用 `with_action` 可替换页面动作。[示例授权器](../../../examples/fly-tenant/src/roles.rs)只允许运维租户中未模拟登录的 `operator` 通过检查。
 
-- **集群口径与内存退化** 积压计数来自 `TaskService::backlog()` 的共享存储聚合（无声明认领的孤立任务名用 CLI `task list` 查看。显式内存模式下积压恒为 0、死信为空、暂停仅作用于当前进程）。死信翻页固定首屏快照边界，批量重放遇中途存储故障会停在当前条并保留已重放项。
+- **积压计数** 来自 `TaskService::backlog()` 的共享存储聚合。没有队列声明认领的孤立任务名用 CLI `task list` 查看。
+- **内存模式** 显式使用内存后端时，积压恒为 0、死信为空，暂停只作用于当前进程。
+- **死信翻页与重放** 翻页固定首屏快照边界。批量重放中途遇到存储故障时停在当前条，已重放的保留。
 - **日志与监控分工**
   - 每次写操作成功记录 `target = "kxed::livecell"` 的 info 日志 `Fly ops page write`（含 `action` 为 `queue.pause` / `queue.resume` / `dead_letter.replay` / `dead_letter.purge`、`guard`、`subject`、`targets`）。
   - 页面不内置实时轮询与吞吐曲线，历史趋势统一查看 `/metrics` 接入的 Prometheus 与 Grafana 面板（见 [observability](../../../deploy/observability/README.md)）。
@@ -983,7 +1047,7 @@ flowchart LR
 | `table_defaults` | `TableQuery::new()`，由 `PanelDefaults` 按表格能力合并默认排序与每页条数 | 需固定默认排序、游标分页或关闭默认排序时 |
 | `infolist` / `detail` | 顶层可见非敏感字段各一条文本项，单卡片渲染 | 需多区块 `Section` 卡片或展示表单外字段时。只读资源的 `form()` 为空又没覆盖 `infolist` 时，详情页只显示 id |
 | `detail_fields` | `&[]`，详情页读取、不在 `form()` 与 `infolist()` 里的字段名（支持点分路径），默认投影一并带上 | 自定义 `detail` 读了表单与 `infolist` 之外的记录字段时（漏声明时详情拿到空值或错误值） |
-| `record_value` / `record_id` | 将 `Record`（须 `Serialize`）经 `Schema::project` 裁剪为顶层表单字段、`infolist()` 引用字段与 `detail_fields()` 声明字段，加 `key_field` 与 `version_field`（过滤密码哈希等内部列），并按 `FromStr` 解析主键 | 表格或详情需读取表单外字段而 `detail_fields` 不够时（如要按权限脱敏或计算派生值） |
+| `record_value` / `record_id` | `Record`（须 `Serialize`）经 `Schema::project` 裁剪，只留顶层表单字段、`infolist()` 引用字段、`detail_fields()` 声明字段，以及 `key_field` 与 `version_field`。密码哈希等内部列因此不会进页面。主键按 `FromStr` 解析 | 表格或详情需读取表单外字段而 `detail_fields` 不够时（如要按权限脱敏或计算派生值） |
 | `validator` / `dehydrator` | 从 `form()` 自动收集全部可见容器（含非当前页签、向导步与 Repeater）的校验规则与白名单提交面 | 需用 `Validator::from_schema(..).field(..).without(..)` 增减校验时 |
 | `version_field` | `None`（不启用并发版本比对） | 返回 `Some("lockVersion")` 开启[乐观锁](#乐观锁) |
 
@@ -992,16 +1056,19 @@ flowchart LR
 - **双端校验与白名单脱水**
   - 新建与编辑保存按钮自带 `data-livecell-validate`（作用于 `data-livecell-validate-scope`），提交前浏览器先本地拦截必填、长度、范围、`regex`、`email` 等等价规则并聚焦首个报错字段。
   - 纯前端字段显隐联动用 `visible_when(Condition)`（见 [SDUI 客户端校验](SDUI.md#客户端校验)与[本地联动](SDUI.md#本地联动-visible_when)）。
-  - 服务端脱水仅提取白名单可写字段，自动丢弃 `disabled`、`readonly`、不可见字段及表单外注入键（`KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 仅改 UI，服务端仍须复核原值）。
+  - 服务端脱水只取白名单里的可写字段，丢弃 `disabled`、`readonly`、不可见字段和表单外注入的键。`KeyValue::without_key_editing()` 与 `FileUpload::without_delete_button()` 只改 UI，服务端仍须复核原值。
 - **路由转义与 `return_to` 回跳**
-  - `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 经 `ResourceRoutes` 生成 URL（记录 ID 若恰为 `create` 自动转义首字母避免撞路由。业务主键切勿使用会被 URL 标准与 `canonical_path` 拦截的 `.` 或 `..`）。
-  - 带查询条件的列表会经 `ResourceRoutes::append_return_to` 把列表地址传给子页（详情进编辑另带 `from=view`），取消、删除或 `AfterCreate::Index` 经 `ResourceRoutes::return_to(query)` 安全跳回原列表（限本资源路径、`<= 2048` 字节）。
+  - `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 经 `ResourceRoutes` 生成 URL。记录 ID 恰为 `create` 时自动转义首字母，避免与新建页的路由冲突。业务主键不要用 `.` 或 `..`，URL 标准与 `canonical_path` 会拦截它们。
+  - 带查询条件的列表用 `ResourceRoutes::append_return_to` 把列表地址传给子页，详情进编辑另带 `from=view`。取消、删除或 `AfterCreate::Index` 用 `ResourceRoutes::return_to(query)` 跳回原列表。返回地址限本资源路径、`<= 2048` 字节。
 - **列表声明白名单、全局默认筛选布局与树形表格**
-  - 列表筛选布局缺省是顶部筛选栏（`Bar`），`PanelDefaults::new().filters_layout(FiltersLayout::Query)` 等写法可为整套后台面板换一种默认；资源自身用 `Table::filters_layout` 或带排布（`.bar()`、`.query()`、`.light()`、`.panel()`）的 `FilterBar` 显式指定时优先生效，没写排布的 `FilterBar` 跟随面板默认值（`ListPage` 经 `filters_layout_or` 自动继承面板默认值）。
-  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记允许 URL 控制的 `sortable`、`searchable`、`TableFilter`（含 `AdvancedSearch` 中的所有子筛选与 `off_url` 标记，自定义筛选用 `CustomFilter`）及分组列，并绑定 `viewer_scope` 以隔离 `<表>_fref` 非 URL 筛选快照；未声明参数一律丢弃，列显隐与密度变更调 `sync_url` 同步至地址栏。`TableState` 与 `ListPage` 检测到 `TableState::has_missing_filter_ref()`（`fref` 过期、切换实例槽位或跨用户）时默认 fail-closed：列表直接渲染 `sdui-record-error-filter-expired` 错误与重置链接且不调 `list` / 页头汇总，列表导出动作与导出路由均以 `fly-export-filter-expired` 拒绝，绝不退化为未筛选列表或全表导出。
-  - `table_defaults()` 中未登记筛选器的条件作为不可篡改的服务端固定范围。
+  - 列表筛选布局缺省是顶部筛选栏（`Bar`）。用 `PanelDefaults::new().filters_layout(FiltersLayout::Query)` 等写法给整套后台换一种默认。
+  - 资源自己用 `Table::filters_layout` 或带排布（`.bar()`、`.query()`、`.light()`、`.panel()`）的 `FilterBar` 指定时优先生效。没写排布的 `FilterBar` 跟随面板默认值，由 `ListPage` 经 `filters_layout_or` 套用。
+  - `ListPage` 用 `Table::capabilities()` 向 `TableState::declare` 登记 URL 能控制的 `sortable`、`searchable`、`TableFilter` 及分组列，没有声明的参数一律丢弃。`TableFilter` 包含 `AdvancedSearch` 中的所有子筛选与 `off_url` 标记，自定义筛选用 `CustomFilter`。
+  - 列显隐与密度变更调 `sync_url` 写回地址栏。不写进 URL 的筛选存为 `<表>_fref` 快照，`ListPage` 绑定 `viewer_scope`，让各用户的快照互相隔离。
+  - `fref` 过期、切换实例槽位或跨用户时，`TableState::has_missing_filter_ref()` 返回真。列表这时显示 `sdui-record-error-filter-expired` 错误与重置链接，不调 `list` 和页头汇总。导出动作与导出路由以 `fly-export-filter-expired` 拒绝，不会改为导出全表。
+  - `table_defaults()` 中未登记筛选器的条件是服务端固定范围，用户改不了。
   - 每次表格查询变化均写回 URL 并重新 `mount` 整页（参考吞吐见 [BENCH 第 3.9 节](../../../benchmark/docs/BENCH.md#39-性能面)）。
-  - 覆写 `ResourceContract::tree_parent()` 后切换为 `TableQuery::with_tree(parent)` 树形表格（根节点标 `Record::with_lazy_children` 并实现 `RecordSource::children`，或小数据用 `tree_records`。内置 `SeaOrmStore` 不含 `children`，需自定义服务）。
+  - 覆写 `ResourceContract::tree_parent()` 后，列表按 `TableQuery::with_tree(parent)` 显示成树形表格。根节点标 `Record::with_lazy_children` 并实现 `RecordSource::children`，小数据可用 `tree_records`。内置 `SeaOrmStore` 不含 `children`，需自定义服务。
 - **列表顶部标签**
   - `ResourceContract::filter_tabs(viewer)` 是异步方法，可按 viewer 查库生成 `FilterTabs`（如只列员工可见的站点，每个 `TableTab` 用 `filter` 带上站点条件）。
   - 实现了 `filter_tabs` 时让静态方法 `has_filter_tabs()` 返回 `true`，点进列表时的跳转占位才会画出页签条。
@@ -1013,14 +1080,17 @@ flowchart LR
   - 标签只是视图，不是权限边界，可见范围仍须在 `list` 里按 viewer 过滤。
 - `access(viewer, None)` 控制列表、新建与回收站。`Some(id)` 控制单行读写、删除与恢复。行权限最多并发检查 8 项。
 - 详情页标题旁的状态徽标与标题下的副标题由 `record_heading(record, page)` 按记录给出（`RecordHeading::new().status(Badge).subheading(text)`），徽标排在复制标题键之前；`ViewPage::subheading` 的静态副标题优先。
-- 从详情进入的编辑页，面包屑的详情一段显示记录名（`record_label`）；记录取不回时保留通用的「{资源} 详情」。关联页的父详情一段不取父记录，仍是通用名。新建页面包屑的末段只写「新建」（`fly-create-breadcrumb`），上一段已是资源列表名；`Cluster` 页签页的末段是页签名；页面要换末段文字时覆写 `LiveComponent::breadcrumb_label`。
+- 从详情进入的编辑页，面包屑的详情一段显示记录名（`record_label`），记录取不回时保留通用的「{资源} 详情」。关联页的父详情一段不取父记录，仍是通用名。
+- 新建页面包屑的末段只写「新建」（`fly-create-breadcrumb`），上一段已是资源列表名。`Cluster` 页签页的末段是页签名。要换末段文字时覆写 `LiveComponent::breadcrumb_label`。
 - 同时含 Section 与裸字段的表单里，Section 外的字段按 Section 的内边距缩进，左右缘与 Section 内字段对齐。
-- 列表、详情和编辑页可关闭内置删除。403、404、冲突和加载失败分别显示错误页；加载失败只显示固定文案，后端原文进日志。面板内的 404 与 403 结论页标题是页面唯一的 `h1`。无记录与筛选为空都留在表格里：页签、工具条、表头（含操作列）与页头新建照常渲染，表体分别显示「还没有记录」与「无匹配」加清除筛选。
+- 列表、详情和编辑页可关闭内置删除。
+- 403、404、冲突和加载失败分别显示错误页。加载失败只显示固定文案，后端原文进日志。面板内的 404 与 403 结论页标题是页面唯一的 `h1`。
+- 没有记录或筛选结果为空时，页签、工具条、表头（含操作列）与页头新建照常显示。表体分别显示「还没有记录」与「无匹配」加清除筛选。
 - 所有读写都要把可信 `Viewer` 的租户和行级限制写入 SQL。
 
 ### 字段变化后查数据
 
-填完一个字段就要查库或调远端服务，再改同一行的其他字段、在字段下方显示查询结果时，直接在 `ResourceContract::form_for(&self, _scope)` 中的对应字段上声明 `after_state_updated`（同步）或 `after_state_updated_async`（异步），并用 `depends_on` 声明下游依赖字段。新建页、编辑页与 `FlyForm` 在事件阶段自动调度执行（render 保持严格同步），且无关的本地选择字段继续保留浏览器本地处理能力。
+填完一个字段就要查库或调远端服务，再改同一行的其他字段，或在字段下方显示查询结果时，在 `ResourceContract::form_for(&self, _scope)` 的对应字段上声明 `after_state_updated`（同步）或 `after_state_updated_async`（异步）。依赖它的下游字段用 `depends_on` 声明。新建页、编辑页与 `FlyForm` 在事件阶段执行这些钩子，render 保持同步。无关的本地选择字段仍由浏览器处理。
 
 <!-- 不编译：示意字段自声明 after_state_updated_async 与同行 sibling 回填 -->
 ```rust,ignore
@@ -1093,9 +1163,15 @@ impl ResourceContract for ChannelsResource {
 }
 ```
 
-- **跨页传递与隔离**：`ResourceFeedbackStore` 克隆共享底层存储，`Panel::resource` 为每张页面克隆资源后，在 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form`、`on_form_change` 中写入的 `Alert` 会绑定当前操作者的 guard、主体、租户、模拟登录者、登录会话及本次命令或挂载分配的一次性结果编号。站内跳转通过 `Viewer` 内部结果作用域传递，整页重载通过 `_kxed_result` 传递并继续核对同一登录，不向其他用户、其他会话或同一登录的其他标签页泄漏。
-- **生命周期与关闭**：目标页（新建、编辑、详情、列表及详情页内嵌子表）在加载或写操作完成后原子取出提示并持久显示在页面主体顶部，直到用户点击关闭按钮（触发 `ACTION_DISMISS_FEEDBACK`，内嵌子表按命名空间隔离为 `fly_dismiss_feedback:<slug>`）或在同一页面执行下一次写操作。
-- **默认通知与共存**：写操作写入页面级提示后，页面不再额外弹出通用的「已创建」「已保存」「已删除」或动作默认成功通知，避免与警告提示冲突。新建页按 `AfterCreate::Edit` 跳转或编辑页保存后重跑 `mount_form` 时，导航或保存产生的提示与 `mount_form` 产生的提示并存，不会互相覆盖。首次显示或产生新提示时，浏览器会自动将其滚入视口并让出列表的滚动位置记忆。待取条目仅保存在本进程，默认 60 秒过期（`DEFAULT_FEEDBACK_TTL`），上限 `MAX_PENDING_FEEDBACKS`。
+- 可在 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form`、`on_form_change` 中写入 `Alert`。`Panel::resource` 为每张页面克隆资源，克隆出的 `ResourceFeedbackStore` 共用同一份存储。
+- 每条提示绑定当前操作者的 guard、主体、租户、模拟登录者、登录会话，以及本次命令或挂载的一次性结果编号。其他用户、其他会话和同一登录的其他标签页看不到它。
+- 站内跳转由 `Viewer` 在内部传递结果编号。整页重载用 `_kxed_result` 传递，并继续核对同一登录。
+- 新建、编辑、详情、列表和详情页内嵌子表在加载或写操作完成后取出提示，显示在页面主体顶部。用户点关闭按钮，或在同一页面执行下一次写操作时，提示消失。
+- 关闭按钮触发 `ACTION_DISMISS_FEEDBACK`，内嵌子表触发 `fly_dismiss_feedback:<slug>`。
+- 写操作写入页面级提示后，页面不再弹「已创建」「已保存」「已删除」或动作的默认成功通知。
+- 新建页按 `AfterCreate::Edit` 跳转或编辑页保存后会重跑 `mount_form`。保存时写入的提示与 `mount_form` 写入的提示都会显示。
+- 出现新提示时，浏览器把它滚入视口，不恢复列表原来的滚动位置。
+- 待取提示只保存在本进程，默认 60 秒过期（`DEFAULT_FEEDBACK_TTL`），上限 `MAX_PENDING_FEEDBACKS`。
 
 ### 乐观锁
 
@@ -1106,14 +1182,15 @@ impl ResourceContract for ChannelsResource {
   - 保存成功后自动调 `find` 刷新版本号以支持连续编辑（`mount_form` 的一次性初始化仅在 `MountReason::Initial` 执行）。
 - **断线重挂** 恢复草稿时，编辑页验证当前记录版本仍与草稿原版本一致。版本变化或缺少有效恢复凭据时，页面保留草稿并提示冲突，重新加载记录后才能提交。跨节点和重启后验证凭据依赖共享的 `app.key`，轮换时可通过 `app.previous_keys` 验证旧凭据。省略 `app.key` 时，凭据只在签发进程内有效。
 - **冲突与字段错误反馈**
-  - 若版本号已推进或记录已删，`update` 返回 `ResourceError::version_conflict()`（经 procedure 调用 `update_checked` 遇到 409 `database_version_conflict` 时，`into_resource_error` 也会自动转为该冲突）：页面保留用户已填内容并在提交区上方展示常驻告警提示刷新。
+  - 版本号已推进或记录已删时，`update` 返回 `ResourceError::version_conflict()`。页面保留用户已填内容，并在提交区上方一直显示告警，提示刷新。
+  - 经 procedure 调用 `update_checked` 遇到 409 `database_version_conflict` 时，`into_resource_error` 也转为这个冲突。
   - 单字段错误用 `ResourceError::invalid(msg).on_field(name)` 或 `ResourceError::conflict(msg).on_field(name)`，页面在对应字段下方显示消息。
   - 多字段校验用 `ResourceError::validate` 或 `validate_localized`。自定义校验可组合 `RequestViewer`、`Validator::run_as` 和 `ResourceError::from_validation`。
   - 用 `field_errors()` 或 `field()` 读取错误。经 `RecordError` 往返的永久错误转为 `Invalid`。
 
 ## 数据方法交给 procedure
 
-当应用已通过 `procedure` 封装业务接口时，Resource 只需覆写 `ResourceContract::procedures()` 返回 `ResourceProcedures` 槽位，框架便会以当前页面 `Viewer` 的身份自动调用对应的 procedure，免去手写重复的数据方法。
+应用已用 `procedure` 封装业务接口时，Resource 只需覆写 `ResourceContract::procedures()`，返回填好槽位的 `ResourceProcedures`。框架以当前页面 `Viewer` 的身份调用对应的 procedure，不必再手写数据方法。
 
 | 槽位 | 接管的契约方法 | 传入参数与返回映射 |
 | --- | --- | --- |
@@ -1123,26 +1200,31 @@ impl ResourceContract for ChannelsResource {
 | `create` / `update` / `delete` | `create` / `update` / `delete` | 新建传表单脱水值（返回新 ID 或含 `id` 的对象），修改传脱水值加 `id`，删除传 `{id}` |
 | `patch` | `inline_edit` | 行内单字段补丁更新；传被改字段（若启用 `version_field` 则附带列表快照版本）加 `id` |
 | `inline_action(col, proc)` | 指定列的行内编辑 | 按列绑定行内写操作 procedure（同名列后声明覆盖前者），传补丁字段加 `id` |
+| `actions` | `authorize_action`、`run_action` | 一个 procedure 处理全部自定义动作。传 `action` 与 `data`，单条另带 `id`，批量另带 `ids`。放行按它的 `admit` 派生 |
 | `reorder` | `reorder` | 拖拽重排；传 `{ ids: [...] }`（排序后的本页主键列表） |
 | `trash(list, restore)` | `list_deleted`、`restore` | 回收站列表传带 `trashed: true` 的 `ListInput`。恢复传 `{id}` |
 | `search` | `global_search` | 传仅含 `search` 与 `per_page` 的 `ListInput` |
 
-- **行内编辑与拖拽重排通路**
-  - `ResourceContract::inline_edit(viewer, id, column, data)` 默认优先走 `procedures().patch`，未配置 `patch` 时回退到 `update`；`ResourceContract::reorder(viewer, ids)` 默认走 `procedures().reorder`。
-  - **列级行内权限自动禁用与复核**：`ListPage` 自动收集可编辑列绑定（列 `.run(..)` / `ResourceProcedures::inline_action` > 列 `.inline_action(..)` > `patch` 槽位 > `ResourceOperation::Update`），渲染时通过 `Table::column_editable_if` 自动禁用无权单元格，提交时按行重验对应 procedure `admit`/`admit_many`、`authorize_action` 或 `Update` 权限并按 `R::validator()` / `R::dehydrator()` 校验脱水；若声明了 `version_field()`，行内补丁固定携带列表快照记录的行版本号（缺失返回 `version_conflict()`）。
-  - **重排权限校验**：`ListPage` 处理重排事件时先校验 `Table::is_reorderable` 与主键去重解析，有 `reorder` 槽位时按 `admit`/`admit_many` 校验，否则逐行校验 `ResourceOperation::Update`，无权操作记入 `kind = denied` 审计日志。
+- **行内编辑与拖拽重排**
+  - `ResourceContract::inline_edit(viewer, id, column, data)` 默认走 `procedures().patch`，没有配置 `patch` 时改走 `update`。`ResourceContract::reorder(viewer, ids)` 默认走 `procedures().reorder`。
+  - 行内编辑按列查找绑定，优先级是列 `.run(..)` / `ResourceProcedures::inline_action` > 列 `.inline_action(..)` > `patch` 槽位 > `ResourceOperation::Update`。
+  - `ListPage` 渲染时用 `Table::column_editable_if` 禁用无权的单元格。提交时先按 `R::validator()` / `R::dehydrator()` 校验和脱水，再按行重新检查对应 procedure 的 `admit`/`admit_many`、`authorize_action` 或 `Update` 权限。
+  - 声明了 `version_field()` 时，行内补丁带上列表快照里这一行的版本号，缺失时返回 `version_conflict()`。
+  - 处理重排时，`ListPage` 先核对 `Table::is_reorderable`，再解析主键，主键重复或无法解析时拒绝整次重排。有 `reorder` 槽位时按 `admit`/`admit_many` 检查，否则逐行检查 `ResourceOperation::Update`。无权操作记入 `kind = denied` 审计日志。
 
 - **自动权限派生**
-  - 未提供 `access` 槽位时，列表级对 `list`、`create`、回收站 `list` 调用 `admit`，记录级对整页主键批量调用 `find`、`update`、`delete`、`restore` 的 `admit_many`（每槽位每页仅一次批量判定。`find` 满足角色但行级 `can` 不可见时统一返回 `NotFound`，garde 校验错误自动落回表单对应字段）。
-  - 内置运维页（`QueuesResource`、`DeadLettersResource`、`RequestsResource`）即采用 `ops.queues.*`、`ops.dead_letters.*`、`ops.requests.*` 槽位实现（`UsersResource<R>` 与 `MembersResource` 因带泛型参数仍手写数据方法）。
-- **切勿混用槽位与手写方法**
-  - 同一 Resource 要么走槽位，要么手写数据方法（`Panel::register` 会打印一条 info 日志列出 `procedures()` 为 `None` 的 Resource 便于排查漏配）。
+  - 未提供 `access` 槽位时，列表级对 `list`、`create`、回收站 `list` 调用 `admit`。记录级对整页主键批量调用 `find`、`update`、`delete`、`restore` 的 `admit_many`，每个槽位每页只判一次。
+  - 角色能用 `find`、但行级 `can` 不放行这条记录时，返回 `NotFound`。garde 校验错误自动落回表单对应字段。
+  - 内置运维页（`QueuesResource`、`DeadLettersResource`、`RequestsResource`）用 `ops.queues.*`、`ops.dead_letters.*`、`ops.requests.*` 槽位实现。`UsersResource` 与 `MembersResource` 手写数据方法。
+- **不要混用槽位与手写方法**
+  - 同一 Resource 要么走槽位，要么手写数据方法。`Panel::register` 会打印一条 info 日志，列出 `procedures()` 为 `None` 的 Resource，方便发现漏配。
   - 导出与导入直接复用 `list` 与循环 `create` 槽位。
   - 若列表需附加汇总行，可手写 `records` 用 `current_procedures()` 构造 `ProcedureRecords` 并在返回的 `RecordPage` 上挂 `.with_summaries(..)`。
   - 在 procedure 内部调用需 `&Viewer` 的服务时，使用 `AppCtxLivecell` 的 `ctx.viewer()?` 转换身份。
-- **作用域与 `ListSpec` 对齐**
-  - 槽位仅在页面回调及 `LivecellRuntime::within_procedures(&viewer, ..)` 作用域内可用（后台 Task 或裸 `spawn` 中调用默认方法返回 `Unavailable`）。
-  - 槽位绑定 `.sortable(SPEC.sortable())` 后，`Panel::register` 会在启动期核对表格可排序列均在 `ListSpec` 清单内，并一并校验槽位与自定义页面（含 `LiveComponent::procedure_uses()`）引用的全部 procedure 名称与类型。
+- **作用域与 `ListSpec`**
+  - 槽位只在页面回调及 `LivecellRuntime::within_procedures(&viewer, ..)` 作用域内可用。在后台 Task 或裸 `spawn` 中调用默认方法返回 `Unavailable`。
+  - 槽位绑定 `.sortable(SPEC.sortable())` 后，`Panel::register` 在启动时核对表格的可排序列都在 `ListSpec` 清单内。
+  - `Panel::register` 还核对槽位与自定义页面（含 `LiveComponent::procedure_uses()`）引用的全部 procedure 名称与类型。`actions` 槽位必须是 mutation。
   - `ListSpec` 提供 `const` 构建方法 `default_sort`、`default_sort_asc`、`default_sort_desc`（在 `input.sort` 为空时自动应用）与 `after_desc`（降序游标分页）；偏移分页自动在排序末尾追加去重后的主键 tie-breaker。
 
 ## 自定义动作
@@ -1152,7 +1234,9 @@ impl ResourceContract for ChannelsResource {
 - **`ActionScope::Page`** 显示在列表、新建、详情、编辑页的页头（无目标记录 ID）。
 - **`ActionScope::Record`** 显示在列表行尾操作列，以及详情、编辑页头。
 - **`ActionScope::Bulk`** 列表勾选记录后出现在底部浮动 `ActionBar` 中（单批上限 100 条）。
-- **`.also_bulk()`** 让 `Record` 动作同时进 `ActionBar`。Fly 对选中的每一行各调一次同名 `authorize_action` 与 `run_action`，目标是 `ActionTarget::Record`，授权层不用另设批量动作名；若动作同时开启了两步预览（`.with_preview()` 或 `OperationAction::preview()`），批量栏先逐行执行只读预览并汇总确认摘要，确认后再逐行执行，预览阶段确认前一律不执行写操作。即使部分或全部目标的 `preview_action` 返回 `None`，这些目标也会列进确认框并写明没有预览详情，确认框展示的摘要、数量和目标与最终执行集合保持一致。一行失败不影响后面的行，结束后提示「成功 N 条，失败 M 条」并列出每条失败原因。
+- **`.also_bulk()`** 让 `Record` 动作同时进 `ActionBar`。Fly 对选中的每一行各调一次同名 `authorize_action` 与 `run_action`，目标是 `ActionTarget::Record`，授权层不用另设批量动作名。一行失败不影响后面的行，结束后提示「成功 N 条，失败 M 条」并列出每条失败原因。
+  - 动作开启了两步预览（`.with_preview()` 或 `OperationAction::preview()`）时，批量栏先逐行执行只读预览，汇总成确认摘要。用户确认后才逐行写入。
+  - `preview_action` 返回 `None` 的目标也列进确认框，并写明没有预览详情。确认框里的摘要、数量和目标与最终执行的一致。
 
 声明一个带弹窗输入与多语言成功通知的行级动作（成功文案用 `Text::msg(key)` 或字面量传给 `.success_notification(..)`，详见 [FLY-DESIGN](FLY-DESIGN.md)）。
 
@@ -1179,7 +1263,7 @@ fn actions(&self) -> Vec<ResourceAction> {
 | `.query_link(url)` | `Page` 动作渲染成链接，地址带上表格当前的筛选、搜索与排序，用法见[下载走自己的地址](#下载走自己的地址)。对其他作用域调用会 panic |
 | `.column_only()` / `.also_in_row_actions()` | `.column_only()` 仅隐藏列表行尾 `RowActions`，开关动作也不进详情/编辑页头 `PageHeader`，弹窗与确认动作仍保留；`.also_in_row_actions()` 在被表格列认领时仍保留于行尾 `RowActions` |
 | `.success_notification_with(\|ctx\| ...)` | 按当前记录/求值上下文动态生成成功通知文案（覆盖 `.success_notification` 与 `ToggleAction` 成功文案） |
-| `.visible_if(..)` / `.hidden_if(..)` / `.when_field_eq(..)` / `.when_field_in(..)` | 条件显隐与**前后端双重强制校验**：前端渲染过滤无资格记录，服务端提交前基于快照记录再次求值校验（`Bulk` 动作逐条校验所选记录），不满足返回 `Denied` |
+| `.visible_if(..)` / `.hidden_if(..)` / `.when_field_eq(..)` / `.when_field_in(..)` | 按条件显示或隐藏。渲染时在不符合条件的记录上隐藏动作，提交时服务端按快照记录再判断一次，不满足返回 `Denied`。`Bulk` 动作逐条检查所选记录 |
 
 ### 弹窗读取所属记录
 
@@ -1228,9 +1312,10 @@ Select::make("role").options_with(|ctx| {
 
 | 接入方式 | 权限裁决 | 执行与错误回填 |
 | --- | --- | --- |
-| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`（默认返回 `false`。批量动作须选中集合全部通过） | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值。弹窗内的 `.on_field` 错误贴在字段下方，其余失败显示在弹窗顶部，都不再弹通知。没有弹窗或字段不在弹窗里时弹通知。成功刷新页面或列表。批量动作见[返回值](#批量动作的返回值) |
+| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`，批量动作须选中集合全部通过。没有覆写时按 `actions` 槽位的 `admit` 判定，没有槽位返回 `false` | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值。成功刷新页面或列表，失败的显示位置见表后。批量动作见[返回值](#批量动作的返回值) |
 | `ResourceAction::run(procedure)` | 自动委托 procedure 的 `admit`（列表页整页调一次 `admit_many`），不再走 `authorize_action` | 自动将 modal 脱水值拼上 `id` 或 `ids` 调用 procedure。`AppErr` 的 `field_errors`（含 garde 规则）自动回填至弹窗字段（示例见 [便签 procedure](../../../examples/livecell-foundation/src/notes/procedures.rs)） |
 
+- 手写 `run_action` 失败时，弹窗内的 `.on_field` 错误贴在字段下方，其余失败显示在弹窗顶部，都不再弹通知。没有弹窗或字段不在弹窗里时弹通知。
 - 构造服务时保存 `LivecellPlugin::app_ctx()` 的返回值。通过 `LivecellAppCtx::call` 调用 [Task、Event 和 Resident](LIVECELL.md#页面动作调用-kxed-能力)，用 `into_resource_error` 映射错误。
 - **批量事务自理**
   - 框架不会把批量动作自动包进单事务。
@@ -1264,7 +1349,9 @@ Select::make("role").options_with(|ctx| {
 
 Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在 `access(viewer, None)` 中显式放行 `.allow(ResourceOperation::Restore)`（注意 `ResourceAccess::all()` 默认不含 `Restore`），可开启软删除回收站。
 
-- **入口与视图切换** 放行列表级 `Restore` 后，列表页头出现「回收站」按钮（`fly-trash-open`），点击跳转至带 `?trashed=1` 的同一 `ListPage`（标题变为 `fly-trash-heading`，隐藏新建、删除与普通自定义动作，删除确认文案同步切换为可恢复提示 `fly-delete-recoverable`。无权访问 `?trashed=1` 直接返回 403）。
+- **入口与视图切换**
+  - 放行列表级 `Restore` 后，列表页头出现「回收站」按钮（`fly-trash-open`），点击进入带 `?trashed=1` 的同一 `ListPage`。没有权限时访问 `?trashed=1` 返回 403。
+  - 回收站的标题是 `fly-trash-heading`，隐藏新建、删除与普通自定义动作。普通列表的删除确认文案改为可恢复提示 `fly-delete-recoverable`。
 - **单条与批量恢复**
   - `access(viewer, Some(id))` 须能对已软删除记录返回权限（仅查活动行会导致恢复按钮全部隐藏）。
   - 放行 `Restore` 的行显示免确认「恢复」按钮，多选时底部操作条支持最多 100 条「恢复所选」。
@@ -1287,12 +1374,16 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 
 | 路由 | 权限要求 | 核心处理逻辑与限制 |
 | --- | --- | --- |
-| `GET {list}/export?format=<id>&<查询串>` | Panel 准入 + 列表级 `List` + `authorize_action(.., "export", None)` + 逐行 `View` | `format` 默认为 `csv`，启用 XLSX 后可选 `xlsx`。沿用当前列表筛选、排序、搜索、标签范围（先按 viewer 调 `filter_tabs`，取不到时导出失败）与可见列，按每页 100 条经 `ExportSession` 流式写出（默认防公式注入）。单次上限 **10,000 行**（页码模式超限回 422，游标模式中断流使浏览器标记下载失败） |
+| `GET {list}/export?format=<id>&<查询串>` | Panel 准入 + 列表级 `List` + `authorize_action(.., "export", None)` + 逐行 `View` | `format` 默认为 `csv`，启用 XLSX 后可选 `xlsx`。按每页 100 条经 `ExportSession` 流式写出，默认防公式注入。单次上限 **10,000 行** |
 | `GET {list}/import` | Panel 准入 + 列表级 `Create` + `authorize_action(.., "import", None)` | 渲染带 Panel 侧栏与面包屑的原生 multipart 上传页，含 CSRF 令牌、字段列名说明与各格式模板下载入口 |
-| `POST {list}/import` | 同上 + CSRF 校验 | 请求体上限受 `server.http.max_body_bytes` / `security.max_body_bytes` 约束（超限返 413 `fly-import-upload-too-large`）。文件须 `<= 2 MiB` 且 `<= 1,000` 行，按魔数与扩展名匹配 `ImportFormat`（优先匹配非 CSV 二进制容器并执行 Zip Bomb 预检），逐行校验后调用 `create` |
+| `POST {list}/import` | 同上 + CSRF 校验 | 请求体上限受 `server.http.max_body_bytes` / `security.max_body_bytes` 约束（超限返 413 `fly-import-upload-too-large`）。文件须 `<= 2 MiB` 且 `<= 1,000` 行。按魔数与扩展名匹配 `ImportFormat`，逐行校验后调用 `create` |
 | `GET {list}/import/template?format=<id>` | 同导入权限 | 按所选格式调用 `ExportFormat::render_template` 下载标准空白导入模板（包含字段键与必填定义） |
 | `POST {list}/import/errors` | 同导入权限 + CSRF 校验 | 将导入结果页中的失败行明细经 `ExportFormat::render_error_receipt` 生成带 `Row`、`Error` 与原始列的 CSV 或 XLSX 错误回执文件，修正后可直接重传 |
 
+- **导出范围与超限**
+  - 导出沿用当前列表的筛选、排序、搜索、标签范围与可见列。标签范围先按 viewer 调 `filter_tabs`，取不到时导出失败。
+  - 超过行数上限时，页码模式返回 422，游标模式中断流，浏览器标记下载失败。
+- **导入格式** 优先匹配非 CSV 的二进制容器，并先做 Zip Bomb 检查。
 - **逐行报告与错误回执**
   - 文件级格式错误（空表头、重复列名、引号未闭合、Zip Bomb 触发或无有效表单列）整份拒绝并返回 422。
   - 单行校验或业务错误汇总为失败清单（「第 N 行：字段称呼：文案」，称呼取 `Schema::field_label`）并在页面提供一键下载失败行回执按钮，其余合法行照常写入。
@@ -1332,11 +1423,16 @@ async fn authorize_action(&self, viewer: &Viewer, action: &str, _: Option<&u64>)
 
 - **挂载进后台面板（推荐）**
   - 调用 `Panel::relation::<P>(pages)`（`P` 为父 Resource 类型。路径缺父参数时 `Panel::register` 返回 `InvalidPath`）。
-  - 四张子页面自动继承 Panel 侧栏、顶栏、准入与租户校验，侧栏保持高亮父资源，面包屑自动生成「父列表 / 父详情 / 当前子页」返回链（独立调用 `RelationPages::register(&runtime)` 则不套 Panel 外壳）。
+  - 四张子页面继承 Panel 侧栏、顶栏、准入与租户校验。侧栏保持高亮父资源，面包屑显示「父列表 / 父详情 / 当前子页」。
+  - 独立调用 `RelationPages::register(&runtime)` 时不套 Panel 外壳。
 - **详情页内嵌关联子表（`EmbeddedRelation`）**
-  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方挂载按 Tab 懒加载的关联子表（支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标）。子表不出标题，新建、回收站切换和全部 Page 动作并成一组放在表格工具条右侧，超过 3 个时收进「More」；用 `configured` 写了 `ListPage::subheading` 时才渲染页头。用 `PageSlots` 覆写了 `header`、`actions` 或整块替换 `content` 的子表，默认动作留在页头，覆写照常作用于它们。子表没有搜索和筛选时默认也不放[列设置](SDUI-TABLES.md#工具栏和列)，既没有动作也没有这些控件时表格上方不留空行。
-  - `EmbeddedRelation` 自动对子列表调用 `ListPage::with_embedded_namespace(slug)`：将子表动作方法名隔离为 `fly_action:<slug>:<action>`（表单 key 为 `fly-action:<slug>:<action>[:<id>]`），将行内删除动作隔离为 `fly_delete:<slug>`，并在表格同步、清除筛选及跳转链接中保留 `?relation=<slug>`（`RELATION_QUERY_KEY`）上下文，避免多 Tab 或父子页事件串位。
-- **归属校验不变量**
+  - 覆写 `ResourceContract::embedded_relations(&self)` 返回 `Vec<EmbeddedRelation<Self::Id>>`，在详情页下方按 Tab 懒加载关联子表。支持 `EmbeddedRelation::new`、`with_routes`、`configured` 及 `.badge` / `.badge_count` 角标。
+  - 子表不显示标题。新建、回收站切换和全部 Page 动作放在表格工具条右侧，超过 3 个时收进「More」。用 `configured` 写了 `ListPage::subheading` 时才渲染页头。
+  - 用 `PageSlots` 覆写了 `header`、`actions` 或整块替换 `content` 的子表，默认动作留在页头，覆写照常作用于它们。
+  - 子表没有搜索、筛选、动作和[列设置](SDUI-TABLES.md#工具栏和列)时，表格上方不留空行。
+  - `EmbeddedRelation` 对子列表调用 `ListPage::with_embedded_namespace(slug)`，避免多个 Tab 或父子页互相收到对方的事件。子表动作的方法名是 `fly_action:<slug>:<action>`，表单 key 是 `fly-action:<slug>:<action>[:<id>]`，行内删除是 `fly_delete:<slug>`。
+  - 表格同步、清除筛选及跳转链接都保留 `?relation=<slug>`（`RELATION_QUERY_KEY`）。
+- **归属校验**
   - 每次 `mount` 从 URL 重新解析父 ID（解析失败直接渲染 404 页），`factory` 仅构造轻量句柄。
   - 子服务的 `access`、查询、计数与写入都要校验父记录权限和真实父子关系。不要用表单中的父外键决定归属。
   - 参考 [relation_pages.rs](../../../tests/repo/fixtures/fly-seaorm-consumer/src/relation_pages.rs) 与 [fly-tenant 订单明细](../../../examples/fly-tenant/README.md)。
@@ -1347,17 +1443,24 @@ async fn authorize_action(&self, viewer: &Viewer, action: &str, _: Option<&u64>)
 
 调用 `SeaOrmStore::<Entity>::new(connection, columns, scope_resolver, projection)` 构造存储服务。
 
-- **列级读写、索引保护与多表漏斗查询（`ColumnRule` / `filter_helpers`）**
-  - 显式声明每列是否允许 `writable`、`create_only`、`update_only` 以及搜索、筛选、排序、分组（键名遵循 `Column::json_key()`，主键禁止修改，未授权字段自动丢弃）。
-  - 筛选控制提供精确到操作语义与索引感知的预设方法：`filterable()`（默认允许精确、`IN`、区间与空值判断，不含前导模糊 `Contains`）、`filterable_exact()`、`filterable_range()`、`filterable_prefix()`（仅前缀索引安全列）、`filterable_contains()`（显式开启 `%...%`）；全局搜索同步区分 `searchable()`、`searchable_prefix()` 与 `searchable_exact()`。
-  - 在高频或大表列上标记 `.indexed()` 后，可在 `SeaOrmStore` 构造链上调用 `.with_strict_indexed_filters()?`：启动/构造期即校验所有可筛选（与全局可搜索）列均已标记 `.indexed()` 并禁止 `filterable_contains()` 全表模糊。
-  - 需要将虚拟、跨列或跨表业务筛选键映射为安全 SQL 时（所有键入口均接受 `impl FilterKeySet`，传入 `DateRangeKey` / `NumberRangeKey` 自动展开后缀）：
-    - 单键自定义用 `with_custom_filter` / `with_custom_filter_for`；
-    - 多键同步组合用 `with_query_filter(keys, |viewer, query| -> StoreResult<Option<Condition>>)`；同库跨表优先用 `exists_subquery` / `not_exists_subquery` / `in_subquery` 直接下推，减少大主键集回传；
-    - 可跨列表复用的业务域漏斗单元用 `FilterStage::keys(keys).with_key(...).with_sync(...).with_async(|ctx: FunnelCtx, viewer, query| async ...)`，经 `SeaOrmStore::with_filter_stage(stage)` 挂载；单次异步阶段也可用 `with_async_query_filter(keys, |db, viewer, query| async -> StoreResult<FunnelOutcome>)`。
-    - 链式候选集收窄与防爆仓：异步阶段返回 `FunnelOutcome::narrow(col, values, max_ids, chunk_size)`（或一次性 `from_in_values_bounded`）时，框架保序去重；空集立即短路返回空页（`total = 0`）并跳过后续阶段与主表查询；超 `max_ids` 拒绝并返回 `fly-filter-funnel-too-broad` 提示缩小范围；连续多阶段针对同一主表列调用 `narrow` 时，自动与前序候选集取交集（交集为空即短路），下一阶段通过 `FunnelCtx::narrowed_ids` / `narrowed_i64` / `narrowed_strings` 拿到收窄后的 ID，最后统一分片 `IN` 下推。外层 `DataScope` 始终以 `AND` 强制合并。
-  - `fly::seaorm` 与 `fly::seaorm::filter_helpers` 同步导出 `FilterStage`、`FunnelCtx`、`FunnelOutcome`、`NarrowIds`、`QueryFunnel<E>`（手写 `Select<E>` 可通过 `stage_sync`、`stage_async`、`stage_with_context`、`apply_stage`、`into_select` 复用同一漏斗逻辑），以及 `escape_like`、`like_prefix_pattern`、`like_contains_pattern`、`eq_if_some`、`prefix_if_some`、`contains_if_some`、`in_values_chunked`（默认 `DEFAULT_IN_CHUNK_SIZE = 500`）、`exists_subquery`、`not_exists_subquery`、`in_subquery`、`date_range_utc`、`date_range_unix_secs`、`number_range`、`require_at_most_one_group`。
-  - 跨列表复用示意：商品域导出一次 `bought_product_stage(owner_user_id_col)`（消费共享的 `PRODUCT_SKU: FilterKey` 与 `BOUGHT_AT: DateRangeKey`），UI 控件可自由摆放在用户列表的高级搜索表单或独立 `AdvancedSearchPanel` 中；后端把同一个函数分别挂到用户表与工单表，无需重复写跨表子查询或漏斗逻辑。
+- **列的读写与筛选（`ColumnRule` / `filter_helpers`）**
+  - 每列都要声明是否允许 `writable`、`create_only`、`update_only` 以及搜索、筛选、排序、分组。键名遵循 `Column::json_key()`，主键禁止修改，未授权字段自动丢弃。
+  - `filterable()` 允许精确、`IN`、区间与空值判断，不含前缀匹配和前导模糊 `Contains`。只要精确匹配用 `filterable_exact()`，只要精确和区间用 `filterable_range()`。前缀匹配用 `filterable_prefix()`，只用于有前缀索引的列。`filterable_contains()` 开启 `%...%`。
+  - 全局搜索用 `searchable()`（包含匹配）、`searchable_prefix()` 或 `searchable_exact()`。
+  - 大表可给列标记 `.indexed()`，再在 `SeaOrmStore` 构造链上调用 `.with_strict_indexed_filters()?`。构造时会检查所有可筛选和可搜索的列都已标记 `.indexed()`，并拒绝 `filterable_contains()` 和 `searchable()` 的包含匹配。
+- **虚拟、跨列或跨表的筛选键**
+  - 多键入口和 `FilterStage` 接受 `impl FilterKeySet`，传入 `DateRangeKey` / `NumberRangeKey` 时自动展开后缀。单键入口只接受一个键名。
+    - 单个键用 `with_custom_filter` / `with_custom_filter_for`。
+    - 多个键同步组合用 `with_query_filter(keys, |viewer, query| -> StoreResult<Option<Condition>>)`。同库跨表优先用 `exists_subquery` / `not_exists_subquery` / `in_subquery`，由数据库完成筛选，不必传回大量主键。
+    - 多个列表共用的筛选用 `FilterStage::keys(keys).with_key(...).with_sync(...).with_async(|ctx: FunnelCtx, viewer, query| async ...)`，经 `SeaOrmStore::with_filter_stage(stage)` 挂载。只用一次的异步筛选也可用 `with_async_query_filter(keys, |db, viewer, query| async -> StoreResult<FunnelOutcome>)`。
+  - 异步阶段先查出候选 ID，再返回 `FunnelOutcome::narrow(col, values, max_ids, chunk_size)`（或一次性 `from_in_values_bounded`）。框架保序去重，最后分片用 `IN` 查主表。
+    - 候选集为空时直接返回空页（`total = 0`），跳过后续阶段与主表查询。
+    - 候选数超过 `max_ids` 时拒绝，返回 `fly-filter-funnel-too-broad`，提示缩小范围。
+    - 连续几个阶段对同一主表列调用 `narrow` 时，候选集取交集，交集为空也直接返回空页。下一阶段用 `FunnelCtx::narrowed_ids` / `narrowed_i64` / `narrowed_strings` 读取收窄后的 ID。
+    - 外层 `DataScope` 始终以 `AND` 合并。
+  - 手写 `Select<E>` 可用 `QueryFunnel<E>` 的 `stage_sync`、`stage_async`、`stage_with_context`、`apply_stage`、`into_select` 复用同一套筛选。
+  - `fly::seaorm` 与 `fly::seaorm::filter_helpers` 导出 `FilterStage`、`FunnelCtx`、`FunnelOutcome`、`NarrowIds`、`QueryFunnel<E>`，以及 `escape_like`、`like_prefix_pattern`、`like_contains_pattern`、`eq_if_some`、`prefix_if_some`、`contains_if_some`、`in_values_chunked`（默认 `DEFAULT_IN_CHUNK_SIZE = 500`）、`exists_subquery`、`not_exists_subquery`、`in_subquery`、`date_range_utc`、`date_range_unix_secs`、`number_range`、`require_at_most_one_group`。
+  - 下例中，商品模块导出一次 `bought_product_stage(owner_user_id_col)`，读取共享的 `PRODUCT_SKU: FilterKey` 与 `BOUGHT_AT: DateRangeKey`。用户表和工单表各挂一次，不用重复写跨表查询。筛选控件可放在用户列表的高级搜索表单或独立 `AdvancedSearchPanel` 中。
 
 <!-- 不编译：示意跨列表复用 FilterStage，实际表实体与字段由应用定义 -->
 ```rust,ignore
@@ -1390,23 +1493,26 @@ pub fn bought_product_stage<C: ColumnTrait + Copy + Send + Sync + 'static>(
 - **每次重算的数据隔离（`DataScope`）**
   - 异步闭包 `scope_resolver(Viewer)` 在每次读写与取数时动态返回 `DataScope::tenant(column, trusted_value)`（可叠加 `.bind(..)` 固定列与 `.restrict(..)` 条件，无隔离表显式写 `DataScope::global()`）。
   - 新建与修改均在事务内写后按 scope 回读校验，防止跨租户篡改归属。
-  - （注：Fly 为保持不依赖 `kxed-core` 的独立边界而使用 `DataScope`，它与 HTTP/Task 侧 `kxed-plugins` 的 `#[tenant]` / `TenantSource` / `TenantId` 产出完全一致的隔离 SQL，详见 [SeaORM plugin](../../plugins/docs/SEAORM.md#多租户作用域)。）
+  - Fly 不依赖 `kxed-core`，所以用 `DataScope`。它产出的隔离 SQL 与 HTTP/Task 侧 `kxed-plugins` 的 `#[tenant]` / `TenantSource` / `TenantId` 一致，详见 [SeaORM plugin](../../plugins/docs/SEAORM.md#多租户作用域)。
 - **安全投影与分页排序**
   - `projection` 仅输出允许上屏的字段与主键（默认 `id`，可用 `with_key_field` 修改，`RecordKey<T>` 与 `record_key::<Entity>(&model)` 支持单列及复合主键）。
-  - 完整消费 `query.sorts()` 多列排序（含 `HasMany` 与 `ManyToMany`），自动对 `group`、`sorts` 与主键列去重；末尾主键 tie-breaker 方向自动跟随最后排序或分组键，避免 `ORDER BY created_at DESC, id ASC` 混合方向触发 filesort。可通过 `SeaOrmStore::{with_default_sort, with_default_sort_asc, with_default_sort_desc}` 设定存储层默认排序，使空排序的 REST/MCP/内部直调与页面默认序一致。
-  - 页码分页默认走扁平 `SELECT COUNT(*)`（无全列子查询包装，越界页码跳过大 OFFSET）；`ResourceContract::pagination_mode()` 设为 `PaginationMode::Simple` 时，`SeaOrmStore`、`ManyToMany` 与 `paginate_query` / `paginate_query_async` 均按 `per_page + 1` 直接跳过 `COUNT(*)`。
+  - `query.sorts()` 的多列排序全部生效（含 `HasMany` 与 `ManyToMany`），`group`、`sorts` 与主键列自动去重。末尾的主键与最后一个排序或分组键同方向，避免 `ORDER BY created_at DESC, id ASC` 这种混合方向触发 filesort。
+  - 用 `SeaOrmStore::{with_default_sort, with_default_sort_asc, with_default_sort_desc}` 设定存储层默认排序，REST/MCP/内部直调没有给排序时就与页面默认序一致。
+  - 页码分页默认用不套子查询的 `SELECT COUNT(*)` 取总数，页码越界时不执行大 OFFSET 查询。
+  - `ResourceContract::pagination_mode()` 设为 `PaginationMode::Simple` 时，`SeaOrmStore`、`ManyToMany` 与 `paginate_query` / `paginate_query_async` 取 `per_page + 1` 条，不执行 `COUNT(*)`。
   - 需要按当前页批量回填外键显示名时，使用 `SeaOrmStore::with_page_enricher`（空页自动跳过，透传分页元数据）或 `RecordPage::{map_records, try_map_records_async}` 与 `Record::value_mut`。
-  - 在 `table_defaults()` 返回 `TableQuery::new().cursor_pagination()` 可切换为 `per_page + 1` 无 `COUNT` 双向游标分页（`RecordPage::cursors()`，游标上限 16 KiB，每次翻页重验 scope）。非空列不输出 `IS NULL` 排序表达式，同向非空游标使用行值比较 `(c1, c2) < (v1, v2)` 直走复合索引；建议为大表建 `(created_at, id)` 或多租户软删除表建 `(tenant_id, deleted_at, created_at, id)` 复合索引。
+  - 在 `table_defaults()` 返回 `TableQuery::new().cursor_pagination()` 可切换为双向游标分页（`RecordPage::cursors()`）。它取 `per_page + 1` 条，不执行 `COUNT`。游标上限 16 KiB，每次翻页重验 scope。
+  - 游标分页的大表建议建 `(created_at, id)` 复合索引，多租户软删除表建 `(tenant_id, deleted_at, created_at, id)`。非空列不输出 `IS NULL` 排序表达式，排序同向的非空列用行值比较 `(c1, c2) < (v1, v2)`，可以走复合索引。
   - `SeaOrmStore::find` 与 `HasMany::find` 返回 `Option`。
 
-`StoreError` 与 `DbErr` 到 `ResourceError` 的错误分类映射（不调用 `ActiveModelBehavior` 钩子，SQL 原文绝不外泄到页面）。
+`StoreError` 与 `DbErr` 按下表转成 `ResourceError`，SQL 原文不会显示在页面上。写入不调用 `ActiveModelBehavior` 钩子。
 
 | 数据库错误情形 | 映射的 `ResourceError` | 处理行为 |
 | --- | --- | --- |
 | 唯一约束或外键约束冲突 | `Conflict` | 保留表单输入提示冲突 |
 | 记录未找到（`RecordNotFound` / `RecordNotUpdated`） | `NotFound` | 渲染 404 记录不存在页 |
 | 非法游标、筛选值类型不匹配或非对象写入 | `Invalid` | 拦截请求，不打错误日志 |
-| 连接池超时或事务明确回滚（如死锁 / 序列化冲突） | `Failed`（写事务 COMMIT 明确回滚为 `Conflict`） | 安全未生效，记录日志并允许重试 |
+| 连接池超时或事务明确回滚（如死锁 / 序列化冲突） | `Failed`（写事务 COMMIT 明确回滚为 `Conflict`） | 写入没有生效，记录日志并允许重试 |
 | `lock_version` 版本不匹配 | `Conflict`（`version_conflict()`） | 保留表单，提示刷新页面后重存 |
 | COMMIT 阶段断连、超过 5 秒期限或其他结果未知错误 | `Unconfirmed` | 提示结果未确认请先核对列表（调小 `command_timeout` 时须大于业务耗时加 5 秒） |
 
@@ -1417,7 +1523,7 @@ pub fn bought_product_stage<C: ColumnTrait + Copy + Send + Sync + 'static>(
 | 调用写法 | 事务粒度 | 中途单条失败时的行为 |
 | --- | --- | --- |
 | `store.bulk(viewer, ids).update(&data)`（或 `.delete()`） | 每条记录独立事务 | 停在失败的那一条并返回错误，此前已成功的记录保留 |
-| `store.bulk(viewer, ids).transactional().update(&data)` | 整批共享单个事务（scope 仅解析一次） | 整批原子回滚，不留半成品 |
+| `store.bulk(viewer, ids).transactional().update(&data)` | 整批共享单个事务（scope 仅解析一次） | 整批回滚，一条也不保留 |
 
 批量动作可调用 `update_with_report` 或 `delete_with_report`，由 Fly 显示已确认的逐条结果。提交结果未知时仍返回 `Unconfirmed`，由用户先核对列表。
 
@@ -1435,21 +1541,24 @@ async fn run_action(&self, viewer: &Viewer, _: &str, target: &ActionTarget<i64>,
 含[标准审计列](../../../docs/reference/AUDIT.md)的实体可调用 `SeaOrmStore::with_audit(Arc<dyn RecordAudit>)`，启用审计和软删除。
 
 - **操作者解析（`FlyRecordAudit`）**
-  - kxed 在 `LivecellPlugin::start` 中自动注入 `Arc<FlyRecordAudit>`（默认沿用 `viewer.guard()`，匿名入口取 `current_actor()` 或 `system`，缺 guard 或 ID 转换失败返回 `Failed` 回滚事务）。
-  - 需要统一覆盖操作者类型（如多应用 SSO 统一记 `"employee"`）时，可调用 `FlyRecordAudit::with_actor_type(...)` / `with_actor_type_resolver(...)` 或在 `FlyAccountPlugin` / `FlyDatabaseAccountPlugin` / `FlyStatelessSpokePlugin` / `FlyAccounts` 上配置 `.with_audit_actor_type(...)`；`LivecellPlugin` 提供的 `FlyRecordAudit` 与内置 `kind = "denied"` 越权拒绝审计行将自动沿用同一 `actor_type`。
-  - 注意：若实体含 `deleted_at` 列却漏调 `with_audit`，所有读写均安全拒绝并返回 `Failed`。
+  - kxed 在 `LivecellPlugin::start` 中自动注入 `Arc<FlyRecordAudit>`。操作者类型默认沿用 `viewer.guard()`，匿名入口取 `current_actor()` 或 `system`。缺 guard 或 ID 转换失败时返回 `Failed` 并回滚事务。
+  - 要统一操作者类型（如多应用 SSO 统一记 `"employee"`）时，调用 `FlyRecordAudit::with_actor_type(...)` / `with_actor_type_resolver(...)`，或在 `FlyAccountPlugin` / `FlyDatabaseAccountPlugin` / `FlyStatelessSpokePlugin` / `FlyAccounts` 上配置 `.with_audit_actor_type(...)`。
+  - `LivecellPlugin` 提供的 `FlyRecordAudit` 与内置 `kind = "denied"` 审计行都沿用配置的 `actor_type`。
+  - 实体含 `deleted_at` 列却没有调用 `with_audit` 时，所有读写都被拒绝并返回 `Failed`。
 - **自动软删与回收站对接**
   - 所有查询与关联读取自动追加带表名的 `deleted_at IS NULL`。
   - `delete` 写入 `updated_*` 与 `deleted_*`。
-  - `SeaOrmStore::list_deleted` 与 `restore` 直接对接[回收站](#回收站)（恢复时清空 `deleted_*`。多对多中间表重新 `attach` 已软删关联时原位恢复原行以避免唯一索引冲突）。
+  - `SeaOrmStore::list_deleted` 与 `restore` 直接对接[回收站](#回收站)，恢复时清空 `deleted_*`。
+  - 多对多中间表重新 `attach` 已软删的关联时恢复原行，避免唯一索引冲突。
 
 ### 一对多关联
 
 调用 `parent_store.has_many::<Related, _, _, _>(keys, columns, scope_resolver, projection)` 构造 `HasMany<Owner, Related>`（`keys` 完整映射父主键列到子外键列）。
 
 - **方法与外键保护**
-  - 提供 `records`、`list`、`find`、`create`、`update`、`delete` 以及处理可空/可变外键的 `associate`（仅接纳未归属记录，已属他父返回 `Conflict`）与 `dissociate`（清空可空外键而不删子记录）。
-  - 每次操作同时重算父子两端 scope 并在单事务内对父记录加锁（PostgreSQL/MySQL 用共享锁，TiDB 自动识别并升级为排他锁，SQLite 走事务隔离）。
+  - 提供 `records`、`list`、`find`、`create`、`update`、`delete`。外键可空或可变时另有 `associate` 与 `dissociate`。
+  - `associate` 只接纳没有归属的记录，已属于其他父记录时返回 `Conflict`。`dissociate` 清空可空外键，不删子记录。
+  - 每次操作重算父子两端 scope，并在同一事务内对父记录加锁。PostgreSQL/MySQL 用共享锁，TiDB 自动改用排他锁，SQLite 靠事务隔离。
 
 ### 多对多关联
 
@@ -1463,15 +1572,18 @@ async fn run_action(&self, viewer: &Viewer, _: &str, target: &ActionTarget<i64>,
   - `create` 同事务新建目标并建立关联。
   - `update` 同时更新目标与中间表，`update_pivot` 仅改中间表。
   - `detach` 仅解除关联，`delete` 同时删除关联与目标记录（删除共享目标前 service 须校验全局删除权限）。
-  - 列表查询自动将中间表投影放入 `pivot` 字段（可用 `with_pivot_field` 改名，筛选与排序用 `pivot.<col>` 前缀），写操作按顺序直接获取排他锁避免锁升级死锁。
+  - 列表查询把中间表投影放入 `pivot` 字段，可用 `with_pivot_field` 改名。筛选与排序用 `pivot.<col>` 前缀。
+  - 写操作按固定顺序直接取排他锁，避免锁升级造成死锁。
 
 ## 租户与页面恢复
 
 `MountReason` 决定是否执行一次性写入。
 
-- **`MountReason::Initial`** 用户首次打开该页面（占单号、建草稿、记访问审计等一次性动作只允许在此分支执行。跨页面或跨节点唯一性仍须靠数据库业务幂等键兜底）。
+- **`MountReason::Initial`** 用户首次打开该页面。占单号、建草稿、记访问审计等一次性动作只能在这个分支执行。跨页面或跨节点的唯一性仍要靠数据库里的业务幂等键保证。
 - **`MountReason::Navigate`** 站内路由跳转进入。
-- **`MountReason::Remount`** 原持有节点下线或网络闪断后，在新节点重建同一页面（`ResourceContract::mount_form(viewer, reason, form)` 在三种原因下均应正常读取并回填表单，重挂不会自动重放未完成的提交动作。多副本脑裂期间并发提交依靠数据库唯一约束如 `(tenant, reference)` 去重并返回 `Conflict`）。
+- **`MountReason::Remount`** 原持有节点下线或网络闪断后，在新节点重建同一页面。重挂不会重放未完成的提交动作。
+
+`ResourceContract::mount_form(viewer, reason, form)` 在三种原因下都要正常读取并回填表单。多副本脑裂期间的并发提交靠数据库唯一约束（如 `(tenant, reference)`）去重，返回 `Conflict`。
 
 ### 租户权限与数据条件
 

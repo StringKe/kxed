@@ -10,39 +10,44 @@
 
 | 组合 | 适用条件 | 关键配置 | 必需共享存储与配套要求 |
 | --- | --- | --- | --- |
-| `1x all` | 单机、开发或中小流量单体部署 | `server.role = "all"`、`server.multi_process = false`（开发与测试默认，生产须显式声明） | 本地 SQLite 或单库即可；若需重启免重载 Livecell，可显式设 `livecell.recovery.enabled = true` |
-| `Nx all` | 无独立队列扩缩诉求的多副本部署（ALB 直挂或 Fabric 集群） | `server.role = "all"`，无 Fabric 时必设 `server.multi_process = true`；跨节点转发或 Resident 另配 Fabric | 全实例共用业务库、共享 Task 存储、共享 Session/Auth/Cache/限流/对象存储与同一份 `app.key`；`livecell.recovery.enabled = "auto"` 自动开启 |
-| `Nx web + 1x worker` | 需要入口水平扩容，后台任务、Cron、Outbox 与清理集中到单一工作进程 | 入口设 `server.role = "web"`；后台设 `server.role = "worker"`；推荐 `database.auto_migrate = "worker_only"` 或 `"off"` | 共享业务库与任务库、统一 `app.key` 及所有已启用的共享后端；若启用 `OAuthProviderPlugin`，必须保留至少 1 个 `worker` 承担登出投递与清理 |
-| `Nx web + Mx worker` | 高吞吐异步队列或高可用后台，要求入口与后台各自独立扩缩与滚动发布 | 入口 `server.role = "web"`；多台后台 `server.role = "worker"`；推荐 `database.auto_migrate = "off"`（流水线跑 `migrate up`）或 `"worker_only"` | 在 `Nx web + 1x worker` 基础上接入 Redis/Valkey 供共享锁与跨进程 `RedisWakeupBus` 自动唤醒；`RollupsPlugin` 多 worker 须启用共享 Cache 锁 |
+| `1x all` | 单机、开发或中小流量单体部署 | `server.role = "all"`、`server.multi_process = false`（开发与测试默认，生产须显式声明） | 本地 SQLite 或单库即可。要让 Livecell 页面在进程重启后不必重新加载，显式设 `livecell.recovery.enabled = true` |
+| `Nx all` | 多副本部署，队列不需要单独扩缩（ALB 直挂或 Fabric 集群） | `server.role = "all"`，无 Fabric 时必设 `server.multi_process = true`；跨节点转发或 Resident 另配 Fabric | 全部实例共用业务库、Task 存储、Session、Auth、Cache、限流、对象存储和同一份 `app.key`。`livecell.recovery.enabled = "auto"` 会自动开启恢复 |
+| `Nx web + 1x worker` | 需要入口水平扩容，后台任务、Cron、Outbox 与清理集中到单一工作进程 | 入口设 `server.role = "web"`；后台设 `server.role = "worker"`；推荐 `database.auto_migrate = "worker_only"` 或 `"off"` | 共用业务库、任务库、`app.key` 和所有已启用的共享后端。启用 `OAuthProviderPlugin` 时，至少保留 1 个 `worker` 负责登出投递与清理 |
+| `Nx web + Mx worker` | 异步队列吞吐高或后台要求高可用，入口与后台分别扩缩和滚动发布 | 入口 `server.role = "web"`；多台后台 `server.role = "worker"`；推荐 `database.auto_migrate = "off"`（流水线跑 `migrate up`）或 `"worker_only"` | 在 `Nx web + 1x worker` 的基础上接入 Redis/Valkey，用于共享锁和 `RedisWakeupBus` 跨进程唤醒。多个 `worker` 运行 `RollupsPlugin` 时须启用共享 Cache 锁 |
 
 ### 角色无缝切换步骤
 
-1. **切换前补齐共享底座**：从 `1x all` 扩向 `Nx all` 或 `web + worker` 前，先按[进程内数据的判定](#进程内数据的判定)把所有在用组件切到共享 SQL、Redis 或 S3，统一 `app.key`，并在目标配置上运行 `./app config check` 确认零拦截。
-2. **切到 `web + worker` 拆分**：先拉起至少 1 个 `KXED__SERVER__ROLE=worker` 进程并确认 `/readyz` 返回 200，再把入口实例切换为 `KXED__SERVER__ROLE=web`；`web` 上声明的 `App::crons` 只保留本地展示元信息，不推进或改写共享存储中的 Cron 游标，不执行普通任务、图 root 与存储清理。
-3. **跨角色共享配置文件**：生产环境可对 `web` 与 `worker` 分发同一份 `config/`，仅覆写 `KXED__SERVER__ROLE`（及管理端口）：
-   - `MeshPlugin` 在 `role = "worker"` 且 `mesh.listen_in_worker = false`（默认）时自动跳过绑定 `mesh.bind`，不会因端口或私网 IP 冲突报错，同时保留出站拨号能力。
-   - `database.auto_migrate = "worker_only"` 时，`web` 自动跳过主库与具名库启动 DDL，仅 `worker` / `all` 串行建表；MySQL 与 TiDB 下均先做只读无 pending 快速检查（稳态零加锁放行），确有待跑迁移时使用数据库原生会话锁 `GET_LOCK` 串行执行（进程异常断连自动释放，无需额外锁表或续租）。
-   - `OAuthProviderPlugin` 在仅部署 `web` 角色时启动输出告警提示跳过登出投递与过期清理，务必确认配套 `worker` 已在线。
-4. **回切 `all` 单体**：先在旧 `worker` 管理端口执行 `./app drain --wait` 排空在途批次并停掉旧 `web` 与 `worker`，再以 `KXED__SERVER__ROLE=all` 拉起新进程，既有持久任务与 Cron 游标会从共享存储无缝延续。
+1. 从 `1x all` 扩到 `Nx all` 或 `web + worker` 前，先按[进程内数据的判定](#进程内数据的判定)把所有在用组件切到共享 SQL、Redis 或 S3，并统一 `app.key`。然后在目标配置上运行 `./app config check`，确认没有报错。
+2. 拆成 `web + worker` 时，先拉起至少 1 个 `KXED__SERVER__ROLE=worker` 进程，确认 `/readyz` 返回 200，再把入口实例切换为 `KXED__SERVER__ROLE=web`。`web` 不执行普通任务、图 root 与存储清理。它声明的 `App::crons` 只用于本地展示，不推进或改写共享存储中的 Cron 游标。
+3. 生产环境可以给 `web` 与 `worker` 分发同一份 `config/`，只覆写 `KXED__SERVER__ROLE`（及管理端口）。以下功能会按角色调整行为：
+   - `MeshPlugin` 在 `role = "worker"` 且 `mesh.listen_in_worker = false`（默认）时不绑定 `mesh.bind`，因此不会因端口或私网 IP 冲突报错。出站拨号照常工作。
+   - `database.auto_migrate = "worker_only"` 时，`web` 启动时不对主库与具名库执行 DDL，只有 `worker` / `all` 串行建表。MySQL 与 TiDB 先只读检查有没有待跑迁移，没有就不加锁。有待跑迁移时用会话锁 `GET_LOCK` 串行执行，进程异常断连后数据库自动释放这把锁。
+   - `OAuthProviderPlugin` 在 `web` 上不执行登出投递与过期清理。共享存储里出现逾期未处理的工作时，`web` 才写告警，所以切换时要自行确认配套 `worker` 已在线。
+4. 切回 `all` 单体时，先在旧 `worker` 管理端口执行 `./app drain --wait` 排空在途批次，再停掉旧 `web` 与 `worker`。然后以 `KXED__SERVER__ROLE=all` 拉起新进程，它会从共享存储接着处理已有的持久任务与 Cron 游标。
 
 ### 跨进程 `RedisWakeupBus` 自动唤醒与全副本广播选型
 
-启用 `redis` 特性并注册 `RedisPlugin` 后，同应用多副本间按消息消费语义区分两类跨进程通道：
+启用 `redis` 特性并注册 `RedisPlugin` 后，同一应用的多个副本之间有两类跨进程通道，按消息由几个副本处理来选：
 
 | 消费语义 | 对应机制 | 适用场景与行为 |
 | --- | --- | --- |
-| 1-of-N 消费（持久可靠） | Task、Outbox Relay、`Mesh::notify_ack` | 一条业务任务或领域事件只需被任意一个可用副本消费一次；`DomainEventsPlugin`、`NotifyPlugin`、`SearchPlugin` 自动按 `kxed:pubsub:{slug}:{component}:wakeup`（`domain_events`、`notify`、`search_sync`，缺省 `default`）异步唤醒远端 `worker` 立即拉库，Redis 异常时透明退回本地唤醒加轮询 |
-| 全副本广播（实时通知与失效） | [`BroadcastBus`](../../crates/plugins/docs/REDIS.md#全副本跨进程广播broadcastbus)（`ctx.broadcast()`） | `worker` -> 所有 `web` 实时推送，或 `web-1` -> 所有副本失效本地短缓存；订阅端收到 `BroadcastEvent::Reconnected` 或 `Lagged` 时立即清空本地缓存或按游标补拉，无 Redis 时自动降级进程内广播 |
+| 1-of-N 消费（持久可靠） | Task、Outbox Relay、`Mesh::notify_ack` | 一条业务任务或领域事件只需被任意一个可用副本消费一次 |
+| 全副本广播（实时通知与失效） | [`BroadcastBus`](../../crates/plugins/docs/REDIS.md#全副本跨进程广播broadcastbus)（`ctx.broadcast()`） | `worker` 向所有 `web` 实时推送，或某个 `web` 通知所有副本失效本地短缓存 |
+
+- `DomainEventsPlugin`、`NotifyPlugin`、`SearchPlugin` 经频道 `kxed:pubsub:{slug}:{component}:wakeup` 异步唤醒远端 `worker` 立即拉库。`{component}` 依次为 `domain_events`、`notify`、`search_sync`。`{slug}` 取 `app.slug`，未设时由 `app.name` 派生，两者都没有时为 `default`。
+- Redis 异常时，这三个插件只唤醒本进程，其他副本靠轮询取到新记录。
+- `BroadcastBus` 的订阅端收到 `BroadcastEvent::Reconnected` 或 `Lagged` 时，应立即清空本地缓存或按游标补拉。
+- 注册了 `RedisPlugin` 但没有配置 `redis.url` 时，`BroadcastBus` 只在本进程内广播。没有注册 `RedisPlugin` 时，`ctx.broadcast()` 返回错误。
 
 ## 扩容前后对照
 
 | 配置面 | 单实例（`N=1`） | 多实例集群（`N>1`） |
 | --- | --- | --- |
-| Fabric 组网方式与发现 | `fabric.discovery.mode = "none"`（默认），回环临时端口免配置 | 先按环境三选一：`fabric.discovery.mode = "multicast"`（本机/局域网加密组播）、`"storage"`（云 VPC 复用共享 SQL/Redis 控制表）或 `"seeds"` 搭配 `fabric.seeds`（K8s/固定种子）；跨机监听 `0.0.0.0` 时配 `fabric.advertise_cidr = "private"` 或 `fabric.pod_ip` |
+| Fabric 组网方式与发现 | `fabric.discovery.mode = "none"`（默认），回环临时端口免配置 | 先按环境三选一：`fabric.discovery.mode = "multicast"`（本机/局域网加密组播）、`"storage"`（云 VPC 复用共享 SQL/Redis 控制表）或 `"seeds"` 搭配 `fabric.seeds`（K8s/固定种子）。跨机监听 `0.0.0.0` 时配 `fabric.advertise_cidr = "private"` 或 `fabric.pod_ip` |
 | 集群密钥与规模 | 回环免配 | 离开回环必填同一份 `fabric.psk`（>= 32 字节），设 `fabric.placement.expected_nodes` 为稳态实例数以计算多数派 quorum |
-| 应用主密钥与站点 URL | 单实例自洽即可 | 全实例必须统一 `app.key`、`app.previous_keys` 与 `app.url`（[集群一致键](../reference/CONFIGURATION.md#集群一致键)），确保跨实例验签与加解密互通 |
+| 应用主密钥与站点 URL | 只需本实例内前后一致 | 全部实例必须使用相同的 `app.key`、`app.previous_keys` 与 `app.url`（[集群一致键](../reference/CONFIGURATION.md#集群一致键)），否则一个实例签名或加密的数据，其他实例无法验签或解密 |
 | Task 存储与维护控制 | 依[选库规则](../../crates/runtime/docs/STORAGE.md#facade-配置)复用业务库、使用默认 SQLite 文件或进程内存 | 编入对应 Task 驱动，连接同一个 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 库，共用 `tasks.storage.namespace`，同步维护开关和队列启停 |
-| Auth、Session、Cache、限流、可靠推送、状态机 | 默认进程内内存实现 | 开启 `cluster-backends` feature（展开 `redis` 与各 `*-redis` 后端），注册 `RedisPlugin` 并设 `backend = "redis"`（别名 `"valkey"`）；Auth、Session、Cache 与状态机也可选 `backend = "database"`（别名 `"sql"`） |
+| Auth、Session、Cache、限流、可靠推送、状态机 | 默认进程内内存实现 | 开启 `cluster-backends` feature（展开 `redis` 与各 `*-redis` 后端），注册 `RedisPlugin` 并设 `backend = "redis"`（别名 `"valkey"`）。Auth、Session、Cache、可靠推送与状态机也可选 `backend = "database"`（别名 `"sql"`） |
 | 认证存储与复式账本 | 内存或单机文件 | `AuthPlugin::new().with_database(accounts)` 连共享 SQL；`LedgerPlugin` 开 `ledger-sql` 并设 `ledger.backend = "sql"` |
 | Notify / Features / Settings | 单实例 `database.url` | 共用同一 SQL 业务库（Notify 按租约分摊 outbox，Features 与 Settings 按 `refresh_interval` 轮询同步） |
 | Search、对象存储、Livecell | 内存引擎与本地目录可用 | Search 改用 `database` 或外部引擎；对象存储改配 `object_store.s3.*`；Livecell 上传写共享存储且各实例静态资产目录一致 |
@@ -67,49 +72,57 @@
 
 ### 按实例数放大的订阅
 
-`#[on(E, every_process)]` 会让每次 `ctx.emit` 在**每一个存活实例**上各运行一次订阅函数（3 个实例就会发 3 封邮件或写 3 次库，且框架禁止在 `every_process` 内提交 Task）。扩容前按下表核对每个事件订阅者：
+`#[on(E, every_process)]` 会让每次 `ctx.emit` 在每一个存活实例上各运行一次订阅函数，3 个实例就会发 3 封邮件或写 3 次库。框架禁止在 `every_process` 内提交 Task。扩容前按下表核对每个事件订阅者：
 
 | 订阅目的 | 正确标注写法 | 投递语义与多实例行为 |
 | --- | --- | --- |
-| 清理或刷新各实例本机内存缓存/指标 | `#[on(E, every_process)]` | 每个存活实例各跑一次（尽力投递，单节点繁忙或失联时丢弃该份；强一致缓存请直接用 Redis `Cache`） |
+| 清理或刷新各实例本机内存缓存/指标 | `#[on(E, every_process)]` | 每个存活实例各跑一次。投递不保证成功，某个节点繁忙或失联时丢弃它那一份。要求强一致的缓存直接用 Redis `Cache` |
 | 轻量通知，全集群只需跑一次且允许偶发丢失 | 缺省 `#[on(E)]` | 仅在调用 `emit` 的当前实例执行一次（at-most-once），不随实例数放大 |
-| 关键业务副作用（发邮件、记账、扣款），全集群必须跑且不丢 | `#[on(E, durable)]` | 自动转为持久 Task 至少执行一次；首参写 `&TaskCtx` 并用 `ctx.delivery_key()` 做幂等保护（见 [Event 合同](../../crates/runtime/docs/EVENT.md#1-发布与投递)） |
+| 关键业务副作用（发邮件、记账、扣款），全集群必须跑且不丢 | `#[on(E, durable)]` | 自动转为持久 Task，至少执行一次。首参写 `&TaskCtx`，用 `ctx.delivery_key()` 去重（见 [Event 合同](../../crates/runtime/docs/EVENT.md#1-发布与投递)） |
 
 ### 跨实例才出现的结局
 
-多实例运行期遇到成员扩缩容、滚动发版或瞬时拥塞时，跨实例调用会返回明确的错误分类：`NotExecuted`（确定未执行，可安全退避重试）、`Indeterminate`（可能已执行，仅业务幂等时可重试）与 `Settled`（确定失败，不重试）。完整规格见 [SPEC 第 12 节](../reference/SPEC.md#12-有界接纳和错误语义)。
+成员扩缩容、滚动发版或瞬时拥塞时，跨实例调用可能失败。错误分三类：`NotExecuted`（确定未执行，可退避重试）、`Indeterminate`（可能已执行，仅业务幂等时可重试）与 `Settled`（确定失败，不重试）。完整规格见 [SPEC 第 12 节](../reference/SPEC.md#12-有界接纳和错误语义)。
 
 | 场景与返回结局 | 状态码 / 错误码 / 指标 | 分类 | 多节点触发原因与处置方式 |
 | --- | --- | --- | --- |
 | `Reject::PeerDead` | `503 peer_dead` | `NotExecuted` | 目标节点会话断开或不存在；退避重试 |
-| `emit` / `broadcast` 部分节点繁忙仍返 `Ok` | 计入 `kxed_topic_partial_busy_total` / `kxed_event_drop_total` / `kxed_event_decode_reject_total` | 非错误 | 本机或任一对端收下即返 `Ok`；切勿整单重发广播以免重复投递，必达逻辑改用 `durable` 或持久存储 |
+| `emit` / `broadcast` 部分节点繁忙仍返 `Ok` | 计入 `kxed_topic_partial_busy_total` / `kxed_event_drop_total` / `kxed_event_decode_reject_total` | 非错误 | 本机或任一对端收下即返 `Ok`。不要重发整条广播，已收下的节点会重复收到。必须送达的改用 `durable` 或持久存储 |
 | 空房间 `broadcast` 返 `BroadcastError::Rejected` | `503 busy` / `peer_dead` | `NotExecuted` | 本机无订阅者且远端全部拒收；查在线用 `topic_members`，handler 内直接 `?` 转 503 即可 |
-| `PushError::Unconfirmed` | `504 push_unconfirmed` | `Indeterminate` | 成员收敛期向候选节点推送时超时或断连，消息可能已送达；切勿盲目原样重发 |
-| 离线 `push` 返 `PushError::Rejected(Busy)` | `503 busy`（带 `Retry-After: 1`） | `NotExecuted` | 同一离线 `uid` 1 秒内收敛期探测满 4 次且尚未收齐 `NoRoute`；消息未发出，按退避重试（见 [Presence 合同](../../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)） |
-| `disconnect_user` 计数与 `Busy` | `503 busy` | `NotExecuted` | 返回值仅统计本进程关掉的连接数；有存活节点未收下通知时返 `Busy`（本机已关，原样重试幂等，见 [断开用户](../reference/WEBSOCKET.md#断开用户)） |
-| Livecell `publish` / `broadcast` / `notify` 返回值 | 远端拒收计 `kxed_livecell_relay_total{target="notify",outcome="rejected"}` | 非错误 | 返回计数仅含本进程命中的页面或会话，其余节点异步尽力扇出；必达通知请用 `NotifyPlugin` 站内信 |
+| `PushError::Unconfirmed` | `504 push_unconfirmed` | `Indeterminate` | 成员收敛期向候选节点推送时超时或断连，消息可能已送达。业务没有去重时不要原样重发 |
+| 离线 `push` 返 `PushError::Rejected(Busy)` | `503 busy`（带 `Retry-After: 1`） | `NotExecuted` | 收敛期内，同一离线 `uid` 在 1 秒内已探测 4 次，仍未收齐 `NoRoute`。消息未发出，按退避重试（见 [Presence 合同](../../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)） |
+| `disconnect_user` 计数与 `Busy` | `503 busy` | `NotExecuted` | 返回值只统计本进程关掉的连接数。有存活节点未收下通知时返 `Busy`，此时本机连接已关，可以原样重试（见 [断开用户](../reference/WEBSOCKET.md#断开用户)） |
+| Livecell `publish` / `broadcast` / `notify` 返回值 | 远端拒收计 `kxed_livecell_relay_total{target="notify",outcome="rejected"}` | 非错误 | 返回计数只含本进程命中的页面或会话。发往其余节点的部分异步进行，不保证送达。必须送达的通知用 `NotifyPlugin` 站内信 |
 | Livecell 通知动作跨节点转交错误 | `409 livecell_outcome_unknown` / `503 livecell_unavailable` / `404 livecell_session_not_found` | `Indeterminate` / `NotExecuted` / `Settled` | 分别对应 `OutcomeUnknown`（超时未知，先核状态）、`Addressing`（未执行，可重试）与 `SessionNotFound`（会话已失效，重挂页面） |
 | `dispatch` / `Resident` 连接中断或应答超限 | `502 dispatch_interrupted` / `resident_interrupted`（应答超限为 `*_reply_undeliverable`） | `Indeterminate` | 请求已发往执行节点但连接中断或回包超限；仅当目标函数幂等时重试 |
-| 滚动升级期 `dispatch` / `Resident` 版本差异 | `503 dispatch_unavailable` / `resident_not_registered`；参数不兼容返 `500 dispatch_decode_failed` | `NotExecuted` / `Settled` | 新节点调旧节点尚未注册的名字返 503（计 `kxed_dispatch_schema_mismatch_total{reason}`，退避等升级完恢复）；新增字段漏标 `#[serde(default)]` 返 500（见 [SPEC 第 7.10 节](../reference/SPEC.md#710-载荷编码与兼容)） |
-| `Resident` 放置未达多数派（`Unavailable`） | `503 resident_unavailable` | `NotExecuted` | 存活同意节点低于 quorum 或总节点超 32；结合 `/readyz` 的 `placement degraded` 排查网络 |
+| 滚动升级期 `dispatch` / `Resident` 版本差异 | `503 dispatch_unavailable` / `resident_not_registered`；参数不兼容返 `500 dispatch_decode_failed` | `NotExecuted` / `Settled` | 新节点调用旧节点尚未注册的名字返 503，计 `kxed_dispatch_schema_mismatch_total{reason}`，退避重试到升级完成即可恢复。新增字段漏标 `#[serde(default)]` 返 500（见 [SPEC 第 7.10 节](../reference/SPEC.md#710-载荷编码与兼容)） |
+| `Resident` 放置未达多数派（`Unavailable`） | `503 resident_unavailable` | `NotExecuted` | 存活且同意的节点数低于 quorum，或总节点数超过 32。结合 `/readyz` 的 `placement degraded` 排查网络 |
 | Split 拓扑无执行节点（`NoExecutor`） | `503 task_no_executor` / `dispatch_no_executor` | `NotExecuted` | `public` 接入节点禁用了本机执行且当前无存活 `background` 工作节点；恢复工作节点后重提 |
 | `Task` 远端执行未知或亲和目标拒绝 | 计 `kxed_task_attempt_total{outcome="indeterminate"}` / `kxed_task_remote_execute_total{outcome="affinity_unavailable"}` | `Indeterminate` / `NotExecuted` | 默认 `RetryPolicy::none()` 不自动重试；幂等任务可配 `.idempotent()` 或 `retry = "at_least_once"`（见 [Task 第 7 节](../../crates/runtime/docs/TASK.md#7-n1n1fabric-adapter-和-durability)） |
-| 显式内存 Task / Cron 跨节点控制与格式演进 | `503 task_owner_unavailable`；旧进程遇到新格式计 `kxed_task_unexplained_records_total{outcome="foreign_format"}` | `NotExecuted` | 内存任务跨节点状态不可达时换持久存储；Cron 取消返 503 原样重试幂等；未知格式任务租约到期自动交由新节点处理（废弃格式用 `task list/cancel --foreign-format` 清理） |
-| Presence 在线查询（`topic_members` / `topic_presence`） | 繁忙返 `503 presence_topic_members_busy` | `NotExecuted` | `topic_members` 超时节点记入 `unreachable`（非离线）；`topic_presence` 副本短暂最终一致且单次上限 1024 人 |
+| 显式内存 Task / Cron 跨节点控制与格式演进 | `503 task_owner_unavailable`；旧进程遇到新格式计 `kxed_task_unexplained_records_total{outcome="foreign_format"}` | `NotExecuted` | 查不到其他节点上的内存任务时，换成持久存储。取消 Cron 返 503 时可以原样重试。未知格式的处理见表后 |
+| Presence 在线查询（`topic_members` / `topic_presence`） | 繁忙返 `503 presence_topic_members_busy` | `NotExecuted` | `topic_members` 把超时的节点数记入 `unreachable`，不代表这些节点上的用户离线。`topic_presence` 读本机副本，更新会短暂滞后。两者单次最多返回 1024 人 |
+
+旧进程遇到未知格式的任务时不执行，等租约到期后由新节点处理。废弃格式的任务用 `task list/cancel --foreign-format` 清理。
 
 ## 进程内数据的判定
 
-配置了 `fabric.seeds`、选择 `"multicast"` / `"storage"` / `"seeds"` 发现方式、设置了 `server.multi_process = true`，或使用拆分角色 `server.role = "web"` / `"worker"` 时，启动预检与正式启动都会检查下表中的 13 项本地数据面（含通过 `with_store` / `with_backend` 等显式注入的内存或本机目录实现）。命中时切换为共享后端；确实允许各实例保有独立数据时，才在 `fabric.allow_process_local` 数组中写入对应名字。
+满足以下任一条件时，启动预检与正式启动都会检查下表中的 13 项：
+
+- 配置了 `fabric.seeds`，或选择 `"multicast"` / `"storage"` / `"seeds"` 发现方式。
+- 设置了 `server.multi_process = true`。
+- 使用拆分角色 `server.role = "web"` / `"worker"`。
+
+通过 `with_store` / `with_backend` 等显式注入的内存或本机目录实现也在检查范围内。命中时切换为共享后端。确实允许各实例保有独立数据时，才在 `fabric.allow_process_local` 数组中写入对应名字。
 
 | 名字 | 进程内实现 | 按实例分裂的后果 | 生产共享方案 |
 | --- | --- | --- | --- |
 | `session` | `SessionPlugin::new()` 默认 Moka 存储 | 请求落到其他实例即丢失登录会话 | 开 `session-redis`（或 `cluster-backends`）配 `RedisPlugin` + `session.backend = "redis"`；或配 `SeaOrmPlugin` + `session.backend = "database"`（Fly 可直接用 `FlyAccountPlugin::seaorm`） |
 | `cache` | `CachePlugin::new()` 默认 Moka 缓存 | 缓存命中率按实例数稀释，单机失效不通知其他实例 | 开 `cache-redis`（或 `cluster-backends`）注册 `RedisPlugin` 设 `cache.backend = "redis"`（别名 `"valkey"`），或开 `cache-sql` 注册 `SeaOrmPlugin` 设 `cache.backend = "database"`（别名 `"sql"`） |
-| `rate_limit` | `SecurityPlugin` 内存令牌桶，以及未装 `SecurityPlugin` 时 `AuthPlugin` 的进程内登录/TOTP/密码确认失败计数（`SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`） | 攻击者轮询 N 个实例可获 N 倍请求与口令猜测配额 | 开 `security-redis`（或 `cluster-backends`），同时注册 `SecurityPlugin` 与 `RedisPlugin`，设 `security.rate_limit.backend = "redis"` |
+| `rate_limit` | `SecurityPlugin` 内存令牌桶。未装 `SecurityPlugin` 时，是 `AuthPlugin` 的进程内登录/TOTP/密码确认失败计数（`AUTH_SOURCE_QUOTA`、`AUTH_IDENTIFIER_SOURCE_QUOTA`、`AUTH_IDENTIFIER_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`） | 攻击者轮流访问 N 个实例，可获得 N 倍的请求与口令猜测配额 | 开 `security-redis`（或 `cluster-backends`），同时注册 `SecurityPlugin` 与 `RedisPlugin`，设 `security.rate_limit.backend = "redis"` |
 | `task_storage` | 内存 SQLite 或相对路径 SQLite 文件 | 内存 SQLite 随进程退出丢失。文件按各进程的工作目录解析，重启后可保留，但不同实例可能各有一份队列、结果和 Cron | 先[核对旧队列](../../crates/runtime/docs/STORAGE.md#检查实际后端和恢复任务)，再将所有实例切到同一持久库和命名空间 |
 | `search` | `MemoryEngine` 进程内存索引 | 索引写入仅在本实例可见 | 设 `search.engine = "database"` 或接入外部检索引擎 |
 | `auth` | `MemoryAuthStore`、内存 `OAuthProviderStore` 或连内存 SQLite 的 SQL 认证存储 | 跨实例不认已签发 Token 与 OAuth 授权，吊销仅在本机生效 | 开 `auth-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `backend = "redis"` / `"valkey"`；或配 `SeaOrmPlugin` 连接共享 SQL 数据库 |
-| `identity` | `IdentityPlugin::with_memory()` 的 `MemoryIdentityStore` | 跨实例不认已注册主体与已签发会话，改密、冻结或撤权仅在本机生效 | 开 `identity-sql` 并配 `seaorm-postgres` / `seaorm-mysql`（或 `identity-postgres` / `identity-mysql`），注册 `SeaOrmPlugin` 并用 `IdentityPlugin::with_sql()` 连接共享业务库（见 [统一身份底座](../../crates/plugins/docs/IDENTITY.md)） |
+| `identity` | `IdentityPlugin::with_memory()` 的 `MemoryIdentityStore` | 跨实例不认已注册主体与已签发会话，改密、冻结或撤权仅在本机生效 | 开 `identity-sql` 并配 `seaorm-postgres` / `seaorm-mysql`（或 `identity-postgres` / `identity-mysql`），注册 `SeaOrmPlugin` 并用 `IdentityPlugin::with_sql()` 连接共享业务库（见 [统一身份](../../crates/plugins/docs/IDENTITY.md)） |
 | `object_store` | `ObjectStorePlugin::memory()` 或本机 `object_store.local.root` | 上传文件在其他实例读取 404，且无法签发 S3 `signed_url` | 使用 `ObjectStorePlugin::new()` 配置 `object_store.s3.*` 连接 S3 兼容对象存储（见 [对象存储](../../crates/plugins/docs/OBJECT-STORE.md)） |
 | `reliable_push` | `ReliablePushPlugin::new()` 进程内存重放缓冲或连内存 SQLite 的 SQL 后端 | 客户端断线重连到另一实例时无法按 `resume_from` 补发漏帧 | 开 `reliable-push-redis`（或 `cluster-backends`）注册 `RedisPlugin` 设 `reliable_push.backend = "redis"`（别名 `"valkey"`），或开 `reliable-push-sql` 注册 `SeaOrmPlugin` 连共享数据库并设 `reliable_push.backend = "database"`（别名 `"sql"`）（见 [可靠推送](../../crates/plugins/docs/RELIABLE-PUSH.md)） |
 | `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨实例无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../../crates/ledger/docs/LEDGER.md)） |
@@ -131,7 +144,7 @@
 | --- | --- | --- |
 | 可见范围与容量 | 仅本进程可见；受 `cache.max_capacity_bytes` 与 `cache.max_entries` 双重约束 | 全集群共享；受 Redis `maxmemory` 与单值上限 `cache.redis.max_value_bytes` 约束 |
 | 过期时间要求 | `time_to_live` 与 `time_to_idle` 均可省略 | 至少配置其中一项（写入附带 `PX`），否则启动报错 |
-| 原子计数与去重（`increment` / `insert_if_absent`） | 仅单实例内互斥累加 | 全集群 `SET NX PX` / 单键原子 Lua 计数；网络超时断连返 `504 Indeterminate`，不可盲目重发 |
+| 原子计数与去重（`increment` / `insert_if_absent`） | 仅单实例内互斥累加 | 全集群 `SET NX PX` / 单键原子 Lua 计数；网络超时或断连返 `504 Indeterminate`，操作可能已生效，不能直接重发 |
 | 分布式锁（`try_lock` / `run_exclusive`） | 单实例最多 65536 把内存锁（满表返 `503 Unavailable`） | 全集群互斥锁；共用 Redis 实例必须设 `maxmemory-policy noeviction` 防锁键被驱逐 |
 | 全量失效与停机（`invalidate_all` / shutdown） | 立即清空本机内存；停机释放 | 自增全局 generation 键（其他节点最迟经 `cache.redis.generation_refresh_interval` 生效）；停机保留共享数据 |
 
@@ -162,7 +175,7 @@
 
 ### `BackgroundDrain` 排空覆盖清单
 
-向管理端口发送 `POST /drain/tasks` 后，下列全部后台循环均停止领取新批次并将在途工作计入 `GET /drain/tasks` 的 `in_flight`；调用 `DELETE /drain/tasks`（或 `./app drain --resume`）后统一恢复：
+向管理端口发送 `POST /drain/tasks` 后，下表的后台循环都停止领取新批次，在途工作计入 `GET /drain/tasks` 的 `in_flight`。调用 `DELETE /drain/tasks`（或 `./app drain --resume`）后，它们一起恢复：
 
 | 组件 | 受控后台循环 | 运行角色范围 |
 | --- | --- | --- |
@@ -179,7 +192,10 @@
 ## 扩容步骤
 
 1. 按[部署环境](../reference/CONFIGURATION.md#最少配置)选择节点发现方式，统一集群密钥、预期节点数、`app.key` 和 `app.url`。
-2. 用 `./app about` 比对各节点的 `features` 和 `task_storage`。若要复用 PostgreSQL 业务库，需同时启用 `seaorm-postgres` 和 `task-postgres`。若显式设了 `tasks.storage.backend = "memory"`，只改 URL 不生效。核对同一库和命名空间后，在各节点用 `./app task show <TaskId>` 查询同一条未过期的已知任务。MySQL 多主分流可能引发 `task_transaction_database_mismatch`，详见[库身份](../reference/GLOSSARY.md#db-identity)。
+2. 用 `./app about` 比对各节点的 `features` 和 `task_storage`。`task_storage` 只显示后端类型，实际库和 `tasks.storage.namespace` 要另行核对。确认各节点一致后，在各节点用 `./app task show <TaskId>` 查询同一条未过期的已知任务。核对时留意以下情况：
+   - 复用 PostgreSQL 业务库时，需同时启用 `seaorm-postgres` 和 `task-postgres`。
+   - 显式设了 `tasks.storage.backend = "memory"` 时，只改 URL 不生效。
+   - MySQL 多主分流可能引发 `task_transaction_database_mismatch`，详见[库身份](../reference/GLOSSARY.md#db-identity)。
 3. 根据[对照表](#扩容前后对照)切换共享存储。Livecell 还要检查[上传和静态资源](../../deploy/README.md#livecell-多进程)。
 4. 检查[每个进程都执行的订阅和跨节点重试](#代码要核对的两处)。
 5. 在各节点运行 `./app config check`。比对输出的 `cluster_consistent:` 行。指纹不一致时停止扩容，按[配置优先级](../reference/CONFIGURATION.md#来源与优先级)排查。动态创建的插件仍需在启动时验证。

@@ -33,10 +33,11 @@ max_connections = 20
 
 ## 连接句柄
 
-请求、Task、Cron 与事件订阅统一通过 `ctx.db()?` 获取主库连接池（`Arc<DatabaseConnection>`），具名库用 `ctx.db_of("name")?`，只读副本用 `ctx.read_db()?`：
+请求、Task、Cron 与事件订阅都用 `ctx.db()?` 取主库连接池（`Arc<DatabaseConnection>`）。具名库用 `ctx.db_of("name")?`，只读副本用 `ctx.read_db()?`。
 
-- **框架封装方法传 `&db` 或 `&txn`**：`PaginateJson`、`#[tenant]`、`#[lock_version]`、`audit::*` 与 `Factory` 的连接参数统一接收 `&impl AsConnection`，无论是 `ctx.db()?` 返回的池还是 `ctx.transaction` 闭包里的事务句柄，直接传 `&db` 或 `&txn` 即可。
-- **SeaORM 原生方法传 `&*db`**：调用 `.all(&*db)`、`.one(&*db)`、`ActiveModelTrait::insert(model, &*db)` 等原生 SeaORM 方法时，对 `Arc` 解引用一层传入 `&*db`。SeaORM 的 `DbErr` 在 handler 与 Procedure 中可直接用 `?` 转为 `AppErr`。
+- 框架封装的方法传 `&db` 或 `&txn`。`PaginateJson`、`#[tenant]`、`#[lock_version]`、`audit::*` 与 `Factory` 的连接参数类型是 `&impl AsConnection`，`ctx.db()?` 返回的池和 `ctx.transaction` 闭包里的事务句柄都能传。
+- SeaORM 原生方法传 `&*db`，例如 `.all(&*db)`、`.one(&*db)`、`ActiveModelTrait::insert(model, &*db)`。
+- SeaORM 的 `DbErr` 在 handler 与 Procedure 中可直接用 `?` 转为 `AppErr`。
 
 ## 路由模型绑定
 
@@ -203,13 +204,15 @@ async fn feed(query: CursorQuery, ctx: AppCtx) -> Result<Collection<Model>, AppE
 | 方法 | 行为与注意事项 |
 |---|---|
 | `paginate_json(db, &page)` | 页码分页（先 `COUNT` 再取页，查询需自带确定的 `order_by`）；结果可接 `.map(View::from)` 转换 DTO |
-| `cursor_json(db, &query, by)` / `cursor_json_desc` | 升序/降序游标分页（多读 1 条判断是否有下一页，不跑 `COUNT`）；`by` 为 1..=8 个非空唯一组合列（如 `[Column::CreatedAt, Column::Id]`，时间列统一用 `DateTimeUtc`），非法 `after` 游标返 400 `invalid_page` |
+| `cursor_json(db, &query, by)` / `cursor_json_desc` | 升序/降序游标分页。多读 1 条判断是否有下一页，不跑 `COUNT`。非法 `after` 游标返回 400 `invalid_page` |
+
+游标分页的 `by` 传 1..=8 个非空列，组合起来必须唯一，如 `[Column::CreatedAt, Column::Id]`。时间列统一用 `DateTimeUtc`。
 
 ## 事务与冲突重试
 
 要把业务写入和[通知入队](NOTIFY.md#快速接入)、[汇总打标](ROLLUPS.md#同事务打标与写入护栏)放进同一笔手动事务，先取 `let db = ctx.db()?;`，再用 `kxed::plugins::seaorm::begin_transaction(&db).await?`。成功后调用 `commit`，失败时回滚。该入口不接收隔离级别或读写模式，不额外发送 `SET TRANSACTION`，适合限制这类语句的 TiDB Cloud 连接。SQLite 用 `BEGIN IMMEDIATE`。见[开启事务的实现](../src/seaorm/connection/transaction/mod.rs)。
 
-`ctx.transaction(attempts, work)` 在主库上开启事务执行闭包（具名连接用 `ctx.transaction_of(name, attempts, work)`，仅持连接池用 `kxed_plugins::seaorm::transaction(&db, attempts, work)`）：
+`ctx.transaction(attempts, work)` 在主库上开启事务并执行闭包。具名连接用 `ctx.transaction_of(name, attempts, work)`。手里只有连接池时用 `kxed_plugins::seaorm::transaction(&db, attempts, work)`。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -228,9 +231,13 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 }
 ```
 
-- **遇锁冲突与死锁自动重放**：遇到 503 `database_busy`（死锁、序列化冲突、锁等待超时或 SQLite `BUSY`/`LOCKED`）时自动回滚并以 `10ms × 2^(n-1)`（上限 160ms）随机抖动退避重放，最多尝试 `attempts` 次（越过 `ctx.deadline()` 不再重放；SQLite 自动以 `BEGIN IMMEDIATE` 开启写事务）。
-- **外部副作用后置**：重放会从头再次运行闭包，调用第三方 HTTP 或发送通知应放在 `transaction` 成功返回之后；需与数据库事务原子同提交的后台任务请调用 `.within(&txn)`。闭包结束时不得在外部残留持有 `txn` 引用。
-- **开启与提交失败的日志**：`database transaction begin failed` 与 `database transaction commit failed` 带 `kind`、`code`（SQLSTATE 或 SQLite 扩展码）和 `number`（MySQL/TiDB 错误号），不带 SQL、参数和服务端报文原文。马上重放的冲突与唯一键、外键冲突记 `debug`，其余记 `warn`。`begin_transaction*` 与 `transaction_for` 的失败用同样的消息。
+- 遇到 503 `database_busy` 时，框架回滚并重放闭包，最多尝试 `attempts` 次。死锁、序列化冲突、锁等待超时和 SQLite `BUSY`/`LOCKED` 都归为这个错误。
+- 重放前按 `10ms × 2^(n-1)` 退避，上限 160ms，并加随机抖动。等待会越过 `ctx.deadline()` 时不再重放。
+- SQLite 以 `BEGIN IMMEDIATE` 开启事务。
+- 重放会从头运行闭包，所以调用第三方 HTTP 或发送通知要放在 `transaction` 成功返回之后。后台任务要和事务一起提交时，调用 `.within(&txn)`。
+- 闭包结束后，外部不能还持有 `txn` 引用。
+- 开启或提交失败时，日志消息是 `database transaction begin failed` 或 `database transaction commit failed`。日志带 `kind`、`code`（SQLSTATE 或 SQLite 扩展码）和 `number`（MySQL/TiDB 错误号），不带 SQL、参数和服务端报文原文。
+- 马上重放的冲突与唯一键、外键冲突记 `debug`，其余记 `warn`。`begin_transaction*` 与 `transaction_for` 的失败用同样的消息。
 
 ### 带超时的事务取消与回滚确认
 
@@ -391,9 +398,9 @@ TiDB 取消在途语句后不会报告 `Confirmed`。通常返回 `Isolated`，�
 
 ## 多租户作用域
 
-多租户共享同一张业务表时，在实体上标注 `#[kxed::tenant]`（默认列名 `tenant_id`，自定义列名写 `#[kxed::tenant(column = "team_id")]`，类型支持非空 `i64`、`Uuid` 或 `String`；MySQL/TiDB 字符串列须用 `utf8mb4_bin` 排序规则）。
+多租户共享同一张业务表时，在实体上标注 `#[kxed::tenant]`。默认列名是 `tenant_id`，自定义列名写 `#[kxed::tenant(column = "team_id")]`。列类型支持非空 `i64`、`Uuid` 或 `String`，MySQL/TiDB 的字符串列须用 `utf8mb4_bin` 排序规则。
 
-标注后，`Entity::find`、`find_by_id` 与 `ActiveModel::insert`/`update`/`delete` 首参全部强制要求传入租户来源，漏传租户的代码在编译期直接报错：
+标注后，`Entity::find`、`find_by_id` 与 `ActiveModel::insert`/`update`/`delete` 的第一个参数都是租户来源，漏传时编译报错。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -431,7 +438,7 @@ async fn create_order(ctx: AppCtx, title: String) -> Result<Model, AppErr> {
 
 ### 租户从哪里来
 
-首参接收 `&impl TenantSource`，只认服务端已认证的可信身份，严禁从客户端请求参数直接构造：
+第一个参数的类型是 `&impl TenantSource`。租户要来自服务端认证过的身份或服务端自己保存的数据，不要用客户端请求参数构造。
 
 | 传入值 | 适用上下文 | 说明 |
 |---|---|---|
@@ -445,19 +452,19 @@ async fn create_order(ctx: AppCtx, title: String) -> Result<Model, AppErr> {
 | 生成方法（泛型版位于 `kxed::tenant::*_in`） | 隔离语义 |
 |---|---|
 | `Entity::find(&ctx)?` / `Entity::find_by_id(&ctx, id)?` | 自动附加当前租户 `WHERE` 条件，跨租户主键返回 `None` |
-| `model.insert(&ctx, db)` / `save(&ctx, db)` | 强制将租户列覆写为当前租户后落库，并回读校验未被数据库触发器篡改 |
+| `model.insert(&ctx, db)` / `save(&ctx, db)` | 把租户列写成当前租户再落库，然后回读，检查数据库触发器有没有改掉它 |
 | `model.update(&ctx, db)` / `delete(&ctx, db)` | `WHERE` 同时匹配主键与当前租户，目标行属于其他租户时返回 404 `not_found` |
-| `Entity::update_many(&ctx, \|u\| ..)?` / `delete_many(&ctx)?` | 返回封闭包装 `TenantUpdateMany`，闭包外再改租户列会编译失败 |
-| `Entity::insert(&ctx, model)?.on_conflict_update(keys, cols)?` | 租户安全 Upsert：主键冲突行属于其他租户时绝不覆盖他人数据 |
+| `Entity::update_many(&ctx, \|u\| ..)?` / `delete_many(&ctx)?` | 两者都自动附加当前租户条件。`update_many` 返回只能执行的 `TenantUpdateMany`，闭包外再改租户列会编译失败 |
+| `Entity::insert(&ctx, model)?.on_conflict_update(keys, cols)?` | 冲突时更新已有行。冲突行属于其他租户时不改写它 |
 | `Entity::tenant_condition(&ctx)?` | 生成带表名前缀的租户 `Condition`，供联表查询或 `audit::soft_delete` 组合使用 |
 
 ### 冲突结局
 
-`TenantInsert::on_conflict_update` 与 `on_conflict_do_nothing` 在遇到其他租户占用冲突键时的各数据库返回值对照（409 为 `database_unique_violation`，500 为 `database_backend_unsupported`）：
+冲突键被其他租户占用时，`TenantInsert::on_conflict_update` 与 `on_conflict_do_nothing` 会跳过这一行，返回值因数据库而异。表中 409 的错误码是 `database_unique_violation`，500 的错误码是 `database_backend_unsupported`。
 
 | 执行方法 | PostgreSQL 与 SQLite | MySQL 与 TiDB |
 |---|---|---|
-| `exec` / `TenantInsertMany::exec` | 跳过跨租户冲突行时返回 409 | 因连接开启 `CLIENT_FOUND_ROWS`，跳过冲突行仍返回成功（影响行数非 0） |
+| `exec` / `TenantInsertMany::exec` | 跳过冲突行时返回 409。批量插入只在全部行都被跳过时返回 409，写入了一部分则返回成功 | 因连接开启 `CLIENT_FOUND_ROWS`，跳过冲突行仍返回成功（影响行数非 0） |
 | `exec_without_returning` | 返回实际写入行数（跳过为 0） | 跳过返回 1，更新同租户已有行返回 2（值未变返回 1） |
 | `exec_with_returning` | 写入成功返回行，全跳过返 409 | 固定返回 500（无原生 `RETURNING` 区分新写与跳过） |
 
@@ -465,7 +472,7 @@ async fn create_order(ctx: AppCtx, title: String) -> Result<Model, AppErr> {
 
 ## 乐观锁
 
-防止多人并发编辑静默互相覆盖：在实体上标注 `#[kxed::lock_version]` 并声明 `pub lock_version: i64` 列（建表设 `NOT NULL DEFAULT 0`，自定义列名写 `#[kxed::lock_version(column = "ver")]`），更新时调用 `model.update_checked(&db)`：
+乐观锁防止多人同时编辑一条记录时互相覆盖。在实体上标注 `#[kxed::lock_version]` 并声明 `pub lock_version: i64` 列，更新时调用 `model.update_checked(&db)`。建表时该列设 `NOT NULL DEFAULT 0`，自定义列名写 `#[kxed::lock_version(column = "ver")]`。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -498,8 +505,9 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 }
 ```
 
-- **版本核验与 409 冲突**：`update_checked` 在 `WHERE` 中核对传入的当前版本号并在 `SET` 中自动 `+ 1`；若记录已被他人抢先修改或已删除，返回 409 `database_version_conflict`（未设置 `lock_version` 字段值调它会返 500）。
-- **与 `#[tenant]` 叠加**：同时标注两个宏时签名自动变为 `change.update_checked(&ctx, &db)`，同时核对租户与版本号（泛型入口为 `lock_version::update_checked` 与 `tenant::update_checked_in`）。
+- `update_checked` 在 `WHERE` 中核对传入的版本号，在 `SET` 中把它 `+ 1`。记录已被他人修改或删除时返回 409 `database_version_conflict`。没有给 `lock_version` 字段赋值时返回 500。
+- 同时标注 `#[tenant]` 时，签名变为 `change.update_checked(&ctx, &db)`，租户与版本号都要匹配。
+- 泛型代码用 `lock_version::update_checked`，租户实体用 `tenant::update_checked_in`。
 
 ### 接管后的条件写入
 
@@ -511,17 +519,19 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 
 1. 在 `#[derive(DeriveEntityModel)]` 前加 `#[kxed::audit]`，注入创建、更新和软删除共[九个审计字段](../../../docs/reference/AUDIT.md)。
 2. 操作者 ID 默认 `i64`，也可选 `id = Uuid` 或 `id = String`。启动时检查与 `audit.actor_id_type` 是否一致。
-3. 新表用 `audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind())`（需可空操作者、自定义 `*_by_type` 宽度或去掉时间默认值时改用 `AuditSchemaOptions` 与 `columns_with_options` 系列，见[标准审计列](../../../docs/reference/AUDIT.md#标准-9-列与方言映射)），存量表用 `audit::add_columns(db, table, kind).await?`。
+3. 新表用 `audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind())`，存量表用 `audit::add_columns(db, table, kind).await?`。需要可空操作者、自定义 `*_by_type` 宽度或去掉时间默认值时，改用 `AuditSchemaOptions` 与 `columns_with_options` 系列，见[标准审计列](../../../docs/reference/AUDIT.md#标准-9-列与方言映射)。
 4. 自定义 `ActiveModelBehavior` 时加 `behavior = false`，在钩子内调用 `audit::before_save` 和 `audit::before_delete`。
 
 ### 写入规则
 
-- **自动盖章与禁直接物理删**：`ActiveModel::insert` 与 `update` 自动从 `audit::current_actor()` 和微秒级 `audit::now()` 填充创建/更新信息；直接调 `ActiveModel::delete` 会报错拒绝，请改用下方软删除函数（批量写入用 `audit::insert_many_stamped` 与 `audit::update_many_stamped`，切勿调裸 `Entity::insert`/`update`/`delete` 绕开钩子）。
-- **软删除、恢复与定期清理**：
-  - `audit::soft_delete::<E>(&db, cond)`：标记软删除时间与操作者（幂等保留首次删除者）。
+- `ActiveModel::insert` 与 `update` 用 `audit::current_actor()` 和微秒级 `audit::now()` 填写创建和更新信息。
+- 批量写入用 `audit::insert_many_stamped` 与 `audit::update_many_stamped`。不要直接调用 `Entity::insert`/`update`/`delete`，它们绕开钩子：前两个不填审计字段，`delete` 直接物理删除。
+- `ActiveModel::delete` 会报错。删除、恢复和清理用下面的函数：
+  - `audit::soft_delete::<E>(&db, cond)`：标记软删除时间与操作者。重复删除时保留第一次的删除者。
   - `audit::restore::<E>(&db, cond)`：恢复已软删除记录。
-  - `audit::force_delete::<E>(&db, cond)` 与 `audit::prune_deleted::<E>(&db, older_than, batch_size)`：物理删除或按批清理超期回收站数据（见 [审计字段文档](../../../docs/reference/AUDIT.md#定期清理软删除行)）。
-  - 查询未删除数据使用 `ctx.list` 或 `audit::find_visible::<E>()`（回收站用 `audit::find_deleted::<E>()`）。
+  - `audit::force_delete::<E>(&db, cond)`：物理删除。
+  - `audit::prune_deleted::<E>(&db, older_than, batch_size)`：按批清理超期的软删除记录，见[审计字段文档](../../../docs/reference/AUDIT.md#定期清理软删除行)。
+- 查询未删除数据用 `ctx.list` 或 `audit::find_visible::<E>()`，查询回收站用 `audit::find_deleted::<E>()`。
 
 ### 时间精度
 
@@ -535,7 +545,7 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 
 敏感字段标 `#[audit(redact)]` 或使用 `Encrypted<T>`。日志只记录这些字段的列名。
 
-启用变更历史时，把 `audit::history_migrations()` 放在应用 `Migrator::migrations()` 最前面，通过 `audit::history::<Entity>(&db, id)`（多租户用 `audit::history_in`）按时间倒序读取修改记录。
+启用变更历史时，把 `audit::history_migrations()` 放在应用 `Migrator::migrations()` 最前面。读取修改记录用 `audit::history::<Entity>(&db, id)`，多租户用 `audit::history_in`，结果按时间倒序排列。
 
 ### 业务记录
 
@@ -543,7 +553,9 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 
 ### 只追加的审计表
 
-在 `Migrator::migrations()` 中紧跟 `audit::history_migrations()` 追加 `audit::append_only_migrations()`，即可在 PostgreSQL、MySQL 与 SQLite 上安装防篡改触发器，禁止任何 `UPDATE` / `DELETE` 修改历史审计日志（TiDB 无触发器，请在数据库账号权限层收回修改权限）。
+在 `Migrator::migrations()` 中紧跟 `audit::history_migrations()` 追加 `audit::append_only_migrations()`。它在 PostgreSQL、MySQL 与 SQLite 上安装触发器，对审计日志表执行 `UPDATE` 或 `DELETE` 会报错。PostgreSQL 还会拦截 `TRUNCATE`。
+
+TiDB 没有触发器，执行这个迁移会返回错误。在 TiDB 上不要追加它，改为收回应用账号对该表的 `UPDATE` 和 `DELETE` 权限。
 
 ## 业务表迁移
 
@@ -565,8 +577,21 @@ SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件�
 
 补建索引需要建索引权限。已完成的迁移版本不会自动重放。可调用相应存储的 `migrate`、`migrate_with_tables` 或 `migrate_tables` 重新检查。参见[插件索引恢复测试](../src/seaorm/sql/indexes/tests.rs)和[领域事件迁移](../src/domain_events/store/history_migration.rs)。
 
-- **服务进程自动串行迁移**：服务启动时先按 `database.auto_migrate`（`AutoMigrateMode`：`all` 默认全角色执行、`worker_only` 让 `web` 跳过主库与具名库启动 DDL、`off` 服务进程全跳过改由发布流水线 `migrate up` 独占）判断是否运行；跳过时记录 `info` 日志且仍发布 `SeaOrmMigrations` 与 `NamedMigrations`。需要执行时获取数据库原生跨进程迁移锁（PostgreSQL 用事务级 advisory lock，MySQL 与 TiDB 先做零写入只读检查、确有待跑迁移时统一使用真互斥会话级 `GET_LOCK`/`RELEASE_LOCK` 且进程异常断连自动释放，SQLite 用 `IMMEDIATE` 写事务，默认最多等待 60s），失败立即关池退出。
-- **CLI 运维命令手动控制**：运行 `./app <command>` 时不触发自动迁移，而是提供以下六条子命令（支持 `--connection <name>` 指定具名库，后四条破坏性命令在非交互终端需加 `--force`）：
+服务启动时按 `database.auto_migrate`（`AutoMigrateMode`）决定是否迁移：
+
+- `all`（默认）：所有角色都执行。
+- `worker_only`：`web` 角色跳过主库与具名库的启动 DDL，其他角色执行。
+- `off`：服务进程都跳过，由发布流水线运行 `migrate up`。
+
+跳过时记一条 `info` 日志，仍发布 `SeaOrmMigrations` 与 `NamedMigrations`。
+
+多个进程同时启动时，框架用数据库自带的锁让迁移逐个执行。迁移失败时关闭连接池并退出。
+
+- PostgreSQL 用事务级 advisory lock，默认最多等待 60s。
+- MySQL 与 TiDB 先只读检查，没有待执行迁移就不加锁。有待执行迁移时用会话级 `GET_LOCK`/`RELEASE_LOCK`，默认最多等待 60s，进程断连后锁自动释放。
+- SQLite 用 `IMMEDIATE` 写事务，等待上限取连接的 `busy_timeout`。
+
+运行 `./app <command>` 时不触发自动迁移。手动迁移用以下六条子命令，都支持 `--connection <name>` 指定具名库。后四条会破坏数据，在非交互终端需加 `--force`。
 
 | CLI 命令 | 作用 |
 |---|---|
@@ -575,9 +600,11 @@ SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件�
 | `migrate down [--steps <n>]` | 按逆序回滚最近 `n` 个（默认 1 个）迁移（无 `down` 实现报 `migration_no_down`） |
 | `migrate reset` | 回滚全部已执行迁移 |
 | `migrate refresh [--seed]` | 先 `reset` 再 `up`，加 `--seed` 时随后运行 Seeder |
-| `migrate fresh [--seed]` | 开发环境直接删掉所有非 `kxed_` 前缀业务表后重跑全部迁移（保留 `kxed_*` 框架表，业务表命名请勿以 `kxed_` 开头） |
+| `migrate fresh [--seed]` | 用于开发环境。不经 `down`，直接删掉名字不以 `kxed_` 开头的表和视图，再重跑全部迁移。业务表不要以 `kxed_` 开头，否则不会被删 |
 
-多副本滚动发布兼容建议：数据库表结构变更遵循「先加可空/默认列 -> 下一版停用旧列 -> 再下一版删旧列」的分步演进，大表数据回填放入后台 Task 分批执行，避免长耗时迁移阻塞新副本启动。不注册插件的独立脚本可直接调用 `migrate_serialized`、`down_serialized` 或 `SerializedMigration::begin`。
+多副本滚动发布时，新旧版本会同时读写同一张表。表结构分三版改：先加可空或带默认值的列，下一版停用旧列，再下一版删旧列。大表回填放进后台 Task 分批执行，避免迁移太久、新副本迟迟不能启动。
+
+不注册插件的独立脚本可直接调用 `migrate_serialized`、`down_serialized` 或 `SerializedMigration::begin`。
 
 ## 分批读写与清理
 
@@ -597,7 +624,7 @@ SQLite 使用相对路径时，服务首次启动可按 `mode=rwc` 创建文件�
 
 ## Seeder
 
-演示与初始化开发数据实现 `Seeder` 并通过 `.seed::<DemoSeeder>()` 登记，仅在运行 `db seed [--class <NAME>] [--connection <NAME>]` 或 `migrate fresh --seed` 时在共享写事务内执行，服务启动绝不自动运行：
+写入演示或初始数据时，实现 `Seeder` 并用 `.seed::<DemoSeeder>()` 登记。只有 `db seed [--class <NAME>] [--connection <NAME>]`、`migrate refresh --seed` 和 `migrate fresh --seed` 会运行它，服务启动时不运行。同一次运行的 Seeder 共用一个写事务。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -646,7 +673,7 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 }
 ```
 
-运行期具名从属库发生故障时只记告警并让访问它的请求返回 503 `database_unavailable`，不会摘除整个实例的 `/readyz`，避免报表库抖动拖垮核心主业务。
+运行期间具名库发生故障时，框架记告警，访问该库的请求返回 503 `database_unavailable`。实例的 `/readyz` 不受影响，只用主库的请求照常处理。
 
 ### 读写分离
 
@@ -661,15 +688,21 @@ read_connection = "replica"
 url = "postgres://app@replica/app"
 ```
 
-**同请求写后读防延迟（Sticky Read）**：同一个 HTTP 请求内只要调用过 `ctx.db()`、`ctx.transaction` 或提取过 `Found<E>`，后续的 `ctx.read_db()?` 自动切回主库，确保刚写入的数据立即可见；下一个请求恢复读副本（后台 Task 与 WebSocket 不在单次 HTTP 请求作用域内，写后需立即读最新值时直接调 `ctx.db()?`）。
+同一个 HTTP 请求内调用过 `ctx.db()`、`ctx.transaction` 或从主库提取过 `Found<E>` 后，后续的 `ctx.read_db()?` 改读主库，能读到刚写入的数据。下一个请求恢复读副本。
+
+后台 Task 与 WebSocket 没有这个切换，写后要立即读最新值时直接调用 `ctx.db()?`。
 
 ### 具名连接的迁移与 Seeder
 
-通过 `.migrate_of::<AnalyticsMigrator>("analytics", lock)` 与 `.seed_of::<VisitSeeder>("analytics")` 即可为具名连接独立维护迁移表与演示数据，CLI 命令加上 `--connection analytics` 即可定向操作该库。
+用 `.migrate_of::<AnalyticsMigrator>("analytics", lock)` 登记具名连接的迁移，用 `.seed_of::<VisitSeeder>("analytics")` 登记它的 Seeder。迁移记录存在该库自己的迁移表里。CLI 命令加上 `--connection analytics` 就只操作该库。
 
 ### TiDB 专用连接池会话预设
 
-面向高频短事务的 TiDB 专用具名连接，可按池开启会话预设，在每次建连与重连时自动执行 `SET SESSION transaction_isolation = 'READ-COMMITTED'` 与 `SET SESSION tidb_pessimistic_txn_fair_locking = OFF` 并读回校验 `@@version`、`@@SESSION.transaction_isolation` 与 `@@SESSION.tidb_pessimistic_txn_fair_locking`。公平锁变量不存在（`1193`）或账号没有 `RESTRICTED_VARIABLES_ADMIN`（`1227`，如 TiDB Cloud 普通账号）时，预设只保留隔离级别并跳过公平锁的设置与读回校验，该池按无公平锁状态登记。该能力默认关闭，只作用于显式配置的具名连接，绝不修改任何 `GLOBAL` 变量，也不改变主库及其他未启用连接池的默认行为。
+TiDB 具名连接用来跑高频短事务时，可以开启会话预设，省去每笔事务设置会话的往返。预设默认关闭，只作用于显式配置的具名连接，不修改任何 `GLOBAL` 变量，也不影响主库和其他连接池。
+
+每次建连与重连时，框架执行 `SET SESSION transaction_isolation = 'READ-COMMITTED'` 与 `SET SESSION tidb_pessimistic_txn_fair_locking = OFF`。随后读回 `@@version`、`@@SESSION.transaction_isolation` 与 `@@SESSION.tidb_pessimistic_txn_fair_locking` 做校验。
+
+公平锁变量不存在（`1193`）或账号没有 `RESTRICTED_VARIABLES_ADMIN`（`1227`，如 TiDB Cloud 普通账号）时，预设只设置并校验隔离级别。框架记下该池不支持公平锁变量。
 
 ```toml
 # config/database.toml
@@ -691,11 +724,13 @@ on_failure = "reject"
 | `reject`（默认） | 记录告警并拒绝该连接入池，调用方直接收到建连错误，不放行未校验连接 |
 | `fallback` | 记录告警并将该池降级退回逐笔设置，随后事务照常发送隔离级别与公平锁切换 |
 
-配合 `begin_transaction_with_options(&db, options)`、`CancellableTransaction::begin_with_options(&db, options)` 或 `transaction_for(&db, options, work)` 使用：预设校验通过且本次仅请求 `IsolationLevel::ReadCommitted`（无额外 `access_mode`）时，省去逐笔 `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` 与 `fair_locking` 的 `ON -> OFF -> ON` 共 3 次往返；仍保留逐笔事务登记、取消守卫与异常隔离语义。若池降级到 `fallback`，这些入口自动退回逐笔发送。实现见 [TiDB 会话预设](../src/seaorm/pool/tidb_preset.rs)。
+预设对 `begin_transaction_with_options(&db, options)`、`CancellableTransaction::begin_with_options(&db, options)` 和 `transaction_for(&db, options, work)` 生效。预设校验通过，且本次只请求 `IsolationLevel::ReadCommitted`、没有设置 `access_mode` 时，每笔事务省去 3 次往返：一次 `SET TRANSACTION ISOLATION LEVEL READ COMMITTED`，以及 `fair_locking` 的 `ON -> OFF -> ON` 两次切换。
+
+事务登记、超时取消和异常连接隔离照常工作。实现见 [TiDB 会话预设](../src/seaorm/pool/tidb_preset.rs)。
 
 ## 加密列
 
-手机号、证件号等敏感字段使用 `Encrypted<T>`（数据库列类型设为 `TEXT`），基于 `app.key` 进行带列用途绑定的 AEAD 加密（一列的密文复制到另一列无法解密）：
+手机号、证件号等敏感字段使用 `Encrypted<T>`，数据库列类型设为 `TEXT`。框架用 `app.key` 做 AEAD 加密，并把列用途 `purpose` 绑进密文，一列的密文复制到另一列无法解密。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -726,11 +761,11 @@ fn sealed_phone(ctx: &AppCtx, phone: &str) -> Result<Encrypted<String>, AppErr> 
 }
 ```
 
-`purpose` 按 `<表名>.<列名>` 命名时，轮换主密钥后直接运行 `./app db rekey customers phone` 即可在线分批将旧密钥（`app.previous_keys`）密文重加密为新密钥，直至 `unreadable 0`。
+轮换主密钥后，运行 `./app db rekey customers phone`，把旧密钥（`app.previous_keys`）加密的内容分批改用新密钥加密，服务不用停。输出 `unreadable 0` 后，这一列不再依赖旧密钥。命令默认 `purpose` 是 `<表名>.<列名>`，用了别的名字时加 `--purpose`。
 
 ## 附件列
 
-开启主包 `seaorm-object-store` 特性后，实体可使用 JSON 列类型 `Attachment` 保存对象存储文件的元数据（`key`、`mime`、`bytes`、`filename`），配合 `Multipart` 一步完成流式上传与元数据构造：
+开启主包 `seaorm-object-store` 特性后，实体可用 JSON 列类型 `Attachment` 保存对象存储文件的元数据（`key`、`mime`、`bytes`、`filename`）。`Attachment::store` 流式上传 `Multipart` 收到的文件，并返回要写入该列的值。
 
 <!-- 不编译：doctest 默认未开启 object-store 与 multipart 特性 -->
 ```rust,ignore
@@ -764,11 +799,11 @@ async fn receive(ctx: AppCtx, mut form: Multipart, id: i64) -> Result<Attachment
 }
 ```
 
-对象 `path` 须由服务端生成（勿拼接客户端文件名，详见 [保存上传的文件](OBJECT-STORE.md#保存上传的文件)）；删除数据库行后可在后台 Task 中调用幂等的 `attachment.delete(&stores)` 回收底层存储对象。
+对象 `path` 须由服务端生成，不要拼接客户端文件名，见[保存上传的文件](OBJECT-STORE.md#保存上传的文件)。删除数据库行不会删除对象，在后台 Task 中调用 `attachment.delete(&stores)` 清理，重复调用也会成功。
 
 ## 测试数据
 
-在 `[dev-dependencies]` 开启主包 `testing` 特性后，`kxed::plugins::seaorm::testing` 提供实体数据工厂 `Factory` 与真实数据库单测隔离容器 `TestDatabase`：
+在 `[dev-dependencies]` 开启主包 `testing` 特性后，可使用 `kxed::plugins::seaorm::testing`。`Factory` 批量生成实体数据，`TestDatabase` 在真实数据库服务器上给每个测试建一个独立的库。
 
 <!-- 不编译：测试辅助模块，需开启 testing 特性 -->
 ```rust,ignore
@@ -798,7 +833,7 @@ let temp_db = TestDatabase::create(&admin_url).await?;
 let config = ConfigLoader::testing().with_override("database.url", temp_db.url())?;
 ```
 
-设置环境变量 `KXED_TEST_SEAORM_KEEP_DATABASE=1` 可在测试失败后保留临时库排查现场（SQLite 单测直接使用 `sqlite::memory:` 即可天然隔离）。
+排查失败的测试时，设置环境变量 `KXED_TEST_SEAORM_KEEP_DATABASE=1`。测试结束后不再自动删除临时库，用完要自己删。SQLite 单测直接用 `sqlite::memory:`，每个测试应用都是一个新库。
 
 ## Config
 
@@ -833,8 +868,15 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 
 ### 数据库错误
 
-- **每实例连接数预算**：每个实例占用 `database.max_connections + 1`（含 1 条独立健康探测连接，同库启用 SQL Task 存储另加 `tasks.storage.max_connections` 默认 4，另加各具名连接的 `max_connections`）。多主代理（如 Galera/ProxySQL 轮询多主）会导致库身份核对不一致，请固定连接同一主节点。
-- **`DbErr` 转 `AppErr` 状态码对照**（基于 `ErrorCause::of(&DbErr)` 自动分类，日志脱敏不泄露参数）：
+规划数据库连接数时，每个实例按以下几项相加：
+
+- 主库占 `database.max_connections + 1`，多出的 1 条用于健康探测。
+- 同库启用 SQL Task 存储时，另加 `tasks.storage.max_connections`，默认 4。
+- 每个具名连接另加它自己的 `max_connections`。
+
+经多主代理（如 Galera/ProxySQL 轮询多主）连接时，要固定连接同一主节点。连接落在不同主节点上，库身份核对会不一致：`.within(&txn)` 提交 Task 返回 500 `task_transaction_database_mismatch`，用 `SeaOrmPlugin::from_connection` 时启动失败。
+
+框架用 `ErrorCause::of(&DbErr)` 给 `DbErr` 分类，再按下表转成 `AppErr`。日志不含参数值。
 
 | 数据库错误类别 | 映射状态码与错误码 | 重试分类 |
 |---|---|---|
@@ -849,10 +891,13 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 
 ## 后端
 
-生产一级支持 PostgreSQL、MySQL 8.0+ 与 TiDB，单机与测试支持打包内置的 SQLite：
+生产环境用 PostgreSQL、MySQL 8.0+ 或 TiDB。单机与测试可用 SQLite，它已打包在驱动里。
 
-- **TiDB 自动识别与连接串**：TiDB 复用 `seaorm-mysql` 特性与 `mysql://` 协议，启动时自动识别为 `SqlDialect::TiDb`（可通过 `ctx.db_dialect()?` 读取）。连接 TiDB Cloud 须保持默认悲观事务并开启证书校验：`mysql://<prefix>.root:<password>@<host>:4000/<db>?ssl-mode=VERIFY_IDENTITY`（Dedicated 集群追加 `ssl-ca=<path>`）。
-- **TiDB 需避开的三类写法**：
+TiDB 使用 `seaorm-mysql` 特性与 `mysql://` 协议，启动时自动识别为 `SqlDialect::TiDb`，可用 `ctx.db_dialect()?` 读取。
+
+连接 TiDB Cloud 须保持默认悲观事务并开启证书校验，连接串写成 `mysql://<prefix>.root:<password>@<host>:4000/<db>?ssl-mode=VERIFY_IDENTITY`。Dedicated 集群追加 `ssl-ca=<path>`。
+
+在 TiDB 上避开以下三类写法：
 
 | 写法 | TiDB 行为 | 推荐替代写法 |
 |---|---|---|
@@ -893,11 +938,13 @@ ensure_index_with_comment(
 
 独立建索引时调用 `render_create_index(&stmt, dialect, Some("订单查询"))`，返回 SQL 字符串。MySQL 和 TiDB 会转义注释中的单引号，遇到 NUL 则返回 `DbErr`。SQLite 和 PostgreSQL 会忽略注释。传 `None` 可在所有方言下省略注释。
 
-框架内部表在 MySQL 与 TiDB 上新建时自带中文表、列与索引注释。由于 MySQL 与 TiDB 均不支持原地修改索引注释，存量表的注释迁移与启动探测仅以单条纯元数据 `ALTER TABLE` 补齐缺失的表与列注释，绝不删建已有索引；仅当声明索引缺失时幂等补建带注释索引。
+框架内部表在 MySQL 与 TiDB 上新建时，表、列与索引都带中文注释。对存量表，注释迁移与启动探测用一条只改元数据的 `ALTER TABLE` 补齐缺失的表与列注释。
+
+MySQL 与 TiDB 不能原地修改索引注释，所以已有索引保持原样，不会删掉重建。缺少框架声明的索引时，框架补建并带上注释。
 
 ## State 与 lifecycle
 
-插件启动时建立连接池、探测方言并发布 `DatabaseCapability` 与 `DatabaseConnection`（启动前需自建连接池时调用 `DatabaseConfig::connect` 再传给 `SeaOrmPlugin::from_connection`）：
+插件启动时建立连接池、探测方言，并发布 `DatabaseCapability` 与 `DatabaseConnection`。需要在启动前自建连接池时，调用 `DatabaseConfig::connect`，再把结果传给 `SeaOrmPlugin::from_connection`。
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
@@ -913,18 +960,21 @@ async fn archive_expired(ctx: AppCtx) -> Result<&'static str, AppErr> {
 }
 ```
 
-- **双通道健康探测防误摘流**：后台探测优先走业务池；若业务池被慢查询占满超时，自动切换单条独立探测连接复查，复查正常则保持实例 `/readyz` 可用，仅递增 `kxed_database_pool_exhaustion_total` 告警。
-- **归还回池防脏事务**。连接归还前在 `release_ping_timeout` 内清理未提交事务并校验读写角色，异常或超时连接直接关闭。MySQL 和 TiDB 的 `DatabaseConnection::ping` 取得连接后，如果任务取消或探测失败，连接池丢弃这条连接，避免下一笔事务读到剩余回包。安装了归还检查的池将这类丢弃计入 `kxed_database_release_close_total{reason="error"}`。停机时按 `close_budget` 等待在途连接归还。
+- 后台健康探测先走业务池。业务池被慢查询占满而超时时，改用一条独立的探测连接复查。复查正常则 `/readyz` 保持可用，框架记告警日志并递增 `kxed_database_pool_exhaustion_total`。
+- 连接归还时要在 `release_ping_timeout` 内通过检查，出错或超时就关闭。MySQL 和 TiDB 会先回滚残留事务，PostgreSQL 发现残留事务就关闭连接。
+- 开启 `require_writable` 后，归还检查还会关闭连到 PostgreSQL 备库或 MySQL/TiDB 只读节点的连接。
+- MySQL 和 TiDB 的 `DatabaseConnection::ping` 取得连接后，如果任务取消或探测失败，连接池丢弃这条连接，避免下一笔事务读到剩余回包。安装了归还检查的池将这类丢弃计入 `kxed_database_release_close_total{reason="error"}`。
+- 停机时按 `close_budget` 等待在途连接归还。
 
 ## 慢语句与数据库指标
 
 ### 慢语句日志
 
-将 `database.slow_statement_threshold` 设为非零时长（如 `"500ms"`）后，超出阈值的 SQL 由 `sqlx::query` 按 `database.slow_statement_level` 输出慢查询日志（记录带占位符的 SQL 模板、耗时与行数，绝不打印绑定参数明文）。
+将 `database.slow_statement_threshold` 设为非零时长（如 `"500ms"`）后，耗时达到阈值的 SQL 会写一条慢查询日志。日志 target 是 `sqlx::query`，级别取 `database.slow_statement_level`。内容是带占位符的 SQL、耗时与行数，不含绑定参数的值。
 
 ### 指标
 
-启用 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`，注册 `SeaOrmPlugin` 并建立连接池后，`/metrics` 会导出以下数据库运行指标（并配套 `deploy/observability/prometheus-overload.yaml` 预置告警规则）：
+启用 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`，注册 `SeaOrmPlugin` 并建立连接池后，`/metrics` 会导出以下指标。现成的告警规则在 `deploy/observability/prometheus-overload.yaml`。
 
 | 指标 | 类型 | 标签 | 含义 |
 |---|---|---|---|

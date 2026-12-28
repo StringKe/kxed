@@ -308,7 +308,7 @@ fn order_overlays(id: u64) {
 | `Popconfirm::make(action)` | 低风险操作就地 `alertdialog` 确认（选用见[操作按钮的颜色与二次确认](#操作按钮的颜色与二次确认)），动作参数仅挂在确认按钮上，同页重复时用 `key` 区分，仅在目标匹配且校验通过时收起 |
 | `Popover` | 点击展开非模态 `role="dialog"` 面板，失焦、点击外部或按 Escape 收起 |
 | `HoverCard::make(key, target)` | 悬停或聚焦展开预览卡，默认延时 `--kxed-delay-hover-open`/`close`（0 与 150 ms），可用 `open_delay`/`close_delay` 覆盖 |
-| `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::html`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
+| `Tooltip` | `Tooltip::make(text, component)` 或 `Tooltip::raw_html(text, html)`（亦供 `ActionChrome::tooltip` 复用，见[反馈](#反馈)）。非聚焦目标调 `focusable()`，重复出现设 `key` |
 | `Affix` | 视口吸附容器（`kxed-affix-container`，偏移写 `--kxed-affix-offset`），支持 `StickyTop`、`StickyBottom`、`FixedStart`、`FixedEnd`（默认），固定模式在 `overlay` 层 |
 
 - **滚动与焦点** 把选择器放进有横向滚动条的表格，或放进带滚动区的弹窗后，滚到边缘再打开。验证菜单、气泡与提示箭头仍指向触发器，按 Esc 后焦点回到触发器。自定义外壳不要额外裁切浮层。

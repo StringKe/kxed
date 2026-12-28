@@ -149,7 +149,7 @@ flowchart LR
 - **自动重试**。未显式分类的 `AppErr` 按状态码推导。503 为 `NotExecuted`，其余 5xx 为 `Indeterminate`。持久订阅处理函数返回的这两类错误都包装为 `event_durable_failed`，按 `Indeterminate` 处理。处理函数应能识别重复投递，见[重试分类](../../../docs/reference/SPEC.md#121-跨能力调用一览)。
 - **直接进死信**。不可恢复的校验失败返回 4xx、`Settled` 变体或 `AppErr::invariant`。普通 Task 可用 `#[task(dead_letter, retry = "at_least_once")]` 启用相同策略。
 - **死信长度**。事件名、订阅者名和 `Display` 文本各按字符边界截断至 1024 字节，总长最多 4 KiB。错误格式为 `durable subscriber <订阅者> of <Event> failed: <原因>`。
-- **找不到处理函数**。`HandlerMissing` 与 `EventMismatch` 共用每 10 秒一条的告警。启动时 `RuntimeView` 最多检查 16 页死信和 512 条未结束记录。
+- **找不到处理函数**。`HandlerMissing` 与 `EventMismatch` 共用每 10 秒一条的告警。应用启动时最多检查 16 页死信和 512 条未结束记录。
 - 按 `(订阅者, Event)` 查告警和 `kxed_event_durable_handler_missing_records`。`truncated = true` 表示超出扫描范围。参见[改名规则](../../../docs/reference/SPEC.md#712-跨进程名字与改名)。
 
 ### 事务内发布约定
