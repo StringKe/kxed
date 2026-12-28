@@ -103,10 +103,32 @@
   }
 
   .kxed-tenant-switcher-trigger {
-    max-width: 14rem;
+    max-width: var(--kxed-tenant-trigger-max-width, 14rem);
+    border-color: var(--kxed-tenant-trigger-bd, transparent);
+    padding-inline: var(--kxed-tenant-trigger-px, var(--kxed-space-2));
     overflow: hidden;
+    background: var(--kxed-tenant-trigger-bg, none);
+    font-weight: var(--kxed-tenant-trigger-font-weight, inherit);
     text-overflow: ellipsis;
     white-space: nowrap;
+
+    /* 下拉折角默认不画，外层把 --kxed-tenant-trigger-chevron 设成空字符串才出现。 */
+    &::after {
+      content: var(--kxed-tenant-trigger-chevron, none);
+      flex: none;
+      width: var(--kxed-chevron-size);
+      height: var(--kxed-chevron-size);
+      margin-top: calc(-1 * var(--kxed-chevron-nudge));
+      border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
+      border-bottom: var(--kxed-icon-stroke) solid var(--kxed-muted);
+      rotate: 45deg;
+      transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    }
+
+    &[aria-expanded="true"]::after {
+      margin-top: var(--kxed-chevron-nudge);
+      rotate: -135deg;
+    }
   }
 
   .kxed-user-menu-header {

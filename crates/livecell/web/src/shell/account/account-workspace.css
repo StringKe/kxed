@@ -1,7 +1,7 @@
 @layer foundation, components, patterns, shell;
 
 @layer shell {
-  /* 账户页的工作区布局：顶栏带品牌与返回入口，正文是左侧分组导航加右侧一组卡片。窄屏导航收成一行可横向滚动的条目，卡片单列。 */
+  /* 账户页的工作区布局：顶栏带品牌与返回入口，正文是左侧分组导航加右侧一组卡片。窄屏导航收成一行可横向滚动的条目，卡片单列。这份样式总与 account-form.css 一起加载，卡片外框、头像行与卡片里的表单写在那里。 */
 
   .kxed-account-workspace {
     min-height: 100dvh;
@@ -101,30 +101,8 @@
     grid-column: 2;
   }
 
-  .kxed-account-user {
-    display: flex;
-    align-items: center;
-    gap: var(--kxed-space-2);
+  .kxed-account-workspace .kxed-account-user {
     margin: var(--kxed-space-1) 0 0;
-    color: var(--kxed-muted);
-  }
-
-  .kxed-account-avatar {
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    width: var(--kxed-avatar-size-md);
-    height: var(--kxed-avatar-size-md);
-    border-radius: 50%;
-    background: var(--kxed-primary-light);
-    color: var(--kxed-primary-light-color);
-    font-size: var(--kxed-font-size-sm);
-    font-weight: var(--kxed-font-weight-medium);
-  }
-
-  .kxed-account-user-name {
-    color: var(--kxed-text);
-    font-weight: var(--kxed-font-weight-medium);
   }
 
   .kxed-account-title {
@@ -197,38 +175,9 @@
     }
   }
 
-  .kxed-account-cards {
-    display: grid;
-    gap: var(--kxed-space-4);
-    min-width: 0;
-  }
-
   .kxed-account-card {
-    display: grid;
     gap: var(--kxed-space-3);
-    min-width: 0;
-    scroll-margin-top: 4.5rem;
-    border: 1px solid var(--kxed-divider);
-    border-radius: var(--kxed-radius-md);
     padding: var(--kxed-space-5);
-    background: var(--kxed-surface);
-  }
-
-  /* 卡片自己就是分组，表单不再画分隔线与上下留白。 */
-  .kxed-account-workspace .kxed-account-card {
-    & .kxed-account-form {
-      min-width: 0;
-      padding-block: 0;
-      border-top: 0;
-    }
-
-    & .kxed-account-form-continued {
-      padding-block-start: var(--kxed-space-2);
-    }
-
-    & .kxed-account-form:only-of-type button[type="submit"] {
-      justify-self: start;
-    }
   }
 
   @media (width < 48rem) {
@@ -249,6 +198,7 @@
       position: static;
       display: flex;
       overflow-x: auto;
+      scrollbar-width: var(--kxed-account-nav-scrollbar, auto);
       gap: var(--kxed-space-2);
       padding-bottom: var(--kxed-space-1);
     }

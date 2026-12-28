@@ -253,7 +253,7 @@
   .kxed-sk-stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(var(--kxed-skeleton-min-width), 1fr));
-    gap: var(--kxed-panel-gap, var(--kxed-space-5));
+    gap: var(--kxed-panel-gap, var(--kxed-panel-gap-size, var(--kxed-space-5)));
   }
 
   .kxed-sk-stat {
@@ -313,7 +313,7 @@
   .kxed-sk-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--kxed-panel-gap, var(--kxed-space-5));
+    gap: var(--kxed-panel-gap, var(--kxed-panel-gap-size, var(--kxed-space-5)));
   }
 
   .kxed-sk-note {

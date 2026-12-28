@@ -78,6 +78,7 @@
   .kxed-sub-navigation {
     display: flex;
     align-items: stretch;
+    justify-content: var(--kxed-sub-nav-justify, normal);
     flex-wrap: wrap;
     box-shadow: var(--kxed-tab-rule);
   }
@@ -119,8 +120,7 @@
   }
 
   @media (width < 36rem) {
-    .kxed-sub-navigation,
-    .kxed-app-layout .kxed-sub-navigation {
+    .kxed-sub-navigation {
       flex-wrap: nowrap;
       overflow-x: auto;
       justify-content: flex-start;

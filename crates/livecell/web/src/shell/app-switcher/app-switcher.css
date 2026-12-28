@@ -30,12 +30,13 @@
     display: flex;
     align-items: center;
     gap: var(--kxed-space-2);
-    width: 100%;
-    min-height: var(--kxed-control-height-sm);
+    width: var(--kxed-app-switcher-trigger-width, 100%);
+    height: var(--kxed-app-switcher-trigger-height, auto);
+    min-height: var(--kxed-app-switcher-trigger-height, var(--kxed-control-height-sm));
     border: 1px solid var(--kxed-divider);
     border-radius: var(--kxed-radius);
-    padding: var(--kxed-space-1) var(--kxed-space-2);
-    background: var(--kxed-surface);
+    padding: var(--kxed-app-switcher-trigger-pad, var(--kxed-space-1) var(--kxed-space-2));
+    background: var(--kxed-app-switcher-trigger-bg, var(--kxed-surface));
     color: var(--kxed-bright);
     font: inherit;
     font-weight: var(--kxed-font-weight-medium);
@@ -73,12 +74,12 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    width: var(--kxed-control-height-xs);
-    height: var(--kxed-control-height-xs);
+    width: var(--kxed-app-badge-size, var(--kxed-control-height-xs));
+    height: var(--kxed-app-badge-size, var(--kxed-control-height-xs));
     border-radius: var(--kxed-radius-sm);
     background: var(--kxed-primary);
     color: var(--kxed-primary-fg);
-    font-size: var(--kxed-font-size-xs);
+    font-size: var(--kxed-app-badge-font-size, var(--kxed-font-size-xs));
     font-weight: var(--kxed-font-weight-medium);
     line-height: 1;
   }

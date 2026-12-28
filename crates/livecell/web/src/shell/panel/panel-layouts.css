@@ -28,12 +28,12 @@
 
   /* Mix 侧栏定宽 220px，在 56px 顶栏下沿起排且无上边线，避免双线与错位。 */
   .kxed-panel[data-kxed-layout="mix"] {
-    --kxed-sidebar-width: 13.75rem;
+    --kxed-sidebar-width-size: 13.75rem;
+    --kxed-sidebar-gap: var(--kxed-space-3);
 
     & > .kxed-panel-sidebar {
       top: var(--kxed-topbar-height);
       max-height: calc(100dvh - var(--kxed-topbar-height));
-      gap: var(--kxed-space-3);
     }
 
     &[data-kxed-header="static"] > .kxed-panel-sidebar {
@@ -53,33 +53,16 @@
     }
 
     & .kxed-panel-topbar {
+      --kxed-app-switcher-trigger-width: auto;
+      --kxed-app-switcher-trigger-height: var(--kxed-app-switcher-height);
+      --kxed-app-switcher-trigger-pad: 0 var(--kxed-input-px-xs);
+      --kxed-app-switcher-trigger-bg: var(--kxed-subtle);
+      --kxed-app-badge-size: var(--kxed-icon-button-sm);
+      --kxed-app-badge-font-size: var(--kxed-font-size-2xs);
+
       & .kxed-fly-app-switcher {
         width: auto;
         flex: none;
-      }
-
-      & .kxed-fly-app-switcher-trigger {
-        width: auto;
-        min-height: var(--kxed-app-switcher-height);
-        height: var(--kxed-app-switcher-height);
-        padding: 0 var(--kxed-input-px-xs);
-        gap: var(--kxed-space-2);
-        border: 1px solid var(--kxed-divider);
-        border-radius: var(--kxed-radius);
-        background: var(--kxed-subtle);
-        font-size: var(--kxed-font-size-sm);
-        line-height: var(--kxed-line-height-sm);
-
-        &:hover {
-          background: var(--kxed-default-hover);
-          border-color: var(--kxed-border);
-        }
-      }
-
-      & .kxed-fly-app-badge {
-        width: var(--kxed-icon-button-sm);
-        height: var(--kxed-icon-button-sm);
-        font-size: var(--kxed-font-size-2xs);
       }
     }
   }
@@ -140,6 +123,8 @@
 
   /* AppLayout：登录后无侧栏独立应用页（/account/... 等），顶栏左端 Brand + 轻量返回，正文居中 SubNavigation。 */
   .kxed-app-layout {
+    --kxed-sub-nav-justify: center;
+
     & .kxed-app-back {
       display: inline-flex;
       align-items: center;
@@ -160,10 +145,6 @@
         height: var(--kxed-icon-size-sm);
         flex-shrink: 0;
       }
-    }
-
-    & .kxed-sub-navigation {
-      justify-content: center;
     }
   }
 

@@ -14,6 +14,41 @@
     font-variant-numeric: tabular-nums;
     caret-color: var(--kxed-primary);
     text-rendering: optimizeLegibility;
+
+    /* 侧栏更紧凑，分组标签更克制，与导航条目拉开层次。 */
+    --kxed-sidebar-gap: var(--kxed-space-3);
+    --kxed-navigation-gap: var(--kxed-space-3);
+    --kxed-nav-group-height: auto;
+    --kxed-nav-group-letter-spacing: 0.03em;
+
+    /* 侧栏图标在未激活态退后半档，当前激活项与祖先分支提亮为主色，扫读时视线直接落在当前位置。 */
+    --kxed-nav-icon-color: var(--kxed-muted);
+    --kxed-nav-icon-hover: var(--kxed-text);
+    --kxed-nav-icon-active: var(--kxed-primary-light-color);
+    --kxed-nav-icon-transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+
+    /* 顶栏租户切换器补齐轻量外框与下拉折角，窄屏截断超长租户名，避免挤压搜索框与头像按钮。 */
+    --kxed-tenant-trigger-max-width: 12rem;
+    --kxed-tenant-trigger-px: var(--kxed-space-3);
+    --kxed-tenant-trigger-bd: var(--kxed-divider);
+    --kxed-tenant-trigger-bg: var(--kxed-subtle);
+    --kxed-tenant-trigger-font-weight: var(--kxed-font-weight-medium);
+    --kxed-tenant-trigger-chevron: "";
+
+    /* 后台页只用四档字阶：页面标题 18、区块标题 16、正文 14、辅助 12。 */
+    --kxed-page-heading-font-size: var(--kxed-font-size-lg);
+    --kxed-page-heading-line-height: var(--kxed-line-height-lg);
+
+    --kxed-account-nav-scrollbar: none;
+    --kxed-fly-form-pad: var(--kxed-space-6);
+  }
+
+  @media (width < 48rem) {
+    :where(.kxed-fly) {
+      --kxed-tenant-trigger-max-width: 8rem;
+      --kxed-tenant-trigger-px: var(--kxed-space-2);
+      --kxed-fly-form-pad: var(--kxed-space-4);
+    }
   }
 
   .kxed-fly ::selection {
@@ -23,49 +58,6 @@
   /* 代码编辑器的选区底色由 codeeditor.css 决定；:where 不加特异度。 */
   .kxed-fly :where(:not(.kxed-code-editor))::selection {
     background: color-mix(in srgb, var(--kxed-primary) 20%, transparent);
-  }
-
-  /* 面板画布与侧栏/顶栏背景直接由 panel.css 消费 --kxed-canvas / --kxed-surface 与毛玻璃顶栏。 */
-  .kxed-fly .kxed-panel-content-inner {
-    min-width: 0;
-  }
-
-  /* 侧栏图标在未激活态退后半档，当前激活项与祖先分支提亮为主色，扫读时视线直接落在当前位置。 */
-  .kxed-fly .kxed-nav-item-icon {
-    color: var(--kxed-muted);
-    transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-  .kxed-fly a.kxed-nav-item:hover .kxed-nav-item-icon {
-    color: var(--kxed-text);
-  }
-  .kxed-fly .kxed-nav-item:is([data-kxed-active="true"], [data-kxed-trail="true"]) .kxed-nav-item-icon {
-    color: var(--kxed-primary-light-color);
-  }
-
-  /* 顶栏租户切换器补齐轻量外框与下拉折角，窄屏截断超长租户名，避免挤压搜索框与头像按钮。 */
-  .kxed-fly .kxed-tenant-switcher-trigger {
-    max-inline-size: 12rem;
-    border-color: var(--kxed-divider);
-    padding-inline: var(--kxed-space-3);
-    background: var(--kxed-subtle);
-    font-weight: var(--kxed-font-weight-medium);
-
-    &::after {
-      content: "";
-      flex: none;
-      width: var(--kxed-chevron-size);
-      height: var(--kxed-chevron-size);
-      margin-top: calc(-1 * var(--kxed-chevron-nudge));
-      border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
-      border-bottom: var(--kxed-icon-stroke) solid var(--kxed-muted);
-      rotate: 45deg;
-      transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
-    }
-
-    &[aria-expanded="true"]::after {
-      margin-top: var(--kxed-chevron-nudge);
-      rotate: -135deg;
-    }
   }
 
   .kxed-fly {
@@ -127,20 +119,11 @@
     }
   }
 
-  /* 后台页只用四档字阶：页面标题 18、区块标题 16、正文 14、辅助 12。 */
+  /* 结果页标题与区块标题也按这四档：紧凑分节的标题同样是 16；导入导出页不加载 account-form.css，表单标题在这里定字号。 */
   .kxed-fly {
-    & :is(.kxed-resource-page-heading, .kxed-panel-heading, .kxed-result-title) {
+    & .kxed-result-title {
       font-size: var(--kxed-font-size-lg);
       line-height: var(--kxed-line-height-lg);
-      font-weight: var(--kxed-font-weight-medium);
-    }
-    & :is(.kxed-resource-page-heading, .kxed-panel-heading) {
-      text-wrap: balance;
-      color: var(--kxed-bright);
-    }
-    & :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
-      font-size: var(--kxed-font-size-sm);
-      line-height: var(--kxed-line-height-sm);
     }
     & :is(.kxed-section-header, .kxed-account-form > h2) {
       font-size: var(--kxed-font-size-md);
@@ -161,38 +144,12 @@
     border-radius: var(--kxed-radius-md);
   }
 
-  /* 页面里的表格（独立列表，以及区块、section、详情里的明细表）都收进带圆角的纸面外框，不设 overflow: hidden 以免裁切行内菜单与确认浮层；首尾行单元格补齐内圆角防直角底色刺出。 */
+  /* 页面里的表格（独立列表，以及区块、section、详情里的明细表）都收进带圆角的纸面外框，外框画在 tables.css。 */
   .kxed-fly .kxed-resource-page-body {
-    & .kxed-table-wrap > .kxed-table-scroll {
-      border: 1px solid var(--kxed-divider);
-      border-radius: var(--kxed-radius-md);
-      background-color: var(--kxed-surface);
-    }
-    & .kxed-table-scroll > .kxed-table {
-      border-radius: var(--kxed-radius-md);
-    }
-    & .kxed-table > .kxed-table-head > tr:first-child > :first-child {
-      border-start-start-radius: var(--kxed-radius-md-inner);
-    }
-    & .kxed-table > .kxed-table-head > tr:first-child > :last-child {
-      border-start-end-radius: var(--kxed-radius-md-inner);
-    }
-    & .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :first-child {
-      border-end-start-radius: var(--kxed-radius-md-inner);
-    }
-    & .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :last-child {
-      border-end-end-radius: var(--kxed-radius-md-inner);
-    }
-    & :is(.kxed-table:not(:has(> tfoot)) > tbody, .kxed-table > tfoot) > tr:last-child {
-      border-end-start-radius: var(--kxed-radius-md-inner);
-      border-end-end-radius: var(--kxed-radius-md-inner);
-    }
-    & .kxed-table > tfoot > tr:last-child > :first-child {
-      border-end-start-radius: var(--kxed-radius-md-inner);
-    }
-    & .kxed-table > tfoot > tr:last-child > :last-child {
-      border-end-end-radius: var(--kxed-radius-md-inner);
-    }
+    --kxed-table-border: 1px solid var(--kxed-divider);
+    --kxed-table-radius: var(--kxed-radius-md);
+    --kxed-table-inner-radius: var(--kxed-radius-md-inner);
+    --kxed-table-frame-bg: var(--kxed-surface);
   }
   .kxed-fly {
     & .kxed-table-pagination:has(.kxed-pagination-total) {
@@ -207,7 +164,7 @@
   .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) {
     border: 1px solid var(--kxed-divider);
     border-radius: var(--kxed-radius-md);
-    padding: var(--kxed-space-6);
+    padding: var(--kxed-fly-form-pad);
     background: var(--kxed-surface);
 
     /* 底栏在纸面里面，上方留一条分隔线与字段分开；分组表单的底栏在卡片外面，不画线。 */
@@ -226,7 +183,6 @@
 
   /* 向导拆进表单栅格：上一步、下一步与表单的保存、取消排进同一条底栏。 */
   .kxed-fly .kxed-resource-form:has(> .kxed-wizard) {
-    --kxed-fly-form-pad: var(--kxed-space-6);
     grid-template-columns: max-content minmax(0, 1fr);
     gap: var(--kxed-space-5) 0;
   }
@@ -279,37 +235,9 @@
     border-top: 1px solid var(--kxed-divider);
   }
 
-  /* 登录、注册、两步验证与确认页只有一个表单：去掉顶部分隔线，主提交按钮占满宽度，单列账户页补齐首字头像行样式。 */
-  .kxed-fly .kxed-simple-page {
-    & .kxed-account-form:only-of-type {
-      padding-top: 0;
-      border-top: 0;
-    }
-    & .kxed-account-form:only-of-type button[type="submit"] {
-      justify-self: stretch;
-    }
-    & .kxed-account-user {
-      display: flex;
-      align-items: center;
-      gap: var(--kxed-space-2);
-      margin: 0;
-      color: var(--kxed-muted);
-    }
-    & .kxed-account-user-name {
-      color: var(--kxed-text);
-      font-weight: var(--kxed-font-weight-medium);
-    }
-    & .kxed-account-avatar {
-      display: inline-grid;
-      place-items: center;
-      width: var(--kxed-avatar-size-md);
-      height: var(--kxed-avatar-size-md);
-      border-radius: 50%;
-      background: var(--kxed-primary-light);
-      color: var(--kxed-primary-light-color);
-      font-size: var(--kxed-font-size-sm);
-      font-weight: var(--kxed-font-weight-medium);
-    }
+  /* 登录、注册、两步验证与确认页只有一个表单，提交按钮不论颜色都占满宽度。 */
+  :where(.kxed-fly .kxed-simple-page) {
+    --kxed-account-submit-justify: stretch;
   }
 
   .kxed-fly.kxed-account-page pre {
@@ -394,24 +322,6 @@
     /* 验证码格的字号随尺寸档，由 pin-mask.css 决定；:where 不加特异度。 */
     .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea):where(:not(.kxed-pin-cell)) {
       font-size: var(--kxed-font-size-md);
-    }
-    .kxed-fly {
-      & .kxed-panel {
-        --kxed-panel-gap: var(--kxed-space-4);
-      }
-      & .kxed-account-nav {
-        scrollbar-width: none;
-      }
-      & .kxed-tenant-switcher-trigger {
-        max-inline-size: 8rem;
-        padding-inline: var(--kxed-space-2);
-      }
-    }
-    .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))):not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs))) {
-      padding: var(--kxed-space-4);
-    }
-    .kxed-fly .kxed-resource-form:has(> .kxed-wizard) {
-      --kxed-fly-form-pad: var(--kxed-space-4);
     }
     .kxed-fly .kxed-resource-page-body > .kxed-infolist:is([data-kxed-surface="auto"], [data-kxed-surface="plain"]) {
       /* 写默认档位而不是 --kxed-surface-pad：后者会继承给里面的分节与分组，把它们的内边距一起改掉。 */

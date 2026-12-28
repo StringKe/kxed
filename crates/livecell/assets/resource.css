@@ -35,9 +35,9 @@
     word-break: keep-all;
     margin: 0;
     color: var(--kxed-bright);
-    font-size: var(--kxed-font-size-xl);
+    font-size: var(--kxed-page-heading-font-size, var(--kxed-font-size-xl));
     font-weight: var(--kxed-font-weight-medium);
-    line-height: var(--kxed-line-height-xl);
+    line-height: var(--kxed-page-heading-line-height, var(--kxed-line-height-xl));
     text-wrap: balance;
     overflow-wrap: anywhere;
   }

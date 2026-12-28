@@ -60,6 +60,10 @@
       margin-top: var(--kxed-space-2);
     }
 
+    &:only-of-type button[type="submit"] {
+      justify-self: var(--kxed-account-submit-justify, start);
+    }
+
     &:only-of-type button[type="submit"].kxed-color-primary {
       justify-self: stretch;
     }
@@ -225,10 +229,13 @@
     }
   }
 
-  .kxed-account-card button[type="submit"],
-  .kxed-account-card .kxed-account-form:only-of-type button[type="submit"] {
+  .kxed-account-card button[type="submit"] {
     justify-self: start;
     width: auto;
+  }
+
+  .kxed-account-card .kxed-account-form:only-of-type button[type="submit"] {
+    justify-self: var(--kxed-account-submit-justify, start);
   }
 
   .kxed-account-identifiers {

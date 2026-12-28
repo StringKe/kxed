@@ -6,7 +6,7 @@
   .kxed-navigation {
     display: flex;
     flex-direction: column;
-    gap: var(--kxed-space-4);
+    gap: var(--kxed-navigation-gap, var(--kxed-space-4));
   }
 
   /* 可折叠分组渲染成 button、不可折叠的是 div，border-box 让两者同高同宽。标题定高且文字不换行：折叠收窄途中也只裁切、不会被挤成竖排。 */
@@ -15,7 +15,7 @@
     align-items: center;
     gap: var(--kxed-space-2);
     width: 100%;
-    height: var(--kxed-row-height-dense);
+    height: var(--kxed-nav-group-height, var(--kxed-row-height-dense));
     overflow: hidden;
     padding: var(--kxed-space-1) var(--kxed-space-3);
     border: 0;
@@ -26,21 +26,8 @@
     font-size: var(--kxed-font-size-xs);
     line-height: var(--kxed-line-height-xs);
     font-weight: var(--kxed-font-weight-medium);
+    letter-spacing: var(--kxed-nav-group-letter-spacing, normal);
     text-align: start;
-  }
-
-  /* Fly 后台的侧栏更紧凑：分组标签更克制，与正文导航项拉开明显层次。 */
-  .kxed-fly {
-    & .kxed-navigation {
-      gap: var(--kxed-space-3);
-    }
-
-    & .kxed-nav-group-header {
-      height: auto;
-      padding: var(--kxed-space-1) var(--kxed-space-3);
-      letter-spacing: 0.03em;
-      color: var(--kxed-muted);
-    }
   }
 
   .kxed-nav-group-label {
@@ -147,24 +134,15 @@
     min-height: var(--kxed-row-height-dense);
     padding: var(--kxed-space-1) var(--kxed-space-3);
     border-radius: var(--kxed-radius);
-    color: var(--kxed-text);
+    color: var(--kxed-nav-item-color, var(--kxed-text));
     text-decoration: none;
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
+    font-weight: var(--kxed-font-weight-regular);
     min-width: 0;
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-
-  .kxed-fly .kxed-nav-item {
-    min-height: var(--kxed-row-height-dense);
-    padding: var(--kxed-space-1) var(--kxed-space-3);
-    font-weight: var(--kxed-font-weight-regular);
-
-    &[data-kxed-active="true"] {
-      font-weight: var(--kxed-font-weight-medium);
-    }
   }
 
   span.kxed-nav-item {
@@ -236,6 +214,17 @@
     height: var(--kxed-icon-size-md);
     align-items: center;
     justify-content: center;
+    color: var(--kxed-nav-icon-color, inherit);
+    /* 图标颜色默认跟随条目，条目自己有颜色过渡，再加一份会慢一拍；单独配色时才由外层给出过渡。 */
+    transition: var(--kxed-nav-icon-transition, initial);
+
+    a.kxed-nav-item:hover & {
+      color: var(--kxed-nav-icon-hover, inherit);
+    }
+
+    .kxed-nav-item:is([data-kxed-active="true"], [data-kxed-trail="true"]) & {
+      color: var(--kxed-nav-icon-active, inherit);
+    }
   }
 
   .kxed-nav-item-label {
