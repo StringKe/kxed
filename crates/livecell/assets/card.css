@@ -29,8 +29,12 @@
   --kxed-card-pad: var(--kxed-spacing-xl);
 }
 
-.kxed-card:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
+.kxed-card:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"]) {
   --kxed-card-pad: 0;
+}
+
+.kxed-card:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"]) > .kxed-card-body {
+  padding-block-start: var(--kxed-space-3);
 }
 
 .kxed-card-hoverable {

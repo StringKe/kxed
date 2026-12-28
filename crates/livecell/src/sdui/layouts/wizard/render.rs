@@ -1,7 +1,8 @@
 //! 向导的四段 HTML：步骤条、当前面板、阻挡提示与前后动作。步骤条与动作都走 `$field.*`，runtime 直接消费，不惊动组件。
 
 use super::status::finish_icon;
-use super::{Progress, StepStatus, StepsVariant, Wizard};
+use super::{Progress, Step, StepStatus, StepsVariant, Wizard};
+use crate::sdui::layouts::span::{effective_condition, style_attribute};
 use crate::sdui::schema::nested::collecting;
 use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::{AttrBag, AttrBagExt, ClosureCtx, Lazy, PreEscaped, RenderSink, RenderSsr};
@@ -10,6 +11,7 @@ impl Wizard {
     pub(super) fn render_step_list(
         &self,
         ctx: &ClosureCtx<'_>,
+        steps: &[&Step],
         name: &str,
         dom: &str,
         progress: &Progress,
@@ -27,8 +29,8 @@ impl Wizard {
             attrs = attrs.data(crate::sdui::Size::DATA, size.name());
         }
         let target = ctx.item_path(name);
-        let steps = Lazy::new(|s: &mut RenderSink<'_>| {
-            for (index, step) in self.steps.iter().enumerate() {
+        let step_items = Lazy::new(|s: &mut RenderSink<'_>| {
+            for (index, step) in steps.iter().enumerate() {
                 let selected = index == progress.active;
                 let status = step
                     .status
@@ -45,6 +47,14 @@ impl Wizard {
                 if selected {
                     btn_attrs = btn_attrs.aria("current", "step");
                 }
+                if let Some(condition) = &step.visible_when {
+                    btn_attrs = btn_attrs
+                        .attr("x-data", "{}")
+                        .attr("x-show", condition.expression(ctx));
+                    if !condition.matches_for_x_show(ctx) {
+                        btn_attrs = btn_attrs.attr("style", "display:none");
+                    }
+                }
                 btn_attrs = btn_attrs
                     .data("livecell-click", crate::sdui::FIELD_SELECT)
                     .data(
@@ -54,8 +64,8 @@ impl Wizard {
                     .data("livecell-optimistic", "false");
                 let status_label = self.status_labels.get(status, ctx);
                 let btn_body = Lazy::new(|s2: &mut RenderSink<'_>| {
-                    self.render_indicator(ctx, index, status, s2);
-                    self.render_step_text(ctx, index, &status_label, s2);
+                    self.render_indicator(ctx, step, index, status, s2);
+                    self.render_step_text(ctx, step, &status_label, s2);
                 });
                 crate::view! {
                     <button ..btn_attrs>{btn_body}</button>
@@ -64,7 +74,7 @@ impl Wizard {
             }
         });
         crate::view! {
-            <div ..attrs>{steps}</div>
+            <div ..attrs>{step_items}</div>
         }
         .render_to(sink);
     }
@@ -73,6 +83,7 @@ impl Wizard {
     fn render_indicator(
         &self,
         ctx: &ClosureCtx<'_>,
+        step: &Step,
         index: usize,
         status: StepStatus,
         sink: &mut RenderSink<'_>,
@@ -84,7 +95,7 @@ impl Wizard {
             .render_to(sink);
             return;
         }
-        let icon_html = match &self.steps[index].icon {
+        let icon_html = match &step.icon {
             Some(icon) => Some(icon.get(ctx)),
             None if status == StepStatus::Finish => Some(finish_icon()),
             None => None,
@@ -105,11 +116,10 @@ impl Wizard {
     fn render_step_text(
         &self,
         ctx: &ClosureCtx<'_>,
-        index: usize,
+        step: &Step,
         status_label: &str,
         sink: &mut RenderSink<'_>,
     ) {
-        let step = &self.steps[index];
         let label = step.label.get(ctx);
         let desc = step.description.as_ref().map(|d| d.get(ctx));
         crate::view! {
@@ -128,34 +138,59 @@ impl Wizard {
     pub(super) fn render_panels(
         &self,
         ctx: &ClosureCtx<'_>,
+        steps: &[&Step],
         name: &str,
         dom: &str,
         progress: &Progress,
         sink: &mut RenderSink<'_>,
     ) {
         if collecting(ctx) {
-            for (index, step) in self.steps.iter().enumerate() {
-                let ctx = &ctx.shaped_if(index == progress.active);
-                step.schema.get(ctx).render(ctx, sink);
+            let active_step = steps.get(progress.active).copied();
+            for step in &self.steps {
+                let is_active = active_step.is_some_and(|s| std::ptr::eq(s, step));
+                let step_cond = effective_condition(ctx, step.visible_when.as_ref());
+                let step_ctx = step_cond
+                    .as_ref()
+                    .map(|c| ctx.with_condition(c))
+                    .unwrap_or(*ctx);
+                let step_ctx = step_ctx.shaped_if(is_active);
+                step.schema.get(&step_ctx).render(&step_ctx, sink);
             }
             return;
         }
         let index = progress.active;
-        if let Some(step) = self.steps.get(index) {
-            let panel_id = format!("{dom}-panel-{index}");
-            let labelledby = format!("{dom}-step-{index}");
-            let livecell_key = format!("wizard:{name}:{index}");
+        if let Some(step) = steps.get(index) {
+            let step_cond = effective_condition(ctx, step.visible_when.as_ref());
+            let step_ctx = step_cond
+                .as_ref()
+                .map(|c| ctx.with_condition(c))
+                .unwrap_or(*ctx);
+            let mut attrs = AttrBag::new()
+                .id(format!("{dom}-panel-{index}"))
+                .class(ElementKind::WIZARD_PANEL.default_classes())
+                .role("tabpanel")
+                .aria("labelledby", format!("{dom}-step-{index}"))
+                .data("livecell-key", format!("wizard:{name}:{index}"));
+            let mut declarations = step.columns.declarations(&step_ctx);
+            if !declarations.is_empty() {
+                attrs = attrs.class(ElementKind::GRID.default_classes());
+            }
+            if let Some(condition) = &step.visible_when {
+                attrs = attrs
+                    .attr("x-data", "{}")
+                    .attr("x-show", condition.expression(ctx));
+                if !condition.matches_for_x_show(ctx) {
+                    declarations.push("display:none".to_string());
+                }
+            }
+            if let Some(style) = style_attribute(declarations) {
+                attrs = attrs.attr("style", style);
+            }
             let body = Lazy::new(|s: &mut RenderSink<'_>| {
-                step.schema.get(ctx).render(ctx, s);
+                step.schema.get(&step_ctx).render(&step_ctx, s);
             });
             crate::view! {
-                <div
-                    id={panel_id.as_str()}
-                    class={ElementKind::WIZARD_PANEL.default_classes()}
-                    role="tabpanel"
-                    aria-labelledby={labelledby.as_str()}
-                    data-livecell-key={livecell_key.as_str()}
-                >{body}</div>
+                <div ..attrs>{body}</div>
             }
             .render_to(sink);
         }
@@ -204,6 +239,9 @@ impl Wizard {
             }
             (attrs, self.next_label.get(ctx))
         });
+        if prev.is_none() && next.is_none() {
+            return;
+        }
         crate::view! {
             <div class={ElementKind::WIZARD_ACTIONS.default_classes()}>
                 @if let Some((ref prev_attrs, ref label)) = prev {

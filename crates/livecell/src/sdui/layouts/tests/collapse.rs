@@ -101,7 +101,7 @@ fn headers_draw_the_optional_icon_before_the_title_and_the_chevron_after_it() {
 }
 
 #[test]
-fn separated_marks_every_item_as_its_own_surface() {
+fn separated_marks_only_the_root_surface_without_filled_item_conflict() {
     let html = faq().surface(Surface::Separated).render_to_string();
     assert_eq!(
         html.matches("data-kxed-surface=\"separated\"").count(),
@@ -110,11 +110,44 @@ fn separated_marks_every_item_as_its_own_surface() {
     );
     assert_eq!(
         html.matches("data-kxed-surface=\"filled\"").count(),
-        3,
+        0,
         "{html}"
     );
     let filled = faq().surface(Surface::Filled).render_to_string();
     assert_eq!(filled.matches("data-kxed-surface").count(), 1, "{filled}");
+}
+
+#[test]
+fn empty_extra_slot_omits_has_extra_class_and_conditions_work() {
+    let collapse = Collapse::make("cond")
+        .visible_when(crate::sdui::Condition::field("show_group").checked())
+        .panel(
+            CollapsePanel::make("a", "A")
+                .extra(crate::sdui::TextInput::make("hidden_extra").visible(false))
+                .visible_when(crate::sdui::Condition::field("show_panel").checked())
+                .schema(Schema::new().component(crate::sdui::TextInput::make("secret").required())),
+        );
+    let hidden_html = render(
+        &collapse,
+        &json!({"show_group": false, "show_panel": false}),
+    );
+    assert!(hidden_html.contains("x-show=\""), "{hidden_html}");
+    assert!(hidden_html.contains("display:none"), "{hidden_html}");
+    assert!(
+        !hidden_html.contains("kxed-collapse-has-extra"),
+        "{hidden_html}"
+    );
+    assert!(
+        !hidden_html.contains("kxed-collapse-extra"),
+        "{hidden_html}"
+    );
+    assert_eq!(Collapse::make("off").hidden().render_to_string(), "");
+    let schema = Schema::new().component(collapse);
+    assert!(
+        crate::sdui::Validator::from_schema(schema)
+            .run(&json!({"show_group": true, "show_panel": false, "secret": ""}))
+            .is_empty()
+    );
 }
 
 #[test]

@@ -1,11 +1,20 @@
 //! `Card` 本体：标题、extra、封面、正文子 schema、底部操作、加载骨架、尺寸档、外观与 hoverable 修饰共用一套外壳。加载态直接复用 `Skeleton`，不重复实现骨架屏。
 
-use super::card_style;
-use crate::sdui::schema::{
-    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
-    SchemaSource, Size, Surface,
+use super::{
+    card_condition_builders, card_style, card_visibility_builders, effective_condition,
+    render_children, style_attribute,
 };
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_style};
+use crate::sdui::layouts::GridColumns;
+use crate::sdui::schema::nested::{collecting, collecting_hidden};
+use crate::sdui::schema::{
+    Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
+    SchemaComponent, SchemaNode, SchemaSource, Size, Surface, field_api::component_asset_builders,
+    shape,
+};
+use crate::sdui::{
+    Assets, AttrBag, AttrBagExt, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets,
+    push_style,
+};
 
 const CARD: ElementKind = ElementKind::new("kxed-card");
 const CARD_HOVERABLE: ElementKind = ElementKind::new("kxed-card-hoverable");
@@ -28,6 +37,11 @@ pub struct Card {
     surface: Closure<Surface>,
     hoverable: bool,
     href: Option<Closure<String>>,
+    visible: Closure<bool>,
+    visible_when: Option<Condition>,
+    columns: GridColumns,
+    span: ColumnSpan,
+    assets: Assets,
 }
 
 impl Default for Card {
@@ -50,8 +64,19 @@ impl Card {
             surface: Closure::value(Surface::default()),
             hoverable: false,
             href: None,
+            visible: Closure::value(true),
+            visible_when: None,
+            columns: GridColumns::default(),
+            span: ColumnSpan::default(),
+            assets: Assets::default(),
         }
     }
+
+    component_asset_builders!(assets);
+    crate::sdui::layouts::layout_span_builders!(span);
+    crate::sdui::layouts::layout_columns_builders!(columns);
+    card_visibility_builders!();
+    card_condition_builders!();
 
     closure_builders! {
         title(title: String) => Some;
@@ -101,39 +126,76 @@ impl Card {
     }
 
     fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let mut attrs = AttrBag::new().class(CARD.default_classes());
-        // 样式的基础规则是默认的 md 档，sm 也要写出属性才能与它区分。
-        attrs = attrs.data(Size::DATA, self.size.get(ctx).regular().name());
-        attrs = attrs.data(Surface::DATA, self.surface.get(ctx).name());
+        let cond = effective_condition(ctx, self.visible_when.as_ref());
+        let child_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
+        if !self.visible.get(ctx) {
+            if collecting_hidden(ctx) {
+                render_children(&self.schema, &self.children, &child_ctx, sink);
+                if let Some(footer) = &self.footer {
+                    footer.get(&child_ctx).render(&child_ctx, sink);
+                }
+            }
+            return;
+        }
+        let surface = self.surface.get(&child_ctx);
+        let title = self
+            .title
+            .as_ref()
+            .map(|t| t.get(&child_ctx))
+            .filter(|t| !t.is_empty());
+        let extra = self
+            .extra
+            .as_ref()
+            .map(|e| e.get(&child_ctx))
+            .filter(|e| !e.0.is_empty());
+        let has_header = title.is_some() || extra.is_some();
+        let block = shape::Block::section(has_header, false, false);
+        let _shape = shape::open_as(
+            &child_ctx,
+            block,
+            (surface, false),
+            &self.columns,
+            &self.span,
+        );
+        let mut attrs = AttrBag::new()
+            .class(CARD.default_classes())
+            .data(Size::DATA, self.size.get(&child_ctx).regular().name())
+            .data(Surface::DATA, surface.name());
         if self.hoverable {
             attrs = attrs.class(CARD_HOVERABLE.default_classes());
         }
+        let mut declarations: Vec<String> = self.span.style(&child_ctx).into_iter().collect();
+        if let Some(condition) = &self.visible_when {
+            attrs = attrs
+                .attr("x-data", "{}")
+                .attr("x-show", condition.expression(ctx));
+            if !condition.matches_for_x_show(ctx) {
+                declarations.push("display:none".to_string());
+            }
+        }
+        if let Some(style) = style_attribute(declarations) {
+            attrs = attrs.attr("style", style);
+        }
         let content = Lazy::new(|s: &mut RenderSink<'_>| {
             if let Some(cover) = &self.cover {
-                let html = cover.get(ctx);
-                crate::view! {
-                    <div class={CARD_COVER.default_classes()}>{html}</div>
+                let html = cover.get(&child_ctx);
+                if !html.0.is_empty() {
+                    crate::view! {
+                        <div class={CARD_COVER.default_classes()}>{html}</div>
+                    }
+                    .render_to(s);
                 }
-                .render_to(s);
             }
-            if self.title.is_some() || self.extra.is_some() {
-                self.render_header(ctx, s);
+            if has_header {
+                self.render_header(title.as_deref(), extra.as_ref(), s);
             }
-            self.render_body(ctx, s);
-            if let Some(footer) = &self.footer {
-                let footer_body = Lazy::new(|s2: &mut RenderSink<'_>| {
-                    footer.get(ctx).render(ctx, s2);
-                });
-                crate::view! {
-                    <div class={CARD_FOOTER.default_classes()}>{footer_body}</div>
-                }
-                .render_to(s);
-            }
+            self.render_body(&child_ctx, s);
+            self.render_footer(&child_ctx, s);
         });
         let href = self
             .href
             .as_ref()
-            .map(|href| href.get(ctx))
+            .map(|href| href.get(&child_ctx))
             .filter(|href| !href.is_empty() && crate::url::is_safe_href(href));
         if let Some(href) = href {
             crate::view! {
@@ -147,17 +209,21 @@ impl Card {
             .render_to(sink);
         }
         push_style(sink, card_style());
+        push_assets(sink, &self.assets);
     }
 
-    fn render_header(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let title = self.title.as_ref().map(|t| t.get(ctx));
-        let extra = self.extra.as_ref().map(|e| e.get(ctx));
+    fn render_header(
+        &self,
+        title: Option<&str>,
+        extra: Option<&PreEscaped<String>>,
+        sink: &mut RenderSink<'_>,
+    ) {
         crate::view! {
             <div class={CARD_HEADER.default_classes()}>
-                @if let Some(ref title) = title {
-                    <h2 class={CARD_TITLE.default_classes()} title={title.as_str()}>{title}</h2>
+                @if let Some(title) = title {
+                    <h2 class={CARD_TITLE.default_classes()} title={title}>{title}</h2>
                 }
-                @if let Some(ref extra) = extra {
+                @if let Some(extra) = extra {
                     <div class={CARD_EXTRA.default_classes()}>{PreEscaped(extra.0.as_str())}</div>
                 }
             </div>
@@ -167,21 +233,46 @@ impl Card {
 
     fn render_body(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         let loading = self.loading.get(ctx);
-        let aria_busy = loading.then_some("true");
+        let mut attrs = AttrBag::new().class(CARD_BODY.default_classes());
+        if loading {
+            attrs = attrs.aria("busy", "true");
+        }
+        if let Some(style) = style_attribute(self.columns.declarations(ctx)) {
+            attrs = attrs
+                .class(ElementKind::GRID.default_classes())
+                .attr("style", style);
+        }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
             if loading {
                 s.render(crate::sdui::Skeleton::make().rows(3));
             } else {
-                self.schema.get(ctx).render(ctx, s);
-                for child in &self.children {
-                    child.render(ctx, s);
-                }
+                render_children(&self.schema, &self.children, ctx, s);
             }
         });
         crate::view! {
-            <div class={CARD_BODY.default_classes()} aria-busy=aria_busy>{body}</div>
+            <div ..attrs>{body}</div>
         }
         .render_to(sink);
+    }
+
+    fn render_footer(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let Some(footer) = &self.footer else {
+            return;
+        };
+        if collecting(ctx) {
+            footer.get(ctx).render(ctx, sink);
+            return;
+        }
+        let mut buf = HtmlBuffer::new();
+        let mut inner = RenderSink::new(&mut buf, sink.assets);
+        footer.get(ctx).render(ctx, &mut inner);
+        let html = buf.into_string();
+        if !html.is_empty() {
+            crate::view! {
+                <div class={CARD_FOOTER.default_classes()}>{PreEscaped(html.as_str())}</div>
+            }
+            .render_to(sink);
+        }
     }
 }
 

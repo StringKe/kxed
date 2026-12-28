@@ -125,3 +125,35 @@ fn card_without_title_or_extra_skips_header() {
     assert!(!html.contains("kxed-card-header"), "{html}");
     assert!(html.contains("body"), "{html}");
 }
+
+#[test]
+fn card_skips_empty_header_and_footer_and_supports_layout_builders() {
+    let empty_chrome = Card::make()
+        .title("")
+        .extra(PreEscaped(String::new()))
+        .footer(Schema::new().component(TextInput::make("hidden_footer").visible(false)))
+        .child(TextInput::make("body"))
+        .render_to_string();
+    assert!(!empty_chrome.contains("kxed-card-header"), "{empty_chrome}");
+    assert!(!empty_chrome.contains("kxed-card-footer"), "{empty_chrome}");
+
+    assert_eq!(Card::make().hidden().render_to_string(), "");
+
+    let card = Card::make()
+        .column_span_full()
+        .columns(2u8)
+        .visible_when(crate::sdui::Condition::field("show_card").checked())
+        .child(TextInput::make("required_in_card").required());
+    let html = card.render_to_string();
+    assert!(html.contains("--kxed-span-full:1 / -1"), "{html}");
+    assert!(html.contains("kxed-card-body kxed-grid"), "{html}");
+    assert!(html.contains("--kxed-cols:2"), "{html}");
+    assert!(html.contains("x-show=\""), "{html}");
+    assert!(html.contains("display:none"), "{html}");
+    let schema = Schema::new().component(card);
+    assert!(
+        crate::sdui::Validator::from_schema(schema)
+            .run(&serde_json::json!({"show_card": false, "required_in_card": ""}))
+            .is_empty()
+    );
+}

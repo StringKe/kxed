@@ -118,13 +118,6 @@ impl Section {
         }
     }
 
-    fn render_header_actions(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let ctx = &ctx.shaped_if(false);
-        if let Some(actions) = &self.header_actions {
-            actions.render(ctx, sink);
-        }
-    }
-
     /// `leading_actions` 为真时标题后的操作区排在正文最前面，折叠分节用它；包一层是为了在默认两列的正文里独占一行。
     fn render_body(&self, ctx: &ClosureCtx<'_>, leading_actions: bool, sink: &mut RenderSink<'_>) {
         let body_cond = effective_condition(ctx, self.body_visible_when.as_ref());
@@ -154,13 +147,16 @@ impl Section {
                 let slot_ctx = &ctx.shaped_if(false);
                 if let Some(actions) = &self.header_actions {
                     actions.render_non_empty(slot_ctx, s, |html, inner| {
-                        crate::view! { <div>{PreEscaped(html)}</div> }.render_to(inner);
+                        crate::view! {
+                            <div style="--kxed-span-full:1/-1">{PreEscaped(html)}</div>
+                        }
+                        .render_to(inner);
                     });
                 }
                 if let Some(header) = &self.header {
                     header.render_non_empty(slot_ctx, s, |html, inner| {
                         crate::view! {
-                            <div class="kxed-section-header-extra">{PreEscaped(html)}</div>
+                            <div class="kxed-section-header-extra" style="--kxed-span-full:1/-1">{PreEscaped(html)}</div>
                         }
                         .render_to(inner);
                     });
@@ -209,10 +205,30 @@ impl Section {
         sink: &mut RenderSink<'_>,
     ) {
         let attrs = self.shell_attrs(ctx, modifiers, style, false);
-        let heading = self.show_heading.then(|| self.heading.get(ctx));
-        let mut description = self.description.as_ref().map(|d| d.get(ctx));
-        let has_actions = self.header_actions.is_some();
-        let has_custom_header = self.header.is_some();
+        let heading = self
+            .show_heading
+            .then(|| self.heading.get(ctx))
+            .filter(|text| !text.is_empty());
+        let mut description = self
+            .description
+            .as_ref()
+            .map(|d| d.get(ctx))
+            .filter(|text| !text.is_empty());
+        let slot_ctx = &ctx.shaped_if(false);
+        let mut actions_html = None;
+        if let Some(actions) = &self.header_actions {
+            actions.render_non_empty(slot_ctx, sink, |html, _| {
+                actions_html = Some(html.to_owned());
+            });
+        }
+        let mut custom_header_html = None;
+        if let Some(header) = &self.header {
+            header.render_non_empty(slot_ctx, sink, |html, _| {
+                custom_header_html = Some(html.to_owned());
+            });
+        }
+        let has_actions = actions_html.is_some();
+        let has_custom_header = custom_header_html.is_some();
         let has_header =
             heading.is_some() || description.is_some() || has_actions || has_custom_header;
         let mark = if heading.is_some() && !self.description_inline {
@@ -228,12 +244,6 @@ impl Section {
                 mark.render_schema(ctx, s);
             }
         });
-        let actions = Lazy::new(|s: &mut RenderSink<'_>| self.render_header_actions(ctx, s));
-        let custom_header = Lazy::new(|s: &mut RenderSink<'_>| {
-            if let Some(header) = &self.header {
-                header.render(&ctx.shaped_if(false), s);
-            }
-        });
         crate::view! {
             <section ..attrs>
                 @if has_header {
@@ -242,7 +252,9 @@ impl Section {
                             <div class="kxed-section-title">
                                 @if let Some(ref heading) = heading { <h2>{heading}</h2> }
                                 {title}
-                                @if has_actions { <div class="kxed-section-suffix">{actions}</div> }
+                                @if let Some(ref html) = actions_html {
+                                    <div class="kxed-section-suffix">{PreEscaped(html.as_str())}</div>
+                                }
                             </div>
                         } else {
                             @if let Some(ref heading) = heading { <h2>{heading}</h2> }
@@ -250,8 +262,8 @@ impl Section {
                         @if let Some(ref text) = description {
                             <p class={ElementKind::SECTION_DESCRIPTION.default_classes()}>{text}</p>
                         }
-                        @if has_custom_header {
-                            <div class="kxed-section-header-extra">{custom_header}</div>
+                        @if let Some(ref html) = custom_header_html {
+                            <div class="kxed-section-header-extra">{PreEscaped(html.as_str())}</div>
                         }
                     </div>
                 }
@@ -304,7 +316,11 @@ impl Section {
             ElementKind::SECTION_TOGGLE.default_classes()
         );
         let heading = self.heading.get(ctx);
-        let description = self.description.as_ref().map(|d| d.get(ctx));
+        let description = self
+            .description
+            .as_ref()
+            .map(|d| d.get(ctx))
+            .filter(|text| !text.is_empty());
         crate::view! {
             <summary class={class.as_str()}>
                 <h2>{heading}</h2>

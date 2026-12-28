@@ -1,14 +1,17 @@
 //! Group 与 Stack：照 Mantine 的同名组件，只负责把一组组件排成一行或一列，不带任何 chrome。
 //! 默认值照 Mantine：间距 md，Group 换行、竖向居中、靠起始端，Stack 横向拉伸、靠顶端。只有偏离默认的取值写进 inline 变量，默认外观全由 CSS 给出。
 
-use super::builders::{layout_condition_builders, layout_visibility_builders};
+use super::builders::{
+    layout_children_builders, layout_condition_builders, layout_visibility_builders,
+};
 use super::span::{
-    GridColumns, effective_condition, layouts_style, span_declarations, style_attribute,
+    GridColumns, effective_condition, layouts_style, render_children, span_declarations,
+    style_attribute,
 };
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
-    SchemaSource, Size, field_api::component_asset_builders, shape,
+    SchemaNode, SchemaSource, Size, field_api::component_asset_builders, shape,
 };
 use crate::sdui::widgets::css_length;
 use crate::sdui::{
@@ -67,13 +70,9 @@ macro_rules! flex_layout {
         impl $name {
             component_asset_builders!(assets);
             crate::sdui::layouts::layout_span_builders!(span);
+            layout_children_builders!();
             layout_visibility_builders!();
             layout_condition_builders!();
-
-            pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-                self.schema = schema.into_schema();
-                self
-            }
 
             /// 子组件之间的间距，取 Mantine `theme.spacing` 的同名档，默认 md（16px）；紧凑档与输入档按同名常规档算。
             pub fn gap(mut self, gap: Size) -> Self {
@@ -121,7 +120,7 @@ macro_rules! flex_layout {
                 let child_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
                 if !self.visible.get(ctx) {
                     if collecting_hidden(ctx) {
-                        self.schema.get(&child_ctx).render(&child_ctx, sink);
+                        render_children(&self.schema, &self.children, &child_ctx, sink);
                     }
                     return;
                 }
@@ -150,7 +149,7 @@ macro_rules! flex_layout {
                     attrs = attrs.data("grow", "");
                 }
                 let body = Lazy::new(|s: &mut RenderSink<'_>| {
-                    self.schema.get(&child_ctx).render(&child_ctx, s);
+                    render_children(&self.schema, &self.children, &child_ctx, s);
                 });
                 crate::view! {
                     <div ..attrs>{body}</div>
@@ -172,6 +171,7 @@ macro_rules! flex_layout {
 /// 横排一组组件，照 Mantine Group：默认换行、竖向居中、靠起始端、间距 md。
 pub struct Group {
     schema: SchemaSource,
+    children: Vec<SchemaNode>,
     visible: Closure<bool>,
     visible_when: Option<Condition>,
     span: ColumnSpan,
@@ -189,6 +189,7 @@ impl Group {
     pub fn make() -> Self {
         Self {
             schema: Schema::new().into_schema(),
+            children: Vec::new(),
             visible: Closure::value(true),
             visible_when: None,
             span: ColumnSpan::default(),
@@ -253,6 +254,7 @@ flex_layout!(Group);
 /// 竖排一组组件，照 Mantine Stack：子组件横向拉伸、靠顶端、间距 md。
 pub struct Stack {
     schema: SchemaSource,
+    children: Vec<SchemaNode>,
     visible: Closure<bool>,
     visible_when: Option<Condition>,
     span: ColumnSpan,
@@ -266,6 +268,7 @@ impl Stack {
     pub fn make() -> Self {
         Self {
             schema: Schema::new().into_schema(),
+            children: Vec::new(),
             visible: Closure::value(true),
             visible_when: None,
             span: ColumnSpan::default(),

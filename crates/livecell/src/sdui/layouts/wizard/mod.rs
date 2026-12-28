@@ -12,11 +12,12 @@ pub use position::{WizardPosition, observe_wizard};
 pub use status::{StepStatus, StepsVariant};
 pub use step::Step;
 
-use super::span::{GridColumns, span_declarations, style_attribute, token};
+use super::builders::{layout_condition_builders, layout_visibility_builders};
+use super::span::{GridColumns, effective_condition, span_declarations, style_attribute, token};
 use crate::sdui::schema::derived::{FieldSet, covers};
-use crate::sdui::schema::nested::{collecting, register_rendered};
+use crate::sdui::schema::nested::{collecting, collecting_hidden, register_rendered};
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure, Size,
+    Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, Size, Surface,
     field_api::component_asset_builders, shape,
 };
 use crate::sdui::store::rendered::RenderedCollection;
@@ -34,8 +35,11 @@ pub struct Wizard {
     previous_label: Closure<String>,
     vertical: bool,
     size: Closure<Size>,
+    surface: Closure<Surface>,
     variant: StepsVariant,
     status_labels: StatusLabels,
+    visible: Closure<bool>,
+    visible_when: Option<Condition>,
     span: ColumnSpan,
     assets: Assets,
 }
@@ -59,8 +63,11 @@ impl Wizard {
             previous_label: crate::sdui::i18n::msg("sdui-wizard-back"),
             vertical: false,
             size: Closure::value(Size::Md),
+            surface: Closure::value(Surface::default()),
             variant: StepsVariant::Default,
             status_labels: StatusLabels::default(),
+            visible: Closure::value(true),
+            visible_when: None,
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }
@@ -68,6 +75,14 @@ impl Wizard {
 
     component_asset_builders!(assets);
     crate::sdui::layouts::layout_span_builders!(span);
+    layout_visibility_builders!();
+    layout_condition_builders!();
+
+    /// 容器外观，缺省 `Surface::Auto`：最外层是卡片，嵌在其他容器或资源表单里是无边框分组。
+    pub fn surface(mut self, surface: impl IntoClosure<Surface>) -> Self {
+        self.surface = surface.into_closure();
+        self
+    }
 
     pub fn steps(mut self, steps: impl IntoIterator<Item = Step>) -> Self {
         self.steps.extend(steps);
@@ -123,26 +138,65 @@ impl Wizard {
         self
     }
 
+    pub(super) fn visible_steps(&self, ctx: &ClosureCtx<'_>) -> Vec<&Step> {
+        self.steps
+            .iter()
+            .filter(|step| step.visible.get(ctx))
+            .collect()
+    }
+
+    fn collect_steps(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        for step in &self.steps {
+            let step_cond = effective_condition(ctx, step.visible_when.as_ref());
+            let step_ctx = step_cond
+                .as_ref()
+                .map(|c| ctx.with_condition(c))
+                .unwrap_or(*ctx);
+            step.schema.get(&step_ctx).render(&step_ctx, sink);
+        }
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
-        let name = self.name.get(ctx);
+        let cond = effective_condition(ctx, self.visible_when.as_ref());
+        let wizard_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
+        if !self.visible.get(ctx) {
+            if collecting_hidden(ctx) {
+                self.collect_steps(&wizard_ctx, sink);
+            }
+            return;
+        }
+        let name = self.name.get(&wizard_ctx);
         let dom = token(&name, "wizard");
-        let progress = self.progress(ctx);
-        let block = shape::Block::Steps(self.steps.len());
-        let _shape = shape::open(ctx, block, &GridColumns::default(), &self.span);
-        if !crate::sdui::schema::nested::suppress_side_effects(ctx) {
+        let steps = self.visible_steps(&wizard_ctx);
+        let progress = self.progress(&wizard_ctx, &steps);
+        let surface = self.surface.get(&wizard_ctx);
+        let block = shape::Block::Steps(steps.len());
+        let _shape = shape::open_as(
+            &wizard_ctx,
+            block,
+            (surface, false),
+            &GridColumns::default(),
+            &self.span,
+        );
+        if !crate::sdui::schema::nested::suppress_side_effects(&wizard_ctx) {
             position::report(WizardPosition {
                 step: progress.active,
                 last: progress.last,
             });
         }
         // runtime 的 Next 与 Back 从这次展示的当前步起算，不从 store 里可能领先的目标步起算。
-        if !self.steps.is_empty() {
-            let read = ctx.get(&name).cloned();
+        if !steps.is_empty() {
+            let read = wizard_ctx.get(&name).cloned();
             let shown = progress.active as i64;
-            register_rendered(ctx, &name, RenderedCollection::Cursor { shown, read });
+            register_rendered(
+                &wizard_ctx,
+                &name,
+                RenderedCollection::Cursor { shown, read },
+            );
         }
         let mut attrs = AttrBag::new()
             .class(ElementKind::WIZARD.default_classes())
+            .data(Surface::DATA, surface.name())
             .data("livecell-wizard", &name);
         if self.vertical {
             attrs = attrs.class("kxed-wizard-vertical");
@@ -150,16 +204,25 @@ impl Wizard {
         if let Some(class) = self.variant.class() {
             attrs = attrs.class(class);
         }
-        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
+        let mut declarations = span_declarations(&self.span, &wizard_ctx);
+        if let Some(condition) = &self.visible_when {
+            attrs = attrs
+                .attr("x-data", "{}")
+                .attr("x-show", condition.expression(ctx));
+            if !condition.matches_for_x_show(ctx) {
+                declarations.push("display:none".to_string());
+            }
+        }
+        if let Some(style) = style_attribute(declarations) {
             attrs = attrs.attr("style", style);
         }
         let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.render_step_list(ctx, &name, &dom, &progress, s);
-            self.render_panels(ctx, &name, &dom, &progress, s);
+            self.render_step_list(&wizard_ctx, &steps, &name, &dom, &progress, s);
+            self.render_panels(&wizard_ctx, &steps, &name, &dom, &progress, s);
             if !progress.messages.is_empty() {
                 self.render_errors(&dom, &progress, s);
             }
-            self.render_actions(ctx, &name, &dom, &progress, s);
+            self.render_actions(&wizard_ctx, &name, &dom, &progress, s);
         });
         crate::view! {
             <div ..attrs>{body}</div>
@@ -170,8 +233,8 @@ impl Wizard {
     }
 
     /// Next 始终可点：runtime 直接消费 `$field.next`，组件拦不到点击，禁用按钮只会让用户停在原地又看不到原因。目标步越过未通过校验的步时在这里夹回来并交出那一步的文案。
-    fn progress(&self, ctx: &ClosureCtx<'_>) -> Progress {
-        let last = self.steps.len().saturating_sub(1);
+    fn progress(&self, ctx: &ClosureCtx<'_>, steps: &[&Step]) -> Progress {
+        let last = steps.len().saturating_sub(1);
         let requested = self
             .stored_step(ctx)
             .unwrap_or_else(|| self.active.get(ctx))
@@ -179,8 +242,8 @@ impl Wizard {
         let skip_all = self.skippable.get(ctx);
         let mut active = requested;
         let mut messages = Vec::new();
-        for index in 0..requested {
-            let found = self.messages_at(index, ctx, skip_all);
+        for (index, step) in steps.iter().take(requested).enumerate() {
+            let found = step.messages(ctx, skip_all);
             if found.is_empty() {
                 continue;
             }
@@ -189,7 +252,7 @@ impl Wizard {
             break;
         }
         if messages.is_empty() {
-            active = self.first_invalid_step(ctx).unwrap_or(active);
+            active = self.first_invalid_step(ctx, steps).unwrap_or(active);
         }
         Progress {
             active,
@@ -199,7 +262,7 @@ impl Wizard {
     }
 
     /// 提交后服务端校验错误落在的第一步。其余步的字段不进 DOM，错误只有切到那一步才看得见，提交失败时回到出错步骤；当前步自己有错时不换步。
-    fn first_invalid_step(&self, ctx: &ClosureCtx<'_>) -> Option<usize> {
+    fn first_invalid_step(&self, ctx: &ClosureCtx<'_>, steps: &[&Step]) -> Option<usize> {
         if collecting(ctx) {
             return None;
         }
@@ -209,7 +272,7 @@ impl Wizard {
         }
         let owns = |index: usize| {
             let mut fields = FieldSet::default();
-            fields.source(self.steps[index].schema.clone());
+            fields.source(steps[index].schema.clone());
             fields.entries(ctx).iter().any(|entry| {
                 invalid
                     .iter()
@@ -219,22 +282,15 @@ impl Wizard {
         let shown = self
             .stored_step(ctx)
             .unwrap_or_else(|| self.active.get(ctx));
-        if self.steps.get(shown).is_some() && owns(shown) {
+        if steps.get(shown).is_some() && owns(shown) {
             return None;
         }
-        (0..self.steps.len()).find(|&index| owns(index))
+        (0..steps.len()).find(|&index| owns(index))
     }
 
     fn stored_step(&self, ctx: &ClosureCtx<'_>) -> Option<usize> {
         ctx.get(&self.name.get(ctx))
             .and_then(serde_json::Value::as_u64)
             .map(|value| value as usize)
-    }
-
-    fn messages_at(&self, index: usize, ctx: &ClosureCtx<'_>, skip_all: bool) -> Vec<String> {
-        self.steps
-            .get(index)
-            .map(|step| step.messages(ctx, skip_all))
-            .unwrap_or_default()
     }
 }

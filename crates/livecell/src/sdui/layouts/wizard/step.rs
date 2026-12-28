@@ -1,7 +1,11 @@
 //! 向导的一步：自己的 schema、可选的图标与描述，以及进入下一步之前要满足的规则。规则复用字段旁边声明的同一份 `Rule`，HTML 约束与服务端判定因此不会各自漂移。
 
 use super::StepStatus;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
+use crate::sdui::layouts::builders::{layout_condition_builders, layout_visibility_builders};
+use crate::sdui::layouts::span::GridColumns;
+use crate::sdui::schema::{
+    Closure, ClosureCtx, Condition, IntoClosure, IntoSchema, Schema, SchemaSource,
+};
 use crate::sdui::{AsField, PreEscaped, Validator};
 
 pub struct Step {
@@ -12,6 +16,9 @@ pub struct Step {
     pub(super) validator: Validator,
     pub(super) skippable: Closure<bool>,
     pub(super) status: Option<Closure<StepStatus>>,
+    pub(super) visible: Closure<bool>,
+    pub(super) visible_when: Option<Condition>,
+    pub(super) columns: GridColumns,
 }
 
 impl Step {
@@ -24,8 +31,15 @@ impl Step {
             validator: Validator::new(),
             skippable: Closure::value(false),
             status: None,
+            visible: Closure::value(true),
+            visible_when: None,
+            columns: GridColumns::default(),
         }
     }
+
+    crate::sdui::layouts::layout_columns_builders!(columns);
+    layout_visibility_builders!();
+    layout_condition_builders!();
 
     /// 覆盖从步进进度推出的状态，例如服务端判定这一步的异步处理失败。
     pub fn status(mut self, status: impl IntoClosure<StepStatus>) -> Self {

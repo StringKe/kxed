@@ -308,3 +308,82 @@ fn layout_css_isolates_modal_and_drawer_grids_to_container_width_and_supports_fu
         "容器查询必须排在视口 @media 之后并完整覆盖 <48rem / >=48rem / >=62rem / >=75rem / <36rem，防止外层视口规则挤窄窄弹窗/抽屉内栅格"
     );
 }
+
+#[test]
+fn fieldset_skips_empty_legend_and_group_stack_support_children_and_fused_conditions() {
+    let fieldset = crate::sdui::layouts::Fieldset::make("")
+        .child(TextInput::make("a"))
+        .render_to_string();
+    assert!(!fieldset.contains("<legend>"), "{fieldset}");
+
+    let group = Group::make()
+        .child(TextInput::make("first"))
+        .children([crate::sdui::SchemaNode::component(TextInput::make(
+            "second",
+        ))])
+        .render_to_string();
+    assert!(
+        group.contains("name=\"first\"") && group.contains("name=\"second\""),
+        "{group}"
+    );
+
+    let stack = Stack::make()
+        .child(TextInput::make("top"))
+        .children([crate::sdui::SchemaNode::component(TextInput::make(
+            "bottom",
+        ))])
+        .render_to_string();
+    assert!(
+        stack.contains("name=\"top\"") && stack.contains("name=\"bottom\""),
+        "{stack}"
+    );
+
+    let fused = FusedGroup::make()
+        .visible_when(crate::sdui::Condition::field("enable_fused").checked())
+        .child(TextInput::make("code").required());
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let state = json!({"enable_fused": false});
+    let html = fused.render_schema_to_string(&render_ctx(&errors, &state, &viewer));
+    assert!(html.contains("x-show=\""), "{html}");
+    assert!(html.contains("display:none"), "{html}");
+    let schema = Schema::new().component(fused);
+    assert!(
+        crate::sdui::Validator::from_schema(schema)
+            .run(&json!({"enable_fused": false, "code": ""}))
+            .is_empty()
+    );
+}
+
+#[test]
+fn section_collapsed_if_false_stays_static_and_empty_header_slots_are_omitted() {
+    let static_html = Section::make("Profile")
+        .collapsed_if(false)
+        .render_to_string();
+    assert!(static_html.contains("<section "), "{static_html}");
+    assert!(!static_html.contains("<details "), "{static_html}");
+
+    let collapsed_html = Section::make("Profile")
+        .collapsed_if(true)
+        .render_to_string();
+    assert!(collapsed_html.contains("<details "), "{collapsed_html}");
+
+    let empty_header = Section::make("")
+        .description("")
+        .header(TextInput::make("h1").visible(false))
+        .header_actions(TextInput::make("h2").visible(false))
+        .child(TextInput::make("body_field"))
+        .render_to_string();
+    assert!(
+        !empty_header.contains("kxed-section-header"),
+        "{empty_header}"
+    );
+    assert!(
+        !empty_header.contains("kxed-section-suffix"),
+        "{empty_header}"
+    );
+    assert!(
+        empty_header.contains("name=\"body_field\""),
+        "{empty_header}"
+    );
+}

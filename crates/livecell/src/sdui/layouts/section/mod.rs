@@ -159,7 +159,6 @@ impl Section {
 
     pub fn collapsed_if(mut self, collapsed: impl IntoClosure<bool>) -> Self {
         self.collapsed = collapsed.into_closure();
-        self.collapsible = Closure::value(true);
         self
     }
 

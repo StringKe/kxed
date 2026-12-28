@@ -112,7 +112,9 @@ impl Fieldset {
         });
         crate::view! {
             <fieldset ..attrs>
-                <legend>{legend}</legend>
+                @if !legend.is_empty() {
+                    <legend>{legend}</legend>
+                }
                 <div ..body_attrs>{body}</div>
             </fieldset>
         }

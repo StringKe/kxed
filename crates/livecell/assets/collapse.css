@@ -12,7 +12,7 @@
 }
 
 /* contained：描边与圆角来自 surface.css，Mantine 的这一档没有底色。圆角取描边内侧。 */
-.kxed-collapse:is([data-kxed-surface="card"], [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)) {
+.kxed-collapse:is([data-kxed-surface="card"], [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) *)) {
   --kxed-collapse-open-bg: var(--kxed-collapse-filled);
   --kxed-collapse-radius: var(--kxed-radius-md-inner);
   --kxed-collapse-rule: 1px;
@@ -26,7 +26,7 @@
 }
 
 /* default 与嵌套的 auto。 */
-.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item {
+.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"]) > .kxed-collapse-item {
   border-block-end: 1px solid var(--kxed-divider);
 }
 
@@ -119,8 +119,18 @@ details.kxed-collapse-panel {
   background: var(--kxed-collapse-filled);
 }
 
+.kxed-collapse-has-extra {
+  display: flex;
+  align-items: flex-start;
+}
+
+.kxed-collapse-has-extra > .kxed-collapse-panel {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .kxed-collapse-has-extra > .kxed-collapse-panel > .kxed-collapse-header {
-  padding-inline-end: calc(var(--kxed-collapse-extra-width, calc(var(--kxed-space-8) + var(--kxed-space-7) - var(--kxed-space-4) - var(--kxed-space-2))) + var(--kxed-space-2) + var(--kxed-collapse-pad-x));
+  padding-inline-end: var(--kxed-space-2);
 }
 
 .kxed-collapse-header:focus-visible {
@@ -170,13 +180,12 @@ details.kxed-collapse-panel {
 }
 
 .kxed-collapse-extra {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: var(--kxed-collapse-pad-x);
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
   min-height: var(--kxed-collapse-row);
+  padding-inline-end: var(--kxed-collapse-pad-x);
 }
 
 .kxed-collapse-disabled > .kxed-collapse-header {

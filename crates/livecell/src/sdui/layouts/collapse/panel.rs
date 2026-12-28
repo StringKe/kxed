@@ -2,10 +2,10 @@
 
 use crate::sdui::PreEscaped;
 use crate::sdui::icons::IntoIcon;
-use crate::sdui::layouts::builders::layout_visibility_builders;
+use crate::sdui::layouts::builders::{layout_condition_builders, layout_visibility_builders};
 use crate::sdui::layouts::span::state_segment;
 use crate::sdui::schema::{
-    Closure, IntoClosure, IntoSchema, IntoSchemaSlot, Schema, SchemaSlot, SchemaSource,
+    Closure, Condition, IntoClosure, IntoSchema, IntoSchemaSlot, Schema, SchemaSlot, SchemaSource,
 };
 
 pub struct CollapsePanel {
@@ -17,6 +17,7 @@ pub struct CollapsePanel {
     pub(super) extra: Option<SchemaSlot>,
     pub(super) disabled: Closure<bool>,
     pub(super) visible: Closure<bool>,
+    pub(super) visible_when: Option<Condition>,
 }
 
 impl CollapsePanel {
@@ -31,6 +32,7 @@ impl CollapsePanel {
             extra: None,
             disabled: Closure::value(false),
             visible: Closure::value(true),
+            visible_when: None,
         }
     }
 
@@ -67,6 +69,7 @@ impl CollapsePanel {
     }
 
     layout_visibility_builders!();
+    layout_condition_builders!();
 
     pub fn key(&self) -> &str {
         &self.key

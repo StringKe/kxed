@@ -238,3 +238,37 @@ fn steps_number_themselves_and_expose_layout_variants() {
     assert!(nav.contains("data-kxed-size=\"sm\""), "{nav}");
     assert!(!plain.contains("data-kxed-size"), "{plain}");
 }
+
+#[test]
+fn wizard_omits_empty_actions_sets_surface_and_supports_visibility_and_step_columns() {
+    let single = Wizard::make("solo")
+        .surface(crate::sdui::Surface::Plain)
+        .visible_when(crate::sdui::Condition::field("show_wizard").checked())
+        .steps([
+            Step::make("Only")
+                .columns(2u8)
+                .visible_when(crate::sdui::Condition::field("show_step").checked())
+                .schema(Schema::new().component(TextInput::make("name").required())),
+            Step::make("HiddenStep").hidden(),
+        ]);
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let state = json!({"show_wizard": false, "show_step": false});
+    let html = crate::sdui::strip_kx_anchors(
+        &single.render_schema_to_string(&render_ctx(&errors, &state, &viewer)),
+    );
+    assert!(html.contains("data-kxed-surface=\"plain\""), "{html}");
+    assert!(!html.contains("kxed-wizard-actions"), "{html}");
+    assert!(!html.contains("HiddenStep"), "{html}");
+    assert!(html.contains("kxed-wizard-panel kxed-grid"), "{html}");
+    assert!(html.contains("--kxed-cols:2"), "{html}");
+    assert!(html.contains("x-show=\""), "{html}");
+    assert!(html.contains("display:none"), "{html}");
+    assert_eq!(Wizard::make("off").hidden().render_to_string(), "");
+    let schema = Schema::new().component(single);
+    assert!(
+        crate::sdui::Validator::from_schema(schema)
+            .run(&json!({"show_wizard": true, "show_step": false, "name": ""}))
+            .is_empty()
+    );
+}

@@ -1,4 +1,4 @@
-/* 容器外观：Section、Fieldset、Card、Collapse、Tabs 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边与 md 圆角，无阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled 或 auto 容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 components.css 之后。 */
+/* 容器外观：Section、Fieldset、Card、Collapse、Tabs、Wizard 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边与 md 圆角，无阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled、separated、auto 或独立宿主容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 components.css 之后。 */
 .kxed-section {
   --kxed-surface-pad: var(--kxed-space-5);
 }
@@ -12,12 +12,13 @@
   --kxed-surface-pad: var(--kxed-space-4);
 }
 
-.kxed-infolist {
+.kxed-infolist,
+.kxed-wizard {
   --kxed-surface-pad: var(--kxed-space-5);
 }
 
 [data-kxed-surface="card"],
-[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *) {
+[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) *) {
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
@@ -29,7 +30,7 @@
 }
 
 .kxed-fieldset[data-kxed-surface="card"],
-.kxed-fieldset[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *) {
+.kxed-fieldset[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) *) {
   background: var(--kxed-body);
 }
 
@@ -39,22 +40,22 @@
 }
 
 /* 无框分组没有上内边距，标题与正文的间隔由 legend 自己给。 */
-.kxed-fieldset:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > legend {
+.kxed-fieldset:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"]) > legend {
   margin-block-end: var(--kxed-spacing-sm);
 }
 
 /* 根元素自带内边距的容器：有外框时才留白，各组件用 --kxed-surface-pad 调整。 */
-:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):is(
+:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist, .kxed-wizard):is(
     [data-kxed-surface="card"],
     [data-kxed-surface="filled"],
-    [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
+    [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) *)
   ) {
   padding: var(--kxed-surface-pad);
 }
 
 /* 没有外框的相邻分组之间用细分隔线区分。 */
-:is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"])
-  + :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
+:is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"])
+  + :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="separated"], [data-kxed-surface="auto"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) [data-kxed-surface="auto"]) {
   border-block-start: 1px solid var(--kxed-divider);
   padding-block-start: var(--kxed-space-4);
 }
