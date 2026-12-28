@@ -99,7 +99,7 @@ export function resizeColumnByKey(event: KeyboardEvent, resizer: HTMLElement): b
   const width = Math.max(MIN_COL_WIDTH, Math.round(th.getBoundingClientRect().width + step))
   event.preventDefault()
   applyColumnWidth(table, th, width)
-  saveColumnWidth(table, resizer.getAttribute('data-kxed-col-resize') || '', width)
+  saveColumnWidth(table, resizer.getAttribute('data-kxed-col-resize') ?? '', width)
   return true
 }
 
@@ -126,7 +126,7 @@ export function restoreTableWidths(table: HTMLTableElement) {
   for (let i = 0; i < handles.length; i += 1) {
     const handle = handles[i]
     const th = handle.closest('th')
-    const colKey = handle.getAttribute('data-kxed-col-resize') || ''
+    const colKey = handle.getAttribute('data-kxed-col-resize') ?? ''
     if (!th || !colKey || !Object.hasOwn(widths, colKey)) continue
     const target = Math.max(MIN_COL_WIDTH, Math.round(widths[colKey]))
     const px = `${target}px`
@@ -220,7 +220,7 @@ function extractPrimaryCellText(cell: HTMLElement): string {
   let out = ''
   for (const node of Array.from(cell.childNodes)) {
     if (node instanceof Element && node.matches('.kxed-table-description, .kxed-sr-only, button, [data-kxed-copy], [data-livecell-copy]')) continue
-    const piece = (node.textContent || '').trim()
+    const piece = (node.textContent ?? '').trim()
     if (!piece) continue
     out = out ? `${out} ${piece}` : piece
   }
@@ -315,7 +315,7 @@ export function updateSelectionStats(table: HTMLTableElement) {
         existing.sum += parsed.value
         existing.decimals = Math.max(existing.decimals, parsed.decimals)
       } else {
-        sums.set(colIdx, { label: labels.get(colIdx) || '', sum: parsed.value, decimals: parsed.decimals })
+        sums.set(colIdx, { label: labels.get(colIdx) ?? '', sum: parsed.value, decimals: parsed.decimals })
       }
     }
   }

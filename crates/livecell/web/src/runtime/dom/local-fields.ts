@@ -72,7 +72,7 @@ export function handleLocalDensityChange(target: EventTarget | null): boolean {
   if (typeof window !== 'undefined' && typeof window.history?.replaceState === 'function') {
     try {
       const url = new URL(window.location.href)
-      const def = input.dataset.kxedDensityDefault || ''
+      const def = input.dataset.kxedDensityDefault ?? ''
       if (!value || value === def) url.searchParams.delete(param)
       else url.searchParams.set(param, value)
       window.history.replaceState(window.history.state, '', url.toString())

@@ -12,7 +12,7 @@ function harness(inflight) {
   const failed = []
   const remounts = []
   const pump = {
-    connectEventId: '',
+    connection: { eventId: '' },
     pending: (id) => (id === inflight?.eventId ? inflight : undefined),
     activeEventId: () => inflight?.eventId ?? '',
     failActive: (id, error) => failed.push({ id, error }),

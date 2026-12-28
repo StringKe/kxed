@@ -32,8 +32,8 @@ export function fieldValue(input: BindableElement): unknown {
   const checkbox = input instanceof HTMLInputElement && input.type === 'checkbox' && input.dataset.livecellValue === 'array'
   const radio = input instanceof HTMLInputElement && input.type === 'radio' && input.dataset.livecellValue !== 'tags' && input.dataset.livecellValue !== 'array'
   if (!checkbox && !radio) return controlGroupValue([input])
-  const scope = checkbox ? input.closest<HTMLElement>('[data-livecell-field]') : input.closest<HTMLElement>('[data-livecell-field]') || (input as HTMLInputElement).form || document
-  const candidates = scope?.querySelectorAll<HTMLInputElement>(`input[type="${checkbox ? 'checkbox' : 'radio'}"]`) || []
+  const scope = checkbox ? input.closest<HTMLElement>('[data-livecell-field]') : (input.closest<HTMLElement>('[data-livecell-field]') ?? (input as HTMLInputElement).form ?? document)
+  const candidates = scope?.querySelectorAll<HTMLInputElement>(`input[type="${checkbox ? 'checkbox' : 'radio'}"]`) ?? []
   const group = Array.from(candidates).filter((candidate) => sameControlGroup(candidate, input))
   return group.length === 0 ? (checkbox ? [] : undefined) : controlGroupValue(group)
 }

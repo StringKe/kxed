@@ -11,17 +11,17 @@ export async function ensureBundle(name: string) {
   const script = document.head.querySelector(`script[data-kxed-asset="${key}"]`)
   if (script && !script.hasAttribute('data-kxed-ready') && document.readyState !== 'complete') {
     await new Promise<void>((resolve) => {
+      const listening = new AbortController()
+      const { signal } = listening
       const done = () => {
         clearTimeout(timeout)
-        window.removeEventListener('load', done)
-        script.removeEventListener('load', done)
-        script.removeEventListener('error', done)
+        listening.abort()
         resolve()
       }
       const timeout = setTimeout(done, ASSET_LOAD_TIMEOUT_MS)
-      script.addEventListener('load', done, { once: true })
-      script.addEventListener('error', done, { once: true })
-      window.addEventListener('load', done, { once: true })
+      script.addEventListener('load', done, { signal })
+      script.addEventListener('error', done, { signal })
+      window.addEventListener('load', done, { signal })
     })
   }
   const order = isComponentBundle(name) ? 'before_alpine' : 'application'

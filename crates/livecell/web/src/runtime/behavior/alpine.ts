@@ -28,11 +28,11 @@ function painted(element: HTMLElement): boolean {
 }
 
 export function focusTarget(refs: AlpineMagics['$refs'], panel: string, focus: string): HTMLElement | null {
-  const element = refs[panel] || null
+  const element = refs[panel] ?? null
   if (focus === 'panel') return element
-  if (focus === 'entry') return entryTarget(element || undefined) || null
+  if (focus === 'entry') return entryTarget(element ?? undefined) ?? null
   if (focus === 'first') return element ? visibleFocusables(element)[0] || element : null
-  return refs[focus] || null
+  return refs[focus] ?? null
 }
 
 // x-transition 进场要到下一帧才去掉面板的 display: none，此前 focus() 不生效。$nextTick 可能早于这一帧，所以目标还没有布局盒时逐帧重取再聚焦；进场被取消时最多等 FOCUS_FRAMES 帧。
@@ -133,7 +133,7 @@ export function releaseOpen(scope: Element | Document, replace: () => void) {
 
 // 嵌在菜单或对话框里的下拉各占一层，顶层下拉共用 document。
 export function openScope(element: Element): Element | Document {
-  return element.parentElement?.closest('[role=menu],[role=dialog],[role=alertdialog]') || element.ownerDocument
+  return element.parentElement?.closest('[role=menu],[role=dialog],[role=alertdialog]') ?? element.ownerDocument
 }
 
 export interface CompletedDetail {

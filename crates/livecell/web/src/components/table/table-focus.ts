@@ -9,8 +9,9 @@ const FOCUSABLE_SCROLL = `${TABLE_SCROLL}, .kxed-fly-pat-table-wrap, .kxed-infol
 export const tableFocusPlugin: KxedPlugin = {
   name: 'kxed:table-focus',
   setup() {
-    document.addEventListener('focusin', handleTableFocus)
-    return () => document.removeEventListener('focusin', handleTableFocus)
+    const lifetime = new AbortController()
+    document.addEventListener('focusin', handleTableFocus, { signal: lifetime.signal })
+    return () => lifetime.abort()
   },
 }
 

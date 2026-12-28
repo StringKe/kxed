@@ -7,7 +7,7 @@ function linkAround(editor: Jodit): HTMLAnchorElement | null {
   let node: Node | null = editor.s.current()
   if (!node) {
     const range: Range | undefined = editor.s.range
-    node = range && range.startContainer.nodeType === 1 ? (range.startContainer.childNodes[range.startOffset] ?? range.startContainer) : null
+    node = range?.startContainer.nodeType === 1 ? (range.startContainer.childNodes[range.startOffset] ?? range.startContainer) : null
   }
   for (; node && node !== editor.editor; node = node.parentNode) if ((node as Element).localName === 'a') return node as HTMLAnchorElement
   return null
@@ -59,6 +59,7 @@ export function targetControl(targets: LinkTargets, text: Text, ctor: JoditStati
       // 返回 false 时 Jodit 才展开下拉：点的是按钮本身。
       if (!key) return false
       applyTarget(editor, targets, key === REMOVE ? null : key.slice('kxed:='.length), selectedImage())
+      return undefined
     },
   }
 }

@@ -51,7 +51,7 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
   const key = event.key
   const tab = event.target instanceof Element ? event.target.closest<HTMLElement>(TAB) : null
   if (key === 'Delete') {
-    if (!tab || tab.getAttribute('aria-keyshortcuts') !== 'Delete') return
+    if (tab?.getAttribute('aria-keyshortcuts') !== 'Delete') return
     event.preventDefault()
     ;(tab.nextElementSibling as HTMLElement | null)?.click()
     return
@@ -96,12 +96,13 @@ export const tabsPlugin: KxedPlugin = {
       const element = (detail as { element?: unknown } | null)?.element
       if (element instanceof Element) sync(element)
     })
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', whole, { once: true })
+    const lifetime = new AbortController()
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', whole, { once: true, signal: lifetime.signal })
     else whole()
     return () => {
       disposeDirective()
       disposeMorph()
-      document.removeEventListener('DOMContentLoaded', whole)
+      lifetime.abort()
       invalid?.disconnect()
     }
   },

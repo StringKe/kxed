@@ -75,7 +75,7 @@ function isLocalHref(href: string): boolean {
 // 本地记录读不出、格式不对或存储不可用时从空列表开始；标签栏只是浏览便利，不影响页面本身。
 export function readTabs(key: string): OpenedTab[] {
   try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) || '[]')
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]')
     if (!Array.isArray(parsed)) return []
     return parsed.filter((tab): tab is OpenedTab => !!tab && typeof tab.path === 'string' && typeof tab.href === 'string' && typeof tab.title === 'string' && isLocalHref(tab.href))
   } catch {

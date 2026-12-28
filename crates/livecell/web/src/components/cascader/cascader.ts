@@ -29,7 +29,7 @@ export const cascaderPlugin: KxedPlugin = {
       const option = event.target.closest<HTMLElement>('[data-kxed-path]')
       if (!option || !root.contains(option) || option.getAttribute('aria-disabled') === 'true') return
       const check = event.target.closest<HTMLElement>('[data-kxed-check]')
-      const request = cascaderRequest(root.dataset.livecellCascader || '', option.dataset, check?.dataset.kxedCheck)
+      const request = cascaderRequest(root.dataset.livecellCascader ?? '', option.dataset, check?.dataset.kxedCheck)
       if (request) void kxed.request.batch(request).catch(() => {})
     })
   },

@@ -135,7 +135,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
     const panel = self.$refs.panel
     if (!panel) return
     panel.querySelectorAll<HTMLElement>('[data-kxed-app-folder]').forEach((folder) => {
-      const key = folder.dataset.kxedAppFolder || ''
+      const key = folder.dataset.kxedAppFolder ?? ''
       if (key && !manualFolders.has(key)) {
         manualFolders.set(key, folder.dataset.kxedFolderOpen === 'true')
       }
@@ -151,14 +151,14 @@ export function appSwitcher(): Component<AppSwitcherState> {
     let matchedCount = 0
 
     panel.querySelectorAll<HTMLElement>('[data-kxed-app-item]').forEach((item) => {
-      const hay = (item.dataset.kxedAppSearch || '').toLowerCase()
+      const hay = (item.dataset.kxedAppSearch ?? '').toLowerCase()
       const matched = !searching || hay.includes(needle)
       item.hidden = !matched
       if (matched) matchedCount += 1
     })
 
     panel.querySelectorAll<HTMLElement>('[data-kxed-app-folder]').forEach((folder) => {
-      const key = folder.dataset.kxedAppFolder || ''
+      const key = folder.dataset.kxedAppFolder ?? ''
       const hasMatch = Array.from(folder.querySelectorAll<HTMLElement>('[data-kxed-app-item]')).some((item) => !item.hidden)
       if (searching) {
         folder.hidden = !hasMatch
@@ -275,7 +275,7 @@ export function appSwitcher(): Component<AppSwitcherState> {
       const target = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
       const folder = target?.closest<HTMLElement>('[data-kxed-app-folder]')
       if (!folder) return
-      const key = folder.dataset.kxedAppFolder || ''
+      const key = folder.dataset.kxedAppFolder ?? ''
       const next = folder.dataset.kxedFolderOpen !== 'true'
       if (key) manualFolders.set(key, next)
       setFolderVisual(folder, next)

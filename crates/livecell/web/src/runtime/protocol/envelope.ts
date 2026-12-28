@@ -10,8 +10,8 @@ interface WirePageState {
 }
 
 export function createWireMessage(command: Command, state: WirePageState, eventId: string, empty: Record<string, never>): WireMessage {
-  const updates = command.dispatch?.updates || (command.operation === 'update' ? [{ path: command.target, value: command.payload.value }] : [])
-  const calls = command.dispatch?.calls || (command.operation === 'call' ? [{ method: command.target, params: command.payload === empty ? [] : [command.payload], metadata: {} }] : [])
+  const updates = command.dispatch?.updates ?? (command.operation === 'update' ? [{ path: command.target, value: command.payload.value }] : [])
+  const calls = command.dispatch?.calls ?? (command.operation === 'call' ? [{ method: command.target, params: command.payload === empty ? [] : [command.payload], metadata: {} }] : [])
   return {
     version: 1,
     connection: state.connection,

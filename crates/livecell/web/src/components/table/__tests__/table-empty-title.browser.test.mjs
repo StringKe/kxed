@@ -56,7 +56,7 @@ const hits = (page, cell) =>
 
 const wide = { width: 1280, height: 800 }
 const narrow = { width: 390, height: 800 }
-for (const [name, viewport, options] of [
+for (const [name, viewport, options] of /** @type {Array<[string, object, object]>} */ ([
   ['宽屏', wide, {}],
   ['宽屏固定列', wide, { pin: true }],
   ['宽屏 rtl', wide, { dir: 'rtl' }],
@@ -64,7 +64,7 @@ for (const [name, viewport, options] of [
   ['窄屏固定列', narrow, { pin: true }],
   ['窄屏卡片', narrow, { stack: true }],
   ['窄屏卡片固定列', narrow, { stack: true, pin: true }],
-]) {
+])) {
   test(`${name}：空值占位的链接与动作按钮铺满标题格，不越到相邻格`, async () => {
     await within(table(options), viewport, async (page) => {
       for (const id of ['empty', 'action']) assert.deepEqual(await hits(page, `#cell-${id}`), Array(4).fill(id))
@@ -85,10 +85,10 @@ for (const [name, viewport, options] of [
   })
 }
 
-for (const [name, viewport, options] of [
+for (const [name, viewport, options] of /** @type {Array<[string, object, object]>} */ ([
   ['宽屏', wide, {}],
   ['窄屏卡片', narrow, { stack: true }],
-]) {
+])) {
   test(`${name}：铺满点击区不改列宽、行高与占位位置，没标记的链接只有文字可点`, async () => {
     await within(table(options), viewport, async (page) => {
       const measure = () => page.locator('td, .kxed-cell-empty').evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()))

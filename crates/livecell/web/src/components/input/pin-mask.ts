@@ -37,7 +37,7 @@ function pinEvent(root: HTMLElement, event: Event) {
   if (cell.disabled || cell.readOnly) return
   const cells = Array.from(root.querySelectorAll<HTMLInputElement>(CELL))
   const index = cells.indexOf(cell)
-  const kind = root.dataset.livecellPin || 'number'
+  const kind = root.dataset.livecellPin ?? 'number'
   const sync = () => {
     const value = cells.map((entry) => entry.value).join('')
     writeCarrier(root.querySelector<HTMLInputElement>(CARRIER), value, value.length === cells.length)
@@ -54,7 +54,7 @@ function pinEvent(root: HTMLElement, event: Event) {
   if (event.type === 'focusin') return cell.select()
   if (event.type === 'paste') {
     event.preventDefault()
-    const characters = pinCharacters(kind, (event as ClipboardEvent).clipboardData?.getData('text') || '')
+    const characters = pinCharacters(kind, (event as ClipboardEvent).clipboardData?.getData('text') ?? '')
     if (characters.length > 0) fill(characters.length >= cells.length ? 0 : index, characters)
     return
   }
@@ -112,7 +112,7 @@ export function parseMask(pattern: string): MaskToken[] {
 function slotAccepts(slot: 'digit' | 'letter' | 'any', character: string): boolean {
   if (slot === 'digit') return /^[0-9]$/.test(character)
   if (slot === 'letter') return /^[A-Za-z]$/.test(character)
-  const code = character.codePointAt(0) || 0
+  const code = character.codePointAt(0) ?? 0
   return !(code <= 0x1f || (code >= 0x7f && code <= 0x9f))
 }
 
@@ -181,7 +181,7 @@ function commitMask(input: HTMLInputElement, tokens: readonly MaskToken[], raw: 
   }
   const slots = tokens.filter((token) => 'slot' in token).length
   const carried = input.dataset.kxedMaskUnmasked === undefined ? formatted : raw
-  writeCarrier(input.parentElement?.querySelector<HTMLInputElement>(CARRIER) || null, carried, raw.length === slots)
+  writeCarrier(input.parentElement?.querySelector<HTMLInputElement>(CARRIER) ?? null, carried, raw.length === slots)
 }
 
 // 光标紧邻分隔字面量（如 `) `、`-`）右侧时，原生退格只会删掉字面量随后又被补回；这里跨过字面量直接删除前一个槽位字符。
@@ -205,7 +205,7 @@ function maskBackspace(input: HTMLInputElement, tokens: readonly MaskToken[], ev
   input.setSelectionRange(at, at)
   const slots = tokens.filter((token) => 'slot' in token).length
   const carried = input.dataset.kxedMaskUnmasked === undefined ? formatted : nextRaw
-  writeCarrier(input.parentElement?.querySelector<HTMLInputElement>(CARRIER) || null, carried, nextRaw.length === slots)
+  writeCarrier(input.parentElement?.querySelector<HTMLInputElement>(CARRIER) ?? null, carried, nextRaw.length === slots)
 }
 
 // 拦截粘贴以绕过浏览器 maxlength 对带分隔符长文本的提前截断。
@@ -226,7 +226,7 @@ function maskEvent(field: HTMLElement, event: Event) {
   if (event.target !== field) return
   const input = field as HTMLInputElement
   if (input.disabled || input.readOnly) return
-  const tokens = parseMask(input.dataset.livecellMask || '')
+  const tokens = parseMask(input.dataset.livecellMask ?? '')
   if (event.type === 'keydown') return maskBackspace(input, tokens, event as KeyboardEvent)
   if (event.type === 'paste') return maskPaste(input, tokens, event as ClipboardEvent)
   if (event.type !== 'input' || (event as InputEvent).isComposing) return
@@ -240,7 +240,7 @@ function maskEvent(field: HTMLElement, event: Event) {
 export function syncCarriers(scope: Element) {
   for (const input of scope.querySelectorAll<HTMLInputElement>('input[data-livecell-mask]')) {
     if (!needsCarrierSync(input)) continue
-    const tokens = parseMask(input.dataset.livecellMask || '')
+    const tokens = parseMask(input.dataset.livecellMask ?? '')
     const raw = extractMask(tokens, input.value)
     commitMask(input, tokens, raw, Array.from(raw).length)
   }

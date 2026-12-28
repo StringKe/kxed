@@ -22,38 +22,40 @@ export function claimPostReplay(command: ActiveCommand) {
 // 服务端经 capability 下发 command_timeout，浏览器据此给每条命令留够服务端的最坏应答时间。
 // 首条命令发出时取一次，失败后的下一条命令再取；未下发 command_timeout_ms 时 remaining 为 null，沿用固定 8s 节拍。
 export class CommandDeadline {
-  private timeout: number | null = null
-  private requested = false
+  readonly #capabilities: () => Promise<KxedCapabilities>
+  // 单调时钟：期限只比较差值，系统时钟回拨时 Date.now() 会让剩余预算虚增、队列停很久。
+  readonly #now: () => number
+  #timeout: number | null = null
+  #requested = false
 
-  constructor(
-    private readonly capabilities: () => Promise<KxedCapabilities>,
-    // 单调时钟：期限只比较差值，系统时钟回拨时 Date.now() 会让剩余预算虚增、队列停很久。
-    private readonly now: () => number = () => performance.now(),
-  ) {}
+  constructor(capabilities: () => Promise<KxedCapabilities>, now: () => number = () => performance.now()) {
+    this.#capabilities = capabilities
+    this.#now = now
+  }
 
   prepare() {
-    if (this.requested) return
-    this.requested = true
+    if (this.#requested) return
+    this.#requested = true
     // 取不到 capability 只影响期限精度，命令照常按固定节拍执行。
     void Promise.resolve()
-      .then(() => this.capabilities())
+      .then(() => this.#capabilities())
       .then(
         (capabilities) => {
           const timeout = capabilities.limits?.command_timeout_ms
-          if (timeout) this.timeout = timeout
+          if (timeout) this.#timeout = timeout
         },
         () => {
-          this.requested = false
+          this.#requested = false
         },
       )
   }
 
   started() {
-    return this.now()
+    return this.#now()
   }
 
   // rounds 是预算里留给服务端的 command_timeout 轮数，默认按等锁与执行各一轮。
   remaining(command: ActiveCommand, rounds = 2): number | null {
-    return this.timeout === null ? null : command.sentAt + rounds * this.timeout + SERVER_BUDGET_MARGIN_MS - this.now()
+    return this.#timeout === null ? null : command.sentAt + rounds * this.#timeout + SERVER_BUDGET_MARGIN_MS - this.#now()
   }
 }

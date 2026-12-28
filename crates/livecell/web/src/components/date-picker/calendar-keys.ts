@@ -134,10 +134,11 @@ export const calendarKeysPlugin: KxedPlugin = {
             }),
           ]
         : []
-    document.addEventListener('keydown', onKeydown)
+    const lifetime = new AbortController()
+    document.addEventListener('keydown', onKeydown, { signal: lifetime.signal })
     return () => {
       pendingFocus = null
-      document.removeEventListener('keydown', onKeydown)
+      lifetime.abort()
       for (const dispose of disposers) dispose()
     }
   },

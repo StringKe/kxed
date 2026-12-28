@@ -13,11 +13,11 @@ interface AuditBudget {
 }
 
 export class LivecellResponseError extends Error {
-  constructor(
-    readonly path: string,
-    reason: string,
-  ) {
+  readonly path: string
+
+  constructor(path: string, reason: string) {
     super(`Invalid Livecell response at ${path}: ${reason}`)
+    this.path = path
     this.name = 'LivecellResponseError'
   }
 }

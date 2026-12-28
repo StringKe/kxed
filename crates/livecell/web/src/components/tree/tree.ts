@@ -44,7 +44,7 @@ export const treePlugin: KxedPlugin = {
       for (const other of items(tree)) if (other !== item) delete other.dataset.kxedDrop
       item.dataset.kxedDrop = position
       if (event.type !== 'drop') return
-      const target = item.dataset.kxedTreeId || ''
+      const target = item.dataset.kxedTreeId ?? ''
       const id = dragging.id
       clearDrag(tree, drag)
       void kxed.request.call(prefix + '.$move', [id, target, position]).catch(() => {})
@@ -61,7 +61,7 @@ export const treePlugin: KxedPlugin = {
 function ownItem(tree: HTMLElement, target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element)) return null
   const item = target.closest<HTMLElement>(ITEM)
-  return item && item.closest(TREE) === tree ? item : null
+  return item?.closest(TREE) === tree ? item : null
 }
 
 // 正在离场的子层已经收起，键盘漫游与拖拽落点都跳过它。
@@ -72,7 +72,7 @@ function items(tree: HTMLElement): HTMLElement[] {
 function info(item: HTMLElement): TreeItemInfo {
   const expanded = item.getAttribute('aria-expanded')
   return {
-    id: item.dataset.kxedTreeId || '',
+    id: item.dataset.kxedTreeId ?? '',
     level: Number(item.getAttribute('aria-level')) || 1,
     expanded: expanded === null ? null : expanded === 'true',
   }
@@ -93,14 +93,14 @@ function keydown(kxed: KxedBrowser, tree: HTMLElement, item: HTMLElement | null,
   } else {
     const row = Array.from(item.children).find((child) => child.classList.contains('kxed-tree-row'))
     const checkbox = action.target === 'checkbox' ? row?.querySelector<HTMLElement>('.kxed-tree-checkbox[data-livecell-click]') : null
-    const target = checkbox || row?.querySelector<HTMLElement>('.kxed-tree-label[data-livecell-click]')
+    const target = checkbox ?? row?.querySelector<HTMLElement>('.kxed-tree-label[data-livecell-click]')
     if (target) target.click()
   }
 }
 
 function dragStart(tree: HTMLElement, item: HTMLElement | null, event: DragEvent, drag: { current: Dragging | null }) {
   if (!item || tree.dataset.kxedTreeDraggable !== 'true' || item.getAttribute('draggable') !== 'true') return
-  const id = item.dataset.kxedTreeId || ''
+  const id = item.dataset.kxedTreeId ?? ''
   drag.current = { tree, item, id }
   item.dataset.kxedDragging = 'true'
   if (event.dataTransfer) {
@@ -110,7 +110,7 @@ function dragStart(tree: HTMLElement, item: HTMLElement | null, event: DragEvent
 }
 
 function hover(item: HTMLElement, event: DragEvent) {
-  const row = Array.from(item.children).find((child) => child.classList.contains('kxed-tree-row')) || item
+  const row = Array.from(item.children).find((child) => child.classList.contains('kxed-tree-row')) ?? item
   const rect = row.getBoundingClientRect()
   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
   return dropPosition(event.clientY - rect.top, rect.height)

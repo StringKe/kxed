@@ -37,7 +37,7 @@ export const reorderPlugin: KxedPlugin = {
         // 行内的链接、图片与选中文字也会冒出 dragstart，那不是在拖行。
         if (!row || (!handle && row.getAttribute('draggable') !== 'true')) return
         clear()
-        dragging = { container, action, row, handle, index: index(row), key: row.dataset.livecellReorderKey || '', target: null }
+        dragging = { container, action, row, handle, index: index(row), key: row.dataset.livecellReorderKey ?? '', target: null }
         row.dataset.kxedDragging = 'true'
         const transfer = (event as DragEvent).dataTransfer
         if (transfer) {

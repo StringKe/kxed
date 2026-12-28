@@ -15,7 +15,7 @@ function setupDeferredAlpine(root) {
   }
   let triggerAlpineInit = null
   delete globalThis.window.Alpine
-  const origAdd = globalThis.document.addEventListener
+  const origAdd = globalThis.document.addEventListener.bind(globalThis.document)
   globalThis.document.addEventListener = (name, handler, options) => {
     if (name === 'alpine:init') {
       triggerAlpineInit = () => {

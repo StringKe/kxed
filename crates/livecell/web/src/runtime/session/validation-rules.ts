@@ -46,7 +46,7 @@ function passes(rule: ClientRule, value: unknown): boolean {
     case 'max':
       return !Number.isFinite(limit) || ((n) => n !== undefined && n <= limit)(numberOf(value, text))
     case 'pattern':
-      return matchesPattern(String(rule.value ?? ''), text)
+      return matchesPattern(String((rule.value as string | undefined) ?? ''), text)
     case 'email':
       return isEmail(text)
     case 'url':

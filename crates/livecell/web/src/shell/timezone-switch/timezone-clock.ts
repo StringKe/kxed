@@ -35,7 +35,7 @@ function detectBrowserTimeZone(override?: string): string | undefined {
 function resolveLocalZoneLabel(root: Element | null, localTz: string): string {
   if (root) {
     for (const opt of root.querySelectorAll<HTMLElement>('[data-kxed-timezone-option]')) {
-      const iana = normalizeTimeZone(opt.getAttribute('data-kxed-timezone-option') || '')
+      const iana = normalizeTimeZone(opt.getAttribute('data-kxed-timezone-option') ?? '')
       if (iana && iana === localTz) {
         const label = (opt.querySelector('.kxed-menu-label')?.textContent ?? opt.textContent ?? '').trim()
         if (label) return label
@@ -59,7 +59,7 @@ export function updateTimezoneClocks(scope: ParentNode = document, nowMs = Date.
   const localTz = detectBrowserTimeZone(browserTimeZone)
 
   for (const clock of clocks) {
-    const selectedTz = normalizeTimeZone(clock.getAttribute(TZ_ATTR) || undefined)
+    const selectedTz = normalizeTimeZone(clock.getAttribute(TZ_ATTR) ?? undefined)
     const primaryText = formatFullDateTime(instant, locale, selectedTz)
     if (clock.textContent !== primaryText) clock.textContent = primaryText
 

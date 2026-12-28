@@ -116,32 +116,76 @@ function runningAnimations(element: HTMLElement): Animation[] {
 }
 
 export class ModalStack {
-  private readonly active: StackEntry[] = []
-  private readonly leaving = new Set<StackEntry>()
-  private readonly scrollLock = new ScrollLock()
-  private inertPage: HTMLElement | null = null
-  private ownerDoc: Document | null = null
+  readonly #active: StackEntry[] = []
+  readonly #leaving = new Set<StackEntry>()
+  readonly #scrollLock = new ScrollLock()
+  #inertPage: HTMLElement | null = null
+  #ownerDoc: Document | null = null
 
-  private ensureCurrentDocument() {
+  #ensureCurrentDocument() {
     const current = typeof document !== 'undefined' ? document : null
-    if (this.ownerDoc === current) return
-    this.ownerDoc = current
-    this.active.length = 0
-    this.leaving.clear()
-    this.inertPage = null
+    if (this.#ownerDoc === current) return
+    this.#ownerDoc = current
+    this.#active.length = 0
+    this.#leaving.clear()
+    this.#inertPage = null
+  }
+
+  #sync() {
+    if (this.#active.length === 0) {
+      if (this.#inertPage) {
+        this.#inertPage.removeAttribute('inert')
+        this.#inertPage = null
+      }
+      return
+    }
+    const baseZ = baseOverlayZ()
+    for (let i = 0; i < this.#active.length; i += 1) {
+      const entry = this.#active[i]
+      if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = String(baseZ + i * 2)
+    }
+    let topModal: StackEntry | null = null
+    for (let i = this.#active.length - 1; i >= 0; i -= 1) {
+      if (this.#active[i].modal) {
+        topModal = this.#active[i]
+        break
+      }
+    }
+    const page = typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
+    if (topModal) {
+      if (page && !containsNode(page, topModal.element)) {
+        page.setAttribute('inert', '')
+        this.#inertPage = page
+      } else if (this.#inertPage && this.#inertPage !== page) {
+        this.#inertPage.removeAttribute('inert')
+        this.#inertPage = null
+      }
+      for (const entry of this.#active) {
+        const active = entry === topModal || containsNode(entry.element, topModal.element)
+        if ('inert' in entry.element) entry.element.inert = !active
+      }
+      return
+    }
+    if (this.#inertPage) {
+      this.#inertPage.removeAttribute('inert')
+      this.#inertPage = null
+    }
+    for (const entry of this.#active) {
+      if ('inert' in entry.element) entry.element.inert = false
+    }
   }
 
   push(options: StackEntryOptions): StackEntry {
-    this.ensureCurrentDocument()
-    const existing = this.active.find((item) => item.element === options.element)
+    this.#ensureCurrentDocument()
+    const existing = this.#active.find((item) => item.element === options.element)
     if (existing) return existing
     // 每次打开发一次事件，遮罩守卫据此记下表单打开时的快照，服务端回写不会把它洗成「未修改」。
     options.element.dispatchEvent?.(new CustomEvent(OPENED_EVENT, { bubbles: true }))
-    for (const item of this.leaving) {
+    for (const item of this.#leaving) {
       if (item.element === options.element) {
-        this.leaving.delete(item)
-        this.active.push(item)
-        this.sync()
+        this.#leaving.delete(item)
+        this.#active.push(item)
+        this.#sync()
         return item
       }
     }
@@ -154,29 +198,29 @@ export class ModalStack {
       borrowedStack: false,
       suspended: false,
     }
-    this.active.push(entry)
+    this.#active.push(entry)
     portalIn(entry)
-    this.sync()
+    this.#sync()
     return entry
   }
 
   remove(entry: StackEntry | null | undefined, waitLeave = false) {
-    this.ensureCurrentDocument()
+    this.#ensureCurrentDocument()
     if (!entry) return
-    const index = this.active.indexOf(entry)
-    if (index >= 0) this.active.splice(index, 1)
+    const index = this.#active.indexOf(entry)
+    if (index >= 0) this.#active.splice(index, 1)
     if (entry.element.inert) entry.element.inert = false
-    this.sync()
+    this.#sync()
     const finalize = () => {
-      this.leaving.delete(entry)
-      if (this.active.includes(entry)) return
+      this.#leaving.delete(entry)
+      if (this.#active.includes(entry)) return
       if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = ''
       portalOut(entry)
     }
     if (waitLeave && entry.placeholder) {
       const animations = runningAnimations(entry.element)
       if (animations.length > 0) {
-        this.leaving.add(entry)
+        this.#leaving.add(entry)
         void Promise.allSettled(animations.map((animation) => animation.finished)).then(finalize)
         return
       }
@@ -185,38 +229,38 @@ export class ModalStack {
   }
 
   isTop(entry: StackEntry | null | undefined): boolean {
-    this.ensureCurrentDocument()
-    if (!entry || this.active.length === 0) return false
-    return this.active[this.active.length - 1] === entry
+    this.#ensureCurrentDocument()
+    if (!entry || this.#active.length === 0) return false
+    return this.#active[this.#active.length - 1] === entry
   }
 
   hasModal(): boolean {
-    this.ensureCurrentDocument()
-    return this.active.some((entry) => entry.modal)
+    this.#ensureCurrentDocument()
+    return this.#active.some((entry) => entry.modal)
   }
 
   // 登记打开时要锁背景滚动的浮层。runtime.js 与组件脚本包各带一份模块，模块变量互相看不到，登记只能放在两边共用的这个实例上，否则一边会把另一边的锁误关。
   lockScrollOn(selector: string, options?: ScrollLockOptions) {
-    this.scrollLock.register(selector, options)
+    this.#scrollLock.register(selector, options)
   }
 
   syncScrollLock() {
-    this.scrollLock.sync()
+    this.#scrollLock.sync()
   }
 
   scheduleScrollLock() {
-    this.scrollLock.schedule()
+    this.#scrollLock.schedule()
   }
 
   // patch 前把已移入 Portal 的节点临时归位，让 kxed-view-patcher 在原位差量更新后再移回 Portal。
   suspendPortals() {
-    this.ensureCurrentDocument()
-    for (const entry of Array.from(this.leaving)) {
-      this.leaving.delete(entry)
+    this.#ensureCurrentDocument()
+    for (const entry of Array.from(this.#leaving)) {
+      this.#leaving.delete(entry)
       if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = ''
       portalOut(entry)
     }
-    for (const entry of this.active) {
+    for (const entry of this.#active) {
       if (entry.placeholder) {
         portalOut(entry)
         entry.suspended = true
@@ -225,10 +269,10 @@ export class ModalStack {
   }
 
   resumePortals() {
-    for (let i = this.active.length - 1; i >= 0; i -= 1) {
-      const entry = this.active[i]
+    for (let i = this.#active.length - 1; i >= 0; i -= 1) {
+      const entry = this.#active[i]
       if (entry.element.isConnected === false) {
-        this.active.splice(i, 1)
+        this.#active.splice(i, 1)
         continue
       }
       if (entry.suspended) {
@@ -236,64 +280,20 @@ export class ModalStack {
         portalIn(entry)
       }
     }
-    this.sync()
+    this.#sync()
   }
 
   reset() {
-    for (const entry of [...this.active, ...this.leaving]) {
+    for (const entry of [...this.#active, ...this.#leaving]) {
       if (entry.element.inert) entry.element.inert = false
       if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = ''
       portalOut(entry)
     }
-    this.active.length = 0
-    this.leaving.clear()
-    if (this.inertPage) {
-      this.inertPage.removeAttribute('inert')
-      this.inertPage = null
-    }
-  }
-
-  private sync() {
-    if (this.active.length === 0) {
-      if (this.inertPage) {
-        this.inertPage.removeAttribute('inert')
-        this.inertPage = null
-      }
-      return
-    }
-    const baseZ = baseOverlayZ()
-    for (let i = 0; i < this.active.length; i += 1) {
-      const entry = this.active[i]
-      if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = String(baseZ + i * 2)
-    }
-    let topModal: StackEntry | null = null
-    for (let i = this.active.length - 1; i >= 0; i -= 1) {
-      if (this.active[i].modal) {
-        topModal = this.active[i]
-        break
-      }
-    }
-    const page = typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
-    if (topModal) {
-      if (page && !containsNode(page, topModal.element)) {
-        page.setAttribute('inert', '')
-        this.inertPage = page
-      } else if (this.inertPage && this.inertPage !== page) {
-        this.inertPage.removeAttribute('inert')
-        this.inertPage = null
-      }
-      for (const entry of this.active) {
-        const active = entry === topModal || containsNode(entry.element, topModal.element)
-        if ('inert' in entry.element) entry.element.inert = !active
-      }
-      return
-    }
-    if (this.inertPage) {
-      this.inertPage.removeAttribute('inert')
-      this.inertPage = null
-    }
-    for (const entry of this.active) {
-      if ('inert' in entry.element) entry.element.inert = false
+    this.#active.length = 0
+    this.#leaving.clear()
+    if (this.#inertPage) {
+      this.#inertPage.removeAttribute('inert')
+      this.#inertPage = null
     }
   }
 }

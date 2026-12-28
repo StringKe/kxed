@@ -37,7 +37,7 @@ function syncRoot(root: HTMLElement) {
 
 function currentValue(root: HTMLElement): string[] {
   try {
-    const value: unknown = JSON.parse(root.dataset.kxedValue || '[]')
+    const value: unknown = JSON.parse(root.dataset.kxedValue ?? '[]')
     return Array.isArray(value) ? value.map(String) : []
   } catch {
     return []
@@ -58,7 +58,7 @@ export const transferPlugin: KxedPlugin = {
       }
       const move = target.closest<HTMLButtonElement>('[data-kxed-transfer-move]')
       if (event.type !== 'click' || !move || move.disabled) return
-      const direction = move.dataset.kxedTransferMove || ''
+      const direction = move.dataset.kxedTransferMove ?? ''
       const from = root.querySelector<HTMLElement>('[data-kxed-side="' + (direction === 'target' ? 'source' : 'target') + '"]')
       const picked = from
         ? items(from)
@@ -67,7 +67,7 @@ export const transferPlugin: KxedPlugin = {
         : []
       if (picked.length === 0) return
       move.disabled = true
-      void kxed.request.call('$field.select', [root.dataset.livecellTransfer || '', transferNext(currentValue(root), picked, direction)]).catch(() => {})
+      void kxed.request.call('$field.select', [root.dataset.livecellTransfer ?? '', transferNext(currentValue(root), picked, direction)]).catch(() => {})
     })
     const disposeMorph = kxed.hook('morph.updated', (detail) => {
       const element = (detail as { element?: Element } | undefined)?.element

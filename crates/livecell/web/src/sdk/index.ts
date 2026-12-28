@@ -30,6 +30,9 @@ export type { BidirectionalStreamHandle, NativeWebTransport, NativeWebTransportB
 export { composeClient, ComposedClient } from './compose'
 export type { ClientSlot, ComposedClientOptions } from './compose'
 
+// 页面会把这些实例存进 Alpine 组件状态，经响应式代理调用时访问不到 # 私有成员。这是 Vue markRaw 用的标记，Alpine 见到就不代理；放在原型上，页面继承这些类后仍能给实例加字段。
+for (const { prototype } of [HttpClient, SseClient, WsClient, WebTransportClient, ClientRegistry, ComposedClient, SseParser]) Object.defineProperty(prototype, '__v_skip', { value: true })
+
 export const clients = new ClientRegistry()
 
 export const kxedClients = Object.freeze({

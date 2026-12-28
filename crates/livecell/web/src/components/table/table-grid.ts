@@ -182,7 +182,7 @@ export const tableGridPlugin: KxedPlugin = {
       const startX = event.clientX
       const startWidth = th.getBoundingClientRect().width || th.offsetWidth || MIN_COL_WIDTH
       const dir = isRtl(table) ? -1 : 1
-      const colKey = handle.getAttribute('data-kxed-col-resize') || ''
+      const colKey = handle.getAttribute('data-kxed-col-resize') ?? ''
       let lastWidth = Math.max(MIN_COL_WIDTH, Math.round(startWidth))
       let resizeRaf = 0
       handle.setAttribute(RESIZING_ATTR, 'true')
@@ -232,7 +232,7 @@ export const tableGridPlugin: KxedPlugin = {
       event.stopPropagation()
       const fitWidth = measureAutoFitWidth(table, th)
       applyColumnWidth(table, th, fitWidth)
-      saveColumnWidth(table, handle.getAttribute('data-kxed-col-resize') || '', fitWidth)
+      saveColumnWidth(table, handle.getAttribute('data-kxed-col-resize') ?? '', fitWidth)
       syncPinnedColumns(table)
     }
 
@@ -304,13 +304,15 @@ export const tableGridPlugin: KxedPlugin = {
     }
 
     refreshScope(document)
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('dblclick', onDblClick)
-    document.addEventListener('click', onClick, true)
-    document.addEventListener('change', onChange)
-    window.addEventListener('keydown', onKeydown)
+    const lifetime = new AbortController()
+    const { signal } = lifetime
+    document.addEventListener('pointerdown', onPointerDown, { signal })
+    document.addEventListener('dblclick', onDblClick, { signal })
+    document.addEventListener('click', onClick, { capture: true, signal })
+    document.addEventListener('change', onChange, { signal })
+    window.addEventListener('keydown', onKeydown, { signal })
     const disposers = [
-      kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element || document, true)),
+      kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element ?? document, true)),
       kxed.hook('page.changed', () => {
         setFocusedCell(null)
       }),
@@ -321,11 +323,7 @@ export const tableGridPlugin: KxedPlugin = {
       pendingPinTables.clear()
       resizeObserver?.disconnect()
       observed.clear()
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('dblclick', onDblClick)
-      document.removeEventListener('click', onClick, true)
-      document.removeEventListener('change', onChange)
-      window.removeEventListener('keydown', onKeydown)
+      lifetime.abort()
       for (const dispose of disposers) dispose()
       setFocusedCell(null)
     }

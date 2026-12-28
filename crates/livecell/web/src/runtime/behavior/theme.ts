@@ -31,86 +31,89 @@ export function parseThemeMode(value: unknown): KxedThemeMode {
   return value === 'light' || value === 'dark' ? value : 'system'
 }
 
+// localStorage 在隐私模式与沙箱 iframe 里访问即抛。配色是纯 UI 偏好，存储不可用时只放弃持久化，不能让 runtime 起不来。
+function stored(): string | null {
+  try {
+    return window.localStorage ? window.localStorage.getItem(THEME_STORAGE_KEY) : null
+  } catch {
+    return null
+  }
+}
+
+function persist(mode: KxedThemeMode) {
+  try {
+    if (window.localStorage) window.localStorage.setItem(THEME_STORAGE_KEY, mode)
+  } catch {
+    // 存不下时当前页仍然按用户选择渲染，只是刷新后回到跟随系统。
+  }
+}
+
 export class KxedTheme {
-  private preference: KxedThemeMode = 'system'
-  private query: MediaQueryList | null = null
-  private readonly onQueryChange = () => this.systemChanged()
+  readonly #hooks: KxedHooks
+  #preference: KxedThemeMode = 'system'
+  #query: MediaQueryList | null = null
+  #lifetime?: AbortController
   readonly control: KxedThemeControl = themeControl(this)
 
-  constructor(private readonly hooks: KxedHooks) {}
+  constructor(hooks: KxedHooks) {
+    this.#hooks = hooks
+  }
+
+  // 系统配色变化只影响 system 档：light 与 dark 是用户显式覆盖，不该被系统改写。
+  readonly #onQueryChange = () => {
+    if (this.#preference === 'system') this.#apply()
+  }
+
+  #watch() {
+    // matchMedia 在非浏览器宿主与测试替身里可能缺席，按能力探测；缺席时跟随档退化为浅色。
+    const query = typeof window.matchMedia === 'function' ? window.matchMedia(DARK_QUERY) : null
+    if (!query) return
+    this.#query = query
+    this.#lifetime = new AbortController()
+    if (typeof query.addEventListener === 'function') query.addEventListener('change', this.#onQueryChange, { signal: this.#lifetime.signal })
+  }
+
+  // 启动时只是把首屏脚本已设的属性对齐，没有可见的配色变化，不需要压制过渡。
+  #apply(animated = true) {
+    if (animated) withoutTransitions()
+    const root = document.documentElement
+    if (root) root.setAttribute(THEME_ATTRIBUTE, this.#preference)
+    this.#hooks.emit('theme.changed', { mode: this.#preference, resolved: this.resolved })
+  }
 
   get mode(): KxedThemeMode {
-    return this.preference
+    return this.#preference
   }
 
   // system 档的生效配色来自媒体查询，另外两档是显式覆盖，直接返回自身。
   get resolved(): KxedThemeScheme {
-    if (this.preference !== 'system') return this.preference
-    return this.query && this.query.matches ? 'dark' : 'light'
+    if (this.#preference !== 'system') return this.#preference
+    return this.#query?.matches ? 'dark' : 'light'
   }
 
   start() {
-    this.preference = parseThemeMode(this.stored())
-    this.watch()
-    this.apply(false)
+    this.#preference = parseThemeMode(stored())
+    this.#watch()
+    this.#apply(false)
   }
 
   stop() {
-    if (this.query && typeof this.query.removeEventListener === 'function') this.query.removeEventListener('change', this.onQueryChange)
-    this.query = null
+    this.#lifetime?.abort()
+    this.#query = null
   }
 
   set(mode: string): KxedThemeMode {
     const next = parseThemeMode(mode)
-    const changed = next !== this.preference
-    this.preference = next
-    this.persist(next)
-    if (changed) this.apply()
+    const changed = next !== this.#preference
+    this.#preference = next
+    persist(next)
+    if (changed) this.#apply()
     return next
   }
 
   // 从 system 档切换时按当前生效配色取反，用户看到的永远是「和眼前相反的那一档」。
   toggle(): KxedThemeMode {
     return this.set(this.resolved === 'dark' ? 'light' : 'dark')
-  }
-
-  private watch() {
-    // matchMedia 在非浏览器宿主与测试替身里可能缺席，按能力探测；缺席时跟随档退化为浅色。
-    const query = typeof window.matchMedia === 'function' ? window.matchMedia(DARK_QUERY) : null
-    if (!query) return
-    this.query = query
-    if (typeof query.addEventListener === 'function') query.addEventListener('change', this.onQueryChange)
-  }
-
-  // 系统配色变化只影响 system 档：light 与 dark 是用户显式覆盖，不该被系统改写。
-  private systemChanged() {
-    if (this.preference !== 'system') return
-    this.apply()
-  }
-
-  // 启动时只是把首屏脚本已设的属性对齐，没有可见的配色变化，不需要压制过渡。
-  private apply(animated = true) {
-    if (animated) withoutTransitions()
-    const root = document.documentElement
-    if (root) root.setAttribute(THEME_ATTRIBUTE, this.preference)
-    this.hooks.emit('theme.changed', { mode: this.preference, resolved: this.resolved })
-  }
-
-  // localStorage 在隐私模式与沙箱 iframe 里访问即抛。配色是纯 UI 偏好，存储不可用时只放弃持久化，不能让 runtime 起不来。
-  private stored(): string | null {
-    try {
-      return window.localStorage ? window.localStorage.getItem(THEME_STORAGE_KEY) : null
-    } catch {
-      return null
-    }
-  }
-
-  private persist(mode: KxedThemeMode) {
-    try {
-      if (window.localStorage) window.localStorage.setItem(THEME_STORAGE_KEY, mode)
-    } catch {
-      // 存不下时当前页仍然按用户选择渲染，只是刷新后回到跟随系统。
-    }
   }
 }
 

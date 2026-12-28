@@ -135,7 +135,7 @@ test('a live update of the page or of the filter row alone keeps the chosen grou
         ([id, next]) => {
           window.Kxed.patchDomTree(document.getElementById(id), next)
           document.getElementById('i-3').setAttribute('aria-invalid', 'true')
-          window.$kxed.hooks.emit('morph.updated', { element: document.getElementById(id) })
+          window.kxedHooks.emit('morph.updated', { element: document.getElementById(id) })
         },
         [id, next],
       )

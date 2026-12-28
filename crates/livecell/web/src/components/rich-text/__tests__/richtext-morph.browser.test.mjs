@@ -15,7 +15,7 @@ async function patch(page, ops) {
   const applied = await page.evaluate((list) => {
     const seq = window.__seq ?? 0
     window.__seq = seq + 1
-    return window.$kxed.hooks.patchFrame('demo', document.getElementById('lc-demo'), { base_seq: seq, next_seq: seq + 1, templates: [], ops: list })
+    return window.kxedHooks.patchFrame('demo', document.getElementById('lc-demo'), { base_seq: seq, next_seq: seq + 1, templates: [], ops: list })
   }, ops)
   assert.equal(applied, true)
   await nextFrame(page)

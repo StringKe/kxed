@@ -25,7 +25,8 @@ export const actionBarPlugin: KxedPlugin = {
       const closes = document.querySelectorAll<HTMLElement>(PRESENT + '[data-kxed-close-on-escape] > .kxed-action-bar-close')
       closes[closes.length - 1]?.click()
     }
-    window.addEventListener('keydown', onKeydown, true)
+    const lifetime = new AbortController()
+    window.addEventListener('keydown', onKeydown, { capture: true, signal: lifetime.signal })
     // morph 直接摘掉不在新 HTML 里的节点，所以先记下，摘掉了放回原父节点离场。
     let held: Array<[HTMLElement, Element]> = []
     const disposeUpdating = kxed.hook('morph.updating', (detail) => {
@@ -46,7 +47,7 @@ export const actionBarPlugin: KxedPlugin = {
     })
     countBars()
     return () => {
-      window.removeEventListener('keydown', onKeydown, true)
+      lifetime.abort()
       disposeUpdating()
       disposeUpdated()
     }

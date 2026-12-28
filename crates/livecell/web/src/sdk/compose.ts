@@ -21,12 +21,12 @@ function toSlotRecord(slot?: ClientSlot<BaseClient>): SlotRecord | null {
 }
 
 export class ComposedClient {
-  private readonly slots = new Map<string, SlotRecord>()
-  private readonly pushListeners = new Set<(message: unknown) => void>()
-  private readonly pushErrorListeners = new Set<(error: unknown) => void>()
-  private unsubPushMessage: Unsubscribe | null = null
-  private unsubPushError: Unsubscribe | null = null
-  private closed = false
+  readonly #slots = new Map<string, SlotRecord>()
+  readonly #pushListeners = new Set<(message: unknown) => void>()
+  readonly #pushErrorListeners = new Set<(error: unknown) => void>()
+  #unsubPushMessage: Unsubscribe | null = null
+  #unsubPushError: Unsubscribe | null = null
+  #closed = false
 
   constructor(options: ComposedClientOptions = {}) {
     if (options.command) this.setSlot('command', options.command)
@@ -37,25 +37,57 @@ export class ComposedClient {
     }
   }
 
+  #attachPushListeners(client: PushStreamClient): void {
+    this.#unsubPushMessage = client.onMessage((message) => {
+      for (const listener of this.#pushListeners) listener(message)
+    })
+    if (typeof client.onError === 'function') {
+      this.#unsubPushError = client.onError((error) => {
+        for (const listener of this.#pushErrorListeners) listener(error)
+      })
+    }
+  }
+
+  #detachPushListeners(): void {
+    this.#unsubPushMessage?.()
+    this.#unsubPushMessage = null
+    this.#unsubPushError?.()
+    this.#unsubPushError = null
+  }
+
+  #releaseIfUnused(record: SlotRecord): void {
+    if (record.handle) {
+      for (const active of this.#slots.values()) {
+        if (active.handle === record.handle) return
+      }
+      record.handle.release()
+      return
+    }
+    for (const active of this.#slots.values()) {
+      if (active.client === record.client) return
+    }
+    void record.client.close()
+  }
+
   get command(): (CommandTransportClient | BidirectionalClient) | undefined {
-    return this.slots.get('command')?.client as (CommandTransportClient | BidirectionalClient) | undefined
+    return this.#slots.get('command')?.client as (CommandTransportClient | BidirectionalClient) | undefined
   }
 
   get push(): PushStreamClient | undefined {
-    return this.slots.get('push')?.client as PushStreamClient | undefined
+    return this.#slots.get('push')?.client as PushStreamClient | undefined
   }
 
   get realtime(): (BidirectionalClient | DatagramClient | BaseClient) | undefined {
-    return this.slots.get('realtime')?.client as (BidirectionalClient | DatagramClient | BaseClient) | undefined
+    return this.#slots.get('realtime')?.client as (BidirectionalClient | DatagramClient | BaseClient) | undefined
   }
 
   slot<T extends BaseClient = BaseClient>(name: string): T | undefined {
-    return this.slots.get(name)?.client as T | undefined
+    return this.#slots.get(name)?.client as T | undefined
   }
 
   protocols(): Record<string, string> {
     const out: Record<string, string> = {}
-    for (const [name, record] of this.slots.entries()) out[name] = record.client.protocol
+    for (const [name, record] of this.#slots.entries()) out[name] = record.client.protocol
     return out
   }
 
@@ -68,16 +100,16 @@ export class ComposedClient {
 
   onPush<T = unknown>(listener: (message: T) => void): Unsubscribe {
     const wrapped = listener as (message: unknown) => void
-    this.pushListeners.add(wrapped)
+    this.#pushListeners.add(wrapped)
     return () => {
-      this.pushListeners.delete(wrapped)
+      this.#pushListeners.delete(wrapped)
     }
   }
 
   onPushError(listener: (error: unknown) => void): Unsubscribe {
-    this.pushErrorListeners.add(listener)
+    this.#pushErrorListeners.add(listener)
     return () => {
-      this.pushErrorListeners.delete(listener)
+      this.#pushErrorListeners.delete(listener)
     }
   }
 
@@ -94,24 +126,24 @@ export class ComposedClient {
   }
 
   setSlot(name: string, next?: ClientSlot<BaseClient>): void {
-    if (this.closed) throw new Error('ComposedClient is closed')
-    const previous = this.slots.get(name) ?? null
+    if (this.#closed) throw new Error('ComposedClient is closed')
+    const previous = this.#slots.get(name) ?? null
     const incoming = toSlotRecord(next)
 
-    if (name === 'push') this.detachPushListeners()
-    if (incoming) this.slots.set(name, incoming)
-    else this.slots.delete(name)
-    if (name === 'push' && incoming) this.attachPushListeners(incoming.client as PushStreamClient)
+    if (name === 'push') this.#detachPushListeners()
+    if (incoming) this.#slots.set(name, incoming)
+    else this.#slots.delete(name)
+    if (name === 'push' && incoming) this.#attachPushListeners(incoming.client as PushStreamClient)
 
-    if (previous) this.releaseIfUnused(previous)
+    if (previous) this.#releaseIfUnused(previous)
   }
 
   close(): void {
-    if (this.closed) return
-    this.closed = true
-    this.detachPushListeners()
-    const snapshot = [...this.slots.values()]
-    this.slots.clear()
+    if (this.#closed) return
+    this.#closed = true
+    this.#detachPushListeners()
+    const snapshot = [...this.#slots.values()]
+    this.#slots.clear()
     const closedHandles = new Set<PooledClientHandle>()
     const closedClients = new Set<BaseClient>()
     for (const record of snapshot) {
@@ -125,38 +157,6 @@ export class ComposedClient {
         void record.client.close()
       }
     }
-  }
-
-  private attachPushListeners(client: PushStreamClient): void {
-    this.unsubPushMessage = client.onMessage((message) => {
-      for (const listener of this.pushListeners) listener(message)
-    })
-    if (typeof client.onError === 'function') {
-      this.unsubPushError = client.onError((error) => {
-        for (const listener of this.pushErrorListeners) listener(error)
-      })
-    }
-  }
-
-  private detachPushListeners(): void {
-    this.unsubPushMessage?.()
-    this.unsubPushMessage = null
-    this.unsubPushError?.()
-    this.unsubPushError = null
-  }
-
-  private releaseIfUnused(record: SlotRecord): void {
-    if (record.handle) {
-      for (const active of this.slots.values()) {
-        if (active.handle === record.handle) return
-      }
-      record.handle.release()
-      return
-    }
-    for (const active of this.slots.values()) {
-      if (active.client === record.client) return
-    }
-    void record.client.close()
   }
 }
 

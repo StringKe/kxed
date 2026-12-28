@@ -32,7 +32,7 @@ export function matchesAccept(accept: string, file: Pick<File, 'name' | 'type'>)
 
 export function validateUploadFiles(files: readonly File[], rules: UploadValidationRules): UploadValidationError | null {
   if (rules.maxFiles && rules.maxFiles > 0) {
-    const base = rules.append ? Math.max(0, rules.existingCount || 0) : 0
+    const base = rules.append ? Math.max(0, rules.existingCount ?? 0) : 0
     if (base + files.length > rules.maxFiles) return { reason: 'too_many' }
   }
   for (const file of files) {
@@ -106,7 +106,7 @@ function onDrop(event: DragEvent) {
   markDrag(target.zone, null)
   const reason = dragFailure(target.input, Array.from(target.transfer.items))
   if (reason) {
-    emitUploadEvent('upload.failed', { field: target.input.dataset.livecellUpload || '', reason, error: new Error(reason), files: [], committed: false, commitError: null })
+    emitUploadEvent('upload.failed', { field: target.input.dataset.livecellUpload ?? '', reason, error: new Error(reason), files: [], committed: false, commitError: null })
     return
   }
   target.input.files = target.transfer.files
@@ -123,20 +123,18 @@ const DRAG_LISTENERS: [string, (event: DragEvent) => void][] = [
 export const uploadPlugin: KxedPlugin = {
   name: 'kxed:upload',
   setup(kxed) {
-    for (const [name, listener] of DRAG_LISTENERS) document.addEventListener(name, listener as EventListener)
-    const stopDrag = () => {
-      for (const [name, listener] of DRAG_LISTENERS) document.removeEventListener(name, listener as EventListener)
-    }
+    const drag = new AbortController()
+    for (const [name, listener] of DRAG_LISTENERS) document.addEventListener(name, listener as EventListener, { signal: drag.signal })
     const stopDirective = kxed.directive('upload', ['change'], (element) => {
       if (!(element instanceof HTMLInputElement) || element.type !== 'file' || !element.files?.length) return
-      const field = element.dataset.livecellUpload || ''
+      const field = element.dataset.livecellUpload ?? ''
       const selected = Array.from(element.files)
       const append = element.dataset.livecellUploadMode === 'append'
       const failure = validateUploadFiles(selected, {
         accept: element.accept || undefined,
         maxBytes: parsePositiveInt(element.dataset.livecellUploadMaxBytes),
         maxFiles: parsePositiveInt(element.dataset.livecellUploadMaxFiles),
-        existingCount: parsePositiveInt(element.dataset.livecellUploadExisting) || 0,
+        existingCount: parsePositiveInt(element.dataset.livecellUploadExisting) ?? 0,
         append,
       })
       if (failure) {
@@ -152,7 +150,7 @@ export const uploadPlugin: KxedPlugin = {
       void kxed.request.upload(field, selected, { multiple: element.multiple, append, direct, uploadUrl, presignUrl }).catch(() => {})
     })
     return () => {
-      stopDrag()
+      drag.abort()
       stopDirective()
     }
   },

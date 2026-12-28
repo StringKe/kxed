@@ -71,16 +71,16 @@ export const detailsFloatingPlugin: KxedPlugin = {
       }
     }
 
-    document.addEventListener('toggle', onToggle, true)
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKeyDown)
-    const disposeHook = kxed.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element || document))
+    const lifetime = new AbortController()
+    const { signal } = lifetime
+    document.addEventListener('toggle', onToggle, { capture: true, signal })
+    document.addEventListener('pointerdown', onPointerDown, { capture: true, signal })
+    document.addEventListener('keydown', onKeyDown, { signal })
+    const disposeHook = kxed.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element ?? document))
     syncScope(document)
 
     return () => {
-      document.removeEventListener('toggle', onToggle, true)
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('keydown', onKeyDown)
+      lifetime.abort()
       disposeHook()
       for (const handle of handles.values()) handle.stop(true)
       handles.clear()

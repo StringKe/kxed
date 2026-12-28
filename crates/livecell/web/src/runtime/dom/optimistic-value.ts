@@ -12,10 +12,11 @@ export function nextFieldValue(method: string, current: unknown, params: readonl
   if (method === FIELD_TOGGLE) {
     const items = currentItems(current)
     if (!items) return null
-    const kept = items.filter((item) => String(item) !== String(picked))
+    const key = String(picked as string | number | boolean)
+    const kept = items.filter((item) => String(item) !== key)
     if (kept.length !== items.length) return { value: kept }
     const exclusive = new Set(Array.isArray(params[2]) ? params[2].map(String) : [])
-    return { value: exclusive.has(String(picked)) ? [picked] : [...items.filter((item) => !exclusive.has(String(item))), picked] }
+    return { value: exclusive.has(key) ? [picked] : [...items.filter((item) => !exclusive.has(String(item))), picked] }
   }
   if (method === FIELD_DATE && typeof picked === 'string') return { value: `${picked}T${timeOf(current) ?? fallbackClock(params[2]) ?? '00:00'}` }
   return null

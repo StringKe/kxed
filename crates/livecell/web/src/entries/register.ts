@@ -8,5 +8,5 @@ export function withKxed(fn: (api: KxedGlobalApi) => void) {
     script?.setAttribute('data-kxed-ready', '1')
   }
   if (window.Kxed?.use) register(window.Kxed)
-  else (window.__kxedPending ||= []).push(register)
+  else (window.__kxedPending ??= []).push(register)
 }

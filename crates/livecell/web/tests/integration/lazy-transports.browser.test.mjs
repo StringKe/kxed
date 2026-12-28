@@ -44,7 +44,7 @@ function recordConnections() {
   }
   const fetch = window.fetch
   window.fetch = (url, init) => {
-    if (!String(url).endsWith('/stream')) return fetch(url, init)
+    if (!url.endsWith('/stream')) return fetch(url, init)
     window.connections.push(url)
     return Promise.resolve(new Response(new ReadableStream(), { headers: { 'Content-Type': 'text/event-stream' } }))
   }
@@ -64,11 +64,11 @@ async function open(push, { sdkBody = clients, url, init = recordConnections, he
   })
 }
 
-for (const [order, options] of [
-  ['before runtime', { head: clientsTag + runtimeTag }],
-  ['after runtime', { application: clientsTag }],
-  ['on demand', {}],
-]) {
+for (const [order, options] of Object.entries({
+  'before runtime': { head: clientsTag + runtimeTag },
+  'after runtime': { application: clientsTag },
+  'on demand': {},
+})) {
   test(`WebTransport opens first without a transient SSE connection when the SDK runs ${order}`, async () => {
     const { page, close, failures } = await open('webtransport', options)
     try {
@@ -91,7 +91,7 @@ test('missing URL, unsupported platform or an unregistered SDK uses SSE without 
         window.connections = []
         const fetch = window.fetch
         window.fetch = (url, init) => {
-          if (!String(url).endsWith('/stream')) return fetch(url, init)
+          if (!url.endsWith('/stream')) return fetch(url, init)
           window.connections.push(url)
           return new Promise(() => {})
         }

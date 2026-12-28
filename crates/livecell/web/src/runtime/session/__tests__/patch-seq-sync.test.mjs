@@ -320,7 +320,7 @@ test('#2.1 missing patch target or patchFrame exception halts notification morph
     const received = []
     h.hooks.hook('message.received', (detail) => received.push(detail))
     if (mode === 'missing-target') {
-      const origGetById = globalThis.document.getElementById
+      const origGetById = globalThis.document.getElementById.bind(globalThis.document)
       globalThis.document.getElementById = (id) => (id === 'lc-page-a' ? null : origGetById(id))
     } else {
       h.hooks.patchFrame = () => {

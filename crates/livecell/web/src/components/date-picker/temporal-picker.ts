@@ -69,12 +69,12 @@ function roveTimeColumns(root: HTMLElement) {
 
 function syncTimeUi(root: HTMLElement, raw: string) {
   const { hour, minute, second, hasValue } = readTimeParts(raw)
-  const min = root.dataset.kxedTimeMin || ''
-  const max = root.dataset.kxedTimeMax || ''
+  const min = root.dataset.kxedTimeMin ?? ''
+  const max = root.dataset.kxedTimeMax ?? ''
   const mode = root.dataset.kxedTimeMode || 'time'
   for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-time-part]'))) {
     const part = button.dataset.kxedTimePart
-    const num = Number(button.dataset.kxedTimeValue || '0')
+    const num = Number(button.dataset.kxedTimeValue ?? '0')
     const selected = hasValue && ((part === 'hour' && num === hour) || (part === 'minute' && num === minute) || (part === 'second' && num === second))
     button.setAttribute('aria-selected', selected ? 'true' : 'false')
     if (mode === 'time' && (min || max)) {
@@ -106,7 +106,7 @@ function timeEvent(root: HTMLElement, event: Event) {
 
   const preset = event.target.closest<HTMLButtonElement>('button[data-kxed-time-preset]')
   if (preset && !preset.disabled) {
-    const value = preset.dataset.kxedTimePreset || ''
+    const value = preset.dataset.kxedTimePreset ?? ''
     syncTimeUi(root, value)
     commitTemporal(root, input, value)
     return
@@ -115,7 +115,7 @@ function timeEvent(root: HTMLElement, event: Event) {
   const cell = event.target.closest<HTMLButtonElement>('button[data-kxed-time-part]')
   if (!cell || cell.disabled) return
   const parts = readTimeParts(input.value)
-  const picked = Number(cell.dataset.kxedTimeValue || '0')
+  const picked = Number(cell.dataset.kxedTimeValue ?? '0')
   if (cell.dataset.kxedTimePart === 'hour') parts.hour = picked
   else if (cell.dataset.kxedTimePart === 'minute') parts.minute = picked
   else if (cell.dataset.kxedTimePart === 'second') parts.second = picked
@@ -134,7 +134,7 @@ function timeEvent(root: HTMLElement, event: Event) {
     commitTemporal(root, input, time)
     return
   }
-  const next = composeDateTime(input.value, root.dataset.kxedDefaultDate || '', time)
+  const next = composeDateTime(input.value, root.dataset.kxedDefaultDate ?? '', time)
   syncTimeUi(root, next)
   commitTemporal(root, input, next)
 }
@@ -146,12 +146,12 @@ function dateEvent(root: HTMLElement, event: Event) {
   if (!input || input.disabled || input.readOnly) return
   const preset = event.target.closest<HTMLButtonElement>('button[data-kxed-time-preset]')
   if (preset && !preset.disabled && !root.hasAttribute('data-livecell-time-picker')) {
-    return commitTemporal(root, input, preset.dataset.kxedTimePreset || '')
+    return commitTemporal(root, input, preset.dataset.kxedTimePreset ?? '')
   }
   if (root.closest('[data-livecell-page]')) return
   const day = event.target.closest<HTMLButtonElement>('button[data-kxed-date]')
   if (!day || day.disabled) return
-  const picked = day.dataset.kxedDate || ''
+  const picked = day.dataset.kxedDate ?? ''
   if (!picked) return
   const value = root.dataset.kxedTimeMode === 'datetime' ? `${picked}T${input.value.split('T')[1] || '00:00'}` : picked
   for (const peer of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-date]'))) {

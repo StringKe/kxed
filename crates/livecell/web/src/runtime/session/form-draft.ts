@@ -48,7 +48,7 @@ export function isTrackableHiddenInput(control: HTMLInputElement): boolean {
 
 export function markFormDirty(target: Element | null | undefined, root: Document = document) {
   if (target && isSearchControl(target)) return
-  const host = (target && typeof target.closest === 'function' ? target.closest(DIRTY_HOST) : null) || (typeof root.querySelector === 'function' ? root.querySelector('[data-livecell-page]') : null)
+  const host = (target && typeof target.closest === 'function' ? target.closest(DIRTY_HOST) : null) ?? (typeof root.querySelector === 'function' ? root.querySelector('[data-livecell-page]') : null)
   host?.setAttribute(DIRTY_ATTR, 'true')
 }
 
@@ -64,12 +64,12 @@ function draftStorageKey(): string | null {
 
 // 服务端按登录身份渲染的不透明标识：同一标签页换人登录后标识不同，旧草稿整份丢弃，不回填进别人的表单。
 function viewerScope(root: Document): string {
-  return (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellViewer : undefined) || ''
+  return (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellViewer : undefined) ?? ''
 }
 
 function getStorage(): Storage | null {
   try {
-    return typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null
+    return typeof window === 'undefined' ? null : (window.sessionStorage ?? null)
   } catch {
     return null
   }
@@ -78,7 +78,7 @@ function getStorage(): Storage | null {
 function controlKey(control: HTMLElement): string {
   const named = (control as HTMLInputElement).name
   if (named) return `name:${named}`
-  const model = control.dataset?.livecellModel || control.dataset?.livecellBind
+  const model = control.dataset?.livecellModel ?? control.dataset?.livecellBind
   if (model) return `wire:${model}`
   return control.id ? `id:${control.id}` : ''
 }
@@ -101,7 +101,7 @@ export function saveFormDraft(root: Document = document): boolean {
   for (const el of controls) {
     if (isInput(el) && el.type === 'checkbox') {
       const k = controlKey(el)
-      if (k) checkboxCounts.set(k, (checkboxCounts.get(k) || 0) + 1)
+      if (k) checkboxCounts.set(k, (checkboxCounts.get(k) ?? 0) + 1)
     }
   }
 
@@ -127,10 +127,10 @@ export function saveFormDraft(root: Document = document): boolean {
         entries[k] = label ? { kind: 'hidden', value: control.value, label } : { kind: 'hidden', value: control.value }
         count += 1
       } else if (control.type === 'checkbox') {
-        const isGroup = control.dataset?.livecellValue === 'array' || (checkboxCounts.get(k) || 0) > 1
+        const isGroup = control.dataset?.livecellValue === 'array' || (checkboxCounts.get(k) ?? 0) > 1
         if (isGroup) {
           const existing = entries[k]
-          const values = existing && existing.kind === 'checkbox-group' ? existing.values : []
+          const values = existing?.kind === 'checkbox-group' ? existing.values : []
           if (control.checked) values.push(control.value)
           entries[k] = { kind: 'checkbox-group', values }
         } else {
@@ -208,7 +208,7 @@ export function restoreFormDraft(root: Document = document): number {
     if (isSearchControl(control)) continue
     const k = controlKey(control)
     if (!k) continue
-    const list = byKey.get(k) || []
+    const list = byKey.get(k) ?? []
     list.push(control)
     byKey.set(k, list)
   }
@@ -225,7 +225,7 @@ export function restoreFormDraft(root: Document = document): number {
       el.checked = prev
       dispatchControlEvents(el)
     })
-    dirtySample ||= el
+    dirtySample ??= el
   }
 
   for (const [entryKey, entry] of Object.entries(payload.entries)) {
@@ -267,7 +267,7 @@ export function restoreFormDraft(root: Document = document): number {
             }
           })
           restored += 1
-          dirtySample ||= el
+          dirtySample ??= el
         }
       }
     } else if (entry.kind === 'select-multiple') {
@@ -290,7 +290,7 @@ export function restoreFormDraft(root: Document = document): number {
             dispatchControlEvents(el)
           })
           restored += 1
-          dirtySample ||= el
+          dirtySample ??= el
         }
       }
     } else if (entry.kind === 'hidden') {
@@ -307,7 +307,7 @@ export function restoreFormDraft(root: Document = document): number {
           dispatchControlEvents(el)
         })
         restored += 1
-        dirtySample ||= el
+        dirtySample ??= el
       }
     } else if (entry.kind === 'value') {
       const el = matched[0]
@@ -320,7 +320,7 @@ export function restoreFormDraft(root: Document = document): number {
           dispatchControlEvents(el)
         })
         restored += 1
-        dirtySample ||= el
+        dirtySample ??= el
       }
     }
   }

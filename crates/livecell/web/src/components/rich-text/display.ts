@@ -9,21 +9,21 @@ export function defineRichHtml() {
     class extends HTMLElement {
       static observedAttributes = ['data-html', 'data-css']
 
-      connectedCallback() {
-        this.paint()
-      }
-
-      attributeChangedCallback() {
-        if (this.isConnected) this.paint()
-      }
-
-      private paint() {
+      #paint() {
         const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' })
         const style = document.createElement('style')
         style.textContent = this.dataset.css ?? ''
         const content = fragment(this.dataset.html ?? '')
         for (const link of content.querySelectorAll('a[target="_blank" i]')) link.setAttribute('rel', 'noopener noreferrer')
         root.replaceChildren(style, content)
+      }
+
+      connectedCallback() {
+        this.#paint()
+      }
+
+      attributeChangedCallback() {
+        if (this.isConnected) this.#paint()
       }
     },
   )

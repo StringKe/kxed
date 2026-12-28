@@ -47,10 +47,13 @@ function abortFailure(reason: unknown): Error {
 }
 
 class UploadRefusal {
-  constructor(
-    readonly error: Error,
-    readonly retryAfterMs: number,
-  ) {}
+  readonly error: Error
+  readonly retryAfterMs: number
+
+  constructor(error: Error, retryAfterMs: number) {
+    this.error = error
+    this.retryAfterMs = retryAfterMs
+  }
 }
 
 // 服务端只给确知未写入的 revision 冲突带这个 code；handler 之后 page 被替换的 409 重传会重复写入，不在此列。
@@ -58,10 +61,13 @@ const REVISION_CONFLICT = 'revision_conflict'
 const REVISION_POLL_MS = 50
 
 class RevisionConflict {
-  constructor(
-    readonly error: Error,
-    readonly sentRevision: string,
-  ) {}
+  readonly error: Error
+  readonly sentRevision: string
+
+  constructor(error: Error, sentRevision: string) {
+    this.error = error
+    this.sentRevision = sentRevision
+  }
 }
 
 export interface UploadEndpoints {
@@ -70,40 +76,17 @@ export interface UploadEndpoints {
 }
 
 export class UploadTransport {
+  readonly #deadlines: () => UploadDeadlines
+  readonly #jitter: () => number
   // stop() 中止它即取消全部在途请求与退避等待，随后换新的供后续上传使用。
-  private stopper = new AbortController()
+  #stopper = new AbortController()
 
-  constructor(
-    private readonly deadlines: () => UploadDeadlines = () => DEFAULT_UPLOAD_DEADLINES,
-    private readonly jitter: () => number = Math.random,
-  ) {}
-
-  // direct 时字节直接 PUT 到服务端签发的存储 URL：先申请授权，传完再回报 token，换回与中转上传同形的描述。
-  async upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void, direct = false, endpoints?: UploadEndpoints): Promise<KxedUploadedFile> {
-    if (!direct && endpoints?.uploadUrl) {
-      return decodeUploadedFile(await this.retrying(signal, () => this.attempt(endpoints.uploadUrl!, field, file, {}, signal, progress, true)))
-    }
-    if (!direct) return decodeUploadedFile(await this.retrying(signal, () => this.attempt('/upload', field, file, {}, signal, progress)))
-    const presignPath = endpoints?.presignUrl || '/upload/direct'
-    const grant = decodeDirectGrant(await this.retrying(signal, () => this.attempt(presignPath, field, file, { 'X-Kxed-Upload-Size': String(file.size) }, signal)))
-    await this.put(grant, field, file, signal, progress)
-    if (grant.complete_url === '') return { token: grant.token, name: file.name, content_type: grant.content_type || file.type, size: file.size }
-    const completePath = grant.complete_url || '/upload/direct/complete'
-    return decodeUploadedFile(await this.retrying(signal, () => this.attempt(completePath, field, file, { 'X-Kxed-Upload-Token': grant.token }, signal)))
+  constructor(deadlines: () => UploadDeadlines = () => DEFAULT_UPLOAD_DEADLINES, jitter: () => number = Math.random) {
+    this.#deadlines = deadlines
+    this.#jitter = jitter
   }
 
-  // 服务端按地址下载图片：响应与中转上传同形，拒绝文案同样来自应用。
-  async importUrl(field: string, url: string, signal: AbortSignal | undefined): Promise<KxedUploadedFile> {
-    return decodeUploadedFile(
-      await this.retrying(signal, () => {
-        const { request, revision } = this.open('/upload/import', field)
-        request.setRequestHeader('Content-Type', 'application/json')
-        return this.send<string>(request, signal, this.deadlines().responseMs, JSON.stringify({ url }), 'Livecell image import failed', undefined, (resolve, reject) => this.loaded(request, revision, true, resolve, reject))
-      }),
-    )
-  }
-
-  private async retrying(signal: AbortSignal | undefined, send: () => Promise<string>): Promise<string> {
+  async #retrying(signal: AbortSignal | undefined, send: () => Promise<string>): Promise<string> {
     let waited = 0
     let resent = false
     for (let attempt = 0; ; attempt += 1) {
@@ -111,99 +94,59 @@ export class UploadTransport {
         return await send()
       } catch (failure) {
         if (failure instanceof RevisionConflict) {
-          if (resent || !(await this.revisionMoved(failure.sentRevision, signal))) throw failure.error
+          if (resent || !(await this.#revisionMoved(failure.sentRevision, signal))) throw failure.error
           resent = true
           continue
         }
         if (!(failure instanceof UploadRefusal)) throw failure
-        const wait = this.retryDelay(failure, attempt, waited)
+        const wait = this.#retryDelay(failure, attempt, waited)
         if (wait === null) throw failure.error
         waited += wait
-        await this.wait(wait, signal)
+        await this.#wait(wait, signal)
       }
     }
   }
 
-  // 重挂前中止全部在途上传与退避等待：重挂前 page 的 XHR 已无归属，放任完成只会在共享存储留下孤儿对象。
-  stop() {
-    const stopped = this.stopper
-    this.stopper = new AbortController()
-    stopped.abort(new LivecellUploadGoneError())
-  }
-
-  private retryDelay(refusal: UploadRefusal, attempt: number, waited: number): number | null {
+  #retryDelay(refusal: UploadRefusal, attempt: number, waited: number): number | null {
     if (attempt >= MAX_UPLOAD_RETRIES || refusal.retryAfterMs > MAX_RETRY_DELAY_MS) return null
-    const wait = Math.min(Math.round(refusal.retryAfterMs + RETRY_BASE_MS * 2 ** attempt * this.jitter()), MAX_RETRY_DELAY_MS)
+    const wait = Math.min(Math.round(refusal.retryAfterMs + RETRY_BASE_MS * 2 ** attempt * this.#jitter()), MAX_RETRY_DELAY_MS)
     return waited + wait <= MAX_RETRY_TOTAL_MS ? wait : null
   }
 
   // 409 可能先于推进 revision 的那条命令的回执到达：等本页 revision 变了再重传，限期内没变就按原错误失败，不拿同一个旧值空耗这次重传。
-  private async revisionMoved(sent: string, signal: AbortSignal | undefined): Promise<boolean> {
+  async #revisionMoved(sent: string, signal: AbortSignal | undefined): Promise<boolean> {
     for (let waited = 0; waited < MAX_RETRY_DELAY_MS; waited += REVISION_POLL_MS) {
       if (currentRevision() !== sent) return true
-      await this.wait(REVISION_POLL_MS, signal)
+      await this.#wait(REVISION_POLL_MS, signal)
     }
     return currentRevision() !== sent
   }
 
-  private wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
-    const cancelled = this.cancellation(signal)
+  #wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+    const cancelled = this.#cancellation(signal)
     if (cancelled.aborted) return Promise.reject(abortFailure(cancelled.reason))
     return new Promise((resolve, reject) => {
+      const listening = new AbortController()
+      const timer = setTimeout(() => {
+        listening.abort()
+        resolve()
+      }, ms)
       const aborted = () => {
         clearTimeout(timer)
         reject(abortFailure(cancelled.reason))
       }
-      const timer = setTimeout(() => {
-        cancelled.removeEventListener('abort', aborted)
-        resolve()
-      }, ms)
-      cancelled.addEventListener('abort', aborted, { once: true })
+      cancelled.addEventListener('abort', aborted, { once: true, signal: listening.signal })
     })
   }
 
   // 合并调用方取消与 stop()；reason 保留来源，由 abortFailure 映射成调用方依赖的错误。
-  private cancellation(signal: AbortSignal | undefined, ...extra: AbortSignal[]): AbortSignal {
-    return AbortSignal.any([this.stopper.signal, ...extra, ...(signal ? [signal] : [])])
-  }
-
-  // 打开一个带页面凭据与字段名的 POST；revision 是发出时的版本，409 时据它判断页面是否已推进。
-  private open(path: string, field: string): { request: XMLHttpRequest; revision: string } {
-    const root = document.querySelector<HTMLElement>('[data-livecell-page]')
-    if (!root) throw new Error('Missing Livecell page root')
-    const endpoint = root.dataset.livecellEndpoint || ''
-    const page = root.dataset.livecellPage || ''
-    const connection = root.dataset.livecellConnection || ''
-    const csrf = root.dataset.livecellCsrf || ''
-    const revision = root.dataset.livecellRevision || '0'
-    const guard = root.dataset.livecellGuard || ''
-    if (!endpoint || !page || !connection || !csrf) throw new Error('Missing Livecell upload credentials')
-    const request = new XMLHttpRequest()
-    request.open('POST', path.startsWith('/upload') ? endpoint + path : path)
-    request.withCredentials = true
-    request.setRequestHeader('X-Kxed-Page', page)
-    request.setRequestHeader('X-Kxed-Connection', connection)
-    request.setRequestHeader('X-Kxed-Csrf', csrf)
-    request.setRequestHeader('X-Kxed-Revision', revision)
-    if (guard) request.setRequestHeader('X-Kxed-Guard', guard)
-    request.setRequestHeader('X-Kxed-Upload-Field', encodeURIComponent(field))
-    return { request, revision }
-  }
-
-  private loaded(request: XMLHttpRequest, revision: string, rejectable: boolean, resolve: (value: string) => void, reject: (error: unknown) => void) {
-    if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
-    const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
-    if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
-    if (request.status < 200 || request.status >= 300) {
-      const error = responseError(request, rejectable)
-      return reject(request.status === 409 && error.code === REVISION_CONFLICT ? new RevisionConflict(error, revision) : error)
-    }
-    resolve(request.responseText)
+  #cancellation(signal: AbortSignal | undefined, ...extra: AbortSignal[]): AbortSignal {
+    return AbortSignal.any([this.#stopper.signal, ...extra, ...(signal ? [signal] : [])])
   }
 
   // 带 progress 时请求体是文件本身（或自定义 Multipart FormData）；直传的授权与回报没有请求体，只带凭据与 extra 头。
-  private async attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void, multipart = false): Promise<string> {
-    const { request, revision } = this.open(path, field)
+  async #attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void, multipart = false): Promise<string> {
+    const { request, revision } = openRequest(path, field)
     if (!multipart) request.setRequestHeader('Content-Type', 'application/octet-stream')
     request.setRequestHeader('X-Kxed-Upload-Name', encodeURIComponent(file.name))
     request.setRequestHeader('X-Kxed-Upload-Type', encodeURIComponent(file.type))
@@ -214,26 +157,26 @@ export class UploadTransport {
       body.append('field', field)
       body.append('file', file, file.name)
     }
-    const first = progress ? this.deadlines().idleMs : this.deadlines().responseMs
-    const track = progress && ((arm: (ms: number) => void) => this.track(request, field, file, progress, arm))
-    return this.send<string>(request, signal, first, body, 'Livecell upload failed', track, (resolve, reject) => this.loaded(request, revision, progress !== undefined, resolve, reject))
+    const first = progress ? this.#deadlines().idleMs : this.#deadlines().responseMs
+    const track = progress && ((arm: (ms: number) => void) => this.#track(request, field, file, progress, arm))
+    return this.#send<string>(request, signal, first, body, 'Livecell upload failed', track, (resolve, reject) => settleResponse(request, revision, progress !== undefined, resolve, reject))
   }
 
   // 空闲期限、取消与监听清理的共用部分；调用方只提供请求、请求体和对 load 的解释。
-  private send<T>(request: XMLHttpRequest, signal: AbortSignal | undefined, firstMs: number, body: XMLHttpRequestBodyInit | null, failure: string, track: ((arm: (ms: number) => void) => void) | undefined, loaded: (resolve: (value: T) => void, reject: (error: unknown) => void) => void): Promise<T> {
+  #send<T>(request: XMLHttpRequest, signal: AbortSignal | undefined, firstMs: number, body: XMLHttpRequestBodyInit | null, failure: string, track: ((arm: (ms: number) => void) => void) | undefined, loaded: (resolve: (value: T) => void, reject: (error: unknown) => void) => void): Promise<T> {
     return new Promise((resolve, reject) => {
       const timeout = new AbortController()
-      const cancelled = this.cancellation(signal, timeout.signal)
+      const cancelled = this.#cancellation(signal, timeout.signal)
       if (cancelled.aborted) return reject(abortFailure(cancelled.reason))
       let timer: ReturnType<typeof setTimeout> | undefined
       const arm = (ms: number) => {
         clearTimeout(timer)
         timer = setTimeout(() => timeout.abort(new UploadTimeoutError()), ms)
       }
-      const abort = () => request.abort()
+      const listening = new AbortController()
       const cleanup = () => {
         clearTimeout(timer)
-        cancelled.removeEventListener('abort', abort)
+        listening.abort()
       }
       track?.(arm)
       request.addEventListener('load', () => {
@@ -248,40 +191,102 @@ export class UploadTransport {
         cleanup()
         reject(abortFailure(cancelled.reason))
       })
-      cancelled.addEventListener('abort', abort, { once: true })
+      cancelled.addEventListener('abort', () => request.abort(), { once: true, signal: listening.signal })
       arm(firstMs)
       request.send(body)
     })
   }
 
   // 发送期两次进度之间不超过 idleMs，字节交完后等响应不超过 responseMs。
-  private track(request: XMLHttpRequest, field: string, file: File, progress: (detail: UploadProgress) => void, arm: (ms: number) => void) {
-    request.upload.addEventListener('load', () => arm(this.deadlines().responseMs))
+  #track(request: XMLHttpRequest, field: string, file: File, progress: (detail: UploadProgress) => void, arm: (ms: number) => void) {
+    request.upload.addEventListener('load', () => arm(this.#deadlines().responseMs))
     request.upload.addEventListener('progress', (event) => {
-      arm(this.deadlines().idleMs)
+      arm(this.#deadlines().idleMs)
       const total = event.lengthComputable ? event.total : file.size
       progress({ field, file, loaded: event.loaded, total, percent: total > 0 ? Math.min(100, Math.round((event.loaded / total) * 100)) : 0 })
     })
   }
 
   // 存储是另一个源：不带 cookie，Content-Type 必须与签进 URL 的一致；存储拒绝时不重试，授权只能用一次。
-  private put(grant: DirectGrant, field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<void> {
+  #put(grant: DirectGrant, field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<void> {
     const request = new XMLHttpRequest()
     request.open('PUT', grant.url)
     request.setRequestHeader('Content-Type', grant.content_type)
-    return this.send<void>(
+    return this.#send<void>(
       request,
       signal,
-      this.deadlines().idleMs,
+      this.#deadlines().idleMs,
       file,
       'Livecell direct upload failed',
-      (arm) => this.track(request, field, file, progress, arm),
+      (arm) => this.#track(request, field, file, progress, arm),
       (resolve, reject) => {
         if (request.status < 200 || request.status >= 300) return reject(new Error('Livecell direct upload failed with HTTP ' + request.status))
         resolve()
       },
     )
   }
+
+  // direct 时字节直接 PUT 到服务端签发的存储 URL：先申请授权，传完再回报 token，换回与中转上传同形的描述。
+  async upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void, direct = false, endpoints?: UploadEndpoints): Promise<KxedUploadedFile> {
+    if (!direct && endpoints?.uploadUrl) {
+      return decodeUploadedFile(await this.#retrying(signal, () => this.#attempt(endpoints.uploadUrl!, field, file, {}, signal, progress, true)))
+    }
+    if (!direct) return decodeUploadedFile(await this.#retrying(signal, () => this.#attempt('/upload', field, file, {}, signal, progress)))
+    const presignPath = endpoints?.presignUrl || '/upload/direct'
+    const grant = decodeDirectGrant(await this.#retrying(signal, () => this.#attempt(presignPath, field, file, { 'X-Kxed-Upload-Size': String(file.size) }, signal)))
+    await this.#put(grant, field, file, signal, progress)
+    if (grant.complete_url === '') return { token: grant.token, name: file.name, content_type: grant.content_type || file.type, size: file.size }
+    const completePath = grant.complete_url ?? '/upload/direct/complete'
+    return decodeUploadedFile(await this.#retrying(signal, () => this.#attempt(completePath, field, file, { 'X-Kxed-Upload-Token': grant.token }, signal)))
+  }
+
+  // 服务端按地址下载图片：响应与中转上传同形，拒绝文案同样来自应用。
+  async importUrl(field: string, url: string, signal: AbortSignal | undefined): Promise<KxedUploadedFile> {
+    return decodeUploadedFile(
+      await this.#retrying(signal, () => {
+        const { request, revision } = openRequest('/upload/import', field)
+        request.setRequestHeader('Content-Type', 'application/json')
+        return this.#send<string>(request, signal, this.#deadlines().responseMs, JSON.stringify({ url }), 'Livecell image import failed', undefined, (resolve, reject) => settleResponse(request, revision, true, resolve, reject))
+      }),
+    )
+  }
+
+  // 重挂前中止全部在途上传与退避等待：重挂前 page 的 XHR 已无归属，放任完成只会在共享存储留下孤儿对象。
+  stop() {
+    const stopped = this.#stopper
+    this.#stopper = new AbortController()
+    stopped.abort(new LivecellUploadGoneError())
+  }
+}
+
+// 打开一个带页面凭据与字段名的 POST；revision 是发出时的版本，409 时据它判断页面是否已推进。
+function openRequest(path: string, field: string): { request: XMLHttpRequest; revision: string } {
+  const root = document.querySelector<HTMLElement>('[data-livecell-page]')
+  if (!root) throw new Error('Missing Livecell page root')
+  const { livecellEndpoint: endpoint, livecellPage: page, livecellConnection: connection, livecellCsrf: csrf, livecellGuard: guard } = root.dataset
+  const revision = root.dataset.livecellRevision ?? '0'
+  if (!endpoint || !page || !connection || !csrf) throw new Error('Missing Livecell upload credentials')
+  const request = new XMLHttpRequest()
+  request.open('POST', path.startsWith('/upload') ? endpoint + path : path)
+  request.withCredentials = true
+  request.setRequestHeader('X-Kxed-Page', page)
+  request.setRequestHeader('X-Kxed-Connection', connection)
+  request.setRequestHeader('X-Kxed-Csrf', csrf)
+  request.setRequestHeader('X-Kxed-Revision', revision)
+  if (guard) request.setRequestHeader('X-Kxed-Guard', guard)
+  request.setRequestHeader('X-Kxed-Upload-Field', encodeURIComponent(field))
+  return { request, revision }
+}
+
+function settleResponse(request: XMLHttpRequest, revision: string, rejectable: boolean, resolve: (value: string) => void, reject: (error: unknown) => void) {
+  if ((request.status === 200 || request.status === 404) && uploadGoneSignal(request)) return reject(new LivecellUploadGoneError())
+  const retryAfter = request.status === 429 || request.status === 503 ? request.getResponseHeader('Retry-After') : null
+  if (request.status === 429 || retryAfter !== null) return reject(new UploadRefusal(responseError(request, false), retryAfterMs(retryAfter)))
+  if (request.status < 200 || request.status >= 300) {
+    const error = responseError(request, rejectable)
+    return reject(request.status === 409 && error.code === REVISION_CONFLICT ? new RevisionConflict(error, revision) : error)
+  }
+  resolve(request.responseText)
 }
 
 // 直传授权：url 与 content_type 由服务端签发，token 在传完后原样回报。
@@ -328,7 +333,7 @@ function responseError(request: XMLHttpRequest, rejectable: boolean): UploadResp
 }
 
 function currentRevision(): string {
-  return document.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellRevision || '0'
+  return document.querySelector<HTMLElement>('[data-livecell-page]')?.dataset.livecellRevision ?? '0'
 }
 
 function uploadGoneSignal(request: XMLHttpRequest): boolean {

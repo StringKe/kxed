@@ -38,7 +38,7 @@ export function applyOpInScope(host: PatchApplyHost, scope: SlotScope, op: KxedV
     case 'SetText': {
       const nextText = op.text == null ? '' : String(op.text)
       const range = scope.textRanges.get(op.id)
-      if (range && range.start.parentNode && range.start.parentNode === range.end.parentNode && isLiveNodeInRoot(host.root, range.start, host.templateHosts)) {
+      if (range?.start.parentNode && range.start.parentNode === range.end.parentNode && isLiveNodeInRoot(host.root, range.start, host.templateHosts)) {
         const parent = range.start.parentNode
         for (let cur = range.start.nextSibling; cur && cur !== range.end;) {
           const next = cur.nextSibling

@@ -12,7 +12,7 @@ function resolveCsrf(trigger: Element): string {
   const hidden = trigger.closest?.('form')?.querySelector<HTMLInputElement>('input[name="csrf"], input[name="_csrf"], input[name="csrf_token"]')
   if (hidden?.value) return hidden.value
   const livecell = trigger.closest?.<HTMLElement>('[data-livecell-csrf]') ?? document.querySelector<HTMLElement>('[data-livecell-csrf]')
-  return livecell?.dataset?.livecellCsrf || ''
+  return livecell?.dataset?.livecellCsrf ?? ''
 }
 
 function queryInput(trigger: Element, attrName: string, fallbackSelectors: string[]): HTMLInputElement | null {
@@ -30,7 +30,7 @@ function queryInput(trigger: Element, attrName: string, fallbackSelectors: strin
 
 function resolveRemember(trigger: Element): boolean | undefined {
   const input = queryInput(trigger, ATTR.rememberInput, ['input[name="remember"]'])
-  return input && input.type === 'checkbox' ? Boolean(input.checked) : undefined
+  return input?.type === 'checkbox' ? Boolean(input.checked) : undefined
 }
 
 function resolveUrls(trigger: Element): { startUrl: string; finishUrl: string } | null {
@@ -193,7 +193,7 @@ export function registerPasskey(trigger: HTMLElement): Promise<boolean> {
     const publicKey = decodeCreationOptions(await postJson<unknown>(startUrl, {}, csrf))
     const credential = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null
     if (!credential) return false
-    const name = queryInput(trigger, ATTR.nameInput, ['input[name="name"]'])?.value.trim() || ''
+    const name = queryInput(trigger, ATTR.nameInput, ['input[name="name"]'])?.value.trim() ?? ''
     const body: Record<string, unknown> = { credential: credential.toJSON() }
     if (name) body.name = name
     navigateAfterSuccess(trigger, await postJson<PasskeyFinishResult>(finishUrl, body, csrf), 'reload')
@@ -204,7 +204,7 @@ export function registerPasskey(trigger: HTMLElement): Promise<boolean> {
 export function loginPasskey(trigger: HTMLElement): Promise<boolean> {
   abortConditionalPasskey()
   return runTriggerAction(trigger, async ({ startUrl, finishUrl }, csrf) => {
-    const username = queryInput(trigger, ATTR.usernameInput, ['input[name="username"]', 'input[name="identifier"]'])?.value.trim() || ''
+    const username = queryInput(trigger, ATTR.usernameInput, ['input[name="username"]', 'input[name="identifier"]'])?.value.trim() ?? ''
     const publicKey = decodeRequestOptions(await postJson<unknown>(startUrl, username ? { username } : {}, csrf))
     const credential = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential | null
     if (!credential) return false
@@ -264,14 +264,15 @@ export const passkeyPlugin = {
       const trigger = scope.querySelector<HTMLElement>(`[${ATTR.conditional}]`)
       if (trigger) void startConditionalPasskey(trigger)
     }
-    document.addEventListener('click', onClick)
-    const disposeMorph = kxed?.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element || document))
+    const lifetime = new AbortController()
+    document.addEventListener('click', onClick, { signal: lifetime.signal })
+    const disposeMorph = kxed?.hook('morph.updated', (detail) => syncScope((detail as { element?: Element } | undefined)?.element ?? document))
     const disposePage = kxed?.hook('page.changed', abortConditionalPasskey)
     syncScope(document)
     page[installed] = true
     return () => {
       delete page[installed]
-      document.removeEventListener('click', onClick)
+      lifetime.abort()
       disposeMorph?.()
       disposePage?.()
       abortConditionalPasskey()

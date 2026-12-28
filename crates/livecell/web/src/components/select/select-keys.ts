@@ -44,7 +44,7 @@ function handleSelectPanel(target: HTMLElement, event: KeyboardEvent): boolean {
 function handleTreeSearch(target: HTMLElement, event: KeyboardEvent): boolean {
   if (!target.classList.contains('kxed-options-search') || event.key !== 'ArrowDown') return false
   const tree = target.closest('.kxed-tree')
-  const first = tree?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]:not([aria-disabled="true"])') || tree?.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])')
+  const first = tree?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]:not([aria-disabled="true"])') ?? tree?.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])')
   if (!first || first.getClientRects().length === 0) return false
   event.preventDefault()
   first.focus()
@@ -58,7 +58,8 @@ export const selectKeysPlugin: KxedPlugin = {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || !(event.target instanceof HTMLElement)) return
       if (!handleSelectPanel(event.target, event)) handleTreeSearch(event.target, event)
     }
-    document.addEventListener('keydown', onKeydown)
-    return () => document.removeEventListener('keydown', onKeydown)
+    const lifetime = new AbortController()
+    document.addEventListener('keydown', onKeydown, { signal: lifetime.signal })
+    return () => lifetime.abort()
   },
 }

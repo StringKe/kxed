@@ -18,7 +18,7 @@ const detached = (carrier: HTMLElement) => carrier.hasAttribute('data-kxed-carri
 
 function carrierPath(element: Element): string | null {
   const data = (element as HTMLElement).dataset
-  const marker = data?.livecellModel || data?.livecellBind || ''
+  const marker = data?.livecellModel ?? data?.livecellBind ?? ''
   return marker.startsWith(FIELD_PREFIX) ? marker.slice(FIELD_PREFIX.length) : null
 }
 
@@ -83,7 +83,7 @@ export function reveal(candidate: HTMLElement, toggled = new Set<HTMLElement>(),
         covered = true
         continue
       }
-      const toggle = item ? layer.parentElement?.querySelector(ITEM_TOGGLE) : document.getElementById(layer.getAttribute('aria-labelledby') || '')
+      const toggle = item ? layer.parentElement?.querySelector(ITEM_TOGGLE) : document.getElementById(layer.getAttribute('aria-labelledby') ?? '')
       if (!(toggle instanceof HTMLButtonElement) || toggle.disabled) return false
       toggle.click()
       toggled.add(layer)
@@ -113,130 +113,88 @@ function focusShown(first: HTMLElement, candidates: HTMLElement[], waits: number
   else if (waits > 0) nextFrame(() => focusShown(first, candidates, waits - 1))
 }
 
+// 先打开全部含错误的折叠与条目，再聚焦其中第一个错误；错误全在未选中的页签里时才切页签，切到第一个出错的。
+function focusFirstInvalid() {
+  const modals = Array.from(document.querySelectorAll<HTMLElement>(MODAL)).filter(showing)
+  const scope: ParentNode = modals.length > 0 ? modals[modals.length - 1] : document
+  const candidates = Array.from(scope.querySelectorAll<HTMLElement>(INVALID_CONTROL))
+  const toggled = new Set<HTMLElement>()
+  const opened = new Set(candidates.filter((candidate) => reveal(candidate, toggled, true)))
+  const first = candidates.find((candidate) => (opened.has(candidate) || visible(candidate)) && focusTarget(candidate)) ?? candidates.find((candidate) => reveal(candidate, toggled))
+  if (first) focusShown(first, candidates, 5)
+}
+
+function judge(carrier: HTMLElement): string | null {
+  if (!isFormControl(carrier)) return null
+  return failingMessage(parseRules(carrier.dataset.livecellRules), fieldValue(carrier as BindableElement))
+}
+
+const carriersOf = (path: string) => Array.from(document.querySelectorAll<HTMLElement>(RULES)).filter((carrier) => carrierPath(carrier) === path)
+
+function pathOf(target: EventTarget | null): string | null {
+  if (!(target instanceof Element)) return null
+  const carrier = target.closest<HTMLElement>(RULES) ?? target.closest(FIELD)?.querySelector<HTMLElement>(RULES)
+  return carrier ? carrierPath(carrier) : null
+}
+
 // 浏览器先判一遍常见规则，服务端结论始终为准：回执 morph 带回的错误位文字覆盖这里写的，这里只撤销自己写的（`data-livecell-client-error`），服务端渲染的错误留给下一次 morph。
 export class ClientValidation {
-  private readonly shown = new Set<string>()
-  private readonly marked = new WeakSet<Element>()
-  private readonly classed = new WeakSet<Element>()
-  private readonly described = new WeakMap<Element, Set<string>>()
+  readonly #shown = new Set<string>()
+  readonly #marked = new WeakSet<Element>()
+  readonly #classed = new WeakSet<Element>()
+  readonly #described = new WeakMap<Element, Set<string>>()
   // 鼠标按住期间失焦的字段；非 null 表示正按着。
-  private pressed: Set<string> | null = null
+  #pressed: Set<string> | null = null
 
-  start(hooks: KxedHooks) {
-    document.addEventListener('mousedown', () => (this.pressed ??= new Set()), true)
-    // 原生下拉与拖拽可能收不到 mouseup，下一次按键或拖拽结束时补判。
-    for (const type of ['mouseup', 'dragend', 'keydown']) document.addEventListener(type, () => this.release(), true)
-    document.addEventListener('input', (event) => this.edit(event))
-    document.addEventListener('change', (event) => this.edit(event))
-    document.addEventListener('focusout', (event) => this.blur(event))
-    window.addEventListener('livecell:validation', () => nextFrame(() => this.focusFirstInvalid()))
-    hooks.core('morph.updated', () => this.reapply())
-    hooks.core('page.changed', () => this.reset())
-    hooks.core('runtime.destroyed', () => this.reset())
+  #validate(path: string) {
+    const carriers = carriersOf(path)
+    if (carriers.length === 0) this.#shown.delete(path)
+    else this.#render(path, carriers, judge(carriers[0]))
   }
 
-  // 先打开全部含错误的折叠与条目，再聚焦其中第一个错误；错误全在未选中的页签里时才切页签，切到第一个出错的。
-  private focusFirstInvalid() {
-    const modals = Array.from(document.querySelectorAll<HTMLElement>(MODAL)).filter(showing)
-    const scope: ParentNode = modals.length > 0 ? modals[modals.length - 1] : document
-    const candidates = Array.from(scope.querySelectorAll<HTMLElement>(INVALID_CONTROL))
-    const toggled = new Set<HTMLElement>()
-    const opened = new Set(candidates.filter((candidate) => reveal(candidate, toggled, true)))
-    const first = candidates.find((candidate) => (opened.has(candidate) || visible(candidate)) && focusTarget(candidate)) ?? candidates.find((candidate) => reveal(candidate, toggled))
-    if (first) focusShown(first, candidates, 5)
-  }
-
-  // 值被程序改过（乐观选择、回滚）：与键入一样，正在显示的客户端错误随之重判。
-  changed(path: string) {
-    if (this.shown.has(path)) this.validate(path)
-  }
-
-  // 校验触发元素所在作用域内的全部可见字段：有错误就显示全部、聚焦第一个并返回 false。
-  check(trigger: Element): boolean {
-    const scope = trigger.closest('form') ?? trigger.closest('[data-livecell-validate-scope]') ?? document.querySelector('[data-livecell-page]') ?? document
-    const groups = new Map<string, HTMLElement[]>()
-    for (const carrier of Array.from(scope.querySelectorAll<HTMLElement>(RULES))) {
-      const path = carrierPath(carrier)
-      if (path && visible(carrier)) groups.set(path, [...(groups.get(path) || []), carrier])
-    }
-    let first: HTMLElement | null = null
-    for (const [path, carriers] of groups) {
-      const message = this.judge(carriers[0])
-      this.render(path, carriers, message)
-      if (message !== null && !first) first = carriers[0]
-    }
-    if (first) focusInvalid(focusTarget(first))
-    return first === null
-  }
-
-  private judge(carrier: HTMLElement): string | null {
-    if (!isFormControl(carrier)) return null
-    return failingMessage(parseRules(carrier.dataset.livecellRules), fieldValue(carrier as BindableElement))
-  }
-
-  private carriers(path: string): HTMLElement[] {
-    return Array.from(document.querySelectorAll<HTMLElement>(RULES)).filter((carrier) => carrierPath(carrier) === path)
-  }
-
-  private validate(path: string) {
-    const carriers = this.carriers(path)
-    if (carriers.length === 0) this.shown.delete(path)
-    else this.render(path, carriers, this.judge(carriers[0]))
-  }
-
-  private carrierOf(target: EventTarget | null): HTMLElement | null {
-    if (!(target instanceof Element)) return null
-    return target.closest<HTMLElement>(RULES) ?? target.closest(FIELD)?.querySelector<HTMLElement>(RULES) ?? null
-  }
-
-  private edit(event: Event) {
+  #edit(event: Event) {
     if ((event as InputEvent).isComposing) return
-    const path = this.pathOf(event.target)
+    const path = pathOf(event.target)
     if (!path) return
-    if (this.shown.has(path)) this.validate(path)
+    if (this.#shown.has(path)) this.#validate(path)
   }
 
   // 聚焦过再离开就判，不要求输入过：新建页跳过空的必填字段与编辑页清空已有值表现一致。焦点只是在同一字段内移动（单选组、Select 触发器到面板）时不判。
-  private blur(event: Event) {
-    const path = this.pathOf(event.target)
+  #blur(event: Event) {
+    const path = pathOf(event.target)
     if (!path) return
     const next = (event as FocusEvent).relatedTarget
     const field = event.target instanceof Element ? event.target.closest(FIELD) : null
     if (field && next instanceof Node && field.contains(next)) return
-    if (this.pressed) this.pressed.add(path)
-    else this.validate(path)
+    if (this.#pressed) this.#pressed.add(path)
+    else this.#validate(path)
   }
 
   // 错误行会把下方内容顶开，按住时插入会让松手落在别的元素上、丢掉这次点击，所以等 click 派发完再判。
-  private release() {
-    const paths = this.pressed
-    this.pressed = null
-    if (paths?.size) setTimeout(() => paths.forEach((path) => this.validate(path)))
+  #release() {
+    const paths = this.#pressed
+    this.#pressed = null
+    if (paths?.size) setTimeout(() => paths.forEach((path) => this.#validate(path)))
   }
 
-  private pathOf(target: EventTarget | null): string | null {
-    const carrier = this.carrierOf(target)
-    return carrier ? carrierPath(carrier) : null
+  #reapply() {
+    for (const path of Array.from(this.#shown)) this.#validate(path)
   }
 
-  private reapply() {
-    for (const path of Array.from(this.shown)) this.validate(path)
-  }
-
-  private reset() {
-    this.shown.clear()
+  #reset() {
+    this.#shown.clear()
   }
 
   // 错误位已被服务端渲染的错误占用时不覆盖：同一字段只显示一处结论。
-  private render(path: string, carriers: HTMLElement[], message: string | null) {
+  #render(path: string, carriers: HTMLElement[], message: string | null) {
     const errors = withAttribute('[data-livecell-error-for]', path)
     const targets = [...carriers, ...withAttribute('[data-livecell-invalid-for]', path)]
     const field = carriers[0].closest<HTMLElement>(FIELD)
     const served = errors.some((error) => !error.hidden && !error.dataset.livecellClientError && error.textContent?.trim())
     if (message === null || served) {
-      if (served && field) this.classed.delete(field)
-      this.clear(errors, targets, field)
-      this.shown.delete(path)
+      if (served && field) this.#classed.delete(field)
+      this.#clear(errors, targets, field)
+      this.#shown.delete(path)
       return
     }
     for (const error of errors) {
@@ -246,28 +204,28 @@ export class ClientValidation {
     }
     for (const target of targets) {
       target.setAttribute('aria-invalid', 'true')
-      this.marked.add(target)
-      for (const error of errors) if (error.id) this.describe(target, error.id)
+      this.#marked.add(target)
+      for (const error of errors) if (error.id) this.#describe(target, error.id)
     }
     if (field) {
       field.dataset.livecellInvalid = 'true'
-      this.marked.add(field)
+      this.#marked.add(field)
       if (!field.classList.contains(INVALID)) {
         field.classList.add(INVALID)
-        this.classed.add(field)
+        this.#classed.add(field)
       }
     }
-    this.shown.add(path)
+    this.#shown.add(path)
   }
 
-  private describe(target: Element, id: string) {
-    const tokens = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean)
+  #describe(target: Element, id: string) {
+    const tokens = (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
     if (tokens.includes(id)) return
     target.setAttribute('aria-describedby', [...tokens, id].join(' '))
-    this.described.set(target, (this.described.get(target) || new Set()).add(id))
+    this.#described.set(target, (this.#described.get(target) ?? new Set()).add(id))
   }
 
-  private clear(errors: HTMLElement[], targets: HTMLElement[], field: HTMLElement | null) {
+  #clear(errors: HTMLElement[], targets: HTMLElement[], field: HTMLElement | null) {
     for (const error of errors) {
       if (!error.dataset.livecellClientError) continue
       error.textContent = ''
@@ -275,23 +233,59 @@ export class ClientValidation {
       delete error.dataset.livecellClientError
     }
     for (const target of targets) {
-      if (!this.marked.has(target)) continue
-      this.marked.delete(target)
+      if (!this.#marked.has(target)) continue
+      this.#marked.delete(target)
       target.removeAttribute('aria-invalid')
-      const added = this.described.get(target)
+      const added = this.#described.get(target)
       if (!added) continue
-      this.described.delete(target)
-      const rest = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter((token) => token && !added.has(token))
+      this.#described.delete(target)
+      const rest = (target.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((token) => token && !added.has(token))
       if (rest.length > 0) target.setAttribute('aria-describedby', rest.join(' '))
       else target.removeAttribute('aria-describedby')
     }
-    if (field && this.marked.has(field)) {
-      this.marked.delete(field)
+    if (field && this.#marked.has(field)) {
+      this.#marked.delete(field)
       delete field.dataset.livecellInvalid
     }
-    if (field && this.classed.has(field)) {
-      this.classed.delete(field)
+    if (field && this.#classed.has(field)) {
+      this.#classed.delete(field)
       field.classList.remove(INVALID)
     }
+  }
+
+  start(hooks: KxedHooks) {
+    document.addEventListener('mousedown', () => (this.#pressed ??= new Set()), true)
+    // 原生下拉与拖拽可能收不到 mouseup，下一次按键或拖拽结束时补判。
+    for (const type of ['mouseup', 'dragend', 'keydown']) document.addEventListener(type, () => this.#release(), true)
+    document.addEventListener('input', (event) => this.#edit(event))
+    document.addEventListener('change', (event) => this.#edit(event))
+    document.addEventListener('focusout', (event) => this.#blur(event))
+    window.addEventListener('livecell:validation', () => nextFrame(focusFirstInvalid))
+    hooks.core('morph.updated', () => this.#reapply())
+    hooks.core('page.changed', () => this.#reset())
+    hooks.core('runtime.destroyed', () => this.#reset())
+  }
+
+  // 值被程序改过（乐观选择、回滚）：与键入一样，正在显示的客户端错误随之重判。
+  changed(path: string) {
+    if (this.#shown.has(path)) this.#validate(path)
+  }
+
+  // 校验触发元素所在作用域内的全部可见字段：有错误就显示全部、聚焦第一个并返回 false。
+  check(trigger: Element): boolean {
+    const scope = trigger.closest('form') ?? trigger.closest('[data-livecell-validate-scope]') ?? document.querySelector('[data-livecell-page]') ?? document
+    const groups = new Map<string, HTMLElement[]>()
+    for (const carrier of Array.from(scope.querySelectorAll<HTMLElement>(RULES))) {
+      const path = carrierPath(carrier)
+      if (path && visible(carrier)) groups.set(path, [...(groups.get(path) ?? []), carrier])
+    }
+    let first: HTMLElement | null = null
+    for (const [path, carriers] of groups) {
+      const message = judge(carriers[0])
+      this.#render(path, carriers, message)
+      if (message !== null && !first) first = carriers[0]
+    }
+    if (first) focusInvalid(focusTarget(first))
+    return first === null
   }
 }

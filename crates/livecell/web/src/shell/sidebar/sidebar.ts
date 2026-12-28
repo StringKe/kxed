@@ -25,7 +25,7 @@ const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 // 推迟一帧，首帧从服务端默认值切到本地偏好时不播动画。
 export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
   let self: SidebarState & AlpineMagics
-  let media: MediaQueryList | null = null
+  const lifetime = new AbortController()
   let stackEntry: StackEntry | null = null
   let revealObservers: Array<MutationObserver | ResizeObserver> = []
   const enterStack = () => {
@@ -62,14 +62,14 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     init() {
       self = this
       const root: HTMLElement = this.$el
-      media = window.matchMedia(NARROW_QUERY)
+      const media = window.matchMedia(NARROW_QUERY)
       self.narrow = media.matches
       self.desktop = (readPreference(storageKey(root)) || root.dataset.kxedSidebar) !== 'collapsed'
       self.sidebar = !self.narrow && self.desktop
       nextFrame(() => {
         self.ready = true
       })
-      media.addEventListener('change', resized)
+      media.addEventListener('change', resized, { signal: lifetime.signal })
       // 分组的展开在子组件 init 里，等它们落定再量；直接 scrollIntoView 会连整页一起滚，所以只改侧栏自己的 scrollTop。
       // 站内导航只换 aria-current、窗口缩矮只改侧栏高度，两者都不重跑 init，所以持续观察。
       const reveal = () => revealCurrent(root.querySelector<HTMLElement>('.kxed-panel-sidebar'))
@@ -84,7 +84,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     destroy() {
       for (const observer of revealObservers) observer.disconnect()
       revealObservers = []
-      media?.removeEventListener('change', resized)
+      lifetime.abort()
       leaveStack()
       modalStack.scheduleScrollLock()
     },
@@ -154,7 +154,7 @@ const groupsKey = (group: HTMLElement) => `${storageKey(group.closest<HTMLElemen
 
 function readGroups(group: HTMLElement): Record<string, boolean> {
   try {
-    return JSON.parse(readPreference(groupsKey(group)) || '{}') as Record<string, boolean>
+    return JSON.parse(readPreference(groupsKey(group)) ?? '{}') as Record<string, boolean>
   } catch {
     return {}
   }
@@ -173,7 +173,7 @@ interface NavGroupState {
 export function navGroup(): Component<NavGroupState> {
   // 开合由分组头里的按钮触发，那时 $el 是按钮而不是分组根，所以根在 init 时留下。
   let group: HTMLElement
-  const name = () => group.dataset.kxedGroup || ''
+  const name = () => group.dataset.kxedGroup ?? ''
   const sync = (self: NavGroupState, next: boolean) => {
     self.expanded = next
     self.collapsed = !next

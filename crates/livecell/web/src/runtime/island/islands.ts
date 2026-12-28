@@ -22,76 +22,31 @@ interface MountedIsland {
 
 // 管理所有客户端 JsIsland 的完整生命周期：首屏挂载、morph 刷新按 hash 增量 update 保活、节点摘除与页面关闭自动 unmount。
 export class KxedIslands {
-  private readonly drivers = new Map<string, KxedIslandDriver>()
-  private readonly mounted = new Map<HTMLElement, MountedIsland>()
-  private readonly cleanups: KxedDispose[] = []
-  private observer: MutationObserver | null = null
-  private destroyed = false
+  readonly #hooks: KxedHooks
+  readonly #emitEvent: IslandEventEmitter
+  readonly #drivers = new Map<string, KxedIslandDriver>()
+  readonly #mounted = new Map<HTMLElement, MountedIsland>()
+  readonly #cleanups: KxedDispose[] = []
+  readonly #lifetime = new AbortController()
+  #observer: MutationObserver | null = null
+  #destroyed = false
 
-  constructor(
-    private readonly hooks: KxedHooks,
-    private readonly emitEvent: IslandEventEmitter,
-  ) {}
-
-  start() {
-    this.cleanups.push(
-      this.hooks.core('morph.updated', () => this.reconcile()),
-      this.hooks.core('runtime.destroyed', () => this.destroy()),
-    )
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && document.readyState === 'loading') {
-      const onReady = () => this.reconcile()
-      document.addEventListener('DOMContentLoaded', onReady, { once: true })
-      this.cleanups.push(() => document.removeEventListener('DOMContentLoaded', onReady))
-    } else {
-      this.reconcile()
-    }
+  constructor(hooks: KxedHooks, emitEvent: IslandEventEmitter) {
+    this.#hooks = hooks
+    this.#emitEvent = emitEvent
   }
 
-  register<TInstance = unknown, TPayload = unknown>(kind: string, driver: KxedIslandDriver<TInstance, TPayload>): KxedDispose {
-    if (!kind || typeof kind !== 'string') throw new Error('Livecell island kind is required')
-    if (!driver || typeof driver.mount !== 'function') throw new Error('Livecell island driver requires a mount function')
-    const normalized = driver as KxedIslandDriver
-    if (this.drivers.has(kind)) this.unmountKind(kind)
-    this.drivers.set(kind, normalized)
-    if (!this.destroyed) this.reconcile()
-    return () => {
-      if (this.drivers.get(kind) !== normalized) return
-      this.drivers.delete(kind)
-      this.unmountKind(kind)
-    }
-  }
-
-  reconcile(scope?: ParentNode) {
-    if (this.destroyed) return
-    this.pruneDisconnected()
-    const target = scope || (typeof document !== 'undefined' ? document : null)
-    if (!target || typeof target.querySelectorAll !== 'function') return
-    const nodes = Array.from(target.querySelectorAll<HTMLElement>(ISLAND_SELECTOR))
-    if (typeof HTMLElement === 'function' && scope instanceof HTMLElement && typeof scope.matches === 'function' && scope.matches(ISLAND_SELECTOR)) nodes.unshift(scope)
-    for (const root of nodes) this.syncRoot(root)
-    this.syncObserver()
-  }
-
-  destroy() {
-    if (this.destroyed) return
-    this.destroyed = true
-    for (const cleanup of this.cleanups.splice(0)) cleanup()
-    this.disconnectObserver()
-    for (const entry of Array.from(this.mounted.values())) this.unmountEntry(entry)
-    this.drivers.clear()
-  }
-
-  private syncRoot(root: HTMLElement) {
-    const id = root.getAttribute('data-livecell-island-id') || ''
-    const kind = root.getAttribute('data-livecell-island-kind') || ''
+  #syncRoot(root: HTMLElement) {
+    const id = root.getAttribute('data-livecell-island-id') ?? ''
+    const kind = root.getAttribute('data-livecell-island-kind') ?? ''
     if (!id || !kind) return
-    const hash = root.getAttribute('data-livecell-island-hash') || ''
+    const hash = root.getAttribute('data-livecell-island-hash') ?? ''
     const mountEl = resolveMountElement(root)
-    const existing = this.mounted.get(root)
+    const existing = this.#mounted.get(root)
     if (existing) {
       if (existing.kind !== kind || existing.mountEl !== mountEl) {
-        this.unmountEntry(existing)
-        this.mountRoot(root, id, kind, hash, mountEl)
+        this.#unmountEntry(existing)
+        this.#mountRoot(root, id, kind, hash, mountEl)
         return
       }
       existing.id = id
@@ -99,7 +54,7 @@ export class KxedIslands {
       const decoded = readPayload(root)
       if (!decoded.ok) return
       if (typeof existing.driver.update === 'function') {
-        const ctx = this.createContext(root, mountEl)
+        const ctx = this.#createContext(root, mountEl)
         try {
           const next = existing.driver.update(existing.instance, decoded.value, ctx)
           if (next !== undefined) existing.instance = next
@@ -109,31 +64,31 @@ export class KxedIslands {
         }
         return
       }
-      this.unmountEntry(existing)
-      this.mountRoot(root, id, kind, hash, mountEl)
+      this.#unmountEntry(existing)
+      this.#mountRoot(root, id, kind, hash, mountEl)
       return
     }
-    this.mountRoot(root, id, kind, hash, mountEl)
+    this.#mountRoot(root, id, kind, hash, mountEl)
   }
 
-  private mountRoot(root: HTMLElement, id: string, kind: string, hash: string, mountEl: HTMLElement) {
-    const driver = this.drivers.get(kind)
+  #mountRoot(root: HTMLElement, id: string, kind: string, hash: string, mountEl: HTMLElement) {
+    const driver = this.#drivers.get(kind)
     if (!driver) return
     const decoded = readPayload(root)
     if (!decoded.ok) return
-    const ctx = this.createContext(root, mountEl)
+    const ctx = this.#createContext(root, mountEl)
     try {
       const instance = driver.mount(mountEl, decoded.value, ctx)
-      this.mounted.set(root, { id, kind, hash, root, mountEl, driver, instance })
+      this.#mounted.set(root, { id, kind, hash, root, mountEl, driver, instance })
     } catch (error) {
       reportError(error)
     }
   }
 
-  private createContext(root: HTMLElement, mountEl: HTMLElement): KxedIslandContext {
+  #createContext(root: HTMLElement, mountEl: HTMLElement): KxedIslandContext {
     const allowed = readEvents(root)
-    const id = root.getAttribute('data-livecell-island-id') || ''
-    const kind = root.getAttribute('data-livecell-island-kind') || ''
+    const id = root.getAttribute('data-livecell-island-id') ?? ''
+    const kind = root.getAttribute('data-livecell-island-kind') ?? ''
     return {
       id,
       kind,
@@ -148,27 +103,27 @@ export class KxedIslands {
         }
         const currentId = root.getAttribute('data-livecell-island-id') || id
         const currentKind = root.getAttribute('data-livecell-island-kind') || kind
-        return this.emitEvent(eventName, detail, { island: currentId, kind: currentKind })
+        return this.#emitEvent(eventName, detail, { island: currentId, kind: currentKind })
       },
     }
   }
 
-  private pruneDisconnected() {
-    for (const entry of Array.from(this.mounted.values())) {
-      if (!entry.root.isConnected || !entry.mountEl.isConnected) this.unmountEntry(entry)
+  #pruneDisconnected() {
+    for (const entry of Array.from(this.#mounted.values())) {
+      if (!entry.root.isConnected || !entry.mountEl.isConnected) this.#unmountEntry(entry)
     }
-    this.syncObserver()
+    this.#syncObserver()
   }
 
-  private unmountKind(kind: string) {
-    for (const entry of Array.from(this.mounted.values())) {
-      if (entry.kind === kind) this.unmountEntry(entry)
+  #unmountKind(kind: string) {
+    for (const entry of Array.from(this.#mounted.values())) {
+      if (entry.kind === kind) this.#unmountEntry(entry)
     }
-    this.syncObserver()
+    this.#syncObserver()
   }
 
-  private unmountEntry(entry: MountedIsland) {
-    this.mounted.delete(entry.root)
+  #unmountEntry(entry: MountedIsland) {
+    this.#mounted.delete(entry.root)
     if (typeof entry.driver.unmount !== 'function') return
     try {
       entry.driver.unmount(entry.instance, entry.mountEl)
@@ -177,22 +132,69 @@ export class KxedIslands {
     }
   }
 
-  private syncObserver() {
-    if (this.mounted.size === 0) {
-      this.disconnectObserver()
+  #syncObserver() {
+    if (this.#mounted.size === 0) {
+      this.#disconnectObserver()
       return
     }
-    if (this.observer || typeof MutationObserver !== 'function' || typeof document === 'undefined' || !document.documentElement) return
-    this.observer = new MutationObserver((records) => {
-      if (records.some((record) => record.removedNodes.length > 0)) this.pruneDisconnected()
+    if (this.#observer || typeof MutationObserver !== 'function' || typeof document === 'undefined' || !document.documentElement) return
+    this.#observer = new MutationObserver((records) => {
+      if (records.some((record) => record.removedNodes.length > 0)) this.#pruneDisconnected()
     })
-    this.observer.observe(document.documentElement, { childList: true, subtree: true })
+    this.#observer.observe(document.documentElement, { childList: true, subtree: true })
   }
 
-  private disconnectObserver() {
-    if (!this.observer) return
-    this.observer.disconnect()
-    this.observer = null
+  #disconnectObserver() {
+    if (!this.#observer) return
+    this.#observer.disconnect()
+    this.#observer = null
+  }
+
+  start() {
+    this.#cleanups.push(
+      this.#hooks.core('morph.updated', () => this.reconcile()),
+      this.#hooks.core('runtime.destroyed', () => this.destroy()),
+    )
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => this.reconcile(), { once: true, signal: this.#lifetime.signal })
+    } else {
+      this.reconcile()
+    }
+  }
+
+  register<TInstance = unknown, TPayload = unknown>(kind: string, driver: KxedIslandDriver<TInstance, TPayload>): KxedDispose {
+    if (!kind || typeof kind !== 'string') throw new Error('Livecell island kind is required')
+    if (!driver || typeof driver.mount !== 'function') throw new Error('Livecell island driver requires a mount function')
+    const normalized = driver as KxedIslandDriver
+    if (this.#drivers.has(kind)) this.#unmountKind(kind)
+    this.#drivers.set(kind, normalized)
+    if (!this.#destroyed) this.reconcile()
+    return () => {
+      if (this.#drivers.get(kind) !== normalized) return
+      this.#drivers.delete(kind)
+      this.#unmountKind(kind)
+    }
+  }
+
+  reconcile(scope?: ParentNode) {
+    if (this.#destroyed) return
+    this.#pruneDisconnected()
+    const target = scope ?? (typeof document !== 'undefined' ? document : null)
+    if (!target || typeof target.querySelectorAll !== 'function') return
+    const nodes = Array.from(target.querySelectorAll<HTMLElement>(ISLAND_SELECTOR))
+    if (typeof HTMLElement === 'function' && scope instanceof HTMLElement && typeof scope.matches === 'function' && scope.matches(ISLAND_SELECTOR)) nodes.unshift(scope)
+    for (const root of nodes) this.#syncRoot(root)
+    this.#syncObserver()
+  }
+
+  destroy() {
+    if (this.#destroyed) return
+    this.#destroyed = true
+    this.#lifetime.abort()
+    for (const cleanup of this.#cleanups.splice(0)) cleanup()
+    this.#disconnectObserver()
+    for (const entry of Array.from(this.#mounted.values())) this.#unmountEntry(entry)
+    this.#drivers.clear()
   }
 }
 
@@ -210,7 +212,7 @@ function readPayload(root: HTMLElement): { ok: true; value: unknown } | { ok: fa
     const script = root.querySelector<HTMLScriptElement>(PAYLOAD_SELECTOR)
     if (script) raw = script.textContent ?? ''
   }
-  if (raw === null) raw = root.getAttribute('data-livecell-island-payload')
+  raw ??= root.getAttribute('data-livecell-island-payload')
   if (raw === null) return { ok: true, value: null }
   const trimmed = raw.trim()
   if (!trimmed) return { ok: true, value: null }

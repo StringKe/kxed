@@ -69,12 +69,12 @@ export function preparePinnedColumns(table: HTMLTableElement): (() => void) | nu
     let accStart = 0
     for (const col of startCols) {
       startOffsets.set(col, Math.floor(accStart))
-      accStart += colWidths.get(col) || 0
+      accStart += colWidths.get(col) ?? 0
     }
     let accEnd = 0
     for (let i = endCols.length - 1; i >= 0; i -= 1) {
       endOffsets.set(endCols[i], Math.floor(accEnd))
-      accEnd += colWidths.get(endCols[i]) || 0
+      accEnd += colWidths.get(endCols[i]) ?? 0
     }
     const startEdgeCol = startCols[startCols.length - 1] ?? -1
     const endEdgeCol = endCols[0] ?? -1

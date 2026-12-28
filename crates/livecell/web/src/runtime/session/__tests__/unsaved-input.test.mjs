@@ -82,13 +82,13 @@ test('value-changing $field actions count as unsaved input until their batch is 
 })
 
 test('steps, page loads and framework namespaces are not unsaved input', () => {
-  for (const [method, params] of [
+  for (const [method, params] of /** @type {Array<[string, [string, ...unknown[]]]>} */ ([
     ['$field.next', ['flow']],
     ['$field.prev', ['flow']],
     ['$field.loadMore', ['country']],
     ['$field.select', ['$table.notes.sort', 'title']],
     ['$field.select', ['due:month', 24300]],
-  ]) {
+  ])) {
     const page = guarded()
     page.hooks.emit('message.sent', { event_id: 'view', target: method, updates: [], calls: [{ method, params, metadata: {} }] })
     page.flush()

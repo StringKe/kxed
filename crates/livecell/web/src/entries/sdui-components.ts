@@ -26,7 +26,7 @@ import { uploadStatus, type UploadStatusOptions } from '#components/upload'
 import { withKxed } from './register'
 
 // Alpine CSP 构建不能求值多语句、箭头函数与全局对象，SDUI 需要的交互逻辑在这里注册成 Alpine.data 组件，模板只写 `x-data="kxedXxx({...})"` 与方法调用。参数只在组件初始化时读一次。
-const registerComponents: KxedComponentRegistrar = (alpine, kxed, stack) => {
+function registerComponents(...[alpine, kxed, stack]: Parameters<KxedComponentRegistrar>) {
   stack.lockScrollOn(OPEN_DRAWER)
   stack.lockScrollOn(OPEN_SIDEBAR_DRAWER)
   stack.lockScrollOn(NARROW_FILTER_SHEET, { narrow: true })

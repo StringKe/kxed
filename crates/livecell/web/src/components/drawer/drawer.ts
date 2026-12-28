@@ -34,8 +34,8 @@ export function drawer(kxed: KxedBrowser, modalStack: ComponentStack, options: D
   let overlayEl: HTMLElement | null = null
   let panelEl: HTMLElement | null = null
   let stackEntry: StackEntry | null = null
-  const resolvePanel = () => self.$refs[PANEL] || panelEl || undefined
-  const resolveOverlay = () => overlayEl || (self.$el.querySelector<HTMLElement>('.kxed-drawer') ?? resolvePanel()?.closest<HTMLElement>('.kxed-drawer') ?? null)
+  const resolvePanel = () => self.$refs[PANEL] ?? panelEl ?? undefined
+  const resolveOverlay = () => overlayEl ?? self.$el.querySelector<HTMLElement>('.kxed-drawer') ?? resolvePanel()?.closest<HTMLElement>('.kxed-drawer') ?? null
   const enterStack = () => {
     panelEl = resolvePanel() ?? null
     overlayEl = resolveOverlay()

@@ -45,7 +45,7 @@ function stageFloating(panel: HTMLElement) {
 }
 
 function parsePreferred(panel: HTMLElement, options: FloatingOptions): { placement: FloatingPlacement; align: FloatingAlign } {
-  const attr = panel.getAttribute('data-placement') || ''
+  const attr = panel.getAttribute('data-placement') ?? ''
   let placement: FloatingPlacement
   if (options.preferPlacement) {
     placement = options.preferPlacement
@@ -148,7 +148,7 @@ export function clearFloating(panel: HTMLElement | null | undefined) {
 
 /** 定位一次；`isCurrent` 在 floating-ui 算完后再判一次，面板已关闭或有更新的一轮时丢弃结果，不把清理过的面板写回 fixed。 */
 export async function positionFloating(trigger: HTMLElement | null | undefined, panel: HTMLElement | null | undefined, options: FloatingOptions = {}, isCurrent: () => boolean = () => true): Promise<boolean> {
-  if (!trigger || !panel || !panel.style || typeof window === 'undefined') return false
+  if (!trigger || !panel?.style || typeof window === 'undefined') return false
   if (typeof trigger.getClientRects === 'function' && trigger.getClientRects().length === 0) return false
   if (typeof panel.getClientRects === 'function' && panel.getClientRects().length === 0) return false
   cancelPendingCleanup(panel)
@@ -234,28 +234,27 @@ function clearWhenHidden(panel: HTMLElement) {
   }
   // 结束信号只能是面板被隐藏：x-transition 同名关键帧时离场动画不会重启，getAnimations 看不到它；
   // closed details 里的面板被 content-visibility 跳过渲染，ResizeObserver 也不会触发。所以逐帧查 getClientRects，动画事件只用来提前检查，超时兜底。
-  let cancelled = false
+  const lifetime = new AbortController()
+  const { signal } = lifetime
   let timer: ReturnType<typeof setTimeout> | null = null
   const detach = () => {
-    cancelled = true
+    lifetime.abort()
     if (timer !== null) clearTimeout(timer)
-    panel.removeEventListener('animationend', check)
-    panel.removeEventListener('transitionend', check)
   }
   const finish = () => {
-    if (cancelled) return
+    if (signal.aborted) return
     detach()
     if (pendingCleanups.get(panel) === detach) pendingCleanups.delete(panel)
     clearFloating(panel)
   }
   const check = () => {
-    if (cancelled) return
+    if (signal.aborted) return
     if (!panel.isConnected || panel.getClientRects().length === 0) finish()
     else nextFrame(check)
   }
   pendingCleanups.set(panel, detach)
-  panel.addEventListener('animationend', check)
-  panel.addEventListener('transitionend', check)
+  panel.addEventListener('animationend', check, { signal })
+  panel.addEventListener('transitionend', check, { signal })
   timer = setTimeout(finish, HIDE_TIMEOUT_MS)
   nextFrame(check)
 }

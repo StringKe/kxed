@@ -31,7 +31,7 @@ const dismissed = new WeakSet<Element>()
 export function search(options: SearchOptions = {}): Component<SearchState> {
   let self: SearchState & AlpineMagics
   let floating: FloatingHandle | null = null
-  const optionsOf = () => Array.from(self.$refs.panel?.querySelectorAll<HTMLElement>('[role=option]') || [])
+  const optionsOf = () => Array.from(self.$refs.panel?.querySelectorAll<HTMLElement>('[role=option]') ?? [])
   const syncFloating = (open: boolean) => {
     const panel = self.$refs.panel
     if (open && panel?.classList?.contains('kxed-global-search-panel')) {
@@ -109,7 +109,7 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
     shortcutLabel(apple = '⌘K', other = 'Ctrl K') {
       const view = (self ?? this).$el?.ownerDocument?.defaultView
       const nav = view?.navigator ?? (view as (Window & { clientInformation?: Navigator }) | null)?.clientInformation
-      const platform = nav?.platform || nav?.userAgent || ''
+      const platform = nav?.platform || (nav?.userAgent ?? '')
       return APPLE_PLATFORM.test(platform) ? apple : other
     },
   }

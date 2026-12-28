@@ -49,6 +49,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
   let failure = ''
   let analysis: ReturnType<typeof setTimeout> | undefined
   let following: unknown
+  let lifetime: AbortController | undefined
 
   // init 早于子元素的 x-ref 登记，$refs 此时是空的，所以直接按属性找。
   const part = <T extends HTMLElement>(name: string) => field.querySelector<T>(`[x-ref="${name}"]`)
@@ -130,11 +131,11 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
       if (readonly) images!.abort()
     }
     jodit.setDisabled(locked() === 'disabled')
-    const aria: Record<string, string> = JSON.parse(host.dataset.kxedRichtextAttrs || '{}')
+    const aria: Record<string, string> = JSON.parse(host.dataset.kxedRichtextAttrs ?? '{}')
     const named = (ids = '') =>
       ids
         .split(/\s+/)
-        .map((id) => (id && document.getElementById(id)?.textContent?.trim()) || '')
+        .map((id) => document.getElementById(id)?.textContent?.trim())
         .filter(Boolean)
         .join(' ')
     const label = aria['aria-label'] || named(aria['aria-labelledby'])
@@ -294,11 +295,13 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
       self = this
       field = this.$el
       mount()
-      window.addEventListener('kxed:morph.updated', sync)
+      lifetime = new AbortController()
+      const { signal } = lifetime
+      window.addEventListener('kxed:morph.updated', sync, { signal })
       // 提交可能早于延后的图片检查：在运行时处理点击与提交之前把它做完。
-      window.addEventListener('click', settle, true)
-      window.addEventListener('submit', settle, true)
-      field.addEventListener('focusout', focusout)
+      window.addEventListener('click', settle, { capture: true, signal })
+      window.addEventListener('submit', settle, { capture: true, signal })
+      field.addEventListener('focusout', focusout, { signal })
       // $set 与 FormEffect 只改载体的 value，不派发事件；读一次字段值，它们写入后这里重跑。
       following = window.Alpine.effect?.(() => {
         kxed.fields.get(path())
@@ -307,10 +310,7 @@ export function richtext(kxed: KxedBrowser): Component<RichTextState> {
     },
     destroy() {
       window.Alpine.release?.(following)
-      field.removeEventListener('focusout', focusout)
-      window.removeEventListener('kxed:morph.updated', sync)
-      window.removeEventListener('click', settle, true)
-      window.removeEventListener('submit', settle, true)
+      lifetime?.abort()
       unmount()
     },
     // 载体被 morph、草稿恢复或程序改成另一份内容时载入它；自己写的值相同，到这里是空操作。

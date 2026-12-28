@@ -175,7 +175,7 @@ test('a WebSocket command that disconnects at 7.9s still gets a full first POST 
 
 test('the handshake asks for receipt acknowledgements', () => {
   const { sent, pump } = harness({ socketReady: true })
-  pump.transportOpened()
+  pump.connection.opened()
   assert.equal(sent[0].message.kind, 'connect')
   assert.deepEqual(sent[0].message.payload, { ack: true, region_patch: true })
 })

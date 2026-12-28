@@ -116,7 +116,7 @@ test('audit-logs page switch avoids forced synchronous reflows and keeps morph h
       })
     })
     await page.evaluate(() => {
-      const hooks = window.$kxed.hooks
+      const hooks = window.kxedHooks
       const origMorph = hooks.morph.bind(hooks)
       hooks.morph = function (...args) {
         const t0 = performance.now()
@@ -237,7 +237,7 @@ test('audit-logs 100-row switch with 500 zero-wrapper tooltips and kxedScrollSha
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...response, event_id: parsed.event_id || 'e2' }) })
     })
     await page.evaluate(() => {
-      const origGcr = Element.prototype.getBoundingClientRect
+      const origGcr = Reflect.get(Element.prototype, 'getBoundingClientRect')
       Element.prototype.getBoundingClientRect = function () {
         const t0 = performance.now()
         const rect = origGcr.call(this)

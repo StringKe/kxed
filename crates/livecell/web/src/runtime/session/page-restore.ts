@@ -116,9 +116,9 @@ export function captureFormState(root: HTMLElement | null, pending: { path: stri
     for (const scope of [root, ...portals]) {
       for (const element of scope.querySelectorAll<HTMLElement>('[data-livecell-restore]')) {
         if (!isFormControl(element)) continue
-        const marker = element.dataset.livecellRestore || ''
+        const marker = element.dataset.livecellRestore ?? ''
         if (!marker.startsWith(FIELD_PREFIX)) continue
-        const group = groups.get(marker) || []
+        const group = groups.get(marker) ?? []
         group.push(element)
         groups.set(marker, group)
       }
@@ -210,8 +210,8 @@ export function captureViewport(root: HTMLElement | null): CapturedViewport {
   const focused = active instanceof HTMLElement && root?.contains(active) ? active : null
   const selection = focused && selectionApplies(focused) ? { start: (focused as HTMLTextAreaElement).selectionStart ?? 0, end: (focused as HTMLTextAreaElement).selectionEnd ?? 0 } : null
   return {
-    key: focused?.getAttribute('data-livecell-key') || '',
-    id: focused?.getAttribute('data-livecell-id') || focused?.id || '',
+    key: focused?.getAttribute('data-livecell-key') ?? '',
+    id: (focused?.getAttribute('data-livecell-id') || focused?.id) ?? '',
     selection,
     scrollX: window.scrollX,
     scrollY: window.scrollY,

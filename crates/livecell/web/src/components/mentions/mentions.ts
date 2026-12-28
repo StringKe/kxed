@@ -63,7 +63,7 @@ export const mentionsPlugin: KxedPlugin = {
     const disposeDirective = kxed.directive('mentions', ['input', 'keydown', 'mousedown', 'click'], (root, event) => {
       const textarea = root.querySelector('textarea')
       const hidden = root.querySelector<HTMLInputElement>('input[data-kxed-mention-query]')
-      const prefixes = root.dataset.livecellMentions || ''
+      const prefixes = root.dataset.livecellMentions ?? ''
       if (!textarea || !(event.target instanceof Element)) return
       if (event.target === textarea && event.type === 'input') {
         const token = mentionToken(textarea.value, textarea.selectionStart ?? textarea.value.length, prefixes)
@@ -84,21 +84,22 @@ export const mentionsPlugin: KxedPlugin = {
       const caret = textarea.selectionStart ?? textarea.value.length
       const token = mentionToken(textarea.value, caret, prefixes)
       if (!token) return
-      const next = insertMention(textarea.value, token, caret, option.dataset.kxedMentionValue || '')
+      const next = insertMention(textarea.value, token, caret, option.dataset.kxedMentionValue ?? '')
       textarea.value = next.text
       textarea.focus()
       textarea.setSelectionRange(next.caret, next.caret)
       dispatchFieldEvents(textarea, false)
     })
     const disposeMorph = kxed.hook('morph.updated', syncPopups)
+    const lifetime = new AbortController()
     if (typeof document !== 'undefined') {
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncPopups, { once: true })
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncPopups, { once: true, signal: lifetime.signal })
       else syncPopups()
     }
     return () => {
       disposeDirective()
       disposeMorph()
-      if (typeof document !== 'undefined') document.removeEventListener('DOMContentLoaded', syncPopups)
+      lifetime.abort()
       for (const dispose of spies.splice(0)) dispose()
     }
   },

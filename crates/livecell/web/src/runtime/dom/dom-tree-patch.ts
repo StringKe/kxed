@@ -24,7 +24,7 @@ function collectAlpineManagedAttrs(el: Element): Set<string> | null {
     else if (name.startsWith('x-bind:')) target = name.slice(7).split('.')[0]
     else if (name.startsWith(':') && name.length > 1) target = name.slice(1).split('.')[0]
     if (target) {
-      if (!managed) managed = new Set()
+      managed ??= new Set()
       managed.add(target)
     }
   }
@@ -38,14 +38,14 @@ function syncAttributes(from: Element, to: Element) {
   for (const name of from.getAttributeNames()) {
     if (formProtected && (name === 'value' || name === 'checked' || name === 'selected')) continue
     if (isClientOpenState(from, name) || keepsClientOpen(from, name) || isClientFloatingState(name) || isClientOwnedAttr(name)) continue
-    if (!toNames.has(name) && !(alpineManaged && alpineManaged.has(name))) from.removeAttribute(name)
+    if (!toNames.has(name) && !alpineManaged?.has(name)) from.removeAttribute(name)
   }
   for (const name of toNames) {
     if (formProtected && name === 'checked') continue
     if (!isSafeAttrName(name) || keepsClientOpen(from, name)) continue
     if (isClientOwnedAttr(name) && from.hasAttribute(name)) continue
     if (isClearedCloak(from, name)) continue
-    if (alpineManaged && alpineManaged.has(name)) continue
+    if (alpineManaged?.has(name)) continue
     const raw = to.getAttribute(name) ?? ''
     const nextVal = name === 'class' ? withLiveTransitionClasses(from, raw) : raw
     if (isUrlAttr(from, name) && !isSafeUrl(nextVal)) continue
@@ -88,7 +88,7 @@ function alpineComponent(el: Element): string | null {
 }
 
 function patchElement(from: Element, to: Element, opts: DomPatchOptions): Element {
-  const keyFn = opts.key || defaultElementKey
+  const keyFn = opts.key ?? defaultElementKey
   const fromKey = keyFn(from)
   const toKey = keyFn(to)
   if (from.tagName !== to.tagName || from.namespaceURI !== to.namespaceURI || fromKey !== toKey || alpineComponent(from) !== alpineComponent(to)) {
@@ -126,7 +126,7 @@ function patchElement(from: Element, to: Element, opts: DomPatchOptions): Elemen
 }
 
 function patchChildren(fromParent: ParentNode, toParent: ParentNode, opts: DomPatchOptions) {
-  const keyFn = opts.key || defaultElementKey
+  const keyFn = opts.key ?? defaultElementKey
   const keyedExisting = new Map<string, Element>()
   for (let child = fromParent.firstChild; child; child = child.nextSibling) {
     if (child.nodeType === ELEMENT_NODE) {
@@ -157,11 +157,11 @@ function patchChildren(fromParent: ParentNode, toParent: ParentNode, opts: DomPa
       }
 
       let match: Element | null = null
-      if (cursor && cursor.nodeType === ELEMENT_NODE && (cursor as Element).tagName === toEl.tagName && keyFn(cursor as Element) === null) {
+      if (cursor?.nodeType === ELEMENT_NODE && (cursor as Element).tagName === toEl.tagName && keyFn(cursor as Element) === null) {
         match = cursor as Element
         cursor = cursor.nextSibling
       } else {
-        for (let scan = cursor?.nextSibling || null; scan; scan = scan.nextSibling) {
+        for (let scan = cursor?.nextSibling ?? null; scan; scan = scan.nextSibling) {
           if (scan.nodeType === ELEMENT_NODE && (scan as Element).tagName === toEl.tagName && keyFn(scan as Element) === null) {
             match = scan as Element
             atomicMoveNode(fromParent, match, cursor)

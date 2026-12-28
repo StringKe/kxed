@@ -32,31 +32,22 @@ export function recoveryAction(kind: string | undefined, error: unknown): Recove
 
 // page 无法再与服务端对齐时的收口：认证失效整页重载交给 HTTP pipeline 决定去向，page 已回收则停在原处提示刷新，revision 分叉用重挂换一个与服务端一致的新 page。
 export class PageRecovery {
-  private reconciling = false
+  #reconciling = false
+  readonly #host: PageRecoveryHost
 
-  constructor(private readonly host: PageRecoveryHost) {}
-
-  apply(action: RecoveryAction | null) {
-    if (action === 'reauthenticate') this.reauthenticate()
-    else if (action === 'expired') this.expire('gone')
-    else if (action === 'reconcile') void this.reconcileOrReload()
-    else if (action === 'stream_expired') void this.reconcileOrReload('gone')
+  constructor(host: PageRecoveryHost) {
+    this.#host = host
   }
 
-  expire(reason: string) {
-    if (!this.close(new Error('Livecell page expired'))) return
-    announceExpired(reason)
-  }
-
-  private async reconcileOrReload(reason = 'remount') {
-    if (this.host.closed() || this.reconciling) return
-    this.reconciling = true
+  async #reconcileOrReload(reason = 'remount') {
+    if (this.#host.closed() || this.#reconciling) return
+    this.#reconciling = true
     try {
-      let restored = await this.host.remount()
-      while (!restored && !this.host.closed() && this.host.remountRetrying?.()) {
-        restored = await this.host.remount()
+      let restored = await this.#host.remount()
+      while (!restored && !this.#host.closed() && this.#host.remountRetrying?.()) {
+        restored = await this.#host.remount()
       }
-      if (restored || this.host.closed()) return
+      if (restored || this.#host.closed()) return
       if (typeof document !== 'undefined' && hasActiveOrDirtyForm(document)) {
         this.expire(reason)
         return
@@ -65,15 +56,15 @@ export class PageRecovery {
         this.expire(reason)
         return
       }
-      if (!this.close(new Error('Livecell page reloading'))) return
+      if (!this.#close(new Error('Livecell page reloading'))) return
       window.location.assign(window.location.href)
     } finally {
-      this.reconciling = false
+      this.#reconciling = false
     }
   }
 
-  private reauthenticate() {
-    if (!this.close(new Error('Livecell authentication was rejected'))) return
+  #reauthenticate() {
+    if (!this.#close(new Error('Livecell authentication was rejected'))) return
     const proceed = window.dispatchEvent(new CustomEvent('livecell:unauthorized', { cancelable: true }))
     if (!proceed) return
     if (!claimReload()) {
@@ -86,10 +77,22 @@ export class PageRecovery {
     window.location.assign(window.location.href)
   }
 
-  private close(error: Error) {
-    if (this.host.closed()) return false
-    this.host.failClosed(error)
+  #close(error: Error) {
+    if (this.#host.closed()) return false
+    this.#host.failClosed(error)
     return true
+  }
+
+  apply(action: RecoveryAction | null) {
+    if (action === 'reauthenticate') this.#reauthenticate()
+    else if (action === 'expired') this.expire('gone')
+    else if (action === 'reconcile') void this.#reconcileOrReload()
+    else if (action === 'stream_expired') void this.#reconcileOrReload('gone')
+  }
+
+  expire(reason: string) {
+    if (!this.#close(new Error('Livecell page expired'))) return
+    announceExpired(reason)
   }
 }
 
@@ -97,7 +100,7 @@ export class PageRecovery {
 function claimReload() {
   try {
     const now = Date.now()
-    const last = Number(window.sessionStorage.getItem(REAUTHENTICATE_KEY) || 0)
+    const last = Number(window.sessionStorage.getItem(REAUTHENTICATE_KEY) ?? 0)
     if (now - last < REAUTHENTICATE_WINDOW_MS) return false
     window.sessionStorage.setItem(REAUTHENTICATE_KEY, String(now))
     return true

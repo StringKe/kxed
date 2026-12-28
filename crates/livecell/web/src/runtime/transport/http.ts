@@ -1,14 +1,19 @@
 import type { WireMessage } from '#runtime/protocol/index'
 
 export class LivecellHttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly retryAfter = false,
-    readonly code = '',
-    readonly retryAfterMs = 0,
-    readonly requestId = '',
-  ) {
+  readonly status: number
+  readonly retryAfter: boolean
+  readonly code: string
+  readonly retryAfterMs: number
+  readonly requestId: string
+
+  constructor(status: number, retryAfter = false, code = '', retryAfterMs = 0, requestId = '') {
     super('Livecell HTTP ' + status)
+    this.status = status
+    this.retryAfter = retryAfter
+    this.code = code
+    this.retryAfterMs = retryAfterMs
+    this.requestId = requestId
     this.name = 'LivecellHttpError'
   }
 }
@@ -20,11 +25,13 @@ export function rejectedBeforeExecution(error: unknown): error is LivecellHttpEr
 
 // 2xx 却不是 JSON（登录网关页、代理错误页）是确定性失败，重放只会拿到同一页。
 export class LivecellResponseFormatError extends Error {
-  constructor(
-    readonly status: number,
-    readonly contentType: string,
-  ) {
+  readonly status: number
+  readonly contentType: string
+
+  constructor(status: number, contentType: string) {
     super(`Livecell HTTP ${status} response is not JSON (${contentType || 'no content-type'})`)
+    this.status = status
+    this.contentType = contentType
     this.name = 'LivecellResponseFormatError'
   }
 }
@@ -33,40 +40,26 @@ export const LIVECELL_CAPS_HEADER = 'x-kxed-livecell-caps'
 export const LIVECELL_CAPS_VALUE = 'region-patch'
 
 export class HttpChannel {
-  constructor(private readonly endpoint: () => string) {}
+  readonly #endpoint: () => string
 
-  get(signal?: AbortSignal) {
-    return this.request({ method: 'GET', credentials: 'same-origin', signal })
+  constructor(endpoint: () => string) {
+    this.#endpoint = endpoint
   }
 
-  async send(method: 'POST' | 'QUERY', message: WireMessage, signal?: AbortSignal) {
-    return this.request({
-      method,
-      credentials: 'same-origin',
-      headers: {
-        'content-type': 'application/json',
-        'x-csrf-token': message.csrf,
-        [LIVECELL_CAPS_HEADER]: LIVECELL_CAPS_VALUE,
-      },
-      body: JSON.stringify(message),
-      signal,
-    })
-  }
-
-  private async request(init: RequestInit) {
-    const response = await fetch(this.endpoint(), init)
+  async #request(init: RequestInit) {
+    const response = await fetch(this.#endpoint(), init)
     const debugTraceId = response.headers?.get('x-kxed-debug-id')?.trim()
     if (debugTraceId && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('kxed:debug-trace', { detail: { id: debugTraceId, transport: 'http' } }))
     }
     if (!response.ok) {
       const retryAfter = response.headers?.get('retry-after') ?? null
-      const headerRequestId = response.headers?.get('x-request-id')?.trim() || ''
+      const headerRequestId = response.headers?.get('x-request-id')?.trim() ?? ''
       const parsed = await errorMeta(response)
       const requestId = headerRequestId || parsed.requestId
       throw new LivecellHttpError(response.status, retryAfter !== null, parsed.code, retryAfterMs(retryAfter), requestId)
     }
-    const contentType = response.headers?.get('content-type') || ''
+    const contentType = response.headers?.get('content-type') ?? ''
     if (contentType && !contentType.toLowerCase().includes('json')) {
       throw new LivecellResponseFormatError(response.status, contentType)
     }
@@ -77,6 +70,24 @@ export class HttpChannel {
       if (error instanceof SyntaxError) throw new LivecellResponseFormatError(response.status, contentType)
       throw error
     }
+  }
+
+  get(signal?: AbortSignal) {
+    return this.#request({ method: 'GET', credentials: 'same-origin', signal })
+  }
+
+  async send(method: 'POST' | 'QUERY', message: WireMessage, signal?: AbortSignal) {
+    return this.#request({
+      method,
+      credentials: 'same-origin',
+      headers: {
+        'content-type': 'application/json',
+        'x-csrf-token': message.csrf,
+        [LIVECELL_CAPS_HEADER]: LIVECELL_CAPS_VALUE,
+      },
+      body: JSON.stringify(message),
+      signal,
+    })
   }
 }
 

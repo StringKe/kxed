@@ -249,7 +249,7 @@ TypeScript、`vp pack`、Vitest 和 Oxlint 都直接识别这个字段，不用�
 
 ### 4.3 类与函数
 
-需要长期持有状态、连接或定时器的逻辑用 class，例如传输、会话、命令队列、弹窗栈和编辑器封装。没有状态的处理用普通函数。现有代码已有 65 个 class。
+需要长期持有状态、连接或定时器的逻辑用 class，例如传输、会话、命令队列、弹窗栈和编辑器封装。没有状态的处理用普通函数。
 
 Alpine 组件单独对待，因为 Alpine 用代理包住组件对象。用仓库里的 Alpine CSP 版在浏览器里实测：
 
@@ -315,26 +315,42 @@ export function menu() {
 `view` 必须在 `init` 里取自 `this`，那时它才是 Alpine 的响应式对象。这个结构已在浏览器里实测：点击和键盘能更新界面，同页多个实例和嵌套实例互不影响，元素移除后监听随之清除。
 
 - 组件有键盘、焦点、定时器或多步状态时才拆出逻辑类。只有一个开关的组件直接写在工厂函数里。
-- `init` 建立的监听和定时器由 `destroy` 全部撤销。监听统一用 `AbortController` 的 `signal`，不再成对写移除。现有代码有 84 处手写的 `removeEventListener`，随组件搬迁逐个替换。
+- `init` 建立的监听和定时器由 `destroy` 全部撤销。监听统一用 `AbortController` 的 `signal`，不成对写移除。只有一个监听要在组件存续期间单独挂上、摘下时才写 `removeEventListener`，例如列宽拖拽、面板打开时的窗口尺寸监听、有未保存输入时的 `beforeunload`。
 - class 用组合，不用继承搭组件层级。错误类型继承 `Error` 除外。
+
+#### 交给页面的实例
+
+Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给出的实例存进 `x-data`，Alpine 同样会代理它，经代理调用的方法访问不到 `#` 私有成员。这类实例要让 Alpine 跳过，按能不能加字段选一种做法：
+
+| 做法 | 用在 | 原因 |
+| --- | --- | --- |
+| 构造函数末尾 `Object.freeze(this)` | `$kxed`、`$kxed.request`、`$kxed.fields` | 没有公开的可写字段，默认用这种 |
+| 构造函数末尾 `Object.preventExtensions(this)` | `window.Kxed.viewPatcher` 返回的补丁器 | 已有字段仍可写，只是不能再加新字段 |
+| 在原型上定义 `__v_skip` | `window.Kxed.clients` 里的客户端、注册表和 `SseParser` | 页面会继承这些类再给实例加字段，前两种会让加字段报错 |
+
+- 跳过代理之后，Alpine 不再追踪实例内部的变化。界面要跟着变时，用它公开的订阅，例如客户端的 `onState`。
+- 只在运行时内部持有的类直接写 `#`，不加标记。
+- 新增一个会交给页面的类时，补一条浏览器用例：把实例存进 `x-data`，再经组件状态调用它的方法。
 
 ### 4.4 代码写法
 
-「现有违反数」由 lint 或编译器对全部 TypeScript 文件统计。写「已开启」的规则违反时 `vp check` 失败。
+下表的规则违反时 `vp check` 失败。lint 规则写在 `crates/livecell/web/vite.config.ts`，自写的两条在 `crates/livecell/web/lint/classes.js`，编译选项在 `crates/livecell/web/tsconfig.json`。`denyWarnings` 已打开，没有列在这里的 lint 警告同样会让检查失败。
 
-| 规则 | 检查方式 | 现有违反数 |
-| --- | --- | ---: |
-| 私有成员用 `#name`，不用 TypeScript 的 `private` | 自写 lint 规则 | 603 处 `private`，50 个文件 |
-| 不写 `public` | Oxlint，`explicit-member-accessibility` | 0，已开启 |
-| 不用构造参数属性 | Oxlint | 98 |
-| 类成员按字段、构造函数、方法排列，同类里私有在前、公开在后，`static` 优先 | 自写 lint 规则，可自动修复 | 与上一项合计 553 条报错 |
-| 覆写成员写 `override` | `noImplicitOverride` | 0 |
-| 纯类型导入写 `import type`，同一模块只写一条导入 | Oxlint，`consistent-type-imports` 与 `import/no-duplicates` | 0，已开启 |
-| 空值默认用 `??`，取值链用 `?.` | Oxlint | 128 |
-| 原型方法不直接当值传出 | Oxlint，`unbound-method` | 0，已开启；`.mjs` 测试里的 12 处仍是警告 |
-| 不等待的 Promise 写 `void` | Oxlint，`no-floating-promises` | 0，已开启 |
-| 文件名用 kebab-case | Oxlint，`filename-case` | 0，已开启 |
-| 没有未使用的变量与参数，分支都有返回 | `noUnusedLocals`、`noUnusedParameters`、`noImplicitReturns` | 2 |
+| 规则 | 由谁检查 |
+| --- | --- |
+| 私有成员用 `#name`，不用 TypeScript 的 `private` | 自写规则 `classes/no-private-keyword` |
+| 不写 `public` | Oxlint，`explicit-member-accessibility` |
+| 不用构造参数属性 | Oxlint，`parameter-properties` |
+| 类成员按字段、构造函数、方法排列，同类里私有在前、公开在后，`static` 优先 | 自写规则 `classes/member-order`，可自动修复 |
+| 覆写成员写 `override` | 编译选项 `noImplicitOverride` |
+| 纯类型导入写 `import type`，同一模块只写一条导入 | Oxlint，`consistent-type-imports` 与 `import/no-duplicates` |
+| 空值默认用 `??`，取值链用 `?.` | Oxlint，`prefer-nullish-coalescing` 与 `prefer-optional-chain` |
+| 原型方法不直接当值传出，测试也适用 | Oxlint，`unbound-method` |
+| 不等待的 Promise 写 `void` | Oxlint，`no-floating-promises` |
+| 文件名用 kebab-case | Oxlint，`filename-case` |
+| 没有未使用的变量与参数，分支都有返回 | 编译选项 `noUnusedLocals`、`noUnusedParameters`、`noImplicitReturns` |
+
+`??` 只在左边是 `null` 或 `undefined` 时取后备值。左边可能是空串、0 或 `false`，而且也要取后备值时保留 `||`，例如空的 `data-*` 属性按没写处理。这些文件登记在 `vite.config.ts` 的 `FALSY_FALLBACK`，按原因分组，登记后整份文件不查这一条。
 
 工具查不出来、靠评审的约定：
 
@@ -342,11 +358,9 @@ export function menu() {
 - **类里的函数**：默认写原型方法；只有要当值传出去的，如监听器和交给 Alpine 的方法，才写箭头字段。不读实例状态的计算写成 `static` 或模块函数。
 - **导出**：在声明处导出，不在文件末尾汇总。
 - **类型**：推断结果与手写一致时不写返回类型；可选参数写 `x?: T`，不写 `x: T | undefined`。
-- **豁免**：不在源码里写关闭检查的注释。必须豁免时登记到集中的清单，按文件列出规则和原因。
+- **豁免**：不在源码里写关闭检查的注释。必须豁免时登记到 `vite.config.ts`，按文件列出规则和原因。
 
-`noUncheckedIndexedAccess` 会报 229 处，`exactOptionalPropertyTypes` 会报 25 处。前者工作量大，单独决定是否开启。
-
-把 `private` 改成 `#` 之前要先查测试：现有用例是没有类型的 `.mjs`，可能直接读取类的私有成员，改完会失败。做法是先让测试改成断言行为，再改类。
+`noUncheckedIndexedAccess` 与 `exactOptionalPropertyTypes` 没有打开，分别会报 229 处和 24 处。前者工作量大，单独决定是否开启。
 
 ### 4.5 测试写法
 
@@ -461,9 +475,9 @@ export function menu() {
 | --- | --- | --- | --- |
 | 打包 | `vp pack` | 已用，9 个入口 | 不变 |
 | 格式化 | Oxfmt，`vp fmt` | 已用于 TypeScript 和测试，样式被排除 | 把 `web/` 下的样式也纳入 |
-| 代码检查 | Oxlint，`vp lint` | 已用，带类型信息，含依赖方向和循环引用规则，现有 65 条警告、0 个错误 | 清完警告后把警告当错误 |
+| 代码检查 | Oxlint，`vp lint` | 已用，带类型信息，含依赖方向、循环引用和写法规则，警告也算失败 | 不变 |
 | 类型检查 | `vp check` | 已用，测试是 `.mjs`，不在范围内 | 测试改成 TypeScript 后一并检查 |
-| 测试 | Vitest，`vp test` | 已用，116 个测试文件自己启动浏览器 | 分成逻辑测试和浏览器测试两组 |
+| 测试 | Vitest，`vp test` | 已用，121 个测试文件自己启动浏览器 | 分成逻辑测试和浏览器测试两组 |
 | 任务入口 | `vp run` | `bundle` 依次打包和复制，不缓存，因为产物写在工程目录之外 | 不变 |
 | 开发预览 | `vp dev` | 未用 | 待验证，见 6.5 |
 
@@ -484,14 +498,12 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 | 步骤 | 状态 | 内容 | 涉及范围 | 风险 |
 | --- | --- | --- | --- | --- |
 | 1. 搬源码 | 已实施 | 建 `web/`，搬 `browser/`、手写样式和脚本、`e2e/`，构建写回 `assets/`；合并两份核心样式清单 | 199 个 TypeScript 文件、106 个样式文件、240 个测试文件；`tools/xtask` 的样式检查范围 | 低，产物不变 |
-| 2. 按功能归目录 | 已实施 | 源码和测试按功能归目录，拆开混合职责的文件，解开反向依赖，跨目录导入改用别名，开启依赖方向规则 | 全部 TypeScript 与测试文件 | 中 |
+| 2. 按功能归目录、统一写法 | 已实施 | 源码和测试按功能归目录，拆开混合职责的文件，解开反向依赖，跨目录导入改用别名；按 4.3、4.4 统一类、函数和监听撤销的写法；依赖方向与写法规则都由 `vp check` 检查 | 全部 TypeScript 与测试文件 | 中 |
 | 3. 样式分层 | 未开始 | 先按文件加层，再把分散的规则收回所属组件 | 106 个样式文件，185 个多处定义的类 | 先低后高 |
 | 4. 清出 Rust 里的前端代码 | 未开始 | 移走赋值表达式、主题与时区脚本、固定内联样式 | 约 65 处赋值与状态，另有 81 处拼接和 34 处条件逐处判断 | 中 |
 | 5. 契约 | 未开始 | 用一个组件验证生成流程，通过后推广 | 约 2200 处类名 | 输出不变，工作量待验证 |
 | 6. 岛屿状态 | 未开始 | 补加载中、失败和参数类型 | `islands.ts`、图表驱动 | 低 |
 | 7. 测试改成 TypeScript | 未开始 | 测试从 `.mjs` 改成 `.ts`，纳入类型检查；新增开发依赖 `@types/node` | 240 多个测试文件，严格模式下约 8900 处类型错误 | 低，只改测试，工作量大 |
-
-4.4 里还没有开启的写法规则按目录逐个改：`private`、构造参数属性、成员顺序、`??` 与 `?.`，以及 4.3 的监听撤销写法。改完一个目录就对它开启。
 
 第 7 步之前，测试保持 `.mjs`。样式首次格式化单独提交，不和其他改动混在一起。
 
@@ -500,7 +512,7 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 | 步骤 | 验收 |
 | --- | --- |
 | 1 | 9 个脚本包和全部样式与改动前逐字节一致；在新目录里故意写错一处样式，检查必须报错 |
-| 2 | 用例数量不减少，断言不放宽；反向引用的样例被 lint 拦下 |
+| 2 | 用例数量不减少，断言不放宽；反向引用、`private` 与构造参数属性的样例被 `vp check` 拦下 |
 | 3 | 按 5.1 的方法比较全部后台页面的静态外观，以及悬停、焦点、加载、打开浮层、亮暗与手机宽度；差异逐条确认 |
 | 4 | 受影响组件的键盘操作、焦点返回、点击外部关闭，以及服务端刷新后的状态保持；首屏不闪烁 |
 | 5 | 渲染输出不变，生成文件与仓库一致 |
@@ -526,5 +538,4 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 | 类名与参数能否从 Rust 生成 | 第 5 步是否推广 | 用一个组件走完整条流程 |
 | 如何只检查内置组件的表达式 | 第 4 步能否防止倒退 | 给内置组件单独的写入入口 |
 | 81 处拼接表达式的去向 | 第 4 步的工作量 | 逐处阅读 |
-| 有多少用例直接读取类的私有成员 | 改用 `#` 私有成员的工作量 | 先选 `client` 目录里的一个类改完并跑测试 |
-| Vitest 浏览器模式能否保持现有夹具的加载顺序和安全策略 | 116 个测试文件是否换用它 | 先迁移一个用例对比，再确认新增依赖 |
+| Vitest 浏览器模式能否保持现有夹具的加载顺序和安全策略 | 121 个测试文件是否换用它 | 先迁移一个用例对比，再确认新增依赖 |

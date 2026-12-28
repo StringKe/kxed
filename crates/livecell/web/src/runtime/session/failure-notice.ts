@@ -44,26 +44,51 @@ export function isUnanswered(command: Command, error: unknown) {
 // 挂进页面的通知栈，服务端 morph 通知区后由 leaving 放回；同一时刻只留最近一条命令的提示。
 // 首段期限过后仍没有结论时先显示「仍在等待」：服务端冻结时，失败结论要等满全部期限才出现。
 export class FailureNotice {
-  private root: HTMLElement | null = null
-  private target = ''
-  private waitingFor = ''
-  private waitTimer = 0
+  #root: HTMLElement | null = null
+  #target = ''
+  #waitingFor = ''
+  #waitTimer = 0
+  readonly #retry: (command: Command) => void
+  readonly #pending: (eventId: string) => boolean
 
-  constructor(
-    private readonly retry: (command: Command) => void,
-    private readonly pending: (eventId: string) => boolean = () => true,
-  ) {}
+  constructor(retry: (command: Command) => void, pending: (eventId: string) => boolean = () => true) {
+    this.#retry = retry
+    this.#pending = pending
+  }
+
+  #waiting(command: ActiveCommand) {
+    if (this.#waitingFor !== command.eventId || command.received || !this.#pending(command.eventId) || !document.body) return
+    this.#mount(command, node('div', { id: WAITING_ID, className: 'kxed-notification kxed-command-waiting' }, { 'data-level': 'info', 'data-livecell-runtime': '', role: 'status' }, content(noticeText('command-waiting', command.loading))))
+  }
+
+  #answered(eventId: string) {
+    if (eventId !== this.#waitingFor) return
+    window.clearTimeout(this.#waitTimer)
+    this.#waitingFor = ''
+    if (this.#root?.id === WAITING_ID) this.close()
+  }
+
+  #mount(command: Command, notice: HTMLElement) {
+    const stack = notificationStack()
+    if (!stack) return
+    const waitingFor = this.#waitingFor
+    this.close()
+    this.#waitingFor = waitingFor
+    this.#root = notice
+    this.#target = command.target
+    stack.append(notice)
+  }
 
   sent(command: ActiveCommand) {
     if (command.kind !== 'event') return
-    window.clearTimeout(this.waitTimer)
-    this.waitingFor = command.eventId
-    this.waitTimer = window.setTimeout(() => this.waiting(command), WAITING_DELAY_MS)
+    window.clearTimeout(this.#waitTimer)
+    this.#waitingFor = command.eventId
+    this.#waitTimer = window.setTimeout(() => this.#waiting(command), WAITING_DELAY_MS)
   }
 
   // 没发出的命令（重挂期间被拒）没有 eventId。
   show(command: Command, error: unknown) {
-    if ('eventId' in command) this.answered((command as ActiveCommand).eventId)
+    if ('eventId' in command) this.#answered((command as ActiveCommand).eventId)
     if (error instanceof LivecellResponseError) {
       showVersionMismatchNotice(command.loading)
       return
@@ -79,7 +104,7 @@ export class FailureNotice {
     const retry = node('button', { type: 'button', className: 'kxed-button kxed-color-primary', textContent: text.retry }, { 'data-kxed-size': 'sm' })
     retry.addEventListener('click', () => {
       this.close()
-      this.retry(resend(command))
+      this.#retry(resend(command))
     })
     const dismiss = closeButton({ label: text.dismiss, className: 'kxed-notification-close' })
     dismiss.addEventListener('click', () => this.close())
@@ -114,44 +139,21 @@ export class FailureNotice {
       extras.push(node('p', { className: 'kxed-command-notice-request-id', textContent: reqText.format(requestId) }, { 'data-request-id': requestId }, copyButton, feedback))
     }
     extras.push(node('div', { className: 'kxed-command-notice-actions' }, {}, retry))
-    this.mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, ...extras), dismiss))
+    this.#mount(command, node('div', { id: FAILED_ID, className: 'kxed-notification kxed-command-failed' }, { 'data-level': 'danger', 'data-livecell-runtime': '', role: 'alert' }, content(text, ...extras), dismiss))
   }
 
   /** 同一 target 的后续命令收到回执时撤掉提示：失败的那次已由新命令补上。 */
   settled(target: string, eventId: string) {
-    this.answered(eventId)
-    if (target === this.target) this.close()
+    this.#answered(eventId)
+    if (target === this.#target) this.close()
   }
 
   close() {
-    window.clearTimeout(this.waitTimer)
-    this.waitingFor = ''
-    if (this.root) dismissNotification(this.root)
-    this.root = null
-    this.target = ''
-  }
-
-  private waiting(command: ActiveCommand) {
-    if (this.waitingFor !== command.eventId || command.received || !this.pending(command.eventId) || !document.body) return
-    this.mount(command, node('div', { id: WAITING_ID, className: 'kxed-notification kxed-command-waiting' }, { 'data-level': 'info', 'data-livecell-runtime': '', role: 'status' }, content(noticeText('command-waiting', command.loading))))
-  }
-
-  private answered(eventId: string) {
-    if (eventId !== this.waitingFor) return
-    window.clearTimeout(this.waitTimer)
-    this.waitingFor = ''
-    if (this.root?.id === WAITING_ID) this.close()
-  }
-
-  private mount(command: Command, notice: HTMLElement) {
-    const stack = notificationStack()
-    if (!stack) return
-    const waitingFor = this.waitingFor
-    this.close()
-    this.waitingFor = waitingFor
-    this.root = notice
-    this.target = command.target
-    stack.append(notice)
+    window.clearTimeout(this.#waitTimer)
+    this.#waitingFor = ''
+    if (this.#root) dismissNotification(this.#root)
+    this.#root = null
+    this.#target = ''
   }
 }
 

@@ -6,7 +6,10 @@ export function sizeWhenShown(jodit: Jodit) {
   let hidden = true
   const observer = new ResizeObserver(() => {
     const height = jodit.container.offsetHeight
-    if (hidden && height) requestAnimationFrame(() => jodit.isDestructed || jodit.e.fire('resize'))
+    if (hidden && height)
+      requestAnimationFrame(() => {
+        if (!jodit.isDestructed) jodit.e.fire('resize')
+      })
     hidden = !height
   })
   observer.observe(jodit.container)

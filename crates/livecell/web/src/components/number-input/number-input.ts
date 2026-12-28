@@ -42,8 +42,8 @@ export function stepDecimal(current: string, delta: 1 | -1, stepRaw?: string, mi
 
   let next: bigint
   if (parsed === null) {
-    if (delta > 0) next = min !== null ? min : step
-    else next = max !== null ? max : -step
+    if (delta > 0) next = min ?? step
+    else next = max ?? -step
   } else {
     next = parsed + (delta > 0 ? step : -step)
   }

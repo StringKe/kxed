@@ -5,7 +5,7 @@ import { showRouteSkeleton } from '#runtime/ui/route-skeleton'
 
 const ENTERING = 'kxedEntering'
 const LEAVING = 'kxedLeaving'
-const listeners = new WeakMap<HTMLElement, (event: AnimationEvent) => void>()
+const entrances = new WeakMap<HTMLElement, AbortController>()
 const leaving = new WeakMap<HTMLElement, number>()
 const feedback = new WeakMap<HTMLElement, { timer: number; remove: Array<(immediate?: boolean) => void> }>()
 
@@ -50,11 +50,11 @@ export function clearLeaveFeedback(root: HTMLElement | null | undefined, immedia
 // 几次导航重叠时按计数，最后一次结束才摘掉。
 export function playLeave(root: HTMLElement, pending: Promise<unknown>, source?: Element | null) {
   const delay = feedback.has(root) ? NaN : tokenMs(root, '--kxed-delay-progress')
-  leaving.set(root, (leaving.get(root) || 0) + 1)
+  leaving.set(root, (leaving.get(root) ?? 0) + 1)
   root.dataset[LEAVING] = ''
   startFeedback(root, source?.closest?.('[data-kxed-skeleton]')?.getAttribute('data-kxed-skeleton') ?? undefined, source, delay)
   const done = () => {
-    const left = (leaving.get(root) || 1) - 1
+    const left = (leaving.get(root) ?? 1) - 1
     if (left > 0) return void leaving.set(root, left)
     leaving.delete(root)
     delete root.dataset[LEAVING]
@@ -66,20 +66,20 @@ export function playLeave(root: HTMLElement, pending: Promise<unknown>, source?:
 // 仅当连续导航时上一次淡入属性尚未摘除，才先删再强制回流以重播淡入；正常切页直接写入，避免 morph 后整树同步重排。
 // 只认 main 或页面根直接子元素的淡入结束，内容里通知等元素冒泡上来的 animationend 不算。
 export function playEntrance(root: HTMLElement) {
-  const previous = listeners.get(root)
-  if (previous) root.removeEventListener('animationend', previous)
+  entrances.get(root)?.abort()
   if (Object.hasOwn(root.dataset, ENTERING)) {
     delete root.dataset[ENTERING]
     void root.offsetWidth
   }
   root.dataset[ENTERING] = ''
+  const lifetime = new AbortController()
   const finish = (event: AnimationEvent) => {
     const target = event.target as HTMLElement | null
     if (event.animationName !== 'kxed-fade' || !target || (target.tagName !== 'MAIN' && target.parentElement !== root)) return
-    root.removeEventListener('animationend', finish)
-    listeners.delete(root)
+    lifetime.abort()
+    entrances.delete(root)
     delete root.dataset[ENTERING]
   }
-  listeners.set(root, finish)
-  root.addEventListener('animationend', finish)
+  entrances.set(root, lifetime)
+  root.addEventListener('animationend', finish, { signal: lifetime.signal })
 }

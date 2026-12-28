@@ -150,15 +150,15 @@ export const tableRowHighlightPlugin: KxedPlugin = {
       clearAll()
     }
 
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('click', onClick)
-    window.addEventListener('keydown', onKeydown)
-    const disposers = [kxed.hook('morph.updated', (detail) => restore((detail as { element?: Element } | undefined)?.element || document)), kxed.hook('page.changed', () => clearAll())]
+    const lifetime = new AbortController()
+    const { signal } = lifetime
+    document.addEventListener('pointerdown', onPointerDown, { capture: true, signal })
+    document.addEventListener('click', onClick, { signal })
+    window.addEventListener('keydown', onKeydown, { signal })
+    const disposers = [kxed.hook('morph.updated', (detail) => restore((detail as { element?: Element } | undefined)?.element ?? document)), kxed.hook('page.changed', () => clearAll())]
 
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('click', onClick)
-      window.removeEventListener('keydown', onKeydown)
+      lifetime.abort()
       for (const dispose of disposers) dispose()
       clearAll()
     }

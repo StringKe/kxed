@@ -127,7 +127,7 @@ test('selection stats region is not rewritten when its text is unchanged', async
       let count = 0
       const observer = new MutationObserver((records) => (count += records.length))
       observer.observe(document.getElementById('stats'), { childList: true, subtree: true, characterData: true })
-      window.$kxed.hooks.emit('morph.updated', { element: document.body })
+      window.kxedHooks.emit('morph.updated', { element: document.body })
       await new Promise((resolve) => setTimeout(resolve, 50))
       return count
     })
@@ -144,7 +144,7 @@ test('combobox does not restore the active option into a closed popup', async ()
     await page.evaluate(() => {
       document.getElementById('pop').style.display = 'none'
       document.getElementById('box').removeAttribute('aria-activedescendant')
-      window.$kxed.hooks.emit('morph.updated', { element: document.body })
+      window.kxedHooks.emit('morph.updated', { element: document.body })
     })
     assert.equal(await page.getAttribute('#box', 'aria-activedescendant'), null)
   })
@@ -184,7 +184,7 @@ test('tabs bar keeps its list nodes when a morph leaves the tabs unchanged', asy
     await page.waitForFunction(() => document.querySelector('#bar li') !== null)
     const kept = await page.evaluate(() => {
       const before = document.querySelector('#bar li')
-      window.$kxed.hooks.emit('morph.updated', { element: document.body })
+      window.kxedHooks.emit('morph.updated', { element: document.body })
       return document.querySelector('#bar li') === before
     })
     assert.equal(kept, true)

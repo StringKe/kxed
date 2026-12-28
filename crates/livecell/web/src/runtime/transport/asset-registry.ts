@@ -42,96 +42,96 @@ function extension(key: string) {
 }
 
 export class KxedAssetRegistry {
-  private readonly known = new Set<string>()
-  private readonly pending = new Map<string, Promise<void>>()
-  private seeded = false
+  readonly #known = new Set<string>()
+  readonly #pending = new Map<string, Promise<void>>()
+  #seeded = false
+
+  #seed() {
+    if (this.#seeded) return
+    this.#seeded = true
+    const nodes = document.head?.querySelectorAll('[data-kxed-asset]') || []
+    for (let index = 0; index < nodes.length; index += 1) {
+      const key = nodes[index].getAttribute('data-kxed-asset')
+      if (key && (!extension(key) || nodes[index].getAttribute('data-kxed-ready'))) this.#known.add(key)
+      const bundled = nodes[index].getAttribute('data-kxed-bundle')
+      if (bundled) {
+        for (const item of bundled.split(/\s+/)) if (item) this.#known.add(item)
+      }
+    }
+  }
+
+  #hasLoadedComponentBundle(key: string) {
+    const match = componentBundleMatch(key)
+    if (!match) return false
+    const prefix = `script:file:assets/kxed-${match[1]}.js:`
+    for (const item of this.#known) if (item.startsWith(prefix)) return true
+    return Boolean(document.head?.querySelector?.(`script[data-kxed-asset^="${prefix}"][data-kxed-ready]`))
+  }
+
+  #installOne(asset: WireAsset, endpoint: string) {
+    const current = this.#pending.get(asset.key)
+    if (current) return current
+    const load = this.#load(asset, endpoint)
+    this.#pending.set(asset.key, load)
+    const clear = () => this.#pending.delete(asset.key)
+    load.then(clear, clear)
+    return load
+  }
+
+  async #load(asset: WireAsset, endpoint: string) {
+    if (!document.head) throw new Error('Missing document head for Livecell assets')
+    if (asset.kind === 'style') await installStyle(asset, endpoint)
+    else await installScript(asset, endpoint)
+    this.#known.add(asset.key)
+  }
 
   async install(value: unknown, endpoint: string) {
     const assets = validateAssets(value)
-    this.seed()
+    this.#seed()
     const seenStyles = new Set<string>()
     const pendingStyles: Promise<void>[] = []
     for (const asset of assets) {
-      if (asset.kind !== 'style' || this.known.has(asset.key) || seenStyles.has(asset.key)) continue
+      if (asset.kind !== 'style' || this.#known.has(asset.key) || seenStyles.has(asset.key)) continue
       seenStyles.add(asset.key)
-      pendingStyles.push(this.installOne(asset, endpoint))
+      pendingStyles.push(this.#installOne(asset, endpoint))
     }
     if (pendingStyles.length > 0) await Promise.all(pendingStyles)
     for (const order of ['before_alpine', 'alpine', 'application'] as const) {
       const seenScripts = new Set<string>()
       const batch: Extract<WireAsset, { kind: 'script' }>[] = []
       for (const asset of assets) {
-        if (asset.kind !== 'script' || asset.order !== order || this.known.has(asset.key) || seenScripts.has(asset.key)) continue
-        if (this.hasLoadedComponentBundle(asset.key)) {
-          this.known.add(asset.key)
+        if (asset.kind !== 'script' || asset.order !== order || this.#known.has(asset.key) || seenScripts.has(asset.key)) continue
+        if (this.#hasLoadedComponentBundle(asset.key)) {
+          this.#known.add(asset.key)
           continue
         }
         seenScripts.add(asset.key)
         if (window.Alpine && !canInstallAfterAlpine(asset)) throw new Error(`Livecell cannot install ${asset.order} script after Alpine started`)
         batch.push(asset)
       }
-      if (batch.length > 0) await Promise.all(batch.map((asset) => this.installOne(asset, endpoint)))
+      if (batch.length > 0) await Promise.all(batch.map((asset) => this.#installOne(asset, endpoint)))
     }
   }
+}
 
-  private seed() {
-    if (this.seeded) return
-    this.seeded = true
-    const nodes = document.head?.querySelectorAll('[data-kxed-asset]') || []
-    for (let index = 0; index < nodes.length; index += 1) {
-      const key = nodes[index].getAttribute('data-kxed-asset')
-      if (key && (!extension(key) || nodes[index].getAttribute('data-kxed-ready'))) this.known.add(key)
-      const bundled = nodes[index].getAttribute('data-kxed-bundle')
-      if (bundled) {
-        for (const item of bundled.split(/\s+/)) if (item) this.known.add(item)
-      }
-    }
-  }
+function installStyle(asset: Extract<WireAsset, { kind: 'style' }>, endpoint: string) {
+  const element = document.createElement('link')
+  element.rel = 'stylesheet'
+  element.href = sourceUrl(asset.source, endpoint)
+  mark(element, asset.key)
+  return appendExternal(element, asset.key)
+}
 
-  private hasLoadedComponentBundle(key: string) {
-    const match = componentBundleMatch(key)
-    if (!match) return false
-    const prefix = `script:file:assets/kxed-${match[1]}.js:`
-    for (const item of this.known) if (item.startsWith(prefix)) return true
-    return Boolean(document.head?.querySelector?.(`script[data-kxed-asset^="${prefix}"][data-kxed-ready]`))
-  }
-
-  private installOne(asset: WireAsset, endpoint: string) {
-    const current = this.pending.get(asset.key)
-    if (current) return current
-    const load = this.load(asset, endpoint)
-    this.pending.set(asset.key, load)
-    const clear = () => this.pending.delete(asset.key)
-    load.then(clear, clear)
-    return load
-  }
-
-  private async load(asset: WireAsset, endpoint: string) {
-    if (!document.head) throw new Error('Missing document head for Livecell assets')
-    if (asset.kind === 'style') await this.installStyle(asset, endpoint)
-    else await this.installScript(asset, endpoint)
-    this.known.add(asset.key)
-  }
-
-  private installStyle(asset: Extract<WireAsset, { kind: 'style' }>, endpoint: string) {
-    const element = document.createElement('link')
-    element.rel = 'stylesheet'
-    element.href = sourceUrl(asset.source, endpoint)
-    mark(element, asset.key)
-    return appendExternal(element, asset.key)
-  }
-
-  private installScript(asset: Extract<WireAsset, { kind: 'script' }>, endpoint: string) {
-    if (extension(asset.key) && document.head.querySelector?.(`script[data-kxed-asset="${asset.key}"][data-kxed-ready]`)) return
-    const element = document.createElement('script')
-    mark(element, asset.key)
-    element.setAttribute('data-kxed-asset-order', asset.order)
-    element.defer = asset.defer
-    element.async = false
-    if (asset.module) element.type = 'module'
-    element.src = sourceUrl(asset.source, endpoint)
-    return appendExternal(element, asset.key)
-  }
+function installScript(asset: Extract<WireAsset, { kind: 'script' }>, endpoint: string) {
+  if (extension(asset.key) && document.head.querySelector?.(`script[data-kxed-asset="${asset.key}"][data-kxed-ready]`)) return
+  const element = document.createElement('script')
+  mark(element, asset.key)
+  element.setAttribute('data-kxed-asset-order', asset.order)
+  element.defer = asset.defer
+  element.async = false
+  if (asset.module) element.type = 'module'
+  element.src = sourceUrl(asset.source, endpoint)
+  return appendExternal(element, asset.key)
 }
 
 // CDN 停滞时 load 与 error 都可能永不出现，截止时间让串行响应链按失败继续。

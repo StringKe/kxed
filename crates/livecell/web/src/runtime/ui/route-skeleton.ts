@@ -112,7 +112,7 @@ function content(body: string): string {
 // 开头的数字是页头按钮数，p<n> 是表单上方独立的页签条，不在纸面里。
 // 页头何时折行、纸面、缩进与负外边距由 resource.css 与 admin.css 按表单里有哪些容器决定。占位用与实页相同的 class 和层级，同一批选择器给出同样的列位，这里不另判一遍。
 function formShape(described: string): string {
-  const [, buttons, tabs, body] = /^(\d*)(?:p(\d+))?(.*)$/.exec(described) ?? [, , , described]
+  const [, buttons, tabs, body] = /^(\d*)(?:p(\d+))?(.*)$/.exec(described) ?? ['', '', '', described]
   const controls = buttons ? `<div class="kxed-resource-page-actions">${block('kxed-sk-button', Math.min(Number(buttons), 3))}</div>` : ''
   const head = `<div class="kxed-sk-page-head kxed-resource-page-header">${heading()}${controls}</div>`
   const actions = `<div class="kxed-sk-form-actions kxed-resource-form-actions">${block('kxed-sk-button', 2)}</div>`
@@ -158,11 +158,11 @@ function draw(shape: string): string {
 
 /** 在内容区（没有 main 时是页面根）末尾放一块占位，原内容由 CSS 随之收起；返回撤掉占位的函数。 */
 export function showRouteSkeleton(root: HTMLElement, shape: string | null | undefined): () => void {
-  const host = root.querySelector('main') || root
+  const host = root.querySelector('main') ?? root
   const node = document.createElement('div')
   node.className = 'kxed-route-skeleton'
   node.setAttribute('aria-hidden', 'true')
-  node.innerHTML = draw(shape || '')
+  node.innerHTML = draw(shape ?? '')
   host.appendChild(node)
   return () => node.remove()
 }

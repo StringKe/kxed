@@ -85,15 +85,14 @@ export const filterFormPlugin: KxedPlugin = {
       if (form) handleFilterFormKeydown(form, event)
     }
     const canListen = typeof document !== 'undefined' && typeof document.addEventListener === 'function'
+    const lifetime = new AbortController()
     if (canListen) {
-      document.addEventListener('keydown', onKeydown)
+      document.addEventListener('keydown', onKeydown, { signal: lifetime.signal })
     }
     return () => {
       disposeDirective()
       disposeRange()
-      if (canListen) {
-        document.removeEventListener('keydown', onKeydown)
-      }
+      lifetime.abort()
     }
   },
 }

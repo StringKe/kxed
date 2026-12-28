@@ -6,25 +6,19 @@ const MODES = new Set<RequestMode>(['get', 'query', 'post', 'websocket'])
 const CAPABILITIES_TIMEOUT_MS = 8000
 
 export class GetTransport {
-  private cached: Promise<KxedCapabilities> | null = null
+  readonly #channel: HttpChannel
+  #cached: Promise<KxedCapabilities> | null = null
 
-  constructor(private readonly channel: HttpChannel) {}
-
-  capabilities(refresh = false) {
-    if (refresh) this.cached = null
-    if (!this.cached) this.cached = this.load()
-    return this.cached.catch((error) => {
-      this.cached = null
-      throw error
-    })
+  constructor(channel: HttpChannel) {
+    this.#channel = channel
   }
 
-  private async load(): Promise<KxedCapabilities> {
+  async #load(): Promise<KxedCapabilities> {
     const controller = new AbortController()
     const deadline = window.setTimeout(() => controller.abort(), CAPABILITIES_TIMEOUT_MS)
     let value: unknown
     try {
-      value = await this.channel.get(controller.signal)
+      value = await this.#channel.get(controller.signal)
     } finally {
       window.clearTimeout(deadline)
     }
@@ -34,6 +28,15 @@ export class GetTransport {
     const result: KxedCapabilities = { protocol: capability.protocol as number, transport: [...new Set(capability.transport as RequestMode[])] }
     if (capability.limits !== undefined) result.limits = decodeLimits(capability.limits)
     return result
+  }
+
+  capabilities(refresh = false) {
+    if (refresh) this.#cached = null
+    this.#cached ??= this.#load()
+    return this.#cached.catch((error) => {
+      this.#cached = null
+      throw error
+    })
   }
 }
 

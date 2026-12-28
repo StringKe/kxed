@@ -49,15 +49,15 @@ export function scrollEdges(host: HTMLElement, scroller: HTMLElement, enabled: (
   }
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : null
   observer?.observe(scroller)
-  scroller.addEventListener('scroll', sync, { passive: true })
-  host.addEventListener('click', click)
+  const lifetime = new AbortController()
+  scroller.addEventListener('scroll', sync, { passive: true, signal: lifetime.signal })
+  host.addEventListener('click', click, { signal: lifetime.signal })
   return {
     sync,
     clear,
     dispose() {
       observer?.disconnect()
-      scroller.removeEventListener('scroll', sync)
-      host.removeEventListener('click', click)
+      lifetime.abort()
       clear()
     },
   }

@@ -142,7 +142,7 @@ test('multi-column pinning engine computes cumulative --kxed-pin-offset and inne
     const syncEdgeBeforeRaf = await page.evaluate(() => {
       document.getElementById('h-s2').removeAttribute('data-pin')
       document.getElementById('c-s2').removeAttribute('data-pin')
-      window.$kxed.hooks.emit('morph.updated', { element: document.getElementById('host') })
+      window.kxedHooks.emit('morph.updated', { element: document.getElementById('host') })
       return document.getElementById('h-s1').getAttribute('data-pin-edge')
     })
     assert.equal(syncEdgeBeforeRaf, null)
@@ -222,7 +222,7 @@ test('column resize drag clamps to 72px, double-click auto-fits content, and wid
     await page.evaluate(() => {
       document.getElementById('th-code').style.width = ''
       document.getElementById('th-code').style.minWidth = ''
-      window.$kxed.hooks.emit('morph.updated', { element: document.getElementById('host') })
+      window.kxedHooks.emit('morph.updated', { element: document.getElementById('host') })
     })
     const restored = await page.evaluate(() => Number.parseInt(document.getElementById('th-code').style.width, 10))
     await checkWidth(restored)
@@ -438,7 +438,7 @@ test('morph.updated caches table column widths, skips unchanged DOM writes, and 
         let rowQueries = 0
         let syncGcrDuringMorph = 0
         let inMorph = false
-        const origGetItem = Storage.prototype.getItem
+        const origGetItem = Reflect.get(Storage.prototype, 'getItem')
         Storage.prototype.getItem = function (k) {
           if (k === 'kxed:table-col-widths:cache-grid') storageReads += 1
           return origGetItem.call(this, k)
@@ -450,7 +450,7 @@ test('morph.updated caches table column widths, skips unchanged DOM writes, and 
             return origQs(sel)
           }
         }
-        const origGcr = Element.prototype.getBoundingClientRect
+        const origGcr = Reflect.get(Element.prototype, 'getBoundingClientRect')
         Element.prototype.getBoundingClientRect = function () {
           if (inMorph) syncGcrDuringMorph += 1
           return origGcr.call(this)
@@ -463,8 +463,8 @@ test('morph.updated caches table column widths, skips unchanged DOM writes, and 
 
         const initialWidth = th.style.width
         inMorph = true
-        window.$kxed.hooks.emit('morph.updated', { element: host })
-        window.$kxed.hooks.emit('morph.updated', { element: host })
+        window.kxedHooks.emit('morph.updated', { element: host })
+        window.kxedHooks.emit('morph.updated', { element: host })
         inMorph = false
         await Promise.resolve()
         observer.disconnect()

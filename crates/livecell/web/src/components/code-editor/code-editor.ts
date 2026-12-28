@@ -33,20 +33,22 @@ export function codeEditor(options: CodeEditorOptions): Component<CodeEditorStat
     if (event.key === 'Escape') releaseTab = true
     else if (event.key !== 'Tab') releaseTab = false
   }
+  let lifetime: AbortController | undefined
   return {
     init() {
       self = this
       root = this.$el
-      window.addEventListener('kxed:morph.updated', repaint)
+      lifetime = new AbortController()
+      const { signal } = lifetime
+      window.addEventListener('kxed:morph.updated', repaint, { signal })
       self.$nextTick(() => self.paint())
       // Prism 是排在 Alpine 之后的 application 脚本，首屏初始化时还没执行；全部 defer 脚本跑完才派发 DOMContentLoaded。
       // 页面加载完后新建的编辑器不会再等到该事件，Prism 此时早已就绪。
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => self.paint(), { once: true })
-      root.addEventListener('keydown', trackEscape)
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => self.paint(), { once: true, signal })
+      root.addEventListener('keydown', trackEscape, { signal })
     },
     destroy() {
-      root.removeEventListener('keydown', trackEscape)
-      window.removeEventListener('kxed:morph.updated', repaint)
+      lifetime?.abort()
     },
     paint() {
       const input = self.$refs.input as HTMLTextAreaElement | undefined

@@ -23,191 +23,192 @@ const RETRY_DELAYS_MS = [250, 750]
 const MAX_RETRY_AFTER_MS = 5000
 
 export class TransportManager {
-  private readonly get: GetTransport
-  private readonly postTransport: PostTransport
-  private readonly queryTransport: QueryTransport
-  private readonly websocket: WebSocketTransport
-  private readonly ssePush: SsePushTransport | null
-  private mode: PushTransportMode = 'websocket'
-  private readonly backoffs = new Map<string, () => void>()
+  readonly #receive: TransportReceiver
+  readonly #fail: TransportFailure
+  readonly #jitter: () => number
+  readonly #sleep: (ms: number) => Promise<void>
+  readonly #now: () => number
+  readonly #get: GetTransport
+  readonly #postTransport: PostTransport
+  readonly #queryTransport: QueryTransport
+  readonly #websocket: WebSocketTransport
+  readonly #ssePush: SsePushTransport | null
+  #mode: PushTransportMode = 'websocket'
+  readonly #backoffs = new Map<string, () => void>()
 
-  constructor(
-    endpoint: () => string,
-    private readonly receive: TransportReceiver,
-    private readonly fail: TransportFailure,
-    lifecycle: WebSocketLifecycle,
-    private readonly jitter: () => number = Math.random,
-    private readonly sleep: (ms: number) => Promise<void> = delay,
-    private readonly now: () => number = () => performance.now(),
-    push?: PushTransportOptions,
-  ) {
+  constructor(endpoint: () => string, receive: TransportReceiver, fail: TransportFailure, lifecycle: WebSocketLifecycle, jitter: () => number = Math.random, sleep: (ms: number) => Promise<void> = delay, now: () => number = () => performance.now(), push?: PushTransportOptions) {
+    this.#receive = receive
+    this.#fail = fail
+    this.#jitter = jitter
+    this.#sleep = sleep
+    this.#now = now
     const http = new HttpChannel(endpoint)
-    this.get = new GetTransport(http)
-    this.postTransport = new PostTransport(http)
-    this.queryTransport = new QueryTransport(http)
-    this.websocket = new WebSocketTransport(endpoint, receive, lifecycle)
-    this.ssePush = push ? new SsePushTransport(push.credentials, receive, push.sseLifecycle) : null
+    this.#get = new GetTransport(http)
+    this.#postTransport = new PostTransport(http)
+    this.#queryTransport = new QueryTransport(http)
+    this.#websocket = new WebSocketTransport(endpoint, receive, lifecycle)
+    this.#ssePush = push ? new SsePushTransport(push.credentials, receive, push.sseLifecycle) : null
+  }
+
+  async #deliver(message: WireMessage, response: Promise<unknown>) {
+    try {
+      await this.#receive(await response)
+    } catch (error) {
+      this.#fail(message.event_id, error)
+    }
+  }
+
+  async #deliverPost(message: WireMessage, response: Promise<unknown>) {
+    const deadline = this.#now() + COMMAND_TIMEOUT_MS
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await this.#receive(await response)
+        return
+      } catch (error) {
+        const wait = this.#retryDelay(error, attempt, deadline)
+        if (wait === null) {
+          // 重试已经用尽、等不进命令期限或失败是确定性的：HTTP 状态错误与 2xx 非 JSON 都必须显式失败，静默返回会一路挂到 8s commandTimeout 再进 'fatal'。abort 与其他命令的网络断开交给 commandTimeout 重放；
+          // 重挂的网络断开（fetch 抛 TypeError）立即交给重挂退避，不空等两轮命令期限。
+          if (error instanceof LivecellHttpError || error instanceof LivecellResponseFormatError || (message.kind === 'remount' && error instanceof TypeError)) this.#fail(message.event_id, error)
+          return
+        }
+        if (!(await this.#backoff(message.event_id, wait))) return
+        response = this.#postTransport.replay(message)
+      }
+    }
+  }
+
+  #retryDelay(error: unknown, attempt: number, deadline: number): number | null {
+    if (!rejectedBeforeExecution(error)) return null
+    const wait = rejectionRetryDelay(attempt, error.retryAfterMs, this.#jitter)
+    return wait && this.#now() + wait < deadline ? wait : null
+  }
+
+  // 等待中的命令可能已被 commandTimeout 判失败或随 transport 重启作废：取消后醒来不再重发。
+  #backoff(eventId: string, ms: number): Promise<boolean> {
+    this.#backoffs.get(eventId)?.()
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (proceed: boolean) => {
+        if (settled) return
+        settled = true
+        if (this.#backoffs.get(eventId) === cancel) this.#backoffs.delete(eventId)
+        resolve(proceed)
+      }
+      const cancel = () => finish(false)
+      this.#backoffs.set(eventId, cancel)
+      void this.#sleep(ms).then(() => finish(true))
+    })
   }
 
   pushMode(): PushTransportMode {
-    return this.mode
+    return this.#mode
   }
 
-  start(mode: PushTransportMode = this.mode) {
-    this.mode = mode
+  start(mode: PushTransportMode = this.#mode) {
+    this.#mode = mode
     if (mode === 'none') {
-      this.websocket.stop()
-      this.ssePush?.stop()
+      this.#websocket.stop()
+      this.#ssePush?.stop()
       return
     }
     if (mode === 'websocket') {
-      this.ssePush?.stop()
-      this.websocket.start()
+      this.#ssePush?.stop()
+      this.#websocket.start()
       return
     }
-    this.websocket.stop()
-    this.ssePush?.start(mode)
+    this.#websocket.stop()
+    this.#ssePush?.start(mode)
   }
 
   syncPush(mode: PushTransportMode, pageChanged: boolean): SyncPushResult {
     if (mode === 'none') {
-      this.mode = 'none'
-      this.websocket.stop()
-      this.ssePush?.stop()
+      this.#mode = 'none'
+      this.#websocket.stop()
+      this.#ssePush?.stop()
       return 'stopped'
     }
-    if (mode !== this.mode) {
-      this.mode = mode
+    if (mode !== this.#mode) {
+      this.#mode = mode
       if (mode === 'websocket') {
-        this.ssePush?.stop()
-        this.websocket.start()
+        this.#ssePush?.stop()
+        this.#websocket.start()
         return 'started_ws'
       }
-      this.websocket.stop()
-      this.ssePush?.start(mode)
+      this.#websocket.stop()
+      this.#ssePush?.start(mode)
       return 'started_sse'
     }
     if (pageChanged) {
       if (mode === 'sse' || mode === 'webtransport') {
-        void this.ssePush?.rebindPage(mode)
+        void this.#ssePush?.rebindPage(mode)
         return 'rebound_sse'
       }
       return 'rebind_ws'
     }
-    if ((mode === 'sse' || mode === 'webtransport') && this.ssePush && !this.ssePush.isActive()) {
-      this.ssePush.start(mode)
+    if ((mode === 'sse' || mode === 'webtransport') && this.#ssePush && !this.#ssePush.isActive()) {
+      this.#ssePush.start(mode)
       return 'started_sse'
     }
     return 'unchanged'
   }
 
   stop() {
-    for (const cancel of this.backoffs.values()) cancel()
-    this.postTransport.stop()
-    this.queryTransport.stop()
-    this.websocket.stop()
-    this.ssePush?.stop()
+    for (const cancel of this.#backoffs.values()) cancel()
+    this.#postTransport.stop()
+    this.#queryTransport.stop()
+    this.#websocket.stop()
+    this.#ssePush?.stop()
   }
 
   capabilities(refresh = false): Promise<KxedCapabilities> {
-    return this.get.capabilities(refresh)
+    return this.#get.capabilities(refresh)
   }
 
   post(message: WireMessage) {
-    return this.deliverPost(message, this.postTransport.send(message))
+    return this.#deliverPost(message, this.#postTransport.send(message))
   }
 
   replayPost(message: WireMessage) {
-    this.backoffs.get(message.event_id)?.()
-    return this.deliverPost(message, this.postTransport.replay(message))
+    this.#backoffs.get(message.event_id)?.()
+    return this.#deliverPost(message, this.#postTransport.replay(message))
   }
 
   cancelPost(eventId: string) {
-    this.backoffs.get(eventId)?.()
-    this.postTransport.cancel(eventId)
+    this.#backoffs.get(eventId)?.()
+    this.#postTransport.cancel(eventId)
   }
 
   query(message: WireMessage) {
-    return this.deliver(message, this.queryTransport.send(message))
+    return this.#deliver(message, this.#queryTransport.send(message))
   }
 
   websocketReady() {
-    return this.websocket.ready()
+    return this.#websocket.ready()
   }
 
   websocketState() {
-    return this.websocket.currentState()
+    return this.#websocket.currentState()
   }
 
   websocketDegraded() {
-    return this.websocket.isDegraded()
+    return this.#websocket.isDegraded()
   }
 
   websocketMarkReady() {
-    return this.websocket.markReady()
+    return this.#websocket.markReady()
   }
 
   websocketRebind() {
-    return this.websocket.rebind()
+    return this.#websocket.rebind()
   }
 
   websocketSend(message: WireMessage) {
-    return this.websocket.send(message)
+    return this.#websocket.send(message)
   }
 
   websocketAbandon() {
-    this.websocket.abandon()
-  }
-
-  private async deliver(message: WireMessage, response: Promise<unknown>) {
-    try {
-      await this.receive(await response)
-    } catch (error) {
-      this.fail(message.event_id, error)
-    }
-  }
-
-  private async deliverPost(message: WireMessage, response: Promise<unknown>) {
-    const deadline = this.now() + COMMAND_TIMEOUT_MS
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        await this.receive(await response)
-        return
-      } catch (error) {
-        const wait = this.retryDelay(error, attempt, deadline)
-        if (wait === null) {
-          // 重试已经用尽、等不进命令期限或失败是确定性的：HTTP 状态错误与 2xx 非 JSON 都必须显式失败，静默返回会一路挂到 8s commandTimeout 再进 'fatal'。abort 与其他命令的网络断开交给 commandTimeout 重放；
-          // 重挂的网络断开（fetch 抛 TypeError）立即交给重挂退避，不空等两轮命令期限。
-          if (error instanceof LivecellHttpError || error instanceof LivecellResponseFormatError || (message.kind === 'remount' && error instanceof TypeError)) this.fail(message.event_id, error)
-          return
-        }
-        if (!(await this.backoff(message.event_id, wait))) return
-        response = this.postTransport.replay(message)
-      }
-    }
-  }
-
-  private retryDelay(error: unknown, attempt: number, deadline: number): number | null {
-    if (!rejectedBeforeExecution(error)) return null
-    const wait = rejectionRetryDelay(attempt, error.retryAfterMs, this.jitter)
-    return wait && this.now() + wait < deadline ? wait : null
-  }
-
-  // 等待中的命令可能已被 commandTimeout 判失败或随 transport 重启作废：取消后醒来不再重发。
-  private backoff(eventId: string, ms: number): Promise<boolean> {
-    this.backoffs.get(eventId)?.()
-    return new Promise((resolve) => {
-      let settled = false
-      const finish = (proceed: boolean) => {
-        if (settled) return
-        settled = true
-        if (this.backoffs.get(eventId) === cancel) this.backoffs.delete(eventId)
-        resolve(proceed)
-      }
-      const cancel = () => finish(false)
-      this.backoffs.set(eventId, cancel)
-      void this.sleep(ms).then(() => finish(true))
-    })
+    this.#websocket.abandon()
   }
 }
 

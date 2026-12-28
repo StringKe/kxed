@@ -54,11 +54,11 @@ export function formatPasskeyError(trigger: Element, error: unknown): string {
     return zh ? `通行密钥请求失败（${error.status}），请稍后重试。` : `Passkey request failed (${error.status}). Please try again.`
   }
 
-  const name = error && typeof error === 'object' ? String((error as { name?: unknown }).name || '') : ''
+  const name = error && typeof error === 'object' ? String((error as { name?: string }).name ?? '') : ''
   const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
 
   if (name === 'InvalidStateError') {
-    return readMsgOverride(trigger, PASSKEY_ATTR.msgInvalidState) || (zh ? '此设备或通行密钥已绑定，请换用其他验证器。' : 'This device or passkey is already registered. Try another authenticator.')
+    return readMsgOverride(trigger, PASSKEY_ATTR.msgInvalidState) ?? (zh ? '此设备或通行密钥已绑定，请换用其他验证器。' : 'This device or passkey is already registered. Try another authenticator.')
   }
   if (name === 'SecurityError') {
     return zh ? '当前页面环境不满足通行密钥安全要求，请使用 HTTPS 访问。' : 'Passkeys require a secure HTTPS context.'
@@ -67,13 +67,13 @@ export function formatPasskeyError(trigger: Element, error: unknown): string {
     return zh ? '当前浏览器或设备不支持此通行密钥操作。' : 'This browser or device does not support this passkey operation.'
   }
   if (error instanceof TypeError || name === 'TypeError' || /failed to fetch|networkerror|load failed/i.test(rawMessage)) {
-    return readMsgOverride(trigger, PASSKEY_ATTR.msgNetwork) || (zh ? '网络连接异常，请检查网络后重试。' : 'Network error. Check your connection and try again.')
+    return readMsgOverride(trigger, PASSKEY_ATTR.msgNetwork) ?? (zh ? '网络连接异常，请检查网络后重试。' : 'Network error. Check your connection and try again.')
   }
   const isDomException = (typeof DOMException !== 'undefined' && error instanceof DOMException) || DOM_EXCEPTION_NAMES.has(name)
   if (isDomException) {
-    return readMsgOverride(trigger, PASSKEY_ATTR.msgGeneric) || (zh ? '通行密钥操作未能完成，请重试或改用其他登录方式。' : rawMessage || 'Passkey operation could not be completed. Please try again.')
+    return readMsgOverride(trigger, PASSKEY_ATTR.msgGeneric) ?? (zh ? '通行密钥操作未能完成，请重试或改用其他登录方式。' : rawMessage || 'Passkey operation could not be completed. Please try again.')
   }
-  return rawMessage || readMsgOverride(trigger, PASSKEY_ATTR.msgGeneric) || (zh ? '通行密钥操作未能完成，请重试。' : 'Passkey operation failed. Please try again.')
+  return rawMessage || (readMsgOverride(trigger, PASSKEY_ATTR.msgGeneric) ?? (zh ? '通行密钥操作未能完成，请重试。' : 'Passkey operation failed. Please try again.'))
 }
 
 // parse*FromJSON 与 toJSON() 同版本上线（Chrome 129、Firefox 119、Safari 18.4），探测静态方法即可覆盖三者。

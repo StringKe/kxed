@@ -51,13 +51,13 @@ function valueSignature(value: unknown): string {
   if (value === undefined) return 'u:'
   if (value === null) return 'n:'
   if (Array.isArray(value)) return `a:${JSON.stringify(value)}`
-  return `v:${String(value)}`
+  return `v:${String(value as string | number | boolean)}`
 }
 
 const CHOSEN = 'input[role="option"]:checked,button[role="option"][aria-selected="true"]'
 
 // 非草稿的多选筛选：打开期间勾选只改本地，收起时整组一次提交。逐项提交会换页，下拉随之关闭，连勾的选项丢失。
-function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBrowser) {
+function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBrowser, signal: AbortSignal) {
   const path = () => root.querySelector?.('[data-kxed-commit-on-close]')?.getAttribute('data-kxed-commit-on-close')
   const chosen = () => Array.from(root.querySelectorAll<HTMLInputElement>(CHOSEN), (option) => option.dataset.kxedValue ?? option.value)
   let opened: string | null = null
@@ -77,8 +77,8 @@ function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBr
     const next = event.relatedTarget
     if (scope.open && path() && next instanceof Node && !root.contains(next) && !next.contains(root)) scope.open = false
   }
-  root.addEventListener?.('click', onToggle, true)
-  root.addEventListener?.('focusout', onLeave)
+  root.addEventListener?.('click', onToggle, { capture: true, signal })
+  root.addEventListener?.('focusout', onLeave, { signal })
   return {
     toggled(open: boolean) {
       const target = path()
@@ -91,10 +91,6 @@ function commitOnClose(root: HTMLElement, scope: { open: boolean }, kxed: KxedBr
       if (opened !== null && JSON.stringify(value) !== opened) void kxed.request.batch({ updates: [{ path: target, value }], calls: [] }).catch(() => {})
       opened = null
     },
-    stop: () => {
-      root.removeEventListener?.('click', onToggle, true)
-      root.removeEventListener?.('focusout', onLeave)
-    },
   }
 }
 
@@ -102,7 +98,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
   let self: PickerState & AlpineMagics
   let floating: FloatingHandle | null = null
   let stopEffect: (() => void) | null = null
-  let stopInputSync: (() => void) | null = null
+  let lifetime: AbortController | undefined
   let commit: ReturnType<typeof commitOnClose> | null = null
   return {
     open: false,
@@ -110,6 +106,8 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
     init() {
       self = this
       const root = self.$el
+      lifetime = new AbortController()
+      const { signal } = lifetime
       if (root.classList.contains('kxed-select-panel')) {
         const placeholder = readSelectPlaceholder(root)
         const onHiddenChange = (event: Event) => {
@@ -119,12 +117,8 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
           syncSelectPanelUi(root, target.value, placeholder)
         }
         if (typeof root.addEventListener === 'function') {
-          root.addEventListener('input', onHiddenChange)
-          root.addEventListener('change', onHiddenChange)
-          stopInputSync = () => {
-            root.removeEventListener('input', onHiddenChange)
-            root.removeEventListener('change', onHiddenChange)
-          }
+          root.addEventListener('input', onHiddenChange, { signal })
+          root.addEventListener('change', onHiddenChange, { signal })
         }
         const alpine = typeof window !== 'undefined' ? window.Alpine : undefined
         if (kxed && typeof alpine?.effect === 'function') {
@@ -148,7 +142,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
           }
         }
       }
-      commit = kxed ? commitOnClose(root, self, kxed) : null
+      commit = kxed ? commitOnClose(root, self, kxed, signal) : null
       self.$watch('open', (value) => {
         commit?.toggled(Boolean(value))
         const popup = root.querySelector<HTMLElement>(POPUPS)
@@ -163,7 +157,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
             const searchInput = panel.querySelector<HTMLInputElement>('.kxed-options-search')
             if (searchInput) return searchInput.focus({ preventScroll: true })
             if (panel.classList.contains('kxed-select-dropdown')) {
-              const option = panel.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not(:disabled),input[role="option"]:checked:not(:disabled)') || panel.querySelector<HTMLElement>('[role="option"]:not(:disabled)')
+              const option = panel.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not(:disabled),input[role="option"]:checked:not(:disabled)') ?? panel.querySelector<HTMLElement>('[role="option"]:not(:disabled)')
               if (option) {
                 option.focus({ preventScroll: true })
                 if (typeof option.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' })
@@ -171,7 +165,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
               }
             }
             if (panel.classList.contains('kxed-tree-select-panel')) {
-              return (panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') || panel.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))?.focus({ preventScroll: true })
+              return (panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ?? panel.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))?.focus({ preventScroll: true })
             }
             if (panel.classList.contains('kxed-calendar')) {
               panel.querySelector<HTMLElement>('.kxed-calendar-day[tabindex="0"]:not(:disabled)')?.focus({ preventScroll: true })
@@ -202,9 +196,7 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
       floating = null
       stopEffect?.()
       stopEffect = null
-      stopInputSync?.()
-      stopInputSync = null
-      commit?.stop()
+      lifetime?.abort()
       commit = null
     },
     escape(event) {

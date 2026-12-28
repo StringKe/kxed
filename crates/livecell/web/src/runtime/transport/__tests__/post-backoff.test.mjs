@@ -67,10 +67,10 @@ test('a network failure fails a remount at once but leaves other commands to the
   assert.ok(failures[0].error instanceof TypeError)
 })
 
-for (const [name, cancel] of [
-  ['cancelPost', (manager) => manager.cancelPost('e1')],
-  ['stop', (manager) => manager.stop()],
-]) {
+for (const [name, cancel] of Object.entries({
+  cancelPost: (manager) => manager.cancelPost('e1'),
+  stop: (manager) => manager.stop(),
+})) {
   test(`${name} during a retry backoff keeps the failed command from being resent`, async () => {
     bootWindow()
     const state = busyManager()

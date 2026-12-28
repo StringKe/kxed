@@ -155,14 +155,14 @@ for (const code of ['page_gone', 'unauthorized']) {
 
 test('a page that failed closed before its root appeared never opens the push connection', async () => {
   const { httpRequests, events } = bootBrowser(makeRoot('{}', []))
-  const findRoot = document.querySelector
+  const findRoot = document.querySelector.bind(document)
   document.querySelector = () => null
   // 留住 alpine:init，等页面失败关闭之后再派发，模拟 Alpine 晚于根节点出现。
   let alpineInit
-  const listen = document.addEventListener
-  document.addEventListener = function (name, handler, options) {
-    if (name === 'alpine:init') return void (alpineInit = () => listen.call(this, name, handler, options))
-    return listen.call(this, name, handler, options)
+  const listen = document.addEventListener.bind(document)
+  document.addEventListener = (name, handler, options) => {
+    if (name === 'alpine:init') return void (alpineInit = () => listen(name, handler, options))
+    return listen(name, handler, options)
   }
   const session = new PageSession(new KxedHooks())
   session.start()

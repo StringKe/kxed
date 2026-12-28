@@ -24,7 +24,7 @@ function isDisabledSetting(value: string | null): boolean {
 
 // 每个可编辑控件的 [当前值, HTML 初值]，跳过不可编辑与不追踪的隐藏控件。
 function controlStates(overlay: Element): Array<[string, string]> {
-  const panel = overlay.querySelector(PANEL) || overlay
+  const panel = overlay.querySelector(PANEL) ?? overlay
   const states: Array<[string, string]> = []
   panel.querySelectorAll('input, textarea, select').forEach((control) => {
     if (control instanceof HTMLInputElement) {
@@ -117,16 +117,13 @@ export const backdropGuardPlugin: KxedPlugin = {
       openSnapshots.set(overlay, snapshotOf(overlay))
     }
 
-    document.addEventListener('input', markDirty, true)
-    document.addEventListener('change', markDirty, true)
-    document.addEventListener('click', onClickCapture, true)
-    document.addEventListener(OPENED_EVENT, onOpened, true)
+    const lifetime = new AbortController()
+    const capture = { capture: true, signal: lifetime.signal }
+    document.addEventListener('input', markDirty, capture)
+    document.addEventListener('change', markDirty, capture)
+    document.addEventListener('click', onClickCapture, capture)
+    document.addEventListener(OPENED_EVENT, onOpened, capture)
 
-    return () => {
-      document.removeEventListener('input', markDirty, true)
-      document.removeEventListener('change', markDirty, true)
-      document.removeEventListener('click', onClickCapture, true)
-      document.removeEventListener(OPENED_EVENT, onOpened, true)
-    }
+    return () => lifetime.abort()
   },
 }

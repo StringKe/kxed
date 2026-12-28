@@ -6,7 +6,7 @@ export interface LinkNavigateHost {
 }
 
 export function multiSortUrl(link: HTMLAnchorElement): string | null {
-  return link.dataset?.kxedMultiSortUrl || link.getAttribute?.('data-kxed-multi-sort-url') || null
+  return link.dataset?.kxedMultiSortUrl ?? link.getAttribute?.('data-kxed-multi-sort-url') ?? null
 }
 
 export function isSameWindowLink(link: HTMLAnchorElement): boolean {
@@ -30,7 +30,7 @@ export function canNavigateKeydown(link: HTMLAnchorElement, event: KeyboardEvent
 export function navigateLink(link: HTMLAnchorElement, event: Event, shiftKey: boolean, host: LinkNavigateHost, onFullPageClick?: (event: Event) => void) {
   const multiSort = multiSortUrl(link)
   const useMultiSort = Boolean(shiftKey && multiSort)
-  const targetHref = (useMultiSort && multiSort) || link.href
+  const targetHref = shiftKey && multiSort ? multiSort : link.href
   let url: URL
   try {
     url = new URL(targetHref, window.location.href)
@@ -40,7 +40,7 @@ export function navigateLink(link: HTMLAnchorElement, event: Event, shiftKey: bo
   if (url.origin !== window.location.origin || url.hash) return
   // 无 page root 或 detached 首屏没有页面连接：普通链接交给浏览器整页跳转，多列排序链接阻止新窗口并同窗跳到目标地址。
   const root = document.querySelector<HTMLElement>('[data-livecell-page]')
-  const base = root ? root.dataset.livecellBase || (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-base]')?.dataset.livecellBase : undefined) : undefined
+  const base = root ? (root.dataset.livecellBase ?? (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-base]')?.dataset.livecellBase : undefined)) : undefined
   if (!root || root.dataset.livecellDetached !== undefined || !withinLivecellBase(url.pathname, base)) {
     if (!useMultiSort) return onFullPageClick?.(event)
     event.preventDefault()

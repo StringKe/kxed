@@ -50,7 +50,7 @@ function isTextTarget(node: Node): boolean {
 }
 
 function createSimHost(contextParent: Node | null): Element {
-  if (contextParent && contextParent.nodeType === ELEMENT_NODE) {
+  if (contextParent?.nodeType === ELEMENT_NODE) {
     const parentEl = contextParent as Element
     const ns = parentEl.namespaceURI
     if (ns && ns !== 'http://www.w3.org/1999/xhtml') {
@@ -107,7 +107,7 @@ function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyed
       if (!hasKey(key)) return false
       overlay.added?.delete(key)
       if (block.keys.has(key)) {
-        if (!overlay.removed) overlay.removed = new Set()
+        overlay.removed ??= new Set()
         overlay.removed.add(key)
       }
     } else if ('InsertBefore' in op) {
@@ -115,7 +115,7 @@ function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyed
       if (hasKey(key)) return false
       if (op.InsertBefore.before_key != null && !hasKey(listKeyToString(op.InsertBefore.before_key))) return false
       overlay.removed?.delete(key)
-      if (!overlay.added) overlay.added = new Map()
+      overlay.added ??= new Map()
       overlay.added.set(key, { html: op.InsertBefore.html, hydrated: null })
     } else if ('MoveBefore' in op) {
       const key = listKeyToString(op.MoveBefore.key)
@@ -125,7 +125,7 @@ function validateKeyedBlockOps(root: Element, block: BlockAnchor, ops: WireKeyed
       const key = listKeyToString(op.Replace.key)
       if (!hasKey(key)) return false
       overlay.removed?.delete(key)
-      if (!overlay.added) overlay.added = new Map()
+      overlay.added ??= new Map()
       overlay.added.set(key, { html: op.Replace.html, hydrated: null })
     } else {
       const key = listKeyToString(op.Patch.key)
@@ -151,7 +151,7 @@ export function validateWireOpsInScope(root: Element, scope: SlotScope, ops: Wir
   for (const op of ops) {
     if ('SetText' in op) {
       const range = scope.textRanges.get(op.SetText.slot)
-      if (range && range.start.parentNode && range.start.parentNode === range.end.parentNode && isLiveNodeInRoot(root, range.start, templateHosts)) continue
+      if (range?.start.parentNode && range.start.parentNode === range.end.parentNode && isLiveNodeInRoot(root, range.start, templateHosts)) continue
       const node = scope.refs.get(op.SetText.slot)
       if (!isLiveNodeInRoot(root, node, templateHosts) || !isTextTarget(node)) return false
     } else if ('SetAttr' in op) {

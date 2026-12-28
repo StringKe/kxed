@@ -34,7 +34,7 @@ function clear(control: HTMLElement, remembered: Map<string, string>) {
 }
 
 function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Map<string, string>) {
-  const popup = document.getElementById(control.dataset.livecellCombobox || '')
+  const popup = document.getElementById(control.dataset.livecellCombobox ?? '')
   // hidden 属性由服务端决定（Mentions 没有查询词时），此时方向键与 Enter 保持输入框的原生行为。
   if (!popup || popup.hidden || event.defaultPrevented) return
   const activeId = control.getAttribute('aria-activedescendant')
@@ -46,11 +46,11 @@ function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Map<str
     if (!current || !popupOpen(popup)) return
     event.preventDefault()
     const check = key === ' ' ? current.querySelector<HTMLElement>('[data-kxed-check]') : null
-    ;(check || current).click()
+    ;(check ?? current).click()
     return
   }
   if (key === 'ArrowRight' && !textEntry(control)) {
-    if (current && current.hasAttribute('data-kxed-expand')) {
+    if (current?.hasAttribute('data-kxed-expand')) {
       event.preventDefault()
       current.click()
     }
@@ -58,7 +58,7 @@ function keydown(control: HTMLElement, event: KeyboardEvent, remembered: Map<str
   }
   if (key === 'ArrowLeft' && !textEntry(control)) return stepBack(control, popup, current, remembered, event)
   if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key) || ((key === 'Home' || key === 'End') && textEntry(control))) return
-  const scope = current?.closest('[role="listbox"]') || popup.querySelector('[role="listbox"]') || popup
+  const scope = current?.closest('[role="listbox"]') ?? popup.querySelector('[role="listbox"]') ?? popup
   const list = options(scope)
   const next = stepIndex(current ? list.indexOf(current) : -1, list.length, key)
   if (next < 0) return
@@ -82,7 +82,7 @@ function restore(remembered: Map<string, string>) {
   for (const [controlId, optionId] of Array.from(remembered)) {
     const control = document.getElementById(controlId)
     const option = document.getElementById(optionId)
-    const popup = control ? document.getElementById(control.dataset.livecellCombobox || '') : null
+    const popup = control ? document.getElementById(control.dataset.livecellCombobox ?? '') : null
     if (control && option && popup && popup.contains(option) && popupOpen(popup) && isNavigable(option)) activate(control, popup, option, remembered)
     else if (control) clear(control, remembered)
     else remembered.delete(controlId)

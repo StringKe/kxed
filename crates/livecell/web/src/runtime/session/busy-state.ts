@@ -12,7 +12,7 @@ function busyDelayMs(target: HTMLElement): number {
   const root = typeof document !== 'undefined' ? document.documentElement : null
   if (root && cachedBusyDelayByRoot.has(root)) return cachedBusyDelayByRoot.get(root)!
   try {
-    const parsed = cssMilliseconds(window.getComputedStyle(root || target), '--kxed-delay-busy', BUSY_DELAY_MS)
+    const parsed = cssMilliseconds(window.getComputedStyle(root ?? target), '--kxed-delay-busy', BUSY_DELAY_MS)
     const value = parsed >= 0 ? parsed : BUSY_DELAY_MS
     if (root) cachedBusyDelayByRoot.set(root, value)
     return value
@@ -44,9 +44,43 @@ function focusPending(pending: HTMLElement, waits: number) {
 }
 
 export class BusyState {
-  private readonly ariaDisabled = new WeakMap<HTMLElement, string | null>()
-  private readonly titles = new WeakMap<HTMLElement, string | null>()
-  private readonly timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
+  readonly #ariaDisabled = new WeakMap<HTMLElement, string | null>()
+  readonly #titles = new WeakMap<HTMLElement, string | null>()
+  readonly #timers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>()
+
+  #scheduleDelayed(target: HTMLElement) {
+    if (target.dataset.kxedBusyDelayed === 'true' || this.#timers.has(target) || typeof setTimeout !== 'function') return
+    const delay = busyDelayMs(target)
+    const apply = () => {
+      this.#timers.delete(target)
+      if (target.dataset.kxedBusy !== 'true' || target.isConnected === false) return
+      target.dataset.kxedBusyDelayed = 'true'
+      if (!this.#titles.has(target) && (typeof target.getAttribute !== 'function' || !target.getAttribute('title'))) {
+        this.#titles.set(target, null)
+        target.setAttribute?.('title', busyTitle(target))
+      }
+    }
+    if (delay === 0) {
+      apply()
+      return
+    }
+    this.#timers.set(target, setTimeout(apply, delay))
+  }
+
+  #clearDelayed(target: HTMLElement, morphed: boolean) {
+    const timer = this.#timers.get(target)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      this.#timers.delete(target)
+    }
+    delete target.dataset.kxedBusyDelayed
+    if (!this.#titles.has(target)) return
+    const original = this.#titles.get(target)
+    this.#titles.delete(target)
+    if (morphed) return
+    if (original === null || original === undefined) target.removeAttribute?.('title')
+    else target.setAttribute('title', original)
+  }
 
   set(target: HTMLElement | null, busy: boolean) {
     if (!target) return
@@ -56,55 +90,21 @@ export class BusyState {
     target.setAttribute('aria-busy', busy ? 'true' : 'false')
     target.dataset.kxedBusy = busy ? 'true' : 'false'
     if (busy) {
-      this.scheduleDelayed(target)
+      this.#scheduleDelayed(target)
     } else {
-      this.clearDelayed(target, morphed)
+      this.#clearDelayed(target, morphed)
     }
     if (typeof HTMLButtonElement === 'undefined' || !(target instanceof HTMLButtonElement)) return
     if (busy) {
-      if (!this.ariaDisabled.has(target)) this.ariaDisabled.set(target, target.getAttribute('aria-disabled'))
+      if (!this.#ariaDisabled.has(target)) this.#ariaDisabled.set(target, target.getAttribute('aria-disabled'))
       target.setAttribute('aria-disabled', 'true')
       return
     }
-    if (!this.ariaDisabled.has(target)) return
-    const original = this.ariaDisabled.get(target)
-    this.ariaDisabled.delete(target)
+    if (!this.#ariaDisabled.has(target)) return
+    const original = this.#ariaDisabled.get(target)
+    this.#ariaDisabled.delete(target)
     if (morphed) return
     if (original === null || original === undefined) target.removeAttribute('aria-disabled')
     else target.setAttribute('aria-disabled', original)
-  }
-
-  private scheduleDelayed(target: HTMLElement) {
-    if (target.dataset.kxedBusyDelayed === 'true' || this.timers.has(target) || typeof setTimeout !== 'function') return
-    const delay = busyDelayMs(target)
-    const apply = () => {
-      this.timers.delete(target)
-      if (target.dataset.kxedBusy !== 'true' || target.isConnected === false) return
-      target.dataset.kxedBusyDelayed = 'true'
-      if (!this.titles.has(target) && (typeof target.getAttribute !== 'function' || !target.getAttribute('title'))) {
-        this.titles.set(target, null)
-        target.setAttribute?.('title', busyTitle(target))
-      }
-    }
-    if (delay === 0) {
-      apply()
-      return
-    }
-    this.timers.set(target, setTimeout(apply, delay))
-  }
-
-  private clearDelayed(target: HTMLElement, morphed: boolean) {
-    const timer = this.timers.get(target)
-    if (timer !== undefined) {
-      clearTimeout(timer)
-      this.timers.delete(target)
-    }
-    delete target.dataset.kxedBusyDelayed
-    if (!this.titles.has(target)) return
-    const original = this.titles.get(target)
-    this.titles.delete(target)
-    if (morphed) return
-    if (original === null || original === undefined) target.removeAttribute?.('title')
-    else target.setAttribute('title', original)
   }
 }

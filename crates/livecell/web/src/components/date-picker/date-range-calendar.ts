@@ -36,7 +36,7 @@ function isWeekend(iso: string): boolean {
 
 function parseMonthNames(root: HTMLElement): string[] {
   try {
-    const parsed = JSON.parse(root.dataset.kxedRangeMonths || '[]')
+    const parsed = JSON.parse(root.dataset.kxedRangeMonths ?? '[]')
     if (Array.isArray(parsed) && parsed.length === 12) return parsed.map(String)
   } catch {
     // 缺省或格式非法时回退到英文月份名。
@@ -62,11 +62,11 @@ function paintDayButton(button: HTMLButtonElement, iso: string, start: string, e
 }
 
 export function refreshHighlights(root: HTMLElement, start: string, end: string, locked: boolean) {
-  const min = root.dataset.kxedRangeMin || ''
-  const max = root.dataset.kxedRangeMax || ''
+  const min = root.dataset.kxedRangeMin ?? ''
+  const max = root.dataset.kxedRangeMax ?? ''
   const today = calendarToday(root)
   for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-date]'))) {
-    const iso = button.dataset.kxedRangeDate || ''
+    const iso = button.dataset.kxedRangeDate ?? ''
     if (iso) paintDayButton(button, iso, start, end, min, max, locked, today)
   }
 }
@@ -88,7 +88,7 @@ function paintRangeText(root: HTMLElement, start: string, end: string) {
   ] as const) {
     const text = root.querySelector<HTMLElement>(`[data-kxed-range-text="${role}"]`)
     if (!text) continue
-    text.textContent = value || text.dataset.kxedPlaceholder || ''
+    text.textContent = value || (text.dataset.kxedPlaceholder ?? '')
     text.classList.toggle('kxed-date-input-placeholder', !value)
   }
 }
@@ -108,9 +108,9 @@ export function renderMonth(root: HTMLElement, ym: string, start: string, end: s
   if (grid) grid.setAttribute('aria-label', titleText)
   const body = root.querySelector<HTMLElement>('[data-kxed-range-body]')
   if (!body || typeof document === 'undefined') return
-  const firstColumn = Number(root.dataset.kxedFirstDay || '1') || 1
-  const min = root.dataset.kxedRangeMin || ''
-  const max = root.dataset.kxedRangeMax || ''
+  const firstColumn = Number(root.dataset.kxedFirstDay ?? '1') || 1
+  const min = root.dataset.kxedRangeMin ?? ''
+  const max = root.dataset.kxedRangeMax ?? ''
   const cells = monthDays(year, month, firstColumn)
   const today = calendarToday(root)
   body.textContent = ''

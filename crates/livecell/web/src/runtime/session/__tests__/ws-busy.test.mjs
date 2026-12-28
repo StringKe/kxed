@@ -83,7 +83,7 @@ test('a websocket command still busy after the bounded retries fails as a comman
 
 test('a websocket command busy again once the budget cannot cover another lock wait fails as a busy command error without moving to POST', async () => {
   const { browser, timers, socket } = await attached({ operations: 128, request_bytes: 65536, store_bytes: 262144, command_timeout_ms: 20000 })
-  const now = performance.now
+  const now = performance.now.bind(performance)
   let clock = 1_000_000
   performance.now = () => clock
   try {

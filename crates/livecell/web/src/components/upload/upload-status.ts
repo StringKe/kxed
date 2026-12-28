@@ -60,7 +60,7 @@ function humanSize(bytes: number): string {
 export function uploadStatus(options: UploadStatusOptions): Component<UploadStatusState> {
   let self: UploadStatusState & AlpineMagics
   let seq = 0
-  const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel'): string => options[key] || self?.$el?.dataset?.[key] || ''
+  const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel'): string => options[key] || (self?.$el?.dataset?.[key] ?? '')
   const resolveError = (detail: UploadDetail): string => {
     if (detail.reason === 'too_large' && label('tooLargeLabel')) return label('tooLargeLabel')
     if (detail.reason === 'unsupported' && label('unsupportedLabel')) return label('unsupportedLabel')
@@ -88,7 +88,7 @@ export function uploadStatus(options: UploadStatusOptions): Component<UploadStat
     failed: false,
     retryable: false,
     progress: 0,
-    errorMessage: options.failedLabel || '',
+    errorMessage: options.failedLabel ?? '',
     items: [],
     hasItems: false,
     // 已上传文件的 token 到本地预览地址，条目被服务端换掉之后还要用它。
@@ -111,7 +111,7 @@ export function uploadStatus(options: UploadStatusOptions): Component<UploadStat
     },
     freshUrl(el) {
       const token = el.closest<HTMLElement>('[data-upload-token]')?.dataset.uploadToken
-      return (token && self.fresh[token]) || null
+      return token ? (self.fresh[token] ?? null) : null
     },
     receive(event) {
       const detail = (event as CustomEvent<UploadDetail>).detail
@@ -128,7 +128,7 @@ export function uploadStatus(options: UploadStatusOptions): Component<UploadStat
         }
         Object.assign(self, { items, hasItems: items.length > 0, failed: false, retryable: false })
       } else if (event.type === 'kxed:upload.started') {
-        Object.assign(self, { uploading: true, failed: false, retryable: false, progress: 0, errorMessage: options.failedLabel || '' })
+        Object.assign(self, { uploading: true, failed: false, retryable: false, progress: 0, errorMessage: options.failedLabel ?? '' })
       } else if (event.type === 'kxed:upload.progress' && typeof detail.percent === 'number') {
         self.progress = detail.percent
       } else if (event.type === 'kxed:upload.completed') {
@@ -144,7 +144,7 @@ export function uploadStatus(options: UploadStatusOptions): Component<UploadStat
         Object.assign(self, { fresh, items: [], hasItems: false, uploading: false, failed: false, progress: 100 })
       } else if (event.type === 'kxed:upload.failed') {
         // 选中即被拒（带 reason）的那批没有开始传；已经写进字段的那部分由服务端条目显示。两种情况下留着的行都不再对应，重试也没有意义。
-        const settled = Boolean(detail.reason || detail.committed)
+        const settled = Boolean(detail.reason) || Boolean(detail.committed)
         if (settled) drop()
         Object.assign(self, { uploading: false, failed: true, retryable: !settled && Boolean(input()?.files?.length), errorMessage: resolveError(detail) })
       }

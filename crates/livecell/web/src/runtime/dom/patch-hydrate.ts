@@ -244,7 +244,7 @@ export function isLiveNodeInRoot(root: Element, node: Node | null | undefined, t
     while (host) {
       if (root.contains(host)) return true
       const parentRoot = host.getRootNode()
-      host = parentRoot && parentRoot.nodeType === 11 ? templateHosts.get(parentRoot as DocumentFragment) : undefined
+      host = parentRoot?.nodeType === 11 ? templateHosts.get(parentRoot as DocumentFragment) : undefined
     }
   }
   return false
@@ -289,7 +289,7 @@ export function insertKeyedItem(block: BlockAnchor, key: string, html: string, b
       return { kind: 'range', key, start, end, scope: entryScope }
     }
   }
-  if (frag.childNodes.length === 1 && first && first.nodeType === ELEMENT_NODE) {
+  if (frag.childNodes.length === 1 && first?.nodeType === ELEMENT_NODE) {
     const el = first as Element
     const attrKey = el.getAttribute('data-kx-key') ?? el.getAttribute('data-livecell-key')
     if (attrKey === key) {

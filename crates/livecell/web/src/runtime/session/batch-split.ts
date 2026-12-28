@@ -20,7 +20,7 @@ export function batchBytes(updates: readonly WireUpdate[], params: readonly unkn
 export function longPaths(scope: ParentNode | null): Set<string> {
   const paths = new Set<string>()
   for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-parts]') : []) {
-    const path = element.dataset.livecellModel || element.dataset.livecellBind
+    const path = element.dataset.livecellModel ?? element.dataset.livecellBind
     if (path) paths.add(path)
   }
   return paths

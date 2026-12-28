@@ -8,14 +8,14 @@ const PAT_ABILITY_BOX = 'input[type="checkbox"][name="abilities"]'
 export const patAbilitiesPlugin: KxedPlugin = {
   name: 'kxed:pat-abilities',
   setup(kxed) {
-    const dispose = kxed.hook('morph.updated', (detail) => syncPatGroupToggles((detail as { element?: Element } | undefined)?.element || document))
-    document.addEventListener('click', handlePatGroupToggle)
-    document.addEventListener('change', syncPatGroupToggleFromEvent)
+    const dispose = kxed.hook('morph.updated', (detail) => syncPatGroupToggles((detail as { element?: Element } | undefined)?.element ?? document))
+    const lifetime = new AbortController()
+    document.addEventListener('click', handlePatGroupToggle, { signal: lifetime.signal })
+    document.addEventListener('change', syncPatGroupToggleFromEvent, { signal: lifetime.signal })
     syncPatGroupToggles(document)
     return () => {
       dispose()
-      document.removeEventListener('click', handlePatGroupToggle)
-      document.removeEventListener('change', syncPatGroupToggleFromEvent)
+      lifetime.abort()
     }
   },
 }

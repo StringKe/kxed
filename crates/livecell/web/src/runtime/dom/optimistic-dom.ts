@@ -14,15 +14,21 @@ const isControl = (element: Element): element is FormControl => isFormControl(el
 
 // 乐观写入之前的现场：每个元素的每个字段只记第一次见到的值，回滚时按它还原。
 export class Snapshot {
-  private readonly entries = new Map<Element, Entry>()
+  readonly #entries = new Map<Element, Entry>()
+
+  #entry(element: Element): Entry {
+    let entry = this.#entries.get(element)
+    if (!entry) this.#entries.set(element, (entry = { attributes: new Map() }))
+    return entry
+  }
 
   attribute(element: Element, name: string) {
-    const entry = this.entry(element)
+    const entry = this.#entry(element)
     if (!entry.attributes.has(name)) entry.attributes.set(name, element.getAttribute(name))
   }
 
   content(element: Element) {
-    const entry = this.entry(element)
+    const entry = this.#entry(element)
     if (entry.control || entry.text !== undefined) return
     if (isControl(element)) {
       entry.control = {
@@ -34,14 +40,14 @@ export class Snapshot {
   }
 
   checkbox(element: HTMLInputElement, checked: boolean) {
-    const entry = this.entry(element)
-    if (!entry.control) entry.control = { value: element.value, checked, selected: [] }
+    const entry = this.#entry(element)
+    entry.control ??= { value: element.value, checked, selected: [] }
   }
 
   // 前一条操作失败而后一条还在途时，后一条的回滚点退回前一条之前的状态。
   inherit(older: Snapshot) {
-    for (const [element, old] of older.entries) {
-      const entry = this.entry(element)
+    for (const [element, old] of older.#entries) {
+      const entry = this.#entry(element)
       for (const [name, value] of old.attributes) entry.attributes.set(name, value)
       if (old.control) entry.control = old.control
       if (old.text !== undefined) entry.text = old.text
@@ -49,7 +55,7 @@ export class Snapshot {
   }
 
   restore() {
-    for (const [element, entry] of this.entries) {
+    for (const [element, entry] of this.#entries) {
       if (!element.isConnected) continue
       for (const [name, value] of entry.attributes) {
         if (value === null) element.removeAttribute(name)
@@ -58,12 +64,6 @@ export class Snapshot {
       if (entry.text !== undefined) element.textContent = entry.text
       if (entry.control && isControl(element)) restoreControl(element, entry.control)
     }
-  }
-
-  private entry(element: Element): Entry {
-    let entry = this.entries.get(element)
-    if (!entry) this.entries.set(element, (entry = { attributes: new Map() }))
-    return entry
   }
 }
 
@@ -110,7 +110,7 @@ export function clickPeers(method: string, path: string): Array<[HTMLElement, un
   for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-click]'))) {
     if (element.getAttribute('data-livecell-click') !== method) continue
     try {
-      const params: unknown = JSON.parse(element.getAttribute('data-livecell-params') || '[]')
+      const params: unknown = JSON.parse(element.getAttribute('data-livecell-params') ?? '[]')
       if (Array.isArray(params) && params[0] === path) peers.push([element, params[1]])
     } catch {
       continue

@@ -82,7 +82,7 @@ async function save(page, writes, path, value) {
   assert.deepEqual(writes[0].updates, [{ path, value }])
 }
 
-for (const [name, fields, oldValue, edits, expected] of [
+for (const [name, fields, oldValue, edits, expected] of /** @type {Array<[string, string, string, Array<[string, string]>, string]>} */ ([
   ['phone', phone, '13800000000', [['#phone', '13912345678']], '13912345678'],
   [
     'pin',
@@ -94,7 +94,7 @@ for (const [name, fields, oldValue, edits, expected] of [
     ],
     '8204',
   ],
-]) {
+])) {
   test(`${name} blocks a stale save after an empty widgets script and retries in place with the edited value`, async () => {
     const { page, writes, downloads, close, failures } = await openForm(fields)
     try {

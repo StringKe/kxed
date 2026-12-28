@@ -30,13 +30,13 @@ interface TabGroupsState {
 
 // own 是选中页签所在的组，与 active 一起变，换组时据此判断要不要改选。
 export function tabGroups({ tabs, group, active = -1, own = -1, first = [] }: TabGroupsOptions): Component<TabGroupsState> {
-  let listener: EventListener | null = null
+  let lifetime: AbortController | undefined
   return {
     active,
     group,
     own,
     init() {
-      listener = (event) => {
+      const listener = (event: Event) => {
         const change = (event as CustomEvent<Change>).detail
         if (change.tabs !== tabs) return
         this.group = change.group
@@ -44,7 +44,8 @@ export function tabGroups({ tabs, group, active = -1, own = -1, first = [] }: Ta
         this.active = first[change.group]
         this.own = change.group
       }
-      window.addEventListener(CHANGED, listener)
+      lifetime = new AbortController()
+      window.addEventListener(CHANGED, listener, { signal: lifetime.signal })
     },
     shows(own) {
       return this.group < 0 || this.group === own
@@ -59,8 +60,7 @@ export function tabGroups({ tabs, group, active = -1, own = -1, first = [] }: Ta
       window.dispatchEvent(new CustomEvent<Change>(CHANGED, { detail: { tabs, group } }))
     },
     destroy() {
-      if (listener) window.removeEventListener(CHANGED, listener)
-      listener = null
+      lifetime?.abort()
     },
   }
 }

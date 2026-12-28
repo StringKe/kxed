@@ -40,7 +40,7 @@ export function markActive(links: readonly Element[], active: Element | null) {
 }
 
 function atEnd(): boolean {
-  const scroller = document.scrollingElement || document.documentElement
+  const scroller = document.scrollingElement ?? document.documentElement
   return scroller.scrollHeight > window.innerHeight && window.scrollY + window.innerHeight >= scroller.scrollHeight - 1
 }
 
@@ -102,12 +102,13 @@ export const anchorPlugin: KxedPlugin = {
     }
     const disposeClick = kxed.directive('anchor', ['click'], (root, event) => click(root, event as MouseEvent))
     const disposeMorph = kxed.hook('morph.updated', sync)
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true })
+    const lifetime = new AbortController()
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true, signal: lifetime.signal })
     else sync()
     return () => {
       disposeClick()
       disposeMorph()
-      document.removeEventListener('DOMContentLoaded', sync)
+      lifetime.abort()
       for (const dispose of spies.splice(0)) dispose()
     }
   },

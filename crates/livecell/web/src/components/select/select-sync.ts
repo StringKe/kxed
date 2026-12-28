@@ -15,7 +15,7 @@ export function selectHiddenInput(root: Element): HTMLInputElement | null {
 
 export function selectFieldPath(input: HTMLInputElement | null): string | null {
   if (!input) return null
-  const marker = input.dataset?.livecellModel || input.dataset?.livecellBind || ''
+  const marker = (input.dataset?.livecellModel || input.dataset?.livecellBind) ?? ''
   return marker.startsWith(FIELD_PREFIX) ? marker.slice(FIELD_PREFIX.length) : null
 }
 
@@ -26,7 +26,7 @@ export function readSelectPlaceholder(root: Element): string {
   if (placeholderEl?.textContent?.trim()) return placeholderEl.textContent.trim()
   const emptyOption = root.querySelector<HTMLElement>('.kxed-select-option-empty')
   const fromEmpty = emptyOption?.dataset?.livecellLabel || emptyOption?.textContent?.trim()
-  return fromEmpty || ''
+  return fromEmpty ?? ''
 }
 
 function isMultipleSelect(root: Element, input: HTMLInputElement | null): boolean {
@@ -38,10 +38,10 @@ function normalizeSelectedValues(rawValue: unknown, multiple: boolean, separator
     if (Array.isArray(rawValue)) return rawValue.map((item) => (item === null || item === undefined ? '' : String(item))).filter((item) => item !== '')
     if (typeof rawValue === 'string') return rawValue ? rawValue.split(separator).filter(Boolean) : []
     if (rawValue === null || rawValue === undefined) return []
-    const text = String(rawValue)
+    const text = String(rawValue as number | boolean)
     return text ? [text] : []
   }
-  const single = rawValue === null || rawValue === undefined ? '' : Array.isArray(rawValue) ? String(rawValue[0] ?? '') : String(rawValue)
+  const single = rawValue === null || rawValue === undefined ? '' : Array.isArray(rawValue) ? String(rawValue[0] ?? '') : String(rawValue as string | number | boolean)
   return single ? [single] : []
 }
 
@@ -53,7 +53,7 @@ function optionValue(option: HTMLElement): string | null {
 }
 
 function optionLabel(option: HTMLElement): string {
-  return option.dataset?.kxedLabel || option.dataset?.livecellLabel || (option.textContent || '').trim()
+  return option.dataset?.kxedLabel || option.dataset?.livecellLabel || (option.textContent ?? '').trim()
 }
 
 function setPlaceholderContent(container: HTMLElement, placeholder: string) {
@@ -221,7 +221,7 @@ export function removeSelectTagValue(panel: Element, removeVal: string, triggerB
   if (next.length === current.length) return false
 
   const placeholder = readSelectPlaceholder(panel)
-  const wasFocused = triggerButton && typeof document !== 'undefined' && document.activeElement === triggerButton
+  const wasFocused = typeof document !== 'undefined' && !!triggerButton && document.activeElement === triggerButton
   input.value = next.join(separator)
   syncSelectPanelUi(panel, next, placeholder)
   dispatchFieldEvents(input)

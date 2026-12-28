@@ -98,7 +98,7 @@ fn browser() -> impl View {
 
 ### 浏览器扩展点：多协议客户端与视图补丁连接
 
-这两组接口挂在 `window.Kxed` 上，供应用自写前端脚本使用。内置页面通信不依赖它们（内置推送通道只在 `push_transport = "webtransport"` 时按需加载 `kxed-clients.js`）。
+这两组接口挂在 `window.Kxed` 上，供应用自写前端脚本使用。内置页面通信不依赖它们（内置推送通道只在 `push_transport = "webtransport"` 时按需加载 `kxed-clients.js`）。实例可以存进 `x-data`，但 Alpine 不追踪它们内部的变化，界面要随连接状态变化时用客户端的 `onState` 订阅。
 
 #### `window.Kxed.clients`
 

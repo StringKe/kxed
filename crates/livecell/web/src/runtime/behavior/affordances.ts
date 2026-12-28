@@ -14,28 +14,24 @@ const SYMBOL_KEYS = new Set(['/', '?', '.', ',', '-', '='])
 export const affordancesPlugin: KxedPlugin = {
   name: 'kxed:affordances',
   setup(kxed) {
-    const dispose = kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document))
-    document.addEventListener('error', hideBroken, true)
+    const dispose = kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element ?? document))
+    const lifetime = new AbortController()
+    const { signal } = lifetime
+    document.addEventListener('error', hideBroken, { capture: true, signal })
     const win = window as Window & { __kxedSubmitGuardInstalled?: boolean }
     const ownSubmitGuard = !win.__kxedSubmitGuardInstalled
     if (ownSubmitGuard) {
       win.__kxedSubmitGuardInstalled = true
-      document.addEventListener('submit', guardNativeSubmit)
-      window.addEventListener('pageshow', resetNativeSubmitGuards)
+      document.addEventListener('submit', guardNativeSubmit, { signal })
+      window.addEventListener('pageshow', resetNativeSubmitGuards, { signal })
     }
-    document.addEventListener('click', handleDismissTarget)
-    window.addEventListener('keydown', shortcut)
+    document.addEventListener('click', handleDismissTarget, { signal })
+    window.addEventListener('keydown', shortcut, { signal })
     settle(document)
     return () => {
       dispose()
-      document.removeEventListener('error', hideBroken, true)
-      if (ownSubmitGuard) {
-        delete win.__kxedSubmitGuardInstalled
-        document.removeEventListener('submit', guardNativeSubmit)
-        window.removeEventListener('pageshow', resetNativeSubmitGuards)
-      }
-      document.removeEventListener('click', handleDismissTarget)
-      window.removeEventListener('keydown', shortcut)
+      lifetime.abort()
+      if (ownSubmitGuard) delete win.__kxedSubmitGuardInstalled
     }
   },
 }
@@ -130,7 +126,7 @@ export function handleDismissTarget(event: Event) {
   if (event.defaultPrevented || !(event.target instanceof Element)) return
   const trigger = event.target.closest<HTMLElement>(DISMISS_TARGET)
   if (!trigger || trigger.hasAttribute('disabled') || trigger.getAttribute('aria-disabled') === 'true') return
-  const selector = trigger.getAttribute(DISMISS_TARGET_ATTR)?.trim() || ''
+  const selector = trigger.getAttribute(DISMISS_TARGET_ATTR)?.trim() ?? ''
   let target: Element | null = null
   if (selector) {
     try {

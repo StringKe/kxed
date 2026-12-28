@@ -160,7 +160,7 @@ test('table row click highlights, ignores interactive controls, survives morph b
             <tr class="kxed-table-row" data-row-key="order-2"><td class="kxed-table-cell">Order 2 updated</td></tr>
           </tbody>
         </table>`
-      window.$kxed.hooks.emit('morph.updated', { element: host })
+      window.kxedHooks.emit('morph.updated', { element: host })
     })
     assert.deepEqual(await highlighted(), ['order-2'])
 

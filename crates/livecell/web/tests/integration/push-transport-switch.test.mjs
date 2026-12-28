@@ -50,7 +50,7 @@ test('data-livecell-push="none" opens zero long-lived connections and sends comm
   const origFetch = globalThis.fetch
   const streamUrls = []
   globalThis.fetch = (url, init) => {
-    if (String(url).includes('/stream')) streamUrls.push(url)
+    if (url.includes('/stream')) streamUrls.push(url)
     return origFetch(url, init)
   }
 
@@ -84,11 +84,11 @@ test.each(rebindCases)('%s via SSE dispatches connected exactly once per open st
   const rebinds = []
   let rebound = false
   globalThis.fetch = (url, init = {}) => {
-    if (String(url).endsWith('/stream/rebind')) {
+    if (url.endsWith('/stream/rebind')) {
       rebinds.push(init)
       return Promise.resolve({ ok: rebound, status: rebound ? 200 : 409, json: async () => ({ rebound }) })
     }
-    if (!String(url).endsWith('/stream')) return origFetch(url, init)
+    if (!url.endsWith('/stream')) return origFetch(url, init)
     return new Promise((resolve) => streams.push({ headers: init.headers, resolve }))
   }
 

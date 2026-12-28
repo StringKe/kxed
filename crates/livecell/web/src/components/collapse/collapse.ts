@@ -33,14 +33,14 @@ export const collapsePlugin: KxedPlugin = {
       }
     }
     const disposeMorph = kxed.hook('morph.updated', sync)
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true })
+    const lifetime = new AbortController()
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true, signal: lifetime.signal })
     else sync()
-    document.addEventListener('keydown', keydown)
+    document.addEventListener('keydown', keydown, { signal: lifetime.signal })
     return () => {
       disposeMorph()
       observer?.disconnect()
-      document.removeEventListener('DOMContentLoaded', sync)
-      document.removeEventListener('keydown', keydown)
+      lifetime.abort()
     }
   },
 }

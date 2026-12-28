@@ -86,9 +86,9 @@ export class DeferredFields {
   collect(scope: ParentNode | null): Map<string, unknown> {
     const groups = new Map<string, BindableElement[]>()
     for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-bind]') : []) {
-      const marker = element.dataset.livecellBind || ''
+      const marker = element.dataset.livecellBind ?? ''
       if (!bindable(element) || element.disabled || element.dataset.livecellModel || !marker.startsWith(FIELD_PREFIX)) continue
-      groups.set(marker, [...(groups.get(marker) || []), element])
+      groups.set(marker, [...(groups.get(marker) ?? []), element])
     }
     const values = new Map<string, unknown>()
     for (const [marker, elements] of groups) {
@@ -105,7 +105,7 @@ export class DeferredFields {
   delivered(scope: ParentNode | null, updates: { path: string; value: unknown }[]) {
     const sent = new Map(updates.map((update) => [update.path, JSON.stringify(update.value)]))
     for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-bind]') : []) {
-      const value = sent.get(element.dataset.livecellBind || '')
+      const value = sent.get(element.dataset.livecellBind ?? '')
       if (value !== undefined && bindable(element) && JSON.stringify(fieldValue(element)) === value) touched.delete(element)
     }
   }

@@ -20,6 +20,7 @@ afterAll(async () => {
 // 每个组件量哪个元素的哪一维：线型进度量轨道高度，Descriptions 量条目行距，菜单面板收起时量菜单项的计算 min-height，Card 量头部高度与正文内边距，Rating 量星号字号，其余量自身盒子。
 // 第四项是 docs/SDUI.md 尺寸表的逐档像素，五项的按 xs 到 xl 量，三项的按 xs、sm、md 量。
 const CONTROL = [30, 36, 42, 50, 60]
+/** @type {Array<[component: string, selector: string, dimension: string, expected?: number[]]>} */
 const MEASURES = [
   ['button', '.kxed-button', 'height', CONTROL],
   ['button-compact', '.kxed-button', 'height', [22, 26, 30, 34, 40]],

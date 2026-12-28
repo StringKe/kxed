@@ -179,10 +179,10 @@ test('a non-live field in a guarded form stays unsaved until the action batch ca
 })
 
 // 超时与断线不是回执：服务端没收到值，守卫留到同一路径的后续批次回执。
-for (const [kind, dataset, outgoing] of [
+for (const [kind, dataset, outgoing] of /** @type {Array<[string, object, object]>} */ ([
   ['a non-live field carried by a batch', { livecellBind: 'field:amount' }, { event_id: 'save', target: 'save', updates: [{ path: 'field:amount', value: '7' }] }],
   ['a live field update', { livecellModel: 'field:title' }, { event_id: 'save', target: 'field:title', updates: [{ path: 'field:title', value: 'Desk' }] }],
-]) {
+])) {
   test(`${kind} that fails keeps the leave guard until a later batch for the same path is answered`, () => {
     const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field, click } = guardedPage()
     page.guard = new FakeElement({ livecellConfirmLeave: '' })

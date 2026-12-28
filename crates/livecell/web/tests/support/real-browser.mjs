@@ -25,7 +25,7 @@ export function bundle(entry) {
   return bundles.get(entry)
 }
 
-const runtimeBundle = () => bundle('src/entries/runtime.ts')
+const runtimeBundle = () => bundle('tests/support/runtime-entry.mjs')
 const BEFORE_ALPINE_BUNDLES = [
   ['/kxed-sdui-components.js', 'src/entries/sdui-components.ts'],
   ['/kxed-form-widgets.js', 'src/entries/form-widgets.ts'],

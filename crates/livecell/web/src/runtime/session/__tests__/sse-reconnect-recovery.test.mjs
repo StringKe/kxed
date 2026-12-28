@@ -38,8 +38,7 @@ test('SSE first-frame page_gone after server restart stops reconnecting old page
 
   const streamPages = []
   let remountAttempts = 0
-  globalThis.fetch = (url, init = {}) => {
-    const target = String(url)
+  globalThis.fetch = (target, init = {}) => {
     if (target.endsWith('/stream')) {
       streamPages.push(init.headers['X-Livecell-Page'])
       const body = JSON.stringify({
@@ -95,8 +94,7 @@ test('SSE first-frame remount signal stops reconnecting old page, remounts to ne
 
   const streamPages = []
   let openController = null
-  globalThis.fetch = (url, init = {}) => {
-    const target = String(url)
+  globalThis.fetch = (target, init = {}) => {
     if (target.endsWith('/stream')) {
       const page = init.headers['X-Livecell-Page']
       streamPages.push(page)

@@ -2,13 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { BusyState } from '../busy-state'
 
-class FakeButton {
-  constructor(disabled, ariaDisabled = null) {
-    this.disabled = disabled
-    this.dataset = { livecellLoading: 'slot-marker' }
-    this.attributes = new Map()
-    if (ariaDisabled !== null) this.attributes.set('aria-disabled', ariaDisabled)
-  }
+class FakeForm {
+  dataset = {}
+  attributes = new Map()
 
   getAttribute(name) {
     return this.attributes.has(name) ? this.attributes.get(name) : null
@@ -16,6 +12,15 @@ class FakeButton {
 
   setAttribute(name, value) {
     this.attributes.set(name, String(value))
+  }
+}
+
+class FakeButton extends FakeForm {
+  constructor(disabled, ariaDisabled = null) {
+    super()
+    this.disabled = disabled
+    this.dataset = { livecellLoading: 'slot-marker' }
+    if (ariaDisabled !== null) this.attributes.set('aria-disabled', ariaDisabled)
   }
 
   removeAttribute(name) {
@@ -101,7 +106,7 @@ test('aria-disabled removed by the server during the command stays removed', () 
 test('non-button targets only carry aria-busy', () => {
   globalThis.HTMLButtonElement = FakeButton
   const busy = new BusyState()
-  const form = { dataset: {}, attributes: new Map(), setAttribute: FakeButton.prototype.setAttribute, getAttribute: FakeButton.prototype.getAttribute }
+  const form = new FakeForm()
 
   busy.set(form, true)
   assert.equal(form.getAttribute('aria-busy'), 'true')

@@ -109,14 +109,14 @@ test('an exhausted 429 fails the command instead of hanging until the browser ti
 })
 
 // 5xx/408 可能发生在 handler 已写副作用之后；只有 Retry-After 的 503 表示服务端在执行前拒绝。
-for (const [status, headers, expected] of [
+for (const [status, headers, expected] of /** @type {Array<[number, Record<string, string>, number]>} */ ([
   [500, {}, 1],
   [502, {}, 1],
   [504, {}, 1],
   [408, {}, 1],
   [503, {}, 1],
   [503, { 'retry-after': '1' }, 3],
-]) {
+])) {
   test(`a POST answered with ${status}${headers['retry-after'] ? ' + Retry-After' : ''} is sent ${expected} time(s)`, async () => {
     bootWindow([])
     globalThis.WebSocket = class {
@@ -151,12 +151,12 @@ for (const [status, headers, expected] of [
 }
 
 // 服务端声明的 Retry-After 是重试间隔的下限；本地退避更长时按本地退避，过长的声明单次封顶，累计等待不越过命令期限。
-for (const [retryAfter, expected] of [
+for (const [retryAfter, expected] of /** @type {Array<[string | null, number[]]>} */ ([
   [null, [250, 750]],
   ['2', [2000, 2000]],
   ['0', [250, 750]],
   ['600', [5000]],
-]) {
+])) {
   test(`a 503 with Retry-After ${retryAfter} waits ${expected.join(' then ')} ms between attempts`, async () => {
     bootWindow([])
     globalThis.WebSocket = class {

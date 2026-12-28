@@ -88,7 +88,7 @@ function paintColor(root: HTMLElement, hsv: HsvColor, hex: string) {
     hue.setAttribute('aria-valuenow', h)
   }
   for (const item of Array.from(root.querySelectorAll<HTMLButtonElement>('[data-kxed-color-swatch]'))) {
-    item.setAttribute('aria-pressed', (item.dataset.kxedColorSwatch || '').toLowerCase() === hex.toLowerCase() ? 'true' : 'false')
+    item.setAttribute('aria-pressed', (item.dataset.kxedColorSwatch ?? '').toLowerCase() === hex.toLowerCase() ? 'true' : 'false')
   }
 }
 
@@ -157,7 +157,7 @@ function colorEvent(root: HTMLElement, event: Event) {
   if (event.type === 'click') {
     const swatch = event.target.closest<HTMLButtonElement>('[data-kxed-color-swatch]')
     if (!swatch || swatch.disabled) return
-    const hex = normalizeHex(swatch.dataset.kxedColorSwatch || '')
+    const hex = normalizeHex(swatch.dataset.kxedColorSwatch ?? '')
     const hsv = hex ? hexToHsv(hex) : null
     if (!hex || !hsv) return
     paintColor(root, hsv, hex)
@@ -168,7 +168,7 @@ function colorEvent(root: HTMLElement, event: Event) {
   if (event.type === 'pointerdown') {
     const sat = event.target.closest<HTMLElement>('[data-kxed-color-sat]')
     const hue = event.target.closest<HTMLElement>('[data-kxed-color-hue]')
-    const surface = sat || hue
+    const surface = sat ?? hue
     if (!surface) return
     const pe = event as PointerEvent
     const kind = sat ? 'sat' : 'hue'

@@ -29,7 +29,7 @@ function slowImports() {
   return { seen, imports }
 }
 
-for (const [name, stored, start] of [
+for (const [name, stored, start] of /** @type {Array<[string, string, Function]>} */ ([
   ['one save of stored content', EIGHT, (page) => page.click('#save')],
   [
     'leaving the code box',
@@ -40,7 +40,7 @@ for (const [name, stored, start] of [
       await toRich(page)
     },
   ],
-]) {
+])) {
   test(`${name} works through every external image, three at a time, past the ones that fail`, async () => {
     const { seen, imports } = slowImports()
     await within(
@@ -124,7 +124,7 @@ const inRich = async (page) => {
   await transfer(page, 'drop', { files: [file] })
 }
 
-for (const [name, start, disturb] of [
+for (const [name, start, disturb] of /** @type {Array<[string, Function, Function]>} */ ([
   ['switching to the code box', inRich, toHtml],
   [
     'switching to the code box and back',
@@ -156,7 +156,7 @@ for (const [name, start, disturb] of [
     },
     toRich,
   ],
-]) {
+])) {
   test(`an upload that lands after ${name} goes to the end of the content`, async () => {
     const gate = Promise.withResolvers()
     await within(

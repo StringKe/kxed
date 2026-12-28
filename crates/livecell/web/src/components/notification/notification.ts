@@ -29,11 +29,14 @@ export function notification(options: NotificationOptions): Component<Notificati
     self.left = options.ms
     self.start()
   }
-  const listen = (method: 'addEventListener' | 'removeEventListener') => {
-    stack[method]('mouseenter', pause)
-    stack[method]('mouseleave', resume)
-    root[method]('focusin', pause)
-    root[method]('focusout', resume)
+  let lifetime: AbortController | undefined
+  const listen = () => {
+    lifetime = new AbortController()
+    const { signal } = lifetime
+    stack.addEventListener('mouseenter', pause, { signal })
+    stack.addEventListener('mouseleave', resume, { signal })
+    root.addEventListener('focusin', pause, { signal })
+    root.addEventListener('focusout', resume, { signal })
   }
   const tick = () => {
     if (!root.isConnected) return self.stop()
@@ -51,11 +54,11 @@ export function notification(options: NotificationOptions): Component<Notificati
       self = this
       root = this.$el
       stack = root.closest<HTMLElement>('.kxed-notifications') ?? root
-      listen('addEventListener')
+      listen()
       if (!stack.matches(':hover')) self.start()
     },
     destroy() {
-      listen('removeEventListener')
+      lifetime?.abort()
       self.stop()
     },
     start() {

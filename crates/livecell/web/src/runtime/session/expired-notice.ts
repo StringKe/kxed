@@ -17,7 +17,7 @@ function claimAutoReload(): boolean {
     const storage = typeof window !== 'undefined' ? window.sessionStorage : undefined
     if (!storage) return true
     const now = Date.now()
-    const last = Number(storage.getItem(AUTO_RELOAD_KEY) || 0)
+    const last = Number(storage.getItem(AUTO_RELOAD_KEY) ?? 0)
     if (last > 0 && now - last < AUTO_RELOAD_WINDOW_MS) return false
     storage.setItem(AUTO_RELOAD_KEY, String(now))
     return true

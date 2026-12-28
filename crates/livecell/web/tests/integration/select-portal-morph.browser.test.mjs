@@ -55,7 +55,7 @@ test('select triggers in a portaled modal keep their labels after the server re-
     assert.deepEqual(await labels(), ['Org A', 'Custom days'])
 
     for (const showDays of [true, false, true]) {
-      await page.evaluate((html) => window.$kxed.hooks.morph('demo', document.getElementById('lc-demo'), html), region(showDays))
+      await page.evaluate((html) => window.kxedHooks.morph('demo', document.getElementById('lc-demo'), html), region(showDays))
       assert.equal(await page.locator('#days').count(), Number(showDays))
       if (showDays) await reaches(page, '#days', true)
       await nextFrame(page)

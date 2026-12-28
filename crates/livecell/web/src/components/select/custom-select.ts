@@ -9,7 +9,7 @@ interface PickerScope {
 const REMOVE_TAG_SELECTOR = '[data-kxed-select-remove-tag]'
 
 function ownedBy<T extends Element>(element: T | null, root: HTMLElement): T | null {
-  return element && element.closest('[data-livecell-custom-select]') === root ? element : null
+  return element?.closest('[data-livecell-custom-select]') === root ? element : null
 }
 
 function closePicker(root: HTMLElement) {
@@ -26,7 +26,7 @@ function handleClick(root: HTMLElement, event: Event) {
   if (input?.disabled) return
   const value = option.dataset.kxedValue ?? ''
   // 选回当前值只收起下拉，不派发：派发会让 runtime 回传一次没有变化的字段。
-  if (input && input.value === value) {
+  if (input?.value === value) {
     closePicker(root)
     return
   }
@@ -78,16 +78,14 @@ export const customSelectPlugin: KxedPlugin = {
   name: 'kxed:custom-select',
   setup(kxed) {
     const disposeDirective = kxed.directive('custom-select', ['click'], (root, event) => handleClick(root, event))
+    const lifetime = new AbortController()
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('click', handleTagRemoveClick, true)
-      document.addEventListener('keydown', handleTagRemoveKeydown)
+      document.addEventListener('click', handleTagRemoveClick, { capture: true, signal: lifetime.signal })
+      document.addEventListener('keydown', handleTagRemoveKeydown, { signal: lifetime.signal })
     }
     return () => {
       disposeDirective()
-      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-        document.removeEventListener('click', handleTagRemoveClick, true)
-        document.removeEventListener('keydown', handleTagRemoveKeydown)
-      }
+      lifetime.abort()
     }
   },
 }

@@ -40,7 +40,7 @@ const LEGACY_IANA_ALIASES: Record<string, string> = {
 export const localTimePlugin: KxedPlugin = {
   name: 'kxed:local-time',
   setup(kxed) {
-    const dispose = kxed.hook('morph.updated', (detail) => localizeTimes((detail as { element?: Element } | undefined)?.element || document))
+    const dispose = kxed.hook('morph.updated', (detail) => localizeTimes((detail as { element?: Element } | undefined)?.element ?? document))
     localizeTimes(document)
     const warmup =
       typeof requestIdleCallback === 'function' && dateTimeFormatCache.size === 0 && document.querySelector('a[data-livecell-navigate]')
@@ -69,7 +69,7 @@ export function localizeTimes(scope: ParentNode, timeZone?: string) {
   const nowMs = Date.now()
   for (const element of elements) {
     const elementTz = element.getAttribute(LOCAL_TZ)?.trim() || undefined
-    const formatted = formatLocalTime(element.getAttribute('datetime') || '', element.getAttribute(LOCAL_TIME) || '', locale, elementTz ?? timeZone, nowMs)
+    const formatted = formatLocalTime(element.getAttribute('datetime') ?? '', element.getAttribute(LOCAL_TIME) ?? '', locale, elementTz ?? timeZone, nowMs)
     if (!formatted) continue
     if (element.textContent !== formatted.text) element.textContent = formatted.text
     if (typeof element.setAttribute === 'function' && element.getAttribute('title') !== formatted.title) {

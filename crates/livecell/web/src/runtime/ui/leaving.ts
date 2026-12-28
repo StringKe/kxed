@@ -77,7 +77,7 @@ export function holdLeaving(target: string, element: Element, html: string): () 
   }
   return () => {
     for (const { node, parent, after, elapsed } of held) {
-      if (!node.isConnected && parent.isConnected) parent.insertBefore(node, after && after.parentElement === parent ? after.nextElementSibling : parent.firstElementChild)
+      if (!node.isConnected && parent.isConnected) parent.insertBefore(node, after?.parentElement === parent ? after.nextElementSibling : parent.firstElementChild)
       resumeLeaving(node, elapsed)
     }
     const detached = owned.filter(({ node }) => !node.isConnected)

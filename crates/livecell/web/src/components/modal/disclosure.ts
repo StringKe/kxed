@@ -52,8 +52,8 @@ interface DisclosureState {
 // 弹出层的开合与焦点：Popover、Popconfirm、Modal、筛选浮层与动作组共用。
 // trigger 与 panel 是 x-ref 名，嵌套浮层各用自己的 ref 名，焦点不会被送到外层。
 export function disclosure(modalStack: ComponentStack, options: DisclosureOptions = {}): Component<DisclosureState> {
-  const trigger = options.trigger || 'trigger'
-  const panel = options.panel || 'panel'
+  const trigger = options.trigger ?? 'trigger'
+  const panel = options.panel ?? 'panel'
   let self: DisclosureState & AlpineMagics
   let panelEl: HTMLElement | null = null
   let modalRoot: HTMLElement | null = null
@@ -63,8 +63,8 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
   let pendingFocus: string | null = null
   const path = options.path
   // 懒渲染面板随 morph 进出，可能在 Portal 里才挂上，不用 x-ref，按根的直接子元素现取。
-  const resolvePanel = () => (path ? (modalRoot?.querySelector<HTMLElement>(':scope > .kxed-modal-panel') ?? undefined) : self.$refs[panel] || panelEl || undefined)
-  const resolveModalRoot = () => modalRoot || resolvePanel()?.closest<HTMLElement>('.kxed-modal') || null
+  const resolvePanel = () => (path ? (modalRoot?.querySelector<HTMLElement>(':scope > .kxed-modal-panel') ?? undefined) : (self.$refs[panel] ?? panelEl ?? undefined))
+  const resolveModalRoot = () => modalRoot ?? resolvePanel()?.closest<HTMLElement>('.kxed-modal') ?? null
   const formDirty = () => {
     const el = resolvePanel()
     const baseline = el && baselines.get(el)
@@ -87,7 +87,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     const target = resolvePanel()
     if (open && isFloatingDisclosure(target)) {
       floating?.stop(true)
-      floating = attachFloating(self.$refs[trigger] || self.$el, target, { gap: 8 })
+      floating = attachFloating(self.$refs[trigger] ?? self.$el, target, { gap: 8 })
       return
     }
     floating?.stop()
@@ -97,7 +97,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     panelEl = resolvePanel() ?? null
     modalRoot = resolveModalRoot()
     if (!modalRoot && panelEl?.getAttribute('aria-modal') !== 'true') return
-    const element = modalRoot || panelEl
+    const element = modalRoot ?? panelEl
     if (!element) return
     stackEntry = modalStack.push({ element, modal: true, portal: !!modalRoot })
   }
@@ -138,7 +138,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
           syncFloating(true)
         } else {
           syncFloating(false)
-          finishLeaveIfStalled(modalRoot || resolvePanel())
+          finishLeaveIfStalled(modalRoot ?? resolvePanel())
           leaveStack(true)
         }
         queueMicrotask(() => modalStack.scheduleScrollLock())
@@ -165,7 +165,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
         queueMicrotask(() => {
           // 进场未完成时就被关掉，不再把焦点送进正在收起的面板。
           focusWhenShown(() => (self.open ? resolveFocus(focus) : null))
-          finishLeaveIfStalled(modalRoot || resolvePanel(), () => self.open && resolveFocus(focus)?.focus())
+          finishLeaveIfStalled(modalRoot ?? resolvePanel(), () => self.open && resolveFocus(focus)?.focus())
         })
       }
     },
@@ -207,7 +207,7 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     },
     // 懒渲染面板挂上时（x-init）把焦点送进面板；焦点已在面板里（重挂原地 morph）时不动。
     panelReady() {
-      const focus = pendingFocus || 'entry'
+      const focus = pendingFocus ?? 'entry'
       pendingFocus = null
       const el = resolvePanel()
       if (self.open && el && !baselines.has(el)) baselines.set(el, panelValues(el))

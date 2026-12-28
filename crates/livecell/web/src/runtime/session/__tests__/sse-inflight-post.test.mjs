@@ -28,7 +28,7 @@ async function scenario() {
   let firstStream = null
   let post = null
   globalThis.fetch = (url, init = {}) => {
-    if (String(url).endsWith('/stream')) {
+    if (url.endsWith('/stream')) {
       streams.push(init.headers['X-Livecell-Revision'])
       const headers = new Headers({ 'x-livecell-stream-id': `sse-${streams.length}` })
       if (streams.length === 1) {

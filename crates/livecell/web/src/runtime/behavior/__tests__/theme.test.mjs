@@ -11,11 +11,10 @@ function boot({ stored = null, prefersDark = false, storage = true } = {}) {
   const events = []
   const query = {
     matches: prefersDark,
-    addEventListener(name, handler) {
-      if (name === 'change') changeListeners.add(handler)
-    },
-    removeEventListener(name, handler) {
-      if (name === 'change') changeListeners.delete(handler)
+    addEventListener(name, handler, { signal }) {
+      if (name !== 'change') return
+      changeListeners.add(handler)
+      signal.addEventListener('abort', () => changeListeners.delete(handler))
     },
   }
   const localStorage = {

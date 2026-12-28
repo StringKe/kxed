@@ -15,8 +15,8 @@ function closePicker(root: HTMLElement) {
 
 function hasRangeError(root: HTMLElement, start: HTMLInputElement, end: HTMLInputElement, carrier: HTMLInputElement | null, startVal: string, endVal: string): boolean {
   if (!ISO_DATE.test(startVal) || !ISO_DATE.test(endVal) || startVal > endVal) return true
-  const min = root.dataset.kxedRangeMin || ''
-  const max = root.dataset.kxedRangeMax || ''
+  const min = root.dataset.kxedRangeMin ?? ''
+  const max = root.dataset.kxedRangeMax ?? ''
   if (min && (startVal < min || endVal < min)) return true
   if (max && (startVal > max || endVal > max)) return true
   if (start.getAttribute('aria-invalid') === 'true' || end.getAttribute('aria-invalid') === 'true' || carrier?.getAttribute('aria-invalid') === 'true') return true
@@ -58,8 +58,8 @@ export function pickRangeDate(state: { start: string; end: string; picking: bool
 function readParts(root: HTMLElement) {
   const parts = Array.from(root.querySelectorAll<HTMLInputElement>(PART))
   return {
-    start: parts.find((part) => part.dataset.kxedRangePart === 'start') || null,
-    end: parts.find((part) => part.dataset.kxedRangePart === 'end') || null,
+    start: parts.find((part) => part.dataset.kxedRangePart === 'start') ?? null,
+    end: parts.find((part) => part.dataset.kxedRangePart === 'end') ?? null,
     carrier: root.querySelector<HTMLInputElement>(CARRIER),
   }
 }
@@ -129,9 +129,9 @@ function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
   const nav = target.closest<HTMLButtonElement>('button[data-kxed-range-nav]')
   if (nav) {
     if (nav.disabled || locked) return
-    const delta = Number(nav.dataset.kxedRangeNav || '0')
+    const delta = Number(nav.dataset.kxedRangeNav ?? '0')
     if (!delta) return
-    const next = shiftYearMonth(root.dataset.kxedRangeMonth || '', delta)
+    const next = shiftYearMonth(root.dataset.kxedRangeMonth ?? '', delta)
     renderMonth(root, next.key, start.value.trim(), end.value.trim(), locked)
     return
   }
@@ -139,7 +139,7 @@ function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
   const preset = target.closest<HTMLButtonElement>('button[data-kxed-range-preset]')
   if (preset) {
     if (preset.disabled || locked) return
-    const [fallbackStart = '', fallbackEnd = ''] = (preset.dataset.kxedRangeValue || '').split('/')
+    const [fallbackStart = '', fallbackEnd = ''] = (preset.dataset.kxedRangeValue ?? '').split('/')
     const nextStart = (preset.dataset.start ?? fallbackStart).trim()
     const nextEnd = (preset.dataset.end ?? fallbackEnd).trim()
     if (!nextStart && !nextEnd) return
@@ -155,7 +155,7 @@ function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
     settleRange(root, appliedStart, appliedEnd)
     const joined = joinRange(appliedStart, appliedEnd)
     for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-preset]'))) {
-      const btnVal = button.dataset.kxedRangeValue || joinRange(button.dataset.start || '', button.dataset.end || '')
+      const btnVal = button.dataset.kxedRangeValue || joinRange(button.dataset.start ?? '', button.dataset.end ?? '')
       button.setAttribute('aria-pressed', btnVal === joined ? 'true' : 'false')
     }
     writeCarrier(carrier, joined, true)
@@ -176,7 +176,7 @@ function rangeClick(root: HTMLElement, target: Element, kxed?: KxedBrowser) {
 
   const day = target.closest<HTMLButtonElement>('button[data-kxed-range-date]')
   if (!day || day.disabled || locked) return
-  const iso = day.dataset.kxedRangeDate || ''
+  const iso = day.dataset.kxedRangeDate ?? ''
   if (!ISO_DATE.test(iso)) return
   const next = pickRangeDate(
     {
@@ -217,7 +217,7 @@ function rangeHover(root: HTMLElement, event: Event) {
   if (!(event.target instanceof Element)) return
   const day = event.target.closest<HTMLButtonElement>('button[data-kxed-range-date]')
   if (!day || day.disabled) return
-  const hover = day.dataset.kxedRangeDate || ''
+  const hover = day.dataset.kxedRangeDate ?? ''
   if (!ISO_DATE.test(hover)) return
   const [previewStart, previewEnd] = hover < anchor ? [hover, anchor] : [anchor, hover]
   refreshHighlights(root, previewStart, previewEnd, locked)

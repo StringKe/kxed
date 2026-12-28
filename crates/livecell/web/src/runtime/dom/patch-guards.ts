@@ -79,7 +79,7 @@ export function checkTemplateId(id: number | string | null | undefined): number 
 }
 
 export function isFormControl(node: Node | null | undefined): node is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
-  return Boolean(node && node.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName))
+  return node?.nodeType === ELEMENT_NODE && FORM_TAGS.has((node as Element).tagName)
 }
 
 // 列设置与筛选面板的开合只存在于浏览器：服务端从不渲染 open，勾选后的重绘不能把用户刚展开的面板收起。
@@ -128,7 +128,7 @@ export function isIllegalFileInputValue(el: Element, attrName: string, value: st
 
 export function parseHtmlFragment(html: string, contextParent?: Node | null): DocumentFragment {
   const source = html || ''
-  if (contextParent && contextParent.nodeType === ELEMENT_NODE) {
+  if (contextParent?.nodeType === ELEMENT_NODE) {
     const parentEl = contextParent as Element
     const ns = parentEl.namespaceURI
     if ((ns === SVG_NS && parentEl.localName.toLowerCase() !== 'foreignobject') || ns === MATH_NS) {

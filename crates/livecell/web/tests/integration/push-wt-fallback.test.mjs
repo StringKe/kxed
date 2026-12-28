@@ -33,7 +33,7 @@ test('a WebTransport handshake that keeps failing falls back to SSE instead of l
 
   const streams = []
   globalThis.fetch = (url, init = {}) => {
-    if (String(url).endsWith('/stream')) {
+    if (url.endsWith('/stream')) {
       streams.push(init.headers['X-Livecell-Page'])
       return Promise.resolve({ ok: true, status: 200, headers: new Headers({ 'x-livecell-stream-id': 'sse-1' }), body: new ReadableStream({ start() {} }) })
     }

@@ -8,7 +8,7 @@ const snapshotsByCommand = new WeakMap<Command, DirtyFieldSnapshot[]>()
 function resolveCommandScope(command: Command, root: HTMLElement | null): ParentNode | null {
   const loading = command.loading
   if (loading && loading !== root && typeof loading.closest === 'function') {
-    const scope = loading.closest('form') || loading.closest('[data-livecell-validate-scope]')
+    const scope = loading.closest('form') ?? loading.closest('[data-livecell-validate-scope]')
     if (scope) return scope
   }
   return root

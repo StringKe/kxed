@@ -22,7 +22,7 @@ export function createSessionTransports(host: SessionTransportHost): TransportMa
     (response) => host.receive(response),
     (eventId, error) => host.fail(eventId, error),
     {
-      opened: () => host.pump().transportOpened(),
+      opened: () => host.pump().connection.opened(),
       disconnected: (detail) => host.pump().transportDisconnected(detail),
       acknowledged: (eventId) => host.pump().acknowledged(eventId),
       busy: () => host.pump().commandInFlight(),

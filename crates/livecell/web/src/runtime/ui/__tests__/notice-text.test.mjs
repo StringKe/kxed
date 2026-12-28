@@ -25,5 +25,5 @@ test('the browser defaults match the engine catalogs item by item', () => {
     for (const [item, text] of Object.entries(noticeText(notice))) defaults.set(`livecell-${notice}-${item}`, text)
   }
   assert.deepEqual(defaults, catalog('en'))
-  assert.deepEqual([...catalog('zh-CN').keys()].sort(), [...defaults.keys()].sort())
+  assert.deepEqual(new Set(catalog('zh-CN').keys()), new Set(defaults.keys()))
 })

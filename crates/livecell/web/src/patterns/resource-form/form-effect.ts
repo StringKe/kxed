@@ -15,15 +15,19 @@ interface FormEffectState {
   destroy(): void
 }
 
-function normalizeValue(value: unknown): string {
-  if (value === null || value === undefined) return ''
-  if (typeof value === 'string') return value
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+function serialize(value: unknown): string {
   try {
     return JSON.stringify(value)
   } catch {
     return String(value)
   }
+}
+
+function normalizeValue(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return serialize(value)
 }
 
 function parseConfig(element: Element): FormEffectConfig | null {
@@ -51,9 +55,7 @@ export function formEffect(kxed: KxedBrowser): Component<FormEffectState> {
   let config: FormEffectConfig | null = null
   let initialized = false
   let lastValue = ''
-  let host: EventTarget | null = null
-  let listener: EventListener | null = null
-  let morphListener: EventListener | null = null
+  let lifetime: AbortController | undefined
 
   const readWatch = (): string => {
     if (!config) return ''
@@ -94,16 +96,21 @@ export function formEffect(kxed: KxedBrowser): Component<FormEffectState> {
       if (config.runOnInit) {
         applyActions(lastValue)
       }
-      host = self.$el.closest('form, [data-livecell-validate-scope], [id^="lc-"]') ?? self.$el.ownerDocument
-      listener = () => self.sync()
-      host?.addEventListener('input', listener)
-      host?.addEventListener('change', listener)
-      morphListener = () => {
-        config = parseConfig(self.$el)
-        if (!config) return
-        lastValue = readWatch()
-      }
-      window.addEventListener('kxed:morph.updated', morphListener)
+      const host: EventTarget = self.$el.closest('form, [data-livecell-validate-scope], [id^="lc-"]') ?? self.$el.ownerDocument
+      lifetime = new AbortController()
+      const { signal } = lifetime
+      const listener = () => self.sync()
+      host.addEventListener('input', listener, { signal })
+      host.addEventListener('change', listener, { signal })
+      window.addEventListener(
+        'kxed:morph.updated',
+        () => {
+          config = parseConfig(self.$el)
+          if (!config) return
+          lastValue = readWatch()
+        },
+        { signal },
+      )
     },
     sync() {
       if (!initialized || !config) return
@@ -113,16 +120,7 @@ export function formEffect(kxed: KxedBrowser): Component<FormEffectState> {
       applyActions(current)
     },
     destroy() {
-      if (host && listener) {
-        host.removeEventListener('input', listener)
-        host.removeEventListener('change', listener)
-      }
-      if (morphListener) {
-        window.removeEventListener('kxed:morph.updated', morphListener)
-      }
-      host = null
-      listener = null
-      morphListener = null
+      lifetime?.abort()
     },
   }
 }

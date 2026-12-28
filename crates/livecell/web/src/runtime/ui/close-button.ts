@@ -13,7 +13,7 @@ export interface CloseButtonOptions {
 
 export function closeButton(options: CloseButtonOptions): HTMLButtonElement {
   const className = options.className ? `kxed-close-button ${options.className}` : 'kxed-close-button'
-  const attributes: Record<string, string> = { 'data-kxed-size': options.size || 'md' }
+  const attributes: Record<string, string> = { 'data-kxed-size': options.size ?? 'md' }
   if (options.transparent) attributes['data-variant'] = 'transparent'
   if (options.label) attributes['aria-label'] = options.label
   if (options.labelledby) attributes['aria-labelledby'] = options.labelledby

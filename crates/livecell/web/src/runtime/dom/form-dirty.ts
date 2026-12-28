@@ -63,7 +63,7 @@ export function ensureFormDirtyTracking() {
     'reset',
     (event: Event) => {
       const target = event.target as Element | null
-      if (target && target.tagName === 'FORM') clearDirtyFields(target)
+      if (target?.tagName === 'FORM') clearDirtyFields(target)
     },
     true,
   )
@@ -71,7 +71,7 @@ export function ensureFormDirtyTracking() {
 
 export function resolveFormScope(control: Element): Element | Document {
   if (typeof control.closest === 'function') {
-    const scope = control.closest('form') || control.closest('[data-livecell-validate-scope]') || control.closest('[data-livecell-page]')
+    const scope = control.closest('form') ?? control.closest('[data-livecell-validate-scope]') ?? control.closest('[data-livecell-page]')
     if (scope) return scope
   }
   return control.ownerDocument || (typeof document !== 'undefined' ? document : (control as unknown as Document))
@@ -104,7 +104,7 @@ export function markControlDirty(control: Element, explicitPath?: string): numbe
     // 同组单选项各自带键。回写原选项的 checked 也会取消用户刚选的值，整组要一起保护。
     const input = control as HTMLInputElement
     if (input.type === 'radio' && input.name) {
-      const group = input.closest('[data-livecell-field]') || scope
+      const group = input.closest('[data-livecell-field]') ?? scope
       for (const option of group.querySelectorAll<HTMLInputElement>('input[type="radio"]')) {
         if (option.name === input.name && resolveFormScope(option) === scope && resolveFieldPath(option) === path) dirtyControls.set(option, version)
       }
@@ -135,7 +135,7 @@ export function hasDirtyControlRecord(control: Element): boolean {
 export function isControlUnconfirmed(control: Element): boolean {
   const target = control.tagName === 'OPTION' && typeof control.closest === 'function' ? control.closest('select') : control
   if (!target || !isFormControl(target)) return false
-  if ((typeof document !== 'undefined' && document.activeElement === target && !rowSelection(target)) || isGlobalComposing(target)) return true
+  if ((globalThis.document?.activeElement === target && !rowSelection(target)) || isGlobalComposing(target)) return true
   return hasDirtyControlRecord(target)
 }
 

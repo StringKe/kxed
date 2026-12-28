@@ -49,7 +49,7 @@ function isPanelShown(panel: HTMLElement): boolean {
 
 function attachDescribedBy(el: HTMLElement, saved: WeakMap<HTMLElement, string | null>) {
   if (!saved.has(el)) saved.set(el, el.getAttribute('aria-describedby'))
-  const existing = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean)
+  const existing = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
   if (!existing.includes(SINGLETON_ID)) {
     existing.push(SINGLETON_ID)
     el.setAttribute('aria-describedby', existing.join(' '))
@@ -148,7 +148,7 @@ export const tooltipPlugin: KxedPlugin = {
       const inline = isInlineTooltip(anchor)
       if (next && anchor.isConnected) {
         if (inline) {
-          const text = anchor.getAttribute('data-kxed-tooltip-text') || ''
+          const text = anchor.getAttribute('data-kxed-tooltip-text') ?? ''
           if (!text) return
           if (singletonOwner && singletonOwner !== anchor) cleanupAnchor(singletonOwner)
           const panel = ensureSingleton()
@@ -259,22 +259,20 @@ export const tooltipPlugin: KxedPlugin = {
       }
     }
 
-    document.addEventListener('mouseover', onPointerOver)
-    document.addEventListener('mouseout', onPointerOut)
-    document.addEventListener('focusin', onFocusIn)
-    document.addEventListener('focusout', onFocusOut)
-    document.addEventListener('keydown', onKeyDown, true)
+    const lifetime = new AbortController()
+    const { signal } = lifetime
+    document.addEventListener('mouseover', onPointerOver, { signal })
+    document.addEventListener('mouseout', onPointerOut, { signal })
+    document.addEventListener('focusin', onFocusIn, { signal })
+    document.addEventListener('focusout', onFocusOut, { signal })
+    document.addEventListener('keydown', onKeyDown, { capture: true, signal })
     const disposeMorph = kxed.hook('morph.updated', pruneDisconnected)
     const disposePage = kxed.hook('page.changed', () => {
       for (const anchor of Array.from(active)) cleanupAnchor(anchor)
     })
 
     return () => {
-      document.removeEventListener('mouseover', onPointerOver)
-      document.removeEventListener('mouseout', onPointerOut)
-      document.removeEventListener('focusin', onFocusIn)
-      document.removeEventListener('focusout', onFocusOut)
-      document.removeEventListener('keydown', onKeyDown, true)
+      lifetime.abort()
       disposeMorph()
       disposePage()
       for (const anchor of Array.from(active)) cleanupAnchor(anchor)

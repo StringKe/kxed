@@ -77,7 +77,7 @@ export function applyCopyFeedback(element: Element, ok: boolean) {
     slot.write(doneLabel)
   }
   const copy = noticeText('copy', element)
-  const done = (!slot && doneLabel) || copy.done
+  const done = !slot && doneLabel ? doneLabel : copy.done
   announceCopy(ok ? done : copy.failed)
   showCopyResult(element, ok, done)
   const timer = window.setTimeout(() => {
@@ -121,7 +121,7 @@ function copyViaExecCommand(text: string): boolean {
       selection.removeAllRanges()
       for (const range of savedRanges) selection.addRange(range)
     }
-    if (active && active.isConnected) active.focus({ preventScroll: true })
+    if (active?.isConnected) active.focus({ preventScroll: true })
   }
 }
 
@@ -157,10 +157,11 @@ export const copyPlugin: KxedPlugin = {
       performCopy(trigger, text)
     }
 
-    document.addEventListener('click', onClick)
+    const lifetime = new AbortController()
+    document.addEventListener('click', onClick, { signal: lifetime.signal })
     return () => {
       dispose()
-      document.removeEventListener('click', onClick)
+      lifetime.abort()
     }
   },
 }

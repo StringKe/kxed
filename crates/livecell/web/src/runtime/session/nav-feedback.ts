@@ -47,17 +47,19 @@ export function shouldShowFullPageFeedback(link: HTMLAnchorElement, event: Mouse
 
 /** 覆盖普通同源 <a> 全页跳转的 0ms 加载反馈，并在 pageshow（含 bfcache）、page.changed 与销毁时彻底复位。 */
 export class FullPageNavFeedback {
-  private cleanups: Array<(immediate?: boolean) => void> = []
-  private resetTimer = 0
-  private readonly onPageShow = () => this.reset(true)
+  readonly #hooks: KxedHooks
+  #cleanups: Array<(immediate?: boolean) => void> = []
+  #resetTimer = 0
 
-  constructor(private readonly hooks: KxedHooks) {}
+  constructor(hooks: KxedHooks) {
+    this.#hooks = hooks
+  }
 
   start(listenClicks = false) {
     if (listenClicks) document.addEventListener('click', (event) => this.handleClick(event))
-    window.addEventListener('pageshow', this.onPageShow)
-    this.hooks.core('page.changed', () => this.reset(false))
-    this.hooks.core('runtime.destroyed', () => this.reset(true))
+    window.addEventListener('pageshow', () => this.reset(true))
+    this.#hooks.core('page.changed', () => this.reset(false))
+    this.#hooks.core('runtime.destroyed', () => this.reset(true))
   }
 
   handleClick(event: Event) {
@@ -69,17 +71,17 @@ export class FullPageNavFeedback {
 
   begin(link?: Element | null) {
     this.reset(true)
-    this.cleanups.push(showRouteProgress())
-    if (link) this.cleanups.push(markNavLoading(link))
-    this.resetTimer = window.setTimeout(() => this.reset(false), FULL_PAGE_RESET_MS)
+    this.#cleanups.push(showRouteProgress())
+    if (link) this.#cleanups.push(markNavLoading(link))
+    this.#resetTimer = window.setTimeout(() => this.reset(false), FULL_PAGE_RESET_MS)
   }
 
   reset(immediate = true) {
-    if (this.resetTimer) {
-      window.clearTimeout(this.resetTimer)
-      this.resetTimer = 0
+    if (this.#resetTimer) {
+      window.clearTimeout(this.#resetTimer)
+      this.#resetTimer = 0
     }
-    const pending = this.cleanups.splice(0)
+    const pending = this.#cleanups.splice(0)
     for (const cleanup of pending) cleanup(immediate)
   }
 }

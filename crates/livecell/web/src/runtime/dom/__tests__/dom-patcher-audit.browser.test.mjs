@@ -215,7 +215,7 @@ test('#5.1/#5.3/#5.6/#5.7/#5.8/#6 and O(1) key-visits invariants hold in real Ch
       perfHost.innerHTML = `<table><tbody><!--kx:b:0-->${rowsHtml}<!--/kx:b:0--></tbody></table>`
       stage.appendChild(perfHost)
       const perfPatcher = window.Kxed.viewPatcher(perfHost, { initialSeq: 0 })
-      const normalKeys = Map.prototype.keys
+      const normalKeys = Reflect.get(Map.prototype, 'keys')
       let visits = 0
       let requests = 0
       let perfRes

@@ -36,7 +36,7 @@ function focusEdge(menu: Element | null | undefined, last: boolean) {
   focusWhenShown(() => {
     const items = menuItems(menu)
     if (last) return items[items.length - 1] || menu
-    return items.find((item) => item.getAttribute('aria-checked') === 'true' || item.getAttribute('aria-current') === 'true') || items[0] || menu
+    return items.find((item) => item.getAttribute('aria-checked') === 'true' || item.getAttribute('aria-current') === 'true') ?? items[0] ?? menu
   })
 }
 
@@ -66,8 +66,8 @@ function ownsKey(event: Event) {
 
 // 开合状态归 Alpine，同层菜单项之间的方向键漫游与首字母跳转在 runtime 的 menu 扩展里。
 export function menu(options: MenuOptions = {}): Component<MenuState> {
-  const trigger = options.trigger || 'trigger'
-  const panel = options.panel || 'panel'
+  const trigger = options.trigger ?? 'trigger'
+  const panel = options.panel ?? 'panel'
   let self: MenuState & AlpineMagics
   let scope: Element | Document
   let floating: FloatingHandle | null = null
@@ -86,7 +86,7 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
         const panelEl = self.$refs[panel]
         if (value) {
           floating?.stop(true)
-          floating = attachFloating(self.$refs[trigger] || self.$el, panelEl, { gap: 8 })
+          floating = attachFloating(self.$refs[trigger] ?? self.$el, panelEl, { gap: 8 })
           self.$nextTick(() => floating?.update())
           return
         }
@@ -155,8 +155,8 @@ export function submenu(): Component<SubmenuState> {
   let self: SubmenuState & AlpineMagics & { open?: boolean }
   let floating: FloatingHandle | null = null
   const resolvePair = () => {
-    const trigger = self.$el.querySelector<HTMLElement>(':scope > [role="menuitem"]') || (self.$el.children[0] as HTMLElement | undefined)
-    const panel = self.$el.querySelector<HTMLElement>(':scope > [role="menu"]') || (self.$el.children[1] as HTMLElement | undefined)
+    const trigger = self.$el.querySelector<HTMLElement>(':scope > [role="menuitem"]') ?? (self.$el.children[0] as HTMLElement | undefined)
+    const panel = self.$el.querySelector<HTMLElement>(':scope > [role="menu"]') ?? (self.$el.children[1] as HTMLElement | undefined)
     return { trigger, panel: panel && panel !== trigger ? panel : undefined }
   }
   const owned = (event: Event) => event.target instanceof Element && event.target.closest('[role=dialog],[role=alertdialog],[role=menu]') === event.currentTarget

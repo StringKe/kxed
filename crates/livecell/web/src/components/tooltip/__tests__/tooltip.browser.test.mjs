@@ -135,7 +135,7 @@ test('opening a tooltip at the edge of a scroll container never lays it out as o
     await page.evaluate(() => {
       window.__overflow = []
       const scroll = document.getElementById('scroll')
-      const original = Element.prototype.getClientRects
+      const original = Reflect.get(Element.prototype, 'getClientRects')
       Element.prototype.getClientRects = function () {
         if (scroll.scrollWidth > scroll.clientWidth) window.__overflow.push(scroll.scrollWidth)
         return original.call(this)
