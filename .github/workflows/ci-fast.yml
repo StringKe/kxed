@@ -265,110 +265,10 @@ jobs:
       - name: Verify embedded client.js bundle is up to date
         run: git diff --exit-code crates/runtime/assets/procedure/client.js
 
-  livecell-web:
-    name: Verify Livecell Frontend
+  js-packages:
+    name: JS Packages
     needs: fast-gates
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: "npm"
-          cache-dependency-path: crates/livecell/web/package-lock.json
-      - name: Install dependencies
-        working-directory: crates/livecell/web
-        run: npm ci
-      - name: Check formatting, lint, tests, and bundle
-        working-directory: crates/livecell/web
-        run: |
-          set -euo pipefail
-          ./node_modules/.bin/vp check
-          ./node_modules/.bin/vp test run
-          ./node_modules/.bin/vp run bundle
-      - name: Verify crates/livecell/assets is up to date
-        run: |
-          set -euo pipefail
-          changes="$(git status --porcelain --untracked-files=all -- crates/livecell/assets)"
-          echo "${changes}"
-          test -z "${changes}"
-
-  vite-plugin:
-    name: Verify Vite Plugin Bundle
-    needs: fast-gates
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: "npm"
-          cache-dependency-path: crates/plugins/assets/vite-plugin/package-lock.json
-      - name: Install dependencies
-        working-directory: crates/plugins/assets/vite-plugin
-        run: npm ci
-      - name: Check formatting, lint, tests, and bundle
-        working-directory: crates/plugins/assets/vite-plugin
-        run: |
-          set -euo pipefail
-          ./node_modules/.bin/vp check
-          ./node_modules/.bin/vp test run
-          ./node_modules/.bin/vp pack
-      - name: Verify vite-plugin dist is up to date
-        run: |
-          set -euo pipefail
-          changes="$(git status --porcelain --untracked-files=all -- crates/plugins/assets/vite-plugin/dist)"
-          echo "${changes}"
-          test -z "${changes}"
-
-  client-packages:
-    name: Verify Client NPM Packages
-    needs: fast-gates
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: "npm"
-          cache-dependency-path: |
-            clients/fluent/package-lock.json
-            clients/solid/package-lock.json
-            clients/game/package-lock.json
-      # game 经 file: 引用 fluent 和 solid 的 dist，三个包必须在同一任务里按此顺序构建。
-      - name: Install, build, typecheck, and test @kxed/fluent
-        working-directory: clients/fluent
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run build
-          npm run typecheck
-          npm test
-      - name: Install, build, typecheck, and test @kxed/solid
-        working-directory: clients/solid
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run build
-          npm run typecheck
-          npm test
-      - name: Install, build, typecheck, and test @kxed/game-*
-        working-directory: clients/game
-        run: |
-          set -euo pipefail
-          npm ci
-          npm run build
-          npm run typecheck
-          npm test
+    uses: ./.github/workflows/js-packages.yml
 
   ci-summary:
     name: CI Fast Summary
@@ -385,9 +285,7 @@ jobs:
       - test-redis-multiprocess
       - packaging-dry-run
       - rpc-ts-client
-      - livecell-web
-      - client-packages
-      - vite-plugin
+      - js-packages
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -404,9 +302,7 @@ jobs:
           RESULT_TEST_REDIS_MULTIPROCESS: ${{ needs.test-redis-multiprocess.result }}
           RESULT_PACKAGING_DRY_RUN: ${{ needs.packaging-dry-run.result }}
           RESULT_RPC_TS_CLIENT: ${{ needs.rpc-ts-client.result }}
-          RESULT_LIVECELL_WEB: ${{ needs.livecell-web.result }}
-          RESULT_CLIENT_PACKAGES: ${{ needs.client-packages.result }}
-          RESULT_VITE_PLUGIN: ${{ needs.vite-plugin.result }}
+          RESULT_JS_PACKAGES: ${{ needs.js-packages.result }}
         run: |
           set -euo pipefail
           REQUIRED_JOBS=(
@@ -421,9 +317,7 @@ jobs:
             "test-redis-multiprocess:RESULT_TEST_REDIS_MULTIPROCESS"
             "packaging-dry-run:RESULT_PACKAGING_DRY_RUN"
             "rpc-ts-client:RESULT_RPC_TS_CLIENT"
-            "livecell-web:RESULT_LIVECELL_WEB"
-            "client-packages:RESULT_CLIENT_PACKAGES"
-            "vite-plugin:RESULT_VITE_PLUGIN"
+            "js-packages:RESULT_JS_PACKAGES"
           )
           failed=0
           {
