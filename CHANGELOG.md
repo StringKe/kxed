@@ -1462,6 +1462,14 @@
 
 ### 修复
 
+- **SDUI 全站六路组件样式、布局、RTL、无障碍修复与正交能力补齐（`kxed-livecell`：`sdui`、`assets`）**。
+  - 布局与卡片容器（`Section`、`Card`、`Collapse`、`Wizard`、`Fieldset`）：`Card`/`CardSection` 省略空头尾并补齐显隐条件与列跨度；`Collapse` 修复 `separated` 根外观冲突与空 `extra` 槽位；`Section` 与 `Fieldset` 跳过空头槽位与空 `legend`；`Wizard` 补齐 `surface(...)`、显隐条件与步骤列数；`surface.css` 扩充嵌套 `auto` 容器降级范围。
+  - 详情页与只读展示（`Infolist`、`JsonView`、`Markdown`、`Timeline`）：`Infolist` 新增 `hint(...)` 并修复 `hidden_label` 槽位保留与可复制值行排版；`Markdown` 补齐代码块键盘滚动与表格横向滚动包裹；`Code` 复制按钮透传语种、`Tag` 关闭按钮带入标签文本，补齐 `Timeline`、RTL 与无障碍细节。
+  - 重型交互表单控件（`Repeater`、`KeyValue`、`Slider`、`CheckboxList` 及选择器/上传样式）：`Repeater` 表格模式无行动作时省略操作列；`Slider` 修复刻度标签渲染；修复 `KeyValue`、`CheckboxList` 及选择器、标签输入、时间选择、上传与图片墙样式。
+  - 表格、筛选与分页（`Table`、`Pagination`）：修复分组行、行控件、筛选弹窗/抽屉状态与数值区间筛选的字段级 `aria-label`，同步修复表格工具栏、筛选栏与分页样式和无障碍。
+  - 操作、菜单、弹窗与反馈（`Modal`、`SlideOver`、`Menu`、`Drawer`）：`SlideOver` 透传图标、页脚钩子与弹窗路径并固定校验错误区；`Drawer` 补齐 `icon(...)`；修复 `HoverCard`、菜单溢出、按钮加载态与通知反馈样式及无障碍。
+  - 导航、仪表盘、树、列表、媒体、版本对比与资源页：修复子导航、页头、语种与主题切换、图表驱动、`Tree`、`List`、`Avatar`/`Image` 及版本对比分栏/统一视图的样式与读屏无障碍缺口。
+
 - **TiDB 会话预设与事务登记在受限变量账号下可用（`kxed-plugins`：`seaorm`）**。TiDB Cloud 普通账号没有 `RESTRICTED_VARIABLES_ADMIN`，设置或读取 `tidb_pessimistic_txn_fair_locking` 返回 `1227`。会话预设改为分开设置隔离级别与公平锁，公平锁返回 `1193` 或 `1227` 时只预设并校验 `READ COMMITTED`，该池按无公平锁状态登记；事务登记遇到 `1227` 与 `1193` 一样退回基础查询并缓存降级，不再把错误抛给调用方。
 
 - **写句柄兜底清理、Spool 失败清理与任务/指标释放竞态修复（`kxed-plugins`、`kxed-runtime`、`kxed`：`object-store`、`batch-ingest`、`search-typesense`、`task`、`logging`）**。对象存储毒化写句柄在释放时兜底清理并修正非幂等写超时分类；JSONL 磁盘 Spool 压缩写入失败时自动清理残留 `.jsonl.tmp`；Typesense 批写按输入连续段顺序执行并直接写入单缓冲 JSONL；任务放弃领取时一并有界释放跳过租约，指标文本文件改用原子替换消除并发写竞态。

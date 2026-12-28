@@ -295,7 +295,7 @@ async fn detail_section_nested_tabs_and_infolist_stay_auto_for_single_surface_de
     let surface_css = include_str!("../../../../assets/surface.css");
     assert!(
         surface_css.contains(
-            "[data-kxed-surface=\"auto\"]:not(:is([data-kxed-surface=\"card\"], [data-kxed-surface=\"filled\"], [data-kxed-surface=\"auto\"]) *)"
+            "[data-kxed-surface=\"auto\"]:not(:is([data-kxed-surface=\"card\"], [data-kxed-surface=\"filled\"], [data-kxed-surface=\"separated\"], [data-kxed-surface=\"auto\"], .kxed-builder-block, .kxed-repeater-item, .kxed-modal-body, .kxed-drawer-body, .kxed-resource-form:has(> .kxed-wizard)) *)"
         ),
         "surface.css 必须仅给最外层 auto 容器绘制边框与底色"
     );
