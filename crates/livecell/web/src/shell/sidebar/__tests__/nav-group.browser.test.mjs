@@ -89,6 +89,8 @@ test('kxedNavGroup smoothly animates height and opacity in sync without snapping
       assert.equal(initial.inert, true)
       assert.equal(initial.open, 'false')
       assert.equal(initial.expanded, 'false')
+      const chevron = () => page.evaluate(() => getComputedStyle(document.getElementById('outer-btn'), '::after').rotate)
+      assert.equal(await chevron(), '-45deg')
 
       // 展开过程采样：高度与透明度应处于中间态，而非瞬间撑满。
       await page.click('#outer-btn')
@@ -104,6 +106,7 @@ test('kxedNavGroup smoothly animates height and opacity in sync without snapping
       assert.equal(opened.inert, false)
       assert.equal(opened.open, 'true')
       assert.equal(opened.expanded, 'true')
+      assert.equal(await chevron(), '45deg')
 
       // 收起过程采样：高度与透明度应同步平滑回落，而非瞬间坍塌为 0。
       await page.click('#outer-btn')

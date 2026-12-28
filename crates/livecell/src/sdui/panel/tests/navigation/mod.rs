@@ -173,39 +173,6 @@ fn nested_groups_resolve_render_and_expand_when_descendant_is_active() {
 }
 
 #[test]
-fn nav_group_css_supports_smooth_grid_transition_collapsed_rail_and_reduced_motion() {
-    let nav_css = include_str!("../../../../../assets/panel-navigation.css");
-    let group_css = include_str!("../../../../../assets/panel-navigation-groups.css");
-    for needle in [
-        ".kxed-nav-group-body {",
-        "grid-template-rows: 1fr;",
-        "grid-template-rows: 0fr;",
-        "grid-template-rows var(--kxed-duration-mid) var(--kxed-ease-out), opacity var(--kxed-duration-mid) var(--kxed-ease-out)",
-        ".kxed-nav-group-inner {",
-        "overflow: hidden;",
-        "min-height: 0;",
-        ".kxed-nav-group .kxed-nav-group {",
-        "opacity: 0;",
-        "rotate: -45deg;",
-        "@media (prefers-reduced-motion: reduce)",
-        "transition: none;",
-    ] {
-        assert!(
-            nav_css.contains(needle),
-            "missing `{needle}` in panel-navigation.css"
-        );
-    }
-    assert!(
-        group_css.contains(
-            ".kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group[data-kxed-group-open='false'] > .kxed-nav-group-body"
-        ),
-        "collapsed rail must still reveal items of collapsed groups"
-    );
-    assert!(group_css.contains("grid-template-rows: 1fr;"));
-    assert!(group_css.contains("opacity: 1;"));
-}
-
-#[test]
 fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label() {
     let tree = Navigation::new()
         .group(
