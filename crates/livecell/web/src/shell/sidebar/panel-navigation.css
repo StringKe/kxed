@@ -29,6 +29,18 @@
     text-align: start;
   }
 
+  /* Fly 后台的侧栏更紧凑：分组标签更克制，与正文导航项拉开明显层次。 */
+  .kxed-fly .kxed-navigation {
+    gap: var(--kxed-space-3);
+  }
+
+  .kxed-fly .kxed-nav-group-header {
+    height: auto;
+    padding: var(--kxed-space-1) var(--kxed-space-3);
+    letter-spacing: 0.03em;
+    color: var(--kxed-muted);
+  }
+
   .kxed-nav-group-label {
     min-width: 0;
     overflow: hidden;
@@ -139,6 +151,16 @@
       color var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
+  .kxed-fly .kxed-nav-item {
+    min-height: var(--kxed-row-height-dense);
+    padding: var(--kxed-space-1) var(--kxed-space-3);
+    font-weight: var(--kxed-font-weight-regular);
+  }
+
+  .kxed-fly .kxed-nav-item[data-kxed-active="true"] {
+    font-weight: var(--kxed-font-weight-medium);
+  }
+
   span.kxed-nav-item {
     color: var(--kxed-muted);
   }
@@ -148,6 +170,35 @@
     color: var(--kxed-text);
     opacity: 0.4;
     pointer-events: none;
+  }
+
+  /* 点击后 0ms 的加载态：主色浅底加行尾加载环，不撑高行高、不抢焦点。写在悬停规则之前：同特异度，指针还停在条目上时保留悬停底色。 */
+  a.kxed-nav-item[data-kxed-nav-loading="true"] {
+    background: var(--kxed-primary-light);
+    color: var(--kxed-primary-light-color);
+  }
+
+  a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
+    content: "";
+    flex: none;
+    width: var(--kxed-icon-size-sm);
+    height: var(--kxed-icon-size-sm);
+    margin-inline-start: auto;
+    border: var(--kxed-icon-stroke) solid color-mix(in srgb, currentColor 25%, transparent);
+    border-top-color: currentColor;
+    border-radius: var(--kxed-radius-pill);
+    animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+  }
+
+  /* 桌面折叠侧栏仅保留图标列，改以轻柔脉冲提示加载中，避免行尾指示环挤偏图标。 */
+  @media (width >= 48rem) {
+    .kxed-panel[data-kxed-sidebar="collapsed"] .kxed-panel-sidebar a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
+      display: none;
+    }
+
+    .kxed-panel[data-kxed-sidebar="collapsed"] .kxed-panel-sidebar a.kxed-nav-item[data-kxed-nav-loading="true"] :is(.kxed-nav-item-icon, .kxed-nav-initial) {
+      animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+    }
   }
 
   a.kxed-nav-item:hover {
@@ -345,6 +396,10 @@
     button.kxed-nav-group-header::after,
     .kxed-nav-group-body {
       transition: none;
+    }
+
+    a.kxed-nav-item[data-kxed-nav-loading="true"]::after {
+      animation: none;
     }
   }
 }

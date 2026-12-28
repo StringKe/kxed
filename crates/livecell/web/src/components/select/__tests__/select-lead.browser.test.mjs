@@ -6,7 +6,7 @@ import { launchBrowser, openPage } from '#tests/real-browser'
 
 // 选项前缀（色点或图标）：浏览器端同步选中态时，触发键要跟着换成所选项的前缀。
 const css = (...names) => `<style>[x-cloak]{display:none!important}${names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
-const HEAD = css('tokens.css', 'tokens-components.css', 'livecell.css', 'color.css', 'pickers.css', 'select-dropdown.css')
+const HEAD = css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'collections.css', 'color.css', 'pickers.css', 'select-dropdown.css')
 
 let browser
 beforeAll(async () => {

@@ -4,17 +4,14 @@ use super::builders::{
     layout_children_builders, layout_condition_builders, layout_visibility_builders,
 };
 use super::span::{
-    GridColumns, effective_condition, layouts_style, render_children, span_declarations,
-    style_attribute,
+    GridColumns, effective_condition, render_children, span_declarations, style_attribute,
 };
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
     SchemaNode, SchemaSource, Surface, field_api::component_asset_builders,
     nested::collecting_hidden, shape,
 };
-use crate::sdui::{
-    Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style,
-};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets};
 
 pub struct Fieldset {
     legend: Closure<String>,
@@ -119,9 +116,6 @@ impl Fieldset {
             </fieldset>
         }
         .render_to(sink);
-        if compact {
-            push_style(sink, layouts_style());
-        }
         push_assets(sink, &self.assets);
     }
 }

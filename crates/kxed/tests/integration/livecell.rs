@@ -164,7 +164,7 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     let css = http(
         running.http,
         "GET",
-        "/_livecell/assets/livecell.css?v=test",
+        "/_livecell/assets/input.css?v=test",
         None,
     )
     .await;

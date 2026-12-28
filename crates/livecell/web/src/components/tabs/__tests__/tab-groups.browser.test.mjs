@@ -12,7 +12,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-const css = ['tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'tabs.css', 'tab-groups.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
+const css = ['tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'surface.css', 'tabs.css', 'tab-groups.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
 
 const GROUPS = [
   ['India', [1, 2]],

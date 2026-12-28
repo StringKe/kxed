@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
-const core = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-tools', 'fly-table-ux', 'fly-enhancements']
+const core = ['tokens', 'tokens-components', 'motion', 'livecell', 'input', 'components', 'surface', 'buttons', 'tables', 'table-tools', 'fly-table-ux']
 let browser
 
 beforeAll(async () => {
@@ -357,28 +357,18 @@ test('排序链接与全选框不撑高表头行，和同密度数据行等高',
     all: th('<button type="button" role="checkbox" class="kxed-table-select-all"></button>') + th(sort),
   }
   await within(body, ['table-view'], async (page) => {
-    for (const [density, theme] of [
-      ['middle', ''],
-      ['large', ''],
-      ['small', ''],
-      ['small', 'kxed-density-compact'],
-    ]) {
+    for (const density of ['middle', 'large', 'small']) {
       const got = await page.locator('table').evaluate(
-        (table, [value, name, cases]) => {
+        (table, [value, cases]) => {
           table.dataset.density = value
-          table.parentElement.className = name
           return Object.entries(cases).map(([label, html]) => {
             table.tHead.rows[0].innerHTML = html
             return [label, table.rows[0].getBoundingClientRect().height, table.rows[1].getBoundingClientRect().height]
           })
         },
-        [density, theme, heads],
+        [density, heads],
       )
-      for (const [label, head, row] of got) {
-        // 高密度主题的行盒比 20px 的勾选框矮，带全选框的行本就随勾选框撑高。
-        if (label === 'all' && theme) continue
-        assert.ok(Math.abs(head - row) <= 0.5, `${density} ${theme} ${label}: ${head} / ${row}`)
-      }
+      for (const [label, head, row] of got) assert.ok(Math.abs(head - row) <= 0.5, `${density} ${label}: ${head} / ${row}`)
     }
   })
 })

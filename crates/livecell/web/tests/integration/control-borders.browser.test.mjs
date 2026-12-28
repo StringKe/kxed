@@ -12,7 +12,7 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-const sheets = ['tokens', 'tokens-components', 'livecell', 'components', 'surface', 'tables', 'color', 'table-column', 'app-switcher', 'pickers', 'select-dropdown', 'tree', 'global-search', 'tags-input', 'pin-mask', 'collection', 'markdown', 'richtext', 'codeeditor']
+const sheets = ['tokens', 'tokens-components', 'livecell', 'input', 'components', 'surface', 'tables', 'color', 'table-column', 'app-switcher', 'pickers', 'select-dropdown', 'tree', 'global-search', 'tags-input', 'pin-mask', 'collection', 'markdown', 'richtext', 'codeeditor']
 const head = `<style>${sheets.map((name) => readFileSync(ASSETS + name + '.css', 'utf8')).join('\n')}
   * { transition: none !important }
   body { padding: 12px }

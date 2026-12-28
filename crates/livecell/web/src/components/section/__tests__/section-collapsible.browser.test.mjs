@@ -38,7 +38,7 @@ test('an expanded collapsible section gives its body the full section width', as
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'field-shell.css', 'components.css', 'layouts.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'field-shell.css', 'components.css', 'layouts.css'),
       },
     },
   })

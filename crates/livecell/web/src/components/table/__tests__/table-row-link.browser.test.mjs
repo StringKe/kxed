@@ -4,7 +4,7 @@ import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
-const STYLE = ['tokens.css', 'tokens-components.css', 'components.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('')
+const STYLE = ['tokens.css', 'tokens-components.css', 'input.css', 'components.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('')
 
 let browser
 

@@ -45,7 +45,7 @@ test('an outermost bordered Fly section draws its heading as a full-width title 
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'field-shell.css', 'components.css', 'surface.css', 'layouts.css', 'fly-enhancements.css', 'admin.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'field-shell.css', 'components.css', 'layouts.css', 'surface.css', 'admin.css'),
       },
     },
   })

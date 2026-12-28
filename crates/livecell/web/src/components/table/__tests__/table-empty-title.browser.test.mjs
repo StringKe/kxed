@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
-const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'surface', 'buttons', 'button-loading', 'tables', 'color', 'table-column', 'data-display', 'table-view', 'table-stack']
+const sheets = ['tokens', 'tokens-components', 'motion', 'livecell', 'components', 'surface', 'buttons', 'button-loading', 'tables', 'color', 'button-variants', 'table-column', 'data-display', 'table-view', 'table-stack']
 const EMPTY = '<span class="kxed-cell-empty">—</span>'
 const link = (id, body, extra = ' kxed-table-empty-link') => `<a class="kxed-link${extra}" id="${id}" href="#${id}">${body}</a>`
 const button = `<button type="button" class="kxed-button kxed-button-subtle kxed-table-inline-action kxed-table-empty-link" data-kxed-size="compact-xs" id="action">${EMPTY}</button>`

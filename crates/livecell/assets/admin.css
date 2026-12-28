@@ -13,6 +13,7 @@
     color: var(--kxed-text);
     font-variant-numeric: tabular-nums;
     caret-color: var(--kxed-primary);
+    text-rendering: optimizeLegibility;
   }
 
   .kxed-fly ::selection {
@@ -139,6 +140,10 @@
     font-size: var(--kxed-font-size-lg);
     line-height: var(--kxed-line-height-lg);
     font-weight: var(--kxed-font-weight-medium);
+  }
+  .kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
+    text-wrap: balance;
+    color: var(--kxed-bright);
   }
   .kxed-fly :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
     font-size: var(--kxed-font-size-sm);

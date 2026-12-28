@@ -1,7 +1,99 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与 slots.css 里；这里只写 Group 与 Stack、分节与分组的紧凑形态、<details> 折叠壳与熔接控件组的控件层选择器。页签在 tabs.css，向导在 wizard.css。断点沿用 layout.css。 */
+  /* 布局容器：分节与分组、<details> 折叠壳、Group 与 Stack，以及栅格与向导的基础形态。断点、跨列与熔接控件组在 layout.css，外框在 surface.css，页签在 tabs.css。
+   这份文件必须排在 surface.css 之前：外框、圆角与内边距写在那里，同特异度时靠先后盖过这里的无框基础样式。 */
+
+  /* 表单分组：带标题的容器，根元素默认没有外框，外框由 surface.css 的 data-kxed-surface 规则给。 */
+  .kxed-section,
+  .kxed-fieldset {
+    display: grid;
+    /* 在栅格里被拉到与同行等高时，标题与正文贴着顶部，多出的高度留在末尾，不分摊到每一行。 */
+    align-content: start;
+    gap: var(--kxed-space-4);
+    min-inline-size: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+  /* legend 保留原生渲染，落在外框线上。 */
+  .kxed-fieldset legend {
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-md);
+  }
+
+  .kxed-section-header {
+    float: inline-start;
+    display: grid;
+    gap: var(--kxed-space-1);
+    width: 100%;
+    padding: 0;
+    font-size: var(--kxed-font-size-md);
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-md);
+  }
+  /* 标题元素只为文档大纲，字号字重跟随分组头部，不取浏览器的 h2 默认值。 */
+  .kxed-section-header > h2,
+  .kxed-section-title > h2 {
+    margin: 0;
+    font: inherit;
+  }
+  /* 说明收进问号时，问号跟在标题文字后面。 */
+  .kxed-section-title {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-1);
+  }
+  /* 标题栏里的控件（例如启用开关）靠区块行尾，内边距保证长标题时仍隔开；不随标题收缩，字号字重回到正文，不跟标题走。 */
+  .kxed-section-suffix {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--kxed-space-2);
+    margin-inline-start: auto;
+    padding-inline-start: var(--kxed-space-2);
+    font-size: var(--kxed-font-size-sm);
+    font-weight: var(--kxed-font-weight-regular);
+    line-height: var(--kxed-line-height-sm);
+  }
+
+  .kxed-section-description {
+    margin: 0;
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-sm);
+    font-weight: var(--kxed-font-weight-regular);
+    line-height: var(--kxed-line-height-sm);
+  }
+  /* 纵向相邻的字段在分节、分组、栅格、Tabs 与表单里都隔 --kxed-space-4，同一张表单不出现两种疏密。 */
+  .kxed-section-body,
+  .kxed-fieldset-body {
+    display: grid;
+    gap: var(--kxed-space-4);
+  }
+
+  /* 栅格的基础形态，断点与跨列在 layout.css。写在这里是因为详情列表同时带 .kxed-infolist 与 .kxed-grid，间距归后加载的 infolist.css。 */
+  .kxed-grid {
+    display: grid;
+    gap: var(--kxed-space-4);
+    grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+  }
+
+  /* 向导的骨架留在始终加载的样式里：跳转占位在来源页上就输出这几个 class，那时 wizard.css 不一定已加载。 */
+  .kxed-wizard,
+  .kxed-wizard-list {
+    display: grid;
+    gap: var(--kxed-space-3);
+  }
+
+  .kxed-wizard-list {
+    grid-auto-flow: column;
+    justify-content: start;
+  }
+
+  .kxed-wizard-panel {
+    display: grid;
+    gap: var(--kxed-space-3);
+  }
 
   /* Group 与 Stack 照 Mantine 的 Group.module.css 与 Stack.module.css；偏离默认的取值由服务端写成 inline 变量。 */
   .kxed-group {
@@ -54,7 +146,7 @@
     border-top: 1px solid var(--kxed-border);
   }
 
-  /* <details> 保持默认的 block 盒。把它改成 grid 或 flex 会让部分浏览器不再隐藏收起时的内容，折叠因此失效；间距改由内部盒自己承担。选择器带上元素名，取值因此不依赖本表与 components.css 的加载先后。 */
+  /* <details> 保持默认的 block 盒。把它改成 grid 或 flex 会让部分浏览器不再隐藏收起时的内容，折叠因此失效；间距改由内部盒自己承担。 */
   details.kxed-section-collapsible {
     display: block;
   }
@@ -142,31 +234,5 @@
     outline: var(--kxed-focus-outline);
     outline-offset: var(--kxed-focus-offset);
     border-radius: var(--kxed-radius);
-  }
-
-  /* 熔接：边框与圆角都长在 .kxed-input-wrap 上，子字段外壳本身没有边框，因此熔接选择器必须落到控件层，只留整组外缘的圆角。 */
-  .kxed-fused-group > * {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .kxed-fused-group .kxed-input-wrap {
-    border-radius: 0;
-  }
-
-  .kxed-fused-group > :first-child .kxed-input-wrap {
-    border-start-start-radius: var(--kxed-radius);
-    border-end-start-radius: var(--kxed-radius);
-  }
-
-  .kxed-fused-group > :last-child .kxed-input-wrap {
-    border-start-end-radius: var(--kxed-radius);
-    border-end-end-radius: var(--kxed-radius);
-  }
-
-  /* 焦点环画在边框外侧，被后一个控件盖住就看不见了，聚焦时抬到同级之上。 */
-  .kxed-fused-group .kxed-input-wrap:focus-within {
-    position: relative;
-    z-index: 1;
   }
 }

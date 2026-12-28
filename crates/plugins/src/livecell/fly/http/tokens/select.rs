@@ -1,6 +1,6 @@
 use kxed_livecell::View;
 
-/// 账户中心原生 HTTP 表单用的原生 `<select class="kxed-select">`，复用 `livecell.css`
+/// 账户中心原生 HTTP 表单用的原生 `<select class="kxed-select">`，复用 `input.css`
 /// `:is(.kxed-field, .kxed-pagination-size) > .kxed-select` 样式，与同排 `名称` 输入框等高对齐。
 pub(super) fn render_expiry_select<'a>(
     aria_label: &'a str,

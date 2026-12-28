@@ -1,7 +1,14 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* 容器外观：Section、Fieldset、Card、Collapse、Tabs 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边与 md 圆角，无阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled 或 auto 容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 components.css 之后。 */
+  /* 容器外观：Section、Fieldset、Card、Collapse、Tabs 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边与 md 圆角，无阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled 或 auto 容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 layouts.css 之后。 */
+
+  /* 页签的条与页签本身只在 tabs.css 定义一份，这里只排 Tabs 与面板里的字段。这条留在始终加载的样式里：跳转占位在来源页上就输出这两个 class，那时 tabs.css 不一定已加载。 */
+  :is(.kxed-tabs, .kxed-tab-panel) {
+    display: grid;
+    gap: var(--kxed-space-4);
+  }
+
   .kxed-section {
     --kxed-surface-pad: var(--kxed-space-5);
   }
@@ -58,22 +65,26 @@
     padding-block-start: var(--kxed-space-4);
   }
 
+  /* 嵌套在 Section、Fieldset、Tabs、Card 里的显式卡片：细边框、次级底色与紧凑内边距，不画阴影，间距也收紧一档。plain 与 auto 不在内，走上面的嵌套无框规则。 */
+  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card) :is(.kxed-card, .kxed-section, .kxed-fieldset, .kxed-tabs, [data-kxed-surface="card"]):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+    border: 1px solid var(--kxed-divider);
+    border-radius: var(--kxed-radius);
+    background: var(--kxed-default-hover);
+    box-shadow: none;
+    --kxed-card-pad: var(--kxed-space-3);
+    --kxed-surface-pad: var(--kxed-space-3);
+  }
+
+  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card) :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+    padding: var(--kxed-space-3);
+  }
+
+  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card) :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) + :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface="plain"], [data-kxed-surface="auto"]) {
+    margin-block-start: var(--kxed-space-3);
+  }
+
   ::selection {
     background: var(--kxed-primary-light-hover);
     color: inherit;
-  }
-
-  .kxed-error[hidden] {
-    display: none;
-  }
-
-  .kxed-error {
-    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-
-  @starting-style {
-    .kxed-error:not([hidden]) {
-      opacity: 0;
-    }
   }
 }

@@ -1,6 +1,45 @@
 @layer foundation, components, patterns, shell;
 
+@layer shell {
+  /* 点击任意链接跳转后 runtime 立即标记它，光标换成进度。放在 shell 层，盖过各组件写的 cursor: pointer；侧栏与顶栏条目另有底色和加载环，在 panel-navigation.css 与 panel-topnav.css。 */
+  a[data-kxed-nav-loading="true"] {
+    cursor: progress;
+  }
+}
+
 @layer components {
+  /* 跨页导航或普通同源全页跳转触发后 runtime 立即在 body 末尾放这条视口顶端的主色进度条；页面根被 morph 时它不受影响。响应到达后 runtime 先把当前进度写进行内 transform 再写 data-done，从原位补满整行并淡出。 */
+  .kxed-route-progress {
+    position: fixed;
+    z-index: var(--kxed-z-notification);
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--kxed-primary);
+    transform-origin: left;
+    pointer-events: none;
+    animation: kxed-progress var(--kxed-duration-progress) var(--kxed-ease-out-circ) forwards;
+  }
+
+  .kxed-route-progress[data-done] {
+    animation: none;
+    transform: scaleX(1);
+    opacity: 0;
+    transition:
+      transform var(--kxed-duration-fast) var(--kxed-ease-out),
+      opacity var(--kxed-duration-mid) var(--kxed-ease-in) var(--kxed-duration-fast);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kxed-route-progress {
+      animation: none;
+      transform: scaleX(0.9);
+    }
+
+    .kxed-route-progress[data-done] {
+      transition: none;
+    }
+  }
+
   /* 跨页导航在途（data-kxed-leaving）：原内容区不再接受操作；同一延时后 runtime 在内容区末尾放一块 .kxed-route-skeleton，原内容随之收起，页内位置回到页首；短于延时的切换看不到变化。 */
   [data-livecell-page][data-kxed-leaving] main,
   [data-livecell-page][data-kxed-leaving]:not(:has(main)) > * {

@@ -1,7 +1,7 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* 按钮几何、尺寸与状态；配色与 hover 在 color.css。高度读 --kxed-control-height-*，同一行的按钮、输入与分页因此同高。这份文件排在 color.css 之前加载，状态选择器靠更高的特异度覆盖 color.css 的 hover。 */
+  /* 按钮几何、尺寸与状态；配色与 hover 在 button-variants.css。高度读 --kxed-control-height-*，同一行的按钮、输入与分页因此同高。这份文件排在 button-variants.css 之前加载，状态选择器靠更高的特异度覆盖那里的 hover。 */
 
   .kxed-button {
     --kxed-button-height: var(--kxed-control-height-sm);
@@ -48,6 +48,20 @@
   .kxed-button:where(:has(> .kxed-button-section[data-position="end"])) {
     padding-inline-end: calc(var(--kxed-button-px) / 1.5);
   }
+  .kxed-button-section,
+  .kxed-infolist-entry-icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+  }
+
+  :is(.kxed-button-section, .kxed-infolist-entry-icon) > svg {
+    width: var(--kxed-icon-size-md);
+    height: var(--kxed-icon-size-md);
+    flex-shrink: 0;
+  }
+
   .kxed-button[data-kxed-size="xs"] {
     --kxed-button-height: var(--kxed-control-height-xs);
     --kxed-button-px: var(--kxed-button-px-xs);
@@ -118,7 +132,7 @@
     cursor: not-allowed;
   }
 
-  /* ActionIcon：ActionIcon::make 与带 hidden_label 的触发器，几何照 Mantine ActionIcon.module.css，配色与 hover 和 .kxed-button 共用 color.css 的变体变量。默认 md；xs 到 xl 读 --kxed-icon-button-*，input-* 与同名按钮、输入等高。
+  /* ActionIcon：ActionIcon::make 与带 hidden_label 的触发器，几何照 Mantine ActionIcon.module.css，配色与 hover 和 .kxed-button 共用 button-variants.css 的变体变量。默认 md；xs 到 xl 读 --kxed-icon-button-*，input-* 与同名按钮、输入等高。
    Mantine 的 ActionIcon 不规定图标大小，图标边长是 kxed 自己的默认：xs、sm 取 14px，md、input-xs、input-sm 取 16px，其余取 20px。 */
   .kxed-action-icon {
     --kxed-action-icon-size: var(--kxed-icon-button-md);
@@ -199,6 +213,19 @@
   .kxed-field[data-kxed-size="xl"] :is(.kxed-affix > .kxed-reveal-toggle, .kxed-affix-action .kxed-action-icon).kxed-action-icon {
     --kxed-action-icon-size: var(--kxed-section-action-size-xl);
     --kxed-action-icon-glyph: var(--kxed-section-action-glyph-xl);
+  }
+
+  .kxed-action-badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--kxed-pill-height-sm);
+    border-radius: var(--kxed-radius-pill);
+    padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
+    background: var(--kxed-role-light, var(--kxed-subtle));
+    color: var(--kxed-role-light-color, var(--kxed-text));
+    font-size: var(--kxed-font-size-xs);
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: 1;
   }
 
   /* 未读数这类 badge 压在右上角，不改变方块的边长。 */
@@ -347,6 +374,28 @@
   :is(.kxed-button-group > :not(:only-child, :first-child, :last-child), .kxed-button-group > :not(:only-child, :first-child, :last-child) > *):is(.kxed-button, .kxed-action-icon) {
     border-radius: 0;
     border-inline-width: 0.5px;
+  }
+
+  /* 复制键：复制与完成两枚图标叠在同一格，客户端复制成功后写 data-kxed-copied，换图标并把颜色换成 teal。 */
+  [data-kxed-copy-button] {
+    justify-self: start;
+  }
+
+  /* 表格单元格里的复制键只有图标，按基线对齐会落在键底边、把同行文字挤偏。外边距抵掉自身高度，不撑高行；
+   middle 对齐的是小写字母中线，再上移到大写字母中线，与文字框中线重合。 */
+  .kxed-table-cell > [data-kxed-copy-button] {
+    vertical-align: middle;
+    margin-block: calc(var(--kxed-icon-button-sm) / -2);
+    translate: 0 calc(0.5ex - 0.5cap);
+  }
+
+  [data-kxed-copy-button] > .kxed-button-section > svg:nth-child(2),
+  [data-kxed-copy-button][data-kxed-copied="true"] > .kxed-button-section > svg:first-child {
+    display: none;
+  }
+
+  [data-kxed-copy-button][data-kxed-copied="true"] > .kxed-button-section > svg:nth-child(2) {
+    display: block;
   }
 
   /* 触屏上点击区用伪元素外扩到 --kxed-touch-target，可见几何不变。只扩浮层标题、通知、侧栏这类独立的 md 及以上 subtle 键；

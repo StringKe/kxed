@@ -299,7 +299,7 @@ fn default_document_bundles_core_styles_and_orders_theme_script_before_links() {
 }
 
 #[test]
-fn core_styles_include_fly_stylesheets() {
+fn core_styles_cover_base_components_in_cascade_order() {
     let assets = crate::Assets::livecell();
     let paths: Vec<&str> = assets
         .styles_slice()
@@ -309,9 +309,22 @@ fn core_styles_include_fly_stylesheets() {
             crate::AssetSource::Remote(_) => None,
         })
         .collect();
-    assert!(paths.contains(&"assets/fly-table-ux.css"), "{paths:?}");
-    assert!(paths.contains(&"assets/fly-enhancements.css"), "{paths:?}");
-    assert!(paths.contains(&"assets/fly-polish.css"), "{paths:?}");
+    let position = |path: &str| {
+        paths
+            .iter()
+            .position(|loaded| *loaded == path)
+            .unwrap_or_else(|| panic!("{path} is not a core style: {paths:?}"))
+    };
+    position("assets/tag.css");
+    position("assets/fly-table-ux.css");
+    // 同特异度的规则靠先后取胜，后一份要排在前一份之后。
+    for (base, override_by) in [
+        ("assets/input.css", "assets/field-shell.css"),
+        ("assets/layouts.css", "assets/surface.css"),
+        ("assets/buttons.css", "assets/button-variants.css"),
+    ] {
+        assert!(position(base) < position(override_by), "{paths:?}");
+    }
 }
 
 #[test]

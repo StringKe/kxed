@@ -21,7 +21,10 @@ const STYLES = `<style>
   ${asset('tokens.css')}
   ${asset('tokens-components.css')}
   ${asset('livecell.css')}
+  ${asset('input.css')}
   ${asset('motion.css')}
+  ${asset('collections.css')}
+  ${asset('widget.css')}
   ${asset('layout.css')}
   ${asset('actions.css')}
   ${asset('panel.css')}
@@ -38,8 +41,6 @@ const STYLES = `<style>
   ${asset('overlay.css')}
   ${asset('menu.css')}
   ${asset('admin.css')}
-  ${asset('fly-polish.css')}
-  ${asset('fly-enhancements.css')}
 </style>`
 
 async function within(body, run, options = {}) {

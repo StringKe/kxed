@@ -6,7 +6,7 @@ import { launchBrowser, openPage, reaches } from '#tests/real-browser'
 
 // 弹窗里的下拉是 fixed 定位的浮层：不被弹窗裁切、叠在弹窗页脚按钮之上，点得到每个选项。
 const css = (...names) => `<style>[x-cloak]{display:none!important}${names.map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')}</style>`
-const HEAD = css('tokens.css', 'tokens-components.css', 'livecell.css', 'motion.css', 'buttons.css', 'color.css', 'components.css', 'field-shell.css', 'pickers.css', 'select-dropdown.css', 'actions.css', 'overlay.css')
+const HEAD = css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'motion.css', 'buttons.css', 'collections.css', 'color.css', 'button-variants.css', 'components.css', 'field-shell.css', 'pickers.css', 'select-dropdown.css', 'actions.css', 'overlay.css')
 
 let browser
 beforeAll(async () => {

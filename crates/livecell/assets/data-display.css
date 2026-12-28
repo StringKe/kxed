@@ -90,7 +90,7 @@
     --kxed-tone-6: light-dark(var(--kxed-dark-6), var(--kxed-dark-2));
   }
 
-  /* 带语义色的 Tag 覆盖成 light variant；gray 是默认色，保持 components.css 的 Pill default 配色。 */
+  /* 带语义色的 Tag 覆盖成 light variant；gray 是默认色，保持 tag.css 的 Pill default 配色。 */
   .kxed-tag[class*="kxed-color-"]:not(.kxed-color-gray) {
     background: var(--kxed-role-light, var(--kxed-subtle));
     color: var(--kxed-role-light-color, var(--kxed-text));

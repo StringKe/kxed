@@ -4,7 +4,7 @@ import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
-const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'fly-enhancements.css', 'resource.css', 'admin.css']
+const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'resource.css', 'admin.css']
 
 let browser
 

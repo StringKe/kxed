@@ -4,7 +4,7 @@ import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
-const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'surface', 'buttons', 'tables', 'table-view', 'layouts', 'widget', 'app-switcher'].map((name) => readFileSync(ASSETS + name + '.css', 'utf8')).join('\n')
+const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'layouts', 'surface', 'buttons', 'tables', 'table-view', 'widget', 'app-switcher'].map((name) => readFileSync(ASSETS + name + '.css', 'utf8')).join('\n')
 let browser
 
 beforeAll(async () => {

@@ -39,11 +39,6 @@ pub(crate) fn style_attribute(declarations: Vec<String>) -> Option<String> {
     (!declarations.is_empty()).then(|| declarations.join(";"))
 }
 
-/// 布局层自己的样式表。engine 的基础样式里没有分节折叠壳、页签链接、向导步骤条与熔接控件层，用到这些形态的组件按需带上它；`Assets` 按内容哈希去重，多个组件同时带也只发一份。
-pub(crate) fn layouts_style() -> crate::sdui::Style {
-    crate::sdui::style!(file: "assets/layouts.css")
-}
-
 /// 把任意名字规整成 URL、field path 与 DOM id 三处都安全的标识符。规整后只剩字母、数字、`-` 与 `_`，因此它嵌进 Alpine 表达式的字符串字面量时也不需要再转义。
 pub(crate) fn token(value: &str, fallback: &'static str) -> String {
     let token: String = value

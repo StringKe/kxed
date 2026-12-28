@@ -425,4 +425,93 @@
     font-weight: var(--kxed-font-weight-regular);
     white-space: nowrap;
   }
+
+  /* 金额与数字用等宽数字，单元格里靠行尾，纵向扫读对齐。 */
+  .kxed-table-cell[data-kxed-numeric],
+  .kxed-table-cell[data-kxed-money],
+  .kxed-table-cell[data-kxed-time],
+  [data-kxed-numeric],
+  [data-kxed-money] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kxed-table-cell[data-kxed-numeric],
+  .kxed-table-cell[data-kxed-money],
+  .kxed-table-header-cell-numeric,
+  .kxed-table-header-cell-money {
+    text-align: end;
+  }
+
+  /* 表格标签栏（sdui/table/render/tabs.rs 渲染的 .kxed-table-tabs）：下划线页签 + 角标；窄屏横向滚动而不换行，选中态只认 aria-selected。应用可以单独输出这个 class，所以留在始终加载的这份样式里。 */
+  .kxed-table-tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-1);
+    overflow-x: auto;
+    scrollbar-width: thin;
+    border-block-end: 1px solid var(--kxed-divider);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .kxed-table-tab {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--kxed-space-2);
+    min-height: var(--kxed-control-height-sm);
+    padding: var(--kxed-space-2) var(--kxed-space-3);
+    border: 0;
+    border-block-end: 2px solid transparent;
+    background: transparent;
+    color: var(--kxed-muted);
+    font: inherit;
+    font-size: var(--kxed-font-size-sm);
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-sm);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color var(--kxed-duration-fast) var(--kxed-ease-out),
+      border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  }
+
+  .kxed-table-tab:hover {
+    color: var(--kxed-text);
+    text-decoration: none;
+  }
+
+  .kxed-table-tab:focus-visible {
+    outline: var(--kxed-focus-outline);
+    outline-offset: var(--kxed-focus-offset-inset);
+  }
+
+  .kxed-table-tab[aria-selected="true"] {
+    border-block-end-color: var(--kxed-primary);
+    color: var(--kxed-primary-text);
+    font-weight: var(--kxed-font-weight-medium);
+  }
+
+  .kxed-table-tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--kxed-pill-height-sm);
+    padding: 0 var(--kxed-space-2);
+    border-radius: var(--kxed-radius-pill);
+    background: var(--kxed-subtle);
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-xs);
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kxed-table-tab[aria-selected="true"] .kxed-table-tab-badge {
+    background: var(--kxed-primary-light);
+    color: var(--kxed-primary-light-color);
+  }
 }

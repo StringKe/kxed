@@ -304,7 +304,7 @@ let app = kxed::App::new().http_router(routes);
 
 ## 内置样式进入层叠层
 
-`kxed-livecell` 的内置样式和功能开关页的样式现在写在 `@layer foundation, components, patterns, shell` 四层里。类名、文件名和页面外观不变，变的是应用样式与内置样式谁优先。
+`kxed-livecell` 的内置样式和功能开关页的样式现在写在 `@layer foundation, components, patterns, shell` 四层里。页面外观不变，变的是应用样式与内置样式谁优先。
 
 - **普通声明**：应用自己的样式不进层，总是优先于内置样式，不再看选择器权重和加载先后。原来靠加长选择器或靠后加载压过内置样式的写法照样有效，不用改。
 - **`!important`**：优先级反过来，内置样式里带 `!important` 的声明压过应用里带 `!important` 的声明。
@@ -328,6 +328,48 @@ let app = kxed::App::new().http_router(routes);
 - 空表格链接 `.kxed-table-empty-link` 的 `transform`，以及它所在固定列单元格的 `inset`。
 
 `[x-cloak]` 与富文本编辑器的覆盖规则不在层里，它们的 `!important` 仍按选择器权重和先后比较。
+
+## 内置样式文件与旧类的变更
+
+页面外观不变。只有按文件名引用或覆盖内置样式的应用，以及自己写了下面这些旧类名的应用需要改。先在应用里搜索：
+
+```bash
+rg -n 'fly-polish|fly-enhancements|uploads\.css|layouts\.css'
+rg -n 'kxed-density-compact|kxed-topbar-clock|kxed-table-cell-(numeric|money|time)|kxed-expired|data-kxed-surface-force|kxed-scroll-shadow'
+```
+
+**文件名。** `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，新增 `input.css`、`tag.css`、`button-variants.css`。
+
+| 应用里的写法 | 处理 |
+| --- | --- |
+| `livecell.assets.local_dir` 里有这三个文件的覆盖文件 | 删除它们，按下表把改动搬到新的归属文件 |
+| `livecell.assets.local_dir` 里有其他内置样式的覆盖文件 | 规则换了文件，旧副本会缺规则或重复。从新版重新复制再改 |
+| 自己拼页面，按文件名逐个引用 `assets/` 里的样式 | 去掉这三个文件名。引用 `livecell.css` 的补 `input.css`；引用 `components.css` 的补 `tag.css` 与 `layouts.css`；引用 `color.css` 并用到按钮的补 `button-variants.css`；引用 `collections.css` 并用到 Builder 的补 `collection.css`；引用 `livecell.css` 并用到选择面板或过期提示的补 `collections.css` 与 `notification.css`；引用 `motion.css` 并依赖顶端进度条的补 `route-skeleton.css` |
+| `__frontend/` 外部前端页经 `__theme.css` 使用 `.kxed-button-*` 变体或 `.kxed-link` 的颜色 | `__theme.css` 只剩变量与 `.kxed-color-*`，按钮与链接的颜色要自己写 |
+
+| 原文件里的内容 | 新的归属文件 |
+| --- | --- |
+| 嵌套卡片的边框与底色 | `surface.css` |
+| 表格标签栏、金额与数字单元格 | `tables.css` |
+| 金额输入框 | `input.css` |
+| 点遮罩被拦下时的抖动 | 弹窗在 `actions.css`，抽屉在 `drawer.css` |
+| `data-kxed-copy` 的复制反馈 | `slots.css` |
+| 后台的侧栏、顶栏与页面标题 | `panel-navigation.css`、`panel.css`、`admin.css` |
+| 后台的仪表盘卡片 | `widget.css` |
+| 上传失败说明 | `fileupload.css` |
+
+`layouts.css` 改为每页都加载，应用不用再自己登记它。
+
+**旧类。** 下面这些没有任何内置组件输出，已从样式里删除。应用自己写了这些名字的，样式不再生效，需要时在应用样式里自己定义。
+
+| 名字 | 替代 |
+| --- | --- |
+| `.kxed-density-compact` | 表格用 `TableDensity`，控件用 `Size` |
+| `.kxed-table-cell-numeric`、`.kxed-table-cell-money`、`.kxed-table-cell-time` | 使用 `Table` 的列组件 |
+| `data-kxed-surface-force="card"` | 使用 `Surface` 参数 |
+| `.kxed-topbar-clock`、`.kxed-topbar-clock-tz` | 无 |
+| `.kxed-expired`、`.kxed-expired-panel` | 过期提示使用 `.kxed-expired-banner` |
+| 关键帧 `kxed-scroll-shadow-start`、`kxed-scroll-shadow-end` | 无 |
 
 ## 最低浏览器版本
 

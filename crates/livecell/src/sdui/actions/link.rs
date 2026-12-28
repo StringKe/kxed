@@ -146,7 +146,7 @@ impl Link {
         // 属性转义挡得住 breakout，挡不住 javascript: 这类 scheme：href 与 Redirect 是同一类外发链接，走同一道白名单，被拒的 URL 与禁用一样不写 href。
         let url = self.url.get(ctx);
         let navigable = !self.chrome.disabled.get(ctx) && crate::sdui::url::is_safe_href(&url);
-        // 按钮外观不带 kxed-link：color.css 的链接文字色与 hover 下划线会盖过按钮。
+        // 按钮外观不带 kxed-link：button-variants.css 的链接文字色与 buttons.css 的 hover 下划线会盖过按钮。
         let mut attrs = if self.button {
             self.chrome.styled_attributes(ctx, ElementKind::BUTTON)
         } else {

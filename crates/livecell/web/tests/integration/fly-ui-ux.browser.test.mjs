@@ -4,7 +4,7 @@ import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
-const STYLE = ['tokens.css', 'tokens-components.css', 'motion.css', 'surface.css', 'card.css', 'tables.css', 'table-view.css', 'actions.css', 'drawer.css', 'collection.css', 'fly-table-ux.css', 'fly-enhancements.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
+const STYLE = ['tokens.css', 'tokens-components.css', 'motion.css', 'input.css', 'surface.css', 'card.css', 'tables.css', 'table-view.css', 'actions.css', 'drawer.css', 'collection.css', 'slots.css', 'fly-table-ux.css'].map((name) => readFileSync(ASSETS + name, 'utf8')).join('\n')
 
 let browser
 
@@ -32,7 +32,7 @@ test('nested cards inside section/fieldset/tabs/card use secondary thin border a
   const body = kinds
     .map(
       (outer) => `<div data-outer class="kxed-${outer}" data-kxed-surface="card">
-    ${kinds.map((inner) => `<div class="kxed-${inner}" data-kxed-surface="card">inner</div><div class="kxed-${inner}" data-kxed-surface="card" data-kxed-surface-force="card">forced</div>`).join('')}
+    ${kinds.map((inner) => `<div class="kxed-${inner}" data-kxed-surface="card">inner</div>`).join('')}
   </div>`,
     )
     .join('')
@@ -46,22 +46,21 @@ test('nested cards inside section/fieldset/tabs/card use secondary thin border a
           return { outer: outer.borderTopWidth, border: inner.borderTopWidth, shadow: inner.boxShadow, sameBg: inner.backgroundColor === outer.backgroundColor }
         }),
       )
-      assert.equal(styles.length, kinds.length ** 2 * 2)
+      assert.equal(styles.length, kinds.length ** 2)
       for (const [i, style] of styles.entries()) {
         assert.equal(style.outer, '1px')
         assert.equal(style.border, '1px')
-        assert.equal(style.sameBg, i % 2 === 1, JSON.stringify({ theme, i, style }))
-        if (i % 2 === 0) assert.equal(style.shadow, 'none')
+        assert.equal(style.sameBg, false, JSON.stringify({ theme, i, style }))
+        assert.equal(style.shadow, 'none')
       }
     }
   })
   assert.deepEqual(failures, [])
 })
 
-test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scroll-driven table shadow styles apply cleanly', async () => {
+test('table tabs, MoneyInput tabular-nums and multi-level table header styles apply cleanly', async () => {
   const body = `
-    <div id="compact-root" class="kxed-fly kxed-density-compact">
-      <div class="kxed-topbar-clock"><span id="clock">12:34:56</span><span class="kxed-topbar-clock-tz">UTC+8</span></div>
+    <div class="kxed-fly">
       <div class="kxed-table-tabs" role="tablist">
         <a id="tab-all" href="#all" class="kxed-table-tab" role="tab" aria-selected="true" data-kxed-active="true"><span class="kxed-table-tab-label">全部</span> <span class="kxed-table-tab-badge">12</span></a>
         <a id="tab-paid" href="#paid" class="kxed-table-tab" role="tab" aria-selected="false"><span class="kxed-table-tab-label">已支付</span></a>
@@ -75,28 +74,23 @@ test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scro
             <tr><th class="kxed-table-header-cell">实付</th><th class="kxed-table-header-cell">税额</th></tr>
           </thead>
           <tbody class="kxed-table-body">
-            <tr class="kxed-table-row"><td id="num-cell" class="kxed-table-cell kxed-table-cell-money">100.00</td><td class="kxed-table-cell">10.00</td></tr>
+            <tr class="kxed-table-row"><td class="kxed-table-cell">100.00</td><td class="kxed-table-cell">10.00</td></tr>
           </tbody>
         </table>
       </div>
     </div>`
   const failures = await within(body, async (page) => {
     const metrics = await page.evaluate(() => {
-      const compact = getComputedStyle(document.getElementById('compact-root'))
       const money = getComputedStyle(document.getElementById('money'))
-      const numCell = getComputedStyle(document.getElementById('num-cell'))
       const tabAll = getComputedStyle(document.getElementById('tab-all'))
       const grp = getComputedStyle(document.getElementById('grp'))
       return {
-        compactFontSize: compact.fontSize,
         moneyAlign: money.textAlign,
         moneyTabular: money.fontVariantNumeric,
-        cellTabular: numCell.fontVariantNumeric,
         tabBorderBottom: tabAll.borderBottomWidth,
         grpAlign: grp.textAlign,
       }
     })
-    assert.equal(metrics.compactFontSize, '12px')
     assert.match(metrics.moneyAlign, /start|left/, 'amount inputs read left to right like NumberInput')
     assert.equal(metrics.moneyTabular, 'tabular-nums')
     const alignments = await page.evaluate(() =>
@@ -110,7 +104,6 @@ test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scro
       }),
     )
     for (const [money, number] of alignments) assert.equal(money, number)
-    assert.equal(metrics.cellTabular, 'tabular-nums')
     assert.equal(metrics.tabBorderBottom, '2px')
     assert.equal(metrics.grpAlign, 'center')
   })

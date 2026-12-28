@@ -1,9 +1,12 @@
-//! 解析 `tokens.css` 与 `color.css`，在亮暗双主题下校验实心变体的前景色，并按 WCAG 2.1 相对亮度公式校验正文类文字的对比度。
+//! 解析 `tokens.css`、`color.css` 与 `button-variants.css`，在亮暗双主题下校验实心变体的前景色，并按 WCAG 2.1 相对亮度公式校验正文类文字的对比度。
 
 use std::collections::HashMap;
 
 const TOKENS_CSS: &str = include_str!("../../../../../assets/tokens.css");
-const COLOR_CSS: &str = include_str!("../../../../../assets/color.css");
+const COLOR_CSS: &str = concat!(
+    include_str!("../../../../../assets/color.css"),
+    include_str!("../../../../../assets/button-variants.css"),
+);
 const WCAG_AA_TEXT: f64 = 4.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

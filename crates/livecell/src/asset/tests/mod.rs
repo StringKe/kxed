@@ -8,7 +8,7 @@ mod delivery;
 fn file_macro_bundles_content_and_preserves_logical_path() {
     let style = crate::style!(file: "assets/livecell.css");
     assert!(
-        matches!(style.source, AssetSource::File { logical_path: "assets/livecell.css", content } if content.contains(".kxed-input"))
+        matches!(style.source, AssetSource::File { logical_path: "assets/livecell.css", content } if content == include_str!("../../../assets/livecell.css"))
     );
 }
 

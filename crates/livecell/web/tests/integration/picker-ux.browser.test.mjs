@@ -65,7 +65,7 @@ test('DatePicker closes reliably on Escape during enter transition, after settle
   })
 })
 
-test('scroll lock clears across viewport breakpoints, modal teardown, page navigation and expired notice', async () => {
+test('scroll lock clears across viewport breakpoints, modal teardown and page navigation', async () => {
   const panelBody = `
     <div id="panel" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true" x-data="kxedSidebar()" x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'" x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'" x-bind:data-kxed-sidebar-ready="ready">
       <div class="kxed-panel-backdrop" x-cloak x-show="narrow && sidebar" x-on:click="close()"></div>
@@ -98,13 +98,6 @@ test('scroll lock clears across viewport breakpoints, modal teardown, page navig
       window.Kxed.patchDomTree(document.getElementById('wrap'), '<div id="wrap"><p>navigated</p></div>')
     })
     await page.waitForFunction(() => !document.documentElement.hasAttribute('data-kxed-scroll-lock'))
-    await page.evaluate(() => {
-      const expired = document.createElement('div')
-      expired.className = 'kxed-expired'
-      expired.textContent = 'Expired'
-      document.body.append(expired)
-      window.dispatchEvent(new Event('resize'))
-    })
   })
 })
 

@@ -5,13 +5,10 @@ export interface ScrollLockOptions {
   narrow?: boolean
 }
 
-// 内置的两种由 runtime 自己画：对话框与会话过期提示。其余浮层由组件经 ModalStack.lockScrollOn 登记。
+// 对话框由 runtime 自己画，在这里内置。其余浮层由组件经 ModalStack.lockScrollOn 登记。
 export class ScrollLock {
   // 选择器 -> 是否只在窄屏生效。
-  readonly #layers = new Map([
-    ['.kxed-modal:not([x-cloak], .kxed-modal-leave)', false],
-    ['.kxed-expired', false],
-  ])
+  readonly #layers = new Map([['.kxed-modal:not([x-cloak], .kxed-modal-leave)', false]])
   #mediaBound = false
 
   register(selector: string, { narrow = false }: ScrollLockOptions = {}) {

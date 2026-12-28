@@ -26,7 +26,7 @@ const page = `
     <section class="kxed-account-card"><form class="kxed-account-form" id="single"><h2>Profile</h2>${field('name')}<button type="submit">Save</button></form></section>
     <section class="kxed-account-card"><form class="kxed-account-form" id="triple"><input type="hidden" name="csrf"><h2>Password</h2>${field('current')}${field('fresh')}${field('again')}<button type="submit">Save</button></form></section>
   </div></div>`
-const styles = ['tokens.css', 'tokens-components.css', 'livecell.css', 'field-shell.css', 'overlay.css', 'account-form.css']
+const styles = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'field-shell.css', 'overlay.css', 'account-form.css']
 
 const open = (width, content = page) =>
   openPage(browser, content, {

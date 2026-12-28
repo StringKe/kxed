@@ -1,0 +1,26 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
+  /* Tag 与 TagsInput、Cascader、TreeSelect 的已选项同一套几何，照 Mantine Pill default。档位变量在 livecell.css：写了 data-kxed-size 的 Tag 取自己的档，没写的回到 sm；字段里的已选项不写档位，继承字段外壳。 */
+  .kxed-tag {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--kxed-pill-height);
+    border-radius: var(--kxed-radius-pill);
+    padding: 0 var(--kxed-pill-px);
+    background: light-dark(var(--kxed-gray-1), var(--kxed-dark-7));
+    color: var(--kxed-text);
+    font-size: var(--kxed-pill-font-size);
+    line-height: 1;
+  }
+
+  .kxed-tag:not([data-kxed-size]) {
+    --kxed-pill-height: var(--kxed-tag-height-sm);
+    --kxed-pill-font-size: var(--kxed-font-size-xs);
+  }
+
+  .kxed-field .kxed-tag:not([data-kxed-size]) {
+    --kxed-pill-height: inherit;
+    --kxed-pill-font-size: inherit;
+  }
+}

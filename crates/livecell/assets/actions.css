@@ -101,6 +101,12 @@
     translate: 0 calc(-1 * var(--kxed-modal-shift));
   }
 
+  /* 含表单的弹窗防误触关闭：点击遮罩被拦截时面板微抖并换警告色边框。抽屉的同一条在 drawer.css。 */
+  .kxed-modal[data-kxed-backdrop-blocked="true"] > .kxed-modal-panel {
+    border-color: var(--kxed-warning);
+    animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
+  }
+
   .kxed-modal-header {
     display: flex;
     flex-shrink: 0;

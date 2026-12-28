@@ -1,6 +1,46 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
+  /* 过期提示与草稿恢复提示，由 runtime 直接画，文案不经服务端。写在 .kxed-notification 之前：草稿提示同时带两个 class，同特异度时外观归 .kxed-notification。过期提示在页面上的位置与层级在 offline-notice.css。 */
+  .kxed-expired-title {
+    margin: 0;
+    font-size: var(--kxed-font-size-md);
+    font-weight: var(--kxed-font-weight-medium);
+    line-height: var(--kxed-line-height-md);
+  }
+  .kxed-expired-message {
+    margin: 0;
+    color: var(--kxed-muted);
+    font-size: var(--kxed-font-size-sm);
+    line-height: var(--kxed-line-height-sm);
+  }
+  .kxed-expired-reload {
+    justify-self: end;
+  }
+  .kxed-expired-banner,
+  .kxed-draft-restored-toast {
+    display: grid;
+    gap: var(--kxed-space-2);
+    border: 1px solid var(--kxed-border);
+    border-radius: var(--kxed-radius-md);
+    padding: var(--kxed-space-4);
+    background: var(--kxed-surface);
+    color: var(--kxed-text);
+    box-shadow: var(--kxed-shadow-lg, var(--kxed-shadow-xl));
+  }
+  .kxed-expired-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--kxed-space-2);
+  }
+  .kxed-draft-restored-toast {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-3);
+    font-size: var(--kxed-font-size-sm);
+  }
+
   /* 色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。通知栈的位置由 data-position 决定，没写时在右上角。顶部的栈在页面有顶栏时让到顶栏下方，没有时（如登录页）贴视口顶。
    --kxed-notification-from 是进场的起点，也是离场的终点：靠边的从那一侧滑入，居中的从上下滑入；--kxed-notification-side 是行尾方向的正负号。 */
   .kxed-notifications {

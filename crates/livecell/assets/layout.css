@@ -284,7 +284,7 @@
     grid-column: var(--kxed-span-full, 1 / -1);
   }
 
-  /* 与 livecell.css 的栅格开关对齐同一条：开关沉到格底，与同排输入框的控件行对齐。 */
+  /* 与 field-shell.css 的栅格开关对齐同一条：开关沉到格底，与同排输入框的控件行对齐。 */
   :where(
       .kxed-resource-form,
       .kxed-modal-body,
@@ -302,33 +302,52 @@
     grid-column: 1 / -1;
   }
 
-  .kxed-sr-only-focusable {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
+  /* 多个控件熔接成一个视觉整体：只留外缘圆角，相邻边框合并成一条。写在这份文件里是因为它排在按钮样式之后：直接放进组里的按钮与这里同特异度，圆角由后写的归零。 */
+  .kxed-fused-group {
+    display: flex;
+    align-items: stretch;
+    min-width: 0;
   }
 
-  .kxed-sr-only-focusable:focus,
-  .kxed-sr-only-focusable:focus-visible {
-    position: fixed;
-    inset-block-start: var(--kxed-space-2);
-    inset-inline-start: var(--kxed-space-2);
-    z-index: var(--kxed-z-overlay);
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
-    padding: var(--kxed-space-2) var(--kxed-space-4);
-    border: 1px solid var(--kxed-border);
-    border-radius: var(--kxed-radius);
-    background: var(--kxed-surface);
-    color: var(--kxed-text);
-    box-shadow: var(--kxed-shadow-md);
-    text-decoration: none;
-    white-space: normal;
+  .kxed-fused-group > * {
+    flex: 1 1 auto;
+    border-radius: 0;
+    min-width: 0;
+  }
+
+  .kxed-fused-group > *:first-child {
+    border-start-start-radius: var(--kxed-radius);
+    border-end-start-radius: var(--kxed-radius);
+  }
+
+  .kxed-fused-group > *:last-child {
+    border-start-end-radius: var(--kxed-radius);
+    border-end-end-radius: var(--kxed-radius);
+  }
+
+  .kxed-fused-group > * + * {
+    margin-inline-start: -1px;
+  }
+
+  /* 输入框的边框与圆角都长在 .kxed-input-wrap 上，子字段外壳本身没有边框，因此熔接选择器必须落到控件层，只留整组外缘的圆角。 */
+  .kxed-fused-group .kxed-input-wrap {
+    border-radius: 0;
+  }
+
+  .kxed-fused-group > :first-child .kxed-input-wrap {
+    border-start-start-radius: var(--kxed-radius);
+    border-end-start-radius: var(--kxed-radius);
+  }
+
+  .kxed-fused-group > :last-child .kxed-input-wrap {
+    border-start-end-radius: var(--kxed-radius);
+    border-end-end-radius: var(--kxed-radius);
+  }
+
+  /* 焦点环画在边框外侧，被后一个控件盖住就看不见了，聚焦时抬到同级之上。 */
+  .kxed-fused-group .kxed-input-wrap:focus-within {
+    position: relative;
+    z-index: 1;
   }
 
   [aria-invalid="true"] {

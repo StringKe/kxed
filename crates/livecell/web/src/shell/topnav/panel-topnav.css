@@ -58,6 +58,29 @@
     cursor: not-allowed;
   }
 
+  /* 点击后 0ms 的加载态：主色浅底加行尾加载环，不撑高行高。写在悬停规则之前：同特异度，指针还停在条目上时保留悬停底色。 */
+  a.kxed-topnav-link[data-kxed-nav-loading="true"] {
+    background: var(--kxed-primary-light);
+    color: var(--kxed-primary-light-color);
+  }
+
+  a.kxed-topnav-link[data-kxed-nav-loading="true"]::after {
+    content: "";
+    flex: none;
+    width: var(--kxed-icon-size-sm);
+    height: var(--kxed-icon-size-sm);
+    border: var(--kxed-icon-stroke) solid color-mix(in srgb, currentColor 25%, transparent);
+    border-top-color: currentColor;
+    border-radius: var(--kxed-radius-pill);
+    animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    a.kxed-topnav-link[data-kxed-nav-loading="true"]::after {
+      animation: none;
+    }
+  }
+
   a.kxed-topnav-link:hover,
   .kxed-topnav-trigger:hover {
     background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));

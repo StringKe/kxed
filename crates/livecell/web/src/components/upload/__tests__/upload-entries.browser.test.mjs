@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage, reaches } from '#tests/real-browser'
 
 const css = (name) => readFileSync(ASSETS + name + '.css', 'utf8')
-const sheets = ['tokens', 'tokens-components', 'livecell', 'motion', 'components', 'buttons', 'uploads', 'fileupload', 'imagewall']
+const sheets = ['tokens', 'tokens-components', 'livecell', 'motion', 'components', 'buttons', 'fileupload', 'imagewall']
 const icon = '<svg viewBox="0 0 24 24" width="1em" height="1em"><path d="M4 4h16v16H4z"/></svg>'
 const pixel = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='90'%3E%3Crect width='320' height='90' fill='teal'/%3E%3C/svg%3E"
 const events = ['selected', 'started', 'progress', 'completed', 'failed'].map((name) => `x-on:kxed:upload-${name}.dot.window="receive($event)"`).join(' ')

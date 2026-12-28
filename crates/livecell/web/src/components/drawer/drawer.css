@@ -104,6 +104,12 @@
     translate: 0 100%;
   }
 
+  /* 含表单的抽屉防误触关闭：点击遮罩被拦截时面板微抖并换警告色边框，与 actions.css 的弹窗一致。 */
+  .kxed-drawer[data-kxed-backdrop-blocked="true"] > .kxed-drawer-panel {
+    border-color: var(--kxed-warning);
+    animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
+  }
+
   /* 滚动在整块面板上，正文区不裁切里面的下拉；标题栏与操作区吸在面板两端。border-box 让标题栏外框等于 --kxed-drawer-header-height，扣掉上下 16px 正好放下 28px 的关闭键。 */
   .kxed-drawer-header {
     position: sticky;

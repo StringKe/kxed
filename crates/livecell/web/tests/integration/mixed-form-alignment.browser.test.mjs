@@ -50,8 +50,11 @@ const BASE = [
   'route-skeleton',
   'route-skeleton-form',
   'livecell',
+  'input',
   'field-shell',
   'components',
+  'tag',
+  'layouts',
   'surface',
   'buttons',
   'button-loading',
@@ -59,16 +62,14 @@ const BASE = [
   'tables',
   'infolist',
   'widget',
-  'uploads',
   'actions',
   'notification',
   'color',
+  'button-variants',
   'layout',
   'slots',
   'table-tools',
   'fly-table-ux',
-  'fly-enhancements',
-  'fly-polish',
   'admin',
   'resource',
 ].map((name) => `${name}.css`)
@@ -101,7 +102,7 @@ test('the route skeleton puts the first field where every form shape will put it
   delete globalThis.document
   // 占位在来源页上画：首次进入时那里没有目标表单的容器样式，进过一次之后样式留在 head 里，两种都要对齐。
   const source = await openMain(...BASE, ...PANEL)
-  const target = await openMain(...BASE, 'layouts.css', 'tabs.css', 'wizard.css', 'collapse.css', ...PANEL)
+  const target = await openMain(...BASE, 'tabs.css', 'wizard.css', 'collapse.css', ...PANEL)
   try {
     const moved = []
     for (const width of [390, 1440]) {
@@ -132,7 +133,7 @@ test('fields outside a Section line up with the fields inside it in a mixed form
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'collapse.css', 'surface.css', 'resource.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'collapse.css', 'surface.css', 'resource.css'),
       },
     },
   })
@@ -181,7 +182,7 @@ test('top-level Tabs keep one frame and align mixed fields across widths and wri
     files: {
       '/ux.css': {
         type: 'text/css',
-        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'resource.css', 'admin.css'),
+        body: css('tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'layouts.css', 'tabs.css', 'surface.css', 'resource.css', 'admin.css'),
       },
     },
   })

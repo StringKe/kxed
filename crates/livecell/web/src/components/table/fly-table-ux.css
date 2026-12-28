@@ -67,9 +67,7 @@
   }
 
   .kxed-repeater-table.kxed-repeater-compact td,
-  .kxed-repeater-table.kxed-repeater-compact th,
-  .kxed-density-compact .kxed-repeater-table td,
-  .kxed-density-compact .kxed-repeater-table th {
+  .kxed-repeater-table.kxed-repeater-compact th {
     padding: var(--kxed-space-half) var(--kxed-space-2);
   }
 

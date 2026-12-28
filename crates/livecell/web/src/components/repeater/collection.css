@@ -1,7 +1,53 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* Repeater 与 KeyValue：可编辑列表。条目卡片用分隔线色边框与 sm 圆角，行内按钮是 subtle 形态，新增入口是取自然宽度的默认按钮，删除类按钮取 danger 文字色。 */
+  /* Repeater、Builder 与 KeyValue：可编辑列表。条目卡片用分隔线色边框与 sm 圆角，行内按钮是 subtle 形态，新增入口是取自然宽度的默认按钮，删除类按钮取 danger 文字色。 */
+
+  .kxed-builder {
+    display: grid;
+    gap: var(--kxed-space-3);
+    min-width: 0;
+  }
+
+  /* 类型键成组不换行，放不下时在行内横向滚动，不撑破容器与页面；内边距留出焦点环（宽度加偏移），滚动容器不裁它。 */
+  .kxed-builder-types {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: calc(var(--kxed-focus-width) + var(--kxed-focus-offset));
+  }
+
+  .kxed-builder-block {
+    display: grid;
+    gap: var(--kxed-space-3);
+    border: 1px solid var(--kxed-divider);
+    border-radius: var(--kxed-radius-md);
+    padding: var(--kxed-space-4);
+    background: var(--kxed-surface);
+  }
+
+  .kxed-builder-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kxed-space-3);
+    font-weight: var(--kxed-font-weight-medium);
+  }
+
+  /* Repeater 与 Builder 条目体的折叠：与 Collapse 同为 mid ease-in-out 的高度与透明度过渡，只在过渡中裁切。height 在 auto 与 0 之间靠 interpolate-size，不支持的浏览器只淡入淡出；reduced-motion 下时长 token 归零。 */
+  .kxed-item-body-enter,
+  .kxed-item-body-leave {
+    overflow: clip;
+    interpolate-size: allow-keywords;
+    transition:
+      height var(--kxed-duration-mid) var(--kxed-ease-in-out),
+      opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  }
+
+  .kxed-item-body-hidden {
+    height: 0;
+    opacity: 0;
+  }
 
   .kxed-repeater {
     display: grid;

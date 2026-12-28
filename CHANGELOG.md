@@ -19,6 +19,7 @@
 | 页面用了 `Collapse` | 缺省改为同一时刻只展开一个、没有外框；`.accordion()` 已删除，要多开写 `.multiple()`，保留原外观写 `.surface(Surface::Auto)`，总要外框写 `.surface(Surface::Card)` | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
 | 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更) |
 | 应用有自己的样式，或用 `!important` 改过内置样式 | 应用的普通声明现在总是优先于内置样式，`a {}`、`button {}` 这类宽选择器会改到后台组件；`!important` 的胜负反过来 | [内置样式进入层叠层](docs/how-to/UPGRADING.md#内置样式进入层叠层) |
+| 按文件名引用或覆盖了内置样式，或用过 `kxed-density-compact` 这类旧类 | `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，部分规则换了文件，一批没有组件输出的旧类已删除 | [内置样式文件与旧类的变更](docs/how-to/UPGRADING.md#内置样式文件与旧类的变更) |
 | 有用户使用旧版浏览器 | 最低支持 Chrome 129、Safari 18.4、Firefox 133，更低版本可能出现弹出层错位或样式失效 | [最低浏览器版本](docs/how-to/UPGRADING.md#最低浏览器版本) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
@@ -849,7 +850,7 @@
 
 ### 变更
 
-- **Livecell 前端源码集中到 `crates/livecell/web/`（`kxed-livecell`：`web`、`assets`；`xtask`）**。TypeScript、样式、手写脚本、图标和前端测试都在这个目录，`vp run bundle` 打包并原样复制到 `crates/livecell/assets/`。下发的文件名和页面外观不变，只用公开接口的应用无需改动。
+- **Livecell 前端源码集中到 `crates/livecell/web/`（`kxed-livecell`：`web`、`assets`；`xtask`）**。TypeScript、样式、手写脚本、图标和前端测试都在这个目录，`vp run bundle` 打包并原样复制到 `crates/livecell/assets/`。脚本文件名和页面外观不变，只用公开接口的应用无需改动。
   - `assets/` 只放构建产物与第三方文件。来源重名，或文件在 `web/src/` 里找不到来源时，构建报错。`cargo xtask code-shape` 改为检查 `web/src/` 下的样式。
   - 推送改动包含 `crates/livecell/web/` 时，钩子在该目录运行 `vp check`。远端 CI 另跑前端测试，并核对重新打包的结果与仓库一致。
   - 内置浏览器插件按组件拆分，注册名随之改变：`kxed:picker-keys` 拆成 `kxed:select-keys` 与 `kxed:calendar-keys`，`kxed:custom-color-time` 拆成 `kxed:color-picker` 与 `kxed:temporal-picker`，`kxed:custom-slider-number` 拆成 `kxed:slider` 与 `kxed:number-input`。所在的脚本文件和页面行为不变。
@@ -859,10 +860,17 @@
 - **远端 CI 检查客户端 npm 包和 Vite 插件产物（仓库 CI）**。`@kxed/fluent`、`@kxed/solid` 与 `@kxed/game-*` 在 CI 里构建、类型检查并跑测试。Vite 插件另检查格式、lint 和测试，并核对重新打包的结果与仓库一致。使用框架的应用无需改动。
 
 - **内置样式写进 `@layer`，应用样式总是优先（`kxed-livecell`：`web`、`assets`；`kxed-plugins`：`settings`；`xtask`）**。迁移见[升级指南](docs/how-to/UPGRADING.md#内置样式进入层叠层)。
-  - 层顺序为 `foundation, components, patterns, shell`。类名、文件名和页面外观不变。
+  - 层顺序为 `foundation, components, patterns, shell`。页面外观不变。
   - 应用样式不进层，普通声明不论选择器权重和加载先后都优先于内置样式。`a {}`、`button {}` 这类宽选择器会改到内置组件，要限定范围。带 `!important` 时相反，内置样式里的会赢。
   - 筛选条件生效时，「高级筛选」按钮若被禁用或忙碌，会显示对应外观，此前仍是启用外观。
   - `cargo xtask code-shape` 检查每个样式文件首行的层顺序声明，并拒绝未登记的层外规则。token 与逻辑方向检查改为按整条声明判断，值换行时也能查到。
+
+- **内置样式按组件重新分文件，删除没有组件输出的旧类（`kxed-livecell`：`web`、`assets`、`page`、`sdui`），破坏性变更**。页面外观不变。迁移见[升级指南](docs/how-to/UPGRADING.md#内置样式文件与旧类的变更)。
+  - `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，新增 `input.css`、`tag.css`、`button-variants.css`。在 `livecell.assets.local_dir` 里放了同名覆盖文件，或自己按文件名引用它们的应用要改。
+  - `layouts.css` 改为每页都加载，不再由分节、分组和折叠面板按需登记。
+  - `Builder` 的样式移到 `collection.css`，随字段登记。
+  - 外部前端页的 `__theme.css` 不再包含按钮变体与 `.kxed-link` 的颜色规则。
+  - 删除 `.kxed-density-compact`、`.kxed-topbar-clock*`、`.kxed-table-cell-numeric`、`.kxed-table-cell-money`、`.kxed-table-cell-time`、`.kxed-expired`、`.kxed-expired-panel`、`data-kxed-surface-force` 与两段 `kxed-scroll-shadow-*` 关键帧。应用自己用了这些名字的，样式不再生效。
 
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 

@@ -10,7 +10,9 @@ use crate::sdui::panel::layout::PanelLayout;
 use crate::sdui::panel::navigation::render_navigation;
 use crate::sdui::panel::page_layout::render_slots_with_assets;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
-use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, render_with_assets, view};
+use crate::sdui::{
+    AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_style, render_with_assets, view,
+};
 
 impl PanelLayout {
     /// Mix 的品牌位在顶栏上，侧栏不重复；Top 的抽屉顶上仍放品牌位，窄屏打开抽屉时知道在哪个产品里。
@@ -197,6 +199,11 @@ impl PanelLayout {
             </div>
         }
         .render_to(sink);
+        // 侧栏没有任何导航条目时没有别的组件带上菜单项的样式。
+        push_style(
+            sink,
+            crate::sdui::style!(file: "assets/panel-navigation.css"),
+        );
     }
 
     /// 窄屏抽屉底部的应用启动器入口（桌面展开侧栏由 CSS 隐藏，窄屏抽屉展示）。

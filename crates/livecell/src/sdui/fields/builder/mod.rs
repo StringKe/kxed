@@ -35,7 +35,7 @@ pub struct Builder {
 impl Builder {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::BUILDER),
+            field: super::collection_field(name, ElementKind::BUILDER),
             blocks: Vec::new(),
             blocks_resolver: Closure::value(Vec::new()),
             types: Vec::new(),

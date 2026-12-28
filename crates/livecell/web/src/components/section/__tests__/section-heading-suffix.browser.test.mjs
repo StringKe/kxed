@@ -41,7 +41,7 @@ const page = `
     ${provider('long', 'A sign-in method whose heading is long enough to wrap on a phone screen')}
   </div>`
 
-const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'layout.css', 'field-shell.css', 'components.css', 'choice.css', 'surface.css', 'layouts.css', 'fly-enhancements.css', 'admin.css']
+const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'input.css', 'layout.css', 'field-shell.css', 'components.css', 'choice.css', 'layouts.css', 'surface.css', 'admin.css']
 
 test('a toggle in the section title bar sits beside the heading and the body opens with it in the same frame', async () => {
   const opened = await openPage(browser, page, {

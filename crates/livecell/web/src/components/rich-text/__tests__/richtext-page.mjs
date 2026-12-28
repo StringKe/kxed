@@ -5,7 +5,7 @@ import { openPage } from '#tests/real-browser'
 
 // 富文本字段的 DOM 夹具：服务端只渲染值载体、挂载元素与配置，其余由组件建。
 const asset = (name) => readFileSync(ASSETS + name)
-const HEAD = `<style>${['tokens', 'tokens-components', 'color', 'livecell', 'components', 'richtext', 'richtext-theme', 'richtext-body'].map((name) => asset(name + '.css')).join('\n')}</style>`
+const HEAD = `<style>${['tokens', 'tokens-components', 'color', 'livecell', 'input', 'components', 'richtext', 'richtext-theme', 'richtext-body'].map((name) => asset(name + '.css')).join('\n')}</style>`
 const CAPABILITIES = { protocol: 1, transport: ['get', 'post'] }
 
 const vendor = (name) => ({ type: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: asset('vendor/' + name) })

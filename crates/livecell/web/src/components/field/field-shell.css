@@ -1,7 +1,19 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* 字段外壳：label、说明、错误与问号提示。输入框本体与前后缀在 livecell.css。 */
+  /* 字段外壳：label、说明、错误与问号提示。输入框本体与前后缀在 input.css。 */
+
+  /* 布尔字段与选项组的排布在 components.css。这条写在 .kxed-field 之前：两者同特异度，同时带两个 class 的字段按 .kxed-field 的网格排，布尔字段再由 components.css 改成一行。 */
+  .kxed-field-inline {
+    display: flex;
+    align-items: center;
+    gap: var(--kxed-space-2);
+  }
+  /* 多列 Grid 中布尔开关/复选框没有顶部 label：沉到格底并撑到输入框高度，控件行与同排输入框的控件行垂直居中对齐，不依赖 label 的实际行高。 */
+  .kxed-grid:has(> .kxed-field:not(.kxed-field-inline)) > .kxed-field-inline {
+    min-height: var(--kxed-input-height);
+    align-self: end;
+  }
 
   /* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */
   .kxed-field {
@@ -113,5 +125,19 @@
   }
   .kxed-error {
     color: var(--kxed-danger);
+  }
+
+  .kxed-error[hidden] {
+    display: none;
+  }
+
+  .kxed-error {
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+  }
+
+  @starting-style {
+    .kxed-error:not([hidden]) {
+      opacity: 0;
+    }
   }
 }

@@ -12,7 +12,7 @@
     margin-block-start: var(--kxed-space-2);
   }
 
-  /* 目标页的 collapse.css、layouts.css 与 wizard.css 在来源页上不一定已加载，下面这几处间距取它们的值。 */
+  /* 目标页的 collapse.css 与 wizard.css 在来源页上不一定已加载，下面这几处间距取它们的值。 */
   .kxed-collapse > .kxed-sk-panels {
     display: grid;
     gap: var(--kxed-space-3) var(--kxed-collapse-column-gap, var(--kxed-space-3));
@@ -23,14 +23,6 @@
   .kxed-sk-panels > .kxed-sk-toggle {
     min-height: calc(var(--kxed-font-size-md) * var(--kxed-line-height-md) + 2 * var(--kxed-spacing-sm));
     margin-block-end: calc(var(--kxed-spacing-xs) / 2 - var(--kxed-space-3));
-  }
-
-  .kxed-sk-form :is(.kxed-section-compact > .kxed-section-body, .kxed-fieldset-compact, .kxed-fieldset-compact > .kxed-fieldset-body) {
-    gap: var(--kxed-space-3);
-  }
-
-  .kxed-sk-form .kxed-fieldset-compact {
-    --kxed-surface-pad: var(--kxed-space-3) var(--kxed-space-4);
   }
 
   .kxed-sk-form-actions {
@@ -86,7 +78,7 @@
     height: calc(var(--kxed-control-height-xl) * 3.5);
   }
 
-  /* 带上 .kxed-sk-form：后加载的 collections.css 与 wizard.css 也写 .kxed-wizard-list，同特异度会把步骤条改成横排栅格。 */
+  /* 带上 .kxed-sk-form：后加载的 layouts.css 与 wizard.css 也写 .kxed-wizard-list，同特异度会把步骤条改成横排栅格。 */
   .kxed-sk-form .kxed-sk-steps {
     display: flex;
     justify-content: space-between;

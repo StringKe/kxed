@@ -4,7 +4,7 @@ import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from '#tests/real-browser'
 
-const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'layout.css', 'split.css']
+const STYLES = ['tokens.css', 'tokens-components.css', 'livecell.css', 'components.css', 'layouts.css', 'layout.css', 'split.css']
 const STYLED = {
   runtime: false,
   head: '<link rel="stylesheet" href="/ux.css">',

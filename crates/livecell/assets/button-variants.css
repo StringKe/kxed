@@ -1,0 +1,70 @@
+@layer foundation, components, patterns, shell;
+
+@layer components {
+  /* 按钮与 ActionIcon 变体的取色与 Mantine default-variant-colors-resolver 一致。没有变体 class 时按 filled 画，没有颜色 class 时取主色，同 Mantine 的默认值。禁用态在 buttons.css，特异度更高，盖过这里。 */
+  :is(.kxed-button, .kxed-action-icon) {
+    --kxed-button-bg: var(--kxed-role-bg, var(--kxed-primary));
+    --kxed-button-hover: var(--kxed-role-hover, var(--kxed-primary-hover));
+    --kxed-button-color: var(--kxed-role-fg, var(--kxed-primary-fg));
+    --kxed-button-bd: transparent;
+    border-color: var(--kxed-button-bd);
+    background: var(--kxed-button-bg);
+    color: var(--kxed-button-color);
+  }
+
+  /* 菜单项借用了按钮 class，悬停底色归各自菜单的样式表（Mantine Menu.Item 是 gray-1 / dark-4），这里排除，否则特异度更高的按钮悬停会盖成实心主色。 */
+  :is(.kxed-button, .kxed-action-icon):not([role="menuitem"]):hover:not(:disabled):not([aria-disabled="true"]) {
+    background: var(--kxed-button-hover);
+  }
+
+  .kxed-button-default {
+    --kxed-button-bg: var(--kxed-surface);
+    --kxed-button-hover: var(--kxed-default-hover);
+    --kxed-button-color: var(--kxed-bright);
+    --kxed-button-bd: var(--kxed-border);
+  }
+
+  .kxed-button-light {
+    --kxed-button-bg: var(--kxed-role-light, var(--kxed-primary-light));
+    --kxed-button-hover: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+    --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+  }
+
+  .kxed-button-outline {
+    --kxed-button-bg: transparent;
+    --kxed-button-hover: var(--kxed-role-outline-hover, var(--kxed-primary-outline-hover));
+    --kxed-button-color: var(--kxed-role-outline, var(--kxed-primary-text));
+    --kxed-button-bd: var(--kxed-role-outline, var(--kxed-primary-text));
+  }
+
+  .kxed-button-subtle {
+    --kxed-button-bg: transparent;
+    --kxed-button-hover: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+    --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+  }
+
+  .kxed-button-transparent {
+    --kxed-button-bg: transparent;
+    --kxed-button-hover: transparent;
+    --kxed-button-color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+  }
+
+  /* Mantine 的 hover 是 darken(white, 0.01)。 */
+  .kxed-button-white {
+    --kxed-button-bg: var(--kxed-white);
+    --kxed-button-hover: color-mix(in srgb, var(--kxed-white), black 1%);
+    --kxed-button-color: var(--kxed-role-bg, var(--kxed-primary));
+  }
+
+  /* 不画成按钮的链接是 Mantine Anchor：颜色 class 给的文字色，默认主色。 */
+  .kxed-link {
+    color: var(--kxed-role, var(--kxed-primary-text));
+  }
+
+  /* 禁用的 Link 没有 href，按 data-kxed-disabled 画禁用外观：忙碌态也写 aria-disabled，外观却保持不变。写在颜色规则之后，同特异度时靠先后顺序盖过它们。 */
+  .kxed-link[data-kxed-disabled] {
+    color: var(--kxed-disabled-color);
+    text-decoration: none;
+    cursor: not-allowed;
+  }
+}

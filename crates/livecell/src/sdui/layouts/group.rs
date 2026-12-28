@@ -1,22 +1,15 @@
 //! Group 与 Stack：照 Mantine 的同名组件，只负责把一组组件排成一行或一列，不带任何 chrome。
 //! 默认值照 Mantine：间距 md，Group 换行、竖向居中、靠起始端，Stack 横向拉伸、靠顶端。只有偏离默认的取值写进 inline 变量，默认外观全由 CSS 给出。
 
-use super::builders::{
-    layout_children_builders, layout_condition_builders, layout_visibility_builders,
-};
-use super::span::{
-    GridColumns, effective_condition, layouts_style, render_children, span_declarations,
-    style_attribute,
-};
+use super::builders::{layout_condition_builders, layout_visibility_builders};
+use super::span::{GridColumns, effective_condition, span_declarations, style_attribute};
 use crate::sdui::schema::nested::collecting_hidden;
 use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, Condition, ElementKind, IntoClosure, IntoSchema, Schema,
     SchemaNode, SchemaSource, Size, field_api::component_asset_builders, shape,
 };
 use crate::sdui::widgets::css_length;
-use crate::sdui::{
-    Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets, push_style,
-};
+use crate::sdui::{Assets, AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, push_assets};
 
 /// 主轴上的排布，对应 CSS `justify-content`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,7 +148,6 @@ macro_rules! flex_layout {
                     <div ..attrs>{body}</div>
                 }
                 .render_to(sink);
-                push_style(sink, layouts_style());
                 push_assets(sink, &self.assets);
             }
         }

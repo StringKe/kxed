@@ -54,6 +54,15 @@ fn block_type_icons_reach_both_the_picker_and_the_block_header() {
 }
 
 #[test]
+fn the_block_stylesheet_travels_with_the_field() {
+    let (_, assets) = Builder::make("content")
+        .types([hero()])
+        .render_schema_with_assets(&ClosureCtx::empty());
+    let assets = format!("{:?}", assets.items());
+    assert!(assets.contains("/collection.css"), "{assets}");
+}
+
+#[test]
 fn collapsible_blocks_only_move_local_alpine_state() {
     let html = with_state(
         json!({"content": [{"id": "1", "kind": "hero"}]}),

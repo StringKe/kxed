@@ -13,7 +13,7 @@ afterAll(async () => {
 }, 30_000)
 
 async function layout(style, body, read, viewport) {
-  const head = [...new Set(['tokens', 'tokens-components', 'livecell'].concat(style))].map((name) => `<style>${readFileSync(ASSETS + name + '.css', 'utf8')}</style>`).join('')
+  const head = [...new Set(['tokens', 'tokens-components', 'livecell', 'input'].concat(style))].map((name) => `<style>${readFileSync(ASSETS + name + '.css', 'utf8')}</style>`).join('')
   const { page, close, failures } = await openPage(browser, body, { head, runtime: false, viewport })
   try {
     const result = await page.evaluate(read)
@@ -27,7 +27,7 @@ async function layout(style, body, read, viewport) {
 test('窄表页签只标记当前项，各项保持单行且可横向滚动', async () => {
   const tabs = [0, 1, 2]
   const body = tabs.map((active) => `<div class="kxed-table-tabs" style="width:140px">${tabs.map((index) => `<button class="kxed-table-tab" aria-selected="${active === index}">Results ${index}<span class="kxed-table-tab-badge">12</span></button>`).join('')}</div>`).join('')
-  const rows = await layout('fly-enhancements', body, () =>
+  const rows = await layout('tables', body, () =>
     Array.from(document.querySelectorAll('.kxed-table-tabs'), (row) => ({
       selected: Array.from(row.children, (tab) => getComputedStyle(tab).borderBottomColor !== 'rgba(0, 0, 0, 0)'),
       scroll: row.scrollWidth > row.clientWidth && getComputedStyle(row).overflowX === 'auto',
@@ -288,7 +288,7 @@ test('全宽内容区的普通表单和分步表单都随页面铺满', async ()
         `<div class="kxed-fly"><div class="kxed-panel-content-inner" data-kxed-content-width="full" style="width:${width}px"><div class="kxed-resource-page"><div class="kxed-resource-page-body"><form class="kxed-resource-form"></form><form class="kxed-resource-form"><div class="kxed-wizard"></div></form></div></div></div></div>`,
     )
     .join('')
-  const rows = await layout(['admin', 'fly-polish'], body, () => Array.from(document.forms, (form) => form.offsetWidth))
+  const rows = await layout('admin', body, () => Array.from(document.forms, (form) => form.offsetWidth))
   assert.deepEqual(
     rows,
     widths.flatMap((width) => [width, width]),

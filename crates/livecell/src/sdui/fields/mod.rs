@@ -90,7 +90,7 @@ pub use toggle_buttons::{ToggleButtonOption, ToggleButtons};
 pub use transfer::{Transfer, TransferItem};
 pub use tree_select::TreeSelect;
 
-/// Repeater 与 KeyValue 的字段通用层：可编辑列表样式随字段 HTML 一起收集，页面不必手动引入。
+/// Repeater、Builder 与 KeyValue 的字段通用层：可编辑列表样式随字段 HTML 一起收集，页面不必手动引入。
 fn collection_field(
     name: impl crate::sdui::schema::IntoClosure<String>,
     kind: crate::sdui::schema::ElementKind,

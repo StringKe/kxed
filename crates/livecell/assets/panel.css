@@ -49,6 +49,9 @@
     max-height: 100vh;
     max-height: 100dvh;
   }
+  .kxed-fly .kxed-panel-sidebar {
+    gap: var(--kxed-space-3);
+  }
 
   /* 头部高度扣掉侧栏上下内边距后正好等于顶栏高度，品牌位与顶栏控件中线对齐。 */
   .kxed-panel-sidebar-header {
@@ -162,6 +165,9 @@
     position: sticky;
     top: 0;
     z-index: var(--kxed-z-topbar);
+  }
+  .kxed-fly .kxed-panel-topbar {
+    border-bottom-color: var(--kxed-divider);
   }
   .kxed-panel-topbar-start,
   .kxed-panel-topbar-end {

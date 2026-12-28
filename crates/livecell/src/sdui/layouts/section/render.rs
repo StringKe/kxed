@@ -2,16 +2,13 @@
 
 use super::{SECTION_FIELD_ROOT, Section};
 use crate::sdui::layouts::span::{
-    effective_condition, layouts_style, render_children, span_declarations, state_segment,
-    style_attribute,
+    effective_condition, render_children, span_declarations, state_segment, style_attribute,
 };
 use crate::sdui::overlay::help_mark;
 use crate::sdui::schema::{
     ClosureCtx, ElementKind, SchemaComponent, Surface, nested::collecting_hidden, shape,
 };
-use crate::sdui::{
-    AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets, push_style,
-};
+use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets};
 
 impl Section {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -56,10 +53,6 @@ impl Section {
             self.render_disclosure(active_ctx, &modifiers, style, collapsed, sink);
         } else {
             self.render_static_shell(active_ctx, &modifiers, style, sink);
-        }
-        // 只有形态修饰真的用上时才带样式表，普通分节的资产集合因此不变。
-        if !modifiers.is_empty() || self.footer.is_some() {
-            push_style(sink, layouts_style());
         }
         push_assets(sink, &self.assets);
     }

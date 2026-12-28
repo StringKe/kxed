@@ -189,7 +189,7 @@ components/menu/
 
 - 单个控件放 `components`，几个控件的固定组合放 `patterns`，只有后台外壳使用的放 `shell`。
 - 一个类的基础样式只写在它所属的组件目录。其他组件要调整时，改它提供的 CSS 变量。
-- `fly-polish.css`、`fly-enhancements.css` 这类跨组件补丁文件拆回各组件。拆开之前分别放在 `shell/admin/` 与 `components/table/`。
+- 不建跨组件的补丁样式文件。后台对组件的修饰也写进组件自己的样式文件，需要时在里面另开一个 `@layer shell` 块。
 - 同一功能的 Alpine 组件和插件放进同一个目录，例如菜单、页签和上传，不强求合并成一种写法。
 
 ### 4.2 依赖方向
@@ -417,7 +417,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 
 - **每个单独下发的样式文件都以同一条层顺序声明开头。** 组件样式按需加载，先到的文件会决定层的顺序。
 - **状态样式跟着组件走。** 导航加载态放进导航组件，不留在 `motion.css`。
-- **层内仍受加载顺序影响。** 同一层里权重相同的规则，后加载的生效，而组件样式的加载顺序随页面变化。`tab-groups.css`、`buttons.css`、`color.css` 的注释都写明依赖先后。靠「一个类只在一处写」消除，并加检查。
+- **层内仍受加载顺序影响。** 同一层里权重相同的规则，后加载的生效，而组件样式的加载顺序随页面变化。`tab-groups.css`、`layouts.css`、`buttons.css`、`slots.css` 的注释都写明依赖先后。靠「一个类只在一处写」消除，并加检查。
 - **给外部调整用的组件变量，默认值写在读取处。** 写成 `var(--kxed-x, 默认值)`，不在组件自己的类上声明。元素自身的声明总是压过继承来的值，声明在组件类上会让应用在外层容器的覆盖失效。尺寸档位这类内部变量不受此限。
 - **不新增 `!important`，不写带标签名的类选择器**，如 `div.kxed-x`。
 - **第三方编辑器的覆盖样式不进层。** Jodit 和 Ace 在运行时自己插入样式，这些样式不在任何层里。`richtext-theme.css` 进层后会全部失效。
@@ -458,18 +458,18 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 | `foundation` | `tokens.css`、`tokens-components.css`，以及 `livecell.css`、`motion.css`、`color.css` 里的重置、过渡类与配色方案 |
 | `components` | 各组件的样式；`.kxed-color-*` 色调类也在这里，因为徽章用零权重写色调默认值，色调类放低一层会让徽章丢颜色 |
 | `patterns` | 筛选、操作条、资源页、版本历史 |
-| `shell` | 面板、导航、账户、应用切换、全局搜索，以及 `admin.css`、`fly-polish.css` |
+| `shell` | 面板、导航、账户、应用切换、全局搜索，以及 `admin.css` |
 
 下面 8 个文件里有不止一层，或留有层外规则：
 
 | 文件 | 分块 |
 | --- | --- |
-| `livecell.css` | 重置与尺寸档进 `foundation`，输入框等进 `components`，`[x-cloak]` 在层外 |
-| `motion.css` | 关键帧与过渡类进 `foundation`，进度条进 `components`，导航加载态进 `shell` |
+| `livecell.css` | 重置与尺寸档进 `foundation`，`[x-cloak]` 在层外 |
 | `color.css` | `color-scheme` 进 `foundation`，其余进 `components` |
+| `route-skeleton.css` | 跳转中的链接光标进 `shell`，其余进 `components` |
+| `widget.css` | 后台页面里的卡片留白与字号进 `shell`，其余进 `components` |
 | `action-bar.css` | 页面底部为浮动条让位的规则进 `shell`，其余进 `patterns` |
 | `table-view.css` | 空表格时隐藏「清除筛选」的规则进 `patterns`，其余进 `components` |
-| `fly-enhancements.css` | 紧凑主题与顶栏时钟进 `shell`，其余进 `components` |
 | `admin.css` | 窄屏行操作单元格的 `width: 100% !important` 进 `components`，其余进 `shell` |
 | `richtext.css` | Jodit 覆盖在层外，其余进 `components` |
 
@@ -488,6 +488,23 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 - 源码会输出的状态里，肉眼可见的部分没有差异，只有一处例外：已启用的「高级筛选」按钮改成给按钮变量赋值，若被禁用或忙碌，会显示禁用或忙碌外观。
 - 比对查出两处原来靠后加载取胜的组件规则：代码编辑器的选区底色，以及手机宽度下验证码格的字号。它们会被 `admin.css` 的宽选择器盖住，所以让 `admin.css` 排除这两个类。
 - 片段来自用例，不是整张后台页面；没有启动服务逐页走查。
+
+### 5.4 始终加载的样式
+
+26 个样式文件每页都加载，清单与次序只写在 `src/page/style_bundle.rs`：
+
+```text
+tokens  tokens-components  motion  route-skeleton  route-skeleton-form  livecell
+input  field-shell  components  tag  layouts  surface  buttons  button-loading
+collections  tables  infolist  widget  actions  notification  color  button-variants
+layout  slots  table-tools  fly-table-ux
+```
+
+其余 80 个由 Rust 组件按需登记，都排在这 26 个之后。
+
+- **次序就是胜负。** 同一层里权重相同的规则靠先后取胜。`layouts` 在 `surface` 之前，外框才盖得过无框的基础样式；`buttons` 在 `button-variants` 之前，变体的描边色才盖得过透明边框；熔接控件组写在 `layout` 里，才盖得过按钮的圆角。
+- **从始终加载挪到按需之前，先查谁在用。** 跳转占位在来源页上直接输出分节、栅格、向导和页签的类，目标页的样式那时不一定已加载。所以分节、栅格与向导的基础形态留在 `layouts.css`，页签容器的排布留在 `surface.css`。
+- **共用别人的类时，自己登记那份样式。** 例如侧栏底部的收起键套用导航条目的类，要登记 `panel-navigation.css`。
 
 ## 6. 构建与加载
 
@@ -566,7 +583,7 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 | 2. 按功能归目录、统一写法 | 已实施 | 源码和测试按功能归目录，拆开混合职责的文件，解开反向依赖，跨目录导入改用别名；按 4.3、4.4 统一类、函数和监听撤销的写法；依赖方向与写法规则都由 `vp check` 检查 | 全部 TypeScript 与测试文件 | 中 |
 | 3. 样式分层 | 已实施 | 全部样式按文件进层，外观不变，结果见 5.3 | 106 个样式文件 | 低 |
 | 4. 样式归目录 | 已实施 | 样式文件搬进各自的组件目录并纳入格式化，文件名与外观不变 | 106 个样式文件 | 低 |
-| 5. 拆混合文件 | 未开始 | 拆开 `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 这类混合职责的文件 | 混合职责的样式文件 | 中 |
+| 5. 拆混合文件 | 已实施 | 跨组件的样式拆回各自的归属文件，新建 `input.css`、`tag.css`、`button-variants.css`，删掉三个混合文件与没人用的旧类；分节与分组的样式改为始终加载，结果见 5.4 | 36 个样式文件（改 30、删 3、新增 3）、始终加载的清单、5 个布局组件与 `Builder` 的样式登记 | 中 |
 | 6. 规则收回与嵌套 | 未开始 | 分散的规则收回归属文件，改成嵌套写法 | 185 个多处定义的类 | 高 |
 | 7. 用新特性简化 | 未开始 | 用门槛内的特性简化样式与脚本：容器查询的列数变量、`:has()` 表达错误态、方向变量、滚动锁交给样式、全局 `[hidden]` 规则、`subgrid`、表头整体吸顶、`dvh` 等 | 样式与相关脚本 | 中 |
 | 8. 弹窗背景锁定与 `<dialog>` | 未开始 | 打开弹窗时锁住背景操作，改用原生 `<dialog>` | 弹窗与抽屉 | 中 |

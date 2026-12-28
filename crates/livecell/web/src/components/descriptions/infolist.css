@@ -40,7 +40,7 @@
   .kxed-infolist-entry-value {
     min-width: 0;
     margin: 0;
-    color: var(--kxed-text);
+    color: var(--kxed-role, var(--kxed-text));
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
