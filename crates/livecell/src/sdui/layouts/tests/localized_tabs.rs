@@ -240,6 +240,73 @@ fn localized_tabs_supports_per_locale_visibility_badges_and_condition_propagatio
     );
 }
 
+#[test]
+fn field_mode_auto_hides_explicit_child_labels_and_can_restore_them() {
+    let tabs = LocalizedTabs::field(
+        "banner",
+        [("zh-CN", "简体中文"), ("en", "English")],
+        |path, _| TextInput::make(path).label("Banner 图片"),
+    )
+    .label("Banner 图片");
+    let html = crate::sdui::strip_kx_anchors(&render_with(&tabs, &json!({})));
+
+    let outer_label = "<span id=\"banner_locales-label\" class=\"kxed-label\">Banner 图片</span>";
+    let outer_pos = html.find(outer_label).expect("outer Tabs label missing");
+    let compact_pos = html
+        .find("kxed-tabs-compact")
+        .expect("compact tabs container missing");
+    assert!(
+        outer_pos < compact_pos,
+        "outer label should render above compact tab strip: {html}"
+    );
+
+    assert!(
+        html.contains(
+            "<label id=\"banner.zh-CN-label\" class=\"kxed-label kxed-sr-only\" for=\"banner.zh-CN\">Banner 图片</label>"
+        ),
+        "{html}"
+    );
+    assert!(
+        html.contains(
+            "<label id=\"banner.en-label\" class=\"kxed-label kxed-sr-only\" for=\"banner.en\">Banner 图片</label>"
+        ),
+        "{html}"
+    );
+    assert!(
+        !html.contains("<label id=\"banner.zh-CN-label\" class=\"kxed-label\""),
+        "{html}"
+    );
+    assert!(
+        !html.contains("<label id=\"banner.en-label\" class=\"kxed-label\""),
+        "{html}"
+    );
+
+    let restored = LocalizedTabs::field(
+        "banner",
+        [("zh-CN", "简体中文"), ("en", "English")],
+        |path, _| TextInput::make(path).label("Banner 图片"),
+    )
+    .label("Banner 图片")
+    .without_auto_hidden_labels();
+    let restored_html = crate::sdui::strip_kx_anchors(&render_with(&restored, &json!({})));
+    assert!(
+        restored_html.contains(
+            "<label id=\"banner.zh-CN-label\" class=\"kxed-label\" for=\"banner.zh-CN\">Banner 图片</label>"
+        ),
+        "{restored_html}"
+    );
+    assert!(
+        restored_html.contains(
+            "<label id=\"banner.en-label\" class=\"kxed-label\" for=\"banner.en\">Banner 图片</label>"
+        ),
+        "{restored_html}"
+    );
+    assert!(
+        !restored_html.contains("class=\"kxed-label kxed-sr-only\""),
+        "{restored_html}"
+    );
+}
+
 proptest::proptest! {
     #[test]
     fn unpack_pack_round_trips_arbitrary_and_dotted_locales(

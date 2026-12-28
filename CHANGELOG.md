@@ -38,6 +38,11 @@
 
 ### 新增
 
+- **SDUI 表单外壳、槽位同行布局与页签字段模式完善（`kxed-livecell`：`sdui`）**。用法见[字段外壳与槽位排布](crates/livecell/docs/SDUI-LAYOUT.md#字段外壳与槽位排布)与[折叠、页签与步骤](crates/livecell/docs/SDUI-DISPLAY.md#折叠页签与步骤)。
+  - 表单外壳与槽位：字段新增 `inline_label()` / `inline_label_if(...)` 左右两栏标签；八个内容槽位中 `before_label`/`after_label` 与 `before_content`/`after_content` 改为同行 flex 容器（`.kxed-field-label-row` / `.kxed-field-content-row`）；`FieldChrome::Boolean` 支持渲染 `hint`；`Placeholder` 补齐 `AsField`、八槽位与 `hidden_label(_if)` / `inline_label(_if)`，`Hidden` 补齐 `AsField`。
+  - 页签与单字段多语言：`Tabs` 新增 `compact(_if)`、`contained(_if)` 与字段级头尾（`label`/`tooltip`/`hint`/`helper_text`/`required(_if)`/`mark_as_required(_if)`）；`Tab` 新增 `badge`/`badge_color`/`icon`/`visible`/`hidden(_if)`；`LocalizedTabs::field` 默认启用紧凑单字段模式并自动隐藏面板内子字段重复标签（可用 `without_auto_hidden_labels(_if)` 恢复），新增 `tab_visible`/`tab_badge`/`tab_badge_color` 按语种动态控制。
+  - 无障碍补齐：组类表单控件（`CheckboxList`、`Radio`、`ChipGroup`、`ToggleButtons`、`SegmentedControl`、`Rating`、`FileUpload`、`Repeater`、`Builder`）统一补齐标签与角色关联。
+
 - **会话后端服务端回读能力探测（`kxed-plugins`：`session`）**。`SessionStore` 补齐服务端回读能力探测接口并锁定 Cookie 后端兼容行为，依赖服务端回读的会话操作在写前按后端真实能力判定。
 
 - **`xtask target-gc` 增量目录与全量构建目录盘点及预算回收（`xtask`）**。补齐 `target-gc` 对增量编译目录与全量构建目录的盘点统计与按预算回收能力。

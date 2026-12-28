@@ -94,7 +94,13 @@ fn filled_group() -> Fieldset {
 ```
 
 - **自动去重** `Auto` 由 CSS 选择器在外层有框容器内自动降级为 `Plain`，避免卡片套卡片（显式嵌套两个 `Surface::Card` 会在开发期报错）。
-- **组件差异** `Section` 与 `Fieldset` 支持 `compact()`。`Tabs` 的 `surface` 控制整体外框（不影响改页签头的 `Tabs::card()`）。`Infolist` 在 `Card`/`Filled` 下用 `density(TableDensity)` 调整疏密。
+- **组件差异** `Section` 与 `Fieldset` 支持 `compact()`。`Tabs` 的 `surface` 控制整体外框（不影响改页签头的 `Tabs::card()`）；另支持 `compact()`/`compact_if(...)` 收紧页签条与面板间距，以及 `contained()`/`contained_if(...)` 在嵌套场景下保留带浅底头部栏的独立卡片边界。`Infolist` 在 `Card`/`Filled` 下用 `density(TableDensity)` 调整疏密。
+
+### 字段外壳与槽位排布
+
+- **同行标签** 普通字段与 `Placeholder` 支持 `inline_label()` / `inline_label_if(...)`（输出 `kxed-field-inline-label`），宽容器下将标题列与控件列左右并排，窄屏折回上下堆叠。
+- **八槽位同行布局** `field_slot_builders!()` 提供 `above_label`、`before_label`、`after_label`、`below_label`、`above_content`、`before_content`、`after_content`、`below_content` 八个插槽。其中 `before_label`/`after_label` 与标题同排包在 `.kxed-field-label-row`，`before_content`/`after_content` 与控件同排包在 `.kxed-field-content-row`。
+- **布尔字段与展示/隐藏字段对齐** `FieldChrome::Boolean`（`Checkbox`、`Toggle`）现渲染字段级 `hint` 并排在标题后。`Placeholder` 补齐 `AsField`、八个槽位及 `hidden_label(_if)` / `inline_label(_if)`；`Hidden` 补齐 `AsField`，与常规字段共用统一字段引用接口。
 
 ### 布局与导航
 

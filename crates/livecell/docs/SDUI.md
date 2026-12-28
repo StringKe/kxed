@@ -199,7 +199,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 页签新增键 | - | 28 | - | md 8 | - | `--kxed-icon-button-md` |
 | 字段内小按钮（Repeater/KeyValue/Builder 条目键、文件行动作） | 22 | 28 | 34 | md 8 | 同输入，字重 600 | 高为字段 `--kxed-input-height` 减 `--kxed-space-2` |
 | 输入框 section 里的图标键（密码显示键、字段复制键） | 22 | 26 | 28 | md 8 | 图标 16/20/22 | lg 32、xl 40，图标 lg 24、xl 28，读 `--kxed-section-action-size-*` 与 `--kxed-section-action-glyph-*`。正方形 subtle gray ActionIcon，在输入框外框以内的右侧 section 里居中，无底色。字段复制键可用 Tab 聚焦，密码显示键不进 Tab 序。密码显示键由 `revealable` 与 `AccountInput` 共用，`TextInput::password()` 与 `SecretInput` 默认带，`revealable_if(false)` 关掉；鼠标点击后焦点留在输入框，输入框禁用时不渲染；字段复制键在 `copyable()` 且有值时出现，排在 `suffix` 之后 |
-| Tabs 页签 | 30 | 36 | 42 | 顶部两角 8 | xs 12、sm 14、md 16，行高 1 | 高读 `--kxed-control-height-*`，横向内边距 xs 12、sm 16、md 24 |
+| Tabs 页签 | 30 | 36 | 42 | 顶部两角 8 | xs 12、sm 14、md 16，行高 1 | 高读 `--kxed-control-height-*`，横向内边距 xs 12、sm 16、md 24；`compact()` 收紧页签条与面板间距，`contained()` 保留浅底头部栏与卡片边界 |
 | 下拉菜单项 | 30 | 32 | 40 | md 8 | xs 12、sm 14、md 16 | 分别读 `--kxed-control-height-xs`、`--kxed-row-height-dense`、`--kxed-row-height-default`，横向内边距 12 |
 | Combobox 选项 | - | - | - | md 8 | xs 12、sm 14、md 16，字重 400 | 高由行高 1.55 加内边距得出。纵向内边距 xs 到 xl 为 4/6/8/10/14，横向 8/10/12/16/20。下拉列表最高 220，级联列与级联搜索结果最高 260 |
 | Transfer 行 | - | 32 | - | md 8 | 14，字重 400 | `--kxed-row-height-dense`，纵向内边距 0、横向 8 |
@@ -229,7 +229,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 | 场景 | 取值 |
 |---|---|
-| label 与控件、label 与说明 | `--kxed-space-1`（4） |
+| label 与控件、label 与说明 | 可见 label 与控件隔 `--kxed-field-label-gap`（6px），说明紧接 label，错误与控件隔 `--kxed-field-meta-gap`（4px）；`inline_label()` 切换为左右两栏，八槽位同行容器与布尔字段 `hint` 排布见[字段外壳与槽位排布](SDUI-LAYOUT.md#字段外壳与槽位排布) |
 | 纵向相邻的字段 | `--kxed-space-4`（16） |
 | 行内选项之间 | `--kxed-space-3` 或 `--kxed-space-5` |
 | 按钮组、工具条里的控件之间 | `--kxed-space-2`（8） |

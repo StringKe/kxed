@@ -150,7 +150,6 @@ impl<'a> ClosureCtx<'a> {
     }
 
     /// 外层单字段容器派生给子字段的上下文，自动隐藏子字段重复的 label。
-    #[allow(dead_code)]
     pub(crate) const fn hiding_child_labels(&self) -> Self {
         let mut ctx = *self;
         ctx.hide_child_labels = true;

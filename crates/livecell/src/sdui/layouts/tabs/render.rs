@@ -300,10 +300,13 @@ impl Tabs {
                 .locale
                 .clone()
                 .map(crate::sdui::rich_text::enter_language);
-            // TODO(merge): 合并 ClosureCtx::hiding_child_labels 后，当 self.auto_hide_child_labels.get(ctx) 为真时对面板上下文调用 hiding_child_labels()。
-            let _ = self.auto_hide_child_labels.get(ctx);
-            let ctx = &ctx.shaped_if(active == index);
-            tab.schema.get(ctx).render(ctx, s);
+            let panel_ctx = ctx.shaped_if(active == index);
+            let panel_ctx = if self.auto_hide_child_labels.get(ctx) {
+                panel_ctx.hiding_child_labels()
+            } else {
+                panel_ctx
+            };
+            tab.schema.get(&panel_ctx).render(&panel_ctx, s);
         });
         crate::view! {
             <div ..attrs>{body}</div>

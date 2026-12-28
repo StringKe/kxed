@@ -250,8 +250,15 @@ async fn top_level_tabs_and_bare_fields_forms_render_expected_surface_structure(
         tabs_html
             .matches("class=\"kxed-tabs\" data-kxed-surface=\"auto\"")
             .count(),
-        2,
-        "顶层 Tabs 与嵌套 LocalizedTabs 都应声明 data-kxed-surface=\"auto\""
+        1,
+        "顶层 Tabs 应声明 data-kxed-surface=\"auto\""
+    );
+    assert_eq!(
+        tabs_html
+            .matches("class=\"kxed-tabs kxed-tabs-compact\" data-kxed-surface=\"plain\"")
+            .count(),
+        1,
+        "嵌套 LocalizedTabs::field 应默认声明紧凑态与 data-kxed-surface=\"plain\""
     );
 
     let bare_html = render_panel_page("/admin/bare-fields/create").await;

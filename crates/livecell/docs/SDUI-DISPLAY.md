@@ -351,7 +351,7 @@ fn steps(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
 | 组件 | 状态管理与常用配置 |
 | --- | --- |
 | `Collapse` + `CollapsePanel` | 展开态存 `$collapse.<name>.<panel>`（`open(keys)` 设初值）；Repeater、Builder 条目与弹窗里的组各自互斥，路径在组名后多一段条目或弹窗作用域。单开时用户展开的面板优先于默认展开项。支持 `multiple()`、`live()`（`change` 解出 `CollapseChange`）、面板的 `icon`、`extra` 与 `disabled`、`surface` 与 `size`（见[尺寸表](SDUI.md#尺寸体系)）。服务端校验失败时，单开的组只展开第一个有错误的面板，`multiple()` 的组展开所有含错误的面板，并聚焦第一个出错字段；`disabled` 面板保持原样。可折叠分节与收起的 Repeater、Builder 条目同样处理。面板与可折叠分节的开合还没送到服务端时，重绘保留浏览器里的状态 |
-| `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`（`tabs.css`）。页签多于容器宽度时换行，带分组的页签条改为横向滚动。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。分组与筛选见下文 |
+| `Tabs` + `Tab` | 局部或 `persist_tab` 同步（`data-livecell-tabs`）。`Tabs` 支持 `card()`、`editable_card`、`add_action`、`placement(TabPlacement)`、`extra`、`size`、`compact(_if)`、`contained(_if)` 与字段级头尾（`label`、`tooltip`、`hint`、`helper_text`、`required(_if)`、`mark_as_required(_if)`，声明 `label` 后自动以 `aria-labelledby` 关联 `tablist`）；`Tab` 支持 `badge`、`badge_color`、`icon`、`visible` 与 `hidden(_if)`（`tabs.css`）。页签多于容器宽度时换行，带分组的页签条改为横向滚动。面板里有出错字段时页签标题带红色计数；校验失败且错误都在未选中的局部页签里时，自动切到第一个出错的页签再聚焦字段。分组与筛选见下文 |
 | `Wizard` + `Step` | 带 `StepStatus`（`Finish`/`Process`/`Wait`/`Error`，`status_label`），支持 `vertical()`、`size`、`variant`（`Dot`/`Navigation`），键 `sdui-wizard-back`/`next` |
 | `FlowSteps` + `FlowStep` | 只读步骤条（36rem 以下自动竖排）。`FlowStep::at(iso)` 输出本地化 `<time data-livecell-local-time>`，无时刻时用 `description(text)`，当前步标 `aria-current="step"` |
 
@@ -386,5 +386,7 @@ Schema::new()
 - `with_group_filter` 不能与 `persist_tab` 同用，渲染时会 panic。
 
 `LocalizedTabs` 的面板布局、标签与提示跟随后台页面的语言。只有填写的内容按页签的语言排版：`TextInput`（`type="text"`）、`Textarea`、`MarkdownEditor` 的输入框写上该语言的 `lang` 与 `dir`，`RichText` 用在编辑区里。语言代码不是合法 BCP 47 时不写。
+
+单字段多语言优先用 `LocalizedTabs::field(field_name, locales, build)`，按 `<field>.<locale>` 自动拼装嵌套路径。它默认启用紧凑字段模式（`compact`、`Size::Xs`、`Surface::Plain`），并把面板内子字段的标签自动转为仅读屏可见的 `kxed-sr-only`，避免与外层 `Tabs::label` 重复；需要保留子字段可见标签时调用 `without_auto_hidden_labels()` 或 `without_auto_hidden_labels_if(...)`，外观也可通过 `compact_if(false)`、`contained()`、`size(...)`、`surface(...)` 覆写。需要按语种定制单个页签时，调用 `tab_visible`、`tab_badge` 与 `tab_badge_color`（优先于全局 `badge_color`）。
 
 - **向导校验跳步与按钮联动** 提交校验失败落在非当前步骤时，`Wizard` 自动切到首个出错步骤。表单外壳可通过 `observe_wizard(|| ...)` 读取 `WizardPosition { step, last }`，在到达末步前隐藏新建提交按钮或将编辑保存按钮降为描边次按钮。
