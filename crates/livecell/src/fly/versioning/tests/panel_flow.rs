@@ -215,7 +215,7 @@ async fn rollback_requires_reason_confirms_and_detects_optimistic_lock_conflict(
         .unwrap();
     let conflict_html = page.html().to_owned();
     assert!(conflict_html.contains("data-rollback-conflict=\"true\""));
-    assert!(conflict_html.contains("检测到并发修改冲突"));
+    assert!(conflict_html.contains("当前版本已被更新"));
     assert!(conflict_html.contains("刷新版本列表"));
     assert_eq!(
         history.current_version("policy-1"),

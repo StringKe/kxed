@@ -1,5 +1,5 @@
 features-title = फ़ीचर फ़्लैग
-features-subheading = घोषित फ़ीचर फ़्लैग देखें और ग्लोबल या स्कोप ओवरराइड प्रबंधित करें।
+features-subheading = घोषित फ़ीचर फ़्लैग देखें और ग्लोबल या स्कोप ओवरराइड प्रबंधित करें। बदलाव तुरंत लागू होते हैं।
 features-empty = कोई फ़ीचर फ़्लैग घोषित नहीं है
 features-empty-description = यहाँ प्रबंधित करने के लिए SettingsPlugin::with_feature पर फ़्लैग घोषित करें।
 features-rollout-all = डिफ़ॉल्ट: सभी चालू

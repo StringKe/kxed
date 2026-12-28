@@ -38,12 +38,7 @@ fn newly_localized_sdui_components_resolve_across_en_zh_and_hi() {
 
     for (tag, expected_chart, expected_invalid, expected_min) in [
         ("en", "Sankey chart", "Enter a valid amount", "10.00"),
-        (
-            "zh-CN",
-            "桑基图",
-            "请输入合法的金额数字",
-            "金额不能小于 10.00",
-        ),
+        ("zh-CN", "桑基图", "请输入有效的金额", "金额不能小于 10.00"),
         ("hi", "सैंकी चार्ट", "मान्य राशि दर्ज करें", "10.00"),
     ] {
         let locale = Locale::parse(tag).unwrap();

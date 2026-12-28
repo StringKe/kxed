@@ -1,5 +1,5 @@
 features-title = Feature flags
-features-subheading = Inspect declared feature flags and manage global or scoped overrides.
+features-subheading = Inspect declared feature flags and manage global or scoped overrides. Changes take effect immediately.
 features-empty = No feature flags declared
 features-empty-description = Declare flags on SettingsPlugin::with_feature to manage them here.
 features-rollout-all = Default: All on

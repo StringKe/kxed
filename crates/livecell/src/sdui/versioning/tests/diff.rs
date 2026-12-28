@@ -141,7 +141,7 @@ fn line_diff_supports_unified_split_context_folding_and_bounded_truncation() {
     let truncated_html = DiffViewer::make()
         .line_diff(LineDiff::from_result(capped))
         .render_to_string();
-    assert!(truncated_html.contains("truncated for safety"));
+    assert!(truncated_html.contains("only part of it is shown"));
 }
 
 #[test]

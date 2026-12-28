@@ -212,7 +212,7 @@ async fn table_defaults_and_headers_declare_sortable_columns_and_default_aria_so
         .split("<th")
         .skip(1)
         .filter_map(|chunk| chunk.split("</th").next())
-        .filter(|cell| cell.contains("Status"))
+        .filter(|cell| cell.contains("Status") || cell.contains("Declaration"))
         .collect();
     assert_eq!(status_ths.len(), 2);
     assert!(
@@ -221,7 +221,7 @@ async fn table_defaults_and_headers_declare_sortable_columns_and_default_aria_so
             .all(|cell| cell.contains("aria-sort=\"none\""))
     );
     assert!(!th_for_label(html, "Expression").contains("aria-sort="));
-    assert!(!th_for_label(html, "Misfire").contains("aria-sort="));
+    assert!(!th_for_label(html, "Missed runs").contains("aria-sort="));
     assert!(!th_for_label(html, "Overlap").contains("aria-sort="));
 
     // 默认按 next_fire_at ASC 且 None 排末尾，同时间按 name ASC 打破平局。

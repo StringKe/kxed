@@ -1,12 +1,12 @@
 features-title = 功能开关
-features-subheading = 查看已声明的功能开关；开关立即生效，可按全局强制开启、关闭，或恢复默认放量。
+features-subheading = 查看已声明的功能开关，管理全局或指定范围的覆写。改动立即生效。
 features-empty = 尚未声明功能开关
 features-empty-description = 在 SettingsPlugin::with_feature 中声明开关后会显示在这里。
 features-rollout-all = 默认：全量开启
 features-rollout-none = 默认：全量关闭
 features-rollout-percent = 默认：按 { $percent }% 放量
 features-global-default = 跟随默认放量
-features-global-overridden = 已全局强制覆盖
+features-global-overridden = 已全局强制覆写
 features-global-enabled = 强制开启
 features-global-disabled = 强制关闭
 features-reset-global = 恢复默认放量

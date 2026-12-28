@@ -133,7 +133,7 @@ async fn expired_snapshot(subject: &str, token: &str, number: u32, recover: &str
 
     assert_eq!(list_calls.load(Ordering::SeqCst), 0);
     assert_eq!(widget_calls.load(Ordering::SeqCst), 0);
-    page.assert_see("The active filter snapshot has expired");
+    page.assert_see("The active filters have expired");
     page.assert_dont_see("u_001");
     page.assert_dont_see("u_002");
 

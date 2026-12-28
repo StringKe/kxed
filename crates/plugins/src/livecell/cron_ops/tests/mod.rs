@@ -332,14 +332,14 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
     );
     assert_contains_all(
         zh_html,
-        "定时任务|任务名称|执行任务|Cron 表达式|错失策略|重叠策略|状态|运行中|已暂停|暂停这个定时任务？|暂停后不会按既定排期自动触发|kxed-action-toggle|刷新|声明状态|下次执行|已声明|未声明|仅补最后一次|允许重叠|默认|跳过|暂未排期|立即执行",
+        "定时任务|任务名称|执行任务|Cron 表达式|错过执行时|重叠策略|状态|运行中|已暂停|暂停这个定时任务？|暂停后不会按既定排期自动触发|kxed-action-toggle|刷新|声明状态|下次执行|已声明|未声明|仅补最后一次|允许重叠|默认|跳过|暂未排期|立即执行",
         "zh-CN html",
     );
     assert_csp_subset(zh_html);
     let zh_modal = open_modals(&runtime, &viewer, zh.clone(), "trigger").await;
     assert_contains_all(
         &zh_modal,
-        "立即执行这个定时任务？|将立即向任务队列提交一次执行，不影响后续既定排期。",
+        "立即执行这个定时任务？|将立即提交一次执行，不影响之后的排期。",
         "zh-CN trigger modal",
     );
     assert_csp_subset(&zh_modal);
@@ -356,14 +356,14 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
     );
     assert_contains_all(
         en_html,
-        "Cron schedules|Name|Task|Expression|Misfire|Overlap|Status|Active|Paused|Pause this cron schedule?|kxed-action-toggle|aria-checked=\"true\"|aria-checked=\"false\"|$resource.action.resume|.$reload\"|Refresh|Next fire|Declared|Undeclared|Latest|Allow|Default|Skip|Not scheduled|Trigger now",
+        "Cron schedules|Name|Task|Expression|Missed runs|Overlap|Status|Active|Paused|Pause this cron schedule?|kxed-action-toggle|aria-checked=\"true\"|aria-checked=\"false\"|$resource.action.resume|.$reload\"|Refresh|Next fire|Declared|Undeclared|Latest|Allow|Default|Skip|Not scheduled|Trigger now",
         "en html",
     );
     assert_csp_subset(en_html);
     let en_modal = open_modals(&runtime, &viewer, Locale::en(), "trigger").await;
     assert_contains_all(
         &en_modal,
-        "Trigger this cron schedule now?|Submits one immediate run to the task queue without changing the regular schedule.",
+        "Trigger this cron schedule now?|Submits one immediate run without changing the regular schedule.",
         "en trigger modal",
     );
     assert_csp_subset(&en_modal);

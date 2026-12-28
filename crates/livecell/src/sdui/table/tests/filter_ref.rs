@@ -75,7 +75,7 @@ async fn missing_filter_ref_fails_closed_on_read_and_load_without_calling_source
     let zh = Language::new(Locale::parse("zh-CN").expect("zh-CN locale"), None);
     assert_eq!(err.localized_message(&zh), "筛选条件已过期，请重新筛选");
 
-    // 调用 load() 绝不能落到数据源查询未筛选全量数据。
+    // 调用 load() 不能让数据源查询未筛选的全量数据。
     state.load().await;
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert!(state.records().is_empty());
@@ -95,10 +95,7 @@ async fn missing_filter_ref_fails_closed_on_read_and_load_without_calling_source
     let table = Table::make(&state).column(TextColumn::make("account").label("账号"));
     let html = strip_kx_anchors(&table.render_schema_to_string(&Render::empty().ctx()));
     assert!(html.contains("data-state=\"error\""), "{html}");
-    assert!(
-        html.contains("The active filter snapshot has expired"),
-        "{html}"
-    );
+    assert!(html.contains("The active filters have expired"), "{html}");
     assert!(html.contains("href=\"/members\""), "{html}");
     assert!(!html.contains("acc_0001"), "{html}");
 }
