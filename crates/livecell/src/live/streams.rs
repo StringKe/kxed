@@ -86,4 +86,9 @@ impl EventCtx<'_> {
     pub fn start_stream(&mut self, spec: StreamSpec) {
         self.streams.push(spec);
     }
+
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn will_render_page(&self) -> bool {
+        self.render_page
+    }
 }
