@@ -4,7 +4,7 @@
 
 ## 启动和登录
 
-1. 参考 [启动示例](example/src/main.ts) 调用 `initCapacitorShell`，提供服务地址、`appId`、渠道、验签公钥与运行时版本。需要 WebSocket 时传入 `wsUrl`。原生环境默认清理当前来源残留的 Service Worker 和缓存，结果见 `swCleanup`。
+1. 参考 [启动示例](example/src/main.ts) 调用 `initCapacitorShell`，提供服务地址、`appId`、渠道、验签公钥与运行时版本。需要 WebSocket 时传入 `wsUrl`。原生环境默认清理当前来源残留的 Service Worker 和缓存，结果见 `swCleanup`。安装示例依赖前，先在 `packages/capacitor` 里运行 `npm ci && npm run build`，因为示例经 `file:` 引用它的构建产物。
 2. `loginContracts` 默认匹配 `['auth.login', 'login']`，`logoutContracts` 默认匹配 `['auth.logout', 'logout']`。应用自定义过程名时传入相应数组。令牌由平台存储管理。
 3. 将 `shell.transport` 交给客户端。新页面能正常工作后再调用 `shell.notifyReady()`，检查 `confirmed`、`activeSlot` 和 `build`。
 
