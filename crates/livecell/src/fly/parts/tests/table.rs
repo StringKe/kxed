@@ -95,8 +95,8 @@ async fn fly_table_inherits_panel_defaults_paginates_syncs_url_and_reloads_sourc
             .assert_see("in-10")
             .assert_dont_see("in-11");
 
-        // 分页表即使没有搜索和筛选，也保留列设置。
-        page.assert_see("kxed-table-column-toggle");
+        // 只有一列，列设置用不上，工具条不为它单独占一行。
+        page.assert_dont_see("kxed-table-column-toggle");
 
         // 翻到第 2 页：同步更新 URL 并保留 market=in。
         let next_page = page
@@ -259,7 +259,6 @@ async fn fly_table_without_pagination_shows_every_row_and_no_pager() {
     // Panel 的每页条数不覆盖关掉分页的表。
     scope_async(PanelDefaults::new().per_page(10), async {
         let page = runtime.test("/all", Viewer::anonymous()).await.unwrap();
-        // 没有搜索、筛选和默认隐藏列，列设置不单独占一行。
         page.assert_see("in-01")
             .assert_see("in-30")
             .assert_dont_see("kxed-table-pagination")

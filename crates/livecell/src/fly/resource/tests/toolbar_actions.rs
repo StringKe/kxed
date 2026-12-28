@@ -136,9 +136,11 @@ async fn exports_without_in_toolbar_stay_in_the_header() {
         .test("/admin/ledger", Viewer::authenticated("alice"))
         .await
         .expect("mount");
-    let (header, toolbar) = split(page.html());
+    let html = page.html();
+    let toolbar = html.find("kxed-table-toolbar\"").expect("toolbar");
+    let (header, table) = html.split_at(toolbar);
     assert!(header.contains("$resource.action.export\""), "{header}");
-    assert!(!toolbar.contains("$resource.action.export"), "{toolbar}");
+    assert!(!table.contains("$resource.action.export"), "{table}");
 }
 
 #[tokio::test]

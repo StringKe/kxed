@@ -58,6 +58,7 @@ async fn frame_precomputes_header_and_row_labels_once_across_many_rows() {
         )
         .stacked_on_narrow()
         .sticky_actions()
+        .with_column_settings()
         .row_actions(Schema::new().component(Button::make("Edit")))
         .column(
             TextColumn::make("name")

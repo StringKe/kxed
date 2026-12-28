@@ -277,10 +277,6 @@ impl FlyTable {
         if !self.tabs.is_empty() {
             table = table.filter_tabs(self.tabs.clone());
         }
-        // 分页表列多，用户要靠列设置收起；判定还要看筛选标签，所以放在它之后。
-        if !self.paginated {
-            table = table.column_settings_only_when_useful();
-        }
         if self.table.has_active_filters() {
             table = table
                 .empty_heading(msg("fly-list-no-match"))

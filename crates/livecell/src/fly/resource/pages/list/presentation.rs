@@ -145,9 +145,6 @@ impl<R: ResourceContract> ListPage<R> {
         if !self.tabs.is_empty() && !self.trash {
             table = table.filter_tabs(self.tabs.clone());
         }
-        if self.embedded_namespace.is_some() {
-            table = table.column_settings_only_when_useful();
-        }
         if self.trash {
             if let Some(back) = self.back_link() {
                 table = table.forbidden_actions([back.variant_default()]);

@@ -20,6 +20,19 @@ pub(super) fn summary_attrs() -> AttrBag {
     )
 }
 
+/// 数据列超过这个数时，作者没写开关也放列设置。
+const WIDE_TABLE_COLUMNS: usize = 8;
+
+/// 作者没写开关时，这张表用不用得上列设置。地址里已带列勾选时也算：旧链接收起的列只能从面板找回来。
+fn useful(frame: &Frame<'_>, columns: &[&Column]) -> bool {
+    let view = &frame.table.view;
+    view.reorderable_columns
+        || view.pinnable_columns
+        || columns.len() > WIDE_TABLE_COLUMNS
+        || columns.iter().any(|column| column.hidden_by_default)
+        || frame.state.query().visible_columns().is_some()
+}
+
 /// 收起的列也要渲染出自己的勾选框：浏览器按 array 形状收集同一条 model 上全部勾中的 value，缺席的列会被当成「取消勾选」而永远回不来。
 pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let table = frame.table;
@@ -29,6 +42,9 @@ pub(super) fn panel(frame: &Frame<'_>, sink: &mut RenderSink<'_>) -> bool {
     let reorder = table.view.reorderable_columns;
     let pinnable = table.view.pinnable_columns;
     let columns = ordered(frame);
+    if table.view.column_settings.is_none() && !useful(frame, &columns) {
+        return false;
+    }
     let visible = columns
         .iter()
         .filter(|column| toggled_on(table, column))

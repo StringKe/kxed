@@ -187,7 +187,7 @@ async fn embedded_relation_isolates_delete_namespace_preserves_relation_query_an
     assert_eq!(parent.rows.lock().unwrap().len(), 2);
 }
 
-/// 页签里的子表上方只有工具条一行：新建并进工具条，页头不渲染；没有搜索与筛选时也不放列设置。
+/// 页签里的子表上方只有工具条一行：新建并进工具条，页头不渲染；列少又没有默认隐藏列，不放列设置。
 #[tokio::test]
 async fn embedded_relation_puts_header_actions_in_the_table_toolbar() {
     let parent = ChildItems::seeded();

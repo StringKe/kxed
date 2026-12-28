@@ -56,6 +56,7 @@ async fn select_all_writes_every_column_at_once_and_reset_greys_out_at_the_decla
 async fn select_all_greys_out_when_every_column_shows_and_the_last_visible_column_is_locked() {
     let all = render(|table| {
         table
+            .with_column_settings()
             .column(TextColumn::make("name"))
             .column(TextColumn::make("email"))
     })
@@ -75,6 +76,7 @@ async fn select_all_greys_out_when_every_column_shows_and_the_last_visible_colum
 
     let kept = render(|table| {
         table
+            .with_column_settings()
             .column(TextColumn::make("name"))
             .column(TextColumn::make("code").always_visible())
     })
@@ -83,4 +85,51 @@ async fn select_all_greys_out_when_every_column_shows_and_the_last_visible_colum
         !kept.contains("disabled data-livecell-debounce"),
         "始终可见的列也算一列：{kept}"
     );
+}
+
+/// 缺省只在用得上时放列设置；搜索框不算理由。
+#[tokio::test]
+async fn column_settings_show_by_default_only_when_they_are_useful() {
+    const PANEL: &str = "field:$table.users.cols";
+    let with_columns = |count: usize| {
+        move |table: Table| {
+            (0..count).fold(table.searchable(), |table, index| {
+                table.column(TextColumn::make(format!("c{index}")))
+            })
+        }
+    };
+
+    assert!(!render(with_columns(8)).await.contains(PANEL));
+    assert!(render(with_columns(9)).await.contains(PANEL));
+    assert!(
+        render(|table| with_columns(2)(table).reorderable_columns())
+            .await
+            .contains(PANEL)
+    );
+    assert!(
+        render(|table| with_columns(2)(table).pinnable_columns())
+            .await
+            .contains(PANEL)
+    );
+    assert!(
+        render(|table| with_columns(2)(table).with_column_settings())
+            .await
+            .contains(PANEL)
+    );
+}
+
+/// 旧链接收起了列时面板要在，否则那一列找不回来。
+#[tokio::test]
+async fn a_link_that_hides_columns_brings_the_panel_back() {
+    let mut state = users(2).await;
+    let context = Render::empty();
+    let html = |state: &crate::sdui::table::TableState| {
+        Table::make(state)
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("email"))
+            .render_schema_to_string(&context.ctx())
+    };
+    assert!(!html(&state).contains("field:$table.users.cols"));
+    state.read_location("/users", Some("users_cols=name"));
+    assert!(html(&state).contains("field:$table.users.cols"));
 }

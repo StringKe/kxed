@@ -13,7 +13,8 @@
 | 表单、动作弹窗与抽屉没有写列数 | 默认变成宽屏两列、窄屏一列。要单列时写 `Schema::columns(1)`，长说明的 `Placeholder` 加 `.column_span_full()`。按单列位置做的截图和走查要重做 | [表单列数](crates/livecell/docs/SDUI-FORMS.md#表单列数) |
 | 列表没有显式指定筛选排布 | 默认由折叠面板改为顶部筛选栏，主行改动即生效、没有「查询」按钮。查大表想先攒条件时改用 `FiltersLayout::Query` | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
 | 列表在手机宽度（36rem 以下）使用 | `Bar` 筛选收进底部抽屉，改完要点「查询」。转成卡片的表格不显示列设置，默认隐藏的列在手机上打不开。窄屏走查与用例要改 | [筛选器](crates/livecell/docs/SDUI-TABLES.md#筛选器) |
-| 详情页有关联子表，或表格开了多选 | 子表的新建和页面动作移到表格工具条，简单子表与自定义页关了分页的简单 `FlyTable` 不再有列设置。选中行后行内操作和单行写入的列控件停用，多选文案写明本页。按页头位置、「全选」或「n selected」查找的测试要改 | [关联子表](crates/livecell/docs/FLY.md#关联-crud-页面)和[批量操作条](crates/livecell/docs/SDUI-TABLES.md#批量操作条) |
+| 表格不超过 8 列，又没有默认隐藏的列 | 不再显示列设置，用户不能自己藏列。要保留写 `Table::with_column_settings()`，按列设置入口查找的用例要改 | [工具栏和列](crates/livecell/docs/SDUI-TABLES.md#工具栏和列) |
+| 详情页有关联子表，或表格开了多选 | 子表的新建和页面动作移到表格工具条。选中行后行内操作和单行写入的列控件停用，多选文案写明本页。按页头位置、「全选」或「n selected」查找的测试要改 | [关联子表](crates/livecell/docs/FLY.md#关联-crud-页面)和[批量操作条](crates/livecell/docs/SDUI-TABLES.md#批量操作条) |
 | `Repeater` 写了自定义 `reorder_action` | 参数 `[index, key, 偏移]` 里的偏移现在可能是任意非零整数，组件要按移动处理，不能只认 ±1。内置的 `$field.reorder` 也从互换改为移动 | [条目排序](crates/livecell/docs/SDUI-FIELDS.md#条目排序) |
 | 页面用了 `Collapse` | 缺省改为同一时刻只展开一个、没有外框；`.accordion()` 已删除，要多开写 `.multiple()`，保留原外观写 `.surface(Surface::Auto)`，总要外框写 `.surface(Surface::Card)` | [框架一致性与行为语义变更](docs/how-to/UPGRADING.md#框架一致性与行为语义变更) |
 | 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更) |
@@ -896,7 +897,8 @@
 
 - **嵌入式子表默认只占工具条一行（`kxed-livecell`：`fly::resource`、`sdui::table`）**。
   - 详情页页签里的列表把新建、回收站切换和全部 `Page` 动作并成一组放在表格工具条右侧，不用写 `in_toolbar()`，超过 3 个时收进「More」。页头只在有说明时渲染。用 `PageSlots` 覆写了 `header`、`actions` 或整块替换 `content` 的列表，默认动作仍在页头。独立列表页不变。
-  - 子表与自定义页关了分页的 `FlyTable` 没有搜索、筛选器、高级搜索、筛选标签和 `hidden_by_default()` 列时默认不放列设置。要放就写新增的 `Table::with_column_settings()`，`reorderable_columns()` 与 `pinnable_columns()` 也照常放。
+
+- **表格的列设置默认只在用得上时出现（`kxed-livecell`：`sdui::table`）**。有 `hidden_by_default()` 列、写了 `reorderable_columns()` 或 `pinnable_columns()`、数据列超过 8 列，或地址里已带 `<表>_cols` 时才放，独立列表、子表和自定义页都按这一条。总要放就写新增的 `Table::with_column_settings()`。见[工具栏和列](crates/livecell/docs/SDUI-TABLES.md#工具栏和列)。
 
 - **表格多选写明范围是本页，选中时停用单行操作（`kxed-livecell`：`sdui::table`）**。
   - 缺省文案改为「已选本页 n 项」「全选本页 n 项」，表头全选框的可访问名称改为「全选本页」。新增键 `sdui-table-selected-page`、`sdui-table-select-page`、`sdui-table-select-page-count`；覆盖过 `sdui-select-all`、`sdui-action-bar-selected` 来改 `Table` 文案的应用改覆盖新键。`List` 与 `CheckboxList` 不变。

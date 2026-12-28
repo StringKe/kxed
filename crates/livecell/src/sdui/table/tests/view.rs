@@ -274,6 +274,7 @@ async fn the_toolbar_puts_search_first_and_settings_last() {
         table
             .searchable()
             .with_density_select()
+            .with_column_settings()
             .column(TextColumn::make("name"))
     })
     .await;
@@ -304,6 +305,7 @@ async fn without_column_settings_drops_the_columns_panel() {
         table
             .without_column_settings()
             .column(TextColumn::make("name"))
+            .column(TextColumn::make("status").hidden_by_default())
     })
     .await;
     assert!(!html.contains("field:$table.users.cols"), "{html}");
