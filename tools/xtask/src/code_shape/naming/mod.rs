@@ -76,11 +76,12 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
     failures
 }
 
-/// 集成测试目录、`tests.rs` 与 `*_tests.rs`；`fixtures/` 下的 consumer 工程也只为测试存在。
+/// 集成测试目录、前端的 `__tests__/`、`tests.rs` 与 `*_tests.rs`；`fixtures/` 下的 consumer 工程也只为测试存在。
 pub(crate) fn is_test_path(path: &str) -> bool {
     let file = path.rsplit('/').next().unwrap_or(path);
     path.starts_with("tests/")
         || path.contains("/tests/")
+        || path.contains("/__tests__/")
         || path.contains("/benches/")
         || path.contains("/fixtures/")
         || file == "tests.rs"

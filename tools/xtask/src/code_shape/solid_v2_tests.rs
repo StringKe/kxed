@@ -199,5 +199,8 @@ fn accepts_solid_v2_imports_comments_and_non_js_files() {
 fn recognizes_tsx_test_files_for_test_line_limit() {
     assert!(is_test_file(Path::new("clients/solid/src/ui.test.tsx")));
     assert!(is_test_file(Path::new("clients/solid/tests/ui.test.tsx")));
+    assert!(is_test_file(Path::new(
+        "crates/livecell/web/src/runtime/dom/__tests__/view-patcher-cases.mjs"
+    )));
     assert!(!is_test_file(Path::new("clients/solid/src/ui.tsx")));
 }

@@ -48,7 +48,7 @@ flowchart TD
 2. 有 ID 时，到同一实例查询 `GET /_debug/traces/{id}`。多实例分流、过期、容量淘汰、清空记录和查看者变化都可能使查询返回 `404`。
 3. 对 HTML 页检查脚本、样式、内容安全策略和挂载节点。Livecell 与 Web SSR 可以在生成文档时插入节点，SSR 可携带本次响应的 nonce。普通 HTML 由中间件在 `</body>` 前补入一次。
 4. 普通页面的补入要求 `text/html`、没有 `Content-Encoding`、有效的 UTF-8、存在结束标签且还没有挂载节点。中间件收集正文后才判断是否超过 16 MiB，这个阈值只控制是否补入脚本。
-5. 对 JSON 接口查看响应头和详情即可。后续 Livecell 的 [HTTP 交互](../../crates/livecell/web/src/transports/http.ts)用 `kxed:debug-trace` 事件传递 ID，[推送响应](../../crates/livecell/src/runtime/outbound/mod.rs)在有调试会话时可携带 `debug_trace_id`。
+5. 对 JSON 接口查看响应头和详情即可。后续 Livecell 的 [HTTP 交互](../../crates/livecell/web/src/runtime/transport/http.ts)用 `kxed:debug-trace` 事件传递 ID，[推送响应](../../crates/livecell/src/runtime/outbound/mod.rs)在有调试会话时可携带 `debug_trace_id`。
 
 ## 插件如何贡献面板
 

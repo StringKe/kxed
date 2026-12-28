@@ -2,7 +2,7 @@
 
 use crate::sdui::{AttrBag, RenderSink, RenderSsr};
 
-/// 载体属性名。取值格式必须与 `web/src/dom/ui-state.ts` 完全一致，任何一侧改名都会让声明与行为静默脱节。
+/// 载体属性名。取值格式必须与 `web/src/runtime/session/ui-state.ts` 完全一致，任何一侧改名都会让声明与行为静默脱节。
 pub const LOADING_ATTRIBUTE: &str = "data-livecell-loading";
 pub const DIRTY_ATTRIBUTE: &str = "data-livecell-dirty";
 pub const OFFLINE_ATTRIBUTE: &str = "data-livecell-offline";

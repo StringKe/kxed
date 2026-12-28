@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
@@ -288,8 +289,8 @@ test('private topic page rejects an anonymous visitor', async () => {
 })
 
 test('runtime and form widgets together stay within the form budget', () => {
-  const runtime = readFileSync(new URL('../../../assets/runtime.js', import.meta.url))
-  const widgets = readFileSync(new URL('../../../assets/kxed-form-widgets.js', import.meta.url))
+  const runtime = readFileSync(ASSETS + 'runtime.js')
+  const widgets = readFileSync(ASSETS + 'kxed-form-widgets.js')
   const bytes = runtime.length + widgets.length
   assert.ok(bytes <= RUNTIME_BYTES_BUDGET, `runtime.js + kxed-form-widgets.js is ${bytes} bytes`)
 })

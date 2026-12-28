@@ -1,5 +1,5 @@
 {
-  "comment": "setPath 合同的共享向量：Rust（schema/store.rs 的 apply_field_operation）与浏览器（dom/field-value.ts 的 setPath）各读同一份断言。每个 case 从空 store 开始，按 steps 顺序应用 path=value 并断言 store 相等。",
+  "comment": "setPath 合同的共享向量：Rust（schema/store.rs 的 apply_field_operation）与浏览器（web/src/runtime/session/page-restore.ts 的 setPath）各读同一份断言。每个 case 从空 store 开始，按 steps 顺序应用 path=value 并断言 store 相等。",
   "cases": [
     {
       "name": "scalar_top_level",

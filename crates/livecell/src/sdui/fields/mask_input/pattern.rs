@@ -1,5 +1,5 @@
 //! mask 语法：`9` 数字、`a` 字母、`*` 任意非控制字符，`\` 让下一个字符成为字面量，其余字符都是字面量。
-//! 浏览器插件 `extensions/pin-mask.ts` 按同一语法格式化，服务端这里只接受完整匹配。
+//! 浏览器插件 `web/src/components/input/pin-mask.ts` 按同一语法格式化，服务端这里只接受完整匹配。
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Slot {

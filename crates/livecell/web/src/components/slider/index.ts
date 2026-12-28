@@ -1,0 +1,1 @@
+export { customSliderNumberPlugin } from './slider'

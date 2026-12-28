@@ -5,6 +5,16 @@
   "description": "Browser runtime for kxed Livecell server-driven UI, DOM morphing, and event transport",
   "license": "MIT",
   "type": "module",
+  "imports": {
+    "#foundation/*": "./src/foundation/*.ts",
+    "#runtime/behavior/globals": "./src/runtime/behavior/globals.d.ts",
+    "#runtime/*": "./src/runtime/*.ts",
+    "#components/*": "./src/components/*/index.ts",
+    "#patterns/*": "./src/patterns/*/index.ts",
+    "#shell/*": "./src/shell/*/index.ts",
+    "#sdk": "./src/sdk/index.ts",
+    "#tests/*": "./tests/support/*.mjs"
+  },
   "scripts": {
     "build": "vp run bundle",
     "check": "vp check",

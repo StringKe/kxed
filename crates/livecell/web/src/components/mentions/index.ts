@@ -1,0 +1,1 @@
+export { mentionsPlugin } from './mentions'

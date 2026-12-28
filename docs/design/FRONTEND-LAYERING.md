@@ -196,14 +196,23 @@ components/menu/
 
 反向引用和绕过 `index.ts` 的引用由 lint 报错。当前安装的 oxlint 支持 `no-restricted-imports` 和 `import/no-cycle`，已用样例确认能拦下。
 
-现有代码违反这个方向，要先改掉：
+第 2 步要解开的反向引用：
 
 | 位置 | 问题 | 处理 |
 | --- | --- | --- |
-| `crates/livecell/web/src/assets/builtin.ts` | 写死组件名，判断脚本属于哪个包 | 由各入口注册时声明 |
-| `crates/livecell/web/src/dom/scroll-lock.ts` | 写死弹窗、抽屉、筛选抽屉的类名 | 组件打开时自行登记 |
-| `crates/livecell/web/src/dom/toast.ts`、`ui-state.ts` 等 | 引用组件层的通知退场代码 | 移到 `runtime/ui` |
-| `crates/livecell/web/src/transports/sse-*.ts` | 引用外部客户端目录里的类型和重试逻辑 | 移到 `runtime/transport` |
+| `crates/livecell/web/src/runtime/transport/bundles.ts` | 写死组件名，判断脚本属于哪个包 | 声明写在 `crates/livecell/web/src/entries/component-bundles.ts`，由入口传入 |
+| `crates/livecell/web/src/runtime/dom/scroll-lock.ts` | 写死弹窗、抽屉、筛选抽屉的类名 | 组件注册时登记到共用的弹窗栈 |
+| `crates/livecell/web/src/runtime/ui/toast.ts`、`ui-state.ts` 等 | 引用组件层的通知退场代码 | 退场代码放进 `runtime/ui` |
+| `crates/livecell/web/src/runtime/transport/sse-*.ts` | 引用外部客户端目录里的类型和重试逻辑 | 类型和重试逻辑放进 `runtime/transport` |
+
+导入写法：
+
+- 同一目录写 `./x`，跨目录写 `#` 开头的别名，`src` 里不写 `../`。`__tests__/` 引用被测目录时写 `../x`。
+- 别名登记在 `crates/livecell/web/package.json` 的 `imports`，Node、TypeScript、Vitest 和打包器都直接识别，不在 `tsconfig.json` 或 `vite.config.ts` 里重复配置。
+- `#components/x`、`#patterns/x`、`#shell/x` 只指向该目录的 `index.ts`，绕过入口的别名写不出来。`#runtime/dom/node`、`#foundation/x` 写到文件。
+- `entries` 没有别名，只有测试可以引用它。
+- 别名拼错时打包器默认只警告并打出坏包，所以打包开启 `failOnWarn`。
+- 字符串路径不能用别名，测试读样式和产物时从 `crates/livecell/web/tests/support/paths.mjs` 取绝对路径。
 
 ### 4.3 类与函数
 

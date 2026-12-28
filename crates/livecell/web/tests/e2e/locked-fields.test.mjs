@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buffer } from 'node:stream/consumers'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { WEB } from '#tests/paths'
 import { MODES, computed, launch, open, tokenColor, within } from './support.mjs'
 
 // /components 上锁定的集合、文本与选择类字段：按 DOM 属性、计算样式与真实点击和按键核对锁定不可绕过、外观随状态区分。
@@ -54,7 +55,7 @@ test('locked collections offer no collection buttons and large fields grow their
     assert.equal(await file.locator('a[download="contract.pdf"]').count(), 1, 'the existing file keeps its download link')
     const [download] = await Promise.all([page.waitForEvent('download'), file.locator('a[download]').click()])
     assert.equal(download.suggestedFilename(), 'contract.pdf')
-    const expected = readFileSync(new URL('../../../../../examples/livecell-foundation/assets/contract.pdf', import.meta.url))
+    const expected = readFileSync(WEB + '../../../examples/livecell-foundation/assets/contract.pdf')
     assert.deepEqual(await buffer(await download.createReadStream()), expected)
     const emails = field('shipped_lines').locator('input[name$=".email"]')
     assert.equal(await emails.count(), 2)

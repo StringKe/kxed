@@ -234,6 +234,7 @@ fn is_test_file(path: &Path) -> bool {
         .unwrap_or("");
     text.starts_with("tests/")
         || text.contains("/tests/")
+        || text.contains("/__tests__/")
         || text.contains("/e2e/")
         || file_name == "tests.rs"
         || file_name.ends_with("_tests.rs")

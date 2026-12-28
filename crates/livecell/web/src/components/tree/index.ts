@@ -1,0 +1,1 @@
+export { treePlugin } from './tree'

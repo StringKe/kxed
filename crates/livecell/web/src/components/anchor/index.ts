@@ -1,0 +1,1 @@
+export { anchorPlugin } from './anchor'

@@ -1,0 +1,1 @@
+export { passkeyPlugin } from './passkey'

@@ -1,5 +1,5 @@
 //! 自定义时间选择面板：供 `TimePicker` 独立浮层与 `DateTimePicker` 月历底部时间区共用。
-//! 不渲染浏览器原生 `<input type="time">` 与 `<datalist>`，由 `custom-color-time.ts` 委托点击合成时间写回隐藏载体。
+//! 不渲染浏览器原生 `<input type="time">` 与 `<datalist>`，由 `web/src/components/color-picker/color-picker.ts` 委托点击合成时间写回隐藏载体。
 
 mod columns;
 

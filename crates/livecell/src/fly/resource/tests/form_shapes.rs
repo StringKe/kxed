@@ -1,5 +1,5 @@
-//! 各种形状的表单页连同进入它的链接上的占位声明，固定成 `web/tests/unit/fixtures/form-pages.json`。
-//! 浏览器用例 `mixed-form-alignment.test.mjs` 拿它对照占位与实页的首字段位置，所以这份文件必须是服务端当前的输出。
+//! 各种形状的表单页连同进入它的链接上的占位声明，固定成 `web/tests/fixtures/form-pages.json`。
+//! 浏览器用例 `mixed-form-alignment.browser.test.mjs` 拿它对照占位与实页的首字段位置，所以这份文件必须是服务端当前的输出。
 //! 表单页结构有意改变时，带 `KXED_TEST_FORM_PAGES_BLESS=1` 跑本用例重新生成，再跑浏览器用例。
 
 use crate::fly::panel::{Panel, PanelAccess};
@@ -235,7 +235,7 @@ async fn the_browser_fixture_is_what_every_form_shape_renders() {
 
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/web/tests/unit/fixtures/form-pages.json"
+        "/web/tests/fixtures/form-pages.json"
     );
     if std::env::var_os("KXED_TEST_FORM_PAGES_BLESS").is_some() {
         std::fs::write(path, &actual).expect("write fixture");
@@ -243,6 +243,6 @@ async fn the_browser_fixture_is_what_every_form_shape_renders() {
     let committed = std::fs::read_to_string(path).unwrap_or_default();
     assert!(
         committed == actual,
-        "form page markup changed; rerun with KXED_TEST_FORM_PAGES_BLESS=1, then run mixed-form-alignment.test.mjs"
+        "form page markup changed; rerun with KXED_TEST_FORM_PAGES_BLESS=1, then run mixed-form-alignment.browser.test.mjs"
     );
 }

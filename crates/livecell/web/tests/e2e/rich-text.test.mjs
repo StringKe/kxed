@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, axe, launch, open, within } from './support.mjs'
 
-// /editors 的正文：真实渲染的字段、真实上传端点与服务端保存。编辑器自身的行为细节在 tests/unit/richtext-*.test.mjs。
+// /editors 的正文：真实渲染的字段、真实上传端点与服务端保存。编辑器自身的行为细节在 src/components/rich-text/__tests__/。
 const [LIGHT] = MODES
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 let browser

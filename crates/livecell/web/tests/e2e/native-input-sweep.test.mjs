@@ -81,7 +81,7 @@ test('every rendered kxed input hides the browser-supplied clear, step and revea
       await opened.close()
     }
   }
-  // foundation 没有 type=number 的实例（NumberInput 用 type=text），number 由 tests/unit 的孤立样例覆盖。
+  // foundation 没有 type=number 的实例（NumberInput 用 type=text），number 由 src/components/input/__tests__/ 的孤立样例覆盖。
   assert.deepEqual([...compared].sort(), ['password', 'search'], '扫描没有比对到 search 与 password，用例失去意义')
   assert.deepEqual(
     [...types].filter((type) => REPLACED_TYPES.has(type)),

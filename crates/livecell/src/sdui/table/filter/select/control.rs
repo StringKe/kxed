@@ -89,7 +89,7 @@ impl SelectFilter {
         }
         if !filter.is_drafting() {
             select = if self.multiple {
-                // 不挂 live：勾选只改浏览器，下拉收起时整组一次提交（见 `web/src/components/picker.ts`）。
+                // 不挂 live：勾选只改浏览器，下拉收起时整组一次提交（见 `web/src/components/select/picker.ts`）。
                 select.extra_input_attribute(COMMIT_ON_CLOSE, filter.target(&self.key))
             } else {
                 select.live_with(LiveBinding::new().on_change())

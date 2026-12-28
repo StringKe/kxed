@@ -90,7 +90,7 @@ fn browser() -> impl View {
 #### 脚本依赖与失败恢复
 
 - 无页面根节点的 HTTP 页面用 `Layout::head_tags()`。它启用主题、模板方法与内置组件，不建立消息连接。Alpine 必须在运行时之后加载。
-- 浏览器入口为 [index.ts](../web/src/index.ts)。`kxed-form-widgets.js` 提供表单、选择和标签交互，`kxed-sdui-components.js` 提供日期、时间、颜色等控件。首屏需要的脚本在 Alpine 前注册。
+- 浏览器入口为 [runtime.ts](../web/src/entries/runtime.ts)。`kxed-form-widgets.js` 提供表单、选择和标签交互，`kxed-sdui-components.js` 提供日期、时间、颜色等控件。首屏需要的脚本在 Alpine 前注册。
 - 后续渲染复用相同资源键，并发请求共享结果。只有已发布到静态目录的资源使用外部静态地址。
 - 加载失败时，聚焦或点击控件可触发重试。`MaskInput`、`PinInput` 和 `RangePicker` 的显示值与提交值分开。同步脚本失败时保留输入，恢复后需重新提交。
 - 样式、脚本和图标的源码在 `crates/livecell/web/src/`，构建后写入 `crates/livecell/assets/`，Rust 编译时从那里读取。改完源码要重新打包并一起提交，不手改 `assets/`。

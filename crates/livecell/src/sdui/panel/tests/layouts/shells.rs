@@ -288,7 +288,7 @@ fn top_layout_without_app_switcher_still_separates_launcher_and_brand() {
     );
 }
 
-/// 下游页尾是裸文本时也包进元素，与启动器链接并列；`web/tests/unit/sidebar-footer-visible.test.mjs` 用同一结构验证桌面宽度可见。
+/// 下游页尾是裸文本时也包进元素，与启动器链接并列；`web/src/shell/sidebar/__tests__/sidebar-footer-visible.browser.test.mjs` 用同一结构验证桌面宽度可见。
 #[test]
 fn bare_text_sidebar_footer_sits_in_its_own_element_beside_the_launcher_link() {
     for text in ["", "演示数据", "v2.5", "البيانات"] {

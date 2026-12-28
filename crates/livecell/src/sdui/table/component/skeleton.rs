@@ -1,5 +1,5 @@
 //! 点进列表页时内容区占位的形状：页签条、筛选排布、列数、勾选框与缩略图按这张表真实有的部分出，占位到内容之间不跳变。
-//! 描述写成 `list/<排布><筛选框数>.<列数><标记>`，有统计卡片时后面再接 `.<卡片数>`，由 `web/src/dom/route-skeleton.ts` 解析。
+//! 描述写成 `list/<排布><筛选框数>.<列数><标记>`，有统计卡片时后面再接 `.<卡片数>`，由 `web/src/runtime/ui/route-skeleton.ts` 解析。
 
 use super::Table;
 use crate::sdui::RouteSkeleton;

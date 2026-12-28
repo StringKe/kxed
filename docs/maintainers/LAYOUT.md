@@ -51,8 +51,10 @@ crates/                    主包与冒烟测试
     tests/                 Livecell 与 SDUI 集成测试
     web/                   前端工程
       build/               打包入口清单，复制手写文件与第三方文件的脚本
-      src/                 TypeScript 运行时、样式、手写脚本与图标源码
-      tests/unit/          单元测试与真实浏览器组件测试
+      src/                 TypeScript、样式、手写脚本与图标源码；TypeScript 按 runtime、components、patterns、shell、sdk、entries 分层，单元与组件测试在各目录的 `__tests__/`
+      tests/integration/   跨组件测试
+      tests/support/       测试公共代码
+      tests/fixtures/      Rust 导出的页面样本
       tests/e2e/           启动真实服务的端到端回归测试
   runtime/                 运行时（fabric、procedure、task、event、presence、resident）
     assets/                Procedure 浏览器客户端脚本资产

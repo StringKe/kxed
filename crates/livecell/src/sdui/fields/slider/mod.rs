@@ -1,5 +1,5 @@
 //! Slider 字段：Mantine 风格自定义滑块，不渲染浏览器原生 `<input type="range">` 与 `<datalist>`。
-//! 值通过隐藏 `<input type="hidden">` 载体随表单提交并与 Livecell 双向同步，拖拽与键盘步进由 `custom-slider-number.ts` 负责。
+//! 值通过隐藏 `<input type="hidden">` 载体随表单提交并与 Livecell 双向同步，拖拽与键盘步进由 `web/src/components/slider/slider.ts` 负责。
 
 use crate::sdui::schema::{
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure, Size,

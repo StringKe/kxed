@@ -156,7 +156,7 @@ impl TableFilter for NumberRangeFilter {
         push_style(sink, filter_advanced_style());
         let mut group_attrs = AttrBag::new().class("kxed-filter-number-range");
         if !filter.is_drafting() {
-            // 两端按一组提交（见 `web/src/extensions/filter-form.ts`）。
+            // 两端按一组提交（见 `web/src/patterns/filter-bar/filter-form.ts`）。
             group_attrs = group_attrs.data("livecell-number-range", "");
         }
         let min_key = self.min_key();

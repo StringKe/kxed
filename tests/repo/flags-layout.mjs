@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { launchBrowser, openPage } from '../../crates/livecell/web/tests/unit/support/real-browser.mjs'
+import { launchBrowser, openPage } from '../../crates/livecell/web/tests/support/real-browser.mjs'
 
 const source = path => readFileSync(new URL('../../crates/' + path, import.meta.url), 'utf8')
 const styles = ['tokens', 'tokens-components', 'livecell', 'components', 'buttons', 'tables', 'table-view'].map(name =>

@@ -20,7 +20,7 @@ fn rejected_path_vectors_match_the_browser_contract() {
     }
 }
 
-/// `setPath` 合同的 Rust 侧消费：与浏览器 `dom/field-value.ts` 读同一份 `field-store-paths.json` 向量，任一侧偏离即失败。
+/// `setPath` 合同的 Rust 侧消费：与浏览器 `web/src/runtime/session/page-restore.ts` 读同一份 `field-store-paths.json` 向量，任一侧偏离即失败。
 #[test]
 fn applied_path_vectors_match_the_browser_set_path_contract() {
     let fixture: Value = serde_json::from_str(include_str!(
