@@ -74,7 +74,7 @@ pub(super) fn render(
     if interactive {
         root_attrs = root_attrs
             .data("livecell-cascader", &target)
-            .attr("x-on:click.outside", "open = false")
+            .attr("x-on:click.outside", "close()")
             .attr("x-on:keydown.escape", "escape($event)");
     }
     let removable = list_id.as_deref().filter(|_| interactive);
@@ -132,8 +132,8 @@ fn render_trigger(
     );
     attributes = if interactive {
         let attributes = listbox::combobox(attributes, &view.popup_id)
-            .attr("x-on:click", "open = !open")
-            .attr("x-on:keydown.down.prevent", "open = true");
+            .attr("x-on:click", "toggle()")
+            .attr("x-on:keydown.down.prevent", "show()");
         match list_id {
             Some(list_id) => attributes.data("livecell-tag-remove", list_id),
             None => attributes,

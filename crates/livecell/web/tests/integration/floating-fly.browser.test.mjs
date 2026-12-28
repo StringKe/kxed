@@ -56,7 +56,7 @@ async function within(body, run, options = {}) {
 test('real 25-row Fly list page scrolled to bottom flips pagination dropdown upward without transient scrollHeight growth', async () => {
   const rows = Array.from({ length: 28 }, (_, idx) => `<tr class="kxed-table-row"><td class="kxed-table-cell">${idx + 1}</td><td class="kxed-table-cell">AI Reading Record ${idx + 1}</td><td class="kxed-table-cell">Completed</td></tr>`).join('')
   const options = ['10 条/页', '25 条/页', '50 条/页', '100 条/页']
-    .map((label, idx) => `<button id="fly-opt-${idx}" type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="${idx === 1}" data-kxed-value="${[10, 25, 50, 100][idx]}" data-kxed-label="${label}" x-on:click="open = false">${label}</button>`)
+    .map((label, idx) => `<button id="fly-opt-${idx}" type="button" class="kxed-picker-option kxed-select-option" role="option" aria-selected="${idx === 1}" data-kxed-value="${[10, 25, 50, 100][idx]}" data-kxed-label="${label}" x-on:click="close()">${label}</button>`)
     .join('')
   const body = `
     <div class="kxed-fly">
@@ -80,9 +80,9 @@ test('real 25-row Fly list page scrolled to bottom flips pagination dropdown upw
                       <span class="kxed-pagination-total">第 1-25 条，共 100 条</span>
                       <ul class="kxed-pagination-list"><li><a class="kxed-pagination-item" aria-current="page" href="#">1</a></li></ul>
                       <div class="kxed-pagination-size">
-                        <div id="fly-page-size" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select data-kxed-size="sm" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+                        <div id="fly-page-size" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select data-kxed-size="sm" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
                           <input type="hidden" data-kxed-select-input value="25">
-                          <button id="fly-size-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" aria-haspopup="listbox" aria-expanded="false" x-bind:aria-expanded="open" x-on:click="open = !open"><span class="kxed-select-trigger-text" data-kxed-select-label>25 条/页</span></button>
+                          <button id="fly-size-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" aria-haspopup="listbox" aria-expanded="false" x-bind:aria-expanded="open" x-on:click="toggle()"><span class="kxed-select-trigger-text" data-kxed-select-label>25 条/页</span></button>
                           <div id="fly-size-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
                             <div class="kxed-picker-list" role="listbox">${options}</div>
                           </div>
@@ -152,8 +152,8 @@ test('floating dropdown inside .kxed-widgets and transformed ancestor compensate
     <div id="transformed-host" class="kxed-widgets" style="transform:translateZ(0);margin:0 40px;padding:260px 24px 20px;border:2px solid #999">
       <div class="kxed-widget">
         <div class="kxed-pagination-size">
-          <div id="t-sel" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
-            <button id="t-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" x-on:click="open = !open"><span>25 条/页</span></button>
+          <div id="t-sel" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
+            <button id="t-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" x-on:click="toggle()"><span>25 条/页</span></button>
             <div id="t-popup" class="kxed-select-dropdown" x-show="open" x-cloak><div class="kxed-picker-list" role="listbox">${options}</div></div>
           </div>
         </div>
@@ -191,8 +191,8 @@ test('floating dropdown inside .kxed-widgets and transformed ancestor compensate
 test('color picker popup does not stretch to 100vw when floating fixed', async () => {
   const body = `
     <div style="padding:24px">
-      <div id="cp" class="kxed-picker-root" style="width:120px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
-        <button id="cp-trigger" type="button" class="kxed-input kxed-color-swatch-trigger" x-on:click="open = !open">Color</button>
+      <div id="cp" class="kxed-picker-root" style="width:120px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
+        <button id="cp-trigger" type="button" class="kxed-input kxed-color-swatch-trigger" x-on:click="toggle()">Color</button>
         <div id="cp-popup" class="kxed-picker-popup kxed-color-popover" style="width:240px" x-show="open" x-cloak><div>Palette</div></div>
       </div>
     </div>`
@@ -249,8 +249,8 @@ test('dynamic option growth triggers ResizeObserver and flips dropdown upward au
   const body = `
     <div style="height:460px"></div>
     <div style="padding:8px 16px">
-      <div id="dyn-sel" class="kxed-select-panel kxed-picker-root" style="width:200px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
-        <button id="dyn-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="open = !open">Dynamic</button>
+      <div id="dyn-sel" class="kxed-select-panel kxed-picker-root" style="width:200px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
+        <button id="dyn-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="toggle()">Dynamic</button>
         <div id="dyn-popup" class="kxed-select-dropdown" x-show="open" x-cloak>
           <div id="dyn-list" class="kxed-picker-list" role="listbox"><button type="button" class="kxed-picker-option kxed-select-option" role="option">Item 1</button></div>
         </div>
@@ -294,9 +294,9 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
       <aside style="border-right:1px solid #ddd;padding:16px">Sidebar</aside>
       <main style="padding:48px 40px">
         <div style="width:420px">
-          <div id="form-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+          <div id="form-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
             <input type="hidden" class="kxed-input kxed-select" id="platform" name="platform" value="meta">
-            <div id="form-sel-trigger" class="kxed-input kxed-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open">
+            <div id="form-sel-trigger" class="kxed-input kxed-select-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" tabindex="0" x-bind:aria-expanded="open" x-on:click="toggle()">
               <span data-livecell-selected-label="platform">Meta CAPI v25.0</span>
             </div>
             <div id="form-sel-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
@@ -309,9 +309,9 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
         </div>
         <div style="height:24px"></div>
         <div style="width:360px">
-          <div id="form-tree" class="kxed-picker-root kxed-tree-select" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+          <div id="form-tree" class="kxed-picker-root kxed-tree-select" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
             <input type="hidden" class="kxed-input kxed-tree-select" name="dept" value="1">
-            <div id="form-tree-trigger" class="kxed-input kxed-tree-select-trigger" role="combobox" aria-haspopup="tree" aria-expanded="false" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open">
+            <div id="form-tree-trigger" class="kxed-input kxed-tree-select-trigger" role="combobox" aria-haspopup="tree" aria-expanded="false" tabindex="0" x-bind:aria-expanded="open" x-on:click="toggle()">
               <span>Engineering</span>
             </div>
             <div id="form-tree-popup" class="kxed-tree-select-panel" x-show="open" x-cloak>
@@ -363,8 +363,8 @@ test('form Select and TreeSelect ignore hidden .kxed-input carrier, anchor to vi
 test('Cascader releases width lock when multi-column view renders and staged panels stay hidden until positioned', async () => {
   const body = `
     <div style="padding:40px 60px">
-      <div id="cas" class="kxed-picker-root kxed-cascader-root" style="width:220px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
-        <div id="cas-trigger" class="kxed-input" role="combobox" tabindex="0" x-on:click="open = !open">Region</div>
+      <div id="cas" class="kxed-picker-root kxed-cascader-root" style="width:220px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
+        <div id="cas-trigger" class="kxed-input" role="combobox" tabindex="0" x-on:click="toggle()">Region</div>
         <div id="cas-popup" class="kxed-picker-popup" x-show="open" x-cloak>
           <div class="kxed-picker-list" role="listbox"><button type="button" class="kxed-picker-option" role="option">Search hit</button></div>
         </div>

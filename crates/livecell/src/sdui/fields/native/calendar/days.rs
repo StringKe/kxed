@@ -171,7 +171,7 @@ impl Calendar {
                     .data("livecell-params", params.to_string())
             };
             if self.close_on_select {
-                button = button.attr("x-on:click", "open = false");
+                button = button.attr("x-on:click", "close()");
             }
         }
         let day_text = date.day.to_string();

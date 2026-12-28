@@ -5,7 +5,7 @@ mod search_trigger;
 pub(crate) mod simple;
 mod trigger;
 
-use self::options::{no_match_expression, render_options};
+use self::options::render_options;
 use self::search_trigger::{inline_search, render_search_trigger};
 use self::trigger::render_trigger;
 use super::autocomplete::listbox::{ROOT, list_id, picker_style};
@@ -91,18 +91,14 @@ pub(super) fn render_combobox(
     }
     let panel_attrs = panel_attrs
         .attr("x-on:keydown.escape", "escape($event)")
-        .attr("x-on:click.outside", "open=false");
+        .attr("x-on:click.outside", "close()");
     let dropdown_attrs = AttrBag::new()
         .class(SELECT_DROPDOWN.default_classes())
         .attr("x-show", "open")
         .attr("x-cloak", "");
     let has_options = !state.configured_options.is_empty();
-    let local_empty = (has_options && state.searchable && !state.remote_search).then(|| {
-        (
-            no_match_expression(ctx, &state),
-            ctx.sdui("sdui-no-matching-options"),
-        )
-    });
+    let local_empty = (has_options && state.searchable && !state.remote_search)
+        .then(|| ctx.sdui("sdui-no-matching-options"));
     let no_options = !has_options && !state.has_more && !field.loading.get(ctx);
     let loading_msg = field
         .loading
@@ -125,11 +121,11 @@ pub(super) fn render_combobox(
                 <div ..list_attrs>
                     {Lazy::new(|s| render_options(ctx, state_ref, s))}
                 </div>
-                {local_empty.as_ref().map(|(expr, msg)| view! {
+                {local_empty.as_ref().map(|msg| view! {
                     <p
                         class={format!("{} kxed-select-empty", ElementKind::SELECT_STATUS.default_classes())}
                         role="status"
-                        x-show={expr}
+                        x-show="noMatch()"
                         x-cloak=""
                     >
                         {msg}

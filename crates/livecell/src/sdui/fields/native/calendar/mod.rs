@@ -76,7 +76,7 @@ pub(super) fn render_picker(
         .data("livecell-key", format!("date-picker:{}", calendar.name))
         .data("livecell-date-picker", "")
         .attr("x-data", "kxedPicker()")
-        .attr("x-on:click.outside", "open = false")
+        .attr("x-on:click.outside", "close()")
         .attr("x-on:keydown.escape", "escape($event)");
     if let Some(tz) = active_tz {
         root = root.data("livecell-tz", tz);
@@ -283,7 +283,7 @@ impl Calendar {
             .data("livecell-params", json!([self.target, value]).to_string())
             .data("livecell-label", value);
         if self.close_on_select {
-            button = button.attr("x-on:click", "open = false");
+            button = button.attr("x-on:click", "close()");
         }
         button
     }

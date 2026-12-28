@@ -58,7 +58,7 @@ impl DateRangeFilter {
             .data("kxed-range-months", month_json)
             .data("kxed-first-day", "1")
             .attr("x-data", "kxedPicker()")
-            .attr("x-on:click.outside", "open = false")
+            .attr("x-on:click.outside", "close()")
             .attr("x-on:keydown.escape", "escape($event)");
 
         let mut panel_attrs = calendar_popover_motion(AttrBag::new())
@@ -169,7 +169,7 @@ impl DateRangeFilter {
                     .data("start", &from)
                     .data("end", &until)
                     .aria("pressed", if active { "true" } else { "false" })
-                    .attr("x-on:click", "open = false");
+                    .attr("x-on:click", "close()");
                 (btn_attrs, ctx.sdui(preset.i18n_key()))
             })
             .collect();

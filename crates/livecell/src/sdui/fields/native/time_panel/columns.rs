@@ -36,7 +36,7 @@ pub(crate) fn render_presets(
                 .class(TIME_PRESET.default_classes())
                 .aria("selected", if option == display { "true" } else { "false" })
                 .data("kxed-time-preset", option)
-                .attr("x-on:click", "open = false");
+                .attr("x-on:click", "close()");
             if !interactive || out_of_bounds {
                 button = button.boolean("disabled", true);
             }

@@ -88,10 +88,8 @@ fn searchable_select_renders_group_sections_that_hide_with_their_options() {
     assert!(html.contains("class=\"kxed-select-group\""), "{html}");
     assert!(html.contains("kxed-select-group-label"), "{html}");
     assert!(html.contains("kxed-option-description"), "{html}");
-    assert!(
-        html.contains("&quot;Dubai&quot;.toLowerCase().includes(search.toLowerCase())"),
-        "{html}"
-    );
+    assert!(html.contains("x-show=\"matchesGroup($el)\""), "{html}");
+    assert!(html.contains("x-show=\"matches($el)\""), "{html}");
 }
 
 #[test]

@@ -55,7 +55,7 @@ impl TreeSelect {
                 .class(ElementKind::TREE_SELECT.default_classes())
                 .attr("x-data", "kxedPicker()")
                 .attr("x-on:keydown.escape", "escape($event)")
-                .attr("x-on:click.outside", "open=false");
+                .attr("x-on:click.outside", "close()");
             let panel_data = editable.then(|| {
                 let search_label = prepared.search_label();
                 let placeholder = self.search_placeholder.get(&ctx);
@@ -136,10 +136,10 @@ impl TreeSelect {
             trigger = trigger
                 .tabindex(0)
                 .attr("x-bind:aria-expanded", "open")
-                .attr("x-on:click", "open = !open")
-                .attr("x-on:keydown.enter.prevent", "open = !open")
-                .attr("x-on:keydown.space.prevent", "open = !open")
-                .attr("x-on:keydown.arrow-down.prevent", "open = true");
+                .attr("x-on:click", "toggle()")
+                .attr("x-on:keydown.enter.prevent", "toggle()")
+                .attr("x-on:keydown.space.prevent", "toggle()")
+                .attr("x-on:keydown.arrow-down.prevent", "show()");
         }
         if mode != ValueMode::Single && editable {
             trigger = trigger.data("livecell-tag-remove", tag_list_id(name));

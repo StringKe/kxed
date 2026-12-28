@@ -11,10 +11,10 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-const SELECT = `<div class="kxed-select-panel" x-data="kxedPicker()" x-on:click.outside="open = false">
+const SELECT = `<div class="kxed-select-panel" x-data="kxedPicker()" x-on:click.outside="close()">
     <input type="hidden" data-kxed-select-input="" value="">
-    <div id="trigger" class="kxed-select-trigger" role="combobox" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open">All</div>
-    <div class="kxed-select-dropdown" x-show="open"><button type="button" class="kxed-select-option" x-on:click="open = false">A</button></div>
+    <div id="trigger" class="kxed-select-trigger" role="combobox" tabindex="0" x-bind:aria-expanded="open" x-on:click="toggle()">All</div>
+    <div class="kxed-select-dropdown" x-show="open"><button type="button" class="kxed-select-option" x-on:click="close()">A</button></div>
   </div>`
 const TEXT = `<div class="kxed-field" x-data="{}">
     <div class="kxed-field-label">Value</div>

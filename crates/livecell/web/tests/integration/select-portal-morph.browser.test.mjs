@@ -14,9 +14,9 @@ afterAll(async () => {
 const select = (name, value, options) => {
   const path = `$modal:transfer.${name}`
   const label = options.find(([key]) => key === value)[1]
-  return `<div class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open=false">
+  return `<div class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
     <input class="kxed-input kxed-select" data-livecell-bind="field:${path}" id="${path}" type="hidden" name="${path}" value="${value}">
-    <div id="${name}-trigger" class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-bind:aria-expanded="open" x-on:click="open = !open"><span data-livecell-selected-label="${path}">${label}</span></div>
+    <div id="${name}-trigger" class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-bind:aria-expanded="open" x-on:click="toggle()"><span data-livecell-selected-label="${path}">${label}</span></div>
     <div class="kxed-select-dropdown" x-show="open" x-cloak="">
       <div class="kxed-select-list" role="listbox">${options.map(([key, text]) => `<button class="kxed-select-option" type="button" role="option" aria-selected="${key === value}" data-kxed-value="${key}" data-livecell-label="${text}" data-livecell-key="option:${name}:${key}">${text}</button>`).join('')}</div>
     </div>

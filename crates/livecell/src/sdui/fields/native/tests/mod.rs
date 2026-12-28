@@ -252,7 +252,7 @@ fn short_label_lists_fall_back_to_the_builtin_names() {
 
 #[test]
 fn only_date_pickers_close_after_a_date_is_picked_by_default() {
-    const CLOSE: &str = "x-on:click=\"open = false\"";
+    const CLOSE: &str = "x-on:click=\"close()\"";
     let state = || json!({"born": "2026-02-11", "at": "2026-02-11T09:30"});
     assert!(render(state(), DatePicker::make("born")).contains(CLOSE));
     let kept = DatePicker::make("born").close_on_date_selection_if(false);

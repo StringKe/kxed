@@ -56,7 +56,7 @@ fn a_button_trigger_shows_both_dates_and_hidden_state_feeds_one_carrier() {
     assert!(button.contains("id=\"stay\""), "{button}");
     assert!(button.contains("type=\"button\""), "{button}");
     assert!(button.contains("aria-haspopup=\"dialog\""), "{button}");
-    assert!(button.contains("x-on:click=\"open = !open\""), "{button}");
+    assert!(button.contains("x-on:click=\"toggle()\""), "{button}");
     assert!(
         button.contains("data-kxed-range-text=\"start\" data-kxed-placeholder=\"Start date\""),
         "{button}"

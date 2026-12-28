@@ -4,9 +4,6 @@ use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind, Size};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, RenderSsr, view};
 
-const SKIP_CLEAR_TOGGLE: &str =
-    "open = $el.contains($event.target.closest('[data-livecell-click]')) ? false : !open";
-
 /// 收起时显示当前选中项的触发器。可访问名称与 listbox 同指向字段 label。
 pub(super) fn render_trigger(
     field: &Select,
@@ -42,11 +39,10 @@ pub(super) fn render_trigger(
         trigger
             .tabindex(0)
             .attr("x-bind:aria-expanded", "open")
-            // 清除键与标签移除键在触发器里：它们的 click 要冒泡到 document 让 runtime 派发事件，所以不 stop，改由触发器跳过。
-            .attr("x-on:click", SKIP_CLEAR_TOGGLE)
-            .attr("x-on:keydown.enter.prevent", "open = !open")
-            .attr("x-on:keydown.space.prevent", "open = !open")
-            .attr("x-on:keydown.arrow-down.prevent", "open = true")
+            .attr("x-on:click", "toggleFromTrigger($event)")
+            .attr("x-on:keydown.enter.prevent", "toggle()")
+            .attr("x-on:keydown.space.prevent", "toggle()")
+            .attr("x-on:keydown.arrow-down.prevent", "show()")
     };
     if state.multiple {
         let selected_items: Vec<(String, String)> = state

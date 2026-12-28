@@ -259,16 +259,10 @@ fn a_locked_color_picker_locks_its_text_input_and_disables_palette_controls() {
     let readonly = render(ColorPicker::make("pick").readonly());
     assert!(controls(&readonly)[0].contains(" readonly"), "{readonly}");
     assert!(trigger_tag(&readonly).contains(" disabled"), "{readonly}");
-    assert!(
-        !readonly.contains("x-on:focus=\"open = true\""),
-        "{readonly}"
-    );
+    assert!(!readonly.contains("x-on:focus=\"show()\""), "{readonly}");
 
     let disabled = render(ColorPicker::make("pick").disabled());
     assert!(controls(&disabled)[0].contains(" disabled"), "{disabled}");
     assert!(trigger_tag(&disabled).contains(" disabled"), "{disabled}");
-    assert!(
-        !disabled.contains("x-on:focus=\"open = true\""),
-        "{disabled}"
-    );
+    assert!(!disabled.contains("x-on:focus=\"show()\""), "{disabled}");
 }

@@ -148,7 +148,7 @@ impl Walk<'_> {
         let label_class = ElementKind::TREE_LABEL.default_classes();
         let label_click = selects.then(|| state.action(operation));
         let label_params = selects.then_some(params_ref);
-        let close_click = (selects && markup.close_on_select).then_some("open = false");
+        let close_click = (selects && markup.close_on_select).then_some("close()");
 
         view! {
             <div class={row_class}>

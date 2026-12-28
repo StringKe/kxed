@@ -92,7 +92,7 @@ test('filterFormPlugin 放行输入法组合、修饰键与展开中的 combobox
       <input id="combo-open" type="text" role="combobox" aria-expanded="true">
       <div class="kxed-select-open"><input id="sel-open-input" type="text"></div>
       <div class="kxed-select-panel" x-data="kxedPicker({search:''})">
-        <button id="open-sel" type="button" class="kxed-select-trigger" aria-expanded="false" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="open = true">选状态</button>
+        <button id="open-sel" type="button" class="kxed-select-trigger" aria-expanded="false" x-bind:aria-expanded="open ? 'true' : 'false'" x-on:click="show()">选状态</button>
         <div class="kxed-select-dropdown" x-show="open" x-cloak>
           <input id="opt-search" type="search" class="kxed-options-search">
           <button id="opt-1" type="button" class="kxed-select-option">启用</button>
@@ -175,8 +175,8 @@ test('filterFormPlugin 在按 Enter 提交前自动 flush Livecell 防抖草稿�
 })
 
 test('即时排布的多选在下拉收起时提交一次，数值区间在焦点离开整组时两端一次提交', async () => {
-  const picker = `x-data="kxedPicker()" x-on:click.outside="open = false"`
-  const trigger = 'class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open"'
+  const picker = `x-data="kxedPicker()" x-on:click.outside="close()"`
+  const trigger = 'class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()"'
   const body = `
     <main id="lc-p" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">
       <div class="kxed-picker-root" ${picker}>
@@ -246,8 +246,8 @@ test('多选下拉点选项文字或行内空白都是勾选，焦点落到可�
   const option = (id) => `<label id="${id}-row" class="kxed-select-check" style="display:block;width:200px"><input id="${id}" type="checkbox" role="option" value="${id}"><span id="${id}-text">${id}</span></label>`
   const body = `
     <main id="lc-p" tabindex="-1" data-livecell-page="p" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-revision="1" data-livecell-push="none">
-      <div class="kxed-picker-root" x-data="kxedPicker()" x-on:click.outside="open = false">
-        <div id="cycle" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">结算周期</div>
+      <div class="kxed-picker-root" x-data="kxedPicker()" x-on:click.outside="close()">
+        <div id="cycle" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">结算周期</div>
         <div id="panel" class="kxed-select-dropdown" x-show="open" x-cloak>
           <div class="kxed-select-checklist" data-kxed-commit-on-close="field:t.cycle">${option('weekly')}${option('monthly')}</div>
         </div>

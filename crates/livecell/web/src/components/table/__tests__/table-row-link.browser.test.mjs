@@ -43,8 +43,8 @@ const controls = `<tr class="kxed-table-row">
 
 const BODY = `
   <button id="outside" type="button">别处</button>
-  <div class="kxed-picker-root" style="width:120px" x-data="kxedPicker()" x-on:click.outside="open = false">
-    <div id="filter" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">筛选</div>
+  <div class="kxed-picker-root" style="width:120px" x-data="kxedPicker()" x-on:click.outside="close()">
+    <div id="filter" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">筛选</div>
     <div id="filter-panel" class="kxed-select-dropdown" x-show="open" x-cloak><button type="button" role="option">一</button></div>
   </div>
   ${table('linked', row(1, '<a id="link-1" class="kxed-link" data-kxed-row-link="" href="#detail-1">北方渠道</a>') + row(2, '<button id="link-2" type="button" data-kxed-row-link="" data-opened="0">南方渠道</button>'))}

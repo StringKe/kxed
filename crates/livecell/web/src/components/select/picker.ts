@@ -12,9 +12,19 @@ export interface PickerOptions {
 interface PickerState {
   open: boolean
   search: string
+  optionsRevision: number
   init(): void
   destroy(): void
   escape(event: KeyboardEvent): void
+  show(): void
+  close(): void
+  toggle(): void
+  toggleFromTrigger(event: Event): void
+  showFromTrigger(event: Event): void
+  closeOnPick(event: Event): void
+  matches(option: HTMLElement): boolean
+  matchesGroup(group: HTMLElement): boolean
+  noMatch(): boolean
 }
 
 const POPUPS = '.kxed-picker-popup,.kxed-select-dropdown,.kxed-tree-select-panel,.kxed-calendar'
@@ -39,6 +49,18 @@ function findAnchor(root: HTMLElement): HTMLElement {
     if (nested) return nested
   }
   return root
+}
+
+// 清除键与标签移除键在触发器里：它们的 click 要冒泡到 document 让 runtime 派发事件，所以不 stop，由触发器自己跳过。
+function onOwnAction(event: Event): boolean {
+  return event.target instanceof Element && (event.currentTarget as Element).contains(event.target.closest('[data-livecell-click]'))
+}
+
+const OPTIONS = '[role="option"]'
+
+// 本地过滤按 data-livecell-label 比对；搜索词为空时全部命中。
+function labelMatches(option: HTMLElement, search: string): boolean {
+  return search === '' || (option.dataset.livecellLabel ?? '').toLowerCase().includes(search.toLowerCase())
 }
 
 function whenPopupShown(popup: HTMLElement | null, done: (element: HTMLElement) => void, frames = 4) {
@@ -100,9 +122,15 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
   let stopEffect: (() => void) | null = null
   let lifetime: AbortController | undefined
   let commit: ReturnType<typeof commitOnClose> | null = null
+  const anyMatches = (scope: HTMLElement) => {
+    void self.optionsRevision
+    const search = self.search
+    return search === '' || Array.from(scope.querySelectorAll<HTMLElement>(OPTIONS)).some((option) => labelMatches(option, search))
+  }
   return {
     open: false,
     search: options.search ?? '',
+    optionsRevision: 0,
     init() {
       self = this
       const root = self.$el
@@ -119,6 +147,14 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
         if (typeof root.addEventListener === 'function') {
           root.addEventListener('input', onHiddenChange, { signal })
           root.addEventListener('change', onHiddenChange, { signal })
+        }
+        // 本地过滤读选项节点上的标签，Alpine 跟踪不到节点：服务端补丁增删或改名选项后靠版本号重算。
+        if (typeof MutationObserver === 'function') {
+          const options = new MutationObserver(() => {
+            self.optionsRevision += 1
+          })
+          options.observe(root, { subtree: true, childList: true, attributeFilter: ['data-livecell-label'] })
+          signal.addEventListener('abort', () => options.disconnect(), { once: true })
         }
         const alpine = typeof window !== 'undefined' ? window.Alpine : undefined
         if (kxed && typeof alpine?.effect === 'function') {
@@ -204,6 +240,35 @@ export function picker(options: PickerOptions = {}, kxed?: KxedBrowser): Compone
       event.stopPropagation()
       if (event.target instanceof HTMLInputElement && event.target.type === 'search') event.preventDefault()
       self.open = false
+    },
+    show() {
+      self.open = true
+    },
+    close() {
+      self.open = false
+    },
+    toggle() {
+      self.open = !self.open
+    },
+    toggleFromTrigger(event) {
+      self.open = onOwnAction(event) ? false : !self.open
+    },
+    showFromTrigger(event) {
+      self.open = !onOwnAction(event)
+    },
+    // 只有标了 data-kxed-close 的选项点完才收起：Cascader 展开下一级时浮层保持打开。
+    closeOnPick(event) {
+      if (event.target instanceof Element && event.target.closest('[data-kxed-close]')) self.open = false
+    },
+    matches(option) {
+      void self.optionsRevision
+      return labelMatches(option, self.search)
+    },
+    matchesGroup(group) {
+      return anyMatches(group)
+    },
+    noMatch() {
+      return !anyMatches(self.$el)
     },
   }
 }

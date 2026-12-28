@@ -30,9 +30,9 @@ async function within(body, run, options = {}) {
 test('DatePicker closes reliably on Escape during enter transition, after settle and when requestAnimationFrame is stalled', async () => {
   const days = Array.from({ length: 7 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 2}" tabindex="${i === 2 ? 0 : -1}">${i + 1}</button>`).join('')
   const body = `
-    <div id="picker" class="kxed-date-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+    <div id="picker" class="kxed-date-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
       <div class="kxed-input-wrap">
-        <button id="date-btn" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span class="kxed-date-input-text" data-kxed-date-text>2026-04-03</span></button>
+        <button id="date-btn" type="button" class="kxed-input kxed-date-input" x-on:click="toggle()"><span class="kxed-date-input-text" data-kxed-date-text>2026-04-03</span></button>
         <input type="text" hidden data-kxed-carrier value="2026-04-03">
       </div>
       <div id="cal" class="kxed-calendar" data-kxed-calendar-view="day" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">${days}</div>
@@ -105,11 +105,11 @@ test('narrow right-edge triggers align .kxed-select-dropdown and .kxed-tree-sele
   const body = `
     <div style="display:flex;justify-content:flex-end;padding-inline:12px">
       <div id="sel" class="kxed-select-panel kxed-picker-root" style="width:72px" x-data="kxedPicker({search:''})">
-        <button id="sel-btn" type="button" class="kxed-select-trigger" x-on:click="open = !open">Filter</button>
+        <button id="sel-btn" type="button" class="kxed-select-trigger" x-on:click="toggle()">Filter</button>
         <div id="sel-pop" class="kxed-select-dropdown" style="width:220px" x-show="open" x-cloak><button type="button" class="kxed-select-option">Long option text</button></div>
       </div>
       <div id="tree" class="kxed-picker-root kxed-tree-select" style="width:72px;margin-inline-start:8px" x-data="kxedPicker()">
-        <div id="tree-btn" class="kxed-input kxed-tree-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">Tree</div>
+        <div id="tree-btn" class="kxed-input kxed-tree-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">Tree</div>
         <div id="tree-pop" class="kxed-tree-select-panel" style="width:220px" x-show="open" x-cloak><div class="kxed-tree"><div role="treeitem" tabindex="0">Branch node</div></div></div>
       </div>
     </div>`
@@ -134,7 +134,7 @@ test('searchable select intercepts Enter in .kxed-options-search without submitt
   const body = `
     <form id="outer-form">
       <div class="kxed-select-panel" x-data="kxedPicker({search:''})">
-        <button id="open-sel" type="button" class="kxed-select-trigger" x-on:click="open = true">Select</button>
+        <button id="open-sel" type="button" class="kxed-select-trigger" x-on:click="show()">Select</button>
         <div class="kxed-select-dropdown" x-show="open" x-cloak>
           <input id="opt-search" type="search" class="kxed-options-search" />
           <button id="opt-hidden" type="button" class="kxed-select-option" style="display:none">Hidden</button>
@@ -176,7 +176,7 @@ test('calendar supports PageUp/PageDown month flipping and cross-month arrow nav
   const body = `
     <div id="rp" class="kxed-date-picker kxed-range-picker" data-livecell-date-range data-kxed-range-month="2026-04" data-kxed-range-months='["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]' data-kxed-first-day="1" x-data="kxedPicker()">
       <div class="kxed-input-wrap">
-        <button id="rp-open" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span class="kxed-date-input-text kxed-date-range"><span data-kxed-range-text="start">Start</span> to <span data-kxed-range-text="end">End</span></span></button>
+        <button id="rp-open" type="button" class="kxed-input kxed-date-input" x-on:click="toggle()"><span class="kxed-date-input-text kxed-date-range"><span data-kxed-range-text="start">Start</span> to <span data-kxed-range-text="end">End</span></span></button>
         <input type="text" hidden data-kxed-range-part="start" />
         <input type="text" hidden data-kxed-range-part="end" />
       </div>
@@ -271,7 +271,7 @@ test('external Alpine $set() updates custom Select trigger label and option aria
 
       <div id="single-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()">
         <input id="role-hidden" type="hidden" data-livecell-bind="field:role" value="member" />
-        <div class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">
+        <div class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">
           <span id="role-label" data-livecell-selected-label="role">Member</span>
         </div>
         <div class="kxed-select-dropdown" x-show="open" x-cloak>
@@ -283,7 +283,7 @@ test('external Alpine $set() updates custom Select trigger label and option aria
 
       <div id="multi-sel" class="kxed-select-panel kxed-picker-root" x-data="kxedPicker()">
         <input id="tags-hidden" type="hidden" data-livecell-bind="field:tags" data-livecell-value="array" value="a" />
-        <div class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">
+        <div class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">
           <span id="tags-label" class="kxed-select-trigger-text">Alpha</span>
         </div>
         <div class="kxed-select-dropdown" x-show="open" x-cloak>
@@ -325,7 +325,7 @@ test('Select::multiple tag capsule remove button supports click, Backspace and s
       <button id="set-labels" type="button" x-data x-on:click="$set('labels', ['gamma', 'alpha'])">Set Labels</button>
       <div id="tag-sel" class="kxed-select-panel kxed-picker-root" data-kxed-placeholder="Pick labels" x-data="kxedPicker()">
         <input id="labels-hidden" type="hidden" data-livecell-bind="field:labels" data-livecell-value="array" value="alpha,beta" />
-        <div id="tag-trigger" class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">
+        <div id="tag-trigger" class="kxed-input kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">
           <span class="kxed-select-tags">
             <span class="kxed-tag" data-kxed-select-tag="alpha">Alpha<button id="rm-alpha" type="button" class="kxed-tag-close" data-kxed-select-remove-tag="alpha" aria-label="Remove Alpha">×</button></span>
             <span class="kxed-tag" data-kxed-select-tag="beta">Beta<button id="rm-beta" type="button" class="kxed-tag-close" data-kxed-select-remove-tag="beta" aria-label="Remove Beta">×</button></span>
@@ -383,7 +383,7 @@ test('多选筛选打开时聚焦已选项，方向键只移动焦点，空格�
   const body = `
     <div class="kxed-picker-root" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
       <div id="trigger" class="kxed-select-trigger" role="combobox" tabindex="0" aria-label="Status"
-        aria-controls="statuses" aria-haspopup="listbox" x-bind:aria-expanded="open" x-on:keydown.arrow-down.prevent="open = true">Beta</div>
+        aria-controls="statuses" aria-haspopup="listbox" x-bind:aria-expanded="open" x-on:keydown.arrow-down.prevent="show()">Beta</div>
       <div id="statuses" class="kxed-select-dropdown" role="listbox" aria-multiselectable="true" aria-label="Status" x-show="open" x-cloak>${options}</div>
     </div>`
   await within(body, async (page) => {

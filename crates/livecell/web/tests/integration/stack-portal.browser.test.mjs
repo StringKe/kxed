@@ -188,7 +188,7 @@ for (const [picker, field, option, expected] of [
   test(`${picker} retries its directives on pointerdown without deferring or replacing the working Alpine picker`, async () => {
     const fields = `<div data-livecell-${picker} x-data="kxedPicker()">
       ${field}
-      <button id="toggle" x-on:click="open = !open" x-bind:aria-expanded="open">Open</button>
+      <button id="toggle" x-on:click="toggle()" x-bind:aria-expanded="open">Open</button>
       <div x-show="open"><button id="choice" ${option}>Pick</button></div>
     </div>`
     const { page, close, failures } = await openComponents(fields, [widget, asset], widget)

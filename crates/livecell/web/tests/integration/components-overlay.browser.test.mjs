@@ -305,14 +305,14 @@ test('kxedPicker focuses search on open, roams options with arrow keys, isolates
     <div id="dialog" x-data="kxedDisclosure({open:true, trigger:'dt', panel:'dp'})" x-on:keydown.escape.window="escape($event)">
       <button id="dt" type="button" x-ref="dt">dialog</button>
       <div id="dp" role="dialog" x-ref="dp" x-show="open">
-        <div class="kxed-select-panel kxed-picker-root" x-data="kxedPicker({search:''})" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
-          <div id="select-trigger" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="open = !open">Pick</div>
+        <div class="kxed-select-panel kxed-picker-root" x-data="kxedPicker({search:''})" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
+          <div id="select-trigger" class="kxed-select-trigger" role="combobox" tabindex="0" x-on:click="toggle()">Pick</div>
           <div id="select-popup" class="kxed-select-dropdown" x-show="open">
             <input id="select-search" type="search" class="kxed-options-search" x-model="search">
             <div role="listbox">
               <button id="opt-a" type="button" role="option" class="kxed-select-option">Alpha</button>
               <button id="opt-b" type="button" role="option" class="kxed-select-option" disabled>Blocked</button>
-              <button id="opt-c" type="button" role="option" class="kxed-select-option" x-on:click="open = false">Gamma</button>
+              <button id="opt-c" type="button" role="option" class="kxed-select-option" x-on:click="close()">Gamma</button>
             </div>
           </div>
         </div>
@@ -343,7 +343,7 @@ test('calendar grid roams across days with arrow, Home and End keys and skips di
   const days = Array.from({ length: 9 }, (_, i) => `<button id="d${i + 1}" type="button" class="kxed-calendar-day" aria-selected="${i === 1}" tabindex="${i === 1 ? 0 : -1}" ${i === 2 ? 'disabled' : ''}>${i + 1}</button>`).join('')
   const body = `
     <div class="kxed-date-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
-      <div class="kxed-input-wrap"><button id="date-btn" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span data-kxed-date-text>2026-04-02</span></button><input type="text" hidden data-kxed-carrier value="2026-04-02"></div>
+      <div class="kxed-input-wrap"><button id="date-btn" type="button" class="kxed-input kxed-date-input" x-on:click="toggle()"><span data-kxed-date-text>2026-04-02</span></button><input type="text" hidden data-kxed-carrier value="2026-04-02"></div>
       <div id="cal" class="kxed-calendar" data-kxed-calendar-view="day" x-show="open">${days}</div>
     </div>`
   const stops = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#cal [tabindex="0"]'), (cell) => cell.id))
@@ -376,7 +376,7 @@ test('time panel columns hold one tab stop each and move it with arrow, Home and
   const hours = [0, 1, 2, 3].map((h) => `<button id="h${h}" type="button" class="kxed-time-cell" data-kxed-time-part="hour" data-kxed-time-value="0${h}" aria-selected="${h === 0}" tabindex="${h === 0 ? 0 : -1}" ${h === 2 ? 'disabled' : ''}>0${h}</button>`).join('')
   const body = `
     <div class="kxed-date-picker kxed-time-picker" x-data="kxedPicker()" x-on:keydown.escape="escape($event)">
-      <div class="kxed-input-wrap"><button id="time-btn" type="button" class="kxed-input kxed-date-input" x-on:click="open = !open"><span data-kxed-date-text>00:00</span></button></div>
+      <div class="kxed-input-wrap"><button id="time-btn" type="button" class="kxed-input kxed-date-input" x-on:click="toggle()"><span data-kxed-date-text>00:00</span></button></div>
       <div id="tp" class="kxed-picker-popup kxed-time-panel" x-show="open"><div class="kxed-time-col-list">${hours}</div></div>
     </div>`
   const stops = (page) => page.evaluate(() => Array.from(document.querySelectorAll('#tp [tabindex="0"]'), (cell) => cell.id))

@@ -66,9 +66,9 @@ async function placeBelow({ viewport, trigger, panel }) {
 async function sampleClose(leave) {
   const body = `
     <div style="padding:80px 16px">
-      <div id="pick" class="kxed-select-panel kxed-picker-root" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+      <div id="pick" class="kxed-select-panel kxed-picker-root" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
         <input type="hidden" data-kxed-select-input value="1">
-        <button id="pick-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="open = !open"><span data-kxed-select-label>a</span></button>
+        <button id="pick-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="toggle()"><span data-kxed-select-label>a</span></button>
         <div id="pick-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" ${leave ? 'x-transition:leave="kxed-motion-pop-leave"' : ''}>
           <div class="kxed-picker-list" role="listbox"><button type="button" class="kxed-picker-option kxed-select-option" role="option" data-kxed-value="1" data-kxed-label="a">a</button></div>
         </div>
@@ -144,9 +144,9 @@ test('bottom pagination size picker flips upward without growing document scroll
     <div style="height:540px"></div>
     <div style="display:flex;justify-content:flex-end;padding:8px 16px">
       <div class="kxed-pagination-size">
-        <div id="page-size" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
+        <div id="page-size" class="kxed-select-panel kxed-picker-root kxed-select-compact" data-livecell-custom-select x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
           <input type="hidden" data-kxed-select-input value="1">
-          <button id="size-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" x-on:click="open = !open"><span data-kxed-select-label>25 条/页</span></button>
+          <button id="size-trigger" type="button" class="kxed-input kxed-select-trigger kxed-pagination-select" role="combobox" x-on:click="toggle()"><span data-kxed-select-label>25 条/页</span></button>
           <div id="size-popup" class="kxed-select-dropdown" x-show="open" x-cloak x-transition:enter="kxed-motion-pop-enter" x-transition:leave="kxed-motion-pop-leave">
             <div class="kxed-picker-list" role="listbox">${options}</div>
           </div>
@@ -294,15 +294,15 @@ test('top Select opens downward and follows scroll while bottom Select flips upw
   const makeOptions = (prefix) => Array.from({ length: 6 }, (_, i) => `<button type="button" class="kxed-picker-option kxed-select-option" role="option" data-kxed-value="${i}">${prefix} ${i + 1}</button>`).join('')
   const body = `
     <div style="padding:16px">
-      <div id="top-sel" class="kxed-select-panel kxed-picker-root" style="width:240px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
-        <button id="top-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="open = !open">Top Select</button>
+      <div id="top-sel" class="kxed-select-panel kxed-picker-root" style="width:240px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
+        <button id="top-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="toggle()">Top Select</button>
         <div id="top-panel" class="kxed-select-dropdown" x-show="open" x-cloak><div class="kxed-picker-list" role="listbox">${makeOptions('Top')}</div></div>
       </div>
     </div>
     <div style="height:460px"></div>
     <div style="padding:16px">
-      <div id="bot-sel" class="kxed-select-panel kxed-picker-root" style="width:240px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="open = false">
-        <button id="bot-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="open = !open">Bottom Select</button>
+      <div id="bot-sel" class="kxed-select-panel kxed-picker-root" style="width:240px" x-data="kxedPicker()" x-on:keydown.escape="escape($event)" x-on:click.outside="close()">
+        <button id="bot-trigger" type="button" class="kxed-input kxed-select-trigger" role="combobox" x-on:click="toggle()">Bottom Select</button>
         <div id="bot-panel" class="kxed-select-dropdown" x-show="open" x-cloak><div class="kxed-picker-list" role="listbox">${makeOptions('Bottom')}</div></div>
       </div>
     </div>

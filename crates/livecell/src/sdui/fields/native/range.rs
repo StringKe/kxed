@@ -192,7 +192,7 @@ impl RangePicker {
                 .data("kxed-range-months", month_json)
                 .data("kxed-first-day", "1")
                 .attr("x-data", "kxedPicker()")
-                .attr("x-on:click.outside", "open = false")
+                .attr("x-on:click.outside", "close()")
                 .attr("x-on:keydown.escape", "escape($event)");
             if let Some(min) = &min {
                 root = root.data("kxed-range-min", min);

@@ -29,7 +29,7 @@ async function within(body, run) {
 test('searchable select forgets its local search text once the dropdown closes', async () => {
   const body = `
     <div id="sel" class="kxed-select-panel" x-data="kxedPicker({search:''})" x-on:keydown.escape="escape($event)">
-      <button id="open" type="button" class="kxed-select-trigger" x-on:click="open = true">Select</button>
+      <button id="open" type="button" class="kxed-select-trigger" x-on:click="show()">Select</button>
       <div class="kxed-select-dropdown" x-show="open" x-cloak>
         <input id="q" type="search" class="kxed-options-search" x-model="search">
         <button type="button" class="kxed-select-option">Alpha</button>

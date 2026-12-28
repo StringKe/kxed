@@ -94,7 +94,7 @@ pub(super) fn render_picker(
         .data("livecell-time-picker", "")
         .data("kxed-time-mode", "time")
         .attr("x-data", "kxedPicker()")
-        .attr("x-on:click.outside", "open = false")
+        .attr("x-on:click.outside", "close()")
         .attr("x-on:keydown.escape", "escape($event)");
     if let Some(min) = &min {
         root = root.data("kxed-time-min", min);

@@ -77,7 +77,7 @@ fn single_select_shows_the_stored_label_and_a_tree_panel() {
     assert!(html.contains("x-show=\"open\""), "{html}");
     assert!(html.contains("role=\"tree\""), "{html}");
     assert!(
-        html.contains("x-on:click=\"open = false\""),
+        html.contains("x-on:click=\"close()\""),
         "单选选中后收起面板\n{html}"
     );
     assert!(

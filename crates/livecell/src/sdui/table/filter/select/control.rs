@@ -127,7 +127,7 @@ impl SelectFilter {
             .data("livecell-field", "")
             .attr("x-data", "kxedPicker()")
             .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:click.outside", "open=false");
+            .attr("x-on:click.outside", "close()");
         let list_id = format!("{}-listbox", filter.field_name(&self.key));
         let trigger_attrs = AttrBag::new()
             .class(ElementKind::INPUT.default_classes())
@@ -139,10 +139,10 @@ impl SelectFilter {
             .aria("expanded", "false")
             .aria("controls", &list_id)
             .attr("x-bind:aria-expanded", "open")
-            .attr("x-on:click", "open = !open")
-            .attr("x-on:keydown.enter.prevent", "open = !open")
-            .attr("x-on:keydown.space.prevent", "open = !open")
-            .attr("x-on:keydown.arrow-down.prevent", "open = true");
+            .attr("x-on:click", "toggle()")
+            .attr("x-on:keydown.enter.prevent", "toggle()")
+            .attr("x-on:keydown.space.prevent", "toggle()")
+            .attr("x-on:keydown.arrow-down.prevent", "show()");
         let dropdown_attrs = AttrBag::new()
             .attr("id", &list_id)
             .class("kxed-select-dropdown")

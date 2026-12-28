@@ -43,7 +43,7 @@ fn the_date_input_is_a_button_with_formatted_text_and_a_hidden_carrier() {
         "type=\"button\"",
         "aria-haspopup=\"dialog\"",
         "aria-controls=\"born-calendar\"",
-        "x-on:click=\"open = !open\"",
+        "x-on:click=\"toggle()\"",
         "x-bind:aria-expanded=\"open\"",
         "data-livecell-selected-label=\"born\"",
     ] {

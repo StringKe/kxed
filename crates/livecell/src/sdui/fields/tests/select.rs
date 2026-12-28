@@ -8,7 +8,8 @@ fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
         .render_to_string();
     assert!(!local.contains("<select"), "{local}");
     assert!(local.contains("x-model=\"search\""));
-    assert!(local.contains("x-show="));
+    assert!(local.contains("x-show=\"matches($el)\""), "{local}");
+    assert!(local.contains("x-show=\"noMatch()\""), "{local}");
 
     let remote = Select::make("country")
         .options_with(|_| vec![SelectOption::new("gb", "United Kingdom")])
@@ -24,7 +25,8 @@ fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
     assert!(remote.contains("data-livecell-click=\"loadCountries\""));
     assert!(remote.contains("role=\"status\""));
     assert!(remote.contains("United Kingdom"));
-    assert!(!remote.contains("includes(search"));
+    assert!(!remote.contains("x-show=\"matches"));
+    assert!(!remote.contains("noMatch()"));
 }
 
 #[test]

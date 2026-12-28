@@ -148,11 +148,11 @@ impl Autocomplete {
             if interactive {
                 control = listbox::combobox(control, &list_id)
                     .aria("autocomplete", "list")
-                    .attr("x-on:focus", "open = true")
-                    .attr("x-on:click", "open = true")
-                    .attr("x-on:blur", "open = false")
-                    .attr("x-on:input", "open = true")
-                    .attr("x-on:keydown.down", "open = true");
+                    .attr("x-on:focus", "show()")
+                    .attr("x-on:click", "show()")
+                    .attr("x-on:blur", "close()")
+                    .attr("x-on:input", "show()")
+                    .attr("x-on:keydown.down", "show()");
             }
             let input_attrs = control
                 .id(&prepared.name)
@@ -164,7 +164,7 @@ impl Autocomplete {
             let target = ctx.item_path(&prepared.name);
             let popup_data = if interactive {
                 root_attrs = root_attrs
-                    .attr("x-on:click.outside", "open = false")
+                    .attr("x-on:click.outside", "close()")
                     .attr("x-on:keydown.escape", "escape($event)");
                 Some(self.prepare_popup(&ctx, &text))
             } else {

@@ -152,7 +152,7 @@ pub(super) fn render_bar(
                 .data("livecell-click", crate::sdui::FIELD_SELECT)
                 .data("livecell-params", params.to_string())
                 .aria("pressed", if active { "true" } else { "false" })
-                .attr("x-on:click", "open = false");
+                .attr("x-on:click", "close()");
             if !interactive || out_of_bounds {
                 button = button.boolean("disabled", true);
             }

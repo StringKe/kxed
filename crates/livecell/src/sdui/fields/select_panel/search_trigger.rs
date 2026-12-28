@@ -8,10 +8,6 @@ use crate::sdui::fields::select::Select;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, view};
 
-/// 外框点击展开，落在清除键上的点击除外：清除键的 click 要冒泡到 document 由 runtime 派发。
-const OPEN_UNLESS_CLEAR: &str =
-    "open = $el.contains($event.target.closest('[data-livecell-click]')) ? false : true";
-
 /// 可搜索单选且可交互时由它代替普通触发器。
 pub(super) const fn inline_search(state: &ComboboxState<'_>) -> bool {
     state.searchable && !state.multiple && state.interactive
@@ -37,7 +33,7 @@ pub(super) fn render_search_trigger(
         .class(SELECT_TRIGGER.default_classes())
         .class("kxed-select-search-trigger")
         .data("livecell-invalid-for", &target)
-        .attr("x-on:click", OPEN_UNLESS_CLEAR);
+        .attr("x-on:click", "showFromTrigger($event)");
     let mut input = search_attrs(field, ctx, state)
         .merge(&state.list_name)
         .class("kxed-select-search-input")
@@ -54,10 +50,10 @@ pub(super) fn render_search_trigger(
         )
         .data("livecell-selected-label", &target)
         // 只认 Tab 进入，不监听 focus：选中、弹窗打开和补丁后脚本都会把焦点放回这里，那时展开会盖住下面的按钮。
-        .attr("x-on:keyup.tab", "open = true")
-        .attr("x-on:input", "open = true")
-        .attr("x-on:keydown.arrow-down", "open = true")
-        .attr("x-on:keydown.tab", "open = false");
+        .attr("x-on:keyup.tab", "show()")
+        .attr("x-on:input", "show()")
+        .attr("x-on:keydown.arrow-down", "show()")
+        .attr("x-on:keydown.tab", "close()");
     if selected.is_some() {
         input = input.data("kxed-has-value", "");
     }

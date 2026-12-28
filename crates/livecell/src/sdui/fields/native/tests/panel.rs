@@ -210,10 +210,7 @@ fn period_navigation_labels_are_replaceable() {
 fn the_calendar_closes_on_outside_click_and_escape() {
     let open = render(json!({}), DatePicker::make("due").calendar());
     assert!(!open.contains("x-on:focus=\""), "{open}");
-    assert!(
-        open.contains("x-on:click.outside=\"open = false\""),
-        "{open}"
-    );
+    assert!(open.contains("x-on:click.outside=\"close()\""), "{open}");
     assert!(
         open.contains("x-on:keydown.escape=\"escape($event)\""),
         "{open}"

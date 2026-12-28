@@ -58,7 +58,7 @@ pub(crate) fn trigger_base(attrs: AttrBag, panel_id: &str, interactive: bool) ->
     }
     attrs
         .attr("x-bind:aria-expanded", "open")
-        .attr("x-on:click", "open = !open")
+        .attr("x-on:click", "toggle()")
 }
 
 /// 字段的触发按钮：禁用由字段外壳的 `disabled` 呈现，只读不换外观、只换默认光标。

@@ -23,8 +23,7 @@ pub(in crate::sdui::fields) fn tag_list_id(name: &str) -> String {
 pub(in crate::sdui::fields) const OPEN_SCOPE: &str = "kxedPicker()";
 
 /// 只有标了 `data-kxed-close` 的选项在点击后收起浮层，Cascader 展开下一级时浮层保持打开。
-pub(in crate::sdui::fields) const CLOSE_ON_PICK: &str =
-    "open = $event.target.closest('[data-kxed-close]') ? false : open";
+pub(in crate::sdui::fields) const CLOSE_ON_PICK: &str = "closeOnPick($event)";
 
 pub(in crate::sdui::fields) fn picker_style() -> Style {
     crate::sdui::style!(file: "assets/pickers.css")

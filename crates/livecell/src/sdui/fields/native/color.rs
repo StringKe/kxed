@@ -66,7 +66,7 @@ impl ColorPicker {
         let mut trigger = AttrBag::new()
             .attr("type", "button")
             .class(COLOR_TRIGGER.default_classes())
-            .attr("x-on:click", "open = !open")
+            .attr("x-on:click", "toggle()")
             .attr("x-bind:aria-expanded", "open")
             .aria("controls", &popover_id)
             .aria("label", prepared.field().attribute_name(&ctx));
@@ -88,8 +88,8 @@ impl ColorPicker {
         }
         if interactive {
             input = input
-                .attr("x-on:focus", "open = true")
-                .attr("x-on:click", "open = true");
+                .attr("x-on:focus", "show()")
+                .attr("x-on:click", "show()");
         }
 
         let prefix = prepared.field().prefix.as_ref().map(|p| p.get(&ctx));
@@ -140,7 +140,7 @@ impl ColorPicker {
             .data("kxed-sat", format!("{sat:.2}"))
             .data("kxed-val", format!("{val:.2}"))
             .attr("x-data", "kxedPicker()")
-            .attr("x-on:click.outside", "open = false")
+            .attr("x-on:click.outside", "close()")
             .attr("x-on:keydown.escape", "escape($event)");
 
         let swatch_items: Vec<(&'static str, AttrBag)> = PRESET_SWATCHES
