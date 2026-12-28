@@ -114,13 +114,13 @@ fn order(record: &serde_json::Value) -> Infolist {
 | `ListEntry` / `KeyValuesEntry` | 数组渲染为 badge 组（超 `limit` 折叠为 `+N`）。对象渲染为键值表 |
 | `RepeatableEntry` | 对象数组默认嵌套子 `<dl>`。`table()` 切换为紧凑明细表，36rem 以下每行自动堆叠为卡片 |
 | `CodeEntry` / `JsonEntry` | 横向滚动的 `<pre><code>` 代码块与只读 JSON 折叠树，同一张 1px 描边圆角纸面。顶行左端是语言标签（`CodeEntry::syntax(..)` 的值，JSON 固定写 `JSON`），右端是整块复制键；复制键缺省开启，`copyable_if(false)` 关掉。`CodeEntry` 可用 Tab 聚焦后左右滚动，鼠标点按或拖选文字时不显示焦点环 |
-| `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（48rem 起分列，`no_wrap` 强制单行） |
+| `Split` | 按权重将 entry 或任意 `SchemaComponent` 横排（62rem 起分列，`no_wrap` 强制单行） |
 
 - **通用装饰** `Entry` 含 `tooltip`、`url`/`open_in_new_tab`、`align`、`hidden_label`、`default`、`placeholder`、`column_span*`、`copyable`、`text_size(Size)`、`weight`、`color`、`icon`、`badge`（`ToggleColumn` 用 `sdui-toggle-on`/`off`）。
 - **自定义 Entry** 结构体持有 `Entry::new(name, kind)` 并实现 `InfolistEntry`，调用 `entry_builders!` 或 `entry_common_builders!` 生成链式方法。
 - **描述外观**
   - `surface(Surface)` 见[容器外观](SDUI-LAYOUT.md#容器外观)。
-  - 缺省两列、label 在值上方（`DescriptionsLayout::Vertical`），窄屏折成一列；`horizontal()` 改为 label 在值左侧（列宽 7.5rem）。
+  - 缺省两列、label 在值上方（`DescriptionsLayout::Vertical`），窄屏折成一列；`horizontal()` 改为 label 在值左侧（标签列由同列最长的标签决定，封顶 12rem，各列因此不等宽；`label_width` 写固定宽度）。窄屏按所在容器的宽度判断，抽屉与弹窗里看正文区。
   - 支持 `label_width`、`size`（字号档位，缺省 sm）、`density(TableDensity)` 与 `columns*`（写 `--kxed-cols*`、`--kxed-infolist-label-width`）。
 
 ### 统计卡片和图表

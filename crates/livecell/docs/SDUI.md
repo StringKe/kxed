@@ -149,7 +149,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 ### 响应式断点
 
-断点只有 36rem、48rem、62rem、75rem、88rem 五档，单位统一写 `rem`。窄屏布局以 36rem 为界（表格堆叠成卡片、筛选抽屉、通知滑入方向），导航收进抽屉以 48rem 为界。栅格 `_sm`、`_md`、`_lg` 分别从 48rem、62rem、75rem 起生效。`@media` 与 `@container` 的宽度条件只写 `(width < N)` 和 `(width >= N)`，同一档上的两条规则不会同时命中。
+断点只有 36rem、48rem、62rem、75rem、88rem 五档，单位统一写 `rem`。窄屏布局以 36rem 为界（表格堆叠成卡片、筛选抽屉、通知滑入方向），导航收进抽屉以 48rem 为界。栅格 `_sm`、`_md`、`_lg` 分别从 48rem、62rem、75rem 起生效，看的是所在容器的宽度：页面里是 `body`，弹窗与抽屉里是正文区。`@media` 与 `@container` 的宽度条件只写 `(width < N)` 和 `(width >= N)`，同一档上的两条规则不会同时命中。
 
 [表单默认的两列](SDUI-FORMS.md#表单列数)不按断点切换：容器放得下两个 18rem 宽的列就排两列，否则一列。
 
@@ -182,6 +182,15 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | `--kxed-collapse-pad-x` | `var(--kxed-spacing-md)` | 折叠面板的左右内边距。嵌套的折叠面板不继承 |
 | `--kxed-collapse-column-gap` | `var(--kxed-space-3)` | 折叠面板正文的列间距。嵌套的折叠面板不继承 |
 | `--kxed-widgets-track` | `26rem` | 仪表盘卡片一列的最小宽度 |
+| `--kxed-table-pad-x`、`--kxed-table-pad-y` | 密度档的留白 | 表格、列表与带框详情列表单元格的左右、上下留白 |
+| `--kxed-table-border`、`--kxed-table-frame-bg` | `0`、`transparent` | 表格滚动区的外框与底色。后台资源页与仪表盘卡片已经在各自的容器上赋值，要改就写在 `.kxed-resource-page-body` 或 `.kxed-widget-body` 上 |
+| `--kxed-table-radius`、`--kxed-table-inner-radius` | `0px` | 表格外框的圆角，以及贴边单元格的内圆角。内圆角比外圆角小一个边框宽 |
+| `--kxed-query-cols` | `3`，字段少时按字段数 | 查询筛选的列数上限，写在 `.kxed-query-filter` 上 |
+| `--kxed-sidebar-width`、`--kxed-sidebar-collapsed` | Side 布局 `16rem`、Mix 布局 `13.75rem`；`4rem` | 侧栏展开与折叠时的宽度 |
+| `--kxed-sidebar-gap`、`--kxed-navigation-gap` | `var(--kxed-space-4)`，Fly 后台是 `var(--kxed-space-3)` | 侧栏各段的间距、导航分组的间距 |
+| `--kxed-panel-gap` | `var(--kxed-space-5)`，手机宽度 `var(--kxed-space-4)` | 后台内容区的内边距与块间距 |
+| `--kxed-nav-icon-color`、`--kxed-nav-icon-hover`、`--kxed-nav-icon-active` | 跟随条目文字；Fly 后台分别是 `--kxed-muted`、`--kxed-text`、`--kxed-primary-light-color` | 侧栏导航图标的颜色 |
+| `--kxed-page-heading-font-size`、`--kxed-page-heading-line-height` | `xl` 档；Fly 后台是 `lg` 档 | 资源页标题的字号与行高 |
 | `--kxed-badge-white-space`、`--kxed-badge-max-width` | `nowrap`、`none` | 徽章是否换行与最大宽度 |
 | `--kxed-alert-block-size`、`--kxed-alert-pad` | `auto`、`var(--kxed-space-4)` | `Alert` 的高度与内边距 |
 | `--kxed-alert-overflow`、`--kxed-alert-white-space`、`--kxed-alert-text-overflow` | `visible`、`inherit`、`clip` | `Alert` 标题与说明超长时的处理 |
@@ -189,7 +198,7 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | `--kxed-json-inline-size`、`--kxed-json-border`、`--kxed-json-radius`、`--kxed-json-bg` | `auto`、`none`、`0`、`transparent` | JSON 视图的宽度、外框、圆角与底色 |
 | `--kxed-json-pad-top`、`--kxed-json-pad-bottom`、`--kxed-json-pad-start` | `0` | JSON 视图的内边距 |
 
-除标明「只能写在」的两个以外，都可以写在任意外层容器上，对里面全部同类组件生效：
+除标明「只能写在」和「写在」某个元素的以外，都可以写在任意外层容器上，对里面全部同类组件生效。Fly 后台给出的默认值写在 `.kxed-fly` 上，要改就写在 `.kxed-fly` 或它里面的容器上：
 
 ```css
 .checkout-panel {
@@ -398,6 +407,8 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 
 - 第一行是 `@layer foundation, components, patterns, shell;`。
 - 规则都写在 `foundation`、`components`、`patterns`、`shell` 四层之一里。必须留在层外的规则登记在 `css_layers.rs` 的 `UNLAYERED`，登记了却没用到也报错。
+
+菜单另有一份名单（`crates/livecell/src/sdui/menu/contract.rs`），由它生成前端的 `contract.ts`。`menu.css` 里的菜单类名与 `data-kxed-size` 取值要在名单里，名单里的类名也都要有样式（实现见 `css_contract.rs`）。改名单后用 `contract.ts` 第一行的命令重新生成。
 
 ## 样式与资产
 

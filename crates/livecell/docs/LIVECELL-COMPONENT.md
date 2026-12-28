@@ -644,7 +644,7 @@ const ACME_SWATCH_GRID: ElementKind = ElementKind::new("acme-swatch-grid");
 
 ### 9.2 响应式
 
-服务端仅输出栅格列数与跨列 CSS 变量，具体媒体查询与容器查询断点统一由框架 `layout.css` 处理。
+服务端仅输出栅格列数与跨列 CSS 变量，具体断点统一由框架 `layout.css` 处理。断点看所在容器的宽度：页面里是 `body`，弹窗与抽屉里是正文区。
 
 | CSS 变量 | 作用 | Rust 生成入口 |
 | --- | --- | --- |
@@ -860,6 +860,13 @@ const dispose = window.$kxed.registerIsland('echarts', {
 | `morph` 刷新保活 | 比对 `data-livecell-island-hash`：摘要不变则零开销跳过。摘要变化且驱动提供 `update(instance, payload, ctx)` 时原位更新（返回非 `undefined` 则替换实例句柄），未提供 `update` 或 `kind` 切换时先 `unmount` 再重新 `mount` |
 | 自动卸载 | 岛屿节点从文档移除（由 `morph.updated` 与 `MutationObserver` 联合感知）、重新注册同名 `kind`、调用返回的 `dispose()` 或触发 `runtime.destroyed` 时保证恰好执行一次 `unmount(instance, el)` |
 | `ctx.emit(eventName, detail?)` | 将交互事件以 `{ method: eventName, params: [detail], metadata: { island, kind } }` 发回当前 Livecell 服务端组件。当服务端通过 `JsIsland::on_event` 声明了事件白名单时，未声明的事件名会被客户端直接拒绝 |
+| 加载中 | 驱动挂载前，岛屿显示占位 |
+| 失败 | 驱动缺失、脚本加载失败、参数解析失败、`mount` 或 `update` 抛错时，运行时卸载实例，在岛屿位置显示本地化的错误提示，并派发 `livecell:error`。页面其他部分不受影响。参数再次变化或重新注册驱动时重新挂载 |
+| `ctx.fail(error)` | `mount` 或 `update` 返回之后才发现无法渲染时调用，例如异步加载的库没有到，效果与抛错相同 |
+
+驱动要在脚本执行时同步注册。页面加载完 1 秒后仍没有注册的 `kind` 显示错误，之后注册的驱动会撤掉错误并挂载。
+
+内置图表与热力图的参数类型是 `KxedChartPayload` 与 `KxedHeatmapPayload`，写在 `crates/livecell/web/src/runtime/behavior/contract.ts`。
 
 ## 11. 数据与生命周期
 
@@ -925,7 +932,7 @@ impl RecordSource for UserRecords {
 
 ### 13.1 单元级：直接渲染断言
 
-使用 `Schema::render_to_string(&ClosureCtx::empty())` 可脱离 runtime 直接校验外壳结构、槽位 class、错误态属性（`kxed-field-invalid`、`data-livecell-error-for`）与链式 builder 效果：
+使用 `Schema::render_to_string(&ClosureCtx::empty())` 可脱离 runtime 直接校验外壳结构、槽位 class、错误态属性（`aria-invalid`、没有 `hidden` 的 `data-livecell-error-for` 错误行）与链式 builder 效果：
 
 <!-- 不编译：测试模块接在 1.3 节 src/main.rs 末尾，引用其中的 Duration -->
 ```rust,ignore

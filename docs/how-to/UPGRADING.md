@@ -391,6 +391,93 @@ rg -n -e '--kxed-(button-height|surface-pad|card-pad|collapse-pad-x|collapse-col
 | `--kxed-offline-notice-block-size` | 已删除 | 断线条的高度改用 `--kxed-alert-block-size` |
 | 同一个元素手写了 `kxed-link` 与 `kxed-button` | 文字色由链接色变成按钮的颜色 | 去掉其中一个类 |
 
+后台外壳与表格的变量另查一遍：
+
+```bash
+rg -n -e '--kxed-(sidebar-width|sidebar-collapsed|panel-gap|head-row-1-height)' -e '--kxed-(muted|text)\s*:'
+```
+
+| 应用里的写法 | 升级后的变化 | 处理 |
+| --- | --- | --- |
+| `--kxed-sidebar-width`、`--kxed-sidebar-collapsed` 写在 `:root`、`.kxed-fly` 或 `PanelTheme::token` 里 | 以前不起作用，现在会改变侧栏宽度 | 不需要就删掉 |
+| 用 `var(--kxed-sidebar-width)`、`var(--kxed-sidebar-collapsed)` 读取 | 取不到值 | 改成 `var(--kxed-sidebar-width, 16rem)`、`var(--kxed-sidebar-collapsed, 4rem)`。需要主列起始位置的读 `--kxed-panel-main-start` |
+| `--kxed-panel-gap` 写在外层容器或 `:root` 上 | 以前不起作用，现在会改变内容区的内边距与块间距，手机宽度也用这个值 | 不需要就删掉 |
+| 用 `var(--kxed-panel-gap)` 读取 | 取不到值 | 改成 `var(--kxed-panel-gap, var(--kxed-panel-gap-size))` |
+| 只在侧栏或顶栏内部改 `--kxed-muted`、`--kxed-text` 等颜色 | 导航图标与租户切换器不再跟着变 | 改写 `--kxed-nav-icon-color`、`--kxed-nav-icon-hover`、`--kxed-nav-icon-active`、`--kxed-tenant-trigger-bd`、`--kxed-tenant-trigger-bg` |
+| 某个区块单独写 `color-scheme` 做深色或浅色 | 区块里的 `--kxed-text`、`--kxed-border` 沿用整页的配色 | 在同一个区块上重新声明这两个变量 |
+
+## 栅格按容器宽度分列
+
+`body` 现在是名为 `kxed` 的尺寸容器。栅格、列表网格、详情与时间线按所在容器的宽度换列：页面里看 `body`，抽屉与弹窗里看正文区。先在应用样式里搜索 `body` 规则和对这些列的覆盖：
+
+```bash
+rg -n -e '^\s*(html,\s*)?body\b' -e 'split\.css' -e 'kxed-query-filter' -e 'kxed-infolist'
+```
+
+| 应用里的写法 | 升级后的变化 | 处理 |
+| --- | --- | --- |
+| `body { overflow-x: hidden }` 或其他 `overflow` | `body` 自己变成滚动容器，页面里吸顶的表头和侧栏失效 | 改写到 `:root` |
+| 只给 `body` 设背景，并去掉了 `:root` 的背景 | 短页面下方露出底色 | 背景改写到 `:root` |
+| 改过 `:root` 的字号 | 换列的位置随之变化，断点的 `rem` 按 `:root` 的字号换算 | 按新的位置检查一遍 |
+| 按文件名引用 `split.css` | 文件不存在 | 去掉它。用到 `infolist.css`、`list.css`、`descriptions.css`、`timeline.css` 的页面同时引用 `layout.css`。使用默认样式清单的页面不用改 |
+| 横排详情依赖 7.5rem 的标签列或各列等宽 | 标签列由同列最长的标签决定，上限 12rem，各列宽度不同 | 用 `label_width` 写固定的标签宽度 |
+| 给查询筛选的字段写过 `grid-column` | 每列现在有标签与控件两条轨道 | 跨度乘 2 |
+| 覆盖查询筛选字段区的 `grid-template-columns` 来改列数 | 会打乱标签与控件的对齐 | 给 `.kxed-query-filter` 赋 `--kxed-query-cols` |
+
+有常驻滚动条的系统上，断点比原来晚约 15px 触发，因为容器宽度不含滚动条。
+
+## 字段错误态与原生控件颜色
+
+`kxed-field-invalid` 类不再输出。字段外壳的直接子元素里有一条没有 `hidden` 的 `.kxed-error` 时，控件显示为出错。
+
+| 应用里的写法 | 处理 |
+| --- | --- |
+| 样式里的 `.kxed-field-invalid` | 换成 `.kxed-field:has(> .kxed-error:not([hidden]))` |
+| 自己写的控件要跟着变红 | 直接读字段外壳给出的变量，写法见下 |
+| 测试断言这个类 | 改成断言错误行没有 `hidden` |
+| 脚本判断字段有没有出错 | 查控件的 `aria-invalid` |
+
+```css
+.my-control {
+  border-color: var(--kxed-field-border, var(--kxed-control-border));
+  color: var(--kxed-field-text, inherit);
+}
+
+.my-control:focus {
+  border-color: var(--kxed-field-ring, var(--kxed-ring));
+}
+```
+
+可读的变量是 `--kxed-field-border`、`--kxed-field-ring`、`--kxed-field-text`、`--kxed-field-placeholder`、`--kxed-field-icon`，字段没有出错时取回退值。
+
+`input` 与 `progress` 带 `accent-color: var(--kxed-primary)`，取所在容器的主色，没有 kxed 类名的勾选框、单选框、滑块与进度条因此从浏览器默认色变成主色。要保留默认色，给控件自己写 `accent-color: auto`，写在容器上不生效。
+
+## 弹窗打开时锁定背景
+
+弹窗、带遮罩的抽屉、筛选弹窗与抽屉、窄屏侧栏打开时，背景不能聚焦、不能点击、不能滚动。
+
+```bash
+rg -n 'data-kxed-scroll-lock|alertdialog|kxed-modal|kxed-drawer'
+```
+
+| 应用里的写法 | 处理 |
+| --- | --- |
+| 样式或脚本读 `:root[data-kxed-scroll-lock]` | 属性已删除。改成判断弹窗上的 `data-kxed-open`，或读根元素的 `overflow` |
+| 自己拼 `.kxed-modal` 或 `.kxed-drawer` 结构 | 在根上加 `x-bind:data-kxed-open="open"`，抽屉写 `kxedOpen()`，否则打开时不锁背景滚动 |
+| 测试用 `#lc-livecell-leave [role="alertdialog"]` 找离开确认框 | 改成 `#lc-livecell-leave[role="alertdialog"]`，它现在是原生 `<dialog>` |
+| 测试在弹窗打开时点击背景里的元素 | 先关掉弹窗。背景带 `inert`，点击不会命中 |
+
+## Rating、CodeEditor 与吸顶表头的结构
+
+三个组件的 HTML 结构或滚动位置变了，只用内置外观的应用不用改。
+
+| 组件 | 现在的结构 | 处理 |
+| --- | --- | --- |
+| `Rating` | 清除键在最前，分值从低到高 | 样式或脚本依赖倒序的，例如用 `:checked ~ .kxed-rating-star` 点亮，改用 `.kxed-rating-input:checked + .kxed-rating-star, .kxed-rating-star:has(~ .kxed-rating-input:checked)` |
+| `CodeEditor` 的滚动与高度 | 都在外壳 `.kxed-code-editor-wrap` 上 | 读写 textarea 的 `scrollTop`，或给 textarea 写高度的脚本与样式改到外壳 |
+| `CodeEditor::rows()` | 输出为外壳的 `--kxed-editor-rows`，textarea 不再带 `rows` | 手写同样结构的页面在外壳写 `style="--kxed-editor-rows:12"`，并去掉 `x-on:scroll="follow()"` |
+| `max_height` 表格的表头 | 吸顶写在 `.kxed-table-head` 上，`--kxed-head-row-1-height` 已删除 | 改表头格 `top` 或 `z-index` 的样式改写到 `.kxed-table-head` |
+
 ## 默认配色与首屏主题脚本
 
 用 `Layout::theme` 传入的 `PanelTheme::default_mode` 对没有选过配色的用户一直有效，页面加载后不再变回跟随系统。用户选过以后以用户的选择为准，选「跟随系统」也算选过。只写在 `Panel::theme` 上的 `default_mode` 不会输出到页面，要同时传给 `Layout`。
@@ -418,7 +505,7 @@ rg -n -e '--kxed-(button-height|surface-pad|card-pad|collapse-pad-x|collapse-col
 
 ## 选择器控件的页面脚本
 
-下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的开合改由浏览器组件的方法完成，页面和脚本要配套。发版时已经打开的页面仍用旧脚本，局部更新换进新的控件后，点击它们没有反应，控制台会报错，刷新页面后恢复。
+下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的开合，以及表单的保存前确认框，改由浏览器组件的方法完成，页面和脚本要配套。发版时已经打开的页面仍用旧脚本，局部更新换进新的控件后，点击它们没有反应，控制台会报错，刷新页面后恢复。
 
 应用自己写在 `kxedPicker` 作用域里的 `open = true` 这类表达式仍然可用。
 

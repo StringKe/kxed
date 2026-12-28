@@ -165,7 +165,8 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 
 | 组件 | 用途 |
 | --- | --- |
-| `kxedDisclosure` / `kxedPicker({ search })` / `kxedDrawer` / `kxedHover` | 浮层、选择器浮层、弹窗与抽屉的开合、焦点归还及 Tab 陷阱。模态层打开时向 `:root` 写入 `data-kxed-scroll-lock`，锁定背景滚动。`kxedPicker` 的额外行为见表后 |
+| `kxedDisclosure` / `kxedPicker({ search })` / `kxedDrawer` / `kxedHover` | 浮层、选择器浮层、弹窗与抽屉的开合、焦点归还及 Tab 陷阱。模态层打开时停用背景（`inert`），根上写 `data-kxed-open`，样式据此锁定背景滚动。`kxedPicker` 的额外行为见表后 |
+| `kxedFormConfirm` | 保存前确认框：出现即打开，取消、Escape 与点遮罩都等于点取消按钮 |
 | `kxedMenu`、`kxedSubmenu` / `kxedSearch` | 菜单（保留 `data-livecell-menu`）与搜索候选列表的键盘导航选择。`kxedSearch` 提供 `first()`、`last()`、`activeId()`，供 `aria-activedescendant` 绑定 |
 | `kxedSidebar` / `kxedNavGroup` / `kxedTopnav` / `kxedTabsBar` / `kxedTabGroups` | 侧栏与抽屉切换（Fly 写 `kxed-sidebar:<panel id>`）、分组折叠记忆、顶栏溢出「更多」下拉、多标签溢出渐隐箭头、页签按组筛选 |
 | `kxedNotification` / `kxedCountdown` / `kxedScrollShadow`、`kxedSpoiler` | 通知定时关闭、倒计时、滚动阴影与行动作列测宽及内容折叠 |
@@ -1028,7 +1029,7 @@ impl LiveComponent for Slugger {
 
 - 字段失焦时校验该字段，聚焦后未键入就离开也会校验。正在报错的字段在键入时重新判断，改对后错误消失。
 - 带 `data-livecell-validate` 的提交按钮或表单，发送前校验作用域（最近 `form`、`[data-livecell-validate-scope]` 或页面根）内所有可见字段。有错时不发请求，焦点移到首个出错控件。
-- 错误写入 `<p id="<name>-error" data-livecell-error-for="<路径>">`（标记 `data-livecell-client-error="true"` 与字段根 `kxed-field-invalid`）。若当前已展示服务端错误则不覆盖文案，待下次 morph 由服务端刷新。
+- 错误写入 `<p id="<name>-error" data-livecell-error-for="<路径>">`：去掉 `hidden`，标记 `data-livecell-client-error="true"`，字段外壳由样式按这一行换成危险色。若当前已展示服务端错误则不覆盖文案，待下次 morph 由服务端刷新。
 
 ## 8. 多进程与部署
 

@@ -22,7 +22,11 @@
 | 按文件名引用或覆盖了内置样式，或用过 `kxed-density-compact` 这类旧类 | `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，部分规则换了文件，一批没有组件输出的旧类已删除 | [内置样式文件与旧类的变更](docs/how-to/UPGRADING.md#内置样式文件与旧类的变更) |
 | 应用样式给 `--kxed-button-height`、`--kxed-surface-pad`、`--kxed-card-pad` 这类组件变量赋值，或用 `var()` 读取它们 | 写在外层容器上的值现在会生效并继承到内层；读取时要带默认值 | [组件变量改由外层赋值](docs/how-to/UPGRADING.md#组件变量改由外层赋值) |
 | 后台设置了默认深色或浅色，或登录页、结果页的样式读 `data-kxed-theme` | 没有选过配色的用户一直看到默认配色。跟随系统时属性值是 `system`，只认 `dark` 的样式要补一条 | [默认配色与首屏主题脚本](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本) |
-| 发版时有用户开着页面 | 已打开的页面上，下拉、日期、级联这类选择器可能点击没有反应，刷新后恢复 | [选择器控件的页面脚本](docs/how-to/UPGRADING.md#选择器控件的页面脚本) |
+| 应用样式给 `body` 写了 `overflow` 或背景，或覆盖了栅格、详情、查询筛选的列 | `body` 成为尺寸容器，`overflow-x: hidden` 会让吸顶的表头和侧栏失效，要改写到 `:root`。抽屉和弹窗里的栅格按正文区宽度分列 | [栅格按容器宽度分列](docs/how-to/UPGRADING.md#栅格按容器宽度分列) |
+| 应用样式、脚本或测试用了 `kxed-field-invalid`，或页面里有不带 kxed 类名的勾选框、单选框、滑块与进度条 | 这个类不再输出。原生控件从浏览器默认色变成主题主色 | [字段错误态与原生控件颜色](docs/how-to/UPGRADING.md#字段错误态与原生控件颜色) |
+| 样式、脚本或测试读 `data-kxed-scroll-lock`，自己拼弹窗或抽屉结构，或按 `role="alertdialog"` 查找离开确认框 | 弹窗打开时背景不能操作也不能滚动，锁定改看弹窗上的 `data-kxed-open`。离开确认框换成原生 `<dialog>` | [弹窗打开时锁定背景](docs/how-to/UPGRADING.md#弹窗打开时锁定背景) |
+| 应用改过 `Rating`、`CodeEditor` 或 `max_height` 表格表头的样式，或手写了同样的结构 | `Rating` 选项改为从低到高输出，`CodeEditor` 改由外壳滚动，表头整体吸顶 | [Rating、CodeEditor 与吸顶表头的结构](docs/how-to/UPGRADING.md#ratingcodeeditor-与吸顶表头的结构) |
+| 发版时有用户开着页面 | 已打开的页面上，下拉、日期、级联这类选择器与表单的保存前确认框可能点击没有反应，刷新后恢复 | [选择器控件的页面脚本](docs/how-to/UPGRADING.md#选择器控件的页面脚本) |
 | 有用户使用旧版浏览器 | 最低支持 Chrome 129、Safari 18.4、Firefox 133，更低版本可能出现弹出层错位或样式失效 | [最低浏览器版本](docs/how-to/UPGRADING.md#最低浏览器版本) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
@@ -878,8 +882,30 @@
 
 - **组件的高度、内边距与外框可以在外层容器上用变量调整（`kxed-livecell`：`web`、`assets`），破坏性变更**。名单与默认值见[用变量调整组件](crates/livecell/docs/SDUI.md#用变量调整组件)，迁移见[升级指南](docs/how-to/UPGRADING.md#组件变量改由外层赋值)。没有写过这些变量的应用外观不变。
   - 按钮 `--kxed-button-height`、`--kxed-button-font-size`，输入框 `--kxed-input-border`、`--kxed-input-bg`、`--kxed-input-min-width`，容器 `--kxed-surface-pad`、`--kxed-card-pad`、`--kxed-collapse-pad-x`、`--kxed-collapse-column-gap`、`--kxed-widgets-track`，以及徽章、`Alert`、通知和 JSON 视图的变量。
+  - 表格 `--kxed-table-pad-x`、`--kxed-table-pad-y` 调单元格留白，盖过密度档，列表与带框详情列表同样读它们。`--kxed-table-border`、`--kxed-table-radius`、`--kxed-table-inner-radius`、`--kxed-table-frame-bg` 画表格外框。
+  - 后台外壳 `--kxed-sidebar-width`、`--kxed-sidebar-collapsed`、`--kxed-sidebar-gap`、`--kxed-navigation-gap`、`--kxed-panel-gap`，导航图标 `--kxed-nav-icon-color`、`--kxed-nav-icon-hover`、`--kxed-nav-icon-active`，页面标题 `--kxed-page-heading-font-size`、`--kxed-page-heading-line-height`，租户切换器 `--kxed-tenant-trigger-*`。
   - 组件自己不再声明这些变量，应用样式用 `var()` 读取时要带默认值。
   - 删除 `--kxed-offline-notice-block-size`，断线条的高度改用 `--kxed-alert-block-size`。
+
+- **栅格、列表网格与详情按所在容器的宽度分列（`kxed-livecell`：`web`、`sdui::layouts`、`sdui::infolist`），破坏性变更**。页面里看 `body`，抽屉与弹窗里看正文区，窄抽屉里的详情和卡片列表不再按窗口宽度挤成多列。迁移见[升级指南](docs/how-to/UPGRADING.md#栅格按容器宽度分列)。
+  - `body` 成为名为 `kxed` 的尺寸容器，它的 `overflow` 与背景不再传给窗口。
+  - 横排详情的标签列宽度由同列最长的标签决定，上限 12rem，同列的值左缘对齐。写了 `label_width` 的详情宽度不变。
+  - 交替时间线在窄抽屉里收成单栏，标签列上限 12rem。
+  - 删除 `split.css`，规则在 `layout.css`。
+
+- **字段出错的外观由错误行决定（`kxed-livecell`：`sdui::fields`、`sdui::account`、`web`），破坏性变更**。`.kxed-field` 的直接子元素里有一条没有 `hidden` 的 `.kxed-error`，控件就换成危险色。字段外壳不再输出 `kxed-field-invalid` 类。迁移见[升级指南](docs/how-to/UPGRADING.md#字段错误态与原生控件颜色)。
+  - `Repeater`、`Builder` 这类外层字段报错时，里面没有出错的字段不再一起变红。
+  - `Select`、`TreeSelect` 与 `Cascader` 的占位文字出错时与文本框一样变危险色。代码编辑器出错时外框变红，代码保留语法配色。
+  - 没有 kxed 类名的原生勾选框、单选框、滑块与进度条使用主题主色。
+  - 应用自己写在表格单元格里的 `kxed-input`、`kxed-select`，在没有可编辑列的页面上也有外框。
+
+- **对话框与背景滚动锁（`kxed-livecell`：`web`、`sdui::overlay`、`sdui::table`），破坏性变更**。迁移见[升级指南](docs/how-to/UPGRADING.md#弹窗打开时锁定背景)。
+  - 「离开前确认」与「改动过多」对话框改用原生 `<dialog>`。打开期间整个页面停用，包括通知上的按钮。`role="alertdialog"` 从面板移到根元素。点「离开」后对话框立即消失。
+  - 背景滚动锁由样式按弹窗上的 `data-kxed-open` 判断，根元素不再写 `data-kxed-scroll-lock`。
+
+- **查询筛选的列数与对齐（`kxed-livecell`：`sdui::table`、`web`）**。同一列的控件左缘对齐，标签列宽由内容决定，最长 7rem。容器窄于 36rem 时固定为单列，指定两列或搜索框占位较长时不再挤出窄列。改过这一区列宽的应用样式见[升级指南](docs/how-to/UPGRADING.md#栅格按容器宽度分列)。
+
+- **`--kxed-text` 与 `--kxed-border` 登记为颜色（`kxed-livecell`：`web`）**。脚本读取它们时直接得到当前配色下的颜色。页面里某个子树单独设置 `color-scheme` 时，这两个变量沿用根元素的配色，需要局部换档时在该子树上重新声明这两个变量。
 
 - **选择器控件的开合与本地过滤改由浏览器组件完成（`kxed-livecell`：`sdui::fields`、`sdui::table`、`web`）**。下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的 HTML 里不再拼接赋值表达式和选项文字。发版时已经打开的页面要刷新，见[升级指南](docs/how-to/UPGRADING.md#选择器控件的页面脚本)。
 
@@ -1523,6 +1549,26 @@
 - **默认深色或浅色的后台不再变回跟随系统（`kxed-livecell`：`page`、`web`）**。`PanelTheme::default_mode` 设成深色或浅色时，没有选过配色的用户此前先看到默认配色，脚本加载后又变成系统的配色。迁移见[升级指南](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本)。
   - 跟随系统时，登录页与结果页的 `data-kxed-theme` 是 `system`，页面开着时系统切换深浅色会跟着变。
   - 切换配色时整页一次换完，不再向页面注入 `<style>`。
+
+- **弹窗打开时背景真正停用（`kxed-livecell`：`web`、`sdui::overlay`、`sdui::table`、`sdui::panel`、`fly`）**。
+  - 筛选弹窗、筛选抽屉、窄屏查询面板、保存前确认框、帮助弹窗与窄屏侧栏打开时，背景不能聚焦、不能点击、不能滚动，关闭后恢复。原本就停用的内容保持停用。
+  - 弹窗里的气泡收起后，外层弹窗不再失去背景锁定与 Escape。叠着几层弹窗时，按一次 Escape 只关最上一层。
+  - 帮助弹窗居中显示，此前排在页头里。
+
+- **`max_height` 表格与分组表头（`kxed-livecell`：`sdui::table`、`web`）**。
+  - 设了 `max_height` 的表格改为整个表头吸顶，双行表头不再依赖脚本量高度。`stacked_on_narrow()` 的表格在 36rem 以下转成卡片后，滚动区里的排序链接条也不吸顶。
+  - 分组表头的底色改为不透明，吸顶时不再透出滚过去的行。
+  - 手机上固定列的列宽手柄回到自己的表头格边。
+
+- **行内编辑与半选（`kxed-livecell`：`sdui::table`、`sdui::fields`、`web`）**。带前后缀的行内数字框聚焦时显示主色边框。`Transfer` 的全选框在部分选中时显示横线，此前页面上没有表格时看不出半选。
+
+- **`CodeEditor` 改为外壳滚动（`kxed-livecell`：`sdui::fields`、`web`）**。带行号且代码较长时，外框不再被行号撑高，滚动后行号、代码与光标保持在同一行；横向滚动时行号固定在起始侧。PageUp 与 PageDown 按可见高度移动光标。迁移见[升级指南](docs/how-to/UPGRADING.md#ratingcodeeditor-与吸顶表头的结构)。
+
+- **`Rating` 按分值从低到高输出选项（`kxed-livecell`：`sdui::fields`、`web`）**。清除键排在最前，右方向键与下方向键加分，读屏从低分读起。星星折行时首行从低分排起。迁移见[升级指南](docs/how-to/UPGRADING.md#ratingcodeeditor-与吸顶表头的结构)。
+
+- **岛屿与图表显示加载中和失败状态（`kxed-livecell`：`sdui::widgets`、`web`）**。驱动挂载前显示占位。驱动缺失、脚本加载失败、挂载或更新抛错时，岛屿位置显示本地化的错误提示，页面其他部分不受影响，同时派发 `livecell:error`。驱动异步失败时调用 `ctx.fail(error)`。新增类型 `KxedChartPayload`、`KxedHeatmapPayload`。见[客户端岛屿](crates/livecell/docs/LIVECELL-COMPONENT.md#105-客户端岛屿-jsisland-与-registerisland)。
+
+- **时间线与横排详情的对齐（`kxed-livecell`：`web`）**。时间线的标签长短不一，或末尾有「进行中」项时，圆点与轴线保持在一条竖线上。横排详情的 `Card`、`Filled` 外观里，同一排条目高度不同时，标签格的底色与分隔线撑满整格。
 
 - **`vite plugin` 导出的 `kxed-vite.ts` 与插件源码一致（`kxed-plugins`：`vite`）**。内嵌的文件此前没有包含最新源码。现在 `server/build-id` 清单会写入 `entry`。启用 SSR 或要求 SSR 检查时，找不到入口产物会让构建报错，此前是静默跳过。已经导出过 `kxed-vite.ts` 的工程要重新运行 `vite plugin` 命令。
 

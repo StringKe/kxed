@@ -360,7 +360,7 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> impl RenderSsr + '_ {
   - 步进键 `tabindex="-1"`，键盘用上下方向键步进。
   - `without_controls()` 去掉步进列，方向键仍能步进。只读字段不渲染步进列。
 - **`TextInput` 等宽字** `monospace()` 让输入文字用 `--kxed-font-mono`，适合项目标识、事件编码、目录前缀与文件路径这类逐字符核对的值。
-- **`CodeEditor` 外观** 字号取输入字号减 2px（xs 到 xl 为 10/12/14/16/18px），行高 1.55，上下内边距同多行输入，左右内边距同输入框。
+- **`CodeEditor` 外观** 字号取输入字号减 2px（xs 到 xl 为 10/12/14/16/18px），行高 1.55，上下内边距同多行输入，左右内边距同输入框。`rows()` 决定初始高度，范围是 10rem 到 32rem，用户可以拖拽外框下沿调整。代码超出时整个外框滚动，行号固定在起始侧。
 - **`MaskInput::make(name, mask)`** 掩码中 `9` 为数字、`a` 为 ASCII 字母、`*` 为任意非控制字符，`\` 把下一个字符当字面量。
   - 服务端自动注册 `mask` 规则，要求值匹配掩码。
   - 没写 `placeholder()` 时，掩码占位（如 `(___) ___-____`）在聚焦时显示。
@@ -415,6 +415,7 @@ fn choices() {
 ```
 
 - **`Rating`** 渲染 `role="radiogroup"`，字段值为分数字符串（如 `"3.5"`）。支持 `count(u16)`（默认 5）、`allow_half()`、`allow_clear()`、`color(Color)`、`size(Size)`。
+  - 选项按分值从低到高输出，清除键排在最前。右方向键与下方向键加分，从右到左的页面里左方向键加分。
   - `allow_half()` 把同一颗星裁成两半，起始一半取 n - 0.5，结束一半取 n。悬停任一半，整颗星放大。
   - 设为 `readonly()` 时输出静态 `role="img"`，半颗星是空星上叠一颗只露起始一半的实心星。
 - **`SegmentedControl`** 单选分段控件，支持 `SegmentedOption::icon(PreEscaped<String>)`、单项 `disabled()`/`disabled_if(...)`、`full_width()` 与 `size(Size)`。
