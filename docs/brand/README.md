@@ -23,7 +23,7 @@
 
 图标按 `64×64` 网格绘制，斜边为 `45°`。字标使用路径，显示时无需安装字体。
 
-配色与 [Livecell 颜色变量](../../crates/livecell/web/src/styles/tokens.css)保持一致。
+配色与 [Livecell 颜色变量](../../crates/livecell/web/src/foundation/tokens.css)保持一致。
 
 | 色彩角色 | Hex 色值 | 对应 CSS Token |
 | --- | --- | --- |

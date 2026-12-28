@@ -73,10 +73,10 @@ export default defineConfig({
     singleQuote: true,
     // 样式与手写脚本逐字节复制到 ../assets，格式化会改变下发内容和资源地址里的哈希。
     // Markdown 由 docs-check 管：它要求「不编译」注释紧贴代码围栏，格式化器会在两者之间插空行。
-    ignorePatterns: ['src/styles/**', 'src/scripts/**', 'node_modules/**', '**/*.md'],
+    ignorePatterns: ['src/**/*.css', 'src/scripts/**', 'node_modules/**', '**/*.md'],
   },
   lint: {
-    ignorePatterns: ['src/styles/**', 'node_modules/**'],
+    ignorePatterns: ['src/**/*.css', 'node_modules/**'],
     // 写了 plugins 会覆盖默认集合，前三个就是默认集合。
     plugins: ['typescript', 'unicorn', 'oxc', 'import'],
     jsPlugins: ['./lint/layers.js', './lint/classes.js'],

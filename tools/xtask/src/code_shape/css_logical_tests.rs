@@ -1,7 +1,7 @@
 use crate::code_shape::css_logical;
 use std::path::Path;
 
-const COMPONENT: &str = "crates/livecell/web/src/styles/menu.css";
+const COMPONENT: &str = "crates/livecell/web/src/components/menu/menu.css";
 
 fn count(path: &str, line: &str) -> usize {
     css_logical::failures(Path::new(path), &[line]).len()

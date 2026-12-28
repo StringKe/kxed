@@ -6,9 +6,9 @@ use std::path::Path;
 const SCOPES: &[&str] = &["crates/livecell/web/src/", "examples/fly-tenant/"];
 /// token 与关键帧的唯一来源，字面量只允许出现在这几份里。
 const SOURCES: &[&str] = &[
-    "crates/livecell/web/src/styles/tokens.css",
-    "crates/livecell/web/src/styles/tokens-components.css",
-    "crates/livecell/web/src/styles/motion.css",
+    "crates/livecell/web/src/foundation/tokens.css",
+    "crates/livecell/web/src/foundation/tokens-components.css",
+    "crates/livecell/web/src/foundation/motion.css",
 ];
 const VENDOR: &str = "/assets/vendor/";
 const HEIGHTS: &[&str] = &[
@@ -77,7 +77,7 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
 /// 选择器里的 `:hover` 不会被当成声明。
 fn segment_problems(code: &str) -> Vec<String> {
     if code.contains("@keyframes") {
-        return vec!["defines @keyframes; reuse kxed-fade, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from web/src/styles/motion.css".to_owned()];
+        return vec!["defines @keyframes; reuse kxed-fade, kxed-slide, kxed-pulse, kxed-spin or kxed-stripes from web/src/foundation/motion.css".to_owned()];
     }
     let Some((property, value)) = code.split_once(':') else {
         return Vec::new();

@@ -199,7 +199,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 
 ### 主题 token
 
-[基础与语义变量](../web/src/styles/tokens.css)、[组件变量](../web/src/styles/tokens-components.css)、[动效](../web/src/styles/motion.css)和[配色](../web/src/styles/color.css)分别维护。组件使用 `--kxed-*` 变量。
+[基础与语义变量](../web/src/foundation/tokens.css)、[组件变量](../web/src/foundation/tokens-components.css)、[动效](../web/src/foundation/motion.css)和[配色](../web/src/foundation/color.css)分别维护。组件使用 `--kxed-*` 变量。
 
 | 分类 | 核心变量 | 取值与规则 |
 | --- | --- | --- |

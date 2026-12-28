@@ -139,7 +139,7 @@ fn livecell_css_rules_cover_every_source_file_and_skip_the_copies() {
         let found = css_logical::failures(&path, &["margin-left: 0;"]);
         assert_eq!(found.len(), 1, "{}", path.display());
     }
-    let menu = Path::new("crates/livecell/web/src/styles/menu.css");
+    let menu = Path::new("crates/livecell/web/src/components/menu/menu.css");
     assert!(root.join(menu).is_file());
     assert_eq!(css_tokens::failures(menu, &["color: #fff;"]).len(), 1);
     assert_eq!(

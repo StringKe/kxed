@@ -58,8 +58,10 @@ fn component_css_reports_the_line_and_custom_properties_are_checked() {
         "  margin-block: calc((var(--kxed-line-box-sm) - var(--kxed-icon-button-md)) / 2);",
         "}",
     ];
-    let failures =
-        css_tokens::failures(Path::new("crates/livecell/web/src/styles/menu.css"), &lines);
+    let failures = css_tokens::failures(
+        Path::new("crates/livecell/web/src/components/menu/menu.css"),
+        &lines,
+    );
     let flagged: Vec<_> = failures
         .iter()
         .map(|failure| failure.split(':').nth(1).unwrap())

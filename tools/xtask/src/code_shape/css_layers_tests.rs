@@ -2,8 +2,8 @@ use crate::code_shape::css_layers;
 use crate::support;
 use std::path::Path;
 
-const COMPONENT: &str = "crates/livecell/web/src/styles/menu.css";
-const RESET: &str = "crates/livecell/web/src/styles/livecell.css";
+const COMPONENT: &str = "crates/livecell/web/src/components/menu/menu.css";
+const RESET: &str = "crates/livecell/web/src/foundation/livecell.css";
 const ORDER: &str = "@layer foundation, components, patterns, shell;";
 
 fn flagged(path: &str, lines: &[&str]) -> Vec<String> {

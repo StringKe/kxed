@@ -2,7 +2,7 @@
 
 使用 kxed 搭后台的人只写 Rust，不需要前后端分离。kxed 内部要分开：Rust 声明页面、数据和权限并输出 HTML 结构，前端负责样式和交互，用自己的工具链构建，Rust 只读构建产物。
 
-本文说明目标边界、目录和迁移步骤。第 7 节的第 1 到第 3 步已经实施，其余尚未开始。范围是 `crates/livecell`，以及写有界面类名的 `crates/plugins`。
+本文说明目标边界、目录和迁移步骤。第 7 节的第 1 到第 3 步已经实施，第 4 步搬完了样式目录、还没有格式化，其余尚未开始。范围是 `crates/livecell`，以及写有界面类名的 `crates/plugins`。
 
 每条决定标出依据：
 
@@ -143,7 +143,7 @@ crates/livecell/
     package.json  vite.config.ts  tsconfig.json
     lint/                         自写的 Oxlint 规则
     src/
-      foundation/               设计变量、动效、层顺序
+      foundation/               设计变量、动效、重置、配色
       runtime/
         protocol/ transport/ session/ dom/
         behavior/               Alpine 注册与公共方法
@@ -152,11 +152,12 @@ crates/livecell/
       components/
         button/ field/ input/ select/ upload/ menu/ modal/ tabs/ table/
         rich-text/ code-editor/ chart/
-      patterns/                 筛选栏、批量操作条、资源表单、资源列表
+      patterns/                 筛选栏、批量操作条、资源表单、资源列表、资源页、版本历史
       shell/                    面板、侧栏、顶栏、应用切换、账户页、通行密钥
       sdk/                      给外部页面使用的客户端
-      theme/                    首屏主题脚本与前端页面主题
       entries/                  9 个打包入口与脚本包声明
+      scripts/                  不打包、原样复制的手写脚本：首屏主题、前端页面主题、图表与热力图驱动
+      static/                   原样复制的图标
     tests/                      跨组件与通用测试
       support/                  浏览器启动、页面夹具等公共代码
       fixtures/                 Rust 导出的 HTML 样本
@@ -178,7 +179,9 @@ components/menu/
     menu.test.ts
 ```
 
-没有交互的组件不建 `.ts` 实现文件。
+没有交互的组件不建 `.ts` 实现文件，目录里只有样式。
+
+样式文件名在 `web/src/` 里不能重复：构建时递归收集全部 `.css`，按文件名平铺复制到 `assets/`，重名会让构建失败。
 
 测试按归属放：只涉及一个组件或一个模块的放在它自己的 `__tests__/`，跨组件的和公共代码放 `web/tests/`。`runtime`、`patterns`、`shell` 下的模块同样适用。
 
@@ -186,7 +189,7 @@ components/menu/
 
 - 单个控件放 `components`，几个控件的固定组合放 `patterns`，只有后台外壳使用的放 `shell`。
 - 一个类的基础样式只写在它所属的组件目录。其他组件要调整时，改它提供的 CSS 变量。
-- `fly-polish.css`、`fly-enhancements.css` 这类跨组件补丁文件拆回各组件。
+- `fly-polish.css`、`fly-enhancements.css` 这类跨组件补丁文件拆回各组件。拆开之前分别放在 `shell/admin/` 与 `components/table/`。
 - 同一功能的 Alpine 组件和插件放进同一个目录，例如菜单、页签和上传，不强求合并成一种写法。
 
 ### 4.2 依赖方向
@@ -490,7 +493,7 @@ Alpine 代理的不只是组件对象。页面把 `$kxed` 或 `window.Kxed` 给�
 
 ### 6.1 产物留在 `assets/`
 
-`web/` 放源码，构建结果写回 `assets/`，文件名不变。样式在第一步原样复制。这样做的好处是下列内容不用改：
+`web/` 放源码，构建结果写回 `assets/`，文件名不变，样式原样复制。这样做的好处是下列内容不用改：
 
 - 资源地址，以及浏览器端按 `assets/kxed-*.js` 写死的判断。
 - `livecell.assets.local_dir` 的覆盖文件名。
@@ -562,7 +565,7 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 | 1. 搬源码 | 已实施 | 建 `web/`，搬 `browser/`、手写样式和脚本、`e2e/`，构建写回 `assets/`；合并两份核心样式清单 | 199 个 TypeScript 文件、106 个样式文件、240 个测试文件；`tools/xtask` 的样式检查范围 | 低，产物不变 |
 | 2. 按功能归目录、统一写法 | 已实施 | 源码和测试按功能归目录，拆开混合职责的文件，解开反向依赖，跨目录导入改用别名；按 4.3、4.4 统一类、函数和监听撤销的写法；依赖方向与写法规则都由 `vp check` 检查 | 全部 TypeScript 与测试文件 | 中 |
 | 3. 样式分层 | 已实施 | 全部样式按文件进层，外观不变，结果见 5.3 | 106 个样式文件 | 低 |
-| 4. 样式归目录 | 未开始 | 样式文件搬进各自的组件目录，纳入格式化 | 106 个样式文件 | 低 |
+| 4. 样式归目录 | 目录搬移已完成，格式化未开始 | 样式文件搬进各自的组件目录，文件名与内容不变；再纳入格式化 | 106 个样式文件 | 低 |
 | 5. 拆混合文件 | 未开始 | 拆开 `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 这类混合职责的文件 | 混合职责的样式文件 | 中 |
 | 6. 规则收回与嵌套 | 未开始 | 分散的规则收回归属文件，改成嵌套写法 | 185 个多处定义的类 | 高 |
 | 7. 用新特性简化 | 未开始 | 用门槛内的特性简化样式与脚本：容器查询的列数变量、`:has()` 表达错误态、方向变量、滚动锁交给样式、全局 `[hidden]` 规则、`subgrid`、表头整体吸顶、`dvh` 等 | 样式与相关脚本 | 中 |

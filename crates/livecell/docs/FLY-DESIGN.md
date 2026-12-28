@@ -15,11 +15,11 @@
 
 ## 全局视觉
 
-样式用普通 CSS 和语义类名。颜色、焦点、圆角和阴影取自 [tokens.css](../web/src/styles/tokens.css) 和 [color.css](../web/src/styles/color.css)。`ADMIN_STYLE` 的作用域限于 `.kxed-fly`。
+样式用普通 CSS 和语义类名。颜色、焦点、圆角和阴影取自 [tokens.css](../web/src/foundation/tokens.css) 和 [color.css](../web/src/foundation/color.css)。`ADMIN_STYLE` 的作用域限于 `.kxed-fly`。
 
 | 项目 | 默认值与用法 |
 | --- | --- |
-| 字体 | [Fly 默认样式](../web/src/styles/admin.css)取 `lg` 作页标题、`md` 作区块标题、`sm` 作正文、`xs` 作辅助文字。根字号 16px 时依次为 18、16、14、12px。Fly 正文行高 1.45，通用 SDUI 正文用 `md`、行高 1.55。字重 400、600、700 |
+| 字体 | [Fly 默认样式](../web/src/shell/admin/admin.css)取 `lg` 作页标题、`md` 作区块标题、`sm` 作正文、`xs` 作辅助文字。根字号 16px 时依次为 18、16、14、12px。Fly 正文行高 1.45，通用 SDUI 正文用 `md`、行高 1.55。字重 400、600、700 |
 | 间距 | 关联项 4px，控件间 8px，同组区块 16px，页面区域间 24px |
 | 颜色 | 蓝色用于主操作。成功、警告、错误、信息分别用绿、橙、红、青，配文字或图标。深浅色共用语义变量，`data-kxed-theme` 可指定主题 |
 | 容器 | 默认圆角 `--kxed-radius` 引用 `--kxed-radius-md`（0.5rem）。浅色下页面底色取 `--kxed-canvas`（gray-0），卡片、查询区、表单与详情是白色纸面加 1px 边框，不加阴影；深色下两者本就不同色。最外层带边框的 `Section` 把标题画成通栏标题栏，标题栏与正文之间一条分隔线；嵌套的、`plain` 的和不出标题的 `Section` 不画标题栏。内层分组用分隔线或浅底。浮层用 md 阴影，模态框用 xl |

@@ -8,11 +8,26 @@ const LAYERS: &[&str] = &["foundation", "components", "patterns", "shell"];
 /// 允许留在层外的规则：文件，以及选择器或 at 规则里含有的片段。不进层的普通声明压过全部层，漏进层的规则会盖住别的组件。
 /// Jodit 与 Ace 自己的样式不在层里，覆盖它们的规则进层就失效；`[x-cloak]` 的 `!important` 进底层会压过高层的 `!important`；`@property` 是全局登记，不参与层叠。
 pub(super) const UNLAYERED: &[(&str, &str)] = &[
-    ("crates/livecell/web/src/styles/livecell.css", "[x-cloak]"),
-    ("crates/livecell/web/src/styles/layout.css", "@property"),
-    ("crates/livecell/web/src/styles/tables.css", "@property"),
-    ("crates/livecell/web/src/styles/richtext.css", "jodit"),
-    ("crates/livecell/web/src/styles/richtext-theme.css", "jodit"),
+    (
+        "crates/livecell/web/src/foundation/livecell.css",
+        "[x-cloak]",
+    ),
+    (
+        "crates/livecell/web/src/components/layout/layout.css",
+        "@property",
+    ),
+    (
+        "crates/livecell/web/src/components/table/tables.css",
+        "@property",
+    ),
+    (
+        "crates/livecell/web/src/components/rich-text/richtext.css",
+        "jodit",
+    ),
+    (
+        "crates/livecell/web/src/components/rich-text/richtext-theme.css",
+        "jodit",
+    ),
 ];
 
 pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
