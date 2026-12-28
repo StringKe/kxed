@@ -146,11 +146,9 @@
     return applyFormatters(option, payload.meta);
   }
 
-  /**
-   * @param {HTMLElement} el
+  /** @param {HTMLElement} el
    * @param {import("#runtime/behavior/contract").KxedChartPayload} initialPayload
-   * @param {import("#runtime/behavior/contract").KxedIslandContext} ctx
-   */
+   * @param {import("#runtime/behavior/contract").KxedIslandContext} ctx */
   function mountChart(el, initialPayload, ctx) {
     var host = document.createElement("div");
     host.className = "kxed-chart-canvas";
