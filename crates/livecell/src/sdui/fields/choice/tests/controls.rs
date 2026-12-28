@@ -1,8 +1,8 @@
 use super::super::GridDirection;
 use super::render;
 use crate::sdui::{
-    Checkbox, CheckboxList, CheckboxOption, Color, PreEscaped, Radio, RadioOption, Toggle,
-    ToggleButtonOption, ToggleButtons,
+    Checkbox, CheckboxGroup, CheckboxList, CheckboxOption, Color, PreEscaped, Radio, RadioOption,
+    Toggle, ToggleButtonOption, ToggleButtons,
 };
 use serde_json::json;
 
@@ -197,4 +197,68 @@ fn a_toggle_without_state_decoration_renders_a_bare_control() {
 
     assert!(!html.contains("kxed-toggle-on"), "{html}");
     assert!(!html.contains("--kxed-toggle"), "{html}");
+}
+
+#[test]
+fn choice_groups_link_to_their_field_labels_with_group_roles() {
+    let radio = render(
+        json!({}),
+        Radio::make("plan")
+            .label("Plan")
+            .options([RadioOption::new("a", "A")]),
+    );
+    assert!(radio.contains("id=\"plan-label\""), "{radio}");
+    assert!(radio.contains("aria-labelledby=\"plan-label\""), "{radio}");
+    assert!(radio.contains("role=\"radiogroup\""), "{radio}");
+
+    let flat_list = render(
+        json!({}),
+        CheckboxList::make("roles")
+            .label("Roles")
+            .options([CheckboxOption::new("dev", "Dev")]),
+    );
+    assert!(flat_list.contains("id=\"roles-label\""), "{flat_list}");
+    assert!(
+        flat_list.contains("aria-labelledby=\"roles-label\""),
+        "{flat_list}"
+    );
+    assert!(flat_list.contains("role=\"group\""), "{flat_list}");
+
+    let grouped_list = render(
+        json!({}),
+        CheckboxList::make("perms")
+            .label("Permissions")
+            .groups([CheckboxGroup::new(
+                "Core",
+                [CheckboxOption::new("read", "Read")],
+            )]),
+    );
+    assert!(
+        grouped_list.contains("id=\"perms-label\""),
+        "{grouped_list}"
+    );
+    assert!(
+        grouped_list.contains("aria-labelledby=\"perms-label\""),
+        "{grouped_list}"
+    );
+    assert!(grouped_list.contains("role=\"group\""), "{grouped_list}");
+
+    let toggle_buttons = render(
+        json!({}),
+        ToggleButtons::make("state")
+            .label("State")
+            .options([ToggleButtonOption::new("open", "Open")]),
+    );
+    assert!(
+        toggle_buttons.contains("id=\"state-label\""),
+        "{toggle_buttons}"
+    );
+    assert!(
+        toggle_buttons.contains("aria-labelledby=\"state-label\""),
+        "{toggle_buttons}"
+    );
+    assert!(
+        toggle_buttons.contains("role=\"group\""),
+        "{toggle_buttons}"
+    );
 }

@@ -127,7 +127,10 @@ impl Repeater {
         sink: &mut RenderSink<'_>,
         body: impl RenderSsr,
     ) {
-        let mut attrs = AttrBag::new().class(ElementKind::REPEATER.default_classes());
+        let mut attrs = prepared
+            .labelled(AttrBag::new())
+            .class(ElementKind::REPEATER.default_classes())
+            .role("group");
         attrs = match layout {
             RepeaterLayout::Table => {
                 let table = attrs.class(ElementKind::REPEATER_TABLE.default_classes());

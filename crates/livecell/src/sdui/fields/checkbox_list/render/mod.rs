@@ -84,9 +84,11 @@ impl CheckboxList {
         }
         prepared.register_options(resolved_options.iter().map(|(v, _, _, _)| v.clone()));
 
-        let mut group_attrs = AttrBag::new()
+        let mut group_attrs = prepared
+            .labelled(AttrBag::new())
             .id(format!("{}-options", prepared.name))
-            .class(ElementKind::CHECKBOX_LIST.default_classes());
+            .class(ElementKind::CHECKBOX_LIST.default_classes())
+            .role("group");
         if prepared.is_inline() {
             group_attrs = group_attrs.class(ElementKind::OPTIONS_INLINE.default_classes());
         }
@@ -163,9 +165,11 @@ impl CheckboxList {
         }
         prepared.register_options(registered);
 
-        let mut root_attrs = AttrBag::new()
+        let mut root_attrs = prepared
+            .labelled(AttrBag::new())
             .id(format!("{}-options", prepared.name))
-            .class(ElementKind::CHECKBOX_LIST.default_classes());
+            .class(ElementKind::CHECKBOX_LIST.default_classes())
+            .role("group");
         if searchable {
             root_attrs = root_attrs.attr("x-data", "{search:''}");
         }

@@ -130,11 +130,14 @@ impl ChipGroup {
             }
             items
         };
-        let group_class = CHIP_GROUP.default_classes();
+        let group_attrs = prepared
+            .labelled(AttrBag::new())
+            .class(CHIP_GROUP.default_classes())
+            .role("group");
         let text_class = CHIP_TEXT.default_classes();
         prepared.wrap(
             view! {
-                <div class=group_class>
+                <div ..group_attrs>
                     @for (idx, (item_attrs, input_attrs, label)) in items.iter().enumerate() key=idx {
                         <label ..item_attrs>
                             <input ..input_attrs>

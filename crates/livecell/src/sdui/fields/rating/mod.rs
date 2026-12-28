@@ -103,7 +103,8 @@ impl Rating {
         let field_name = prepared.name.clone();
         let clear_label = allow_clear.then(|| ctx.sdui("sdui-rating-clear"));
         let steps = u32::from(count) * if allow_half { 2 } else { 1 };
-        let mut group = AttrBag::new()
+        let mut group = prepared
+            .labelled(AttrBag::new())
             .class(RATING.default_classes())
             .role("radiogroup");
         if let Some(color) = self.color {

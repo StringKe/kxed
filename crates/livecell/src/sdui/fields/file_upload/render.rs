@@ -95,8 +95,10 @@ pub(super) fn render_upload(
         local_preview: wall && core.local_preview,
         remove_label: &delete_label,
     };
-    let mut root_attrs = status::root_attrs(&status_config, &ctx)
+    let mut root_attrs = prepared
+        .labelled(status::root_attrs(&status_config, &ctx))
         .class(ElementKind::FILE_UPLOAD.default_classes())
+        .role("group")
         .data("upload-entry", entry.name())
         .boolean("data-single", !multiple)
         .boolean("data-filled", !entries.is_empty());

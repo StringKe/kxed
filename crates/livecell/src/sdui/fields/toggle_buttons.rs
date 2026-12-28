@@ -215,7 +215,10 @@ impl ToggleButtons {
             if multiple {
                 prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
             }
-            let mut group = AttrBag::new().class(ElementKind::TOGGLE_BUTTONS.default_classes());
+            let mut group = prepared
+                .labelled(AttrBag::new())
+                .class(ElementKind::TOGGLE_BUTTONS.default_classes())
+                .role("group");
             if self.grouped.get(&ctx) {
                 group = group.class(ElementKind::TOGGLE_BUTTONS_GROUPED.default_classes());
             }

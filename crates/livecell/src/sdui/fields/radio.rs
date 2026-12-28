@@ -91,7 +91,8 @@ impl Radio {
         let (group, items) = {
             let ctx = prepared.ctx();
             let base_attrs = prepared.choice_control_attributes(ChoiceControlKind::Radio);
-            let mut group = AttrBag::new()
+            let mut group = prepared
+                .labelled(AttrBag::new())
                 .class(ElementKind::RADIO_GROUP.default_classes())
                 .role("radiogroup");
             if prepared.is_inline() {

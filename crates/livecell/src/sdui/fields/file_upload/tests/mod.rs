@@ -336,3 +336,11 @@ fn a_single_file_field_never_looks_past_the_first_entry() {
     assert!(!html.contains("kxed-file-rejected"), "{html}");
     assert!(html.contains("href=\"/files/a/1.png\""), "{html}");
 }
+
+#[test]
+fn upload_root_links_to_its_field_label_with_group_role() {
+    let html = render(json!({}), upload("docs").label("Documents"));
+    assert!(html.contains("id=\"docs-label\""), "{html}");
+    assert!(html.contains("aria-labelledby=\"docs-label\""), "{html}");
+    assert!(html.contains("role=\"group\""), "{html}");
+}

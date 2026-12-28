@@ -69,7 +69,10 @@ impl Builder {
                     .collect(),
             };
             plan.target = ctx.item_path(&prepared.name);
-            let control_class = ElementKind::BUILDER.default_classes();
+            let root_attrs = prepared
+                .labelled(AttrBag::new())
+                .class(ElementKind::BUILDER.default_classes())
+                .role("group");
             let prepared_ref = &prepared;
             let ctx_ref = &ctx;
             let plan_ref = &plan;
@@ -77,7 +80,7 @@ impl Builder {
             let identities_ref = identities.as_slice();
             render_with_assets(|s| {
                 s.render(view! {
-                    <div class=control_class>
+                    <div ..root_attrs>
                         {Lazy::new(|s2: &mut RenderSink<'_>| {
                             for (index, (block, identity)) in blocks_ref.iter().zip(identities_ref).enumerate() {
                                 self.render_block(prepared_ref, ctx_ref, block, identity, index, plan_ref, s2);

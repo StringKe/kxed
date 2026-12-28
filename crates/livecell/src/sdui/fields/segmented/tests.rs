@@ -115,3 +115,11 @@ fn option_labels_stay_escaped() {
     );
     assert!(!html.contains("<script>alert(1)</script>"), "{html}");
 }
+
+#[test]
+fn segmented_group_links_to_its_label_with_radiogroup_role() {
+    let html = render(&plan().label("Plan"), json!({}));
+    assert!(html.contains("id=\"plan-label\""), "{html}");
+    assert!(html.contains("aria-labelledby=\"plan-label\""), "{html}");
+    assert!(html.contains("role=\"radiogroup\""), "{html}");
+}

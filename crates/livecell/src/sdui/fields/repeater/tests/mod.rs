@@ -350,3 +350,11 @@ fn item_actions_render_in_stacked_table_and_simple_layouts_with_item_context() {
     assert!(simple.contains(">new</button>"), "{simple}");
     assert_eq!(simple.matches("data-livecell-click=\"inspect\"").count(), 2);
 }
+
+#[test]
+fn repeater_shell_links_to_its_field_label_with_group_role() {
+    let html = members().label("Members").render_to_string();
+    assert!(html.contains("id=\"members-label\""), "{html}");
+    assert!(html.contains("aria-labelledby=\"members-label\""), "{html}");
+    assert!(html.contains("role=\"group\""), "{html}");
+}

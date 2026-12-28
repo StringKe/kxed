@@ -142,3 +142,11 @@ fn group_option_labels_stay_escaped() {
     assert!(html.contains("&lt;b&gt;Red&lt;/b&gt;"), "{html}");
     assert!(!html.contains("<b>Red</b>"), "{html}");
 }
+
+#[test]
+fn group_links_to_its_field_label_with_group_role() {
+    let html = render_group(&colors().label("Colors"), json!({}));
+    assert!(html.contains("id=\"colors-label\""), "{html}");
+    assert!(html.contains("aria-labelledby=\"colors-label\""), "{html}");
+    assert!(html.contains("role=\"group\""), "{html}");
+}

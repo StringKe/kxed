@@ -327,3 +327,16 @@ fn declared_blocks_are_matched_by_one_key_index() {
     );
     assert!(calls <= 4 * BLOCKS, "key reads grow linearly: {calls}");
 }
+
+#[test]
+fn builder_root_links_to_its_field_label_with_group_role() {
+    let html = with_state(json!({}), |ctx: &ClosureCtx<'_>| {
+        Builder::make("content")
+            .label("Content")
+            .types([hero()])
+            .render_schema_to_string(ctx)
+    });
+    assert!(html.contains("id=\"content-label\""), "{html}");
+    assert!(html.contains("aria-labelledby=\"content-label\""), "{html}");
+    assert!(html.contains("role=\"group\""), "{html}");
+}

@@ -126,7 +126,10 @@ impl SegmentedControl {
                 (key, label_attrs, input, icon, label_text)
             })
             .collect();
-        let mut group = AttrBag::new().class(SEGMENTED.default_classes());
+        let mut group = prepared
+            .labelled(AttrBag::new())
+            .class(SEGMENTED.default_classes())
+            .role("radiogroup");
         if self.full_width.get(&ctx) {
             group = group.class(SEGMENTED_FULL_WIDTH.default_classes());
         }

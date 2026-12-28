@@ -106,6 +106,14 @@ fn the_field_label_stays_escaped() {
     assert!(!html.contains("<b>Score</b>"), "{html}");
 }
 
+#[test]
+fn rating_group_links_to_its_field_label() {
+    let html = render(&Rating::make("score").label("Score").count(3u16), json!({}));
+    assert!(html.contains("id=\"score-label\""), "{html}");
+    assert!(html.contains("aria-labelledby=\"score-label\""), "{html}");
+    assert!(html.contains("role=\"radiogroup\""), "{html}");
+}
+
 /// 按 `value="{value}"` 定位到单个 `<input>` 标签，避免逐属性匹配受属性写出顺序影响。
 fn extract_tag<'a>(html: &'a str, value: &str) -> &'a str {
     let marker = format!("value=\"{value}\"");
