@@ -54,7 +54,7 @@ fn overflow_without_leftovers_renders_no_menu() {
     let group = ActionGroup::make(row_actions()).overflow(3);
     let html = modal_testing::render_open(&group, &["delete"]);
     assert!(!html.contains("data-livecell-menu"), "{html}");
-    assert!(!html.contains("aria-haspopup"), "{html}");
+    assert!(!html.contains("aria-haspopup=\"menu\""), "{html}");
     assert!(html.contains("data-livecell-click=\"delete\""));
 }
 

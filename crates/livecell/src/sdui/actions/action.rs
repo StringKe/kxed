@@ -261,12 +261,12 @@ impl Action {
         let tooltip_key = format!("action-{key}");
         let mut trigger = trigger
             .alpine("x-ref", TRIGGER_REF)
-            .alpine("x-on:click", OPEN_EXPRESSION);
+            .alpine("x-on:click", OPEN_EXPRESSION)
+            .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'")
+            .extra_attribute("aria-haspopup", "dialog");
         // 对话框开着时说明由 overlay.css 按 aria-expanded 藏起，不压在遮罩上。
         if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
-            trigger = trigger
-                .extra_attribute("aria-describedby", id)
-                .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'");
+            trigger = trigger.extra_attribute("aria-describedby", id);
         }
         let label = self.chrome.label_text(ctx);
         let trigger_color = self.chrome.color.get(ctx);

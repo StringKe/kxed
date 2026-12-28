@@ -40,9 +40,9 @@
   animation: kxed-spin var(--kxed-loop-loader) linear infinite;
 }
 
-/* 图标若不取 currentColor（彩色 SVG、img），透明文字盖不住它，section 单独隐去。 */
-:is(.kxed-button, .kxed-action-icon)[data-kxed-busy-delayed="true"] > .kxed-button-section,
-:is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy]) > .kxed-button-section {
+/* 图标若不取 currentColor（彩色 SVG、img），透明文字盖不住它，section 与角标单独隐去。 */
+:is(.kxed-button, .kxed-action-icon)[data-kxed-busy-delayed="true"] > :is(.kxed-button-section, .kxed-action-badge),
+:is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy]) > :is(.kxed-button-section, .kxed-action-badge) {
   visibility: hidden;
 }
 
@@ -53,7 +53,7 @@
 :is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy])::before {
   transition: opacity var(--kxed-duration-popover) ease var(--kxed-delay-busy), translate var(--kxed-duration-popover) ease var(--kxed-delay-busy), visibility 0s var(--kxed-delay-busy);
 }
-:is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy]) > .kxed-button-section {
+:is(.kxed-button, .kxed-action-icon)[aria-busy="true"]:not([data-kxed-busy]) > :is(.kxed-button-section, .kxed-action-badge) {
   transition: visibility 0s var(--kxed-delay-busy);
 }
 

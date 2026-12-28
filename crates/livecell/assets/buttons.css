@@ -92,6 +92,7 @@
   --kxed-action-icon-size: var(--kxed-icon-button-md);
   --kxed-action-icon-glyph: var(--kxed-icon-size-md);
   position: relative;
+  overflow: clip;
   display: inline-flex;
   flex: none;
   align-items: center;

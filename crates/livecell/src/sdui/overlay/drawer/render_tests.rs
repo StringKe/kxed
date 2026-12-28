@@ -71,11 +71,17 @@ fn slide_over_action_triggers_drawer_body_hooks() {
         .find("class=\"kxed-drawer-body\"")
         .expect("drawer body");
     let before_at = html.find("[slide-before]").expect("DrawerBodyBefore");
-    let modal_body = html.find("class=\"kxed-modal-body\"").expect("modal body");
+    let input_at = html
+        .find("name=\"$modal:editItem.title\"")
+        .expect("slide_over input");
     let after_at = html.find("[slide-after]").expect("DrawerBodyAfter");
 
     assert!(
-        body_open < before_at && before_at < modal_body && modal_body < after_at,
+        !html.contains("class=\"kxed-modal-body\""),
+        "slide_over must not nest kxed-modal-body inside kxed-drawer-body: {html}"
+    );
+    assert!(
+        body_open < before_at && before_at < input_at && input_at < after_at,
         "unexpected slide_over hook order: {html}"
     );
 }

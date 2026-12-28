@@ -12,7 +12,7 @@ use crate::sdui::schema::{
     field_api::component_asset_builders,
 };
 use crate::sdui::value::boolean_state;
-use crate::sdui::{Assets, ComponentEvent, ComponentOperation, EventCtx, RenderSink};
+use crate::sdui::{Assets, ComponentEvent, ComponentOperation, EventCtx, PreEscaped, RenderSink};
 use serde_json::Value;
 
 /// Drawer 开合在 field store 里的顶层命名空间。开合是 UI 状态，独占顶层键才不会与产品字段撞名，也不会被字段的 dehydrate 带进提交面。
@@ -77,7 +77,9 @@ impl DrawerToggle {
 pub struct Drawer {
     pub(super) key: Closure<String>,
     pub(super) heading: Closure<String>,
+    pub(super) icon: Option<Closure<PreEscaped<String>>>,
     pub(super) description: Option<Closure<String>>,
+    pub(super) error: Option<String>,
     pub(super) placement: DrawerPlacement,
     pub(super) size: Closure<OverlaySize>,
     pub(super) schema: SchemaSource,
@@ -101,7 +103,9 @@ impl Drawer {
         Self {
             key: key.into_closure(),
             heading: Closure::value(String::new()),
+            icon: None,
             description: None,
+            error: None,
             placement: DrawerPlacement::default(),
             size: Closure::value(OverlaySize::default()),
             schema: Schema::new().into_schema(),
@@ -127,8 +131,20 @@ impl Drawer {
         self
     }
 
+    /// 标题左侧的图标。
+    pub fn icon(mut self, icon: impl IntoClosure<PreEscaped<String>>) -> Self {
+        self.icon = Some(icon.into_closure());
+        self
+    }
+
     pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
         self.description = Some(description.into_closure());
+        self
+    }
+
+    /// 面板顶部（标题栏下方、正文之外）的校验错误提示。
+    pub(crate) fn error_banner(mut self, message: impl Into<String>) -> Self {
+        self.error = Some(message.into());
         self
     }
 

@@ -3,9 +3,10 @@
 use super::{Drawer, drawer_field};
 use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::overlay::{drawer_style, state_key};
-use crate::sdui::schema::ClosureCtx;
+use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{
-    AttrBag, AttrBagExt, Button, HtmlBuffer, Lazy, RenderSink, RenderSsr, push_assets, push_style,
+    AttrBag, AttrBagExt, Button, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets,
+    push_style,
 };
 use serde_json::json;
 
@@ -190,7 +191,7 @@ fn write_panel(
             .attr("x-on:keydown.tab", "kxedTrap($event)");
     }
     if drawer.close_on_escape.get(ctx) {
-        panel_attrs = panel_attrs.attr("x-on:keydown.escape", "kxedEscape($event)");
+        panel_attrs = panel_attrs.attr("x-on:keydown.escape.window", "kxedEscape($event)");
     }
     if description.is_some() {
         panel_attrs = panel_attrs.aria("describedby", &ids.description);
@@ -221,6 +222,9 @@ fn write_panel(
     crate::view! {
         <section ..panel_attrs>
             {header_view}
+            @if let Some(ref error) = drawer.error {
+                <p class="kxed-modal-error" role="alert">{error}</p>
+            }
             @if let Some(ref description) = description {
                 <p id={ids.description.as_str()} class="kxed-drawer-description">{description}</p>
             }
@@ -235,6 +239,7 @@ fn write_panel(
 
 fn write_header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, sink: &mut RenderSink<'_>) {
     let heading = drawer.heading.get(ctx);
+    let icon = drawer.icon.as_ref().map(|icon| icon.get(ctx));
     let close_label = drawer.closable.then(|| drawer.close_label.get(ctx));
     let header_actions = drawer.header_actions.as_ref().map(|slot| {
         Lazy::new(|s: &mut RenderSink<'_>| {
@@ -248,6 +253,11 @@ fn write_header(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, sink: &mut Ren
     });
     crate::view! {
         <header class="kxed-drawer-header">
+            @if let Some(ref icon) = icon {
+                <span class={ElementKind::BUTTON_SECTION.default_classes()} aria-hidden="true">
+                    {PreEscaped(icon.0.as_str())}
+                </span>
+            }
             <h2 id={ids.heading.as_str()} class="kxed-drawer-heading">{heading}</h2>
             @if let Some(ref actions) = header_actions {
                 {actions}

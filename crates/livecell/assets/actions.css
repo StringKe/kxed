@@ -68,6 +68,10 @@
   outline: none;
 }
 
+.kxed-modal[data-kxed-backdrop-blocked="true"] > .kxed-modal-panel {
+  animation: kxed-backdrop-shake var(--kxed-duration-slow) var(--kxed-ease-out);
+}
+
 /* 面板打开后才从服务端取回：取回前根上只有遮罩，正中转一个与 Spin 同几何的加载圈。 */
 .kxed-modal:not(:has(> .kxed-modal-panel))::after {
   content: "";
@@ -111,8 +115,8 @@
   margin: 0;
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-regular);
-  line-height: 1;
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-tight);
   text-wrap: balance;
 }
 
@@ -143,6 +147,64 @@
 
 .kxed-modal-body:empty {
   display: none;
+}
+
+.kxed-modal-preview {
+  display: grid;
+  gap: var(--kxed-space-2);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-modal-preview > .kxed-modal-error {
+  margin-top: 0;
+}
+
+.kxed-modal-preview-title {
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-tight);
+}
+
+.kxed-modal-preview-summary {
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-modal-preview-count {
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-modal-preview-details {
+  display: grid;
+  gap: var(--kxed-space-1);
+  margin: 0;
+  padding-inline-start: var(--kxed-space-5);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-modal-preview-errors {
+  display: grid;
+  gap: var(--kxed-space-1);
+  margin: var(--kxed-space-1) 0 0;
+  padding-inline-start: var(--kxed-space-4);
+}
+
+.kxed-modal-preview-error-field {
+  font-weight: var(--kxed-font-weight-medium);
 }
 
 .kxed-modal-footer {

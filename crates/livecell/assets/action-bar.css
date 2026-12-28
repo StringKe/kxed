@@ -53,6 +53,7 @@
   /* 以主内容区为界：有侧栏时让开它的当前宽度，没有骨架时就是视口。 */
   inset-inline: var(--kxed-panel-main-start, 0px) 0;
   max-width: calc(100% - var(--kxed-panel-main-start, 0px) - 2 * var(--kxed-space-4));
+  background: var(--kxed-surface-elevated);
   box-shadow: var(--kxed-shadow-md);
 }
 

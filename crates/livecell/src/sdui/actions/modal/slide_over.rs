@@ -2,12 +2,12 @@
 
 use super::preview::{PreviewState, preview_back_action, step1_submit_action, step1_submit_label};
 use super::{Modal, modal_scope};
+use crate::hooks::{HookPayload, OverlayHook};
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::actions::scope::Scope;
+use crate::sdui::overlay::drawer_field;
 use crate::sdui::schema::{ClosureCtx, Schema};
-use crate::sdui::{
-    Button, Drawer, HtmlBuffer, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets,
-};
+use crate::sdui::{Button, Drawer, HtmlBuffer, Lazy, RenderSink, RenderSsr, push_assets};
 use serde_json::Value;
 
 #[allow(clippy::too_many_arguments)]
@@ -25,6 +25,8 @@ pub(super) fn render(
     sink: &mut RenderSink<'_>,
 ) {
     let scope_name = modal_scope(key);
+    let drawer_key = format!("action-{key}");
+    let drawer_path = drawer_field(&drawer_key);
     let preview = PreviewState::from_scope(ctx, &scope_name);
     let form_ctx = modal.form_ctx(ctx, &scope_name);
     let mut form_buf = HtmlBuffer::new();
@@ -35,7 +37,9 @@ pub(super) fn render(
             preview.render_card(ctx, &scope_name, &mut form_sink);
         } else {
             let schema = modal.schema.get(&form_ctx);
-            columns = schema.columns_style();
+            columns = schema
+                .columns_style()
+                .and_then(|s| s.strip_prefix("--kxed-form-cols:")?.parse::<u8>().ok());
             schema.render(&form_ctx, &mut form_sink);
         }
     }
@@ -47,20 +51,10 @@ pub(super) fn render(
     } else {
         ctx.validation_error(&scope_name)
     };
-    let mut body_buf = HtmlBuffer::new();
-    {
-        let mut body_sink = RenderSink::new(&mut body_buf, sink.assets);
-        crate::view! {
-            <div class="kxed-modal-body" style=columns.as_deref()>
-                @if let Some(error) = error {
-                    <p class="kxed-modal-error" role="alert">{error}</p>
-                }
-                {PreEscaped(form_html.as_str())}
-            </div>
-        }
-        .render_to(&mut body_sink);
+    let mut body_schema = Schema::new().raw_html(form_html);
+    if let Some(cols) = columns {
+        body_schema = body_schema.columns(cols);
     }
-    let body_html = body_buf.into_string();
 
     let (secondary, submit) = if let Some(ref preview) = preview {
         let back = Button::make(ctx.sdui("sdui-wizard-back"))
@@ -72,7 +66,8 @@ pub(super) fn render(
             .color(preview.resolve_confirm_color(modal, ctx, chrome.color.get(ctx)))
             .action(action.to_string())
             .arguments(arguments)
-            .metadata(metadata);
+            .metadata(metadata)
+            .extra_attribute("data-kxed-modal-path", drawer_path);
         (back, confirm)
     } else {
         let cancel = Button::make(modal.cancel_label.get(ctx))
@@ -83,15 +78,29 @@ pub(super) fn render(
             .action(step1_submit_action(modal, action))
             .arguments(arguments)
             .metadata(metadata)
+            .extra_attribute("data-kxed-modal-path", drawer_path)
             .extra_attribute("data-livecell-validate", "true");
         (cancel, submit)
+    };
+    let payload = HookPayload::Overlay {
+        id: Some(key),
+        kind: "modal",
     };
     let mut footer_buf = HtmlBuffer::new();
     {
         let mut footer_sink = RenderSink::new(&mut footer_buf, sink.assets);
         let footer_ctx = ctx.without_position();
+        if let Some(rc) = footer_ctx.render_ctx() {
+            rc.render_hook_to(OverlayHook::ModalFooterBefore, payload, &mut footer_sink);
+        }
+        if let Some(footer) = &modal.footer {
+            footer.render(&footer_ctx, &mut footer_sink);
+        }
         secondary.render_with_context(&footer_ctx, &mut footer_sink);
         submit.render_with_context(&footer_ctx, &mut footer_sink);
+        if let Some(rc) = footer_ctx.render_ctx() {
+            rc.render_hook_to(OverlayHook::ModalFooterAfter, payload, &mut footer_sink);
+        }
     }
     let footer_html = footer_buf.into_string();
 
@@ -103,7 +112,7 @@ pub(super) fn render(
         ));
     }
 
-    let mut drawer = Drawer::make(format!("action-{key}"))
+    let mut drawer = Drawer::make(drawer_key)
         .heading(heading.to_string())
         .placement(modal.slide_over_placement)
         .size(modal.size.get(ctx))
@@ -112,8 +121,14 @@ pub(super) fn render(
         .close_after(action.to_string())
         .without_close_on_escape_if(!modal.close_on_escape.get(ctx))
         .without_close_on_backdrop_if(!backdrop_close)
-        .schema(Schema::new().raw_html(body_html))
+        .schema(body_schema)
         .footer(Schema::new().raw_html(footer_html));
+    if let Some(icon) = &modal.icon {
+        drawer = drawer.icon(icon.clone());
+    }
+    if let Some(error) = error {
+        drawer = drawer.error_banner(error);
+    }
     if let Some(description) = &modal.description {
         drawer = drawer.description(description.get(ctx));
     }
@@ -174,14 +189,19 @@ mod tests {
             "outer slide-over container must carry validate scope: {outer_tag}"
         );
 
-        let body_tag = opening_tag(&html, "class=\"kxed-modal-body\"");
+        assert!(
+            !html.contains("class=\"kxed-modal-body\""),
+            "slide_over must render directly inside drawer body without nested modal-body: {html}"
+        );
+
+        let body_tag = opening_tag(&html, "class=\"kxed-drawer-body\"");
         assert!(
             !body_tag.contains("data-livecell-validate-scope"),
-            "modal body must not isolate validate scope away from footer: {body_tag}"
+            "drawer body must not isolate validate scope away from footer: {body_tag}"
         );
 
         let outer_at = html.find("class=\"kxed-action-slide-over\"").unwrap();
-        let body_at = html.find("class=\"kxed-modal-body\"").unwrap();
+        let body_at = html.find("class=\"kxed-drawer-body\"").unwrap();
         let submit_at = html.find("data-livecell-validate=\"true\"").unwrap();
         assert!(
             outer_at < body_at && body_at < submit_at,

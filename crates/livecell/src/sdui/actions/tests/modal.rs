@@ -74,6 +74,8 @@ fn modal_is_a_keyboard_reachable_dialog() {
     assert!(html.contains("aria-label=\"Close\""));
     assert!(html.contains("x-on:keydown.escape.window=\"escape($event)\""));
     assert!(html.contains("x-on:click=\"show(&#39;entry&#39;)\""));
+    assert!(html.contains("aria-haspopup=\"dialog\""));
+    assert!(html.contains("x-bind:aria-expanded=\"open ? &#39;true&#39; : &#39;false&#39;\""));
     assert!(html.contains("x-on:click=\"dismiss()\""));
     assert!(html.contains("x-ref=\"kxedActionTrigger\""));
     assert!(html.contains("data-livecell-click=\"deleteUser\""));

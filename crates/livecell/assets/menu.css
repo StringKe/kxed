@@ -94,10 +94,10 @@
 .kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] { background: var(--kxed-menu-item-hover); }
 .kxed-menu-panel .kxed-menu-item:focus:not(:focus-visible) { outline: none; }
 .kxed-menu-panel .kxed-menu-item:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
-.kxed-menu-panel .kxed-menu-item.kxed-color-danger { color: var(--kxed-red-6); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger { color: var(--kxed-danger-text); }
 .kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-danger-light-hover); }
 /* 暂停、停用这类可逆的风险动作用橙色，与红色的删除区分；不触发危险分隔线，位置按声明顺序。 */
-.kxed-menu-panel .kxed-menu-item.kxed-color-warning { color: var(--kxed-orange-6); }
+.kxed-menu-panel .kxed-menu-item.kxed-color-warning { color: var(--kxed-warning-text); }
 .kxed-menu-panel .kxed-menu-item.kxed-color-warning:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible) { background: var(--kxed-warning-light-hover); }
 
 /* 菜单项打开确认气泡时面板自己隐藏，气泡留在原位，不与菜单叠成两层。 */
@@ -199,13 +199,15 @@
 .kxed-timezone-switch-local[hidden] { display: none; }
 .kxed-timezone-switch-local-clock { font-variant-numeric: tabular-nums; }
 .kxed-menu-panel .kxed-locale-option[aria-current='true'],
-.kxed-menu-panel .kxed-timezone-option[aria-checked='true'] { color: var(--kxed-primary-light-color); font-weight: var(--kxed-font-weight-medium); }
-.kxed-timezone-option[aria-checked='true']::after {
+.kxed-menu-panel .kxed-menu-item[role='menuitemradio'][aria-checked='true'] { color: var(--kxed-primary-light-color); font-weight: var(--kxed-font-weight-medium); }
+.kxed-menu-panel .kxed-locale-option[aria-current='true']::after,
+.kxed-menu-panel .kxed-menu-item[role='menuitemradio'][aria-checked='true']::after {
   content: '';
   flex: none;
   width: var(--kxed-chevron-size);
   height: calc(var(--kxed-chevron-size) * 2);
-  margin-inline: auto var(--kxed-space-1);
+  margin-inline-start: auto;
+  margin-inline-end: var(--kxed-space-1);
   border-right: var(--kxed-icon-stroke) solid currentcolor;
   border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   rotate: 45deg;

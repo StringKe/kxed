@@ -72,6 +72,10 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
     crate::sdui::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("id=\"kxed-hover-card-author-7\""));
     assert!(html.contains("aria-label=\"Ada Lovelace\""));
+    assert!(html.contains("id=\"kxed-hover-card-author-7-target\""));
+    assert!(html.contains("aria-haspopup=\"dialog\""));
+    assert!(html.contains("aria-controls=\"kxed-hover-card-author-7\""));
+    assert!(html.contains("x-bind:aria-expanded=\"open ? &#39;true&#39; : &#39;false&#39;\""));
     assert!(html.contains("Mathematician"));
     assert!(html.contains("href=\"/users/7\""));
     assert!(html.contains("x-transition:leave=\"kxed-motion-pop-leave\""));
@@ -79,6 +83,10 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
     assert!(
         default.contains("x-data=\"kxedHover()\""),
         "unset delays come from the hover tokens: {default}"
+    );
+    assert!(
+        default.contains("aria-labelledby=\"kxed-hover-card-author-8-target\""),
+        "unnamed hover card must fall back to target accessible name: {default}"
     );
 }
 

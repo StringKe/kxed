@@ -62,6 +62,7 @@ body:has(.kxed-panel-topbar, .kxed-page-header) .kxed-notifications {
   gap: var(--kxed-spacing-xs);
   overflow: hidden;
   interpolate-size: allow-keywords;
+  border: 1px solid var(--kxed-popover-border);
   border-radius: var(--kxed-radius);
   padding-block: var(--kxed-spacing-xs);
   padding-inline: var(--kxed-notification-pad-start) var(--kxed-spacing-xs);

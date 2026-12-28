@@ -33,6 +33,10 @@
   outline: none;
 }
 
+.kxed-drawer[data-kxed-backdrop-blocked="true"] > .kxed-drawer-panel {
+  animation: kxed-backdrop-shake var(--kxed-duration-slow) var(--kxed-ease-out);
+}
+
 .kxed-drawer[data-placement="start"] .kxed-drawer-panel,
 .kxed-drawer[data-placement="end"] .kxed-drawer-panel {
   inset-block: 0;
@@ -117,9 +121,20 @@
   margin: 0;
   color: var(--kxed-text);
   font-size: var(--kxed-font-size-md);
-  font-weight: var(--kxed-font-weight-regular);
-  line-height: 1;
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-tight);
   text-wrap: balance;
+}
+
+.kxed-drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  flex-shrink: 0;
+}
+
+.kxed-drawer-panel > .kxed-modal-error {
+  margin: 0 var(--kxed-space-4) var(--kxed-space-3);
 }
 
 .kxed-drawer-description {

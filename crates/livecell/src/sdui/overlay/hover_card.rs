@@ -90,6 +90,7 @@ impl HoverCard {
         crate::sdui::bundles::push_sdui_components(sink);
         let token = state_key(&self.key.get(ctx), "hover-card");
         let card_id = format!("kxed-hover-card-{token}");
+        let target_id = format!("{card_id}-target");
         let mut card_attrs = AttrBag::new()
             .id(&card_id)
             .class("kxed-overlay-panel kxed-hover-card-panel")
@@ -100,9 +101,25 @@ impl HoverCard {
         for (name, value) in ANCHORED_TRANSITION {
             card_attrs = card_attrs.attr(name, value);
         }
-        if let Some(label) = &self.label {
-            card_attrs = card_attrs.aria("label", label.get(ctx));
+        match self
+            .label
+            .as_ref()
+            .map(|label| label.get(ctx))
+            .filter(|label| !label.is_empty())
+        {
+            Some(label) => {
+                card_attrs = card_attrs.aria("label", label);
+            }
+            None => {
+                card_attrs = card_attrs.aria("labelledby", &target_id);
+            }
         }
+        let target_attrs = AttrBag::new()
+            .id(&target_id)
+            .class("kxed-hover-card-target")
+            .aria("haspopup", "dialog")
+            .aria("controls", &card_id)
+            .attr("x-bind:aria-expanded", "open ? 'true' : 'false'");
         let anchor_attrs = AttrBag::new()
             .class("kxed-overlay-anchor kxed-hover-card")
             .data("livecell-key", format!("hover-card:{token}"))
@@ -120,7 +137,7 @@ impl HoverCard {
         });
         crate::view! {
             <div ..anchor_attrs>
-                <span class="kxed-hover-card-target">{target}</span>
+                <span ..target_attrs>{target}</span>
                 <div ..card_attrs>{body}</div>
             </div>
         }

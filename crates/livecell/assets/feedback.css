@@ -116,6 +116,18 @@
   text-align: center;
 }
 
+.kxed-empty-icon {
+  width: var(--kxed-empty-icon-md);
+  margin-bottom: var(--kxed-spacing-xs);
+  color: var(--kxed-muted);
+}
+
+.kxed-empty-icon > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
 .kxed-empty > .kxed-empty-icon {
   margin-bottom: 0;
 }

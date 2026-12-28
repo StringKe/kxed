@@ -75,7 +75,7 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     assert!(html.contains("tabindex=\"-1\""));
     assert!(html.contains("x-ref=\"kxedDrawerPanel\""));
     assert!(html.contains("x-on:keydown.tab=\"kxedTrap($event)\""));
-    assert!(html.contains("x-on:keydown.escape=\"kxedEscape($event)\""));
+    assert!(html.contains("x-on:keydown.escape.window=\"kxedEscape($event)\""));
     assert!(html.contains("x-effect=\"kxedSync()\""));
     assert!(html.contains("class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\""));
     assert!(
@@ -218,7 +218,7 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
     assert!(!html.contains("aria-modal"));
     assert!(!html.contains("kxed-drawer-backdrop"));
     assert!(!html.contains("x-on:keydown.tab="));
-    assert!(!html.contains("x-on:keydown.escape="));
+    assert!(!html.contains("x-on:keydown.escape"));
     assert!(!html.contains("kxed-drawer-close"));
     let fixed = edit_drawer("pinned")
         .without_close_on_backdrop()

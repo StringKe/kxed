@@ -144,3 +144,88 @@ fn action_slide_over_reuses_drawer_supports_sizes_and_protects_form_backdrop() {
         "{narrow_backdrop}"
     );
 }
+
+#[test]
+fn slide_over_forwards_icon_footer_hooks_modal_path_and_pins_validation_error() {
+    use crate::hooks::{
+        HookAmbient, OverlayHook, RenderHookRegistration, RenderHookRegistry, RenderHookRuntime,
+    };
+    use crate::sdui::{
+        ClosureCtx, PreEscaped, RenderCtx, RenderOperation, SchemaComponentExt, Viewer,
+    };
+
+    let mut registry = RenderHookRegistry::new();
+    registry.add(RenderHookRegistration::view(
+        OverlayHook::ModalFooterBefore,
+        |_| "[footer-before]",
+    ));
+    registry.add(RenderHookRegistration::view(
+        OverlayHook::ModalFooterAfter,
+        |_| "[footer-after]",
+    ));
+
+    let action = Action::make("editTier")
+        .key("tier-9")
+        .label("编辑阶梯")
+        .modal(
+            Modal::make("阶梯配置")
+                .slide_over()
+                .icon(PreEscaped("<svg data-icon=\"tier\"></svg>".to_string()))
+                .description("调整阶梯费率")
+                .schema(Schema::new().columns(1).component(TextInput::make("tier")))
+                .footer(Schema::new().view("[custom-footer]")),
+        );
+
+    let mut errors = std::collections::BTreeMap::new();
+    errors.insert(
+        "$modal:tier-9".to_string(),
+        vec!["阶梯配置冲突".to_string()],
+    );
+    let state = serde_json::json!({});
+    let viewer = Viewer::anonymous();
+    let runtime = RenderHookRuntime::new(&registry, HookAmbient::new());
+    let render_ctx = RenderCtx::new("tiers", 1).with_hook_runtime(runtime);
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false)
+        .with_render_ctx(&render_ctx);
+    let html = action.render_schema_to_string(&ctx);
+
+    assert!(
+        !html.contains("class=\"kxed-modal-body\""),
+        "must not nest kxed-modal-body inside drawer body: {html}"
+    );
+    assert!(
+        html.contains("class=\"kxed-drawer-body\" style=\"--kxed-form-cols:1\""),
+        "drawer body must inherit modal schema columns: {html}"
+    );
+    assert!(
+        html.contains("<svg data-icon=\"tier\"></svg>"),
+        "modal icon must render in drawer header: {html}"
+    );
+    assert!(
+        html.contains("data-kxed-modal-path=\"$drawer.action-tier-9\""),
+        "submit button must carry drawer modal path: {html}"
+    );
+
+    let header_end = html.find("</header>").expect("header end");
+    let error_at = html
+        .find("class=\"kxed-modal-error\"")
+        .expect("validation error");
+    let body_at = html
+        .find("class=\"kxed-drawer-body\"")
+        .expect("drawer body");
+    assert!(
+        header_end < error_at && error_at < body_at,
+        "validation error must be pinned above drawer body: {html}"
+    );
+
+    let footer_before = html.find("[footer-before]").expect("ModalFooterBefore");
+    let custom_footer = html.find("[custom-footer]").expect("modal.footer");
+    let submit_at = html
+        .find("data-livecell-validate=\"true\"")
+        .expect("submit button");
+    let footer_after = html.find("[footer-after]").expect("ModalFooterAfter");
+    assert!(
+        footer_before < custom_footer && custom_footer < submit_at && submit_at < footer_after,
+        "footer hooks and custom footer must wrap slide_over buttons: {html}"
+    );
+}
