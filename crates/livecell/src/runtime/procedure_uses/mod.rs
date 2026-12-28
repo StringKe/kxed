@@ -12,7 +12,7 @@ pub use record::{is_recording_procedure_uses, probe_page_uses, record_procedure_
 pub enum ProcedureUsage {
     /// `Schema::bind` 的表单提交。
     Form,
-    /// `Action::run` 或 `ResourceAction::run`。
+    /// `Action::run`、`ResourceAction::run` 或 Resource 的 `actions` 槽。
     Action,
     /// 写入槽：create、update、delete、restore。
     Write,

@@ -63,7 +63,7 @@ impl ProcedureRunner for Kinds {
 }
 
 macro_rules! gadget {
-    ($name:ident, $listed:expr) => {
+    ($name:ident, $slots:expr) => {
         #[derive(Clone)]
         struct $name;
 
@@ -84,14 +84,23 @@ macro_rules! gadget {
             }
 
             fn procedures() -> Option<ResourceProcedures> {
-                Some(ResourceProcedures::new().list("g.list").sortable($listed))
+                Some($slots)
             }
         }
     };
 }
 
-gadget!(Listed, &["title", "id"]);
-gadget!(Unlisted, &["id"]);
+gadget!(
+    Listed,
+    ResourceProcedures::new()
+        .list("g.list")
+        .sortable(&["title", "id"])
+);
+gadget!(
+    Unlisted,
+    ResourceProcedures::new().list("g.list").sortable(&["id"])
+);
+gadget!(Acting, ResourceProcedures::new().actions("g.act"));
 
 fn register<R: ResourceContract + Clone>(
     resource: R,
@@ -121,6 +130,18 @@ fn a_misnamed_or_wrong_kind_slot_fails_registration() {
     let wrong = mismatch(register(Listed, Some(ProcedureKind::Mutation)));
     assert!(wrong.contains("not a Query"), "{wrong}");
     register(Listed, Some(ProcedureKind::Query)).unwrap();
+}
+
+#[test]
+fn the_actions_slot_must_name_an_existing_mutation() {
+    let missing = mismatch(register(Acting, None));
+    assert!(
+        missing.contains("Resource Acting") && missing.contains("g.act"),
+        "{missing}"
+    );
+    let wrong = mismatch(register(Acting, Some(ProcedureKind::Query)));
+    assert!(wrong.contains("not a Mutation"), "{wrong}");
+    register(Acting, Some(ProcedureKind::Mutation)).unwrap();
 }
 
 #[derive(Clone)]

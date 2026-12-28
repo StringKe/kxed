@@ -1467,6 +1467,7 @@
 
 - **流式有界并发、背压保护与阻塞卸载（`kxed-runtime`、`kxed-spreadsheet`、`kxed-plugins`、`kxed-core`：`presence`、`batch-ingest`、`livecell`、`web-ssr`、`metrics`）**。Presence 快照改为按对端节点独立流水线有界并发发送；异步 XLSX 写入与封包卸载至阻塞线程池，CSV 改为按块扫描；`HistogramSlot` 样本缓冲加上界并即时归约到滚动摘要；JSONL 磁盘 Spool 重启恢复改为流式逐行读取；Livecell 流式帧通道与 WebSSR 大栈执行器补充上界与背压保护。
 
+- **`Panel::register` 核对 Resource 的 `actions` 槽位（`kxed-livecell`：`fly`）**。`ResourceProcedures::actions` 指向的 procedure 不存在、不是 mutation 或是流式时，注册返回 `MountError::ProcedureMismatch`，与其他槽位一致。此前名字写错要等用户点了动作才报错。把 query 填进这个槽位的应用升级后启动失败，改成 mutation。见[数据方法交给 procedure](crates/livecell/docs/FLY.md#数据方法交给-procedure)。
 - **保存确认后内容不再被静默丢掉（`kxed-livecell`：`fly`）**。浏览器随确认事件重发的未变字段、远程选项搜索此前会清掉 `EditPage` 与 `CreatePage` 的待确认内容，点确认后弹窗关闭却没有写入。现在只有字段值真的变了才作废待确认内容。确认到达时没有待确认内容，`EditPage`、`CreatePage` 与 `FlyForm::confirm_save_and_reload` 在表单错误处提示重新提交（文案键 `fly-confirm-expired`）。
 - **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。
 - **弹窗打开时不再自动弹出字段的问号说明（`kxed-livecell`：`browser`）**。弹窗、抽屉与侧栏的初始焦点跳过问号按钮，落到第一个控件。问号按钮仍能用 Tab 到达，聚焦时照常显示说明。

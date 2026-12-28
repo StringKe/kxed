@@ -158,7 +158,8 @@ impl ResourceProcedures {
         .chain(self.inline_actions.iter().map(|&(_, name)| name))
         .map(|name| (name, ProcedureUsage::Write));
         let finds = self.find.map(|name| (name, ProcedureUsage::Find));
-        reads.chain(writes).chain(finds).collect()
+        let actions = self.actions.map(|name| (name, ProcedureUsage::Action));
+        reads.chain(writes).chain(finds).chain(actions).collect()
     }
 }
 
