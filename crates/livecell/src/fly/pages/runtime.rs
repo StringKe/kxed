@@ -1,15 +1,18 @@
 //! `FlyPage<P>` 运行时适配器：为任意 `PageContract` 托管实时鉴权、错误页、
 //! 页头 `ResourcePage` + `PageActions`、状态聚合与生命周期。
 
+use super::runtime_refresh::mount_outcome;
 use super::{PageBody, PageContract, PageState, PageWorkbench};
+use crate::fly::RefreshPolicy;
 use crate::fly::i18n;
 use crate::fly::parts::PageActions;
+use crate::fly::refresh::RefreshDriver;
 use crate::fly::resource::feedback::{failure_view, notify_error};
 use crate::fly::resource::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, Language, Lazy, LiveComponent, LiveError,
-    LiveResult, MountCtx, MountReason, ProcedureRunner, QueryCtx, RenderCtx, RenderSsr,
-    ResourcePage, SchemaRender, Script, Style, Viewer,
+    ComponentEvent, ComponentOperation, EventCtx, HeadTag, Language, Lazy, LiveComponent,
+    LiveError, LiveResult, MountCtx, ProcedureRunner, QueryCtx, RenderCtx, RenderSsr, ResourcePage,
+    SchemaRender, Script, StreamItem, StreamSpec, Style, TopicMessage, Viewer,
 };
 use serde_json::Value;
 
@@ -18,7 +21,8 @@ pub struct FlyPage<P: PageContract> {
     pub(super) page: P,
     pub(super) actions: PageActions,
     pub(super) workbench: PageWorkbench<P>,
-    error: Option<ResourceError>,
+    pub(super) refresh: RefreshDriver,
+    pub(super) error: Option<ResourceError>,
     location: String,
     language: Language,
 }
@@ -28,14 +32,21 @@ impl<P: PageContract> FlyPage<P> {
         let actions = PageActions::new(page.actions());
         let mut workbench = PageWorkbench::new();
         page.configure(&mut workbench);
+        let refresh = RefreshDriver::new(page.refresh_policy());
         Self {
             page,
             actions,
             workbench,
+            refresh,
             error: None,
             location: String::new(),
             language: Language::default(),
         }
+    }
+
+    pub fn refresh_policy(mut self, policy: RefreshPolicy) -> Self {
+        self.refresh = RefreshDriver::new(Some(policy));
+        self
     }
 
     pub fn workbench(&self) -> &PageWorkbench<P> {
@@ -58,14 +69,14 @@ impl<P: PageContract> FlyPage<P> {
         self.error.as_ref()
     }
 
-    fn fail_terminal(&mut self, error: ResourceError) {
+    pub(super) fn fail_terminal(&mut self, error: ResourceError) {
         self.workbench.clear();
         self.page.clear_state();
         self.actions.clear();
         self.error = Some(error);
     }
 
-    async fn check_access(&self, viewer: &Viewer) -> Result<(), ResourceError> {
+    pub(super) async fn check_access(&self, viewer: &Viewer) -> Result<(), ResourceError> {
         match self.page.allows(viewer).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(ResourceError::operation(ResourceErrorKind::Denied)),
@@ -153,6 +164,13 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
         self.error.as_ref().and_then(ResourceError::page_status)
     }
 
+    fn head(&self) -> Vec<HeadTag> {
+        if self.error.is_some() {
+            return Vec::new();
+        }
+        self.page.head()
+    }
+
     fn should_clear_on_forbidden_event(&self) -> bool {
         self.page.should_clear_on_forbidden_event()
     }
@@ -184,7 +202,20 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
             self.fail_terminal(error);
             return mount_outcome(ctx, self.error.as_ref());
         }
+        self.refresh.mount(ctx);
         Ok(())
+    }
+
+    async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.dispatch_info(message, ctx).await
+    }
+
+    fn streams(&self) -> Vec<StreamSpec> {
+        self.collect_streams()
+    }
+
+    async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
+        self.dispatch_stream(item, ctx).await
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
@@ -311,13 +342,5 @@ impl<P: PageContract> LiveComponent for FlyPage<P> {
         self.page.clear_state();
         self.actions.clear();
         Ok(())
-    }
-}
-
-fn mount_outcome(ctx: &MountCtx<'_>, error: Option<&ResourceError>) -> LiveResult {
-    let retained = matches!(ctx.reason(), MountReason::Remount | MountReason::Navigate);
-    match error {
-        Some(error) if retained && error.is_retryable() => Err(LiveError::from(error.clone())),
-        _ => Ok(()),
     }
 }

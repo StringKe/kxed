@@ -1,9 +1,11 @@
 //! 工作台托管部件条目与渲染期只读视图句柄。
 
 use super::{FormSubmitFuture, PageScope, PageWorkbench};
+use crate::fly::ResourceError;
+use crate::fly::pages::PageContract;
 use crate::fly::parts::{FlyForm, FlyFormRender, FlyTable, PageTabs};
 use crate::sdui::table::SharedRecordSource;
-use crate::sdui::{RenderCtx, RenderSink, Schema, SchemaRender};
+use crate::sdui::{EventCtx, RenderCtx, RenderSink, Schema, SchemaRender};
 use serde_json::Value;
 
 type FormSchemaBuilder<P> = Box<dyn Fn(&P, &PageScope) -> Schema + Send + Sync>;
@@ -119,4 +121,20 @@ impl<P> PageWorkbench<P> {
     /// 供需要 `SchemaRender` 的内部测试或辅助使用，保持模块导入完整。
     #[allow(dead_code)]
     fn _assert_schema_render<T: SchemaRender>() {}
+}
+
+impl<P: PageContract> PageWorkbench<P> {
+    /// 后台自动刷新只读目标（`State` 与全部已注册 `FlyTable`），绝不触碰或覆盖任何 `FlyForm`。
+    pub(crate) async fn refresh_readonly(
+        &mut self,
+        page: &mut P,
+        ctx: &mut EventCtx<'_>,
+    ) -> Result<(), ResourceError> {
+        page.sync_state(&self.scope, ctx.viewer()).await?;
+        for entry in &mut self.tables {
+            let source = (entry.source)(page, &self.scope);
+            entry.table.reload_with_source(source, ctx).await?;
+        }
+        Ok(())
+    }
 }

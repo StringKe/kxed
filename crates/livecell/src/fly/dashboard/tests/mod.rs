@@ -6,6 +6,7 @@ mod first_screen;
 mod hooks;
 mod loading;
 mod outcomes;
+mod refresh;
 
 use super::{DashboardContract, DashboardWidget, DashboardWidgets, WidgetData};
 use crate::fly::ResourceError;

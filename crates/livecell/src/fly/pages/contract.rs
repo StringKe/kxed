@@ -2,11 +2,12 @@
 //! 让非 CRUD 页面用同一套协议自由组合 `PageTabs`、`FlyForm`、`PageActions`、`FlyTable`、`PageGrid` 与任意 SDUI 组件。
 
 use super::{PageBody, PageScope, PageState, PageWorkbench};
-use crate::fly::{ResourceAction, ResourceError};
+use crate::fly::{RefreshPolicy, ResourceAction, ResourceError};
 use crate::sdui::panel::HelpAction;
 use crate::sdui::{
-    ComponentEvent, EventCtx, LiveResult, MountCtx, PageLanguage, PreEscaped, QueryCtx, RenderCtx,
-    RouteSkeleton, SchemaNode, Script, Style, TableState, Viewer,
+    ComponentEvent, EventCtx, HeadTag, LiveResult, MountCtx, PageLanguage, PreEscaped, QueryCtx,
+    RenderCtx, RouteSkeleton, SchemaNode, Script, StreamItem, StreamSpec, Style, TableState,
+    TopicMessage, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -181,6 +182,41 @@ pub trait PageContract: Send + Sync + 'static {
     /// 内页事件返回拒权时是否通知 Panel 清空外层挂载的内页实例。
     fn should_clear_on_forbidden_event(&self) -> bool {
         false
+    }
+
+    /// 页面级自动刷新策略（topic 订阅合并窗口与定时轮询）；缺省 `None` 不开启自动刷新。
+    fn refresh_policy(&self) -> Option<RefreshPolicy> {
+        None
+    }
+
+    /// 页面声明的 `<head>` 标签；缺省为空。
+    fn head(&self) -> Vec<HeadTag> {
+        Vec::new()
+    }
+
+    /// 页面声明的额外服务端流；缺省为空。
+    fn streams(&self) -> Vec<StreamSpec> {
+        Vec::new()
+    }
+
+    /// 接收页面自定义流的元素；缺省跳过渲染。
+    fn on_stream(
+        &mut self,
+        _item: StreamItem,
+        ctx: &mut EventCtx<'_>,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        ctx.skip_render();
+        std::future::ready(Ok(()))
+    }
+
+    /// 接收发布到本页订阅 topic 的消息；缺省跳过渲染。
+    fn info(
+        &mut self,
+        _message: &TopicMessage,
+        ctx: &mut EventCtx<'_>,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        ctx.skip_render();
+        std::future::ready(Ok(()))
     }
 
     /// 附加样式表（`ResourcePage::styles()` 已由 `FlyPage` 自动附带）。

@@ -20,7 +20,7 @@ pub use page::{
 pub use table_widget::{TableCard, TableWidget};
 pub use table_widget_column::{TableWidgetAlign, TableWidgetColumn};
 
-use crate::fly::ResourceError;
+use crate::fly::{RefreshPolicy, ResourceError};
 use crate::sdui::panel::HelpAction;
 use crate::sdui::{
     ComponentFuture, Link, PageLanguage, PreEscaped, Schema, Stat, StatWidget, Viewer, Widget,
@@ -100,6 +100,11 @@ pub trait DashboardContract: Send + Sync + 'static {
         _filters: &DashboardFilters,
     ) -> impl Future<Output = Result<DashboardLoadCtx, ResourceError>> + Send {
         std::future::ready(Ok(DashboardLoadCtx::empty()))
+    }
+
+    /// 页面级自动刷新策略（topic 订阅合并窗口与定时轮询）；缺省 `None` 不开启自动刷新。
+    fn refresh_policy(&self) -> Option<RefreshPolicy> {
+        None
     }
 
     fn widgets(&self) -> DashboardWidgets;

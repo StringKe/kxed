@@ -3,10 +3,12 @@ use super::filters::{self, ACTION_FILTER_RESET, DashboardFilters, FilterBar};
 use super::hooks;
 use super::slot::Slot;
 use super::{DashboardContract, DashboardLoadCtx};
+use crate::fly::RefreshPolicy;
+use crate::fly::refresh::{RefreshDriver, RefreshTick, is_user_interacting};
 use crate::sdui::{
     Action, ComponentEvent, Dashboard, EventCtx, Language, LiveComponent, LiveError, LiveResult,
-    MountCtx, MountReason, RenderCtx, RenderSsr, ResourcePage, Style, TopicMessage, ViewState,
-    Viewer, WidgetStatus,
+    MountCtx, MountReason, RenderCtx, RenderSsr, ResourcePage, StreamItem, StreamSpec, Style,
+    TopicMessage, ViewState, Viewer, WidgetStatus,
 };
 use futures_util::stream::{self, StreamExt};
 use std::sync::Arc;
@@ -19,6 +21,8 @@ pub const ACTION_REFRESH: &str = "$dashboard.refresh";
 
 /// 读取失败的卡片上重试按钮发出的动作，实参是卡片在清单里的序号，只重取这一块。
 pub const ACTION_RETRY: &str = "$dashboard.retry";
+
+const REFRESH_PREFIX: &str = "$dashboard-refresh";
 
 /// 同一页同时在途的卡片取数缺省上限。按页面计：N 个页面同时进入时约有 N × 4 个取数在途，连接池按这个乘积配置。
 pub const WIDGET_LOAD_CONCURRENCY: usize = 4;
@@ -40,8 +44,9 @@ pub struct DashboardPage<D> {
     default_filters: DashboardFilters,
     filters: DashboardFilters,
     last_context: Option<DashboardLoadCtx>,
-    /// 首轮后台取数写入的上下文，只供页头链接读；重试仍按 `last_context` 决定要不要重新加载。
+    /// 首轮后台取数写入的上下文，供页头链接读并在首屏后首次单卡重试时复用。
     first_context: Arc<OnceCell<fetch::ContextOutcome>>,
+    refresh: RefreshDriver,
     /// `title` 与 `heading` 没有 ctx，名字按 mount 存下的语言取。
     language: Language,
     /// Panel 按 `command_timeout` 给出的一轮取数上限，与 `D::round_timeout()` 取较小的一个。
@@ -65,6 +70,7 @@ impl<D: DashboardContract> DashboardPage<D> {
         let filter_bar = FilterBar::new(contract.filters_schema());
         let default_filters = contract.default_filters();
         let filters = default_filters.clone();
+        let refresh = RefreshDriver::new(contract.refresh_policy());
         Self {
             contract,
             slots,
@@ -74,9 +80,15 @@ impl<D: DashboardContract> DashboardPage<D> {
             filters,
             last_context: None,
             first_context: Arc::default(),
+            refresh,
             language: Language::default(),
             round_cap: Duration::MAX,
         }
+    }
+
+    pub fn refresh_policy(mut self, policy: RefreshPolicy) -> Self {
+        self.refresh = RefreshDriver::new(Some(policy));
+        self
     }
 
     pub fn current_filters(&self) -> &DashboardFilters {
@@ -100,7 +112,9 @@ impl<D: DashboardContract> DashboardPage<D> {
             self.slots[index].awaiting = false;
         }
         let context = if !refresh_context {
-            self.last_context.clone()
+            self.last_context
+                .clone()
+                .or_else(|| self.first_context.get()?.as_ref().ok().cloned())
         } else {
             None
         };
@@ -174,6 +188,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     /// 重挂时浏览器上已有页面，`load_async` 也不在重挂里登记，读数在 mount 里取完再出页。
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.language = ctx.language();
+        self.refresh.mount(ctx);
         self.filter_bar.load(ctx.viewer(), &self.language).await?;
         if ctx.reason() == MountReason::Remount {
             let viewer = ctx.viewer().clone();
@@ -204,22 +219,41 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         Ok(())
     }
 
-    /// 后台取数的结果逐卡写入；不是本页排下的、或已被刷新与重试取代的结果不重渲染。
+    /// 后台取数的结果逐卡写入；未命中首屏回传时交给自动刷新驱动合并 topic 信号。
     async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
-        let arrival = fetch::arrived(message).and_then(|index| {
+        if let Some(index) = fetch::arrived(message) {
             let outcome = self
                 .arrivals
                 .lock()
                 .expect("Fly dashboard arrivals")
-                .remove(&index)?;
-            Some((index, outcome))
-        });
-        match arrival {
-            Some((index, outcome)) if self.slots.get(index).is_some_and(|slot| slot.awaiting) => {
-                self.slots[index].awaiting = false;
-                self.settle(index, outcome);
+                .remove(&index);
+            match outcome {
+                Some(outcome) if self.slots.get(index).is_some_and(|slot| slot.awaiting) => {
+                    self.slots[index].awaiting = false;
+                    self.settle(index, outcome);
+                }
+                _ => ctx.skip_render(),
             }
-            _ => ctx.skip_render(),
+            return Ok(());
+        }
+        if !self.refresh.on_topic(&message.topic, ctx, REFRESH_PREFIX) {
+            ctx.skip_render();
+        }
+        Ok(())
+    }
+
+    fn streams(&self) -> Vec<StreamSpec> {
+        self.refresh.streams(REFRESH_PREFIX, true)
+    }
+
+    async fn on_stream(&mut self, item: StreamItem, ctx: &mut EventCtx<'_>) -> LiveResult {
+        let busy = is_user_interacting(ctx, false, false);
+        match self.refresh.on_stream(REFRESH_PREFIX, &item, busy) {
+            RefreshTick::Reload => {
+                let viewer = ctx.viewer().clone();
+                self.load(&viewer, self.all(), true).await;
+            }
+            RefreshTick::Deferred | RefreshTick::Ignored => ctx.skip_render(),
         }
         Ok(())
     }
@@ -227,14 +261,19 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if let Some(next_filters) = filters::apply_event(&event, ctx, &self.filters) {
             self.filters = next_filters;
+            self.refresh.reset_polls();
             let viewer = ctx.viewer().clone();
             self.load(&viewer, self.all(), true).await;
             return Ok(());
         }
         let (picked, refresh_context) = match event.target.as_str() {
-            ACTION_REFRESH => (self.all(), true),
+            ACTION_REFRESH => {
+                self.refresh.reset_polls();
+                (self.all(), true)
+            }
             ACTION_FILTER_RESET => {
                 self.filters = self.default_filters.clone();
+                self.refresh.reset_polls();
                 (self.all(), true)
             }
             ACTION_RETRY => {
