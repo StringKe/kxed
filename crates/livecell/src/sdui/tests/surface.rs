@@ -93,6 +93,22 @@ fn tabs_surface_is_independent_of_the_card_tab_strip() {
     assert!(card_strip.contains("kxed-tabs-card"), "{card_strip}");
     let plain_line = tabs(Surface::Plain);
     assert!(!plain_line.contains("kxed-tabs-card"), "{plain_line}");
+
+    let compact_contained = Tabs::make("t")
+        .tabs([Tab::make("A")])
+        .compact()
+        .contained()
+        .surface(Surface::Plain)
+        .render_to_string();
+    assert_eq!(surface_of(&compact_contained), "plain");
+    assert!(
+        compact_contained.contains("kxed-tabs-compact"),
+        "{compact_contained}"
+    );
+    assert!(
+        compact_contained.contains("kxed-tabs-contained"),
+        "{compact_contained}"
+    );
 }
 
 #[test]

@@ -15,8 +15,12 @@ impl ElementKind {
     pub const GROUP: Self = Self::new("kxed-group");
     pub const STACK: Self = Self::new("kxed-stack");
     pub const TABS: Self = Self::new("kxed-tabs");
+    pub const TABS_COMPACT: Self = Self::new("kxed-tabs-compact");
+    pub const TABS_CONTAINED: Self = Self::new("kxed-tabs-contained");
     pub const TAB_LIST: Self = Self::new("kxed-tab-list");
     pub const TAB: Self = Self::new("kxed-tab");
+    pub const TAB_BADGE: Self = Self::new("kxed-tab-badge");
+    pub const TAB_ICON: Self = Self::new("kxed-tab-icon");
     pub const TAB_PANEL: Self = Self::new("kxed-tab-panel");
     pub const WIZARD: Self = Self::new("kxed-wizard");
     pub const WIZARD_LIST: Self = Self::new("kxed-wizard-list");

@@ -1,10 +1,15 @@
-//! 页签的 DOM：页签条（可选的额外区与新增按钮）、每个页签的触发器与关闭按钮、全部面板。
+//! 页签的 DOM：页签条（可选的额外区与新增按钮）、全部面板与字段外壳包装。
 
+use super::chrome::FieldChrome;
 use super::group::{Ids, TabStrip};
 use super::{Tab, Tabs, TabsType};
 use crate::sdui::layouts::query;
-use crate::sdui::layouts::span::{GridColumns, span_declarations, style_attribute, token};
-use crate::sdui::schema::{ClosureCtx, ElementKind, Size, Surface, shape};
+use crate::sdui::layouts::span::{
+    GridColumns, effective_condition, span_declarations, style_attribute, token,
+};
+use crate::sdui::schema::{
+    ClosureCtx, ElementKind, Size, Surface, nested::collecting_hidden, shape,
+};
 use crate::sdui::{
     AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr, push_assets, push_style,
 };
@@ -12,20 +17,56 @@ use crate::sdui::{
 impl Tabs {
     /// 方向键、Home/End 与 Delete 由 runtime 的 `data-livecell-tabs` 处理：只移动焦点不切换页签，Enter 与 Space 经原生 click 切换，与 WAI-ARIA 的手动激活一致；同一扩展把 ink 移到选中页签下。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+        let cond = effective_condition(ctx, self.visible_when.as_ref());
+        let child_ctx = cond.as_ref().map(|c| ctx.with_condition(c)).unwrap_or(*ctx);
+        if collecting_hidden(ctx) {
+            for tab in &self.tabs {
+                let _language = tab
+                    .locale
+                    .clone()
+                    .map(crate::sdui::rich_text::enter_language);
+                tab.schema.get(&child_ctx).render(&child_ctx, sink);
+            }
+            return;
+        }
+        if !self.visible.get(ctx) {
+            return;
+        }
+        let visible: Vec<(usize, &Tab)> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, tab)| tab.visible.get(&child_ctx))
+            .collect();
+        if visible.is_empty() {
+            return;
+        }
         crate::sdui::bundles::push_ui_extras(sink);
-        let name = token(&self.name.get(ctx), "tabs");
-        let strip = TabStrip::resolve(self, &name, self.resolve_active(ctx), ctx);
+        let name = token(&self.name.get(&child_ctx), "tabs");
+        let active = self.resolve_active(&visible, &child_ctx);
+        let strip = TabStrip::resolve(self, &visible, &name, active, &child_ctx);
         if strip.filter.is_some() {
             crate::sdui::bundles::push_sdui_components(sink);
         }
         let active = strip.active;
-        let block = shape::Block::Tabs(self.tabs.len());
-        let look = (self.surface.get(ctx), false);
-        let _shape = shape::open_as(ctx, block, look, &GridColumns::default(), &self.span);
+        let surface = self.surface.get(&child_ctx);
+        let compact = self.compact.get(&child_ctx);
+        let contained = self.contained.get(&child_ctx);
+        let block = shape::Block::Tabs(visible.len());
+        let look = (surface, compact);
+        let _shape = shape::open_as(&child_ctx, block, look, &GridColumns::default(), &self.span);
+        let chrome = FieldChrome::resolve(self, &child_ctx);
+        let label_id = chrome.label_id(&name);
         let ids = Ids::all(&strip);
         let mut attrs = AttrBag::new()
             .class(ElementKind::TABS.default_classes())
-            .data(Surface::DATA, self.surface.get(ctx).name());
+            .data(Surface::DATA, surface.name());
+        if compact {
+            attrs = attrs.class(ElementKind::TABS_COMPACT.default_classes());
+        }
+        if contained {
+            attrs = attrs.class(ElementKind::TABS_CONTAINED.default_classes());
+        }
         match self.kind {
             TabsType::Line => {}
             TabsType::Card => attrs = attrs.class("kxed-tabs-card"),
@@ -39,19 +80,58 @@ impl Tabs {
         if !self.persist {
             attrs = attrs.attr("x-data", strip.state());
         }
-        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
-            attrs = attrs.attr("style", style);
-        }
-        let body = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.render_bar(&strip, &ids, ctx, s);
-            for (index, tab) in self.tabs.iter().enumerate() {
-                self.render_panel(tab, index, active, &ids[index], ctx, s);
+        let render_tabs = |tabs_attrs: AttrBag, s: &mut RenderSink<'_>| {
+            let body = Lazy::new(|inner: &mut RenderSink<'_>| {
+                self.render_bar(
+                    &visible,
+                    &strip,
+                    &ids,
+                    label_id.as_deref(),
+                    &child_ctx,
+                    inner,
+                );
+                for (index, (_, tab)) in visible.iter().enumerate() {
+                    self.render_panel(tab, index, active, &ids[index], &child_ctx, inner);
+                }
+            });
+            crate::view! { <div ..tabs_attrs>{body}</div> }.render_to(s);
+        };
+        if chrome.is_active() {
+            let mut field_attrs = AttrBag::new().class(ElementKind::FIELD.default_classes());
+            let mut declarations = span_declarations(&self.span, &child_ctx);
+            if let Some(condition) = &self.visible_when {
+                field_attrs = field_attrs
+                    .attr("x-data", "{}")
+                    .attr("x-show", condition.expression(ctx));
+                if !condition.matches_for_x_show(ctx) {
+                    declarations.push("display:none".to_string());
+                }
             }
-        });
-        crate::view! {
-            <div ..attrs>{body}</div>
+            if let Some(style) = style_attribute(declarations) {
+                field_attrs = field_attrs.attr("style", style);
+            }
+            let body = Lazy::new(|s: &mut RenderSink<'_>| {
+                chrome.render_header(&name, &child_ctx, s);
+                render_tabs(attrs.clone(), s);
+                chrome.render_helper(&name, s);
+            });
+            crate::view! { <div ..field_attrs>{body}</div> }.render_to(sink);
+        } else {
+            let mut declarations = span_declarations(&self.span, &child_ctx);
+            if let Some(condition) = &self.visible_when {
+                if self.persist {
+                    attrs = attrs.attr("x-data", "{}");
+                }
+                attrs = attrs.attr("x-show", condition.expression(ctx));
+                if !condition.matches_for_x_show(ctx) {
+                    declarations.push("display:none".to_string());
+                }
+            }
+            if let Some(style) = style_attribute(declarations) {
+                attrs = attrs.attr("style", style);
+            }
+            render_tabs(attrs, sink);
         }
-        .render_to(sink);
         push_style(sink, crate::sdui::style!(file: "assets/tabs.css"));
         if strip.filter.is_some() || !strip.groups.is_empty() {
             push_style(sink, crate::sdui::style!(file: "assets/tab-groups.css"));
@@ -61,8 +141,10 @@ impl Tabs {
 
     fn render_list(
         &self,
+        visible: &[(usize, &Tab)],
         strip: &TabStrip<'_>,
         ids: &[Ids],
+        label_id: Option<&str>,
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
@@ -70,6 +152,9 @@ impl Tabs {
             .class(ElementKind::TAB_LIST.default_classes())
             .role("tablist")
             .data("livecell-tabs", "");
+        if let Some(id) = label_id {
+            attrs = attrs.aria("labelledby", id);
+        }
         if self.placement.vertical() {
             attrs = attrs.aria("orientation", "vertical");
         }
@@ -81,7 +166,8 @@ impl Tabs {
                 let first = range.start;
                 let items = |s: &mut RenderSink<'_>| {
                     for index in range.clone() {
-                        self.render_tab_item(&self.tabs[index], index, strip, &ids[index], ctx, s);
+                        let (orig_index, tab) = visible[index];
+                        self.render_tab_item(tab, index, orig_index, strip, &ids[index], ctx, s);
                     }
                 };
                 match group {
@@ -99,8 +185,10 @@ impl Tabs {
     /// 没有额外区与新增按钮时页签条就是 tablist 本身；否则包一层横排容器，额外区与新增按钮放在 tablist 之外，tablist 里因此只有页签。
     fn render_bar(
         &self,
+        visible: &[(usize, &Tab)],
         strip: &TabStrip<'_>,
         ids: &[Ids],
+        label_id: Option<&str>,
         ctx: &ClosureCtx<'_>,
         sink: &mut RenderSink<'_>,
     ) {
@@ -109,10 +197,12 @@ impl Tabs {
             .as_ref()
             .filter(|_| self.kind == TabsType::EditableCard);
         if self.extra.is_none() && add.is_none() {
-            self.render_list(strip, ids, ctx, sink);
+            self.render_list(visible, strip, ids, label_id, ctx, sink);
             return;
         }
-        let list = Lazy::new(|s: &mut RenderSink<'_>| self.render_list(strip, ids, ctx, s));
+        let list = Lazy::new(|s: &mut RenderSink<'_>| {
+            self.render_list(visible, strip, ids, label_id, ctx, s);
+        });
         let add_btn = add.map(|action| (action.as_str(), self.add_label.get(ctx)));
         let plus_icon = add_btn.as_ref().map(|_| crate::sdui::icons::plus());
         let extra = self.extra.as_ref().map(|extra| extra.get(ctx));
@@ -142,138 +232,46 @@ impl Tabs {
         .render_to(sink);
     }
 
-    fn resolve_active(&self, ctx: &ClosureCtx<'_>) -> usize {
-        let last = self.tabs.len().saturating_sub(1);
+    /// URL 取值先按 slug 匹配，再按原始下标解析；命中不可见项时退回首个可见可用页签。
+    fn resolve_active(&self, visible: &[(usize, &Tab)], ctx: &ClosureCtx<'_>) -> usize {
+        let first_enabled = || {
+            visible
+                .iter()
+                .position(|(_, tab)| !tab.disabled.get(ctx))
+                .unwrap_or(0)
+        };
         if self.persist
             && let Some(raw) = query::value(&self.query, &self.url_key(ctx))
-            && let Some(index) = self.index_of(&raw, ctx)
         {
-            return index.min(last);
+            if let Some(index) = visible
+                .iter()
+                .enumerate()
+                .find(|(_, (orig, tab))| tab.slug_value(*orig, ctx) == raw)
+                .map(|(index, _)| index)
+                .or_else(|| {
+                    let parsed = raw.parse::<usize>().ok()?;
+                    visible.iter().position(|(orig, _)| *orig == parsed)
+                })
+            {
+                return index;
+            }
+            let matched_hidden = self
+                .tabs
+                .iter()
+                .enumerate()
+                .any(|(index, tab)| tab.slug_value(index, ctx) == raw)
+                || raw
+                    .parse::<usize>()
+                    .is_ok_and(|index| index < self.tabs.len());
+            if matched_hidden {
+                return first_enabled();
+            }
         }
-        self.active.get(ctx).min(last)
-    }
-
-    /// URL 取值先按 slug 匹配，再按纯下标解析。无法命中时退回声明的默认页签。
-    fn index_of(&self, raw: &str, ctx: &ClosureCtx<'_>) -> Option<usize> {
-        self.tabs
+        let requested = self.active.get(ctx);
+        visible
             .iter()
-            .enumerate()
-            .find(|(index, tab)| tab.slug_value(*index, ctx) == raw)
-            .map(|(index, _)| index)
-            .or_else(|| raw.parse::<usize>().ok())
-    }
-
-    /// 关闭按钮与页签是兄弟节点：按钮不能嵌进 role="tab" 的按钮里。tablist 只允许页签作子节点，关闭按钮因此 aria-hidden 且不进 Tab 顺序，读屏与键盘经页签的 aria-keyshortcuts 用 Delete 关闭。
-    fn render_tab_item(
-        &self,
-        tab: &Tab,
-        index: usize,
-        strip: &TabStrip<'_>,
-        ids: &Ids,
-        ctx: &ClosureCtx<'_>,
-        sink: &mut RenderSink<'_>,
-    ) {
-        let close = self.close_action.as_ref().filter(|_| {
-            self.kind == TabsType::EditableCard && tab.closable.get(ctx) && !tab.disabled.get(ctx)
-        });
-        let Some(action) = close else {
-            self.render_trigger(tab, index, strip, ids, ctx, false, sink);
-            return;
-        };
-        let label = tab.label.get(ctx);
-        let params =
-            serde_json::to_string(&[tab.slug_value(index, ctx)]).expect("tab params serialize");
-        let close_aria_label = format!("{} {label}", self.close_label.get(ctx));
-        let trigger = Lazy::new(|s: &mut RenderSink<'_>| {
-            self.render_trigger(tab, index, strip, ids, ctx, true, s);
-        });
-        // Mantine Tabs 没有关闭键，取 CloseButton sm（22）。
-        let close = crate::sdui::close_button(
-            close_aria_label,
-            Size::Sm,
-            crate::sdui::CloseVariant::Subtle,
-            crate::sdui::AttrBag::new()
-                .class("kxed-tab-close")
-                .attr("tabindex", "-1")
-                .aria("hidden", "true")
-                .data("livecell-click", action.as_str())
-                .data("livecell-params", params),
-        );
-        crate::view! {
-            <span class="kxed-tab-item" role="presentation">
-                {trigger}
-                {close}
-            </span>
-        }
-        .render_to(sink);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn render_trigger(
-        &self,
-        tab: &Tab,
-        index: usize,
-        strip: &TabStrip<'_>,
-        ids: &Ids,
-        ctx: &ClosureCtx<'_>,
-        closable: bool,
-        sink: &mut RenderSink<'_>,
-    ) {
-        let selected = strip.active == index;
-        let label = tab.label.get(ctx);
-        // 关闭按钮移出了 Tab 顺序，键盘用户在页签上按 Delete 点击紧随其后的关闭按钮，读屏软件经 aria-keyshortcuts 得知。
-        if self.persist && !tab.disabled.get(ctx) {
-            let key = self.url_key(ctx);
-            let href = query::location(
-                &self.path,
-                &query::replace_value(&self.query, &key, &tab.slug_value(index, ctx)),
-            );
-            let mut attrs = AttrBag::new()
-                .id(&ids.tab)
-                .class(ElementKind::TAB.default_classes())
-                .class(ElementKind::TAB_LINK.default_classes())
-                .role("tab")
-                .attr("href", href)
-                .data("livecell-navigate", "")
-                .aria("selected", selected.to_string())
-                .aria("controls", &ids.panel)
-                .tabindex(if selected { 0 } else { -1 });
-            if let Some(group_name) = &ids.group_name {
-                attrs = attrs.aria("describedby", group_name);
-            }
-            if closable {
-                attrs = attrs.aria("keyshortcuts", "Delete");
-            }
-            crate::view! { <a ..attrs>{label}</a> }.render_to(sink);
-            return;
-        }
-        let mut attrs = AttrBag::new()
-            .id(&ids.tab)
-            .class(ElementKind::TAB.default_classes())
-            .attr("type", "button")
-            .role("tab")
-            .aria("selected", selected.to_string())
-            .aria("controls", &ids.panel)
-            .tabindex(if selected { 0 } else { -1 });
-        if let Some(group_name) = &ids.group_name {
-            attrs = attrs.aria("describedby", group_name);
-        }
-        attrs = strip.hide_ungrouped(attrs, index);
-        if tab.disabled.get(ctx) {
-            attrs = attrs.boolean("disabled", true);
-            crate::view! { <button ..attrs>{label}</button> }.render_to(sink);
-            return;
-        }
-        if !self.persist {
-            attrs = attrs
-                .attr("x-bind:aria-selected", format!("active === {index}"))
-                .attr("x-bind:tabindex", format!("active === {index} ? 0 : -1"))
-                .attr("x-on:click", strip.select(index));
-        }
-        if closable {
-            attrs = attrs.aria("keyshortcuts", "Delete");
-        }
-        crate::view! { <button ..attrs>{label}</button> }.render_to(sink);
+            .position(|(orig, _)| *orig == requested)
+            .unwrap_or_else(first_enabled)
     }
 
     fn render_panel(
@@ -302,6 +300,8 @@ impl Tabs {
                 .locale
                 .clone()
                 .map(crate::sdui::rich_text::enter_language);
+            // TODO(merge): 合并 ClosureCtx::hiding_child_labels 后，当 self.auto_hide_child_labels.get(ctx) 为真时对面板上下文调用 hiding_child_labels()。
+            let _ = self.auto_hide_child_labels.get(ctx);
             let ctx = &ctx.shaped_if(active == index);
             tab.schema.get(ctx).render(ctx, s);
         });

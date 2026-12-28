@@ -174,3 +174,46 @@ fn localized_tabs_pass_groups_through_and_submit_the_filtered_out_locales() {
     let schema = Schema::new().component(tabs);
     assert_eq!(Dehydrator::from_schema(schema).apply(&state), state);
 }
+
+#[test]
+fn filter_row_and_tab_strip_stay_aligned_when_tabs_are_hidden() {
+    let (row, tabs) = Tabs::make("vis_groups")
+        .tabs([
+            Tab::make("HiddenOnly").group("Ghost").hidden(),
+            Tab::make("Hindi").group("India"),
+            Tab::make("Tamil").group("India").hidden(),
+            Tab::make("Urdu").group("Pakistan"),
+        ])
+        .with_group_filter("All");
+    let row_html = html(&row);
+    let tabs_html = html(&tabs);
+    assert!(!row_html.contains("Ghost"), "{row_html}");
+    assert!(
+        row_html.contains("aria-controls=\"vis_groups-panel-0\""),
+        "{row_html}"
+    );
+    assert!(
+        row_html.contains("aria-controls=\"vis_groups-panel-1\""),
+        "{row_html}"
+    );
+    assert!(tabs_html.contains("first:[0, 1]"), "{tabs_html}");
+
+    let (loc_row, loc_tabs) = LocalizedTabs::field(
+        "note",
+        [
+            LocalizedLocale::new("fr", "French").group("EU"),
+            LocalizedLocale::new("hi", "Hindi").group("Asia"),
+        ],
+        |path, _| TextInput::make(path),
+    )
+    .tab_visible(|code, _| code != "fr")
+    .with_group_filter("All");
+    let loc_row_html = html(&loc_row);
+    let loc_tabs_html = html(&loc_tabs);
+    assert!(!loc_row_html.contains("EU"), "{loc_row_html}");
+    assert!(
+        loc_row_html.contains("aria-controls=\"note_locales-panel-0\""),
+        "{loc_row_html}"
+    );
+    assert!(loc_tabs_html.contains("first:[0]"), "{loc_tabs_html}");
+}

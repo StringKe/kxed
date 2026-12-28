@@ -129,8 +129,14 @@ pub(super) struct TabStrip<'a> {
 }
 
 impl<'a> TabStrip<'a> {
-    pub(super) fn resolve(tabs: &Tabs, name: &'a str, active: usize, ctx: &ClosureCtx<'_>) -> Self {
-        let groups = TabGroups::resolve(tabs.tabs.iter().map(|tab| tab.group.as_ref()), ctx);
+    pub(super) fn resolve(
+        tabs: &Tabs,
+        visible: &[(usize, &Tab)],
+        name: &'a str,
+        active: usize,
+        ctx: &ClosureCtx<'_>,
+    ) -> Self {
+        let groups = TabGroups::resolve(visible.iter().map(|(_, tab)| tab.group.as_ref()), ctx);
         let filter = tabs.filtered.then(|| {
             assert!(
                 !tabs.persist,
@@ -144,7 +150,7 @@ impl<'a> TabStrip<'a> {
         let first_of = |group| {
             groups
                 .members(group)
-                .find(|index| enabled(&tabs.tabs[*index]))
+                .find(|index| enabled(visible[*index].1))
         };
         let first: Vec<Option<usize>> = match filter {
             Some(_) => (0..groups.names.len()).map(first_of).collect(),

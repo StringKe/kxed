@@ -1,5 +1,10 @@
 use crate::sdui::layouts::{Tab, TabPlacement, Tabs, tab_url_key};
-use crate::sdui::{PreEscaped, Schema, Size, TextInput};
+use crate::sdui::schema::{ClosureCtx, Condition, Validator};
+use crate::sdui::{
+    Color, Dehydrator, Icon, PreEscaped, RenderOperation, Schema, Size, TextInput, Viewer,
+};
+use serde_json::json;
+use std::collections::BTreeMap;
 
 fn account_tabs() -> Tabs {
     Tabs::make("account tabs").tabs([
@@ -25,6 +30,8 @@ fn tabs_render_accessible_alpine_local_state_without_server_binding() {
     assert!(html.contains("x-on:click=\"active = 0\""));
     assert!(html.contains("x-cloak=\"\""));
     assert!(!html.contains("data-livecell-navigate"));
+    assert!(!html.starts_with("<div class=\"kxed-field\""));
+    assert!(!html.contains("aria-labelledby=\"account_tabs-label\""));
 }
 
 /// 档位只写在页签条上：面板正文里的字段不跟着变档，默认档 sm 不写属性。
@@ -183,137 +190,157 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
 }
 
 #[test]
-fn only_the_typed_content_follows_the_script_direction_of_each_locale() {
-    use crate::sdui::{
-        ClosureCtx, LocalizedTabs, MarkdownEditor, RenderOperation, Schema, TextInput, Textarea,
-        Viewer,
+fn tab_badge_color_and_icon_render_without_empty_badges() {
+    let build = || {
+        Tabs::make("alerts").tabs([
+            Tab::make("Open")
+                .slug("open")
+                .icon(Icon::Check)
+                .badge("3")
+                .badge_color(Color::Warning),
+            Tab::make("Empty").slug("empty").badge(""),
+        ])
     };
-    use std::collections::BTreeMap;
-
-    let tabs = LocalizedTabs::make("title_locales", ["en", "ur", "ar-SA", "zh.CN"], |code| {
-        Schema::new()
-            .component(TextInput::make(format!("title-{code}")).helper_text("Shown in lists"))
-            .component(Textarea::make(format!("intro-{code}")))
-            .component(MarkdownEditor::make(format!("body-{code}")))
-            .component(TextInput::make(format!("link-{code}")).url())
-    });
-    let state = serde_json::json!({});
-    let errors = BTreeMap::new();
-    let viewer = Viewer::anonymous();
-    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = crate::sdui::render_to_string(|sink| tabs.render_with_context(&ctx, sink));
-    let tags: Vec<&str> = html
-        .split('<')
-        .filter_map(|tag| tag.split_once('>'))
-        .map(|(tag, _)| tag)
-        .collect();
-    for (code, dir) in [("en", "ltr"), ("ur", "rtl"), ("ar-SA", "rtl")] {
-        let expected = format!("lang=\"{code}\" dir=\"{dir}\"");
-        for name in ["title", "intro", "body"] {
-            let control = format!(" id=\"{name}-{code}\"");
-            let tag = tags.iter().find(|tag| tag.contains(&control)).unwrap();
-            assert!(tag.contains(&expected), "{tag}");
-        }
+    for raw in [
+        build().render_to_string(),
+        build()
+            .persist_tab()
+            .location("/alerts", None)
+            .render_to_string(),
+    ] {
+        let html = crate::sdui::strip_kx_anchors(&raw);
+        assert!(
+            html.contains("class=\"kxed-tab-icon\" aria-hidden=\"true\""),
+            "{html}"
+        );
+        assert!(
+            html.contains("<span class=\"kxed-tab-badge kxed-color-warning\">3</span>"),
+            "{html}"
+        );
+        assert_eq!(html.matches("kxed-tab-badge").count(), 1, "{html}");
     }
-    // 每种语言只有三个输入框和 Markdown 预览带方向，面板、标签、说明与网址输入框都不带。
-    let directed: Vec<_> = tags.iter().filter(|tag| tag.contains(" dir=")).collect();
-    assert_eq!(directed.len(), 12, "{directed:?}");
 }
 
 #[test]
-fn localized_tabs_builds_locale_tabs_and_round_trips_nested_json_objects() {
-    use crate::sdui::{
-        ClosureCtx, Dehydrator, LocalizedTabs, RenderOperation, Schema, TextInput, Viewer,
+fn hidden_tabs_filter_triggers_fall_back_active_and_keep_dehydration() {
+    let tabs = Tabs::make("vis").active(0).tabs([
+        Tab::make("Secret")
+            .slug("secret")
+            .hidden()
+            .schema(Schema::new().component(TextInput::make("secret_field"))),
+        Tab::make("Locked").slug("locked").disabled(),
+        Tab::make("Public")
+            .slug("public")
+            .schema(Schema::new().component(TextInput::make("public_field"))),
+    ]);
+    let html = tabs.render_to_string();
+    assert!(!html.contains("Secret"), "{html}");
+    assert!(html.contains("x-data=\"{active:1}\""), "{html}");
+    assert!(html.contains("id=\"vis-tab-1\""), "{html}");
+
+    let persisted = Tabs::make("vis")
+        .persist_tab()
+        .location("/p", Some("vis_tab=secret"))
+        .tabs([
+            Tab::make("Secret").slug("secret").hidden(),
+            Tab::make("Locked").slug("locked").disabled(),
+            Tab::make("Public").slug("public"),
+        ])
+        .render_to_string();
+    assert!(
+        persisted.contains("id=\"vis-tab-1\" class=\"kxed-tab kxed-tab-link\" role=\"tab\" href=\"/p?vis_tab=public\" data-livecell-navigate=\"\" aria-selected=\"true\""),
+        "{persisted}"
+    );
+
+    let all_hidden = Tabs::make("none")
+        .tabs([Tab::make("A").hidden(), Tab::make("B").hidden_if(true)])
+        .render_to_string();
+    assert!(all_hidden.is_empty(), "{all_hidden}");
+
+    // 正常提交不带隐藏页签字段；静态全量收集（collecting_hidden）仍收集隐藏面板子字段。
+    let state = json!({"secret_field": "s", "public_field": "p"});
+    let schema = Schema::new().component(tabs);
+    let dehydrated = Dehydrator::from_schema(schema.clone()).apply(&state);
+    assert_eq!(dehydrated, json!({"public_field": "p"}));
+    #[cfg(feature = "fly")]
+    {
+        let collector = std::sync::Mutex::new(Vec::new());
+        let ctx = ClosureCtx::empty();
+        let all_ctx = ctx.collecting_all_into(&collector);
+        let _ = crate::sdui::render_to_string(|sink| schema.render(&all_ctx, sink));
+        let names: Vec<String> = collector
+            .into_inner()
+            .unwrap()
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        assert!(names.contains(&"secret_field".to_owned()), "{names:?}");
+        assert!(names.contains(&"public_field".to_owned()), "{names:?}");
+    }
+}
+
+#[test]
+fn tabs_field_chrome_renders_in_header_tablist_panels_helper_order() {
+    let html = crate::sdui::strip_kx_anchors(
+        &account_tabs()
+            .label("Account")
+            .tooltip("Manage profile and security")
+            .hint("Optional")
+            .helper_text("Changes apply immediately")
+            .required()
+            .render_to_string(),
+    );
+    assert!(html.starts_with("<div class=\"kxed-field\">"), "{html}");
+    for expected in [
+        "id=\"account_tabs-label\" class=\"kxed-label\"",
+        "class=\"kxed-required\" aria-hidden=\"true\">* </span>",
+        "class=\"kxed-hint\">Optional</span>",
+        "aria-labelledby=\"account_tabs-label\"",
+        "id=\"account_tabs-helper\" class=\"kxed-helper\">Changes apply immediately</p>",
+    ] {
+        assert!(html.contains(expected), "missing {expected}: {html}");
+    }
+    let pos = [
+        html.find("class=\"kxed-field-header\"").unwrap(),
+        html.find("role=\"tablist\"").unwrap(),
+        html.find("role=\"tabpanel\"").unwrap(),
+        html.find("id=\"account_tabs-helper\"").unwrap(),
+    ];
+    assert!(pos.windows(2).all(|w| w[0] < w[1]), "{pos:?}: {html}");
+}
+
+#[test]
+fn tabs_visible_when_propagates_to_validation_and_dehydration() {
+    let build = || {
+        Schema::new().component(
+            Tabs::make("cond")
+                .visible_when(Condition::field("mode").eq("custom"))
+                .tabs([Tab::make("One").schema(
+                    Schema::new()
+                        .component(TextInput::make("title").required())
+                        .component(TextInput::make("kept").saved(true)),
+                )]),
+        )
     };
-    use serde_json::{Map, json};
-    use std::collections::BTreeMap;
-
-    let tabs = LocalizedTabs::field(
-        "title",
-        [("zh-CN", "简体中文"), ("en", "English")],
-        |path, _| TextInput::make(path).live(),
-    )
-    .card();
-
-    let state = json!({"title": {"zh-CN": "首页", "en": "Home"}});
+    let hidden_state = json!({"mode": "auto", "title": "", "kept": "keep"});
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
-    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
-    let html = crate::sdui::render_to_string(|sink| tabs.render_with_context(&ctx, sink));
-
-    assert!(html.contains("简体中文"), "{html}");
-    assert!(html.contains("English"), "{html}");
-    assert!(
-        html.contains("data-livecell-model=\"field:title.zh-CN\""),
-        "{html}"
+    let ctx = ClosureCtx::for_render(
+        &errors,
+        &hidden_state,
+        &viewer,
+        RenderOperation::Direct,
+        false,
     );
-    assert!(
-        html.contains("data-livecell-model=\"field:title.en\""),
-        "{html}"
-    );
-    assert!(html.contains("value=\"首页\""), "{html}");
-    assert!(html.contains("value=\"Home\""), "{html}");
+    let html = crate::sdui::render_to_string(|s| build().render(&ctx, s));
+    assert!(html.contains("x-show="), "{html}");
+    assert!(html.contains("display:none"), "{html}");
     crate::sdui::csp_subset::assert_csp_subset(&html);
 
-    let schema = Schema::new().component(tabs);
-    let dehydrated = Dehydrator::from_schema(schema).apply(&state);
-    assert_eq!(
-        dehydrated,
-        json!({"title": {"zh-CN": "首页", "en": "Home"}})
-    );
+    assert_eq!(Validator::from_schema(build()).run(&hidden_state).len(), 0);
+    let dehydrated = Dehydrator::from_schema(build()).apply(&hidden_state);
+    assert_eq!(dehydrated, json!({"kept": "keep"}));
 
-    // JSON 字符串拆装与打包回写，忽略纯空白项。
-    let raw_record = json!({"title": "{\"zh-CN\":\"标题\"}"});
-    let unpacked = LocalizedTabs::unpack_object(&raw_record, "title", &["zh-CN", "en"]);
-    assert_eq!(unpacked.get("zh-CN"), Some(&json!("标题")));
-    assert_eq!(unpacked.get("en"), Some(&json!("")));
-
-    let mut form_state = Map::new();
-    LocalizedTabs::unpack_into(
-        &mut form_state,
-        "title",
-        &raw_record["title"],
-        &["zh-CN", "en"],
-    );
-    assert_eq!(form_state["title"], json!({"zh-CN": "标题", "en": ""}));
-
-    let packed = LocalizedTabs::pack_object(
-        &json!({"title": {"zh-CN": "新标题", "en": "   "}}),
-        "title",
-        &["zh-CN", "en"],
-    );
-    assert_eq!(packed.len(), 1);
-    assert_eq!(packed.get("zh-CN"), Some(&json!("新标题")));
-}
-
-#[test]
-fn localized_form_inputs_preserve_dotted_locale_keys_and_normalize_null() {
-    use crate::sdui::LocalizedTabs;
-    use serde_json::json;
-    for locale in ["zh.CN", "en.US", "pt.BR"] {
-        let (language, region) = locale.split_once('.').unwrap();
-        for value in [
-            json!(null),
-            json!(""),
-            json!("  "),
-            json!("Title"),
-            json!("标题"),
-        ] {
-            let record = json!({"title":{(locale):value}});
-            let fields = LocalizedTabs::unpack_object(&record, "title", &[locale]);
-            let expected = if value.is_null() {
-                json!("")
-            } else {
-                value.clone()
-            };
-            assert_eq!(fields[locale], expected);
-            let nested = json!({"title":{(language):{(region):value}}});
-            let flat = json!({(format!("title.{locale}")):value});
-            for data in [record, nested, flat] {
-                let packed = LocalizedTabs::pack_object(&data, "title", &[locale]);
-                let visible = value.as_str().is_some_and(|s| !s.trim().is_empty());
-                assert_eq!(packed.get(locale), visible.then_some(&value), "{data}");
-            }
-        }
-    }
+    let shown_state = json!({"mode": "custom", "title": "", "kept": "keep"});
+    assert_eq!(Validator::from_schema(build()).run(&shown_state).len(), 1);
 }

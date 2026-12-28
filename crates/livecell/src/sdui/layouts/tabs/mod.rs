@@ -1,92 +1,22 @@
 //! Tabs：默认形态是纯客户端的 Alpine 局部状态，切换零往返但不可分享也不可回退。
 //! `persist_tab` 把当前页签换成 URL 状态，页签变成 `data-livecell-navigate` 链接，换进程重挂后仍停在同一页；两种形态都渲染全部面板，整张表单因此始终完整提交。
 
+mod chrome;
 mod filter_row;
 mod group;
 mod render;
+mod tab;
 
+use super::builders::{layout_condition_builders, layout_visibility_builders};
 use super::span::token;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ColumnSpan, IntoClosure, IntoSchema, Schema, SchemaComponent,
-    SchemaSource, Size, Surface, field_api::component_asset_builders,
+    Closure, ClosureCtx, ColumnSpan, Condition, IntoClosure, SchemaComponent, Size, Surface,
+    field_api::component_asset_builders,
 };
 use crate::sdui::{Assets, PreEscaped};
 
 pub(super) use filter_row::FilterRow;
-
-pub struct Tab {
-    label: Closure<String>,
-    slug: Option<Closure<String>>,
-    schema: SchemaSource,
-    disabled: Closure<bool>,
-    closable: Closure<bool>,
-    group: Option<Closure<String>>,
-    locale: Option<crate::Locale>,
-}
-
-impl Tab {
-    /// 面板内容的语言，只给语言页签用，决定文本输入框与富文本编辑区的语言和书写方向，面板布局不受影响；代码不是合法 BCP 47（如 `zh.CN`）时不调用，继承页面的。
-    pub(crate) fn locale(mut self, locale: crate::Locale) -> Self {
-        self.locale = Some(locale);
-        self
-    }
-
-    pub fn make(label: impl IntoClosure<String>) -> Self {
-        Self {
-            label: label.into_closure(),
-            slug: None,
-            schema: Schema::new().into_schema(),
-            disabled: Closure::value(false),
-            closable: Closure::value(true),
-            group: None,
-            locale: None,
-        }
-    }
-
-    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
-        self.schema = schema.into_schema();
-        self
-    }
-
-    /// 本页签在 URL 里的取值，也是关闭 action 收到的参数。缺省是下标，声明之后地址变成可读的 `?settings_tab=security`。
-    pub fn slug(mut self, slug: impl IntoClosure<String>) -> Self {
-        self.slug = Some(slug.into_closure());
-        self
-    }
-
-    /// 所属分组的名字。相邻且同名的页签包进同一个带底色的外框，颜色按组轮换；空串等于不分组。组名显示在外框最前面。
-    pub fn group(mut self, name: impl IntoClosure<String>) -> Self {
-        self.group = Some(name.into_closure());
-        self
-    }
-
-    pub fn disabled(self) -> Self {
-        self.disabled_if(true)
-    }
-
-    pub fn disabled_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
-        self.disabled = disabled.into_closure();
-        self
-    }
-
-    /// 可编辑卡片形态下本页签不带关闭按钮；缺省每个页签都能关闭。
-    pub fn without_close_button(self) -> Self {
-        self.without_close_button_if(true)
-    }
-
-    pub fn without_close_button_if(mut self, off: impl IntoClosure<bool>) -> Self {
-        let off = off.into_closure();
-        self.closable = Closure::new(move |ctx| !off.get(ctx));
-        self
-    }
-
-    fn slug_value(&self, index: usize, ctx: &ClosureCtx<'_>) -> String {
-        match &self.slug {
-            Some(slug) => token(&slug.get(ctx), "tab"),
-            None => index.to_string(),
-        }
-    }
-}
+pub use tab::Tab;
 
 /// 页签条的外观：下划线、卡片，或带关闭按钮的可编辑卡片。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -133,6 +63,17 @@ pub struct Tabs {
     placement: TabPlacement,
     size: Closure<Size>,
     surface: Closure<Surface>,
+    pub(super) compact: Closure<bool>,
+    pub(super) contained: Closure<bool>,
+    pub(super) label: Option<Closure<String>>,
+    pub(super) tooltip: Option<Closure<String>>,
+    pub(super) hint: Option<Closure<String>>,
+    pub(super) helper_text: Option<Closure<String>>,
+    pub(super) required: Closure<bool>,
+    pub(super) mark_as_required: Option<Closure<bool>>,
+    pub(super) visible: Closure<bool>,
+    pub(super) visible_when: Option<Condition>,
+    pub(crate) auto_hide_child_labels: Closure<bool>,
     extra: Option<Closure<PreEscaped<String>>>,
     close_action: Option<String>,
     close_label: Closure<String>,
@@ -159,6 +100,17 @@ impl Tabs {
             placement: TabPlacement::Top,
             size: Closure::value(Size::Sm),
             surface: Closure::value(Surface::default()),
+            compact: Closure::value(false),
+            contained: Closure::value(false),
+            label: None,
+            tooltip: None,
+            hint: None,
+            helper_text: None,
+            required: Closure::value(false),
+            mark_as_required: None,
+            visible: Closure::value(true),
+            visible_when: None,
+            auto_hide_child_labels: Closure::value(false),
             extra: None,
             close_action: None,
             close_label: crate::sdui::i18n::msg("sdui-close"),
@@ -174,6 +126,8 @@ impl Tabs {
 
     component_asset_builders!(assets);
     crate::sdui::layouts::layout_span_builders!(span);
+    layout_visibility_builders!();
+    layout_condition_builders!();
 
     pub fn tabs(mut self, tabs: impl IntoIterator<Item = Tab>) -> Self {
         self.tabs.extend(tabs);
@@ -193,11 +147,18 @@ impl Tabs {
         all_label: impl IntoClosure<String>,
     ) -> (impl SchemaComponent, Self) {
         self.filtered = true;
+        let items = self
+            .tabs
+            .iter()
+            .map(|tab| (tab.visible.clone(), tab.group.clone()))
+            .collect();
         let row = FilterRow {
             name: self.name.clone(),
             all_label: all_label.into_closure(),
-            groups: self.tabs.iter().map(|tab| tab.group.clone()).collect(),
+            items,
             active_group: self.active_group.clone(),
+            visible: self.visible.clone(),
+            visible_when: self.visible_when.clone(),
             span: self.span.clone(),
         };
         (row, self)
@@ -269,6 +230,45 @@ impl Tabs {
         self
     }
 
+    /// 收紧页签条与面板间距，用于单字段多语言切换等紧凑场景。
+    pub fn compact(self) -> Self {
+        self.compact_if(true)
+    }
+
+    pub fn compact_if(mut self, compact: impl IntoClosure<bool>) -> Self {
+        self.compact = compact.into_closure();
+        self
+    }
+
+    /// 显式容器边界：在嵌套场景下保留带浅底头部栏的独立卡片外框。
+    pub fn contained(self) -> Self {
+        self.contained_if(true)
+    }
+
+    pub fn contained_if(mut self, contained: impl IntoClosure<bool>) -> Self {
+        self.contained = contained.into_closure();
+        self
+    }
+
+    pub fn required(self) -> Self {
+        self.required_if(true)
+    }
+
+    pub fn required_if(mut self, required: impl IntoClosure<bool>) -> Self {
+        self.required = required.into_closure();
+        self
+    }
+
+    /// 只控制标题星号，不改子字段的必填校验。
+    pub fn mark_as_required(self) -> Self {
+        self.mark_as_required_if(true)
+    }
+
+    pub fn mark_as_required_if(mut self, marked: impl IntoClosure<bool>) -> Self {
+        self.mark_as_required = Some(marked.into_closure());
+        self
+    }
+
     closure_builders! {
         /// 页签的高度、字号与内边距档位，高度与同档按钮相同；只作用于页签条，面板正文不受影响。
         size(size: Size);
@@ -276,6 +276,20 @@ impl Tabs {
         surface(surface: Surface);
         /// 页签条另一端的额外内容，例如操作按钮。
         extra(extra: PreEscaped<String>) => Some;
+        /// 字段级外层标题，配置后在页签条上方渲染字段头并关联 `tablist` 的 `aria-labelledby`。
+        label(label: String) => Some;
+        /// 标题后的问号提示说明。
+        tooltip(tooltip: String) => Some;
+        /// 标题右侧的简短提示文字。
+        hint(hint: String) => Some;
+        /// 渲染在全部面板下方的辅助说明文字。
+        helper_text(helper_text: String) => Some;
+    }
+
+    pub(super) fn is_marked_required(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.mark_as_required
+            .as_ref()
+            .map_or_else(|| self.required.get(ctx), |marked| marked.get(ctx))
     }
 
     /// 本组页签在 URL 里占用的键，形如 `settings_tab`。
