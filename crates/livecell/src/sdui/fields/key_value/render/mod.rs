@@ -13,7 +13,7 @@ use crate::sdui::{AttrBagExt, Lazy, PreEscaped, RenderSink, render_to_string, vi
 use parts::{render_delete_button, render_headings, render_key_control, render_step};
 use serde_json::{Value, json};
 
-const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
+const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:end";
 
 impl KeyValue {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
@@ -67,7 +67,9 @@ impl KeyValue {
             let control_class = ElementKind::KEY_VALUE.default_classes();
             let add_text = plan.interactive.then(|| self.add_text(&ctx));
             let add_size = self.field.size.get(&ctx);
-            let headings = self.headings(&ctx);
+            let headings = (!resolved.is_empty())
+                .then(|| self.headings(&ctx))
+                .flatten();
             let prepared_ref = &prepared;
             let ctx_ref = &ctx;
             let plan_ref = &plan;

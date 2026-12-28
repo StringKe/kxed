@@ -1,4 +1,1 @@
-.kxed-upload-error {
-  color: var(--kxed-danger-text);
-  font-weight: var(--kxed-font-weight-medium);
-}
+/* .kxed-upload-error 已合并至 fileupload.css，保留此文件以兼容既有 bundle 引用。 */

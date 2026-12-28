@@ -15,6 +15,10 @@ impl Repeater {
         self.with_nested()
     }
 
+    fn has_row_actions(&self, plan: &ItemPlan) -> bool {
+        plan.draggable() || plan.cloneable || plan.deletable || self.custom_item_actions().is_some()
+    }
+
     pub(super) fn render_table_body(
         &self,
         prepared: &PreparedField<'_>,
@@ -31,14 +35,24 @@ impl Repeater {
                 .data("density", "compact")
                 .data("kxed-compact-table", "true");
         }
+        let show_actions = self.has_row_actions(plan);
         sink.render(view! {
             <div class="kxed-repeater-table-scroll">
                 <table ..table>
-                    {Lazy::new(|s| self.render_table_head(ctx, s))}
+                    {Lazy::new(|s| self.render_table_head(ctx, show_actions, s))}
                     <tbody>
                         {Lazy::new(|s| {
                             for (index, (item, key)) in items.iter().zip(keys).enumerate() {
-                                self.render_table_row(prepared, ctx, item, key, index, plan, s);
+                                self.render_table_row(
+                                    prepared,
+                                    ctx,
+                                    item,
+                                    key,
+                                    index,
+                                    plan,
+                                    show_actions,
+                                    s,
+                                );
                             }
                         })}
                     </tbody>
@@ -47,7 +61,12 @@ impl Repeater {
         });
     }
 
-    fn render_table_head(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
+    fn render_table_head(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        show_actions: bool,
+        sink: &mut RenderSink<'_>,
+    ) {
         let cols: Vec<(usize, AttrBag, String, bool)> = self
             .columns()
             .iter()
@@ -72,9 +91,11 @@ impl Repeater {
                             {label}
                         </th>
                     }
-                    <th scope="col" class={ElementKind::REPEATER_TABLE_HEAD.default_classes()}>
-                        <span class="kxed-sr-only">{&actions_label}</span>
-                    </th>
+                    @if show_actions {
+                        <th scope="col" class={ElementKind::REPEATER_TABLE_HEAD.default_classes()}>
+                            <span class="kxed-sr-only">{&actions_label}</span>
+                        </th>
+                    }
                 </tr>
             </thead>
         });
@@ -89,6 +110,7 @@ impl Repeater {
         key: &str,
         index: usize,
         plan: &ItemPlan,
+        show_actions: bool,
         sink: &mut RenderSink<'_>,
     ) {
         let scope = format!("{}.{}", prepared.name, index);
@@ -112,9 +134,9 @@ impl Repeater {
                             cell = cell
                                 .class("kxed-repeater-compact-cell")
                                 .data("label", column.label.get(ctx));
-                            if let Some(style) = column.cell_style() {
-                                cell = cell.attr("style", style);
-                            }
+                        }
+                        if let Some(style) = column.cell_style() {
+                            cell = cell.attr("style", style);
                         }
                         s.render(view! {
                             <td ..cell>
@@ -124,25 +146,28 @@ impl Repeater {
                     }
                 })
             });
-        let actions = self.build_item_actions(prepared, ctx, index, key, rendered, plan);
+        let actions = show_actions
+            .then(|| self.build_item_actions(prepared, ctx, index, key, rendered, plan));
         sink.render(view! {
             <tr ..row>
                 {Lazy::new(|s| {
                     s.buf.push_raw(&cells_html);
                     s.merge_assets(&cells_assets);
                 })}
-                <td>
-                    {Lazy::new(|s| {
-                        actions.render(
-                            plan,
-                            ElementKind::REPEATER_ACTIONS,
-                            ctx,
-                            &item_ctx,
-                            self.custom_item_actions(),
-                            s,
-                        );
-                    })}
-                </td>
+                @if let Some(actions) = actions.as_ref() {
+                    <td>
+                        {Lazy::new(|s| {
+                            actions.render(
+                                plan,
+                                ElementKind::REPEATER_ACTIONS,
+                                ctx,
+                                &item_ctx,
+                                self.custom_item_actions(),
+                                s,
+                            );
+                        })}
+                    </td>
+                }
             </tr>
         });
     }

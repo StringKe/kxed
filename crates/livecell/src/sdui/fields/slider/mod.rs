@@ -228,6 +228,7 @@ impl Slider {
             .collect();
 
         let marks_ref = &marks;
+        let (min_ref, max_ref) = (min.as_str(), max.as_str());
         let control = view! {
             <div ..root_attrs>
                 <input ..carrier>
@@ -241,7 +242,7 @@ impl Slider {
                     </div>
                 </div>
                 @if !marks_ref.is_empty() {
-                    {Lazy::new(|s| render_labels(marks_ref, s))}
+                    {Lazy::new(|s| render_labels(marks_ref, min_ref, max_ref, s))}
                 }
             </div>
         };
@@ -279,11 +280,11 @@ impl Slider {
     }
 }
 
-fn render_labels(marks: &[(String, String)], sink: &mut RenderSink<'_>) {
+fn render_labels(marks: &[(String, String)], min: &str, max: &str, sink: &mut RenderSink<'_>) {
     sink.render(view! {
         <div class={ElementKind::SLIDER_PIPS.default_classes()} aria-hidden="true">
             @for (value, label) in marks key=value.as_str() {
-                <span class={ElementKind::SLIDER_PIP.default_classes()} data-kxed-pip-value={value}>{label}</span>
+                <span class={ElementKind::SLIDER_PIP.default_classes()} data-kxed-pip-value={value} style={format!("--kxed-mark-pos:{}%", fill(value, min, max))}>{label}</span>
             }
         </div>
     });

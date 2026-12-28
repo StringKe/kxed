@@ -21,6 +21,16 @@ div.kxed-tags-input:has(> input:disabled) {
   cursor: not-allowed;
 }
 
+div.kxed-tags-input:has(> input[readonly]:not(:disabled)) {
+  background: var(--kxed-readonly);
+  cursor: default;
+}
+
+.kxed-tags-input input[readonly] {
+  caret-color: transparent;
+  cursor: default;
+}
+
 .kxed-tags-input input {
   flex: 1;
   min-width: 6.25rem;

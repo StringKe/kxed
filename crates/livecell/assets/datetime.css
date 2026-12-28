@@ -199,7 +199,7 @@ button.kxed-calendar-title:hover,
 
 /* 下面四条同特异度，靠顺序定胜负：周末、本月以外、禁用、选中。 */
 .kxed-calendar-day[data-weekend="true"] {
-  color: var(--kxed-red-6);
+  color: light-dark(var(--kxed-red-6), var(--kxed-red-4));
 }
 
 .kxed-calendar-day[data-kxed-outside="true"] {

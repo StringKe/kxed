@@ -136,7 +136,7 @@ impl Repeater {
                 let table = attrs.class(ElementKind::REPEATER_TABLE.default_classes());
                 if self.compact {
                     table
-                        .class("kxed-repeater-compact-table")
+                        .class("kxed-repeater-compact")
                         .data("density", "compact")
                         .data("kxed-compact-table", "true")
                 } else {

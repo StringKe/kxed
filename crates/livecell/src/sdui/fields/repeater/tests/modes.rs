@@ -30,7 +30,11 @@ fn table_mode_swaps_the_dom_and_keeps_item_scoped_field_names() {
         "only the table scrolls, the add button stays outside: {html}"
     );
     assert!(html.contains("style=\"width:60%\""), "{html}");
-    assert!(html.contains("style=\"text-align:end\""), "{html}");
+    assert_eq!(
+        html.matches("style=\"text-align:end\"").count(),
+        2,
+        "both th and td should receive column alignment: {html}"
+    );
     assert!(html.contains("class=\"kxed-required\""), "{html}");
     assert!(
         html.contains("data-livecell-model=\"field:rows.@1.email\""),
@@ -134,7 +138,10 @@ fn compact_table_renders_dense_grid_headers_and_inline_editable_cells() {
                 .render_schema_to_string(ctx)
         },
     );
-    assert!(html.contains("kxed-repeater-compact-table"), "{html}");
+    assert!(
+        html.contains("class=\"kxed-repeater kxed-repeater-table kxed-repeater-compact\""),
+        "{html}"
+    );
     assert!(html.contains("kxed-repeater-compact-grid"), "{html}");
     assert!(html.contains("data-density=\"compact\""), "{html}");
     assert!(html.contains("data-kxed-compact-table=\"true\""), "{html}");
@@ -241,6 +248,24 @@ fn only_a_repeater_with_an_item_template_offers_the_add_button() {
             assert!(!custom.contains(add), "{custom}");
         }
     }
+}
+
+#[test]
+fn table_mode_omits_actions_column_when_no_row_actions_exist() {
+    let html = strip_kx_anchors(&with_state(
+        json!({"rows": [{"id": "1"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("rows")
+                .table([RepeaterColumn::new("Email").component(TextInput::make("email"))])
+                .min_items(1)
+                .without_reordering()
+                .render_schema_to_string(ctx)
+        },
+    ));
+    assert!(!html.contains("kxed-repeater-table-head"), "{html}");
+    assert!(!html.contains("kxed-repeater-actions"), "{html}");
+    assert_eq!(html.matches("<th ").count(), 1, "{html}");
+    assert_eq!(html.matches("<td ").count(), 1, "{html}");
 }
 
 #[test]

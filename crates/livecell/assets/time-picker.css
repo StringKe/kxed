@@ -85,7 +85,9 @@
 }
 
 .kxed-calendar-time {
-  margin-top: var(--kxed-space-4);
+  margin-top: var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-3);
 }
 
 :is(.kxed-time-preset, .kxed-time-cell):focus-visible {

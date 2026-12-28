@@ -201,3 +201,14 @@ a.kxed-image-tile-view:focus-visible {
 .kxed-image-wall > .kxed-upload-hint > span + span::before {
   content: none;
 }
+
+/* 头像模式：正方形 tile 裁为圆形，链接焦点环同步圆角，底部操作条随弧面内缩。 */
+.kxed-file-avatar .kxed-image-tile,
+.kxed-file-avatar a.kxed-image-tile-view:focus-visible {
+  border-radius: 50%;
+}
+
+.kxed-file-avatar .kxed-image-tile-actions {
+  padding-inline: var(--kxed-space-3);
+  padding-block-end: var(--kxed-space-1);
+}

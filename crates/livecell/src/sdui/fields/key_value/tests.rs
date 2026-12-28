@@ -57,6 +57,14 @@ fn column_headings_keep_a_third_cell_so_the_action_column_lines_up() {
 
     let bare = headers().render_to_string();
     assert!(!bare.contains("kxed-key-value-head"), "{bare}");
+
+    let empty = KeyValue::make("headers")
+        .key_label("Header")
+        .render_to_string();
+    assert!(
+        !empty.contains("kxed-key-value-head"),
+        "0 rows should not render orphan table headings: {empty}"
+    );
 }
 
 #[test]
@@ -206,7 +214,10 @@ fn currency_money_renders_select_and_decimal_inputs_and_round_trips_json_object(
     assert!(html.contains("value=\"12.50\""), "{html}");
     assert!(html.contains("value=\"500\""), "{html}");
     assert!(html.contains("inputmode=\"decimal\""), "{html}");
-    assert!(html.contains("font-variant-numeric:tabular-nums"), "{html}");
+    assert!(
+        html.contains("font-variant-numeric:tabular-nums;text-align:end"),
+        "{html}"
+    );
 
     let schema = Schema::new().component(field);
     let validator = Validator::from_schema(schema.clone());

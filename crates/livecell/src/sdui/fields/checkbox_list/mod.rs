@@ -243,5 +243,9 @@ mod tests {
             !html.contains("(() =&gt;") && !html.contains("(() =>"),
             "grouped bulk toggle must not emit IIFE: {html}"
         );
+        assert!(
+            !html.contains("style=\""),
+            "grouped checkbox list must use choice.css classes instead of inline style: {html}"
+        );
     }
 }

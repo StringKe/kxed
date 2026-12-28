@@ -204,11 +204,7 @@ impl CheckboxList {
 
                         let mut card_attrs = AttrBag::new()
                             .class("kxed-checkbox-group")
-                            .data("kxed-checkbox-group", &heading)
-                            .attr(
-                                "style",
-                                "border:1px solid var(--kxed-border, #e5e7eb);border-radius:0.5rem;padding:0.75rem;margin-bottom:0.75rem;",
-                            );
+                            .data("kxed-checkbox-group", &heading);
                         if searchable {
                             let joined = search_haystack.join(" ");
                             card_attrs = card_attrs.attr("x-show", show_expression(&joined));
@@ -229,20 +225,14 @@ impl CheckboxList {
 
                         s.render(view! {
                             <div ..card_attrs>
-                                <div
-                                    class="kxed-checkbox-group-header"
-                                    style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;"
-                                >
+                                <div class="kxed-checkbox-group-header">
                                     <div>
-                                        <span class="kxed-checkbox-group-heading" style="font-weight:600;">
+                                        <span class="kxed-checkbox-group-heading">
                                             {heading_ref}
                                         </span>
                                         @match desc_ref {
                                             Some(desc) => {
-                                                <span
-                                                    class="kxed-checkbox-group-description"
-                                                    style="margin-left:0.5rem;opacity:0.75;font-size:0.875em;"
-                                                >
+                                                <span class="kxed-checkbox-group-description">
                                                     {desc}
                                                 </span>
                                             },

@@ -84,6 +84,14 @@ fn labelled_pips_keep_the_authored_text() {
         2,
         "{html}"
     );
+    assert!(
+        html.contains("data-kxed-pip-value=\"0\" style=\"--kxed-mark-pos:0%\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-kxed-pip-value=\"2\" style=\"--kxed-mark-pos:100%\""),
+        "{html}"
+    );
 }
 
 #[test]
