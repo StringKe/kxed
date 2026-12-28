@@ -192,8 +192,8 @@ export function atomicMoveNode(parent: Node, node: Node, before: Node | null) {
       parent.insertBefore(node, before)
     }
   }
-  const alpineMutate = typeof window !== 'undefined' ? window.Alpine?.mutateDom : undefined
-  if (typeof alpineMutate === 'function') alpineMutate(doMove)
+  const alpine = typeof window !== 'undefined' ? window.Alpine : undefined
+  if (typeof alpine?.mutateDom === 'function') alpine.mutateDom(doMove)
   else doMove()
   if (hadFocus && active && document.activeElement !== active && typeof (active as HTMLElement).focus === 'function') {
     ;(active as HTMLElement).focus({ preventScroll: true })

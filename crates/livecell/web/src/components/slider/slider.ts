@@ -1,70 +1,9 @@
+import { decimalPlaces, trimDecimal } from '#runtime/dom/decimal'
 import { isRtl } from '#runtime/dom/direction'
 import { setFieldValue } from '#runtime/dom/field-write'
 import type { KxedPlugin } from '#runtime/behavior/contract'
 
-// 自定义 Slider 与 NumberInput 步进交互：彻底替代浏览器原生 range 与 number spinner，确保 RTL 拖拽与精确十进制算术零误差。
-const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)$/
-
-function decimalPlaces(text: string): number {
-  const dot = text.indexOf('.')
-  return dot < 0 ? 0 : text.length - dot - 1
-}
-
-function trimDecimal(text: string, minPlaces: number): string {
-  if (!text.includes('.')) return text
-  const [whole, fraction] = text.split('.')
-  let end = fraction.length
-  while (end > minPlaces && fraction[end - 1] === '0') end -= 1
-  return end === 0 ? whole : `${whole}.${fraction.slice(0, end)}`
-}
-
-// 按 scale 位十进制放大为 BigInt，消除 IEEE 754 浮点舍入（如 0.1 + 0.2 = 0.30000000000000004）。
-function toScaledBigInt(raw: string, scale: number): bigint | null {
-  const trimmed = raw.trim()
-  if (!DECIMAL.test(trimmed)) return null
-  const negative = trimmed.startsWith('-')
-  const unsigned = trimmed.replace(/^[+-]/, '')
-  const [wholeRaw, fracRaw = ''] = unsigned.split('.')
-  const whole = wholeRaw || '0'
-  const padded = fracRaw.length >= scale ? fracRaw.slice(0, scale) : fracRaw.padEnd(scale, '0')
-  const value = BigInt(whole + padded)
-  return negative ? -value : value
-}
-
-function fromScaledBigInt(value: bigint, scale: number, minPlaces: number): string {
-  const negative = value < BigInt(0)
-  const digits = (negative ? -value : value).toString()
-  if (scale === 0) return `${negative ? '-' : ''}${digits}`
-  const padded = digits.padStart(scale + 1, '0')
-  const split = padded.length - scale
-  const formatted = `${padded.slice(0, split)}.${padded.slice(split)}`
-  return `${negative ? '-' : ''}${trimDecimal(formatted, minPlaces)}`
-}
-
-export function stepDecimal(current: string, delta: 1 | -1, stepRaw?: string, minRaw?: string, maxRaw?: string): string {
-  const stepText = stepRaw && stepRaw !== 'any' && DECIMAL.test(stepRaw.trim()) && Number(stepRaw) > 0 ? stepRaw.trim() : '1'
-  const minText = minRaw && DECIMAL.test(minRaw.trim()) ? minRaw.trim() : ''
-  const maxText = maxRaw && DECIMAL.test(maxRaw.trim()) ? maxRaw.trim() : ''
-  const curText = current.trim()
-  const stepPlaces = decimalPlaces(stepText)
-  const scale = Math.min(10, Math.max(stepPlaces, DECIMAL.test(curText) ? decimalPlaces(curText) : 0, minText ? decimalPlaces(minText) : 0, maxText ? decimalPlaces(maxText) : 0))
-  const step = toScaledBigInt(stepText, scale) ?? BigInt(1)
-  const min = minText ? toScaledBigInt(minText, scale) : null
-  const max = maxText ? toScaledBigInt(maxText, scale) : null
-  const parsed = toScaledBigInt(curText, scale)
-
-  let next: bigint
-  if (parsed === null) {
-    if (delta > 0) next = min !== null ? min : step
-    else next = max !== null ? max : -step
-  } else {
-    next = parsed + (delta > 0 ? step : -step)
-  }
-  if (min !== null && next < min) next = min
-  if (max !== null && next > max) next = max
-  return fromScaledBigInt(next, scale, stepPlaces)
-}
-
+// 自定义 Slider：替代浏览器原生 range，确保 RTL 拖拽与按步长取值准确。
 export function quantizeSlider(raw: number, min: number, max: number, step: number): string {
   if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return String(min)
   const safeStep = Number.isFinite(step) && step > 0 ? step : 1
@@ -173,38 +112,9 @@ function sliderEvent(root: HTMLElement, event: Event) {
   }
 }
 
-function numberStep(root: HTMLElement, input: HTMLInputElement, delta: 1 | -1) {
-  if (input.disabled || input.readOnly) return
-  const next = stepDecimal(input.value, delta, root.dataset.step, root.dataset.min, root.dataset.max)
-  setFieldValue(input, next, true)
-}
-
-function numberEvent(root: HTMLElement, event: Event) {
-  const input = root.querySelector<HTMLInputElement>('input.kxed-input')
-  if (!input || input.disabled || input.readOnly || !(event.target instanceof Element)) return
-  if (event.type === 'click') {
-    const button = event.target.closest<HTMLButtonElement>('button[data-kxed-number-step]')
-    if (!button || button.disabled) return
-    numberStep(root, input, button.dataset.kxedNumberStep === 'down' ? -1 : 1)
-    return
-  }
-  if (event.type === 'keydown' && event.target === input) {
-    const ke = event as KeyboardEvent
-    if (ke.altKey || ke.ctrlKey || ke.metaKey) return
-    if (ke.key !== 'ArrowUp' && ke.key !== 'ArrowDown') return
-    ke.preventDefault()
-    numberStep(root, input, ke.key === 'ArrowUp' ? 1 : -1)
-  }
-}
-
-export const customSliderNumberPlugin: KxedPlugin = {
-  name: 'kxed:custom-slider-number',
+export const sliderPlugin: KxedPlugin = {
+  name: 'kxed:slider',
   setup(kxed) {
-    const slider = kxed.directive('slider', ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown'], (root, event) => sliderEvent(root, event))
-    const number = kxed.directive('number-input', ['click', 'keydown'], (root, event) => numberEvent(root, event))
-    return () => {
-      slider()
-      number()
-    }
+    return kxed.directive('slider', ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown'], (root, event) => sliderEvent(root, event))
   },
 }

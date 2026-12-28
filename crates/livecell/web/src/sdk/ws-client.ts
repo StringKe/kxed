@@ -1,5 +1,4 @@
-import { computeBackoffDelay } from '#runtime/transport/client-types'
-import type { BidirectionalClient, ClientState, HeaderMap, RetryPolicy, Unsubscribe } from '#runtime/transport/client-types'
+import { computeBackoffDelay, type BidirectionalClient, type ClientState, type HeaderMap, type RetryPolicy, type Unsubscribe } from '#runtime/transport/client-types'
 
 export interface WsClientOptions {
   url: string

@@ -51,6 +51,7 @@ crates/                    主包与冒烟测试
     tests/                 Livecell 与 SDUI 集成测试
     web/                   前端工程
       build/               打包入口清单，复制手写文件与第三方文件的脚本
+      lint/                自写的 Oxlint 规则
       src/                 TypeScript、样式、手写脚本与图标源码；TypeScript 按 runtime、components、patterns、shell、sdk、entries 分层，单元与组件测试在各目录的 `__tests__/`
       tests/integration/   跨组件测试
       tests/support/       测试公共代码

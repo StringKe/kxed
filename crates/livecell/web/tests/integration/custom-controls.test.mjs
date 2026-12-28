@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { customColorTimePlugin, hexToHsv, hsvToHex, normalizeHex } from '../../src/components/color-picker/color-picker'
-import { composeDateTime, formatTimeValue, isTimeOutOfBounds } from '../../src/components/date-picker/temporal-picker'
-import { customSliderNumberPlugin, quantizeSlider, sliderPercent, stepDecimal } from '../../src/components/slider/slider'
+import { colorPickerPlugin, hexToHsv, hsvToHex, normalizeHex } from '../../src/components/color-picker/color-picker'
+import { composeDateTime, formatTimeValue, isTimeOutOfBounds, temporalPickerPlugin } from '../../src/components/date-picker/temporal-picker'
+import { numberInputPlugin, stepDecimal } from '../../src/components/number-input/number-input'
+import { quantizeSlider, sliderPercent, sliderPlugin } from '../../src/components/slider/slider'
 
 class TestNode {
   constructor(tagName, classes = [], dataset = {}, attrs = {}) {
@@ -126,9 +127,9 @@ test('HSV <-> HEX conversion and hex normalization stay accurate', () => {
   assert.equal(hsvToHex(210, 80, 0), '#000000')
 })
 
-test('customColorTimePlugin handles color swatches, 2D saturation drag, hue slider and preserves hue at black', () => {
-  const dirs = registerPlugin(customColorTimePlugin)
-  assert.equal(customColorTimePlugin.name, 'kxed:custom-color-time')
+test('colorPickerPlugin handles color swatches, 2D saturation drag, hue slider and preserves hue at black', () => {
+  const dirs = registerPlugin(colorPickerPlugin)
+  assert.equal(colorPickerPlugin.name, 'kxed:color-picker')
   const root = new TestNode('div', ['kxed-color-picker'], { livecellColorPicker: '', kxedHue: '180', kxedSat: '50', kxedVal: '50' })
   const preview = new TestNode('span', ['kxed-color-swatch'], { kxedColorPreview: '' })
   const input = new TestNode('input', ['kxed-input', 'kxed-color-input'])
@@ -160,14 +161,14 @@ test('customColorTimePlugin handles color swatches, 2D saturation drag, hue slid
   assert.equal(preview.style.backgroundColor, '#00ff00')
 })
 
-test('customColorTimePlugin handles TimePicker bounds, presets and DateTimePicker merging', () => {
+test('temporalPickerPlugin handles TimePicker bounds, presets and DateTimePicker merging', () => {
   assert.equal(formatTimeValue(9, 5, 3, false), '09:05')
   assert.equal(formatTimeValue(9, 5, 3, true), '09:05:03')
   assert.equal(composeDateTime('2026-09-05T08:00', '2026-01-01', '14:30'), '2026-09-05T14:30')
   assert.equal(composeDateTime('', '2026-09-05', '14:30'), '2026-09-05T14:30')
   assert.equal(isTimeOutOfBounds(7 * 3600, '08:00', '18:00'), true)
 
-  const dirs = registerPlugin(customColorTimePlugin)
+  const dirs = registerPlugin(temporalPickerPlugin)
   const root = new TestNode('div', ['kxed-time-picker'], {
     livecellTimePicker: '',
     kxedTimeMode: 'time',
@@ -228,7 +229,7 @@ test('customColorTimePlugin handles TimePicker bounds, presets and DateTimePicke
   assert.equal(dtText.textContent, '2026-09-05 10:15:30', 'datetime text uses the server display form')
 })
 
-test('customSliderNumberPlugin supports slider pointer drag, RTL, keyboard and decimal-exact NumberInput', () => {
+test('sliderPlugin and numberInputPlugin support slider pointer drag, RTL, keyboard and decimal-exact NumberInput', () => {
   assert.equal(quantizeSlider(0.30000000004, 0, 1, 0.1), '0.3')
   assert.equal(sliderPercent(25, 20, 40), 25)
   assert.equal(stepDecimal('0.1', 1, '0.2'), '0.3')
@@ -237,8 +238,9 @@ test('customSliderNumberPlugin supports slider pointer drag, RTL, keyboard and d
   assert.equal(stepDecimal('10', 1, '1', '0', '10'), '10')
   assert.equal(stepDecimal('', 1, '0.5', '2', '10'), '2.0')
 
-  const dirs = registerPlugin(customSliderNumberPlugin)
-  assert.equal(customSliderNumberPlugin.name, 'kxed:custom-slider-number')
+  const dirs = { ...registerPlugin(sliderPlugin), ...registerPlugin(numberInputPlugin) }
+  assert.equal(sliderPlugin.name, 'kxed:slider')
+  assert.equal(numberInputPlugin.name, 'kxed:number-input')
 
   // Slider LTR + RTL 测试。
   const slider = new TestNode('div', ['kxed-slider-root'], { livecellSlider: '', min: '0', max: '100', step: '5' })

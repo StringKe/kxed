@@ -1,17 +1,17 @@
-import { tagsInput, type TagsInputOptions } from '#shell/global-search'
 import { picker, syncSelectPanelUi, type PickerOptions } from '#components/select'
 import { cascaderPlugin } from '#components/cascader'
 import { comboboxPlugin } from '#components/combobox'
-import { customSliderNumberPlugin } from '#components/slider'
 import { mentionsPlugin } from '#components/mentions'
+import { numberInputPlugin } from '#components/number-input'
 import { pinMaskPlugin, syncCarriers } from '#components/input'
-import { tagRemovePlugin } from '#components/tags-input'
+import { sliderPlugin } from '#components/slider'
+import { tagRemovePlugin, tagsInput, type TagsInputOptions } from '#components/tags-input'
 import { transferPlugin } from '#components/transfer'
 import { withKxed } from './register'
 
 withKxed((api) => {
   api.syncSelectPanelUi = syncSelectPanelUi
-  for (const plugin of [cascaderPlugin, comboboxPlugin, customSliderNumberPlugin, mentionsPlugin, pinMaskPlugin, tagRemovePlugin, transferPlugin]) {
+  for (const plugin of [cascaderPlugin, comboboxPlugin, sliderPlugin, numberInputPlugin, mentionsPlugin, pinMaskPlugin, tagRemovePlugin, transferPlugin]) {
     api.use?.(plugin)
   }
   api.syncCarriers = syncCarriers

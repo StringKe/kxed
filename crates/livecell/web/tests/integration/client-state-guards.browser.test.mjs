@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test, vi } from 'vite-plus/test'
-import { countdown } from '#components/tooltip'
+import { countdown } from '#components/countdown'
 import { isClientOwnedAttr, isUrlAttr } from '#runtime/dom/patch-guards'
 import { ASSETS } from '#tests/paths'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'

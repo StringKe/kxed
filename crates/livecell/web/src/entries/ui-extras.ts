@@ -8,15 +8,17 @@ import { copyPlugin, performCopy } from '#components/copy'
 import { detailsFloatingPlugin, tableFocusPlugin } from '#components/table'
 import { localizeTimes, localTimePlugin } from '#components/time-display'
 import { menuPlugin } from '#components/menu'
+import { patAbilitiesPlugin } from '#shell/account'
 import { reorderPlugin } from '#components/reorder'
 import { tabsPlugin } from '#components/tabs'
+import { timezoneClockPlugin } from '#shell/timezone-switch'
 import { tooltipPlugin } from '#components/tooltip'
 import { treePlugin } from '#components/tree'
 import { withKxed } from './register'
 
 withKxed((api) => {
   api.copy = performCopy
-  for (const plugin of [actionBarPlugin, affordancesPlugin, tableFocusPlugin, anchorPlugin, backdropGuardPlugin, collapsePlugin, copyPlugin, detailsFloatingPlugin, localTimePlugin, calendarTodayPlugin, menuPlugin, reorderPlugin, tabsPlugin, tooltipPlugin, treePlugin]) {
+  for (const plugin of [actionBarPlugin, affordancesPlugin, patAbilitiesPlugin, tableFocusPlugin, anchorPlugin, backdropGuardPlugin, collapsePlugin, copyPlugin, detailsFloatingPlugin, localTimePlugin, timezoneClockPlugin, calendarTodayPlugin, menuPlugin, reorderPlugin, tabsPlugin, tooltipPlugin, treePlugin]) {
     api.use?.(plugin)
   }
 })

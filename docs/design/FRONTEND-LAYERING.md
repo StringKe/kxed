@@ -2,7 +2,7 @@
 
 使用 kxed 搭后台的人只写 Rust，不需要前后端分离。kxed 内部要分开：Rust 声明页面、数据和权限并输出 HTML 结构，前端负责样式和交互，用自己的工具链构建，Rust 只读构建产物。
 
-本文说明目标边界、目录和迁移步骤。第 1 步已经实施，其余步骤尚未开始。范围是 `crates/livecell`，以及写有界面类名的 `crates/plugins`。
+本文说明目标边界、目录和迁移步骤。第 1、2 步已经实施，其余步骤尚未开始。范围是 `crates/livecell`，以及写有界面类名的 `crates/plugins`。
 
 每条决定标出依据：
 
@@ -141,6 +141,7 @@ crates/livecell/
   src/                          Rust，位置不变
   web/                          前端源码
     package.json  vite.config.ts  tsconfig.json
+    lint/                         自写的 Oxlint 规则
     src/
       foundation/               设计变量、动效、层顺序
       runtime/
@@ -155,7 +156,7 @@ crates/livecell/
       shell/                    面板、侧栏、顶栏、应用切换、账户页、通行密钥
       sdk/                      给外部页面使用的客户端
       theme/                    首屏主题脚本与前端页面主题
-      entries/                  9 个打包入口
+      entries/                  9 个打包入口与脚本包声明
     tests/                      跨组件与通用测试
       support/                  浏览器启动、页面夹具等公共代码
       fixtures/                 Rust 导出的 HTML 样本
@@ -190,29 +191,61 @@ components/menu/
 
 ### 4.2 依赖方向
 
-`shell` -> `patterns` -> `components` -> `runtime`、`foundation`。`sdk` 只依赖 `runtime`。
+`entries` -> `shell` -> `patterns` -> `components` -> `runtime`、`foundation`。`sdk` 只依赖 `runtime`。
 
-组件之间默认不互相引用。确实建立在另一个组件上的，登记到例外清单并写明原因。清单里不再使用的条目也要报错，防止只增不减。
+组件之间默认不互相引用。确实建立在另一个组件上的，登记到例外清单并写明原因。清单里不再使用的条目也会报错，防止只增不减。现有两条例外：富文本贴图用上传组件的文件校验，表格单元格复制用复制组件的剪贴板写入。
 
-反向引用和绕过 `index.ts` 的引用由 lint 报错。当前安装的 oxlint 支持 `no-restricted-imports` 和 `import/no-cycle`，已用样例确认能拦下。
+规则都写在 `crates/livecell/web/vite.config.ts` 的 `lint` 段，违反时 `vp check` 失败：
 
-第 2 步要解开的反向引用：
+| 拦下的写法 | 由谁报错 |
+| --- | --- |
+| 引用上层，如运行时引用组件 | `no-restricted-imports`，按目录各写一条 |
+| 引用没有登记的兄弟组件 | `no-restricted-imports`，例外登记在 `COMPONENT_DEPS` |
+| 登记了却没有用到的例外 | 自写规则 `crates/livecell/web/lint/layers.js` |
+| 跨目录写 `../` | `no-restricted-imports` |
+| 绕过 `index.ts` | 类型检查，别名解析不到文件 |
+| 循环引用，包括只由类型构成的 | `import/no-cycle`，设 `ignoreTypes: false` |
+| 用 `import('...')` 取类型来绕开上面几条 | `typescript/consistent-type-imports` |
 
-| 位置 | 问题 | 处理 |
-| --- | --- | --- |
-| `crates/livecell/web/src/runtime/transport/bundles.ts` | 写死组件名，判断脚本属于哪个包 | 声明写在 `crates/livecell/web/src/entries/component-bundles.ts`，由入口传入 |
-| `crates/livecell/web/src/runtime/dom/scroll-lock.ts` | 写死弹窗、抽屉、筛选抽屉的类名 | 组件注册时登记到共用的弹窗栈 |
-| `crates/livecell/web/src/runtime/ui/toast.ts`、`ui-state.ts` 等 | 引用组件层的通知退场代码 | 退场代码放进 `runtime/ui` |
-| `crates/livecell/web/src/runtime/transport/sse-*.ts` | 引用外部客户端目录里的类型和重试逻辑 | 类型和重试逻辑放进 `runtime/transport` |
+每种写法都用故意写错的样例确认过会报错。改这组规则时注意两点：
 
-导入写法：
+- 后一条 `overrides` 会整个替换前一条里的同名规则，不会合并。每个文件只受命中的最后一条约束，所以例外条目要把上层限制再写一遍。
+- 例外按文件路径登记。文件改名或删除后，旧登记不会报错，要一并改掉。
 
-- 同一目录写 `./x`，跨目录写 `#` 开头的别名，`src` 里不写 `../`。`__tests__/` 引用被测目录时写 `../x`。
-- 别名登记在 `crates/livecell/web/package.json` 的 `imports`，Node、TypeScript、Vitest 和打包器都直接识别，不在 `tsconfig.json` 或 `vite.config.ts` 里重复配置。
-- `#components/x`、`#patterns/x`、`#shell/x` 只指向该目录的 `index.ts`，绕过入口的别名写不出来。`#runtime/dom/node`、`#foundation/x` 写到文件。
-- `entries` 没有别名，只有测试可以引用它。
-- 别名拼错时打包器默认只警告并打出坏包，所以打包开启 `failOnWarn`。
-- 字符串路径不能用别名，测试读样式和产物时从 `crates/livecell/web/tests/support/paths.mjs` 取绝对路径。
+运行时不认识具体组件，靠下面的做法拿到需要的信息：
+
+| 运行时需要 | 做法 |
+| --- | --- |
+| 判断组件属于哪个脚本包，以便补装 | 声明写在 `crates/livecell/web/src/entries/component-bundles.ts`，由运行时入口经 `bootstrap()` 传入，编进 `runtime.js`。要处理的正是脚本包加载失败，失败的脚本没有机会声明自己 |
+| 哪些浮层打开时锁定背景滚动 | 组件注册时把选择器登记到两个脚本包共用的弹窗栈。`runtime.js` 与 `kxed-sdui-components.js` 各带一份模块，登记到模块变量时另一个包看不到 |
+| 通知退场动画 | 代码放在 `runtime/ui`，运行时与组件都从那里引用 |
+| SSE 的类型和重试逻辑 | 放在 `runtime/transport`，`sdk` 从那里转出 |
+
+#### 导入别名
+
+跨目录导入用 Node.js 的 subpath imports，即 `package.json` 的 `imports` 字段，别名以 `#` 开头：
+
+| 别名 | 指向 |
+| --- | --- |
+| `#foundation/*`、`#runtime/*` | 具体文件，如 `#runtime/dom/node` 指向 `src/runtime/dom/node.ts` |
+| `#components/*`、`#patterns/*`、`#shell/*` | 该目录的 `index.ts`，写不出绕过入口的路径 |
+| `#sdk` | `src/sdk/index.ts` |
+| `#tests/*` | `tests/support/` 下的测试公共代码 |
+
+写法约定：
+
+- 同一目录写 `./x`，跨目录写 `#` 别名，`src` 里不写 `../`。
+- `__tests__/` 引用被测目录时写 `../x`，出了被测目录写别名。
+- `entries` 没有别名，只有测试可以引用它，写相对路径。
+- 字符串路径不能用别名。测试读样式和产物时从 `crates/livecell/web/tests/support/paths.mjs` 取绝对路径；交给 `bundle()` 的入口写相对 `web/` 的路径。
+
+TypeScript、`vp pack`、Vitest 和 Oxlint 都直接识别这个字段，不用在别处重复配置，换成别名后脚本包内容不变。VS Code 默认设置下，自动导入跨目录补成 `#` 别名，同目录补成 `./x`。
+
+配置上有三个选择：
+
+- **打包必须开 `failOnWarn`。** 别名拼错时，打包器默认只警告，并把它当成外部依赖打出坏包。
+- **一个别名只映射一个目标，不写数组。** TypeScript 会依次尝试数组里的每一项；Node.js 只取第一个格式合法的目标，文件不存在也不看下一项。结果是类型检查通过，运行时却找不到模块。
+- **不用 `tsconfig.json` 的 `paths`。** Vitest 默认解析不了 `.mjs` 测试里的 `paths`，同一份映射要在三处以上重复配置。
 
 ### 4.3 类与函数
 
@@ -287,19 +320,20 @@ export function menu() {
 
 ### 4.4 代码写法
 
-「现有违反数」是把规则套到当前 199 个 TypeScript 文件上得到的，由 lint 或编译器统计。
+「现有违反数」由 lint 或编译器对全部 TypeScript 文件统计。写「已开启」的规则违反时 `vp check` 失败。
 
 | 规则 | 检查方式 | 现有违反数 |
 | --- | --- | ---: |
 | 私有成员用 `#name`，不用 TypeScript 的 `private` | 自写 lint 规则 | 603 处 `private`，50 个文件 |
-| 不写 `public`，不用构造参数属性 | Oxlint | 98 |
+| 不写 `public` | Oxlint，`explicit-member-accessibility` | 0，已开启 |
+| 不用构造参数属性 | Oxlint | 98 |
 | 类成员按字段、构造函数、方法排列，同类里私有在前、公开在后，`static` 优先 | 自写 lint 规则，可自动修复 | 与上一项合计 553 条报错 |
 | 覆写成员写 `override` | `noImplicitOverride` | 0 |
-| 纯类型导入写 `import type`，同一模块只写一条导入 | Oxlint | 20 |
+| 纯类型导入写 `import type`，同一模块只写一条导入 | Oxlint，`consistent-type-imports` 与 `import/no-duplicates` | 0，已开启 |
 | 空值默认用 `??`，取值链用 `?.` | Oxlint | 128 |
-| 原型方法不直接当值传出 | Oxlint，`unbound-method` | 1 |
-| 不等待的 Promise 写 `void` | Oxlint，`no-floating-promises` | 0 |
-| 文件名用 kebab-case | Oxlint | 0 |
+| 原型方法不直接当值传出 | Oxlint，`unbound-method` | 0，已开启；`.mjs` 测试里的 12 处仍是警告 |
+| 不等待的 Promise 写 `void` | Oxlint，`no-floating-promises` | 0，已开启 |
+| 文件名用 kebab-case | Oxlint，`filename-case` | 0，已开启 |
 | 没有未使用的变量与参数，分支都有返回 | `noUnusedLocals`、`noUnusedParameters`、`noImplicitReturns` | 2 |
 
 工具查不出来、靠评审的约定：
@@ -427,7 +461,7 @@ export function menu() {
 | --- | --- | --- | --- |
 | 打包 | `vp pack` | 已用，9 个入口 | 不变 |
 | 格式化 | Oxfmt，`vp fmt` | 已用于 TypeScript 和测试，样式被排除 | 把 `web/` 下的样式也纳入 |
-| 代码检查 | Oxlint，`vp lint` | 已用，带类型信息，现有 66 条警告、0 个错误 | 加依赖方向和循环引用规则，清完警告后把警告当错误 |
+| 代码检查 | Oxlint，`vp lint` | 已用，带类型信息，含依赖方向和循环引用规则，现有 65 条警告、0 个错误 | 清完警告后把警告当错误 |
 | 类型检查 | `vp check` | 已用，测试是 `.mjs`，不在范围内 | 测试改成 TypeScript 后一并检查 |
 | 测试 | Vitest，`vp test` | 已用，116 个测试文件自己启动浏览器 | 分成逻辑测试和浏览器测试两组 |
 | 任务入口 | `vp run` | `bundle` 依次打包和复制，不缓存，因为产物写在工程目录之外 | 不变 |
@@ -447,18 +481,19 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 
 各步分别提交，做完删除旧文件。
 
-| 步骤 | 内容 | 涉及范围 | 风险 |
-| --- | --- | --- | --- |
-| 1. 搬源码 | 建 `web/`，搬 `browser/`、手写样式和脚本、`e2e/`，构建写回 `assets/`；合并两份核心样式清单 | 199 个 TypeScript 文件、106 个样式文件、240 个测试文件；`tools/xtask` 的样式检查范围 | 低，产物不变 |
-| 2. 按功能归目录 | 拆掉 `extensions/` 和 `components/` 的平铺，解开反向依赖，开启 lint 规则 | 80 多个 TypeScript 文件，加 4.2 列出的位置 | 中 |
-| 3. 样式分层 | 先按文件加层，再把分散的规则收回所属组件 | 106 个样式文件，185 个多处定义的类 | 先低后高 |
-| 4. 清出 Rust 里的前端代码 | 移走赋值表达式、主题与时区脚本、固定内联样式 | 约 65 处赋值与状态，另有 81 处拼接和 34 处条件逐处判断 | 中 |
-| 5. 契约 | 用一个组件验证生成流程，通过后推广 | 约 2200 处类名 | 输出不变，工作量待验证 |
-| 6. 岛屿状态 | 补加载中、失败和参数类型 | `islands.ts`、图表驱动 | 低 |
+| 步骤 | 状态 | 内容 | 涉及范围 | 风险 |
+| --- | --- | --- | --- | --- |
+| 1. 搬源码 | 已实施 | 建 `web/`，搬 `browser/`、手写样式和脚本、`e2e/`，构建写回 `assets/`；合并两份核心样式清单 | 199 个 TypeScript 文件、106 个样式文件、240 个测试文件；`tools/xtask` 的样式检查范围 | 低，产物不变 |
+| 2. 按功能归目录 | 已实施 | 源码和测试按功能归目录，拆开混合职责的文件，解开反向依赖，跨目录导入改用别名，开启依赖方向规则 | 全部 TypeScript 与测试文件 | 中 |
+| 3. 样式分层 | 未开始 | 先按文件加层，再把分散的规则收回所属组件 | 106 个样式文件，185 个多处定义的类 | 先低后高 |
+| 4. 清出 Rust 里的前端代码 | 未开始 | 移走赋值表达式、主题与时区脚本、固定内联样式 | 约 65 处赋值与状态，另有 81 处拼接和 34 处条件逐处判断 | 中 |
+| 5. 契约 | 未开始 | 用一个组件验证生成流程，通过后推广 | 约 2200 处类名 | 输出不变，工作量待验证 |
+| 6. 岛屿状态 | 未开始 | 补加载中、失败和参数类型 | `islands.ts`、图表驱动 | 低 |
+| 7. 测试改成 TypeScript | 未开始 | 测试从 `.mjs` 改成 `.ts`，纳入类型检查；新增开发依赖 `@types/node` | 240 多个测试文件，严格模式下约 8900 处类型错误 | 低，只改测试，工作量大 |
 
-4.4 的写法规则在第 2 步开启：违反数为零或很少的直接设为错误；`private`、构造参数属性和成员顺序按目录逐个改，改完一个目录就对它开启。
+4.4 里还没有开启的写法规则按目录逐个改：`private`、构造参数属性、成员顺序、`??` 与 `?.`，以及 4.3 的监听撤销写法。改完一个目录就对它开启。
 
-测试在搬到对应目录时顺带改成 TypeScript，不单列一步。样式首次格式化单独提交，不和其他改动混在一起。
+第 7 步之前，测试保持 `.mjs`。样式首次格式化单独提交，不和其他改动混在一起。
 
 ### 7.1 验收
 
@@ -470,6 +505,7 @@ Vitest 自带的浏览器模式需要新增 `@vitest/browser-playwright`。现�
 | 4 | 受影响组件的键盘操作、焦点返回、点击外部关闭，以及服务端刷新后的状态保持；首屏不闪烁 |
 | 5 | 渲染输出不变，生成文件与仓库一致 |
 | 6 | 驱动缺失、加载失败和挂载报错时，页面都显示错误 |
+| 7 | 用例数量不减少，断言不放宽；`vp check` 覆盖全部测试文件且没有错误 |
 
 第 1 步要特别核对样式检查。`css_tokens.rs`、`css_logical.rs`、`css_media.rs` 按目录前缀筛选文件，范围没改对时不会报错，而是什么都不检查。
 

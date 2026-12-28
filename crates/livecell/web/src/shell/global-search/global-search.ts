@@ -1,6 +1,5 @@
 import { attachFloating, type FloatingHandle } from '#runtime/behavior/floating'
-import { replaceTextRange } from '#runtime/dom/field-write'
-import { emitInput, finishLeaveIfStalled, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
+import { finishLeaveIfStalled, type AlpineMagics, type Component } from '#runtime/behavior/alpine'
 
 export interface SearchOptions {
   open?: boolean
@@ -112,112 +111,6 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
       const nav = view?.navigator ?? (view as (Window & { clientInformation?: Navigator }) | null)?.clientInformation
       const platform = nav?.platform || nav?.userAgent || ''
       return APPLE_PLATFORM.test(platform) ? apple : other
-    },
-  }
-}
-
-export interface TagsInputOptions {
-  keys: string[]
-  separator: string
-  max?: number | null
-  unique?: boolean
-}
-
-interface TagsInputState {
-  keydown(event: KeyboardEvent): void
-  blur(event: FocusEvent): void
-}
-
-// 按下分隔键或失焦时补一个分隔符把草稿收成 tag；unique 时草稿与已有 tag 重名就删掉草稿，上限到顶时什么也不做。
-export function tagsInput(options: TagsInputOptions): Component<TagsInputState> {
-  const separator = options.separator
-  const commit = (input: HTMLInputElement) => {
-    const parts = input.value.split(separator)
-    const draft = parts[parts.length - 1].trim()
-    if (!draft) return
-    if (options.unique && parts.slice(0, -1).some((tag) => tag.trim() === draft)) {
-      input.value = input.value.slice(0, input.value.lastIndexOf(separator) + separator.length)
-      return emitInput(input)
-    }
-    if (typeof options.max === 'number' && parts.filter(Boolean).length >= options.max) return
-    input.value = input.value.trim() + separator
-    emitInput(input)
-  }
-  return {
-    keydown(event) {
-      const input = event.target as HTMLInputElement
-      // 输入法组字中的 Enter 是选词，不收 tag。
-      if (options.keys.indexOf(event.key) < 0 || event.isComposing) return
-      // 没有草稿时 Enter 照常提交表单。
-      if (event.key === 'Enter' && !input.value.split(separator).pop()?.trim()) return
-      event.preventDefault()
-      commit(input)
-    },
-    blur(event) {
-      commit(event.target as HTMLInputElement)
-    },
-  }
-}
-
-interface MarkdownState {
-  insert(editor: HTMLTextAreaElement | undefined, before: string, after: string, mode: string): void
-}
-
-// Markdown 工具栏。经 replaceTextRange 写入，改动进入撤销栈，input 事件由它派发。
-export function markdown(): Component<MarkdownState> {
-  return {
-    insert(editor, before, after, mode) {
-      if (!editor || editor.disabled || editor.readOnly) return
-      const text = editor.value
-      const to = editor.selectionEnd
-      const from = mode === 'wrap' ? editor.selectionStart : text.lastIndexOf('\n', editor.selectionStart - 1) + 1
-      const picked = text.slice(from, to)
-      let inserted = before + picked + after
-      if (mode === 'line')
-        inserted = picked
-          .split('\n')
-          .map((line) => before + line)
-          .join('\n')
-      if (mode === 'block') inserted = before + '\n' + picked + '\n' + after
-      replaceTextRange(editor, from, to, inserted)
-      const caret = mode === 'wrap' && picked === '' ? from + before.length : from + inserted.length
-      editor.setSelectionRange(caret, caret)
-    },
-  }
-}
-
-export interface CheckboxBulkOptions {
-  field: string
-  values: string[]
-  selectAllLabel: string
-  deselectAllLabel: string
-}
-
-interface CheckboxBulkState {
-  allSelected(): boolean
-  label(): string
-  toggle(): void
-}
-
-// CheckboxList 全选/取消全选控制器，避免在模板里写 Alpine CSP 不支持的 IIFE 与箭头函数。
-export function checkboxBulk(options: CheckboxBulkOptions): Component<CheckboxBulkState> {
-  const current = (host: AlpineMagics): string[] => {
-    const raw = host.$get?.(options.field)
-    return Array.isArray(raw) ? raw.map(String) : []
-  }
-  return {
-    allSelected() {
-      const cur = current(this)
-      return options.values.length > 0 && options.values.every((value) => cur.includes(value))
-    },
-    label() {
-      return this.allSelected() ? options.deselectAllLabel : options.selectAllLabel
-    },
-    toggle() {
-      const cur = current(this)
-      const all = options.values.length > 0 && options.values.every((value) => cur.includes(value))
-      const next = all ? cur.filter((value) => !options.values.includes(value)) : Array.from(new Set([...cur, ...options.values]))
-      this.$set?.(options.field, next)
     },
   }
 }

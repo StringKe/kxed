@@ -1,5 +1,4 @@
-import { isPooledHandle } from '#runtime/transport/client-types'
-import type { BaseClient, BidirectionalClient, CommandRequestOptions, CommandTransportClient, DatagramClient, PooledClientHandle, PushStreamClient, Unsubscribe } from '#runtime/transport/client-types'
+import { isPooledHandle, type BaseClient, type BidirectionalClient, type CommandRequestOptions, type CommandTransportClient, type DatagramClient, type PooledClientHandle, type PushStreamClient, type Unsubscribe } from '#runtime/transport/client-types'
 
 export type ClientSlot<T extends BaseClient = BaseClient> = T | PooledClientHandle<T>
 

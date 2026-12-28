@@ -221,7 +221,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 服务端预先渲染浮层，`Action` 的 Modal 例外：面板在打开后才取回（见[确认弹窗](SDUI-FORMS.md#确认弹窗)）。浏览器负责开合、焦点和键盘退出。
 
-- Alpine CSP 组件包括 `kxedDisclosure`、`kxedPicker`、`kxedDrawer`、`kxedHover`、`kxedMenu` 和 `kxedSubmenu`。选择器委托 `kxed:picker-keys` 处理键盘交互。
+- Alpine CSP 组件包括 `kxedDisclosure`、`kxedPicker`、`kxedDrawer`、`kxedHover`、`kxedMenu` 和 `kxedSubmenu`。选择器委托 `kxed:select-keys` 与 `kxed:calendar-keys` 处理键盘交互。
 - 模态打开时，`:root[data-kxed-scroll-lock]` 锁定背景滚动。
 - 模态浮层（`Modal`、`Drawer`、高级筛选弹窗与抽屉、576px 以下的查询抽屉、窄屏主导航侧栏）打开时焦点落在 `[data-autofocus]` 元素，没有则落在第一个可见的可聚焦元素（标题栏关闭键与问号说明除外，两者仍能用 Tab 到达）；Tab 在浮层内首尾相接；Esc 在焦点于浮层内或已落到 `body` 时都关闭浮层，关闭后焦点回到触发键。
 - 顶栏下拉（应用切换器、时区、用户菜单、主题）同一时间只开一个，后开的立即收起前一个，不播离场过渡。

@@ -1,5 +1,5 @@
 import type { KxedCapabilities, KxedLimits, RequestMode } from '#runtime/protocol/index'
-import { HttpChannel } from './http'
+import type { HttpChannel } from './http'
 
 const MODES = new Set<RequestMode>(['get', 'query', 'post', 'websocket'])
 // 与命令 deadline 同档：重挂先等这次 GET，被 SIGSTOP 的节点握手后永不应答时不能无限期挂住恢复路径。

@@ -1,4 +1,5 @@
 import { setFieldValue } from '#runtime/dom/field-write'
+import type { KxedPlugin } from '#runtime/behavior/contract'
 
 // 时间与日期时间面板的点击合成：值写进隐藏载体并派发 input/change，触发按钮里的文字同步重画，替代浏览器原生 time/datetime-local 弹窗。
 
@@ -91,7 +92,7 @@ function syncTimeUi(root: HTMLElement, raw: string) {
   roveTimeColumns(root)
 }
 
-export function timeEvent(root: HTMLElement, event: Event) {
+function timeEvent(root: HTMLElement, event: Event) {
   const input = valueCarrier(root)
   if (!input || input.disabled || input.readOnly || !(event.target instanceof Element)) return
   if (event.type === 'input' || event.type === 'change') {
@@ -139,7 +140,7 @@ export function timeEvent(root: HTMLElement, event: Event) {
 }
 
 // DatePicker 快捷芯片与无 WS 静态演示页下的日格点击兜底；存在 livecell page 时交由服务端 $field.* 接管。
-export function dateEvent(root: HTMLElement, event: Event) {
+function dateEvent(root: HTMLElement, event: Event) {
   if (event.type !== 'click' || !(event.target instanceof Element)) return
   const input = valueCarrier(root)
   if (!input || input.disabled || input.readOnly) return
@@ -158,4 +159,16 @@ export function dateEvent(root: HTMLElement, event: Event) {
     peer.tabIndex = peer === day ? 0 : -1
   }
   commitTemporal(root, input, value)
+}
+
+export const temporalPickerPlugin: KxedPlugin = {
+  name: 'kxed:temporal-picker',
+  setup(kxed) {
+    const time = kxed.directive('time-picker', ['click', 'input', 'change'], (root, event) => timeEvent(root, event))
+    const date = kxed.directive('date-picker', ['click'], (root, event) => dateEvent(root, event))
+    return () => {
+      time()
+      date()
+    }
+  },
 }

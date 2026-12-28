@@ -1,4 +1,4 @@
-import { prepareCarriers } from '#runtime/transport/bundles'
+import { prepareCarriers } from './component-bundles'
 import { KxedCommandError, reportError } from '#runtime/protocol/errors'
 import type { RestoreLimits } from './page-restore'
 import type { CommandTag, KxedResult, WireUpdate } from '#runtime/protocol/index'

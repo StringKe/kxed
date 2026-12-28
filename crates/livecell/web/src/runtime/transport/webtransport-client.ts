@@ -1,5 +1,4 @@
-import { computeBackoffDelay } from './client-types'
-import type { ClientState, DatagramClient, PushStreamClient, Unsubscribe } from './client-types'
+import { computeBackoffDelay, type ClientState, type DatagramClient, type PushStreamClient, type Unsubscribe } from './client-types'
 import type { BidirectionalStreamHandle, NativeWebTransport, NativeWebTransportConstructor, WebTransportClientOptions, WebTransportCloseInfo } from './webtransport-types'
 
 export type { BidirectionalStreamHandle, NativeWebTransport, NativeWebTransportBidirectionalStream, NativeWebTransportConstructor, NativeWebTransportDatagramDuplexStream, WebTransportClientOptions, WebTransportCloseInfo, WebTransportCongestionControl, WebTransportHash } from './webtransport-types'

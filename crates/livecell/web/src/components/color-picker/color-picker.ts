@@ -1,8 +1,7 @@
 import { setFieldValue } from '#runtime/dom/field-write'
 import type { KxedPlugin } from '#runtime/behavior/contract'
-import { dateEvent, timeEvent } from '#components/date-picker'
 
-// 自定义取色器（HSV <-> HEX 双向同步）与时间/日期时间面板交互（见 temporal-picker），替代浏览器原生 color/time/datetime-local 弹窗。
+// 自定义取色器（HSV <-> HEX 双向同步），替代浏览器原生 color 弹窗。
 export interface HsvColor {
   h: number
   s: number
@@ -192,16 +191,9 @@ function colorEvent(root: HTMLElement, event: Event) {
   if (event.type === 'keydown') colorKeydown(root, input, event.target, event as KeyboardEvent)
 }
 
-export const customColorTimePlugin: KxedPlugin = {
-  name: 'kxed:custom-color-time',
+export const colorPickerPlugin: KxedPlugin = {
+  name: 'kxed:color-picker',
   setup(kxed) {
-    const color = kxed.directive('color-picker', ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click', 'input', 'change', 'keydown'], (root, event) => colorEvent(root, event))
-    const time = kxed.directive('time-picker', ['click', 'input', 'change'], (root, event) => timeEvent(root, event))
-    const date = kxed.directive('date-picker', ['click'], (root, event) => dateEvent(root, event))
-    return () => {
-      color()
-      time()
-      date()
-    }
+    return kxed.directive('color-picker', ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click', 'input', 'change', 'keydown'], (root, event) => colorEvent(root, event))
   },
 }

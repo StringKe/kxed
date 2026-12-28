@@ -1,6 +1,5 @@
 import { SseParser } from '#runtime/transport/sse-parser'
-import { parseRetryAfterMs, resolveHeaders } from '#runtime/transport/client-types'
-import type { ClientState, CommandRequestOptions, CommandTransportClient, HeaderMap, HeadersProvider, SseEvent, Unsubscribe } from '#runtime/transport/client-types'
+import { parseRetryAfterMs, resolveHeaders, type ClientState, type CommandRequestOptions, type CommandTransportClient, type HeaderMap, type HeadersProvider, type SseEvent, type Unsubscribe } from '#runtime/transport/client-types'
 
 export class HttpClientError extends Error {
   constructor(

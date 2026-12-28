@@ -165,7 +165,7 @@ Livecell 服务端目前不产出 `full_sync` 与 `patch` 帧，内置页面走 
 | `kxedNotification` / `kxedCountdown` / `kxedScrollShadow`、`kxedSpoiler` | 通知定时关闭、倒计时、滚动阴影与行动作列测宽及内容折叠 |
 | `kxedUploadStatus` / `kxedTagsInput`、`kxedMarkdown`、`kxedRichtext`、`kxedCodeEditor` | 文件上传的选中列表、进度、失败重试与本地预览，标签输入、Markdown 工具栏插入、富文本编辑（Jodit，由按需加载的 `kxed-richtext.js` 再加载）、代码高亮与缩进 |
 
-`kxedPicker` 打开后聚焦搜索框，面板按视口右边界调整对齐，按 Escape 不会连带关闭外层浮层。方向键与跳到首尾项由 `kxed:picker-keys` 处理。
+`kxedPicker` 打开后聚焦搜索框，面板按视口右边界调整对齐，按 Escape 不会连带关闭外层浮层。选项列表的方向键与跳到首尾项由 `kxed:select-keys` 处理，月历与时间列由 `kxed:calendar-keys` 处理。
 
 #### 全局委托属性
 

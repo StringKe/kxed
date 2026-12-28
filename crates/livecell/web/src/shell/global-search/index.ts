@@ -1,1 +1,1 @@
-export { checkboxBulk, markdown, search, tagsInput, type CheckboxBulkOptions, type SearchOptions, type TagsInputOptions } from './global-search'
+export { search, type SearchOptions } from './global-search'

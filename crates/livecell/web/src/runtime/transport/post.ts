@@ -1,5 +1,5 @@
 import type { WireMessage } from '#runtime/protocol/index'
-import { HttpChannel } from './http'
+import type { HttpChannel } from './http'
 
 export class PostTransport {
   private readonly active = new Map<string, Set<AbortController>>()

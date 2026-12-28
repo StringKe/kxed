@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vite-plus/test'
 import { picker } from '../picker'
 import { customSelectPlugin } from '../custom-select'
-import { pickerKeysPlugin } from '../select-keys'
+import { selectKeysPlugin } from '../select-keys'
 
 class FakeElement {
   constructor(tag, { attributes = {}, dataset = {}, classes = [], text = '' } = {}) {
@@ -199,7 +199,7 @@ test('searchless kxedPicker focuses selected or first option, roams with arrow k
   }
   vi.stubGlobal('document', doc)
 
-  const disposeKeys = pickerKeysPlugin.setup({})
+  const disposeKeys = selectKeysPlugin.setup({})
   const watchers = new Map()
   const component = Object.assign(picker(), {
     $el: root,

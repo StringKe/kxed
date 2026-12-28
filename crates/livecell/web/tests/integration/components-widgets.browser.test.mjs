@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { formatRemaining } from '../../src/components/tooltip/hover'
+import { formatRemaining } from '../../src/components/countdown/countdown'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 let browser

@@ -1,14 +1,13 @@
 import { BusyState } from './busy-state'
-import { KxedHooks } from '#runtime/behavior/hooks'
+import type { KxedHooks } from '#runtime/behavior/hooks'
 import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '#runtime/protocol/index'
-import { rejectionRetryDelay, type TransportManager } from '#runtime/transport/index'
-import type { DisconnectDetail } from '#runtime/transport/websocket'
+import { rejectionRetryDelay, type DisconnectDetail, type TransportManager } from '#runtime/transport/index'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from '#runtime/transport/command-deadline'
 import { CommandQueue } from './command-queue'
 import { ConnectTracker } from './connect-tracker'
 import { captureCommandDirtySnapshots, confirmDelivered, transferCommandDirtySnapshots } from './dirty-snapshots'
 import { LivecellDisconnectedError, LivecellRemountError, reportError, serializationError } from '#runtime/protocol/errors'
-import { LivecellPageState } from './page-state'
+import type { LivecellPageState } from './page-state'
 
 // 握手声明本 runtime 识别接收确认帧；未启用接收确认的对端忽略 connect 的 payload。
 const CONNECT_PAYLOAD = Object.freeze({ ack: true, region_patch: true })

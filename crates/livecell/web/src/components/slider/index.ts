@@ -1,1 +1,1 @@
-export { customSliderNumberPlugin } from './slider'
+export { sliderPlugin } from './slider'

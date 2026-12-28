@@ -1,2 +1,2 @@
-export { countdown, hover, notification, type HoverOptions, type NotificationOptions } from './hover'
+export { hover, type HoverOptions } from './hover'
 export { tooltipPlugin } from './tooltip'

@@ -1,4 +1,4 @@
-import { componentsReady, deferMissingComponents } from '#runtime/transport/bundles'
+import { componentsReady, deferMissingComponents } from './component-bundles'
 import { declareComponentBundles, type ComponentBundleDeclaration } from '#runtime/transport/asset-registry'
 import { PageSession } from './page-session'
 import { KxedUiState } from './ui-state'

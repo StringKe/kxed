@@ -1,1 +1,1 @@
-export { customColorTimePlugin } from './color-picker'
+export { colorPickerPlugin } from './color-picker'
