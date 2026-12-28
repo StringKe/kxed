@@ -39,24 +39,9 @@
     }
   }
 
-  var COMPLEX_COLOR_RE = /\b(?:var|light-dark|color-mix)\s*\(/i;
-
-  function resolveShellColor(shell, varName, fallback, probeRef) {
-    if (typeof getComputedStyle !== "function") return fallback;
-    var raw = getComputedStyle(shell).getPropertyValue(varName).trim();
-    if (!raw) return fallback;
-    if (!COMPLEX_COLOR_RE.test(raw)) return raw;
-    var probe = probeRef.node;
-    if (!probe) {
-      probe = document.createElement("span");
-      probe.style.display = "none";
-      probe.setAttribute("aria-hidden", "true");
-      shell.appendChild(probe);
-      probeRef.node = probe;
-    }
-    probe.style.color = "";
-    probe.style.color = "var(" + varName + ")";
-    return getComputedStyle(probe).color || fallback;
+  // tokens.css 把读取的变量登记为 <color>，计算值就是 canvas 认得的颜色。
+  function shellColor(shell, varName, fallback) {
+    return getComputedStyle(shell).getPropertyValue(varName).trim() || fallback;
   }
 
   function drawReach(ctx2d, segments, width, foldY, colors) {
@@ -140,7 +125,7 @@
     var state = {
       payload: initialPayload || {}, ctx: ctx, scale: 1, opacity: 85, backdropKey: "",
       observer: null, themeObserver: null, mediaQuery: null, onMediaChange: null,
-      activeDragCleanup: null, colorProbe: { node: null }, disposed: false,
+      activeDragCleanup: null, disposed: false,
     };
 
     function applyOpacity() {
@@ -210,8 +195,8 @@
       if (ctx2d) {
         ctx2d.clearRect(0, 0, width, height);
         if (p.mode === "reach") {
-          var reachText = resolveShellColor(shell, "--kxed-text", "rgba(15, 23, 42, 0.88)", state.colorProbe);
-          var reachBorder = resolveShellColor(shell, "--kxed-border", reachText, state.colorProbe);
+          var reachText = shellColor(shell, "--kxed-text", "rgba(15, 23, 42, 0.88)");
+          var reachBorder = shellColor(shell, "--kxed-border", reachText);
           drawReach(ctx2d, Array.isArray(p.segments) ? p.segments : [], width, p.foldY, { text: reachText, border: reachBorder });
         } else {
           drawClicks(ctx2d, Array.isArray(p.points) ? p.points : [], p.palette || "thermal", p.radius);
@@ -326,7 +311,6 @@
       }
       state.mediaQuery = null;
       state.onMediaChange = null;
-      if (state.colorProbe.node) { state.colorProbe.node.remove(); state.colorProbe.node = null; }
     };
     return state;
   }

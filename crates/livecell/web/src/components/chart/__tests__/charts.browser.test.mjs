@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ASSETS } from '#tests/paths'
-import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 import { launchBrowser, nextFrame, openPage } from '#tests/real-browser'
 
 const asset = (name) => readFileSync(ASSETS + name, 'utf8')
@@ -340,6 +340,62 @@ test('heatmap slider pointer capture/cancel cleanup, Home/End keys, tooltip edge
     assert.ok(echartsCheck.afterLight.length >= 1 && echartsCheck.afterLight.every((t) => t === 'light'), `expected light redraws: ${JSON.stringify(echartsCheck.afterLight)}`)
     assert.equal(echartsCheck.spanMutations, 0, 'repeated renders should reuse cached probe without DOM span churn')
     assert.ok(echartsCheck.activeSchemeListeners >= 2, 'both echarts and heatmap subscribe to prefers-color-scheme')
+
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
+test('heatmap reach labels and fold line follow light, dark and system color schemes', async () => {
+  const reach = {
+    mode: 'reach',
+    viewportWidth: 320,
+    viewportHeight: 200,
+    showControls: false,
+    foldY: 120,
+    backdrop: { kind: 'blank' },
+    segments: [{ fromY: 0, toY: 20, rate: 82.5 }],
+  }
+  const styles = ['tokens.css', 'tokens-components.css', 'color.css', 'island.css', 'heatmap-overlay.css']
+  const opened = await openPage(browser, `<main>${overlayIsland('heat', 'h-heat', reach)}</main>`, {
+    head: styles.map((name) => `<link rel="stylesheet" href="/${name}">`).join(''),
+    application: '<script defer src="/heatmap-overlay.js"></script>',
+    files: {
+      ...Object.fromEntries(styles.map((name) => [`/${name}`, { type: 'text/css', body: asset(name) }])),
+      '/heatmap-overlay.js': { type: 'text/javascript', body: asset('heatmap-overlay.js') },
+    },
+  })
+
+  try {
+    const { page } = opened
+    // 折线取虚线实段上的一个像素；文字取 "Fold 120px" 区域里任一不透明像素。
+    const colors = () =>
+      page.evaluate(() => {
+        const copy = Object.assign(document.createElement('canvas'), { width: 320, height: 200 })
+        const ctx = copy.getContext('2d', { willReadFrequently: true })
+        ctx.drawImage(document.querySelector('.kxed-heatmap-canvas'), 0, 0)
+        const label = ctx.getImageData(210, 100, 110, 16).data
+        let text = null
+        for (let i = 0; i < label.length && !text; i += 4) if (label[i + 3] === 255) text = Array.from(label.slice(i, i + 3))
+        return { text, line: Array.from(ctx.getImageData(4, 120, 1, 1).data.slice(0, 3)) }
+      })
+    const light = { text: [0, 0, 0], line: [206, 212, 218] }
+    const dark = { text: [201, 201, 201], line: [66, 66, 66] }
+    const theme = (name) => page.evaluate((value) => document.documentElement.setAttribute('data-kxed-theme', value), name)
+    const painted = (scheme) => expect.poll(colors).toEqual(scheme)
+
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.waitForSelector('.kxed-heatmap-canvas', { state: 'attached' })
+    await painted(light)
+    await theme('dark')
+    await painted(dark)
+    await theme('light')
+    await painted(light)
+    await theme('system')
+    await painted(light)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await painted(dark)
 
     assert.deepEqual(await opened.failures(), [])
   } finally {

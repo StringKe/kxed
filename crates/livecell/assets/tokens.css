@@ -1,5 +1,18 @@
 @layer foundation, components, patterns, shell;
 
+/* canvas 图表只认解析后的颜色，读不懂 light-dark() 字符串；登记为 <color> 后 getComputedStyle 直接给出当前配色下的颜色。light-dark() 因此在 :root 就按根元素的 color-scheme 定值。初始值只能是固定颜色，取浅色档。 */
+@property --kxed-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000;
+}
+
+@property --kxed-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ced4da;
+}
+
 @layer foundation {
   /* 设计系统唯一来源，分基础、语义、组件三层：基础与语义两层在本文件，组件层在 tokens-components.css，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。取值以 Mantine 9.9.1 的默认主题为准（packages/@mantine/core/src/core/MantineProvider），每条随配色变化的 token 只写一行 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
   :root {
