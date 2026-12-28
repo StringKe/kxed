@@ -2,28 +2,23 @@ import type { KxedThemeControl, KxedThemeMode, KxedThemeScheme } from './contrac
 import type { KxedHooks } from './hooks'
 
 // 属性名与 storage key 必须与 sdui 的 ThemeMode::ATTRIBUTE / STORAGE_KEY 逐字一致：
-// <head> 里同步加载的 assets/theme.js 先写属性避免首屏闪烁，runtime 加载后接管切换、持久化与跟随系统。
+// <head> 里同步加载的 assets/theme.js（entries/theme.ts）先写属性避免首屏闪烁，runtime 加载后接管切换、持久化与跟随系统。
 export const THEME_ATTRIBUTE = 'data-kxed-theme'
 export const THEME_STORAGE_KEY = 'kxed-theme'
+// 服务端声明的默认配色，只有 light 与 dark；默认跟随系统时不输出。
+export const DEFAULT_THEME_ATTRIBUTE = 'data-kxed-default-theme'
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
-const TRANSITION_GUARD_ATTRIBUTE = 'data-kxed-disable-transition'
-const TRANSITION_GUARD_MS = 10
-let transitionGuardTimer = -1
+// motion.css 在这个属性出现时停掉全部过渡：悬停用的颜色 transition 会在换配色时跟着过渡、闪出中间色。
+const SWITCHING_ATTRIBUTE = 'data-kxed-theme-switching'
 
-// 悬停用的颜色 transition 会在换配色时跟着过渡、闪出中间色；切换期间注入 transition: none 再移除，同 Mantine 9.9.1 的 disableTransition。
-// 已知限制：依赖样式重算先于 10ms 定时器（实测余量约 1.5ms），更慢的环境若闪色，移除前读一次 getComputedStyle 强制重算。
-// 已知限制：style-src 收紧到只认 nonce 时这段内联样式会被拦，切主题退回有过渡；届时由服务端输出 nonce 并在这里带上。
-export function withoutTransitions() {
-  const style = document.createElement('style')
-  style.setAttribute(TRANSITION_GUARD_ATTRIBUTE, 'true')
-  style.textContent = '*, *::before, *::after {transition: none !important;}'
-  document.head.appendChild(style)
-  window.clearTimeout(transitionGuardTimer)
-  transitionGuardTimer = window.setTimeout(() => {
-    document.querySelectorAll(`[${TRANSITION_GUARD_ATTRIBUTE}]`).forEach((element) => element.remove())
-  }, TRANSITION_GUARD_MS)
+function withoutTransitions(root: HTMLElement, change: () => void) {
+  root.setAttribute(SWITCHING_ATTRIBUTE, '')
+  change()
+  // 读一次计算值，让新配色在过渡停用时就算完；不读的话加上与移除属性合进同一次重算，过渡照样启动。
+  getComputedStyle(root).getPropertyValue('color')
+  root.removeAttribute(SWITCHING_ATTRIBUTE)
 }
 
 // 未知取值退回 system，与 ThemeMode::parse 的行为一致：偏好读坏不该让页面失去配色。
@@ -40,11 +35,16 @@ function stored(): string | null {
   }
 }
 
+// 从没选过或存储不可用时用服务端声明的默认配色，没有声明就跟随系统。首屏脚本与 runtime 都经这里取值，否则后者会盖掉前者。
+export function preferredThemeMode(): KxedThemeMode {
+  return parseThemeMode(stored() ?? document.documentElement?.getAttribute(DEFAULT_THEME_ATTRIBUTE))
+}
+
 function persist(mode: KxedThemeMode) {
   try {
     if (window.localStorage) window.localStorage.setItem(THEME_STORAGE_KEY, mode)
   } catch {
-    // 存不下时当前页仍然按用户选择渲染，只是刷新后回到跟随系统。
+    // 存不下时当前页仍然按用户选择渲染，只是刷新后回到默认配色。
   }
 }
 
@@ -75,9 +75,10 @@ export class KxedTheme {
 
   // 启动时只是把首屏脚本已设的属性对齐，没有可见的配色变化，不需要压制过渡。
   #apply(animated = true) {
-    if (animated) withoutTransitions()
     const root = document.documentElement
-    if (root) root.setAttribute(THEME_ATTRIBUTE, this.#preference)
+    const write = () => root.setAttribute(THEME_ATTRIBUTE, this.#preference)
+    if (root && animated) withoutTransitions(root, write)
+    else if (root) write()
     this.#hooks.emit('theme.changed', { mode: this.#preference, resolved: this.resolved })
   }
 
@@ -92,7 +93,7 @@ export class KxedTheme {
   }
 
   start() {
-    this.#preference = parseThemeMode(stored())
+    this.#preference = preferredThemeMode()
     this.#watch()
     this.#apply(false)
   }

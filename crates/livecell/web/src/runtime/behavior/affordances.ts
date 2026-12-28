@@ -18,22 +18,30 @@ export const affordancesPlugin: KxedPlugin = {
     const lifetime = new AbortController()
     const { signal } = lifetime
     document.addEventListener('error', hideBroken, { capture: true, signal })
-    const win = window as Window & { __kxedSubmitGuardInstalled?: boolean }
-    const ownSubmitGuard = !win.__kxedSubmitGuardInstalled
-    if (ownSubmitGuard) {
-      win.__kxedSubmitGuardInstalled = true
-      document.addEventListener('submit', guardNativeSubmit, { signal })
-      window.addEventListener('pageshow', resetNativeSubmitGuards, { signal })
-    }
+    const removeSubmitGuard = installSubmitGuard()
     document.addEventListener('click', handleDismissTarget, { signal })
     window.addEventListener('keydown', shortcut, { signal })
     settle(document)
     return () => {
       dispose()
       lifetime.abort()
-      if (ownSubmitGuard) delete win.__kxedSubmitGuardInstalled
+      removeSubmitGuard?.()
     }
   },
+}
+
+// 首屏脚本 theme.js 与 runtime 各带一份，后来的那份不再监听，否则首次提交就会被当成重复提交拦下。
+export function installSubmitGuard(): (() => void) | undefined {
+  const win = window as Window & { __kxedSubmitGuardInstalled?: boolean }
+  if (win.__kxedSubmitGuardInstalled) return undefined
+  win.__kxedSubmitGuardInstalled = true
+  const lifetime = new AbortController()
+  document.addEventListener('submit', guardNativeSubmit, { signal: lifetime.signal })
+  window.addEventListener('pageshow', resetNativeSubmitGuards, { signal: lifetime.signal })
+  return () => {
+    lifetime.abort()
+    delete win.__kxedSubmitGuardInstalled
+  }
 }
 
 function findSubmitButton(form: HTMLFormElement, event: Event): HTMLElement | null {

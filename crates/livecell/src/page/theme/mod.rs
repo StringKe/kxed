@@ -1,9 +1,6 @@
-//! Rust 级主题定制：`PanelTheme` 生成主色派生 CSS 变量、圆角与自定义 token，并在首屏 `theme_script` 注入默认明暗策略。
+//! Rust 级主题定制：`PanelTheme` 生成主色派生 CSS 变量、圆角与自定义 token，并声明默认明暗策略。
 
-mod scripts;
-
-use crate::{AssetSource, HeadTag, Script, ScriptOrder};
-use scripts::{THEME_SCRIPT_DARK, THEME_SCRIPT_LIGHT};
+use crate::HeadTag;
 use std::collections::BTreeMap;
 
 /// 主题圆角预设，映射到 `--kxed-radius`。
@@ -145,7 +142,7 @@ impl PanelTheme {
         primary(color: impl Into<PrimaryColor>) => primary = Some(color.into());
         /// 设置全局基础圆角 `--kxed-radius`。
         radius(radius: Radius) => radius = Some(radius);
-        /// 设置本地无偏好时的默认配色模式（`ThemeMode::Dark` / `ThemeMode::Light` / `ThemeMode::System`），并注入首屏同步 `theme_script` 防止闪烁。
+        /// 设置本地无偏好时的默认配色模式（`ThemeMode::Dark` / `ThemeMode::Light` / `ThemeMode::System`）：写成 `data-kxed-default-theme`，由首屏脚本与 runtime 读取。
         default_mode(mode: impl Into<ThemePreference>) => default_mode = Some(mode.into());
     }
 
@@ -176,24 +173,6 @@ impl PanelTheme {
 
     pub fn custom_tokens(&self) -> &BTreeMap<String, String> {
         &self.tokens
-    }
-
-    /// 供 `page::Layout` 替换同源 `assets/theme.js` 的首屏脚本；`System` 沿用内置默认脚本返回 `None`。
-    pub(crate) fn theme_script(&self) -> Option<Script> {
-        let content = match self.current_default_mode() {
-            ThemePreference::System => return None,
-            ThemePreference::Dark => THEME_SCRIPT_DARK,
-            ThemePreference::Light => THEME_SCRIPT_LIGHT,
-        };
-        Some(Script {
-            source: AssetSource::File {
-                logical_path: "assets/theme.js",
-                content,
-            },
-            defer: false,
-            module: false,
-            order: ScriptOrder::BeforeAlpine,
-        })
     }
 
     /// 生成 `:root { ... }` CSS 覆写规则；无任何视觉 token 改动时返回 `None`。

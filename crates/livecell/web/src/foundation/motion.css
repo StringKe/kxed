@@ -125,6 +125,16 @@
     animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
   }
 
+  /* 换配色时 runtime 在 html 上短暂写这个属性，整页一次换完。放在最低的层：进层的 !important 低层压过高层，组件里的 !important 也盖不住它。 */
+  :root[data-kxed-theme-switching] {
+    &,
+    & *,
+    & *::before,
+    & *::after {
+      transition: none !important;
+    }
+  }
+
   /* 含表单弹窗防误触关闭守卫触发时的微抖动提示；prefers-reduced-motion 下时长归零自动静默。 */
   @keyframes kxed-backdrop-shake {
     0%,

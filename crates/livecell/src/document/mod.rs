@@ -9,6 +9,7 @@ mod theme;
 
 pub use hooks::{DocumentHookMeta, DocumentHooks};
 pub use kxed_utils::head::HeadTag;
+pub(crate) use theme::DEFAULT_THEME_ATTRIBUTE;
 pub use theme::{THEME_ATTRIBUTE, THEME_STORAGE_KEY};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,5 +1,6 @@
 // 打包入口与它在 ../assets 里的产物文件名；打包配置和 copy-static.mjs 共用。
 export const BUNDLES = [
+  ['src/entries/theme.ts', 'theme.js'],
   ['src/entries/runtime.ts', 'runtime.js'],
   ['src/entries/sdui-components.ts', 'kxed-sdui-components.js'],
   ['src/entries/form-widgets.ts', 'kxed-form-widgets.js'],

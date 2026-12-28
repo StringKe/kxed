@@ -1,4 +1,5 @@
 use crate::asset::{AssetDirError, AssetOverrideReport, AssetPublishReport};
+use crate::document::DEFAULT_THEME_ATTRIBUTE;
 use crate::{Assets, Document, HeadTag, RenderHookRegistry, Script, Slot, Style};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -77,15 +78,6 @@ impl Layout {
 
     /// 配置文档级主题（品牌主色派生变量、圆角、自定义 token 与默认明暗模式）。
     pub fn theme(mut self, theme: PanelTheme) -> Self {
-        if let Some(script) = theme.theme_script() {
-            self.assets.replace_theme_script(script);
-        } else {
-            self.assets.replace_theme_script(
-                crate::script!(file: "assets/theme.js")
-                    .before_alpine()
-                    .with_defer(false),
-            );
-        }
         self.theme = Some(theme);
         self
     }
@@ -212,6 +204,15 @@ impl Layout {
             base_url: self.asset_base_url.as_deref(),
             exported: &exported,
         });
+        // 这些标签会交给没有主题的 Layout 渲染，那里的 `<html>` 不带默认配色，由脚本标签自己带上。
+        if let Some(mode) = self.declared_default_theme()
+            && let Some(attrs) = tags
+                .iter_mut()
+                .find(|tag| tag.is_theme_script())
+                .and_then(HeadTag::attributes_mut)
+        {
+            attrs.insert(DEFAULT_THEME_ATTRIBUTE.to_owned(), mode.to_owned());
+        }
         for transform in &self.head_transforms {
             transform(&mut tags);
         }
@@ -269,14 +270,19 @@ impl Layout {
         &self,
         mut attrs: BTreeMap<String, String>,
     ) -> BTreeMap<String, String> {
-        let mode = match self.theme.as_ref().map(PanelTheme::current_default_mode) {
-            Some(ThemePreference::Dark) => "dark",
-            Some(ThemePreference::Light) => "light",
-            _ => return attrs,
-        };
-        attrs.insert(crate::THEME_ATTRIBUTE.to_owned(), mode.to_owned());
-        attrs.insert("data-kxed-default-theme".to_owned(), mode.to_owned());
+        if let Some(mode) = self.declared_default_theme() {
+            attrs.insert(crate::THEME_ATTRIBUTE.to_owned(), mode.to_owned());
+            attrs.insert(DEFAULT_THEME_ATTRIBUTE.to_owned(), mode.to_owned());
+        }
         attrs
+    }
+
+    /// 默认跟随系统时返回 `None`，页面不写默认配色属性。
+    fn declared_default_theme(&self) -> Option<&'static str> {
+        match self.theme.as_ref()?.current_default_mode() {
+            ThemePreference::System => None,
+            mode => Some(mode.value()),
+        }
     }
 
     /// 只取同步配色脚本的 head 元素：账户页、结果页这类没有 runtime 的宿主页面带上它，才跟随访客选过的明暗方案。

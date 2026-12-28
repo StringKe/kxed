@@ -33,35 +33,15 @@ function boot({ stored = null, prefersDark = false, storage = true } = {}) {
       this.detail = options.detail
     }
   }
-  const styles = []
-  const timers = []
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' })
   globalThis.document = {
     documentElement: {
-      setAttribute(name, value) {
-        attributes.set(name, value)
-      },
+      getAttribute: (name) => attributes.get(name) ?? null,
+      setAttribute: (name, value) => attributes.set(name, value),
+      removeAttribute: (name) => attributes.delete(name),
     },
-    head: {
-      appendChild(style) {
-        styles.push(style)
-      },
-    },
-    createElement: () => {
-      const attrs = new Map()
-      return {
-        textContent: '',
-        attrs,
-        setAttribute: (name, value) => attrs.set(name, value),
-        remove() {
-          styles.splice(styles.indexOf(this), 1)
-        },
-      }
-    },
-    querySelectorAll: () => [...styles],
   }
   globalThis.window = {
-    setTimeout: (fn) => timers.push(fn),
-    clearTimeout() {},
     localStorage,
     matchMedia: () => query,
     dispatchEvent(event) {
@@ -74,7 +54,7 @@ function boot({ stored = null, prefersDark = false, storage = true } = {}) {
     query.matches = dark
     for (const handler of changeListeners) handler({ matches: dark })
   }
-  return { styles, timers, attribute: () => attributes.get(THEME_ATTRIBUTE), stored: () => values.get(THEME_STORAGE_KEY), themed, flipSystem, changeListeners, values }
+  return { attribute: () => attributes.get(THEME_ATTRIBUTE), stored: () => values.get(THEME_STORAGE_KEY), themed, flipSystem, changeListeners, values }
 }
 
 test('theme follows the system query until the user picks a mode', () => {
@@ -137,28 +117,4 @@ test('theme control stays live and storage failures never break startup', () => 
   assert.equal(browser.values.has(THEME_STORAGE_KEY), false)
   assert.equal(control.toggle(), 'light')
   assert.equal(control.resolved, 'light')
-})
-
-test('switching injects a transition guard and removes it afterwards', () => {
-  const browser = boot()
-  const theme = new KxedTheme(new KxedHooks())
-  theme.start()
-  assert.equal(browser.styles.length, 0)
-
-  theme.set('dark')
-  assert.equal(browser.styles.length, 1)
-  assert.match(browser.styles[0].textContent, /transition:\s*none\s*!important/)
-
-  browser.timers.at(-1)()
-  assert.equal(browser.styles.length, 0)
-
-  browser.flipSystem(true)
-  theme.set('system')
-  assert.equal(browser.styles.length, 1)
-  browser.flipSystem(false)
-  assert.equal(browser.styles.length, 2)
-  for (const mode of ['dark', 'light', 'system', 'light', 'dark']) theme.set(mode)
-  browser.timers.at(-1)()
-  assert.equal(browser.styles.length, 0)
-  assert.equal(browser.attribute(), 'dark')
 })

@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { ASSETS } from '#tests/paths'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, PAGE_CSP } from '#tests/real-browser'
-
-const THEME_SCRIPT = readFileSync(ASSETS + 'theme.js', 'utf8')
+import { bundle, launchBrowser, openPage, PAGE_CSP } from '#tests/real-browser'
 
 let browser
+let themeScript
 
 beforeAll(async () => {
   browser = await launchBrowser()
+  themeScript = await bundle('src/entries/theme.ts')
 }, 60_000)
 
 afterAll(async () => {
@@ -21,12 +19,16 @@ test('account login page without runtime blocks rapid double-click submit via th
   const initialCsrf = 'a'.repeat(64)
   let activeCsrf = initialCsrf
   let loginPosts = 0
+  // 登录请求等第二次点击落下才回应；按固定时长回应的话，机器忙时页面先跳走，第二次就点在下一页上。
+  const { promise: clickedTwice, resolve: respond } = Promise.withResolvers()
+  // 第二次点击等第一个请求到达服务端：更早的话浏览器会直接丢掉第一个请求，没有拦截也只收到一次。
+  const { promise: posted, resolve: receive } = Promise.withResolvers()
 
   const server = createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
     if (url.pathname === '/_livecell/assets/theme.js' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' })
-      res.end(THEME_SCRIPT)
+      res.end(themeScript)
       return
     }
     if (url.pathname === '/account/login' && req.method === 'GET') {
@@ -46,6 +48,7 @@ test('account login page without runtime blocks rapid double-click submit via th
     }
     if (url.pathname === '/account/login' && req.method === 'POST') {
       loginPosts += 1
+      receive()
       let raw = ''
       req.on('data', (chunk) => (raw += chunk))
       req.on('end', () => {
@@ -55,11 +58,11 @@ test('account login page without runtime blocks rapid double-click submit via th
           res.end('<!doctype html><html><body><p role="alert">页面已过期，请刷新页面后重新提交</p></body></html>')
           return
         }
-        setTimeout(() => {
+        void clickedTwice.then(() => {
           activeCsrf = 'b'.repeat(64)
           res.writeHead(303, { location: '/dashboard' })
           res.end()
-        }, 150)
+        })
       })
       return
     }
@@ -93,8 +96,13 @@ test('account login page without runtime blocks rapid double-click submit via th
 
   try {
     await page.goto(origin + '/account/login')
-    await page.click('#login-submit', { noWaitAfter: true })
-    await page.click('#login-submit', { noWaitAfter: true, force: true })
+    // 第一次点击发出请求后，按选择器查找会等跳转结束，第二次点不下去；按坐标点不受影响。
+    const button = await page.locator('#login-submit').boundingBox()
+    const click = () => page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+    await click()
+    await posted
+    await click()
+    respond()
     await page.waitForURL(origin + '/dashboard', { timeout: 5000 })
     const bodyText = await page.textContent('body')
     assert.ok(bodyText.includes('已登录面板'), `expected dashboard, got: ${bodyText}`)
@@ -109,6 +117,28 @@ test('account login page without runtime blocks rapid double-click submit via th
   }
 }, 15_000)
 
+test('the password toggle works from theme.js alone and keeps focus in the field', async () => {
+  const body = `<input id="secret" type="password" value="x">
+    <button id="toggle" type="button" data-kxed-password-toggle="secret" data-kxed-show-label="显示" data-kxed-hide-label="隐藏">o</button>`
+  const opened = await openPage(browser, body, {
+    runtime: false,
+    head: '<script src="/theme.js"></script>',
+    files: { '/theme.js': { type: 'text/javascript', body: themeScript } },
+  })
+  try {
+    const { page } = opened
+    const read = () => page.evaluate(() => [document.querySelector('#secret').type, document.querySelector('#toggle').ariaPressed, document.querySelector('#toggle').ariaLabel, document.activeElement.id])
+    await page.focus('#secret')
+    await page.click('#toggle')
+    assert.deepEqual(await read(), ['text', 'true', '隐藏', 'secret'])
+    await page.click('#toggle')
+    assert.deepEqual(await read(), ['password', 'false', '显示', 'secret'])
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})
+
 test('theme.js and affordancesPlugin loaded together allow the first submit and block the second', async () => {
   const body = `
     <form id="acct" class="kxed-account-form" data-kxed-submit-guard="true" action="#submitted">
@@ -116,7 +146,7 @@ test('theme.js and affordancesPlugin loaded together allow the first submit and 
     </form>`
   const opened = await openPage(browser, body, {
     head: '<script src="/theme.js"></script>',
-    files: { '/theme.js': { type: 'text/javascript', body: THEME_SCRIPT } },
+    files: { '/theme.js': { type: 'text/javascript', body: themeScript } },
   })
   try {
     const result = await opened.page.evaluate(() => {

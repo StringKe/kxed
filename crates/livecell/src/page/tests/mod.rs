@@ -328,7 +328,7 @@ fn core_styles_cover_base_components_in_cascade_order() {
 }
 
 #[test]
-fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script() {
+fn panel_theme_generates_derived_vars_and_declares_the_default_mode() {
     use super::{DocumentLayout, PanelTheme, Radius, ThemePreference};
 
     let theme = PanelTheme::new()
@@ -377,8 +377,7 @@ fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script
     let asset_rel = src
         .strip_prefix("/_livecell/assets/")
         .expect("asset prefix");
-    let script_body = layout.file(asset_rel).expect("dark theme.js served");
-    assert!(script_body.contains("var mode = 'dark'"), "{script_body}");
+    let script_body = layout.file(asset_rel).expect("theme.js served");
     assert!(
         script_body.contains("data-kxed-submit-guard")
             && script_body.contains("data-kxed-submitting"),
@@ -394,4 +393,41 @@ fn panel_theme_generates_derived_vars_and_injects_default_mode_into_theme_script
         hex_css.contains("--kxed-primary-hover:color-mix(in srgb, #4f46e5, black 10%);"),
         "{hex_css}"
     );
+}
+
+/// 账户页与导入页可以由没有主题的 `Layout` 渲染，只带宿主的主题脚本：默认配色跟着脚本标签走；默认跟随系统时不写这个属性。
+#[test]
+fn the_theme_script_tag_carries_the_default_mode_into_pages_of_another_layout() {
+    use super::{PanelTheme, StaticDocumentOptions, ThemePreference};
+
+    let render = |mode: ThemePreference| {
+        let host = Layout::new().theme(PanelTheme::new().default_mode(mode));
+        let head = [host.theme_script().expect("theme script present")];
+        Layout::new().static_document(
+            StaticDocumentOptions::new("Sign in")
+                .with_inline_core_styles(true)
+                .with_extra_head(&head),
+            "form",
+        )
+    };
+    let script_tag = |html: &str| {
+        let start = html.find("<script").expect("theme script tag");
+        let tag = &html[start..];
+        tag[..tag.find('>').expect("script tag end")].to_owned()
+    };
+
+    for (mode, value) in [
+        (ThemePreference::Dark, "dark"),
+        (ThemePreference::Light, "light"),
+    ] {
+        let tag = script_tag(&render(mode));
+        assert!(tag.contains("/theme.js\""), "{tag}");
+        assert!(
+            tag.contains(&format!("data-kxed-default-theme=\"{value}\"")),
+            "{tag}"
+        );
+    }
+    let tag = script_tag(&render(ThemePreference::System));
+    assert!(tag.contains("/theme.js\""), "{tag}");
+    assert!(!tag.contains("data-kxed-default-theme"), "{tag}");
 }

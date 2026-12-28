@@ -165,22 +165,6 @@ impl Assets {
         self
     }
 
-    pub(crate) fn replace_theme_script(&mut self, script: Script) {
-        if let Some(slot) = self.scripts.iter_mut().find(|existing| {
-            matches!(
-                existing.source,
-                AssetSource::File {
-                    logical_path: "assets/theme.js",
-                    ..
-                }
-            )
-        }) {
-            *slot = script;
-        } else {
-            self.scripts.insert(0, script);
-        }
-    }
-
     pub fn extend(&mut self, other: &Self) {
         bundle::extend_unique(&mut self.styles, &other.styles, |asset| asset.source);
         bundle::extend_unique(&mut self.scripts, &other.scripts, |asset| asset.source);
