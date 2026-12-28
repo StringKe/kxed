@@ -87,7 +87,7 @@ async fn select_all_greys_out_when_every_column_shows_and_the_last_visible_colum
     );
 }
 
-/// 缺省只在用得上时放列设置；搜索框不算理由。
+/// 缺省只在用得上时放列设置：全部列默认显示（含超过 8 列的宽表）时不渲染，搜索框也不算理由。
 #[tokio::test]
 async fn column_settings_show_by_default_only_when_they_are_useful() {
     const PANEL: &str = "field:$table.users.cols";
@@ -100,7 +100,25 @@ async fn column_settings_show_by_default_only_when_they_are_useful() {
     };
 
     assert!(!render(with_columns(8)).await.contains(PANEL));
-    assert!(render(with_columns(9)).await.contains(PANEL));
+    assert!(!render(with_columns(9)).await.contains(PANEL));
+    assert!(
+        render(|table| {
+            with_columns(2)(table).column(TextColumn::make("status").hidden_by_default())
+        })
+        .await
+        .contains(PANEL)
+    );
+    assert!(
+        !render(|table| {
+            table.column(TextColumn::make("name")).column(
+                TextColumn::make("status")
+                    .hidden_by_default()
+                    .always_visible(),
+            )
+        })
+        .await
+        .contains(PANEL)
+    );
     assert!(
         render(|table| with_columns(2)(table).reorderable_columns())
             .await
@@ -116,6 +134,48 @@ async fn column_settings_show_by_default_only_when_they_are_useful() {
             .await
             .contains(PANEL)
     );
+}
+
+/// 全部列默认显示且无搜索/筛选/其他工具条控件时，列设置隐藏且整条工具栏不渲染，不占空行。
+#[tokio::test]
+async fn all_visible_columns_without_other_toolbar_controls_omits_toolbar_row() {
+    let html = render(|table| {
+        (0..10).fold(table, |table, index| {
+            table.column(TextColumn::make(format!("c{index}")))
+        })
+    })
+    .await;
+
+    assert!(!html.contains("field:$table.users.cols"), "{html}");
+    assert!(!html.contains("kxed-table-toolbar"), "{html}");
+}
+
+/// 手动显式控制严格覆盖自动逻辑：强制开启在全列默认显示时仍渲染，强制关闭在存在默认隐藏列或列管理能力时仍不渲染。
+#[tokio::test]
+async fn explicit_column_settings_override_auto_visibility() {
+    const PANEL: &str = "field:$table.users.cols";
+
+    let forced_on = render(|table| {
+        table
+            .with_column_settings()
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("email"))
+    })
+    .await;
+    assert!(forced_on.contains(PANEL), "{forced_on}");
+    assert!(forced_on.contains("kxed-table-toolbar"), "{forced_on}");
+
+    let forced_off = render(|table| {
+        table
+            .without_column_settings()
+            .reorderable_columns()
+            .pinnable_columns()
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("status").hidden_by_default())
+    })
+    .await;
+    assert!(!forced_off.contains(PANEL), "{forced_off}");
+    assert!(!forced_off.contains("kxed-table-toolbar"), "{forced_off}");
 }
 
 /// 旧链接收起了列时面板要在，否则那一列找不回来。

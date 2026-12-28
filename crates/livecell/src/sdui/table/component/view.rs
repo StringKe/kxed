@@ -29,7 +29,7 @@ pub(crate) struct TableView {
     pub density_select: bool,
     pub density_label: Closure<String>,
     pub density_labels: [Closure<String>; 3],
-    /// `None` 是作者没写，渲染时按开启算，嵌入式列表可改成关闭。只读静态表不接事件，建表时就关闭。
+    /// `None` 是作者没写，渲染时按需自动决定（仅当存在默认隐藏列、开启列排序/固定或 URL 已带列勾选时显示）；只读静态表不接事件，建表时就关闭。
     pub column_settings: Option<bool>,
     pub reorderable_columns: bool,
     pub pinnable_columns: bool,
@@ -171,7 +171,7 @@ impl Table {
         self
     }
 
-    /// 工具条总是放「列设置」面板。不写时只在用得上时放：有默认隐藏的列、开了列排序或列固定，或数据列超过 8 列。
+    /// 工具条总是放「列设置」面板。不写时只在用得上时放：有默认隐藏的可切换列、开了列排序或列固定，或地址里已带列勾选。
     pub fn with_column_settings(mut self) -> Self {
         self.view.column_settings = Some(true);
         self

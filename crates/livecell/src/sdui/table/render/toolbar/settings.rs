@@ -20,16 +20,14 @@ pub(super) fn summary_attrs(size: Size) -> AttrBag {
     )
 }
 
-/// 数据列超过这个数时，作者没写开关也放列设置。
-const WIDE_TABLE_COLUMNS: usize = 8;
-
-/// 作者没写开关时，这张表用不用得上列设置。地址里已带列勾选时也算：旧链接收起的列只能从面板找回来。
+/// 作者没写开关时，这张表用不用得上列设置：存在默认隐藏的可切换列、开了列排序或列固定，或地址里已带列勾选（旧链接收起的列只能从面板找回来）。
 fn useful(frame: &Frame<'_>, columns: &[&Column]) -> bool {
     let view = &frame.table.view;
     view.reorderable_columns
         || view.pinnable_columns
-        || columns.len() > WIDE_TABLE_COLUMNS
-        || columns.iter().any(|column| column.hidden_by_default)
+        || columns
+            .iter()
+            .any(|column| !column.always_visible && column.hidden_by_default)
         || frame.state.query().visible_columns().is_some()
 }
 

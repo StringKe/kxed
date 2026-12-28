@@ -449,7 +449,7 @@ Table::make(state)
   - 列设置顶栏固定显示「已显示 N / M 列」与「全选」「重置」，列表区限高 18rem、在区内滚动。「全选」勾上全部列，「重置」回到 `hidden_by_default()` 声明的默认列，各写一次 `<表>_cols`。已经全选或已经是默认列时，对应按钮置灰。整张表只剩一列可见时，它的勾选框禁用。
   - 地址里有 `<表>_cols` 时，它就是完整的可见列清单。没有列入的列都收起，`always_visible()` 的列除外。
   - `reorderable_columns()` 增加移动按钮，顺序写入 `<表>_order`。`pinnable_columns()` 增加固定到两端或取消固定的按钮。用户的 `<表>_pin` 设置优先于列声明，生效后各组内沿用用户指定的顺序。见[固定、取消与重新打开链接的测试](../src/sdui/table/tests/grid.rs)。
-  - 列设置默认只在用得上时出现，满足一条即可：有 `hidden_by_default()` 列，写了 `reorderable_columns()` 或 `pinnable_columns()`，数据列超过 8 列，或地址里已带 `<表>_cols`。其余表格不放，工具条因此不会为它单独占一行。总要放就写 `with_column_settings()`。
+  - 列设置默认只在用得上时出现，满足一条即可：有 `hidden_by_default()` 列（且非 `always_visible()`），写了 `reorderable_columns()` 或 `pinnable_columns()`，或地址里已带 `<表>_cols`。其余表格（包括全部列均默认显示的宽表）不放，工具条因此不会为它单独占一行。总要放就写 `with_column_settings()`。
   - `without_column_settings()` 隐藏列设置面板。要限制哪些列可见，还要在列声明中按权限设置 `visible`，并在数据源限制返回字段。
   - `density(TableDensity)` 与 `with_density_select()` 管行高（见[尺寸体系](SDUI.md#尺寸体系)）。
 - **宽度与窄屏** `width`、`min_width`、`align` 控制列宽与对齐。`hidden_on_narrow()`（`kxed-col-narrow-hidden`）在 36rem 以下隐藏该列。`Table::stacked_on_narrow()` 在 36rem 以下把每行排成卡片，此时不显示列设置，`hidden_by_default()` 的列在这个宽度打不开。
