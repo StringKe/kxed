@@ -85,11 +85,20 @@
 .kxed-panel[data-kxed-drawer='open'] .kxed-sidebar-launcher-link { display: flex; }
 .kxed-sidebar-launcher-link:hover { background: var(--kxed-default-hover); border-color: var(--kxed-border-hover); }
 .kxed-sidebar-launcher-link:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset-inset); }
-.kxed-sidebar-launcher-link > svg {
+.kxed-sidebar-launcher-icon,
+.kxed-sidebar-launcher-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--kxed-muted);
+}
+.kxed-sidebar-launcher-arrow { margin-inline-start: auto; }
+[dir='rtl'] .kxed-sidebar-launcher-arrow { transform: scaleX(-1); }
+.kxed-sidebar-launcher-link :is(.kxed-sidebar-launcher-icon, .kxed-sidebar-launcher-arrow) > svg {
   width: var(--kxed-icon-size-md);
   height: var(--kxed-icon-size-md);
   flex-shrink: 0;
-  color: var(--kxed-muted);
 }
 /* 收起键是套用菜单项 class 的按钮，这里只清掉按钮外观，颜色比菜单项弱一档。 */
 .kxed-panel-sidebar-collapse { flex: none; }

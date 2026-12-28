@@ -46,11 +46,14 @@
 
 .kxed-avatar-group > * {
   margin-inline-start: calc(-1 * var(--kxed-spacing-sm));
-  border: 2px solid var(--kxed-surface);
 }
 
 .kxed-avatar-group > *:first-child {
   margin-inline-start: 0;
+}
+
+.kxed-avatar-group .kxed-avatar {
+  border: 2px solid var(--kxed-surface);
 }
 
 .kxed-avatar-more {

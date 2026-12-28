@@ -141,9 +141,20 @@ impl Image {
         let img_style_ref = img_style.as_str();
         let width_ref = width.as_deref();
         let height_ref = height.as_deref();
+        let decorative = alt.trim().is_empty();
+        let role = (!decorative).then_some("img");
+        let aria_label = (!decorative).then_some(alt.as_str());
+        let aria_hidden = decorative.then_some("true");
 
         view! {
-            <span class={image_class} style={&frame_style} data-kxed-sized={sized} role="img" aria-label={&alt}>
+            <span
+                class={image_class}
+                style={&frame_style}
+                data-kxed-sized={sized}
+                role={role}
+                aria-label={aria_label}
+                aria-hidden={aria_hidden}
+            >
                 <span class={fallback_class} aria-hidden="true">
                     {Lazy::new(|s| match &self.fallback {
                         Some(fallback) => fallback.render(ctx, s),

@@ -201,7 +201,7 @@ pub(super) fn build_scatter(chart: &ChartWidget) -> Option<BuiltOption> {
                 "orient": "horizontal",
                 "left": "center",
                 "bottom": 0,
-                "inRange": { "color": ["#3b82f6", "#facc15", "#ef4444"] },
+                "inRange": { "color": ["var(--kxed-primary)", "var(--kxed-warning)", "var(--kxed-danger)"] },
             }),
         );
     } else {

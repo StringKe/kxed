@@ -56,7 +56,7 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-.kxed-tree-select-panel .kxed-tree-item:not([aria-disabled="true"], :focus-visible) > .kxed-tree-row:hover {
+.kxed-tree-item:not([aria-disabled="true"], :focus-visible) > .kxed-tree-row:hover {
   background: var(--kxed-default-hover);
 }
 
@@ -113,6 +113,14 @@
 
 .kxed-tree-toggle[data-state="open"]::before {
   transform: rotate(45deg);
+}
+
+[dir="rtl"] .kxed-tree-toggle[data-state="closed"]::before {
+  transform: rotate(45deg);
+}
+
+[dir="rtl"] .kxed-tree-toggle[data-state="open"]::before {
+  transform: rotate(-45deg);
 }
 
 .kxed-tree-toggle[data-kxed-busy-delayed="true"]::before {

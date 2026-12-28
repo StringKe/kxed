@@ -33,6 +33,12 @@ fn page_header_help_action_renders_callout_and_safe_video_modal() {
         .render_to_string();
 
     assert!(html.contains("aria-haspopup=\"dialog\""), "{html}");
+    assert!(html.contains("aria-expanded=\"false\""), "{html}");
+    assert!(
+        html.contains("aria-controls=\"kxed-page-help-modal-"),
+        "{html}"
+    );
+    assert!(html.contains("id=\"kxed-page-help-modal-"), "{html}");
     assert!(html.contains("role=\"dialog\""), "{html}");
     assert!(html.contains("Order Workflow Guide"), "{html}");
     assert!(html.contains("data-kxed-callout-tone=\"tip\""), "{html}");
@@ -72,10 +78,30 @@ fn sub_navigation_supports_top_and_sidebar_positions() {
 
     let sidebar = SubNavigation::make("/admin/settings/general")
         .position(SubNavigationPosition::Sidebar)
-        .item(NavigationItem::make("General", "/admin/settings/general"))
+        .item(
+            NavigationItem::make("General", "/admin/settings/general")
+                .icon(crate::sdui::icons::grid())
+                .badge_text("3"),
+        )
+        .item(NavigationItem::make("Docs", "https://docs.example.com").open_in_new_tab())
         .render_to_string();
     assert!(
         sidebar.contains("data-kxed-subnav-position=\"sidebar\""),
+        "{sidebar}"
+    );
+    assert!(sidebar.contains("kxed-sub-nav-icon"), "{sidebar}");
+    assert!(sidebar.contains("kxed-badge"), "{sidebar}");
+    assert!(sidebar.contains("target=\"_blank\""), "{sidebar}");
+    assert!(sidebar.contains("rel=\"noopener noreferrer\""), "{sidebar}");
+    assert!(
+        !sidebar
+            .split("https://docs.example.com")
+            .nth(1)
+            .unwrap()
+            .split("</a>")
+            .next()
+            .unwrap()
+            .contains("data-livecell-navigate"),
         "{sidebar}"
     );
 }
@@ -139,6 +165,10 @@ fn locale_switch_renders_short_label_and_csp_safe_click() {
         "{html}"
     );
     assert!(html.contains("$kxed.setLocale(&quot;en&quot;)"), "{html}");
+    let radios: Vec<_> = html.split("role=\"menuitemradio\"").skip(1).collect();
+    assert_eq!(radios.len(), 2, "{html}");
+    assert!(radios[0].contains("aria-checked=\"true\""), "{html}");
+    assert!(radios[1].contains("aria-checked=\"false\""), "{html}");
     crate::sdui::csp_subset::assert_csp_subset(&html);
 }
 

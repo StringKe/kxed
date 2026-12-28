@@ -212,6 +212,7 @@ fn spoiler_clips_long_content_behind_an_accessible_toggle() {
     assert!(html.contains("id=\"bio-spoiler\" class=\"kxed-spoiler-body kxed-spoiler-clipped\""));
     assert!(html.contains("aria-controls=\"bio-spoiler\""));
     assert!(html.contains("aria-expanded=\"false\""));
+    assert!(html.contains("x-cloak"));
     assert!(html.contains(">Show more</button>"));
 
     let open = super::strip_kx_anchors(

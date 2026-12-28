@@ -165,10 +165,10 @@ impl LocaleSwitch {
         let attrs = AttrBag::new()
             .attr("type", "button")
             .class("kxed-menu-item kxed-locale-option")
-            .role("menuitem")
+            .role("menuitemradio")
             .tabindex(-1)
             .data("kxed-locale-option", &opt.tag)
-            .aria("current", if is_current { "true" } else { "false" })
+            .aria("checked", if is_current { "true" } else { "false" })
             .attr("x-on:click", click);
         view! {
             <button ..&attrs>

@@ -203,7 +203,14 @@ pub(crate) fn render_tree(markup: &TreeMarkup<'_>, sink: &mut RenderSink<'_>) {
     };
     let list_class = ElementKind::TREE_LIST.default_classes();
     let field_root = markup.state.field_root();
-    let aria_label = markup.label.as_deref().filter(|label| !label.is_empty());
+    let aria_label = markup
+        .label
+        .as_deref()
+        .filter(|label| !label.is_empty())
+        .unwrap_or_else(|| {
+            let name = markup.state.name();
+            if name.is_empty() { "Tree" } else { name }
+        });
     let aria_multiselectable =
         (markup.state.is_multiple() || markup.state.is_checkable()).then_some("true");
     let aria_disabled = (!markup.interactive).then_some("true");

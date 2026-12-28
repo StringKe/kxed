@@ -149,10 +149,7 @@
   function mountChart(el, initialPayload, ctx) {
     var host = document.createElement("div");
     host.className = "kxed-chart-canvas";
-    if (initialPayload && initialPayload.ariaLabel) {
-      host.setAttribute("role", "img");
-      host.setAttribute("aria-label", String(initialPayload.ariaLabel));
-    }
+    host.setAttribute("aria-hidden", "true");
     el.replaceChildren(host);
 
     var colorResolver = createColorResolver(host, el);

@@ -67,7 +67,7 @@ impl Avatar {
             .src
             .as_ref()
             .map(|src| src.get(ctx))
-            .filter(|source| !source.is_empty() && crate::sdui::url::is_safe_href(source));
+            .filter(|source| !source.is_empty() && crate::url::is_safe_img_src(source));
         if image_src.is_some() {
             crate::sdui::bundles::push_ui_extras(sink);
         }
@@ -104,7 +104,7 @@ pub(crate) fn decorative(
     let class = format!("{} {}", AVATAR.default_classes(), slot.default_classes());
     let size = size.regular().name();
     let fallback_class = AVATAR_FALLBACK.default_classes();
-    let safe_src = src.filter(|src| !src.is_empty() && crate::sdui::url::is_safe_href(src));
+    let safe_src = src.filter(|src| !src.is_empty() && crate::url::is_safe_img_src(src));
     if safe_src.is_some() {
         crate::sdui::bundles::push_ui_extras(sink);
     }

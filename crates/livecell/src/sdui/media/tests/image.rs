@@ -20,6 +20,11 @@ fn image_renders_frame_and_img_with_required_alt() {
     assert!(html.contains("style=\"object-fit:cover\""), "{html}");
     assert!(html.contains("data-livecell-hide-broken"), "{html}");
     assert!(!html.contains("onerror"), "{html}");
+
+    let decorative = Image::make("https://example.com/bg.png", "").render_to_string();
+    assert!(decorative.contains("aria-hidden=\"true\""), "{decorative}");
+    assert!(!decorative.contains("role=\"img\""), "{decorative}");
+    assert!(!decorative.contains("aria-label="), "{decorative}");
 }
 
 #[test]

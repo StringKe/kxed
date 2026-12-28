@@ -62,6 +62,10 @@ fn exactly_one_item_is_in_the_tab_order_and_it_follows_the_selection() {
     let hidden = TreeState::new("files", nodes()).default_selected(["cli"]);
     let html = render_with(json!({}), Tree::make(&hidden));
     assert!(
+        html.contains("aria-label=\"files\""),
+        "未传 label 时补默认 aria-label\n{html}"
+    );
+    assert!(
         item_tag(&html, "docs").contains("tabindex=\"0\""),
         "选中节点不在页面上时落到第一个根节点\n{html}"
     );

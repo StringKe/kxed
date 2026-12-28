@@ -50,7 +50,7 @@
   vertical-align: top;
 }
 
-.kxed-diff-fields th {
+.kxed-diff-fields thead th {
   background: var(--kxed-table-head-bg);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
@@ -58,7 +58,7 @@
   white-space: nowrap;
 }
 
-.kxed-diff-fields tbody tr:last-child td {
+.kxed-diff-fields tbody tr:last-child :is(th, td) {
   border-block-end: 0;
 }
 

@@ -184,7 +184,7 @@ async fn render_panel_page(path: &str) -> String {
 fn admin_css_excludes_top_level_tabs_from_bare_form_card_rules() {
     let assets = Assets::default().styles([ADMIN_STYLE]);
     let css = assets.file("admin.css").expect("admin stylesheet");
-    let expected = ".kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs)))";
+    let expected = ".kxed-fly :is(.kxed-resource-page-body, .kxed-resource-page-main) > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse)))";
     assert_eq!(
         css.matches(expected).count(),
         3,
@@ -312,7 +312,7 @@ async fn detail_section_nested_tabs_and_infolist_stay_auto_for_single_surface_de
 fn grid_wrapped_section_form_excludes_outer_bare_form_card_border() {
     let assets = Assets::default().styles([ADMIN_STYLE]);
     let admin_css = assets.file("admin.css").expect("admin stylesheet");
-    let transparent_exclusion = ":not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs)))";
+    let transparent_exclusion = ":not(:has(> :is(.kxed-grid, .kxed-group, .kxed-stack, .kxed-split, .kxed-infolist-split) :is(.kxed-section, .kxed-fieldset, .kxed-wizard, .kxed-tabs, .kxed-card, .kxed-collapse)))";
     assert_eq!(
         admin_css.matches(transparent_exclusion).count(),
         3,

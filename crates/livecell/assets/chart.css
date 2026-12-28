@@ -15,8 +15,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--kxed-skeleton-chart-height);
-  aspect-ratio: 640 / 240;
+  min-height: var(--kxed-island-height, var(--kxed-skeleton-chart-height));
+  height: var(--kxed-island-height, auto);
   margin: 0;
   text-align: center;
   color: var(--kxed-muted);

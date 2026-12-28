@@ -146,6 +146,10 @@
   font-size: var(--kxed-icon-size-sm);
 }
 
+[dir='rtl'] .kxed-app-layout .kxed-app-back-icon {
+  transform: scaleX(-1);
+}
+
 .kxed-app-layout .kxed-app-back-icon > svg {
   width: var(--kxed-icon-size-sm);
   height: var(--kxed-icon-size-sm);

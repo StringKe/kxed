@@ -64,7 +64,7 @@ pub(super) fn render_banner(
                 .filter(|message| !message.is_empty())
                 .map_or_else(|| texts.forbidden.get(ctx), str::to_string);
             view! {
-                <div class="kxed-list-state kxed-list-forbidden">
+                <div class="kxed-list-state kxed-list-forbidden" role="status">
                     <p class="kxed-list-state-title">{&message}</p>
                 </div>
             }

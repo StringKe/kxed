@@ -70,7 +70,9 @@ impl HelpAction {
 
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>, sink: &mut RenderSink<'_>) {
         crate::sdui::bundles::push_sdui_components(sink);
-        let title_id = "kxed-page-help-title";
+        let key = crate::sdui::overlay::state_key(&self.title, "help");
+        let panel_id = format!("kxed-page-help-modal-{key}");
+        let title_id = format!("kxed-page-help-title-{key}");
         let close_label = ctx.sdui("sdui-close");
         let trigger_label = self
             .trigger_label
@@ -90,12 +92,15 @@ impl HelpAction {
             .attr("x-ref", "kxedActionTrigger")
             .attr("x-on:click", "show('entry')")
             .aria("haspopup", "dialog")
+            .aria("expanded", "false")
+            .aria("controls", &panel_id)
             .attr("x-bind:aria-expanded", "open");
         let panel_attrs = AttrBag::new()
+            .id(&panel_id)
             .class("kxed-modal-panel kxed-page-help-modal")
             .role("dialog")
             .aria("modal", "true")
-            .aria("labelledby", title_id)
+            .aria("labelledby", &title_id)
             .tabindex(-1)
             .attr("x-ref", "kxedModalPanel")
             .attr("x-show", "open")
@@ -121,7 +126,7 @@ impl HelpAction {
                 ></div>
                 <div ..&panel_attrs>
                     <div class="kxed-modal-header">
-                        <h2 id={title_id} class="kxed-modal-heading">{title}</h2>
+                        <h2 id={&title_id} class="kxed-modal-heading">{title}</h2>
                         {crate::sdui::close_button(
                             close_label.as_str(),
                             crate::sdui::Size::Md,
@@ -147,6 +152,7 @@ impl HelpAction {
         .render_to(sink);
 
         push_style(sink, crate::sdui::style!(file: "assets/overlay.css"));
+        push_style(sink, crate::sdui::style!(file: "assets/panel-page-nav.css"));
     }
 }
 

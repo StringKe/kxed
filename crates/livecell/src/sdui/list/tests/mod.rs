@@ -182,9 +182,9 @@ async fn a_forbidden_list_never_calls_the_source_and_shows_no_records_or_retry()
     assert!(!html.contains("kxed-list-toolbar"));
 
     state.forbid("Ask an owner for access");
+    let forbidden_html = people_list(&state).render_to_string();
+    assert!(forbidden_html.contains("Ask an owner for access"));
     assert!(
-        people_list(&state)
-            .render_to_string()
-            .contains("Ask an owner for access")
+        forbidden_html.contains("class=\"kxed-list-state kxed-list-forbidden\" role=\"status\"")
     );
 }

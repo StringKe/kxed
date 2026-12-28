@@ -42,6 +42,15 @@ fn avatar_rejects_javascript_url_and_falls_back_to_initials() {
         .render_to_string();
     assert!(!html.contains("<img"), "{html}");
     assert!(!html.contains("javascript:"), "{html}");
+
+    let data_img = Avatar::make("Eve")
+        .src("data:image/png;base64,iVBORw0KGgo=")
+        .render_to_string();
+    assert!(data_img.contains("<img"), "{data_img}");
+    assert!(
+        data_img.contains("src=\"data:image/png;base64,iVBORw0KGgo=\""),
+        "{data_img}"
+    );
 }
 
 #[test]

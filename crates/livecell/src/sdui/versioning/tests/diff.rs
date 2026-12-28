@@ -114,20 +114,30 @@ fn line_diff_supports_unified_split_context_folding_and_bounded_truncation() {
                 .is_some_and(|r| r.kind == LineDiffKind::Added && r.text == "line 10 modified")
     }));
 
-    let unified_html = DiffViewer::make()
-        .line_diff(LineDiff::from_result(result.clone()).language("json"))
-        .view_mode_action("$diff.mode")
-        .render_to_string();
+    let unified_html = crate::sdui::strip_kx_anchors(
+        &DiffViewer::make()
+            .line_diff(LineDiff::from_result(result.clone()).language("json"))
+            .view_mode_action("$diff.mode")
+            .render_to_string(),
+    );
+    assert!(unified_html.contains("dir=\"ltr\""));
     assert!(unified_html.contains("data-diff-view=\"unified\""));
     assert!(unified_html.contains("kxed-diff-line-added"));
     assert!(unified_html.contains("kxed-diff-line-removed"));
+    assert!(unified_html.contains("<span class=\"kxed-sr-only\">Added</span>"));
+    assert!(unified_html.contains("<span class=\"kxed-sr-only\">Removed</span>"));
     assert!(unified_html.contains("unchanged lines collapsed"));
 
-    let split_html = DiffViewer::make()
-        .line_diff(LineDiff::from_result(result).mode(DiffViewMode::Split))
-        .render_to_string();
+    let split_html = crate::sdui::strip_kx_anchors(
+        &DiffViewer::make()
+            .line_diff(LineDiff::from_result(result).mode(DiffViewMode::Split))
+            .render_to_string(),
+    );
+    assert!(split_html.contains("dir=\"ltr\""));
     assert!(split_html.contains("data-diff-view=\"split\""));
     assert!(split_html.contains("kxed-diff-split-sep"));
+    assert!(split_html.contains("<span class=\"kxed-sr-only\">Added</span>"));
+    assert!(split_html.contains("<span class=\"kxed-sr-only\">Removed</span>"));
 
     // 超出最大字节数与行数限制时必须安全裁剪（含多字节 UTF-8 字符边界）并展示截断提示。
     let huge_before = "中文配置行\n".repeat(50);

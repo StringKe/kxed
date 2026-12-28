@@ -122,24 +122,47 @@ impl SubNavigation {
             return;
         }
         let text = item.label.get(ctx);
+        let text_ref = text.as_str();
+        let icon = item.icon.as_ref().map(|i| i.get(ctx));
+        let icon_ref = icon.as_ref();
         let url = item.url_path();
         let item_class = ElementKind::SUB_NAV_ITEM.default_classes();
+        let content = Lazy::new(|s: &mut RenderSink<'_>| {
+            if let Some(icon) = icon_ref {
+                view! {
+                    <span class="kxed-sub-nav-icon" aria-hidden="true">{icon}</span>
+                }
+                .render_to(s);
+            }
+            view! {
+                {text_ref}
+            }
+            .render_to(s);
+            if let Some(badge) = &item.badge {
+                badge.render_inline(ctx, s);
+            }
+        });
         if url.is_empty() || !crate::sdui::url::is_safe_href(url) {
             view! {
-                <span class={item_class}>{&text}</span>
+                <span class={item_class}>{content}</span>
             }
             .render_to(sink);
             return;
         }
-        let mut attrs = AttrBag::new()
-            .class(item_class)
-            .attr("href", url)
-            .data("livecell-navigate", "");
+        let mut attrs = AttrBag::new().class(item_class).attr("href", url);
+        if item.new_tab {
+            attrs = attrs
+                .attr("target", "_blank")
+                .attr("rel", "noopener noreferrer");
+        }
+        if !item.external {
+            attrs = attrs.data("livecell-navigate", "");
+        }
         if item.is_active(&self.current_path) {
             attrs = attrs.aria("current", "page").data("kxed-active", "true");
         }
         view! {
-            <a ..&attrs>{&text}</a>
+            <a ..&attrs>{content}</a>
         }
         .render_to(sink);
     }

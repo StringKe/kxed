@@ -104,6 +104,7 @@ impl Spoiler {
                     aria-controls={&body_id}
                     aria-expanded={aria_expanded}
                     x-show="overflow || open"
+                    x-cloak=""
                     x-bind:aria-expanded="open ? 'true' : 'false'"
                     x-on:click="open = !open"
                     x-text={&x_text}

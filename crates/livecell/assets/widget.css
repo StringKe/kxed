@@ -156,7 +156,7 @@
   overflow: hidden;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-h1);
+  line-height: var(--kxed-line-height-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

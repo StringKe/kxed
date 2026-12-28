@@ -25,16 +25,22 @@ pub(super) fn render_line_diff(
         return;
     }
     let language = line_diff.language.as_deref();
+    let added_label = ctx.sdui("sdui-versioning-diff-added");
+    let removed_label = ctx.sdui("sdui-versioning-diff-removed");
+    let labels = LineSrLabels {
+        added: &added_label,
+        removed: &removed_label,
+    };
     view! {
-        <div class="kxed-diff-lines-wrap" data-diff-language={language} data-diff-view={mode.token()}>
+        <div class="kxed-diff-lines-wrap" dir="ltr" data-diff-language={language} data-diff-view={mode.token()}>
             <table class="kxed-diff-lines">
                 <tbody>
                     {Lazy::new(|s| {
                         for hunk in &result.hunks {
                             render_hunk_header(hunk, mode, ctx, s);
                             match mode {
-                                DiffViewMode::Unified => render_unified_hunk(hunk, s),
-                                DiffViewMode::Split => render_split_hunk(hunk, s),
+                                DiffViewMode::Unified => render_unified_hunk(hunk, labels, s),
+                                DiffViewMode::Split => render_split_hunk(hunk, labels, s),
                             }
                         }
                     })}
@@ -43,6 +49,22 @@ pub(super) fn render_line_diff(
         </div>
     }
     .render_to(sink);
+}
+
+#[derive(Clone, Copy)]
+struct LineSrLabels<'a> {
+    added: &'a str,
+    removed: &'a str,
+}
+
+impl<'a> LineSrLabels<'a> {
+    const fn for_kind(self, kind: LineDiffKind) -> Option<&'a str> {
+        match kind {
+            LineDiffKind::Added => Some(self.added),
+            LineDiffKind::Removed => Some(self.removed),
+            LineDiffKind::Context => None,
+        }
+    }
 }
 
 fn render_hunk_header(
@@ -79,16 +101,22 @@ fn render_hunk_header(
     .render_to(sink);
 }
 
-fn render_unified_hunk(hunk: &DiffHunk, sink: &mut RenderSink<'_>) {
+fn render_unified_hunk(hunk: &DiffHunk, labels: LineSrLabels<'_>, sink: &mut RenderSink<'_>) {
     for line in &hunk.lines {
         let (row_class, sign) = line_presentation(line.kind);
+        let sr_label = labels.for_kind(line.kind);
         let old_num = line.old_line.map_or_else(String::new, |n| n.to_string());
         let new_num = line.new_line.map_or_else(String::new, |n| n.to_string());
         view! {
             <tr class={row_class}>
                 <td class="kxed-diff-line-num">{&old_num}</td>
                 <td class="kxed-diff-line-num">{&new_num}</td>
-                <td class="kxed-diff-line-sign" aria-hidden="true">{sign}</td>
+                <td class="kxed-diff-line-sign">
+                    <span aria-hidden="true">{sign}</span>
+                    @if let Some(sr_label) = sr_label {
+                        <span class="kxed-sr-only">{sr_label}</span>
+                    }
+                </td>
                 <td class="kxed-diff-line-code">{&line.text}</td>
             </tr>
         }
@@ -96,19 +124,24 @@ fn render_unified_hunk(hunk: &DiffHunk, sink: &mut RenderSink<'_>) {
     }
 }
 
-fn render_split_hunk(hunk: &DiffHunk, sink: &mut RenderSink<'_>) {
+fn render_split_hunk(hunk: &DiffHunk, labels: LineSrLabels<'_>, sink: &mut RenderSink<'_>) {
     for row in split_diff_rows(&hunk.lines) {
         view! {
             <tr>
-                {Lazy::new(|s| render_split_cell(row.left.as_ref(), false, s))}
-                {Lazy::new(|s| render_split_cell(row.right.as_ref(), true, s))}
+                {Lazy::new(|s| render_split_cell(row.left.as_ref(), false, labels, s))}
+                {Lazy::new(|s| render_split_cell(row.right.as_ref(), true, labels, s))}
             </tr>
         }
         .render_to(sink);
     }
 }
 
-fn render_split_cell(line: Option<&DiffLine>, is_right: bool, sink: &mut RenderSink<'_>) {
+fn render_split_cell(
+    line: Option<&DiffLine>,
+    is_right: bool,
+    labels: LineSrLabels<'_>,
+    sink: &mut RenderSink<'_>,
+) {
     let sep = if is_right { " kxed-diff-split-sep" } else { "" };
     let Some(line) = line else {
         let num_class = format!("kxed-diff-line-num{sep}");
@@ -121,6 +154,7 @@ fn render_split_cell(line: Option<&DiffLine>, is_right: bool, sink: &mut RenderS
         return;
     };
     let (kind_class, sign) = line_presentation(line.kind);
+    let sr_label = labels.for_kind(line.kind);
     let num = if is_right {
         line.new_line
     } else {
@@ -132,7 +166,12 @@ fn render_split_cell(line: Option<&DiffLine>, is_right: bool, sink: &mut RenderS
     let code_class = format!("kxed-diff-line-code {kind_class}");
     view! {
         <td class={&num_class}>{&num}</td>
-        <td class={&sign_class} aria-hidden="true">{sign}</td>
+        <td class={&sign_class}>
+            <span aria-hidden="true">{sign}</span>
+            @if let Some(sr_label) = sr_label {
+                <span class="kxed-sr-only">{sr_label}</span>
+            }
+        </td>
         <td class={&code_class}>{&line.text}</td>
     }
     .render_to(sink);
