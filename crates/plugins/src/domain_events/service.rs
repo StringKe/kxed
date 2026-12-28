@@ -1,5 +1,7 @@
 #[cfg(feature = "domain-events-mesh")]
 use crate::domain_events::MESH_RPC_REPLAY;
+use crate::domain_events::bridge::build_new_record;
+use crate::domain_events::cleanup::{DomainEventsCleanup, DomainEventsCleanupReport};
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::DomainEventDispatcher;
 use crate::domain_events::error::DomainEventError;
@@ -12,8 +14,8 @@ use crate::domain_events::store::insert_outbox_in_tx_with_table;
 use crate::domain_events::tables::DomainEventTables;
 use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::{
-    DomainEventEnvelope, InboxOutcome, InboxReceipt, InboxStatsSnapshot, NewOutboxRecord,
-    OutboxMeta, OutboxRecord, RelayTickReport, ReplayReport, ReplayRequest,
+    DomainEventEnvelope, InboxOutcome, InboxReceipt, InboxStatsSnapshot, OutboxMeta, OutboxRecord,
+    RelayTickReport, ReplayReport, ReplayRequest,
 };
 #[cfg(feature = "domain-events-mesh")]
 use crate::mesh::MeshClient;
@@ -295,55 +297,19 @@ impl DomainEvents {
             .await
             .map_err(|err| DomainEventError::Transport(err.to_string()))
     }
-}
 
-fn build_new_record<E: Event>(
-    inner: &DomainEventsInner,
-    event: &E,
-    meta: OutboxMeta,
-) -> Result<NewOutboxRecord, DomainEventError> {
-    let payload_json =
-        serde_json::to_string(event).map_err(|err| DomainEventError::serialize(E::NAME, err))?;
-    Ok(build_named_record(inner, E::NAME, payload_json, meta))
-}
-
-fn non_empty(value: Option<String>) -> Option<String> {
-    value.filter(|s| !s.trim().is_empty())
-}
-
-pub(crate) fn build_named_record(
-    inner: &DomainEventsInner,
-    event_name: &str,
-    payload_json: String,
-    meta: OutboxMeta,
-) -> NewOutboxRecord {
-    let now_ms = kxed_utils::time::now_unix_ms_i64();
-    let event_id =
-        non_empty(meta.event_id).unwrap_or_else(|| kxed_utils::id::next_id().to_string());
-    let idempotency_key = non_empty(meta.idempotency_key).unwrap_or_else(|| event_id.clone());
-    let partition_key = non_empty(meta.partition_key)
-        .or_else(|| meta.entity_key.clone())
-        .unwrap_or_else(|| event_id.clone());
-    let occurred_at_ms = meta.occurred_at_ms.unwrap_or(now_ms);
-    let source_updated_at_ms = meta.source_updated_at_ms.unwrap_or(occurred_at_ms);
-    NewOutboxRecord {
-        event_id,
-        source_service: inner.service_name.clone(),
-        event_name: event_name.to_owned(),
-        schema_version: meta.schema_version.unwrap_or(1),
-        idempotency_key,
-        partition_key,
-        entity_key: meta.entity_key,
-        payload_json,
-        occurred_at_ms,
-        source_updated_at_ms,
-        max_attempts: meta
-            .max_attempts
-            .unwrap_or(inner.config.max_attempts)
-            .max(1),
-        created_at_ms: now_ms,
-        request_id: non_empty(meta.request_id).or_else(kxed_core::audit::current_request_id),
-        traceparent: non_empty(meta.traceparent)
-            .or_else(|| kxed_core::trace::current().map(kxed_core::TraceContext::to_traceparent)),
+    /// 按当前 `[domain_events.cleanup]` 配置在指定时刻执行一轮按保留期分批清理。
+    pub async fn run_cleanup_once_at(
+        &self,
+        now_ms: i64,
+    ) -> Result<DomainEventsCleanupReport, DomainEventError> {
+        let inner = self.require_inner()?;
+        DomainEventsCleanup::new(
+            Arc::clone(&inner.store),
+            inner.config.cleanup.clone(),
+            inner.relay.instance_id().to_owned(),
+        )
+        .run_once_at(now_ms, None)
+        .await
     }
 }

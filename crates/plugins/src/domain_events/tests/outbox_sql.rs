@@ -390,34 +390,28 @@ async fn claim_outbox_dead_letters_exhausted_pending_poison_pill_instead_of_recl
         .unwrap();
     assert_eq!(inserted.attempts, 0);
 
-    let r1 = store
-        .claim_outbox("worker-1", base + 1_000, base + 2_000, 10)
-        .await
-        .unwrap();
-    assert_eq!(r1.len(), 1);
-    assert_eq!(r1[0].attempts, 1);
-
-    let r2 = store
-        .claim_outbox("worker-2", base + 3_000, base + 4_000, 10)
-        .await
-        .unwrap();
-    assert_eq!(r2.len(), 1);
-    assert_eq!(r2[0].attempts, 2);
-
-    let r3 = store
-        .claim_outbox("worker-3", base + 5_000, base + 6_000, 10)
-        .await
-        .unwrap();
-    assert!(
-        r3.is_empty(),
-        "exhausted pending record must not be reclaimed after max_attempts"
-    );
-
+    for (owner, offset, expected_attempt) in [
+        ("worker-1", 1_000, Some(1)),
+        ("worker-2", 3_000, Some(2)),
+        ("worker-3", 5_000, None),
+        ("worker-4", 125_000, None),
+    ] {
+        let rows = store
+            .claim_outbox(owner, base + offset, base + offset + 1_000, 10)
+            .await
+            .unwrap();
+        assert_eq!(rows.first().map(|r| r.attempts), expected_attempt);
+    }
     let dlq = store.list_dead_letters(10).await.unwrap();
-    assert_eq!(dlq.len(), 1);
-    assert_eq!(dlq[0].event_id, "evt-poison-1");
-    assert_eq!(dlq[0].status, OutboxStatus::DeadLetter);
-    assert_eq!(dlq[0].attempts, 2);
+    assert_eq!(
+        (
+            dlq.len(),
+            dlq[0].event_id.as_str(),
+            dlq[0].status,
+            dlq[0].attempts
+        ),
+        (1, "evt-poison-1", OutboxStatus::DeadLetter, 2)
+    );
 }
 
 #[tokio::test]

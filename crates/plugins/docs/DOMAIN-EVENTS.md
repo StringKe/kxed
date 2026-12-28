@@ -44,6 +44,17 @@ default_replay_limit = 500
 [[routes."orders.created"]]
 consumer_group = "analytics-orders"
 target_peer = "gw-analytics"
+
+[cleanup]
+enabled = false
+interval = "5m"
+batch_size = 1000
+max_batches_per_round = 100
+batch_interval = "100ms"
+lease_duration = "60s"
+# outbox_retention = "7d"
+# inbox_retention = "14d"
+# watermark_retention = "90d"
 ```
 
 路由键 `"*"` 表示匹配全部事件名。当 `enabled = true` 且配置了至少一条出站路由时，服务进程在预检（`check_config`）与启动期均强制要求存在有效投递通道（已注册且启用的 `MeshPlugin`、自定义 `transport_override` 或 `webhook_bridges`），缺失或 `mesh.enabled = false` 时直接报配置错误拒绝启动，避免静默退回 `NoopTransport` 丢事件；`migrate up` 等一次性命令进程（`CommandProcess`）不启动投递循环，跳过此项拒绝；未配置出站路由的纯消费端仍可正常启动。
@@ -77,7 +88,9 @@ ctx.domain_events().notify_relay();
 
 一次事务要写多条事件时，用 `insert_outbox_batch_in_tx` 传入一组 `NewOutboxRecord`，每 500 条合成一条插入语句，不读回写入的行。任意一条失败会返回错误，由调用方回滚。自定义表名用 `insert_outbox_batch_in_tx_with_table`。
 
-中继认领到期事件时带一个时间下界，跳过早已投递完、数据库还没压实的旧索引键。下界只在到期的事件全部取完后前移，有积压时停在原处。每个实例启动后的第一轮与此后每 2 分钟一次不带下界，停机很久后的积压在第一轮就能取到。提交很晚的旧事件，以及持有者崩溃后留下的旧租约，最多晚 2 分钟加一次轮询间隔被取到。
+中继认领到期事件时带一个时间下界，跳过早已投递完、数据库还没压实的旧索引键。下界只在到期的事件全部取完后前移，有积压时停在原处。每个实例启动后的第一轮与此后每 2 分钟一次不带下界，停机很久后的积压在第一轮就能取到；租约过期且次数耗尽的崩溃遗留行同样只在无下界轮次统一置死信，避免常规轮次重复执行清扫。提交很晚的旧事件，以及持有者崩溃后留下的旧租约，最多晚 2 分钟加一次轮询间隔被取到。
+
+投递成功的事件由中继在共享缓冲中按条数或 1 秒间隔批量标记为 `sent`（单条 `UPDATE ... WHERE lease_owner = ? AND id IN (...)`），停机时先将已投递未冲刷的记录落库，再交还剩余租约。
 
 单轮领满 `batch_size` 且至少投递成功 1 条时，中继立即继续下一轮，不等 `poll_interval`；整批失败时仍按 `poll_interval` 等待，避免对端不可用时持续空转。不同顺序键的分组按 `relay_concurrency`（默认 `8`，须大于 `0`）并发投递，单轮内同一顺序键的记录按 `id` 串行投递：
 
@@ -187,3 +200,12 @@ if page.has_more {
 - 配置默认每页 500 条，传 0 报错，超过 1000 按 1000 处理。结果按 `(occurred_at_ms, id)` 升序排列，翻页时保持筛选条件不变并传回完整游标，避免漏掉同一毫秒内的其他事件。
 
 查询规则见 [历史查询实现](../src/domain_events/history.rs) 和 [分页测试](../src/domain_events/tests/history_query.rs)。
+
+## 三张表按期清理
+
+领域事件三张表（`outbox`、`inbox`、`watermark`）默认不自动删除。需要控制表体积时，在 `[domain_events.cleanup]` 中开启 `enabled = true` 并为目标表显式配置保留期：
+
+- **Outbox（`outbox_retention`）**：仅删除 `status = 'sent'` 且超过保留期的已发送记录，未发送（`pending`）与死信（`dead_letter`）永不删除。
+- **Inbox（`inbox_retention`）**：按 `processed_at_ms` 删除超过保留期的幂等记录。保留期须长于发布方最长重试与人工重放窗口，否则重放的旧事件会被视为新事件重复处理。
+- **Watermark（`watermark_retention`）**：默认关闭不删；仅当应用显式配置后，才按 `updated_at_ms` 清理长时间未更新的实体水位，删除前带时间守卫防止误删并发推进的新水位。
+- **分批限速与多实例互斥**：每批最多删 `batch_size` 行，单轮最多跑 `max_batches_per_round` 批，批间停顿 `batch_interval` 用于消化首次大积压；多实例通过数据库互斥锁（MySQL/TiDB `GET_LOCK`、PostgreSQL `pg_try_advisory_lock` 与本机锁）保证同一时刻只有一个实例执行清理，停机时立即中止并在下次启动后断点续删。

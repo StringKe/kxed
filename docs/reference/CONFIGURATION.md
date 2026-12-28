@@ -835,6 +835,15 @@ require_manifest_registered = true
 | `domain_events.default_replay_limit` | `KXED__DOMAIN_EVENTS__DEFAULT_REPLAY_LIMIT` | `500`，须大于 `0`；历史事件重放单次默认条数上限 |
 | `domain_events.instance_id` | `KXED__DOMAIN_EVENTS__INSTANCE_ID` | 空（默认自动生成唯一租约持有者标识）；显式指定 Relay 租约持有者 ID |
 | `domain_events.routes.<event_name>` | 无 | `[]`；事件名（`"*"` 匹配全部事件）到目标 `consumer_group` 与 Mesh `target_peer` 的路由表，仅支持在 `.toml` 配置文件声明 |
+| `domain_events.cleanup.enabled` | `KXED__DOMAIN_EVENTS__CLEANUP__ENABLED` | `false`；是否启用领域事件三张表（Outbox / Inbox / Watermark）后台按期分批清理 |
+| `domain_events.cleanup.interval` | `KXED__DOMAIN_EVENTS__CLEANUP__INTERVAL` | `5m`，须大于 `0`；两轮清理扫描之间的周期间隔 |
+| `domain_events.cleanup.batch_size` | `KXED__DOMAIN_EVENTS__CLEANUP__BATCH_SIZE` | `1000`，须大于 `0`；单次删除批次的行数上限 |
+| `domain_events.cleanup.max_batches_per_round` | `KXED__DOMAIN_EVENTS__CLEANUP__MAX_BATCHES_PER_ROUND` | `100`，须大于 `0`；单轮清理连续执行的最大批次数，用于限制单次持锁时长 |
+| `domain_events.cleanup.batch_interval` | `KXED__DOMAIN_EVENTS__CLEANUP__BATCH_INTERVAL` | `100ms`；相邻删除批次之间的限速停顿，用于首次大积压清理时削峰 |
+| `domain_events.cleanup.lease_duration` | `KXED__DOMAIN_EVENTS__CLEANUP__LEASE_DURATION` | `60s`，须大于 `0`；多实例清理互斥租约时长 |
+| `domain_events.cleanup.outbox_retention` | `KXED__DOMAIN_EVENTS__CLEANUP__OUTBOX_RETENTION` | 空（不清理）；已发送 Outbox 记录保留期，只删除 `status = 'sent'`，死信与未发送永不删除 |
+| `domain_events.cleanup.inbox_retention` | `KXED__DOMAIN_EVENTS__CLEANUP__INBOX_RETENTION` | 空（不清理）；已处理 Inbox 幂等记录保留期，须长于发布方最长重试与人工重放窗口 |
+| `domain_events.cleanup.watermark_retention` | `KXED__DOMAIN_EVENTS__CLEANUP__WATERMARK_RETENTION` | 空（默认不清理）；长时间未更新的实体版本水位保留期，需由应用显式配置打开 |
 
 重点配置项补充说明：
 

@@ -1,5 +1,6 @@
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::error::DomainEventError;
+use crate::domain_events::relay_buffer::PendingSentBuffer;
 use crate::domain_events::store::DomainEventStore;
 use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::{OutboxRecord, RelayTickReport};
@@ -9,8 +10,11 @@ use kxed_core::plugin::{BackgroundDrain, PluginStopToken};
 use kxed_core::{RequestContext, TraceContext};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::sync::Notify;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tracing::Instrument as _;
+
+/// 单次批量冲刷已发送记录的默认上限条数。
+const MAX_SENT_FLUSH_BATCH: usize = 64;
 
 /// 跨实例安全的 Outbox Relay，复用 `crate::outbox` 的租约令牌与后台循环。
 pub struct OutboxRelay {
@@ -19,6 +23,8 @@ pub struct OutboxRelay {
     config: Arc<DomainEventsConfig>,
     owner: LeaseOwner,
     wake: Arc<Notify>,
+    pending_sent: Arc<PendingSentBuffer>,
+    flush_gate: Arc<AsyncMutex<()>>,
 }
 
 impl OutboxRelay {
@@ -35,6 +41,8 @@ impl OutboxRelay {
             config,
             owner: LeaseOwner::with_prefix(instance_id),
             wake,
+            pending_sent: Arc::new(PendingSentBuffer::default()),
+            flush_gate: Arc::new(AsyncMutex::new(())),
         }
     }
 
@@ -53,12 +61,12 @@ impl OutboxRelay {
         self.run_single_round(&lease_token, now_ms).await
     }
 
-    /// 后台主循环：支持 `Notify` 即时唤醒与 `poll_interval` 定时轮询，停机时主动交还租约。
+    /// 后台主循环：支持 `Notify` 即时唤醒与 `poll_interval` 定时轮询，停机时先落库已投递缓冲再交还租约。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) {
         self.run_with_drain(stop, BackgroundDrain::new()).await;
     }
 
-    /// 后台主循环：复用 `crate::outbox::run_relay_loop_with_drain`，响应 `/drain/tasks` 暂停/恢复协调与进程停机，停机时交还租约。
+    /// 后台主循环：复用 `crate::outbox::run_relay_loop_with_drain`，响应 `/drain/tasks` 暂停/恢复协调与进程停机，停机时先落库已投递缓冲再交还租约。
     pub async fn run_with_drain(self: Arc<Self>, stop: PluginStopToken, drain: BackgroundDrain) {
         let poll_interval = self.config.poll_interval;
         let wake = Arc::clone(&self.wake);
@@ -90,10 +98,14 @@ impl OutboxRelay {
             |lease_token| {
                 let this = Arc::clone(&self);
                 async move {
-                    let _ = this
-                        .store
-                        .surrender_leases(&lease_token, kxed_utils::time::now_unix_ms_i64())
-                        .await;
+                    let now_ms = kxed_utils::time::now_unix_ms_i64();
+                    if let Err(err) = this.flush_pending_sent(&lease_token, now_ms).await {
+                        tracing::warn!(
+                            error = %err,
+                            "domain events outbox relay failed to flush pending sent ids on shutdown"
+                        );
+                    }
+                    let _ = this.store.surrender_leases(&lease_token, now_ms).await;
                 }
             },
         )
@@ -105,6 +117,7 @@ impl OutboxRelay {
         lease_token: &str,
         now_ms: i64,
     ) -> Result<RelayTickReport, DomainEventError> {
+        self.pending_sent.reset(lease_token, now_ms);
         let lease_until_ms = now_ms.saturating_add(self.config.lease_duration_ms());
         let records = self
             .store
@@ -119,12 +132,26 @@ impl OutboxRelay {
         let mut results = stream::iter(groups)
             .map(|group| self.deliver_group(lease_token, now_ms, group))
             .buffer_unordered(concurrency);
+        let mut first_error: Option<DomainEventError> = None;
         while let Some(group_report) = results.next().await {
-            let group_report = group_report?;
-            report.sent += group_report.sent;
-            report.retried += group_report.retried;
-            report.dead_lettered += group_report.dead_lettered;
+            match group_report {
+                Ok(group_report) => {
+                    report.retried += group_report.retried;
+                    report.dead_lettered += group_report.dead_lettered;
+                }
+                Err(err) => {
+                    if first_error.is_none() {
+                        first_error = Some(err);
+                    }
+                }
+            }
         }
+        let flush_res = self.flush_pending_sent(lease_token, now_ms).await;
+        report.sent = self.pending_sent.take_flushed_count(lease_token);
+        if let Some(err) = first_error {
+            return Err(err);
+        }
+        flush_res?;
         Ok(report)
     }
 
@@ -164,12 +191,8 @@ impl OutboxRelay {
             .instrument(deliver_span);
             match deliver.await {
                 Ok(()) => {
-                    if self.store.mark_sent(lease_token, record.id, now_ms).await? {
-                        report.sent += 1;
-                    } else {
-                        self.release_remaining(lease_token, iter).await?;
-                        break;
-                    }
+                    self.record_delivered(lease_token, record.id, now_ms)
+                        .await?;
                 }
                 Err(err) => {
                     let message = err.to_string();
@@ -201,6 +224,39 @@ impl OutboxRelay {
             }
         }
         Ok(report)
+    }
+
+    async fn record_delivered(
+        &self,
+        lease_token: &str,
+        id: i64,
+        now_ms: i64,
+    ) -> Result<(), DomainEventError> {
+        let threshold = (self.config.batch_size as usize).clamp(1, MAX_SENT_FLUSH_BATCH);
+        if self.pending_sent.push(lease_token, id, now_ms, threshold) {
+            self.flush_pending_sent(lease_token, now_ms).await?;
+        }
+        Ok(())
+    }
+
+    async fn flush_pending_sent(
+        &self,
+        lease_token: &str,
+        fallback_sent_at_ms: i64,
+    ) -> Result<u64, DomainEventError> {
+        let _guard = self.flush_gate.lock().await;
+        let Some((snapshot, sent_at_ms)) =
+            self.pending_sent.snapshot(lease_token, fallback_sent_at_ms)
+        else {
+            return Ok(0);
+        };
+        let updated = self
+            .store
+            .mark_sent_batch(lease_token, &snapshot, sent_at_ms)
+            .await?;
+        self.pending_sent
+            .confirm_flushed(lease_token, snapshot, updated);
+        Ok(updated)
     }
 
     async fn release_remaining(

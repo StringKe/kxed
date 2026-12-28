@@ -55,23 +55,23 @@ pub(super) async fn claim_outbox_sql(
     let backend = db.get_database_backend();
     let from_ms = due_scan.lower_bound(now_ms);
     let min_id_bound = due_scan.min_id_bound(now_ms);
-    let due_from = from_ms.map_or("", |_| " AND next_attempt_at_ms >= ?");
-    let dead_letter_sql = format!(
-        "UPDATE {outbox_table} \
-         SET status = ?, lease_owner = NULL, lease_until_ms = 0, \
-             last_error = COALESCE(last_error, ?) \
-         WHERE status = ? AND lease_until_ms <= ? AND attempts >= max_attempts{due_from}"
-    );
-    let mut dead_letter_vals = vec![
-        Value::from("dead_letter"),
-        Value::from("max delivery attempts exhausted after lease expiry"),
-        Value::from("pending"),
-        Value::from(now_ms),
-    ];
-    dead_letter_vals.extend(from_ms.map(Value::from));
-    db.execute_raw(statement(backend, &dead_letter_sql, dead_letter_vals))
-        .await
-        .map_err(|err| DomainEventError::store("claim_outbox", err))?;
+    if from_ms.is_none() {
+        let dead_letter_sql = format!(
+            "UPDATE {outbox_table} \
+             SET status = ?, lease_owner = NULL, lease_until_ms = 0, \
+                 last_error = COALESCE(last_error, ?) \
+             WHERE status = ? AND lease_until_ms <= ? AND attempts >= max_attempts"
+        );
+        let dead_letter_vals = vec![
+            Value::from("dead_letter"),
+            Value::from("max delivery attempts exhausted after lease expiry"),
+            Value::from("pending"),
+            Value::from(now_ms),
+        ];
+        db.execute_raw(statement(backend, &dead_letter_sql, dead_letter_vals))
+            .await
+            .map_err(|err| DomainEventError::store("claim_outbox", err))?;
+    }
 
     let selection =
         select_ordered_candidates(db, outbox_table, from_ms, min_id_bound, now_ms, limit)

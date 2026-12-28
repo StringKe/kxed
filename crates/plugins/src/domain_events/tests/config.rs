@@ -73,6 +73,53 @@ fn relay_concurrency_defaults_to_8_and_rejects_zero() {
     );
 }
 
+#[test]
+fn cleanup_config_parses_optional_retentions_and_rejects_zero() {
+    use kxed_core::ConfigSection as _;
+    use std::time::Duration;
+
+    let default_cfg = DomainEventsConfig::default();
+    assert!(!default_cfg.cleanup.enabled);
+    assert!(default_cfg.cleanup.outbox_retention.is_none());
+    assert!(default_cfg.cleanup.inbox_retention.is_none());
+    assert!(default_cfg.cleanup.watermark_retention.is_none());
+
+    let repo = ConfigLoader::testing()
+        .with_override("domain_events.cleanup.enabled", true)
+        .unwrap()
+        .with_override("domain_events.cleanup.batch_size", 500)
+        .unwrap()
+        .with_override("domain_events.cleanup.outbox_retention", "7d")
+        .unwrap()
+        .with_override("domain_events.cleanup.inbox_retention", "14d")
+        .unwrap()
+        .load()
+        .unwrap();
+    let cfg = repo.config::<DomainEventsConfig>().unwrap();
+    assert!(cfg.cleanup.enabled);
+    assert_eq!(cfg.cleanup.batch_size, 500);
+    assert_eq!(
+        cfg.cleanup.outbox_retention,
+        Some(Duration::from_secs(7 * 86_400))
+    );
+    assert_eq!(
+        cfg.cleanup.inbox_retention,
+        Some(Duration::from_secs(14 * 86_400))
+    );
+    assert!(cfg.cleanup.watermark_retention.is_none());
+    assert!(cfg.validate().is_ok());
+
+    let mut invalid = (*cfg).clone();
+    invalid.cleanup.watermark_retention = Some(Duration::ZERO);
+    let err = invalid
+        .validate()
+        .expect_err("zero watermark_retention must fail validation");
+    assert!(
+        err.to_string().contains("watermark_retention"),
+        "unexpected error: {err}"
+    );
+}
+
 #[derive(serde::Serialize)]
 struct LocalOrderPaid {
     order_id: String,

@@ -1,4 +1,5 @@
 use super::DomainEventsPlugin;
+use crate::domain_events::cleanup::DomainEventsCleanup;
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::relay::OutboxRelay;
 #[cfg(feature = "domain-events-sql")]
@@ -136,6 +137,20 @@ impl DomainEventsPlugin {
         Ok(())
     }
 
+    pub(super) fn spawn_cleanup(
+        &self,
+        ctx: &PluginRun,
+        cleanup: Arc<DomainEventsCleanup>,
+    ) -> PluginResult {
+        let stop = ctx.stop_token();
+        let drain = ctx.background_drain();
+        ctx.spawn_worker("domain-events-cleanup", async move {
+            cleanup.run_with_drain(stop, drain).await;
+            Ok(())
+        })?;
+        Ok(())
+    }
+
     pub(super) async fn resolve_store(
         &self,
         ctx: &PluginRun,
@@ -225,5 +240,16 @@ impl DomainEventsPlugin {
         } else {
             Arc::new(BridgedTransport::new(base, self.webhook_bridges.clone()))
         }
+    }
+
+    pub(super) fn validate_bridges(&self) -> PluginResult {
+        for (source, target) in &self.event_bridges {
+            if target.trim().is_empty() {
+                return Err(PluginError::config(format!(
+                    "DomainEventsPlugin bridge_event target for `{source}` must not be empty"
+                )));
+            }
+        }
+        Ok(())
     }
 }

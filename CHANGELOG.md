@@ -38,6 +38,11 @@
 
 ### 新增
 
+- **领域事件批量标记已发送与三张表按期清理**（`kxed-plugins` / `kxed`）：
+  - `DomainEventStore` 新增 `mark_sent_batch(owner, ids, sent_at_ms)`（SQL 实现为单条 `UPDATE ... WHERE lease_owner = ? AND id IN (...)`，默认实现逐条回退兼容内存存储）；`OutboxRelay` 在共享缓冲中按条数或 1 秒间隔批量冲刷已发送记录，停机时先落库未冲刷记录再交还剩余租约。
+  - `SqlDomainEventStore::claim_outbox` 仅在无时间下界的全量扫描轮（首轮、每 2 分钟全量轮与积压未扫空时）执行过期耗尽行死信清扫，避免每轮空认领重复全表扫描。
+  - 新增 `[domain_events.cleanup]`（`DomainEventsCleanupConfig` / `DomainEventsCleanup` / `DomainEventsCleanupReport` / `DomainEvents::run_cleanup_once_at`），支持按保留期分批限速清理 `outbox`（仅 `sent`）、`inbox` 与显式开启的 `watermark`（默认不删），多实例互斥单跑且支持停机断点续删。
+
 - **Fly 统一自动刷新体系、`EventCtx::publish` 出站广播与 `Badge::pulse`（`kxed-livecell`：`live`、`sdui`、`fly`）**。
   - 统一自动刷新策略：新增 `fly::RefreshPolicy`（及常量 `DEFAULT_REFRESH_COALESCE`、`MIN_REFRESH_COALESCE`、`MIN_REFRESH_INTERVAL`），支持静态与按 `Viewer` 动态派生的 topic 订阅、合并窗口防抖、定时轮询、按行/记录条件轮询（`while_rows`、`while_any_row`、`while_record`）与最大轮询次数护栏（`max_polls`）；用户处于弹窗、抽屉、确认态或行内编辑时自动延后补刷。
   - 页面与子表全覆盖：`ResourceContract::list_refresh` / `view_refresh`、`ListPage::refresh_policy`、`ViewPage::refresh_policy`、`EmbeddedRelation` 内嵌子表、`DashboardContract::refresh_policy` / `DashboardPage::refresh_policy` 与 `PageContract::refresh_policy` / `FlyPage::refresh_policy` 统一接入静默刷新（保留列表勾选与筛选条件）；`ViewPage` 同步新增 `schema_state_with` 合并派生状态。

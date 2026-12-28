@@ -373,7 +373,7 @@
 | channel（频道） | 浏览器在 `Socket::relay` 连接上订阅的广播主题（单连接最多订 256 个），纯透传不带权限校验；需要鉴权的实时订阅请用 `#[subscription]` procedure | [WebSocket 参考](WEBSOCKET.md#relay-通道) |
 | ChannelParams | 从 `orders.{id}` 这类频道模板中提取出的路径参数容器（类似 HTTP 的 `Path`，仅作取参，不负责鉴权） | [SPEC 的订阅帧](SPEC.md#订阅帧) |
 | DomainEventEnvelope、DomainEventRoute、NewOutboxRecord、OutboxMeta、OutboxRecord、OutboxStatus | 记录事件、路由和发件箱状态 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
-| DomainEventsPlugin、DomainEventsConfig、DomainEventsCapability、AppCtxDomainEvents、DomainEvents、DomainEventError | 注册领域事件插件，读取配置和上下文 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
+| DomainEventsPlugin、DomainEventsConfig、DomainEventsCleanupConfig、DomainEventsCleanup、DomainEventsCleanupReport、CleanupLease、DomainEventsCapability、AppCtxDomainEvents、DomainEvents、DomainEventError | 注册领域事件插件，读取配置和上下文，按保留期分批限速清理三张表并协调多实例互斥租约 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
 | DomainEventStore、MemoryDomainEventStore、SqlDomainEventStore、domain_events_migrations、insert_outbox_in_tx、insert_outbox_batch_in_tx | 在提交业务事务时写入待发送的事件 | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
 | DomainEventTransport、MeshDomainEventTransport、BridgedTransport、NoopTransport、WebhookBridge | 选择事件传输方式，可桥接到 Mesh 或 Webhook | [domain-events README](../../crates/plugins/docs/DOMAIN-EVENTS.md) |
 | Event、#[event]、ctx.emit、#[on] | 进程内与跨节点业务事件：结构体标 `#[event]`，调 `ctx.emit(event).await`（返回 `Emit` `Future`）发布，用 `#[on(E)]` 订阅；底层由 `EventPlugin` 提供 `EventService`，将消息编码为 `EncodedEvent`（转 JSON 错返 `EventJsonError`） | [Event 教程](../guide/12-events.md#三种订阅) |

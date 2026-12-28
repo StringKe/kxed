@@ -1,8 +1,8 @@
 //! 进程内事件到跨服务 DomainEvents Outbox 的声明式桥接支持。
 
 use crate::domain_events::error::DomainEventError;
-use crate::domain_events::service::{DomainEvents, build_named_record};
-use crate::domain_events::types::{OutboxMeta, OutboxRecord};
+use crate::domain_events::service::{DomainEvents, DomainEventsInner};
+use crate::domain_events::types::{NewOutboxRecord, OutboxMeta, OutboxRecord};
 use kxed_runtime::event::Event;
 
 impl DomainEvents {
@@ -89,5 +89,52 @@ impl DomainEvents {
         self.emit_named(&target_name, payload_json, meta)
             .await
             .map(Some)
+    }
+}
+
+pub(crate) fn build_new_record<E: Event>(
+    inner: &DomainEventsInner,
+    event: &E,
+    meta: OutboxMeta,
+) -> Result<NewOutboxRecord, DomainEventError> {
+    let payload_json =
+        serde_json::to_string(event).map_err(|err| DomainEventError::serialize(E::NAME, err))?;
+    Ok(build_named_record(inner, E::NAME, payload_json, meta))
+}
+
+pub(crate) fn build_named_record(
+    inner: &DomainEventsInner,
+    event_name: &str,
+    payload_json: String,
+    meta: OutboxMeta,
+) -> NewOutboxRecord {
+    let non_empty = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
+    let now_ms = kxed_utils::time::now_unix_ms_i64();
+    let event_id =
+        non_empty(meta.event_id).unwrap_or_else(|| kxed_utils::id::next_id().to_string());
+    let idempotency_key = non_empty(meta.idempotency_key).unwrap_or_else(|| event_id.clone());
+    let partition_key = non_empty(meta.partition_key)
+        .or_else(|| meta.entity_key.clone())
+        .unwrap_or_else(|| event_id.clone());
+    let occurred_at_ms = meta.occurred_at_ms.unwrap_or(now_ms);
+    NewOutboxRecord {
+        event_id,
+        source_service: inner.service_name.clone(),
+        event_name: event_name.to_owned(),
+        schema_version: meta.schema_version.unwrap_or(1),
+        idempotency_key,
+        partition_key,
+        entity_key: meta.entity_key,
+        payload_json,
+        occurred_at_ms,
+        source_updated_at_ms: meta.source_updated_at_ms.unwrap_or(occurred_at_ms),
+        max_attempts: meta
+            .max_attempts
+            .unwrap_or(inner.config.max_attempts)
+            .max(1),
+        created_at_ms: now_ms,
+        request_id: non_empty(meta.request_id).or_else(kxed_core::audit::current_request_id),
+        traceparent: non_empty(meta.traceparent)
+            .or_else(|| kxed_core::trace::current().map(kxed_core::TraceContext::to_traceparent)),
     }
 }

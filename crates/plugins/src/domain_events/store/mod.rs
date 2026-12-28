@@ -60,6 +60,59 @@ pub struct InboxCommit {
     pub processed_at_ms: i64,
 }
 
+/// 领域事件清理任务的多实例互斥租约句柄。
+/// 调用 [`Self::release`] 可异步优雅释放数据库会话锁；若被直接丢弃，同步清理回调仍会立即释放本地锁。
+pub struct CleanupLease {
+    on_drop: Option<Box<dyn FnOnce() + Send>>,
+    on_release: Option<Box<dyn FnOnce() -> BoxFuture<'static, ()> + Send>>,
+}
+
+impl CleanupLease {
+    /// 构造无需额外释放动作的空租约（供默认 trait 实现使用）。
+    pub fn noop() -> Self {
+        Self {
+            on_drop: None,
+            on_release: None,
+        }
+    }
+
+    #[cfg(feature = "domain-events-sql")]
+    pub(crate) fn with_callbacks(
+        on_drop: impl FnOnce() + Send + 'static,
+        on_release: impl FnOnce() -> BoxFuture<'static, ()> + Send + 'static,
+    ) -> Self {
+        Self {
+            on_drop: Some(Box::new(on_drop)),
+            on_release: Some(Box::new(on_release)),
+        }
+    }
+
+    pub(crate) fn with_drop(on_drop: impl FnOnce() + Send + 'static) -> Self {
+        Self {
+            on_drop: Some(Box::new(on_drop)),
+            on_release: None,
+        }
+    }
+
+    /// 异步释放互斥租约（包含远端数据库会话锁与本地锁）。
+    pub async fn release(mut self) {
+        if let Some(release) = self.on_release.take() {
+            release().await;
+        }
+        if let Some(drop_cb) = self.on_drop.take() {
+            drop_cb();
+        }
+    }
+}
+
+impl Drop for CleanupLease {
+    fn drop(&mut self) {
+        if let Some(drop_cb) = self.on_drop.take() {
+            drop_cb();
+        }
+    }
+}
+
 /// 跨服务领域事件 Outbox / Inbox / Watermark 存储抽象。
 pub trait DomainEventStore: Send + Sync {
     /// 是否为进程内存储（例如 [`MemoryDomainEventStore`]）；多进程拓扑下由 `domain_events` 本地数据面守卫拦截。
@@ -97,6 +150,27 @@ pub trait DomainEventStore: Send + Sync {
         id: i64,
         sent_at_ms: i64,
     ) -> BoxFuture<'_, Result<bool, DomainEventError>>;
+
+    /// 批量标记当前持有者已投递成功的 Outbox 记录，返回实际更新的行数。
+    /// 默认实现逐条调用 [`Self::mark_sent`]，保证内存存储与自定义存储兼容。
+    fn mark_sent_batch(
+        &self,
+        owner: &str,
+        ids: &[i64],
+        sent_at_ms: i64,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let owner = owner.to_owned();
+        let ids = ids.to_vec();
+        Box::pin(async move {
+            let mut updated = 0_u64;
+            for id in ids {
+                if self.mark_sent(&owner, id, sent_at_ms).await? {
+                    updated += 1;
+                }
+            }
+            Ok(updated)
+        })
+    }
 
     fn reschedule(
         &self,
@@ -185,6 +259,47 @@ pub trait DomainEventStore: Send + Sync {
         _business_write: InboxTxBusinessWrite<'a>,
     ) -> BoxFuture<'a, Result<InboxOutcome, DomainEventError>> {
         Box::pin(async { Err(DomainEventError::Unavailable) })
+    }
+
+    /// 尝试获取多实例按期清理互斥租约；返回 `Ok(None)` 表示已有其他实例正在执行清理。
+    fn acquire_cleanup_lease(
+        &self,
+        owner: &str,
+        now_ms: i64,
+        lease_until_ms: i64,
+    ) -> BoxFuture<'_, Result<Option<CleanupLease>, DomainEventError>> {
+        let _ = (owner, now_ms, lease_until_ms);
+        Box::pin(async { Ok(Some(CleanupLease::noop())) })
+    }
+
+    /// 删除一批已发送（`status = 'sent'`）且早于 `cutoff_ms` 的 Outbox 记录，返回删除行数。
+    fn delete_expired_outbox_batch(
+        &self,
+        cutoff_ms: i64,
+        limit: u32,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let _ = (cutoff_ms, limit);
+        Box::pin(async { Ok(0) })
+    }
+
+    /// 删除一批处理时刻早于 `cutoff_ms` 的 Inbox 幂等记录，返回删除行数。
+    fn delete_expired_inbox_batch(
+        &self,
+        cutoff_ms: i64,
+        limit: u32,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let _ = (cutoff_ms, limit);
+        Box::pin(async { Ok(0) })
+    }
+
+    /// 删除一批最近更新时刻早于 `cutoff_ms` 的实体版本水位记录，返回删除行数。
+    fn delete_expired_watermark_batch(
+        &self,
+        cutoff_ms: i64,
+        limit: u32,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let _ = (cutoff_ms, limit);
+        Box::pin(async { Ok(0) })
     }
 }
 

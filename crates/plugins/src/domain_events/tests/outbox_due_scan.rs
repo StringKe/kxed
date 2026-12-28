@@ -137,7 +137,77 @@ async fn a_crashed_owner_has_its_events_taken_over_or_dead_lettered() {
     let survivor = settled_store(&db).await;
     assert!(claim(&survivor, NOW_MS + LEASE_MS - 1, 10).await.is_empty());
     assert_eq!(claim(&survivor, NOW_MS + LEASE_MS, 10).await, ["retryable"]);
+    // 带下界扫描轮不执行死信清扫；exhausted 在全量扫描周期内变为 dead_letter
+    assert_eq!(status_of(&db, "exhausted").await, "pending");
+    assert_eq!(
+        claim(&survivor, NOW_MS + WORST_DELAY_MS, 10).await,
+        ["retryable"]
+    );
     assert_eq!(status_of(&db, "exhausted").await, "dead_letter");
+}
+
+#[tokio::test]
+async fn empty_outbox_runs_dead_letter_sweep_at_most_once_across_30_rounds() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut db = sqlite_db().await;
+    let sweep_count = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&sweep_count);
+    db.set_metric_callback(move |info| {
+        if info.statement.sql.contains("attempts >= max_attempts")
+            && info.statement.sql.starts_with("UPDATE ")
+        {
+            counter.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+
+    let store = SqlDomainEventStore::new(db);
+    // 首轮启动即执行一次清扫
+    assert!(claim(&store, NOW_MS, 64).await.is_empty());
+    assert_eq!(sweep_count.load(Ordering::SeqCst), 1);
+
+    // 后续 29 轮（在全量扫描周期内）不再执行死信清扫
+    for step in 1..30_i64 {
+        assert!(
+            claim(&store, NOW_MS + step * SECOND_MS, 64)
+                .await
+                .is_empty()
+        );
+    }
+    assert_eq!(
+        sweep_count.load(Ordering::SeqCst),
+        1,
+        "空 outbox 连续 30 轮认领，死信清扫至多执行 1 次"
+    );
+}
+
+#[tokio::test]
+async fn exhausted_lease_becomes_dead_letter_within_full_scan_and_unblocks_same_key_follower() {
+    let db = sqlite_db().await;
+    let exhausted = record("exhausted-head", NOW_MS);
+    insert_outbox_batch_in_tx(&db, &[exhausted]).await.unwrap();
+
+    // 崩溃实例认领 exhausted-head 后失联（attempts=1 等于 max_attempts=1）
+    let crashed = SqlDomainEventStore::new(db.clone());
+    assert_eq!(claim(&crashed, NOW_MS, 10).await, ["exhausted-head"]);
+
+    let survivor = settled_store(&db).await;
+    // 同顺序键 p1 的后续事件入队
+    let mut follower = record("follower-after-exhausted", NOW_MS + SECOND_MS);
+    follower.max_attempts = 3;
+    insert_outbox_batch_in_tx(&db, &[follower]).await.unwrap();
+
+    // 租约过期但仍在带下界窗口内：exhausted-head 尚未清扫，仍挡住同键 follower
+    assert!(claim(&survivor, NOW_MS + LEASE_MS, 10).await.is_empty());
+    assert_eq!(status_of(&db, "exhausted-head").await, "pending");
+
+    // 到达全量扫描周期：exhausted-head 变为 dead_letter，同键 follower 随即解除阻塞并可投递
+    assert_eq!(
+        claim(&survivor, NOW_MS + WORST_DELAY_MS, 10).await,
+        ["follower-after-exhausted"]
+    );
+    assert_eq!(status_of(&db, "exhausted-head").await, "dead_letter");
 }
 
 #[tokio::test]

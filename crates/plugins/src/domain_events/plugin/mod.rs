@@ -1,6 +1,7 @@
 mod subscribe;
 mod wiring;
 
+use crate::domain_events::cleanup::DomainEventsCleanup;
 use crate::domain_events::config::DomainEventsConfig;
 use crate::domain_events::consumer::{DomainEventDispatcher, SubscriptionRegistry};
 use crate::domain_events::relay::OutboxRelay;
@@ -130,9 +131,11 @@ impl DomainEventsPlugin {
         base_backoff: Duration,
         max_backoff: Duration,
     ) -> Self {
-        self.max_attempts_override = Some(max_attempts);
-        self.base_backoff_override = Some(base_backoff);
-        self.max_backoff_override = Some(max_backoff);
+        (
+            self.max_attempts_override,
+            self.base_backoff_override,
+            self.max_backoff_override,
+        ) = (Some(max_attempts), Some(base_backoff), Some(max_backoff));
         self
     }
 
@@ -163,17 +166,6 @@ impl DomainEventsPlugin {
     ) -> Self {
         self.event_bridges.insert(E::NAME, event_name.into());
         self
-    }
-
-    fn validate_bridges(&self) -> PluginResult {
-        for (source, target) in &self.event_bridges {
-            if target.trim().is_empty() {
-                return Err(PluginError::config(format!(
-                    "DomainEventsPlugin bridge_event target for `{source}` must not be empty"
-                )));
-            }
-        }
-        Ok(())
     }
 
     /// 添加静态路由：将指定 `event_name` 投递给 `target_peer` 的 `consumer_group`。
@@ -254,7 +246,11 @@ impl Plugin for DomainEventsPlugin {
             .map_err(|err| PluginError::config(err.to_string()))
     }
 
-    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+    fn build(
+        &mut self,
+        #[cfg_attr(not(feature = "domain-events-sql"), allow(unused_variables))]
+        ctx: &mut PluginBuild,
+    ) -> PluginResult {
         #[cfg(feature = "domain-events-sql")]
         if self.store_override.is_none() {
             self.tables
@@ -304,8 +300,13 @@ impl Plugin for DomainEventsPlugin {
             Arc::clone(&store),
             Arc::clone(&transport),
             Arc::clone(&config),
-            instance_id,
+            instance_id.clone(),
             wakeup.local_notifier(),
+        ));
+        let cleanup = Arc::new(DomainEventsCleanup::new(
+            Arc::clone(&store),
+            config.cleanup.clone(),
+            instance_id,
         ));
         let dispatcher =
             DomainEventDispatcher::new(Arc::clone(&store), Arc::new(self.subscriptions.clone()))
@@ -332,6 +333,9 @@ impl Plugin for DomainEventsPlugin {
         }
         if config.enabled && !command {
             self.spawn_relay(&ctx, relay, wakeup)?;
+        }
+        if config.cleanup.enabled && !command {
+            self.spawn_cleanup(&ctx, cleanup)?;
         }
         Ok(())
     }

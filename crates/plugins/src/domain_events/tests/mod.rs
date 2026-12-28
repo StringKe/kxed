@@ -1,3 +1,5 @@
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+mod cleanup;
 mod config;
 mod history_query;
 mod inbox_replay;
@@ -15,6 +17,8 @@ mod mesh_roles;
 mod outbox_batch;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_due_scan;
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+mod outbox_mark_sent_batch;
 mod outbox_ordering;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod outbox_ordering_processes;

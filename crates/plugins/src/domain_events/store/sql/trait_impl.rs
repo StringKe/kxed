@@ -1,3 +1,8 @@
+use super::cleanup::{
+    delete_expired_inbox_batch_sql, delete_expired_outbox_batch_sql,
+    delete_expired_watermark_batch_sql, mark_sent_batch_sql,
+};
+use super::cleanup_lease::acquire_cleanup_lease_sql;
 use super::{
     SqlDomainEventStore, claim_outbox_sql, insert_outbox_in_tx_with_table,
     release_claimed_leases_sql, surrender_leases_sql,
@@ -14,7 +19,9 @@ use crate::domain_events::store::sql_query::{
     list_dead_letters_sql, list_sent_for_replay_sql, retry_all_dead_letters_sql,
     retry_dead_letter_sql,
 };
-use crate::domain_events::store::{DomainEventStore, InboxCommit, InboxTxBusinessWrite};
+use crate::domain_events::store::{
+    CleanupLease, DomainEventStore, InboxCommit, InboxTxBusinessWrite,
+};
 use crate::domain_events::types::{
     DomainEventEnvelope, InboxOutcome, NewOutboxRecord, OutboxRecord, VersionedKey, WatermarkRecord,
 };
@@ -86,6 +93,19 @@ impl DomainEventStore for SqlDomainEventStore {
             Value::from(owner.to_owned()),
         ];
         Box::pin(exec_affected(&self.db, "mark_sent", sql, vals))
+    }
+
+    fn mark_sent_batch(
+        &self,
+        owner: &str,
+        ids: &[i64],
+        sent_at_ms: i64,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        let owner = owner.to_owned();
+        let ids = ids.to_vec();
+        Box::pin(async move {
+            mark_sent_batch_sql(&self.db, &self.tables.outbox, &owner, &ids, sent_at_ms).await
+        })
     }
 
     fn reschedule(
@@ -259,6 +279,46 @@ impl DomainEventStore for SqlDomainEventStore {
                 business_write,
             )
             .await
+        })
+    }
+
+    fn acquire_cleanup_lease(
+        &self,
+        _owner: &str,
+        _now_ms: i64,
+        _lease_until_ms: i64,
+    ) -> BoxFuture<'_, Result<Option<CleanupLease>, DomainEventError>> {
+        Box::pin(async move { acquire_cleanup_lease_sql(&self.db, &self.tables).await })
+    }
+
+    fn delete_expired_outbox_batch(
+        &self,
+        cutoff_ms: i64,
+        limit: u32,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        Box::pin(async move {
+            delete_expired_outbox_batch_sql(&self.db, &self.tables.outbox, cutoff_ms, limit).await
+        })
+    }
+
+    fn delete_expired_inbox_batch(
+        &self,
+        cutoff_ms: i64,
+        limit: u32,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        Box::pin(async move {
+            delete_expired_inbox_batch_sql(&self.db, &self.tables.inbox, cutoff_ms, limit).await
+        })
+    }
+
+    fn delete_expired_watermark_batch(
+        &self,
+        cutoff_ms: i64,
+        limit: u32,
+    ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
+        Box::pin(async move {
+            delete_expired_watermark_batch_sql(&self.db, &self.tables.watermark, cutoff_ms, limit)
+                .await
         })
     }
 }
