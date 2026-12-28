@@ -40,9 +40,9 @@ pub async fn boot_cluster_node(
         Some(data_dir.to_path_buf()),
     );
     cfg.psk = Some(SecretString::from("ledger-cluster-test-psk"));
-    cfg.heartbeat_interval = Duration::from_millis(40);
-    cfg.election_timeout_min = Duration::from_millis(140);
-    cfg.election_timeout_max = Duration::from_millis(280);
+    cfg.heartbeat_interval = Duration::from_millis(80);
+    cfg.election_timeout_min = Duration::from_millis(400);
+    cfg.election_timeout_max = Duration::from_millis(800);
     cfg.rpc_timeout = Duration::from_millis(500);
     cfg.proposal_timeout = Duration::from_secs(3);
     cfg.snapshot_threshold = snapshot_threshold;

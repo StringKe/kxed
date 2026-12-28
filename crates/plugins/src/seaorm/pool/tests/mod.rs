@@ -427,7 +427,7 @@ async fn preset_degrades_to_isolation_when_fair_locking_is_restricted() {
     let raw = begin_transaction_with_options(&db, rc_options())
         .await
         .unwrap();
-    let mut tx = CancellableTransaction::register(&db, raw).await.unwrap();
+    let tx = CancellableTransaction::register(&db, raw).await.unwrap();
     assert!(tx.supports_cancel());
     tx.commit().await.unwrap();
     let tx_sqls = server.sqls_since(mark);
