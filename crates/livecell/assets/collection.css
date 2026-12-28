@@ -225,7 +225,7 @@
     :is(input, select) {
       min-width: 0;
       min-height: var(--kxed-input-height);
-      border: 1px solid var(--kxed-control-border);
+      border: 1px solid var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
       border-radius: var(--kxed-radius);
       padding: 0 var(--kxed-input-px);
       background: var(--kxed-surface);

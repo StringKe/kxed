@@ -86,7 +86,7 @@
   /* 加号方块：虚线框，拖入时由字段根上的 data-accept 与 data-reject 点亮。 */
   .kxed-image-add {
     border-style: dashed;
-    border-color: var(--kxed-border);
+    border-color: var(--kxed-field-border, var(--kxed-border));
     padding: 0;
     background: var(--kxed-surface);
     font: inherit;
@@ -112,10 +112,6 @@
 
     &:disabled {
       cursor: default;
-    }
-
-    .kxed-field-invalid & {
-      border-color: var(--kxed-danger);
     }
   }
 
@@ -167,7 +163,6 @@
     & > progress {
       width: 100%;
       height: var(--kxed-space-1);
-      accent-color: var(--kxed-primary);
     }
   }
 

@@ -10,10 +10,10 @@
       width: var(--kxed-input-height);
       height: var(--kxed-input-height);
       padding: 0;
-      border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
+      border: 1px solid var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
       border-radius: var(--kxed-radius);
       background: var(--kxed-input-bg, var(--kxed-surface));
-      color: inherit;
+      color: var(--kxed-field-text, inherit);
       font-size: var(--kxed-input-font-size);
       font-variant-numeric: tabular-nums;
       text-align: center;
@@ -21,15 +21,10 @@
       transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 
       &::placeholder {
-        color: var(--kxed-placeholder);
+        color: var(--kxed-field-placeholder, var(--kxed-placeholder));
       }
 
-      .kxed-field-invalid &,
-      .kxed-field-invalid &::placeholder {
-        color: var(--kxed-danger);
-      }
-
-      /* 与出错的占位色同特异度，写在它之后：聚焦的格子不显示占位。 */
+      /* 聚焦的格子不显示占位。 */
       &:focus::placeholder {
         color: transparent;
       }

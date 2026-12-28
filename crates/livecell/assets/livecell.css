@@ -14,6 +14,12 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* 进度条与没有 kxed 类名的原生勾选框、单选框、滑块取主色。写在控件上而不是 :root：应用会在 .kxed-fly 上换 --kxed-primary，根元素按自己的变量算好颜色再继承下来，取不到那份主色。 */
+  input,
+  progress {
+    accent-color: var(--kxed-primary);
+  }
+
   /* 全局基线只有这几条：盒模型统一 border-box，表单控件跟随页面字体、不被浏览器默认的系统小字号与大小写变换改掉。 */
   *,
   *::before,

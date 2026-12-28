@@ -1,4 +1,5 @@
 use super::{Chip, ChipGroup, ChipOption};
+use crate::sdui::fields::tests::error_row;
 use crate::sdui::schema::{ClosureCtx, Validator};
 use crate::sdui::{RenderOperation, Rule, SchemaComponentExt, Viewer};
 use serde_json::{Value, json};
@@ -51,7 +52,7 @@ fn chip_helper_and_error_render_outside_the_pill_label() {
     assert!(!pill.contains("Must accept"), "{html}");
     assert!(html[end..].contains("Read them first"), "{html}");
     assert!(html[end..].contains("Must accept"), "{html}");
-    assert!(html.contains("kxed-field-invalid"), "{html}");
+    assert!(!error_row(&html, "agree").contains(" hidden"), "{html}");
 }
 
 #[test]

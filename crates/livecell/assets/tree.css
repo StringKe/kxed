@@ -265,7 +265,7 @@
 
   /* 照 Mantine Input.Placeholder，与输入框 ::placeholder 同色。 */
   .kxed-tree-select-placeholder {
-    color: var(--kxed-placeholder);
+    color: var(--kxed-field-placeholder, var(--kxed-placeholder));
   }
 
   .kxed-tree-select-panel {

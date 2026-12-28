@@ -168,7 +168,7 @@ mod tests {
             "{invalid_html}"
         );
         assert!(
-            invalid_html.contains("kxed-field-invalid"),
+            invalid_html.contains(r#"<p id="kxed-account-0-code-error" class="kxed-error">"#),
             "{invalid_html}"
         );
     }

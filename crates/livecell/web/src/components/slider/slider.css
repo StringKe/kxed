@@ -67,13 +67,9 @@
     width: calc(var(--kxed-slider-fill, 0%) + var(--kxed-slider-size));
     height: var(--kxed-slider-size);
     border-radius: var(--kxed-radius-pill);
-    background: var(--kxed-primary);
+    background: var(--kxed-field-border, var(--kxed-primary));
     transform: translateY(-50%);
     pointer-events: none;
-
-    .kxed-field-invalid & {
-      background: var(--kxed-danger);
-    }
   }
 
   .kxed-slider-mark {
@@ -104,7 +100,7 @@
     top: 50%;
     width: calc(2 * var(--kxed-slider-size));
     height: calc(2 * var(--kxed-slider-size));
-    border: var(--kxed-space-1) solid light-dark(var(--kxed-primary), var(--kxed-white));
+    border: var(--kxed-space-1) solid var(--kxed-field-border, light-dark(var(--kxed-primary), var(--kxed-white)));
     border-radius: 50%;
     background: light-dark(var(--kxed-white), var(--kxed-primary));
     box-shadow: var(--kxed-shadow-xs);
@@ -115,10 +111,6 @@
     &:focus-visible {
       outline: var(--kxed-focus-outline);
       outline-offset: var(--kxed-focus-offset);
-    }
-
-    .kxed-field-invalid & {
-      border-color: var(--kxed-danger);
     }
   }
 

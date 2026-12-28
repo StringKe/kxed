@@ -26,7 +26,7 @@
   .kxed-select-panel:has(> .kxed-select-dropdown [role="option"][data-kxed-value=""][aria-selected="true"]) > .kxed-select-trigger > .kxed-select-trigger-text,
   .kxed-select-trigger .kxed-tree-select-placeholder {
     /* 多选与可搜索下拉的占位不依赖 tree.css：页面上没有树控件时它不加载。 */
-    color: var(--kxed-placeholder);
+    color: var(--kxed-field-placeholder, var(--kxed-placeholder));
   }
 
   .kxed-select-trigger {
@@ -89,10 +89,6 @@
   /* 可搜索单选：外框画在触发器上，里面的输入框无边框铺满。已选项标签写在 placeholder 上，未聚焦时用正文色，聚焦后变回占位色提示可以直接输入。 */
   .kxed-select-search-trigger {
     cursor: text;
-
-    &:focus-within {
-      border-color: var(--kxed-ring);
-    }
 
     & > .kxed-select-search-input {
       flex: 1 1 auto;

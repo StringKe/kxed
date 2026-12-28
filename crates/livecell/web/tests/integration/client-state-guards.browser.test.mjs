@@ -192,7 +192,7 @@ test('tabs bar keeps its list nodes when a morph leaves the tabs unchanged', asy
 })
 
 test('code editor releases one Tab after Escape', async () => {
-  const body = `<div x-data="kxedCodeEditor({ tab: '  ' })"><textarea id="ed" x-ref="input" x-on:keydown.tab="indent($event)"></textarea><pre x-ref="highlight"><code x-ref="code"></code></pre></div><button id="next">next</button>`
+  const body = `<div x-data="kxedCodeEditor({ tab: '  ' })"><textarea id="ed" x-ref="input" x-on:keydown.tab="indent($event)"></textarea><pre><code x-ref="code"></code></pre></div><button id="next">next</button>`
   await within(body, async (page) => {
     await page.focus('#ed')
     await page.keyboard.press('Tab')

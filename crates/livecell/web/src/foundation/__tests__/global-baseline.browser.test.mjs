@@ -35,3 +35,18 @@ test('无 class 元素按 border-box 计尺寸，表单控件跟随页面字体'
     await opened.close()
   }
 })
+
+test('原生勾选框与进度条取所在容器的主色，换在 .kxed-fly 上的主色也生效', async () => {
+  const native = '<input type="checkbox" checked><input type="range"><progress max="2" value="1"></progress>'
+  const opened = await openPage(browser, `${native}<div class="kxed-fly" style="--kxed-primary: rgb(1, 2, 3)">${native}</div>`, {
+    runtime: false,
+    head: '<link rel="stylesheet" href="/ux.css"><style>:root { --kxed-primary: rgb(4, 5, 6) }</style>',
+    files: { '/ux.css': { type: 'text/css', body: css('tokens.css', 'tokens-components.css', 'livecell.css') } },
+  })
+  try {
+    const accents = await opened.page.evaluate(() => Array.from(document.querySelectorAll('input, progress'), (node) => getComputedStyle(node).accentColor))
+    assert.deepEqual(accents, [...Array(3).fill('rgb(4, 5, 6)'), ...Array(3).fill('rgb(1, 2, 3)')])
+  } finally {
+    await opened.close()
+  }
+})

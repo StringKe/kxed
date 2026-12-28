@@ -59,14 +59,12 @@ fn custom_field_gets_framework_chrome() {
 #[test]
 fn custom_field_renders_validation_error() {
     let html = render(Rating::make("score").label("Score").error("Pick a rating"));
-    assert!(
-        html.contains(r#"class="kxed-field kxed-field-invalid""#),
-        "{html}"
-    );
-    assert!(
-        html.contains(r#"data-livecell-error-for="score""#),
-        "{html}"
-    );
+    let error = html
+        .split("<p ")
+        .filter_map(|rest| rest.split('>').next())
+        .find(|tag| tag.contains(r#"data-livecell-error-for="score""#))
+        .expect("error row");
+    assert!(!error.contains(" hidden"), "{html}");
     assert!(html.contains(r#"aria-describedby="score-error""#), "{html}");
 }
 

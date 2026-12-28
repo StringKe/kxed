@@ -202,8 +202,26 @@
   }
 
   /* 错误态只换未勾选控件的外框，Switch 即轨道边框；勾选后的主色与禁用态不被覆盖。 */
-  .kxed-field-invalid :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):not(:checked, :disabled) {
-    border-color: var(--kxed-danger);
+  :is(input.kxed-checkbox, input.kxed-radio):not(:checked, :disabled) {
+    border-color: var(--kxed-field-border, var(--kxed-control-border));
+  }
+  input.kxed-toggle:not(:checked, :disabled) {
+    border-color: var(--kxed-field-border, transparent);
+  }
+
+  /* 半选：穿梭框的全选、树表父行的 indeterminate 与表头的 mixed 同一条横线。写在错误外框之后：特异度相同，半选与勾选一样保持主色。 */
+  .kxed-table-select-all[aria-checked="mixed"],
+  input.kxed-checkbox:indeterminate {
+    border-color: var(--kxed-primary);
+    background: var(--kxed-primary);
+  }
+  .kxed-table-select-all[aria-checked="mixed"]::before,
+  input.kxed-checkbox:indeterminate::before {
+    width: calc(var(--kxed-check-size) / 2);
+    height: 0;
+    margin-top: 0;
+    border-width: 0 0 2px;
+    transform: none;
   }
 
   /* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。控件旁的文字、选项文字与字段标题 label 随档位取 --kxed-input-font-size。 */

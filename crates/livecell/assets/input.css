@@ -8,7 +8,7 @@
     align-items: stretch;
     min-height: var(--kxed-input-height);
     overflow: hidden;
-    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
+    border: 1px solid var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
     border-radius: var(--kxed-radius);
     background: var(--kxed-input-bg, var(--kxed-surface));
 
@@ -21,19 +21,21 @@
     }
   }
 
-  /* 选择器展开后焦点可移入浮层，触发器仍显示聚焦边框。 */
+  /* 字段控件的聚焦边框读 --kxed-field-ring，出错的字段聚焦后仍是错误色。选择器展开后焦点可移入浮层，触发器仍显示聚焦边框。 */
   :is(.kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor):focus-within,
   :is(.kxed-field, .kxed-pagination-size) > .kxed-select:focus,
-  .kxed-select-panel .kxed-select:focus,
-  .kxed-options-search:focus,
-  .kxed-table-search:focus,
   .kxed-picker-root > .kxed-input:is(:focus-within, [aria-expanded="true"]):not(:where(:disabled, [aria-disabled="true"])),
   .kxed-key-value-row :is(input, select):focus,
   .kxed-pin-input > .kxed-pin-cell:focus {
-    border-color: var(--kxed-ring);
+    border-color: var(--kxed-field-ring, var(--kxed-ring));
   }
-  .kxed-field-invalid :is(.kxed-input-wrap, div.kxed-tags-input, .kxed-code-editor-wrap, .kxed-markdown-wrap, .kxed-rich-text-editor, .kxed-picker-root > .kxed-input, .kxed-key-value-row :is(input, select), .kxed-pin-input > .kxed-pin-cell, .kxed-field > .kxed-select) {
-    border-color: var(--kxed-danger);
+  /* 浮层里的搜索框、表格搜索与单元格编辑框不代表字段的取值，不跟着字段变错误色。 */
+  .kxed-select-panel .kxed-select:focus,
+  .kxed-options-search:focus,
+  .kxed-table-search:focus,
+  .kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input):focus,
+  .kxed-table-number-input-wrap > input.kxed-input:focus {
+    border-color: var(--kxed-ring);
   }
 
   /* 前后缀照 Mantine 的 section：外框以内、无底色、dimmed 色、内容居中，最小宽为控件高减 2px。服务端量不了文字宽度，所以宽度随内容撑开、不截断，相当于 Mantine 手工设了合适的 leftSectionWidth；相邻一侧的输入框内边距归零，文字从 section 之后开始。 */
@@ -44,13 +46,9 @@
     justify-content: center;
     min-width: calc(var(--kxed-input-height) - 2px);
     padding-inline: var(--kxed-space-2);
-    color: var(--kxed-muted);
+    color: var(--kxed-field-icon, var(--kxed-muted));
     font-size: var(--kxed-input-font-size);
     white-space: nowrap;
-
-    .kxed-field-invalid & {
-      color: var(--kxed-danger);
-    }
   }
   :is(.kxed-affix, .kxed-color-swatch-trigger) + :is(.kxed-input, .kxed-select, .kxed-textarea) {
     padding-inline-start: 0;
@@ -106,7 +104,8 @@
     font-size: var(--kxed-input-font-size);
     line-height: var(--kxed-input-line-height);
     background: transparent;
-    color: inherit;
+    /* 错误态照 Mantine：输入文字与 placeholder 也换成 error 色。 */
+    color: var(--kxed-field-text, inherit);
     outline: none;
 
     &:has(+ .kxed-affix) {
@@ -115,11 +114,6 @@
 
     &:focus-visible {
       outline: none;
-    }
-
-    /* 错误态照 Mantine：输入文字与 placeholder 也换成 error 色。 */
-    .kxed-field-invalid & {
-      color: var(--kxed-danger);
     }
 
     &:disabled:not([data-kxed-readonly="true"]) {
@@ -133,11 +127,7 @@
   .kxed-input,
   .kxed-textarea {
     &::placeholder {
-      color: var(--kxed-placeholder);
-    }
-
-    .kxed-field-invalid &::placeholder {
-      color: var(--kxed-danger);
+      color: var(--kxed-field-placeholder, var(--kxed-placeholder));
     }
 
     /* 只读照 Mantine 不换外观，只隐藏插入光标；要让锁定字段看得出来，调用方改用 disabled。原生 select 不认 readonly，只读时渲染为 disabled 加 data-kxed-readonly，外观按可编辑算。 */
@@ -199,16 +189,12 @@
     align-items: center;
     justify-content: center;
     width: calc(var(--kxed-input-height) - 2px);
-    color: var(--kxed-combobox-chevron-color);
+    color: var(--kxed-field-icon, var(--kxed-combobox-chevron-color));
     pointer-events: none;
 
     & > svg {
       width: var(--kxed-combobox-chevron-size);
       height: var(--kxed-combobox-chevron-size);
-    }
-
-    .kxed-field-invalid & {
-      color: var(--kxed-danger);
     }
   }
 
@@ -216,11 +202,23 @@
   :is(.kxed-field, .kxed-pagination-size) > .kxed-select,
   .kxed-select-panel .kxed-select,
   .kxed-picker-root > .kxed-input,
-  .kxed-options-search {
-    min-height: var(--kxed-input-height);
+  .kxed-options-search,
+  .kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input),
+  .kxed-table-number-input-wrap > input.kxed-input {
     border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
     border-radius: var(--kxed-radius);
     background: var(--kxed-input-bg, var(--kxed-surface));
+  }
+  /* 单元格里的编辑框随行高，不占一个控件高。 */
+  :is(.kxed-field, .kxed-pagination-size) > .kxed-select,
+  .kxed-select-panel .kxed-select,
+  .kxed-picker-root > .kxed-input,
+  .kxed-options-search {
+    min-height: var(--kxed-input-height);
+  }
+  :is(.kxed-field, .kxed-pagination-size) > .kxed-select,
+  .kxed-picker-root > .kxed-input {
+    border-color: var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
   }
 
   /* 输入框与下拉悬停边框与聚焦光晕平滑过渡，错误态与禁用态保持自身边框色。 */

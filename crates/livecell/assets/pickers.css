@@ -91,7 +91,7 @@
 
   /* 与输入框 ::placeholder 和 TreeSelect 占位同色。 */
   .kxed-cascader-placeholder {
-    color: var(--kxed-placeholder);
+    color: var(--kxed-field-placeholder, var(--kxed-placeholder));
   }
 
   .kxed-tag-list {
@@ -199,14 +199,10 @@
     align-content: start;
     gap: var(--kxed-space-2);
     min-width: 0;
-    border: 1px solid var(--kxed-border);
+    border: 1px solid var(--kxed-field-border, var(--kxed-border));
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-2) var(--kxed-input-px);
     background: var(--kxed-surface);
-
-    .kxed-field-invalid & {
-      border-color: var(--kxed-danger);
-    }
   }
 
   .kxed-transfer-header {

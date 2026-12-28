@@ -6,7 +6,6 @@ import { failingMessage, parseRules } from './validation-rules'
 
 const RULES = '[data-livecell-rules]'
 const FIELD = '[data-livecell-field]'
-const INVALID = 'kxed-field-invalid'
 const INVALID_CONTROL = '[aria-invalid="true"]'
 const FOCUSABLE = 'input:not([type="hidden"]):not([hidden]):not([data-kxed-carrier]),select,textarea,button,[tabindex]'
 const MODAL = '[role="dialog"][aria-modal="true"]'
@@ -141,7 +140,6 @@ function pathOf(target: EventTarget | null): string | null {
 export class ClientValidation {
   readonly #shown = new Set<string>()
   readonly #marked = new WeakSet<Element>()
-  readonly #classed = new WeakSet<Element>()
   readonly #described = new WeakMap<Element, Set<string>>()
   // 鼠标按住期间失焦的字段；非 null 表示正按着。
   #pressed: Set<string> | null = null
@@ -192,7 +190,6 @@ export class ClientValidation {
     const field = carriers[0].closest<HTMLElement>(FIELD)
     const served = errors.some((error) => !error.hidden && !error.dataset.livecellClientError && error.textContent?.trim())
     if (message === null || served) {
-      if (served && field) this.#classed.delete(field)
       this.#clear(errors, targets, field)
       this.#shown.delete(path)
       return
@@ -210,10 +207,6 @@ export class ClientValidation {
     if (field) {
       field.dataset.livecellInvalid = 'true'
       this.#marked.add(field)
-      if (!field.classList.contains(INVALID)) {
-        field.classList.add(INVALID)
-        this.#classed.add(field)
-      }
     }
     this.#shown.add(path)
   }
@@ -246,10 +239,6 @@ export class ClientValidation {
     if (field && this.#marked.has(field)) {
       this.#marked.delete(field)
       delete field.dataset.livecellInvalid
-    }
-    if (field && this.#classed.has(field)) {
-      this.#classed.delete(field)
-      field.classList.remove(INVALID)
     }
   }
 

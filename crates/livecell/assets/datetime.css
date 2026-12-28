@@ -47,11 +47,7 @@
   }
 
   .kxed-date-input-placeholder {
-    color: var(--kxed-placeholder);
-
-    .kxed-field-invalid & {
-      color: var(--kxed-danger);
-    }
+    color: var(--kxed-field-placeholder, var(--kxed-placeholder));
   }
 
   .kxed-calendar {

@@ -43,17 +43,12 @@
 
   label.kxed-chip-field,
   .kxed-chip-single {
-    --kxed-chip-border: transparent;
+    --kxed-chip-border: var(--kxed-field-border, transparent);
     --kxed-chip-bg: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
     --kxed-chip-hover: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
     --kxed-chip-color: var(--kxed-text);
     --kxed-chip-cursor: pointer;
     --kxed-chip-outline: none;
-  }
-
-  .kxed-field-invalid label.kxed-chip-field,
-  .kxed-field-invalid.kxed-chip-single {
-    --kxed-chip-border: var(--kxed-danger);
   }
 
   :is(label.kxed-chip-field, .kxed-chip-single) {

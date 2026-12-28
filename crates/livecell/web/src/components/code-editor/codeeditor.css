@@ -1,14 +1,20 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* 代码编辑器外观。DOM 是 .kxed-code-editor-wrap 网格：第一列可选 .kxed-code-editor-gutter 行号，第二列把 <pre class="kxed-code-editor-highlight"> 与 <textarea class="kxed-input kxed-code-editor"> 叠在同一个网格区域；两者都是定位元素，textarea 在 DOM 中靠后因此画在上层接收输入。 */
+  /* 代码编辑器外观。DOM 是 .kxed-code-editor-wrap 网格：第一列可选 .kxed-code-editor-gutter 行号，第二列把 <pre class="kxed-code-editor-highlight"> 与 <textarea class="kxed-input kxed-code-editor"> 叠在同一个网格区域，textarea 在 DOM 中靠后因此画在上层接收输入。只有外壳滚动：高亮层按内容撑开网格，textarea 铺满同一格，三层因此不会错位。 */
 
+  /* 高度由服务端给的 --kxed-editor-rows 换算，三处 2px 是上下边框。第二列的下限是 max-content，写成 0 时长行会在 textarea 内部横向滚动，与高亮层错开。代码的宽度不传给外层，否则在表格单元格里输入长行会把列越撑越宽；28ch 约等于浏览器缺省的 textarea 宽度。 */
   .kxed-code-editor-wrap {
-    position: relative;
+    contain: inline-size;
+    contain-intrinsic-inline-size: 28ch;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    overflow: hidden;
-    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
+    grid-template-columns: auto minmax(max-content, 1fr);
+    height: calc(var(--kxed-editor-rows) * 1lh + 2 * var(--kxed-textarea-py) + 2px);
+    min-height: calc(var(--kxed-editor-min-height) + 2px);
+    max-height: calc(var(--kxed-editor-max-height) + 2px);
+    overflow: auto;
+    resize: vertical;
+    border: 1px solid var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
     border-radius: var(--kxed-radius);
     background: var(--kxed-input-bg, var(--kxed-surface));
     transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -46,13 +52,11 @@
   .kxed-code-editor {
     grid-column: 2;
     grid-row: 1;
-    position: relative;
     width: 100%;
+    height: 100%;
     min-width: 0;
-    min-height: var(--kxed-editor-min-height);
-    max-height: var(--kxed-editor-max-height);
-    overflow: auto;
-    resize: vertical;
+    overflow: hidden;
+    resize: none;
     background: transparent;
     color: transparent;
     caret-color: var(--kxed-text);
@@ -66,9 +70,7 @@
   .kxed-code-editor-highlight {
     grid-column: 2;
     grid-row: 1;
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
+    overflow: visible;
     pointer-events: none;
     color: var(--kxed-text);
     background: transparent;
@@ -80,19 +82,26 @@
       border: 0;
       background: none;
       white-space: inherit;
+
+      /* 块末尾的最后一个换行不占行，补一个之后代码以换行结尾时高亮层才与 textarea 同高。 */
+      &::after {
+        content: "\a";
+      }
     }
   }
 
+  /* 横向滚动时行号停在起始侧，不透明的底色盖住从下面经过的代码。 */
   .kxed-code-editor-gutter {
     grid-column: 1;
     grid-row: 1;
+    position: sticky;
+    inset-inline-start: 0;
     padding: var(--kxed-textarea-py) var(--kxed-space-2);
     border-inline-end: 1px solid var(--kxed-border);
     background: var(--kxed-subtle);
     color: var(--kxed-muted);
     text-align: end;
     white-space: pre;
-    overflow: hidden;
     user-select: none;
     pointer-events: none;
   }

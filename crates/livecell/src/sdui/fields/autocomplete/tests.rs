@@ -1,4 +1,5 @@
 use super::{Autocomplete, AutocompleteOption};
+use crate::sdui::fields::tests::error_row;
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{RenderOperation, SchemaComponentExt, Size, Viewer};
 use serde_json::{Value, json};
@@ -106,6 +107,6 @@ fn size_and_error_reach_the_markup() {
     let html = render_with(&cities().size(Size::Xs).error("Pick a city"), json!({}));
     assert!(html.contains("data-kxed-size=\"xs\""), "{html}");
     assert!(html.contains("aria-invalid=\"true\""), "{html}");
-    assert!(html.contains("kxed-field-invalid"), "{html}");
+    assert!(!error_row(&html, "city").contains(" hidden"), "{html}");
     assert!(html.contains("Pick a city"), "{html}");
 }

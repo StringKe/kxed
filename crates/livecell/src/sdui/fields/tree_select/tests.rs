@@ -1,5 +1,6 @@
 //! TreeSelect 的合同：取值来自 field store、三种回显策略、只读与禁用不输出动作、校验错误外壳，以及 `tree_select` 规则拒绝树里不存在的 id。
 
+use crate::sdui::fields::tests::error_row;
 use crate::sdui::schema::{ClosureCtx, field::AsField};
 use crate::sdui::{
     RenderOperation, SchemaComponentExt, ShowChecked, TreeNode, TreeSelect, TreeState, Viewer,
@@ -242,7 +243,7 @@ fn a_validation_error_marks_the_trigger_invalid() {
         errors,
         TreeSelect::make("region", &state()).required(),
     );
-    assert!(html.contains("kxed-field-invalid"), "{html}");
+    assert!(!error_row(&html, "region").contains(" hidden"), "{html}");
     assert!(html.contains("aria-describedby=\"region-error\""), "{html}");
     assert!(html.contains("Region is required"), "{html}");
 }

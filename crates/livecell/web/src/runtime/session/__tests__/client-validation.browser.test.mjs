@@ -67,9 +67,7 @@ test('a field is judged when it loses focus, edited or not, and cleared as soon 
       assert.deepEqual(await error(page, 'name'), { text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' }, 'a shown error is re-judged while typing')
     }
     assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint name-error')
-    assert.equal(await page.evaluate(() => document.getElementById('name-field').classList.contains('kxed-field-invalid')), true, 'the field root carries the same class the server error uses')
     await page.fill('#name', 'abc')
-    assert.equal(await page.evaluate(() => document.getElementById('name-field').classList.contains('kxed-field-invalid')), false)
     assert.deepEqual(await error(page, 'name'), { text: '', hidden: true, client: null, invalid: null, field: null })
     assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint')
   })
@@ -119,8 +117,7 @@ test('a server rendered error is never overwritten or cleared by the client', as
     assert.deepEqual(await calls(page), ['$field.select'], 'the client rule still blocks the send')
     assert.deepEqual(await error(page, 'mail'), { text: 'Already taken', hidden: false, client: null, invalid: null, field: null })
     await page.fill('#mail', 'ada@example.test')
-    assert.equal((await error(page, 'mail')).text, 'Already taken')
-    assert.equal(await page.evaluate(() => document.getElementById('mail').closest('[data-livecell-field]').classList.contains('kxed-field-invalid')), false, 'a server error leaves the field class to the server')
+    assert.deepEqual(await error(page, 'mail'), { text: 'Already taken', hidden: false, client: null, invalid: null, field: null }, 'the error row that carries the look stays until the server answers')
   })
 })
 

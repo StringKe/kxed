@@ -18,7 +18,6 @@ fn code_editor_stacks_the_highlight_layer_under_the_textarea() {
     assert!(markup.contains("class=\"kxed-code-editor-highlight\""));
     assert!(markup.contains("class=\"language-rust\""));
     assert!(markup.contains("class=\"kxed-input kxed-code-editor\""));
-    assert!(markup.contains("x-ref=\"highlight\""));
     assert!(markup.contains("x-ref=\"code\""));
     assert!(markup.contains("x-ref=\"input\""));
     assert!(assets.contains("codeeditor.css"));
@@ -126,11 +125,27 @@ fn indentation_width_reaches_the_tab_handler() {
 }
 
 #[test]
-fn scroll_sync_and_repaint_are_wired_to_the_runtime_component() {
+fn repaint_is_wired_to_the_runtime_component() {
     let markup = CodeEditor::make("snippet").render_to_string();
     assert!(!markup.contains("x-init"), "{markup}");
     assert!(markup.contains("x-on:input=\"paint()\""));
-    assert!(markup.contains("x-on:scroll=\"follow()\""));
+}
+
+#[test]
+fn the_scrolling_shell_carries_the_rows_and_leaves_the_tab_order_while_editable() {
+    let shell = |markup: String| {
+        let start = markup.find("kxed-code-editor-wrap").expect("editor shell");
+        markup[start..start + markup[start..].find('>').expect("shell tag end")].to_string()
+    };
+    let editable = shell(CodeEditor::make("snippet").rows(20u16).render_to_string());
+    assert!(
+        editable.contains("style=\"--kxed-editor-rows:20\""),
+        "{editable}"
+    );
+    assert!(editable.contains("tabindex=\"-1\""), "{editable}");
+
+    let disabled = shell(CodeEditor::make("snippet").disabled().render_to_string());
+    assert!(!disabled.contains("tabindex"), "{disabled}");
 }
 
 #[test]
@@ -138,12 +153,8 @@ fn live_binding_turns_the_textarea_into_the_write_surface() {
     let inert = CodeEditor::make("snippet").render_to_string();
     assert!(!inert.contains("data-livecell-model"));
 
-    let live = CodeEditor::make("snippet")
-        .rows(20u16)
-        .live()
-        .render_to_string();
+    let live = CodeEditor::make("snippet").live().render_to_string();
     assert!(live.contains("data-livecell-model=\"field:snippet\""));
-    assert!(live.contains("rows=\"20\""));
     assert!(live.contains("wrap=\"off\""));
     assert!(live.contains("spellcheck=\"false\""));
 }

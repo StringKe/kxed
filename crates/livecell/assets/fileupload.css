@@ -46,7 +46,7 @@
     gap: var(--kxed-space-1);
     min-width: 0;
     min-height: calc(var(--kxed-control-height-xl) * 2);
-    border: 1px dashed var(--kxed-border);
+    border: 1px dashed var(--kxed-field-border, var(--kxed-border));
     border-radius: var(--kxed-radius);
     padding: var(--kxed-space-4);
     background: var(--kxed-surface);
@@ -97,12 +97,8 @@
       color: var(--kxed-danger-light-color);
     }
 
-    .kxed-field-invalid .kxed-file-upload:not([data-accept], [data-reject]) > & {
-      border-color: var(--kxed-danger);
-    }
-
     &:has(> input:disabled) {
-      border-color: var(--kxed-disabled-border);
+      border-color: var(--kxed-field-border, var(--kxed-disabled-border));
       background: var(--kxed-disabled);
       color: var(--kxed-disabled-color);
       cursor: not-allowed;
@@ -260,7 +256,6 @@
     & > progress {
       width: 100%;
       height: var(--kxed-space-1);
-      accent-color: var(--kxed-primary);
     }
   }
 

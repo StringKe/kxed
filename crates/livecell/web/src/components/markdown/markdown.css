@@ -7,7 +7,7 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     overflow: hidden;
-    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
+    border: 1px solid var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
     border-radius: var(--kxed-radius);
     background: var(--kxed-input-bg, var(--kxed-surface));
     transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -88,7 +88,7 @@
     padding: var(--kxed-space-2) var(--kxed-space-3);
     border: 0;
     background: transparent;
-    color: inherit;
+    color: var(--kxed-field-text, inherit);
     font-family: var(--kxed-font-mono);
     font-size: var(--kxed-font-size-sm);
     line-height: var(--kxed-line-height-sm);
@@ -194,7 +194,6 @@
 
     & li > input[type="checkbox"] {
       margin-inline-end: var(--kxed-space-2);
-      accent-color: var(--kxed-primary);
     }
 
     & blockquote {

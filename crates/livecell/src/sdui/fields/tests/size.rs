@@ -1,3 +1,4 @@
+use super::error_row;
 use crate::sdui::schema::{ClosureCtx, SchemaComponent};
 use crate::sdui::{
     Autocomplete, Cascader, Checkbox, Chip, ColorPicker, DatePicker, MaskInput, Mentions,
@@ -68,18 +69,21 @@ fn every_field_writes_its_size_on_the_field_wrapper() {
 fn boolean_controls_mark_the_error_on_the_sized_field_wrapper() {
     let fields = [
         (
-            "Checkbox",
+            "agree",
             boxed(Checkbox::make("agree").size(Size::Md).error("Required")),
         ),
         (
-            "Toggle",
+            "active",
             boxed(Toggle::make("active").size(Size::Md).error("Required")),
         ),
     ];
     for (name, field) in fields {
         let html = render(field.as_ref());
         let (wrapper, inner) = html.split_once('>').expect("field wrapper tag");
-        assert!(wrapper.contains("kxed-field-invalid"), "{name}: {wrapper}");
+        assert!(
+            !error_row(inner, name).contains(" hidden"),
+            "{name}: {inner}"
+        );
         assert!(
             wrapper.contains("data-kxed-size=\"md\""),
             "{name}: {wrapper}"

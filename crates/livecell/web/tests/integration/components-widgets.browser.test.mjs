@@ -298,7 +298,7 @@ test('kxedMarkdown wraps the selection and emits a bubbling input', async () => 
 })
 
 test('kxedCodeEditor highlights once Prism loads after Alpine, indents with Tab and repaints after a morph', async () => {
-  const body = `<div id="editor" x-data="kxedCodeEditor({tab:'  '})"><pre x-ref="gutter"></pre><pre x-ref="highlight"><code x-ref="code"></code></pre><textarea id="code" x-ref="input" x-on:input="paint()" x-on:scroll="follow()" x-on:keydown.tab="indent($event)">a\nb</textarea></div>`
+  const body = `<div id="editor" x-data="kxedCodeEditor({tab:'  '})"><pre x-ref="gutter"></pre><pre><code x-ref="code"></code></pre><textarea id="code" x-ref="input" x-on:input="paint()" x-on:keydown.tab="indent($event)">a\nb</textarea></div>`
   const prism = { type: 'text/javascript', body: 'window.Prism = { highlightElement: function (element) { element.setAttribute("data-highlighted", element.textContent) } }' }
   const options = { application: '<script defer src="/prism.js"></script>', files: { '/prism.js': prism } }
   await within(

@@ -12,15 +12,11 @@
     flex: none;
     flex-direction: column;
     width: var(--kxed-number-stepper-width);
-    border-inline-start: 1px solid var(--kxed-input-border, var(--kxed-control-border));
-
     /* 分隔线与外框同色：聚焦取主色，错误取 error 色。 */
-    .kxed-input-wrap:focus-within > & {
-      border-color: var(--kxed-ring);
-    }
+    border-inline-start: 1px solid var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
 
-    .kxed-field-invalid .kxed-input-wrap > & {
-      border-color: var(--kxed-danger);
+    .kxed-input-wrap:focus-within > & {
+      border-color: var(--kxed-field-ring, var(--kxed-ring));
     }
   }
 
@@ -32,7 +28,7 @@
     border: 0;
     padding: 0;
     background: transparent;
-    color: var(--kxed-text);
+    color: var(--kxed-field-icon, var(--kxed-text));
     cursor: pointer;
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
@@ -61,10 +57,6 @@
       width: var(--kxed-number-chevron);
       height: var(--kxed-number-chevron);
       flex-shrink: 0;
-    }
-
-    .kxed-field-invalid &:not(:disabled) {
-      color: var(--kxed-danger);
     }
   }
 }

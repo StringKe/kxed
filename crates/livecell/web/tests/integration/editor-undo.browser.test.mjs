@@ -46,7 +46,7 @@ test('markdown toolbar edits can be undone with the keyboard', async () => {
 })
 
 test('code editor Tab indentation can be undone with the keyboard', async () => {
-  const body = `<div x-data="kxedCodeEditor({ tab: '  ' })"><textarea id="ed" x-ref="input" x-on:keydown.tab="indent($event)"></textarea><pre x-ref="highlight"><code x-ref="code"></code></pre></div>`
+  const body = `<div x-data="kxedCodeEditor({ tab: '  ' })"><textarea id="ed" x-ref="input" x-on:keydown.tab="indent($event)"></textarea><pre><code x-ref="code"></code></pre></div>`
   await within(body, async (page) => {
     await page.focus('#ed')
     await page.keyboard.type('abc')

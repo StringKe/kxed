@@ -17,9 +17,24 @@
 
   /* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */
   .kxed-field {
+    /* 出错时控件换色用的五个变量：外框、聚焦边框、输入文字、占位文字、前后缀与箭头。控件写 var(--kxed-field-border, 原值)，平时变量无效，取原值。每个外壳都重置一次，外层字段（Repeater、Builder）报错不会传给里面没错的字段。 */
+    --kxed-field-border: initial;
+    --kxed-field-ring: initial;
+    --kxed-field-text: initial;
+    --kxed-field-placeholder: initial;
+    --kxed-field-icon: initial;
     display: grid;
     align-content: start;
     gap: var(--kxed-space-1);
+
+    /* 错误行没有 hidden 就是出错，服务端与浏览器校验都只改这一行。 */
+    &:has(> .kxed-error:not([hidden])) {
+      --kxed-field-border: var(--kxed-danger);
+      --kxed-field-ring: var(--kxed-danger);
+      --kxed-field-text: var(--kxed-danger);
+      --kxed-field-placeholder: var(--kxed-danger);
+      --kxed-field-icon: var(--kxed-danger);
+    }
 
     /* 表单字段外壳各行间距不等，所以网格 gap 归零、逐行给外边距：label 行（单独的 label、带问号的标题、带提示或动作的表头）之下留 4px，行高至少一个正文行盒、文字贴底；description 之下、error 之上各留 spacing-xs 的一半；筛选栏与工具条用 span 作 label，保留 4px 的网格 gap。 */
     &:not(.kxed-field-inline, :has(> span.kxed-label)) {

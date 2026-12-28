@@ -16,6 +16,15 @@ mod select_stale;
 mod size;
 mod stored;
 
+/// 字段错误行的开始标签：没有 `hidden` 就是出错，外观由样式按它判断。
+pub(super) fn error_row<'a>(html: &'a str, name: &str) -> &'a str {
+    let id = format!("id=\"{name}-error\"");
+    html.split("<p ")
+        .filter_map(|rest| rest.split('>').next())
+        .find(|tag| tag.contains(&id))
+        .expect("error row")
+}
+
 #[test]
 fn file_upload_uses_upload_directive_without_model_dispatch() {
     let html = FileUpload::make("avatar")

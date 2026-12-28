@@ -88,7 +88,7 @@ fn native_inputs_reuse_the_sdui_field_shell_and_required_mark() {
         .document("csrf");
     let username = field_of(&html, "username");
     assert!(
-        username.starts_with("<div class=\"kxed-field kxed-field-invalid\""),
+        username.starts_with("<div class=\"kxed-field\""),
         "{username}"
     );
     let label = username.find("class=\"kxed-label\"").expect("label");
@@ -110,6 +110,7 @@ fn native_inputs_reuse_the_sdui_field_shell_and_required_mark() {
         .find(|tag| tag.contains("id=\"kxed-account-0-username-error\""))
         .expect("error paragraph");
     assert!(error.contains("class=\"kxed-error\""), "{error}");
+    assert!(!error.contains(" hidden"), "{error}");
     let wrap_at = html.find("kxed-input-wrap").expect("input wrap");
     let error_at = html.find("Unknown user").expect("error text");
     assert!(wrap_at < error_at, "the error sits below the control");

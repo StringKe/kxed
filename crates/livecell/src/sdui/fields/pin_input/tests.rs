@@ -1,4 +1,5 @@
 use super::PinInput;
+use crate::sdui::fields::tests::error_row;
 use crate::sdui::schema::{ClosureCtx, Dehydrator, Validator};
 use crate::sdui::{RenderOperation, SchemaComponentExt, Viewer};
 use serde_json::{Value, json};
@@ -203,7 +204,7 @@ fn disabled_cells_and_carrier_stay_out_of_the_submission() {
 fn errors_mark_every_cell_invalid_but_not_the_carrier() {
     let field = PinInput::make("code").error("Wrong code");
     let html = render_with(&field, json!({}), false);
-    assert!(html.contains("kxed-field-invalid"), "{html}");
+    assert!(!error_row(&html, "code").contains(" hidden"), "{html}");
     for cell in inputs(&html, "data-kxed-pin-index") {
         assert!(cell.contains("aria-invalid=\"true\""), "{cell}");
         assert!(cell.contains("aria-describedby=\"code-error\""), "{cell}");

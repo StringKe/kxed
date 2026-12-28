@@ -170,9 +170,6 @@ impl AccountInput {
         }
 
         let mut field_class = "kxed-field".to_owned();
-        if self.error.is_some() {
-            field_class.push_str(" kxed-field-invalid");
-        }
         if checkbox {
             field_class.push_str(" kxed-field-inline kxed-checkbox-field");
         }

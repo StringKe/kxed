@@ -59,7 +59,7 @@ impl CodeEditor {
         self
     }
 
-    /// textarea 的初始行数。实际高度还受 codeeditor.css 的 min-height 与 max-height 约束。
+    /// 编辑区的初始行数。实际高度还受 codeeditor.css 的 min-height 与 max-height 约束。
     pub fn rows(mut self, rows: impl IntoClosure<u16>) -> Self {
         self.rows = rows.into_closure();
         self

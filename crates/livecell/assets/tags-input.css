@@ -9,7 +9,7 @@
     align-items: center;
     gap: var(--kxed-pill-group-gap);
     min-height: var(--kxed-input-height);
-    border: 1px solid var(--kxed-input-border, var(--kxed-control-border));
+    border: 1px solid var(--kxed-field-border, var(--kxed-input-border, var(--kxed-control-border)));
     border-radius: var(--kxed-radius);
     padding: var(--kxed-textarea-py) var(--kxed-input-px);
     background: var(--kxed-input-bg, var(--kxed-surface));
@@ -31,19 +31,14 @@
       border: 0;
       padding: 0;
       background: transparent;
-      color: inherit;
+      color: var(--kxed-field-text, inherit);
       font: inherit;
       font-size: var(--kxed-input-font-size);
       outline: none;
     }
 
     & input::placeholder {
-      color: var(--kxed-placeholder);
-    }
-
-    .kxed-field-invalid & input,
-    .kxed-field-invalid & input::placeholder {
-      color: var(--kxed-danger);
+      color: var(--kxed-field-placeholder, var(--kxed-placeholder));
     }
   }
 
