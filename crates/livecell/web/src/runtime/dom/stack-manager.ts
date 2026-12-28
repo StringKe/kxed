@@ -1,4 +1,5 @@
 // 统一模态栈与 DOM Portal：把打开态 Modal/Drawer 移入 body 末端脱离顶栏等祖先叠放上下文，集中维护背景 inert、递进 z-index 与栈顶 Escape 归属。
+import { atomicMoveNode } from './patch-guards'
 import { ScrollLock, type ScrollLockOptions } from './scroll-lock'
 
 type AlpineNode = Node & { _x_dataStack?: unknown[] }
@@ -63,6 +64,12 @@ function ensurePortalHost(): HTMLElement | null {
   return host
 }
 
+// moveBefore 原子移动保住焦点与选区，iframe 也不重新载入。没有它时保持普通插入：atomicMoveNode 的退回路径会同步补焦点。
+function move(parent: Node, node: Node, before: Node | null) {
+  if ('moveBefore' in parent) atomicMoveNode(parent, node, before)
+  else mutateDom(() => parent.insertBefore(node, before))
+}
+
 function portalIn(entry: StackEntry) {
   if (!entry.portal || entry.placeholder) return
   if (typeof document === 'undefined' || typeof document.createComment !== 'function') return
@@ -79,10 +86,9 @@ function portalIn(entry: StackEntry) {
   }
   const placeholder = document.createComment('kxed-portal')
   entry.placeholder = placeholder
-  mutateDom(() => {
-    parent.insertBefore(placeholder, entry.element)
-    host.append(entry.element)
-  })
+  mutateDom(() => parent.insertBefore(placeholder, entry.element))
+  // 不能包进 mutateDom：atomicMoveNode 自己会调用它，嵌套会提前恢复 Alpine 的观察。
+  move(host, entry.element, null)
 }
 
 function portalOut(entry: StackEntry) {
@@ -91,12 +97,10 @@ function portalOut(entry: StackEntry) {
   const host = entry.element.parentNode
   const focus = document.activeElement as HTMLElement | null
   entry.placeholder = null
+  const parent = placeholder.parentNode
+  if (parent) move(parent, entry.element, placeholder)
   mutateDom(() => {
-    const parent = placeholder.parentNode
-    if (parent) {
-      parent.insertBefore(entry.element, placeholder)
-      parent.removeChild(placeholder)
-    }
+    parent?.removeChild(placeholder)
     if (entry.borrowedStack) {
       delete (entry.element as AlpineNode)._x_dataStack
       entry.borrowedStack = false

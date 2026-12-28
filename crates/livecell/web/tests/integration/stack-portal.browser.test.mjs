@@ -93,6 +93,47 @@ for (const cold of [false, true]) {
   })
 }
 
+for (const native of [true, false]) {
+  test(`a focused input keeps focus and selection when a morph moves its drawer ${native ? 'with' : 'without'} moveBefore`, async () => {
+    const region = (status) => drawerRegion(false).replace('<span id="status">initial</span>', `<span id="status">${status}</span><input id="name" value="hello world">`)
+    const body = `<main data-livecell-bundles="sdui-components:0123456789abcdef" data-livecell-page="b" data-livecell-endpoint="/live" data-livecell-connection="c" data-livecell-csrf="t" data-livecell-push="none" data-livecell-revision="0">${region('initial')}</main>`
+    const { page, failures, close } = await openPage(browser, body, {
+      runtime: false,
+      head: `<script defer src="/live/${asset.source.url}" data-kxed-asset="${asset.key}" data-kxed-asset-order="${asset.order}"></script><script defer src="/runtime.js"></script>`,
+      files: {
+        '/live': { type: 'application/json', body: JSON.stringify({ protocol: 1, transport: ['get', 'post'] }) },
+        [`/live/${asset.source.url}`]: { type: 'text/javascript', body: components },
+      },
+    })
+    try {
+      await page.route('**/live', (route) => {
+        if (route.request().method() === 'GET') return route.fallback()
+        const request = route.request().postDataJSON()
+        return route.fulfill({ json: { version: 1, page: 'b', connection: 'c2', csrf: 't2', revision: 1, event_id: request.event_id, assets: [asset], effects: [{ kind: 'morph', target: request.page, html: region('updated') }] } })
+      })
+      if (!native) await page.evaluate(() => delete Element.prototype.moveBefore)
+      await page.click('#open')
+      await page.locator('[data-kxed-portal] #name').focus()
+      const input = await page.evaluateHandle(() => {
+        const node = document.querySelector('#name')
+        node.setSelectionRange(2, 7)
+        window.__blurred = 0
+        node.addEventListener('focusout', () => window.__blurred++)
+        return node
+      })
+      await page.evaluate(() => window.$kxed.request.call('refresh'))
+      await expect.poll(() => page.textContent('[data-kxed-portal] #status')).toBe('updated')
+      await reaches(page, '', 'name')
+      assert.deepEqual(await input.evaluate((node) => [document.activeElement === node, node.selectionStart, node.selectionEnd]), [true, 2, 7])
+      // 原子移动连 focusout 都不触发；退回路径靠补焦点的微任务，期间会失焦一次。
+      if (await page.evaluate(() => 'moveBefore' in Element.prototype)) assert.equal(await page.evaluate(() => window.__blurred), 0)
+      assert.deepEqual(await failures(), [])
+    } finally {
+      await close()
+    }
+  })
+}
+
 const widget = {
   key: 'script:file:assets/kxed-form-widgets.js:fedcba9876543210',
   source: { url: 'assets/fedcba9876543210/kxed-form-widgets.js' },
