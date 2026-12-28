@@ -30,6 +30,7 @@ pub struct Badge {
     color: Closure<Color>,
     variant: BadgeVariant,
     size: Closure<Size>,
+    pulse: Closure<bool>,
 }
 
 impl Badge {
@@ -39,6 +40,7 @@ impl Badge {
             color: Closure::value(Color::Primary),
             variant: BadgeVariant::default(),
             size: Closure::value(Size::Md),
+            pulse: Closure::value(false),
         }
     }
 
@@ -58,6 +60,16 @@ impl Badge {
         self
     }
 
+    /// 开启呼吸点微指示，渲染时自动带 dot 态并附带 `.kxed-badge-pulse` 呼吸动画。
+    pub fn pulse(self) -> Self {
+        self.pulse_if(true)
+    }
+
+    pub fn pulse_if(mut self, pulse: impl IntoClosure<bool>) -> Self {
+        self.pulse = pulse.into_closure();
+        self
+    }
+
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.size = size.into_closure();
         self
@@ -65,11 +77,21 @@ impl Badge {
 
     pub(super) fn view<'a>(&'a self, ctx: &'a ClosureCtx<'_>) -> impl RenderSsr + 'a {
         let color = self.color.get(ctx);
-        let class = format!("kxed-badge {}", color.class());
-        let variant = self.variant.token();
+        let pulse = self.pulse.get(ctx);
+        let class = if pulse {
+            format!("kxed-badge {} kxed-badge-pulse", color.class())
+        } else {
+            format!("kxed-badge {}", color.class())
+        };
+        let effective_variant = if pulse {
+            BadgeVariant::Dot
+        } else {
+            self.variant
+        };
+        let variant = effective_variant.token();
         // 各档都写属性：样式表里不带属性的徽章取默认档 md，与通用 `Size::data_value` 的 sm 默认不同。
         let size = self.size.get(ctx).regular().name();
-        let is_dot = self.variant == BadgeVariant::Dot;
+        let is_dot = effective_variant == BadgeVariant::Dot;
         let content = self.content.get(ctx);
         let body = view! {
             <span class={&class} data-variant={variant} data-kxed-size={size}>

@@ -138,3 +138,79 @@ async fn publish_hands_the_message_to_the_cluster_and_relayed_messages_stay_loca
         vec![TopicMessage::new(TOPIC, "added", json!(2))]
     );
 }
+
+#[tokio::test]
+async fn event_ctx_publish_delivers_after_lock_release_to_self_other_pages_and_relay() {
+    let runtime = feed_runtime(LivecellLimits::default());
+    let relayed = Arc::new(Mutex::new(Vec::new()));
+    runtime.set_cluster_relay(ClusterRelay::new(|_| {}).with_publish({
+        let relayed = relayed.clone();
+        move |message: &TopicMessage| relayed.lock().unwrap().push(message.clone())
+    }));
+    let alice = Viewer::authenticated("alice");
+    let bob = Viewer::authenticated("bob");
+    let (alice_page, mut alice_socket) = open(&runtime, "/feed", &alice).await;
+    let (_, mut bob_socket) = open(&runtime, "/feed", &bob).await;
+
+    let response = runtime
+        .handle(
+            command(
+                &alice_page,
+                ClientKind::Event,
+                "ctx_publish",
+                alice_page.revision,
+            ),
+            &alice,
+        )
+        .await
+        .unwrap();
+    assert!(response.error.is_none(), "{response:?}");
+
+    assert!(morph_html(&next_push(&mut bob_socket).await).contains("bob saw [42]"));
+    assert!(morph_html(&next_push(&mut alice_socket).await).contains("alice saw [42]"));
+    assert_eq!(
+        *relayed.lock().unwrap(),
+        vec![TopicMessage::new(TOPIC, "added", json!(42))]
+    );
+}
+
+#[tokio::test]
+async fn event_ctx_publish_is_dropped_when_event_fails() {
+    let runtime = feed_runtime(LivecellLimits::default());
+    let relayed = Arc::new(Mutex::new(Vec::new()));
+    runtime.set_cluster_relay(ClusterRelay::new(|_| {}).with_publish({
+        let relayed = relayed.clone();
+        move |message: &TopicMessage| relayed.lock().unwrap().push(message.clone())
+    }));
+    let alice = Viewer::authenticated("alice");
+    let bob = Viewer::authenticated("bob");
+    let (alice_page, mut alice_socket) = open(&runtime, "/feed", &alice).await;
+    let (bob_page, mut bob_socket) = open(&runtime, "/feed", &bob).await;
+
+    let response = runtime
+        .handle(
+            command(
+                &alice_page,
+                ClientKind::Event,
+                "ctx_publish_fail",
+                alice_page.revision,
+            ),
+            &alice,
+        )
+        .await
+        .unwrap();
+    assert!(response.error.is_some(), "{response:?}");
+
+    // 跑一次无关事件让任何误派发的后台任务都有机会调度，确认没有任何投递。
+    runtime
+        .handle(
+            command(&bob_page, ClientKind::Event, "show", bob_page.revision),
+            &bob,
+        )
+        .await
+        .unwrap();
+
+    assert!(bob_socket.receiver.try_recv().is_err());
+    assert!(alice_socket.receiver.try_recv().is_err());
+    assert!(relayed.lock().unwrap().is_empty());
+}

@@ -1,13 +1,10 @@
 use crate::runtime::TopicMessage;
-use crate::store::FieldView;
-use crate::store::rendered::RenderedCollections;
+use crate::store::{FieldView, rendered::RenderedCollections};
 use crate::{
     AssetCollector, Assets, Dispatch, Effect, HtmlBuffer, JsonPatchFrame, RenderSink, RenderSsr,
 };
 use serde_json::Value;
-use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::{future::Future, pin::Pin};
+use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
 
 mod append;
 mod boxed;
@@ -85,6 +82,7 @@ pub struct EventCtx<'a> {
     language: crate::Language,
     runner: Option<Arc<dyn ProcedureRunner>>,
     streams: Vec<StreamSpec>,
+    publishes: Vec<TopicMessage>,
 }
 
 static NO_FIELD_STORE: Value = Value::Null;
@@ -141,6 +139,7 @@ impl<'a> EventCtx<'a> {
             language: crate::Language::default(),
             runner: None,
             streams: Vec::new(),
+            publishes: Vec::new(),
         }
     }
 

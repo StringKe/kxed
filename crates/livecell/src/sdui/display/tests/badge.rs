@@ -1,6 +1,6 @@
 use super::attribute;
 use crate::sdui::display::{Badge, BadgeVariant};
-use crate::sdui::schema::{Color, Size};
+use crate::sdui::schema::{ClosureCtx, Color, Size};
 
 #[test]
 fn badge_carries_semantic_color_variant_and_size() {
@@ -43,4 +43,54 @@ fn dot_variant_prefixes_a_hidden_marker_and_escapes_content() {
     assert!(html.contains("<span class=\"kxed-badge-dot\" aria-hidden=\"true\"></span>"));
     assert!(html.contains("&lt;b&gt;Live&lt;/b&gt;"));
     assert!(!html.contains("<b>Live</b>"));
+}
+
+#[test]
+fn pulse_enables_dot_variant_and_pulse_class() {
+    let html = Badge::make("Syncing")
+        .color(Color::Info)
+        .pulse()
+        .render_to_string();
+    assert_eq!(
+        attribute(&html, "class"),
+        Some("kxed-badge kxed-color-info kxed-badge-pulse")
+    );
+    assert_eq!(attribute(&html, "data-variant"), Some("dot"));
+    assert!(html.contains("<span class=\"kxed-badge-dot\" aria-hidden=\"true\"></span>"));
+}
+
+#[test]
+fn pulse_if_false_keeps_original_variant_without_pulse_class() {
+    let html = Badge::make("Idle").pulse_if(false).render_to_string();
+    assert_eq!(
+        attribute(&html, "class"),
+        Some("kxed-badge kxed-color-primary")
+    );
+    assert_eq!(attribute(&html, "data-variant"), Some("light"));
+    assert!(!html.contains("kxed-badge-pulse"));
+    assert!(!html.contains("kxed-badge-dot"));
+
+    let dot_only = Badge::make("Idle").dot().pulse_if(false).render_to_string();
+    assert_eq!(
+        attribute(&dot_only, "class"),
+        Some("kxed-badge kxed-color-primary")
+    );
+    assert_eq!(attribute(&dot_only, "data-variant"), Some("dot"));
+    assert!(dot_only.contains("kxed-badge-dot"));
+    assert!(!dot_only.contains("kxed-badge-pulse"));
+}
+
+#[test]
+fn pulse_if_accepts_closure() {
+    let active = Badge::make("Live")
+        .pulse_if(|_: &ClosureCtx<'_>| true)
+        .render_to_string();
+    assert_eq!(attribute(&active, "data-variant"), Some("dot"));
+    assert!(active.contains("kxed-badge-pulse"));
+
+    let inactive = Badge::make("Live")
+        .pulse_if(|_: &ClosureCtx<'_>| false)
+        .render_to_string();
+    assert_eq!(attribute(&inactive, "data-variant"), Some("light"));
+    assert!(!inactive.contains("kxed-badge-pulse"));
 }

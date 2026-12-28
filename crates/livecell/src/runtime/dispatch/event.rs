@@ -39,6 +39,7 @@ impl LivecellRuntime {
         let mut returns = Vec::new();
         let mut error = None;
         let mut delivered = Vec::new();
+        let mut publishes = Vec::new();
         let limit = self.inner.config.max_field_store_bytes;
         for (operation_index, mut event) in operations.into_iter().enumerate() {
             let is_call = matches!(&event.operation, ComponentOperation::Call { .. });
@@ -75,6 +76,7 @@ impl LivecellRuntime {
             ctx.set_fields(None);
             ctx.set_previous_field(None);
             let writes = ctx.take_field_writes();
+            let op_publishes = ctx.take_publishes();
             #[cfg(feature = "fly")]
             if let (Some(preserved), true) = (ctx.take_discard_form_values(), outcome.is_ok()) {
                 let store = std::sync::Arc::make_mut(&mut state.field_store);
@@ -90,6 +92,7 @@ impl LivecellRuntime {
                         error = Some(field_limit_error(limit, operation_index));
                         break;
                     }
+                    publishes.extend(op_publishes);
                 }
                 Err(failure) if apply == crate::store::FieldApply::Written => {
                     if !add_field_error(&mut ctx, &failure) && state.written_failure.is_none() {
@@ -213,9 +216,12 @@ impl LivecellRuntime {
                                     deadline,
                                 )
                                 .await?;
-                            return Ok(self
-                                .remember_retired(message, page_viewer, response)
-                                .into());
+                            return Ok(Handled::from(self.remember_retired(
+                                message,
+                                page_viewer,
+                                response,
+                            ))
+                            .with_publishes(publishes));
                         }
                         Err(finalization_error) => {
                             let _ = self.drop_page(&mounted.page).await;
@@ -329,7 +335,12 @@ impl LivecellRuntime {
                 registered.extend(notif_assets);
             }
         }
+        let publishes = if response.0.error.is_none() {
+            publishes
+        } else {
+            Vec::new()
+        };
         let config = &self.inner.config;
-        Ok(remember_processed(state, message, response, config))
+        Ok(remember_processed(state, message, response, config).with_publishes(publishes))
     }
 }

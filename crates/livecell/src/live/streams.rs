@@ -3,6 +3,7 @@
 
 use super::carried::Carried;
 use super::{EventCtx, LiveResult};
+use crate::runtime::TopicMessage;
 use futures_util::Stream;
 use serde_json::Value;
 use std::pin::Pin;
@@ -85,6 +86,15 @@ impl EventCtx<'_> {
     /// 只属于本次事件的流，典型是流式 mutation：不进对账表，事件返回后启动，页面重挂后不重启。
     pub fn start_stream(&mut self, spec: StreamSpec) {
         self.streams.push(spec);
+    }
+
+    /// 登记一条出站 topic 消息：本条事件成功返回并释放当前页面锁后，由 runtime 统一走 `LivecellRuntime::publish` 派发（覆盖本机订阅页与跨节点 relay）；事件失败时不派发。
+    pub fn publish(&mut self, topic: impl Into<String>, name: impl Into<String>, payload: Value) {
+        self.publishes.push(TopicMessage::new(topic, name, payload));
+    }
+
+    pub(crate) fn take_publishes(&mut self) -> Vec<TopicMessage> {
+        std::mem::take(&mut self.publishes)
     }
 
     #[cfg_attr(not(test), allow(dead_code))]

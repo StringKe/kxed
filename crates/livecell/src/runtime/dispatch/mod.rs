@@ -1,6 +1,7 @@
 mod event;
 mod failure;
 mod field_writes;
+mod handled;
 mod notification;
 mod part;
 mod query;
@@ -12,6 +13,7 @@ use super::{
 use crate::{ClientKind, ClientMessage, DecodedMessage, PROTOCOL_VERSION, ServerMessage, Viewer};
 pub(super) use failure::WrittenFieldFailure;
 pub(super) use field_writes::write_fields;
+use handled::Handled;
 pub(super) use part::update_event;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -27,21 +29,6 @@ pub(super) const MOUNT_VERDICT_GRACE: Duration = Duration::from_millis(100);
 pub struct EncodedResponse {
     pub response: Arc<ServerMessage>,
     pub bytes: Vec<u8>,
-}
-
-/// 事件、查询与通知命令在收尾时已编码一次，`encoded` 带着这份字节；重放与导航结果没有。
-pub(super) struct Handled {
-    response: Arc<ServerMessage>,
-    encoded: Option<Vec<u8>>,
-}
-
-impl From<Arc<ServerMessage>> for Handled {
-    fn from(response: Arc<ServerMessage>) -> Self {
-        Self {
-            response,
-            encoded: None,
-        }
-    }
 }
 
 impl LivecellRuntime {
@@ -91,7 +78,9 @@ impl LivecellRuntime {
         viewer: &Viewer,
         frames: Option<UnboundedSender<EncodedResponse>>,
     ) -> Result<EncodedResponse, RuntimeError> {
-        let Handled { response, encoded } = self.handle_command(message, viewer, frames).await?;
+        let Handled {
+            response, encoded, ..
+        } = self.handle_command(message, viewer, frames).await?;
         let bytes = match encoded {
             Some(bytes) => bytes,
             None => super::outbound::encode_response(&response, &self.inner.config)?,
@@ -172,7 +161,7 @@ impl LivecellRuntime {
             unwind::guarded(self.dispatch_live(message, &mut state, viewer, deadline, frames)),
         )
         .await;
-        let result = match outcome {
+        let mut result = match outcome {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(_)) => Err(self.retire_panicked(&page_token, &mut state, kind).await),
             Err(_) => Err(self.retire_timed_out(&page_token, &mut state, kind).await),
@@ -181,6 +170,10 @@ impl LivecellRuntime {
         drop(state);
         if let Some(failure) = written_failure {
             self.warn_written_failure(failure);
+        }
+        if let Ok(handled) = &mut result {
+            self.dispatch_publishes(&page_token, handled.take_publishes())
+                .await;
         }
         result
     }
@@ -310,10 +303,7 @@ pub(super) fn remember_processed(
         limits.max_dedup_events,
         limits.max_processed_bytes,
     );
-    Handled {
-        response,
-        encoded: Some(encoded),
-    }
+    Handled::encoded(response, encoded)
 }
 
 impl ProcessedOutcome {

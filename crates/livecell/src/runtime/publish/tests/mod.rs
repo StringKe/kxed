@@ -44,6 +44,13 @@ impl LiveComponent for Feed {
                     .map_err(LiveError::internal)?;
                 ctx.return_value(queued);
             }
+            "ctx_publish" => {
+                ctx.publish(TOPIC, "added", json!(42));
+            }
+            "ctx_publish_fail" => {
+                ctx.publish(TOPIC, "added", json!(99));
+                return Err(LiveError::invalid("boom"));
+            }
             _ => return Err(LiveError::not_found("unknown event")),
         }
         Ok(())

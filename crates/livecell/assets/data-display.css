@@ -60,6 +60,16 @@
   flex: none;
 }
 
+.kxed-badge-pulse .kxed-badge-dot {
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kxed-badge-pulse .kxed-badge-dot {
+    animation: none;
+  }
+}
+
 /* :where 特异度为零，只挡掉祖先继承来的 tone 档。 */
 :where(.kxed-badge) {
   --kxed-tone-6: initial;
