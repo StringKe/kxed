@@ -146,6 +146,8 @@ async fn edit_page_form_confirm_flow_cancel_field_change_and_optimistic_lock() {
     page.call(ACTION_SAVE, []).await.unwrap();
     let html = page.html();
     assert!(html.contains("data-kxed-form-confirm=\"true\""), "{html}");
+    assert!(html.contains("x-data=\"kxedFormConfirm()\""), "{html}");
+    assert!(html.contains("x-ref=\"formConfirmCancel\""), "{html}");
     assert!(html.contains("确认修改生产配置？"), "{html}");
     assert!(html.contains("标题：dev-site -&gt; prod-main"), "{html}");
     assert_eq!(resource.updates.lock().unwrap().len(), 1);

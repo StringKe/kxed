@@ -95,6 +95,17 @@ impl HelpAction {
             .aria("expanded", "false")
             .aria("controls", &panel_id)
             .attr("x-bind:aria-expanded", "open");
+        // 根与动作弹窗同一套类名、过渡和开合标记，`kxedDisclosure` 打开时把它搬进 Portal 并停用背景。
+        let modal_attrs = AttrBag::new()
+            .class("kxed-modal")
+            .attr("x-show", "open")
+            .attr("x-bind:data-kxed-open", "open")
+            .attr("x-cloak", "")
+            .attr("x-transition:enter", "kxed-modal-enter")
+            .attr("x-transition:enter-start", "kxed-modal-hidden")
+            .attr("x-transition:leave", "kxed-modal-leave")
+            .attr("x-transition:leave-end", "kxed-modal-hidden")
+            .attr("x-on:keydown.escape.window", "escape($event)");
         let panel_attrs = AttrBag::new()
             .id(&panel_id)
             .class("kxed-modal-panel kxed-page-help-modal")
@@ -103,9 +114,7 @@ impl HelpAction {
             .aria("labelledby", &title_id)
             .tabindex(-1)
             .attr("x-ref", "kxedModalPanel")
-            .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .attr("x-on:keydown.escape.stop", "dismiss()");
+            .attr("x-on:keydown.tab", "trap($event)");
 
         let title = self.title.as_str();
         let description = self.description.as_deref();
@@ -117,34 +126,30 @@ impl HelpAction {
                     </span>
                     {&trigger_label}
                 </button>
-                <div
-                    class="kxed-modal-backdrop"
-                    x-show="open"
-                    x-cloak=""
-                    x-on:click="dismiss()"
-                    aria-hidden="true"
-                ></div>
-                <div ..&panel_attrs>
-                    <div class="kxed-modal-header">
-                        <h2 id={&title_id} class="kxed-modal-heading">{title}</h2>
-                        {crate::sdui::close_button(
-                            close_label.as_str(),
-                            crate::sdui::Size::Md,
-                            crate::sdui::CloseVariant::Subtle,
-                            crate::sdui::AttrBag::new()
-                                .class("kxed-modal-close")
-                                .attr("x-on:click", "dismiss()"),
-                        )}
-                    </div>
-                    <div class="kxed-modal-body kxed-page-help-body">
-                        @if let Some(description) = description {
-                            <p class="kxed-page-help-description">{description}</p>
-                        }
-                        {Lazy::new(|s| {
-                            for block in &self.blocks {
-                                block.render(s);
+                <div ..&modal_attrs>
+                    <div class="kxed-modal-backdrop" x-on:click="dismiss()"></div>
+                    <div ..&panel_attrs>
+                        <div class="kxed-modal-header">
+                            <h2 id={title_id} class="kxed-modal-heading">{title}</h2>
+                            {crate::sdui::close_button(
+                                close_label.as_str(),
+                                crate::sdui::Size::Md,
+                                crate::sdui::CloseVariant::Subtle,
+                                crate::sdui::AttrBag::new()
+                                    .class("kxed-modal-close")
+                                    .attr("x-on:click", "dismiss()"),
+                            )}
+                        </div>
+                        <div class="kxed-modal-body kxed-page-help-body">
+                            @if let Some(description) = description {
+                                <p class="kxed-page-help-description">{description}</p>
                             }
-                        })}
+                            {Lazy::new(|s| {
+                                for block in &self.blocks {
+                                    block.render(s);
+                                }
+                            })}
+                        </div>
                     </div>
                 </div>
             </div>

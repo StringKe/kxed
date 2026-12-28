@@ -1,6 +1,5 @@
 // 统一模态栈与 DOM Portal：把打开态 Modal/Drawer 移入 body 末端脱离顶栏等祖先叠放上下文，集中维护背景 inert、递进 z-index 与栈顶 Escape 归属。
 import { atomicMoveNode } from './patch-guards'
-import { ScrollLock, type ScrollLockOptions } from './scroll-lock'
 
 type AlpineNode = Node & { _x_dataStack?: unknown[] }
 
@@ -9,6 +8,8 @@ export interface StackEntryOptions {
   modal: boolean
   portal?: boolean
   manageZIndex?: boolean
+  /** 弹窗留在页面里时，背景中仍要能点的那一个元素，即写在面板旁边的遮罩。 */
+  keep?: Element
 }
 
 export interface StackEntry {
@@ -16,6 +17,7 @@ export interface StackEntry {
   readonly modal: boolean
   readonly portal: boolean
   readonly manageZIndex: boolean
+  readonly keep: Element | undefined
   placeholder: Comment | null
   borrowedStack: boolean
   suspended: boolean
@@ -119,11 +121,31 @@ function runningAnimations(element: HTMLElement): Animation[] {
   return element.getAnimations({ subtree: true }).filter((animation) => animation.playState === 'running')
 }
 
+// 最上层模态打开时要停用的元素。它在页面根外（已移入 Portal）时停用整个页面根；在页面根或 Portal 里时，从它往上逐层停用兄弟元素，只留下包着它的祖先。
+function backgroundOf(active: readonly StackEntry[]): Set<Element> {
+  const background = new Set<Element>()
+  const at = active.map((entry) => entry.modal).lastIndexOf(true)
+  if (at < 0) return background
+  const { element, keep } = active[at]
+  const page = document.querySelector?.('[data-livecell-page]') ?? null
+  const inPage = containsNode(page, element)
+  if (page && !inPage) background.add(page)
+  const root = inPage ? page : (element.closest?.(`[${PORTAL_ATTR}]`) ?? null)
+  for (let node: Element | null = root && element; node && node !== root; node = node.parentElement) {
+    for (const sibling of node.parentElement?.children ?? []) if (sibling !== node && sibling !== keep) background.add(sibling)
+  }
+  for (const [index, entry] of active.entries()) {
+    if (index > at) background.delete(entry.element)
+    else if (!containsNode(entry.element, element)) background.add(entry.element)
+  }
+  return background
+}
+
 export class ModalStack {
   readonly #active: StackEntry[] = []
   readonly #leaving = new Set<StackEntry>()
-  readonly #scrollLock = new ScrollLock()
-  #inertPage: HTMLElement | null = null
+  // 由本栈加上 inert 的元素。原本就停用的不记，放开时保持原样。
+  readonly #inert = new Set<Element>()
   #ownerDoc: Document | null = null
 
   #ensureCurrentDocument() {
@@ -132,51 +154,30 @@ export class ModalStack {
     this.#ownerDoc = current
     this.#active.length = 0
     this.#leaving.clear()
-    this.#inertPage = null
+    this.#inert.clear()
+  }
+
+  #setInert(wanted: ReadonlySet<Element>) {
+    for (const element of this.#inert) {
+      if (wanted.has(element)) continue
+      element.removeAttribute('inert')
+      this.#inert.delete(element)
+    }
+    for (const element of wanted) {
+      if (element.hasAttribute('inert')) continue
+      element.setAttribute('inert', '')
+      this.#inert.add(element)
+    }
   }
 
   #sync() {
-    if (this.#active.length === 0) {
-      if (this.#inertPage) {
-        this.#inertPage.removeAttribute('inert')
-        this.#inertPage = null
-      }
-      return
-    }
-    const baseZ = baseOverlayZ()
-    for (let i = 0; i < this.#active.length; i += 1) {
-      const entry = this.#active[i]
-      if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = String(baseZ + i * 2)
-    }
-    let topModal: StackEntry | null = null
-    for (let i = this.#active.length - 1; i >= 0; i -= 1) {
-      if (this.#active[i].modal) {
-        topModal = this.#active[i]
-        break
+    if (this.#active.some((entry) => entry.manageZIndex)) {
+      const baseZ = baseOverlayZ()
+      for (const [index, entry] of this.#active.entries()) {
+        if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = String(baseZ + index * 2)
       }
     }
-    const page = typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document.querySelector<HTMLElement>('[data-livecell-page]') : null
-    if (topModal) {
-      if (page && !containsNode(page, topModal.element)) {
-        page.setAttribute('inert', '')
-        this.#inertPage = page
-      } else if (this.#inertPage && this.#inertPage !== page) {
-        this.#inertPage.removeAttribute('inert')
-        this.#inertPage = null
-      }
-      for (const entry of this.#active) {
-        const active = entry === topModal || containsNode(entry.element, topModal.element)
-        if ('inert' in entry.element) entry.element.inert = !active
-      }
-      return
-    }
-    if (this.#inertPage) {
-      this.#inertPage.removeAttribute('inert')
-      this.#inertPage = null
-    }
-    for (const entry of this.#active) {
-      if ('inert' in entry.element) entry.element.inert = false
-    }
+    this.#setInert(backgroundOf(this.#active))
   }
 
   push(options: StackEntryOptions): StackEntry {
@@ -198,6 +199,7 @@ export class ModalStack {
       modal: options.modal,
       portal: options.portal === true,
       manageZIndex: options.manageZIndex !== false,
+      keep: options.keep,
       placeholder: null,
       borrowedStack: false,
       suspended: false,
@@ -213,7 +215,6 @@ export class ModalStack {
     if (!entry) return
     const index = this.#active.indexOf(entry)
     if (index >= 0) this.#active.splice(index, 1)
-    if (entry.element.inert) entry.element.inert = false
     this.#sync()
     const finalize = () => {
       this.#leaving.delete(entry)
@@ -238,27 +239,11 @@ export class ModalStack {
     return this.#active[this.#active.length - 1] === entry
   }
 
-  hasModal(): boolean {
-    this.#ensureCurrentDocument()
-    return this.#active.some((entry) => entry.modal)
-  }
-
-  // 登记打开时要锁背景滚动的浮层。runtime.js 与组件脚本包各带一份模块，模块变量互相看不到，登记只能放在两边共用的这个实例上，否则一边会把另一边的锁误关。
-  lockScrollOn(selector: string, options?: ScrollLockOptions) {
-    this.#scrollLock.register(selector, options)
-  }
-
-  syncScrollLock() {
-    this.#scrollLock.sync()
-  }
-
-  scheduleScrollLock() {
-    this.#scrollLock.schedule()
-  }
-
   // patch 前把已移入 Portal 的节点临时归位，让 kxed-view-patcher 在原位差量更新后再移回 Portal。
   suspendPortals() {
     this.#ensureCurrentDocument()
+    // patch 期间先撤掉自己加的 inert，patch 后还带着的就是服务端写的，关闭弹窗时不能清掉。
+    this.#setInert(new Set())
     for (const entry of Array.from(this.#leaving)) {
       this.#leaving.delete(entry)
       if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = ''
@@ -286,21 +271,7 @@ export class ModalStack {
     }
     this.#sync()
   }
-
-  reset() {
-    for (const entry of [...this.#active, ...this.#leaving]) {
-      if (entry.element.inert) entry.element.inert = false
-      if (entry.manageZIndex && entry.element.style) entry.element.style.zIndex = ''
-      portalOut(entry)
-    }
-    this.#active.length = 0
-    this.#leaving.clear()
-    if (this.#inertPage) {
-      this.#inertPage.removeAttribute('inert')
-      this.#inertPage = null
-    }
-  }
 }
 
-export type ComponentStack = Pick<ModalStack, 'push' | 'remove' | 'isTop' | 'lockScrollOn' | 'scheduleScrollLock'>
+export type ComponentStack = Pick<ModalStack, 'push' | 'remove' | 'isTop'>
 export const modalStack = new ModalStack()

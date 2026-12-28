@@ -291,13 +291,11 @@ pub(crate) fn render_confirm_modal(
             class="kxed-modal"
             data-kxed-open="true"
             data-kxed-form-confirm="true"
-            x-data="{}"
-            x-on:keydown.escape.window="$refs.formConfirmCancel && $refs.formConfirmCancel.click()"
+            x-data="kxedFormConfirm()"
+            x-on:keydown.escape.window="escape($event)"
+            x-on:keydown.tab.window="trap($event)"
         >
-            <div
-                class="kxed-modal-backdrop"
-                x-on:click="$refs.formConfirmCancel && $refs.formConfirmCancel.click()"
-            ></div>
+            <div class="kxed-modal-backdrop" x-on:click="cancel()"></div>
             <div ..panel_attrs>
                 <div class={ElementKind::MODAL_HEADER.default_classes()}>
                     <h2 id={heading_id} class="kxed-modal-heading">{title}</h2>
@@ -307,7 +305,7 @@ pub(crate) fn render_confirm_modal(
                         crate::sdui::CloseVariant::Subtle,
                         AttrBag::new()
                             .class(ElementKind::MODAL_CLOSE.default_classes())
-                            .attr("x-on:click", "$refs.formConfirmCancel && $refs.formConfirmCancel.click()"),
+                            .attr("x-on:click", "cancel()"),
                     )}
                 </div>
                 @if let Some(description) = description {

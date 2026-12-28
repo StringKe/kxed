@@ -68,6 +68,7 @@ class Shell {
   }
   addEventListener() {}
   focus() {}
+  showModal() {}
   find(className) {
     for (const child of this.children) {
       if (String(child.className).split(' ').includes(className)) return child

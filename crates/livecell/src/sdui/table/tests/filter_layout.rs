@@ -120,6 +120,9 @@ async fn the_query_form_is_also_a_drawer_opened_from_a_toolbar_button_with_the_a
         "抽屉与遮罩收起时盖住"
     );
     assert!(closed.contains("class=\"kxed-query-filter-backdrop\" x-on:click=\"kxedSet(false)\""));
+    assert!(closed.contains("x-ref=\"kxedDrawerBackdrop\""), "{closed}");
+    assert!(closed.contains("x-bind:data-kxed-open=\"kxedOpen()\""));
+    assert!(!closed.contains(" data-kxed-open=\"true\""), "{closed}");
     assert!(closed.contains("x-on:keydown.escape.window=\"kxedEscape($event)\""));
     assert!(closed.contains("x-on:keydown.tab.window=\"kxedTrap($event)\""));
     assert!(closed.contains("&quot;media&quot;:&quot;(width &lt; 36rem)&quot;"));
@@ -135,6 +138,7 @@ async fn the_query_form_is_also_a_drawer_opened_from_a_toolbar_button_with_the_a
     );
     assert!(!html.contains("x-cloak=\"\" x-on:keydown.escape.window=\"kxedEscape($event)\""));
     assert!(html.contains("type=\"hidden\" value=\"true\""));
+    assert!(html.contains(" data-kxed-open=\"true\""), "{html}");
 }
 
 #[tokio::test]

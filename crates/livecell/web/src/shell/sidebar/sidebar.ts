@@ -16,7 +16,6 @@ interface SidebarState {
   trap(event: KeyboardEvent): void
 }
 
-export const OPEN_SIDEBAR_DRAWER = '.kxed-panel[data-kxed-drawer="open"] > .kxed-panel-backdrop:not([x-cloak], .kxed-motion-fade-leave)'
 const NARROW_QUERY = '(width < 48rem)'
 const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
 
@@ -31,7 +30,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
   const enterStack = () => {
     const element = self.$refs.sidebar ?? self.$el
     if (!element || stackEntry) return
-    stackEntry = modalStack.push({ element, modal: true, portal: false, manageZIndex: false })
+    stackEntry = modalStack.push({ element, modal: true, manageZIndex: false, keep: self.$el.querySelector(':scope > .kxed-panel-backdrop') ?? undefined })
   }
   const leaveStack = () => {
     const entry = stackEntry
@@ -47,7 +46,6 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     self.narrow = event.matches
     self.sidebar = !self.narrow && self.desktop
     if (!self.narrow || !self.sidebar) leaveStack()
-    modalStack.scheduleScrollLock()
     nextFrame(() =>
       nextFrame(() => {
         if (generation === resizeGeneration) self.ready = true
@@ -86,7 +84,6 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       revealObservers = []
       lifetime.abort()
       leaveStack()
-      modalStack.scheduleScrollLock()
     },
     toggle() {
       self.sidebar = !self.sidebar
@@ -103,7 +100,6 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
         } else {
           leaveStack()
         }
-        queueMicrotask(() => modalStack.scheduleScrollLock())
       }
     },
     close() {
@@ -113,10 +109,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
       leaveStack()
       finishStalledAnimations(self.$refs.sidebar)
       finishLeaveIfStalled(self.$el.querySelector('.kxed-panel-backdrop'))
-      queueMicrotask(() => {
-        self.$refs.toggle?.focus()
-        modalStack.scheduleScrollLock()
-      })
+      queueMicrotask(() => self.$refs.toggle?.focus())
     },
     closeOnLink(event) {
       if (event.target instanceof Element && event.target.closest('a[href]')) self.close()

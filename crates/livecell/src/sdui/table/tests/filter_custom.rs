@@ -196,6 +196,13 @@ async fn the_advanced_search_transition_classes_match_its_presentation() {
             // 遮罩与面板各一份。
             assert_eq!(html.matches(&attr).count(), 2, "{attr}: {html}");
         }
+        // 面板写打开标记锁背景滚动；背景停用时运行时按 ref 留下遮罩。
+        for attr in [
+            "x-bind:data-kxed-open=\"kxedOpen()\"",
+            "x-ref=\"kxedDrawerBackdrop\"",
+        ] {
+            assert_eq!(html.matches(attr).count(), 1, "{attr}: {html}");
+        }
     }
 }
 

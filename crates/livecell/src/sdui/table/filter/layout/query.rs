@@ -10,6 +10,7 @@ use super::{
     write_action_button, write_submit_button,
 };
 use crate::sdui::icons;
+use crate::sdui::overlay::mark_open;
 use crate::sdui::schema::ElementKind;
 use crate::sdui::table::state::FILTER_RESET;
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, RenderSink, push_style};
@@ -111,6 +112,7 @@ fn write_sheet(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
         "livecell-key",
         format!("query-filter:{}", area.state.table()),
     );
+    form_attrs = mark_open(form_attrs, sheet_open(area));
     let cells = area.filters.len() + usize::from(area.search.is_some());
     if let Some(cols) = area.columns.filter(|c| *c > 0) {
         form_attrs = form_attrs.data("columns", cols.to_string());

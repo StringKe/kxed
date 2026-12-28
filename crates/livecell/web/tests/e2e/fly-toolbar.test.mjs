@@ -117,7 +117,7 @@ describe('fly-tenant list toolbar with a bar filter', () => {
       await trigger.click()
       const drawer = page.locator('.kxed-bar-filter-drawer[role="dialog"]')
       await drawer.waitFor()
-      await page.waitForFunction(() => document.documentElement.hasAttribute('data-kxed-scroll-lock'))
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'hidden')
       await drawer.getByRole('combobox').click()
       await page.getByRole('option', { name: 'Shipped', exact: true }).click()
       assert.equal(page.url(), url, 'a drawer change waits for Query')

@@ -64,7 +64,12 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
   const path = options.path
   // 懒渲染面板随 morph 进出，可能在 Portal 里才挂上，不用 x-ref，按根的直接子元素现取。
   const resolvePanel = () => (path ? (modalRoot?.querySelector<HTMLElement>(':scope > .kxed-modal-panel') ?? undefined) : (self.$refs[panel] ?? panelEl ?? undefined))
-  const resolveModalRoot = () => modalRoot ?? resolvePanel()?.closest<HTMLElement>('.kxed-modal') ?? null
+  const resolveModalRoot = () => {
+    if (modalRoot) return modalRoot
+    const found = resolvePanel()?.closest<HTMLElement>('.kxed-modal')
+    // 弹窗里的气泡面板往上也找得到 .kxed-modal，那是外层弹窗的根：拿它进栈，收起气泡时就把外层弹窗的登记撤掉了。
+    return found && self.$el.contains(found) ? found : null
+  }
   const formDirty = () => {
     const el = resolvePanel()
     const baseline = el && baselines.get(el)
@@ -129,7 +134,6 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
       if (self.open) {
         enterStack()
         syncFloating(true)
-        queueMicrotask(() => modalStack.scheduleScrollLock())
       }
       self.$watch('open', (value) => {
         syncStore(value === true)
@@ -141,14 +145,12 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
           finishLeaveIfStalled(modalRoot ?? resolvePanel())
           leaveStack(true)
         }
-        queueMicrotask(() => modalStack.scheduleScrollLock())
       })
     },
     destroy() {
       floating?.stop(true)
       floating = null
       leaveStack(false)
-      modalStack.scheduleScrollLock()
     },
     toggle(focus) {
       if (self.open) self.close()
@@ -182,7 +184,8 @@ export function disclosure(modalStack: ComponentStack, options: DisclosureOption
     escape(event) {
       if (!self.open) return
       if (stackEntry && !modalStack.isTop(stackEntry)) return
-      event.stopPropagation()
+      // 几层弹窗都在 window 上听 Escape：本层一退栈，排在后面的下一层就成了栈顶，会跟着一起关。
+      event.stopImmediatePropagation()
       self.dismiss()
     },
     // 点在外面时焦点可能已经落到被点的控件上，只有焦点丢到 body 或还留在收起的面板里才还给触发按钮。

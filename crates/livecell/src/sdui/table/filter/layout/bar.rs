@@ -8,7 +8,7 @@ use super::{
     write_sized_label, write_sized_title, write_submit_button,
 };
 use crate::sdui::icons;
-use crate::sdui::overlay::drawer_field;
+use crate::sdui::overlay::{drawer_field, mark_open};
 use crate::sdui::schema::{ElementKind, Variant};
 use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation, TableFilter};
 use crate::sdui::table::state::FILTER_RESET;
@@ -16,6 +16,8 @@ use crate::sdui::value::boolean_state;
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_style};
 
 const PANEL_REF: &str = "kxedDrawerPanel";
+/// 面板打开时背景停用，`kxedDrawer` 按这个 ref 找到遮罩并让它保持可点。
+pub(super) const BACKDROP_REF: &str = "kxedDrawerBackdrop";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
 
 pub(super) const DRAWER_TRANSITION: [(&str, &str); 4] = [
@@ -216,7 +218,8 @@ fn write_drawer(area: &FilterArea<'_>, filters: &BarFilters<'_>, sink: &mut Rend
     let narrow_only = filters.advanced.is_empty();
     let mut backdrop_attrs = drawer_shown(AttrBag::new(), open)
         .class("kxed-bar-filter-backdrop")
-        .attr("x-on:click", "kxedSet(false)");
+        .attr("x-on:click", "kxedSet(false)")
+        .attr("x-ref", BACKDROP_REF);
     let drawer_id = area.id("bar-filter-drawer");
     let title_id = format!("{drawer_id}-title");
     let mut drawer_attrs = drawer_shown(
@@ -237,6 +240,7 @@ fn write_drawer(area: &FilterArea<'_>, filters: &BarFilters<'_>, sink: &mut Rend
         "livecell-key",
         format!("bar-filter-drawer:{}", area.state.table()),
     );
+    drawer_attrs = mark_open(drawer_attrs, open);
     if narrow_only {
         backdrop_attrs = backdrop_attrs.class("kxed-bar-filter-narrow-only");
         drawer_attrs = drawer_attrs.class("kxed-bar-filter-narrow-only");

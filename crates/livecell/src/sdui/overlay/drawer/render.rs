@@ -65,6 +65,7 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>, sink: &mut RenderSin
             .data("placement", drawer.placement.token())
             .data("kxed-backdrop-close", backdrop_token)
             .attr("x-show", "kxedOpen()");
+        root_attrs = mark_open(root_attrs, open);
         if let Some(size) = drawer.size.get(ctx).data_value() {
             root_attrs = root_attrs.data(crate::sdui::OverlaySize::DATA, size);
         }
@@ -143,6 +144,16 @@ impl Ids {
             heading: format!("kxed-drawer-{key}-heading"),
             description: format!("kxed-drawer-{key}-description"),
         }
+    }
+}
+
+/// 抽屉与筛选面板的打开标记，actions.css 按它锁定背景滚动。服务端记着打开时直接输出，Alpine 启动前也锁着。
+pub(crate) fn mark_open(attrs: AttrBag, open: bool) -> AttrBag {
+    let attrs = attrs.attr("x-bind:data-kxed-open", "kxedOpen()");
+    if open {
+        attrs.data("kxed-open", "true")
+    } else {
+        attrs
     }
 }
 

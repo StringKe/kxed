@@ -1,13 +1,13 @@
 //! 业务高级搜索容器：按 `AdvancedSearchPresentation` 渲染为居中宽弹窗、右侧抽屉或内联独立卡片，底部固定「重置」「搜索」。
 
-use super::bar::DRAWER_TRANSITION;
+use super::bar::{BACKDROP_REF, DRAWER_TRANSITION};
 use super::{
     FilterArea, NARROW_ONLY, WIDE_ONLY, filter_advanced_style, write_action_button,
     write_draft_fields, write_sheet_basic, write_sized_label, write_sized_title,
     write_submit_button,
 };
 use crate::sdui::icons;
-use crate::sdui::overlay::{drawer_field, write_state_input};
+use crate::sdui::overlay::{drawer_field, mark_open, write_state_input};
 use crate::sdui::schema::{Color, ElementKind, Variant};
 use crate::sdui::table::filter::TableFilter;
 use crate::sdui::table::filter::{AdvancedSearch, AdvancedSearchPresentation};
@@ -135,7 +135,8 @@ pub(crate) fn render_with(
     };
     let backdrop_attrs = modal_shown(AttrBag::new(), open, transition)
         .class(backdrop_class)
-        .attr("x-on:click", "kxedSet(false)");
+        .attr("x-on:click", "kxedSet(false)")
+        .attr("x-ref", BACKDROP_REF);
     let title_id = format!("{modal_id}-title");
     let mut panel_attrs = AttrBag::new()
         .id(&modal_id)
@@ -148,7 +149,7 @@ pub(crate) fn render_with(
     } else {
         panel_attrs.aria("labelledby", &title_id)
     };
-    let panel_attrs = modal_shown(panel_attrs, open, transition)
+    let panel_attrs = mark_open(modal_shown(panel_attrs, open, transition), open)
         .attr("x-ref", PANEL_REF)
         .attr("x-on:keydown.escape.window", "kxedEscape($event)")
         .attr("x-on:keydown.tab.window", "kxedTrap($event)")

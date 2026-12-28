@@ -1,5 +1,6 @@
 //! 顶部查询卡片窄屏底部抽屉的开合作用域、标题栏、触发入口与遮罩。
 
+use super::bar::BACKDROP_REF;
 use super::{FilterArea, filter_layout_style};
 use crate::sdui::overlay::{drawer_field, write_state_input};
 use crate::sdui::schema::{ElementKind, Variant};
@@ -118,7 +119,8 @@ pub(super) fn write_head(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
 pub(super) fn write_backdrop(area: &FilterArea<'_>, sink: &mut RenderSink<'_>) {
     let attrs = shown(AttrBag::new(), sheet_open(area))
         .class("kxed-query-filter-backdrop")
-        .attr("x-on:click", "kxedSet(false)");
+        .attr("x-on:click", "kxedSet(false)")
+        .attr("x-ref", BACKDROP_REF);
     sink.render(crate::view! {
         <div ..&attrs></div>
     });

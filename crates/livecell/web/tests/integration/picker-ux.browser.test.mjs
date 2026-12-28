@@ -77,10 +77,10 @@ test('scroll lock clears across viewport breakpoints, modal teardown and page na
     async (page) => {
       await page.waitForFunction(() => document.getElementById('panel').dataset.kxedSidebarReady === 'true')
       await page.click('#toggle')
-      await page.waitForFunction(() => document.documentElement.hasAttribute('data-kxed-scroll-lock'))
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'hidden')
       await page.waitForFunction(() => document.getElementById('kxed-panel-sidebar').getBoundingClientRect().left >= -1)
       await page.setViewportSize({ width: 1440, height: 900 })
-      await page.waitForFunction(() => !document.documentElement.hasAttribute('data-kxed-scroll-lock'))
+      await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY !== 'hidden')
     },
     { viewport: { width: 390, height: 844 } },
   )
@@ -89,15 +89,15 @@ test('scroll lock clears across viewport breakpoints, modal teardown and page na
     <div id="wrap">
       <div id="modal-scope" x-data="kxedDisclosure({open:true, trigger:'mt', panel:'mp'})">
         <button id="mt" type="button" x-ref="mt">open</button>
-        <div id="mp" class="kxed-modal" role="dialog" x-ref="mp" x-show="open"><button type="button" x-on:click="close()">ok</button></div>
+        <div id="mp" class="kxed-modal" role="dialog" x-ref="mp" x-show="open" x-bind:data-kxed-open="open"><button type="button" x-on:click="close()">ok</button></div>
       </div>
     </div>`
   await within(modalBody, async (page) => {
-    await page.waitForFunction(() => document.documentElement.hasAttribute('data-kxed-scroll-lock'))
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY === 'hidden')
     await page.evaluate(() => {
       window.Kxed.patchDomTree(document.getElementById('wrap'), '<div id="wrap"><p>navigated</p></div>')
     })
-    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-kxed-scroll-lock'))
+    await page.waitForFunction(() => getComputedStyle(document.documentElement).overflowY !== 'hidden')
   })
 })
 

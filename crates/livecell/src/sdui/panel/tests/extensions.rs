@@ -40,6 +40,16 @@ fn page_header_help_action_renders_callout_and_safe_video_modal() {
     );
     assert!(html.contains("id=\"kxed-page-help-modal-"), "{html}");
     assert!(html.contains("role=\"dialog\""), "{html}");
+    // 面板套在弹窗根里，运行时才能把它搬进 Portal 并停用背景。
+    let root = html.find("class=\"kxed-modal\"").expect("modal root");
+    let panel = html.find("kxed-page-help-modal").expect("help panel");
+    assert!(root < panel, "{html}");
+    assert!(html.contains("x-bind:data-kxed-open=\"open\""), "{html}");
+    assert!(
+        html.contains("x-on:keydown.escape.window=\"escape($event)\""),
+        "{html}"
+    );
+    assert!(html.contains("x-on:keydown.tab=\"trap($event)\""), "{html}");
     assert!(html.contains("Order Workflow Guide"), "{html}");
     assert!(html.contains("data-kxed-callout-tone=\"tip\""), "{html}");
     assert!(html.contains("/docs/workflow.png"), "{html}");

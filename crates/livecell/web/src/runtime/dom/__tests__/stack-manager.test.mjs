@@ -10,9 +10,14 @@ class MiniNode {
     this.children = []
     this.attributes = new Map()
     this.style = {}
-    this.inert = false
     this.isConnected = true
     this.listeners = new Map()
+  }
+  get inert() {
+    return this.attributes.has('inert')
+  }
+  hasAttribute(name) {
+    return this.attributes.has(name)
   }
   setAttribute(name, value) {
     this.attributes.set(name, String(value))

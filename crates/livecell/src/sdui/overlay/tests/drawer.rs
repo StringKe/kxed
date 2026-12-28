@@ -51,6 +51,8 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     assert!(html.contains("&quot;open&quot;:false"));
     assert!(html.contains("x-cloak"));
     assert!(html.contains("x-show=\"kxedOpen()\""));
+    assert!(html.contains("x-bind:data-kxed-open=\"kxedOpen()\""));
+    assert!(!html.contains(" data-kxed-open=\"true\""), "{html}");
     assert!(
         !html.contains("data-kxed-overlay-size"),
         "md is the default width"
@@ -116,6 +118,7 @@ fn open_state_round_trips_through_the_field_store() {
         assert_eq!(attribute(&html, "value"), Some("true"), "{html}");
         assert!(html.contains("&quot;open&quot;:true"));
         assert!(!html.contains("x-cloak"), "{html}");
+        assert!(html.contains(" data-kxed-open=\"true\""), "{html}");
     }
 
     // 浏览器回传的是隐藏 input 的文本值。

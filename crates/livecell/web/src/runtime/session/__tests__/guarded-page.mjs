@@ -41,6 +41,8 @@ export function guardedPage() {
       this.attributes.delete(name)
     }
 
+    showModal() {}
+
     // 替身页面缺省没有在跑的过渡：对话框关闭时与减少动态效果下一样立即移除。
     getAnimations() {
       return page.animations

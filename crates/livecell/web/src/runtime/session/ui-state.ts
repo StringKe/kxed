@@ -1,6 +1,5 @@
 import { hasActiveOrDirtyForm } from './expired-notice'
 import { saveFormDraft } from './form-draft'
-import { modalStack } from '#runtime/dom/stack-manager'
 import type { KxedHooks } from '#runtime/behavior/hooks'
 import { dismissNotification, notificationStack } from '#runtime/ui/leaving'
 import type { WireMessage } from '#runtime/protocol/index'
@@ -162,7 +161,6 @@ export class KxedUiState {
   }
 
   #finished(response: { event_id?: string }) {
-    if (typeof document !== 'undefined' && document.documentElement?.hasAttribute('data-kxed-scroll-lock')) modalStack.scheduleScrollLock()
     if (!response.event_id) return
     const target = this.#pending.get(response.event_id)
     const paths = this.#carried.get(response.event_id) ?? []
@@ -261,8 +259,6 @@ export class KxedUiState {
     this.#leaveDialog.close(false)
     this.#syncLeaveGuard(false)
     this.#popstate?.sync()
-    modalStack.syncScrollLock()
-    modalStack.scheduleScrollLock()
     this.#hooks.cancelFrame('ui')
     this.#render()
   }
@@ -281,7 +277,6 @@ export class KxedUiState {
       (element, active) => syncOfflineScent(element, active, this.#lastDisconnect),
     )
     this.#syncLeaveGuard(this.#unsaved())
-    if (typeof document !== 'undefined' && document.documentElement?.hasAttribute('data-kxed-scroll-lock')) modalStack.syncScrollLock()
   }
 
   start() {

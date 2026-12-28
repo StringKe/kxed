@@ -197,7 +197,7 @@ test('the unsaved-changes modal enters and leaves through the Modal stage classe
     // 进场过渡起步时就关闭，透明度还在 0，离场没有可走的过渡；先等进场走完。
     await root.evaluate((element) => Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished)))
     const midway = await page.evaluate(() => {
-      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      document.activeElement.click()
       const element = document.getElementById('lc-livecell-leave')
       return { leaving: element.classList.contains('kxed-modal-leave'), visible: element.getClientRects().length > 0, inert: element.inert }
     })

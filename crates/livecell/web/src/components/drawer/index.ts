@@ -1,1 +1,1 @@
-export { drawer, OPEN_DRAWER, type DrawerOptions } from './drawer'
+export { drawer, type DrawerOptions } from './drawer'

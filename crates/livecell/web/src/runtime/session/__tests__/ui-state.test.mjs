@@ -235,11 +235,10 @@ test('leaving a guarded form by link opens a modal with the leave copy and focus
   assert.equal(blocked.stopped, true)
   const root = dialog()
   assert.ok(root)
-  const panel = root.find('kxed-modal-panel')
-  assert.equal(panel.attributes.get('role'), 'alertdialog')
-  assert.equal(panel.attributes.get('aria-modal'), 'true')
-  assert.equal(root.find('kxed-modal-heading').textContent, 'Unsaved changes')
-  assert.equal(root.find('kxed-modal-description').textContent, 'Your changes will be lost.')
+  assert.deepEqual([root.tagName, root.attributes.get('role')], ['DIALOG', 'alertdialog'])
+  const named = (part, attribute) => (root.attributes.get(attribute) === root.find(part).id ? root.find(part).textContent : null)
+  assert.equal(named('kxed-modal-heading', 'aria-labelledby'), 'Unsaved changes')
+  assert.equal(named('kxed-modal-description', 'aria-describedby'), 'Your changes will be lost.')
   const footer = root.find('kxed-modal-footer')
   assert.deepEqual(
     footer.children.map((button) => [button.textContent, button.className]),
@@ -257,7 +256,7 @@ test('leaving a guarded form by link opens a modal with the leave copy and focus
 
 test('stay, Escape and the backdrop close the modal and keep the page guarded', () => {
   const { windowListeners, page, click, link, dialog } = unsavedForm()
-  const dismissals = [(root) => root.find('kxed-color-primary').listeners.get('click')(), (root) => root.listeners.get('keydown')({ key: 'Escape', preventDefault() {} }), (root) => root.find('kxed-modal-backdrop').listeners.get('click')()]
+  const dismissals = [(root) => root.find('kxed-color-primary').listeners.get('click')(), (root) => root.listeners.get('cancel')({ preventDefault() {} }), (root) => root.find('kxed-modal-backdrop').listeners.get('click')()]
   for (const dismiss of dismissals) {
     assert.equal(click(link).defaultPrevented, true)
     dismiss(dialog())
@@ -360,18 +359,21 @@ test('the leave modal enters and leaves through the Modal stage classes and is r
   assert.equal(root.className, 'kxed-modal kxed-modal-leave kxed-modal-hidden')
   assert.equal(root.inert, true)
   assert.equal(page.root.attributes.has('inert'), false)
-  assert.equal(globalThis.document.activeElement, link)
+  assert.notEqual(globalThis.document.activeElement, link, 'the page behind a modal dialog cannot take focus until it is gone')
   cancel(new Error('cancelled'))
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(dialog(), root, 'a cancelled transition alone does not end the fade')
   fade()
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(dialog(), null)
+  assert.equal(globalThis.document.activeElement, link)
 
   click(link)
   dialog().find('kxed-color-primary').listeners.get('click')()
   click(link)
   assert.equal(page.body.children.length, 1, 'reopening drops the copy that is still fading out')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(globalThis.document.activeElement, dialog().find('kxed-color-primary'), 'the dropped copy does not pull focus out of the new one')
 })
 
 function installOfflineHarness(docEl, offline, createElement) {

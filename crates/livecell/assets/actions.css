@@ -11,8 +11,22 @@
     --kxed-overlay-size-md: 27.5rem;
     --kxed-overlay-size-lg: 38.75rem;
     --kxed-overlay-size-xl: 48.75rem;
+  }
 
-    &[data-kxed-scroll-lock] {
+  /* 盖住页面的浮层打开时锁住背景滚动。各处只写 data-kxed-open 标记，关闭、节点被摘掉或跨过断点后选择器自己失效。 */
+  :root:has(.kxed-modal[data-kxed-open], .kxed-drawer[data-kxed-open] > .kxed-drawer-backdrop, .kxed-filter-modal[data-kxed-open], .kxed-bar-filter-drawer[data-kxed-open]:not(.kxed-bar-filter-narrow-only)) {
+    overflow: hidden;
+  }
+
+  /* 侧栏与查询面板只在窄屏盖住页面，断点与 panel.css、filter-layout.css 一致。 */
+  @media (width < 48rem) {
+    :root:has(.kxed-panel[data-kxed-drawer="open"]) {
+      overflow: hidden;
+    }
+  }
+
+  @media (width < 36rem) {
+    :root:has(.kxed-query-filter[data-kxed-open], .kxed-bar-filter-drawer[data-kxed-open]) {
       overflow: hidden;
     }
   }
@@ -116,6 +130,32 @@
 
     & > .kxed-modal-panel {
       translate: 0 calc(-1 * var(--kxed-modal-shift));
+    }
+  }
+
+  /* runtime 自己画的对话框是原生 dialog：撤掉浏览器给它的边框、底色、文字色与尺寸上限，遮罩用里面的 .kxed-modal-backdrop。 */
+  dialog.kxed-modal {
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+
+    &::backdrop {
+      background: transparent;
+    }
+  }
+
+  @starting-style {
+    dialog.kxed-modal {
+      opacity: 0;
+
+      & > .kxed-modal-panel {
+        translate: 0 calc(-1 * var(--kxed-modal-shift));
+      }
     }
   }
 

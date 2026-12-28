@@ -242,7 +242,7 @@ test('leaving an unsaved form opens a modal that stays on Escape and leaves on c
       await dialog.dismiss()
     })
     const cancel = page.locator('.kxed-resource-form-actions a[data-livecell-navigate]')
-    const dialog = page.locator('#lc-livecell-leave [role="alertdialog"]')
+    const dialog = page.locator('#lc-livecell-leave[role="alertdialog"]')
     await cancel.click()
     await dialog.waitFor()
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kxed-color-primary')), true)
