@@ -74,7 +74,6 @@ fn bypass_secrets_must_be_long_url_safe_words() {
     }
 }
 
-/// 生成的口令本身合规，两次生成不同。
 #[test]
 fn generated_bypass_secrets_are_valid_and_distinct() {
     let first = Maintenance::generate_bypass_secret();

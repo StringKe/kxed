@@ -10,7 +10,7 @@ pub(crate) const RECORD_TOO_LARGE_PREFIX: &str = "session record exceeds ";
 /// `Display` 与 `Debug` 均脱敏底层错误原文，防止泄露后端连接地址或会话敏感内容。
 #[non_exhaustive]
 pub enum SessionError {
-    /// 会话记录编码或加密后超过配置体积上限或浏览器 Cookie 4 KiB 护栏。
+    /// 会话记录编码或加密后超过配置体积上限或浏览器 Cookie 4 KiB 上限。
     RecordTooLarge,
     /// 当前会话后端不支持该操作（如 Cookie 后端不支持服务端并发锁）。
     Unsupported(&'static str),

@@ -1,4 +1,4 @@
-//! 滚动升级跨版本脚本过滤回归：锁死长连接导航不丢组件脚本、旧页导航退回整页加载、旧页事件保留未加载的新组件脚本。
+//! 滚动升级跨版本脚本过滤回归：长连接导航不丢组件脚本、旧页导航退回整页加载、旧页事件不下发未加载过的新组件脚本。
 
 use crate::protocol::{ClientKind, ClientMessage, ComponentCall, PROTOCOL_VERSION};
 use crate::runtime::MountedPage;
@@ -111,7 +111,7 @@ async fn ws_connect_navigation_preserves_before_alpine_scripts() {
     runtime.page("/nav-edit", || ScriptNavEditPage).unwrap();
     let viewer = Viewer::anonymous();
 
-    // 1) 长连接声明 region_patch 后，ClientKind::Navigate 跳转到需要 form-widgets 的页面，回执必须携带该脚本。
+    // 长连接声明 region_patch 后，ClientKind::Navigate 跳转到需要 form-widgets 的页面，回执必须携带该脚本。
     let m1 = runtime
         .mount("/nav-list", None, viewer.clone())
         .await
@@ -140,7 +140,7 @@ async fn ws_connect_navigation_preserves_before_alpine_scripts() {
         res1.assets
     );
 
-    // 2) 长连接声明 region_patch 后，事件内 ctx.navigate 跳转到 /nav-edit，回执同样必须携带该脚本。
+    // 长连接声明 region_patch 后，事件内 ctx.navigate 跳转到 /nav-edit，回执同样必须携带该脚本。
     let m2 = runtime
         .mount("/nav-list", None, viewer.clone())
         .await
@@ -179,7 +179,7 @@ async fn legacy_navigation_redirects_and_event_keeps_unloaded_before_alpine() {
     runtime.page("/nav-edit", || ScriptNavEditPage).unwrap();
     let viewer = Viewer::anonymous();
 
-    // 1) 无能力头的旧页面跳到带 BeforeAlpine 脚本的编辑页，必须回 Effect::Redirect 整页加载。
+    // 无能力头的旧页面跳到带 BeforeAlpine 脚本的编辑页，必须回 Effect::Redirect 整页加载。
     let m1 = runtime
         .mount("/nav-list", None, viewer.clone())
         .await
@@ -198,7 +198,7 @@ async fn legacy_navigation_redirects_and_event_keeps_unloaded_before_alpine() {
         res1.effects
     );
 
-    // 2) 旧页面事件首次打开带未装过的组件脚本（如 form-widgets）的弹窗：
+    // 旧页面事件首次打开带未装过的组件脚本（如 form-widgets）的弹窗：
     // 不得下发新 hash 的 BeforeAlpine 脚本（旧浏览器会抛错无反应），不得替换主页面 DOM（保护半填内容），
     // 且必须通过 livecell-notifications 下发可见「页面版本已更新」刷新提示。
     let m2 = runtime

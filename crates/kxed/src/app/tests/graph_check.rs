@@ -146,7 +146,7 @@ impl Plugin for NeedsProcedurePlugin {
 }
 
 /// 静态装配预检与 `start` 共用已提供能力、内置 `ProcedurePlugin` 与框架保留状态类型：
-/// 不再对 capability / `ProcedurePlugin` 依赖误报，也不再对重复 `ProcedurePlugin` 或提供保留状态漏报。
+/// capability / `ProcedurePlugin` 依赖不误报，重复 `ProcedurePlugin` 与提供保留状态不漏报。
 #[tokio::test]
 async fn preflight_and_start_agree_on_capabilities_builtin_plugins_and_reserved_states() {
     type Make = fn() -> App;
@@ -225,7 +225,7 @@ async fn preflight_and_start_agree_on_capabilities_builtin_plugins_and_reserved_
     assert!(built.load(Ordering::SeqCst));
 }
 
-/// builder 覆盖（如 `task_concurrency`）进入统一纯解析结果后，`config_rule` 在预检与 `start` 均读到最终生效值，
+/// builder 覆盖（如 `task_concurrency`）进入纯解析结果后，`config_rule` 在预检与 `start` 均读到最终生效值，
 /// 同时 `resolve_config().raw` 保留原始配置值供排查来源。
 #[tokio::test]
 async fn builder_overrides_apply_consistently_to_config_rule_and_preserve_raw_config() {

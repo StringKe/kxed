@@ -17,7 +17,6 @@ pub(crate) enum MigrationLockKind {
     SqliteImmediate,
 }
 
-/// 按数据库后端路由原生串行迁移锁策略。
 pub(crate) fn lock_kind_for(backend: DbBackend) -> Result<MigrationLockKind, DbErr> {
     match backend {
         DbBackend::Postgres => Ok(MigrationLockKind::PostgresAdvisory),

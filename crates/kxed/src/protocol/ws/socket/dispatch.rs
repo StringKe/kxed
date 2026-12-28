@@ -113,7 +113,7 @@ pub(super) fn failure(
 /// 线上与日志都只给状态码与 `error` 码，不带消息：5xx 的消息可能含存储或序列化的内部细节与业务数据。
 fn describe(error: &AppErr, kind: Option<&str>, fallback: Option<&str>) -> (u16, String) {
     let status = error.status();
-    // 兜底码只描述 4xx 的拒绝：5xx 一律是 `internal`，不能被说成「被拒绝」。
+    // `fallback` 码只描述 4xx 的拒绝：错误没有自己的码时，5xx 用 `internal`，不用 `fallback`。
     let code = match (error.code(), fallback) {
         (Some(code), _) => code.to_owned(),
         (None, Some(fallback)) if !status.is_server_error() => fallback.to_owned(),

@@ -5,14 +5,12 @@ use crate::sdui::SortDirection;
 use kxed_core::Cursor;
 use serde_json::Value;
 
-/// 用户列表支持的排序列。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UserSortColumn {
     Id,
     Username,
 }
 
-/// 用户列表排序条件。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UserListSort {
     pub column: UserSortColumn,
@@ -55,14 +53,12 @@ impl Default for UserListSort {
     }
 }
 
-/// 租户列表支持的排序列。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TenantSortColumn {
     Id,
     Name,
 }
 
-/// 租户列表排序条件。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TenantListSort {
     pub column: TenantSortColumn,
@@ -105,7 +101,6 @@ impl Default for TenantListSort {
     }
 }
 
-/// 租户成员列表支持的排序列。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemberSortColumn {
     Id,
@@ -113,7 +108,6 @@ pub enum MemberSortColumn {
     Role,
 }
 
-/// 租户成员列表排序条件。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemberListSort {
     pub column: MemberSortColumn,

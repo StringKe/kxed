@@ -21,7 +21,7 @@ pub struct StaticDocumentOptions<'a> {
     pub extra_styles: &'a [Style],
     pub extra_head: &'a [HeadTag],
     pub hook_meta: Option<&'a DocumentHookMeta>,
-    /// 兼容旧 `with_head` 调用方（已自行提供完整 head_tags 时跳过 Layout 自身默认资产，避免覆盖自定义 endpoint）。
+    /// 调用方已经由 `extra_head` 提供完整 head_tags 时置 `true`，跳过 Layout 自身默认资产，避免覆盖自定义 endpoint。
     pub(crate) skip_layout_assets: bool,
 }
 

@@ -12,7 +12,7 @@ const RECONNECT_BASE: Duration = Duration::from_secs(1);
 const RECONNECT_MAX: Duration = Duration::from_secs(30);
 
 /// 持续订阅指定 Redis 频道并在收到跨进程唤醒或重连恢复时触发 `local.notify_one()`；
-/// 停机时立即释放独立连接退出，绝不拖延 Relay 停机预算。
+/// 停机时立即释放独立连接退出，不拖延 Relay 停机预算。
 pub(crate) async fn run_redis_wakeup_bridge(
     pool: RedisPool,
     channel: String,

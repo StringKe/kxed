@@ -38,7 +38,6 @@ const BOX_PARTS: &[&str] = &["+->", "--+"];
 /// 用 ASCII 字符画的树枝，Unicode 目录树（├ └ │）不在此列。
 const TREE_BRANCHES: &[&str] = &["|-- ", "`-- ", "+-- "];
 
-/// 仓库内面向读者发布的文档集合。
 pub(super) fn is_published_doc(path: &str) -> bool {
     if !path.ends_with(".md") {
         return false;
@@ -52,7 +51,6 @@ pub(super) fn is_published_doc(path: &str) -> bool {
     is_example_readme(path)
 }
 
-/// 按仓库文件自动发现全部已发布文档。
 pub(super) fn collect_pages(tracked: &Tracked) -> Vec<&str> {
     tracked
         .markdown()

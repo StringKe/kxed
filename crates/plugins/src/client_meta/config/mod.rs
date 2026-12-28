@@ -1,4 +1,4 @@
-//! `client_meta.*`：统一请求画像配置段，按子特性组合 IP 地理库（`client_meta.ip.*`）与设备识别（`client_meta.device.*`）。
+//! `client_meta.*`：请求画像配置段，按子特性组合 IP 地理库（`client_meta.ip.*`）与设备识别（`client_meta.device.*`）。
 
 #[cfg(feature = "client-meta-device")]
 mod device;
@@ -37,7 +37,7 @@ pub const DEFAULT_UPDATE_TIMEOUT: Duration = Duration::from_secs(30);
 const MIN_UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_UPDATE_INTERVAL: Duration = Duration::from_secs(365 * 86_400);
 
-/// `client_meta` 统一配置段。
+/// `client_meta` 配置段。
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]

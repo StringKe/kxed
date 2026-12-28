@@ -12,7 +12,6 @@ pub type AuditStoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// 审计日志存储契约：覆盖写入一行 [`LogLine`]、按条件查询与按主键 `id` 查询。
 pub trait AuditLogStore: Send + Sync {
-    /// 写入一行审计日志。
     fn write(&self, line: LogLine<'_>) -> AuditStoreFuture<'_, Result<(), DbErr>>;
 
     /// 批量写入多行审计日志；默认实现逐条委托给 [`Self::write`]，SQL 实现覆盖为单条多行 `INSERT`。
@@ -37,7 +36,6 @@ pub trait AuditLogStore: Send + Sync {
         })
     }
 
-    /// 按条件查询审计日志。
     fn query(
         &self,
         query: AuditLogQuery,

@@ -17,7 +17,6 @@ pub(super) const KIND_CLAIM: u16 = 1;
 pub(super) const KIND_COMMIT: u16 = 2;
 pub(super) const KIND_SNAPSHOT: u16 = 3;
 
-/// WAL 持久化记录类型。
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(super) enum WalRecord {
     Claim {

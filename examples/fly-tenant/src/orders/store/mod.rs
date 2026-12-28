@@ -55,7 +55,7 @@ pub async fn scope(
     accounts: &FlyAccounts,
     viewer: &Viewer,
 ) -> Result<Option<Scope>, ResourceError> {
-    // 只有业务租户的角色能碰订单：运维租户的 `operator` 不在 `Roles` 里，运维租户因此不承载业务数据。
+    // 只有业务租户的角色能碰订单：运维租户的 `operator` 不在 `BUSINESS_ROLES` 里，运维租户因此不承载业务数据。
     // `member_role_of` 与 `actor_of` 只认账户所属 guard 的 viewer，有角色时 `actor_of` 就取得这套账户的调用者。
     let role = accounts
         .member_role_of(viewer)

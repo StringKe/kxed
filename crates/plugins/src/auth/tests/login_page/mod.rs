@@ -1,4 +1,6 @@
-//! 已登记登录页的 `guard` 将 `required` 路径上未登录页面导航 302 跳转至对应登录页并附带原地址，而接口请求、表单提交、携带 Bearer 凭据的请求及未登记登录页的 `guard` 仍返回 401；登录页默认匿名可达，若被 `auth.required_paths` 覆盖则预检与启动报同一配置错误。
+//! 已登记登录页的 `guard` 将 `required` 路径上未登录页面导航 302 到对应登录页并附带原地址。
+//! 未通过认证的接口请求、表单提交、携带 Bearer 凭据的请求及未登记登录页的 `guard` 仍返回 401。
+//! 登录页默认匿名可达，若被 `auth.required_paths` 覆盖则预检与启动报同一配置错误。
 
 #[cfg(feature = "auth-session")]
 mod intended;

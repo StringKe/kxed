@@ -81,7 +81,6 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         .await
         .unwrap();
 
-    // 发布原生底座 + 上传资产
     let mut platforms = BTreeMap::new();
     platforms.insert(
         "macos-aarch64".to_owned(),
@@ -194,7 +193,7 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
 
     let app = http::router(handle.clone());
 
-    // 1. 拉取 latest.json 与 latest.json.sig 并验签（含 ETag 304）
+    // 拉取 latest.json 与 latest.json.sig 并验签（含 ETag 304）
     let manifest_resp = app
         .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/latest.json")
@@ -246,7 +245,7 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         "auth.profile_readonly"
     );
 
-    // 2. Tauri Updater 兼容投影 tauri.json
+    // Tauri Updater 兼容投影 tauri.json
     let tauri_resp = app
         .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/tauri.json")
@@ -273,7 +272,7 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         sha256_hex(b"win-archive")
     );
 
-    // 3. 分包清单 packs/<pack-id>/pack.json + 签名 + 分包资产下载
+    // 分包清单 packs/<pack-id>/pack.json + 签名 + 分包资产下载
     let pack_resp = app
         .call_oneshot(
             Request::get("/_delivery/updates/com.example.app/stable/packs/mini-game/pack.json")
@@ -319,7 +318,7 @@ async fn bundle_runtime_pack_revocation_and_tauri_projection_flow() {
         pack_game.sha256
     );
 
-    // 4. 吊销主包 build 11 与单个分包 mini-game（不影响 fonts-cjk）
+    // 吊销主包 build 11 与单个分包 mini-game（不影响 fonts-cjk）
     handle
         .publish_revocation_list(RevocationList {
             app_id: "com.example.app".to_owned(),

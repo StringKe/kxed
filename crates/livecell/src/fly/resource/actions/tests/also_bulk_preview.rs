@@ -359,7 +359,7 @@ async fn also_bulk_preview_list_page_single_row() {
 
 #[tokio::test]
 async fn also_bulk_preview_list_page_multi_row_operation_and_host_contract() {
-    // 1. OperationAction 路径（含单行勾选、两行勾选、改选择作废与逐行 confirm_token）。
+    // OperationAction 路径：勾选两行，预览前后都不提前执行，确认后每行带各自的 confirm_token。
     let log = OpLog::default();
     let runtime = list_runtime(log.clone(), false);
     let mut page = runtime.test("/items", Viewer::anonymous()).await.unwrap();
@@ -396,7 +396,7 @@ async fn also_bulk_preview_list_page_multi_row_operation_and_host_contract() {
         vec![(1, Some("tok-1".to_owned())), (2, Some("tok-2".to_owned()))]
     );
 
-    // 2. HostContract::preview_action 路径：同样逐行预览、不提前执行、确认后逐行 run_action。
+    // HostContract::preview_action 路径：同样逐行预览、不提前执行、确认后逐行 run_action。
     let host_log = OpLog::default();
     let host_runtime = list_runtime(host_log.clone(), true);
     let mut host_page = host_runtime

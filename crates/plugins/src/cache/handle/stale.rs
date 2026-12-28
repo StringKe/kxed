@@ -9,7 +9,7 @@ use std::fmt::Display;
 use std::future::Future;
 use std::time::Duration;
 
-/// 刷新锁只在刷新进程崩溃、来不及释放时兜底；刷新结束（成功或失败）立即释放。
+/// 刷新锁的期限：刷新进程崩溃、来不及释放时到期自动解锁；刷新结束（成功或失败）立即释放。
 const REFRESH_LOCK_TTL: Duration = Duration::from_secs(60);
 const FRESH_HEADER: usize = 8;
 

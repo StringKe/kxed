@@ -113,7 +113,7 @@ mod p0_02_dual_spoke {
                 .with_hub_peer("gw-hub"),
         );
 
-        // 1. 两个 Spoke 本地高频写入 SSO 角色边，推高本地水位远高于 Hub 权威版本
+        // 两个 Spoke 本地高频写入 SSO 角色边，推高本地水位远高于 Hub 权威版本
         pump_local_role_writes(spoke_a_store.as_ref(), 12).await;
         pump_local_role_writes(spoke_b_store.as_ref(), 12).await;
         assert!(spoke_a_store.current_revision().await.unwrap() >= 18);
@@ -121,7 +121,7 @@ mod p0_02_dual_spoke {
         assert_eq!(spoke_a_store.authoritative_revision().await.unwrap(), 0);
         assert_eq!(spoke_b_store.authoritative_revision().await.unwrap(), 0);
 
-        // 2. Hub 写入低版本号权威数据（租户边界 + 显式 forbid）
+        // Hub 写入低版本号权威数据（租户边界 + 显式 forbid）
         let admin = Actor::new("AdminUser", "root").unwrap();
         let alice = EntityUid::new("AdminUser", "alice").unwrap();
         let bob = EntityUid::new("AdminUser", "bob").unwrap();
@@ -213,7 +213,7 @@ mod p0_02_dual_spoke {
             ));
         }
 
-        // 3. 两个 Spoke 继续本地写入，同时 Hub 撤销 alice 角色并停用/删除 bob
+        // 两个 Spoke 继续本地写入，同时 Hub 撤销 alice 角色并停用/删除 bob
         pump_local_role_writes(spoke_a_store.as_ref(), 6).await;
         pump_local_role_writes(spoke_b_store.as_ref(), 6).await;
         hub_store
@@ -263,7 +263,7 @@ mod p0_02_dual_spoke {
             hub_rev3
         );
 
-        // 4. 模拟 Spoke A 重启：重开同一 SQLite 文件，权威水位持久化保留且重启同步恢复策略
+        // 模拟 Spoke A 重启：重开同一 SQLite 文件，权威水位持久化保留且重启同步恢复策略
         drop(spoke_a);
         drop(spoke_a_authz);
         drop(spoke_a_store);

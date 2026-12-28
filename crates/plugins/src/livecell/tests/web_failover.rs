@@ -1,4 +1,6 @@
-//! 无 Fabric 集群双 `web` 节点故障切换回归测试：验证 `livecell.recovery = "auto"` 在 `role = web` 下自动激活、共享 `app.key` 跨节点验签 `recovery_proof`、WS/SSE/POST/Upload 全部返回 `Remount` 并原地恢复表单，以及显式 `recovery = false` 保持 `page_gone`。
+//! 无 Fabric 集群双 `web` 节点故障切换回归测试。`role = web` 下 `livecell.recovery = "auto"` 自动激活，
+//! 共享 `app.key` 跨节点验签 `recovery_proof`。WS/SSE/POST/Upload 全部返回 `Remount` 并原地恢复表单。
+//! 显式 `recovery = false` 保持 `page_gone`。
 
 use crate::livecell::LivecellPlugin;
 use crate::livecell::mesh::scripted::browser_socket;
@@ -318,7 +320,7 @@ async fn web_role_auto_enables_recovery_and_remounts_form_with_proof_across_node
     let gone = json!([{"kind": "remount", "reason": "gone"}]);
     let draft = json!([{"path": "field:title", "value": "Draft from web-1"}]);
 
-    // 1. HTTP POST event 发往 web-2 -> 200 + Effect::Remount { reason: gone }。
+    // HTTP POST event 发往 web-2 -> 200 + Effect::Remount { reason: gone }。
     let event = mounted.cmd(
         "evt-1",
         "event",
@@ -333,7 +335,7 @@ async fn web_role_auto_enables_recovery_and_remounts_form_with_proof_across_node
     assert_eq!(reply["event_id"], "evt-1");
     assert_eq!(reply["effects"], gone);
 
-    // 2. SSE connect 与 WS connect 发往 web-2 -> Effect::Remount { reason: gone }。
+    // SSE connect 与 WS connect 发往 web-2 -> Effect::Remount { reason: gone }。
     let sse_frame = web2.read_sse_frame(&mounted).await;
     assert_eq!(
         (&sse_frame["page"], &sse_frame["effects"]),
@@ -346,7 +348,7 @@ async fn web_role_auto_enables_recovery_and_remounts_form_with_proof_across_node
         (&json!(mounted.page), &gone)
     );
 
-    // 3. Upload POST 发往 web-2 -> 200 + Effect::Remount { reason: gone }。
+    // Upload POST 发往 web-2 -> 200 + Effect::Remount { reason: gone }。
     let (up_status, _, up_body) = web2.send(mounted.upload()).await;
     assert_eq!(up_status, StatusCode::OK, "{up_body}");
     assert_eq!(
@@ -354,7 +356,7 @@ async fn web_role_auto_enables_recovery_and_remounts_form_with_proof_across_node
         gone
     );
 
-    // 4. Remount POST 携带旧表单字段与 recovery_proof 发往 web-2 -> 原地重建新 page 并刷新 session cookie。
+    // Remount POST 携带旧表单字段与 recovery_proof 发往 web-2 -> 原地重建新 page 并刷新 session cookie。
     let remount = mounted.cmd(
         "remount-1",
         "remount",
@@ -389,7 +391,7 @@ async fn web_role_auto_enables_recovery_and_remounts_form_with_proof_across_node
     assert!(html.contains("Draft from web-1"), "{html}");
     assert!(attr(html, "data-livecell-recovery-proof").is_some());
 
-    // 5. 在重挂后的新 page 上提交保存：共享 app.key 验过 recovery_proof，乐观锁允许落库。
+    // 在重挂后的新 page 上提交保存：共享 app.key 验过 recovery_proof，乐观锁允许落库。
     let save = remounted.cmd(
         "save-1",
         "event",

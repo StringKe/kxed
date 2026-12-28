@@ -427,7 +427,7 @@ async fn hub_revocation_broadcaster_invalidates_three_same_slug_spokes_and_skips
         assert_eq!((hook.0)(&claims_2).await, Active);
     }
 
-    // 1. 全部 3 个同 slug 副本健康 -> Hub 广播吊销同时实时失效全部 3 副本
+    // 全部 3 个同 slug 副本健康 -> Hub 广播吊销同时实时失效全部 3 副本
     broadcaster.broadcast(SsoRevokedEvent::SessionRevoked {
         user_id: "u-multi-1".to_owned(),
         session_id: "sid-1".to_owned(),
@@ -445,7 +445,7 @@ async fn hub_revocation_broadcaster_invalidates_three_same_slug_spokes_and_skips
         }
     }
 
-    // 2. 第 3 副本进入 draining -> 再次广播吊销仅失效前 2 个健康副本并跳过 draining 副本
+    // 第 3 副本进入 draining -> 再次广播吊销仅失效前 2 个健康副本并跳过 draining 副本
     spoke_ctxs[2].mesh().begin_drain();
     let deadline = Instant::now() + EVENT_LIMIT;
     while !hub_ctx

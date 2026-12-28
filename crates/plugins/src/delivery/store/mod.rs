@@ -262,7 +262,6 @@ pub trait DeliveryStore: Send + Sync + 'static {
         })
     }
 
-    /// 保存分包资产字节。
     fn put_pack_blob<'a>(
         &'a self,
         app_id: &'a str,

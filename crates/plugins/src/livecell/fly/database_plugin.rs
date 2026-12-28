@@ -1,6 +1,6 @@
 //! [`FlyDatabaseAccountPlugin`] 的 [`PluginBundle`] 实现：
-//! 将 SessionPlugin、AuthPlugin 与 FlyAccountPlugin 全部展开为标准顶层插件进入依赖图、预检与生命周期，
-//! 彻底淘汰黑盒 `embedded_plugins()`，消除与 SecurityPlugin / OAuthProviderPlugin / 独立 AuthPlugin 的冲突。
+//! 将 SessionPlugin、AuthPlugin 与 FlyAccountPlugin 展开为顶层插件进入依赖图、预检与生命周期，
+//! 可与 SecurityPlugin、OAuthProviderPlugin 同时注册；再单独注册 AuthPlugin 会因重复注册而启动失败。
 
 use super::FlyAccountPlugin;
 use super::database::FlyDatabaseAccountPlugin;

@@ -1,4 +1,4 @@
-//! ListPage 运营 UX 闭环测试：`FilterTabs` 接入、`PaginationMode::Simple`、审批清空末页自动回翻与空态区分。
+//! ListPage 测试：`FilterTabs` 接入、`PaginationMode::Simple`、审批清空末页自动回翻与空态区分。
 
 use super::ListPage;
 use crate::fly::resource::{

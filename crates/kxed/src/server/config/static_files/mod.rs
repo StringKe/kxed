@@ -11,7 +11,7 @@ use spa::{SpaEntrySection, SpaSection};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-/// `static_files` namespace：把本地目录挂到公网 HTTP 路由前缀下，或作为单/多 SPA 兜底托管。
+/// `static_files` namespace：把本地目录挂到公网 HTTP 路由前缀下，或托管一个或多个 SPA，页面请求未命中文件时回落 `index`。
 #[derive(serde::Deserialize)]
 pub(crate) struct StaticFilesConfig {
     #[serde(default)]

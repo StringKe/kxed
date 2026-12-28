@@ -17,7 +17,6 @@ pub(super) const SESSIONS_COLS: &str = "id, user_id, realm_id, session_kind, tok
     revoked_at, revoked_reason, created_at";
 
 impl SqlIdentityStore {
-    /// 在外部事务内签发并落库在线会话。
     pub async fn insert_session_in_tx(
         &self,
         tx: &DatabaseTransaction,

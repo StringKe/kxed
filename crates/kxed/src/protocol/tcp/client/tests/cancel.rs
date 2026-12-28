@@ -153,7 +153,7 @@ async fn tcp_external_cancel_absorbs_late_reply_during_grace_and_prevents_id_reu
 #[tokio::test]
 async fn tcp_external_cancel_reclaims_window_after_grace_and_on_disconnect() {
     tokio::time::timeout(HARD_TIMEOUT, async {
-        // 1) 宽限期满仍无回包：超时后自动释放窗口并允许复用 ID。
+        // 宽限期满仍无回包：超时后自动释放窗口并允许复用 ID。
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (seen_tx, seen_rx) = oneshot::channel();
@@ -199,7 +199,7 @@ async fn tcp_external_cancel_reclaims_window_after_grace_and_on_disconnect() {
         session.close().await;
         server.await.unwrap();
 
-        // 2) 宽限期内对端断线：立即释放窗口，后续请求返回 NotSent。
+        // 宽限期内对端断线：立即释放窗口，后续请求返回 NotSent。
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let (seen_tx, seen_rx) = oneshot::channel();

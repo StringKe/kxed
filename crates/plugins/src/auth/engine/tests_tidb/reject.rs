@@ -24,7 +24,6 @@ async fn tidb_untranslatable_residuals_and_errored_forbid_fail_closed() {
         store
     };
 
-    // 1. LIKE 表达式拒译
     let like_policy = r#"
         @id("reject-like")
         permit(principal is AdminUser, action == Record::Action::"List", resource is Record)
@@ -45,7 +44,6 @@ async fn tidb_untranslatable_residuals_and_errored_forbid_fail_closed() {
     assert!(matches!(err, AuthzError::FilterTranslation(_)));
     println!("[tidb-reject] LIKE rejected: {err}");
 
-    // 2. 未映射属性拒译
     let unmapped_policy = r#"
         @id("reject-unmapped")
         permit(principal is AdminUser, action == Record::Action::"List", resource is Record)
@@ -59,7 +57,6 @@ async fn tidb_untranslatable_residuals_and_errored_forbid_fail_closed() {
     assert!(matches!(err, AuthzError::FilterTranslation(_)));
     println!("[tidb-reject] unmapped attr rejected: {err}");
 
-    // 3. 算术残差拒译
     let arith_policy = r#"
         @id("reject-arithmetic")
         permit(principal is AdminUser, action == Record::Action::"List", resource is Record)
@@ -73,7 +70,7 @@ async fn tidb_untranslatable_residuals_and_errored_forbid_fail_closed() {
     assert!(matches!(err, AuthzError::FilterTranslation(_)));
     println!("[tidb-reject] arithmetic residual rejected: {err}");
 
-    // 4. 运行期出错 forbid（常量整数溢出导致 TPE error_forbids 非空）fail-closed 拒译
+    // 运行期出错 forbid（常量整数溢出导致 TPE error_forbids 非空）fail-closed 拒译
     let err_forbid_policy = r#"
         @id("allow-list-all")
         permit(principal is AdminUser, action == Record::Action::"List", resource is Record);

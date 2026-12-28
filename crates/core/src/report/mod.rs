@@ -1,4 +1,4 @@
-//! 错误上报合同：框架在 HTTP 5xx、Task 失败结算、Event 订阅者失败与被兜住的 handler panic 处产生 [`ErrorEvent`]，业务经 `ctx.report(&error)` 上报自己处理掉的失败，都交给 `App::report_errors` 注册的 [`ErrorReporter`]。
+//! 错误上报合同：框架在 HTTP 5xx、Task 失败结算、Event 订阅者失败与被捕获的 handler panic 处产生 [`ErrorEvent`]，业务经 `ctx.report(&error)` 上报自己处理掉的失败，都交给 `App::report_errors` 注册的 [`ErrorReporter`]。
 //! 上报在独立线程上执行，队列满时丢弃并计入 `kxed_error_report_drop_total`。
 
 mod context;
@@ -51,7 +51,7 @@ pub enum ErrorOrigin {
     Task { name: String, status: &'static str },
     /// Event 订阅者返回 `Err`，含 durable 订阅者的每次失败投递。
     Event { name: String, handler: String },
-    /// 被框架兜住的用户代码 panic；`surface` 是协议名（`http`、`websocket`、`tcp`、`udp`、`dispatch`）或 `task`、`event`、`resident`、`plugin`、`command`，同步回调是 `callback`。
+    /// 框架捕获的用户代码 panic；`surface` 是协议名（`http`、`websocket`、`tcp`、`udp`、`dispatch`）或 `task`、`event`、`resident`、`plugin`、`command`，同步回调是 `callback`。
     Panic { surface: &'static str },
     /// 业务经 `ctx.report(&error)` 主动上报；`location` 是调用 `report` 的那一行。
     Reported,

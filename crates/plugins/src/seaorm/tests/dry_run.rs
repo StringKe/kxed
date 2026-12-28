@@ -168,7 +168,6 @@ async fn migrate_and_seed_dry_run_plan_accurately_without_mutating_sqlite() {
     let ctx = AppCtx::new(manager.app_state());
     let migrations = ctx.state::<SeaOrmMigrations>().unwrap();
 
-    // 1. migrate up --dry-run（全量与 --steps 1），库里零建表
     let mut args = ParsedArgs::new();
     args.set_flag("dry_run");
     let up_all = run_table(&ctx, &["migrate", "up"], args).await;
@@ -212,7 +211,6 @@ async fn migrate_and_seed_dry_run_plan_accurately_without_mutating_sqlite() {
     let tables_after_up = table_count(&ctx).await;
     assert_eq!(tables_after_up, 3); // seaql_migrations, items, tags
 
-    // 2. migrate down --dry-run --steps 1（逆序取最近 1 条）
     let mut args = ParsedArgs::new();
     args.set_flag("dry_run");
     args.push("steps", "1");
@@ -230,7 +228,6 @@ async fn migrate_and_seed_dry_run_plan_accurately_without_mutating_sqlite() {
         &["dry-run: no migrations were rolled back"]
     );
 
-    // 3. migrate reset --dry-run（逆序全部已执行迁移）
     let mut args = ParsedArgs::new();
     args.set_flag("dry_run");
     let reset = run_table(&ctx, &["migrate", "reset"], args).await;
@@ -248,7 +245,6 @@ async fn migrate_and_seed_dry_run_plan_accurately_without_mutating_sqlite() {
         ]
     );
 
-    // 4. migrate refresh --dry-run --seed
     let mut args = ParsedArgs::new();
     args.set_flag("dry_run");
     args.set_flag("seed");
@@ -278,7 +274,6 @@ async fn migrate_and_seed_dry_run_plan_accurately_without_mutating_sqlite() {
         ]
     );
 
-    // 5. migrate fresh --dry-run --seed
     let mut args = ParsedArgs::new();
     args.set_flag("dry_run");
     args.set_flag("seed");
@@ -301,7 +296,6 @@ async fn migrate_and_seed_dry_run_plan_accurately_without_mutating_sqlite() {
     );
     assert!(fresh.notes()[0].contains("non-kxed_"));
 
-    // 6. db seed --dry-run 与 --class
     let mut args = ParsedArgs::new();
     args.set_flag("dry_run");
     let seed_all = run_table(&ctx, &["db", "seed"], args).await;

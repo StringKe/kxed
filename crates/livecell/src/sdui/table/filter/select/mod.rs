@@ -74,7 +74,6 @@ impl AsyncFilterOptionsLoader {
     }
 }
 
-/// 下拉筛选器的一个选项。
 #[derive(Clone)]
 pub struct FilterOption {
     value: String,
@@ -138,7 +137,7 @@ impl SelectFilter {
         }
     }
 
-    /// 使用共享类型化筛选键构造下拉筛选器，确保前后端键名一致。
+    /// 使用共享类型化筛选键构造下拉筛选器，前后端共用同一个键名。
     pub fn for_key(key: FilterKey) -> Self {
         Self::make(key.name())
     }

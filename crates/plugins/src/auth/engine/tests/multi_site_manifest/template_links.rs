@@ -100,7 +100,7 @@ async fn run_b1_scoped_template_link_e2e(
     AuthSyncHub::install_mesh_handlers(&hub, &hub_reg);
     spoke.attach_mesh(spoke_mesh);
 
-    // 1. Spoke 注册 O(1) 职责模板清单；Hub 自动物化 AppRole 元数据与 Cedar Policy Template。
+    // Spoke 注册 O(1) 职责模板清单；Hub 自动物化 AppRole 元数据与 Cedar Policy Template。
     spoke.register_manifest_via_mesh().await.unwrap();
     let templates = hub_store.list_policy_templates().await.unwrap();
     assert_eq!(templates.len(), 2);
@@ -117,7 +117,7 @@ async fn run_b1_scoped_template_link_e2e(
         "gw-game:site_admin"
     );
 
-    // 2. Hub 为 Alice 授予：s001 为 site_admin，s002..=s050 为 site_viewer（不产生笛卡尔积越权）。
+    // Hub 为 Alice 授予：s001 为 site_admin，s002..=s050 为 site_viewer（不产生笛卡尔积越权）。
     let actor = Actor::new("AdminUser", "root").unwrap();
     let alice = EntityUid::new("Employee", "alice").unwrap();
     hub_store
@@ -158,7 +158,7 @@ async fn run_b1_scoped_template_link_e2e(
             .unwrap();
     }
 
-    // 3. Spoke 拉取快照并验证单条鉴权与 1000 站点内存目录批量授权（TPE 折叠为 HashSet）。
+    // Spoke 拉取快照并验证单条鉴权与 1000 站点内存目录批量授权（TPE 折叠为 HashSet）。
     assert!(spoke.sync_once_via_mesh().await.unwrap());
     assert!(
         spoke_authz
@@ -231,7 +231,7 @@ async fn run_b1_scoped_template_link_e2e(
         .collect();
     assert_eq!(allowed_manage_indices, vec![0]);
 
-    // 4. Hub 撤销单个站点 s002 链接 -> 增量同步仅携带 1 条 deleted_template_links -> Spoke 立即生效。
+    // Hub 撤销单个站点 s002 链接 -> 增量同步仅携带 1 条 deleted_template_links -> Spoke 立即生效。
     let rev_before_unlink = spoke_authz.revision();
     hub_store
         .unlink_template("alice:site_viewer:s002", &actor, "revoke single site")
@@ -276,7 +276,7 @@ async fn run_b1_scoped_template_link_e2e(
     assert_eq!(allowed_view_after.iter().filter(|&&ok| ok).count(), 49);
     assert!(!allowed_view_after[1], "s002 (index 1) must be revoked");
 
-    // 5. 多应用隔离：不含 Site 实体的其他应用 gw-okcall 从同一 Hub 同步不会受 gw-game 模板污染。
+    // 多应用隔离：不含 Site 实体的其他应用 gw-okcall 从同一 Hub 同步不会受 gw-game 模板污染。
     let okcall_reg = okcall_only_registry();
     let okcall_store = Arc::new(MemoryEntityStore::new());
     let okcall_authz = Arc::new(CedarAuthorizer::build(&okcall_reg, "", okcall_store).unwrap());
@@ -298,7 +298,7 @@ async fn run_b1_scoped_template_link_e2e(
     assert!(okcall_delta.template_links.is_empty());
     okcall_spoke.apply_delta(&okcall_delta).await.unwrap();
 
-    // 6. 删除模板级联撤销全部链接，Spoke 同步后不再放行任何站点。
+    // 删除 site_viewer 模板级联撤销其全部链接，Spoke 同步后拒绝 s003 的 View，s001 的 Manage 仍放行。
     hub_store
         .delete_policy_template("gw-game:site_viewer", &actor, "retire viewer template")
         .await
@@ -319,7 +319,7 @@ async fn run_b1_scoped_template_link_e2e(
             .is_allowed()
     );
 
-    // 7. 直接写入全局模板后 reload_from_store 同样生效。
+    // 直接写入全局模板后 reload_from_store 同样生效。
     spoke_store
         .put_policy_template(
             StoredPolicyTemplate::new(

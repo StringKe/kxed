@@ -157,7 +157,7 @@ mod property_tests {
             let v2 = json!((rng.next() % 10_000) + 10_001);
             let viewer = Viewer::anonymous();
 
-            // 1. 用旧密钥签发，轮换后的 [k_new, k_old] 必须验过且仅能验一次。
+            // 用旧密钥签发，轮换后的 [k_new, k_old] 必须验过且仅能验一次。
             let old_keys = Arc::new(Keys(vec![k_old]));
             let mut issuer = MountRecovery::new(
                 Some(old_keys),
@@ -189,7 +189,7 @@ mod property_tests {
                 "seed={seed} proof must be one-shot"
             );
 
-            // 2. 篡改版本、字段名、页面名、路径或移除旧密钥均必须失败。
+            // 篡改版本、字段名、路径或移除旧密钥均必须失败。
             let mut wrong_ver = MountRecovery::new(
                 Some(rotated_keys.clone()),
                 &page,

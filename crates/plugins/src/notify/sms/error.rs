@@ -2,7 +2,7 @@ use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode, call_failure_erro
 use std::fmt;
 
 /// 短信发送的稳定错误类别。
-/// [`Self::Uncertain`] 表示请求已发出但结局不明，固定归类为 `Settled`（绝不触发 Outbox 自动重试导致重复发短信）。
+/// [`Self::Uncertain`] 表示请求已发出但结局不明，固定归类为 `Settled`（不触发 Outbox 自动重试，以免重复发短信）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SmsError {
@@ -18,7 +18,7 @@ pub enum SmsError {
         provider_code: Option<String>,
         reason: String,
     },
-    /// 发送请求已离开本机但超时、断连或响应无法判定，网关可能已发出短信；严禁自动重试。
+    /// 发送请求已离开本机但超时、断连或响应无法判定，网关可能已发出短信；不自动重试。
     Uncertain { reason: String },
     /// 短信提供商内部非预期故障；为防止重复计费默认不自动重试。
     ProviderFailed(String),

@@ -256,7 +256,7 @@ async fn tidb_migration_diagnostic_and_shared_table_plugin_filter() {
         "expected table name in: {diag}"
     );
 
-    // 清理测试表后运行真实 TiDB 共享元表 + 插件迁移过滤闭环。
+    // 清理测试表后，在真实 TiDB 上验证共享元表与插件迁移过滤。
     for tbl in [
         "e3_app_orders",
         "acme_domain_outbox",

@@ -12,7 +12,6 @@ const BROADCAST_CAPACITY: usize = 128;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StateMachineEventKind {
-    /// 创建了新实例。
     Created,
     /// 实例发生状态转移（含幂等重放标记）。
     Transitioned,

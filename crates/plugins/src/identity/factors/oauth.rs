@@ -88,7 +88,7 @@ struct PendingOAuthState {
     expires_at: UtcTimestamp,
 }
 
-/// 已消费的 OAuth 状态上下文（原子 CAS 后返回，绝不二次消费）。
+/// 已消费的 OAuth 状态上下文（原子 CAS 后返回，不会二次消费）。
 #[derive(Clone, Debug)]
 pub struct ConsumedOAuthState {
     pub provider: String,

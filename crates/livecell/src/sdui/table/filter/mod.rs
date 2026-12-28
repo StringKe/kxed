@@ -91,7 +91,6 @@ pub trait TableFilter: Send + Sync + 'static {
         FilterTier::Basic
     }
 
-    /// 是否归属高级筛选区。
     fn is_advanced(&self) -> bool {
         self.tier() == FilterTier::Advanced
     }

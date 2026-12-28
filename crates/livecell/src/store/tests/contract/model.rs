@@ -38,7 +38,7 @@ fn copy_of(item: &Value, fields: &[String], items: &[Value]) -> Value {
     Value::Object(copy)
 }
 
-/// 日期部分换成参数，时刻取视图里已有的，没有成形的时刻时取参数里的兜底。
+/// 日期部分换成参数，时刻取视图里已有的，没有成形的时刻时取参数里的备用时刻。
 fn picked(current: Option<&Value>, params: &[Value]) -> Value {
     let clock = |time: &str| time.len() >= 5 && time.as_bytes()[2] == b':';
     let time = current

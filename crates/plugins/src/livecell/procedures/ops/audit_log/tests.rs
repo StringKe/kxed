@@ -272,7 +272,7 @@ async fn source_falls_back_to_audit_log_store_and_database_connection() {
     use kxed_livecell::fly::ops::AuditLogFilter;
     use serde_json::json;
 
-    // 1. 仅注入 AuditLogStore（无显式 AuditLogSource）时自动回退包装。
+    // 仅注入 AuditLogStore（无显式 AuditLogSource）时自动回退包装。
     let db_store = Database::connect("sqlite::memory:").await.unwrap();
     let manager = SchemaManager::new(&db_store);
     for migration in audit::history_migrations() {
@@ -296,7 +296,7 @@ async fn source_falls_back_to_audit_log_store_and_database_connection() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].entity, "tickets");
 
-    // 2. 仅注入 DatabaseConnection（默认表名）时自动回退。
+    // 仅注入 DatabaseConnection（默认表名）时自动回退。
     let state_db = kxed_core::plugin::AppState::default();
     state_db.insert("test::db", db_store).unwrap();
     let from_db = source(&AppCtx::new(state_db)).unwrap();
@@ -307,7 +307,7 @@ async fn source_falls_back_to_audit_log_store_and_database_connection() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].action, "open");
 
-    // 3. DatabaseConnection 配合自定义 AuditTables 时按自定义表名查询。
+    // DatabaseConnection 配合自定义 AuditTables 时按自定义表名查询。
     let db_custom = Database::connect("sqlite::memory:").await.unwrap();
     let tables = AuditTables::with_prefix("spoke").unwrap();
     let custom_manager = SchemaManager::new(&db_custom);

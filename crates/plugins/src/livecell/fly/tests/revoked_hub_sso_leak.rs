@@ -1,6 +1,6 @@
 //! Hub（同时启用 stateful `AuthSessions` + 无状态 SSO Cookie）被吊销会话端到端安全回归测试：
 //! 验证设备 1 吊销设备 2 后，设备 2 携带旧 session Cookie + 旧 SSO Cookie 访问 `/admin` 与全部受保护账户页时，
-//! 一律清掉全部 Cookie 并 303 重定向回登录页、绝不返回 200 泄露数据或停在 403；同时校验有效会话无权 403、AJAX/JSON 401/403 与登录页无循环。
+//! 一律清掉全部 Cookie 并 303 重定向回登录页、不返回 200 泄露数据或停在 403；同时校验有效会话无权 403、AJAX/JSON 401/403 与登录页无循环。
 
 use super::service::Directory;
 use super::support::Browser;
@@ -164,7 +164,7 @@ async fn verify_revoked_device_cannot_leak(default_policy: &str, expected_api_st
     let (mut running, router) = boot_hub(default_policy).await;
     let nav = [("sec-fetch-mode", "navigate")];
 
-    // 1. 用户 A 登录设备 1 和设备 2，两台设备均拿到 session Cookie + SSO Cookie
+    // 用户 A 登录设备 1 和设备 2，两台设备均拿到 session Cookie + SSO Cookie
     let mut dev1 = Browser {
         router: router.clone(),
         cookie: None,
@@ -207,7 +207,7 @@ async fn verify_revoked_device_cannot_leak(default_policy: &str, expected_api_st
         );
     }
 
-    // 2. 设备 1 通过 /account/sessions 吊销设备 2
+    // 设备 1 通过 /account/sessions 吊销设备 2
     let auth = running.app().auth_sessions().unwrap();
     let all_sessions = auth.sessions("alice").await.unwrap();
     assert_eq!(all_sessions.len(), 2);
@@ -241,7 +241,7 @@ async fn verify_revoked_device_cannot_leak(default_policy: &str, expected_api_st
     assert!(revoked.status.is_redirection(), "{}", revoked.html);
     assert_eq!(auth.sessions("alice").await.unwrap().len(), 1);
 
-    // 3. 设备 2 携带被吊销前的完整 Cookie（session + SSO）访问 /admin 与全部受保护账户页
+    // 设备 2 携带被吊销前的完整 Cookie（session + SSO）访问 /admin 与全部受保护账户页
     let full_cases = [
         ("/admin", "/account/login?return_to=%2Fadmin"),
         (
@@ -295,7 +295,7 @@ async fn verify_revoked_device_cannot_leak(default_policy: &str, expected_api_st
         assert_no_leak(&body, uri, &dev1_sid, &dev2_sid);
     }
 
-    // 4. 仅携带被吊销会话的残留 SSO Cookie 同样必须全部 303 + 清 SSO Cookie + 零泄露
+    // 仅携带被吊销会话的残留 SSO Cookie 同样必须全部 303 + 清 SSO Cookie + 零泄露
     for (uri, expected_loc) in [
         ("/admin", "/account/login?return_to=%2Fadmin"),
         ("/account/profile", "/account/login"),
@@ -324,7 +324,7 @@ async fn verify_revoked_device_cannot_leak(default_policy: &str, expected_api_st
         assert_no_leak(&body, uri, &dev1_sid, &dev2_sid);
     }
 
-    // 5. 边界：有效会话无权访问 /admin/forbidden 仍返回 403 不清 Cookie；AJAX/JSON 返回 401/403；/account/login 不循环
+    // 边界：有效会话无权访问 /admin/forbidden 仍返回 403 不清 Cookie；AJAX/JSON 返回 401/403；/account/login 不循环
     let (status, loc, set_cookies, _) = send_nav(
         &router,
         "/admin/forbidden",

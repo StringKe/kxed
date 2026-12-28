@@ -213,7 +213,7 @@ proptest! {
             let next_msg = &next_baseline.messages["Record"];
             let proto_msg = &next_file.message_type[0];
 
-            // 1. 保留字段编号绝对不变，已删字段编号全部进入 reserved。
+            // 保留字段编号绝对不变，已删字段编号全部进入 reserved。
             for (name, prev_field) in &prev_msg.fields {
                 if let Some(next_field) = next_msg.fields.get(name) {
                     prop_assert_eq!(next_field.number, prev_field.number);
@@ -223,12 +223,12 @@ proptest! {
                 }
             }
 
-            // 2. reserved 单调累积，与 proto descriptor 的 reserved_range 一致，且永不复用。
+            // reserved 单调累积，与 proto descriptor 的 reserved_range 一致，且永不复用。
             prop_assert!(prev_msg.reserved.is_subset(&next_msg.reserved));
             prop_assert!(ever_reserved.is_subset(&next_msg.reserved));
             prop_assert_eq!(expand_reserved_ranges(proto_msg), next_msg.reserved.clone());
 
-            // 3. 新增字段编号严格大于历史最大号、避开 19000..=19999，且全表无重复。
+            // 新增字段编号严格大于历史最大号、避开 19000..=19999，且全表无重复。
             let mut active_numbers = BTreeSet::new();
             for (name, next_field) in &next_msg.fields {
                 prop_assert!(next_field.number >= 1);
@@ -243,7 +243,7 @@ proptest! {
                 }
             }
 
-            // 4. 输出字段按编号严格递增排序。
+            // 输出字段按编号严格递增排序。
             let ordered_numbers: Vec<i32> = proto_msg.field.iter().map(|f| f.number()).collect();
             let mut sorted_numbers = ordered_numbers.clone();
             sorted_numbers.sort_unstable();

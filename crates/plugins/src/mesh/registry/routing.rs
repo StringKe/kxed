@@ -181,7 +181,6 @@ impl MeshRegistry {
         .await;
     }
 
-    /// 主动关闭全部活跃会话。
     pub(crate) fn close_all(&self) {
         let sessions: Vec<PeerSession> = self.sessions.read().values().cloned().collect();
         for session in sessions {

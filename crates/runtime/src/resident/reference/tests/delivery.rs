@@ -201,7 +201,7 @@ impl MailboxHandler for RemoteCodecReject {
     }
 }
 
-/// 回归 F05：本地与远端路径上 `from_reply` 解码失败均表明处理器已执行，返回 `ReplyUndeliverable`（非 `Settled`、`may_have_executed() == true`）并在解码后计入 `call_reply_undeliverable`；
+/// 本地与远端路径上 `from_reply` 解码失败均表明处理器已执行，返回 `ReplyUndeliverable`（非 `Settled`、`may_have_executed() == true`）并在解码后计入 `call_reply_undeliverable`；
 /// 进入处理器前的输入解码失败保持 `Codec`（`Settled`、`may_have_executed() == false`）且处理器计数不变。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn local_and_remote_reply_decode_failures_report_undeliverable_after_decode() {

@@ -1,6 +1,6 @@
 //! Native Shell（[nsh.dev](https://nsh.dev)）全栈服务端集成薄门面插件。
 //! 底层委托 [`crate::delivery`] 提供 `.nshpkg` OTA 清单/签名与吊销列表、原生 App 更新分发，并保留 `nsh-ssr` 与 Web 静态托管/dev 代理。
-//! TSX RPC 客户端生成已统一收口至 `crate::rpc`（`./app rpc ts --target nsh`）。
+//! TSX RPC 客户端由 `crate::rpc` 生成（`./app rpc ts --target nsh`）。
 
 mod config;
 mod error;

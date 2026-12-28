@@ -29,7 +29,7 @@ async fn users_table_shows_display_name_under_username_status_badge_and_renders_
     )
     .with_page_language(page_lang);
     let table_view = table(&table_state);
-    // 启停不再由状态列认领，留给行操作与详情页的动作。
+    // 启停不由状态列认领，留给行操作与详情页的动作。
     assert!(table_view.claimed_action_names().is_empty());
     let html = strip_kx_anchors(&table_view.render_schema_to_string(&ctx));
 

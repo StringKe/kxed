@@ -26,8 +26,8 @@ use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, ExecutionOrigin, execution_origin};
 use std::sync::Arc;
 
-/// 统一事件发射桥接器：由 `EventPlugin` 自动注入 `AppState`，动态对接 `EventService` 与可选 `TaskService`。
-/// 统一覆盖本机 `#[on(E)]`、`#[on(E, every_process)]`、`#[on(E, durable)]` 与事务内 `.within(&tx)`，并执行来源与跳数防放大校验。
+/// 事件发射桥接器：由 `EventPlugin` 自动注入 `AppState`，发射时动态对接 `EventService` 与可选 `TaskService`。
+/// 覆盖本机 `#[on(E)]`、`#[on(E, every_process)]`、`#[on(E, durable)]` 与事务内 `.within(&tx)`，并执行来源与跳数防放大校验。
 #[derive(Clone)]
 pub struct RuntimeEventEmitter {
     state: AppState,
@@ -35,7 +35,7 @@ pub struct RuntimeEventEmitter {
 }
 
 impl RuntimeEventEmitter {
-    /// 使用共享 [`AppState`] 构造统一发射器（默认最大跳数 [`DEFAULT_MAX_EVENT_HOPS`]）。
+    /// 使用共享 [`AppState`] 构造发射器（默认最大跳数 [`DEFAULT_MAX_EVENT_HOPS`]）。
     pub fn new(state: AppState) -> Self {
         Self {
             state,
@@ -55,12 +55,11 @@ impl RuntimeEventEmitter {
         self.max_hops
     }
 
-    /// 从 [`AppCtx`] 获取已注册的统一事件发射器。
     pub fn from_app(app: &AppCtx) -> Option<Arc<Self>> {
         app.state::<Self>()
     }
 
-    /// 以默认选项统一发射类型化事件（自动覆盖本机、`every_process` 与 `durable` 订阅者）。
+    /// 以默认选项发射类型化事件（自动覆盖本机、`every_process` 与 `durable` 订阅者）。
     pub async fn emit<E: Event>(&self, event: E) -> Result<(), RuntimeEmitError> {
         self.emit_with(event, EmitOptions::default()).await
     }
@@ -90,7 +89,7 @@ impl RuntimeEventEmitter {
             .await
     }
 
-    /// 按声明名解析已注册的静态事件名后执行统一原始字节发射（供上层无泛型 SPI 桥接使用）。
+    /// 按声明名解析已注册的静态事件名后发射原始字节（供上层无泛型 SPI 桥接使用）。
     pub async fn emit_declared_raw(
         &self,
         name: &str,
@@ -103,7 +102,7 @@ impl RuntimeEventEmitter {
         self.emit_raw(identity, payload, options).await
     }
 
-    /// 使用静态事件名与预编码载荷执行统一发射，按 [`RuntimeDeliveryMode`] 覆盖本机、`every_process` 与 `durable` 订阅者。
+    /// 使用静态事件名与预编码载荷发射，按 [`RuntimeDeliveryMode`] 覆盖本机、`every_process` 与 `durable` 订阅者。
     pub async fn emit_raw(
         &self,
         name: &'static str,

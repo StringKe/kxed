@@ -32,7 +32,7 @@ async fn execute_enforces_visibility_predicates_and_namespace_isolation() {
     ]);
     state_b.set_record_values([("1".to_owned(), json!({"id": 1, "status": "pending"}))]);
 
-    // 1. alpha 收到 beta 的事件不响应（命名空间隔离）。
+    // alpha 收到 beta 的事件不响应（命名空间隔离）。
     let mut ctx = EventCtx::new(&viewer);
     let beta_event = action_event(state_b.method_for("approve"), vec![json!("1")]);
     assert!(
@@ -42,7 +42,7 @@ async fn execute_enforces_visibility_predicates_and_namespace_isolation() {
             .is_none()
     );
 
-    // 2. alpha 对已审批记录 1 伪造调用被服务端拒绝，不调用 run_action。
+    // alpha 对已审批记录 1 伪造调用被服务端拒绝，不调用 run_action。
     let mut ctx = EventCtx::new(&viewer);
     let forged = action_event(state_a.method_for("approve"), vec![json!("1")]);
     assert_eq!(
@@ -51,7 +51,7 @@ async fn execute_enforces_visibility_predicates_and_namespace_isolation() {
     );
     assert!(contract.take_calls().is_empty());
 
-    // 3. alpha 对待审批记录 2 成功执行，且传给业务层的逻辑名是 "approve"。
+    // alpha 对待审批记录 2 成功执行，且传给业务层的逻辑名是 "approve"。
     let mut ctx = EventCtx::new(&viewer);
     let valid = action_event(state_a.method_for("approve"), vec![json!("2")]);
     assert_eq!(
@@ -231,7 +231,7 @@ async fn bulk_set_and_procedure_actions_inject_fields_and_enforce_guards() {
         ("2".to_owned(), json!({"id": 2, "active": true})),
     ]);
 
-    // 1. bulk_set 注入预设字段到 procedure input。
+    // bulk_set 注入预设字段到 procedure input。
     let mut ctx = EventCtx::new(&viewer).with_runner(Some(runner.clone()));
     let ev = action_event(state.method_for("mark_paid"), Vec::new());
     let sel = vec!["1".to_owned(), "2".to_owned()];
@@ -247,7 +247,7 @@ async fn bulk_set_and_procedure_actions_inject_fields_and_enforce_guards() {
         )]
     );
 
-    // 2. procedure 动作同样受 record 谓词校验保护。
+    // procedure 动作同样受 record 谓词校验保护。
     let mut ctx = EventCtx::new(&viewer).with_runner(Some(runner.clone()));
     let forged = action_event(state.method_for("set_tier"), vec![json!("1")]);
     assert_eq!(
@@ -255,7 +255,7 @@ async fn bulk_set_and_procedure_actions_inject_fields_and_enforce_guards() {
         Some(false)
     );
 
-    // 3. ActionSelectColumn 单动作走 procedure 时注入 value 字段（默认 "value"），失败字段绑定回 modal。
+    // ActionSelectColumn 单动作走 procedure 时注入 value 字段（默认 "value"）。
     let mut ctx = EventCtx::new(&viewer).with_runner(Some(runner.clone()));
     let valid = action_event(
         state.method_for("set_tier"),

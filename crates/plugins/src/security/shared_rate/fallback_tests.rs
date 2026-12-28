@@ -222,7 +222,7 @@ async fn fallback_local_limits_reject_route_short_circuits_and_recovers_shared_c
     let app_a = build_app(limits_a);
     let app_b = build_app(limits_b);
 
-    // 1. 冻结 Redis：普通路由按默认 local 放行 200 且仍受本机 burst=2 限流 429；reject 路由返回 503。
+    // 冻结 Redis：普通路由按默认 local 放行 200 且仍受本机 burst=2 限流 429；reject 路由返回 503。
     server.set_frozen(true);
     assert_eq!(call(&app_a, "/", [10, 9, 0, 1]).await, StatusCode::OK);
     assert_eq!(call(&app_a, "/", [10, 9, 0, 1]).await, StatusCode::OK);
@@ -263,7 +263,7 @@ async fn fallback_local_limits_reject_route_short_circuits_and_recovers_shared_c
         burst_started.elapsed()
     );
 
-    // 2. Redis 恢复并超过试探间隔：单飞试探成功后关闭熔断，两实例重新共享同一个 Redis 计数。
+    // Redis 恢复并超过试探间隔：单飞试探成功后关闭熔断，两实例重新共享同一个 Redis 计数。
     server.set_frozen(false);
     tokio::time::sleep(PROBE_INTERVAL + PROBE_SETTLE_MARGIN).await;
 

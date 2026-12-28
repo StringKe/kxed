@@ -27,7 +27,6 @@ pub trait TenancyStore: Send + Sync + 'static {
         tenant: TenantRecord,
     ) -> BoxFuture<'a, Result<TenantRecord, IdentityError>>;
 
-    /// 分页列出租户。
     fn list_tenants<'a>(
         &'a self,
         realm_id: Option<&'a str>,
@@ -48,7 +47,6 @@ pub trait TenancyStore: Send + Sync + 'static {
         membership: MembershipRecord,
     ) -> BoxFuture<'a, Result<MembershipRecord, IdentityError>>;
 
-    /// 查询用户在指定租户的活跃成员关系。
     fn find_active_membership<'a>(
         &'a self,
         tenant_id: &'a str,

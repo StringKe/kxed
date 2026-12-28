@@ -1,5 +1,5 @@
 //! Livecell 页面必须能加载 runtime.js、应用内联 style 并向同源发 POST/QUERY/WebSocket，上传端点的 body 上限必须容得下 max_upload_bytes。
-//! 任何一条被收紧都会让页面在浏览器里无法工作，页面 CSP 过宽则会失去 XSS 防线；两类问题都在启动期 fail-closed。
+//! 任何一条被收紧都会让页面在浏览器里无法工作，页面 CSP 过宽则失去对 XSS 的防护；两类问题都在启动期 fail-closed。
 
 mod csp;
 

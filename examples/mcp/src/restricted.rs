@@ -175,11 +175,10 @@ mod tests {
             "params": { "name": "restricted_order_status", "arguments": { "order": 44 } }
         });
 
-        // 1. 匿名请求 tools/list 直接 401。
         let (status, _) = post_mcp(&app, None, &list_req).await;
         assert_eq!(status, 401);
 
-        // 2. 通配符或错误 scope 不得见到或调用受限工具。
+        // 通配符 scope 的 PAT 在目录里看不到受限工具。
         let wildcard = pat
             .issue("1", "wildcard", ["*"], Some(Duration::from_secs(600)))
             .await
@@ -189,7 +188,7 @@ mod tests {
         assert_eq!(status, 200);
         assert_eq!(listed["result"]["tools"], json!([]));
 
-        // 3. 合法 PAT + 精确 scope + Cedar 放行：目录仅见已注册只读查询，行级隔离生效。
+        // 合法 PAT + 精确 scope + Cedar 放行：目录仅见已注册只读查询，行级隔离生效。
         let allowed = pat
             .issue("1", "agent", [ORDER_SCOPE], Some(Duration::from_secs(600)))
             .await
@@ -216,7 +215,7 @@ mod tests {
         assert_eq!(status, 200);
         assert_eq!(other_order["result"]["isError"], true, "{other_order}");
 
-        // 4. Cedar 未授权主体即使持精确 scope 也被拒绝。
+        // Cedar 未授权主体即使持精确 scope 也被拒绝。
         let denied = pat
             .issue(
                 "3",
@@ -239,7 +238,6 @@ mod tests {
             403
         );
 
-        // 5. 撤销 PAT 后立刻 401。
         assert!(pat.revoke("1", &allowed.session.id).await.unwrap());
         let (status, _) = post_mcp(&app, Some(&token), &list_req).await;
         assert_eq!(status, 401);

@@ -115,7 +115,6 @@ impl From<TaskOptionsError> for TaskSubmitError {
     }
 }
 
-/// 查询任务状态时的错误。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskStatusError {

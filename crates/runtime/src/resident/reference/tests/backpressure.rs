@@ -96,7 +96,7 @@ async fn a_busy_owner_is_retried_after_backoff_without_a_redirect_loop() {
 
     let started = tokio::time::Instant::now();
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(7)));
-    // 两次背压各退避至少半个基数；立刻重定向的循环会在同一毫秒里连撞四次。
+    // 两次背压各退避至少半个基数；立刻重定向的循环会在同一毫秒里连发四次。
     assert!(started.elapsed() >= backoff, "{:?}", started.elapsed());
     assert_eq!(pair.admitted.load(Ordering::Relaxed), 3);
     let snapshot = pair.service.metrics_snapshot();

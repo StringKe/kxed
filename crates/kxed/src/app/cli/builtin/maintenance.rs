@@ -329,7 +329,6 @@ mod tests {
         assert!(file.is_file());
         assert_eq!(service.maintenance().await.unwrap(), Some(active));
 
-        // 清理测试创建的本地维护文件
         service.set_maintenance(None).await.unwrap();
         assert!(!file.exists());
 

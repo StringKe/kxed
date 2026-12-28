@@ -1,5 +1,5 @@
-//! F23 回归测试：统一展示期目标授权（`authorize_target`）与提交期表单数据授权（`authorize`），
-//! 确保页面提交路径与直接 `OperationAction::execute` 路径传入一致的已校验表单数据。
+//! 展示期目标授权（`authorize_target`）与提交期表单数据授权（`authorize`）回归测试：
+//! 页面提交路径与直接 `OperationAction::execute` 路径传入一致的已校验表单数据。
 
 use crate::fly::{
     ActionTarget, OperationAction, OperationOutcome, OperationRequest, ResourceAccess,
@@ -104,7 +104,7 @@ async fn page_submit_and_direct_execute_pass_same_validated_data_to_authorize() 
     let method = factory().method();
     let key = factory().key(Some("1"));
 
-    // 1. 页面提交 note="bad"：通过表单必填校验，但被提交期 authorize 拦截，不执行 handler。
+    // 页面提交 note="bad"：通过表单必填校验，但被提交期 authorize 拦截，不执行 handler。
     view.set(format!("field:{}", modal_field(&key, "note")), "bad")
         .call(&method, [json!("1")])
         .await
@@ -112,7 +112,7 @@ async fn page_submit_and_direct_execute_pass_same_validated_data_to_authorize() 
     assert_eq!(handled.load(Ordering::SeqCst), 0);
     assert_eq!(&*seen_notes.lock().unwrap(), &["bad"]);
 
-    // 2. 页面提交 note="ok"：authorize 收到真实 "ok" 并执行 1 次。
+    // 页面提交 note="ok"：authorize 收到真实 "ok" 并执行 1 次。
     view.set(format!("field:{}", modal_field(&key, "note")), "ok")
         .call(&method, [json!("1")])
         .await
@@ -120,7 +120,7 @@ async fn page_submit_and_direct_execute_pass_same_validated_data_to_authorize() 
     assert_eq!(handled.load(Ordering::SeqCst), 1);
     assert_eq!(&*seen_notes.lock().unwrap(), &["bad", "ok"]);
 
-    // 3. 直接 execute 路径：同样收到真实 note（bad 拒、ok 放行）。
+    // 直接 execute 路径：同样收到真实 note（bad 拒、ok 放行）。
     let direct_bad = factory()
         .execute(&OperationRequest::record(
             alice.clone(),
@@ -143,7 +143,7 @@ async fn page_submit_and_direct_execute_pass_same_validated_data_to_authorize() 
     assert_eq!(handled.load(Ordering::SeqCst), 2);
     assert_eq!(&*seen_notes.lock().unwrap(), &["bad", "ok", "bad", "ok"]);
 
-    // 4. 撤权后（authorize_target=false）：即便提交 note="ok"，页面与直接路径均拒绝。
+    // 撤权后（authorize_target=false）：即便提交 note="ok"，页面与直接路径均拒绝。
     allow_target.store(false, Ordering::SeqCst);
     view.set(format!("field:{}", modal_field(&key, "note")), "ok")
         .call(&method, [json!("1")])

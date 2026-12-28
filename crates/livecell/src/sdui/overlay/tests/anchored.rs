@@ -123,7 +123,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     crate::sdui::csp_subset::assert_csp_subset(&lingering);
     crate::sdui::csp_subset::assert_csp_subset(&html);
 
-    // 显式要求内联面板（如表单字段外部 aria-describedby 或自定义 class）时保留原面板路径。
+    // 外部用 `aria-describedby` 引用面板 id（如表单字段）或自定义 class 时，说明渲染成内联面板。
     let inline = Tooltip::make("Field help", Button::make("?"))
         .key("field-help")
         .inline_panel()

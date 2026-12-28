@@ -155,7 +155,7 @@ impl Plugin for RedisPlugin {
 
     async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let tasks = self.connections.take();
-        // 为 close_pool 超时后的 abort_on_shutdown 预留收尾余量，确保在 bounded_hook 期限前完成退出。
+        // 为 close_pool 超时后的 abort_on_shutdown 预留收尾余量，使退出赶在 bounded_hook 期限前完成。
         let remaining = ctx.remaining();
         let abort_reserve = Duration::from_millis(100).min(remaining / 4);
         let limit = ctx

@@ -17,7 +17,7 @@ async fn tidb_sql_entity_store_admin_tx_and_manifest_materialization() {
         audit.ensure_schema().await.unwrap();
         let store = Arc::new(SqlEntityStore::new(db.clone()).with_sql_audit_sink(audit.clone()));
         store.ensure_schema().await.unwrap();
-        // 幂等二次 ensure_schema 验证新增 _type_created 索引无冲突
+        // 再次 ensure_schema，验证幂等且 _type_created 索引无冲突
         store.ensure_schema().await.unwrap();
 
         let actor = Actor::new("Employee", "tidb-admin").unwrap();

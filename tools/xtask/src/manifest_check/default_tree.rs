@@ -15,10 +15,10 @@ const FORBIDDEN_DEFAULT_CRATES: [&str; 6] = [
     "kxed-llrt",
 ];
 
-/// 服务端在任何 feature 组合下都禁止引入（含间接依赖）的旧 HTTP 生态包。
+/// 服务端在任何 feature 组合下都禁止引入（含间接依赖）的 HTTP 生态包。
 const FORBIDDEN_SERVER_HTTP_CRATES: [&str; 2] = ["axum", "axum-core"];
 
-/// workspace 任何成员都禁止直接声明依赖的旧 HTTP 中间件包（允许仅作为 `reqwest` 内部传递依赖存在）。
+/// workspace 任何成员都禁止直接声明依赖的 HTTP 中间件包（允许仅作为 `reqwest` 内部传递依赖存在）。
 const FORBIDDEN_DIRECT_HTTP_CRATES: [&str; 3] = ["axum", "axum-core", "tower-http"];
 
 const DEP_SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];

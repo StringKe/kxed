@@ -35,7 +35,7 @@ impl Issuance {
         self.written = true;
     }
 
-    /// 撤回在独立 task 中执行：调用方等待期间被丢弃时撤回照常完成，Drop 不必再兜底。
+    /// 撤回在独立 task 中执行：调用方等待期间被丢弃时撤回照常完成，Drop 不需要再发起撤回。
     pub(super) async fn settle<T>(mut self, result: &Result<T, AuthError>) {
         if result.is_ok() {
             self.armed = false;

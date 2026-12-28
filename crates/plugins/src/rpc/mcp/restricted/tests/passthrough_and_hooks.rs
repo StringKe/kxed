@@ -26,7 +26,7 @@ async fn restricted_mcp_emits_desensitized_events_and_rfc9728_401_header() {
 
     let (mut running, http, _, _) = boot_restricted(plugin, Some(allow_apps_read()), false).await;
 
-    // 1. 缺失 PAT 返回 401 且附带 RFC 9728 WWW-Authenticate 头
+    // 缺失 PAT 返回 401 且附带 RFC 9728 WWW-Authenticate 头
     let req = Request::builder()
         .method("POST")
         .uri("/mcp")
@@ -49,7 +49,7 @@ async fn restricted_mcp_emits_desensitized_events_and_rfc9728_401_header() {
         "{www}"
     );
 
-    // 2. 有效 PAT 调用成功，触发 Allowed 事件且不含明文令牌
+    // 有效 PAT 调用成功，触发 Allowed 事件且不含明文令牌
     let (status, called) = post_mcp(
         &http,
         Some("pat-hub-allow"),

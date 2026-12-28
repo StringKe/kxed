@@ -1,4 +1,4 @@
-//! 统一 OperationAction 跨入口端到端验收测试：
+//! OperationAction 跨入口端到端验收测试：
 //! 验证同一份 OperationAction 在标准资源页（List/View/Edit/Create）、自定义页（FlyPage/FlyTable）
 //! 与 Schema 嵌入槽位中复用，且单次提交只执行一次、撤权即拒、缺记录拒绝、两步预览与失败保留输入。
 
@@ -269,7 +269,7 @@ async fn operation_action_runs_once_in_view_edit_list_and_blocks_revoked_or_miss
     let method = counters.record_action().method();
     let key = counters.record_action().key(Some("1"));
 
-    // 1. ViewPage：只触发 OperationAction 自己的 handler，不触发 ResourceContract::run_action。
+    // ViewPage：只触发 OperationAction 自己的 handler，不触发 ResourceContract::run_action。
     let mut view = runtime.test("/items/1", alice.clone()).await.unwrap();
     view.assert_see("CheckItemButton");
     view.set(format!("field:{}", modal_field(&key, "note")), "ok")
@@ -279,7 +279,7 @@ async fn operation_action_runs_once_in_view_edit_list_and_blocks_revoked_or_miss
     assert_eq!(counters.handler.load(SeqCst), 1);
     assert_eq!(counters.host_run.load(SeqCst), 0);
 
-    // 2. 失败时保留输入并把字段错误落回 modal_field。
+    // 失败时保留输入并把字段错误落回 modal_field。
     counters.fail_field.store(true, SeqCst);
     let failed = view
         .set(
@@ -299,7 +299,7 @@ async fn operation_action_runs_once_in_view_edit_list_and_blocks_revoked_or_miss
     view.assert_has_errors().assert_see("keep-me");
     counters.fail_field.store(false, SeqCst);
 
-    // 3. 撤权后再次提交被拒绝，handler 不执行。
+    // 撤权后再次提交被拒绝，handler 不执行。
     counters.allow.store(false, SeqCst);
     view.set(format!("field:{}", modal_field(&key, "note")), "denied")
         .call(&method, [json!("1")])
@@ -308,7 +308,7 @@ async fn operation_action_runs_once_in_view_edit_list_and_blocks_revoked_or_miss
     assert_eq!(counters.handler.load(SeqCst), 1);
     counters.allow.store(true, SeqCst);
 
-    // 4. EditPage：复用同一份定义，单次提交只执行 1 次。
+    // EditPage：复用同一份定义，单次提交只执行 1 次。
     let mut edit = runtime.test("/items/1/edit", alice.clone()).await.unwrap();
     edit.set(format!("field:{}", modal_field(&key, "note")), "from-edit")
         .call(&method, [json!("1")])
@@ -317,7 +317,7 @@ async fn operation_action_runs_once_in_view_edit_list_and_blocks_revoked_or_miss
     assert_eq!(counters.handler.load(SeqCst), 2);
     assert_eq!(counters.host_run.load(SeqCst), 0);
 
-    // 5. CreatePage（缺记录）触发 Record 动作被明确拒绝，但嵌入在表单中的 Page 动作自动收集并执行。
+    // CreatePage（缺记录）触发 Record 动作被明确拒绝，但嵌入在表单中的 Page 动作自动收集并执行。
     let mut create = runtime.test("/items/create", alice.clone()).await.unwrap();
     create.assert_see("SlotPing");
     create.call(&method, [json!("1")]).await.unwrap();
@@ -328,7 +328,7 @@ async fn operation_action_runs_once_in_view_edit_list_and_blocks_revoked_or_miss
         .unwrap();
     assert_eq!(counters.handler.load(SeqCst), 3);
 
-    // 6. ListPage：批量动作逐条复核（选 1 成功，含无权 2 拒绝）。
+    // ListPage：批量动作逐条复核（选 1 成功，含无权 2 拒绝）。
     let mut list = runtime.test("/items", alice.clone()).await.unwrap();
     let bulk_method = counters.bulk_action().method();
     list.set("field:$table.items.selected", json!(["1", "2"]))

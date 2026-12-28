@@ -52,7 +52,7 @@ impl SqlTaskStore {
         metrics.opened(opening.elapsed());
         let limit = self.item_limit(mode);
         if matches!(mode, GroupMode::Server { .. }) {
-            // 并发批次按同一顺序取行锁，避免互相等待成环；图结算连带的 child 行不在此序内，残余死锁由回退重做兜底。
+            // 并发批次按同一顺序取行锁，避免互相等待成环；图结算连带的 child 行不在此序内，仍可能出现的死锁靠回退重做处理。
             batch.sort_by_key(lock_order);
         }
         let mut outcomes = Vec::with_capacity(batch.len());

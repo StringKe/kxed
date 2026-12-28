@@ -23,7 +23,7 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
     let app = start().await;
     let handle = app.app().require_state::<IdentityHandle>().unwrap();
 
-    // 1. 通过 Fly 管理员接口开户员工账号（关闭公开自助注册仍可后台开户），再绑定 Passkey 并登录。
+    // 通过 Fly 管理员接口开户员工账号（关闭公开自助注册仍可后台开户），再绑定 Passkey 并登录。
     let fly_accounts = app.app().require_state::<FlyAccounts>().unwrap();
     let admin = fly_accounts.admin().unwrap();
     let staff_id = admin
@@ -81,7 +81,7 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
         .unwrap();
     assert_eq!(pk_sess.user.id, staff.id);
 
-    // 2. Fly 后台登录页、OIDC Discovery、JWKS 与 RFC 9728 受保护资源元数据全部正常。
+    // Fly 后台登录页、OIDC Discovery 与 RFC 9728 受保护资源元数据都返回 200。
     let login_html = app
         .client()
         .get("/account/login")
@@ -106,7 +106,7 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
         .json();
     assert_eq!(pr["resource"], super::MCP_RESOURCE);
 
-    // 3. OIDC 授权客户端准入校验（原有 kxed_sid_staff 会话不变）：未放行客户端被拒，已放行客户端签发授权码。
+    // 用 Passkey 登录得到的 kxed_sid_staff 会话走 OIDC 授权：未放行客户端被拒，已放行客户端签发授权码。
     let staff_cookie = format!("kxed_sid_staff={}", pk_sess.raw_token.expose_secret());
     let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
     let denied = app
@@ -131,7 +131,7 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
     let allowed_loc = allowed.headers().get("location").unwrap().to_str().unwrap();
     assert!(allowed_loc.contains("code="), "{allowed_loc}");
 
-    // 3b. 员工绑定工号后经 Fly 表单登录拿到 SessionPlugin/AuthPlugin Cookie，再走 OIDC 授权直接签发授权码。
+    // 员工绑定工号后经 Fly 表单登录拿到 SessionPlugin/AuthPlugin Cookie，再走 OIDC 授权直接签发授权码。
     handle
         .bind_identity(BindIdentityRequest {
             user_id: staff.id,
@@ -206,7 +206,7 @@ async fn staff_fly_passkey_oidc_and_restricted_mcp_work_together() {
         "Fly session cookie should issue OIDC authorization code, got: {fly_oidc_loc}"
     );
 
-    // 4. 受限 MCP：匿名返回 401 + RFC 9728 WWW-Authenticate；员工 PAT 调用成功，吊销后立即 401。
+    // 受限 MCP：匿名返回 401 + RFC 9728 WWW-Authenticate；员工 PAT 调用成功，吊销后立即 401。
     let list_req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
     let call_req = json!({
         "jsonrpc": "2.0",

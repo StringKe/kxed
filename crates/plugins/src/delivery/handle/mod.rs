@@ -83,12 +83,10 @@ impl DeliveryHandle {
         &self.prefix
     }
 
-    /// 返回配置的对外公共基础 URL。
     pub fn public_base_url(&self) -> Option<&str> {
         self.public_base_url.as_deref()
     }
 
-    /// 返回底层存储接口引用。
     pub fn store(&self) -> &Arc<dyn DeliveryStore> {
         &self.store
     }

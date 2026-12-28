@@ -181,7 +181,7 @@ pub(crate) fn render_dispatch_metrics(output: &mut String) {
     }
 }
 
-/// 信封解不开、名字或 version 对不上一律拒绝，绝不把字节交给 handler：
+/// 信封解不开、名字或 version 对不上一律拒绝，不把字节交给 handler：
 /// 错解一份参数会让业务拿到一个从未被发送过的调用。
 pub(crate) fn invoke_dispatch(
     registration: &'static DispatchRegistration,

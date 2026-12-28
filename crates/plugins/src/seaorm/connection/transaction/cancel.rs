@@ -119,7 +119,7 @@ pub(super) async fn cleanup_transaction(
     }
 
     // 无法证明取消在途语句后服务端无残余锁（如 TiDB）：先显式 ROLLBACK 释放已持前置锁，
-    // 再隔离连接并终止服务端会话、确认会话退出后回报 Isolated，绝不回报 Confirmed。
+    // 再隔离连接并终止服务端会话，回报 Isolated（`session_terminated` 记是否确认会话退出），不回报 Confirmed。
     if in_flight_query && !session.can_confirm_after_cancel() {
         let rem = deadline.saturating_duration_since(Instant::now());
         if rem.is_zero() {

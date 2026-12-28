@@ -133,7 +133,7 @@ impl NshTables {
     }
 }
 
-/// Native Shell 服务端持久化存储契约（Trait 一等公民，宿主可用内存、默认 SQL、业务自有表或对象存储完全替换）。
+/// Native Shell 服务端持久化存储契约（宿主可用内存、默认 SQL、业务自有表或对象存储完全替换）。
 pub trait NshStore: Send + Sync + 'static {
     /// 是否为进程内存储（例如 [`MemoryNshStore`]）；多进程拓扑下由 `object_store` 本地数据面守卫拦截。
     fn is_process_local(&self) -> bool {

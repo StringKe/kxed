@@ -47,7 +47,7 @@ pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
     }
 }
 
-/// 调用方放弃后，自建池里排队的 BEGIN 必须在调用方期限结束，否则续租与结算排在这些占位后面等满 `connect_timeout`。
+/// 调用方放弃后，自建池里排队的 BEGIN 必须在调用方期限结束，否则续租与结算排在它们后面等满 `connect_timeout`。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
 async fn abandoned_admissions_leave_no_begin_queued_on_the_pool() {

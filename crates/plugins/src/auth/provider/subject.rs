@@ -181,7 +181,7 @@ impl ClientAccessDecision {
     }
 }
 
-/// 主体吊销状态条目（供 Back-Channel 兜底端点批量返回）。
+/// 主体吊销状态条目（供 Back-Channel 回退端点批量返回）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubjectRevocationStatus {
     /// 主体当前是否处于活跃状态（停用、锁定、离职或不存在时为 `false`）。
@@ -233,7 +233,7 @@ pub trait OAuthSubjectSource: Send + Sync + 'static {
         Box::pin(async { Ok(ClientAccessDecision::Allow) })
     }
 
-    /// 批量查询主体的活跃状态、撤销水位与可选应用角色（供 Back-Channel 兜底状态端点调用）。
+    /// 批量查询主体的活跃状态、撤销水位与可选应用角色（供 Back-Channel 回退端点调用）。
     /// 默认按 `load_subject_claims` 逐条回落检查是否活跃；宿主可覆写以提供单次批量查询与水位/角色。
     fn load_revocation_statuses<'a>(
         &'a self,

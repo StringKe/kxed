@@ -146,12 +146,10 @@ impl<T: Clone + Send + 'static> BatchIngester<T> {
         }
     }
 
-    /// 返回当前句柄绑定的管道名称。
     pub fn name(&self) -> &str {
         self.runtime.name()
     }
 
-    /// 返回该管道是否已进入停机排空状态。
     pub fn is_draining(&self) -> bool {
         self.runtime.is_draining()
     }

@@ -12,7 +12,7 @@ pub enum WebhookAuthDecision {
     Allow,
     /// 订阅或目标授权已吊销：禁止发出请求，立即移入死信终态且不重试。
     Revoked { reason: String },
-    /// 鉴权源暂不可用（如数据库短暂波动）：按指定退避重排并阻塞同道后续记录，绝不误判为吊销。
+    /// 鉴权源暂不可用（如数据库短暂波动）：按指定退避重排并阻塞同道后续记录，不按吊销处理。
     Defer {
         retry_after: Duration,
         reason: String,

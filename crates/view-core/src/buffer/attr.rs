@@ -126,7 +126,8 @@ impl PartialEq<AttrStr> for String {
     }
 }
 
-/// 动态属性展开包（支持 `..attrs` 语法与第三方插件动态注入属性），内部使用 `SmallVec` + `Cow<'static, str>` 零堆分配存储，写出时强制执行安全校验与转义。
+/// 动态属性展开包（支持 `..attrs` 语法与第三方插件动态注入属性），内部用 `SmallVec`（内联 4 项）与
+/// `Cow<'static, str>` 存储，写出时强制执行安全校验与转义。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AttrBag {
     entries: SmallVec<[(AttrStr, Option<AttrStr>); 4]>,

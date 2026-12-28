@@ -46,7 +46,7 @@ fn effective_bind_for_role_skips_worker_by_default_and_honors_listen_in_worker()
 
 #[tokio::test]
 async fn worker_role_skips_mesh_bind_and_keeps_outbound_peer_dialers_active() {
-    // 1. 启动对端 hub 监听真实回环端口并注册 RPC 处理器。
+    // 启动对端 hub 监听真实回环端口并注册 RPC 处理器。
     let hub_cfg = base_mesh_config(Some("127.0.0.1:0"));
     let mut hub = PluginHarness::new()
         .config_override("app.slug", "hub")
@@ -65,8 +65,8 @@ async fn worker_role_skips_mesh_bind_and_keeps_outbound_peer_dialers_active() {
         .expect("hub binds mesh listener")
         .0;
 
-    // 2. worker 共用包含冲突/不可绑定 mesh.bind 的配置（listen_in_worker = false）：
-    //    既不尝试绑定已占用端口，也不尝试绑定本机不存在的私网 IP，但出站拨号器正常连通 hub。
+    // worker 共用包含冲突/不可绑定 mesh.bind 的配置（listen_in_worker = false）：
+    // 既不尝试绑定已占用端口，也不尝试绑定本机不存在的私网 IP，但出站拨号器正常连通 hub。
     for shared_bind in [hub_addr.to_string(), "10.61.0.124:28012".to_owned()] {
         let mut peers = BTreeMap::new();
         peers.insert(

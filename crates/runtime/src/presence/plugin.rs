@@ -73,7 +73,6 @@ pub struct PresencePlugin {
 }
 
 impl PresencePlugin {
-    /// 创建默认在线状态插件实例。
     pub fn new() -> Self {
         Self::default()
     }

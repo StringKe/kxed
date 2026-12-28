@@ -58,7 +58,6 @@ impl SchemaSlot {
         }
     }
 
-    /// 空插槽，不输出任何节点。
     pub fn empty() -> Self {
         Self {
             render: Arc::new(|_, _| {}),

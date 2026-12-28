@@ -1,4 +1,5 @@
-//! 统一对外业务 API 错误格式化器：一次注册，HTTP REST / JSON-RPC / MCP 三出口共用，
+//! 对外业务 API 错误格式化器，HTTP REST / JSON-RPC / MCP 三出口共用 [`ErrorFormatter`]：
+//! JSON-RPC 与 MCP 读取 `AppState` 里注册的实例，HTTP 使用挂在路由上的实例。
 //! 内部传输（Livecell、`/_rpc`、Fabric、HTML 错误页）不受影响，仍走标准 [`ErrorBody`]。
 
 use super::ErrorBody;
@@ -24,7 +25,7 @@ pub enum ErrorSurface {
     Mcp,
 }
 
-/// 挂在请求扩展上的统一操作标识（如幂等层生成的 64 位时间有序 `operation_id`），供错误格式化器零耦合读取。
+/// 挂在请求扩展上的操作标识（如幂等层生成的 64 位时间有序 `operation_id`），供错误格式化器读取。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationId(Arc<str>);
 
@@ -49,7 +50,7 @@ pub struct ErrorFormatCtx<'a> {
     pub request_extensions: Option<&'a Extensions>,
 }
 
-/// 统一对外业务 API 错误格式化器（HTTP REST / JSON-RPC / MCP 三出口共用）。
+/// 对外业务 API 错误格式化器（HTTP REST / JSON-RPC / MCP 三出口共用）。
 pub trait ErrorFormatter: Send + Sync + 'static {
     /// 渲染核心错误对象（JSON-RPC 放进 `error.data`，MCP 放进 `structuredContent.error`）；
     /// 返回 `None` 时回退框架默认格式。
@@ -95,7 +96,7 @@ impl Deref for SharedErrorFormatter {
     }
 }
 
-/// 按统一优先级解析 `operation_id`：`ErrorBody.details["operation_id"]` -> 请求扩展 [`OperationId`] -> `idempotency-operation-id` 响应头。
+/// 按优先级解析 `operation_id`：`ErrorBody.details["operation_id"]` -> 请求扩展 [`OperationId`] -> `idempotency-operation-id` 响应头。
 pub fn resolve_operation_id<'a>(
     body: &'a ErrorBody,
     request_extensions: Option<&'a Extensions>,

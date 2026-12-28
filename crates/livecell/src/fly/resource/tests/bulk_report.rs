@@ -1,4 +1,4 @@
-//! P1-10：自定义批量动作在框架拥有真实逐条结果时反馈成功计数与失败明细，并保持旧 ResourceContract 与普通 procedure JSON 兼容。
+//! 自定义批量动作在框架拿到真实逐条结果时反馈成功计数与失败明细，并兼容不带 `BulkReport` 的 `ResourceError` 与普通 procedure JSON。
 
 use super::derived::morphed;
 use crate::fly::resource::{
@@ -199,7 +199,7 @@ async fn bulk_action_reports_real_partial_stop_and_rollback_without_guessing_pla
         .await
         .unwrap();
 
-    // 1. 逐条执行三行：第 1 条成功、第 2 条失败、第 3 条未尝试。
+    // 逐条执行三行：第 1 条成功、第 2 条失败、第 3 条未尝试。
     items.set_outcome(Err(
         ResourceError::not_found("Gone").with_bulk_report(BulkReport::stopped_at(1, "2", 1))
     ));
@@ -216,7 +216,7 @@ async fn bulk_action_reports_real_partial_stop_and_rollback_without_guessing_pla
         .assert_see(">Two<")
         .assert_see(">Three<");
 
-    // 2. 整批事务回滚：明确提示未修改任何记录。
+    // 整批事务回滚：提示未修改任何记录。
     items
         .set_outcome(Err(ResourceError::conflict("Conflict")
             .with_bulk_report(BulkReport::rolled_back_at("3", 0))));
@@ -230,7 +230,7 @@ async fn bulk_action_reports_real_partial_stop_and_rollback_without_guessing_pla
         "Rolled back at record 3. No records were changed. Conflict"
     ));
 
-    // 3. 反例：旧 ResourceContract 返回普通 ResourceError（无 BulkReport）时不猜测计数。
+    // 反例：ResourceContract 返回普通 ResourceError（无 BulkReport）时不猜测计数。
     let mut plain_page = runtime
         .test("/bulk-items", Viewer::anonymous())
         .await

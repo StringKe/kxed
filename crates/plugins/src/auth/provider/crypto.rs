@@ -17,7 +17,6 @@ pub fn hash_secret(secret: &str) -> String {
     const_hex::encode(digest)
 }
 
-/// 常数时间字节串相等校验。
 pub fn is_constant_time_eq(left: &str, right: &str) -> bool {
     kxed_utils::codec::is_constant_time_eq(left.as_bytes(), right.as_bytes())
 }

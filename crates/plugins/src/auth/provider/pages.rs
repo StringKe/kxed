@@ -26,7 +26,6 @@ impl OAuthPageResponse {
     }
 }
 
-/// 渲染 OAuth 同意屏幕的上下文。
 pub struct ConsentRenderCtx<'a> {
     pub headers: &'a HeaderMap,
     pub raw_uri: &'a str,
@@ -34,7 +33,6 @@ pub struct ConsentRenderCtx<'a> {
     pub prompt: &'a ConsentPrompt,
 }
 
-/// 渲染 OIDC 登出确认页的上下文。
 pub struct LogoutConfirmRenderCtx<'a> {
     pub headers: &'a HeaderMap,
     pub raw_uri: &'a str,

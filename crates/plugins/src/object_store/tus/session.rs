@@ -61,7 +61,7 @@ pub trait TusSessionLock: Send {
     async fn release(self: Box<Self>) -> Result<(), TusError>;
 }
 
-/// TUS 上传会话与分布式写锁存储抽象，默认实现 [`CacheTusSessionStore`] 统一兼容 Memory 与 Redis 集群。
+/// TUS 上传会话与分布式写锁存储抽象，默认实现 [`CacheTusSessionStore`] 兼容 Memory 与 Redis 集群。
 #[async_trait]
 pub trait TusSessionStore: Send + Sync + 'static {
     /// 创建新会话并登记过期索引；`upload_id` 已存在返回 `Ok(false)`。

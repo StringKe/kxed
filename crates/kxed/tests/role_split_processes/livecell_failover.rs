@@ -158,7 +158,7 @@ async fn spawn_web(dir: &Path, name: &str, db: &Path) -> crate::support::Process
 }
 
 /// 场景 D：无 Fabric 集群下启动 `web-1` 与 `web-2`（共享 `app.key`、`livecell.recovery = auto`）。
-/// 依赖 `livecell-recovery` 修复后，`web-1` SIGTERM 停机后携带原 page/form 快照切到 `web-2`，
+/// `web-1` SIGTERM 停机后携带原 page/form 快照切到 `web-2`，
 /// `connect` 返回 `Effect::Remount { reason: gone }`，`remount` 原地重建并恢复表单态。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn scenario_d_two_web_processes_recover_livecell_form_without_fabric() {
@@ -169,7 +169,7 @@ async fn scenario_d_two_web_processes_recover_livecell_form_without_fabric() {
     let web2 = spawn_web(dir.path(), "lc-web-2", &db).await;
     assert_ne!(web1.pid(), web2.pid());
 
-    // 1. 在 `web-1` 挂载表单页并验证 `livecell.recovery = auto` 已自动产出 `data-livecell-restore`。
+    // 在 `web-1` 挂载表单页并验证 `livecell.recovery = auto` 已自动产出 `data-livecell-restore`。
     let initial = http_request(web1.http(), "GET", "/form", None, None).await;
     assert_eq!(initial.status, 200, "GET /form: {}", initial.body);
     assert!(
@@ -182,7 +182,7 @@ async fn scenario_d_two_web_processes_recover_livecell_form_without_fabric() {
     let session_cookie = initial.set_cookie("kxed_livecell_session");
     let mounted = MountedPageTokens::parse(&initial.body);
 
-    // 2. 在 `web-1` 上更新表单字段，模拟用户已填写但未提交的表单草稿。
+    // 在 `web-1` 上更新表单字段，模拟用户已填写但未提交的表单草稿。
     let update_req = json!({
         "version": 1,
         "connection": mounted.connection,
@@ -211,10 +211,9 @@ async fn scenario_d_two_web_processes_recover_livecell_form_without_fabric() {
     let updated_json: Value = serde_json::from_str(&updated.body).expect("update json");
     assert_eq!(updated_json["revision"], 1);
 
-    // 3. SIGTERM 优雅停掉 `web-1`。
     web1.stop_gracefully().await;
 
-    // 4. 浏览器带着 `web-1` 的旧 page 向 `web-2` 发起 WS `connect`，验证返回 `Effect::Remount { reason: "gone" }`。
+    // 浏览器带着 `web-1` 的旧 page 向 `web-2` 发起 WS `connect`，验证返回 `Effect::Remount { reason: "gone" }`。
     let ws_url = format!("ws://{}/_livecell", web2.http());
     let (mut socket, _) = tokio_tungstenite::connect_async(&ws_url)
         .await
@@ -251,7 +250,7 @@ async fn scenario_d_two_web_processes_recover_livecell_form_without_fabric() {
     assert_eq!(signal["effects"][0]["reason"], "gone", "{signal}");
     let _ = socket.close(None).await;
 
-    // 5. 浏览器按收到的 Remount 信号带着原表单快照向 `web-2` 发起 `kind = "remount"` POST。
+    // 浏览器按收到的 Remount 信号带着原表单快照向 `web-2` 发起 `kind = "remount"` POST。
     let remount_req = json!({
         "version": 1,
         "connection": mounted.connection,
@@ -306,7 +305,7 @@ async fn scenario_d_two_web_processes_recover_livecell_form_without_fabric() {
         "remounted HTML must restore form fields in place: {morphed_html}"
     );
 
-    // 6. 在 `web-2` 上用恢复后的新 page 调用 `save`，确认组件状态与 `field_store` 完整可用。
+    // 在 `web-2` 上用恢复后的新 page 调用 `save`，确认组件状态与 `field_store` 完整可用。
     let new_cookie = remounted
         .set_cookie("kxed_livecell_session")
         .or(session_cookie);

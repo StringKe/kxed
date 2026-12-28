@@ -51,7 +51,7 @@ impl CacheTables {
         Ok(tables)
     }
 
-    /// 按统一前缀派生四张表名（如 `"app"` 或 `"app_"` -> `app_cache_entries`、`app_cache_locks`、`app_cache_meta`、`app_cache_sorted_sets`）。
+    /// 按前缀派生四张表名（如 `"app"` 或 `"app_"` -> `app_cache_entries`、`app_cache_locks`、`app_cache_meta`、`app_cache_sorted_sets`）。
     pub fn with_prefix(prefix: &str) -> Result<Self, String> {
         let map = |field: &str, suffix: &str| {
             prefixed_table_name(prefix, suffix)

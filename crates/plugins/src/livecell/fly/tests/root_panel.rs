@@ -95,14 +95,14 @@ async fn root_mounted_panel_coexists_with_api_account_and_sub_panels() {
 
     let router = running.http().expect("http router");
 
-    // 1) 同级 /api/ping 正常响应，不被根路径 Panel 吞掉
+    // 同级 /api/ping 正常响应，不被根路径 Panel 吞掉
     let ping = router
         .clone()
         .call_oneshot(Request::get("/api/ping").body(Body::empty()).unwrap())
         .await;
     assert_eq!(ping.status(), StatusCode::OK);
 
-    // 2) 未登录 GET / 跳转到 /account/login?return_to=%2F
+    // 未登录 GET / 跳转到 /account/login?return_to=%2F
     let anon = router
         .clone()
         .call_oneshot(
@@ -120,7 +120,7 @@ async fn root_mounted_panel_coexists_with_api_account_and_sub_panels() {
         Some("/account/login?return_to=%2F")
     );
 
-    // 3) 登录后落地 `/`、访问 `/users`、`/tokens` 与 `/account/tokens` 互不冲突
+    // 登录后访问 `/`、`/users`、`/tokens` 与 `/account/tokens` 互不冲突
     let mut browser = Browser {
         router: router.clone(),
         cookie: None,
@@ -157,7 +157,7 @@ async fn root_mounted_panel_coexists_with_api_account_and_sub_panels() {
         account_tokens.html
     );
 
-    // 4) 多 Panel 共存：/account/profile?return_to=/ops 继承 Ops Console 而非 Root Console
+    // 多 Panel 共存：/account/profile?return_to=/ops 继承 Ops Console 而非 Root Console
     let ops_profile = browser.get("/account/profile?return_to=%2Fops").await;
     assert_eq!(ops_profile.status, StatusCode::OK, "{}", ops_profile.html);
     assert!(

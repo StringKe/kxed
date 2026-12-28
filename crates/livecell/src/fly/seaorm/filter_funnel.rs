@@ -118,7 +118,7 @@ impl FunnelOutcome {
         )
     }
 
-    /// 去重并校验上限后产出链式收窄集合：为空立即短路，超 `max_ids` 返回防爆仓错误，连续同列阶段自动取交集。
+    /// 去重并校验上限后产出链式收窄集合：为空立即短路，超 `max_ids` 返回错误，连续同列阶段自动取交集。
     pub fn narrow<C, T, I>(
         column: C,
         values: I,

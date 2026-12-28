@@ -17,7 +17,7 @@ pub const ACTION_CONFIRM_REVOKE: &str = "confirm_revoke";
 pub const ACTION_DISMISS_TOKEN: &str = "dismiss_token";
 pub const ACTION_RETRY: &str = "retry";
 
-/// 个人 API Token 自助管理 Livecell 页面组件：一次性明文仅驻留在当次内存状态中，绝不写入 `schema_state()`。
+/// 个人 API Token 自助管理 Livecell 页面组件：一次性明文仅驻留在当次内存状态中，不写入 `schema_state()`。
 pub struct ApiTokensPage {
     pub(super) service: SharedApiTokenService,
     pub(super) abilities: Arc<[AbilityOption]>,

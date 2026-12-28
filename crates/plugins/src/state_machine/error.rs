@@ -10,11 +10,9 @@ pub enum StateMachineError {
     #[error("invalid state machine definition: {0}")]
     InvalidDefinition(String),
 
-    /// 实体实例不存在。
     #[error("state machine instance not found: {machine}/{entity_id}")]
     NotFound { machine: String, entity_id: String },
 
-    /// 实体实例已存在。
     #[error("state machine instance already exists: {machine}/{entity_id}")]
     AlreadyExists { machine: String, entity_id: String },
 
@@ -29,7 +27,6 @@ pub enum StateMachineError {
         event: String,
     },
 
-    /// 转移守卫条件拒绝本次流转。
     #[error("transition guard rejected {machine}/{entity_id} on `{from}` -> `{event}`: {reason}")]
     GuardRejected {
         machine: String,
@@ -78,7 +75,6 @@ pub enum StateMachineError {
     #[error("state machine backend does not support operation: {0}")]
     Unsupported(String),
 
-    /// 底层存储适配器错误。
     #[error(transparent)]
     Store(#[from] StoreError),
 }

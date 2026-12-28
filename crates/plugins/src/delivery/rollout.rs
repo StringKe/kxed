@@ -47,7 +47,7 @@ impl DeliveryRollout {
         }
     }
 
-    /// 按命中结果在候选版本与兜底版本间二选一。
+    /// 按命中结果在候选版本与回退版本间二选一。
     pub fn select<'a, T>(&self, subject: &str, candidate: &'a T, fallback: &'a T) -> &'a T {
         if self.matches(subject) {
             candidate

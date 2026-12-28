@@ -98,7 +98,7 @@ async fn standalone_plugin_full_lifecycle_and_state_machine_ops() {
 
 #[tokio::test]
 async fn cluster_config_without_persistent_store_or_invalid_node_id_fails_closed() {
-    // 1. 多节点模式未配置 data_dir 且未注入自定义 LogStore 必须 fail-closed
+    // 多节点模式未配置 data_dir 且未注入自定义 LogStore 必须 fail-closed
     let missing_store = ConsensusConfig::cluster(
         1,
         SocketAddr::from(([127, 0, 0, 1], 19001)),
@@ -119,7 +119,7 @@ async fn cluster_config_without_persistent_store_or_invalid_node_id_fails_closed
         "unexpected error: {err}"
     );
 
-    // 2. node_id = 0 非法，必须 fail-closed
+    // node_id = 0 非法，必须 fail-closed
     let invalid_id = ConsensusConfig::cluster(
         0,
         SocketAddr::from(([127, 0, 0, 1], 19001)),
@@ -137,7 +137,7 @@ async fn cluster_config_without_persistent_store_or_invalid_node_id_fails_closed
         "unexpected error: {err}"
     );
 
-    // 3. 多节点模式缺少 consensus.psk 必须 fail-closed
+    // 多节点模式缺少 consensus.psk 必须 fail-closed
     let missing_psk = ConsensusConfig::cluster(
         1,
         SocketAddr::from(([127, 0, 0, 1], 19001)),

@@ -83,7 +83,6 @@ impl OAuthProviderPlugin {
         /// 编程式注入签名密钥集（优先级高于配置中的 `signing_key` / `previous_signing_keys`）。
         #[must_use]
         with_signing_keys(keys: SigningKeySet) => signing_keys = Some(keys);
-        /// 注入自定义审计事件接收器。
         #[must_use]
         with_audit_sink(sink: Arc<dyn OAuthAuditSink>) => audit = Some(sink);
     }
@@ -105,7 +104,7 @@ impl OAuthProviderPlugin {
         self
     }
 
-    /// 为 Back-Channel 兜底状态查询端点额外挂载一个兼容路径（例如 `"/api/internal/oidc/revocation-status"`）。
+    /// 为 Back-Channel 回退端点（吊销状态查询）额外挂载一个兼容路径（例如 `"/api/internal/oidc/revocation-status"`）。
     #[must_use]
     pub fn with_revocation_status_path(mut self, path: impl Into<String>) -> Self {
         self.revocation_status_path = Some(path.into());

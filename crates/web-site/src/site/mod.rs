@@ -18,12 +18,10 @@ use std::sync::Arc;
 pub struct HostCaptures(Arc<BTreeMap<String, String>>);
 
 impl HostCaptures {
-    /// 从键值对构造只读主机捕获集合。
     pub fn new(params: BTreeMap<String, String>) -> Self {
         Self(Arc::new(params))
     }
 
-    /// 读取指定参数名的捕获值。
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0.get(name).map(String::as_str)
     }
@@ -33,12 +31,10 @@ impl HostCaptures {
         self.0.iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
-    /// 捕获参数数量。
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
-    /// 是否未捕获到任何主机参数。
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -155,7 +151,6 @@ pub struct SiteTemplatePolicy {
 }
 
 impl SiteTemplatePolicy {
-    /// 是否未声明任何模板覆写。
     pub fn is_empty(&self) -> bool {
         self.namespace.is_none() && self.error_pages.is_none()
     }
@@ -258,7 +253,6 @@ impl SitePolicy {
         self
     }
 
-    /// 设置本站点或路径组的模板命名空间。
     pub fn with_template_namespace(mut self, namespace: impl Into<String>) -> Self {
         let value = namespace.into();
         let trimmed = value.trim();
@@ -274,7 +268,6 @@ impl SitePolicy {
         self
     }
 
-    /// 是否与全默认空策略等价。
     pub fn is_default(&self) -> bool {
         self.auth == SiteAuthPolicy::Default
             && self.session == SiteSessionPolicy::Default
@@ -298,7 +291,6 @@ impl SitePolicy {
         }
     }
 
-    /// 从请求扩展读取已解析的站点策略。
     pub fn from_extensions(extensions: &Extensions) -> Option<&Arc<Self>> {
         extensions.get::<Arc<Self>>()
     }

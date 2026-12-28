@@ -118,7 +118,7 @@ impl PluginRun {
         self.tasks.token()
     }
 
-    /// 进程级后台任务排空协调句柄：统一对接 `/drain/tasks` 暂停/恢复与停机，供 `spawn_worker` 循环协作暂停与跟踪活跃批次。
+    /// 进程级后台任务排空协调句柄：对接 `/drain/tasks` 暂停/恢复与停机，供 `spawn_worker` 循环协作暂停与跟踪活跃批次。
     pub fn background_drain(&self) -> crate::plugin::BackgroundDrain {
         self.state
             .get::<crate::plugin::BackgroundDrain>()
@@ -193,7 +193,7 @@ impl PluginRun {
     }
 
     /// 启动受管协作批次循环 worker：基于 [`Self::spawn_worker`]（在 `web` 角色或关闭后台工作时自动跳过），
-    /// 统一组合全图 `activation` 等待、`PluginStopToken` 停机、`BackgroundDrain` 预排空暂停/恢复与 `in_flight` 追踪，
+    /// 组合全图 `activation` 等待、`PluginStopToken` 停机、`BackgroundDrain` 预排空暂停/恢复与 `in_flight` 追踪，
     /// 以及固定延时或定频 `Skip` 调度；等待期间不计 `in_flight`，停机后不领新批次。
     pub fn spawn_batch_worker<F, Fut, Out>(
         &self,

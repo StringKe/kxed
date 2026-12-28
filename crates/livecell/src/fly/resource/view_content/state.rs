@@ -1,4 +1,4 @@
-//! 详情页 `view_content` 运行时状态：管理激活主题、同主题内多张子表懒加载、事件精准路由、URL 同步与父子变更联动刷新。
+//! 详情页 `view_content` 运行时状态：管理激活主题、同主题内多张子表懒加载、事件路由、URL 同步与父子变更联动刷新。
 
 use super::query::{resolve_active_tab, target_matches_relation};
 use super::{

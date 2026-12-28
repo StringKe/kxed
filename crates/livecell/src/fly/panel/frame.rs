@@ -117,7 +117,8 @@ pub struct FrameVisit {
     pub return_to: String,
 }
 
-/// `PanelFrame` 渲染产出的外壳视图：携带 HTML 字符串与全部去重 CSS/JS 资产，实现 [`RenderSsr`] 以便直通 `Layout::static_document` 且零资产丢失。
+/// `PanelFrame` 渲染产出的外壳视图：携带 HTML 字符串与全部去重 CSS/JS 资产，实现 [`RenderSsr`]，
+/// 可直接传给 `Layout::static_document` 且不丢资产。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PanelFrameView {
     html: String,

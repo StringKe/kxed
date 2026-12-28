@@ -258,7 +258,7 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
         "expected hydrate manifest in document: {doc_html}"
     );
 
-    // Trigger 3 increments -> emits Effect::Patch with seq 1, 2, 3 (history keeps last 2: seq 2 & 3)
+    // 自增 3 次，发出 seq 1、2、3 的 Effect::Patch（历史环只留最后 2 条：seq 2 和 3）
     for step in 0..3u64 {
         let resp = runtime
             .handle(
@@ -285,7 +285,7 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
         }
     }
 
-    // Reconnect with last_applied_seq = 1 (in-window) -> replays seq 2 and 3
+    // 以 last_applied_seq = 1（窗口内）重连，重放 seq 2 和 3
     let mut in_window = connect_command(&mounted, "reconnect-in-window");
     in_window.revision = 3;
     in_window.last_applied_seq = Some(1);
@@ -303,7 +303,7 @@ async fn view_snapshot_emits_incremental_patch_hydrate_manifest_and_reconnect_re
         Effect::Patch { frame, .. } if frame.base_seq == 2 && frame.next_seq == 3
     ));
 
-    // Reconnect with last_applied_seq = 0 (evicted) -> falls back to PatchOp::FullSync
+    // 以 last_applied_seq = 0（已淘汰）重连，回退 PatchOp::FullSync
     let mut lagged = connect_command(&mounted, "reconnect-lagged");
     lagged.revision = 3;
     lagged.last_applied_seq = Some(0);
@@ -396,7 +396,7 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
         mounted.hydrate
     );
 
-    // 1. Single-field text update (with HTML special chars) -> emits tiny Effect::Patch
+    // 单字段文本更新（含 HTML 特殊字符），发出很小的 Effect::Patch
     let mut rename = command(&mounted, "set_title", "rename-1", 0);
     rename.calls[0].params = vec![serde_json::json!({"value": "Q4 <Roadmap> & \"Notes\""})];
     let patch_resp = runtime.handle(rename, &viewer).await.unwrap();
@@ -423,7 +423,7 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
         other => panic!("expected Effect::Patch, got {other:?}"),
     }
 
-    // 2. Conditional branch toggle (@if banner) -> emits targeted ReplaceBlock patch instead of 20KB Morph
+    // 切换条件分支（@if banner），发出定向的 ReplaceBlock 补丁而不是 20KB 的 Morph
     let toggle = command(&mounted, "toggle_banner", "toggle-1", 1);
     let block_resp = runtime.handle(toggle, &viewer).await.unwrap();
     match &block_resp.effects[0] {
@@ -442,7 +442,7 @@ async fn view_component_without_snapshot_auto_patches_single_field_and_falls_bac
         other => panic!("expected Effect::Patch with ReplaceBlock on @if toggle, got {other:?}"),
     }
 
-    // 3. Subsequent single-field update -> resumes Effect::Patch seamlessly (base_seq=2 -> next_seq=3)
+    // 之后的单字段更新继续走 Effect::Patch（base_seq=2 -> next_seq=3）
     let mut rename2 = command(&mounted, "set_title", "rename-2", 2);
     rename2.calls[0].params = vec![serde_json::json!({"value": "Final Title"})];
     let patch_resp2 = runtime.handle(rename2, &viewer).await.unwrap();

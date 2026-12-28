@@ -143,7 +143,6 @@ impl<T: Into<Body>> IntoResponse for Html<T> {
     }
 }
 
-/// HTTP 重定向响应。
 #[derive(Clone, Debug)]
 pub struct Redirect {
     status: StatusCode,

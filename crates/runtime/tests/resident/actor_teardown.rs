@@ -17,7 +17,7 @@ mod support;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
 
-/// `deactivate_timeout` 取满量程：这几条用例要证明的是「框架强制取消」，不是「业务的收尾超时自己救了场」。
+/// `deactivate_timeout` 取满量程：这几条用例要证明框架强制取消任务，而不是业务的收尾超时到期。
 fn teardown_settings() -> ResidentSettings {
     ResidentSettings {
         call_timeout: Duration::from_secs(30),

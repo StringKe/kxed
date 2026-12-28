@@ -61,7 +61,7 @@ impl TaskService {
                     error => TaskSubmitError::Storage(error),
                 })
             })?;
-        // 调用方提交前领取读不到这条记录；提前唤醒只多一次空领取，提交后的到期仍由轮询兜底。
+        // 调用方提交前领取读不到这条记录；提前唤醒只多一次空领取，提交后到期仍靠轮询领取。
         durable.signals.admitted_due(T::MODE, due);
         #[cfg(feature = "testing")]
         crate::task::testing::submitted_within(id, recorded);

@@ -34,7 +34,7 @@ async fn boot_store_mode(
         .unwrap()
 }
 
-/// 真实旧版 `SessionPlugin`（signed / private）产出 Set-Cookie -> 新版纯 `cookie 0.18` 读取与安全边界校验。
+/// `SessionPlugin`（signed / private）产出 Set-Cookie -> 纯 `cookie 0.18` 读取与安全边界校验。
 #[tokio::test]
 async fn legacy_session_plugin_to_native_cookie_signed_and_private() {
     let current_app_key = fixed_app_key(11);
@@ -62,7 +62,6 @@ async fn legacy_session_plugin_to_native_cookie_signed_and_private() {
             );
         }
 
-        // 新版纯 cookie 0.18 从真实 Set-Cookie 解出 session id
         let req_header = format!("theme=dark; {pair}; lang=zh");
         let recovered = native_read_cookie(&native_key, private, &req_header, "id")
             .expect("native cookie 0.18 must read legacy SessionPlugin cookie");
@@ -91,7 +90,7 @@ async fn legacy_session_plugin_to_native_cookie_signed_and_private() {
     }
 }
 
-/// 真实旧版 `SessionPlugin`（无状态 `backend = "cookie"`）产出 Set-Cookie -> 新版纯 `cookie 0.18` + `CookieSessionCipher` 解封。
+/// `SessionPlugin`（无状态 `backend = "cookie"`）产出 Set-Cookie -> 纯 `cookie 0.18` + `CookieSessionCipher` 解封。
 #[tokio::test]
 async fn legacy_session_plugin_to_native_cookie_stateless_backend() {
     let mut running = boot_stateless(21, &[]).await;
@@ -140,7 +139,8 @@ async fn legacy_session_plugin_to_native_cookie_stateless_backend() {
     running.shutdown().await.unwrap();
 }
 
-/// 多密钥轮换（`previous_keys`）：signed、private 与无状态 cookie 后端重签后与新版纯 `cookie 0.18` 双向互认。
+/// 多密钥轮换（`previous_keys`）：signed、private 与无状态 cookie 后端重签后，凭新密钥即可读出。
+/// signed 与 private 另验证 `SessionPlugin` 能读出纯 `cookie 0.18` 用旧密钥签发的 Cookie 并重签。
 #[tokio::test]
 async fn legacy_key_rotation_reissue_and_native_interop() {
     let old_app_key = fixed_app_key(31);
@@ -148,7 +148,6 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
     let old_native_key = derive_native_cookie_key(&old_app_key);
     let new_native_key = derive_native_cookie_key(&new_app_key);
 
-    // 1. 存库模式（signed + private）轮换重签
     for (mode, private) in [("signed", false), ("private", true)] {
         let store = MemorySessionStore::new(16, 16);
         let mut before = boot_store_mode(&store, mode, 31, &[]).await;
@@ -181,7 +180,7 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
             None
         );
 
-        // 反方向轮换：新版用 old_key 签发 -> 真实旧版轮换实例读出并重签为 new_key
+        // 反方向轮换：纯 cookie 0.18 用 old_key 签发 -> SessionPlugin 轮换实例读出并重签为 new_key
         let native_old = cookie_pair(&native_issue_cookie(
             &old_native_key,
             private,
@@ -201,7 +200,6 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
         rotated.shutdown().await.unwrap();
     }
 
-    // 2. 无状态 cookie 后端轮换重签
     let mut before = boot_stateless(31, &[]).await;
     let first = before
         .http()
@@ -242,13 +240,12 @@ async fn legacy_key_rotation_reissue_and_native_interop() {
     rotated.shutdown().await.unwrap();
 }
 
-/// 反方向（新版纯 `cookie 0.18` 签发 -> 真实旧版 `SessionPlugin` 读）：验证混跑与回滚不掉登录。
+/// 反方向（纯 `cookie 0.18` 签发 -> `SessionPlugin` 读）：验证混跑与回滚不掉登录。
 #[tokio::test]
 async fn native_cookie_issued_to_legacy_session_plugin_round_trip() {
     let app_key = fixed_app_key(41);
     let native_key = derive_native_cookie_key(&app_key);
 
-    // 1. 存库模式（signed + private）
     for (mode, private) in [("signed", false), ("private", true)] {
         let store = MemorySessionStore::new(16, 16);
         let id = Id::default();
@@ -284,7 +281,6 @@ async fn native_cookie_issued_to_legacy_session_plugin_round_trip() {
         running.shutdown().await.unwrap();
     }
 
-    // 2. 无状态 cookie 后端
     let cipher = CookieSessionCipher::new(CookieSessionKeys {
         current: app_key,
         previous: Vec::new(),

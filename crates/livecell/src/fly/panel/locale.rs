@@ -55,7 +55,7 @@ impl LocaleSwitcher {
         self
     }
 
-    /// 按应用 `slug` 派生静态兜底 Cookie 名（`<slug>_locale`）；Livecell 页面默认已由服务端 `/locale` 端点写入同名前缀 Cookie。
+    /// 按应用 `slug` 派生静态回退 Cookie 名（`<slug>_locale`）；Livecell 页面默认已由服务端 `/locale` 端点写入同名前缀 Cookie。
     pub fn app_slug(mut self, slug: impl AsRef<str>) -> Self {
         let slug = slug.as_ref().trim();
         if !slug.is_empty() {
@@ -64,7 +64,7 @@ impl LocaleSwitcher {
         self
     }
 
-    /// 显式指定静态兜底 Cookie 名（默认 `kxed_locale`）。
+    /// 显式指定静态回退 Cookie 名（默认 `kxed_locale`）。
     pub fn cookie_name(mut self, name: impl Into<String>) -> Self {
         let name = name.into();
         if !name.trim().is_empty() {

@@ -84,7 +84,7 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
-    /// 账户就绪后注册 Panel 与业务 Resource，同时传入已就绪的 [`kxed_core::AppCtx`]，便于面板直接 `ctx.db()?`、`ctx.state::<T>()`，消除 `OnceLock` 偷渡状态。
+    /// 账户就绪后注册 Panel 与业务 Resource，同时传入已就绪的 [`kxed_core::AppCtx`]，面板可直接 `ctx.db()?`、`ctx.state::<T>()`，不必经 `OnceLock` 传状态。
     pub fn with_panels_ctx(
         mut self,
         register: impl FnOnce(

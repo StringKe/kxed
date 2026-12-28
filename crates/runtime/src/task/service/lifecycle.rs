@@ -165,7 +165,6 @@ impl TaskService {
         self.inner.runtime.inflight.count()
     }
 
-    /// 返回当前任务预排空状态快照。
     pub fn task_drain_status(&self) -> TaskDrainStatus {
         TaskDrainStatus {
             draining: self.is_task_draining(),

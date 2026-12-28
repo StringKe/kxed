@@ -3,7 +3,7 @@
 use super::display_style;
 use crate::sdui::{RenderSink, push_style};
 
-/// 全库唯一的默认空值占位：破折号「—」，与负号「-」区分开；渲染处经 `empty_text()` 取当前面板的设置。
+/// 全库唯一的默认空值占位：U+2014 破折号，与负号「-」区分开；渲染处经 `empty_text()` 取当前面板的设置。
 pub(crate) const EMPTY_TEXT: &str = "\u{2014}";
 
 /// 此刻生效的空值占位：面板用 `PanelDefaults::empty_text` 改过就用它，否则是 `EMPTY_TEXT`。
@@ -26,7 +26,7 @@ pub(crate) fn render_empty(text: &str, sink: &mut RenderSink<'_>) {
     });
 }
 
-/// 淡色的「-」，用于表示这里没有值。
+/// 淡色的空值占位（默认 U+2014 破折号，面板可改），用于表示这里没有值。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EmptyValue;
 

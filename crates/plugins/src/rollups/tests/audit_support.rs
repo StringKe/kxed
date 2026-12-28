@@ -1,4 +1,4 @@
-//! K-064、K-065、K-066 回归测试共用实体、规范与 SQLite 辅助。
+//! `audit_engine` 回归测试共用实体、规范与 SQLite 辅助。
 
 use crate::rollups::{
     DEFAULT_TABLE_PREFIX, RollupClock, RollupError, RollupKey, RollupMeasures, RollupSlice,

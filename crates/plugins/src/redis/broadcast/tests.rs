@@ -245,7 +245,7 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
     .await
     .unwrap();
 
-    // 1) worker -> 所有 web 副本全部收到实时消息。
+    // worker -> 所有 web 副本全部收到实时消息。
     let first = CacheInvalidate {
         key: "product:42".to_owned(),
         version: 1,
@@ -260,7 +260,7 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
         assert_eq!(event, BroadcastEvent::Message(first.clone()), "{label}");
     }
 
-    // 2) web-1 发布消息：开启 skip_self 后，web-2 收到，web-1 不回环。
+    // web-1 发布消息：开启 skip_self 后，web-2 收到，web-1 不回环。
     let from_web1 = CacheInvalidate {
         key: "product:99".to_owned(),
         version: 2,
@@ -277,7 +277,7 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
         "web-1 must skip its own published broadcast when skip_self is true"
     );
 
-    // 3) 模拟 Redis 订阅连接闪断：两个 web 副本均自动重连重订、收到 Reconnected 并恢复收消息。
+    // 模拟 Redis 订阅连接闪断：两个 web 副本均自动重连重订、收到 Reconnected 并恢复收消息。
     server.disconnect_all_subscribers();
     for (label, sub) in [("web-1", &mut web1_sub), ("web-2", &mut web2_sub)] {
         let event = tokio::time::timeout(EVENT_LIMIT, sub.recv())
@@ -306,7 +306,7 @@ async fn redis_worker_broadcasts_to_two_web_replicas_with_skip_self_and_reconnec
         );
     }
 
-    // 4) 停机令牌触发后优雅关闭。
+    // 停机令牌触发后优雅关闭。
     stop_signal.cancel();
     assert!(
         tokio::time::timeout(EVENT_LIMIT, web1_sub.recv())

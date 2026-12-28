@@ -12,7 +12,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 /// 观察窗口跨过三个 1s 读空闲期限，只推送的连接在窗口内必须一直开着。
 const PAST_READ_IDLE: Duration = Duration::from_secs(3);
-/// 1s 首帧期限的复查窗口是 100ms，细流间隔短于它，修复前每个残帧都会让期限再顺延一个窗口。
+/// 1s 首帧期限的复查窗口是 100ms，细流间隔短于它：开始读时已过期若仍复查，每个残帧都会让期限再顺延一个窗口。
 const TRICKLE_FIRST_FRAME: Duration = Duration::from_secs(1);
 const TRICKLE_INTERVAL: Duration = Duration::from_millis(40);
 

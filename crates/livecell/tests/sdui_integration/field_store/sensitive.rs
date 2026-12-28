@@ -87,7 +87,7 @@ async fn sensitive_fields_stay_stripped_after_the_wizard_leaves_their_step() {
         .unwrap();
     let html = page.html();
     assert!(html.contains("name=\"nickname\""), "{html}");
-    // 第 2 步不渲染 password，本次渲染收集不到它的标记，累积集合是唯一防线。
+    // 第 2 步不渲染 password，本次渲染收集不到它的标记，只能靠累积集合剔除。
     assert!(!snapshot(html).contains("hunter2"), "{html}");
 }
 

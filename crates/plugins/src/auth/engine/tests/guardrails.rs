@@ -18,7 +18,7 @@ use std::sync::Arc;
 fn startup_strict_schema_validation_rejects_unknown_attr_and_duplicate_id() {
     let reg = build_record_registry();
 
-    // 1. 未知属性名 -> 启动期 Strict 校验失败
+    // 未知属性名 -> 启动期 Strict 校验失败
     let bad_attr_policy = r#"
         @id("bad-unknown-attr")
         permit(principal is AdminUser, action == Record::Action::"View", resource is Record)
@@ -32,7 +32,7 @@ fn startup_strict_schema_validation_rejects_unknown_attr_and_duplicate_id() {
         "expected AuthzError::Schema, got {err:?}"
     );
 
-    // 2. 类型不匹配 -> 启动期 Strict 校验失败
+    // 类型不匹配 -> 启动期 Strict 校验失败
     let bad_type_policy = r#"
         @id("bad-type-mismatch")
         permit(principal is AdminUser, action == Record::Action::"View", resource is Record)
@@ -43,7 +43,7 @@ fn startup_strict_schema_validation_rejects_unknown_attr_and_duplicate_id() {
         .expect("type mismatch must fail strict validation");
     assert!(matches!(err, AuthzError::Schema(_)));
 
-    // 3. 重复 @id -> 启动期拒绝
+    // 重复 @id -> 启动期拒绝
     let dup_id_policy = r#"
         @id("dup-policy")
         permit(principal is AdminUser, action == Record::Action::"View", resource is Record);
@@ -70,7 +70,7 @@ async fn errored_forbid_policy_triggers_fail_closed_and_audits_evaluation_error(
     );
 
     // permit 放行，但 forbid 在对大数相加时触发整数溢出求值错误；
-    // Cedar 原始语义会跳过出错的 forbid 并返回 Allow，引擎必须强制改写为 Deny (fail-closed)！
+    // Cedar 原始语义会跳过出错的 forbid 并返回 Allow，引擎必须改写为 Deny (fail-closed)。
     let policy_src = r#"
         @id("allow-view-all")
         permit(principal is AdminUser, action == Record::Action::"View", resource is Record);
@@ -110,7 +110,6 @@ async fn errored_forbid_policy_triggers_fail_closed_and_audits_evaluation_error(
     ));
     assert_eq!(decision.reason_code(), "auth.eval_error");
 
-    // 审计必须 100% 记录 EvaluationError
     let events = sink.decisions();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].outcome, AuthzDecisionOutcome::EvaluationError);
@@ -195,7 +194,7 @@ async fn pat_recent_auth_impersonator_and_delegation_guardrails() {
     rec_attrs.insert("locked".to_owned(), AttrValue::Bool(false));
     let rec_uid = EntityUid::new("Record", "10").unwrap();
 
-    // 1. PAT 仅含 View 能力：View 放行，Delete 命中内置 forbid-restricted-token
+    // PAT 仅含 View 能力：View 放行，Delete 命中内置 forbid-restricted-token
     let pat_ctx = AuthContext::new()
         .with_restricted_token(["Record::Action::\"View\""])
         .with_recent_auth(RecentAuth::verified(10, "totp"));
@@ -225,7 +224,7 @@ async fn pat_recent_auth_impersonator_and_delegation_guardrails() {
             .contains(&BUILTIN_FORBID_RESTRICTED_TOKEN_ID.to_owned())
     );
 
-    // 2. recent_auth 过期（400s > 300s）拒绝，新鲜（60s <= 300s）放行
+    // recent_auth 过期（400s > 300s）拒绝，新鲜（60s <= 300s）放行
     let stale_req = AuthzRequest::new(admin_uid.clone(), "Record::Action::\"Delete\"")
         .with_resource(rec_uid.clone(), rec_attrs.clone())
         .with_context(AuthContext::new().with_recent_auth(RecentAuth::verified(400, "password")));
@@ -236,7 +235,7 @@ async fn pat_recent_auth_impersonator_and_delegation_guardrails() {
         .with_context(AuthContext::new().with_recent_auth(RecentAuth::verified(60, "password")));
     assert!(authorizer.inspect(&fresh_req).await.unwrap().is_allowed());
 
-    // 3. 模拟会话（impersonator）执行 ChangePassword 被内置护栏拦截
+    // 模拟会话（impersonator）执行 ChangePassword 被内置 forbid 策略拦截
     let imp_ctx =
         AuthContext::new().with_impersonator(PrincipalUid::new("AdminUser", "root").unwrap());
     let chg_pwd_req =
@@ -250,14 +249,14 @@ async fn pat_recent_auth_impersonator_and_delegation_guardrails() {
             .contains(&BUILTIN_FORBID_IMPERSONATOR_SENSITIVE_ID.to_owned())
     );
 
-    // 4. 服务间委托调用（on_behalf_of）
+    // 服务间委托调用（on_behalf_of）
     let del_svc_req = AuthzRequest::new(service_uid, "Record::Action::\"Delete\"")
         .with_resource(rec_uid, rec_attrs)
         .with_context(AuthContext::new().with_on_behalf_of(admin_uid.clone()));
     let d_svc = authorizer.inspect(&del_svc_req).await.unwrap();
     assert!(d_svc.is_allowed());
 
-    // 5. 验证全量决策审计（6 次判定全部记录，包含双主体信息）
+    // 验证全量决策审计（6 次判定全部记录，包含双主体信息）
     let events = sink.decisions();
     assert_eq!(events.len(), 6);
     assert_eq!(

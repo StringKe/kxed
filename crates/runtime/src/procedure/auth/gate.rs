@@ -169,7 +169,7 @@ pub(crate) fn scoped(
     })
 }
 
-/// 经统一 [`kxed_core::auth::Authorizer`] 逐组判定入口动作/角色约束；未授权的调用方拿不到字段错误，所以排在校验之前。
+/// 经 [`kxed_core::auth::Authorizer`] 逐组判定入口动作/角色约束；未授权的调用方拿不到字段错误，所以排在校验之前。
 pub(crate) async fn grant(admitted: &Admitted, access: &Access) -> Result<(), AppErr> {
     if !access.needs_grants() {
         return Ok(());

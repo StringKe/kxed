@@ -1,5 +1,5 @@
 //! 账户中心原生 HTTP 个人 API Token 管理路由：`GET {base}/tokens`、`POST {base}/tokens`（签发）与 `POST {base}/tokens/revoke`（吊销）。
-//! 所有写入严格校验 session CSRF 与 Cookie 会话；一次性明文仅在签发当次 200 响应体渲染，绝不落盘、不写 session、不写入列表。
+//! 所有写入严格校验 session CSRF 与 Cookie 会话；一次性明文仅在签发当次 200 响应体渲染，不落盘、不写 session、不写入列表。
 
 mod abilities;
 mod form;

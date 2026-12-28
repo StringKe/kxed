@@ -197,7 +197,7 @@ impl FlyForm {
         true
     }
 
-    /// 受保护刷新态下执行只读刷新并退出刷新保护，绝不重复触发写接口。
+    /// 用只读回读的结果重填表单并退出刷新保护，不触发写接口；回读失败时留在保护态并写入表单错误。
     pub fn finish_reload(
         &mut self,
         ctx: &mut EventCtx<'_>,

@@ -17,15 +17,12 @@ pub enum WebhookOutboxError {
     /// 入队参数非法（如空 URL 或请求体序列化失败）。
     #[error("invalid webhook outbox request: {0}")]
     InvalidRequest(String),
-    /// 持久化存储读写失败。
     #[error("webhook outbox store error: {0}")]
     Store(String),
-    /// 传输层发送失败。
     #[error("webhook transport error: {0}")]
     Transport(String),
 }
 
-/// Outbox 投递状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WebhookDeliveryStatus {
@@ -76,7 +73,7 @@ impl Default for WebhookBackoffPolicy {
 }
 
 impl WebhookBackoffPolicy {
-    /// 转换为统一的 Outbox Relay 运行策略（默认租约沿用 `max_delay`）。
+    /// 转换为 Outbox Relay 运行策略（默认租约沿用 `max_delay`）。
     pub fn relay_policy(&self) -> OutboxRelayPolicy {
         OutboxRelayPolicy::new(
             self.poll_interval,
@@ -209,7 +206,6 @@ pub struct WebhookOutboxRecord {
     pub partition_key: Option<String>,
 }
 
-/// 单轮 Outbox 投递统计。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OutboxTickReport {
     pub claimed: usize,

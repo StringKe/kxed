@@ -75,7 +75,7 @@ pub(crate) async fn record<C: ConnectionTrait>(
     Ok(())
 }
 
-/// 统一的租约领取：先按同键互斥筛出候选，再复用 `outbox::sql::SqlLeaseTable` 执行条件 UPDATE 抢占与读回。
+/// 租约领取：先按同键互斥筛出候选，再复用 `outbox::sql::SqlLeaseTable` 执行条件 UPDATE 抢占与读回。
 pub(crate) async fn claim<C: ConnectionTrait>(
     db: &C,
     tables: &SearchSyncTables,

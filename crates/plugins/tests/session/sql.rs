@@ -71,7 +71,7 @@ async fn a_second_create_of_the_same_id_reports_a_conflict() {
     );
 }
 
-/// logout 删除后，并发请求晚到的保存不能让 session 复活。
+/// logout 删除后，并发请求晚到的保存不能重新写回 session。
 #[tokio::test]
 async fn a_save_after_delete_does_not_restore_the_record() {
     let directory = tempfile::tempdir().unwrap();

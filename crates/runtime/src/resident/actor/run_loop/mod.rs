@@ -1,4 +1,4 @@
-//! 激活态主循环：在同一 `biased` 选择器中统一调度控制信号、邮箱请求、空闲截止与周期 `tick`，确保 `tick` 与 `handle` 严格互斥访问 `&mut R`。
+//! 激活态主循环：在同一 `biased` 选择器中调度控制信号、邮箱请求、空闲截止与周期 `tick`，`tick` 与 `handle` 严格互斥访问 `&mut R`。
 
 use super::handle::{run_call, run_notify};
 use super::{Envelope, downcast};
@@ -126,7 +126,7 @@ pub(super) async fn active_loop<R: Resident>(
     }
 }
 
-/// `biased` 令停机、迁移与退出信号优先于邮箱与 `tick`，确保失去归属或被抢占的实例立即停止消费排队消息；未启用 `tick` 或空闲超时时对应分支恒不就绪。
+/// `biased` 令停机、迁移与退出信号优先于邮箱与 `tick`，失去归属或被抢占的实例立即停止消费排队消息；未启用 `tick` 或空闲超时时对应分支恒不就绪。
 async fn next_event(
     receiver: &mut mpsc::Receiver<ResidentEnvelope>,
     shutdown: &ShutdownSignal,

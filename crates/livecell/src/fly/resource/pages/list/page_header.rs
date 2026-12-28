@@ -28,7 +28,6 @@ impl<R: ResourceContract> ListPage<R> {
             table: Some(&self.table),
             ..PageHeader::default()
         };
-        // 回收站里不新建。
         let creates = self.create_link
             && self.resource.supports_create()
             && self.access.allows(ResourceOperation::Create);

@@ -27,7 +27,6 @@ fn idle_copy_button_is_a_subtle_gray_action_icon_with_the_clipboard_contract() {
     assert!(html.contains("data-kxed-copy-done=\"Copied\""), "{html}");
     assert!(!html.contains("data-kxed-copied"), "{html}");
     assert_eq!(html.matches("<svg").count(), 2, "{html}");
-    // 只留可访问名，不挂任何悬停说明。
     assert!(!html.contains("kxed-tooltip"), "{html}");
     assert!(!html.contains(" title="), "{html}");
 }

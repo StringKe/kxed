@@ -48,7 +48,6 @@ ui-greeting = 你好，{ $name }！
     assert!(i18n.catalog().format_error_total().is_empty());
     assert!(i18n.catalog().miss_total().is_empty());
 
-    // `export_prefix_for` 支持显式标签与非法标签安全回退默认语种。
     assert_eq!(i18n.export_prefix_for("zh-CN", "ui-"), expected);
     assert_eq!(
         i18n.export_prefix_for("invalid_tag", "ui-").get("ui-save"),

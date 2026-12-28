@@ -59,7 +59,7 @@ pub(super) async fn populate_blocking_ids(
     let id_lower = min_id_bound.map_or("", |_| " AND id >= ?");
     let due_behind = from_ms.map_or("", |_| " OR next_attempt_at_ms < ?");
 
-    // 1. 按去重后的有效键批量查询 partition 索引中最早阻塞行，热点键无论本轮取多少条只查一次。
+    // 按去重后的有效键批量查询 partition 索引中最早阻塞行，热点键无论本轮取多少条只查一次。
     if !distinct_pks.is_empty() {
         let sql = format!(
             "SELECT partition_key, MIN(id) FROM {outbox_table} \
@@ -89,7 +89,7 @@ pub(super) async fn populate_blocking_ids(
         }
     }
 
-    // 2. 兼容存量/滚动期空 partition_key 行及超 128 字符 entity_key 行：按回退规则参与同键阻塞判断。
+    // 兼容存量/滚动期空 partition_key 行及超 128 字符 entity_key 行：按回退规则参与同键阻塞判断。
     let empty_sql = format!(
         "SELECT id, entity_key, event_id FROM {outbox_table} \
          WHERE status = 'pending' AND partition_key = ''{id_lower} AND id < ? \
@@ -116,7 +116,7 @@ pub(super) async fn populate_blocking_ids(
         record_min_blocking(min_blocking_by_key, eff, id);
     }
 
-    // 3. 启用 min_id 下界跳过旧墓碑时，兜底检查窗口内（如死信重投/退避重试）但 id < min_id 的阻塞行。
+    // 启用 min_id 下界跳过旧墓碑时，另查窗口内（如死信重投/退避重试）但 id < min_id 的阻塞行。
     if let (Some(from), Some(min_id)) = (from_ms, min_id_bound) {
         let revived_sql = format!(
             "SELECT id, partition_key, entity_key, event_id FROM {outbox_table} \

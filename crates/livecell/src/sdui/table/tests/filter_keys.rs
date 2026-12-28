@@ -322,7 +322,7 @@ async fn filter_value_errors_localize_across_zh_en_hi_and_use_filter_labels_in_t
     let en = Language::from(Locale::parse("en").unwrap());
     let hi = Language::from(Locale::parse("hi").unwrap());
 
-    // 1. 四种 FilterValueError 在 zh-CN / en / hi 下的本地化文案与 ResourceError/RecordError 往返
+    // 四种 FilterValueError 在 zh-CN / en / hi 下的本地化文案与 ResourceError/RecordError 往返
     let raw_501 = (1..=501)
         .map(|i| format!("E{i:04}"))
         .collect::<Vec<_>>()
@@ -408,7 +408,7 @@ async fn filter_value_errors_localize_across_zh_en_hi_and_use_filter_labels_in_t
         assert_eq!(back.filter_error(), Some(&too_many));
     }
 
-    // 2. 表格实际渲染：AdvancedSearch / CompositeFilter / DateRangeFilter / NumberRangeFilter 均按控件显示名与 page locale 渲染
+    // 表格实际渲染：AdvancedSearch / CompositeFilter / DateRangeFilter / NumberRangeFilter 均按控件显示名与 page locale 渲染
     let build_table = |state: &TableState| {
         let composite = CompositeFilter::make("user_lookup")
             .radio()
@@ -442,7 +442,7 @@ async fn filter_value_errors_localize_across_zh_en_hi_and_use_filter_labels_in_t
         Ok(RecordPage::new(Vec::new()))
     });
 
-    // 2a. AdvancedSearch 中 BatchTextFilter（批量工号 501 > 500）
+    // AdvancedSearch 中 BatchTextFilter（批量工号 501 > 500）
     let mut state = TableState::new("employees", source.clone())
         .with_defaults(TableQuery::new().with_filter("employee_nos", json!(raw_501)));
     state.load().await;
@@ -464,7 +464,7 @@ async fn filter_value_errors_localize_across_zh_en_hi_and_use_filter_labels_in_t
         "hi html={hi_html}"
     );
 
-    // 2b. CompositeFilter 内嵌的 BatchTextFilter（批量会员 ID 3 > 2）
+    // CompositeFilter 内嵌的 BatchTextFilter（批量会员 ID 3 > 2）
     let mut state_comp = TableState::new("employees", source.clone())
         .with_defaults(TableQuery::new().with_filter("member_ids", json!("m1,m2,m3")));
     state_comp.load().await;
@@ -474,7 +474,7 @@ async fn filter_value_errors_localize_across_zh_en_hi_and_use_filter_labels_in_t
         "comp html={comp_html}"
     );
 
-    // 2c. DateRangeFilter 起止倒置与非法日期
+    // DateRangeFilter 起止倒置
     let mut state_date = TableState::new("employees", source.clone()).with_defaults(
         TableQuery::new()
             .with_filter("created_at_from", json!("2026-12-20"))
@@ -487,7 +487,7 @@ async fn filter_value_errors_localize_across_zh_en_hi_and_use_filter_labels_in_t
         "date html={date_html}"
     );
 
-    // 2d. NumberRangeFilter 单端非法数字
+    // NumberRangeFilter 单端非法数字
     let mut state_num = TableState::new("employees", source)
         .with_defaults(TableQuery::new().with_filter("score_min", json!("oops")));
     state_num.load().await;

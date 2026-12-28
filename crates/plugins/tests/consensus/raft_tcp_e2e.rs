@@ -147,7 +147,6 @@ async fn three_node_tcp_wal_e2e_and_node_restart_recovery() {
         "unknown peer node_id must be rejected even with matching PSK"
     );
 
-    // 批量提交写入
     let batch = vec![
         (
             KvCommand::Put {

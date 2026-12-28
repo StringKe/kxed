@@ -122,7 +122,7 @@ impl UploadHandler {
         self.locality
     }
 
-    /// 字节写完之后、浏览器拿到 200 之前的任一失败都让这份文件失去唯一引用方，runtime 据此回调删除；不注册时孤儿文件由应用自己的存储回收策略兜底。
+    /// 字节写完之后、浏览器拿到 200 之前的任一失败都让这份文件失去唯一引用方，runtime 据此回调删除；不注册时孤儿文件由应用自己的存储回收策略清理。
     pub fn on_discard<F, Fut>(mut self, discard: F) -> Self
     where
         F: Fn(UploadedFile, Viewer) -> Fut + Send + Sync + 'static,

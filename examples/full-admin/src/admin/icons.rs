@@ -1,4 +1,4 @@
-//! 导航与按钮用的线性图标，统一委托框架内置 `sdui::icons`（Lucide 24×24）。
+//! 导航与按钮用的线性图标，委托框架内置 `sdui::icons`（Lucide 24×24）。
 
 use kxed::plugins::livecell::sdui::{PreEscaped, icons};
 

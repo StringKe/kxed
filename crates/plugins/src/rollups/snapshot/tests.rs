@@ -73,7 +73,7 @@ async fn dirty_tidb_snapshot_session_surfaces_reset_errors_and_recovers_pool_on_
     assert!(!clean.is_tidb_snapshot_dirty());
     clean.abort().await.unwrap();
 
-    // SQLite 不支持 `SET SESSION tidb_snapshot = ''`，恰好验证复位失败时不再静默返回 Ok。
+    // SQLite 不支持 `SET SESSION tidb_snapshot = ''`，恰好验证复位失败时返回错误而不是 Ok。
     let dirty_finish = SnapshotSession::new(
         db.begin().await.unwrap(),
         moment,

@@ -311,7 +311,7 @@ async fn fly_page_actions_support_two_step_preview_and_reject_forged_step2() {
     assert_eq!(runs.lock().unwrap().len(), 1);
     assert_eq!(runs.lock().unwrap()[0]["reason"], json!("expired"));
 
-    // 页头动作 preview_action 返回 None 时，确认前同样零写并展示兜底确认框。
+    // 页头动作 preview_action 返回 None 时，确认前同样零写，并展示没有预览详情的确认框。
     *inner.skip_preview.lock().unwrap() = true;
     page.set(&open_field, true).sync().await.unwrap();
     page.set(&reason_field, "none-preview")
@@ -445,7 +445,7 @@ async fn preview_confirm_error_and_field_error_render_on_preview_card() {
         .unwrap();
     assert!(page.html().contains("data-kxed-preview-pending=\"true\""));
 
-    // 1. 普通业务错误在预览卡上可见
+    // 普通业务错误在预览卡上可见
     *contract.next_run_error.lock().unwrap() = Some(ResourceError::invalid("目标节点已锁"));
     page.call("$resource.action.deploy", []).await.unwrap();
     let err_html = page.html();
@@ -456,7 +456,7 @@ async fn preview_confirm_error_and_field_error_render_on_preview_card() {
     assert!(err_html.contains("role=\"alert\""), "{err_html}");
     assert!(err_html.contains("目标节点已锁"), "{err_html}");
 
-    // 2. 字段级错误同样在预览卡上可见
+    // 字段级错误同样在预览卡上可见
     *contract.next_run_error.lock().unwrap() =
         Some(ResourceError::invalid("备注含禁用词").on_field("note"));
     page.call("$resource.action.deploy", []).await.unwrap();

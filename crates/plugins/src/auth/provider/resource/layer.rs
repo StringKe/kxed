@@ -15,7 +15,6 @@ pub struct OAuthResourceLayer {
 }
 
 impl OAuthResourceLayer {
-    /// 使用给定验证器构造中间件层。
     pub fn new(verifier: OAuthResourceVerifier) -> Self {
         Self { verifier }
     }

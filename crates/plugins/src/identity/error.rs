@@ -12,7 +12,7 @@ pub enum IdentityError {
     Unauthenticated(String),
     /// 会话或令牌已过空闲期或绝对上限（映射 HTTP 401 `authentication_expired`）。
     AuthenticationExpired,
-    /// 存储或认证基础设施不可用（映射 HTTP 503 `authentication_unavailable`，绝不误踢用户）。
+    /// 存储或认证基础设施不可用（映射 HTTP 503 `authentication_unavailable`，不能因此把用户踢下线）。
     AuthenticationUnavailable(String),
     /// 无权执行操作或当前主体角色不足（映射 HTTP 403 `forbidden`）。
     Forbidden(String),
@@ -131,7 +131,6 @@ impl IdentityError {
         args
     }
 
-    /// 对应的 HTTP 状态码。
     pub fn status_code(&self) -> StatusCode {
         match self {
             Self::Unauthenticated(_) | Self::AuthenticationExpired | Self::InvalidChallenge => {

@@ -41,7 +41,7 @@ pub(crate) fn validate_effective_config(
 }
 
 /// 收集 `WebSsrPlugin` 需要向 `AnonymousPaths` 登记的匿名路径前缀与精确路径。
-/// 挂载在 `"/"` 时不登记 `"/"` 前缀以防洞穿同进程 `/api/*`，仅登记 `GET /` 与静态资源/PWA 根文件。
+/// 挂载在 `"/"` 时不登记 `"/"` 前缀，以免同进程 `/api/*` 也被匿名放行，仅登记 `GET /` 与静态资源/PWA 根文件。
 #[cfg(feature = "auth")]
 pub(crate) fn anonymous_rules(
     mount_path: &str,

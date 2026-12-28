@@ -36,7 +36,7 @@ impl ImapClient {
         Self::connect(&account)
     }
 
-    /// 按动态多账号配置构造客户端句柄（校验主机、TLS 护栏、凭据与上限，操作时按需建连）。
+    /// 按动态多账号配置构造客户端句柄（校验主机、TLS 模式、凭据与上限，操作时按需建连）。
     pub fn connect(account: &ImapAccountConfig) -> Result<Self, MailError> {
         account.validate()?;
         Ok(Self {

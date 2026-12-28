@@ -1,4 +1,4 @@
-//! 统一 HTTP 流式消息体、请求/响应类型别名与请求体大小上限。
+//! HTTP 流式消息体、请求/响应类型别名与请求体大小上限。
 
 #[cfg(test)]
 mod tests;
@@ -21,16 +21,16 @@ use std::task::{Context, Poll};
 /// 通用异步错误类型。
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-/// 统一 HTTP 请求类型（默认体类型为 [`Body`]，兼容 `Request::builder()` 与 `Request<T>`）。
+/// HTTP 请求类型（默认体类型为 [`Body`]，兼容 `Request::builder()` 与 `Request<T>`）。
 pub type Request<T = Body> = http::Request<T>;
 
-/// 统一 HTTP 响应类型（默认体类型为 [`Body`]，兼容 `Response::builder()` 与 `Response<T>`）。
+/// HTTP 响应类型（默认体类型为 [`Body`]，兼容 `Response::builder()` 与 `Response<T>`）。
 pub type Response<T = Body> = http::Response<T>;
 
 /// 默认请求体字节上限（2 MiB）。
 pub const DEFAULT_BODY_LIMIT: usize = 2 * 1024 * 1024;
 
-/// 挂在请求扩展上的请求体字节上限；未设置时提取器兜底为 [`DEFAULT_BODY_LIMIT`]。
+/// 挂在请求扩展上的请求体字节上限；未设置时提取器使用 [`DEFAULT_BODY_LIMIT`]。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BodyLimit(pub usize);
 

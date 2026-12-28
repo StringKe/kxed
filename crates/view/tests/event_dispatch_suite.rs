@@ -16,7 +16,7 @@ fn extract_click_ids(html: &str) -> Vec<u32> {
         .collect()
 }
 
-/// 精确复现 `KXED-VIEW-90e35da02.md` P0 多行 `@for` 事件重复派发反例。
+/// 复现多行 `@for` 事件重复派发的反例。
 #[test]
 fn multi_row_for_event_dispatch_hits_exact_row_only() {
     let mut rt = ScopedRuntime::new();
@@ -159,10 +159,10 @@ fn nested_for_sibling_lists_and_components_isolate_events() {
     assert_eq!(hit_new.load(SeqCst), 9);
 }
 
-/// 覆盖报告中全部 P1 视图核反例：SetText 纯文本、动态属性锚点、textarea 物化与大整数 ListKey。
+/// 覆盖视图核反例：SetText 纯文本、动态属性锚点、textarea 物化与大整数 ListKey。
 #[test]
 fn report_p1_contracts_escaped_attr_textarea_and_large_key() {
-    // 1. SetText 必须是原始未转义纯文本，materialize_html 负责 HTML 转义
+    // SetText 必须是原始未转义纯文本，materialize_html 负责 HTML 转义
     let a = view! { <p>{"A"}</p> };
     let b = view! { <p>{"C & D <E>"}</p> };
     let ops = diff_blocks(&a.snapshot(), &b.snapshot(), &mut DiffScratch::new());
@@ -178,7 +178,7 @@ fn report_p1_contracts_escaped_attr_textarea_and_large_key() {
         "<p><!--kx:t-->C &amp; D &lt;E&gt;<!--/kx:t--></p>"
     );
 
-    // 2. 同元素动态属性 + 动态文本：SSR 发射 data-kx-s="0"，clean SSR 无锚点
+    // 同元素动态属性 + 动态文本：SSR 发射 data-kx-s="0"，clean SSR 无锚点
     let p1 = view! { <p title={"abc"}>{"first"}</p> };
     let p2 = view! { <p title={"new"}>{"second"}</p> };
     assert_eq!(
@@ -203,7 +203,7 @@ fn report_p1_contracts_escaped_attr_textarea_and_large_key() {
         ]
     );
 
-    // 3. 超出 JS 安全整数范围的 ListKey 在 JSON 帧中编码为 Str，在 postcard 二进制帧中保持精确整型
+    // 超出 JS 安全整数范围的 ListKey 在 JSON 帧中编码为 Str，在 postcard 二进制帧中保持精确整型
     fn make_rows<'a>(rows: &'a [(u64, &'a str)]) -> impl View + 'a {
         view! { <ul>@for row in rows key=row.0 { <li>{row.1}</li> }</ul> }
     }
@@ -265,7 +265,6 @@ proptest! {
             }
         }
 
-        // 1. 初始渲染并提取目标行按钮 ID
         let hits = Arc::new(std::sync::Mutex::new(Vec::<u64>::new()));
         let v_init = run_view(&initial_keys, &hits);
         let ids_init = extract_click_ids(&v_init.render_to_string());
@@ -277,7 +276,7 @@ proptest! {
         prop_assert!(v_init.dispatch_event_handled(target_id, &Event::click()));
         prop_assert_eq!(hits.lock().unwrap().clone(), vec![target_key]);
 
-        // 2. 插入新行 + 重排 + 重新挂载后，使用原 target_id 仍只命中 target_key 1 次
+        // 插入新行 + 重排 + 重新挂载后，使用原 target_id 仍只命中 target_key 1 次
         let mut mutated = initial_keys.clone();
         mutated.insert(0, extra_key);
         let shift = rotate_by % mutated.len();
@@ -288,7 +287,7 @@ proptest! {
         prop_assert_eq!(hits.lock().unwrap().clone(), vec![target_key]);
         drop(v_mut);
 
-        // 3. 删除目标行并重新挂载后，使用失效 target_id 必须返回 false 且执行 0 次
+        // 删除目标行并重新挂载后，使用失效 target_id 必须返回 false 且执行 0 次
         mutated.retain(|&k| k != target_key);
         hits.lock().unwrap().clear();
         let v_deleted = run_view(&mutated, &hits);

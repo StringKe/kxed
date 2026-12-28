@@ -24,7 +24,7 @@ fn tag_middleware(header_name: &'static str, header_val: &'static str) -> impl M
     })
 }
 
-/// 核心层退回第 1 条：子路由有 `/{id}` 且加过 `.layer()` 时，nest 不得与 matchit 冲突 panic（tus 场景）。
+/// 子路由有 `/{id}` 且加过 `.layer()` 时，nest 不得与 matchit 冲突 panic（tus 场景）。
 #[tokio::test]
 async fn round2_core1_nest_param_subrouter_with_layer_does_not_panic() {
     let tus = Router::new()
@@ -48,7 +48,7 @@ async fn round2_core1_nest_param_subrouter_with_layer_does_not_panic() {
     assert_eq!(body_string(res).await, "abc");
 }
 
-/// 核心层退回第 2 条：只加 `.layer()` 的子路由不算自定义兜底——不盖掉外层 fallback、同前缀可嵌两次、外层同段参数不冲突、`DELETE /api` 仍为 405。
+/// 只加 `.layer()` 的子路由不算自定义 fallback：不盖掉外层 fallback、同前缀可嵌两次、外层同段参数不冲突、`DELETE /api` 仍为 405。
 #[tokio::test]
 async fn round2_core2_layered_subrouter_without_custom_fallback_does_not_hijack_prefix() {
     let sub_a = Router::new()
@@ -83,7 +83,7 @@ async fn round2_core2_layered_subrouter_without_custom_fallback_does_not_hijack_
     assert_eq!(wrong_method.status(), StatusCode::METHOD_NOT_ALLOWED);
 }
 
-/// 核心层退回第 3 条：嵌套自定义兜底不伪装成普通路由——外层 route_layer 不套到兜底、reset_fallback 能清掉、不暴露 `__kxed_nest_rest`、前缀带参数时 `Path<String>` 正常取值。
+/// 嵌套自定义 fallback 不按普通路由处理：外层 route_layer 不套到它、reset_fallback 能清掉、不暴露 `__kxed_nest_rest`、前缀带参数时 `Path<String>` 正常取值。
 #[tokio::test]
 async fn round2_core3_nested_custom_fallback_isolated_from_route_layer_and_params() {
     let sub = Router::new().route("/ok", get(|| async { "ok" })).fallback(
@@ -122,7 +122,7 @@ async fn round2_core3_nested_custom_fallback_isolated_from_route_layer_and_param
     assert!(body_string(res2).await.is_empty());
 }
 
-/// 核心层退回第 5 条：同路径两边 merge 后，405 不得重复执行两边中间件导致限流计数翻倍。
+/// 同路径两边 merge 后，405 不得重复执行两边中间件导致限流计数翻倍。
 #[tokio::test]
 async fn round2_core5_merge_same_path_does_not_double_run_405_middleware() {
     let hits = Arc::new(AtomicUsize::new(0));
@@ -154,7 +154,7 @@ async fn round2_core5_merge_same_path_does_not_double_run_405_middleware() {
     );
 }
 
-/// 核心层退回第 6 条：`MethodRoute::layer` 应包裹 405（如 `post(h).layer(cors)` 的 OPTIONS 预检）。
+/// `MethodRoute::layer` 应包裹 405（如 `post(h).layer(cors)` 的 OPTIONS 预检）。
 #[tokio::test]
 async fn round2_core6_method_route_layer_wraps_405_for_options_preflight() {
     let cors = from_fn(|req: Request, next: Next| async move {
@@ -185,7 +185,7 @@ async fn round2_core6_method_route_layer_wraps_405_for_options_preflight() {
     );
 }
 
-/// 核心层退回第 7 条：`nest` 里的 `"/"` 只匹配 `/api`，不再多匹配 `/api/`（与 axum 一致）。
+/// `nest` 里的 `"/"` 只匹配 `/api`，不匹配 `/api/`（与 axum 一致）。
 #[tokio::test]
 async fn round2_core7_nest_root_only_matches_exact_prefix_without_trailing_slash() {
     let sub = Router::new().route("/", get(|| async { "root" }));
@@ -203,7 +203,7 @@ async fn round2_core7_nest_root_only_matches_exact_prefix_without_trailing_slash
     assert_eq!(slash.status(), StatusCode::NOT_FOUND);
 }
 
-/// 核心层退回第 8 条：所有 HEAD 响应（显式 head、any、自定义 404）统一剥离响应体；MethodRoute::fallback 不带 Allow 头。
+/// 所有 HEAD 响应（显式 head、any、自定义 404）都剥离响应体；`get(h).fallback(f)` 的 fallback 响应带 `Allow: GET,HEAD`。
 #[tokio::test]
 async fn round2_core8_head_strips_body_uniformly_and_method_fallback_has_no_allow() {
     let app = Router::new()
@@ -244,7 +244,7 @@ async fn round2_core8_head_strips_body_uniformly_and_method_fallback_has_no_allo
     );
 }
 
-/// 核心层退回第 9 条：`Utf8Bytes` 从 `String` 与 `Bytes` 构造、克隆及 `into_bytes` 均零拷贝复用底层缓冲区。
+/// `Utf8Bytes` 从 `String` 与 `Bytes` 构造、克隆及 `into_bytes` 均零拷贝复用底层缓冲区。
 #[test]
 fn round2_core9_utf8_bytes_zero_copy_from_string_and_bytes() {
     use crate::http::ws::Utf8Bytes;
@@ -269,7 +269,7 @@ fn round2_core9_utf8_bytes_zero_copy_from_string_and_bytes() {
     assert_eq!(cloned_buf.into_bytes().as_ptr(), buf_ptr);
 }
 
-/// 核心层退回第 10 条：`Router::route_layer` 套在零路由 Router 上必须 panic，杜绝静默失效。
+/// `Router::route_layer` 套在零路由 Router 上必须 panic，杜绝静默失效。
 #[test]
 #[should_panic(expected = "without any routes")]
 fn round2_core_route_layer_on_empty_router_panics() {

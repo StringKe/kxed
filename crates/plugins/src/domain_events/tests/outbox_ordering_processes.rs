@@ -168,9 +168,9 @@ async fn two_processes_preserve_same_key_order_and_sigkill_takeover() {
     let db_path = dir.path().join("outbox.sqlite");
     let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
 
-    // 场景 1：两进程同时拉取同键 order-7（one、two）与其他键 order-8（other-1）。
+    // 两进程同时拉取同键 order-7（one、two）与其他键 order-8（other-1）。
     // 进程 A 领走 one 并在投递回调里阻塞，进程 B 在 A 完成前运行：
-    // B 必须放行 other-1 且绝不越过 two；放行 A 后再跑 B 才送出 two。
+    // B 必须放行 other-1 且不能越过 two；放行 A 后再跑 B 才送出 two。
     {
         let db = Database::connect(&db_url).await.unwrap();
         let store = SqlDomainEventStore::new(db.clone())
@@ -250,7 +250,7 @@ async fn two_processes_preserve_same_key_order_and_sigkill_takeover() {
         ]
     );
 
-    // 场景 2：强杀接手（SIGKILL）。进程 A 领走 one 后在确认前被强杀；
+    // 强杀接手（SIGKILL）。进程 A 领走 one 后在确认前被强杀；
     // 租约到期前 B 不能越过 two；租约到期后 B 接手 one 并按序送出 one、two。
     {
         let db = Database::connect(&db_url).await.unwrap();

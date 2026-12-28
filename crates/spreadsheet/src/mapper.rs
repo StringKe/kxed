@@ -118,7 +118,7 @@ impl<'a> MappedRow<'a> {
     }
 }
 
-/// 将规范化行流映射为强类型业务模型的统一 trait。
+/// 将规范化行流映射为强类型业务模型的 trait。
 pub trait RowMapper<T> {
     fn map_row(&self, row: &MappedRow<'_>) -> Result<T, Vec<FieldIssue>>;
 }

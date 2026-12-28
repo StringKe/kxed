@@ -198,7 +198,7 @@ async fn spoke_renews_cookie_only_below_half_ttl_and_honors_revocation_immediate
     let (mut running, router, rt) = boot_spoke_with_revocation(Arc::clone(&revoked_before)).await;
     let now = now_unix().unwrap();
 
-    // 1. 刚登录（剩余 6 天 > 3.5 天）：200 OK，不下发 Set-Cookie
+    // 刚登录（剩余 6 天 > 3.5 天）：200 OK，不下发 Set-Cookie
     let fresh_claims = StatelessSsoClaims::new("alice", now - DAY, now + 6 * DAY)
         .with_abs_exp(now - DAY + 30 * DAY);
     let fresh_token = rt.seal(&fresh_claims).unwrap();
@@ -218,7 +218,7 @@ async fn spoke_renews_cookie_only_below_half_ttl_and_honors_revocation_immediate
         "cookie with > half TTL remaining must not be rewritten"
     );
 
-    // 2. 持续活跃超过 24 小时且剩余仅 2 天（<= 3.5 天）：200 OK 且自动续期，issued_at 不变
+    // 持续活跃超过 24 小时且剩余仅 2 天（<= 3.5 天）：200 OK 且自动续期，issued_at 不变
     let login_at = now - 5 * DAY;
     let abs_exp = login_at + 30 * DAY;
     let aging_claims =
@@ -243,7 +243,7 @@ async fn spoke_renews_cookie_only_below_half_ttl_and_honors_revocation_immediate
     assert!(renewed_claims.exp >= now + 7 * DAY - 2);
     assert!(renewed_claims.renewed_at.is_some());
 
-    // 3. 推进 sso_revoked_before 超过原始 login_at：续期后的新 Cookie 也必须立即失效
+    // 推进 sso_revoked_before 超过原始 login_at：续期后的新 Cookie 也必须立即失效
     revoked_before.store(login_at + 10, Ordering::SeqCst);
     let after_revoke = router
         .clone()
@@ -332,7 +332,7 @@ async fn hub_login_does_not_redirect_loop_when_local_session_missing_or_ticket_r
         .expect("hub login must issue stateless SSO cookie")
         .to_owned();
 
-    // 场景 A：本地 session Cookie 丢失/失效，仅残留父域 SSO Cookie 时访问 /account/login，必须渲染 200 登录页而不是 303 死循环
+    // 本地 session Cookie 丢失/失效，仅残留父域 SSO Cookie 时访问 /account/login，必须渲染 200 登录页而不是 303 死循环
     let orphan_resp = router
         .clone()
         .call_oneshot(
@@ -351,7 +351,7 @@ async fn hub_login_does_not_redirect_loop_when_local_session_missing_or_ticket_r
         "Hub /account/login without valid local session must render login form, not 303-loop"
     );
 
-    // 场景 B：Hub 吊销水位高于当前时间导致新签 SSO 票据必然被 Spoke 拒签时，带跨站 next 访问 /account/login 必须落回 200 登录页
+    // Hub 吊销水位高于当前时间导致新签 SSO 票据必然被 Spoke 拒签时，带跨站 next 访问 /account/login 必须落回 200 登录页
     let now = now_unix().unwrap();
     revoked_before.store(now + 60, Ordering::SeqCst);
     let cross_site = router

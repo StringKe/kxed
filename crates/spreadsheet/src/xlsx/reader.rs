@@ -43,12 +43,10 @@ impl<'a> XlsxReader<'a> {
         Ok(Self { workbook, options })
     }
 
-    /// 列出工作簿内的全部工作表名。
     pub fn sheet_names(&self) -> Vec<String> {
         self.workbook.sheet_names()
     }
 
-    /// 读取第一个工作表的表头与全部数据行。
     pub fn read_first_sheet(&mut self) -> Result<(Vec<String>, Vec<RawRow>), SpreadsheetError> {
         let first = self
             .workbook

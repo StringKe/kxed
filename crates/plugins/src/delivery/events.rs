@@ -7,7 +7,6 @@ use tokio::sync::broadcast;
 
 const BROADCAST_CAPACITY: usize = 128;
 
-/// 交付控制面核心变更事件类别。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

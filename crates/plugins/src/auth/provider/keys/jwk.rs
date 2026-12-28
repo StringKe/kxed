@@ -11,7 +11,7 @@ pub struct JwkDocument {
     pub keys: Vec<JwkKey>,
 }
 
-/// 单个非对称签名公钥 JWK 条目（仅包含公开参数，绝不含私钥分量）。
+/// 单个非对称签名公钥 JWK 条目（仅包含公开参数，不含私钥分量）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JwkKey {
     pub kty: String,

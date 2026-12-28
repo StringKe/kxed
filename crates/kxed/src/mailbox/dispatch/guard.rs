@@ -128,7 +128,7 @@ where
             execution.discard();
             return Poll::Ready(Err(DispatchRemoteError::Timeout));
         }
-        // 远端执行进程把 panic 收成 500；本机调用同样收口，不能打穿调用方的连接任务。
+        // 远端执行进程把 panic 收成 500；本机调用同样收口，不能让 panic 穿出到调用方的连接任务。
         let polled = std::panic::catch_unwind(AssertUnwindSafe(|| {
             kxed_core::within_handler(|| {
                 execution

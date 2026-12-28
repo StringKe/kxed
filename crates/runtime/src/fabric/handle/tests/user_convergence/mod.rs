@@ -2,7 +2,7 @@ use super::*;
 
 mod push;
 
-/// owner 按到达顺序先执行同一 session 上更早的 tell 才处理这次 ask：回复到达时，source 此前发往 owner 的投递都已落地，之后再断言计数不会漏掉迟到的重复投递。
+/// owner 按到达顺序先执行同一 session 上更早的 tell 才处理这次 ask：回复到达时，source 此前发往 owner 的投递都已执行，之后再断言计数不会漏掉迟到的重复投递。
 pub(super) async fn delivered_before_reply(source: &FabricHandle, owner: &FabricHandle) {
     let marker = Bytes::from_static(b"marker");
     let reply = source

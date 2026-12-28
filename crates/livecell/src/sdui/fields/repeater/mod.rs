@@ -164,7 +164,7 @@ impl Repeater {
     }
 
     /// 每条 item 的标题。闭包在 item 作用域求值，因此能用 `ctx.get("name")` 读本条内容。
-    /// `RepeaterItem::label` 显式声明时优先，这里只兜底。
+    /// 显式声明的 `RepeaterItem::label` 优先于它。
     pub fn item_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.item_label = Some(label.into_closure());
         self

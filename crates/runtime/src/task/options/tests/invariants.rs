@@ -1,7 +1,7 @@
 use crate::task::{MAX_RETRY_BACKOFF, RetryPolicy, TaskId};
 use std::time::Duration;
 
-/// INV-30 回归护栏：即使对未经提交校验的 `RetryPolicy::fixed(2, Duration::MAX)` 直接调用 `delay`，
+/// 即使对未经提交校验的 `RetryPolicy::fixed(2, Duration::MAX)` 直接调用 `delay`，
 /// 叠加抖动也采用饱和加法而不 panic。
 #[test]
 fn inv30_unvalidated_fixed_duration_max_delay_saturates_without_panic() {
@@ -23,7 +23,7 @@ fn inv30_unvalidated_fixed_duration_max_delay_saturates_without_panic() {
     }
 }
 
-/// INV-30 有界验证：在通过提交校验的退避范围 `backoff <= MAX_RETRY_BACKOFF` 内，
+/// 在通过提交校验的退避范围 `backoff <= MAX_RETRY_BACKOFF` 内，
 /// 任意 `attempt`（含 `0`、`63`、`64`、`u32::MAX`）均不溢出，且总等待恒不超过 `1.25 × MAX_RETRY_BACKOFF`。
 #[test]
 fn inv30_bmc_validated_exponential_delay_never_overflows_and_respects_cap() {

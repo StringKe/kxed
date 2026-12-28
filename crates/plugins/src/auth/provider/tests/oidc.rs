@@ -353,13 +353,13 @@ async fn rp_initiated_logout_blocks_cross_site_and_cross_subject_triggers() {
     let h = build_harness(None, |_| {}).await;
     let now = crate::auth::provider::crypto::now_unix_secs().unwrap();
 
-    // 1. 无 id_token_hint 访问 GET /oauth2/logout 只展示确认页，不结束本地会话。
+    // 无 id_token_hint 访问 GET /oauth2/logout 只展示确认页，不结束本地会话。
     let (st, headers, html) = send_get(&h.router, "/oauth2/logout", None).await;
     assert_eq!(st, StatusCode::OK);
     assert!(headers.get(SET_COOKIE).is_none());
     let alice_csrf = extract_hidden_input(&html, "csrf_token");
 
-    // 2. 携带伪造/无效 id_token_hint：无重定向时展示确认页不直接登出；带重定向时返 400 且不登出、不重定向。
+    // 携带伪造/无效 id_token_hint：无重定向时展示确认页不直接登出；带重定向时返 400 且不登出、不重定向。
     let (st, headers, html) = send_get(
         &h.router,
         "/oauth2/logout?id_token_hint=not-a-valid-jwt",
@@ -381,7 +381,7 @@ async fn rp_initiated_logout_blocks_cross_site_and_cross_subject_triggers() {
     assert!(headers.get(SET_COOKIE).is_none());
     assert!(headers.get(LOCATION).is_none());
 
-    // 3. 携带他人（emp_9999）的合法签名 id_token_hint：不得绕过确认页强登当前用户（emp_1001）。
+    // 携带他人（emp_9999）的合法签名 id_token_hint：不得绕过确认页强制登出当前用户（emp_1001）。
     let rsa_key = SigningKey::from_rsa_pem(Some("rsa-v1".to_owned()), TEST_RSA_PEM).unwrap();
     let key_set = SigningKeySet::new(rsa_key, vec![]).unwrap();
     let bob_id_token = key_set
@@ -410,7 +410,7 @@ async fn rp_initiated_logout_blocks_cross_site_and_cross_subject_triggers() {
     assert!(headers.get(LOCATION).is_none());
     let _ = extract_hidden_input(&html, "csrf_token");
 
-    // 4. 未注册的 post_logout_redirect_uri 必须拒绝且不登出。
+    // 未注册的 post_logout_redirect_uri 必须拒绝且不登出。
     let expired_alice_id_token = key_set
         .sign_jwt(
             "JWT",
@@ -436,7 +436,7 @@ async fn rp_initiated_logout_blocks_cross_site_and_cross_subject_triggers() {
     assert!(headers.get(SET_COOKIE).is_none());
     assert!(headers.get(LOCATION).is_none());
 
-    // 5. POST /oauth2/logout 缺少 CSRF 或使用匿名/他会话签发的 CSRF 均被 403 拒绝且不登出。
+    // POST /oauth2/logout 缺少 CSRF 或使用匿名/他会话签发的 CSRF 均被 403 拒绝且不登出。
     let (st, headers, _) = send_form(&h.router, "/oauth2/logout", None, &[]).await;
     assert_eq!(st, StatusCode::FORBIDDEN);
     assert!(headers.get(SET_COOKIE).is_none());
@@ -456,7 +456,7 @@ async fn rp_initiated_logout_blocks_cross_site_and_cross_subject_triggers() {
     assert_eq!(st, StatusCode::FORBIDDEN);
     assert!(headers.get(SET_COOKIE).is_none());
 
-    // 6. 当前会话确认页签发的合法 CSRF POST 可完成登出。
+    // 当前会话确认页签发的合法 CSRF POST 可完成登出。
     let (st, headers, _) = send_form(
         &h.router,
         "/oauth2/logout",
@@ -467,7 +467,7 @@ async fn rp_initiated_logout_blocks_cross_site_and_cross_subject_triggers() {
     assert_eq!(st, StatusCode::OK);
     assert!(headers.get(SET_COOKIE).is_some());
 
-    // 7. 已过期但签名与主体匹配当前会话的 id_token_hint + 精确匹配 post_logout_redirect_uri 允许直接完成 RP-Initiated Logout。
+    // 已过期但签名与主体匹配当前会话的 id_token_hint + 精确匹配 post_logout_redirect_uri 允许直接完成 RP-Initiated Logout。
     let (st, headers, _) = send_get(
         &h.router,
         &format!(

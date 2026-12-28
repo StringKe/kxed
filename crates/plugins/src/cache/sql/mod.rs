@@ -31,7 +31,6 @@ pub struct SqlCacheStore {
     inner: Arc<Inner>,
 }
 
-/// [`SqlCacheStore`] 的统一后端命名别名。
 pub type SqlCacheBackend = SqlCacheStore;
 
 struct Inner {
@@ -85,7 +84,7 @@ impl SqlCacheStore {
         })
     }
 
-    /// 按统一前缀绑定物理表名配置（如 `"app_"` -> `app_cache_*`）。
+    /// 按前缀绑定物理表名配置（如 `"app_"` -> `app_cache_*`）。
     pub fn with_table_prefix(self, prefix: &str) -> Result<Self, CacheError> {
         let tables = CacheTables::with_prefix(prefix).map_err(|_| CacheError::InvalidArgument)?;
         self.with_tables(tables)

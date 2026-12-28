@@ -256,7 +256,7 @@ async fn password_setup_without_current_password_rejects_non_forced_account_and_
 
     let mut fixture = Fixture::single_tenant().await;
 
-    // 1. 普通已登录账号（must_change_password = false）直接 POST /account/password/setup 必须被拒绝
+    // 普通已登录账号（must_change_password = false）直接 POST /account/password/setup 必须被拒绝
     let login = fixture.browser.login().await;
     assert_eq!(login.status, StatusCode::SEE_OTHER);
     let profile = fixture.browser.get("/account/profile").await;
@@ -279,7 +279,7 @@ async fn password_setup_without_current_password_rejects_non_forced_account_and_
     );
     assert_eq!(fixture.directory.current_password(), "correct-password");
 
-    // 2. 未登录/会话失效时直接 POST /account/password/setup 必须被拒绝
+    // 未登录/会话失效时直接 POST /account/password/setup 必须被拒绝
     fixture.directory.require_password_change();
     let mut anon = Browser {
         router: fixture.browser.router.clone(),
@@ -303,7 +303,7 @@ async fn password_setup_without_current_password_rejects_non_forced_account_and_
     );
     assert_eq!(fixture.directory.current_password(), "correct-password");
 
-    // 3. 安全戳已失效的旧会话提交 POST /account/password/setup 必须被拒绝
+    // 安全戳已失效的旧会话提交 POST /account/password/setup 必须被拒绝
     let setup_page = fixture.browser.get("/account/password/setup").await;
     assert_eq!(setup_page.status, StatusCode::OK);
     let csrf = setup_page.csrf();

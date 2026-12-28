@@ -1,4 +1,4 @@
-//! 存量旧 Fly 5 表、旧 OAuth 表与旧 Passkey 表无损迁移单测（SQLite）。
+//! 存量旧 Fly 5 表、旧 OAuth 表与旧 Passkey 表迁移单测（SQLite）。
 
 use super::{
     LegacyFlyMigrateOptions, LegacyFlyTables, detect_legacy_fly, migrate_legacy_fly,
@@ -72,7 +72,7 @@ async fn legacy_fly_detect_dry_run_lossless_migrate_and_idempotent_repeat() {
     seed_legacy_fly(&db).await;
     let tables = LegacyFlyTables::with_prefix("app").unwrap();
 
-    // 1. 自动探测旧 Fly 5 表。
+    // 自动探测旧 Fly 5 表。
     let probe = detect_legacy_fly(&db, &tables).await.unwrap();
     assert!(probe.is_legacy_fly);
     assert!(!probe.is_already_migrated);
@@ -80,7 +80,7 @@ async fn legacy_fly_detect_dry_run_lossless_migrate_and_idempotent_repeat() {
     assert!(probe.has_legacy_memberships);
     assert!(probe.has_recovery_codes);
 
-    // 2. dry_run 预检零写入。
+    // dry_run 预检零写入。
     let dry_opts = LegacyFlyMigrateOptions {
         dry_run: true,
         ..Default::default()
@@ -97,7 +97,7 @@ async fn legacy_fly_detect_dry_run_lossless_migrate_and_idempotent_repeat() {
     assert_eq!(preview.memberships_migrated, 2);
     assert!(detect_legacy_fly(&db, &tables).await.unwrap().is_legacy_fly);
 
-    // 3. 正式无损拆迁。
+    // 正式拆迁。
     let real_opts = LegacyFlyMigrateOptions::default();
     let report = migrate_legacy_fly(&db, &tables, &real_opts).await.unwrap();
     assert!(report.detected_legacy);
@@ -178,7 +178,7 @@ async fn legacy_fly_detect_dry_run_lossless_migrate_and_idempotent_repeat() {
         .unwrap();
     assert_eq!(mem.role, "owner");
 
-    // 4. 重复执行幂等跳过。
+    // 重复执行幂等跳过。
     let repeat = migrate_legacy_fly(&db, &tables, &real_opts).await.unwrap();
     assert!(!repeat.detected_legacy);
     assert!(repeat.already_migrated);

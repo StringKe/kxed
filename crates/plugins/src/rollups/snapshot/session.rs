@@ -58,7 +58,6 @@ impl<'a> SnapshotCtx<'a> {
         self.moment
     }
 
-    /// 当前底层数据库方言。
     pub fn dialect(&self) -> SqlDialect {
         self.dialect
     }

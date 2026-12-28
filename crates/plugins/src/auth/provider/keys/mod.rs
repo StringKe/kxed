@@ -194,17 +194,14 @@ impl SigningKey {
         &self.kid
     }
 
-    /// 返回签名算法。
     pub fn algorithm(&self) -> SigningAlgorithm {
         self.algorithm
     }
 
-    /// 返回公开 JWK 表示。
     pub fn jwk(&self) -> &JwkKey {
         &self.jwk
     }
 
-    /// 返回对应的公开验签句柄。
     pub fn verifying_key(&self) -> VerifyingKey {
         VerifyingKey {
             kid: self.kid.clone(),

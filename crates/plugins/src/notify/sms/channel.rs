@@ -17,7 +17,7 @@ type UncertainHandler = dyn Fn(
     + Sync;
 
 /// 将厂商无关的 [`SmsProvider`] 桥接为 `NotifyPlugin` 异步通道的适配器。
-/// `Accepted` 记为 `Delivered`；`Rejected(retryable = true)` 按退避或 `Retry-After` 重试；`Rejected(retryable = false)` 与 `Uncertain` 均直接移入死信，绝不对 `Uncertain` 触发重试。
+/// `Accepted` 记为 `Delivered`；`Rejected(retryable = true)` 按退避或 `Retry-After` 重试；`Rejected(retryable = false)` 与 `Uncertain` 均直接移入死信，不对 `Uncertain` 触发重试。
 pub struct SmsChannel<P> {
     provider: P,
     default_sender: Option<String>,
@@ -170,7 +170,7 @@ impl<P: SmsProvider> NotifyChannel for SmsChannel<P> {
             SmsOutcome::Uncertain { reason } => {
                 self.notify_uncertain(ctx, message, reason.clone(), Some(delivery.clone()))
                     .await;
-                // Uncertain 严禁返回 Retry/RetryAfter；SmsError::Uncertain 为 Settled，直接进死信等待对账。
+                // Uncertain 不能返回 Retry/RetryAfter；SmsError::Uncertain 为 Settled，直接进死信等待对账。
                 Err(SmsError::Uncertain { reason })
             }
         }

@@ -55,7 +55,6 @@ impl ReceiptColumns {
     }
 }
 
-/// 结构化导入结果报告。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportReport {
     pub total_rows: usize,

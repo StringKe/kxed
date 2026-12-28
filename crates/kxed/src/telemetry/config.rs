@@ -178,8 +178,8 @@ fn error(message: impl Into<String>) -> ConfigError {
     }
 }
 
-/// 优先从 `OTEL_RESOURCE_ATTRIBUTES` 读取 `service.instance.id`，缺失或为空时回落到进程级稳定 UUID v4，
-/// 确保多副本同名进程推送到同一 OTLP 管线时遵循 OTel Single Writer 规范。
+/// 优先从 `OTEL_RESOURCE_ATTRIBUTES` 读取 `service.instance.id`，缺失或为空时回落到进程级稳定的 `SnowflakeId`，
+/// 使多副本同名进程推送到同一 OTLP 管线时遵循 OTel Single Writer 规范。
 pub(crate) fn resolve_service_instance_id() -> String {
     let env_value = std::env::var("OTEL_RESOURCE_ATTRIBUTES").ok();
     resolve_service_instance_id_from(env_value.as_deref())

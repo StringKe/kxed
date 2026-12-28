@@ -1,13 +1,13 @@
 use proc_macro2::{Delimiter, Group, Ident, Punct, Spacing, TokenStream, TokenTree};
 
-/// Span-preserving token preprocessor for `rstml`: rewrites `@attr`, `:attr`, and bare `..expr` inside HTML open tags.
+/// 供 `rstml` 使用、保留 span 的 token 预处理器：改写 HTML 开始标签内的 `@attr`、`:attr` 与裸 `..expr`。
 pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
     let tokens: Vec<TokenTree> = input.into_iter().collect();
     let mut out = Vec::with_capacity(tokens.len());
     let mut i = 0;
 
     while i < tokens.len() {
-        // Preserve `@let ...;` verbatim so `<` comparisons inside the initializer are not treated as HTML tags
+        // `@let ...;` 原样保留，避免初始化表达式里的 `<` 比较被当成 HTML 标签
         if is_punct(&tokens[i], '@')
             && matches!(tokens.get(i + 1), Some(TokenTree::Ident(id)) if id == "let")
         {
@@ -31,7 +31,7 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
             out.push(tokens[i].clone());
             i += 1;
 
-            // Copy tag name (`div`, `ui::Card`, `my-element`, `slot:header`)
+            // 复制标签名（`div`、`ui::Card`、`my-element`、`slot:header`）
             while i < tokens.len() {
                 if is_punct(&tokens[i], '>') || is_punct(&tokens[i], '/') {
                     break;
@@ -123,7 +123,7 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
                     continue;
                 }
 
-                // Rewrite attribute name `as` -> `__kx_kw__:as` so `rstml` does not parse `<val> as` as `ExprCast`
+                // 把属性名 `as` 改写为 `__kx_kw__:as`，避免 `rstml` 把 `<val> as` 解析成 `ExprCast`
                 if matches!(&tokens[i], TokenTree::Ident(id) if id == "as")
                     && !matches!(
                         out.last(),
@@ -192,7 +192,7 @@ pub fn preprocess_tokens(input: TokenStream) -> TokenStream {
                     continue;
                 }
 
-                // Copy attribute value after `=` without mangling `@` or `:` inside expressions
+                // 复制 `=` 后的属性值，不改动表达式内的 `@` 或 `:`
                 if is_punct(&tokens[i], '=') {
                     out.push(tokens[i].clone());
                     i += 1;

@@ -1,4 +1,4 @@
-//! 审查回归测试：幂等零账户重放、冷热一致性、在途禁关户、冲正绑定校验、局内溢出与批次去重。
+//! 回归测试：幂等零账户重放、冷热一致性、在途禁关户、冲正绑定校验、局内溢出与批次去重。
 
 use super::super::{
     Account, AccountFlags, CreateTransferResult, LedgerConfig, LedgerEngine, SessionError,

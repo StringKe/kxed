@@ -13,7 +13,6 @@ use kxed_core::ExposeSecret;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 批量运行用例 13~14。
 pub async fn run_cases_13_to_14<F>(make_store: F)
 where
     F: Fn() -> SharedIdentityStore,

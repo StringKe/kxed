@@ -50,7 +50,6 @@ async fn command_process_skips_cache_ddl_while_normal_start_creates_tables() {
     assert!(!table_exists(&db, "kxed_cache_locks").await);
     manager.shutdown().await.unwrap();
 
-    // 正常服务启动仍按既有行为自动建表。
     let mut running = PluginHarness::new()
         .config_override("database.url", url.as_str())
         .config_override("cache.backend", "database")

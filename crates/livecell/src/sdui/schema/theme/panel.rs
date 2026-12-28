@@ -2,7 +2,7 @@
 
 use super::kind::ElementKind;
 
-/// 骨架：sidebar 与 main 并排，main 内再分 topbar 与 content。内容区宽度由 `--kxed-content-max` 收口，档位写在 `data-kxed-content` 上供主题覆盖。
+/// 骨架：sidebar 与 main 并排，main 内再分 topbar 与 content。内容区宽度由 `--kxed-content-max` 限定，档位写在 `data-kxed-content` 上供主题覆盖。
 impl ElementKind {
     pub const PANEL: Self = Self::new("kxed-panel");
     pub const PANEL_SIDEBAR: Self = Self::new("kxed-panel-sidebar");

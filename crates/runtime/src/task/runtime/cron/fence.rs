@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// 计划记录的停摆待确认标记：置位与清除均推进扫描缓存代次，确保下次扫描重新计算到期时刻。
+/// 计划记录的停摆待确认标记：置位与清除均推进扫描缓存代次，让下次扫描重新计算到期时刻。
 pub(in crate::task::runtime::cron) struct Suspect {
     flag: AtomicBool,
     epoch: SyncArc<EpochCache>,
@@ -38,7 +38,6 @@ impl Suspect {
     }
 }
 
-/// 调度器心跳间隔。
 const HEARTBEAT: Duration = Duration::from_secs(1);
 
 /// 调度器停摆检测器：当进程发生挂起（如 SIGSTOP、宿主休眠或长时间阻塞）恢复后，先向对端核验代次状态再恢复触发。

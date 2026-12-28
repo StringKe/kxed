@@ -209,7 +209,7 @@ impl FabricHandle {
         }
     }
 
-    /// member truth 来自 chitchat，绝不来自 opportunistic TCP session table。
+    /// member truth 来自成员面后端，不来自 opportunistic TCP session table。
     pub fn live_nodes(&self) -> Vec<NodeId> {
         let mut nodes = vec![self.inner.local_id];
         nodes.extend(self.inner.members.load().keys().copied());

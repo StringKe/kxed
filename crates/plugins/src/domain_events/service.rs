@@ -180,7 +180,6 @@ impl DomainEvents {
         self.require_inner()?.relay.drain_once_at(now_ms).await
     }
 
-    /// 查询死信列表。
     pub async fn list_dead_letters(
         &self,
         limit: u32,

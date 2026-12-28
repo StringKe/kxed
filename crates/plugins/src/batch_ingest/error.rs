@@ -78,7 +78,6 @@ pub enum BatchIngestError {
     /// 应用未注册 [`crate::batch_ingest::BatchIngestPlugin`]。
     #[error("BatchIngestPlugin is not registered")]
     NotRegistered,
-    /// 未找到指定名称的攒批管道。
     #[error("batch ingest pipeline `{pipeline}` is not registered")]
     PipelineNotFound { pipeline: String },
     /// 查询的记录类型 `T` 与管道注册时的类型不一致。

@@ -100,7 +100,6 @@ fn a_clustered_config_without_quorum_or_size_fails_closed() {
     assert!(!error.contains("seed.internal"), "{error}");
 }
 
-/// 显式 quorum 优先于推导，仍按声明的规模做多数派校验。
 #[test]
 fn an_explicit_quorum_wins_over_the_derived_one_and_is_still_checked() {
     assert_eq!(clustered(Some("4"), Some("5")).unwrap().placement_quorum, 4);

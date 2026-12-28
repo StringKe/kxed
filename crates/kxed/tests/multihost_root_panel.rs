@@ -254,7 +254,7 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
         .expect("start multihost app");
     let addr = running.http_addr();
 
-    // 1) 公开短链域与边缘上传域：匿名透传、原样保留自定义 Authorization 头、零 Set-Cookie、无法触达 Livecell。
+    // 公开短链域与边缘上传域：匿名透传、原样保留自定义 Authorization 头、零 Set-Cookie、无法触达 Livecell。
     let (status, headers, body) =
         send_http(addr, "GET", "/promo1", &[("Host", "glink.test")], "").await;
     assert_eq!((status, body.as_str()), (200, "short:promo1"));
@@ -294,7 +294,7 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
         "public host /{{code}} owns /_livecell and never hits Livecell WS/capability"
     );
 
-    // 2) 后台多域名（admin.test / 127.0.0.1 / localhost）：即使二进制存在 public `GET /{code}`，
+    // 后台多域名（admin.test / 127.0.0.1 / localhost）：即使二进制存在 public `GET /{code}`，
     // 未登录访问 `/` 与单段 `/funnels` 依然被拦截（HTML 跳登录，JSON 返回 401）。
     for host in ["admin.test", "127.0.0.1", "localhost"] {
         for (path, expected_loc) in [
@@ -327,7 +327,7 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
         assert_eq!(status, 401, "host={host}");
     }
 
-    // 3) 登录页静态资源、语言切换、GET /_livecell、GET /_livecell/stream 探针与后台内显式匿名子组 `/docs` 均匿名可达；POST 命令/热重绑/上传端点仍要求认证。
+    // 登录页静态资源、语言切换、GET /_livecell、GET /_livecell/stream 探针与后台内显式匿名子组 `/docs` 均匿名可达；POST 命令/热重绑/上传端点仍要求认证。
     for path in [
         "/account/login",
         "/_livecell",
@@ -373,7 +373,7 @@ async fn multihost_root_panel_isolates_auth_allows_login_assets_and_falls_back_t
         assert_eq!(status, 401, "{method} {path} must require auth");
     }
 
-    // 4) 登录后访问多后台域、主路由回退（/admin/funnels 301、/api/ping 200、GET /_livecell 能力端点）与已登录无权限 403。
+    // 登录后访问多后台域、主路由回退（/admin/funnels 301、/api/ping 200、GET /_livecell 能力端点）与已登录无权限 403。
     let (status, login_headers, login_html) =
         send_http(addr, "GET", "/account/login", &[("Host", "admin.test")], "").await;
     assert_eq!(status, 200);

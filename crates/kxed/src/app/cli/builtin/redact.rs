@@ -48,7 +48,7 @@ const SENSITIVE_SUFFIXES: [&str; 6] = [
     "privkey",
     "accesskey",
 ];
-/// 连接串查询参数里这些名字是签名或密钥（`?sig=`、`?key=`）；作配置键名时 `key` 更常是排序键，不在键名兜底里。
+/// 连接串查询参数里这些名字是签名或密钥（`?sig=`、`?key=`）；作配置键名时 `key` 更常是排序键，键名判定不用这张表。
 const SENSITIVE_QUERY_NAMES: [&str; 3] = ["key", "sig", "signature"];
 
 /// 一个叶子值：`key` 是展示用的完整路径（数组下标写成 `[0]`），`field` 是去掉下标的字段路径，用来匹配 secret。
@@ -107,7 +107,7 @@ pub(super) fn is_secret(field: &str, secret_keys: &[&str]) -> bool {
         .any(|secret| kxed_core::SectionCheck::matches_key(secret, field))
 }
 
-/// 没登记的键按名字兜底：路径里有一段、或相邻两段连起来（`protection.key` 看作 `protection_key`）像凭据，且值是字符串。
+/// 没登记的键按名字判定：路径里有一段、或相邻两段连起来（`protection.key` 看作 `protection_key`）像凭据，且值是字符串。
 /// 数字与布尔不是凭据，`auth.password.max_iterations`、`cors.allow_credentials` 这类开关与上限照常显示。
 pub(super) fn looks_secret(leaf: &Leaf) -> bool {
     let segments: Vec<&str> = leaf.field.split('.').collect();

@@ -87,7 +87,7 @@ fn duplicate_capability_provider_is_rejected() {
     ));
 }
 
-/// 内嵌 `DatabasePlugin` 的组合入口，与单独注册的 `DatabasePlugin` 撞 capability 时报错给出改法。
+/// 内嵌 `DatabasePlugin` 的组合入口，与单独注册的 `DatabasePlugin` 提供同一 capability 时报错给出改法。
 struct BundlePlugin;
 
 impl Plugin for BundlePlugin {

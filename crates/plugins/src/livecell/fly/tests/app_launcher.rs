@@ -98,7 +98,7 @@ async fn app_launcher_router_enforces_auth_cedar_acl_no_store_and_trilingual_htm
 
     let router = running.http().unwrap();
 
-    // 1. 未登录访问 / -> 303 重定向至登录页、带 Cache-Control: no-store 且不泄露卡片
+    // 未登录访问 / -> 303 重定向至登录页、带 Cache-Control: no-store 且不泄露卡片
     let anon_resp = router
         .clone()
         .call_oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
@@ -129,7 +129,7 @@ async fn app_launcher_router_enforces_auth_cedar_acl_no_store_and_trilingual_htm
     assert!(!anon_body.contains("Alpha Console"));
     assert!(!anon_body.contains("Secret Beta"));
 
-    // 2. 登录后访问 / -> 仅渲染 Cedar 放行的 alpha，隐藏 beta，且带 Cache-Control: no-store
+    // 登录后访问 / -> 仅渲染 Cedar 放行的 alpha，隐藏 beta，且带 Cache-Control: no-store
     let mut browser = Browser {
         router: router.clone(),
         cookie: None,
@@ -173,7 +173,7 @@ async fn app_launcher_router_enforces_auth_cedar_acl_no_store_and_trilingual_htm
 
     running.shutdown().await.unwrap();
 
-    // 3. 严格生产 URL 降级（不安全 URL 不渲染 <a href>）、空态与中/英/印三语文案校验
+    // 严格生产 URL 降级（不安全 URL 不渲染 <a href>）、空态与中/英/印三语文案校验
     let viewer = Viewer::authenticated("alice");
     let cards = vec![
         AppLauncherCard::new("ok", "Good App", "https://good.example.com/admin").with_badge("Prod"),

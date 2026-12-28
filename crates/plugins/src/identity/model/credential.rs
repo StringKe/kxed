@@ -1,11 +1,10 @@
-//! `<p>_user_credentials` 认证凭据表模型与零机密公开视图（强制保障密码/TOTP/PIN/恢复码 `lookup_hash` 恒为 `None`）。
+//! `<p>_user_credentials` 认证凭据表模型与零机密公开视图（密码/TOTP/PIN/恢复码的 `lookup_hash` 恒为 `None`）。
 
 use super::snowflake_str;
 use crate::identity::compat::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// 认证凭据类型枚举。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CredentialType {
@@ -52,7 +51,6 @@ impl CredentialType {
     }
 }
 
-/// 凭据状态枚举。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CredentialStatus {
@@ -120,7 +118,7 @@ impl UserCredential {
             .then(|| format!("{user_id}:{}", credential_type.as_str()))
     }
 
-    /// 校验核心安全不变量：密码/TOTP/PIN/恢复码严禁写入 `lookup_hash`。
+    /// 校验核心安全不变量：密码/TOTP/PIN/恢复码不能写入 `lookup_hash`。
     pub fn assert_lookup_invariant(&self) -> Result<(), &'static str> {
         if !self.credential_type.allows_lookup_hash() && self.lookup_hash.is_some() {
             return Err("lookup_hash must be NULL for password/totp/withdrawal_pin/recovery_code");
@@ -128,7 +126,7 @@ impl UserCredential {
         Ok(())
     }
 
-    /// 转换为零机密公开视图（绝不暴露 `secret_hash` / `secret_enc` / `lookup_hash`）。
+    /// 转换为零机密公开视图（不暴露 `secret_hash` / `secret_enc` / `lookup_hash`）。
     pub fn to_view(&self) -> UserCredentialView {
         let abilities = if self.credential_type == CredentialType::ApiKey {
             self.public_data_json

@@ -5,17 +5,13 @@
 use kxed_core::database::derived_index_name;
 use kxed_core::database::{TableNameError, prefixed_table_name, validate_distinct_table_names};
 
-/// 默认状态机实例表名。
 pub const DEFAULT_SM_INSTANCES_TABLE: &str = "kxed_sm_instances";
-/// 默认状态机转移历史表名。
 pub const DEFAULT_SM_TRANSITIONS_TABLE: &str = "kxed_sm_transitions";
 
 /// SQL 状态机存储使用的两张物理表名，默认 `kxed_sm_instances` 与 `kxed_sm_transitions`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StateMachineTables {
-    /// 状态机实例表名。
     pub instances: String,
-    /// 状态机转移历史表名。
     pub transitions: String,
 }
 

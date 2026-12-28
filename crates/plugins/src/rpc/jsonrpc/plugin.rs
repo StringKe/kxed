@@ -144,14 +144,14 @@ impl JsonRpcPlugin {
         self
     }
 
-    /// 注册统一脱敏事件发射钩子（预留给宿主桥接 `EventEmitter` 或审计管线）。
+    /// 注册脱敏事件发射钩子（预留给宿主桥接 `EventEmitter` 或审计管线）。
     #[must_use]
     pub fn with_event_hook(mut self, hook: impl JsonRpcEventHook) -> Self {
         self.router = self.router.with_event_hook(hook);
         self
     }
 
-    /// 注册共享引用形式的统一脱敏事件发射钩子。
+    /// 注册共享引用形式的脱敏事件发射钩子。
     #[must_use]
     pub fn with_shared_event_hook(mut self, hook: Arc<dyn JsonRpcEventHook>) -> Self {
         self.router = self.router.with_shared_event_hook(hook);

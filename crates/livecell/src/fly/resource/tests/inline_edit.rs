@@ -1,4 +1,4 @@
-//! P2-05：Fly ListPage 对 `ResourceContract::table` 可编辑列接入 `Table::edit` 行内写回、授权与非法值拦截。
+//! Fly ListPage 对 `ResourceContract::table` 可编辑列接入 `Table::edit` 行内写回、授权与非法值拦截。
 
 use super::derived::morphed;
 use crate::fly::resource::{
@@ -240,7 +240,7 @@ async fn list_page_persists_inline_edits_and_rejects_unauthorized_or_invalid_val
     assert!(morphed(failed, "Row locked"));
     assert_eq!(orders.updates.lock().unwrap().len(), 2);
 
-    // 重挂对照：换新 runtime 重挂后按 DB 持久化状态回显，不重放旧写回、不复活失败值。
+    // 重挂对照：换新 runtime 重挂后按 DB 持久化状态回显，不重放旧写回、不带回失败值。
     let replacement = orders.runtime();
     replacement.set_recovery_enabled(true);
     let remounted = page
@@ -269,7 +269,7 @@ async fn list_page_persists_inline_edits_and_rejects_unauthorized_or_invalid_val
         Some(&(1, json!({"profile": {"name": "Ada"}, "version": 2})))
     );
 
-    // 反例 4：form 内标为 readonly（被 Dehydrator 排除）的字段绝不回退原值绕过，直接拒绝且不调用 update。
+    // 反例 4：form 内标为 readonly（被 Dehydrator 排除）的字段不回退原值绕过，直接拒绝且不调用 update。
     let before = orders.updates.lock().unwrap().len();
     let readonly_refused = page
         .set("field:$table.editable-orders.$edit.code:1", "TAMPERED")
@@ -311,7 +311,7 @@ async fn versioned_inline_edit_enforces_optimistic_lock_and_rejects_missing_vers
     assert_eq!(current["active"], json!(true));
     assert_eq!(current["version"], json!(1));
 
-    // 反例 B：列表投影缺失 version_field 时直接拒绝，绝不现查 find() 覆盖，update() 次数为 0。
+    // 反例 B：列表投影缺失 version_field 时直接拒绝，不现查 find() 覆盖，update() 次数为 0。
     let missing_ver = EditableOrders::seeded();
     *missing_ver.omit_list_version.lock().unwrap() = true;
     let missing_rt = missing_ver.runtime();

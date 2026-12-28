@@ -16,7 +16,7 @@ pub fn make_parser_config() -> ParserConfig<ControlFlowNode> {
         .custom_node::<ControlFlowNode>()
 }
 
-/// A single arm inside `@match expr { pat [if guard] => { <view> }, ... }`.
+/// `@match expr { pat [if guard] => { <view> }, ... }` 中的单个分支。
 #[derive(Clone, Debug)]
 pub struct MatchArmNode {
     pub pat: Pat,
@@ -24,7 +24,7 @@ pub struct MatchArmNode {
     pub body_nodes: Vec<Node<ControlFlowNode>>,
 }
 
-/// First-class control flow and local binding nodes (`@if`, `@for`, `@match`, `@let`) parsed via `rstml::CustomNode`.
+/// 控制流与局部绑定节点（`@if`、`@for`、`@match`、`@let`），经 `rstml::CustomNode` 解析。
 #[derive(Clone, Debug)]
 pub enum ControlFlowNode {
     If {

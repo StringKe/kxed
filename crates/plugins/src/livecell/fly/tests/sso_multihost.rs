@@ -36,7 +36,7 @@ fn placeholder_expansion_supports_ipv4_domain_ipv6_and_blocks_unauthorized_host(
             .as_deref(),
         Some("http://192.168.22.206:18000/account/login")
     );
-    // 仅当具备权威代理判定（RequestScheme::Https）时展开为 https；无权威方案时绝不盲信 x-forwarded-proto。
+    // 仅当具备权威代理判定（RequestScheme::Https）时展开为 https；无权威方案时不信任 x-forwarded-proto。
     assert_eq!(
         sso.resolve_login_url(
             &make_headers(Some("app.corp.local:18100"), Some("https")),
@@ -59,7 +59,7 @@ fn placeholder_expansion_supports_ipv4_domain_ipv6_and_blocks_unauthorized_host(
         Some("http://[::1]:18000/account/login")
     );
 
-    // 未授权 Host 与缺失/畸形 Host 绝不展开。
+    // 未授权 Host 与缺失/畸形 Host 不展开。
     assert!(
         sso.resolve_login_url(&make_headers(Some("evil.com:18100"), None), None)
             .is_none()
@@ -112,7 +112,7 @@ async fn spoke_login_url_placeholder_expands_per_host_and_rejects_unauthorized_h
         assert_eq!(loc.as_deref(), Some(expected_loc), "host={req_host}");
     }
 
-    // 未授权 Host 与缺失 Host：无论是受保护页还是直接访问 /account/login 均硬拦截 400，绝不展开未授权 Host。
+    // 未授权 Host 与缺失 Host：无论是受保护页还是直接访问 /account/login 均返回 400，不展开未授权 Host。
     let evil_headers = [
         (header::ACCEPT, "text/html"),
         (header::HOST, "evil.example.net:18100"),
@@ -168,8 +168,8 @@ async fn hub_host_only_cookie_rewrites_cross_host_next_or_falls_back_to_hub_home
 
     let (mut hub_run, hub) = boot_cookie_app("hub", 1, store, directory, hub_sso).await;
 
-    // 1. 登录提交场景：next 指向 127.0.0.1:18100，Hub 请求 Host 为 192.168.22.206:18000（在白名单内）
-    //    -> 改写为同 Host 目标 http://192.168.22.206:18100/admin/work?tab=2。
+    // 登录提交场景：next 指向 127.0.0.1:18100，Hub 请求 Host 为 192.168.22.206:18000（在白名单内）
+    // -> 改写为同 Host 目标 http://192.168.22.206:18100/admin/work?tab=2。
     let hub_lan_host = [(header::HOST, "192.168.22.206:18000")];
     let cross_next = "/account/login?next=http%3A%2F%2F127.0.0.1%3A18100%2Fadmin%2Fwork%3Ftab%3D2";
     let (s, cookies, _, html) =
@@ -195,7 +195,7 @@ async fn hub_host_only_cookie_rewrites_cross_host_next_or_falls_back_to_hub_home
     );
     let authed = cookie_pair(&cookies, "kxed_sso").unwrap();
 
-    // 2. 已登录直接访问 /account/login?next=http://127.0.0.1:18100/...（复现原死循环触发点）：
+    // 已登录直接访问 /account/login?next=http://127.0.0.1:18100/...（重定向死循环的触发点）：
     //    - Hub Host 为 192.168.22.206:18000（在白名单内）-> 改写跳同 Host。
     let (s, _, loc, _) = send(
         &hub,
@@ -225,8 +225,8 @@ async fn hub_host_only_cookie_rewrites_cross_host_next_or_falls_back_to_hub_home
     assert_eq!(s, StatusCode::SEE_OTHER);
     assert_eq!(loc.as_deref(), Some("http://[::1]:18100/admin/work?tab=2"));
 
-    // 3. 不可改写场景：Hub Host 为 10.0.0.5:18000（不在 allowed_redirect_hosts 白名单内）
-    //    -> 绝不 302 回异 Host 127.0.0.1:18100，安全降级回本 Hub 默认落点 /admin/work。
+    // 不可改写场景：Hub Host 为 10.0.0.5:18000（不在 allowed_redirect_hosts 白名单内）
+    // -> 不 302 回异 Host 127.0.0.1:18100，安全降级回本 Hub 默认落点 /admin/work。
     let hub_unlisted_host = [(header::HOST, "10.0.0.5:18000")];
     let (s, _, loc, _) = send(
         &hub,

@@ -147,9 +147,9 @@ async fn follower_heartbeat_does_not_commit_unverified_tail_and_snapshot_bounds_
     });
     tokio::time::sleep(Duration::from_millis(30)).await;
 
-    // 1. Leader 发送空心跳：prev_log_index=1, leader_commit=2。
+    // Leader 发送空心跳：prev_log_index=1, leader_commit=2。
     // 按 Raft Figure 2 Receiver Rule 5，Follower 只能提交到 min(leader_commit, last_new_index=1)=1，
-    // 绝不可错误提交尾部未验证的脏日志 index 2。
+    // 不能提交尾部未验证的脏日志 index 2。
     let resp = leader_transport
         .send_rpc(
             2,
@@ -191,7 +191,7 @@ async fn follower_heartbeat_does_not_commit_unverified_tail_and_snapshot_bounds_
         KvQueryResponse::Value(None)
     );
 
-    // 2. 超大 size_bytes 快照元信息必须被拒绝，不触发 OOM。
+    // 超大 size_bytes 快照元信息必须被拒绝，不触发 OOM。
     let oversize_resp = leader_transport
         .send_rpc(
             2,
@@ -216,7 +216,7 @@ async fn follower_heartbeat_does_not_commit_unverified_tail_and_snapshot_bounds_
         other => panic!("unexpected response: {other:?}"),
     }
 
-    // 3. 在本地存在冲突后缀日志（index 3, term 1）时安装 (index=2, term=2) 快照，冲突后缀必须被截断。
+    // 在本地存在冲突后缀日志（index 3, term 1）时安装 (index=2, term=2) 快照，冲突后缀必须被截断。
     store
         .append_batch(&[LogEntry::normal(3, 1, b"stale-suffix".to_vec(), None)])
         .unwrap();

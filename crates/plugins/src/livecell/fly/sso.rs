@@ -144,7 +144,6 @@ impl FlySsoConfig {
         self
     }
 
-    /// 设置无状态 SSO Cookie 有效期。
     pub fn with_stateless_ttl(mut self, ttl: Duration) -> Self {
         self.stateless_ttl_secs = Some(ttl.as_secs());
         self

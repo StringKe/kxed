@@ -30,7 +30,7 @@ async fn sql_store_end_to_end_concurrent_code_and_refresh_replay_on_sqlite() {
     let challenge = pkce_s256_challenge(verifier);
     let cb = "https://app.example.com/callback";
 
-    // 1. 授权码并发兑换：8 并发仅 1 成功，且后续重放吊销令牌
+    // 8 个请求并发兑换同一授权码仅 1 个成功，其余按重放处理并吊销该授权已签发的令牌
     let (st, headers, _) = send_get(
         &h.router,
         &format!("/oauth2/authorize?response_type=code&client_id=web-app&redirect_uri={cb}&scope=openid%20offline_access&code_challenge={challenge}&code_challenge_method=S256"),
@@ -73,7 +73,7 @@ async fn sql_store_end_to_end_concurrent_code_and_refresh_replay_on_sqlite() {
     }
     assert_eq!(ok_count, 1);
 
-    // 2. 正常签发新码 -> 兑换 -> 刷新轮换 -> 旧 refresh 重放吊销整条链
+    // 正常签发新码 -> 兑换 -> 刷新轮换 -> 旧 refresh 重放吊销整条链
     let (_, headers, _) = send_get(
         &h.router,
         &format!("/oauth2/authorize?response_type=code&client_id=web-app&redirect_uri={cb}&scope=openid%20offline_access&code_challenge={challenge}&code_challenge_method=S256"),
@@ -176,7 +176,7 @@ async fn broadcast_backchannel_logout_covers_all_active_clients_and_secret_env_f
     )
     .await;
 
-    // 缺失 client_secret_env 时必须 fail-closed（is_confidential=true, is_active=false），绝不降级成公开客户端
+    // client_secret_env 指向的环境变量缺失时必须 fail-closed（is_confidential=true, is_active=false），不能降级成公开客户端
     let inactive = store
         .find_client("unset-secret-client")
         .await

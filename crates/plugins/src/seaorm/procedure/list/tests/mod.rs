@@ -84,7 +84,7 @@ async fn setup_db() -> (kxed_core::testing::RunningPluginHarness, AppCtx) {
 async fn scoped_deduplicates_sort_columns_and_aligns_pk_tiebreaker_direction() {
     let (mut running, ctx) = setup_db().await;
 
-    // 倒序排序时，去重重复列并追加同向主键 tie-breaker（id DESC），确保无混合方向 filesort。
+    // 倒序排序时，去重重复列并追加同向主键 tie-breaker（id DESC），避免混合方向 filesort。
     let desc_input = list_input(serde_json::json!({
         "sort": [
             { "column": "created_at", "direction": "desc" },

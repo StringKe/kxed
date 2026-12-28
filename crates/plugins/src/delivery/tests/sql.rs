@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn sql_delivery_store_prefix_and_legacy_nsh_upgrade_round_trip() {
-    // 1. 默认与自定义前缀 kxed_delivery_* / hub_delivery_*
+    // 自定义前缀 hub，表名为 hub_delivery_*
     let db = Database::connect("sqlite::memory:").await.unwrap();
     let tables = DeliveryTables::with_prefix("hub").unwrap();
     assert_eq!(tables.bundles, "hub_delivery_bundles");
@@ -86,7 +86,7 @@ async fn sql_delivery_store_prefix_and_legacy_nsh_upgrade_round_trip() {
     assert_eq!(pack_blob.as_ref(), b"hd-pack-bytes");
     assert_eq!(pack_sha, pack.sha256);
 
-    // 2. 兼容存量无 bundle_format / revoked_packs_json 列的旧 kxed_nsh_* 表
+    // 兼容存量无 bundle_format / revoked_packs_json 列的旧 kxed_nsh_* 表
     let legacy_db = Database::connect("sqlite::memory:").await.unwrap();
     for stmt in [
         "CREATE TABLE kxed_nsh_packages (id BIGINT PRIMARY KEY, app_id VARCHAR(128) NOT NULL, channel VARCHAR(64) NOT NULL, version VARCHAR(64) NOT NULL, build BIGINT NOT NULL, min_runtime VARCHAR(64) NOT NULL, sha256 VARCHAR(64) NOT NULL, size_bytes BIGINT NOT NULL, file_name VARCHAR(191) NOT NULL, release_key_id VARCHAR(128) NULL, notes TEXT NULL, localized_notes_json TEXT NOT NULL, created_at_ms BIGINT NOT NULL)",
@@ -135,7 +135,7 @@ async fn sql_delivery_store_prefix_and_legacy_nsh_upgrade_round_trip() {
 #[cfg(feature = "seaorm-migration")]
 #[tokio::test]
 async fn sql_delivery_migrations_and_concurrent_guards_enforce_monotonicity() {
-    // 1. SeaORM migration up / down 验证
+    // SeaORM migration up / down 验证
     let mig_db = Database::connect("sqlite::memory:").await.unwrap();
     let manager = SchemaManager::new(&mig_db);
     for mig in delivery_migrations() {
@@ -152,7 +152,7 @@ async fn sql_delivery_migrations_and_concurrent_guards_enforce_monotonicity() {
     }
     assert!(!manager.has_table(&custom_tables.bundles).await.unwrap());
 
-    // 2. 文件型 SQLite 并发写包与吊销列表防回滚/防重放竞态校验
+    // 文件型 SQLite：并发写包防回滚，吊销列表防重放
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("delivery_concurrent.sqlite");
     let url = format!("sqlite://{}?mode=rwc", db_path.display());
@@ -195,7 +195,7 @@ async fn sql_delivery_migrations_and_concurrent_guards_enforce_monotonicity() {
         other => panic!("expected exactly one Ok and one RollbackRejected, got {other:?}"),
     }
 
-    // 直接通过 store 并发写入 sequence 5 与 sequence 4（验证 SQLite WHERE sequence < EXCLUDED.sequence 原子守卫）
+    // 直接通过 store 先写入 sequence 5 再写入 sequence 4，旧 sequence 被拒绝
     let rev5 = RevocationList {
         app_id: "com.race.app".to_owned(),
         sequence: 5,

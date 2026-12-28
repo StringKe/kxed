@@ -134,7 +134,7 @@ async fn sql_oauth_identity_store_supports_scopes_external_tx_and_legacy_upgrade
     use crate::auth::oauth::SqlOAuthIdentityStore;
     use sea_orm::{ConnectionTrait, TransactionTrait};
 
-    // 1) 新库多域隔离与 scoped 视图。
+    // 新库多域隔离与 scoped 视图。
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     SqlOAuthIdentityStore::migrate(&db).await.unwrap();
     let store = SqlOAuthIdentityStore::new(db.clone()).await.unwrap();
@@ -151,7 +151,7 @@ async fn sql_oauth_identity_store_supports_scopes_external_tx_and_legacy_upgrade
         Some("user-ph".to_owned())
     );
 
-    // 2) 外部事务 link_in_tx / unlink_in_tx 的回滚与提交语义。
+    // 外部事务 link_in_tx / unlink_in_tx 的回滚与提交语义。
     let tx_rollback = db.begin().await.unwrap();
     let pending = link("tx-user", "google", "tx-sub-1", 1_700_000_100);
     store
@@ -223,7 +223,7 @@ async fn sql_oauth_identity_store_supports_scopes_external_tx_and_legacy_upgrade
         None
     );
 
-    // 3) 存量无 scope 列旧表执行 migrate 自动升级并重建 (scope, provider, external_sub) 唯一索引。
+    // 存量无 scope 列旧表执行 migrate 自动升级并重建 (scope, provider, external_sub) 唯一索引。
     let legacy_db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     legacy_db
         .execute_unprepared(

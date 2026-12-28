@@ -1,4 +1,4 @@
-//! Notify 插件标准脱敏事件定义与接入点：仅携带通知模板名、通道、收件人类型与结果分类，严禁携带收件人明文标识或正文。
+//! Notify 插件脱敏事件定义与接入点：携带通知模板名、通道、收件人类型、结果分类、尝试次数与请求 ID，不携带收件人明文标识或正文。
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -57,7 +57,7 @@ impl NotifyEvent {
     }
 }
 
-/// Notify 标准脱敏事件发射预留/接入点（可由统一事件总线或审计管线注入）。
+/// Notify 脱敏事件发射的预留接入点，可由事件总线或审计管线注入。
 pub trait NotifyEventSink: Send + Sync {
     fn emit(&self, event: NotifyEvent);
 }

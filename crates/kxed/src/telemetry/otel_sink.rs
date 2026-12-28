@@ -1,5 +1,5 @@
-//! OpenTelemetry `MetricSink` 实现：挂入统一指标采集槽 `runtime::metrics::sink`，
-//! 自动承接 OTel semantic conventions 的 HTTP 指标，不再由请求上下文双写。
+//! OpenTelemetry `MetricSink` 实现：挂入指标采集槽 `server::metrics::sink`，
+//! 按 OTel semantic conventions 记录 HTTP 指标。
 
 use crate::server::metrics::MetricSink;
 use kxed_core::http::{Method, StatusCode};

@@ -95,7 +95,8 @@ pub(crate) struct CatalogData {
 
 pub(crate) fn new_bundle(locale: &Locale) -> FluentBundle<FluentResource> {
     let mut bundle = FluentBundle::new_concurrent(vec![locale.id()]);
-    // LTR 关闭隔离符避免污染 JSON/HTML 属性；RTL 开启 FSI/PDI 双向隔离符确保英文与 URL 混排不反转，纯数字由 `unisolate_numbers` 去掉。
+    // LTR 关闭隔离符，避免它污染 JSON/HTML 属性。RTL 开启 FSI/PDI 双向隔离符，
+    // 英文与 URL 混排时不反转；纯数字上的隔离符由 `unisolate_numbers` 去掉。
     bundle.set_use_isolating(locale.direction().is_rtl());
     bundle.set_formatter(Some(format_value));
     bundle

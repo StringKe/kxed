@@ -1,4 +1,4 @@
-//! 幂等与 Webhook 占坑共享的时钟与 RAII 占坑释放守卫。
+//! 幂等与 Webhook 处理中标记共享的时钟与 RAII 释放守卫。
 
 use crate::cache::Cache;
 use std::time::UNIX_EPOCH;
@@ -12,7 +12,7 @@ pub(crate) fn now_ms() -> u128 {
         })
 }
 
-/// 保证执行失败、panic 或 future 被取消丢弃时，仅释放自己写入的占坑标记（CAS `remove_if_equal`）。
+/// 保证执行失败、panic 或 future 被取消丢弃时，仅释放自己写入的处理中标记（CAS `remove_if_equal`）。
 pub(crate) struct InFlightGuard {
     cache: Cache,
     key: String,

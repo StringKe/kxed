@@ -11,7 +11,6 @@ use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use serde_json::Value;
 use std::time::Duration;
 
-/// 下拉列的一个选项。
 #[derive(Clone)]
 pub struct ColumnOption {
     value: Closure<String>,
@@ -27,7 +26,6 @@ impl ColumnOption {
     }
 }
 
-/// 下拉列。
 pub struct SelectColumn {
     column: Column,
     edit: ColumnEdit,

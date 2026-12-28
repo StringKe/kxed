@@ -71,7 +71,6 @@ impl<T> DerefMut for Serde<T> {
 }
 
 impl<T> Serde<T> {
-    /// 取出被包装的内部值。
     pub fn into_inner(self) -> T {
         self.0
     }

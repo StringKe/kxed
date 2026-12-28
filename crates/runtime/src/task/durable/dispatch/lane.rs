@@ -6,7 +6,7 @@ use crate::task::storage::{MAX_STORE_CLAIM_BATCH, TaskClaim};
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
-/// 一条领取 lane：一个队列的 Normal 声明或全部图 root 声明，各自的执行容量、在飞数与下次领取时刻。
+/// 一条领取 lane：一个队列的 Normal 声明或全部图 root 声明，各自的执行容量、在途数与下次领取时刻。
 pub(super) struct Lane {
     pub graph: bool,
     /// Normal lane 领取的队列；图 lane 为 `None`。

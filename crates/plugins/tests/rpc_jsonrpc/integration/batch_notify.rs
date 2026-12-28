@@ -33,7 +33,7 @@ fn build_batch(count: usize, call_index: Option<usize>) -> Vec<JsonRpcBatchItem>
 
 #[tokio::test]
 async fn jsonrpc_client_batch_surfaces_server_rejection_for_notification_only_batches() {
-    // 1. 默认上限 32：32 条纯通知成功返回 Notified，33 条纯通知与混合批均返回 Remote(-32600) 且零执行。
+    // 默认上限 32：32 条纯通知成功返回 Notified，33 条纯通知与混合批均返回 Remote(-32600) 且零执行。
     {
         let mut running = boot(JsonRpcPlugin::new()).await;
         let base = serve_router(with_test_context(
@@ -83,7 +83,7 @@ async fn jsonrpc_client_batch_surfaces_server_rejection_for_notification_only_ba
         running.shutdown().await.unwrap();
     }
 
-    // 2. 上限 1：1 条通知成功，2 条纯通知与两种顺序的混合批均返回 Remote(-32600) 且零执行。
+    // 上限 1：1 条通知成功，2 条纯通知与两种顺序的混合批均返回 Remote(-32600) 且零执行。
     {
         let mut running = boot(JsonRpcPlugin::new().with_max_batch_size(1)).await;
         let base = serve_router(with_test_context(
@@ -117,7 +117,7 @@ async fn jsonrpc_client_batch_surfaces_server_rejection_for_notification_only_ba
         running.shutdown().await.unwrap();
     }
 
-    // 3. 禁用批量：纯通知与混合批均返回 Remote(-32600) 且零执行。
+    // 禁用批量：纯通知与混合批均返回 Remote(-32600) 且零执行。
     {
         let mut running = boot(JsonRpcPlugin::new().with_batch_enabled(false)).await;
         let base = serve_router(with_test_context(
@@ -141,7 +141,7 @@ async fn jsonrpc_client_batch_surfaces_server_rejection_for_notification_only_ba
         running.shutdown().await.unwrap();
     }
 
-    // 4. 禁用通知：2 条纯通知返回数组中两个 -32600，客户端返回 Remote(-32600) 且零执行；混合批保持报错。
+    // 禁用通知：2 条纯通知返回数组中两个 -32600，客户端返回 Remote(-32600) 且零执行；混合批返回 Protocol 错误，其中的调用已执行 1 次。
     {
         let mut running = boot(JsonRpcPlugin::new().with_notifications_enabled(false)).await;
         let base = serve_router(with_test_context(

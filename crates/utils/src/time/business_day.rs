@@ -23,7 +23,6 @@ impl BusinessDay {
         Ok(Self { tz })
     }
 
-    /// 构造 UTC 业务日计算器。
     pub fn utc() -> Self {
         Self { tz: TimeZone::UTC }
     }

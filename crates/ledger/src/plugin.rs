@@ -290,7 +290,7 @@ async fn build_sql_store(
     let store = crate::store::SqlLedgerStore::new((*conn).clone())
         .and_then(|store| store.with_tables(tables))
         .map_err(|err| PluginError::message(err.to_string()))?;
-    // 只读命令进程（如 migrate status / down）严禁在 start() 执行建表 DDL。
+    // 命令进程（如 migrate status / down）不能在 start() 执行建表 DDL。
     if !command {
         store
             .ensure_schema()

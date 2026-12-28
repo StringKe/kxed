@@ -1,4 +1,6 @@
-//! 会话站点的预期地址完整往返：认证层 302 跳转至带 `return_to` 的登录页并在登录页 `GET` 上写入会话，登录清空匿名数据时予以保留，登录成功后单次取出；站外地址、账户路由与其他 `guard` 写入的地址均不可取出且清除前值。
+//! 会话站点的预期地址完整往返：认证层 302 跳转至带 `return_to` 的登录页，登录页 `GET` 写入会话。
+//! 登录清空匿名数据时保留该地址，登录成功后单次取出。
+//! 站外地址与账户路由取不到且清除前值；其他 `guard` 写入的地址取不到，也不会被清除。
 
 use super::{BROWSER, accepting, store};
 use crate::auth::{AppCtxAuth, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions};

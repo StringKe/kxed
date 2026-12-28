@@ -285,7 +285,7 @@ impl OtpStore for CacheOtpStore {
                 })?;
 
             // 锁内读回原字节，落盘或删除时通过 CAS / remove_if_equal 校验原值未变化，
-            // 即使读写之间越过锁租约期限，旧持有者也绝不会双花消费或覆盖新记录。
+            // 即使读写之间越过锁租约期限，旧持有者也不会双花消费或覆盖新记录。
             let result = match self.load_raw_with_bytes(storage_key).await {
                 Ok(loaded) => {
                     let (current, current_bytes) = match loaded {

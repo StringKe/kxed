@@ -1,4 +1,4 @@
-//! `FileUpload` 新增能力与 `ImageUpload` 原生组件的渲染、校验、预览与 XSS 防护合同。
+//! `FileUpload` 与 `ImageUpload` 原生组件的渲染、校验、预览与 XSS 防护合同。
 
 use super::{render, upload};
 use crate::sdui::schema::ClosureCtx;
@@ -67,21 +67,18 @@ fn file_upload_new_accept_max_size_bytes_and_max_files_enforce_both_sides() {
             descriptor("uploads/b.csv", "data.CSV", "text/plain", 512),
         ]
     })));
-    // 超出单文件字节上限
     assert_eq!(
         validator.run(&json!({
             "attachments": [descriptor("uploads/a.pdf", "report.pdf", "application/pdf", 2049)]
         }))["attachments"],
         ["The Attachments file is larger than allowed"]
     );
-    // 非法 MIME / 扩展名
     assert_eq!(
         validator.run(&json!({
             "attachments": [descriptor("uploads/a.exe", "evil.exe", "application/octet-stream", 100)]
         }))["attachments"],
         ["The Attachments file type is not supported"]
     );
-    // 超出文件数量上限
     assert_eq!(
         validator.run(&json!({
             "attachments": [

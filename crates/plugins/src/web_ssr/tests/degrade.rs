@@ -11,9 +11,9 @@ use serde_json::Value;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-/// 失败降级用例：死循环渲染要尽快撞到预算。
+/// 失败降级用例：死循环渲染要尽快超出预算。
 const SHORT_BUDGET: Duration = Duration::from_millis(80);
-/// 排队用例只等闸门信号，预算只是兜底上限，不参与先后判定。
+/// 排队用例只等闸门信号，预算只是时间上限，不参与先后判定。
 const GATE_BUDGET: Duration = Duration::from_secs(10);
 
 const SSR_JS: &str = r#"

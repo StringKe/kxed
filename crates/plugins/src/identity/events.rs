@@ -6,7 +6,7 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-/// 全部身份域脱敏事件枚举；严禁包含密码、OTP、令牌明文或凭据哈希。
+/// 全部身份域脱敏事件枚举；不能包含密码、OTP、令牌明文或凭据哈希。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -158,7 +158,7 @@ impl IdentityEvent {
 /// 进程内事件订阅回调（用于 Cedar 清权、OIDC 强退、推送清理、会话缓存失效与测试断言）。
 pub type IdentityEventSubscriber = Arc<dyn Fn(&IdentityEvent) + Send + Sync>;
 
-/// 轻量身份事件总线（合流后可挂载 `kxed_core::EventEmitter` 转发到全框架 `every_process`/`durable`）。
+/// 轻量身份事件总线（可用 `attach_plugin_event_bus` 转发到全框架 `every_process`/`durable`）。
 #[derive(Clone, Default)]
 pub struct IdentityEventBus {
     subscribers: Arc<RwLock<Vec<IdentityEventSubscriber>>>,

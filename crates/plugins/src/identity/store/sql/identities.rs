@@ -45,7 +45,6 @@ impl SqlIdentityStore {
             .await
     }
 
-    /// 在外部事务内列出主体的识别标识。
     pub async fn list_identities_by_user_in_tx(
         &self,
         tx: &DatabaseTransaction,

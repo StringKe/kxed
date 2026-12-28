@@ -12,7 +12,7 @@ pub fn html_void_elements() -> HashSet<&'static str> {
     .collect()
 }
 
-/// Returns true if `name` is an HTML5 boolean attribute (presence = true, absence = false).
+/// `name` 是否为 HTML5 布尔属性（出现即 true，缺省即 false）。
 pub fn is_boolean_html_attr(name: &str) -> bool {
     matches!(
         name,
@@ -44,8 +44,8 @@ pub fn is_boolean_html_attr(name: &str) -> bool {
     )
 }
 
-/// Returns true if `name` bypasses strict HTML5 standard attribute checking
-/// (custom data/ARIA/Alpine/HTMX/reactive event attributes).
+/// `name` 是否跳过 HTML5 标准属性的严格检查
+/// （自定义 data/ARIA/Alpine/HTMX/响应式事件属性）。
 pub fn is_escape_hatch_attr(name: &str) -> bool {
     name.starts_with("data-")
         || name.starts_with("aria-")
@@ -57,20 +57,20 @@ pub fn is_escape_hatch_attr(name: &str) -> bool {
         || name.starts_with("xmlns:")
 }
 
-/// Returns true if `name` is a URL-bearing attribute where `javascript:` / `vbscript:` must be rejected.
+/// `name` 是否为承载 URL、必须拒绝 `javascript:` / `vbscript:` 的属性。
 pub fn is_url_attr(name: &str) -> bool {
     matches!(name, "href" | "src" | "action" | "formaction" | "poster")
 }
 
-/// Basic compile-time check for dangerous static URLs (`javascript:`, `vbscript:`).
+/// 编译期对静态 URL 的基础检查：不以 `javascript:`、`vbscript:` 开头时返回 `true`。
 pub fn is_safe_static_url(url: &str) -> bool {
     let trimmed = url.trim().to_ascii_lowercase();
     !trimmed.starts_with("javascript:") && !trimmed.starts_with("vbscript:")
 }
 
-/// Returns true if `tag` is an HTML5 RCDATA/RawText or browser-opaque container
-/// (`<title>`, `<textarea>`, `<style>`, `<script>`, `<noscript>`, `<iframe>`, `<noembed>`, `<noframes>`, `<xmp>`)
-/// whose inner content cannot host live hydration anchors.
+/// `tag` 是否为 HTML5 RCDATA/RawText 或浏览器不解析内部结构的容器
+/// （`<title>`、`<textarea>`、`<style>`、`<script>`、`<noscript>`、`<iframe>`、`<noembed>`、`<noframes>`、`<xmp>`），
+/// 其内部内容无法承载可用的水合锚点。
 pub fn is_rcdata_or_raw_text_element(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
@@ -86,8 +86,8 @@ pub fn is_rcdata_or_raw_text_element(tag: &str) -> bool {
     )
 }
 
-/// Converts a standard HTML/SVG attribute name into the Rust method identifier on `kxed_view_core::elements::*`.
-/// Returns `None` for hyphenated/namespaced attributes that are not checked via method stubs.
+/// 把标准 HTML/SVG 属性名转成 `kxed_view_core::elements::*` 上的 Rust 方法标识符。
+/// 带连字符或命名空间的属性不经方法桩检查，返回 `None`。
 pub fn attr_to_check_ident(name: &str, span: Span) -> Option<Ident> {
     if name.contains('-') || name.contains(':') || name.contains('.') {
         return None;
@@ -109,7 +109,7 @@ pub fn attr_to_check_ident(name: &str, span: Span) -> Option<Ident> {
     }
 }
 
-/// Maps an HTML5 or SVG tag name to its marker struct name in `kxed_view_core::elements`.
+/// 把 HTML5 或 SVG 标签名映射到 `kxed_view_core::elements` 中的标记结构体名。
 pub fn html_element_struct(tag: &str) -> Option<&'static str> {
     Some(match tag {
         "html" => "Html",

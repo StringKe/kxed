@@ -216,7 +216,7 @@ async fn multi_host_templates_error_pages_and_layered_i18n_end_to_end() {
         .expect("app start");
     let addr = running.http_addr();
 
-    // 1. 站点 A：复用同一 handler，模板继承 base.html、共享 shout 过滤器，ar 被语言边界约束回 zh-CN，品牌 key 覆写且公共 key 回退全局。
+    // 站点 A：复用同一 handler，模板继承 base.html、共享 shout 过滤器，ar 被语言边界约束回 zh-CN，品牌 key 覆写且公共 key 回退全局。
     let (status, _, body) = raw_http(
         addr,
         "/home",
@@ -229,11 +229,11 @@ async fn multi_host_templates_error_pages_and_layered_i18n_end_to_end() {
         "[base:site-a-tpl|OK|tpl=品牌A中文/公共页脚/你好，Ada！|req=品牌A中文/公共页脚/你好，Ada！|ctx=品牌A中文/公共页脚|loc=zh-CN]"
     );
 
-    // 2. 站点 A 允许回退基础模板（fallback_to_default = true）。
+    // 站点 A 允许回退基础模板（fallback_to_default = true）。
     let (status, _, body) = raw_http(addr, "/shared", &[("Host", "a.site.test")]).await;
     assert_eq!((status, body.as_str()), (200, "shared-from-base:world"));
 
-    // 3. 站点 B：嵌入式模板 + 内存词库，zh-CN 被语言边界约束回 en，品牌 key 覆写且公共 key 回退全局。
+    // 站点 B：嵌入式模板 + 内存词库，zh-CN 被语言边界约束回 en，品牌 key 覆写且公共 key 回退全局。
     let (status, _, body) = raw_http(
         addr,
         "/home",
@@ -246,7 +246,7 @@ async fn multi_host_templates_error_pages_and_layered_i18n_end_to_end() {
         "site-b-tpl|OK|tpl=Brand B EN/Global Footer EN/Hello, Ada!|req=Brand B EN/Global Footer EN/Hello, Ada!|ctx=Brand B EN/Global Footer EN|loc=en"
     );
 
-    // 4. 站点 B 禁用回退（fallback_to_default = false），访问未在站点 B 定义的 shared.html 明确返回 500。
+    // 站点 B 禁用回退（fallback_to_default = false），访问未在站点 B 定义的 shared.html 明确返回 500。
     let (status, _, _) = raw_http(
         addr,
         "/shared",
@@ -255,7 +255,7 @@ async fn multi_host_templates_error_pages_and_layered_i18n_end_to_end() {
     .await;
     assert_eq!(status, 500);
 
-    // 5. 默认 Host 无站点策略：零破坏回归，协商 ar 并走基础模板。
+    // 默认 Host 无站点策略：协商 ar 并走基础模板。
     let (status, _, body) = raw_http(
         addr,
         "/home",
@@ -274,7 +274,7 @@ async fn multi_host_templates_error_pages_and_layered_i18n_end_to_end() {
     let (status, _, body) = raw_http(addr, "/shared", &[("Host", "default.site.test")]).await;
     assert_eq!((status, body.as_str()), (200, "shared-from-base:world"));
 
-    // 6. 品牌 404/500 错误页隔离与未命中回退默认错误页。
+    // 品牌 404/500 错误页隔离与未命中回退默认错误页。
     let (status, _, body) = raw_http(
         addr,
         "/missing",
@@ -313,7 +313,7 @@ async fn multi_host_templates_error_pages_and_layered_i18n_end_to_end() {
     .await;
     assert_eq!((status, body.as_str()), (404, "default-404:404"));
 
-    // 7. Host + 路径前缀两级 SitePolicy::merge_overlay：继承 brand-a 模板与词库，覆写 en 语言与 docs-errors 错误页。
+    // Host + 路径前缀两级 SitePolicy::merge_overlay：继承 brand-a 模板与词库，覆写 en 语言与 docs-errors 错误页。
     let (status, _, body) = raw_http(
         addr,
         "/en-docs/home",

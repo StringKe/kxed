@@ -326,7 +326,7 @@ async fn header_delete_sits_inline_and_last_when_it_would_be_alone_in_the_menu()
         .find(&markers(&view, "delete")[0])
         .expect("inline delete");
     assert!(view.find("rename").expect("rename") < delete, "{view}");
-    // 详情页的「编辑」是描边按钮，不再是实心主色。
+    // 详情页的「编辑」是描边按钮，不是实心主色。
     let href = view
         .find("href=\"/notes/1/edit?from=view\"")
         .expect("edit link");

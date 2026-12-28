@@ -1,4 +1,4 @@
-//! `AccountPage` 与 `AccountForm` 的统一 RenderHook 辅助层：透传 `RenderCtx` 到 `SimplePage`、
+//! `AccountPage` 与 `AccountForm` 的 RenderHook 辅助层：透传 `RenderCtx` 到 `SimplePage`、
 //! 渲染 8 个 `AccountHook` 槽位，并在静态文档渲染时构造 `DocumentHookMeta`。
 
 use crate::document::DocumentHookMeta;

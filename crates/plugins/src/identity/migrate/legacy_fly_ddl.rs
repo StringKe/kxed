@@ -12,7 +12,7 @@ use time::{OffsetDateTime, PrimitiveDateTime};
 
 const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 
-/// 为旧表生成合法备份表名（`<= 63` 字节，保留原表全量数据，绝不 DROP）。
+/// 为旧表生成合法备份表名（`<= 63` 字节，保留原表全量数据，不 DROP）。
 pub(super) fn backup_table_name(table: &str) -> Result<String, IdentityError> {
     let suffix = "_legacy_fly_bak";
     let candidate = if table.len() + suffix.len() <= 63 {

@@ -49,7 +49,7 @@ impl ActionSet {
             ActionTrigger::Toggle(toggle) => {
                 let resolved = toggle.resolve_toggle(&closures);
                 let mut map = page_input(&entry.action, entry.placement, &closures);
-                // 服务端按快照记录重算切换目标，绝不采信客户端提交参数。
+                // 服务端按快照记录重算切换目标，不采信客户端提交参数。
                 map.insert(resolved.value_field, resolved.next_value);
                 (map, resolved.label, resolved.success)
             }

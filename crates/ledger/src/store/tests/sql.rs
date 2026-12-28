@@ -68,7 +68,7 @@ async fn sql_store_claim_commit_dedup_cold_lookup_and_events() {
     assert_eq!(r1.committed_transfer_ids, vec![1_001, 1_002, 1_003]);
 
     // 批内混入历史重复单 1_001 + 新冲正单 1_004（冲正 1_003）+ 退款增量 + 预留核销：
-    // 1_001 由 ON CONFLICT DO NOTHING 跳过，绝不连坐回滚 1_004 与其余更新。
+    // 1_001 由 ON CONFLICT DO NOTHING 跳过，不连坐回滚 1_004 与其余更新。
     let mut void_tx = sample_transfer(1_004, 2, 1, 50, TransferFlags::VOID_OR_TOMBSTONE);
     void_tx.pending_id = 1_003;
     let batch2 = CommittedBatch {

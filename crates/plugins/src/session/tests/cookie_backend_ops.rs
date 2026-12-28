@@ -157,7 +157,7 @@ async fn cookie_backend_shared_across_two_instances_and_cluster_topology() {
 
 #[tokio::test]
 async fn cookie_backend_fail_closed_config_checks() {
-    // 1. 缺密钥退 78（is_configuration）
+    // 缺密钥退 78（is_configuration）
     let probe = ProcessLocalProbe::new(
         ConfigLoader::testing()
             .with_override("session.backend", "cookie")
@@ -176,7 +176,7 @@ async fn cookie_backend_fail_closed_config_checks() {
         .expect("missing key must fail");
     assert!(err.is_configuration(), "{err}");
 
-    // 2. 显式 plaintext 或 signed 退 78
+    // 显式 plaintext 或 signed 退 78
     for bad_mode in ["plaintext", "signed"] {
         let err = PluginHarness::new()
             .config_override("session.backend", "cookie")
@@ -190,7 +190,7 @@ async fn cookie_backend_fail_closed_config_checks() {
         assert!(err.is_configuration(), "{bad_mode}: {err}");
     }
 
-    // 3. 显式 max_record_bytes > 2800 退 78
+    // 显式 max_record_bytes > 2800 退 78
     let err = PluginHarness::new()
         .config_override("session.backend", "cookie")
         .config_override("app.key", key_b64(7))

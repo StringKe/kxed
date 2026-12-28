@@ -41,7 +41,7 @@ async fn stateless_sso_roles_sync_to_entity_store_supports_authorize_downgrade_a
 
     let router = running.http().unwrap();
 
-    // 1. 携带 admin 角色 Cookie：Manage 与 View 均放行（200）。
+    // 携带 admin 角色 Cookie：Manage 与 View 均放行（200）。
     let admin_cookie = seal_sso_cookie(&sso, "500", "default", &["admin"]);
     let (s, _, _, body) = send(
         &router,
@@ -68,7 +68,7 @@ async fn stateless_sso_roles_sync_to_entity_store_supports_authorize_downgrade_a
     .await;
     assert_eq!(s, StatusCode::OK);
 
-    // 2. 同一用户换发降级后的 viewer Cookie：旧 Role::"admin" 边必须被撤销，Manage 立即 403，View 仍 200。
+    // 同一用户换发降级后的 viewer Cookie：旧 Role::"admin" 边必须被撤销，Manage 立即 403，View 仍 200。
     let viewer_cookie = seal_sso_cookie(&sso, "500", "default", &["viewer"]);
     let (s, _, _, _) = send(
         &router,
@@ -95,7 +95,7 @@ async fn stateless_sso_roles_sync_to_entity_store_supports_authorize_downgrade_a
     .await;
     assert_eq!(s, StatusCode::OK);
 
-    // 3. 支持显式 Cedar 实体类型角色（如 AppRole::gw_igaming:finance）。
+    // 支持显式 Cedar 实体类型角色（如 AppRole::gw_igaming:finance）。
     let approle_cookie = seal_sso_cookie(&sso, "501", "default", &["AppRole::gw_igaming:finance"]);
     let (s, _, _, body) = send(
         &router,
@@ -112,7 +112,7 @@ async fn stateless_sso_roles_sync_to_entity_store_supports_authorize_downgrade_a
         "explicit AppRole in SSO claims must allow Manage: {body}"
     );
 
-    // 4. 撤销钩子生效后：请求返回 401，且 EntityStore 中该用户的 SSO 角色边被同步撤销。
+    // 撤销钩子生效后：请求返回 401，且 EntityStore 中该用户的 SSO 角色边被同步撤销。
     revoked.store(true, Ordering::SeqCst);
     let (s, _, _, _) = send(
         &router,
@@ -242,7 +242,7 @@ async fn fly_accounts_verify_sso_cookie_and_headers_enforce_signature_expiry_and
         .with_roles(["admin", "AppRole::\"gw_hub:ops\""]);
     let valid_token = rt.seal(&valid_claims).unwrap();
 
-    // 1. 合法 SSO Cookie 值 -> Some(StatelessSsoClaims)，包含主体/租户/角色。
+    // 合法 SSO Cookie 值 -> Some(StatelessSsoClaims)，包含主体/租户/角色。
     let verified = accounts
         .verify_sso_cookie(&valid_token)
         .await
@@ -254,7 +254,7 @@ async fn fly_accounts_verify_sso_cookie_and_headers_enforce_signature_expiry_and
         vec!["admin".to_owned(), "AppRole::\"gw_hub:ops\"".to_owned()]
     );
 
-    // 2. 合法 HeaderMap -> verify_sso_headers 返回相同 claims；缺失 Cookie 返回 None。
+    // 合法 HeaderMap -> verify_sso_headers 返回相同 claims；缺失 Cookie 返回 None。
     let mut headers = HeaderMap::new();
     headers.insert(
         header::COOKIE,
@@ -272,7 +272,7 @@ async fn fly_accounts_verify_sso_cookie_and_headers_enforce_signature_expiry_and
             .is_none()
     );
 
-    // 3. 空 Cookie / 篡改密文 / 不同密钥 / 不同 cookie_name 均返回 None。
+    // 空 Cookie / 篡改密文 / 不同密钥 / 不同 cookie_name 均返回 None。
     assert!(accounts.verify_sso_cookie("").await.is_none());
     assert!(accounts.verify_sso_cookie("   ").await.is_none());
     let mut tampered = valid_token.clone();
@@ -307,14 +307,14 @@ async fn fly_accounts_verify_sso_cookie_and_headers_enforce_signature_expiry_and
             .is_none()
     );
 
-    // 4. 过期票据返回 None。
+    // 过期票据返回 None。
     let expired_claims = StatelessSsoClaims::new("777", now - 600, now - 1)
         .with_tenant("default")
         .with_roles(["admin"]);
     let expired_token = rt.seal(&expired_claims).unwrap();
     assert!(accounts.verify_sso_cookie(&expired_token).await.is_none());
 
-    // 5. 撤销钩子生效后返回 None。
+    // 撤销钩子生效后返回 None。
     revoked.store(true, Ordering::SeqCst);
     assert!(accounts.verify_sso_cookie(&valid_token).await.is_none());
     assert!(accounts.verify_sso_headers(&headers).await.is_none());

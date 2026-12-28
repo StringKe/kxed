@@ -96,7 +96,7 @@ pub(crate) trait Transfer: Send + Sync {
     ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>>;
 }
 
-/// host 交来的文档装配上下文：优先使用完整 `Layout` 走 `Layout::static_document`，兼容旧 `with_head` 传入的 head 标签。
+/// host 交来的文档装配上下文：有 `Layout` 时走 `Layout::static_document`，没有时用 `with_head` 传入的 head 标签。
 #[derive(Clone)]
 pub(crate) struct Head {
     pub layout: Option<crate::Layout>,

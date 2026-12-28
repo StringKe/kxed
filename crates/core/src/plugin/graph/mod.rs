@@ -70,7 +70,6 @@ pub struct PluginRegistry {
 }
 
 impl PluginRegistry {
-    /// 创建空 registry。
     pub fn new() -> Self {
         Self::default()
     }

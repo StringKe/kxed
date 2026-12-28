@@ -53,7 +53,7 @@ async fn sql_stores_bound_to_in_memory_sqlite_are_blocked_while_file_sqlite_is_a
         .with_override("server.multi_process", false)
         .unwrap();
 
-    // 1) 多种内存 SQLite URL 写法在 SqlDomainEventStore 上均被拦，显式放行与单进程允许。
+    // 多种内存 SQLite URL 写法在 SqlDomainEventStore 上均被拦，显式放行与单进程允许。
     for url in [
         "sqlite::memory:",
         "sqlite::memory:?cache=shared",
@@ -121,7 +121,7 @@ async fn sql_stores_bound_to_in_memory_sqlite_are_blocked_while_file_sqlite_is_a
         single_running.shutdown().await.expect("shutdown");
     }
 
-    // 2) 五种框架 SQL 存储绑定内存 SQLite 均走同一处检查并在预检和启动被拦。
+    // 其余四种框架 SQL 存储绑定内存 SQLite 走同一处检查，预检被拦。
     let mut mem_opts = ConnectOptions::new("sqlite::memory:");
     mem_opts.max_connections(1).min_connections(1);
     let mem_db = Database::connect(mem_opts).await.expect("connect mem");
@@ -196,7 +196,7 @@ async fn sql_stores_bound_to_in_memory_sqlite_are_blocked_while_file_sqlite_is_a
         "{lg_report}"
     );
 
-    // 3) 经由 SeaOrmPlugin 主库（database.url = sqlite::memory:）装配时同样拦截。
+    // 经由 SeaOrmPlugin 主库（database.url = sqlite::memory:）装配时同样拦截。
     let sea_mem_loader = multi_loader
         .clone()
         .with_override("database.url", "sqlite::memory:")
@@ -220,7 +220,7 @@ async fn sql_stores_bound_to_in_memory_sqlite_are_blocked_while_file_sqlite_is_a
         "{sea_de_report}"
     );
 
-    // 4) SQLite 文件库不禁：注入和 SeaOrmPlugin 装配都放行。
+    // SQLite 文件库不禁：注入 SqlDomainEventStore 时预检和启动都放行。
     let file_url = format!(
         "sqlite://{}?mode=rwc",
         dir.path().join("stores.db").display()
@@ -263,7 +263,7 @@ async fn busy_single_connection_sqlite_blocks_in_memory_and_fails_closed_on_prob
         .with_override("fabric.allow_process_local", ["domain_events"])
         .unwrap();
 
-    // 1) 普通内存库：即使唯一连接被事务占满，连接选项也能直接识别并拦截，不等待探测超时。
+    // 普通内存库：即使唯一连接被事务占满，连接选项也能直接识别并拦截，不等待探测超时。
     let mut plain_opts = ConnectOptions::new("sqlite::memory:");
     plain_opts.max_connections(1).min_connections(1);
     let plain_db = Database::connect(plain_opts).await.expect("plain mem");
@@ -312,7 +312,7 @@ async fn busy_single_connection_sqlite_blocks_in_memory_and_fails_closed_on_prob
     plain_allowed.shutdown().await.expect("shutdown");
     plain_db.close().await.expect("close plain");
 
-    // 2) 编码内存库：连接选项看不出，唯一连接被事务占满导致 pragma_database_list 探测超时，
+    // 编码内存库：连接选项看不出，唯一连接被事务占满导致 pragma_database_list 探测超时，
     // 必须 fail-closed 报错说明无法确认并提示 fabric.allow_process_local，check 与 start 一致。
     let mut enc_opts = ConnectOptions::new("sqlite:%3Amemory%3A");
     enc_opts.max_connections(1).min_connections(1);
@@ -371,7 +371,7 @@ async fn busy_single_connection_sqlite_blocks_in_memory_and_fails_closed_on_prob
     enc_allowed.shutdown().await.expect("shutdown");
     enc_db.close().await.expect("close enc");
 
-    // 3) 文件库：连接被占满无法确认时同样 fail-closed，释放后 check 与 start 都放行。
+    // 文件库：连接被占满无法确认时同样 fail-closed，释放后 check 与 start 都放行。
     let file_url = format!(
         "sqlite://{}?mode=rwc",
         dir.path().join("busy_file.db").display()
@@ -417,7 +417,7 @@ async fn busy_single_connection_sqlite_blocks_in_memory_and_fails_closed_on_prob
     idle_file_running.shutdown().await.expect("shutdown");
     file_db.close().await.expect("close file");
 
-    // 4) 共享 MySQL URL 经 SeaOrmPlugin 装配时，预检直接放行。
+    // 共享 MySQL URL 经 SeaOrmPlugin 装配时，预检直接放行。
     #[cfg(feature = "seaorm-mysql")]
     {
         let mysql_loader = multi_loader

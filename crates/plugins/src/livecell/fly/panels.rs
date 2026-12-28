@@ -1,5 +1,5 @@
 //! `FlyAccountPlugin::with_panels_ctx`：在 `Plugin::start()` 阶段将已就绪的 `AppCtx` 直接交给面板工厂闭包，
-//! 使业务面板可直接 `ctx.db()?`、`ctx.state::<T>()`，无需用 `Arc<OnceLock<AppState>>` 偷渡状态。
+//! 使业务面板可直接 `ctx.db()?`、`ctx.state::<T>()`，无需用 `Arc<OnceLock<AppState>>` 传递状态。
 
 use super::{FlyAccountPlugin, FlyAccounts};
 use kxed_core::AppCtx;
@@ -13,7 +13,7 @@ pub(super) type PanelsCtx =
 
 impl FlyAccountPlugin {
     /// 账户就绪后在 `Plugin::start()` 阶段注册 Panel 与业务 Resource，直接传入已就绪的 [`AppCtx`]，
-    /// 使业务面板可直接 `ctx.db()?`、`ctx.state::<T>()`，无需使用 `OnceLock` 跨插件生命周期偷渡状态。
+    /// 使业务面板可直接 `ctx.db()?`、`ctx.state::<T>()`，无需使用 `OnceLock` 跨插件生命周期传递状态。
     pub fn with_panels_ctx(
         mut self,
         register: impl FnOnce(Arc<FlyAccounts>, AppCtx) -> Result<(), BoxError> + Send + 'static,

@@ -58,7 +58,7 @@ macro_rules! layout_columns_builders {
     };
 }
 
-// `#[macro_export]` 把宏放到 crate root 而不是本 module，这一行把它引回来，`kxed_livecell_sdui::layouts::layout_span_builders` 因此与其他 builder 宏同一形状。
+// `#[macro_export]` 把宏放到 crate root 而不是本 module，这一行把它引回来，`crate::sdui::layouts::layout_span_builders` 因此与其他 builder 宏同一形状。
 pub use crate::sdui::{layout_columns_builders, layout_span_builders};
 
 macro_rules! layout_children_builders {

@@ -66,7 +66,7 @@ struct InFlightRecord {
     started_at_ms: u128,
 }
 
-/// 生成单次请求独占的 UTF-8 占坑标记，供 `insert_if_absent` / `compare_and_swap` / `remove_if_equal` 共用。
+/// 生成单次请求独占的 UTF-8 处理中标记，供 `insert_if_absent` / `compare_and_swap` / `remove_if_equal` 共用。
 pub(crate) fn encode_in_flight(fingerprint: &str, operation_id: &str) -> String {
     let seq = OWNER_SEQ.fetch_add(1, Ordering::Relaxed);
     let now = now_ms();

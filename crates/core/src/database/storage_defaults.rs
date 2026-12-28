@@ -17,7 +17,6 @@ pub struct AppStorageDefaults {
 }
 
 impl AppStorageDefaults {
-    /// 创建不带覆写前缀的空默认配置。
     pub fn new() -> Self {
         Self::default()
     }
@@ -52,7 +51,6 @@ impl AppStorageDefaults {
         Ok(())
     }
 
-    /// 读取全局默认表前缀。
     pub fn table_prefix(&self) -> Option<&str> {
         self.table_prefix.as_deref()
     }

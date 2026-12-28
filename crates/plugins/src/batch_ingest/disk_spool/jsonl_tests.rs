@@ -416,7 +416,7 @@ async fn jsonl_streaming_recovery_handles_large_segment_blank_lines_and_corrupte
     let dir = temp_dir("stream-recover");
     tokio::fs::create_dir_all(&dir).await.unwrap();
 
-    // 1. 大段文件（超过 64 KiB 缓冲）：穿插空行、空白行、坏 JSON、坏 UTF-8 行与截断尾行
+    // 大段文件（超过 64 KiB 缓冲）：穿插空行、空白行、坏 JSON、坏 UTF-8 行与截断尾行
     let mut seg1 = Vec::new();
     let mut expected_records = Vec::new();
     let pad = "x".repeat(512);
@@ -437,7 +437,7 @@ async fn jsonl_streaming_recovery_handles_large_segment_blank_lines_and_corrupte
         .await
         .unwrap();
 
-    // 2. 第二段文件含合法行与截断多字节 UTF-8 尾行（无换行符）
+    // 第二段文件含合法行与截断多字节 UTF-8 尾行（无换行符）
     let mut seg2 = Vec::new();
     let tail_payload = "after-utf8-tail".to_owned();
     seg2.extend_from_slice(
@@ -449,7 +449,7 @@ async fn jsonl_streaming_recovery_handles_large_segment_blank_lines_and_corrupte
         .await
         .unwrap();
 
-    // 3. 仅含空行与损坏行的段文件在恢复后应被自动清理
+    // 仅含空行与损坏行的段文件在恢复后应被自动清理
     let orphan_bad = dir.join("spool-0003.jsonl");
     tokio::fs::write(&orphan_bad, b"\n  \n{corrupt-only\n")
         .await

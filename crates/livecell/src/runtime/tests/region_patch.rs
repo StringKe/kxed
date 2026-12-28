@@ -1,4 +1,4 @@
-//! 复合多 `view!` 区域增量补丁防退步测试：断言无变化 0 Effect、单字段变更 ≤ 5 KB 且绝不回发整页。
+//! 复合多 `view!` 区域增量补丁防退步测试：断言无变化 0 Effect、单字段变更 ≤ 5 KB 且不回发整页。
 
 use crate::protocol::{ClientKind, ClientMessage, ComponentCall, PROTOCOL_VERSION};
 use crate::runtime::MountedPage;
@@ -163,7 +163,7 @@ async fn without_region_patch_cap_server_emits_morph_never_region_patch() {
         .await
         .unwrap();
 
-    // 1) 未声明 region-patch 能力时，结构变更（弹窗开关）不得下发 RegionPatch，必须回退 Effect::Morph。
+    // 未声明 region-patch 能力时，结构变更（弹窗开关）不得下发 RegionPatch，必须回退 Effect::Morph。
     let opened_without_cap = runtime
         .handle(call_msg(&mounted, "toggle_modal", 0), &viewer)
         .await
@@ -191,7 +191,7 @@ async fn without_region_patch_cap_server_emits_morph_never_region_patch() {
         "server must never emit RegionPatch without client capability"
     );
 
-    // 2) 显式声明能力后，下一次结构变更正常下发 RegionPatch。
+    // 显式声明能力后，下一次结构变更正常下发 RegionPatch。
     let closed_with_cap = crate::with_region_patch_cap(
         true,
         runtime.handle(call_msg(&mounted, "toggle_modal", 1), &viewer),
@@ -208,7 +208,7 @@ async fn without_region_patch_cap_server_emits_morph_never_region_patch() {
         closed_with_cap.effects
     );
 
-    // 3) 换回无能力头请求（如旧脚本连到同一页），立即降级回 Effect::Morph，不沿用旧能力。
+    // 换回无能力头请求（如旧脚本连到同一页），立即降级回 Effect::Morph，不沿用旧能力。
     let reopened_without_cap = crate::with_region_patch_cap(
         false,
         runtime.handle(call_msg(&mounted, "toggle_modal", 2), &viewer),
@@ -224,7 +224,7 @@ async fn without_region_patch_cap_server_emits_morph_never_region_patch() {
         reopened_without_cap.effects
     );
 
-    // 4) 跨版本滚动升级防退步：无能力头的动态响应必须过滤掉 BeforeAlpine 脚本，避免旧浏览器 Alpine 启动后重挂报错。
+    // 跨版本滚动升级防退步：无能力头的动态响应必须过滤掉 BeforeAlpine 脚本，避免旧浏览器 Alpine 启动后重挂报错。
     let mixed_assets = crate::Assets::default()
         .scripts([crate::script!(file: "assets/kxed-sdui-components.js").before_alpine()]);
     let legacy_descriptors =

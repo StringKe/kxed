@@ -291,7 +291,7 @@ async fn scenario_c_cross_process_domain_events_mesh_and_drain_tasks() {
     let peer_tasks = dir.path().join("peer_tasks.sqlite");
     let log = dir.path().join("domain_events.log");
 
-    // 1. 启动 `web`（监听 HTTP + Mesh，完成共享库迁移）与 `peer`（监听 Mesh 并拨号 `web`）。
+    // 启动 `web`（监听 HTTP + Mesh，完成共享库迁移）与 `peer`（监听 Mesh 并拨号 `web`）。
     let web = spawn_service_process(
         CHILD_ENTRY,
         "de-web",
@@ -322,7 +322,7 @@ async fn scenario_c_cross_process_domain_events_mesh_and_drain_tasks() {
     let peer_mesh = peer.mesh().expect("peer must bind mesh listener");
     wait_mesh_peer_online(peer.http(), "app_svc").await;
 
-    // 2. 启动 `worker`（共享 app SQLite，跑 Outbox Relay 拨号 `peer`，不绑定入站 Mesh 监听）。
+    // 启动 `worker`（共享 app SQLite，跑 Outbox Relay 拨号 `peer`，不绑定入站 Mesh 监听）。
     let worker = spawn_service_process(
         CHILD_ENTRY,
         "de-worker",
@@ -342,7 +342,7 @@ async fn scenario_c_cross_process_domain_events_mesh_and_drain_tasks() {
     );
     let worker_mgmt = worker.management().expect("worker management port");
 
-    // 3. `web` 写入 SQL Outbox -> `worker` 投递到 `peer`。
+    // `web` 写入 SQL Outbox -> `worker` 投递到 `peer`。
     let emit1 = http_request(web.http(), "POST", "/emit/ord-1/evt-1", None, None).await;
     assert_eq!(emit1.status, 200, "emit ord-1: {}", emit1.body);
     let peer_pid = peer.pid();
@@ -353,7 +353,7 @@ async fn scenario_c_cross_process_domain_events_mesh_and_drain_tasks() {
     })
     .await;
 
-    // 4. 对 `worker` 管理端口调 `POST /drain/tasks` 暂停并等待 in_flight 归零。
+    // 对 `worker` 管理端口调 `POST /drain/tasks` 暂停并等待 in_flight 归零。
     let pause = http_request(worker_mgmt, "POST", "/drain/tasks", None, None).await;
     assert_eq!(pause.status, 200, "POST /drain/tasks: {}", pause.body);
     let paused: TaskDrainStatus = serde_json::from_str(&pause.body).expect("drain status json");
@@ -373,7 +373,7 @@ async fn scenario_c_cross_process_domain_events_mesh_and_drain_tasks() {
     .await
     .expect("worker in_flight must reach 0");
 
-    // 5. 暂停期间 `web` 写入第 2 条 Outbox 事件，确认静默窗口内不被 `worker` 投递。
+    // 暂停期间 `web` 写入第 2 条 Outbox 事件，确认静默窗口内不被 `worker` 投递。
     let emit2 = http_request(web.http(), "POST", "/emit/ord-2/evt-2", None, None).await;
     assert_eq!(emit2.status, 200, "emit ord-2: {}", emit2.body);
     tokio::time::sleep(SHORT_QUIET_WINDOW).await;
@@ -385,7 +385,7 @@ async fn scenario_c_cross_process_domain_events_mesh_and_drain_tasks() {
         read_events(&log)
     );
 
-    // 6. `DELETE /drain/tasks` 恢复后立即投递 `ord-2`。
+    // `DELETE /drain/tasks` 恢复后立即投递 `ord-2`。
     let resume = http_request(worker_mgmt, "DELETE", "/drain/tasks", None, None).await;
     assert_eq!(resume.status, 200, "DELETE /drain/tasks: {}", resume.body);
     let resumed: TaskDrainStatus = serde_json::from_str(&resume.body).unwrap();
@@ -397,7 +397,7 @@ async fn scenario_c_cross_process_domain_events_mesh_and_drain_tasks() {
     })
     .await;
 
-    // 7. `peer` 连续两次推送同一 `event_id` 的入站领域事件直达 `web` 进程，验证 SQL Inbox 幂等消费仅执行 1 次。
+    // `peer` 连续两次推送同一 `event_id` 的入站领域事件直达 `web` 进程，验证 SQL Inbox 幂等消费仅执行 1 次。
     for attempt in 1..=2 {
         let push = http_request(
             peer.http(),

@@ -1,4 +1,4 @@
-//! 用户管理页的「以此用户身份」：最终准入与护栏由宿主 `kxed_core::auth::Authorizer` 判定。
+//! 用户管理页的「以此用户身份」：最终准入由宿主经 `kxed_core::auth::Authorizer` 判定。
 
 use super::UsersResource;
 use super::presentation::value;

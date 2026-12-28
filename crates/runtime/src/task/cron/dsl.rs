@@ -1,5 +1,5 @@
-//! 声明式 Cron 注册 DSL、构建代次与声明集合对账，收口在 `kxed-runtime::task::cron` 中，
-//! `kxed::App` 仅保留薄透传入口。
+//! 声明式 Cron 注册 DSL、构建代次与声明集合对账，实现位于 `kxed-runtime::task::cron`，
+//! `kxed::App` 只保留透传入口。
 
 use crate::task::{
     CronMisfire, CronOverlap, CronSchedule, IntoCronSchedule, TaskService, TaskSpec,

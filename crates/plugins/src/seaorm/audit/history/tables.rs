@@ -5,7 +5,6 @@ use sea_orm::DbErr;
 use sea_orm::sea_query::Alias;
 use std::fmt;
 
-/// 默认审计日志表名。
 pub const DEFAULT_AUDIT_LOG_TABLE: &str = "kxed_audit_log";
 
 /// [`AuditTables`] 校验错误。
@@ -69,7 +68,6 @@ impl AuditTables {
         Self::new(format!("{prefix}{sep}audit_log"))
     }
 
-    /// 校验表名是否合法。
     pub fn validate(&self) -> Result<(), AuditTablesError> {
         if !is_valid_sql_identifier(&self.audit_log) {
             return Err(AuditTablesError::InvalidIdentifier {

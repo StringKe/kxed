@@ -92,7 +92,7 @@ async fn unknown_probes_confirm_the_schedule() {
     shared.cron.clear();
 }
 
-/// 对端确认这一代已取消时 fence 仍然落地取消，不会让已取消的 schedule 复活。
+/// 对端确认这一代已取消时 fence 仍然落地取消，不会让已取消的 schedule 重新触发。
 #[tokio::test]
 async fn cancelled_probe_still_stops_the_schedule() {
     let (shared, record, metrics) = fence_round(CronAdmitReply::Cancelled(0)).await;

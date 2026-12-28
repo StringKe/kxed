@@ -59,7 +59,7 @@ pub(super) fn publication<E: Event>(
     publication_encoded(app, E::NAME, payload, key, within, max_hops)
 }
 
-/// 已编码事件载荷的统一准备入口：由 `AppCtxEvent::emit` 与 `RuntimeEventEmitter` 共用。
+/// 按已编码的事件载荷准备发布，`AppCtxEvent::emit` 与 `RuntimeEventEmitter` 共用。
 pub(crate) fn publication_encoded(
     app: &AppCtx,
     name: &'static str,

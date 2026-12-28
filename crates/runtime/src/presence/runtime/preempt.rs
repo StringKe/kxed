@@ -37,7 +37,8 @@ impl PresenceRuntime {
         self.single_connection.load(Ordering::Acquire)
     }
 
-    /// 抢占本进程上同一 uid 的其余连接。跨进程语义靠既有 Presence 广播闭环：新 owner 的 KIND_PRESENCE_PUT 与全量 snapshot 的 Entry 都会在旧 owner 进程上落到这里，因此不需要新增 wire kind，也不依赖旧连接所在进程主动轮询。
+    /// 抢占本进程上同一 uid 的其余连接。跨进程靠 Presence 广播：新 owner 的 KIND_PRESENCE_PUT 与
+    /// 全量 snapshot 的 Entry 都会让旧 owner 进程走到这里，不另设 wire kind，旧连接所在进程也不用轮询。
     pub(crate) fn preempt_local(&self, uid: &Uid, keep: Option<ConnId>) -> Preempted {
         if !self.is_single_connection() {
             return Preempted::default();

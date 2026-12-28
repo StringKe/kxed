@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
-/// Fabric 不导出这两个常量，数值取自 `benchmark/docs/BENCH.md` 边界表 L22；填表阶段写不满即报 setup 失败。
+/// Fabric 不导出这两个常量，数值取自 `docs/reference/LIMITS.md` 的全集群在线用户路由表；
+/// 填表阶段写不满即报 setup 失败。
 const PRESENCE_ROUTE_CAPACITY: usize = 262_144;
 const PRESENCE_UID_BYTES: usize = 64 * 1024 * 1024;
 const OWNERS: u64 = 32;

@@ -22,7 +22,6 @@ pub enum ImportMode {
     PartialCommit,
 }
 
-/// 表格导入运行选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportOptions {
     pub mode: ImportMode,

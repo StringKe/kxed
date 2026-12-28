@@ -55,7 +55,7 @@ impl RuntimeShared {
             .pop(|queue| self.queue_slots.try_acquire(queue))
     }
 
-    /// 出队时同步写入 `promoting` 槽位，确保等待就绪容量期间若发生停机或异常，退出守卫仍能结算该条目。
+    /// 出队时同步写入 `promoting` 槽位，等待就绪容量期间若发生停机或异常，退出守卫仍能结算该条目。
     pub(super) fn pop_due(&self, now: Instant) -> Option<(Arc<Entry>, WorkItem)> {
         let popped = self
             .scheduled

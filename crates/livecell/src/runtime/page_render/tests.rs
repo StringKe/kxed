@@ -318,7 +318,7 @@ fn diff_auto_slots_skips_unchanged_embedded_lazy_subtrees_and_replaces_blocks() 
 
 #[test]
 fn diff_auto_slots_guards_template_mutations_unsafe_attrs_and_duplicate_slots() {
-    // Template unchanged: slot after template shifts past template's data-kx-s="0"
+    // 模板未变：模板之后的槽位排在模板内的 data-kx-s="0" 之后
     let tpl_old = r#"<div><template><i title="hidden" data-kx-s="0"></i></template><p><!--kx:t-->A<!--/kx:t--></p></div>"#;
     let tpl_new = r#"<div><template><i title="hidden" data-kx-s="0"></i></template><p><!--kx:t-->A2<!--/kx:t--></p></div>"#;
     assert_eq!(
@@ -329,18 +329,18 @@ fn diff_auto_slots_guards_template_mutations_unsafe_attrs_and_duplicate_slots() 
         }])
     );
 
-    // Template content changed: falls back to Morph
+    // 模板内容变化：回退 Morph
     let tpl_mut = r#"<div><template><i title="shown" data-kx-s="0"></i></template><p><!--kx:t-->A<!--/kx:t--></p></div>"#;
     assert!(diff_auto_slots(tpl_old, tpl_mut).is_none());
 
-    // Unsafe javascript: URL or on* attribute falls back to Morph
+    // 不安全的 javascript: URL 或 on* 属性：回退 Morph
     let safe_a = r#"<a href="/ok" data-kx-s="0">x</a>"#;
     let evil_a = r#"<a href="javascript:alert(1)" data-kx-s="0">x</a>"#;
     assert!(diff_auto_slots(safe_a, evil_a).is_none());
     let evil_on = r#"<a href="/ok" onclick="alert(1)" data-kx-s="0">x</a>"#;
     assert!(diff_auto_slots(safe_a, evil_on).is_none());
 
-    // Duplicate slot IDs in the same scope fall back to Morph when targeted
+    // 同一作用域内槽位 ID 重复，更新命中它时回退 Morph
     let dup_old = r#"<div><input value="a" data-kx-s="0"><input value="b" data-kx-s="0"></div>"#;
     let dup_new = r#"<div><input value="a2" data-kx-s="0"><input value="b" data-kx-s="0"></div>"#;
     assert!(diff_auto_slots(dup_old, dup_new).is_none());

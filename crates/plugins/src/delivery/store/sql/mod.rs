@@ -37,7 +37,6 @@ impl SqlDeliveryStore {
         Self { db, tables }
     }
 
-    /// 返回当前生效的表名配置。
     pub fn tables(&self) -> &DeliveryTables {
         &self.tables
     }

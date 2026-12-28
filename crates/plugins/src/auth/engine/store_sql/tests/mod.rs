@@ -169,7 +169,7 @@ async fn bench_sql_store_load_closure() {
     store.ensure_schema().await.unwrap();
     let actor = Actor::system();
 
-    // Build a 4-level DAG: 1 user -> 6 teams -> 18 groups -> 36 roles (61 nodes total)
+    // 构造 4 层 DAG：1 个 user -> 6 个 team -> 18 个 group -> 36 个 role（共 61 个节点）
     let user = EntityUid::new("User", "u0").unwrap();
     store
         .upsert_entity(StoredEntity::new(user.clone()), &actor, "seed")

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 const FIRST_RETRY: Duration = Duration::from_millis(2);
 
-/// Busy 重试从 2ms 起每次翻倍，实际等待落在该档的 50% 到 100% 之间且不越过剩余期限，同一批被拒的发送因此不会以固定节奏同刻重撞。
+/// Busy 重试从 2ms 起每次翻倍，实际等待落在该档的 50% 到 100% 之间且不越过剩余期限，同一批被拒的发送因此不会以固定节奏同时重试。
 pub(crate) struct FrameRetry {
     entropy: u64,
     attempt: u32,

@@ -215,7 +215,7 @@ impl AppCtx {
         crate::event_bus::PluginEventBus::from_state(&self.state)
     }
 
-    /// 统一授权判定与查询过滤入口（`core::auth::AuthHandle`）。
+    /// 授权判定与查询过滤入口（`core::auth::AuthHandle`）。
     pub fn auth(&self) -> crate::auth::AuthHandle<'_> {
         crate::auth::AuthHandle::new(self)
     }

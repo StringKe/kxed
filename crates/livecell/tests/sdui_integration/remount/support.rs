@@ -46,7 +46,7 @@ pub(super) fn form_runtime(reasons: Arc<Mutex<Vec<MountReason>>>) -> LivecellRun
 pub(super) const STORE_SCRIPT: &str =
     "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">";
 
-/// 敏感字段页：password 默认敏感，显式 restorable() 的 password 回到默认行为。
+/// 敏感字段页：password 默认敏感，显式 restorable() 撤销敏感标记。
 pub(super) struct SecretsPage;
 
 impl LiveComponent for SecretsPage {

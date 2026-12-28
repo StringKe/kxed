@@ -11,7 +11,7 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LocaleNegotiation {
-    /// 默认（向后兼容）：路径/Query > 显式 Cookie > 用户偏好 > `Accept-Language` > `default_locale`。
+    /// 默认：路径/Query > 显式 Cookie > 用户偏好 > `Accept-Language` > `default_locale`。
     #[default]
     AcceptLanguage,
     /// 用户偏好优先于游客 Cookie：路径/Query > 请求上下文注入的用户 `preferred_locale` > 游客 Cookie > `Accept-Language` > `default_locale`。
@@ -56,13 +56,13 @@ pub struct SiteI18nConfig {
     pub dir: Option<PathBuf>,
 }
 
-/// `i18n.db.*`：数据库动态覆盖翻译的兜底轮询配置。
+/// `i18n.db.*`：数据库动态覆盖翻译的轮询配置。
 #[cfg(feature = "i18n-db")]
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct I18nDbConfig {
-    /// 跨节点广播丢失时的兜底全量轮询刷新周期，默认 60 秒。
+    /// 全量轮询刷新周期，用于补上丢失的跨节点广播，默认 60 秒。
     #[serde(with = "kxed_duration")]
     pub refresh_interval: Duration,
 }
@@ -103,8 +103,9 @@ pub struct I18nConfig {
     /// 显式覆盖语言偏好 Cookie 名；未配置时自动按 `app.slug` 派生 `<slug>_locale`，无 slug 时使用 `kxed_locale`。
     #[serde(default)]
     pub cookie_name: Option<String>,
-    /// 语言协商策略（`accept_language` | `default_first` | `explicit_only`），默认 `accept_language` 保持向后兼容。
-    /// 设为 `default_first` 或 `explicit_only` 时忽略 `Accept-Language`，防止英文浏览器把中文后台切回英语。
+    /// 语言协商策略，默认 `accept_language`；可选 `user_preference_before_cookie`、
+    /// `default_first`、`explicit_only`。
+    /// 后两者忽略 `Accept-Language`，防止英文浏览器把中文后台切回英语。
     #[serde(default)]
     pub negotiation: LocaleNegotiation,
     /// 开发态监听 `.ftl` 文件变更并原子热重载词库（默认 `false`；仅建议在本地开发开启）。

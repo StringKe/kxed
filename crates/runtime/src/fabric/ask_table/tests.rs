@@ -50,7 +50,6 @@ async fn shutdown_closes_unstarted_local_asks_and_interrupts_the_rest() {
     assert_eq!(remote.await.unwrap(), Err(AskError::Interrupted));
 }
 
-/// 同 peer 的另一条 session 被退休时，健康 session 上的在途 ask 必须存活。
 #[tokio::test]
 async fn retiring_a_duplicate_session_keeps_the_healthy_session_asks() {
     let metrics = Arc::new(Metrics::default());

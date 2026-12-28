@@ -62,7 +62,6 @@ impl Default for DomainEventsConfig {
 }
 
 impl DomainEventsConfig {
-    /// 转换为统一的 Outbox Relay 运行策略。
     pub fn relay_policy(&self) -> OutboxRelayPolicy {
         OutboxRelayPolicy::new(
             self.poll_interval,

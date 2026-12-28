@@ -143,7 +143,7 @@ fn event_registry_guarantees_collision_free_dispatch_across_reorder_and_delete()
         );
         assert_eq!(total.get(), 16615);
 
-        // Deleted row: clicking expired ID returns NotFound and invokes zero handlers
+        // 已删除的行：点击失效 ID 返回 NotFound，且不调用任何处理器
         let deleted = [42u64, 8942];
         let v_deleted = view! {
             <ul>
@@ -283,7 +283,7 @@ fn dynamic_raw_and_template_change_materialize_non_empty_html() {
         }]
     );
 
-    // Nested RawHtml change inside @if promotes to ReplaceBlock instead of FullSync inside PatchChild
+    // @if 内嵌套的 RawHtml 变化升级为 ReplaceBlock，而不是 PatchChild 内的 FullSync
     let nested_a = view! { <div>@if true { <p>{PreEscaped("<b>1</b>")}</p> }</div> };
     let nested_b = view! { <div>@if true { <p>{PreEscaped("<b>2</b>")}</p> }</div> };
     let nested_ops = diff_blocks(

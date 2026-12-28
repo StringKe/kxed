@@ -181,7 +181,6 @@ impl DeliveryHandle {
         Ok(list)
     }
 
-    /// 读取指定应用的最新吊销列表。
     pub async fn latest_revocation_list(
         &self,
         app_id: &str,

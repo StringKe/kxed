@@ -1,4 +1,4 @@
-//! 属性测试：覆盖 SPA `Accept` 协商一致性与子串欺骗拒绝不变量（对应 fix 5ea369872）。
+//! 属性测试：覆盖 SPA `Accept` 协商一致性与子串欺骗拒绝不变量。
 
 use super::spa_match;
 use kxed_core::http::header::ACCEPT;
@@ -60,7 +60,7 @@ fn spa_accepts_html_matches_core_negotiation_and_rejects_substring_spoofs() {
         );
     }
 
-    // 任意把 `text/html` 塞进子串、扩展媒体类型或参数的欺骗头，均不得被误判为接受 HTML（修复旧版 `.contains("text/html")` 缺陷）。
+    // 任意把 `text/html` 塞进子串、扩展媒体类型或参数的欺骗头，均不得被误判为接受 HTML。
     const SPOOFS: &[&str] = &[
         "application/json; note=text/html",
         "application/x-text/html",

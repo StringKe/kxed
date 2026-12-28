@@ -92,7 +92,6 @@ async fn reading_and_deleting_only_touch_the_recipients_own_notifications() {
     let (hers_inbox, his_inbox) = (ctx.notifications(&alice), ctx.notifications(&bob));
     assert_eq!(hers_inbox.unread_count().await.unwrap(), 3);
 
-    // 别人的 id 标不了也删不掉。
     assert!(!hers_inbox.mark_read(&his[0]).await.unwrap());
     assert!(!hers_inbox.delete(&his[0]).await.unwrap());
     assert_eq!(his_inbox.unread_count().await.unwrap(), 2);

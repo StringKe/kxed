@@ -170,7 +170,7 @@ fn duplicate_host_headers_are_rejected_and_untrusted_forwarded_proto_is_ignored(
         "/dashboard"
     );
 
-    // authoritative_scheme == None 时绝不盲信 x-forwarded-proto。
+    // authoritative_scheme == None 时不盲信 x-forwarded-proto。
     let mut spoofed = HeaderMap::new();
     spoofed.insert(HOST, HeaderValue::from_static("app.example.com:8080"));
     spoofed.insert("x-forwarded-proto", HeaderValue::from_static("https"));

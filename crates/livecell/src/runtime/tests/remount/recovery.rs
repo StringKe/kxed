@@ -154,7 +154,7 @@ async fn forged_remount_effects_never_reach_the_browser() {
         }),
         Err(RuntimeError::InvalidResponse("remount effect"))
     );
-    // Effect::Custom 字段是 pub，outbound 的保留字校验是最后一道防线。
+    // Effect::Custom 字段是 pub，保留字最终靠 outbound 的校验拦截。
     let forged = ServerMessage {
         version: crate::PROTOCOL_VERSION,
         page: "p".to_string(),

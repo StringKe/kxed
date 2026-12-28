@@ -116,7 +116,7 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool, fro
         );
         proxy.set(Mode::Pass).await;
         let retry = source.presence.shutdown_for(Duration::from_secs(3)).await;
-        // 慢侧是不守窗口、一直挂到对端恢复，由 EVENT_LIMIT 兜底。
+        // 慢侧指不守窗口、一直挂到对端恢复，最长按 EVENT_LIMIT 计。
         let honored = elapsed < geometric_midpoint(window, kxed_core::testing::EVENT_LIMIT);
         result.is_ok() && stale && elapsed >= window && honored && retry.is_ok()
     };

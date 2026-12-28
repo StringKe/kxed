@@ -191,7 +191,7 @@ fn simple_page_stacks_brand_heading_body_and_footer() {
     assert!(html.contains("Use your account"));
 }
 
-/// 没有宿主资料时 chrome 退到兜底文案；有资料时同一份 chrome 渲染出显示名、头像与租户列表。
+/// 没有宿主资料时 chrome 退到默认文案；有资料时同一份 chrome 渲染出显示名、头像与租户列表。
 #[test]
 fn viewer_profile_feeds_the_account_chrome() {
     let blank = ViewerProfile::default();

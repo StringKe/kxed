@@ -35,7 +35,7 @@ impl Default for MoneyDisplay {
 }
 
 impl MoneyDisplay {
-    /// 解析行内币种：优先读取 `currency_field`（支持全量 ISO 4217、稳定币及 2–8 位合法自定义代码，拒绝非法与 XSS 字符），失败时降级到静态币种。
+    /// 解析行内币种：优先读取 `currency_field`（支持全量 ISO 4217、稳定币及 2 到 8 位合法自定义代码，拒绝非法与 XSS 字符），失败时降级到静态币种。
     pub(crate) fn resolve_currency(&self, ctx: &ClosureCtx<'_>) -> Option<Currency> {
         if let Some(field) = &self.currency_field {
             let raw = cell_text(ctx.get(field));
@@ -137,7 +137,7 @@ pub(crate) fn parse_value_minor_i128(
     }
 }
 
-/// 未知币种降级：仅输出精确纯数字与正负号，绝不拼接原始未知币种字符串以防 XSS。
+/// 未知币种降级：仅输出精确纯数字与正负号，不拼接原始未知币种字符串以防 XSS。
 fn format_unknown_currency(minor: i128, decimals: u8, signed: bool) -> String {
     let body = format_minor_grouped_i128(minor, decimals);
     if signed && minor > 0 {

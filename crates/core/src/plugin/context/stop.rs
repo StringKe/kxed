@@ -86,8 +86,8 @@ impl PluginStop {
         self.total
     }
 
-    /// 按比例切一份剩余预算，至少 `floor`，不超过 `remaining()`。
-    /// 用于「主体收尾 + 一小段兜底 grace」这类两段式 drain。
+    /// 按总预算 `total_budget()` 的 `fraction` 比例切出一份，至少 `floor`，但不超过 `remaining()`。
+    /// 用于「主体收尾 + 一小段 grace」这类两段式 drain。
     pub fn slice(&self, fraction: f32, floor: Duration) -> Duration {
         budget_slice(self.total, self.remaining(), fraction, floor)
     }

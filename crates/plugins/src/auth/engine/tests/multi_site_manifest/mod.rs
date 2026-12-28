@@ -102,7 +102,7 @@ async fn large_manifest_streams_over_mesh_and_persists_isolated_from_entities() 
         Some(expected_digest.as_str())
     );
 
-    // 1. 清单独立落在 kxed_auth_manifests，不混入 kxed_auth_entities，也不进入 export_delta 广播。
+    // 清单独立落在 kxed_auth_manifests，不混入 kxed_auth_entities，也不进入 export_delta 广播。
     assert!(
         hub_store
             .list_entities_by_type(MANIFEST_ENTITY_TYPE)
@@ -124,14 +124,14 @@ async fn large_manifest_streams_over_mesh_and_persists_isolated_from_entities() 
         "export_delta must never leak AppAuthzManifest payloads"
     );
 
-    // 2. 验证 MySQL/TiDB 专用清单表 DDL 使用 MEDIUMTEXT 规避 64 KiB TEXT 截断。
+    // 验证 MySQL/TiDB 专用清单表 DDL 使用 MEDIUMTEXT 规避 64 KiB TEXT 截断。
     let mysql_ddl = SqlEntityStore::manifests_table_ddl(DbBackend::MySql, AUTH_MANIFESTS_TABLE);
     assert!(
         mysql_ddl.contains("manifest_json MEDIUMTEXT NOT NULL"),
         "MySQL manifest DDL must use MEDIUMTEXT: {mysql_ddl}"
     );
 
-    // 3. 验证本地与远端状态探查均返回一致摘要与版本。
+    // 验证本地与远端状态探查均返回一致摘要与版本。
     let local_status = spoke.manifest_status();
     assert!(local_status.registered);
     assert_eq!(local_status.local_digest, expected_digest);
@@ -166,7 +166,7 @@ async fn require_manifest_registered_gates_plugin_readiness_and_tracks_failure_d
         role_templates: Vec::new(),
     };
 
-    // 1. 默认关闭 require_manifest_registered：Spoke 启动即就绪。
+    // 默认关闭 require_manifest_registered：Spoke 启动即就绪。
     let mut default_app = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
         .config_override("auth.sync.mode", "spoke")
@@ -181,7 +181,7 @@ async fn require_manifest_registered_gates_plugin_readiness_and_tracks_failure_d
     );
     default_app.shutdown().await.unwrap();
 
-    // 2. 显式开启 require_manifest_registered = true：清单注册完成前插件就绪保持为红（/readyz 503）。
+    // 显式开启 require_manifest_registered = true：清单注册完成前插件保持未就绪（/readyz 503）。
     let mut gated_app = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
         .config_override("auth.sync.mode", "spoke")
@@ -201,7 +201,7 @@ async fn require_manifest_registered_gates_plugin_readiness_and_tracks_failure_d
     .await
     .expect("require_manifest_registered=true must turn plugin readiness red until registered");
 
-    // 3. 验证失败计数与恢复清零诊断语义，以及注册完成后插件就绪自动转绿。
+    // 验证失败计数与恢复清零诊断语义，以及注册完成后插件自动转为就绪。
     let spoke = gated_app.state::<AuthSyncSpoke>().unwrap();
     let ((hub_mesh, hub_reg), (spoke_mesh, _)) = test_mesh_loopback_pair("gw-hub", "gw-game");
     spoke.attach_mesh(spoke_mesh);

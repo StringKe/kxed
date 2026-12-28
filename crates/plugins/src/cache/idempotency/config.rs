@@ -8,7 +8,7 @@ use std::time::Duration;
 /// 已完成响应的默认幂等保留期（24 小时）。
 pub const DEFAULT_IDEMPOTENCY_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// 执行中占坑标记的默认超时（60 秒），进程崩溃时到期自动解锁。
+/// 处理中标记的默认超时（60 秒），进程崩溃时到期自动解锁。
 pub const DEFAULT_IN_FLIGHT_TTL: Duration = Duration::from_secs(60);
 
 /// 幂等指纹计算允许缓冲的默认最大请求体字节数（1 MiB）。
@@ -104,7 +104,7 @@ impl Default for IdempotencyConfig {
 }
 
 impl IdempotencyConfig {
-    /// 构造默认幂等配置：保护 `POST/PUT/PATCH/DELETE`、24h 保留期、60s 占坑期、默认 fail-closed（存储故障回 503）。
+    /// 构造默认幂等配置：保护 `POST/PUT/PATCH/DELETE`、24h 保留期、处理中标记 60s 过期、默认 fail-closed（存储故障回 503）。
     pub fn new() -> Self {
         Self {
             namespace: "default".to_owned(),
@@ -135,7 +135,7 @@ impl IdempotencyConfig {
         self
     }
 
-    /// 设置处理中占坑标记的过期时间。
+    /// 设置处理中标记的过期时间。
     pub fn with_in_flight_ttl(mut self, ttl: Duration) -> Self {
         self.in_flight_ttl = ttl.max(Duration::from_secs(1));
         self
@@ -146,9 +146,9 @@ impl IdempotencyConfig {
         with_require_key(required: bool) => require_key = required;
         /// 限制指纹计算缓冲的最大请求体字节数，超限返回 413。
         with_max_request_bytes(bytes: usize) => max_request_bytes = bytes;
-        /// 限制允许缓存重放的最大响应体字节数，超限不缓存并释放占坑。
+        /// 限制允许缓存重放的最大响应体字节数，超限不缓存并释放处理中标记。
         with_max_response_bytes(bytes: usize) => max_response_bytes = bytes;
-        /// 是否缓存 5xx 响应；默认 `false`（释放占坑允许同键重试）。
+        /// 是否缓存 5xx 响应；默认 `false`（释放处理中标记，允许同键重试）。
         with_cache_5xx(enabled: bool) => cache_5xx = enabled;
         /// 存储不可用时是否降级放行；默认 `false`（fail-closed 返回 503，避免写操作双花）。
         with_fail_open(fail_open: bool) => fail_open = fail_open;

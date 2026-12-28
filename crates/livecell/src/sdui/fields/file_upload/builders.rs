@@ -212,7 +212,7 @@ impl FileUpload {
     upload_builders!();
 
     /// MIME 类型或扩展名白名单（如 `"image/*"` 或 `&["image/png", ".pdf"]`）。
-    /// 前端在提交前拦截非法文件，后端在渲染与 `Validator` 中同步复核；真实字节类型仍须由 UploadHandler 或 `verify_token` 兜底。
+    /// 前端在提交前拦截不符的文件，后端在渲染与 `Validator` 中同步复核；真实字节类型仍须由 UploadHandler 或 `verify_token` 校验。
     pub fn accept(mut self, accept: impl IntoAccept) -> Self {
         self.core.limits.accept = Some(accept.into_accept());
         self.sync_rule()

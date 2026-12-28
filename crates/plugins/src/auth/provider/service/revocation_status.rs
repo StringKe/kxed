@@ -6,20 +6,20 @@ use std::collections::{BTreeMap, BTreeSet};
 /// 单次 `/revocation-status` 批量查询允许的主体上限。
 pub const MAX_REVOCATION_STATUS_SUBS: usize = 100;
 
-/// Back-Channel 兜底吊销状态查询请求体。
+/// 吊销状态查询请求体（Back-Channel 回退端点）。
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct RevocationStatusRequest {
     pub subs: Vec<String>,
 }
 
-/// Back-Channel 兜底吊销状态查询响应体。
+/// 吊销状态查询响应体（Back-Channel 回退端点）。
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct RevocationStatusResponse {
     pub statuses: BTreeMap<String, SubjectRevocationStatus>,
 }
 
 impl OAuthProviderService {
-    /// 供已认证机密客户端批量查询主体活跃状态、撤销水位与可选客户端角色（Back-Channel 兜底端点）。
+    /// 供已认证机密客户端批量查询主体活跃状态、撤销水位与可选客户端角色（Back-Channel 回退端点）。
     pub async fn handle_revocation_status(
         &self,
         creds: ClientCredentials,

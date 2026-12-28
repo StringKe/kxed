@@ -148,7 +148,6 @@ fn single_image_wall_swaps_the_add_tile_for_the_image() {
         "{empty}"
     );
     assert!(!empty.contains(" data-filled"), "{empty}");
-    // 没有图时只有一个加号方块。
     assert_eq!(count(&empty, "kxed-image-add"), 1, "{empty}");
     assert!(
         empty.contains(
@@ -184,7 +183,6 @@ fn single_image_wall_swaps_the_add_tile_for_the_image() {
         tile.contains("class=\"kxed-image-tile-fresh\" alt=\"\" x-show=\"freshUrl($el)\" x-cloak=\"\" x-bind:src=\"freshUrl($el)\""),
         "{tile}"
     );
-    // 方块上有替换和删除两枚键。
     assert!(
         tile.contains("aria-label=\"Replace\"") && tile.contains("x-on:click=\"pick()\""),
         "{tile}"

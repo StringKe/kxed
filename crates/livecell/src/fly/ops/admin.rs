@@ -35,7 +35,7 @@ pub struct DeadLetter {
     pub failure: Option<String>,
 }
 
-/// 一页死信。`next` 是下一页的不透明游标，原样交回 [`QueueAdmin::dead_letters`]；为 `None` 时已读完。统一复用 [`kxed_core::DeadLetterPage`]。
+/// 一页死信。`next` 是下一页的不透明游标，原样交回 [`QueueAdmin::dead_letters`]；为 `None` 时已读完。
 pub type DeadLetterPage = kxed_core::DeadLetterPage<DeadLetter, String>;
 
 /// 队列与死信的运维面。kxed facade 在 `livecell-fly` feature 下用 `TaskService` 实现它，start 后以 `Arc<dyn QueueAdmin>` 放进 AppState；

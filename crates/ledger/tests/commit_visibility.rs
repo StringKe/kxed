@@ -159,7 +159,7 @@ async fn blocked_commit_reject_and_allow_visibility_with_rebuild() {
         let group = "vis-reject-allow";
         let service = setup_pair(&store, group).await;
 
-        // 1. 阻断期间并发读只见已确认余额 0，重复单等待回执；拒绝后全部唤醒并返回 Indeterminate。
+        // 阻断期间并发读只见已确认余额 0，重复单等待回执；拒绝后全部唤醒并返回 Indeterminate。
         let (entered, decide) = store.arm_next_commit();
         let first = spawn_tx(&service, group, tx(100, 10));
         entered.notified().await;
@@ -232,7 +232,7 @@ async fn blocked_commit_same_id_different_payload_and_cancellation() {
         let group = "vis-conflict-cancel";
         let service = setup_pair(&store, group).await;
 
-        // 1. 同 ID 不同内容在落盘被拒绝时不得提前报 ExistsWithDifferentPayload。
+        // 同 ID 不同内容在落盘被拒绝时不得提前报 ExistsWithDifferentPayload。
         let (entered, decide) = store.arm_next_commit();
         let first = spawn_tx(&service, group, tx(100, 10));
         entered.notified().await;
@@ -256,7 +256,7 @@ async fn blocked_commit_same_id_different_payload_and_cancellation() {
             }]
         );
 
-        // 2. 同 ID 不同内容在落盘放行后返回 ExistsWithDifferentPayload。
+        // 同 ID 不同内容在落盘放行后返回 ExistsWithDifferentPayload。
         let (entered, decide) = store.arm_next_commit();
         let first = spawn_tx(&service, group, tx(200, 10));
         entered.notified().await;
@@ -276,7 +276,7 @@ async fn blocked_commit_same_id_different_payload_and_cancellation() {
             vec![CreateTransferResult::ExistsWithDifferentPayload]
         );
 
-        // 3. 首笔调用方取消后，放行提交仍唤醒共享等待的重复请求且状态完整落盘。
+        // 首笔调用方取消后，放行提交仍唤醒共享等待的重复请求且状态完整落盘。
         let (entered, decide) = store.arm_next_commit();
         let first = spawn_tx(&service, group, tx(300, 5));
         entered.notified().await;

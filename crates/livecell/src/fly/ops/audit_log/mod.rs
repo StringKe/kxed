@@ -128,7 +128,7 @@ pub trait AuditLogSource: Send + Sync + 'static {
         limit: usize,
     ) -> ComponentFuture<'_, Result<Vec<AuditLogRecord>, ResourceError>>;
 
-    /// 按指定列与游标读取审计日志；默认委托 [`Self::entries`]，自定义实现无需改动即可兼容。
+    /// 按指定列与游标读取审计日志；默认实现忽略排序参数，取游标里的 id 委托 [`Self::entries`]。
     fn entries_sorted<'a>(
         &'a self,
         filter: &'a AuditLogFilter,

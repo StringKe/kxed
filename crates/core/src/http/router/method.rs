@@ -29,8 +29,8 @@ pub struct MethodRoute<S = ()> {
     trace: Option<Endpoint<S>>,
     connect: Option<Endpoint<S>>,
     fallback: Option<Endpoint<S>>,
-    /// 仅由 `Router::layer` / `Router::route_layer` 注入，用于包裹 405 响应；
-    /// `MethodRoute::layer` 当场包裹已登记方法槽位，不进入此处，避免合并串方法且 405 不经过 `MethodRoute::layer`。
+    /// 包裹 405 响应的中间件，由 `Router::layer`、`Router::route_layer` 与 `MethodRoute::layer` 写入；
+    /// 已有条目时 `Router::nest` 的去前缀层也写入。`MethodRoute::route_layer` 不写入。
     not_allowed_layers: Vec<Arc<dyn Middleware>>,
 }
 
@@ -134,7 +134,7 @@ impl<S> MethodRoute<S> {
         self.any(handler)
     }
 
-    /// 当场将中间件套到当前已登记的方法槽位、兜底以及 405 响应上（对齐 axum 0.8，使 `post(h).layer(cors)` 的 OPTIONS 预检经由中间件）。
+    /// 当场将中间件套到当前已登记的方法槽位、`fallback` 以及 405 响应上（对齐 axum 0.8，使 `post(h).layer(cors)` 的 OPTIONS 预检经由中间件）。
     pub fn layer<M: Middleware>(mut self, middleware: M) -> Self
     where
         S: 'static,
@@ -172,8 +172,8 @@ impl<S> MethodRoute<S> {
         self
     }
 
-    /// 供 `Router::nest` 下推内部去前缀层：包裹已登记方法与兜底；仅当已有 405 中间件时同步包裹 `not_allowed_layers`，
-    /// 既保证嵌套内层 405 中间件看到的路径与 200 一致，又避免空槽位被内部去前缀层占用而顶掉合并时后登记的 CORS 层。
+    /// 供 `Router::nest` 下推内部去前缀层：包裹已登记方法与 `fallback`；仅当已有 405 中间件时同步包裹 `not_allowed_layers`，
+    /// 既保证嵌套内层 405 中间件看到的路径与 200 一致，又避免内部去前缀层占用空槽位、使合并时后登记的 CORS 层被丢弃。
     pub(crate) fn wrap_strip_prefix(&mut self, middleware: &Arc<dyn Middleware>)
     where
         S: 'static,
@@ -185,7 +185,7 @@ impl<S> MethodRoute<S> {
         }
     }
 
-    /// 供 `Router::layer` / `Router::route_layer` / `Router::nest` 下推：同时包裹所有已登记方法槽位、兜底与 405 响应。
+    /// 供 `MethodRoute::layer`、`Router::layer` / `route_layer` 调用：包裹已登记方法槽位、`fallback` 与 405 响应。
     pub(crate) fn wrap_for_router_layer(&mut self, middleware: &Arc<dyn Middleware>)
     where
         S: 'static,
@@ -251,8 +251,8 @@ impl<S> MethodRoute<S> {
         merge_slot(&mut self.trace, other.trace, "TRACE", path);
         merge_slot(&mut self.connect, other.connect, "CONNECT", path);
         merge_slot(&mut self.fallback, other.fallback, "ANY", path);
-        // 统一 405 中间件归属规则：内部去前缀层不进入此表；合并同路径方法时，
-        // 单侧带 405 层则保留该侧（后登记的 CORS 不会被空层或去前缀层顶掉），双侧都带时只留先登记侧不叠加执行。
+        // 405 中间件归属：表为空时 `nest` 的去前缀层不写入。合并同路径方法时，单侧带 405 层则保留该侧
+        // （后登记的 CORS 不会被空表或去前缀层替掉），双侧都带时只留先登记侧，不叠加执行。
         if self.not_allowed_layers.is_empty() {
             self.not_allowed_layers = other.not_allowed_layers;
         }

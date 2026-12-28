@@ -1,4 +1,4 @@
-//! 统一 SQL Outbox + Relay 底座与出站 HTTP 投递器，供 `notify`、`domain_events`、`webhook` 与 `search::sync` 复用。
+//! SQL Outbox + Relay 底座与出站 HTTP 投递器，供 `notify`、`domain_events`、`webhook` 与 `search::sync` 复用。
 
 mod backoff;
 mod disposition;

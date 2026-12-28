@@ -1,5 +1,5 @@
 //! 上传描述符的解析与防篡改判定。字段值是浏览器可写的 JSON，restore 通道同样能覆盖它，因此渲染任何链接前必须在服务端确认 token 的形状与签发前缀。
-//! 判定 fail-closed：只要有一项不成立就整条拒绝，绝不把可疑 token 拼进 href 或 src。
+//! 判定 fail-closed：只要有一项不成立就整条拒绝，不把可疑 token 拼进 href 或 src。
 
 use super::accept;
 use crate::sdui::Viewer;

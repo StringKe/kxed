@@ -52,7 +52,6 @@ impl LocalWalStore {
         self.dir.join(format!("{}.wal", group_file_stem(group_id)))
     }
 
-    /// 返回指定分片对应的快照文件路径。
     pub fn snapshot_path_for_group(&self, group_id: &str) -> PathBuf {
         self.dir.join(format!("{}.snap", group_file_stem(group_id)))
     }

@@ -15,10 +15,8 @@ type TurnLock = loom::sync::Mutex<()>;
 #[cfg(not(kxed_loom))]
 type TurnLock = std::sync::Mutex<()>;
 
-/// 默认日志限频窗口（10 秒）。
 pub const DEFAULT_LOG_WINDOW: Duration = Duration::from_secs(10);
 
-/// 默认告警降噪窗口（60 秒）。
 pub const DEFAULT_WARN_WINDOW: Duration = Duration::from_secs(60);
 
 /// 单槽限频窗口的纯状态（无内部锁），供已持有外部互斥锁的结构复用。
@@ -29,7 +27,6 @@ pub struct WindowState {
 }
 
 impl WindowState {
-    /// 构造空状态。
     pub const fn new() -> Self {
         Self {
             last: None,
@@ -63,7 +60,6 @@ pub struct LogWindow {
 }
 
 impl LogWindow {
-    /// 以指定时间窗口构造限频器。
     pub const fn new(interval: Duration) -> Self {
         Self {
             interval,
@@ -106,7 +102,6 @@ pub struct KeyedLogWindow<K> {
 }
 
 impl<K: Eq + Hash> KeyedLogWindow<K> {
-    /// 以指定窗口构造分桶限频器。
     pub fn new(interval: Duration) -> Self {
         Self {
             interval,
@@ -154,7 +149,6 @@ pub struct WarnWindow {
 }
 
 impl WarnWindow {
-    /// 以指定窗口时长构造告警窗口。
     pub fn new(interval: Duration) -> Self {
         let interval_ms = u64::try_from(interval.as_millis()).unwrap_or(u64::MAX);
         Self {
@@ -214,7 +208,6 @@ pub struct SecThrottle {
 }
 
 impl SecThrottle {
-    /// 以秒级窗口构造限频器。
     pub fn new(window_secs: u64) -> Self {
         Self {
             window_secs,

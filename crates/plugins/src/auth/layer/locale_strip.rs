@@ -128,7 +128,7 @@ pub(super) fn strip_locale_prefix<'a>(
     if !allowed {
         return None;
     }
-    // 线缆路径必须按完全一致的字面前缀开头，防止 `/%65n/login` 等百分号伪装借道。
+    // 线缆路径必须按完全一致的字面前缀开头，防止 `/%65n/login` 等百分号伪装绕过。
     let wire_after_slash = wire_path.strip_prefix('/')?;
     let wire_after_seg = wire_after_slash.strip_prefix(segment)?;
     let wire_rest = match wire_after_seg {

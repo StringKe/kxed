@@ -1,4 +1,4 @@
-//! K-067、K-068、K-069、K-070 回归测试：事实流列类型解码与报错、方言文本排序一致、256 字节游标生成校验与分页上下限。
+//! 回归测试：事实流列类型解码与报错、方言文本排序一致、256 字节游标生成校验与分页上下限。
 
 use crate::rollups::{
     DEFAULT_FACT_PAGE_LIMIT, FactFeed, FactPageOptions, FactSourceSpec, MAX_FACT_PAGE_LIMIT,
@@ -7,7 +7,7 @@ use crate::rollups::{
 use sea_orm::{ConnectionTrait, Database, Value};
 use std::time::Duration;
 
-/// K-067：已配置作废列和金额列支持常见整数与布尔及 NULL，支持先写后作废；无法解码时明确报错并指出列名。
+/// 已配置作废列和金额列支持常见整数与布尔及 NULL，支持先写后作废；无法解码时明确报错并指出列名。
 #[tokio::test]
 async fn k067_fact_columns_decode_types_transitions_nulls_and_error_with_column_name() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
@@ -166,7 +166,7 @@ async fn k067_fact_columns_decode_types_transitions_nulls_and_error_with_column_
     );
 }
 
-/// K-068：同时间戳多来源、大小写混合 ID 跨页归并与客户端字节序完全一致，无重复无遗漏。
+/// 同时间戳多来源、大小写混合 ID 跨页归并与客户端字节序完全一致，无重复无遗漏。
 #[tokio::test]
 async fn k068_multi_source_same_timestamp_mixed_case_ids_paginate_consistently() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
@@ -237,7 +237,7 @@ async fn k068_multi_source_same_timestamp_mixed_case_ids_paginate_consistently()
     assert_eq!(seen, expected);
 }
 
-/// K-069：游标生成与接收共用同一 256 字节限制，覆盖 255/256/257 字节与多字节 UTF-8 字符。
+/// 游标生成与接收共用同一 256 字节限制，覆盖 255/256/257 字节与多字节 UTF-8 字符。
 #[tokio::test]
 async fn k069_cursor_generation_enforces_256_byte_limit_including_multibyte_chars() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
@@ -310,7 +310,7 @@ async fn k069_cursor_generation_enforces_256_byte_limit_including_multibyte_char
     }
 }
 
-/// K-070：核对分页默认 200、上限 1000 以及拒绝 1001 和 5000。
+/// 核对分页默认 200、上限 1000 以及拒绝 1001 和 5000。
 #[test]
 fn k070_fact_page_options_defaults_and_bounds_match_docs() {
     assert_eq!(DEFAULT_FACT_PAGE_LIMIT, 200);

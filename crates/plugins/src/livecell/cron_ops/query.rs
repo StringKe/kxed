@@ -117,7 +117,7 @@ fn sort_rows(rows: &mut [CronScheduleView], specs: &[(SortColumn, SortDirection)
     if specs.is_empty() || rows.len() <= 1 {
         return;
     }
-    // 末尾按最后排序列同向追加 `name` 与 `id` tie-breaker，确保多页切片顺序严格一致。
+    // 末尾按最后排序列同向追加 `name` 与 `id` tie-breaker，多页切片顺序因此一致。
     let tie_direction = specs
         .last()
         .map_or(SortDirection::Ascending, |(_, direction)| *direction);

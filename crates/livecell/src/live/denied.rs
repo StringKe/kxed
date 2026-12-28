@@ -38,7 +38,7 @@ impl DeniedSubmit {
     }
 }
 
-/// 提交在 Fly 执行闸门处被拦下的原因分类；仅在真正提交动作/保存/删除时触发，绝不在页面渲染权限预检时触发。
+/// 提交在 Fly 执行闸门处被拦下的原因分类；只在真正提交动作/保存/删除时触发，页面渲染的权限预检不触发。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SubmitRejectionKind {

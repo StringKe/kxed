@@ -46,7 +46,6 @@ impl GraphDefinition {
     }
 }
 
-/// 图任务的协调阶段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GraphPhase {
     Mapping,
@@ -54,7 +53,6 @@ pub enum GraphPhase {
     Reducing,
 }
 
-/// 存储中的图任务协调状态快照。
 #[derive(Clone)]
 pub struct StoredGraph {
     pub definition: GraphDefinition,
@@ -71,7 +69,6 @@ pub struct GraphProgress {
     pub terminal_children: u32,
 }
 
-/// 单条图子任务接纳请求。
 #[derive(Clone)]
 pub struct GraphChildAdmission {
     pub root: TaskLease,
@@ -151,7 +148,6 @@ impl From<GraphChildAdmission> for GraphChildBatch {
     }
 }
 
-/// 追加图子任务的存储端判定结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GraphAppendOutcome {
     Inserted,
@@ -199,7 +195,6 @@ impl GraphChildrenQuery {
     }
 }
 
-/// 图子任务的序号、业务键与存储记录。
 pub struct StoredGraphChild {
     pub ordinal: u32,
     pub key: ChildKey,

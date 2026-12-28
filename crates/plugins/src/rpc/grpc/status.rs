@@ -1,4 +1,4 @@
-//! 统一的 gRPC 状态码与上下文映射底座：供原生 tonic `GrpcRoutes` 与动态 `GrpcProceduresPlugin` 共用，
+//! gRPC 状态码与上下文映射：供原生 tonic `GrpcRoutes` 与动态 `GrpcProceduresPlugin` 共用，
 //! 先按 `CallFailure::class` 区分重试语义，再按 HTTP 状态码映射到标准 gRPC 状态码。
 
 use kxed_core::http::StatusCode;

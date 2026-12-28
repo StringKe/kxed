@@ -13,7 +13,7 @@ use kxed_livecell::fly::account::{AccountError, AccountRecord, NewAccount, is_va
     name = "fly user create",
     owners = [FlyAccountPlugin],
     about = "Create an account; the password is prompted on a terminal, otherwise read from the first line of stdin",
-    long_about = "On a terminal the password is prompted for twice without echo, and the prompt states the minimum length (12 characters with SeaOrmAccountService). In a script, redirect it from a file or a password manager: app fly user create alice < password.txt, or pass show app/alice | app fly user create alice. Do not echo a literal password; it would stay in the shell history."
+    long_about = "On a terminal the password is prompted for twice without echo, and the prompt states the minimum length (12 characters with FlyIdentityService). In a script, redirect it from a file or a password manager: app fly user create alice < password.txt, or pass show app/alice | app fly user create alice. Do not echo a literal password; it would stay in the shell history."
 )]
 struct UserCreate {
     #[arg(help = "Login username")]

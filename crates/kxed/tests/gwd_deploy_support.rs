@@ -329,7 +329,7 @@ async fn role_web_never_runs_tasks_crons_or_prune_while_worker_executes_all() {
         dir.path().join("r.sqlite").display()
     );
 
-    // 1. 先落盘一条很快过期的终态任务与两条代次 1 的托管 Cron（含一条稍后不再声明的 orphan）。
+    // 先落盘一条很快过期的终态任务与两条代次 1 的托管 Cron（含一条稍后不再声明的 orphan）。
     let seed = App::new()
         .config(role_sqlite_loader("worker", &url, "1s", false, 1))
         .provide(RoleTaskCounters::default())
@@ -369,8 +369,8 @@ async fn role_web_never_runs_tasks_crons_or_prune_while_worker_executes_all() {
     let before_tick = before.iter().find(|r| r.admission.id == tick_id).unwrap();
     let cursor = (before_tick.incarnation, before_tick.next_due_unix_ms);
 
-    // 2. role=web：即使配置 execution/scheduling=true、带 .crons(...)、更高 generation 与 task_concurrency 覆盖，
-    //    也必须干净启动，且绝不执行普通 task、绝不触发/改写/对账 cron、绝不跑 prune。
+    // role=web：即使配置 execution/scheduling=true、带 .crons(...)、更高 generation 与 task_concurrency 覆盖，
+    // 也必须干净启动，且不执行普通 task、不触发/改写/对账 cron、不跑 prune。
     let web_c = RoleTaskCounters::default();
     let web = App::new()
         .config(role_sqlite_loader("web", &url, "100ms", true, 2))
@@ -427,7 +427,7 @@ async fn role_web_never_runs_tasks_crons_or_prune_while_worker_executes_all() {
     assert!(after_web.iter().any(|r| r.admission.id == orphan_id));
     web.shutdown().await.unwrap();
 
-    // 3. 切到 role=worker（同一份 SQLite 与 .crons）：正常执行排队任务、触发 cron、跑 prune 并对账清理 orphan。
+    // 切到 role=worker（同一份 SQLite 与 .crons）：正常执行排队任务、触发 cron、跑 prune 并对账清理 orphan。
     let worker_c = RoleTaskCounters::default();
     let worker = App::new()
         .config(role_sqlite_loader("worker", &url, "100ms", true, 2))

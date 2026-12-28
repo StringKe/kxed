@@ -9,7 +9,6 @@ use std::time::UNIX_EPOCH;
 
 /// 默认最大事件级联传播跳数：防止 A 事件触发 B 事件再反触发 A 造成循环放大。
 pub const DEFAULT_MAX_EVENT_HOPS: u8 = 8;
-/// 允许配置的最大传播跳数上限。
 pub const MAX_ALLOWED_EVENT_HOPS: u8 = 32;
 
 tokio::task_local! {
@@ -230,7 +229,7 @@ impl EventMeta {
     }
 }
 
-/// 跨插件统一传递的脱敏事件信封。
+/// 跨插件传递的事件信封；`payload` 原样投递，不做脱敏。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EventEnvelope {

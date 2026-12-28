@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-/// 账本运行时核心参数。
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct LedgerRuntimeConfig {

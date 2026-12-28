@@ -45,7 +45,7 @@ impl TextColumn {
         self
     }
 
-    /// 直接输出受信任 HTML 片段的逃生口。内容不做净化，产品必须自己保证它可信。
+    /// 直接输出受信任 HTML 片段。内容不做净化，产品必须自己保证它可信。
     pub fn html(mut self, html: impl IntoClosure<PreEscaped<String>>) -> Self {
         self.html = Some(html.into_closure());
         self.html_with = None;

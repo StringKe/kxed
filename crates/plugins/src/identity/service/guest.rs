@@ -16,7 +16,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 impl IdentityService {
-    /// 惰性创建匿名游客主体与高熵随机令牌会话（受 IP 每分钟限流保护，绝不用明文 `user_id` 作令牌）。
+    /// 惰性创建匿名游客主体与高熵随机令牌会话（受 IP 每分钟限流保护，不用明文 `user_id` 作令牌）。
     pub async fn create_guest_session(
         &self,
         realm_id: &str,

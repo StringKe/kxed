@@ -86,7 +86,6 @@ fn session_id_wire_format_matches_real_tower_sessions_id() {
 /// 严格校验 `Set-Cookie` 全部属性（Path/Domain/SameSite/Secure/HttpOnly/Max-Age）以及注销删除 Cookie 时的写法。
 #[tokio::test]
 async fn set_cookie_attributes_and_flush_deletion_contract() {
-    // 1. 存库模式（signed + private）
     for mode in ["signed", "private"] {
         let store = MemorySessionStore::new(16, 16);
         let mut running = boot_with_custom_cookie("memory", Some(mode), Some(store), 51).await;
@@ -119,7 +118,7 @@ async fn set_cookie_attributes_and_flush_deletion_contract() {
         assert!(clear.value().is_empty(), "{mode}: {raw_clear}");
         assert_eq!(clear.domain(), Some("example.com"), "{mode}: {raw_clear}");
         assert_eq!(clear.path(), Some("/app"), "{mode}: {raw_clear}");
-        // 新版原生会话层在存库模式 flush 删除 Cookie 时补齐与写入一致的 SameSite/Secure/HttpOnly 属性。
+        // 存库模式 flush 的删除 Cookie 补齐与写入一致的 SameSite/Secure/HttpOnly 属性。
         assert_eq!(
             clear.same_site(),
             Some(SameSite::Lax),
@@ -143,7 +142,6 @@ async fn set_cookie_attributes_and_flush_deletion_contract() {
         running.shutdown().await.unwrap();
     }
 
-    // 2. 无状态 cookie 后端
     let mut running = boot_with_custom_cookie("cookie", None, None, 52).await;
     let router = running.http().unwrap();
 
@@ -197,7 +195,7 @@ async fn store_mode_storage_key_and_record_format_interop() {
             .unwrap();
         let router = running.http().unwrap();
 
-        // 1. 真实旧版写入 -> 新版纯 cookie 0.18 解 ID -> 独立 SHA-256 查库校验落库字节格式
+        // SessionPlugin 写入 -> 纯 cookie 0.18 解 ID -> 独立 SHA-256 查库校验落库字节格式
         let res = router.call_oneshot(request_to("/set", None)).await;
         let pair = cookie_pair(&set_cookie_header(&res));
         let real_id_str = read_body(res).await.split_once('|').unwrap().1.to_owned();
@@ -219,7 +217,7 @@ async fn store_mode_storage_key_and_record_format_interop() {
         assert_eq!(record.data.get("user"), Some(&json!("alice")), "{mode}");
         assert!(record.expiry_date > OffsetDateTime::now_utc(), "{mode}");
 
-        // 2. 新版独立写库 + 纯 cookie 0.18 签发 -> 真实旧版 SessionPlugin 读出
+        // 独立写库 + 纯 cookie 0.18 签发 -> SessionPlugin 读出
         let native_id = Id::default();
         let native_key_hex = const_hex::encode(Sha256::digest(native_id.to_string().as_bytes()));
         let storage_key = SessionKey::from_str(&native_key_hex).unwrap();

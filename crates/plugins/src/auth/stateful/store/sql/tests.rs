@@ -127,7 +127,7 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
     let kind = ActorIdKind::Varchar(64);
     let tables = AuthTables::default();
 
-    // 1. 构造真实存量旧表结构（仅 9 个旧业务列 + 9 个审计列，无新列与单设备唯一索引）。
+    // 构造真实存量旧表结构（仅 9 个旧业务列 + 9 个审计列，无新列与单设备唯一索引）。
     db.execute_unprepared(
         "CREATE TABLE kxed_auth_subjects (
             namespace VARCHAR(64) NOT NULL, account VARCHAR(64) NOT NULL,
@@ -165,7 +165,7 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
     .await
     .unwrap();
 
-    // 2. 向旧表写入一条存量活跃会话（绝对到期 1_700_002_000，闲置 600s，上次活跃 1_700_000_000）。
+    // 向旧表写入一条存量活跃会话（绝对到期 1_700_002_000，闲置 600s，上次活跃 1_700_000_000）。
     let base_now = 1_700_000_000_i64;
     let abs_exp = base_now + 2_000;
     let mut legacy_session = sample_session("legacy-1", "alice", base_now);
@@ -194,7 +194,7 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
     .await
     .unwrap();
 
-    // 3. 升级旧表两次均必须成功（不再触发 SchemaMismatch），且 6 个增量列与唯一索引全部补齐。
+    // 升级旧表两次均必须成功（不报 SchemaMismatch），且 6 个增量列与唯一索引全部补齐。
     SqlAuthStore::migrate_with_tables(&db, kind, &tables)
         .await
         .unwrap();
@@ -206,9 +206,9 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
         .await
         .unwrap();
 
-    // 4. 存量旧记录可正常读取并在接近绝对上限时续期，但 expires_at 与 expires_at_utc 严禁越过 absolute_expires_at。
+    // 存量旧记录可正常读取并在接近绝对上限时续期，但 expires_at 与 expires_at_utc 不能越过 absolute_expires_at。
     let near_cap_now = abs_exp - 100;
-    // 先在 t = base_now + 500 续期一次推进到 base_now + 1100，再在 t = base_now + 1050 推进，最后在 abs_exp - 100 推进。
+    // 闲置期限 600s：每次间隔不到 600s 续期（+500、+1_050、+1_600），记录才能保持有效到 abs_exp - 100。
     assert!(
         store
             .load("legacy-1", base_now + 500, true)
@@ -263,7 +263,7 @@ async fn legacy_records_table_upgrades_idempotently_and_sliding_renewal_never_ex
             .is_none()
     );
 
-    // 5. 新写入会话（含 ReplaceAll 单设备互斥）应完整写入全部新列，软删释放 active_single_device_key 后可再登录。
+    // 新写入会话（含 ReplaceAll 单设备互斥）应完整写入全部新列，软删释放 active_single_device_key 后可再登录。
     let audit = AuthAudit {
         now: base_now + 3_000,
         by: Actor::system().stamp(kind).unwrap(),

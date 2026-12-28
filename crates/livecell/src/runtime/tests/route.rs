@@ -216,7 +216,7 @@ async fn catch_all_requires_a_non_empty_tail_and_paths_keep_axum_patterns() {
     ));
 }
 
-/// 保留字符集与非法 `%` 序列的处理是替换 percent-encoding 实现前后必须逐字节相同的合同。
+/// 保留字符集与非法 `%` 序列的处理是合同，更换解码实现时须逐字节保持一致。
 #[tokio::test]
 async fn captures_decode_reserved_octets_and_reject_malformed_percent_sequences() {
     let runtime = LivecellRuntime::default();

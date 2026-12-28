@@ -231,7 +231,6 @@ mod tests {
             .unwrap()
             .0;
 
-        // 1. 裸 400 已改走 AppErr：带标准 status 与 AppErrCode extension。
         let bad = mgmt
             .call_oneshot(
                 Request::get("/inspect/requests?limit=0")
@@ -249,7 +248,6 @@ mod tests {
         assert_eq!(bad_body["error"], "invalid_query");
         assert_eq!(bad_body["status"], 400);
 
-        // 2. GET /inspect/panels 暴露 TraceRegistry 描述符与已采集的 sample 面板快照。
         let panels_res = mgmt
             .call_oneshot(Request::get("/inspect/panels").body(Body::empty()).unwrap())
             .await;

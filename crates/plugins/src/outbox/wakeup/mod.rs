@@ -117,7 +117,7 @@ impl RedisWakeupBus {
         self.local.notify_one();
     }
 
-    /// 立即唤醒本进程，并在配置了 Redis 时以单飞合并方式在后台异步发布唤醒信号；绝不阻塞调用方。
+    /// 立即唤醒本进程，并在配置了 Redis 时以单飞合并方式在后台异步发布唤醒信号；不阻塞调用方。
     pub fn notify_async(&self) {
         self.local.notify_one();
         if self.redis.is_none() {

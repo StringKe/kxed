@@ -120,7 +120,7 @@ async fn standalone_mesh_bind_does_not_exempt_main_http_from_cswsh_origin_guard(
     };
     let (mut manager, router) = boot_with_security(mesh_cfg, &[]).await;
 
-    // 1. 独立私网 mesh.bind 端口正常工作：无 Origin 头的 Mesh 拨号直接握手成功。
+    // 独立私网 mesh.bind 端口正常工作：无 Origin 头的 Mesh 拨号直接握手成功。
     let mesh_addr = manager
         .app_state()
         .get::<MeshBoundAddr>()
@@ -137,7 +137,7 @@ async fn standalone_mesh_bind_does_not_exempt_main_http_from_cswsh_origin_guard(
     .expect("mesh outbound dial to standalone mesh.bind must succeed without Origin");
     writer.close().await;
 
-    // 2. 启动主 HTTP 端口（挂载 SecurityPlugin），即使业务路由恰好存在 `/_mesh/v1`，也不再豁免 CSWSH 守卫。
+    // 启动主 HTTP 端口（挂载 SecurityPlugin），即使业务路由恰好存在 `/_mesh/v1`，也不豁免 CSWSH 守卫。
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let http_addr = listener.local_addr().unwrap();
     let app = router.clone();

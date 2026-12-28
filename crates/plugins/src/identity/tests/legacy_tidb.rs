@@ -240,7 +240,7 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
         });
         let h = TestIdentityHarness::with_store_and_config(Arc::new(store), cfg);
 
-        // 1. 原密码 + 旧 Fly TOTP 二步登录端到端通过（密码命中返回 TOTP 挑战 -> 校验旧密文生成码签发会话）。
+        // 原密码 + 旧 Fly TOTP 二步登录端到端通过（密码命中返回 TOTP 挑战 -> 校验旧密文生成码签发会话）。
         let login = h
             .service
             .login_with_password(PasswordLoginRequest {
@@ -269,7 +269,7 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
             .expect("legacy Fly TOTP ciphertext must decrypt and verify seamlessly");
         assert_eq!(sess.user.id, 2001);
 
-        // 2. 旧 Fly 恢复码验证通过且一次性消费。
+        // 旧 Fly 恢复码验证通过且一次性消费。
         h.service
             .verify_totp_or_recovery_for_user(2001, &raw_recovery)
             .await
@@ -281,7 +281,7 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
                 .is_err()
         );
 
-        // 3. rekey-secrets 自动将旧 Fly TOTP 密文重加密升级为新 AAD 格式。
+        // rekey-secrets 自动将旧 Fly TOTP 密文重加密升级为新 AAD 格式。
         let rekey = h
             .service
             .rekey_encrypted_secrets(100, &AuditActorStamp::system())
@@ -303,7 +303,7 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
             Some(legacy_totp_sealed.as_str())
         );
 
-        // 4. 旧 OAuth 身份登录命中原 user_id=2001。
+        // 旧 OAuth 身份登录命中原 user_id=2001。
         let oa_start = h
             .service
             .oauth_factor()
@@ -334,7 +334,7 @@ async fn tidb_legacy_fly_oauth_passkey_lossless_upgrade() {
             .expect("migrated OAuth login hits original user_id");
         assert_eq!(oa_sess.user.id, 2001);
 
-        // 5. 旧 Passkey 登录（sign_count 12 -> 13）命中原 user_id=2001。
+        // 旧 Passkey 登录（sign_count 12 -> 13）命中原 user_id=2001。
         let pk_start = h.service.start_passkey_login("admin", None).await.unwrap();
         let pk_sess = h
             .service

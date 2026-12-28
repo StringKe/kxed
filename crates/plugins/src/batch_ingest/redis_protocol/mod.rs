@@ -236,7 +236,7 @@ impl RedisStreamTransport for FredStreamTransport {
     }
 
     async fn xack(&self, stream_key: &str, group: &str, ids: &[String]) -> Result<u64, String> {
-        // 单键原子 Lua 脚本执行 XACK + XDEL，回收已确认消息并彻底规避 Cluster pipeline 在 MOVED/ASK 下的路由脆弱性。
+        // 单键原子 Lua 脚本执行 XACK + XDEL，回收已确认消息并避免 Cluster pipeline 在 MOVED/ASK 下的部分失败。
         batch_script::eval_xack_and_del(&self.pool, stream_key, group, ids).await
     }
 

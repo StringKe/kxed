@@ -237,7 +237,6 @@ impl From<NshAppRelease> for RuntimeRelease {
     }
 }
 
-/// 发布新原生 App 版本的入参。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewNshAppRelease {
     pub app_id: String,

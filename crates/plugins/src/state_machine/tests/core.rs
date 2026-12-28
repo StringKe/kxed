@@ -158,7 +158,7 @@ async fn guard_rejects_and_hook_fires_only_on_real_commit() {
     assert!(matches!(err, StateMachineError::GuardRejected { .. }));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    // 通过允许的转移写入有效金额后再次测试正常流转与幂等重放。
+    // 另建金额非零的订单，验证正常流转与幂等重放。
     sm.create("ord-2", OrderData { amount_cents: 500 })
         .await
         .unwrap();

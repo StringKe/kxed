@@ -1,10 +1,9 @@
-//! 统一的出站 HTTP 客户端构造器：收口连接超时、整体超时、User-Agent 与默认禁止重定向策略，
-//! 避免各模块散落裸 `reqwest::Client::builder()` 导致安全与超时语义漂移。
+//! 出站 HTTP 客户端构造器：集中设置连接超时、整体超时、User-Agent 与重定向策略（默认禁止），
+//! 避免各模块自行调用 `reqwest::Client::builder()`，造成安全与超时语义不一致。
 
 use reqwest::redirect::Policy;
 use std::time::Duration;
 
-/// 默认连接超时（10 秒）。
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 底层 HTTP 传输层（`reqwest`）协议级重试策略。
@@ -19,7 +18,6 @@ pub enum ProtocolRetryPolicy {
     Never,
 }
 
-/// 出站 HTTP 客户端基础选项。
 #[derive(Clone, Debug)]
 pub struct OutboundHttpOptions {
     /// TCP + TLS 建连超时（默认 10 秒）。
@@ -86,7 +84,6 @@ pub fn client_builder(options: &OutboundHttpOptions) -> reqwest::ClientBuilder {
     builder
 }
 
-/// 按统一基线直接构造 `reqwest::Client`。
 pub fn build_client(options: &OutboundHttpOptions) -> Result<reqwest::Client, reqwest::Error> {
     client_builder(options).build()
 }

@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-/// 退避抖动策略。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JitterMode {
     /// 不添加抖动，返回确定性指数退避时长。
@@ -44,7 +43,6 @@ impl BackoffPolicy {
         self
     }
 
-    /// 设置退避抖动模式。
     pub fn with_jitter(mut self, jitter: JitterMode) -> Self {
         self.jitter = jitter;
         self
@@ -84,7 +82,6 @@ impl BackoffPolicy {
     }
 }
 
-/// 令牌桶限频的裁决结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TokenBucketOutcome {
     /// 令牌充足，请求放行。
@@ -173,7 +170,6 @@ impl TokenBucket {
 
 /// 错误可重试分类契约，供外呼、任务与聚合等组件统一查询重试策略。
 pub trait Retryable {
-    /// 当前错误是否允许重试。
     fn is_retryable(&self) -> bool;
 
     /// 若错误携带服务端建议等待时长（如 `Retry-After`），优先使用该时长。

@@ -38,7 +38,7 @@ enum Completed {
     Cron(Result<(), TaskStoreError>),
 }
 
-/// 字段按声明顺序析构：`pending` 先析构撤销在飞执行，`held` 再交还租约。
+/// 字段按声明顺序析构：`pending` 先析构撤销在途执行，`held` 再交还租约。
 struct Dispatcher {
     pending: FuturesUnordered<TaskFuture<'static, Completed>>,
     held: Held,
@@ -57,7 +57,7 @@ struct Dispatcher {
     rejections: completion::Rejections,
 }
 
-/// 停止后仍驱动在飞的执行直到它们各自 release，直接丢弃会让租约空占一个租期才被接管。
+/// 停止后仍驱动在途的执行直到它们各自 release，直接丢弃会让租约空占一个租期才被接管。
 pub(super) async fn run(
     store: Arc<dyn TaskStore>,
     shared: Arc<RuntimeShared>,

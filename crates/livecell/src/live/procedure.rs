@@ -107,7 +107,7 @@ pub trait ProcedureRunner: Send + Sync + 'static {
         Box::pin(async {})
     }
 
-    /// 用户提交在 Fly 执行闸门（越权、表单校验、版本冲突）被拦下时的统一扩展钩子；缺省不处理。
+    /// 用户提交在 Fly 执行闸门（越权、表单校验、版本冲突）被拦下时的扩展钩子；缺省不处理。
     fn submit_rejected<'a>(
         &'a self,
         _viewer: &'a Viewer,

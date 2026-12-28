@@ -80,7 +80,7 @@ fn a_secret_field_hides_its_subtree_but_not_its_namesakes() {
     assert!(!is_secret("disks.media", &secrets));
 }
 
-/// 没登记的键按名字兜底：嵌套结构体里漏登记的 secret 不显示原值，名字只是沾边的键不受影响。
+/// 没登记的键按名字判定：嵌套结构体里漏登记的 secret 不显示原值，名字只是沾边的键不受影响。
 #[test]
 fn unregistered_keys_with_sensitive_names_are_secret() {
     for name in [
@@ -169,7 +169,7 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
     assert!(!looks_secret(&leaf("cors.allow_credentials", json!(true))));
 }
 
-/// derive 看不到嵌套结构体里的字段：没登记的 `provider.api_key` 靠名字兜底，不显示原值。
+/// derive 看不到嵌套结构体里的字段：没登记的 `provider.api_key` 靠名字判定，不显示原值。
 #[tokio::test]
 async fn an_unregistered_nested_secret_is_redacted_by_its_name() {
     let overrides = [

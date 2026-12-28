@@ -14,7 +14,7 @@ fn abilities(values: &[&str]) -> LoginOptions {
     }
 }
 
-/// 令牌的 `abilities` 构成认证层有效范围；完整收窄裁决由 Cedar 引擎内置 `forbid` 护栏执行。
+/// 令牌的 `abilities` 构成认证层有效范围；完整收窄裁决由 Cedar 引擎内置的 `forbid` 策略执行。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn token_abilities_report_expected_token_scope() {
     let mut running = PluginHarness::new()

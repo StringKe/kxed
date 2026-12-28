@@ -1,4 +1,4 @@
-//! 请求对外来源（协议 + 规范化主机 + 端口）提取器：协议优先采信权威 [`RequestScheme`]，严禁盲信未授信转发头。
+//! 请求对外来源（协议 + 规范化主机 + 端口）提取器：协议优先采信权威 [`RequestScheme`]，不采信未授信的转发头。
 
 use crate::handler::AppErr;
 use crate::http::extract::FromRequestParts;
@@ -16,7 +16,7 @@ const INVALID_HOST_CODE: &str = "http_invalid_host";
 const X_FORWARDED_HOST: &str = "x-forwarded-host";
 
 /// 由 `SecurityPlugin` 按 `security.trusted_proxy.trust_forwarded_host` 授信并校验后写入请求扩展的规范化对外主机。
-/// 业务代码与同源校验器仅读取该扩展，绝不直接盲信原始 `X-Forwarded-Host` 头。
+/// 业务代码与同源校验器仅读取该扩展，不直接信任原始 `X-Forwarded-Host` 头。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TrustedForwardedHost {
     host: String,

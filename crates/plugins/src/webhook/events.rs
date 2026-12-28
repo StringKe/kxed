@@ -1,4 +1,4 @@
-//! Webhook 插件标准脱敏事件定义与接入点：只暴露事件类型、投递 ID、状态码与结果分类，严禁携带明文密钥、签名头或请求体。
+//! Webhook 插件标准脱敏事件定义与接入点：只暴露事件类型、投递 ID、状态码与结果分类，不携带明文密钥、签名头或请求体。
 
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

@@ -65,7 +65,7 @@ pub enum AuthorizeDecision {
     Redirect(String),
     /// 需要展示同意页给当前已登录用户确认。
     ShowConsent(ConsentPrompt),
-    /// 客户端或 `redirect_uri` 不合法：严禁重定向，直接向浏览器展示安全错误页。
+    /// 客户端或 `redirect_uri` 不合法：不重定向，直接向浏览器展示安全错误页。
     DirectError {
         code: OAuthErrorCode,
         description: String,
@@ -106,7 +106,7 @@ impl OAuthProviderService {
                 description: "client is disabled".to_owned(),
             });
         }
-        // RFC 6749 §4.1.2.1：redirect_uri 未登记或不匹配时绝对禁止重定向，防止开放重定向。
+        // RFC 6749 §4.1.2.1：redirect_uri 未登记或不匹配时不能重定向，防止开放重定向。
         if req.redirect_uri.is_empty() || !client.allows_redirect_uri(&req.redirect_uri) {
             return Ok(AuthorizeDecision::DirectError {
                 code: OAuthErrorCode::InvalidRedirectUri,

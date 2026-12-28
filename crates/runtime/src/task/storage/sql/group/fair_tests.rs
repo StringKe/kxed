@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-/// 洪流站稳之后才开始观察。
+/// 接纳洪流稳定之后才开始观察。
 const WARM: usize = 300;
 
 /// 启用共享文件模式后，持续接纳洪流下仍周期性让出至少半个 `GAP` 的写闸空闲窗口，使外部写者在 busy handler 退避唤醒时能够取得写锁。

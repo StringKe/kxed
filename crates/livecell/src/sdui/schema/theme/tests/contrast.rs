@@ -337,7 +337,7 @@ fn solid_buttons_use_white_foreground_and_default_uses_bright_text() {
     }
 }
 
-/// 状态色的实心、浅底与描边按 Mantine 取值，不再要求 4.5:1；正文、菜单、提示与中性按钮的文字在 Mantine 取值下仍满足 AA，这条继续守住。
+/// 状态色的实心、浅底与描边按 Mantine 取值，不要求 4.5:1；正文、菜单、提示与中性按钮的文字在 Mantine 取值下仍满足 AA，由本用例校验。
 #[test]
 fn neutral_text_meets_wcag_aa_on_every_surface_in_light_and_dark() {
     let env = build_env(None);

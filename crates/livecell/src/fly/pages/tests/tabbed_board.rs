@@ -1,4 +1,4 @@
-//! 场景 2：多维度 Tab 配置表单 + 页头 Popconfirm/Modal 动作 + 底部附属预览表 `FlyTable`
+//! 多维度 Tab 配置表单 + 页头 Popconfirm/Modal 动作 + 底部附属预览表 `FlyTable`
 //! （类 `/demo-rtp`、`/demo-wins`、`PushSettings`），覆盖 URL query 同步、单维度隐藏、表单与表格同步重载及 Cluster 注册。
 
 use super::admin_panel;
@@ -302,7 +302,6 @@ async fn tabbed_board_syncs_url_form_header_actions_modal_and_preview_table_in_c
     assert!(html.contains("立即刷新"), "{html}");
     assert!(html.contains("带原因重置"), "{html}");
 
-    // 底部预览表翻到第 2 页。
     page.set("field:$table.preview.page", 2)
         .sync()
         .await

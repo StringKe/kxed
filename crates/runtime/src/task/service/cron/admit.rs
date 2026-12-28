@@ -136,7 +136,7 @@ impl TaskService {
                 return Ok(());
             }
             if let Some(cancelled) = cancelled.filter(|found| *found >= incarnation) {
-                // 对端报告的取消代次已到 u64 上限时没有可跳到的新代次，按发布失败收口。
+                // 对端报告的取消代次已到 u64 上限时没有可跳到的新代次，按发布失败处理。
                 let Some(next) = cancelled.checked_add(1) else {
                     break;
                 };
@@ -167,7 +167,7 @@ impl TaskService {
         let Some(input) = self.cron_template_from_wire(&request) else {
             return CronAdmitReply::Rejected;
         };
-        // 探针只报告本地已知代次而不落地记录，防止刚恢复的进程把已取消的 schedule 重新种回集群。
+        // 探针只报告本地已知代次而不落地记录，防止刚恢复的进程把已取消的 schedule 重新写回集群。
         if request.probe {
             return self
                 .inner

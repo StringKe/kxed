@@ -45,7 +45,6 @@ async fn openapi_reads_late_rpc_endpoint_during_ready() {
 
 #[tokio::test]
 async fn asyncapi_path_can_be_customized_or_disabled() {
-    // 1. 通过配置关闭 asyncapi_path（空字符串）。
     let repo = ConfigLoader::testing()
         .with_override("openapi.asyncapi_path", "")
         .unwrap()
@@ -71,7 +70,6 @@ async fn asyncapi_path_can_be_customized_or_disabled() {
     );
     disabled.shutdown().await.unwrap();
 
-    // 2. 通过 builder 关闭或自定义路径。
     let mut custom = PluginHarness::new()
         .plugin(OpenApiPlugin::new().with_asyncapi_path("/spec/asyncapi.json"))
         .boot_http(Router::new(), None)

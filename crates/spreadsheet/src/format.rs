@@ -9,7 +9,6 @@ const ZIP_SPANNED_ARCHIVE: &[u8] = b"PK\x07\x08";
 const OLE2_HEADER: &[u8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
 
-/// 统一表格文件格式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TabularFormat {
@@ -97,7 +96,6 @@ impl TabularFormat {
     }
 }
 
-/// 电子表格单元格的强类型值。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum CellValue {
     #[default]

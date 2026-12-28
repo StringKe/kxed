@@ -52,7 +52,6 @@ impl SnowflakeConfig {
         self
     }
 
-    /// 校验配置合法性。
     pub fn validate(&self) -> Result<(), IdError> {
         if self.node_id > MAX_NODE_ID {
             return Err(IdError::InvalidNodeId {
@@ -134,9 +133,9 @@ impl SnowflakeGenerator {
         self.advance_state(now_offset, now_unix_ms)
     }
 
-    /// 生成下一个严格递增的 [`SnowflakeId`]，绝不重复：
-    /// 若遇大幅时钟回拨，自动沿单调逻辑时钟继续推进兜底；
-    /// 仅当 41 位时间戳与 12 位序列号空间 `(MAX_TIMESTAMP_OFFSET_MS, MAX_SEQUENCE)` 彻底耗尽时 panic，严禁回绕产生重复 ID。
+    /// 生成下一个严格递增且不重复的 [`SnowflakeId`]。
+    /// [`Self::try_next_id`] 失败（如时钟大幅回拨）时，改沿单调逻辑时钟继续推进。
+    /// 仅当逻辑时钟耗尽 `(MAX_TIMESTAMP_OFFSET_MS, MAX_SEQUENCE)` 时 panic，不回绕。
     pub fn next_id(&self) -> SnowflakeId {
         match self.try_next_id() {
             Ok(id) => id,

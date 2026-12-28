@@ -109,7 +109,7 @@ async fn converge(observer: &FabricHandle, kept: &[FabricHandle]) -> Result<Node
     ))
 }
 
-/// 超限只让放置面 fail-closed，连接面继续接客：放置判定必须是 `OverLimit`，同时 ask 照常往返。
+/// 超限只让放置面 fail-closed，连接面仍接纳请求：放置判定必须是 `OverLimit`，同时 ask 照常往返。
 fn placement_outcome(observer: &FabricHandle) -> Result<Outcome, String> {
     match observer.resident_hosts().degraded_reason() {
         Some(DegradedReason::OverLimit) if observer.is_accepting() => Ok(Outcome::Rejected),

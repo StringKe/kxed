@@ -168,7 +168,7 @@ async fn run<R: Resident>(args: ActorArgs) {
     deactivate::run_deactivate(&mut resident, reason, &ctx, deactivate_timeout, &metrics).await;
 }
 
-/// 执行 `R::activate` 并同时监听关停、让出与归属失效信号，确保归属丧失或停机时立即中止激活。
+/// 执行 `R::activate` 并同时监听关停、让出与归属失效信号，归属丧失或停机时立即中止激活。
 async fn run_activate<R: Resident>(
     ctx: ResidentCtx,
     deadline: Duration,

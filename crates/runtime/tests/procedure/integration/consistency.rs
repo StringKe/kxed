@@ -1,4 +1,4 @@
-//! P1-01、P1-05（非法 Last-Event-ID）与 P1-06 的 `/_rpc` 和 REST HTTP 集成测试。
+//! 未登录缺字段请求的状态码、空 body 的字段默认值与非法 `Last-Event-ID` 的 `/_rpc` 和 REST HTTP 集成测试。
 
 use crate::support::{as_user, body_json, boot, get, post, send};
 use kxed_core::http::{Body, Request, StatusCode};

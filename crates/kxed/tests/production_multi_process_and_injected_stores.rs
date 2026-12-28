@@ -1,6 +1,6 @@
-//! K-006 回归测试：
-//! 1. 生产环境 `server.role = "all"` 且无 Fabric 组网时，未显式声明 `server.multi_process` 在预检和启动期都报错并附填写指引；开发/测试环境不变；
-//! 2. 显式注入的内存/本机存储后端（`DomainEventsPlugin`、`IdentityPlugin`、`WebhookPlugin`、`DeliveryPlugin`、`LedgerPlugin` 等）在多进程拓扑下同样受 `ProcessTopology` 本地数据面守卫拦截。
+//! 多进程拓扑守卫的回归测试：
+//! - 生产环境 `server.role = "all"` 且无 Fabric 组网时，未显式声明 `server.multi_process` 在预检和启动期都报错并附填写指引；开发/测试环境不变；
+//! - 显式注入的内存/本机存储后端（`DomainEventsPlugin`、`IdentityPlugin`、`WebhookPlugin`、`DeliveryPlugin`、`LedgerPlugin` 等）在多进程拓扑下同样受 `ProcessTopology` 本地数据面守卫拦截。
 
 use kxed::App;
 use kxed::config::ConfigLoader;

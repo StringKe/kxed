@@ -23,7 +23,6 @@ pub enum MailAttachmentData {
     ObjectStore {
         /// 具名存储 disk（`object_store.disks.<disk>`）；为 `None` 时使用缺省对象存储。
         disk: Option<String>,
-        /// 对象键路径。
         key: String,
     },
 }

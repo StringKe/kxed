@@ -47,12 +47,10 @@ pub enum IdError {
         last_ms: u64,
         /// 当前读取到的系统毫秒时间戳（Unix 毫秒）。
         now_ms: u64,
-        /// 实际回拨幅度（毫秒）。
         drift_ms: u64,
     },
     /// 节点编号超出 `0..=1023` 范围。
     InvalidNodeId {
-        /// 传入的非法节点编号。
         node_id: u16,
         /// 允许的最大节点编号（1023）。
         max: u16,
@@ -61,9 +59,7 @@ pub enum IdError {
     TimestampOutOfRange {
         /// 传入或读取到的 Unix 毫秒时间戳。
         timestamp_ms: u64,
-        /// 生成器使用的纪元毫秒时间戳。
         epoch_ms: u64,
-        /// 允许的最大毫秒偏移。
         max_offset_ms: u64,
     },
     /// 非法的 Snowflake ID（例如负数、非十进制数字或溢出）。
@@ -80,28 +76,14 @@ pub enum IdError {
     /// 编码文本为空、超长、含非法字符或未通过规范化校验。
     InvalidEncoding(String),
     /// 混淆器位宽超出允许范围。
-    InvalidBitWidth {
-        /// 传入的位宽。
-        bits: u8,
-        /// 允许的最小位宽。
-        min: u8,
-        /// 允许的最大位宽。
-        max: u8,
-    },
+    InvalidBitWidth { bits: u8, min: u8, max: u8 },
     /// 数值超出当前位宽可表达上限。
-    ValueOutOfRange {
-        /// 传入的数值。
-        value: u64,
-        /// 当前配置允许的最大值。
-        max: u64,
-    },
+    ValueOutOfRange { value: u64, max: u64 },
     /// 短码或编码结果长度超出允许范围。
     InvalidLength {
         /// 实际或请求的长度。
         length: usize,
-        /// 允许的最小长度。
         min: usize,
-        /// 允许的最大长度。
         max: usize,
     },
     /// ID 前缀不符合 `1..=32` 字节 `[a-z][a-z0-9]*` 约定。

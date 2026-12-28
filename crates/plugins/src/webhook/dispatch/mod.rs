@@ -1,5 +1,5 @@
 //! Signed Webhook Outbox 的分道保序并发调度与单条投递。
-//! 相同 `partition_key` 同一时刻最多 1 条在飞，前驱非终态（重试/暂缓）时立即阻塞同道后续并归还其租约，不同道按 `concurrency` 并发。
+//! 相同 `partition_key` 同一时刻最多 1 条在途，前驱非终态（重试/暂缓）时立即阻塞同道后续并归还其租约，不同道按 `concurrency` 并发。
 
 mod settle;
 
@@ -121,7 +121,7 @@ impl<T: WebhookTransport> DeliveryEngine<'_, T> {
                         ready.push_back(lane_key);
                     }
                 } else if let Some(remaining) = lanes.remove(&lane_key) {
-                    // 前驱未终态（退避重试/暂缓）：本轮严禁越队投递，立即归还同道后续记录租约。
+                    // 前驱未终态（退避重试/暂缓）：本轮不能越队投递，立即归还同道后续记录租约。
                     blocked_deferred_ids.extend(remaining.into_iter().map(|r| r.id));
                 }
             }

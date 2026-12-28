@@ -99,7 +99,7 @@ impl SiteI18n {
         locale.direction()
     }
 
-    /// 为异步通知（短信/邮件/推送）解析目标语言与排版方向：优先用户 `preferred_locale`，其次请求兜底与默认语言。
+    /// 为异步通知（短信/邮件/推送）解析目标语言与排版方向：优先用户 `preferred_locale`，其次请求回退语言与默认语言。
     pub fn resolve_notification_locale(
         &self,
         preferred_locale: Option<&str>,

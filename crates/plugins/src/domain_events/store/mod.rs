@@ -188,7 +188,7 @@ pub trait DomainEventStore: Send + Sync {
     }
 }
 
-/// 计算事件的有效顺序键：`partition_key`（非空）→ `entity_key`（非空）→ `event_id`。
+/// 计算事件的有效顺序键：`partition_key`（非空）-> `entity_key`（非空）-> `event_id`。
 pub(crate) fn effective_ordering_key<'a>(
     partition_key: &'a str,
     entity_key: Option<&'a str>,

@@ -43,7 +43,7 @@ impl DisplacedRoutes {
         }
     }
 
-    /// 置位与 `take` 的 `swap` 成对：落在 `swap` 之后的置位会让标志留到下一轮全量扫描，被丢弃的候选因此一定被兜住。
+    /// 置位与 `take` 的 `swap` 成对：落在 `swap` 之后的置位会让标志留到下一轮全量扫描，被丢弃的候选因此不会漏查。
     fn admits(&self, set: &HashSet<Uid>, uid: &Uid, capacity: u64) -> bool {
         if set.contains(uid) {
             return false;

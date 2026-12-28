@@ -66,7 +66,7 @@ fn without_primary_key(definition: &str) -> String {
 }
 
 /// 为已存在的 MySQL / TiDB 表合并补齐表与列注释，并仅在声明索引缺失时幂等补建带注释的索引。
-/// MySQL 与 TiDB 均不支持原地改索引注释，已有索引保持原样、绝不删建；表与列注释已对齐时不发 DDL。
+/// MySQL 与 TiDB 均不支持原地改索引注释，已有索引保持原样、不删建；表与列注释已对齐时不发 DDL。
 pub(crate) async fn ensure(
     db: &impl ConnectionTrait,
     dialect: SqlDialect,

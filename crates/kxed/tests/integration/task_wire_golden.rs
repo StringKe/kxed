@@ -12,7 +12,7 @@ use serde::Serialize;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 每个 Hello 版本记录当时的字节，最后一项必须是当前 `HELLO_VERSION`。
-/// 11–16 仅改载荷/保留字/Presence 帧（信封同 10）；17 新增检查点进度与推迟；
+/// 11-16 仅改载荷/保留字/Presence 帧（信封同 10）；17 新增检查点进度与推迟；
 /// 18 仅改 `TaskIdentity` 载荷字段；19 在请求末尾新增 `request_id` 恢复请求作用域。
 const PINNED: &[(u8, &[(&str, &str)])] = &[
     (10, ENVELOPES),

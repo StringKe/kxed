@@ -196,7 +196,7 @@ pub(crate) fn seal_snapshot(
         });
     }
 
-    // 兜底保留未预先声明描述符但仍上报了事件的面板，保证任何自报数据不丢失。
+    // 保留未预先声明描述符但上报了事件的面板，已采集的事件不因缺少描述符而丢失。
     for (id, entries) in &snapshot.panels {
         if seen_ids.contains(id) || entries.is_empty() {
             continue;

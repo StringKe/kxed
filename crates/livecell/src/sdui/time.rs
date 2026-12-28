@@ -1,4 +1,4 @@
-//! 统一时间显示组件：全仓唯一权威的 `<time>` 渲染入口。
+//! 时间显示组件：构造 `<time>` 元素。
 //! 传输严格用 UTC（`datetime="...Z"`），正文按当前业务时区无偏移输出，悬停 `title` 为 `YYYY-MM-DD HH:mm:ss UTC±HH:MM`。
 
 use crate::sdui::value::standard_date_time;
@@ -36,7 +36,7 @@ enum TimeZoneMode {
     FixedUtc,
 }
 
-/// 统一时间显示组件，构造带标准 `datetime`、本地化正文、`title` 与前端对齐属性的 `<time>` 元素。
+/// 时间显示组件，构造带标准 `datetime`、本地化正文、`title` 与前端对齐属性的 `<time>` 元素。
 #[derive(Clone, Debug)]
 pub struct TimeDisplay {
     machine: String,

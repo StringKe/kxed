@@ -195,7 +195,7 @@ pub(super) async fn commit_batch(
         let pending_code = encode_pending_state(stored.pending_state);
         let tx_blob = encode_postcard(&stored.transfer)?;
 
-        // 批内逐条忽略重复主键，历史重复单静默跳过，绝不连坐回滚同批其余新流水。
+        // 批内逐条忽略重复主键，历史重复单静默跳过，不连坐回滚同批其余新流水。
         let insert = sql_stmt(
             backend,
             &transfer_insert,

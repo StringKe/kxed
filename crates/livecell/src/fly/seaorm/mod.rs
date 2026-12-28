@@ -196,7 +196,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
     }
 
     /// 注册异步多表漏斗查询阶段（支持 `FilterKeySet` 自动展开区间键）：
-    /// 返回 `FunnelOutcome::Empty` 时立即短路返回空页，不执行后续阶段与主表 `COUNT(*)`；外层仍由权限 `DataScope` 兜底。
+    /// 返回 `FunnelOutcome::Empty` 时立即短路返回空页，不执行后续阶段与主表 `COUNT(*)`；外层仍与权限 `DataScope` 取 `AND`。
     pub fn with_async_query_filter<F, Fut>(self, keys: impl FilterKeySet, builder: F) -> Self
     where
         F: Fn(DatabaseConnection, Viewer, TableQuery) -> Fut + Send + Sync + 'static,

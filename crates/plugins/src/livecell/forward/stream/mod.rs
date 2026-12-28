@@ -1,4 +1,4 @@
-//! 大响应的分块拉取：owner 侧暂存条目按滑动窗口取回并重组，整条拉取受独立总预算约束，超时按 MeshAskError::Timeout 一次收口。
+//! 大响应的分块拉取：owner 侧暂存条目按滑动窗口取回并重组，整条拉取受独立总预算约束，超时整条按 MeshAskError::Timeout 失败。
 
 pub(super) mod stage;
 #[cfg(test)]

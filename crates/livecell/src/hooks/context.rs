@@ -6,7 +6,7 @@ use crate::{Locale, RenderCtx, RenderSink, Viewer};
 use serde_json::Value;
 use std::fmt::{Debug, Formatter};
 
-/// 渲染树环境作用域（Copy，零堆分配），存入 `RenderHookRuntime` 供 `HookScope` 统一判定。
+/// 渲染树环境作用域（Copy，零堆分配），存入 `RenderHookRuntime` 供 `HookScope` 判定。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HookAmbient<'a> {
     pub panel_id: Option<&'a str>,

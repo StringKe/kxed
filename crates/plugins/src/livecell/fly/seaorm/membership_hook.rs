@@ -6,7 +6,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-/// 将 `SeaOrmAccountService` 的成员增删改实时同步到 Cedar [`EntityStore`]：
+/// 将 `FlyIdentityService` 的成员增删改实时同步到 Cedar [`EntityStore`]：
 /// 单租户写 `Role::"<role>"`，多租户按租户隔离写 `Role::"<tenant_id>::<role>"`，防止跨租户提权。
 pub(super) struct EntityStoreMembershipHook {
     guard: String,

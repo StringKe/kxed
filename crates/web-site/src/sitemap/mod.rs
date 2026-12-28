@@ -141,7 +141,7 @@ impl SitemapWriter {
         Ok(())
     }
 
-    /// 一键写入整组多语言互链 `<url>`，每条自动携带完整 `xhtml:link`（可选附加 `x-default`）。
+    /// 写入整组多语言互链 `<url>`，每条自动携带完整 `xhtml:link`（可选附加 `x-default`）。
     pub fn push_localized_cluster(
         &mut self,
         entries: &[(&str, &str)],

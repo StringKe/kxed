@@ -35,7 +35,7 @@ pub struct AuditLogResource {
 }
 
 impl AuditLogResource {
-    /// 审计日志页的授权判定统一由宿主 `kxed_core::auth::Authorizer` 与 procedure 承担。
+    /// 审计日志页的授权由宿主 `kxed_core::auth::Authorizer` 与 procedure 判定。
     pub fn new() -> Self {
         Self { presenter: None }
     }

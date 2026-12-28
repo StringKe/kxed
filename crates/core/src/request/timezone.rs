@@ -91,7 +91,6 @@ impl RequestTimezone {
         &self.iana
     }
 
-    /// 返回当前时区的解析来源。
     pub fn origin(&self) -> TimezoneOrigin {
         self.origin
     }

@@ -172,7 +172,7 @@ impl IdentityTables {
     }
 }
 
-/// 标准索引名在 `kxed` 与其他前缀下均保持规范命名；PostgreSQL/SQLite 跨表唯一由 `derived_index_name` 兜底。
+/// 返回规范索引名 `canonical`，任何表前缀下都相同。
 fn short_index(table: &str, canonical: &'static str) -> String {
     if table.starts_with("kxed_") {
         canonical.to_owned()

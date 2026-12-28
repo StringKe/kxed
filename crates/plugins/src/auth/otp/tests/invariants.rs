@@ -2,7 +2,7 @@ use super::support::{boot_with_cache, otp_service};
 use crate::auth::otp::{OtpError, OtpIssueOptions};
 use std::time::Duration;
 
-/// INV-01 回归保护：验证达到 `max_attempts` 触发 `Locked` 后，冷却期内仍拒绝重发且原验证码已作废。
+/// 达到 `max_attempts` 触发 `Locked` 后，冷却期内仍拒绝重发且原验证码已作废。
 #[tokio::test]
 async fn locked_preserves_cooldown_and_invalidates_code() {
     let mut running = boot_with_cache().await;

@@ -37,7 +37,7 @@ async fn execute_tools_batch_dry_run_and_top_level_field_constraints() {
     assert_eq!(batch_branch["additionalProperties"], json!(false));
     schema_running.shutdown().await.unwrap();
 
-    // 1. 顶层 dry_run=true 约束整批：条目省略一律预演，混合 true+省略一律预演，零写入。
+    // 顶层 dry_run=true 约束整批：条目省略一律预演，混合 true+省略一律预演，零写入。
     for (label, arguments, expected_flags) in [
         (
             "single",
@@ -127,7 +127,7 @@ async fn execute_tools_batch_dry_run_and_top_level_field_constraints() {
         running.shutdown().await.unwrap();
     }
 
-    // 2. 顶层 dry_run=true 时任意条目显式写 dry_run=false、或顶层非法字段与 calls 共存，必须在执行任何条目之前整批拒绝（零写入）。
+    // 顶层 dry_run=true 而任一条目显式写 dry_run=false、顶层 dry_run 类型不对、顶层非法字段与 calls 共存：在执行任何条目之前整批拒绝，零写入。
     for (label, arguments, expected_hint) in [
         (
             "explicit_false_single_item",
@@ -246,7 +246,7 @@ async fn execute_tools_batch_dry_run_and_top_level_field_constraints() {
         running.shutdown().await.unwrap();
     }
 
-    // 3. 顶层 dry_run=false 时保留各条目自身写法：第一条预演，第二条省略则真实写入。
+    // 顶层 dry_run=false 时保留各条目自身写法：第一条预演，第二条省略则真实写入。
     let (mut running, http) = boot(McpPlugin::new().with_governance_mode()).await;
     let db = running.app_state().get::<DatabaseConnection>().unwrap();
     let (_, top_false) = mcp_post(
@@ -295,7 +295,7 @@ async fn execute_tools_batch_dry_run_and_top_level_field_constraints() {
     assert_eq!(row.lock_version, 1);
     assert_eq!(row.title, "committed");
 
-    // 4. 顶层 dry_run=true 时，批内不支持 dry_run 的高风险变更会被拦截且零执行。
+    // 顶层 dry_run=true 时，批内不支持 dry_run 的高风险变更会被拦截且零执行。
     let purges_before = PURGE_EXECUTIONS.load(Ordering::SeqCst);
     let (_, unsupported) = mcp_post(
         &http,

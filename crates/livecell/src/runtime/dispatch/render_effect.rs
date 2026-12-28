@@ -1,4 +1,4 @@
-//! 事件渲染与增量 Patch 帧组装：优先走显式 `BlockSnapshot` Diff，其次走自动锚点 Diff，拦截空 `FullSync` 并在结构变更时平滑回退 `Effect::Morph`。
+//! 事件渲染与增量 Patch 帧组装：优先走显式 `BlockSnapshot` Diff，其次走自动锚点 Diff，拦截空 `FullSync` 并在结构变更时回退 `Effect::Morph`。
 
 use crate::runtime::{LivecellRuntime, PageState, render_page};
 use crate::{AssetCollector, Effect, JsonPatchFrame, PatchOp, RenderCtx, Viewer};

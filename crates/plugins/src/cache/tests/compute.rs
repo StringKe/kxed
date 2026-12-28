@@ -83,7 +83,7 @@ async fn get_or_compute_still_rejects_an_oversized_key() {
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
-/// 并发未命中各自计算，全部调用方统一读回先写入者的值。
+/// 并发未命中各自计算，全部调用方读回先写入者的值。
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_misses_all_return_the_first_written_value() {
     let cache = cache_with(&[]);
@@ -110,7 +110,7 @@ async fn concurrent_misses_all_return_the_first_written_value() {
 async fn assert_stale_recompute_matrix(cache: &Cache, prefix: &str) {
     let ttl = Duration::from_secs(60);
 
-    // 1. 空缓存 + 无并发写 -> 写入并返回 1
+    // 空缓存 + 无并发写 -> 写入并返回 1
     let key = format!("{prefix}:empty-none");
     let got = cache
         .get_or_compute_json(key.clone(), ttl, || async { Ok::<u32, CacheError>(1) })
@@ -119,7 +119,7 @@ async fn assert_stale_recompute_matrix(cache: &Cache, prefix: &str) {
     assert_eq!(got, 1);
     assert_eq!(cache.get(&key).await.unwrap().as_deref(), Some(&b"1"[..]));
 
-    // 2. 空缓存 + 并发写入 2 -> 返回并保留 2
+    // 空缓存 + 并发写入 2 -> 返回并保留 2
     let key = format!("{prefix}:empty-overwrite");
     let got = cache
         .get_or_compute_json(key.clone(), ttl, || async {
@@ -131,7 +131,7 @@ async fn assert_stale_recompute_matrix(cache: &Cache, prefix: &str) {
     assert_eq!(got, 2);
     assert_eq!(cache.get(&key).await.unwrap().as_deref(), Some(&b"2"[..]));
 
-    // 3. 旧结构仍在 + 无并发写 -> 仅替换读到的旧值并应用 TTL
+    // 旧结构仍在 + 无并发写 -> 仅替换读到的旧值并应用 TTL
     let key = format!("{prefix}:stale-none");
     cache.insert(key.clone(), &b"{}"[..]).await.unwrap();
     let got = cache
@@ -149,7 +149,7 @@ async fn assert_stale_recompute_matrix(cache: &Cache, prefix: &str) {
         "{prefix}: TTL must still apply after replacing a stale entry"
     );
 
-    // 4. 旧结构重算期间被并发覆盖为 2 -> 返回并保留 2
+    // 旧结构重算期间被并发覆盖为 2 -> 返回并保留 2
     let key = format!("{prefix}:stale-overwrite");
     cache.insert(key.clone(), &b"{}"[..]).await.unwrap();
     let got = cache
@@ -169,7 +169,7 @@ async fn assert_stale_recompute_matrix(cache: &Cache, prefix: &str) {
         "{prefix}: concurrent write must be preserved in cache"
     );
 
-    // 5. 旧结构重算期间被并发删除 -> 不回写旧计算，保持删除状态，调用方返回本次计算值 1
+    // 旧结构重算期间被并发删除 -> 不回写旧计算，保持删除状态，调用方返回本次计算值 1
     let key = format!("{prefix}:stale-delete");
     cache.insert(key.clone(), &b"{}"[..]).await.unwrap();
     let got = cache

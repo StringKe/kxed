@@ -1,5 +1,5 @@
 //! Panel 下没有登记的地址：外壳与导航照常渲染，主体是「页面不存在」结果页，返回入口指向 Panel 首页。
-//! 兜底页与其他页面走同一套准入，未登录或无权的访客先被拒，不会借它探测地址。
+//! 这个结果页与其他页面走同一套准入，未登录或无权的访客先被拒，不会借它探测地址。
 
 use super::hook_runtime::wrap_error_page;
 use super::{Entry, Factory, Shared};
@@ -13,12 +13,13 @@ use std::sync::Arc;
 
 const TAIL: &str = "{*not_found}";
 
-/// 兜底条目的登记路径以通配尾段结尾；它的页面同样不进多标签页栏。
+/// 「页面不存在」条目的登记路径以通配尾段结尾；它的页面同样不进多标签页栏。
 pub(super) fn is_entry(path: &str) -> bool {
     path.ends_with(TAIL)
 }
 
-/// base 下第一段已经是参数的 Panel 自己接管了全部子地址，再放一个尾段通配会与它冲突；根路径 Panel 也不兜底，免得吞掉同级的其他页面。
+/// base 下第一段已经是参数的 Panel 自己接管了全部子地址，再放一个尾段通配会与它冲突；
+/// 根路径 Panel 也不登记尾段通配，免得把同级其他页面的地址也匹配进来。
 pub(super) fn entry(base: &str, entries: &[Entry]) -> Option<Entry> {
     let base = base.trim_end_matches('/');
     if base.is_empty() {

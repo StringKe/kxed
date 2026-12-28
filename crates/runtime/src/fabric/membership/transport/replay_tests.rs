@@ -1,4 +1,4 @@
-//! 属性测试：覆盖 `ReplayWindow` 零容量保护、未预检陈旧 commit 防护与位图精确参考模型一致性（对应 fix 6ce58768f）。
+//! 属性测试：覆盖 `ReplayWindow` 零容量保护、未预检陈旧 commit 防护与位图精确参考模型一致性。
 
 use super::replay::{ReplayWindow, SenderId, WINDOW};
 use crate::fabric::auth::KEY_ID_LEN;

@@ -96,7 +96,7 @@ fn signing_key_env_and_file_injection_work_and_errors_redact_secret_material() {
     let pem_path = dir.path().join("signing.pem");
     std::fs::write(&pem_path, TEST_RSA_PEM).unwrap();
 
-    // 原有 PEM 文件注入（_FILE）与新增 _B64 环境变量注入均可被 ConfigLoader 正确加载。
+    // `private_key_pem` 传入 PEM 原文时能被 ConfigLoader 正确加载。
     let via_file = ConfigLoader::testing()
         .with_override("oauth_provider.enabled", true)
         .unwrap()
@@ -154,7 +154,7 @@ fn signing_key_env_and_file_injection_work_and_errors_redact_secret_material() {
         .to_string();
     assert!(missing_err.contains("requires"), "{missing_err}");
 
-    // 非法 base64 拒绝且错误信息绝不回显密钥内容。
+    // 非法 base64 拒绝且错误信息不回显密钥内容。
     let bad_b64 = "SECRET_SENTINEL_NOT_BASE64!!!@@@";
     let bad_b64_err = ConfigLoader::testing()
         .with_override("oauth_provider.enabled", true)
@@ -249,7 +249,7 @@ fn signing_key_b64_via_dotenv_respects_strict_charset_and_secret_file_precedence
     assert_eq!(loaded.kid(), "env-rsa-b64");
     assert_eq!(loaded.jwk().kty, "RSA");
 
-    // Debug 输出绝不泄露私钥或 base64 密文。
+    // Debug 输出不泄露私钥或 base64 密文。
     let debug_text = format!("{:?}", cfg.signing_key.as_ref().unwrap());
     assert!(!debug_text.contains(&pem_b64), "{debug_text}");
     assert!(!debug_text.contains("BEGIN"), "{debug_text}");

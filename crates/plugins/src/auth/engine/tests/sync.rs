@@ -134,7 +134,7 @@ async fn auth_sync_sql_full_and_incremental_delta_and_manifest_persistence() {
         .await
         .unwrap();
 
-    // 1. 全量同步（since_revision == 0）
+    // 全量同步（since_revision == 0）
     let full = hub.export_delta(0).await.unwrap();
     assert!(full.is_full);
     assert!(!full.entities.is_empty());
@@ -164,7 +164,7 @@ async fn auth_sync_sql_full_and_incremental_delta_and_manifest_persistence() {
         .with_resource(EntityUid::new("Record", "1").unwrap(), rec_attrs);
     assert!(spoke_authz.inspect(&req).await.unwrap().is_allowed());
 
-    // 2. 增量同步（since_revision = full.revision）：Hub 撤销边
+    // 增量同步（since_revision = full.revision）：Hub 撤销边
     hub_store
         .revoke_edge(&alice, &role_fin, &admin, "revoke finance")
         .await
@@ -218,13 +218,13 @@ async fn auth_sync_mesh_rpc_and_invalidation_loopback() {
     spoke.attach_mesh(spoke_mesh);
     AuthSyncSpoke::install_mesh_handlers(&spoke, &spoke_registrar);
 
-    // 1. Spoke 经由 Mesh 上报清单
+    // Spoke 经由 Mesh 上报清单
     let ack = spoke.register_manifest_via_mesh().await.unwrap();
     assert!(ack.accepted);
     assert_eq!(hub.manifests().len(), 1);
     assert_eq!(hub.manifests()[0].app_slug, "gw-spoke");
 
-    // 2. Hub 写入实体、边与策略，Spoke 经 Mesh 拉取全量同步
+    // Hub 写入实体、边与策略，Spoke 经 Mesh 拉取全量同步
     let admin = Actor::new("AdminUser", "root").unwrap();
     let alice = EntityUid::new("AdminUser", "alice").unwrap();
     let role_reader = EntityUid::new("Role", "reader").unwrap();
@@ -284,7 +284,7 @@ async fn auth_sync_mesh_rpc_and_invalidation_loopback() {
         .with_resource(EntityUid::new("Record", "7").unwrap(), rec_attrs);
     assert!(spoke_authz.inspect(&req).await.unwrap().is_allowed());
 
-    // 3. Hub 撤销边并经 Mesh 广播失效，Spoke 自动拉取增量并立即生效
+    // Hub 撤销边并经 Mesh 广播失效，Spoke 自动拉取增量并立即生效
     hub_store
         .revoke_edge(&alice, &role_reader, &admin, "revoke reader")
         .await
@@ -337,7 +337,7 @@ async fn auth_sync_register_manifest_rejects_mismatched_mesh_peer() {
         role_templates: Vec::new(),
     };
 
-    // 1. 已认证对端 gw-isobay 通过流式协议注册自身 app_slug = "gw-isobay" 必须成功并落库。
+    // 已认证对端 gw-isobay 通过流式协议注册自身 app_slug = "gw-isobay" 必须成功并落库。
     let valid_authz =
         Arc::new(CedarAuthorizer::build(&reg, "", Arc::new(MemoryEntityStore::new())).unwrap());
     let valid_spoke =

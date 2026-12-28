@@ -38,7 +38,7 @@ impl Runtime {
         self.shutdown_tx.send_replace(true);
     }
 
-    /// 在排空在途请求之前先等待全部 HTTP accept 循环退出并 drop TcpListener，确保不再接受任何新连接。
+    /// 排空在途请求之前先等待全部 HTTP accept 循环退出并 drop `TcpListener`，此后不接受新连接。
     pub(crate) async fn stop_http_accept_loops(&self, deadline: Instant) {
         let http_tasks: Vec<_> = {
             let mut guard = self.tasks.lock();

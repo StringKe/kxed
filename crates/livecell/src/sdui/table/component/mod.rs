@@ -117,7 +117,6 @@ impl Table {
         names
     }
 
-    /// 读取指定列声明的行内动作名。
     pub fn column_inline_action(&self, column: &str) -> Option<&str> {
         self.columns
             .iter()

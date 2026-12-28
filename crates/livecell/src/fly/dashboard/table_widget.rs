@@ -1,4 +1,4 @@
-//! 一等公民 `TableWidget`：实现 `DashboardWidget` 与 `Widget`，支持基于任意内存数组/聚合查询结果渲染表格卡片，零 Model 强绑定。
+//! `TableWidget`：实现 `DashboardWidget` 与 `Widget`，把任意内存数组或聚合查询结果渲染成表格卡片，不绑定 Model。
 
 use super::{DashboardFilters, DashboardLoadCtx, DashboardWidget, TableWidgetColumn, WidgetData};
 use crate::fly::ResourceError;
@@ -50,7 +50,7 @@ impl Widget for TableCard {
     }
 }
 
-/// 一等公民表格卡片：既可直接作为 `DashboardWidget` 异步取数，也可直接装入 `PageGrid` 渲染内存聚合数组。
+/// 表格卡片：既可直接作为 `DashboardWidget` 异步取数，也可直接装入 `PageGrid` 渲染内存聚合数组。
 pub struct TableWidget {
     chrome: WidgetChrome,
     columns: Vec<TableWidgetColumn>,
@@ -94,7 +94,7 @@ impl TableWidget {
         self.chrome = self.chrome.footer(footer);
         self
     }
-    /// 标题在外、表格自带边框贴地放，不再卡片套表格。
+    /// 外壳不画边框、背景与内边距，标题在表格上方，表格保留自带边框。
     pub fn bare(mut self) -> Self {
         self.chrome = self.chrome.bare();
         self

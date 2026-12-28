@@ -191,7 +191,7 @@ pub(super) async fn retry_cold_transfers(
     }
     load_cold_transfers(engine, committed_engine, store, group_id, &missing).await?;
 
-    // 按 LINKED 链边界切分，严禁跨链捞取其他已失败链的 LinkedEventFailed 残片。
+    // 按 LINKED 链边界切分，不能跨链捞取其他已失败链的 LinkedEventFailed 残片。
     let mut start = 0;
     while start < transfers.len() {
         let mut end = start;

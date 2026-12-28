@@ -92,7 +92,7 @@ pub(super) async fn due_logouts(
     Ok(out)
 }
 
-/// 原子认领一批到期且未持有有效租约的投递任务：逐条 CAS 更新 `lease_owner`/`lease_until`，消灭多实例并发重发。
+/// 原子认领一批到期且未持有有效租约的投递任务：逐条 CAS 更新 `lease_owner`/`lease_until`，避免多实例并发重发。
 pub(super) async fn claim_due_logouts(
     db: &DatabaseConnection,
     tables: &OAuthProviderTables,

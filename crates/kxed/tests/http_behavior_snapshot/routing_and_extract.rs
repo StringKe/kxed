@@ -207,7 +207,7 @@ async fn trailing_slash_308_and_percent_encoding_match_golden_contract() {
     assert_eq!(redirected.headers()[header::LOCATION], "/api/items/42?k=1");
     assert_eq!(redirected.text().await.expect("308 body"), "");
 
-    // 用原始 TCP 保留双前导斜杠，断言绝不生成协议相对 `//evil.com` 开放重定向。
+    // 用原始 TCP 保留双前导斜杠，断言不生成协议相对 `//evil.com` 开放重定向。
     let open_redirect = raw_exchange(
         addr,
         format!("GET //evil.com/ HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes(),

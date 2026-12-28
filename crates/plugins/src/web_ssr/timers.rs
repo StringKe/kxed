@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-/// 单次请求的受控定时器护栏：请求完成或超时时立即取消全部剩余定时器。
+/// 单次请求受控定时器的取消句柄：请求完成或超时时立即取消全部剩余定时器。
 #[derive(Clone, Default)]
 pub struct TimerGuard {
     cancelled: Arc<AtomicBool>,

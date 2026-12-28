@@ -64,7 +64,7 @@ impl OwnerVersion {
     }
 }
 
-/// 持有者代次变化时重置版本与墓碑，确保不同代次独立计数。
+/// owner 换代时重置版本与 tombstone，各代分开计数。
 pub(super) fn current_version(
     versions: &mut HashMap<NodeId, OwnerVersion>,
     node: NodeId,

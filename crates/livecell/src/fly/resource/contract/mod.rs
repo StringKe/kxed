@@ -245,7 +245,7 @@ pub trait ResourceContract: Send + Sync + 'static {
         defaults::create::<Self>(data.clone())
     }
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
-    /// `data` 只包含本次允许提交的脱水字段（隐藏、只读、禁用、未填新值的敏感字段与未声明子键默认省略）；若落库采用整对象替换，业务必须在服务端先读原记录再按本次允许提交的字段合并，切勿直接用 `data` 覆盖整个父对象或整条记录。
+    /// `data` 只包含本次允许提交的脱水字段（隐藏、只读、禁用、未填新值的敏感字段与未声明子键默认省略）；若落库采用整对象替换，业务必须在服务端先读原记录再按本次允许提交的字段合并，不能直接用 `data` 覆盖整个父对象或整条记录。
     fn update(&self, _viewer: &Viewer, id: &Self::Id, data: &Value) -> impl ResourceReply<()> {
         slot_write::<Self>(|p| p.update, "update", slots::with_id(data, id))
     }
@@ -303,7 +303,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn feedback(&self) -> Option<&ResourceFeedbackStore> {
         None
     }
-    /// 提交在执行闸门（越权、表单校验、版本冲突）被拦下时的可选审计回调；渲染期权限预检绝不触发。
+    /// 提交在执行闸门（越权、表单校验、版本冲突）被拦下时的可选审计回调；渲染期权限预检不触发。
     fn on_submit_rejected(&self, _: &Viewer, _: &Rejection) -> impl Future<Output = ()> + Send {
         async {}
     }
@@ -320,7 +320,7 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> impl ResourceReply<Option<Confirm>> {
         async { Ok(None) }
     }
-    /// 声明了 `.with_preview()` 的动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 仍进入确认框并写明没有预览详情，确认前绝不执行 `run_action`。
+    /// 声明了 `.with_preview()` 的动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 仍进入确认框并写明没有预览详情，确认前不执行 `run_action`。
     fn preview_action(
         &self,
         _: &Viewer,

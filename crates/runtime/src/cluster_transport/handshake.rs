@@ -15,7 +15,7 @@ pub const PREAMBLE_LEN: usize = 5;
 /// NNpsk0 两条握手消息都只有 32B 公钥加 16B tag，payload 为空。
 pub const MAX_HANDSHAKE_MESSAGE: usize = 1024;
 
-/// 协议握手配置文件，用于隔离不同集群子协议（如 Fabric 与 Consensus）的魔数、版本与 Noise prologue 上下文。
+/// 握手参数，用于隔离不同集群子协议（如 Fabric 与 Consensus）的魔数、版本与 Noise prologue 上下文。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HandshakeProfile {
     pub magic: [u8; 4],

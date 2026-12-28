@@ -13,7 +13,6 @@ use kxed_utils::id::next_id_i64;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 
-/// 存量 OAuth 身份迁移统计报告。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LegacyOAuthMigrateReport {
     pub source_table_missing: bool,

@@ -22,7 +22,7 @@ pub const ACTION_MANAGE_QUEUES: &str = "Ops::Action::ManageQueues";
 const PAUSE: &str = "pause";
 const RESUME: &str = "resume";
 
-/// 一次 mount 里按行判定动作复用刚列出的队列，不再逐行做一次积压统计。
+/// 一次 mount 里按行判定动作时复用刚列出的队列，不逐行做积压统计。
 const REUSE: Duration = Duration::from_secs(1);
 
 type Snapshot = Arc<Mutex<Option<(Instant, Vec<QueueStatus>)>>>;

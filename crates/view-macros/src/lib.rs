@@ -13,7 +13,7 @@ use crate::custom_nodes::make_parser_config;
 use crate::ir::lower_nodes;
 use crate::preprocess::preprocess_tokens;
 
-/// Unified `view!` procedural macro for `kxed-view` (`rstml` HTML5 + control flow + components -> `CompiledView`).
+/// `kxed-view` 的 `view!` 过程宏（`rstml` HTML5 + 控制流 + 组件 -> `CompiledView`）。
 #[proc_macro]
 pub fn view(input: TokenStream) -> TokenStream {
     expand_view(input.into()).into()
@@ -144,7 +144,7 @@ mod tests {
             tpl.nodes[1],
             IrNode::AttrSpread { slot_id: 0, .. }
         ));
-        // Only `class` should be in attr_checks (not x-data / @click / :class)
+        // attr_checks 中只应有 `class`（不含 x-data / @click / :class）
         assert_eq!(tpl.attr_checks.len(), 1);
         assert_eq!(tpl.attr_checks[0].element_struct, "Div");
         assert_eq!(tpl.attr_checks[0].attr_ident, "class");
@@ -218,7 +218,6 @@ mod tests {
         assert!(code_str.contains(":: kxed_view_core :: elements :: Div . class"));
         assert!(code_str.contains(":: kxed_view_core :: elements :: Button . disabled"));
         assert!(code_str.contains("__kx_sink . buf . push_static"));
-        // Verify the entire generated TokenStream parses as a valid Rust expression.
         syn::parse2::<syn::Expr>(ts).expect("generated code must be a valid syn::Expr");
     }
 

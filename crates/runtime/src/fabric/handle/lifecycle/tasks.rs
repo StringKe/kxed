@@ -163,7 +163,7 @@ pub(in crate::fabric::handle) async fn drain_tasks(inner: &Arc<Inner>) {
             .map(OwnedTask::join)
             .collect::<FuturesUnordered<_>>();
         while joins.next().await.is_some() {}
-        // Accept 与 mesh 可能在观察到 shutdown 前立刻注册 child。等待上述 parent 后，下一次 drain 才会稳定，并确保每个 network task 都已 join。
+        // Accept 与 mesh 可能在观察到 shutdown 前立刻注册 child。等待上述 parent 后，下一次 drain 才会稳定，此时每个 network task 都已 join。
     }
 }
 

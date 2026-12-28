@@ -1,4 +1,4 @@
-//! 补录协议缺口快照：CORS 拒绝来源、WebSocket 握手拒绝矩阵、HTTP/1 畸形头 400 与 CL+TE keep-alive 实测探针。
+//! 协议缺口快照：CORS 拒绝来源、WebSocket 握手拒绝矩阵、HTTP/1 畸形头 400 与 CL+TE keep-alive 实测探针。
 
 use crate::{parse_raw_response, raw_exchange, snapshot_config, start_snapshot_app};
 use kxed::http::TrailingSlashPolicy;
@@ -101,7 +101,6 @@ async fn websocket_handshake_rejection_matrix_matches_golden_contract() {
         .expect("start ws snapshot app");
     let addr = running.http_addr();
 
-    // 1. 缺失 Sec-WebSocket-Key -> 400
     let mut s1 = TcpStream::connect(addr).await.expect("connect missing_key");
     s1.write_all(
         format!(
@@ -115,7 +114,6 @@ async fn websocket_handshake_rejection_matrix_matches_golden_contract() {
         parse_raw_response(&read_one_response(&mut s1).await.expect("missing_key resp"));
     assert_eq!(missing_key.status, 400, "{:?}", missing_key.headers);
 
-    // 2. 非法 Sec-WebSocket-Version: 12 -> 400
     let mut s2 = TcpStream::connect(addr).await.expect("connect bad_version");
     s2.write_all(
         format!(
@@ -129,7 +127,6 @@ async fn websocket_handshake_rejection_matrix_matches_golden_contract() {
         parse_raw_response(&read_one_response(&mut s2).await.expect("bad_version resp"));
     assert_eq!(bad_version.status, 400, "{:?}", bad_version.headers);
 
-    // 3. 非 GET 方法（POST）-> 405 且 Allow 含 GET
     let mut s3 = TcpStream::connect(addr)
         .await
         .expect("connect wrong_method");

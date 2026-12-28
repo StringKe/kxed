@@ -20,7 +20,6 @@ async fn independent_listener_http_status_codes_and_main_http_isolation() {
     let mesh_addr = mesh_addr_of(&server);
     assert_ne!(server.http_addr(), mesh_addr);
 
-    // 1. 独立端口访问非 mesh.path 返回 404
     let wrong_path = raw_http_request(
         mesh_addr,
         "GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
@@ -31,7 +30,6 @@ async fn independent_listener_http_status_codes_and_main_http_isolation() {
         "expected 404 on wrong mesh path, got: {wrong_path}"
     );
 
-    // 2. 独立端口访问 mesh.path 的普通非 WS GET 返回 426
     let plain_get = raw_http_request(
         mesh_addr,
         "GET /_mesh/v1 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
@@ -42,7 +40,6 @@ async fn independent_listener_http_status_codes_and_main_http_isolation() {
         "expected 426 on non-WS GET to mesh.path, got: {plain_get}"
     );
 
-    // 3. 缺少 Sec-WebSocket-Protocol: kxed-mesh-v1 的 WS 升级请求返回 426
     let ws_url = mesh_url(mesh_addr);
     let no_subproto_req = ws_url.as_str().into_client_request().expect("ws req");
     let err = tokio_tungstenite::connect_async(no_subproto_req)
@@ -53,7 +50,6 @@ async fn independent_listener_http_status_codes_and_main_http_isolation() {
         "expected 426 for missing subprotocol, got: {err}"
     );
 
-    // 4. 正确子协议的 WS 升级请求成功（101）
     let mut ok_req = ws_url.as_str().into_client_request().expect("ws req");
     ok_req
         .headers_mut()
@@ -64,7 +60,6 @@ async fn independent_listener_http_status_codes_and_main_http_isolation() {
     assert_eq!(resp.headers()["Sec-WebSocket-Protocol"], MESH_SUBPROTOCOL);
     let _ = ws.close(None).await;
 
-    // 5. 主 HTTP 端口不再挂载 /_mesh/v1（返回 404）
     let main_http = reqwest::get(format!("http://{}/_mesh/v1", server.http_addr()))
         .await
         .expect("http get main port");

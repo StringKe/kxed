@@ -51,7 +51,6 @@ fn section_defaults_apply_to_effective_defaults_and_cluster_values() {
         .unwrap();
     let check = cluster_check();
 
-    // `effective_defaults` 不计入显式配置也不计入已读路径。
     let defaults = check.effective_defaults(&repository);
     assert_eq!(defaults["region"], json!("eu-west-1"));
     assert_eq!(defaults["disks"]["media"]["bucket"], json!("default-media"));

@@ -21,7 +21,6 @@ use crate::identity::model::{
 use kxed_core::auth::BoxFuture;
 use std::sync::Arc;
 
-/// 用户列表排序字段。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UserSortBy {
     #[default]
@@ -31,7 +30,6 @@ pub enum UserSortBy {
     IdentifierAsc,
 }
 
-/// 租户列表排序字段。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TenantSortBy {
     #[default]
@@ -41,7 +39,6 @@ pub enum TenantSortBy {
     NameDesc,
 }
 
-/// 分页查询结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageResult<T> {
     pub items: Vec<T>,
@@ -176,7 +173,6 @@ pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
         credential: UserCredential,
     ) -> BoxFuture<'a, Result<UserCredential, IdentityError>>;
 
-    /// 按主键查找凭据。
     fn find_credential_by_id(
         &self,
         credential_id: i64,
@@ -223,7 +219,6 @@ pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
         token_hash: &'a str,
     ) -> BoxFuture<'a, Result<Option<SessionWithUser>, IdentityError>>;
 
-    /// 按会话主键查找会话。
     fn find_session_by_id(
         &self,
         session_id: i64,
@@ -305,12 +300,10 @@ pub trait IdentityStore: TenancyStore + Send + Sync + 'static {
         merge: UserMergeRecord,
     ) -> BoxFuture<'a, Result<UserMergeRecord, IdentityError>>;
 
-    /// 查询某源主体的合并去向。
     fn find_merge_by_from_user(
         &self,
         from_user_id: i64,
     ) -> BoxFuture<'_, Result<Option<UserMergeRecord>, IdentityError>>;
 }
 
-/// 共享类型擦除存储句柄。
 pub type SharedIdentityStore = Arc<dyn IdentityStore>;

@@ -152,7 +152,7 @@ async fn tick_fires_repeatedly_while_the_entity_stays_active() {
     assert_eq!(service.metrics_snapshot().tick_error_total, 0);
 }
 
-/// `tick` 与 `handle` 共用同一主循环，日志中 `handle` 绝不出现在 `tick-start` 与 `tick-end` 之间。
+/// `tick` 与 `handle` 共用同一主循环，日志中 `handle` 不出现在 `tick-start` 与 `tick-end` 之间。
 static SERIAL_LOG: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
 struct Serial;

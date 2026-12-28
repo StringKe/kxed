@@ -301,7 +301,7 @@ async fn receipt_reupload_never_pollutes_business_columns_and_preserves_existing
             assert_eq!(parsed_receipt.headers[0], defaults.line_header);
             assert_eq!(parsed_receipt.headers[1], defaults.error_header);
 
-            // Re-upload unfixed receipt -> still fails, and 2nd receipt must NOT duplicate receipt columns.
+            // 原样重传未修正的回执仍然失败，第二份回执不能重复追加回执列。
             let second_fail = run_import(
                 Some(&filename),
                 &receipt_bytes,
@@ -322,7 +322,7 @@ async fn receipt_reupload_never_pollutes_business_columns_and_preserves_existing
             .unwrap();
             assert_eq!(parsed_second.headers, parsed_receipt.headers);
 
-            // Fix sku in the 2nd receipt and re-upload -> succeeds without polluting line/reason.
+            // 在第二份回执里改正 sku 后重传成功，回执附列不污染业务列 line/reason。
             let fixed_bytes = rewrite_receipt_cell(format, &second_receipt, "sku", "P42");
             let mut written = Vec::<ItemValues>::new();
             let retry = run_import(
@@ -417,7 +417,7 @@ async fn english_and_custom_receipt_columns_avoid_duplicates_and_ignore_reserved
         assert!(retry.is_clean());
         assert_eq!(written, vec![["SKU-9", "", "99", ""]]);
 
-        // Custom receipt columns matching an existing header in the file must not duplicate it or clobber its value.
+        // 自定义回执列名与文件已有表头重名时，不能重复添加该列，也不能覆盖它的值。
         let custom = ReceiptColumns {
             line_header: "Row".to_owned(),
             error_header: "CustomErr".to_owned(),

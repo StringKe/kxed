@@ -161,7 +161,7 @@ fn encode_comment_key_from(out: &mut String, input: &str, first: usize) {
 
 /// 校验动态属性名是否安全：
 /// - 非空且仅含 ASCII 字母、数字、`-`、`_`、`:`、`.`、`@`（支持 Alpine `@click` / `:class` / `x-on:*`）；
-/// - 严禁 HTML 内联 `on*` 事件属性（如 `onclick`/`onerror`），防止动态属性展开注入脚本。
+/// - 拒绝 HTML 内联 `on*` 事件属性（如 `onclick`/`onerror`），防止动态属性展开注入脚本。
 pub fn is_safe_attr_name(name: &str) -> bool {
     if name.is_empty() || name.len() > 128 {
         return false;
@@ -178,7 +178,7 @@ pub fn is_safe_attr_name(name: &str) -> bool {
     {
         return false;
     }
-    // 禁止原生内联事件属性 on*（但允许命名空间 `on:*` 经框架协议处理，此处动态 HTML 属性同样拦截纯 `on<alpha>`）
+    // 拒绝 `on<字母>` 开头的原生内联事件属性；命名空间 `on:*` 放行，经框架协议处理
     if bytes.len() >= 3
         && bytes[0].eq_ignore_ascii_case(&b'o')
         && bytes[1].eq_ignore_ascii_case(&b'n')

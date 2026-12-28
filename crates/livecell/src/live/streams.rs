@@ -10,7 +10,7 @@ use std::pin::Pin;
 /// 流的元素序列；`Err` 之后不再读取。
 pub type LiveStream = Pin<Box<dyn Stream<Item = LiveResult<Value>> + Send>>;
 
-/// 一条流的声明：key 在本页内唯一，元素与 `Reset` 都带着它。
+/// 一条流的声明：key 在本页内唯一，每个元素都带着它。
 pub struct StreamSpec {
     pub(crate) key: String,
     pub(crate) source: StreamSource,

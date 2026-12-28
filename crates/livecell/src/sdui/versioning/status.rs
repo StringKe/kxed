@@ -1,4 +1,4 @@
-//! 语义版本状态枚举：SDUI 展示组件与 Fly 资源版本管理契约共用同一定义，确保颜色、徽章与三语翻译一致。
+//! 语义版本状态枚举：SDUI 展示组件与 Fly 资源版本管理契约共用同一定义，颜色、徽章与三语翻译因此一致。
 
 use crate::sdui::i18n::builtin;
 use crate::sdui::{Badge, BadgeVariant, Color, PageLanguage};
@@ -30,7 +30,7 @@ impl VersionStatus {
         }
     }
 
-    /// 语义状态色，统一复用 `Color` token。
+    /// 语义状态色，取自 `Color` token。
     pub const fn color(self) -> Color {
         match self {
             Self::Current => Color::Primary,

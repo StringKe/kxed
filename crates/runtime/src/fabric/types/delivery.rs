@@ -33,7 +33,7 @@ impl AskError {
         self.delivery() == Delivery::Backpressure
     }
 
-    /// 对端 handler 可能已经执行：framework 绝不自动重发，只能由业务按幂等性决定。
+    /// 对端 handler 可能已经执行：framework 不自动重发，只能由业务按幂等性决定。
     pub fn may_have_executed(&self) -> bool {
         self.delivery() == Delivery::MayHaveExecuted
     }
@@ -60,7 +60,7 @@ impl AckError {
         self.delivery() == Delivery::Backpressure
     }
 
-    /// 帧可能已经进入对端 mailbox：framework 绝不自动重发。
+    /// 帧可能已经进入对端 mailbox：framework 不自动重发。
     pub fn may_have_executed(&self) -> bool {
         self.delivery() == Delivery::MayHaveExecuted
     }

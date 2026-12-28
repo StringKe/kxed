@@ -1,4 +1,4 @@
-//! `Sec-CH-UA*` Client Hints 覆盖冻结 UA 与超长 UA 字节截断安全护栏测试。
+//! 测试 `Sec-CH-UA*` Client Hints 覆盖冻结 UA，以及超长 UA 按字节上限截断且不切断 UTF-8 字符。
 
 use kxed_core::http::{HeaderMap, HeaderValue};
 use kxed_core::testing::PluginHarness;

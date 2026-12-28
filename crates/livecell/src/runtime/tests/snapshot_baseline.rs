@@ -131,7 +131,7 @@ async fn snapshot_switch_auto_diff_invalidates_baseline_and_rebuilds_on_resume()
         .await
         .expect("mount");
 
-    // 1) A(snapshot) -> B(auto diff)：跳过快照使旧基线失效
+    // A(snapshot) -> B(auto diff)：跳过快照使旧基线失效
     let r1 = runtime
         .handle(command(&mounted, "to_b_auto", "e1", 0), &viewer)
         .await
@@ -141,7 +141,7 @@ async fn snapshot_switch_auto_diff_invalidates_baseline_and_rebuilds_on_resume()
         Effect::Patch { frame, .. } if frame.ops == vec![PatchOp::SetText { slot: 0, text: "B".into() }]
     ));
 
-    // 2) B(auto) -> A(snapshot)：绝不能拿旧快照 A 与 A 比较产出空 ops=[]，必须发完整内容重建基线
+    // B(auto) -> A(snapshot)：不能拿旧快照 A 与 A 比较产出空 ops=[]，必须发完整内容重建基线
     let r2 = runtime
         .handle(command(&mounted, "to_a_snap", "e2", 1), &viewer)
         .await
@@ -152,7 +152,7 @@ async fn snapshot_switch_auto_diff_invalidates_baseline_and_rebuilds_on_resume()
         r2.effects[0]
     );
 
-    // 3) A(snapshot) -> C(snapshot)：基线重建后恢复增量差分
+    // A(snapshot) -> C(snapshot)：基线重建后恢复增量差分
     let r3 = runtime
         .handle(command(&mounted, "to_c_snap", "e3", 2), &viewer)
         .await
@@ -183,7 +183,7 @@ async fn snapshot_baseline_invalidates_on_morph_fallback_push_and_reconnect() {
         .await
         .expect("mount");
 
-    // 场景 1：Morph 回退后切回 A(snapshot)
+    // Morph 回退后切回 A(snapshot)
     let r1 = runtime
         .handle(command(&mounted, "to_b_morph", "m1", 0), &viewer)
         .await
@@ -196,7 +196,7 @@ async fn snapshot_baseline_invalidates_on_morph_fallback_push_and_reconnect() {
         .expect("to_a_snap");
     assert!(matches!(&r2.effects[0], Effect::Morph { html, .. } if html.contains("A")));
 
-    // 场景 2：主题推送更新为 B 后，事件切回 A(snapshot) 必须重建基线而非空 ops=[]
+    // 主题推送更新为 B 后，事件切回 A(snapshot) 必须重建基线而非空 ops=[]
     let mut sub_cmd = connect_command(&mounted, "c0");
     sub_cmd.revision = 2;
     let ConnectOutcome::Attached(mut connected) =
@@ -224,7 +224,7 @@ async fn snapshot_baseline_invalidates_on_morph_fallback_push_and_reconnect() {
         r3.effects[0]
     );
 
-    // 场景 3：连续两次快照更新令历史环淘汰，断线重连触发 FullSync，再切快照时必须安全重建基线
+    // 连续两次快照更新令历史环淘汰，断线重连触发 FullSync，再切快照时必须安全重建基线
     let r4 = runtime
         .handle(command(&mounted, "to_c_snap", "m4", 3), &viewer)
         .await
@@ -318,7 +318,7 @@ async fn snapshot_keyed_list_over_256_bytes_falls_back_to_morph() {
     assert!(matches!(&r256.effects[0], Effect::Patch { .. }));
     runtime.encode_response(&r256).expect("encode 256");
 
-    // 257 字节 ASCII 与 257 字节多字节 UTF-8 跨界键：回退安全 Morph，绝不产出客户端拒绝的 Patch 帧
+    // 257 字节 ASCII 与 257 字节多字节 UTF-8 跨界键：回退 Morph 或整块 ReplaceBlock，不产出客户端拒绝的 Patch 帧
     for (path, key) in [
         ("/k257", "x".repeat(257)),
         ("/kutf8", format!("{}中", "a".repeat(254))),

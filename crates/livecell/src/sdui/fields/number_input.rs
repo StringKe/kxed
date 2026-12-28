@@ -1,5 +1,5 @@
 //! NumberInput 字段：使用 `type="text" inputmode="decimal"` 搭配 Mantine 风格右侧步进按钮组，
-//! 彻底去除浏览器原生 `<input type="number">` 微调箭头与滚轮误触，十进制加减由 `custom-slider-number.ts` 精确执行。
+//! 不用浏览器原生 `<input type="number">`，避免微调箭头与滚轮误触。十进制加减由 `custom-slider-number.ts` 精确执行。
 
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,

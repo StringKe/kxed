@@ -212,7 +212,7 @@ impl IdentityService {
         ))
     }
 
-    /// GDPR / 应用商店隐私合规只读数据快照导出（绝不含任何凭据哈希、密文或会话令牌）。
+    /// GDPR / 应用商店隐私合规只读数据快照导出（不含任何凭据哈希、密文或会话令牌）。
     pub async fn export_user_snapshot(
         &self,
         user_id: i64,

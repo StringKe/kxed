@@ -1,7 +1,8 @@
 use super::{Kind, attrs, generics, signature};
 use syn::ItemFn;
 
-/// 返回类型的 Ok 一侧按类型末段认出 `Streamed`，与 `Found` 的识别方式一致，类型别名认不出，由 `position.rs` 生成的 const 断言按 `OutputShape::STREAM` 兜底。
+/// 返回类型的 Ok 一侧按类型末段认出 `Streamed`，与 `Found` 的识别方式一致，类型别名认不出。
+/// 声明了执行位置时，别名背后的 `Streamed` 由 `position.rs` 生成的 `PositionedOutput` 约束拒绝。
 fn returns_stream(output: &syn::Type) -> bool {
     generics::ok_type(output).is_some_and(|ok| {
         matches!(ok, syn::Type::Path(path) if path.path.segments.last().is_some_and(|segment| segment.ident == "Streamed"))

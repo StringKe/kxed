@@ -2,7 +2,7 @@ use kxed_core::database::{
     TableNameError, derived_index_name, prefixed_table_name, validate_table_name,
 };
 
-/// Passkey 默认数据表名；仅在显式启用 `SqlPasskeyStore` 时建表，零强制占表。
+/// Passkey 默认数据表名；调用 `SqlPasskeyStore::ensure_schema` 时才建表。
 pub const DEFAULT_PASSKEYS_TABLE: &str = "kxed_auth_passkeys";
 
 /// [`super::SqlPasskeyStore`] 的表名配置，默认使用 [`DEFAULT_PASSKEYS_TABLE`]。

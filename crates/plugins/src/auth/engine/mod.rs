@@ -1,4 +1,4 @@
-//! `plugins::auth::engine`：单机原生 Cedar 授权引擎、TPE 列表过滤器、统一 `EntityStore` 与全量审计。
+//! `plugins::auth::engine`：单机原生 Cedar 授权引擎、TPE 列表过滤器、`EntityStore` 与授权审计。
 
 pub mod ability_map;
 pub mod audit;

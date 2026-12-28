@@ -77,7 +77,7 @@ async fn ownership_is_unavailable_below_quorum_and_unique_once_the_cluster_agree
     first.shutdown().await;
 }
 
-/// 收敛到 `unreachable == 0` 需要多久取决于 mesh session 什么时候建立，不取决于重试了多少次：用 deadline 收口，不用次数。
+/// 收敛到 `unreachable == 0` 需要多久取决于 mesh session 什么时候建立，不取决于重试了多少次：按 deadline 结束等待，不按次数。
 async fn settled_round(round: impl Fn() -> CronRoundFuture, kind: &str) -> CronRound {
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {

@@ -11,7 +11,6 @@ pub enum BroadcastError {
 }
 
 impl BroadcastError {
-    /// 被拒的原因。
     pub fn reject(self) -> Reject {
         match self {
             Self::Rejected(reject) => reject,

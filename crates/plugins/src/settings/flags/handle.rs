@@ -78,7 +78,6 @@ impl Features {
         self.declared.is_empty()
     }
 
-    /// 已声明的功能开关数量。
     pub fn declared_len(&self) -> usize {
         self.declared.len()
     }

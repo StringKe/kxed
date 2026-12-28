@@ -1,4 +1,4 @@
-//! 存量旧表无损迁移器：支持旧 Fly 5 表拆迁、`kxed_oauth_identities` 与 `kxed_auth_passkeys` 幂等导入。
+//! 存量旧表迁移器：支持旧 Fly 5 表拆迁、`kxed_oauth_identities` 与 `kxed_auth_passkeys` 幂等导入。
 
 mod catalog;
 pub mod legacy_fly;

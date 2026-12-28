@@ -177,7 +177,8 @@ pub enum Scored {
     Unknown,
 }
 
-/// `ResidentCallError::may_have_executed` 的框架结局；`resident_panic` 也在其中，房间 handler 的 panic 因此只记未知额，由 settle 的上限兜住重复入账。
+/// `ResidentCallError::may_have_executed` 的框架结局。`resident_panic` 也在其中，
+/// 房间 handler 的 panic 因此只记未知额，重复入账超出 settle 的上限时判失败。
 const MAY_HAVE_EXECUTED: [&str; 4] = [
     "resident_interrupted",
     "resident_reply_undeliverable",

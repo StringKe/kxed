@@ -1,5 +1,5 @@
 //! 请求级门禁中间件 `DebugGateLayer`：非受权请求零采集直通；受权请求绑定 `DebugTraceSession`、
-//! 附加 `X-Kxed-Debug-Id` 响应头，对未自行注入的 HTML 响应执行兜底注入并封存到 `DebugStore`。
+//! 附加 `X-Kxed-Debug-Id` 响应头，对未自行注入的 HTML 响应补做注入并封存到 `DebugStore`。
 
 use crate::debug_bar::access::{DEBUG_HEADER, DebugAccessCheck, evaluate_access};
 use crate::debug_bar::config::DebugBarConfig;

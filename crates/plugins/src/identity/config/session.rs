@@ -34,7 +34,7 @@ pub enum OverflowPolicy {
     ReplaceAll,
 }
 
-/// Web Cookie 安全参数（多 Realm 自动按 Realm 派发独立 Cookie 名，严禁误调共享 `flush()`）。
+/// Web Cookie 安全参数（多 Realm 自动按 Realm 派发独立 Cookie 名，不能误调共享 `flush()`）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CookiePolicy {
     #[serde(default = "default_cookie_name")]
@@ -88,7 +88,6 @@ impl CookiePolicy {
     }
 }
 
-/// Web 浏览器会话配置。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebSessionConfig {
@@ -295,7 +294,6 @@ impl GuestSessionConfig {
     }
 }
 
-/// 会话策略总集。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionPolicy {
     #[serde(default)]

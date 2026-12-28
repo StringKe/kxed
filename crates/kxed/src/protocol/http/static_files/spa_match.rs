@@ -5,7 +5,7 @@ use kxed_core::http::response::IntoResponse;
 use kxed_core::http::{Body, HeaderMap, HeaderValue, Request, Response, StatusCode, Uri};
 use std::collections::HashMap;
 
-/// 按 `host` 与最长 `route` 前缀（路径段边界）索引所有 SPA，命中后绝不穿透到其他 SPA。
+/// 按 `host` 与最长 `route` 前缀（路径段边界）索引所有 SPA，命中后不穿透到其他 SPA。
 pub(super) struct SpaIndex<T> {
     host_groups: HashMap<String, Vec<(String, T)>>,
     default_group: Vec<(String, T)>,

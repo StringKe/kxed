@@ -32,7 +32,7 @@ pub(super) struct Back {
     pub(super) prompt: Option<String>,
 }
 
-/// 退出确认页与无 CSRF 令牌时的回退入口：GET 只返回带当前会话 CSRF 的确认表单，绝不直接登出，退出仍由 POST 完成。
+/// 退出确认页与无 CSRF 令牌时的回退入口：GET 只返回带当前会话 CSRF 的确认表单，不直接登出，退出仍由 POST 完成。
 pub(super) async fn logout(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,

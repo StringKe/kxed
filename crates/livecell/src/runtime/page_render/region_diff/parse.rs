@@ -213,7 +213,7 @@ fn scan_open_tag(
                     key_val.map(|v| format!("key:{v}")),
                 ));
             }
-            // 容错：`/` 后跟空白或其他字符（如 `<img src="x"/ >`）必须前进，绝不死循环。
+            // 容错：`/` 后跟空白或其他字符（如 `<img src="x"/ >`）必须前进，否则死循环。
             i += 1;
             continue;
         }

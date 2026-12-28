@@ -130,7 +130,6 @@ impl Caller {
         Self(source, CallMeta::default(), CallGovernance::default())
     }
 
-    /// 附加调用级传输元数据。
     #[must_use]
     pub fn with_meta(mut self, meta: CallMeta) -> Self {
         self.1 = meta;
@@ -151,7 +150,6 @@ impl Caller {
         self
     }
 
-    /// 读取调用携带的传输元数据。
     pub fn meta(&self) -> &CallMeta {
         &self.1
     }
@@ -161,7 +159,6 @@ impl Caller {
         self.2.dry_run
     }
 
-    /// 本次调用透传的期望版本号。
     pub fn expected_version(&self) -> Option<i64> {
         self.2.expected_version
     }

@@ -144,7 +144,7 @@ fn literal_duration(text: &str) -> bool {
     literal_amount(text).is_some_and(|(amount, minimum)| amount >= minimum)
 }
 
-/// 返回字面量与它按毫秒计时的秒级门槛。
+/// 返回字面量的数值与所用单位的秒级门槛：`from_secs` 为 0，`from_millis` 为 1000。
 fn literal_amount(text: &str) -> Option<(u64, u64)> {
     let text = PREFIXES
         .iter()

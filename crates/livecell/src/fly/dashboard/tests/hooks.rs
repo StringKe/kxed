@@ -292,7 +292,7 @@ fn widget_chrome_hooks_respect_widget_scope_and_exact_dom_placement() {
     let ctx = RenderCtx::new("dashboard", 1).with_hook_runtime(runtime);
     let html = dashboard.render(ctx).render_to_string();
 
-    // Scoped WidgetBodyBefore hits only "revenue", inside .kxed-widget-body before stat content.
+    // 带 scope 的 WidgetBodyBefore 只命中 "revenue"，位于 .kxed-widget-body 内、stat 内容之前。
     assert_eq!(
         html.matches("[body-before:revenue:widget]").count(),
         1,
@@ -304,7 +304,7 @@ fn widget_chrome_hooks_respect_widget_scope_and_exact_dom_placement() {
     let rev_stat = html.find("MRR").unwrap();
     assert!(rev_body_open < rev_hook && rev_hook < rev_stat, "{html}");
 
-    // Scoped WidgetFooterAfter hits only "orders", after .kxed-widget-footer and before </section>.
+    // 带 scope 的 WidgetFooterAfter 只命中 "orders"，位于 .kxed-widget-footer 之后、</section> 之前。
     assert_eq!(html.matches("[footer-after:orders]").count(), 1, "{html}");
     assert!(!html.contains("[footer-after:revenue]"), "{html}");
     let ord_footer = html.find("ord-footer").unwrap();

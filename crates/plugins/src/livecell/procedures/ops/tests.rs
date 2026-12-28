@@ -299,7 +299,6 @@ async fn ops_dead_letters_list_defaults_to_failed_at_desc_and_supports_asc_and_n
         ["d1", "d3"]
     );
 
-    // 按 name ASC 排序。
     let by_name = ctx
         .call(
             dead_letters::list,

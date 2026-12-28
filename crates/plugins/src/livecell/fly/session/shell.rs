@@ -49,7 +49,6 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 当前是否已启用 Passkey。
     pub fn is_passkeys_enabled(&self) -> bool {
         self.passkeys_configured
             || self

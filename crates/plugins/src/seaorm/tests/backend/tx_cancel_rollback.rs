@@ -71,7 +71,7 @@ async fn transaction_for_isolates_connection_when_rollback_times_out() {
 }
 
 /// 闭包把事务句柄泄露到外部时，超时清理无法直接回收句柄，但仍隔离连接并终止服务端会话释放锁 A，
-/// 句柄最终释放后该连接绝不回池，连接池自动建立新会话恢复服务。
+/// 句柄最终释放后该连接不回池，连接池自动建立新会话恢复服务。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB/MySQL test database"]
 async fn transaction_for_isolates_connection_and_releases_lock_when_handle_leaks() {

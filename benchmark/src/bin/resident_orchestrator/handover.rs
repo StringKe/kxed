@@ -7,7 +7,8 @@ use super::probe;
 use super::process::{Node, signal, wait_exit};
 use std::time::{Duration, Instant};
 
-/// 优雅停机不应制造 Timeout / Interrupted；留 4 次余量给一次 mesh session 拆除与一次重路由，超过这个数说明交接过程里有调用真的悬在半路。
+/// 优雅停机不应制造 Timeout / Interrupted；留 4 次余量给一次 mesh session 拆除与一次重路由，
+/// 超过这个数说明交接过程里有调用发出后拿不到明确结果。
 const MAX_UNKNOWN: u32 = 4;
 
 /// 交接判定为完成需要接任者连续答完的调用次数。

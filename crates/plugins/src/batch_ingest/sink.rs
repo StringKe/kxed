@@ -22,7 +22,6 @@ pub enum BatchItemOutcome {
 /// 批写目标 [`BatchSink::flush_with_outcome`] 的批次结论。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BatchOutcome {
-    /// 整批记录全部确认送达。
     AllAccepted,
     /// 按输入批次顺序一一对应的逐条回执；长度不足时尾部缺省条目按可重试保留。
     Partial(Vec<BatchItemOutcome>),
@@ -99,7 +98,7 @@ impl DeadLetterReason {
     }
 }
 
-/// 可选死信接收器：整批重试耗尽或拆条隔离出坏记录时负责持久化、告警或落死信表，绝不静默丢弃。
+/// 可选死信接收器：整批重试耗尽或拆条隔离出坏记录时负责持久化、告警或落死信表，不静默丢弃。
 /// 返回 `Ok(())` 后持久化后端才会执行 `XACK`；返回 `Err` 时保留消息待后续重试或接管。
 #[async_trait]
 pub trait BatchDeadLetterSink<T: Send + 'static>: Send + Sync + 'static {

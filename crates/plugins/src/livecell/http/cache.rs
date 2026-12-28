@@ -61,7 +61,7 @@ pub(super) async fn try_hit(
     }
 }
 
-/// 服务端缓存未命中时渲染首屏：满足匿名无态条件且 `CachePlugin` 可用时写入服务端缓存，否则回落到原有 `cacheable::render`。
+/// 服务端缓存未命中时渲染首屏：满足匿名无态条件且 `CachePlugin` 可用时写入服务端缓存，否则回落到 `cacheable::render`。
 pub(super) async fn render_and_store(
     ingress: &Ingress,
     layout: &Layout,

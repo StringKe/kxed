@@ -47,7 +47,7 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState, http_tls:
 }
 
 /// 明文 HTTP（无 TLS、非 HTTPS 反向代理）下 `Secure` Cookie 会被浏览器静默丢弃；
-/// 仅在提示与 debug 启动日志给出可操作说明，绝不自动放宽生产默认安全基线。
+/// 仅在提示与 debug 启动日志给出可操作说明，不自动放宽生产默认安全基线。
 pub(crate) fn plaintext_secure_cookie_hint(
     repository: &ConfigRepository,
     registered: &[PluginId],

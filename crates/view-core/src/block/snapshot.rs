@@ -113,7 +113,7 @@ impl BlockSnapshot {
         self.render_ops = render_ops;
     }
 
-    /// 核对模板布局身份：先比 `template_id`，再比静态布局指针快路径与静态片段内容，彻底防止 32 位指纹碰撞漏更新。
+    /// 核对模板布局身份：先比 `template_id`，再比静态布局指针快路径与静态片段内容，防止 32 位指纹碰撞漏更新。
     #[inline]
     pub fn has_same_layout(&self, other: &Self) -> bool {
         if self.template_id != other.template_id {

@@ -44,7 +44,7 @@ impl PresenceRuntime {
         });
         departed.sort_unstable();
         departed.dedup();
-        // Entry 守卫与节点判死之间有一个 mailbox 排队窗口，窗口内按该代重建的路由在这里兜底清掉；只清该代，同一 NodeId 新一代已写入的路由不受影响。
+        // Entry 守卫与节点判死之间有一个 mailbox 排队窗口，这里清掉窗口内按该代重建的路由；只清该代，同一 NodeId 新一代已写入的路由不受影响。
         for (node, generation) in departed {
             self.fabric.presence().evict_generation(node, generation);
         }

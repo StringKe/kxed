@@ -4,7 +4,6 @@ use ipnet::{IpNet, Ipv4Net};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// CIDR 字符串解析错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CidrError {
@@ -59,12 +58,11 @@ impl CidrSet {
         }
     }
 
-    /// 集合是否为空。
     pub fn is_empty(&self) -> bool {
         self.count == 0
     }
 
-    /// 集合内的网段数量。
+    /// 构建时传入的网段数量，在区间合并之前计数。
     pub fn len(&self) -> usize {
         self.count
     }
@@ -83,7 +81,7 @@ pub fn parse_cidr_or_ip(raw: &str) -> Result<IpNet, CidrError> {
     parse_network(raw)
 }
 
-/// 剥离主机字符串首尾空白与成对的 IPv6 方括号（`[::1]` → `::1`）。
+/// 剥离主机字符串首尾空白与成对的 IPv6 方括号（`[::1]` -> `::1`）。
 pub fn strip_ipv6_brackets(host: &str) -> &str {
     let trimmed = host.trim();
     trimmed
@@ -92,7 +90,7 @@ pub fn strip_ipv6_brackets(host: &str) -> &str {
         .unwrap_or(trimmed)
 }
 
-/// 按 RFC 3986 拼接 `host:port`（裸 IPv6 地址自动补齐方括号，如 `::1` → `[::1]:8080`）。
+/// 按 RFC 3986 拼接 `host:port`（裸 IPv6 地址自动补齐方括号，如 `::1` -> `[::1]:8080`）。
 pub fn format_host_port(host: &str, port: u16) -> String {
     let trimmed = host.trim();
     if trimmed.contains(':') && !trimmed.starts_with('[') {

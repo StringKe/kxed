@@ -25,7 +25,7 @@ async fn an_unreachable_owner_backs_off_without_redirecting_while_the_view_is_un
         counter.call(Call::Increment).await,
         Err(ResidentCallError::Unavailable)
     );
-    // 两次退避各至少半个基数；零等待重定向的循环会在同一毫秒里连撞十二次。
+    // 两次退避各至少半个基数；零等待重定向的循环会在同一毫秒里连发十二次。
     assert!(started.elapsed() >= backoff, "{:?}", started.elapsed());
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.redirect_total, 0);

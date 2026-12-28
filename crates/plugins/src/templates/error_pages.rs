@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 /// `TemplatesPlugin::with_error_pages` 的渲染器：浏览器请求的 4xx、5xx 换成 `<dir>/<status>.html`，没有时取 `<dir>/4xx.html` 或 `<dir>/5xx.html`。
-/// 挂在 `HttpStage::ErrorPages`（`request_ctx` 中间件外侧），因此在请求进入前独立捕获路径与语言上下文，确保外层 4xx 错误页不丢语言、RTL 方向与 `t()`。
+/// 挂在 `HttpStage::ErrorPages`（`request_ctx` 中间件外侧），所以在请求进入前自行捕获路径与语言上下文，外层 4xx 错误页才不丢语言、RTL 方向与 `t()`。
 pub(crate) struct ErrorPages {
     default_dir: Option<String>,
     templates: Arc<Templates>,

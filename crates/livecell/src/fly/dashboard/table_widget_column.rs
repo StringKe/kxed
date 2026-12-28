@@ -5,7 +5,6 @@ use crate::sdui::{ClosureCtx, RenderSink, Size};
 use serde_json::Value;
 use std::sync::Arc;
 
-/// 表格卡片列的文本对齐方式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TableWidgetAlign {
     #[default]

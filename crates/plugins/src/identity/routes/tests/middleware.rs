@@ -176,7 +176,7 @@ async fn middleware_handles_multi_realm_cookies_device_id_and_503_outage() {
     assert_eq!(body["tenant"], json!("hq"));
     assert_eq!(body["from_cookie"], json!(true));
 
-    // 存储故障（auth_outage）：Required 与 Optional 模式均返回 503 + Retry-After: 1 且绝不删 Cookie。
+    // 存储故障（auth_outage）：Required 与 Optional 模式均返回 503 + Retry-After: 1 且不删 Cookie。
     outage.store(true, Ordering::SeqCst);
     let optional_app = Router::new()
         .route("/pub", get(|| async { "ok" }))

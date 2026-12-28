@@ -13,24 +13,28 @@ use subtle::ConstantTimeEq;
 
 type HmacSha256 = Hmac<Sha256>;
 
-/// AES-256 密钥字节长度。
 pub const AES256_KEY_BYTES: usize = 32;
 /// AES-GCM 标准 Nonce 字节长度（96 位）。
 pub const AES_GCM_NONCE_BYTES: usize = 12;
 
-/// 密码学原语执行错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CipherError {
     /// 系统安全随机源不可用。
     RandomUnavailable(String),
-    /// 密钥长度不符合算法要求。
-    InvalidKeyLength { expected: usize, actual: usize },
+    InvalidKeyLength {
+        expected: usize,
+        actual: usize,
+    },
     /// AEAD Nonce 长度不符合算法要求。
-    InvalidNonceLength { expected: usize, actual: usize },
+    InvalidNonceLength {
+        expected: usize,
+        actual: usize,
+    },
     /// 派生输出长度超出算法上限。
-    InvalidOutputLength { requested: usize },
-    /// 加密失败。
+    InvalidOutputLength {
+        requested: usize,
+    },
     EncryptFailed,
     /// 解密失败或认证标签不匹配。
     DecryptFailed,
@@ -117,7 +121,6 @@ impl Sha256Hasher {
         }
     }
 
-    /// 喂入一段数据块。
     pub fn update(&mut self, data: &[u8]) {
         self.inner.update(data);
     }

@@ -13,7 +13,7 @@ pub const MAX_FILTER_RULES: usize = 16;
 /// `in` / `not_in` 操作符允许携带的候选值上限。
 pub const MAX_FILTER_IN_VALUES: usize = 100;
 
-/// 列表查询的排序方向与高级筛选契约，统一复用 `kxed_core`。
+/// 列表查询的排序方向与高级筛选契约，复用 `kxed_core`。
 pub use kxed_core::{FilterMatch, FilterOp, SortDirection};
 
 /// 单个列表排序键：列名与排序方向。

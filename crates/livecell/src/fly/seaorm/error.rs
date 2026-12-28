@@ -190,7 +190,7 @@ fn database_codes(_: &DbErr) -> Option<(Option<String>, Option<u16>)> {
     None
 }
 
-/// MySQL 与 TiDB 的回滚错误号只在错误号上区分，SQLSTATE 是通用的 `HY000`。
+/// 部分 MySQL 与 TiDB 回滚错误的 SQLSTATE 是通用的 `HY000`，只能按错误号区分。
 #[cfg(feature = "fly-mysql")]
 fn mysql_number(error: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<u16> {
     error

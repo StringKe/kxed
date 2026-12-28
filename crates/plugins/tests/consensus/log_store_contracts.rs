@@ -13,7 +13,7 @@ fn memory_log_store_passes_contract_suite() {
 fn file_wal_log_store_passes_contract_and_persistence_suite() {
     log_store_contract_tests::run_all(|| {
         let dir = TempDir::new().unwrap();
-        // Keep TempDir alive for the test closure by opening in a unique subdir under temp_dir.
+        // `keep()` 让临时目录在闭包返回后不被删除，返回的 store 才能继续使用它。
         let path = dir.keep();
         FileWalLogStore::open(path).unwrap()
     });
@@ -42,7 +42,7 @@ fn file_wal_recovers_from_partial_and_corrupted_tail_frames() {
         store.flush().unwrap();
     }
 
-    // 1. 在 WAL 尾部模拟崩溃半写帧（仅有魔数与部分头/载荷，无完整校验和）。
+    // 在 WAL 尾部模拟崩溃半写帧（仅有魔数与部分头/载荷，无完整校验和）。
     let valid_len = std::fs::metadata(&wal_path).unwrap().len();
     {
         let mut f = OpenOptions::new().append(true).open(&wal_path).unwrap();
@@ -57,13 +57,12 @@ fn file_wal_recovers_from_partial_and_corrupted_tail_frames() {
         assert_eq!(recovered.read_range(1, 4).unwrap().len(), 3);
         assert_eq!(std::fs::metadata(&wal_path).unwrap().len(), valid_len);
 
-        // 恢复后继续追加新条目
         recovered
             .append_batch(&[LogEntry::normal(4, 2, b"delta".to_vec(), None)])
             .unwrap();
     }
 
-    // 2. 破坏最后一条帧的最后一个字节（校验和损坏），验证打开时自动截断回退到 index 3。
+    // 破坏最后一条帧的最后一个字节（校验和损坏），验证打开时自动截断回退到 index 3。
     {
         let mut f = OpenOptions::new()
             .read(true)

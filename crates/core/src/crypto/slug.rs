@@ -47,7 +47,7 @@ pub fn format_cookie_name(prefix: Option<&str>, logical: &str) -> String {
     }
 }
 
-/// 为通用命名空间或键前缀拼接应用前缀；未配置前缀时使用 `"kxed"` 兜底，供 Redis、Task、MQ 等组件统一复用。
+/// 为通用命名空间或键前缀拼接应用前缀；未配置前缀时使用 `"kxed"`，供 Redis、Task、MQ 等组件复用。
 pub fn format_prefixed_name(prefix: Option<&str>, separator: &str, suffix: &str) -> String {
     let head = prefix.filter(|prefix| !prefix.is_empty()).unwrap_or("kxed");
     format!("{head}{separator}{suffix}")

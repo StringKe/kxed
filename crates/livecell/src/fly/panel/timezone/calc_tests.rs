@@ -49,7 +49,7 @@ fn day_utc_range_handles_dst_spring_forward_and_fall_back() {
     assert_eq!(fall.end_iso(), "2026-11-02T05:00:00Z");
     assert_eq!(fall.end_unix_secs() - fall.start_unix_secs(), 25 * 3600);
 
-    // 跨月/多日闭区间与顺序校验
+    // 多日闭区间与顺序校验
     let multi = ny.date_range_utc("2026-03-07", "2026-03-09").unwrap();
     assert_eq!(multi.start_iso(), "2026-03-07T05:00:00Z");
     assert_eq!(multi.end_iso(), "2026-03-10T04:00:00Z");

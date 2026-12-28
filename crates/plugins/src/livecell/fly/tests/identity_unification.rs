@@ -1,4 +1,4 @@
-//! Fly 后台统一至四表身份内核与 `PluginBundle` 后的回归测试：
+//! Fly 后台接四表身份内核与 `PluginBundle` 的回归测试：
 //! 覆盖 `with_identity` 多 Realm 隔离、`with_identity_realm` 延迟绑定以及与 Security/OAuthProvider/独立 Auth 的共存与冲突检测。
 
 use super::seaorm::{PASSWORD, TOTP_KEY, database, plugin};

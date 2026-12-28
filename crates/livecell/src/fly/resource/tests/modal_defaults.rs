@@ -75,7 +75,7 @@ async fn a_modal_select_keeps_user_selection_and_explicit_clear() {
 }
 
 /// 初始值驱动联动字段时，渲染与提交保持一致：
-/// 1) 初始值让必填字段 `detail` 显示；2) 初始值让必填字段 `other` 隐藏；3) 改选后联动翻转。
+/// 初始值让必填字段 `detail` 显示、让必填字段 `other` 隐藏，改选后联动翻转。
 #[tokio::test]
 async fn modal_default_drives_linked_visibility_consistently_on_render_and_submit() {
     const LINKED: &str = "$resource.action.tag_linked";

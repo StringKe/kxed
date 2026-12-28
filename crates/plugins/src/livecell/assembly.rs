@@ -159,8 +159,8 @@ pub(crate) fn viewer_for_request(
     viewer.with_auth_context(auth_ctx)
 }
 
-/// [`guard_viewer`] 加上客户端地址与统一安全上下文富化（强类型 `PrincipalUid`、`AuthContext`、`Authorizer`），
-/// 确保首屏、HTTP POST 命令、上传、导出与 `RequestViewer` 产出的 `Viewer` 身份完全一致。
+/// [`guard_viewer`] 加上客户端地址与安全上下文（强类型 `PrincipalUid`、`AuthContext`、`Authorizer`），
+/// 首屏、HTTP POST 命令、上传、导出与 `RequestViewer` 产出的 `Viewer` 身份因此一致。
 pub(crate) fn ctx_viewer(ctx: &kxed_core::AppCtx, guard: Option<&str>) -> Result<Viewer, AppErr> {
     let viewer = guard_viewer(ctx.request_context(), guard)?.with_client_ip(ctx.client_ip());
     let identity = ctx.request_context().and_then(|req| match guard {

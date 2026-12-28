@@ -287,7 +287,8 @@ fn reinstall(table: &Arc<ResidentTable>, key: &ResidentKey, digest: &[u8; 16]) -
         .is_some()
 }
 
-/// `activate` 瞬时失败时并发执行的 `remove_if_fence_matches` 与插入侧共享锁内计数，防止 `active` 减法越过加法导致无符号下溢。
+/// `activate` 立即失败时 `remove_if_fence_matches` 会与插入并发，两侧都在分片锁内改计数，
+/// 避免 `active` 的减法越过加法造成无符号下溢。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_install_and_removal_never_wrap_the_active_counter() {
     let table = Arc::new(ResidentTable::new(16, 4_096));

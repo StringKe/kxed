@@ -1,4 +1,4 @@
-//! 低基数 Prometheus 指标记录器：仅按 `realm` / `method` / `outcome` / `reason` 分桶，严禁高基数标签。
+//! 低基数 Prometheus 指标记录器：仅按 `realm` / `method` / `outcome` / `reason` 分桶，不用高基数标签。
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -69,7 +69,7 @@ async fn assert_admin_contract(store: &dyn EntityStore) {
     assert_eq!(batch[&other_child].len(), 1);
     assert_eq!(batch[&other_child][0].parent, g2);
 
-    // 唯一新建与 ASCII 大小写不敏感查重（含软删占坑）
+    // 唯一新建与 ASCII 大小写不敏感查重（含软删除记录）
     store
         .create_entity_unique(
             StoredEntity::new(g1.clone()).with_attr("name", "Alpha"),

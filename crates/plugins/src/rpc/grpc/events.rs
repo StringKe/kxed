@@ -1,4 +1,4 @@
-//! gRPC 统一脱敏事件发射钩子与认证错误分类辅助。
+//! gRPC 脱敏事件发射钩子与认证错误分类辅助。
 
 use kxed_core::AppErr;
 use kxed_core::http::StatusCode;
@@ -20,7 +20,7 @@ pub enum GrpcEventOutcome {
     Error,
 }
 
-/// gRPC 脱敏事件载荷（严禁携带 Bearer 令牌、Cookie 或 protobuf 请求报文原文）。
+/// gRPC 脱敏事件载荷（不能携带 Bearer 令牌、Cookie 或 protobuf 请求报文原文）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct GrpcEvent {

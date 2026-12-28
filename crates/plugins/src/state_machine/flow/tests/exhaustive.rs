@@ -1,4 +1,4 @@
-//! K-037（INV-04）流程租约接管安全性：穷举 `StepEffect(3) × StepEffect(3) × StepStatus(Pending|Running)` 全部 18 种组合。
+//! 流程租约接管安全性：穷举 `StepEffect(3) × StepEffect(3) × StepStatus(Pending|Running)` 全部 18 种组合。
 
 use super::super::definition::FlowDefinition;
 use super::super::error::FlowError;
@@ -96,7 +96,7 @@ async fn exhaustive_takeover_matrix_enforces_external_write_safety() {
                     &clock,
                 );
 
-                // 租约未过期时严禁接管。
+                // 租约未过期时不能接管。
                 assert!(
                     matches!(taker.run("r-1").await, Err(FlowError::Busy { .. })),
                     "active lease must reject takeover for ({stored_effect:?}, {current_effect:?}, {step_status:?})"

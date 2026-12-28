@@ -1,5 +1,4 @@
-//! 共享本地目录/文件指纹扫描与停机轮询工具。
-//! 统一 `templates`、`i18n` 与 `tls` 的变更检测与停机轮询，避免各模块重复造轮子。
+//! 本地目录/文件指纹扫描与停机轮询，供 `templates`、`i18n` 与 `tls` 检测变更。
 
 use crate::plugin::PluginStopToken;
 use parking_lot::Mutex;

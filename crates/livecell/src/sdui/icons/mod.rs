@@ -1,5 +1,5 @@
-//! 统一线性图标包（Lucide 24×24 网格，1.75px 圆头描边，零外部依赖）。
-//! 框架内置组件与业务页面共用同一套视觉语言，可通过函数（如 `icons::eye()`）或名称（`icons::by_name("users")`）获取。
+//! 内置线性图标包（Lucide 24×24 网格，1.75px 圆头描边，零外部依赖）。
+//! 内置组件与业务页面共用，可通过函数（如 `icons::eye()`）或名称（`icons::by_name("users")`）获取。
 
 mod actions;
 mod business;

@@ -20,7 +20,7 @@ pub struct SessionSnapshot {
     pub expires_at_unix_secs: Option<u64>,
 }
 
-/// 当前身份、租户与令牌能力快照（不再依赖旧 `Grants` 静态快照）。
+/// 当前身份、租户与令牌能力快照。
 #[query(name = "session.current")]
 async fn session_current(ctx: &AppCtx) -> Result<SessionSnapshot, AppErr> {
     let identity = ctx.require_identity().await?;

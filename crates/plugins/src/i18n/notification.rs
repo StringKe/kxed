@@ -9,7 +9,7 @@ pub struct NotificationLocale {
 }
 
 impl NotificationLocale {
-    /// 按「目标用户 `preferred_locale` -> 请求/站点兜底语言 -> 默认语言」在 `supported` 中解析通知语言。
+    /// 按「目标用户 `preferred_locale` -> 请求/站点回退语言 -> 默认语言」在 `supported` 中解析通知语言。
     pub fn resolve(
         preferred_locale: Option<&str>,
         fallback_locale: Option<&str>,

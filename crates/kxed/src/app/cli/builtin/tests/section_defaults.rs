@@ -62,15 +62,12 @@ async fn section_default_matches_across_runtime_show_all_and_cluster_fingerprint
     .await;
     assert_eq!(without_all, json!([]));
 
-    // 1. 运行期读取
     assert_eq!(runtime_task_namespace(baseline.clone()), "kxed");
     assert_eq!(runtime_task_namespace(overridden.clone()), "alt");
 
-    // 2. `config show --all`
     let shown = show_all(overridden.clone(), "tasks.storage.namespace").await;
     assert_eq!(the_row(&shown, "tasks.storage.namespace")["value"], "alt");
 
-    // 3. `config check --json` 中的 `cluster_consistent` 指纹
     let baseline_report = check_json(baseline).await;
     let overridden_report = check_json(overridden).await;
     let explicit_same_report =
@@ -79,7 +76,6 @@ async fn section_default_matches_across_runtime_show_all_and_cluster_fingerprint
     let overridden_fp = fingerprint_of(&overridden_report, "tasks.storage.namespace");
     let explicit_same_fp = fingerprint_of(&explicit_same_report, "tasks.storage.namespace");
     assert_ne!(baseline_fp, overridden_fp);
-    // 相同有效值来自 `with_section_default` 与显式配置时指纹完全相同。
     assert_eq!(overridden_fp, explicit_same_fp);
     assert_eq!(
         overridden_fp,
@@ -137,7 +133,7 @@ async fn section_default_secrets_stay_redacted_in_config_show_all() {
         "<redacted>"
     );
 
-    // 显式配置的 `tasks.storage.url` 存在时被 `runtime_with` 覆盖，这里用不含显式配置的 loader 验证 `section_default` 脱敏。
+    // `runtime_with` 显式设置了 `tasks.storage.url`，会盖过 `section_default`，这里换不含显式配置的 loader 验证脱敏。
     let clean = ConfigLoader::testing()
         .with_section_default(
             "tasks.storage.url",

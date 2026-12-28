@@ -22,7 +22,6 @@ pub struct PasskeyChallengeRecord {
     pub expires_at: UtcTimestamp,
 }
 
-/// 发起 Passkey 注册结果。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PasskeyStartRegisterOutput {
     pub challenge_id: String,
@@ -33,7 +32,6 @@ pub struct PasskeyStartRegisterOutput {
     pub expires_at: UtcTimestamp,
 }
 
-/// 完成 Passkey 注册输入。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PasskeyFinishRegisterInput {
     pub challenge_id: String,

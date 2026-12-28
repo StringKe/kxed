@@ -134,7 +134,7 @@ async fn mesh_loopback_delivers_outbox_to_consumer_inbox_and_supports_remote_rep
         },
     );
 
-    // 1. 源服务写入 Outbox 并经 Mesh 投递到消费端。
+    // 源服务写入 Outbox 并经 Mesh 投递到消费端。
     orders_svc
         .emit_with(
             &OrderCreated {
@@ -162,7 +162,7 @@ async fn mesh_loopback_delivers_outbox_to_consumer_inbox_and_supports_remote_rep
         vec![("ord-mesh-1".to_owned(), false)]
     );
 
-    // 2. 消费端经 Mesh RPC `_kxed.domain_event.replay.v1` 请求源服务重放；因已落 Inbox 幂等不重复执行。
+    // 消费端经 Mesh RPC `_kxed.domain_event.replay.v1` 请求源服务重放；因已落 Inbox 幂等不重复执行。
     let report = analytics_svc
         .request_remote_replay(
             "gw-orders",
@@ -321,7 +321,7 @@ async fn mesh_missing_target_consumer_group_blocks_sent_and_recovers_after_resto
     assert_eq!(tick1.sent, 1);
     assert_eq!(tick1.retried, 0);
 
-    // 2. 接收端下线目标消费组：已有 Inbox 证据的重复投递仍确认成功，新事件禁止记 sent 并进入重试。
+    // 接收端下线目标消费组：已有 Inbox 证据的重复投递仍确认成功，新事件不记 sent，进入重试。
     *active_receiver.write() = build_analytics(false);
     let mut dup_env = first.to_envelope();
     dup_env.target_consumer_group = Some("analytics-live".to_owned());
@@ -374,7 +374,7 @@ async fn mesh_missing_target_consumer_group_blocks_sent_and_recovers_after_resto
             .unwrap()
     );
 
-    // 3. 恢复目标消费组后重试投递，发送端 Outbox 转 sent，接收端 Inbox 与业务表落库。
+    // 恢复目标消费组后重试投递，发送端 Outbox 转 sent，接收端 Inbox 与业务表落库。
     *active_receiver.write() = build_analytics(true);
     let tick3 = orders_svc.drain_once_at(t0 + 5_000).await.unwrap();
     assert_eq!(tick3.sent, 1);

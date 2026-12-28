@@ -114,7 +114,6 @@ impl CacheOAuthStateStore {
         self
     }
 
-    /// 返回当前生效的缓存键前缀。
     pub fn key_prefix(&self) -> &str {
         &self.key_prefix
     }

@@ -13,7 +13,7 @@ pub const DEFAULT_MAX_DECOMPRESSED_BYTES: u64 = 64 * 1024 * 1024;
 pub const DEFAULT_MAX_COMPRESSION_RATIO: u32 = 100;
 /// 默认单表最大列数上限（256 列）。
 pub const DEFAULT_MAX_COLUMNS: usize = 256;
-/// 默认单次异步读取允许的最大行数。
+/// 默认单次完整读取（含异步大文件）允许的最大数据行数。
 pub const DEFAULT_MAX_IMPORT_ROWS: usize = 100_000;
 /// 默认单次同步导出允许的最大行数。
 pub const DEFAULT_MAX_EXPORT_ROWS: u64 = 10_000;
@@ -32,7 +32,7 @@ const MAX_ALLOWED_COLUMNS: usize = 1_024;
 const MIN_DOWNLOAD_LIFETIME: Duration = Duration::from_secs(1);
 const MAX_DOWNLOAD_LIFETIME: Duration = Duration::from_secs(7 * 86_400);
 
-/// `[spreadsheet]` 强类型配置段，统一约束同步/异步导入导出上限、Zip Bomb 护栏与默认编解码行为。
+/// `[spreadsheet]` 强类型配置段：同步/异步导入导出上限、Zip Bomb 限制与默认编解码行为。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize, ConfigSection)]
 #[config(namespace = "spreadsheet", owners = [SpreadsheetPlugin], check = check_config)]
@@ -148,7 +148,7 @@ pub struct SpreadsheetCapability;
 
 impl PluginCapability for SpreadsheetCapability {}
 
-/// 电子表格插件：在 `build` 阶段注入校验后的 [`SpreadsheetConfig`]；开启 `fly` 时自动注入 Fly `TransferFormats`（含内置 OOXML 兜底导出，叠加 `xlsx` 后升级为完整读写），避免与 `Livecell`/`Fly` 的 `start` 顺序竞态。
+/// 电子表格插件：在 `build` 阶段注入校验后的 [`SpreadsheetConfig`]。开启 `fly` 时自动注入 Fly `TransferFormats`（含内置 OOXML 导出，叠加 `xlsx` 后升级为完整读写），避免与 `Livecell`/`Fly` 的 `start` 顺序竞态。
 #[derive(Clone, Default)]
 pub struct SpreadsheetPlugin {
     #[cfg(feature = "fly")]

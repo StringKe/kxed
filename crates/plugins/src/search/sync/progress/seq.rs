@@ -5,7 +5,7 @@ use crate::search::sync::sql::{begin, failed, now_ms, statement};
 use crate::search::sync::tables::SearchSyncTables;
 use std::time::{Duration, UNIX_EPOCH};
 
-/// 取一个高于此前全部 outbox 行的雪花序号，不再依赖自增列或占位写删。
+/// 取一个高于此前全部 outbox 行的雪花序号。
 async fn allocate<C: ConnectionTrait>(_db: &C) -> Result<i64, SearchError> {
     Ok(kxed_utils::id::next_id_i64())
 }

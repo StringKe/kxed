@@ -115,7 +115,7 @@ async fn export_continues_across_empty_pages_and_stops_on_stalled_cursor() {
             );
         }
 
-        // 游标不前进（原地踏步）
+        // 游标不前进
         let err = StreamingExport::to_bytes(
             ExportOptions::default()
                 .with_format(format)
@@ -206,7 +206,7 @@ async fn export_audit_fires_once_on_completion_drop_or_fetch_error() {
     };
 
     for &format in formats {
-        // 1. 首次取页出错 -> 记一次失败
+        // 首次取页出错 -> 记一次失败
         let audits = Arc::new(Mutex::new(Vec::<ExportAuditEvent>::new()));
         let capture = audits.clone();
         let err = StreamingExport::response(
@@ -229,7 +229,7 @@ async fn export_audit_fires_once_on_completion_drop_or_fetch_error() {
             assert!(!recorded[0].succeeded, "{format:?} error1 audit failed");
         }
 
-        // 2. 第二页出错 -> 记一次失败
+        // 第二页出错 -> 记一次失败
         let audits = Arc::new(Mutex::new(Vec::<ExportAuditEvent>::new()));
         let capture = audits.clone();
         let res = StreamingExport::response(
@@ -274,7 +274,7 @@ async fn export_audit_fires_once_on_completion_drop_or_fetch_error() {
             assert!(!recorded[0].succeeded, "{format:?} error2 audit failed");
         }
 
-        // 3. 创建响应后不读就释放 -> 创建后 0 条，释放后 1 条失败
+        // 创建响应后不读就释放 -> 创建后 0 条，释放后 1 条失败
         let audits = Arc::new(Mutex::new(Vec::<ExportAuditEvent>::new()));
         let capture = audits.clone();
         let response = StreamingExport::response(
@@ -307,7 +307,7 @@ async fn export_audit_fires_once_on_completion_drop_or_fetch_error() {
             assert!(!recorded[0].succeeded, "{format:?} drop audit failed");
         }
 
-        // 4. 仅读第一块就释放 -> 释放后 1 条失败；完整读完 -> 1 条成功
+        // 仅读第一块就释放 -> 释放后 1 条失败；完整读完 -> 1 条成功
         for read_all in [false, true] {
             let audits = Arc::new(Mutex::new(Vec::<ExportAuditEvent>::new()));
             let capture = audits.clone();

@@ -42,7 +42,6 @@ impl ClientRequestId {
     }
 }
 
-/// 持久化日志条目的载荷。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EntryPayload {
     /// Leader 当选时写入的空操作条目，用于安全提交之前任期的日志。
@@ -54,7 +53,6 @@ pub enum EntryPayload {
     },
 }
 
-/// 复制日志中的单条记录。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LogEntry {
     pub index: LogIndex,
@@ -148,7 +146,6 @@ impl Snapshot {
     }
 }
 
-/// 共识节点当前角色。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NodeRole {
     Standalone,

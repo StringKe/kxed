@@ -53,7 +53,7 @@ where
         self
     }
 
-    /// 执行全链路强类型导入，自动透传租户与 `within_actor` 审计上下文。
+    /// 执行强类型导入，自动透传租户与 `within_actor` 审计上下文。
     pub async fn import_bytes<T, M, B>(
         &self,
         filename: Option<&str>,

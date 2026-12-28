@@ -175,7 +175,7 @@ async fn broadcast_invalidation_fans_out_to_three_same_slug_spokes_and_skips_dra
         assert!(authz.inspect(&req).await.unwrap().is_allowed());
     }
 
-    // 1. 全部 3 个同 slug 副本均健康时，撤权广播必须同时失效全部 3 个副本
+    // 全部 3 个同 slug 副本均健康时，撤权广播必须同时失效全部 3 个副本
     hub_store
         .revoke_edge(&alice, &role_reader, &admin, "revoke all 3")
         .await
@@ -202,7 +202,7 @@ async fn broadcast_invalidation_fans_out_to_three_same_slug_spokes_and_skips_dra
         }
     }
 
-    // 2. 恢复权限并同步全部 3 副本，然后将第 3 副本置为 draining，再次撤权广播应送达 2 健康副本并跳过 1 个 draining 副本
+    // 恢复权限并同步全部 3 副本，然后将第 3 副本置为 draining，再次撤权广播应送达 2 健康副本并跳过 1 个 draining 副本
     hub_store
         .grant_edge(
             StoredEdge::new(alice.clone(), role_reader.clone(), &admin, "re-grant"),

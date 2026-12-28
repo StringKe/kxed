@@ -164,7 +164,6 @@ async fn one_request_cannot_grow_its_summary_without_bound() {
     recording.finish().await;
 }
 
-/// 停机后 Layer 停止写入该缓冲。
 #[tokio::test]
 async fn nothing_is_recorded_after_shutdown() {
     let mut recording = recording(10).await;

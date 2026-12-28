@@ -1,4 +1,4 @@
-//! 同账号多端互斥操作权租约服务（从原 `plugins::device_lease` 合并入 `plugins::session::lease`）。
+//! 同账号多端互斥操作权租约服务。
 
 use crate::cache::{Cache, CacheCapability, CacheError};
 use kxed_core::plugin::{
@@ -68,12 +68,10 @@ pub struct Lease {
 }
 
 impl Lease {
-    /// 租约所属的用户标识。
     pub fn uid(&self) -> &Uid {
         &self.uid
     }
 
-    /// 持有该租约的设备标识。
     pub fn device(&self) -> &str {
         &self.device
     }

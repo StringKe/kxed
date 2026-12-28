@@ -92,7 +92,6 @@ fn redact_value_inner(value: Value) -> Value {
     }
 }
 
-/// 清洗字段表中的所有键值。
 pub fn redact_fields(fields: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
     fields
         .into_iter()
@@ -260,7 +259,7 @@ pub fn redact_url(raw: &str) -> String {
     truncate_text(parsed.as_str(), 1024)
 }
 
-/// 解析入站 `Cookie` 请求头：只返回 Cookie 名称与值字节长度，绝不保留明文值。
+/// 解析入站 `Cookie` 请求头：只返回 Cookie 名称与值字节长度，不保留明文值。
 pub fn redact_cookie_header(header: &str) -> Vec<(String, usize)> {
     header
         .split(';')

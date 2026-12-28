@@ -178,7 +178,7 @@ impl LiveComponent for PanelPage {
         self.inner.as_ref().and_then(|inner| inner.subheading())
     }
 
-    /// 兜底 404 页与记录不存在页是整页结论：外壳照常，首屏状态码是真实的 404。
+    /// 通配 404 页与记录不存在页是整页结论：外壳照常，首屏状态码是真实的 404。
     fn status(&self) -> Option<u16> {
         if self.missing || self.catch_all {
             return Some(404);

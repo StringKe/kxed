@@ -1,4 +1,4 @@
-//! 统一出站 HTTP Webhook 投递器（供 `notify::HttpChannel` 与 `webhook::HttpWebhookTransport` 共享）。
+//! 出站 HTTP Webhook 投递器（供 `notify::HttpChannel` 与 `webhook::HttpWebhookTransport` 共享）。
 
 use crate::http_client::{HttpClient, HttpClientError};
 
@@ -7,7 +7,7 @@ pub fn is_retryable_http_status(status: u16) -> bool {
     matches!(status, 408 | 429 | 500..=599)
 }
 
-/// 统一出站 HTTP 投递错误分类。
+/// 出站 HTTP 投递错误分类。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpDeliveryError {
     pub status: Option<u16>,
@@ -15,7 +15,7 @@ pub struct HttpDeliveryError {
     pub message: String,
 }
 
-/// 统一处理 `HttpClient::receive_text` 的返回语义：
+/// 处理 `HttpClient::receive_text` 的返回语义：
 /// 2xx 与超过响应体上限的 2xx（`TooLarge`）均判为送达，避免重放换幂等键导致重复投递。
 pub fn interpret_delivery_result(
     result: Result<String, HttpClientError>,

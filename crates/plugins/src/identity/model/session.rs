@@ -5,7 +5,6 @@ use crate::identity::compat::UtcTimestamp;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// 会话类型枚举。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionKind {

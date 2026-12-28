@@ -136,7 +136,7 @@ mod k027_xlsx_dates {
         Date::from_calendar_date(year, Month::try_from(month).unwrap(), day).unwrap()
     }
 
-    /// 模拟 K-027 修复前旧逻辑：忽略 `date1904="1"`，统一按 1900 制（1899-12-30 起算）解释。
+    /// 对照实现：忽略 `date1904="1"`，统一按 1900 制（1899-12-30 起算）解释。
     fn legacy_1900_only_date(serial: i64) -> String {
         let epoch_1900 = Date::from_calendar_date(1899, Month::December, 30).unwrap();
         let d = epoch_1900 + Duration::days(serial);
@@ -219,7 +219,7 @@ mod k027_xlsx_dates {
     }
 }
 
-/// 模拟 K-033 修复前旧逻辑：按列声明顺序写入单表，同名标题/别名由后声明者静默覆盖。
+/// 对照实现：按列声明顺序写入单表，同名标题/别名由后声明者静默覆盖。
 fn legacy_last_write_wins_resolve(
     columns: &[ColumnSpec],
     raw_headers: &[String],

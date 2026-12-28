@@ -72,7 +72,7 @@ impl TaskService {
             .await
     }
 
-    /// 新计划的声明时间戳严格高于本地同名现存计划，确保各节点按 `(declared, id)` 比较得出一致的保留结论。
+    /// 新计划的声明时间戳严格高于本地同名现存计划，让各节点按 `(declared, id)` 比较得出一致的保留结论。
     async fn declare_labelled<T: TaskSpec>(
         &self,
         name: &str,

@@ -219,7 +219,7 @@ fn health_check_failure_threshold_is_typed_and_bounded() {
     }
 }
 
-/// `server.role = web` 跳过 `auth-session-cleanup` 后台清理，且 `AuthReadinessGate` 保持就绪不失真。
+/// `server.role = web` 跳过 `auth-session-cleanup` 后台清理，且 `AuthReadinessGate` 保持就绪。
 #[tokio::test]
 async fn web_role_skips_session_cleanup_and_keeps_readiness_healthy() {
     let store = FlakyStore::new();

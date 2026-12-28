@@ -131,7 +131,7 @@ impl HttpRequest {
         self
     }
 
-    /// 经指定 HTTP(S) 代理发出本次请求（按 `(proxy_url, connect_timeout, redirect)` 缓存连接池，非法地址 fail-closed 拒绝）。
+    /// 经指定 HTTP(S) 代理发出本次请求（按请求的传输配置缓存连接池，非法地址 fail-closed 拒绝）。
     pub fn proxy(mut self, proxy_url: impl Into<String>) -> Self {
         self.proxy_url = Some(proxy_url.into());
         self

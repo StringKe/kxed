@@ -162,7 +162,6 @@ impl XlsxWriter {
             .map_err(write_error)
     }
 
-    /// 封包并返回完整 XLSX 字节。
     pub fn finish_bytes(mut self) -> Result<Vec<u8>, SpreadsheetError> {
         self.workbook.save_to_buffer().map_err(write_error)
     }

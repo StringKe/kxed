@@ -85,7 +85,7 @@ async fn switch_cookie_auto_matches_request_protocol_scheme() {
     ))
     .expect("state");
 
-    // 1. 普通 HTTP 请求：不带 Secure 属性。
+    // 普通 HTTP 请求：不带 Secure 属性。
     let mut http_req = Request::builder()
         .uri("http://local.test/")
         .body(())
@@ -98,7 +98,7 @@ async fn switch_cookie_auto_matches_request_protocol_scheme() {
     let http_val = http_cookie.header_value().to_str().unwrap();
     assert!(!http_val.contains("; Secure"), "{http_val}");
 
-    // 2. RequestScheme::Https：自动带 Secure 属性。
+    // RequestScheme::Https：自动带 Secure 属性。
     let mut https_req = Request::builder().uri("/").body(()).unwrap();
     https_req
         .extensions_mut()
@@ -109,7 +109,7 @@ async fn switch_cookie_auto_matches_request_protocol_scheme() {
     let https_val = https_cookie.header_value().to_str().unwrap();
     assert!(https_val.contains("; Secure"), "{https_val}");
 
-    // 3. 未挂载 SecurityPlugin 时通过 X-Forwarded-Proto: https 自动带 Secure。
+    // 未挂载 SecurityPlugin 时通过 X-Forwarded-Proto: https 自动带 Secure。
     let mut xfp_req = Request::builder()
         .uri("/")
         .header("x-forwarded-proto", "https")
@@ -128,7 +128,7 @@ async fn switch_cookie_auto_matches_request_protocol_scheme() {
         .to_owned();
     assert!(xfp_val.contains("; Secure"), "{xfp_val}");
 
-    // 4. SecurityPlugin 显式判定 RequestScheme::Http 时忽略伪造的 X-Forwarded-Proto。
+    // SecurityPlugin 显式判定 RequestScheme::Http 时忽略伪造的 X-Forwarded-Proto。
     let mut spoof_req = Request::builder()
         .uri("/")
         .header("x-forwarded-proto", "https")
@@ -199,7 +199,7 @@ async fn default_first_ignores_accept_language_but_honors_cookie_query_and_viewe
         .with_negotiation(LocaleNegotiation::DefaultFirst);
     let state = AppState::with_framework_state(setup).expect("state");
 
-    // 1. 英文浏览器 Accept-Language 不覆盖中文默认语言。
+    // 英文浏览器 Accept-Language 不覆盖中文默认语言。
     let mut browser = Request::builder()
         .uri("/admin")
         .header(ACCEPT_LANGUAGE, "en-US,en;q=0.9")
@@ -213,7 +213,7 @@ async fn default_first_ignores_accept_language_but_honors_cookie_query_and_viewe
     // viewer 偏好在 DefaultFirst 下仍然生效。
     assert_eq!(lang.prefer(Some("en-US")).locale().as_str(), "en-US");
 
-    // 2. 显式 Cookie 生效。
+    // 显式 Cookie 生效。
     let mut with_cookie = Request::builder()
         .uri("/admin")
         .header(ACCEPT_LANGUAGE, "en-US")
@@ -228,7 +228,7 @@ async fn default_first_ignores_accept_language_but_honors_cookie_query_and_viewe
         "en-US"
     );
 
-    // 3. URL Query ?locale= 显式覆写生效。
+    // URL Query ?locale= 显式覆写生效。
     let mut with_query = Request::builder()
         .uri("/admin?tab=orders&locale=en-US")
         .header(ACCEPT_LANGUAGE, "zh-CN")
@@ -349,7 +349,7 @@ async fn user_preference_before_cookie_prioritizes_request_context_preferred_loc
         .with_negotiation(LocaleNegotiation::UserPreferenceBeforeCookie);
     let state = AppState::with_framework_state(setup).expect("state");
 
-    // 1. 请求上下文注入 PreferredLocale 时自动生效，且优先于游客 Cookie 与 Accept-Language。
+    // 请求上下文注入 PreferredLocale 时自动生效，且优先于游客 Cookie 与 Accept-Language。
     let mut with_pref = Request::builder()
         .uri("/dashboard")
         .header(COOKIE, "kxed_locale=zh-CN")
@@ -366,7 +366,7 @@ async fn user_preference_before_cookie_prioritizes_request_context_preferred_loc
     assert_eq!(lang.dir_attr(), "rtl");
     assert_eq!(lang.viewer_locale(), Some("ar"));
 
-    // 2. 路径/Query 显式参数仍然高于用户 preferred_locale。
+    // 路径/Query 显式参数仍然高于用户 preferred_locale。
     let mut with_query = Request::builder()
         .uri("/dashboard?locale=zh-CN")
         .header(COOKIE, "kxed_locale=en")
@@ -379,7 +379,7 @@ async fn user_preference_before_cookie_prioritizes_request_context_preferred_loc
     assert_eq!(lang.locale().as_str(), "zh-CN");
     assert!(!lang.is_rtl());
 
-    // 3. 无用户偏好时回退到游客 Cookie，再回退到 Accept-Language 与默认语言。
+    // 无用户偏好时回退到游客 Cookie，再回退到 Accept-Language 与默认语言。
     let mut guest_cookie = Request::builder()
         .uri("/dashboard")
         .header(COOKIE, "kxed_locale=zh-CN")
@@ -404,7 +404,7 @@ async fn user_preference_before_cookie_prioritizes_request_context_preferred_loc
         .insert(RequestContext::new("req-upbc-4", state.clone()));
     assert_eq!(extract_language(guest_header).await.locale().as_str(), "ar");
 
-    // 4. Identity metadata 里的 preferred_locale 也能被自动感知，无需 handler 手工调 .prefer(...)。
+    // Identity metadata 里的 preferred_locale 也能被自动感知，无需 handler 手工调 .prefer(...)。
     let mut from_identity = Request::builder()
         .uri("/dashboard")
         .header(COOKIE, "kxed_locale=en")

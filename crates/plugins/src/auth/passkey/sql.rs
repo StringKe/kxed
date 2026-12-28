@@ -12,7 +12,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbErr
 
 /// 可选默认 SQL [`PasskeyStore`] 实现（支持 SQLite / PostgreSQL / MySQL / TiDB）。
 ///
-/// 零强制占表：仅当调用方显式构造并调用 [`Self::ensure_schema`] 时才建表。
+/// 仅当调用方显式构造并调用 [`Self::ensure_schema`] 时才建表。
 #[derive(Clone)]
 pub struct SqlPasskeyStore {
     database: DatabaseConnection,
@@ -45,7 +45,7 @@ impl SqlPasskeyStore {
         &self.tables
     }
 
-    /// 跨 SQLite / PostgreSQL / MySQL / TiDB 幂等建表与建索引（无历史迁移包袱）。
+    /// 跨 SQLite / PostgreSQL / MySQL / TiDB 幂等建表与建索引。
     pub async fn ensure_schema(&self) -> Result<(), PasskeyStoreError> {
         ensure_passkey_schema(&self.database, &self.tables).await
     }

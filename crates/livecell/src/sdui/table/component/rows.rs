@@ -99,7 +99,7 @@ impl TableRows {
         }
     }
 
-    /// 统一的行/列级行内编辑判定，渲染与 `Table::edit` 复核共用。
+    /// 行级与列级的行内编辑判定，渲染与 `Table::edit` 复核共用。
     pub(crate) fn is_cell_editable(&self, column: &str, row_ctx: &ClosureCtx<'_>) -> bool {
         if self
             .row_editable

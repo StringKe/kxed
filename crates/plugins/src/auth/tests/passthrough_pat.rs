@@ -102,7 +102,7 @@ async fn passthrough_preserves_third_party_bearer_while_anonymous_still_rejects_
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "anon|Bearer third-party-secret-key");
 
-    // 匿名路径（可选认证）：不带凭据放行，但带无效 Bearer 仍返回 401（零安全回归）。
+    // 匿名路径（可选认证）：不带凭据放行，但带无效 Bearer 仍返回 401。
     assert_eq!(
         send(&router, make_request("/public", None)).await,
         (StatusCode::OK, "anon|none".to_owned())
@@ -201,7 +201,6 @@ async fn personal_access_token_guard_enforces_abilities_and_revocation() {
     let guards = running.state::<AuthGuards>().unwrap();
     let pat = guards.pat("pat").expect("pat guard registered");
 
-    // 拒绝空名称或零 TTL。
     assert!(matches!(
         pat.issue("svc-1", "   ", ["orders.read"], None).await,
         Err(AuthError::Invalid)
@@ -244,7 +243,6 @@ async fn personal_access_token_guard_enforces_abilities_and_revocation() {
         TokenScope::Abilities(vec!["orders.read".to_owned()])
     );
 
-    // 撤销后立即 401。
     assert!(pat.revoke("svc-1", &issued.session.id).await.unwrap());
     assert_eq!(
         send(&router, make_request("/api/orders", Some(&bearer)))

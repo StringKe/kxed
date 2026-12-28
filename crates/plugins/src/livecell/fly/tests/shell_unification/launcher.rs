@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn account_app_layout_renders_launcher_trigger_for_host_panel_and_standalone_fallback() {
-    // 1) 宿主 Panel 命中路径（PanelFrame::render_app_page）：通过 FlyAccountPlugin::with_app_launcher 透传到 /account/* AppLayout 顶栏。
+    // 宿主 Panel 命中路径（PanelFrame::render_app_page）：通过 FlyAccountPlugin::with_app_launcher 透传到 /account/* AppLayout 顶栏。
     let directory = Arc::new(Directory::default());
     let accounts =
         Arc::new(FlyAccounts::new("/account", "/admin", directory).expect("valid accounts"));
@@ -64,7 +64,7 @@ async fn account_app_layout_renders_launcher_trigger_for_host_panel_and_standalo
     }
     host_app.shutdown().await.unwrap();
 
-    // 2) 无 Panel 降级路径（pages.rs）：FlyAccounts::with_app_launcher 直接注入独立 AppLayout 顶栏。
+    // 无 Panel 降级路径（pages.rs）：FlyAccounts::with_app_launcher 直接注入独立 AppLayout 顶栏。
     let standalone_dir = Arc::new(Directory::default());
     let standalone_accounts = Arc::new(
         FlyAccounts::new("/account", "/admin", standalone_dir)

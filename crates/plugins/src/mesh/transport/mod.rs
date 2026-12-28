@@ -145,7 +145,6 @@ impl TransportReader {
 }
 
 impl TransportWriter {
-    /// 写入一条二进制帧。
     pub(crate) async fn send_binary(&mut self, bytes: Vec<u8>) -> Result<(), MeshError> {
         self.0
             .send(Message::Binary(Bytes::from(bytes)))

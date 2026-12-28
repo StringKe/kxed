@@ -116,7 +116,7 @@ impl Section {
     }
 
     /// 正文与页脚的业务条件可见：条件为假时在浏览器端当帧隐藏（保留标题与 `header_actions`），
-    /// 并自动向正文与页脚内的子字段传播条件——隐藏即不校验不提交，除非子字段显式 `.saved(true)`。
+    /// 并自动向正文与页脚内的子字段传播条件。隐藏即不校验不提交，除非子字段显式 `.saved(true)`。
     pub fn body_visible_when(mut self, condition: Condition) -> Self {
         self.body_visible_when = Some(condition);
         self

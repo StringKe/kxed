@@ -158,7 +158,7 @@ async fn recipient_count_and_attachment_size_limits_are_enforced_before_transpor
     assert!(matches!(err, MailError::InvalidRequest { .. }), "{err}");
     assert_eq!(err.code(), "mail_invalid_request");
 
-    // 校验拦截的邮件绝不能进入 fake 的记录队列。
+    // 校验拦截的邮件不能进入 fake 的记录队列。
     fake.assert_nothing_sent();
     assert!(fake.attempts().is_empty());
 

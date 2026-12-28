@@ -70,7 +70,7 @@ macro_rules! column_common_builders {
                 self.column.narrow_hidden = true;
                 self
             }
-            /// 本列吃掉剩余宽度。
+            /// 本列占满剩余宽度。
             pub fn grow(mut self) -> Self {
                 self.column.grow = true;
                 self

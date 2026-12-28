@@ -232,7 +232,7 @@ async fn query_funnel_supports_cross_table_subquery_chunked_in_short_circuit_and
     let db = Database::connect("sqlite::memory:").await.unwrap();
     schema(&db).await;
     // 模拟「用户(notes) -> 订单(note_orders) -> 商品(products)」多表漏斗：
-    // 在 notes 列表的 UI 上按商品 SKU 筛用户，底层跨表 EXISTS 与异步漏斗短路，且租户 DataScope 始终外层 AND 兜底。
+    // 在 notes 列表的 UI 上按商品 SKU 筛用户，底层跨表 EXISTS 与异步漏斗短路，且租户 DataScope 始终在外层 AND。
     db.execute_unprepared(
         "CREATE TABLE note_orders (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL, sku TEXT NOT NULL);
          INSERT INTO note_orders (id, note_id, sku) VALUES (1, 1, 'SKU-GOLD'), (2, 2, 'SKU-SILVER'), (3, 3, 'SKU-GOLD');",

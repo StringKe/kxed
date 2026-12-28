@@ -247,7 +247,7 @@ async fn multi_column_sort_url_events_headers_and_stable_memory_order() {
     let (_, query) = url.split_once('?').expect("query");
     let reloaded = make_state(Some(query), caps).await;
     let keys: Vec<&str> = reloaded.records().iter().map(|r| r.key()).collect();
-    // Alpha first (score 30 rows 3,4 keep stable input order, then score 10 row 1), then Beta row 2.
+    // Alpha 在前（score 30 的第 3、4 行保持输入顺序，然后是 score 10 的第 1 行），之后是 Beta 的第 2 行。
     assert_eq!(keys, ["3", "4", "1", "2"]);
 
     let html = render_html(
@@ -266,7 +266,7 @@ async fn multi_column_sort_url_events_headers_and_stable_memory_order() {
     );
     assert!(html.contains("data-kxed-multi-sort-url="), "{html}");
 
-    // Removing secondary sort returns to single-column sort and hides priority badge.
+    // 去掉次排序列后回到单列排序，并隐藏优先级角标。
     let mut single = reloaded.clone();
     single.apply_event(&update(&sort_target, json!({"$multi": "score"})));
     assert_eq!(single.query().sorts(), &[TableSort::ascending("team")]);

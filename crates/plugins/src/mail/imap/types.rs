@@ -96,7 +96,6 @@ impl ImapIdleCancel {
         }
     }
 
-    /// 是否已触发取消。
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::SeqCst)
     }

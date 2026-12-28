@@ -216,7 +216,7 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         }
         let before_hits = hits.load(Ordering::SeqCst);
 
-        // 1. 重复头与纯空白头必须返回 400 且不触发 handler。
+        // 重复头与纯空白头必须返回 400 且不触发 handler。
         let mut dup = post_req("/ops", &key, payload_a.clone());
         dup.headers_mut()
             .append("idempotency-key", HeaderValue::from_str(&key).unwrap());
@@ -228,7 +228,7 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         assert_eq!(blank_resp.0, StatusCode::BAD_REQUEST, "seed={seed}");
         assert_eq!(hits.load(Ordering::SeqCst), before_hits, "seed={seed}");
 
-        // 2. 5xx 旁路释放占坑，随后同键重试成功。
+        // 5xx 旁路释放处理中标记，随后同键重试成功。
         if test_5xx {
             fail_next.store(true, Ordering::SeqCst);
             let err_resp = send_resp(&router, post_req("/ops", &key, payload_a.clone())).await;
@@ -237,7 +237,7 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         }
         let expected_after_first = hits.load(Ordering::SeqCst) + 1;
 
-        // 3. 首次成功执行 + 完成重放 + 指纹冲突 409。
+        // 首次成功执行 + 完成重放 + 指纹冲突 409。
         let first = send_resp(&router, post_req("/ops", &key, payload_a.clone())).await;
         assert_eq!(first.0, StatusCode::CREATED, "seed={seed}");
         assert_eq!(first.1.as_deref(), Some("false"), "seed={seed}");
@@ -256,7 +256,7 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         assert!(conflict.3.contains("idempotency_conflict"), "seed={seed}");
         assert_eq!(hits.load(Ordering::SeqCst), expected_after_first);
 
-        // 4. 预写入 v1 缓存记录（in_flight:v1: 与 done:v1:），滚动升级期间绝不返回 503 且省略 operation_id 头。
+        // 预写入 v1 缓存记录（in_flight:v1: 与 done:v1:），滚动升级期间不返回 503 且省略 operation_id 头。
         let v1_in_flight_key = format!("v1-in-{seed:x}");
         let fp = request_fingerprint(&Method::POST, "/ops", payload_a.as_bytes());
         cache
@@ -305,7 +305,7 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         assert_eq!(v1_done_resp.3, "legacy-v1", "seed={seed}");
     }
 
-    // 5. 并发在途占坑：第二个请求收到 409 与同一 operation_id。
+    // 并发在途请求：第二个请求收到 409 与同一 operation_id。
     let entered = Arc::new(Notify::new());
     let release = Arc::new(Notify::new());
     let (e, r) = (entered.clone(), release.clone());

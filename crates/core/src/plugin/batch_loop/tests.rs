@@ -124,7 +124,7 @@ async fn stop_finishes_current_batch_without_starting_another() {
     assert!(!task.is_finished());
     assert_eq!(drain.in_flight(), 1);
 
-    // 放行当前批次后立即退出，绝不再进入第 2 轮。
+    // 放行当前批次后立即退出，不再进入第 2 轮。
     finish_gate.notify_one();
     tokio::time::timeout(EVENT_LIMIT, task)
         .await

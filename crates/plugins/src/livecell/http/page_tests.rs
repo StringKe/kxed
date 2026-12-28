@@ -152,7 +152,7 @@ async fn active_session_page_limit_returns_429_with_retry_after_never_413() {
     let session_cookie = format!("kxed_livecell_session={}", p1.session);
     assert_eq!(session_value(&session_cookie), p1.session);
 
-    // 浏览器 HTML 请求真正超限时返回 429 + Retry-After，文案清晰提示稍后重试，绝非 413「页面无法打开」。
+    // 浏览器 HTML 请求真正超限时返回 429 + Retry-After，文案提示稍后重试，不是 413「页面无法打开」。
     let html_resp = router
         .clone()
         .call_oneshot(

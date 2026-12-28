@@ -198,7 +198,6 @@ impl IdentityService {
         self.issue_session(&user, session_opts).await
     }
 
-    /// 重命名指定 Passkey 标签。
     pub async fn rename_passkey(
         &self,
         user_id: i64,

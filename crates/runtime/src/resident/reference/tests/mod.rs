@@ -131,7 +131,7 @@ fn no_retry() -> ResidentCallRetry {
     }
 }
 
-/// 对端首次返回 `NotOwner`、第二次返回正常结果，验证框架自动消化成员变更收敛窗口内的瞬时不可用。
+/// 对端首次返回 `NotOwner`、第二次返回正常结果，验证框架自动重试，渡过成员变更收敛窗口内的瞬时不可用。
 struct NotOwnerThenOk {
     calls: Arc<AtomicUsize>,
 }

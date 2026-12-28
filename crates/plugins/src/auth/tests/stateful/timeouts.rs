@@ -116,7 +116,7 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
     let elapsed = started.elapsed();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(response.headers()["retry-after"], "1");
-    // 快侧是 1s 的 operation_timeout，慢侧是卡住的存储一直不返回，由 EVENT_LIMIT 兜底。
+    // 快侧是 1s 的 operation_timeout，慢侧是卡住的存储一直不返回，按 EVENT_LIMIT 计。
     let bound = kxed_core::testing::geometric_midpoint(
         Duration::from_secs(1),
         kxed_core::testing::EVENT_LIMIT,

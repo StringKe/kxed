@@ -306,7 +306,7 @@ mod tests {
         assert!(source.next().unwrap() > issued);
     }
 
-    /// INV-03a 回归保护：恰好处于 MAX_FENCE_LEAD_SECS 边界且低 32 位全 1 的前任 fence 被拒收，防止本机下次发放自触发 runaway。
+    /// 恰好处于 MAX_FENCE_LEAD_SECS 边界且低 32 位全 1 的前任 fence 被拒收，防止本机下次发放自触发 runaway。
     #[test]
     fn boundary_observe_with_carry_into_next_second_is_rejected() {
         let now: u64 = 1_796_000_000;
@@ -321,7 +321,7 @@ mod tests {
         assert!(next > safe_boundary);
     }
 
-    /// INV-03b 回归保护：observe_at 拒绝 u64::MAX，防止高水位饱和破坏严格递增不变量。
+    /// observe_at 拒绝 u64::MAX，防止高水位饱和破坏严格递增不变量。
     #[test]
     fn u64_max_observe_is_rejected_preserving_strict_monotonicity() {
         let now = u64::from(u32::MAX);

@@ -29,7 +29,7 @@ pub(crate) struct WorkItem {
     pub context_deadline: Option<SystemTime>,
     pub retry: RetryPolicy,
     pub idempotency_key: Option<IdempotencyKey>,
-    /// 随 `WorkItem` 进入重试队列，确保后续重试沿用同一亲和路由。
+    /// 随 `WorkItem` 进入重试队列，使后续重试沿用同一亲和路由。
     pub affinity: Option<TaskAffinity>,
     pub result_limit: usize,
     pub attempt: u32,

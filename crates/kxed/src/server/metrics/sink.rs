@@ -28,13 +28,12 @@ pub(crate) fn install_sink(sink: Arc<dyn MetricSink>) {
     ACTIVE_SINK.store(Some(Arc::new(sink)));
 }
 
-/// 卸载当前可插拔指标下游。
 #[cfg(feature = "otel")]
 pub(crate) fn uninstall_sink() {
     ACTIVE_SINK.store(None);
 }
 
-/// 统一 HTTP 请求进入埋点；返回是否向可插拔下游计入了在途数，析构时据此对称减回。
+/// HTTP 请求进入埋点；返回是否向可插拔下游计入了在途数，析构时据此对称减回。
 pub(crate) fn record_http_started(method: &Method) -> bool {
     let guard = ACTIVE_SINK.load();
     let Some(sink) = guard.as_ref() else {
@@ -44,7 +43,6 @@ pub(crate) fn record_http_started(method: &Method) -> bool {
     true
 }
 
-/// 统一 HTTP 请求结束埋点。
 pub(crate) fn record_http_finished(method: &Method) {
     if let Some(sink) = ACTIVE_SINK.load().as_ref() {
         sink.on_http_request_finished(method);

@@ -260,7 +260,7 @@ pub(super) fn base_at<'a>(state: &'a Value, store: &Value, segments: &[&str]) ->
     base
 }
 
-/// 路径途中的每个数组下标都指向 store 里已有的元素。不成立时写入会在已有数组里补齐空元素，过期按钮因此能让已删除的条目以空对象复活。
+/// 路径途中的每个数组下标是否都指向 store 里已有的元素。不成立时写入会在已有数组里补齐空元素，过期按钮因此能把已删除的条目写回成空对象。
 pub(super) fn indices_exist(store: &Value, segments: &[&str]) -> bool {
     let mut current = Some(store);
     for segment in segments {

@@ -1,4 +1,5 @@
-//! 最小 HTTP/1.1 客户端：orchestrator 只需要 `POST /counter/{id}`、`POST /read/{id}`、`POST /block/{id}`、`POST /release/{id}`、`GET /slow`、`GET /stored/{id}`、`GET /probe`、`GET /readyz` 与 `GET /metrics`，不引入完整 HTTP client 依赖。
+//! 最小 HTTP/1.1 客户端：orchestrator 只向被测进程的少数固定端点发 GET 与 POST，
+//! 不引入完整 HTTP client 依赖。
 
 use std::net::SocketAddr;
 use std::time::Duration;

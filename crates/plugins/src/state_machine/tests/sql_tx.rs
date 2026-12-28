@@ -23,7 +23,7 @@ async fn sql_external_transaction_rolls_back_and_commits_atomically() {
         .await
         .unwrap();
 
-    // 1. 在外部事务中流转并回滚：状态与业务表必须同时回滚，且回调未执行。
+    // 在外部事务中流转并回滚：状态与业务表必须同时回滚，且回调未执行。
     let tx = db.begin().await.unwrap();
     tx.execute_unprepared("INSERT INTO demo_orders (id, status) VALUES ('tx-ord-1', 'pending')")
         .await
@@ -40,7 +40,7 @@ async fn sql_external_transaction_rolls_back_and_commits_atomically() {
     assert_eq!(after_rollback.state, OrderState::Draft);
     assert_eq!(after_rollback.version, 0);
 
-    // 2. 重新开启事务提交，并在 commit 后触发异步回调。
+    // 重新开启事务提交，并在 commit 后触发异步回调。
     let tx = db.begin().await.unwrap();
     tx.execute_unprepared("INSERT INTO demo_orders (id, status) VALUES ('tx-ord-1', 'pending')")
         .await

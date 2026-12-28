@@ -158,7 +158,7 @@ impl PanicDispatcher {
     }
 }
 
-/// 后台 panic 报告句柄：可显式同步刷盘与读取队列满丢弃计数。
+/// 后台 panic 报告句柄：可等待已入队的报告处理完，可读取队列满丢弃计数。
 pub struct PanicHookGuard {
     dispatcher: PanicDispatcher,
     drop_flush_timeout: Duration,

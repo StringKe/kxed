@@ -47,7 +47,6 @@ impl UrlBuilder {
         self
     }
 
-    /// 返回当前协议名。
     pub fn scheme_str(&self) -> Option<&str> {
         self.scheme.as_deref()
     }
@@ -76,7 +75,6 @@ impl UrlBuilder {
         self
     }
 
-    /// 返回用户名（若已设置）。
     pub fn username_str(&self) -> Option<&str> {
         self.username.as_deref()
     }
@@ -115,13 +113,11 @@ impl UrlBuilder {
         self.host.as_deref()
     }
 
-    /// 设置显式端口。
     pub fn port(mut self, port: u16) -> Self {
         self.port = Some(port);
         self
     }
 
-    /// 清除显式端口。
     pub fn clear_port(mut self) -> Self {
         self.port = None;
         self
@@ -144,7 +140,6 @@ impl UrlBuilder {
         self
     }
 
-    /// 返回当前路径字符串。
     pub fn path_str(&self) -> &str {
         &self.path
     }
@@ -238,7 +233,6 @@ impl UrlBuilder {
             .collect()
     }
 
-    /// 清空全部查询参数。
     pub fn clear_query(mut self) -> Self {
         self.query.clear();
         self
@@ -262,7 +256,6 @@ impl UrlBuilder {
         self.hash.as_deref()
     }
 
-    /// 清空锚点。
     pub fn clear_hash(mut self) -> Self {
         self.hash = None;
         self

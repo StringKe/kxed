@@ -158,7 +158,7 @@ async fn half_open_too_large_returns_probe_slot_and_allows_immediate_recovery() 
     assert!(matches!(err, HttpClientError::TooLarge { .. }));
     assert_eq!(breaker.state("flaky"), CircuitState::HalfOpen);
 
-    // 紧接着的正常请求应立即获得探测名额并关闭熔断器，而非被 200ms 锁死。
+    // 紧接着的正常请求应立即获得探测名额并关闭熔断器，不能因名额未归还而收到 200ms 等待建议。
     let text = http
         .get("https://flaky.example/ok")
         .with_circuit_breaker(Arc::clone(&breaker), "flaky")

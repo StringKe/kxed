@@ -128,7 +128,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         }
     }
 
-    // 在纯 SSO Cookie 状态下继续执行 POST /account/tokens 签发与 POST /account/tokens/revoke 吊销闭环
+    // 只带无状态 SSO Cookie 时，POST /account/tokens 签发与 POST /account/tokens/revoke 吊销都要成功
     let tokens_get = browser.get("/account/tokens").await;
     assert_eq!(tokens_get.status, StatusCode::OK, "{}", tokens_get.html);
     let csrf = tokens_get.csrf();

@@ -1,4 +1,4 @@
-//! 统一请求画像插件：集成离线 IP 地理/ASN 查询（`client-meta-ip`）与 User-Agent / Client Hints 设备识别（`client-meta-device`），
+//! 请求画像插件：集成离线 IP 地理/ASN 查询（`client-meta-ip`）与 User-Agent / Client Hints 设备识别（`client-meta-device`），
 //! 并通过共享远程热更新引擎（`client-meta-update`）对 MMDB 与设备规则快照提供原子热替换。
 
 mod config;

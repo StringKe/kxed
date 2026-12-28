@@ -1,6 +1,6 @@
 //! 脱敏密码/密钥输入组件：新建态作为密码框收集密钥；编辑态检测到已有密文/标记时显示脱敏占位
-//! （绝不把明文或密文回显进 HTML `value`），用户留空或未改动提交时 `dehydrate` 自动归一为 `Value::Null`，
-//! 与 `fly::FormData::opt_secret` 及 `kxed::crypto::encrypt_secret` / `AppKeyRing` 无缝衔接。
+//! （不把明文或密文回显进 HTML `value`），用户留空或未改动提交时 `dehydrate` 归一为 `Value::Null`，
+//! 可直接配合 `fly::FormData::opt_secret` 及 `kxed::crypto::encrypt_secret` / `AppKeyRing`。
 
 use super::text_input::reveal_button;
 use crate::sdui::schema::{
@@ -12,7 +12,7 @@ use crate::sdui::{AttrBagExt, RenderSink, view};
 use serde_json::Value;
 
 /// 标记编辑态「该记录已配置密钥」的标准哨兵字符串。
-/// 业务在编辑页 `record_value` / `mount_form` 中写入它即可触发脱敏占位，绝不暴露密文或明文。
+/// 业务在编辑页 `record_value` / `mount_form` 中写入它即可触发脱敏占位，不暴露密文或明文。
 pub const SECRET_EXISTING_SENTINEL: &str = "__kxed_secret_existing__";
 
 /// 默认脱敏掩码串，若误提交也会在 `dehydrate` 与 `FormData::opt_secret` 中按「保持不变」跳过。
@@ -133,7 +133,7 @@ impl SecretInput {
             .id(&prepared.name)
             .attr("type", "password")
             .name(&prepared.name)
-            // 安全不变量：绝不把已有密文或明文回显进 HTML value 属性。
+            // 安全不变量：不把已有密文或明文回显进 HTML value 属性。
             .attr("value", "")
             .attr("autocomplete", self.autocomplete.get(&ctx));
         if existing {

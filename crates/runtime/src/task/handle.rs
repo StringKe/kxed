@@ -6,7 +6,6 @@ use crate::task::{
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
 
-/// 任务完整终态读取结果类型。
 pub type TaskResult<T> =
     Result<Arc<TaskOutcome<<T as TaskSpec>::Output, <T as TaskSpec>::Error>>, ResultReadError>;
 
@@ -26,7 +25,6 @@ impl<T: TaskSpec> TaskHandle<T> {
         self.id
     }
 
-    /// 查询任务当前运行状态。
     pub async fn status(&self) -> Result<TaskStatus, TaskStatusError> {
         self.control.status().await
     }
@@ -42,7 +40,6 @@ impl<T: TaskSpec> TaskHandle<T> {
         self.control.result().await
     }
 
-    /// 请求取消该任务。
     pub async fn cancel(&self) -> Result<CancelOutcome, TaskControlError> {
         self.control.cancel().await
     }

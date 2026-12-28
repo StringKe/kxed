@@ -1,4 +1,4 @@
-//! 场景 3：自由组合 `PageContract` 页面（工具/检索页、纯只读页、`PageGrid`、权限隐藏、403/503 与事件/查询撤销）。
+//! 自由组合 `PageContract` 页面（工具/检索页、纯只读页、`PageGrid`、权限隐藏、403/503 与事件/查询撤销）。
 
 use super::admin_panel;
 use crate::fly::dashboard::TableWidget;
@@ -328,7 +328,7 @@ async fn composed_tool_page_merges_state_routes_events_and_enforces_revocation()
         .register(&runtime)
         .expect("register composed pages");
 
-    // 1. 纯只读页（Infolist + FlyTable，无表单）正常展示且侧栏包含可访问的工具页。
+    // 纯只读页（Infolist + FlyTable，无表单）正常展示且侧栏包含可访问的工具页。
     let domains = runtime
         .test("/admin/domains", Viewer::authenticated("alice"))
         .await
@@ -341,7 +341,7 @@ async fn composed_tool_page_merges_state_routes_events_and_enforces_revocation()
         "{domains_html}"
     );
 
-    // 2. 自由组合工具页：状态合并、.live() 回调、不带离开确认、计算结果、PageGrid、分页与页头动作。
+    // 自由组合工具页：状态合并、.live() 回调、不带离开确认、计算结果、PageGrid、分页与页头动作。
     let mut tool = runtime
         .test("/admin/lookup-tool", Viewer::authenticated("alice"))
         .await
@@ -386,14 +386,13 @@ async fn composed_tool_page_merges_state_routes_events_and_enforces_revocation()
     assert!(after.contains("alina"), "{after}");
     assert!(!after.contains("charlie"), "{after}");
 
-    // 页头动作与只读查询正常工作。
     tool.call("$resource.action.ping", []).await.unwrap();
     assert_eq!(header_runs.load(Ordering::SeqCst), 1);
     let q = tool.query("check", []).await.unwrap();
     assert_eq!(q.returns, [json!({ "ok": true })]);
     assert_eq!(gate.query_calls.load(Ordering::SeqCst), 1);
 
-    // 3. 权限撤销：侧栏隐藏 + 已打开页事件拒权清空并返 403 + query 拦截 + 直接挂载 403。
+    // 权限撤销：侧栏隐藏 + 已打开页事件拒权清空并返 403 + query 拦截 + 直接挂载 403。
     gate.allowed.store(false, Ordering::SeqCst);
     let nav_check = runtime
         .test("/admin/domains", Viewer::authenticated("alice"))
@@ -423,7 +422,7 @@ async fn composed_tool_page_merges_state_routes_events_and_enforces_revocation()
         .expect("mount renders standardized 403 result view");
     assert!(direct_403.html().contains("data-status=\"403\""));
 
-    // 4. 权限后端可重试异常：导航挂载返回 503。
+    // 权限后端可重试异常：导航挂载返回 503。
     gate.retryable_err.store(true, Ordering::SeqCst);
     let err_503 = runtime
         .mount("/admin/lookup-tool", None, Viewer::authenticated("alice"))

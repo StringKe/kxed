@@ -207,7 +207,7 @@ async fn tidb_register_merges_session_reads_verified_by_statements_summary() {
     observer.close().await.unwrap();
 }
 
-/// 同连接交错 A/B 实测：对比旧两步 SELECT 与合并单步 SELECT 的本机 TiDB 登记耗时（P50/P99）。
+/// 同连接交错 A/B 实测：对比两步 SELECT 与合并单步 SELECT 的本机 TiDB 登记耗时（P50/P99）。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB test database"]
 async fn tidb_register_merged_vs_two_step_latency() {

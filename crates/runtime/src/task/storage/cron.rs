@@ -33,7 +33,6 @@ impl CronAdmission {
     }
 }
 
-/// 存储中的 Cron 周期计划快照。
 #[derive(Clone)]
 pub struct StoredCronSchedule {
     pub admission: CronAdmission,

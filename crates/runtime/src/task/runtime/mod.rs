@@ -100,7 +100,7 @@ pub(crate) struct RuntimeShared {
     scheduled: Mutex<ScheduledQueue>,
     retry: Mutex<RetryQueue>,
     running: Mutex<HashMap<TaskId, Arc<Entry>>>,
-    /// 暂存已弹出延时队列、正等待推入就绪队列的条目，确保调度器异常退出时退出守卫仍能结算它。
+    /// 暂存已弹出延时队列、正等待推入就绪队列的条目，让调度器异常退出时退出守卫仍能结算它。
     promoting: Mutex<Option<Arc<Entry>>>,
     linked: Mutex<Vec<Arc<Entry>>>,
     entries: Mutex<HashMap<TaskId, Weak<Entry>>>,

@@ -8,14 +8,14 @@ use crate::sdui::{Modal, RenderOperation, TextInput, Viewer, modal_field};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-/// 审阅项 1：`fill_from_record` 弹窗里取值顺序必须是 store -> record -> 初始值。
+/// `fill_from_record` 弹窗里取值顺序必须是 store -> record -> 初始值。
 /// 分别覆盖：记录非空、记录为 null、store 已改写、store 已清空，全部同时断言渲染与提交。
 #[tokio::test]
 async fn fill_from_record_modal_prefers_record_value_over_declared_default() {
     const RETAG: &str = "$resource.action.retag";
     let kind_path = modal_field(&format!("{RETAG}:1"), "kind");
 
-    // 1) 记录值非空（second）：渲染显示 Second，提交保持 second，不被初始值 first 覆盖。
+    // 记录值非空（second）：渲染显示 Second，提交保持 second，不被初始值 first 覆盖。
     let drafts = Drafts::seed();
     drafts.data().rows[0]["kind"] = json!("second");
     let runtime = runtime_for(&drafts);
@@ -37,7 +37,7 @@ async fn fill_from_record_modal_prefers_record_value_over_declared_default() {
     assert_eq!(field_errors(reply), Vec::<String>::new());
     assert_eq!(drafts.data().actions, [json!({"kind": "second"})]);
 
-    // 2) 记录值为 null：渲染回退初始值 First，提交也收到 first。
+    // 记录值为 null：渲染回退初始值 First，提交也收到 first。
     let drafts = Drafts::seed();
     drafts.data().rows[0]["kind"] = Value::Null;
     let runtime = runtime_for(&drafts);
@@ -59,7 +59,7 @@ async fn fill_from_record_modal_prefers_record_value_over_declared_default() {
     assert_eq!(field_errors(reply), Vec::<String>::new());
     assert_eq!(drafts.data().actions, [json!({"kind": "first"})]);
 
-    // 3) store 已改写（记录 second，用户改选 first）：渲染显示 First，提交 first。
+    // store 已改写（记录 second，用户改选 first）：渲染显示 First，提交 first。
     let drafts = Drafts::seed();
     drafts.data().rows[0]["kind"] = json!("second");
     let runtime = runtime_for(&drafts);
@@ -86,7 +86,7 @@ async fn fill_from_record_modal_prefers_record_value_over_declared_default() {
     assert_eq!(field_errors(reply), Vec::<String>::new());
     assert_eq!(drafts.data().actions, [json!({"kind": "first"})]);
 
-    // 4) store 已清空（记录 second，用户清空写空串）：渲染不显示 First/Second，提交空串。
+    // store 已清空（记录 second，用户清空写空串）：渲染不显示 First/Second，提交空串。
     let drafts = Drafts::seed();
     drafts.data().rows[0]["kind"] = json!("second");
     let runtime = runtime_for(&drafts);
@@ -114,7 +114,7 @@ async fn fill_from_record_modal_prefers_record_value_over_declared_default() {
     assert_eq!(drafts.data().actions, [json!({"kind": ""})]);
 }
 
-/// 审阅项 2：页面字段带初始值时，同一 Schema 内未换过记录根的 `fill_from_record` 弹窗不能把页面 store 当成行记录。
+/// 页面字段带初始值时，同一 Schema 内未换过记录根的 `fill_from_record` 弹窗不能把页面 store 当成行记录。
 #[test]
 fn page_field_default_does_not_leak_into_same_schema_fill_from_record_modal() {
     let schema = Schema::new()
@@ -148,7 +148,7 @@ fn page_field_default_does_not_leak_into_same_schema_fill_from_record_modal() {
     );
 }
 
-/// 审阅项 3：多轮嵌套条件分区内的声明初始值在渲染、校验、提交三处一致生效。
+/// 多轮嵌套条件分区内的声明初始值在渲染、校验、提交三处一致生效。
 #[test]
 fn nested_conditional_sections_resolve_multi_round_declared_defaults() {
     let schema = Schema::new()
@@ -204,7 +204,7 @@ fn nested_conditional_sections_resolve_multi_round_declared_defaults() {
     );
 }
 
-/// 审阅项 4：显式 `.field(..)` 覆盖派生字段时保留被替换派生条目的声明初始值。
+/// 显式 `.field(..)` 覆盖派生字段时保留被替换派生条目的声明初始值。
 #[test]
 fn explicit_field_override_preserves_derived_default() {
     let schema = Schema::new().component(Select::make("kind").value("first").options([
@@ -219,7 +219,7 @@ fn explicit_field_override_preserves_derived_default() {
     assert_eq!(dehydrator.apply(&json!({})), json!({"kind": "first"}));
 }
 
-/// 第三轮审阅项 2：`for_record` 换根后重置 `defaults_merged`，嵌套在已有外层补值的 Schema 中的按记录子表单仍能补齐初始值并驱动联动。
+/// `for_record` 换根后重置 `defaults_merged`，嵌套在已有外层补值的 Schema 中的按记录子表单仍能补齐初始值并驱动联动。
 #[test]
 fn for_record_resets_defaults_merged_for_nested_record_form() {
     use crate::sdui::RenderSink;

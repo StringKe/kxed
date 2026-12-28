@@ -10,7 +10,7 @@ const MIN_CODE_LEN: usize = 2;
 const MAX_CODE_LEN: usize = 8;
 const DEFAULT_CUSTOM_DECIMALS: u8 = 2;
 
-/// 币种标识（值拷贝、零堆分配）：内置全量活跃 ISO 4217 币种与常见稳定币，并支持 2–8 位合法自定义币种码。
+/// 币种标识（值拷贝、零堆分配）：内置全量活跃 ISO 4217 币种与常见稳定币，并支持 2 到 8 位合法自定义币种码。
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Currency {
     code: [u8; MAX_CODE_LEN],
@@ -18,7 +18,7 @@ pub struct Currency {
 }
 
 impl Currency {
-    /// 编译期由合法大写 ASCII 币种码构造 `Currency`（长度 2–8，仅允许 `A-Z` 与 `0-9`）。
+    /// 编译期由合法大写 ASCII 币种码构造 `Currency`（长度 2 到 8，仅允许 `A-Z` 与 `0-9`）。
     pub const fn from_static(code: &str) -> Self {
         let bytes = code.as_bytes();
         assert!(
@@ -42,7 +42,7 @@ impl Currency {
         }
     }
 
-    /// 标准化大写币种代码（ISO 4217、稳定币或 2–8 位自定义代码）。
+    /// 标准化大写币种代码（ISO 4217、稳定币或 2 到 8 位自定义代码）。
     pub const fn code(&self) -> &str {
         let slice = self.code.split_at(self.len as usize).0;
         match std::str::from_utf8(slice) {

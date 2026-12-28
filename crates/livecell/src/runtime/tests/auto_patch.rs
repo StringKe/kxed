@@ -180,7 +180,7 @@ async fn notes_form_sequence_emits_incremental_patches_with_tiny_payloads() {
         "full page HTML should be realistic size"
     );
 
-    // Step 1: empty submit -> aria-invalid + data-kxed-unsaved + validation error block + status text
+    // 步骤 1：空提交，出现 aria-invalid、data-kxed-unsaved 和校验错误块，更新状态文字
     let step1 = runtime
         .handle(call_msg(&mounted, "submit_empty", 0, json!({})), &viewer)
         .await
@@ -206,7 +206,7 @@ async fn notes_form_sequence_emits_incremental_patches_with_tiny_payloads() {
         "step 1 patch ({f1_bytes} B) must be much smaller than full HTML ({full_html_bytes} B)"
     );
 
-    // Step 2: edit title -> updates value, removes aria-invalid, clears error block, updates status
+    // 步骤 2：编辑标题，更新 value，移除 aria-invalid，清掉错误块，更新状态文字
     let step2 = runtime
         .handle(
             call_msg(
@@ -244,7 +244,7 @@ async fn notes_form_sequence_emits_incremental_patches_with_tiny_payloads() {
         "step 2 patch ({f2_bytes} B) must be much smaller than full HTML ({full_html_bytes} B)"
     );
 
-    // Step 3: save -> removes data-kxed-unsaved, updates form class & status text
+    // 步骤 3：保存，移除 data-kxed-unsaved，更新表单 class 与状态文字
     let step3 = runtime
         .handle(call_msg(&mounted, "save", 2, json!({})), &viewer)
         .await

@@ -229,7 +229,7 @@ async fn sqlite_single_expired_event_in_middle_reports_lagged_without_skipping()
         vec![2, 3]
     );
 
-    // 手动将序号 2 设为过期：绝不能静默跳号返回 [3]，必须立即返回 events=[] 且 lagged=true。
+    // 手动将序号 2 设为过期：不能静默跳号返回 [3]，必须立即返回 events=[] 且 lagged=true。
     let storage_topic = push.scoped_topic("room.gap");
     let expire_sql = format!(
         "UPDATE {} SET expires_at = ? WHERE topic = ? AND seq = 2",
@@ -416,7 +416,7 @@ async fn plugin_with_custom_store_and_custom_table_prefix() {
     use kxed_runtime::procedure::SharedReliablePush;
     use std::sync::Arc;
 
-    // 1) 自定义 store 优先使用，即使配置为 database 且未注册 SeaOrmPlugin。
+    // 自定义 store 优先使用，即使配置为 database 且未注册 SeaOrmPlugin。
     let custom = Arc::new(MemoryPush::new(16, Duration::from_secs(60)));
     let repo = ConfigLoader::testing()
         .with_override("reliable_push.backend", "database")
@@ -456,7 +456,7 @@ async fn plugin_with_custom_store_and_custom_table_prefix() {
     assert_eq!(from_custom.events.len(), 1);
     manager.shutdown().await.unwrap();
 
-    // 2) 非法前缀在 check_config 阶段直接拒绝。
+    // 非法前缀在 check_config 阶段直接拒绝。
     let invalid_repo = ConfigLoader::testing().load().unwrap();
     let probe = kxed_core::plugin::ProcessLocalProbe::new(invalid_repo, Vec::new());
     let err = kxed_core::plugin::Plugin::check_config(

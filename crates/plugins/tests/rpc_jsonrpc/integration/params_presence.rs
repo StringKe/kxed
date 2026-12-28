@@ -284,7 +284,7 @@ async fn require_params_field_interacts_cleanly_with_require_object_params_and_b
     );
     running.shutdown().await.unwrap();
 
-    // 组合 2：仅启用 require_object_params（保持既有零破坏语义：省略、null、数组均返 -32602）
+    // 组合 2：仅启用 require_object_params（省略、null、数组均返 -32602）
     let object_only = JsonRpcPlugin::new()
         .with_path("/obj-only")
         .with_require_object_params(true)

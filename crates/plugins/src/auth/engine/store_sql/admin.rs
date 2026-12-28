@@ -179,7 +179,7 @@ impl SqlEntityStore {
             AuthzError::Unavailable(format!("begin create_entity_unique tx failed: {err}"))
         })?;
         let entities = &self.tables.entities;
-        // 事务内先做大小写不敏感查重（含软删占坑行），兜底区分大小写排序规则（如 TiDB utf8mb4_bin / SQLite）。
+        // 事务内先做大小写不敏感查重（含软删除行），使区分大小写的排序规则（如 TiDB utf8mb4_bin / SQLite）下也能查出重复。
         let check_sql = format!(
             "SELECT 1 AS hit FROM {entities} WHERE entity_type = {} AND LOWER(entity_id) = LOWER({}) LIMIT 1",
             Self::placeholder(backend, 1),

@@ -32,7 +32,7 @@ async fn resource_server_layer_validates_jwt_opaque_scope_audience_and_revocatio
         )
         .layer(OAuthResourceLayer::new(verifier));
 
-    // 1. 缺失 Bearer 返 401 + RFC 9728 resource_metadata
+    // 缺失 Bearer 返 401 + RFC 9728 resource_metadata
     let (st, headers, _) = send_get(&protected, "/mcp/tools", None).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
     let www = headers.get(WWW_AUTHENTICATE).unwrap().to_str().unwrap();
@@ -41,7 +41,7 @@ async fn resource_server_layer_validates_jwt_opaque_scope_audience_and_revocatio
         "resource_metadata=\"https://idp.example.com/.well-known/oauth-protected-resource\""
     ));
 
-    // 2. 伪造 alg=none JWT 严拒
+    // 伪造的 alg=none JWT 被拒绝
     let forged_hdr = URL_SAFE_NO_PAD.encode(r#"{"alg":"none","typ":"at+jwt"}"#);
     let forged_body = URL_SAFE_NO_PAD.encode(
         r#"{"iss":"https://idp.example.com","sub":"attacker","aud":["https://api.example.com/mcp"],"exp":9999999999,"scope":"mcp:read"}"#,
@@ -50,7 +50,7 @@ async fn resource_server_layer_validates_jwt_opaque_scope_audience_and_revocatio
     let (st, _, _) = send_get(&protected, "/mcp/tools", Some(&forged)).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
 
-    // 3. 签发带 mcp:read 的 JWT access token -> 通过并提取主体与租户
+    // 签发带 mcp:read 的 JWT access token -> 通过并提取主体与租户
     let (st, _, body) = send_form(
         &h.router,
         "/oauth2/token",
@@ -69,7 +69,7 @@ async fn resource_server_layer_validates_jwt_opaque_scope_audience_and_revocatio
     let resp: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(resp["client_id"], "web-app");
 
-    // 4. 签发缺少 mcp:read 的 Opaque token -> 403 insufficient_scope
+    // 签发缺少 mcp:read 的 Opaque token -> 403 insufficient_scope
     let verifier_pkce = "resource-opaque-verifier-0123456789abcdefghijklmnop";
     let challenge = pkce_s256_challenge(verifier_pkce);
     let cb = "https://third.example.com/cb";
@@ -123,7 +123,7 @@ async fn resource_server_layer_validates_jwt_opaque_scope_audience_and_revocatio
             .contains("insufficient_scope")
     );
 
-    // 5. 撤销 JWT 后资源端立即拒绝
+    // 撤销 JWT 后资源端立即拒绝
     let (st, _, _) = send_form(
         &h.router,
         "/oauth2/revoke",

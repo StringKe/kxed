@@ -1,4 +1,4 @@
-//! 统一 Outbox 唤醒信号句柄：无 Redis 时走进程内 `Notify`，启用 `redis` 特性且存在 `RedisPool` 时自动附加 `RedisWakeupBus` 跨进程唤醒。
+//! Outbox 唤醒信号句柄：无 Redis 时走进程内 `Notify`，启用 `redis` 特性且存在 `RedisPool` 时自动附加 `RedisWakeupBus` 跨进程唤醒。
 
 #[cfg(any(feature = "domain-events", feature = "notify", feature = "search"))]
 use kxed_core::plugin::{PluginRun, PluginStopToken};
@@ -18,7 +18,7 @@ use super::wakeup::{RedisWakeupBus, run_redis_wakeup_bridge};
 ))]
 use crate::redis::RedisPool;
 
-/// 按 `AppConfig::effective_slug()` 派生统一的跨进程 Outbox 唤醒频道名：
+/// 按 `AppConfig::effective_slug()` 派生跨进程 Outbox 唤醒频道名：
 /// `kxed:pubsub:{slug}:{component}:wakeup`（未配置应用 slug/name 时使用 `default`）。
 pub fn wakeup_channel_name(slug: Option<&str>, component: &str) -> String {
     let scope = slug
@@ -28,7 +28,7 @@ pub fn wakeup_channel_name(slug: Option<&str>, component: &str) -> String {
     format!("kxed:pubsub:{scope}:{component}:wakeup")
 }
 
-/// 统一 Outbox 唤醒信号：同步触发本进程 `Notify`，并在接入 `RedisPlugin` 时以单飞异步方式广播跨进程唤醒。
+/// Outbox 唤醒信号：同步触发本进程 `Notify`，并在接入 `RedisPlugin` 时以单飞异步方式广播跨进程唤醒。
 #[cfg(any(feature = "domain-events", feature = "notify", feature = "search"))]
 #[derive(Clone, Debug)]
 pub(crate) struct OutboxWakeup {
@@ -94,7 +94,7 @@ impl OutboxWakeup {
         Arc::clone(&self.local)
     }
 
-    /// 触发本进程即时唤醒；若已绑定 `RedisPool`，同步以单飞合并模式异步发布到 Redis 频道，绝不阻塞业务路径。
+    /// 触发本进程即时唤醒；若已绑定 `RedisPool`，同步以单飞合并模式异步发布到 Redis 频道，不阻塞业务路径。
     pub(crate) fn trigger(&self) {
         #[cfg(feature = "redis")]
         if let Some((bus, _)) = &self.redis {

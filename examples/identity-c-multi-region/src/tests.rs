@@ -22,7 +22,7 @@ fn extract_cookie_pair(headers: &kxed::http::HeaderMap, name: &str) -> Option<St
 async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
     let app = start().await;
 
-    // 1. c_global 惰性创建游客并原地转正，保持同一个 user_id，且签发独立 Cookie kxed_sid_c_global。
+    // c_global 惰性创建游客并原地转正，保持同一个 user_id，且签发独立 Cookie kxed_sid_c_global。
     let guest_resp = app
         .client()
         .post("/global/auth/guest")
@@ -57,7 +57,7 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
         .await
         .assert_status(401);
 
-    // 2. 30 秒一次性 SessionTicket 签发与跨源换票，二次重放必须被拒绝。
+    // 30 秒一次性 SessionTicket 签发与跨源换票，二次重放必须被拒绝。
     let ticket_body: Value = app
         .client()
         .post("/global/auth/session/ticket")
@@ -90,7 +90,7 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
         .await
         .assert_status(401);
 
-    // 3. c_in 市场通过 OTP 验证码自动注册并签发独立 Cookie kxed_sid_c_in。
+    // c_in 市场通过 OTP 验证码自动注册并签发独立 Cookie kxed_sid_c_in。
     let otp_issued: Value = app
         .client()
         .post("/demo/otp/issue")
@@ -120,7 +120,7 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
     let in_user_1: Value = otp_resp.json();
     let in_user_id_1 = in_user_1["user"]["id"].as_str().unwrap().to_owned();
 
-    // 4. OAuth 双向 Login CSRF Cookie 校验：无 Cookie 被拒，带 Cookie 成功建号登录。
+    // OAuth 双向 Login CSRF Cookie 校验：无 Cookie 被拒，带 Cookie 成功建号登录。
     let oauth_start = app.client().get("/global/auth/oauth/google/start").await;
     oauth_start.assert_status(200);
     let csrf_cookie = extract_cookie_pair(oauth_start.headers(), "kxed_oauth_csrf_c_global")
@@ -169,8 +169,7 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
     assert_eq!(oauth_ok["user"]["realm_id"], "c_global");
     let _ = csrf_cookie;
 
-    // 5. 三档删除与恢复：
-    // 5a. c_global 邮箱注销后按 ReopenOriginalAfterCooldown 恢复原 user_id。
+    // c_global 邮箱注销后按 ReopenOriginalAfterCooldown 恢复原 user_id。
     app.client()
         .post("/global/auth/account/delete")
         .header("cookie", &global_cookie)
@@ -191,7 +190,7 @@ async fn multi_region_guest_upgrade_ticket_otp_oauth_and_delete_reopen() {
         .json();
     assert_eq!(reopened["user"]["id"].as_str().unwrap(), guest_user_id);
 
-    // 5b. c_in 手机号注销后按 AllowNewAccount 注册为全新 user_id。
+    // c_in 手机号注销后按 AllowNewAccount 注册为全新 user_id。
     app.client()
         .post("/in/auth/account/delete")
         .header("cookie", &in_cookie)

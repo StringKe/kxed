@@ -44,8 +44,8 @@ impl Builder {
         });
     }
 
-    /// 标题取第一个非空候选：块级声明 -> Builder 级动态兜底 -> 类型 label -> kind。
-    /// 类型 label 排在动态兜底之后，否则一条静态类型名会永远挡住按内容取名。
+    /// 标题取第一个非空候选：块级声明 -> Builder 级动态标题 -> 类型 label -> kind。
+    /// 类型 label 排在动态标题之后，否则一条静态类型名会一直挡住按内容取名。
     pub(super) fn block_title(
         &self,
         block: &BuilderBlock,

@@ -26,7 +26,6 @@ pub(super) fn valid_name(name: &str) -> bool {
             .any(|byte| byte == 0 || byte.is_ascii_whitespace())
 }
 
-/// 提交至持久化存储的任务接纳记录。
 #[derive(Clone)]
 pub struct TaskAdmission {
     pub id: TaskId,
@@ -75,7 +74,6 @@ pub struct TaskLease {
     pub generation: u64,
 }
 
-/// 持久化存储中的完整任务记录。
 #[derive(Clone)]
 pub struct StoredTask {
     pub admission: TaskAdmission,

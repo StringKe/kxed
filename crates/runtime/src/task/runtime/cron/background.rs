@@ -54,7 +54,7 @@ impl CronBackground {
         }
     }
 
-    /// 每拍心跳推进一批（至多 `cron_transfer_limit` 条）suspect，确保超出单批上限的记录持续得到处理。
+    /// 每拍心跳推进一批（至多 `cron_transfer_limit` 条）suspect，超出单批上限的记录留给后续心跳处理。
     pub fn on_heartbeat(&self, stalled: bool, shared: &Arc<RuntimeShared>, out: &mut Rounds) {
         if stalled {
             shared.cron.mark_all_suspect();

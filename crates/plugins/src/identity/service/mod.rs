@@ -68,7 +68,6 @@ pub struct IdentityService {
 }
 
 impl IdentityService {
-    /// 以指定存储后端、配置与 `AppKeyRing` 构造统一身份核心服务。
     pub fn new(
         store: SharedIdentityStore,
         config: IdentityConfig,

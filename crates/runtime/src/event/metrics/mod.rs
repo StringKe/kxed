@@ -129,7 +129,7 @@ pub(crate) struct EventMetrics {
     durable_skip_total: AtomicU64,
     handler_timeout_total: AtomicU64,
     handler_timeout_by_name: HashMap<&'static str, AtomicU64>,
-    // 按 name 标签的计数表的基数在进程启动时就被本机注册的 Event 名字集合钉死，远端发来的任意名字不会新增 series。
+    // 按 name 标签的计数表基数在进程启动时就由本机注册的 Event 名字集合固定，远端发来的任意名字不会新增 series。
     drop_by_name: HashMap<&'static str, AtomicU64>,
     durable_skip_by_name: HashMap<&'static str, AtomicU64>,
     handlers: HandlerCounters,

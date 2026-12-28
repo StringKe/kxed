@@ -1,4 +1,4 @@
-//! 按规范化请求 Host 分发到独立路由树：命中已注册 Host 只在该子树内匹配，绝不回退默认路由树。
+//! 按规范化请求 Host 分发到独立路由树：命中已注册 Host 只在该子树内匹配，不回退默认路由树。
 
 use super::host_pattern::HostPatternMatcher;
 use crate::AppErr;

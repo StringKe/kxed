@@ -52,7 +52,7 @@ async fn tidb_snapshot_active_and_leaked_states_reset_and_recover_zero_rtt() {
     let _metrics_guard = metrics::set_default_local_recorder(&counters);
     let pool = server.connect_pool(state.clone(), false, true).await;
 
-    // 1. 活跃 tidb_snapshot 期间归还：发送 SET SESSION tidb_snapshot = ''，不发 ROLLBACK 或 SELECT CAST。
+    // 活跃 tidb_snapshot 期间归还：发送 SET SESSION tidb_snapshot = ''，不发 ROLLBACK 或 SELECT CAST。
     let mut guard = state.enter_tidb_snapshot();
     let before = server.query_count();
     sea_orm::sqlx::raw_sql("SELECT 1")
@@ -67,7 +67,7 @@ async fn tidb_snapshot_active_and_leaked_states_reset_and_recover_zero_rtt() {
     guard.mark_clean();
     drop(guard);
 
-    // 2. 复位完毕后再次归还：恢复 0 条额外 SQL。
+    // 复位完毕后再次归还：恢复 0 条额外 SQL。
     let before = server.query_count();
     sea_orm::sqlx::raw_sql("SELECT 1")
         .fetch_one(&pool)
@@ -76,7 +76,7 @@ async fn tidb_snapshot_active_and_leaked_states_reset_and_recover_zero_rtt() {
     wait_idle(&pool).await;
     assert_eq!(server.queries_since(before), vec!["SELECT 1".to_owned()]);
 
-    // 3. 未 mark_clean 直接丢弃（模拟异常泄漏）：旧连接归还时复位并关闭，随后新建连接恢复 0 RTT。
+    // 未 mark_clean 直接丢弃（模拟异常泄漏）：旧连接归还时复位并关闭，随后新建连接恢复 0 RTT。
     let leaked = state.enter_tidb_snapshot();
     drop(leaked);
     let before = server.query_count();
@@ -115,7 +115,7 @@ async fn dropped_tx_cancelled_begin_writable_and_desync_preserve_safety_invarian
     let state = Arc::new(MysqlReleaseState::new());
     let pool = server.connect_pool(state.clone(), false, true).await;
 
-    // 1. 未提交事务直接 drop：should_flush 触发 ROLLBACK + 序号校验。
+    // 未提交事务直接 drop：should_flush 触发 ROLLBACK + 序号校验。
     let before = server.query_count();
     let tx = pool.begin().await.unwrap();
     drop(tx);
@@ -132,7 +132,7 @@ async fn dropped_tx_cancelled_begin_writable_and_desync_preserve_safety_invarian
             .all(|s| !s.to_ascii_uppercase().contains("SET TRANSACTION"))
     );
 
-    // 2. 被取消的 BEGIN：flush 检测到异步等待并触发 ROLLBACK + 序号校验。
+    // 被取消的 BEGIN：flush 检测到异步等待并触发 ROLLBACK + 序号校验。
     server.state.hold_begin.store(true, Ordering::Release);
     let before = server.query_count();
     let timed_out = tokio::time::timeout(CANCEL_BEGIN_AFTER, pool.begin()).await;
@@ -146,7 +146,7 @@ async fn dropped_tx_cancelled_begin_writable_and_desync_preserve_safety_invarian
         "{issued:?}"
     );
 
-    // 3. 回包错位校验（如健康检查 ping 超时取消）：mark_reply_sync_check 触发序号校验并关闭错位连接。
+    // 回包错位校验（如健康检查 ping 超时取消）：mark_reply_sync_check 触发序号校验并关闭错位连接。
     let counters = Counters::default();
     let _metrics_guard = metrics::set_default_local_recorder(&counters);
     server.state.corrupt_sequence.store(true, Ordering::Release);
@@ -162,7 +162,7 @@ async fn dropped_tx_cancelled_begin_writable_and_desync_preserve_safety_invarian
     );
     pool.close().await;
 
-    // 4. writable=true 且服务端 read_only=1：仅发 read_only 检查并关闭连接。
+    // writable=true 且服务端 read_only=1：仅发 read_only 检查并关闭连接。
     let ro_server = FakeMysqlServer::start("8.0.39").await;
     ro_server.state.read_only.store(1, Ordering::Release);
     let ro_pool = ro_server

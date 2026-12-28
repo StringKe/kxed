@@ -292,7 +292,7 @@ async fn background_worker_drain_pause_inflight_resume_and_shutdown_409() {
         TaskDrainStatus::idle()
     );
 
-    // 1. Worker 进入活跃批次：GET /drain/tasks 必须把自定义后台批次计入 in_flight。
+    // Worker 进入活跃批次：GET /drain/tasks 必须把自定义后台批次计入 in_flight。
     let entered = probe.batch_entered.notified();
     tokio::pin!(entered);
     entered.as_mut().enable();
@@ -307,7 +307,7 @@ async fn background_worker_drain_pause_inflight_resume_and_shutdown_409() {
     assert!(!during_batch.draining);
     assert_eq!(during_batch.in_flight, 1);
 
-    // 2. POST /drain/tasks 激活暂停令牌，in_flight 在批次守卫释放前维持为 1，且新批次被拒绝。
+    // POST /drain/tasks 激活暂停令牌，in_flight 在批次守卫释放前维持为 1，且新批次被拒绝。
     let (status, body) = http_call(mgmt_addr, "POST", "/drain/tasks").await;
     assert_eq!(status, 200);
     let paused: TaskDrainStatus = serde_json::from_str(&body).unwrap();
@@ -341,7 +341,7 @@ async fn background_worker_drain_pause_inflight_resume_and_shutdown_409() {
     assert!(still_paused.draining);
     assert_eq!(still_paused.in_flight, 0);
 
-    // 3. DELETE /drain/tasks 恢复后，旧 worker 解除暂停进入新批次，且新 token 未取消。
+    // DELETE /drain/tasks 恢复后，旧 worker 解除暂停进入新批次，且新 token 未取消。
     let batch2_entered = probe.batch_entered.notified();
     tokio::pin!(batch2_entered);
     batch2_entered.as_mut().enable();
@@ -365,7 +365,7 @@ async fn background_worker_drain_pause_inflight_resume_and_shutdown_409() {
     .await
     .expect("batch 2 completes");
 
-    // 4. POST /drain/tasks -> POST /drain/tasks/resume 同样解除暂停。
+    // POST /drain/tasks -> POST /drain/tasks/resume 同样解除暂停。
     let (status, _) = http_call(mgmt_addr, "POST", "/drain/tasks").await;
     assert_eq!(status, 200);
     assert!(bg.is_draining());
@@ -375,7 +375,7 @@ async fn background_worker_drain_pause_inflight_resume_and_shutdown_409() {
     assert!(!resumed_post.draining);
     assert!(!bg.is_draining());
 
-    // 5. 已进入停机阶段时，DELETE /drain/tasks 与 POST /drain/tasks/resume 均返回 409 Conflict 且保持 draining=true。
+    // 已进入停机阶段时，DELETE /drain/tasks 与 POST /drain/tasks/resume 均返回 409 Conflict 且保持 draining=true。
     let entered_shutdown = shutdown_gate_entered.notified();
     tokio::pin!(entered_shutdown);
     entered_shutdown.as_mut().enable();

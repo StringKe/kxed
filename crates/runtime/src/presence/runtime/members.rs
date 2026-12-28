@@ -12,7 +12,9 @@ use std::time::Duration;
 const INVALID_QUERY: &[u8] = b"invalid topic members query";
 
 impl PresenceRuntime {
-    /// 本机成员直接读，其余 live 成员各 ask 一次，同时在途的至多为本查询拿到的窗口；没在 `deadline` 内给出有效应答的成员只计数，不重试。runtime 关闭后返回空结果，与在线查询一致；有对端而进程级 ask 预算拿不到最小窗口时不排队，返回 `Busy`。
+    /// 本机成员直接读，其余 live 成员各 ask 一次，同时在途的至多为本查询拿到的窗口。
+    /// 没在 `deadline` 内给出有效应答的成员只计数，不重试。runtime 关闭后返回空结果，与在线查询一致。
+    /// 有对端而进程级 ask 预算拿不到最小窗口时不排队，返回 `Busy`。
     pub async fn topic_members(
         &self,
         topic: &str,

@@ -4,7 +4,7 @@ use kxed_core::crypto::VerifiedWebhook;
 use std::future::Future;
 use std::time::Duration;
 
-/// Webhook 处理中占坑标记的保护期，崩溃未完成时在此期限后允许重投再次处理。
+/// Webhook 处理中标记的保护期，崩溃未完成时在此期限后允许重投再次处理。
 pub const WEBHOOK_PROCESSING_TTL: Duration = Duration::from_secs(60);
 
 const PROCESSING: &str = "processing:";

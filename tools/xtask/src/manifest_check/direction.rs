@@ -65,7 +65,7 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
 ];
 const FACADE: &str = "kxed";
-/// facade 只能经可选 feature 引入聚合插件包、垂直生态包与 Livecell UI 包，绝不可强制带入默认依赖树。
+/// facade 只能经可选 feature 引入聚合插件包、垂直生态包与 Livecell UI 包，不能强制带入默认依赖树。
 const OPTIONAL_IN_FACADE: &[&str] = &[
     "kxed-plugins",
     "kxed-livecell",

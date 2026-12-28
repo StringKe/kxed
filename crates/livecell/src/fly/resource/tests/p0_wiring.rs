@@ -212,7 +212,7 @@ async fn panel_defaults_wire_list_and_trim_create_edit_and_action_submissions() 
 
     let alice = Viewer::authenticated("alice");
 
-    // 1. ListPage 自动读取 PanelDefaults（per_page/density/default_sort）
+    // ListPage 自动读取 PanelDefaults（per_page/density/default_sort）
     let mut list = runtime
         .test("/admin/order", alice.clone())
         .await
@@ -244,7 +244,7 @@ async fn panel_defaults_wire_list_and_trim_create_edit_and_action_submissions() 
         Some(&TableSort::new("title", SortDirection::Ascending))
     );
 
-    // 2. ActionState 提交自动 trim
+    // ActionState 提交自动 trim
     let tag_action = ResourceAction::new("tag", ActionScope::Page);
     let action_key = tag_action.key(None);
     list.set(
@@ -259,7 +259,7 @@ async fn panel_defaults_wire_list_and_trim_create_edit_and_action_submissions() 
         &[json!({"note": "vip-tag"})]
     );
 
-    // 3. CreatePage 使用 blank_form_for(viewer) + create_form() 并自动 trim
+    // CreatePage 使用 blank_form_for(viewer) + create_form() 并自动 trim
     let mut create = runtime
         .test("/admin/order/create", alice.clone())
         .await
@@ -278,7 +278,7 @@ async fn panel_defaults_wire_list_and_trim_create_edit_and_action_submissions() 
     assert_eq!(created[0]["title"], json!("New Order"));
     assert_eq!(created[0]["created_by"], json!("alice"));
 
-    // 4. EditPage 使用 edit_form() 并自动 trim
+    // EditPage 使用 edit_form() 并自动 trim
     let mut edit = runtime
         .test("/admin/order/1/edit", alice.clone())
         .await
@@ -294,7 +294,7 @@ async fn panel_defaults_wire_list_and_trim_create_edit_and_action_submissions() 
     assert_eq!(updated.len(), 1);
     assert_eq!(updated[0]["title"], json!("Updated Order"));
 
-    // 5. ViewPage 自动挂载 embedded_relations()
+    // ViewPage 自动挂载 embedded_relations()
     let view = runtime
         .test("/admin/order/1", alice)
         .await

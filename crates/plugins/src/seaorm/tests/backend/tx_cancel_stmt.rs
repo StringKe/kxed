@@ -51,7 +51,7 @@ async fn teardown(
 }
 
 /// 已开始的自管事务提前登记会话：前置持锁超过 20ms 不受影响，闭包内单条语句 `timeout_at` 触发后发取消；
-/// 阻塞未解除时 A 立即释放，阻塞者 ROLLBACK 后 B 也立即自由；TiDB 上绝不回报 `Confirmed`，
+/// 阻塞未解除时 A 立即释放，阻塞者 ROLLBACK 后 B 也立即自由；TiDB 上不回报 `Confirmed`，
 /// 必须终止并确认会话退出后返回 `Isolated { session_terminated: true }`，连接隔离换新会话。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB/MySQL test database"]

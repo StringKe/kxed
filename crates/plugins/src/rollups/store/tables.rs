@@ -11,7 +11,7 @@ pub fn is_valid_sql_identifier(name: &str) -> bool {
     kxed_core::database::validate_table_name(name).is_ok()
 }
 
-/// 生成不超过 63 字节的合法 SQL 索引名，统一复用 `kxed_core::database::derived_index_name`。
+/// 生成不超过 63 字节的合法 SQL 索引名，复用 `kxed_core::database::derived_index_name`。
 pub(crate) fn bounded_index_name(table: &str, suffix: &str) -> String {
     kxed_core::database::derived_index_name(table, suffix)
 }

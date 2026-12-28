@@ -1,4 +1,4 @@
-//! 真实 S3 兼容存储上的 `ObjectStoreUploads`：经 UploadHandler 写入、读回、签名下载与删除，浏览器直传的往返，以及 `docker pause` 轮次的 RustFS 容器时上传的结局。
+//! 真实 S3 兼容存储上的 `ObjectStoreUploads`：经 UploadHandler 写入、读回、签名下载与删除，浏览器直传的往返，以及 `docker pause` 冻结 RustFS 容器时上传的结局。
 //! 需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、`KXED_TEST_S3_ACCESS_KEY_ID` 与 `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
 
 #![cfg(feature = "livecell-object-store")]

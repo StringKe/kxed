@@ -172,7 +172,7 @@ async fn livecell_sse_keepalive_pool_holding_socket_still_finishes_below_http_dr
     let shutdown = tokio::spawn(running.shutdown());
 
     // 模拟上游反代收到 kxed.drain 与服务端 FIN，但未主动关闭对端 TCP 套接字的场景：
-    // 服务端必须主动结束响应并关连接，绝不能卡满 5s http_drain。
+    // 服务端必须主动结束响应并关连接，不能卡满 5s http_drain。
     let mut rest = Vec::new();
     tokio::time::timeout(EVENT_LIMIT, client.read_to_end(&mut rest))
         .await

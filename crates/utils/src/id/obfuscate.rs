@@ -73,7 +73,6 @@ impl IdObfuscator {
         self
     }
 
-    /// 返回当前混淆器位宽。
     pub const fn bits(&self) -> u8 {
         self.bits
     }

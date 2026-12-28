@@ -105,7 +105,7 @@ impl SsrHookOutput {
     }
 }
 
-/// SSR 文档槽位注入扩展：零侵入向 `<html>` 属性及 `<head>` / `<body>` 首尾注入片段，自动绑定 `cspNonce`。
+/// SSR 文档槽位注入扩展：向 `<html>` 属性及 `<head>` / `<body>` 首尾注入片段，自动绑定 `cspNonce`。
 pub trait SsrDocumentHook: Send + Sync + 'static {
     fn slot(&self) -> SsrDocumentHookSlot;
 

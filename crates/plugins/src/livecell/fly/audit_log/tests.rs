@@ -299,7 +299,7 @@ async fn entries_sorted_supports_bidirectional_created_at_and_id_cursors() {
     let source = SeaOrmAuditLog::new(db);
     let filter = AuditLogFilter::default();
 
-    // 1. created_at DESC（默认）：40(11:00) -> 20(10:00) -> 10(10:00) -> 30(09:00)
+    // created_at DESC（默认）：40(11:00) -> 20(10:00) -> 10(10:00) -> 30(09:00)
     let desc = AuditLogSort::new(AuditLogSortColumn::CreatedAt, SortDirection::Descending);
     let p1 = source
         .entries_sorted(&filter, Some(desc), None, 2)
@@ -313,7 +313,7 @@ async fn entries_sorted_supports_bidirectional_created_at_and_id_cursors() {
         .unwrap();
     assert_eq!(p2.iter().map(|r| r.id).collect::<Vec<_>>(), [10, 30]);
 
-    // 2. created_at ASC：30(09:00) -> 10(10:00) -> 20(10:00) -> 40(11:00)
+    // created_at ASC：30(09:00) -> 10(10:00) -> 20(10:00) -> 40(11:00)
     let asc = AuditLogSort::new(AuditLogSortColumn::CreatedAt, SortDirection::Ascending);
     let a1 = source
         .entries_sorted(&filter, Some(asc), None, 2)
@@ -327,7 +327,7 @@ async fn entries_sorted_supports_bidirectional_created_at_and_id_cursors() {
         .unwrap();
     assert_eq!(a2.iter().map(|r| r.id).collect::<Vec<_>>(), [20, 40]);
 
-    // 3. id ASC / DESC 与旧纯数字游标兼容、非法游标返回 Invalid。
+    // id ASC 翻页；created_at 排序兼容旧纯数字 id 游标，非法游标返回 Invalid。
     let id_asc = AuditLogSort::new(AuditLogSortColumn::Id, SortDirection::Ascending);
     let ia1 = source
         .entries_sorted(&filter, Some(id_asc), None, 2)
@@ -412,7 +412,7 @@ async fn record_with_subject_and_payload_filters_query_sqlite_accurately() {
     .await;
 
     let tables = AuditTables::default();
-    // 1. 按 exclude_subjects + payload_filters(result=succeeded, site_id IN [100] 或缺失) 下推
+    // 按 exclude_subjects + payload_filters(result=succeeded, site_id IN [100] 或缺失) 下推
     let recent = query_on(
         &db,
         &tables,
@@ -440,7 +440,7 @@ async fn record_with_subject_and_payload_filters_query_sqlite_accurately() {
             .any(|r| r.subject == "gamestore_rules" && r.subject_id == "rule-1")
     );
 
-    // 2. 嵌套点分路径 + SeaOrmAuditLog request_id 筛选
+    // 嵌套点分路径 + SeaOrmAuditLog request_id 筛选
     let nested = query_on(
         &db,
         &tables,
@@ -470,7 +470,7 @@ async fn record_with_subject_and_payload_filters_query_sqlite_accurately() {
     assert_eq!(by_req[0].subject_id, "site-100");
     assert_eq!(by_req[0].action, "update");
 
-    // 3. 非法 JSON 路径必须拒绝以防注入
+    // 非法 JSON 路径必须拒绝以防注入
     let injected = query_on(
         &db,
         &tables,

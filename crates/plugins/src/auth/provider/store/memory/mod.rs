@@ -40,7 +40,6 @@ impl std::fmt::Debug for MemoryOAuthProviderStore {
 }
 
 impl MemoryOAuthProviderStore {
-    /// 创建空的内存存储实例。
     pub fn new() -> Self {
         Self::default()
     }

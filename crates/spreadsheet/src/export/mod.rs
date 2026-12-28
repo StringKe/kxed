@@ -16,7 +16,6 @@ use crate::{CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, Tabul
 use kxed_core::http::Response;
 use std::future::Future;
 
-/// 游标分页拉取结果。
 #[derive(Clone, Debug, Default)]
 pub struct CursorPage<T> {
     pub items: Vec<T>,
@@ -46,7 +45,6 @@ pub struct ExportAuditEvent {
     pub succeeded: bool,
 }
 
-/// 流式导出选项。
 #[derive(Clone, Debug)]
 pub struct ExportOptions {
     pub format: TabularFormat,
@@ -141,7 +139,7 @@ impl ExportOptions {
 pub struct StreamingExport;
 
 impl StreamingExport {
-    /// 结合游标分页流式输出 HTTP 下载响应（自带 `Content-Disposition`、`Content-Type`、行数护栏与导出审计回调）。
+    /// 结合游标分页流式输出 HTTP 下载响应（自带 `Content-Disposition`、`Content-Type`、行数上限与导出审计回调）。
     pub async fn response<T, Fetch, FetchFut, Map, Audit>(
         options: ExportOptions,
         schema: TabularSchema,

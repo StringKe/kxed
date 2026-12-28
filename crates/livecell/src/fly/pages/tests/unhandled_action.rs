@@ -1,4 +1,4 @@
-//! P0 消灭假成功：未绑定 procedure 且未覆写 `PageContract::run_action` 的动作不得发出成功提示。
+//! 未绑定 procedure 且未覆写 `PageContract::run_action` 的动作不得发出成功提示。
 
 use super::admin_panel;
 use crate::fly::pages::{PageBody, PageContract};
@@ -92,7 +92,7 @@ async fn page_contract_unhandled_action_returns_error_instead_of_fake_success() 
             .join("\n")
     };
 
-    // 未覆写 run_action 且未绑定 procedure：必须报错通知，绝不出现「已保存」成功提示。
+    // 未覆写 run_action 且未绑定 procedure：必须报错通知，不出现「已保存」成功提示。
     let mut unhandled = runtime
         .test("/admin/unhandled-action", Viewer::authenticated("op"))
         .await

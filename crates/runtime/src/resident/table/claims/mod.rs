@@ -56,7 +56,6 @@ pub(crate) enum ClaimAdmission {
     Started(u64),
     /// 已有握手在跑，调用方不重复发起，只需要返回可重试错误。
     Pending,
-    /// 有界容量已满。
     Full,
 }
 

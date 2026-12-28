@@ -1,4 +1,4 @@
-//! SQL 与 Redis 共用的 Cron 多进程故障场景：executor crash、调度者 SIGSTOP、多进程共享计划、drain 时在飞 occurrence 与 CatchUp 补跑中途 drain。
+//! SQL 与 Redis 共用的 Cron 多进程故障场景：executor crash、调度者 SIGSTOP、多进程共享计划、drain 时在途 occurrence 与 CatchUp 补跑中途 drain。
 
 mod drain;
 mod faults;

@@ -186,7 +186,7 @@ async fn panel_injects_hook_runtime_before_inner_render_and_orders_topbar_and_fo
         "ResourcePage should own PageEnd once while outer PageLayout skips it: {resource_html}"
     );
 
-    // 404 兜底页应触发带 StatusError 作用域的 ErrorPageBefore/ErrorPageAfter。
+    // 404 通配页应触发带 StatusError 作用域的 ErrorPageBefore/ErrorPageAfter。
     let missing = runtime
         .mount(
             "/admin/does-not-exist",

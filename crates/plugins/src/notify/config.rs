@@ -119,7 +119,6 @@ impl Default for NotifyConfig {
 }
 
 impl NotifyConfig {
-    /// 转换为统一的 Outbox Relay 运行策略。
     pub fn relay_policy(&self) -> OutboxRelayPolicy {
         OutboxRelayPolicy::new(
             self.poll_interval,

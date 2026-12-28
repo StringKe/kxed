@@ -38,7 +38,7 @@ fn mk_user(id: i64, realm: &str, public_id: &str, kind: UserKind) -> User {
 
 #[tokio::test]
 async fn identity_storage_selection_respects_config_and_auto_migrate() {
-    // 1. default() 与 with_sql() 在 auto_migrate=all 下均只建 audit_users（绝不建 kxed_users），且数据持久化可重开读回。
+    // default() 与 with_sql() 在 auto_migrate=all 下均只建 audit_users（不建 kxed_users），且数据持久化可重开读回。
     for explicit_sql in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let url = format!("sqlite://{}/state.db?mode=rwc", dir.path().display());
@@ -89,7 +89,7 @@ async fn identity_storage_selection_respects_config_and_auto_migrate() {
         next.shutdown().await.unwrap();
     }
 
-    // 2. auto_migrate=off 时不建表，且不会静默回落到内存存储。
+    // auto_migrate=off 时不建表，且不会静默回落到内存存储。
     {
         let dir = tempfile::tempdir().unwrap();
         let url = format!("sqlite://{}/off.db?mode=rwc", dir.path().display());
@@ -128,7 +128,7 @@ async fn identity_storage_selection_respects_config_and_auto_migrate() {
         running.shutdown().await.unwrap();
     }
 
-    // 3. 构造器显式 with_memory() 与配置 identity.backend=sql 冲突时明确报错。
+    // 构造器显式 with_memory() 与配置 identity.backend=sql 冲突时明确报错。
     {
         let ring = AppKeyRing::new(AppKey::from_bytes(&[7u8; 64]).unwrap(), None);
         let err = PluginHarness::new()

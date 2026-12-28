@@ -13,7 +13,6 @@ pub struct DeadLetterPosition {
     pub id: TaskId,
 }
 
-/// 死信分页查询参数。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetterScan {
     /// 只列出这一声明名字的死信；`None` 列出全部。

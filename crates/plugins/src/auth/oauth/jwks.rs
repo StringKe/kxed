@@ -138,7 +138,6 @@ impl JwksCache {
         self.entries.store(Arc::new(next));
     }
 
-    /// 清空全部已缓存的 JWKS 条目。
     pub fn clear(&self) {
         self.entries.store(Arc::new(HashMap::new()));
     }
@@ -223,7 +222,7 @@ fn parse_jwk(raw: RawJwk) -> Option<ParsedJwk> {
         "RSA" => parse_rsa_key(raw.n.as_deref()?, raw.e.as_deref()?)?,
         "EC" => parse_ec_key(raw.crv.as_deref()?, raw.x.as_deref()?, raw.y.as_deref()?)?,
         "OKP" => parse_okp_key(raw.crv.as_deref()?, raw.x.as_deref()?)?,
-        // 绝不接受 `oct` 对称密钥进入 OIDC JWKS 验签，防止算法混淆。
+        // 不接受 `oct` 对称密钥进入 OIDC JWKS 验签，防止算法混淆。
         _ => return None,
     };
     let algorithms = match declared_alg {

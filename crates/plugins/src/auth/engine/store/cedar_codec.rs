@@ -104,7 +104,7 @@ pub(crate) fn build_cedar_entities(
             None
         };
         // 仅将参与 Cedar 求值的强类型 `attrs` 传入 Cedar 实体；
-        // `metadata_json` 专用于展示/辅助信息，绝不进入 Cedar 实体属性或策略求值。
+        // `metadata_json` 专用于展示/辅助信息，不进入 Cedar 实体属性或策略求值。
         let mut attrs = HashMap::with_capacity(item.attrs.len());
         for (k, v) in &item.attrs {
             if let Some(spec) = spec
@@ -253,7 +253,7 @@ pub(crate) fn build_cedar_context(
             RestrictedExpression::new_string(reason.clone()),
         );
     }
-    // `auth_ctx.metadata` 专用于请求辅助元数据，绝不扁平化进 Cedar Context 顶层属性。
+    // `auth_ctx.metadata` 专用于请求辅助元数据，不扁平化进 Cedar Context 顶层属性。
 
     let ctx = Context::from_pairs(map)
         .map_err(|err| AuthzError::Schema(format!("invalid Cedar context: {err}")))?;

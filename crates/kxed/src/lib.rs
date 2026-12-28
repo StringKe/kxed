@@ -16,7 +16,7 @@ pub mod fuzz_entry;
 #[cfg(feature = "grpc")]
 pub mod grpc {
     //! tonic service 的接入：`GrpcRoutes` 挂进应用路由表，`ctx` 取 `AppCtx`，`status` 把 `AppErr` 与能力错误转成 `tonic::Status`。
-    //! 底层实现与 `kxed-plugins::rpc::grpc` 统一共用。
+    //! 底层实现与 `kxed-plugins::rpc::grpc` 共用。
     pub use kxed_plugins::rpc::grpc::{GrpcRoutes, ctx, grpc_code_of, status};
 }
 mod jobs;
@@ -57,7 +57,7 @@ pub use kxed_core::garde;
 pub use kxed_utils as utils;
 /// 64 位时间有序数字 ID 与 URL 编解码/混淆/短码体系（[`id::SnowflakeId`]、[`id::IdObfuscator`]、[`id::RadixCodec`]、[`id::SqidCodec`]、[`id::ShortCodeGenerator`]、[`id::PrefixedId`]）、零 `f64` 整数金额（[`money::Money`]）与链式 URL 工具（[`url::UrlBuilder`]），默认可用。
 pub use kxed_utils::{id, money, url};
-/// 统一编译期 HTML 视图引擎（`view!`、`HtmlBuffer`、`RenderSink`、`RenderSsr`、`AssetCollector`、响应式信号与块级 Patch）。
+/// 编译期 HTML 视图引擎（`view!`、`HtmlBuffer`、`RenderSink`、`RenderSsr`、`AssetCollector`、响应式信号与块级 Patch）。
 #[cfg(feature = "view")]
 pub use kxed_view as view;
 

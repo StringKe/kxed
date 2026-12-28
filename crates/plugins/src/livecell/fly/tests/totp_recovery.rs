@@ -133,7 +133,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
         assert_eq!(posted.status, StatusCode::SEE_OTHER);
     }
 
-    // 1. 开始绑定 TOTP 并取出待确认的密钥与 8 个恢复码。
+    // 开始绑定 TOTP 并取出待确认的密钥与 8 个恢复码。
     let profile = browser.get("/account/profile").await;
     assert_eq!(profile.status, StatusCode::OK);
     let setup = browser
@@ -150,7 +150,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
         .expect("valid base32 secret");
     let initial_codes = extract_recovery_codes(&setup.html);
 
-    // 2. 提交 6 位码确认启用：303 跳转 /account/profile，不踢回登录页，且 URL 不含恢复码。
+    // 提交 6 位码确认启用：303 跳转 /account/profile，不踢回登录页，且 URL 不含恢复码。
     let step = now_secs() / STEP_SECONDS;
     let confirm_code = totp_code(&secret_bytes, step - 1);
     let confirmed = browser
@@ -171,7 +171,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
         other_after.status
     );
 
-    // 3. 首次进入 /account/profile 一次性展示全部 8 个恢复码与复制按钮。
+    // 首次进入 /account/profile 一次性展示全部 8 个恢复码与复制按钮。
     let after_confirm = browser.get("/account/profile").await;
     assert_eq!(after_confirm.status, StatusCode::OK);
     assert!(
@@ -186,7 +186,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
     );
     assert!(after_confirm.html.contains("/account/totp/recovery-codes"));
 
-    // 4. 二次刷新 /account/profile 不再展示任何明文恢复码（一次性销毁）。
+    // 二次刷新 /account/profile 不再展示任何明文恢复码（一次性销毁）。
     let refreshed = browser.get("/account/profile").await;
     assert_eq!(refreshed.status, StatusCode::OK);
     assert!(!refreshed.html.contains("data-kxed-recovery-codes-once"));
@@ -194,7 +194,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
         assert!(!refreshed.html.contains(code), "刷新后仍包含明文恢复码");
     }
 
-    // 5. 重新生成恢复码：输错 6 位码拒绝，不作废旧恢复码。
+    // 重新生成恢复码：输错 6 位码拒绝，不作废旧恢复码。
     let next_code = totp_code(&secret_bytes, step);
     let bad_regen = browser
         .post(
@@ -205,7 +205,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
         .await;
     assert_eq!(bad_regen.status, StatusCode::UNAUTHORIZED);
 
-    // 6. 正确 6 位码重新生成恢复码：303 -> /account/profile，一次性展示新 8 个恢复码。
+    // 正确 6 位码重新生成恢复码：303 -> /account/profile，一次性展示新 8 个恢复码。
     let regen = browser
         .post(
             "/account/totp/recovery-codes",
@@ -238,7 +238,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
         assert!(!after_regen_refresh.html.contains(code));
     }
 
-    // 7. 审计日志已落库且不含任何明文恢复码。
+    // 审计日志已落库且不含任何明文恢复码。
     let audit_rows = wait_for_regen_audit(&db, &alice_id.to_string()).await;
     assert_eq!(
         audit_rows.len(),
@@ -252,7 +252,7 @@ async fn totp_confirm_and_regenerate_recovery_codes_flash_once_and_audit() {
         );
     }
 
-    // 8. 新浏览器走登录挑战：旧恢复码被拒，新恢复码通过。
+    // 新浏览器走登录挑战：旧恢复码被拒，新恢复码通过。
     let mut challenge_browser = Browser {
         router: router.clone(),
         cookie: None,

@@ -10,7 +10,7 @@ pub enum OAuthEmailMatch {
 }
 
 /// 判定外部身份画像是否允许按邮箱自动关联到既有本地账号：
-/// 强安全红线：仅当存在非空邮箱且提供商明确声明 `email_verified == true` 时返回 `true`，防止未验证邮箱接管他人账号。
+/// 仅当存在非空邮箱且提供商明确声明 `email_verified == true` 时返回 `true`，防止未验证邮箱接管他人账号。
 pub fn can_auto_link_by_email(profile: &OAuthIdentityProfile) -> bool {
     profile.email_verified
         && profile

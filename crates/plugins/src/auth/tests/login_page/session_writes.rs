@@ -1,4 +1,6 @@
-//! 登录页 `GET` 仅在预期返回地址发生变更时写入会话：无 Cookie 且无待记地址时不新建会话记录，相同地址不重复写盘；需写盘而会话存储失败时返回 503 `authentication_unavailable`，其余请求跳过该路径。
+//! 登录页 `GET` 仅在预期返回地址变更时写入会话。
+//! 无 Cookie 且无待记地址时不新建会话记录，相同地址不重复写盘。
+//! 需写盘而会话存储失败时返回 503 `authentication_unavailable`，其余请求跳过该路径。
 
 use super::{BROWSER, accepting, call, routes, store};
 use crate::auth::{AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions};

@@ -54,7 +54,7 @@ pub struct AuthSyncConfig {
     /// Spoke 指向 Hub 的 Mesh peer 名称（默认 `"hub"`）。
     #[serde(default)]
     pub hub_peer: Option<String>,
-    /// 兜底版本对账周期（秒，默认 30）。
+    /// Spoke 与 Hub 核对授权版本的间隔（秒，默认 30）；漏收失效广播时靠它追上。
     #[serde(default = "default_reconcile_interval_secs")]
     pub reconcile_interval_secs: u64,
     /// Spoke 清单尚未被 Hub 接受前是否将插件就绪状态保持为 `not_ready`（默认 `false`）。

@@ -43,13 +43,13 @@ impl Held {
         }
     }
 
-    /// 调用方先丢弃在飞执行（撤销本地租约并取消 entry），再调用这里交还它们领到的租约。
+    /// 调用方先丢弃在途执行（撤销本地租约并取消 entry），再调用这里交还它们领到的租约。
     pub async fn release(mut self) {
         let leases = std::mem::take(&mut self.leases);
         release_all(&self.shared, &*self.store, leases).await;
     }
 
-    /// 登记后异步并发交还租约并在完成前计入 inflight，确保 `drain_for` 返回前排空期间到达的租约均已交还。
+    /// 登记后异步并发交还租约并在完成前计入 inflight，使 `drain_for` 返回前排空期间到达的租约均已交还。
     pub fn release_later(
         &mut self,
         leases: Vec<TaskLease>,

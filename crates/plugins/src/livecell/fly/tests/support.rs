@@ -116,7 +116,7 @@ impl Fixture {
         Self::assemble(store, livecell, harness, |auth| auth, fly).await
     }
 
-    /// 启用 Passkey（使用内存 PasskeyStore）进行端到端 HTTP 集成测试。
+    /// 启用 Passkey（使用内存 PasskeyStore）做端到端 HTTP 集成测试。
     pub async fn with_passkeys(passkey_store: crate::auth::MemoryPasskeyStore) -> Self {
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
         let (livecell, harness) = (LivecellPlugin::new(), PluginHarness::new());

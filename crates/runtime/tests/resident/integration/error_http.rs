@@ -1,4 +1,4 @@
-//! Resident 错误到 HTTP 映射合同：仅当 `class()` 为 `NotExecuted` 时映射为 `503`，可能已执行的结局绝不返回 `503`，业务错误透传自身的 `AppErr` 状态码与错误码。
+//! Resident 错误到 HTTP 映射合同：仅当 `class()` 为 `NotExecuted` 时映射为 `503`，可能已执行的结局不返回 `503`，业务错误透传自身的 `AppErr` 状态码与错误码。
 
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_runtime::resident::{ResidentCallError, ResidentError, ResidentIdError};

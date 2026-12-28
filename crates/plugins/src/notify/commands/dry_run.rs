@@ -179,7 +179,7 @@ mod tests {
         assert_eq!(purge_ids.to_json()["would_purge"], json!(1));
         assert_dry_run_note(&purge_ids);
 
-        // Storage must remain untouched: still 3 dead letters and 0 pending outbox rows.
+        // 存储保持原样：仍是 3 条死信，0 条待投递的 outbox 行。
         assert_eq!(store.dead_letters(None, None, 10).await.unwrap().len(), 3);
         let status = store.status().await.unwrap();
         assert!(status.iter().all(|ch| ch.pending == 0));

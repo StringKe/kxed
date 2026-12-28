@@ -153,7 +153,7 @@ async fn reverse_proxy_tls_termination_preserves_https_redirect_hsts_host_guard_
         .expect("app start");
     let addr = running.http_addr();
 
-    // 1. 反代 TLS 终止 + X-Forwarded-Host：301 保持 https:// 且携带 HSTS 与安全响应头。
+    // 反代 TLS 终止 + X-Forwarded-Host：301 保持 https:// 且携带 HSTS 与安全响应头。
     let (status, headers, _) = raw_http(
         addr,
         "GET",
@@ -180,7 +180,7 @@ async fn reverse_proxy_tls_termination_preserves_https_redirect_hsts_host_guard_
         vec!["nosniff"]
     );
 
-    // 2. HostDispatch 统一读取 TrustedForwardedHost 分发到 app.site.test，且 Edge 合并该站点 extra_frame_ancestors。
+    // HostDispatch 读取 TrustedForwardedHost 分发到 app.site.test，且 Edge 合并该站点 extra_frame_ancestors。
     let (status, headers, body) = raw_http(
         addr,
         "GET",
@@ -202,7 +202,7 @@ async fn reverse_proxy_tls_termination_preserves_https_redirect_hsts_host_guard_
     );
     assert!(!header_values(&headers, "strict-transport-security").is_empty());
 
-    // 3. 不在 security.trusted_hosts 内的域名绝不绕过 HostGuard 触发 host_redirect 301。
+    // 不在 security.trusted_hosts 内的域名不能绕过 HostGuard 触发 host_redirect 301。
     let (status, _, body) = raw_http(
         addr,
         "GET",

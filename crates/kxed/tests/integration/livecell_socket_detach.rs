@@ -1,4 +1,4 @@
-//! WebSocket 连接在事件执行中途断开时，命令仍执行完毕并记录 `event_id`，确保浏览器切换 HTTP 重发同一 `event_id` 时命中重放缓存而不重复触发副作用。
+//! WebSocket 连接在事件执行中途断开时，命令仍执行完毕并记录 `event_id`，浏览器切换 HTTP 重发同一 `event_id` 时命中重放缓存，不重复触发副作用。
 
 use super::support::{Mounted, event, http, ws_send};
 use futures_util::StreamExt;

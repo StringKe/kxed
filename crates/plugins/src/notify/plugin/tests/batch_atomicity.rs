@@ -179,7 +179,7 @@ async fn custom_backend_without_atomic_batch_rejects_notify_many_before_writing(
     let first = user("5001");
     let second = user("5002");
 
-    // 1. 默认原子批量入口对未实现原子批量的自定义后端在写前明确拒绝，0 条落库。
+    // 默认原子批量入口对未实现原子批量的自定义后端在写前明确拒绝，0 条落库。
     let err = store
         .notify_many([first.clone(), second.clone()], Ping)
         .await
@@ -191,7 +191,7 @@ async fn custom_backend_without_atomic_batch_rejects_notify_many_before_writing(
         0
     );
 
-    // 2. 显式逐条非原子入口在存在失败项时返回外层 Err(BatchFailed)，同时保留每人独立结果。
+    // 显式逐条非原子入口在存在失败项时返回外层 Err(BatchFailed)，同时保留每人独立结果。
     let err = store
         .notify_many([first.clone(), second.clone()], Ping)
         .send_individually()

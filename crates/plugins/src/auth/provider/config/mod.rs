@@ -39,7 +39,7 @@ pub enum AccessTokenFormat {
     Opaque,
 }
 
-/// 单把签名私钥配置（支持 `private_key_pem` 原始 PEM / `_FILE` 或 `private_key_pem_b64` Base64 编码 PEM，绝不落库、绝不打日志）。
+/// 单把签名私钥配置（支持 `private_key_pem` 原始 PEM / `_FILE` 或 `private_key_pem_b64` Base64 编码 PEM，不落库、不打日志）。
 #[derive(Clone, Deserialize)]
 #[non_exhaustive]
 pub struct SigningKeyConfig {
@@ -155,7 +155,7 @@ pub struct OAuthProviderConfig {
     pub issuer: String,
     #[serde(default = "default_path_prefix")]
     pub path_prefix: String,
-    /// 可选：为 Back-Channel 兜底状态查询端点额外挂载的兼容路径（例如 `"/api/internal/oidc/revocation-status"`）；标准路径 `{path_prefix}/revocation-status` 始终可用。
+    /// 可选：撤销状态查询端点（Back-Channel 登出的回退途径）的额外兼容路径（例如 `"/api/internal/oidc/revocation-status"`）；标准路径 `{path_prefix}/revocation-status` 始终可用。
     #[serde(default)]
     pub revocation_status_path: Option<String>,
     #[serde(default)]

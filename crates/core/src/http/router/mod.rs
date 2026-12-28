@@ -32,7 +32,7 @@ pub(super) enum Fallback<S> {
     Default,
     /// 默认 404，已被 `Router::layer` 包裹；与另一棵同样无自定义 fallback 的路由树合并时不 panic。
     DefaultLayered(Endpoint<S>),
-    /// 用户显式通过 `fallback` / `fallback_service` 注册的兜底处理。
+    /// 用户显式通过 `fallback` / `fallback_service` 注册的处理器。
     Custom(Endpoint<S>),
 }
 
@@ -186,7 +186,7 @@ impl<S: 'static> Router<S> {
         self
     }
 
-    /// 原地将子路由树挂载到路径前缀下：剥离前缀并保留 `OriginalUri`，仅将自定义兜底写入独立嵌套兜底表。
+    /// 原地将子路由树挂载到路径前缀下：剥离前缀并保留 `OriginalUri`，仅将自定义 fallback 写入独立的嵌套 fallback 表。
     pub fn try_nest(&mut self, prefix: &str, other: Self) -> Result<(), String> {
         let prefix = prefix.trim_end_matches('/');
         if !prefix.is_empty() && !prefix.starts_with('/') {
@@ -247,7 +247,7 @@ impl<S: 'static> Router<S> {
         self
     }
 
-    /// 注册兜底处理函数（未命中任何路由时调用）。
+    /// 注册 fallback 处理函数（未命中任何路由时调用）。
     pub fn fallback<H, T>(mut self, handler: H) -> Self
     where
         H: Handler<T, S>,
@@ -258,20 +258,20 @@ impl<S: 'static> Router<S> {
         self
     }
 
-    /// 注册类型擦除的兜底服务。
+    /// 注册类型擦除的 fallback 服务。
     pub fn fallback_service(mut self, service: BoxHttpService) -> Self {
         self.fallback = Fallback::Custom(Arc::new(move |_state: S| service.clone()));
         self
     }
 
-    /// 重置自定义兜底与嵌套兜底为默认 404，供子路由挂载时避免接管全站未匹配路径。
+    /// 重置自定义 fallback 与嵌套 fallback 为默认 404，供子路由挂载时避免接管全站未匹配路径。
     pub fn reset_fallback(mut self) -> Self {
         self.fallback = Fallback::Default;
         self.nested_fallbacks.clear();
         self
     }
 
-    /// 将中间件立即应用到当前已注册的路由（含 405）、嵌套兜底与 fallback（含默认 404），不影响之后新注册的路由。
+    /// 将中间件立即应用到当前已注册的路由（含 405）、嵌套 fallback 与 fallback（含默认 404），不影响之后新注册的路由。
     pub fn layer<M: Middleware>(mut self, middleware: M) -> Self {
         let shared: Arc<dyn Middleware> = Arc::new(middleware);
         for route in self.routes.values_mut() {
@@ -290,7 +290,7 @@ impl<S: 'static> Router<S> {
         self
     }
 
-    /// 仅将中间件立即应用到当前已注册的路由端点（含 405），不包裹 fallback 与嵌套兜底；在零路由 Router 上调用会 panic。
+    /// 仅将中间件立即应用到当前已注册的路由端点（含 405），不包裹 fallback 与嵌套 fallback；在零路由 Router 上调用会 panic。
     pub fn route_layer<M: Middleware>(mut self, middleware: M) -> Self {
         assert!(
             !self.routes.is_empty(),

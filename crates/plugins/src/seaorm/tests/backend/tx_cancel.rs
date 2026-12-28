@@ -174,7 +174,7 @@ async fn raw_dropped_timed_out_tx_keeps_earlier_lock_until_blocker_releases() {
     teardown_lock_test(db, observer, blocker_conn, &table).await;
 }
 
-/// 修复验证：单连接池 + RC 隔离下，事务持锁 A 后写 B 阻塞并触发 20ms 超时；
+/// 单连接池 + RC 隔离下，事务持锁 A 后写 B 阻塞并触发 20ms 超时；
 /// 立即释放锁 A 且阻塞者回滚后 B 自由；TiDB 返回 `Isolated { session_terminated: true }` 并确认会话退出，
 /// 非 TiDB MySQL 返回 `Confirmed` 并复用同会话。
 #[tokio::test]

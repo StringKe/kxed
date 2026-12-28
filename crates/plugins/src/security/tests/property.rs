@@ -1,4 +1,4 @@
-//! 属性测试：覆盖 WebSocket Origin 精确路径豁免与明文 HTTP HSTS / 反代协议判定（对应 fix 3f64ae204, f2624c6d2）。
+//! 属性测试：覆盖 WebSocket Origin 精确路径豁免与明文 HTTP HSTS / 反代协议判定。
 
 use crate::proptest_support::{Rng, run_cases};
 use crate::security::SecurityMetrics;

@@ -275,7 +275,7 @@ async fn run_empty_tx(db: &DatabaseConnection, opts: TransactionOptions) -> u128
     started.elapsed().as_micros()
 }
 
-/// 真实 TiDB 8.5.8 上 3×600 笔空事务同口径对照：逐笔 RC + fair_locking ON→OFF→ON vs 专用命名连接池会话预设。
+/// 真实 TiDB 8.5.8 上 3×600 笔空事务同口径对照：逐笔 RC + fair_locking ON->OFF->ON vs 专用命名连接池会话预设。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB test database"]
 async fn tidb_session_preset_3x600_empty_tx_latency_comparison() {

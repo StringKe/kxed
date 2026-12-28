@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 pub(crate) const PINNED_TOKEN_LEN: usize = 48;
 
-/// 归址判定是三态加一个未定态：Unsettled 绝不产出 Remount，只产出可重试的 503。
+/// 归址判定是三态加一个未定态。按 page 归址得到 Unsettled 时不产出 Remount：
+/// HTTP 命令与上传回可重试的 503，WebSocket 与 SSE 直接结束连接。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Locality {
     Local,

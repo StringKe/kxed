@@ -1,4 +1,4 @@
-//! 场景 1：无 Tab 单配置表单页（类 `/portal-settings` 与顶部摘要+表单 `/campaign-settings`），
+//! 无 Tab 单配置表单页（类 `/portal-settings` 与顶部摘要+表单 `/campaign-settings`），
 //! 覆盖读写权限区分、乐观锁冲突、上传上下文、异步下拉选项、字段错回显与脏态离开确认。
 
 use super::admin_panel;
@@ -222,7 +222,7 @@ async fn settings_form_supports_rw_split_validation_dirty_optimistic_lock_and_as
         .register(&runtime)
         .expect("register portal settings page");
 
-    // 1. 只读用户可进入但看不到保存按钮，直接调用保存返回拒权。
+    // 只读用户可进入但看不到保存按钮，直接调用保存返回拒权。
     let mut reader = runtime
         .test("/admin/portal-settings", Viewer::authenticated("reader"))
         .await
@@ -236,7 +236,7 @@ async fn settings_form_supports_rw_split_validation_dirty_optimistic_lock_and_as
     let denied = reader.call("$resource.save", []).await.unwrap();
     assert_eq!(denied.error.as_ref().unwrap().code, "component_forbidden");
 
-    // 2. 管理员可编辑：脏态、后端字段错误回显、保存成功与乐观锁冲突。
+    // 管理员可编辑：脏态、后端字段错误回显、保存成功与乐观锁冲突。
     let mut admin = runtime
         .test("/admin/portal-settings", Viewer::authenticated("admin"))
         .await
@@ -252,7 +252,6 @@ async fn settings_form_supports_rw_split_validation_dirty_optimistic_lock_and_as
         "{initial_html}"
     );
 
-    // 触发脏态。
     admin
         .set("field:brand", "forbidden-brand")
         .sync()
@@ -264,7 +263,6 @@ async fn settings_form_supports_rw_split_validation_dirty_optimistic_lock_and_as
         admin.html()
     );
 
-    // 后端字段错误落回字段。
     admin.submit("$resource.save").await.unwrap();
     assert!(
         admin.html().contains("品牌名不可用"),

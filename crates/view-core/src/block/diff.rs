@@ -174,7 +174,6 @@ pub(super) fn diff_blocks_into(
             }
             (DynamicSlot::Spread(ob), DynamicSlot::Spread(nb)) => {
                 if ob != nb {
-                    // 移除旧包中已消失的属性
                     for (k, _) in ob.entries() {
                         if !nb.entries().iter().any(|(nk, _)| nk == k) {
                             out.push(PatchOp::RemoveAttr {
@@ -183,7 +182,6 @@ pub(super) fn diff_blocks_into(
                             });
                         }
                     }
-                    // 更新或新增属性
                     for (k, nv) in nb.entries() {
                         let unchanged = ob.entries().iter().any(|(ok, ov)| ok == k && ov == nv);
                         if !unchanged {

@@ -125,7 +125,7 @@ fn keyed_diff_avoids_redundant_allocations_on_string_keys_and_lis() {
         .collect();
     let flat_same = flat_old.clone();
 
-    // 1. 全量未变更字符串键列表 diff 保持 0 分配
+    // 全量未变更字符串键列表 diff 保持 0 分配
     let (allocs_same, ops_same) =
         measure_allocs(|| black_box(diff_keyed_list(&flat_old, &flat_same, &mut scratch)));
     assert!(ops_same.is_empty());
@@ -134,7 +134,7 @@ fn keyed_diff_avoids_redundant_allocations_on_string_keys_and_lis() {
         "unchanged string-keyed list diff should not allocate"
     );
 
-    // 2. 全量变更扁平字符串键列表：叶子槽不额外克隆 EventPathSegment::Keyed（应 <= 3020，优化前 4009）
+    // 全量变更扁平字符串键列表：叶子槽不额外克隆 EventPathSegment::Keyed
     let flat_all: Vec<_> = (0..n)
         .map(|i| make_flat_row(ListKey::from(format!("row-key-{i:04}")), i, 1))
         .collect();
@@ -146,7 +146,7 @@ fn keyed_diff_avoids_redundant_allocations_on_string_keys_and_lis() {
         "leaf-only string-keyed patch allocated {allocs_all} times (expected <= 3020)"
     );
 
-    // 3. 尾项置顶（999 项命中 LIS）：复用 scratch.new_to_old、不克隆 lis_result、不为 LIS 项克隆 anchor
+    // 尾项置顶（999 项命中 LIS）：复用 scratch.new_to_old、不克隆 lis_result、不为 LIS 项克隆 anchor
     let mut reordered = flat_old.clone();
     let last = reordered.pop().unwrap();
     reordered.insert(0, last);
@@ -165,7 +165,7 @@ fn keyed_diff_avoids_redundant_allocations_on_string_keys_and_lis() {
 fn keyed_diff_nested_and_full_sync_replace_semantics_preserved() {
     let mut scratch = DiffScratch::new();
 
-    // 1. 深层嵌套 KeyedList 仅单叶变化时精准下钻产出单条 Patch 链
+    // 深层嵌套 KeyedList 仅单叶变化时精准下钻产出单条 Patch 链
     let nested_old = make_nested_tree(5, 2, 8, false);
     let nested_new = make_nested_tree(5, 2, 8, true);
     let ops = diff_keyed_list(&nested_old, &nested_new, &mut scratch);
@@ -178,7 +178,7 @@ fn keyed_diff_nested_and_full_sync_replace_semantics_preserved() {
         }
     ));
 
-    // 2. 同模板但 RawHtml 变化触发 FullSync -> Replace，复用物化 HTML
+    // 同模板但 RawHtml 变化触发 FullSync -> Replace，复用物化 HTML
     static STATICS: &[&str] = &["<li>", "</li>"];
     static RENDER_OPS: &[SnapshotRenderOp] = &[
         SnapshotRenderOp::Static(0),
@@ -212,7 +212,7 @@ fn keyed_diff_nested_and_full_sync_replace_semantics_preserved() {
         }]
     );
 
-    // 3. 递归嵌套 KeyedList 同时触发乱序区间时，scratch.new_to_old 互不污染
+    // 递归嵌套 KeyedList 同时触发乱序区间时，scratch.new_to_old 互不污染
     let make_inner = |keys: &[u64]| -> DynamicSlot {
         DynamicSlot::KeyedList(
             keys.iter()

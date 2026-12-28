@@ -98,7 +98,7 @@ impl LoginPage {
     }
 }
 
-/// 合并校验应用与插件登记的登录页，确保预检与启动封存给出一致的配置诊断。
+/// 合并校验应用与插件登记的登录页，使预检与启动封存给出一致的配置诊断。
 pub(super) fn resolve<'a>(
     config: &AuthConfig,
     declared: &BTreeSet<GuardName>,

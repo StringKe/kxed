@@ -1,4 +1,4 @@
-//! 无状态 SSO 跨应用退出与吊销校验（方案 D：Mesh RPC 短缓存 + Hub Push 即时驱逐 + fail-closed）。
+//! 无状态 SSO 跨应用退出与吊销校验（Mesh RPC 短缓存 + Hub Push 即时驱逐 + fail-closed）。
 #![cfg_attr(not(feature = "mesh"), allow(dead_code))]
 
 mod in_flight;

@@ -263,7 +263,7 @@ async fn the_sign_out_page_only_confirms_and_the_post_signs_out() {
         confirm.html
     );
     assert!(fixture.accounts.is_session_valid(&viewer).await.unwrap());
-    // 伪造或缺失 CSRF 的跨站 POST /account/logout 必须拒绝，绝不登出当前会话。
+    // 伪造或缺失 CSRF 的跨站 POST /account/logout 必须拒绝，不能登出当前会话。
     let bad_csrf = fixture
         .browser
         .post("/account/logout", "forged-csrf-token", &[])

@@ -148,7 +148,7 @@ impl<'a> DepTracker<'a> {
     }
 }
 
-/// 强隔离缓存键：包含组件标识、多租户 `tenant_id` 与权限版本 `auth_epoch`，严防跨租户/越权缓存污染。
+/// 强隔离缓存键：包含组件标识、多租户 `tenant_id` 与权限版本 `auth_epoch`，防止跨租户/越权缓存污染。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CacheKey {
     pub component_id: u64,

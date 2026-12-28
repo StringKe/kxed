@@ -30,7 +30,7 @@ impl Plugin for SeaOrmPlugin {
         }
     }
 
-    /// 预检对无配置值的段跳过默认校验，显式读取一次以确保漏配 `database.url` 与启动阶段同结论。
+    /// 预检对无配置值的段跳过默认校验，这里显式读取一次，让漏配 `database.url` 时与启动阶段同结论。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         probe.config::<DatabaseConfig>()?;
         check_entities(probe.config::<AuditConfig>()?.actor_id_kind())

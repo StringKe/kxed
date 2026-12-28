@@ -104,7 +104,7 @@ async fn pkce_mismatch_client_auth_failure_and_invalid_csrf_are_rejected() {
         .1
         .into_owned();
 
-    // 1. 错误的客户端密钥返 401 invalid_client。
+    // 错误的客户端密钥返 401 invalid_client。
     let (st, _, body) = send_form(
         &h.router,
         "/oauth2/token",
@@ -123,7 +123,7 @@ async fn pkce_mismatch_client_auth_failure_and_invalid_csrf_are_rejected() {
         "invalid_client"
     );
 
-    // 2. Basic 与表单携带不同 client_id 返 401。
+    // Basic 与表单携带不同 client_id 返 401。
     let (st, _, _) = send_form(
         &h.router,
         "/oauth2/token",
@@ -139,7 +139,7 @@ async fn pkce_mismatch_client_auth_failure_and_invalid_csrf_are_rejected() {
     .await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
 
-    // 3. 错误的 code_verifier 返 400 invalid_grant。
+    // 错误的 code_verifier 返 400 invalid_grant。
     let (st, _, body) = send_form(
         &h.router,
         "/oauth2/token",
@@ -161,7 +161,7 @@ async fn pkce_mismatch_client_auth_failure_and_invalid_csrf_are_rejected() {
         "invalid_grant"
     );
 
-    // 4. 非法 CSRF 令牌提交同意页与设备确认页均返 400。
+    // 非法 CSRF 令牌提交同意页与设备确认页均返 400。
     let (st, _, _) = send_form(
         &h.router,
         "/oauth2/consent",

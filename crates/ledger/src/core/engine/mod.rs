@@ -29,7 +29,7 @@ use validate::{split_linked_chains, validate_account_create, validate_transfer_s
 pub struct LedgerConfig {
     /// 单条 `LINKED` 原子链允许的最大笔数，默认 64。
     pub max_linked_chain: usize,
-    /// 是否由外部冷存储兜底；为 true 时热窗口未命中的引用单返回 `NeedColdLoad`。
+    /// 是否接有外部冷存储；为 true 时热窗口未命中的引用单返回 `NeedColdLoad`。
     pub cold_store_backed: bool,
 }
 

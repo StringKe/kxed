@@ -97,7 +97,7 @@ impl DomainEventTransport for BridgedTransport {
     }
 }
 
-/// 根据路由表筛选目标消费组与 Mesh peer；`"*"` 作为兜底通配路由。
+/// 根据路由表筛选目标消费组与 Mesh peer；通配路由 `"*"` 与事件名命中的路由一起生效。
 #[cfg(feature = "domain-events-mesh")]
 pub(crate) fn match_routes(
     routes: &BTreeMap<String, Vec<DomainEventRoute>>,

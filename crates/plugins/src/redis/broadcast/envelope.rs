@@ -15,7 +15,7 @@ static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 pub(super) struct SenderId([u8; SENDER_BYTES]);
 
 impl SenderId {
-    /// 基于 PID、纳秒时间戳与进程内单调序号生成无碰撞实例 ID，确保同进程多句柄与跨进程均唯一。
+    /// 基于 PID、纳秒时间戳与进程内单调序号生成实例 ID，使同进程多句柄与跨进程都不重复。
     pub(super) fn generate() -> Self {
         let pid = u64::from(std::process::id());
         let nanos = SystemTime::now()

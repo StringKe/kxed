@@ -104,7 +104,7 @@ async fn assert_history_query_contract(store: Arc<dyn DomainEventStore>) {
         .unwrap();
     assert_eq!(dlq_tick.dead_lettered, 1);
 
-    // 1. 验证半开时间区间 [1000, 3000)、entity_key 前缀下划线转义（不误匹配 siteX3695）与游标翻页。
+    // 验证半开时间区间 [1000, 3000)、entity_key 前缀下划线转义（不误匹配 siteX3695）与游标翻页。
     let mut cursor = None;
     let mut collected = Vec::new();
     let mut pages = 0;
@@ -133,7 +133,6 @@ async fn assert_history_query_contract(store: Arc<dyn DomainEventStore>) {
     assert_eq!(pages, 2);
     assert_eq!(collected, vec!["evt-1", "evt-2", "evt-3"]);
 
-    // 2. 开启 include_dead_letter 后返回死信事件。
     let with_dlq = svc
         .query_history(OutboxHistoryQuery {
             event_name: "orders.created".to_owned(),
@@ -150,7 +149,6 @@ async fn assert_history_query_contract(store: Arc<dyn DomainEventStore>) {
     assert_eq!(ids, vec!["evt-1", "evt-2", "evt-3", "evt-dead"]);
     assert_eq!(with_dlq.items[3].status, OutboxStatus::DeadLetter);
 
-    // 3. 校验非法参数被拒绝。
     assert!(matches!(
         svc.query_history(OutboxHistoryQuery {
             event_name: " ".to_owned(),
@@ -274,7 +272,7 @@ async fn tidb_online_history_index_migration_and_cursor_feed() {
             .unwrap();
     }
 
-    // 1. 模拟存量老表（无 history 索引），写入一条旧数据后执行增量在线索引迁移。
+    // 模拟存量老表（无 history 索引），再执行增量在线索引迁移。
     let migrations = domain_events_migrations_with_tables(tables.clone());
     assert_eq!(migrations.len(), 4);
     assert_eq!(
@@ -295,7 +293,7 @@ async fn tidb_online_history_index_migration_and_cursor_feed() {
     migrations[1].up(&manager).await.unwrap();
     migrations[1].up(&manager).await.unwrap();
 
-    // 2. 跑完整历史对账查询契约（含下划线前缀转义、半开时间区间、游标分页与死信包含）。
+    // 跑完整历史对账查询契约（含下划线前缀转义、半开时间区间、游标分页与死信包含）。
     let store: Arc<dyn DomainEventStore> = Arc::new(
         SqlDomainEventStore::new(db.clone())
             .with_tables(tables.clone())
@@ -303,7 +301,7 @@ async fn tidb_online_history_index_migration_and_cursor_feed() {
     );
     assert_history_query_contract(store).await;
 
-    // 3. 验证 TiDB 查询计划命中二级索引而非全表扫描。
+    // 验证 TiDB 查询计划命中二级索引而非全表扫描。
     let explain = db
         .query_all_raw(Statement::from_string(
             db.get_database_backend(),

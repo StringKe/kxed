@@ -21,7 +21,6 @@ pub struct SiteSessionCookieOverride {
 }
 
 impl SiteSessionCookieOverride {
-    /// 构造空覆写集合。
     pub fn new() -> Self {
         Self::default()
     }
@@ -69,7 +68,6 @@ impl SiteSessionCookieOverride {
         self
     }
 
-    /// 是否未声明任何覆写字段。
     pub fn is_empty(&self) -> bool {
         self.name.is_none()
             && self.domain.is_none()

@@ -102,7 +102,7 @@ impl PanelBadge {
         self
     }
 
-    /// 按间隔重取，作为没有 topic 或错过推送时的兜底；短于 5 秒按 5 秒算。
+    /// 按间隔重取，覆盖没有 topic 或错过推送的情况；短于 5 秒按 5 秒算。
     pub fn refresh_every(mut self, every: Duration) -> Self {
         self.refresh_every = Some(every.max(MIN_REFRESH));
         self

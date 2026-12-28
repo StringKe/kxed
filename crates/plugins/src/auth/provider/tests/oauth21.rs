@@ -51,7 +51,7 @@ async fn authorize_rejects_mismatched_redirect_uri_without_redirecting() {
 async fn authorize_enforces_pkce_s256_and_rejects_implicit_and_password_grants() {
     let h = build_harness(None, |_| {}).await;
     let cb = "https://app.example.com/callback";
-    // 1. Implicit response_type=token 必须被拒绝。
+    // Implicit response_type=token 必须被拒绝。
     let (status, headers, _) = send_get(
         &h.router,
         &format!(
@@ -65,7 +65,7 @@ async fn authorize_enforces_pkce_s256_and_rejects_implicit_and_password_grants()
     assert!(loc.contains("error=unsupported_response_type"));
     assert!(loc.contains("state=s1"));
 
-    // 2. PKCE plain 必须被拒绝。
+    // PKCE plain 必须被拒绝。
     let (status, headers, _) = send_get(
         &h.router,
         &format!("/oauth2/authorize?response_type=code&client_id=web-app&redirect_uri={cb}&code_challenge=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&code_challenge_method=plain"),
@@ -82,7 +82,7 @@ async fn authorize_enforces_pkce_s256_and_rejects_implicit_and_password_grants()
             .contains("error=invalid_request")
     );
 
-    // 3. grant_type=password 必须被拒绝。
+    // grant_type=password 必须被拒绝。
     let (status, _, body) = send_form(
         &h.router,
         "/oauth2/token",

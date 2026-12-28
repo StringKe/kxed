@@ -165,7 +165,7 @@ async fn tidb_ddl_guard_and_audit_column_comments_end_to_end() {
         .await
         .unwrap();
 
-    // 1. 使用 audit::columns_with_default_comments 在真实 TiDB 建表并回读中文列注释。
+    // 使用 audit::columns_with_default_comments 在真实 TiDB 建表并回读中文列注释。
     let mut create = Table::create();
     create
         .table(sea_orm::sea_query::Alias::new(table))
@@ -205,7 +205,7 @@ async fn tidb_ddl_guard_and_audit_column_comments_end_to_end() {
         .unwrap();
     assert_eq!(comment_row.try_get::<String>("", "c").unwrap(), "创建时间");
 
-    // 2. 索引不存在 -> 建普通索引（带中文注释）-> 验证注释 -> 列序漂移自动重建 -> 唯一键查重拦截 -> 清重后升级唯一键 -> 幂等删除。
+    // 索引不存在 -> 建普通索引 -> 重复行拦截唯一键 -> 清重后按新列序重建为唯一键 -> 重跑幂等 -> 验证注释 -> 幂等删除。
     assert!(!index_exists(&db, table, "idx_e4_tc").await.unwrap());
     ensure_index_with_comment(
         &db,

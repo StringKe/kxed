@@ -1,5 +1,5 @@
 //! 全站用户管理页：列表、按用户名开头搜索、开户、停用与启用、重置密码、清除两步验证和删除。
-//! 授权判定纯调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageUsers`）。
+//! 授权判定调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageUsers`）。
 
 mod contract;
 mod impersonation;
@@ -23,7 +23,7 @@ type Revoker = Arc<dyn Fn(i64) -> ComponentFuture<'static, ()> + Send + Sync>;
 const SOURCE: &str = "users_page";
 pub const ACTION_MANAGE_USERS: &str = "Account::Action::ManageUsers";
 
-/// 全站用户管理资源：纯 `kxed_core::auth` 调用方，不再内置 `Operators` / `TenantRoles` 角色表。
+/// 全站用户管理资源，授权判定交给 `kxed_core::auth`。
 #[derive(Clone)]
 pub struct UsersResource {
     accounts: Accounts,

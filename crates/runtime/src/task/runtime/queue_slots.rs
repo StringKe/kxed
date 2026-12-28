@@ -88,7 +88,7 @@ impl QueueSlots {
     }
 
     /// `None` 表示不属于任何队列（图 root），总能执行；暂停的队列取不到名额，在执行的不受影响。
-    /// 准入在单一锁临界区内以最新 `paused` 与 `limit` 原子判定，绝不按过期快照超发。
+    /// 准入在单一锁临界区内以最新 `paused` 与 `limit` 原子判定，不按过期快照超发。
     pub fn try_acquire(&self, queue: Option<&str>) -> Option<QueueSlot> {
         let Some(slot) = queue.and_then(|queue| self.get(queue)) else {
             return Some(QueueSlot(None));
@@ -214,7 +214,7 @@ mod loom_model {
         });
     }
 
-    /// 两席已满时先降上限到 1 再释放一席，并发在途申请绝不能按旧快照 2 超发，释放全部后收敛到 1。
+    /// 两席已满时先降上限到 1 再释放一席，并发在途申请不能按旧快照 2 超发，释放全部后收敛到 1。
     #[test]
     fn lowering_limit_before_release_never_admits_against_stale_limit() {
         loom::model(|| {

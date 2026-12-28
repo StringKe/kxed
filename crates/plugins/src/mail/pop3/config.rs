@@ -20,7 +20,7 @@ const MIN_TIMEOUT: Duration = Duration::from_millis(100);
 const MAX_CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_OPERATION_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// `[mail.pop3]` 强类型配置段，声明 POP3 服务器、凭据、TLS 护栏、超时与单封体积上限。
+/// `[mail.pop3]` 强类型配置段，声明 POP3 服务器、凭据、TLS 与明文限制、超时与单封体积上限。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
@@ -35,7 +35,7 @@ pub struct Pop3Config {
     /// POP3 认证用户名；配置时须与 `password` 或 `oauth2_token` 二选一成对出现。
     #[config(default = None)]
     pub username: Option<String>,
-    /// POP3 密码认证凭据（`SecretString` 保护，绝不回显明文）。
+    /// POP3 密码认证凭据（`SecretString` 保护，不回显明文）。
     #[serde(default)]
     pub password: Option<SecretString>,
     /// POP3 SASL XOAUTH2 访问令牌（`SecretString` 保护，与 `password` 互斥）。
@@ -162,7 +162,7 @@ impl Pop3AccountConfig {
         with_tls_config(tls_config: Arc<ClientConfig>) => tls_config = Some(tls_config);
     }
 
-    /// 校验主机、端口、TLS 护栏、认证凭据、超时与拉取上限。
+    /// 校验主机、端口、明文限制、认证凭据、超时与拉取上限。
     pub fn validate(&self) -> Result<(), MailError> {
         check_host_and_port(&self.host, self.port).map_err(MailError::invalid_request)?;
         check_tls_guard_for(&self.host, self.tls_mode, self.allow_insecure_plaintext)

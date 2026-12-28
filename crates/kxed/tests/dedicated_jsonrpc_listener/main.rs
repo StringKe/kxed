@@ -68,7 +68,7 @@ async fn dedicated_strict_jsonrpc_isolates_ports_enforces_strict_rules_and_shuts
     assert_ne!(main_addr.port(), rtp_addr.port());
     assert_ne!(mgmt_addr.port(), rtp_addr.port());
 
-    // 1. 就绪探针仅在管理端口响应 200，独立端口与主端口均不暴露探针。
+    // 管理端口响应就绪探针；独立端口不暴露运维路径，管理端口也不响应独立端口的 RPC 路径。
     let (ready_status, _) = get_raw(mgmt_addr, "/readyz").await;
     assert_eq!(ready_status, 200);
     for probe in ["/healthz", "/readyz", "/metrics"] {
@@ -78,7 +78,7 @@ async fn dedicated_strict_jsonrpc_isolates_ports_enforces_strict_rules_and_shuts
     let (mgmt_rpc_status, _) = post_raw(mgmt_addr, "/internal/rtp", &[], "{}").await;
     assert_eq!(mgmt_rpc_status, 404);
 
-    // 2. 主端口与独立端口各自只响应自己的路径与方法。
+    // 主端口与独立端口各自只响应自己的路径与方法。
     let (main_on_rtp_path, _) = post_raw(main_addr, "/internal/rtp", &[], "{}").await;
     assert_eq!(main_on_rtp_path, 404);
     let (rtp_on_main_path, _) = post_raw(rtp_addr, "/jsonrpc", &[], "{}").await;
@@ -106,7 +106,7 @@ async fn dedicated_strict_jsonrpc_isolates_ports_enforces_strict_rules_and_shuts
     let main_miss: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(main_miss["error"]["code"], -32601);
 
-    // 3. 独立端口先鉴权后解析：无 token 发非法 JSON 直接回 401，不触发 JSON 解析错误。
+    // 独立端口先鉴权后解析：无 token 发非法 JSON 直接回 401，不触发 JSON 解析错误。
     let (unauth_status, _) = post_raw(
         rtp_addr,
         "/internal/rtp",
@@ -117,7 +117,7 @@ async fn dedicated_strict_jsonrpc_isolates_ports_enforces_strict_rules_and_shuts
     assert_eq!(unauth_status, 401);
     assert_eq!(auth_calls.load(Ordering::SeqCst), 1);
 
-    // 4. 严格单请求解码 + 自定义协议错误格式：重复字段回 400 + custom_protocol_error。
+    // 严格单请求解码 + 自定义协议错误格式：重复字段回 400 + custom_protocol_error。
     let auth_headers = [
         ("Content-Type", "application/json"),
         ("x-internal-token", "secret-rtp-token"),
@@ -134,7 +134,7 @@ async fn dedicated_strict_jsonrpc_isolates_ports_enforces_strict_rules_and_shuts
     assert_eq!(dup_json["custom_protocol_error"], true);
     assert_eq!(dup_json["error"]["code"], -32600);
 
-    // 5. 独立端口正常调用自己方法成功，调用主端口方法返回 -32601。
+    // 独立端口正常调用自己方法成功，调用主端口方法返回 -32601。
     let (ok_status, ok_body) = post_raw(
         rtp_addr,
         "/internal/rtp",
@@ -159,7 +159,7 @@ async fn dedicated_strict_jsonrpc_isolates_ports_enforces_strict_rules_and_shuts
     let miss_json: Value = serde_json::from_str(&miss_body).unwrap();
     assert_eq!(miss_json["error"]["code"], -32601);
 
-    // 6. 绑定回环时外部非回环地址无法连接同一端口。
+    // 绑定回环时外部非回环地址无法连接同一端口。
     if let Some(external_ip) = detect_non_loopback_ipv4() {
         let external = SocketAddr::new(IpAddr::V4(external_ip), rtp_addr.port());
         let connect =
@@ -170,7 +170,7 @@ async fn dedicated_strict_jsonrpc_isolates_ports_enforces_strict_rules_and_shuts
         );
     }
 
-    // 7. 停机顺序：先停接受新连接并排空在途独立请求，随后才执行下游插件 shutdown。
+    // 停机顺序：先停接受新连接并排空在途独立请求，随后才执行下游插件 shutdown。
     let entered = slow_entered.notified();
     tokio::pin!(entered);
     entered.as_mut().enable();

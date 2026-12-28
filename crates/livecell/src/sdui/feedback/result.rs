@@ -254,7 +254,7 @@ impl ResultView {
 
 crate::sdui::schema::impl_schema_render!(view ResultView);
 
-/// 四种语义结论的默认图形：统一使用 `sdui::icons` 的语义线性图标，颜色取 `currentColor`。
+/// 四种语义结论的默认图形：取 `sdui::icons` 的线性图标，颜色取 `currentColor`。
 fn glyph(status: ResultStatus) -> PreEscaped<String> {
     match status {
         ResultStatus::Success => crate::sdui::icons::check_circle(),

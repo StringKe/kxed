@@ -141,7 +141,7 @@ fn shutdown_boundaries_accept_limits_and_reject_out_of_range() {
 
 #[test]
 fn residents_window_scales_with_shutdown_timeout() {
-    // 调大 server.shutdown.timeout 后不再被硬编码 12s 截断。
+    // residents 停机窗口随 server.shutdown.timeout 放大，20s 加 5s 的超时组合可以通过校验。
     let expanded = ConfigLoader::testing()
         .with_override("server.shutdown.timeout", "60s")
         .unwrap()

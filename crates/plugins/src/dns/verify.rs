@@ -57,7 +57,6 @@ impl DnsVerifyOptions {
     }
 }
 
-/// 期望目标。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DnsVerifyTarget {
     /// 链路上某一跳的 CNAME 目标等于该名字即通过。
@@ -66,7 +65,6 @@ pub enum DnsVerifyTarget {
     Addresses(Vec<IpAddr>),
 }
 
-/// 一跳的解析结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DnsHopResult {
     Cname(String),

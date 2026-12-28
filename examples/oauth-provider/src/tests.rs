@@ -12,7 +12,6 @@ async fn start() -> TestApp {
 async fn discovery_client_credentials_device_flow_and_resource_guard_work() {
     let app = start().await;
 
-    // 1. OIDC Discovery、JWKS 与 RFC 9728 受保护资源元数据。
     let oidc: Value = app
         .client()
         .get("/.well-known/openid-configuration")
@@ -38,10 +37,8 @@ async fn discovery_client_credentials_device_flow_and_resource_guard_work() {
         .json();
     assert_eq!(pr["resource"], "http://127.0.0.1:8080/api/mcp");
 
-    // 2. 未携带 Bearer 访问受保护资源返回 401。
     app.client().get("/api/mcp/tools").await.assert_status(401);
 
-    // 3. client_credentials 获取 JWT 后访问受保护资源返回 200。
     let basic = format!("Basic {}", STANDARD.encode("demo-web:demo-secret"));
     let tok: Value = app
         .client()
@@ -63,7 +60,6 @@ async fn discovery_client_credentials_device_flow_and_resource_guard_work() {
         .json();
     assert_eq!(tools["client_id"], "demo-web");
 
-    // 4. Device Code 发起返回 device_code 与 user_code。
     let dev: Value = app
         .client()
         .post("/oauth2/device_authorization")

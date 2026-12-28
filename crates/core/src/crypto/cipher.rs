@@ -225,7 +225,7 @@ impl Crypto {
         let (nonce, ciphertext) = rest.split_at(NONCE_BYTES);
         let nonce = <[u8; NONCE_BYTES]>::try_from(nonce).map_err(|_| CryptoError::Malformed)?;
         let aad = associated_data(header, context);
-        // 4 字节编号可能撞车，编号相同的密钥逐把尝试。
+        // 4 字节编号可能相同，编号相同的密钥逐把尝试。
         self.keys
             .all()
             .iter()

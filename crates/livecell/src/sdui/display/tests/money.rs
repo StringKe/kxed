@@ -40,7 +40,7 @@ fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
     let inr = render_column_cell(&major_col, json!({"amount": "9007199254740993.99"}));
     assert!(inr.contains("₹9,007,199,254,740,993.99"), "{inr}");
 
-    // 全量 ISO 4217（含 0/2/3 位小数）与合法自定义币种均保留币种标识，绝不退化成裸数字
+    // 全量 ISO 4217（含 0/2/3 位小数）与合法自定义币种均保留币种标识，不退化成裸数字
     let pkr = render_column_cell(&dyn_col, json!({"amount": 621_180_000, "currency": "PKR"}));
     assert!(pkr.contains("PKR 6,211,800.00"), "{pkr}");
     assert!(!pkr.contains("data-kxed-money-unknown-currency"), "{pkr}");
@@ -91,7 +91,7 @@ fn money_column_signed_pnl_colors_and_xss_safe_fallback() {
     assert!(zero.contains("data-kxed-money-sign=\"zero\""), "{zero}");
     assert!(zero.contains("$0.00"), "{zero}");
 
-    // 未知币种含 XSS 载荷：绝不 raw 拼接，安全降级并标记未知币种
+    // 未知币种含 XSS 载荷：不 raw 拼接，安全降级并标记未知币种
     let dyn_col = MoneyColumn::make("amount").currency_field("currency");
     let xss = render_column_cell(
         &dyn_col,

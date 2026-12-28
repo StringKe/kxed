@@ -102,7 +102,7 @@ impl MailAccountConfig {
         self
     }
 
-    /// 校验主机、端口、TLS 护栏、认证凭据、超时、连接池与 HELO 域名。
+    /// 校验主机、端口、TLS 模式、认证凭据、超时、连接池与 HELO 域名。
     pub fn validate(&self) -> Result<(), MailError> {
         check_host_and_port(&self.smtp_host, self.smtp_port).map_err(MailError::invalid_request)?;
         check_tls_guard_for(

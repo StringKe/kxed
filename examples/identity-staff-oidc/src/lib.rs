@@ -1,4 +1,4 @@
-//! 员工统一身份示例：单应用打通四表身份内核、Fly 管理后台、Passkey、OIDC Provider 与受限 MCP。
+//! 员工统一身份示例：单应用接入四表身份内核、Fly 管理后台、Passkey、OIDC Provider 与受限 MCP。
 
 #[cfg(test)]
 mod tests;

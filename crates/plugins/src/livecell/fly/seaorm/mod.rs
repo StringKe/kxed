@@ -116,7 +116,7 @@ impl FlyPanels {
 }
 
 impl FlyAccountPlugin {
-    /// 用唯一四表统一身份内核（`IdentityService` + `TenancyExtension`）接好登录、两步验证、租户切换、数据库 session 与成员角色授权；
+    /// 用唯一四表统一身份内核（`IdentityService` + `TenancyService`）接好登录、两步验证、租户切换、数据库 session 与成员角色授权；
     /// 返回 [`FlyDatabaseAccountPlugin`]（实现 [`kxed_core::plugin::PluginBundle`]），通过 `App::bundle(...)` 展开为标准顶层插件注册。
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
     pub fn seaorm(

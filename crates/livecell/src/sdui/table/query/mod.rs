@@ -21,7 +21,6 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// 默认每页记录数。
 pub const DEFAULT_PER_PAGE: u32 = 25;
 
 /// 每页记录数上限。行选择用当前页数组形状，一次能选中的规模因此有确定上界。

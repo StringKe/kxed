@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::Arc;
 
-/// 只读文案查找契约：由静态 [`Catalog`] 与动态 [`OverlayCatalog`] 共同实现，供 [`I18n`](crate::I18n) 无感热替换。
+/// 只读文案查找契约：由静态 [`Catalog`] 与动态 [`OverlayCatalog`] 共同实现，供 [`I18n`](crate::I18n) 热替换。
 pub trait CatalogLookup: Send + Sync + fmt::Debug {
     fn fallback(&self) -> &Locale;
 

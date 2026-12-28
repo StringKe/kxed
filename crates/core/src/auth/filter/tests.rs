@@ -98,7 +98,7 @@ fn compiled_filter_evaluates_predicates_and_merges_or_eq_branches() {
 #[test]
 fn missing_unprotected_attr_under_not_fails_closed() {
     // 对应 Cedar `forbid when { resource.frozen == true }` 的残差 `NOT (is_frozen == true)`。
-    // 资源缺失 `frozen` 属性时 Cedar 会报错并 fail-closed 拒绝，内存求值绝不能把缺失反转成允许。
+    // 资源缺失 `frozen` 属性时 Cedar 会报错并 fail-closed 拒绝，内存求值不能把缺失反转成允许。
     let plan = FilterPlan::from_expr(FilterExpr::negate(FilterExpr::eq("frozen", true)));
     let uid = EntityUid::new("Site", "s-missing").unwrap();
     let empty = BTreeMap::new();

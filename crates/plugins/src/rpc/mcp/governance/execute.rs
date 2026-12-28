@@ -55,7 +55,8 @@ pub(crate) async fn execute_tools(
     let mut results = Vec::with_capacity(calls.len());
     let mut succeeded = 0usize;
     let mut failed = 0usize;
-    // 按原请求顺序记录每个 procedure 签名是否已占用 legacy HTTP 头键：显式键始终照用，首个未冲突隐式条目沿用原键，后续同签名隐式条目再派生。
+    // 按请求顺序记录哪些 procedure 名已占用 HTTP 头里的幂等键。显式键照用，与头键相同时也算占用。
+    // 隐式条目在头键未被同名条目占用时沿用头键并占用它，已被占用时派生新键。
     let mut legacy_claimed: BTreeSet<String> = BTreeSet::new();
 
     for (index, call) in calls.into_iter().enumerate() {

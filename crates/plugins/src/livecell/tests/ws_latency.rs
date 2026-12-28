@@ -287,7 +287,7 @@ async fn navigate_with_slot(slot: Arc<ForwardSlot>) {
         })
         .unwrap();
 
-    // 1. POST 路径（AuthLayer 包裹 request_cache::scope + closure_cache::scope）
+    // POST 路径（AuthLayer 包裹 request_cache::scope + closure_cache::scope）
     let post_page = runtime
         .mount("/start", None, Viewer::anonymous())
         .await
@@ -318,7 +318,7 @@ async fn navigate_with_slot(slot: Arc<ForwardSlot>) {
     let post_loads = store.calls();
     assert_ne!(post_outcome.page, post_page.page);
 
-    // 2. WS 路径（socket::websocket -> connected_loop -> navigate）
+    // WS 路径（socket::websocket -> connected_loop -> navigate）
     let ws_page = runtime
         .mount("/start", None, Viewer::anonymous())
         .await
@@ -364,7 +364,7 @@ async fn navigate_with_slot(slot: Arc<ForwardSlot>) {
         "WS navigate turn must hit closure_cache once, matching HTTP POST"
     );
 
-    // 3. 第二个 WS 回合必须开启全新的闭包缓存（不跨回合泄漏旧缓存）
+    // 第二个 WS 回合必须开启全新的闭包缓存（不跨回合泄漏旧缓存）
     let next_page = nav_reply["page"].as_str().unwrap().to_owned();
     let next_conn = nav_reply["connection"].as_str().unwrap().to_owned();
     let next_csrf = nav_reply["csrf"].as_str().unwrap().to_owned();

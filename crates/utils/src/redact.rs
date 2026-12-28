@@ -4,7 +4,6 @@ use crate::text::mask_url_credentials;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-/// 默认脱敏占位文本。
 pub const DEFAULT_REDACTED_PLACEHOLDER: &str = "[REDACTED]";
 
 /// 判定 HTTP 请求头/响应头名是否承载认证凭据或密钥。

@@ -166,7 +166,7 @@ impl OtpService {
         }
     }
 
-    /// 查询当前验证码的剩余有效期、失败次数与冷却状态，绝不返回明文或摘要。
+    /// 查询当前验证码的剩余有效期、失败次数与冷却状态，不返回明文或摘要。
     pub async fn inspect(
         &self,
         purpose: &str,

@@ -54,7 +54,7 @@ impl EventKey for OrderEvent {
     }
 }
 
-/// INV-17 回归护栏：显式 `expected_version` 与 `load` 快照版本不一致时，`prepare_commit` 立即报 `VersionConflict`，
+/// 显式 `expected_version` 与 `load` 快照版本不一致时，`prepare_commit` 立即报 `VersionConflict`，
 /// 防止基于旧状态 `Draft(v0)` 校验通过的转移在并发落盘时越权覆盖终态 `Cancelled(v1)`。
 #[tokio::test]
 async fn inv17_expected_version_mismatch_is_rejected_before_cas() {
@@ -123,7 +123,7 @@ async fn inv17_expected_version_mismatch_is_rejected_before_cas() {
     }
 }
 
-/// INV-18 回归护栏：复用已有 `idempotency_key` 触发不同事件时拒绝静默重放并返回 `IdempotencyConflict`，
+/// 复用已有 `idempotency_key` 触发不同事件时返回 `IdempotencyConflict`，不静默重放；
 /// 同事件重试仍正常返回 `idempotent_replay = true`。
 #[tokio::test]
 async fn inv18_idempotency_key_rejects_mismatched_event_and_replays_same_event() {
@@ -181,7 +181,7 @@ async fn inv18_idempotency_key_rejects_mismatched_event_and_replays_same_event()
     }
 }
 
-/// INV-19 有界验证：`MachineBuilder::build` 拒绝重复 `(from, event)` 与空键名，确保转移表为确定性偏函数。
+/// 有界验证：`MachineBuilder::build` 拒绝重复 `(from, event)` 与空键名，使转移表是确定性偏函数。
 #[test]
 fn inv19_bmc_machine_builder_rejects_duplicate_rules_and_empty_keys() {
     let dup = MachineDefinition::<OrderState, OrderEvent, serde_json::Value>::builder(

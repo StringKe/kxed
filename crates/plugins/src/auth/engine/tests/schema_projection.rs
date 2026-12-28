@@ -195,7 +195,7 @@ async fn extra_types_parents_and_attrs_project_cleanly_while_type_mismatch_still
         .expect("plan_filter must also project shared store entities cleanly");
     assert!(!matches!(plan, FilterPlan::DenyAll));
 
-    // 已声明属性的类型不匹配仍必须被 Cedar Schema 严格校验拦截（绝不静默放过）
+    // 已声明属性的类型不匹配仍必须被 Cedar Schema 严格校验拦截（不静默放过）
     let mut bad_reg = SchemaRegistry::new();
     bad_reg
         .register_entity(

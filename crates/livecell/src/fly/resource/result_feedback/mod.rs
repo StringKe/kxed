@@ -1,4 +1,4 @@
-//! 绑定当前操作者与本次命令结果的页面级反馈存储（Take-Once + 短 TTL 兜底）。
+//! 绑定当前操作者与本次命令结果的页面级反馈存储（Take-Once + 短 TTL 过期）。
 //! 业务在 `create`、`update`、`delete`、`restore`、`run_action`、`mount_form` 或 `on_form_change`
 //! 中写入 `Alert` 后，由当前页或跳转后的目标页按同一 `Viewer` 原子取出并持久展示，直到关闭或下一次写操作。
 

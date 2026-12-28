@@ -247,7 +247,7 @@ async fn global_config_dir_and_env_file_options_apply_and_keep_service_env_file_
         "127.0.0.1:4300"
     );
 
-    // `service show --env-file` 仍保留其写入 unit 的独立语义，不与全局 `--env-file` 撞名。
+    // `service show --env-file` 的值写进 unit 的 `EnvironmentFile=`，不与全局 `--env-file` 冲突。
     let (mut console, captured) = Console::buffered();
     let service_argv: Vec<OsString> = [
         "app",

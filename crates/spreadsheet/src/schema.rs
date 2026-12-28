@@ -49,7 +49,7 @@ fn percent_pattern(scale: u8) -> String {
     format!("0.{}%", "0".repeat(usize::from(scale.min(8))))
 }
 
-/// 单列元信息：统一驱动 CSV/XLSX 导出、模板生成与导入表头别名匹配。
+/// 单列元信息：驱动 CSV/XLSX 导出、模板生成与导入表头别名匹配。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ColumnSpec {
     pub key: String,
@@ -145,7 +145,7 @@ pub struct HeaderResolution {
     pub ignored: Vec<String>,
 }
 
-/// 统一表格模式声明：一次声明复用于导出、模板生成与导入解析。
+/// 表格模式声明：一次声明复用于导出、模板生成与导入解析。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TabularSchema {
     pub name: String,

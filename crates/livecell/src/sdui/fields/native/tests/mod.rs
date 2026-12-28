@@ -1,5 +1,5 @@
-//! 日期、时间与颜色字段的合同：全自定义月历/时间/取色器结构、wire 参数、边界禁用与公历算术。
-//! 断言全部基于渲染出的 HTML 与公开 API，确保彻底不产出浏览器原生日期/时间/颜色输入控件。
+//! 日期、时间与颜色字段的合同：自定义月历/时间/取色器结构、wire 参数、边界禁用与公历算术。
+//! 断言全部基于渲染出的 HTML 与公开 API，检查不产出浏览器原生日期/时间/颜色输入控件。
 
 use super::civil::{CivilDate, days_in_month};
 use super::{CalendarLevel, ColorPicker, DatePicker, DateTimePicker, TimePicker};
@@ -170,7 +170,7 @@ fn calendar_blocks_dates_outside_the_bounds_and_on_the_disabled_list() {
     assert!(!html.contains("[&quot;born&quot;,&quot;2026-02-21&quot;]"));
 }
 
-/// 日期时间字段的日格只发日期，展示的时刻只作兜底；底部同时带自定义时间选择区。
+/// 日期时间字段的日格只发日期，展示的时刻只在当前值没有时刻时使用；底部同时带自定义时间选择区。
 #[test]
 fn picking_a_day_on_a_date_time_field_sends_only_the_date_and_renders_time_section() {
     let html = render(

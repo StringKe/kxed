@@ -167,7 +167,7 @@ impl I18nPlugin {
         self
     }
 
-    /// 开启数据库动态覆盖翻译：启动时从动态翻译表加载覆盖层，写入变更后通过 Fabric 广播全节点刷新并按 `i18n.db.refresh_interval` 兜底轮询。
+    /// 开启数据库动态覆盖翻译：启动时从动态翻译表加载覆盖层，写入变更后通过 Fabric 广播全节点刷新，并按 `i18n.db.refresh_interval` 定期轮询。
     #[cfg(feature = "i18n-db")]
     #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
     #[must_use]

@@ -123,7 +123,7 @@ async fn app_launcher_url_propagates_through_panel_access_and_across_clones() {
     let cleared = configured.with_app_launcher("   ");
     assert_eq!(PanelAccess::app_launcher_url(&cleared), None);
 
-    // Configured via FlyAccountPlugin::with_app_launcher -> Installed shares across pre-existing clones.
+    // 启动前克隆的账户句柄，启动后也能读到 `FlyAccountPlugin::with_app_launcher` 配置的地址。
     let shared_accounts = std::sync::Arc::new(
         crate::livecell::FlyAccounts::new("/account", "/admin", dir).expect("accounts"),
     );

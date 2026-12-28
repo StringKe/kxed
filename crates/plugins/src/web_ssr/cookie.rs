@@ -208,7 +208,7 @@ impl SsrCookiePolicy {
                 .any(|known| name.eq_ignore_ascii_case(known))
     }
 
-    /// 从请求头提取受策略管控的 Cookie 键值表，返回 `(exposed_cookies, had_any_request_cookies)`。
+    /// 从请求头提取受策略管控的 Cookie 键值表。
     pub fn extract(
         &self,
         headers: &HeaderMap,

@@ -1,5 +1,5 @@
 //! 厂商无关的短信发送抽象与 Outbox 通知通道桥接。
-//! 同步 OTP 场景直调 [`SmsProvider::send`] 或 [`SmsChannel::send`]，异步通知经 [`SmsChannel<P>`] 走 `NotifyPlugin` Outbox；`Uncertain` 严禁触发重试。
+//! 同步 OTP 场景直调 [`SmsProvider::send`] 或 [`SmsChannel::send`]，异步通知经 [`SmsChannel<P>`] 走 `NotifyPlugin` Outbox；`Uncertain` 不触发重试。
 
 mod channel;
 mod error;
@@ -65,7 +65,7 @@ impl SmsReceipt {
     }
 }
 
-/// 短信单次投递的三态结局：已受理、明确拒绝（区分是否可重试）或结局不确定（绝不自动重发）。
+/// 短信单次投递的三态结局：已受理、明确拒绝（区分是否可重试）或结局不确定（不自动重发）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SmsOutcome {
     Accepted(SmsReceipt),

@@ -61,7 +61,7 @@ pub(super) struct ResolvedSites {
 
 impl Router {
     /// 按静态域名注册独立隔离的路由子树：域名不区分大小写，入站请求自动剥离合法 `:port` 与尾点后匹配。
-    /// 隔离不变量：命中已注册域名的请求只在该域名路由树内匹配，未命中直接返回 404，绝不回退默认路由树或插件默认路由；
+    /// 隔离不变量：命中已注册域名的请求只在该域名路由树内匹配，未命中直接返回 404，不回退默认路由树或插件默认路由；
     /// 顶层 `Router::layer` 不作用于域名子树，重复注册同一域名时自动合并（路径冲突收成启动错误）。
     pub fn host(&mut self, host: &str, configure: impl FnOnce(&mut RouteGroup)) -> &mut Self {
         let normalized = match normalize_host_binding(host) {

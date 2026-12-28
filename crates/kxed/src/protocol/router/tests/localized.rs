@@ -238,7 +238,7 @@ async fn localized_root_redirect_honors_i18n_config_cookie_name_and_negotiation(
         });
     let mut service = router.into_http().expect("router");
 
-    // 1. 直接读取 I18nConfig.cookie_name 与 I18nConfig.negotiation = default_first。
+    // 直接读取 I18nConfig.cookie_name 与 I18nConfig.negotiation = default_first。
     let repo = ConfigLoader::testing()
         .with_override("i18n.cookie_name", "custom_lang")
         .unwrap()
@@ -279,7 +279,7 @@ async fn localized_root_redirect_honors_i18n_config_cookie_name_and_negotiation(
     assert_eq!(status, StatusCode::FOUND);
     assert_eq!(headers[LOCATION], "/zh-CN");
 
-    // 2. 注入 LanguageSetup 与路由级 RouteLocaleRule（独立 cookie_name 与 ExplicitOnly）。
+    // 注入 LanguageSetup 与路由级 RouteLocaleRule（独立 cookie_name 与 ExplicitOnly）。
     let setup = LanguageSetup::new(
         Locale::en(),
         vec![

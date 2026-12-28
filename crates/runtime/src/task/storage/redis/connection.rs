@@ -203,7 +203,7 @@ impl RedisTaskStore {
         }
         let mut cursor = "0".to_owned();
         loop {
-            // 传入 `self.inner.base` 作为 `KEYS[1]`，确保 Cluster 模式下 `SCAN` 定向到 `{namespace}` 所属主节点。
+            // `self.inner.base` 作为 `KEYS[1]` 传入，Cluster 模式下 `SCAN` 才会定向到 `{namespace}` 所属主节点。
             let (next, keys): (String, Vec<String>) = client
                 .eval(
                     SCAN_PAGE,

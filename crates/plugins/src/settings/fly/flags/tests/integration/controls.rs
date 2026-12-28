@@ -196,13 +196,13 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
         .unwrap();
     let html = mounted.html.as_str();
 
-    // 1. 分组卡片结构：不再渲染表格，也不产生 .kxed-resource-form 缩窄页面
+    // 分组卡片结构：不渲染表格，也不产生 .kxed-resource-form 缩窄页面
     assert!(html.contains("kxed-features-group"), "{html}");
     assert!(!html.contains("kxed-table"), "{html}");
     assert!(!html.contains("kxed-resource-form"), "{html}");
     assert!(!html.contains("kxed-section"), "{html}");
 
-    // 2. 元数据渲染与无元数据回退
+    // 元数据渲染与无元数据回退
     let billing_row = row_slice(html, "billing-v2");
     assert!(billing_row.contains("Billing Engine V2"), "{billing_row}");
     assert!(
@@ -225,7 +225,7 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
     );
     assert!(!legacy_row.contains("kxed-features-label"), "{legacy_row}");
 
-    // 3. 开关取代「全局开启/关闭」按钮：默认全量开启时 aria-checked 为 true，其余为 false
+    // 用开关而非「全局开启/关闭」按钮：默认全量开启时 aria-checked 为 true，其余为 false
     for row in [billing_row, dark_row] {
         assert!(row.contains("role=\"switch\""), "{row}");
         assert!(row.contains("aria-checked=\"false\""), "{row}");
@@ -235,7 +235,7 @@ async fn full_width_table_metadata_button_hierarchy_and_scope_drawer() {
     assert!(!html.contains("Enable globally"), "{html}");
     assert!(!html.contains("Disable globally"), "{html}");
 
-    // 4. 未声明范围配置的纯全局开关不渲染范围覆写按钮，显式配置了范围覆写的 dark-mode 才展示紧凑计数
+    // 未声明范围配置的纯全局开关不渲染范围覆写按钮，显式配置了范围覆写的 dark-mode 才展示紧凑计数
     assert!(
         !billing_row.contains("kxed-features-scope-toggle"),
         "{billing_row}"

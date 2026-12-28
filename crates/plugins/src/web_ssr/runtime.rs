@@ -29,7 +29,7 @@ where
     .map_err(|err| WebSsrError::Runtime(format!("SSR blocking task failed: {err}")))
 }
 
-/// 框架无关嵌入式 JS SSR 运行时内部 trait（严禁在公开签名暴露 `rquickjs` / `llrt_*` 类型）。
+/// 框架无关嵌入式 JS SSR 运行时内部 trait（公开签名不能暴露 `rquickjs` / `llrt_*` 类型）。
 pub(crate) trait SsrRuntime: Send + Sync + 'static {
     fn render<'a>(
         &'a self,

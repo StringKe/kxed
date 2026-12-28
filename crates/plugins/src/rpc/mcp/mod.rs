@@ -114,14 +114,14 @@ impl McpPlugin {
         self
     }
 
-    /// 注册统一脱敏调用/拒绝事件钩子（可用于桥接 `EventEmitter`、审计或指标采集）。
+    /// 注册脱敏调用/拒绝事件钩子（可用于桥接 `EventEmitter`、审计或指标采集）。
     #[must_use]
     pub fn with_event_hook(mut self, hook: impl McpEventHook) -> Self {
         self.event_hook = Some(Arc::new(hook));
         self
     }
 
-    /// 注册共享引用形式的统一脱敏调用/拒绝事件钩子。
+    /// 注册共享引用形式的脱敏调用/拒绝事件钩子。
     #[must_use]
     pub fn with_shared_event_hook(mut self, hook: Arc<dyn McpEventHook>) -> Self {
         self.event_hook = Some(hook);

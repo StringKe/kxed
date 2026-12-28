@@ -1,4 +1,4 @@
-//! handler 在 `async move` 之前的同步段 panic 与 async 体内的 panic 同样收口：计数、只记源码位置，UDP 接收循环继续服务。
+//! handler 在 `async move` 之前的同步段 panic 与 async 体内的 panic 同样处理：计数、只记源码位置，UDP 接收循环继续服务。
 
 use kxed::net::{Tcp, TcpService, Udp, UdpService, Ws};
 use kxed::prelude::*;

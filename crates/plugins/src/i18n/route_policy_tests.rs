@@ -46,7 +46,7 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
 
     let state = app.app_state();
 
-    // 1. 后台 /admin 强锁 zh-CN，不受 Accept-Language 与任何 cookie 干扰。
+    // 后台 /admin 强锁 zh-CN，不受 Accept-Language 与任何 cookie 干扰。
     let mut admin_req = Request::builder()
         .uri("/admin/users")
         .header(ACCEPT_LANGUAGE, "hi,en-US;q=0.9")
@@ -61,7 +61,7 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
     assert_eq!(admin_lang.t("hello"), "你好");
     assert!(admin_lang.switch_cookie("hi", true).is_none());
 
-    // 2. C 端路径前缀 /{locale}/... 自动提取并命中独立多语言支持集（即使全局 i18n.supported 仅 zh-CN）。
+    // C 端路径前缀 /{locale}/... 自动提取并命中独立多语言支持集（即使全局 i18n.supported 仅 zh-CN）。
     let mut hi_req = Request::builder()
         .uri("/hi/deities/ganesha")
         .header(ACCEPT_LANGUAGE, "en-US")
@@ -75,7 +75,7 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
     assert_eq!(hi_lang.direction(), TextDirection::Ltr);
     assert_eq!(hi_lang.t("hello"), "नमस्ते");
 
-    // 3. RTL 语言路径前缀（ur）正确识别且 switch_cookie 写入路由级独立 cookie 名。
+    // RTL 语言路径前缀（ur）正确识别且 switch_cookie 写入路由级独立 cookie 名。
     let mut ur_req = Request::builder().uri("/ur/deities").body(()).unwrap();
     ur_req
         .extensions_mut()
@@ -92,7 +92,7 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
             .starts_with("store_locale=hi;")
     );
 
-    // 4. C 端无前缀路径走独立 cookie 与 Accept-Language 协商，且不读后台 cookie。
+    // C 端无前缀路径走独立 cookie 与 Accept-Language 协商，且不读后台 cookie。
     let mut c_cookie_req = Request::builder()
         .uri("/deities")
         .header(COOKIE, "kxed_locale=zh-CN; store_locale=hi")
@@ -104,7 +104,7 @@ async fn route_locale_rules_separate_admin_single_locale_and_public_multi_locale
         .insert(RequestContext::new("req-c-cookie", state.clone()));
     assert_eq!(extract_language(c_cookie_req).await.locale().as_str(), "hi");
 
-    // 5. 请求级 SitePolicy::locale 可以叠加覆写路由级规则。
+    // 请求级 SitePolicy::locale 可以叠加覆写路由级规则。
     let mut override_req = Request::builder().uri("/hi/deities").body(()).unwrap();
     override_req
         .extensions_mut()

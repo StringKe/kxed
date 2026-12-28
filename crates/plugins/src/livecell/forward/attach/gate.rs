@@ -12,7 +12,7 @@ pub(crate) struct Gate<K, V> {
     inner: Mutex<Table<K, V>>,
 }
 
-/// 登记表与它的两份旁证放在同一把锁里：Detach 的墓碑检查与 attach 插入必须原子。
+/// 登记表与 `detached`、`absent` 两份记录放在同一把锁里：Detach 的墓碑检查与 attach 插入必须原子。
 pub(crate) struct Table<K, V> {
     pub(crate) attached: HashMap<K, V>,
     pub(crate) detached: HashMap<K, Instant>,

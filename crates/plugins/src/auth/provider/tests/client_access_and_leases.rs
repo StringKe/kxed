@@ -147,7 +147,7 @@ async fn check_client_access_blocks_authorize_consent_and_device_with_audit() {
     let verifier = "gated-pkce-verifier-0123456789abcdefghijklmnopqrstuv";
     let challenge = pkce_s256_challenge(verifier);
 
-    // 1. authorize 入口：direct_error=false 重定向回客户端，direct_error=true 直接展示错误页
+    // authorize 入口：direct_error=false 重定向回客户端，direct_error=true 直接展示错误页
     let (subjects, audit, router) =
         gated_service(ClientAccessDecision::deny_redirect("无权访问此应用")).await;
     let cb = "https://app.example.com/callback";
@@ -181,7 +181,7 @@ async fn check_client_access_blocks_authorize_consent_and_device_with_audit() {
     assert!(html.contains("access_denied"));
     assert!(html.contains("仅限财务组访问"));
 
-    // 2. consent 入口：进入同意页时放行，提交 approve 时被动态拒绝
+    // consent 入口：进入同意页时放行，提交 approve 时被动态拒绝
     *subjects.decision.lock() = ClientAccessDecision::Allow;
     let cb2 = "https://third.example.com/cb";
     let (st, _, html) = send_get(
@@ -203,7 +203,7 @@ async fn check_client_access_blocks_authorize_consent_and_device_with_audit() {
     assert_eq!(st, StatusCode::BAD_REQUEST);
     assert!(html.contains("权限刚被回收"));
 
-    // 3. device 入口：批准设备码时被拒绝，写 DeviceDenied 审计且设备轮询立返 access_denied
+    // device 入口：批准设备码时被拒绝，写 DeviceDenied 审计且设备轮询立返 access_denied
     let (st, _, body) = send_form(
         &router,
         "/oauth2/device_authorization",
@@ -311,7 +311,7 @@ async fn revocation_status_extra_and_rfc9728_helpers_and_app_err_404() {
         "resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
     ));
 
-    // 关闭 protected_resource 时返回统一 AppErr 404 JSON，不再返裸空体 404
+    // 关闭 protected_resource 时不注册元数据路由，请求返回 404
     let h = build_harness(None, |cfg| cfg.protected_resource.enabled = false).await;
     let (st, _, body) = send_get(&h.router, PROTECTED_RESOURCE_METADATA_PATH, None).await;
     assert_eq!(st, StatusCode::NOT_FOUND);

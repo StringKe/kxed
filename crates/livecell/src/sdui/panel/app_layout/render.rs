@@ -65,7 +65,7 @@ impl AppLayout {
         push_assets(sink, &self.page.assets);
     }
 
-    /// 供 `AppLayout` 与 `PanelLayout` 共用的统一顶栏渲染：左侧排布启动器、返回、应用切换器、品牌与前置槽，中间放主导航，右侧复用 `PageLayout::render_topbar_end`。
+    /// 供 `AppLayout` 与 `PanelLayout` 共用的顶栏渲染：左侧排布启动器、返回、应用切换器、品牌与前置槽，中间放主导航，右侧复用 `PageLayout::render_topbar_end`。
     #[allow(clippy::too_many_arguments)]
     pub(in crate::sdui::panel) fn render_topbar(
         &self,

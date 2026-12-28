@@ -17,7 +17,6 @@ use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// 默认通知运维动作 ID。
 pub const DEFAULT_NOTIFY_OPS_ACTION: &str = "Ops::Action::\"ManageNotify\"";
 
 /// 通知通道积压与死信统计视图。
@@ -40,7 +39,6 @@ impl From<ChannelStatus> for NotifyChannelView {
     }
 }
 
-/// 通知死信记录视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotifyDeadLetterView {
     pub id: u64,

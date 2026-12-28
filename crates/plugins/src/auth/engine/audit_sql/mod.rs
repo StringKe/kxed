@@ -1,5 +1,5 @@
 //! 内置 SQL 授权审计接收器（[`SqlAuthzAuditSink`]）：将 `authz_decision` 与 `authz_change`
-//! 全量持久化到标准审计日志表，支持同事务写入、SeaORM 迁移与按类型查询。
+//! 持久化到标准审计日志表，支持同事务写入、SeaORM 迁移与按类型查询。
 
 mod storage;
 mod worker;

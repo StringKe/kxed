@@ -153,7 +153,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     admin.create_tenant("acme", "Acme").await.unwrap();
     admin.create_tenant("beta", "Beta").await.unwrap();
 
-    // 1. 单租户用户：login + sso_next 签出带 tenant 与 roles 的无状态 Cookie。
+    // 单租户用户：login + sso_next 签出带 tenant 与 roles 的无状态 Cookie。
     let alice = admin
         .create_user(NewAccount {
             username: "alice",
@@ -198,7 +198,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     assert_eq!(s, StatusCode::OK, "spoke body={body}");
     assert!(body.contains("spoke-work-ok"));
 
-    // 2. 单租户 + TOTP 用户：challenge + sso_next 保留回跳并签出带 tenant 与 roles 的 Cookie。
+    // 单租户 + TOTP 用户：challenge + sso_next 保留回跳并签出带 tenant 与 roles 的 Cookie。
     let bob = admin
         .create_user(NewAccount {
             username: "bob",
@@ -270,7 +270,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         "editor must be denied by spoke Cedar policy"
     );
 
-    // 3. 多租户用户切换租户：重签带新 tenant 与新 roles 的 Cookie。
+    // 多租户用户切换租户：重签带新 tenant 与新 roles 的 Cookie。
     let carol = admin
         .create_user(NewAccount {
             username: "carol",
@@ -309,7 +309,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
     assert_eq!(claims.tenant.as_deref(), Some("beta"));
     assert_eq!(claims.roles, vec!["admin"]);
 
-    // 4. 改密：清除旧无状态 Cookie，新密码重登后重新签出带 tenant 与 roles 的新 Cookie。
+    // 改密：清除旧无状态 Cookie，新密码重登后重新签出带 tenant 与 roles 的新 Cookie。
     let (s, alice_sess, _, cookies, _) =
         post_login(&hub, "/account/login", "alice", PASSWORD).await;
     assert_eq!(s, StatusCode::SEE_OTHER);

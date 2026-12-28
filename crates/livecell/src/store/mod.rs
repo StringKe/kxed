@@ -52,7 +52,7 @@ pub const FIELD_NEXT: &str = "$field.next";
 pub const FIELD_PREV: &str = "$field.prev";
 pub const FIELD_LOAD_MORE: &str = "$field.loadMore";
 
-/// 纯界面状态（弹窗开合）的顶层键前缀：写入落进 store 后照常整页重绘，但不作为字段更新交给组件，组件跳过重绘也不会让弹窗面板取不回来。
+/// 纯界面状态（弹窗开合）的顶层键前缀：写入落进 store 后照常整页重绘，但不作为字段更新交给组件（关闭弹窗写入的 `false` 除外），组件跳过重绘也不会让弹窗面板取不回来。
 pub const UI_STATE_PREFIX: &str = "$ui:";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +60,7 @@ pub enum FieldApply {
     Ignored,
     Written,
     Consumed,
-    /// 路径超出结构上限或数组已满，store 未被改写：必须在任何扩容之前判定，否则 `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
+    /// 路径超出结构上限或数组已满，store 未被改写：必须在任何扩容之前判定，否则 `field:a.100000000.b` 这样的短路径会在校验前就耗尽进程内存。
     Rejected,
     /// 写入依赖的组件条目已不匹配、目标是页面没有按视图渲染的组件 state 数组，或调用参数不成立（例如解析不了或带前导零的下标），或浏览器写入落在按禁用、只读渲染的字段上：store 未被改写，页面继续显示原值。
     Dropped,

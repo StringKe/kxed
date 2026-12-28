@@ -91,8 +91,8 @@ impl AppKey {
         Self::from_bytes(&bytes)
     }
 
-    /// 供 `app.previous_keys` 轮换兼容旧版密钥使用：仅校验长度与标准 base64 编码，不拦截弱密钥或占位词，
-    /// 让旧版本（如 `v0.0.10-alpha`）生成的密文可零停机过渡到新主密钥。返回值第二项表示该密钥是否属于弱密钥。
+    /// 供 `app.previous_keys` 解析轮换前密钥：仅校验长度与标准 base64 编码，不拦截弱密钥或占位词，
+    /// 让这类密钥生成的密文可零停机过渡到新主密钥。返回值第二项表示该密钥是否属于弱密钥。
     pub(super) fn from_base64_previous(text: &str) -> Result<(Self, bool), AppKeyError> {
         let (bytes, weak) = decode_base64_key(text)?;
         Ok((Self::from_bytes(&bytes)?, weak))

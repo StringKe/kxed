@@ -1,4 +1,4 @@
-//! Item 2 (`allows_mesh_iam_spoke` / `mesh_accessible_apps`) 与 Item 3 (`StatelessSsoClaims` 角色 -> `EntityStore` 映射) 单元测试。
+//! `allows_mesh_iam_spoke` / `mesh_accessible_apps` 与 `StatelessSsoClaims` 角色 -> `EntityStore` 映射的单元测试。
 
 mod access_cases;
 mod audit_log_cases;

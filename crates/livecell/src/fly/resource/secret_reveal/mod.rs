@@ -1,4 +1,4 @@
-//! 绑定当前操作者会话的一次性密文回显存储（Take-Once + 短 TTL 兜底）。
+//! 绑定当前操作者会话的一次性密文回显存储（Take-Once + 短 TTL 过期）。
 //! 业务在 `create` 或自定义 `ResourceAction` 签发密文后写入，页面渲染前按同一 `Viewer` 原子取出并销毁。
 
 mod render;

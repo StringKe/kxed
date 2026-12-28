@@ -1,5 +1,5 @@
 //! 通用 Outbox 投递终态语义：明确区分可重试失败、`Retry-After`、永久死信与不可盲目重试的 `Uncertain`。
-//! `Uncertain` 表示请求已离开本机且对端状态未知（如资金、短信、无幂等键第三方回调超时），严禁触发自动重试，直接移入死信等待人工对账。
+//! `Uncertain` 表示请求已离开本机且对端状态未知（如资金、短信、无幂等键第三方回调超时），不能触发自动重试，直接移入死信等待人工对账。
 
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ pub enum DeliveryDisposition {
     Retry { reason: String },
     /// 上游要求按指定时长限流等待后重试。
     RetryAfter { delay: Duration, reason: String },
-    /// 请求已发出但结局不明（如非幂等超时、断连无回执）；严禁自动重试，直接转人工核对死信。
+    /// 请求已发出但结局不明（如非幂等超时、断连无回执）；不自动重试，直接转人工核对死信。
     Uncertain { reason: String },
     /// 永久失败（被明确拒绝、权限吊销或载荷非法）；不重试，直接转死信。
     DeadLetter { reason: String },

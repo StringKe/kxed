@@ -154,7 +154,7 @@ fn route_resolution_follows_four_tier_priority_and_normalizes_keys() {
     assert_eq!(router.resolve_channels("us", " otp "), &["ch_global_otp"]);
     assert_eq!(router.resolve_channels("us", "notify"), &["ch_fallback"]);
 
-    // 空路由条目回落到下一优先级，而非遮蔽后续兜底。
+    // 空路由条目按下一优先级解析，不遮蔽后面的路由。
     router.set_route("in", "empty_override", Vec::<String>::new());
     assert_eq!(
         router.resolve_channels("in", "empty_override"),

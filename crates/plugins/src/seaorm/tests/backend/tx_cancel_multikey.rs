@@ -1,4 +1,5 @@
-//! 真实 TiDB/MySQL 上验证多键跨 Region 悲观写被取消时绝不谎报 `Confirmed`，必须隔离并确认会话退出。
+//! 真实 TiDB/MySQL 上验证多键跨 Region 悲观写被取消后的回报：
+//! TiDB 不回报 `Confirmed`，必须隔离并确认会话退出；非 TiDB MySQL 回报 `Confirmed`。
 //! 需 `KXED_TEST_SEAORM_DATABASE_URL` 指向隔离测试库（例如本机 `mysql://root:@127.0.0.1:4000/<db>`）。
 
 use super::tx_cancel::{TX_BUDGET, is_tidb, session_is_alive};
@@ -173,7 +174,7 @@ fn build_insert_stmt(tables: &Tables, id: i64, actor: &str, use_select_guard: bo
 }
 
 /// 复现 gw-game 多键跨 Region 悲观写取消场景（覆盖 `INSERT ... SELECT` 与直接 `VALUES`）：
-/// TiDB 下即使关闭 fair locking 仍可能遗留兄弟唯一键孤儿锁，因此绝不回报 `Confirmed`，
+/// TiDB 下即使关闭 fair locking 仍可能遗留兄弟唯一键孤儿锁，因此不回报 `Confirmed`，
 /// 必须释放前置范围锁、隔离连接、终止并确认服务端会话退出后返回 `Isolated { session_terminated: true }`。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to an isolated TiDB/MySQL test database"]

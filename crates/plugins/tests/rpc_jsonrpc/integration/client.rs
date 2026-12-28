@@ -85,14 +85,12 @@ async fn jsonrpc_client_works_with_http_fake_for_calls_batches_and_errors() {
     let unit: () = client.call("void.op", &()).await.unwrap();
     assert_eq!(unit, ());
 
-    // call_raw
     let raw = client
         .call_raw("math.add", json!({ "left": 1, "right": 2 }))
         .await
         .unwrap();
     assert_eq!(raw, json!(3));
 
-    // notify
     client
         .notify("audit.log", &EchoInput { text: "ok".into() })
         .await

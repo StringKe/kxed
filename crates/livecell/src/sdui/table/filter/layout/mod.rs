@@ -22,7 +22,6 @@ use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, Variant};
 use crate::sdui::table::state::{FILTER_SUBMIT, TableState};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, Style};
 
-/// 筛选区排布。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FiltersLayout {
     /// 工具条里的折叠面板加一条已生效指示带，控件一改就生效。

@@ -190,7 +190,7 @@ impl OAuthProviderService {
         Ok(enqueued)
     }
 
-    /// 签发符合 OpenID Connect Back-Channel Logout 1.0 的 `logout_token`（头部 `typ: "logout+jwt"`，严禁含 `nonce`）。
+    /// 签发符合 OpenID Connect Back-Channel Logout 1.0 的 `logout_token`（头部 `typ: "logout+jwt"`，不能含 `nonce`）。
     pub fn sign_logout_token(
         &self,
         job: &LogoutDeliveryJob,

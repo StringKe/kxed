@@ -32,7 +32,7 @@ impl CronRuntime {
             None => match &active {
                 // 本机重复注册同一份内容：复用当前代次，不制造新代次。
                 Some(active) => return CronInsert::Present(active.clone()),
-                // 取消代次来自对端 wire，已到 u64 上限时不存在更高代次，只能按已取消收口。
+                // 取消代次来自对端 wire，已到 u64 上限时不存在更高代次，只能按已取消处理。
                 None => match dead.map_or(Some(0), |high| high.checked_add(1)) {
                     Some(next) => next,
                     None => return CronInsert::Cancelled(u64::MAX),

@@ -1,4 +1,4 @@
-//! 表格控件事件到查询的映射。表名不完全相同一律 Ignored：一页多表时，`users` 的翻页绝不能落到 `users_archive` 上。
+//! 表格控件事件到查询的映射。表名不完全相同一律 Ignored：一页多表时，`users` 的翻页不能落到 `users_archive` 上。
 
 use super::expansion::{KEY_DETAILS, KEY_EXPANDED};
 use super::{KEY_SELECTED, TABLE_FIELD_ROOT, TableState};

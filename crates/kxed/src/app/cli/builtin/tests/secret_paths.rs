@@ -19,7 +19,7 @@ fn leaf(key: &str) -> Leaf {
     }
 }
 
-/// 这 6 个密钥键漏登记时名字兜底仍遮住它们；单独的 `key`、`keys` 与 `cache.key` 这类排序键不受影响。
+/// 这 6 个密钥键漏登记时按名字判定仍遮住它们；单独的 `key`、`keys` 与 `cache.key` 这类排序键不受影响。
 #[test]
 fn rotated_key_material_is_redacted_by_its_name_without_registration() {
     for key in ROTATED_KEYS {

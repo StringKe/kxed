@@ -1,5 +1,5 @@
 //! 生产 HTTP/1 + WebSocket 升级驱动：`HyperService`、`split_plain_socket_with_limits`、`map_error` 与 `serve_http1_with_ws`。
-//! 由 `kxed` 生产服务端与 `kxed-plugins` 集成测试共用，保证零副本与严格单向 crate 依赖。
+//! 由 `kxed` 生产服务端与 `kxed-plugins` 集成测试共用同一份实现，crate 依赖保持单向。
 
 use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use hyper::body::Incoming;

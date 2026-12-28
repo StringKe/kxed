@@ -22,7 +22,7 @@ pub(super) struct Words {
 }
 
 impl Words {
-    /// 没有注册 `LivecellPlugin` 时没有协商集合，账户页按英文显示并使用独立内联样式兜底。
+    /// 没有注册 `LivecellPlugin` 时没有协商集合，账户页按英文显示并使用独立内联样式。
     pub fn negotiate(accounts: &FlyAccounts, headers: &HeaderMap) -> Self {
         let installed = accounts.installed().ok();
         let runtime = installed
@@ -93,7 +93,7 @@ impl Words {
         page
     }
 
-    /// 经宿主 `Layout::static_document` 渲染 `AccountPage`（无 `LivecellPlugin` 时平滑降级为内联兜底）。
+    /// 经宿主 `Layout::static_document` 渲染 `AccountPage`（无 `LivecellPlugin` 时改用内联样式）。
     pub fn render_account_page(&self, page: AccountPage, csrf: &str) -> String {
         let page = page
             .class("kxed-fly")

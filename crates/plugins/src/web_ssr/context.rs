@@ -21,7 +21,7 @@ const SAFE_REQUEST_HEADERS: &[&str] = &[
     "sec-ch-ua-platform",
 ];
 
-/// 脱敏后的当前访客公开摘要（绝不含会话密钥、密码哈希或 Bearer Token）。
+/// 脱敏后的当前访客公开摘要（不含会话密钥、密码哈希或 Bearer Token）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KxedSsrViewer {
@@ -32,7 +32,7 @@ pub struct KxedSsrViewer {
     pub roles: Vec<String>,
 }
 
-/// 仅 SSR 服务端可见的安全凭证（绝不序列化进 `__KXED_DATA__` 脱水 JSON）。
+/// 仅 SSR 服务端可见的安全凭证（不序列化进 `__KXED_DATA__` 脱水 JSON）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KxedSsrServerOnly {
@@ -138,7 +138,7 @@ pub fn generate_csp_nonce() -> Result<String, String> {
     Ok(const_hex::encode(bytes))
 }
 
-/// 仅透传已白名单过滤的非敏感协商头，绝不向 JS 暴露 `Authorization`、`Cookie` 等敏感头。
+/// 仅透传已白名单过滤的非敏感协商头，不向 JS 暴露 `Authorization`、`Cookie` 等敏感头。
 pub fn extract_safe_headers(headers: &HeaderMap) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for (name, value) in headers {

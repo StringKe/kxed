@@ -97,7 +97,6 @@ impl AuthSessions {
         })
     }
 
-    /// 返回本管理器绑定的守卫名称。
     pub fn guard(&self) -> &GuardName {
         &self.guard
     }
@@ -124,7 +123,6 @@ impl AuthSessions {
         self.store.is_process_local()
     }
 
-    /// 执行一次底层认证存储的健康检查。
     pub async fn health(&self) -> Result<(), AuthError> {
         self.store.health().await
     }

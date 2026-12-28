@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 impl FlyAccounts {
     /// 为 `FlyAccounts` 认证产出的 `Viewer` 挂载 `Authorizer`、`PrincipalUid` 与 `AuthContext`，
-    /// 复用统一 `viewer_grants::enrich_viewer_with`，确保 `/account/*` 与 Livecell `/admin/*` 判定完全一致。
+    /// 复用 `viewer_grants::enrich_viewer_with`，使 `/account/*` 与 Livecell `/admin/*` 判定完全一致。
     pub(in crate::livecell::fly) fn enrich_viewer(
         &self,
         viewer: Viewer,

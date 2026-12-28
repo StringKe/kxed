@@ -8,7 +8,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-/// INV-02 回归保护：同任期乱序到达的旧 AppendEntries 心跳绝不能使 follower 的 `commit_index` 倒退。
+/// 回归保护：同任期乱序到达的旧 AppendEntries 心跳不能使 follower 的 `commit_index` 倒退。
 #[tokio::test]
 async fn reordered_append_entries_never_regresses_commit_index() {
     let config = ConsensusConfig {
@@ -67,7 +67,7 @@ async fn reordered_append_entries_never_regresses_commit_index() {
     assert!(actor.commit_index >= actor.last_applied);
 }
 
-/// 属性测试：任意乱序、重复、截断或推进的 AppendEntries 序列下，`commit_index` 单调不减且始终 `>= last_applied`（对应 fix 6ce58768f）。
+/// 属性测试：任意乱序、重复、截断或推进的 AppendEntries 序列下，`commit_index` 单调不减且始终 `>= last_applied`。
 #[test]
 fn proptest_append_entries_sequences_preserve_commit_index_monotonicity() {
     use crate::proptest_support::run_cases;

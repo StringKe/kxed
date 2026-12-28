@@ -10,7 +10,7 @@ use zeroize::Zeroizing;
 const MAX_PRIVATE_KEY_PEM_B64_BYTES: usize = 64 * 1024;
 
 impl SigningKeyConfig {
-    /// 解析签名私钥 PEM 原文；支持 `private_key_pem`（含 `_FILE`）与 `private_key_pem_b64`，两者互斥且错误信息绝不回显密钥。
+    /// 解析签名私钥 PEM 原文；支持 `private_key_pem`（含 `_FILE`）与 `private_key_pem_b64`，两者互斥且错误信息不回显密钥。
     pub fn resolve_private_key_pem(&self) -> Result<Zeroizing<String>, OAuthProviderError> {
         let pem = self
             .private_key_pem

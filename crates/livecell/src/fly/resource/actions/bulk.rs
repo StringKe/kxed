@@ -1,4 +1,4 @@
-//! 批量动作的真实逐条回执：只在底层执行协议（如 `SeaOrmStore::bulk` 或返回结构化 JSON 的 procedure）提供真实进度时使用，绝不猜测未回报的条目状态。
+//! 批量动作的真实逐条回执：只在底层执行协议（如 `SeaOrmStore::bulk` 或返回结构化 JSON 的 procedure）提供真实进度时使用，不猜测未回报的条目状态。
 
 use crate::fly::ResourceError;
 use crate::fly::i18n;

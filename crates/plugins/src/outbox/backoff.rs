@@ -1,4 +1,4 @@
-//! 统一 Outbox 指数退避策略。
+//! Outbox 指数退避策略。
 
 use kxed_utils::retry::{BackoffPolicy, JitterMode};
 use std::collections::hash_map::RandomState;

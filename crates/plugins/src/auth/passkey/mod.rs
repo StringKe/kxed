@@ -1,5 +1,5 @@
 //! Passkey（WebAuthn / FIDO2）领域模型、存储 Trait 契约与可选默认实现。
-//! 支持 Trait 契约优先、零强制占表、雪花 ID 主键及内存实现。
+//! 凭据记录以雪花 ID 为主键；内置内存实现，启用 SQL 特性后另有 SQL 实现，调用 `ensure_schema` 时才建表。
 
 mod config;
 mod memory;
@@ -85,7 +85,6 @@ impl PasskeyCredential {
     }
 }
 
-/// Passkey 存储层错误。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum PasskeyStoreError {
@@ -204,7 +203,6 @@ pub(crate) fn credential_id_hash(credential_id: &[u8]) -> String {
     const_hex::encode(digest)
 }
 
-/// 校验 Passkey 凭据基础字段。
 pub(crate) fn validate_credential(credential: &PasskeyCredential) -> Result<(), PasskeyStoreError> {
     if credential.id <= 0
         || credential.subject.trim().is_empty()

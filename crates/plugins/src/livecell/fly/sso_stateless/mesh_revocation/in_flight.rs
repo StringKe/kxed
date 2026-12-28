@@ -5,7 +5,7 @@ use std::sync::RwLock;
 use tokio::sync::watch;
 
 /// 发起方持有。发起请求被取消（客户端断开）时 drop 同样摘掉 in_flight 条目并关闭通道，
-/// 等待方看到通道关闭就重新发起校验；否则残留条目会让同一票据此后永远拿到兜底结论。
+/// 等待方看到通道关闭就重新发起校验；否则残留条目会让同一票据此后的校验空转，拿不到结论。
 pub(super) struct InFlightGuard<'a> {
     state: &'a RwLock<CacheState>,
     key: CacheKey,

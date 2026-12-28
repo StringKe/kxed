@@ -139,7 +139,7 @@ fn a_declared_fly_account_plugin_checks_the_session_cookie() {
 }
 
 /// Fly 推荐接线：不连库的 LivecellPlugin 直接注册，连库的 plugin 放进 `plugins_with`。
-/// 上传上限的实例级判定因此回到预检，与 start 报同一条，预检也不执行闭包。
+/// 上传上限的实例级判定因此留在预检里，与 start 报同一条，预检也不执行闭包。
 #[cfg(feature = "livecell")]
 #[tokio::test]
 async fn a_livecell_plugin_registered_beside_deferred_plugins_is_checked_by_the_config_check() {

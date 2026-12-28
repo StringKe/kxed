@@ -51,7 +51,7 @@ impl ObjectStoreClient {
         Ok(())
     }
 
-    /// 按显式 `version_id` 读取对象元信息；后端不支持版本、未确认版本号或版本不存在时返回错误，绝不退回当前对象。
+    /// 按显式 `version_id` 读取对象元信息；后端不支持版本、未确认版本号或版本不存在时返回错误，不退回当前对象。
     pub async fn head_version(
         &self,
         path: &Path,
@@ -81,7 +81,7 @@ impl ObjectStoreClient {
         outcome
     }
 
-    /// 按显式 `version_id` 读取对象完整字节；后端不支持版本、未确认版本号或版本不存在时返回错误，绝不返回当前对象字节。
+    /// 按显式 `version_id` 读取对象完整字节；后端不支持版本、未确认版本号或版本不存在时返回错误，不返回当前对象字节。
     pub async fn get_version(
         &self,
         path: &Path,
@@ -110,7 +110,7 @@ impl ObjectStoreClient {
         outcome
     }
 
-    /// 按显式 `version_id` 原生删除指定版本对象；未挂接原生版本删除能力时明确报 `NotSupported`，绝不「先查后删」或移除当前对象。
+    /// 按显式 `version_id` 原生删除指定版本对象；未挂接原生版本删除能力时明确报 `NotSupported`，不「先查后删」，也不移除当前对象。
     pub async fn delete_version(
         &self,
         path: &Path,

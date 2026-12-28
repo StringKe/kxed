@@ -1,4 +1,4 @@
-//! Fly 内置成员页、用户管理页与租户管理页的接线：统一消费 `core::auth::Authorizer`（无 `TenantRoles` / `Operators` 泛型）。
+//! Fly 内置成员页、用户管理页与租户管理页的接线：授权判定经 `core::auth::Authorizer`。
 
 use super::FlyAccounts;
 use crate::auth::RevokeScope;

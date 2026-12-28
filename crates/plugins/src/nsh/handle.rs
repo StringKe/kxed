@@ -83,7 +83,6 @@ impl NshHandle {
         &self.prefix
     }
 
-    /// 返回底层 NSH 存储接口引用。
     pub fn store(&self) -> &Arc<dyn NshStore> {
         &self.store
     }
@@ -218,7 +217,6 @@ impl NshHandle {
         Ok(saved)
     }
 
-    /// 读取指定应用的最新吊销列表。
     pub async fn latest_revocation_list(
         &self,
         app_id: &str,

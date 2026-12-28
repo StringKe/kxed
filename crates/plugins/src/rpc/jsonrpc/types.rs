@@ -5,7 +5,6 @@ use serde_json::Value;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-/// JSON-RPC 协议版本常量。
 pub const JSONRPC_VERSION: &str = "2.0";
 /// 服务端默认挂载路径。
 pub const DEFAULT_PATH: &str = "/jsonrpc";
@@ -117,7 +116,6 @@ impl From<&str> for JsonRpcId {
     }
 }
 
-/// JSON-RPC 2.0 错误对象。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JsonRpcError {
     pub code: i64,
@@ -197,7 +195,6 @@ impl JsonRpcRequest {
     }
 }
 
-/// JSON-RPC 2.0 响应对象。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JsonRpcResponse {
     pub jsonrpc: String,
@@ -227,7 +224,7 @@ where
 }
 
 impl JsonRpcResponse {
-    /// 构造成功响应，确保 `result: null` 仍按规范输出。
+    /// 构造成功响应，`result: null` 仍按规范输出。
     pub fn ok(id: JsonRpcId, result: Value) -> Self {
         Self {
             jsonrpc: JSONRPC_VERSION.to_owned(),
@@ -237,7 +234,6 @@ impl JsonRpcResponse {
         }
     }
 
-    /// 构造失败响应。
     pub fn err(id: JsonRpcId, error: JsonRpcError) -> Self {
         Self {
             jsonrpc: JSONRPC_VERSION.to_owned(),

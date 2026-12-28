@@ -45,7 +45,6 @@ impl WebhookSigner {
         Self { webhook }
     }
 
-    /// 返回当前使用的签名方案。
     pub fn scheme(&self) -> WebhookScheme {
         self.webhook.scheme()
     }
@@ -99,7 +98,7 @@ pub fn mask_headers(headers: &HeaderMap) -> BTreeMap<String, String> {
     masked
 }
 
-/// 脱敏键值表形式的请求头，确保持久化或日志留痕绝不落明文凭据。
+/// 脱敏键值表形式的请求头，持久化与日志留痕不落明文凭据。
 pub fn mask_header_map(headers: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     kxed_utils::redact::mask_header_map(headers)
 }

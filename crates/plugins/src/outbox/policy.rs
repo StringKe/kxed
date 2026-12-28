@@ -1,4 +1,4 @@
-//! 统一 Outbox Relay 运行策略（轮询、批量、重试上限、租约与指数退避）。
+//! Outbox Relay 运行策略（轮询、批量、重试上限、租约与指数退避）。
 
 use super::BackoffSchedule;
 use std::time::Duration;
@@ -19,7 +19,6 @@ pub struct OutboxRelayPolicy {
 }
 
 impl OutboxRelayPolicy {
-    /// 构造统一的 Outbox Relay 运行策略。
     pub const fn new(
         poll_interval: Duration,
         batch_size: u32,

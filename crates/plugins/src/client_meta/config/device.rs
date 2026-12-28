@@ -12,7 +12,7 @@ const MAX_MAX_RULES_BYTES: usize = 64 * 1024 * 1024;
 const MIN_UPDATE_TIMEOUT: Duration = Duration::from_millis(100);
 const MAX_UPDATE_TIMEOUT: Duration = Duration::from_secs(300);
 
-/// `client_meta.device` 子配置：UA 截断护栏、LRU 缓存容量、外部规则文件与后台热更新参数。
+/// `client_meta.device` 子配置：UA 截断上限、LRU 缓存容量、外部规则文件与后台热更新参数。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

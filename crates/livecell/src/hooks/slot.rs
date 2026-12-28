@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-/// 统一渲染钩子槽位标识：9 大内置强类型域 + 插件自定义扩展点。
+/// 渲染钩子槽位标识：9 个内置强类型域 + 插件自定义扩展点。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum RenderHookSlot {

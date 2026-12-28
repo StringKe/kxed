@@ -122,7 +122,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
 
     let http_router = router.into_http().unwrap();
 
-    // 1. /api/guardrail -> 403 嵌套信封 + operation_id 从请求扩展透传 + AppErrCode 保留
+    // /api/guardrail -> 403 嵌套信封 + operation_id 从请求扩展透传 + AppErrCode 保留
     let mut req = Request::builder()
         .uri("/api/guardrail")
         .body(Body::empty())
@@ -150,7 +150,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     assert_eq!(body["error"]["operation_id"], "900123456");
     assert_eq!(body["error"]["surface"], "http");
 
-    // 2. /api/rate-limited -> 429 + retry_after_seconds 与 Retry-After 头一致
+    // /api/rate-limited -> 429 + retry_after_seconds 与 Retry-After 头一致
     let resp = send(
         &http_router,
         Request::builder()
@@ -176,7 +176,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     assert_eq!(body["error"]["retryable"], true);
     assert_eq!(body["error"]["retry_after_seconds"], 30);
 
-    // 3. /api/validated -> 422 fields 映射为 details
+    // /api/validated -> 422 fields 映射为 details
     let resp = send(
         &http_router,
         Request::builder()
@@ -196,7 +196,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     assert_eq!(body["error"]["class"], "validation_failed");
     assert_eq!(body["error"]["details"]["email"], json!(["格式不正确"]));
 
-    // 4. /api 作用域内 404 与 405 同样按嵌套信封渲染
+    // /api 作用域内 404 与 405 同样按嵌套信封渲染
     let resp_404 = send(
         &http_router,
         Request::builder()
@@ -233,7 +233,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
     .unwrap();
     assert_eq!(body_405["error"]["reason"], "http_method_not_allowed");
 
-    // 5. HTML 响应不被 JSON 格式化器覆盖
+    // HTML 响应不被 JSON 格式化器覆盖
     let html_resp = send(
         &http_router,
         Request::builder()
@@ -251,7 +251,7 @@ async fn http_group_error_formatter_wraps_api_errors_and_404_405_while_isolating
             .is_some_and(|v| v.starts_with("text/html"))
     );
 
-    // 6. /outside 保持 kxed 默认扁平 ErrorBody
+    // /outside 保持 kxed 默认扁平 ErrorBody
     let outside = send(
         &http_router,
         Request::builder()

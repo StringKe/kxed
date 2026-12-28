@@ -73,7 +73,6 @@ impl<E: Engine> Search<E> {
         self
     }
 
-    /// 返回当前绑定的检索同步存储引用。
     pub fn sync_store(&self) -> &Arc<dyn SearchSyncStore> {
         &self.sync_store
     }

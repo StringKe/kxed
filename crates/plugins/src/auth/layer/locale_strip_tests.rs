@@ -103,7 +103,7 @@ fn host_scoped_rules_isolate_sites_and_distinguish_anonymous_from_passthrough() 
         PathAuthMode::Required
     );
 
-    // Site B（SiteAuthPolicy::Required）绝不被 Site A 的规则洞穿，无 Host 同样 fail-closed。
+    // Site B（SiteAuthPolicy::Required）不被 Site A 的规则放行，无 Host 同样 fail-closed。
     for host in [Some("site-b.test"), None] {
         for (method, path) in [
             (Method::GET, "/public-a/item"),

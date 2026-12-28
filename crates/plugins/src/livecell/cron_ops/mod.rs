@@ -23,10 +23,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// 默认 Cron 运维动作 ID。
 pub const DEFAULT_CRON_OPS_ACTION: &str = "Ops::Action::\"ManageCron\"";
 
-/// 单条 Cron 计划视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CronScheduleView {
     pub id: String,
@@ -42,7 +40,6 @@ pub struct CronScheduleView {
     pub next_fire_at: Option<SystemTime>,
 }
 
-/// 一页 Cron 计划与游标。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CronSchedulePageView {
     pub rows: Vec<CronScheduleView>,
@@ -90,7 +87,6 @@ impl CronSchedulesResource {
         }
     }
 
-    /// 覆盖运维准入动作 ID。
     #[must_use]
     pub fn with_action(mut self, action: impl Into<String>) -> Self {
         self.action = action.into();

@@ -20,7 +20,7 @@ fn cookie_name_of(set_cookie: &str) -> &str {
 
 #[tokio::test]
 async fn default_session_cookie_name_derives_from_app_name_and_slug() {
-    // 1. 均未配置时保持历史默认 "id"
+    // 均未配置时默认 "id"
     let mut legacy = PluginHarness::new()
         .plugin(SessionPlugin::new())
         .boot_http(Router::new().route("/", get(counter)), None)
@@ -33,7 +33,7 @@ async fn default_session_cookie_name_derives_from_app_name_and_slug() {
     );
     legacy.shutdown().await.unwrap();
 
-    // 2. 英文 app.name 派生 <slug>_session
+    // 英文 app.name 派生 <slug>_session
     let mut ascii = PluginHarness::new()
         .config_override("app.name", "Acme Shop")
         .plugin(SessionPlugin::new())
@@ -52,7 +52,7 @@ async fn default_session_cookie_name_derives_from_app_name_and_slug() {
     assert_eq!(body(res2.into_body()).await, "1");
     ascii.shutdown().await.unwrap();
 
-    // 3. 中文 app.name 派生确定性 app_<hash>_session
+    // 中文 app.name 派生确定性 app_<hash>_session
     let expected_zh = format!("{}_session", slugify_app_name("星辰商店"));
     assert!(expected_zh.starts_with("app_"), "{expected_zh}");
     let mut zh = PluginHarness::new()
@@ -68,7 +68,7 @@ async fn default_session_cookie_name_derives_from_app_name_and_slug() {
     );
     zh.shutdown().await.unwrap();
 
-    // 4. app.slug 优先于 app.name
+    // app.slug 优先于 app.name
     let mut slug = PluginHarness::new()
         .config_override("app.name", "Acme Shop")
         .config_override("app.slug", "custom_portal")

@@ -4,7 +4,7 @@ use kxed_core::plugin::PluginStopToken;
 use std::time::Duration;
 use tokio::sync::watch;
 
-/// 统一聚合多路取消信号；任一信号触发即视为已取消。
+/// 聚合多路取消信号；任一信号触发即视为已取消。
 #[derive(Clone)]
 pub(super) struct StopMonitor {
     local_close: watch::Receiver<bool>,

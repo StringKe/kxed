@@ -20,7 +20,7 @@ fn single_select_options_carry_their_label_and_the_trigger_text_is_replaceable()
     let html = strip_kx_anchors(&render(json!({"status": "open"}), status()));
     assert!(html.contains("data-livecell-label=\"Done\""), "{html}");
     assert!(html.contains("data-livecell-label=\"Open\""), "{html}");
-    // 触发器就是搜索输入框：已选项标签写在 placeholder 上，输入框的值留给搜索词，浮层里不再有第二个搜索框。
+    // 触发器就是搜索输入框：已选项标签写在 placeholder 上，输入框的值留给搜索词，浮层里没有第二个搜索框。
     let input = trigger_input(&html);
     assert!(input.contains("role=\"combobox\""), "{input}");
     assert!(input.contains("placeholder=\"Open\""), "{input}");

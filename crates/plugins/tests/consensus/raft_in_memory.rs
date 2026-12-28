@@ -18,7 +18,7 @@ async fn three_node_election_batch_commit_forwarding_and_idempotency() {
     // 等待 Follower 认知到 Leader
     tokio::time::sleep(Duration::from_millis(120)).await;
 
-    // 1. Leader 批量提交
+    // Leader 批量提交
     let batch = vec![
         (
             KvCommand::Put {
@@ -49,7 +49,7 @@ async fn three_node_election_batch_commit_forwarding_and_idempotency() {
     assert_eq!(resps.len(), 3);
     assert_eq!(resps[0], KvResponse::Previous(None));
 
-    // 2. Follower 透明写转发 + 幂等去重表防双写
+    // Follower 透明写转发 + 幂等去重表防双写
     let req_id = ClientRequestId::new(100, 1);
     let first = cluster.engines[&follower_id]
         .propose(
@@ -84,7 +84,7 @@ async fn three_node_election_batch_commit_forwarding_and_idempotency() {
         .unwrap();
     assert_eq!(retry, first);
 
-    // 3. Leader 和 Follower 均支持 ReadIndex 线性一致读
+    // Leader 和 Follower 均支持 ReadIndex 线性一致读
     let val_on_follower = cluster.engines[&follower_id]
         .linearizable_read(KvQuery::Get {
             key: b"k2".to_vec(),
@@ -190,7 +190,7 @@ async fn leader_crash_failover_and_minority_partition_rejection() {
         KvQueryResponse::Value(Some(b"committed".to_vec()))
     );
 
-    // 少数派未提交的写绝不能出现
+    // 少数派未提交的写不能出现
     let ghost = cluster.engines[&leader_id]
         .linearizable_read(KvQuery::Get {
             key: b"minority-write".to_vec(),

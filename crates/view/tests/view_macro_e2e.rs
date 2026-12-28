@@ -160,7 +160,7 @@ fn self_snapshot_and_keyed_list_diff_produce_minimal_patches() {
     let snap1 = v1.snapshot();
     drop(v1);
 
-    // Reorder (3 moved to front), mutate row 2, remove row 1, insert row 4, toggle branch & match.
+    // 重排（3 移到最前）、修改行 2、删除行 1、插入行 4，并切换分支与 match。
     state.show_banner = false;
     state.status = Status::Err;
     state.rows = vec![
@@ -196,7 +196,7 @@ fn self_snapshot_and_keyed_list_diff_produce_minimal_patches() {
             |op| matches!(op, PatchOp::ReplaceBlock { slot: 1, html } if html.contains("ERR"))
         )
     );
-    // Slot 2: @for keyed list -> KeyedList containing Remove(1), Insert(4), Move(3), and PatchItem(2)
+    // Slot 2：@for keyed 列表 -> KeyedList，含 Remove(1)、Insert(4)、Move(3) 与 PatchItem(2)
     let keyed_ops = ops
         .iter()
         .find_map(|op| match op {
@@ -248,7 +248,7 @@ fn reactive_counter_signal_memo_and_event_dispatch() {
         assert!(initial_html.contains(r#"<span id="doubled"><!--kx:t-->2<!--/kx:t--></span>"#));
         assert!(initial_html.contains(r#"<button data-kx-on-click="0">增加</button>"#));
 
-        // Mount reactive effects for node 0 (count) and node 1 (doubled)
+        // 为节点 0（count）与节点 1（doubled）挂载响应式 effect
         effect(move || {
             let val = count.get().to_string();
             kxed_view::emit_op(MountOp::SetText {
@@ -264,7 +264,7 @@ fn reactive_counter_signal_memo_and_event_dispatch() {
             });
         });
 
-        // Dispatch click event inside batch to collect coalesced fine-grained ops
+        // 在 batch 内派发点击事件，收集合并后的细粒度操作
         let ((), mount_batch) = batch(|| {
             v.dispatch_event(0, &Event::click());
         });
@@ -482,7 +482,7 @@ fn ergonomics_render_sink_borrowed_attr_spread_options_and_lazy() {
     assert!(html.contains("<span><!--kx:t--><b>raw</b><!--/kx:t--></span>"));
     assert!(html.contains("<span><!--kx:t--><em>lazy</em><!--/kx:t--></span>"));
 
-    // Verify snapshot works seamlessly with borrowed AttrBag and non-Copy Option<String> attributes
+    // 验证借用的 AttrBag 与非 Copy 的 Option<String> 属性下 snapshot 可用
     let snap = v.snapshot();
     assert!(!snap.slots.is_empty());
 }

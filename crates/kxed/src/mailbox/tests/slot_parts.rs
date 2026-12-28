@@ -1,4 +1,4 @@
-// slot 是 fabric 内核与 router 之间唯一的一层：parts 方法在这里断链，router 侧全部 parts 测试都证明不了真实 wire 路径可达。
+// slot 是 fabric 内核与 router 之间唯一的一层：它若不转发 parts 方法，router 侧的 parts 测试全过也证明不了真实 wire 路径可达。
 use super::super::slot::HandlerSlot;
 use bytes::Bytes;
 use kxed_runtime::fabric::Reject;

@@ -29,7 +29,7 @@ impl MoneyEntry {
         }
     }
 
-    /// 指定静态币种（如 `Currency::from_static("USD")`）；与 `currency_field` 同时设置时作为未知币种的兜底币种。
+    /// 指定静态币种（如 `Currency::from_static("USD")`）；与 `currency_field` 同时设置时作为未知币种的回退币种。
     pub fn currency(mut self, currency: Currency) -> Self {
         self.display.currency = Some(currency);
         self

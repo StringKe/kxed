@@ -72,7 +72,7 @@ fn migrated() -> TempDir {
 
 const DB_SEED: [&str; 3] = ["db", "seed", "--force"];
 
-/// 演示租户与四个账户：命令进程不自动迁移，先 `migrate up` 再 `db seed`。
+/// 演示租户与五个账户：命令进程不自动迁移，先 `migrate up` 再 `db seed`。
 fn seeded() -> TempDir {
     let directory = migrated();
     let seed = ["db", "seed", "--force", "--json"];

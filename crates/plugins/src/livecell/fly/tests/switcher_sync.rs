@@ -305,7 +305,7 @@ async fn fly_switcher_hub_publishes_to_three_same_slug_spokes_and_skips_draining
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
-    // 1. 全部 3 副本健康 -> publish_entries 实时推送到全部 3 个副本
+    // 全部 3 副本健康 -> publish_entries 实时推送到全部 3 个副本
     let report_all = hub
         .publish_entries(vec![SwitcherAppEntry {
             slug: "igaming".to_owned(),
@@ -327,7 +327,7 @@ async fn fly_switcher_hub_publishes_to_three_same_slug_spokes_and_skips_draining
         assert_eq!(apps[0].slug_text(), Some("igaming"));
     }
 
-    // 2. 第 3 副本进入 draining -> 推送新清单只送达 2 健康副本并跳过 draining 副本
+    // 第 3 副本进入 draining -> 推送新清单只送达 2 健康副本并跳过 draining 副本
     spoke_ctxs[2].mesh().begin_drain();
     let deadline = Instant::now() + EVENT_LIMIT;
     while !hub_ctx

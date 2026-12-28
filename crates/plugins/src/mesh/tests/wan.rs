@@ -401,13 +401,13 @@ fn registry_select_prefers_lower_in_flight_then_lower_ewma_rtt() {
 fn registry_healthy_instances_of_dedupes_selects_best_and_tracks_draining() {
     let registry = MeshRegistry::new();
 
-    // 1. 空注册表返回 PeerOffline。
+    // 空注册表返回 PeerOffline。
     assert!(matches!(
         registry.healthy_instances_of("oracle"),
         Err(MeshError::PeerOffline { ref peer }) if peer == "oracle"
     ));
 
-    // 2. 全部实例处于排水状态返回 PeerDraining。
+    // 全部实例处于排水状态返回 PeerDraining。
     registry.register(make_test_session(
         &registry, 1, "oracle", "inst-b", 0, 5_000, true,
     ));
@@ -419,7 +419,7 @@ fn registry_healthy_instances_of_dedupes_selects_best_and_tracks_draining() {
         Err(MeshError::PeerDraining { ref peer }) if peer == "oracle"
     ));
 
-    // 3. 部分排水 + 同实例多连接：inst-a 选健康且不计入跳过，
+    // 部分排水 + 同实例多连接：inst-a 选健康且不计入跳过，
     // inst-b 全排水计入 skipped_draining = 1，inst-c 按 (in_flight, ewma_rtt_us, session_id) 选 id=32。
     registry.register(make_test_session(
         &registry, 10, "oracle", "inst-a", 1, 20_000, false,
@@ -450,7 +450,7 @@ fn registry_healthy_instances_of_dedupes_selects_best_and_tracks_draining() {
     assert_eq!(healthy.sessions[1].instance_id(), "inst-c");
     assert_eq!(healthy.sessions[1].session_id(), 32);
 
-    // 4. instances() 聚合视图校验。
+    // instances() 聚合视图校验。
     let instances = registry.instances();
     assert_eq!(instances.len(), 3);
     assert_eq!(instances[0].instance_id, "inst-a");
@@ -471,7 +471,7 @@ fn registry_healthy_instances_of_dedupes_selects_best_and_tracks_draining() {
     assert_eq!(instances[2].in_flight, 2);
     assert_eq!(instances[2].min_rtt_ms, Some(5));
 
-    // 5. 入站连接并发配额守卫计数与归还校验。
+    // 入站连接并发配额守卫计数与归还校验。
     assert_eq!(registry.inbound_connections(), 0);
     let g1 = registry.try_acquire_inbound(2).expect("slot 1");
     let g2 = registry.try_acquire_inbound(2).expect("slot 2");

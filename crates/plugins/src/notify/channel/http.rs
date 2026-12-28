@@ -25,7 +25,8 @@ impl NotifyChannel for HttpChannel {
         dependencies.require_capability::<HttpClientCapability>();
     }
 
-    /// 2xx 即送达，不看回包内容：超过 `MAX_RESPONSE_BYTES` 的 2xx 回包同样算送达，进死信后重放会换幂等键重复投递。
+    /// 2xx 即送达，不看回包内容。超过 `MAX_RESPONSE_BYTES` 的 2xx 回包也算送达：
+    /// 若让它进死信，重放会换幂等键，造成重复投递。
     /// 没有跟随的 3xx 不算送达，与 4xx 一样进死信。
     async fn deliver(
         &self,

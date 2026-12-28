@@ -175,7 +175,7 @@ async fn workbench_and_resource_page_each_trigger_after_state_updated_once() {
         })
         .unwrap();
 
-    // 1. 标准资源页触发 1 次，且写回派生字段。
+    // 标准资源页触发 1 次，且写回派生字段。
     let mut create_page = runtime
         .test("/demo-items/create", Viewer::anonymous())
         .await
@@ -188,7 +188,7 @@ async fn workbench_and_resource_page_each_trigger_after_state_updated_once() {
     assert_eq!(resource_hooks.load(Ordering::SeqCst), 1);
     create_page.assert_see("sync:changed");
 
-    // 2. 托管工作台页修改 right.note 同样恰好触发 1 次，且不串扰 left，watcher 与 RefreshPlan 均不重复调用。
+    // 托管工作台页修改 right.note 同样恰好触发 1 次，且不串扰 left，watcher 与 RefreshPlan 均不重复调用。
     let mut wb_page = runtime
         .test("/dual-hook", Viewer::anonymous())
         .await
@@ -209,7 +209,7 @@ async fn workbench_and_resource_page_each_trigger_after_state_updated_once() {
     );
     wb_page.assert_see("right:changed");
 
-    // 3. 重复发送相同值不构成字段变更，不再重复触发。
+    // 重复发送相同值不构成字段变更，不重复触发。
     wb_page
         .set("field:right.note", "changed")
         .sync()
@@ -218,7 +218,7 @@ async fn workbench_and_resource_page_each_trigger_after_state_updated_once() {
     assert_eq!(right_hooks.load(Ordering::SeqCst), 1);
     assert_eq!(right_watchers.load(Ordering::SeqCst), 1);
 
-    // 4. 修改 left.note 只触发 left，不串扰 right。
+    // 修改 left.note 只触发 left，不串扰 right。
     wb_page
         .set("field:left.note", "alpha")
         .sync()
@@ -339,12 +339,12 @@ async fn workbench_runs_async_hook_and_scoped_remote_options_without_cross_scope
         .await
         .unwrap();
 
-    // 1. 异步联动触发 1 次并写回派生字段。
+    // 异步联动触发 1 次并写回派生字段。
     page.set("field:right.code", "SKU99").sync().await.unwrap();
     assert_eq!(async_hits.load(Ordering::SeqCst), 1);
     page.assert_see("SPEC-SKU99");
 
-    // 2. 远程选项搜索仅命中对应 scope，不串扰兄弟表单。
+    // 远程选项搜索仅命中对应 scope，不串扰兄弟表单。
     page.set("field:right.assignee:search", "alice")
         .sync()
         .await

@@ -11,7 +11,7 @@ pub(crate) fn validate_tls_ca_pem(ca_pem: &str) -> Result<(), String> {
     kxed_runtime::tls_client::parse_ca_certs(ca_pem).map(|_| ())
 }
 
-/// 构造统一 TLS 客户端配置（合并系统根证书、`webpki-roots` 与可选自定义 CA PEM）。
+/// 构造 TLS 客户端配置（合并系统根证书、`webpki-roots` 与可选自定义 CA PEM）。
 pub(crate) fn build_tls_client_config(
     ca_pem: Option<&str>,
 ) -> Result<Arc<ClientConfig>, MeshError> {

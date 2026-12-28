@@ -221,7 +221,6 @@ impl IdentityService {
         Ok(())
     }
 
-    /// 校验提现 PIN 是否正确。
     pub async fn verify_withdrawal_pin(
         &self,
         user_id: i64,

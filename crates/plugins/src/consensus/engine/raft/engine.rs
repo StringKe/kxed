@@ -17,7 +17,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-/// 纯 Rust 实现的完整 Raft 共识引擎核心。
+/// 纯 Rust 实现的 Raft 共识引擎核心。
 /// 支持选举、持久化投票、批量复制、快照安装、Leadership Transfer、写转发、幂等去重与 ReadIndex 线性一致读。
 pub struct RaftEngine<SM, S, T>
 where

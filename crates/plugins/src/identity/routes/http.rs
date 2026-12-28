@@ -74,7 +74,7 @@ pub(crate) fn extract_cookie_value(headers: &HeaderMap, name: &str) -> Option<St
         })
 }
 
-/// 生成仅针对指定 Realm 独立 Cookie 名的 `Set-Cookie` 头，绝不操作其他 Realm 或共享 session。
+/// 生成仅针对指定 Realm 独立 Cookie 名的 `Set-Cookie` 头，不操作其他 Realm 或共享 session。
 pub(crate) fn format_session_cookie(
     policy: &CookiePolicy,
     realm_id: &str,

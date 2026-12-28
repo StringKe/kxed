@@ -113,7 +113,7 @@ async fn layers_run_from_the_widest_scope_in_written_order() {
     );
 }
 
-/// 核心层退回第 4 条：`nest_http` 挂在带参数前缀 `/t/{tenant}` 时，内层能同时读到外层 `tenant` 参数，且未命中走外层 fallback。
+/// `nest_http` 挂在带参数前缀 `/t/{tenant}` 时，内层能同时读到外层 `tenant` 参数，且未命中走外层 fallback。
 #[tokio::test]
 async fn round2_core4_nest_http_preserves_outer_params_and_falls_through_to_outer_fallback() {
     use kxed_core::http::extract::Path;
@@ -163,7 +163,7 @@ async fn round2_core4_nest_http_preserves_outer_params_and_falls_through_to_oute
     assert_eq!(miss_body.as_ref(), b"outer-app-404");
 }
 
-/// 核心层退回第 10 条：向应用 `Router` 批量登记 200 条路由不得触发 `CoreRouter::clone`（避免 O(N^2) 克隆）。
+/// 向应用 `Router` 批量登记 200 条路由不得触发 `CoreRouter::clone`（避免 O(N^2) 克隆）。
 #[test]
 fn round2_core10_registering_many_routes_does_not_clone_router() {
     let before = kxed_core::http::router::router_clone_count();

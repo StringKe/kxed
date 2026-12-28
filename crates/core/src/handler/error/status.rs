@@ -8,7 +8,7 @@ impl AppErr {
         Self::new(StatusCode::BAD_REQUEST, message)
     }
 
-    /// 404 `not_found`：记录不存在，或 Policy 的 `Decision::NotFound` 不让调用方知道它存在；两者逐字节相同，响应不带资源名与 ID。
+    /// 404 `not_found`：记录不存在，或 procedure 的 `can` 拒绝且调用者没有 `view` 权限；两者逐字节相同，响应不带资源名与 ID。
     /// 要写别的文案时用 `AppErr::new(StatusCode::NOT_FOUND, message)`，但这样就能被区分出来。
     pub fn not_found() -> Self {
         Self::new(StatusCode::NOT_FOUND, "not found").with_code("not_found")

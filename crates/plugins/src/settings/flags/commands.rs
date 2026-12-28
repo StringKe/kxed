@@ -267,7 +267,7 @@ mod tests {
         assert_eq!(list[0].global, None);
         assert!(list[0].scopes.is_empty());
 
-        // Write one real override, then verify reset --dry-run detects it without removing it.
+        // 写入一条真实覆盖，再验证 reset --dry-run 能检出它且不删除。
         features.enable("beta", None).await.unwrap();
         let reset_existing = preview_reset(&features, "beta".to_owned(), None)
             .await

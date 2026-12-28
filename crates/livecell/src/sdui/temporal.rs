@@ -1,4 +1,4 @@
-//! `DateColumn` 与 `DateEntry` 共享的日期时间解析、Unix 时间戳识别与统一 `TimeDisplay` 委托。
+//! `DateColumn` 与 `DateEntry` 共享的日期时间解析、Unix 时间戳识别与 `TimeDisplay` 委托。
 
 use crate::sdui::schema::{Closure, ClosureCtx};
 use crate::sdui::time::{TimeDisplay, TimeStyle, format_utc_iso};
@@ -28,7 +28,7 @@ pub enum TemporalColumnKind {
         date_only: bool,
         unit: TimestampUnit,
     },
-    /// 业务日历日（纯 `YYYY-MM-DD`，导出与展示均严禁时区换算）。
+    /// 业务日历日（纯 `YYYY-MM-DD`，导出与展示均不做时区换算）。
     CalendarDate,
 }
 
@@ -97,7 +97,7 @@ impl Default for DateFormat {
 }
 
 impl DateFormat {
-    /// 委托统一 [`TimeDisplay`] 构造 `<time>` 元素，保证正文、悬停 `title` 与前端属性全仓一致。
+    /// 委托 [`TimeDisplay`] 构造 `<time>` 元素，正文、悬停 `title` 与前端属性由它生成。
     pub(super) fn display(
         &self,
         ctx: &ClosureCtx<'_>,
@@ -189,7 +189,7 @@ macro_rules! date_format_builders {
             self.timestamp_unit(TimestampUnit::Milliseconds)
         }
 
-        /// 业务日历日模式（如账单日/日结单）：纯 `YYYY-MM-DD`，严禁输出 `data-livecell-tz` 触发前端换算；可与 `viewer_time_zone()` 联用仅作口径标注。
+        /// 业务日历日模式（如账单日/日结单）：纯 `YYYY-MM-DD`，不输出触发前端换算的 `data-livecell-tz`；可与 `viewer_time_zone()` 联用仅作口径标注。
         pub fn calendar_date(mut self) -> Self {
             self.format.calendar_date = true;
             self

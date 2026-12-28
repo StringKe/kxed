@@ -15,7 +15,6 @@ impl Drop for ResidentService {
 }
 
 impl ResidentService {
-    /// 运行期是否已进入关闭状态。
     pub fn is_closed(&self) -> bool {
         *self.closed.borrow()
     }

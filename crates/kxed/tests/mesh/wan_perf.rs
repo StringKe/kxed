@@ -168,7 +168,7 @@ async fn wss_private_ca_with_multi_connection_pool_round_trips() {
         });
     let server = start_node("wss_srv", None, srv_plugin).await;
 
-    // 主 HTTP 端口不再暴露 /_mesh/v1
+    // 主 HTTP 端口不暴露 /_mesh/v1
     let http_resp = reqwest::get(format!("http://{}/_mesh/v1", server.http_addr()))
         .await
         .expect("http request to main port");

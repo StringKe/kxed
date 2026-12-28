@@ -17,7 +17,7 @@ async fn entity_store_ttl_self_mutation_guard_and_change_audit() {
     let role_editor = EntityUid::new("Role", "editor").unwrap();
     let role_temp = EntityUid::new("Role", "temp_reviewer").unwrap();
 
-    // 1. 禁止主体修改自身角色/授权边
+    // 禁止主体修改自身角色/授权边
     let self_edge = StoredEdge::new(
         alice.clone(),
         role_editor.clone(),
@@ -30,7 +30,7 @@ async fn entity_store_ttl_self_mutation_guard_and_change_audit() {
         .expect_err("self role mutation must be forbidden");
     assert!(matches!(err, AuthzError::Forbidden { .. }));
 
-    // 2. 管理员授予永久边与已过期边
+    // 管理员授予永久边与已过期边
     let now = now_utc_us();
     let active_edge = StoredEdge::new(
         alice.clone(),
@@ -66,7 +66,7 @@ async fn entity_store_ttl_self_mutation_guard_and_change_audit() {
         "expired edge must be filtered out"
     );
 
-    // 3. 审计记录包含两次 EdgeGranted
+    // 审计记录包含两次 EdgeGranted
     let changes = sink.changes();
     assert_eq!(changes.len(), 2);
     assert!(

@@ -13,7 +13,6 @@ pub trait RollupLedgerStore: Send + Sync {
     /// 返回用于来源表快照读与目标汇总表写入的 SeaORM 连接。
     fn db(&self) -> &DatabaseConnection;
 
-    /// 返回共享的 SeaORM 连接句柄。
     fn db_arc(&self) -> Arc<DatabaseConnection>;
 
     /// 返回刻度与按天重算共用的写锁协调器。

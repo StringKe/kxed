@@ -66,7 +66,7 @@ pub struct AuditActorMapper {
 }
 
 impl AuditActorMapper {
-    /// 构造带默认全仓归一化规则的映射器。
+    /// 构造带默认归一化规则的映射器。
     pub fn new() -> Self {
         Self::default()
     }
@@ -85,7 +85,7 @@ impl AuditActorMapper {
         self
     }
 
-    /// 配置未命中显式覆盖与内置词表时的兜底分类（默认 `None`，即宁落 `NULL` 不混写脏值）。
+    /// 配置未命中显式覆盖与内置词表时采用的分类（默认 `None`：宁可写 `NULL`，也不混写脏值）。
     #[must_use]
     pub fn with_fallback(mut self, fallback: Option<CanonicalAuditActorKind>) -> Self {
         self.fallback = fallback;

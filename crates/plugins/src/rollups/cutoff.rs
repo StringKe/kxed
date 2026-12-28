@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 const FALLBACK_CACHE_CAPACITY: usize = 512;
 type CachedReportEntry = (Instant, Vec<u8>);
 
-/// 进程内有界报表缓存（仅在未启用或未注册 `CachePlugin` 时作为降级兜底）。
+/// 进程内有界报表缓存（仅在未启用或未注册 `CachePlugin` 时降级使用）。
 #[derive(Clone)]
 pub(crate) struct LocalReportCache {
     inner: Arc<Mutex<LruCache<String, CachedReportEntry>>>,

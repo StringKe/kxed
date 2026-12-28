@@ -187,7 +187,7 @@ async fn site_policy_cookie_override_isolates_name_chips_and_bounds_cache() {
     assert_eq!(rejected.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(rejected.headers().get(SET_COOKIE).is_none());
 
-    // 超过 64 个不同覆写时回退按次构建，确保不会因缓存上限失败。
+    // 超过 64 个不同覆写时回退按次构建，不会因缓存上限失败。
     for index in 0..70 {
         let name = format!("s_{index}");
         let policy = SitePolicy::new().with_session_cookie(

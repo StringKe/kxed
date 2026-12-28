@@ -1,5 +1,5 @@
 //! 顶部查询卡片（3 列横向左标签栅格）：首行默认展开高频条件，右侧固定「查询」「重置」，底部居中原地「展开 / 收起」。
-//! 窄屏收成底部抽屉，开合复用 `kxedDrawer` 在前端即时生效再回传；常规页不再渲染「普通 / 高级」顶部切换条。
+//! 窄屏收成底部抽屉，开合复用 `kxedDrawer` 在前端即时生效，随下一次真实请求回传。
 
 use super::query_drawer::{
     PANEL_REF, scope_attrs, sheet_open, shown, trigger, write_backdrop, write_head,

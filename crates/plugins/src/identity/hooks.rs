@@ -84,7 +84,7 @@ pub trait IdentityHooks: Send + Sync + 'static {
         Box::pin(async { Ok(()) })
     }
 
-    /// 恢复软删或注销账号后触发的强制清权回调（清空旧角色、直接权限与超管标记，确保零权限起步）。
+    /// 恢复软删或注销账号后触发的强制清权回调（清空旧角色、直接权限与超管标记，从零权限起步）。
     fn on_reopen_clear_permissions<'a>(
         &'a self,
         _user: &'a User,
@@ -114,11 +114,9 @@ pub trait IdentityHooks: Send + Sync + 'static {
     }
 }
 
-/// 默认无副作用钩子实现。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoopIdentityHooks;
 
 impl IdentityHooks for NoopIdentityHooks {}
 
-/// 类型擦除的共享钩子句柄。
 pub type SharedIdentityHooks = Arc<dyn IdentityHooks>;

@@ -1,5 +1,5 @@
 //! 统一业务操作契约组合器：声明、授权、预览、执行、审计与表单/确认一处定义，
-//! 无损进入资源页、自定义页、表格、字段插槽与弹窗。
+//! 同一定义可用于资源页、自定义页、表格、字段插槽与弹窗。
 
 use super::operation_backend::OperationBackend;
 pub use super::operation_types::{
@@ -195,7 +195,7 @@ where
         self.action.key(record)
     }
 
-    /// 无损转换为统一 `ResourceAction`，完整保留授权、预览、执行与审计回调。
+    /// 转换为 `ResourceAction`，保留授权、预览、执行与审计回调。
     pub fn into_action(self) -> ResourceAction {
         if self.uses_procedure {
             return self.action;

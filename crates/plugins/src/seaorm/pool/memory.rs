@@ -290,7 +290,7 @@ where
     }
 }
 
-/// 统一判定已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库共享性（优先看注入连接的实际共享性，否则看 `database.url`）。
+/// 判定已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库共享性（优先看注入连接的实际共享性，否则看 `database.url`）。
 pub fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<ConnectionLocality> {
     if let Some(supplied) = probe.published::<SuppliedDatabaseProcessLocal>().last() {
         return Ok(supplied.locality());
@@ -298,14 +298,14 @@ pub fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<ConnectionLo
     Ok(probe.config::<DatabaseConfig>()?.locality())
 }
 
-/// 统一检查已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库是否为进程内：`Ok(true)` 内存库，`Ok(false)` 共享，`Err(reason)` 无法确认。
+/// 检查已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库是否为进程内：`Ok(true)` 内存库，`Ok(false)` 共享，`Err(reason)` 无法确认。
 pub fn check_database_process_local(
     probe: &ProcessLocalProbe,
 ) -> PluginResult<Result<bool, String>> {
     Ok(database_locality(probe)?.into_check_result())
 }
 
-/// 统一判定已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库在多进程下是否应被视为进程内（fail-closed）。
+/// 判定已注册 [`crate::seaorm::SeaOrmPlugin`] 的主库在多进程下是否应被视为进程内（fail-closed）。
 pub fn database_is_process_local(probe: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(database_locality(probe)?.blocks_multi_process())
 }

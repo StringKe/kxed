@@ -178,7 +178,7 @@ impl Middleware for IdentitySessionMiddleware {
                     Ok(None) if mode == IdentitySessionMode::Required => identity_error_response(
                         IdentityError::Unauthenticated("authentication required".to_owned()),
                     ),
-                    // 故障不误踢合同（auth_outage）：返回 503 + Retry-After，绝不下发清 Cookie 头。
+                    // 故障不误踢合同（auth_outage）：返回 503 + Retry-After，不下发清 Cookie 头。
                     Err(err) if err.is_unavailable() => identity_error_response(err),
                     Err(err) if mode == IdentitySessionMode::Required => {
                         identity_error_response(err)

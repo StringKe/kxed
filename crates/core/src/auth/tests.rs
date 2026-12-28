@@ -207,7 +207,6 @@ fn schema_registry_collects_and_detects_conflicts() {
     );
     assert!(registry.action("Record::Delete").unwrap().sensitive);
 
-    // 冲突定义必须失败
     let conflict = EntityTypeSchema::new("AdminUser").with_member_of(["OtherGroup"]);
     assert!(matches!(
         registry.register_entity(conflict),

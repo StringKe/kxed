@@ -73,7 +73,6 @@ impl SqlOAuthIdentityStore {
         &self.scope
     }
 
-    /// 返回当前生效的表名配置。
     pub fn tables(&self) -> &OAuthTables {
         &self.tables
     }

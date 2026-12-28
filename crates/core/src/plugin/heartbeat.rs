@@ -1,5 +1,5 @@
-//! 统一结构化心跳与轻量受管周期心跳循环：绑定 [`PluginStopToken`] 与 [`BackgroundDrain`]，
-//! 统一输出带 `service`（默认取 `app.slug`）、`heartbeat`、`status = "info"` 与消息 `"heartbeat"` 的日志。
+//! 结构化心跳与受管周期心跳循环：绑定 [`PluginStopToken`] 与 [`BackgroundDrain`]，
+//! 输出带 `service`（默认取 `app.slug`）、`heartbeat`、`status = "info"` 与消息 `"heartbeat"` 的日志。
 
 use super::{BackgroundDrain, PluginStopToken};
 use crate::AppCtx;

@@ -10,7 +10,7 @@ use std::sync::Arc;
 /// Spoke 经 Mesh 向 Hub 远程验签个人 API 令牌（PAT）的 RPC 方法名。
 pub const MESH_METHOD_VERIFY_PAT: &str = "auth.sync.verify_pat";
 
-/// 远程验签 PAT 的 Mesh RPC 请求体（`Debug` 脱敏，严禁打印明文令牌）。
+/// 远程验签 PAT 的 Mesh RPC 请求体（`Debug` 脱敏，不打印明文令牌）。
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerifyPatRequest {
     pub token: String,
@@ -60,7 +60,7 @@ impl VerifyPatResponse {
 
 /// 严格解析 `Authorization: Bearer <token>` 头：
 /// - 无 `Authorization` 头或非 `Bearer ` 前缀返回 `None`（允许走其他认证方式）；
-/// - 显式携带 `Bearer` 但令牌为空或含空白返回 `Some(Err(401))`，调用方**严禁回退 Cookie/SSO**。
+/// - 显式携带 `Bearer` 但令牌为空或含空白返回 `Some(Err(401))`，调用方**不能回退 Cookie/SSO**。
 pub fn parse_bearer_header(headers: &HeaderMap) -> Option<Result<&str, AppErr>> {
     let raw = headers.get(AUTHORIZATION)?;
     let Ok(text) = raw.to_str() else {

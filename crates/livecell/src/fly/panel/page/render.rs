@@ -293,8 +293,6 @@ impl Shell<'_> {
     }
 }
 
-/// 展开 `app_launcher_url` 中的 `{scheme}` / `{host}` 占位符，与 Spoke `login_url` / `AppLink` 口径一致。
-/// 无占位符时原样返回；若存在占位符但当前 `Viewer` 缺少请求 `Host` 或仍有未解析占位符则返回 `None`。
 /// 供 `PanelLayout`（`Shell::render`）与 `AppLayout`（`PanelFrame::render_app_page`）共用的模拟横幅包装。
 pub(in crate::fly::panel) fn wrap_impersonation_banner(
     ctx: &RenderCtx<'_>,

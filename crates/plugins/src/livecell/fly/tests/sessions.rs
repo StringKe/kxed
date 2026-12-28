@@ -124,7 +124,7 @@ async fn sessions_page_lists_active_devices_marks_current_and_escapes_ua() {
         "{}",
         page.html
     );
-    // 必须通过资产上浮引入 Badge 样式表，且当前设备为语义徽章，不再裸铺多行原始 UA
+    // 资产上浮引入 Badge 样式表，当前设备用语义徽章，不铺多行原始 UA
     assert!(
         page.html.contains("data-display.css") && page.html.contains("rel=\"stylesheet\""),
         "{}",
@@ -285,7 +285,7 @@ async fn revoking_single_session_enforces_ownership_csrf_and_protects_current() 
     let page = fixture.browser.get("/account/sessions").await;
     let csrf = page.csrf();
 
-    // 1) 错误 CSRF 被拒 403
+    // 错误 CSRF 被拒 403
     let bad_csrf = fixture
         .browser
         .post(
@@ -297,7 +297,7 @@ async fn revoking_single_session_enforces_ownership_csrf_and_protects_current() 
     assert_eq!(bad_csrf.status, StatusCode::FORBIDDEN);
     assert!(auth.session(&other_id).await.unwrap().is_some());
 
-    // 2) 试图吊销当前设备被拒 422
+    // 试图吊销当前设备被拒 422
     let self_revoke = fixture
         .browser
         .post(
@@ -309,7 +309,7 @@ async fn revoking_single_session_enforces_ownership_csrf_and_protects_current() 
     assert_eq!(self_revoke.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(auth.session(&current_id).await.unwrap().is_some());
 
-    // 3) 跨用户越权吊销被拒 404，bob 会话保持有效
+    // 跨用户越权吊销被拒 404，bob 会话保持有效
     let cross_user = fixture
         .browser
         .post(
@@ -321,7 +321,7 @@ async fn revoking_single_session_enforces_ownership_csrf_and_protects_current() 
     assert_eq!(cross_user.status, StatusCode::NOT_FOUND);
     assert_eq!(store.list("bob", now).await.unwrap().len(), 1);
 
-    // 4) 不能通过会话管理路由吊销 PAT（AuthKind::Token），返回 404 且 PAT 仍有效
+    // 不能通过会话管理路由吊销 PAT（AuthKind::Token），返回 404 且 PAT 仍有效
     let wrong_kind = fixture
         .browser
         .post(
@@ -333,7 +333,7 @@ async fn revoking_single_session_enforces_ownership_csrf_and_protects_current() 
     assert_eq!(wrong_kind.status, StatusCode::NOT_FOUND);
     assert!(auth.session(&pat.session.id).await.unwrap().is_some());
 
-    // 5) 正常吊销自己的另一个设备成功
+    // 正常吊销自己的另一个设备成功
     let ok = fixture
         .browser
         .post(

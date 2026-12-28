@@ -1,4 +1,4 @@
-//! 统一协作批次循环：组合全图激活屏障（[`PluginActivation`]）、停机信号（[`PluginStopToken`]）、
+//! 协作批次循环：组合全图激活屏障（[`PluginActivation`]）、停机信号（[`PluginStopToken`]）、
 //! 预排空暂停/恢复与活跃批次追踪（[`BackgroundDrain`]），支持固定延时与定频 `Skip` 两种调度策略。
 
 mod driver;
@@ -115,7 +115,7 @@ impl BatchLoopCtx {
     }
 }
 
-/// 统一协作批次循环的配置选项，供 [`BatchLoop`] 与 [`crate::plugin::PluginRun::spawn_batch_worker`] 共用。
+/// 协作批次循环的配置选项，供 [`BatchLoop`] 与 [`crate::plugin::PluginRun::spawn_batch_worker`] 共用。
 #[derive(Clone, Debug)]
 pub struct BatchLoopOptions {
     pub(super) schedule: BatchLoopSchedule,

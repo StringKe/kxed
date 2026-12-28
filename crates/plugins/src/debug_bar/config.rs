@@ -12,7 +12,6 @@ const MAX_BYTES_LIMIT: usize = 2 * 1024 * 1024;
 const MAX_SPANS_LIMIT: usize = 4096;
 const MAX_ENTRIES_LIMIT: usize = 2048;
 
-/// 调试条的会话激活模式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DebugBarActivation {

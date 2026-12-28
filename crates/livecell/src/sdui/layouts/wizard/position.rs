@@ -38,7 +38,7 @@ pub(super) fn report(position: WizardPosition) {
     });
 }
 
-/// 渲染 panic 时还原外层观察者。
+/// drop 时还原外层观察者，渲染 panic 时也一样。
 struct Restore(Option<Option<Option<WizardPosition>>>);
 
 impl Drop for Restore {

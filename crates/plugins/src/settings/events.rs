@@ -19,7 +19,7 @@ pub enum FeatureFlagChangeAction {
     Reset,
 }
 
-/// 设置组保存成功后发出的脱敏变更事件；仅含组名、变更字段名列表、版本号与操作者标识，严禁携带配置值。
+/// 设置组保存成功后发出的脱敏变更事件；仅含组名、变更字段名列表、版本号与操作者标识，不能携带配置值。
 #[cfg_attr(
     any(feature = "domain-events", feature = "i18n-db"),
     kxed_runtime::event::event(name = "kxed.settings.setting_changed")

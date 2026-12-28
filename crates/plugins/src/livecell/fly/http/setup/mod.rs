@@ -24,7 +24,8 @@ pub(super) struct SetupQuery {
     pub(super) next: Option<String>,
 }
 
-/// 统一校验合规完成后的回跳目标：先过 SSO 白名单/同站校验，再过站内相对路径校验，严防开放跳转。
+/// 校验合规完成后的回跳目标，防开放跳转：SSO 启用时先按 SSO 白名单/同站规则解析，
+/// 没有结果再交给 `FlyAccounts::return_path`（站内路径，或 SSO 校验放行的跨站地址）。
 pub(in crate::livecell::fly::http) fn validate_target(
     accounts: &FlyAccounts,
     headers: &HeaderMap,

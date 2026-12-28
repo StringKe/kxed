@@ -42,7 +42,7 @@ pub struct AuthEventRecord {
     pub created_at: UtcTimestamp,
 }
 
-/// `<p>_user_merges` 受控账号合并裁决记录（同一源主体至多被合并一次，严禁自合并与成环）。
+/// `<p>_user_merges` 受控账号合并裁决记录（同一源主体至多被合并一次，不允许自合并与成环）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserMergeRecord {
     #[serde(with = "snowflake_str")]
@@ -59,7 +59,6 @@ pub struct UserMergeRecord {
     pub created_by_type: Option<String>,
 }
 
-/// 租户状态枚举。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TenantStatus {
@@ -105,7 +104,6 @@ pub struct TenantRecord {
     pub deleted_by_type: Option<String>,
 }
 
-/// 租户成员状态枚举。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MembershipStatus {
@@ -158,7 +156,6 @@ impl MembershipRecord {
     }
 }
 
-/// 租户邀请状态枚举。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TenantInvitationStatus {
@@ -214,7 +211,7 @@ pub struct TenantInvitationRecord {
     pub deleted_by_type: Option<String>,
 }
 
-/// GDPR / 应用商店隐私合规只读数据导出快照（绝不含任何凭据密文、哈希或令牌明文）。
+/// GDPR / 应用商店隐私合规只读数据导出快照（不含任何凭据密文、哈希或令牌明文）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserPrivacySnapshot {
     pub exported_at: UtcTimestamp,

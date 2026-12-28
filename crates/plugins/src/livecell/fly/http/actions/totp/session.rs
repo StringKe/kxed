@@ -84,8 +84,9 @@ pub(super) async fn confirm_and_refresh(
     ))
 }
 
-/// 安全戳轮换后撤销其余会话并原地重签当前浏览器会话，保留 remember/ip/user_agent/tenant 与待回跳目标；
-/// 返回新签发的 `Viewer` 与同秒防误杀的无状态 SSO Cookie。若无法获取最新安全戳或重签失败，返回 `Ok(None)`。
+/// 安全戳轮换后撤销其余会话并原地重签当前浏览器会话，保留 remember/ip/user_agent/tenant 与待回跳目标。
+/// 返回新签发的 `Viewer` 与无状态 SSO Cookie（签发时刻晚于吊销水位，同一秒内也不被判吊销）；
+/// 若无法获取最新安全戳或重签失败，返回 `Ok(None)`。
 pub(in crate::livecell::fly::http) async fn refresh_current_session(
     accounts: &FlyAccounts,
     session: &Session,

@@ -1,4 +1,4 @@
-//! 属性测试：覆盖 Mesh `IpAllowlist` 的 IPv4/IPv6/IPv4-mapped 规整与 `MeshConfig.path` 规范化校验（对应 fix 3f64ae204）。
+//! 属性测试：覆盖 Mesh `IpAllowlist` 的 IPv4/IPv6/IPv4-mapped 规整与 `MeshConfig.path` 规范化校验。
 
 use crate::mesh::config::MeshConfig;
 use crate::mesh::guard::IpAllowlist;

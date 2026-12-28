@@ -29,7 +29,7 @@ pub struct IdentityDryRunReport {
     pub note: String,
 }
 
-/// `bootstrap-admin` 输出（若未提供密码则生成高熵随机初始密码并强制首次改密，严禁硬编码默认弱密码）。
+/// `bootstrap-admin` 输出（若未提供密码则生成高熵随机初始密码，不硬编码默认弱密码；新建管理员都须首次改密）。
 #[derive(Clone)]
 pub struct BootstrapAdminOutput {
     pub user: User,
@@ -42,7 +42,7 @@ impl IdentityCliOps {
         Self { identity }
     }
 
-    /// 安全首启管理员：若目标用户名已存在则幂等跳过；未传入密码时自动生成 24 字符高熵随机密码并置 `is_must_rotate = true`。
+    /// 安全首启管理员：若目标用户名已存在则幂等跳过；未传入密码时自动生成 39 字符高熵随机密码。新建管理员都置 `is_must_rotate = true`。
     pub async fn bootstrap_admin(
         &self,
         realm_id: &str,

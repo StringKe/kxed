@@ -4,7 +4,6 @@ use crate::xlsx::{XlsxOptions, XlsxWriter};
 use crate::{CellValue, SpreadsheetConfig, SpreadsheetError, TabularFormat, TabularSchema};
 use serde_json::Value;
 
-/// 统一写入选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabularWriteOptions {
     pub delimiter: u8,
@@ -58,7 +57,7 @@ impl TabularWriteOptions {
     }
 }
 
-/// 统一表格写入器：按 [`TabularFormat`] 无缝切换 CSV 与 XLSX 输出。
+/// 表格写入器：按 [`TabularFormat`] 切换 CSV 与 XLSX 输出。
 pub struct TabularWriter {
     format: TabularFormat,
     active_keys: Vec<String>,
@@ -154,7 +153,6 @@ impl TabularWriter {
         }
     }
 
-    /// 写入一行强类型单元格。
     pub fn write_row(&mut self, cells: &[CellValue]) -> Result<(), SpreadsheetError> {
         match &mut self.inner {
             WriterBackend::Csv(writer) => writer.write_row(cells),
@@ -173,7 +171,6 @@ impl TabularWriter {
         self.write_row(&cells)
     }
 
-    /// 结束写入并返回完整文件字节。
     pub fn finish_bytes(self) -> Result<Vec<u8>, SpreadsheetError> {
         match self.inner {
             WriterBackend::Csv(writer) => writer.into_inner(),

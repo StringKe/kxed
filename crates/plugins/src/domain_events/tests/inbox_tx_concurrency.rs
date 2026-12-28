@@ -137,7 +137,7 @@ async fn sqlite_concurrent_same_key_inbox_tx_writes_business_table_strictly_once
         DomainEventsConfig::default(),
     );
 
-    // 1. 12 路并发投递同一业务键与同一 event_id：业务表严格写 1 次，Inbox 仅 1 行。
+    // 12 路并发投递同一业务键与同一 event_id：业务表严格写 1 次，Inbox 仅 1 行。
     let workers = 12;
     let barrier = Arc::new(Barrier::new(workers));
     let env = make_order_envelope("evt-dup-1", "ord-concurrent", 1200, 1, 1_000, false);
@@ -167,7 +167,7 @@ async fn sqlite_concurrent_same_key_inbox_tx_writes_business_table_strictly_once
     assert_eq!(count_rows(&db, "biz_writes").await, 1);
     assert_eq!(count_rows(&db, "kxed_domain_inbox").await, 1);
 
-    // 2. 并发乱序投递同一业务键的新旧版本，最终按权威水位收敛到最高版本 (v3, ts=1500)。
+    // 并发乱序投递同一业务键的新旧版本，最终按权威水位收敛到最高版本 (v3, ts=1500)。
     let versions = vec![
         make_order_envelope("evt-v1-old", "ord-concurrent", 900, 1, 500, false),
         make_order_envelope("evt-v2-mid", "ord-concurrent", 2200, 2, 2_000, false),

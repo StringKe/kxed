@@ -76,7 +76,7 @@ fn request(query: Option<&str>) -> TransferRequest {
     }
 }
 
-/// P2-07：导入行从 `blank_form()` 起步，省略列保留默认值，显式列覆盖默认值。
+/// 导入行从 `blank_form()` 起步，省略列保留默认值，显式列覆盖默认值。
 #[tokio::test]
 async fn import_merges_blank_form_defaults_and_lets_explicit_columns_override() {
     let resource = DefaultedItems::default();
@@ -195,7 +195,7 @@ impl ExportFormat for CaptureTemplateFormat {
     }
 }
 
-/// P2-07：模板生成按表单字段必填声明填充 `TemplateColumn::required`，区分必填列与选填列。
+/// 模板生成按表单字段必填声明填充 `TemplateColumn::required`，区分必填列与选填列。
 #[test]
 fn template_columns_reflect_required_and_optional_form_fields() {
     let captured = Arc::new(Mutex::new(Vec::new()));

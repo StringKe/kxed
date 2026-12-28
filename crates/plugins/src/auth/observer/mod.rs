@@ -72,7 +72,6 @@ pub enum AuthEvent {
 }
 
 impl AuthEvent {
-    /// 事件所属的 guard 名称。
     pub fn guard(&self) -> &GuardName {
         match self {
             Self::LoggedIn { guard, .. }
@@ -99,7 +98,6 @@ impl AuthEvent {
         }
     }
 
-    /// 事件发生时的审计操作者。
     pub fn actor(&self) -> &Actor {
         match self {
             Self::LoggedIn { actor, .. }
@@ -128,7 +126,6 @@ impl AuthEvent {
 
 /// 异步认证事件观察者契约；返回错误或 panic 时仅记录告警，不重试也不中止分发任务。
 pub trait AuthObserver: Send + Sync + 'static {
-    /// 处理单条认证事件。
     fn observe(&self, event: &AuthEvent) -> impl Future<Output = Result<(), AppErr>> + Send;
 }
 

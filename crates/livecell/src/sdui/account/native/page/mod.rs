@@ -104,7 +104,7 @@ impl AccountPage {
         self
     }
 
-    /// 宿主未配置自定义品牌时，工作区顶栏左侧展示的兜底品牌标题。
+    /// 宿主未配置自定义品牌时，工作区顶栏左侧展示的默认品牌标题。
     pub fn brand_title(mut self, title: impl Into<String>) -> Self {
         self.brand_title = Some(title.into());
         self

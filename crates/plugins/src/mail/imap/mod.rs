@@ -1,6 +1,6 @@
 //! 异步 IMAP4rev1 邮件接收客户端：支持 IMAPS (993) 隐式 TLS 与 STARTTLS (143) 升级、
 //! 密码 `LOGIN` 与 `AUTHENTICATE XOAUTH2`、增量 `UID` 同步与 `UIDVALIDITY` 变更检测、
-//! `IDLE` 实时监听、单封体积防炸弹护栏、`ImapFake` 内存替身与 Prometheus 指标。
+//! `IDLE` 实时监听、单封邮件大小上限、`ImapFake` 内存替身与 Prometheus 指标。
 
 mod account;
 mod client;

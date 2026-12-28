@@ -1,4 +1,4 @@
-//! 旧 Fly 数据事务内无损拆迁落库：主体、用户名标识、档案、密码、TOTP、恢复码与租户成员。
+//! 旧 Fly 数据事务内拆迁落库：主体、用户名标识、档案、密码、TOTP、恢复码与租户成员。
 
 use super::legacy_fly::{LegacyFlyMigrateOptions, LegacyFlyTables};
 use super::legacy_fly_ddl::insert_user_profile;

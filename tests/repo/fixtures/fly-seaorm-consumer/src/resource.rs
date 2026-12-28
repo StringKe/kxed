@@ -88,7 +88,7 @@ impl ResourceContract for Notes {
     }
 }
 
-/// 放行、校验与写入都由 `RENAME` procedure 负责，资源不再实现 `authorize_action` 与 `run_action`。
+/// 放行、校验与写入都由 `RENAME` procedure 负责，资源不实现 `authorize_action` 与 `run_action`。
 pub fn rename() -> ResourceAction {
     let field = TextInput::make("title").trim().live();
     ResourceAction::new("rename", ActionScope::Record)

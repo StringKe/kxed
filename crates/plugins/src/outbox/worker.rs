@@ -14,7 +14,7 @@ use tokio::sync::Notify;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ManagedWorkerConfig {
-    /// 空闲时的兜底轮询间隔（默认 3 秒）。
+    /// 空闲时的轮询间隔（默认 3 秒）。
     pub poll_interval: Duration,
     /// 轮次失败或停滞时的指数退避计划（默认 500ms 起步、30s 封顶）。
     pub error_backoff: BackoffSchedule,
@@ -47,7 +47,7 @@ impl ManagedWorkerConfig {
 }
 
 /// 运行受管 Outbox/周期 Worker 循环：响应 `BackgroundDrain` 暂停/恢复并持 `BackgroundBatchGuard` 计数 `in_flight`，
-/// 汇合本地 `local_wake`、外部异步唤醒与 `poll_interval` 兜底；`Busy` 立即续跑，`Stalled`/错误按 `error_backoff` 退避。
+/// 汇合本地 `local_wake`、外部异步唤醒与 `poll_interval` 轮询；`Busy` 立即续跑，`Stalled`/错误按 `error_backoff` 退避。
 #[allow(clippy::too_many_arguments)]
 pub async fn run_managed_worker_loop<E, RunRound, ExternalWake, ExternalWakeFut>(
     worker_name: &'static str,

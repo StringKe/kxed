@@ -304,7 +304,7 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
     );
     let db = Database::connect(&db_url).await.unwrap();
 
-    // 1. 构造旧版无 authority_id 列的 kxed_auth_sync_state 表，并先用新表结构建其余三表。
+    // 构造旧版无 authority_id 列的 kxed_auth_sync_state 表，并先用新表结构建其余三表。
     db.execute_raw(Statement::from_string(
         DbBackend::Sqlite,
         format!(
@@ -371,7 +371,7 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
             .is_allowed()
     );
 
-    // 2. 存量镜像首次见到 hub-legacy（同 rev=17，甚至空全量/空增量）：记录标识但不清空旧数据。
+    // 存量镜像首次见到 hub-legacy（同 rev=17，甚至空全量/空增量）：记录标识但不清空旧数据。
     let first_seen_noop = AuthzDeltaSnapshot {
         authority_id: Some("hub-legacy".to_owned()),
         revision: 17,
@@ -399,7 +399,7 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
             .is_empty()
     );
 
-    // 3. 记住 hub-legacy 后，再切换到新实例 hub-fresh（同 rev=17）即触发安全重建。
+    // 记住 hub-legacy 后，再切换到新实例 hub-fresh（同 rev=17）即触发安全重建。
     let fresh_snap =
         make_full_snapshot(Some("hub-fresh"), 17, "fresh-emp", "fresh-role", "p-fresh");
     spoke.apply_delta(&fresh_snap).await.unwrap();
@@ -417,7 +417,7 @@ async fn legacy_mirror_without_authority_id_records_first_seen_without_clearing(
     );
     assert!(!is_allowed(&authz, &make_view_req(&legacy_emp)).await);
 
-    // 4. MemoryEntityStore 同样验证存量无标识（authority_id = None）升级不清空。
+    // MemoryEntityStore 同样验证存量无标识（authority_id = None）升级不清空。
     let mem_store = Arc::new(MemoryEntityStore::new());
     let mem_authz = Arc::new(CedarAuthorizer::build(&reg, "", mem_store.clone()).unwrap());
     let mem_spoke = AuthSyncSpoke::new(make_manifest("gw-mem"), mem_authz.clone());

@@ -126,7 +126,7 @@ impl IdentityPlugin {
         with_cleanup_interval(interval: Duration) => cleanup_interval = interval.max(Duration::from_secs(1));
     }
 
-    /// 覆写只读 `Settings` 运行时策略覆写的周期同步间隔（默认跟随 `settings.refresh_interval`）。
+    /// 设置周期性从 `Settings` 读取运行时策略覆写的间隔（默认跟随 `settings.refresh_interval`）。
     #[cfg(feature = "settings")]
     #[must_use]
     pub fn with_settings_sync_interval(mut self, interval: Duration) -> Self {

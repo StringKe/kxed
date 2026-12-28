@@ -1,4 +1,4 @@
-//! 审计日志载荷到版本摘要/快照字段的映射与脱敏净化，确保 `redacted` 清单中的敏感字段绝不输出明文。
+//! 审计日志载荷到版本摘要/快照字段的映射与脱敏，`redacted` 清单中的敏感字段不输出明文。
 
 use super::contract::{
     VersionActor, VersionFieldValue, VersionId, VersionSnapshotField, VersionSummary,

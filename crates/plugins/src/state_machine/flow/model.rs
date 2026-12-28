@@ -2,7 +2,6 @@ use crate::state_machine::{EventKey, StateKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// 单个步骤的执行状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StepStatus {

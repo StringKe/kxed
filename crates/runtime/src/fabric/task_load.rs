@@ -20,12 +20,10 @@ impl TaskLoadSnapshot {
         &self.entries[..self.len]
     }
 
-    /// 迭代当前快照的有效负载项。
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &(NodeId, u32)> {
         self.as_slice().iter()
     }
 
-    /// 返回快照中的负载项数。
     pub const fn len(&self) -> usize {
         self.len
     }

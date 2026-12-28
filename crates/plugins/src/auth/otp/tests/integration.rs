@@ -167,7 +167,7 @@ async fn verify_treats_empty_and_malformed_codes_as_business_failure_not_invalid
         Err(OtpError::NotFound)
     ));
 
-    // 有记录时空码、含控制字符与超长码均返回 InvalidCode 直到 Locked，绝不返 InvalidInput
+    // 有记录时空码、含控制字符与超长码均返回 InvalidCode 直到 Locked，不返回 InvalidInput
     let issued = otp
         .issue(
             "login",

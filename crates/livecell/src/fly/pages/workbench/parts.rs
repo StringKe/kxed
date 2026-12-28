@@ -89,12 +89,10 @@ impl<P> PageWorkbench<P> {
         self.forms.iter().find(|f| f.key == key).map(|f| &f.form)
     }
 
-    /// 获取已注册表格的只读引用。
     pub fn table_state(&self, key: &str) -> Option<&FlyTable> {
         self.tables.iter().find(|t| t.key == key).map(|t| &t.table)
     }
 
-    /// 获取已注册维度 Tab 的只读引用。
     pub fn tabs_state(&self, key: &str) -> Option<&PageTabs> {
         self.tabs.iter().find(|t| t.key == key).map(|t| &t.tabs)
     }

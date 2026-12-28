@@ -1,5 +1,5 @@
-//! Shell 与通用 Page 渲染钩子消费辅助：统一封装 `ClosureCtx` 上的零开销槽位求值、
-//! 三套页头共享渲染与跨布局 `<footer>` 装配，保护核心布局文件不超过 350 行。
+//! Shell 与通用 Page 渲染钩子的辅助函数：`ClosureCtx` 上的槽位求值、`PageLayout` 与 `PageHeader`
+//! 共用的页头渲染，以及跨布局的 `<footer>` 装配。
 
 use crate::hooks::{HookPayload, PageHook, ShellHook};
 use crate::sdui::schema::{ClosureCtx, ElementKind};
@@ -109,8 +109,8 @@ pub(crate) fn wrap_brand_in_sidebar(
     );
 }
 
-/// 三套页头（`PageLayout::page_heading_html`、`PageHeader`、`ResourcePage::header`）共用的渲染入口：
-/// 放开空 `actions` 守卫（`actions` / `before` / `after` 任一非空即输出动作区容器），并包裹 `HeaderBefore` / `HeaderAfter`。
+/// `PageLayout::render_page_heading` 与 `PageHeader` 共用的页头渲染，前后输出 `HeaderBefore` / `HeaderAfter`。
+/// `actions`、`HeaderActionsBefore`、`HeaderActionsAfter` 任一非空即输出动作区容器。
 pub(crate) fn render_page_header_with_hooks(
     ctx: &ClosureCtx<'_>,
     titles: impl RenderSsr,
@@ -166,7 +166,7 @@ pub(crate) fn render_page_header_with_hooks(
     );
 }
 
-/// 在 `<main>` 之外统一渲染语义 `<footer class="kxed-page-footer">`（`PageLayout` / `AppLayout` / `PanelLayout` 共用）。
+/// 在 `<main>` 之外渲染语义 `<footer class="kxed-page-footer">`（`PageLayout` / `AppLayout` / `PanelLayout` 共用）。
 pub(crate) fn render_footer_with_hooks(
     ctx: &ClosureCtx<'_>,
     explicit: impl RenderSsr,

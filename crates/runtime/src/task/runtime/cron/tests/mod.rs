@@ -268,7 +268,7 @@ async fn new_record(
     }
 }
 
-/// 对端取消把这条 id 推到 u64 上限后，本机重建没有更高代次可用，只能按已取消收口。
+/// 对端取消把这条 id 推到 u64 上限后，本机重建没有更高代次可用，只能按已取消处理。
 #[tokio::test]
 async fn insert_after_a_maximal_cancelled_incarnation_reports_cancelled() {
     let registry = crate::task::registry::Registry::default();

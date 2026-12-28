@@ -15,7 +15,6 @@ pub(crate) struct AuthSyncSetup {
 }
 
 impl AuthPlugin {
-    /// 创建默认认证插件实例。
     pub fn new() -> Self {
         Self::default()
     }

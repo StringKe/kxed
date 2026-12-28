@@ -43,7 +43,7 @@ async fn watcher_reloads_valid_ftl_and_preserves_previous_catalog_on_syntax_erro
     // 稍作等待让 OS watcher 完成注册。
     tokio::time::sleep(Duration::from_millis(100)).await;
 
-    // 1. 合法修改：原子热重载生效。
+    // 合法修改：原子热重载生效。
     write_ftl(dir.path(), "en/main.ftl", "greeting = Hello v2!\n");
     assert!(
         wait_until(Duration::from_secs(3), || {
@@ -53,12 +53,12 @@ async fn watcher_reloads_valid_ftl_and_preserves_previous_catalog_on_syntax_erro
         "catalog should reload to v2"
     );
 
-    // 2. 写入语法错误：保留上一份有效词库（v2），进程不崩溃。
+    // 写入语法错误：保留上一份有效词库（v2），进程不崩溃。
     write_ftl(dir.path(), "en/main.ftl", "broken line without equals\n");
     tokio::time::sleep(Duration::from_millis(350)).await;
     assert_eq!(catalog.message(&Locale::en(), "greeting"), "Hello v2!");
 
-    // 3. 修复语法后继续热重载生效（v3）。
+    // 修复语法后继续热重载生效（v3）。
     write_ftl(dir.path(), "en/main.ftl", "greeting = Hello v3!!\n");
     assert!(
         wait_until(Duration::from_secs(3), || {

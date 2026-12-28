@@ -3,7 +3,7 @@ use crate::task::{TaskService, TaskSubmitError};
 use bytes::Bytes;
 
 impl TaskService {
-    /// `KIND_TASK_CRON_CANCEL` 接收端：解码并按代次落地取消；不设准入拦截，确保 drain 中的成员也能应答。
+    /// `KIND_TASK_CRON_CANCEL` 接收端：解码并按代次落地取消；不设准入拦截，让 drain 中的成员也能应答。
     pub async fn accept_cron_cancel(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
         // 严格解码：短一个字节的载荷宁可拒收，也不要被补成一个看起来合法的取消。
         let request: CronCancelRequest = crate::task::codec::decode_bounded(&wire)

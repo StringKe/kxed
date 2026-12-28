@@ -45,7 +45,7 @@ macro_rules! temporal_builders {
                 self
             }
 
-            /// 保留向下兼容的月历开关；日期与日期时间字段现在默认均走自定义月历面板，不再退化为浏览器原生控件。
+            /// 调用没有效果：日期与日期时间字段总是走自定义月历面板。
             pub fn calendar(self) -> Self {
                 self.calendar_if(true)
             }

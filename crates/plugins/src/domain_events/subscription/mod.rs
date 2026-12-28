@@ -65,7 +65,6 @@ impl SubscriptionHandle<'_> {
         self
     }
 
-    /// 显式设置订阅处理模式。
     pub fn with_mode(&mut self, mode: SubscriptionMode) -> &mut Self {
         self.entry.mode = mode;
         self

@@ -172,7 +172,7 @@ async fn web_role_registers_mesh_handlers_receives_events_and_skips_relay() {
         .mesh_addr()
         .expect("web role app must bind independent mesh listener");
 
-    // 1. 在 role=web 进程写入 Outbox 后等待多个 poll_interval，确认 domain-events-relay 未启动。
+    // 在 role=web 进程写入 Outbox 后等待多个 poll_interval，确认 domain-events-relay 未启动。
     web_app
         .app()
         .domain_events()
@@ -195,7 +195,7 @@ async fn web_role_registers_mesh_handlers_receives_events_and_skips_relay() {
         "role=web must NOT start domain-events-relay background worker"
     );
 
-    // 2. 启动对端 Mesh peer 连接 role=web，发送入站 MESH_TOPIC_EVENT 与 MESH_RPC_REPLAY。
+    // 启动对端 Mesh peer 连接 role=web，发送入站 MESH_TOPIC_EVENT 与 MESH_RPC_REPLAY。
     let peer_harness = PluginHarness::new()
         .config_override("app.slug", "gw_sender")
         .plugin(MeshPlugin::new().with_config(mesh_cfg(
@@ -244,9 +244,9 @@ async fn web_role_registers_mesh_handlers_receives_events_and_skips_relay() {
     .expect("subscriber on web role must receive event");
     assert_eq!(*received.lock().unwrap(), vec!["ord-inbound-42".to_owned()]);
 
-    // 3. 验证 MESH_RPC_REPLAY 在 role=web 上同样已注册并可响应重放请求；
-    // 因 role=web 未起 relay，原 Outbox 记录仍为 Pending（未 Sent），故首次 matched == 0；
-    // 手动触发一轮 drain_once_at 后再调 MESH_RPC_REPLAY，验证重放链路完整可用。
+    // 验证 MESH_RPC_REPLAY 在 role=web 上同样已注册并可响应重放请求。
+    // role=web 未起 relay，原 Outbox 记录仍为 Pending（未 Sent），故首次 matched == 0；
+    // 手动触发一轮 drain_once_at 后再调 MESH_RPC_REPLAY，验证重放链路可用。
     let replay_req = ReplayRequest {
         event_name: "web.orders.created".to_owned(),
         consumer_group: "web-consumer".to_owned(),
@@ -375,14 +375,14 @@ async fn domain_events_relay_respects_drain_tasks_pause_inflight_and_resume() {
         .await
         .expect("relay entered deliver for evt 1");
 
-    // 1. 投递进行中：GET /drain/tasks 必须显示 in_flight >= 1。
+    // 投递进行中：GET /drain/tasks 必须显示 in_flight >= 1。
     let (status, body) = http_call(mgmt_addr, "GET", "/drain/tasks").await;
     assert_eq!(status, 200);
     let snap: TaskDrainStatus = serde_json::from_str(&body).unwrap();
     assert!(!snap.draining);
     assert!(snap.in_flight >= 1, "expected in_flight >= 1, got {snap:?}");
 
-    // 2. POST /drain/tasks 触发暂停：draining=true 且当前批次未完前 in_flight >= 1。
+    // POST /drain/tasks 触发暂停：draining=true 且当前批次未完前 in_flight >= 1。
     let (status, body) = http_call(mgmt_addr, "POST", "/drain/tasks").await;
     assert_eq!(status, 200);
     let paused: TaskDrainStatus = serde_json::from_str(&body).unwrap();
@@ -426,7 +426,7 @@ async fn domain_events_relay_respects_drain_tasks_pause_inflight_and_resume() {
         "paused relay must not claim or deliver new outbox events"
     );
 
-    // 3. DELETE /drain/tasks 恢复后，relay 立即唤醒并投递第 2 条事件。
+    // DELETE /drain/tasks 恢复后，relay 立即唤醒并投递第 2 条事件。
     let (status, body) = http_call(mgmt_addr, "DELETE", "/drain/tasks").await;
     assert_eq!(status, 200);
     let resumed: TaskDrainStatus = serde_json::from_str(&body).unwrap();

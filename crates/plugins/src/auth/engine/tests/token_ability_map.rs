@@ -65,7 +65,7 @@ async fn token_ability_map_fail_closed_default_and_maps_inspect_and_plan_filter(
         ctx_coarse.clone(),
     );
 
-    // 1. 默认空映射 fail-closed：inspect 与 plan_filter 均拒绝未映射粗粒度能力
+    // 默认空映射 fail-closed：inspect 与 plan_filter 均拒绝未映射粗粒度能力
     let denied = authz.inspect(&view_req).await.unwrap();
     assert!(!denied.allowed);
     assert!(
@@ -77,7 +77,7 @@ async fn token_ability_map_fail_closed_default_and_maps_inspect_and_plan_filter(
     let plan_denied = authz.plan_filter(&filter_req).await.unwrap();
     assert!(matches!(plan_denied, FilterPlan::DenyAll));
 
-    // 2. 配置粗粒度能力 -> Cedar action 映射后，inspect 与 plan_filter 同口径放行 View，仍拒绝未映射的 Update
+    // 配置粗粒度能力 -> Cedar action 映射后，inspect 与 plan_filter 同口径放行 View，仍拒绝未映射的 Update
     authz.set_token_ability_map(
         TokenAbilityMap::new().grant_one("tg:overview.read", r#"Record::Action::"View""#),
     );
@@ -139,7 +139,7 @@ async fn token_ability_map_wildcard_still_enforces_principal_policy_and_active_s
     let strict_authz = CedarAuthorizer::build(&reg, policy, store.clone()).unwrap();
     assert!(!strict_authz.inspect(&view_alice).await.unwrap().allowed);
 
-    // 显式开启通配符后：仅放行 token 能力护栏，仍强制校验主策略与停用状态
+    // 显式开启通配符后：仅放行 token 能力检查，仍强制校验主策略与停用状态
     let wild_authz = CedarAuthorizer::build(&reg, policy, store)
         .unwrap()
         .with_token_ability_map(TokenAbilityMap::new().with_wildcard(true));

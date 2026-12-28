@@ -1,6 +1,5 @@
 use crate::consensus::types::NodeId;
 
-/// 共识插件与引擎操作错误类型。
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ConsensusError {
@@ -25,10 +24,8 @@ pub enum ConsensusError {
     /// 节点间网络传输错误。
     #[error("consensus transport error: {message}")]
     Transport { message: String },
-    /// 序列化或反序列化错误。
     #[error("consensus codec error: {message}")]
     Codec { message: String },
-    /// 配置错误。
     #[error("consensus configuration error: {message}")]
     Config { message: String },
     /// Leadership Transfer 失败。

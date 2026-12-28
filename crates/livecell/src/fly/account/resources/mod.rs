@@ -31,7 +31,7 @@ enum Read {
     Fresh,
 }
 
-/// 共用的账户 service 与 guard 句柄；授权统一走 `Viewer::can_action`（`kxed_core::auth::Authorizer`）。
+/// 共用的账户 service 与 guard 句柄；授权走 `Viewer::can_action`（`kxed_core::auth::Authorizer`）。
 #[derive(Clone)]
 struct Accounts {
     service: SharedAccountService,

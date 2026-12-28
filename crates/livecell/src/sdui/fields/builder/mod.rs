@@ -84,7 +84,7 @@ impl Builder {
         add_action(action: String) => Some;
         delete_action(action: String) => Some;
         reorder_action(action: String) => Some;
-        /// 所有 block 的标题兜底。闭包在 block 作用域求值，因此能按块内容取名。
+        /// 所有 block 的后备标题。闭包在 block 作用域求值，因此能按块内容取名。
         /// 优先级低于 `BuilderBlock::label`，高于 `BuilderType::label`。
         block_label(label: String) => Some;
     }

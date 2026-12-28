@@ -81,7 +81,7 @@ async fn sole_tenant_auto_hides_switcher_and_profile_tenants_card() {
 async fn explicit_single_tenant_hides_tenant_ui_even_with_multiple_tenants() {
     let mut fixture = Fixture::single_tenant().await;
 
-    // 即使账户有两个成员租户，登录也静默绑定首个租户，绝不落到账户页选租户。
+    // 即使账户有两个成员租户，登录也静默绑定首个租户，不落到账户页选租户。
     let login = fixture.browser.get("/account/login").await;
     let signed_in = fixture
         .browser
@@ -437,7 +437,7 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
         (running, ops)
     }
 
-    // 1. Tenancy::Single：UsersResource 无 provision_tenant，TenantsResource 自动隐藏并拒绝。
+    // Tenancy::Single：UsersResource 无 provision_tenant，TenantsResource 自动隐藏并拒绝。
     let (mut run_single, ops_single) = boot_app(Tenancy::Single).await;
     let accounts_single = run_single.state::<FlyAccounts>().unwrap();
     let users_single = accounts_single.users_resource().unwrap();
@@ -468,7 +468,7 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
     assert_eq!(err.kind(), ResourceErrorKind::Denied);
     run_single.shutdown().await.unwrap();
 
-    // 2. Tenancy::Multi：应用指定首位成员角色后才能开通租户。
+    // Tenancy::Multi：应用指定首位成员角色后才能开通租户。
     let (mut run_multi, ops_multi) = boot_app(Tenancy::Multi).await;
     let accounts_multi = run_multi.state::<FlyAccounts>().unwrap();
     let tenants_multi = accounts_multi.tenants_resource().unwrap();

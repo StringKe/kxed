@@ -101,22 +101,18 @@ impl OAuthProviderError {
         }
     }
 
-    /// 构造配置错误。
     pub fn invalid_config(message: impl Into<String>) -> Self {
         Self::InvalidConfig(message.into())
     }
 
-    /// 构造签名密钥错误。
     pub fn signing_key(message: impl Into<String>) -> Self {
         Self::SigningKey(message.into())
     }
 
-    /// 构造底层存储不可用错误。
     pub fn storage_unavailable(message: impl Into<String>) -> Self {
         Self::StorageUnavailable(message.into())
     }
 
-    /// 构造内部错误。
     pub fn internal(message: impl Into<String>) -> Self {
         Self::Internal(message.into())
     }

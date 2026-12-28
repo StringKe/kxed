@@ -250,7 +250,7 @@ async fn action_columns_fly_end_to_end_toggle_select_modal_and_slots() {
         .unwrap();
 
     let mut page = runtime.test("/svc", Viewer::anonymous()).await.unwrap();
-    // 1. 多开关同行唯一键互不冲突，is_default=true 行自动禁用，已启用方向带确认框。
+    // 多开关同行唯一键互不冲突，is_default=true 行自动禁用，已启用方向带确认框。
     page.assert_see("action-toggle:enabled:$resource.action.toggle_enabled:1")
         .assert_see("action-toggle:allow_funds:$resource.action.toggle_funds:1")
         .assert_see("action-toggle:is_default:set_default:1")
@@ -263,7 +263,7 @@ async fn action_columns_fly_end_to_end_toggle_select_modal_and_slots() {
         .expect("is_default row 1 switch");
     assert!(row1_default_btn.contains("disabled"));
 
-    // 2. 列认领动作已从行尾 RowActions 释放，仅保留未认领/显式保留的动作；详情页头仍保留全量动作。
+    // 列认领动作已从行尾 RowActions 释放，仅保留未认领/显式保留的动作；详情页头仍保留全量动作。
     let row_section = page
         .html()
         .split("kxed-table-row-actions")
@@ -274,7 +274,7 @@ async fn action_columns_fly_end_to_end_toggle_select_modal_and_slots() {
     let view = runtime.test("/svc/1", Viewer::anonymous()).await.unwrap();
     view.assert_see("切换启用");
 
-    // 3. when_field_in 在列表渲染与服务端兜底同步生效：行1为 active 不可执行 resume_only，行2为 paused 可执行。
+    // when_field_in 在列表渲染与服务端校验同步生效：行1为 active 不可执行 resume_only，行2为 paused 可执行。
     let denied = page
         .call("$resource.action.resume_only", [json!("1")])
         .await
@@ -282,7 +282,7 @@ async fn action_columns_fly_end_to_end_toggle_select_modal_and_slots() {
     assert!(denied.error.is_none());
     assert!(contract.take_calls().is_empty());
 
-    // 4. ModalTrigger 开关：服务端字段错误回绑到 modal_field(key, "reason")，有效原因更新成功。
+    // ModalTrigger 开关：服务端字段错误回绑到 modal_field(key, "reason")，有效原因更新成功。
     let modal_key = ResourceAction::new("toggle_funds", ActionScope::Record).key(Some("1"));
     let reason_field = format!("field:{}", modal_field(&modal_key, "reason"));
     let bad = page
@@ -302,7 +302,7 @@ async fn action_columns_fly_end_to_end_toggle_select_modal_and_slots() {
     assert!(good.error.is_none());
     assert_eq!(contract.take_calls().len(), 1);
 
-    // 5. ActionSelectColumn 单动作模式把 [row_key, value] 注入 data["status"]，无权行 2 降级只读徽章且直接调用拒绝。
+    // ActionSelectColumn 单动作模式把 [row_key, value] 注入 data["status"]，无权行 2 降级只读徽章且直接调用拒绝。
     page.assert_see("kxed-action-select-badge kxed-color-warning");
     let denied_select = page
         .call("$resource.action.set_status", [json!("2"), json!("active")])

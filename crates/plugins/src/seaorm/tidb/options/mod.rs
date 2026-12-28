@@ -15,7 +15,7 @@ const MAX_SHARD_BITS: u8 = 15;
 pub enum RangeBound {
     /// `VALUES LESS THAN (<expr>)`（如 `202602`、`1769904000000` 或 `UNIX_TIMESTAMP('2026-02-01 00:00:00')`）。
     LessThan(String),
-    /// `VALUES LESS THAN MAXVALUE` 兜底分区（只能放在最后一个分区）。
+    /// `VALUES LESS THAN MAXVALUE` 分区（只能放在最后一个分区）。
     MaxValue,
 }
 
@@ -180,7 +180,7 @@ impl TiDbTableOptions {
         self
     }
 
-    /// 校验全部参数合法性（即使在 SQLite 单测下也会先执行，确保配置错误在单测阶段即被拦截）。
+    /// 校验全部参数合法性。渲染前对所有方言都先执行，SQLite 单测阶段就能发现配置错误。
     pub fn validate(&self) -> Result<(), DbErr> {
         if self.charset_utf8mb4 {
             validate_table_name(&self.collate)

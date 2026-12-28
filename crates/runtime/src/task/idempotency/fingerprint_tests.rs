@@ -226,7 +226,7 @@ fn build_root_fingerprint(root: &ChainNode, noise: &NoiseProfile) -> (Fingerprin
     (fp, followers)
 }
 
-/// 历史旧逻辑对照组：直接对基础指纹字段做 v1 摘要，完全忽略 `followers` 后继链。
+/// 旧版本摘要的对照组：直接对基础指纹字段做 v1 摘要，完全忽略 `followers` 后继链。
 fn legacy_admission_digest(fp: &Fingerprint) -> [u8; 32] {
     let bytes = postcard::to_stdvec(fp).expect("fingerprint serializes");
     blake3::derive_key("kxed.task.storage.admission.v1", &bytes)

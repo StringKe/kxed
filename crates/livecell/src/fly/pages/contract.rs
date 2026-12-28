@@ -1,5 +1,5 @@
-//! 一等公民自定义页面契约：与 `ResourceContract`、`DashboardContract` 并列，
-//! 让非 CRUD 页面用统一协议自由组合 `PageTabs`、`FlyForm`、`PageActions`、`FlyTable`、`PageGrid` 与任意 SDUI 组件。
+//! 自定义页面契约：与 `ResourceContract`、`DashboardContract` 并列，
+//! 让非 CRUD 页面用同一套协议自由组合 `PageTabs`、`FlyForm`、`PageActions`、`FlyTable`、`PageGrid` 与任意 SDUI 组件。
 
 use super::{PageBody, PageScope, PageState, PageWorkbench};
 use crate::fly::{ResourceAction, ResourceError};
@@ -90,7 +90,7 @@ pub trait PageContract: Send + Sync + 'static {
         std::future::ready(Ok(true))
     }
 
-    /// 声明了 `.with_preview()` 的页头动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 仍进入确认框并写明没有预览详情，确认前绝不执行 `run_action`。
+    /// 声明了 `.with_preview()` 的页头动作在第 1 步提交时调用；返回 `Some` 展示预览摘要并等待确认，返回 `None` 仍进入确认框并写明没有预览详情，确认前不执行 `run_action`。
     fn preview_action(
         &self,
         _viewer: &Viewer,

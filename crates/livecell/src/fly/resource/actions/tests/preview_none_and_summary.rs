@@ -381,7 +381,7 @@ async fn same_summary_lists_every_target_id_across_selections_single_and_native_
         .unwrap();
     let mut page = runtime.test("/items", Viewer::anonymous()).await.unwrap();
 
-    // 1. also_bulk 选 [1, 2] 与 [91, 92] 返回相同摘要 SAME_SUMMARY 且无明细：必须分别列出目标标识。
+    // also_bulk 选 [1, 2] 与 [91, 92] 返回相同摘要 SAME_SUMMARY 且无明细：必须分别列出目标标识。
     for (selected, expected) in [
         (json!(["1", "2"]), [1_u64, 2]),
         (json!(["91", "92"]), [91, 92]),
@@ -418,7 +418,7 @@ async fn same_summary_lists_every_target_id_across_selections_single_and_native_
     }
     assert_eq!(*items.runs.lock().unwrap(), vec![1, 2, 91, 92]);
 
-    // 2. 单行 Record 与原生 Bulk 返回 SAME_SUMMARY 且无明细时，同样列出目标记录标识。
+    // 单行 Record 与原生 Bulk 返回 SAME_SUMMARY 且无明细时，同样列出目标记录标识。
     let open_one = format!("field:{}", modal_open_field("$resource.action.check:1"));
     page.set(&open_one, true).sync().await.unwrap();
     page.call("$resource.action.check.preview", [json!("1")])

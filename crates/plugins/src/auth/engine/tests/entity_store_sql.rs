@@ -189,7 +189,7 @@ async fn sql_entity_store_reverse_lookups_metadata_isolation_and_ttl_filtering()
             .is_empty()
     );
 
-    // 验证 metadata_json 绝不进入 Cedar 实体属性，也不会触发 Strict Schema 未知属性错误
+    // 验证 metadata_json 不进入 Cedar 实体属性，也不会触发 Strict Schema 未知属性错误
     let reg = build_record_registry();
     let policy_src = r#"
         @id("allow-admin-view")
@@ -223,7 +223,7 @@ async fn sql_entity_store_reverse_lookups_metadata_isolation_and_ttl_filtering()
 #[tokio::test]
 async fn edges_child_deleted_index_created_idempotently_and_used_by_load_closure() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
-    // 1. 模拟存量库已有未建索引的 kxed_auth_edges 表
+    // 模拟存量库已有未建索引的 kxed_auth_edges 表
     let legacy_ddl = SqlEntityStore::edges_table_ddl(
         DbBackend::Sqlite,
         AUTH_EDGES_TABLE,
@@ -233,7 +233,7 @@ async fn edges_child_deleted_index_created_idempotently_and_used_by_load_closure
         .await
         .unwrap();
 
-    // 2. 存量库重复执行 ensure_schema 幂等补齐 (child_type, child_id, deleted_at) 索引
+    // 存量库重复执行 ensure_schema 幂等补齐 (child_type, child_id, deleted_at) 索引
     let store = SqlEntityStore::new(db.clone());
     store.ensure_schema().await.unwrap();
     store.ensure_schema().await.unwrap();
@@ -261,7 +261,7 @@ async fn edges_child_deleted_index_created_idempotently_and_used_by_load_closure
         ]
     );
 
-    // 3. 验证 MySQL/TiDB 建表 DDL 内联联合索引
+    // 验证 MySQL/TiDB 建表 DDL 内联联合索引
     let mysql_ddl =
         SqlEntityStore::edges_table_ddl(DbBackend::MySql, AUTH_EDGES_TABLE, &expected_idx);
     assert!(
@@ -271,7 +271,7 @@ async fn edges_child_deleted_index_created_idempotently_and_used_by_load_closure
         "MySQL/TiDB DDL must inline edges child index: {mysql_ddl}"
     );
 
-    // 4. 验证 load_closure 单根与多根 OR 查询在 SQLite 下均命中新索引而非全表扫描
+    // 验证 load_closure 单根与多根 OR 查询在 SQLite 下均命中新索引而非全表扫描
     let single_plan_rows = db
         .query_all_raw(Statement::from_string(
             DbBackend::Sqlite,

@@ -132,7 +132,7 @@ async fn e2e_encrypted_compressed_rpc_notify_stream_and_plaintext_mismatch_rejec
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn inbound_guards_enforce_allow_ips_require_tls_max_connections_and_peer_slug() {
-    // 1. L4 直连 allow_ips 校验：非白名单 IP 在 TCP accept 层即断开，伪造 X-Forwarded-For / X-Real-IP 无效
+    // L4 直连 allow_ips 校验：非白名单 IP 在 TCP accept 层即断开，伪造 X-Forwarded-For / X-Real-IP 无效
     let mut ip_cfg = mesh_config(PSK_PRIMARY, &[], &[], "ip-srv-1", vec![]);
     ip_cfg.allow_ips = vec!["10.0.0.0/8".to_owned()];
     let ip_server = start_node("ip_srv", None, MeshPlugin::new().with_config(ip_cfg)).await;
@@ -163,7 +163,7 @@ async fn inbound_guards_enforce_allow_ips_require_tls_max_connections_and_peer_s
     assert!(ip_server.app().mesh().peers().is_empty());
     let _ = ip_server.shutdown().await;
 
-    // 2. require_tls = true 且配置 bind 但未开 mesh.tls 时在配置校验阶段即拒绝启动
+    // require_tls = true 且配置 bind 但未开 mesh.tls 时在配置校验阶段即拒绝启动
     let mut bad_tls_cfg = mesh_config(PSK_PRIMARY, &[], &[], "bad-tls-srv", vec![]);
     bad_tls_cfg.require_tls = true;
     let bad_start = App::new()
@@ -177,7 +177,7 @@ async fn inbound_guards_enforce_allow_ips_require_tls_max_connections_and_peer_s
         "require_tls with bind but tls.enabled=false must fail validation"
     );
 
-    // 3. 开启原生 mesh.tls + require_tls 后，明文 ws:// 与伪造 X-Forwarded-Proto: https 均在 TLS 握手期拒绝
+    // 开启原生 mesh.tls + require_tls 后，明文 ws:// 与伪造 X-Forwarded-Proto: https 均在 TLS 握手期拒绝
     let generated =
         rcgen::generate_simple_self_signed(vec!["localhost".to_owned(), "127.0.0.1".to_owned()])
             .expect("generate self-signed cert");
@@ -221,7 +221,7 @@ async fn inbound_guards_enforce_allow_ips_require_tls_max_connections_and_peer_s
         .expect_err("spoofed X-Forwarded-Proto must be rejected by TLS mesh listener");
     let _ = tls_req_server.shutdown().await;
 
-    // 4. handshake_timeout、wrong_slug 与 max_connections 守卫
+    // handshake_timeout、wrong_slug 与 max_connections 守卫
     let mut cap_cfg = mesh_config(PSK_PRIMARY, &[], &[], "cap-srv-1", vec![]);
     cap_cfg.max_connections = 1;
     cap_cfg.handshake_timeout = HANDSHAKE_TIMEOUT_WINDOW;

@@ -136,7 +136,7 @@ fn clock_rollback_small_and_large_are_handled_safely_without_duplicates() {
     assert!(after_small_5 > after_small_3);
     assert_eq!(after_small_5.sequence(), 2);
 
-    // 大幅回拨（50ms，> 阈值 5ms）：try_next_id 返回 ClockMovedBackwards，next_id 走逻辑时钟兜底不 panic 不重复
+    // 大幅回拨（50ms，> 阈值 5ms）：try_next_id 返回 ClockMovedBackwards，next_id 改走逻辑时钟，不 panic 不重复
     clock_ms.store(base_ms - 50, Ordering::SeqCst);
     let err = generator.try_next_id().unwrap_err();
     assert_eq!(
@@ -177,7 +177,7 @@ fn burst_logical_borrow_and_stale_preempted_sample_do_not_trigger_rollback() {
         .unwrap()
         .with_max_backward_drift_ms(5);
 
-    // 固定墙钟突发生成 30,000 个 ID（逻辑时钟借位约 8ms > 5ms 阈值），绝不误报 ClockMovedBackwards
+    // 固定墙钟突发生成 30,000 个 ID（逻辑时钟借位约 8ms > 5ms 阈值），不误报 ClockMovedBackwards
     let burst_gen = SnowflakeGenerator::with_clock(config.clone(), move || base_ms).unwrap();
     let mut prev: Option<SnowflakeId> = None;
     for _ in 0..30_000 {

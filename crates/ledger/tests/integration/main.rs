@@ -93,7 +93,7 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         .expect("seed balances");
     assert!(seed.iter().all(|r| r.is_committed()));
 
-    // 1. 并发批提交 + 金融分账 LINKED 原子链（16 笔并发，每笔 100 = 商户 80 + 平台 20）。
+    // 并发批提交 + 金融分账 LINKED 原子链（16 笔并发，每笔 100 = 商户 80 + 平台 20）。
     let mut tasks = Vec::new();
     for i in 0..16u128 {
         let svc = Arc::clone(&service);
@@ -125,7 +125,7 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         );
     }
 
-    // 2. 跨币种闪兑：用户 2 付 500 USD 给池 1，池 5 付 5_000 GOLD 给玩家 6（原子链）。
+    // 跨币种闪兑：用户 2 付 500 USD 给池 1，池 5 付 5_000 GOLD 给玩家 6（原子链）。
     let swap = service
         .create_transfers(
             group,
@@ -138,7 +138,7 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         .expect("cross-ledger swap");
     assert!(swap.iter().all(|r| r.is_committed()));
 
-    // 3. 冷单退款：手动淘汰原单 1_000，再发起部分退款 30 与超额退款 60。
+    // 冷单退款：手动淘汰原单 1_000，再发起部分退款 30 与超额退款 60。
     assert!(
         service
             .evict_hot_transfer(group, 1_000)
@@ -163,7 +163,7 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         ]
     );
 
-    // 4. 游戏空回滚：对未到达的扣款单 4_000 发起 VOID_OR_TOMBSTONE，随后迟到扣款被墓碑拦截。
+    // 游戏空回滚：对未到达的扣款单 4_000 发起 VOID_OR_TOMBSTONE，随后迟到扣款被墓碑拦截。
     let mut void_noop = Transfer::new(
         4_001,
         0,
@@ -187,7 +187,7 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         ]
     );
 
-    // 5. 局内子账本 SessionLedger 净额结算回写。
+    // 局内子账本 SessionLedger 净额结算回写。
     let buy_in = service
         .create_transfers(
             group,

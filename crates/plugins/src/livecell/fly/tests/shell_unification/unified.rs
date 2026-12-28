@@ -71,7 +71,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
 
     let router = running.http().expect("http router");
 
-    // 1) GET /account 与带 query 均 302 到 /account/profile 并保留 query
+    // GET /account 与带 query 均 302 到 /account/profile 并保留 query
     let root_resp = router
         .clone()
         .call_oneshot(Request::get("/account").body(Body::empty()).unwrap())
@@ -107,7 +107,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         cookie: None,
     };
 
-    // 2) 未登录访问 /account/login：继承宿主 Panel Brand、favicon、title_suffix、PageHead meta，且无重复 theme.js/style.css
+    // 未登录访问 /account/login：继承宿主 Panel Brand、favicon、title_suffix、PageHead meta，且无重复 theme.js/style.css
     let login = browser.get("/account/login").await;
     assert_eq!(login.status, StatusCode::OK, "{}", login.html);
     assert_unified_head(&login.html, "Sign in · Acme Console", false);
@@ -131,7 +131,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         login.html
     );
 
-    // 3) 登录后访问 /account/（尾部斜杠）、/account/profile、/account/sessions、/account/tokens、/account/logout
+    // 登录后访问 /account/（尾部斜杠）、/account/profile、/account/sessions、/account/tokens、/account/logout
     browser.login().await;
     let slash_req = Request::get("/account/?return_to=%2Fadmin")
         .header(
@@ -236,7 +236,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         logout.html
     );
 
-    // 在纯 SSO Cookie 状态下继续执行 POST /account/tokens 签发与 POST /account/tokens/revoke 吊销闭环
+    // 登录后 POST /account/tokens 签发与 POST /account/tokens/revoke 吊销都要成功
     let tokens_get = browser.get("/account/tokens").await;
     assert_eq!(tokens_get.status, StatusCode::OK, "{}", tokens_get.html);
     let csrf = tokens_get.csrf();

@@ -8,7 +8,7 @@ use crate::sdui::value::{cell_text, is_truthy};
 use serde_json::Value;
 
 impl Rule {
-    /// 判定本条规则。空值是否走到这里由 `applies_to_empty` 决定，本函数不再重复判空。
+    /// 判定本条规则。空值是否走到这里由 `applies_to_empty` 决定，本函数不做这层过滤。
     pub fn check(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Result<(), String> {
         let text = cell_text(value);
         match &self.kind {

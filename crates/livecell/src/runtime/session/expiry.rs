@@ -170,7 +170,7 @@ impl LivecellRuntime {
     }
 
     /// 同一 session 达到 `max_pages_per_session` 时，按「已过期 -> 未连接未认领最老 -> 已断开最老」顺序淘汰一页空闲 page；
-    /// 正在活跃连接中的 page 绝不淘汰。调用时不得持有 `pages` 或 `sessions` 锁。
+    /// 正在活跃连接中的 page 不淘汰。调用时不得持有 `pages` 或 `sessions` 锁。
     pub(in crate::runtime) fn evict_session_idle_page(&self, session: &str) -> bool {
         let now = Instant::now();
         for page in self.inner.session_eviction_candidates(session, now) {

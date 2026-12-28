@@ -13,7 +13,6 @@ use crate::sdui::{
 };
 use serde_json::Value;
 
-/// 详情页标题复制配置。
 #[derive(Clone, Default)]
 pub(crate) struct CopyableHeading {
     enabled: bool,

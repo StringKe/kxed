@@ -238,7 +238,7 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
         }
     });
 
-    // 推进到刚好差 1 毫秒：门控绝不能提前放行。
+    // 推进到刚好差 1 毫秒：门控不能提前放行。
     let almost = safe_at
         .saturating_duration_since(Instant::now())
         .saturating_sub(Duration::from_millis(1));

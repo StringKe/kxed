@@ -240,7 +240,6 @@ async fn same_message_multi_operation_order_matches_client_sequence() {
     let runtime = runtime_with(events.clone(), queried.clone(), tables);
     let mut page = runtime.test("/matches", Viewer::anonymous()).await.unwrap();
 
-    // 1) update(match_id=TP-102) + call($field.select game=ak47)
     let reply = page
         .set("field:match_id", "TP-102")
         .call(FIELD_SELECT, [json!("game"), json!("ak47")])
@@ -259,7 +258,6 @@ async fn same_message_multi_operation_order_matches_client_sequence() {
     assert_eq!(store["game"], json!("ak47"));
     assert_eq!(store["match_id"], json!(""));
 
-    // 2) call($field.select game=rummy) + call($field.select match_id=RM-301)
     events.lock().unwrap().clear();
     let reply = page
         .batch([
@@ -281,7 +279,6 @@ async fn same_message_multi_operation_order_matches_client_sequence() {
     assert_eq!(store["game"], json!("rummy"));
     assert_eq!(store["match_id"], json!("RM-301"));
 
-    // 3) call($field.select game=ak47) + call(query)
     events.lock().unwrap().clear();
     let reply = page
         .batch([

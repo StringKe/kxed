@@ -72,7 +72,6 @@ pub struct TracePanelAsset {
     pub url: Cow<'static, str>,
 }
 
-/// 通用表格列声明。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TraceColumnSpec {
     pub key: Cow<'static, str>,

@@ -1,4 +1,4 @@
-//! MCP 后台治理模式执行器：`search_tools` 权限感知检索与 `execute_tools` 统一受控执行。
+//! MCP 后台治理模式执行器：`search_tools` 权限感知检索与 `execute_tools` 受控执行。
 
 mod config;
 mod execute;

@@ -1,4 +1,4 @@
-//! 多租户生命周期扩展（`TenancyExtension`）：租户创建、停用即时强退与切租户保留 `absolute_expires_at`。
+//! 多租户生命周期扩展（`TenancyService`）：租户创建、停用即时强退与切租户保留 `absolute_expires_at`。
 
 mod members;
 

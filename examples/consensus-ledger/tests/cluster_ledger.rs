@@ -21,7 +21,7 @@ async fn standalone_http_ledger_batch_transfers_and_snapshot() {
         .await
         .expect("start standalone ledger TestApp");
 
-    // 1. 通过 HTTP 创建账户 1（初始余额 1000）与账户 2（初始余额 0）
+    // 通过 HTTP 创建账户 1（初始余额 1000）与账户 2（初始余额 0）
     let resp = app
         .post("/accounts")
         .json(&serde_json::json!({
@@ -46,7 +46,7 @@ async fn standalone_http_ledger_batch_transfers_and_snapshot() {
         .await;
     assert_eq!(resp.status(), 201);
 
-    // 2. 批量原子转账成功（两笔合计 350）
+    // 批量原子转账成功（两笔合计 350）
     let resp = app
         .post("/transfers")
         .json(&serde_json::json!({
@@ -61,7 +61,7 @@ async fn standalone_http_ledger_batch_transfers_and_snapshot() {
     let body: serde_json::Value = resp.json();
     assert_eq!(body["applied"], 2);
 
-    // 3. 余额不足整批原子拒绝（返回 422，零部分扣款）
+    // 余额不足整批原子拒绝（返回 422，零部分扣款）
     let resp = app
         .post("/transfers")
         .json(&serde_json::json!({
@@ -77,13 +77,13 @@ async fn standalone_http_ledger_batch_transfers_and_snapshot() {
     assert_eq!(body["failed_index"], 1);
     assert_eq!(body["reason"], "insufficient_funds");
 
-    // 4. 线性一致读余额，确认未受失败批次污染
+    // 线性一致读余额，确认未受失败批次污染
     let acct1: AccountView = app.get("/accounts/1").await.json();
     let acct2: AccountView = app.get("/accounts/2").await.json();
     assert_eq!(acct1.balance, 650);
     assert_eq!(acct2.balance, 350);
 
-    // 5. 检查节点状态与主动触发快照
+    // 检查节点状态与主动触发快照
     let status: NodeStatusResponse = app.get("/status").await.json();
     assert_eq!(status.role, NodeRole::Standalone);
     let snap: serde_json::Value = app.post("/snapshot").await.json();

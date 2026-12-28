@@ -1,4 +1,4 @@
-//! 工业级多币种整数金额体系：全程以最小货币单位（`i64`）存储、解析、计算与格式化，严禁任何 `f64`。
+//! 多币种整数金额体系：以最小货币单位（`i64`）存储、解析、计算与格式化，不使用 `f64`。
 
 mod currency;
 mod currency_table;
@@ -24,15 +24,24 @@ pub enum MoneyError {
     /// 十进制字符串格式非法（含科学计数法、`NaN`、非法字符或非法逗号分组）。
     InvalidFormat,
     /// 小数位数超过币种允许的最小单位精度，拒绝隐式截断。
-    TooManyDecimalPlaces { max: u8, actual: usize },
+    TooManyDecimalPlaces {
+        max: u8,
+        actual: usize,
+    },
     /// 整数最小单位运算或解析超出 `i64`/`i128` 范围。
     Overflow,
-    /// 跨币种算术操作被拒绝。
-    CurrencyMismatch { left: Currency, right: Currency },
+    CurrencyMismatch {
+        left: Currency,
+        right: Currency,
+    },
     /// 未识别的内置标准币种代码。
-    UnknownCurrency { code: String },
-    /// 币种代码格式非法（仅允许 2–8 位 ASCII 字母或数字）。
-    InvalidCurrencyCode { code: String },
+    UnknownCurrency {
+        code: String,
+    },
+    /// 币种代码格式非法（仅允许 2 到 8 位 ASCII 字母或数字）。
+    InvalidCurrencyCode {
+        code: String,
+    },
 }
 
 impl fmt::Display for MoneyError {
@@ -65,12 +74,10 @@ pub struct Money {
 }
 
 impl Money {
-    /// 由最小货币单位整数与币种构造金额。
     pub const fn from_minor(amount: i64, currency: Currency) -> Self {
         Self { amount, currency }
     }
 
-    /// 构造指定币种的零金额。
     pub const fn zero(currency: Currency) -> Self {
         Self {
             amount: 0,
@@ -83,7 +90,6 @@ impl Money {
         self.amount
     }
 
-    /// 返回币种。
     pub const fn currency(self) -> Currency {
         self.currency
     }

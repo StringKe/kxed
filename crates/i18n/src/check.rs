@@ -288,7 +288,7 @@ fn scan_locale_dir(
         }
 
         if let Err(errors) = scan.bundle.add_resource(resource) {
-            // 重复消息已在上面记录，此处仅兜底捕获 term 重复等其余 bundle 冲突。
+            // 重复消息已在上面记录，这里只补记 term 重复等其余 bundle 冲突。
             let non_message_errors: Vec<_> = errors
                 .into_iter()
                 .filter(|error| !error.to_string().contains("existing message"))

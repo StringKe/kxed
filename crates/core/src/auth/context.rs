@@ -46,7 +46,7 @@ pub struct AuthContext {
     pub request_id: Option<String>,
     /// 系统任务逃生口原因（由 `SystemCall` 强类型注入顶层上下文）。
     pub system_call_reason: Option<String>,
-    /// 扩展杂项元数据：统一收口到独立 `metadata` 字段，不扁平化铺入 Cedar Context 顶层。
+    /// 扩展元数据：放在独立的 `metadata` 字段下，不扁平铺到 Cedar Context 顶层。
     #[serde(default)]
     pub metadata: BTreeMap<String, AttrValue>,
 }

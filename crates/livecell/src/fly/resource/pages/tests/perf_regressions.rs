@@ -217,7 +217,7 @@ async fn draft_updates_skip_actions_refresh_and_unchanged_table_skips_row_auth()
         .unwrap();
     let viewer = Viewer::authenticated("alice");
 
-    // CreatePage: draft field update skips actions.refresh; Save call runs it.
+    // CreatePage：草稿字段更新跳过 actions.refresh，Save 调用会执行它。
     let mut create = runtime.test("/items/create", viewer.clone()).await.unwrap();
     resource.reset_counts();
     create
@@ -229,7 +229,7 @@ async fn draft_updates_skip_actions_refresh_and_unchanged_table_skips_row_auth()
     create.call(ACTION_SAVE, []).await.unwrap();
     assert!(resource.action_auth_calls.load(Ordering::SeqCst) > 0);
 
-    // EditPage: draft field update skips actions.refresh; Save call runs it.
+    // EditPage：草稿字段更新跳过 actions.refresh，Save 调用会执行它。
     let mut edit = runtime.test("/items/1/edit", viewer.clone()).await.unwrap();
     resource.reset_counts();
     edit.set("field:title", json!("Edited"))
@@ -240,7 +240,7 @@ async fn draft_updates_skip_actions_refresh_and_unchanged_table_skips_row_auth()
     edit.call(ACTION_SAVE, []).await.unwrap();
     assert!(resource.action_auth_calls.load(Ordering::SeqCst) > 0);
 
-    // ViewPage: non-call update skips actions.refresh; action call runs it.
+    // ViewPage：非 call 更新跳过 actions.refresh，动作调用会执行它。
     let mut view = runtime.test("/items/1", viewer.clone()).await.unwrap();
     resource.reset_counts();
     view.set("field:title", json!("Ignored"))
@@ -251,7 +251,7 @@ async fn draft_updates_skip_actions_refresh_and_unchanged_table_skips_row_auth()
     view.call("$resource.action.ping", []).await.unwrap();
     assert!(resource.action_auth_calls.load(Ordering::SeqCst) > 0);
 
-    // ListPage: TableEvent::Unchanged (row selection) skips authorize_rows.
+    // ListPage：TableEvent::Unchanged（行选择）跳过 authorize_rows。
     let mut list = runtime.test("/items", viewer).await.unwrap();
     resource.reset_counts();
     list.set("field:$table.items.selected", json!(["1"]))
@@ -266,7 +266,7 @@ async fn draft_updates_skip_actions_refresh_and_unchanged_table_skips_row_auth()
 async fn mount_and_load_run_independent_queries_concurrently() {
     let viewer = Viewer::authenticated("alice");
 
-    // ListPage::mount: list + async filter options + header summary run concurrently.
+    // ListPage::mount：列表、异步筛选项与页头 summary 并发执行。
     let list_barrier = Arc::new(Barrier::new(3));
     let list_res = TrackedResource {
         list_barrier: Some(list_barrier.clone()),
@@ -288,7 +288,7 @@ async fn mount_and_load_run_independent_queries_concurrently() {
         .unwrap();
     runtime.test("/items", viewer.clone()).await.unwrap();
 
-    // EditPage::load: (find -> mount_form) + async options + actions.refresh run concurrently.
+    // EditPage::load：(find -> mount_form)、异步选项与 actions.refresh 并发执行。
     let edit_res = TrackedResource {
         edit_barrier: Some(Arc::new(Barrier::new(4))),
         ..TrackedResource::default()
@@ -299,7 +299,7 @@ async fn mount_and_load_run_independent_queries_concurrently() {
         .unwrap();
     runtime.test("/items/1/edit", viewer.clone()).await.unwrap();
 
-    // CreatePage::mount: mount_create_form + actions.refresh run concurrently.
+    // CreatePage::mount：mount_create_form 与 actions.refresh 并发执行。
     let create_res = TrackedResource {
         create_barrier: Some(Arc::new(Barrier::new(2))),
         ..TrackedResource::default()
@@ -312,7 +312,7 @@ async fn mount_and_load_run_independent_queries_concurrently() {
         .unwrap();
     runtime.test("/items/create", viewer.clone()).await.unwrap();
 
-    // ViewPage::load + EmbeddedRelationsState::refresh_badges concurrency & order.
+    // ViewPage::load 与 EmbeddedRelationsState::refresh_badges 的并发与顺序。
     let view_res = TrackedResource {
         view_barrier: Some(Arc::new(Barrier::new(3))),
         ..TrackedResource::default()

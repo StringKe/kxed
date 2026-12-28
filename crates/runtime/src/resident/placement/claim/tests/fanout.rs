@@ -142,7 +142,7 @@ fn keys_waiting_on_one_predecessor_do_not_retry_in_lockstep() {
     assert_eq!(rounds.len(), 32);
 }
 
-/// 前任返回处理器级错误时可能已执行释放，门控直接判为未清除且绝不重发。
+/// 前任返回处理器级错误时可能已执行释放，门控直接判为未清除且不重发。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_predecessor_that_may_have_executed_is_never_asked_twice() {
     struct Failing {

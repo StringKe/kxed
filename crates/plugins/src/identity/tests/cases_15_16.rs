@@ -15,7 +15,6 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 批量运行用例 15~16。
 pub async fn run_cases_15_to_16<F>(make_store: F)
 where
     F: Fn() -> SharedIdentityStore,

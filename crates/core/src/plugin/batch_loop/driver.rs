@@ -1,4 +1,4 @@
-//! 协作批次循环驱动状态机：保证等待阶段不持有 `BackgroundBatchGuard`，并严守停机与排空收口顺序。
+//! 协作批次循环驱动状态机：保证等待阶段不持有 `BackgroundBatchGuard`，并遵守停机与排空的收尾顺序。
 
 use super::{
     BatchLoopControl, BatchLoopCtx, BatchLoopOptions, BatchLoopSchedule, IntoBatchLoopControl,

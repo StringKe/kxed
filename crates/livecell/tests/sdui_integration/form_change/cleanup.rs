@@ -104,7 +104,7 @@ impl LiveComponent for OtherPage {
     }
 }
 
-/// 旧表单清理：同页换表单、清空监听与导航卸载后，旧回调立即释放（零泄漏）且不再被触发。
+/// 旧表单清理：同页换表单、清空监听与导航卸载后，旧回调立即释放且不再被触发。
 #[tokio::test]
 async fn old_form_cleanup_drops_callbacks_on_unload_and_form_switch() {
     let fired = Arc::new(Mutex::new(Vec::new()));

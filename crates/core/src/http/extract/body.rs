@@ -1,4 +1,4 @@
-//! 读取请求体的提取器：`Bytes`、`String`、`Json<T>`、`Form<T>`，统一尊重 [`BodyLimit`]。
+//! 读取请求体的提取器：`Bytes`、`String`、`Json<T>`、`Form<T>`，都遵守 [`BodyLimit`]。
 
 use super::{FromRequest, OptionalFromRequest};
 use crate::handler::AppErr;

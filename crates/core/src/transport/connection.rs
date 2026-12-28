@@ -17,7 +17,7 @@ pub trait ConnectionSink: Send + Sync + 'static {
     /// 文本以已校验的 `Utf8Bytes` 传入，实现直接入队而无需重复校验 UTF-8。
     fn send_text(&self, text: Utf8Bytes) -> Result<(), Reject>;
 
-    /// 唯一的等待型发送。实现必须同时受有界超时与连接 termination 收口，不允许无限等待。
+    /// 唯一的等待型发送。实现必须设有界超时，连接终止时也要结束等待，不能无限等待。
     fn send_text_wait(&self, text: Utf8Bytes) -> BoxFuture<'_, Result<(), Reject>>;
 
     fn bind(&self, uid: Uid) -> Result<(), Reject>;

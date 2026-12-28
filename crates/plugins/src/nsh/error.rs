@@ -9,7 +9,7 @@ use std::fmt;
 pub enum NshError {
     /// 非法的 `app_id`、`channel`、文件名或路径参数。
     InvalidInput(String),
-    /// 发布版本号或 `build` 序号回退（低于已有最新版本），被防回滚护栏拒绝。
+    /// 发布的 `build` 序号不大于已有最新发布的 `build`，按防回滚规则拒绝。
     RollbackRejected {
         app_id: String,
         channel: String,

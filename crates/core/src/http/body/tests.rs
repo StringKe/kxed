@@ -29,7 +29,7 @@ async fn body_limit_layer_rejects_oversized_content_length_and_streaming_body() 
         )
         .layer(BodyLimit::layer(8));
 
-    // 1) Content-Length 预检直接返回 413 JSON
+    // Content-Length 预检直接返回 413 JSON
     let precheck = router
         .call_oneshot(
             Request::post("/raw")
@@ -43,7 +43,7 @@ async fn body_limit_layer_rejects_oversized_content_length_and_streaming_body() 
         serde_json::from_slice(&to_bytes(precheck.into_body(), 4096).await.unwrap()).unwrap();
     assert_eq!(pre_json["error"], "invalid_body");
 
-    // 2) 无 Content-Length 流式写入超限仍被 Limited 强制截断为 413 JSON
+    // 无 Content-Length 流式写入超限仍被 Limited 强制截断为 413 JSON
     let streaming = Body::from_stream(stream::iter([
         Ok::<Bytes, std::io::Error>(Bytes::from_static(b"12345")),
         Ok(Bytes::from_static(b"67890")),

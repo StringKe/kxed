@@ -173,7 +173,7 @@ impl Ws {
         self.sink.send_text(text.into())
     }
 
-    /// 唯一的等待型发送：等待窗口与连接 termination 由 `ConnectionSink` 实现收口。
+    /// 唯一的等待型发送：等待超时与连接终止时结束等待，由 `ConnectionSink` 实现负责。
     pub async fn send_text_wait(
         &self,
         text: impl Into<Utf8Bytes>,

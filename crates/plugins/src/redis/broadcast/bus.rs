@@ -1,4 +1,4 @@
-//! 全副本跨进程广播总线：有 Redis 时自动走 Pub/Sub，无 Redis 时无缝降级单进程 `tokio::sync::broadcast`。
+//! 全副本跨进程广播总线：有 Redis 时自动走 Pub/Sub，无 Redis 时降级为单进程 `tokio::sync::broadcast`。
 
 use super::channel::BroadcastChannelName;
 use super::envelope::{SenderId, encode_envelope};

@@ -56,7 +56,6 @@ mod loom_model {
     use loom::thread;
     use std::sync::Arc;
 
-    /// 同一个记录者被并发挂载时只登记一次。
     #[test]
     fn a_concurrently_attached_entry_is_registered_once() {
         loom::model(|| {

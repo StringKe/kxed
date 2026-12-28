@@ -53,7 +53,7 @@ where
         } else {
             let select = self.apply_orders(base_select, query)?.filter(condition);
             let total = count_rows(db, QueryTrait::as_query(&select).clone()).await?;
-            // 页码来自 URL 且没有上限：越过总数的页必然为空，不再让数据库扫过一个巨大的 OFFSET。
+            // 页码来自 URL 且没有上限：越过总数的页必然为空，不让数据库扫过一个巨大的 OFFSET。
             let models = if query.offset() >= total {
                 Vec::new()
             } else {

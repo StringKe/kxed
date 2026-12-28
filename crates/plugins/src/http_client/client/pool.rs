@@ -1,5 +1,5 @@
 //! 按 `(proxy_url, no_proxy, connect_timeout, redirect, protocol_retry, public_only)` 缓存的动态 `reqwest::Client` 池。
-//! 代理地址非法或与 `only_public_targets` 同时开启时一律 fail-closed 拒绝，绝不静默降级直连。
+//! 代理地址非法或与 `only_public_targets` 同时开启时一律 fail-closed 拒绝，不静默降级直连。
 
 use super::redirect::RedirectPolicy;
 use super::targets::PublicOnly;

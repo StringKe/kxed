@@ -283,7 +283,7 @@ pub(super) async fn delete_index(engine: &TypesenseEngine, index: &str) -> Resul
     }
 }
 
-/// Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexSchema::types` 声明类型；可搜索字段按字符串建并带 `locale`，其余字段未声明时用 `auto`。末尾的通配字段兜底 schema 未列出的键。
+/// Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexSchema::types` 声明类型；可搜索字段按字符串建并带 `locale`，其余字段未声明时用 `auto`。末尾的通配字段匹配 schema 未列出的键。
 fn fields_of<'a>(
     schema: &'a IndexSchema,
     locale: &'a str,

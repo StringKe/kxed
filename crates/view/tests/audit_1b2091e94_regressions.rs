@@ -103,7 +103,7 @@ fn event_registry_materializes_same_table_and_rejects_unregistered_root_ids() {
         );
         assert_eq!(hit.get(), 2);
 
-        // 未登记普通 snapshot ID [0, 1] 交给页级 EventRegistry 必须拒绝，绝不误触发按钮 a
+        // 未登记普通 snapshot ID [0, 1] 交给页级 EventRegistry 必须拒绝，不误触发按钮 a
         hit.set(0);
         let plain_snap_html = root.snapshot().materialize_html();
         let plain_ids = extract_click_ids(&plain_snap_html);
@@ -157,7 +157,7 @@ fn interned_event_ids_are_order_independent_and_reject_stale_sequential_id() {
         assert_eq!(row_ids[1], warm_id_22);
         assert_ne!(row_ids[0], row_ids[1]);
 
-        // 旧顺序编号 0x8000_0001 (2147483649) 绝不能误命中 22
+        // 旧顺序编号 0x8000_0001 (2147483649) 不能误命中 22
         assert_eq!(
             rows.dispatch_event_checked(INTERNED_EVENT_ID_BIT | 1, &Event::click()),
             DispatchOutcome::NotFound

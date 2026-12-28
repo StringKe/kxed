@@ -20,7 +20,7 @@ use std::sync::Arc;
 #[cfg_attr(not(feature = "web-ssr"), allow(dead_code))]
 pub(crate) struct EffectiveDefaultCsp(pub(crate) String);
 
-/// [`SecurityPlugin`] 注册后向插件依赖图提供的安全防线能力标记。
+/// [`SecurityPlugin`] 注册后向插件依赖图提供的安全能力标记。
 pub struct SecurityCapability;
 
 impl PluginCapability for SecurityCapability {

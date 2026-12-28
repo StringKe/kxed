@@ -13,10 +13,10 @@ use crate::seaorm::sql::{bounded_text, placeholders, statement};
 #[allow(unused_imports)]
 pub(crate) use crate::seaorm::sql::MYSQL_OPTIONS;
 
-/// Outbox `last_error` 列统一截断字节上限。
+/// Outbox `last_error` 列的截断字节上限。
 pub const MAX_ERROR_BYTES: usize = 512;
 
-/// 按统一字节上限截断错误文本（不切碎 UTF-8 字符）。
+/// 按 `MAX_ERROR_BYTES` 截断错误文本（不切碎 UTF-8 字符）。
 pub fn bounded_error(error: &str) -> String {
     bounded_text(error, MAX_ERROR_BYTES)
 }

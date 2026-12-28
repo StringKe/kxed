@@ -2,13 +2,12 @@ use kxed_core::AppErr;
 use kxed_core::database::TableNameError;
 use std::fmt;
 
-/// 通用交付与吊销控制面错误类型。
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum DeliveryError {
     /// 非法的 `app_id`、`channel`、`pack_id`、平台目标、文件名或路径参数。
     InvalidInput(String),
-    /// 发布版本号或 `build` 序号回退（低于已有最新版本），被防回滚护栏拒绝。
+    /// 发布的 `build` 序号不高于已有最新版本，被防回滚校验拒绝。
     RollbackRejected {
         app_id: String,
         channel: String,
@@ -31,7 +30,6 @@ pub enum DeliveryError {
     },
     /// Ed25519 密钥解析、签名或验签失败。
     Crypto(String),
-    /// 目标资源不存在。
     NotFound(String),
     /// 底层存储不可用或执行失败。
     Store(String),

@@ -75,7 +75,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send;
 
-    /// 按指定排序列与游标列出租户；默认委托 [`Self::list_tenants`] 以保持既有实现零破坏兼容。
+    /// 按指定排序列与游标列出租户；默认实现忽略 `sort`，委托 [`Self::list_tenants`]。
     fn list_tenants_sorted(
         &self,
         _sort: TenantListSort,
@@ -139,7 +139,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
 
-    /// 按指定排序列与游标列出账户；默认委托 [`Self::list_users`] 以保持既有实现零破坏兼容。
+    /// 按指定排序列与游标列出账户；默认实现忽略 `sort`，委托 [`Self::list_users`]。
     fn list_users_sorted(
         &self,
         _sort: UserListSort,
@@ -159,7 +159,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
 
-    /// 按指定排序列与游标列出用户名前缀匹配的账户；默认委托 [`Self::list_users_by_prefix`] 以保持既有实现零破坏兼容。
+    /// 按指定排序列与游标列出用户名前缀匹配的账户；默认实现忽略 `sort`，委托 [`Self::list_users_by_prefix`]。
     fn list_users_by_prefix_sorted(
         &self,
         prefix: &str,
@@ -189,7 +189,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send;
 
-    /// 按指定排序列与游标列出租户 `tenant` 里的成员；默认委托 [`Self::list_members_in_tenant`] 以保持既有实现零破坏兼容。
+    /// 按指定排序列与游标列出租户 `tenant` 里的成员；默认实现忽略 `sort`，委托 [`Self::list_members_in_tenant`]。
     fn list_members_in_tenant_sorted(
         &self,
         tenant: &str,
@@ -266,7 +266,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         self.add_member_in_tenant(user, DEFAULT_TENANT, role)
     }
 
-    /// 改成员角色（权限判定由调用方经 `kxed_core::auth::Authorizer` 统一承担）。
+    /// 改成员角色（权限判定由调用方经 `kxed_core::auth::Authorizer` 承担）。
     /// 用户不属于该租户时返回 `NotMember`，新角色未通过[名称校验](super::is_valid_account_name)时返回 `InvalidName`。
     fn update_member_in_tenant(
         &self,

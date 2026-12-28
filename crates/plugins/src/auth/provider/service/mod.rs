@@ -93,7 +93,6 @@ impl OAuthProviderService {
         })
     }
 
-    /// 注入自定义审计接收器。
     #[must_use]
     pub fn with_audit_sink(mut self, sink: Arc<dyn OAuthAuditSink>) -> Self {
         self.audit = sink;
@@ -107,7 +106,6 @@ impl OAuthProviderService {
         self
     }
 
-    /// 读取当前页面渲染器。
     pub fn page_renderer(&self) -> &Arc<dyn OAuthPageRenderer> {
         &self.page_renderer
     }
@@ -155,7 +153,6 @@ impl OAuthProviderService {
         Ok(())
     }
 
-    /// 读取当前配置。
     pub fn config(&self) -> &OAuthProviderConfig {
         &self.config
     }
@@ -165,7 +162,6 @@ impl OAuthProviderService {
         self.keys.verifying_set()
     }
 
-    /// 读取底层持久化存储句柄。
     pub fn store(&self) -> &Arc<dyn OAuthProviderStore> {
         &self.store
     }

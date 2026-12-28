@@ -75,7 +75,7 @@ async fn purpose_domains_are_strictly_isolated_for_the_same_target() {
         .await
         .unwrap();
 
-    // `login` 的码绝不能用于 `withdraw` 域。
+    // `login` 的码不能用于 `withdraw` 域。
     assert!(matches!(
         otp.verify("withdraw", "+8613800138000", &login.code).await,
         Err(OtpError::InvalidCode { .. })

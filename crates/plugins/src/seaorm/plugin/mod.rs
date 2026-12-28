@@ -109,7 +109,7 @@ impl SeaOrmPlugin {
         self
     }
 
-    /// 禁用插件迁移自动聚合（逃生舱：仅执行 `migrate::<M>` 显式传入的迁移列表）。
+    /// 禁用插件迁移自动聚合：仅执行 `migrate::<M>` 显式传入的迁移列表。
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
     pub fn without_plugin_migrations(mut self) -> Self {

@@ -201,7 +201,7 @@ fn is_valid_param_name(name: &str) -> bool {
 
 impl Router {
     /// 按点分命名参数模板注册独立隔离的泛域名路由子树（例如 `"{slug}.{role}.binedge.net"`），匹配成功后向请求扩展注入 [`crate::http::extract::HostCaptures`]。
-    /// 精确 Host 永远优先于模板；多个模板按固定静态段数多者优先、同固定段数按注册先后匹配；命中后严格隔离在该子树内，绝不回退默认路由树。
+    /// 精确 Host 永远优先于模板；多个模板按固定静态段数多者优先、同固定段数按注册先后匹配；命中后严格隔离在该子树内，不回退默认路由树。
     pub fn host_pattern(
         &mut self,
         pattern: &str,

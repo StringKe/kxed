@@ -101,7 +101,7 @@ async fn busy_pool_detects_plain_memory_immediately_and_marks_encoded_indetermin
 
     const OPTIONS_FAST_PATH_BUDGET: std::time::Duration = std::time::Duration::from_millis(500);
 
-    // 1) 普通内存库：即使唯一连接被事务占满，也能由连接选项立即识别为 ProcessLocal。
+    // 普通内存库：即使唯一连接被事务占满，也能由连接选项立即识别为 ProcessLocal。
     let mut plain_opts = ConnectOptions::new("sqlite::memory:");
     plain_opts.max_connections(1).min_connections(1);
     let plain_db = Database::connect(plain_opts).await.expect("plain");
@@ -118,7 +118,7 @@ async fn busy_pool_detects_plain_memory_immediately_and_marks_encoded_indetermin
     tx.rollback().await.expect("rollback plain");
     plain_db.close().await.expect("close plain");
 
-    // 2) 编码内存库：连接选项看不出，唯一连接被占满时探测超时必须返回 Indeterminate（不放行）。
+    // 编码内存库：连接选项看不出，唯一连接被占满时探测超时必须返回 Indeterminate（不放行）。
     let mut enc_opts = ConnectOptions::new("sqlite:%3Amemory%3A");
     enc_opts.max_connections(1).min_connections(1);
     let enc_db = Database::connect(enc_opts).await.expect("encoded");
@@ -191,7 +191,7 @@ async fn supplied_database_reprobes_indeterminate_after_release_and_never_allows
     use super::SuppliedDatabaseProcessLocal;
     use sea_orm::{ConnectOptions, Database, TransactionTrait};
 
-    // 1) 文件库：构造时与首次探测均被占满 -> Indeterminate；释放后重探 -> Shared 并缓存。
+    // 文件库：构造时与首次探测均被占满 -> Indeterminate；释放后重探 -> Shared 并缓存。
     let dir = tempfile::tempdir().expect("tempdir");
     let file_url = format!(
         "sqlite://{}?mode=rwc",
@@ -221,7 +221,7 @@ async fn supplied_database_reprobes_indeterminate_after_release_and_never_allows
     held_again.rollback().await.expect("release again");
     file_db.close().await.expect("close file");
 
-    // 2) 编码内存库：占满时返回 Indeterminate，释放后重探确认 ProcessLocal（始终拒绝）。
+    // 编码内存库：占满时返回 Indeterminate，释放后重探确认 ProcessLocal（始终拒绝）。
     let mut enc_opts = ConnectOptions::new("sqlite:%3Amemory%3A");
     enc_opts.max_connections(1).min_connections(1);
     let enc_db = Database::connect(enc_opts).await.expect("connect encoded");
@@ -245,7 +245,7 @@ async fn supplied_database_reprobes_indeterminate_after_release_and_never_allows
     );
     enc_db.close().await.expect("close encoded");
 
-    // 3) 普通内存库：即便占满也经连接选项快速确认 ProcessLocal。
+    // 普通内存库：即便占满也经连接选项快速确认 ProcessLocal。
     let mut plain_opts = ConnectOptions::new("sqlite::memory:");
     plain_opts.max_connections(1).min_connections(1);
     let plain_db = Database::connect(plain_opts).await.expect("connect plain");
@@ -258,7 +258,7 @@ async fn supplied_database_reprobes_indeterminate_after_release_and_never_allows
         .expect("release plain connection");
     plain_db.close().await.expect("close plain");
 
-    // 4) 已关闭文件库池：持续返回 Indeterminate（不放行）。
+    // 已关闭文件库池：持续返回 Indeterminate（不放行）。
     let closed_url = format!(
         "sqlite://{}?mode=rwc",
         dir.path().join("closed_supplied.db").display()

@@ -228,7 +228,7 @@ impl Plugin for SearchPlugin {
                 .with_wakeup(wakeup),
         )?;
         if let Some(registry) = registry {
-            // 只读命令进程严禁在 start() 中执行建表 DDL；正常服务进程按既有策略确保表就绪并启动后台 relay。
+            // 命令进程不在 start() 中执行建表 DDL，也不启动后台 relay；服务进程先迁移同步存储，再启动后台 relay。
             if !command {
                 sync_store.migrate().await.map_err(|error| {
                     PluginError::message(format!("search sync migration failed: {error}"))

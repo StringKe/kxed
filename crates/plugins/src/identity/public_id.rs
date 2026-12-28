@@ -77,7 +77,7 @@ impl PublicIdGenerator for SequentialGenerator {
     }
 }
 
-/// 带前缀时间戳+随机熵短码发号器（类似 ULID，单调且碰撞概率极低）。
+/// 带前缀时间戳+随机熵短码发号器（类似 ULID，毫秒时间戳在前，同一毫秒内无序，碰撞概率极低）。
 #[derive(Clone, Debug)]
 pub struct PrefixedRandomGenerator {
     prefix: String,

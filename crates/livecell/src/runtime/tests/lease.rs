@@ -23,7 +23,7 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
     runtime
         .transfer_connection(&mounted.session, &mounted.page, &navigated.page)
         .unwrap();
-    // 用块作用域而不是显式 drop：确保 guard 的 storage 在离开块时就结束，不给 clippy 的 await_holding_lock 分析留下跨越后续 await 的机会。
+    // 用块作用域而不是显式 drop：让 guard 的 storage 在离开块时就结束，不给 clippy 的 await_holding_lock 分析留下跨越后续 await 的机会。
     {
         let sessions = runtime.inner.sessions.read().unwrap();
         let session = sessions.get(&mounted.session).unwrap();
@@ -131,7 +131,7 @@ async fn stale_connections_only_survive_through_their_connection_freshness() {
         .touch_last_seen(Instant::now() - Duration::from_secs(2));
     assert_eq!(runtime.sweep_expired().await, 0);
 
-    // keepalive 停止后 page 已到死线：宿主的一次 touch_connection 即可复活。
+    // keepalive 停止后 page 已到死线：宿主的一次 touch_connection 即可让它恢复。
     let stale = Instant::now() - Duration::from_secs(10);
     {
         let sessions = runtime.inner.sessions.read().unwrap();

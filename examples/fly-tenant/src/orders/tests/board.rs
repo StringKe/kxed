@@ -1,4 +1,5 @@
-//! 发货台：行动作的放行来自 `orders.ship` 的 `admit_many`，`ship` 的记录级规则（只给 admin）在 `OrderPolicy`，与列表同一套身份；`orders.ship` 对外登记，`/_rpc` 上要凭据并按同一规则判定。
+//! 发货台：行动作的放行来自 `orders.ship` 的 `admit_many`，`ship` 的记录级规则（只给 admin）在 `TenantAuthorizer`，与列表同一套身份。
+//! `orders.ship` 对外登记，`/_rpc` 上要凭据并按同一规则判定。
 
 use super::{Shop, order, runtime};
 use kxed::plugins::livecell::sdui::{Viewer, current_procedures};

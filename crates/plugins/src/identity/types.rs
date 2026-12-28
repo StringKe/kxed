@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::Duration;
 
-/// 注册新主体请求参数。
 #[derive(Clone)]
 pub struct RegisterRequest {
     pub realm_id: String,
@@ -86,7 +85,6 @@ pub enum LoginOutcome {
     },
 }
 
-/// 密码登录请求参数。
 #[derive(Clone)]
 pub struct PasswordLoginRequest {
     pub realm_id: String,
@@ -128,7 +126,6 @@ impl fmt::Debug for AutoPasswordLoginRequest {
     }
 }
 
-/// 绑定新身份请求参数。
 #[derive(Clone, Debug)]
 pub struct BindIdentityRequest {
     pub user_id: i64,
@@ -152,7 +149,6 @@ pub struct RebindIdentityRequest {
     pub actor: AuditActorStamp,
 }
 
-/// 删除 / 注销账号请求参数。
 #[derive(Clone, Debug)]
 pub struct DeleteAccountRequest {
     pub user_id: i64,

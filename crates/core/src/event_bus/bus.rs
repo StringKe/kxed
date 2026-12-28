@@ -15,7 +15,6 @@ pub type EventEmitFuture<'a> =
 
 /// 底层事件发射 SPI：由 `kxed-runtime`（`EventPlugin` + 可选 `TaskPlugin`）联合实现并注入 [`PluginEventBus`]。
 pub trait EventEmitter: Send + Sync + 'static {
-    /// 发射单条事件信封。
     fn emit<'a>(&'a self, envelope: EventEnvelope) -> EventEmitFuture<'a>;
 
     /// 批量发射事件信封；默认按顺序逐条投递，实现方可覆写以支持批量持久化。
@@ -38,7 +37,6 @@ pub struct PluginEventBus {
 }
 
 impl PluginEventBus {
-    /// 使用底层 [`EventEmitter`] 实现构造事件总线句柄。
     pub fn new(emitter: Arc<dyn EventEmitter>) -> Self {
         Self {
             emitter,
@@ -58,7 +56,6 @@ impl PluginEventBus {
         self
     }
 
-    /// 返回当前生效的最大传播跳数上限。
     pub fn max_hops(&self) -> u8 {
         self.max_hops
     }
@@ -80,7 +77,6 @@ impl PluginEventBus {
         self.emitter.emit(envelope).await
     }
 
-    /// 序列化载荷并发送标准事件。
     pub async fn emit<T: Serialize>(
         &self,
         name: impl Into<String>,
@@ -90,7 +86,6 @@ impl PluginEventBus {
         self.emit_envelope(envelope).await
     }
 
-    /// 发送 JSON 载荷标准事件。
     pub async fn emit_json(
         &self,
         name: impl Into<String>,
@@ -132,7 +127,7 @@ impl fmt::Debug for PluginEventBus {
 }
 
 /// 外部数据库事务内暂存的待发事件队列：调用方在 `tx.commit().await?` 成功后调用 [`Self::dispatch`] 派发，
-/// 若事务回滚则直接丢弃，杜绝脏事件与假触发。
+/// 事务回滚时直接丢弃。
 #[non_exhaustive]
 #[derive(Clone, Debug, Default)]
 pub struct PendingEvents {
@@ -144,12 +139,10 @@ impl PendingEvents {
         Self::default()
     }
 
-    /// 追加一条待提交后派发的事件信封。
     pub fn push(&mut self, envelope: EventEnvelope) {
         self.events.push(envelope);
     }
 
-    /// 序列化并追加一条待提交后派发的事件。
     pub fn push_event<T: Serialize>(
         &mut self,
         name: impl Into<String>,

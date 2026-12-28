@@ -155,7 +155,6 @@ impl ResourceContract for Integrations {
     }
 
     async fn create(&self, _viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
-        // 确保 `$async_options` 绝不会污染提交数据。
         assert!(data.get("$async_options").is_none(), "{data}");
         let form = FormData::new(data);
         let name = form.required_str("name")?;
@@ -308,7 +307,7 @@ async fn edit_page_preserves_secret_on_blank_and_rotates_on_new_value() {
         .await
         .expect("mount edit");
 
-    // 异步下拉选项已注入且绝不回显密文。
+    // 异步下拉选项已注入且不回显密文。
     page.assert_see("Engineering")
         .assert_see("United States")
         .assert_dont_see("enc:v1:original-secret")

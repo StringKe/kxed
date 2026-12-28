@@ -186,7 +186,7 @@ fn scanner_sibling_blocks_scale_linearly_and_diff_correctly() {
             }]
         );
     }
-    // 规模扩大 4 倍，线性工作量增幅约 4 倍（绝不会接近二次的 16 倍）
+    // 规模扩大 4 倍，线性工作量增幅约 4 倍（不会接近二次的 16 倍）
     assert!(
         work_3200 <= work_800 * 5,
         "expected linear scaling: work_800={work_800}, work_3200={work_3200}"

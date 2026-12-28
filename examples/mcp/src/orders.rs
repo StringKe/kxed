@@ -13,7 +13,7 @@ pub struct Order {
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
 pub struct OrderLookup {
-    /// Order number
+    /// 订单号
     pub order: u64,
 }
 
@@ -57,7 +57,7 @@ impl Orders {
     }
 }
 
-/// Look up one of the caller's orders by its number
+/// 按订单号查询调用者自己的订单
 #[query(name = "order_status", get = "/orders/{order}")]
 pub(crate) async fn order_status(ctx: &AppCtx, input: OrderLookup) -> Result<Order, AppErr> {
     let customer = ctx.require_identity().await?;

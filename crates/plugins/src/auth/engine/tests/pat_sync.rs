@@ -158,7 +158,7 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
         .await
         .unwrap();
 
-    // 1. Hub 未配置 verifier 时 fail-closed 返回 503
+    // Hub 未配置 verifier 时 fail-closed 返回 503
     let ((spoke_mesh, _), (_, hub_reg_no_verifier)) = test_mesh_loopback_pair("gw_tg", "gw_hub");
     let hub_no_verifier = Arc::new(AuthSyncHub::new(hub_authz.clone()));
     AuthSyncHub::install_mesh_handlers(&hub_no_verifier, &hub_reg_no_verifier);
@@ -171,7 +171,6 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
         .expect_err("hub without pat verifier must fail closed");
     assert_eq!(err.status(), StatusCode::SERVICE_UNAVAILABLE);
 
-    // 2. 配置 AuthSessionsPatVerifier + subject_active_check + peer ACL
     let ((spoke_mesh, _), (_, hub_reg)) = test_mesh_loopback_pair("gw_tg", "gw_hub");
     let verifier = AuthSessionsPatVerifier::new(Arc::clone(&sessions)).with_subject_active_check(
         Arc::new(|subject: String| {
@@ -264,7 +263,7 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
         StatusCode::UNAUTHORIZED
     );
 
-    // 3. 不在白名单内的 peer 调 verify_pat -> 403 fail-closed
+    // 不在白名单内的 peer 调 verify_pat -> 403 fail-closed
     let ((rogue_mesh, _), (_, hub_reg_acl)) = test_mesh_loopback_pair("rogue_app", "gw_hub");
     AuthSyncHub::install_mesh_handlers(&hub, &hub_reg_acl);
     let rogue_spoke = AuthSyncSpoke::new(sample_manifest("rogue_app"), spoke_authz.clone())
@@ -279,7 +278,7 @@ async fn mesh_verify_pat_round_trip_acl_and_fail_closed_boundaries() {
         StatusCode::FORBIDDEN
     );
 
-    // 4. Hub 离线 -> 503 fail-closed
+    // Hub 离线 -> 503 fail-closed
     let offline_spoke =
         AuthSyncSpoke::new(sample_manifest("gw_tg"), spoke_authz).with_hub_peer("offline_hub");
     offline_spoke.attach_mesh(spoke_mesh);

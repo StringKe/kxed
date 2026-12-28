@@ -12,7 +12,6 @@ use crate::identity::types::{
 use kxed_core::SecretString;
 use std::sync::Arc;
 
-/// 批量运行用例 1~4。
 pub async fn run_cases_01_to_04<F>(make_store: F)
 where
     F: Fn() -> SharedIdentityStore,
@@ -23,7 +22,7 @@ where
     case_04_credential_sharing_and_zero_secret_dto(make_store()).await;
 }
 
-/// 用例 1：16 并发 `Barrier` 对齐同邮箱注册，底层唯一索引与单事务确保仅 1 笔成功且库内严格只产出 1 个 `user_id`（0 孤儿行）。
+/// 用例 1：16 并发 `Barrier` 对齐同邮箱注册，底层唯一索引与单事务保证只有 1 笔成功，库内只产出 1 个 `user_id`（0 孤儿行）。
 pub async fn case_01_concurrent_duplicate_registration(store: SharedIdentityStore) {
     let h = TestIdentityHarness::with_store_and_config(store, default_test_config());
     let barrier = Arc::new(tokio::sync::Barrier::new(16));

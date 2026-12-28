@@ -126,7 +126,6 @@ pub struct RuntimeRelease {
     pub created_at_ms: i64,
 }
 
-/// 发布新原生底座版本的入参。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewRuntimeRelease {
     pub app_id: String,
@@ -166,7 +165,6 @@ pub struct PackRelease {
     pub created_at_ms: i64,
 }
 
-/// 发布新按需分包/子应用包的入参。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewPackRelease {
     pub app_id: String,

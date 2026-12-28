@@ -17,7 +17,7 @@ struct BackgroundDrainInner {
     token: RwLock<CancellationToken>,
 }
 
-/// 进程级后台任务排空协调句柄：统一对接管理端口 `/drain/tasks`（预排空暂停/恢复）与进程停机。
+/// 进程级后台任务排空协调句柄：对接管理端口 `/drain/tasks`（预排空暂停/恢复）与进程停机。
 /// 框架注入 `AppState`，经 [`crate::plugin::PluginRun::background_drain`] 或 [`crate::AppCtxAccess::background_drain`] 获取。
 #[derive(Clone)]
 pub struct BackgroundDrain {

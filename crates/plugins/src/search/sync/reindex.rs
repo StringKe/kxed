@@ -97,7 +97,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
         }
         let recorded = self.served_before(M::INDEX, &physical).await?;
-        // 别名切换、标记 done 与回收被替换索引置于同一独立任务内，确保调用方中途取消时切换流程仍完整收口。
+        // 别名切换、标记 done 与回收被替换索引放在同一独立任务内，调用方中途取消时切换流程仍会做完。
         let (search, store, keep_previous) = (
             self.search.clone(),
             self.store.clone(),

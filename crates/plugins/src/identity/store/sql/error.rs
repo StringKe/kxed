@@ -5,7 +5,7 @@ use crate::identity::store::IdentityTables;
 use crate::seaorm::ErrorCause;
 use sea_orm::DbErr;
 
-/// 将底层数据库错误映射为稳定的 [`IdentityError`]（严禁将存储故障误报为 `Unauthenticated`）。
+/// 将底层数据库错误映射为稳定的 [`IdentityError`]（不把存储故障误报为 `Unauthenticated`）。
 pub(super) fn map_db_err(err: DbErr, tables: &IdentityTables) -> IdentityError {
     if is_unique_violation(&err) {
         if is_identity_key_unique(&err, tables) {

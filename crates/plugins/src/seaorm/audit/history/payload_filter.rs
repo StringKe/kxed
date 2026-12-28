@@ -1,4 +1,4 @@
-//! `AuditLogQuery` 的 `changes` JSON 载荷字段 SQL 下推：统一兼容 SQLite / MySQL / TiDB / PostgreSQL。
+//! `AuditLogQuery` 的 `changes` JSON 载荷字段 SQL 下推，兼容 SQLite / MySQL / TiDB / PostgreSQL。
 
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, SelectStatement, SimpleExpr};
 use sea_orm::{DatabaseBackend, DbErr};

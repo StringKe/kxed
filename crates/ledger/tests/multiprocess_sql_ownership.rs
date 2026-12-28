@@ -246,7 +246,7 @@ fn three_processes_single_owner_safe_handover_and_no_fence_reuse() {
     let db_path = dir.path().join("shared_ledger.sqlite");
     let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
 
-    // 阶段 1：三份独立 OS 进程共享同一 SQL 数据库，仅 A 为唯一所有者（fence=1001），B/C 为 Foreign。
+    // 三份独立 OS 进程共享同一 SQL 数据库，仅 A 为唯一所有者（fence=1001），B/C 为 Foreign。
     let mut proc_a = WorkerProcess::spawn("A", &db_url, GROUP_ID, 1001);
     let mut proc_b = WorkerProcess::spawn("B", &db_url, GROUP_ID, 0);
     let mut proc_c = WorkerProcess::spawn("C", &db_url, GROUP_ID, 0);
@@ -274,7 +274,7 @@ fn three_processes_single_owner_safe_handover_and_no_fence_reuse() {
     assert_eq!(proc_a.cmd("write 16"), "OK");
     assert_eq!(proc_a.cmd("events 0"), "EVENTS count=6 last_seq=6");
 
-    // 阶段 2：安全交接（A -> D）：撤销 A 写权 -> 优雅停机排空 -> 新所有者 D 以更高代次 1002 接手。
+    // 安全交接（A -> D）：撤销 A 写权 -> 优雅停机排空 -> 新所有者 D 以更高代次 1002 接手。
     assert_eq!(proc_a.cmd("set_foreign"), "FOREIGN");
     assert_eq!(proc_a.cmd("write 17"), "ERR_FOREIGN");
     proc_c.quit();
@@ -291,7 +291,7 @@ fn three_processes_single_owner_safe_handover_and_no_fence_reuse() {
     assert_eq!(proc_d.cmd("events 0"), "EVENTS count=6 last_seq=6");
     assert_eq!(proc_d.cmd("write 44"), "OK");
 
-    // 阶段 3：旧代次不被重用 —— 延迟恢复的旧进程持旧 fence=1001 读/写均报 FenceStale，不干扰 D。
+    // 旧代次不被重用：延迟恢复的旧进程持旧 fence=1001 读/写均报 FenceStale，不干扰 D。
     let mut proc_stale = WorkerProcess::spawn("A_stale", &db_url, GROUP_ID, 1001);
     assert_eq!(
         proc_stale.cmd("read 11"),

@@ -94,7 +94,7 @@ async fn worker_role_binds_explicit_loopback_listener_without_public_http_and_dr
         "default listener must be skipped when public_enabled = false"
     );
 
-    // 1. 管理端口就绪，内部监听隔离运维路径。
+    // 管理端口就绪，内部监听隔离运维路径。
     let (ready_status, _) = get_raw(mgmt_addr, "/readyz").await;
     assert_eq!(ready_status, 200);
     for probe in ["/healthz", "/readyz", "/metrics"] {
@@ -102,7 +102,7 @@ async fn worker_role_binds_explicit_loopback_listener_without_public_http_and_dr
         assert_eq!(status, 404, "worker listener must isolate {probe}");
     }
 
-    // 2. 独立回环监听可正常服务，并遵守单独的 2 MiB 请求体上限。
+    // 独立回环监听可正常服务，并遵守单独的 2 MiB 请求体上限。
     let mut big_body =
         r#"{"jsonrpc":"2.0","id":"w1","method":"worker.ping","params":{}}"#.to_owned();
     big_body.push_str(&" ".repeat(MIB_2 - big_body.len()));
@@ -126,7 +126,7 @@ async fn worker_role_binds_explicit_loopback_listener_without_public_http_and_dr
     .await;
     assert_eq!(over_status, 413);
 
-    // 3. 停机排空顺序：先停接受新连接并排空在途请求，随后才执行下游插件 shutdown。
+    // 停机排空顺序：先停接受新连接并排空在途请求，随后才执行下游插件 shutdown。
     let entered = slow_entered.notified();
     tokio::pin!(entered);
     entered.as_mut().enable();
@@ -190,7 +190,7 @@ async fn public_disabled_and_web_role_respect_bind_policy_boundaries() {
             .unwrap()
     };
 
-    // 1. server.public.enabled = false（role = all）：仅 AllowWhenPublicDisabled 绑定；PublicEnabled 与 WorkerOnly 跳过。
+    // server.public.enabled = false（role = all）：仅 AllowWhenPublicDisabled 绑定；PublicEnabled 与 WorkerOnly 跳过。
     let loader = kxed::config::ConfigLoader::testing()
         .with_override("server.public.enabled", false)
         .unwrap()
@@ -241,7 +241,7 @@ async fn public_disabled_and_web_role_respect_bind_policy_boundaries() {
     assert_eq!(status, 200);
     running.shutdown().await.expect("shutdown ok");
 
-    // 2. server.role = web：WorkerOnly 跳过，普通 PublicEnabled 正常绑定。
+    // server.role = web：WorkerOnly 跳过，普通 PublicEnabled 正常绑定。
     let web_loader = kxed::config::ConfigLoader::testing()
         .with_override("server.role", "web")
         .unwrap()
@@ -283,7 +283,6 @@ async fn invalid_worker_or_body_limit_declarations_fail_both_check_config_and_st
             .unwrap()
     };
 
-    // 1. allow_when_public_disabled 未开 loopback_only
     let build_missing_loopback = || {
         let loader = kxed::config::ConfigLoader::testing()
             .with_override("server.role", "worker")
@@ -308,7 +307,6 @@ async fn invalid_worker_or_body_limit_declarations_fail_both_check_config_and_st
         "{err}"
     );
 
-    // 2. worker_only 绑定非回环地址
     let build_non_loopback = || {
         let loader = kxed::config::ConfigLoader::testing()
             .with_override("server.role", "worker")
@@ -330,7 +328,6 @@ async fn invalid_worker_or_body_limit_declarations_fail_both_check_config_and_st
         .expect("non-loopback worker listener must fail");
     assert!(err.to_string().contains("loopback"), "{err}");
 
-    // 3. max_body_bytes = 0
     let build_zero_body = || {
         let loader = kxed::config::ConfigLoader::testing()
             .with_override("server.http.bind", "127.0.0.1:0")

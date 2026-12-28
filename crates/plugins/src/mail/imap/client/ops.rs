@@ -108,7 +108,7 @@ impl ImapClient {
         .await
     }
 
-    /// 拉取并解析单封指定 `UID` 的邮件（先查 `RFC822.SIZE` 护栏，再拉取 `BODY.PEEK[]`）。
+    /// 拉取并解析单封指定 `UID` 的邮件（先按 `RFC822.SIZE` 检查大小上限，再拉取 `BODY.PEEK[]`）。
     pub async fn fetch_uid(
         &self,
         mailbox: &str,

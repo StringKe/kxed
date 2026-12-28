@@ -78,7 +78,6 @@ impl LedgerEngine {
         (accounts, transfers, tombstones, refunds)
     }
 
-    /// 返回当前热窗口中缓存的单据数量。
     pub fn hot_transfer_count(&self) -> usize {
         self.transfers.len()
     }

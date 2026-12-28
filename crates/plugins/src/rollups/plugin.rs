@@ -49,7 +49,6 @@ impl RollupsPlugin {
         Self::default()
     }
 
-    /// 登记一张强类型增量汇总表规范。
     #[must_use]
     pub fn with_rollup<R: RollupSpec>(mut self, spec: R) -> Self {
         self.specs.push(wrap_registered(spec));

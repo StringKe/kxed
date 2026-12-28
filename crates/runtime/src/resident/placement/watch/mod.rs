@@ -149,7 +149,7 @@ fn tick(
             "local monotonic clock stalled behind the peers; the placement lease is revoked"
         );
     }
-    // 租约过期回收优先于降级早退，确保少数派分区期间已过期的本地实体及时停用并释放外部资源。
+    // 租约过期回收优先于降级早退，使少数派分区期间已过期的本地实体及时停用并释放外部资源。
     if placement.lease_lapsed(now) && !teardown_after_lapse(placement, table) {
         publish_takeover_settled(placement, settings, now, false);
         return TickOutcome {

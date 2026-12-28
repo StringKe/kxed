@@ -122,7 +122,7 @@ impl SlotCounter {
 }
 
 /// 零依赖 O(N) 服务端自动增量 Diff：支持 `SetText`、`data-kx-s` 属性变更（`SetAttr`/`RemoveAttr`/`SetBoolProp`）与顶层块 `ReplaceBlock`；
-/// 任何结构变更、槽位冲突或 `<template>` 内变化均平滑返回 `None` 回退 `Effect::Morph`。
+/// 任何结构变更、槽位冲突或 `<template>` 内变化均返回 `None` 回退 `Effect::Morph`。
 pub(in crate::runtime) fn diff_auto_slots(old_html: &str, new_html: &str) -> Option<Vec<PatchOp>> {
     if !has_auto_slot_marker(old_html) {
         return None;

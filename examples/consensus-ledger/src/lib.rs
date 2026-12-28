@@ -34,7 +34,6 @@ pub struct CreateTransfersHttpRequest {
     pub request_seq: Option<u64>,
 }
 
-/// 节点共识状态 HTTP 响应。
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct NodeStatusResponse {
     pub node_id: u64,

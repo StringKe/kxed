@@ -20,7 +20,7 @@ pub fn is_valid_tenant_id(id: &str) -> bool {
     is_valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
 }
 
-/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，统一复用 `kxed_utils::text::is_invisible_or_bidi_char`。
+/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，复用 `kxed_utils::text::is_invisible_or_bidi_char`。
 pub(super) fn invisible(ch: char) -> bool {
     kxed_utils::text::is_invisible_or_bidi_char(ch)
 }

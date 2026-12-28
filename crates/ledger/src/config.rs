@@ -14,7 +14,6 @@ const MAX_BATCH_WAIT: Duration = Duration::from_secs(5);
 const MAX_HOT_WINDOW_LIMIT: usize = 10_000_000;
 const MAX_LINKED_CHAIN: usize = 1_024;
 
-/// 账本持久化后端类型。
 #[derive(Copy, Clone, Debug, Default, Deserialize, Serialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum LedgerBackendKind {
@@ -55,7 +54,6 @@ impl Default for LedgerConfig {
 }
 
 impl LedgerConfig {
-    /// 转换为运行时引擎参数。
     pub const fn runtime_config(&self) -> LedgerRuntimeConfig {
         LedgerRuntimeConfig::from_parts(
             self.batch_size,

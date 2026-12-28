@@ -1,4 +1,4 @@
-//! `device-update` 后台热更新测试：使用 `HttpFake` 模拟正常热更新、ETag 304、SHA-256 校验与损坏规则回退保活。
+//! `device-update` 后台热更新测试：用 `HttpFake` 模拟正常热更新、ETag 304、SHA-256 校验，以及收到损坏规则时保留当前规则。
 
 use kxed_core::testing::{EVENT_LIMIT, PluginHarness};
 use kxed_plugins::client_meta::{ClientMetaPlugin, DeviceDetector, DeviceKind};

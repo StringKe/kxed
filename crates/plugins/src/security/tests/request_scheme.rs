@@ -156,7 +156,7 @@ async fn other_policies_ignore_the_forwarded_proto_header() {
     }
 }
 
-/// `RequestOrigin` 在 `SecurityPlugin` 流水线中优先采信可信代理推导出的权威 `RequestScheme`，绝不盲信未授信对端伪造的 `X-Forwarded-Proto`。
+/// `RequestOrigin` 在 `SecurityPlugin` 流水线中优先采信可信代理推导出的权威 `RequestScheme`，不采信未授信对端伪造的 `X-Forwarded-Proto`。
 #[tokio::test]
 async fn request_origin_trusts_security_plugin_scheme_and_ignores_forged_proto() {
     let router = Router::new().route(

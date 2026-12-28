@@ -35,7 +35,7 @@ pub enum MailTlsMode {
     None,
 }
 
-/// `[mail.smtp]` 强类型配置段，声明 SMTP 主机、凭据、默认发件人、TLS 护栏、连接池与体积上限。
+/// `[mail.smtp]` 强类型配置段，声明 SMTP 主机、凭据、默认发件人、TLS 模式、连接池与体积上限。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
@@ -50,7 +50,7 @@ pub struct MailConfig {
     /// SMTP 认证用户名；设置时须与 `mail.password` 或 `mail.oauth2_access_token` 配套。
     #[config(default = None)]
     pub username: Option<String>,
-    /// SMTP 认证密码，由 `SecretString` 保护，日志与配置检查绝不回显明文。
+    /// SMTP 认证密码，由 `SecretString` 保护，日志与配置检查不回显明文。
     #[serde(default)]
     pub password: Option<SecretString>,
     /// SMTP 认证机制：`password`（默认）或 `xoauth2`。

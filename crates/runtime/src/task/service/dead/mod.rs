@@ -74,7 +74,7 @@ fn millis_of<S: serde::Serializer>(at: &SystemTime, serializer: S) -> Result<S::
     serializer.serialize_u64(millis)
 }
 
-/// JSON 是 `{"letters", "next"}`，`next` 原样作为下一次请求的 `after`；统一复用 [`kxed_core::DeadLetterPage`]。
+/// JSON 是 `{"letters", "next"}`，`next` 原样作为下一次请求的 `after`；复用 [`kxed_core::DeadLetterPage`]。
 pub type DeadLetterPage = kxed_core::DeadLetterPage<DeadLetter, DeadLetterCursor>;
 
 impl TaskService {

@@ -1,4 +1,4 @@
-//! 状态机属性测试：覆盖 OTP 原子事务防双花、错误尝试上限与 CAS 并发隔离（对应 fix 8e162408d, 9744a247e）。
+//! 状态机属性测试：覆盖 OTP 原子事务防双花、错误尝试上限与 CAS 并发隔离。
 
 use super::support::{boot_with_cache, otp_service};
 use crate::auth::otp::{OtpError, OtpIssueOptions};
@@ -152,7 +152,7 @@ fn proptest_otp_locked_and_expired_preserve_cooldown_state_machine() {
             }
         }
 
-        // 锁定后原码哈希已清空且仍在冷却期内：重发必须返回 Cooldown，且拿原码再验证也绝不可成功。
+        // 锁定后原码哈希已清空且仍在冷却期内：重发必须返回 Cooldown，且拿原码再验证也不能成功。
         let now_ms = to_unix_ms(kxed_core::clock::now());
         if let Some(rec) = stored.as_ref() {
             assert!(

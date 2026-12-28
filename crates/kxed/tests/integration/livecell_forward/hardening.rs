@@ -1,5 +1,5 @@
 //! Livecell 路由自带 `livecell.content_security_policy`，`SecurityPlugin` 全站 CSP 仅补充未设 CSP 的响应（页面取 Livecell 策略、API 路由取全站策略）。
-//! Livecell 策略封死 runtime、放行过宽或 HTTP body 上限低于上传契约时均在启动期拒绝。
+//! Livecell 策略挡住 runtime、放行过宽或 HTTP body 上限低于上传契约时均在启动期拒绝。
 
 #![cfg(all(feature = "livecell", feature = "security"))]
 

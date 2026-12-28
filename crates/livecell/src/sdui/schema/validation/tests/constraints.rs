@@ -1,4 +1,4 @@
-//! P1-08：控件约束属性接入 `Validator::from_schema` 与 `data-livecell-rules`，并与显式 `Rule` 与 `Schema::bind` 兼容。
+//! 控件约束属性接入 `Validator::from_schema` 与 `data-livecell-rules`，并与显式 `Rule` 与 `Schema::bind` 兼容。
 
 use crate::sdui::schema::validation::{Rule, Validator};
 use crate::sdui::{ClosureCtx, DatePicker, NumberInput, Schema, Slider, TextInput};

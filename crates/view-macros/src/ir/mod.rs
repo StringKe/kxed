@@ -10,14 +10,14 @@ use crate::custom_nodes::ControlFlowNode;
 use finalize::{Fnv1a32, finalize_raw_nodes};
 use lower::lower_node;
 
-/// Compile-time HTML attribute type-check record (emitted as zero-cost method check).
+/// 编译期 HTML 属性类型检查记录（生成为零开销的方法检查）。
 #[derive(Clone, Debug)]
 pub struct AttrCheck {
     pub element_struct: &'static str,
     pub attr_ident: Ident,
 }
 
-/// Unified compile-time IR template (output of parser + optimizer, input to codegen).
+/// 编译期 IR 模板（解析器与优化器的输出，代码生成的输入）。
 #[derive(Clone, Debug)]
 pub struct IrTemplate {
     pub template_id: u32,
@@ -46,10 +46,10 @@ pub struct IrMatchArm {
 
 #[derive(Clone, Debug)]
 pub enum IrNode {
-    /// Index into `IrTemplate::static_chunks` (merged contiguous `&'static str`).
+    /// `IrTemplate::static_chunks` 的下标（相邻的 `&'static str` 已合并）。
     StaticChunk(usize),
-    /// RCDATA / RawText scope (`<textarea>`/`<title>`/`<style>`/`<script>`):
-    /// wraps children in `RenderSink::with_rcdata` so nested components also suppress `<!--kx:*-->`.
+    /// RCDATA / RawText 作用域（`<textarea>`/`<title>`/`<style>`/`<script>`）：
+    /// 用 `RenderSink::with_rcdata` 包裹子节点，使嵌套组件也不输出 `<!--kx:*-->`。
     RcdataScope(Vec<IrNode>),
     /// Dynamic text expression inside `<!--kx:t-->...<!--/kx:t-->`.
     DynamicText {
@@ -78,11 +78,11 @@ pub enum IrNode {
         expr: Expr,
         rcdata_raw: bool,
     },
-    /// Element dynamic-attribute hydration anchor (`data-kx-s="0"` / `data-kx-s="0,1"`).
+    /// 元素动态属性的水合锚点（`data-kx-s="0"` / `data-kx-s="0,1"`）。
     AttrAnchor { slots: String },
-    /// Scoped DOM event binding attribute (`data-kx-on-{event_name}="{scoped_handler_id}"`).
+    /// 带作用域的 DOM 事件绑定属性（`data-kx-on-{event_name}="{scoped_handler_id}"`）。
     EventAttr { event_name: String, handler_id: u32 },
-    /// Conditional branch `@if cond { ... } else { ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
+    /// 条件分支 `@if cond { ... } else { ... }`，位于 `<!--kx:b:N-->...<!--/kx:b:N-->` 内。
     Conditional {
         slot_id: u32,
         cond: Expr,
@@ -90,14 +90,14 @@ pub enum IrNode {
         else_tpl: Option<Box<IrTemplate>>,
         emit_anchors: bool,
     },
-    /// Pattern match `@match expr { pat => { ... }, ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
+    /// 模式匹配 `@match expr { pat => { ... }, ... }`，位于 `<!--kx:b:N-->...<!--/kx:b:N-->` 内。
     Match {
         slot_id: u32,
         scrutinee: Expr,
         arms: Vec<IrMatchArm>,
         emit_anchors: bool,
     },
-    /// Lexical block scope created when an element body contains `@let` bindings.
+    /// 元素体内含 `@let` 绑定时创建的词法块作用域。
     Scope(Vec<IrNode>),
     /// Local variable binding `@let pat [: Type] = expr;`.
     Let {
@@ -105,7 +105,7 @@ pub enum IrNode {
         ty: Option<Box<Type>>,
         expr: Box<Expr>,
     },
-    /// Keyed or unkeyed list `@for pat in iter [key=expr] { ... }` inside `<!--kx:b:N-->...<!--/kx:b:N-->`.
+    /// 带键或无键列表 `@for pat in iter [key=expr] { ... }`，位于 `<!--kx:b:N-->...<!--/kx:b:N-->` 内。
     KeyedFor {
         slot_id: u32,
         pat: Box<Pat>,
@@ -114,7 +114,7 @@ pub enum IrNode {
         body_tpl: Box<IrTemplate>,
         emit_anchors: bool,
     },
-    /// Component invocation `<Card title=...><slot:header>...</slot:header>...</Card>`.
+    /// 组件调用 `<Card title=...><slot:header>...</slot:header>...</Card>`。
     Component {
         slot_id: u32,
         path: ExprPath,

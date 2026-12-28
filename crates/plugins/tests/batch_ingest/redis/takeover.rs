@@ -374,7 +374,7 @@ async fn shutdown_during_group_create_skips_autoclaim_and_late_read_leaves_pel_u
         }
     }
 
-    // 1. 建组挂起期间进入停机：放行后不再发起 XAUTOCLAIM。
+    // 建组挂起期间进入停机：放行后不再发起 XAUTOCLAIM。
     let drain = kxed_core::plugin::BackgroundDrain::new();
     let state = AppState::default();
     state.insert("test", drain.clone()).unwrap();
@@ -407,7 +407,7 @@ async fn shutdown_during_group_create_skips_autoclaim_and_late_read_leaves_pel_u
     assert_eq!(transport.autoclaim_calls.load(Ordering::SeqCst), 0);
     assert!(sink.flushed.lock().is_empty());
 
-    // 2. 退役实例迟到的 XREADGROUP 回包：不处理、不 ACK、不改动 PEL 所有者与空闲时间。
+    // 退役实例迟到的 XREADGROUP 回包：不处理、不 ACK、不改动 PEL 所有者与空闲时间。
     let shared = SimulatedRedisStream::default();
     let payload = serde_json::to_string(&OrderEvent {
         id: 909,

@@ -2,7 +2,7 @@
 
 use std::io;
 
-/// 限长写入器：超过 `limit` 立即失败并记录超限标记，按需翻倍扩容且绝不超过 `limit`。
+/// 限长写入器：超过 `limit` 立即失败并记录超限标记，按需翻倍扩容且不超过 `limit`。
 #[derive(Debug)]
 pub struct BoundedBuffer {
     bytes: Vec<u8>,
@@ -70,7 +70,6 @@ impl BoundedBuffer {
         self.exceeded
     }
 
-    /// 取出已写入的字节。
     pub fn into_vec(self) -> Vec<u8> {
         self.bytes
     }
@@ -101,7 +100,6 @@ impl LengthCounter {
         Self { written: 0, limit }
     }
 
-    /// 已累计的字节数。
     pub const fn written(&self) -> usize {
         self.written
     }

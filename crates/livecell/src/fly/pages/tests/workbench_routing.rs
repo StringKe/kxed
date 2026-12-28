@@ -175,7 +175,7 @@ async fn workbench_routes_mixed_unscoped_and_scoped_forms_regardless_of_order() 
                     .unwrap();
                 assert!(take_steps().is_empty());
 
-                // 1. 修改 right.note：保持 watch -> sync -> async 顺序，各 1 次。
+                // 修改 right.note：保持 watch -> sync -> async 顺序，各 1 次。
                 page.set("field:right.note", "changed")
                     .sync()
                     .await
@@ -186,14 +186,14 @@ async fn workbench_routes_mixed_unscoped_and_scoped_forms_regardless_of_order() 
                 );
                 page.assert_see("ready-changed");
 
-                // 2. 重复同值不再触发。
+                // 重复同值不触发。
                 page.set("field:right.note", "changed")
                     .sync()
                     .await
                     .unwrap();
                 assert!(take_steps().is_empty());
 
-                // 3. 异步失败后可重试，重放不再重复触发。
+                // 异步失败后可重试，重放不重复触发。
                 let err_msg = page.set("field:right.note", "bad").sync().await.unwrap();
                 let err_text = serde_json::to_string(err_msg).unwrap();
                 assert_eq!(
@@ -213,7 +213,7 @@ async fn workbench_routes_mixed_unscoped_and_scoped_forms_regardless_of_order() 
                 page.resend().await.unwrap();
                 assert!(take_steps().is_empty());
 
-                // 4. 远程搜索与翻页仅命中 right。
+                // 远程搜索与翻页仅命中 right。
                 page.set("field:right.owner:search", "alice")
                     .sync()
                     .await
@@ -222,7 +222,7 @@ async fn workbench_routes_mixed_unscoped_and_scoped_forms_regardless_of_order() 
                 page.set("field:right.owner:page", 1).sync().await.unwrap();
                 assert_eq!(take_steps(), vec!["remote-right-alice-2"]);
 
-                // 5. 修改 left 表单字段仍正常触发 left。
+                // 修改 left 表单字段仍正常触发 left。
                 let left_path = if unscoped_left {
                     "field:note"
                 } else {
@@ -234,7 +234,7 @@ async fn workbench_routes_mixed_unscoped_and_scoped_forms_regardless_of_order() 
                     vec!["watch-left", "sync-left", "async-left-abs"]
                 );
 
-                // 6. 保存 right 时携带完整派生值。
+                // 保存 right 时携带完整派生值。
                 page.call("$form.right.save", []).await.unwrap();
                 let saved = take_steps();
                 assert_eq!(saved.len(), 1);
@@ -270,7 +270,7 @@ async fn workbench_preserves_unscoped_top_level_nested_paths_alongside_scoped_fo
             .await
             .unwrap();
 
-        // 1. 顶层嵌套路径 profile.note 归属默认表单 left。
+        // 顶层嵌套路径 profile.note 归属默认表单 left。
         page.set("field:profile.note", "nested-ok")
             .sync()
             .await
@@ -281,7 +281,7 @@ async fn workbench_preserves_unscoped_top_level_nested_paths_alongside_scoped_fo
         );
         page.assert_see("ready-nested-ok");
 
-        // 2. 作用域路径 right.note 归属 scoped 表单 right。
+        // 作用域路径 right.note 归属 scoped 表单 right。
         page.set("field:right.note", "scoped-ok")
             .sync()
             .await

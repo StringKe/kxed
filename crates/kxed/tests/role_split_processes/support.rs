@@ -16,7 +16,7 @@ pub(crate) const QUIET_WINDOW: Duration = Duration::from_millis(1_800);
 pub(crate) const SHORT_QUIET_WINDOW: Duration = Duration::from_millis(260);
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
-/// 子服务进程守卫：析构时兜底 SIGKILL 并回收退出状态，防止断言失败遗留孤儿进程。
+/// 子服务进程守卫：析构时 SIGKILL 子进程并回收退出状态，防止断言失败遗留孤儿进程。
 pub(crate) struct ProcessGuard {
     child: Option<Child>,
     name: String,

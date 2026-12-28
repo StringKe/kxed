@@ -48,7 +48,7 @@ async fn cluster_groups_routes_under_prefix_renders_shared_subnav_and_enforces_g
 
     let alice = Viewer::authenticated("alice");
 
-    // 1. 进入 Cluster 下的任意子页：统一前缀可达、侧栏只放一个 Settings 入口且高亮、内容区渲染共享 SubNavigation。
+    // 进入 Cluster 下的任意子页：统一前缀可达、侧栏只放一个 Settings 入口且高亮、内容区渲染共享 SubNavigation。
     let billing = runtime
         .test("/admin/settings/billing", alice.clone())
         .await
@@ -64,7 +64,7 @@ async fn cluster_groups_routes_under_prefix_renders_shared_subnav_and_enforces_g
     // alice 无权查看 Secrets 子项，SubNavigation 自动裁剪。
     assert!(!html.contains("/admin/settings/secrets"), "{html}");
 
-    // 2. 侧栏中 Cluster 聚合为单一入口（General / Billing 不平铺进主侧栏）。
+    // 侧栏中 Cluster 聚合为单一入口（General / Billing 不平铺进主侧栏）。
     let home = runtime
         .test("/admin/home", alice.clone())
         .await
@@ -72,7 +72,7 @@ async fn cluster_groups_routes_under_prefix_renders_shared_subnav_and_enforces_g
     assert!(home.html().contains("Settings"), "{}", home.html());
     assert!(!home.html().contains("Billing Settings"), "{}", home.html());
 
-    // 3. 关闭 Cluster 统一权限门禁：直接访问子路由返回 Forbidden，且主侧栏隐藏 Cluster 入口。
+    // 关闭 Cluster 统一权限门禁：直接访问子路由返回 Forbidden，且主侧栏隐藏 Cluster 入口。
     cluster_open.store(false, Ordering::SeqCst);
     let Err(err) = runtime.test("/admin/settings/billing", alice.clone()).await else {
         panic!("cluster gate must reject direct route access");

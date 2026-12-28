@@ -22,7 +22,7 @@ pub trait StateKey: Clone + Eq + Hash + Debug + Send + Sync + 'static {
     fn from_str(raw: &str) -> Option<Self>;
 }
 
-/// 事件值到持久化字符串的单向映射契约。
+/// 事件值与持久化字符串之间的双向映射契约。
 pub trait EventKey: Clone + Eq + Hash + Debug + Send + Sync + 'static {
     /// 稳定事件名，用于转移表匹配与审计记录。
     fn as_str(&self) -> &str;
@@ -51,7 +51,6 @@ impl EventKey for String {
     }
 }
 
-/// 单条转移规则定义。
 pub struct TransitionRule<S, E, C> {
     pub from: S,
     pub event: E,
@@ -99,7 +98,6 @@ where
     S: StateKey,
     E: EventKey,
 {
-    /// 创建状态机构建器。
     pub fn builder(name: impl Into<String>, initial: S) -> MachineBuilder<S, E, C> {
         MachineBuilder {
             name: name.into(),
@@ -114,7 +112,6 @@ where
         &self.name
     }
 
-    /// 实例初始状态。
     pub fn initial(&self) -> &S {
         &self.initial
     }
@@ -161,7 +158,6 @@ where
     }
 }
 
-/// 状态机声明式构建器。
 pub struct MachineBuilder<S, E, C = serde_json::Value> {
     name: String,
     initial: S,

@@ -1,4 +1,4 @@
-//! 裸 subject 的基线集群整批换成 HEAD：基线进程写下的站内信与 outbox 行必须经 `notify recipient update` 与 `notify dead retry` 无损、不重复地交给 HEAD。
+//! 裸 subject 的基线集群整批换成 HEAD：基线进程写下的站内信与 outbox 行必须经 `notify recipient update` 与 `notify dead retry` 不丢不重地交给 HEAD。
 
 use super::support::{SUBJECTS, Sent, backlog, dead_letters};
 use crate::protocol::ws_client::WsClient;
@@ -104,7 +104,7 @@ pub fn run(
     retry_once(cluster, client, signer, head, &quarantined)
 }
 
-/// S0 的连接登记在节点 2 上，节点 2 被 SIGKILL 后其余节点的 relay 投递失败，按退避重试；趁行还在 outbox 里把剩下的节点也 SIGKILL，留在库里的就是基线二进制真实写下的未送达行。
+/// 首个收件人的连接登记在节点 2 上，节点 2 被 SIGKILL 后其余节点的 relay 投递失败，按退避重试；趁行还在 outbox 里把剩下的节点也 SIGKILL，留在库里的就是基线二进制写下的未送达行。
 fn kill_with_backlog(
     cluster: &mut Cluster,
     client: &Client,

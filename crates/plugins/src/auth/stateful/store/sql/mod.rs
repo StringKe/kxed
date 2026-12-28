@@ -86,7 +86,6 @@ impl SqlAuthStore {
         Ok(self)
     }
 
-    /// 返回当前存储绑定的表名配置。
     pub fn tables(&self) -> &AuthTables {
         &self.tables
     }
@@ -197,7 +196,7 @@ impl SqlAuthStore {
         if now >= abs_exp {
             return Ok(None);
         }
-        // 活动时间按节流间隔写回，避免高频请求每秒写库；更新条件仅命中现存活跃行，并发撤销后不会被复活。
+        // 活动时间按节流间隔写回，避免高频请求每秒写库；更新条件仅命中现存活跃行，并发撤销的行不会因续期重新生效。
         if touch && super::should_touch(&record.info, now) {
             let next_exp = inactive_at_capped(&record.info, now, abs_exp);
             let query = Query::update()

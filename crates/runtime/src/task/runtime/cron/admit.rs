@@ -74,7 +74,6 @@ pub(crate) struct CronAdmitRequest {
     pub max_encoded_result_bytes: u32,
     /// 亲和配置参与 `CronScheduleId` 派生，与源端保持一致。
     pub affinity: Option<TaskAffinity>,
-    /// 模板所属代次。
     pub incarnation: u64,
     /// 只读探针标记：为 `true` 时接收端仅回报本地已知代次，不创建记录。
     pub probe: bool,
@@ -220,7 +219,7 @@ impl CronAdmitReply {
     }
 }
 
-/// 新建计划时立即向全部调度成员扇出一次模板，确保 HRW 选出的持有节点在返回前已持有记录。
+/// 新建计划时立即向全部调度成员扇出一次模板，使 HRW 选出的持有节点在返回前已持有记录。
 pub(crate) async fn announce_new_schedule(
     shared: &RuntimeShared,
     request: &CronAdmitRequest,

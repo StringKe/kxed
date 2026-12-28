@@ -160,7 +160,7 @@ impl NshSsr {
         let mut url = self.base.clone();
         url.set_path(req.uri().path());
         url.set_query(req.uri().query());
-        // 先占渲染名额再跑 loader，同一个期限覆盖 loader 与渲染：满载时不再先查库后才 503，慢 loader 也不会拖过预算。
+        // 先占渲染名额再跑 loader：满载时不查库就返回 503。同一个期限覆盖 loader 与渲染，慢 loader 不会拖过预算。
         let permit = self
             .permits
             .clone()

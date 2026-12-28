@@ -8,7 +8,6 @@ use crate::{CellValue, ColumnSpec, SpreadsheetError, TabularFormat, TabularSchem
 #[cfg(feature = "xlsx")]
 use rust_xlsxwriter::{Color, DataValidation, Format, Note};
 
-/// 导入模板生成选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateOptions {
     pub include_example_row: bool,
@@ -62,12 +61,11 @@ impl TemplateOptions {
 }
 
 impl TabularSchema {
-    /// 一键生成标准空白导入模板（含表头、必填标注与示例行；XLSX 自动附加说明 Sheet、单元格批注与下拉校验）。
+    /// 生成空白导入模板（含表头、必填标注与示例行；XLSX 自动附加说明 Sheet、单元格批注与下拉校验）。
     pub fn render_template(&self, format: TabularFormat) -> Result<Vec<u8>, SpreadsheetError> {
         self.render_template_with(format, &TemplateOptions::default())
     }
 
-    /// 按自定义选项生成标准导入模板。
     pub fn render_template_with(
         &self,
         format: TabularFormat,

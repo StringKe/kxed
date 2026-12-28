@@ -15,7 +15,7 @@ use subtle::ConstantTimeEq;
 /// 随机安全戳字节数（128 bit）。
 pub const SECURITY_STAMP_BYTES: usize = 16;
 
-/// 取系统加密安全随机字节；取不到系统随机数时返回 `None`，绝不回退弱随机。
+/// 取系统加密安全随机字节；取不到系统随机数时返回 `None`，不回退弱随机。
 pub(crate) fn random_bytes<const N: usize>() -> Option<[u8; N]> {
     let mut bytes = [0u8; N];
     getrandom::fill(&mut bytes).ok()?;

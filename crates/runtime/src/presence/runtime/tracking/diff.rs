@@ -103,7 +103,7 @@ mod tests {
         assert!(merge(cancelled).is_empty(), "no frame for a net no-op");
     }
 
-    /// INV-05a 反例：若输入违反 Table 严格交替前提（连续两次 Joined 后 Left），旧 Joined 会残留泄漏。
+    /// 反例：若输入违反 Table 严格交替前提（连续两次 Joined 后 Left），旧 Joined 会残留泄漏。
     #[test]
     fn counterexample_consecutive_joins_leak_stale_join_after_leave() {
         let changes = vec![
@@ -122,7 +122,7 @@ mod tests {
         );
     }
 
-    /// INV-13 穷举有界检验：在严格交替前提下，长度 1..=8 的全部交替序列都坍缩到精确的最小净迁移。
+    /// 穷举有界检验：在严格交替前提下，长度 1..=8 的全部交替序列都坍缩到精确的最小净迁移。
     #[test]
     fn bounded_model_check_all_alternating_sequences_up_to_len_8() {
         for start_join in [true, false] {

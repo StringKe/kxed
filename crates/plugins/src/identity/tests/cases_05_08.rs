@@ -15,7 +15,6 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 批量运行用例 5~8。
 pub async fn run_cases_05_to_08<F>(make_store: F)
 where
     F: Fn() -> SharedIdentityStore,
@@ -99,7 +98,7 @@ pub async fn case_05_guest_lazy_ratelimit_upgrade_purge_forgery(store: SharedIde
     );
 }
 
-/// 用例 6：未验证邮箱防抢号——已验证 OAuth 接管时必须清空旧密码并吊销攻击者旧会话。
+/// 用例 6：未验证邮箱防抢号，已验证 OAuth 接管时必须清空旧密码并吊销攻击者旧会话。
 pub async fn case_06_unverified_email_oauth_anti_takeover(store: SharedIdentityStore) {
     let h = TestIdentityHarness::with_store_and_config(store, default_test_config());
     let (victim_holder, _) = h

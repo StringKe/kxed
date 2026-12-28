@@ -56,7 +56,7 @@ pub trait MembershipBackend: Send + Sync + 'static {
     /// 在指定截止时间前优雅关闭后端；返回 `(结果, 是否在期限内优雅结束)`。
     async fn shutdown_by(&self, deadline: std::time::Instant) -> (anyhow::Result<()>, bool);
 
-    /// 无期限优雅关闭后端。
+    /// 优雅关闭后端；默认实现以 30 秒为期限调用 `shutdown_by`。
     async fn shutdown(&self) -> anyhow::Result<()> {
         let (result, _) = self
             .shutdown_by(std::time::Instant::now() + Duration::from_secs(30))

@@ -191,7 +191,7 @@ impl LedgerService {
         Ok(shard.evict_hot_transfer(transfer_id).await)
     }
 
-    /// 排空全部活跃分片的在途攒批队列，确保优雅停机零丢账。
+    /// 优雅停机时排空全部活跃分片的在途攒批队列；落盘失败由原请求返回，本方法仍返回 `Ok`。
     pub async fn drain(&self) -> Result<(), LedgerError> {
         self.inner.shutting_down.store(true, Ordering::Release);
         let handles: Vec<Arc<ShardHandle>> = {

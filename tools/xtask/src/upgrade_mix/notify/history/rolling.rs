@@ -1,4 +1,4 @@
-//! 同一个 `HELLO_VERSION` 的两个 revision 之间逐台滚动：裸 subject 的基线节点与 guard 之后的节点同时在线写通知，滚完再改写一次，每条通知只多不少。
+//! 同一个 `HELLO_VERSION` 的两个 revision 之间逐台滚动：裸 subject 的基线节点与 guard 之后的节点同时在线写通知，滚完再改写一次，每条通知不丢不重。
 
 use super::support::{SUBJECTS, Sent, backlog, dead_letters};
 use crate::rooms_cluster::client::Client;

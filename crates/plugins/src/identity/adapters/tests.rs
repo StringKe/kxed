@@ -115,7 +115,7 @@ async fn auth_validator_and_cedar_subscriber_react_to_lifecycle_events() {
     assert!(cedar.is_user_invalidated(user.id));
     assert_eq!(invalidated.load(Ordering::SeqCst), 1);
 
-    // 软删后恢复必须触发清权回调防旧角色复活。
+    // 软删后恢复必须触发清权回调，防止旧角色重新生效。
     handle
         .delete_or_erase_account(crate::identity::types::DeleteAccountRequest {
             user_id: user.id,

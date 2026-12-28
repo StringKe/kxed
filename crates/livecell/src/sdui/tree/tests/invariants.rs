@@ -10,7 +10,7 @@ fn collect_ids(nodes: &[TreeNode], out: &mut Vec<String>) {
     }
 }
 
-/// INV-33 穷举有界模型检验：遍历树中全部 `(id, target, position)` 组合（含禁用、叶子、懒加载与嵌套节点），
+/// 穷举有界模型检验：遍历树中全部 `(id, target, position)` 组合（含禁用、叶子、懒加载与嵌套节点），
 /// 验证 `apply_move` 保持节点集合守恒、无环、不丢失子树，且拒绝落入自身子树/叶子/未加载懒节点。
 #[test]
 fn inv33_bmc_apply_move_preserves_node_set_and_acyclicity() {

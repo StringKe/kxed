@@ -47,7 +47,6 @@ pub enum BoundRowAction {
 }
 
 impl BoundRowAction {
-    /// 构造直接触发模式。
     pub fn direct(action: impl Into<String>, arguments: Vec<Value>) -> Self {
         Self::Direct {
             action: action.into(),
@@ -57,7 +56,6 @@ impl BoundRowAction {
         }
     }
 
-    /// 构造气泡确认模式。
     pub fn popconfirm(
         action: impl Into<String>,
         key: impl Into<String>,
@@ -79,7 +77,6 @@ impl BoundRowAction {
         }
     }
 
-    /// 构造弹窗确认/表单模式。
     pub fn modal(
         action: impl Into<String>,
         key: impl Into<String>,
@@ -193,7 +190,6 @@ impl BoundRowAction {
 
 /// 行动作绑定接口：由应用层或 Fly 注入表格，供行内动作列裁决权限与解析触发模式。
 pub trait RowActionBindings: Send + Sync {
-    /// 判断当前记录是否有权执行指定动作。
     fn is_allowed(&self, action: &str, record_key: &str) -> bool;
 
     /// 在行上下文下解析动作的触发方式与 wire 参数；无权或未配置时返回 `None`。

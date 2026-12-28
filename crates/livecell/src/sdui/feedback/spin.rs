@@ -4,7 +4,6 @@ use super::{progress_style, screen_reader_text};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaSource, Size};
 use crate::sdui::{AttrBag, AttrBagExt, RenderSsr, StateAttrs, stylesheet};
 
-/// 指示器何时可见。
 #[derive(Clone)]
 enum Visibility {
     Server(Closure<bool>),

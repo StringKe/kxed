@@ -68,7 +68,7 @@ async fn hub_swap_to_empty_store_auto_reregisters_manifest_on_sync_once() {
             .with_hub_peer("gw-hub"),
     );
 
-    // 1. 首次连上 Hub A，完成注册与同步。
+    // 首次连上 Hub A，完成注册与同步。
     let ((hub_a_mesh, hub_a_reg), (spoke_mesh_a, _)) = test_mesh_loopback_pair("gw-hub", "gw-game");
     hub_a.attach_mesh(hub_a_mesh);
     AuthSyncHub::install_mesh_handlers(&hub_a, &hub_a_reg);
@@ -89,7 +89,7 @@ async fn hub_swap_to_empty_store_auto_reregisters_manifest_on_sync_once() {
     assert!(spoke.sync_once_via_mesh().await.unwrap());
     assert_eq!(hub_a.manifests().len(), 1);
 
-    // 2. 不重启 Spoke，切换到全新空 Hub B（新 authority_id，初始 revision=0）。
+    // 不重启 Spoke，切换到全新空 Hub B（新 authority_id，初始 revision=0）。
     let updates_b = Arc::new(AtomicUsize::new(0));
     let updates_b_obs = Arc::clone(&updates_b);
     hub_b.on_manifest_updated(move |_| {
@@ -119,7 +119,7 @@ async fn hub_swap_to_empty_store_auto_reregisters_manifest_on_sync_once() {
         "spoke should also pull materialized entities after re-registration"
     );
 
-    // 3. 重复触发保持幂等：不再重新注册。
+    // 重复触发保持幂等：不再重新注册。
     assert!(!spoke.sync_once_via_mesh().await.unwrap());
     assert!(
         spoke

@@ -155,7 +155,7 @@ async fn fly_database_account_plugin_cedar_login_and_member_role_sync_e2e() {
     };
     login_as(&mut browser, "alice", PASSWORD).await;
 
-    // 1. admin 角色登录后执行 Manage 与 View 均 Allow (200)。
+    // admin 角色登录后执行 Manage 与 View 均 Allow (200)。
     let reply = browser.get("/api/manage").await;
     assert_eq!(
         reply.status,
@@ -171,7 +171,7 @@ async fn fly_database_account_plugin_cedar_login_and_member_role_sync_e2e() {
         reply.html
     );
 
-    // 2. update_member 降级为 viewer：Manage 返回 403 Deny，View 仍为 200 Allow。
+    // update_member 降级为 viewer：Manage 返回 403 Deny，View 仍为 200 Allow。
     admin.update_member(alice, "viewer").await.unwrap();
     let reply = browser.get("/api/manage").await;
     assert_eq!(
@@ -186,9 +186,9 @@ async fn fly_database_account_plugin_cedar_login_and_member_role_sync_e2e() {
         "viewer should still be allowed View"
     );
 
-    // 3. remove_member 移出成员后：
-    //    - HTTP 会话在租户校验阶段即被拒绝（401）或授权拒绝（403）；
-    //    - 直接向 Cedar Authorizer 查询该主体对 View 的判定也明确返回 Deny（证明 EntityStore 中的 Role 边已实时撤销）。
+    // remove_member 移出成员后：
+    // - HTTP 会话在租户校验阶段即被拒绝（401）或授权拒绝（403）；
+    // - 直接向 Cedar Authorizer 查询该主体对 View 的判定也明确返回 Deny（证明 EntityStore 中的 Role 边已实时撤销）。
     admin.remove_member(alice).await.unwrap();
     let reply = browser.get("/api/view").await;
     assert!(
@@ -409,7 +409,7 @@ async fn fly_multi_tenant_cedar_membership_roles_are_isolated_per_tenant() {
         .expect("Cedar Authorizer registered");
     let principal = PrincipalUid::new("user", alice.to_string()).unwrap();
 
-    // 1. 租户 A 下是 admin，允许 Manage。
+    // 租户 A 下是 admin，允许 Manage。
     let decision_a = authorizer
         .inspect(
             &AuthzRequest::for_action(principal.clone(), AnalyticsAction::Manage)
@@ -422,7 +422,7 @@ async fn fly_multi_tenant_cedar_membership_roles_are_isolated_per_tenant() {
         "alice is admin in tenant-a and must be allowed Manage"
     );
 
-    // 2. 切换到租户 B（alice 仅是 viewer）：Manage 必须拒绝（绝不能因 tenant-a 的 admin 提权，也不能写入全局 Role::"admin"）。
+    // 切换到租户 B（alice 仅是 viewer）：Manage 必须拒绝（不能因 tenant-a 的 admin 提权，也不能写入全局 Role::"admin"）。
     let decision_b_manage = authorizer
         .inspect(
             &AuthzRequest::for_action(principal.clone(), AnalyticsAction::Manage)
@@ -435,7 +435,7 @@ async fn fly_multi_tenant_cedar_membership_roles_are_isolated_per_tenant() {
         "alice is only viewer in tenant-b and must be denied Manage"
     );
 
-    // 3. 租户 B 下允许 View。
+    // 租户 B 下允许 View。
     let decision_b_view = authorizer
         .inspect(
             &AuthzRequest::for_action(principal.clone(), AnalyticsAction::View)
@@ -448,7 +448,7 @@ async fn fly_multi_tenant_cedar_membership_roles_are_isolated_per_tenant() {
         "alice is viewer in tenant-b and must be allowed View"
     );
 
-    // 4. 在租户 A 降级为 viewer：租户 A 立即失去 Manage，租户 B 的 viewer 仍完好。
+    // 在租户 A 降级为 viewer：租户 A 立即失去 Manage，租户 B 的 viewer 仍完好。
     admin
         .update_member_in_tenant(alice, "tenant-a", "viewer")
         .await

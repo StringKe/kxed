@@ -24,7 +24,6 @@ pub trait StateMachine: Send + Sync + 'static {
     fn install_snapshot(&mut self, data: &[u8]) -> Result<(), ConsensusError>;
 }
 
-/// 内置键值状态机支持的写命令。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KvCommand {
     /// 写入或覆盖键值对，返回原值（如有）。
@@ -39,7 +38,6 @@ pub enum KvCommand {
     },
 }
 
-/// 内置键值状态机写命令响应。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum KvResponse {
     Previous(Option<Vec<u8>>),
@@ -49,7 +47,6 @@ pub enum KvResponse {
     },
 }
 
-/// 内置键值状态机只读查询。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KvQuery {
     Get { key: Vec<u8> },
@@ -57,7 +54,6 @@ pub enum KvQuery {
     Len,
 }
 
-/// 内置键值状态机只读查询响应。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KvQueryResponse {
     Value(Option<Vec<u8>>),

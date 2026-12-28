@@ -1,4 +1,4 @@
-//! 数据库动态覆盖翻译：表结构迁移、无锁热读 [`DynamicTranslations`]、`every_process` 全节点广播刷新与兜底轮询。
+//! 数据库动态覆盖翻译：表结构迁移、无锁热读 [`DynamicTranslations`]、`every_process` 全节点广播刷新与定期轮询。
 
 mod event;
 mod schema;
@@ -21,7 +21,7 @@ use kxed_i18n::I18nError;
 use std::future::Future;
 use std::time::Duration;
 
-/// 周期性兜底刷新动态翻译表：连续失败仅首次告警、恢复后记一条信息日志，停机时立即中止挂起查询。
+/// 周期性刷新动态翻译表：连续失败仅首次告警、恢复后记一条信息日志，停机时立即中止挂起查询。
 pub(crate) async fn refresh_loop<F, Fut>(
     reload: F,
     interval: Duration,

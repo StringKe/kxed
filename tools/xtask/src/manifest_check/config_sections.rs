@@ -1,6 +1,6 @@
 //! 核对全仓生产代码中的 `ConfigSection` 接线完整性：
-//! 1. 凡手写 `impl ConfigSection for T`，源码中必须存在对应的 `config_section!(T ...)` 注册；
-//! 2. `crates/plugins/src/` 下所有 `config_section!(...)` 必须显式声明 `owners = [...]`。
+//! - 凡手写 `impl ConfigSection for T`，源码中必须存在对应的 `config_section!(T ...)` 注册；
+//! - `crates/plugins/src/` 下所有 `config_section!(...)` 必须显式声明 `owners = [...]`。
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

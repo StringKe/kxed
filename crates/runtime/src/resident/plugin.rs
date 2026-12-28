@@ -16,7 +16,7 @@ use std::time::Duration;
 const DRAIN_GRACE_FRACTION: f32 = 0.1;
 const DRAIN_GRACE_FLOOR: Duration = Duration::from_millis(250);
 
-/// 强制取消 actor 任务后预留给 `join_actors` 的窗口比例与下界，确保业务状态在进程退出前完成析构。
+/// 强制取消 actor 任务后预留给 `join_actors` 的窗口比例与下界，使业务状态在进程退出前完成析构。
 const ABORT_JOIN_FRACTION: f32 = 0.1;
 const ABORT_JOIN_FLOOR: Duration = Duration::from_millis(250);
 
@@ -34,7 +34,6 @@ pub struct ResidentPlugin {
 }
 
 impl ResidentPlugin {
-    /// 使用给定的运行期配置构造插件实例。
     pub fn new(settings: ResidentSettings) -> Self {
         Self {
             settings,
@@ -64,7 +63,8 @@ impl Default for ResidentPlugin {
 }
 
 impl Plugin for ResidentPlugin {
-    /// 声明提供 `ResidentCapability` 并绑定 `CleanupBarrier::Shutdown`，确保停机钩子在有界预算内完整回收全部 actor 任务。
+    /// 声明提供 `ResidentCapability` 并绑定 `CleanupBarrier::Shutdown`：manager 不给 `shutdown` 套外层超时，
+    /// 由它自行限时回收全部 actor 任务，每轮等待取 `ctx.remaining()`，不低于 `ABORT_JOIN_FLOOR`。
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies
             .provide_capability::<ResidentCapability>()

@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::time::{Duration, Instant};
 
 /// 通道单次投递的非失败结局。
-/// `Dropped` 正常移除不进死信，`RetryAfter` 按指定时长重试，`Uncertain` 严禁自动重试、直接进死信等待人工对账。
+/// `Dropped` 正常移除不进死信，`RetryAfter` 按指定时长重试，`Uncertain` 不能自动重试、直接进死信等待人工对账。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ChannelOutcome {

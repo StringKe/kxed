@@ -15,7 +15,7 @@ pub(crate) struct BuilderOverride {
     pub(crate) value: Value,
 }
 
-/// 统一纯解析结果：保留原始配置供排查来源，同时提供合并了 App builder 覆盖后的最终生效配置。
+/// 纯解析结果：保留原始配置供排查来源，同时提供合并了 App builder 覆盖后的最终生效配置。
 pub(crate) struct ResolvedAppConfig {
     pub(crate) raw: ConfigRepository,
     pub(crate) effective: ConfigRepository,
@@ -175,7 +175,7 @@ impl App {
         overrides
     }
 
-    /// 统一纯解析：同时产出未叠加 builder 覆盖的原始配置与叠加后的最终生效配置，
+    /// 纯解析：同时产出未叠加 builder 覆盖的原始配置与叠加后的最终生效配置，
     /// 让 `config show`、`config_rule`、`check_config` 与 `start` 读到同一份最终生效值。
     pub(crate) fn resolve_config(&self) -> std::result::Result<ResolvedAppConfig, ConfigError> {
         let base = self.loader();

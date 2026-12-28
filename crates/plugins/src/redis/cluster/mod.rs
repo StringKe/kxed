@@ -14,7 +14,7 @@ pub const HASH_SLOT_COUNT: u16 = 16_384;
 /// 空 hash tag 的无碰撞占位：`escape_hash_tag` 会先将 `%` 转为 `%25`，非空输入不会产生 `%00`。
 const EMPTY_TAG_SENTINEL: &str = "%00";
 
-/// 转义 Redis Cluster hash tag 内的 `%`、`{`、`}`，确保动态片段不破坏 `{...}` 槽位绑定且无碰撞。
+/// 转义 Redis Cluster hash tag 内的 `%`、`{`、`}`，使动态片段不破坏 `{...}` 槽位绑定且无碰撞。
 pub fn escape_hash_tag(raw: &str) -> String {
     let mut escaped = String::with_capacity(raw.len());
     for ch in raw.chars() {

@@ -10,7 +10,7 @@ const CANCELS: [&str; 4] = [
 const FENCES: [&str; 4] = ["confirmed", "cancelled", "adopted", "unresolved"];
 const TOMBSTONES: [&str; 2] = ["pending", "passive"];
 
-/// 一次跨进程取消的结局。`settled` 表示这一轮里每个成员都确认了这个代次不会再触发；`unavailable` 表示轮次没收齐，tombstone 留在 pending 等重试。带 `retry_` 前缀的是后台重试轮次，它是 L1/L3 唯一的收敛路径，必须单独可见。
+/// 一次跨进程取消的结局。`settled` 表示这一轮里每个成员都确认了这个代次不会再触发；`unavailable` 表示轮次没收齐，tombstone 留在 pending 等重试。带 `retry_` 前缀的是后台重试轮次：调用方不再重试时，未收齐的取消只能靠它收敛，必须单独可见。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CronCancelResult {
     Settled,

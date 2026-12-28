@@ -92,7 +92,7 @@ async fn serve(
     }
 }
 
-/// 固定裸 Tokio HTTP/1.1 keep-alive 对照：不走 `kxed::http` 路由与驱动层，确保新层任何回退都能在比值与 `--icount` 中暴露。
+/// 固定裸 Tokio HTTP/1.1 keep-alive 对照：不走 `kxed::http` 路由与驱动层，新层任何回退都能在比值与 `--icount` 中暴露。
 async fn serve_raw(listener: tokio::net::TcpListener, expected_body: Option<usize>) {
     const OK_REPLY: &[u8] =
         b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: keep-alive\r\n\r\nok";

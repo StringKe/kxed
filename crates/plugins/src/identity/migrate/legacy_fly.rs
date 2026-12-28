@@ -1,4 +1,4 @@
-//! 存量旧 Fly 5 表无损拆迁器：自动探测、`dry_run` 预检与受锁事务拆迁编排。
+//! 存量旧 Fly 5 表拆迁器：自动探测、`dry_run` 预检与受锁事务拆迁编排。
 
 use super::catalog::{count_rows, map_err, table_columns};
 use super::legacy_fly_copy::copy_snapshot_in_tx;
@@ -43,7 +43,6 @@ impl LegacyFlyTables {
     }
 }
 
-/// 存量旧 Fly 迁移运行选项。
 #[derive(Clone, Debug)]
 pub struct LegacyFlyMigrateOptions {
     pub realm_id: String,
@@ -73,7 +72,7 @@ pub struct LegacyFlyProbe {
     pub has_recovery_codes: bool,
 }
 
-/// 旧 Fly 无损迁移报告（同时用于 `dry_run` 预检与正式执行结果）。
+/// 旧 Fly 迁移报告（同时用于 `dry_run` 预检与正式执行结果）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LegacyFlyReport {
     pub detected_legacy: bool,
@@ -121,7 +120,7 @@ pub async fn detect_legacy_fly(
     })
 }
 
-/// 执行存量旧 Fly 5 表到统一身份内核的无损拆迁（支持 `dry_run` 预检，重复执行幂等跳过）。
+/// 执行存量旧 Fly 5 表到统一身份内核的拆迁（支持 `dry_run` 预检，重复执行幂等跳过）。
 pub async fn migrate_legacy_fly(
     db: &DatabaseConnection,
     tables: &LegacyFlyTables,

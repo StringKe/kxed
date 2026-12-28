@@ -29,17 +29,14 @@ impl UtcTimestamp {
         Self(micros)
     }
 
-    /// 由 Unix 微秒构造时间戳。
     pub const fn from_unix_micros(micros: i64) -> Self {
         Self(micros)
     }
 
-    /// 由 Unix 秒构造时间戳。
     pub const fn from_unix_secs(secs: i64) -> Self {
         Self(secs.saturating_mul(1_000_000))
     }
 
-    /// 返回有符号 Unix 微秒。
     pub const fn as_unix_micros(self) -> i64 {
         self.0
     }
@@ -275,7 +272,6 @@ pub fn hash_token(raw_token: &str) -> String {
     sha256_hex(raw_token.as_bytes())
 }
 
-/// 常量时间比对两个字符串切片。
 pub fn is_constant_time_str_eq(left: &str, right: &str) -> bool {
     is_constant_time_eq(left.as_bytes(), right.as_bytes())
 }

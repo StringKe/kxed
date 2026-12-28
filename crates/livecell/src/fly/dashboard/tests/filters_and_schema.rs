@@ -165,7 +165,6 @@ async fn dashboard_global_filters_refresh_all_widgets_including_table_widget() {
     assert!(metric_loads.load(Ordering::SeqCst) >= 2);
     assert!(table_loads.load(Ordering::SeqCst) >= 2);
 
-    // 重置筛选恢复默认值。
     page.call(ACTION_FILTER_RESET, vec![])
         .await
         .expect("reset dashboard filters");

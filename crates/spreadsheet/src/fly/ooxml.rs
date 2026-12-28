@@ -2,7 +2,7 @@ use crate::sheet_names::SheetNames;
 use kxed_livecell::fly::resource::transfer::ExportSheetPayload;
 use kxed_utils::text::{escape_xml, sanitize_spreadsheet_cell};
 
-/// 无 `rust_xlsxwriter` feature 时的纯 Rust 零依赖 OOXML `.xlsx` 多 Sheet 编码器（ZIP Store + 标准 CRC32）。
+/// 无 `xlsx` feature 时的纯 Rust 零依赖 OOXML `.xlsx` 多 Sheet 编码器（ZIP Store + 标准 CRC32）。
 pub(crate) fn encode_xlsx_workbook(
     sheets: &[ExportSheetPayload],
     sanitize_formulas: bool,

@@ -1,4 +1,4 @@
-//! 统一远程规则/数据库热更新引擎：定时拉取 + 可选 ETag 协商 + 字节上限 + 可选 SHA-256 常量时间校验 + 临时文件原子落盘 + `ArcSwap` 原子切换。
+//! 远程规则/数据库热更新引擎：定时拉取 + 可选 ETag 协商 + 字节上限 + 可选 SHA-256 常量时间校验 + 临时文件原子落盘 + `ArcSwap` 原子切换。
 
 use crate::http_client::HttpClient;
 use kxed_core::plugin::{PluginResult, PluginStopToken};
@@ -21,7 +21,7 @@ pub(crate) struct RemoteUpdateSpec {
     pub(crate) persist_path: Option<PathBuf>,
 }
 
-/// 单次刷新失败的统一分类，供调用方记录差异化指标与日志。
+/// 单次刷新失败的分类，供调用方记录差异化指标与日志。
 #[derive(Debug)]
 pub(crate) enum RemoteUpdateError {
     Network(String),

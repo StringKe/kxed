@@ -282,7 +282,7 @@ async fn scheduling_and_public_delivery_follow_independent_capability_bits() {
     public.shutdown().await;
 }
 
-/// 越过 32 只让放置面 fail-closed，连接面继续接客：把 HTTP/WebSocket/TCP/UDP 一起 503 会让第 33 个进程上线即打掉整个大区，而它们不依赖候选集一致性。
+/// 越过 32 只让放置面 fail-closed，连接面不关闭：把 HTTP/WebSocket/TCP/UDP 一起 503 会让第 33 个进程上线即打掉整个大区，而它们不依赖候选集一致性。
 #[tokio::test]
 async fn over_capacity_degrades_placement_without_closing_admission() {
     let mut config = FabricSettings::with_ephemeral_ports().expect("config");

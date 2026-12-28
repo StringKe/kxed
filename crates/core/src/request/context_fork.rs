@@ -186,7 +186,7 @@ impl RequestContext {
         }))
     }
 
-    /// 全字段显式解构 `RequestContextInner`：未来新增任何字段时编译器将强制要求决定是否继承，杜绝静默漏拷。
+    /// 解构 `RequestContextInner` 的全部字段：新增字段时编译器要求决定是否继承，不会静默漏拷。
     fn fork_inner(
         &self,
         next_request_id: Arc<str>,

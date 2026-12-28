@@ -242,7 +242,7 @@ impl ImportFormat for CsvImportFormat {
     }
 }
 
-/// 可插拔导出与导入格式注册表，默认只含内置 CSV 以保持零重依赖与完全向后兼容。
+/// 可插拔导出与导入格式注册表，默认只含内置 CSV，不引入重依赖。
 #[derive(Clone)]
 pub struct TransferFormats {
     exports: Vec<Arc<dyn ExportFormat>>,
@@ -308,7 +308,7 @@ impl TransferFormats {
             .find(|format| format.id().eq_ignore_ascii_case(&needle))
     }
 
-    /// 优先匹配非 CSV 的二进制/专用格式，再回退到 CSV；确保 ZIP 容器不会被文本解析器误接管。
+    /// 优先匹配非 CSV 的二进制/专用格式，再回退到 CSV，ZIP 容器因此不会被文本解析器误接管。
     pub fn find_import(
         &self,
         filename: Option<&str>,

@@ -131,7 +131,7 @@ impl LuaScript {
         res
     }
 
-    /// 严格单键执行（`KEYS` 长度恒为 1），100% 兼容 Redis Cluster 无 `CROSSSLOT` 风险。
+    /// 严格单键执行（`KEYS` 长度恒为 1），在 Redis Cluster 下不会因跨槽返回 `CROSSSLOT`。
     pub async fn run<C: LuaInterface + Sync>(
         &self,
         client: &C,

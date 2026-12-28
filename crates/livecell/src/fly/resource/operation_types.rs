@@ -33,7 +33,7 @@ pub(super) type HandlerFn<I> = Arc<
 pub(super) type AuditHook<I> =
     Arc<dyn Fn(OperationAuditEvent<I>) -> ComponentFuture<'static, ()> + Send + Sync>;
 
-/// R2 干跑影响摘要：用于高影响操作执行前的二次确认。
+/// 干跑影响摘要：用于高影响操作执行前的二次确认。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperationPreview {
     pub title: Option<String>,

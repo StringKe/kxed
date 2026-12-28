@@ -1,4 +1,4 @@
-//! 零 `unsafe`、线程安全隔离的细粒度响应式运行时（C1/C2/C3 契约保证）。
+//! 零 `unsafe`、线程安全隔离的细粒度响应式运行时。
 
 mod binding;
 mod handles;

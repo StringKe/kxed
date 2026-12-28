@@ -1,5 +1,5 @@
 //! Fly 账户表前缀与命名校验契约。
-//! 严禁提供默认表名或 `fly_*` 兜底：调用方必须显式传入 [`AccountTables`]（底层表结构由统一四表身份内核承载）。
+//! 不提供默认表名或 `fly_*` 回退：调用方必须显式传入 [`AccountTables`]（底层表结构由统一四表身份内核承载）。
 
 use std::collections::HashSet;
 

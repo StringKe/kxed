@@ -102,7 +102,7 @@ async fn jsonrpc_direct_internal_transport_disables_h2_refused_stream_retry_whil
         .with_http2_prior_knowledge()
         .unwrap();
 
-    // 1. 直连内部变体默认启用 ProtocolRetryPolicy::Never：首个流 REFUSED_STREAM 后绝不重发，服务端计数严格为 1
+    // 直连内部变体默认启用 ProtocolRetryPolicy::Never：首个流 REFUSED_STREAM 后不重发，服务端计数严格为 1
     for (id, amount) in [
         ("d-1", 100),
         ("item0", 0),
@@ -130,7 +130,7 @@ async fn jsonrpc_direct_internal_transport_disables_h2_refused_stream_retry_whil
         assert_eq!(direct_hits.load(Ordering::SeqCst), 1, "{id}");
     }
 
-    // 2. 共用同一个 HttpClient 实例，但默认策略走独立连接池键，保持 reqwest 既有 REFUSED_STREAM 自动重发行为
+    // 共用同一个 HttpClient 实例，但默认策略走独立连接池键，保持 reqwest 的 REFUSED_STREAM 自动重发行为
     let (default_url, default_hits) = spawn_h2_refused_first_stream_server(
         r#"{"jsonrpc":"2.0","id":"def-1","result":{"ok":true}}"#,
     )
@@ -143,7 +143,7 @@ async fn jsonrpc_direct_internal_transport_disables_h2_refused_stream_retry_whil
     assert_eq!(default_res["ok"], true);
     assert_eq!(default_hits.load(Ordering::SeqCst), 2);
 
-    // 3. HttpRequest 显式指定 ProtocolRetryPolicy::Never 同样只发 1 次且与默认池隔离
+    // HttpRequest 显式指定 ProtocolRetryPolicy::Never 同样只发 1 次且与默认池隔离
     let (req_url, req_hits) = spawn_h2_refused_first_stream_server(r#"{"ok":true}"#).await;
     let req_err = http
         .post(&format!("{req_url}/raw"))

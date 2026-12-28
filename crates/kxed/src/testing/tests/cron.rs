@@ -83,7 +83,7 @@ async fn the_clock_alone_does_not_move_the_schedules() {
 }
 
 /// 补出的 occurrence 一写进存储就已到期：关掉执行面让它停在 `scheduled`，证明积压把它算作可执行的记录。
-/// `drain_tasks` 只看排队与执行中时会在后台领取之前就返回，整仓并行负载下 `Skip` 的宽限一半因此偶发读到 0 次。
+/// `drain_tasks` 若只看排队与执行中，会在后台领取之前就返回。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_due_occurrence_is_executable_backlog_before_the_dispatcher_claims_it() {
     let loader = config()

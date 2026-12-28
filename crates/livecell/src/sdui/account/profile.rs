@@ -4,7 +4,7 @@ use super::menu::UserMenu;
 use super::tenant::{TenantChoice, TenantSwitcher};
 use crate::sdui::{ViewerProfile, ViewerTenant};
 
-/// 资料里没有显示名时触发器上兜底文字的目录 key，调用方用 `UserMenu::label` 覆盖。
+/// 资料里没有显示名时触发器上默认文字的目录 key，调用方用 `UserMenu::label` 覆盖。
 pub const DEFAULT_ACCOUNT_LABEL: &str = "sdui-account";
 
 impl UserMenu {

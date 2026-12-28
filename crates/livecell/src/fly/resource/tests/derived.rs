@@ -96,7 +96,7 @@ async fn an_invalid_service_error_lands_on_its_field_and_keeps_the_form() {
         .await
         .unwrap();
     assert_eq!(field_errors(reply), ["title"]);
-    // 字段错误只落在字段下方：不再发通知，提交区上方也没有服务错误提示。
+    // 字段错误只落在字段下方：不发通知，提交区上方也没有服务错误提示。
     assert!(!morphed(reply, "data-notification-id="));
     assert!(!morphed(reply, "class=\"kxed-alert"));
     assert!(

@@ -1,5 +1,5 @@
 //! 多租户管理页（仅 `Tenancy::Multi` 生效）：列出租户、查看租户与开通新租户。
-//! 授权判定纯调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageTenants`）。
+//! 授权判定调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageTenants`）。
 
 mod contract;
 mod presentation;

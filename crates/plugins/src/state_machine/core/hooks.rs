@@ -44,7 +44,6 @@ pub type AfterTransitionHook<S, E, C> = Arc<
     dyn Fn(AfterTransitionEvent<S, E, C>) -> BoxFuture<'static, Result<(), String>> + Send + Sync,
 >;
 
-/// 触发一次状态转移时的附加选项。
 #[derive(Clone, Debug, Default)]
 pub struct FireOptions<C = serde_json::Value> {
     /// 可选幂等键，相同键重放时直接返回上次转移结果。
@@ -60,7 +59,6 @@ pub struct FireOptions<C = serde_json::Value> {
 }
 
 impl<C> FireOptions<C> {
-    /// 构造默认触发选项。
     pub fn new() -> Self {
         Self {
             idempotency_key: None,
@@ -74,7 +72,6 @@ impl<C> FireOptions<C> {
     value_builders! {
         /// 设置幂等键。
         with_key(key: impl Into<String>) => idempotency_key = Some(key.into());
-        /// 设置操作者标识。
         with_actor(actor: impl Into<String>) => actor = Some(actor.into());
         /// 设置审计元数据。
         with_metadata(metadata: serde_json::Value) => metadata = metadata;

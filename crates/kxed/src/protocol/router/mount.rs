@@ -14,7 +14,9 @@ pub trait HttpMount {
     fn mount(self, router: &mut Router);
 }
 
-/// 只合入路由，丢弃它自带的 fallback：外部 `CoreRouter` 可能自带 fallback（如 gRPC 路由的 UNIMPLEMENTED 兜底），合进来会接管应用全部未匹配的 HTTP 路径或与应用自身 fallback 冲突。应用兜底用 `Router::fallback`。
+/// 只合入路由，丢弃它自带的 fallback：外部 `CoreRouter` 的 fallback（如 gRPC 路由的 UNIMPLEMENTED）
+/// 合进来会接管应用全部未匹配的 HTTP 路径，或与应用自身的 fallback 冲突。
+/// 应用的 fallback 用 `Router::fallback` 登记。
 impl HttpMount for CoreRouter {
     fn mount(self, router: &mut Router) {
         router.merge_http(self.reset_fallback());

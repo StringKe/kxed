@@ -257,7 +257,7 @@ async fn jsonrpc_client_direct_internal_transport_disables_redirect_and_retries_
     let base_url = serve_router(app).await;
     let http = HttpClient::new(&HttpClientConfig::default()).unwrap();
 
-    // 1. 禁止重定向：收到 302 直接返回 HttpStatus，重定向目标 0 次命中
+    // 禁止重定向：收到 302 直接返回 HttpStatus，重定向目标 0 次命中
     let redirect_client = JsonRpcClient::new(http.clone(), format!("{base_url}/redirect"))
         .with_direct_internal_transport()
         .with_strict_response(JsonRpcStrictResponseOptions::new());
@@ -269,7 +269,7 @@ async fn jsonrpc_client_direct_internal_transport_disables_redirect_and_retries_
     assert_eq!(redirect_err.platform_code().as_deref(), Some("GW_REDIRECT"));
     assert_eq!(target_hits.load(Ordering::SeqCst), 0);
 
-    // 2. 禁止底层自动重试且非 2xx 保留原状态码与结构化错误：服务端命中严格为 1
+    // 禁止底层自动重试且非 2xx 保留原状态码与结构化错误：服务端命中严格为 1
     let unavailable_client = JsonRpcClient::new(http.clone(), format!("{base_url}/unavailable"))
         .with_direct_internal_transport()
         .with_strict_response(JsonRpcStrictResponseOptions::new());
@@ -287,7 +287,7 @@ async fn jsonrpc_client_direct_internal_transport_disables_redirect_and_retries_
     );
     assert_eq!(unavailable_hits.load(Ordering::SeqCst), 1);
 
-    // 3. 叠加 only_public_targets 仍保留框架既有 SSRF 拦截
+    // 叠加 only_public_targets 仍保留框架的 SSRF 拦截
     let ssrf_client = JsonRpcClient::new(http, format!("{base_url}/unavailable"))
         .with_direct_internal_transport()
         .only_public_targets();

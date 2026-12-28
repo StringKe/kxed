@@ -1,4 +1,4 @@
-//! JSON-RPC 2.0 统一脱敏事件发射钩子与 401 `WWW-Authenticate` 辅助。
+//! JSON-RPC 2.0 脱敏事件发射钩子与 401 `WWW-Authenticate` 辅助。
 
 use super::flexible::PreparedAuth;
 use super::plugin::JsonRpcState;
@@ -29,7 +29,7 @@ pub enum JsonRpcEventOutcome {
     Error,
 }
 
-/// JSON-RPC 脱敏事件载荷（严禁携带 Bearer 令牌、Cookie 或原始请求参数）。
+/// JSON-RPC 脱敏事件载荷（不携带 Bearer 令牌、Cookie 或原始请求参数）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct JsonRpcEvent {

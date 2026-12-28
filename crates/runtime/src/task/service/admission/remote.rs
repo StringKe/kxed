@@ -34,7 +34,7 @@ impl RuntimeShared {
         result_limit: usize,
         queue: Option<&str>,
     ) -> Result<RemoteAdmission, RemoteRejection> {
-        // 排空启动后拒收新的入站执行以保障在途计数收敛归零，已接纳的执行正常完成。
+        // 排空启动后拒收新的入站执行，让在途计数能降到零；已接纳的执行正常完成。
         if !self.is_activated() {
             return Err(RemoteRejection::Closed);
         }

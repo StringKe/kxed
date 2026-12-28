@@ -264,7 +264,7 @@ async fn sigterm_retire_stops_claiming_new_tasks_and_locks_drain_resume() {
     .await
     .expect("readiness is withdrawn after SIGTERM");
 
-    // 1. 管理端立刻报告 draining=true，POST 幂等，DELETE 和 POST /resume 均返回 409。
+    // 管理端立刻报告 draining=true，POST 幂等，DELETE 和 POST /resume 均返回 409。
     let drain_snap: kxed_runtime::task::TaskDrainStatus = client
         .get(retiring.mgmt_url("/drain/tasks"))
         .send()
@@ -307,7 +307,7 @@ async fn sigterm_retire_stops_claiming_new_tasks_and_locks_drain_resume() {
         "POST /drain/tasks/resume must return 409 while retiring"
     );
 
-    // 2. HTTP 照常服务：提交新任务写入共享库，但退场进程绝不领取。
+    // HTTP 照常服务：提交新任务写入共享库，但退场进程不领取。
     let submit = client
         .post(retiring.url("/submit"))
         .send()
@@ -335,7 +335,7 @@ async fn sigterm_retire_stops_claiming_new_tasks_and_locks_drain_resume() {
         "retiring instance must not claim new tasks during drain_delay"
     );
 
-    // 3. 健康接手进程启动后成功领取并执行该任务，退场进程计数仍为 0。
+    // 健康接手进程启动后成功领取并执行该任务，退场进程计数仍为 0。
     let mut healthy = Child::spawn_with_db(Some(&db_url)).await;
     tokio::time::timeout(EVENT_LIMIT, async {
         loop {

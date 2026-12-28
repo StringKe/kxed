@@ -65,7 +65,6 @@ async fn real_redirect_listener_enforces_bound_operations_and_redirects_to_https
         .http_redirect
         .expect("http_redirect listener must be bound");
 
-    // 1. 超过 4 KiB 的 POST 必须被 `bound_operations` 拦成 413（若漏套则会落进 redirect_router 返回 400）。
     let mut c1 = tokio::net::TcpStream::connect(redirect_addr).await.unwrap();
     let body = vec![b'a'; 5 * 1024];
     let hdr = format!(
@@ -80,7 +79,6 @@ async fn real_redirect_listener_enforces_bound_operations_and_redirects_to_https
         "real redirect listener must reject >4KiB body with 413 via bound_operations, got: {resp1}"
     );
 
-    // 2. 白名单 Host 的 GET 必须 308 跳转至实际 HTTPS 监听端口。
     let mut c2 = tokio::net::TcpStream::connect(redirect_addr).await.unwrap();
     c2.write_all(b"GET /hello?x=1 HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
         .await
@@ -93,7 +91,6 @@ async fn real_redirect_listener_enforces_bound_operations_and_redirects_to_https
         "expected {expected_loc:?} in {resp2}"
     );
 
-    // 3. 未授权 Host 必须返回 400 且不带 Location。
     let mut c3 = tokio::net::TcpStream::connect(redirect_addr).await.unwrap();
     c3.write_all(b"GET /hello HTTP/1.1\r\nHost: evil.example\r\nConnection: close\r\n\r\n")
         .await

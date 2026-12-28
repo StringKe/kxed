@@ -28,7 +28,7 @@ impl TernaryFilter {
         }
     }
 
-    /// 使用共享类型化筛选键构造三态筛选器，确保前后端键名一致。
+    /// 使用共享类型化筛选键构造三态筛选器，前后端共用同一个键名。
     pub fn for_key(key: FilterKey) -> Self {
         Self::make(key.name())
     }

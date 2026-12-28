@@ -47,7 +47,7 @@ async fn spoke_panel_access_is_fail_closed_without_matching_permit_policy() {
         .with_roles(["admin"])
         .to_viewer("user");
 
-    // 无任何 permit 策略时，必须 fail-closed 拒绝（绝对不能返回 Ok(true)）。
+    // 无任何 permit 策略时，必须 fail-closed 拒绝（不能返回 Ok(true)）。
     let allowed = accounts
         .allows("admin", &viewer, "/admin/work")
         .await
@@ -166,7 +166,7 @@ async fn spoke_panel_access_allow_deny_and_accessible_apps_filter_via_cedar() {
     let router = running.http().unwrap();
     let accounts = running.state::<FlyAccounts>().unwrap();
 
-    // 1. viewer 角色：通过无状态 SSO Cookie 验签写入 EntityStore。
+    // viewer 角色：通过无状态 SSO Cookie 验签写入 EntityStore。
     let viewer_cookie = seal_sso_cookie(&sso, "101", "default", &["viewer"]);
     let (s, _, _, _) = send(
         &router,
@@ -218,7 +218,7 @@ async fn spoke_panel_access_allow_deny_and_accessible_apps_filter_via_cedar() {
     assert_eq!(apps[1].url(), "https://console.example.com/orders");
     assert_eq!(apps[1].description_text(), Some("Order console"));
 
-    // 2. admin 角色：对任意路径均放行。
+    // admin 角色：对任意路径均放行。
     let admin_cookie = seal_sso_cookie(&sso, "202", "default", &["admin"]);
     let (s, _, _, _) = send(
         &router,
@@ -243,7 +243,7 @@ async fn spoke_panel_access_allow_deny_and_accessible_apps_filter_via_cedar() {
             .unwrap()
     );
 
-    // 3. 无角色用户：面板与跨应用列表均拒绝/为空。
+    // 无角色用户：面板与跨应用列表均拒绝/为空。
     let guest_cookie = seal_sso_cookie(&sso, "303", "default", &[]);
     let (s, _, _, _) = send(
         &router,

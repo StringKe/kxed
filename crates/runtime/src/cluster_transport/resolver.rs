@@ -1,5 +1,5 @@
 //! 基于 `ring` 的 Noise 密码学解析器：在 `snow::resolvers::RingResolver` 之上补齐 X25519 临时密钥交换，
-//! 让集群 Noise 握手统一收敛到 `ring`，避免引入 `curve25519-dalek`。
+//! 让集群 Noise 握手只用 `ring`，避免引入 `curve25519-dalek`。
 
 use ring::agreement::{EphemeralPrivateKey, UnparsedPublicKey, X25519, agree_ephemeral};
 use ring::rand::SystemRandom;

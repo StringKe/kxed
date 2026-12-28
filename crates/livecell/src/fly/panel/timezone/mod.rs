@@ -36,7 +36,7 @@ thread_local! {
     static SYNC_TIMEZONE: RefCell<Option<ViewerTimezone>> = const { RefCell::new(None) };
 }
 
-/// 非法 IANA 时区标识错误。
+/// 时区标识或换算入参（日期及其先后顺序、时刻、格式串、桶宽）非法，或时刻超出范围。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimezoneError(pub String);

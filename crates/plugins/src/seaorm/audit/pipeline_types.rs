@@ -4,14 +4,12 @@ use serde_json::Value;
 use std::fmt;
 use std::time::Duration;
 
-/// 默认有界队列容量。
 pub const DEFAULT_AUDIT_PIPELINE_CAPACITY: usize = 4096;
 /// 默认单批落库条数（匹配 `write_logs_to` 的 64 行多行 `INSERT` 分块上限）。
 pub const DEFAULT_AUDIT_PIPELINE_BATCH_SIZE: usize = 64;
-/// 默认定时刷盘间隔。
 pub const DEFAULT_AUDIT_PIPELINE_FLUSH_INTERVAL: Duration = Duration::from_millis(50);
 
-/// 统一异步批写审计管线的单条审计记录。
+/// [`crate::seaorm::audit::AuditPipeline`] 的单条审计记录。
 #[derive(Clone, Debug)]
 pub struct AuditRecord {
     pub kind: String,

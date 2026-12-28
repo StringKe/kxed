@@ -159,7 +159,7 @@ fn aggregate_errors(errors: &[TaskSubmitError]) -> (EmitError, TaskSubmitError) 
     (emit_err, inner)
 }
 
-/// 历史旧逻辑对照组：按订阅顺序保留第一条错误，覆盖后续更高严重度的失败。
+/// 对照实现：按订阅顺序只保留第一条错误，后续更严重的失败被丢掉。
 fn legacy_select_first_error(
     entries: &[(String, Result<(), TaskSubmitError>)],
 ) -> Result<(), EmitError> {

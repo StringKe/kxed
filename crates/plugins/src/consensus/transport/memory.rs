@@ -100,7 +100,6 @@ impl FaultNetwork {
         self.state.write().disconnected.insert(node);
     }
 
-    /// 恢复节点在线。
     pub fn reconnect(&self, node: NodeId) {
         self.state.write().disconnected.remove(&node);
     }

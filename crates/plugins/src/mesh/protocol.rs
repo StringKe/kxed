@@ -119,7 +119,7 @@ pub(crate) fn encode_frame(
     Ok(bytes)
 }
 
-/// 统一的"帧能否发送"规则：序列化大小加封套预留不得超过 `max_frame_bytes`。
+/// 判断帧能否发送：序列化大小加封套预留不得超过 `max_frame_bytes`。
 pub(crate) fn ensure_frame_fits(
     frame: &MeshFrame,
     max_frame_bytes: usize,

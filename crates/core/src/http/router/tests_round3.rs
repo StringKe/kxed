@@ -1,5 +1,3 @@
-//! 三轮终审甲类 1–3 与乙类 9–11 回归测试。
-
 use super::*;
 use crate::http::body::Body;
 use crate::http::middleware::{BoxHttpService, Middleware};
@@ -35,14 +33,14 @@ fn tag_middleware(header_name: &'static str, header_val: &'static str) -> impl M
     }
 }
 
-/// 甲 1：`MethodRoute::route_layer` 对只有 fallback（无显式方法）的 `MethodRoute` 必须启动报错（panic），不静默放行。
+/// `MethodRoute::route_layer` 对只有 fallback（无显式方法）的 `MethodRoute` 必须启动报错（panic），不静默放行。
 #[test]
 #[should_panic(expected = "MethodRoute::route_layer")]
 fn round3_a1_method_route_route_layer_without_explicit_methods_panics() {
     let _: MethodRoute = any(|| async { "secret" }).route_layer(tag_middleware("x-auth", "1"));
 }
 
-/// 甲 2：流式 GET 的 HEAD 响应不写 `Content-Length: 0`，且经嵌套 `into_service` 二次剥体仍不误补 `Content-Length: 0`。
+/// 流式 GET 的 HEAD 响应不写 `Content-Length: 0`，且经嵌套 `into_service` 二次剥体仍不误补 `Content-Length: 0`。
 #[tokio::test]
 async fn round3_a2_streaming_head_omits_content_length_even_when_nested() {
     let inner = Router::new().route(
@@ -76,7 +74,7 @@ async fn round3_a2_streaming_head_omits_content_length_even_when_nested() {
     assert!(body.is_empty());
 }
 
-/// 甲 3：`get(x).fallback(y)` 自定义方法兜底保留 `Allow: GET,HEAD`，仅 `any(h)` 不带 `Allow`。
+/// `get(x).fallback(y)` 自定义方法 fallback 保留 `Allow: GET,HEAD`，仅 `any(h)` 不带 `Allow`。
 #[tokio::test]
 async fn round3_a3_method_route_custom_fallback_preserves_allow_header() {
     let app = Router::new()
@@ -114,7 +112,7 @@ async fn round3_a3_method_route_custom_fallback_preserves_allow_header() {
     assert!(res_any.headers().get(ALLOW).is_none());
 }
 
-/// 乙 10：`nest` 的内部去前缀层不占用 405 中间件槽位，合并后登记的 CORS 层时 405 OPTIONS 预检不丢 CORS。
+/// `nest` 的内部去前缀层不占用 405 中间件槽位，合并后登记的 CORS 层时 405 OPTIONS 预检不丢 CORS。
 #[tokio::test]
 async fn round3_b10_nest_strip_prefix_does_not_drop_merged_405_cors_layer() {
     let nested = Router::new().route("/items", get(|| async { "list" }));
@@ -142,7 +140,7 @@ async fn round3_b10_nest_strip_prefix_does_not_drop_merged_405_cors_layer() {
     );
 }
 
-/// 乙 11(a)：同前缀两个自定义嵌套兜底必须启动报错，不能静默忽略后一个。
+/// 同前缀两个自定义嵌套 fallback 必须启动报错，不能静默忽略后一个。
 #[test]
 #[should_panic(expected = "conflicting nested fallback")]
 fn round3_b11_duplicate_nested_fallback_prefix_panics() {
@@ -151,7 +149,7 @@ fn round3_b11_duplicate_nested_fallback_prefix_panics() {
     let _ = Router::<()>::new().nest("/api", a).nest("/api", b);
 }
 
-/// 四轮复核补修：`Router::merge` 合并两棵带同前缀嵌套兜底的路由树时同样启动报错，不能静默忽略后一个。
+/// `Router::merge` 合并两棵带同前缀嵌套 fallback 的路由树时同样启动报错，不能静默忽略后一个。
 #[test]
 #[should_panic(expected = "conflicting nested fallback")]
 fn round4_merge_duplicate_nested_fallback_prefix_panics() {
@@ -160,7 +158,7 @@ fn round4_merge_duplicate_nested_fallback_prefix_panics() {
     let _ = left.merge(right);
 }
 
-/// 乙 11(b)：嵌套兜底中静态字面量段 `/t/admin` 恒优先于参数段 `/t/{tenant}`，与登记先后无关。
+/// 嵌套 fallback 中静态字面量段 `/t/admin` 恒优先于参数段 `/t/{tenant}`，与登记先后无关。
 #[tokio::test]
 async fn round3_b11_static_nested_fallback_precedes_param_regardless_of_order() {
     let param_fb = Router::new().fallback(|| async { "param-fb" });
@@ -203,7 +201,7 @@ async fn round3_b11_static_nested_fallback_precedes_param_regardless_of_order() 
     assert_eq!(body_other, "param-fb");
 }
 
-/// 乙 9：SPA + 延迟覆盖路由场景下，在 Authentication 阶段经 `map_main` 挂载的自定义认证层同样覆盖后台路由。
+/// SPA + 延迟覆盖路由场景下，在 Authentication 阶段经 `map_main` 挂载的自定义认证层同样覆盖后台路由。
 #[tokio::test]
 async fn round3_b9_map_main_in_authentication_stage_covers_deferred_overlay() {
     use crate::request::{HttpPipelineRegistry, HttpStage, PublicHttpGraphs};
@@ -239,7 +237,7 @@ async fn round3_b9_map_main_in_authentication_stage_covers_deferred_overlay() {
     );
 }
 
-/// 补修 1：内层已对 HEAD 剥体后，外层错误页中间件二次写入非空响应体时仍须剥体并补齐 `Content-Length`。
+/// 内层已对 HEAD 剥体后，外层错误页中间件二次写入非空响应体时仍须剥体并补齐 `Content-Length`。
 #[tokio::test]
 async fn round4_head_error_page_rewrite_after_inner_strip_still_strips_body() {
     use crate::http::middleware::{Next, from_fn};
@@ -280,7 +278,7 @@ async fn round4_head_error_page_rewrite_after_inner_strip_still_strips_body() {
     );
 }
 
-/// 补修 3：嵌套路由上 405 中间件看到的路径与 `MatchedPath` 须与同路由 200 一致（内层去前缀、外层原路径）。
+/// 嵌套路由上 405 中间件看到的路径与 `MatchedPath` 须与同路由 200 一致（内层去前缀、外层原路径）。
 #[tokio::test]
 async fn round4_nested_405_middleware_sees_stripped_path_matching_200() {
     use crate::http::MatchedPath;

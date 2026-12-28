@@ -151,7 +151,7 @@ async fn sso_form_action_is_applied_to_fly_account_and_panel_responses() {
         .unwrap();
     let router = running.http().unwrap();
 
-    // 1. Hub 登录页与注册页响应自动放行 SSO allowed_redirect_hosts，且不放开任意域。
+    // Hub 登录页与注册页响应自动放行 SSO allowed_redirect_hosts，且不放开任意域。
     for path in ["/account/login", "/account/register"] {
         let csp = csp_of(&router, path, None, StatusCode::OK).await;
         let fa = form_action_directive(&csp).expect("form-action directive");
@@ -161,7 +161,7 @@ async fn sso_form_action_is_applied_to_fly_account_and_panel_responses() {
         assert!(!fa.split_whitespace().any(|t| t == "*"), "{path}: {fa}");
     }
 
-    // 2. 登录后访问登出确认页与 Livecell Panel 页，响应 CSP 均自动放行 SSO origin。
+    // 登录后访问登出确认页与 Livecell Panel 页，响应 CSP 均自动放行 SSO origin。
     let (_, get_cookies, _, login_html) =
         super::sso::send(&router, "GET", "/account/login", None, &[], String::new()).await;
     let init_cookie = get_cookies
@@ -199,13 +199,13 @@ async fn sso_form_action_is_applied_to_fly_account_and_panel_responses() {
         assert!(!fa.split_whitespace().any(|t| t == "*"), "{path}: {fa}");
     }
 
-    // 3. 普通非 Livecell 路由保持 SecurityPlugin 默认策略不受影响。
+    // 普通非 Livecell 路由保持 SecurityPlugin 默认策略不受影响。
     let plain_csp = csp_of(&router, "/plain", Some(&cookie), StatusCode::OK).await;
     assert!(plain_csp.contains("default-src 'none'"), "{plain_csp}");
 
     running.shutdown().await.unwrap();
 
-    // 4. Spoke 侧配置 login_url 时，响应头同样自动包含 login_url 的精确 origin。
+    // Spoke 侧配置 login_url 时，响应头同样自动包含 login_url 的精确 origin。
     let spoke_store = Arc::new(MemoryAuthStore::new(256).unwrap());
     let spoke_dir = Arc::new(Directory::default());
     let spoke_accounts = Arc::new(FlyAccounts::new("/account", "/admin/work", spoke_dir).unwrap());

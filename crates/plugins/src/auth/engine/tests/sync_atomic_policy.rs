@@ -102,7 +102,7 @@ mod p1_03_atomic_policy {
             1
         );
 
-        // rev 2 携带实体/边改动 + 无法通过 Strict 校验的非法策略，必须先失败且绝不半写入 EntityStore
+        // rev 2 携带实体/边改动 + 无法通过 Strict 校验的非法策略，必须先失败且不能半写入 EntityStore
         let bad_snap = AuthzDeltaSnapshot {
             authority_id: None,
             revision: 2,

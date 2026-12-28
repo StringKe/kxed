@@ -8,7 +8,7 @@ use async_compression::tokio::bufread::{BrotliEncoder, GzipEncoder, ZstdEncoder}
 use kxed_core::http::header::{ACCEPT_RANGES, CONTENT_ENCODING, CONTENT_LENGTH};
 use kxed_core::http::{Body, Response};
 
-/// RFC 8878 / Chromium 互操作推荐的 zstd 最大解码窗口（2^23 = 8 MiB），对齐旧 tower-http 行为。
+/// RFC 8878 / Chromium 互操作推荐的 zstd 最大解码窗口（2^23 = 8 MiB）。
 const ZSTD_MAX_WINDOW_LOG: u32 = 23;
 
 pub(super) fn brotli_level(level: CompressionLevel) -> Level {

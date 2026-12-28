@@ -12,7 +12,7 @@ use crate::sdui::value::cell_text;
 use crate::sdui::{AttrBag, AttrBagExt, RenderSink, RenderSsr};
 use serde_json::Value;
 
-/// 一次单元格渲染的已解析态。`new` 保持四参数签名，整行点击行为用 `with_record_link` 追加，自定义列的 `cell` 实现因此不需要改动。
+/// 一次单元格渲染的已解析态。`new` 收必填的四项，整行点击行为等可选项用 `with_*` 方法追加。
 pub struct PreparedColumn<'a> {
     column: &'a Column,
     ctx: ClosureCtx<'a>,

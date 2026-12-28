@@ -54,7 +54,6 @@ impl ProcedureGovernance {
     };
 }
 
-/// 单次调用携带的治理执行上下文。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct CallGovernance {
     pub(crate) dry_run: bool,

@@ -93,7 +93,7 @@ pub struct FeatureMeta {
     pub scope: Option<FeatureScopeConfig>,
     /// 管理页按它分组；未配置的开关归入页面末尾的「其他」组。
     pub category: Option<String>,
-    /// 有业务名称时不再显示原始 key；key 改放在名称的悬停提示里。
+    /// 有业务名称时不显示原始 key，把 key 放在名称的悬停提示里。
     pub hide_key: bool,
 }
 
@@ -149,7 +149,6 @@ impl FeatureMeta {
         self
     }
 
-    /// 显式设置范围覆写配置。
     #[must_use]
     pub fn with_scope_config(mut self, config: FeatureScopeConfig) -> Self {
         self.scope = Some(config);

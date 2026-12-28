@@ -1,4 +1,4 @@
-//! P1-09：EditPage::save 清理 field_store、完整回填服务端记录，并在值变化时换 form_key、未变化时保留焦点、失败时保留草稿。
+//! EditPage::save 清理 field_store、完整回填服务端记录，并在值变化时换 form_key、未变化时保留焦点、失败时保留草稿。
 
 use crate::fly::resource::{
     ACTION_SAVE, EditPage, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
@@ -183,7 +183,7 @@ async fn edit_save_drops_hidden_dirty_draft_and_omitted_keys_before_reopening_fi
         .await
         .unwrap();
 
-    // 隐藏前写入脏草稿再隐藏保存：服务端省略 note，重新打开后不得复活旧脏值。
+    // 隐藏前写入脏草稿再隐藏保存：服务端省略 note，重新打开后不能带回旧脏值。
     page.set("field:note", "stale-dirty-secret");
     page.set("field:show_note", false);
     page.call(ACTION_SAVE, []).await.unwrap();
@@ -256,7 +256,7 @@ async fn edit_save_blocks_rewrites_and_offers_readonly_reload_across_repeated_fi
         .assert_dont_see("data-livecell-unsaved")
         .assert_dont_see("persisted once");
 
-    // 再次触发 $resource.save 必须被阻止，绝不二次写入。
+    // 再次触发 $resource.save 必须被阻止，不二次写入。
     page.call(ACTION_SAVE, []).await.unwrap();
     assert_eq!(orders.saves.lock().unwrap().len(), 1);
 

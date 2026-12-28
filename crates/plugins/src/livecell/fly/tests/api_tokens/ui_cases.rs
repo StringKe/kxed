@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 #[tokio::test]
 async fn pat_rejects_empty_abilities_with_catalog_and_allows_full_access_when_catalog_empty() {
-    // 1) 非空目录不勾选 abilities -> 返回 422 校验错误，禁止静默签发全权令牌（"*"）
+    // 非空目录不勾选 abilities -> 返回 422 校验错误，禁止静默签发全权令牌（"*"）
     let (mut running, _, mut browser, _) = boot(true).await;
     browser.login().await;
     let profile = browser.get("/account/profile").await;
@@ -65,7 +65,7 @@ async fn pat_rejects_empty_abilities_with_catalog_and_allows_full_access_when_ca
     );
     running.shutdown().await.unwrap();
 
-    // 2) 空目录模式：不配置 abilities，表单不显示空 fieldset，仅填名称即可签发全权令牌
+    // 空目录模式：不配置 abilities，表单不显示空 fieldset，仅填名称即可签发全权令牌
     let directory = Arc::new(Directory::default());
     let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory).unwrap());
     let livecell = LivecellPlugin::new();
@@ -151,8 +151,8 @@ async fn pat_rejects_empty_abilities_with_catalog_and_allows_full_access_when_ca
 
 #[tokio::test]
 async fn topbar_account_menu_includes_tokens_url_when_fly_accounts_enables_api_tokens() {
-    // 1) 仅在 FlyAccountPlugin 启用 with_api_tokens（不单独调 Panel::with_api_tokens）时，
-    //    PanelAccess::account_tokens_url 应自动回退到 /account/tokens 并出现在顶栏用户菜单中。
+    // 仅在 FlyAccountPlugin 启用 with_api_tokens（不单独调 Panel::with_api_tokens）时，
+    // PanelAccess::account_tokens_url 应自动回退到 /account/tokens 并出现在顶栏用户菜单中。
     let directory = Arc::new(Directory::default());
     let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory).unwrap());
     let livecell = LivecellPlugin::new();
@@ -197,7 +197,7 @@ async fn topbar_account_menu_includes_tokens_url_when_fly_accounts_enables_api_t
     );
     enabled_app.shutdown().await.unwrap();
 
-    // 2) 未启用 with_api_tokens 时 account_tokens_url 返回 None，顶栏不出现 /account/tokens。
+    // 未启用 with_api_tokens 时 account_tokens_url 返回 None，顶栏不出现 /account/tokens。
     let (mut disabled_app, disabled_accounts, mut disabled_browser, _) = boot(false).await;
     assert_eq!(disabled_accounts.account_tokens_url(), None);
     disabled_browser.login().await;

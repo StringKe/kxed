@@ -52,7 +52,6 @@ impl LedgerDomainEvent {
         }
     }
 
-    /// 返回事件所属账本分片标识。
     pub fn group_id(&self) -> &str {
         match self {
             Self::BatchCommitted(event) => &event.group_id,
@@ -60,7 +59,6 @@ impl LedgerDomainEvent {
         }
     }
 
-    /// 返回事件对应的分片提交序号。
     pub fn commit_seq(&self) -> u64 {
         match self {
             Self::BatchCommitted(event) => event.commit_seq,

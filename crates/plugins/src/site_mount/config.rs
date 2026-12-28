@@ -18,7 +18,7 @@ pub struct SiteMountConfig {
     pub fallback_host: String,
     /// 是否将整站（`"/"` 前缀）登记到 `AnonymousPaths` 允许匿名访问（默认 `false`；混合 API 进程建议改用 `public_paths` 或 `SitePolicy::Anonymous`）。
     pub public: bool,
-    /// 显式登记为匿名访问的路径前缀列表（如 `["/assets", "/docs"]`），避免整站放行洞穿同进程 `/api/*`。
+    /// 显式登记为匿名访问的路径前缀列表（如 `["/assets", "/docs"]`），避免整站放行使同进程 `/api/*` 也可匿名访问。
     pub public_paths: Vec<String>,
 }
 

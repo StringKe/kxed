@@ -1,4 +1,4 @@
-//! 统一异步批写审计管线 [`AuditPipeline`]：基于有界通道与可配置 [`AuditLogStore`] 批量落库，供全仓认证、授权、设置与身份审计统一复用。
+//! 异步批写审计管线 [`AuditPipeline`]：经有界通道攒批，写入可配置的 [`AuditLogStore`]。
 
 use crate::seaorm::audit::history::{AuditLogStore, LogLine};
 use crate::seaorm::audit::pipeline_types::{AuditPipelineConfig, AuditPipelineError, AuditRecord};
@@ -42,7 +42,7 @@ impl Drop for AuditPipelineInner {
     }
 }
 
-/// 统一异步批写审计管线：通过有界通道合批写入 [`AuditLogStore`]，支持背压丢弃计数、`flush` 与优雅 `shutdown`。
+/// 异步批写审计管线：经有界通道合批写入 [`AuditLogStore`]，支持背压丢弃计数、`flush` 与优雅 `shutdown`。
 #[derive(Clone)]
 pub struct AuditPipeline {
     inner: Arc<AuditPipelineInner>,

@@ -105,7 +105,7 @@ async fn assert_fail_closed_and_allow_override(
         ]
     };
 
-    // 1. 未声明 fabric.allow_process_local 时，config check 与启动期均必须以退出码 78 fail-closed。
+    // 未声明 fabric.allow_process_local 时，config check 与启动期均必须以退出码 78 fail-closed。
     for mode in ["config_check", "serve"] {
         let (code, stdout, stderr) = run_child_exit_code(CHILD_ENTRY, &base_envs(mode, "")).await;
         assert_eq!(
@@ -120,7 +120,7 @@ async fn assert_fail_closed_and_allow_override(
         );
     }
 
-    // 2. 显式声明 fabric.allow_process_local 后，config check 与启动期均放行（退出码 0）。
+    // 显式声明 fabric.allow_process_local 后，config check 与启动期均放行（退出码 0）。
     for mode in ["config_check", "serve"] {
         let (code, stdout, stderr) =
             run_child_exit_code(CHILD_ENTRY, &base_envs(mode, surface)).await;
@@ -133,7 +133,7 @@ async fn assert_fail_closed_and_allow_override(
 }
 
 /// 场景 E（核心面，默认特性即可运行）：`server.role=web` 与 `server.multi_process=true` 搭配内存 Task 存储。
-/// 依赖 `topology-guard` 合入后，未声明 `fabric.allow_process_local` 时 `config check` 与启动期均退出 78。
+/// 未声明 `fabric.allow_process_local` 时 `config check` 与启动期均退出 78。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scenario_e_multi_process_and_web_role_fail_closed_for_memory_task_storage() {
     let dir = tempfile::tempdir().expect("tempdir");

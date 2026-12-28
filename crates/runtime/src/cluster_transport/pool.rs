@@ -100,7 +100,7 @@ impl<Id: Eq + Hash + Clone> PeerStreamPool<Id> {
         }
     }
 
-    /// 向对等节点发送一条加密长度前缀帧并读取响应帧，自动复用长连接并在首轮失败时重连一次。
+    /// 向对等节点发送一条加密长度前缀帧并读取响应帧。优先复用空闲连接，复用失败时新建连接重发一次。
     pub async fn request(
         &self,
         peer_id: Id,
@@ -215,7 +215,6 @@ mod tests {
         assert_eq!(r2.unwrap().as_ref(), b"sync");
         assert_eq!(accepted.load(Ordering::SeqCst), 2);
 
-        // 第三次请求复用空闲连接，不再新建 TCP 连接
         let r3 = pool
             .request(1, addr, b"reuse", Duration::from_secs(2))
             .await

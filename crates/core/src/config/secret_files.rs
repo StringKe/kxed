@@ -173,7 +173,7 @@ pub(super) fn load_process_env(
     })
 }
 
-/// 读取单个机密文件：受 64 KiB 上限保护，仅剥离末尾单个 `\n` 或 `\r\n`，错误消息绝不回显文件内容。
+/// 读取单个机密文件：受 64 KiB 上限保护，仅剥离末尾单个 `\n` 或 `\r\n`，错误消息不回显文件内容。
 pub(super) fn read_secret_file(variable: &str, path: &Path) -> Result<String, ConfigError> {
     let mut bytes = Vec::new();
     fs::File::open(path)

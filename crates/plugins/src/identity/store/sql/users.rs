@@ -23,7 +23,6 @@ impl SqlIdentityStore {
         self.insert_user_on(tx, user).await
     }
 
-    /// 在外部事务内按主键查询主体。
     pub async fn find_user_by_id_in_tx(
         &self,
         tx: &DatabaseTransaction,

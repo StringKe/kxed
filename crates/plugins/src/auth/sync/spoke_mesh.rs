@@ -87,7 +87,7 @@ impl AuthSyncSpoke {
         let result: Result<RegisterManifestAck, AuthzError> = match stream_result {
             Ok(Ok(ack)) => Ok(ack),
             Ok(Err(StreamManifestError::MethodNotFound)) => {
-                // 对端为尚未升级流式注册的旧 Hub：自动回落单帧兼容 RPC，确保滚动发布零中断。
+                // 对端是不支持流式注册的旧 Hub 时回落单帧 RPC，滚动发布期注册不中断。
                 let has_scoped_templates = self
                     .manifest
                     .role_templates

@@ -193,7 +193,7 @@ async fn scenario_f_two_web_two_worker_survives_web_sigterm_and_worker_sigkill()
         4
     );
 
-    // 1. `web-1` 挂载 Livecell 表单、填写草稿并提交常规任务与持租约慢任务。
+    // `web-1` 挂载 Livecell 表单、填写草稿并提交常规任务与持租约慢任务。
     let initial = http_request(web1.http(), "GET", "/draft", None, None).await;
     assert_eq!(initial.status, 200, "GET /draft: {}", initial.body);
     assert!(
@@ -259,7 +259,7 @@ async fn scenario_f_two_web_two_worker_survives_web_sigterm_and_worker_sigkill()
     );
     let lease_id = lease_resp.body.trim().to_owned();
 
-    // 2. 等待某台 `worker` 持租约挂起，核查 `web-1` 零后台操作，随后 SIGKILL 持租约 `worker` 并 SIGTERM `web-1`。
+    // 等待某台 `worker` 持租约挂起，核查 `web-1` 零后台操作，随后 SIGKILL 持租约 `worker` 并 SIGTERM `web-1`。
     wait_until("one worker parks on crash-recovery", || {
         read_events(&log)
             .iter()
@@ -289,10 +289,9 @@ async fn scenario_f_two_web_two_worker_survives_web_sigterm_and_worker_sigkill()
     assert_ne!(survivor_pid, victim_pid);
     web1.stop_gracefully().await;
 
-    // 3. 验证 (a)：Livecell 切到 `web-2` 收到 Remount、原地恢复草稿并成功保存。
     assert_livecell_failover_and_save(&web2, &old_conn, &old_page, &old_csrf, cookie).await;
 
-    // 4. 验证 (b) 与 (c)：幸存 `worker` 在短租约过期后接管并唯一完成 `crash-recovery`，新任务与 Cron 正常延续。
+    // 幸存 `worker` 在短租约过期后接管并唯一完成 `crash-recovery`，新任务与 Cron 正常延续。
     wait_status_succeeded(web2.http(), &format!("/lease-status/{lease_id}")).await;
     let after_id = http_request(
         web2.http(),
@@ -354,7 +353,6 @@ async fn scenario_f_two_web_two_worker_survives_web_sigterm_and_worker_sigkill()
             .any(|(label, pid)| label == "after-failover" && *pid == survivor_pid)
     );
 
-    // 5. 验证 (d)：`web-2` 全程零 `claim` / `cron` / `prune`。
     assert_web_zero_background_ops(&web2, "web-2").await;
 
     survivor.stop_gracefully().await;

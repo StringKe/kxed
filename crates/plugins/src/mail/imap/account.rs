@@ -87,7 +87,7 @@ impl ImapAccountConfig {
         with_tls_config(tls_config: Arc<ClientConfig>) => tls_config = Some(tls_config);
     }
 
-    /// 校验主机、端口、TLS 护栏、凭据、超时与拉取上限。
+    /// 校验主机、端口、TLS 模式、凭据、超时与拉取上限。
     pub fn validate(&self) -> Result<(), MailError> {
         check_transport_guard(
             &self.host,

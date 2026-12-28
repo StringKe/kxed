@@ -15,7 +15,6 @@ use std::sync::Arc;
 
 /// 审计日志表优先级（最先建表，供 `FeaturesPlugin`、`SettingsPlugin`、`FlyAccountPlugin` 等依赖）。
 pub const PRIORITY_AUDIT: u16 = 10;
-/// 账户体系表优先级。
 pub const PRIORITY_ACCOUNTS: u16 = 20;
 /// 普通官方插件表优先级。
 pub const PRIORITY_PLUGIN: u16 = 50;
@@ -53,7 +52,6 @@ impl PluginMigrations {
         )
     }
 
-    /// 展开本次声明包含的迁移列表。
     pub fn build(&self) -> Vec<Box<dyn MigrationTrait>> {
         (self.build)()
     }

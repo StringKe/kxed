@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
 
 impl Panel {
-    /// 按 [`PageContract::route`] 注册一等公民自定义 Fly 页面，自动同步侧栏导航、图标、骨架屏与权限可见性。
+    /// 按 [`PageContract::route`] 注册自定义 Fly 页面，自动同步侧栏导航、图标、骨架屏与权限可见性。
     pub fn fly_page<P, F>(self, factory: F) -> Self
     where
         P: PageContract,

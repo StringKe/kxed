@@ -23,7 +23,6 @@ pub struct SessionStoreScope {
 }
 
 impl SessionStoreScope {
-    /// 返回存储后端的可见域分类。
     pub fn locality(&self) -> SessionStoreLocality {
         self.locality
     }

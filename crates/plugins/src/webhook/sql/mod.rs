@@ -24,7 +24,7 @@ const RECORD_COLUMNS: &str = "id, url, event_type, payload, headers_masked, stat
     updated_at_ms, request_id, traceparent, partition_key";
 const ORDER_BY: &str = "next_attempt_at_ms ASC, created_at_ms ASC";
 
-/// 基于 `SeaOrmPlugin` 的持久化 Webhook Outbox 存储；仅保存脱敏请求头与脱敏留痕，绝不落明文密钥。
+/// 基于 `SeaOrmPlugin` 的持久化 Webhook Outbox 存储；仅保存脱敏请求头与脱敏留痕，不落明文密钥。
 #[derive(Clone, Debug)]
 pub struct SqlWebhookOutboxStore {
     database: DatabaseConnection,
@@ -53,7 +53,6 @@ impl SqlWebhookOutboxStore {
         Ok(self)
     }
 
-    /// 返回当前生效的表名配置。
     pub fn tables(&self) -> &WebhookTables {
         &self.tables
     }

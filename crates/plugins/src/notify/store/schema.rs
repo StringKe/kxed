@@ -274,7 +274,6 @@ mod tests {
     use crate::notify::{MAX_RECIPIENT_ID_BYTES, NotifyTables};
     use crate::seaorm::SqlDialect;
 
-    /// 新建的表给出完整收件人 id 列宽。
     #[test]
     fn the_recipient_id_column_holds_the_longest_recipient() {
         let width = format!("recipient_id VARCHAR({MAX_RECIPIENT_ID_BYTES}) NOT NULL");

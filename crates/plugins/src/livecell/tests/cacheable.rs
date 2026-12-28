@@ -32,7 +32,7 @@ impl LiveComponent for Doc {
     }
 }
 
-/// 把读者的身份写进输出：这是缓存页绝不能有的内容。
+/// 把读者的身份写进输出：这是缓存页不能有的内容。
 struct Greeter(String);
 
 impl LiveComponent for Greeter {

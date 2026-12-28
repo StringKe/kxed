@@ -46,7 +46,7 @@ impl<T: WebhookTransport> DeliveryEngine<'_, T> {
         uncertain: bool,
         masked_headers: BTreeMap<String, String>,
     ) -> Result<DeliveryOutcome, WebhookOutboxError> {
-        // Uncertain 终态硬线：严禁重试，直接进死信等待人工核对。
+        // Uncertain 是终态：不重试，直接进死信等待人工核对。
         if uncertain {
             let error_text = sanitize_error_text(&format_uncertain_reason(raw_message));
             let attempt = WebhookAttemptRecord {

@@ -132,7 +132,6 @@ impl BindingCount {
         self.count.load(Ordering::Acquire)
     }
 
-    /// 清空并返回取走的名额数。
     pub(in crate::server) fn take(&self) -> usize {
         self.count.swap(0, Ordering::AcqRel)
     }

@@ -161,7 +161,7 @@ impl GlobalSearchState {
         self.status = SearchStatus::Idle;
     }
 
-    /// 应用一条事件。目标不属于本搜索框一律 `Ignored`：一页多个搜索框时，`global` 的输入绝不能落到 `orders` 上。
+    /// 应用一条事件。目标不属于本搜索框一律 `Ignored`：一页多个搜索框时，`global` 的输入不能落到 `orders` 上。
     pub fn apply_event(&mut self, event: &ComponentEvent) -> SearchEvent {
         let ComponentOperation::Update { value } = &event.operation else {
             return SearchEvent::Ignored;

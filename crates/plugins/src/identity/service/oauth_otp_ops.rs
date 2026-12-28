@@ -124,7 +124,7 @@ impl IdentityService {
         self.issue_session(&user, session_opts).await
     }
 
-    /// OAuth / OIDC 回调登录闭环：强制校验 state + Login CSRF Cookie、支持未验证邮箱防抢号（清旧密码+踢全会话）。
+    /// OAuth / OIDC 回调登录：强制校验 state + Login CSRF Cookie、支持未验证邮箱防抢号（清旧密码+踢全会话）。
     pub async fn complete_oauth_login(
         &self,
         expected_provider: &str,

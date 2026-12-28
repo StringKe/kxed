@@ -221,7 +221,7 @@ mod tests {
         assert!(window.key(&salt(0)).is_none());
     }
 
-    /// INV-04a 回归保护：即使未先调 is_replayed 直接 commit 窗口外旧序号，也不会越界 panic 且保留窗口状态。
+    /// 即使未先调 is_replayed 直接 commit 窗口外旧序号，也不会越界 panic 且保留窗口状态。
     #[test]
     fn unchecked_stale_commit_is_ignored_without_panic() {
         for high in [WINDOW, WINDOW + 100, 1 << 32, u64::MAX] {
@@ -237,7 +237,7 @@ mod tests {
         }
     }
 
-    /// INV-04b 回归保护：capacity=0 在首次 commit 时安全忽略而不触发 evict panic。
+    /// capacity=0 在首次 commit 时安全忽略而不触发 evict panic。
     #[test]
     fn zero_capacity_window_ignores_commits_without_panic() {
         let mut window = ReplayWindow::with_capacity(Duration::from_secs(60), 0);
@@ -248,7 +248,7 @@ mod tests {
         }
     }
 
-    /// INV-04c 反例：容量逐出在 retention 内抹掉活跃发送方记录，使已见序号可被再次接受。
+    /// 反例：容量逐出在 retention 内抹掉活跃发送方记录，使已见序号可被再次接受。
     #[test]
     fn counterexample_capacity_eviction_allows_replay_within_retention() {
         let mut window = ReplayWindow::with_capacity(Duration::from_secs(60), 2);
@@ -259,7 +259,7 @@ mod tests {
         assert!(!window.is_replayed(&salt(1), 42));
     }
 
-    /// INV-06 有界模型检验：跨词边界与整窗偏移后，位图与精确 HashSet 参考模型在全窗口及边界外完全一致。
+    /// 有界模型检验：跨词边界与整窗偏移后，位图与精确 HashSet 参考模型在全窗口及边界外完全一致。
     #[test]
     fn bounded_model_check_sliding_window_matches_reference_set() {
         let mut window = ReplayWindow::new(Duration::from_secs(60));

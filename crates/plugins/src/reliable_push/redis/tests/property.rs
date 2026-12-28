@@ -1,4 +1,4 @@
-//! 属性测试：覆盖 Redis Cluster hash-tag 转义单射性与快照回放同代缺号/代际检测（对应 fix 1c42daa94, f0a919c95）。
+//! 属性测试：覆盖 Redis Cluster hash-tag 转义单射性与快照回放同代缺号/代际检测。
 
 use super::super::*;
 use crate::proptest_support::run_cases;

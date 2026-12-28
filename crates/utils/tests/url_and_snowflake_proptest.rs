@@ -211,11 +211,11 @@ mod snowflake_proptest {
             last = Some(id);
         }
 
-        // 4097th call via try_next_id returns TimestampOutOfRange without wrapping
+        // 第 4097 次调用 try_next_id 返回 TimestampOutOfRange，不回绕
         let err = generator.try_next_id().unwrap_err();
         assert!(matches!(err, IdError::TimestampOutOfRange { .. }));
 
-        // next_id must NOT wrap to (MAX_TIMESTAMP_OFFSET_MS, 0) and emit duplicates
+        // next_id 不能回绕到 (MAX_TIMESTAMP_OFFSET_MS, 0) 而发出重复 ID
         let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _ = generator.next_id();
         }));

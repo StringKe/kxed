@@ -39,7 +39,6 @@ pub struct AccountView {
     pub allow_overdraft: bool,
 }
 
-/// 开户请求载荷。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateAccountRequest {
     pub id: u64,
@@ -90,7 +89,6 @@ pub struct TransferOutcome {
     pub reason: Option<TransferRejectReason>,
 }
 
-/// 账本状态机统计信息。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LedgerStats {
     pub account_count: usize,
@@ -99,7 +97,6 @@ pub struct LedgerStats {
     pub total_credits: u128,
 }
 
-/// 账本状态机写命令。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LedgerCommand {
     CreateAccount(CreateAccountRequest),
@@ -109,7 +106,6 @@ pub enum LedgerCommand {
     },
 }
 
-/// 账本状态机写命令响应。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LedgerResponse {
     AccountCreated(AccountView),
@@ -128,7 +124,6 @@ pub enum LedgerResponse {
     },
 }
 
-/// 账本状态机只读查询。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LedgerQuery {
     LookupAccount { id: u64 },
@@ -136,7 +131,6 @@ pub enum LedgerQuery {
     Stats,
 }
 
-/// 账本状态机只读查询响应。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LedgerQueryResponse {
     Account(Option<AccountView>),

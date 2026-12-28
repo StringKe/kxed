@@ -1,7 +1,7 @@
 use crate::sdui::ComponentFuture;
 use std::sync::Arc;
 
-/// 账户与租户成员的生命周期变更事件，在写入提交成功后统一派发给会话撤销与 Mesh IAM 监听器。
+/// 账户与租户成员的生命周期变更事件，在写入提交成功后派发给会话撤销与 Mesh IAM 监听器。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AccountLifecycleEvent {

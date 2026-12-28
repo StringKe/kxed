@@ -124,7 +124,6 @@ impl StateMachineHandle {
         self.events.subscribe()
     }
 
-    /// 返回底层存储适配器引用。
     pub fn store(&self) -> &Arc<dyn StateMachineStore> {
         &self.store
     }
@@ -205,7 +204,6 @@ where
     S: StateKey,
     E: EventKey,
 {
-    /// 返回绑定的状态机拓扑定义。
     pub fn definition(&self) -> &MachineDefinition<S, E, C> {
         &self.definition
     }

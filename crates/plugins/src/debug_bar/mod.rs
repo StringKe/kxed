@@ -1,5 +1,5 @@
 //! 页面调试条与全框架 trace 采集插件：`DebugBarPlugin` 聚合各插件通过 `kxed_core::debug_trace` 自报的面板，
-//! 经 `DebugGate`、独立只读端点与 Shadow DOM 前端按需呈现首屏及后续交互诊断。
+//! 经 `DebugGateLayer`、独立只读端点与 Shadow DOM 前端按需呈现首屏及后续交互诊断。
 
 mod access;
 mod config;

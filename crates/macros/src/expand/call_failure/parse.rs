@@ -157,7 +157,7 @@ fn names_side_effect_failure(ty: &Type) -> bool {
 
 const SERVICE_UNAVAILABLE: u16 = 503;
 
-/// 范围内的数字 `StatusCode::from_u16` 都接受，展开后的转换因此不会落到兜底的 500。
+/// 范围内的数字 `StatusCode::from_u16` 都接受，展开后的转换因此不会落到默认的 500。
 fn parse_status(value: &LitInt) -> syn::Result<u16> {
     match value.base10_parse::<u16>() {
         Ok(status) if (400..=599).contains(&status) => Ok(status),

@@ -111,7 +111,6 @@ impl PrefixedIdCodec {
         Ok(Self { prefix, codec })
     }
 
-    /// 返回当前编解码器绑定的业务前缀。
     pub fn prefix(&self) -> &str {
         &self.prefix
     }

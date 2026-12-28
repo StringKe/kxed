@@ -12,7 +12,7 @@ use kxed_core::audit::Actor;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 统一按 operation 统计后台存储调用的成功次数与耗时；接纳写入与启动健康检查不经过后台执行面，直接转发。
+/// 按 operation 统计后台存储调用的成功次数与耗时；接纳写入与启动健康检查不经过后台执行面，直接转发。
 pub(super) struct MeteredStore {
     pub(super) inner: Arc<dyn TaskStore>,
     metrics: Arc<TaskMetrics>,

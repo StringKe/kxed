@@ -1,4 +1,4 @@
-//! GaugeChart：单值仪表盘，支持 180° 半圆与 270° 三分之四表盘、阈值分段着色、进度弧或指针指示，由 Apache ECharts 6.1.0 统一渲染。
+//! GaugeChart：单值仪表盘，支持 180° 半圆与 270° 三分之四表盘、阈值分段着色、进度弧或指针指示，由 Apache ECharts 6.1.0 渲染。
 
 use crate::sdui::RenderSink;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};

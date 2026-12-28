@@ -88,17 +88,14 @@ pub struct RadixCodec {
 }
 
 impl RadixCodec {
-    /// 基于给定字符表构造编解码器。
     pub fn new(alphabet: IdAlphabet) -> Result<Self, IdError> {
         alphabet.validate()?;
         Ok(Self::from_validated(alphabet))
     }
 
-    /// 构造 Base36 编解码器。
     pub fn base36() -> Self {
         Self::from_validated(IdAlphabet::Base36)
     }
-    /// 构造 Base62 编解码器。
     pub fn base62() -> Self {
         Self::from_validated(IdAlphabet::Base62)
     }
@@ -106,7 +103,6 @@ impl RadixCodec {
     pub fn crockford32() -> Self {
         Self::from_validated(IdAlphabet::CrockfordBase32)
     }
-    /// 构造 Base58 编解码器。
     pub fn base58() -> Self {
         Self::from_validated(IdAlphabet::Base58)
     }

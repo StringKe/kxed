@@ -114,7 +114,7 @@ async fn service_startup_poll_cannot_deliver_local_or_remote_events() {
     startup_rejection(true).await;
 }
 
-/// 正向对照：全图 Active 提交之后，同一套 direct assembly 必须恢复正常投递，证明拒绝只在启动屏障提交之前生效，不是把 EventService 永久锁死。
+/// 正向对照：全图 Active 提交之后，同一套 direct assembly 必须恢复正常投递，证明拒绝只在启动屏障提交之前生效。
 #[tokio::test]
 async fn committed_direct_assembly_delivers_events_after_activation() {
     let _serial = SERIAL.lock().await;

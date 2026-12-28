@@ -15,7 +15,6 @@ use kxed_core::{ExposeSecret, SecretString};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 批量运行用例 9~12。
 pub async fn run_cases_09_to_12<F>(make_store: F)
 where
     F: Fn() -> SharedIdentityStore,
@@ -26,7 +25,7 @@ where
     case_12_multi_realm_isolation_and_emergency_ops(make_store()).await;
 }
 
-/// 用例 9：绝对过期硬上限（滑动续期绝不突破）、单设备互踢与 `device_id` 强校验 401。
+/// 用例 9：绝对过期硬上限（滑动续期不突破）、单设备互踢与 `device_id` 强校验 401。
 pub async fn case_09_absolute_ttl_single_device_and_device_id(store: SharedIdentityStore) {
     let clock = SerialClock::lock().await;
     let mut cfg = default_test_config();

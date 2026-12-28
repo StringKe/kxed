@@ -1,7 +1,6 @@
 use kxed_core::plugin::PluginError;
 use thiserror::Error;
 
-/// 跨服务领域事件插件错误类型。
 #[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum DomainEventError {

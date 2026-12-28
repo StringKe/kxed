@@ -186,7 +186,7 @@ pub async fn wait_for<T: TaskSpec>(
     handle: &kxed_runtime::task::TaskHandle<T>,
     expected: TaskStatus,
 ) {
-    // 用真实时钟兜底：start_paused 让 tokio 时钟停摆，仅 std Instant 继续推进；高负载下固定 yield 次数会在状态可见前耗尽。
+    // 用真实时钟限时：start_paused 让 tokio 时钟停摆，仅 std Instant 继续推进；高负载下固定 yield 次数会在状态可见前耗尽。
     let deadline = std::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         if handle.status().await.unwrap() == expected {

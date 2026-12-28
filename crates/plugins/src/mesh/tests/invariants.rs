@@ -7,7 +7,7 @@ use kxed_core::SecretString;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-/// INV-22 回归护栏：`IpAllowlist::parse` 将 IPv4-mapped IPv6 CIDR 规范化为 IPv4 CIDR，
+/// 回归用例：`IpAllowlist::parse` 将 IPv4-mapped IPv6 CIDR 规范化为 IPv4 CIDR，
 /// 使 `::ffff:10.0.0.0/104` 同时放行网段内的 IPv4 与 IPv4-mapped IPv6 地址，并拒绝网段外地址。
 #[test]
 fn inv22_allowlist_ipv4_mapped_ipv6_cidr_matches_ipv4_and_mapped_ipv6() {
@@ -33,8 +33,8 @@ fn inv22_allowlist_ipv4_mapped_ipv6_cidr_matches_ipv4_and_mapped_ipv6() {
     );
 }
 
-/// INV-23 回归护栏：`ReplayWindow` 按 `app_slug` 分桶隔离，
-/// `peer-b` 洪泛 16,384 条 nonce 仅在其自身桶内淘汰，绝不挤出 `peer-a` 未过期的 nonce；
+/// 回归用例：`ReplayWindow` 按 `app_slug` 分桶隔离，
+/// `peer-b` 洪泛 16,384 条 nonce 仅在其自身桶内淘汰，不挤出 `peer-a` 未过期的 nonce；
 /// 当全局总容量被其他 peer 未过期条目占满时 fail-closed，同样不驱逐其他 peer 未过期记录。
 #[test]
 fn inv23_replay_window_per_peer_buckets_isolate_unexpired_nonces() {
@@ -63,7 +63,7 @@ fn inv23_replay_window_per_peer_buckets_isolate_unexpired_nonces() {
     assert!(!window.accepts_at("peer-a", victim_nonce, t0 + Duration::from_secs(120)));
     assert!(window.accepts_at("peer-a", victim_nonce, t0 + Duration::from_secs(126)));
 
-    // 全局总容量占满时，新 peer fail-closed，绝不驱逐已有 peer 未过期 nonce。
+    // 全局总容量占满时，新 peer fail-closed，不驱逐已有 peer 未过期 nonce。
     let bounded = ReplayWindow::with_bucket_limits(Duration::from_secs(125), 4, 8);
     for i in 0..4u8 {
         assert!(bounded.accepts_at("peer-a", [i; 16], t0));
@@ -79,7 +79,7 @@ fn inv23_replay_window_per_peer_buckets_isolate_unexpired_nonces() {
     assert!(bounded.accepts_at("peer-c", [0xFF; 16], t0 + Duration::from_secs(126)));
 }
 
-/// INV-24 验证：E2E AEAD 解密失败（篡改帧或明文降级帧）不推进接收端 nonce counter，后续合法帧仍可正常解密。
+/// E2E AEAD 解密失败（篡改帧或明文降级帧）不推进接收端 nonce counter，后续合法帧仍可正常解密。
 #[test]
 fn inv24_bmc_e2e_codec_tamper_does_not_desync_counter() {
     let psk = SecretString::from("0123456789abcdef0123456789abcdef".to_owned());

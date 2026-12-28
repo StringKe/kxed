@@ -1,4 +1,4 @@
-//! Redis Streams 消费组批次解码、冲刷落库与 `flush_waiters` 收口辅助。
+//! Redis Streams 消费组批次解码、冲刷落库与结束 `flush_waiters` 等待的辅助函数。
 
 use crate::batch_ingest::flush_engine::{FlushEngine, TrackedItem};
 use crate::batch_ingest::redis_buffer::RedisPipelineInner;

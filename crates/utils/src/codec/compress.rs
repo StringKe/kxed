@@ -7,7 +7,6 @@ use std::io::{self, Cursor, Read};
 const CHUNK_BYTES: usize = 8 * 1024;
 const INITIAL_CAPACITY_CAP: usize = 64 * 1024;
 
-/// 有界解压错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CompressionError {

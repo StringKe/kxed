@@ -8,7 +8,6 @@ use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
 
-/// 会话语句适用的目标方言范围。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionDialect {
     /// MySQL 与 TiDB 都会发送。
@@ -45,11 +44,9 @@ pub struct SessionStatement {
     pub id: &'static str,
     /// 所属子系统（`seaorm` / `task_sql` / `rollups`）。
     pub component: &'static str,
-    /// 适用方言范围。
     pub dialect: SessionDialect,
     /// 用于在目标库试跑的安全会话 SQL（仅影响当前连接会话）。
     pub probe_sql: &'static str,
-    /// 触发时机说明。
     pub when: &'static str,
 }
 

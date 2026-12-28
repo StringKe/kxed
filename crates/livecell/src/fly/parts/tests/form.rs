@@ -236,7 +236,7 @@ async fn fly_form_enters_refresh_pending_on_reload_failure_and_recovers_without_
         .assert_dont_see("data-kxed-unsaved")
         .assert_dont_see("data-livecell-validate=\"true\"");
 
-    // 处于刷新保护态时直接再次提交会被拦截，绝不二次写库。
+    // 处于刷新保护态时直接再次提交会被拦截，不二次写库。
     let _ = page.call(ACTION_FORM_SAVE, []).await.unwrap();
     assert_eq!(store.save_count(), 1);
 

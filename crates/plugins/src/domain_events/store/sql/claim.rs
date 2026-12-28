@@ -89,7 +89,7 @@ pub(super) async fn claim_outbox_sql(
         .map(decode_outbox_row)
         .collect::<Result<_, _>>()?;
 
-    // 并发争抢兜底：若某顺序键较早候选被其他实例抢走，立即退还该键后续已领行，避免跨实例乱序。
+    // 并发争抢：若某顺序键较早候选被其他实例抢走，立即退还该键后续已领行，避免跨实例乱序。
     if claimed.len() < candidates.len() {
         let surrender_ids = trailing_ids_after_missed_head(&candidates, &claimed);
         if !surrender_ids.is_empty() {

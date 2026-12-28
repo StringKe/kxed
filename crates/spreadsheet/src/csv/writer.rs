@@ -27,7 +27,6 @@ impl<W: Write> CsvWriter<W> {
         self.write_fields(headers.iter().map(AsRef::as_ref), false)
     }
 
-    /// 写入一行强类型单元格。
     pub fn write_row(&mut self, cells: &[CellValue]) -> Result<(), SpreadsheetError> {
         self.ensure_started()?;
         let sanitize = self.options.sanitize_formulas;

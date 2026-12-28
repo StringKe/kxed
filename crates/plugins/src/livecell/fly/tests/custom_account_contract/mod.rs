@@ -1,5 +1,5 @@
-//! B.2 契约平等性回归测试：自定义业务表（模拟带雪花主键与 `username`/`email`/`phone` 多登录标识的 `hub_employees`）
-//! 通过 `AccountService` + `AccountAdmin` 与 `FlyAccountPlugin::database(...)` 接入，不依赖 `SeaOrmAccountService` 或 `fly_users`。
+//! 契约平等性回归测试：自定义业务表（模拟带雪花主键与 `username`/`email`/`phone` 多登录标识的 `hub_employees`）
+//! 通过 `AccountService` + `AccountAdmin` 与 `FlyAccountPlugin::database(...)` 接入，不依赖 `FlyIdentityService` 或 `fly_users`。
 
 mod admin_impl;
 mod support;
@@ -93,7 +93,7 @@ async fn custom_business_account_contract_parity_without_fly_users() {
         .await
         .unwrap();
 
-    // 1. 确认数据库中不存在 fly_users 表（完全解耦默认脚手架）。
+    // 确认数据库中不存在 fly_users 表（完全解耦默认脚手架）。
     let db = running.require_state::<DatabaseConnection>().unwrap();
     assert!(
         db.execute_unprepared("SELECT COUNT(*) FROM fly_users")
@@ -102,7 +102,7 @@ async fn custom_business_account_contract_parity_without_fly_users() {
         "custom business account contract must not create or depend on fly_users"
     );
 
-    // 2. 分别按用户名、邮箱、手机号登录，并验证个人资料页展示全部多标识。
+    // 分别按用户名、邮箱、手机号登录，并验证个人资料页展示全部多标识。
     for identifier in ["zhangsan", "zhangsan@corp.io", "13800138000"] {
         let mut browser = Browser {
             router: running.http().unwrap(),
@@ -137,7 +137,7 @@ async fn custom_business_account_contract_parity_without_fly_users() {
         assert!(profile.html.contains("张三"));
     }
 
-    // 3. 验证 UsersResource 与 MembersResource 的 JSON `id` 字段为字符串（保护雪花 ID 精度）。
+    // 验证 UsersResource 与 MembersResource 的 JSON `id` 字段为字符串（保护雪花 ID 精度）。
     let shared_service = accounts.service().unwrap();
     let viewer = Viewer::authenticated(SNOWFLAKE_EMP_ID.to_string())
         .with_guard("user")
@@ -168,7 +168,7 @@ async fn custom_business_account_contract_parity_without_fly_users() {
         "MembersResource JSON id must be a string"
     );
 
-    // 4. 验证审计日志 resolve_actor_names 经 AccountAdmin 契约解析操作人姓名，不查 fly_users。
+    // 验证审计日志 resolve_actor_names 经 AccountAdmin 契约解析操作人姓名，不查 fly_users。
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,

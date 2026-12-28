@@ -1,4 +1,4 @@
-//! Fly 账户表接 JSON 两步登录：`FlyTwoFactor::login` 做密码一步，`FlyTwoFactor::verify` 做第二步，第二步与网页挑战页共用账户行上的失败计数；应用不必另写 `AccountError` 到 `AppErr` 的映射。
+//! Fly 账户表接 JSON 两步登录：`FlyTwoFactor::login` 做密码一步，`FlyTwoFactor::verify` 做第二步，第二步与网页挑战页共用失败计数；应用不必另写 `AccountError` 到 `AppErr` 的映射。
 
 use super::FlyAccounts;
 use super::account_error::{DENIED_CODE, UNAVAILABLE_CODE, account_error_of};
@@ -102,8 +102,8 @@ impl FlyTwoFactor {
         }
     }
 
-    /// 第二步：与网页挑战页走同一个 `AccountService::challenge`，失败计在账户行上同一份计数，两个入口合计每账户 300 秒 5 次，验过清零。
-    /// 被改过、过期或账户已变的 challenge 401 `invalid_login_challenge`，码不符或重放 401 `invalid_two_factor`，满额 429 `rate_limited`；打开 challenge 之后的 401 与 429 同 auth `PendingLogin::verify` 各发一个 `AuthEvent`。
+    /// 第二步：与网页挑战页走同一个 `AccountService::challenge`，两个入口的失败合计在账户 service 的同一份计数里，验过清零。
+    /// 被改过、过期或账户已变的 challenge 401 `invalid_login_challenge`，码不符或重放 401 `invalid_two_factor`，账户 service 限流时 429 `rate_limited`；打开 challenge 之后的 401 与 429 同 auth `PendingLogin::verify` 各发一个 `AuthEvent`。
     pub async fn verify(&self, challenge: &str, code: &str) -> Result<AuthPrincipal, AppErr> {
         let pending = self.two_factor_login()?.open(challenge)?;
         let verified = self.check(&pending, code).await;

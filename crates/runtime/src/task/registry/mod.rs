@@ -314,7 +314,7 @@ impl Registry {
         entries.get(&kind)?.runner.business_failure(error)
     }
 
-    /// 解析 Cron 模板对应的本地声明信息；传入别名时 `CronTarget::name` 统一归一化为主名称。
+    /// 解析 Cron 模板对应的本地声明信息；传入别名时 `CronTarget::name` 归一化为主名称。
     pub fn cron_target(&self, kind: u64, name: &str, version: u32) -> Option<CronTarget> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let entry = entries.get(&kind)?;

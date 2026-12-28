@@ -131,7 +131,7 @@ async fn carry_turn_auth_caches_deduplicates_across_spawned_task_and_isolates_tu
     let mut h = setup_fly_harness().await;
     let paths: Vec<String> = (0..6).map(|i| format!("/t/acme/page-{i}")).collect();
 
-    // Turn 1: pre-warm on parent task, then run checks on a spawned Tokio task via carry_turn_auth_caches.
+    // Turn 1：先在父任务预热，再经 carry_turn_auth_caches 在 spawn 出的 Tokio 任务里检查。
     h.counts.reset();
     with_turn_auth_caches(async {
         assert!(
@@ -193,7 +193,7 @@ async fn carry_turn_auth_caches_deduplicates_across_spawned_task_and_isolates_tu
         "separate turn must start with a fresh cache"
     );
 
-    // Outside any turn scope (e.g. WS periodic revalidation): no turn cache is used.
+    // 回合作用域之外（如 WS 周期性复验）：不使用回合缓存。
     h.counts.reset();
     assert!(
         h.accounts
@@ -221,7 +221,7 @@ async fn carry_turn_auth_caches_deduplicates_across_spawned_task_and_isolates_tu
 async fn intra_turn_write_invalidation_exposes_revoked_membership_and_session_immediately() {
     let mut h = setup_fly_harness().await;
 
-    // 1. Revoking tenant membership inside a spawned task within the same turn invalidates the turn cache.
+    // 同一回合内在 spawn 出的任务里撤销租户成员资格，会让回合缓存失效。
     with_turn_auth_caches(async {
         assert!(
             h.accounts
@@ -253,7 +253,7 @@ async fn intra_turn_write_invalidation_exposes_revoked_membership_and_session_im
     })
     .await;
 
-    // Re-add membership so we can test session revocation within a single turn.
+    // 加回成员资格，以便测试单个回合内的会话撤销。
     h.accounts
         .admin()
         .unwrap()
@@ -261,7 +261,7 @@ async fn intra_turn_write_invalidation_exposes_revoked_membership_and_session_im
         .await
         .unwrap();
 
-    // 2. Revoking auth session inside a turn invalidates both request_cache and viewer_identity immediately.
+    // 回合内撤销认证会话，request_cache 与 viewer_identity 立即失效。
     with_turn_auth_caches(async {
         assert!(
             h.accounts

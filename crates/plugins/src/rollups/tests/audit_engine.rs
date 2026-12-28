@@ -1,4 +1,4 @@
-//! K-064、K-065、K-066 回归测试：核对超限切片不可报 clean、按天重建超限保留待办且有界恢复、完成标记按口径版本与工作范围隔离。
+//! 回归测试：核对超限切片不可报 clean、按天重建超限保留待办且有界恢复、完成标记按口径版本与工作范围隔离。
 
 use super::audit_support::{
     FixedClock, StatRollupSpec, insert_raw, parsed_args, read_totals, run_cmd, set_total, setup_db,
@@ -12,7 +12,7 @@ use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// K-064：覆盖全超限、部分超限、真正空日、有差异完整核对，以及 CLI `rollups check` 输出。
+/// 覆盖全超限、部分超限、真正空日、有差异完整核对，以及 CLI `rollups check` 输出。
 #[tokio::test]
 async fn k064_check_range_and_cli_report_unclean_when_oversize_slices_are_skipped() {
     let db = setup_db().await;
@@ -144,7 +144,7 @@ async fn k064_check_range_and_cli_report_unclean_when_oversize_slices_are_skippe
     running.shutdown().await.unwrap();
 }
 
-/// K-065：单片超限后保留待办、单次执行有界不死循环，调大预算恢复且不重写已完成格。
+/// 单片超限后保留待办、单次执行有界不死循环，调大预算恢复且不重写已完成格。
 #[tokio::test]
 async fn k065_oversize_day_keeps_pending_bounded_and_resumes_without_rewriting_done_cells() {
     let db = setup_db().await;
@@ -229,7 +229,7 @@ async fn k065_oversize_day_keeps_pending_bounded_and_resumes_without_rewriting_d
     assert_eq!(status_end.tables[0].rebuild_next, None);
 }
 
-/// K-066：按口径版本和工作范围区分完成标记；覆盖旧重扫标记、旧无作用域标记、重启、同轮并发去重与旧版本拒写。
+/// 按口径版本和工作范围区分完成标记；覆盖旧重扫标记、旧无作用域标记、重启、同轮并发去重与旧版本拒写。
 #[cfg(feature = "cache")]
 #[tokio::test]
 async fn k066_done_days_scoped_by_version_and_work_with_stale_rejection() {

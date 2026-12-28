@@ -19,7 +19,7 @@ const MAX_OPERATION_TIMEOUT: Duration = Duration::from_secs(600);
 const MIN_IDLE_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_IDLE_TIMEOUT: Duration = Duration::from_secs(29 * 60);
 
-/// `[mail.imap]` 强类型配置段，声明 IMAP4rev1 主机、凭据、TLS 护栏、超时与拉取上限。
+/// `[mail.imap]` 强类型配置段，声明 IMAP4rev1 主机、凭据、TLS 模式、超时与拉取上限。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
@@ -34,7 +34,7 @@ pub struct ImapConfig {
     /// IMAP 认证用户名；配置密码或 OAuth2 令牌时必须非空。
     #[config(default = None)]
     pub username: Option<String>,
-    /// IMAP 密码（`LOGIN`），由 `SecretString` 保护，日志与配置检查绝不回显明文。
+    /// IMAP 密码（`LOGIN`），由 `SecretString` 保护，日志与配置检查不回显明文。
     #[serde(default)]
     pub password: Option<SecretString>,
     /// IMAP OAuth2 Bearer 令牌（`AUTHENTICATE XOAUTH2`），与 `password` 互斥。

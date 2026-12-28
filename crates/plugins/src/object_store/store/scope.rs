@@ -304,7 +304,6 @@ impl VersionedDeleter for PrefixedVersionedDeleter {
     }
 }
 
-/// 只读 disk 拒绝所有按版本删除。
 #[derive(Debug)]
 struct ReadOnlyVersionedDeleter;
 

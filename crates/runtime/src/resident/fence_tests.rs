@@ -1,4 +1,4 @@
-//! 属性测试：覆盖 `FenceSource` 边界进位、`u64::MAX` 拒收与严格单调性不变量（对应 fix 6ce58768f）。
+//! 属性测试：覆盖 `FenceSource` 边界进位、`u64::MAX` 拒收与严格单调性不变量。
 
 use super::fence::{FenceSource, MAX_FENCE_LEAD_SECS, SECOND_SHIFT};
 use proptest::prelude::*;

@@ -96,7 +96,7 @@ pub trait LiveComponent: Send + 'static {
         Vec::new()
     }
 
-    /// 接收本页流的元素，与 `info` 同样在页锁内执行；`StreamItem::Reset` 表示中间有元素丢了，组件应重新取快照。
+    /// 接收本页流的元素，与 `info` 同样在页锁内执行。中间有元素丢了时不调用它，浏览器重挂整页，组件在 `mount` 里重新取快照。
     fn on_stream(
         &mut self,
         _item: StreamItem,

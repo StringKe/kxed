@@ -112,14 +112,13 @@ impl TryFrom<Vec<u8>> for Utf8Bytes {
     }
 }
 
-/// WebSocket 关闭帧载荷。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CloseFrame {
     pub code: u16,
     pub reason: Utf8Bytes,
 }
 
-/// 统一 WebSocket 消息枚举（与底层传输实现解耦）。
+/// WebSocket 消息枚举（与底层传输实现解耦）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WsMessage {
     Text(Utf8Bytes),
@@ -129,7 +128,6 @@ pub enum WsMessage {
     Close(Option<CloseFrame>),
 }
 
-/// 统一 WebSocket 错误类型。
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum WsError {

@@ -297,7 +297,7 @@ fn sortable_header_renders_localized_aria_label_with_priority() {
 
 #[tokio::test]
 async fn memory_records_sorts_exact_ints_timestamps_nulls_unicode_and_top_k() {
-    // 1. 精确 64 位大整数（> 2^53）与混合整数/浮点（含 -0.0 / -5.0）。
+    // 精确 64 位大整数（> 2^53）与混合整数/浮点（含 -0.0 / -5.0）。
     let big_rows = vec![
         json!({"id": "c", "n": 9_007_199_254_740_994_i64}),
         json!({"id": "a", "n": 9_007_199_254_740_992_i64}),
@@ -315,7 +315,7 @@ async fn memory_records_sorts_exact_ints_timestamps_nulls_unicode_and_top_k() {
         ["neg_f", "neg_i", "neg_i_f", "a", "b", "c"]
     );
 
-    // 2. RFC-3339 混合小数秒与时区偏移。
+    // RFC-3339 混合小数秒与时区偏移。
     let ts_rows = vec![
         json!({"id": "frac", "ts": "2026-09-05T11:22:33.500Z"}),
         json!({"id": "tz_early", "ts": "2026-09-05T15:00:00+04:00"}),
@@ -328,7 +328,7 @@ async fn memory_records_sorts_exact_ints_timestamps_nulls_unicode_and_top_k() {
         .unwrap();
     assert_eq!(keys(&ts_page), ["tz_early", "exact", "frac", "tz_late"]);
 
-    // 3. 缺失字段与显式 null 等价（页码分页与游标分页一致）。
+    // 缺失字段与显式 null 等价（页码分页与游标分页一致）。
     let null_rows = vec![
         json!({"id": 1, "v": "b"}),
         json!({"id": 2}),
@@ -351,7 +351,7 @@ async fn memory_records_sorts_exact_ints_timestamps_nulls_unicode_and_top_k() {
     assert_eq!(keys(&paged), ["2", "3", "4", "1"]);
     assert_eq!(keys(&cursored), ["2", "3", "4", "1"]);
 
-    // 4. Unicode 大小写无关排序（零分配路径）。
+    // Unicode 大小写无关排序（零分配路径）。
     let uni_rows = vec![
         json!({"id": "1", "s": "beta"}),
         json!({"id": "2", "s": "Äpfel"}),
@@ -364,7 +364,7 @@ async fn memory_records_sorts_exact_ints_timestamps_nulls_unicode_and_top_k() {
         .unwrap();
     assert_eq!(keys(&uni_page), ["3", "1", "2", "4"]);
 
-    // 5. Top-K 局部排序（200 行取第 1 页 10 条）与全量排序一致，且保持平局稳定性。
+    // Top-K 局部排序（200 行取第 1 页 10 条）与全量排序一致，且保持平局稳定性。
     let many: Vec<Value> = (0..200)
         .map(|i| json!({"id": i, "bucket": i % 7, "score": (200 - i) % 13}))
         .collect();
@@ -394,7 +394,7 @@ async fn memory_records_sorts_exact_ints_timestamps_nulls_unicode_and_top_k() {
     assert_eq!(keys(&top_page), &keys(&full_page)[..10]);
     assert_eq!(top_page.total(), Some(200));
 
-    // 6. 单趟 group + multi-sort 一致性。
+    // 单趟 group + multi-sort 一致性。
     let grouped = MemoryRecords::new([
         json!({"id": 1, "team": "b", "rank": 2, "name": "z"}),
         json!({"id": 2, "team": "a", "rank": 1, "name": "b"}),

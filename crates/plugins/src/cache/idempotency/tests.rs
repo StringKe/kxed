@@ -272,7 +272,7 @@ async fn releases_in_flight_on_5xx_and_on_cancelled_future() {
         (StatusCode::OK, Some("false".into()), "ok-2".into())
     );
 
-    // 验证取消 future 后 Drop 守卫释放占坑。
+    // 验证取消 future 后 Drop 守卫释放处理中标记。
     let entered = Arc::new(Notify::new());
     let e = entered.clone();
     let slow_router = Router::new()
@@ -297,7 +297,7 @@ async fn releases_in_flight_on_5xx_and_on_cancelled_future() {
     entered.notified().await;
     task.abort();
     let _ = task.await;
-    // 给 Drop 派生的释放 task 一个调度轮次，随后同 Key 应可重新占坑。
+    // 给 Drop 派生的释放 task 一个调度轮次，随后同 Key 应可重新写入处理中标记。
     tokio::task::yield_now().await;
     let recovered = send(
         &router,

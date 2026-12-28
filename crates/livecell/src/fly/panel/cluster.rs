@@ -31,7 +31,6 @@ pub(super) struct ClusterMeta {
     pub items: Vec<ClusterNavItem>,
 }
 
-/// 声明式业务 Cluster 构建器。
 pub struct Cluster {
     prefix: String,
     label: Label,

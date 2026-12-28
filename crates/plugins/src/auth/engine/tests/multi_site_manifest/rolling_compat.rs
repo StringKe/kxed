@@ -58,7 +58,7 @@ struct OldAckV1 {
     revision: u64,
 }
 
-/// 模拟旧版 Spoke 的 JSON 快照反序列化结构（不含新增的 4 个模板/链接字段）。
+/// 模拟旧版 Spoke 的 JSON 快照反序列化结构（不含模板/链接的 4 个字段）。
 #[derive(Clone, Debug, Deserialize)]
 struct OldDeltaSnapshot {
     #[serde(default)]
@@ -102,7 +102,7 @@ async fn new_hub_accepts_old_spoke_single_frame_register_and_serves_json_delta()
         }],
     };
 
-    // 1. 旧版 Spoke（3 字段回执）通过整帧 call 注册必须成功并落入 kxed_auth_manifests 与 AppRole。
+    // 旧版 Spoke（3 字段回执）通过整帧 call 注册必须成功并落入 kxed_auth_manifests 与 AppRole。
     let ack_v2: OldAckV2 = old_spoke_mesh
         .peer("gw-hub")
         .call(MESH_METHOD_REGISTER_MANIFEST, &old_manifest)
@@ -112,7 +112,7 @@ async fn new_hub_accepts_old_spoke_single_frame_register_and_serves_json_delta()
     assert!(ack_v2.revision > 0);
     assert_eq!(ack_v2.authority_id.as_deref(), Some(hub_auth_id.as_str()));
 
-    // 2. 更早的 2 字段回执旧 Spoke 也能正常解码新 Hub 返回。
+    // 更早的 2 字段回执旧 Spoke 也能正常解码新 Hub 返回。
     let ack_v1: OldAckV1 = old_spoke_mesh
         .peer("gw-hub")
         .call(MESH_METHOD_REGISTER_MANIFEST, &old_manifest)
@@ -129,7 +129,7 @@ async fn new_hub_accepts_old_spoke_single_frame_register_and_serves_json_delta()
     let roles = hub_store.list_entities_by_type("AppRole").await.unwrap();
     assert!(roles.iter().any(|r| r.uid.id() == "gw-okcall:agent"));
 
-    // 3. 伪造其他应用 app_slug 仍必须被拒绝。
+    // 伪造其他应用 app_slug 仍必须被拒绝。
     let mut rng = crate::proptest_support::Rng::new(0x8bf4_f3e2);
     let mut forged = old_manifest;
     for _ in 0..12 {
@@ -150,7 +150,7 @@ async fn new_hub_accepts_old_spoke_single_frame_register_and_serves_json_delta()
         roles
     );
 
-    // 4. 新 Hub 导出的 JSON 快照（含新模板字段）可被旧版 Spoke 无损反序列化，不破坏存量授权。
+    // 新 Hub 导出的 JSON 快照（含模板字段）可被旧版 Spoke 反序列化，不破坏存量授权。
     let actor = Actor::new("AdminUser", "root").unwrap();
     let emp = EntityUid::new("Employee", "e1").unwrap();
     hub_store
@@ -193,7 +193,7 @@ async fn new_spoke_falls_back_to_single_frame_call_when_hub_is_old() {
         }],
     };
 
-    // 场景 A：旧 Hub 返回 3 字段 OldAckV2（无 register_stream 处理器）。
+    // 旧 Hub 返回 3 字段 OldAckV2（无 register_stream 处理器）。
     let ((_old_hub_mesh, old_hub_reg), (spoke_mesh_v2, _)) =
         test_mesh_loopback_pair("gw-hub", "gw-game");
     let received_v2 = Arc::new(AtomicUsize::new(0));
@@ -227,7 +227,7 @@ async fn new_spoke_falls_back_to_single_frame_call_when_hub_is_old() {
     assert!(spoke_v2.is_manifest_registered());
     assert_eq!(received_v2.load(Ordering::SeqCst), 1);
 
-    // 场景 B：更旧 Hub 返回 2 字段 OldAckV1（无 authority_id，无 register_stream）。
+    // 更旧 Hub 返回 2 字段 OldAckV1（无 authority_id，无 register_stream）。
     let ((_old_hub_mesh_v1, old_hub_reg_v1), (spoke_mesh_v1, _)) =
         test_mesh_loopback_pair("gw-hub", "gw-game");
     old_hub_reg_v1.register_call(

@@ -189,7 +189,7 @@ async fn unknown_pinned_tags_are_retryable_then_remountable() {
     )
     .await;
 
-    // 视图未验证满 gone_grace：缺席 tag 只能是可重试的 503，绝不洗成重挂。
+    // 视图未验证满 gone_grace：缺席 tag 只能是可重试的 503，不能改判为重挂。
     let ghost = format!("{}0123456789abcdef0123456789abcdef", "a1a2a3a4a5a6a7a8");
     let unsettled = post_message(running.http, &event_body(&ghost, "conn", "csrf", 7)).await;
     assert_eq!(unsettled.status, 503, "{}", unsettled.body);

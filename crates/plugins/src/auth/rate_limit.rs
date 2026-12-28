@@ -70,22 +70,18 @@ impl AuthRateQuotas {
         with_saturated_pass(quota: RateQuota) => saturated_pass = quota;
     }
 
-    /// 读取来源维配额。
     pub fn source(&self) -> &RateQuota {
         &self.source
     }
 
-    /// 读取同源+标识维配额。
     pub fn identifier_from_source(&self) -> &RateQuota {
         &self.identifier_from_source
     }
 
-    /// 读取标识全局维配额。
     pub fn identifier(&self) -> &RateQuota {
         &self.identifier
     }
 
-    /// 读取未知标识维配额。
     pub fn unknown_identifier(&self) -> &RateQuota {
         &self.unknown_identifier
     }
@@ -120,7 +116,6 @@ impl AuthRateLimiter {
         self
     }
 
-    /// 读取当前生效的配额集。
     pub fn quotas(&self) -> &AuthRateQuotas {
         &self.quotas
     }

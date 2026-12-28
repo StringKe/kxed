@@ -77,7 +77,8 @@ impl PreparedField<'_> {
         self.control_attributes_at(target, kind.into())
     }
 
-    /// `control_attributes_for` 的变体，`path` 已经由集合的 `ItemPaths` 换成条目身份，不再经 `resolve_target` 逐行扫整个数组。
+    /// `control_attributes_for` 的变体。`path` 已由集合的 `ItemPaths` 换成条目身份，
+    /// 这里跳过 `resolve_target`，避免逐行扫整个数组。
     pub(crate) fn control_attributes_for_resolved(&self, path: &str) -> AttrBag {
         self.control_attributes_at(format!("field:{path}"), Readonly::Attribute)
     }
@@ -132,7 +133,6 @@ impl PreparedField<'_> {
         apply_attrs(attributes, &self.field.extra_input_attributes, &ctx)
     }
 
-    /// 规则声明的约束属性。
     fn rule_attributes(&self, mut attributes: AttrBag) -> AttrBag {
         for rule in &self.field.rules {
             for (name, value) in rule.html_attributes() {

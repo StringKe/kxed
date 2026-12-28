@@ -1,4 +1,4 @@
-//! Wire 增量更新协议与水合清单（C4 JS 安全 `u32` 模板 ID + C6 JSON/postcard 双帧解耦）。
+//! Wire 增量更新协议与水合清单（JS 安全 `u32` 模板 ID + JSON/postcard 双帧解耦）。
 
 use crate::block::{ListKey, WireTemplateId};
 use serde::{Deserialize, Serialize};
@@ -109,7 +109,7 @@ pub struct JsonPatchFrame {
     pub ops: Vec<PatchOp>,
 }
 
-/// `postcard` 二进制传输帧：非自描述格式，**严禁**使用 `skip_serializing_if`（空 `Vec` 仅占 1 字节 `0x00`）。
+/// `postcard` 二进制传输帧：非自描述格式，不能使用 `skip_serializing_if`（空 `Vec` 仅占 1 字节 `0x00`）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BinaryPatchFrame {
     pub base_seq: u32,

@@ -75,7 +75,7 @@ pub struct VersionSummary {
     pub tags: Vec<String>,
 }
 
-/// 快照中单个字段的值；敏感字段用 `Redacted` 表达，绝不携带明文。
+/// 快照中单个字段的值；敏感字段用 `Redacted` 表达，不携带明文。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum VersionFieldValue {

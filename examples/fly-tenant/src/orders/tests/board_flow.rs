@@ -118,7 +118,7 @@ fn shipping_the_same_order_twice_at_once_succeeds_once_and_answers_409_order_shi
     });
 }
 
-/// `orders.ship` 与 `orders.cancel` 默认挂载到 `/_rpc`，无凭据的请求按 401 拒绝，带凭据的请求照常按 role 与 `OrderPolicy` 判定。
+/// `orders.ship` 与 `orders.cancel` 默认挂载到 `/_rpc`，无凭据按 401 拒绝，带凭据照常按 role 与 `TenantAuthorizer` 判定。
 #[test]
 fn the_ship_procedure_needs_a_token_on_the_rpc_endpoint() {
     runtime().block_on(async {

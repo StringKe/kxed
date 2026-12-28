@@ -22,7 +22,7 @@ use sea_orm::sea_query::TableCreateStatement;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr};
 
 /// 统一承载直接连接（`DatabaseConnection` / `DatabaseTransaction`）与迁移管理器（`SchemaManager`），
-/// 供 [`create_table_with_options`] 与 [`ensure_tiflash_replica`] 零样板直接调用。
+/// 供 [`create_table_with_options`] 与 [`ensure_tiflash_replica`] 直接调用。
 pub trait TiDbMigrationTarget: Sync {
     type Conn: ConnectionTrait + Sync;
 

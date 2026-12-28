@@ -19,7 +19,7 @@ pub struct IpConfig {
     pub update: IpUpdateConfig,
 }
 
-/// MMDB 后台自动下载配置；`url` 为空时不启用后台更新，且按敏感凭据脱敏保护。
+/// MMDB 后台自动下载配置。`url` 按敏感凭据脱敏，为空时不启用后台更新。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]

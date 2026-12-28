@@ -30,7 +30,6 @@ use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFi
 use std::sync::Arc;
 use verdict::{decode_ticket, owner_verdict};
 
-/// 上传路由收到的是哪一种请求。
 #[derive(Clone, Copy)]
 pub(super) enum Incoming {
     File,
@@ -200,7 +199,7 @@ async fn forwarded_upload(
     commit(forward, node, ticket, uploaded, viewer, cleanup).await
 }
 
-/// 读 body 与 handler 段：预算在读 body 之前预留，handler 写下的文件经 cleanup 的槽位兜底删除。
+/// 读 body 与 handler 段：预算在读 body 之前预留，handler 写下的文件记入 cleanup 的槽位，200 发出前退出则删除。
 async fn written(
     runtime: &LivecellRuntime,
     tasks: &UploadTasks,

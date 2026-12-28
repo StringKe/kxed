@@ -1,5 +1,5 @@
 //! 本租户成员页：列表、按用户名加入已有账户、改角色与移出租户。
-//! 授权判定纯调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageMembers`），不再内置 `TenantRoles` / `ManagerGuard`。
+//! 授权判定调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageMembers`）。
 
 mod contract;
 mod ops;

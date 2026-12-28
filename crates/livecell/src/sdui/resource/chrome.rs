@@ -85,25 +85,21 @@ impl ResourcePage {
         self
     }
 
-    /// 隐藏默认页头。
     pub fn without_header(mut self) -> Self {
         self.header_override = Some(None);
         self
     }
 
-    /// 清空并替换页头动作区。
     pub fn replace_actions<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
         self.actions = vec![SchemaNode::from(slot.into_schema_slot())];
         self
     }
 
-    /// 清空页头动作区。
     pub fn clear_actions(mut self) -> Self {
         self.actions.clear();
         self
     }
 
-    /// 在页头动作区前方插入自定义内容。
     pub fn prepend_actions<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
         self.actions
             .insert(0, SchemaNode::from(slot.into_schema_slot()));
@@ -130,7 +126,6 @@ impl ResourcePage {
         self
     }
 
-    /// 设置页面底部区块。
     pub fn footer<M>(mut self, slot: impl IntoSchemaSlot<M>) -> Self {
         self.footer = Some(slot.into_schema_slot());
         self

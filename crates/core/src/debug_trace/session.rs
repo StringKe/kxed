@@ -191,7 +191,6 @@ impl DebugTraceSession {
         guard.spans.push(span);
     }
 
-    /// 写入一条请求作用域内的日志记录。
     pub fn push_log(&self, mut log: TraceLogRecord) {
         log.message = truncate_text(&log.message, 1024);
         log.fields = redact_fields(log.fields);
@@ -311,7 +310,7 @@ pub fn record(entry: TraceEntry) {
     }
 }
 
-/// 惰性构造并写入一条插件事件：关闭态绝不调用闭包，实现零字符串格式化与零堆分配。
+/// 惰性构造并写入一条插件事件：关闭态不调用闭包，不做字符串格式化与堆分配。
 #[inline]
 pub fn record_with(build: impl FnOnce() -> TraceEntry) {
     if let Some(session) = current_session() {

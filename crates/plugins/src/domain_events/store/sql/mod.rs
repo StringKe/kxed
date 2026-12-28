@@ -56,7 +56,6 @@ impl SqlDomainEventStore {
         self.with_tables(DomainEventTables::with_prefix(prefix.as_ref())?)
     }
 
-    /// 返回当前生效的物理表名配置。
     pub fn tables(&self) -> &DomainEventTables {
         &self.tables
     }
@@ -91,7 +90,7 @@ impl SqlDomainEventStore {
         Self::migrate_with_tables(&self.db, &self.tables).await
     }
 
-    /// 探测三张托管表、列与同键顺序索引是否就绪（只读检查，绝不在启动期执行 DDL）。
+    /// 探测三张托管表、列与同键顺序索引是否就绪（只读检查，不在启动期执行 DDL）。
     pub async fn check_tables(&self) -> Result<(), DomainEventError> {
         for sql in probes(&self.tables) {
             self.db

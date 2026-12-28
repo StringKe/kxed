@@ -1,6 +1,5 @@
 //! 全量活跃 ISO 4217 标准币种与常见稳定币静态元数据表（严格按代码 ASCII 升序排列，支持二分查找）。
 
-/// 内置币种静态元数据。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CurrencyMeta {
     pub(crate) code: &'static str,

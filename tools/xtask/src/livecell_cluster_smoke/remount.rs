@@ -73,7 +73,7 @@ pub fn assert_remount_restores_form_state(
     Ok((remounted, message["revision"].as_u64().unwrap_or_default()))
 }
 
-/// 同一个 `(page, event_id)` 再发一次必须回放同一份产物：浏览器在命令超时后重发时不能每次都净铸一个新 page，否则 max_pages_per_session 很快耗尽。
+/// 同一个 `(page, event_id)` 再发一次必须回放同一份产物：浏览器在命令超时后重发时不能每次都新建一个 page，否则 max_pages_per_session 很快耗尽。
 pub fn assert_remount_replay_is_idempotent(
     port: u16,
     page: &MountedPage,

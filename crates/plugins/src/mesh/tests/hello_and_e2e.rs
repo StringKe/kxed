@@ -209,8 +209,8 @@ fn e2e_negotiation_three_state_matrix_and_per_peer_override() {
 async fn handshake_required_vs_off_returns_capability_mismatch_and_honors_per_peer_override() {
     let psk = SecretString::from(PSK_PRIMARY.to_owned());
 
-    // 1. 服务端 Required、客户端 Off -> 服务端返回 HelloReject { code: CapabilityMismatch }。
-    // 2. 服务端 Off、客户端 Required -> 服务端返回 HelloReject { code: CapabilityMismatch }。
+    // 服务端 Required、客户端 Off -> 服务端返回 HelloReject { code: CapabilityMismatch }。
+    // 服务端 Off、客户端 Required -> 服务端返回 HelloReject { code: CapabilityMismatch }。
     for (server_mode, client_mode) in [
         (MeshE2eMode::Required, MeshE2eMode::Off),
         (MeshE2eMode::Off, MeshE2eMode::Required),
@@ -291,7 +291,7 @@ async fn handshake_required_vs_off_returns_capability_mismatch_and_honors_per_pe
         handle.shutdown(Duration::from_secs(1)).await;
     }
 
-    // 3. 全局 Required 但对端 per-peer 覆盖为 Off，与对端 Off 正常完成明文握手并注册会话。
+    // 全局 Required 但对端 per-peer 覆盖为 Off，与对端 Off 正常完成明文握手并注册会话。
     let server_registry = Arc::new(MeshRegistry::new());
     let server_cfg = Arc::new(MeshConfig {
         enabled: true,

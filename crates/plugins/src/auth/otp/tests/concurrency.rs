@@ -317,7 +317,7 @@ async fn lease_expiry_stale_save_does_not_resurrect_consumed_otp() {
         .await
         .unwrap();
 
-    // 实例 A 恢复后尝试写回 attempts+1：compare_and_swap 检测到原值已被消费，必须失败且不得复活记录。
+    // 实例 A 恢复后尝试写回 attempts+1：compare_and_swap 检测到原值已被消费，必须失败且不能让记录重新出现。
     resume_tx.send(()).unwrap();
     assert!(matches!(stale_task.await.unwrap(), Err(OtpError::Busy)));
     assert!(

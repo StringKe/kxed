@@ -7,7 +7,7 @@ use serde_json::Value;
 #[tokio::test]
 async fn device_code_flow_handles_pending_slow_down_approve_and_single_use() {
     let h = build_harness(None, |_| {}).await;
-    // 1. 客户端请求设备授权
+    // 客户端请求设备授权
     let (st, _, body) = send_form(
         &h.router,
         "/oauth2/device_authorization",
@@ -27,7 +27,7 @@ async fn device_code_flow_handles_pending_slow_down_approve_and_single_use() {
             .contains(user_code)
     );
 
-    // 2. 首次轮询返回 authorization_pending
+    // 首次轮询返回 authorization_pending
     let (st, _, body) = send_form(
         &h.router,
         "/oauth2/token",
@@ -44,7 +44,7 @@ async fn device_code_flow_handles_pending_slow_down_approve_and_single_use() {
         "authorization_pending"
     );
 
-    // 3. 立即再次轮询触发 slow_down 退避
+    // 立即再次轮询触发 slow_down 退避
     let (st, _, body) = send_form(
         &h.router,
         "/oauth2/token",
@@ -61,7 +61,7 @@ async fn device_code_flow_handles_pending_slow_down_approve_and_single_use() {
         "slow_down"
     );
 
-    // 4. 用户打开设备验证页并输入无连字符小写的 user_code 批准
+    // 用户打开设备验证页并输入无连字符小写的 user_code 批准
     let (st, headers, html) = send_get(
         &h.router,
         &format!("/oauth2/device?user_code={user_code}"),
@@ -94,7 +94,7 @@ async fn device_code_flow_handles_pending_slow_down_approve_and_single_use() {
     assert_eq!(st, StatusCode::OK);
     assert!(body.contains("Device Approved"));
 
-    // 5. 并发 6 协程兑换已批准 device_code：严格仅 1 次成功，其余返 expired_token
+    // 并发 6 协程兑换已批准 device_code：严格仅 1 次成功，其余返 expired_token
     let mut handles = Vec::new();
     for _ in 0..6 {
         let router = h.router.clone();

@@ -281,7 +281,7 @@ impl IdentityService {
             return Err(IdentityError::TenantSuspended);
         }
 
-        // 半程滑动续期（绝不越过 `absolute_expires_at`）+ `last_seen_at` 节流更新。
+        // 半程滑动续期（不越过 `absolute_expires_at`）+ `last_seen_at` 节流更新。
         let policy = self.session_policy_for_realm(&pair.user.realm_id);
         let (idle_secs, renew_pct, throttle_secs) = match pair.session.session_kind {
             SessionKind::AppDevice => (

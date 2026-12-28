@@ -40,7 +40,7 @@ impl PlacementState {
         }
     }
 
-    /// 测试专用：相对当前视图发布单成员健康视图并立即续期租约，确保连续调用正常推进 epoch。
+    /// 测试专用：相对当前视图发布单成员健康视图并立即续期租约，使连续调用正常推进 epoch。
     pub(crate) fn publish_single(&self, local: NodeId, candidate: NodeId) {
         let now = Instant::now();
         let view = PlacementView::build(local, &self.view(), &[(candidate, 1)], false, now, now);
@@ -188,7 +188,7 @@ fn recent_rolls_the_last_digests_newest_first() {
     assert_eq!(v3.recent()[1], v1.digest());
 }
 
-/// `DegradedReason` 各变体与指标编码索引一一对应，确保导出文本与快照往返一致。
+/// `DegradedReason` 各变体与指标编码索引一一对应，导出文本与快照往返一致。
 #[test]
 fn every_degraded_reason_survives_the_metric_round_trip() {
     use crate::fabric::DegradedReason;

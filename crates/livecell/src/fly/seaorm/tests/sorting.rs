@@ -51,7 +51,7 @@ pub(super) async fn multi_sort_dedup_and_sql_perf(db: &DatabaseConnection) {
         );
     }
 
-    // 1. 多列排序（displayName ASC, score DESC -> tiebreaker id DESC）同时验证 page 与 cursor 一致。
+    // 多列排序（displayName ASC, score DESC -> tiebreaker id DESC）同时验证 page 与 cursor 一致。
     // id 递增：ids[2] > ids[1]，相同 ("A", 30) 按 id DESC 排，所以 2 在 1 前。
     let expected_multi = [2, 1, 0, 3, 4].map(|i| ids[i].clone());
     let multi_page_query = TableQuery::new()
@@ -101,7 +101,7 @@ pub(super) async fn multi_sort_dedup_and_sql_perf(db: &DatabaseConnection) {
     }
     assert_eq!(walked, expected_multi);
 
-    // 2. 非空同向多列游标（score DESC + tiebreaker id DESC）第二页走行值比较且不含 IS NULL。
+    // 非空同向多列游标（score DESC + tiebreaker id DESC）第二页走行值比较且不含 IS NULL。
     let mut tuple_query = TableQuery::new()
         .with_sort(TableSort::descending("score"))
         .cursor_pagination()
@@ -121,7 +121,7 @@ pub(super) async fn multi_sort_dedup_and_sql_perf(db: &DatabaseConnection) {
         "同向非空多列游标应使用行值比较: {upper}"
     );
 
-    // 3. 按主键 id DESC 排序：不重复追加主键 ORDER BY，游标翻页往返准确。
+    // 按主键 id DESC 排序：不重复追加主键 ORDER BY，游标翻页往返准确。
     let mut pk_query = TableQuery::new()
         .with_sort(TableSort::descending("id"))
         .cursor_pagination()
@@ -146,7 +146,7 @@ pub(super) async fn multi_sort_dedup_and_sql_perf(db: &DatabaseConnection) {
     let back = store.list(&member, &pk_query).await.unwrap();
     assert_eq!(keys(&back), keys(&pk1));
 
-    // 4. PaginationMode::Simple 跳过 COUNT(*)，用 limit+1 准确判定 has_more。
+    // PaginationMode::Simple 跳过 COUNT(*)，用 limit+1 准确判定 has_more。
     statements.lock().unwrap().clear();
     let simple_p1 = store
         .list(
@@ -188,7 +188,7 @@ pub(super) async fn multi_sort_dedup_and_sql_perf(db: &DatabaseConnection) {
     assert!(!simple_p2.has_more());
     assert_eq!(keys(&simple_p2), [ids[1].clone(), ids[0].clone()]);
 
-    // 5. SeaOrmStore::with_default_sort_desc 在 page / Simple / cursor 下统一生效，且可被显式排序或禁用覆写。
+    // SeaOrmStore::with_default_sort_desc 在 page / Simple / cursor 下都生效，且可被显式排序或禁用覆写。
     let defaulted = store.clone().with_default_sort_desc(note::Column::Score);
     let expected_score_desc = [
         ids[2].clone(),
@@ -259,7 +259,7 @@ pub(super) async fn multi_sort_dedup_and_sql_perf(db: &DatabaseConnection) {
         .unwrap();
     assert_eq!(keys(&disabled), ids);
 
-    // 6. SeaOrmStore::paginate_query 支持 PaginationMode::Simple 跳过 COUNT(*) 并正确返回 has_more。
+    // SeaOrmStore::paginate_query 支持 PaginationMode::Simple 跳过 COUNT(*) 并正确返回 has_more。
     let base_select = {
         use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
         note::Entity::find()

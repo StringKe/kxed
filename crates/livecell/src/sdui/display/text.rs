@@ -1,4 +1,4 @@
-//! TextBlock：排版文本，自定义页面用它取字号档、次要色与字重，不再写内联样式。
+//! TextBlock：排版文本，自定义页面用它取字号档、次要色与字重，不用写内联样式。
 
 use super::display_style;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, Size};

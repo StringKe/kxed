@@ -1,5 +1,5 @@
-//! 集群节点间统一安全 TCP 帧传输底座（Noise NNpsk0 + AES-256-GCM record 层 + 长度前缀帧 + 对等连接池）。
-//! 供 `kxed-runtime::fabric` 与 `kxed-plugins::consensus` 共同复用，消除平行手写 TCP 帧协议与连接池。
+//! 集群节点间的加密 TCP 帧传输（Noise NNpsk0 + AES-256-GCM record 层 + 长度前缀帧 + 对等连接池）。
+//! 供 `kxed-runtime::fabric` 与 `kxed-plugins::consensus` 共用。
 
 mod cipher;
 mod handshake;
@@ -167,7 +167,6 @@ mod tests {
             .unwrap();
         assert_eq!(&r2[..], b"echo:world");
 
-        // 错误 PSK 必须被拒绝
         let bad_pool = PeerStreamPool::new(profile, PskKeyring::single(bad_key), 1024);
         let err = bad_pool
             .request(2u64, addr, b"rogue", std::time::Duration::from_secs(2))

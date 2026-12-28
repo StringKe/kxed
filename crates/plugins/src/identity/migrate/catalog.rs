@@ -40,7 +40,6 @@ pub(super) async fn table_columns(
     Ok(cols)
 }
 
-/// 判断目标物理表是否已存在。
 pub(super) async fn is_table_present(
     conn: &impl ConnectionTrait,
     dialect: SqlDialect,

@@ -11,7 +11,6 @@ use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
 
-/// SeaORM 强类型导入策略。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SeaOrmImportStrategy {
@@ -69,7 +68,7 @@ where
     E::Model: IntoActiveModel<E::ActiveModel>,
     E::ActiveModel: ActiveModelTrait<Entity = E> + Send,
 {
-    /// 将强类型行转为待插入的 `ActiveModel`（必须使用传入的可信 `tenant`，绝不信任表内伪造租户列）。
+    /// 将强类型行转为待插入的 `ActiveModel`（必须使用传入的可信 `tenant`，不能信任表内伪造租户列）。
     fn build_insert(&self, item: &T, tenant: Option<&TenantId>) -> Result<E::ActiveModel, String>;
 
     /// 在当前事务内按可信租户与唯一业务键查找已有记录（`Upsert` / `UpdateOnly` 时调用）。

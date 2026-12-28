@@ -3,7 +3,6 @@ use super::radix::IdAlphabet;
 
 /// 短码允许的默认最小长度。
 pub const MIN_SHORT_CODE_LEN: usize = 6;
-/// 未指定长度时采用的默认短码长度。
 pub const DEFAULT_SHORT_CODE_LEN: usize = 8;
 /// 短码允许的最大长度，控制单次生成缓冲区上限。
 pub const MAX_SHORT_CODE_LEN: usize = 32;
@@ -82,7 +81,6 @@ impl ShortCodeOptions {
         ]
     );
 
-    /// 从有效字符表中剔除指定字符。
     pub fn with_excluded_chars(mut self, chars: impl Into<String>) -> Self {
         self.excluded_chars = chars.into();
         self
@@ -128,7 +126,6 @@ macro_rules! const_usize_getters {
 }
 
 impl ShortCodeGenerator {
-    /// 校验配置并构建短码生成器。
     pub fn new(options: ShortCodeOptions) -> Result<Self, IdError> {
         check_len(options.max_length, 1, MAX_SHORT_CODE_LEN)?;
         check_len(options.min_length, 1, options.max_length)?;
@@ -174,7 +171,6 @@ impl ShortCodeGenerator {
         (max_length, "返回允许的最大短码长度。"),
     );
 
-    /// 返回可选业务前缀。
     pub fn prefix(&self) -> Option<&str> {
         self.options.prefix.as_deref()
     }
@@ -280,7 +276,6 @@ pub fn random_short_code(length: usize) -> Result<String, IdError> {
     ShortCodeOptions::new(length).generate()
 }
 
-/// 按自定义配置生成一条随机短码。
 pub fn random_short_code_with(options: &ShortCodeOptions) -> Result<String, IdError> {
     options.generate()
 }

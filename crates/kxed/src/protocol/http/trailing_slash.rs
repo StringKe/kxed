@@ -218,7 +218,7 @@ mod tests {
         assert_eq!(r.status(), StatusCode::PERMANENT_REDIRECT);
         assert_eq!(r.headers().get(LOCATION).unwrap(), "/users?p=2");
 
-        // Property check：多前导斜杠与反斜杠伪装目标主机绝不产生协议相对 `//evil.com` 或 `/\evil.com`。
+        // Property check：多前导斜杠与反斜杠伪装目标主机不产生协议相对 `//evil.com` 或 `/\evil.com`。
         for raw in [
             "//evil.com/",
             "///evil.com/a/",

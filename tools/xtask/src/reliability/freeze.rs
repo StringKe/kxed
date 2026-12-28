@@ -1,4 +1,5 @@
-//! 冻结前确认进程已停住在 Linux 上读 `/proc/<pid>/stat`，写锁探测在 Linux 上跑的是另一套 `fcntl` 常量，macOS 开发机都验证不到；后面的场景经 `TestCluster::stop` 与 xtask 的冻结依赖它，所以可靠性阶段先在 Linux 上编译并运行它的用例。
+//! 发出 SIGSTOP 后确认进程已停住，在 Linux 上读的是 `/proc/<pid>/stat`，写锁探测在 Linux 上用另一套 `fcntl` 常量，
+//! 这两处在 macOS 开发机上都验证不到。后面的场景经 `TestCluster::stop` 与 xtask 的冻结依赖这套代码，所以可靠性阶段先在 Linux 上编译并运行它的用例。
 
 use crate::support::{self, evidence::Evidence};
 use anyhow::Result;

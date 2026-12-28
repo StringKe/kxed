@@ -1,4 +1,4 @@
-//! 属性测试：覆盖主密钥弱密钥拦截、错误脱敏与 `previous_keys` 旧密钥零停机轮换（对应 fix 6422ab1d4）。
+//! 属性测试：覆盖主密钥弱密钥拦截、错误脱敏与 `previous_keys` 旧密钥零停机轮换。
 
 use super::{AppConfig, AppKey, Crypto, MIN_APP_KEY_BYTES};
 use crate::ctx::AppCtxCrypto;
@@ -155,7 +155,7 @@ fn app_ctx_exposes_app_key_and_keyring_with_secret_round_trip_and_rotation() {
         Some("app_key_missing")
     );
 
-    // 经 ConfigRepository 加载的主密钥与轮换旧密钥可通过 AppCtx 直接获取，并与 encrypt_secret/decrypt_secret 闭环配合。
+    // 经 ConfigRepository 加载的主密钥与轮换前密钥可从 AppCtx 取得，并能用于 encrypt_secret/decrypt_secret。
     let repo = ConfigLoader::testing()
         .with_override("app.key", new_b64.as_str())
         .unwrap()

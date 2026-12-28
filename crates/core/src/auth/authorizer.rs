@@ -128,7 +128,6 @@ impl FilterRequest {
     }
 }
 
-/// 授权拒绝的结构化原因。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum DenyReason {
@@ -229,7 +228,6 @@ impl AuthzDecision {
     }
 }
 
-/// 授权契约错误类型。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AuthzError {

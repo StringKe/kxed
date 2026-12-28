@@ -1,5 +1,5 @@
 //! 非 URL 筛选值（如大批量账号/ID 文本框）的短句柄快照仓：
-//! URL 只携带 32 字符句柄 `<表>_fref=<token>`，使翻页、排序、浏览器回退与导出均能无缝携带同一批超大条件，同时避免 414 URI Too Long。
+//! URL 只携带 32 字符句柄 `<表>_fref=<token>`，翻页、排序、浏览器回退与导出都能带着同一批超大条件，也避免 414 URI Too Long。
 //! 每条快照绑定 `(viewer_scope, table)`，跨用户或跨租户不可读取；过期或缺失时由调用方（如导出）执行 fail-closed 拒绝。
 
 use serde_json::Value;

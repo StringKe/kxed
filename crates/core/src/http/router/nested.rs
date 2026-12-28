@@ -1,4 +1,4 @@
-//! 嵌套子路由自定义兜底表、路径参数累加合并与 HEAD 响应体统一剥离。
+//! 嵌套子路由的自定义 fallback 表、路径参数累加合并与 HEAD 响应体剥离。
 
 use super::super::body::{Body, MatchedPath, OriginalUri, Request, Response};
 use super::super::extract::PathParams;

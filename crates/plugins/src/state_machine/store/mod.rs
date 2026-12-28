@@ -61,7 +61,6 @@ use thiserror::Error;
 /// Object-safe 异步存储返回类型，供运行时以 `Arc<dyn StateMachineStore>` 持有任意适配器。
 pub type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// 存储适配器层错误类型。
 #[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum StoreError {
@@ -119,7 +118,6 @@ pub struct TransitionRecord {
     pub occurred_at_unix_ms: i64,
 }
 
-/// 创建实例的结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CreateResult {
     Created(MachineRecord),
@@ -137,14 +135,14 @@ pub struct CommitRequest {
 /// 原子 CAS 提交结果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommitResult {
-    /// 写入成功。
     Committed(MachineRecord),
     /// 命中幂等键，返回已存在的历史转移记录。
     IdempotentReplay(TransitionRecord),
-    /// 实例不存在。
     NotFound,
     /// 乐观锁版本冲突，附带当前实际版本。
-    VersionConflict { actual: u64 },
+    VersionConflict {
+        actual: u64,
+    },
 }
 
 /// 转移历史查询条件（按版本号倒序返回，最新在前）。
@@ -157,7 +155,6 @@ pub struct HistoryQuery {
 }
 
 impl HistoryQuery {
-    /// 构造默认历史查询条件。
     pub fn new(machine: impl Into<String>, entity_id: impl Into<String>, limit: usize) -> Self {
         Self {
             machine: machine.into(),

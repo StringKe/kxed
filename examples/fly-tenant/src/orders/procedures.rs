@@ -1,5 +1,5 @@
 //! 订单的数据方法都是 procedure：Fly 的 `Orders` 经 `procedures()` 槽位按名字调用，`/_rpc` 与进程内 `ctx.call` 走同一条流水线。
-//! 租户与创建者只取自调用身份；改、删与恢复的记录级规则在 `OrderPolicy`，写语句里的 `row_rule` 子查询是同一条规则的最后一道防线。
+//! 租户与创建者只取自调用身份；改、删与恢复的记录级规则在 `TenantAuthorizer`，写语句执行时由 `row_rule` 子查询按同一规则再判一次。
 
 use super::board::announce;
 use super::entity::{self as order};

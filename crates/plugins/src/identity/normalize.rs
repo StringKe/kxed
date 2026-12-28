@@ -163,7 +163,7 @@ fn normalize_employee_no(input: &str) -> Result<NormalizedIdentifier, IdentityEr
     })
 }
 
-/// Telegram 数字 `user_id` 规范化（严禁用可变 `@username` 作键）。
+/// Telegram 数字 `user_id` 规范化（不能用可变 `@username` 作键）。
 fn normalize_telegram_id(input: &str) -> Result<NormalizedIdentifier, IdentityError> {
     let parsed: i64 = input.parse().map_err(|_| {
         IdentityError::invalid_input("telegram", "telegram identifier must be positive user_id")

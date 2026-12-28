@@ -193,7 +193,7 @@ impl ResourceContract for Orders {
         record.clone()
     }
 
-    /// 列表、回收站与顶栏搜索共用 `orders.list`，`access` 从槽位派生：能不能列、建、恢复看 procedure 的 `role`，每一行能不能看、改、删、恢复看 `OrderPolicy`。
+    /// 列表、回收站与顶栏搜索共用 `orders.list`，`access` 从槽位派生：列、建、恢复看 procedure 的 `role`，每一行的看、改、删、恢复看 `TenantAuthorizer`。
     fn procedures() -> Option<ResourceProcedures> {
         Some(
             ResourceProcedures::new()

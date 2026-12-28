@@ -219,7 +219,7 @@ async fn assert_web_never_ran_background_ops(web: &ProcessGuard) {
 }
 
 /// 场景 A：真实 `web` + `worker` 双 OS 进程共享 SQLite Task/Cron。
-/// 依赖 `role-tasks` 修复后，`web` 绝不推进 Cron、绝不执行普通 Task、绝不跑 prune；
+/// `web` 不推进 Cron、不执行普通 Task、不跑 prune；
 /// 任务与 Cron 仅在 `worker` 进程执行且每次触发不重复。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn scenario_a_web_and_worker_share_sql_tasks_and_cron_strictly() {
@@ -252,7 +252,7 @@ async fn run_web_and_worker_collaboration(
 ) {
     let log = dir.join("events.log");
 
-    // 1. 先仅起 `web` 进程并提交一条任务，跨越 1 秒 Cron 边界与多轮轮询确认完全静默。
+    // 先仅起 `web` 进程并提交一条任务，跨越 1 秒 Cron 边界与多轮轮询确认完全静默。
     let web = spawn_node_with_url(dir, "web", "web", storage_url, namespace, &log).await;
     let queued_id = submit_via_http(web.http(), "before-worker").await;
     tokio::time::sleep(QUIET_WINDOW).await;
@@ -280,7 +280,7 @@ async fn run_web_and_worker_collaboration(
     assert_eq!(status.body.trim(), "queued");
     assert_web_never_ran_background_ops(&web).await;
 
-    // 2. 启动 `worker` 进程与 `web` 并行运行，再经 `web` 提交新任务。
+    // 启动 `worker` 进程与 `web` 并行运行，再经 `web` 提交新任务。
     let worker = spawn_node_with_url(dir, "worker", "worker", storage_url, namespace, &log).await;
     let worker_pid = worker.pid();
     let web_pid = web.pid();
@@ -296,7 +296,7 @@ async fn run_web_and_worker_collaboration(
         wait_task_succeeded(web.http(), id).await;
     }
 
-    // 3. 等待 `worker` 触发至少 2 次 Cron，核对全部执行 PID 均归属 `worker` 且无重复触发。
+    // 等待 `worker` 触发至少 2 次 Cron，核对全部执行 PID 均归属 `worker` 且无重复触发。
     wait_until("worker fires at least 2 cron occurrences", || {
         parsed_events(&log).crons.len() >= 2
     })
@@ -331,7 +331,7 @@ async fn run_web_and_worker_collaboration(
         );
     }
 
-    // 4. 协同运行结束后再次核对 `web` 指标仍未发生任何 claim / cron / prune，而 `worker` 均有计数。
+    // 协同运行结束后再次核对 `web` 指标仍未发生任何 claim / cron / prune，而 `worker` 均有计数。
     assert_web_never_ran_background_ops(&web).await;
     let worker_metrics = http_request(
         worker.management().expect("worker mgmt"),

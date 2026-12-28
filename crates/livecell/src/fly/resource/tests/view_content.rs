@@ -1,4 +1,4 @@
-//! P1 标准详情主题组合 `view_content` 测试：验证同一主题内有序混排普通 `Schema` 摘要与多张已登记 `EmbeddedRelation`，
+//! 标准详情主题组合 `view_content` 测试：验证同一主题内有序混排普通 `Schema` 摘要与多张已登记 `EmbeddedRelation`，
 //! 独立分页/筛选/报错/重试与 URL 同步，以及显式编排后不在底部重复渲染关联区。
 
 use crate::fly::resource::{
@@ -191,7 +191,7 @@ async fn view_content_composes_schema_and_multiple_isolated_relations_without_du
         })
         .unwrap();
 
-    // 1. 默认进入「概览」：不构造任何关联子表，且底部不重复渲染 data-kxed-embedded-relations。
+    // 默认进入「概览」：不构造任何关联子表，且底部不重复渲染 data-kxed-embedded-relations。
     let mut view = runtime
         .test("/members/1", Viewer::anonymous())
         .await
@@ -207,7 +207,7 @@ async fn view_content_composes_schema_and_multiple_isolated_relations_without_du
         "explicit view_content must not render bottom embedded_relations a second time"
     );
 
-    // 2. 切到「资金」页签：按顺序渲染 资金摘要 -> 存款记录 -> 派彩记录，仍不构造「活动」。
+    // 切到「资金」页签：按顺序渲染 资金摘要 -> 存款记录 -> 派彩记录，仍不构造「活动」。
     let switched = view
         .call(ACTION_SELECT_VIEW_TAB, [json!("funds")])
         .await
@@ -236,7 +236,7 @@ async fn view_content_composes_schema_and_multiple_isolated_relations_without_du
     let idx_pay = layout.find("block: relation:payouts").expect(&layout);
     assert!(idx_summary < idx_dep && idx_dep < idx_pay, "{layout}");
 
-    // 3. 独立翻页与 URL 同步：存款翻到第 2 页时派彩留在第 1 页；再翻派彩到第 2 页时保留存款第 2 页。
+    // 独立翻页与 URL 同步：存款翻到第 2 页时派彩留在第 1 页；再翻派彩到第 2 页时保留存款第 2 页。
     let dep_effects = view
         .set("field:$table.deposits.page", 2)
         .sync()
@@ -274,7 +274,7 @@ async fn view_content_composes_schema_and_multiple_isolated_relations_without_du
         "{pay_effects:?}"
     );
 
-    // 4. 单表失败与重试隔离：存款表查询失败时派彩表继续正常展示，存款表重试后恢复。
+    // 单表失败与重试隔离：存款表查询失败时派彩表继续正常展示，存款表重试后恢复。
     deposits.fail_once.store(true, Ordering::SeqCst);
     let mut partial_fail = runtime
         .test("/members/1?tab=funds", Viewer::anonymous())
@@ -305,7 +305,7 @@ async fn view_content_composes_schema_and_multiple_isolated_relations_without_du
         partial_fail.html()
     );
 
-    // 5. 兼容旧 `?relation=deposits` 链接：自动定位到包含 deposits 的 funds 主题。
+    // 兼容旧 `?relation=deposits` 链接：自动定位到包含 deposits 的 funds 主题。
     let legacy = runtime
         .mount("/members/1", Some("relation=deposits"), Viewer::anonymous())
         .await

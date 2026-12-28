@@ -86,7 +86,7 @@ async fn same_dial_slot_reconnect_evicts_non_draining_ghost_immediately_and_pres
     proxy.shutdown();
     hub.shutdown().await;
 
-    // Part B: 同 dial_slot 高 conn_epoch 重连绝不强杀正在排水的 is_draining() 旧会话
+    // Part B: 同 dial_slot 高 conn_epoch 重连不强杀正在排水的 is_draining() 旧会话
     let slow_started = Arc::new(Notify::new());
     let slow_release = Arc::new(Notify::new());
     let started_ref = Arc::clone(&slow_started);

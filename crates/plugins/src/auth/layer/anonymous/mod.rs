@@ -16,7 +16,7 @@ pub struct AnonymousPaths {
     state: Mutex<Registry>,
 }
 
-/// 绑定到单个 Host 的 [`AnonymousPaths`] 视图，登记的规则仅在请求主机名匹配该 Host 时生效，绝不洞穿其他站点。
+/// 绑定到单个 Host 的 [`AnonymousPaths`] 视图，登记的规则仅在请求主机名匹配该 Host 时生效，不影响其他站点。
 pub struct HostAnonymousPaths<'a> {
     registry: &'a AnonymousPaths,
     host: &'a str,
@@ -79,7 +79,7 @@ pub enum AnonymousRule<'a> {
 const UNAVAILABLE: &str = "anonymous path registry is unavailable";
 
 impl AnonymousPaths {
-    /// 获取绑定到指定 Host 的登记视图，防止 A 站点匿名规则洞穿 B 站点的 `SiteAuthPolicy::Required`。
+    /// 获取绑定到指定 Host 的登记视图，防止 A 站点匿名规则放开 B 站点的 `SiteAuthPolicy::Required`。
     pub fn for_host<'a>(&'a self, host: &'a str) -> HostAnonymousPaths<'a> {
         HostAnonymousPaths {
             registry: self,

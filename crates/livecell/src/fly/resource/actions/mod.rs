@@ -138,7 +138,7 @@ impl ResourceAction {
         }
     }
 
-    /// 绑定 procedure：放行由它的 `admit` 一页判一次，执行时调用它，不再经 `authorize_action` 与 `run_action`。
+    /// 绑定 procedure：放行由它的 `admit` 一页判一次，执行时调用它，不经 `authorize_action` 与 `run_action`。
     pub fn run(mut self, procedure: impl Into<&'static str>) -> Self {
         self.dispatch = ActionDispatch::Procedure(procedure.into());
         self

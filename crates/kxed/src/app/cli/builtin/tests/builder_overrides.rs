@@ -165,7 +165,7 @@ async fn config_show_matches_real_app_startup_bindings_and_effective_overrides()
             })
     };
 
-    // 1. 真实启动 App 拿到最终监听地址，并经同一条 `resolve_config` 纯解析链路拿到最终任务并发与 UDP 空闲超时。
+    // 真实启动 App 拿到最终监听地址，并经同一条 `resolve_config` 纯解析链路拿到最终任务并发与 UDP 空闲超时。
     let override_probe = build_app();
     let resolved = override_probe.resolve_config().expect("resolve config");
     let parts = RuntimeConfig::from_repository(resolved.effective)
@@ -181,7 +181,7 @@ async fn config_show_matches_real_app_startup_bindings_and_effective_overrides()
     let live_mgmt = running.management_addr().expect("management listener");
     running.shutdown().await.expect("shutdown app");
 
-    // 2. 对比 `config show` 普通文本输出（含 `note:`）与 `--json` 输出（保持 `[{\"key\",\"value\"}]`）。
+    // 对比 `config show` 普通文本输出（含 `note:`）与 `--json` 输出（保持 `[{\"key\",\"value\"}]`）。
     let text_outcome = call(&SHOW, build_app(), ParsedArgs::new()).await;
     assert_eq!(text_outcome.code, 0);
     let Output::Table(table) = &text_outcome.output else {

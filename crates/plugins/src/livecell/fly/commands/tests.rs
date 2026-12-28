@@ -132,7 +132,7 @@ mod seaorm_dry_run {
         let accounts = ctx.fly_accounts().unwrap();
         let admin = accounts.admin().unwrap();
 
-        // 1. fly tenant create --dry-run（新建、幂等同名、异名冲突）
+        // fly tenant create --dry-run（新建、幂等同名、异名冲突）
         let out = run(
             ctx,
             &["fly", "tenant", "create"],
@@ -164,7 +164,7 @@ mod seaorm_dry_run {
         .unwrap_err();
         assert_eq!(conflict.code(), Some("fly_tenant_name_conflict"));
 
-        // 2. fly user create --dry-run（跳过密码输入，不建号）
+        // fly user create --dry-run（跳过密码输入，不建号）
         let out = run(
             ctx,
             &["fly", "user", "create"],
@@ -204,7 +204,7 @@ mod seaorm_dry_run {
             .await
             .unwrap();
 
-        // 3. fly user password / disable / enable / delete --dry-run
+        // fly user password / disable / enable / delete --dry-run
         for (verb, action) in [
             ("password", "would_reset_password"),
             ("disable", "would_disable"),
@@ -224,7 +224,7 @@ mod seaorm_dry_run {
         let alice = admin.find_by_id(alice_id).await.unwrap().unwrap();
         assert!(!alice.disabled);
 
-        // 4. fly member add / update / remove --dry-run
+        // fly member add / update / remove --dry-run
         let out = run(
             ctx,
             &["fly", "member", "add"],
@@ -293,7 +293,7 @@ mod seaorm_dry_run {
             Some("admin")
         );
 
-        // 5. fly totp import / reset / rekey --dry-run
+        // fly totp import / reset / rekey --dry-run
         let out = run(
             ctx,
             &["fly", "totp", "import"],

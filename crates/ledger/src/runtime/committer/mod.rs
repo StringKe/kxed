@@ -192,7 +192,7 @@ impl GroupCommitter {
         })?
     }
 
-    /// 关闭入口并等待所有在途批次完成落盘，确保优雅停机零丢账。
+    /// 关闭入口并等待所有在途批次处理完；落盘失败经各批次的回执返回，本方法不报错。
     pub async fn drain(&self) {
         self.tx.lock().take();
         if let Some(handle) = self.task.lock().await.take() {

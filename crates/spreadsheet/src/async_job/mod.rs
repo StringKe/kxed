@@ -72,7 +72,6 @@ pub struct AsyncImportRequest {
     pub actor_id: Option<String>,
 }
 
-/// 异步大文件导入任务输出产物。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AsyncImportOutcome {
     pub job_id: String,
@@ -95,7 +94,6 @@ pub struct AsyncExportRequest {
     pub actor_id: Option<String>,
 }
 
-/// 异步大表导出任务输出产物。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AsyncExportOutcome {
     pub job_id: String,

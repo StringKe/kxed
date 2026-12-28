@@ -66,7 +66,7 @@ impl Session {
         self.0.clear().await;
     }
 
-    /// 判断当前会话是否不含任何键值数据。
+    /// 仅当会话没有 `Id` 且没有键值数据时返回 `true`。
     pub async fn is_empty(&self) -> bool {
         self.0.is_empty().await
     }
@@ -76,7 +76,6 @@ impl Session {
         self.0.id()
     }
 
-    /// 返回当前会话配置的过期策略。
     pub fn expiry(&self) -> Option<Expiry> {
         self.0.expiry()
     }

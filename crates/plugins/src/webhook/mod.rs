@@ -248,7 +248,7 @@ where
         engine.drain_batch(due, now_ms).await
     }
 
-    /// 持续运行后台外呼循环：收到 `enqueue` 的 [`Notify`] 信号立即投递，空闲时按 `poll_interval` 兜底扫描。
+    /// 持续运行后台外呼循环：收到 `enqueue` 的 [`Notify`] 信号立即投递，空闲时按 `poll_interval` 定期扫描。
     pub async fn run(&self, cancel: CancellationToken) {
         crate::outbox::run_relay_loop(
             self.policy.poll_interval,

@@ -1,6 +1,6 @@
-//! 零配置浏览器默认 HTML 错误协商：未登记自定义 `HttpStage::ErrorPages` 时，对浏览器导航请求
-//! （`GET`/`HEAD`、`Accept` 明确偏好 `text/html`、非 API/RPC/运维路径）把非 HTML 4xx/5xx 响应
-//! 渲染成自包含的极简 HTML 兜底页；API、XHR 与 JSON 请求保持原始响应零破坏。
+//! 浏览器默认错误页：未配置 `HttpStage::ErrorPages` 时，对浏览器导航请求（`GET`/`HEAD`、`Accept`
+//! 明确偏好 `text/html`、非 API/RPC/运维路径）把非 HTML 的 4xx/5xx 响应渲染成自包含的极简 HTML
+//! 错误页。API、XHR 与 JSON 请求保持原始响应。
 
 mod render;
 
@@ -137,7 +137,7 @@ pub(crate) fn is_browser_navigation(method: &Method, path: &str, headers: &Heade
         && prefers_html(headers)
 }
 
-/// 若响应是尚未渲染为 HTML 的 4xx/5xx 错误，按浏览器导航上下文替换为自包含 HTML 兜底页。
+/// 若响应是尚未渲染为 HTML 的 4xx/5xx 错误，按浏览器导航上下文替换为自包含 HTML 错误页。
 pub(crate) fn negotiate_response(mut response: Response, nav: Option<&BrowserNav>) -> Response {
     if !is_replaceable_error(&response) {
         return response;

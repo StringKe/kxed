@@ -124,7 +124,7 @@ impl FabricTaskAdapter {
                     }
                 }
                 Attempt::NextCandidate if round == MAX_ROUTE_ATTEMPTS => break,
-                // PeerDead 与 NoRoute 立刻返回，紧挨着重发同一个目标只会连吃三次同样的拒绝；退避从本次 attempt 的剩余预算里切，不写死常量。
+                // PeerDead 与 NoRoute 立刻返回，紧挨着重发同一个目标只会连续三次被同样拒绝；退避从本次 attempt 的剩余预算里切，不写死常量。
                 Attempt::NextCandidate => {
                     let remaining =
                         expires_at.saturating_duration_since(tokio::time::Instant::now());
@@ -185,7 +185,7 @@ impl TaskRouteAdapter for FabricTaskAdapter {
         if let Some(affinity) = affinity {
             return self.route_affine(affinity);
         }
-        // execution 资格是进程能力声明而不是负载偏好：没有它就绝不本机执行，让 dispatch 走远端路径并在无候选时落成终态 NoExecutor。
+        // execution 资格是进程能力声明而不是负载偏好：没有它就不在本机执行，让 dispatch 走远端路径并在无候选时落成终态 NoExecutor。
         if !self.allows_local_execution() {
             return TaskRoute::Remote;
         }

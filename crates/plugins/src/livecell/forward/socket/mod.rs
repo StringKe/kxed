@@ -80,7 +80,7 @@ impl LivecellForward {
         );
     }
 
-    /// 代理 keepalive 与 `Detach` 的空载 tell：`Detach` 丢失由 owner 侧 ttl 回收兜底，keepalive 超时后 owner 摘除 attachment 并回告。
+    /// 代理 keepalive 与 `Detach` 的空载 tell：`Detach` 丢失时靠 owner 侧 ttl 回收，keepalive 超时后 owner 摘除 attachment 并回告。
     pub(crate) fn tell_socket(
         &self,
         node: OwnerId,
@@ -101,7 +101,7 @@ impl LivecellForward {
         }
     }
 
-    /// 不同 `LC_VERSION` 并存时无法解码对端 relay 帧头：统一记入 `topic` 桶供告警；会话 tell 丢失由 ttl 与重连兜底，不计入 relay。
+    /// 不同 `LC_VERSION` 并存时无法解码对端 relay 帧头：记入 `topic` 桶供告警；会话 tell 丢失靠 ttl 回收与重连恢复，不计入 relay。
     fn record_undecodable_tell(&self, header: &[u8], error: ForwardWireError) {
         if LcHeader::op_of_undecodable(header).is_some_and(|op| op != LcOp::Relay) {
             return;

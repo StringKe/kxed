@@ -54,7 +54,6 @@ impl SnapshotBackend {
         self
     }
 
-    /// 探测当前连接对应的 SQL 方言。
     pub async fn detect_dialect(&self, db: &DatabaseConnection) -> Result<SqlDialect, RollupError> {
         crate::seaorm::dialect(db)
             .await
@@ -261,7 +260,7 @@ pub const fn mysql_physical_clock_sql() -> &'static str {
 }
 
 /// 返回各数据库方言对应的只读一致事务选项。
-/// MySQL 与 TiDB 默认已是 REPEATABLE READ 快照隔离，不再发送 `SET TRANSACTION ISOLATION LEVEL` 或 `READ ONLY`（TiDB Cloud Essential 拒绝前者，TiDB 拒绝后者）。
+/// MySQL 与 TiDB 默认已是 REPEATABLE READ 快照隔离，不发送 `SET TRANSACTION ISOLATION LEVEL` 或 `READ ONLY`（TiDB Cloud Essential 拒绝前者，TiDB 拒绝后者）。
 pub fn transaction_options_for(dialect: SqlDialect) -> TransactionOptions {
     match dialect {
         SqlDialect::Postgres => TransactionOptions {

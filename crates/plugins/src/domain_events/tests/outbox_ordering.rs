@@ -161,7 +161,7 @@ async fn assert_leased_head_blocks_same_key_only(
         .await
         .expect("relay A must enter deliver for event one");
 
-    // A 仍持有 order-7 首条租约期间：B 应放行其他键 order-8，但绝不越过 order-7 的 two。
+    // A 仍持有 order-7 首条租约期间：B 应放行其他键 order-8，但 order-7 的 two 不能越过 one。
     let mid = relay_b.drain_once_at(BASE_MS + 1).await.unwrap();
     assert_eq!(
         mid.sent, 1,
@@ -395,7 +395,7 @@ async fn sqlite_empty_partition_key_falls_back_to_entity_key_then_event_id() {
     .unwrap();
     tx.commit().await.unwrap();
 
-    // 1) A 领走 ent-1（落库已归一化为 entity-A），B 不得越过 ent-2，但两个无键事件（归一化为各自 event_id）互不阻塞。
+    // A 领走 ent-1（落库已归一化为 entity-A），B 不能领取 ent-2，但两个无键事件（归一化为各自 event_id）互不阻塞。
     let claimed_a = store_a
         .claim_outbox("owner-a", BASE_MS, BASE_MS + LEASE_MS, 1)
         .await

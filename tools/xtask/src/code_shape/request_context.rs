@@ -2,7 +2,7 @@ use std::path::Path;
 
 /// 仅 `crates/core/src/request/` 与测试工具负责构造底层 `RequestContext`。
 const CORE_OWNERS: &[&str] = &["crates/core/src/request/", "crates/core/src/testing/"];
-/// 极少数没有父级 `RequestContext` 的边界入口（如 Livecell `Viewer` 桥接与无父级受限 MCP 兜底）显式登记。
+/// 没有父级 `RequestContext` 的边界入口（如 Livecell `Viewer` 桥接与无父级受限 MCP 回退路径）显式登记。
 const INGRESS_BRIDGES: &[&str] = &[
     "crates/plugins/src/livecell/procedures/mod.rs",
     "crates/plugins/src/rpc/mcp/restricted/context.rs",

@@ -1,4 +1,4 @@
-//! Fly 后台资源级「历史版本 / 版本管理」一等集成：提供 `VersionHistorySource` 通用契约、`VersionHistoryPanel` 完整交互面板（支持嵌入详情页 Tab、独立版本页或侧边 Drawer）、`AuditVersionHistory`（`AuditHistoryVersionSource`）审计日志适配器与 `InMemoryVersionHistory` 内存实现。
+//! Fly 后台资源级「历史版本 / 版本管理」：提供 `VersionHistorySource` 通用契约、`VersionHistoryPanel` 交互面板（支持嵌入详情页 Tab、独立版本页或侧边 Drawer）、`AuditVersionHistory`（`AuditHistoryVersionSource`）审计日志适配器与 `InMemoryVersionHistory` 内存实现。
 
 mod audit_adapter;
 mod audit_mapping;

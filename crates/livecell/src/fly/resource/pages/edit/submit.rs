@@ -172,7 +172,7 @@ impl<R: ResourceContract> EditPage<R> {
         ctx.navigate(self.routes.append_return_to(view, &self.list));
     }
 
-    /// 持久化成功后若回读失败，用户通过显式只读刷新重新拉取最新记录，绝不再次调用 `update()`。
+    /// 持久化成功后若回读失败，用户通过显式只读刷新重新拉取最新记录，不会重复调用 `update()`。
     pub(super) async fn reload_record(&mut self, ctx: &mut EventCtx<'_>) {
         let Some(id) = self.id.clone() else {
             return;

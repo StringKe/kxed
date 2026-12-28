@@ -277,7 +277,6 @@ impl TableColumn for ToggleColumn {
     }
 }
 
-/// 勾选框列。
 pub struct CheckboxColumn {
     column: Column,
     edit: ColumnEdit,

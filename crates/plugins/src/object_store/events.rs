@@ -36,7 +36,7 @@ impl ObjectStoreOperation {
     }
 }
 
-/// 对象存储核心操作脱敏事件；仅记录后端、桶/磁盘名、脱敏路径摘要、字节数与结果，严禁泄露预签名 URL 或凭据。
+/// 对象存储核心操作脱敏事件；仅记录后端、桶/磁盘名、脱敏路径摘要、字节数与结果，不泄露预签名 URL 或凭据。
 #[cfg_attr(
     any(feature = "domain-events", feature = "i18n-db"),
     kxed_runtime::event::event(name = "kxed.object_store.operation")

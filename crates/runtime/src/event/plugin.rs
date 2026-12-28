@@ -29,7 +29,6 @@ pub struct EventPlugin {
 }
 
 impl EventPlugin {
-    /// 创建默认事件能力插件实例。
     pub fn new() -> Self {
         Self {
             service: None,
@@ -102,7 +101,6 @@ impl Plugin for EventPlugin {
         // 先绑定全图 activation 再暴露服务，保证可见时刻起即受启动屏障门控约束。
         service.bind_activation(ctx.activation());
         let service = ctx.provide(service)?;
-        // 同步注入统一事件发射器与 core PluginEventBus SPI，运行时动态桥接 EventService 与可选 TaskService。
         let emitter =
             ctx.provide(RuntimeEventEmitter::new(ctx.app_state()).with_max_hops(max_hops))?;
         ctx.provide(kxed_core::event_bus::PluginEventBus::new(emitter).with_max_hops(max_hops))?;

@@ -169,7 +169,7 @@ impl Wizard {
         push_assets(sink, &self.assets);
     }
 
-    /// Next 始终可点：runtime 直接消费 `$field.next`，组件拦不到点击，禁用按钮只会把用户卡在一个没有解释的死角。目标步越过未通过校验的步时在这里夹回来并交出那一步的文案。
+    /// Next 始终可点：runtime 直接消费 `$field.next`，组件拦不到点击，禁用按钮只会让用户停在原地又看不到原因。目标步越过未通过校验的步时在这里夹回来并交出那一步的文案。
     fn progress(&self, ctx: &ClosureCtx<'_>) -> Progress {
         let last = self.steps.len().saturating_sub(1);
         let requested = self

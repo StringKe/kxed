@@ -60,7 +60,7 @@ impl OAuthAuditKind {
     }
 }
 
-/// 脱敏后的结构化审计事件（严禁携带授权码、令牌、PKCE 明文或客户端密钥原文）。
+/// 脱敏后的结构化审计事件（不能携带授权码、令牌、PKCE 明文或客户端密钥原文）。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OAuthAuditEvent {
     pub kind: OAuthAuditKind,
@@ -73,7 +73,6 @@ pub struct OAuthAuditEvent {
 }
 
 impl OAuthAuditEvent {
-    /// 构造指定类型的审计事件。
     pub fn new(kind: OAuthAuditKind, occurred_at: i64) -> Self {
         Self {
             kind,
@@ -87,13 +86,10 @@ impl OAuthAuditEvent {
     }
 
     value_builders! {
-        /// 附加客户端标识。
         #[must_use]
         with_client_id(client_id: impl Into<String>) => client_id = Some(client_id.into());
-        /// 附加主体标识。
         #[must_use]
         with_subject(subject: impl Into<String>) => subject = Some(subject.into());
-        /// 附加会话标识。
         #[must_use]
         with_sid(sid: impl Into<String>) => sid = Some(sid.into());
         /// 附加脱敏说明文本。
@@ -101,7 +97,6 @@ impl OAuthAuditEvent {
         with_detail(text: impl Into<String>) => summary = Some(text.into());
     }
 
-    /// 附加结构化扩展字段。
     #[must_use]
     pub fn with_metadata(mut self, key: impl Into<String>, value: Value) -> Self {
         self.metadata.insert(key.into(), value);

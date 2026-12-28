@@ -22,7 +22,7 @@ type NamespaceSchema = (Map<String, Value>, Map<String, Value>);
 pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
     let mut namespaces: BTreeMap<String, NamespaceSchema> = BTreeMap::new();
 
-    // 1. 收集已注册实体类型，按 namespace 分组。
+    // 收集已注册实体类型，按 namespace 分组。
     let mut principal_types: BTreeSet<String> = BTreeSet::new();
     let mut resource_types: BTreeSet<String> = BTreeSet::new();
     let mut all_entity_names: BTreeSet<String> = BTreeSet::new();
@@ -42,7 +42,7 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
         }
     }
 
-    // 2. 自动补齐内置实体类型：Group（允许嵌套 Group/Role）、Role（允许继承 Role）、System、Resource（兜底空资源类型）。
+    // 补齐内置实体类型：Group（允许嵌套 Group/Role）、Role（允许继承 Role）、System、Debug、Resource（未指定资源类型时用的空类型）。
     for (builtin, default_def) in [
         ("Group", json!({ "memberOfTypes": ["Group", "Role"] })),
         ("Role", json!({ "memberOfTypes": ["Role"] })),
@@ -68,11 +68,10 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
         .collect();
     let effective_resources: Vec<String> = resource_types.iter().cloned().collect();
 
-    // 3. 推断 `context.on_behalf_of` 的 Cedar 实体类型并生成标准 AuthContext 记录形状。
+    // 推断 `context.on_behalf_of` 的 Cedar 实体类型并生成标准 AuthContext 记录形状。
     let on_behalf_of_type = resolve_on_behalf_of_type(registry, &effective_principals);
     let standard_context = standard_auth_context_json(&on_behalf_of_type);
 
-    // 4. 注册业务动作。
     for action in registry.actions() {
         let ns = action.namespace.clone();
         let entry = namespaces.entry(ns).or_default();
@@ -92,7 +91,7 @@ pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
         );
     }
 
-    // 5. 确保内置账户与运维动作在对应命名空间中存在，使内置 forbid 护栏与 Fly 后台页面能通过 Strict 校验。
+    // 在对应命名空间补齐内置账户与运维动作，使内置 forbid 策略与 Fly 后台页面能通过 Strict 校验。
     let impersonate_resources: Vec<String> = effective_resources
         .iter()
         .chain(effective_principals.iter())

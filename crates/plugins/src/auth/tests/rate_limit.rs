@@ -146,7 +146,7 @@ async fn saturated_identifier_still_admits_first_attempt_from_a_fresh_source_and
     let limiter = AuthRateLimiter::new(RateLimiter::process_local()).with_quotas(quotas);
     let target = "victim@example.com";
 
-    // 两个分散攻击来源各打 3 次，撞满全局 6 次配额。
+    // 两个分散攻击来源各打 3 次，用满全局 6 次配额。
     for attacker in ["203.0.113.10", "203.0.113.11"] {
         for _ in 0..3 {
             limiter

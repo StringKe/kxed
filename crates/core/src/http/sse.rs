@@ -146,7 +146,6 @@ impl KeepAlive {
     }
 }
 
-/// SSE 响应包装器。
 #[derive(Debug)]
 pub struct Sse<S> {
     stream: S,

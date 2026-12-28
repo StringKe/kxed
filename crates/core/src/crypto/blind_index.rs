@@ -23,7 +23,6 @@ pub enum BlindIndexKeyError {
     /// 派生用途字符串为空或仅含空白。
     #[error("blind index derivation purpose must not be empty")]
     EmptyPurpose,
-    /// 独立密钥长度低于安全下限。
     #[error("blind index key must be at least {min} bytes, got {actual}")]
     KeyTooShort { min: usize, actual: usize },
 }
@@ -173,7 +172,7 @@ fn checked_raw_key(raw: &[u8]) -> Result<Zeroizing<Vec<u8>>, BlindIndexKeyError>
     Ok(Zeroizing::new(raw.to_vec()))
 }
 
-/// 长度前缀编码：`[part_count: u64 LE] || ([part.len: u64 LE] || part)*`，彻底杜绝分隔符碰撞。
+/// 长度前缀编码：`[part_count: u64 LE] || ([part.len: u64 LE] || part)*`，避免分隔符碰撞。
 fn encode_framed_parts<P: AsRef<[u8]>>(parts: &[P]) -> Vec<u8> {
     let payload_len: usize = parts.iter().map(|part| 8 + part.as_ref().len()).sum();
     let mut buffer = Vec::with_capacity(8 + payload_len);

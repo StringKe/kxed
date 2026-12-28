@@ -65,7 +65,7 @@ pub(crate) fn compile_filter_plan(
         .tpe(&partial_req, &partial_entities, schema)
         .map_err(|err| AuthzError::FilterTranslation(format!("TPE evaluation failed: {err}")))?;
 
-    // 1. 严格 fail-closed：error_forbids 或 error_permits 非空立即拒绝。
+    // 严格 fail-closed：error_forbids 或 error_permits 非空立即拒绝。
     let error_forbids: Vec<String> = tpe_resp
         .error_forbids()
         .map(|id| display_policy_id(policy_names, id))
@@ -87,7 +87,6 @@ pub(crate) fn compile_filter_plan(
         )));
     }
 
-    // 2. 静态结论短路。
     if let Some(decision) = tpe_resp.decision() {
         return match decision {
             Decision::Allow => Ok(FilterPlan::AllowAll),
@@ -95,12 +94,10 @@ pub(crate) fn compile_filter_plan(
         };
     }
 
-    // 3. 恒真 forbid 立即全拒。
     if tpe_resp.true_forbids().next().is_some() {
         return Ok(FilterPlan::DenyAll);
     }
 
-    // 4. 构建列映射索引。
     let col_index = ColumnIndex::from_mappings(&request.resource_type, &request.column_mappings);
     let has_true_permit = tpe_resp.true_permits().next().is_some();
 

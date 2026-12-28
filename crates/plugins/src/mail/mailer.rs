@@ -291,7 +291,7 @@ impl Mailer {
         })??;
         let recipient_count = prepared.to.len() + prepared.cc.len() + prepared.bcc.len();
         let message_id = prepared.message_id.clone();
-        // 即使在 Fake 模式下也执行一次真实 MIME 编码校验，保证非法构造不会在测试中漏网。
+        // 即使在 Fake 模式下也执行一次真实 MIME 编码校验，让非法构造在测试中就报错。
         let encoded = prepared.to_lettre_message()?;
         match &self.shared.transport {
             Transport::Fake(fake) => fake.deliver(&prepared)?,

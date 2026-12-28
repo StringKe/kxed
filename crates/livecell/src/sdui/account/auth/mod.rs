@@ -13,7 +13,7 @@ pub use totp::{
 use crate::sdui::schema::ClosureCtx;
 use crate::sdui::{Action, RenderSink};
 
-/// 提交按钮统一渲染在表单末尾。没有配提交按钮时表单只有字段，由使用者自己在别处放置触发点。
+/// 提交按钮渲染在表单末尾。没有配提交按钮时表单只有字段，由使用者自己在别处放置触发点。
 pub(super) fn render_submit(
     submit: Option<&Action>,
     ctx: &ClosureCtx<'_>,

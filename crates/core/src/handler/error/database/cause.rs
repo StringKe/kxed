@@ -101,7 +101,7 @@ impl ErrorCause {
         }
     }
 
-    /// 脱敏且可读的结构化根因摘要，严禁包含密码、连接串或 SQL 原文。
+    /// 脱敏且可读的结构化根因摘要，不能包含密码、连接串或 SQL 原文。
     pub fn summary(&self) -> String {
         match self.kind {
             "io" => match self.code.as_deref() {

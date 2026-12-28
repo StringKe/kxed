@@ -178,7 +178,7 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
     let new_emp = EntityUid::new("AdminUser", "new-emp").unwrap();
     let low_emp = EntityUid::new("AdminUser", "low-emp").unwrap();
 
-    // 1. 安装旧 Hub 实例 A 的 rev=17 快照。
+    // 安装旧 Hub 实例 A 的 rev=17 快照。
     let snap_a_17 = make_full_snapshot(Some("hub-old"), 17, "old-emp", "old-role", "p-old");
     spoke.apply_delta(&snap_a_17).await.unwrap();
     assert_eq!(
@@ -195,7 +195,7 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
             .is_allowed()
     );
 
-    // 2. 同实例低 revision (10) 与同 revision (17) 均被拒绝，不回退、不清空。
+    // 同实例低 revision (10) 与同 revision (17) 均被拒绝，不回退、不清空。
     let snap_a_10 = make_full_snapshot(Some("hub-old"), 10, "low-emp", "low-role", "p-low");
     spoke.apply_delta(&snap_a_10).await.unwrap();
     let snap_a_17_again =
@@ -215,7 +215,7 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
     );
     assert!(!is_allowed(&authz, &make_view_req(&low_emp)).await);
 
-    // 3. 不同实例却误传增量（is_full = false）必须报错，且不污染旧镜像。
+    // 不同实例却误传增量（is_full = false）必须报错，且不污染旧镜像。
     let bad_cross_inc = AuthzDeltaSnapshot {
         authority_id: Some("hub-new".to_owned()),
         revision: 20,
@@ -240,7 +240,7 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
             .is_allowed()
     );
 
-    // 4. 同 revision (17) 不同实例 B 全量快照：原子重建，旧员工撤销，新员工放行。
+    // 同 revision (17) 不同实例 B 全量快照：原子重建，旧员工撤销，新员工放行。
     let snap_b_17 = make_full_snapshot(Some("hub-new"), 17, "new-emp", "new-role", "p-new");
     spoke.apply_delta(&snap_b_17).await.unwrap();
     assert_eq!(
@@ -265,7 +265,7 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
             .is_empty()
     );
 
-    // 5. 低 revision (3) 不同实例 C 全量快照：允许将水位切换至新实例的 3 并重建。
+    // 低 revision (3) 不同实例 C 全量快照：允许将水位切换至新实例的 3 并重建。
     let snap_c_3 = make_full_snapshot(Some("hub-third"), 3, "low-emp", "low-role", "p-third");
     spoke.apply_delta(&snap_c_3).await.unwrap();
     assert_eq!(
@@ -283,7 +283,7 @@ async fn verify_authority_switch_and_same_authority_reject(store: Arc<dyn Entity
     );
     assert!(!is_allowed(&authz, &make_view_req(&new_emp)).await);
 
-    // 6. 切换到全新空 Hub 实例 D（revision = 0）：彻底清除旧实例残留授权。
+    // 切换到全新空 Hub 实例 D（revision = 0）：清除旧实例残留授权。
     let snap_d_0 = AuthzDeltaSnapshot {
         authority_id: Some("hub-empty".to_owned()),
         revision: 0,

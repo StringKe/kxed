@@ -10,7 +10,7 @@ use tokio_rustls::TlsConnector;
 /// IMAP 与 POP3 共享的异步传输流，复用 `kxed_runtime::tls_client::TlsStreamIo`。
 pub type MailStream = kxed_runtime::tls_client::TlsStreamIo;
 
-/// 校验主机、端口与非回环明文降级护栏，供 IMAP 与 POP3 复用。
+/// 校验主机与端口，并限制向非回环地址降级到明文，供 IMAP 与 POP3 复用。
 pub fn check_transport_guard(
     host: &str,
     port: u16,
@@ -23,7 +23,7 @@ pub fn check_transport_guard(
     Ok(())
 }
 
-/// 构造统一 TLS 客户端配置（合并系统根证书与 `webpki-roots`，不依赖全局 CryptoProvider）。
+/// 构造 TLS 客户端配置（合并系统根证书与 `webpki-roots`，不依赖全局 CryptoProvider）。
 pub fn default_tls_client_config() -> Result<Arc<ClientConfig>, MailError> {
     kxed_runtime::tls_client::build_client_config(None)
         .map(Arc::new)
@@ -95,7 +95,7 @@ pub async fn connect_implicit_tls(
     upgrade_starttls(tcp, host, tls_config, remaining).await
 }
 
-/// 建立受护栏保护的明文连接；非回环主机须显式开启 `allow_insecure_plaintext`。
+/// 建立明文连接；非回环主机须显式开启 `allow_insecure_plaintext`。
 pub async fn connect_plain(
     host: &str,
     port: u16,

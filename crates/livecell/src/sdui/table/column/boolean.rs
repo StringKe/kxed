@@ -208,7 +208,6 @@ pub(crate) fn render_bool_badge(flag: bool, locale: &Locale, sink: &mut RenderSi
     render_colored_badge(color, &label, sink);
 }
 
-/// 渲染柔和空值占位符。
 pub(crate) fn render_empty_cell(sink: &mut RenderSink<'_>) {
     render_empty(empty_text(), sink);
 }

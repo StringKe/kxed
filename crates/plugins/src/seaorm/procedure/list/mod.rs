@@ -189,7 +189,7 @@ impl ListSpec {
         }
     }
 
-    /// 编译期断言全索引安全：禁止旧版 `search`/`filter`、`OR` 组合、无索引列与 `Contains`。
+    /// 编译期断言全索引安全：禁止 `search`/`filter`、`OR` 组合、无索引列与 `Contains`。
     pub const fn assert_indexed(mut self) -> Self {
         self.strict_index = true;
         assert!(

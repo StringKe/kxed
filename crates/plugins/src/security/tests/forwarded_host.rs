@@ -62,7 +62,7 @@ fn post_request(
     from_peer(builder.body(Body::empty()).unwrap(), IpAddr::from(peer))
 }
 
-/// 默认关闭 `trust_forwarded_host` 时绝不采信 `X-Forwarded-Host`（RequestOrigin、POST 与 WS 握手均按 Host 判定）。
+/// 默认关闭 `trust_forwarded_host` 时不采信 `X-Forwarded-Host`（RequestOrigin、POST 与 WS 握手均按 Host 判定）。
 #[tokio::test]
 async fn default_disabled_ignores_x_forwarded_host_across_origin_csrf_and_ws() {
     let config = repository(&[
@@ -114,7 +114,7 @@ async fn default_disabled_ignores_x_forwarded_host_across_origin_csrf_and_ws() {
     app.manager.shutdown().await.unwrap();
 }
 
-/// 未授信 IP 伪造 `X-Forwarded-Host` 时绝不采信：POST/WS 拒绝（403），`RequestOrigin` 仍读 `Host` 并计入忽略指标。
+/// 未授信 IP 伪造 `X-Forwarded-Host` 时不采信：POST/WS 拒绝（403），`RequestOrigin` 仍读 `Host` 并计入忽略指标。
 #[tokio::test]
 async fn untrusted_peer_spoofing_x_forwarded_host_is_refused() {
     let config = repository(&[
@@ -171,7 +171,8 @@ async fn untrusted_peer_spoofing_x_forwarded_host_is_refused() {
     app.manager.shutdown().await.unwrap();
 }
 
-/// 授信代理（含 `origin_secrets` 校验通过）下采信 `X-Forwarded-Host`，统一贯通 `RequestOrigin`、表单/`/_livecell` POST、WS CSWSH 与 HTTPS 重定向；重复或畸形头 fail-closed 返回 400 `http_invalid_host`。
+/// 授信代理（含 `origin_secrets` 校验通过）下，`RequestOrigin`、表单/`/_livecell` POST、WS 握手
+/// 与 HTTPS 重定向都采信 `X-Forwarded-Host`。重复或畸形头 fail-closed 返回 400 `http_invalid_host`。
 #[tokio::test]
 async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_cswsh() {
     let config = repository(&[
@@ -191,7 +192,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
     ]);
     let mut app = secured(config, test_router(), None).await;
 
-    // 1. RequestOrigin 采信 X-Forwarded-Host 生成链接。
+    // RequestOrigin 采信 X-Forwarded-Host 生成链接。
     let origin_req = from_peer(
         Request::get("/origin")
             .header(HOST, "origin.internal:8080")
@@ -210,7 +211,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
         "https://app.example.com/callback"
     );
 
-    // 2. HTTPS 重定向同样使用受信任的 X-Forwarded-Host。
+    // HTTPS 重定向同样使用受信任的 X-Forwarded-Host。
     let redirect_req = from_peer(
         Request::get("/origin?next=1")
             .header(HOST, "origin.internal:8080")
@@ -228,7 +229,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
         "https://app.example.com/origin?next=1"
     );
 
-    // 3. 表单与 /_livecell POST 在 Origin 与 X-Forwarded-Host 匹配时放行，跨站拒绝。
+    // 表单与 /_livecell POST 在 Origin 与 X-Forwarded-Host 匹配时放行，跨站拒绝。
     for path in ["/form", "/_livecell"] {
         let mut ok_req = post_request(
             path,
@@ -263,7 +264,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
         );
     }
 
-    // 4. WebSocket 握手（CSWSH 回归）：同源放行，跨站与 HTTP 降级拒绝。
+    // WebSocket 握手（CSWSH 回归）：同源放行，跨站与 HTTP 降级拒绝。
     let mut ws_ok = ws_request(
         TRUSTED_PEER,
         "origin.internal:8080",
@@ -292,7 +293,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
         );
     }
 
-    // 5. 未通过 origin_secret 校验时直接 403，不采信 X-Forwarded-Host。
+    // 未通过 origin_secret 校验时直接 403，不采信 X-Forwarded-Host。
     let unverified = from_peer(
         Request::get("/origin")
             .header(HOST, "origin.internal:8080")
@@ -307,7 +308,7 @@ async fn trusted_proxy_accepts_valid_forwarded_host_and_rejects_malformed_or_csw
         StatusCode::FORBIDDEN
     );
 
-    // 6. 重复或畸形 X-Forwarded-Host 一律 fail-closed 返回 400 http_invalid_host。
+    // 重复或畸形 X-Forwarded-Host 一律 fail-closed 返回 400 http_invalid_host。
     let dup_req = from_peer(
         Request::get("/origin")
             .header(HOST, "origin.internal:8080")

@@ -39,17 +39,14 @@ where
         }
     }
 
-    /// 缓存容量上限。
     pub fn capacity(&self) -> usize {
         self.capacity
     }
 
-    /// 当前缓存条目数。
     pub fn len(&self) -> usize {
         self.index.len()
     }
 
-    /// 缓存是否为空。
     pub fn is_empty(&self) -> bool {
         self.index.is_empty()
     }
@@ -119,7 +116,6 @@ where
         None
     }
 
-    /// 按键移除条目并返回其值。
     pub fn remove<Q>(&mut self, key: &Q) -> Option<V>
     where
         K: Borrow<Q>,

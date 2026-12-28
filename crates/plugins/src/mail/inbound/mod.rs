@@ -15,7 +15,7 @@ pub const DEFAULT_MAX_INBOUND_ATTACHMENT_BYTES: usize = 20 * 1024 * 1024;
 /// 默认单封入站邮件允许的最大附件与内联资源总数。
 pub const DEFAULT_MAX_INBOUND_ATTACHMENTS: usize = 100;
 
-/// 入站邮件解析的防炸弹体积与数量上限。
+/// 入站邮件解析的体积与数量上限。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InboundMailLimits {
     /// 原始 RFC 5322 字节流上限，超限即拒绝解析。

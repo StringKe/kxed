@@ -59,7 +59,6 @@ pub(super) fn paint_value(text: &str, ansi: bool) -> String {
     }
 }
 
-/// 演练模式的提示标识。
 pub(super) fn dry_run_badge(ansi: bool) -> String {
     paint(DRY_RUN, "DRY RUN", ansi)
 }

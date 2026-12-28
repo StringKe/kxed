@@ -1,5 +1,5 @@
-//! 统一 gRPC 接入层：同时覆盖原生 tonic 服务挂载（`GrpcRoutes`、`ctx`、`status`）与 procedure 动态导出
-//! （`GrpcProceduresPlugin`），两者共用同一套重试分类与 gRPC 状态码映射底座。
+//! gRPC 接入层：同时覆盖原生 tonic 服务挂载（`GrpcRoutes`、`ctx`、`status`）与 procedure 动态导出
+//! （`GrpcProceduresPlugin`），两者共用同一套重试分类与 gRPC 状态码映射。
 
 #[cfg(feature = "rpc-grpc")]
 mod descriptor;

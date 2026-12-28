@@ -72,7 +72,7 @@ async fn view_page_slots_preserve_chrome_dispatch_sidebar_action_and_hide_on_403
         .unwrap();
     assert_eq!(runs.load(Ordering::SeqCst), 1);
 
-    // 撤权 403 时跳过所有业务槽位，绝不泄露 summary/sidebar/footer。
+    // 撤权 403 时跳过所有业务槽位，不泄露 summary/sidebar/footer。
     notes.set_access(ResourceAccess::none());
     let denied = runtime
         .test("/notes/1", Viewer::authenticated("alice"))
@@ -127,7 +127,7 @@ async fn edit_list_and_create_page_slots_preserve_form_validation_and_table_life
         })
         .unwrap();
 
-    // 1. 列表页槽位渲染且保留表格数据。
+    // 列表页槽位渲染且保留表格数据。
     let list_html = runtime
         .mount("/notes", None, Viewer::authenticated("alice"))
         .await
@@ -137,7 +137,7 @@ async fn edit_list_and_create_page_slots_preserve_form_validation_and_table_life
     assert!(list_html.contains("First note"), "{list_html}");
     assert!(list_html.contains("列表底栏"), "{list_html}");
 
-    // 2. 新建页槽位渲染且正常提交创建。
+    // 新建页槽位渲染且正常提交创建。
     let mut create = runtime
         .test("/notes/create", Viewer::authenticated("alice"))
         .await
@@ -152,7 +152,7 @@ async fn edit_list_and_create_page_slots_preserve_form_validation_and_table_life
         .await
         .unwrap();
 
-    // 3. 编辑页 wrap_content 包裹表单仍完整保留校验与保存。
+    // 编辑页 wrap_content 包裹表单仍完整保留校验与保存。
     let mut edit = runtime
         .test("/notes/1/edit", Viewer::authenticated("alice"))
         .await

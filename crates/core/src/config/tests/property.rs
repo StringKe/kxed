@@ -1,4 +1,4 @@
-//! 属性测试：覆盖配置段默认值叠加、`effective_value` 与集群指纹通配符展开一致性（对应 fix c5d60cdea）。
+//! 属性测试：覆盖配置段默认值叠加、`effective_value` 与集群指纹通配符展开一致性。
 
 use super::super::{ConfigLoader, ConfigSection, SectionCheck};
 use proptest::prelude::*;

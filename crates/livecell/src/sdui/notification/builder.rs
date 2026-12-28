@@ -99,7 +99,7 @@ impl Notification {
         self
     }
 
-    /// `extra_class` 的统一别名，与全仓其他组件的 `.class(...)` 保持一致。
+    /// `extra_class` 的别名，与其他组件的 `.class(...)` 同名。
     pub fn class(self, class: impl Into<String>) -> Self {
         self.extra_class(class)
     }

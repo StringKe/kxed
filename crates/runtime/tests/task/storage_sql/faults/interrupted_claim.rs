@@ -3,7 +3,7 @@ use crate::service_support::{settings, settled};
 use crate::support::wake_driven;
 use std::sync::atomic::Ordering;
 
-/// 提示触发的领取只因持锁跳过而空手而归时，提示已被消费：dispatcher 必须按存储退避重领，不能等 idle poll。
+/// 提示触发的领取只因持锁跳过而没领到记录时，提示已被消费：dispatcher 必须按存储退避重领，不能等 idle poll。
 /// SQLite 不会报告持锁跳过，由 FaultStore 交还领到的记录并报告 `contended` 来构造，默认门禁因此覆盖这条路径。
 #[tokio::test]
 async fn a_claim_skipped_behind_a_lock_is_retried_before_the_next_idle_poll() {

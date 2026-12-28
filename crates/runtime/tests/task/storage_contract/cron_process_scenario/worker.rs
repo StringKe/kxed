@@ -84,7 +84,7 @@ impl CronWorker {
         Self::start_with(backend, directory, host, None).await
     }
 
-    /// `shutdown_window` 替换 `PluginManager` 的停机总窗口，短于在飞 occurrence 时 drain 必然超时。
+    /// `shutdown_window` 替换 `PluginManager` 的停机总窗口，短于在途 occurrence 时 drain 必然超时。
     pub async fn start_with(
         backend: &impl Backend,
         directory: &Path,

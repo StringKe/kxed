@@ -79,7 +79,7 @@ impl AppRoleMaterializeConfig {
 }
 
 /// 内置清单物化器：将 [`AppAuthzManifest`] 原子物化为 `App` 与 `AppRole` 实体，
-/// 保留已有 `disabled` 状态与受保护属性，并将缺失的旧活跃角色平滑标记为 `deprecated`（绝不静默删除）。
+/// 保留已有 `disabled` 状态与受保护属性，并将缺失的旧活跃角色标记为 `deprecated`（不静默删除）。
 #[derive(Clone, Debug, Default)]
 pub struct AppRoleManifestMaterializer {
     config: AppRoleMaterializeConfig,

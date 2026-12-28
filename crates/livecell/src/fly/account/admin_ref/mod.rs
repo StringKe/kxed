@@ -15,7 +15,7 @@ impl<'a> AccountAdminRef<'a> {
         Self(admin)
     }
 
-    /// 取回具体的 service，宿主据此调用只有它才有的方法，如 `SeaOrmAccountService::delete_user_within`；类型不符时为 `None`。
+    /// 取回具体的 service，宿主据此调用只有它才有的方法，如 `FlyIdentityService::delete_user_within`；类型不符时为 `None`。
     pub fn downcast_ref<T: AccountAdmin>(&self) -> Option<&'a T> {
         let admin: &'a dyn ErasedAccountAdmin = self.0;
         admin.as_any().downcast_ref()

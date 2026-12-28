@@ -3,14 +3,11 @@ use std::collections::HashSet;
 /// SQL 表名最大长度（兼容 PostgreSQL `NAMEDATALEN - 1 = 63` 与 MySQL 64 字符上限）。
 pub const MAX_TABLE_NAME_LEN: usize = 63;
 
-/// 表名或表前缀校验失败。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TableNameError {
-    /// 表名或前缀为空。
     #[error("table name or prefix must not be empty")]
     Empty,
-    /// 表名或前缀超过最大长度限制。
     #[error("table name or prefix `{value}` exceeds max length {max}")]
     TooLong { value: String, max: usize },
     /// 首字符不是 ASCII 字母或下划线。

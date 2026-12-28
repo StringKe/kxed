@@ -49,7 +49,7 @@ pub trait AppCtxAccess {
         self.app().require_state::<HttpDrainSignal>()
     }
 
-    /// 进程级后台任务排空协调句柄：统一对接 `/drain/tasks` 暂停/恢复与活跃批次计数。
+    /// 进程级后台任务排空协调句柄：对接 `/drain/tasks` 暂停/恢复与活跃批次计数。
     fn background_drain(&self) -> crate::plugin::BackgroundDrain {
         self.app()
             .state::<crate::plugin::BackgroundDrain>()

@@ -52,7 +52,7 @@ enum SortKey<'a> {
 }
 
 impl<'a> SortKey<'a> {
-    /// 缺失字段与显式 `null` 统一视作 `Null`，确保页码分页与游标分页排序一致。
+    /// 缺失字段与显式 `null` 都视作 `Null`，页码分页与游标分页排序因此一致。
     fn from_option(value: Option<&'a Value>) -> Self {
         match value {
             None | Some(Value::Null) => Self::Null,

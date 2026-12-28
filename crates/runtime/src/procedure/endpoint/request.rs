@@ -74,7 +74,6 @@ impl CallRequest {
         self.dry_run
     }
 
-    /// 读取本次调用携带的期望版本号。
     pub fn expected_version(&self) -> Option<i64> {
         self.expected_version
     }

@@ -56,7 +56,6 @@ impl SqlOAuthProviderStore {
         }
     }
 
-    /// 返回当前生效的物理表配置。
     pub fn tables(&self) -> &OAuthProviderTables {
         &self.tables
     }

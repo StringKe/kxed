@@ -1,4 +1,4 @@
-//! 状态机属性测试：覆盖主题代际游标、同代缺号检测、保留窗口/TTL 裁剪与 LRU 淘汰（对应 fix f0a919c95）。
+//! 状态机属性测试：覆盖主题代际游标、同代缺号检测、保留窗口/TTL 裁剪与 LRU 淘汰。
 
 use super::super::MemoryPush;
 use crate::proptest_support::run_cases;

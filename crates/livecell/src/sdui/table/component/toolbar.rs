@@ -289,7 +289,6 @@ impl Table {
         self
     }
 
-    /// 「不分组」那一项的文字。
     pub fn group_none_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.toolbar.group_none_label = label.into_closure();
         self

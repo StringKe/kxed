@@ -1,4 +1,4 @@
-//! 统一动作执行后端抽象：将泛型 `OperationAction<I>` 类型擦除为可放入 `ResourceAction` / `ActionState` / `PageActions` / `FlyTable` 的单轨执行源。
+//! 动作执行后端抽象：将泛型 `OperationAction<I>` 类型擦除为可放入 `ResourceAction` / `ActionState` / `PageActions` / `FlyTable` 的同一种执行源。
 
 use crate::fly::resource::{OperationPreview, ResourceError};
 use crate::sdui::{ComponentFuture, Viewer};

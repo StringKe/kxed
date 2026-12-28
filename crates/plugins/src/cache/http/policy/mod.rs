@@ -122,7 +122,7 @@ pub(crate) fn build_cache_key(
     format!("kxed:http_cache:v1:{}", hasher.finalize().to_hex())
 }
 
-/// 响应级安全红线：禁止缓存非允许状态码、含 `Set-Cookie`、含私密/禁存 `Cache-Control`、`Vary: *` 或事件流响应。
+/// 响应是否允许缓存：非允许状态码、含 `Set-Cookie`、含私密/禁存 `Cache-Control`、`Vary: *` 或事件流时返回 `false`。
 pub(crate) fn is_response_cacheable(parts: &Parts, config: &ResponseCacheConfig) -> bool {
     if !config.allowed_statuses.contains(&parts.status) {
         return false;
@@ -181,7 +181,7 @@ fn has_non_ignored_cookie(headers: &HeaderMap, config: &ResponseCacheConfig) -> 
     false
 }
 
-/// 仅信任规范化 `Host` 头或 HTTP/2 `:authority`，严禁读取 `X-Forwarded-Host` 防投毒。
+/// 仅信任规范化 `Host` 头或 HTTP/2 `:authority`，不读取 `X-Forwarded-Host`，防投毒。
 fn normalized_host(request: &Request<Body>) -> Option<String> {
     let mut resolved: Option<String> = None;
     for value in request.headers().get_all(HOST) {

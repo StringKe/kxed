@@ -33,7 +33,7 @@ impl OAuthClientType {
     }
 }
 
-/// 单个客户端密钥元数据（仅存 SHA-256 哈希与脱敏前缀，严禁存明文）。
+/// 单个客户端密钥元数据（仅存 SHA-256 哈希与脱敏前缀，不存明文）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredClientSecret {
     pub id: String,
@@ -105,7 +105,7 @@ pub struct StoredClient {
 }
 
 impl StoredClient {
-    /// 精确匹配回调 `redirect_uri`（逐字节相等，严禁通配）。
+    /// 精确匹配回调 `redirect_uri`（逐字节相等，不支持通配）。
     pub fn allows_redirect_uri(&self, uri: &str) -> bool {
         self.redirect_uris.iter().any(|allowed| allowed == uri)
     }

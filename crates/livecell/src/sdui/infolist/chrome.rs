@@ -71,7 +71,6 @@ pub(crate) fn collect_declared_entry_names(render: impl FnOnce()) -> Vec<String>
     collect_entries_with_mode(CollectMode::Declared, render)
 }
 
-/// 当前是否处于详情字段收集遍历中。
 pub(crate) fn is_collecting_entries() -> bool {
     ENTRY_COLLECTOR.with(|cell| cell.borrow().is_some())
 }

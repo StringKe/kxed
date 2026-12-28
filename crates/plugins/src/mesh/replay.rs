@@ -135,7 +135,7 @@ impl ReplayWindow {
                     return false;
                 }
             } else {
-                // 全局窗口已被其他 peer 未过期条目占满时 fail-closed，绝不驱逐其他 peer 的未过期 nonce。
+                // 全局窗口已被其他 peer 未过期条目占满时 fail-closed，不驱逐其他 peer 的未过期 nonce。
                 return false;
             }
         }

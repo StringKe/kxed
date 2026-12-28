@@ -37,7 +37,7 @@ pub(super) async fn writes(db: &DatabaseConnection) {
         .unwrap()
         .0;
 
-    // 旧 update API 保持原始 StoreError 形态，update_with_report 显式附带 BulkReport。
+    // `update_with_report` 的错误附带 BulkReport，`update` 返回原始 `StoreError`。
     let partial = store.bulk(&own, [first, foreign, second]);
     let partial_err = partial
         .update_with_report(&json!({"score": 50}))
@@ -69,7 +69,7 @@ pub(super) async fn writes(db: &DatabaseConnection) {
     );
     assert_eq!(scores(&store, &own, &ids).await, [Some(50), Some(1)]);
 
-    // 保留旧 bulk().update() 的 StoreError::Database(_) 原始错误变体（未建表库触发数据库错误）。
+    // `bulk().delete()` 返回原始的 `StoreError::Database(_)` 变体（未建表库触发数据库错误）。
     let empty_db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     let empty_store = notes(empty_db, Arc::new(AtomicBool::new(true)));
     let raw_db_err = empty_store.bulk(&own, [first]).delete().await.unwrap_err();

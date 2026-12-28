@@ -104,7 +104,6 @@ pub enum RemoteRejection {
     SchemaMismatch,
 }
 
-/// 跨进程执行应答信封。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum RemoteExecuteReply {
     Success(Bytes),
@@ -136,7 +135,6 @@ pub enum RemoteExecuteError {
     NotAttempted,
     /// 请求已发出但结局未知，交由 `RetryPolicy` 裁决。
     Indeterminate,
-    /// 远端处理器发生 panic。
     Panic,
     /// 本机不具备执行资格且集群内无可达执行节点。
     NoExecutor,

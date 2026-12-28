@@ -1,4 +1,4 @@
-//! MCP 统一脱敏调用/拒绝事件钩子与 RFC 9728 401 `WWW-Authenticate` 响应头辅助。
+//! MCP 脱敏调用/拒绝事件钩子与 RFC 9728 401 `WWW-Authenticate` 响应头辅助。
 
 use kxed_core::http::header::WWW_AUTHENTICATE;
 use kxed_core::http::{Extensions, HeaderMap, HeaderValue, Response, StatusCode};
@@ -21,7 +21,7 @@ pub enum McpAuditOutcome {
     Error,
 }
 
-/// MCP 脱敏事件载荷（严禁携带 Bearer 令牌、Cookie 或原始入参正文）。
+/// MCP 脱敏事件载荷（不携带 Bearer 令牌、Cookie 或原始入参正文）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct McpEvent {

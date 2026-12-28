@@ -119,7 +119,7 @@ async fn webhook_plugin_prefers_custom_store_and_honors_custom_table_prefix() {
     use kxed_core::{ConfigLoader, ProcessTopology};
     use sea_orm::ConnectionTrait;
 
-    // 1) 自定义 store 优先使用，即使 AppState 中已有数据库连接也跳过 SQL 建表。
+    // 自定义 store 优先使用，即使 AppState 中已有数据库连接也跳过 SQL 建表。
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     let custom = Arc::new(MemoryWebhookOutboxStore::new());
     custom
@@ -151,7 +151,7 @@ async fn webhook_plugin_prefers_custom_store_and_honors_custom_table_prefix() {
     );
     manager.shutdown().await.unwrap();
 
-    // 2) 配置 with_table_prefix 时启动按自定义表名建表并装配 SqlWebhookOutboxStore。
+    // 配置 with_table_prefix 时启动按自定义表名建表并装配 SqlWebhookOutboxStore。
     let db2 = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     let repo2 = ConfigLoader::testing().load().unwrap();
     let mut manager2 = PluginManager::new();
@@ -186,7 +186,7 @@ async fn webhook_plugin_prefers_custom_store_and_honors_custom_table_prefix() {
     );
     manager2.shutdown().await.unwrap();
 
-    // 3) 非法前缀在 check_config 阶段拒绝。
+    // 非法前缀在 check_config 阶段拒绝。
     let invalid_repo = ConfigLoader::testing().load().unwrap();
     let probe = kxed_core::plugin::ProcessLocalProbe::new(invalid_repo, Vec::new());
     let err = kxed_core::plugin::Plugin::check_config(
@@ -204,7 +204,7 @@ async fn webhook_plugin_skips_ddl_in_command_process_and_reports_process_local_s
     use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
     use sea_orm::ConnectionTrait;
 
-    // 只读 CommandProcess 下启动严禁建表。
+    // 只读 CommandProcess 下启动不建表。
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     let repo = ConfigLoader::testing().load().unwrap();
     let mut manager = PluginManager::new();

@@ -35,7 +35,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         tables.tenant_invitations.as_str(),
     ];
 
-    // 1. 审计表级 ENGINE、COLLATION 与中文 TABLE_COMMENT。
+    // 审计表级 ENGINE、COLLATION 与中文 TABLE_COMMENT。
     for table in all_tables {
         let row = db
             .query_one_raw(Statement::from_sql_and_values(
@@ -55,7 +55,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         assert!(has_chinese(&comment), "{table} comment: {comment:?}");
     }
 
-    // 2. 验证 TiDB auth_events TTL 子句生效。
+    // 验证 TiDB auth_events TTL 子句生效。
     let show_row = db
         .query_one_raw(Statement::from_string(
             DbBackend::MySql,
@@ -71,7 +71,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         "missing TiDB TTL in SHOW CREATE TABLE: {create_ddl}"
     );
 
-    // 3. 审计全部列：零 AUTO_INCREMENT、DATETIME(6)、显式 utf8mb4_bin/ascii_bin 与 100% 中文注释。
+    // 审计全部列：零 AUTO_INCREMENT、DATETIME(6)、显式 utf8mb4_bin/ascii_bin 与 100% 中文注释。
     let (ui, uc, us, um, ti) = (
         tables.user_identities.as_str(),
         tables.user_credentials.as_str(),
@@ -137,7 +137,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         }
     }
 
-    // 4. 审计全部非主键索引均带中文 INDEX_COMMENT，且全库零 FOREIGN KEY。
+    // 审计全部非主键索引均带中文 INDEX_COMMENT，且全库零 FOREIGN KEY。
     for table in all_tables {
         let idxs = db
             .query_all_raw(Statement::from_sql_and_values(
@@ -173,7 +173,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
     let fk_count: i64 = fk_row.try_get_by_index(0).unwrap();
     assert_eq!(fk_count, 0, "must have zero physical FOREIGN KEY");
 
-    // 4b. 审计全库零 `UNIQUE(..., deleted_at)` 索引，且 `user_identities` 零密码/密钥/令牌列。
+    // 审计全库零 `UNIQUE(..., deleted_at)` 索引，且 `user_identities` 零密码/密钥/令牌列。
     let uniq_deleted_count: i64 = db
         .query_one_raw(Statement::from_string(
             DbBackend::MySql,
@@ -203,7 +203,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         .unwrap();
     assert_eq!(secret_col_count, 0, "user_identities zero secret cols");
 
-    // 5. 清除表注释后重跑 ensure_schema，验证注释自动补齐且排序规则不丢失。
+    // 清除表注释后重跑 ensure_schema，验证注释自动补齐且排序规则不丢失。
     db.execute_unprepared(&format!(
         "ALTER TABLE `{}` COMMENT = ''",
         tables.user_identities
@@ -225,7 +225,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         .unwrap();
     assert!(has_chinese(&repaired_comment));
 
-    // 6. 实测 CRUD、唯一锁 1062 映射、单次 JOIN、续期上限与多租户。
+    // 实测 CRUD、唯一锁 1062 映射、单次 JOIN、续期上限与多租户。
     let now = UtcTimestamp::from_unix_micros(1_760_100_000_654_321);
     let user = User {
         id: 1001,
@@ -297,7 +297,7 @@ async fn run_tidb_audit(db: &sea_orm::DatabaseConnection, tables: &IdentityTable
         Err(IdentityError::Conflict(_))
     ));
 
-    // 6b. 实测密码/TOTP 凭据落库后 DB lookup_hash 恒为 NULL，且非法非空 lookup_hash 被拒绝。
+    // 实测密码/TOTP 凭据落库后 DB lookup_hash 恒为 NULL，且非法非空 lookup_hash 被拒绝。
     let mk_cred = |id: i64, ctype: CredentialType, lookup: Option<String>| UserCredential {
         id,
         user_id: 1001,

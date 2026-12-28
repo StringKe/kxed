@@ -71,7 +71,7 @@ impl AuthSessions {
         record: StoredAuthSession,
         touch: bool,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
-        // 验证器可能执行远程调用，结束后再次读取，不能让已撤销记录被活动续期复活。
+        // 验证器可能执行远程调用，结束后再次读取，避免活动续期让已撤销记录重新生效。
         self.store.load(&record.info.id, now()?, touch).await
     }
 

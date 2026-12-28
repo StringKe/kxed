@@ -11,7 +11,6 @@ use tokio_util::sync::CancellationToken;
 pub use memory::{FaultNetwork, InMemoryTransport};
 pub use tcp::TcpConsensusTransport;
 
-/// Raft 投票请求。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestVoteReq {
     pub term: Term,
@@ -20,7 +19,6 @@ pub struct RequestVoteReq {
     pub last_log_term: Term,
 }
 
-/// Raft 投票响应。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestVoteResp {
     pub term: Term,
@@ -59,7 +57,6 @@ pub struct InstallSnapshotChunkReq {
     pub done: bool,
 }
 
-/// 快照分片安装响应。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallSnapshotChunkResp {
     pub term: Term,
@@ -108,7 +105,6 @@ pub enum ReadIndexResp {
     Rejected(String),
 }
 
-/// 节点间共识 RPC 请求统一枚举。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConsensusRpc {
     RequestVote(RequestVoteReq),
@@ -119,7 +115,6 @@ pub enum ConsensusRpc {
     ReadIndex(ReadIndexReq),
 }
 
-/// 节点间共识 RPC 响应统一枚举。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConsensusRpcResponse {
     RequestVote(RequestVoteResp),

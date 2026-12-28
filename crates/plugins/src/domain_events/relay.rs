@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tokio::sync::Notify;
 use tracing::Instrument as _;
 
-/// 跨实例安全的 Outbox Relay，复用 `crate::outbox` 统一租约令牌与后台循环底座。
+/// 跨实例安全的 Outbox Relay，复用 `crate::outbox` 的租约令牌与后台循环。
 pub struct OutboxRelay {
     store: Arc<dyn DomainEventStore>,
     transport: Arc<dyn DomainEventTransport>,
@@ -53,12 +53,12 @@ impl OutboxRelay {
         self.run_single_round(&lease_token, now_ms).await
     }
 
-    /// 后台主循环：支持 `Notify` 即时唤醒与 `poll_interval` 兜底，停机时主动交还租约。
+    /// 后台主循环：支持 `Notify` 即时唤醒与 `poll_interval` 定时轮询，停机时主动交还租约。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) {
         self.run_with_drain(stop, BackgroundDrain::new()).await;
     }
 
-    /// 后台主循环：复用统一 `crate::outbox::run_relay_loop_with_drain`，响应 `/drain/tasks` 暂停/恢复协调与进程停机，停机时交还租约。
+    /// 后台主循环：复用 `crate::outbox::run_relay_loop_with_drain`，响应 `/drain/tasks` 暂停/恢复协调与进程停机，停机时交还租约。
     pub async fn run_with_drain(self: Arc<Self>, stop: PluginStopToken, drain: BackgroundDrain) {
         let poll_interval = self.config.poll_interval;
         let wake = Arc::clone(&self.wake);

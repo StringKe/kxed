@@ -118,7 +118,6 @@ async fn cache_state_store_supports_consume_any_and_rejects_expired_or_oversized
         Err(OAuthError::StateReplayed)
     ));
 
-    // 已过期状态拒绝写入。
     let mut expired = started.pending.clone();
     expired.created_at -= 1200;
     expired.expires_at = expired.created_at + 60;
@@ -127,7 +126,6 @@ async fn cache_state_store_supports_consume_any_and_rejects_expired_or_oversized
         Err(OAuthError::StateExpired)
     ));
 
-    // 超大业务上下文被拒绝。
     let huge = json!({ "blob": "x".repeat(20_000) });
     assert!(matches!(
         store.save(started.pending, Some(huge)).await,

@@ -1,4 +1,4 @@
-//! 四表统一身份底座（`kxed::plugins::identity`）：主体、标识、凭据与会话全闭环插件。
+//! 四表统一身份底座（`kxed::plugins::identity`）：主体、标识、凭据与会话插件。
 
 pub mod adapters;
 pub mod cli;

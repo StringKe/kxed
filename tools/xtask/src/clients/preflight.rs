@@ -1,4 +1,4 @@
-//! release 防呆预检：严禁 devUrl / server.url / cleartext: true / dev_origin / csp: null / sw.js 泄漏到原生壳发布产物。
+//! release 防呆预检：devUrl / server.url / cleartext: true / dev_origin / csp: null / sw.js 不能泄漏到原生壳发布产物。
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;

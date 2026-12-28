@@ -203,7 +203,7 @@ impl FlyAccounts {
     }
 
     /// 账户属于哪套用户体系；省略时为 `auth.default_guard`。名字与 `AuthGuard::new` 同一规则，不合规则时返回 `GuardNameError`。
-    /// start 时把同一个 guard 交给账户 service（`AccountService::set_guard`），service 一侧不再另写。
+    /// start 时把同一个 guard 交给账户 service（`AccountService::set_guard`），service 一侧无需另写。
     pub fn with_guard(mut self, guard: impl AsRef<str>) -> Result<Self, GuardNameError> {
         self.guard = Some(GuardName::new(guard.as_ref())?);
         Ok(self)

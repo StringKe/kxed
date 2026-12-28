@@ -1,4 +1,4 @@
-//! 统一 Outbox 后台 Relay 驱动循环：`Notify` 即时唤醒 + `poll_interval` 兜底 + 两段停机宽限与租约交还。
+//! Outbox 后台 Relay 驱动循环：`Notify` 即时唤醒，`poll_interval` 轮询补漏，两段停机宽限与租约交还。
 
 #[cfg(test)]
 mod tests;

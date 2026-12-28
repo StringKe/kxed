@@ -94,7 +94,7 @@ pub struct Metrics {
     pub(crate) placement_excluded_peers: AtomicU64,
     /// 本进程见过的活节点数高水位。分区后当前值会缩小，undersized 判据必须用它，否则少数派一侧的告警恰好在最危险的时刻归零。
     pub(crate) peak_live_nodes: AtomicU64,
-    /// 活节点数越过 `MAX_NODES`：放置面 fail-closed，但连接面仍然接客。
+    /// 活节点数越过 `MAX_NODES`：放置面 fail-closed，但连接面不关闭。
     pub(crate) over_capacity: AtomicU64,
     /// mesh 主动 dial 失败次数：黑洞或不可达的 peer 只有这个计数器可见。
     pub(crate) dial_failures: AtomicU64,

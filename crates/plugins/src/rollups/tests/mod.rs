@@ -9,7 +9,7 @@ mod drain_surfaces;
 use crate::rollups::{RollupsGuardMode, UnmarkedSourceWriteError, WatchedTableRule, WriteGuard};
 use std::collections::BTreeSet;
 
-/// INV-20 回归护栏：`run_tick_at` 强制 `cutoff >= last_cutoff`，传入早于已发布水位线的刻度不会使 `published_at` 倒退。
+/// `run_tick_at` 强制 `cutoff >= last_cutoff`，传入早于已发布水位线的刻度不会使 `published_at` 倒退。
 #[cfg(feature = "seaorm-sqlite")]
 #[tokio::test]
 async fn inv20_run_tick_at_never_regresses_published_watermark() {
@@ -42,7 +42,7 @@ async fn inv20_run_tick_at_never_regresses_published_watermark() {
     }
 }
 
-/// INV-21 回归护栏：`WriteGuard` 在 `Enforce` 模式下剥离前导注释与 CTE 前缀，阻断经注释或 `WITH` 发起的未打标写操作。
+/// `WriteGuard` 在 `Enforce` 模式下剥离前导注释与 CTE 前缀，阻断经注释或 `WITH` 发起的未打标写操作。
 #[test]
 fn inv21_write_guard_blocks_leading_comment_and_cte_mutations() {
     let guard = WriteGuard::new(RollupsGuardMode::Enforce);
@@ -216,7 +216,7 @@ async fn custom_rollup_ledger_store_and_custom_tables_via_plugin() {
         }
     }
 
-    // 1. 自定义 RollupLedgerStore 注入 RollupsPlugin，无需建 SQL 账本表即可推进水位线。
+    // 自定义 RollupLedgerStore 注入 RollupsPlugin，无需建 SQL 账本表即可推进水位线。
     let mem_db = Arc::new(Database::connect("sqlite::memory:").await.unwrap());
     let custom_store = Arc::new(MemoryLedgerStore {
         db: mem_db,
@@ -240,7 +240,7 @@ async fn custom_rollup_ledger_store_and_custom_tables_via_plugin() {
     assert_eq!(custom_store.published_cutoff().await.unwrap(), Some(cutoff));
     running.shutdown().await.unwrap();
 
-    // 2. 自定义前缀与逐表覆写（RollupsPlugin::with_table_prefix / with_tables）。
+    // 自定义前缀与逐表覆写（RollupsPlugin::with_table_prefix / with_tables）。
     struct ExplicitMigrator;
     impl MigratorTrait for ExplicitMigrator {
         fn migrations() -> Vec<Box<dyn MigrationTrait>> {

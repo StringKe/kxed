@@ -34,7 +34,6 @@ impl SqlIdentityStore {
         self.update_credential_on(tx, credential).await
     }
 
-    /// 在外部事务内按主键查询凭据。
     pub async fn find_credential_by_id_in_tx(
         &self,
         tx: &DatabaseTransaction,
@@ -54,7 +53,6 @@ impl SqlIdentityStore {
             .await
     }
 
-    /// 在外部事务内列出主体凭据。
     pub async fn list_credentials_by_user_in_tx(
         &self,
         tx: &DatabaseTransaction,

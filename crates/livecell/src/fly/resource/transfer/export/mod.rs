@@ -61,7 +61,7 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     };
     let mut state = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
         .with_defaults(base_defaults.clone());
-    // 导出与列表页走同一套能力门控默认排序（使用 table_for 尊重实例级列声明），确保下载顺序与页面一致。
+    // 导出与列表页按同一套表格能力套用默认排序（`table_for` 尊重实例级列声明），下载顺序因此与页面一致。
     let capabilities = resource.table_for(&state).capabilities();
     let effective = PanelDefaults::current()
         .apply_to_table_query_for_capabilities(base_defaults, &capabilities);

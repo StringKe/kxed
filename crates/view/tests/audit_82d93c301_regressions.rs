@@ -106,7 +106,7 @@ fn deleted_key_70501_never_triggers_71657_and_duplicate_keys_are_ambiguous() {
         );
         assert_eq!(hit.get(), 70501);
 
-        // 删除 70501 后旧 ID 绝不得触发 71657
+        // 删除 70501 后旧 ID 不得触发 71657
         hit.set(0);
         assert_eq!(
             b.dispatch_event_checked(id_a, &Event::click()),
@@ -175,7 +175,7 @@ fn registry_and_snapshot_insert_before_share_dispatchable_identity() {
 
 #[test]
 fn static_template_fingerprint_collision_never_skips_update() {
-    // 1. 报告固定用例：Item 7059 -> Item 381056
+    // 这对文案的静态片段加 `S:` 前缀后 32 位 FNV-1a 值相同，内容不同必须产出 FullSync
     let old_v = view! { <p>"Item 7059"</p> };
     let new_v = view! { <p>"Item 381056"</p> };
     let ops = diff_blocks(
@@ -190,7 +190,7 @@ fn static_template_fingerprint_collision_never_skips_update() {
         }]
     );
 
-    // 2. 人工构造完全相同的 32 位 WireTemplateId 碰撞，验证布局内容核对兜底
+    // 人工构造完全相同的 32 位 WireTemplateId 碰撞，验证布局内容核对能识别
     static STATICS_A: &[&str] = &["<p>Item 7059</p>"];
     static STATICS_B: &[&str] = &["<p>Item 381056</p>"];
     static OPS_STATIC: &[SnapshotRenderOp] = &[SnapshotRenderOp::Static(0)];
@@ -205,7 +205,7 @@ fn static_template_fingerprint_collision_never_skips_update() {
         }]
     );
 
-    // 3. Keyed 列表项模板碰撞必须产出 Replace
+    // Keyed 列表项模板碰撞必须产出 Replace
     let mut list_old = BlockSnapshot::new(WireTemplateId(99));
     list_old.push_slot(DynamicSlot::KeyedList(vec![KeyedItemSnapshot {
         key: ListKey::UInt(1),

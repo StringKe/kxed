@@ -42,13 +42,9 @@ pub struct IssuedOtp {
     pub code: String,
     /// 业务场景标识。
     pub purpose: String,
-    /// 目标标识。
     pub target: String,
-    /// 签发时刻。
     pub issued_at: SystemTime,
-    /// 过期时刻。
     pub expires_at: SystemTime,
-    /// 冷却截止时刻。
     pub cooldown_until: SystemTime,
     /// 允许的最大错误尝试次数。
     pub max_attempts: u32,
@@ -74,7 +70,6 @@ impl fmt::Debug for IssuedOtp {
 pub struct OtpVerification {
     /// 业务场景标识。
     pub purpose: String,
-    /// 目标标识。
     pub target: String,
     /// 签发时附带的业务元数据。
     pub metadata: Option<serde_json::Value>,
@@ -82,25 +77,20 @@ pub struct OtpVerification {
     pub issued_at: SystemTime,
 }
 
-/// 验证码当前状态快照（绝不包含明文与哈希）。
+/// 验证码当前状态快照（不包含明文与哈希）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OtpStatus {
     /// 业务场景标识。
     pub purpose: String,
-    /// 目标标识。
     pub target: String,
     /// 距离有效期的剩余时长；已过期但在冷却内时为零。
     pub remaining_ttl: Duration,
     /// 已消耗的失败尝试次数。
     pub attempts: u32,
-    /// 允许的最大尝试次数。
     pub max_attempts: u32,
-    /// 剩余可尝试次数。
     pub remaining_attempts: u32,
     /// 距离重发冷却结束的剩余时长；冷却已过时为零。
     pub cooldown_remaining: Duration,
-    /// 签发时刻。
     pub issued_at: SystemTime,
-    /// 过期时刻。
     pub expires_at: SystemTime,
 }

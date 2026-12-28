@@ -3,7 +3,7 @@ use crate::event::EmitError;
 use crate::event::Reject;
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
-/// [`RuntimeEventEmitter`](super::RuntimeEventEmitter) 统一事件发射错误。
+/// [`RuntimeEventEmitter`](super::RuntimeEventEmitter) 的事件发射错误。
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum RuntimeEmitError {

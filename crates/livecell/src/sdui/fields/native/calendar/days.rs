@@ -129,7 +129,7 @@ impl Calendar {
         let iso = date.iso();
         let selected = self.selected == Some(date);
         let blocked = self.day_blocked(date);
-        // 日期时间字段选日只发日期：时刻由服务端取应用那一刻的值，展示的时刻只在当前值没有时刻时兜底。
+        // 日期时间字段选日只发日期：时刻由服务端取应用那一刻的值，展示的时刻只在当前值没有时刻时使用。
         let (action, params, label) = match &self.time {
             Some(time) => (
                 crate::sdui::FIELD_DATE,

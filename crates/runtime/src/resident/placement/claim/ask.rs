@@ -67,7 +67,7 @@ pub(super) async fn ask_release(
     }
 }
 
-/// 复用 `AskError` 的失败分类方法映射握手结论，确保背压、未送达与结局未知三类路径完备覆盖。
+/// 复用 `AskError` 的失败分类方法映射握手结论，覆盖背压、未送达与结局未知三类路径。
 pub(super) fn ask_failure(error: &AskError) -> ReleaseAskOutcome {
     if error.is_backpressure() {
         return ReleaseAskOutcome::Backpressure;

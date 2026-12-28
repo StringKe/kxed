@@ -14,7 +14,7 @@ const WHITELISTED_MODULES: &[&str] = &["url", "buffer", "crypto", "events", "str
 
 type LoadFn = for<'js> fn(Ctx<'js>, Vec<u8>) -> Result<Module<'js>>;
 
-/// 严格白名单模块解析器：仅允许纯 Web 标准模块，绝对拒绝 `fs`/`net`/`http`/`os`/`child_process`/`tls`/`dns` 等。
+/// 严格白名单模块解析器：仅允许纯 Web 标准模块，拒绝 `fs`/`net`/`http`/`os`/`child_process`/`tls`/`dns` 等。
 #[derive(Debug, Default)]
 pub struct WhitelistResolver;
 

@@ -78,7 +78,6 @@ pub struct OpenGraph {
     pub locale: Option<String>,
 }
 
-/// Twitter Card 元信息。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TwitterCard {

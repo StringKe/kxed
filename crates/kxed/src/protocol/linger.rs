@@ -15,7 +15,8 @@ use tokio_util::task::TaskTracker;
 pub(crate) const LINGER_TIME: Duration = Duration::from_secs(1);
 const LINGER_BYTES: usize = 1024 * 1024;
 
-/// 收尾 task 持有 socket，归入 `lingers` tracker 并受 `cancel` 控制：停机在 HTTP drain 窗口内等待其结束，`cancel` 触发后拒绝新建收尾任务并立即关闭在途 socket，确保停机返回前归还全部 socket 与名额。
+/// 收尾 task 持有 socket，归入 `lingers` tracker 并受 `cancel` 控制：停机在 HTTP drain 窗口内等它结束。
+/// `cancel` 触发后拒绝新建收尾任务并立即关闭在途 socket，停机返回前归还全部 socket 与名额。
 pub(crate) fn linger_close(stream: TcpStream, lingers: &TaskTracker, cancel: &CancellationToken) {
     if tokio::runtime::Handle::try_current().is_err() || cancel.is_cancelled() {
         return;

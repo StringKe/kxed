@@ -131,7 +131,7 @@ impl RenderHookRegistration {
     }
 }
 
-/// 按槽位分桶并预排序的统一渲染钩子注册表。
+/// 按槽位分桶并预排序的渲染钩子注册表。
 #[derive(Clone, Default)]
 pub struct RenderHookRegistry {
     buckets: HashMap<RenderHookSlot, Vec<RenderHookEntry>>,

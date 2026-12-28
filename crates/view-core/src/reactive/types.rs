@@ -11,11 +11,7 @@ pub(super) fn alloc_runtime_id() -> RuntimeId {
     RuntimeId(NonZeroU64::new(raw).expect("RuntimeId overflow"))
 }
 
-// ============================================================================
-// 1. 基础标识、错误与配额
-// ============================================================================
-
-/// 全局单调唯一的页面运行时 ID（用于 C1 跨页句柄隔离）。
+/// 全局单调唯一的页面运行时 ID（用于跨页句柄隔离）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RuntimeId(pub NonZeroU64);
 
@@ -78,10 +74,6 @@ impl Default for ReactiveLimits {
         }
     }
 }
-
-// ============================================================================
-// 2. 零 unsafe 代际 Arena 与 Copy 句柄
-// ============================================================================
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SlotId {
@@ -283,10 +275,6 @@ pub(super) enum Dep {
     Signal(SlotId),
     Memo(SlotId),
 }
-
-// ============================================================================
-// 3. MountBatch / MountOp / BindingTree
-// ============================================================================
 
 pub(super) struct SignalSlot {
     pub(super) value: Option<Box<dyn Any + Send>>,

@@ -15,7 +15,6 @@ pub struct VerifyingKey {
 }
 
 impl VerifyingKey {
-    /// 返回公开 JWK 表示。
     pub fn jwk(&self) -> &JwkKey {
         &self.jwk
     }
@@ -37,7 +36,6 @@ pub struct VerifyingKeySet {
 }
 
 impl VerifyingKeySet {
-    /// 从公钥条目集合构造验签集。
     pub fn new(keys: Vec<VerifyingKey>) -> Self {
         Self { keys }
     }

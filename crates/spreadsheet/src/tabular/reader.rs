@@ -3,7 +3,6 @@ use crate::csv::{CsvOptions, CsvReader};
 use crate::xlsx::{XlsxOptions, XlsxReader};
 use crate::{RawRow, SpreadsheetConfig, SpreadsheetError, TabularFormat};
 
-/// 统一读取选项。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabularReadOptions {
     pub delimiter: u8,
@@ -64,7 +63,6 @@ impl TabularReadOptions {
     }
 }
 
-/// 读取后的单张工作表数据。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TabularSheet {
     pub format: TabularFormat,
@@ -117,7 +115,6 @@ impl TabularReader {
         }
     }
 
-    /// 列出全部工作表名。
     pub fn list_sheets(
         filename: Option<&str>,
         bytes: &[u8],

@@ -19,7 +19,7 @@ pub(super) fn assert_cluster_wide_cancellation(
     during_observation()?;
     std::thread::sleep(CANCEL_OBSERVATION.saturating_sub(observing.elapsed()));
     let grown = ticks()? - settled;
-    // 取消瞬间可能已有一次 occurrence 在飞，允许 1 次；再多就是旧计划复活。
+    // 取消瞬间可能已有一次 occurrence 在途，允许 1 次；再多说明已取消的计划仍在触发。
     ensure!(
         grown <= 1.0,
         "cron ticks grew by {grown} after persistent cancellation"

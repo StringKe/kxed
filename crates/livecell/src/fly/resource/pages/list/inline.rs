@@ -247,7 +247,7 @@ impl<R: ResourceContract> ListPage<R> {
         let mut patch = Value::Object(Map::new());
         crate::sdui::schema::dehydrate::set_path(&mut patch, &edit.column, value);
         if let Some(version_field) = R::version_field() {
-            // 版本化资源必须使用列表加载时记录的行级版本基线，绝不在编辑期现查 find() 覆盖并发修改。
+            // 版本化资源必须使用列表加载时记录的行级版本基线，不能在编辑期现查 find()，否则会覆盖并发修改。
             let Some(version) = self
                 .table
                 .find_record(&edit.key)

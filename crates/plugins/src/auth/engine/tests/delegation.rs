@@ -86,19 +86,19 @@ async fn on_behalf_of_entity_uid_loads_closure_for_dual_evaluation() {
     rec_attrs.insert("locked".to_owned(), AttrValue::Bool(false));
     let rec_uid = EntityUid::new("Record", "42").unwrap();
 
-    // 1. 服务在白名单 + 发起人 alice 经由 Group 继承 payout_approver -> 单次 authorize 放行
+    // 服务在白名单 + 发起人 alice 经由 Group 继承 payout_approver -> 单次 authorize 放行
     let req_ok = AuthzRequest::new(svc.clone(), "Record::Action::\"Delete\"")
         .with_resource(rec_uid.clone(), rec_attrs.clone())
         .with_context(AuthContext::new().with_on_behalf_of(alice));
     assert!(authorizer.inspect(&req_ok).await.unwrap().is_allowed());
 
-    // 2. 发起人 bob 不在 payout_approver 闭包内 -> 拒绝
+    // 发起人 bob 不在 payout_approver 闭包内 -> 拒绝
     let req_bob = AuthzRequest::new(svc.clone(), "Record::Action::\"Delete\"")
         .with_resource(rec_uid.clone(), rec_attrs.clone())
         .with_context(AuthContext::new().with_on_behalf_of(bob));
     assert!(!authorizer.inspect(&req_bob).await.unwrap().is_allowed());
 
-    // 3. 未携带 on_behalf_of -> 拒绝
+    // 未携带 on_behalf_of -> 拒绝
     let req_none =
         AuthzRequest::new(svc, "Record::Action::\"Delete\"").with_resource(rec_uid, rec_attrs);
     assert!(!authorizer.inspect(&req_none).await.unwrap().is_allowed());

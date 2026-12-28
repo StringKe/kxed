@@ -13,7 +13,7 @@ macro_rules! icons {
                 match self { $(Self::$variant => $name,)+ }
             }
 
-            /// 渲染为统一 24×24 网格的 SVG。
+            /// 渲染为 24×24 网格的 SVG。
             pub fn to_html(self) -> PreEscaped<String> {
                 match self { $(Self::$variant => $getter(),)+ }
             }
@@ -186,7 +186,7 @@ impl From<Icon> for PreEscaped<String> {
     }
 }
 
-/// 统一的图标输入转换：同时接受内置 [`Icon`] 枚举与自定义 SVG `PreEscaped<String>` / `String`。
+/// 图标输入转换：接受内置 [`Icon`] 枚举与自定义 SVG `PreEscaped<String>` / `String`。
 pub trait IntoIcon {
     fn into_icon(self) -> PreEscaped<String>;
 }

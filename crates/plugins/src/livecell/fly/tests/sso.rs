@@ -332,7 +332,7 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
     let directory = Arc::new(Directory::default());
     let (mut run, router) = boot_cookie_app("hub", 1, store, directory, sso.clone()).await;
 
-    // 1. 严格模式开启 -> 非白名单 origin 返回 400 BAD_REQUEST。
+    // 严格模式开启 -> 非白名单 origin 返回 400 BAD_REQUEST。
     let (s_strict, _, _, _) = send(
         &router,
         "GET",
@@ -344,7 +344,7 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
     .await;
     assert_eq!(s_strict, StatusCode::BAD_REQUEST);
 
-    // 2. 运行时动态关闭严格校验（模拟 Feature Flag 切换）-> 同一实例立即放行合法 https 地址，且完成登录后跳回目标地址。
+    // 运行时动态关闭严格校验（模拟 Feature Flag 切换）-> 同一实例立即放行合法 https 地址，且完成登录后跳回目标地址。
     strict.store(false, Ordering::Relaxed);
     assert!(!sso.is_strict_origin_check());
     let (s_relaxed, cookies, _, html) = send(
@@ -397,7 +397,7 @@ async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
         "{body}"
     );
 
-    // 3. 运行时切回严格模式 -> 立即重新拒绝非白名单 origin。
+    // 运行时切回严格模式 -> 立即重新拒绝非白名单 origin。
     strict.store(true, Ordering::Relaxed);
     let (s_restored, _, _, _) = send(
         &router,

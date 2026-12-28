@@ -1,4 +1,4 @@
-//! `<p>_user_identities` 识别标识表模型与公开视图（严禁存放任何密码、TOTP、Passkey 或令牌）。
+//! `<p>_user_identities` 识别标识表模型与公开视图（不存放任何密码、TOTP、Passkey 或令牌）。
 
 use super::snowflake_str;
 use crate::identity::compat::UtcTimestamp;
@@ -98,7 +98,6 @@ impl<'de> Deserialize<'de> for IdentityType {
     }
 }
 
-/// 识别标识状态枚举。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IdentityStatus {

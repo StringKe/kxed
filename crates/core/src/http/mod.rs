@@ -1,4 +1,4 @@
-//! `kxed` 自有 HTTP 层公共骨架：统一消息体、提取器、响应系统、路由器、中间件、SSE、WebSocket 与单段 Range 解析。
+//! `kxed` 自有 HTTP 层骨架：消息体、提取器、响应系统、路由器、中间件、SSE、WebSocket 与单段 Range 解析。
 
 pub mod body;
 pub mod extract;

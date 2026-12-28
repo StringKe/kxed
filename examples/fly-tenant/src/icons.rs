@@ -1,4 +1,4 @@
-//! 后台侧栏导航线性图标，统一委托框架内置 `sdui::icons`（Lucide 24×24）。
+//! 后台侧栏导航线性图标，委托框架内置 `sdui::icons`（Lucide 24×24）。
 
 use kxed::plugins::livecell::sdui::{PreEscaped, icons};
 

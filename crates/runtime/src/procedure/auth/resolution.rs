@@ -29,7 +29,6 @@ impl IdentityResolution {
         }
     }
 
-    /// 核验凭据并返回已验证的身份。
     pub async fn resolve(
         &self,
         credential: Credential,

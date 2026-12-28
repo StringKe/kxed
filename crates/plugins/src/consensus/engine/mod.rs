@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 pub use raft::RaftEngine;
 pub use standalone::StandaloneEngine;
 
-/// 共识协议内核抽象（统一封装 `RaftEngine`、`StandaloneEngine` 及未来的 VSR 等协议实现）。
+/// 共识协议内核抽象，`RaftEngine` 与 `StandaloneEngine` 实现它。
 #[async_trait]
 pub trait ConsensusEngine<SM: StateMachine>: Send + Sync + 'static {
     /// 提交单条业务命令，等待多数派持久提交并应用到状态机后返回执行结果。
@@ -57,7 +57,7 @@ pub trait ConsensusEngine<SM: StateMachine>: Send + Sync + 'static {
     async fn shutdown(&self) -> Result<(), ConsensusError>;
 }
 
-/// 引擎级快照封装：将业务状态机快照与幂等去重表状态一并持久化，对 `StateMachine` 实现完全透明。
+/// 引擎级快照封装：将业务状态机快照与幂等去重表状态一并持久化，对 `StateMachine` 实现透明。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct EngineSnapshotEnvelope {
     pub state_machine_data: Vec<u8>,

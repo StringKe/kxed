@@ -144,7 +144,6 @@ where
     E: Clone,
     C: Clone,
 {
-    /// 查看本次转移结果。
     pub fn outcome(&self) -> &TransitionOutcome<S, E, C> {
         &self.outcome
     }

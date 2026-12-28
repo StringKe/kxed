@@ -68,7 +68,7 @@ impl SiteMountPlugin {
         self
     }
 
-    /// 显式控制整站匿名暴露策略：`Some(true)` 登记 `"/"` 前缀，`Some(false)` 关闭自动匿名登记。
+    /// 覆盖 `site_mount.public`：`true` 登记 `"/"` 前缀；`false` 只登记公开路径列表，不默认放行根路径。
     #[must_use]
     pub fn with_public(mut self, public: bool) -> Self {
         self.public = Some(public);

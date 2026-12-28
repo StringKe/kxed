@@ -268,7 +268,6 @@ async fn sql_oauth_identity_store_works_with_custom_table_prefix() {
         .await
         .unwrap();
 
-    // 默认表未创建，仅创建自定义表。
     assert!(
         db.execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
             .await
@@ -296,7 +295,7 @@ async fn auth_plugin_prefers_custom_oauth_store_and_honors_custom_oauth_tables()
     use sea_orm::ConnectionTrait;
     use std::sync::Arc;
 
-    // 1) 宿主注入自定义 OAuthIdentityStore 时优先使用，即使 AppState 中已有数据库连接。
+    // 宿主注入自定义 OAuthIdentityStore 时优先使用，即使 AppState 中已有数据库连接。
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     let injected = Arc::new(MemoryOAuthIdentityStore::new());
     let link = sample_link("injected-user", "google", "g-injected", 1_700_000_001);
@@ -325,7 +324,6 @@ async fn auth_plugin_prefers_custom_oauth_store_and_honors_custom_oauth_tables()
             .unwrap(),
         Some(link)
     );
-    // 跳过默认 SQL 建表。
     assert!(
         db.execute_unprepared("SELECT 1 FROM kxed_oauth_identities LIMIT 1")
             .await
@@ -333,7 +331,7 @@ async fn auth_plugin_prefers_custom_oauth_store_and_honors_custom_oauth_tables()
     );
     manager.shutdown().await.unwrap();
 
-    // 2) 配置 with_oauth_tables 时启动自动按自定义表名建表并装配 SqlOAuthIdentityStore。
+    // 配置 with_oauth_tables 时启动自动按自定义表名建表并装配 SqlOAuthIdentityStore。
     let db2 = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     let custom_tables = OAuthTables::with_prefix("tenant_x").unwrap();
     let repo2 = ConfigLoader::testing().load().unwrap();

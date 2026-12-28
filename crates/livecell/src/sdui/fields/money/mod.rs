@@ -1,4 +1,4 @@
-//! 金融级定点数金额输入框：全程整数/字符串定点数校验与转换，零 `f64`，兼容 `@alpinejs/csp`。
+//! 定点数金额输入框：全程整数/字符串定点数校验与转换，零 `f64`，兼容 `@alpinejs/csp`。
 //! 固定输出 `inputmode="decimal"` 与 `tabular-nums`（左对齐，同 NumberInput），支持 `Currency` 前后缀、小数位校验与最小货币单位整数提交。
 
 mod validation;
@@ -118,7 +118,8 @@ impl MoneyInput {
             .value(money.format_plain_ungrouped())
     }
 
-    /// 绑定静态 `Currency`：自动同步 `scale = currency.decimals()`，并按币种习惯放到前缀或后缀（如 `USDT` 放后缀）；与 `currency_field` 同时设置时作为动态字段未命中或非法时的兜底币种。
+    /// 绑定静态 `Currency`：`scale` 设为 `currency.decimals()`，币种符号按币种习惯放到前缀或后缀（如 `USDT` 放后缀）。
+    /// 同时设置 `currency_field` 时，动态字段未命中或非法就回退到这个币种。
     pub fn currency(self, currency: Currency) -> Self {
         let mut cfg = self.config.write().expect("money input config lock");
         cfg.scale = currency.decimals();

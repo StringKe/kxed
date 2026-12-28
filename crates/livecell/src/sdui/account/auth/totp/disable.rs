@@ -77,7 +77,8 @@ impl TotpDisableForm {
     }
 }
 
-/// 本字段与 `other` 至少填一个。默认文案由 `validation_message` 按规则 key 覆盖，因此这里返回的兜底文字只在使用者没有覆盖时出现。
+/// 本字段与 `other` 至少填一个。`password_field` 按规则 key 用 `validation_message` 挂上
+/// `requirement_message`，它覆盖这里返回的文案。
 fn either_required(other: &'static str) -> Rule {
     Rule::custom_with_key(
         RULE_PASSWORD_OR_CODE,

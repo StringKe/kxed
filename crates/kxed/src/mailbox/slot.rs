@@ -66,7 +66,8 @@ impl MailboxHandler for HandlerSlot {
         self.route(envelope.kind)?.admit_envelope(mode, envelope)
     }
 
-    // fabric 内核只握有 HandlerSlot：parts 方法不在此转发，segmented 帧会死在 trait 默认拒绝上，router 的 parts 表在真实 wire 路径永远不可达。
+    // fabric 内核只握有 HandlerSlot：这里若不转发 parts 方法，segmented 帧会落到 trait 默认拒绝上，
+    // router 的 parts 表在真实 wire 路径永远不可达。
     fn admit_parts(&self, mode: InboundMode, parts: &EnvelopeParts) -> Result<(), Reject> {
         self.route(parts.envelope().kind)?.admit_parts(mode, parts)
     }

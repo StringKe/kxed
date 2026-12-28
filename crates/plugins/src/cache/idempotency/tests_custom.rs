@@ -139,7 +139,7 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
 
     entered.notified().await;
 
-    // 1. 在途同指纹冲突触发自定义 InFlight formatter
+    // 在途同指纹冲突触发自定义 InFlight formatter
     let in_flight_resp = app
         .call_oneshot(
             Request::builder()
@@ -165,7 +165,7 @@ async fn custom_conflict_formatter_handles_mismatch_and_in_flight() {
     release.notify_one();
     assert_eq!(first_task.await.unwrap().status(), StatusCode::OK);
 
-    // 2. 完成后不同指纹触发自定义 PayloadMismatch formatter
+    // 完成后不同指纹触发自定义 PayloadMismatch formatter
     let mismatch_resp = app
         .call_oneshot(
             Request::builder()

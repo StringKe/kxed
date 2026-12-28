@@ -2,7 +2,8 @@ use super::RuntimeViewState;
 use crate::plugin::{PluginResult, PluginStop};
 use std::time::Duration;
 
-/// barrier 之后 RuntimeView、Task、Resident 还要 drain，全额吃掉预算会让实体 deactivate 与 resident-placement-watch 被 abort。按总窗口的四分之一预留，floor 保住短窗口下的 1s 下界。
+/// barrier 之后 RuntimeView、Task、Resident 还要 drain，barrier 用完全部预算会让实体 deactivate 与 resident-placement-watch 被 abort。
+/// 按总窗口的四分之一预留，floor 保住短窗口下的 1s 下界。
 const RESIDUAL_DRAIN_FRACTION: f32 = 0.25;
 const RESIDUAL_DRAIN_FLOOR: Duration = Duration::from_secs(1);
 

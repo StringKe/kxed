@@ -123,7 +123,7 @@ async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> Arc<TaskOutcome<T::Outp
         .unwrap()
 }
 
-/// 回归 F06：直接提交、批量提交、`.then`、`.catch`、`trigger_cron` 与自然到点触发复用同一份声明策略（`UNIQUE` + `EXCLUSIVE_POLICY=Skip`）。
+/// 直接提交、批量提交、`.then`、`.catch`、`trigger_cron` 与自然到点触发复用同一份声明策略（`UNIQUE` + `EXCLUSIVE_POLICY=Skip`）。
 #[tokio::test]
 async fn declared_unique_and_exclusive_policy_hold_across_all_submission_paths() {
     // 内存模式无法跨进程重建互斥/唯一策略：声明常量在注册期拒绝，动态键在定时注册前拒绝。
@@ -178,7 +178,7 @@ async fn declared_unique_and_exclusive_policy_hold_across_all_submission_paths()
             .collect::<Vec<_>>()
     };
 
-    // 1. 先以 1 小时延迟占住唯一键；直接、批量、then、catch 与 trigger_cron 都必须复用原持有者，不得重复执行或落盘。
+    // 先以 1 小时延迟占住唯一键；直接、批量、then、catch 与 trigger_cron 都必须复用原持有者，不得重复执行或落盘。
     let first = service
         .submit(PolicyTask)
         .after(Duration::from_secs(3600))
@@ -215,7 +215,7 @@ async fn declared_unique_and_exclusive_policy_hold_across_all_submission_paths()
         vec![(Some("policy:exclusive".to_owned()), 1)]
     );
 
-    // 2. 取消原持有者释放唯一键后，then / catch / trigger_cron 落盘的新记录均保留 exclusive_key 与 Skip(1)。
+    // 取消原持有者释放唯一键后，then / catch / trigger_cron 落盘的新记录均保留 exclusive_key 与 Skip(1)。
     first.cancel().await.unwrap();
     let p1 = service
         .submit(ParentStep { fail: false })
@@ -238,7 +238,7 @@ async fn declared_unique_and_exclusive_policy_hold_across_all_submission_paths()
     let _ = settled(&manual_handle).await;
     assert_eq!(journal.hits("policy-ran"), 3);
 
-    // 3. 自然到点触发：先在唯一键被占用时确认跳过重复落盘，再取消占位确认自然触发落盘并保留 Skip(1)。
+    // 自然到点触发：先在唯一键被占用时确认跳过重复落盘，再取消占位确认自然触发落盘并保留 Skip(1)。
     let blocker = service
         .submit(PolicyTask)
         .after(Duration::from_secs(3600))

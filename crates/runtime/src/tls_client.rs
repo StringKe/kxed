@@ -1,6 +1,5 @@
-//! 统一的出站 TLS 客户端配置与明文/TLS 传输流适配器。
-//! 合并 `mail`、`mesh` 与 `redis` 重复的 `AsyncRead`/`AsyncWrite` 流包装与 `rustls::ClientConfig` 构建，
-//! 并统一加载 `webpki-roots` 与 OS 系统根证书（支持企业私有 CA）以及可选自定义 CA PEM。
+//! 出站 TLS 客户端配置，供 `mail`、`mesh` 与 `redis` 共用；另含 `mail` 使用的明文/TLS 传输流适配器。
+//! 根证书合并 `webpki-roots` 与 OS 系统根证书（支持企业私有 CA），可选追加自定义 CA PEM。
 
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
@@ -16,14 +15,13 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 
-/// 统一的明文 TCP 与 rustls TLS 客户端流适配器。
+/// 明文 TCP 与 rustls TLS 客户端流适配器。
 pub enum TlsStreamIo {
     Plain(TcpStream),
     Tls(Box<TlsStream<TcpStream>>),
 }
 
 impl TlsStreamIo {
-    /// 流是否已处于 TLS 加密保护之下。
     pub fn is_tls(&self) -> bool {
         matches!(self, Self::Tls(_))
     }
@@ -110,7 +108,7 @@ pub fn parse_server_name(host: &str) -> Result<ServerName<'static>, String> {
         .map_err(|_| format!("invalid TLS server name: {host:?}"))
 }
 
-/// 加载统一的根证书库：合并编译期 `webpki-roots` 与 OS 系统根证书（支持企业私有 CA），并可选追加自定义 CA PEM。
+/// 加载根证书库：合并编译期 `webpki-roots` 与 OS 系统根证书（支持企业私有 CA），并可选追加自定义 CA PEM。
 pub fn load_root_cert_store(extra_ca_pem: Option<&str>) -> Result<RootCertStore, String> {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
@@ -157,7 +155,7 @@ pub fn default_crypto_provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-/// 使用指定 `CryptoProvider` 构造统一 `rustls::ClientConfig`（合并系统根证书与 `webpki-roots`）。
+/// 使用指定 `CryptoProvider` 构造 `rustls::ClientConfig`（合并系统根证书与 `webpki-roots`）。
 pub fn build_client_config_with_provider(
     provider: Arc<CryptoProvider>,
     extra_ca_pem: Option<&str>,
@@ -169,7 +167,7 @@ pub fn build_client_config_with_provider(
         .map(|builder| builder.with_root_certificates(roots).with_no_client_auth())
 }
 
-/// 使用当前启用的默认 `CryptoProvider` 构造统一 `rustls::ClientConfig`。
+/// 使用当前启用的默认 `CryptoProvider` 构造 `rustls::ClientConfig`。
 #[cfg(any(feature = "tls-client-ring", feature = "tls-client-aws-lc-rs"))]
 pub fn build_client_config(extra_ca_pem: Option<&str>) -> Result<ClientConfig, String> {
     build_client_config_with_provider(default_crypto_provider(), extra_ca_pem)

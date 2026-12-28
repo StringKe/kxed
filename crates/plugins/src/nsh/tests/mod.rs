@@ -71,7 +71,6 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
         .unwrap_err();
     assert!(matches!(err, NshError::RollbackRejected { .. }));
 
-    // 发布 build 11
     let pkg2 = handle
         .publish_package(NewNshPackage {
             app_id: "com.example.notes".to_owned(),
@@ -88,7 +87,6 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
         .await
         .unwrap();
 
-    // 同时发布原生 App 更新资产
     let mut platforms = BTreeMap::new();
     platforms.insert(
         "macos-aarch64".to_owned(),
@@ -123,7 +121,6 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
 
     let app = http::router(handle.clone());
 
-    // 1. 拉取 latest.json 与 latest.json.sig 并验签
     let manifest_resp = app
         .call_oneshot(
             Request::get("/_nsh/updates/com.example.notes/stable/latest.json")
@@ -156,7 +153,6 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
         "notes.zh-CN.md"
     );
 
-    // 2. 拉取多语言发行说明
     let notes_resp = app
         .call_oneshot(
             Request::get("/_nsh/updates/com.example.notes/stable/notes.zh-CN.md")
@@ -166,7 +162,6 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
         .await;
     assert_eq!(notes_resp.status(), StatusCode::OK);
 
-    // 3. 下载同源 .nshpkg 资产
     let asset_resp = app
         .call_oneshot(
             Request::get(
@@ -187,7 +182,7 @@ async fn ota_package_publish_rollback_guard_revocation_and_http_routes() {
         pkg2.sha256
     );
 
-    // 4. 吊销 build 11 后，latest.json 自动过滤已吊销包并回退到未吊销的 build 10
+    // 吊销 build 11 后，latest.json 自动过滤已吊销包并回退到未吊销的 build 10
     handle
         .publish_revocation_list(NshRevocationList {
             app_id: "com.example.notes".to_owned(),

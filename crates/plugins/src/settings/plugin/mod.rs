@@ -145,8 +145,8 @@ impl SettingsPlugin {
         self
     }
 
-    /// 默认表名（`kxed_settings`、`kxed_features`、`kxed_features_write_lock`）的单条干净建表迁移。
-    /// 应用把它并进自己的 `Migrator::migrations()`，与业务表在同一把迁移锁下执行；`down` 删除对应表。
+    /// 默认表名（`kxed_settings`、`kxed_features`、`kxed_features_write_lock`）的建表迁移与存量注释补齐迁移。
+    /// 应用把它们并进自己的 `Migrator::migrations()`，与业务表在同一把迁移锁下执行；建表迁移的 `down` 删除对应表。
     pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         Self::migrations_with(SettingsTables::default())
     }

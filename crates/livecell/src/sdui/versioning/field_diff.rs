@@ -1,4 +1,4 @@
-//! 结构化字段级 Diff 数据模型：明确区分新增、修改、删除、未变与脱敏五态；脱敏行从类型构造上禁止携带明文，杜绝敏感字段意外渲染到前端。
+//! 结构化字段级 Diff 数据模型：区分新增、修改、删除、未变与脱敏五态；脱敏行的取值渲染成掩码，不输出 `before`/`after`。
 
 use super::line_diff::DiffSummary;
 use crate::sdui::Color;
@@ -121,7 +121,7 @@ impl FieldDiffRow {
         }
     }
 
-    /// 构造脱敏字段行：无论上游是否传入原始值，此处绝不保存明文。
+    /// 构造脱敏字段行：不接收原始值，`before` 与 `after` 留空。
     pub fn redacted(field: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             field: field.into(),

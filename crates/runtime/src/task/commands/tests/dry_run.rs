@@ -99,7 +99,6 @@ async fn task_cancel_dry_run_previews_by_id_all_and_foreign_without_mutating_sto
     assert_eq!(foreign.to_json()["dry_run"], json!(true));
     assert_eq!(foreign.to_json()["would_cancel"], json!(0));
 
-    // Verify count_pending_matches filters by alias and queue accurately.
     let rows = vec![
         TaskBacklog {
             name: "ChargeCard".to_owned(),

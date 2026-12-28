@@ -35,7 +35,6 @@ pub struct WebhookPlugin {
 }
 
 impl WebhookPlugin {
-    /// 创建默认 Webhook 插件实例。
     pub fn new() -> Self {
         Self::default()
     }
@@ -183,7 +182,7 @@ impl Plugin for WebhookPlugin {
             #[cfg(feature = "webhook-sql")]
             {
                 if let Some(db) = ctx.app_state().get::<sea_orm::DatabaseConnection>() {
-                    // 只读命令进程严禁在 start() 中执行建表 DDL。
+                    // 只读命令进程不在 start() 中执行建表 DDL。
                     if !command {
                         super::SqlWebhookOutboxStore::migrate_with_tables(&db, &self.tables)
                             .await

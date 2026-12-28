@@ -246,7 +246,7 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
     let validator = Validator::new().field(&field);
     let dehydrator = Dehydrator::new().field(&field);
 
-    // 1. JPY（0 位小数，¥ 前缀）：整数 1500 直接回显为 "1500"，拒绝小数位，提交保持 1500
+    // JPY（0 位小数，¥ 前缀）：整数 1500 直接回显为 "1500"，拒绝小数位，提交保持 1500
     let jpy_record = json!({"currency": "JPY", "amount": 1500});
     let jpy_html = field.render_schema_to_string(&base.for_record(&jpy_record));
     assert!(
@@ -282,7 +282,7 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
         json!(1500)
     );
 
-    // 2. USD（2 位小数，$ 前缀）：同一表单字段切换到 USD 记录
+    // USD（2 位小数，$ 前缀）：同一表单字段切换到 USD 记录
     let usd_html = field
         .render_schema_to_string(&base.for_record(&json!({"currency": "usd", "amount": 1234})));
     assert!(
@@ -306,7 +306,7 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
         json!(1234)
     );
 
-    // 3. KWD（3 位小数，KWD 前缀）：同一表单字段切换到 KWD 记录
+    // KWD（3 位小数，KWD 前缀）：同一表单字段切换到 KWD 记录
     let kwd_html = field
         .render_schema_to_string(&base.for_record(&json!({"currency": "KWD", "amount": 12345})));
     assert!(
@@ -330,7 +330,7 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
         json!(12345)
     );
 
-    // 4. USDT 后缀与 PKR / 自定义币种前缀
+    // USDT 后缀与 PKR / 自定义币种前缀
     let usdt_html = field
         .render_schema_to_string(&base.for_record(&json!({"currency": "USDT", "amount": 9950})));
     assert!(
@@ -345,7 +345,7 @@ fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
     assert!(pkr_html.contains(">PKR<"), "{pkr_html}");
     assert!(pkr_html.contains("value=\"100.00\""), "{pkr_html}");
 
-    // 5. XSS 与非法币种值安全降级（无前缀、默认 2 位小数、不注入原始字符）
+    // XSS 与非法币种值安全降级（无前缀、默认 2 位小数、不注入原始字符）
     for bad in ["<script>alert(1)</script>", "USD\" onclick=x", "A", ""] {
         let html = field
             .render_schema_to_string(&base.for_record(&json!({"currency": bad, "amount": 1234})));
@@ -397,7 +397,7 @@ fn money_input_currency_field_falls_back_to_static_currency() {
         json!(2500)
     );
 
-    // 动态币种缺失或非法/XSS 时安全回退到静态兜底币种 KWD（3 位小数）
+    // 动态币种缺失或非法/XSS 时安全回退到静态币种 KWD（3 位小数）
     for fallback_record in [
         json!({"amount": 12345}),
         json!({"currency": "", "amount": 12345}),

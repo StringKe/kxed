@@ -1,4 +1,4 @@
-//! Event handler 的 panic 由 capability 兜住并计数：payload 不经进程 panic hook 外泄，ERROR 日志只带源码位置。
+//! Event handler 的 panic 由 capability 捕获并计数：payload 不经进程 panic hook 外泄，ERROR 日志只带源码位置。
 
 use crate::log_capture::Logs;
 use kxed_core::plugin::PluginManager;
@@ -23,7 +23,7 @@ async fn detonate(event: ScopedPanicEvent) {
     }
 }
 
-/// 模拟应用在框架之前安装的 hook：框架兜住的 handler panic 不应再带着 payload 到达这里。
+/// 模拟应用在框架之前安装的 hook：框架捕获的 handler panic 不应带着 payload 到达这里。
 fn record_hook_payloads() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

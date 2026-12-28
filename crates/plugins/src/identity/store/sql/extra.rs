@@ -25,7 +25,6 @@ impl SqlIdentityStore {
         self.append_auth_event_on(tx, event).await
     }
 
-    /// 在外部事务内记录受控账号合并裁决。
     pub async fn insert_user_merge_in_tx(
         &self,
         tx: &DatabaseTransaction,

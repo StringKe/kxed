@@ -89,7 +89,7 @@ impl IdentityRoutes {
         self
     }
 
-    /// 返回允许匿名访问的公开认证路径清单（绝不包含 `/me`、`/sessions`、`/api-keys` 等需鉴权端点）。
+    /// 返回允许匿名访问的公开认证路径清单（不包含 `/me`、`/sessions`、`/api-keys` 等需鉴权端点）。
     pub fn public_anonymous_paths(&self) -> Vec<(Method, String)> {
         let policy = self.handle.policy();
         let sess = self.handle.session_policy_for_realm(&self.realm_id);
@@ -115,7 +115,7 @@ impl IdentityRoutes {
         paths
     }
 
-    /// 返回允许匿名访问的 OAuth 公开前缀（仅覆盖 `/oauth` 入口，绝不洞穿其他受保护路由）。
+    /// 返回允许匿名访问的 OAuth 公开前缀（仅覆盖 `/oauth` 入口，不放开其他受保护路由）。
     pub fn public_oauth_prefix(&self) -> Option<String> {
         self.handle
             .policy()

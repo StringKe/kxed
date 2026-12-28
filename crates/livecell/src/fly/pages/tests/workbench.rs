@@ -1,5 +1,5 @@
 //! 声明式工作台（`PageWorkbench` + `RefreshPlan`）验收测试：
-//! 以「按市场配置规则 + 商品落地价预览」为标杆，验证一处登记刷新规则覆盖
+//! 以「按市场配置规则 + 商品落地价预览」为场景，验证一处登记刷新规则覆盖
 //! 切市场 Tab、保存表单、执行页头动作全部自动刷新，且切换市场重置页码不串数据、撤权自动清空状态。
 
 use super::admin_panel;
@@ -221,7 +221,7 @@ async fn workbench_refreshes_declaratively_across_scope_form_and_action_without_
     assert!(initial.contains("cn-item-1"), "{initial}");
     assert!(initial.contains("CN-10#b1"), "{initial}");
 
-    // 1. 翻到中国区第 2 页后切到北美区：必须重置页码并导航到 ?market=us（不含 preview_page），且内存与新页均只含 us 数据。
+    // 翻到中国区第 2 页后切到北美区：必须重置页码并导航到 ?market=us（不含 preview_page），且新页只含 us 数据。
     page.set("field:$table.preview.page", 2)
         .sync()
         .await
@@ -253,7 +253,7 @@ async fn workbench_refreshes_declaratively_across_scope_form_and_action_without_
         "切市场绝不串旧市场数据: {us_html}"
     );
 
-    // 2. 保存表单：无需手写 event()，自动刷新 State 与预览表。
+    // 保存表单：无需手写 event()，自动刷新 State 与预览表。
     page.set("field:rate", "US-25")
         .submit("$resource.save")
         .await
@@ -262,13 +262,13 @@ async fn workbench_refreshes_declaratively_across_scope_form_and_action_without_
     assert!(after_save.contains("us:US-25#b2"), "{after_save}");
     assert!(after_save.contains("US-25#b2"), "{after_save}");
 
-    // 3. 触发页头动作：无需在 run_action 手工调 reload，自动刷新 State、Form、Table。
+    // 触发页头动作：无需在 run_action 手工调 reload，自动刷新 State、Form、Table。
     page.call("$resource.action.recalc", []).await.unwrap();
     let after_action = page.html().to_owned();
     assert!(after_action.contains("us:US-25#b3"), "{after_action}");
     assert!(after_action.contains("US-25#b3"), "{after_action}");
 
-    // 4. 权限撤销：自动清空托管部件并返回 403。
+    // 权限撤销：自动清空托管部件并返回 403。
     store.allowed.store(false, Ordering::SeqCst);
     let denied = page.call("$resource.action.recalc", []).await.unwrap();
     assert_eq!(denied.error.as_ref().unwrap().code, "component_forbidden");

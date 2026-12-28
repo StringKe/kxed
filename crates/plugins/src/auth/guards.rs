@@ -118,7 +118,9 @@ impl AuthGuard {
         self
     }
 
-    /// 声明该 guard 的登录页路径：受保护路由收到未登录的 HTML GET/HEAD 页面导航（不携带 Bearer 令牌）时 302 重定向至 `login?return_to=<原路径与查询串>`，`login` 自动按精确路径开放匿名访问；启用 `session` 特性时在登录页 GET 请求上暂存 `return_to`，供登录后调用 `take_intended` 取回。
+    /// 声明该 guard 的登录页路径：受保护路由收到未登录的 HTML GET/HEAD 页面导航（不携带 Bearer 令牌）时 302 重定向至 `login?return_to=<原路径与查询串>`。
+    /// `login` 自动按精确路径开放匿名访问。
+    /// 启用 `auth-session` 特性时在登录页 GET 请求上暂存 `return_to`，供登录后调用 `take_intended` 取回。
     pub fn with_login_page(mut self, login: impl Into<String>) -> Self {
         self.login_page = Some(login.into());
         self

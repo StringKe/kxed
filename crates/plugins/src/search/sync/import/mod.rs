@@ -64,7 +64,7 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
     } else {
         M::schema().with_index(target.clone())
     };
-    // 先登记进度再创建索引，确保中断残留的物理索引可续传或清理；已有写入页后跳过 ensure，避免表名互换后对被替换表重复校验。
+    // 先登记进度再创建索引，中断残留的物理索引才能续传或清理；已有写入页后跳过 ensure，避免表名互换后对被替换表重复校验。
     let loaded = store.load_progress(&target).await?;
     if let Some(seq) = resume {
         let current = loaded

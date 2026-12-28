@@ -84,7 +84,6 @@ impl AuthzDecisionEvent {
     }
 }
 
-/// 授权变更类型。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuthzChangeKind {

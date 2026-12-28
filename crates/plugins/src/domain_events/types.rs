@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-/// Outbox 记录状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutboxStatus {
@@ -43,7 +42,6 @@ pub struct OutboxMeta {
     pub traceparent: Option<String>,
 }
 
-/// 待插入的 Outbox 新记录。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewOutboxRecord {
     pub event_id: String,

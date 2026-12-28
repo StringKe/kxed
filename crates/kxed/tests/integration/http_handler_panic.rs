@@ -1,4 +1,4 @@
-//! 普通 HTTP handler 与它返回的流式响应体 panic 时，与 WS/TCP/UDP/dispatch 一样收口并计数。
+//! 普通 HTTP handler 与它返回的流式响应体 panic 时，与 WS/TCP/UDP/dispatch 一样处理并计数。
 
 use futures_util::StreamExt;
 use kxed::http::Body;

@@ -29,7 +29,7 @@ fn keys(page: &RecordPage) -> Vec<&str> {
     page.records().iter().map(Record::key).collect()
 }
 
-/// 修复前 `TableUrl::decode` 照收任意列：隐藏的 `secret` 会成为排序、分组、筛选与搜索条件。
+/// `TableUrl::decode` 若照收任意列，隐藏的 `secret` 会成为排序、分组、筛选与搜索条件。
 #[test]
 fn the_url_drops_undeclared_keys_and_keeps_declared_ones() {
     let url = TableUrl::new("users").with_capabilities(declared());
@@ -62,7 +62,7 @@ fn a_default_sort_column_can_flip_direction_but_not_widen() {
     assert_eq!(url.decode("users_sort=secret", &defaults), defaults);
 }
 
-/// 修复前 wire 事件同样照收任意键，并以 Reload 触发取数与 `sync_url` 回显。
+/// wire 事件若照收任意键，会以 Reload 触发取数与 `sync_url` 回显。
 #[test]
 fn wire_events_on_undeclared_keys_are_applied_without_changing_the_query() {
     let mut state =
@@ -88,7 +88,7 @@ fn wire_events_on_undeclared_keys_are_applied_without_changing_the_query() {
     assert_eq!(state.query().sort(), Some(&TableSort::ascending("name")));
 }
 
-/// 修复前 MemoryRecords 对任意路径执行：按 `secret` 筛选只剩一行，全局搜索比对全部顶层标量。
+/// MemoryRecords 若对任意路径执行，按 `secret` 筛选会只剩一行，全局搜索会比对全部顶层标量。
 #[tokio::test]
 async fn memory_records_only_filter_search_and_sort_declared_paths() {
     let source = MemoryRecords::new(rows());
@@ -169,7 +169,7 @@ fn a_table_declares_what_its_columns_filters_and_toolbar_offer() {
     assert!(!capabilities.allows_sort("team") && !capabilities.allows_column_search("secret"));
 }
 
-/// 修复前 `$table.2024.sort` 让 store 把 `$table` 重建成数组，同页 `users` 表的选中集合被冲掉。
+/// 纯数字表名若直接作路径段，`$table.2024.sort` 会让 store 把 `$table` 重建成数组，冲掉同页 `users` 表的选中集合。
 #[test]
 fn a_numeric_table_name_keeps_the_table_namespace_an_object() {
     let mut state =

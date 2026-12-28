@@ -61,7 +61,7 @@ impl PublicHttpGraphs {
             // 延迟覆盖路由已提前合成进 fallback_service，退回 `layer` 避免零路由 `route_layer` 启动 panic 且不漏认证。
             self.http.layer(layer.clone())
         } else {
-            // 纯 SPA 兜底且无显式路由时保持匿名可访问，不触发零路由 `route_layer` 启动 panic。
+            // 纯 SPA fallback 且无显式路由时保持匿名可访问，不触发零路由 `route_layer` 启动 panic。
             self.http
         };
         for overlay in &mut self.overlays {
@@ -173,7 +173,7 @@ impl HttpPipelineRegistry {
         self.register_with_substage(owner, 1, rank, stage, transform)
     }
 
-    /// 兜底路由最先套用、位于最内层：其余 `ApplicationHooks`（如按 Host 分发后台的 Livecell）包在它外面，
+    /// fallback 路由最先套用、位于最内层：其余 `ApplicationHooks`（如按 Host 分发后台的 Livecell）包在它外面，
     /// 未命中的请求最后才落到这里。
     pub(crate) fn register_fallback_route<F>(
         &self,

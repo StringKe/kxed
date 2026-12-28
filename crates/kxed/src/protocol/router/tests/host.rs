@@ -56,7 +56,7 @@ pub(super) async fn tags_handler(headers: HeaderMap) -> String {
         .join(",")
 }
 
-/// 专属 Host 路由绝不暴露到其他 Host，且命中专属 Host 但未匹配路径时返回 404，绝不回退默认路由与 fallback。
+/// 专属 Host 路由不暴露到其他 Host，且命中专属 Host 但未匹配路径时返回 404，不回退默认路由与 fallback。
 #[tokio::test]
 async fn host_subtrees_isolate_routes_layers_and_never_fall_back_to_default() {
     let mut router = Router::new();

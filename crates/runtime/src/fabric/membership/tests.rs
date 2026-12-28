@@ -116,7 +116,7 @@ fn members_without_a_reachable_fabric_address_are_not_live() {
     assert!(!gossip_liveness(&state));
 }
 
-/// 当摘要挤占报文使剩余 `delta_mtu` 落入 `0..100`（依次精确触发 `mtu = 50` 与 `mtu = 0`）时，应答方优雅返回空或部分 `SynAck`，绝不因 `DeltaSerializer::with_mtu` 断言 panic。
+/// 当摘要挤占报文使剩余 `delta_mtu` 落入 `0..100`（依次精确触发 `mtu = 50` 与 `mtu = 0`）时，应答方返回空或部分 `SynAck`，不因 `DeltaSerializer::with_mtu` 断言 panic。
 #[tokio::test]
 async fn crowded_digest_leaving_tiny_or_zero_delta_mtu_replies_without_panic() {
     use chitchat::transport::{ChannelTransport, Transport};

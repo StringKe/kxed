@@ -22,7 +22,8 @@ pub(super) const REPLAY_RETENTION_SECS: i64 = 3600;
 pub(super) const CAS_ATTEMPTS: usize = 6;
 pub(super) const SLOW_DOWN_INCREMENT_SECS: u64 = 5;
 
-/// 基于 [`RedisPool`] 的集群共享存储（兼容 Redis/Valkey 的单机、主备、Sentinel 与 Cluster 四类拓扑）；按实体细粒度 hash tag 分片并自动按槽位分组批量读取，禁止 `KEYS *`。
+/// 基于 [`RedisPool`] 的集群共享存储，兼容 Redis/Valkey 的单机、主备、Sentinel 与 Cluster 拓扑。
+/// 按实体细粒度 hash tag 分片，批量读取时自动按槽位分组。不使用 `KEYS *`。
 #[derive(Clone)]
 pub struct RedisOAuthProviderStore {
     pub(super) pool: RedisPool,

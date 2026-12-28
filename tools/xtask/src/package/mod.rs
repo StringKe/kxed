@@ -51,7 +51,7 @@ pub(crate) fn package_and_check_sizes(root: &Path, max_bytes: u64) -> Result<()>
     Ok(())
 }
 
-/// 确保 47 个 `.crate` 已打包并解包到 `target/package-consumers/crates/`，返回外部消费者测试所需的本地 `[patch.crates-io]`。
+/// 打包全部可发布 crate 并解包到 `target/package-consumers/crates/`，返回外部消费者测试所需的本地 `[patch.crates-io]`。
 pub(crate) fn ensure_unpacked_patch_config(root: &Path) -> Result<String> {
     let metadata = support::cargo_metadata(root)?;
     let packages = manifest::published(&metadata)?;

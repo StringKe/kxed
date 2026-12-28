@@ -178,7 +178,7 @@ async fn inbound_pong_routes_probe_vs_heartbeat_and_drain_notifies_waiter() {
     let session = make_test_session(frame_tx, Some(Arc::clone(&drain_notify)));
     let ctx = make_test_ctx(Arc::new(MeshHandlers::default()));
 
-    // 1. 探活 Ping 带 PROBE_PING_BIT，对应 Pong 唤醒 probe_alive 且不修改 ewma_rtt_us。
+    // 探活 Ping 带 PROBE_PING_BIT，对应 Pong 唤醒 probe_alive 且不修改 ewma_rtt_us。
     let probe_session = session.clone();
     let probe_task =
         tokio::spawn(async move { probe_session.probe_alive(Duration::from_secs(2)).await });
@@ -202,12 +202,12 @@ async fn inbound_pong_routes_probe_vs_heartbeat_and_drain_notifies_waiter() {
         "probe pong must not pollute heartbeat ewma_rtt_us"
     );
 
-    // 2. 常规心跳 Pong 更新 ewma_rtt_us。
+    // 常规心跳 Pong 更新 ewma_rtt_us。
     *session.shared.pending_ping.lock() = Some((42, Instant::now()));
     dispatch_frame(&session, &ctx, MeshFrame::Pong { seq: 42 });
     assert!(session.ewma_rtt_us() > 0);
 
-    // 3. 收到 Drain 标记 peer_draining 并触发 peer_drain_notify。
+    // 收到 Drain 标记 peer_draining 并触发 peer_drain_notify。
     let notified = drain_notify.notified();
     tokio::pin!(notified);
     notified.as_mut().enable();

@@ -1,4 +1,4 @@
-//! `FlyPage<P>` 运行时适配器：为任意 `PageContract` 统一托管实时鉴权、标准化错误页、
+//! `FlyPage<P>` 运行时适配器：为任意 `PageContract` 托管实时鉴权、错误页、
 //! 页头 `ResourcePage` + `PageActions`、状态聚合与生命周期。
 
 use super::{PageBody, PageContract, PageState, PageWorkbench};

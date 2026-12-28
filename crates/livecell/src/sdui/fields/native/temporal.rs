@@ -11,7 +11,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::{RenderSink, push_style, render_with_assets};
 
-/// 三个时间字段共享的声明面。默认走自定义月历或时间面板，不再退化为浏览器原生控件。
+/// 三个时间字段共享的声明面。走自定义月历或时间面板，不用浏览器原生控件。
 pub(super) struct Temporal {
     pub(super) value: Closure<String>,
     pub(super) min: Option<Closure<String>>,

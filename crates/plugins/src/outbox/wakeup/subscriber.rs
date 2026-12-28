@@ -153,14 +153,14 @@ impl RedisWakeupSubscriber {
         &self.channel
     }
 
-    /// 等待下一次跨进程唤醒信号；断线重连或拓扑变更后自动重订并补扫，通道失效时挂起交由轮询兜底。
+    /// 等待下一次跨进程唤醒信号；断线重连或拓扑变更后自动重订并补扫，通道失效时挂起，由轮询补漏。
     pub async fn wait(&mut self) {
         if self.recv_event().await.is_none() {
             std::future::pending::<()>().await;
         }
     }
 
-    /// 等待一次订阅事件或重连补扫；返回 `None` 表示底层订阅已失效（外层可按需重建订阅或仅靠轮询兜底）。
+    /// 等待一次订阅事件或重连补扫；返回 `None` 表示底层订阅已失效（外层可按需重建订阅或仅靠轮询）。
     pub async fn recv_event(&mut self) -> Option<()> {
         loop {
             let sub = self.active.as_mut()?;

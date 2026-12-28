@@ -59,7 +59,7 @@ impl<P: PageContract> PageWorkbench<P> {
         event: &ComponentEvent,
         ctx: &mut EventCtx<'_>,
     ) -> Result<bool, ResourceError> {
-        // 1. 维度 Tab 切换：更新 PageScope、递增代际、清理表单瞬态并触发 ScopeChanged。
+        // 维度 Tab 切换：更新 PageScope、递增代际、清理表单瞬态并触发 ScopeChanged。
         for entry in &mut self.tabs {
             if let Some(slug) = entry.tabs.handle_event(event, ctx) {
                 let key = entry.key;
@@ -74,14 +74,14 @@ impl<P: PageContract> PageWorkbench<P> {
             }
         }
 
-        // 2. 嵌入式表格事件（精确匹配 `$table.<name>.*` 与表内动作，先于无 scope 表单防止吞掉表格字段事件）。
+        // 嵌入式表格事件（精确匹配 `$table.<name>.*` 与表内动作，先于无 scope 表单防止吞掉表格字段事件）。
         for entry in &mut self.tables {
             if entry.table.handle_event(event, ctx).await != TableEvent::Ignored {
                 return Ok(true);
             }
         }
 
-        // 3. 表单字段变更 / 远程选项搜索：先按作用域与已声明字段确定归属表单，再只走一次现有联动入口。
+        // 表单字段变更 / 远程选项搜索：先按作用域与已声明字段确定归属表单，再只走一次现有联动入口。
         if matches!(event.operation, ComponentOperation::Update { .. }) {
             let Some((idx, schema)) = self.resolve_update_form(page, event, ctx) else {
                 return Ok(false);
@@ -106,7 +106,7 @@ impl<P: PageContract> PageWorkbench<P> {
             }
         }
 
-        // 4. 表单提交 / 受保护重载。
+        // 表单提交 / 受保护重载。
         for idx in 0..self.forms.len() {
             if self.forms[idx].form.is_submit_event(event) {
                 let entry = &mut self.forms[idx];

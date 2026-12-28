@@ -86,7 +86,7 @@ pub(super) fn reject_unreachable_quorum(quorum: u16) -> Result<(), FabricConfigE
     Ok(())
 }
 
-/// 声明了目标规模就把「quorum 必须是严格多数派」从部署 manifest 下沉到框架，compose、EC2、k8s 与自定义部署一并覆盖；只给显式 quorum 时不做这条校验。
+/// 声明了目标规模时，框架校验 quorum 是严格多数派，compose、EC2、k8s 与自定义部署一并覆盖；只给显式 quorum 时不做这条校验。
 fn reject_minority_quorum(quorum: u16, expected: Option<u16>) -> Result<(), FabricConfigError> {
     let Some(expected) = expected else {
         return Ok(());

@@ -335,7 +335,6 @@ mod tests {
             None
         );
 
-        // 相对路径仍正常放行
         assert_eq!(
             resolve_host_only_next(None, &allowed, true, "/dashboard", &empty_headers, &[]),
             Some("/dashboard".to_owned())

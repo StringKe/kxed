@@ -95,7 +95,7 @@ async fn idempotency_takes_precedence_over_unique_replace_and_keep() {
     let (_url, store) = setup_store(&dir).await;
     let service = paused_service::<true>(store.clone()).await;
 
-    // 1. Replace 原样重发：返回原句柄，不取消原任务
+    // Replace 原样重发：返回原句柄，不取消原任务
     let a = service
         .submit(InvoiceJob::<true> {
             domain: 101,
@@ -119,7 +119,7 @@ async fn idempotency_takes_precedence_over_unique_replace_and_keep() {
     assert_eq!(retry_a.id(), a.id());
     assert_eq!(a.status().await.unwrap(), TaskStatus::Queued);
 
-    // 2. Replace 迟到重发：A 被 B 替换后重发 A，返回原 A，B 保持 Queued
+    // Replace 迟到重发：A 被 B 替换后重发 A，返回原 A，B 保持 Queued
     let old_a = service
         .submit(InvoiceJob::<true> {
             domain: 102,
@@ -155,7 +155,7 @@ async fn idempotency_takes_precedence_over_unique_replace_and_keep() {
     assert_eq!(late_a.id(), old_a.id());
     assert_eq!(new_b.status().await.unwrap(), TaskStatus::Queued);
 
-    // 3. Replace 同幂等键异内容冲突：拒绝且原任务不受影响
+    // Replace 同幂等键异内容冲突：拒绝且原任务不受影响
     let conflict = service
         .submit(InvoiceJob::<true> {
             domain: 101,

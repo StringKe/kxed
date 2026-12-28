@@ -92,7 +92,7 @@ impl AppConfig {
         self.slug.as_deref()
     }
 
-    /// 统一的应用级机器 slug：显式 `app.slug` 优先，其次由 `app.name` 确定性派生，均未配置时返回 `None`。
+    /// 应用级机器 slug：显式 `app.slug` 优先，其次由 `app.name` 确定性派生，均未配置时返回 `None`。
     pub fn effective_slug(&self) -> Option<String> {
         if let Some(slug) = &self.slug {
             return Some(slug.clone());
@@ -102,12 +102,12 @@ impl AppConfig {
             .map(slugify_app_name)
     }
 
-    /// 统一的 Cookie 前缀：复用 [`Self::effective_slug`]，均未配置时返回 `None`。
+    /// Cookie 前缀：复用 [`Self::effective_slug`]，均未配置时返回 `None`。
     pub fn cookie_prefix(&self) -> Option<String> {
         self.effective_slug()
     }
 
-    /// 统一的应用级命名空间：配置了 `app.slug`/`app.name` 时返回其 slug，否则返回 `fallback`。
+    /// 应用级命名空间：配置了 `app.slug`/`app.name` 时返回其 slug，否则返回 `fallback`。
     pub fn namespace(&self, fallback: &str) -> String {
         self.effective_slug().unwrap_or_else(|| fallback.to_owned())
     }

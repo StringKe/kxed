@@ -1,5 +1,5 @@
 //! 浏览器 HTML 错误页协商的共享内核：`Accept` 偏好判定、可替换错误响应判定与 HTML 响应头替换。
-//! `kxed` 默认兜底错误页与 `templates::ErrorPages` 共同复用，仅各自提供模板或兜底页渲染回调。
+//! `kxed` 默认错误页与 `templates::ErrorPages` 共同复用，仅各自提供模板或默认页渲染回调。
 
 use crate::AppErrCode;
 use crate::http::body::Body;

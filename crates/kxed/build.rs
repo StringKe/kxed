@@ -43,7 +43,7 @@ fn register_git_rerun_paths(dir: &Path) {
         emit_git_path(dir, &symbolic_ref);
     }
     emit_git_path(dir, "packed-refs");
-    // 监听包内与工作区全部路径依赖源码目录及清单，确保修改任意已跟踪源码（含 third_party）后无需刷新 index 即重算 -dirty。
+    // 监听包内与工作区全部路径依赖源码目录及清单，修改任意已跟踪源码（含 third_party）后无需刷新 index 即重算 -dirty。
     for rel in ["Cargo.toml", "src"] {
         let candidate = dir.join(rel);
         if candidate.exists() {

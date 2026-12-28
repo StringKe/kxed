@@ -5,7 +5,7 @@ use kxed_runtime::task::{CronMisfire, CronOccurrenceCursor, CronOverlap, TaskOut
 use std::collections::HashSet;
 use std::time::Duration;
 
-/// 远短于 `ABANDONED_MS`，drain 必然超时，在飞 occurrence 被中止并交还。
+/// 远短于 `ABANDONED_MS`，drain 必然超时，在途 occurrence 被中止并交还。
 const SHORT_SHUTDOWN: Duration = Duration::from_secs(1);
 const ABANDONED_MS: u64 = 4_000;
 /// 远短于缺省停机窗口，drain 等它结束。

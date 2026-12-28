@@ -26,7 +26,6 @@ fn req_for(url: &str, trace_id: &str) -> KxedSsrRequest {
     }
 }
 
-/// 用例 1：微任务抛错后页面仍正常返回
 #[tokio::test]
 async fn microtask_throw_does_not_fail_page_render() {
     let script = r#"
@@ -48,7 +47,7 @@ async fn microtask_throw_does_not_fail_page_render() {
     assert_eq!(out.html, "<main>ok-after-microtask-throw</main>");
 }
 
-/// 用例 2：前一个请求留下多个会抛错的任务，同一个 Worker（pool_size(1)）紧接渲染下一个请求时，
+/// 前一个请求留下多个会抛错的任务，同一个 Worker（pool_size(1)）紧接渲染下一个请求时，
 /// 后者结果正确且前者的遗留任务不会在后者中执行
 #[tokio::test]
 async fn leaked_failing_jobs_from_previous_request_do_not_run_in_next_request() {
@@ -89,7 +88,6 @@ async fn leaked_failing_jobs_from_previous_request_do_not_run_in_next_request() 
     assert_eq!(second.html, "<p>second-clean</p>");
 }
 
-/// 用例 3：不断产生抛错任务的脚本按预算返回超时，不得死循环卡住
 #[tokio::test]
 async fn infinite_throwing_microtask_loop_times_out_within_budget() {
     let script = r#"
@@ -128,7 +126,6 @@ async fn infinite_throwing_microtask_loop_times_out_within_budget() {
     );
 }
 
-/// 用例 4：`__kxed_ssr_call` 异步 bridge 在途时微任务抛错，页面仍正常返回 200
 #[tokio::test]
 async fn microtask_throw_while_ssr_call_in_flight_still_renders() {
     use super::{boot_web_ssr, get_response, make_ssr_dir, read_body_string};
@@ -167,7 +164,7 @@ async fn microtask_throw_while_ssr_call_in_flight_still_renders() {
     running.shutdown().await.expect("shutdown");
 }
 
-/// 用例 5：Worker 标记 poisoned 丢弃后，下一次获取自动补建新 Worker，不会永久耗尽池子
+/// Worker 标记 poisoned 丢弃后，下一次获取自动补建新 Worker，不会永久耗尽池子
 #[tokio::test]
 async fn poisoned_worker_is_replenished_on_next_acquire() {
     use crate::web_ssr::runtime::WorkerPool;

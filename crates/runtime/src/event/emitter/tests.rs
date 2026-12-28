@@ -362,7 +362,7 @@ mod durable_tests {
             .unwrap();
         let event_service = manager.app_state().require::<EventService>().unwrap();
 
-        // 1. 直接经统一发射器发布混合事件：本机与 durable 订阅者均须执行且不计 durable_skip。
+        // 直接经发射器发布混合事件：本机与 durable 订阅者均须执行且不计 durable_skip。
         emitter
             .emit_with(UnifiedMixed { tag: 1 }, EmitOptions::new().with_key("k-1"))
             .await
@@ -378,7 +378,7 @@ mod durable_tests {
         .expect("both local and durable subscribers should run");
         assert_eq!(event_service.metrics_snapshot().durable_skip_total, 0);
 
-        // 2. 事务内发射并在回滚时完全撤销，不触发任何订阅者。
+        // 事务内发射并在回滚时完全撤销，不触发任何订阅者。
         let tx = db.begin_write().await.unwrap();
         emitter
             .emit_within(
@@ -390,7 +390,7 @@ mod durable_tests {
             .unwrap();
         tx.rollback().await.unwrap();
 
-        // 3. 事务内发射并在提交后同时触发 durable 与 AFTER_COMMIT 本机订阅者。
+        // 事务内发射并在提交后同时触发 durable 与 AFTER_COMMIT 本机订阅者。
         let tx = db.begin_write().await.unwrap();
         emitter
             .emit_within(
@@ -413,7 +413,7 @@ mod durable_tests {
         assert_eq!(UNIFIED_LOCAL_RAN.load(Ordering::Relaxed), 2);
         assert_eq!(UNIFIED_DURABLE_RAN.load(Ordering::Relaxed), 2);
 
-        // 4. 经 kxed_core::event_bus::PluginEventBus SPI 发射声明事件：同样触发本机与 durable 订阅者。
+        // 经 kxed_core::event_bus::PluginEventBus SPI 发射声明事件：同样触发本机与 durable 订阅者。
         let bus = kxed_core::event_bus::PluginEventBus::from_state(&manager.app_state())
             .expect("EventPlugin must inject PluginEventBus");
         bus.emit(UnifiedMixed::NAME, &UnifiedMixed { tag: 4 })

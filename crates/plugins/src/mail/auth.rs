@@ -35,12 +35,10 @@ pub enum MailAuth {
 }
 
 impl MailAuth {
-    /// 构造无认证凭据。
     pub fn none() -> Self {
         Self::None
     }
 
-    /// 构造用户名 + 密码认证凭据。
     pub fn password(username: impl Into<String>, password: impl Into<SecretString>) -> Self {
         Self::Password {
             username: username.into(),
@@ -61,7 +59,6 @@ impl MailAuth {
         matches!(self, Self::None)
     }
 
-    /// 返回认证用户名（如有）。
     pub fn username(&self) -> Option<&str> {
         match self {
             Self::None => None,
@@ -71,7 +68,7 @@ impl MailAuth {
         }
     }
 
-    /// 校验用户名与密钥的非空性与注入防护；错误文案绝不回显密码或访问令牌。
+    /// 校验用户名与密钥的非空性与注入防护；错误文案不回显密码或访问令牌。
     pub fn validate(&self) -> Result<(), MailError> {
         match self {
             Self::None => Ok(()),

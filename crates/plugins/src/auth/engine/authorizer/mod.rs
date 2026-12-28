@@ -1,4 +1,4 @@
-//! Cedar 统一授权引擎实现（`kxed_core::auth::Authorizer`）。
+//! Cedar 授权引擎，实现 `kxed_core::auth::Authorizer`。
 
 mod batch;
 mod compile;
@@ -47,7 +47,7 @@ pub struct CedarAuthorizer {
 
 impl CedarAuthorizer {
     /// 使用 [`SchemaRegistry`]、业务策略源码与 [`EntityStore`] 构建引擎。
-    /// 启动期注入内置 `forbid` 护栏，校验 `@id` 唯一并执行 `ValidationMode::Strict`。
+    /// 启动期注入内置 `forbid` 策略，校验 `@id` 唯一并执行 `ValidationMode::Strict`。
     pub fn build(
         registry: &SchemaRegistry,
         policy_src: &str,

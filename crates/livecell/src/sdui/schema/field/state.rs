@@ -27,7 +27,7 @@ impl Field {
         self.bind_resolved(prepared, authored)
     }
 
-    /// 供有展示兜底值（如 `Slider`/`Rating` 未调 `.value(..)` 时的 `"0"`）的控件使用：仅在显式声明 `value` 时记录提交默认值。
+    /// 供有展示回退值（如 `Slider`/`Rating` 未调 `.value(..)` 时的 `"0"`）的控件使用：仅在显式声明 `value` 时记录提交默认值。
     pub(crate) fn bind_with_fallback<'a>(
         &self,
         value: Option<&crate::sdui::schema::Closure<String>>,

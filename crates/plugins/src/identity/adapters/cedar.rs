@@ -1,4 +1,4 @@
-//! Cedar 权限事件订阅器：停用/删除/注销/合并主体即时失效，恢复软删/注销主体时强制清权防旧角色复活。
+//! Cedar 权限事件订阅器：停用/删除/注销/合并主体即时失效，恢复软删/注销主体时强制清权，防止旧角色重新生效。
 
 use crate::identity::compat::UtcTimestamp;
 use crate::identity::events::{IdentityEvent, IdentityEventBus};
@@ -41,7 +41,7 @@ impl CedarIdentitySubscriber {
         self
     }
 
-    /// 注册主体恢复清权回调（在 `UserReopened` 时触发，确保旧角色、直接权限与超管标记全部归零）。
+    /// 注册主体恢复清权回调（在 `UserReopened` 时触发，用于把旧角色、直接权限与超管标记全部清零）。
     #[must_use]
     pub fn with_on_clear_permissions(
         mut self,

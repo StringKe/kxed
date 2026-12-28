@@ -1,4 +1,4 @@
-//! K-009：编辑投影补齐同一父级下 Edit 声明的兄弟叶子字段，排除未声明与敏感列，保留显式覆写、空值与脱敏，且保存不丢失未触碰字段。
+//! 编辑投影补齐同一父级下 Edit 声明的兄弟叶子字段，排除未声明与敏感列，保留显式覆写、空值与脱敏，且保存不丢失未触碰字段。
 
 use crate::fly::resource::{FormScope, ResourceAccess, ResourceContract, ResourceError};
 use crate::sdui::schema::Schema;

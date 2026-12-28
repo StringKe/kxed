@@ -99,7 +99,7 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
             .is_err()
     );
 
-    // 1. CORS 豁免前缀与精确路径不注入 Vary: Origin 与 ACAO；普通 API 照常生效。
+    // CORS 豁免前缀与精确路径不注入 Vary: Origin 与 ACAO；普通 API 照常生效。
     for path in ["/static/app.js", "/manifest.json"] {
         let resp = http
             .call_oneshot(
@@ -130,7 +130,7 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
         "https://app.example"
     );
 
-    // 2. WS Origin 豁免精确路径放行跨站握手；未豁免路径返回结构化 AppErr 403。
+    // WS Origin 豁免精确路径放行跨站握手；未豁免路径返回结构化 AppErr 403。
     let ws_exempt = http
         .call_oneshot(
             Request::get("/ws/server-bridge")
@@ -162,7 +162,7 @@ async fn generic_exempt_registries_cover_cors_ws_origin_and_csrf_without_encodin
         "{ws_body}"
     );
 
-    // 3. CSRF 豁免前缀与精确路径放行跨站 POST；编码伪装与未豁免路径返回结构化 AppErr 403。
+    // CSRF 豁免前缀与精确路径放行跨站 POST；编码伪装与未豁免路径返回结构化 AppErr 403。
     for path in ["/webhooks/stripe", "/oauth/token"] {
         let resp = http
             .call_oneshot(

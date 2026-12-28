@@ -117,7 +117,7 @@ async fn send(addr: SocketAddr, path: &str, cookie: Option<&str>) -> Reply {
     }
 }
 
-/// 登录轮换生成新会话 ID 并销毁前序会话 ID 后若触发 handler 超时，504 响应仍携带新会话 cookie，保障同连接上已完成登录的 guard 维持会话有效，前序 cookie 同步作废。
+/// 登录轮换生成新会话 ID 并销毁前序会话 ID 后若触发 handler 超时，504 响应仍携带新会话 cookie，此前已登录的 guard 凭新 cookie 保持会话有效，前序 cookie 同步作废。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
     let slow = Arc::new(AtomicBool::new(false));

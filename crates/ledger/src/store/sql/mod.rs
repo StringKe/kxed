@@ -69,7 +69,6 @@ impl SqlLedgerStore {
         Ok(self)
     }
 
-    /// 返回当前存储绑定的表名配置。
     pub fn tables(&self) -> &LedgerTables {
         &self.tables
     }

@@ -59,7 +59,6 @@ impl BatchIngestService {
         self.pipelines.get(name).map(|pipeline| pipeline.snapshot())
     }
 
-    /// 返回服务是否已进入停机排空阶段。
     pub fn is_draining(&self) -> bool {
         self.draining.load(Ordering::Acquire)
     }

@@ -56,7 +56,6 @@ impl PasskeyConfig {
         self
     }
 
-    /// 追加允许的额外 Origin。
     #[must_use]
     pub fn with_allowed_origin(mut self, origin: impl Into<String>) -> Self {
         self.allowed_origins.push(origin.into());

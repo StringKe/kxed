@@ -131,12 +131,12 @@ async fn batch_memory_catalog_1000_sites_matches_per_item_cedar_and_beats_loop()
     );
     let _ = authorizer.authorize_batch(&batch_req).await.unwrap();
 
-    // 1. 批量内存目录授权（不手写 ColumnMapping，自动从 Schema 推导并走 1 次 TPE + 内存求值）
+    // 批量内存目录授权（不手写 ColumnMapping，自动从 Schema 推导并走 1 次 TPE + 内存求值）
     let t_batch = Instant::now();
     let batch_results = authorizer.authorize_batch(&batch_req).await.unwrap();
     let batch_us = t_batch.elapsed().as_micros();
 
-    // 2. 逐条 Cedar inspect 基线（即使在 closure_cache::scope 内）
+    // 逐条 Cedar inspect 基线（即使在 closure_cache::scope 内）
     let t_single = Instant::now();
     let mut single_results = Vec::with_capacity(sites.len());
     for site in &sites {

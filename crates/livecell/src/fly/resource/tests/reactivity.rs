@@ -1,6 +1,6 @@
-//! 字段自声明联动进阶验收：
-//! 1. `depends_on` 精准剔除被依赖字段而不影响无关本地选择字段；
-//! 2. 带表单状态的 `Select::remote_options` 搜索 + 依赖变更后旧值有效保留、无效清理 + 提交时服务端复核非法组合。
+//! 字段自声明联动的验收测试：
+//! `depends_on` 只把被依赖字段移出本地选择字段，无关的选择字段仍留在本地；
+//! 带表单状态的 `Select::remote_options` 搜索，依赖变更后保留有效旧值、清理无效值，提交时服务端复核非法组合。
 
 use super::derived::field_errors;
 use crate::fly::resource::{

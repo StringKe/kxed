@@ -18,7 +18,6 @@ impl ResidentId {
         Ok(Self(value))
     }
 
-    /// 返回底层字符串切片。
     pub fn as_str(&self) -> &str {
         &self.0
     }

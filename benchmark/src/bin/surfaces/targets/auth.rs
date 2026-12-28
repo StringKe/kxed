@@ -13,7 +13,8 @@ use std::sync::Arc;
 
 const LOGIN_REQUEST: &[u8] = b"POST /login HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\nContent-Length: 0\r\n\r\n";
 
-/// kxed 模式每个请求经 cookie session 读取、认证记录复查与路径授权；jwt 模式换成无状态 bearer 验签，plain 模式不装鉴权，secured 模式在 kxed 之外再装 `SecurityPlugin`，之差分别是有状态会话、鉴权链与安全层的开销。
+/// kxed 模式每个请求经 cookie session 读取、认证记录复查与路径授权；jwt 模式换成无状态 bearer 验签，plain 模式不装鉴权，secured 模式在 kxed 之外再装 `SecurityPlugin`。
+/// jwt、plain、secured 与 kxed 的差值依次是有状态会话、鉴权链与安全层的开销。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let mut overrides = authz::overrides(mode == "jwt");
     let mut app = App::new();

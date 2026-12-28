@@ -12,7 +12,7 @@ pub struct ClientMetaCapability;
 
 impl PluginCapability for ClientMetaCapability {}
 
-/// 统一请求画像插件：按编译启用的子特性（`client-meta-ip`、`client-meta-device`）加载 MMDB 与设备识别规则，
+/// 请求画像插件：按编译启用的子特性（`client-meta-ip`、`client-meta-device`）加载 MMDB 与设备识别规则，
 /// 并在启用 `client-meta-update` 且配置了更新 URL 时通过共享热更新器原子替换内存快照。
 #[derive(Default)]
 pub struct ClientMetaPlugin {

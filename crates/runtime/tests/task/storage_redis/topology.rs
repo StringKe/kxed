@@ -32,7 +32,6 @@ fn topology_env(name: &str) -> Option<String> {
 async fn exercise_full_store_surface(fixture: &Fixture) {
     fixture.store.health().await.unwrap();
 
-    // 1. 普通任务：接纳、批量接纳、领取、续租、checkpoint、结算（带 follower）与查询。
     let first = admission();
     let second = admission();
     let third = admission();
@@ -101,7 +100,6 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
     ));
     assert!(fixture.store.get(follower.id).await.unwrap().is_some());
 
-    // 2. 死信路径：结算为 Dead、列举、普查与清理。
     let lease_second = claimed
         .iter()
         .find(|t| t.admission.id == second.id)
@@ -140,7 +138,6 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
         1
     );
 
-    // 3. 图任务：开图、追加子任务、封口与进度读取。
     let lease_third = claimed
         .iter()
         .find(|t| t.admission.id == third.id)
@@ -197,7 +194,6 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
             .is_some()
     );
 
-    // 4. Cron：注册、查询、扫描到期、推进、列举与取消。
     let cron_id = uuid::Uuid::new_v4().simple().to_string().parse().unwrap();
     let schedule = fixture
         .store
@@ -265,7 +261,6 @@ async fn exercise_full_store_surface(fixture: &Fixture) {
             .unwrap()
     );
 
-    // 5. 控制行、普查与清理。
     let row = ControlRow::new(ControlKind::QueuePause, "cluster-op").with_payload("paused");
     fixture
         .store
@@ -327,7 +322,6 @@ mod cluster {
             assert_eq!(fred::util::redis_keyslot(key.as_bytes()), slot, "{key}");
         }
 
-        // 重连并关闭连接池。
         let reconnected = fixture.reconnect().await;
         reconnected.health().await.unwrap();
         reconnected.close().await.unwrap();

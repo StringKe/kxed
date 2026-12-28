@@ -32,7 +32,8 @@ impl IdentityService {
         Ok(revoked)
     }
 
-    /// 签发 30 秒一次性跨源换票（供 iframe / WebView / 跨子域免密跳转，单次消费绑定 `audience`）。
+    /// 签发一次性跨源换票（供 iframe / WebView / 跨子域免密跳转，单次消费绑定 `audience`）。
+    /// 有效期取 `session_ticket_ttl_secs`，默认 30 秒。
     pub fn issue_session_ticket(
         &self,
         session: &UserSession,

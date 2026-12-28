@@ -82,7 +82,7 @@ impl ResourceContract for TimestampedOrders {
     }
 }
 
-/// 无 `created_at` 列且后端严格拒绝任意排序的资源（模拟无该列的 `SeaOrmStore`）：默认配置下绝不能报 403。
+/// 无 `created_at` 列且后端严格拒绝任意排序的资源（模拟无该列的 `SeaOrmStore`）：默认配置下不能报 403。
 #[derive(Clone, Default)]
 struct StrictNoCreatedAt {
     queries: Arc<Mutex<Vec<TableQuery>>>,
@@ -236,7 +236,7 @@ async fn capability_gated_default_sort_applies_safely_across_resources_and_overr
 
     let alice = Viewer::authenticated("alice");
 
-    // 1. 含 created_at.sortable() 的资源自动按 created_at DESC 查询，结果 New -> Mid -> Old。
+    // 含 created_at.sortable() 的资源自动按 created_at DESC 查询，结果 New -> Mid -> Old。
     let list = runtime
         .test("/admin/order", alice.clone())
         .await
@@ -255,7 +255,7 @@ async fn capability_gated_default_sort_applies_safely_across_resources_and_overr
     let pos_old = html.find("Old").expect("Old");
     assert!(pos_new < pos_mid && pos_mid < pos_old, "{html}");
 
-    // 2. 无 created_at 与未标 sortable 的资源安全跳过默认排序，不触发 403。
+    // 无 created_at 与未标 sortable 的资源安全跳过默认排序，不触发 403。
     let strict_page = runtime
         .test("/admin/strictitem", alice.clone())
         .await
@@ -273,7 +273,7 @@ async fn capability_gated_default_sort_applies_safely_across_resources_and_overr
         None
     );
 
-    // 3. table_defaults().without_default_sort()、ListPage::without_default_sort() 与 default_sort_asc 覆写生效。
+    // table_defaults().without_default_sort()、ListPage::without_default_sort() 与 default_sort_asc 覆写生效。
     runtime
         .test("/admin/optout", alice.clone())
         .await
@@ -298,7 +298,7 @@ async fn capability_gated_default_sort_applies_safely_across_resources_and_overr
         Some(&TableSort::new("title", SortDirection::Ascending))
     );
 
-    // 4. 导出路由自动继承生效的 PanelDefaults（created_at DESC），与列表页顺序一致。
+    // 导出路由自动继承生效的 PanelDefaults（created_at DESC），与列表页顺序一致。
     let export_route = routes
         .iter()
         .find(|route| route.list_pattern() == "/admin/order")
@@ -327,7 +327,7 @@ async fn capability_gated_default_sort_applies_safely_across_resources_and_overr
         .collect();
     assert_eq!(titles, vec!["New", "Mid", "Old"], "{csv}");
 
-    // 5. PanelDefaults::without_default_sort() 全局关闭默认排序。
+    // PanelDefaults::without_default_sort() 全局关闭默认排序。
     let disabled_runtime = LivecellRuntime::default();
     let plain_orders = TimestampedOrders::default();
     Panel::new("plain", "/plain", Arc::new(AllowAll))

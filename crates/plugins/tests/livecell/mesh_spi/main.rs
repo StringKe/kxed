@@ -211,7 +211,6 @@ async fn a_clustered_process_without_an_installed_mesh_fails_the_boot_closed() {
     );
 }
 
-/// 同一个进程既报告 clustered 又拿到真实 mesh 时守卫不能误伤，否则 N>1 根本起不来。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_clustered_process_with_an_installed_mesh_still_boots() {
     let mut running = PluginHarness::new()

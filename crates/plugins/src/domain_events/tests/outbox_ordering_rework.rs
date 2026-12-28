@@ -14,7 +14,7 @@ async fn sqlite_legacy_empty_partition_key_and_long_entity_key_preserve_order() 
     let store_a = SqlDomainEventStore::new(db.clone());
     let store_b = SqlDomainEventStore::new(db.clone());
 
-    // 1. 模拟存量/旧生产者直接写入的空 partition_key 行（同一 entity_key = "order-legacy"）。
+    // 模拟存量/旧生产者直接写入的空 partition_key 行（同一 entity_key = "order-legacy"）。
     db.execute_unprepared(
         "INSERT INTO kxed_domain_outbox \
          (id, event_id, source_service, event_name, schema_version, idempotency_key, \
@@ -69,7 +69,7 @@ async fn sqlite_legacy_empty_partition_key_and_long_entity_key_preserve_order() 
         );
     }
 
-    // 2. 长实体键（129..=255 字符）且 partition_key 为空：写入不报错不截断，两个中继同样保序。
+    // 长实体键（129..=255 字符）且 partition_key 为空：写入不报错不截断，两个中继同样保序。
     let long_key = "x".repeat(255);
     let mut long_1 = make_record("long-1", "", 5);
     long_1.entity_key = Some(long_key.clone());
@@ -109,7 +109,7 @@ async fn sqlite_wrong_column_partition_index_rejected_without_dropping() {
     .await
     .unwrap();
 
-    // 1. 迁移必须拒绝同名错列索引，且不自动删除。
+    // 迁移必须拒绝同名错列索引，且不自动删除。
     let manager = SchemaManager::new(&db);
     let migrations = domain_events_migrations();
     let mig_err = migrations[2].up(&manager).await.unwrap_err().to_string();
@@ -124,7 +124,7 @@ async fn sqlite_wrong_column_partition_index_rejected_without_dropping() {
         "wrong index must not be auto-dropped"
     );
 
-    // 2. 启动检查与领取前校验同样拒绝同名错列索引。
+    // 启动检查与领取前校验同样拒绝同名错列索引。
     let store = SqlDomainEventStore::new(db.clone());
     let check_err = store.check_tables().await.unwrap_err().to_string();
     assert!(

@@ -191,7 +191,7 @@ async fn redirect_router_rejects_bad_host_untrusted_host_and_non_get_methods() {
         StatusCode::BAD_REQUEST
     );
 
-    // 未授权 Host 必须返回 400 且绝不拼接 308 Location
+    // 未授权 Host 必须返回 400 且不拼接 308 Location
     let evil_host = Request::builder()
         .method(Method::GET)
         .uri("/login")

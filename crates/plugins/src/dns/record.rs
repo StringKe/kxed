@@ -72,7 +72,6 @@ impl DnsRecordData {
     }
 }
 
-/// 写入冲突策略。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DnsConflictPolicy {
     /// 默认：把同名同类型记录集整体视为 owner 的，他人记录返回 `Conflict`。

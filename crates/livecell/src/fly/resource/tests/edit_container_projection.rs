@@ -1,4 +1,4 @@
-//! K-009：基础表单与 Edit 专有表单中的 Repeater/Builder 按条目声明逐层过滤敏感旧值与未声明子键，同时保留必要条目身份与用户新输入。
+//! 基础表单与 Edit 专有表单中的 Repeater/Builder 按条目声明逐层过滤敏感旧值与未声明子键，同时保留必要条目身份与用户新输入。
 
 use crate::LivecellRuntime;
 use crate::fly::resource::{

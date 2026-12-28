@@ -121,7 +121,6 @@ pub struct WatchedTableRule {
 /// 汇总表来源变更扫描契约。
 #[async_trait]
 pub trait RollupSource<S: RollupSlice>: Send + Sync {
-    /// 来源表名。
     fn table_name(&self) -> &str;
 
     /// 游标列名（如 `updated_at` / `created_at`）；只靠打标的来源返回 `None`，引擎不扫这张表。
@@ -188,7 +187,7 @@ where
         })
     }
 
-    /// 声明只靠打标的来源表：不扫游标，引擎只重算写路径用 `ctx.rollup_mark` 同事务登记的切片，夜间重扫兜底。
+    /// 声明只靠打标的来源表：不扫游标，每个刻度只重算写路径用 `ctx.rollup_mark` 同事务登记的切片；近 `rescan_days` 天内漏打标的切片由夜间重扫补算。
     /// 写入护栏对这张表的 UPDATE 与硬删除都要求同事务打标，`with_watched_columns` 可收窄为只监视落桶与指标列。
     pub fn marked_only() -> Self {
         Self {

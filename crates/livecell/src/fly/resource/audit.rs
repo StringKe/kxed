@@ -1,4 +1,4 @@
-//! Fly Resource 写操作自动审计收口：仅当资源显式声明 `audit_entity()` 且写操作成功返回 `Ok` 后触发。
+//! Fly Resource 写操作的自动审计：仅当资源显式声明 `audit_entity()` 且写操作成功返回 `Ok` 后触发。
 
 use crate::fly::ResourceContract;
 use crate::live::{ResourceMutation, Viewer, current_procedures};

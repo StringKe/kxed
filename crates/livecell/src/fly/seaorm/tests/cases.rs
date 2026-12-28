@@ -397,7 +397,6 @@ pub(super) async fn write_scope_rollback(db: &DatabaseConnection) {
     store.delete(&restricted, p1.0).await.unwrap();
     store.delete(&restricted, p2.0).await.unwrap();
 
-    // ResourceError::from_db 统一映射且不向前端泄露 SQL 细节。
     let not_found = ResourceError::from_db(sea_orm::DbErr::RecordNotFound("secret sql".into()));
     assert_eq!(not_found.kind(), ResourceErrorKind::NotFound);
     assert!(!not_found.message().contains("secret sql"));

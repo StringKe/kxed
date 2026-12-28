@@ -4,9 +4,7 @@ use crate::rollups::error::RollupError;
 use sea_orm::prelude::DateTimeUtc;
 use serde::{Deserialize, Serialize};
 
-/// 单页拉取事实的默认条数。
 pub const DEFAULT_FACT_PAGE_LIMIT: usize = 200;
-/// 单页拉取事实的硬上限。
 pub const MAX_FACT_PAGE_LIMIT: usize = 1_000;
 /// 水位线尚未发布时 503 响应附带的 `Retry-After` 秒数。
 pub const FACT_RETRY_AFTER_SECS: u64 = 60;

@@ -2,7 +2,7 @@ use kxed_core::auth::AuthContext;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 受限令牌（PAT）产品级粗粒度 ability 到 Cedar 动作 ID 的策略映射表（默认 fail-closed）。
-/// 映射展开仅作用于 `builtin-forbid-restricted-token-out-of-scope` 护栏，绝不绕过主体自身 Cedar 策略或停用护栏。
+/// 映射展开仅作用于 `builtin-forbid-restricted-token-out-of-scope` 策略，不绕过主体自身 Cedar 策略，也不停用内置 forbid 策略。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TokenAbilityMap {
     ability_to_actions: BTreeMap<String, BTreeSet<String>>,
@@ -14,7 +14,7 @@ impl TokenAbilityMap {
         Self::default()
     }
 
-    /// 显式开启或关闭通配 ability `"*"` 放行受限令牌范围护栏（默认 `false`，严格 fail-closed）。
+    /// 设置通配 ability `"*"` 能否通过受限令牌范围检查（默认 `false`，严格 fail-closed）。
     #[must_use]
     pub fn with_wildcard(mut self, allow: bool) -> Self {
         self.allow_wildcard = allow;

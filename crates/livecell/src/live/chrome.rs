@@ -34,7 +34,7 @@ impl PageChrome {
             .unwrap_or(200)
     }
 
-    /// 组件没给标题时回落到调用方的兜底文案（首屏用请求路径），不实现 `title` 的页面也有可用的 `<title>`。
+    /// 组件没给标题时用调用方传入的 `fallback`（首屏用请求路径），不实现 `title` 的页面也有可用的 `<title>`。
     pub fn title_or<'a>(&'a self, fallback: &'a str) -> &'a str {
         self.title.as_deref().unwrap_or(fallback)
     }

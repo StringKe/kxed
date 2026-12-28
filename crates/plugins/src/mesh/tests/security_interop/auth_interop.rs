@@ -150,7 +150,7 @@ async fn standalone_mesh_bind_does_not_exempt_main_http_from_auth_guard() {
 
     let peer: IpAddr = "127.0.0.1".parse().unwrap();
 
-    // 主 HTTP 端口 `/_mesh/v1` 无凭证请求必须被 Auth 守卫以 401 拒绝（不再自动加入 AnonymousPaths）。
+    // 主 HTTP 端口 `/_mesh/v1` 无凭证请求必须被 Auth 守卫以 401 拒绝（不自动加入 AnonymousPaths）。
     let mut unauth_get = Request::builder()
         .uri("/_mesh/v1")
         .header(HOST, "127.0.0.1:8080")

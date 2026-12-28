@@ -56,7 +56,6 @@ impl CircuitBreakerConfig {
     }
 }
 
-/// 当前熔断状态快照。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CircuitState {
     Closed,
@@ -246,7 +245,6 @@ impl TargetCircuitBreaker {
         apply_failure(&mut guard, target, self.config, now);
     }
 
-    /// 查询当前熔断状态。
     pub fn state(&self, target: &str) -> CircuitState {
         self.state_at(target, Instant::now())
     }

@@ -1,7 +1,7 @@
 use super::HookAmbient;
 use std::borrow::Cow;
 
-/// 当前渲染所处的布局壳类型，供 `HookScope::Layout` 精准匹配。
+/// 当前渲染所处的布局壳类型，供 `HookScope::Layout` 匹配。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HookLayoutKind {
@@ -37,7 +37,7 @@ pub enum HookAccountPageKind {
     Passkeys,
 }
 
-/// 资源页类型，供 `HookScope::ResourcePage` 精准匹配。
+/// 资源页类型，供 `HookScope::ResourcePage` 匹配。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HookResourcePageKind {
