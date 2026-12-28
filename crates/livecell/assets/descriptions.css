@@ -1,29 +1,7 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* Infolist 的 Descriptions 形态。基础排版在 engine 的 infolist.css；这里只写边框、横排、尺寸与按断点的列数，列数复用 --kxed-cols*，采用 layout.css 的断点。 */
-
-  .kxed-infolist.kxed-infolist-columns {
-    grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
-  }
-
-  @media (width >= 48rem) {
-    .kxed-infolist.kxed-infolist-columns {
-      grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
-    }
-  }
-
-  @media (width >= 62rem) {
-    .kxed-infolist.kxed-infolist-columns {
-      grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
-    }
-  }
-
-  @media (width >= 75rem) {
-    .kxed-infolist.kxed-infolist-columns {
-      grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
-    }
-  }
+  /* Infolist 的 Descriptions 形态。基础排版在 infolist.css，按断点的列数在 layout.css；这里只写边框、横排与尺寸。 */
 
   /* 带文字的状态图标：图标是装饰，文字取正文色，两者同一条基线。 */
   .kxed-infolist-icon:has(> .kxed-infolist-icon-label) {
@@ -38,14 +16,34 @@
     color: var(--kxed-text);
   }
 
-  .kxed-infolist-horizontal > .kxed-infolist-entry {
-    grid-template-columns: var(--kxed-infolist-label-width, 7.5rem) minmax(0, 1fr);
-    align-items: baseline;
-    column-gap: var(--kxed-spacing-xs);
+  /* 横排的每一列是 label 与值两条轨道，条目用 subgrid 接上：label 列随同列最长的 label 变宽，封顶 12rem，同列的值左缘对齐。 */
+  .kxed-infolist-horizontal {
+    grid-template-columns: repeat(var(--kxed-cols-now), fit-content(12rem) minmax(0, 1fr));
 
-    /* 隐藏的 label 脱离文档流，不占列；不改成单列，值会落进 label 那一窄列。 */
-    &:has(> .kxed-infolist-entry-label.kxed-sr-only) {
-      grid-template-columns: minmax(0, 1fr);
+    > * {
+      grid-column: var(--kxed-span-full, span calc(var(--kxed-span-now, 1) * 2));
+    }
+
+    > .kxed-infolist-entry {
+      /* 没写 label 宽度时这个变量无效，下一行落到 subgrid；写了就由条目自己分两列，百分比仍按条目的宽度算，各列也保持等宽。 */
+      --kxed-infolist-tracks: var(--kxed-infolist-label-width) minmax(0, 1fr);
+      grid-template-columns: var(--kxed-infolist-tracks, subgrid);
+      align-items: baseline;
+      column-gap: var(--kxed-spacing-xs);
+
+      > .kxed-infolist-entry-label {
+        overflow-wrap: anywhere;
+      }
+
+      /* 跨多列的条目占好几对轨道，值接到最后一条为止。 */
+      > .kxed-infolist-entry-value {
+        grid-column: 2 / -1;
+      }
+
+      /* 隐藏的 label 脱离文档流，值从第一条轨道开始，不在左边空出 label 那一列。 */
+      > .kxed-infolist-entry-label.kxed-sr-only + .kxed-infolist-entry-value {
+        grid-column: 1 / -1;
+      }
     }
   }
 
@@ -67,6 +65,8 @@
       > .kxed-infolist-entry {
         padding: 0;
         column-gap: 0;
+        /* 同排条目更高时这一行也撑满格子，label 的浅底与竖线不在半截断开。 */
+        align-content: stretch;
         align-items: stretch;
       }
 

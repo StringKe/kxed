@@ -1,7 +1,7 @@
 @layer foundation, components, patterns, shell;
 
 @layer components {
-  /* 时间线：每项是三列栅格，时间标签、圆点轨道与内容。内容在轴的结束侧（end）或开始侧（start），标签总在另一侧；交替布局把两侧宽度设成相等，轴线因此居中。 */
+  /* 时间线：三列是时间标签、圆点轨道与内容，列宽写在 <ol> 上，各条目用 subgrid 接上，标签长短不一或没有标签时圆点仍在一条竖线上。标签列随最长的标签变宽，封顶 12rem，再长就折行。内容在轴的结束侧（end）或开始侧（start），标签总在另一侧；交替布局把两侧宽度设成相等，轴线因此居中。 */
 
   .kxed-timeline {
     --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-md);
@@ -10,6 +10,8 @@
     --kxed-timeline-gap: var(--kxed-space-6);
     --kxed-timeline-label-size: var(--kxed-font-size-xs);
     display: grid;
+    grid-template-columns: fit-content(12rem) var(--kxed-timeline-bullet) minmax(0, 1fr);
+    column-gap: var(--kxed-space-3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -34,25 +36,30 @@
     line-height: var(--kxed-line-height-lg);
   }
 
+  .kxed-timeline-right {
+    grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) fit-content(12rem);
+  }
+
+  .kxed-timeline-alternate {
+    grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) minmax(0, 1fr);
+  }
+
+  /* 列距在条目上再写一次：通知抽屉给条目另写了列宽，不再是 subgrid，读不到 <ol> 的列距。 */
   .kxed-timeline-item {
     display: grid;
+    grid-column: 1 / -1;
     grid-template-areas: "label rail content";
-    grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
+    grid-template-columns: subgrid;
     column-gap: var(--kxed-space-3);
     min-height: var(--kxed-timeline-row);
   }
 
   .kxed-timeline-item-start {
     grid-template-areas: "content rail label";
-    grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) auto;
   }
 
   .kxed-timeline-item-start > .kxed-timeline-content {
     text-align: end;
-  }
-
-  .kxed-timeline-alternate > .kxed-timeline-item {
-    grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) minmax(0, 1fr);
   }
 
   .kxed-timeline-alternate > .kxed-timeline-item-end > .kxed-timeline-label {
@@ -65,7 +72,7 @@
     font-size: var(--kxed-timeline-label-size);
     line-height: inherit;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .kxed-timeline-rail {
@@ -138,15 +145,18 @@
     color: var(--kxed-muted);
   }
 
-  /* 窄屏交替布局放不下两栏，全部回到内容在结束侧的单栏形态。 */
-  @media (width < 36rem) {
-    .kxed-timeline-alternate > .kxed-timeline-item {
-      grid-template-areas: "label rail content";
-      grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
-    }
+  /* 所在容器窄时交替布局放不下两栏，全部回到内容在结束侧的单栏形态。 */
+  @container kxed (width < 36rem) {
+    .kxed-timeline-alternate {
+      grid-template-columns: fit-content(12rem) var(--kxed-timeline-bullet) minmax(0, 1fr);
 
-    .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-content {
-      text-align: start;
+      > .kxed-timeline-item {
+        grid-template-areas: "label rail content";
+
+        > :is(.kxed-timeline-label, .kxed-timeline-content) {
+          text-align: start;
+        }
+      }
     }
   }
 }

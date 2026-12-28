@@ -7,7 +7,7 @@ use crate::sdui::schema::{
     Closure, ClosureCtx, ColumnSpan, ElementKind, SchemaComponent, SchemaNode, Surface,
     field_api::component_asset_builders, shape,
 };
-use crate::sdui::{Assets, RenderSink, RenderSsr, push_assets, push_style};
+use crate::sdui::{Assets, RenderSink, RenderSsr, push_assets};
 
 /// 单列权重上限。权重只是栅格里的跨列数，再大的数只会在窄容器里挤出隐式列。
 const MAX_WEIGHT: u16 = 12;
@@ -142,7 +142,6 @@ impl Split {
             </div>
         });
         push_assets(sink, &self.assets);
-        push_style(sink, crate::sdui::style!(file: "assets/split.css"));
     }
 
     /// 折行时权重只在 md 断点起生效，更窄时每列独占一行；不折行时直接写死跨格数，inline 声明盖过断点规则，列因此在任何宽度下都按权重排。

@@ -77,7 +77,7 @@ impl Infolist {
         self
     }
 
-    /// label 在值左侧，宽度由 `label_width` 决定。
+    /// label 在值左侧，宽度由同列最长的 label 决定，封顶 12rem；要固定宽度用 `label_width`。
     pub fn horizontal(self) -> Self {
         self.layout(DescriptionsLayout::Horizontal)
     }

@@ -3,8 +3,9 @@
 @layer components {
   /* 只读详情用 <dl> 语义，两列铺开条目；窄屏折成一列，避免长值被挤成竖排单字。 */
   .kxed-infolist {
+    --kxed-cols-now: 2;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--kxed-cols-now), minmax(0, 1fr));
     gap: var(--kxed-spacing-sm) var(--kxed-space-5);
     margin: 0;
     font-size: var(--kxed-font-size-sm);
@@ -12,9 +13,9 @@
   }
 
   /* 跨列写在 layout.css 的 span 链上，窄屏单列轨道里 span 2 会长出隐式第二列；条目一律只占这一列。 */
-  @media (width < 36rem) {
+  @container kxed (width < 36rem) {
     .kxed-infolist {
-      grid-template-columns: minmax(0, 1fr);
+      --kxed-cols-now: 1;
 
       > .kxed-infolist-entry {
         grid-column: 1 / -1;
