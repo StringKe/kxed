@@ -18,20 +18,6 @@
     min-width: 0;
   }
 
-  .kxed-bar-filter-fields > .kxed-field > .kxed-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  /* 日期区间两端都空时只显示起点那段占位（即字段标题），选了日期再出现「至」和终点。 */
-  .kxed-bar-filter-fields .kxed-date-range:has(> [data-kxed-range-text="end"].kxed-date-input-placeholder):has(> [data-kxed-range-text="start"].kxed-date-input-placeholder) > :not([data-kxed-range-text="start"]) {
-    display: none;
-  }
-
   :is(.kxed-bar-filter, .kxed-bar-filter-backdrop, .kxed-bar-filter-drawer, .kxed-filter-modal-backdrop, .kxed-filter-modal)[hidden],
   :is(.kxed-bar-filter, .kxed-bar-filter-fields, .kxed-bar-filter-actions) > [hidden] {
     display: none;
@@ -40,35 +26,55 @@
   /* 字段和「重置 / 查询 / 高级搜索」同在筛选栏这一层换行，按钮紧跟最后一个字段，同一行有位置就不单独掉行。 */
   .kxed-bar-filter-fields {
     display: contents;
-  }
-  .kxed-bar-filter-fields > .kxed-field {
-    flex: 0 1 auto;
-    min-width: 10rem;
-    max-width: 100%;
+
+    & > .kxed-field {
+      flex: 0 1 auto;
+      min-width: 10rem;
+      max-width: 100%;
+
+      & > .kxed-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+
+    /* 日期区间两端都空时只显示起点那段占位（即字段标题），选了日期再出现「至」和终点。 */
+    & .kxed-date-range:has(> [data-kxed-range-text="end"].kxed-date-input-placeholder):has(> [data-kxed-range-text="start"].kxed-date-input-placeholder) > :not([data-kxed-range-text="start"]) {
+      display: none;
+    }
   }
 
   /* 工具条排不下一行时（kxedToolbarWrap 写 stack）：第一行留搜索框和右侧按钮，筛选栏挪到右侧按钮之后另起一行铺满工具条。 */
   @media (width >= 36rem) {
-    .kxed-table-toolbar[data-kxed-toolbar="stack"] > .kxed-table-toolbar-search {
-      display: contents;
-    }
-    .kxed-table-toolbar[data-kxed-toolbar="stack"] .kxed-bar-filter {
-      order: 1;
-      flex: 1 1 100%;
+    .kxed-table-toolbar[data-kxed-toolbar="stack"] {
+      & > .kxed-table-toolbar-search {
+        display: contents;
+      }
+      & .kxed-bar-filter {
+        order: 1;
+        flex: 1 1 100%;
+      }
     }
   }
 
   /* kxedToolbarWrap 量宽度时的临时状态：各层不换行、不收缩，工具条横向溢出就是一行放不下。 */
-  .kxed-table-toolbar[data-kxed-toolbar="measure"],
-  .kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter) {
+  .kxed-table-toolbar[data-kxed-toolbar="measure"] {
     flex-wrap: nowrap;
-  }
-  .kxed-table-toolbar[data-kxed-toolbar="measure"] :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter, .kxed-bar-filter-fields > .kxed-field) {
-    flex: none;
-  }
-  /* 搜索框的内容宽度比它在 tables.css 里的 flex-basis 14rem 窄，量的时候按 basis 计，否则差十来像素会误判为放得下。 */
-  .kxed-table-toolbar[data-kxed-toolbar="measure"] .kxed-table-search {
-    min-width: 14rem;
+
+    & :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter) {
+      flex-wrap: nowrap;
+    }
+    & :is(.kxed-table-toolbar-search, .kxed-table-toolbar-options, .kxed-bar-filter, .kxed-bar-filter-fields > .kxed-field) {
+      flex: none;
+    }
+    /* 搜索框的内容宽度比它在 tables.css 里的 flex-basis 14rem 窄，量的时候按 basis 计，否则差十来像素会误判为放得下。 */
+    & .kxed-table-search {
+      min-width: 14rem;
+    }
   }
 
   .kxed-bar-filter-actions {
@@ -85,12 +91,13 @@
     gap: var(--kxed-space-2);
     flex: none;
     white-space: nowrap;
-  }
-  /* 只赋按钮变量，不直接写属性：本层压过按钮自身的规则，直接写会连悬停底色一起盖掉。 */
-  :is(.kxed-bar-filter-advanced-trigger, .kxed-query-filter-advanced-trigger)[data-kxed-active="true"] {
-    --kxed-button-bd: var(--kxed-primary);
-    --kxed-button-bg: var(--kxed-primary-light);
-    --kxed-button-color: var(--kxed-primary-light-color);
+
+    /* 只赋按钮变量，不直接写属性：本层压过按钮自身的规则，直接写会连悬停底色一起盖掉。 */
+    &[data-kxed-active="true"] {
+      --kxed-button-bd: var(--kxed-primary);
+      --kxed-button-bg: var(--kxed-primary-light);
+      --kxed-button-color: var(--kxed-primary-light-color);
+    }
   }
 
   .kxed-bar-filter-backdrop,
@@ -119,6 +126,11 @@
     color: var(--kxed-text);
     box-shadow: var(--kxed-shadow-xl);
     outline: none;
+
+    &:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) {
+      transform: translateX(100%);
+      opacity: 0;
+    }
   }
 
   .kxed-filter-modal {
@@ -140,6 +152,11 @@
     color: var(--kxed-text);
     box-shadow: var(--kxed-shadow-xl);
     outline: none;
+
+    &:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) {
+      scale: var(--kxed-motion-scale-from);
+      opacity: 0;
+    }
   }
 
   .kxed-bar-drawer-enter {
@@ -166,16 +183,8 @@
   .kxed-filter-modal-backdrop:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) {
     opacity: 0;
   }
-  .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) {
-    transform: translateX(100%);
-    opacity: 0;
-  }
   [dir="rtl"] .kxed-bar-filter-drawer:is(.kxed-bar-drawer-enter-start, .kxed-bar-drawer-leave-end) {
     transform: translateX(-100%);
-  }
-  .kxed-filter-modal:is(.kxed-filter-modal-enter-start, .kxed-filter-modal-leave-end) {
-    scale: var(--kxed-motion-scale-from);
-    opacity: 0;
   }
 
   .kxed-bar-filter-drawer-head,
@@ -272,9 +281,10 @@
   .kxed-filter-composite-radio-control {
     min-width: 0;
     width: 100%;
-  }
-  .kxed-filter-composite-radio-control > :is(.kxed-input-wrap, .kxed-select-panel, .kxed-date-picker, .kxed-field) {
-    width: 100%;
+
+    & > :is(.kxed-input-wrap, .kxed-select-panel, .kxed-date-picker, .kxed-field) {
+      width: 100%;
+    }
   }
 
   .kxed-advanced-search {
@@ -365,11 +375,12 @@
   .kxed-filter-number-box {
     align-items: center;
     min-width: 0;
-  }
-  .kxed-filter-number-box > input.kxed-input {
-    flex: 1 1 0;
-    min-width: 0;
-    padding-inline: var(--kxed-space-2);
+
+    & > input.kxed-input {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: var(--kxed-space-2);
+    }
   }
   .kxed-filter-number-affix {
     flex: none;
@@ -447,15 +458,16 @@
     transition:
       background-color var(--kxed-duration-fast) var(--kxed-ease-out),
       color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
-  .kxed-filter-chips-clear:hover {
-    background: var(--kxed-primary-outline-hover);
-    text-decoration: underline;
-  }
 
-  .kxed-filter-chips-clear:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+    &:hover {
+      background: var(--kxed-primary-outline-hover);
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
 
   .kxed-query-filter-hidden-count {
@@ -485,24 +497,27 @@
     /* 栏里只剩「筛选」键，和搜索框同排；进不了抽屉的字段与内联高级卡片仍占整行。 */
     .kxed-bar-filter {
       flex: 0 0 auto;
+
+      &:has(.kxed-bar-filter-pinned, .kxed-advanced-search-card) {
+        flex: 1 1 100%;
+      }
+      &:has(.kxed-advanced-search-card) > .kxed-bar-filter-actions {
+        width: 100%;
+      }
     }
     /* 换行按 flex-basis 判断：搜索框用较小的起点分剩余宽度，「筛选」带上条数变宽也不会掉到下一行。 */
     .kxed-table-toolbar-search:has(.kxed-bar-filter) > .kxed-table-search-wrap {
       flex-basis: 8rem;
       max-width: none;
     }
-    .kxed-bar-filter:has(.kxed-bar-filter-pinned, .kxed-advanced-search-card) {
-      flex: 1 1 100%;
-    }
-    .kxed-bar-filter:has(.kxed-advanced-search-card) > .kxed-bar-filter-actions {
-      width: 100%;
-    }
-    .kxed-bar-filter-fields > .kxed-field:not(.kxed-bar-filter-pinned) {
-      display: none;
-    }
-    .kxed-bar-filter-fields > .kxed-bar-filter-pinned {
-      flex: 1 1 100%;
-      min-width: 0;
+    .kxed-bar-filter-fields {
+      & > .kxed-field:not(.kxed-bar-filter-pinned) {
+        display: none;
+      }
+      & > .kxed-bar-filter-pinned {
+        flex: 1 1 100%;
+        min-width: 0;
+      }
     }
     /* 有抽屉或面板时栏里的「重置」让位给底部那一个。 */
     .kxed-bar-filter-actions:has(> .kxed-bar-filter-advanced-trigger, > .kxed-filter-modal-scope) > [data-livecell-click] {

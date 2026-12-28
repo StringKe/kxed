@@ -20,36 +20,40 @@
     color: var(--kxed-muted);
     vertical-align: middle;
     cursor: pointer;
+
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset);
+    }
   }
   span.kxed-table-tree-toggle {
     cursor: default;
   }
 
-  /* 展开方向用 CSS 三角表示：收起指向行尾，展开指向下方。 */
-  button.kxed-table-tree-toggle::before {
-    content: "";
-    border-block: var(--kxed-caret-half) solid transparent;
-    border-inline-start: var(--kxed-caret-height) solid currentcolor;
-    transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
-  }
-  button.kxed-table-tree-toggle[aria-expanded="true"]::before {
-    transform: rotate(90deg);
-  }
-  button.kxed-table-tree-toggle:hover {
-    background: var(--kxed-default-hover);
-    color: var(--kxed-text);
-  }
-  .kxed-table-tree-toggle:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset);
+  button.kxed-table-tree-toggle {
+    /* 展开方向用 CSS 三角表示：收起指向行尾，展开指向下方。 */
+    &::before {
+      content: "";
+      border-block: var(--kxed-caret-half) solid transparent;
+      border-inline-start: var(--kxed-caret-height) solid currentcolor;
+      transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    }
+    &[aria-expanded="true"]::before {
+      transform: rotate(90deg);
+    }
+    &:hover {
+      background: var(--kxed-default-hover);
+      color: var(--kxed-text);
+    }
   }
   .kxed-table-expanded-cell {
     padding: var(--kxed-space-3) var(--kxed-table-cell-x) var(--kxed-space-4);
     border-top: 1px solid var(--kxed-divider);
     background: var(--kxed-default-hover);
-  }
-  .kxed-table-row + .kxed-table-expanded-row .kxed-table-expanded-cell {
-    border-top-style: dashed;
+
+    .kxed-table-row + .kxed-table-expanded-row & {
+      border-top-style: dashed;
+    }
   }
   .kxed-table-lead {
     width: var(--kxed-table-lead);
@@ -68,28 +72,32 @@
     display: flex;
     align-items: center;
     gap: var(--kxed-space-1);
-  }
-  .kxed-table-column-setting > :first-child {
-    flex: 1 1 auto;
+
+    & > :first-child {
+      flex: 1 1 auto;
+    }
   }
 
   /* 固定表头与横向滚动：默认仅允许横向滚动并用 overflow-y: clip 杜绝内部垂直滚动条；仅在显式声明 max_height 时开启纵向滚动。 */
   .kxed-table-scroll[data-overflow="auto"] {
     overflow-x: auto;
     overflow-y: clip;
-  }
-  .kxed-table-scroll[data-overflow="auto"]:is([data-max-height], :has(> .kxed-table[data-sticky-head])) {
-    overflow: auto;
+
+    &:is([data-max-height], :has(> .kxed-table[data-sticky-head])) {
+      overflow: auto;
+    }
   }
 
-  .kxed-table[data-sticky-head] > .kxed-table-head .kxed-table-header-cell {
-    position: sticky;
-    top: 0;
-    z-index: calc(var(--kxed-z-sticky) + 2);
-    background: var(--kxed-table-head-bg);
-  }
-  .kxed-table[data-sticky-head] > .kxed-table-head > tr + tr .kxed-table-header-cell {
-    top: var(--kxed-head-row-1-height, 0px);
+  .kxed-table[data-sticky-head] > .kxed-table-head {
+    & .kxed-table-header-cell {
+      position: sticky;
+      top: 0;
+      z-index: calc(var(--kxed-z-sticky) + 2);
+      background: var(--kxed-table-head-bg);
+    }
+    & > tr + tr .kxed-table-header-cell {
+      top: var(--kxed-head-row-1-height, 0px);
+    }
   }
 
   /* 表头随页面吸顶靠单轴滚动容器：滚动区 overflow-x: auto 配 overflow-y: clip 时只在横向成为滚动容器，表头越过它贴住页面，固定列仍贴滚动区左右。不支持的浏览器把滚动区当纵向滚动容器，top 偏移会把表头压到首行上，所以整段只在支持时生效，否则表头随页面滚走。 */
@@ -126,11 +134,13 @@
     z-index: var(--kxed-z-sticky);
     background: var(--kxed-table-row-fill, var(--kxed-surface));
   }
-  .kxed-table [data-pin="start"] {
-    inset-inline-start: var(--kxed-pin-offset, 0px);
-  }
-  .kxed-table [data-pin="end"] {
-    inset-inline-end: var(--kxed-pin-offset, 0px);
+  .kxed-table {
+    & [data-pin="start"] {
+      inset-inline-start: var(--kxed-pin-offset, 0px);
+    }
+    & [data-pin="end"] {
+      inset-inline-end: var(--kxed-pin-offset, 0px);
+    }
   }
   .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"]) {
     --kxed-table-sticky-shadow: light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.45));
@@ -192,19 +202,20 @@
     position: static;
     transform: none !important;
     outline: none;
-  }
-  .kxed-table .kxed-table-cell .kxed-table-empty-link::before {
-    inset: auto;
-    margin: 0;
-  }
-  .kxed-table .kxed-table-cell .kxed-table-empty-link::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  .kxed-table .kxed-table-cell .kxed-table-empty-link:focus-visible::after {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset-inset);
+
+    &::before {
+      inset: auto;
+      margin: 0;
+    }
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    &:focus-visible::after {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
   }
   .kxed-table-cell:has(.kxed-table-empty-link) > button.kxed-table-tree-toggle {
     position: relative;
@@ -275,17 +286,19 @@
 
   /* 窄屏容器放不下固定列加相邻列：固定列回到正常流，不再盖住相邻列的表头与单元格、拦截点击。 */
   @media (width < 36rem) {
-    .kxed-table :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) {
-      position: static;
-    }
-    .kxed-table :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after {
-      content: none;
-    }
-    /* 空值占位铺满整格要靠单元格定位，固定列退回正常流后仍作定位容器，并撤掉行内写的固定偏移。 */
-    .kxed-table .kxed-table-cell:is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-table-empty-link) {
-      position: relative;
-      inset: auto !important;
-      z-index: auto;
+    .kxed-table {
+      & :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) {
+        position: static;
+      }
+      & :is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge])::after {
+        content: none;
+      }
+      /* 空值占位铺满整格要靠单元格定位，固定列退回正常流后仍作定位容器，并撤掉行内写的固定偏移。 */
+      & .kxed-table-cell:is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-table-empty-link) {
+        position: relative;
+        inset: auto !important;
+        z-index: auto;
+      }
     }
   }
 
@@ -331,10 +344,11 @@
   /* 无数据行时列宽不再由内容撑开：表格收回容器宽度，空态才能居中且不留横向滚动条。 */
   .kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) {
     table-layout: fixed;
-  }
-  .kxed-table:has(> tbody > .kxed-table-row:is([data-state="empty"], [data-state="forbidden"], [data-state="error"])) .kxed-table-header-cell {
-    overflow: hidden;
-    text-overflow: ellipsis;
+
+    & .kxed-table-header-cell {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 }
 

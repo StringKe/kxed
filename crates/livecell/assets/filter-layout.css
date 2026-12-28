@@ -72,10 +72,11 @@
     margin-inline-start: var(--kxed-space-2);
     color: var(--kxed-placeholder);
     pointer-events: none;
-  }
-  .kxed-query-search-icon > svg {
-    width: var(--kxed-icon-size-md);
-    height: var(--kxed-icon-size-md);
+
+    & > svg {
+      width: var(--kxed-icon-size-md);
+      height: var(--kxed-icon-size-md);
+    }
   }
 
   .kxed-query-search-clear {
@@ -98,15 +99,15 @@
   .kxed-query-filter-control {
     flex: 1 1 0;
     min-width: 0;
-  }
 
-  .kxed-query-filter-control > :is(.kxed-input-wrap, .kxed-select-panel, .kxed-date-picker) {
-    width: 100%;
-  }
+    & > :is(.kxed-input-wrap, .kxed-select-panel, .kxed-date-picker) {
+      width: 100%;
+    }
 
-  /* 高度只落在外框上：内部的输入与日期触发键随外框拉伸，不再各写一份而比外框内沿高出边框的两条线。 */
-  .kxed-query-filter-control .kxed-input-wrap {
-    height: var(--kxed-input-height);
+    /* 高度只落在外框上：内部的输入与日期触发键随外框拉伸，不再各写一份而比外框内沿高出边框的两条线。 */
+    & .kxed-input-wrap {
+      height: var(--kxed-input-height);
+    }
   }
 
   .kxed-query-filter-actions {
@@ -150,22 +151,22 @@
     transition:
       color var(--kxed-duration-fast) var(--kxed-ease-out),
       background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-  }
 
-  .kxed-query-filter-toggle:hover {
-    background: var(--kxed-subtle);
-    color: var(--kxed-primary-text);
-  }
+    &:hover {
+      background: var(--kxed-subtle);
+      color: var(--kxed-primary-text);
+    }
 
-  .kxed-query-filter-toggle:focus-visible {
-    outline: var(--kxed-focus-outline);
-    outline-offset: var(--kxed-focus-offset-inset);
-  }
+    &:focus-visible {
+      outline: var(--kxed-focus-outline);
+      outline-offset: var(--kxed-focus-offset-inset);
+    }
 
-  .kxed-query-filter-toggle > svg {
-    width: var(--kxed-icon-size-sm);
-    height: var(--kxed-icon-size-sm);
-    flex: none;
+    & > svg {
+      width: var(--kxed-icon-size-sm);
+      height: var(--kxed-icon-size-sm);
+      flex: none;
+    }
   }
 
   /* 抽屉开合由 x-show 控制，宽屏常显。 */
@@ -222,6 +223,10 @@
       padding: var(--kxed-space-4);
       background: var(--kxed-surface);
       box-shadow: var(--kxed-shadow-xl);
+
+      &.kxed-query-hidden {
+        transform: translateY(100%);
+      }
     }
 
     .kxed-query-filter-main {
@@ -270,14 +275,6 @@
         opacity var(--kxed-duration-slow) var(--kxed-ease-in);
     }
 
-    .kxed-query-filter.kxed-query-hidden {
-      transform: translateY(100%);
-    }
-
-    .kxed-query-filter-backdrop.kxed-query-hidden {
-      opacity: 0;
-    }
-
     .kxed-query-filter-head {
       display: flex;
       align-items: center;
@@ -316,6 +313,10 @@
       z-index: var(--kxed-z-overlay);
       display: block;
       background: var(--kxed-overlay);
+
+      &.kxed-query-hidden {
+        opacity: 0;
+      }
     }
   }
 }
