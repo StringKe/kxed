@@ -26,7 +26,7 @@ fn at(html: &str, needle: &str) -> usize {
 }
 
 #[test]
-fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
+fn the_eight_content_slots_render_around_label_and_control_with_inline_rows() {
     let html = render(|field| {
         field
             .label("Motto")
@@ -56,12 +56,23 @@ fn the_eight_content_slots_render_as_flat_siblings_around_label_and_control() {
                 .any(|rest| rest.split_once('>').is_some_and(|(_, after)| {
                     after.starts_with(&format!("<!--kx:t-->{text}<!--/kx:t--></div>"))
                 })),
-            "{kind} 槽位没有渲染成扁平兄弟节点\n{html}"
+            "{kind} 槽位内容渲染异常\n{html}"
         );
     }
 
     let order = [
-        "AL", "BL", "Motto", "FL", "UL", "AC", "BC", "<input", "FC", "UC",
+        "AL",
+        "kxed-field-label-row",
+        "BL",
+        "Motto",
+        "FL",
+        "UL",
+        "AC",
+        "kxed-field-content-row",
+        "BC",
+        "<input",
+        "FC",
+        "UC",
     ];
     let positions: Vec<usize> = order.iter().map(|needle| at(&html, needle)).collect();
     assert!(
@@ -103,6 +114,26 @@ fn an_unlabelled_control_still_gets_a_label_derived_from_its_name() {
 fn a_field_without_slots_renders_no_slot_wrappers_at_all() {
     let html = render(|field| field.label("Motto"));
     assert!(!html.contains("kxed-slot-"), "{html}");
+    assert!(!html.contains("kxed-field-label-row"), "{html}");
+    assert!(!html.contains("kxed-field-content-row"), "{html}");
+
+    let empty_slots = render(|field| {
+        field
+            .label("Motto")
+            .before_label(Option::<&str>::None)
+            .after_label(Option::<&str>::None)
+            .before_content(Option::<&str>::None)
+            .after_content(Option::<&str>::None)
+    });
+    assert!(!empty_slots.contains("kxed-slot-"), "{empty_slots}");
+    assert!(
+        !empty_slots.contains("kxed-field-label-row"),
+        "{empty_slots}"
+    );
+    assert!(
+        !empty_slots.contains("kxed-field-content-row"),
+        "{empty_slots}"
+    );
 }
 
 #[test]

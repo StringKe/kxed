@@ -125,6 +125,7 @@ pub struct Field {
     pub live: Option<LiveBinding>,
     pub debounce: Closure<Duration>,
     pub inline: Closure<bool>,
+    pub inline_label: Closure<bool>,
     /// 控件档位写在字段外壳的 `data-kxed-size` 上，外壳内的输入框、面板与选项都按它取高度。
     pub size: Closure<Size>,
     pub wrapper_data: Closure<String>,
@@ -221,6 +222,7 @@ impl Field {
             live: None,
             debounce: Closure::value(Duration::from_millis(150)),
             inline: Closure::value(false),
+            inline_label: Closure::value(false),
             size: Closure::value(Size::Sm),
             wrapper_data: Closure::value("{}".to_string()),
             visible: Closure::value(true),

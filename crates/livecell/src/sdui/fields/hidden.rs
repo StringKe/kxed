@@ -1,6 +1,6 @@
 use crate::sdui::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
-    field::Field,
+    field::{AsField, Field},
     field_api::{
         field_alpine_builders, field_asset_builders, field_class_builders,
         field_input_attribute_builders, field_live_builders, field_visibility_builders,
@@ -11,6 +11,12 @@ use crate::sdui::{AttrBag, AttrBagExt, RenderSink, push_assets, view};
 pub struct Hidden {
     pub(super) field: Field,
     value: Closure<String>,
+}
+
+impl AsField for Hidden {
+    fn as_field(&self) -> &Field {
+        &self.field
+    }
 }
 
 impl Hidden {

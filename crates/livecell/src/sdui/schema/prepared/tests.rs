@@ -157,3 +157,169 @@ async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_
         [json!({"sku_id": "sku-7", "title": "Desk Lamp"})]
     );
 }
+
+#[test]
+fn closure_ctx_hiding_child_labels_turns_explicit_labels_sr_only() {
+    let base = ClosureCtx::empty();
+    assert!(!base.hides_child_labels());
+    let hidden_ctx = base.hiding_child_labels();
+    assert!(hidden_ctx.hides_child_labels());
+
+    let field = TextInput::make("title").label("标题");
+    let visible_html = field.render_schema_to_string(&base);
+    assert!(
+        visible_html.contains("class=\"kxed-label\""),
+        "{visible_html}"
+    );
+    assert!(!visible_html.contains("kxed-sr-only"), "{visible_html}");
+
+    let hidden_html = field.render_schema_to_string(&hidden_ctx);
+    assert!(
+        hidden_html.contains("class=\"kxed-label kxed-sr-only\""),
+        "{hidden_html}"
+    );
+    assert!(hidden_html.contains("标题"), "{hidden_html}");
+}
+
+#[test]
+fn field_header_always_wraps_trailing_actions_and_groups_label_slots() {
+    let ctx = ClosureCtx::empty();
+
+    // hidden_label + 仅 hint：trailing 包进 .kxed-field-header-actions 以保持右对齐
+    let hidden_hint = TextInput::make("title")
+        .label("标题")
+        .hidden_label()
+        .hint("可选")
+        .render_schema_to_string(&ctx);
+    assert!(
+        hidden_hint.contains("class=\"kxed-field-header\"")
+            && hidden_hint.contains("class=\"kxed-field-header-actions\"")
+            && hidden_hint.contains("class=\"kxed-hint\""),
+        "{hidden_hint}"
+    );
+
+    // label("") + 仅 hint：无 <label>，trailing 仍包进 .kxed-field-header-actions
+    let empty_label_hint = TextInput::make("title")
+        .label("")
+        .hint("最多 40 字")
+        .render_schema_to_string(&ctx);
+    assert!(!empty_label_hint.contains("<label"), "{empty_label_hint}");
+    assert!(
+        empty_label_hint.contains("class=\"kxed-field-header\"")
+            && empty_label_hint.contains("class=\"kxed-field-header-actions\"")
+            && empty_label_hint.contains("最多 40 字"),
+        "{empty_label_hint}"
+    );
+
+    // before_label / after_label 与 hint 共存时，label 槽位归入 .kxed-field-label-row
+    let with_slots_and_hint = TextInput::make("title")
+        .label("标题")
+        .before_label("前")
+        .after_label("后")
+        .hint("提示")
+        .render_schema_to_string(&ctx);
+    let header_pos = with_slots_and_hint
+        .find("class=\"kxed-field-header\"")
+        .expect("header");
+    let row_pos = with_slots_and_hint
+        .find("class=\"kxed-field-label-row\"")
+        .expect("label row");
+    let actions_pos = with_slots_and_hint
+        .find("class=\"kxed-field-header-actions\"")
+        .expect("header actions");
+    assert!(
+        header_pos < row_pos && row_pos < actions_pos,
+        "{with_slots_and_hint}"
+    );
+}
+
+#[test]
+fn boolean_fields_render_hint_after_label_and_tooltip() {
+    use crate::sdui::{Checkbox, Chip, Toggle};
+
+    let checkbox_html = Checkbox::make("agree")
+        .label("同意协议")
+        .hint("必选")
+        .render_to_string();
+    let label_pos = checkbox_html.find("同意协议").expect("label");
+    let hint_pos = checkbox_html.find("class=\"kxed-hint\"").expect("hint");
+    assert!(label_pos < hint_pos, "{checkbox_html}");
+    assert!(checkbox_html.contains("必选"), "{checkbox_html}");
+
+    let toggle_html = Toggle::make("enabled")
+        .label("启用")
+        .tooltip("说明文案")
+        .hint("立即生效")
+        .render_to_string();
+    let tooltip_pos = toggle_html.find("kxed-field-title").expect("title");
+    let toggle_hint_pos = toggle_html.find("class=\"kxed-hint\"").expect("hint");
+    assert!(tooltip_pos < toggle_hint_pos, "{toggle_html}");
+    assert!(toggle_html.contains("立即生效"), "{toggle_html}");
+
+    let chip_html = Chip::make("vip")
+        .label("VIP")
+        .hint("专属")
+        .render_to_string();
+    assert!(
+        chip_html.contains("class=\"kxed-hint\"") && chip_html.contains("专属"),
+        "{chip_html}"
+    );
+}
+
+#[test]
+fn inline_label_adds_modifier_class_independent_of_inline() {
+    let on = TextInput::make("motto")
+        .label("Motto")
+        .inline_label()
+        .render_to_string();
+    assert!(on.contains("kxed-field-inline-label"), "{on}");
+    assert!(!on.contains("kxed-field-inline "), "{on}");
+
+    let off = TextInput::make("motto")
+        .label("Motto")
+        .inline_label_if(|_: &ClosureCtx| false)
+        .render_to_string();
+    assert!(!off.contains("kxed-field-inline-label"), "{off}");
+}
+
+#[test]
+fn placeholder_and_hidden_implement_as_field_and_shell_builders() {
+    use crate::sdui::{AsField, Dehydrator, Hidden, Placeholder, Validator};
+
+    let placeholder = Placeholder::make("summary")
+        .label("汇总")
+        .hidden_label()
+        .inline_label()
+        .before_label("前")
+        .after_label("后")
+        .content("展示内容");
+    assert_eq!(
+        placeholder.as_field().name.get(&ClosureCtx::empty()),
+        "summary"
+    );
+    let html = placeholder.render_to_string();
+    assert!(html.contains("kxed-sr-only"), "{html}");
+    assert!(html.contains("kxed-field-inline-label"), "{html}");
+    assert!(html.contains("kxed-field-label-row"), "{html}");
+    assert!(html.contains("kxed-slot-before-label"), "{html}");
+    assert!(html.contains("kxed-slot-after-label"), "{html}");
+
+    let hidden = Hidden::make("token").value("secret");
+    assert_eq!(hidden.as_field().name.get(&ClosureCtx::empty()), "token");
+    assert!(
+        Validator::new()
+            .field(&hidden)
+            .run(&json!({"token": "abc"}))
+            .is_empty()
+    );
+    let dehydrated = Dehydrator::new()
+        .field(&hidden)
+        .apply(&json!({"token": "abc"}));
+    assert_eq!(dehydrated["token"], json!("abc"));
+
+    let disabled_hidden = Hidden::make("token").disabled();
+    let stripped = Dehydrator::new()
+        .field(&disabled_hidden)
+        .apply(&json!({"token": "abc"}));
+    assert!(stripped.get("token").is_none(), "{stripped}");
+}

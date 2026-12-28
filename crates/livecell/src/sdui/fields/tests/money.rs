@@ -1,4 +1,4 @@
-//! MoneyInput 定点数金额控件与字段级 `hint_action(...)` 的单元测试。
+//! MoneyInput 定点数金额控件与字段槽位挂载服务端动作的单元测试。
 
 use crate::sdui::SchemaComponentExt;
 use crate::sdui::actions::Action;

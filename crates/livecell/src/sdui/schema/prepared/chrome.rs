@@ -1,10 +1,10 @@
 //! 字段外壳的排版：内容槽位、label、hint、helper 与 error；复制键见 `copy.rs`。
 
+use super::slots::{render_inline_row, render_slot, render_slot_html};
 use super::{PreparedField, resolved};
 use crate::sdui::overlay::{help_mark, tooltip_id};
 use crate::sdui::schema::field::{FieldChrome, humanize};
-use crate::sdui::schema::slot::render_wrapped_slot;
-use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent, SchemaSlot};
+use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{AttrBag, AttrBagExt, Lazy, PreEscaped, RenderSink, RenderSsr};
 
 impl PreparedField<'_> {
@@ -67,17 +67,25 @@ impl PreparedField<'_> {
     ) {
         let slots = &self.field.slots;
         render_slot(ElementKind::SLOT_ABOVE_LABEL, &slots.above_label, ctx, sink);
-        render_slot(
-            ElementKind::SLOT_BEFORE_LABEL,
-            &slots.before_label,
-            ctx,
-            sink,
-        );
         match chrome {
-            FieldChrome::Boolean => self.render_titled_label(ctx, sink),
+            FieldChrome::Boolean => {
+                render_slot(
+                    ElementKind::SLOT_BEFORE_LABEL,
+                    &slots.before_label,
+                    ctx,
+                    sink,
+                );
+                self.render_titled_label(ctx, sink);
+                if let Some(hint) = resolved(&self.field.hint, ctx) {
+                    crate::view! {
+                        <span class={ElementKind::HINT.default_classes()}>{hint}</span>
+                    }
+                    .render_to(sink);
+                }
+                render_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, sink);
+            }
             _ => self.render_header(ctx, header_action, sink),
         }
-        render_slot(ElementKind::SLOT_AFTER_LABEL, &slots.after_label, ctx, sink);
         render_slot(ElementKind::SLOT_BELOW_LABEL, &slots.below_label, ctx, sink);
     }
 
@@ -95,22 +103,30 @@ impl PreparedField<'_> {
             ctx,
             sink,
         );
-        render_slot(
-            ElementKind::SLOT_BEFORE_CONTENT,
-            &slots.before_content,
-            ctx,
-            sink,
-        );
-        self.render_with_chrome(control, chrome, ctx, sink);
-        if let (false, Some(text)) = (matches!(chrome, FieldChrome::Input), self.copy_text(ctx)) {
-            self.render_copy_button(&text, ctx, sink);
+        let before = render_slot_html(&slots.before_content, ctx, sink);
+        let after = render_slot_html(&slots.after_content, ctx, sink);
+        let render_control = |s: &mut RenderSink<'_>| {
+            self.render_with_chrome(control, chrome, ctx, s);
+            if let (false, Some(text)) = (matches!(chrome, FieldChrome::Input), self.copy_text(ctx))
+            {
+                self.render_copy_button(&text, ctx, s);
+            }
+        };
+        if before.is_some() || after.is_some() {
+            render_inline_row(
+                "kxed-field-content-row",
+                before
+                    .as_deref()
+                    .map(|h| (ElementKind::SLOT_BEFORE_CONTENT, h)),
+                render_control,
+                after
+                    .as_deref()
+                    .map(|h| (ElementKind::SLOT_AFTER_CONTENT, h)),
+                sink,
+            );
+        } else {
+            render_control(sink);
         }
-        render_slot(
-            ElementKind::SLOT_AFTER_CONTENT,
-            &slots.after_content,
-            ctx,
-            sink,
-        );
         render_slot(
             ElementKind::SLOT_BELOW_CONTENT,
             &slots.below_content,
@@ -125,47 +141,61 @@ impl PreparedField<'_> {
         action: Option<&impl RenderSsr>,
         sink: &mut RenderSink<'_>,
     ) {
+        let slots = &self.field.slots;
+        let before = render_slot_html(&slots.before_label, ctx, sink);
+        let after = render_slot_html(&slots.after_label, ctx, sink);
+        let has_slots = before.is_some() || after.is_some();
         let has_label =
             self.label_text(ctx).is_some() || resolved(&self.field.tooltip, ctx).is_some();
         let hint = resolved(&self.field.hint, ctx);
         let has_trailing = hint.is_some() || action.is_some();
-        if !has_label && !has_trailing {
+        if !has_label && !has_slots && !has_trailing {
             return;
         }
-        if !has_trailing {
+        if !has_slots && !has_trailing {
             self.render_titled_label(ctx, sink);
             return;
         }
-        let header_class = ElementKind::FIELD_HEADER.default_classes();
+        let render_label_row = |s: &mut RenderSink<'_>| {
+            render_inline_row(
+                "kxed-field-label-row",
+                before
+                    .as_deref()
+                    .map(|h| (ElementKind::SLOT_BEFORE_LABEL, h)),
+                |inner| {
+                    if has_label {
+                        self.render_titled_label(ctx, inner);
+                    }
+                },
+                after.as_deref().map(|h| (ElementKind::SLOT_AFTER_LABEL, h)),
+                s,
+            );
+        };
+        if !has_trailing {
+            render_label_row(sink);
+            return;
+        }
         let hint_class = ElementKind::HINT.default_classes();
-        let label_view = Lazy::new(|s: &mut RenderSink<'_>| {
-            if has_label {
+        let leading = Lazy::new(|s: &mut RenderSink<'_>| {
+            if has_slots {
+                render_label_row(s);
+            } else if has_label {
                 self.render_titled_label(ctx, s);
             }
         });
-        let trailing_view = Lazy::new(|s: &mut RenderSink<'_>| match (&hint, action) {
-            (Some(hint), None) => {
-                crate::view! { <span class={hint_class}>{hint}</span> }.render_to(s);
-            }
-            (None, Some(action)) => {
-                action.render_to(s);
-            }
-            (Some(hint), Some(action)) => {
-                crate::view! {
-                    <div class="kxed-field-header-actions">
-                        <span class={hint_class}>{hint}</span>
-                        {action}
-                    </div>
+        let trailing = Lazy::new(|s: &mut RenderSink<'_>| {
+            let actions = Lazy::new(|inner: &mut RenderSink<'_>| {
+                if let Some(hint) = &hint {
+                    crate::view! { <span class={hint_class}>{hint}</span> }.render_to(inner);
                 }
-                .render_to(s);
-            }
-            (None, None) => {}
+                if let Some(action) = action {
+                    action.render_to(inner);
+                }
+            });
+            crate::view! { <div class="kxed-field-header-actions">{actions}</div> }.render_to(s);
         });
         crate::view! {
-            <div class={header_class}>
-                {label_view}
-                {trailing_view}
-            </div>
+            <div class={ElementKind::FIELD_HEADER.default_classes()}>{leading}{trailing}</div>
         }
         .render_to(sink);
     }
@@ -173,8 +203,12 @@ impl PreparedField<'_> {
     /// label 文字与是否只对辅助技术可见。未声明 label 时按字段名推导一个视觉隐藏的称呼，控件因此总有可访问名称；显式写空串表示作者不要 label。
     pub(super) fn label_text(&self, ctx: &ClosureCtx<'_>) -> Option<(String, bool)> {
         if self.field.label.is_some() {
-            return resolved(&self.field.label, ctx)
-                .map(|label| (label, self.field.hidden_label.get(ctx)));
+            return resolved(&self.field.label, ctx).map(|label| {
+                (
+                    label,
+                    self.field.hidden_label.get(ctx) || ctx.hides_child_labels(),
+                )
+            });
         }
         let derived = humanize(&self.field.name.get(ctx));
         (!derived.is_empty()).then_some((derived, true))
@@ -288,13 +322,4 @@ fn render_affix(content: &str, sink: &mut RenderSink<'_>) {
         <span class={ElementKind::AFFIX.default_classes()}>{PreEscaped(content)}</span>
     }
     .render_to(sink);
-}
-
-fn render_slot(
-    kind: ElementKind,
-    slot: &Option<SchemaSlot>,
-    ctx: &ClosureCtx<'_>,
-    sink: &mut RenderSink<'_>,
-) {
-    render_wrapped_slot(kind.default_classes(), slot, ctx, sink);
 }

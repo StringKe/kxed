@@ -3,6 +3,7 @@
 mod attributes;
 mod chrome;
 mod copy;
+mod slots;
 #[cfg(test)]
 mod tests;
 
@@ -196,6 +197,9 @@ impl<'a> PreparedField<'a> {
         }
         if self.field.inline.get(&ctx) || matches!(chrome, FieldChrome::Boolean) {
             attrs = attrs.class("kxed-field-inline");
+        }
+        if self.field.inline_label.get(&ctx) {
+            attrs = attrs.class("kxed-field-inline-label");
         }
         if let Some(extra_class) = extra_class {
             attrs = attrs.class(extra_class);

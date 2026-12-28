@@ -135,6 +135,13 @@ macro_rules! field_builders {
                 self.field.inline = inline.into_closure();
                 self
             }
+            pub fn inline_label(self) -> Self {
+                self.inline_label_if(true)
+            }
+            pub fn inline_label_if(mut self, inline: impl $crate::sdui::IntoClosure<bool>) -> Self {
+                self.field.inline_label = inline.into_closure();
+                self
+            }
             $crate::sdui::schema::field_api::field_visibility_builders!();
             $crate::sdui::schema::field_api::field_layout_builders!();
             $crate::sdui::schema::field_api::field_slot_builders!();

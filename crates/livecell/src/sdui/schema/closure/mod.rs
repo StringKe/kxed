@@ -43,6 +43,8 @@ pub struct ClosureCtx<'a> {
     catalog: Option<&'a Catalog>,
     /// 所在的组合字段禁用或只读：条目里的子字段跟着按禁用渲染。
     locked: bool,
+    /// 外层单字段容器已提供字段级标题：子字段重复的 label 自动视觉隐藏。
+    hide_child_labels: bool,
     /// 所在表单没有服务端变化回调，选择类字段可以提名为本地字段。
     local_choices: bool,
     item_paths: Option<&'a ItemPaths<'a>>,
@@ -76,6 +78,7 @@ impl<'a> ClosureCtx<'a> {
             locale: None,
             catalog: None,
             locked: false,
+            hide_child_labels: false,
             local_choices: false,
             item_paths: None,
             render_ctx: None,
@@ -142,25 +145,32 @@ impl<'a> ClosureCtx<'a> {
         self.locked = self.locked || locked;
         self
     }
-
     pub(crate) const fn is_locked(&self) -> bool {
         self.locked
+    }
+
+    /// 外层单字段容器派生给子字段的上下文，自动隐藏子字段重复的 label。
+    #[allow(dead_code)]
+    pub(crate) const fn hiding_child_labels(&self) -> Self {
+        let mut ctx = *self;
+        ctx.hide_child_labels = true;
+        ctx
+    }
+    pub(crate) const fn hides_child_labels(&self) -> bool {
+        self.hide_child_labels
     }
 
     /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
     pub fn with_page_language(self, ctx: RenderCtx<'a>) -> Self {
         self.with_language(ctx.locale(), ctx.catalog())
     }
-
     pub const fn with_render_ctx(mut self, ctx: &'a RenderCtx<'a>) -> Self {
         self.render_ctx = Some(ctx);
         self
     }
-
     pub const fn render_ctx(&self) -> Option<&'a RenderCtx<'a>> {
         self.render_ctx
     }
-
     pub(crate) const fn with_language(
         mut self,
         locale: &'a Locale,
@@ -181,7 +191,6 @@ impl<'a> ClosureCtx<'a> {
     pub fn t(&self, key: &str) -> String {
         self.t_with(key, &[])
     }
-
     pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
         crate::sdui::i18n::app_text(self, key, args)
     }
@@ -193,32 +202,25 @@ impl<'a> ClosureCtx<'a> {
             Text::Message(key) => self.sdui(key),
         }
     }
-
     pub(crate) fn sdui(&self, key: &str) -> String {
         self.sdui_with(key, &[])
     }
-
     pub(crate) fn sdui_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
         crate::sdui::i18n::builtin().text_with(self, key, args)
     }
-
     pub const fn name(&self) -> &'a str {
         self.name
     }
-
     pub const fn scope(&self) -> &'a str {
         self.scope
     }
-
     pub fn state(&self) -> Option<&'a str> {
         self.track(self.name);
         self.state
     }
-
     pub const fn viewer(&self) -> Option<&'a Viewer> {
         self.viewer
     }
-
     pub const fn operation(&self) -> RenderOperation {
         self.operation
     }
@@ -258,7 +260,6 @@ impl<'a> ClosureCtx<'a> {
         ctx.item_paths = Some(paths);
         ctx
     }
-
     pub(crate) const fn for_scope<'b>(&'b self, scope: &'b str) -> ClosureCtx<'b> {
         let mut ctx: ClosureCtx<'b> = *self;
         ctx.name = scope;
@@ -292,21 +293,17 @@ impl<'a> ClosureCtx<'a> {
         ctx.include_hidden_containers = true;
         ctx
     }
-
     pub(crate) const fn collector(&self) -> Option<&'a Collector> {
         self.collector
     }
-
     pub(crate) const fn includes_hidden_containers(&self) -> bool {
         self.include_hidden_containers
     }
-
     pub(crate) fn recording_into<'b>(&'b self, paths: &'b PathSink) -> ClosureCtx<'b> {
         let mut ctx: ClosureCtx<'b> = *self;
         ctx.paths = Some(paths);
         ctx
     }
-
     pub(crate) const fn paths(&self) -> Option<&'a PathSink> {
         self.paths
     }
