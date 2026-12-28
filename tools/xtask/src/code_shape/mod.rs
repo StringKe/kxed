@@ -69,7 +69,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
         let (lines, found) = audit_path(path)?;
         failures.extend(found);
         let rel = shown(path);
-        if !is_test_file(&rel) {
+        if !is_test_file(&rel) && !is_stylesheet(&rel) {
             sizes.push((rel, lines));
         }
     }
@@ -89,7 +89,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     if failures.is_empty() {
         println!(
             "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, no binary declares a Task or Event name twice, names follow docs/maintainers/NAMING.md, Livecell CSS reads design tokens, keeps its rules inside the four cascade layers, uses range media queries on the Mantine breakpoints and writes margins, paddings, text alignment, float and clear in logical directions, UI icons go through sdui::icons, and SolidJS packages/configs enforce v2",
-            files.len()
+            files.iter().filter(|path| !is_stylesheet(path)).count()
         );
         let near = near_limit(sizes);
         if !near.is_empty() {
@@ -203,7 +203,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     } else {
         MAX_FILE_LINES
     };
-    if !is_manifest && lines.len() > line_limit {
+    if !is_manifest && !is_stylesheet(path) && lines.len() > line_limit {
         failures.push(format!(
             "{}:1: code file has {} lines (limit: {line_limit})",
             shown.display(),
@@ -227,6 +227,11 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(solid_v2::failures(&shown, &lines));
     failures.extend(sql_isolation::failures(&shown, &lines));
     Ok((lines.len(), failures))
+}
+
+/// 样式文件不设行数上限。
+fn is_stylesheet(path: &Path) -> bool {
+    path.extension().is_some_and(|extension| extension == "css")
 }
 
 fn is_test_file(path: &Path) -> bool {

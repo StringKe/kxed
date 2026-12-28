@@ -64,8 +64,47 @@ fn the_five_breakpoints_in_the_two_range_forms_pass() {
 }
 
 #[test]
-fn container_queries_and_other_scopes_are_ignored() {
-    assert_eq!(count(COMPONENT, "@container kxed (width >= 36rem) {"), 0);
+fn conditions_spanning_lines_are_checked_and_reported_at_the_at_rule() {
+    let lines = [
+        ".a {}",
+        "@media (pointer: coarse) and",
+        "  (width <",
+        "  40rem) {",
+    ];
+    let failures = css_media::failures(Path::new(COMPONENT), &lines);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("pickers.css:2: @media"),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn container_queries_use_the_same_breakpoints() {
+    for line in [
+        "@container (width >= 40rem) {",
+        "@container kxed (max-width: 48rem) {",
+        "@container kxed (width > 48rem) {",
+        "@container style(--a: 1) and (width < 40rem) {",
+    ] {
+        assert_eq!(count(COMPONENT, line), 1, "{line}");
+    }
+    assert_eq!(count(COMPONENT, "@container kxed (width >= 48rem) {"), 0);
+}
+
+#[test]
+fn style_and_scroll_state_queries_have_no_breakpoints() {
+    for line in [
+        "@container style(--min-width: 40rem) {",
+        "@container kxed style((--a: 1) and (--max-width: 2px)) {",
+        "@container scroll-state(stuck: top) {",
+    ] {
+        assert_eq!(count(COMPONENT, line), 0, "{line}");
+    }
+}
+
+#[test]
+fn other_scopes_are_ignored() {
     assert_eq!(
         count("crates/plugins/src/a.css", "@media (max-width: 40rem) {"),
         0

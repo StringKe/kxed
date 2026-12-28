@@ -22,7 +22,7 @@ cargo xtask default-process-smoke
 | `cargo xtask docs-check --strict-prose` | 核对链接、锚点、配置键、名称和消费者清单，并检查重复内容及段落长度 |
 | `cargo xtask default-process-smoke` | 启动零配置真实应用进程，验证默认监听端口、全协议往返与 SIGTERM 优雅退出（见 [runtime 说明](../runtime/README.md)） |
 
-[行数规则](../../tools/xtask/src/code_shape/mod.rs)按物理行计。普通文件上限 350 行，识别为测试的文件上限 500 行，例如 `tests/` 下的文件、`tests.rs`、`*_tests.rs` 和 `*.test.ts`。`Cargo.toml` 不受文件行数限制。连续注释通常最多 3 行。触及上限时按职责拆分，文件名使用业务含义。
+[行数规则](../../tools/xtask/src/code_shape/mod.rs)按物理行计。普通文件上限 350 行，识别为测试的文件上限 500 行，例如 `tests/` 下的文件、`tests.rs`、`*_tests.rs` 和 `*.test.ts`。`Cargo.toml` 和样式文件不受文件行数限制。连续注释通常最多 3 行。触及上限时按职责拆分，文件名使用业务含义。
 
 ### 检查不变量模型
 

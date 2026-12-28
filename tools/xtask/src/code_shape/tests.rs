@@ -21,6 +21,18 @@ fn rejects_more_than_350_physical_lines() {
 }
 
 #[test]
+fn stylesheets_have_no_line_limit() {
+    let directory = tempdir().unwrap();
+    for (name, rejected) in [("large.css", false), ("large.ts", true), ("large.rs", true)] {
+        let path = directory.path().join(name);
+        std::fs::write(&path, "let value = 1;\n".repeat(351)).unwrap();
+        let (_, failures) = audit_path(&path).unwrap();
+        let reported = failures.iter().any(|failure| failure.contains("351 lines"));
+        assert_eq!(reported, rejected, "{name}: {failures:?}");
+    }
+}
+
+#[test]
 fn files_from_300_to_350_lines_are_listed_longest_first() {
     let sizes = [
         ("b.rs", 300),
