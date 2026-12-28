@@ -150,16 +150,22 @@ impl TableQuery {
 
     /// 两个查询是否会取回同一批记录。列可见性、列顺序与密度只影响渲染，不参与判定，切换一列显示与否因此不会触发重新取数，也不会连带清空选中。
     pub fn has_same_data(&self, other: &Self) -> bool {
-        self.search == other.search
-            && self.tree_parent == other.tree_parent
-            && self.column_searches == other.column_searches
+        self.has_same_scope(other)
             && self.sorts == other.sorts
-            && self.group == other.group
-            && self.filters == other.filters
-            && self.tab == other.tab
             && self.pagination == other.pagination
             && self.pagination_mode == other.pagination_mode
             && self.per_page == other.per_page
+    }
+
+    /// 两个查询是否覆盖同一筛选范围（忽略排序、分页位置与每页条数）。
+    /// 翻页、排序、改每页条数不改变筛选范围，表头汇总与依赖查询的筛选选项据此可跳过重复计算。
+    pub fn has_same_scope(&self, other: &Self) -> bool {
+        self.search == other.search
+            && self.tree_parent == other.tree_parent
+            && self.column_searches == other.column_searches
+            && self.group == other.group
+            && self.filters == other.filters
+            && self.tab == other.tab
     }
 
     pub fn set_group(&mut self, group: Option<TableGroup>) {

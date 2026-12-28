@@ -1,7 +1,11 @@
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod cleanup;
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+mod cleanup_scan;
 mod config;
 mod history_query;
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+mod inbox_autocommit;
 mod inbox_replay;
 #[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
 mod inbox_tx_concurrency;

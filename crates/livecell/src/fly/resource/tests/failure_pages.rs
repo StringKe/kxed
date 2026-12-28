@@ -5,22 +5,11 @@ use super::support::Notes;
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::{RelationPages, ResourceAccess, ResourceError, ResourceErrorKind, ResourceRoutes};
 use crate::sdui::{
-    ComponentEvent, Effect, EventCtx, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
-    RenderCtx, RenderSsr, SchemaRender, ServerMessage, Viewer,
+    ComponentEvent, EventCtx, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
+    RenderCtx, RenderSsr, SchemaRender, Viewer,
 };
 
 const RELOAD: &str = "$table.notes.$reload";
-
-fn morphs(reply: &ServerMessage) -> String {
-    reply
-        .effects
-        .iter()
-        .filter_map(|effect| match effect {
-            Effect::Morph { html, .. } => Some(html.as_str()),
-            _ => None,
-        })
-        .collect()
-}
 
 fn heading(html: &str) -> String {
     let clean = crate::fly::strip_kx_anchors(html);
@@ -64,11 +53,10 @@ async fn a_retryable_table_failure_reloads_the_same_query_in_place() {
         .assert_see(&format!("data-livecell-click=\"{RELOAD}\""))
         .assert_dont_see("First note");
 
-    let reply = page.call(RELOAD, []).await.unwrap();
-    let html = morphs(reply);
-    assert!(html.contains("First note"), "{html}");
-    assert!(!html.contains("data-state=\"error\""), "{html}");
-    assert!(!html.contains(RELOAD), "{html}");
+    page.call(RELOAD, []).await.unwrap();
+    page.assert_see("First note")
+        .assert_dont_see("data-state=\"error\"")
+        .assert_dont_see(RELOAD);
 }
 
 #[tokio::test]

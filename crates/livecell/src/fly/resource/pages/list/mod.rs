@@ -20,6 +20,8 @@ mod tests;
 mod tests_async_options;
 #[cfg(test)]
 mod tests_filter_ref;
+#[cfg(test)]
+mod tests_summary_scope;
 mod transfer;
 mod trash;
 
@@ -80,6 +82,7 @@ pub struct ListPage<R: ResourceContract> {
     header_widgets: header_widgets::HeaderWidgetsState<R>,
     tabs: FilterTabs,
     filter_options: serde_json::Map<String, serde_json::Value>,
+    last_filter_options_query: Option<TableQuery>,
     revealed_secret: Option<OneTimeSecret>,
     feedback: PageFeedback,
     slots: Option<crate::fly::resource::page_slots::PageSlotsFn>,
@@ -137,6 +140,7 @@ impl<R: ResourceContract> ListPage<R> {
             header_widgets: header_widgets::HeaderWidgetsState::default(),
             tabs: FilterTabs::new(),
             filter_options: serde_json::Map::new(),
+            last_filter_options_query: None,
             revealed_secret: None,
             feedback: PageFeedback::default(),
             slots: None,
@@ -247,15 +251,25 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度不重新取数，但同样要进 URL。
                 TableEvent::Reload => {
                     self.sync_list_url(ctx);
-                    self.refresh_header_widgets(ctx.viewer()).await;
-                    let table_def = self.resource.table_for(&self.table);
+                    self.refresh_header_widgets_if_scope_changed(ctx.viewer())
+                        .await;
                     let query = self.table.source_query();
-                    match table_def
-                        .load_async_filter_options(ctx.viewer(), &query, &self.language, true)
-                        .await
-                    {
-                        Ok(updated) => self.filter_options.extend(updated),
-                        Err(error) => notify_error(ctx, &error),
+                    let scope_unchanged = self
+                        .last_filter_options_query
+                        .as_ref()
+                        .is_some_and(|prev| prev.has_same_scope(&query));
+                    if !scope_unchanged {
+                        let table_def = self.resource.table_for(&self.table);
+                        match table_def
+                            .load_async_filter_options(ctx.viewer(), &query, &self.language, true)
+                            .await
+                        {
+                            Ok(updated) => {
+                                self.filter_options.extend(updated);
+                                self.last_filter_options_query = Some(query);
+                            }
+                            Err(error) => notify_error(ctx, &error),
+                        }
                     }
                     Ok(())
                 }

@@ -204,7 +204,18 @@ impl TableState {
         if self.has_missing_filter_ref() {
             return;
         }
-        ctx.navigate(self.url_for(self.query()));
+        ctx.push_url(self.url_for(self.query()));
+    }
+
+    /// 原地同步浏览器地址栏并刷新本表记录的 `location_query`，避免后续 `matches_location()` 误判。
+    pub(crate) fn sync_url_in_place(&mut self, ctx: &mut EventCtx<'_>) {
+        if self.has_missing_filter_ref() {
+            return;
+        }
+        let url = self.url_for(self.query());
+        let query = url.split_once('?').map_or("", |(_, q)| q).to_owned();
+        self.set_location_query(query);
+        ctx.push_url(url);
     }
 }
 

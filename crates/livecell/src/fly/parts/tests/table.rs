@@ -108,10 +108,7 @@ async fn fly_table_inherits_panel_defaults_paginates_syncs_url_and_reloads_sourc
             ef,
             Effect::Navigate { url, .. } if url.contains("market=in") && url.contains("preview_page=2")
         )));
-        assert!(next_page.effects.iter().any(|ef| matches!(
-            ef,
-            Effect::Morph { html, .. } if html.contains("in-11") && !html.contains("in-01")
-        )));
+        page.assert_see("in-11").assert_dont_see("in-01");
 
         // 切换数据源并重载：旧分页越界自动回落第 1 页并回写 URL（清除越界 preview_page=2）。
         let switched = page.call("switch_source", []).await.unwrap();

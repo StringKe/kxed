@@ -205,7 +205,7 @@ if page.has_more {
 
 领域事件三张表（`outbox`、`inbox`、`watermark`）默认不自动删除。需要控制表体积时，在 `[domain_events.cleanup]` 中开启 `enabled = true` 并为目标表显式配置保留期：
 
-- **Outbox（`outbox_retention`）**：仅删除 `status = 'sent'` 且超过保留期的已发送记录，未发送（`pending`）与死信（`dead_letter`）永不删除。
-- **Inbox（`inbox_retention`）**：按 `processed_at_ms` 删除超过保留期的幂等记录。保留期须长于发布方最长重试与人工重放窗口，否则重放的旧事件会被视为新事件重复处理。
-- **Watermark（`watermark_retention`）**：默认关闭不删；仅当应用显式配置后，才按 `updated_at_ms` 清理长时间未更新的实体水位，删除前带时间守卫防止误删并发推进的新水位。
+- **Outbox（`outbox_retention`）**：按随时间递增的雪花主键 `id` 顺序分批读取，仅删除 `status = 'sent'` 且超过保留期的已发送记录，未发送（`pending`）与死信（`dead_letter`）永不删除；遇到首条未过期记录即停止扫描，跳过死信时携带 `id` 游标。
+- **Inbox（`inbox_retention`）**：先经 `MIN(consumer_group)` 跳跃扫描枚举消费组，再按既有索引 `(consumer_group, processed_at_ms)` 范围扫描删除超过保留期的幂等记录。保留期须长于发布方最长重试与人工重放窗口，否则重放的旧事件会被视为新事件重复处理。
+- **Watermark（`watermark_retention`）**：默认关闭不删；仅当应用显式配置后，按主键 `(consumer_group, entity_key)` 游标跨轮分段慢扫清理长时间未更新的实体水位，避免整表扫描与额外索引写入开销，删除前带时间守卫防止误删并发推进的新水位。
 - **分批限速与多实例互斥**：每批最多删 `batch_size` 行，单轮最多跑 `max_batches_per_round` 批，批间停顿 `batch_interval` 用于消化首次大积压；多实例通过数据库互斥锁（MySQL/TiDB `GET_LOCK`、PostgreSQL `pg_try_advisory_lock` 与本机锁）保证同一时刻只有一个实例执行清理，停机时立即中止并在下次启动后断点续删。

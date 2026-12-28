@@ -231,26 +231,28 @@ impl SqlEntityStore {
         let manifests = self.tables.manifests_table();
         let policy_templates = self.tables.policy_templates_table();
         let template_links = self.tables.template_links_table();
-        let mut max_rev: i64 = 0;
-        for table in [
-            self.tables.entities.as_str(),
-            self.tables.edges.as_str(),
-            self.tables.policies.as_str(),
-            manifests.as_str(),
-            policy_templates.as_str(),
-            template_links.as_str(),
-        ] {
-            let sql = format!("SELECT COALESCE(MAX(revision), 0) AS rev FROM {table}");
-            let row = conn
-                .query_one_raw(Statement::from_string(backend, sql))
-                .await
-                .map_err(|err| AuthzError::Unavailable(format!("query revision failed: {err}")))?;
-            let rev: i64 = row.and_then(|r| r.try_get("", "rev").ok()).unwrap_or(0);
-            if rev > max_rev {
-                max_rev = rev;
-            }
-        }
-        Ok(max_rev.max(0) as u64)
+        let sql = format!(
+            "SELECT COALESCE(MAX(rev), 0) AS rev FROM (\
+             SELECT MAX(revision) AS rev FROM {} \
+             UNION ALL SELECT MAX(revision) AS rev FROM {} \
+             UNION ALL SELECT MAX(revision) AS rev FROM {} \
+             UNION ALL SELECT MAX(revision) AS rev FROM {} \
+             UNION ALL SELECT MAX(revision) AS rev FROM {} \
+             UNION ALL SELECT MAX(revision) AS rev FROM {}\
+             ) u",
+            self.tables.entities,
+            self.tables.edges,
+            self.tables.policies,
+            manifests,
+            policy_templates,
+            template_links,
+        );
+        let row = conn
+            .query_one_raw(Statement::from_string(backend, sql))
+            .await
+            .map_err(|err| AuthzError::Unavailable(format!("query revision failed: {err}")))?;
+        let rev: i64 = row.and_then(|r| r.try_get("", "rev").ok()).unwrap_or(0);
+        Ok(rev.max(0) as u64)
     }
 
     pub(super) fn parse_entity_row(row: &QueryResult) -> Result<StoredEntity, AuthzError> {

@@ -62,7 +62,7 @@ impl<R: ResourceContract> ListPage<R> {
         }
         self.table.load().await;
         if !self.table.matches_location() && self.embedded_namespace.is_none() {
-            self.table.sync_url(ctx);
+            self.table.sync_url_in_place(ctx);
         }
         self.refresh_header_widgets(ctx.viewer()).await;
         match self

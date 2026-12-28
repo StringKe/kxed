@@ -76,14 +76,14 @@ impl<R: ResourceContract> ListPage<R> {
         }
     }
 
-    pub(super) fn sync_list_url(&self, ctx: &mut EventCtx<'_>) {
+    pub(super) fn sync_list_url(&mut self, ctx: &mut EventCtx<'_>) {
         if self.table.has_missing_filter_ref() {
             return;
         }
         if self.embedded_namespace.is_some() {
             ctx.navigate(self.list_url());
         } else {
-            self.table.sync_url(ctx);
+            self.table.sync_url_in_place(ctx);
         }
     }
 }

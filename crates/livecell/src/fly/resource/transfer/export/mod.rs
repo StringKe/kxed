@@ -6,6 +6,8 @@ mod labels;
 mod labels_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_pagination;
 
 use super::TransferRequest;
 use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
@@ -109,6 +111,9 @@ pub(super) async fn run_formatted<R: ResourceContract>(
             ResourceErrorKind::Invalid,
             "fly-export-too-many",
         ));
+    }
+    if !query.uses_cursor() {
+        query.set_pagination_mode(crate::sdui::table::PaginationMode::Simple);
     }
     let export_columns: Vec<ExportColumn> = columns
         .iter()
@@ -277,7 +282,10 @@ impl<R: ResourceContract> Pager<R> {
             return;
         }
         let reached = self.query.offset() + count;
-        if count < u64::from(MAX_PER_PAGE) || page.total().is_some_and(|total| reached >= total) {
+        if count < u64::from(MAX_PER_PAGE)
+            || page.total().is_some_and(|total| reached >= total)
+            || (page.total().is_none() && self.query.is_simple_pagination() && !page.has_more())
+        {
             self.done = true;
         } else {
             self.query.set_page(self.query.page() + 1);

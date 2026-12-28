@@ -41,7 +41,12 @@
 - **领域事件批量标记已发送与三张表按期清理**（`kxed-plugins` / `kxed`）：
   - `DomainEventStore` 新增 `mark_sent_batch(owner, ids, sent_at_ms)`（SQL 实现为单条 `UPDATE ... WHERE lease_owner = ? AND id IN (...)`，默认实现逐条回退兼容内存存储）；`OutboxRelay` 在共享缓冲中按条数或 1 秒间隔批量冲刷已发送记录，停机时先落库未冲刷记录再交还剩余租约。
   - `SqlDomainEventStore::claim_outbox` 仅在无时间下界的全量扫描轮（首轮、每 2 分钟全量轮与积压未扫空时）执行过期耗尽行死信清扫，避免每轮空认领重复全表扫描。
-  - 新增 `[domain_events.cleanup]`（`DomainEventsCleanupConfig` / `DomainEventsCleanup` / `DomainEventsCleanupReport` / `DomainEvents::run_cleanup_once_at`），支持按保留期分批限速清理 `outbox`（仅 `sent`）、`inbox` 与显式开启的 `watermark`（默认不删），多实例互斥单跑且支持停机断点续删。
+  - 新增 `[domain_events.cleanup]`（`DomainEventsCleanupConfig` / `DomainEventsCleanup` / `DomainEventsCleanupReport` / `CleanupLease` / `DomainEvents::run_cleanup_once_at`），支持按保留期分批限速清理 `outbox`（按雪花主键 `id` 顺序扫描、遇未过期即停、仅删 `sent`）、`inbox`（`MIN(consumer_group)` 跳跃扫描加索引范围扫描）与显式开启的 `watermark`（按主键游标跨轮慢扫，默认不删），多实例互斥单跑且支持停机断点续删。
+  - 无版本键事件的 `commit_inbox_sql` 省掉显式 `BEGIN`/`COMMIT` 事务，直接单条自动提交幂等插入；带版本键事件仍保持单事务原子写入 `inbox` 与 `watermark`。
+- **权限版本号单语句查询与列表翻页/导出查询优化**（`kxed-plugins` / `kxed-livecell`）：
+  - `SqlEntityStore::current_revision` 将 6 张授权表的 `MAX(revision)` 合并为单条 `UNION ALL` 查询。
+  - `TableQuery::has_same_scope` 忽略排序、分页位置与每页条数；`ListPage` 翻页、排序、改每页条数时跳过 `header_summary` 与依赖查询的异步筛选选项重算，改筛选/搜索/切标签、写操作重载与自动刷新照常重算。
+  - 列表导出首页校验总数上限后，非游标路径自动切为 `PaginationMode::Simple` 并以 `has_more() == Some(false)` 终止，整次导出仅执行 1 次 `COUNT(*)`。
 
 - **Fly 统一自动刷新体系、`EventCtx::publish` 出站广播与 `Badge::pulse`（`kxed-livecell`：`live`、`sdui`、`fly`）**。
   - 统一自动刷新策略：新增 `fly::RefreshPolicy`（及常量 `DEFAULT_REFRESH_COALESCE`、`MIN_REFRESH_COALESCE`、`MIN_REFRESH_INTERVAL`），支持静态与按 `Viewer` 动态派生的 topic 订阅、合并窗口防抖、定时轮询、按行/记录条件轮询（`while_rows`、`while_any_row`、`while_record`）与最大轮询次数护栏（`max_polls`）；用户处于弹窗、抽屉、确认态或行内编辑时自动延后补刷。

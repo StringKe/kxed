@@ -188,7 +188,7 @@ impl FlyTable {
             .set_viewer_scope(crate::sdui::table::url::viewer_scope(ctx.viewer()));
         self.table.load().await;
         if self.sync_url && !self.table.matches_location() {
-            self.table.sync_url(ctx);
+            self.table.sync_url_in_place(ctx);
         }
         let table_def = (self.build)(&self.table);
         let query = self.table.source_query();
@@ -239,7 +239,7 @@ impl FlyTable {
         match outcome {
             TableEvent::Reload => {
                 if self.sync_url {
-                    self.table.sync_url(ctx);
+                    self.table.sync_url_in_place(ctx);
                 }
                 let table_def = (self.build)(&self.table);
                 let query = self.table.source_query();
@@ -256,7 +256,7 @@ impl FlyTable {
                 }
             }
             TableEvent::Unchanged if self.sync_url && !self.table.matches_location() => {
-                self.table.sync_url(ctx);
+                self.table.sync_url_in_place(ctx);
             }
             TableEvent::Unchanged | TableEvent::Ignored => {}
         }

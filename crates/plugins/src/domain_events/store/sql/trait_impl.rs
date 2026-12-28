@@ -297,7 +297,14 @@ impl DomainEventStore for SqlDomainEventStore {
         limit: u32,
     ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
         Box::pin(async move {
-            delete_expired_outbox_batch_sql(&self.db, &self.tables.outbox, cutoff_ms, limit).await
+            delete_expired_outbox_batch_sql(
+                &self.db,
+                &self.tables.outbox,
+                &self.outbox_cleanup_cursor,
+                cutoff_ms,
+                limit,
+            )
+            .await
         })
     }
 
@@ -317,8 +324,14 @@ impl DomainEventStore for SqlDomainEventStore {
         limit: u32,
     ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
         Box::pin(async move {
-            delete_expired_watermark_batch_sql(&self.db, &self.tables.watermark, cutoff_ms, limit)
-                .await
+            delete_expired_watermark_batch_sql(
+                &self.db,
+                &self.tables.watermark,
+                &self.watermark_cleanup_cursor,
+                cutoff_ms,
+                limit,
+            )
+            .await
         })
     }
 }

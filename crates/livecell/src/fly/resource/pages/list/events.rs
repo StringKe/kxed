@@ -58,6 +58,7 @@ impl<R: ResourceContract> ListPage<R> {
         match rows_res.and(filters_res) {
             Ok(options) => {
                 self.filter_options = options;
+                self.last_filter_options_query = Some(query);
                 self.take_revealed_secret(viewer);
                 self.take_mounted_feedback(viewer);
             }

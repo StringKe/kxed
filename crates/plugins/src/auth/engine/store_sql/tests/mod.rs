@@ -1,4 +1,5 @@
 mod edge_indexes;
+mod revision;
 
 use super::{AUTH_POLICIES_TABLE, AuthzTables, AuthzTablesError, SqlEntityStore};
 use crate::auth::engine::store::{EntityStore, StoredEdge, StoredEntity, StoredPolicy};

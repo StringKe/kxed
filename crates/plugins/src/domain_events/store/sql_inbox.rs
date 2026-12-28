@@ -73,11 +73,11 @@ struct InboxInsert<'a> {
 }
 
 async fn insert_inbox_in_tx(
-    tx: &DatabaseTransaction,
+    conn: &impl ConnectionTrait,
     inbox_table: &str,
     row: InboxInsert<'_>,
 ) -> Result<bool, DomainEventError> {
-    let backend = tx.get_database_backend();
+    let backend = conn.get_database_backend();
     let id = kxed_utils::id::next_id_i64();
     let insert_sql = match backend {
         DbBackend::MySql => format!(
@@ -92,7 +92,7 @@ async fn insert_inbox_in_tx(
              ON CONFLICT (consumer_group, source_service, event_id) DO NOTHING"
         ),
     };
-    let res = tx
+    let res = conn
         .execute_raw(statement(
             backend,
             &insert_sql,
@@ -211,6 +211,24 @@ pub(crate) async fn commit_inbox_sql(
     watermark_table: &str,
     commit: InboxCommit,
 ) -> Result<bool, DomainEventError> {
+    let needs_watermark =
+        commit.outcome == InboxOutcome::Processed && commit.versioned_key.is_some();
+    if !needs_watermark {
+        return insert_inbox_in_tx(
+            db,
+            inbox_table,
+            InboxInsert {
+                consumer_group: &commit.consumer_group,
+                source_service: &commit.source_service,
+                event_id: &commit.event_id,
+                event_name: &commit.event_name,
+                outcome: commit.outcome,
+                processed_at_ms: commit.processed_at_ms,
+            },
+        )
+        .await;
+    }
+
     let tx = begin_cancel_safe(
         db,
         |err| DomainEventError::store("commit_inbox_begin", err),

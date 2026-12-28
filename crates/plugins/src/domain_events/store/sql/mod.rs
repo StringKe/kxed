@@ -21,6 +21,7 @@ use claim::{claim_outbox_sql, release_claimed_leases_sql, surrender_leases_sql};
 use futures_util::future::BoxFuture;
 use kxed_core::AppErr;
 use kxed_core::database::{TableNameError, validate_table_name};
+use parking_lot::Mutex as SyncMutex;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, Value};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,6 +33,8 @@ pub struct SqlDomainEventStore {
     tables: DomainEventTables,
     due_scan: Arc<DueScanWindow>,
     partition_index_ready: Arc<AtomicBool>,
+    outbox_cleanup_cursor: Arc<SyncMutex<Option<i64>>>,
+    watermark_cleanup_cursor: Arc<SyncMutex<Option<(String, String)>>>,
 }
 
 impl SqlDomainEventStore {
@@ -41,6 +44,8 @@ impl SqlDomainEventStore {
             tables: DomainEventTables::default(),
             due_scan: Arc::default(),
             partition_index_ready: Arc::new(AtomicBool::new(false)),
+            outbox_cleanup_cursor: Arc::new(SyncMutex::new(None)),
+            watermark_cleanup_cursor: Arc::new(SyncMutex::new(None)),
         }
     }
 
@@ -50,6 +55,8 @@ impl SqlDomainEventStore {
         self.tables = tables;
         self.due_scan = Arc::default();
         self.partition_index_ready = Arc::new(AtomicBool::new(false));
+        self.outbox_cleanup_cursor = Arc::new(SyncMutex::new(None));
+        self.watermark_cleanup_cursor = Arc::new(SyncMutex::new(None));
         Ok(self)
     }
 

@@ -20,6 +20,7 @@ type WidgetsLoader<R> = Box<
 pub(super) struct HeaderWidgetsState<R> {
     loader: Option<WidgetsLoader<R>>,
     widgets: Option<Widgets>,
+    last_query: Option<TableQuery>,
 }
 
 impl<R> Default for HeaderWidgetsState<R> {
@@ -27,6 +28,7 @@ impl<R> Default for HeaderWidgetsState<R> {
         Self {
             loader: None,
             widgets: None,
+            last_query: None,
         }
     }
 }
@@ -38,6 +40,7 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
 
     pub(super) fn clear(&mut self) {
         self.widgets = None;
+        self.last_query = None;
     }
 
     pub(super) async fn refresh(&mut self, resource: &R, viewer: &Viewer, query: &TableQuery) {
@@ -48,6 +51,23 @@ impl<R: ResourceContract> HeaderWidgetsState<R> {
             Ok(widgets) if !widgets.is_empty() => self.widgets = Some(widgets),
             Ok(_) | Err(_) => self.widgets = None,
         }
+        self.last_query = Some(query.clone());
+    }
+
+    pub(super) async fn refresh_if_scope_changed(
+        &mut self,
+        resource: &R,
+        viewer: &Viewer,
+        query: &TableQuery,
+    ) {
+        if self
+            .last_query
+            .as_ref()
+            .is_some_and(|prev| prev.has_same_scope(query))
+        {
+            return;
+        }
+        self.refresh(resource, viewer, query).await;
     }
 }
 
@@ -95,6 +115,16 @@ impl<R: ResourceContract> ListPage<R> {
         }
         self.header_widgets
             .refresh(self.resource.as_ref(), viewer, &self.table.source_query())
+            .await;
+    }
+
+    pub(super) async fn refresh_header_widgets_if_scope_changed(&mut self, viewer: &Viewer) {
+        if self.error.is_some() || self.trash || self.table.has_missing_filter_ref() {
+            self.header_widgets.clear();
+            return;
+        }
+        self.header_widgets
+            .refresh_if_scope_changed(self.resource.as_ref(), viewer, &self.table.source_query())
             .await;
     }
 
