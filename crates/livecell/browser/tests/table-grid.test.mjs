@@ -305,14 +305,18 @@ test('cell focus supports Arrow key navigation and Ctrl+C copy without overridin
   assert.deepEqual(failures, [])
 })
 
-test('dragging text out of a cell then pressing a key draws no ring around the table, while Tab still does', async () => {
+const RING_STYLE = ['livecell.css', 'api-tokens.css', 'infolist.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
+
+test.each([
+  ['the table', '<div id="scroll" class="kxed-table-scroll" role="region" tabindex="0" style="width: 300px"><table class="kxed-table"><tbody class="kxed-table-body"><tr class="kxed-table-row"><td id="cell" class="kxed-table-cell">ORDER-0001</td></tr></tbody></table></div>'],
+  ['the API token list', '<div id="scroll" class="kxed-fly-pat-table-wrap" tabindex="0" style="width: 300px"><table class="kxed-fly-pat-table"><tbody><tr><td id="cell">ORDER-0001</td></tr></tbody></table></div>'],
+  ['a code entry', '<pre id="scroll" class="kxed-infolist-code" tabindex="0" style="width: 300px"><code id="cell">ORDER-0001</code></pre>'],
+])('dragging text out of %s then pressing a key draws no ring around it, while Tab still does', async (_name, region) => {
   const body = `
     <button id="before" type="button">before</button>
-    <div id="scroll" class="kxed-table-scroll" role="region" tabindex="0" style="width: 300px">
-      <table class="kxed-table"><tbody class="kxed-table-body"><tr class="kxed-table-row"><td id="cell" class="kxed-table-cell">ORDER-0001</td></tr></tbody></table>
-    </div>
+    ${region}
     <p id="outside" style="margin-top: 80px">outside</p>`
-  const failures = await within(body, async (page) => {
+  const run = async (page) => {
     const ring = () => page.evaluate(() => ({ focused: document.activeElement.id, visible: document.activeElement.matches(':focus-visible'), outline: getComputedStyle(document.getElementById('scroll')).outlineStyle }))
     const cell = await page.locator('#cell').boundingBox()
     const outside = await page.locator('#outside').boundingBox()
@@ -327,8 +331,8 @@ test('dragging text out of a cell then pressing a key draws no ring around the t
     await page.focus('#before')
     await page.keyboard.press('Tab')
     assert.deepEqual(await ring(), { focused: 'scroll', visible: true, outline: 'solid' })
-  })
-  assert.deepEqual(failures, [])
+  }
+  assert.deepEqual(await within(body, run, { head: `<style>${RING_STYLE}</style>` }), [])
 })
 
 test('selection stats bar updates selected row count and live sums of .kxed-table-number columns', async () => {

@@ -17,8 +17,8 @@
 }
 
 .kxed-table-scroll:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
-/* 鼠标在单元格上按下也会让滚动区拿到焦点，这时按键不画整表焦点环；键盘 Tab 进来的照常画。 */
-.kxed-table-scroll[data-kxed-pointer-focus] { outline: none; }
+/* 鼠标在内容上按下也会让滚动区拿到焦点，这时按键不画焦点环；键盘 Tab 进来的照常画。 */
+:is(.kxed-table-scroll, .kxed-fly-pat-table-wrap, .kxed-infolist-code)[data-kxed-pointer-focus] { outline: none; }
 
 @media (width < 48rem) {
   .kxed-table-cell:not(.kxed-table-lead, .kxed-table-reorder-handle, :has(> input[type="checkbox"]), :has(> .kxed-table-tree-toggle)) {

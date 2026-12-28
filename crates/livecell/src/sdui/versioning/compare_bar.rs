@@ -121,7 +121,7 @@ impl VersionCompareBar {
                         if let Some(action) = &self.swap_action {
                             ActionIcon::make(
                                 ctx.sdui("sdui-versioning-compare-swap"),
-                                icons::refresh(),
+                                icons::arrow_left_right(),
                             )
                             .action(action.get(ctx))
                             .variant(Variant::Default)

@@ -4,7 +4,7 @@ use super::super::{
     DiffSummary, VersionBanner, VersionCompareBar, VersionItem, VersionOption, VersionStatus,
     VersionTimeline,
 };
-use crate::sdui::{Button, Locale, RenderCtx, RenderSsrExt, SchemaRender};
+use crate::sdui::{Button, Locale, RenderCtx, RenderSsrExt, SchemaRender, icons};
 use serde_json::json;
 
 #[test]
@@ -122,6 +122,7 @@ fn version_compare_bar_renders_selectors_swap_and_stats() {
     assert!(html.contains("data-version-select=\"base\""));
     assert!(html.contains("data-version-select=\"target\""));
     assert!(html.contains("data-livecell-click=\"$ver.swap\""));
+    assert!(html.contains(icons::arrow_left_right().as_str()));
     assert!(html.contains("Show all"));
     assert!(html.contains("+3"));
     assert!(html.contains("~2"));

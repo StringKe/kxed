@@ -1477,10 +1477,11 @@
 - **离开空的必填字段时不再丢掉这次点击（`kxed-livecell`：`browser`）**。从空的必填字段直接点下方的下拉或按钮，错误行在按下鼠标时就插入，把目标顶开，第一次点击没有反应。现在等点击完成再显示错误，键盘离开时照常立即显示。
 - **`Cluster` 首个页签不再与其他页签同时高亮（`kxed-livecell`：`fly`）**。首个页签挂在根地址 `/` 时，打开别的页签它也带着选中下划线，现在只亮当前页签。页签页的面包屑末段改用页签名，不再与所属菜单重复；覆写 `breadcrumb_label` 的页面不变。
 - **两张表都有选中行时批量操作条不再重叠（`kxed-livecell`：`sdui`、`browser`）**。同一位置的浮动条往上堆叠，页面末尾按条数让位。只有一条时位置不变。不支持 CSS 锚点定位的浏览器仍会重叠。
-- **鼠标拖选单元格文字后按键不再出现整表焦点框（`kxed-livecell`：`browser`）**。用 Tab 进入表格滚动区时照常显示焦点环。
+- **鼠标拖选单元格文字后按键不再出现整表焦点框（`kxed-livecell`：`browser`）**。用 Tab 进入表格滚动区时照常显示焦点环。API Token 列表与 `CodeEntry` 代码块的横向滚动区同样处理。
 - **暗色主题下禁用的按钮、图标按钮与分页键看得出轮廓（`kxed-livecell`：`assets`）**。此前底色与卡片相同，只剩文字。亮色外观不变。
 - **账户页导航的选中项与侧栏一致（`kxed-livecell`：`assets`）**。条目为 8px 圆角，选中项加粗。
 - **图片字段的替换键换成左右互换箭头（`kxed-livecell`：`sdui::fields`、`sdui::icons`）**。此前用刷新图标，要靠悬停说明才看得懂。现在去掉悬停说明，可访问名不变。新增内置图标 `icons::arrow_left_right()`，名称为 `arrow-left-right`。
+- **版本对比栏的互换键换成左右互换箭头（`kxed-livecell`：`sdui::versioning`）**。此前用刷新图标，容易当成重新加载。可访问名与动作不变。
 
 - **动态 gRPC 强制字段编号基线校验与已删编号保留（`kxed-plugins`：`rpc-grpc`）**。`GrpcProceduresPlugin` 不再仅按字段名字母序隐式分配 Protobuf 字段号：默认要求通过 `.with_field_numbers_json(...)` 传入检入仓库的字段编号基线（缺失或基线不兼容时在 `check_config` 与 `build` 明确报错阻断，框架不隐式写盘），已有字段沿用旧号、已删编号自动并入 `reserved` 永不复用、新增字段从 `max + 1` 追加；提供 `export_field_numbers_json` / `.field_numbers_json()` 导出基线，仅同步替换或测试场景可显式调用 `.with_ephemeral_field_numbers()` 跳过基线校验。见[动态 gRPC](crates/plugins/docs/RPC-GRPC.md)。
 
