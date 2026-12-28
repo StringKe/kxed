@@ -25,7 +25,7 @@ impl FlyIdentityAdapter {
         &self,
         user_id: i64,
         raw_pwd: &str,
-    ) -> Result<bool, AccountError> {
+    ) -> Result<(), AccountError> {
         let creds = self
             .handle
             .store()
@@ -38,12 +38,11 @@ impl FlyIdentityAdapter {
             .map_err(map_identity_to_account_err)?;
         let secret = SecretString::from(raw_pwd.to_owned());
         self.handle
-            .password
-            .verify_password_or_dummy(
+            .verify_current_password(
+                user_id,
                 &secret,
                 creds.first().and_then(|c| c.secret_hash.as_deref()),
             )
-            .map(|o| o.matched)
             .map_err(map_identity_to_account_err)
     }
 
@@ -215,9 +214,7 @@ impl FlyIdentityAdapter {
         code: &str,
     ) -> Result<(), AccountError> {
         let user_id = self.guard.account_id_of(viewer)?;
-        if !self.verify_user_password(user_id, password).await? {
-            return Err(AccountError::InvalidCredentials);
-        }
+        self.verify_user_password(user_id, password).await?;
         self.handle
             .verify_totp_or_recovery_for_user(user_id, code)
             .await

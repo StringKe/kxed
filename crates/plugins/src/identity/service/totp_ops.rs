@@ -1,4 +1,4 @@
-//! TOTP 与 8 个一次性恢复码业务闭环：`begin` / `confirm` / `verify` / `disable` / `regenerate` / `import` / `reset` / `rekey`。
+//! TOTP 绑定与校验：`begin` / `confirm` / `verify`，含一次性恢复码的生成、激活与消费。
 
 use super::IdentityService;
 use crate::identity::compat::{AuditActorStamp, UtcTimestamp};
@@ -8,7 +8,8 @@ use crate::identity::types::TotpEnrollmentOutput;
 use std::time::Duration;
 
 impl IdentityService {
-    /// 发起 TOTP 绑定（写入 `pending` 态密文与 8 个 `pending` 恢复码，10 分钟内有效）。
+    /// 发起 TOTP 绑定，写入 `pending` 态密文与恢复码（默认 8 个）。
+    /// 有效期取 `pending_ttl_secs`，默认 10 分钟。
     pub async fn begin_totp_enrollment(
         &self,
         user_id: i64,
@@ -130,6 +131,8 @@ impl IdentityService {
         code: &str,
         actor: &AuditActorStamp,
     ) -> Result<(), IdentityError> {
+        self.rate_limiter
+            .check_login_attempt(None, "totp", Some(user_id))?;
         let now = UtcTimestamp::now();
         let pending = self
             .store
@@ -153,6 +156,7 @@ impl IdentityService {
             self.totp
                 .verify_code(user_id, secret_enc, code, now.as_unix_secs(), None)?
         else {
+            self.rate_limiter.record_user_failure(user_id);
             return Err(IdentityError::InvalidChallenge);
         };
         cred.status = CredentialStatus::Active;
@@ -168,6 +172,7 @@ impl IdentityService {
         cred.updated_by_id = actor.actor_id;
         cred.updated_by_type = actor.actor_type.clone();
         self.store.update_credential(cred).await?;
+        self.rate_limiter.clear_user_failures(user_id);
 
         let pending_codes = self
             .store

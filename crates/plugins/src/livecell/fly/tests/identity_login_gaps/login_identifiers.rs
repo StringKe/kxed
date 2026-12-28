@@ -1,4 +1,4 @@
-//! 缺口 3 回归：按 Realm 策略已启用标识解析（含工号、确定顺序、禁用隔离、防枚举与故障 503）。
+//! Realm 策略启用的登录标识解析回归测试（含工号、确定顺序、禁用隔离、防枚举与故障 503）。
 
 use super::faulty_store::FaultyFindStore;
 use super::{PASSWORD, seed_staff, staff_config, test_keyring};

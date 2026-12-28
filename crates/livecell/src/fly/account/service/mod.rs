@@ -77,6 +77,7 @@ pub trait AccountService: Send + Sync + 'static {
         display_name: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
+    /// `current` 不符时计入登录的同一份账户失败计数，等待期内返回 `RateLimited`；`begin_totp` 与 `confirm_totp` 同此。
     /// 缺省返回 `Denied`：无密码或外部认证账户服务不必实现它。
     fn change_password(
         &self,
@@ -88,7 +89,7 @@ pub trait AccountService: Send + Sync + 'static {
     }
 
     /// 首次登录强制改密：仅在账户有效且处于 `must_change_password = true` 时更新密码、清零标记并原子轮换安全戳。
-    /// 非强制改密状态必须返回 `AccountError::Denied`，严禁成为免旧密码改密通用入口。
+    /// 非强制改密状态必须返回 `AccountError::Denied`，不能成为免旧密码改密通用入口。
     fn complete_forced_password_change(
         &self,
         _viewer: &Viewer,

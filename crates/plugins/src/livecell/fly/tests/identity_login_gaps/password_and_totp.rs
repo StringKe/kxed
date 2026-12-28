@@ -1,4 +1,4 @@
-//! 缺口 2 回归：区分「需要两步验证」「需要改密」「两样都要」，改密前禁止进后台。
+//! 回归测试：区分「需要两步验证」「需要改密」「两样都要」，改密前禁止进后台。
 
 use super::{
     NEW_PASSWORD, PASSWORD, boot_fly_with_identity, enroll_totp, get_admin_html, seed_staff,

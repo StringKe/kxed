@@ -9,7 +9,30 @@ use crate::identity::normalize::{validate_iana_timezone, validate_locale_tag};
 use kxed_core::SecretString;
 
 impl IdentityService {
-    /// 修改密码（校验旧密码）或管理员/OTP 重置密码：原子吊销旧密码、轮换 `security_stamp`、推进 `revoked_before_at` 并强退会话。
+    /// 核对已登录本人的当前密码：失败与登录计入同一份账户退避，退避期内不再校验密码。
+    /// 验对后由调用方清零：停用两步验证还要核对验证码，在这里清零等于不限猜码次数。
+    pub(crate) fn verify_current_password(
+        &self,
+        user_id: i64,
+        password: &SecretString,
+        stored_hash: Option<&str>,
+    ) -> Result<(), IdentityError> {
+        self.rate_limiter
+            .check_login_attempt(None, "password", Some(user_id))?;
+        if self
+            .password
+            .verify_password_or_dummy(password, stored_hash)?
+            .matched
+        {
+            return Ok(());
+        }
+        self.rate_limiter.record_user_failure(user_id);
+        Err(IdentityError::Unauthenticated(
+            "current password mismatch".to_owned(),
+        ))
+    }
+
+    /// 修改密码（校验旧密码）或管理员/OTP 重置密码：吊销旧密码、轮换 `security_stamp`、推进 `revoked_before_at` 并强退会话。
     pub async fn change_password(
         &self,
         user_id: i64,
@@ -36,15 +59,12 @@ impl IdentityService {
             )
             .await?;
         if let Some(cur_pwd) = current_password {
-            let verify = self.password.verify_password_or_dummy(
+            self.verify_current_password(
+                user_id,
                 cur_pwd,
                 existing.first().and_then(|c| c.secret_hash.as_deref()),
             )?;
-            if !verify.matched {
-                return Err(IdentityError::Unauthenticated(
-                    "current password mismatch".to_owned(),
-                ));
-            }
+            self.rate_limiter.clear_user_failures(user_id);
         }
         let new_hash = self.password.hash_password(new_password)?;
         let now = UtcTimestamp::now();

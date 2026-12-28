@@ -1,5 +1,6 @@
-//! Identity 与 Fly 后台登录三处缺口的端到端回归测试公共夹具。
+//! Identity 与 Fly 后台登录端到端回归测试的公共夹具。
 
+mod credential_backoff;
 mod faulty_store;
 mod login_identifiers;
 #[cfg(feature = "auth-oauth-provider")]

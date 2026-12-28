@@ -39,7 +39,7 @@ SQL 后端（TiDB / MySQL 8 / PostgreSQL / SQLite）全部使用 63 位雪花主
 | `<p>_user_sessions` | Web / App / Guest 会话，含 `absolute_expires_at` 硬上限、`device_id`、`amr_json`、`impersonator_user_id` 与单设备唯一锁 |
 | `<p>_user_auth_events`（可选） | 认证审计流，TiDB 下支持可选 `TTL` 自动过期 |
 | `<p>_user_merges`（可选） | 主体合并台账（防环并强制旧主体会话 401） |
-| `<p>_tenants` / `<p>_memberships` / `<p>_tenant_invitations`（可选） | `TenancyExtension` 多租户、成员与邀请令牌 |
+| `<p>_tenants` / `<p>_memberships` / `<p>_tenant_invitations`（可选） | `TenancyService` 多租户、成员与邀请令牌 |
 
 业务 1:1 档案表（如 `<p>_user_profiles`）通过 `*_in_tx(&DatabaseTransaction, ...)` 与 `IdentityHooks` 同事务联动；内核表零 `SELECT *`，允许业务按需扩展列。
 
@@ -65,6 +65,8 @@ SQL 后端（TiDB / MySQL 8 / PostgreSQL / SQLite）全部使用 63 位雪花主
 登录后向 `POST /api/auth/totp/recovery-codes` 提交 `code`，填写验证器当前显示的 6 位动态码。成功后，`recovery_codes` 返回一批新恢复码，旧批次失效。请立即保存新码。
 
 这个操作与登录共用动态码的时间步和账户失败计数。重复使用同一时间步的动态码或提交恢复码都会返回 401。被拒的恢复码仍可用于一次登录。触发限次时返回 429，按 `Retry-After` 等待后再提交新的动态码。
+
+`POST /api/auth/password/change` 输错当前密码、`POST /api/auth/totp/confirm` 输错动态码，也计入同一份账户失败计数，触发限次时同样返回 429。
 
 ## 指标与错误码
 

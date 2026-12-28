@@ -1,4 +1,4 @@
-//! 缺口 1 回归：Fly 登录会话走到 OIDC 授权码签发、ID Token 声明核对、安全不变量与存储故障 503。
+//! Fly 登录会话走到 OIDC 授权码签发、ID Token 声明核对、安全不变量与存储故障 503 的回归测试。
 
 use super::{NEW_PASSWORD, PASSWORD, enroll_totp, seed_staff, staff_config, test_keyring};
 use crate::auth::provider::{
@@ -304,7 +304,7 @@ async fn gap1_oidc_framework_session_checks_claims_stamp_watermark_tenant_and_ou
             .is_some_and(|l| l.starts_with("/account/login"))
     );
 
-    // 认证存储故障：resolve_session 必须返回 StorageUnavailable，绝不当未登录。
+    // 认证存储故障：resolve_session 必须返回 StorageUnavailable，不当未登录。
     let mut unavailable_set = IdentitySet::new(Some(GuardName::new("user").unwrap()));
     unavailable_set.mark_unavailable(GuardName::new("user").unwrap());
     let req_ctx = RequestContext::new("req-outage", kxed_core::plugin::AppState::default());
