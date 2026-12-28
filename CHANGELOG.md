@@ -20,6 +20,9 @@
 | 页面依赖 livecell 组件的缺省值或尺寸档，或按旧外观做了截图与浏览器用例 | 多个组件的缺省档、各档几何和默认行为改了。`PinInput` 缺省接受字母，纯数字验证码要写 `numeric()`；批量操作条缺省浮在视口底部；`Affix` 缺省固定在右下角 | [组件缺省值与尺寸档变更](docs/how-to/UPGRADING.md#组件缺省值与尺寸档变更) |
 | 应用有自己的样式，或用 `!important` 改过内置样式 | 应用的普通声明现在总是优先于内置样式，`a {}`、`button {}` 这类宽选择器会改到后台组件；`!important` 的胜负反过来 | [内置样式进入层叠层](docs/how-to/UPGRADING.md#内置样式进入层叠层) |
 | 按文件名引用或覆盖了内置样式，或用过 `kxed-density-compact` 这类旧类 | `fly-polish.css`、`fly-enhancements.css`、`uploads.css` 不再存在，部分规则换了文件，一批没有组件输出的旧类已删除 | [内置样式文件与旧类的变更](docs/how-to/UPGRADING.md#内置样式文件与旧类的变更) |
+| 应用样式给 `--kxed-button-height`、`--kxed-surface-pad`、`--kxed-card-pad` 这类组件变量赋值，或用 `var()` 读取它们 | 写在外层容器上的值现在会生效并继承到内层；读取时要带默认值 | [组件变量改由外层赋值](docs/how-to/UPGRADING.md#组件变量改由外层赋值) |
+| 后台设置了默认深色或浅色，或登录页、结果页的样式读 `data-kxed-theme` | 没有选过配色的用户一直看到默认配色。跟随系统时属性值是 `system`，只认 `dark` 的样式要补一条 | [默认配色与首屏主题脚本](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本) |
+| 发版时有用户开着页面 | 已打开的页面上，下拉、日期、级联这类选择器可能点击没有反应，刷新后恢复 | [选择器控件的页面脚本](docs/how-to/UPGRADING.md#选择器控件的页面脚本) |
 | 有用户使用旧版浏览器 | 最低支持 Chrome 129、Safari 18.4、Firefox 133，更低版本可能出现弹出层错位或样式失效 | [最低浏览器版本](docs/how-to/UPGRADING.md#最低浏览器版本) |
 | 依赖版本号仍是 `0.0.19-alpha` | 工作区已包含标签之后的接口。先核对依赖来源、特性名和注册位置，再运行新例子 | [能力索引](docs/reference/CAPABILITIES.md)和[教程说明](docs/guide/README.md#怎么读) |
 | 代码里用了 `kxed::axum`、`kxed::tower_http` 或 `axum` | 两个导出已删除，路由、提取器、中间件和测试都要改用 `kxed::http`。工具链至少需要 Rust 1.101.0 | [从 axum 迁移](docs/how-to/UPGRADING.md#从-axum-迁移到-kxedhttp) |
@@ -871,6 +874,14 @@
   - `Builder` 的样式移到 `collection.css`，随字段登记。
   - 外部前端页的 `__theme.css` 不再包含按钮变体与 `.kxed-link` 的颜色规则。
   - 删除 `.kxed-density-compact`、`.kxed-topbar-clock*`、`.kxed-table-cell-numeric`、`.kxed-table-cell-money`、`.kxed-table-cell-time`、`.kxed-expired`、`.kxed-expired-panel`、`data-kxed-surface-force` 与两段 `kxed-scroll-shadow-*` 关键帧。应用自己用了这些名字的，样式不再生效。
+  - 选择器触发框的外框移到 `input.css`，开关文案的排布移到 `components.css`，链接颜色移到 `buttons.css`。使用默认样式清单的页面不用改。
+
+- **组件的高度、内边距与外框可以在外层容器上用变量调整（`kxed-livecell`：`web`、`assets`），破坏性变更**。名单与默认值见[用变量调整组件](crates/livecell/docs/SDUI.md#用变量调整组件)，迁移见[升级指南](docs/how-to/UPGRADING.md#组件变量改由外层赋值)。没有写过这些变量的应用外观不变。
+  - 按钮 `--kxed-button-height`、`--kxed-button-font-size`，输入框 `--kxed-input-border`、`--kxed-input-bg`、`--kxed-input-min-width`，容器 `--kxed-surface-pad`、`--kxed-card-pad`、`--kxed-collapse-pad-x`、`--kxed-collapse-column-gap`、`--kxed-widgets-track`，以及徽章、`Alert`、通知和 JSON 视图的变量。
+  - 组件自己不再声明这些变量，应用样式用 `var()` 读取时要带默认值。
+  - 删除 `--kxed-offline-notice-block-size`，断线条的高度改用 `--kxed-alert-block-size`。
+
+- **选择器控件的开合与本地过滤改由浏览器组件完成（`kxed-livecell`：`sdui::fields`、`sdui::table`、`web`）**。下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的 HTML 里不再拼接赋值表达式和选项文字。发版时已经打开的页面要刷新，见[升级指南](docs/how-to/UPGRADING.md#选择器控件的页面脚本)。
 
 - **领域事件 Outbox 顺序承诺与边界说明调整（`kxed-plugins`：`domain-events`）**。收紧并明确文档口径：正常情况下同键按序投递，前一条晚提交时可能被后一条越过，需要严格先后的消费者须启用版本水位裁决或自行按业务版本号判断；说明存量仅含制表符、全角空格的空白键不保证顺序，以及 MySQL 同键大量积压时认领读取量会随积压增长。见[跨服务领域事件](crates/plugins/docs/DOMAIN-EVENTS.md)。
 
@@ -1508,6 +1519,10 @@
 - **文档按使用任务重新组织**。从[文档首页](docs/README.md)选择教程、操作、参考、原理或维护入口。[能力索引](docs/reference/CAPABILITIES.md)列出主包的全部 Cargo 特性和对应手册。[设计资料](docs/design/README.md)区分已实现接口和宿主职责。新增[独立监听](docs/guide/32-jsonrpc-listener.md)、[事务清理](docs/guide/33-transaction-timeout.md)和[表单写入](docs/guide/34-fly-records.md)三个可执行教程。
 
 ### 修复
+
+- **默认深色或浅色的后台不再变回跟随系统（`kxed-livecell`：`page`、`web`）**。`PanelTheme::default_mode` 设成深色或浅色时，没有选过配色的用户此前先看到默认配色，脚本加载后又变成系统的配色。迁移见[升级指南](docs/how-to/UPGRADING.md#默认配色与首屏主题脚本)。
+  - 跟随系统时，登录页与结果页的 `data-kxed-theme` 是 `system`，页面开着时系统切换深浅色会跟着变。
+  - 切换配色时整页一次换完，不再向页面注入 `<style>`。
 
 - **`vite plugin` 导出的 `kxed-vite.ts` 与插件源码一致（`kxed-plugins`：`vite`）**。内嵌的文件此前没有包含最新源码。现在 `server/build-id` 清单会写入 `entry`。启用 SSR 或要求 SSR 检查时，找不到入口产物会让构建报错，此前是静默跳过。已经导出过 `kxed-vite.ts` 的工程要重新运行 `vite plugin` 命令。
 

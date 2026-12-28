@@ -161,7 +161,7 @@ runtime.set_rich_text_defaults(RichTextDefaults {
 
 `Select` 默认没有清空按钮，也不会追加「未选择」选项。对可选字段调用 `.clearable()`，有值且可以编辑时才显示清空按钮。条件清空用 `.clearable_if(...)`。
 
-`Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选由服务端计算和过滤，样式都在 `pickers.css` 里。后三个字段带浮层，外壳是 `.kxed-picker-root`。浏览器只负责开合浮层、用键盘移动当前项（`combobox.ts`）和写回选中值。
+`Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选由服务端计算和过滤。浮层与列表的样式在 `pickers.css`，触发框的外框在 `input.css`。后三个字段带浮层，外壳是 `.kxed-picker-root`。浏览器只负责开合浮层、用键盘移动当前项（`combobox.ts`）和写回选中值。
 
 级联选择、穿梭框、提及与自动补全。
 

@@ -344,14 +344,17 @@ rg -n 'kxed-density-compact|kxed-topbar-clock|kxed-table-cell-(numeric|money|tim
 | --- | --- |
 | `livecell.assets.local_dir` 里有这三个文件的覆盖文件 | 删除它们，按下表把改动搬到新的归属文件 |
 | `livecell.assets.local_dir` 里有其他内置样式的覆盖文件 | 规则换了文件，旧副本会缺规则或重复。从新版重新复制再改 |
-| 自己拼页面，按文件名逐个引用 `assets/` 里的样式 | 去掉这三个文件名。引用 `livecell.css` 的补 `input.css`；引用 `components.css` 的补 `tag.css` 与 `layouts.css`；引用 `color.css` 并用到按钮的补 `button-variants.css`；引用 `collections.css` 并用到 Builder 的补 `collection.css`；引用 `livecell.css` 并用到选择面板或过期提示的补 `collections.css` 与 `notification.css`；引用 `motion.css` 并依赖顶端进度条的补 `route-skeleton.css` |
+| 自己拼页面，按文件名逐个引用 `assets/` 里的样式 | 去掉这三个文件名。引用 `livecell.css` 的补 `input.css`；引用 `components.css` 的补 `tag.css` 与 `layouts.css`；引用 `color.css` 并用到按钮的补 `button-variants.css`；引用 `collections.css` 并用到 Builder 的补 `collection.css`；引用 `livecell.css` 并用到选择面板或过期提示的补 `collections.css` 与 `notification.css`；引用 `motion.css` 并依赖顶端进度条的补 `route-skeleton.css`；引用 `pickers.css` 的补 `input.css`；引用 `choice.css` 的补 `components.css` |
 | `__frontend/` 外部前端页经 `__theme.css` 使用 `.kxed-button-*` 变体或 `.kxed-link` 的颜色 | `__theme.css` 只剩变量与 `.kxed-color-*`，按钮与链接的颜色要自己写 |
 
 | 原文件里的内容 | 新的归属文件 |
 | --- | --- |
 | 嵌套卡片的边框与底色 | `surface.css` |
 | 表格标签栏、金额与数字单元格 | `tables.css` |
-| 金额输入框 | `input.css` |
+| 金额输入框，选择器触发框与选择面板里原生下拉的外框 | `input.css` |
+| 开关两侧文案与图标的排布 | `components.css` |
+| `.kxed-link` 的颜色 | `buttons.css` |
+| 过期提示的外框与按钮行 | `notification.css` |
 | 点遮罩被拦下时的抖动 | 弹窗在 `actions.css`，抽屉在 `drawer.css` |
 | `data-kxed-copy` 的复制反馈 | `slots.css` |
 | 后台的侧栏、顶栏与页面标题 | `panel-navigation.css`、`panel.css`、`admin.css` |
@@ -370,6 +373,54 @@ rg -n 'kxed-density-compact|kxed-topbar-clock|kxed-table-cell-(numeric|money|tim
 | `.kxed-topbar-clock`、`.kxed-topbar-clock-tz` | 无 |
 | `.kxed-expired`、`.kxed-expired-panel` | 过期提示使用 `.kxed-expired-banner` |
 | 关键帧 `kxed-scroll-shadow-start`、`kxed-scroll-shadow-end` | 无 |
+
+## 组件变量改由外层赋值
+
+一批组件变量现在可以写在外层容器上，对里面全部同类组件生效，名单见[用变量调整组件](../../crates/livecell/docs/SDUI.md#用变量调整组件)。组件自己不再声明它们，默认值写在读取处。没有写过这些变量的应用外观不变。先在应用样式里搜索：
+
+```bash
+rg -n -e '--kxed-(button-height|surface-pad|card-pad|collapse-pad-x|collapse-column-gap|widgets-track|notification-(accent|fg)|offline-notice-block-size)'
+```
+
+| 应用里的写法 | 升级后的变化 | 处理 |
+| --- | --- | --- |
+| 在 `.kxed-button`、`.kxed-section`、`.kxed-card` 等组件元素上赋值 | 对该元素照常生效，并继承给里面的同类组件 | 不想影响内层时，在内层设回 `initial` |
+| 在外层容器上赋值 | 以前不起作用，现在会生效 | 删掉不需要的赋值 |
+| 用 `var(--kxed-button-height)` 读取 | 取不到值 | 改成 `var(--kxed-button-height, var(--kxed-button-tier-height))` |
+| 用 `var()` 读取名单里的其他变量 | 取不到值 | 补上名单里的默认值；`Card` 当前生效的内边距读 `--kxed-card-inset` |
+| `--kxed-offline-notice-block-size` | 已删除 | 断线条的高度改用 `--kxed-alert-block-size` |
+| 同一个元素手写了 `kxed-link` 与 `kxed-button` | 文字色由链接色变成按钮的颜色 | 去掉其中一个类 |
+
+## 默认配色与首屏主题脚本
+
+用 `Layout::theme` 传入的 `PanelTheme::default_mode` 对没有选过配色的用户一直有效，页面加载后不再变回跟随系统。用户选过以后以用户的选择为准，选「跟随系统」也算选过。只写在 `Panel::theme` 上的 `default_mode` 不会输出到页面，要同时传给 `Layout`。
+
+首屏脚本 `theme.js` 在跟随系统时把 `<html>` 的 `data-kxed-theme` 写成 `system`，不再写算好的 `light` 或 `dark`。登录页和结果页打开期间，系统切换深浅色，页面会跟着变。
+
+| 应用里的写法 | 处理 |
+| --- | --- |
+| 样式只写了 `[data-kxed-theme="dark"]` | 系统深色下的登录页和结果页不再命中。优先改用 `light-dark()`，必须写选择器时照下面补上 `system` |
+| 脚本读取 `data-kxed-theme` 判断深浅 | 值为 `system` 时用 `matchMedia('(prefers-color-scheme: dark)')` 判断 |
+| 自己拼 HTML，输出 `Layout::theme_script()` 或 `Layout::head_tags()` 的脚本标签 | 原样输出整个标签，不要只取 `src`。默认配色写在标签的 `data-kxed-default-theme` 属性上 |
+| `livecell.assets.local_dir` 里放了 `theme.js` 的覆盖文件 | 从新版重新复制，旧副本不认默认配色 |
+
+```css
+:root[data-kxed-theme="dark"] .logo {
+  filter: invert(1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-kxed-theme="system"] .logo {
+    filter: invert(1);
+  }
+}
+```
+
+## 选择器控件的页面脚本
+
+下拉、自动完成、级联、树选择、日期时间与颜色选择、表格筛选下拉的开合改由浏览器组件的方法完成，页面和脚本要配套。发版时已经打开的页面仍用旧脚本，局部更新换进新的控件后，点击它们没有反应，控制台会报错，刷新页面后恢复。
+
+应用自己写在 `kxedPicker` 作用域里的 `open = true` 这类表达式仍然可用。
 
 ## 最低浏览器版本
 

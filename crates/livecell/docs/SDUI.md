@@ -162,7 +162,43 @@ let amount = NumberColumn::make("amount").currency("USD").viewer_locale();
 | 基础 | `--kxed-<color>-0..9`、`--kxed-space-*`、`--kxed-font-size-*`、`--kxed-line-height-*`、`--kxed-radius-*`、`--kxed-shadow-*`、`--kxed-duration-*`、`--kxed-ease-*` | 只有语义层 |
 | 语义（状态色） | `--kxed-primary`、`-danger`、`-success`、`-warning`、`-info` 及其 `-hover`、`-light`、`-light-color`、`-text`、`-fg` | 组件只引用语义层 |
 | 语义（表面与控件） | `--kxed-body`、`-surface`、`-subtle`、`-border`、`-divider`、`-muted`、`-disabled*`、`--kxed-control-*`、`--kxed-z-*`、`--kxed-motion-*` | 组件只引用语义层 |
-| 组件（`tokens-components.css`；基础与语义层在 `tokens.css`） | `--kxed-button-height`、`--kxed-button-px`、`--kxed-check-size`、`--kxed-switch-width`、`--kxed-pill-height`、`--kxed-input-height`、`--kxed-table-cell-y/x` 等 | 只由 `data-kxed-size` 或 `data-density` 赋值 |
+| 组件（`tokens-components.css`；基础与语义层在 `tokens.css`） | `--kxed-button-tier-height`、`--kxed-button-tier-px`、`--kxed-check-size`、`--kxed-switch-width`、`--kxed-pill-height`、`--kxed-input-height`、`--kxed-table-cell-y/x` 等 | 只由 `data-kxed-size` 或 `data-density` 赋值 |
+
+### 用变量调整组件
+
+下面的变量留给应用赋值。没有赋值时用默认值，赋值后盖过组件的尺寸档。
+
+| 变量 | 默认值 | 作用 |
+| --- | --- | --- |
+| `--kxed-button-height` | 尺寸档的高度 | 按钮的最小高度，加载圈随它缩放。`ActionIcon` 不读它 |
+| `--kxed-button-font-size` | 尺寸档的字号 | 按钮字号 |
+| `--kxed-button-px` | 尺寸档的内边距 | 按钮左右内边距，要带单位，如 `0px`。只能写在按钮元素上 |
+| `--kxed-close-size` | 尺寸档的边长 | 关闭键边长。只能写在关闭键元素上 |
+| `--kxed-input-border` | `var(--kxed-control-border)` | 输入框的边框色。聚焦与出错时的颜色不受影响 |
+| `--kxed-input-bg` | `var(--kxed-surface)` | 输入框的底色。禁用时的底色不受影响 |
+| `--kxed-input-min-width` | `0` | 单行输入框、下拉与多行输入框的最小宽度 |
+| `--kxed-surface-pad` | `Section`、`Infolist` 是 `--kxed-space-5`，`Tabs` 是 `--kxed-space-4`，`Fieldset` 上 `--kxed-spacing-xs`、其余三边 `--kxed-spacing-lg` | 这四种容器有外框时的内边距。嵌在别的容器里的显式卡片固定为 `--kxed-space-3` |
+| `--kxed-card-pad` | 尺寸档的内边距 | `Card` 的内边距，`CardSection` 的外扩量随它变 |
+| `--kxed-collapse-pad-x` | `var(--kxed-spacing-md)` | 折叠面板的左右内边距。嵌套的折叠面板不继承 |
+| `--kxed-collapse-column-gap` | `var(--kxed-space-3)` | 折叠面板正文的列间距。嵌套的折叠面板不继承 |
+| `--kxed-widgets-track` | `26rem` | 仪表盘卡片一列的最小宽度 |
+| `--kxed-badge-white-space`、`--kxed-badge-max-width` | `nowrap`、`none` | 徽章是否换行与最大宽度 |
+| `--kxed-alert-block-size`、`--kxed-alert-pad` | `auto`、`var(--kxed-space-4)` | `Alert` 的高度与内边距 |
+| `--kxed-alert-overflow`、`--kxed-alert-white-space`、`--kxed-alert-text-overflow` | `visible`、`inherit`、`clip` | `Alert` 标题与说明超长时的处理 |
+| `--kxed-notification-accent`、`--kxed-notification-fg` | `var(--kxed-primary)`、`var(--kxed-primary-fg)` | 没有级别的通知的色条、图标底色与图标颜色 |
+| `--kxed-json-inline-size`、`--kxed-json-border`、`--kxed-json-radius`、`--kxed-json-bg` | `auto`、`none`、`0`、`transparent` | JSON 视图的宽度、外框、圆角与底色 |
+| `--kxed-json-pad-top`、`--kxed-json-pad-bottom`、`--kxed-json-pad-start` | `0` | JSON 视图的内边距 |
+
+除标明「只能写在」的两个以外，都可以写在任意外层容器上，对里面全部同类组件生效：
+
+```css
+.checkout-panel {
+  --kxed-button-height: 3rem;
+  --kxed-surface-pad: var(--kxed-space-4);
+}
+```
+
+值会一直继承到内层容器。只想改一个组件时，在内层把变量设回 `initial`。
 
 ### 尺寸体系
 
