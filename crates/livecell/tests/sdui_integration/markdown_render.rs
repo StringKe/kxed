@@ -176,7 +176,7 @@ fn images_follow_the_same_scheme_policy_as_links() {
 fn code_keeps_its_content_as_text_in_both_block_and_span_form() {
     let block = markdown_to_html("```rust\nlet tag = \"<b>\";\n```");
     assert!(
-        block.contains("<pre><code class=\"language-rust\">"),
+        block.contains("<pre tabindex=\"0\"><code class=\"language-rust\">"),
         "{block}"
     );
     assert!(block.contains("\"&lt;b&gt;\""), "{block}");
