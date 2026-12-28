@@ -296,6 +296,49 @@ jobs:
           echo "${changes}"
           test -z "${changes}"
 
+  client-packages:
+    name: Verify Client NPM Packages
+    needs: fast-gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: |
+            clients/fluent/package-lock.json
+            clients/solid/package-lock.json
+            clients/game/package-lock.json
+      # game 经 file: 引用 fluent 和 solid 的 dist，三个包必须在同一任务里按此顺序构建。
+      - name: Install, build, typecheck, and test @kxed/fluent
+        working-directory: clients/fluent
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
+      - name: Install, build, typecheck, and test @kxed/solid
+        working-directory: clients/solid
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
+      - name: Install, build, typecheck, and test @kxed/game-*
+        working-directory: clients/game
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
+
   ci-summary:
     name: CI Fast Summary
     if: always()
@@ -312,6 +355,7 @@ jobs:
       - packaging-dry-run
       - rpc-ts-client
       - livecell-web
+      - client-packages
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -329,6 +373,7 @@ jobs:
           RESULT_PACKAGING_DRY_RUN: ${{ needs.packaging-dry-run.result }}
           RESULT_RPC_TS_CLIENT: ${{ needs.rpc-ts-client.result }}
           RESULT_LIVECELL_WEB: ${{ needs.livecell-web.result }}
+          RESULT_CLIENT_PACKAGES: ${{ needs.client-packages.result }}
         run: |
           set -euo pipefail
           REQUIRED_JOBS=(
@@ -344,6 +389,7 @@ jobs:
             "packaging-dry-run:RESULT_PACKAGING_DRY_RUN"
             "rpc-ts-client:RESULT_RPC_TS_CLIENT"
             "livecell-web:RESULT_LIVECELL_WEB"
+            "client-packages:RESULT_CLIENT_PACKAGES"
           )
           failed=0
           {

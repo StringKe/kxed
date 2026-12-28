@@ -190,3 +190,49 @@ jobs:
           changes="$(git status --porcelain --untracked-files=all -- crates/livecell/assets)"
           echo "${changes}"
           test -z "${changes}"
+
+  client-packages:
+    name: Verify Client NPM Packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: |
+            clients/fluent/package-lock.json
+            clients/solid/package-lock.json
+            clients/game/package-lock.json
+
+      # game 经 file: 引用 fluent 和 solid 的 dist，三个包必须在同一任务里按此顺序构建。
+      - name: Install, build, typecheck, and test @kxed/fluent
+        working-directory: clients/fluent
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
+
+      - name: Install, build, typecheck, and test @kxed/solid
+        working-directory: clients/solid
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test
+
+      - name: Install, build, typecheck, and test @kxed/game-*
+        working-directory: clients/game
+        run: |
+          set -euo pipefail
+          npm ci
+          npm run build
+          npm run typecheck
+          npm test

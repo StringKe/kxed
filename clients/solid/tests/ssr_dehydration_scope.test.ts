@@ -10,6 +10,7 @@ const context: KxedSsrContext = {
   traceId: 'trace-f20',
   buildId: 'build-100',
   apiVersion: 1,
+  serverOnly: {},
   plugins: {},
 }
 
