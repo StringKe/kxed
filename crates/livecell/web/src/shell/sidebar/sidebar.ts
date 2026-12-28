@@ -124,10 +124,7 @@ export function sidebar(modalStack: ComponentStack): Component<SidebarState> {
     trap(event) {
       const panel = self.$refs.sidebar
       if (!self.narrow || !self.sidebar || !panel) return
-      cycleTab(
-        event,
-        visibleFocusables(panel).filter((element) => !element.closest('[inert]')),
-      )
+      cycleTab(event, visibleFocusables(panel))
     },
   }
 }

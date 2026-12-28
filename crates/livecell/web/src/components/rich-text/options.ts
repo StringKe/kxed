@@ -98,6 +98,8 @@ function toolbar(tools: string[] | null, targets: LinkTargets | undefined, ctor:
 function wiring(config: RichTextConfig, ctor: JoditStatic): Options {
   return merge(
     {
+      // Jodit 默认 -1，正文（iframe 或页内编辑区）因此不在 Tab 顺序里。
+      tabIndex: 0,
       language: config.language,
       i18n: dictionary(config.language),
       direction: config.dir,

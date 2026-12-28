@@ -849,7 +849,7 @@
 
 ### 变更
 
-- **Livecell 前端源码集中到 `crates/livecell/web/`（`kxed-livecell`：`web`、`assets`；`xtask`）**。TypeScript、样式、手写脚本、图标和前端测试都在这个目录，`vp run bundle` 打包并原样复制到 `crates/livecell/assets/`。下发的文件名和样式内容不变，只用公开接口的应用无需改动。
+- **Livecell 前端源码集中到 `crates/livecell/web/`（`kxed-livecell`：`web`、`assets`；`xtask`）**。TypeScript、样式、手写脚本、图标和前端测试都在这个目录，`vp run bundle` 打包并原样复制到 `crates/livecell/assets/`。下发的文件名和页面外观不变，只用公开接口的应用无需改动。
   - `assets/` 只放构建产物与第三方文件。来源重名，或文件在 `web/src/` 里找不到来源时，构建报错。`cargo xtask code-shape` 改为检查 `web/src/` 下的样式。
   - 推送改动包含 `crates/livecell/web/` 时，钩子在该目录运行 `vp check`。远端 CI 另跑前端测试，并核对重新打包的结果与仓库一致。
   - 内置浏览器插件按组件拆分，注册名随之改变：`kxed:picker-keys` 拆成 `kxed:select-keys` 与 `kxed:calendar-keys`，`kxed:custom-color-time` 拆成 `kxed:color-picker` 与 `kxed:temporal-picker`，`kxed:custom-slider-number` 拆成 `kxed:slider` 与 `kxed:number-input`。所在的脚本文件和页面行为不变。
@@ -1491,6 +1491,8 @@
 
 - **advisory 门禁只拦漏洞、unsound 与 yanked**。unmaintained 公告照常打印但不再让 `cargo xtask gate` 失败：chrono 与 pin-utils 经 cedar-policy-core、async-imap 等必选依赖进入锁文件，上游没有替代版本；审计仍不带任何 ignore。
 
+- **`cargo xtask code-shape` 不再限制样式文件的行数，断点检查覆盖容器查询（`xtask`）**。断点的写法与取值检查同时管 `@media` 与 `@container`，条件换行时也能查到。其他代码文件仍最多 350 行。
+
 - **配置目录支持从可执行文件旁加载**。默认先读工作目录的 `config/`，找不到再查可执行文件旁的同名目录。显式指定 `--config-dir` 或 `KXED_CONFIG_DIR` 后，目录缺失会报错。部署前按[配置参考](docs/reference/CONFIGURATION.md)用启动时的同一组参数预检。
 
 - **邮件按协议划分配置**。升级时将旧 `mail` 发信字段移到 `mail.smtp`，`mail_imap` 与 `mail_pop3` 改为 `mail.imap` 和 `mail.pop3`。三个协议统一注册 `MailPlugin`，更新环境变量中的段名。示例见[邮件接入](crates/plugins/docs/MAIL.md#配置)。
@@ -1526,6 +1528,15 @@
 - **保存确认后内容不再被静默丢掉（`kxed-livecell`：`fly`）**。浏览器随确认事件重发的未变字段、远程选项搜索此前会清掉 `EditPage` 与 `CreatePage` 的待确认内容，点确认后弹窗关闭却没有写入。现在只有字段值真的变了才作废待确认内容。确认到达时没有待确认内容，`EditPage`、`CreatePage` 与 `FlyForm::confirm_save_and_reload` 在表单错误处提示重新提交（文案键 `fly-confirm-expired`）。
 - **功能开关页关闭态的开关轨道可见（`kxed-livecell`、`kxed-plugins`：`settings`）**。`--kxed-switch-off` 改在全局 token 定义，功能开关页由按钮承载的开关取到与表单 Switch 相同的关闭态底色，此前轨道透明、只剩白色滑块。
 - **弹窗打开时不再自动弹出字段的问号说明（`kxed-livecell`：`browser`）**。弹窗、抽屉与侧栏的初始焦点跳过问号按钮，落到第一个控件。问号按钮仍能用 Tab 到达，聚焦时照常显示说明。
+- **高级搜索打开与关闭时有过渡（`kxed-livecell`：`sdui::table`）**。居中弹窗淡入淡出并缩放，抽屉形态滑入滑出。此前两种形态都直接出现和消失。
+- **按 Tab 能进出富文本正文，弹窗里还能停在折叠标题与嵌入页面上（`kxed-livecell`：`browser`、`sdui`）**。此前普通页面和弹窗、抽屉、浮层都跳过富文本正文，后三者还跳过折叠标题和嵌入页面，键盘到不了。
+  - 富文本正文在两种预设下都占一站，按 Tab 到下一个控件，按 Shift+Tab 退回前面的控件。列表缩进与表格换格仍由编辑器处理。只读的正文可以进入，便于选中复制；禁用的正文不占站。
+  - 弹窗里同名单选组只占一站，组内用方向键移动。
+  - 弹窗里 `tabindex="-1"` 的元素、禁用的 `fieldset` 与 `inert` 区域里的控件、收起的分节里的控件都不占站。富文本工具栏按钮因此不再逐个停靠，与普通页面一致；日历这类用方向键移动的组件只停在当前一格。
+  - 弹窗的初始焦点有两处变化：第一个控件是单选组时落在选中项，是可编辑区时落在可编辑区里。折叠标题和嵌入页面不作初始焦点，弹窗以收起的分节开头时，焦点落到第一个看得见的控件。
+- **弹窗与抽屉打开期间更新页面不再打断输入（`kxed-livecell`：`browser`）**。在支持 `moveBefore()` 的浏览器（Chrome 与 Edge 133、Firefox 144 起）上，服务端更新经过打开的弹窗时，输入框的焦点与选区一直保留，不再多触发 `focusout` 与 `focus`。其他浏览器行为不变，仍在更新后补回焦点。
+  - 正在编辑的富文本不再被重建，文字、焦点与滚动位置保留。
+  - 弹窗里正聚焦但没改过的字段，在更新送来新值时保留原值，与普通页面上的字段一致。其他浏览器仍换成服务端的值。
 - **数值列可以不计入选中合计（`kxed-livecell`：`sdui::table`、`browser`）**。列写 `.extra_attribute("data-numeric", "false")` 后，勾选行时不再对它求和，用于排序号、权重这类列。
 - **后台首屏异步加载按查看者时区取数（`kxed-livecell`：`fly`、`live`）**。此前 `load_async` 里的 `ViewerTimezone::current()` 回落到 UTC，仪表盘首屏按 UTC 切天，点一次刷新或筛选才变成查看者时区。现在后台加载沿用登记时的时区、`PanelDefaults` 与 `current_procedures()`，组件流沿用时区与 `PanelDefaults`。推送消息、流元素与只读查询交给内层页面时也在同一作用域里。
 - **应用切换器不再把别的应用显示成当前应用（`kxed-livecell`：`fly`）**。清单里没有登记当前应用时，切换器显示面板自己的品牌名和 logo，此前显示清单第一项的名字和图标。

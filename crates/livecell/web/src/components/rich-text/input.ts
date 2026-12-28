@@ -1,3 +1,4 @@
+import { forwardTab } from '#runtime/dom/tab-trap'
 import { breakInCell, flowCell, startParagraph } from './enter'
 import { pastedFiles, type Images } from './images'
 import { anchorAt } from './mutate'
@@ -44,6 +45,10 @@ export function bindInput(context: InputContext) {
     target.addEventListener('paste', paste as EventListener, true)
     target.addEventListener('drop', drop as EventListener, true)
   }
+  // 焦点陷阱只在自己把焦点送进正文时挂转发，鼠标点进来的要在这里挂。冒泡阶段，Jodit 先处理列表缩进与表格换格。
+  if (doc !== document) doc.addEventListener('keydown', forwardTab)
+  // Jodit 禁用时只去掉 contenteditable，正文仍在 Tab 顺序里。只读的正文留着，键盘可以进去选中复制。
+  jodit.e.on('disabled', (disabled: boolean) => (jodit.iframe ?? jodit.editor).setAttribute('tabindex', disabled ? '-1' : String(jodit.o.tabIndex)))
 
   const enter = String(jodit.o.enter).toLowerCase()
   if (enter !== 'br') {

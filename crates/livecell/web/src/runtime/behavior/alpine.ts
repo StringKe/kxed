@@ -15,23 +15,45 @@ export interface AlpineMagics {
 
 export type Component<State> = State & ThisType<State & AlpineMagics>
 
-export const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),[tabindex]:not([tabindex="-1"])'
+// 排除项对每一种元素都生效。:disabled 覆盖禁用的 fieldset 里的控件，[disabled] 只认元素自己。
+export const FOCUSABLE = ':is(a[href],button,textarea,input:not([type=hidden]),select,details > summary:first-of-type,[contenteditable]:not([contenteditable="false"]),iframe,[tabindex]):not(:disabled,[tabindex="-1"],[inert],[inert] *)'
 
-// 收起的嵌套浮层与 x-show 隐藏的元素没有布局盒，按 getClientRects 排除，焦点不会被送进看不见的控件。
+// 收起的嵌套浮层、x-show 隐藏的元素与折叠分节里的控件都排除，焦点不会被送进看不见的控件。
 export function visibleFocusables(panel: Element): HTMLElement[] {
-  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(painted)
+  return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(painted).filter(focusableInEditor).filter(radioStop)
 }
 
-// visibility: hidden 的元素有布局盒却不接受焦点：侧栏抽屉打开的头一帧还没切到 visible 时，按布局盒判断会把焦点丢给隐藏元素。
+// 可编辑区里的链接与再嵌一层的可编辑区不接受焦点，算成一站会让 Tab 停在原地。里面的按钮与输入框接受焦点，仍是一站。
+function focusableInEditor(item: HTMLElement): boolean {
+  return !(item.matches('a:not([tabindex]),[contenteditable]:not([tabindex])') && item.isContentEditable && item.parentElement?.isContentEditable)
+}
+
+// 同名单选组只占一站，组内用方向键移动：焦点已在组里时是当前这个，否则是选中项，没有选中项时是第一个。
+function radioStop(item: HTMLElement, _index: number, items: HTMLElement[]): boolean {
+  if (!isRadio(item) || !item.name) return true
+  const group = items.filter(isRadio).filter((radio) => radio.name === item.name && radio.form === item.form)
+  return item === (group.find((radio) => radio === document.activeElement) ?? group.find((radio) => radio.checked) ?? group[0])
+}
+
+function isRadio(element: HTMLElement): element is HTMLInputElement {
+  return element instanceof HTMLInputElement && element.type === 'radio'
+}
+
+// 只看布局盒不够：visibility: hidden（侧栏抽屉打开的头一帧）与收起的 details 里的元素都有布局盒，却不接受焦点。
 function painted(element: HTMLElement): boolean {
-  return element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden'
+  return element.checkVisibility({ visibilityProperty: true })
+}
+
+// 折叠标题与 iframe 只当 Tab 停靠点，不当打开时的落点：表单要从第一个输入框开始填。
+function entries(panel: Element): HTMLElement[] {
+  return visibleFocusables(panel).filter((item) => !item.matches('summary, iframe'))
 }
 
 export function focusTarget(refs: AlpineMagics['$refs'], panel: string, focus: string): HTMLElement | null {
   const element = refs[panel] ?? null
   if (focus === 'panel') return element
   if (focus === 'entry') return entryTarget(element ?? undefined) ?? null
-  if (focus === 'first') return element ? visibleFocusables(element)[0] || element : null
+  if (focus === 'first') return element ? entries(element)[0] || element : null
   return refs[focus] ?? null
 }
 
@@ -109,7 +131,7 @@ export function entryTarget(panel: HTMLElement | undefined): HTMLElement | undef
   if (!panel) return undefined
   const marked = panel.querySelector<HTMLElement>('[data-autofocus]')
   if (marked && painted(marked)) return marked
-  return visibleFocusables(panel).find((item) => !item.matches('.kxed-close-button, .kxed-field-tooltip')) ?? panel
+  return entries(panel).find((item) => !item.matches('.kxed-close-button, .kxed-field-tooltip')) ?? panel
 }
 
 // 只处理本面板（或焦点丢到 body）的 Tab，嵌套浮层的 Tab 交给内层。
