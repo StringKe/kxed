@@ -1,5 +1,6 @@
 //! 业务高级搜索容器：按 `AdvancedSearchPresentation` 渲染为居中宽弹窗、右侧抽屉或内联独立卡片，底部固定「重置」「搜索」。
 
+use super::bar::DRAWER_TRANSITION;
 use super::{
     FilterArea, NARROW_ONLY, WIDE_ONLY, filter_advanced_style, write_action_button,
     write_draft_fields, write_sheet_basic, write_sized_label, write_sized_title,
@@ -32,17 +33,12 @@ fn modal_open(area: &FilterArea<'_>) -> bool {
     boolean_state(area.ctx.get(&modal_path(area))).unwrap_or(false)
 }
 
-fn modal_shown(attrs: AttrBag, open: bool, is_drawer: bool) -> AttrBag {
+fn modal_shown(attrs: AttrBag, open: bool, transition: [(&str, &str); 4]) -> AttrBag {
     let attrs = attrs.attr("x-show", "kxedOpen()");
     let attrs = if open {
         attrs
     } else {
         attrs.attr("x-cloak", "")
-    };
-    let transition = if is_drawer {
-        super::bar::DRAWER_TRANSITION
-    } else {
-        MODAL_TRANSITION
     };
     transition
         .into_iter()
@@ -131,7 +127,13 @@ pub(crate) fn render_with(
     } else {
         "kxed-filter-modal-footer"
     };
-    let backdrop_attrs = modal_shown(AttrBag::new(), open, is_drawer)
+    // 抽屉面板带 bar 抽屉的类名，过渡类名要跟着用它那一套才有滑入规则。
+    let transition = if is_drawer {
+        DRAWER_TRANSITION
+    } else {
+        MODAL_TRANSITION
+    };
+    let backdrop_attrs = modal_shown(AttrBag::new(), open, transition)
         .class(backdrop_class)
         .attr("x-on:click", "kxedSet(false)");
     let title_id = format!("{modal_id}-title");
@@ -146,7 +148,7 @@ pub(crate) fn render_with(
     } else {
         panel_attrs.aria("labelledby", &title_id)
     };
-    let panel_attrs = modal_shown(panel_attrs, open, is_drawer)
+    let panel_attrs = modal_shown(panel_attrs, open, transition)
         .attr("x-ref", PANEL_REF)
         .attr("x-on:keydown.escape.window", "kxedEscape($event)")
         .attr("x-on:keydown.tab.window", "kxedTrap($event)")

@@ -162,6 +162,44 @@ async fn basic_filters_share_the_advanced_search_panel() {
 }
 
 #[tokio::test]
+async fn the_advanced_search_transition_classes_match_its_presentation() {
+    for (drawer, classes) in [
+        (
+            false,
+            [
+                "kxed-filter-modal-enter",
+                "kxed-filter-modal-enter-start",
+                "kxed-filter-modal-leave",
+                "kxed-filter-modal-leave-end",
+            ],
+        ),
+        (
+            true,
+            [
+                "kxed-bar-drawer-enter",
+                "kxed-bar-drawer-enter-start",
+                "kxed-bar-drawer-leave",
+                "kxed-bar-drawer-leave-end",
+            ],
+        ),
+    ] {
+        let bar = || {
+            let search = AdvancedSearch::new().filter(named("name"));
+            let search = if drawer { search } else { search.modal() };
+            FilterBar::new().advanced_search(search)
+        };
+        let html = bar_html(bar, None).await;
+
+        let names = ["enter", "enter-start", "leave", "leave-end"];
+        for (name, class) in names.into_iter().zip(classes) {
+            let attr = format!("x-transition:{name}=\"{class}\"");
+            // 遮罩与面板各一份。
+            assert_eq!(html.matches(&attr).count(), 2, "{attr}: {html}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_key_shared_with_the_advanced_search_gets_one_draft_control() {
     for inline in [false, true] {
         let bar = || {

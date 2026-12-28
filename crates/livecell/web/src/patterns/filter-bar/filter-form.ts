@@ -1,7 +1,7 @@
 import type { KxedBrowser, KxedPlugin } from '#runtime/behavior/contract'
 
 // 只在窄屏盖住页面的底部抽屉。
-export const NARROW_FILTER_SHEET = '.kxed-query-filter:not([x-cloak], .kxed-query-leave), .kxed-bar-filter-drawer:not([x-cloak], .kxed-bar-drawer-leave, .kxed-filter-modal-leave)'
+export const NARROW_FILTER_SHEET = '.kxed-query-filter:not([x-cloak], .kxed-query-leave), .kxed-bar-filter-drawer:not([x-cloak], .kxed-bar-drawer-leave)'
 
 const FORM_SELECTOR = '[data-kxed-filter-form]'
 const SUBMIT_SELECTOR = '[data-kxed-filter-submit]'

@@ -285,6 +285,33 @@ test('多选下拉点选项文字或行内空白都是勾选，焦点落到可�
   }
 })
 
+test('高级搜索弹窗从全透明淡入到不透明', async () => {
+  const shown = 'x-show="kxedOpen()" x-cloak x-transition:enter="kxed-filter-modal-enter" x-transition:enter-start="kxed-filter-modal-enter-start" x-transition:leave="kxed-filter-modal-leave" x-transition:leave-end="kxed-filter-modal-leave-end"'
+  const body = `
+    <div class="kxed-filter-modal-scope" x-data='kxedDrawer({"path":"$drawer.users-advanced-filters","open":false})' x-effect="kxedSync()">
+      <input type="hidden" value="false" x-ref="kxedDrawerState" data-livecell-restore="field:$drawer.users-advanced-filters">
+      <button id="open" type="button" x-ref="kxedDrawerTrigger" x-on:click="kxedSet(true)">高级搜索</button>
+      <div id="backdrop" class="kxed-filter-modal-backdrop" x-on:click="kxedSet(false)" ${shown}></div>
+      <div id="modal" class="kxed-filter-modal" tabindex="-1" role="dialog" aria-modal="true" x-ref="kxedDrawerPanel" ${shown}><div class="kxed-filter-modal-body"><input class="kxed-input"></div></div>
+    </div>`
+  await within(body, async (page) => {
+    await page.evaluate(() => {
+      window.__first = {}
+      for (const id of ['backdrop', 'modal']) {
+        const element = document.getElementById(id)
+        // Alpine 在同一帧里挂起点类并解除 display: none，下一帧才撤类，这里读到的就是进场首帧。
+        new MutationObserver(() => {
+          const style = getComputedStyle(element)
+          if (style.display !== 'none') window.__first[id] ??= style.opacity
+        }).observe(element, { attributes: true })
+      }
+    })
+    await page.click('#open')
+    await page.waitForFunction(() => ['backdrop', 'modal'].every((id) => getComputedStyle(document.getElementById(id)).opacity === '1' && !document.getElementById(id).className.includes('enter')))
+    assert.deepEqual(await page.evaluate(() => window.__first), { backdrop: '0', modal: '0' })
+  })
+})
+
 test('filter-advanced.css 在桌面端与窄屏及暗色主题下无重叠、无裁切并符合几何约定', async () => {
   const body = `
     <div id="root" class="kxed-bar-filter-scope" data-kxed-theme="dark">
